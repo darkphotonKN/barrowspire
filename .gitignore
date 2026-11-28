@@ -290,3 +290,6 @@ temp/
 
 # Built Go binaries committed by mistake
 /game-server/*/server
+
+# charter run files (working state, deleted after acceptance)
+.charter/
