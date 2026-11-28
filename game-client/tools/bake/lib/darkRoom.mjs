@@ -7,9 +7,13 @@
 /** The four classes' sheet stems (cast.js CLASS_ROWS): each class's back is a candidate floor. */
 export const CLASS_STEMS = ["knight", "archer", "wizard", "mercenary"];
 
-const LOOK = new RegExp(`^char_(${CLASS_STEMS.join("|")})_(?!base$)[a-z]+(?:_[a-z]+)*$`);
+const LOOK = new RegExp(`^char_(${CLASS_STEMS.join("|")})_(?!base$)(?!.*_[mf]$)[a-z]+(?:_[a-z]+)*$`);
 
-/** A spec look's sheet (`char_<base>_<spec>`, R15), never a class's own `_base` or a creature's. */
+/**
+ * A spec look's sheet (`char_<base>_<spec>`, R15), never a class's own `_base` or a creature's, nor
+ * a layered figure's body sheet (`_m`, `_f`, FS-4X983 R11): a body without its head is no back
+ * to judge.
+ */
 export const isLookSheet = (name) => LOOK.test(name);
 
 const linear = (v) => {

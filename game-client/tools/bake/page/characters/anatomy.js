@@ -385,17 +385,23 @@ function headSurface(rig, jaw = 1) {
  * A plain human head (FS-67QQY): cranium and jaw as one seamless surface, the upper face pressed
  * flat, a nose and ears. `o.jaw` scales the jaw's width; `o.nose: false` drops the nose and
  * `o.ears: false` the ears. The painted face and the brows go over it with `face`.
+ *
+ * `o.markSkull` (opt-in, a layered player figure's: FS-4X983 R6) marks the skull and the nose
+ * `userData.skull`, the shared head every head layer has, which the body sheet is held out by. It
+ * changes no geometry, material or order, so a head built without it bakes as before.
  */
 export function head(rig, mat, o = {}) {
   const [, hy, hz] = J(rig, "head");
   const H = rig.H;
   const { head: skull, shell } = headSurface(rig, o.jaw ?? 1);
-  attach(rig, "head", skull, mat, [0, 0, 0]);
+  const cranium = attach(rig, "head", skull, mat, [0, 0, 0]);
+  if (o.markSkull) cranium.userData.skull = true;
   rig.faceShell = shell;
   if (o.nose !== false) {
     // today's cone, 0.004 H lower, riding the face plane (R5)
     const nose = new THREE.ConeGeometry(0.009 * H, 0.024 * H, 6);
-    attach(rig, "head", nose, mat, [0, hy + 0.042, hz + 0.058 + 0.006 + 0.17 * 0.004], { rx: 1.35 });
+    const m = attach(rig, "head", nose, mat, [0, hy + 0.042, hz + 0.058 + 0.006 + 0.17 * 0.004], { rx: 1.35 });
+    if (o.markSkull) m.userData.skull = true;
   }
   if (o.ears !== false) {
     // a flat lobe each side, level with the eyes to the nose's base, its back edge turned out

@@ -17,6 +17,13 @@
 // to the box that holds its pixels before packing (lib/trim.mjs); the manifest marks the sheet
 // `trimmed` and records each frame's cut, which the client puts back where it was.
 //
+// A layered player figure (FS-4X983 §B, ADR-0105; cast.js `layeredRows`) is baked as a body sheet
+// and its head layers, each from the whole figure's frame box with the other held out
+// (page/characters/layers.js), and each with a recolour mask: one byte a pixel, packed onto a
+// one-channel twin of every page the layer sits on (`<page>_mask.png`), at its colour frame's spot
+// and cut, so the client's shader reads both at one UV. The manifest marks the layers and records
+// what a mask byte means (`masks`, src/render/art/manifest.ts `MASK_ENCODING`).
+//
 // Determinism. A re-bake with unchanged inputs must produce no git diff (FS-2325V §B.3):
 //  - all randomness is seeded (page/noise.js); nothing calls Math.random();
 //  - WebGL runs on SwiftShader (software), never the GPU, whose output varies by driver; the
@@ -45,7 +52,7 @@ import { downscale } from "./lib/downscale.mjs";
 import { cropFrame, trimGrid, trimRect } from "./lib/trim.mjs";
 import { startServer } from "./lib/server.mjs";
 import { CLIENT_ROOT, loadLighting, loadManifestValidator, loadTheme } from "./lib/source.mjs";
-import { WARE_ICONS, labelTexts, lineupSets, lookSets, outlineTexts, writeReview } from "./lib/contact.mjs";
+import { WARE_ICONS, labelTexts, layeredSets, layeredTexts, lineupSets, lookSets, outlineTexts, writeReview } from "./lib/contact.mjs";
 import { darkRoom, darkestGround } from "./lib/darkRoom.mjs";
 import { buildingReviewTexts, writeBuildingReview } from "./lib/building.mjs";
 
@@ -120,6 +127,8 @@ async function bakeAll() {
     if (errors.length) throw new Error(`bake: page errors\n  ${errors.join("\n  ")}`);
     // review labels for the contact sheet, rendered while the page is up
     const review = reviewSheets(sheets);
+    // each layered player figure beside today's whole figure (FS-4X983 R13)
+    const layered = CHECK ? [] : layeredSets(sheets);
     const labels = new Map();
     if (!CHECK && review.length)
       for (const l of await page.evaluate(
@@ -128,18 +137,23 @@ async function bakeAll() {
           ...labelTexts([...review, ...lineupSets(sheets).flatMap((l) => l.sheets)], init.facings),
           ...lookSets(sheets).flatMap((set) => outlineTexts(set, init.facings)),
           ...buildingReviewTexts(),
+          ...layeredTexts(layered, init.facings),
         ],
       ))
         labels.set(l.text, { w: l.w, h: l.h, px: Buffer.from(l.rgba, "base64") });
-    return { tile: init.tile, facings: init.facings, sheets, labels };
+    return { tile: init.tile, facings: init.facings, sheets, labels, layered };
   } finally {
     await browser.close();
     server.close();
   }
 }
 
-/** Packs frames into atlas pages and builds the manifest and each page's RGBA. */
-function assemble({ tile, facings, sheets }) {
+/**
+ * Packs frames into atlas pages and builds the manifest and each page's RGBA, and each mask twin's
+ * one byte a pixel. `maskEncoding` is the client's (src/render/art/manifest.ts `MASK_ENCODING`),
+ * what the page's mask bytes mean (page/characters/layers.js, held to it by its test).
+ */
+function assemble({ tile, facings, sheets }, maskEncoding) {
   // Every frame of a sheet in manifest order: animation, then direction, then frame.
   const frameList = (s) => Object.values(s.animations).flatMap((a) => a.frames.flat());
   // A trimmed sheet's frames (FS-HF0WW, lib/trim.mjs), each cut to its pixels on its trim grid
@@ -153,7 +167,10 @@ function assemble({ tile, facings, sheets }) {
       if (own.has(b64)) continue;
       const px = Buffer.from(b64, "base64");
       const rect = trimRect(px, s.frameWidth, s.frameHeight, { grid: trimGrid(s.scale ?? 1) });
-      own.set(b64, { rect, px: cropFrame(px, s.frameWidth, rect) });
+      // a layer's frame wholly held out (the great helm's head, FS-4X983 R8) holds no pixel: the
+      // manifest records it empty. Only colour frames are cut here; a mask frame takes its colour
+      // frame's cut (blitMask, below)
+      own.set(b64, { rect, px: cropFrame(px, s.frameWidth, rect), empty: !px.some((v) => v !== 0) });
     }
     cuts.set(s.name, own);
   }
@@ -185,20 +202,37 @@ function assemble({ tile, facings, sheets }) {
       const { x, y } = spots[i];
       for (let row = 0; row < h; row++) px.copy(rgba, ((y + row) * width + x) * 4, row * w * 4, (row + 1) * w * 4);
     });
+  // a layered sheet's mask frames (FS-4X983 R9, one byte a pixel) onto its page's mask twin, each
+  // cut by its colour frame's cut and set at its colour frame's spot, so one UV reads both
+  const blitMask = (grey, width, s, frames, masks, spots) =>
+    frames.forEach((b64, i) => {
+      const rect = cutOf(s, b64)?.rect ?? { x: 0, y: 0, w: s.frameWidth, h: s.frameHeight };
+      const m = Buffer.from(masks[i], "base64");
+      const { x, y } = spots[i];
+      for (let row = 0; row < rect.h; row++) m.copy(grey, (y + row) * width + x, (rect.y + row) * s.frameWidth + rect.x, (rect.y + row) * s.frameWidth + rect.x + rect.w);
+    });
+  const maskFrames = (s, anims = Object.keys(s.animations)) => anims.flatMap((anim) => s.masks[anim].flat());
+  const maskImages = {};
   // a frame in the manifest: its top-left in the atlas, plus a trimmed frame's cut
-  const placed = (s, b64, spot) => (s.trim ? { ...spot, trim: cutOf(s, b64).rect } : spot);
+  const placed = (s, b64, spot) =>
+    s.trim ? { ...spot, trim: cutOf(s, b64).rect, ...(s.layer && cutOf(s, b64).empty ? { empty: true } : {}) } : spot;
   for (const p of pages) {
     const rgba = Buffer.alloc(p.width * p.height * 4);
+    // the page's mask twin, when a layered sheet is on it (FS-4X983 R9): one byte a pixel
+    const masked = [...Object.keys(p.placements), ...Object.keys(p.parts)].some((n) => sheets.find((x) => x.name === n).masks);
+    const grey = masked ? Buffer.alloc(p.width * p.height) : null;
     for (const [name, spots] of Object.entries(p.placements)) {
       atlasOf[name] = { key: p.key, spots };
       const s = sheets.find((x) => x.name === name);
       blit(rgba, p.width, s, frameList(s), spots);
+      if (s.masks) blitMask(grey, p.width, s, frameList(s), maskFrames(s), spots);
     }
     for (const [name, parts] of Object.entries(p.parts))
       for (const [anim, spots] of Object.entries(parts)) {
         (partsOf[name] ??= {})[anim] = { key: p.key, spots };
         const s = sheets.find((x) => x.name === name);
         blit(rgba, p.width, s, s.animations[anim].frames.flat(), spots);
+        if (s.masks) blitMask(grey, p.width, s, s.animations[anim].frames.flat(), maskFrames(s, [anim]), spots);
       }
     images[p.key] = rgba;
     atlases[p.key] = {
@@ -206,7 +240,9 @@ function assemble({ tile, facings, sheets }) {
       width: p.width,
       height: p.height,
       sha256: createHash("sha256").update(rgba).digest("hex"),
+      ...(grey ? { mask: { image: `${p.key}_mask.png`, sha256: createHash("sha256").update(grey).digest("hex") } } : {}),
     };
+    if (grey) maskImages[p.key] = grey;
   }
 
   const manifestSheets = {};
@@ -258,6 +294,11 @@ function assemble({ tile, facings, sheets }) {
       ...(s.trim ? { trimmed: true } : {}),
       anchor: s.anchor,
       directions: s.directions,
+      // a layered player figure's sheet (FS-4X983 §B R8, R9, R11): its layer, the head's body, and
+      // that its mask is on its pages' mask twins (src/render/art/manifest.ts)
+      ...(s.layer ? { layer: s.layer } : {}),
+      ...(s.body ? { body: s.body } : {}),
+      ...(s.masks ? { masked: true } : {}),
       animations,
       ...(s.light ? { light: s.light } : {}),
       ...(mean ? { mean } : {}),
@@ -267,7 +308,9 @@ function assemble({ tile, facings, sheets }) {
       licence: s.licence,
     };
   }
-  return { manifest: { version: 1, tile, facings, atlases, sheets: manifestSheets }, images };
+  // what a mask byte means (FS-4X983 R9), recorded wherever a page has a mask twin
+  const masks = Object.keys(maskImages).length ? { masks: maskEncoding } : {};
+  return { manifest: { version: 1, tile, facings, ...masks, atlases, sheets: manifestSheets }, images, maskImages };
 }
 
 /** The sha256 of the raw pixels in the PNG at `file`, or undefined when it is missing or unreadable. */
@@ -281,10 +324,10 @@ function pixelsOnDisk(file) {
 }
 
 async function main() {
-  const { validateManifest } = await loadManifestValidator();
+  const { validateManifest, MASK_ENCODING } = await loadManifestValidator();
   const t0 = Date.now();
   const baked = await bakeAll();
-  const { manifest, images } = assemble(baked);
+  const { manifest, images, maskImages } = assemble(baked, MASK_ENCODING);
 
   const result = validateManifest(manifest);
   if (!result.ok) throw new Error(`bake: the manifest fails the client's validator\n  ${result.errors.join("\n  ")}`);
@@ -309,7 +352,15 @@ async function main() {
       writeFileSync(file, encodePng(atlas.width, atlas.height, images[key]));
     }
   }
-  const keep = new Set(["manifest.json", ...Object.values(manifest.atlases).map((a) => a.image)]);
+  // each mask twin (FS-4X983 R9): one channel, 8-bit greyscale
+  for (const [key, atlas] of Object.entries(manifest.atlases)) {
+    if (!atlas.mask) continue;
+    const file = join(OUT_DIR, atlas.mask.image);
+    if (pixelsOnDisk(file) === atlas.mask.sha256) continue;
+    changed.push(atlas.mask.image);
+    if (!CHECK) writeFileSync(file, encodePng(atlas.width, atlas.height, maskImages[key], { channels: 1 }));
+  }
+  const keep = new Set(["manifest.json", ...Object.values(manifest.atlases).flatMap((a) => [a.image, ...(a.mask ? [a.mask.image] : [])])]);
   const stale = existsSync(OUT_DIR) ? readdirSync(OUT_DIR).filter((f) => f.endsWith(".png") && !keep.has(f)) : [];
   const manifestChanged = !existsSync(MANIFEST) || readFileSync(MANIFEST, "utf8") !== json;
   if (!CHECK) {
@@ -337,7 +388,7 @@ async function main() {
       const dark = looks.length
         ? { sheet: baked.sheets.find((x) => x.name === room.darkest), floor: darkestGround(manifest).rgb, ambient: [(lit >> 16) & 255, (lit >> 8) & 255, lit & 255] }
         : null;
-      const files = writeReview({ sheets: review, facings: manifest.facings, labels: baked.labels, manifest, theme, lineups, looks, darkRoom: dark });
+      const files = writeReview({ sheets: review, facings: manifest.facings, labels: baked.labels, manifest, theme, lineups, looks, darkRoom: dark, layered: baked.layered });
       // the building exteriors laid as a mock building beside today's pieces (FS-9PN7X §F.1)
       if (review.some((s) => s.group === "building")) files.push(...writeBuildingReview({ sheets: baked.sheets, labels: baked.labels, theme }));
       console.log(`bake: review contact sheets (not committed):\n  ${files.join("\n  ")}`);

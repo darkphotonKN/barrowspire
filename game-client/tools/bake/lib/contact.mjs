@@ -53,6 +53,13 @@
 //                              class and its looks as black fills on one anchor at game scale,
 //                              the idle and the strike key × 8 facings, each look's outline
 //                              figures (R51, lib/outline.mjs) under it
+//   contact-layered-<body>.png    a layered player figure (FS-4X983 R13) at game scale: every clip ×
+//                              8 facings, today's whole figure over its composite (head over body,
+//                              unrecoloured), then the body sheet and the head layer alone
+//   contact-layered-<body>-seams.png  its seams at ×4, today's beside the composite: the frame where
+//                              the body cuts most across the head (the sword across the face) and
+//                              the idle facing the viewer (the beard over the collar); then the
+//                              composite's idle in the 8 facings at ×1.5, the creator's scale
 //   index.html                 the same from the baked atlases themselves, labelled from the
 //                              manifest's `facings`, with each clip playing at its fps
 // The HTML reads the committed atlases, so it also proves the manifest's frame order.
@@ -64,6 +71,7 @@ import { CLIENT_ROOT } from "./source.mjs";
 import { downscale } from "./downscale.mjs";
 import { CLASS_STEMS, isLookSheet } from "./darkRoom.mjs";
 import { outlineFigures } from "./outline.mjs";
+import { composite, cutsAcrossHead } from "./layers.mjs";
 
 export const REVIEW_DIR = join(CLIENT_ROOT, "tools", "bake", "review");
 
@@ -211,6 +219,137 @@ export function lookSets(sheets) {
     const looks = sheets.filter((s) => isLookSheet(s.name) && s.name.startsWith(`char_${stem}_`)).sort((a, b) => (a.name < b.name ? -1 : 1));
     return base && looks.length ? [{ stem, base, looks }] : [];
   });
+}
+
+/** The composite's sheet as a review names it: the body's, retitled, its frames not yet drawn. */
+const compositeTitle = (body, head) => ({ ...body, name: `${body.name} + ${head.name}`, source: "composite: head over body" });
+
+/**
+ * The layered figures to review (FS-4X983 R13), one set per head layer whose body sheet and whose
+ * whole figure (the body's name less its gender, while one exists: R44) were baked: those three and
+ * the composite, a sheet like the body's whose frames are the head drawn over the body. The
+ * composite is drawn when it is first read, so the bake holds no second copy of a sheet it never
+ * reviews (a --check, or the labels).
+ */
+export function layeredSets(sheets) {
+  const byName = new Map(sheets.map((s) => [s.name, s]));
+  return sheets
+    .filter((s) => s.layer === "head")
+    .flatMap((head) => {
+      const body = byName.get(head.body);
+      const whole = body && byName.get(body.name.replace(/_[mf]$/, ""));
+      if (!body || !whole) return [];
+      let drawn = null;
+      const draw = () => ({
+        ...compositeTitle(body, head),
+        animations: Object.fromEntries(
+          Object.entries(body.animations).map(([anim, a]) => [
+            anim,
+            { ...a, frames: a.frames.map((dir, d) => dir.map((b64, i) => composite(Buffer.from(b64, "base64"), Buffer.from(head.animations[anim].frames[d][i], "base64")).toString("base64"))) },
+          ]),
+        ),
+      });
+      return [
+        {
+          whole,
+          body,
+          head,
+          get composite() {
+            return (drawn ??= draw());
+          },
+        },
+      ];
+    });
+}
+
+/** The captions of a layered set's seam close-ups. */
+const SEAM_CAPTIONS = ["today", "layered", "the body across the head, x4", "the beard over the collar (idle, se), x4", "composite idle at x1.5 (the creator)"];
+
+/** The label texts the layered sets' review needs (its sheets' and its captions), drawing no composite. */
+export const layeredTexts = (sets, facings) =>
+  sets.length ? [...sets.flatMap((set) => labelTexts([set.whole, compositeTitle(set.body, set.head), set.body, set.head], facings)), ...SEAM_CAPTIONS] : [];
+
+/**
+ * A layered set's seam close-ups (FS-4X983 R13): today's frame beside the composite's at ×`z`,
+ * cropped to the head and what crosses it, for the frame where the body cuts most across the head
+ * and the idle facing the viewer; then the composite's idle in every facing at its baked px (×1.5
+ * at game scale for a 1.5x sheet: the creator's preview, R34).
+ */
+export function composeSeams({ whole, body, head, composite: comp }, facings, labels, theme, z = 4) {
+  const bg = mixRgb(hexRgb(theme.barrowDeep), hexRgb(theme.charcoal), 0.35);
+  const cell = mixRgb(bg, hexRgb(theme.barrowBrown), 0.25);
+  const W = body.frameWidth;
+  const H = body.frameHeight;
+  const px = (s, k) => Buffer.from(s.animations[k.anim].frames[k.d][k.i], "base64");
+  // the frame the body cuts most across the head, and the idle facing the viewer
+  let cut = { anim: "idle", d: 0, i: 0, n: -1 };
+  for (const [anim, a] of Object.entries(head.animations))
+    a.frames.forEach((dir, d) =>
+      dir.forEach((_, i) => {
+        const n = cutsAcrossHead(px(body, { anim, d, i }), px(head, { anim, d, i }), W);
+        if (n > cut.n) cut = { anim, d, i, n };
+      }),
+    );
+  const viewer = { anim: "idle", d: Math.max(0, facings.indexOf("se")), i: 0 };
+  // a crop round the head's pixels, padded, the same for today and the composite
+  const box = (k) => {
+    const h = px(head, k);
+    let x0 = W;
+    let y0 = H;
+    let x1 = 0;
+    let y1 = 0;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        if (h[(y * W + x) * 4 + 3]) {
+          x0 = Math.min(x0, x);
+          y0 = Math.min(y0, y);
+          x1 = Math.max(x1, x);
+          y1 = Math.max(y1, y);
+        }
+    if (x1 < x0) return { x: 0, y: 0, w: W, h: H };
+    const pad = 16;
+    const x = Math.max(0, x0 - pad);
+    const y = Math.max(0, y0 - pad);
+    return { x, y, w: Math.min(W, x1 + pad) - x, h: Math.min(H, y1 + 2 * pad) - y };
+  };
+  const crop = (frame, r) => {
+    const out = Buffer.alloc(r.w * r.h * 4);
+    for (let row = 0; row < r.h; row++) frame.copy(out, row * r.w * 4, ((r.y + row) * W + r.x) * 4, ((r.y + row) * W + r.x + r.w) * 4);
+    return out;
+  };
+  const lh = Math.max(18, ...[...labels.values()].map((l) => l.h));
+  const pairs = [
+    [SEAM_CAPTIONS[2], cut],
+    [SEAM_CAPTIONS[3], viewer],
+  ].map(([caption, k]) => ({ caption, k, r: box(k) }));
+  const pairW = (r) => 2 * r.w * z + GAP;
+  const strip = { w: facings.length * W, h: H };
+  const width = M * 2 + Math.max(strip.w, pairs.reduce((n, p) => n + pairW(p.r) + GAP, -GAP));
+  const top = M + 2 * (lh + 4);
+  const stripY = top + Math.max(...pairs.map((p) => p.r.h * z)) + M + lh + 4;
+  const c = canvas(width, stripY + H + M, bg);
+  const stamp = (text, x, y) => {
+    const l = labels.get(text);
+    if (l) blit(c, l.px, l.w, l.h, x, y);
+  };
+  let x = M;
+  for (const { caption, k, r } of pairs) {
+    stamp(caption, x, M);
+    stamp(SEAM_CAPTIONS[0], x, M + lh + 4);
+    stamp(SEAM_CAPTIONS[1], x + r.w * z + GAP, M + lh + 4);
+    for (const [j, s] of [whole, comp].entries()) {
+      const ox = x + j * (r.w * z + GAP);
+      fill(c, ox, top, r.w * z, r.h * z, cell);
+      blit(c, crop(px(s, k), r), r.w, r.h, ox, top, z);
+    }
+    x += pairW(r) + GAP;
+  }
+  stamp(SEAM_CAPTIONS[4], M, stripY - lh - 4);
+  facings.forEach((f, d) => {
+    fill(c, M + d * W + 1, stripY + 1, W - 2, H - 2, cell);
+    blit(c, px(comp, { anim: "idle", d, i: 0 }), W, H, M + d * W, stripY);
+  });
+  return c;
 }
 
 /** A sheet's frame at game scale: a sheet baked at `scale` px per screen px brought back to 1x. */
@@ -609,7 +748,7 @@ export function contactPages(sheets, labels, budget = CONTACT_PAGE_BYTES) {
  * of every baked sheet, with `darkRoom`: the floor's class sheet and the run's floor and ambient);
  * returns the files written.
  */
-export function writeReview({ sheets, facings, labels, manifest, theme, lineups = [], looks = [], darkRoom = null, dir = REVIEW_DIR }) {
+export function writeReview({ sheets, facings, labels, manifest, theme, lineups = [], looks = [], darkRoom = null, layered = [], dir = REVIEW_DIR }) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, ".gitignore"), "# regenerated by npm run bake for the owner's review; not committed\n*\n!.gitignore\n");
   const files = [];
@@ -666,6 +805,17 @@ export function writeReview({ sheets, facings, labels, manifest, theme, lineups 
     const outlineFile = `contact-outline-${stem}.png`;
     writeFileSync(join(dir, outlineFile), encodePng(outline.width, outline.height, outline.rgba, { fast: true }));
     files.push(outlineFile);
+  }
+  // the layered figures (FS-4X983 R13): each beside today's whole figure, and its seams
+  for (const set of layered) {
+    const one = composeLooks(set.whole, [set.composite, set.body, set.head], facings, labels, theme);
+    const file = `contact-layered-${set.body.name}.png`;
+    writeFileSync(join(dir, file), encodePng(one.width, one.height, one.rgba, { fast: true }));
+    files.push(file);
+    const seams = composeSeams(set, facings, labels, theme);
+    const seamFile = `contact-layered-${set.body.name}-seams.png`;
+    writeFileSync(join(dir, seamFile), encodePng(seams.width, seams.height, seams.rgba, { fast: true }));
+    files.push(seamFile);
   }
   writeFileSync(join(dir, "index.html"), reviewHtml(manifest, cast.map((s) => s.name), theme));
   files.push("index.html");

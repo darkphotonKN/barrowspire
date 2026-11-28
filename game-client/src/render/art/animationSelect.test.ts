@@ -507,7 +507,8 @@ describe("the shipped character sheets", () => {
   const CLASSES = ["warrior", "mage", "archer", "mercenary"];
   const CLASS_SHEETS = CLASSES.map((cls) => characterSheet(cls));
   // a spec look is its class's figure re-dressed, on the class's clips, scale and trim (FS-1J1CB R9, R15)
-  const LOOK_SHEETS = Object.keys(manifest.sheets).filter((name) => /^char_(knight|archer|wizard|mercenary)_(?!base$)/.test(name));
+  // (a layered figure's body sheet, FS-4X983 R11, is no look)
+  const LOOK_SHEETS = Object.keys(manifest.sheets).filter((name) => /^char_(knight|archer|wizard|mercenary)_(?!base$)(?!.*_[mf]$)/.test(name));
   const CLASS_OR_LOOK = [...CLASS_SHEETS, ...LOOK_SHEETS];
 
   // the archer's sheets dropped theirs with her sprint (FS-JS7C8 § Change: The archer's sprint and
@@ -536,7 +537,8 @@ describe("the shipped character sheets", () => {
 
   it("should give the mercenary and his looks his six clips alone: the parry kept, no walk_attack and no backpedal_attack (FS-JS7C8 § Change: The mercenary's sprint and trailing sword R107)", () => {
     const his = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_mercenary_"));
-    expect(his.sort()).toEqual(["char_mercenary_base", "char_mercenary_duelist", "char_mercenary_sellsword"]);
+    // and his layered body sheet (FS-4X983 I-4X983-2), on his clips
+    expect(his.sort()).toEqual(["char_mercenary_base", "char_mercenary_base_m", "char_mercenary_duelist", "char_mercenary_sellsword"]);
     for (const name of his) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       expect(Object.keys(animations), name).toEqual(["idle", "walk", "attack", "death", "parry", "run", "roll"]);
@@ -610,7 +612,9 @@ describe("the shipped character sheets", () => {
   it("should bake the four classes and their spec looks alone at 2x, and trim only them and the encounter cast (FS-3V7GC)", () => {
     const encounterCast = ["npc_pilgrim", "npc_captive", "npc_cutthroat", "npc_hooded_duelist", "npc_debtor_knight"];
     for (const [name, sheet] of Object.entries(manifest.sheets))
-      if (!CLASS_OR_LOOK.includes(name)) {
+      // a layered player figure keeps its class's scale and trim (FS-4X983 R8)
+      if (sheet.layer) expect([sheet.scale, sheet.trimmed], name).toEqual([1.5, true]);
+      else if (!CLASS_OR_LOOK.includes(name)) {
         expect(sheet.scale, name).toBeUndefined();
         expect(sheet.trimmed, name).toBe(encounterCast.includes(name) ? true : undefined);
       }

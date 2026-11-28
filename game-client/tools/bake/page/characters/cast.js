@@ -295,8 +295,8 @@ export function wizard(look) {
  * scabbard at the hip, no shield, no cloak. Broad in the shoulder and heavy in the arm, so it
  * reads as neither the knight nor the archer.
  */
-export function mercenary(look) {
-  const d = dress(look, { F: fabrics(), M: materials() });
+export function mercenary(look, { hair: withHair = true } = {}) {
+  const d = dress(look, { F: fabrics(), M: materials(), hair: withHair });
   const { F, kit, piece, opts } = d;
   const rig = createRig(...MERCENARY_BUILD);
   rig.hooks = [];
@@ -318,10 +318,15 @@ export function mercenary(look) {
   piece("legs", F.breeches, { under: cut(coat) }, (m, o) => legs(rig, m, o));
   piece("hands", F.leatherDark, {}, (m) => hands(rig, m));
   piece("boots", F.leatherDark, { top: 0.22 }, (m, o) => boots(rig, m, o));
-  head(rig, F.skin);
-  face(rig, F.face, F.browDark);
-  piece("hair", F.hairDark, { tail: true }, (m, o) => hair(rig, m, o));
-  piece("beard", F.hairDark, { full: 0.8 }, (m, o) => shortBeard(rig, m, o));
+  // the head layer (FS-4X983 R2): the skull, its face and brows, the hair and the beard
+  d.headLayer(() => {
+    head(rig, F.skin, { markSkull: true });
+    face(rig, F.face, F.browDark);
+    d.hair("hair", F.hairDark, { tail: true }, (m, o) => hair(rig, m, o));
+    d.hair("beard", F.hairDark, { full: 0.8 }, (m, o) => shortBeard(rig, m, o));
+  });
+  // what the recolour masks mark (R9): the skin (the head and the bare neck), the hair, the brows
+  rig.regions = { skin: [F.skin], hair: [d.mat("hair", F.hairDark), d.mat("beard", F.hairDark)], brow: [F.browDark] };
   // the coat's standing collar
   piece("collar", F.coat, {}, (m) => {
     const collar = rigidTube(
@@ -640,6 +645,27 @@ export function specRow(base, spec, look, { module, fn, ...sheet } = {}) {
   };
 }
 
+/** A layered figure's genders (FS-4X983 §G), as its sheet names carry them (R11). */
+const GENDERS = ["m", "f"];
+
+/**
+ * A layered player figure's cast rows (FS-4X983 §B, ADR-0105): its class's builder baked as the
+ * body sheet `char_<base>_base_<gender>` and one head layer `head_<base>_base_<gender>_<race>_<style>`
+ * (R11), from the one rig, one frame box and one trim grid (R8), each with its recolour mask baked
+ * beside it onto a twin page (R9). `pass` says which layer the bake renders
+ * (page/characters/layers.js); `layer` and `body` are what the manifest records. Both rows sit in
+ * the class's resident group (R24, R25), packed after the group's committed page (`appendPage`),
+ * so today's whole figure keeps its bytes beside them until the retirement (R44).
+ */
+export function layeredRows(base, gender, { race, style }) {
+  const c = CLASS_ROWS[base];
+  if (!c) throw new Error(`cast: no class "${base}" (one of ${Object.keys(CLASS_ROWS).join(", ")})`);
+  if (!GENDERS.includes(gender)) throw new Error(`cast: no gender "${gender}" (one of ${GENDERS.join(", ")})`);
+  const body = `char_${base}_base_${gender}`;
+  const row = (sheet, pass, layer) => ({ sheet, group: base, fn: base, build: () => c.build(), ...c.sheet, trim: true, appendPage: true, pass, ...layer });
+  return [row(body, "body", { layer: "body" }), row(`head_${base}_base_${gender}_${race}_${style}`, "head", { layer: "head", body })];
+}
+
 /**
  * The cast as manifest sheets. `_base` is the body layer: equipment layers can join it later as
  * `<sheet>_<slot>` sheets sharing its frame size and anchor (FS-2325V §E.6). A creature built in
@@ -663,6 +689,9 @@ export const CAST = [
   specRow("archer", "shadow_ranger", shadowRanger, { module: "archerLooks", fn: "shadowRanger" }),
   specRow("mercenary", "duelist", duelist, { module: "mercLooks", fn: "duelist" }),
   specRow("mercenary", "sellsword", sellsword, { module: "mercLooks", fn: "sellsword" }),
+  // the first layered figure (FS-4X983 I-4X983-2): the mercenary's base look, male, with the Human
+  // default head (hairstyle 1, tied at the nape: R39, R40), beside his whole figure (R44)
+  ...layeredRows("mercenary", "m", { race: "human", style: "tied" }),
   { sheet: "creature_ghoul_base", group: "creatures", fn: "ghoul", build: ghoul },
   { sheet: "creature_troll_base", group: "creatures", fn: "troll", build: troll },
   // the Bone Archer (FS-B4SG9 §E R24, R25): the ghoul holding a bow, in the group the run already holds

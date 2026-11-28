@@ -120,25 +120,35 @@ function bakeCharacterSheet(sheet) {
   // a sheet baked at `scale` px per screen px (FS-HF0WW): the same frame box and anchor,
   // every frame `scale` times as many px each way
   const scale = sheet.scale ?? 1;
-  // the guard: no clip may show a leg outside its garment by a baked px (characters/clearance.js)
-  const error = clearanceError(sheet.name, legClearance(rig, poses), { scale, mirrored: mirroredGarment(rig) });
-  if (error) throw new Error(error);
-  // and a playable class (the trimmed sheets) may not show a leg or a boot out through its cloak by
-  // a baked px (the same file); the creatures' rag cloaks are held to it once each is re-baked
-  // (today the ghost's attack reads 8.95 px), so their pixels do not move here
-  if (sheet.trim) {
-    const cloakError = cloakClearanceError(sheet.name, cloakClearance(rig, poses), { scale });
-    if (cloakError) throw new Error(cloakError);
+  // a layered player figure's sheet (FS-4X983 §B): which of its passes this sheet is, and the
+  // links the manifest records (cast.js `layeredRows`)
+  const layers = sheet.layers ?? null;
+  // the guards hold on the figure's legs and cloak, the body sheet's (R12): checked once per
+  // figure, on the whole figure's sheet and the body's, not again on its head and masks
+  if (!layers || layers.pass === "body") {
+    // the guard: no clip may show a leg outside its garment by a baked px (characters/clearance.js)
+    const error = clearanceError(sheet.name, legClearance(rig, poses), { scale, mirrored: mirroredGarment(rig) });
+    if (error) throw new Error(error);
+    // and a playable class (the trimmed sheets) may not show a leg or a boot out through its cloak by
+    // a baked px (the same file); the creatures' rag cloaks are held to it once each is re-baked
+    // (today the ghost's attack reads 8.95 px), so their pixels do not move here
+    if (sheet.trim) {
+      const cloakError = cloakClearanceError(sheet.name, cloakClearance(rig, poses), { scale });
+      if (cloakError) throw new Error(cloakError);
+    }
   }
   const out = baker.bakeCharacter(
     rig.root,
     poses.map((p) => p.apply),
     FACINGS.map(yawFor),
-    { ...(rig.opacity ? { opacity: rig.opacity } : {}), scale },
+    { ...(rig.opacity ? { opacity: rig.opacity } : {}), scale, ...(layers ? { pass: layers.pass, regions: rig.regions } : {}) },
   );
+  // a layered sheet's mask frames (FS-4X983 R9): one byte a pixel, in the frames' own order
+  const masks = layers ? Object.fromEntries(Object.entries(animations).map(([anim, a]) => [anim, a.frames.map(() => [])])) : null;
   poses.forEach((p, k) =>
     FACINGS.forEach((_, d) => {
       animations[p.anim].frames[d][p.i] = toBase64(out.frames[k][d]);
+      if (masks) masks[p.anim][d][p.i] = toBase64(out.masks[k][d]);
     }),
   );
   return {
@@ -151,6 +161,10 @@ function bakeCharacterSheet(sheet) {
     ...(scale !== 1 ? { scale } : {}),
     // frames cut to their pixels at pack time (bake.mjs, lib/trim.mjs)
     ...(sheet.trim ? { trim: true } : {}),
+    // packed after its group's other sheets, from a page of its own (lib/pack.mjs)
+    ...(sheet.appendPage ? { appendPage: true } : {}),
+    // a layered figure's links, as the manifest records them (src/render/art/manifest.ts)
+    ...(layers ? { layer: layers.layer, ...(layers.body ? { body: layers.body } : {}), masks } : {}),
     animations,
     // a quadruped's size tier is taken by its length (bake.mjs measures it), not its height
     ...(rig.p.quadruped ? { quadruped: true } : {}),

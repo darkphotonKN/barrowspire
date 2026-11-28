@@ -168,3 +168,87 @@ describe("a spec look's cast row (FS-1J1CB R15)", () => {
     }
   });
 });
+
+describe("the mercenary as a layered figure (FS-4X983 §A, R2-R4)", () => {
+  /** Each mesh's layer, whether it is the shared skull, and its material's name. */
+  const split = ({ rig }) => {
+    const out = [];
+    rig.root.traverse((o) => o.isMesh && out.push({ layer: o.userData.layer ?? "body", skull: o.userData.skull === true, mat: o.material.name }));
+    return out;
+  };
+  const mats = (meshes) => [...new Set(meshes.map((m) => m.mat))].sort();
+
+  it("puts the skull, face, brows, hair and beard on the head layer, and everything else on the body", () => {
+    const meshes = split(cast.mercenary());
+    const head = meshes.filter((m) => m.layer === "head");
+    const body = meshes.filter((m) => m.layer === "body");
+    expect(mats(head)).toEqual(["F.browDark", "F.face", "F.hairDark", "F.skin"]);
+    // the neck is the body's skin (S2); the head's own materials are nowhere on the body
+    expect(mats(body)).toContain("F.skin");
+    for (const m of ["F.face", "F.browDark", "F.hairDark"]) expect(mats(body)).not.toContain(m);
+    expect(body.length).toBeGreaterThan(head.length);
+  });
+
+  it("marks the shared skull (the cranium and the nose) on the head layer, not the ears (R6)", () => {
+    const skull = split(cast.mercenary()).filter((m) => m.skull);
+    expect(skull).toEqual([
+      { layer: "head", skull: true, mat: "F.skin" },
+      { layer: "head", skull: true, mat: "F.skin" },
+    ]);
+  });
+
+  it("names its recolour regions by material: skin, hair, brows (R9)", () => {
+    const { rig } = cast.mercenary();
+    const names = (k) => rig.regions[k].map((m) => m.name);
+    expect(names("skin")).toEqual(["F.skin"]);
+    expect([...new Set(names("hair"))]).toEqual(["F.hairDark"]);
+    expect(names("brow")).toEqual(["F.browDark"]);
+  });
+
+  it("bakes the same body with its hair off, less the hair and beard (R4)", () => {
+    const withHair = split(cast.mercenary());
+    const bare = split(cast.mercenary(undefined, { hair: false }));
+    expect(bare.filter((m) => m.layer === "body")).toEqual(withHair.filter((m) => m.layer === "body"));
+    expect(mats(bare.filter((m) => m.layer === "head"))).toEqual(["F.browDark", "F.face", "F.skin"]);
+  });
+
+  // That the tagging moves no mesh of today's whole figure is the bake's to prove, not this file's:
+  // `npm run bake -- --check` holds char_mercenary_base and its page byte-identical to the manifest.
+});
+
+describe("a layered figure's cast rows (FS-4X983 §B R8, R9, R11; §E R25)", () => {
+  const { layeredRows } = cast;
+  const rows = layeredRows("mercenary", "m", { race: "human", style: "tied" });
+
+  it("makes two rows, the body and its head, named for the look, gender, race and style", () => {
+    expect(rows.map((r) => [r.sheet, r.pass])).toEqual([
+      ["char_mercenary_base_m", "body"],
+      ["head_mercenary_base_m_human_tied", "head"],
+    ]);
+  });
+
+  it("marks each row's layer and links the head to its body, as the manifest records them", () => {
+    const [body, head] = rows;
+    expect(body).toMatchObject({ layer: "body" });
+    expect(head).toMatchObject({ layer: "head", body: body.sheet });
+  });
+
+  it("keeps every row in the class's resident group, after its committed page, on its sheet options and trimmed", () => {
+    const baseRow = CAST.find((c) => c.sheet === "char_mercenary_base");
+    for (const r of rows) {
+      expect(r).toMatchObject({ group: "mercenary", fn: "mercenary", scale: 1.5, trim: true, appendPage: true });
+      expect(r.animations).toBe(baseRow.animations);
+      expect(figure(r.build())).toEqual(figure(cast.mercenary()));
+    }
+  });
+
+  it("is in the cast beside today's whole figure, which stays (R44)", () => {
+    for (const r of rows) expect(CAST.map((c) => c.sheet)).toContain(r.sheet);
+    expect(CAST.map((c) => c.sheet)).toContain("char_mercenary_base");
+  });
+
+  it("refuses an unknown class or gender", () => {
+    expect(() => layeredRows("paladin", "m", { race: "human", style: "tied" })).toThrow(/paladin/);
+    expect(() => layeredRows("mercenary", "x", { race: "human", style: "tied" })).toThrow(/gender/);
+  });
+});

@@ -42,6 +42,16 @@
  *   (x, y). The client registers it as a trimmed frame of the whole frame's size (`phaser.ts`), so
  *   it draws, anchors and sizes as the whole frame would; anything else reading frames from the
  *   atlas must put the cut back at `trim.x`, `trim.y` itself.
+ * - A layered player figure (FS-4X983 §B, ADR-0105) is a `layer: "body"` sheet and its
+ *   `layer: "head"` layers, each naming its `body`, drawn head over body at one anchor (R7). A head
+ *   layer shares its body's frame box ({@link LAYER_FRAME_BOX}: frame size, anchor, scale, trim
+ *   grid, directions, clips and frame counts), so one placement draws both (R8); its frames are cut
+ *   to the head's pixels, and a frame wholly held out records `empty`. Every layer is `masked`
+ *   (R9): each atlas page its frames sit on has a `mask` twin, a one-channel 8-bit greyscale PNG of
+ *   the page's size, laid out exactly as the page (same packing, same frame rects, same trim, rows
+ *   top-down as the page's), so the recolour shader samples it at the colour's own UV, NEAREST. Each
+ *   byte names one region, never a blend: the manifest's `masks` ({@link MASK_ENCODING}) records
+ *   which. A pixel of no region, and every pixel outside a masked sheet's frames, is `none`.
  */
 
 import type { Facing8 } from "@/render/iso/facing";
@@ -90,6 +100,11 @@ export interface ArtFramePosition {
   y: number;
   /** A `trimmed` sheet's frames only: the cut the atlas holds at (x, y), and where it sits. */
   trim?: ArtFrameTrim;
+  /**
+   * A trimmed frame that holds no pixel: a layer's frame wholly held out by the other layer (the
+   * great helm's head, FS-4X983 R8). It draws nothing.
+   */
+  empty?: true;
 }
 
 export interface ArtAnimation {
@@ -193,9 +208,48 @@ export interface ArtSheet {
    * tier is taken by. A side-on px of length reads as cos 30° px of height.
    */
   length?: number;
+  /** A layered player figure's sheet only (FS-4X983 §B): which of its sheets this is. */
+  layer?: ArtLayer;
+  /** A head layer only: the body sheet it is drawn over. */
+  body?: string;
+  /** Every layer: its recolour mask is on the `mask` twin of each atlas page it sits on. */
+  masked?: true;
   source: string;
   licence: string;
 }
+
+/** A layered player figure's sheet kinds (FS-4X983 §B): its body sheet, a head layer. */
+export type ArtLayer = "body" | "head";
+export const ART_LAYERS: readonly ArtLayer[] = ["body", "head"];
+
+/**
+ * A recolour mask byte's region (FS-4X983 R9), or none: the pixel keeps its baked colour. The
+ * brows ride in the hair region (baked darker than the hair; the recolour keeps the ratio).
+ */
+export type MaskRegion = "none" | "skin" | "hair";
+
+/**
+ * What a mask twin's bytes mean (FS-4X983 R9), as the manifest records it in `masks`: one channel
+ * (`r8`, uploaded as WebGL2 R8, sampled NEAREST), each byte one region's value. The bake writes
+ * these (tools/bake/page/characters/layers.js `MASK_VALUES`, held to this by its test).
+ */
+export const MASK_ENCODING = {
+  format: "r8",
+  values: { none: 0, skin: 85, hair: 170 },
+} as const satisfies { format: "r8"; values: Record<MaskRegion, number> };
+
+export type ArtMaskEncoding = typeof MASK_ENCODING;
+
+/** What a head layer shares with its body sheet (FS-4X983 R8). */
+export const LAYER_FRAME_BOX = [
+  "frameWidth",
+  "frameHeight",
+  "anchor",
+  "scale",
+  "trimmed",
+  "directions",
+  "clips",
+] as const;
 
 export interface ArtAtlas {
   image: string;
@@ -203,6 +257,11 @@ export interface ArtAtlas {
   height: number;
   /** sha256 of the atlas's raw RGBA pixels. The bake keeps a PNG whose pixels are unchanged. */
   sha256: string;
+  /**
+   * A page holding a layered figure's frames: its recolour mask twin (FS-4X983 R9), a one-channel
+   * PNG of the page's width and height, and the sha256 of its raw bytes.
+   */
+  mask?: { image: string; sha256: string };
 }
 
 export interface ArtManifest {
@@ -210,6 +269,8 @@ export interface ArtManifest {
   tile: { width: number; height: number };
   /** The direction order of every 8-way sheet: always {@link DIRECTION_ORDER}. */
   facings: Facing8[];
+  /** What a mask twin's bytes mean: {@link MASK_ENCODING}, whenever an atlas has a `mask`. */
+  masks?: ArtMaskEncoding;
   atlases: Record<string, ArtAtlas>;
   sheets: Record<string, ArtSheet>;
 }
@@ -272,9 +333,20 @@ export function validateManifest(input: unknown): ManifestResult {
 
   if (!isObject(input.sheets))
     errors.push("manifest: sheets must be an object");
-  else
+  else {
     for (const [name, sheet] of Object.entries(input.sheets))
       checkSheet(name, sheet, atlases ?? {}, errors);
+    for (const [name, sheet] of Object.entries(input.sheets))
+      if (isObject(sheet)) checkLayer(name, sheet, input.sheets, atlases ?? {}, errors);
+  }
+
+  // a mask twin's bytes mean what MASK_ENCODING says, and the manifest says so (FS-4X983 R9)
+  const twinned = Object.values(atlases ?? {}).some((a) => isObject(a) && a.mask !== undefined);
+  if (
+    (twinned || input.masks !== undefined) &&
+    JSON.stringify(input.masks) !== JSON.stringify(MASK_ENCODING)
+  )
+    errors.push(`manifest: masks must be ${JSON.stringify(MASK_ENCODING)} wherever an atlas has a mask`);
 
   return errors.length === 0
     ? { ok: true, manifest: input as unknown as ArtManifest }
@@ -295,6 +367,7 @@ function checkAtlas(key: string, atlas: unknown, errors: string[]) {
   }
   if (typeof atlas.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(atlas.sha256))
     errors.push(`${at}: sha256 must be 64 lowercase hex characters`);
+  if (atlas.mask !== undefined) checkMaskTwin(at, atlas.mask, errors);
 }
 
 function checkSheet(
@@ -454,6 +527,10 @@ function checkAnimation(
         return void errors.push(
           `${at}: frame ${d}/${i} needs integer x, y >= 0`,
         );
+      if (frame.empty !== undefined && (frame.empty !== true || !trimmed))
+        errors.push(
+          `${at}: frame ${d}/${i} empty must be true, on a trimmed frame`,
+        );
       if (trimmed !== (frame.trim !== undefined))
         return void errors.push(
           trimmed
@@ -512,6 +589,75 @@ function checkTrim(
       `${at} must be on whole screen px (multiples of ${grid} px)`,
     );
   return { w: trim.w, h: trim.h };
+}
+
+/**
+ * A layered player figure's links (FS-4X983 §B): a head layer names a body sheet and shares its
+ * frame box (R8); every layer is masked, and every page it sits on has a mask twin (R9). The links
+ * are only on the kind of sheet that carries them.
+ */
+function checkLayer(name: string, sheet: Json, sheets: Json, atlases: Json, errors: string[]) {
+  const at = `sheet ${name}`;
+  const layer = sheet.layer;
+  if (layer !== undefined && !ART_LAYERS.includes(layer as ArtLayer))
+    return void errors.push(`${at}: layer must be ${ART_LAYERS.join(" or ")}`);
+  if (sheet.body !== undefined && layer !== "head")
+    errors.push(`${at}: body is a head layer's only`);
+  if (sheet.masked !== undefined && (sheet.masked !== true || layer === undefined))
+    errors.push(`${at}: masked must be true, on a layer only`);
+  if (layer === undefined) return;
+
+  if (layer === "head") {
+    const body = typeof sheet.body === "string" ? sheets[sheet.body] : undefined;
+    if (!isObject(body) || body.layer !== "body")
+      errors.push(`${at}: a head layer must name its body sheet (a layer: body sheet)`);
+    else sameFrameBox(at, sheet, String(sheet.body), body, errors);
+  }
+  if (sheet.masked !== true)
+    return void errors.push(`${at}: a layer must be masked (its mask on its pages' mask twins)`);
+  for (const key of sheetAtlases(sheet as unknown as ArtSheet)) {
+    const atlas = atlases[key];
+    if (isObject(atlas) && !isObject(atlas.mask))
+      errors.push(`${at}: atlas ${key} must have its mask twin`);
+  }
+}
+
+/** An atlas's mask twin: a .png and the sha256 of its bytes. */
+function checkMaskTwin(at: string, mask: unknown, errors: string[]) {
+  if (
+    !isObject(mask) ||
+    !isText(mask.image) ||
+    !mask.image.endsWith(".png") ||
+    typeof mask.sha256 !== "string" ||
+    !/^[0-9a-f]{64}$/.test(mask.sha256)
+  )
+    errors.push(`${at}: mask must name a .png and its sha256`);
+}
+
+/** The clips of a sheet as their names and frame counts per direction, to compare frame boxes. */
+const clipShape = (sheet: Json): string =>
+  JSON.stringify(
+    isObject(sheet.animations)
+      ? Object.entries(sheet.animations).map(([anim, a]) => [
+          anim,
+          isObject(a) && Array.isArray(a.frames)
+            ? a.frames.map((d: unknown) => (Array.isArray(d) ? d.length : 0))
+            : [],
+        ])
+      : [],
+  );
+
+/** {@link LAYER_FRAME_BOX}: `sheet` must match `other`'s (`otherName`) in every part. */
+function sameFrameBox(at: string, sheet: Json, otherName: string, other: Json, errors: string[]) {
+  const part = (s: Json, key: (typeof LAYER_FRAME_BOX)[number]) =>
+    key === "clips"
+      ? clipShape(s)
+      : key === "scale"
+        ? screenScale(s)
+        : JSON.stringify(s[key] ?? null);
+  const differs = LAYER_FRAME_BOX.filter((key) => part(sheet, key) !== part(other, key));
+  if (differs.length)
+    errors.push(`${at}: must share ${otherName}'s frame box (differs in ${differs.join(", ")})`);
 }
 
 function checkLight(at: string, light: unknown, errors: string[]) {

@@ -66,4 +66,48 @@ describe("dress (look.js)", () => {
   it("fails a key that is not a look's", () => {
     expect(() => figure({ extra: () => {} })).toThrow(/no key "extra"/);
   });
+
+  describe("the layered figure's head (FS-4X983 R2, R4)", () => {
+    /** A rig of one root, with a body mesh already on it, onto which pieces add meshes. */
+    const meshRig = () => {
+      const meshes = [];
+      const root = { traverse: (fn) => meshes.forEach(fn) };
+      const add = (name) => meshes.push({ isMesh: true, name, userData: {} });
+      add("torso");
+      return { rig: { root }, meshes, add };
+    };
+
+    it("tags every mesh built inside headLayer as the head layer's, and no other", () => {
+      const { rig, meshes, add } = meshRig();
+      const d = dress(undefined, { F, M });
+      d.bones(rig);
+      d.headLayer(() => {
+        add("skull");
+        d.hair("hair", "hairDark", {}, () => add("hair"));
+      });
+      add("collar");
+      expect(meshes.map((m) => [m.name, m.userData.layer])).toEqual([
+        ["torso", undefined],
+        ["skull", "head"],
+        ["hair", "head"],
+        ["collar", undefined],
+      ]);
+    });
+
+    it("builds hair pieces as pieces, and leaves them off with hair off, still named for a look", () => {
+      const built = (o, look) => {
+        const out = [];
+        const d = dress(look, { F, M, ...o });
+        d.bones(rig);
+        d.hair("hair", "hairDark", { tail: true }, (m, opt) => out.push(["hair", m, opt]));
+        d.piece("coat", d.F.coat, {}, () => out.push(["coat"]));
+        d.finish(rig, "style");
+        return out;
+      };
+      expect(built({})).toEqual([["hair", "hairDark", { tail: true }], ["coat"]]);
+      expect(built({ hair: false })).toEqual([["coat"]]);
+      // a look may still name a hair piece of a figure baked with its hair off
+      expect(() => built({ hair: false }, { omit: ["hair"] })).not.toThrow();
+    });
+  });
 });

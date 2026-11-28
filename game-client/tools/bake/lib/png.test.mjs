@@ -20,4 +20,14 @@ describe("decodePng", () => {
   it("refuses a file that is not a PNG", () => {
     expect(() => decodePng(Buffer.from("not a png at all"))).toThrow();
   });
+
+  it.each([false, true])("reads back a one-channel image (8-bit greyscale) exactly, as one byte a pixel (fast: %s)", (fast) => {
+    const grey = sample(13, 9).subarray(0, 13 * 9);
+    const png = encodePng(13, 9, grey, { fast, channels: 1 });
+    // colour type 0: greyscale, one channel
+    expect(png[25]).toBe(0);
+    const img = decodePng(png);
+    expect([img.width, img.height, img.channels]).toEqual([13, 9, 1]);
+    expect(Buffer.compare(img.rgba, grey)).toBe(0);
+  });
 });
