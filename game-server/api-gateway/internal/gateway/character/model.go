@@ -14,4 +14,5 @@ type CharacterClient interface {
 	ListCharacters(ctx context.Context, req *pb.ListCharactersRequest) (*pb.ListCharactersResponse, error)
 	GetCharacter(ctx context.Context, req *pb.GetCharacterRequest) (*pb.Character, error)
 	DeleteCharacter(ctx context.Context, req *pb.DeleteCharacterRequest) (*emptypb.Empty, error)
+	ListRaces(ctx context.Context, req *emptypb.Empty) (*pb.ListRacesResponse, error)
 }

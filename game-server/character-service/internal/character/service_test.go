@@ -34,6 +34,13 @@ type fakeRepo struct {
 	ranks       passivetree.Ranks
 	spendWrites []PassiveSpend
 	spendErr    error
+
+	races    []*Race
+	racesErr error
+}
+
+func (f *fakeRepo) ListRaces(ctx context.Context) ([]*Race, error) {
+	return f.races, f.racesErr
 }
 
 func (f *fakeRepo) Create(ctx context.Context, c *Character) (*Character, error) {
@@ -429,5 +436,24 @@ func TestCreateCharacter_HasNoSpecialization(t *testing.T) {
 
 	if err != nil || got.Specialization != "" {
 		t.Fatalf("created specialization %q, %v; want none", got.Specialization, err)
+	}
+}
+
+// The catalogue is the repository's, in its order (FS-KHVYR R7): the service
+// neither reorders nor filters it, and a read failure passes through.
+func TestListRaces_TheRepositorysRacesInOrder(t *testing.T) {
+	human := &Race{ID: "human", Bonus: Attributes{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}}
+	orc := &Race{ID: "orc", Bonus: Attributes{Strength: 3, Vitality: 2}}
+	svc := NewService(&fakeRepo{races: []*Race{human, orc}}, nil)
+
+	got, err := svc.ListRaces(context.Background())
+
+	if err != nil || len(got) != 2 || got[0] != human || got[1] != orc {
+		t.Fatalf("got %v, %v, want [human, orc]", got, err)
+	}
+
+	boom := errors.New("db down")
+	if _, err := NewService(&fakeRepo{racesErr: boom}, nil).ListRaces(context.Background()); !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want it to wrap %v", err, boom)
 	}
 }

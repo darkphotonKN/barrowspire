@@ -35,6 +35,7 @@ func TestMain(m *testing.M) {
 type fakeCharacterClient struct {
 	character  *pb.Character
 	characters []*pb.Character
+	races      []*pb.Race
 	err        error
 
 	calls     int
@@ -78,6 +79,14 @@ func (f *fakeCharacterClient) DeleteCharacter(_ context.Context, req *pb.DeleteC
 		return nil, f.err
 	}
 	return &emptypb.Empty{}, nil
+}
+
+func (f *fakeCharacterClient) ListRaces(_ context.Context, _ *emptypb.Empty) (*pb.ListRacesResponse, error) {
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &pb.ListRacesResponse{Races: f.races}, nil
 }
 
 // signedIn stands in for AuthMiddleware's success path with a fixed member.
@@ -240,6 +249,7 @@ func allOps() []call {
 		{"list-my-characters", http.MethodGet, "/api/characters", ""},
 		{"get-character", http.MethodGet, "/api/characters/" + id, ""},
 		{"delete-character", http.MethodDelete, "/api/characters/" + id, ""},
+		{"list-races", http.MethodGet, "/api/races", ""},
 	}
 }
 
@@ -315,4 +325,25 @@ func TestCharacterReads_SpecializationOnlyWhenHeld(t *testing.T) {
 	list := testsupport.Decode(t, w)["characters"].([]any)
 	assert.NotContains(t, list[0].(map[string]any), "specialization", "absent before the pick")
 	assert.Equal(t, "berserker", list[1].(map[string]any)["specialization"])
+}
+
+// The catalogue passes through in character-service's order, camelCase, with a
+// zero bonus kept on the wire (FS-KHVYR R15, §API surface).
+func TestListRaces_PassesTheCatalogueThroughCamelCase(t *testing.T) {
+	client := &fakeCharacterClient{races: []*pb.Race{
+		{Id: "human", Name: "Human", Lore: "The barrow-folk.", Bonus: &pb.Attributes{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}, Hairstyles: 3, HairColours: 4, SkinShades: 3},
+		{Id: "orc", Name: "Orc", Lore: "Clan-reavers.", Bonus: &pb.Attributes{Strength: 3, Vitality: 2}, Hairstyles: 3, HairColours: 4, SkinShades: 3},
+	}}
+
+	w := testsupport.Do(newRouter(client, signedIn(uuid.New())), http.MethodGet, "/api/races", "")
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"races":[
+		{"id":"human","name":"Human","lore":"The barrow-folk.",
+		 "bonus":{"strength":1,"agility":1,"intelligence":1,"vitality":1},
+		 "hairstyles":3,"hairColours":4,"skinShades":3},
+		{"id":"orc","name":"Orc","lore":"Clan-reavers.",
+		 "bonus":{"strength":3,"agility":0,"intelligence":0,"vitality":2},
+		 "hairstyles":3,"hairColours":4,"skinShades":3}
+	]}`, w.Body.String())
 }

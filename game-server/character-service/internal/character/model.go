@@ -28,6 +28,29 @@ type Character struct {
 	Specialization string `db:"-"`
 }
 
+// Race is one playable race of the catalogue (FS-KHVYR R1–R4): its slug id,
+// display name, the creator card's lore, the starting attribute bonus, and how
+// many hairstyles, hair colours and skin shades it offers. The races table is
+// the one source of all of it.
+type Race struct {
+	ID          string
+	Name        string
+	Lore        string
+	Bonus       Attributes
+	Hairstyles  int32
+	HairColours int32
+	SkinShades  int32
+}
+
+// Attributes is a flat set of the four attribute points; a race bonus is never
+// negative (FS-KHVYR R3).
+type Attributes struct {
+	Strength     int32
+	Agility      int32
+	Intelligence int32
+	Vitality     int32
+}
+
 // CharacterCreate is what a member supplies to create a character.
 type CharacterCreate struct {
 	MemberID uuid.UUID

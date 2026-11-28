@@ -2,6 +2,7 @@ package character
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +18,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 // stubService answers with canned results so the test pins the wire mapping
@@ -26,7 +29,12 @@ type stubService struct {
 	list      []*Character
 	spend     *PassiveSpendResult
 	spent     PassiveSpend
+	races     []*Race
 	err       error
+}
+
+func (s *stubService) ListRaces(ctx context.Context) ([]*Race, error) {
+	return s.races, s.err
 }
 
 func (s *stubService) CreateCharacter(ctx context.Context, in CharacterCreate) (*Character, error) {
@@ -152,6 +160,28 @@ func TestCharacterReads_SpecializationSetOnlyWhenHeld(t *testing.T) {
 	}
 }
 
+// Every race crosses in the service's order with its bonus and counts
+// (FS-KHVYR R7, R14).
+func TestListRaces_MapsEveryRaceInOrder(t *testing.T) {
+	client := dial(t, &stubService{races: []*Race{
+		{ID: "human", Name: "Human", Lore: "The barrow-folk.", Bonus: Attributes{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}, Hairstyles: 3, HairColours: 4, SkinShades: 3},
+		{ID: "dusk_elf", Name: "Dusk Elf", Lore: "High-born.", Bonus: Attributes{Agility: 2, Intelligence: 3}, Hairstyles: 2, HairColours: 5, SkinShades: 1},
+	}})
+
+	got, err := client.ListRaces(context.Background(), &emptypb.Empty{})
+
+	if err != nil {
+		t.Fatalf("list races: %v", err)
+	}
+	want := &pb.ListRacesResponse{Races: []*pb.Race{
+		{Id: "human", Name: "Human", Lore: "The barrow-folk.", Bonus: &pb.Attributes{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}, Hairstyles: 3, HairColours: 4, SkinShades: 3},
+		{Id: "dusk_elf", Name: "Dusk Elf", Lore: "High-born.", Bonus: &pb.Attributes{Agility: 2, Intelligence: 3}, Hairstyles: 2, HairColours: 5, SkinShades: 1},
+	}}
+	if !proto.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
 func TestHandler_ErrorCodes(t *testing.T) {
 	member, id := uuid.NewString(), uuid.NewString()
 	tests := []struct {
@@ -188,6 +218,10 @@ func TestHandler_ErrorCodes(t *testing.T) {
 			_, err := c.ListCharacters(context.Background(), &pb.ListCharactersRequest{})
 			return err
 		}, codes.InvalidArgument},
+		{"list races failed", errors.New("db down"), func(c pb.CharacterServiceClient) error {
+			_, err := c.ListRaces(context.Background(), &emptypb.Empty{})
+			return err
+		}, codes.Internal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

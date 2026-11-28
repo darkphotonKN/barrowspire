@@ -72,6 +72,35 @@ components:
         updated_at:
           $ref: "#/components/schemas/Timestamp"
       type: object
+    Attributes:
+      additionalProperties: false
+      properties:
+        agility:
+          description: Agility points.
+          format: int32
+          minimum: 0
+          type: integer
+        intelligence:
+          description: Intelligence points.
+          format: int32
+          minimum: 0
+          type: integer
+        strength:
+          description: Strength points.
+          format: int32
+          minimum: 0
+          type: integer
+        vitality:
+          description: Vitality points.
+          format: int32
+          minimum: 0
+          type: integer
+      required:
+        - strength
+        - agility
+        - intelligence
+        - vitality
+      type: object
     BuyoutBody:
       additionalProperties: false
       properties:
@@ -1591,6 +1620,56 @@ components:
           type: string
       required:
         - listings
+      type: object
+    Race:
+      additionalProperties: false
+      properties:
+        bonus:
+          $ref: "#/components/schemas/Attributes"
+          description: The starting attribute bonus the race adds to the class base.
+        hairColours:
+          description: How many hair colours the race offers.
+          format: int32
+          minimum: 1
+          type: integer
+        hairstyles:
+          description: How many hairstyles the race offers.
+          format: int32
+          minimum: 1
+          type: integer
+        id:
+          description: The race id, a slug such as human, orc, dusk_elf or erfanthan.
+          type: string
+        lore:
+          description: The creator card's text.
+          type: string
+        name:
+          description: Display name.
+          type: string
+        skinShades:
+          description: How many skin shades the race offers.
+          format: int32
+          minimum: 1
+          type: integer
+      required:
+        - id
+        - name
+        - lore
+        - bonus
+        - hairstyles
+        - hairColours
+        - skinShades
+      type: object
+    RaceList:
+      additionalProperties: false
+      properties:
+        races:
+          description: Every race, in catalogue order. No paging.
+          items:
+            $ref: "#/components/schemas/Race"
+          type: array
+      required:
+        - races
       type: object
     ReadEnvelope:
       additionalProperties: false
@@ -4515,6 +4594,40 @@ paths:
       summary: Mark one notification as read
       tags:
         - notification
+  /api/races:
+    get:
+      description: Lists every playable race in catalogue order, each with its lore, starting attribute bonus and how many hairstyles, hair colours and skin shades it offers. The same for every member.
+      operationId: list-races
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RaceList"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Unauthorized
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Service Unavailable
+      security:
+        - bearerAuth: []
+      summary: List the races
+      tags:
+        - characters
   /api/stats/leaderboard:
     get:
       description: Public. Returns ranked players. limit defaults to 50 and may not exceed it.

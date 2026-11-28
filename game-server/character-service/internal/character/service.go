@@ -58,6 +58,8 @@ type Repository interface {
 	// returned as is with nothing written; a character that is not the
 	// member's live one is ErrNotFound.
 	SpendPassivePoint(ctx context.Context, spend PassiveSpend, decide func(*Character) (bool, error)) (*Character, error)
+	// ListRaces reads every race in catalogue order (FS-KHVYR R7).
+	ListRaces(ctx context.Context) ([]*Race, error)
 }
 
 func NewService(repo Repository, ch *amqp.Channel) *service {
@@ -90,6 +92,16 @@ func (s *service) CreateCharacter(ctx context.Context, in CharacterCreate) (*Cha
 		return nil, fmt.Errorf("create character: %w", err)
 	}
 	return withSpecialization(created), nil
+}
+
+// ListRaces answers the race catalogue in its order, the same for every
+// member (FS-KHVYR R7).
+func (s *service) ListRaces(ctx context.Context) ([]*Race, error) {
+	races, err := s.repo.ListRaces(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list races: %w", err)
+	}
+	return races, nil
 }
 
 func (s *service) ListCharacters(ctx context.Context, memberID uuid.UUID) ([]*Character, error) {

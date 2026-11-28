@@ -245,6 +245,12 @@ class ApiClient {
     );
   }
 
+  // The race catalogue in its order, each race with its lore, starting bonus and how many
+  // hairstyles, hair colours and skin shades it offers (FS-KHVYR R15). The same for every member.
+  async listRaces() {
+    return (await authed(() => client.GET("/api/races", {}))).races;
+  }
+
   // The signed-in member's mailbox counts and the newest letter's time (FS-1GZGD R9, R34): what
   // the envelope's wax seal shows and when it pulses.
   async getMailboxSummary() {

@@ -9,6 +9,7 @@ import (
 	pb "github.com/darkphotonKN/barrowspire-server/common/api/proto/character"
 	"github.com/darkphotonKN/barrowspire-server/common/apperr"
 	commonauth "github.com/darkphotonKN/barrowspire-server/common/auth"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 // Serialized character operations (FS-BDA7X §API surface). Every character
@@ -40,6 +41,7 @@ func RegisterOperations(api huma.API, h *Handler,
 	registerListMyCharacters(api, h, protect)
 	registerGetCharacter(api, h, protect)
 	registerDeleteCharacter(api, h, protect)
+	registerListRaces(api, h, protect)
 }
 
 // byID is the path of a single character. The uuid format is the edge's shape
@@ -238,5 +240,45 @@ func registerDeleteCharacter(api huma.API, h *Handler,
 		}
 
 		return &output{}, nil
+	}))
+}
+
+// registerListRaces serves the race catalogue (FS-KHVYR R15). It is the same
+// for every member; the token only gates it.
+func registerListRaces(api huma.API, h *Handler,
+	protect func(huma.Context, func(huma.Context)),
+) {
+	type output struct{ Body RaceList }
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-races",
+		Description: "Lists every playable race in catalogue order, each with its lore, starting attribute bonus " +
+			"and how many hairstyles, hair colours and skin shades it offers. The same for every member.",
+		Errors: []int{
+			http.StatusUnauthorized,
+			http.StatusInternalServerError,
+			http.StatusServiceUnavailable,
+		},
+		Middlewares: huma.Middlewares{protect},
+		Security:    securedOp,
+		Method:      http.MethodGet,
+		Path:        "/api/races",
+		Summary:     "List the races",
+		Tags:        []string{tag},
+	}, guard(func(ctx context.Context, _ *struct{}) (*output, error) {
+		// fail closed without an identity, though the catalogue names no member
+		if _, err := memberID(ctx); err != nil {
+			return nil, err
+		}
+
+		res, err := h.client.ListRaces(ctx, &emptypb.Empty{})
+		if err != nil {
+			return nil, err
+		}
+		if res == nil {
+			return nil, errors.New("character service returned no races")
+		}
+
+		return &output{Body: raceListFromProto(res)}, nil
 	}))
 }

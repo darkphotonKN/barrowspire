@@ -824,6 +824,26 @@ export interface paths {
         patch: operations["mark-notification-read"];
         trace?: never;
     };
+    "/api/races": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the races
+         * @description Lists every playable race in catalogue order, each with its lore, starting attribute bonus and how many hairstyles, hair colours and skin shades it offers. The same for every member.
+         */
+        get: operations["list-races"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stats/leaderboard": {
         parameters: {
             query?: never;
@@ -930,6 +950,28 @@ export interface components {
             /** Format: int32 */
             required_level?: number;
             updated_at?: components["schemas"]["Timestamp"];
+        };
+        Attributes: {
+            /**
+             * Format: int32
+             * @description Agility points.
+             */
+            agility: number;
+            /**
+             * Format: int32
+             * @description Intelligence points.
+             */
+            intelligence: number;
+            /**
+             * Format: int32
+             * @description Strength points.
+             */
+            strength: number;
+            /**
+             * Format: int32
+             * @description Vitality points.
+             */
+            vitality: number;
         };
         BuyoutBody: {
             /**
@@ -1933,6 +1975,35 @@ export interface components {
             listings: components["schemas"]["PublicListing"][];
             /** @description Pass back as cursor for the next page. Absent on the last page. */
             nextCursor?: string;
+        };
+        Race: {
+            /** @description The starting attribute bonus the race adds to the class base. */
+            bonus: components["schemas"]["Attributes"];
+            /**
+             * Format: int32
+             * @description How many hair colours the race offers.
+             */
+            hairColours: number;
+            /**
+             * Format: int32
+             * @description How many hairstyles the race offers.
+             */
+            hairstyles: number;
+            /** @description The race id, a slug such as human, orc, dusk_elf or erfanthan. */
+            id: string;
+            /** @description The creator card's text. */
+            lore: string;
+            /** @description Display name. */
+            name: string;
+            /**
+             * Format: int32
+             * @description How many skin shades the race offers.
+             */
+            skinShades: number;
+        };
+        RaceList: {
+            /** @description Every race, in catalogue order. No paging. */
+            races: components["schemas"]["Race"][];
         };
         ReadEnvelope: {
             /** @description Message chosen by notification-service */
@@ -5237,6 +5308,53 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SeamError"];
+                };
+            };
+        };
+    };
+    "list-races": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaceList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SeamError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SeamError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

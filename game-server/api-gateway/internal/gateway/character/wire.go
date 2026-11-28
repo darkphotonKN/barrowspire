@@ -43,6 +43,55 @@ type CharacterList struct {
 	Characters []Character `json:"characters" nullable:"false" doc:"Live characters, oldest first. Empty for a member with none."`
 }
 
+// RaceList is the race catalogue in character-service's order (FS-KHVYR R7).
+type RaceList struct {
+	// No omitempty, and never nil.
+	Races []Race `json:"races" nullable:"false" doc:"Every race, in catalogue order. No paging."`
+}
+
+// Race is one playable race, read-only. The gateway passes it through and
+// decides nothing about it (FS-KHVYR R15). No omitempty: a zero bonus and
+// every count stay on the wire.
+type Race struct {
+	ID          string     `json:"id" doc:"The race id, a slug such as human, orc, dusk_elf or erfanthan."`
+	Name        string     `json:"name" doc:"Display name."`
+	Lore        string     `json:"lore" doc:"The creator card's text."`
+	Bonus       Attributes `json:"bonus" doc:"The starting attribute bonus the race adds to the class base."`
+	Hairstyles  int32      `json:"hairstyles" minimum:"1" doc:"How many hairstyles the race offers."`
+	HairColours int32      `json:"hairColours" minimum:"1" doc:"How many hair colours the race offers."`
+	SkinShades  int32      `json:"skinShades" minimum:"1" doc:"How many skin shades the race offers."`
+}
+
+// Attributes is a flat set of the four attribute points, read-only.
+type Attributes struct {
+	Strength     int32 `json:"strength" minimum:"0" doc:"Strength points."`
+	Agility      int32 `json:"agility" minimum:"0" doc:"Agility points."`
+	Intelligence int32 `json:"intelligence" minimum:"0" doc:"Intelligence points."`
+	Vitality     int32 `json:"vitality" minimum:"0" doc:"Vitality points."`
+}
+
+func raceListFromProto(res *pb.ListRacesResponse) RaceList {
+	list := RaceList{Races: make([]Race, 0, len(res.GetRaces()))}
+	for _, r := range res.GetRaces() {
+		b := r.GetBonus()
+		list.Races = append(list.Races, Race{
+			ID:   r.GetId(),
+			Name: r.GetName(),
+			Lore: r.GetLore(),
+			Bonus: Attributes{
+				Strength:     b.GetStrength(),
+				Agility:      b.GetAgility(),
+				Intelligence: b.GetIntelligence(),
+				Vitality:     b.GetVitality(),
+			},
+			Hairstyles:  r.GetHairstyles(),
+			HairColours: r.GetHairColours(),
+			SkinShades:  r.GetSkinShades(),
+		})
+	}
+	return list
+}
+
 func characterFromProto(c *pb.Character) Character {
 	return Character{
 		ID:             c.GetId(),

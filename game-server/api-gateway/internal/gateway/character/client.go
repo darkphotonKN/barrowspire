@@ -46,3 +46,7 @@ func (c *Client) GetCharacter(ctx context.Context, req *pb.GetCharacterRequest) 
 func (c *Client) DeleteCharacter(ctx context.Context, req *pb.DeleteCharacterRequest) (*emptypb.Empty, error) {
 	return pb.NewCharacterServiceClient(c.conn).DeleteCharacter(ctx, req)
 }
+
+func (c *Client) ListRaces(ctx context.Context, req *emptypb.Empty) (*pb.ListRacesResponse, error) {
+	return pb.NewCharacterServiceClient(c.conn).ListRaces(ctx, req)
+}

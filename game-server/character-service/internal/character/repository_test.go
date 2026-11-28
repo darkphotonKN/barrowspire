@@ -273,3 +273,56 @@ func TestRepositoryApplyExperienceGrant_NotTheMembersLiveCharacter_NotFound(t *t
 		t.Fatalf("owner's character after foreign grant = %v, %v", stored, err)
 	}
 }
+
+// Migration 000006 seeds the catalogue (FS-KHVYR R4–R5) and ListRaces reads it
+// in position order (R7).
+func TestRepositoryListRaces_TheSeededFourInOrder(t *testing.T) {
+	repo, _ := testRepo(t)
+
+	got, err := repo.ListRaces(context.Background())
+
+	if err != nil {
+		t.Fatalf("list races: %v", err)
+	}
+	want := []Race{
+		{ID: "human", Name: "Human", Bonus: Attributes{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}, Lore: "The barrow-folk. They farmed the old field for a hundred years and buried their dead in it, and when the Spire rose on it one morning, they were the first to go in. Best at nothing, and so good enough at everything."},
+		{ID: "orc", Name: "Orc", Bonus: Attributes{Strength: 3, Vitality: 2}, Lore: "Clan-reavers out of the burnt hills, who came for the Spire the way they come for anything: it was there, and it was guarded. They count a life by its scars and a death by who saw it."},
+		{ID: "dusk_elf", Name: "Dusk Elf", Bonus: Attributes{Agility: 2, Intelligence: 3}, Lore: "High-born of a court that keeps only twilight. They watched the barrow field long before men ploughed it, and they alone had a name for the Spire before it rose. They will not say it aloud."},
+		{ID: "erfanthan", Name: "Erfanthan", Bonus: Attributes{Agility: 3, Vitality: 2}, Lore: "They came up out of the deep places the week the Spire stood, grey as its stone and as cold, and asked the way to its door. They say they have come to fight for the Spire. No one has asked them which side."},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d races, want %d", len(got), len(want))
+	}
+	for i, w := range want {
+		w.Hairstyles, w.HairColours, w.SkinShades = 3, 4, 3
+		if *got[i] != w {
+			t.Errorf("race %d = %+v, want %+v", i, *got[i], w)
+		}
+	}
+}
+
+// racesVersion is the migration that creates and seeds the race catalogue.
+const racesVersion = 6
+
+// 000006 down drops races and up seeds it again; the migrator puts the DB back
+// at the latest migration.
+func TestRacesMigration_DownDropsUpSeedsAgain(t *testing.T) {
+	repo, _ := testRepo(t)
+	m := migrator(t)
+
+	if err := m.Migrate(racesVersion - 1); err != nil {
+		t.Fatalf("down to %d: %v", racesVersion-1, err)
+	}
+	var exists bool
+	if err := repo.db.Get(&exists, `SELECT to_regclass('races') IS NOT NULL`); err != nil || exists {
+		t.Fatalf("races exists %v after down (%v), want dropped", exists, err)
+	}
+
+	if err := m.Migrate(racesVersion); err != nil {
+		t.Fatalf("up to %d: %v", racesVersion, err)
+	}
+	races, err := repo.ListRaces(context.Background())
+	if err != nil || len(races) != 4 {
+		t.Fatalf("after up again %d races (%v), want 4", len(races), err)
+	}
+}

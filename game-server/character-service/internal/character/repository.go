@@ -242,6 +242,53 @@ func (r *repository) SpendPassivePoint(ctx context.Context, spend PassiveSpend, 
 	return &c, nil
 }
 
+// raceRow is one races row.
+type raceRow struct {
+	ID                string `db:"id"`
+	Name              string `db:"name"`
+	Lore              string `db:"lore"`
+	StrengthBonus     int32  `db:"strength_bonus"`
+	AgilityBonus      int32  `db:"agility_bonus"`
+	IntelligenceBonus int32  `db:"intelligence_bonus"`
+	VitalityBonus     int32  `db:"vitality_bonus"`
+	Hairstyles        int32  `db:"hairstyles"`
+	HairColours       int32  `db:"hair_colours"`
+	SkinShades        int32  `db:"skin_shades"`
+}
+
+// ListRaces reads the race catalogue in position order (FS-KHVYR R7).
+func (r *repository) ListRaces(ctx context.Context) ([]*Race, error) {
+	query := `
+		SELECT id, name, lore,
+		       strength_bonus, agility_bonus, intelligence_bonus, vitality_bonus,
+		       hairstyles, hair_colours, skin_shades
+		FROM races
+		ORDER BY position`
+
+	rows := []raceRow{}
+	if err := r.db.SelectContext(ctx, &rows, query); err != nil {
+		return nil, wrapDBErr("list races", err)
+	}
+	races := make([]*Race, 0, len(rows))
+	for _, row := range rows {
+		races = append(races, &Race{
+			ID:   row.ID,
+			Name: row.Name,
+			Lore: row.Lore,
+			Bonus: Attributes{
+				Strength:     row.StrengthBonus,
+				Agility:      row.AgilityBonus,
+				Intelligence: row.IntelligenceBonus,
+				Vitality:     row.VitalityBonus,
+			},
+			Hairstyles:  row.Hairstyles,
+			HairColours: row.HairColours,
+			SkinShades:  row.SkinShades,
+		})
+	}
+	return races, nil
+}
+
 // passiveRank is one passive_ranks row.
 type passiveRank struct {
 	CharacterID uuid.UUID `db:"character_id"`

@@ -17,6 +17,9 @@ service CharacterService {
   // already held is OK with applied = false and writes nothing (R10). A rule's
   // refusal is FailedPrecondition with an ErrorInfo carrying its PASSIVE_* code.
   rpc SpendPassivePoint(SpendPassivePointRequest) returns (SpendPassivePointResponse);
+  // ListRaces answers the race catalogue in its order, the same for every
+  // member (FS-KHVYR R7).
+  rpc ListRaces(google.protobuf.Empty) returns (ListRacesResponse);
 }
 
 message Character {
@@ -85,4 +88,33 @@ message SpendPassivePointResponse {
   bool applied = 1;
   // every rank the character holds after the spend
   repeated PassiveRank passive_ranks = 2;
+}
+
+// Attributes is a flat set of the four attribute points.
+message Attributes {
+  int32 strength = 1;
+  int32 agility = 2;
+  int32 intelligence = 3;
+  int32 vitality = 4;
+}
+
+// Race is one playable race of the catalogue (FS-KHVYR R1-R5).
+message Race {
+  // the slug: human, orc, dusk_elf or erfanthan
+  string id = 1;
+  // the display name, e.g. "Dusk Elf"
+  string name = 2;
+  // the creator card's text
+  string lore = 3;
+  // the starting attribute bonus, never negative
+  Attributes bonus = 4;
+  // how many hairstyles, hair colours and skin shades the race offers
+  int32 hairstyles = 5;
+  int32 hair_colours = 6;
+  int32 skin_shades = 7;
+}
+
+// Every race, in catalogue order.
+message ListRacesResponse {
+  repeated Race races = 1;
 }

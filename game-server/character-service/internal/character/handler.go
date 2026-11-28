@@ -31,6 +31,7 @@ type Service interface {
 	GetCharacter(ctx context.Context, memberID, id uuid.UUID) (*Character, error)
 	DeleteCharacter(ctx context.Context, memberID, id uuid.UUID) error
 	SpendPassivePoint(ctx context.Context, spend PassiveSpend) (*PassiveSpendResult, error)
+	ListRaces(ctx context.Context) ([]*Race, error)
 }
 
 func NewHandler(service Service) *Handler {
@@ -113,6 +114,32 @@ func (h *Handler) SpendPassivePoint(ctx context.Context, req *pb.SpendPassivePoi
 		return nil, err
 	}
 	return &pb.SpendPassivePointResponse{Applied: spent.Applied, PassiveRanks: ranksToProto(spent.Ranks)}, nil
+}
+
+// ListRaces answers the race catalogue in the service's order (FS-KHVYR R7).
+func (h *Handler) ListRaces(ctx context.Context, _ *emptypb.Empty) (*pb.ListRacesResponse, error) {
+	races, err := h.service.ListRaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*pb.Race, 0, len(races))
+	for _, r := range races {
+		out = append(out, &pb.Race{
+			Id:   r.ID,
+			Name: r.Name,
+			Lore: r.Lore,
+			Bonus: &pb.Attributes{
+				Strength:     r.Bonus.Strength,
+				Agility:      r.Bonus.Agility,
+				Intelligence: r.Bonus.Intelligence,
+				Vitality:     r.Bonus.Vitality,
+			},
+			Hairstyles:  r.Hairstyles,
+			HairColours: r.HairColours,
+			SkinShades:  r.SkinShades,
+		})
+	}
+	return &pb.ListRacesResponse{Races: out}, nil
 }
 
 func parseScoped(memberID, characterID string) (uuid.UUID, uuid.UUID, error) {
