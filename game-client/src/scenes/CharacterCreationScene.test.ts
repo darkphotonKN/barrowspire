@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// Only the confirm press is under test: a Phaser stand-in with the scene base class.
+// The presses and the catalogue read are under test, not the drawing: a Phaser stand-in with
+// the scene base class.
 vi.mock("phaser", () => {
   class Scene {
     constructor(_config: unknown) {}
@@ -12,21 +13,46 @@ vi.mock("phaser", () => {
 const { CharacterCreationScene } = await import("./CharacterCreationScene");
 const { useGameStore } = await import("@/stores/gameStore");
 const { ApiError } = await import("@/utils/apiError");
+const { CreatorDraft } = await import("@/ui/creatorDraft");
+const { classDefaults } = await import("@/data/classDefaults");
+const { apiClient } = await import("@/utils/api");
+
+type Draft = InstanceType<typeof CreatorDraft>;
 
 /** The parts of the scene the confirm press reads and writes. */
 interface ConfirmScene {
-  characterName: string;
+  draft: Draft;
   refusalText?: { setText(text: string): unknown };
   sys: { settings: { active: boolean } };
   scene: { start(key: string): unknown };
   handleConfirmCreation(): Promise<void>;
+  handleBack(): void;
 }
 
-function creationScene(name: string) {
+/** The catalogue as the gateway answers it: only what the confirm reads matters here. */
+const RACES = ["human", "orc"].map((id) => ({
+  id,
+  name: id,
+  lore: "",
+  bonus: { strength: 0, agility: 0, intelligence: 0, vitality: 0 },
+  hairstyles: 3,
+  hairColours: 4,
+  skinShades: 3,
+}));
+
+/**
+ * The scene on step 2 with `name` typed, the catalogue read unless `catalogue` says otherwise. The
+ * name is one no race list rolls, so typing it always takes (an unchanged name is not a typed one).
+ */
+function creationScene(name: string, catalogue: "ready" | "failed" = "ready") {
   const scene = new CharacterCreationScene() as unknown as ConfirmScene;
   const refusal = { setText: vi.fn() };
   const start = vi.fn();
-  scene.characterName = name;
+  scene.draft = new CreatorDraft();
+  if (catalogue === "ready") scene.draft.catalogueRead(RACES);
+  else scene.draft.catalogueFailed();
+  scene.draft.next();
+  scene.draft.typeName(name);
   scene.refusalText = refusal;
   scene.sys = { settings: { active: true } };
   scene.scene = { start };
@@ -46,7 +72,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("CharacterCreationScene confirm (FS-KCQ06 §Requirements 18)", () => {
+describe("CharacterCreationScene confirm (FS-KCQ06 §Requirements 18, FS-KHVYR R30)", () => {
   it.each([
     ["a space", "Dark Knight"],
     ["a tab", "Dark\tKnight"],
@@ -66,17 +92,22 @@ describe("CharacterCreationScene confirm (FS-KCQ06 §Requirements 18)", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it("should send a one-word name and go to the menu", async () => {
+  it("should send the class, the name, the race, the gender and the picks, and go to the menu", async () => {
     const createCharacter = stubCreate(() => Promise.resolve({}));
-    const { scene, start } = creationScene("Aldric");
+    const { scene, start } = creationScene("Hrothgar");
+    scene.draft.pickRace("orc");
 
     await scene.handleConfirmCreation();
 
-    expect(createCharacter).toHaveBeenCalledWith("Aldric", "warrior");
+    expect(createCharacter).toHaveBeenCalledWith("Hrothgar", "warrior", {
+      race: "orc",
+      gender: "male",
+      appearance: classDefaults("warrior").appearance,
+    });
     expect(start).toHaveBeenCalledWith("MainMenuScene");
   });
 
-  it("should still show the server's refusal", async () => {
+  it("should show the creator's own line for a refused hero and stay on step 2", async () => {
     stubCreate(() =>
       Promise.reject(
         new ApiError({
@@ -87,43 +118,120 @@ describe("CharacterCreationScene confirm (FS-KCQ06 §Requirements 18)", () => {
         }),
       ),
     );
-    const { scene, refusal, start } = creationScene("Aldric");
+    const { scene, refusal, start } = creationScene("Hrothgar");
 
     await scene.handleConfirmCreation();
 
-    expect(refusal.setText).toHaveBeenLastCalledWith(
-      expect.stringContaining("invalid input"),
-    );
+    expect(refusal.setText).toHaveBeenLastCalledWith("The ledger will not take this hero.");
+    expect(scene.draft.step).toBe("race");
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("should send nothing when the catalogue could not be read", async () => {
+    const createCharacter = stubCreate(() => Promise.resolve({}));
+    const { scene, start } = creationScene("Hrothgar", "failed");
+
+    await scene.handleConfirmCreation();
+
+    expect(createCharacter).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("should hold BACK while the hero is on its way, so a refusal lands on step 2", async () => {
+    let refuse: (err: unknown) => void = () => {};
+    stubCreate(() => new Promise((_ok, no) => (refuse = no)));
+    const { scene, refusal } = creationScene("Hrothgar");
+
+    const sent = scene.handleConfirmCreation();
+    scene.handleBack();
+    refuse(new Error("ledger down"));
+    await sent;
+
+    expect(scene.draft.step).toBe("race");
+    expect(refusal.setText).toHaveBeenLastCalledWith(
+      "The barrow's ledger is out of reach. Try again shortly.",
+    );
+    scene.handleBack();
+    expect(scene.draft.step).toBe("class");
   });
 });
 
-const { RACE_NAMES } = await import("@/data/raceNames");
+/** The parts of the scene the catalogue read draws on. */
+interface CatalogueScene {
+  draft: Draft;
+  catalogueText: { setText: ReturnType<typeof vi.fn> };
+  retryButton: { setVisible: ReturnType<typeof vi.fn> };
+  confirmButton: { setDisabled: ReturnType<typeof vi.fn> };
+  sys: { settings: { active: boolean } };
+  readCatalogue(): Promise<void>;
+  retryCatalogue(): Promise<void>;
+}
 
-// Until the two-step creator (I-KHVYR-6), the roll is a Human name of the class's old gender.
-describe("CharacterCreationScene name roll (FS-KHVYR R32, R10)", () => {
-  interface RollScene {
-    characterName: string;
-    init(): void;
-    getRandomNameForClass(key: string): string;
-  }
+/** The scene on step 2 with the catalogue still on its way, its read answered by `listRaces`. */
+function catalogueScene(listRaces: () => Promise<unknown>) {
+  const read = vi.spyOn(apiClient, "listRaces").mockImplementation(
+    listRaces as typeof apiClient.listRaces,
+  );
+  const scene = new CharacterCreationScene() as unknown as CatalogueScene;
+  scene.draft = new CreatorDraft();
+  scene.draft.next();
+  scene.catalogueText = { setText: vi.fn() };
+  scene.retryButton = { setVisible: vi.fn() };
+  scene.confirmButton = { setDisabled: vi.fn() };
+  scene.sys = { settings: { active: true } };
+  return { scene, read };
+}
 
-  it("should open on a Human man's name for the warrior", () => {
-    const scene = new CharacterCreationScene() as unknown as RollScene;
+describe("CharacterCreationScene race catalogue (FS-KHVYR R28, Edge States)", () => {
+  it("should show the ledger out of reach with RETRY, and CONFIRM disabled, when the read fails", async () => {
+    const { scene } = catalogueScene(() => Promise.reject(new Error("down")));
 
-    scene.init();
+    await scene.readCatalogue();
 
-    expect(RACE_NAMES.human.male).toContain(scene.characterName);
+    expect(scene.catalogueText.setText).toHaveBeenLastCalledWith("The ledger is out of reach.");
+    expect(scene.retryButton.setVisible).toHaveBeenLastCalledWith(true);
+    expect(scene.confirmButton.setDisabled).toHaveBeenLastCalledWith(true);
   });
 
-  it.each([
-    ["warrior", "male"],
-    ["mercenary", "male"],
-    ["archer", "female"],
-    ["mage", "female"],
-  ] as const)("should reroll the %s a Human %s name", (key, gender) => {
-    const scene = new CharacterCreationScene() as unknown as RollScene;
-    for (let i = 0; i < 10; i++) expect(RACE_NAMES.human[gender]).toContain(scene.getRandomNameForClass(key));
+  it("should show the ledger out of reach when the answer cannot be taken in", async () => {
+    const { scene } = catalogueScene(() => Promise.resolve(RACES));
+    vi.spyOn(scene.draft, "catalogueRead").mockImplementation(() => {
+      throw new Error("bad catalogue");
+    });
+
+    await scene.readCatalogue();
+
+    expect(scene.draft.catalogue).toBe("failed");
+    expect(scene.catalogueText.setText).toHaveBeenLastCalledWith("The ledger is out of reach.");
+  });
+
+  it("should read the catalogue again on RETRY, the ledger being read and RETRY gone meanwhile", async () => {
+    const { scene, read } = catalogueScene(() => Promise.reject(new Error("down")));
+    await scene.readCatalogue();
+    read.mockImplementation(() => new Promise(() => {}));
+
+    void scene.retryCatalogue();
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(scene.draft.catalogue).toBe("loading");
+    expect(scene.catalogueText.setText).toHaveBeenLastCalledWith("Reading the ledger...");
+    expect(scene.retryButton.setVisible).toHaveBeenLastCalledWith(false);
+    expect(scene.confirmButton.setDisabled).toHaveBeenLastCalledWith(true);
+  });
+
+  it("should drop an answer that comes back after the player left", async () => {
+    let answer: (races: unknown) => void = () => {};
+    const { scene } = catalogueScene(() => new Promise((ok) => (answer = ok)));
+    const asked = scene.readCatalogue();
+    const left = scene.draft;
+    scene.draft = new CreatorDraft();
+
+    answer(RACES);
+    await asked;
+
+    expect(left.catalogue).toBe("ready");
+    expect(scene.draft.catalogue).toBe("loading");
+    expect(scene.catalogueText.setText).not.toHaveBeenCalled();
   });
 });
 
