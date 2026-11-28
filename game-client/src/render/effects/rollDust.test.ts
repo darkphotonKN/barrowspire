@@ -18,7 +18,7 @@ describe("the roll's dust scuff (FS-7P736 R15)", () => {
 
   type Config = { lifespan: number; tint: number[]; angle: { min: number; max: number } };
 
-  it("should kick at most 6 pale dust motes on the ground where the roll starts, inside the roll's 400 ms", () => {
+  it("should kick at most 6 pale dust motes on the ground where the roll starts, a quick scuff of at most 400 ms, well inside the roll's 2/3 s (about 0.67 s)", () => {
     playRollDust(fx, "self", start, { x: 1, y: 0 });
     const [dust] = fake.made;
     expect(dust.kind).toBe("particles");

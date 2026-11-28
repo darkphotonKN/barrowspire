@@ -1,8 +1,8 @@
 /**
  * The predicted roll (FS-7P736 §B R14): the press that the client judges allowed moves its own body at
- * once, with the client's copy of the roll's numbers (R3: 200 px in 0.4 s, a straight line at a constant
- * 500 px/s, never scaled by the pace or any speed), swept against what the client knows stops a body
- * (R4: the floor's rock, the world's edge, a shut door); other bodies never stop it.
+ * once, with the client's copy of the roll's numbers (R3: 200 px in 2/3 s, about 0.67 s, a straight
+ * line at a constant 300 px/s, never scaled by the pace or any speed), swept against what the client
+ * knows stops a body (R4: the floor's rock, the world's edge, a shut door); other bodies never stop it.
  *
  * Reconciled as the client's walking is: the run draws its own body easing toward the server's position,
  * and the prediction only stands in for that position while the roll is the client's to draw. Once it has
@@ -19,8 +19,8 @@ import type { PlayerState } from "@/types/gameState";
 
 /** The roll's length, world px (R3: 2.5 cells at 80 px). Not scaled by the pace. */
 export const ROLL_DISTANCE = 200;
-/** The roll's time, ms (R3). */
-export const ROLL_DURATION_MS = 400;
+/** The roll's time, ms (R3): 20 server ticks at 30 Hz, 2/3 s (about 0.67 s), 10 px a tick. */
+export const ROLL_DURATION_MS = 2000 / 3;
 /** World px per ms, constant along the roll. */
 const ROLL_SPEED = ROLL_DISTANCE / ROLL_DURATION_MS;
 /** Half a delver's body side, world px: the server's `PlayerRadius`, its swept box. */

@@ -17,7 +17,7 @@ import (
 // FS-7P736 §A R1–R12, Acceptance Criteria (game-service), Edge States.
 // I-7P736-1.
 
-// rollTicks is the ticks a whole roll takes at the game's rate: 12.
+// rollTicks is the ticks a whole roll takes at the game's rate: 20.
 var rollTicks = int(math.Round(constants.RollDuration * float64(constants.GameFrameRate)))
 
 // rollOnTick queues the delver's roll as the message loop does and runs the
@@ -37,21 +37,24 @@ func rollRun(t *testing.T, class string) (*Session, uuid.UUID, *ecs.Entity) {
 }
 
 // A roll in a run carries the delver 200 px along the normalised heading over
-// 12 ticks, whatever their walk: walking input held through it is ignored and
+// 20 ticks, whatever their walk: walking input held through it is ignored and
 // applies again on the tick after it ends. FS-7P736 §A R1–R3, R8; AC 1, 7.
-func TestRun_Roll_CarriesTheDelver200pxOver12Ticks(t *testing.T) {
+func TestRun_Roll_CarriesTheDelver200pxOver20Ticks(t *testing.T) {
+	require.Equal(t, 20, rollTicks)
 	s, playerID, delver := rollRun(t, "warrior")
 	require.NoError(t, s.handleMove(playerID, 0, 1))
 
 	rollOnTick(s, playerID, 2, 0)
-	ticks(s, rollTicks-1)
+	ticks(s, rollTicks-2)
+	require.True(t, systems.Rolling(delver), "still rolling into its 20th tick")
+	tick(s)
 
 	at := transformOf(t, delver)
 	assert.InDelta(t, 700.0, at.X, 1e-6, "200 px along the heading")
 	assert.Equal(t, 500.0, at.Y, "the held walk never steers it")
 
 	tick(s)
-	assert.False(t, systems.Rolling(delver), "over after 12 ticks")
+	assert.False(t, systems.Rolling(delver), "over after 20 ticks")
 	assert.Greater(t, transformOf(t, delver).Y, 500.0, "the held walk applies again")
 }
 

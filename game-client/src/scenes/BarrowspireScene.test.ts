@@ -6709,17 +6709,17 @@ describe("BarrowspireScene Space, the roll (FS-7P736 §B R13, R14, R16)", () => 
     expect(rolls()).toHaveLength(1);
   });
 
-  it("should start the roll on the own body at once, 500 px/s along it, and hand it back to the server after a refusal", () => {
+  it("should start the roll on the own body at once, 300 px/s along it, and hand it back to the server after a refusal", () => {
     const { run, press } = rollOnStage(undefined, { right: true });
     run.update(0, 16);
     const start = { ...run.playerPos! };
     press();
-    run.time.now = 1200;
+    run.time.now = 1500;
     run.update(0, 16);
-    expect(run.playerPos!.x).toBeCloseTo(start.x + 100);
+    expect(run.playerPos!.x).toBeCloseTo(start.x + 150);
     expect(run.playerPos!.y).toBeCloseTo(start.y);
     // the server never answered: past the roll and its grace the body eases back toward the server's position
-    run.time.now = 1400 + 300;
+    run.time.now = 1667 + 300;
     run.update(0, 16);
     expect(run.playerPos!.x).toBeLessThan(start.x + 200);
   });
@@ -6732,11 +6732,11 @@ describe("BarrowspireScene Space, the roll (FS-7P736 §B R13, R14, R16)", () => 
     const { run, press, players } = rollOnStage(undefined, { right: true });
     run.update(0, 16);
     press();
-    run.time.now = 1200;
+    run.time.now = 1333;
     run.update(0, 16);
     // half way through: about half its one turn, clockwise as it rolls world east (down-right on screen)
     expect(turn(players()[0])).toBeCloseTo(Math.PI, 0);
-    run.time.now = 1000 + 400;
+    run.time.now = 1000 + 667;
     run.update(0, 16);
     expect(turn(players()[0])).toBe(0);
   });
@@ -6749,7 +6749,7 @@ describe("BarrowspireScene Space, the roll (FS-7P736 §B R13, R14, R16)", () => 
     (run as unknown as FloorRun).handleGameStateUpdate(
       partyState(player("me", "Aldric", 130), { ...player("ally", "Wenna", 160), roll: { dir_x: -1, dir_y: 0 } } as Me),
     );
-    run.time.now = 1200;
+    run.time.now = 1333;
     smooth.updateOtherPlayersSmooth(0, 16);
     const ally = players()[1];
     // world west runs up-left on screen: anticlockwise
@@ -6758,7 +6758,7 @@ describe("BarrowspireScene Space, the roll (FS-7P736 §B R13, R14, R16)", () => 
     (run as unknown as FloorRun).handleGameStateUpdate(
       partyState(player("me", "Aldric", 130), { ...player("ally", "Wenna", 160), roll: { dir_x: -1, dir_y: 0 } } as Me),
     );
-    run.time.now = 1450;
+    run.time.now = 1720;
     smooth.updateOtherPlayersSmooth(0, 16);
     expect(turn(ally)).toBe(0);
   });

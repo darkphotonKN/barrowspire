@@ -561,12 +561,12 @@ describe("the shipped character sheets", () => {
     }
   });
 
-  // FS-7P736 R15: each class's own roll, baked from its rig, one whole turn in the roll's 0.4 s
-  it("should give every class sheet and look its roll: 8 frames once at 20 fps, the roll's time, in the 8 facings (FS-7P736 R15)", () => {
+  // FS-7P736 R15: each class's own roll, baked from its rig, one whole turn in the roll's 2/3 s (about 0.67 s)
+  it("should give every class sheet and look its roll: 8 frames once at 12 fps, the roll's time, in the 8 facings (FS-7P736 R15)", () => {
     expect(CLASS_OR_LOOK).toHaveLength(12);
     for (const name of CLASS_OR_LOOK) {
       const roll = manifest.sheets[name].animations.roll;
-      expect([roll.fps, roll.loop], name).toEqual([20, false]);
+      expect([roll.fps, roll.loop], name).toEqual([12, false]);
       expect(roll.frames.map((dir) => dir.length), name).toEqual([8, 8, 8, 8, 8, 8, 8, 8]);
       expect((roll.frames[0].length / roll.fps) * 1000, name).toBe(ROLL_DURATION_MS);
     }

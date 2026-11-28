@@ -815,7 +815,7 @@ FS-NCC9J slices add fan-out across pods, away and removal, and travel.
 
 ### Classes and abilities (FS-8AY7S, FS-MAMHR, FS-JTNPR, FS-04EEA, ADR-0030)
 
-- **Roll** (FS-7P736) — a delver's dodge: on `roll {dir_x, dir_y}`, a fixed 200 px tumble over 0.4 s, swept against walls, through bodies, untouchable while **rolling**; then a 3 s **roll cooldown** (`current_player.roll_cooldown`). Free, no class resource. Not an ability: it has no attack row and no class.
+- **Roll** (FS-7P736) — a delver's dodge: on `roll {dir_x, dir_y}`, a fixed 200 px tumble over 20 ticks (2/3 s, 300 px/s), swept against walls, through bodies, untouchable while **rolling**; then a 3 s **roll cooldown** (`current_player.roll_cooldown`). Free, no class resource. Not an ability: it has no attack row and no class.
 
 - **Class** — a character's archetype, by its server id: `warrior`, `mage`, `archer`, `mercenary`
   (FS-MAMHR). The id is the term in code and on the wire. Display names belong to game-client:

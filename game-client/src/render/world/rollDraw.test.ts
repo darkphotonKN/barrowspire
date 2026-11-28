@@ -11,8 +11,10 @@ describe("RollBodies: who is drawn rolling (FS-7P736 R15)", () => {
     const rolls = new RollBodies();
     rolls.start("self", { x: 1, y: 0 }, 1000);
     expect(rolls.at("self", 1000)).toEqual({ dir: { x: 1, y: 0 }, t: 0 });
-    expect(rolls.at("self", 1200)).toEqual({ dir: { x: 1, y: 0 }, t: 0.5 });
-    expect(rolls.at("self", 1000 + DRAWN_ROLL_MS)).toBeNull();
+    expect(rolls.at("self", 1500)).toEqual({ dir: { x: 1, y: 0 }, t: 0.75 });
+    // 2/3 s is no whole ms (nor an exact float): drawn to its last whole ms, gone by the next
+    expect(rolls.at("self", 1000 + Math.floor(DRAWN_ROLL_MS))?.t).toBeLessThan(1);
+    expect(rolls.at("self", 1000 + Math.ceil(DRAWN_ROLL_MS))).toBeNull();
     expect(rolls.at("other", 1000)).toBeNull();
   });
 
@@ -20,7 +22,7 @@ describe("RollBodies: who is drawn rolling (FS-7P736 R15)", () => {
     const rolls = new RollBodies();
     expect(rolls.sync([["p2", undefined]], 0)).toEqual([]);
     expect(rolls.sync([["p2", west]], 100)).toEqual([{ id: "p2", dir: { x: -1, y: 0 } }]);
-    expect(rolls.at("p2", 300)).toEqual({ dir: { x: -1, y: 0 }, t: 0.5 });
+    expect(rolls.at("p2", 600)).toEqual({ dir: { x: -1, y: 0 }, t: 0.75 });
   });
 
   it("should never restart a roll the states keep showing, even once its drawing is done", () => {
@@ -28,14 +30,14 @@ describe("RollBodies: who is drawn rolling (FS-7P736 R15)", () => {
     rolls.sync([["p2", west]], 0);
     expect(rolls.sync([["p2", west]], 50)).toEqual([]);
     // the server's roll outlives the drawn one by the latency: still the same roll
-    expect(rolls.sync([["p2", west]], 450)).toEqual([]);
-    expect(rolls.at("p2", 450)).toBeNull();
+    expect(rolls.sync([["p2", west]], 720)).toEqual([]);
+    expect(rolls.at("p2", 720)).toBeNull();
   });
 
   it("should draw the next roll once a state has shown the last one over", () => {
     const rolls = new RollBodies();
     rolls.sync([["p2", west]], 0);
-    rolls.sync([["p2", undefined]], 450);
+    rolls.sync([["p2", undefined]], 720);
     expect(rolls.sync([["p2", east]], 3500)).toEqual([{ id: "p2", dir: { x: 1, y: 0 } }]);
     expect(rolls.at("p2", 3500)?.dir).toEqual({ x: 1, y: 0 });
   });
@@ -44,7 +46,7 @@ describe("RollBodies: who is drawn rolling (FS-7P736 R15)", () => {
     const rolls = new RollBodies();
     expect(rolls.start("self", { x: 0, y: 1 }, 0)).toBe(true);
     expect(rolls.sync([["self", { dir_x: 0, dir_y: 1 }]], 60)).toEqual([]);
-    expect(rolls.at("self", 200)).toEqual({ dir: { x: 0, y: 1 }, t: 0.5 });
+    expect(rolls.at("self", 500)).toEqual({ dir: { x: 0, y: 1 }, t: 0.75 });
   });
 
   it("should draw the own roll from the server's state when no press predicted it (a reconnect mid-roll)", () => {

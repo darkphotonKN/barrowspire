@@ -975,10 +975,10 @@ describe("CharacterAnimator: the Berserker's alternate hands (FS-1J1CB §D)", ()
 // FS-7P736 R15: a rolling body plays its class's baked roll when the sheet has it, else strides its walk
 // under the in-code tumble; nothing breaks with no roll clip baked
 describe("a rolling body (FS-7P736 R15)", () => {
-  /** The test manifest with the knight's sheet carrying an 8-frame roll at 20 fps (400 ms). */
+  /** The test manifest with the knight's sheet carrying an 8-frame roll at 12 fps (2/3 s, about 0.67 s). */
   const rollArt = () => {
     const m = manifest();
-    m.sheets.char_knight_base.animations.roll = clip(20, false, 8);
+    m.sheets.char_knight_base.animations.roll = clip(12, false, 8);
     return new ArtLibrary(m, quiet);
   };
   const art = () => new ArtLibrary(manifest(), quiet);
@@ -1010,8 +1010,8 @@ describe("a rolling body (FS-7P736 R15)", () => {
     const anim = new CharacterAnimator(rollArt(), "warrior");
     anim.roll(west, 0);
     anim.show(sprite, anim.step(at, 0, FRAME, false));
-    anim.roll(undefined, 400);
-    anim.show(sprite, anim.step(at, 400, FRAME, false));
+    anim.roll(undefined, 667);
+    anim.show(sprite, anim.step(at, 667, FRAME, false));
     anim.roll(west, 3400);
     anim.show(sprite, anim.step(at, 3400, FRAME, false));
     expect(sprite.plays.filter((p) => p.key.includes("/roll/"))).toEqual([

@@ -1,5 +1,5 @@
 // Each class's roll (FS-7P736 R15): a `roll` clip baked from its own rig, one whole forward turn in the
-// server's 0.4 s, in the class's own look (the warrior a heavy shoulder roll, the mage a robe-tumbling
+// server's 2/3 s (about 0.67 s), in the class's own look (the warrior a heavy shoulder roll, the mage a robe-tumbling
 // roll, the archer a light tuck, the mercenary a low sword-held roll), on every class sheet and look.
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
@@ -48,9 +48,9 @@ const CLASSES = [
 ];
 
 describe("the roll's clip (FS-7P736 R15)", () => {
-  it("plays once in the server's roll time: 8 frames at 20 fps, the client's ROLL_DURATION_MS", () => {
+  it("plays once in the server's roll time: 8 frames at 12 fps, the client's ROLL_DURATION_MS", () => {
     const { roll } = ROLL_ANIMATIONS;
-    expect([roll.frames, roll.fps, roll.loop]).toEqual([8, 20, false]);
+    expect([roll.frames, roll.fps, roll.loop]).toEqual([8, 12, false]);
     expect((roll.frames / roll.fps) * 1000).toBe(ROLL_DURATION_MS);
     expect(ROLL_TURN).toHaveLength(roll.frames);
     expect(ROLL_CURL).toHaveLength(roll.frames);

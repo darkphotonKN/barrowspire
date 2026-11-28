@@ -13,11 +13,11 @@ import (
 
 /*
 	The roll (FS-7P736 §A): a delver's dodge, 200 px in a straight line over
-	0.4 s at one constant speed, carried by the MovementSystem through bodies
+	20 ticks (2/3 s) at one constant speed, carried by the MovementSystem through bodies
 	but never through a wall; untouchable while it runs; then a 3 s wait.
 */
 
-// rollTick is a world tick at the game's own rate, 30 Hz: a roll is 12 of them.
+// rollTick is a world tick at the game's own rate, 30 Hz: a roll is 20 of them.
 const rollTick = 1.0 / float64(constants.GameFrameRate)
 
 // rollTicks is how many ticks a whole roll takes.
@@ -69,9 +69,9 @@ func rollCooldownOf(e *ecs.Entity) (float64, float64) {
 	return cooldown.Remaining, cooldown.Total
 }
 
-// A roll carries the delver 200 px along its heading over 12 ticks, the same
-// step every tick: 500 px/s. FS-7P736 §A R3; AC 1.
-func TestRoll_CarriesTheDelver200pxOver12TicksAtOneSpeed(t *testing.T) {
+// A roll carries the delver 200 px along its heading over 20 ticks, the same
+// 10 px step every tick: 300 px/s. FS-7P736 §A R3; AC 1.
+func TestRoll_CarriesTheDelver200pxOver20TicksAtOneSpeed(t *testing.T) {
 	w := newRollWorld()
 	d := roller(w, 300, 300)
 
@@ -80,12 +80,12 @@ func TestRoll_CarriesTheDelver200pxOver12TicksAtOneSpeed(t *testing.T) {
 	for i := range rollTicks {
 		w.tick()
 		at := transformOf(t, d)
-		assert.InDelta(t, 500*rollTick, at.X-prev, 1e-9, "tick %d's step", i)
+		assert.InDelta(t, 10.0, at.X-prev, 1e-9, "tick %d's step", i)
 		assert.Equal(t, 300.0, at.Y)
 		assert.True(t, Rolling(d), "tick %d: rolling", i)
 		prev = at.X
 	}
-	assert.Equal(t, 12, rollTicks)
+	assert.Equal(t, 20, rollTicks)
 	assert.InDelta(t, 500.0, prev, 1e-6, "200 px in all")
 
 	w.ticks(5)
@@ -239,7 +239,7 @@ func TestRoll_AfloatPassesShutPits(t *testing.T) {
 }
 
 // It ends early: the tick after a roll touches a wall it is over, well short
-// of its 12 ticks, and the walk is back. FS-7P736 §A R4; Edge States "Roll
+// of its 20 ticks, and the walk is back. FS-7P736 §A R4; Edge States "Roll
 // started touching a wall".
 func TestRoll_EndsTheTickAfterItTouches(t *testing.T) {
 	w := newRollWorld()

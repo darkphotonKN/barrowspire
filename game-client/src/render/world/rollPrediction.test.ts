@@ -11,7 +11,7 @@ import {
 import fixture from "./dungeon.fixture.json";
 import { RegionGrid, type DungeonMap } from "./dungeon";
 
-// FS-7P736 §B R14 (R3, R4 as the client's copy): the predicted roll on the local body, 200 px over 0.4 s at a
+// FS-7P736 §B R14 (R3, R4 as the client's copy): the predicted roll on the local body, 200 px over 2/3 s (about 0.67 s) at a
 // constant speed, swept against what the client knows stops a body, and handed back to the server's position
 
 /** An open floor of 80 px cells, `cols` by `rows`, rock where `rock` says. */
@@ -25,9 +25,9 @@ function floor(cols: number, rows: number, rock: (cx: number, cy: number) => boo
 const EAST = { x: 1, y: 0 };
 
 describe("the roll's numbers (FS-7P736 R3)", () => {
-  it("should be 2.5 cells, 200 px, over 0.4 s, the pace not touching them", () => {
+  it("should be 2.5 cells, 200 px, over 2/3 s (about 0.67 s), the pace not touching them", () => {
     expect(ROLL_DISTANCE).toBe(200);
-    expect(ROLL_DURATION_MS).toBe(400);
+    expect(ROLL_DURATION_MS).toBe(2000 / 3);
     expect(BODY_HALF).toBe(20);
   });
 });
@@ -90,6 +90,8 @@ describe("RollPrediction (FS-7P736 R14)", () => {
     p.start({ x: 100, y: 100 }, EAST, length, 1000);
     return p;
   };
+  /** When a whole roll started at 1000 has run its course. */
+  const ENDS = 1000 + ROLL_DURATION_MS;
 
   it("should draw nothing of its own before a roll", () => {
     const p = new RollPrediction();
@@ -97,18 +99,18 @@ describe("RollPrediction (FS-7P736 R14)", () => {
     expect(p.inFlight(0)).toBe(false);
   });
 
-  it("should move the body at once, at a constant 500 px/s along the roll", () => {
+  it("should move the body at once, at a constant 300 px/s along the roll", () => {
     const p = started();
     expect(p.at(1000)).toEqual({ x: 100, y: 100 });
-    expect(p.at(1100)).toEqual({ x: 150, y: 100 });
-    expect(p.at(1200)).toEqual({ x: 200, y: 100 });
+    expect(p.at(1100)).toEqual({ x: 130, y: 100 });
+    expect(p.at(1200)).toEqual({ x: 160, y: 100 });
     expect(p.inFlight(1200)).toBe(true);
   });
 
   it("should stop where the sweep stopped it, sooner, at the same speed", () => {
     const p = started(50);
-    expect(p.at(1050)).toEqual({ x: 125, y: 100 });
-    expect(p.at(1100)).toEqual({ x: 150, y: 100 });
+    expect(p.at(1050)).toEqual({ x: 115, y: 100 });
+    expect(p.at(1100)).toEqual({ x: 130, y: 100 });
     expect(p.at(1200)).toEqual({ x: 150, y: 100 });
   });
 
@@ -116,26 +118,27 @@ describe("RollPrediction (FS-7P736 R14)", () => {
     const p = started();
     p.hear({ roll: { dir_x: 1, dir_y: 0 }, roll_cooldown: { remaining: 2.9, total: 3 } });
     // the server's roll still runs as the prediction ends: held at its end, no pull back
-    expect(p.at(1400)).toEqual({ x: 300, y: 100 });
-    expect(p.at(1450)).toEqual({ x: 300, y: 100 });
+    expect(p.at(ENDS)).toEqual({ x: 300, y: 100 });
+    expect(p.at(ENDS + 50)).toEqual({ x: 300, y: 100 });
     p.hear({ roll_cooldown: { remaining: 2.5, total: 3 } });
-    expect(p.at(1460)).toBeNull();
-    expect(p.inFlight(1460)).toBe(false);
+    expect(p.at(ENDS + 60)).toBeNull();
+    expect(p.inFlight(ENDS + 60)).toBe(false);
   });
 
   it("should snap back to the server's position when the server never answers with a roll (refused)", () => {
     const p = started();
     p.hear({});
     p.hear({});
-    expect(p.at(1400 + CONFIRM_GRACE_MS - 1)).toEqual({ x: 300, y: 100 });
-    expect(p.at(1400 + CONFIRM_GRACE_MS)).toBeNull();
+    expect(p.at(ENDS + CONFIRM_GRACE_MS - 1)).toEqual({ x: 300, y: 100 });
+    expect(p.at(ENDS + CONFIRM_GRACE_MS)).toBeNull();
   });
 
   it("should never hold its end longer than another roll's length, whatever the server last said", () => {
     const p = started();
     p.hear({ roll: { dir_x: 1, dir_y: 0 } });
-    expect(p.at(1400 + ROLL_DURATION_MS - 1)).toEqual({ x: 300, y: 100 });
-    expect(p.at(1400 + ROLL_DURATION_MS)).toBeNull();
+    // 2/3 s is no whole ms (nor an exact float): held to its last whole ms, let go by the next
+    expect(p.at(ENDS + Math.floor(ROLL_DURATION_MS))).toEqual({ x: 300, y: 100 });
+    expect(p.at(ENDS + Math.ceil(ROLL_DURATION_MS))).toBeNull();
   });
 
   it("should drop the roll at once when cleared (a floor change)", () => {

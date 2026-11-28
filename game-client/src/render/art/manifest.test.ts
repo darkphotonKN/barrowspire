@@ -1885,11 +1885,13 @@ describe("the baked manifest (public/art/manifest.json)", () => {
      * and the Guardian's bigger shield cut his to 255 × 219 there, not the sprint. The roll (FS-7P736
      * R15, I-7P736-3) turns him over, his cloak flung round him, and grew the base's from 276 × 228
      * (anchor 114, 168) and the Guardian's from 255 × 219 (105, 165) to these, its own bake; the
-     * Berserker's held.
+     * Berserker's held. The slower roll (2/3 s, the clip at 12 fps, 2026-11-29) gives the cloth sim a
+     * longer step, which flings the Guardian's cloak wider: 270 → 282 wide, his height and anchor
+     * under the old ceiling; the base's shrank and the Berserker's held.
      */
     const KNIGHT_BOX: [string, { width: number; height: number; x: number; y: number }][] = [
       ["char_knight_base", { width: 279, height: 234, x: 117, y: 174 }],
-      ["char_knight_guardian", { width: 270, height: 243, x: 120, y: 180 }],
+      ["char_knight_guardian", { width: 282, height: 243, x: 120, y: 180 }],
       ["char_knight_berserker", { width: 291, height: 258, x: 117, y: 195 }],
     ];
     it.each(KNIGHT_BOX)("keeps %s's frame box and anchor within the pre-change ones (FS-JS7C8 R151, K5)", (name, max) => {

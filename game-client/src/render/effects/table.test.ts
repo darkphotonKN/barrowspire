@@ -110,7 +110,7 @@ describe("effects table (FS-KYPQ9 §B.2)", () => {
       flurryDust: 500,
       flurryFlare: 360,
       arrowRainImpact: 320,
-      // FS-7P736 R15: a quick scuff, inside the roll's 400 ms
+      // FS-7P736 R15: a quick scuff, well inside the roll's 2/3 s (about 0.67 s)
       rollDust: 380,
     };
     const got = Object.fromEntries(

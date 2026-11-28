@@ -342,11 +342,13 @@ const DefaultInteractableRange float64 = 60
 
 // The roll: RollDistance px (2.5 cells at 80 px) over RollDuration seconds, a
 // straight line at one constant speed, then RollCooldown seconds before the
-// next. None is paced, and nothing worn or cast stretches or shortens them.
-// FS-7P736 §A R3, R7.
+// next. RollDuration is a whole 20 ticks of GameFrameRate (2/3 s at 30 Hz), so
+// the roll is 300 px/s, an even 10 px step every tick, and its delver is
+// untouchable for all 20. None is paced, and nothing worn or cast stretches or
+// shortens them. FS-7P736 §A R3, R5, R7.
 const (
 	RollDistance float64 = 200
-	RollDuration float64 = 0.4
+	RollDuration float64 = 20 / float64(GameFrameRate)
 	RollCooldown float64 = 3
 )
 const DefautMaxSessionPlayers = 2
