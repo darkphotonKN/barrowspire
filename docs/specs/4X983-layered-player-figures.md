@@ -2,7 +2,7 @@
 
 > Status: work-order · SPECIFICATION.md: `game-client/SPECIFICATION.md` "### Presentation" (race, gender and appearance on every player figure) → this FS · Sibling (same scoping session, 2026-11-29): [FS-KHVYR](KHVYR-races-and-character-creation.md) (the races, the choices, where they are stored, and the fields that carry them) · Changes: [FS-1J1CB](1J1CB-specialization-looks.md) via `## Change: Spec looks on the layered figure → FS-4X983` (§E and §F here); [FS-67QQY](67QQY-faces-on-the-human-cast.md) R7 via `## Change: Erfanthan red irises → FS-4X983` (P3 and R38 here) · Related: [FS-2325V](2325V-pre-rendered-isometric-art.md) (the pre-rendered character art; §E.6 left room for layers), [FS-67QQY](67QQY-faces-on-the-human-cast.md) (the shared face, brows from the hair), [FS-HF0WW](HF0WW-2x-archer-walk-attack-leg-clearance-trim.md) (sheet scale and trim), [FS-C4JWH](C4JWH-scene-scoped-art-loading.md) (art loaded per scene) · Related ADRs: [ADR-0013](../adr/0013-client-styling-is-token-only-and-the-fence-must-be-watched-to-fail.md) (tokens only), [ADR-0020](../adr/0020-game-canvas-art-is-pre-rendered-3d-baked-to-isometric-sprites.md), [ADR-0021](../adr/0021-characters-are-authored-in-code-not-sourced.md), [ADR-0058](../adr/0058-a-sheet-may-be-baked-at-2x-and-trimmed-every-size-stays-in-screen-px.md), [ADR-0059](../adr/0059-scene-scoped-atlas-groups-are-evicted-with-their-animations-once-the-next-scene-has-loaded.md), [ADR-0088](../adr/0088-a-specialization-looks-art-is-its-own-on-demand-group-fetched-when-the-world-state-carries-it.md), [ADR-0105](../adr/0105-a-player-figure-is-a-baked-body-and-a-baked-head-layer-composited-and-recoloured-at-runtime.md) (the layered figure; its mechanism corrected here, D1) · Vocabulary: `game-client/CONTEXT.md`'s *body sheet* and *head layer* entries predate D1 and D2 and want a `domain-model` pass (a head layer is per class look; head gear is on the body sheet)
 >
-> *(integrator corrections 2026-11-29, four reasons, each marked where it lands)*:
+> *(integrator corrections 2026-11-29, five reasons, each marked where it lands)*:
 > **the pick** (Kranti's `/variants` pick, recorded in "Decided at the pick" and Appendix A)
 > replaces §H's by-text starting set (R38–R41, Appendix A) and sets the four new-gender bodies
 > (R35); the female knight goes bareheaded (D2, S3, R4, R34, R45). **The restructure** (Kranti, "Variants now, slim art"): the looks
@@ -13,7 +13,10 @@
 > S6 is reversed for the Erfanthan only (P3, R38), which amends FS-67QQY R7 and touches the design
 > guideline's *Faces* rule (R38a). **The spike** (I-4X983-1): the cached recolour is over budget,
 > so the shader is the build (D4, R9, R14, R17, R18), and base tones bake at the light end
-> (R10, R41).
+> (R10, R41). **The bake** (I-4X983-2, as built): the mask has two regions, not three, with the
+> brows riding the hair region, and its encoding and manifest record are fixed (R9, R14, R15);
+> the body pass holds out the skull only, so the hair, beard and ears shade nothing on the body
+> sheet (R5).
 
 ## Summary
 
@@ -223,7 +226,13 @@ build values are in Appendix A, which stands alone: the round's working files ar
 5. **Shadows (reading).** Each layer is lit and shadowed by the whole figure: the other layer casts
    and catches shadow as it does today, so a hood still shades the face. The ground shadow is on the
    body sheet only, cast by the body and the shared skull (R6); a head layer carries no ground
-   shadow.
+   shadow. **The body pass holds out the skull only** (the cranium and the nose, R6's shared
+   skull) and hides the hair, beard and ears, because one body serves every head (R6). So on the
+   body sheet the hair, the beard and the ears cast no shadow, and a beard no longer shades the
+   collar; the seam tolerance (R41) absorbs the difference. The head layer is still lit and
+   shadowed by the whole body *(reading, from I-4X983-2 — reason: a body baked under one head's
+   hair would carry that head's shadow under every other head; recorded so later slices do not
+   reopen it)* *(integrator correction 2026-11-29 — reason: I-4X983-2 as built)*.
 
 ### §B. The bake
 
@@ -241,13 +250,25 @@ build values are in Appendix A, which stands alone: the round's working files ar
    (FS-HF0WW), so the client places both layers by one anchor. A frame in which the head is wholly
    held out (the Guardian's great helm) is recorded empty and draws nothing.
 9. **Masks (S2, D4).** Each layer bakes a recolour mask, aligned frame for frame with it and packed
-   in the same group, marking three regions: **skin** (the skull, ears, neck and bare hands; the
-   face shell's skin), **hair** (hair, falls, locks, ties and beard) and **brows**. Every other
+   in the same group, marking **two regions**: **skin** (the skull, ears, neck and bare hands; the
+   face shell's skin) and **hair** (hair, falls, locks, ties, beard and the **brows**). Every other
    pixel keeps its baked colour (tusks, eyes, mouth, gear, cloth; the bone rings, bone beads and
-   brass clasp of Appendix A's styles). The mask's form is settled by the spike: one
-   single-channel page per colour page, frame for frame (R14) *(integrator correction 2026-11-29
-   — reason: the I-4X983-1 spike)*; it is recorded in the manifest schema and its validation
-   (`src/render/art/manifest.ts`).
+   brass clasp of Appendix A's styles). The brows ride in the hair region: a pixel at least 1/3
+   brow is hair. A brow is under a pixel wide at play size, and its material is
+   `shade(hair, 0.7)` (`face.js` `browMaterial`), so the ratio recolour applied to the hair region
+   keeps the brows FS-67QQY's "hair darkened" (R15). Each pixel takes the region with the largest
+   share of its colour, never a blend, so the mask is sampled `NEAREST`. *(integrator correction
+   2026-11-29 — reason: the spike's R8 single-channel constraint, and a brow too thin to hold its
+   own region; this replaces "three regions: skin, hair and brows".)*
+   - **The form.** One 8-bit greyscale channel per colour page: a twin page `<page>_mask.png`
+     with the same size, packing, frame rects, trims and row order as its colour page (the same
+     `flipY`). Bytes: none 0, skin 85, hair 170. Pixels outside layered frames are 0 (R14)
+     *(integrator correction 2026-11-29 — reason: the I-4X983-1 spike and I-4X983-2 as built)*.
+   - **The manifest record.** A sheet carries `layer: "body" | "head"`, a head layer its `body`,
+     and `masked: true`; an atlas carries `mask: { image, sha256 }`; the manifest carries a
+     top-level `masks: { format: "r8", values: { none: 0, skin: 85, hair: 170 } }`, held equal to
+     `MASK_ENCODING` in `src/render/art/manifest.ts`, whose validation checks it *(integrator
+     correction 2026-11-29 — reason: I-4X983-2 as built)*.
 10. **Baked at the light end.** The recolour is a ratio, so recolouring a tone upward clips the
     highlights. Each head layer bakes its skin at the **lightest** of its race's three shades,
     and its hair at the lightest of its race's four colours *(reading, from I-4X983-5)*. Body
@@ -284,7 +305,9 @@ build values are in Appendix A, which stands alone: the round's working files ar
     - the mask a **single-channel R8 texture** (1 byte per pixel), uploaded by a raw
       `texImage2D` with `UNPACK_ALIGNMENT` 1 and the same `flipY` as its colour page, packed
       **frame for frame like the colour page** (same page size and frame rects, so one UV serves
-      both), sampled `NEAREST`, each region a fixed byte value (skin, hair, brows; 0 untouched);
+      both), sampled `NEAREST`, each region a fixed byte value (none 0, skin 85, hair 170; the
+      brows in the hair region, R9) *(integrator correction 2026-11-29 — reason: I-4X983-2 as
+      built, two regions)*;
     - the target tones as **per-vertex attributes** of their own (the tint attribute already
       carries a figure's tint: other players draw tinted `vellumDark`); the shader warmed at boot
       so the first figure costs no compile hitch;
@@ -296,7 +319,10 @@ build values are in Appendix A, which stands alone: the round's working files ar
     of its own.
 15. **What a recolour does.** It maps the layer's baked tone in each mask region to the target
     tone, keeping each pixel's shading. A target equal to the baked tone gives identical pixels.
-    The brows take the hair colour darkened by FS-67QQY's rule.
+    The brows take the hair colour darkened by FS-67QQY's rule, with no rule of their own: they
+    are baked as `shade(hair, 0.7)` and sit in the hair region (R9), so the hair's ratio keeps
+    them darkened *(integrator correction 2026-11-29 — reason: I-4X983-2 as built, the brows
+    ride the hair region)*.
 16. **Tokens only (ADR-0013).** Every skin shade and hair colour is a `BARROW` token or a blend of
     tokens. The per-race tables (shades, colours, hairstyle slugs and their order) are one source
     that the client and the bake both read, as the bake already reads the client's theme

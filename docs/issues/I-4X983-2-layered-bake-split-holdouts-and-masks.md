@@ -52,6 +52,24 @@ with the Human default head (today's tied-back `hairDark` hair and trimmed beard
 - [ ] `public/art` size and bake time recorded on this issue (R45, R46).
 - [ ] `npm test` and lint: no new failures versus the branch point.
 
+## As built
+
+Recorded for R45, R46 and R14's re-measure. The mask form and the R5 reading are in FS-4X983 R9,
+R14, R15 and R5 (integrator correction 2026-11-29).
+
+- **Size (R45).** `public/art` grew 143930 KiB → 148418 KiB (+4.4 MiB): `mercenary-1.png`
+  4.37 MB, `mercenary-1_mask.png` 39 KB. Well inside the 241 MB cap.
+- **Bake time (R46).** The baseline `--check` took 583.6 s. After the change `--check` took
+  855.3 s and the writing bake 1444 s, on a machine loaded by other agents. The layered sheets
+  themselves add about 40 s (body 18 s, head 22 s). Peak RSS 6.3 GB.
+- **Determinism.** `npm run bake -- --check` after the bake reports "no changes".
+- **GPU mask memory (R14).** `mercenary-1`'s mask is 1876×4040 at 1 byte/px, about 7.6 MB as R8.
+  The full re-measure across real body and head sheets comes at I-4X983-5.
+- **Composite (R41).** Against `char_mercenary_base`: 0.33% of pixels differ by more than 32
+  levels (worst frame 1.6%). Seam faults at 64 levels: at most 1 px in any frame (limit 4).
+- **Risk for I-4X983-6.** The bake holds every frame as base64 in one Node heap (4 GB limit).
+  About 24 bodies plus about 232 heads need streaming writes or `--max-old-space-size`.
+
 ## Files expected to touch
 
 - `game-client/tools/bake/page/characters/look.js`, `cast.js`, `anatomy.js` (opt-in options only), `rig.js` if tagging lives there
