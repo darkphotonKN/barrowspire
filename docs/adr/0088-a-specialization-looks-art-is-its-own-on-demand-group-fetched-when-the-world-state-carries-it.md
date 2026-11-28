@@ -18,6 +18,7 @@ stand unchanged.
 Builds on: ADR-0071 and ADR-0081 (the on-demand shape: a group of its own, a stand-in on a group
 the scene holds, the swap in place, cancellation with the scene), [ADR-0086](0086-which-interface-goes-in-the-ui-scene-and-which-stays-in-the-world.md)
 Decision 2.1 (a body drawn at a world position is the world's)
+Amended by: ADR-0105 — a spec look's group holds its body sheets, one per gender; the head layers are grouped by race on their own
 
 ## Context
 

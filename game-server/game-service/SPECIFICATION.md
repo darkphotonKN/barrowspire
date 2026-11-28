@@ -104,6 +104,11 @@ matchmaking); this service is the engine they feed. ✅
 - [ ] Ability cooldowns in the owner's state → FS-Q18Q3
 - [x] Class book abilities unlocked by level → FS-X2CMM
 
+### Races
+
+- [ ] Race stat bonuses at seating → FS-KHVYR
+- [ ] Race, gender and appearance in the state broadcast → FS-KHVYR
+
 ### Enemies
 
 - [x] Monsters that wander, chase and attack → FS-77AB6

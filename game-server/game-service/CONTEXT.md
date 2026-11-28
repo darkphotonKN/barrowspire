@@ -950,6 +950,25 @@ FS-NCC9J slices add fan-out across pods, away and removal, and travel.
 - *Retired:* **attack slow** (FS-JS7C8 §C) — the slower walk the pin replaced. Do not use the term in
   new prose.
 
+### Races (FS-KHVYR; locked 2026-11-29, not built)
+
+- **Race** — a character's people, picked at creation and fixed forever: `human`, `orc`,
+  `dusk_elf`, `erfanthan` (ids to be fixed in write-a-spec). character-service's race table owns
+  the races, their bonuses and their lore; game-service never keeps its own copy, it takes the
+  bonus with the character it seats. Not a **class**: race is who you are, class is what you
+  fight as. Every character has one; one created before races is a `human`.
+- **Race bonus** — the flat attribute points a race adds to the class base **once, at seating**
+  (Human +1 to all four; the others +5 across two). Not grown with level, so it is not
+  `ClassGrowth`, and not a **passive bonus**: the tree's is held apart in
+  `PassiveBonusComponent`, the race's is part of the base. *Avoid*: "racial", "race stats".
+- **Gender** — `male` or `female` on every class. It picks the body build the client draws and
+  nothing else: no stat, no rule reads it. Carried in the state broadcast only so others' clients
+  draw the figure right.
+- **Appearance** — a character's hairstyle, hair colour and skin shade: three picks inside the
+  race's ranges, fixed at creation. game-service only carries it in the broadcast; it is
+  presentation. *Avoid*: "look" (a look is a specialization's re-dressing, FS-1J1CB) and "skin"
+  alone.
+
 ### Passive tree (FS-8RZ51, ADR-0082, ADR-0083; tree v2 locked 2026-11-22 in §Change: Tree v2, not built)
 
 character-service owns the ranks and has no CONTEXT.md of its own, so its share of these words is
