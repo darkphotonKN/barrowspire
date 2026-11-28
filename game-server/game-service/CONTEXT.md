@@ -950,10 +950,13 @@ FS-NCC9J slices add fan-out across pods, away and removal, and travel.
 - *Retired:* **attack slow** (FS-JS7C8 §C) — the slower walk the pin replaced. Do not use the term in
   new prose.
 
-### Races (FS-KHVYR; locked 2026-11-29, not built)
+### Races (FS-KHVYR; locked 2026-11-29; server side built da8ff450..e430193f, not yet tested on the owner's stack)
+
+Built: the race table and the catalogue read, create and read with the backfill, the bonus at
+seating, the broadcast.
 
 - **Race** — a character's people, picked at creation and fixed forever: `human`, `orc`,
-  `dusk_elf`, `erfanthan` (ids to be fixed in write-a-spec). character-service's race table owns
+  `dusk_elf`, `erfanthan` (fixed ids, text slugs like `class_id`). character-service's race table owns
   the races, their bonuses and their lore; game-service never keeps its own copy, it takes the
   bonus with the character it seats. Not a **class**: race is who you are, class is what you
   fight as. Every character has one; one created before races is a `human`.
@@ -968,6 +971,10 @@ FS-NCC9J slices add fan-out across pods, away and removal, and travel.
   race's ranges, fixed at creation. game-service only carries it in the broadcast; it is
   presentation. *Avoid*: "look" (a look is a specialization's re-dressing, FS-1J1CB) and "skin"
   alone.
+- **On the wire** — `race`, `gender` and `appearance {hairstyle, hair_colour, skin_shade}` on
+  `current_player` and every `other_players` entry, taken from the seated character, never from a
+  client; all three absent for a character in play with no race (`omitempty`). The race bonus is
+  never on the wire: it is already in the body's attributes.
 
 ### Passive tree (FS-8RZ51, ADR-0082, ADR-0083; tree v2 locked 2026-11-22 in §Change: Tree v2, not built)
 

@@ -47,8 +47,11 @@ I-KHVYR-5 and I-KHVYR-7.
 - [ ] Step 2 shows a card per race the catalogue answers, in its order, with the chosen race's lore
       and bonus wording.
 - [ ] Step 2 starts at Human and the class's old gender.
-- [ ] CONFIRM sends class, name, race, gender and appearance; a 400 shows its detail on step 2;
-      success goes to the main menu.
+- [ ] CONFIRM sends class, name, race, gender and appearance; a `400 · VALIDATION_FAILED` shows
+      the creator's own line, "The ledger will not take this hero.", keyed on the code and never
+      on the server's detail, and keeps the player on step 2; success goes to the main menu
+      *(integrator correction 2026-11-29 — reason: R16's "as today" was false, and FS-22WKC R9–R10
+      rule out carrying a downstream reason to the client; FS-KHVYR R16 and R30 are corrected)*.
 - [ ] A catalogue failure shows the out-of-reach line and RETRY, and CONFIRM sends nothing.
 - [ ] REROLL draws from the chosen race × gender; a typed name survives a race or gender change.
 - [ ] Scene tests updated; `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit`

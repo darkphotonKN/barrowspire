@@ -6,6 +6,9 @@
 > R11, R16, R30, two acceptance criteria and the `create-character` row of §API surface are
 > corrected, each marked. A refused choice reaches the client as `400 · VALIDATION_FAILED` with the
 > gateway's generic detail, exactly as a spaced name does; the creator shows its own fixed line.
+>
+> R32's starting name table and Out of Scope's eye-colour line are also corrected, each marked
+> with its own reason: six names tuned in code, and the Erfanthan's oxblood irises (FS-4X983).
 
 ## Summary
 
@@ -242,13 +245,18 @@ starting value; retuning a bonus or a count is a data change in the race table.
     race's and gender's list. A change of race or gender re-rolls the name only while it is still a
     rolled one; a name the player typed stays *(v1)*. A race id with no list (a race added later)
     draws from Human's list for that gender. Every name is one word of at most 16 characters
-    (FS-KCQ06; the creator's 16-character cut). Starting lists *(v1; the implementer may tune)*:
+    (FS-KCQ06; the creator's 16-character cut). Starting lists *(v1; the implementer may tune)*,
+    as tuned in `game-client/src/data/raceNames.ts` *(integrator correction 2026-11-29 — reason:
+    six names were tuned in code under R32's leave (4df2619f) to keep the medieval barrow voice:
+    Human male Valerius → Osric, Human female Astra → Hild (sci-fi), Orc male Gragas → Thrag
+    (another game's champion), Dusk Elf male Zephyrus → Aelthir, Dusk Elf female Valence → Vespera
+    and Arcana → Evaine (words, not names))*:
 
     | Race | Male | Female |
     |---|---|---|
-    | Human | Gareth, Valerius, Tharon, Ulric, Corvane, Aldric | Maelis, Fallon, Astra, Isolde, Wenna, Elsabet |
-    | Orc | Gragas, Brannoch, Hask, Urzog, Krull, Morgash | Vesh, Grisha, Uzra, Sharog, Yagra, Murza |
-    | Dusk Elf | Kaelen, Sylvan, Zephyrus, Vaelor, Caelith, Ithrandel | Lirael, Sereth, Ysolde, Nimariel, Valence, Arcana |
+    | Human | Gareth, Osric, Tharon, Ulric, Corvane, Aldric | Maelis, Fallon, Hild, Isolde, Wenna, Elsabet |
+    | Orc | Thrag, Brannoch, Hask, Urzog, Krull, Morgash | Vesh, Grisha, Uzra, Sharog, Yagra, Murza |
+    | Dusk Elf | Kaelen, Sylvan, Aelthir, Vaelor, Caelith, Ithrandel | Lirael, Sereth, Ysolde, Nimariel, Vespera, Evaine |
     | Erfanthan | Mordaunt, Orvek, Thessal, Gaunvar, Skeld, Ivarn | Ashka, Veyl, Sorrin, Ilvenne, Quessa, Dravh |
 
 33. **Class lore is gender-neutral** *(charter default)*. The one gendered line, the mercenary's
@@ -498,6 +506,9 @@ all required.
 - How race, gender and appearance are drawn: the body sheets, head layers, ears, tusks, recolour,
   swatches on the pickers and the bareheaded preview figure (FS-4X983, ADR-0105).
 - A race line in the stats overlay, or attribute totals on the wire.
-- Eye colour, a separate beard pick, penalties, race-locked classes.
+- Eye colour, a separate beard pick, penalties, race-locked classes. The one exception to eye
+  colour: the Erfanthan's irises are a muted oxblood, fixed by the race and never a pick, drawn
+  by FS-4X983 (P3, R38, R38a) *(integrator correction 2026-11-29 — reason: Kranti's "make
+  erfanthan's eyes a little red", taken into FS-4X983 after this FS was written)*.
 - The deeper Erfanthan background in any shipped text (R6).
 - Monster magic, balance passes on the bonuses beyond the starting values.
