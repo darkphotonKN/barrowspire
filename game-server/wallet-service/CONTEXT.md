@@ -53,6 +53,14 @@ Sources: [FS-9KW9F](../../docs/specs/9KW9F-account-and-role-token-claims.md),
   releases holds no recorded bid claims; that judgment needs marketplace's records, so it lives
   there.
 
+- **Non-trade balance** (FS-T60CR, locked 2026-11-29, not built) — an account's count of a
+  currency that is credited but never held, debited for trade or listed: **diamonds** and
+  **fulgurite**, beside gold. Each is ≥ 0. Not gold: no hold, no `available`, no marketplace or
+  NPC price.
+- **Escape credit** (FS-T60CR) — one idempotent credit per delver per escape, keyed by run and
+  member, carrying their pouch's gold and their gems together. A repeated key credits nothing. Gold
+  entering the economy with no counterparty, like a mail credit.
+
 ## Boundaries
 
 **Wallet owns the account; auth holds a copy.** `accounts.id` is the fact. auth-service's

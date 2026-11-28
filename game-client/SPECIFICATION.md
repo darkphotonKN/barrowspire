@@ -87,6 +87,11 @@ server state and sends intents. ✅
 - [x] Contract mark heading and result → FS-4EC7Z
 - [x] Buy from the wandering merchant → FS-9JV5K
 - [x] Drink an antidote → FS-9JV5K
+- [ ] Currency plunder from coffers and the slain → FS-T60CR
+- [ ] The way out at the fallen top boss → FS-R82P4
+- [ ] Challenge rooms → FS-9TR4A
+- [ ] Hold to outline interactables → FS-0CQS4
+- [ ] Hidden caches, wall clues and shortcuts → FS-0CQS4
 
 ### Character
 
@@ -96,6 +101,7 @@ server state and sends intents. ✅
 - [x] Character stats overlay → FS-HRH2J
 - [x] Compare a bag item with worn gear → FS-NV54P
 - [x] Gold in the gear overlay → FS-7TGZ3
+- [ ] Gem counts in the gear overlay → FS-T60CR
 - [ ] Listed items marked in the gear overlay → FS-GTNP8
 - [ ] A character name is one word → FS-KCQ06
 - [ ] Passive skill tree → FS-8RZ51
@@ -181,6 +187,7 @@ server state and sends intents. ✅
 - [x] Town building interiors → FS-B0H2D
 - [ ] Town minimap → FS-P0HSP
 - [x] The chapel and its graveyard → FS-R4MYX
+- [ ] Enchanting at the smithy → FS-3R0CV
 
 ### Mailbox
 
@@ -250,6 +257,7 @@ server state and sends intents. ✅
 
 - [ ] Dev gallery of reusable visual pieces → FS-1819Q
 - [ ] Dev-only test room entry and view → FS-BDRTJ
+- [ ] Dev-only room trial entry → FS-JKGJF
 
 ### Transport
 

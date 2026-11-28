@@ -11,6 +11,8 @@ key), [ADR-0044](0044-the-mailbox-lives-in-notification-and-a-claim-is-idempoten
 (the idempotent credit this debit mirrors)
 Amended by: [ADR-0096](0096-an-in-run-purchase-whose-debit-outcome-is-unknown-is-released-and-logged-not-re-driven.md) — the
 Consequences' accepted gaps (an unknown debit outcome is a second one)
+Amended by: [ADR-0104](0104-an-in-run-purchase-spends-the-pouch-first-and-debits-the-wallet-only-for-the-rest.md) — the
+Decision's "paid by one idempotent debit": the pouch pays first, the debit only the rest
 Does not touch: [ADR-0011](0011-settlement-write-path-is-a-temporal-activity-per-owning-service.md)
 (the marketplace settlement saga keeps its Temporal activities)
 

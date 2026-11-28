@@ -561,3 +561,5 @@ resource. All changes are additive response fields plus a widened documented val
 ## Change: Spire height and the climb → FS-M8CSE
 
 ## Change: Vorsk summoned by tome and altar → FS-3103M
+
+## Change: Scarce plunder → FS-KX24C

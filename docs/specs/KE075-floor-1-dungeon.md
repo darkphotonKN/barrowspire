@@ -967,3 +967,5 @@ New interactable kinds; a sound system or ambient sound for quiet rooms; new dre
 wall art; shapes for the start, stairs, switch, escape door or hidden rooms; floors of buildings;
 the pace (charter child A) and the roll, resources and the wolf (charter child C); the matchmaker;
 any change to the seals', encounters' or hidden rooms' own draws; the loot tables.
+
+## Change: Scarce plunder → FS-KX24C

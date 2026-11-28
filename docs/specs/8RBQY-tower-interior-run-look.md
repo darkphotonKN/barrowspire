@@ -371,3 +371,27 @@ outdoor look is kept, untouched, as the exterior theme for a future outdoor plac
 ## Change: Wall shadow layer → FS-V8FT3
 
 ## Change: Lifted ambient on fog floors → FS-SRA9J §Change: Lighter fog and lit regions
+
+## Change: A colour per floor
+Status: draft
+Date: 2026-11-29
+
+### Scoping notes (raw)
+
+Residue from the 2026-11-29 scope-it session. Kranti: "each floor can have a different style, even
+the first floor, but very subtle, so that we don't break the bank with our tokens ... maybe a
+colour change, still realistic and rustic ... more castle-like, more depths, dungeons-like." He
+scratched tying it to the layout randomness ("let's scratch that final part").
+
+- **What today does.** Per-floor variation is by band only (floors 1–2 lower, 3–5 middle, 6+
+  upper; `worldTheme.ts:69-165`): ground, wall and dressing choices change, but the ambient is one
+  tower-wide value (`TOWER_AMBIENT`) and there is no per-floor palette or tint.
+- **Decision.** A subtle colour shift on every floor, floor 1 included: the band sets the mood
+  (lower: the depths, damp and earthy; middle: plain masonry; upper: castle, paler dressed stone),
+  and each floor gets its own slight tint within its band. Rustic and realistic, no new art sheets:
+  a tint and ambient change, cheap to build.
+- Client only, presentation-only (no code-review gate, per the styling-FS rule). The look is
+  picked in parallel via /variants and never blocks the chain. Tokens only (ADR-0013); the canvas
+  palette in `canvasPalette.ts`.
+- Open: a server-sent band or tint seed vs the client's own per-floor seed (today the server sends
+  no band; lean: keep it client-side off the floor number).

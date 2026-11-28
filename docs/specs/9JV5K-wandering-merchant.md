@@ -329,3 +329,24 @@ D6. **The client:** the wares panel shows the draught's row from the ware on the
 - A hotkey or ability-bar square for the draught.
 - A draught in chests or monster drops.
 - A health-and-resource combined potion; changing the health potion or the antidote.
+
+## Change: Pouch and potion sizes at the merchant
+Status: draft
+Date: 2026-11-29
+
+### Scoping notes (raw)
+
+Residue from the 2026-11-29 scope-it session. With potions scarce (FS-KX24C) Kranti wants the
+merchant and the fountain to be where healing comes from: "buying healing from them or getting a
+healing fountain randomly appear should be more rewarding."
+
+- **Pouch first, then the wallet** (recommended, accepted). A purchase takes the delver's pouch
+  (gold found this run, FS-T60CR) first and debits the wallet only for the rest. Found gold becomes
+  a choice: spend it on healing now or carry it out at risk. This amends ADR-0093: [ADR-0104](../adr/0104-an-in-run-purchase-spends-the-pouch-first-and-debits-the-wallet-only-for-the-rest.md). **(not challenged: the pre-lock challenge-me was offered and declined.)**
+- **Stock the new potion sizes** (FS-P9G8R §Change: Potion sizes). Today he sells the smallest
+  heal-only consumable (the Lesser potion, 10 HP). Lean: a 30% and a 50% size, priced against the
+  run's gold scale (FS-KX24C's open question).
+- Antidote, Restoring Draught and the Tome of Filth unchanged. Appearance odds (0.33, floors 2 to
+  top−1) unchanged.
+- Open: the order of failure when the pouch covers part and the wallet debit then fails (restore
+  the pouch, ADR-0096's unknown-outcome rule for the wallet part).

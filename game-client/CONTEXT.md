@@ -879,6 +879,22 @@ The server owns every rule ([`game-service/CONTEXT.md`](../game-server/game-serv
   minimap. The mercenary sees its **heading** ("last seen to the east") and the contract's end:
   **Contract Settled** (the buff) or **Contract lost**.
 
+### Plunder and finds (FS-T60CR, FS-0CQS4, FS-9TR4A, FS-R82P4, FS-3R0CV; locked 2026-11-29, not built)
+
+- **Pouch** — the run gold a player carries unbanked in a run, shown while they are in the run.
+  **Not the purse** (the banked account gold the purse line shows). Where the pouch shows is open.
+- **Gem** — a diamond or fulgurite, each with its own plunder icon; a diamond find is meant to
+  excite, fulgurite more so. Shown as counts in the gear overlay beside the purse line.
+- **Reveal key** — held down in a run, it outlines every interactable in view that the client
+  already has: coffers, levers, doors, plunder, NPCs, detected secrets. Client-only; it reveals
+  nothing the server has not sent. *Avoid*: "highlight mode", "x-ray".
+- **Potion size** — how a health potion is named and shown (its share of the player's max
+  health), never by rarity colour.
+- **Way out** — the opening at the fallen top boss that a player steps through to escape the
+  barrow. Not the escape door.
+- **Enchanting panel** — the smith's panel in the smithy: one item slot, and an enchant action not
+  yet usable.
+
 ## Dev gallery terms (FS-1819Q)
 
 - **Tracked family**: a kind of visual piece the dev gallery must show in full. Listed once in

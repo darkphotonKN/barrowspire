@@ -356,3 +356,40 @@ string`, field 5), canonical UUIDs of consumed item instances, empty when none.
 ## Change: The party death flow and the spectate switcher → FS-QPDKN
 
 ## Change: Ability bar → FS-Q18Q3
+
+## Change: Potion sizes
+Status: draft
+Date: 2026-11-29
+
+### Scoping notes (raw)
+
+Residue from the 2026-11-29 scope-it session (the "slow crawl, slow rewards" pass, FS-KX24C).
+Kranti: "strip the rarity from the potions and make it so that there's just different potion types
+that heal you more ... They're healing way too little now ... the lowest tier potion should heal
+like maybe 10%, and then like maybe 30, 50, 70 ... the 4th one being the most rare ... no fabled
+tier ... lower drop rates as you go up."
+
+**What today does.** Two templates, Lesser (flat 10, rolled about 8–14) and Greater (flat 25,
+about 20–35), with rarity on them (the heal × the rarity's multiplier). Max HP runs from 115 (a
+level 1 mage) to 613 (a level 20 warrior, naked), so a potion heals about 2–9%.
+
+**Decisions.**
+- **Four potion sizes heal 10 / 30 / 50 / 70% of the drinker's own max HP** (recommended,
+  accepted over a flat amount by level). Levels and classes balance themselves; a potion found at
+  level 3 never goes stale; everyone at the level cap gets the same share. This answers Kranti's
+  "tied to your level, so everyone at max level gets the same potion".
+- **No rarity on potions.** Sizes replace rarity in names, tips and icons (FS-QE2QW's rarity
+  emphasis doesn't apply to them). No Fabled potion.
+- **Rarer as they grow**: the size draw reuses the rarity weights 1.00 / 0.40 / 0.15 / 0.05, so the
+  70% one is about as rare as a Runed item.
+- **Potions leave the item-type split** and get their own small roll (FS-KX24C). Fewer potions
+  overall, so a potion is something to hold on to and plan around.
+- The drink key, slots 1→3 and the 1 s cooldown are unchanged.
+
+**Migration (lean, confirm in write-a-spec).** Existing Lesser potions become the 10% size and
+Greater the 30% size, in bags and stashes. The welcome letter's 3 Lesser potions become 3 of the
+10% size.
+
+**Open.** Size names in the barrow voice (e.g. vial, flask, draught, philter, avoiding a clash with
+the Restoring Draught). A stack size per size. Whether item level still matters on a potion
+(lean: no, a size is a size).

@@ -94,6 +94,7 @@ matchmaking); this service is the engine they feed. ✅
 - [ ] Timed container opening → FS-MQYEX
 - [ ] Attacking slows the attacker's movement → FS-JS7C8
 - [x] Drink an antidote → FS-9JV5K
+- [ ] Currency plunder kept only by escaping → FS-T60CR
 
 ### Classes
 
@@ -147,6 +148,12 @@ matchmaking); this service is the engine they feed. ✅
 - [x] Hidden rooms behind secret doors → FS-5FZ4J
 - [x] Healing fountains and the hallowed altar → FS-5FZ4J
 - [x] Wandering merchant → FS-9JV5K
+- [ ] The top boss's fall opens a way out → FS-R82P4
+- [ ] Challenge rooms → FS-9TR4A
+- [ ] Hidden caches → FS-0CQS4
+- [ ] Wall clues → FS-0CQS4
+- [ ] Secret shortcuts between rooms → FS-0CQS4
+- [ ] Dev-only room trial → FS-JKGJF
 
 ### Hub world
 
