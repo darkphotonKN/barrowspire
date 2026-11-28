@@ -222,3 +222,60 @@ func TestFormatStateToClientState_NoCellGrid_NothingIsCut(t *testing.T) {
 		})
 	}
 }
+
+// A seated character's race, gender and appearance ride its player entry:
+// its own current_player and every other_players entry, in every world. The
+// race bonus never does: it is already in the body's attributes. FS-KHVYR §E
+// R23–R24.
+func TestFormatStateToClientState_EveryPlayerEntryCarriesTheRace(t *testing.T) {
+	for _, world := range everyWorld {
+		t.Run(string(world), func(t *testing.T) {
+			w := newPartyWorld()
+			player := playerOf(t, w.em, w.wren)
+			player.Race, player.Gender = "orc", "female"
+			player.Appearance = types.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}
+			want := map[string]any{"hairstyle": float64(2), "hair_colour": float64(3), "skin_shade": float64(2)}
+
+			raw, own := wireFor(t, w.em, world, w.wren)
+			me := own["current_player"].(map[string]any)
+			assert.Equal(t, "orc", me["race"])
+			assert.Equal(t, "female", me["gender"])
+			assert.Equal(t, want, me["appearance"])
+			assert.NotContains(t, raw, "race_bonus")
+
+			for viewer, id := range map[string]uuid.UUID{"party member": w.mage, "stranger": w.stranger} {
+				others := w.frameFor(t, world, id)
+				require.Contains(t, others, w.wren, viewer)
+				assert.Equal(t, "orc", others[w.wren]["race"], viewer)
+				assert.Equal(t, "female", others[w.wren]["gender"], viewer)
+				assert.Equal(t, want, others[w.wren]["appearance"], viewer)
+			}
+		})
+	}
+}
+
+// A character in play with no race (built before races, on a pod on the old
+// code) sends none of the three, never empty or null; a raced one with all
+// picks at 0 still sends its appearance. FS-KHVYR §E R23, Edge States.
+func TestFormatStateToClientState_NoRaceSendsNoneOfTheThree(t *testing.T) {
+	w := newPartyWorld()
+	raced := playerOf(t, w.em, w.mage)
+	raced.Race, raced.Gender = "human", "male"
+
+	_, own := wireFor(t, w.em, types.WorldTypeHub, w.wren)
+	me := own["current_player"].(map[string]any)
+	seenByMage := w.frameFor(t, types.WorldTypeHub, w.mage)[w.wren]
+	for _, field := range []string{"race", "gender", "appearance"} {
+		assert.NotContains(t, me, field)
+		assert.NotContains(t, seenByMage, field)
+	}
+
+	others := w.frameFor(t, types.WorldTypeHub, w.wren)
+	assert.Equal(t, map[string]any{"hairstyle": float64(0), "hair_colour": float64(0), "skin_shade": float64(0)}, others[w.mage]["appearance"])
+}
+
+func playerOf(t *testing.T, em *ecs.EntityManager, memberID uuid.UUID) *components.PlayerComponent {
+	t.Helper()
+	pc, _ := delverOf(t, em, memberID).GetComponent(ecs.ComponentTypePlayer)
+	return pc.(*components.PlayerComponent)
+}

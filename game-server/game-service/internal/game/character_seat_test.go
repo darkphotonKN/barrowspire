@@ -83,9 +83,14 @@ var (
 	humanBonus = types.RaceBonus{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}
 )
 
-// orcWarrior is a level-1 Orc warrior as the character read hands it over.
+// orcWarrior is a level-1 Orc warrior, female, picks 2/3/2, as the character
+// read hands it over.
 func orcWarrior() types.CharacterInPlay {
-	return types.CharacterInPlay{ID: uuid.New(), Name: "Grask", Class: "warrior", Level: 1, Race: "orc", RaceBonus: orcBonus}
+	return types.CharacterInPlay{
+		ID: uuid.New(), Name: "Grask", Class: "warrior", Level: 1,
+		Race: "orc", Gender: "female", Appearance: types.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2},
+		RaceBonus: orcBonus,
+	}
 }
 
 // The race bonus is added to the class base once, at seating, after the level
@@ -127,8 +132,9 @@ func TestAddPlayer_AddsTheRaceBonusOnceAtSeating(t *testing.T) {
 }
 
 // The bonus applies wherever a body is seated: the town, a field and a run,
-// seated here or handed off. FS-KHVYR §D R21.
-func TestSeating_AddsTheRaceBonusInEveryWorld(t *testing.T) {
+// seated here or handed off; and the body carries the character's race,
+// gender and appearance there for the broadcast. FS-KHVYR §D R21, §E R23.
+func TestSeating_AddsTheRaceBonusAndCarriesTheChoicesInEveryWorld(t *testing.T) {
 	seats := map[string]func(t *testing.T, memberID uuid.UUID, character types.CharacterInPlay) *Session{
 		"the town": func(t *testing.T, memberID uuid.UUID, character types.CharacterInPlay) *Session {
 			hub := newHubWorld()
@@ -164,6 +170,9 @@ func TestSeating_AddsTheRaceBonusInEveryWorld(t *testing.T) {
 			body := bodyOf(t, world, memberID)
 			assert.Equal(t, 11, body.stats.Strength, "strength")
 			assert.Equal(t, 11, body.stats.Vitality, "vitality")
+			assert.Equal(t, "orc", body.player.Race)
+			assert.Equal(t, "female", body.player.Gender)
+			assert.Equal(t, types.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}, body.player.Appearance)
 		})
 	}
 }

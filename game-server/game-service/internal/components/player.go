@@ -2,6 +2,7 @@ package components
 
 import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 )
 
@@ -25,6 +26,13 @@ type PlayerComponent struct {
 	// SeatedLevel is the character's level when seated, for the settlement
 	// record's level before (FS-GV8WN §G R19).
 	SeatedLevel int
+	// Race, Gender and Appearance are the character's creation choices, set
+	// at seating from the character in play, for the state broadcast only: no
+	// rule reads them. None when the character in play has no race.
+	// FS-KHVYR §E R23.
+	Race       string
+	Gender     string
+	Appearance types.Appearance
 }
 
 func (p *PlayerComponent) Type() ecs.ComponentType {

@@ -76,6 +76,13 @@ type PublicPlayerState struct {
 	// Roll is the delver's roll in flight, absent when not rolling: public, so
 	// every viewer can draw it. FS-7P736 §A R12.
 	Roll *RollState `json:"roll,omitempty"`
+	// Race, Gender and Appearance are the seated character's creation
+	// choices, public so every viewer draws the figure right; all three are
+	// absent when the character in play has no race. Never the race bonus:
+	// that is already in the body's attributes. FS-KHVYR §E R23–R24.
+	Race       string      `json:"race,omitempty"`
+	Gender     string      `json:"gender,omitempty"`
+	Appearance *Appearance `json:"appearance,omitempty"`
 }
 
 // RollState is a roll in flight as every viewer is told it: its unit heading.
