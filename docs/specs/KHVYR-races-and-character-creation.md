@@ -1,6 +1,11 @@
 # FS-KHVYR: Races and character creation
 
 > Status: work-order · SPECIFICATION.md: `game-client/SPECIFICATION.md` "### Character" (race, gender and appearance at character creation); `game-server/api-gateway/SPECIFICATION.md` "### Characters" (race catalogue read · race, gender and appearance on character create and read); `game-server/game-service/SPECIFICATION.md` "### Races" (race stat bonuses at seating · race, gender and appearance in the state broadcast) → this FS · character-service (no SPECIFICATION.md of its own) owns the race table and the choices under this FS · Sibling (same scoping session, 2026-11-29): [FS-4X983](4X983-layered-player-figures.md) (how race, gender and appearance are drawn) · Related: [FS-BDA7X](BDA7X-character-leveling.md) (the character row, seating and level growth), [FS-HRH2J](HRH2J-gear-and-stats-overlay.md) (the stats overlay), [FS-KCQ06](KCQ06-whisper.md) (a name is one word), [FS-E1ZDG](E1ZDG-specializations.md) (specialization on the character read and the broadcast, the nearest precedent), [FS-8RZ51](8RZ51-passive-skill-tree.md) (passive ranks ride the character in play the same way), [FS-67QQY](67QQY-faces-on-the-human-cast.md) (the one shared face), [FS-2325V](2325V-pre-rendered-isometric-art.md) §F (the menu figure) · Related ADRs: ADR-0001 (the edge checks shape, the owner decides), [ADR-0105](../adr/0105-a-player-figure-is-a-baked-body-and-a-baked-head-layer-composited-and-recoloured-at-runtime.md) (the layered figure, realized by FS-4X983) · Vocabulary: `game-client/CONTEXT.md` and `game-server/game-service/CONTEXT.md` (*race*, *race bonus*, *gender*, *appearance*, *hairstyle*, *hair colour*, *skin shade*)
+>
+> *(integrator correction 2026-11-29 — reason: R16's "as today" was false, and FS-22WKC R9–R10 rule out carrying a downstream reason to the client)*:
+> R11, R16, R30, two acceptance criteria and the `create-character` row of §API surface are
+> corrected, each marked. A refused choice reaches the client as `400 · VALIDATION_FAILED` with the
+> gateway's generic detail, exactly as a spaced name does; the creator shows its own fixed line.
 
 ## Summary
 
@@ -103,7 +108,9 @@ starting value; retuning a bonus or a count is a data change in the race table.
     - the gender is not `male` or `female`: "A hero is a man or a woman.";
     - a pick is below 0 or not below its race's count: "No such hairstyle for that people." (and
       "hair colour", "skin shade" alike).
-    The reasons are *(v1 starting copy; the implementer may tune the wording)*. The checks run after
+    The reasons are *(v1 starting copy; the implementer may tune the wording)*. They are logged by
+    character-service and never reach the client (R16) *(integrator correction 2026-11-29 — reason:
+    FS-22WKC R9–R10 rule out carrying a downstream reason to the client)*. The checks run after
     the class check and before the name checks, so a bad class still reads as today.
 12. **Fixed forever** *(decided)*: no call changes a character's race, gender or appearance after
     the create. A soft-deleted character's name is freed as today; its choices go with it.
@@ -134,9 +141,13 @@ starting value; retuning a bonus or a count is a data change in the race table.
 16. **`POST /api/characters` requires `race`, `gender` and `appearance`** *(charter default)*. A body
     missing any of them, or an `appearance` missing any of its three members, is a shape failure at
     the edge (`422 · VALIDATION_FAILED`, naming the missing member). Whether a race exists, a gender
-    is one of the two and a pick is in range is character-service's rule (R11), answered as
-    `400 · VALIDATION_FAILED` with the reason as the detail, as a spaced name is today (ADR-0001:
-    the edge never restates a downstream rule).
+    is one of the two and a pick is in range is character-service's rule (R11; ADR-0001: the edge
+    never restates a downstream rule). An unknown race, a gender that is neither `male` nor
+    `female`, or a pick out of its race's range is refused by character-service with R11's reason,
+    which is logged server-side. Through the gateway it is `400 · VALIDATION_FAILED` with the
+    gateway's generic detail, exactly as a spaced name is today: character-service's
+    `InvalidArgument` crosses gRPC as a fixed message, and no downstream text reaches the client
+    (FS-22WKC R9–R10). No new cross-service mechanism carries the reason *(integrator correction 2026-11-29 — reason: R16's "as today" was false, and FS-22WKC R9–R10 rule out carrying a downstream reason to the client)*.
 17. **The gateway's `Character`** (create, list, get) gains `race`, `gender` and `appearance`, always
     present *(charter default)*. The race bonus stays off the public read: the creator reads
     bonuses from the catalogue *(v1 — reason: the charter lists race, gender and appearance on the
@@ -211,10 +222,14 @@ starting value; retuning a bonus or a count is a data change in the race table.
     each pick, held into the new race's range (all four ranges are equal today). Changing class on
     step 1 and coming back resets gender and picks to the new class's starting ones, unless the
     player has changed them.
-30. **CONFIRM CREATION** sends the class, name, race, gender and appearance. A refusal keeps the
-    player on step 2 with the reason shown, as today (`creationRefusal`: a 400's detail, a 409's
-    "taken" line, otherwise the ledger unreachable). A spaced name is refused on the client before
-    sending, as today (FS-KCQ06). Success goes to the main menu, as today.
+30. **CONFIRM CREATION** sends the class, name, race, gender and appearance. The creator never
+    offers an out-of-range pick: its pickers show only the race's counts (R27). A refusal keeps the
+    player on step 2 with a line shown (`creationRefusal`). A `400 · VALIDATION_FAILED` shows the
+    creator's own fixed line, keyed on the code and never on the server's detail: "The ledger will
+    not take this hero." *(v1 starting copy; the implementer may tune the wording)*. A 409 still
+    shows the "taken" line, and anything else the ledger unreachable, as today *(integrator correction 2026-11-29 — reason: R16's "as today" was false, and FS-22WKC R9–R10 rule out carrying a downstream reason to the client)*. A spaced
+    name is refused on the client before sending, as today (FS-KCQ06). Success goes to the main
+    menu, as today.
 31. **The legacy local import** (`src/characters/roster.ts`, FS-BDA7X R40) creates its characters
     as the backfill would: race Human, the class's old gender and the class's backfill picks *(v1 —
     reason: a character carried over from the browser must arrive as one already on the server
@@ -330,8 +345,9 @@ starting value; retuning a bonus or a count is a data change in the race table.
 - [ ] A create with race `orc`, gender `female`, picks 2/3/2 makes the character and every read
       returns those choices and race bonus 3/0/0/2.
 - [ ] A create with an unknown race, a gender of `other`, a pick of −1, or a pick equal to its
-      race's count is refused `ErrInvalidInput` with R11's reason and writes nothing; through the
-      gateway each is `400 · VALIDATION_FAILED` with the reason as the detail.
+      race's count is refused `ErrInvalidInput` with R11's reason, logged server-side, and writes
+      nothing; through the gateway each is `400 · VALIDATION_FAILED` with the gateway's generic
+      detail, as a spaced name is, and no R11 reason in the body *(integrator correction 2026-11-29 — reason: R16's "as today" was false, and FS-22WKC R9–R10 rule out carrying a downstream reason to the client)*.
 - [ ] A gateway create missing `race`, `gender`, `appearance` or one of `appearance`'s members is
       `422 · VALIDATION_FAILED` and never reaches character-service.
 - [ ] A bad class still reads "unknown class" first; a spaced name with good choices is refused as
@@ -372,8 +388,10 @@ starting value; retuning a bonus or a count is a data change in the race table.
       the picks within range.
 - [ ] The preview turns through the eight facings every 0.8 s and draws the chosen class's base
       sheet until FS-4X983 lands.
-- [ ] CONFIRM CREATION sends class, name, race, gender and appearance; a 400 shows its detail and
-      keeps the player on step 2; success goes to the main menu.
+- [ ] CONFIRM CREATION sends class, name, race, gender and appearance; a `400 ·
+      VALIDATION_FAILED` shows the creator's fixed line (R30), not the server's detail, and keeps
+      the player on step 2; a 409 shows the "taken" line and anything else the ledger unreachable,
+      as today; success goes to the main menu *(integrator correction 2026-11-29 — reason: R16's "as today" was false, and FS-22WKC R9–R10 rule out carrying a downstream reason to the client)*.
 - [ ] With the catalogue unreachable, step 2 says the ledger is out of reach and offers RETRY, and
       CONFIRM CREATION sends nothing.
 - [ ] The legacy local import sends Human, the class's old gender and the class's backfill picks.
@@ -426,7 +444,7 @@ checks shape only.
 | Op | Method + Path | Query/Params | Request body | Response | Errors |
 |----|---------------|--------------|--------------|----------|--------|
 | `list-races` **(new)** | GET `/api/races` | — | — | 200 `RaceList` | `401 · UNAUTHENTICATED`; `500 · INTERNAL_ERROR`; `503 · SERVICE_UNAVAILABLE` |
-| `create-character` **(changed; request break allowlisted, R19)** | POST `/api/characters` | — | `CharacterCreate` (gains required `race`, `gender`, `appearance`) | 201 `Character` | unchanged, plus: `400 · VALIDATION_FAILED` (unknown race, gender not male or female, a pick out of its race's range — character-service's rule, R11); `422 · VALIDATION_FAILED` (missing `race`, `gender`, `appearance` or an `appearance` member) |
+| `create-character` **(changed; request break allowlisted, R19)** | POST `/api/characters` | — | `CharacterCreate` (gains required `race`, `gender`, `appearance`) | 201 `Character` | unchanged, plus: `400 · VALIDATION_FAILED` (unknown race, gender not male or female, a pick out of its race's range — character-service's rule, R11; the gateway's generic detail, never R11's reason, R16 *(integrator correction 2026-11-29 — reason: R16's "as today" was false, and FS-22WKC R9–R10 rule out carrying a downstream reason to the client)*); `422 · VALIDATION_FAILED` (missing `race`, `gender`, `appearance` or an `appearance` member) |
 | `list-my-characters` **(changed, additive)** | GET `/api/characters` | unchanged | — | unchanged; each `Character` gains `race`, `gender`, `appearance` | unchanged |
 | `get-character` **(changed, additive)** | GET `/api/characters/{characterId}` | unchanged | — | unchanged; `Character` gains `race`, `gender`, `appearance` | unchanged |
 

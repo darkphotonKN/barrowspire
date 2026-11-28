@@ -1,5 +1,6 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "@/api/generated/schema";
+import type { CharacterChoices } from "@/data/classDefaults";
 import { useAuthStore } from "@/stores/authStore";
 import { ApiError, fromProblem } from "@/utils/apiError";
 import {
@@ -225,12 +226,19 @@ class ApiClient {
     return (await authed(() => client.GET("/api/characters", {}))).characters;
   }
 
-  // A new character at level 1 (FS-BDA7X req 39). 409 ALREADY_EXISTS when the name is taken in
-  // any case; 400 VALIDATION_FAILED for a bad name or class.
-  async createCharacter(name: string, className: string) {
+  // A new character at level 1 (FS-BDA7X req 39) with the creator's race, gender and appearance
+  // (FS-KHVYR R16). 409 ALREADY_EXISTS when the name is taken in any case; 400 VALIDATION_FAILED
+  // for a bad name, class, race, gender or pick.
+  async createCharacter(name: string, className: string, choices: CharacterChoices) {
     return authed(() =>
       client.POST("/api/characters", {
-        body: { name, class: className },
+        body: {
+          name,
+          class: className,
+          race: choices.race,
+          gender: choices.gender,
+          appearance: choices.appearance,
+        },
       }),
     );
   }

@@ -39,7 +39,7 @@ export interface paths {
         put?: never;
         /**
          * Create a character
-         * @description Creates a character for the signed-in member at level 1 with no experience. The member is taken from the token, never the request. An unknown class or an empty or over-long name is refused (400); a name already taken, in any case, answers 409.
+         * @description Creates a character for the signed-in member at level 1 with no experience, with the race, gender and appearance chosen in the creator, fixed forever. The member is taken from the token, never the request. A body missing race, gender, appearance or an appearance member is refused at the edge (422). An unknown class, an empty or over-long name, an unknown race, a gender other than male or female, or a pick outside its race's range is refused (400); a name already taken, in any case, answers 409.
          */
         post: operations["create-character"];
         delete?: never;
@@ -929,6 +929,23 @@ export interface components {
              */
             value: number;
         };
+        Appearance: {
+            /**
+             * Format: int32
+             * @description 0-based hair colour; the range is the race's hairColours.
+             */
+            hairColour: number;
+            /**
+             * Format: int32
+             * @description 0-based hairstyle; the range is the race's hairstyles.
+             */
+            hairstyle: number;
+            /**
+             * Format: int32
+             * @description 0-based skin shade; the range is the race's skinShades.
+             */
+            skinShade: number;
+        };
         ArmorDetail: {
             armor_slot?: string;
             /** Format: int32 */
@@ -985,6 +1002,8 @@ export interface components {
             email: string;
         };
         Character: {
+            /** @description The three appearance picks. */
+            appearance: components["schemas"]["Appearance"];
             /** @description warrior, mage, archer or mercenary. */
             class: string;
             /**
@@ -997,6 +1016,11 @@ export interface components {
              * @description Total experience, monotonic.
              */
             experience: number;
+            /**
+             * @description male or female.
+             * @enum {string}
+             */
+            gender: "male" | "female";
             /**
              * Format: uuid
              * @description Character id.
@@ -1019,6 +1043,8 @@ export interface components {
              * @description Total experience for the next level; absent at the level cap.
              */
             nextLevelAt?: number;
+            /** @description The race id. */
+            race: string;
             /**
              * @description The character's specialization, derived from its tier-6 passive node; absent before the pick. Read-only.
              * @enum {string}
@@ -1026,10 +1052,16 @@ export interface components {
             specialization?: "guardian" | "berserker" | "spellwarden" | "pyromancer" | "hunter" | "shadow_ranger" | "duelist" | "sellsword";
         };
         CharacterCreate: {
+            /** @description The three appearance picks; each range is decided by character-service from the race. */
+            appearance: components["schemas"]["Appearance"];
             /** @description warrior, mage, archer or mercenary (decided by character-service). */
             class: string;
+            /** @description male or female (decided by character-service). */
+            gender: string;
             /** @description Character name. Validity (1-32 characters after trimming, unique) is decided by character-service. */
             name: string;
+            /** @description A race id from the race catalogue (decided by character-service). */
+            race: string;
         };
         CharacterList: {
             /** @description Live characters, oldest first. Empty for a member with none. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CharacterChoices } from "@/data/classDefaults";
 import { ApiError } from "@/utils/apiError";
 import {
   ACTIVE_CHARACTER_KEY,
@@ -40,6 +41,9 @@ const server = (name: string, cls = "warrior"): ServerCharacter => ({
   levelFloor: 0,
   nextLevelAt: 100,
   createdAt: "2026-10-08T12:00:00Z",
+  race: "human",
+  gender: "male",
+  appearance: { hairstyle: 0, hairColour: 2, skinShade: 1 },
 });
 
 const local = (name: string, className = "warrior") => ({
@@ -55,11 +59,11 @@ function fakeApi(
   existing: ServerCharacter[] = [],
   answers: (Error | undefined)[] = [],
 ) {
-  const created: { name: string; className: string }[] = [];
+  const created: { name: string; className: string; choices: CharacterChoices }[] = [];
   const api: RosterApi = {
     listCharacters: async () => [...existing],
-    createCharacter: async (name, className) => {
-      created.push({ name, className });
+    createCharacter: async (name, className, choices) => {
+      created.push({ name, className, choices });
       const answer = answers.shift();
       if (answer) throw answer;
       const c = server(name, className);
@@ -79,7 +83,9 @@ describe("loadRoster import (FS-BDA7X req 40)", () => {
 
     const roster = await loadRoster(api, storage);
 
-    expect(created).toEqual([{ name: "Kaelen", className: "mage" }]);
+    expect(created.map(({ name, className }) => ({ name, className }))).toEqual([
+      { name: "Kaelen", className: "mage" },
+    ]);
     expect(roster.characters).toHaveLength(1);
     expect(roster.characters[0].name).toBe("Kaelen");
     expect(roster.characters[0].id).not.toMatch(/^char_/);
@@ -223,6 +229,49 @@ describe("loadRoster active character (FS-BDA7X req 39)", () => {
     expect(roster.activeId).toBe(cale?.id);
     expect(storage.getItem(ACTIVE_CHARACTER_KEY)).toBe(cale?.id);
     expect(storage.getItem(LEGACY_ACTIVE_SLOT_KEY)).toBeNull();
+  });
+});
+
+describe("loadRoster import choices (FS-KHVYR R31)", () => {
+  it("should create each carried-over character as the backfill would: Human, its class's old gender and picks", async () => {
+    const storage = memoryStorage({
+      [LEGACY_SLOTS_KEY]: JSON.stringify([
+        local("Aldric", "warrior"),
+        local("Corvin", "mercenary"),
+        local("Fen", "archer"),
+        local("Mira", "mage"),
+        local("Odd", "bard"),
+      ]),
+    });
+    const { api, created } = fakeApi();
+
+    await loadRoster(api, storage);
+
+    const appearance = (hairstyle: number) => ({ hairstyle, hairColour: 2, skinShade: 1 });
+    expect(created.map((c) => [c.name, c.choices])).toEqual([
+      ["Aldric", { race: "human", gender: "male", appearance: appearance(0) }],
+      ["Corvin", { race: "human", gender: "male", appearance: appearance(1) }],
+      ["Fen", { race: "human", gender: "female", appearance: appearance(1) }],
+      ["Mira", { race: "human", gender: "female", appearance: appearance(2) }],
+      ["Odd", { race: "human", gender: "male", appearance: appearance(0) }],
+    ]);
+  });
+});
+
+describe("fromServer choices (FS-KHVYR R13)", () => {
+  it("should carry the race, gender and appearance the character read names", () => {
+    const orc = {
+      ...server("Ursa"),
+      race: "orc",
+      gender: "female" as const,
+      appearance: { hairstyle: 2, hairColour: 3, skinShade: 2 },
+    };
+
+    const made = fromServer(orc);
+
+    expect(made.race).toBe("orc");
+    expect(made.gender).toBe("female");
+    expect(made.appearance).toEqual({ hairstyle: 2, hairColour: 3, skinShade: 2 });
   });
 });
 

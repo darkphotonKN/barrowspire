@@ -19,6 +19,14 @@ type Character struct {
 	CreatedAt time.Time  `db:"created_at"`
 	UpdatedAt time.Time  `db:"updated_at"`
 	DeletedAt *time.Time `db:"deleted_at"`
+	// RaceID, Gender and Appearance are the creator's choices, fixed at the
+	// create (FS-KHVYR R8, R12).
+	RaceID     string     `db:"race_id"`
+	Gender     string     `db:"gender"`
+	Appearance Appearance `db:"appearance"`
+	// RaceBonus is the race row's four bonuses, joined in on every read
+	// (FS-KHVYR R13); it is never stored on the character.
+	RaceBonus Attributes `db:"race_bonus"`
 	// PassiveRanks is the passive tree nodes held at rank 1 or more (FS-8RZ51
 	// R14), read from passive_ranks beside the row.
 	PassiveRanks passivetree.Ranks `db:"-"`
@@ -45,17 +53,35 @@ type Race struct {
 // Attributes is a flat set of the four attribute points; a race bonus is never
 // negative (FS-KHVYR R3).
 type Attributes struct {
-	Strength     int32
-	Agility      int32
-	Intelligence int32
-	Vitality     int32
+	Strength     int32 `db:"strength"`
+	Agility      int32 `db:"agility"`
+	Intelligence int32 `db:"intelligence"`
+	Vitality     int32 `db:"vitality"`
 }
 
-// CharacterCreate is what a member supplies to create a character.
+// Appearance is a character's three picks, each a 0-based index into its
+// race's range: 0 <= Hairstyle < Race.Hairstyles, and so on (FS-KHVYR R8).
+type Appearance struct {
+	Hairstyle  int32 `db:"hairstyle"`
+	HairColour int32 `db:"hair_colour"`
+	SkinShade  int32 `db:"skin_shade"`
+}
+
+// The two genders, on every class, with no stat effect (FS-KHVYR R9).
+const (
+	GenderMale   = "male"
+	GenderFemale = "female"
+)
+
+// CharacterCreate is what a member supplies to create a character: the class,
+// the name, and the race, gender and appearance chosen in the creator.
 type CharacterCreate struct {
-	MemberID uuid.UUID
-	Name     string
-	Class    string
+	MemberID   uuid.UUID
+	Name       string
+	Class      string
+	Race       string
+	Gender     string
+	Appearance Appearance
 }
 
 // ExperienceGrant is what one run earned one member's character, applied once:

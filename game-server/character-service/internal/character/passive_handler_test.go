@@ -133,7 +133,7 @@ func TestCharacterRead_CarriesHeldRanks_NewCharacterNone(t *testing.T) {
 		t.Fatalf("list %+v", cs)
 	}
 
-	created, err := client.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: member, Name: "mira", Class: "mage"})
+	created, err := client.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: member, Name: "mira", Class: "mage", Appearance: &pb.Appearance{HairColour: 2, SkinShade: 1}})
 	if err != nil || len(created.GetPassiveRanks()) != 0 {
 		t.Fatalf("created %+v, %v; want no ranks", created, err)
 	}

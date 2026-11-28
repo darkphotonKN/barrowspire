@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from "zustand";
+import { classDefaults, type CharacterChoices } from "@/data/classDefaults";
 import { ClassKey } from "@/data/classLore";
 import { WorldType, type FieldId } from "@/assets/types/client";
 import type { FloorMap } from "@/types/gameState";
@@ -64,8 +65,15 @@ interface GameState {
   /** Reads the roster from the server, importing any local-only characters first (req 40). */
   loadCharacters: () => Promise<void>;
   selectCharacter: (id: string) => void;
-  /** Creates on the server and makes it active. Throws the gateway's ApiError (409: name taken). */
-  createCharacter: (name: string, className: ClassKey) => Promise<Character>;
+  /**
+   * Creates on the server and makes it active. Throws the gateway's ApiError (409: name taken).
+   * Without choices the class's defaults are sent (FS-KHVYR R10), as the creator's starting picks.
+   */
+  createCharacter: (
+    name: string,
+    className: ClassKey,
+    choices?: CharacterChoices,
+  ) => Promise<Character>;
   /** Deletes on the server. Throws the gateway's ApiError, except 404 (already gone). */
   deleteCharacter: (id: string) => Promise<void>;
   /** The pending notices, handed over once. */
@@ -144,9 +152,9 @@ export function createGameStore({
         activate(id);
       },
 
-      createCharacter: async (name, className) => {
+      createCharacter: async (name, className, choices = classDefaults(className)) => {
         const made = fromServer(
-          await api.createCharacter(name.trim(), className),
+          await api.createCharacter(name.trim(), className, choices),
         );
         set({ characters: [...get().characters, made] });
         activate(made.id);

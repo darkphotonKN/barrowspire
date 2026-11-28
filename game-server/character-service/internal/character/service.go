@@ -60,7 +60,21 @@ type Repository interface {
 	SpendPassivePoint(ctx context.Context, spend PassiveSpend, decide func(*Character) (bool, error)) (*Character, error)
 	// ListRaces reads every race in catalogue order (FS-KHVYR R7).
 	ListRaces(ctx context.Context) ([]*Race, error)
+	// GetRace reads one race; an id no row has is ErrNotFound.
+	GetRace(ctx context.Context, id string) (*Race, error)
 }
+
+// ErrUnknownRace is a create the races foreign key refused: the race was
+// deleted between the service's check and the insert (FS-KHVYR Edge States).
+var ErrUnknownRace = fmt.Errorf("unknown race: %w", commonconstants.ErrInvalidInput)
+
+// R11's reasons. A refusal says its reason in the error's text, which the
+// Status interceptor logs; the client gets the generic 400, as for a spaced
+// name (FS-KHVYR R11, FS-22WKC R9).
+const (
+	reasonNoSuchPeople = "No such people."
+	reasonGender       = "A hero is a man or a woman."
+)
 
 func NewService(repo Repository, ch *amqp.Channel) *service {
 	return &service{repo: repo, publishCh: ch}
@@ -74,6 +88,9 @@ func (s *service) CreateCharacter(ctx context.Context, in CharacterCreate) (*Cha
 	if !classes[in.Class] {
 		return nil, fmt.Errorf("create character: unknown class %q: %w", in.Class, commonconstants.ErrInvalidInput)
 	}
+	if err := s.checkChoices(ctx, in); err != nil {
+		return nil, fmt.Errorf("create character: %w", err)
+	}
 	if n := utf8.RuneCountInString(name); n < 1 || n > maxNameLength {
 		return nil, fmt.Errorf("create character: name must be 1-%d characters: %w", maxNameLength, commonconstants.ErrInvalidInput)
 	}
@@ -83,15 +100,55 @@ func (s *service) CreateCharacter(ctx context.Context, in CharacterCreate) (*Cha
 	}
 
 	created, err := s.repo.Create(ctx, &Character{
-		ID:       uuid.New(),
-		PlayerID: in.MemberID,
-		ClassID:  in.Class,
-		Name:     name,
+		ID:         uuid.New(),
+		PlayerID:   in.MemberID,
+		ClassID:    in.Class,
+		Name:       name,
+		RaceID:     in.Race,
+		Gender:     in.Gender,
+		Appearance: in.Appearance,
 	})
+	if errors.Is(err, ErrUnknownRace) {
+		return nil, fmt.Errorf("create character: %s: %w", reasonNoSuchPeople, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("create character: %w", err)
 	}
 	return withSpecialization(created), nil
+}
+
+// checkChoices holds the creator's choices to the race table (FS-KHVYR R11):
+// a race it has, a man or a woman, and each pick in 0 <= pick < its race's
+// count. A refusal is ErrInvalidInput naming R11's reason; a failed race read
+// is returned as is.
+func (s *service) checkChoices(ctx context.Context, in CharacterCreate) error {
+	if in.Race == "" {
+		return fmt.Errorf("no race: %s: %w", reasonNoSuchPeople, commonconstants.ErrInvalidInput)
+	}
+	race, err := s.repo.GetRace(ctx, in.Race)
+	if errors.Is(err, commonconstants.ErrNotFound) {
+		return fmt.Errorf("race %q: %s: %w", in.Race, reasonNoSuchPeople, commonconstants.ErrInvalidInput)
+	}
+	if err != nil {
+		return fmt.Errorf("read race %q: %w", in.Race, err)
+	}
+	if in.Gender != GenderMale && in.Gender != GenderFemale {
+		return fmt.Errorf("gender %q: %s: %w", in.Gender, reasonGender, commonconstants.ErrInvalidInput)
+	}
+	picks := []struct {
+		what, reason string
+		pick, count  int32
+	}{
+		{"hairstyle", "No such hairstyle for that people.", in.Appearance.Hairstyle, race.Hairstyles},
+		{"hair colour", "No such hair colour for that people.", in.Appearance.HairColour, race.HairColours},
+		{"skin shade", "No such skin shade for that people.", in.Appearance.SkinShade, race.SkinShades},
+	}
+	for _, p := range picks {
+		if p.pick < 0 || p.pick >= p.count {
+			return fmt.Errorf("%s %d of %d: %s: %w", p.what, p.pick, p.count, p.reason, commonconstants.ErrInvalidInput)
+		}
+	}
+	return nil
 }
 
 // ListRaces answers the race catalogue in its order, the same for every

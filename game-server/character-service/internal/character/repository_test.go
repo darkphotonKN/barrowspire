@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	commonconstants "github.com/darkphotonKN/barrowspire-server/common/constants"
+	commonhelpers "github.com/darkphotonKN/barrowspire-server/common/utils"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
@@ -39,8 +40,17 @@ func testRepo(t *testing.T) (*repository, func(members ...uuid.UUID)) {
 	return NewRepository(db), cleanup
 }
 
+// newCharacter is a live warrior with the backfill's choices: a Human man,
+// picks 0/2/1 (FS-KHVYR R10).
 func newCharacter(member uuid.UUID, name string) *Character {
-	return &Character{ID: uuid.New(), PlayerID: member, ClassID: "warrior", Name: name}
+	return withClass(member, name, "warrior")
+}
+
+func withClass(member uuid.UUID, name, class string) *Character {
+	return &Character{
+		ID: uuid.New(), PlayerID: member, ClassID: class, Name: name,
+		RaceID: "human", Gender: GenderMale, Appearance: Appearance{Hairstyle: 0, HairColour: 2, SkinShade: 1},
+	}
 }
 
 // uniqueName keeps runs independent: idx_characters_name is global across members.
@@ -54,7 +64,7 @@ func TestRepositoryCreate_StoresMemberClassNameWithDefaults(t *testing.T) {
 	member := uuid.New()
 	cleanup(member)
 
-	created, err := repo.Create(ctx, &Character{ID: uuid.New(), PlayerID: member, ClassID: "mage", Name: uniqueName("mira")})
+	created, err := repo.Create(ctx, withClass(member, uniqueName("mira"), "mage"))
 
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -158,7 +168,7 @@ func TestRepositoryCreate_NameTakenInAnyCase_Duplicate(t *testing.T) {
 	if _, err := repo.Create(ctx, newCharacter(a, name)); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	_, err := repo.Create(ctx, &Character{ID: uuid.New(), PlayerID: b, ClassID: "archer", Name: strings.ToLower(name)})
+	_, err := repo.Create(ctx, withClass(b, strings.ToLower(name), "archer"))
 	if !errors.Is(err, commonconstants.ErrDuplicateResource) {
 		t.Fatalf("err = %v, want ErrDuplicateResource", err)
 	}
@@ -324,5 +334,194 @@ func TestRacesMigration_DownDropsUpSeedsAgain(t *testing.T) {
 	races, err := repo.ListRaces(context.Background())
 	if err != nil || len(races) != 4 {
 		t.Fatalf("after up again %d races (%v), want 4", len(races), err)
+	}
+}
+
+// The creator's choices are stored on the create and every read carries them
+// with the race row's bonus joined in: create, list, get, and the rows the
+// experience grant and the passive spend return (FS-KHVYR R8, R13).
+func TestRepositoryCreate_ChoicesAndTheRaceBonusOnEveryRead(t *testing.T) {
+	repo, cleanup := testRepo(t)
+	ctx := context.Background()
+	member := uuid.New()
+	cleanup(member)
+	in := newCharacter(member, uniqueName("ursa"))
+	in.RaceID, in.Gender, in.Appearance = "orc", GenderFemale, Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}
+	orcBonus := Attributes{Strength: 3, Vitality: 2}
+
+	created, err := repo.Create(ctx, in)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	listed, err := repo.ListByPlayer(ctx, member)
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("list = %v, %v", listed, err)
+	}
+	got, err := repo.GetByPlayer(ctx, member, created.ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	granted, err := repo.ApplyExperienceGrant(ctx,
+		ExperienceGrant{SessionID: uuid.New(), CharacterID: created.ID, MemberID: member, Amount: 10},
+		func(c *Character) { c.Exp += 10 })
+	if err != nil {
+		t.Fatalf("grant: %v", err)
+	}
+	spent, err := repo.SpendPassivePoint(ctx,
+		PassiveSpend{MemberID: member, CharacterID: created.ID, NodeID: "warrior.r1", Rank: 1},
+		func(*Character) (bool, error) { return false, nil })
+	if err != nil {
+		t.Fatalf("spend: %v", err)
+	}
+
+	for read, c := range map[string]*Character{"create": created, "list": listed[0], "get": got, "grant": granted, "spend": spent} {
+		if c.RaceID != "orc" || c.Gender != GenderFemale || c.Appearance != in.Appearance || c.RaceBonus != orcBonus {
+			t.Errorf("%s read %s/%s/%+v bonus %+v, want orc/female/%+v bonus %+v",
+				read, c.RaceID, c.Gender, c.Appearance, c.RaceBonus, in.Appearance, orcBonus)
+		}
+	}
+}
+
+// A race no row has is refused by the foreign key as ErrUnknownRace, with
+// nothing written: a race deleted between the check and the insert (FS-KHVYR
+// Edge States).
+func TestRepositoryCreate_UnknownRace_RefusedByTheKey(t *testing.T) {
+	repo, cleanup := testRepo(t)
+	ctx := context.Background()
+	member := uuid.New()
+	cleanup(member)
+	in := newCharacter(member, uniqueName("ghost"))
+	in.RaceID = "goblin"
+
+	_, err := repo.Create(ctx, in)
+
+	if !errors.Is(err, ErrUnknownRace) {
+		t.Fatalf("err = %v, want ErrUnknownRace", err)
+	}
+	if listed, err := repo.ListByPlayer(ctx, member); err != nil || len(listed) != 0 {
+		t.Fatalf("list = %v, %v, want nothing written", listed, err)
+	}
+}
+
+// GetRace reads one seeded race, the create's check; an unknown id is
+// ErrNotFound (FS-KHVYR R11).
+func TestRepositoryGetRace_SeededRowOrNotFound(t *testing.T) {
+	repo, _ := testRepo(t)
+	ctx := context.Background()
+
+	orc, err := repo.GetRace(ctx, "orc")
+	if err != nil {
+		t.Fatalf("get orc: %v", err)
+	}
+	if orc.ID != "orc" || orc.Bonus != (Attributes{Strength: 3, Vitality: 2}) || orc.Hairstyles != 3 || orc.HairColours != 4 || orc.SkinShades != 3 {
+		t.Fatalf("orc = %+v", orc)
+	}
+
+	if _, err := repo.GetRace(ctx, "goblin"); !errors.Is(err, commonconstants.ErrNotFound) {
+		t.Fatalf("unknown race err = %v, want ErrNotFound", err)
+	}
+}
+
+// choicesVersion is the migration that adds race, gender and appearance to
+// characters.
+const choicesVersion = 7
+
+// 000007 backfills every row, live and soft-deleted, as a Human of its class's
+// old gender with today's picks, then leaves the five columns NOT NULL with
+// their key and checks; its down drops them (FS-KHVYR R8, R10).
+func TestChoicesMigration_BackfillsEveryRowThenDownDrops(t *testing.T) {
+	repo, cleanup := testRepo(t)
+	ctx := context.Background()
+	m := migrator(t)
+	member := uuid.New()
+	cleanup(member)
+
+	if err := m.Migrate(choicesVersion - 1); err != nil {
+		t.Fatalf("down to %d: %v", choicesVersion-1, err)
+	}
+	type want struct {
+		gender                           string
+		hairstyle, hairColour, skinShade int32
+	}
+	rows := map[string]want{
+		"warrior":   {GenderMale, 0, 2, 1},
+		"mercenary": {GenderMale, 1, 2, 1},
+		"archer":    {GenderFemale, 1, 2, 1},
+		"mage":      {GenderFemale, 2, 2, 1},
+		"rogue":     {GenderMale, 0, 2, 1},
+	}
+	ids := map[uuid.UUID]string{}
+	insert := func(class string, deleted bool) {
+		id := uuid.New()
+		ids[id] = class
+		if _, err := repo.db.ExecContext(ctx, `
+			INSERT INTO characters (id, player_id, class_id, name, deleted_at)
+			VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN NOW() END)`,
+			id, member, class, uniqueName(class), deleted); err != nil {
+			t.Fatalf("insert %s before 000007: %v", class, err)
+		}
+	}
+	for class := range rows {
+		insert(class, false)
+	}
+	insert("mage", true)
+
+	if err := m.Migrate(choicesVersion); err != nil {
+		t.Fatalf("up to %d: %v", choicesVersion, err)
+	}
+
+	type stored struct {
+		ID         uuid.UUID `db:"id"`
+		RaceID     string    `db:"race_id"`
+		Gender     string    `db:"gender"`
+		Hairstyle  int32     `db:"hairstyle"`
+		HairColour int32     `db:"hair_colour"`
+		SkinShade  int32     `db:"skin_shade"`
+	}
+	var got []stored
+	if err := repo.db.SelectContext(ctx, &got, `
+		SELECT id, race_id, gender, hairstyle, hair_colour, skin_shade
+		FROM characters WHERE player_id = $1`, member); err != nil {
+		t.Fatalf("read backfill: %v", err)
+	}
+	if len(got) != len(ids) {
+		t.Fatalf("read %d rows, want %d (soft-deleted included)", len(got), len(ids))
+	}
+	for _, row := range got {
+		w := rows[ids[row.ID]]
+		if row.RaceID != "human" || row.Gender != w.gender || row.Hairstyle != w.hairstyle || row.HairColour != w.hairColour || row.SkinShade != w.skinShade {
+			t.Errorf("%s backfilled %+v, want human %+v", ids[row.ID], row, w)
+		}
+	}
+
+	var nullable int
+	if err := repo.db.GetContext(ctx, &nullable, `
+		SELECT count(*) FROM information_schema.columns
+		WHERE table_name = 'characters' AND is_nullable = 'YES'
+		  AND column_name IN ('race_id', 'gender', 'hairstyle', 'hair_colour', 'skin_shade')`); err != nil || nullable != 0 {
+		t.Fatalf("%d of the five columns nullable (%v), want none", nullable, err)
+	}
+	refused := []struct{ name, set string }{
+		{"unknown race", `race_id = 'goblin'`},
+		{"gender other", `gender = 'other'`},
+		{"negative hairstyle", `hairstyle = -1`},
+		{"negative hair colour", `hair_colour = -1`},
+		{"negative skin shade", `skin_shade = -1`},
+	}
+	for _, r := range refused {
+		if _, err := repo.db.ExecContext(ctx, `UPDATE characters SET `+r.set+` WHERE player_id = $1`, member); !commonhelpers.IsConstraintViolation(err) {
+			t.Errorf("%s: err = %v, want a constraint violation", r.name, err)
+		}
+	}
+
+	if err := m.Migrate(choicesVersion - 1); err != nil {
+		t.Fatalf("down to %d: %v", choicesVersion-1, err)
+	}
+	var left int
+	if err := repo.db.GetContext(ctx, &left, `
+		SELECT count(*) FROM information_schema.columns
+		WHERE table_name = 'characters'
+		  AND column_name IN ('race_id', 'gender', 'hairstyle', 'hair_colour', 'skin_shade')`); err != nil || left != 0 {
+		t.Fatalf("%d of the five columns left after down (%v), want none", left, err)
 	}
 }

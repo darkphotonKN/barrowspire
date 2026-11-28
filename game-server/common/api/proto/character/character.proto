@@ -41,6 +41,22 @@ message Character {
   // spellwarden, pyromancer, hunter, shadow_ranger, duelist or sellsword;
   // unset before the pick (FS-E1ZDG R4-R5)
   optional string specialization = 10;
+  // the race id, gender and three picks chosen at the create, fixed forever
+  // (FS-KHVYR R8, R12)
+  string race = 11;
+  // male or female
+  string gender = 12;
+  Appearance appearance = 13;
+  // the race row's four bonuses, joined in on every read (FS-KHVYR R13)
+  Attributes race_bonus = 14;
+}
+
+// Appearance is a character's three picks, each a 0-based index into its
+// race's range (FS-KHVYR R8).
+message Appearance {
+  int32 hairstyle = 1;
+  int32 hair_colour = 2;
+  int32 skin_shade = 3;
 }
 
 // PassiveRank is one held node of the passive tree.
@@ -50,10 +66,16 @@ message PassiveRank {
   int32 rank = 2;
 }
 
+// A create carries the class, the name and the creator's choices; whether the
+// race exists, the gender is one of the two and each pick is in its race's
+// range is character-service's rule (FS-KHVYR R11).
 message CreateCharacterRequest {
   string member_id = 1;
   string name = 2;
   string class = 3;
+  string race = 4;
+  string gender = 5;
+  Appearance appearance = 6;
 }
 
 message ListCharactersRequest {

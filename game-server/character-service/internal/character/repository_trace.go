@@ -49,6 +49,13 @@ func (_d RepositoryWithTracing) GetByPlayer(ctx context.Context, playerID uuid.U
 	return _d.Repository.GetByPlayer(ctx, playerID, id)
 }
 
+// GetRace implements Repository
+func (_d RepositoryWithTracing) GetRace(ctx context.Context, id string) (rp1 *Race, err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.GetRace")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.GetRace(ctx, id)
+}
+
 // ListByPlayer implements Repository
 func (_d RepositoryWithTracing) ListByPlayer(ctx context.Context, playerID uuid.UUID) (cpa1 []*Character, err error) {
 	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.ListByPlayer")

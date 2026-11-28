@@ -120,9 +120,13 @@ func registerCreateCharacter(api huma.API, h *Handler,
 
 	huma.Register(api, huma.Operation{
 		OperationID: "create-character",
-		Description: "Creates a character for the signed-in member at level 1 with no experience. " +
+		Description: "Creates a character for the signed-in member at level 1 with no experience, " +
+			"with the race, gender and appearance chosen in the creator, fixed forever. " +
 			"The member is taken from the token, never the request. " +
-			"An unknown class or an empty or over-long name is refused (400); a name already taken, in any case, answers 409.",
+			"A body missing race, gender, appearance or an appearance member is refused at the edge (422). " +
+			"An unknown class, an empty or over-long name, an unknown race, a gender other than male or female, " +
+			"or a pick outside its race's range is refused (400); " +
+			"a name already taken, in any case, answers 409.",
 		DefaultStatus: http.StatusCreated,
 		Errors: []int{
 			http.StatusBadRequest,
@@ -148,6 +152,13 @@ func registerCreateCharacter(api huma.API, h *Handler,
 			MemberId: member,
 			Name:     in.Body.Name,
 			Class:    in.Body.Class,
+			Race:     in.Body.Race,
+			Gender:   in.Body.Gender,
+			Appearance: &pb.Appearance{
+				Hairstyle:  in.Body.Appearance.Hairstyle,
+				HairColour: in.Body.Appearance.HairColour,
+				SkinShade:  in.Body.Appearance.SkinShade,
+			},
 		})
 		if err != nil {
 			return nil, err

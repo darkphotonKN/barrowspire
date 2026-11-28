@@ -33,6 +33,26 @@ components:
         - tier
         - value
       type: object
+    Appearance:
+      additionalProperties: false
+      properties:
+        hairColour:
+          description: 0-based hair colour; the range is the race's hairColours.
+          format: int32
+          type: integer
+        hairstyle:
+          description: 0-based hairstyle; the range is the race's hairstyles.
+          format: int32
+          type: integer
+        skinShade:
+          description: 0-based skin shade; the range is the race's skinShades.
+          format: int32
+          type: integer
+      required:
+        - hairstyle
+        - hairColour
+        - skinShade
+      type: object
     ArmorDetail:
       additionalProperties: false
       properties:
@@ -124,6 +144,9 @@ components:
     Character:
       additionalProperties: false
       properties:
+        appearance:
+          $ref: "#/components/schemas/Appearance"
+          description: The three appearance picks.
         class:
           description: warrior, mage, archer or mercenary.
           type: string
@@ -136,6 +159,12 @@ components:
           format: int64
           minimum: 0
           type: integer
+        gender:
+          description: male or female.
+          enum:
+            - male
+            - female
+          type: string
         id:
           description: Character id.
           format: uuid
@@ -158,6 +187,9 @@ components:
           description: Total experience for the next level; absent at the level cap.
           format: int64
           type: integer
+        race:
+          description: The race id.
+          type: string
         specialization:
           description: The character's specialization, derived from its tier-6 passive node; absent before the pick. Read-only.
           enum:
@@ -178,19 +210,34 @@ components:
         - experience
         - levelFloor
         - createdAt
+        - race
+        - gender
+        - appearance
       type: object
     CharacterCreate:
       additionalProperties: false
       properties:
+        appearance:
+          $ref: "#/components/schemas/Appearance"
+          description: The three appearance picks; each range is decided by character-service from the race.
         class:
           description: warrior, mage, archer or mercenary (decided by character-service).
+          type: string
+        gender:
+          description: male or female (decided by character-service).
           type: string
         name:
           description: Character name. Validity (1-32 characters after trimming, unique) is decided by character-service.
           type: string
+        race:
+          description: A race id from the race catalogue (decided by character-service).
+          type: string
       required:
         - name
         - class
+        - race
+        - gender
+        - appearance
       type: object
     CharacterList:
       additionalProperties: false
@@ -2359,7 +2406,7 @@ paths:
       tags:
         - characters
     post:
-      description: Creates a character for the signed-in member at level 1 with no experience. The member is taken from the token, never the request. An unknown class or an empty or over-long name is refused (400); a name already taken, in any case, answers 409.
+      description: Creates a character for the signed-in member at level 1 with no experience, with the race, gender and appearance chosen in the creator, fixed forever. The member is taken from the token, never the request. A body missing race, gender, appearance or an appearance member is refused at the edge (422). An unknown class, an empty or over-long name, an unknown race, a gender other than male or female, or a pick outside its race's range is refused (400); a name already taken, in any case, answers 409.
       operationId: create-character
       requestBody:
         content:

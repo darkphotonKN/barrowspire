@@ -9,12 +9,26 @@ import (
 // CharacterCreate is the create-character request: writable fields only
 // (FS-BDA7X §API surface). No member field — identity is the token's.
 //
-// Both fields are required (no omitempty). Their VALIDITY — the class set, the
-// 1–32 name rule, uniqueness — is character-service's to decide (ADR-0001
-// §6–§8), so neither carries a constraint here; the edge checks shape only.
+// Every field is required (no omitempty), the appearance's three members too
+// (FS-KHVYR R16). Their VALIDITY — the class set, the 1–32 name rule,
+// uniqueness, whether the race exists, the gender is one of the two and each
+// pick is in its race's range — is character-service's to decide (ADR-0001
+// §6–§8), so none carries a constraint here; the edge checks shape only.
 type CharacterCreate struct {
-	Name  string `json:"name" doc:"Character name. Validity (1-32 characters after trimming, unique) is decided by character-service."`
-	Class string `json:"class" doc:"warrior, mage, archer or mercenary (decided by character-service)."`
+	Name       string     `json:"name" doc:"Character name. Validity (1-32 characters after trimming, unique) is decided by character-service."`
+	Class      string     `json:"class" doc:"warrior, mage, archer or mercenary (decided by character-service)."`
+	Race       string     `json:"race" doc:"A race id from the race catalogue (decided by character-service)."`
+	Gender     string     `json:"gender" doc:"male or female (decided by character-service)."`
+	Appearance Appearance `json:"appearance" doc:"The three appearance picks; each range is decided by character-service from the race."`
+}
+
+// Appearance is a character's three picks, each a 0-based index into its
+// race's range (FS-KHVYR R8). Request and response alike; the range is
+// character-service's rule, so no bound is published here.
+type Appearance struct {
+	Hairstyle  int32 `json:"hairstyle" doc:"0-based hairstyle; the range is the race's hairstyles."`
+	HairColour int32 `json:"hairColour" doc:"0-based hair colour; the range is the race's hairColours."`
+	SkinShade  int32 `json:"skinShade" doc:"0-based skin shade; the range is the race's skinShades."`
 }
 
 // Character is one of the signed-in member's characters. No member / owner
@@ -35,6 +49,12 @@ type Character struct {
 	// Specialization is read-only: derived by character-service from the
 	// held tier-6 passive node (FS-E1ZDG R4), ABSENT before the pick.
 	Specialization *string `json:"specialization,omitempty" enum:"guardian,berserker,spellwarden,pyromancer,hunter,shadow_ranger,duelist,sellsword" doc:"The character's specialization, derived from its tier-6 passive node; absent before the pick. Read-only."`
+	// Race, Gender and Appearance are the creator's choices, fixed at the
+	// create and always present. The race bonus stays off the public read:
+	// the catalogue is its one public home (FS-KHVYR R17).
+	Race       string     `json:"race" doc:"The race id."`
+	Gender     string     `json:"gender" enum:"male,female" doc:"male or female."`
+	Appearance Appearance `json:"appearance" doc:"The three appearance picks."`
 }
 
 // CharacterList is the signed-in member's live characters, oldest first.
@@ -103,6 +123,13 @@ func characterFromProto(c *pb.Character) Character {
 		NextLevelAt:    c.NextLevelAt,
 		CreatedAt:      c.GetCreatedAt().AsTime(),
 		Specialization: c.Specialization,
+		Race:           c.GetRace(),
+		Gender:         c.GetGender(),
+		Appearance: Appearance{
+			Hairstyle:  c.GetAppearance().GetHairstyle(),
+			HairColour: c.GetAppearance().GetHairColour(),
+			SkinShade:  c.GetAppearance().GetSkinShade(),
+		},
 	}
 }
 

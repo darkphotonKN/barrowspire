@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/darkphotonKN/barrowspire-server/common/apperr"
 	commonconstants "github.com/darkphotonKN/barrowspire-server/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/common/passivetree"
 	"github.com/google/uuid"
@@ -37,10 +38,40 @@ type fakeRepo struct {
 
 	races    []*Race
 	racesErr error
+	// raceErr fails GetRace, as a database outage would
+	raceErr error
 }
 
 func (f *fakeRepo) ListRaces(ctx context.Context) ([]*Race, error) {
 	return f.races, f.racesErr
+}
+
+// catalogue is the seeded counts (FS-KHVYR R4): every race offers 3
+// hairstyles, 4 hair colours and 3 skin shades.
+var catalogue = map[string]*Race{
+	"human":     {ID: "human", Hairstyles: 3, HairColours: 4, SkinShades: 3},
+	"orc":       {ID: "orc", Hairstyles: 3, HairColours: 4, SkinShades: 3},
+	"dusk_elf":  {ID: "dusk_elf", Hairstyles: 3, HairColours: 4, SkinShades: 3},
+	"erfanthan": {ID: "erfanthan", Hairstyles: 3, HairColours: 4, SkinShades: 3},
+}
+
+func (f *fakeRepo) GetRace(ctx context.Context, id string) (*Race, error) {
+	if f.raceErr != nil {
+		return nil, f.raceErr
+	}
+	race, ok := catalogue[id]
+	if !ok {
+		return nil, commonconstants.ErrNotFound
+	}
+	return race, nil
+}
+
+// create is a create with good choices: a Human man with the warrior's picks.
+func create(member uuid.UUID, name, class string) CharacterCreate {
+	return CharacterCreate{
+		MemberID: member, Name: name, Class: class,
+		Race: "human", Gender: GenderMale, Appearance: Appearance{Hairstyle: 0, HairColour: 2, SkinShade: 1},
+	}
 }
 
 func (f *fakeRepo) Create(ctx context.Context, c *Character) (*Character, error) {
@@ -129,20 +160,20 @@ func TestCreateCharacter_Validation(t *testing.T) {
 		wantErr  error
 		wantName string
 	}{
-		{"valid warrior", CharacterCreate{member, "Aldric", "warrior"}, nil, "Aldric"},
-		{"valid mage", CharacterCreate{member, "Mira", "mage"}, nil, "Mira"},
-		{"valid archer", CharacterCreate{member, "Fen", "archer"}, nil, "Fen"},
-		{"valid mercenary", CharacterCreate{member, "Corvin", "mercenary"}, nil, "Corvin"},
-		{"name is trimmed", CharacterCreate{member, "  Aldric \t", "warrior"}, nil, "Aldric"},
-		{"name of exactly 32", CharacterCreate{member, strings.Repeat("a", 32), "mage"}, nil, strings.Repeat("a", 32)},
-		{"32 multibyte runes", CharacterCreate{member, strings.Repeat("é", 32), "mage"}, nil, strings.Repeat("é", 32)},
-		{"unknown class", CharacterCreate{member, "Aldric", "paladin"}, commonconstants.ErrInvalidInput, ""},
-		{"class is case-sensitive", CharacterCreate{member, "Aldric", "Warrior"}, commonconstants.ErrInvalidInput, ""},
-		{"empty class", CharacterCreate{member, "Aldric", ""}, commonconstants.ErrInvalidInput, ""},
-		{"empty name", CharacterCreate{member, "", "warrior"}, commonconstants.ErrInvalidInput, ""},
-		{"blank name", CharacterCreate{member, "   ", "warrior"}, commonconstants.ErrInvalidInput, ""},
-		{"name over 32", CharacterCreate{member, strings.Repeat("a", 33), "warrior"}, commonconstants.ErrInvalidInput, ""},
-		{"no member", CharacterCreate{uuid.Nil, "Aldric", "warrior"}, commonconstants.ErrInvalidInput, ""},
+		{"valid warrior", create(member, "Aldric", "warrior"), nil, "Aldric"},
+		{"valid mage", create(member, "Mira", "mage"), nil, "Mira"},
+		{"valid archer", create(member, "Fen", "archer"), nil, "Fen"},
+		{"valid mercenary", create(member, "Corvin", "mercenary"), nil, "Corvin"},
+		{"name is trimmed", create(member, "  Aldric \t", "warrior"), nil, "Aldric"},
+		{"name of exactly 32", create(member, strings.Repeat("a", 32), "mage"), nil, strings.Repeat("a", 32)},
+		{"32 multibyte runes", create(member, strings.Repeat("é", 32), "mage"), nil, strings.Repeat("é", 32)},
+		{"unknown class", create(member, "Aldric", "paladin"), commonconstants.ErrInvalidInput, ""},
+		{"class is case-sensitive", create(member, "Aldric", "Warrior"), commonconstants.ErrInvalidInput, ""},
+		{"empty class", create(member, "Aldric", ""), commonconstants.ErrInvalidInput, ""},
+		{"empty name", create(member, "", "warrior"), commonconstants.ErrInvalidInput, ""},
+		{"blank name", create(member, "   ", "warrior"), commonconstants.ErrInvalidInput, ""},
+		{"name over 32", create(member, strings.Repeat("a", 33), "warrior"), commonconstants.ErrInvalidInput, ""},
+		{"no member", create(uuid.Nil, "Aldric", "warrior"), commonconstants.ErrInvalidInput, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -201,7 +232,7 @@ func TestCreateCharacter_NameIsOneWord(t *testing.T) {
 			repo := &fakeRepo{}
 			svc := NewService(repo, nil)
 
-			_, err := svc.CreateCharacter(context.Background(), CharacterCreate{member, tt.in, "warrior"})
+			_, err := svc.CreateCharacter(context.Background(), create(member, tt.in, "warrior"))
 
 			if tt.wantErr {
 				if !errors.Is(err, commonconstants.ErrInvalidInput) {
@@ -225,10 +256,124 @@ func TestCreateCharacter_NameIsOneWord(t *testing.T) {
 	}
 }
 
+// The creator's choices are character-service's rule (FS-KHVYR R11): a race
+// the table has, a man or a woman, and each pick inside its race's range. A
+// refusal is ErrInvalidInput with R11's reason in its text, for the log, the
+// way a spaced name is; it carries no client-safe detail, so the gateway
+// answers the generic 400 (FS-22WKC R9). Nothing is written. The checks run
+// after the class and before the name.
+func TestCreateCharacter_Choices(t *testing.T) {
+	member := uuid.New()
+	with := func(edit func(*CharacterCreate)) CharacterCreate {
+		in := create(member, "Aldric", "warrior")
+		edit(&in)
+		return in
+	}
+	tests := []struct {
+		name       string
+		in         CharacterCreate
+		wantReason string
+	}{
+		{"orc woman at the top of every range", with(func(c *CharacterCreate) {
+			c.Race, c.Gender, c.Appearance = "orc", GenderFemale, Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}
+		}), ""},
+		{"dusk elf man at zero", with(func(c *CharacterCreate) {
+			c.Race, c.Appearance = "dusk_elf", Appearance{}
+		}), ""},
+		{"unknown race", with(func(c *CharacterCreate) { c.Race = "goblin" }), "No such people."},
+		{"empty race", with(func(c *CharacterCreate) { c.Race = "" }), "No such people."},
+		{"race is case-sensitive", with(func(c *CharacterCreate) { c.Race = "Orc" }), "No such people."},
+		{"gender other", with(func(c *CharacterCreate) { c.Gender = "other" }), "A hero is a man or a woman."},
+		{"empty gender", with(func(c *CharacterCreate) { c.Gender = "" }), "A hero is a man or a woman."},
+		{"hairstyle below zero", with(func(c *CharacterCreate) { c.Appearance.Hairstyle = -1 }), "No such hairstyle for that people."},
+		{"hairstyle at the count", with(func(c *CharacterCreate) { c.Appearance.Hairstyle = 3 }), "No such hairstyle for that people."},
+		{"hair colour below zero", with(func(c *CharacterCreate) { c.Appearance.HairColour = -1 }), "No such hair colour for that people."},
+		{"hair colour at the count", with(func(c *CharacterCreate) { c.Appearance.HairColour = 4 }), "No such hair colour for that people."},
+		{"skin shade below zero", with(func(c *CharacterCreate) { c.Appearance.SkinShade = -1 }), "No such skin shade for that people."},
+		{"skin shade at the count", with(func(c *CharacterCreate) { c.Appearance.SkinShade = 3 }), "No such skin shade for that people."},
+		{"bad choices on a spaced name refuse the choices first", with(func(c *CharacterCreate) {
+			c.Name, c.Race = "Dark Knight", "goblin"
+		}), "No such people."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeRepo{}
+			svc := NewService(repo, nil)
+
+			got, err := svc.CreateCharacter(context.Background(), tt.in)
+
+			if tt.wantReason != "" {
+				assertRefusedFor(t, err, tt.wantReason)
+				if repo.created != nil {
+					t.Fatalf("repo was written despite a refusal")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			stored := repo.created
+			if stored.RaceID != tt.in.Race || stored.Gender != tt.in.Gender || stored.Appearance != tt.in.Appearance {
+				t.Fatalf("stored %s/%s/%+v, want %s/%s/%+v", stored.RaceID, stored.Gender, stored.Appearance, tt.in.Race, tt.in.Gender, tt.in.Appearance)
+			}
+			if got.RaceID != tt.in.Race || got.Gender != tt.in.Gender || got.Appearance != tt.in.Appearance {
+				t.Fatalf("returned %s/%s/%+v", got.RaceID, got.Gender, got.Appearance)
+			}
+		})
+	}
+}
+
+// A bad class still reads "unknown class" with bad choices beside it: the
+// class check runs first (FS-KHVYR R11).
+func TestCreateCharacter_BadClassBeforeBadChoices(t *testing.T) {
+	in := create(uuid.New(), "Aldric", "paladin")
+	in.Race, in.Gender = "goblin", "other"
+
+	_, err := NewService(&fakeRepo{}, nil).CreateCharacter(context.Background(), in)
+
+	if !errors.Is(err, commonconstants.ErrInvalidInput) || !strings.Contains(err.Error(), "unknown class") {
+		t.Fatalf("err = %v, want unknown class", err)
+	}
+	if strings.Contains(err.Error(), "No such people.") {
+		t.Fatalf("a bad class carries no choice reason: %v", err)
+	}
+}
+
+// A race deleted between the check and the insert is refused by the foreign
+// key, and answered as the unknown-race refusal (FS-KHVYR Edge States). A
+// failed race read is the database's failure, not the member's.
+func TestCreateCharacter_RaceGoneOrUnreadable(t *testing.T) {
+	_, err := NewService(&fakeRepo{createErr: ErrUnknownRace}, nil).
+		CreateCharacter(context.Background(), create(uuid.New(), "Aldric", "warrior"))
+	assertRefusedFor(t, err, "No such people.")
+
+	boom := errors.New("db down")
+	repo := &fakeRepo{raceErr: boom}
+	_, err = NewService(repo, nil).CreateCharacter(context.Background(), create(uuid.New(), "Aldric", "warrior"))
+	if !errors.Is(err, boom) || errors.Is(err, commonconstants.ErrInvalidInput) || repo.created != nil {
+		t.Fatalf("race read failed: err = %v, created %v; want the failure, nothing written", err, repo.created)
+	}
+}
+
+// assertRefusedFor pins a refused choice: ErrInvalidInput, R11's reason in
+// the text the Status interceptor logs, and no client-safe detail riding it.
+func assertRefusedFor(t *testing.T, err error, reason string) {
+	t.Helper()
+	if !errors.Is(err, commonconstants.ErrInvalidInput) {
+		t.Fatalf("err = %v, want ErrInvalidInput", err)
+	}
+	if !strings.Contains(err.Error(), reason) {
+		t.Fatalf("err = %q, want it to say %q", err, reason)
+	}
+	if detail, ok := apperr.DetailOf(err); ok {
+		t.Fatalf("refusal carries client-safe detail %q; the reason stays server-side", detail)
+	}
+}
+
 func TestCreateCharacter_TakenName_IsAlreadyExists(t *testing.T) {
 	svc := NewService(&fakeRepo{createErr: commonconstants.ErrDuplicateResource}, nil)
 
-	_, err := svc.CreateCharacter(context.Background(), CharacterCreate{uuid.New(), "Aldric", "warrior"})
+	_, err := svc.CreateCharacter(context.Background(), create(uuid.New(), "Aldric", "warrior"))
 
 	if !errors.Is(err, commonconstants.ErrDuplicateResource) {
 		t.Fatalf("err = %v, want ErrDuplicateResource", err)
@@ -432,7 +577,7 @@ func TestCharacterReads_SpecializationFromTheHeldSpecializationNode(t *testing.T
 func TestCreateCharacter_HasNoSpecialization(t *testing.T) {
 	svc := NewService(&fakeRepo{}, nil)
 
-	got, err := svc.CreateCharacter(context.Background(), CharacterCreate{MemberID: uuid.New(), Name: "Bram", Class: "warrior"})
+	got, err := svc.CreateCharacter(context.Background(), create(uuid.New(), "Bram", "warrior"))
 
 	if err != nil || got.Specialization != "" {
 		t.Fatalf("created specialization %q, %v; want none", got.Specialization, err)
