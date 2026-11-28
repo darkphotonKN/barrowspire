@@ -10,8 +10,9 @@ Implements FS-4X983 §A, §B (Requirements 1-13)
 
 **Phase A. Lane: agent (AFK).** No server change. Tests and `/code-review` apply.
 
-> Coordination: every bake slice of this FS (2, 5-9, 11-17) writes `catalogue.js`, `cast.js` and
-> `public/art/`. Rebake from the merged tree; never hand-merge `manifest.json`.
+> Coordination: every bake slice of this FS (2, 5, 6 and 12) writes `catalogue.js`, `cast.js` and
+> `public/art/`. Rebake from the merged tree; never hand-merge `manifest.json`. *(Corrected
+> 2026-11-29 by the restructure: slices 7-9 and 13-17 are merged into 5 and 6.)*
 
 ## What to Build
 

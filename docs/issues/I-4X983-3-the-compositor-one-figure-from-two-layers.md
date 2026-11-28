@@ -45,6 +45,8 @@ whole-figure sheet.
 - [ ] A tint or alpha set on a figure reaches both layers; both sprites change frame together
       (test on the animator with a fake sprite pair).
 - [ ] The name marker sits on the higher crown.
+- [ ] The head/body seam holds at render scales 1.37 and 1.5: no gap or doubled edge between the
+      layers (test or browser check at each scale).
 - [ ] A party bust holds no frame of a scene-scoped group (test).
 - [ ] A look without a layered bake draws its whole-figure sheet, as today.
 - [ ] The dev gallery shows a layered figure card.
