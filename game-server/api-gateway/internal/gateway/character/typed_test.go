@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -35,6 +36,7 @@ func TestMain(m *testing.M) {
 type fakeCharacterClient struct {
 	character  *pb.Character
 	characters []*pb.Character
+	races      []*pb.Race
 	err        error
 
 	calls     int
@@ -80,6 +82,14 @@ func (f *fakeCharacterClient) DeleteCharacter(_ context.Context, req *pb.DeleteC
 	return &emptypb.Empty{}, nil
 }
 
+func (f *fakeCharacterClient) ListRaces(_ context.Context, _ *emptypb.Empty) (*pb.ListRacesResponse, error) {
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &pb.ListRacesResponse{Races: f.races}, nil
+}
+
 // signedIn stands in for AuthMiddleware's success path with a fixed member.
 func signedIn(member uuid.UUID) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -108,8 +118,16 @@ func pbCharacter(id, name, class string, level int32, exp, floor int64, next *in
 		LevelFloor:  floor,
 		NextLevelAt: next,
 		CreatedAt:   timestamppb.New(created),
+		Race:        "human",
+		Gender:      "male",
+		Appearance:  &pb.Appearance{Hairstyle: 0, HairColour: 2, SkinShade: 1},
+		RaceBonus:   &pb.Attributes{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1},
 	}
 }
+
+// createBody is a create with good choices.
+const createBody = `{"name":"Ash","class":"warrior","race":"orc","gender":"female",
+	"appearance":{"hairstyle":2,"hairColour":3,"skinShade":2}}`
 
 func TestListMyCharacters_ReturnsLevelAndExperience(t *testing.T) {
 	member := uuid.New()
@@ -139,7 +157,10 @@ func TestListMyCharacters_ReturnsLevelAndExperience(t *testing.T) {
 		"levelFloor":  float64(100),
 		"nextLevelAt": float64(230),
 		"createdAt":   "2026-10-08T12:00:00Z",
-	}, list[0])
+		"race":        "human",
+		"gender":      "male",
+		"appearance":  map[string]any{"hairstyle": float64(0), "hairColour": float64(2), "skinShade": float64(1)},
+	}, list[0], "race, gender and appearance on every character, no race bonus")
 
 	capped := list[1].(map[string]any)
 	assert.NotContains(t, capped, "nextLevelAt", "absent at the cap")
@@ -151,13 +172,16 @@ func TestCreateCharacter_CreatesForTheTokenMember(t *testing.T) {
 	id := uuid.NewString()
 	client := &fakeCharacterClient{character: pbCharacter(id, "Ash", "warrior", 1, 0, 0, proto.Int64(100))}
 
-	w := testsupport.Do(newRouter(client, signedIn(member)), http.MethodPost, "/api/characters",
-		`{"name":"Ash","class":"warrior"}`)
+	w := testsupport.Do(newRouter(client, signedIn(member)), http.MethodPost, "/api/characters", createBody)
 
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 	assert.Equal(t, member.String(), client.gotCreate.GetMemberId())
 	assert.Equal(t, "Ash", client.gotCreate.GetName())
 	assert.Equal(t, "warrior", client.gotCreate.GetClass())
+	assert.Equal(t, "orc", client.gotCreate.GetRace())
+	assert.Equal(t, "female", client.gotCreate.GetGender())
+	assert.True(t, proto.Equal(&pb.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}, client.gotCreate.GetAppearance()),
+		"appearance passed through: %v", client.gotCreate.GetAppearance())
 
 	body := testsupport.Decode(t, w)
 	assert.Equal(t, id, body["id"])
@@ -169,11 +193,22 @@ func TestCreateCharacter_CreatesForTheTokenMember(t *testing.T) {
 
 // Shape is the edge's (422); domain validity is character-service's (400).
 func TestCreateCharacter_ShapeFailuresAre422AndNeverReachTheService(t *testing.T) {
+	appearance := `"appearance":{"hairstyle":0,"hairColour":2,"skinShade":1}`
 	cases := map[string]string{
-		"missing class":       `{"name":"Ash"}`,
-		"missing name":        `{"class":"warrior"}`,
-		"unknown body member": `{"name":"Ash","class":"warrior","memberId":"someone-else"}`,
-		"wrong type":          `{"name":7,"class":"warrior"}`,
+		"missing class":       `{"name":"Ash","race":"human","gender":"male",` + appearance + `}`,
+		"missing name":        `{"class":"warrior","race":"human","gender":"male",` + appearance + `}`,
+		"unknown body member": `{"name":"Ash","class":"warrior","race":"human","gender":"male",` + appearance + `,"memberId":"someone-else"}`,
+		"wrong type":          `{"name":7,"class":"warrior","race":"human","gender":"male",` + appearance + `}`,
+		// FS-KHVYR R16: the choices are required members
+		"missing race":       `{"name":"Ash","class":"warrior","gender":"male",` + appearance + `}`,
+		"missing gender":     `{"name":"Ash","class":"warrior","race":"human",` + appearance + `}`,
+		"missing appearance": `{"name":"Ash","class":"warrior","race":"human","gender":"male"}`,
+		"missing hairstyle":  `{"name":"Ash","class":"warrior","race":"human","gender":"male","appearance":{"hairColour":2,"skinShade":1}}`,
+		"missing hairColour": `{"name":"Ash","class":"warrior","race":"human","gender":"male","appearance":{"hairstyle":0,"skinShade":1}}`,
+		"missing skinShade":  `{"name":"Ash","class":"warrior","race":"human","gender":"male","appearance":{"hairstyle":0,"hairColour":2}}`,
+		"unknown appearance member": `{"name":"Ash","class":"warrior","race":"human","gender":"male",` +
+			`"appearance":{"hairstyle":0,"hairColour":2,"skinShade":1,"eyes":1}}`,
+		"old client's body": `{"name":"Ash","class":"warrior"}`,
 	}
 	for name, payload := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -184,6 +219,23 @@ func TestCreateCharacter_ShapeFailuresAre422AndNeverReachTheService(t *testing.T
 			assert.Equal(t, 0, client.calls)
 		})
 	}
+}
+
+// A choice character-service refuses is 400 VALIDATION_FAILED with the
+// gateway's generic detail, exactly as a spaced name is: no downstream text
+// reaches the client, neither the status's message nor anything riding it
+// (FS-KHVYR R11, FS-22WKC R9-R10).
+func TestCreateCharacter_RefusedChoice_400WithTheGenericDetail(t *testing.T) {
+	st, err := status.New(codes.InvalidArgument, "create character: race \"goblin\": No such people.").
+		WithDetails(&errdetails.LocalizedMessage{Locale: "en", Message: "No such people."})
+	require.NoError(t, err)
+	client := &fakeCharacterClient{err: st.Err()}
+
+	w := testsupport.Do(newRouter(client, signedIn(uuid.New())), http.MethodPost, "/api/characters", createBody)
+
+	body := testsupport.AssertProblem(t, w, http.StatusBadRequest, string(errcode.ValidationFailed))
+	assert.Equal(t, http.StatusText(http.StatusBadRequest), body["detail"])
+	assert.NotContains(t, w.Body.String(), "No such people.")
 }
 
 func TestGetCharacter_ReadsTheTokenMembersCharacter(t *testing.T) {
@@ -200,6 +252,10 @@ func TestGetCharacter_ReadsTheTokenMembersCharacter(t *testing.T) {
 	body := testsupport.Decode(t, w)
 	assert.Equal(t, float64(5), body["level"])
 	assert.Equal(t, float64(870), body["nextLevelAt"])
+	assert.Equal(t, "human", body["race"])
+	assert.Equal(t, "male", body["gender"])
+	assert.Equal(t, map[string]any{"hairstyle": float64(0), "hairColour": float64(2), "skinShade": float64(1)}, body["appearance"])
+	assert.NotContains(t, body, "raceBonus", "the bonus has one public home, the catalogue")
 }
 
 func TestDeleteCharacter_DeletesTheTokenMembersCharacter(t *testing.T) {
@@ -236,10 +292,11 @@ type call struct {
 func allOps() []call {
 	id := uuid.NewString()
 	return []call{
-		{"create-character", http.MethodPost, "/api/characters", `{"name":"Ash","class":"warrior"}`},
+		{"create-character", http.MethodPost, "/api/characters", createBody},
 		{"list-my-characters", http.MethodGet, "/api/characters", ""},
 		{"get-character", http.MethodGet, "/api/characters/" + id, ""},
 		{"delete-character", http.MethodDelete, "/api/characters/" + id, ""},
+		{"list-races", http.MethodGet, "/api/races", ""},
 	}
 }
 
@@ -315,4 +372,25 @@ func TestCharacterReads_SpecializationOnlyWhenHeld(t *testing.T) {
 	list := testsupport.Decode(t, w)["characters"].([]any)
 	assert.NotContains(t, list[0].(map[string]any), "specialization", "absent before the pick")
 	assert.Equal(t, "berserker", list[1].(map[string]any)["specialization"])
+}
+
+// The catalogue passes through in character-service's order, camelCase, with a
+// zero bonus kept on the wire (FS-KHVYR R15, §API surface).
+func TestListRaces_PassesTheCatalogueThroughCamelCase(t *testing.T) {
+	client := &fakeCharacterClient{races: []*pb.Race{
+		{Id: "human", Name: "Human", Lore: "The barrow-folk.", Bonus: &pb.Attributes{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}, Hairstyles: 3, HairColours: 4, SkinShades: 3},
+		{Id: "orc", Name: "Orc", Lore: "Clan-reavers.", Bonus: &pb.Attributes{Strength: 3, Vitality: 2}, Hairstyles: 3, HairColours: 4, SkinShades: 3},
+	}}
+
+	w := testsupport.Do(newRouter(client, signedIn(uuid.New())), http.MethodGet, "/api/races", "")
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"races":[
+		{"id":"human","name":"Human","lore":"The barrow-folk.",
+		 "bonus":{"strength":1,"agility":1,"intelligence":1,"vitality":1},
+		 "hairstyles":3,"hairColours":4,"skinShades":3},
+		{"id":"orc","name":"Orc","lore":"Clan-reavers.",
+		 "bonus":{"strength":3,"agility":0,"intelligence":0,"vitality":2},
+		 "hairstyles":3,"hairColours":4,"skinShades":3}
+	]}`, w.Body.String())
 }

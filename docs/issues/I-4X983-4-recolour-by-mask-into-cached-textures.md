@@ -12,28 +12,34 @@ Implements FS-4X983 §C (Requirements 14-18)
 mechanism I-4X983-1's `## Answer` chose: the cached recolour (charter default D4), or the shader
 fallback if the spike found the cache over budget. R15's output is the same either way.
 
+**Build the shader recolour** (2026-11-29): the spike I-4X983-1 found the cached recolour does not fit (335-642 MB for 20 appearances); per its findings, a custom BatchHandler via `sprite.customRenderNodes` (not a Filter), single-channel R8-format masks uploaded through raw `texImage2D` with `UNPACK_ALIGNMENT` 1 and the same flipY, the tones as per-vertex attributes (the tint attribute is already taken), and the shader warmed at boot.
+
 ## What to Build
 
-1. **The recolour (R14, R15).** Body sheets keyed by (body sheet, skin shade); head layers by
-   (head layer, skin shade, hair colour). Each region of the mask maps the baked tone to the target,
-   keeping shading; brows take the hair colour darkened (FS-67QQY's rule). One cached texture per
-   key, shared by every figure in the scene with that key; nothing per frame.
+1. **The recolour (R14, R15), in the shader.** A body sheet draws with its skin shade; a head
+   layer with its skin shade and hair colour, passed as per-vertex attributes. Each region of the
+   R8 mask (sampled `NEAREST` at the colour UV) maps the baked tone to the target, keeping
+   shading; brows take the hair colour darkened (FS-67QQY's rule). No recoloured copy of any page.
+   *(Corrected 2026-11-29: the spike's answer, I-4X983-1; this replaces "one cached texture per
+   key".)*
 2. **Targets from the one table (R16).** Read the per-race shades and colours from the table
    I-4X983-5 created (tokens only, ADR-0013).
-3. **Lifetime (R18).** The scene that made a texture owns it and frees it, frames and animations
-   first, at shutdown. `UIScene`'s busts recolour into their own textures, freed with the bust.
-4. **Wired through the compositor.** The resolution keys from I-4X983-3 pick the cached texture;
-   the stand-in head (I-4X983-10) is recoloured too.
+3. **Lifetime (R18).** A mask texture loads and frees with its colour page, in the same group;
+   none outlives it. `UIScene`'s busts draw the recoloured composite into their own textures,
+   freed with the bust.
+4. **Wired through the compositor.** The resolution keys from I-4X983-3 give each layer its
+   tones; the stand-in head (I-4X983-10) is recoloured too.
 
 ## Acceptance Criteria
 
 - [ ] Recolouring to a layer's baked tones gives identical pixels (test).
 - [ ] Recolouring to another race's shade changes only mask pixels, keeps their relative shading,
       and leaves gear, tusks, eyes and mouth unchanged (test).
-- [ ] Two figures with one key share one texture; a scene's shutdown frees all of its textures, and
-      none survives into the next scene (tests on a fake texture manager).
-- [ ] A browser check in the hub with 20 distinct appearances records memory and the longest
-      recolour, within R17's budget or with the shader fallback in place.
+- [ ] Two figures with different appearances on one layer share its colour page and mask (no copy);
+      a mask is freed with its colour page, and none survives into the next scene (tests on a fake
+      texture manager).
+- [ ] A browser check in the hub with 20 distinct appearances records the masks' GPU memory
+      (about 106 MB expected) and the frame time the shader adds (about +0.3 ms expected).
 - [ ] `npm test`, lint, `lint:fence`, `tsc --noEmit`: no new failures versus the branch point.
 
 ## Files expected to touch

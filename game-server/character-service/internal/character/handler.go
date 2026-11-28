@@ -31,6 +31,7 @@ type Service interface {
 	GetCharacter(ctx context.Context, memberID, id uuid.UUID) (*Character, error)
 	DeleteCharacter(ctx context.Context, memberID, id uuid.UUID) error
 	SpendPassivePoint(ctx context.Context, spend PassiveSpend) (*PassiveSpendResult, error)
+	ListRaces(ctx context.Context) ([]*Race, error)
 }
 
 func NewHandler(service Service) *Handler {
@@ -42,10 +43,22 @@ func (h *Handler) CreateCharacter(ctx context.Context, req *pb.CreateCharacterRe
 	if err != nil {
 		return nil, err
 	}
+	// an absent message would read as the valid 0/0/0 pick
+	appearance := req.GetAppearance()
+	if appearance == nil {
+		return nil, fmt.Errorf("create character: appearance required: %w", commonconstants.ErrInvalidInput)
+	}
 	created, err := h.service.CreateCharacter(ctx, CharacterCreate{
 		MemberID: memberID,
 		Name:     req.GetName(),
 		Class:    req.GetClass(),
+		Race:     req.GetRace(),
+		Gender:   req.GetGender(),
+		Appearance: Appearance{
+			Hairstyle:  appearance.GetHairstyle(),
+			HairColour: appearance.GetHairColour(),
+			SkinShade:  appearance.GetSkinShade(),
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -115,6 +128,27 @@ func (h *Handler) SpendPassivePoint(ctx context.Context, req *pb.SpendPassivePoi
 	return &pb.SpendPassivePointResponse{Applied: spent.Applied, PassiveRanks: ranksToProto(spent.Ranks)}, nil
 }
 
+// ListRaces answers the race catalogue in the service's order (FS-KHVYR R7).
+func (h *Handler) ListRaces(ctx context.Context, _ *emptypb.Empty) (*pb.ListRacesResponse, error) {
+	races, err := h.service.ListRaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*pb.Race, 0, len(races))
+	for _, r := range races {
+		out = append(out, &pb.Race{
+			Id:          r.ID,
+			Name:        r.Name,
+			Lore:        r.Lore,
+			Bonus:       attributesToProto(r.Bonus),
+			Hairstyles:  r.Hairstyles,
+			HairColours: r.HairColours,
+			SkinShades:  r.SkinShades,
+		})
+	}
+	return &pb.ListRacesResponse{Races: out}, nil
+}
+
 func parseScoped(memberID, characterID string) (uuid.UUID, uuid.UUID, error) {
 	member, err := parseID("member_id", memberID)
 	if err != nil {
@@ -137,7 +171,8 @@ func parseID(field, raw string) (uuid.UUID, error) {
 
 // toProto fills the level floor and next-level threshold from the shared
 // experience table; next_level_at stays unset at the cap, and specialization
-// before the pick.
+// before the pick. The race, gender, appearance and race bonus are always set
+// (FS-KHVYR R13).
 func toProto(c *Character) *pb.Character {
 	out := &pb.Character{
 		Id:           c.ID.String(),
@@ -148,6 +183,14 @@ func toProto(c *Character) *pb.Character {
 		LevelFloor:   progression.LevelFloor(c.Level),
 		CreatedAt:    timestamppb.New(c.CreatedAt),
 		PassiveRanks: ranksToProto(c.PassiveRanks),
+		Race:         c.RaceID,
+		Gender:       c.Gender,
+		Appearance: &pb.Appearance{
+			Hairstyle:  c.Appearance.Hairstyle,
+			HairColour: c.Appearance.HairColour,
+			SkinShade:  c.Appearance.SkinShade,
+		},
+		RaceBonus: attributesToProto(c.RaceBonus),
 	}
 	if next, ok := progression.NextLevelAt(c.Level); ok {
 		out.NextLevelAt = &next
@@ -156,6 +199,15 @@ func toProto(c *Character) *pb.Character {
 		out.Specialization = &c.Specialization
 	}
 	return out
+}
+
+func attributesToProto(a Attributes) *pb.Attributes {
+	return &pb.Attributes{
+		Strength:     a.Strength,
+		Agility:      a.Agility,
+		Intelligence: a.Intelligence,
+		Vitality:     a.Vitality,
+	}
 }
 
 // ranksToProto lists the nodes held at rank 1 or more, by node id, so the

@@ -59,8 +59,11 @@ Implements FS-KHVYR §B (Requirements 8–13), §C (Requirements 14, 16–19), �
 - [ ] A create with `orc`, `female`, 2/3/2 is made, and create, list and get return those choices
       and `race_bonus` 3/0/0/2.
 - [ ] An unknown race, gender `other`, a pick of −1, or a pick equal to its race's count is
-      `InvalidArgument` with R11's reason and writes nothing; through the gateway, `400 ·
-      VALIDATION_FAILED` with the reason as detail.
+      `InvalidArgument` with R11's reason, logged server-side, and writes nothing; through the
+      gateway, `400 · VALIDATION_FAILED` with the gateway's generic detail, exactly as a spaced name
+      is today, and no R11 reason in the body; no new cross-service mechanism carries the reason
+      (FS-KHVYR R16) *(integrator correction 2026-11-29 — reason: R16's "as today" was false, and
+      FS-22WKC R9–R10 rule out carrying a downstream reason to the client)*.
 - [ ] A gateway create missing `race`, `gender`, `appearance` or an `appearance` member is `422 ·
       VALIDATION_FAILED` and never calls character-service.
 - [ ] An unknown class still reads "unknown class"; a spaced name with good choices is refused as

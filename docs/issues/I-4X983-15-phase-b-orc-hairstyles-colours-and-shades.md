@@ -1,12 +1,14 @@
 ---
 id: I-4X983-15
-status: open
+status: closed
 implements: FS-4X983
 blocked_by: [I-4X983-12, I-4X983-13]
 labels: [blocked]
 title: "FS-4X983 slice 15 (Phase B, pure art): the Orc's picked hairstyles, hair colours and skin shades"
 ---
 Implements FS-4X983 §H (Requirements 39, 43), §J (Requirements 49, 50)
+
+**Closed: merged into I-4X983-5 (its bake on every look into I-4X983-6) by the 2026-11-29 restructure.**
 
 **Phase B: pure art. Lane: agent (AFK). Verified by a bake check and a contact sheet, with no
 `/code-review`** (R50). No server change.

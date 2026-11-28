@@ -218,3 +218,24 @@ in api put /api/items/loadout api path removed without deprecation
 #
 # Line copied verbatim from `make openapi-breaking` output, lowercased.
 in api put /api/items/instances/{id}/location added the new required request property `character_id`
+
+# ---------------------------------------------------------------------------
+# FS-KHVYR R16, R19 (I-KHVYR-2): create-character requires race, gender and
+# appearance.
+#
+# WHY: every character now has a race, a gender and three appearance picks,
+# chosen in the creator and fixed forever (FS-KHVYR R8, R12). Required on
+# purpose (charter default): an optional choice would let a create skip the
+# creator and get a default the player never picked. A body missing one is a
+# 422 at the edge; whether the race exists, the gender is one of the two and
+# each pick is in range stays character-service's rule (400). The only consumer
+# is this repo's generated client, regenerated in the same change; an old
+# cached page sends only name and class and answers 422 until it reloads
+# (FS-KHVYR Edge States, accepted: client and gateway ship together).
+# appearance's own three members are required too, but oasdiff reports only
+# the new property that holds them.
+#
+# Lines copied verbatim from `make openapi-breaking` output, lowercased.
+in api post /api/characters added the new required request property `race`
+in api post /api/characters added the new required request property `gender`
+in api post /api/characters added the new required request property `appearance`

@@ -332,7 +332,9 @@ var guardianPath = []string{
 // reads no ranks and no specialization, and its unspent points are
 // earned(level). 000005 down changes nothing." The test migrates the database
 // itself, like TestNameCheckMigration_UpDownUp, and the wipe takes every row in
-// passive_ranks, not only its own.
+// passive_ranks, not only its own. Below 000007 the repository cannot read a
+// character (it joins races on race_id), so the rows before the wipe are
+// written in SQL and read again only at the latest migration.
 func TestClearPassiveRanksMigration_UpRefundsEveryCharacter_DownChangesNothing(t *testing.T) {
 	repo, cleanup := testRepo(t)
 	m := migrator(t)
@@ -344,19 +346,23 @@ func TestClearPassiveRanksMigration_UpRefundsEveryCharacter_DownChangesNothing(t
 	if err := m.Migrate(clearRanksVersion - 1); err != nil {
 		t.Fatalf("down to %d: %v", clearRanksVersion-1, err)
 	}
-	specced := leveled(t, repo, member, 20)
+	insert := func(level int32) uuid.UUID {
+		id := uuid.New()
+		if _, err := repo.db.Exec(`INSERT INTO characters (id, player_id, class_id, name, level) VALUES ($1, $2, 'warrior', $3, $4)`,
+			id, member, uniqueName("tree"), level); err != nil {
+			t.Fatalf("insert a level %d warrior: %v", level, err)
+		}
+		return id
+	}
+	specced, stray := insert(20), insert(6)
 	for _, node := range guardianPath {
-		if _, err := svc.SpendPassivePoint(ctx, PassiveSpend{MemberID: member, CharacterID: specced.ID, NodeID: node, Rank: 1}); err != nil {
-			t.Fatalf("spend %s: %v", node, err)
+		if _, err := repo.db.Exec(`INSERT INTO passive_ranks (character_id, node_id, rank) VALUES ($1, $2, 1)`, specced, node); err != nil {
+			t.Fatalf("seed %s: %v", node, err)
 		}
 	}
-	stray := leveled(t, repo, member, 6)
 	// a row an older tree wrote: a retired filler at 2
-	if _, err := repo.db.Exec(`INSERT INTO passive_ranks (character_id, node_id, rank) VALUES ($1, 'warrior.t1a', 2)`, stray.ID); err != nil {
+	if _, err := repo.db.Exec(`INSERT INTO passive_ranks (character_id, node_id, rank) VALUES ($1, 'warrior.t1a', 2)`, stray); err != nil {
 		t.Fatalf("seed a retired rank: %v", err)
-	}
-	if got, err := svc.GetCharacter(ctx, member, specced.ID); err != nil || got.Specialization != passivetree.Guardian {
-		t.Fatalf("before the wipe %+v, %v; want Guardian", got, err)
 	}
 
 	if err := m.Migrate(clearRanksVersion); err != nil {
@@ -367,13 +373,16 @@ func TestClearPassiveRanksMigration_UpRefundsEveryCharacter_DownChangesNothing(t
 	if err := repo.db.Get(&left, `SELECT COUNT(*) FROM passive_ranks`); err != nil || left != 0 {
 		t.Fatalf("passive_ranks holds %d rows (%v), want none", left, err)
 	}
-	for _, c := range []*Character{specced, stray} {
-		got, err := svc.GetCharacter(ctx, member, c.ID)
+	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		t.Fatalf("up to latest: %v", err)
+	}
+	for _, id := range []uuid.UUID{specced, stray} {
+		got, err := svc.GetCharacter(ctx, member, id)
 		if err != nil {
-			t.Fatalf("read %s: %v", c.ID, err)
+			t.Fatalf("read %s: %v", id, err)
 		}
 		if len(got.PassiveRanks) != 0 || got.Specialization != "" {
-			t.Fatalf("level %d reads ranks %v specialization %q, want none", c.Level, got.PassiveRanks, got.Specialization)
+			t.Fatalf("level %d reads ranks %v specialization %q, want none", got.Level, got.PassiveRanks, got.Specialization)
 		}
 		if unspent := passivetree.Unspent(got.Level, got.PassiveRanks); unspent != passivetree.Earned(got.Level) {
 			t.Fatalf("level %d unspent %d, want earned %d", got.Level, unspent, passivetree.Earned(got.Level))
@@ -381,16 +390,16 @@ func TestClearPassiveRanksMigration_UpRefundsEveryCharacter_DownChangesNothing(t
 	}
 
 	// a spend under the new tree, then the down: it stays
-	if _, err := svc.SpendPassivePoint(ctx, PassiveSpend{MemberID: member, CharacterID: stray.ID, NodeID: "warrior.r1", Rank: 1}); err != nil {
+	if _, err := svc.SpendPassivePoint(ctx, PassiveSpend{MemberID: member, CharacterID: stray, NodeID: "warrior.r1", Rank: 1}); err != nil {
 		t.Fatalf("spend after the wipe: %v", err)
 	}
-	before := storedRanks(t, repo, stray.ID)
+	before := storedRanks(t, repo, stray)
 
 	if err := m.Migrate(clearRanksVersion - 1); err != nil {
 		t.Fatalf("down to %d: %v", clearRanksVersion-1, err)
 	}
 
-	if after := storedRanks(t, repo, stray.ID); !maps.Equal(after, before) {
+	if after := storedRanks(t, repo, stray); !maps.Equal(after, before) {
 		t.Fatalf("after down stored %v, want %v unchanged", after, before)
 	}
 }

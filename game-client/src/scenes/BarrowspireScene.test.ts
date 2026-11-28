@@ -1,3 +1,4 @@
+import { classDefaults } from "@/data/classDefaults";
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorldUi } from "@/ui/uiBridge";
@@ -9241,7 +9242,7 @@ describe("BarrowspireScene spec looks (FS-1J1CB R20)", () => {
   const enterAs = (specialization?: string) =>
     useGameStore.setState({
       characters: [
-        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, createdAt: "" },
+        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, ...classDefaults("archer"), createdAt: "" },
       ],
       activeCharacterId: "c1",
     });

@@ -39,7 +39,6 @@ export interface ClassLoreData {
   weaponType: string;
   playstyle: string;
   stats: ClassStats;
-  randomNames: string[];
 }
 
 export const CLASS_LORE: Record<ClassKey, ClassLoreData> = {
@@ -60,14 +59,6 @@ export const CLASS_LORE: Record<ClassKey, ClassLoreData> = {
       range: 1,
       speed: cardSpeed(200),
     },
-    randomNames: [
-      "Valerius",
-      "Gragas",
-      "Gareth",
-      "Ironhelm",
-      "Reinbark",
-      "Tharon",
-    ],
   },
   mage: {
     key: "mage",
@@ -86,7 +77,6 @@ export const CLASS_LORE: Record<ClassKey, ClassLoreData> = {
       range: 6,
       speed: cardSpeed(200),
     },
-    randomNames: ["Ignis", "Cyrus", "Maelis", "Arcana", "Valence", "Zephyrus"],
   },
   archer: {
     key: "archer",
@@ -105,14 +95,13 @@ export const CLASS_LORE: Record<ClassKey, ClassLoreData> = {
       range: 8,
       speed: cardSpeed(220),
     },
-    randomNames: ["Sylvan", "Fallon", "Astra", "Kaelen", "Orion", "Lothar"],
   },
   mercenary: {
     key: "mercenary",
     name: "MERCENARY",
     englishTitle: "THE MERCENARY",
     description:
-      "Sworn to no banner, bound by no oath but the coin. He turns the barrow's blows aside on a notched blade, and when the dead have spent their strength, answers every one of them at once.",
+      "Sworn to no banner, bound by no oath but the coin. Turns the barrow's blows aside on a notched blade, and when the dead have spent their strength, answers every one of them at once.",
     primaryStat: "Strength 7 / Agility 7",
     weaponType: "Notched Arming Sword",
     playstyle: "Parry, Riposte, Close Steel",
@@ -124,6 +113,5 @@ export const CLASS_LORE: Record<ClassKey, ClassLoreData> = {
       range: 1,
       speed: cardSpeed(200),
     },
-    randomNames: ["Corvane", "Hask", "Ulric", "Brannoch", "Vesh", "Mordaunt"],
   },
 };

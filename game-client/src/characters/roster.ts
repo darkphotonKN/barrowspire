@@ -9,6 +9,12 @@
  */
 
 import type { components } from "@/api/generated/schema";
+import {
+  classDefaults,
+  type Appearance,
+  type CharacterChoices,
+  type Gender,
+} from "@/data/classDefaults";
 import type { ClassKey } from "@/data/classLore";
 import { ApiError } from "@/utils/apiError";
 
@@ -26,12 +32,20 @@ export interface Character {
   nextLevelAt?: number;
   /** The server's spec id (FS-E1ZDG §B.6); absent before the pick. */
   specialization?: string;
+  /** The creator's choices, fixed at the create (FS-KHVYR R12). */
+  race: string;
+  gender: Gender;
+  appearance: Appearance;
   createdAt: string;
 }
 
 export interface RosterApi {
   listCharacters(): Promise<ServerCharacter[]>;
-  createCharacter(name: string, className: string): Promise<ServerCharacter>;
+  createCharacter(
+    name: string,
+    className: string,
+    choices: CharacterChoices,
+  ): Promise<ServerCharacter>;
 }
 
 export interface KeyValueStore {
@@ -63,6 +77,9 @@ export function fromServer(c: ServerCharacter): Character {
     levelFloor: c.levelFloor,
     nextLevelAt: c.nextLevelAt,
     specialization: c.specialization,
+    race: c.race,
+    gender: c.gender,
+    appearance: { ...c.appearance },
     createdAt: c.createdAt,
   };
 }
@@ -109,7 +126,12 @@ export async function loadRoster(
     if (!landed) {
       try {
         landed = fromServer(
-          await api.createCharacter(entry.name, entry.className),
+          // as the backfill made the characters already on the server (FS-KHVYR R31)
+          await api.createCharacter(
+            entry.name,
+            entry.className,
+            classDefaults(entry.className),
+          ),
         );
         characters.push(landed);
       } catch (err) {

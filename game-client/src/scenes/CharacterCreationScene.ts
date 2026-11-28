@@ -1,6 +1,8 @@
 import * as Phaser from "phaser";
 import { palette, toCss, CANVAS_FONT } from "@/utils/canvasPalette";
 import { CLASS_LORE, ClassKey, type ClassStats } from "@/data/classLore";
+import { classDefaults } from "@/data/classDefaults";
+import { randomName } from "@/data/raceNames";
 import { useGameStore } from "@/stores/gameStore";
 import { creationRefusal } from "@/characters/entry";
 import { preloadArt, registerArt } from "@/render/art/phaser";
@@ -148,9 +150,9 @@ export class CharacterCreationScene extends Phaser.Scene {
     this.updateClassSelection(this.selectedClassKey, false);
   }
 
+  /** A Human name of the class's old gender (FS-KHVYR R32, R10), until step 2 picks race and gender. */
   private getRandomNameForClass(key: ClassKey): string {
-    const names = CLASS_LORE[key].randomNames;
-    return names[Math.floor(Math.random() * names.length)];
+    return randomName("human", classDefaults(key).gender);
   }
 
   private createClassSelectorPanel(): void {

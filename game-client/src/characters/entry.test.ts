@@ -1,3 +1,4 @@
+import { classDefaults } from "@/data/classDefaults";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/utils/apiError";
 import { creationRefusal, enterHubPayload, NAME_TAKEN } from "./entry";
@@ -11,6 +12,7 @@ const kaelen: Character = {
   experience: 420,
   levelFloor: 300,
   nextLevelAt: 600,
+  ...classDefaults("mage"),
   createdAt: "2026-10-08T12:00:00Z",
 };
 

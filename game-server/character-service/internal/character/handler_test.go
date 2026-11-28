@@ -2,6 +2,7 @@ package character
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +18,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 // stubService answers with canned results so the test pins the wire mapping
@@ -26,14 +29,24 @@ type stubService struct {
 	list      []*Character
 	spend     *PassiveSpendResult
 	spent     PassiveSpend
+	races     []*Race
 	err       error
+	created   CharacterCreate
+}
+
+func (s *stubService) ListRaces(ctx context.Context) ([]*Race, error) {
+	return s.races, s.err
 }
 
 func (s *stubService) CreateCharacter(ctx context.Context, in CharacterCreate) (*Character, error) {
+	s.created = in
 	if s.err != nil {
 		return nil, s.err
 	}
-	return &Character{ID: uuid.New(), PlayerID: in.MemberID, ClassID: in.Class, Name: in.Name, Level: 1, CreatedAt: time.Now()}, nil
+	return &Character{
+		ID: uuid.New(), PlayerID: in.MemberID, ClassID: in.Class, Name: in.Name, Level: 1, CreatedAt: time.Now(),
+		RaceID: in.Race, Gender: in.Gender, Appearance: in.Appearance, RaceBonus: Attributes{Strength: 3, Vitality: 2},
+	}, nil
 }
 
 func (s *stubService) ListCharacters(ctx context.Context, memberID uuid.UUID) ([]*Character, error) {
@@ -77,7 +90,7 @@ func TestCreateCharacter_FreshCharacter_Level1Floor0Next100(t *testing.T) {
 	client := dial(t, &stubService{})
 	member := uuid.New().String()
 
-	got, err := client.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: member, Name: "Aldric", Class: "warrior"})
+	got, err := client.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: member, Name: "Aldric", Class: "warrior", Appearance: &pb.Appearance{HairColour: 2, SkinShade: 1}})
 
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -90,6 +103,76 @@ func TestCreateCharacter_FreshCharacter_Level1Floor0Next100(t *testing.T) {
 	}
 	if _, err := uuid.Parse(got.GetId()); err != nil || got.GetCreatedAt() == nil {
 		t.Fatalf("id %q created_at %v", got.GetId(), got.GetCreatedAt())
+	}
+}
+
+// The creator's choices cross both ways, and every read carries the race
+// bonus (FS-KHVYR R13-R14).
+func TestCreateCharacter_ChoicesInAndOutWithTheRaceBonus(t *testing.T) {
+	svc := &stubService{}
+	client := dial(t, svc)
+
+	got, err := client.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{
+		MemberId: uuid.NewString(), Name: "Ursa", Class: "warrior",
+		Race: "orc", Gender: "female", Appearance: &pb.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2},
+	})
+
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	wantIn := Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}
+	if svc.created.Race != "orc" || svc.created.Gender != "female" || svc.created.Appearance != wantIn {
+		t.Fatalf("service got %s/%s/%+v", svc.created.Race, svc.created.Gender, svc.created.Appearance)
+	}
+	want := &pb.Character{
+		Race: "orc", Gender: "female",
+		Appearance: &pb.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2},
+		RaceBonus:  &pb.Attributes{Strength: 3, Vitality: 2},
+	}
+	if got.GetRace() != want.Race || got.GetGender() != want.Gender ||
+		!proto.Equal(got.GetAppearance(), want.Appearance) || !proto.Equal(got.GetRaceBonus(), want.RaceBonus) {
+		t.Fatalf("got race %q gender %q appearance %v bonus %v", got.GetRace(), got.GetGender(), got.GetAppearance(), got.GetRaceBonus())
+	}
+}
+
+// A refused choice crosses the wire as InvalidArgument with the interceptor's
+// fixed message and nothing else: R11's reason is logged here, never sent
+// (FS-KHVYR R11, FS-22WKC R9), so the gateway answers the generic 400 a
+// spaced name gets. Through the real service, so the refusal is the one it
+// builds.
+func TestCreateCharacter_RefusedChoice_InvalidArgumentWithoutTheReason(t *testing.T) {
+	client := dial(t, NewService(&fakeRepo{}, nil))
+
+	_, err := client.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{
+		MemberId: uuid.NewString(), Name: "Ursa", Class: "warrior", Race: "goblin", Gender: GenderMale,
+		Appearance: &pb.Appearance{Hairstyle: 0, HairColour: 2, SkinShade: 1},
+	})
+
+	st, _ := status.FromError(err)
+	if st.Code() != codes.InvalidArgument || st.Message() != "invalid input" {
+		t.Fatalf("status = %v %q, want InvalidArgument \"invalid input\"", st.Code(), st.Message())
+	}
+	if len(st.Details()) != 0 {
+		t.Fatalf("status carries details %v; the reason stays server-side", st.Details())
+	}
+}
+
+// A create with no appearance message is a missing appearance, not the 0/0/0
+// pick its zero value reads as (FS-KHVYR R16): InvalidArgument, and the
+// service never sees it.
+func TestCreateCharacter_NoAppearance_InvalidArgumentAndNeverReachesTheService(t *testing.T) {
+	svc := &stubService{}
+	client := dial(t, svc)
+
+	_, err := client.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{
+		MemberId: uuid.NewString(), Name: "Ursa", Class: "warrior", Race: "orc", Gender: GenderFemale,
+	})
+
+	if got := status.Code(err); got != codes.InvalidArgument {
+		t.Fatalf("code = %v (%v), want InvalidArgument", got, err)
+	}
+	if svc.created != (CharacterCreate{}) {
+		t.Fatalf("service got %+v; a create with no appearance never reaches it", svc.created)
 	}
 }
 
@@ -146,9 +229,31 @@ func TestCharacterReads_SpecializationSetOnlyWhenHeld(t *testing.T) {
 	if cs[0].Specialization != nil || cs[1].GetSpecialization() != "shadow_ranger" {
 		t.Fatalf("list specializations %v, %v; want unset, shadow_ranger", cs[0].Specialization, cs[1].Specialization)
 	}
-	created, err := client.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: uuid.NewString(), Name: "Bram", Class: "warrior"})
+	created, err := client.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: uuid.NewString(), Name: "Bram", Class: "warrior", Appearance: &pb.Appearance{HairColour: 2, SkinShade: 1}})
 	if err != nil || created.Specialization != nil {
 		t.Fatalf("created specialization %v, %v; want unset", created.Specialization, err)
+	}
+}
+
+// Every race crosses in the service's order with its bonus and counts
+// (FS-KHVYR R7, R14).
+func TestListRaces_MapsEveryRaceInOrder(t *testing.T) {
+	client := dial(t, &stubService{races: []*Race{
+		{ID: "human", Name: "Human", Lore: "The barrow-folk.", Bonus: Attributes{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}, Hairstyles: 3, HairColours: 4, SkinShades: 3},
+		{ID: "dusk_elf", Name: "Dusk Elf", Lore: "High-born.", Bonus: Attributes{Agility: 2, Intelligence: 3}, Hairstyles: 2, HairColours: 5, SkinShades: 1},
+	}})
+
+	got, err := client.ListRaces(context.Background(), &emptypb.Empty{})
+
+	if err != nil {
+		t.Fatalf("list races: %v", err)
+	}
+	want := &pb.ListRacesResponse{Races: []*pb.Race{
+		{Id: "human", Name: "Human", Lore: "The barrow-folk.", Bonus: &pb.Attributes{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}, Hairstyles: 3, HairColours: 4, SkinShades: 3},
+		{Id: "dusk_elf", Name: "Dusk Elf", Lore: "High-born.", Bonus: &pb.Attributes{Agility: 2, Intelligence: 3}, Hairstyles: 2, HairColours: 5, SkinShades: 1},
+	}}
+	if !proto.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }
 
@@ -161,11 +266,11 @@ func TestHandler_ErrorCodes(t *testing.T) {
 		want codes.Code
 	}{
 		{"create invalid", commonconstants.ErrInvalidInput, func(c pb.CharacterServiceClient) error {
-			_, err := c.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: member, Name: "", Class: "warrior"})
+			_, err := c.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: member, Name: "", Class: "warrior", Appearance: &pb.Appearance{HairColour: 2, SkinShade: 1}})
 			return err
 		}, codes.InvalidArgument},
 		{"create taken name", commonconstants.ErrDuplicateResource, func(c pb.CharacterServiceClient) error {
-			_, err := c.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: member, Name: "aldric", Class: "warrior"})
+			_, err := c.CreateCharacter(context.Background(), &pb.CreateCharacterRequest{MemberId: member, Name: "aldric", Class: "warrior", Appearance: &pb.Appearance{HairColour: 2, SkinShade: 1}})
 			return err
 		}, codes.AlreadyExists},
 		{"create with non-uuid member", nil, func(c pb.CharacterServiceClient) error {
@@ -188,6 +293,10 @@ func TestHandler_ErrorCodes(t *testing.T) {
 			_, err := c.ListCharacters(context.Background(), &pb.ListCharactersRequest{})
 			return err
 		}, codes.InvalidArgument},
+		{"list races failed", errors.New("db down"), func(c pb.CharacterServiceClient) error {
+			_, err := c.ListRaces(context.Background(), &emptypb.Empty{})
+			return err
+		}, codes.Internal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

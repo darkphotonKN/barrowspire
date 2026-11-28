@@ -1,3 +1,4 @@
+import { classDefaults } from "@/data/classDefaults";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { viewport } from "@/render/viewport";
 import { resetHeldForTests } from "@/audio/sfxSetting";
@@ -5116,7 +5117,7 @@ describe("HubScene spec looks (FS-1J1CB R20, R23)", () => {
   const enterAs = (specialization?: string) =>
     gameStoreForLooks.setState({
       characters: [
-        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, createdAt: "" },
+        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, ...classDefaults("archer"), createdAt: "" },
       ],
       activeCharacterId: "c1",
     });

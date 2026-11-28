@@ -1,12 +1,14 @@
 ---
 id: I-4X983-8
-status: open
+status: closed
 implements: FS-4X983
 blocked_by: [I-4X983-5]
 labels: [blocked]
 title: "FS-4X983 slice 8 (Phase A): the wizard in both genders: the male wizard build, and wizard, Spellwarden, Pyromancer layered with each race's default head (game-client bake)"
 ---
 Implements FS-4X983 §G (Requirements 35-37), §A, §B (Requirements 1-13), §H (Requirements 40-42)
+
+**Closed: merged into I-4X983-6 by the 2026-11-29 restructure.**
 
 **Phase A. Lane: agent (AFK).** No server change. Tests and `/code-review` apply. Art never blocks:
 the male wizard is built with a working look; Kranti picks it at the pause (Phase B, I-4X983-13).

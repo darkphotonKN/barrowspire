@@ -198,12 +198,17 @@ describe("apiClient characters (FS-BDA7X req 39)", () => {
     expect(new URL(requests[0].url).pathname).toBe("/api/characters");
   });
 
-  it("should create with exactly name and class", async () => {
+  it("should create with exactly name, class, race, gender and appearance (FS-KHVYR R16)", async () => {
     answer = json(201, { id: "c1", name: "Kaelen", class: "mage" });
     const { apiClient } = await loadApi();
-    await expect(apiClient.createCharacter("Kaelen", "mage")).resolves.toMatchObject({ id: "c1" });
+    const choices = {
+      race: "dusk_elf",
+      gender: "male" as const,
+      appearance: { hairstyle: 2, hairColour: 0, skinShade: 1 },
+    };
+    await expect(apiClient.createCharacter("Kaelen", "mage", choices)).resolves.toMatchObject({ id: "c1" });
     expect(requests[0].method).toBe("POST");
-    expect(await requests[0].json()).toEqual({ name: "Kaelen", class: "mage" });
+    expect(await requests[0].json()).toEqual({ name: "Kaelen", class: "mage", ...choices });
   });
 
   it("should resolve a delete on a 204 with an empty body", async () => {

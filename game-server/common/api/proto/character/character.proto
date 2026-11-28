@@ -17,6 +17,9 @@ service CharacterService {
   // already held is OK with applied = false and writes nothing (R10). A rule's
   // refusal is FailedPrecondition with an ErrorInfo carrying its PASSIVE_* code.
   rpc SpendPassivePoint(SpendPassivePointRequest) returns (SpendPassivePointResponse);
+  // ListRaces answers the race catalogue in its order, the same for every
+  // member (FS-KHVYR R7).
+  rpc ListRaces(google.protobuf.Empty) returns (ListRacesResponse);
 }
 
 message Character {
@@ -38,6 +41,22 @@ message Character {
   // spellwarden, pyromancer, hunter, shadow_ranger, duelist or sellsword;
   // unset before the pick (FS-E1ZDG R4-R5)
   optional string specialization = 10;
+  // the race id, gender and three picks chosen at the create, fixed forever
+  // (FS-KHVYR R8, R12)
+  string race = 11;
+  // male or female
+  string gender = 12;
+  Appearance appearance = 13;
+  // the race row's four bonuses, joined in on every read (FS-KHVYR R13)
+  Attributes race_bonus = 14;
+}
+
+// Appearance is a character's three picks, each a 0-based index into its
+// race's range (FS-KHVYR R8).
+message Appearance {
+  int32 hairstyle = 1;
+  int32 hair_colour = 2;
+  int32 skin_shade = 3;
 }
 
 // PassiveRank is one held node of the passive tree.
@@ -47,10 +66,16 @@ message PassiveRank {
   int32 rank = 2;
 }
 
+// A create carries the class, the name and the creator's choices; whether the
+// race exists, the gender is one of the two and each pick is in its race's
+// range is character-service's rule (FS-KHVYR R11).
 message CreateCharacterRequest {
   string member_id = 1;
   string name = 2;
   string class = 3;
+  string race = 4;
+  string gender = 5;
+  Appearance appearance = 6;
 }
 
 message ListCharactersRequest {
@@ -85,4 +110,33 @@ message SpendPassivePointResponse {
   bool applied = 1;
   // every rank the character holds after the spend
   repeated PassiveRank passive_ranks = 2;
+}
+
+// Attributes is a flat set of the four attribute points.
+message Attributes {
+  int32 strength = 1;
+  int32 agility = 2;
+  int32 intelligence = 3;
+  int32 vitality = 4;
+}
+
+// Race is one playable race of the catalogue (FS-KHVYR R1-R5).
+message Race {
+  // the slug: human, orc, dusk_elf or erfanthan
+  string id = 1;
+  // the display name, e.g. "Dusk Elf"
+  string name = 2;
+  // the creator card's text
+  string lore = 3;
+  // the starting attribute bonus, never negative
+  Attributes bonus = 4;
+  // how many hairstyles, hair colours and skin shades the race offers
+  int32 hairstyles = 5;
+  int32 hair_colours = 6;
+  int32 skin_shades = 7;
+}
+
+// Every race, in catalogue order.
+message ListRacesResponse {
+  repeated Race races = 1;
 }

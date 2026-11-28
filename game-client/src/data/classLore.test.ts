@@ -11,9 +11,9 @@ describe("CLASS_LORE: the Mercenary (FS-MAMHR §G.30)", () => {
     expect(merc.englishTitle).toBe("THE MERCENARY");
   });
 
-  it("should carry the blurb verbatim", () => {
+  it("should carry the blurb verbatim, gender-neutral (FS-KHVYR R33)", () => {
     expect(merc.description).toBe(
-      "Sworn to no banner, bound by no oath but the coin. He turns the barrow's blows aside on a notched blade, and when the dead have spent their strength, answers every one of them at once.",
+      "Sworn to no banner, bound by no oath but the coin. Turns the barrow's blows aside on a notched blade, and when the dead have spent their strength, answers every one of them at once.",
     );
   });
 
@@ -32,17 +32,6 @@ describe("CLASS_LORE: the Mercenary (FS-MAMHR §G.30)", () => {
       speed: Math.round(BASE_MOVE_SPEED),
       resource: { kind: "parry_charges", max: 3 },
     });
-  });
-
-  it("should draw random names from the six", () => {
-    expect(merc.randomNames).toEqual([
-      "Corvane",
-      "Hask",
-      "Ulric",
-      "Brannoch",
-      "Vesh",
-      "Mordaunt",
-    ]);
   });
 });
 
@@ -66,6 +55,20 @@ describe("CLASS_LORE: no old second names (FS-E1ZDG §K.38)", () => {
   it("should carry no title on any class: a title is the specialization's", () => {
     for (const lore of Object.values(CLASS_LORE))
       expect("title" in lore, lore.key).toBe(false);
+  });
+});
+
+describe("CLASS_LORE: no gender in class copy (FS-KHVYR R32-R33)", () => {
+  it("should carry no names on any class: names are the race's and gender's", () => {
+    for (const lore of Object.values(CLASS_LORE))
+      expect("randomNames" in lore, lore.key).toBe(false);
+  });
+
+  it("should have no gendered pronoun in any class's copy", () => {
+    for (const lore of Object.values(CLASS_LORE))
+      expect(Object.values(lore).filter((v) => typeof v === "string").join(" "), lore.key).not.toMatch(
+        /\b(he|she|his|her|hers|him|himself|herself)\b/i,
+      );
   });
 });
 

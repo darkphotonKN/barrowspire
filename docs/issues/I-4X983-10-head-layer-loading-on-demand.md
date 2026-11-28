@@ -17,8 +17,9 @@ Implements FS-4X983 §E (Requirements 24-30)
    the resident class groups; a spec look's group holds both genders' bodies and its default heads.
    `SPEC_LOOK_ART` and its stand-in (the base look's body and the race's default head) follow.
 2. **Head groups (R26).** `sceneArt.ts` names one group per class look × gender × race by the R26
-   rule, carrying that race's other hairstyles; the four gear looks have none. Scene-scoped, in no
-   scene's set.
+   rule, carrying that race's other hairstyles; the gear looks (the male knight, the Guardian, the
+   archer and the Shadow Ranger) have none, but the female knight is bareheaded and has hers
+   (FS-4X983 D2's exception, R4). Scene-scoped, in no scene's set.
 3. **Fetch from the snapshot (R26).** A world fetches a head group the first time a snapshot carries
    a player who needs it, in sight or not; one fetch per group. Extend `SpecLooks` (or a sibling the
    three world scenes share) to see race, gender and appearance per body.
@@ -30,8 +31,10 @@ Implements FS-4X983 §E (Requirements 24-30)
 6. **Eviction, failure, cancel (R29)** by ADR-0059 and ADR-0071 Decision 5, unchanged.
 7. **Coverage (R30).** The coverage test holds every head group's stand-in to its body's group.
 
-Phase A bakes only default heads, so the head groups are empty until Phase B: test with a fixture
-manifest that has non-default hairstyles.
+The head groups fill as the picks bake: I-4X983-5 on the mercenary and the wizard, I-4X983-6 on
+every other look. Test with a fixture manifest that has non-default hairstyles, so this slice does
+not wait on either bake. *(Corrected 2026-11-29 by the restructure: there is no Phase B; the
+groups are not empty until then.)*
 
 ## Acceptance Criteria
 

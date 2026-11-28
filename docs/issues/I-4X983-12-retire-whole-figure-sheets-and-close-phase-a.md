@@ -2,16 +2,17 @@
 id: I-4X983-12
 status: open
 implements: FS-4X983
-blocked_by: [I-4X983-3, I-4X983-4, I-4X983-6, I-4X983-7, I-4X983-8, I-4X983-9, I-4X983-10, I-4X983-11]
+blocked_by: [I-4X983-3, I-4X983-4, I-4X983-6, I-4X983-10, I-4X983-11]
 labels: [blocked]
 title: "FS-4X983 slice 12 (Phase A): retire today's 12 whole-figure player sheets, measure the budget, browser check (closes Phase A)"
 ---
 Implements FS-4X983 §I (Requirements 44-46), §J (Requirement 47)
 
-**Phase A, last slice. Lane: agent (AFK).** No server change. Tests and `/code-review` apply. When
-this closes, Phase A is done and the charter's **pause** begins: a `/variants` round in which Kranti
-picks each race's 3 hairstyles, 4 hair colours and 3 skin shades, and the four new-gender bodies
-(R48). The pause is not an issue.
+**The FS's last slice. Lane: agent (AFK).** No server change. Tests and `/code-review` apply. When
+this closes, FS-4X983's work is done: the looks were picked before the bake (FS-4X983 P1-P3,
+Appendix A) and baked once by I-4X983-5 and -6, so no pause and no further content pass follows.
+*(Corrected 2026-11-29 by the restructure, Kranti's "Variants now, slim art": this replaces "when
+this closes, Phase A is done and the pause begins".)*
 
 ## What to Build
 
@@ -24,7 +25,9 @@ picks each race's 3 hairstyles, 4 hair colours and 3 skin shades, and the four n
 3. **Browser check.** The hub with 20 players of mixed class, look, gender and race (memory and
    frame time recorded); a field; a run with a party of four (busts); the main menu; the creator at
    ×1.5; a spec look landing mid-scene; a failed head fetch (blocked in devtools); a backfilled
-   character looks as today on its base look.
+   character looks as today on its base look; the female knight bareheaded and the male knight
+   helmed; an Erfanthan's oxblood irises read as a little red and never as a hostile's glow, in a
+   lit room and a dark one.
 
 ## Acceptance Criteria
 
@@ -45,9 +48,9 @@ picks each race's 3 hairstyles, 4 hair colours and 3 skin shades, and the four n
 
 ## Blocked By
 
-- I-4X983-3, I-4X983-4, I-4X983-6, I-4X983-7, I-4X983-8, I-4X983-9, I-4X983-10, I-4X983-11: every
-  Phase A slice.
+- I-4X983-3, I-4X983-4, I-4X983-6, I-4X983-10, I-4X983-11: every
+  other slice of this FS (I-4X983-5 through -6).
 
 ## Spec Reference
 
-FS-4X983 §I R44-R46, §J R47-R48; Decisions D6, D8; User Stories 11, 23.
+FS-4X983 §I R44-R46, §J R47-R50; Decisions D6, D8, P3; User Stories 11, 23.

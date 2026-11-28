@@ -2,6 +2,7 @@ package character
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	commonconstants "github.com/darkphotonKN/barrowspire-server/common/constants"
@@ -9,6 +10,7 @@ import (
 	commonhelpers "github.com/darkphotonKN/barrowspire-server/common/utils"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 )
 
 type repository struct {
@@ -27,19 +29,52 @@ func wrapDBErr(op string, err error) error {
 	return commonhelpers.WrapDBErr("character repo", op, err)
 }
 
-const characterColumns = `id, player_id, class_id, name, level, exp, created_at, updated_at, deleted_at`
+// characterColumns reads a character row as c joined to its race row as r, so
+// every read carries the race bonus (FS-KHVYR R13). The aliases fill the
+// nested Appearance and RaceBonus. Use it with characterFrom, or over a CTE
+// aliased c that returns a characters row.
+const characterColumns = `c.id, c.player_id, c.class_id, c.name, c.level, c.exp, c.created_at, c.updated_at, c.deleted_at,
+	c.race_id, c.gender,
+	c.hairstyle AS "appearance.hairstyle", c.hair_colour AS "appearance.hair_colour", c.skin_shade AS "appearance.skin_shade",
+	r.strength_bonus AS "race_bonus.strength", r.agility_bonus AS "race_bonus.agility",
+	r.intelligence_bonus AS "race_bonus.intelligence", r.vitality_bonus AS "race_bonus.vitality"`
 
-// Create inserts a live character; level, experience and timestamps take the
-// column defaults (level 1, 0 XP). A live name taken in any case is
-// ErrDuplicateResource (idx_characters_name on lower(name)).
+// joinRace joins a character row aliased c to its race row as r.
+const joinRace = `JOIN races r ON r.id = c.race_id`
+
+// characterFrom is a character row with its race row.
+const characterFrom = `characters c ` + joinRace
+
+// raceFKey is the foreign key from characters.race_id to races (migration
+// 000007).
+const raceFKey = "characters_race_id_fkey"
+
+// foreignKeyViolation is Postgres's SQLSTATE for a foreign-key violation.
+const foreignKeyViolation = "23503"
+
+// Create inserts a live character with its race, gender and appearance; level,
+// experience and timestamps take the column defaults (level 1, 0 XP). A live
+// name taken in any case is ErrDuplicateResource (idx_characters_name on
+// lower(name)); a race no row has is ErrUnknownRace (the races foreign key).
 func (r *repository) Create(ctx context.Context, c *Character) (*Character, error) {
 	query := `
-		INSERT INTO characters (id, player_id, class_id, name)
-		VALUES ($1, $2, $3, $4)
-		RETURNING ` + characterColumns
+		WITH c AS (
+			INSERT INTO characters (id, player_id, class_id, name, race_id, gender, hairstyle, hair_colour, skin_shade)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			RETURNING *
+		)
+		SELECT ` + characterColumns + `
+		FROM c ` + joinRace
 
 	var created Character
-	if err := r.db.QueryRowxContext(ctx, query, c.ID, c.PlayerID, c.ClassID, c.Name).StructScan(&created); err != nil {
+	err := r.db.QueryRowxContext(ctx, query,
+		c.ID, c.PlayerID, c.ClassID, c.Name,
+		c.RaceID, c.Gender, c.Appearance.Hairstyle, c.Appearance.HairColour, c.Appearance.SkinShade,
+	).StructScan(&created)
+	if isRaceFKeyViolation(err) {
+		return nil, fmt.Errorf("create character race %q: %w", c.RaceID, ErrUnknownRace)
+	}
+	if err != nil {
 		return nil, wrapDBErr("create character", err)
 	}
 	// a new character holds no ranks
@@ -52,9 +87,9 @@ func (r *repository) Create(ctx context.Context, c *Character) (*Character, erro
 func (r *repository) ListByPlayer(ctx context.Context, playerID uuid.UUID) ([]*Character, error) {
 	query := `
 		SELECT ` + characterColumns + `
-		FROM characters
-		WHERE player_id = $1 AND deleted_at IS NULL
-		ORDER BY created_at, id`
+		FROM ` + characterFrom + `
+		WHERE c.player_id = $1 AND c.deleted_at IS NULL
+		ORDER BY c.created_at, c.id`
 
 	characters := []*Character{}
 	if err := r.db.SelectContext(ctx, &characters, query, playerID); err != nil {
@@ -93,8 +128,8 @@ func (r *repository) ListByPlayer(ctx context.Context, playerID uuid.UUID) ([]*C
 func (r *repository) GetByPlayer(ctx context.Context, playerID, id uuid.UUID) (*Character, error) {
 	query := `
 		SELECT ` + characterColumns + `
-		FROM characters
-		WHERE id = $1 AND player_id = $2 AND deleted_at IS NULL`
+		FROM ` + characterFrom + `
+		WHERE c.id = $1 AND c.player_id = $2 AND c.deleted_at IS NULL`
 
 	var c Character
 	if err := r.db.GetContext(ctx, &c, query, id, playerID); err != nil {
@@ -149,9 +184,9 @@ func (r *repository) ApplyExperienceGrant(ctx context.Context, grant ExperienceG
 	var c Character
 	lockQuery := `
 		SELECT ` + characterColumns + `
-		FROM characters
-		WHERE id = $1 AND player_id = $2 AND deleted_at IS NULL
-		FOR UPDATE`
+		FROM ` + characterFrom + `
+		WHERE c.id = $1 AND c.player_id = $2 AND c.deleted_at IS NULL
+		FOR UPDATE OF c`
 	if err := tx.GetContext(ctx, &c, lockQuery, grant.CharacterID, grant.MemberID); err != nil {
 		return nil, wrapDBErr("lock character for experience grant", err)
 	}
@@ -175,10 +210,14 @@ func (r *repository) ApplyExperienceGrant(ctx context.Context, grant ExperienceG
 	apply(&c)
 
 	updateQuery := `
-		UPDATE characters
-		SET level = $2, exp = $3, updated_at = NOW()
-		WHERE id = $1
-		RETURNING ` + characterColumns
+		WITH c AS (
+			UPDATE characters
+			SET level = $2, exp = $3, updated_at = NOW()
+			WHERE id = $1
+			RETURNING *
+		)
+		SELECT ` + characterColumns + `
+		FROM c ` + joinRace
 	var updated Character
 	if err := tx.QueryRowxContext(ctx, updateQuery, c.ID, c.Level, c.Exp).StructScan(&updated); err != nil {
 		return nil, wrapDBErr("apply experience grant", err)
@@ -207,9 +246,9 @@ func (r *repository) SpendPassivePoint(ctx context.Context, spend PassiveSpend, 
 	var c Character
 	lockQuery := `
 		SELECT ` + characterColumns + `
-		FROM characters
-		WHERE id = $1 AND player_id = $2 AND deleted_at IS NULL
-		FOR UPDATE`
+		FROM ` + characterFrom + `
+		WHERE c.id = $1 AND c.player_id = $2 AND c.deleted_at IS NULL
+		FOR UPDATE OF c`
 	if err := tx.GetContext(ctx, &c, lockQuery, spend.CharacterID, spend.MemberID); err != nil {
 		return nil, wrapDBErr("lock character for passive spend", err)
 	}
@@ -240,6 +279,76 @@ func (r *repository) SpendPassivePoint(ctx context.Context, spend PassiveSpend, 
 	}
 	c.PassiveRanks[spend.NodeID] = spend.Rank
 	return &c, nil
+}
+
+// raceRow is one races row.
+type raceRow struct {
+	ID                string `db:"id"`
+	Name              string `db:"name"`
+	Lore              string `db:"lore"`
+	StrengthBonus     int32  `db:"strength_bonus"`
+	AgilityBonus      int32  `db:"agility_bonus"`
+	IntelligenceBonus int32  `db:"intelligence_bonus"`
+	VitalityBonus     int32  `db:"vitality_bonus"`
+	Hairstyles        int32  `db:"hairstyles"`
+	HairColours       int32  `db:"hair_colours"`
+	SkinShades        int32  `db:"skin_shades"`
+}
+
+const raceColumns = `id, name, lore,
+	strength_bonus, agility_bonus, intelligence_bonus, vitality_bonus,
+	hairstyles, hair_colours, skin_shades`
+
+// toRace is the row as the catalogue's Race.
+func (row raceRow) toRace() *Race {
+	return &Race{
+		ID:   row.ID,
+		Name: row.Name,
+		Lore: row.Lore,
+		Bonus: Attributes{
+			Strength:     row.StrengthBonus,
+			Agility:      row.AgilityBonus,
+			Intelligence: row.IntelligenceBonus,
+			Vitality:     row.VitalityBonus,
+		},
+		Hairstyles:  row.Hairstyles,
+		HairColours: row.HairColours,
+		SkinShades:  row.SkinShades,
+	}
+}
+
+// ListRaces reads the race catalogue in position order (FS-KHVYR R7).
+func (r *repository) ListRaces(ctx context.Context) ([]*Race, error) {
+	query := `SELECT ` + raceColumns + ` FROM races ORDER BY position`
+
+	rows := []raceRow{}
+	if err := r.db.SelectContext(ctx, &rows, query); err != nil {
+		return nil, wrapDBErr("list races", err)
+	}
+	races := make([]*Race, 0, len(rows))
+	for _, row := range rows {
+		races = append(races, row.toRace())
+	}
+	return races, nil
+}
+
+// GetRace reads one race, the create's check (FS-KHVYR R11). An id no row has
+// is ErrNotFound.
+func (r *repository) GetRace(ctx context.Context, id string) (*Race, error) {
+	query := `SELECT ` + raceColumns + ` FROM races WHERE id = $1`
+
+	var row raceRow
+	if err := r.db.GetContext(ctx, &row, query, id); err != nil {
+		return nil, wrapDBErr("get race", err)
+	}
+	return row.toRace(), nil
+}
+
+// isRaceFKeyViolation reports whether err is the races foreign key refusing a
+// characters row.
+func isRaceFKeyViolation(err error) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && pqErr.Code == foreignKeyViolation && pqErr.Constraint == raceFKey
 }
 
 // passiveRank is one passive_ranks row.

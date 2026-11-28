@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CharacterChoices } from "@/data/classDefaults";
 import { ApiError } from "@/utils/apiError";
 import {
   ACTIVE_CHARACTER_KEY,
@@ -35,19 +36,24 @@ const server = (name: string, cls = "warrior"): ServerCharacter => ({
   levelFloor: 0,
   nextLevelAt: 100,
   createdAt: "2026-10-08T12:00:00Z",
+  race: "human",
+  gender: "male",
+  appearance: { hairstyle: 0, hairColour: 2, skinShade: 1 },
 });
 
 /** A gateway over an in-memory list of the member's characters. */
 function fakeApi(existing: ServerCharacter[] = []) {
   const calls: string[] = [];
+  const choices: CharacterChoices[] = [];
   let failNext: Error | undefined;
   const api: CharacterApi = {
     listCharacters: async () => {
       calls.push("list");
       return [...existing];
     },
-    createCharacter: async (name, className) => {
+    createCharacter: async (name, className, chosen) => {
       calls.push(`create ${name}`);
+      choices.push(chosen);
       if (failNext) {
         const e = failNext;
         failNext = undefined;
@@ -69,7 +75,7 @@ function fakeApi(existing: ServerCharacter[] = []) {
       existing.splice(i, 1);
     },
   };
-  return { api, calls, existing, fail: (e: Error) => (failNext = e) };
+  return { api, calls, choices, existing, fail: (e: Error) => (failNext = e) };
 }
 
 describe("gameStore world (FS-X2F2H §Requirements 55)", () => {
@@ -213,6 +219,33 @@ describe("gameStore characters (FS-BDA7X req 39-40)", () => {
     ]);
     expect(store.getState().activeCharacterId).toBe(made.id);
     expect(data[ACTIVE_CHARACTER_KEY]).toBe(made.id);
+  });
+
+  it("should send the class's defaults when no choices are given (FS-KHVYR R10, R29)", async () => {
+    const { api, choices } = fakeApi();
+    const { storage } = memoryStorage();
+    const store = createGameStore({ api, storage: () => storage });
+
+    await store.getState().createCharacter("Brynn", "archer");
+
+    expect(choices).toEqual([
+      { race: "human", gender: "female", appearance: { hairstyle: 1, hairColour: 2, skinShade: 1 } },
+    ]);
+  });
+
+  it("should send the choices it is given", async () => {
+    const { api, choices } = fakeApi();
+    const { storage } = memoryStorage();
+    const store = createGameStore({ api, storage: () => storage });
+    const orc: CharacterChoices = {
+      race: "orc",
+      gender: "female",
+      appearance: { hairstyle: 2, hairColour: 3, skinShade: 2 },
+    };
+
+    await store.getState().createCharacter("Ursa", "warrior", orc);
+
+    expect(choices).toEqual([orc]);
   });
 
   it("should let a taken name's refusal reach the caller and change nothing", async () => {
