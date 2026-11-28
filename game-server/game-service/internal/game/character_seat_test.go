@@ -78,6 +78,96 @@ func TestAddPlayer_SeatsTheCharacterAtItsLevel(t *testing.T) {
 	}
 }
 
+var (
+	orcBonus   = types.RaceBonus{Strength: 3, Vitality: 2}
+	humanBonus = types.RaceBonus{Strength: 1, Agility: 1, Intelligence: 1, Vitality: 1}
+)
+
+// orcWarrior is a level-1 Orc warrior as the character read hands it over.
+func orcWarrior() types.CharacterInPlay {
+	return types.CharacterInPlay{ID: uuid.New(), Name: "Grask", Class: "warrior", Level: 1, Race: "orc", RaceBonus: orcBonus}
+}
+
+// The race bonus is added to the class base once, at seating, after the level
+// growth: part of the base (StatsComponent), never the passive tree's
+// (PassiveBonusComponent). An all-zero bonus adds nothing. FS-KHVYR §D R21–R22.
+func TestAddPlayer_AddsTheRaceBonusOnceAtSeating(t *testing.T) {
+	tests := []struct {
+		name                 string
+		class                string
+		level                int
+		bonus                types.RaceBonus
+		str, agi, intel, vit int
+	}{
+		{"level-1 orc warrior", "warrior", 1, orcBonus, 11, 4, 2, 11},
+		{"level-5 orc warrior", "warrior", 5, orcBonus, 19, 4, 2, 19},
+		{"level-1 human mage", "mage", 1, humanBonus, 3, 4, 10, 4},
+		{"an all-zero bonus, as from a pod on the old code, adds nothing", "warrior", 5, types.RaceBonus{}, 16, 4, 2, 17},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := unstartedRun(t)
+			memberID := uuid.New()
+
+			s.AddPlayer(memberID, types.CharacterInPlay{Name: "Grask", Class: tt.class, Level: tt.level, RaceBonus: tt.bonus}, "")
+
+			body := bodyOf(t, s, memberID)
+			assert.Equal(t, tt.str, body.stats.Strength, "strength")
+			assert.Equal(t, tt.agi, body.stats.Agility, "agility")
+			assert.Equal(t, tt.intel, body.stats.Intelligence, "intelligence")
+			assert.Equal(t, tt.vit, body.stats.Vitality, "vitality")
+
+			pc, ok := delverEntity(t, s, memberID).GetComponent(ecs.ComponentTypePassiveBonus)
+			require.True(t, ok)
+			passive := pc.(*components.PassiveBonusComponent)
+			assert.Zero(t, passive.Strength+passive.Agility+passive.Intelligence, "none of it is the tree's")
+		})
+	}
+}
+
+// The bonus applies wherever a body is seated: the town, a field and a run,
+// seated here or handed off. FS-KHVYR §D R21.
+func TestSeating_AddsTheRaceBonusInEveryWorld(t *testing.T) {
+	seats := map[string]func(t *testing.T, memberID uuid.UUID, character types.CharacterInPlay) *Session{
+		"the town": func(t *testing.T, memberID uuid.UUID, character types.CharacterInPlay) *Session {
+			hub := newHubWorld()
+			require.NoError(t, hub.Admit(memberID, character, ""))
+			return hub
+		},
+		"a field": func(t *testing.T, memberID uuid.UUID, character types.CharacterInPlay) *Session {
+			field := builtField(t)
+			_, err := field.SeatVisitor(memberID, character, uuid.New(), fieldGear())
+			require.NoError(t, err)
+			return field
+		},
+		"a run": func(t *testing.T, memberID uuid.UUID, character types.CharacterInPlay) *Session {
+			run := unstartedRun(t)
+			run.AddPlayer(memberID, character, "")
+			return run
+		},
+		"a run by handoff": func(t *testing.T, memberID uuid.UUID, character types.CharacterInPlay) *Session {
+			run := unstartedRun(t)
+			run.AddPlayersToPendingConnection([]*types.Player{{ID: memberID, Character: character}})
+			_, err := run.SeatArrival(&types.Player{ID: memberID}, nil)
+			require.NoError(t, err)
+			return run
+		},
+	}
+
+	for name, seatIn := range seats {
+		t.Run(name, func(t *testing.T) {
+			memberID := uuid.New()
+
+			world := seatIn(t, memberID, orcWarrior())
+
+			body := bodyOf(t, world, memberID)
+			assert.Equal(t, 11, body.stats.Strength, "strength")
+			assert.Equal(t, 11, body.stats.Vitality, "vitality")
+		})
+	}
+}
+
 // The seat carries the character's level and experience, and who it is.
 // FS-BDA7X §Requirements 7, 18.
 func TestAddPlayer_CarriesTheCharactersProgressionAndIdentity(t *testing.T) {

@@ -1380,7 +1380,7 @@ func (s *Session) buildBodyLocked(playerID uuid.UUID, character types.CharacterI
 		Username:     character.Name,
 		X:            x,
 		Y:            y,
-		Class:        classAtLevel(classCfg, level),
+		Class:        withRaceBonus(classAtLevel(classCfg, level), character.RaceBonus),
 		ClassName:    className,
 		ItemName:     "Health Potion",
 		ItemQuantity: 3,

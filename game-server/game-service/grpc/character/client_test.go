@@ -31,6 +31,26 @@ func TestToCharacterInPlay_TakesEverythingFromTheRecord(t *testing.T) {
 		PassiveRanks: passivetree.Ranks{"archer.t2a": 2, "archer.r1": 1}}, character)
 }
 
+// The record's race, gender, appearance and race bonus ride with the character
+// in play (FS-KHVYR R20); a record without them is in play with none (R22).
+func TestToCharacterInPlay_TakesTheRaceAndAppearance(t *testing.T) {
+	character, err := toCharacterInPlay(&pb.Character{
+		Id: uuid.NewString(), Class: "warrior", Race: "orc", Gender: "female",
+		Appearance: &pb.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 1},
+		RaceBonus:  &pb.Attributes{Strength: 3, Agility: 0, Intelligence: 0, Vitality: 2},
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "orc", character.Race)
+	assert.Equal(t, "female", character.Gender)
+	assert.Equal(t, types.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 1}, character.Appearance)
+	assert.Equal(t, types.RaceBonus{Strength: 3, Vitality: 2}, character.RaceBonus)
+
+	bare, err := toCharacterInPlay(&pb.Character{Id: uuid.NewString(), Class: "mage"})
+	require.NoError(t, err)
+	assert.Equal(t, types.RaceBonus{}, bare.RaceBonus, "no bonus adds nothing")
+}
+
 func TestToCharacterInPlay_RefusesARecordWithoutAnID(t *testing.T) {
 	_, err := toCharacterInPlay(&pb.Character{Id: "not-a-uuid", Class: "mage"})
 

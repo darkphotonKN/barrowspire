@@ -795,6 +795,33 @@ type CharacterInPlay struct {
 	// in place: every copy of the record shares it, so it is replaced whole.
 	// The queue entry and a handoff carry it with the rest of the character.
 	PassiveRanks passivetree.Ranks `json:"passive_ranks,omitempty"`
+	// Race, Gender and Appearance are the character's creation choices, and
+	// RaceBonus what its race adds, all from the same record (FS-KHVYR R20).
+	// game-service keeps no race table: it never checks them, and no client
+	// message sets them (R22). The queue entry and a handoff carry them with
+	// the rest of the character; none chosen is left off the wire, as a pod on
+	// the old code wrote it.
+	Race       string     `json:"race,omitempty"`
+	Gender     string     `json:"gender,omitempty"`
+	Appearance Appearance `json:"appearance,omitzero"`
+	RaceBonus  RaceBonus  `json:"race_bonus,omitzero"`
+}
+
+// Appearance is a character's three picks, each an index into its race's
+// range. Presentation only: no rule reads it. FS-KHVYR R20.
+type Appearance struct {
+	Hairstyle  int `json:"hairstyle"`
+	HairColour int `json:"hair_colour"`
+	SkinShade  int `json:"skin_shade"`
+}
+
+// RaceBonus is the flat attribute points a race adds to the class base, once
+// at seating; never grown with level. All zero adds nothing. FS-KHVYR R21–R22.
+type RaceBonus struct {
+	Strength     int `json:"strength"`
+	Agility      int `json:"agility"`
+	Intelligence int `json:"intelligence"`
+	Vitality     int `json:"vitality"`
 }
 
 // WireCharacterID is id as a gRPC request or an event carries it. No character
