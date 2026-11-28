@@ -98,6 +98,35 @@ describe("CharacterCreationScene confirm (FS-KCQ06 §Requirements 18)", () => {
   });
 });
 
+const { RACE_NAMES } = await import("@/data/raceNames");
+
+// Until the two-step creator (I-KHVYR-6), the roll is a Human name of the class's old gender.
+describe("CharacterCreationScene name roll (FS-KHVYR R32, R10)", () => {
+  interface RollScene {
+    characterName: string;
+    init(): void;
+    getRandomNameForClass(key: string): string;
+  }
+
+  it("should open on a Human man's name for the warrior", () => {
+    const scene = new CharacterCreationScene() as unknown as RollScene;
+
+    scene.init();
+
+    expect(RACE_NAMES.human.male).toContain(scene.characterName);
+  });
+
+  it.each([
+    ["warrior", "male"],
+    ["mercenary", "male"],
+    ["archer", "female"],
+    ["mage", "female"],
+  ] as const)("should reroll the %s a Human %s name", (key, gender) => {
+    const scene = new CharacterCreationScene() as unknown as RollScene;
+    for (let i = 0; i < 10; i++) expect(RACE_NAMES.human[gender]).toContain(scene.getRandomNameForClass(key));
+  });
+});
+
 const { artLoaderStandin, shippedManifest, RESIDENT_ART_PAGES } = await import("@/render/art/artLoader.standin");
 const { atlasTextureKey } = await import("@/render/art/library");
 
