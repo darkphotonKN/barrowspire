@@ -9,6 +9,11 @@
 >
 > R32's starting name table and Out of Scope's eye-colour line are also corrected, each marked
 > with its own reason: six names tuned in code, and the Erfanthan's oxblood irises (FS-4X983).
+>
+> §E R23–R24 also reach each member entry of `party_update` ([FS-NCC9J](NCC9J-party-membership-across-pods.md)
+> R21, its `## Change:` stub points here), and R36 gains a reading, with User Story 22, an
+> acceptance criterion, an edge state, Out of Scope's party-frames line and §API surface's
+> world-state note following; each is marked with its own reason.
 
 ## Summary
 
@@ -192,7 +197,24 @@ starting value; retuning a bonus or a count is a data change in the race table.
     world. They come from the character the body was seated from, never from a client. Each is
     absent when the character in play has none (`omitempty`), which after the backfill happens only
     for a character in play built before this change (R20, Edge States).
-24. **The race bonus is not on the broadcast.** It is already in the body's attributes.
+    **They also ride on each member entry of `party_update`** (FS-NCC9J R21, FS-R82NV R21):
+    `race`, `gender` and `appearance` `{hairstyle, hair_colour, skin_shade}`, snake_case and shaped
+    exactly as on `PublicPlayerState`, taken from the character the member is seated as, never
+    from a client. They are carried through the party's Redis record (FS-NCC9J R1, beside the
+    member's name and class), written once by the member's own pod as they join (a create, an
+    invite that creates the party, an accept, a matched party), and travel in the cross-pod
+    `party_update` letter (FS-NCC9J R5) as built from that record, so an off-pod member arrives
+    with them too. The three are absent, never `null`, when the member's race is not set or their
+    record was written before this change; absence keys on the race, never on a zero appearance
+    (picks of 0/0/0 are valid). `reserved` entries are unchanged *(integrator correction
+    2026-11-29 — reason: FS-4X983 R32–R33 want party busts in each member's own race, gender and
+    appearance, and the party wire carried none; found in I-4X983-3's review, built as
+    I-KHVYR-9)*.
+24. **The race bonus is not on the broadcast.** It is already in the body's attributes. Nor is it
+    on a `party_update` member entry or the party's Redis record *(integrator correction
+    2026-11-29 — reason: FS-4X983 R32–R33 want party busts in each member's own race, gender and
+    appearance, and the party wire carried none; found in I-4X983-3's review, built as
+    I-KHVYR-9)*.
 25. **game-client's world-state types mirror the fields** (`src/types/gameState.ts`,
     `PublicPlayerState`), all optional. Nothing in this FS draws them; FS-4X983 does.
 
@@ -272,7 +294,11 @@ starting value; retuning a bonus or a count is a data change in the race table.
 35. **The matchmaker** (game-service `match_queue`, the K2HKP matchmaker) is not touched *(charter
     default)*. R20 rides the struct it already carries.
 36. **The main menu's hero, the character list, party frames, nameplates, chat and the settlement
-    record** show no race *(charter default)*.
+    record** show no race *(charter default)*. *(Reading, integrator correction 2026-11-29 —
+    reason: "show no race" was open to reading as a figure drawn in no race, against FS-4X983
+    R32–R33):* "no race" means no race text or label. A party frame names no race, but its bust's
+    figure is drawn in the member's race, gender and appearance (FS-4X983 R32, from R23's
+    `party_update` fields).
 
 ## User Stories
 
@@ -315,7 +341,10 @@ starting value; retuning a bonus or a count is a data change in the race table.
     matters in town, the fields and the Spire.
 21. As a player, I want the bonus to stay the same as I level, so that it stays small.
 22. As a player in a party, I want my teammates drawn with their race, gender and look, so that I
-    know who is who (drawn by FS-4X983 from the broadcast).
+    know who is who (drawn by FS-4X983 from the broadcast, and in the party frames' busts from
+    `party_update` *(integrator correction 2026-11-29 — reason: FS-4X983 R32–R33 want party busts
+    in each member's own race, gender and appearance, and the party wire carried none; found in
+    I-4X983-3's review, built as I-KHVYR-9)*).
 23. As a player carried over from browser-kept characters, I want them imported as Humans with
     their class's old look, so that they arrive as every other old character did.
 24. As the owner, I want the races, bonuses and lore in one table, so that retuning a bonus is a
@@ -383,6 +412,14 @@ starting value; retuning a bonus or a count is a data change in the race table.
 - [ ] `current_player` and every `other_players` entry carry `race`, `gender` and `appearance`
       (`hairstyle`, `hair_colour`, `skin_shade`) for a seated character; a character in play
       without them sends none of the three. `gameState.ts` mirrors them as optional fields.
+- [ ] Every `party_update` member entry carries `race`, `gender` and `appearance` (`hairstyle`,
+      `hair_colour`, `skin_shade`) matching the character that member is seated as, a Human with
+      picks 0/0/0 included, for a member on the same pod, one on another pod (told through a
+      `party_update` letter) and a matched party's remote member; a member without a race, or
+      whose record predates this change, sends none of the three keys; no member entry or record
+      carries the race bonus. (R23, R24) *(integrator correction 2026-11-29 — reason: FS-4X983
+      R32–R33 want party busts in each member's own race, gender and appearance, and the party
+      wire carried none; found in I-4X983-3's review, built as I-KHVYR-9)*
 
 **The creator**
 
@@ -433,6 +470,12 @@ starting value; retuning a bonus or a count is a data change in the race table.
   the old code during a rolling deploy): it seats with no race bonus and broadcasts no race, gender
   or appearance; FS-4X983 draws today's figure for a player with none. The next seat reads the
   character again and carries them.
+- **A party record written before this change** (a party already in Redis at deploy, or a
+  `party_update` letter from a pod not yet rolled): its members carry no race, gender or
+  appearance, and their entries send none; FS-4X983 draws their bust as it draws a player with none. A member who joins
+  afterwards carries theirs *(integrator correction 2026-11-29 — reason: FS-4X983 R32–R33 want
+  party busts in each member's own race, gender and appearance, and the party wire carried none;
+  found in I-4X983-3's review, built as I-KHVYR-9)*.
 - **Two creates racing for one name:** as today, the unique index decides; the loser is `409 ·
   ALREADY_EXISTS`.
 - **Concurrent edits to a character's choices:** none exist; nothing writes them after the create.
@@ -496,13 +539,18 @@ all required.
 **`Character` (response), additions:** `race` (string, required), `gender` (string, required,
 `male` or `female`), `appearance` (`Appearance`, required). No race bonus.
 
-**gRPC (character-service, not OpenAPI):** R14. **World state (game-service, not OpenAPI):** R23.
+**gRPC (character-service, not OpenAPI):** R14. **World state (game-service, not OpenAPI):** R23,
+`PublicPlayerState` and each `party_update` member entry *(integrator correction 2026-11-29 —
+reason: FS-4X983 R32–R33 want party busts in each member's own race, gender and appearance, and
+the party wire carried none; found in I-4X983-3's review, built as I-KHVYR-9)*.
 
 ## Out of Scope
 
 - A barber, rebirth or any change of race, gender or appearance after creation.
 - Races for NPCs, hub residents or monsters.
-- Race in party frames, nameplates, the main menu's hero or the character list.
+- Race in party frames, nameplates, the main menu's hero or the character list, as text or a
+  label (R36's reading; a party bust's figure is drawn in the member's race, FS-4X983 R32)
+  *(integrator correction 2026-11-29 — reason: as R36's reading)*.
 - How race, gender and appearance are drawn: the body sheets, head layers, ears, tusks, recolour,
   swatches on the pickers and the bareheaded preview figure (FS-4X983, ADR-0105).
 - A race line in the stats overlay, or attribute totals on the wire.
