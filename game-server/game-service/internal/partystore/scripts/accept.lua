@@ -2,10 +2,10 @@
 -- are voided (FS-NCC9J R3, R14). The reservation guarantees the place, so no count is checked.
 --
 -- KEYS[1] the invite's record, KEYS[2] the accepter's pointer
--- ARGV: invite id, accepter id, accepter name, accepter class, now, party TTL
+-- ARGV: invite id, accepter id, accepter name, accepter class, accepter choices, now, party TTL
 
-local iid, accepter, name, class = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
-local now, party_ttl = ARGV[5], ARGV[6]
+local iid, accepter, name, class, choices = ARGV[1], ARGV[2], ARGV[3], ARGV[4], ARGV[5]
+local now, party_ttl = ARGV[6], ARGV[7]
 
 local inv = redis.call('HMGET', invite_key(iid), 'party_id', 'target_id', 'expires_at')
 -- an invite answers only to its own target
@@ -37,7 +37,7 @@ end
 redis.call('DEL', player_invites_key(accepter))
 
 local members = members_of(pid)
-members[#members + 1] = {player_id = accepter, name = name, class = class, joined_at = now}
+members[#members + 1] = new_member(accepter, name, class, choices, now)
 redis.call('HSET', party_key(pid), 'members', cjson.encode(members))
 redis.call('SET', pointer_key(accepter), pid)
 seen(pid, accepter, now)

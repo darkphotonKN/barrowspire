@@ -170,8 +170,9 @@ func (r *partyRegistry) presentHere() map[uuid.UUID]types.WorldType {
 }
 
 // updateMessage is n as a party_update: the party as it stands, each member with the pod holding
-// them and the world they stand in, each open invite as a reserved slot, why, and whom it is
-// about. size is the cap, not the count. FS-NCC9J R21; FS-R82NV R21, R32.
+// them and the world they stand in and their character's creation choices, each open invite as a reserved
+// slot, why, and whom it is about. size is the cap, not the count. FS-NCC9J R21; FS-R82NV R21,
+// R32; FS-KHVYR §E R23.
 func (r *partyRegistry) updateMessage(n partyUpdate, here map[uuid.UUID]types.WorldType, where map[uuid.UUID]partypresence.Found) types.Message {
 	members := make([]map[string]interface{}, 0, len(n.party.Members))
 	reserved := make([]map[string]interface{}, 0, len(n.party.Reserved))
@@ -183,7 +184,7 @@ func (r *partyRegistry) updateMessage(n partyUpdate, here map[uuid.UUID]types.Wo
 			} else if found, present := where[m.PlayerID]; present {
 				podID, world = found.PodID, found.World
 			}
-			members = append(members, map[string]interface{}{
+			entry := map[string]interface{}{
 				"player_id": m.PlayerID.String(),
 				"name":      m.Name,
 				"class":     m.Class,
@@ -192,7 +193,13 @@ func (r *partyRegistry) updateMessage(n partyUpdate, here map[uuid.UUID]types.Wo
 				"pod_id":    podID,
 				// false once their record has gone about 30 s unrefreshed (R17)
 				"online": !m.Away,
-			})
+			}
+			// race, gender and appearance as PublicPlayerState sends them, none of the three
+			// without a race: picks of 0/0/0 are real (FS-KHVYR §E R23). No race bonus (R24)
+			if m.Race != "" {
+				entry["race"], entry["gender"], entry["appearance"] = m.Race, m.Gender, m.Appearance
+			}
+			members = append(members, entry)
 		}
 		for _, res := range r.cache.openReservations(n.party) {
 			reserved = append(reserved, map[string]interface{}{

@@ -2,11 +2,14 @@ package partystore_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/partystore"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/testutil"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1037,4 +1040,176 @@ func TestPeek_ReadsThePartyAndKeepsNothing(t *testing.T) {
 	_, in, err = store.Peek(ctx, uuid.New())
 	require.NoError(t, err)
 	assert.False(t, in, "a player in no party")
+}
+
+// FS-KHVYR §E R23–R24, for FS-4X983 R32: a member's record carries the race, gender and
+// appearance of the character they joined with, written by the member's own pod as they join, so
+// every pod can show them; none of the three for a character with no race, and never the race
+// bonus.
+
+// orc is an Orc female with picks 2/3/2; human a Human male with picks 0/0/0, which are real picks.
+func orc(name string) partystore.Joiner {
+	j := joiner(name)
+	j.Race, j.Gender, j.Appearance = "orc", "female", types.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}
+	return j
+}
+
+func human(name string) partystore.Joiner {
+	j := joiner(name)
+	j.Race, j.Gender = "human", "male"
+	return j
+}
+
+// choicesOf is a member's race, gender and appearance as the party holds them.
+type choicesOf struct {
+	Race       string
+	Gender     string
+	Appearance types.Appearance
+}
+
+func choicesIn(p partystore.Party) map[string]choicesOf {
+	out := make(map[string]choicesOf, len(p.Members))
+	for _, m := range p.Members {
+		out[m.Name] = choicesOf{m.Race, m.Gender, m.Appearance}
+	}
+	return out
+}
+
+var wantChoices = map[string]choicesOf{
+	"Grusha": {"orc", "female", types.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}},
+	"Aldric": {"human", "male", types.Appearance{}},
+	"Wren":   {},
+}
+
+// Every way into a party stores the joiner's race, gender and appearance on their record (create,
+// the invite that creates a party, accept, a matched create), and they read back on every member,
+// through a refresh that rewrites the records too. A joiner with no race reads back with none,
+// as a record written before this change does: its form is the same.
+func TestMembers_RaceGenderAppearance_KeptFromEveryJoin(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name string
+		form func(t *testing.T, store *partystore.Redis, grusha, aldric, wren partystore.Joiner) uuid.UUID
+	}{
+		{"create, then accepts", func(t *testing.T, store *partystore.Redis, grusha, aldric, wren partystore.Joiner) uuid.UUID {
+			partyID := uuid.New()
+			_, err := store.Create(ctx, partyID, grusha, sentAt)
+			require.NoError(t, err)
+			for _, j := range []partystore.Joiner{aldric, wren} {
+				inv := inviteArgs(grusha, j, 3, sentAt)
+				res, err := store.Invite(ctx, inv)
+				require.NoError(t, err)
+				require.Empty(t, res.Refusal)
+				require.Empty(t, accept(t, store, inv, j, sentAt).Refusal)
+			}
+			return partyID
+		}},
+		{"the invite that creates the party, then accepts", func(t *testing.T, store *partystore.Redis, grusha, aldric, wren partystore.Joiner) uuid.UUID {
+			first := invite(t, store, grusha, aldric, 3, sentAt)
+			accept(t, store, first, aldric, sentAt)
+			accept(t, store, invite(t, store, grusha, wren, 3, sentAt), wren, sentAt)
+			return first.NewPartyID
+		}},
+		{"a raceless leader's invite, then accepts", func(t *testing.T, store *partystore.Redis, grusha, aldric, wren partystore.Joiner) uuid.UUID {
+			first := invite(t, store, wren, grusha, 3, sentAt)
+			accept(t, store, first, grusha, sentAt)
+			accept(t, store, invite(t, store, wren, aldric, 3, sentAt), aldric, sentAt)
+			return first.NewPartyID
+		}},
+		{"a matched create", func(t *testing.T, store *partystore.Redis, grusha, aldric, wren partystore.Joiner) uuid.UUID {
+			args := matchedArgs(3, aldric, wren, grusha)
+			res, err := store.CreateMatched(ctx, args)
+			require.NoError(t, err)
+			require.Empty(t, res.Refusal)
+			assert.Equal(t, wantChoices, choicesIn(res.Party), "the matched create's own reply")
+			return args.PartyID
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client, _ := testutil.NewRedis(t)
+			store := partystore.NewRedis(client)
+			grusha, aldric, wren := orc("Grusha"), human("Aldric"), joiner("Wren")
+
+			partyID := tt.form(t, store, grusha, aldric, wren)
+
+			read, err := store.PartyOf(ctx, wren.PlayerID, sentAt)
+			require.NoError(t, err)
+			require.Len(t, read.Party.Members, 3)
+			assert.Equal(t, wantChoices, choicesIn(read.Party))
+			// a refresh that marks members away rewrites every record, and keeps the choices
+			refreshed, err := store.RefreshAll(ctx, []uuid.UUID{partyID}, []uuid.UUID{wren.PlayerID}, sentAt.Add(partystore.AwayAfter+time.Second))
+			require.NoError(t, err)
+			require.Len(t, refreshed.Parties, 1)
+			require.True(t, refreshed.Swept[partyID].Changed(), "the records were rewritten")
+			assert.Equal(t, wantChoices, choicesIn(refreshed.Parties[0]))
+		})
+	}
+}
+
+// A member's form between pods carries race, gender and appearance only with a race: a raceless
+// member's has none of the three keys, and no member's has a race bonus. A raced member with
+// picks of 0/0/0 has no appearance key, and reads back with picks of 0/0/0. It reads back the same.
+func TestMember_JSON_ChoicesOnlyWithARace(t *testing.T) {
+	client, _ := testutil.NewRedis(t)
+	store := partystore.NewRedis(client)
+	grusha, aldric, wren := orc("Grusha"), human("Aldric"), joiner("Wren")
+	inv := invite(t, store, grusha, aldric, 3, sentAt)
+	accept(t, store, inv, aldric, sentAt)
+	p := accept(t, store, invite(t, store, grusha, wren, 3, sentAt), wren, sentAt).Party
+
+	raw, err := json.Marshal(p)
+	require.NoError(t, err)
+	var form struct {
+		Members []map[string]any `json:"members"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &form))
+	require.Len(t, form.Members, 3)
+	assert.Equal(t, "orc", form.Members[0]["race"])
+	assert.Equal(t, "female", form.Members[0]["gender"])
+	assert.Equal(t, map[string]any{"hairstyle": 2.0, "hair_colour": 3.0, "skin_shade": 2.0}, form.Members[0]["appearance"])
+	assert.Equal(t, "human", form.Members[1]["race"])
+	assert.Equal(t, "male", form.Members[1]["gender"])
+	assert.NotContains(t, form.Members[1], "appearance", "picks of 0/0/0 are left off between pods")
+	for _, key := range []string{"race", "gender", "appearance"} {
+		assert.NotContains(t, form.Members[2], key, "a raceless member has no %s", key)
+	}
+	for _, m := range form.Members {
+		assert.NotContains(t, m, "race_bonus")
+	}
+
+	var back partystore.Party
+	require.NoError(t, json.Unmarshal(raw, &back))
+	assert.Equal(t, p, back)
+	assert.Equal(t, choicesOf{"human", "male", types.Appearance{}}, choicesIn(back)["Aldric"], "a raced 0/0/0 reads back as 0/0/0")
+}
+
+// A party written before members carried race, gender and appearance reads as before: its member
+// raceless. A member who joins it afterwards carries their own choices (FS-KHVYR §E R23).
+func TestMembers_RecordFromBeforeChoices_ReadsAndTakesAJoiner(t *testing.T) {
+	ctx := context.Background()
+	client, mr := testutil.NewRedis(t)
+	store := partystore.NewRedis(client)
+	wren, grusha := joiner("Wren"), orc("Grusha")
+	partyID := uuid.New()
+	_, err := store.Create(ctx, partyID, wren, sentAt)
+	require.NoError(t, err)
+	// the members field as it was written before this change: no race, gender or appearance
+	old := fmt.Sprintf(`[{"player_id":%q,"name":"Wren","class":"warrior","joined_at":"%d"}]`,
+		wren.PlayerID.String(), sentAt.UnixMilli())
+	mr.HSet("{party}:p:"+partyID.String(), "members", old)
+
+	read, err := store.PartyOf(ctx, wren.PlayerID, sentAt)
+	require.NoError(t, err)
+	require.Len(t, read.Party.Members, 1)
+	assert.Equal(t, map[string]choicesOf{"Wren": {}}, choicesIn(read.Party))
+
+	require.Empty(t, accept(t, store, invite(t, store, wren, grusha, 3, sentAt), grusha, sentAt).Refusal)
+
+	read, err = store.PartyOf(ctx, wren.PlayerID, sentAt)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]choicesOf{
+		"Wren":   {},
+		"Grusha": {"orc", "female", types.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}},
+	}, choicesIn(read.Party))
 }

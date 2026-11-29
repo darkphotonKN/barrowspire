@@ -725,3 +725,38 @@ func TestPartyAccept_CrossPod_VoidsAnInviteFromAnotherPod(t *testing.T) {
 		}
 	}
 }
+
+// A party across two pods: each member's record is written by their own pod as they join, and
+// every update, built on whichever pod made the change and told to the other in a party_update
+// letter, lists each member in their own race, gender and appearance, the raceless member with
+// none of the three (FS-KHVYR §E R23; FS-4X983 R32; FS-NCC9J R5, R21).
+func TestPartyUpdate_CrossPod_EachMemberWithTheirOwnChoices(t *testing.T) {
+	a, b, mini := twoPartyPodsSized(t, 3)
+	_, grushaConn, grushaInbox := seatedThereAs(t, a, mini, "Grusha", orcFemale)
+	aldric, aldricConn, aldricInbox := seatedThereAs(t, b, mini, "Aldric", humanMale)
+	wren, wrenConn, wrenInbox := seatedThere(t, a, mini, "Wren")
+
+	// Aldric accepts on pod B: Grusha, on pod A, is told by B's letter, Grusha's choices read from Redis
+	inviteID := a.invited(t, grushaConn, "Aldric", aldricInbox)
+	sendParty(b.server, aldricConn, partyAcceptAction, map[string]interface{}{"invite_id": inviteID})
+	assertChoices(t, awaitUpdate(t, aldricInbox, "joined", aldric.ID, "Aldric"), "Aldric, on pod B")
+	assertChoices(t, awaitUpdate(t, grushaInbox, "joined", aldric.ID, "Grusha"), "Grusha, on pod A, by letter")
+
+	// Wren accepts on pod A: Aldric, on pod B, is told by A's letter, his choices read from Redis
+	inviteID = a.invited(t, grushaConn, "Wren", wrenInbox)
+	sendParty(a.server, wrenConn, partyAcceptAction, map[string]interface{}{"invite_id": inviteID})
+	for who, inbox := range map[string]*startSoloInbox{"Grusha, on pod A": grushaInbox, "Wren, on pod A": wrenInbox, "Aldric, on pod B, by letter": aldricInbox} {
+		update := awaitUpdate(t, inbox, "joined", wren.ID, who)
+		require.Len(t, membersOnTheWire(t, update), 3, who)
+		assertChoices(t, update, who)
+	}
+}
+
+// seatedThereAs is seatedThere, the character dressed as connectedAs does.
+func seatedThereAs(t *testing.T, pod *partyPod, mini *miniredis.Miniredis, name string, dress func(*types.CharacterInPlay)) (*types.Player, *websocket.Conn, *startSoloInbox) {
+	t.Helper()
+	player, conn, inbox := pod.seatedAs(t, name, dress, pod.hub, 600, 600)
+	pod.tick()
+	awaitPresence(t, mini, name, pod.podID)
+	return player, conn, inbox
+}

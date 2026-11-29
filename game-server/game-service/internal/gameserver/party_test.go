@@ -2,6 +2,7 @@ package gameserver
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -1319,5 +1320,90 @@ func stopWorlds(server *Server) {
 	server.mu.RUnlock()
 	for _, world := range worlds {
 		world.Shutdown()
+	}
+}
+
+// FS-KHVYR §E R23–R24, for FS-4X983 R32–R33: each member entry carries the race, gender and
+// appearance of the character the member joined with, so party busts draw them with their own
+// choices; none of the three without a race, and never the race bonus.
+
+// orcFemale is an Orc female with picks 2/3/2 and a race bonus, which never reaches the party.
+func orcFemale(c *types.CharacterInPlay) {
+	c.Race, c.Gender = "orc", "female"
+	c.Appearance = types.Appearance{Hairstyle: 2, HairColour: 3, SkinShade: 2}
+	c.RaceBonus = types.RaceBonus{Strength: 2, Vitality: 1}
+}
+
+// humanMale is a Human male with picks 0/0/0: real picks, sent as zeros.
+func humanMale(c *types.CharacterInPlay) {
+	c.Race, c.Gender = "human", "male"
+	c.RaceBonus = types.RaceBonus{Intelligence: 1}
+}
+
+// choicesOnTheWire are the members' race, gender and appearance keys as the client reads them, by
+// name: nil for a member who must send none of the three.
+var choicesOnTheWire = map[string]map[string]interface{}{
+	"Grusha": {"race": "orc", "gender": "female", "appearance": map[string]interface{}{"hairstyle": 2.0, "hair_colour": 3.0, "skin_shade": 2.0}},
+	"Aldric": {"race": "human", "gender": "male", "appearance": map[string]interface{}{"hairstyle": 0.0, "hair_colour": 0.0, "skin_shade": 0.0}},
+	"Wren":   nil,
+}
+
+// membersOnTheWire are an update's member entries as the client reads them, by name: the update
+// encoded as JSON, whichever pod built it.
+func membersOnTheWire(t *testing.T, update types.Message) map[string]map[string]interface{} {
+	t.Helper()
+	raw, err := json.Marshal(update.Payload["members"])
+	require.NoError(t, err)
+	var members []map[string]interface{}
+	require.NoError(t, json.Unmarshal(raw, &members))
+	out := make(map[string]map[string]interface{}, len(members))
+	for _, m := range members {
+		name, _ := m["name"].(string)
+		out[name] = m
+	}
+	return out
+}
+
+// assertChoices checks every member entry of update against choicesOnTheWire: the three keys as
+// wanted, or none of them at all (never null, empty or zero), and no race bonus on anyone.
+func assertChoices(t *testing.T, update types.Message, who string) {
+	t.Helper()
+	members := membersOnTheWire(t, update)
+	require.NotEmpty(t, members, who)
+	for name, m := range members {
+		want, known := choicesOnTheWire[name]
+		require.True(t, known, "%s: %s has choices to check", who, name)
+		for _, key := range []string{"race", "gender", "appearance"} {
+			if want == nil {
+				assert.NotContains(t, m, key, "%s: %s's character has no race: no %s", who, name, key)
+				continue
+			}
+			assert.Equal(t, want[key], m[key], "%s: %s's %s", who, name, key)
+		}
+		assert.NotContains(t, m, "race_bonus", "%s: %s", who, name)
+		for _, key := range []string{"player_id", "name", "class", "joined_at", "where", "pod_id", "online"} {
+			assert.Contains(t, m, key, "%s: %s still lists %s", who, name, key)
+		}
+	}
+}
+
+// An Orc female (2/3/2) leads a Human male (0/0/0) and a member whose character has no race, all
+// on one pod: every member's update lists each with the race, gender and appearance of the
+// character they joined with, the Human's appearance as zeros, the raceless member with none of
+// the three keys, and nobody's race bonus.
+func TestPartyUpdate_SamePod_EachMemberWithTheirOwnChoices(t *testing.T) {
+	rig := newPartyRig(t, WithPartySize(3))
+	_, grushaConn, grushaInbox := rig.seatedAs(t, "Grusha", orcFemale, rig.hub, 600, 600)
+	_, aldricConn, aldricInbox := rig.seatedAs(t, "Aldric", humanMale, rig.hub, 600, 600)
+	wren, wrenConn, wrenInbox := rig.inHub(t, "Wren")
+	rig.partied(t, grushaConn, grushaInbox, "Aldric", aldricConn, aldricInbox)
+
+	inviteID := rig.invited(t, grushaConn, "Wren", wrenInbox)
+	sendParty(rig.server, wrenConn, partyAcceptAction, map[string]interface{}{"invite_id": inviteID})
+
+	for who, inbox := range map[string]*startSoloInbox{"Grusha": grushaInbox, "Aldric": aldricInbox, "Wren": wrenInbox} {
+		update := awaitUpdate(t, inbox, "joined", wren.ID, who)
+		require.Len(t, membersOnTheWire(t, update), 3, who)
+		assertChoices(t, update, who)
 	}
 }

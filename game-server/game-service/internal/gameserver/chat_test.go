@@ -63,10 +63,20 @@ func newChatRig(t *testing.T) *chatRig {
 // but in no world, and listens on the connection.
 func (r *chatRig) connected(t *testing.T, name string) (*types.Player, *websocket.Conn, *startSoloInbox) {
 	t.Helper()
+	return r.connectedAs(t, name, nil)
+}
+
+// connectedAs is connected, with dress, if set, applied to the character first: its race, gender
+// and appearance, say.
+func (r *chatRig) connectedAs(t *testing.T, name string, dress func(*types.CharacterInPlay)) (*types.Player, *websocket.Conn, *startSoloInbox) {
+	t.Helper()
 
 	conn := &websocket.Conn{}
 	player := &types.Player{ID: uuid.New(), Username: name + "-account"}
 	player.Character = r.characters.give(player.ID, "warrior", name, 3, 900)
+	if dress != nil {
+		dress(&player.Character)
+	}
 	registerTestConn(r.server, conn, player)
 
 	return player, conn, startSoloListen(t, r.server, conn)
@@ -75,8 +85,14 @@ func (r *chatRig) connected(t *testing.T, name string) (*types.Player, *websocke
 // seated registers a member and seats them in world at (x, y).
 func (r *chatRig) seated(t *testing.T, name string, world *game.Session, x, y float64) (*types.Player, *websocket.Conn, *startSoloInbox) {
 	t.Helper()
+	return r.seatedAs(t, name, nil, world, x, y)
+}
 
-	player, conn, inbox := r.connected(t, name)
+// seatedAs is seated, the character dressed as connectedAs does.
+func (r *chatRig) seatedAs(t *testing.T, name string, dress func(*types.CharacterInPlay), world *game.Session, x, y float64) (*types.Player, *websocket.Conn, *startSoloInbox) {
+	t.Helper()
+
+	player, conn, inbox := r.connectedAs(t, name, dress)
 	world.AddPlayerAt(player.ID, player.Character, "", x, y)
 	r.server.setCurrentWorld(player, world.ID)
 

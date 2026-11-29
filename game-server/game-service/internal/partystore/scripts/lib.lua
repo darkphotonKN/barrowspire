@@ -15,6 +15,18 @@ local function player_invites_key(player) return P .. 'pl:' .. player .. ':invit
 local function seen_key(pid) return P .. 'p:' .. pid .. ':seen' end
 
 local function reply(t) return cjson.encode(t) end
+
+-- a member's record as they join: who they are, and the race, gender and appearance of their
+-- character, a JSON object their own pod passed as choices, '' for a character with no race, who
+-- carries none of the three (FS-KHVYR §E R23)
+local function new_member(player, name, class, choices, now)
+	local m = {player_id = player, name = name, class = class, joined_at = now}
+	if choices ~= '' then
+		local c = cjson.decode(choices)
+		m.race, m.gender, m.appearance = c.race, c.gender, c.appearance
+	end
+	return m
+end
 local function refuse(code) return reply({code = code}) end
 
 -- the party a player's pointer names, while that party still exists
