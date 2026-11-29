@@ -5,22 +5,22 @@
 -- match is cancelled. Nobody is ever moved out of another party.
 --
 -- KEYS: each matched player's pointer, in the order given
--- ARGV: new party id, now, party TTL, size, then id, name, class for each matched player
+-- ARGV: new party id, now, party TTL, size, then id, name, class, choices for each matched player
 
 local pid, now, party_ttl, size = ARGV[1], ARGV[2], ARGV[3], tonumber(ARGV[4])
 
 local in_party = {}
-for i = 5, #ARGV, 3 do
+for i = 5, #ARGV, 4 do
 	if party_of(ARGV[i]) then in_party[#in_party + 1] = ARGV[i] end
 end
 if #in_party > 0 then return reply({code = 'already_in_party', in_party = in_party}) end
 
 local members, no_room = {}, {}
-for i = 5, #ARGV, 3 do
+for i = 5, #ARGV, 4 do
 	if #members >= size then
 		no_room[#no_room + 1] = ARGV[i]
 	else
-		members[#members + 1] = {player_id = ARGV[i], name = ARGV[i + 1], class = ARGV[i + 2], joined_at = now}
+		members[#members + 1] = new_member(ARGV[i], ARGV[i + 1], ARGV[i + 2], ARGV[i + 3], now)
 	end
 end
 

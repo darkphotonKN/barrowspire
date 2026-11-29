@@ -80,6 +80,9 @@ not code or file paths. Marked ✅ DONE vs ⏳ PLANNED.
 
 - [x] Character level and experience read → FS-BDA7X
 - [ ] Specialization in the character read → FS-E1ZDG
+- [x] Create, list, read and delete characters → FS-none
+- [ ] Race catalogue read → FS-KHVYR
+- [ ] Race, gender and appearance on character create and read → FS-KHVYR
 
 ### Chat
 

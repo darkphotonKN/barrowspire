@@ -149,3 +149,5 @@ All measures are in rig height fractions (H); `[_, hy, hz] = jointAt(rig, "head"
 - Round 3, nose only, on B2: separate smooth parts (a "doll" nose with a hard edge), grown from the head surface (natural, but caught the light pale and needed a 160×120 head mesh), grown plus a painted contact shade (most natural). The owner kept the round-2 cone, lowered.
 - Skin: keeping the face darker, or deciding the lift only by eye, were rejected for a measured lift confirmed by eye (R13).
 - Brows: one neutral dark for everyone (as in the harness) was rejected for brows from the hair (R10).
+
+## Change: Erfanthan red irises → FS-4X983

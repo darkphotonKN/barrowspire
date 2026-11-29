@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
 import { RESIDENT_ART_PAGES, artLoaderStandin, shippedManifest } from "./artLoader.standin";
 import { evictGroups } from "./evict";
-import { atlasTextureKey } from "./library";
+import { atlasTextureKey, maskTextureKey } from "./library";
 import { onDemandArt, preloadArt, registerArt, type ArtScene } from "./phaser";
 import { RESIDENT_ART, SCENE_ART, fieldArt, type SceneGroups } from "./sceneArt";
 
@@ -63,7 +63,8 @@ describe("eviction once the next scene has loaded (FS-C4JWH §C, ADR-0059)", () 
 
   it("should take every animation on an evicted page with it, and keep those on the pages kept", () => {
     const art = after(SCENE_ART.BarrowspireScene);
-    const knight = sheetAnims("char_knight_base");
+    // the knight's layered body, resident (his whole figure is on demand, FS-4X983 E5)
+    const knight = sheetAnims("char_knight_base_m");
     const run = [
       "creature_ghoul_base",
       "creature_troll_base",
@@ -152,6 +153,24 @@ describe("eviction once the next scene has loaded (FS-C4JWH §C, ADR-0059)", () 
     expect(art.textures.removed).toEqual([]);
     const seen = enter(art, fieldArt("forlorn_forest"));
     expect(seen.textures).toEqual(artKeys([...resident, ...pages("fodder-0", "fodder-1")]));
+  });
+
+  it("should free a page's recolour mask with it, and leave no mask past its page (FS-4X983 R18)", () => {
+    const masked = structuredClone(manifest);
+    masked.atlases["folk-0"].mask = { image: "folk-0_mask.png", sha256: "c".repeat(64) };
+    const art = artLoaderStandin({
+      manifest: masked,
+      cachedManifest: true,
+      textures: [...resident, maskTextureKey("mercenary-1"), ...pages("folk-0"), maskTextureKey("folk-0")],
+    });
+    registerArt(art.scene as unknown as ArtScene, SCENE_ART.HubScene, { warn: vi.fn() });
+
+    const seen = enter(art, RESIDENT_ART);
+
+    expect(seen.textures).toEqual(artKeys(resident));
+    expect(art.textures.exists(maskTextureKey("folk-0"))).toBe(false);
+    // a resident page's mask stays with its page
+    expect(art.textures.exists(maskTextureKey("mercenary-1"))).toBe(true);
   });
 
   it("should evict nothing, and throw nothing, when the manifest never loaded", () => {
@@ -283,8 +302,8 @@ describe("the loading bar, paced (FS-C4JWH §D R17, Amendment A1)", () => {
     vi.advanceTimersByTime(300);
     art.finish();
 
-    // eight pages: the creatures' five and the boss's three
-    expect(bar.progress.map((p) => Math.round(p * 100) / 100)).toEqual([0, 0.13, 0.25, 0.38, 0.5, 0.63, 0.75, 0.88, 1]);
+    // nine pages: the creatures' five, the boss's three and the stand-ins' whole figure (FS-4X983 E5)
+    expect(bar.progress.map((p) => Math.round(p * 100) / 100)).toEqual([0, 0.11, 0.22, 0.33, 0.44, 0.56, 0.67, 0.78, 0.89, 1]);
   });
 
   it("should show no bar when the scene queued nothing", () => {
@@ -460,7 +479,7 @@ describe("downloads a stopped scene left in flight (FS-C4JWH Edge States: a worl
     art.finish();
 
     expect(artKeys(art.textures.getTextureKeys())).toEqual(
-      artKeys([...resident, ...pages("creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "boss-0", "boss-1", "boss-2")]),
+      artKeys([...resident, ...pages("creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "boss-0", "boss-1", "boss-2", "mercenary-0")]),
     );
     expect(art.consoleErrors).toEqual([]);
   });
@@ -489,7 +508,7 @@ describe("downloads a stopped scene left in flight (FS-C4JWH Edge States: a worl
 
     art.landStrays();
 
-    expect(seen.textures).toEqual(artKeys([...resident, ...pages("creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "boss-0", "boss-1", "boss-2")]));
+    expect(seen.textures).toEqual(artKeys([...resident, ...pages("creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "boss-0", "boss-1", "boss-2", "mercenary-0")]));
     expect(art.consoleErrors).toEqual([]);
   });
 });
@@ -527,6 +546,40 @@ describe("the on-demand group is evicted as any scene-scoped one (FS-VHGE7 §F R
     enter(art, SCENE_ART.HubScene);
     enter(art, SCENE_ART.BarrowspireScene);
     for (const key of blood) expect(art.textures.exists(key)).toBe(false);
+  });
+});
+
+// FS-4X983 R29: a head group fetched in a world goes with the next scene's completed preload, unless
+// that scene holds it (the player's own, R28)
+describe("a head group is evicted as any on-demand one (FS-4X983 R29)", () => {
+  const GROUP = "head_mercenary_base_m_orc";
+  const head = pages(...groupPages(GROUP));
+  /** A hub that has met an orc mercenary in his dreads: his head group fetched, its mask twin in. */
+  const hubWithHead = () => {
+    const art = after(SCENE_ART.HubScene, groupPages(GROUP).map(maskTextureKey));
+    const library = registerArt(art.scene as unknown as ArtScene, SCENE_ART.HubScene, { warn: vi.fn() });
+    onDemandArt(art.scene as unknown as Phaser.Scene, library).fetch(GROUP, vi.fn());
+    return art;
+  };
+
+  it("should free its pages, their masks and its animations with the next scene's completed preload", () => {
+    const art = hubWithHead();
+    expect(head.length).toBeGreaterThan(0);
+    for (const key of head) expect(art.textures.exists(key)).toBe(true);
+    expect(art.anims.list.has("head_mercenary_base_m_orc_dreads/idle/0")).toBe(true);
+
+    enter(art, SCENE_ART.BarrowspireScene);
+
+    for (const key of head) expect(art.textures.exists(key)).toBe(false);
+    for (const atlas of groupPages(GROUP)) expect(art.textures.exists(maskTextureKey(atlas))).toBe(false);
+    for (const key of sheetAnims("head_mercenary_base_m_orc_dreads")) expect(art.anims.list.has(key)).toBe(false);
+  });
+
+  it("should keep it for a next scene whose set holds it", () => {
+    const art = hubWithHead();
+    enter(art, [...SCENE_ART.BarrowspireScene, GROUP]);
+    for (const key of head) expect(art.textures.exists(key)).toBe(true);
+    expect(art.anims.list.has("head_mercenary_base_m_orc_dreads/idle/0")).toBe(true);
   });
 });
 

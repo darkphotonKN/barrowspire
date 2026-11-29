@@ -5,12 +5,13 @@ import type Phaser from "phaser";
 import { CLASS_LORE, type ClassKey } from "@/data/classLore";
 import { characterSheet } from "./animationSelect";
 import { ArtLibrary, PLACEHOLDER_TEXTURE } from "./library";
-import { directionIndex, type ArtAnimation, type ArtManifest } from "./manifest";
+import { MASK_ENCODING, directionIndex, type ArtAnimation, type ArtManifest } from "./manifest";
 import {
   MAX_MENU_SCALE,
   MENU_FACING,
   MIN_MENU_SCALE,
   MenuFigure,
+  withShownHeads,
 } from "./menuFigure";
 
 const quiet = { warn: () => {} };
@@ -40,7 +41,19 @@ const sheet = (atlas: string) => ({
   licence: "Barrowspire-original",
 });
 
-function library({ trimmedArcher = false, mercenaryAt1p5 = false } = {}): ArtLibrary {
+/** The page the fixture's on-demand head sits on: the human mercenary's head group (FS-4X983 R26). */
+const HEAD_PAGE = "head_mercenary_base_m_human-0";
+
+/** The page the fixture's knight preview sits on: his preview group (FS-4X983 R34). */
+const PREVIEW_PAGE = "knight_preview-0";
+
+/** A clip drawn in the `se` facing alone, every other facing's frames held out (`empty`), as the preview's attack is. */
+const seOnly = (anim: ArtAnimation): ArtAnimation => ({
+  ...anim,
+  frames: anim.frames.map((frames, d) => (d === directionIndex("se") ? frames : frames.map((f) => ({ ...f, empty: true as const })))),
+});
+
+function library({ trimmedArcher = false, mercenaryAt1p5 = false, layered = false, headsOut = false, preview = false, previewOut = false } = {}): ArtLibrary {
   const manifest: ArtManifest = {
     version: 1,
     tile: { width: 64, height: 32 },
@@ -85,9 +98,58 @@ function library({ trimmedArcher = false, mercenaryAt1p5 = false } = {}): ArtLib
             },
           }
         : {}),
+      // the mercenary's layered base look (FS-4X983), its head's crown over the body's
+      ...(layered
+        ? {
+            char_mercenary_base: sheet("characters-0"),
+            char_mercenary_base_m: { ...sheet("characters-1"), layer: "body" as const, masked: true as const, crown: 70 },
+            head_mercenary_base_m_human_tied: {
+              ...sheet("characters-1"),
+              layer: "head" as const,
+              body: "char_mercenary_base_m",
+              masked: true as const,
+              crown: 90,
+            },
+            // a hairstyle other than Human's default for him: on his head group
+            head_mercenary_base_m_human_long: {
+              ...sheet(HEAD_PAGE),
+              layer: "head" as const,
+              body: "char_mercenary_base_m",
+              masked: true as const,
+              crown: 90,
+            },
+          }
+        : {}),
+      // the male knight helmed, and his bareheaded preview (idle and attack, the attack se only) on its own group
+      ...(preview
+        ? {
+            char_knight_base_m: { ...sheet("characters-1"), layer: "body" as const, masked: true as const },
+            head_knight_base_m_human: { ...sheet("characters-1"), layer: "head" as const, body: "char_knight_base_m", masked: true as const },
+            char_knight_preview_m: (() => {
+              const { idle, attack } = sheet(PREVIEW_PAGE).animations;
+              return { ...sheet(PREVIEW_PAGE), animations: { idle, attack: seOnly(attack) }, layer: "body" as const, masked: true as const };
+            })(),
+            head_knight_preview_m_human_cropped: (() => {
+              const { idle, attack } = sheet(PREVIEW_PAGE).animations;
+              return { ...sheet(PREVIEW_PAGE), animations: { idle, attack: seOnly(attack) }, layer: "head" as const, body: "char_knight_preview_m", masked: true as const };
+            })(),
+          }
+        : {}),
     },
+    ...(layered || preview ? { masks: MASK_ENCODING } : {}),
   };
-  return new ArtLibrary(manifest, quiet);
+  if (preview) {
+    manifest.atlases["characters-1"].mask = { image: "c1_mask.png", sha256: "c".repeat(64) };
+    manifest.atlases[PREVIEW_PAGE] = { image: `${PREVIEW_PAGE}.png`, width: 2048, height: 2048, sha256: "f".repeat(64), mask: { image: `${PREVIEW_PAGE}_mask.png`, sha256: "9".repeat(64) } };
+  }
+  if (layered) {
+    manifest.atlases["characters-1"].mask = { image: "c1_mask.png", sha256: "c".repeat(64) };
+    manifest.atlases[HEAD_PAGE] = { image: `${HEAD_PAGE}.png`, width: 2048, height: 2048, sha256: "d".repeat(64), mask: { image: `${HEAD_PAGE}_mask.png`, sha256: "e".repeat(64) } };
+  }
+  // the head group not in: the scene did not preload it
+  const out = [...(headsOut ? [HEAD_PAGE] : []), ...(previewOut ? [PREVIEW_PAGE] : [])];
+  const loaded = out.length > 0 ? new Set(Object.keys(manifest.atlases).filter((a) => !out.includes(a))) : undefined;
+  return new ArtLibrary(manifest, quiet, loaded);
 }
 
 /** A scene with just enough surface for a figure: records sprites and update listeners. */
@@ -115,6 +177,18 @@ function fakeScene() {
       },
       x: 0,
       y: 0,
+      visible: true,
+      setVisible(v: boolean) {
+        s.visible = v;
+        return s;
+      },
+      setDepth: () => s,
+      setName: () => s,
+      setRotation: () => s,
+      setFlip: () => s,
+      setAlpha: () => s,
+      setTint: () => s,
+      setTintMode: () => s,
       setTexture(key: string, frame?: string | number) {
         s.texture = key;
         s.frame = frame;
@@ -159,6 +233,11 @@ function fakeScene() {
         children.push(...(Array.isArray(items) ? items : [items]));
         return c;
       },
+      addAt(item: { destroy(): void }, index: number) {
+        children.splice(index, 0, item);
+        return c;
+      },
+      getIndex: (item: { destroy(): void }) => children.indexOf(item),
       setDepth: () => c,
       setPosition: () => c,
       once(event: string, fn: () => void) {
@@ -228,6 +307,19 @@ describe("MenuFigure", () => {
     expect(new Set(sprite.plays.map((p) => p.key))).toEqual(
       new Set(["char_knight_base/idle/1"]),
     );
+  });
+
+  it("turns to a given facing, idle on that facing's frames, and back", () => {
+    const scene = fakeScene();
+    const figure = new MenuFigure(asScene(scene), library(), 0, 0, "warrior");
+    const sprite = scene.sprites[0];
+
+    figure.setFacing("n");
+    scene.frame(0);
+    expect(sprite.plays.at(-1)?.key).toBe(`char_knight_base/idle/${directionIndex("n")}`);
+    figure.setFacing(MENU_FACING);
+    scene.frame(16);
+    expect(sprite.plays.at(-1)?.key).toBe(`char_knight_base/idle/${directionIndex(MENU_FACING)}`);
   });
 
   it("plays the attack once on selection, facing the viewer, then idles again", () => {
@@ -393,6 +485,200 @@ describe("MenuFigure", () => {
     const other = new MenuFigure(asScene(scene), library(), 0, 0, "warrior");
     other.container.destroy();
     expect(scene.listening("update")).toBe(0);
+  });
+});
+
+// FS-4X983 R31, R32: a character's figure in the menus is its layered base look, in its choices
+describe("MenuFigure: a character's layered figure", () => {
+  it("draws the head over the body on the head's own frame, given the character's choices", () => {
+    const scene = fakeScene();
+    new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary", { figure: {} });
+    const [body, head] = scene.sprites;
+    expect(body.frame).toBe(`char_mercenary_base_m/idle/${directionIndex(MENU_FACING)}/0`);
+    expect([head.frame, head.visible]).toEqual([`head_mercenary_base_m_human_tied/idle/${directionIndex(MENU_FACING)}/0`, true]);
+    scene.frame(16);
+    expect(head.visible).toBe(true);
+  });
+
+  it("cuts a portrait's window from both layers alike, over the higher crown", () => {
+    const portrait = { width: 50, height: 60 };
+    const layered = fakeScene();
+    new MenuFigure(asScene(layered), library({ layered: true }), 0, 0, "mercenary", { portrait, figure: {} });
+    const [body, head] = layered.sprites;
+    expect(head.crop).toEqual(body.crop);
+    expect([head.x, head.y]).toEqual([body.x, body.y]);
+    // the knight's crown is 83: the layered figure's window stands 7 px higher, on its head's 90
+    const knight = fakeScene();
+    new MenuFigure(asScene(knight), library({ layered: true }), 0, 0, "warrior", { portrait });
+    expect(body.y - knight.sprites[0].y).toBe(7);
+  });
+
+  it("stays the class's whole figure without the choices (no menu passes none since I-4X983-11)", () => {
+    const scene = fakeScene();
+    new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary");
+    expect(scene.sprites).toHaveLength(1);
+    expect(scene.sprites[0].frame).toBe(`char_mercenary_base/idle/${directionIndex(MENU_FACING)}/0`);
+  });
+
+  it("becomes the layered figure when choices first arrive, made without them", () => {
+    const scene = fakeScene();
+    const figure = new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary");
+    figure.setClass("mercenary", false, {});
+    const [body, head] = scene.sprites;
+    expect(body.frame).toBe(`char_mercenary_base_m/idle/${directionIndex(MENU_FACING)}/0`);
+    expect([head?.frame, head?.visible]).toEqual([`head_mercenary_base_m_human_tied/idle/${directionIndex(MENU_FACING)}/0`, true]);
+  });
+
+  it("re-dresses in another character's choices: a look without a layered bake hides the head", () => {
+    const scene = fakeScene();
+    const figure = new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary", { figure: {} });
+    figure.setClass("mercenary", false, { gender: "female" });
+    const [body, head] = scene.sprites;
+    expect(body.frame).toBe(`char_mercenary_base/idle/${directionIndex(MENU_FACING)}/0`);
+    expect(head.visible).toBe(false);
+  });
+});
+
+describe("MenuFigure: the creator's bareheaded preview (FS-4X983 R34)", () => {
+  const se = directionIndex("se");
+
+  it("draws the male knight on his preview body, hair on, given bareheaded; helmed without it, as the main menu draws him", () => {
+    const bare = fakeScene();
+    new MenuFigure(asScene(bare), library({ preview: true }), 0, 0, "warrior", { figure: {}, bareheaded: true, scale: 1.5 });
+    expect(bare.sprites.map((s) => s.frame)).toEqual([`char_knight_preview_m/idle/${se}/0`, `head_knight_preview_m_human_cropped/idle/${se}/0`]);
+
+    const helmed = fakeScene();
+    new MenuFigure(asScene(helmed), library({ preview: true }), 0, 0, "warrior", { figure: {} });
+    expect(helmed.sprites.map((s) => s.frame)).toEqual([`char_knight_base_m/idle/${se}/0`, `head_knight_base_m_human/idle/${se}/0`]);
+  });
+
+  it("plays the attack in the facing it is drawn in, and idles through a pick in every other", () => {
+    const scene = fakeScene();
+    const figure = new MenuFigure(asScene(scene), library({ preview: true }), 0, 0, "warrior", { figure: {}, bareheaded: true });
+    const [body] = scene.sprites;
+    figure.setFacing("n");
+    figure.flourish();
+    scene.frame(16);
+    expect(body.plays.at(-1)?.key).toBe(`char_knight_preview_m/idle/${directionIndex("n")}`);
+    figure.setFacing("se");
+    scene.frame(32);
+    expect(body.plays.at(-1)?.key).toBe(`char_knight_preview_m/attack/${se}`);
+  });
+
+  it("fetches the preview's group when it is not in, helmed until it lands, then re-dresses bareheaded", () => {
+    const scene = fakeScene();
+    const art = library({ preview: true, previewOut: true });
+    const flights: (() => void)[] = [];
+    const asked: string[] = [];
+    const fetch = { fetch: (group: string, landed: () => void) => void (asked.push(group), flights.push(landed)) };
+    new MenuFigure(asScene(scene), art, 0, 0, "warrior", { figure: {}, bareheaded: true, fetch });
+    const [body, head] = scene.sprites;
+    expect([body.frame, head.frame]).toEqual([`char_knight_base_m/idle/${se}/0`, `head_knight_base_m_human/idle/${se}/0`]);
+    expect(asked).toEqual(["knight_preview"]);
+
+    art.admit([PREVIEW_PAGE]);
+    flights.forEach((landed) => landed());
+
+    expect([body.frame, head.frame]).toEqual([`char_knight_preview_m/idle/${se}/0`, `head_knight_preview_m_human_cropped/idle/${se}/0`]);
+  });
+});
+
+describe("MenuFigure: a head on demand (FS-4X983 R26-R28)", () => {
+  const long = { race: "human", gender: "male", appearance: { hairstyle: 2 } };
+  const facing = directionIndex(MENU_FACING);
+
+  /**
+   * The scene's on-demand art, its downloads held until `land`, with `onDemandArt`'s own semantics: a
+   * group is fetched once a scene, and a later ask while it downloads is dropped, so only the first
+   * asker's `landed` answers it.
+   */
+  function demand(art: ArtLibrary) {
+    const flight = new Map<string, () => void>();
+    const asked: string[] = [];
+    return {
+      asked,
+      fetch: (group: string, landed: () => void) => {
+        asked.push(group);
+        if (!flight.has(group)) flight.set(group, landed);
+      },
+      land: () => {
+        art.admit([HEAD_PAGE]);
+        const landing = [...flight.values()];
+        flight.clear();
+        for (const landed of landing) landed();
+      },
+    };
+  }
+
+  it("draws the race's default head until the head group lands, then re-dresses in the character's own", () => {
+    const scene = fakeScene();
+    const art = library({ layered: true, headsOut: true });
+    const fetch = demand(art);
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch });
+    const [body, head] = scene.sprites;
+    expect(head.frame).toBe(`head_mercenary_base_m_human_tied/idle/${facing}/0`);
+    expect(fetch.asked).toEqual(["head_mercenary_base_m_human"]);
+
+    fetch.land();
+
+    expect(scene.sprites).toEqual([body, head]);
+    expect(head.frame).toBe(`head_mercenary_base_m_human_long/idle/${facing}/0`);
+    expect(body.frame).toBe(`char_mercenary_base_m/idle/${facing}/0`);
+  });
+
+  it("fetches nothing for a head that is in, and leaves a figure destroyed before it lands", () => {
+    const scene = fakeScene();
+    const art = library({ layered: true, headsOut: true });
+    const fetch = demand(art);
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: {}, fetch });
+    expect(fetch.asked).toEqual([]);
+
+    const figure = new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch });
+    figure.destroy();
+    expect(() => fetch.land()).not.toThrow();
+    expect(scene.sprites.at(-1)!.frame).toBe(`head_mercenary_base_m_human_tied/idle/${facing}/0`);
+  });
+
+  it("re-dresses every figure waiting on a group, the roster's portrait and the hero both, on one fetch", () => {
+    const scene = fakeScene();
+    const art = library({ layered: true, headsOut: true });
+    const fetch = demand(art);
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch, portrait: { width: 50, height: 60 } });
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch, scale: 1.5 });
+    const [, portraitHead, , heroHead] = scene.sprites;
+
+    fetch.land();
+
+    expect(portraitHead.frame).toBe(`head_mercenary_base_m_human_long/idle/${facing}/0`);
+    expect(heroHead.frame).toBe(`head_mercenary_base_m_human_long/idle/${facing}/0`);
+  });
+
+  it("re-dresses a card rebuilt while its head downloads, the destroyed one left be", () => {
+    const scene = fakeScene();
+    const art = library({ layered: true, headsOut: true });
+    const fetch = demand(art);
+    const before = new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch, portrait: { width: 50, height: 60 } });
+    const [, oldHead] = scene.sprites;
+    before.destroy();
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch, portrait: { width: 50, height: 60 } });
+    const [, , , rebuiltHead] = scene.sprites;
+
+    fetch.land();
+
+    expect(rebuiltHead.frame).toBe(`head_mercenary_base_m_human_long/idle/${facing}/0`);
+    expect(oldHead.frame).toBe(`head_mercenary_base_m_human_tied/idle/${facing}/0`);
+  });
+
+  it("adds the head groups of the characters a menu shows to its preload set, each once (R28)", () => {
+    const art = library({ layered: true });
+    const shown = [
+      { className: "mercenary", ...long },
+      { className: "Mercenary", ...long },
+      { className: "mercenary", race: "human", gender: "male" as const }, // the default head: on his class's group
+      { className: "warrior", ...long },
+    ];
+    expect(withShownHeads([], shown, art)).toEqual(["head_mercenary_base_m_human"]);
+    expect(withShownHeads(["folk"], [], art)).toEqual(["folk"]);
   });
 });
 

@@ -557,7 +557,13 @@ lit) while the player stands inside.
   emissive: they take the scene's light like the rest of the face, and glowing eyes stay the
   hostile channel. A new human character is built on `head()` and given `face()`
   (`tools/bake/page/characters/anatomy.js`, `face.js`). *(Amended at the owner's pick,
-  2026-11-08.)*
+  2026-11-08.)* Player races keep it: the Human, Orc and Dusk Elf player wears the one shared
+  face, and a race is told by its ears, tusks, hair and skin shade. The Erfanthan is the one
+  second drawing: the shared face with its iris a muted oxblood (`face.js` `faceMaterial({ iris
+  })`), and nothing else changed. That iris is lit like the rest of the face, never emissive and
+  never marker material, so the light-map dims it like any face, and at game scale it stays darker
+  and duller than a hostile's ember-red glow: an Erfanthan never reads as a hostile, and glowing
+  eyes stay the hostile channel. *(Amended at the owner's pick, 2026-11-29, FS-4X983.)*
 - **Enemies:** barrow/undead themes — skeletons, wraiths, revenants — for fodder and brutes;
   a boss may also be an infernal demon the Spire summons. In field worlds only, fodder and
   brutes may also be living animals (the boar first). Dark palette; **glowing eyes as the

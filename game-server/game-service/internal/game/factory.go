@@ -73,6 +73,11 @@ type PlayerConfig struct {
 	PlayerLoadout *components.EquipmentConfig
 	// PassiveRanks is the passive tree ranks the character holds (FS-8RZ51 R31)
 	PassiveRanks passivetree.Ranks
+	// Race, Gender and Appearance are the character's creation choices, for
+	// the broadcast only (FS-KHVYR §E R23)
+	Race       string
+	Gender     string
+	Appearance types.Appearance
 	// LoadoutUnknown is set when the stored loadout could not be read, so
 	// PlayerLoadout is empty for want of it, not because nothing is stored.
 	LoadoutUnknown bool
@@ -85,6 +90,7 @@ func CreatePlayerEntity(em *ecs.EntityManager, config PlayerConfig) *ecs.Entity 
 	player.CharacterID = config.CharacterID
 	player.LoadoutUnknown = config.LoadoutUnknown
 	player.SeatedLevel = config.Level
+	player.Race, player.Gender, player.Appearance = config.Race, config.Gender, config.Appearance
 	entity.AddComponent(player)
 
 	entity.AddComponent(components.NewTransformComponent(config.X, config.Y))

@@ -16,6 +16,7 @@ import {
   animationName,
   atlasTextureKey,
   frameName,
+  maskTextureKey,
   type ArtLogger,
   type FrameQuery,
 } from "./library";
@@ -26,10 +27,12 @@ import {
   type ArtManifest,
 } from "./manifest";
 import { onSceneEnd } from "@/scenes/sceneEnd";
+import { drawAsOne } from "@/render/viewport/layered";
 import { palette } from "@/utils/canvasPalette";
 import { evictGroups, evictOutside } from "./evict";
 import { LOAD_PACE, paceLoad, type Curtain, type PaceClock } from "./loadPace";
 import { atlasGroup, sceneAtlases, type SceneGroups } from "./sceneArt";
+import { drawsRecolour, type RecolourScene } from "./recolour";
 
 export const MANIFEST_KEY = "art:manifest";
 export const DEFAULT_ART_URL = "/art/";
@@ -70,6 +73,8 @@ export interface ArtScene {
     exists(key: string): boolean;
     create(config: Phaser.Types.Animations.Animation): unknown;
   };
+  /** The game's events, where {@link ART_LANDED} is told; absent on a stage that draws alone. */
+  game?: { events: { emit(event: string, ...args: unknown[]): unknown } };
   add: {
     graphics(): {
       fillStyle(color: number, alpha?: number): unknown;
@@ -123,15 +128,12 @@ export function preloadArt(
   const queueAtlases = (data: unknown) => {
     const result = validateManifest(data);
     if (!result.ok) return; // registerArt reports it with the scene's logger
-    const { atlases } = result.manifest;
-    for (const key of sceneAtlases(result.manifest, groups))
-      if (!scene.textures.exists(atlasTextureKey(key))) {
-        scene.load.image(
-          atlasTextureKey(key),
-          `${baseUrl}${atlases[key].image}`,
-        );
-        queued++;
-      }
+    for (const atlas of sceneAtlases(result.manifest, groups))
+      for (const file of atlasFiles(scene, result.manifest, atlas))
+        if (!scene.textures.exists(file.key)) {
+          scene.load.image(file.key, `${baseUrl}${file.image}`);
+          queued++;
+        }
   };
 
   if (scene.cache.json.exists(MANIFEST_KEY)) {
@@ -190,6 +192,17 @@ export function preloadArt(
     if (options.fadeIn) cameraCurtain(scene).fadeIn(LOAD_PACE.worldFade);
   };
   scene.load.once("complete", loaded);
+}
+
+/**
+ * The files of an atlas page: its colour page and, where the recolour draws (`drawsRecolour`: WebGL,
+ * its nodes registered), its mask twin, so the two load in the same load and group (FS-4X983 R18).
+ * On the Canvas renderer no mask is fetched: figures draw at their baked tones.
+ */
+function atlasFiles(scene: RecolourScene, manifest: ArtManifest, atlas: string): { key: string; image: string }[] {
+  const page = manifest.atlases[atlas];
+  const colour = { key: atlasTextureKey(atlas), image: page.image };
+  return page.mask && drawsRecolour(scene) ? [colour, { key: maskTextureKey(atlas), image: page.mask.image }] : [colour];
 }
 
 /** Phaser 4.2.1's `Phaser.Scenes.LOADING` (`scene/const.js`), kept here so this module stays type-only on Phaser. */
@@ -358,7 +371,61 @@ export function registerArt(
       );
   }
   registerFrames(scene, result.manifest, loaded);
+  scene.game?.events.emit(ART_LANDED);
   return new ArtLibrary(result.manifest, logger, loaded);
+}
+
+/**
+ * Told on the game's events when pages became drawable: a scene's art registered (`registerArt`), or
+ * an on-demand group landed, with its name (`onDemandArt`). The UI scene's party busts re-cut on it,
+ * where a member's head has come in (FS-4X983 R33).
+ */
+export const ART_LANDED = "art:landed";
+
+/**
+ * The art as the game's textures hold it at the moment of asking, whichever scene loaded them: a
+ * sheet is served while every page it sits on is a texture with its frames registered, and not once
+ * one has been evicted. For the UI scene's party busts (FS-4X983 R33), which hold no frame past the
+ * cut (`figureBust`), so nothing outside a running scene keeps a scene-scoped page (ADR-0059
+ * Decision 5). Read from the cached manifest, an empty library before it has loaded.
+ */
+export function liveArt(scene: Pick<ArtScene, "cache" | "textures">, logger: ArtLogger = console): Pick<ArtLibrary, "has" | "resolve"> {
+  let library: ArtLibrary | undefined;
+  const now = (sheet: string): ArtLibrary => {
+    if (!library) {
+      const result = validateManifest(scene.cache.json.get(MANIFEST_KEY));
+      if (!result.ok) return ArtLibrary.empty(logger);
+      library = new ArtLibrary(result.manifest, logger, new Set());
+    }
+    const lib = library;
+    const pages = lib.pages(sheet);
+    lib.admit(pages);
+    // its frames are registered with the whole sheet's, so its first one answers for them all;
+    // resolved only once its pages are in, or an unbaked sheet would warn as drawn as the placeholder
+    const framed = (): boolean => {
+      const first = lib.resolve(sheet);
+      return !first.placeholder && scene.textures.get(first.texture).has(String(first.frame));
+    };
+    const drawable =
+      pages.length > 0 && pages.every((page) => scene.textures.exists(atlasTextureKey(page))) && framed();
+    if (!drawable) lib.forget(pages);
+    return lib;
+  };
+  return {
+    has: (sheet) => now(sheet).has(sheet),
+    resolve: (sheet, query) => now(sheet).resolve(sheet, query),
+  };
+}
+
+/**
+ * The manifest as far as a scene's preload can read it: which sheets it lists and the pages they sit
+ * on, from the cache a scene before it filled; an empty library before the manifest has loaded (a
+ * refresh landing mid-boot). For a preload set that depends on the bake: a character's head groups
+ * (FS-4X983 R28).
+ */
+export function cachedArt(scene: { cache: { json: { get(key: string): unknown } } }): ArtLibrary {
+  const result = validateManifest(scene.cache.json.get(MANIFEST_KEY));
+  return result.ok ? new ArtLibrary(result.manifest, console) : ArtLibrary.empty(console);
 }
 
 /**
@@ -428,6 +495,9 @@ export function onDemandArt(
     if (!manifest) return void (entry.state = "failed");
     const pages = Object.keys(manifest.atlases).filter((atlas) => atlasGroup(atlas) === group);
     const absent = () => pages.filter((atlas) => !scene.textures.exists(atlasTextureKey(atlas)));
+    // the pages' files, their masks with them (FS-4X983 R18); a mask that fails leaves its figures as baked
+    const absentFiles = () =>
+      pages.flatMap((atlas) => atlasFiles(scene, manifest, atlas)).filter((file) => !scene.textures.exists(file.key));
 
     const settle = () => {
       if (!entry.wanted) {
@@ -448,17 +518,17 @@ export function onDemandArt(
       registerFrames(scene, manifest, new Set(pages));
       art.admit(pages);
       entry.state = "held";
+      scene.game?.events.emit(ART_LANDED, group);
       entry.landed();
     };
 
-    const toFetch = absent();
+    const toFetch = absentFiles();
     if (toFetch.length === 0) return settle();
 
     const files: LoaderFile[] = [];
     const collect = (_k: string, _t: string, _l: unknown, file: LoaderFile) => void files.push(file);
     scene.load.on("addfile", collect);
-    for (const atlas of toFetch)
-      scene.load.image(atlasTextureKey(atlas), `${baseUrl}${manifest.atlases[atlas].image}`);
+    for (const file of toFetch) scene.load.image(file.key, `${baseUrl}${file.image}`);
     scene.load.off("addfile", collect);
 
     const cancelEnd = onSceneEnd(scene, (end) => {
@@ -601,4 +671,29 @@ export function showArt(
   if (resolved.placeholder) sprite.setTexture(resolved.texture);
   else sprite.setTexture(resolved.texture, resolved.frame);
   sprite.setOrigin(resolved.anchor.x, resolved.anchor.y);
+}
+
+/** Phaser's always-present blank texture: what a head sprite holds before an animator dresses it. */
+const BLANK_TEXTURE = "__DEFAULT";
+
+/**
+ * A layered player figure's head sprite (FS-4X983 R19, R20), stood beside `body`: in `container`, the
+ * body's, directly after it; with none, in the scene's display list, made right after the body (call
+ * it before making anything else), so at the body's depth, which it takes each frame, it sorts
+ * directly over it (Phaser's depth sort is stable) and the two draw as one object whatever sorts
+ * around them (ADR-0105 Decision 4). Destroyed with the body. Named `head`. Hidden until a
+ * `CharacterAnimator` with a head layer dresses it; a whole-figure look keeps it hidden. While it
+ * shows, the two are drawn with one transform on the backing px (`drawAsOne`), so no seam opens
+ * between them at a fractional zoom.
+ */
+export function addHeadSprite(
+  scene: Phaser.Scene,
+  body: Phaser.GameObjects.Sprite,
+  container?: Phaser.GameObjects.Container,
+): Phaser.GameObjects.Sprite {
+  const head = scene.add.sprite(0, 0, BLANK_TEXTURE).setName("head").setVisible(false);
+  if (container) container.addAt(head, container.getIndex(body) + 1);
+  body.once("destroy", () => head.destroy());
+  drawAsOne(scene, body, head);
+  return head;
 }

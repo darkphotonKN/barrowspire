@@ -73,7 +73,31 @@ func toCharacterInPlay(character *pb.Character) (types.CharacterInPlay, error) {
 		Level:        int(character.GetLevel()),
 		Experience:   character.GetExperience(),
 		PassiveRanks: ranksOf(character.GetPassiveRanks()),
+		Race:         character.GetRace(),
+		Gender:       character.GetGender(),
+		Appearance:   appearanceOf(character.GetAppearance()),
+		RaceBonus:    raceBonusOf(character.GetRaceBonus()),
 	}, nil
+}
+
+// appearanceOf is the three picks the service sent; all 0 when it sent none.
+func appearanceOf(picks *pb.Appearance) types.Appearance {
+	return types.Appearance{
+		Hairstyle:  int(picks.GetHairstyle()),
+		HairColour: int(picks.GetHairColour()),
+		SkinShade:  int(picks.GetSkinShade()),
+	}
+}
+
+// raceBonusOf is the race bonus the service sent; all 0, adding nothing, when it
+// sent none (FS-KHVYR R22).
+func raceBonusOf(bonus *pb.Attributes) types.RaceBonus {
+	return types.RaceBonus{
+		Strength:     int(bonus.GetStrength()),
+		Agility:      int(bonus.GetAgility()),
+		Intelligence: int(bonus.GetIntelligence()),
+		Vitality:     int(bonus.GetVitality()),
+	}
 }
 
 // ranksOf is the held ranks the service sent, by node id; never nil.

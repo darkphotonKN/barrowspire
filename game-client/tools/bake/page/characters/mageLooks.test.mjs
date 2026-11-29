@@ -113,7 +113,8 @@ const outOfSkull = (head, v) => Math.hypot((v.x - head.centre.x) / head.half.x, 
 describe("the mage's spec looks in the cast (FS-1J1CB R9, R15)", () => {
   it.each(LOOKS)("bakes %s alone in its own group, at the wizard's 1.5x, trimmed, with every wizard clip", (sheet, r) => {
     expect(r.group).toBe(sheet.replace(/^char_/, ""));
-    expect(CAST.filter((c) => c.group === r.group)).toHaveLength(1);
+    // alone of the whole figures; its layered bodies and default heads join it (FS-4X983 R24, R25)
+    expect(CAST.filter((c) => c.group === r.group && !c.layers)).toHaveLength(1);
     expect(r).toMatchObject({ scale: 1.5, trim: true, module: "mageLooks" });
     expect(Object.keys(r.animations)).toEqual(Object.keys(base.animations));
     for (const [anim, spec] of Object.entries(base.animations)) expect(r.animations[anim], `${sheet} ${anim}`).toEqual(spec);

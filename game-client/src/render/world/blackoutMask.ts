@@ -24,6 +24,7 @@ import { WORLD_DEPTH, projectRect } from "@/render/iso/shapes";
 import type { Point } from "@/render/iso/projection";
 import { palette } from "@/utils/canvasPalette";
 import { roundAtAnyZoom, roundsPixels, viewport } from "@/render/viewport";
+import { drawnAsOne } from "@/render/viewport/layered";
 import { maskInView, type MaskCamera, type Maskable, type ViewMask } from "@/render/viewport/mask";
 import type { House } from "./houses";
 
@@ -353,6 +354,9 @@ export class BlackoutMask {
       // offset from its own place to where it is drawn: its containers' offsets
       if (at) texture.draw(stamp, at.x - stamp.x, at.y - stamp.y);
     }
-    texture.render();
+    // a layered figure's body and head as one, placed on the texture's backing px as the screen's
+    // draw places them (FS-4X983 R20): its corner is on the main camera's grid, so they land alike
+    const view = { x: 0, y: 0, zoomX: rs, zoomY: rs, scrollX: b.x, scrollY: b.y };
+    drawnAsOne(look.stamps, view, () => texture.render());
   }
 }

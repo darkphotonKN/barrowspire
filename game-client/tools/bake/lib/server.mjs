@@ -1,10 +1,11 @@
 // A loopback-only static server for the bake page: the page itself, three.js straight from
-// node_modules (no CDN, no bundler), and BARROW transpiled from src/utils/theme.ts.
+// node_modules (no CDN, no bundler), BARROW transpiled from src/utils/theme.ts, and the client's
+// data modules the bake builds from (/data/<name>.js, lib/source.mjs DATA_MODULES).
 
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
-import { CLIENT_ROOT, themeModule } from "./source.mjs";
+import { CLIENT_ROOT, DATA_MODULES, dataModule, themeModule } from "./source.mjs";
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript" };
 
@@ -16,6 +17,8 @@ const ROOTS = {
 async function resolve(url) {
   if (url === "/" || url === "/index.html") return { file: join(ROOTS["/page/"], "index.html") };
   if (url === "/theme.js") return { body: themeModule(), type: TYPES[".js"] };
+  const data = /^\/data\/(\w+)\.js$/.exec(url);
+  if (data && DATA_MODULES.includes(data[1])) return { body: dataModule(data[1]), type: TYPES[".js"] };
   for (const [prefix, root] of Object.entries(ROOTS)) {
     if (!url.startsWith(prefix)) continue;
     const file = normalize(join(root, url.slice(prefix.length)));

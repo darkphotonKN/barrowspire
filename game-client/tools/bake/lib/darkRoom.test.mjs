@@ -89,6 +89,8 @@ describe("the dark-room floor (lib/darkRoom.mjs)", () => {
     expect(isLookSheet("char_knight_base")).toBe(false);
     expect(isLookSheet("creature_ghoul_base")).toBe(false);
     expect(isLookSheet("char_folk_base")).toBe(false);
+    // a layered figure's body sheet (FS-4X983 R11) is no look
+    expect(isLookSheet("char_mercenary_base_m")).toBe(false);
   });
 });
 

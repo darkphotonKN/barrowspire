@@ -3,6 +3,7 @@ package game
 import (
 	"testing"
 
+	"github.com/darkphotonKN/barrowspire-server/common/progression"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
@@ -212,6 +213,22 @@ func TestGainExperience_GrowsOnlyAManaPool(t *testing.T) {
 			assert.Equal(t, 20, pool.Current, "no refill on level-up")
 		})
 	}
+}
+
+// A level-up in a run adds the class growth alone: the race bonus seated with
+// the body is not grown. FS-KHVYR §D R21.
+func TestGainExperience_ARaceBonusIsNotGrown(t *testing.T) {
+	s := unstartedRun(t)
+	memberID := uuid.New()
+	s.AddPlayer(memberID, orcWarrior(), "")
+	entity := delverEntity(t, s, memberID)
+
+	gainExperience(entity, Classes["warrior"], int(progression.LevelFloor(2)))
+
+	stats := bodyOf(t, s, memberID).stats
+	assert.Equal(t, 2, stats.Level)
+	assert.Equal(t, 13, stats.Strength, "11 seated, +2 growth")
+	assert.Equal(t, 13, stats.Vitality, "11 seated, +2 growth")
 }
 
 // The run's tally holds each member's gain with their character, and outlives

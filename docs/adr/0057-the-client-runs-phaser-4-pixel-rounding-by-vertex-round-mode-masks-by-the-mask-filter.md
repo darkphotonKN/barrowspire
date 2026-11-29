@@ -8,6 +8,9 @@ Amends: [ADR-0056](0056-every-scene-camera-runs-at-origin-0-with-zoom-equal-to-r
 its Phaser 3.90 premises and its rounding mechanism. Its rule stands (see Decision).
 Builds on: [FS-ZAJMH](../specs/ZAJMH-hd-canvas-and-fullscreen.md) R4 (fractional render scale,
 `roundPixels` on, no shimmer on a still frame)
+Amended by: [ADR-0107](0107-a-layered-player-figure-draws-unrounded-and-is-nudged-onto-the-backing-pixel-as-one.md) — the
+Pixel rounding clause "every game object renders with `vertexRoundMode = "fullAuto"`": a shown layered
+player figure's two layers render with `off`, nudged onto the backing px as one (`src/render/viewport/layered.ts`)
 
 ## Context
 

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
@@ -109,12 +110,15 @@ type wireParty struct {
 }
 
 type wireMember struct {
-	PlayerID string `json:"player_id"`
-	Name     string `json:"name"`
-	Class    string `json:"class"`
-	JoinedAt string `json:"joined_at"`
-	Away     bool   `json:"away"`
-	SeenAt   string `json:"seen_at"`
+	PlayerID   string           `json:"player_id"`
+	Name       string           `json:"name"`
+	Class      string           `json:"class"`
+	JoinedAt   string           `json:"joined_at"`
+	Away       bool             `json:"away"`
+	SeenAt     string           `json:"seen_at"`
+	Race       string           `json:"race"`
+	Gender     string           `json:"gender"`
+	Appearance types.Appearance `json:"appearance"`
 }
 
 type wireReservation struct {
@@ -143,6 +147,21 @@ func (r reply) refusal() Refusal {
 		return ""
 	}
 	return Refusal(r.Code)
+}
+
+// choices is the joiner's race, gender and appearance as a script stores them on their record: one
+// JSON object, or "" for a character with no race, who carries none of the three (FS-KHVYR §E R23).
+// Never the race bonus (R24).
+func (j Joiner) choices() string {
+	if j.Race == "" {
+		return ""
+	}
+	raw, _ := json.Marshal(struct {
+		Race       string           `json:"race"`
+		Gender     string           `json:"gender"`
+		Appearance types.Appearance `json:"appearance"`
+	}{j.Race, j.Gender, j.Appearance})
+	return string(raw)
 }
 
 func millis(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) }
@@ -189,7 +208,10 @@ func (w *wireParty) party() (Party, error) {
 		if err != nil {
 			return Party{}, fmt.Errorf("member of %s: %w", id, err)
 		}
-		p.Members = append(p.Members, Member{PlayerID: playerID, Name: m.Name, Class: m.Class, JoinedAt: joined, Away: m.Away, SeenAt: seen})
+		p.Members = append(p.Members, Member{
+			PlayerID: playerID, Name: m.Name, Class: m.Class, JoinedAt: joined, Away: m.Away, SeenAt: seen,
+			Race: m.Race, Gender: m.Gender, Appearance: m.Appearance,
+		})
 	}
 	for _, r := range w.Reserved {
 		inviteID, err := uuid.Parse(r.InviteID)
@@ -235,7 +257,7 @@ type InviteResult struct {
 func (r *Redis) Invite(ctx context.Context, a InviteArgs) (InviteResult, error) {
 	res, err := run(ctx, inviteScript, r.client,
 		[]string{pointerKey(a.Inviter.PlayerID), pointerKey(a.TargetID)},
-		a.NewPartyID.String(), a.Inviter.PlayerID.String(), a.Inviter.Name, a.Inviter.Class,
+		a.NewPartyID.String(), a.Inviter.PlayerID.String(), a.Inviter.Name, a.Inviter.Class, a.Inviter.choices(),
 		a.InviteID.String(), a.TargetID.String(), a.TargetName,
 		a.Size, millis(a.Now), millis(a.Now.Add(InviteTTL)), ttlMillis(inviteRecordTTL), ttlMillis(TTL),
 	)
@@ -284,7 +306,7 @@ type AcceptResult struct {
 func (r *Redis) Accept(ctx context.Context, a AcceptArgs) (AcceptResult, error) {
 	res, err := run(ctx, acceptScript, r.client,
 		[]string{inviteKey(a.InviteID), pointerKey(a.Accepter.PlayerID)},
-		a.InviteID.String(), a.Accepter.PlayerID.String(), a.Accepter.Name, a.Accepter.Class,
+		a.InviteID.String(), a.Accepter.PlayerID.String(), a.Accepter.Name, a.Accepter.Class, a.Accepter.choices(),
 		millis(a.Now), ttlMillis(TTL),
 	)
 	if err != nil {
@@ -401,7 +423,7 @@ type CreateResult struct {
 // Create makes creator the leader of a new party of one, partyID (FS-NCC9J R15).
 func (r *Redis) Create(ctx context.Context, partyID uuid.UUID, creator Joiner, now time.Time) (CreateResult, error) {
 	res, err := run(ctx, createScript, r.client, []string{pointerKey(creator.PlayerID)},
-		partyID.String(), creator.PlayerID.String(), creator.Name, creator.Class, millis(now), ttlMillis(TTL),
+		partyID.String(), creator.PlayerID.String(), creator.Name, creator.Class, creator.choices(), millis(now), ttlMillis(TTL),
 	)
 	if err != nil {
 		return CreateResult{}, fmt.Errorf("create party for %s: %w", creator.PlayerID, err)
@@ -440,11 +462,11 @@ type MatchedResult struct {
 // nothing: one player already in a party refuses the whole party, and nothing is written.
 func (r *Redis) CreateMatched(ctx context.Context, a MatchedArgs) (MatchedResult, error) {
 	keys := make([]string, 0, len(a.Joiners))
-	args := make([]any, 0, 4+3*len(a.Joiners))
+	args := make([]any, 0, 4+4*len(a.Joiners))
 	args = append(args, a.PartyID.String(), millis(a.Now), ttlMillis(TTL), a.Size)
 	for _, j := range a.Joiners {
 		keys = append(keys, pointerKey(j.PlayerID))
-		args = append(args, j.PlayerID.String(), j.Name, j.Class)
+		args = append(args, j.PlayerID.String(), j.Name, j.Class, j.choices())
 	}
 	res, err := run(ctx, createMatchedScript, r.client, keys, args...)
 	if err != nil {

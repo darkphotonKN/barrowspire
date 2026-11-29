@@ -622,6 +622,42 @@ export function fabrics() {
   return SET;
 }
 
+// --- a player's head in its race's tones (FS-4X983 §H) ---------------------------------------
+// Opt-in: no figure but a layered player's calls these, so nothing `fabrics()` paints changes.
+
+const TONED = new Map();
+/** One material per kind and tone, painted once per bake. */
+const toned = (key, tone, build) => {
+  const k = `${key}:${tone.map((v) => v.toFixed(6)).join(",")}`;
+  if (!TONED.has(k)) TONED.set(k, build());
+  return TONED.get(k);
+};
+
+/** Skin in `tone` (rgb), painted and finished as `fabrics().skin` is. */
+export const skinMaterial = (tone) => toned("skin", tone, () => mat(skin(tone), { rough: 0.6, normal: 0.5 }));
+
+/**
+ * Hair finishes, as today's hair is painted: `coarse` the mercenary's (`hairDark`), `sleek` the
+ * wizard's raven (a cold sheen down its length, both faces), `fine` the elder races' (FS-4X983
+ * Appendix A.2: the raven's sheen, a touch rougher, on both genders).
+ */
+const HAIR_FINISH = {
+  coarse: { seed: 67, rough: 0.9 },
+  sleek: { seed: 131, rough: 0.45, side: THREE.DoubleSide },
+  fine: { seed: 131, rough: 0.5, side: THREE.DoubleSide },
+};
+
+/** Hair in `tone` (rgb) and a finish of {@link HAIR_FINISH}. */
+export function hairMaterial(tone, finish) {
+  const f = HAIR_FINISH[finish];
+  if (!f) throw new Error(`fabrics: no hair finish "${finish}" (one of ${Object.keys(HAIR_FINISH).join(", ")})`);
+  return toned(`hair-${finish}`, tone, () => mat(hair(tone, { seed: f.seed }), { rough: f.rough, ...(f.side ? { side: f.side } : {}) }));
+}
+
+/** A tusk's ivory in `tone` (rgb): smooth, faintly mottled, glossier than bone. */
+export const tuskMaterial = (tone) =>
+  toned("tusk", tone, () => mat(paint((x, y) => ({ c: shade(tone, 0.92 + 0.12 * pf(x, y, 16, 501)), h: 0.5 }), { strength: 0.4 }), { rough: 0.45 }));
+
 /**
  * How far up the hem the Pyromancer's embers reach (H), the band {@link emberHem} is painted on
  * and mageLooks.js `fitHem` lays at the foot of the gown.

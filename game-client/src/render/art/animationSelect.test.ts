@@ -9,11 +9,14 @@ import {
   RUN_PACE,
   WALK_PACE,
   characterSheet,
+  figureLayers,
   selectAnimation,
+  wireChoices,
   type AnimationChoice,
   type CharacterState,
 } from "./animationSelect";
 import type { ArtManifest } from "./manifest";
+import { RACE_APPEARANCE, RACE_IDS } from "@/data/raceAppearance";
 import { ROLL_DURATION_MS } from "@/render/world/rollPrediction";
 
 const still = { vx: 0, vy: 0 };
@@ -484,6 +487,142 @@ describe("characterSheet", () => {
   });
 });
 
+// FS-4X983 R21, R22, R44: one rule for a figure's layers, its fallbacks silent
+describe("figureLayers", () => {
+  const MERC_BODY = "char_mercenary_base_m";
+  const MERC_HEAD = "head_mercenary_base_m_human_tied";
+  /** Today's manifest, as far as players go: the whole figures, and the mercenary's one layered pair. */
+  const today = new Set([
+    ...["knight", "wizard", "archer", "mercenary"].map((stem) => `char_${stem}_base`),
+    "char_knight_berserker",
+    "char_mercenary_duelist",
+    MERC_BODY,
+    MERC_HEAD,
+  ]);
+  const baked = (...more: string[]) => (sheet: string) => today.has(sheet) || more.includes(sheet);
+  const layers = (who: Parameters<typeof figureLayers>[0], extra: string[] = []) => {
+    const { body, head } = figureLayers(who, baked(...extra));
+    return head ? `${body} + ${head}` : body;
+  };
+  const merc = `${MERC_BODY} + ${MERC_HEAD}`;
+
+  it.each<[string, Parameters<typeof figureLayers>[0], string[], string]>([
+    // the backfilled mercenary: Human, male, tied at the nape (FS-KHVYR R10)
+    ["absent fields", { class: "mercenary" }, [], merc],
+    ["the backfill spelled out", { class: "mercenary", race: "human", gender: "male", appearance: { hairstyle: 1, hairColour: 2, skinShade: 1 } }, [], merc],
+    // a hairstyle not yet baked draws the race's default, the stand-in (R27)
+    ["Human cropped, not baked", { class: "mercenary", race: "human", gender: "male", appearance: { hairstyle: 0 } }, [], merc],
+    ["Human cropped, baked", { class: "mercenary", race: "human", gender: "male", appearance: { hairstyle: 0 } }, ["head_mercenary_base_m_human_cropped"], `${MERC_BODY} + head_mercenary_base_m_human_cropped`],
+    ["an out-of-range hairstyle", { class: "mercenary", appearance: { hairstyle: 7 } }, ["head_mercenary_base_m_human_cropped"], merc],
+    ["a negative index", { class: "mercenary", appearance: { hairstyle: -1 } }, [], merc],
+    ["a fractional index", { class: "mercenary", appearance: { hairstyle: 0.5 } }, [], merc],
+    // no race's head but Human's is baked yet: theirs draw Human's default, as today
+    ["an orc", { class: "mercenary", race: "orc", gender: "male" }, [], merc],
+    ["a dusk elf", { class: "mercenary", race: "dusk_elf", gender: "male", appearance: { hairstyle: 2 } }, [], merc],
+    ["an erfanthan", { class: "mercenary", race: "erfanthan", gender: "male" }, [], merc],
+    ["an unknown race", { class: "mercenary", race: "gnome", gender: "male" }, [], merc],
+    // the slugs are the one per-race table's (R16): a race's own head once baked
+    ["an orc, his head baked", { class: "mercenary", race: "orc", gender: "male" }, ["head_mercenary_base_m_orc_scalp_lock"], `${MERC_BODY} + head_mercenary_base_m_orc_scalp_lock`],
+    ["an unknown gender", { class: "mercenary", gender: "other" }, [], merc],
+    // a look with no layered bake draws its whole figure (R44)
+    ["a female mercenary", { class: "mercenary", gender: "female" }, [], "char_mercenary_base"],
+    ["the warrior", { class: "warrior" }, [], "char_knight_base"],
+    ["the mage, her gender today", { class: "mage" }, [], "char_wizard_base"],
+    ["a female mercenary once baked", { class: "mercenary", gender: "female" }, ["char_mercenary_base_f", "head_mercenary_base_f_human_long"], "char_mercenary_base_f + head_mercenary_base_f_human_long"],
+    ["a mage's own backfilled hair", { class: "mage" }, ["char_wizard_base_f", "head_wizard_base_f_human_long", "head_wizard_base_f_human_tied"], "char_wizard_base_f + head_wizard_base_f_human_long"],
+    ["the archer's backfilled tied hair", { class: "archer" }, ["char_archer_hunter_f", "head_archer_hunter_f_human_tied"], "char_archer_base"],
+    ["a body with no head of its own", { class: "warrior" }, ["char_knight_base_m"], "char_knight_base"],
+    // a gear look's head is one per race and gender (R4)
+    ["the helmed knight", { class: "warrior", race: "orc" }, ["char_knight_base_m", "head_knight_base_m_orc"], "char_knight_base_m + head_knight_base_m_orc"],
+    ["the helmed knight, his race not baked", { class: "warrior", race: "orc" }, ["char_knight_base_m", "head_knight_base_m_human"], "char_knight_base_m + head_knight_base_m_human"],
+    // spec looks: the look's layers once in, else its whole figure, else the base (FS-1J1CB R16, R21)
+    ["a Duelist, whole", { class: "mercenary", specialization: "duelist" }, [], "char_mercenary_duelist"],
+    ["a Duelist, layered", { class: "mercenary", specialization: "duelist" }, ["char_mercenary_duelist_m", "head_mercenary_duelist_m_human_tied"], "char_mercenary_duelist_m + head_mercenary_duelist_m_human_tied"],
+    ["a Sellsword not baked", { class: "mercenary", specialization: "sellsword" }, [], merc],
+    ["another class's spec", { class: "mercenary", specialization: "berserker" }, [], merc],
+    ["a Berserker, whole", { class: "warrior", specialization: "berserker" }, [], "char_knight_berserker"],
+  ])("%s", (_case, who, extra, drawn) => {
+    expect(layers(who, extra)).toBe(drawn);
+  });
+
+  it("should draw the class's base whole figure when nothing is baked", () => {
+    expect(figureLayers({ class: "mercenary", specialization: "duelist", race: "orc" })).toEqual({
+      body: "char_mercenary_base",
+      recolour: { race: "orc", gender: "male", appearance: { hairstyle: 0, hairColour: 0, skinShade: 1 } },
+    });
+  });
+
+  // the recolour's keys: R22's fallbacks per pick, the race's R40 defaults where the class's do not apply
+  it.each<[string, Parameters<typeof figureLayers>[0], object]>([
+    ["absent: the class's backfill", { class: "warrior" }, { race: "human", gender: "male", appearance: { hairstyle: 0, hairColour: 2, skinShade: 1 } }],
+    ["absent: the mage's", { class: "mage" }, { race: "human", gender: "female", appearance: { hairstyle: 2, hairColour: 2, skinShade: 1 } }],
+    ["an orc woman's defaults", { class: "warrior", race: "orc", gender: "female" }, { race: "orc", gender: "female", appearance: { hairstyle: 1, hairColour: 0, skinShade: 1 } }],
+    ["each pick on its own", { class: "archer", race: "dusk_elf", appearance: { hairstyle: 2, hairColour: 9, skinShade: 0 } }, { race: "dusk_elf", gender: "female", appearance: { hairstyle: 2, hairColour: 0, skinShade: 0 } }],
+    ["an unknown race's picks", { class: "mercenary", race: "gnome", appearance: { hairColour: 3, skinShade: 3 } }, { race: "human", gender: "male", appearance: { hairstyle: 1, hairColour: 3, skinShade: 1 } }],
+    ["an erfanthan man's", { class: "mage", race: "erfanthan", gender: "male", appearance: { skinShade: 2 } }, { race: "erfanthan", gender: "male", appearance: { hairstyle: 0, hairColour: 0, skinShade: 2 } }],
+  ])("should key the recolour for %s", (_case, who, recolour) => {
+    expect(figureLayers(who, baked()).recolour).toEqual(recolour);
+  });
+
+  it("should name the race a head was baked for: the figure's own, or Human's under the stand-in", () => {
+    const orc = { class: "mercenary", race: "orc", gender: "male" };
+    expect(figureLayers(orc, baked("head_mercenary_base_m_orc_scalp_lock")).headRace).toBe("orc");
+    expect(figureLayers(orc, baked()).headRace).toBe("human");
+  });
+
+  it("should read a state entry's snake_case choices, absent staying absent", () => {
+    expect(wireChoices({ race: "orc", gender: "female", appearance: { hairstyle: 2, hair_colour: 1, skin_shade: 0 } })).toEqual({
+      race: "orc",
+      gender: "female",
+      appearance: { hairstyle: 2, hairColour: 1, skinShade: 0 },
+    });
+    expect(wireChoices({})).toEqual({ race: undefined, gender: undefined, appearance: undefined });
+  });
+
+  // the creator's preview (FS-4X983 R34): the bareheaded preview body where one is baked, else the base look
+  it.each<[string, Parameters<typeof figureLayers>[0], string[], string]>([
+    ["the male knight", { class: "warrior", bareheaded: true }, ["char_knight_base_m", "head_knight_base_m_human", "char_knight_preview_m", "head_knight_preview_m_human_cropped"], "char_knight_preview_m + head_knight_preview_m_human_cropped"],
+    ["the male knight, his preview not in", { class: "warrior", bareheaded: true }, ["char_knight_base_m", "head_knight_base_m_human"], "char_knight_base_m + head_knight_base_m_human"],
+    ["the female knight, bareheaded already", { class: "warrior", gender: "female", bareheaded: true }, ["char_knight_base_f", "head_knight_base_f_human_long"], "char_knight_base_f + head_knight_base_f_human_long"],
+    ["a spec look, its preview first", { class: "warrior", specialization: "berserker", bareheaded: true }, ["char_knight_preview_m", "head_knight_preview_m_human_cropped"], "char_knight_preview_m + head_knight_preview_m_human_cropped"],
+  ])("should draw %s bareheaded", (_case, who, extra, drawn) => {
+    expect(layers(who, extra)).toBe(drawn);
+  });
+
+  it("should draw every class, gender, race and hairstyle bareheaded on the shipped manifest, hair on and both layers aligned at ×1.5 (R34)", () => {
+    const manifest = JSON.parse(readFileSync(join(__dirname, "../../../public/art/manifest.json"), "utf8")) as ArtManifest;
+    const lists = (sheet: string) => Object.hasOwn(manifest.sheets, sheet);
+    const problems: string[] = [];
+    for (const playerClass of ["warrior", "mage", "archer", "mercenary"])
+      for (const gender of ["male", "female"])
+        for (const race of RACE_IDS)
+          RACE_APPEARANCE[race].hairstyles.forEach((slug, hairstyle) => {
+            const at = `${playerClass} ${gender} ${race} ${slug}`;
+            const { body, head } = figureLayers({ class: playerClass, gender, race, appearance: { hairstyle }, bareheaded: true }, lists);
+            if (!head) return void problems.push(`${at}: ${body} has no head`);
+            // a hair-on head is named for its race and hairstyle; a gear look's (helm or cowl) for its race alone (R4, R11)
+            if (!head.endsWith(`_${race}_${slug}`)) problems.push(`${at}: ${head} is not ${slug}, hair on`);
+            const [b, h] = [manifest.sheets[body], manifest.sheets[head]];
+            if (b.scale !== 1.5 || h.scale !== 1.5) problems.push(`${at}: not at ×1.5`);
+            if (b.frameWidth !== h.frameWidth || b.frameHeight !== h.frameHeight || b.anchor.x !== h.anchor.x || b.anchor.y !== h.anchor.y)
+              problems.push(`${at}: ${head} not aligned on ${body}`);
+            // every facing stands: the idle has a drawn frame in each of the eight
+            for (const sheet of [body, head])
+              manifest.sheets[sheet].animations.idle.frames.forEach((frames, d) => {
+                if (frames.every((f) => f.empty)) problems.push(`${at}: ${sheet} idle facing ${d} empty`);
+              });
+          });
+    expect(problems).toEqual([]);
+  });
+
+  it("should resolve the shipped manifest's mercenary to its layered pair", () => {
+    const manifest = JSON.parse(readFileSync(join(__dirname, "../../../public/art/manifest.json"), "utf8")) as ArtManifest;
+    const { body, head } = figureLayers({ class: "mercenary" }, (sheet) => Object.hasOwn(manifest.sheets, sheet));
+    expect([body, head]).toEqual([MERC_BODY, MERC_HEAD]);
+    expect(manifest.sheets[MERC_HEAD].body).toBe(MERC_BODY);
+  });
+});
+
 describe("the shipped character sheets", () => {
   const manifest = JSON.parse(
     readFileSync(join(__dirname, "../../../public/art/manifest.json"), "utf8"),
@@ -507,7 +646,8 @@ describe("the shipped character sheets", () => {
   const CLASSES = ["warrior", "mage", "archer", "mercenary"];
   const CLASS_SHEETS = CLASSES.map((cls) => characterSheet(cls));
   // a spec look is its class's figure re-dressed, on the class's clips, scale and trim (FS-1J1CB R9, R15)
-  const LOOK_SHEETS = Object.keys(manifest.sheets).filter((name) => /^char_(knight|archer|wizard|mercenary)_(?!base$)/.test(name));
+  // (a layered figure's body sheet, FS-4X983 R11, is no look)
+  const LOOK_SHEETS = Object.keys(manifest.sheets).filter((name) => /^char_(knight|archer|wizard|mercenary)_(?!base$)(?!.*_[mf]$)/.test(name));
   const CLASS_OR_LOOK = [...CLASS_SHEETS, ...LOOK_SHEETS];
 
   // the archer's sheets dropped theirs with her sprint (FS-JS7C8 § Change: The archer's sprint and
@@ -521,9 +661,13 @@ describe("the shipped character sheets", () => {
         expect(sheet.animations, `${name} ${clip}`).not.toHaveProperty(clip);
   });
 
+  /** A class's looks' layered body sheets in both genders (FS-4X983 R1, R11). */
+  const layeredBodies = (stem: string, looks: string[]) => looks.flatMap((look) => ["m", "f"].map((g) => `char_${stem}_${look}_${g}`));
+
   it("should give the archer and her looks her five clips alone: no walk_attack and no backpedal_attack (FS-JS7C8 § Change: The archer's sprint and low-ready bow R79)", () => {
-    const hers = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_archer_"));
-    expect(hers.sort()).toEqual(["char_archer_base", "char_archer_hunter", "char_archer_shadow_ranger"]);
+    const hers = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_archer_") && !name.includes("_preview_"));
+    // and her looks' layered body sheets, both genders (FS-4X983 R1), on her clips
+    expect(hers.sort()).toEqual(["char_archer_base", "char_archer_hunter", "char_archer_shadow_ranger", ...layeredBodies("archer", ["base", "hunter", "shadow_ranger"])].sort());
     for (const name of hers) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       expect(Object.keys(animations), name).toEqual(["idle", "walk", "attack", "death", "run", "roll"]);
@@ -536,7 +680,8 @@ describe("the shipped character sheets", () => {
 
   it("should give the mercenary and his looks his six clips alone: the parry kept, no walk_attack and no backpedal_attack (FS-JS7C8 § Change: The mercenary's sprint and trailing sword R107)", () => {
     const his = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_mercenary_"));
-    expect(his.sort()).toEqual(["char_mercenary_base", "char_mercenary_duelist", "char_mercenary_sellsword"]);
+    // and his looks' layered body sheets, both genders (FS-4X983 R1), on his clips
+    expect(his.sort()).toEqual(["char_mercenary_base", "char_mercenary_duelist", "char_mercenary_sellsword", ...layeredBodies("mercenary", ["base", "duelist", "sellsword"])].sort());
     for (const name of his) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       expect(Object.keys(animations), name).toEqual(["idle", "walk", "attack", "death", "parry", "run", "roll"]);
@@ -548,12 +693,13 @@ describe("the shipped character sheets", () => {
   });
 
   it("should give the knight and his looks his five clips, the Berserker attack_offhand too: no walk_attack, no backpedal_attack (FS-JS7C8 § Change: The knight's sprint, and the attack-on-the-move clips retired R149)", () => {
-    const his = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_knight_"));
-    expect(his.sort()).toEqual(["char_knight_base", "char_knight_berserker", "char_knight_guardian"]);
+    const his = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_knight_") && !name.includes("_preview_"));
+    // and his looks' layered body sheets, both genders (FS-4X983 R1), on his clips
+    expect(his.sort()).toEqual(["char_knight_base", "char_knight_berserker", "char_knight_guardian", ...layeredBodies("knight", ["base", "guardian", "berserker"])].sort());
     for (const name of his) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       const five = ["idle", "walk", "attack", "death", "run", "roll"];
-      expect(Object.keys(animations), name).toEqual(name === "char_knight_berserker" ? [...five, "attack_offhand"] : five);
+      expect(Object.keys(animations), name).toEqual(name.startsWith("char_knight_berserker") ? [...five, "attack_offhand"] : five);
       expect([scale, trimmed], name).toEqual([1.5, true]);
       // the sprint's clip: 8 frames looping at 16 fps, in the 8 facings (R138)
       expect([animations.run.fps, animations.run.loop], name).toEqual([16, true]);
@@ -574,7 +720,8 @@ describe("the shipped character sheets", () => {
 
   it("should give the wizard and her looks her five clips alone: no walk_attack and no backpedal_attack (FS-JS7C8 § Change: The wizard's sprint and pointed cast R131)", () => {
     const hers = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_wizard_"));
-    expect(hers.sort()).toEqual(["char_wizard_base", "char_wizard_pyromancer", "char_wizard_spellwarden"]);
+    // and her looks' layered body sheets, both genders (FS-4X983 R1), on her clips
+    expect(hers.sort()).toEqual(["char_wizard_base", "char_wizard_pyromancer", "char_wizard_spellwarden", ...layeredBodies("wizard", ["base", "spellwarden", "pyromancer"])].sort());
     for (const name of hers) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       expect(Object.keys(animations), name).toEqual(["idle", "walk", "attack", "death", "run", "roll"]);
@@ -610,7 +757,9 @@ describe("the shipped character sheets", () => {
   it("should bake the four classes and their spec looks alone at 2x, and trim only them and the encounter cast (FS-3V7GC)", () => {
     const encounterCast = ["npc_pilgrim", "npc_captive", "npc_cutthroat", "npc_hooded_duelist", "npc_debtor_knight"];
     for (const [name, sheet] of Object.entries(manifest.sheets))
-      if (!CLASS_OR_LOOK.includes(name)) {
+      // a layered player figure keeps its class's scale and trim (FS-4X983 R8)
+      if (sheet.layer) expect([sheet.scale, sheet.trimmed], name).toEqual([1.5, true]);
+      else if (!CLASS_OR_LOOK.includes(name)) {
         expect(sheet.scale, name).toBeUndefined();
         expect(sheet.trimmed, name).toBe(encounterCast.includes(name) ? true : undefined);
       }
@@ -633,7 +782,9 @@ describe("the shipped character sheets", () => {
   // retired R149), matched to the right hand's
   it("should give the off-hand attack to the Berserker alone, as long as the right hand's (FS-1J1CB R28)", () => {
     const withOffhand = Object.keys(manifest.sheets).filter((name) => manifest.sheets[name].animations.attack_offhand);
-    expect(withOffhand).toEqual(["char_knight_berserker"]);
+    // his whole figure, and his layered figure's bodies and heads (FS-4X983 R1)
+    expect(withOffhand.every((name) => /^(char|head)_knight_berserker(_|$)/.test(name))).toBe(true);
+    expect(withOffhand).toContain("char_knight_berserker");
     const { attack, attack_offhand: left } = manifest.sheets.char_knight_berserker.animations;
     expect(left?.frames).toHaveLength(8);
     expect(left.fps).toBe(attack.fps);

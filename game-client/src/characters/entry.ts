@@ -27,11 +27,17 @@ export const NAME_TAKEN =
 export const LEDGER_UNREACHABLE =
   "The barrow's ledger is out of reach. Try again shortly.";
 
-/** Why a character could not be made, in words for the player. */
+/**
+ * A refused name, class or choice (FS-KHVYR R30): the gateway's detail is generic and carries no
+ * downstream reason (FS-22WKC R9-R10), so the creator says its own line. v1 copy, tunable.
+ */
+export const HERO_REFUSED = "The ledger will not take this hero.";
+
+/** Why a character could not be made, in words for the player: keyed on the code, never the detail. */
 export function creationRefusal(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409) return NAME_TAKEN;
-    if (err.status === 400) return `The ledger will not take it: ${err.detail}`;
+    if (err.status === 400 && err.code === "VALIDATION_FAILED") return HERO_REFUSED;
   }
   return LEDGER_UNREACHABLE;
 }

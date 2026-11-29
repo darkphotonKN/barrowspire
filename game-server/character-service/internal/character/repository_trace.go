@@ -49,6 +49,13 @@ func (_d RepositoryWithTracing) GetByPlayer(ctx context.Context, playerID uuid.U
 	return _d.Repository.GetByPlayer(ctx, playerID, id)
 }
 
+// GetRace implements Repository
+func (_d RepositoryWithTracing) GetRace(ctx context.Context, id string) (rp1 *Race, err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.GetRace")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.GetRace(ctx, id)
+}
+
 // ListByPlayer implements Repository
 func (_d RepositoryWithTracing) ListByPlayer(ctx context.Context, playerID uuid.UUID) (cpa1 []*Character, err error) {
 	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.ListByPlayer")
@@ -56,9 +63,23 @@ func (_d RepositoryWithTracing) ListByPlayer(ctx context.Context, playerID uuid.
 	return _d.Repository.ListByPlayer(ctx, playerID)
 }
 
+// ListRaces implements Repository
+func (_d RepositoryWithTracing) ListRaces(ctx context.Context) (rpa1 []*Race, err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.ListRaces")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.ListRaces(ctx)
+}
+
 // SoftDelete implements Repository
 func (_d RepositoryWithTracing) SoftDelete(ctx context.Context, playerID uuid.UUID, id uuid.UUID) (err error) {
 	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.SoftDelete")
 	defer func() { tracing.EndSpan(_span, err) }()
 	return _d.Repository.SoftDelete(ctx, playerID, id)
+}
+
+// SpendPassivePoint implements Repository
+func (_d RepositoryWithTracing) SpendPassivePoint(ctx context.Context, spend PassiveSpend, decide func(*Character) (bool, error)) (cp1 *Character, err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.SpendPassivePoint")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.SpendPassivePoint(ctx, spend, decide)
 }

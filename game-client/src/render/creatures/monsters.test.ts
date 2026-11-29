@@ -81,7 +81,7 @@ function fixtureArt({ clawed = false } = {}): ArtLibrary {
       "creatures-1": atlas("creatures-1.png"),
     },
     sheets: {
-      char_knight_base: creatureSheet("characters-1", 80),
+      char_knight_base_m: creatureSheet("characters-1", 80),
       creature_ghoul_base: creatureSheet("creatures-1", 72),
       creature_troll_base: creatureSheet("creatures-0", 96),
       creature_demon_base: clawed
@@ -1177,7 +1177,7 @@ describe("the blood demon's art on demand (FS-VHGE7 §F)", () => {
         [PAGE]: atlas("blood_demon-0.png"),
       },
       sheets: {
-        char_knight_base: creatureSheet("characters-1", 80),
+        char_knight_base_m: creatureSheet("characters-1", 80),
         creature_demon_base: clawed("boss-0", 110),
         creature_blood_demon_base: clawed(PAGE, 140),
       },
@@ -2819,7 +2819,7 @@ describe("a champion (FS-C8VM7 §F R35)", () => {
         facings: ["e", "se", "s", "sw", "w", "nw", "n", "ne"],
         atlases: { "characters-1": atlas("c.png"), "creatures-1": atlas("k.png"), "ghast-0": atlas("g.png") },
         sheets: {
-          char_knight_base: creatureSheet("characters-1", 80),
+          char_knight_base_m: creatureSheet("characters-1", 80),
           creature_ghoul_base: creatureSheet("creatures-1", 72),
           creature_ghast_base: creatureSheet("ghast-0", 76),
         },

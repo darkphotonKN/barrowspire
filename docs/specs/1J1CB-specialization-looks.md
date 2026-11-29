@@ -981,3 +981,5 @@ is shadowed on a shifted texel grid. Measured against main's sheet, every frame 
 Each clip's count includes 11k–17k opaque pixels: the shadow the figure receives on herself,
 shifted with the map. The rest are the ground shadow. R83 and its acceptance line are corrected
 above to say so.
+
+## Change: Spec looks on the layered figure → FS-4X983

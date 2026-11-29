@@ -3,7 +3,7 @@ import type Phaser from "phaser";
 import { artLoaderStandin } from "./artLoader.standin";
 import { CharacterAnimator, type AnimatedSprite } from "./character";
 import { PLACEHOLDER_TEXTURE, atlasTextureKey, type ArtLibrary } from "./library";
-import type { ArtAnimation } from "./manifest";
+import { MASK_ENCODING, type ArtAnimation } from "./manifest";
 import { onDemandArt, registerArt, type ArtScene } from "./phaser";
 import { SCENE_ART } from "./sceneArt";
 import { SpecLooks, containedBodies, withOwnLook, type LookBodies, type Wearer } from "./specLooks";
@@ -36,6 +36,10 @@ const classSheet = (atlas: string, idleAtlas = atlas) => ({
 });
 
 const page = (image: string) => ({ image, width: 1024, height: 1024, sha256: "a".repeat(64) });
+/** A page holding a layered figure's frames, with its recolour mask twin (FS-4X983 R9). */
+const masked = (atlas: string) => ({ ...page(`${atlas}.png`), mask: { image: `${atlas}_mask.png`, sha256: "c".repeat(64) } });
+/** A head layer on `atlas`, drawn over `body` (FS-4X983 R7, R8). */
+const headOn = (atlas: string, body = "char_mercenary_base_m") => ({ ...classSheet(atlas), layer: "head", body, masked: true });
 
 /**
  * A synthetic manifest: the class sheets resident, and the Berserker's and the Spellwarden's looks
@@ -48,22 +52,42 @@ const manifest = {
   tile: { width: 64, height: 32 },
   facings: ["e", "se", "s", "sw", "w", "nw", "n", "ne"],
   atlases: {
-    "knight-0": page("knight-0.png"),
-    "wizard-0": page("wizard-0.png"),
+    "knight-1": page("knight-1.png"),
+    "wizard-1": page("wizard-1.png"),
     "folk-0": page("folk-0.png"),
     "knight_berserker-0": page("knight_berserker-0.png"),
     "knight_berserker-1": page("knight_berserker-1.png"),
     "wizard_spellwarden-0": page("wizard_spellwarden-0.png"),
+    "mercenary-2": page("mercenary-2.png"),
+    "mercenary-1": masked("mercenary-1"),
+    // the head groups (FS-4X983 R26): the orc's and the human's other hairstyles; a Sellsword
+    // baked layered, his default heads on his look's group and his others on his head group
+    "head_mercenary_base_m_orc-0": masked("head_mercenary_base_m_orc-0"),
+    "head_mercenary_base_m_human-0": masked("head_mercenary_base_m_human-0"),
+    "mercenary_sellsword-0": masked("mercenary_sellsword-0"),
+    "head_mercenary_sellsword_m_orc-0": masked("head_mercenary_sellsword_m_orc-0"),
   },
+  masks: MASK_ENCODING,
   sheets: {
-    char_knight_base: classSheet("knight-0"),
-    char_wizard_base: classSheet("wizard-0"),
+    char_knight_base: classSheet("knight-1"),
+    char_wizard_base: classSheet("wizard-1"),
     char_knight_berserker: classSheet("knight_berserker-0", "knight_berserker-1"),
     char_wizard_spellwarden: classSheet("wizard_spellwarden-0"),
+    // the mercenary's whole figure, and his layered base look beside it (FS-4X983 I-4X983-2)
+    char_mercenary_base: classSheet("mercenary-2"),
+    char_mercenary_base_m: { ...classSheet("mercenary-1"), layer: "body", masked: true },
+    head_mercenary_base_m_human_tied: headOn("mercenary-1"),
+    head_mercenary_base_m_orc_scalp_lock: headOn("mercenary-1"),
+    head_mercenary_base_m_orc_dreads: headOn("head_mercenary_base_m_orc-0"),
+    head_mercenary_base_m_human_long: headOn("head_mercenary_base_m_human-0"),
+    char_mercenary_sellsword_m: { ...classSheet("mercenary_sellsword-0"), layer: "body", masked: true },
+    head_mercenary_sellsword_m_orc_scalp_lock: headOn("mercenary_sellsword-0", "char_mercenary_sellsword_m"),
+    head_mercenary_sellsword_m_orc_dreads: headOn("head_mercenary_sellsword_m_orc-0", "char_mercenary_sellsword_m"),
   },
 };
 
-const RESIDENT = ["knight-0", "wizard-0", "folk-0"].map(atlasTextureKey);
+// resident class pages: a class group's first page is its whole figure's own group, on demand (FS-4X983 E5)
+const RESIDENT = ["knight-1", "wizard-1", "folk-0", "mercenary-2", "mercenary-1"].map(atlasTextureKey);
 const BERSERKER = ["knight_berserker-0", "knight_berserker-1"].map(atlasTextureKey);
 const SPELLWARDEN = [atlasTextureKey("wizard_spellwarden-0")];
 
@@ -143,6 +167,7 @@ function world(opts: { failing?: string[]; textures?: string[]; held?: readonly 
 }
 
 const berserker = { class: "warrior", specialization: "berserker" };
+const w0 = () => world();
 
 describe("SpecLooks (FS-1J1CB §C)", () => {
   it("should draw another player's Berserker as the knight until the look lands, then the look on the same sprite (R19, R21)", () => {
@@ -172,7 +197,7 @@ describe("SpecLooks (FS-1J1CB §C)", () => {
       w.frame(t);
     }
     const { sprite } = w.drawn.get("rival")!;
-    expect(sprite.texture).toBe(atlasTextureKey("knight-0"));
+    expect(sprite.texture).toBe(atlasTextureKey("knight-1"));
     expect(sprite.texture).not.toBe(PLACEHOLDER_TEXTURE);
     expect(w.warn).not.toHaveBeenCalled();
   });
@@ -283,6 +308,136 @@ describe("SpecLooks (FS-1J1CB §C)", () => {
   });
 });
 
+// FS-4X983 R21-R23: a body drawn layered where its look is, its head re-dressed with it
+describe("SpecLooks: layered figures (FS-4X983 §D)", () => {
+  /** A head sprite that records the frame it was set to and whether it shows. */
+  function fakeHead() {
+    const head = {
+      frame: undefined as string | number | undefined,
+      visible: false,
+      setTexture: (_key: string, frame?: string | number) => void (head.frame = frame),
+      setVisible: (v: boolean) => void (head.visible = v),
+      setPosition() {},
+      setDepth() {},
+      setOrigin() {},
+      setScale() {},
+      setRotation() {},
+      setFlip() {},
+      setAlpha() {},
+      setTint() {},
+      setTintMode() {},
+    };
+    return head;
+  }
+
+  it("should draw a backfilled mercenary layered, and re-dress both layers when his entry first carries another look", () => {
+    const w = world();
+    const head = fakeHead();
+    const looks = new SpecLooks(
+      w.library,
+      { fetch: () => {} },
+      {
+        body: () => (body ? { ...body, head } : undefined),
+        wear: (_id, anim) => void (body!.anim = anim),
+      },
+    );
+    expect(looks.look({ class: "mercenary" })).toMatchObject({
+      sheet: "char_mercenary_base_m",
+      head: "head_mercenary_base_m_human_tied",
+    });
+    // first drawn as an entry without the fields: the backfill, layered
+    const anim = new CharacterAnimator(w.library, looks.look({ class: "mercenary" }));
+    const body: { anim: CharacterAnimator; sprite: ReturnType<typeof fakeSprite> } | undefined = { anim, sprite: Object.assign(fakeSprite(), { visible: true }) };
+    anim.dress(body.sprite as never, 1, head);
+    looks.see("rival", { class: "mercenary" });
+    expect(body.anim).toBe(anim);
+    expect([head.frame, head.visible]).toEqual(["head_mercenary_base_m_human_tied/idle/1/0", true]);
+    // then her entry says female: no layered bake of her look yet, so her whole figure, the head hidden
+    looks.see("rival", { class: "mercenary", gender: "female", race: "orc", appearance: { hairstyle: 2, hair_colour: 1, skin_shade: 0 } });
+    expect([body.anim.sheet, body.anim.head, head.visible]).toEqual(["char_mercenary_base", undefined, false]);
+  });
+});
+
+// FS-4X983 §E R26-R29: a body's other hairstyles, on its head group, fetched on demand
+describe("SpecLooks: head groups (FS-4X983 §E)", () => {
+  const ORC_HEADS = [atlasTextureKey("head_mercenary_base_m_orc-0")];
+  /** An orc mercenary in his second hairstyle, which is on his head group, not his look's. */
+  const dreads = { class: "mercenary", race: "orc", gender: "male", appearance: { hairstyle: 1, hair_colour: 2, skin_shade: 0 } };
+
+  it("should draw the race's default head, recoloured to the player's tones, until his head group lands, then his own (R26, R27)", () => {
+    const w = world();
+    w.see("rival", dreads);
+    w.frame(0);
+    const body = w.drawn.get("rival")!;
+    expect([body.anim.sheet, body.anim.head]).toEqual(["char_mercenary_base_m", "head_mercenary_base_m_orc_scalp_lock"]);
+    const standIn = w.looks.look(dreads).recolour;
+    expect(standIn).toBeDefined();
+    expect(w.art.queued).toEqual(ORC_HEADS);
+
+    w.art.finish();
+
+    expect(w.drawn.get("rival")!.sprite).toBe(body.sprite);
+    expect(w.drawn.get("rival")!.anim.head).toBe("head_mercenary_base_m_orc_dreads");
+    // the stand-in was in the player's own skin and hair: the same tones as his head
+    expect(w.looks.look(dreads).recolour).toEqual(standIn);
+    expect(w.warn).not.toHaveBeenCalled();
+  });
+
+  it("should fetch a head group two players need once, and only the groups snapshots carry (R26)", () => {
+    const w = world();
+    w.see("a", dreads);
+    w.see("b", { ...dreads, appearance: { hairstyle: 2 } }); // a hairstyle the bake lacks: the race's default
+    w.see("c", dreads);
+    w.see("d", { class: "mercenary", race: "orc", gender: "male" }); // the race's default: on his look's group
+    w.see("a", dreads);
+    expect(w.art.queued).toEqual(ORC_HEADS);
+    w.art.finish();
+    expect(w.worn.map(([id]) => id).sort()).toEqual(["a", "c"]);
+    expect(w.drawn.get("b")!.anim.head).toBe("head_mercenary_base_m_orc_scalp_lock");
+  });
+
+  it("should fetch a head group for a player out of sight: an entry not drawn yet still asks (R26)", () => {
+    const w = world();
+    w.looks.see("far", dreads);
+    expect(w.art.queued).toEqual(ORC_HEADS);
+  });
+
+  it("should keep the stand-in on a failed head group, warn once, and not retry in this scene (R29)", () => {
+    const w = world({ failing: ORC_HEADS });
+    w.see("rival", dreads);
+    w.art.finish();
+    w.see("rival", dreads);
+    w.see("other", dreads);
+    expect(w.art.queued).toEqual(ORC_HEADS);
+    expect(w.warn).toHaveBeenCalledOnce();
+    expect(w.drawn.get("rival")!.anim.head).toBe("head_mercenary_base_m_orc_scalp_lock");
+  });
+
+  it("should not fetch the own head group the world preloaded (R28)", () => {
+    const w = world({ textures: ORC_HEADS, held: ["head_mercenary_base_m_orc"] });
+    w.see("me", dreads);
+    expect(w.art.queued).toEqual([]);
+    expect(w.drawn.get("me")!.anim.head).toBe("head_mercenary_base_m_orc_dreads");
+  });
+
+  it("should keep a player's race and appearance through a spec look landing mid-scene, then his head group (Edge States)", () => {
+    const w = world();
+    w.see("me", dreads);
+    w.art.finish();
+    expect(w.drawn.get("me")!.anim.head).toBe("head_mercenary_base_m_orc_dreads");
+    const queued = w.art.queued.length;
+
+    w.see("me", { ...dreads, specialization: "sellsword" });
+    // his look's group and the look's head group, both asked for at once
+    expect(w.art.queued.slice(queued)).toEqual(["mercenary_sellsword-0", "head_mercenary_sellsword_m_orc-0"].map(atlasTextureKey));
+    expect(w.drawn.get("me")!.anim.head).toBe("head_mercenary_base_m_orc_dreads");
+    w.art.finish();
+    const me = w.drawn.get("me")!.anim;
+    expect([me.sheet, me.head]).toEqual(["char_mercenary_sellsword_m", "head_mercenary_sellsword_m_orc_dreads"]);
+    expect(w.looks.look({ ...dreads, specialization: "sellsword" }).recolour).toEqual(w.looks.look(dreads).recolour);
+  });
+});
+
 describe("withOwnLook (FS-1J1CB R20, ADR-0088 Decision 3)", () => {
   it("should add the selected character's look group to the world's set", () => {
     expect(withOwnLook(SCENE_ART.HubScene, { className: "archer", specialization: "hunter" })).toEqual([
@@ -292,8 +447,22 @@ describe("withOwnLook (FS-1J1CB R20, ADR-0088 Decision 3)", () => {
     expect(withOwnLook(SCENE_ART.BarrowspireScene, { className: "warrior", specialization: "berserker" })).toEqual([
       "creatures",
       "boss",
+      "mercenary_whole",
       "knight_berserker",
     ]);
+  });
+
+  it("should add the selected character's head group, read from the manifest, beside his look's (FS-4X983 R28)", () => {
+    const art = w0().library;
+    const own = { className: "mercenary", race: "orc", gender: "male" as const, appearance: { hairstyle: 1, hairColour: 0, skinShade: 0 } };
+    expect(withOwnLook(SCENE_ART.HubScene, own, art)).toEqual(["folk", "head_mercenary_base_m_orc"]);
+    expect(withOwnLook(SCENE_ART.HubScene, { ...own, specialization: "sellsword" }, art)).toEqual([
+      "folk",
+      "mercenary_sellsword",
+      "head_mercenary_sellsword_m_orc",
+    ]);
+    // the race's default head is on his look's group: nothing more
+    expect(withOwnLook(SCENE_ART.HubScene, { ...own, appearance: { hairstyle: 0, hairColour: 0, skinShade: 0 } }, art)).toEqual(["folk"]);
   });
 
   it("should leave the set as it is with no character, no spec, or a spec it does not know", () => {

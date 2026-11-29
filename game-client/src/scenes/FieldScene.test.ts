@@ -1,3 +1,4 @@
+import { classDefaults } from "@/data/classDefaults";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetHeldForTests } from "@/audio/sfxSetting";
 
@@ -1709,14 +1710,16 @@ describe("FieldScene spec looks (FS-1J1CB R20)", () => {
   const enterAs = (specialization?: string) =>
     gameStoreForLooks.setState({
       characters: [
-        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, createdAt: "" },
+        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, ...classDefaults("archer"), createdAt: "" },
       ],
       activeCharacterId: "c1",
     });
   afterEach(() => gameStoreForLooks.setState({ characters: [], activeCharacterId: null }));
 
   it.each([
-    ["hunter", ["wildlife-0", "wildlife-1", "archer_hunter-0"]],
+    // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
+    // and the player's own head's group: the archer's backfilled hairstyle is not Human's default (R28)
+    ["hunter", ["wildlife-0", "wildlife-1", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"]],
     [undefined, ["wildlife-0", "wildlife-1"]],
   ])("should queue a character's own look (%s) with the field's own group, and no other look", (spec, queued) => {
     enterAs(spec);
@@ -3225,7 +3228,11 @@ describe("FieldScene the nameplates' title line (FS-E1ZDG §K.41)", () => {
     const { ArtLibrary } = await import("@/render/art/library");
     const field = new FieldScene() as unknown as FieldUnderTest & { art: unknown };
     const texts: string[] = [];
-    const any: unknown = new Proxy(() => any, { get: () => any, apply: () => any });
+    // any call answers anything, an index (a layered figure's head put over its body) reading as 0
+    const any: unknown = new Proxy(() => any, {
+      get: (_, prop) => (prop === Symbol.toPrimitive ? () => 0 : any),
+      apply: () => any,
+    });
     field.add = new Proxy(
       {},
       {

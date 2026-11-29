@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { viewport } from "@/render/viewport";
+import { LAYER_ROUND_MODE, drawAsOne } from "@/render/viewport/layered";
+import { ROUND_MODE } from "@/render/viewport/rounding";
 import { WORLD_DEPTH, projectRect } from "@/render/iso/shapes";
 import { palette } from "@/utils/canvasPalette";
 import {
@@ -448,6 +450,35 @@ describe("BlackoutMask at a render scale (FS-ZAJMH R6: sharp and aligned with th
       expect({ x: rt.camera.scrollX, y: rt.camera.scrollY }).toEqual(rt.at);
     },
   );
+
+  // FS-4X983 R20: a layered figure inside holds its own px in the mask as it draws them on screen,
+  // its body and head as one (`drawAsOne`), so no seam or fringe of dark opens at a fractional zoom
+  it("should stamp a layered figure as the screen draws it: body and head nudged together onto backing px, unrounded", () => {
+    const rs = 1.37;
+    viewAt(rs);
+    const { stage, rt, texture } = onStage({ roundPixels: true, originX: 0, originY: 0, zoomX: rs } as never);
+    const layer = (frame: string) => ({ ...sprite(700.29, 300.53, frame), displayOriginX: 40, displayOriginY: 90, scaleX: 1, scaleY: 1, vertexRoundMode: ROUND_MODE });
+    const body = Object.assign(layer("body"), { once: () => body });
+    const head = layer("head");
+    drawAsOne({ events: { on: () => {}, off: () => {} }, cameras: { main: { x: 0, y: 0, zoomX: rs, zoomY: rs, scrollX: 0, scrollY: 0 } } }, body, head);
+    let seen: { modes: string[]; head: number[]; body: number[]; left: number; top: number } | undefined;
+    texture.render = () => {
+      seen = {
+        modes: [body.vertexRoundMode, head.vertexRoundMode],
+        body: [body.x, body.y],
+        head: [head.x, head.y],
+        left: rs * (body.x - body.displayOriginX - rt.camera.scrollX),
+        top: rs * (body.y - body.displayOriginY - rt.camera.scrollY),
+      };
+      return texture;
+    };
+    new BlackoutMask(stage, DEPTH).show(look([body, head]));
+    expect(seen!.modes).toEqual([LAYER_ROUND_MODE, LAYER_ROUND_MODE]);
+    expect(seen!.head).toEqual(seen!.body);
+    expect(seen!.left).toBeCloseTo(Math.round(seen!.left), 9);
+    expect(seen!.top).toBeCloseTo(Math.round(seen!.top), 9);
+    expect([body.x, body.y, head.x, head.y]).toEqual([700.29, 300.53, 700.29, 300.53]);
+  });
 
   it("should leave its stamps unrounded when the main camera does not round", () => {
     const { stage, rt } = onStage({ roundPixels: false, originX: 0, originY: 0 });

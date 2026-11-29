@@ -12,6 +12,11 @@
  *   ...
  *   const choice = anim.step(pos, time, delta, dead);
  *   if (anim.baked) anim.show(sprite, choice); else  // today's placeholder texture and legs
+ *
+ * A layered player figure (FS-4X983 §D, ADR-0105) is a body sheet and a head layer: the look names
+ * its `head`, and the scene gives the head's own sprite, stood beside the body's (`addHeadSprite`),
+ * to `dress`, `show` and `redress`. The body plays its clip; the head is set to the body's frame and
+ * takes whatever the scene did to the body ({@link CharacterAnimator.follow}), so the two never part.
  */
 
 import type { Facing8, Point } from "@/render/iso";
@@ -19,10 +24,13 @@ import type { ArtLibrary } from "./library";
 import { directionIndex, sheetScale } from "./manifest";
 import {
   characterSheet,
+  figureLayers,
   selectAnimation,
+  type FigureWho,
   type AnimationChoice,
   type CharacterAnimation,
 } from "./animationSelect";
+import { figureRecolour, paintRecolour, type FigureRecolour, type RecolourSprite } from "./recolour";
 
 /**
  * A clip's manifest animation name under a palette variant (`death_b`): the plain clip with none.
@@ -46,6 +54,19 @@ const PLACEHOLDER_ATTACK_MS = 400;
 export interface CharacterLook {
   sheet: string;
   variant?: string;
+  /** A layered player figure's head layer, drawn over `sheet`, its body sheet (FS-4X983 R19). */
+  head?: string;
+  /** A layered figure's skin and hair, by mask in the draw (FS-4X983 §C): each layer's tones. */
+  recolour?: FigureRecolour;
+}
+
+/**
+ * The look a player figure draws from (FS-4X983 R21): its layers, as far as `art` has them in, by
+ * the one resolution rule.
+ */
+export function figureLook(art: Pick<ArtLibrary, "has">, who: FigureWho): CharacterLook {
+  const layers = figureLayers(who, (sheet) => art.has(sheet));
+  return layers.head ? { sheet: layers.body, head: layers.head, recolour: figureRecolour(layers) } : { sheet: layers.body };
 }
 
 /** The slice of a Phaser sprite {@link CharacterAnimator} drives. */
@@ -62,6 +83,45 @@ export interface AnimatedSprite {
     currentFrame: unknown;
     timeScale: number;
   };
+}
+
+/**
+ * A body sprite as its head layer reads it each frame (FS-4X983 R20): its clip, and how the scene
+ * draws it: place, depth, origin, scale, turn, flip, alpha, visibility and tint.
+ */
+export interface LayerBody extends AnimatedSprite {
+  readonly x: number;
+  readonly y: number;
+  readonly depth: number;
+  readonly originX: number;
+  readonly originY: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly rotation: number;
+  readonly flipX: boolean;
+  readonly flipY: boolean;
+  readonly alpha: number;
+  readonly visible: boolean;
+  readonly tintTopLeft: number;
+  readonly tintTopRight: number;
+  readonly tintBottomLeft: number;
+  readonly tintBottomRight: number;
+  readonly tintMode: number;
+}
+
+/** The slice of a Phaser sprite a head layer is drawn on: set to its body's frame and display state. */
+export interface HeadSprite {
+  setTexture(key: string, frame?: string | number): unknown;
+  setPosition(x: number, y: number): unknown;
+  setDepth(depth: number): unknown;
+  setOrigin(x: number, y: number): unknown;
+  setScale(x: number, y?: number): unknown;
+  setRotation(radians: number): unknown;
+  setFlip(x: boolean, y: boolean): unknown;
+  setAlpha(alpha: number): unknown;
+  setVisible(visible: boolean): unknown;
+  setTint(topLeft: number, topRight?: number, bottomLeft?: number, bottomRight?: number): unknown;
+  setTintMode(mode: number): unknown;
 }
 
 /** Which of the optional clips a sheet carries ({@link CharacterMotion}). */
@@ -240,8 +300,15 @@ export class CharacterAnimator {
    * when there is no baked sheet.
    */
   readonly artScale: number;
+  /**
+   * The head layer drawn over the body (FS-4X983 R19), when the look names one and it is in with its
+   * idle clip; undefined on a whole-figure sheet, whose head sprite the animator keeps hidden.
+   */
+  readonly head?: string;
 
   private readonly variant?: string;
+  /** The layers' tones (FS-4X983 §C), set on each sprite as it is dressed; none on a whole figure. */
+  private readonly recolour?: FigureRecolour;
   /** The clip chosen at the last {@link step}: what a re-dress carries on ({@link redress}). */
   private chosen?: AnimationChoice;
 
@@ -254,6 +321,8 @@ export class CharacterAnimator {
     const look = typeof who === "object" ? who : { sheet: characterSheet(who) };
     this.sheet = look.sheet;
     this.variant = look.variant;
+    this.recolour = look.recolour;
+    this.head = look.head && art.sheet(look.head)?.animations.idle ? look.head : undefined;
     const attack = art.sheet(this.sheet)?.animations.attack;
     this.baked = this.carries("idle");
     this.guards = this.carries("parry");
@@ -282,7 +351,11 @@ export class CharacterAnimator {
    * bars sit; undefined when there is no baked sheet, or it records none.
    */
   get crown(): number | undefined {
-    return this.baked ? this.art.sheet(this.sheet)?.crown : undefined;
+    if (!this.baked) return undefined;
+    const body = this.art.sheet(this.sheet)?.crown;
+    // a crest or knot may stand over the body's crown: the marker rides the higher (FS-4X983 R20)
+    const head = this.head === undefined ? undefined : this.art.sheet(this.head)?.crown;
+    return head === undefined || body === undefined ? body : Math.max(body, head);
   }
 
   /** Starts a swing from its first frame; `swing` as {@link CharacterMotion.attack}. */
@@ -339,9 +412,11 @@ export class CharacterAnimator {
    * as {@link dress} does, then the clip it carries played on at its place ({@link show}), so the
    * sprite never goes without a texture and the stride or swing does not restart.
    */
-  redress(sprite: AnimatedSprite, size = 1): void {
-    this.dress(sprite, size);
-    if (this.chosen) this.show(sprite, this.chosen);
+  redress(sprite: AnimatedSprite, size?: number): void;
+  redress(sprite: LayerBody, size: number, head: HeadSprite | undefined): void;
+  redress(sprite: AnimatedSprite, size = 1, head?: HeadSprite): void {
+    this.dress(sprite as LayerBody, size, head);
+    if (this.chosen) this.show(sprite as LayerBody, this.chosen, head);
   }
 
   /**
@@ -350,7 +425,9 @@ export class CharacterAnimator {
    * `size` is how large to draw it (a menu figure's 1.5, a monster's tier); the sprite's scale is
    * that times {@link artScale}, so a 2x sheet stands exactly as large as a 1x one would.
    */
-  dress(sprite: AnimatedSprite, size = 1): void {
+  dress(sprite: AnimatedSprite, size?: number): void;
+  dress(sprite: LayerBody, size: number, head: HeadSprite | undefined): void;
+  dress(sprite: AnimatedSprite, size = 1, head?: HeadSprite): void {
     const frame = this.art.resolve(this.sheet, {
       animation: this.clip("idle"),
       direction: directionIndex(this.motion.facing),
@@ -359,6 +436,8 @@ export class CharacterAnimator {
     else sprite.setTexture(frame.texture, frame.frame);
     sprite.setOrigin(frame.anchor.x, frame.anchor.y);
     sprite.setScale(size * this.artScale);
+    paintRecolour(sprite as RecolourSprite, this.recolour?.body);
+    if (head) this.follow(sprite as LayerBody, head);
   }
 
   /**
@@ -369,7 +448,55 @@ export class CharacterAnimator {
    * one-shot included, and so does an off-hand swing re-dressed onto a sheet whose motion swings the
    * right hand (FS-1J1CB R30): it carries on as `attack` from as far through as it got.
    */
-  show(sprite: AnimatedSprite, choice: AnimationChoice): void {
+  show(sprite: AnimatedSprite, choice: AnimationChoice): void;
+  show(sprite: LayerBody, choice: AnimationChoice, head: HeadSprite | undefined): void;
+  show(sprite: AnimatedSprite, choice: AnimationChoice, head?: HeadSprite): void {
+    this.play(sprite, choice);
+    if (head) this.follow(sprite as LayerBody, head);
+  }
+
+  /**
+   * The head layer onto the body's frame and the body's display state (FS-4X983 R19, R20): the same
+   * clip, facing and frame on the head's own sheet, the same place, depth, origin, scale, turn, flip,
+   * alpha, visibility and tint, and the head's own skin and hair tones (FS-4X983 §C). `show` calls
+   * it; a scene that changes the body after `show` (the run's tumble, a lift, a hit's flash) calls it again once everything has (its post-update). Off a
+   * layered look, or a frame the head has none of, the head is hidden.
+   */
+  follow(body: LayerBody, head: HeadSprite): void {
+    const frame = this.head ? this.headFrame(body) : undefined;
+    if (!frame) return void head.setVisible(false);
+    head.setTexture(frame.texture, frame.frame);
+    paintRecolour(head as RecolourSprite, this.recolour?.head);
+    head.setPosition(body.x, body.y);
+    head.setDepth(body.depth);
+    head.setOrigin(body.originX, body.originY);
+    head.setScale(body.scaleX, body.scaleY);
+    head.setRotation(body.rotation);
+    head.setFlip(body.flipX, body.flipY);
+    head.setAlpha(body.alpha);
+    head.setVisible(body.visible);
+    head.setTint(body.tintTopLeft, body.tintTopRight, body.tintBottomLeft, body.tintBottomRight);
+    head.setTintMode(body.tintMode);
+  }
+
+  /**
+   * The head's frame for the body's: the body's clip, direction and frame index on the head's sheet,
+   * or, before the body plays one of this sheet's clips, the idle frame it was dressed in.
+   */
+  private headFrame(body: AnimatedSprite): { texture: string; frame: string } | undefined {
+    if (!this.head) return undefined;
+    const current = body.anims.currentAnim;
+    const playing = current && sheetOf(current.key) === this.sheet;
+    const frame = this.art.resolve(this.head, {
+      animation: playing ? animationOf(current.key) : this.clip("idle"),
+      direction: playing ? directionOf(current.key) : directionIndex(this.motion.facing),
+      index: playing ? Math.max(0, current.frames.indexOf(body.anims.currentFrame)) : 0,
+    });
+    return frame.placeholder ? undefined : { texture: frame.texture, frame: frame.frame };
+  }
+
+  /** The body's half of {@link show}: the chosen clip on the body's sprite. */
+  private play(sprite: AnimatedSprite, choice: AnimationChoice): void {
     const clip = this.clip(choice.animation);
     const key = this.art.animationKey(this.sheet, clip, choice.direction);
     if (!key) return;
@@ -430,6 +557,8 @@ export class CharacterAnimator {
 const animationOf = (key: string) => key.split("/")[1];
 /** `sheet/animation/direction` (library.ts `animationName`) → `sheet`. */
 const sheetOf = (key: string) => key.split("/")[0];
+/** `sheet/animation/direction` (library.ts `animationName`) → `direction`. */
+const directionOf = (key: string) => Number(key.split("/")[2]);
 
 /** The clips an attack plays, moving or not: `attack`, with either hand (FS-1J1CB R29). */
 const SWINGS: ReadonlySet<CharacterAnimation> = new Set(["attack", "attack_offhand"]);

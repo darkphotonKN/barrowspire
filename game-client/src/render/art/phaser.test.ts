@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import type Phaser from "phaser";
-import { onDemandArt, registerArt, preloadArt, MANIFEST_KEY, type ArtScene } from "./phaser";
+import { ART_LANDED, cachedArt, liveArt, onDemandArt, registerArt, preloadArt, MANIFEST_KEY, type ArtScene } from "./phaser";
 import { artLoaderStandin } from "./artLoader.standin";
-import { PLACEHOLDER_TEXTURE, atlasTextureKey } from "./library";
+import { PLACEHOLDER_TEXTURE, atlasTextureKey, frameName, maskTextureKey } from "./library";
+import { MASK_ENCODING } from "./manifest";
+import { RECOLOUR_SUBMITTER } from "./recolour";
 import { RESIDENT_ART, SCENE_ART } from "./sceneArt";
 
 const manifest = {
@@ -216,6 +218,33 @@ describe("preloadArt", () => {
       expect(images.sort()).toEqual(pages("props-1", "creatures-0", "creatures-1", "boss-1"));
     });
 
+    describe("a page's recolour mask twin (FS-4X983 R18)", () => {
+      const masked = {
+        ...scoped,
+        masks: MASK_ENCODING,
+        atlases: { ...scoped.atlases, "folk-0": { ...page("folk-0.png"), mask: { image: "folk-0_mask.png", sha256: "c".repeat(64) } } },
+      };
+      /** A scene on a renderer the recolour draws on (WebGL, its nodes registered), or on Canvas. */
+      const on = (webgl: boolean) => {
+        const loading = loadingScene({ cachedManifest: false, textures: [], manifest: masked });
+        const renderNodes = { hasNode: (name: string) => webgl && name === RECOLOUR_SUBMITTER };
+        Object.assign(loading.scene, { sys: { renderer: { renderNodes } } });
+        return loading;
+      };
+
+      it("should queue a masked page's mask with it, in the same scene's load, where the recolour draws", () => {
+        const { scene, images } = on(true);
+        preloadArt(scene, SCENE_ART.HubScene);
+        expect(images.sort()).toEqual([...pages("props-0", "props-1", "folk-0"), maskTextureKey("folk-0")].sort());
+      });
+
+      it("should queue no mask on the Canvas renderer, where figures draw at their baked tones", () => {
+        const { scene, images } = on(false);
+        preloadArt(scene, SCENE_ART.HubScene);
+        expect(images.sort()).toEqual(pages("props-0", "props-1", "folk-0"));
+      });
+    });
+
     it("should queue nothing for a scene whose set is loaded", () => {
       const { scene, images } = loadingScene({
         cachedManifest: true,
@@ -228,7 +257,71 @@ describe("preloadArt", () => {
   });
 });
 
+describe("cachedArt (FS-4X983 R28)", () => {
+  const cache = (json: unknown) => ({ cache: { json: { get: (key: string) => (key === MANIFEST_KEY ? json : undefined) } } });
+
+  it("lists the cached manifest's sheets and their pages, none of them loaded in any scene", () => {
+    const art = cachedArt(cache(manifest));
+    expect(art.lists("switch")).toBe(true);
+    expect(art.pages("switch")).toEqual(["props-0"]);
+    expect(art.lists("no_such_sheet")).toBe(false);
+  });
+
+  it("is an empty library before the manifest has loaded, or when it is invalid: nothing listed", () => {
+    for (const json of [undefined, { version: 1 }]) {
+      const art = cachedArt(cache(json));
+      expect(art.available).toBe(false);
+      expect(art.lists("switch")).toBe(false);
+      expect(art.pages("switch")).toEqual([]);
+    }
+  });
+});
+
+// FS-4X983 R33: a party bust is cut in the UI scene from whatever page a world holds, at cut time
+describe("liveArt: the art as the game's textures hold it now", () => {
+  const page = atlasTextureKey("props-0");
+  const first = frameName("switch", "inactive", 0, 0);
+
+  it("serves a sheet once its pages are textures with its frames registered, by whichever scene", () => {
+    const { scene, textures, frames } = fakeScene(manifest, []);
+    const art = liveArt(scene, { warn: () => {} });
+    expect(art.has("switch")).toBe(false);
+    textures.add(page);
+    // a page landed whose frames its scene has not registered yet: nothing to cut from
+    expect(art.has("switch")).toBe(false);
+    frames[page] = [first];
+    expect(art.has("switch")).toBe(true);
+    expect(art.resolve("switch")).toMatchObject({ placeholder: false, texture: page, frame: first });
+  });
+
+  it("serves no sheet whose page has been evicted since", () => {
+    const { scene, textures, frames } = fakeScene(manifest, [page]);
+    frames[page] = [first];
+    const art = liveArt(scene, { warn: () => {} });
+    expect(art.has("switch")).toBe(true);
+    textures.delete(page);
+    expect(art.has("switch")).toBe(false);
+    expect(art.resolve("switch").placeholder).toBe(true);
+  });
+
+  it("asks after a sheet the bake does not have, or one whose page is not in, without a warning", () => {
+    const { scene } = fakeScene(manifest, []);
+    const warn = vi.fn();
+    const art = liveArt(scene, { warn });
+    expect(art.has("head_never_baked")).toBe(false);
+    expect(art.has("switch")).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 describe("registerArt", () => {
+  it("tells the game its pages are drawable, once their frames are registered (FS-4X983 R33)", () => {
+    const { scene } = fakeScene(manifest, [atlasTextureKey("props-0")]);
+    const emit = vi.fn();
+    registerArt(Object.assign(scene, { game: { events: { emit } } }), ["props"], { warn: () => {} });
+    expect(emit).toHaveBeenCalledWith(ART_LANDED);
+  });
+
   it("registers every frame of every sheet on its atlas texture", () => {
     const { scene, frames } = fakeScene(manifest, [
       "art:props-0",
@@ -511,11 +604,11 @@ describe("a trimmed sheet's frames (FS-HF0WW)", () => {
     return {
       ...manifest,
       atlases: {
-        "archer-0": { image: "archer-0.png", width: 512, height: 256, sha256: "f".repeat(64) },
+        "archer-1": { image: "archer-1.png", width: 512, height: 256, sha256: "f".repeat(64) },
       },
       sheets: {
         archer: {
-          atlas: "archer-0",
+          atlas: "archer-1",
           frameWidth: FRAME.width,
           frameHeight: FRAME.height,
           scale: 2,
@@ -534,7 +627,7 @@ describe("a trimmed sheet's frames (FS-HF0WW)", () => {
   /** Registers the sheet on a scene whose textures make Phaser's real frames. */
   function registered(trimmed: boolean): RealFrame[] {
     const made = new Map<string, RealFrame>();
-    const texture = { key: "art:archer-0", source: [{ width: 512, height: 256 }] };
+    const texture = { key: "art:archer-1", source: [{ width: 512, height: 256 }] };
     const scene = {
       cache: { json: { get: (key: string) => (key === MANIFEST_KEY ? sheetManifest(trimmed) : undefined) } },
       textures: {
@@ -677,6 +770,16 @@ describe("onDemandArt (FS-VHGE7 §F)", () => {
     expect(image).toHaveBeenCalledWith(bloodPages[1], "/art/blood_demon-1.png");
   });
 
+  it("should tell the game a group has landed, once its frames are registered, for the UI scene's busts (FS-4X983 R33)", () => {
+    const { art, demand } = running();
+    const emit = vi.fn();
+    Object.assign(art.scene, { game: { events: { emit } } });
+    demand.fetch("blood_demon", vi.fn());
+    expect(emit).not.toHaveBeenCalled();
+    art.finish();
+    expect(emit).toHaveBeenCalledWith(ART_LANDED, "blood_demon");
+  });
+
   it("should register frames and animations, then tell the library, then call landed (R47)", () => {
     const { art, library, demand, warn } = running();
     const order: string[] = [];
@@ -764,6 +867,44 @@ describe("onDemandArt (FS-VHGE7 §F)", () => {
     onDemandArt(art.scene as unknown as Phaser.Scene, library).fetch("blood_demon", vi.fn());
 
     expect(art.queued).toEqual([...bloodPages, ...bloodPages]);
+  });
+});
+
+// FS-4X983 R18, R26: a head group fetched on demand brings its pages' mask twins with them
+describe("onDemandArt: a head group's mask twins (FS-4X983 R18, R26)", () => {
+  const HEAD = "head_mercenary_base_m_orc-0";
+  const withHead = {
+    ...scoped,
+    masks: MASK_ENCODING,
+    atlases: { ...scoped.atlases, [HEAD]: { ...page(`${HEAD}.png`), mask: { image: `${HEAD}_mask.png`, sha256: "c".repeat(64) } } },
+    sheets: { ...scoped.sheets, head_on_demand: looping(HEAD) },
+  };
+  const held = ["props-0", "props-1", "creatures-0", "creatures-1", "boss-0", "boss-1"].map(atlasTextureKey);
+
+  /** A running run on a renderer the recolour draws on (WebGL), or on Canvas. */
+  function running(webgl: boolean) {
+    const art = artLoaderStandin({ manifest: withHead, cachedManifest: true, textures: held, hold: true });
+    const renderNodes = { hasNode: (name: string) => webgl && name === RECOLOUR_SUBMITTER };
+    Object.assign(art.scene, { sys: { ...(art.scene as { sys?: object }).sys, renderer: { renderNodes } } });
+    const library = registerArt(art.scene as unknown as ArtScene, SCENE_ART.BarrowspireScene, { warn: vi.fn() });
+    return { art, library, demand: onDemandArt(art.scene as unknown as Phaser.Scene, library, { warn: vi.fn() }) };
+  }
+
+  it("should queue each page's mask with it, in the same load, and land the head once both are in", () => {
+    const { art, library, demand } = running(true);
+    const landed = vi.fn();
+    demand.fetch("head_mercenary_base_m_orc", landed);
+    expect(art.queued).toEqual([atlasTextureKey(HEAD), maskTextureKey(HEAD)]);
+    art.finish();
+    expect(landed).toHaveBeenCalledOnce();
+    expect(library.has("head_on_demand")).toBe(true);
+    expect(art.textures.exists(maskTextureKey(HEAD))).toBe(true);
+  });
+
+  it("should queue no mask on the Canvas renderer: the head draws at its baked tones", () => {
+    const { art, demand } = running(false);
+    demand.fetch("head_mercenary_base_m_orc", vi.fn());
+    expect(art.queued).toEqual([atlasTextureKey(HEAD)]);
   });
 });
 

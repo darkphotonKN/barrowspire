@@ -1,3 +1,4 @@
+import { classDefaults } from "@/data/classDefaults";
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorldUi } from "@/ui/uiBridge";
@@ -57,6 +58,8 @@ const { SHADOW_SHOT_FLIGHT } = await import("@/render/effects/shadowShot");
 const { HEAVY_SHOT_FLIGHT } = await import("@/render/effects/heavyShot");
 const { AimLine } = await import("@/render/effects/aimLine");
 const { CUT_MS } = await import("@/render/effects/cut");
+const await_silhouette = await import("@/render/world/silhouette");
+const await_blackout = await import("@/render/world/blackout");
 const { ATTACK_PIN_MS } = await import("@/render/combat/playerCombat");
 const { MENU_CONTROLS } = await import("./MainMenuScene");
 const { PARRY_FLASH_MS } = await import("@/render/effects/parry");
@@ -1181,8 +1184,8 @@ function onStage() {
   const sprites = () => scene.stage.made.filter((m) => m.kind === "sprite");
   /** The roster's sprites, in broadcast order: made bare, where players are made at a texture. */
   const monsters = () => sprites().filter((m) => m.args.length === 0);
-  /** Player sprites, in the order the broadcast built them: this client's first. */
-  const players = () => sprites().filter((m) => m.args.length > 0);
+  /** Player sprites, in the order the broadcast built them: this client's first. Not their head layers (FS-4X983 R19). */
+  const players = () => sprites().filter((m) => m.args.length > 0 && m.name !== "head");
   return { ...scene, sent, monsters, players };
 }
 
@@ -4258,7 +4261,8 @@ describe("BarrowspireScene Spire closed rooms: exteriors, caps, room doors and t
     const silhouette = () => stage.made.filter((m) => m.kind === "image" && m.args[2] === "__DEFAULT");
 
     standAt(run, BEHIND);
-    expect(silhouette()).toHaveLength(1);
+    // one silhouette: its body's copy, and its head's for a layered figure (FS-4X983 R20)
+    expect(silhouette()).toHaveLength(2);
     expect(silhouette()[0].shown).toBe(true);
 
     standAt(run, IN_FRONT);
@@ -4280,9 +4284,153 @@ describe("BarrowspireScene Spire closed rooms: exteriors, caps, room doors and t
     standAt(run, BEHIND);
     const [image] = stage.made.filter((m) => m.kind === "image" && m.args[2] === "__DEFAULT");
     const [mask] = stage.made.filter((m) => m.kind === "renderTexture");
-    expect(image.calls).toContain("addMask");
+    // the copies masked as one, in the container they stand in (ADR-0057: share one mask)
+    const group = stage.made.find((m) => m.kind === "container" && m.children.some((c) => c.calls === image.calls));
+    expect(group?.calls).toContain("addMask");
+    expect(image.calls).not.toContain("addMask");
     expect(mask.calls).toContain("clear");
     expect(mask.calls.filter((c) => c === "draw").length).toBeGreaterThan(0);
+  });
+
+  // FS-4X983 R20 (I-4X983-3 review round 3): the building view read the head as the frame before drew
+  // it, so the silhouette's head trailed its body and the blackout's stamp reopened the neck seam
+  describe("a layered figure's head in the building view (FS-4X983 R20)", () => {
+    const { Silhouette } = await_silhouette;
+    const { Blackout } = await_blackout;
+    /** A recorded sprite, as the scene drives it. */
+    type Drawn = Made & {
+      setTexture(key: string, frame?: unknown): Drawn;
+      setVisible(shown: boolean): Drawn;
+      setPosition(...at: unknown[]): Drawn;
+    };
+    type Pose = { x: number; y: number; frame: unknown; visible: boolean };
+    /** Where it was last put (the stage keeps no place), the frame it shows and whether it shows. */
+    const pose = (s: Made): Pose => {
+      const [x, y] = (s.last.setPosition ?? []) as number[];
+      return { x, y, frame: s.last.setTexture?.[1], visible: s.visible };
+    };
+    interface Framed extends ClosedRun {
+      player?: Made;
+      targetPosition?: Point;
+      heads: Map<string, Made>;
+      playerAnim?: unknown;
+      otherPlayers: Map<string, Drawn>;
+      events: { emit(event: string): boolean };
+      otherPlayersPos: Map<string, Point>;
+      otherPlayersAnim: Map<string, unknown>;
+      update(time: number, delta: number): void;
+    }
+
+    /** A layered sheet's animator: each `show` steps its body's clip a frame, which `follow` copies onto the head. */
+    const layered = () => {
+      let n = 0;
+      return {
+        baked: true,
+        rolls: false,
+        crown: 60,
+        artScale: 1,
+        guard: () => {},
+        roll: () => {},
+        step: () => ({ animation: "walk", direction: 0 }),
+        show: (body: Drawn) => body.setTexture("art:body", `walk/${++n}`),
+        follow: (body: Drawn, head: Drawn) => {
+          head.setPosition(...(body.last.setPosition ?? []));
+          head.setTexture("art:head", body.last.setTexture?.[1]);
+          head.setVisible(body.visible);
+        },
+      };
+    };
+
+    /** A run on its frames, the player's body and an ally's (in the halls) on layered sheets. */
+    function framed() {
+      const t = spire();
+      const run = t.run as unknown as Framed;
+      run.handleGameStateUpdate({
+        ...rooms(false),
+        current_player: player("me", "Aldric", 0),
+        other_players: [{ ...player("ally", "Wenna", 0), position: IN_HALL }],
+      } as GameState);
+      run.playerAnim = layered();
+      const ally = layered();
+      run.otherPlayersAnim.set("ally", ally);
+      const still = { isDown: false };
+      const keys = { left: still, right: still, up: still, down: still };
+      Object.assign(run, {
+        cursors: keys,
+        wasd: keys,
+        updateLighting: vi.fn(),
+        // the ally drawn where they stand, a frame on in their clip
+        updateOtherPlayersSmooth: () => {
+          const body = run.otherPlayers.get("ally")!;
+          const { x, y } = run.otherPlayersPos.get("ally")!;
+          body.setPosition(x, y);
+          ally.show(body);
+        },
+        sendMovementIntent: vi.fn(),
+        time: { delayedCall: vi.fn(), now: 1000 },
+      });
+      vi.spyOn((run as unknown as { kit: { follow(): void } }).kit, "follow").mockImplementation(() => {});
+      /** One frame as Phaser steps it: the scene's update, then its post-update. */
+      const frame = (to?: Point) => {
+        if (to) run.targetPosition = { ...to };
+        run.update(0, 16);
+        run.events.emit("postupdate");
+      };
+      const stand = (pos: Point) => {
+        run.playerPos = { ...pos };
+        frame(pos);
+      };
+      const figures = { self: () => run.player!, ally: () => run.otherPlayers.get("ally")! };
+      return { ...t, run, frame, stand, figures, head: (id: string) => run.heads.get(id)! };
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("should copy the head at its body's position and frame this frame into the silhouette", () => {
+      const seen: { body: Pose; head?: Pose }[] = [];
+      const update = Silhouette.prototype.update;
+      vi.spyOn(Silhouette.prototype, "update").mockImplementation(function (this: unknown, body, covering, head) {
+        if (body && covering.length > 0) seen.push({ body: pose(body as unknown as Made), head: head && pose(head as unknown as Made) });
+        return update.call(this as InstanceType<typeof Silhouette>, body, covering, head);
+      });
+      const { stand, frame } = framed();
+      stand(BEHIND);
+      // a step along the room's back, still behind it
+      frame(at(BEHIND.x + 40, BEHIND.y));
+
+      const last = seen.at(-1)!;
+      expect(last.body.x).not.toBe(seen.at(-2)!.body.x);
+      expect(last.head).toEqual(last.body);
+    });
+
+    it("should stamp each head into the blackout's mask at its body's position, frame and visibility this frame", () => {
+      /** Each stamped figure's body and head, as the blackout's mask would draw them, call by call. */
+      const seen: Record<string, { body: Pose; head: Pose }>[] = [];
+      let t: ReturnType<typeof framed> | undefined;
+      const show = Blackout.prototype.show;
+      vi.spyOn(Blackout.prototype, "show").mockImplementation(function (this: unknown, house, own) {
+        const stamps: readonly unknown[] = house && own ? own().stamps : [];
+        if (t) {
+          const stamped: Record<string, { body: Pose; head: Pose }> = {};
+          for (const [id, body] of Object.entries(t.figures))
+            if (stamps.includes(t.head(id))) stamped[id] = { body: pose(body()), head: pose(t.head(id)) };
+          seen.push(stamped);
+        }
+        return show.call(this as InstanceType<typeof Blackout>, house, own);
+      });
+      t = framed();
+      t.stand(IN_ROOM);
+      // the player steps on in the room, and the ally from the halls into it, shown as they come in
+      t.run.otherPlayersPos.set("ally", at(IN_ROOM.x - 40, IN_ROOM.y));
+      t.frame(at(IN_ROOM.x + 40, IN_ROOM.y));
+
+      const { self, ally } = seen.at(-1)!;
+      expect(self.head).toEqual(self.body);
+      expect(ally.body.visible).toBe(true);
+      expect(ally.head).toEqual(ally.body);
+    });
   });
 
   it("should rebuild the rooms, caps and doors with the floor on a climb", () => {
@@ -9241,14 +9389,16 @@ describe("BarrowspireScene spec looks (FS-1J1CB R20)", () => {
   const enterAs = (specialization?: string) =>
     useGameStore.setState({
       characters: [
-        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, createdAt: "" },
+        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, ...classDefaults("archer"), createdAt: "" },
       ],
       activeCharacterId: "c1",
     });
   afterEach(() => useGameStore.setState({ characters: [], activeCharacterId: null }));
 
   it.each([
-    ["hunter", ["archer_hunter-0"]],
+    // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
+    // and the player's own head's group: the archer's backfilled hairstyle is not Human's default (R28)
+    ["hunter", ["archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"]],
     [undefined, []],
   ])("should queue a character's own look (%s) with the creatures and the boss, and no other look", (spec, look) => {
     enterAs(spec);
@@ -9264,13 +9414,14 @@ describe("BarrowspireScene spec looks (FS-1J1CB R20)", () => {
 
     run.preload();
 
-    const own = ["boss-0", "boss-1", "boss-2", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4"];
+    // the stand-ins' whole figure with them (FS-4X983 E5)
+    const own = ["boss-0", "boss-1", "boss-2", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "mercenary-0"];
     expect(art.queued.sort()).toEqual([...own, ...look].map(atlasTextureKey).sort());
   });
 });
 
 describe("BarrowspireScene art loading (FS-C4JWH §B R7, R9)", () => {
-  it("should queue the creatures and the boss and nothing else, the resident art being loaded", () => {
+  it("should queue the creatures, the boss and the stand-ins' whole figure and nothing else, the resident art being loaded", () => {
     const art = artLoaderStandin({
       manifest: shippedManifest(),
       cachedManifest: true,
@@ -9283,7 +9434,7 @@ describe("BarrowspireScene art loading (FS-C4JWH §B R7, R9)", () => {
 
     run.preload();
 
-    expect(art.queued.sort()).toEqual(["boss-0", "boss-1", "boss-2", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4"].map(atlasTextureKey));
+    expect(art.queued.sort()).toEqual(["boss-0", "boss-1", "boss-2", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "mercenary-0"].map(atlasTextureKey));
   });
 
   it("should show the torch bar over creatures and boss still downloading at 300 ms, gone before create, then fade the run in (FS-C4JWH §D R17, A1)", () => {

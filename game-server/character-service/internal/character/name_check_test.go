@@ -87,7 +87,8 @@ func TestNameCheck_WhitespaceName_RefusedOnInsertAndUpdate(t *testing.T) {
 			name := "Dark" + tt.gap + uuid.NewString()[:8]
 
 			_, err := repo.db.ExecContext(ctx,
-				`INSERT INTO characters (player_id, class_id, name) VALUES ($1, 'warrior', $2)`, member, name)
+				`INSERT INTO characters (player_id, class_id, name, race_id, gender, hairstyle, hair_colour, skin_shade)
+				 VALUES ($1, 'warrior', $2, 'human', 'male', 0, 2, 1)`, member, name)
 			if !isCheckViolation(err) {
 				t.Errorf("insert err = %v, want a %s check violation", err, nameCheck)
 			}

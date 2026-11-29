@@ -1,3 +1,4 @@
+import { classDefaults } from "@/data/classDefaults";
 import { describe, expect, it, vi } from "vitest";
 
 // FS-84N1G R13–R15: the controls panel's × closes it on the release, lit under the pointer, its hit
@@ -105,7 +106,7 @@ describe("the controls panel's × (FS-84N1G R14)", () => {
 describe("the controls panel's right-click name", () => {
   it("should draw for the active character's class and specialization", () => {
     useGameStore.setState({
-      characters: [{ id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization: "shadow_ranger", createdAt: "" }],
+      characters: [{ id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization: "shadow_ranger", ...classDefaults("archer"), createdAt: "" }],
       activeCharacterId: "c1",
     });
     mountControlsPiece(stage().scene, () => {});

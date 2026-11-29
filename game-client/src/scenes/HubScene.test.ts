@@ -1,3 +1,4 @@
+import { classDefaults } from "@/data/classDefaults";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { viewport } from "@/render/viewport";
 import { resetHeldForTests } from "@/audio/sfxSetting";
@@ -4676,7 +4677,8 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
         const t = town(BAKED);
         const { place } = withBody(t, BEHIND_INN);
         place({ x: 1000, y: 60 });
-        expect(t.stage.made.filter((m) => m.kind === "image" && m.args[2] === "__DEFAULT")).toHaveLength(1);
+        // one silhouette: its body's copy, and its head's for a layered figure (FS-4X983 R20)
+        expect(t.stage.made.filter((m) => m.kind === "image" && m.args[2] === "__DEFAULT")).toHaveLength(2);
       });
     });
 
@@ -5116,7 +5118,7 @@ describe("HubScene spec looks (FS-1J1CB R20, R23)", () => {
   const enterAs = (specialization?: string) =>
     gameStoreForLooks.setState({
       characters: [
-        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, createdAt: "" },
+        { id: "c1", name: "Wren", className: "archer", level: 20, experience: 0, levelFloor: 0, specialization, ...classDefaults("archer"), createdAt: "" },
       ],
       activeCharacterId: "c1",
     });
@@ -5137,7 +5139,9 @@ describe("HubScene spec looks (FS-1J1CB R20, R23)", () => {
     hub.preload();
 
     // the set, not the order: pages queue in the manifest's order, which a baked look joins
-    expect(art.queued.sort()).toEqual(["folk-0", "archer_hunter-0"].map(atlasTextureKey).sort());
+    // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
+    // and the player's own head's group: the archer's backfilled hairstyle is not Human's default (R28)
+    expect(art.queued.sort()).toEqual(["folk-0", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"].map(atlasTextureKey).sort());
   });
 
   it("should queue no look for a character with no specialization (R18)", () => {

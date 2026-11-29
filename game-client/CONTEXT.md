@@ -358,6 +358,37 @@ layer they **stop at the pixel**: none of them appears on the wire or in game ru
   when the character read carries it. Its stand-in is the base class sheet. Scene-scoped: kept
   across a floor change, evicted with the scene, and never drawn by the UI scene. Not a **variant
   group** (a monster's, floor-scoped).
+- **Race** (FS-KHVYR; locked, not built): a character's people (Human, Orc, Dusk Elf, Erfanthan),
+  picked in character creation and fixed forever. The race card's lore and bonuses come from the
+  server's race catalogue, never from client data. Not a **class**.
+- **Gender** (FS-KHVYR; locked, not built): male or female, on every class. It picks the body
+  build and nothing else.
+- **Appearance** (FS-KHVYR, FS-4X983; locked, not built): a character's **hairstyle**, **hair
+  colour** and **skin shade**, three picks per race (3, 4 and 3 of them). A man's hairstyle may
+  carry its beard; there is no separate beard pick. The ears (and the orc's tusks) follow the race,
+  not the appearance. *Avoid*: "look" (that is a **spec look**), "skin" alone (that word is
+  already ruled out for a spec look), "customisation".
+- **Skin shade**: the tone a figure's skin is recoloured to: face, neck, bare hands. Never a
+  costume or a dye.
+- **Layered figure** (FS-4X983, ADR-0105; locked, not built): a player figure drawn from a **body
+  sheet** and a **head layer**, composited and recoloured at runtime, sorted as one object by its
+  footprint. Player figures only; residents, NPCs and monsters stay whole-figure sheets.
+- **Body sheet** (FS-4X983; locked, not built): the baked body of one class look × gender: a
+  base class or a spec look, for one build. It carries everything but the head, all head gear
+  included (helm, coif, cowl, hood, great helm), and a skin mask for the neck and hands.
+- **Head layer** (FS-4X983; locked, not built): the baked head of one class look (on that look's
+  own rig and clips) × gender × race × hairstyle: skull, face shell with brows, ears, tusks, hair
+  and beard, baked with its body as a depth holdout and drawn over it. Under head gear it is baked
+  hair off, one per race × gender, so only the face's skin shows; the female knight's base look is
+  the exception, bareheaded, with a head layer per hairstyle. Never carries head gear.
+- **Mask twin** (FS-4X983): a colour page's `<page>_mask.png`, one 8-bit channel with the same
+  size, packing, frame rects and trims as its colour page. Bytes: none 0, skin 85, hair 170; the
+  brows ride in hair. Sampled `NEAREST`, never blended. Loaded and freed with its colour page.
+- **Recolour** (FS-4X983): mapping a layer's baked skin or hair tone to the player's skin shade or
+  hair colour by the target/base ratio, region by region from the mask twin, keeping each pixel's
+  shading. A shader in Phaser's batched sprite path, run as each figure is drawn; never a cached
+  recoloured copy of a page. Not the sprite tint (other players' `vellumDark`), which rides its
+  own attribute.
 - **Eviction**: removing a scene-scoped group's pages from the texture manager (and so the GPU),
   with every animation registered on them, once the next scene's preload completes. Only ever of
   art; "unload" is not used for it (ADR-0059).

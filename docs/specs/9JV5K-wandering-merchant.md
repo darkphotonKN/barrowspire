@@ -329,3 +329,5 @@ D6. **The client:** the wares panel shows the draught's row from the ware on the
 - A hotkey or ability-bar square for the draught.
 - A draught in chests or monster drops.
 - A health-and-resource combined potion; changing the health potion or the antidote.
+
+## Change: Whole figures on demand → FS-4X983

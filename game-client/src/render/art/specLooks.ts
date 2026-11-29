@@ -14,12 +14,21 @@
  * (`CharacterAnimator.wearing`). The player's own look comes with the world's preload instead
  * ({@link withOwnLook}, R20). Spec looks are the world scenes' only: nothing in the UI scene uses
  * this (ADR-0088 Decision 6).
+ *
+ * A body is a layered figure where its look is baked layered (FS-4X983 §D): its body sheet and head
+ * layer, resolved from the entry's class, spec, race, gender and appearance by `figureLayers` (R21,
+ * R22), and both re-dressed together on their own sprites (R23). A hairstyle other than the race's
+ * default is on a head group (R26), on demand like a look's: fetched the first time a snapshot
+ * carries a player who needs it, the race's default head drawn meanwhile, recoloured (R27). Which
+ * groups a body needs is read from the manifest's pages (`figureGroups`), so a head shared with
+ * another look comes from its owner's group.
  */
 
-import { characterSheet } from "./animationSelect";
-import type { AnimatedSprite, CharacterAnimator, CharacterLook } from "./character";
+import type { Appearance, Gender } from "@/data/classDefaults";
+import { figureLayers, wireChoices, type FigureWho, type WireFigure } from "./animationSelect";
+import { figureLook, type AnimatedSprite, type CharacterAnimator, type CharacterLook, type HeadSprite, type LayerBody } from "./character";
 import type { ArtLibrary } from "./library";
-import { specLookFor, type SceneGroups } from "./sceneArt";
+import { figureGroups, specLookFor, withFigureGroups, type ListedArt, type SceneGroups } from "./sceneArt";
 
 /** What a look's group is fetched through: the scene's `onDemandArt`. */
 export interface SpecLookFetch {
@@ -28,8 +37,11 @@ export interface SpecLookFetch {
 
 /** A player body as its scene draws it: what {@link SpecLooks} re-dresses. */
 export interface LookBodies {
-  /** The body's animator and the sprite it plays on, if it is drawn. */
-  body(id: string): { anim: CharacterAnimator; sprite: AnimatedSprite } | undefined;
+  /**
+   * The body's animator and the sprite it plays on, if it is drawn, and its head sprite (FS-4X983
+   * R19) when the scene stands one beside it.
+   */
+  body(id: string): { anim: CharacterAnimator; sprite: AnimatedSprite; head?: HeadSprite } | undefined;
   /**
    * The body has been re-dressed in `anim`, already on its sprite: the scene plays it from now
    * on, in place of the one it held, and sizes what follows the sheet.
@@ -37,7 +49,10 @@ export interface LookBodies {
   wear(id: string, anim: CharacterAnimator): void;
 }
 
-/** A player view whose body is the sprite named `body` in its container (the town's, the fields'). */
+/**
+ * A player view whose body is the sprite named `body` in its container (the town's, the fields'), its
+ * head the one named `head` beside it.
+ */
 export interface ContainedBody {
   sprite: { getByName(name: string): unknown };
   anim: CharacterAnimator;
@@ -49,7 +64,8 @@ export function containedBodies(views: ReadonlyMap<string, ContainedBody>): Look
     body(id) {
       const view = views.get(id);
       const sprite = view?.sprite.getByName("body") as AnimatedSprite | null | undefined;
-      return view && sprite ? { anim: view.anim, sprite } : undefined;
+      const head = (view?.sprite.getByName("head") ?? undefined) as HeadSprite | undefined;
+      return view && sprite ? { anim: view.anim, sprite, ...(head ? { head } : {}) } : undefined;
     },
     wear(id, anim) {
       const view = views.get(id);
@@ -58,8 +74,11 @@ export function containedBodies(views: ReadonlyMap<string, ContainedBody>): Look
   };
 }
 
-/** What a body wears: its state entry's class and specialization (`current_player`, `other_players[]`). */
-export interface Wearer {
+/**
+ * What a body wears: its state entry's class and specialization (`current_player`, `other_players[]`),
+ * and its race, gender and appearance as the entry carries them, any absent (FS-4X983 R22).
+ */
+export interface Wearer extends WireFigure {
   class: string;
   specialization?: string;
 }
@@ -81,21 +100,27 @@ export class SpecLooks {
     this.preloaded = new Set(preloaded);
   }
 
-  /** What a body of `who` draws now: its spec look's sheet once it is in, else its class's base (R16, R21). */
+  /**
+   * What a body of `who` draws now: its spec look once it is in, else its class's base (R16, R21);
+   * layered where the look is (FS-4X983 R21), in the head the entry's choices resolve to.
+   */
   look(who: Wearer): CharacterLook {
-    return { sheet: characterSheet(who.class, who.specialization, (sheet) => this.art.has(sheet)) };
+    return figureLook(this.art, figureOf(who));
   }
 
   /**
-   * Body `id`'s entry in this snapshot. Its look's group is fetched if the manifest has the look
-   * and it is not in (R19; the fetch itself is once a scene), and the body is re-dressed if what it
-   * draws has changed: a pick applied mid-scene whose look is already in (R22).
+   * Body `id`'s entry in this snapshot, in sight or not. Each group the figure it resolves to is
+   * drawn from (its look's, R19; its head's, FS-4X983 R26) is fetched while the body does not draw
+   * it in full (the fetch itself is once a scene), and the body is re-dressed if what it draws has
+   * changed: a pick applied mid-scene whose look is already in (R22).
    */
   see(id: string, who: Wearer): void {
-    this.wearers.set(id, { class: who.class, specialization: who.specialization });
-    const row = specLookFor(who.class, who.specialization);
-    if (row && !this.preloaded.has(row.group) && this.art.lists(row.sheet) && !this.art.has(row.sheet))
-      this.fetcher.fetch(row.group, () => this.landed(row.group));
+    const { race, gender, appearance } = who;
+    const wearer = { class: who.class, specialization: who.specialization, race, gender, appearance };
+    this.wearers.set(id, wearer);
+    if (!this.drawsInFull(wearer))
+      for (const group of figureGroups(this.art, figureOf(wearer)))
+        if (!this.preloaded.has(group)) this.fetcher.fetch(group, () => this.landed(group));
     this.redress(id);
   }
 
@@ -104,10 +129,17 @@ export class SpecLooks {
     this.wearers.delete(id);
   }
 
-  /** A look's group is in: every body wearing it changes, whichever body asked (R21). */
+  /** A look's or a head's group is in: every body drawn from it changes, whichever body asked (R21, R27). */
   private landed(group: string): void {
     for (const [id, who] of this.wearers)
-      if (specLookFor(who.class, who.specialization)?.group === group) this.redress(id);
+      if (figureGroups(this.art, figureOf(who)).includes(group)) this.redress(id);
+  }
+
+  /** Whether what a body of `who` draws now is the figure the manifest has for it in full. */
+  private drawsInFull(who: Wearer): boolean {
+    const look = this.look(who);
+    const full = figureLayers(figureOf(who), (sheet) => this.art.lists(sheet));
+    return look.sheet === full.body && look.head === full.head;
   }
 
   /**
@@ -120,27 +152,42 @@ export class SpecLooks {
     const body = this.bodies.body(id);
     if (!who || !body?.anim.baked) return;
     const look = this.look(who);
-    if (body.anim.sheet === look.sheet) return;
+    if (body.anim.sheet === look.sheet && body.anim.head === look.head) return;
     const anim = body.anim.wearing(look);
     if (!anim.baked) return;
-    anim.redress(body.sprite);
+    // both layers between one frame and the next (FS-4X983 R23)
+    if (body.head) anim.redress(body.sprite as LayerBody, 1, body.head);
+    else anim.redress(body.sprite);
     this.bodies.wear(id, anim);
   }
 }
 
-/** The selected character, as far as its own look goes: `gameStore`'s active character (FS-E1ZDG §B.6). */
+/** A state entry's figure, in the resolver's terms. */
+const figureOf = (who: Wearer): FigureWho => ({ class: who.class, specialization: who.specialization, ...wireChoices(who) });
+
+/**
+ * The selected character, as far as its own look goes: `gameStore`'s active character (FS-E1ZDG
+ * §B.6), and its race, gender and appearance (FS-KHVYR R12).
+ */
 export interface OwnCharacter {
   className: string;
   specialization?: string;
+  race?: string;
+  gender?: Gender;
+  appearance?: Partial<Appearance>;
 }
 
 /**
  * A world scene's preload set with its own player's look (R20, ADR-0088 Decision 3): the look's
- * group of the selected character's specialization, when its read carries one, queued with the
- * scene's groups so the player's own body is never a stand-in after the boot bar. Decided per
- * character, at preload; a look the manifest lacks has no pages and queues nothing.
+ * group of the selected character's specialization, when its read carries one, and the groups its
+ * head is on (FS-4X983 R28), read from `art`'s manifest, queued with the scene's groups so the
+ * player's own body is never a stand-in after the boot bar. Decided per character, at preload; a look
+ * the manifest lacks has no pages and queues nothing. Without `art` (no manifest cached yet), the
+ * look's group alone, and the head is fetched on demand from the first snapshot.
  */
-export function withOwnLook(groups: SceneGroups, own: OwnCharacter | null | undefined): SceneGroups {
-  const row = own && specLookFor(own.className, own.specialization);
-  return row ? [...groups, row.group] : groups;
+export function withOwnLook(groups: SceneGroups, own: OwnCharacter | null | undefined, art?: ListedArt): SceneGroups {
+  if (!own) return groups;
+  const row = specLookFor(own.className, own.specialization);
+  const figure = { class: own.className, specialization: own.specialization, race: own.race, gender: own.gender, appearance: own.appearance };
+  return withFigureGroups(groups, [figure], art, row ? [row.group] : []);
 }

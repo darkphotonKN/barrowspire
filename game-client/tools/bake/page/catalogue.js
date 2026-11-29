@@ -444,7 +444,9 @@ function iconSheets() {
 
 /**
  * Characters and creatures (FS-2325V §E), authored in code on the shared rig (ADR-0021): each is
- * one 8-direction sheet with idle, walk, attack and death (characters/clips.js ANIMATIONS).
+ * one 8-direction sheet with idle, walk, attack and death (characters/clips.js ANIMATIONS). A
+ * layered player figure's rows (FS-4X983 §B, cast.js `layeredRows`) carry the pass the bake renders
+ * and the links the manifest records.
  */
 function characterSheets() {
   return CAST.map((c) => ({
@@ -455,6 +457,9 @@ function characterSheets() {
     ...(c.animations ? { animations: c.animations } : {}),
     ...(c.scale ? { scale: c.scale } : {}),
     ...(c.trim ? { trim: true } : {}),
+    // a layered figure's tier: 1 its bodies, 2 its heads, each from pages of their own (lib/pack.mjs)
+    ...(c.appendPage ? { appendPage: c.appendPage } : {}),
+    ...(c.layers ? { layers: c.layers } : {}),
     source: `authored: tools/bake/page/characters/${c.module ?? "cast"}.js#${c.fn}`,
   }));
 }

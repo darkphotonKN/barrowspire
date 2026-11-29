@@ -516,3 +516,5 @@ C13. **A player whose record is gone is compared by the party's record.** A memb
 - [ ] Another character while the party's run is under way is refused, on the roster too. (C12)
 - [ ] A member whose record is gone comes back: the same character stays; another leaves the
       party, or is refused while its run is under way. (C13)
+
+## Change: Race, gender and appearance on party members → FS-KHVYR

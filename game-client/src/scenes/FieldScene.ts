@@ -15,7 +15,7 @@ import {
   type Facing8,
   type Point,
 } from "@/render/iso";
-import { onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
+import { addHeadSprite, cachedArt, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
 import { fieldArt, type SceneGroups } from "@/render/art/sceneArt";
 import { SpecLooks, containedBodies, withOwnLook } from "@/render/art/specLooks";
 import { Auras } from "@/render/effects/aura";
@@ -289,7 +289,7 @@ export class FieldScene extends Phaser.Scene {
 
   preload(): void {
     // the player's own spec look with the field's art, from the character read (FS-1J1CB R20)
-    this.artGroups = withOwnLook(fieldArt(this.field), useGameStore.getState().getActiveCharacter());
+    this.artGroups = withOwnLook(fieldArt(this.field), useGameStore.getState().getActiveCharacter(), cachedArt(this));
     preloadArt(this, this.artGroups, {
       bar: () => drawTorchBar(this),
       fadeIn: true,
@@ -673,7 +673,9 @@ export class FieldScene extends Phaser.Scene {
       view.pos.y = Phaser.Math.Linear(view.pos.y, view.target.y, POSITION_LERP);
       standAt(view.sprite, view.pos, 1);
       const body = view.sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
-      if (view.anim.baked && body) view.anim.show(body, view.anim.step(view.pos, time, delta, view.fallen));
+      // a layered figure's head on the body's frame (FS-4X983 R19)
+      const head = (view.sprite.getByName("head") as Phaser.GameObjects.Sprite | null) ?? undefined;
+      if (view.anim.baked && body) view.anim.show(body, view.anim.step(view.pos, time, delta, view.fallen), head);
       const s = worldToScreen(view.pos.x, view.pos.y);
       view.name.setPosition(s.x, s.y - (body?.displayHeight ?? 60) - NAME_GAP);
       view.title.stand(view.name);
@@ -1134,6 +1136,9 @@ export class FieldScene extends Phaser.Scene {
 
     const pos = { x: player.position.x, y: player.position.y };
     const sprite = this.add.container(0, 0, [body]);
+    // a layered figure's head over the body in its container, one object (FS-4X983 R19, R20)
+    const head = addHeadSprite(this, body, sprite);
+    if (anim.baked) anim.follow(body, head);
     standAt(sprite, pos, 1);
     this.views.set(player.entity_id, { sprite, name, title, pos, target: { ...pos }, facing: "se", anim, fallen });
     this.looks?.see(player.entity_id, player);

@@ -16,9 +16,9 @@ import { rectsMeet, type Rect } from "@/ui/partyPanelLayout";
 import { mountPartyInvitePrompt } from "@/ui/PartyInvitePrompt";
 import { mountPartyReadyCheck } from "@/ui/PartyReadyCheck";
 import { mountPartyFrames } from "@/ui/PartyFrames";
-import { registerArt } from "@/render/art/phaser";
+import { liveArt, registerArt } from "@/render/art/phaser";
 import { RESIDENT_ART } from "@/render/art/sceneArt";
-import type { ArtLibrary, FrameQuery } from "@/render/art/library";
+import type { ArtLibrary } from "@/render/art/library";
 import { uiBridgeOf, type UiBridge, type World } from "@/ui/uiBridge";
 import { UiCornerRow } from "@/ui/uiSceneCorner";
 import { UiDialogueSlot, handKeys } from "@/ui/uiSceneDialogue";
@@ -661,7 +661,7 @@ export class UIScene extends Phaser.Scene {
    * panel, its own inputs through the interface sounds (R38, R39); the invite prompt in every world and
    * the ready check in the town (it only happens there, FS-BJNYC R4), hidden as the world says, the
    * invites stacked above its chat window; the party frames in every world, fed the world's state
-   * ticks, their busts cut from the resident art (R37, R38).
+   * ticks, their busts cut from the art the game holds at the cut (R37, R38; FS-4X983 R33).
    */
   private partyPieces(bridge: UiBridge, world: World): PartyPieces {
     const wiring = partyPanelWiring(bridge);
@@ -675,15 +675,17 @@ export class UIScene extends Phaser.Scene {
     const panel = mountPartyPanel(this, { ...wiring, covered });
     const prompt = mountPartyInvitePrompt(this, prompts.hidden, prompts.floor, play);
     const popups = world === "hub" ? [prompt, mountPartyReadyCheck(this, prompts.hidden, play)] : [prompt];
-    const art = { resolve: (sheet: string, query?: FrameQuery) => this.residentArt().resolve(sheet, query) };
-    const frames = mountPartyFrames(this, art, play);
+    // a bust's layers drawn into its own texture, owned here and freed with the bust, cut from the
+    // pages as the game holds them then: a member's own head once a world has fetched its group, the
+    // race's default (resident) until then (FS-4X983 R33)
+    const frames = mountPartyFrames(this, liveArt(this), play);
     return { panel, rest: [...popups, frames] };
   }
 
   /**
-   * The class sheets the frames' busts are cut from: resident art, loaded at boot (FS-C4JWH), so the
-   * UI scene's own library over it resolves the frames a world's would; the game's textures are one
-   * manager (§ Change: Phase 2: the party, R37).
+   * The UI scene's art: resident, loaded at boot (FS-C4JWH), so its own library over it resolves the
+   * frames a world's would; the game's textures are one manager (§ Change: Phase 2: the party, R37).
+   * The party busts read past it to the pages a world holds (`liveArt`, FS-4X983 R33).
    */
   private residentArt(): ArtLibrary {
     this.art ??= registerArt(this, RESIDENT_ART);

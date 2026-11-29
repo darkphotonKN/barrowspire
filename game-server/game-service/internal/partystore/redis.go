@@ -9,6 +9,7 @@ package partystore
 import (
 	"time"
 
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
@@ -50,11 +51,16 @@ const (
 	RefusalNoInvite Refusal = "no_invite"
 )
 
-// Joiner is a player as they come into a party.
+// Joiner is a player as they come into a party: the character they play, as their own pod seated
+// it. Race, Gender and Appearance are its creation choices, none of them without a race
+// (FS-KHVYR §E R23); never the race bonus (R24).
 type Joiner struct {
-	PlayerID uuid.UUID
-	Name     string
-	Class    string
+	PlayerID   uuid.UUID
+	Name       string
+	Class      string
+	Race       string
+	Gender     string
+	Appearance types.Appearance
 }
 
 // Member is a party member as the party shows them. The JSON names are the party's form between
@@ -68,6 +74,13 @@ type Member struct {
 	Away bool `json:"away"`
 	// when the pod holding them last refreshed their record
 	SeenAt time.Time `json:"seen_at"`
+	// the race, gender and appearance of the character they joined with, all three or none: none
+	// when it has no race, or the record was written before members carried them (FS-KHVYR §E R23).
+	// Appearance's picks of 0/0/0 are left off between pods and read back as the same picks, as
+	// types.CharacterInPlay carries them: whether a member has choices is told by Race alone
+	Race       string           `json:"race,omitempty"`
+	Gender     string           `json:"gender,omitempty"`
+	Appearance types.Appearance `json:"appearance,omitzero"`
 }
 
 // Swept is what keeping a party's member records changed (FS-NCC9J R17): the members removed as

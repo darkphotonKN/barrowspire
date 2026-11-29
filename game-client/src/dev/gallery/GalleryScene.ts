@@ -2,13 +2,17 @@
  * The gallery's one canvas (FS-1819Q R11): the mage on a flagstone floor under the run's ambient
  * and carried torch, as in a delve, with an effects runtime and projectile flights wired to it
  * as the run wires them. Every effect card plays here, on that one figure.
+ *
+ * A class worn is the world's player figure, layered where its look is (FS-4X983 R31): its body on
+ * the figure, its head layer on a head sprite over it, drawn as the body is each frame.
  */
 
 import * as Phaser from "phaser";
 import { BARROW_HEX } from "@/utils/theme";
-import { preloadArt, registerArt } from "@/render/art/phaser";
+import { addHeadSprite, preloadArt, registerArt } from "@/render/art/phaser";
+import { installRecolour } from "@/render/art/recolourNode";
 import { RESIDENT_ART } from "@/render/art/sceneArt";
-import { CharacterAnimator, type CharacterLook } from "@/render/art/character";
+import { CharacterAnimator, figureLook, type CharacterLook } from "@/render/art/character";
 import { directionIndex } from "@/render/art/manifest";
 import type { ArtLibrary } from "@/render/art/library";
 import { projectileFlightOf } from "@/render/effects/flights";
@@ -51,6 +55,8 @@ export class GalleryScene extends Phaser.Scene {
   private fx!: EffectsRuntime;
   private flights!: ProjectileFlights;
   private figure!: Phaser.GameObjects.Sprite;
+  /** The head layer's sprite over {@link figure}, hidden on a whole-figure look. */
+  private head!: Phaser.GameObjects.Sprite;
   private animator!: CharacterAnimator;
   private turns!: InTurn;
   /** Projectiles in the air, as a server state would list them. */
@@ -69,6 +75,8 @@ export class GalleryScene extends Phaser.Scene {
   }
 
   preload(): void {
+    // its own game: the recolour installed before any art is queued, so the masks come with it
+    installRecolour(this.game);
     // the mage and its effects: resident art (FS-C4JWH §A R3); and the creatures a tell stands over
     preloadArt(this, [...RESIDENT_ART, ...GALLERY_ART]);
   }
@@ -94,12 +102,11 @@ export class GalleryScene extends Phaser.Scene {
   }
 
   update(time: number): void {
-    this.animator.show(this.figure, {
-      animation: "idle",
-      facing: FACING,
-      direction: directionIndex(FACING),
-      timeScale: 1,
-    });
+    this.animator.show(
+      this.figure,
+      { animation: "idle", facing: FACING, direction: directionIndex(FACING), timeScale: 1 },
+      this.head,
+    );
     this.flights.sync([...this.sightings.values()], this.shooter ? [this.shooter] : []);
     this.lightMap.update(time);
   }
@@ -164,9 +171,14 @@ export class GalleryScene extends Phaser.Scene {
 
   /** The figure in a class's base sheet (resident, ADR-0059), or a creature's look, from now on; its crown. */
   private wear(who: string | CharacterLook): number | undefined {
-    this.animator = new CharacterAnimator(this.art, who);
-    this.animator.dress(this.figure);
+    this.animator = new CharacterAnimator(this.art, this.lookOf(who));
+    this.animator.dress(this.figure, 1, this.head);
     return this.animator.crown;
+  }
+
+  /** A class as a world draws its player, by the one rule (FS-4X983 R21); a look as given. */
+  private lookOf(who: string | CharacterLook): CharacterLook {
+    return typeof who === "string" ? figureLook(this.art, { class: who }) : who;
   }
 
   /** The figure drawn standing at world point `at`, its torch with it. */
@@ -178,10 +190,11 @@ export class GalleryScene extends Phaser.Scene {
 
   private spawnFigure(): void {
     const s = worldToScreen(AT.x, AT.y);
-    this.animator = new CharacterAnimator(this.art, "mage");
+    this.animator = new CharacterAnimator(this.art, this.lookOf("mage"));
     this.figure = this.add.sprite(Math.round(s.x), Math.round(s.y), "");
-    this.animator.dress(this.figure);
+    this.head = addHeadSprite(this, this.figure);
     this.figure.setDepth(worldDepth(AT.x, AT.y, 1));
+    this.animator.dress(this.figure, 1, this.head);
     // the player's carried torch, as in a delve
     this.lightMap.carry({ x: s.x, y: s.y });
   }

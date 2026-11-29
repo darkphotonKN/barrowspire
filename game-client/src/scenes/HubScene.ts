@@ -51,7 +51,7 @@ import {
   type Facing8,
   type Point,
 } from "@/render/iso";
-import { onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
+import { addHeadSprite, cachedArt, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
 import { SCENE_ART, type SceneGroups } from "@/render/art/sceneArt";
 import { placeOnJump } from "@/render/jump";
 import { SpecLooks, containedBodies, withOwnLook } from "@/render/art/specLooks";
@@ -843,7 +843,7 @@ export class HubScene extends Phaser.Scene {
   preload(): void {
     // baked world and prop art (FS-2325V §B.6), and the townsfolk (FS-C4JWH §A R4); the player's
     // own spec look with them, from the character read, by the town itself (FS-1J1CB R20)
-    this.artGroups = withOwnLook(SCENE_ART.HubScene, useGameStore.getState().getActiveCharacter());
+    this.artGroups = withOwnLook(SCENE_ART.HubScene, useGameStore.getState().getActiveCharacter(), cachedArt(this));
     preloadArt(this, this.artGroups, {
       bar: () => drawTorchBar(this),
       fadeIn: true,
@@ -1363,8 +1363,12 @@ export class HubScene extends Phaser.Scene {
   private updateBuildings(): void {
     const self = this.selfEntityID ? this.views.get(this.selfEntityID) : undefined;
     const body = self?.sprite.getByName("body") as Phaser.GameObjects.Sprite | null | undefined;
+    // a layered figure is silhouetted whole (FS-4X983 R20)
+    const head = self?.sprite.getByName("head") as Phaser.GameObjects.Sprite | null | undefined;
     const figure: Figure | undefined =
-      self && body ? { body, bounds: body.getBounds(), depth: self.sprite.depth } : undefined;
+      self && body
+        ? { body, ...(head?.visible ? { head } : {}), bounds: body.getBounds(), depth: self.sprite.depth }
+        : undefined;
     this.view?.update(self?.pos, figure);
   }
 
@@ -1556,7 +1560,9 @@ export class HubScene extends Phaser.Scene {
       // drawn; the hub has no attacks and no deaths.
       if (view.anim.baked) {
         const body = sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
-        if (body) view.anim.show(body, view.anim.step(pos, time, delta, false));
+        // a layered figure's head on the body's frame (FS-4X983 R19)
+        const head = (sprite.getByName("head") as Phaser.GameObjects.Sprite | null) ?? undefined;
+        if (body) view.anim.show(body, view.anim.step(pos, time, delta, false), head);
         continue;
       }
 
@@ -3306,6 +3312,9 @@ export class HubScene extends Phaser.Scene {
 
     const pos = { x: player.position.x, y: player.position.y };
     const sprite = this.add.container(0, 0, [body]);
+    // a layered figure's head over the body in its container, one object (FS-4X983 R19, R20)
+    const head = addHeadSprite(this, body, sprite);
+    if (anim.baked) anim.follow(body, head);
     standAt(sprite, pos, 1);
 
     // Beneath the body, so a stride reads as legs under a cloak.

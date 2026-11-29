@@ -353,6 +353,12 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			if dirX, dirY, rolling := systems.RollHeading(entity); rolling {
 				playerState.Roll = &types.RollState{DirX: dirX, DirY: dirY}
 			}
+			// and the character's race, gender and appearance, public; none
+			// of the three without a race (FS-KHVYR §E R23)
+			if player.Race != "" {
+				appearance := player.Appearance
+				playerState.Race, playerState.Gender, playerState.Appearance = player.Race, player.Gender, &appearance
+			}
 
 			// a body in play is a centre of interest (FS-KE075 §G R37)
 			if systems.InPlay(entity) {

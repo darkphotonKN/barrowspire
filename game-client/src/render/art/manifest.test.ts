@@ -11,8 +11,9 @@ import {
 } from "@/render/world/hubKeepOut";
 import { BAKE } from "@/render/world/bake";
 import { castOffset } from "@/render/world/wallShadows";
-import { DIRECTION_ORDER, directionIndex, validateManifest } from "./manifest";
+import { DIRECTION_ORDER, MASK_ENCODING, directionIndex, validateManifest } from "./manifest";
 import { SCENE_SCOPED_GROUPS } from "./sceneArt";
+import { RACE_APPEARANCE, RACE_IDS, type RaceId } from "@/data/raceAppearance";
 import { decodePng } from "../../../tools/bake/lib/png.mjs";
 
 /** A minimal manifest that satisfies every rule. Each case below breaks one. */
@@ -492,6 +493,98 @@ describe("validateManifest", () => {
     }, /facings/);
   });
 
+  describe("a layered player figure: a body sheet and a head layer, masked on twin pages (FS-4X983 §B R8, R9, R11)", () => {
+    const cut = { x: 10, y: 20, w: 30, h: 46 };
+    type Sheet = Fixture["sheets"]["door"] & Record<string, unknown>;
+    type M = Omit<Fixture, "atlases"> & { masks?: unknown; atlases: Record<string, Record<string, unknown>> };
+    /**
+     * The door, walking and trimmed, cloned as a layered figure: body `fig_m` and head `fig_head`,
+     * on the door's frame box and its page, which gets its mask twin.
+     */
+    const layered =
+      (edit: (s: Record<string, Sheet>, m: M) => void = () => {}) =>
+      (fx: Fixture) => {
+        const m = fx as unknown as M;
+        walking(fx);
+        const door = m.sheets.door as Sheet;
+        Object.assign(door, { trimmed: true });
+        for (const a of Object.values(door.animations)) for (const f of a.frames[0]) Object.assign(f, { trim: cut });
+        const like = (more: Record<string, unknown>) => ({ ...structuredClone(door), masked: true, ...more }) as Sheet;
+        const sheets: Record<string, Sheet> = {
+          fig_m: like({ layer: "body" }),
+          fig_head: like({ layer: "head", body: "fig_m" }),
+        };
+        m.atlases["props-0"].mask = { image: "props-0_mask.png", sha256: "b".repeat(64) };
+        m.masks = structuredClone(MASK_ENCODING);
+        edit(sheets, m);
+        Object.assign(m.sheets, sheets);
+      };
+    const accepts = (mutate: (m: Fixture) => void) => {
+      const m = fixture();
+      mutate(m);
+      const result = validateManifest(m);
+      expect(result.ok ? [] : result.errors).toEqual([]);
+    };
+
+    it("accepts a body and its head on one frame box, masked, their page with its mask twin", () => {
+      accepts(layered());
+    });
+
+    it("rejects a head layer without its body, or naming a sheet that is not a body", () => {
+      rejects(layered((s) => delete s.fig_head.body), /sheet fig_head: a head layer must name its body sheet/);
+      rejects(layered((s) => (s.fig_head.body = "fig_gone")), /sheet fig_head: a head layer must name its body sheet/);
+      rejects(layered((s) => (s.fig_head.body = "door")), /sheet fig_head: a head layer must name its body sheet/);
+    });
+
+    it.each([
+      ["frameWidth", (s: Record<string, Sheet>) => (s.fig_head.frameWidth = 52)],
+      ["anchor", (s: Record<string, Sheet>) => (s.fig_head.anchor = { x: 0.5, y: 0.8 })],
+      ["scale", (s: Record<string, Sheet>) => (s.fig_head.scale = 2)],
+      ["clips", (s: Record<string, Sheet>) => delete (s.fig_head.animations as Record<string, unknown>).open],
+    ])("rejects a head layer whose %s is not its body's", (_, edit) => {
+      rejects(layered(edit), /sheet fig_head: must share fig_m's frame box/);
+    });
+
+    it("rejects a layer that is not masked, or on a page with no mask twin, and a mask twin that is not a png", () => {
+      rejects(layered((s) => delete s.fig_m.masked), /sheet fig_m: a layer must be masked/);
+      rejects(layered((_, m) => delete m.atlases["props-0"].mask), /sheet fig_head: atlas props-0 must have its mask twin/);
+      rejects(layered((_, m) => (m.atlases["props-0"].mask = { image: "props-0_mask.webp", sha256: "b".repeat(64) })), /atlas props-0: mask must name a .png and its sha256/);
+    });
+
+    it("rejects a mask twin without the manifest recording what its bytes mean", () => {
+      rejects(layered((_, m) => delete m.masks), /manifest: masks must be/);
+      rejects(layered((_, m) => (m.masks = { format: "r8", values: { none: 0, skin: 1, hair: 2 } })), /manifest: masks must be/);
+    });
+
+    it("rejects an unknown layer, and a layer's links on a sheet of another kind", () => {
+      rejects(layered((s) => (s.fig_m.layer = "legs")), /sheet fig_m: layer must be body or head/);
+      rejects(layered((s) => (s.fig_m.body = "fig_m")), /sheet fig_m: body is a head layer's only/);
+      rejects((m) => Object.assign(m.sheets.door, { masked: true }), /sheet door: masked must be true, on a layer only/);
+    });
+
+    it("accepts a body drawing another look's heads on their owner's frame box, in some of its clips, and rejects any other link (R45)", () => {
+      const sharing = (more: (s: Record<string, Sheet>) => void = () => {}) =>
+        layered((s) => {
+          s.fig_sell = structuredClone({ ...s.fig_m, heads: "fig_m" }) as Sheet;
+          more(s);
+        });
+      accepts(sharing());
+      // a preview: one of the owner's clips
+      accepts(sharing((s) => delete (s.fig_sell.animations as Record<string, unknown>).walk));
+      rejects(sharing((s) => (s.fig_sell.heads = "fig_head")), /sheet fig_sell: heads must name a body sheet whose own head layers name it/);
+      rejects(sharing((s) => (s.fig_sell.heads = "fig_gone")), /sheet fig_sell: heads must name a body sheet/);
+      rejects(sharing((s) => (s.fig_head.heads = "fig_m")), /sheet fig_head: heads is a body sheet's only/);
+      rejects(sharing((s) => (s.fig_sell.frameWidth = 999)), /sheet fig_sell: must share fig_m's frame box \(differs in frameWidth/);
+      rejects(sharing((s) => (s.fig_sell.animations as unknown as Record<string, { frames: unknown[][] }>).walk.frames[0].pop()), /sheet fig_sell: must share fig_m's frame box \(differs in clips/);
+    });
+
+    it("records a wholly held-out frame empty, on a trimmed frame only (R8)", () => {
+      accepts(layered((s) => Object.assign(s.fig_head.animations.open.frames[0][0], { empty: true })));
+      rejects(layered((s) => Object.assign(s.fig_head.animations.open.frames[0][0], { empty: false })), /fig_head animation open: frame 0\/0 empty must be true/);
+      rejects((m) => Object.assign(m.sheets.door.animations.open.frames[0][0], { empty: true }), /door animation open: frame 0\/0 empty must be true, on a trimmed frame/);
+    });
+  });
+
   it("rejects a direction order other than the one the client reads", () => {
     rejects((m) => {
       m.facings = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
@@ -530,9 +623,14 @@ describe("the baked manifest (public/art/manifest.json)", () => {
   const baked = JSON.parse(
     readFileSync(join(__dirname, "../../../public/art/manifest.json"), "utf8"),
   );
-  /** The baked spec looks (FS-1J1CB R15): `char_<class>_<spec>`, every class sheet but its `_base`. */
+  /**
+   * The baked spec looks (FS-1J1CB R15): `char_<class>_<spec>`, every class sheet but its `_base`
+   * and a layered figure's body sheets (FS-4X983 R11).
+   */
   const specLooks = () =>
-    Object.keys(baked.sheets).filter((name) => /^char_(knight|archer|wizard|mercenary)_(?!base$)/.test(name));
+    Object.keys(baked.sheets).filter((name) => /^char_(knight|archer|wizard|mercenary)_(?!base$)(?!.*_[mf]$)/.test(name));
+  /** The layered player figures' sheets (FS-4X983 §B): body sheets and head layers. */
+  const layeredSheets = () => Object.keys(baked.sheets).filter((name) => baked.sheets[name].layer !== undefined);
 
   it("passes the validator", () => {
     const result = validateManifest(baked);
@@ -1841,12 +1939,16 @@ describe("the baked manifest (public/art/manifest.json)", () => {
         char_mercenary_base: 1.5,
         char_wizard_base: 1.5,
         ...Object.fromEntries(specLooks().map((name) => [name, 1.5])),
+        // a layered figure keeps its class's scale (FS-4X983 R8)
+        ...Object.fromEntries(layeredSheets().map((name) => [name, 1.5])),
       });
       for (const group of ["archer", "wizard", "knight", "mercenary"]) {
         const sheet = baked.sheets[`char_${group}_base`] as { atlas: string; animations: Record<string, { atlas?: string }> };
         expect(sheet.atlas, group).toBe(`${group}-0`);
         for (const [name, a] of Object.entries(sheet.animations)) expect(a.atlas, `${group} ${name}`).toBeUndefined();
-        expect(Object.keys(baked.atlases).filter((k) => k.startsWith(`${group}-`))).toEqual([`${group}-0`]);
+        // alone on its page: a layered figure in its group is packed after it (FS-4X983 R44)
+        const onPage = Object.keys(baked.sheets).filter((name) => baked.sheets[name].atlas === `${group}-0`);
+        expect(onPage, group).toEqual([`char_${group}_base`]);
       }
     });
 
@@ -1857,7 +1959,7 @@ describe("the baked manifest (public/art/manifest.json)", () => {
         .map(([name]) => name);
       const encounterCast = ["npc_pilgrim", "npc_captive", "npc_cutthroat", "npc_hooded_duelist", "npc_debtor_knight"];
       expect(trimmed.sort()).toEqual(
-        ["char_archer_base", "char_knight_base", "char_mercenary_base", "char_wizard_base", ...specLooks(), ...encounterCast].sort(),
+        ["char_archer_base", "char_knight_base", "char_mercenary_base", "char_wizard_base", ...specLooks(), ...layeredSheets(), ...encounterCast].sort(),
       );
     });
 
@@ -1950,6 +2052,97 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       ])
         expect(baked.sheets[name].atlas, name).not.toBe(merc);
     });
+  });
+
+  describe("the layered figures (FS-4X983 §A R1-R4, §B R8, R9, R11; §E R24-R26; §F R34; I-4X983-6)", () => {
+    type Sheet = { atlas: string; layer?: string; body?: string; heads?: string; masked?: boolean; crown?: number; frameWidth: number; frameHeight: number; anchor: unknown; scale?: number; trimmed?: boolean; animations: Record<string, { atlas?: string; frames: { x: number; y: number; empty?: boolean }[][] }> };
+    const sheet = (name: string) => baked.sheets[name] as Sheet;
+    const pagesOf = (name: string) => [sheet(name).atlas, ...Object.values(sheet(name).animations).flatMap((a) => (a.atlas ? [a.atlas] : []))];
+    const LOOKS: Record<string, string[]> = { knight: ["base", "guardian", "berserker"], archer: ["base", "hunter", "shadow_ranger"], wizard: ["base", "spellwarden", "pyromancer"], mercenary: ["base", "duelist", "sellsword"] };
+    /** The looks whose head gear stays on the body: one hair-off head per race (R4, D2, P1). */
+    const GEAR = ["knight_base_m", "knight_guardian_m", "knight_guardian_f", "archer_base_m", "archer_base_f", "archer_shadow_ranger_m", "archer_shadow_ranger_f"];
+    /** Bodies that borrow another look's heads (R45), to the owner's body. */
+    const BORROWS: Record<string, string> = {
+      char_mercenary_sellsword_m: "char_mercenary_base_m",
+      char_mercenary_sellsword_f: "char_mercenary_base_f",
+      char_archer_preview_m: "char_archer_hunter_m",
+      char_archer_preview_f: "char_archer_hunter_f",
+    };
+    const gender = (g: string) => (g === "m" ? "male" : "female");
+    const bodies = [
+      ...Object.entries(LOOKS).flatMap(([stem, looks]) => looks.flatMap((look) => ["m", "f"].map((g) => `char_${stem}_${look}_${g}`))),
+      "char_knight_preview_m",
+      "char_archer_preview_m",
+      "char_archer_preview_f",
+    ];
+    /** A family's heads by the R11 rule: one per race under gear, else one per race and hairstyle. */
+    const headsOf = (family: string) => {
+      const g = family.slice(-1);
+      return RACE_IDS.flatMap((race) => (GEAR.includes(family) ? [{ race, style: null as string | null, name: `head_${family}_${race}` }] : RACE_APPEARANCE[race].hairstyles.map((style) => ({ race, style, name: `head_${family}_${race}_${style}` })))).map((h) => ({ ...h, g }));
+    };
+    const defaultStyle = (race: RaceId, g: string) => RACE_APPEARANCE[race].hairstyles[RACE_APPEARANCE[race].defaults[gender(g)].hairstyle];
+
+    it("bakes every class look in both genders and the three preview bodies, every head named for the look it is worn on (R1, R11, R34)", () => {
+      expect(layeredSheets().filter((n) => baked.sheets[n].layer === "body").sort()).toEqual([...bodies].sort());
+      const heads = bodies.flatMap((b) => headsOf(b.replace(/^char_/, "")).map((h) => h.name));
+      expect(layeredSheets().filter((n) => baked.sheets[n].layer === "head").sort()).toEqual([...heads].sort());
+    });
+
+    it("links each head to its body and frames both on one box, masked; a borrowed head is the owner's, on the owner's pages (R8, R9, R45)", () => {
+      for (const body of bodies) {
+        const owner = BORROWS[body] ?? body;
+        expect(sheet(body), body).toMatchObject({ layer: "body", masked: true, ...(BORROWS[body] ? { heads: owner } : {}) });
+        for (const h of headsOf(body.replace(/^char_/, ""))) {
+          expect(sheet(h.name), h.name).toMatchObject({ layer: "head", body: owner, masked: true });
+          if (BORROWS[body]) expect(sheet(h.name), h.name).toEqual(sheet(h.name.replace(body.replace(/^char_/, ""), owner.replace(/^char_/, ""))));
+        }
+      }
+    });
+
+    it("keeps each body and its default heads in its look's group after the look's committed page, the heads on pages of their own, every other head in its race's head group (R24-R26, R44)", () => {
+      const groupOf = (stem: string, look: string) => (look === "base" ? stem : `${stem}_${look}`);
+      for (const body of bodies) {
+        if (BORROWS[body]) continue;
+        const [, stem, ...rest] = body.split("_");
+        const g = rest.pop() as string;
+        const look = rest.join("_");
+        const group = groupOf(stem, look);
+        for (const key of pagesOf(body)) expect(key, body).toMatch(new RegExp(`^${group}-${look === "preview" ? "\\d+" : "[1-9]\\d*"}$`));
+        for (const h of headsOf(`${stem}_${look}_${g}`)) {
+          const isDefault = h.style === null || h.style === defaultStyle(h.race, g);
+          for (const key of pagesOf(h.name)) {
+            expect(key, h.name).toMatch(isDefault ? new RegExp(`^${group}-\\d+$`) : new RegExp(`^head_${stem}_${look}_${g}_${h.race}-\\d+$`));
+            // a head page holds head layers alone
+            expect(Object.keys(baked.sheets).filter((n) => pagesOf(n).includes(key)).every((n) => baked.sheets[n].layer === "head"), key).toBe(true);
+          }
+        }
+      }
+      for (const stem of Object.keys(LOOKS)) {
+        expect(SCENE_SCOPED_GROUPS.has(stem)).toBe(false);
+        expect(sheet(`char_${stem}_base`).atlas).toBe(`${stem}-0`);
+      }
+    });
+
+    it("bakes a preview's attack facing se alone, every other facing empty (R34)", () => {
+      for (const name of ["char_knight_preview_m", "char_archer_preview_m", "char_archer_preview_f", "head_knight_preview_m_human_tied"]) {
+        expect(Object.keys(sheet(name).animations), name).toEqual(["idle", "attack"]);
+        sheet(name).animations.attack.frames.forEach((dir, d) => expect(dir.every((f) => Boolean(f.empty)), `${name} ${d}`).toBe(d !== directionIndex("se")));
+      }
+    });
+
+    it.each([
+      ["mercenary", "m"],
+      ["wizard", "f"],
+    ])("crowns the %s's Human default head at today's head height and the body below it (R20)", (stem, g) => {
+      const human = sheet(`head_${stem}_base_${g}_human_${defaultStyle("human", g)}`);
+      expect(human.crown).toBe(sheet(`char_${stem}_base`).crown);
+      expect(sheet(`char_${stem}_base_${g}`).crown).toBeLessThan(human.crown as number);
+    });
+  });
+
+  it("gives a mask twin to the layered figures' pages and to no other page (FS-4X983 R9)", () => {
+    const pages = new Set(layeredSheets().flatMap((name) => [baked.sheets[name].atlas, ...Object.values(baked.sheets[name].animations as Record<string, { atlas?: string }>).flatMap((a) => (a.atlas ? [a.atlas] : []))]));
+    expect(Object.keys(baked.atlases).filter((k) => baked.atlases[k].mask).sort()).toEqual([...pages].sort());
   });
 
   describe("the Spire's own dead (FS-M8CSE §H R37-R38)", () => {

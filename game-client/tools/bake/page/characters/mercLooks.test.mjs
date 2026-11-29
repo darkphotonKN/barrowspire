@@ -119,7 +119,8 @@ function boneOf(o) {
 describe("the mercenary's spec looks in the cast (FS-1J1CB R9, R15)", () => {
   it.each(LOOKS)("bakes %s alone in its own group, at the mercenary's 1.5x, trimmed, with every mercenary clip and the parry", (sheet, r) => {
     expect(r.group).toBe(sheet.replace(/^char_/, ""));
-    expect(CAST.filter((c) => c.group === r.group)).toHaveLength(1);
+    // alone of the whole figures; its layered bodies and default heads join it (FS-4X983 R24, R25)
+    expect(CAST.filter((c) => c.group === r.group && !c.layers)).toHaveLength(1);
     expect(r).toMatchObject({ scale: 1.5, trim: true, module: "mercLooks" });
     expect(Object.keys(r.animations)).toEqual(Object.keys(base.animations));
     // his six, the parry kept, no attack on the move (FS-JS7C8 § Change: The mercenary's sprint and trailing sword R107), and the roll (FS-7P736 R15)

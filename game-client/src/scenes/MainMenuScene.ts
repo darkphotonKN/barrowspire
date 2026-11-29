@@ -17,14 +17,14 @@ import * as Phaser from "phaser";
 import { CANVAS_FONT, mix, palette, rgba, toCss } from "@/utils/canvasPalette";
 import type { ClassKey } from "@/data/classLore";
 import { classLevelLine } from "@/data/specializations";
-import { preloadArt, registerArt } from "@/render/art/phaser";
+import { cachedArt, onDemandArt, preloadArt, registerArt, type OnDemandArt } from "@/render/art/phaser";
 import { ensurePointerLook } from "@/render/cursors";
 import { browserSfxStore } from "@/audio/sfxSetting";
 import { NO_WINDOWS, UiSounds, sceneUiSoundStage } from "@/audio/uiSounds";
 import { confirmDeletion } from "./deleteConfirm";
 import type { ArtLibrary } from "@/render/art/library";
-import { MenuFigure } from "@/render/art/menuFigure";
-import { SCENE_ART } from "@/render/art/sceneArt";
+import { MenuFigure, withShownHeads, type MenuChoices } from "@/render/art/menuFigure";
+import { SCENE_ART, type SceneGroups } from "@/render/art/sceneArt";
 import { drawTorchBar } from "@/ui/torchBar";
 import {
   buttonTextColor,
@@ -111,8 +111,12 @@ export class MainMenuScene extends Phaser.Scene {
   /** What the primary button does now, by the socket's status (FS-R6EYZ R15). */
   private press: MenuPress = null;
   private art?: ArtLibrary;
+  /** This visit's preload set: the class figures and the head groups of the characters it shows. */
+  private artGroups: SceneGroups = SCENE_ART.MainMenuScene;
+  /** Brings in a head a figure shows that the preload did not (FS-4X983 R26). */
+  private heads?: OnDemandArt;
   private centerFigure?: MenuFigure;
-  private centerFigureClass?: string;
+  private centerFigureLook?: string;
   private refusalText?: Phaser.GameObjects.Text;
   private queuePopupActive: boolean = false;
   private queueTitle?: Phaser.GameObjects.Text;
@@ -133,7 +137,7 @@ export class MainMenuScene extends Phaser.Scene {
     characterId: string;
     bg: Phaser.GameObjects.Graphics;
     avatar?: MenuFigure;
-    avatarClass?: string;
+    avatarLook?: string;
     glow?: Phaser.GameObjects.Image;
     nameText: Phaser.GameObjects.Text;
     classText: Phaser.GameObjects.Text;
@@ -167,8 +171,10 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // the class figures: resident art only (FS-C4JWH §A R4)
-    preloadArt(this, SCENE_ART.MainMenuScene, { bar: () => drawTorchBar(this) });
+    // the class figures: resident art (FS-C4JWH §A R4), and the heads of the characters already
+    // read (FS-4X983 R28); one read afterwards fetches its heads on demand
+    this.artGroups = withShownHeads(SCENE_ART.MainMenuScene, useGameStore.getState().characters, cachedArt(this));
+    preloadArt(this, this.artGroups, { bar: () => drawTorchBar(this) });
   }
 
   create(): void {
@@ -178,7 +184,8 @@ export class MainMenuScene extends Phaser.Scene {
     // laid out on the 1080-wide stage, centred in whatever width the view has (FS-ZAJMH R11)
     centreStage(this.cameras.main);
     sharpenText(this);
-    this.art = registerArt(this, SCENE_ART.MainMenuScene);
+    this.art = registerArt(this, this.artGroups);
+    this.heads = onDemandArt(this, this.art);
     // the bone hand, pressed under a held left button, as in the worlds: the pointer is the game's
     // on the Bone & Soot menus too (FS-KYPQ9 § Change: The pressed hand, and the hand on the menus, P7)
     ensurePointerLook(this, this.art)?.base("hand");
@@ -475,8 +482,9 @@ export class MainMenuScene extends Phaser.Scene {
 
       // The class's own baked sheet, head and shoulders, set by refreshHeroSidebar.
       const cls = (char.className || "warrior").toLowerCase();
+      // the character's own layered figure, in its race, gender and appearance (FS-4X983 R31, R32)
       const avatar = this.art
-        ? new MenuFigure(this, this.art, panelX + 36, y + 6, cls, { portrait: PORTRAIT })
+        ? new MenuFigure(this, this.art, panelX + 36, y + 6, cls, { portrait: PORTRAIT, figure: menuChoices(char), fetch: this.heads })
         : undefined;
 
       const glow = addTorchPool(this, panelX + 36, y + cardH / 2 + 4, 76, 64, 0.55);
@@ -526,7 +534,7 @@ export class MainMenuScene extends Phaser.Scene {
         cardH,
         bg,
         avatar,
-        avatarClass: cls,
+        avatarLook: lookKey(cls, char),
         glow,
         nameText,
         classText,
@@ -716,15 +724,18 @@ export class MainMenuScene extends Phaser.Scene {
 
       // The hero is the class's own baked sheet on a lit plinth, facing us (FS-2325V §F.1-F.3).
       // It outlives this container, so a refresh does not restart its idle.
+      const look = lookKey(cls, activeChar);
       if (!this.centerFigure && this.art) {
         this.centerFigure = new MenuFigure(this, this.art, centerX, feetY, cls, {
           scale: HERO_SCALE,
+          figure: menuChoices(activeChar),
+          fetch: this.heads,
         });
         this.centerFigure.container.setDepth(14);
-      } else if (this.centerFigure && this.centerFigureClass !== cls) {
-        this.centerFigure.setClass(cls, false);
+      } else if (this.centerFigure && this.centerFigureLook !== look) {
+        this.centerFigure.setClass(cls, false, menuChoices(activeChar));
       }
-      this.centerFigureClass = cls;
+      this.centerFigureLook = look;
 
       // Below the plinth's foot.
       const nameText = this.add.text(0, 86, activeChar.name.toUpperCase(), {
@@ -751,7 +762,7 @@ export class MainMenuScene extends Phaser.Scene {
     } else if (store.rosterStatus !== "ready") {
       this.centerFigure?.destroy();
       this.centerFigure = undefined;
-      this.centerFigureClass = undefined;
+      this.centerFigureLook = undefined;
 
       // The roster is still being read, or could not be: an empty plinth that offers nothing,
       // so a player with heroes is never sent to make another.
@@ -772,7 +783,7 @@ export class MainMenuScene extends Phaser.Scene {
     } else {
       this.centerFigure?.destroy();
       this.centerFigure = undefined;
-      this.centerFigureClass = undefined;
+      this.centerFigureLook = undefined;
 
       // An empty plinth: a pool of bone light and an iron ring, waiting for a hero.
       const glow = addTorchPool(this, 0, 26, 200, 100, 0.8);
@@ -847,8 +858,9 @@ export class MainMenuScene extends Phaser.Scene {
 
       const cls = (char.className || "warrior").toLowerCase();
       if (card.avatar) {
-        if (card.avatarClass !== cls) card.avatar.setClass(cls, false);
-        card.avatarClass = cls;
+        const look = lookKey(cls, char);
+        if (card.avatarLook !== look) card.avatar.setClass(cls, false, menuChoices(char));
+        card.avatarLook = look;
         card.avatar.container.setPosition(panelX + 36, y + 6);
       }
 
@@ -1232,7 +1244,7 @@ export class MainMenuScene extends Phaser.Scene {
     // The scene instance outlives this visit; its figures do not.
     this.centerFigure?.destroy();
     this.centerFigure = undefined;
-    this.centerFigureClass = undefined;
+    this.centerFigureLook = undefined;
     this.heroSidebarCards = [];
     if (this.sidebarContainer) {
       this.sidebarContainer.destroy();
@@ -1246,3 +1258,19 @@ export class MainMenuScene extends Phaser.Scene {
     this.closeSwitchConfirm();
   }
 }
+
+/** What a character read says of its looks beyond its class (FS-KHVYR), any of it absent. */
+interface ReadLooks {
+  race?: string;
+  gender?: string;
+  appearance?: { hairstyle?: number; hairColour?: number; skinShade?: number };
+}
+
+/** A character's choices, as a menu figure draws them (FS-4X983 R22, R32). */
+const menuChoices = (char: ReadLooks): MenuChoices => ({ race: char.race, gender: char.gender, appearance: char.appearance });
+
+/** One string per figure a card or the hero draws: a new one re-dresses it. */
+const lookKey = (cls: string, char: ReadLooks): string => {
+  const a = char.appearance;
+  return [cls, char.race, char.gender, a?.hairstyle, a?.hairColour, a?.skinShade].join(":");
+};

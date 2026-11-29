@@ -7,6 +7,7 @@ import { useAuthStore } from "@/stores/authStore";
 // The token forwarder is wired once for the page's lifetime, however often the scene is created.
 let forwardingTokens = false;
 import * as Phaser from "phaser";
+import { installRecolour } from "@/render/art/recolourNode";
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -18,6 +19,10 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
+    // the figures' skin and hair recolour (FS-4X983 §C), its shader warmed now, before any scene
+    // queues art, so each masked page's mask loads with it
+    installRecolour(this.game);
+
     // Game-wide, not per-scene: right-clicking the canvas is a game input, and
     // every scene that remembered to disable the browser menu for itself was one
     // more that could forget. Set once, here, at the way in.

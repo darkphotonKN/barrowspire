@@ -1016,3 +1016,20 @@ func TestMatchedParty_SeatReleased_TheirOwnPodHoldsNoPartyFindGameQueues(t *test
 	require.NoError(t, err)
 	assert.True(t, queued, "Marl is queued at once")
 }
+
+// A matched party lists a player queued on another pod in the race, gender and appearance of the
+// character they queued with, as the match start carries it, and a local with no race with none;
+// no race bonus reaches either (FS-KHVYR §E R23–R24; FS-988SM R3).
+func TestMatchedParty_RemoteWithTheChoicesTheyQueuedWith(t *testing.T) {
+	rig := newPartyRig(t, WithPartySize(3))
+	wren := seatedForMatch(t, rig, "Wren")
+	grusha, aldric := remoteMatched("Grusha"), remoteMatched("Aldric")
+	orcFemale(&grusha.Character)
+	humanMale(&aldric.Character)
+
+	matchWith(t, rig, wren, grusha, aldric)
+
+	update := awaitJoinedSelf(t, wren[0])
+	require.Len(t, membersOnTheWire(t, update), 3)
+	assertChoices(t, update, "Wren")
+}

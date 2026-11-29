@@ -53,6 +53,13 @@
 //                              class and its looks as black fills on one anchor at game scale,
 //                              the idle and the strike key × 8 facings, each look's outline
 //                              figures (R51, lib/outline.mjs) under it
+//   contact-layered-<body>.png    a layered player figure (FS-4X983 R13) at game scale: every clip ×
+//                              8 facings, today's whole figure over its composite (head over body,
+//                              unrecoloured), then the body sheet and the head layer alone
+//   contact-layered-<body>-seams.png  its seams at ×4, today's beside the composite: the frame where
+//                              the body cuts most across the head (the sword across the face) and
+//                              the idle facing the viewer (the beard over the collar); then the
+//                              composite's idle in the 8 facings at ×1.5, the creator's scale
 //   index.html                 the same from the baked atlases themselves, labelled from the
 //                              manifest's `facings`, with each clip playing at its fps
 // The HTML reads the committed atlases, so it also proves the manifest's frame order.
@@ -64,6 +71,7 @@ import { CLIENT_ROOT } from "./source.mjs";
 import { downscale } from "./downscale.mjs";
 import { CLASS_STEMS, isLookSheet } from "./darkRoom.mjs";
 import { outlineFigures } from "./outline.mjs";
+import { composite, cutsAcrossHead } from "./layers.mjs";
 
 export const REVIEW_DIR = join(CLIENT_ROOT, "tools", "bake", "review");
 
@@ -211,6 +219,311 @@ export function lookSets(sheets) {
     const looks = sheets.filter((s) => isLookSheet(s.name) && s.name.startsWith(`char_${stem}_`)).sort((a, b) => (a.name < b.name ? -1 : 1));
     return base && looks.length ? [{ stem, base, looks }] : [];
   });
+}
+
+/**
+ * A layer's frame recoloured as the client draws it (FS-4X983 R14, R15; the shader's stand-in for
+ * the review): every pixel its mask (one byte a pixel) puts in a region has its channels scaled by
+ * that region's target over the tone it was baked in, so its shading is kept; every other pixel
+ * keeps its baked colour. `baked` and `target` are `{ skin, hair }` rgb triples (either may be
+ * absent: that region keeps its colour); `values` the mask's bytes (manifest `masks.values`).
+ */
+export function recolour(px, mask, baked, target, values = { skin: 85, hair: 170 }) {
+  const ratio = {};
+  for (const region of ["skin", "hair"])
+    if (baked[region] && target[region]) ratio[values[region]] = baked[region].map((v, c) => target[region][c] / Math.max(1, v));
+  const out = Buffer.from(px);
+  for (let p = 0; p < mask.length; p++) {
+    const r = ratio[mask[p]];
+    if (!r) continue;
+    for (let c = 0; c < 3; c++) out[p * 4 + c] = Math.min(255, Math.round(px[p * 4 + c] * r[c]));
+  }
+  return out;
+}
+
+/**
+ * The layered figures to review (FS-4X983 R13, I-4X983-5, I-4X983-6): one set per body sheet, with
+ * every head layer it draws over it (its own, or the owner's it names in `heads`: cast.js
+ * HEAD_OWNERS), beside its whole figure (the body's name less its gender, while one exists: R44;
+ * else the body alone). Each layer carries its baked `appearance` (page/main.js: its race, style,
+ * gender and the table tones it was baked in), so a set draws any head in any of its race's picks,
+ * recoloured (`table`: the client's src/data/raceAppearance.ts). A frame and its mask are read
+ * through `access` (`frameOf(sheet, k)`, `maskOf(sheet, k)`: by default the baked base64; bake.mjs
+ * reads them back from the written atlases, lib/layeredReview.mjs). Composites are drawn when first
+ * read, so no copy of a sheet is held that is never reviewed. `hostile` is a glowing-eyed creature,
+ * for the Erfanthan's eyes beside it (R38).
+ */
+export function layeredSets(sheets, table, access = {}) {
+  const byName = new Map(sheets.map((s) => [s.name, s]));
+  const hostile = byName.get("creature_ghoul_base") ?? null;
+  return sheets
+    .filter((s) => s.layer === "body")
+    .flatMap((body) => {
+      const whole = access.wholeOf?.(body) ?? byName.get(body.name.replace(/_[mf]$/, "")) ?? body;
+      const heads = sheets.filter((s) => s.layer === "head" && s.body === (body.heads ?? body.name));
+      return heads.length ? [layeredSet(whole, body, heads, hostile, table, access)] : [];
+    });
+}
+
+/** The tone of an appearance pick (`kind`: skinShades or hairColours) of `race` for `gender`, as rgb. */
+const pickTone = (table, race, kind, i, gender) => table.toneRgb(table.toneFor(table.RACE_APPEARANCE[race][kind][i], gender));
+
+function layeredSet(whole, body, heads, hostile, table, access = {}) {
+  const gender = body.appearance.gender;
+  const rgb = (tones) => ({ skin: table.toneRgb(tones.skin), hair: table.toneRgb(tones.hair) });
+  const frame = access.frameOf ?? ((s, k) => Buffer.from(s.animations[k.anim].frames[k.d][k.i], "base64"));
+  const mask = access.maskOf ?? ((s, k) => Buffer.from(s.masks[k.anim][k.d][k.i], "base64"));
+  /** A race's pick (shade, colour) as target tones; the race's default for any left out. */
+  const pick = (race, { shade, colour } = {}) => {
+    const d = table.RACE_APPEARANCE[race].defaults[gender];
+    const sh = shade ?? d.skinShade;
+    const co = colour ?? d.hairColour;
+    return { shade: sh, colour: co, skin: pickTone(table, race, "skinShades", sh, gender), hair: pickTone(table, race, "hairColours", co, gender) };
+  };
+  /** One frame of `head` over the body, both recoloured to `p` (R7, R14). */
+  const drawn = (head, p, k) =>
+    composite(recolour(frame(body, k), mask(body, k), rgb(body.appearance.tones), { skin: p.skin }), recolour(frame(head, k), mask(head, k), rgb(head.appearance.tones), p));
+  const slug = (race, kind, i) => table.RACE_APPEARANCE[race][kind][i].slug;
+  const nameOf = (head, p) => `${head.name} (${slug(head.appearance.race, "skinShades", p.shade)}, ${slug(head.appearance.race, "hairColours", p.colour)})`;
+  /** A head drawn over the body, recoloured to `p`, as a sheet like the body's; its frames drawn when first read. */
+  const figure = (head, p = pick(head.appearance.race)) => {
+    const titled = { ...body, name: nameOf(head, p), source: "head over body, recoloured as the client draws it" };
+    let frames = null;
+    return Object.defineProperty(titled, "animations", {
+      enumerable: true,
+      get: () =>
+        (frames ??= Object.fromEntries(
+          Object.entries(body.animations).map(([anim, a]) => [anim, { ...a, frames: a.frames.map((dir, d) => dir.map((_, i) => drawn(head, p, { anim, d, i }).toString("base64"))) }]),
+        )),
+    });
+  };
+  const races = [...new Set(heads.map((h) => h.appearance.race))];
+  /** The race's default head for this gender (R40). */
+  const defaultHead = (race) => {
+    const r = table.RACE_APPEARANCE[race];
+    return heads.find((h) => h.appearance.race === race && h.appearance.style === r.hairstyles[r.defaults[gender].hairstyle]);
+  };
+  return { whole, body, heads, hostile, races, gender, pick, figure, drawn, nameOf, frame, defaultHead };
+}
+
+/** The captions of the layered review's close-ups and strips. */
+const LAYERED_CAPTIONS = {
+  seams: ["the body across the head", "idle se", "idle nw", "idle n"],
+  creator: "idle at x1.5, as baked (the creator's scale): head over body in its race's default",
+  tones: "idle se at game scale: the three skin shades, then the four hair colours; lit, then in the run's dark",
+  eyes: "the Erfanthan's irises beside a hostile's glowing eyes: game scale, then x4",
+};
+
+/** The label texts the layered sets' review needs, drawing no composite. */
+export function layeredTexts(sets, facings) {
+  if (!sets.length) return [];
+  const texts = new Set([...LAYERED_CAPTIONS.seams, LAYERED_CAPTIONS.creator, LAYERED_CAPTIONS.tones, LAYERED_CAPTIONS.eyes]);
+  for (const set of sets) {
+    const titled = (head) => ({ ...set.body, name: set.nameOf(head, set.pick(head.appearance.race)), source: "head over body, recoloured as the client draws it" });
+    for (const t of labelTexts([set.whole, ...set.heads.map(titled)], facings)) texts.add(t);
+    for (const head of set.heads) texts.add(head.name);
+    for (const race of set.races) texts.add(race);
+  }
+  return [...texts];
+}
+
+/** A crop round the pixels of `heads` frames (straight RGBA, W × H), padded, the same for each. */
+function headBox(frames, W, H, pad = 12) {
+  let [x0, y0, x1, y1] = [W, H, 0, 0];
+  for (const f of frames)
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        if (f[(y * W + x) * 4 + 3]) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  if (x1 < x0) return { x: 0, y: 0, w: W, h: H };
+  const x = Math.max(0, x0 - pad);
+  const y = Math.max(0, y0 - pad);
+  return { x, y, w: Math.min(W, x1 + pad) - x, h: Math.min(H, y1 + 2 * pad) - y };
+}
+
+const cropRgba = (frame, W, r) => {
+  const out = Buffer.alloc(r.w * r.h * 4);
+  for (let row = 0; row < r.h; row++) frame.copy(out, row * r.w * 4, ((r.y + row) * W + r.x) * 4, ((r.y + row) * W + r.x + r.w) * 4);
+  return out;
+};
+
+/**
+ * A layered set's seam close-ups (R13, R39b) at ×`z`: for every head, in its race's default, the
+ * frame where the body cuts most across the head (a weapon across the face), the idle facing the
+ * viewer (the beard over the collar, the tusks at the mouth), and the idle from `nw` and `n` (a
+ * fall or braid over the back, a crest or scalp-lock on the crown).
+ */
+export function composeLayeredSeams(set, facings, labels, theme, z = 4) {
+  const bg = mixRgb(hexRgb(theme.barrowDeep), hexRgb(theme.charcoal), 0.35);
+  const cell = mixRgb(bg, hexRgb(theme.barrowBrown), 0.25);
+  const W = set.body.frameWidth;
+  const H = set.body.frameHeight;
+  const idle = (f) => ({ anim: "idle", d: Math.max(0, facings.indexOf(f)), i: 0 });
+  const rows = set.heads.map((head) => {
+    let cut = { anim: "idle", d: 0, i: 0, n: -1 };
+    // the body's clips only: a preview body bakes two of its borrowed heads' (FS-4X983 R34)
+    for (const [anim, a] of Object.entries(head.animations).filter(([anim]) => set.body.animations[anim]))
+      a.frames.forEach((dir, d) =>
+        dir.forEach((_, i) => {
+          const n = cutsAcrossHead(set.frame(set.body, { anim, d, i }), set.frame(head, { anim, d, i }), W);
+          if (n > cut.n) cut = { anim, d, i, n };
+        }),
+      );
+    const keys = [cut, idle("se"), idle("nw"), idle("n")];
+    const p = set.pick(head.appearance.race);
+    const frames = keys.map((k) => set.drawn(head, p, k));
+    const boxes = keys.map((k) => headBox([set.frame(head, k)], W, H));
+    return { head, frames, boxes };
+  });
+  const lh = Math.max(18, ...[...labels.values()].map((l) => l.h));
+  const colW = LAYERED_CAPTIONS.seams.map((_, j) => Math.max(...rows.map((r) => r.boxes[j].w)) * z);
+  const rowH = (r) => lh + 4 + Math.max(...r.boxes.map((b) => b.h)) * z + M;
+  const width = M * 2 + colW.reduce((a, b) => a + b + GAP, -GAP);
+  const c = canvas(width, M + lh + 4 + rows.reduce((n, r) => n + rowH(r), 0), bg);
+  const stamp = (text, x, y) => {
+    const l = labels.get(text);
+    if (l) blit(c, l.px, l.w, l.h, x, y);
+  };
+  let x = M;
+  LAYERED_CAPTIONS.seams.forEach((t, j) => {
+    stamp(t, x, M);
+    x += colW[j] + GAP;
+  });
+  let y = M + lh + 4;
+  for (const r of rows) {
+    stamp(r.head.name, M, y);
+    let cx = M;
+    r.frames.forEach((f, j) => {
+      const b = r.boxes[j];
+      fill(c, cx, y + lh + 4, b.w * z, b.h * z, cell);
+      blit(c, cropRgba(f, W, b), b.w, b.h, cx, y + lh + 4, z);
+      cx += colW[j] + GAP;
+    });
+    y += rowH(r);
+  }
+  return c;
+}
+
+/** Every head of a set, in its race's default, idle in the 8 facings at its baked px: the creator's ×1.5 (R34, R13). */
+export function composeLayeredCreator(set, facings, labels, theme) {
+  const bg = mixRgb(hexRgb(theme.barrowDeep), hexRgb(theme.charcoal), 0.35);
+  const cell = mixRgb(bg, hexRgb(theme.barrowBrown), 0.25);
+  const W = set.body.frameWidth;
+  const H = set.body.frameHeight;
+  const lh = Math.max(18, ...[...labels.values()].map((l) => l.h));
+  const c = canvas(M * 2 + facings.length * W, M + lh + 4 + set.heads.length * (lh + 4 + H), bg);
+  const stamp = (text, x, y) => {
+    const l = labels.get(text);
+    if (l) blit(c, l.px, l.w, l.h, x, y);
+  };
+  stamp(LAYERED_CAPTIONS.creator, M, M);
+  set.heads.forEach((head, r) => {
+    const y = M + lh + 4 + r * (lh + 4 + H);
+    stamp(head.name, M, y);
+    const p = set.pick(head.appearance.race);
+    facings.forEach((_, d) => {
+      fill(c, M + d * W + 1, y + lh + 4 + 1, W - 2, H - 2, cell);
+      blit(c, set.drawn(head, p, { anim: "idle", d, i: 0 }), W, H, M + d * W, y + lh + 4);
+    });
+  });
+  return c;
+}
+
+/** The box round the opaque pixels of `px` (straight RGBA, w × h) in rows `y0`..`y1`, padded. */
+function opaqueBox(px, w, h, pad = 2, y0 = 0, y1 = h) {
+  let [a, b, c, d] = [w, h, -1, -1];
+  for (let y = y0; y < y1; y++)
+    for (let x = 0; x < w; x++)
+      if (px[(y * w + x) * 4 + 3] > 64) [a, b, c, d] = [Math.min(a, x), Math.min(b, y), Math.max(c, x), Math.max(d, y)];
+  if (c < 0) return { x: 0, y: 0, w, h };
+  const x = Math.max(0, a - pad);
+  const y = Math.max(0, b - pad);
+  return { x, y, w: Math.min(w, c + pad + 1) - x, h: Math.min(h, d + pad + 1) - y };
+}
+
+/**
+ * Each race's tones side by side (R39a, R38): its default head facing `se` at game scale, cropped
+ * to the head and shown ×`z`, in its three skin shades and then its four hair colours, lit and then
+ * in the run's dark (`ambient`, sRGB); and the Erfanthan's eyes beside a hostile's glowing eyes,
+ * both at game scale and at ×`z`.
+ */
+export function composeLayeredTones(set, facings, labels, theme, ambient = [255, 255, 255], z = 4) {
+  const bg = mixRgb(hexRgb(theme.barrowDeep), hexRgb(theme.charcoal), 0.35);
+  const lit = mixRgb(bg, hexRgb(theme.barrowBrown), 0.25);
+  const dark = lit.map((v, i) => Math.round((v * ambient[i]) / 255));
+  const k = { anim: "idle", d: Math.max(0, facings.indexOf("se")), i: 0 };
+  const W = set.body.frameWidth;
+  const H = set.body.frameHeight;
+  const s = set.body.scale ?? 1;
+  const w1 = Math.round(W / s);
+  const h1 = Math.round(H / s);
+  const at1 = (px) => downscale(px, W, H, s);
+  const lh = Math.max(18, ...[...labels.values()].map((l) => l.h));
+  const darken = (px) => {
+    const out = Buffer.from(px);
+    for (let o = 0; o < out.length; o += 4) for (let ch = 0; ch < 3; ch++) out[o + ch] = Math.round((out[o + ch] * ambient[ch]) / 255);
+    return out;
+  };
+  // each race's crop: its default head's pixels with the collar under them, at 1x
+  const crops = new Map(
+    set.races.map((race) => {
+      const b = opaqueBox(at1(set.frame(set.defaultHead(race), k)), w1, h1, 3);
+      return [race, { ...b, h: Math.min(h1 - b.y, b.h + 6) }];
+    }),
+  );
+  const cw = Math.max(...[...crops.values()].map((b) => b.w)) * z;
+  const ch = Math.max(...[...crops.values()].map((b) => b.h)) * z;
+  const rowH = lh + 4 + 2 * ch + 4 + M;
+  const hostile = set.races.includes("erfanthan") ? set.hostile : null;
+  const hw = hostile ? Math.round(hostile.frameWidth / (hostile.scale ?? 1)) : 0;
+  const hh = hostile ? Math.round(hostile.frameHeight / (hostile.scale ?? 1)) : 0;
+  // the eyes row: both figures at game scale, then both heads at ×z (at most a crop's width each)
+  const eyesW = hostile ? w1 + hw + 2 * cw + 4 * GAP : 0;
+  const c = canvas(M * 2 + Math.max(7 * (cw + GAP), eyesW), M + lh + 4 + set.races.length * rowH + (hostile ? lh + 4 + Math.max(ch, h1, hh) + M : 0), bg);
+  const stamp = (text, x, y) => {
+    const l = labels.get(text);
+    if (l) blit(c, l.px, l.w, l.h, x, y);
+  };
+  stamp(LAYERED_CAPTIONS.tones, M, M);
+  set.races.forEach((race, r) => {
+    const def = set.pick(race);
+    const head = set.defaultHead(race);
+    const b = crops.get(race);
+    const picks = [0, 1, 2].map((shade) => set.pick(race, { shade, colour: def.colour })).concat([0, 1, 2, 3].map((colour) => set.pick(race, { shade: def.shade, colour })));
+    const y = M + lh + 4 + r * rowH;
+    stamp(race, M, y);
+    picks.forEach((p, j) => {
+      const px = cropRgba(at1(set.drawn(head, p, k)), w1, b);
+      const x = M + j * (cw + GAP);
+      fill(c, x, y + lh + 4, cw, ch, lit);
+      blit(c, px, b.w, b.h, x, y + lh + 4, z);
+      fill(c, x, y + lh + 4 + ch + 4, cw, ch, dark);
+      blit(c, darken(px), b.w, b.h, x, y + lh + 4 + ch + 4, z);
+    });
+  });
+  if (hostile) {
+    const y = M + lh + 4 + set.races.length * rowH;
+    stamp(LAYERED_CAPTIONS.eyes, M, y);
+    const top = y + lh + 4;
+    const erf = at1(set.drawn(set.defaultHead("erfanthan"), set.pick("erfanthan"), k));
+    const hpx = downscale(Buffer.from(hostile.animations.idle.frames[k.d][0], "base64"), hostile.frameWidth, hostile.frameHeight, hostile.scale ?? 1);
+    // at game scale, side by side; then each head at ×z
+    fill(c, M, top, w1, h1, lit);
+    blit(c, erf, w1, h1, M, top);
+    fill(c, M + w1 + GAP, top, hw, hh, lit);
+    blit(c, hpx, hw, hh, M + w1 + GAP, top);
+    const eb = crops.get("erfanthan");
+    let x = M + w1 + hw + 2 * GAP;
+    fill(c, x, top, eb.w * z, eb.h * z, lit);
+    blit(c, cropRgba(erf, w1, eb), eb.w, eb.h, x, top, z);
+    x += eb.w * z + GAP;
+    // the hostile's head: its opaque pixels in the top quarter of its figure
+    const fig = opaqueBox(hpx, hw, hh, 0);
+    const found = opaqueBox(hpx, hw, hh, 3, fig.y, fig.y + Math.round(fig.h / 4));
+    const hb = { ...found, w: Math.min(found.w, Math.floor(cw / z)), h: Math.min(found.h, Math.floor(ch / z)) };
+    fill(c, x, top, hb.w * z, hb.h * z, lit);
+    blit(c, cropRgba(hpx, hw, hb), hb.w, hb.h, x, top, z);
+  }
+  return c;
 }
 
 /** A sheet's frame at game scale: a sheet baked at `scale` px per screen px brought back to 1x. */
@@ -605,11 +918,32 @@ export function contactPages(sheets, labels, budget = CONTACT_PAGE_BYTES) {
 }
 
 /**
+ * One layered set's review (FS-4X983 R13) into `dir`: each race's heads over the body, recoloured
+ * to the race's default, beside today's whole figure; the seams; the creator's x1.5; the tones side
+ * by side. Returns the files written.
+ */
+export function writeLayeredSet(set, { facings, labels, theme, ambient = null, dir = REVIEW_DIR }) {
+  mkdirSync(dir, { recursive: true });
+  const files = [];
+  const write = (file, img) => {
+    writeFileSync(join(dir, file), encodePng(img.width, img.height, img.rgba, { fast: true }));
+    files.push(join(dir, file));
+  };
+  const family = set.body.name.replace(/^char_/, "");
+  for (const race of set.races)
+    write(`contact-layered-${family}-${race}.png`, composeLooks(set.whole, set.heads.filter((h) => h.appearance.race === race).map((h) => set.figure(h)), facings, labels, theme));
+  write(`contact-layered-${family}-seams.png`, composeLayeredSeams(set, facings, labels, theme));
+  write(`contact-layered-${family}-creator.png`, composeLayeredCreator(set, facings, labels, theme));
+  write(`contact-layered-${family}-tones.png`, composeLayeredTones(set, facings, labels, theme, ambient ?? undefined));
+  return files;
+}
+
+/**
  * Writes the review set into `dir` (`lineups`: lineupSets of every baked sheet; `looks`: lookSets
  * of every baked sheet, with `darkRoom`: the floor's class sheet and the run's floor and ambient);
  * returns the files written.
  */
-export function writeReview({ sheets, facings, labels, manifest, theme, lineups = [], looks = [], darkRoom = null, dir = REVIEW_DIR }) {
+export function writeReview({ sheets, facings, labels, manifest, theme, lineups = [], looks = [], darkRoom = null, layered = [], ambient = null, dir = REVIEW_DIR }) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, ".gitignore"), "# regenerated by npm run bake for the owner's review; not committed\n*\n!.gitignore\n");
   const files = [];
@@ -667,6 +1001,8 @@ export function writeReview({ sheets, facings, labels, manifest, theme, lineups 
     writeFileSync(join(dir, outlineFile), encodePng(outline.width, outline.height, outline.rgba, { fast: true }));
     files.push(outlineFile);
   }
+  // the layered figures (FS-4X983 R13), set by set (writeLayeredSet)
+  for (const set of layered) files.push(...writeLayeredSet(set, { facings, labels, theme, ambient, dir }).map((f) => f.slice(dir.length + 1)));
   writeFileSync(join(dir, "index.html"), reviewHtml(manifest, cast.map((s) => s.name), theme));
   files.push("index.html");
   return files.map((f) => join(dir, f));

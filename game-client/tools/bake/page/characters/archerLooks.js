@@ -129,11 +129,13 @@ function jerkin(rig, { F, hy }) {
  * Her bare head (R14, R49): the shared face under brown hair loose to the collar and tied at the
  * nape in a tail, two goose feathers bound into it, the capelet kept on its own.
  */
-function bareHead(rig, { F, mat }) {
+function bareHead(rig, { F, mat, player }) {
   const H = rig.H;
   const [, hy, hz] = J(rig, "head");
   const r = rig.p.headR;
   capelet(rig, mat);
+  // a player's Hunter draws the player's hairstyle; the feathers bound into hers go with it (FS-4X983 R42)
+  if (player) return;
   hair(rig, F.hairBrown, { long: true, tail: true });
   for (const [dx, rz] of [
     [-0.01, 0.35],

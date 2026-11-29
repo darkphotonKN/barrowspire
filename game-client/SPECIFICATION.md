@@ -101,6 +101,8 @@ server state and sends intents. ✅
 - [ ] Passive skill tree → FS-8RZ51
 - [ ] Specialization titles → FS-E1ZDG
 - [ ] Specialization looks → FS-1J1CB
+- [x] Create a character with a class and a name → FS-none
+- [ ] Race, gender and appearance at character creation → FS-KHVYR
 
 ### Presentation
 
@@ -116,6 +118,7 @@ server state and sends intents. ✅
 - [ ] Legs stay inside garments → FS-HF0WW
 - [ ] Baked frames trimmed to their pixels → FS-HF0WW
 - [x] Faces on the human cast → FS-67QQY
+- [ ] Race, gender and appearance on every player figure → FS-4X983
 - [ ] Art loaded and freed per scene → FS-C4JWH
 - [ ] Loading bar on entering a world → FS-C4JWH
 - [x] Light-map lighting with placed light sources → FS-2325V

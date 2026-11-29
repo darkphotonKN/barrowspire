@@ -14,6 +14,7 @@ import { color, mix, normalized } from "./palette.js";
 import { applyOpacity } from "./opacity.js";
 import { KEY_LIGHT, SHADOW_COLOR, SHADOW_OPACITY } from "./shadow.js";
 import { frameBox } from "./frameBox.js";
+import { applyPass, maskPassOf, maskValues } from "./characters/layers.js";
 
 /** Key light direction (toward the light): from screen-left and above (./shadow.js). */
 const LIGHT_DIR = new THREE.Vector3(...KEY_LIGHT).normalize();
@@ -244,17 +245,12 @@ export function createBaker() {
   }
 
   /**
-   * Bakes one posed model from several facings (FS-2325V §E): `poses` are functions that pose the
-   * model in place, `yaws` the y rotations that turn it to each facing. Every frame shares one
-   * frame size and anchor (the footprint origin), so a sheet swaps frames without jitter.
-   * Returns frames[pose][yaw]. A translucent model (`opacity`, the ghost: FS-3QHQZ §C R29) is
-   * also drawn as an opacity pass, which scales each frame's alpha; `opacity.floor` is the
-   * ground shadow's.
+   * Pass 1 of a character's bake: the view-space bounds over every pose and facing, from the
+   * skinned vertices themselves (and their ground shadows), and the shadow's reach. A layered
+   * player figure's sheets are all baked on their family's union of these (main.js), so a body and
+   * every head of it share one frame box (FS-4X983 R8).
    */
-  function bakeCharacter(root, poses, yaws, { pad = 0.06, opacity = null, scale = 1 } = {}) {
-    prep(root);
-    scene.add(root);
-    // pass 1: bounds over every pose and facing, from the skinned vertices themselves
+  function measure(root, poses, yaws) {
     const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
     let reach = 1;
     const w = new THREE.Vector3();
@@ -289,6 +285,30 @@ export function createBaker() {
         }
       }
     }
+    return { b, reach };
+  }
+
+  /**
+   * Bakes one posed model from several facings (FS-2325V §E): `poses` are functions that pose the
+   * model in place, `yaws` the y rotations that turn it to each facing. Every frame shares one
+   * frame size and anchor (the footprint origin), so a sheet swaps frames without jitter.
+   * Returns frames[pose][yaw]. A translucent model (`opacity`, the ghost: FS-3QHQZ §C R29) is
+   * also drawn as an opacity pass, which scales each frame's alpha; `opacity.floor` is the
+   * ground shadow's.
+   *
+   * A layered player figure's sheet (FS-4X983 §B) names its `pass` ("body" or "head",
+   * characters/layers.js) and the rig's recolour `regions`: the frame box is framed over the whole
+   * figure, as above, so a body and its heads share one frame size and anchor (R8); then each frame
+   * is rendered with the other layer held out (R6), only the body keeping the ground shadow, and
+   * again as its mask, unlit in linear output, one byte a pixel (layers.js `maskValues`). Returns
+   * masks[pose][yaw] beside the frames. `bounds` (a family's {@link measure}) frames the box in
+   * place of pass 1; `mask: false` bakes a layer without its mask (the R41 proof, bake.mjs).
+   */
+  function bakeCharacter(root, poses, yaws, { pad = 0.06, opacity = null, scale = 1, pass = null, regions = {}, bounds = null, mask = true, skip = null } = {}) {
+    prep(root);
+    scene.add(root);
+    // pass 1: bounds over every pose and facing (or a layered figure's family's, given)
+    const { b, reach } = bounds ?? measure(root, poses, yaws);
     const { ax, ay, w1, h1, frameWidth: fw, frameHeight: fh, anchorPx } = frameBox(b, { pad, scale });
     camera.left = -ax / K1;
     camera.right = camera.left + w1 / K1;
@@ -301,21 +321,46 @@ export function createBaker() {
     // pass 2: render every pose from every facing. At `scale` > 1 the camera frames the same
     // world box, rendered `scale` times larger (SS × scale, box-filtered by SS to scale×), so the
     // frame is exactly `scale` times the 1× frame and the anchor lands on the same world point.
-    const frames = poses.map((apply) => {
+    const masks = [];
+    const frames = poses.map((apply, k) => {
       root.rotation.y = 0;
       apply();
       // a pose may dress the rig in another palette (a hub resident's variant): light it alike
       prep(root);
-      return yaws.map((yaw) => {
+      if (pass && mask) masks.push([]);
+      return yaws.map((yaw, d) => {
+        // a facing the sheet does not bake (`skip`: a preview body's attack off `se`): clear
+        if (skip?.(k, d)) {
+          if (pass && mask) masks.at(-1).push(new Uint8Array(fw * fh));
+          return new Uint8Array(fw * fh * 4);
+        }
         root.rotation.y = yaw;
         root.updateMatrixWorld(true);
+        if (!pass) {
+          const px = capture(fw, fh);
+          return opacity ? applyOpacity(px, captureOpacity(root, fw, fh), opacity) : px;
+        }
+        // the layer, the other held out, the ground shadow the body's alone
+        let undo = applyPass(root, pass, regions);
+        catcher.visible = pass === "body";
         const px = capture(fw, fh);
-        return opacity ? applyOpacity(px, captureOpacity(root, fw, fh), opacity) : px;
+        undo();
+        if (!mask) return px;
+        // its mask: unlit, untoned, linear, no ground shadow
+        undo = applyPass(root, maskPassOf(pass), regions);
+        catcher.visible = false;
+        const out = renderer.outputColorSpace;
+        renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+        masks.at(-1).push(maskValues(capture(fw, fh)));
+        renderer.outputColorSpace = out;
+        catcher.visible = true;
+        undo();
+        return px;
       });
     });
     scene.remove(root);
     disposeGeometry(root);
-    return { frames, frameWidth: fw, frameHeight: fh, anchorPx };
+    return { frames, ...(pass && mask ? { masks } : {}), frameWidth: fw, frameHeight: fh, anchorPx };
   }
 
   function info() {
@@ -324,7 +369,7 @@ export function createBaker() {
     return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   }
 
-  return { bakeProps, bakeIcon, bakeCharacter, screenOffset, info };
+  return { bakeProps, bakeIcon, bakeCharacter, measure, screenOffset, info };
 }
 
 function disposeGeometry(obj) {

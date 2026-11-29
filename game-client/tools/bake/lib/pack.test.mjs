@@ -229,4 +229,12 @@ describe("a sheet added to a group on a page of its own (`appendPage`, FS-4EC7Z 
     const pages = packAtlases([added(sheet("cage", "solo", 150, 240, 6))]);
     expect(pages.map((p) => p.key)).toEqual(["solo-0"]);
   });
+
+  it("packs each tier after the ones below it, from a page of its own: a layered figure's heads never on its bodies' page (FS-4X983 R45)", () => {
+    const tier = (s, t) => ({ ...s, appendPage: t });
+    const pages = packAtlases([...props, tier(sheet("body", "sealed", 60, 80, 2), 1), tier(sheet("head", "sealed", 20, 20, 2), 2), tier(sheet("head2", "sealed", 20, 20, 2), 2)]);
+    expect(pages.map((p) => Object.keys(p.placements).sort())).toEqual([["gate", "lever", "wire"], ["body"], ["head", "head2"]]);
+    // no lower tier: the first tier starts the group's first page
+    expect(packAtlases([tier(sheet("head", "heads", 20, 20, 2), 2)]).map((p) => p.key)).toEqual(["heads-0"]);
+  });
 });

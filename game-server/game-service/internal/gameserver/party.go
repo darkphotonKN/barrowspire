@@ -212,8 +212,11 @@ func (r *partyRegistry) close() {
 // stopped closes once the registry has closed.
 func (r *partyRegistry) stopped() <-chan struct{} { return r.done }
 
+// joinerOf is player as they come into a party: their character in play, its race, gender and
+// appearance with it, never its race bonus (FS-KHVYR §E R23–R24).
 func joinerOf(player *types.Player) partystore.Joiner {
-	return partystore.Joiner{PlayerID: player.ID, Name: player.Character.Name, Class: player.Character.Class}
+	c := player.Character
+	return partystore.Joiner{PlayerID: player.ID, Name: c.Name, Class: c.Class, Race: c.Race, Gender: c.Gender, Appearance: c.Appearance}
 }
 
 // invite handles party_invite from inviter on conn: refused with a notice, or a slot reserved in

@@ -1,6 +1,7 @@
+import { classDefaults } from "@/data/classDefaults";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/utils/apiError";
-import { creationRefusal, enterHubPayload, NAME_TAKEN } from "./entry";
+import { creationRefusal, enterHubPayload, HERO_REFUSED, NAME_TAKEN } from "./entry";
 import type { Character } from "./roster";
 
 const kaelen: Character = {
@@ -11,6 +12,7 @@ const kaelen: Character = {
   experience: 420,
   levelFloor: 300,
   nextLevelAt: 600,
+  ...classDefaults("mage"),
   createdAt: "2026-10-08T12:00:00Z",
 };
 
@@ -34,10 +36,12 @@ describe("creationRefusal (FS-BDA7X req 39)", () => {
     expect(creationRefusal(apiError(409, "ALREADY_EXISTS"))).toBe(NAME_TAKEN);
   });
 
-  it("should show the server's reason for a refused name or class", () => {
-    expect(
-      creationRefusal(apiError(400, "VALIDATION_FAILED", "name too long")),
-    ).toContain("name too long");
+  // FS-KHVYR R30 (integrator correction 2026-11-29): keyed on the code, never the server's detail
+  it("should show the creator's own line for a refused hero, not the server's detail", () => {
+    const line = creationRefusal(apiError(400, "VALIDATION_FAILED", "invalid input"));
+
+    expect(line).toBe(HERO_REFUSED);
+    expect(line).not.toContain("invalid input");
   });
 
   it.each([

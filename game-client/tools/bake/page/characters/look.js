@@ -23,6 +23,17 @@
 // The head and the face are never pieces: every bare human head is `head()` with `face()` (R14).
 // A look that names a piece its builder lacks, or a key that is not one of the above, fails the
 // bake, so a typo cannot silently bake today's figure under a spec's name.
+//
+// The layered player figure (FS-4X983 §A, ADR-0105): a builder builds its head inside
+// `headLayer(build)`, which tags every mesh `build` adds `userData.layer = "head"`; every other
+// mesh is the body sheet's, all head gear included (D2). The tags change no pixel of a whole-figure
+// bake. A head's hair and beard are `hair` pieces, which `dress(look, { hair: false })` leaves off,
+// for a head layer baked under head gear (R4).
+//
+// A player's own head (FS-4X983 §H, `dress(look, { player: true })`): the head layer is the
+// player's race and hairstyle (raceHeads.js), built through `playerHair`, so the builder's own
+// `hair` pieces and any look's change to them are left off (R42: a spec look follows the player's
+// hairstyle); they are still named, so a look that names one still dresses the figure.
 
 const KEYS = ["tones", "mats", "opts", "omit", "swap", "bones", "add", "style"];
 
@@ -30,14 +41,19 @@ const KEYS = ["tones", "mats", "opts", "omit", "swap", "bones", "add", "style"];
  * Dresses one figure in `look` (or none). `kit` holds the builder's materials (`F`, `M`) and is
  * handed to the look's hooks; the builder adds its rig and measures to it as it goes.
  *
- * @returns {{ F: object, kit: object, opts: Function, mat: Function, piece: Function, bones: Function, finish: Function }}
+ * `hair: false` leaves every `hair` piece off (a head layer under head gear, FS-4X983 R4).
+ * `player: true` leaves the builder's own `hair` pieces off for the player's (`playerHair`, R42).
+ *
+ * @returns {{ F: object, kit: object, opts: Function, mat: Function, piece: Function, hair: Function, playerHair: Function, headLayer: Function, bones: Function, finish: Function }}
  */
-export function dress(look, { F: fabrics, M }) {
+export function dress(look, { F: fabrics, M, hair: withHair = true, player = false }) {
   const L = look ?? {};
   for (const k of Object.keys(L)) if (!KEYS.includes(k)) throw new Error(`look: no key "${k}" (one of ${KEYS.join(", ")})`);
   const F = L.tones ? { ...fabrics, ...L.tones(fabrics, M) } : fabrics;
   const mats = L.mats ? L.mats(F, M) : {};
-  const kit = { F, M };
+  // `player`: a player's layered figure, whose hair is the player's own (R42): a look's own hair
+  // added in `add` or a swap (the Berserker's, the Hunter's) is left off for it
+  const kit = { F, M, player };
   const named = new Set();
 
   /** A piece's options: its own, with the look's for it merged over them. */
@@ -61,6 +77,28 @@ export function dress(look, { F: fabrics, M }) {
     const po = opts(name, o);
     return L.swap?.[name] ? L.swap[name](kit.rig, { ...kit, mat: pm, o: po }) : build(pm, po);
   };
+  /**
+   * A hair piece (hair, falls, locks, ties, a beard: R2): a piece, left off when hair is off (R4)
+   * and on a player's head, whose hair is the player's own (R42).
+   */
+  const hair = (name, m, o, build) => {
+    named.add(name);
+    return withHair && !player ? piece(name, m, o, build) : undefined;
+  };
+  /** A player's own hairstyle (`build`, raceHeads.js), left off when hair is off (R4). */
+  const playerHair = (build) => (withHair ? build() : undefined);
+  /**
+   * Builds the head layer (R2): runs `build`, then tags every mesh it added to the rig
+   * `userData.layer = "head"`. Called after `bones`, so the rig is known.
+   */
+  const headLayer = (build) => {
+    const before = new Set();
+    kit.rig.root.traverse((o) => o.isMesh && before.add(o));
+    build();
+    kit.rig.root.traverse((o) => {
+      if (o.isMesh && !before.has(o)) o.userData.layer = "head";
+    });
+  };
   /** The look's own bones, after the builder's and before any mesh. */
   const bones = (rig) => {
     kit.rig = rig;
@@ -75,7 +113,7 @@ export function dress(look, { F: fabrics, M }) {
     if (unknown.length) throw new Error(`look: no piece ${unknown.map((n) => `"${n}"`).join(", ")} on this figure (pieces: ${[...named].join(", ")})`);
     return { rig, style: L.style ?? style };
   };
-  return { F, kit, opts, mat, piece, bones, finish };
+  return { F, kit, opts, mat, piece, hair, playerHair, headLayer, bones, finish };
 }
 
 /**

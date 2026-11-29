@@ -184,8 +184,12 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
     say: (line) => said.push(line),
   });
   const resolved: (FrameQuery & { sheet: string })[] = [];
-  const busts: { texture: string; frame: string | number }[] = [];
+  const busts: { texture: string; frame: string | number }[][] = [];
+  /** The sheets the art has in: every one asked for, unless a test names them. */
+  const baked = { sheets: undefined as Set<string> | undefined };
   const state = { world };
+  /** Who is told when pages land in a world (`ART_LANDED`). */
+  const landing = new Set<() => void>();
   const deps: PartyFramesDeps = {
     store,
     selfId: () => ME,
@@ -200,12 +204,17 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
           anchor: { x: 0.5, y: 1 },
         };
       },
+      has: (sheet: string) => baked.sheets?.has(sheet) ?? false,
     },
-    drawBust: vi.fn((_scene, portrait) => {
-      busts.push(portrait);
+    drawBust: vi.fn((_scene, layers) => {
+      busts.push([...layers]);
       return undefined;
     }),
     travel: vi.fn(),
+    landed: (heard) => {
+      landing.add(heard);
+      return () => void landing.delete(heard);
+    },
   };
   const frames = new PartyFrames(scene.scene, deps);
   /**
@@ -220,11 +229,15 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
     store,
     frames,
     busts,
+    baked,
     resolved,
     state,
     tracks,
     said,
     deps,
+    /** Pages land in the world scene. */
+    land: () => [...landing].forEach((heard) => heard()),
+    landing,
   };
 }
 
@@ -264,9 +277,53 @@ describe("PartyFrames", () => {
       .getState()
       .apply(update([member(ME, "Me"), member("wren", "Wren", "mage")]));
     expect(busts).toEqual([
-      { texture: "art:char_knight_base", frame: "char_knight_base/idle/1/0" },
-      { texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" },
+      [{ texture: "art:char_knight_base", frame: "char_knight_base/idle/1/0" }],
+      [{ texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" }],
     ]);
+  });
+
+  // FS-4X983 R33: a layered figure's bust is cut from its body and its head, the head over the body
+  it("cuts a layered member's bust from both layers, body then head", () => {
+    const { store, busts, baked } = setup();
+    baked.sheets = new Set(["char_mercenary_base_m", "head_mercenary_base_m_human_tied"]);
+    store.getState().apply(update([member(ME, "Me", "mercenary"), member("wren", "Wren", "mage")]));
+    expect(busts).toEqual([
+      [
+        // each layer with its own tones, drawn recoloured into the bust's texture (FS-4X983 §C)
+        { texture: "art:char_mercenary_base_m", frame: "char_mercenary_base_m/idle/1/0", recolour: expect.objectContaining({ skin: expect.any(Array) }) },
+        { texture: "art:head_mercenary_base_m_human_tied", frame: "head_mercenary_base_m_human_tied/idle/1/0", recolour: expect.objectContaining({ hair: expect.any(Array) }) },
+      ],
+      [{ texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" }],
+    ]);
+  });
+
+  // FS-4X983 R33: a member's own hairstyle is on a head group only a world fetches
+  it("cuts a member's bust in the race's default head until their head group lands in the world, then re-cuts it in their own", () => {
+    const { store, busts, baked, land } = setup();
+    baked.sheets = new Set(["char_mercenary_base_m", "head_mercenary_base_m_human_tied"]);
+    const long = { race: "human", gender: "male", appearance: { hairstyle: 2, hair_colour: 2, skin_shade: 1 } };
+    store.getState().apply(update([{ ...member(ME, "Me", "mercenary"), ...long }]));
+    expect(busts.map((layers) => layers.map((l) => l.frame))).toEqual([
+      ["char_mercenary_base_m/idle/1/0", "head_mercenary_base_m_human_tied/idle/1/0"],
+    ]);
+
+    // another group landing changes no bust: none is cut again
+    land();
+    expect(busts).toHaveLength(1);
+
+    baked.sheets.add("head_mercenary_base_m_human_long");
+    land();
+    expect(busts.map((layers) => layers.map((l) => l.frame))).toEqual([
+      ["char_mercenary_base_m/idle/1/0", "head_mercenary_base_m_human_tied/idle/1/0"],
+      ["char_mercenary_base_m/idle/1/0", "head_mercenary_base_m_human_long/idle/1/0"],
+    ]);
+  });
+
+  it("stops hearing of landings once destroyed", () => {
+    const { frames, landing } = setup();
+    expect(landing.size).toBe(1);
+    frames.destroy();
+    expect(landing.size).toBe(0);
   });
 
   it("draws the player's own health and resource in the hub, from their own state", () => {
@@ -489,10 +546,7 @@ describe("PartyFrames: skeleton rows (FS-NCC9J R26)", () => {
     expect(frames.rowCount()).toBe(2);
     expect(live()).toEqual(["Me", "Kaelen"]);
     expect(liveFills()).not.toContain(palette.hudFaint);
-    expect(busts.at(-1)).toEqual({
-      texture: "art:char_wizard_base",
-      frame: "char_wizard_base/idle/1/0",
-    });
+    expect(busts.at(-1)).toEqual([{ texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" }]);
   });
 
   it("takes the skeleton away when the invite is declined", () => {

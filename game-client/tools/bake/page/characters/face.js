@@ -61,9 +61,10 @@ function texture(c) {
 /**
  * The one face drawing (R7, the owner's "B2"): almond eyes with whites, a dark iris toward the
  * nose and an upper lid line; deep-set shading round each eye, a darker hollow under the brow and
- * a crease over the lid; two soft nostrils; the mouth, a lip tint with a dark parting.
+ * a crease over the lid; two soft nostrils; the mouth, a lip tint with a dark parting. `iris`
+ * fills the iris in place of the dark (the Erfanthan's drawing, FS-4X983 R38); nothing else moves.
  */
-function paintFace() {
+function paintFace(iris = null) {
   const c = mkCanvas(S, S);
   const ctx = c.getContext("2d");
   const dark = mix("pitch", "barrowDeep", 0.4);
@@ -85,7 +86,7 @@ function paintFace() {
     ctx.save();
     almond(ctx, sx);
     ctx.clip();
-    ctx.fillStyle = cssRgb(dark);
+    ctx.fillStyle = cssRgb(iris ?? dark);
     ctx.beginPath();
     ctx.arc(X(sx * (EYE.x - 0.001)), Y(EYE.y), L(0.0052), 0, Math.PI * 2);
     ctx.fill();
@@ -157,13 +158,22 @@ const shellMat = (map, offset) =>
 
 let FACE = null;
 let BROWS = null;
+const IRISED = new Map();
 
 /**
  * The face's material: lit like the skin under it and never emissive, so a human's eyes take the
  * scene's light (glowing eyes are the hostile channel, R8). Painted once per bake.
+ *
+ * `iris` (opt-in, an rgb tone) is the second drawing (FS-4X983 P3, R38): the shared face with its
+ * iris in that tone, the Erfanthan's muted oxblood. The same lit, never-emissive shell, so the
+ * eyes stay dimmed by the light like any face and never read as a hostile's glow. Without it,
+ * the one shared drawing, as before.
  */
-export function faceMaterial() {
-  return (FACE ??= shellMat(texture(paintFace()), -2));
+export function faceMaterial({ iris = null } = {}) {
+  if (!iris) return (FACE ??= shellMat(texture(paintFace()), -2));
+  const key = iris.map((v) => v.toFixed(6)).join(",");
+  if (!IRISED.has(key)) IRISED.set(key, shellMat(texture(paintFace(iris)), -2));
+  return IRISED.get(key);
 }
 
 /** A brow material in `tone`, darkened ~0.7 so the brows read on skin at 1 to 2 px (R10). */
