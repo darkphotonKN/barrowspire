@@ -304,7 +304,7 @@ export function createBaker() {
    * masks[pose][yaw] beside the frames. `bounds` (a family's {@link measure}) frames the box in
    * place of pass 1; `mask: false` bakes a layer without its mask (the R41 proof, bake.mjs).
    */
-  function bakeCharacter(root, poses, yaws, { pad = 0.06, opacity = null, scale = 1, pass = null, regions = {}, bounds = null, mask = true } = {}) {
+  function bakeCharacter(root, poses, yaws, { pad = 0.06, opacity = null, scale = 1, pass = null, regions = {}, bounds = null, mask = true, skip = null } = {}) {
     prep(root);
     scene.add(root);
     // pass 1: bounds over every pose and facing (or a layered figure's family's, given)
@@ -322,13 +322,18 @@ export function createBaker() {
     // world box, rendered `scale` times larger (SS × scale, box-filtered by SS to scale×), so the
     // frame is exactly `scale` times the 1× frame and the anchor lands on the same world point.
     const masks = [];
-    const frames = poses.map((apply) => {
+    const frames = poses.map((apply, k) => {
       root.rotation.y = 0;
       apply();
       // a pose may dress the rig in another palette (a hub resident's variant): light it alike
       prep(root);
       if (pass && mask) masks.push([]);
-      return yaws.map((yaw) => {
+      return yaws.map((yaw, d) => {
+        // a facing the sheet does not bake (`skip`: a preview body's attack off `se`): clear
+        if (skip?.(k, d)) {
+          if (pass && mask) masks.at(-1).push(new Uint8Array(fw * fh));
+          return new Uint8Array(fw * fh * 4);
+        }
         root.rotation.y = yaw;
         root.updateMatrixWorld(true);
         if (!pass) {

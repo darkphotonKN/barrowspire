@@ -319,8 +319,8 @@ describe("a player's layered figure (FS-4X983 §A R2-R4, §H R38)", () => {
 });
 
 describe("a layered figure's cast rows (FS-4X983 §B R8-R11, §E R25, R26; §H R41)", () => {
-  const { layeredRows } = cast;
-  const rows = layeredRows("mercenary", "m");
+  const { layeredRows, layeredFigures, GEAR_LOOKS, HEAD_OWNERS } = cast;
+  const rows = layeredRows("mercenary", "base", "m");
   const shipped = rows.filter((r) => !r.layers.proof);
 
   it("makes the body and a head for every race's every hairstyle, named for the look, gender, race and style (R1, R11)", () => {
@@ -331,12 +331,12 @@ describe("a layered figure's cast rows (FS-4X983 §B R8-R11, §E R25, R26; §H R
     expect(shipped.every((r) => r.layers.family === "mercenary_base_m" && r.layers.gender === "male")).toBe(true);
   });
 
-  it("puts the body and each race's default head in the class's resident group, after its committed page, and the rest in the race's head group (R24-R26)", () => {
+  it("puts the body and each race's default head in the look's own group, after its committed page, the heads after the bodies, and the rest in the race's head group (R24-R26)", () => {
     for (const r of shipped) {
       const { race, style, layer } = r.layers;
       const isDefault = layer === "body" || RACE_APPEARANCE[race].hairstyles[RACE_APPEARANCE[race].defaults.male.hairstyle] === style;
       expect(r.group, r.sheet).toBe(isDefault ? "mercenary" : `head_mercenary_base_m_${race}`);
-      expect(Boolean(r.appendPage), r.sheet).toBe(isDefault);
+      expect(r.appendPage, r.sheet).toBe(layer === "body" ? 1 : 2);
       expect(r).toMatchObject({ fn: "mercenary", scale: 1.5, trim: true });
     }
     expect(shipped.filter((r) => r.group === "mercenary").map((r) => r.sheet)).toEqual([
@@ -346,6 +346,8 @@ describe("a layered figure's cast rows (FS-4X983 §B R8-R11, §E R25, R26; §H R
       "head_mercenary_base_m_dusk_elf_long_straight",
       "head_mercenary_base_m_erfanthan_close_shorn",
     ]);
+    // a spec look's in its own group
+    expect(layeredRows("knight", "berserker", "f").filter((r) => r.layers.layer === "body").map((r) => r.group)).toEqual(["knight_berserker"]);
   });
 
   it("bakes every head at its race's lightest tones and the body at the lightest skin of all (R10)", () => {
@@ -360,7 +362,7 @@ describe("a layered figure's cast rows (FS-4X983 §B R8-R11, §E R25, R26; §H R
     expect(built.some((m) => m.mat.startsWith("skin(") && m.layer === "body")).toBe(true);
   });
 
-  it("adds the R41 proof first: the body and Human's default head at today's tones, held to today's whole figure, never shipped", () => {
+  it("adds the R41 proof first, for each class's base look in its gender today: the body and Human's default head at today's tones, never shipped", () => {
     const proofs = rows.filter((r) => r.layers.proof);
     expect(rows.slice(0, 2)).toEqual(proofs);
     expect(proofs.map((r) => [r.sheet, r.layers.pass, r.layers.proof])).toEqual([
@@ -369,17 +371,67 @@ describe("a layered figure's cast rows (FS-4X983 §B R8-R11, §E R25, R26; §H R
     ]);
     const today = RACE_APPEARANCE.human;
     for (const r of proofs) expect(r.layers.tones).toEqual({ skin: today.skinShades[1].tone, hair: today.hairColours[2].tone.male });
-    expect(layeredRows("wizard", "f")[1].layers.tones.hair).toBe(today.hairColours[2].tone.female);
+    expect(layeredRows("wizard", "base", "f")[1].layers.tones.hair).toBe(today.hairColours[2].tone.female);
+    // the helmed knight's proof is his one hair-off head; no proof for a gender built new
+    expect(layeredRows("knight", "base", "m").filter((r) => r.layers.proof).map((r) => r.sheet)).toEqual(["proof_char_knight_base_m", "proof_head_knight_base_m_human"]);
+    expect(layeredRows("knight", "base", "f").some((r) => r.layers.proof)).toBe(false);
   });
 
-  it("is in the cast for the mercenary him and the wizard her, beside today's whole figures, which stay (R44)", () => {
+  it("bakes one hair-off head per race under head gear, and every hairstyle on a bare look, the female knight's included (R4, D2, P1)", () => {
+    const heads = (base, look, g) => layeredRows(base, look, g).filter((r) => r.layers.layer === "head" && !r.layers.proof);
+    for (const id of GEAR_LOOKS) {
+      const [base, ...rest] = id.split("_");
+      const g = rest.pop();
+      const h = heads(base, rest.join("_"), g);
+      expect(h.map((r) => r.sheet), id).toEqual(RACE_IDS.map((race) => `head_${id}_${race}`));
+      expect(h.every((r) => r.layers.hairOff && r.group === (rest.join("_") === "base" ? base : `${base}_${rest.join("_")}`)), id).toBe(true);
+    }
+    expect(heads("knight", "base", "f")).toHaveLength(12);
+    expect(heads("knight", "base", "f").some((r) => r.layers.hairOff)).toBe(false);
+    // the female knight bareheaded: no helm, the coif pushed down to a mail mantle (P1)
+    const coifOn = (r) => figure(r.build()).meshes.filter((m) => m.mats.includes("F.mailDouble")).map((m) => m.parent);
+    expect(coifOn(layeredRows("knight", "base", "m")[0])).toContain("head");
+    expect(coifOn(layeredRows("knight", "base", "f")[0])).not.toContain("head");
+    expect(coifOn(layeredRows("knight", "base", "f")[0]).length).toBeGreaterThan(0);
+  });
+
+  it("shares heads: the Sellsword draws the mercenary's, the archer's preview bodies the Hunter's, each framed in the owner's family and naming its body (R45)", () => {
+    expect(HEAD_OWNERS).toEqual({ mercenary_sellsword: "mercenary_base", archer_preview: "archer_hunter" });
+    for (const g of ["m", "f"]) {
+      const sell = layeredRows("mercenary", "sellsword", g);
+      expect(sell).toHaveLength(1);
+      expect(sell[0]).toMatchObject({ sheet: `char_mercenary_sellsword_${g}`, group: "mercenary_sellsword", layers: { family: `mercenary_base_${g}`, heads: `char_mercenary_base_${g}` } });
+      const prev = layeredRows("archer", "preview", g);
+      expect(prev).toHaveLength(1);
+      expect(prev[0]).toMatchObject({ sheet: `char_archer_preview_${g}`, group: "archer_preview", layers: { family: `archer_hunter_${g}`, heads: `char_archer_hunter_${g}` } });
+    }
+  });
+
+  it("bakes the creator's preview bodies in idle and the attack, the attack facing se alone, with the male knight's own twelve heads (R34)", () => {
+    const knight = layeredRows("knight", "preview", "m");
+    expect(knight.map((r) => r.sheet)).toEqual(["char_knight_preview_m", ...RACE_IDS.flatMap((race) => RACE_APPEARANCE[race].hairstyles.map((style) => `head_knight_preview_m_${race}_${style}`))]);
+    for (const r of knight) {
+      expect(Object.keys(r.animations), r.sheet).toEqual(["idle", "attack"]);
+      expect(r.layers.facings).toEqual({ attack: ["se"] });
+    }
+    expect(() => layeredRows("wizard", "preview", "f")).toThrow(/no preview body/);
+  });
+
+  it("makes every look in both genders: 24 body sheets, three preview bodies and 220 heads", () => {
+    const all = layeredFigures().filter((r) => !r.layers.proof);
+    expect(all.filter((r) => r.layers.layer === "body")).toHaveLength(27);
+    expect(all.filter((r) => r.layers.layer === "head")).toHaveLength(220);
+    expect(new Set(all.map((r) => r.sheet)).size).toBe(all.length);
+  });
+
+  it("is in the cast beside today's whole figures, which stay (R44)", () => {
     const names = CAST.map((c) => c.sheet);
-    for (const n of ["char_mercenary_base_m", "char_wizard_base_f", "head_wizard_base_f_erfanthan_bone_beads", "char_mercenary_base", "char_wizard_base"]) expect(names).toContain(n);
+    for (const n of ["char_mercenary_base_m", "char_knight_base_f", "char_archer_base_m", "char_wizard_base_m", "head_wizard_base_f_erfanthan_bone_beads", "char_mercenary_base", "char_wizard_base"]) expect(names).toContain(n);
   });
 
-  it("refuses an unknown class or gender, and a gender its class is not yet built in", () => {
-    expect(() => layeredRows("paladin", "m")).toThrow(/paladin/);
-    expect(() => layeredRows("mercenary", "x")).toThrow(/gender/);
-    expect(() => layeredRows("wizard", "m")).toThrow(/not built in gender "m"/);
+  it("refuses an unknown class, look or gender", () => {
+    expect(() => layeredRows("paladin", "base", "m")).toThrow(/paladin/);
+    expect(() => layeredRows("mercenary", "base", "x")).toThrow(/gender/);
+    expect(() => layeredRows("wizard", "rogue", "m")).toThrow(/no look "rogue"/);
   });
 });

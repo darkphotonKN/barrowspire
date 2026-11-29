@@ -562,6 +562,22 @@ describe("validateManifest", () => {
       rejects((m) => Object.assign(m.sheets.door, { masked: true }), /sheet door: masked must be true, on a layer only/);
     });
 
+    it("accepts a body drawing another look's heads on their owner's frame box, in some of its clips, and rejects any other link (R45)", () => {
+      const sharing = (more: (s: Record<string, Sheet>) => void = () => {}) =>
+        layered((s) => {
+          s.fig_sell = structuredClone({ ...s.fig_m, heads: "fig_m" }) as Sheet;
+          more(s);
+        });
+      accepts(sharing());
+      // a preview: one of the owner's clips
+      accepts(sharing((s) => delete (s.fig_sell.animations as Record<string, unknown>).walk));
+      rejects(sharing((s) => (s.fig_sell.heads = "fig_head")), /sheet fig_sell: heads must name a body sheet whose own head layers name it/);
+      rejects(sharing((s) => (s.fig_sell.heads = "fig_gone")), /sheet fig_sell: heads must name a body sheet/);
+      rejects(sharing((s) => (s.fig_head.heads = "fig_m")), /sheet fig_head: heads is a body sheet's only/);
+      rejects(sharing((s) => (s.fig_sell.frameWidth = 999)), /sheet fig_sell: must share fig_m's frame box \(differs in frameWidth/);
+      rejects(sharing((s) => (s.fig_sell.animations as unknown as Record<string, { frames: unknown[][] }>).walk.frames[0].pop()), /sheet fig_sell: must share fig_m's frame box \(differs in clips/);
+    });
+
     it("records a wholly held-out frame empty, on a trimmed frame only (R8)", () => {
       accepts(layered((s) => Object.assign(s.fig_head.animations.open.frames[0][0], { empty: true })));
       rejects(layered((s) => Object.assign(s.fig_head.animations.open.frames[0][0], { empty: false })), /fig_head animation open: frame 0\/0 empty must be true/);
@@ -2038,46 +2054,89 @@ describe("the baked manifest (public/art/manifest.json)", () => {
     });
   });
 
-  describe.each([
-    ["mercenary", "m", "male"],
-    ["wizard", "f", "female"],
-  ] as const)("the %s's layered figure (FS-4X983 §B R8, R9, R11; §E R25, R26; I-4X983-2, I-4X983-5)", (base, g, gender) => {
-    const WHOLE = `char_${base}_base`;
-    const BODY = `char_${base}_base_${g}`;
-    const family = `${base}_base_${g}`;
-    const defaultStyle = (race: RaceId) => RACE_APPEARANCE[race].hairstyles[RACE_APPEARANCE[race].defaults[gender].hairstyle];
-    const HEADS = RACE_IDS.flatMap((race) => RACE_APPEARANCE[race].hairstyles.map((style) => ({ race, style, name: `head_${family}_${race}_${style}` })));
-    const HUMAN = `head_${family}_human_${defaultStyle("human")}`;
-    type Sheet = { atlas: string; layer?: string; body?: string; masked?: boolean; crown?: number; frameWidth: number; frameHeight: number; anchor: unknown; scale?: number; trimmed?: boolean; animations: Record<string, { atlas?: string; frames: unknown[][] }> };
+  describe("the layered figures (FS-4X983 §A R1-R4, §B R8, R9, R11; §E R24-R26; §F R34; I-4X983-6)", () => {
+    type Sheet = { atlas: string; layer?: string; body?: string; heads?: string; masked?: boolean; crown?: number; frameWidth: number; frameHeight: number; anchor: unknown; scale?: number; trimmed?: boolean; animations: Record<string, { atlas?: string; frames: { x: number; y: number; empty?: boolean }[][] }> };
     const sheet = (name: string) => baked.sheets[name] as Sheet;
-    const box = (s: Sheet) => [s.frameWidth, s.frameHeight, s.anchor, s.scale, s.trimmed, Object.entries(s.animations).map(([a, v]) => [a, v.frames.map((d) => d.length)])];
     const pagesOf = (name: string) => [sheet(name).atlas, ...Object.values(sheet(name).animations).flatMap((a) => (a.atlas ? [a.atlas] : []))];
+    const LOOKS: Record<string, string[]> = { knight: ["base", "guardian", "berserker"], archer: ["base", "hunter", "shadow_ranger"], wizard: ["base", "spellwarden", "pyromancer"], mercenary: ["base", "duelist", "sellsword"] };
+    /** The looks whose head gear stays on the body: one hair-off head per race (R4, D2, P1). */
+    const GEAR = ["knight_base_m", "knight_guardian_m", "knight_guardian_f", "archer_base_m", "archer_base_f", "archer_shadow_ranger_m", "archer_shadow_ranger_f"];
+    /** Bodies that borrow another look's heads (R45), to the owner's body. */
+    const BORROWS: Record<string, string> = {
+      char_mercenary_sellsword_m: "char_mercenary_base_m",
+      char_mercenary_sellsword_f: "char_mercenary_base_f",
+      char_archer_preview_m: "char_archer_hunter_m",
+      char_archer_preview_f: "char_archer_hunter_f",
+    };
+    const gender = (g: string) => (g === "m" ? "male" : "female");
+    const bodies = [
+      ...Object.entries(LOOKS).flatMap(([stem, looks]) => looks.flatMap((look) => ["m", "f"].map((g) => `char_${stem}_${look}_${g}`))),
+      "char_knight_preview_m",
+      "char_archer_preview_m",
+      "char_archer_preview_f",
+    ];
+    /** A family's heads by the R11 rule: one per race under gear, else one per race and hairstyle. */
+    const headsOf = (family: string) => {
+      const g = family.slice(-1);
+      return RACE_IDS.flatMap((race) => (GEAR.includes(family) ? [{ race, style: null as string | null, name: `head_${family}_${race}` }] : RACE_APPEARANCE[race].hairstyles.map((style) => ({ race, style, name: `head_${family}_${race}_${style}` })))).map((h) => ({ ...h, g }));
+    };
+    const defaultStyle = (race: RaceId, g: string) => RACE_APPEARANCE[race].hairstyles[RACE_APPEARANCE[race].defaults[gender(g)].hairstyle];
 
-    it("bakes the body sheet and a head for every race's every picked hairstyle, each masked and linked to the body (R1, R11, R39)", () => {
-      expect(layeredSheets().filter((n) => n === BODY || n.startsWith(`head_${family}_`)).sort()).toEqual([BODY, ...HEADS.map((h) => h.name)].sort());
-      expect(sheet(BODY)).toMatchObject({ layer: "body", masked: true });
-      for (const h of HEADS) expect(sheet(h.name), h.name).toMatchObject({ layer: "head", body: BODY, masked: true });
+    it("bakes every class look in both genders and the three preview bodies, every head named for the look it is worn on (R1, R11, R34)", () => {
+      expect(layeredSheets().filter((n) => baked.sheets[n].layer === "body").sort()).toEqual([...bodies].sort());
+      const heads = bodies.flatMap((b) => headsOf(b.replace(/^char_/, "")).map((h) => h.name));
+      expect(layeredSheets().filter((n) => baked.sheets[n].layer === "head").sort()).toEqual([...heads].sort());
     });
 
-    it("gives the body and every head one frame box, today's: frame size, anchor, scale, trim grid and clips (R8)", () => {
-      for (const name of [BODY, ...HEADS.map((h) => h.name)]) expect(box(sheet(name)), name).toEqual(box(sheet(WHOLE)));
+    it("links each head to its body and frames both on one box, masked; a borrowed head is the owner's, on the owner's pages (R8, R9, R45)", () => {
+      for (const body of bodies) {
+        const owner = BORROWS[body] ?? body;
+        expect(sheet(body), body).toMatchObject({ layer: "body", masked: true, ...(BORROWS[body] ? { heads: owner } : {}) });
+        for (const h of headsOf(body.replace(/^char_/, ""))) {
+          expect(sheet(h.name), h.name).toMatchObject({ layer: "head", body: owner, masked: true });
+          if (BORROWS[body]) expect(sheet(h.name), h.name).toEqual(sheet(h.name.replace(body.replace(/^char_/, ""), owner.replace(/^char_/, ""))));
+        }
+      }
     });
 
-    it("gives each of their pages a mask twin, and the manifest its encoding (R9)", () => {
-      expect(baked.masks).toEqual(MASK_ENCODING);
-      for (const name of [BODY, ...HEADS.map((h) => h.name)]) for (const key of pagesOf(name)) expect(baked.atlases[key].mask?.image, `${name} ${key}`).toBe(`${key}_mask.png`);
+    it("keeps each body and its default heads in its look's group after the look's committed page, the heads on pages of their own, every other head in its race's head group (R24-R26, R44)", () => {
+      const groupOf = (stem: string, look: string) => (look === "base" ? stem : `${stem}_${look}`);
+      for (const body of bodies) {
+        if (BORROWS[body]) continue;
+        const [, stem, ...rest] = body.split("_");
+        const g = rest.pop() as string;
+        const look = rest.join("_");
+        const group = groupOf(stem, look);
+        for (const key of pagesOf(body)) expect(key, body).toMatch(new RegExp(`^${group}-${look === "preview" ? "\\d+" : "[1-9]\\d*"}$`));
+        for (const h of headsOf(`${stem}_${look}_${g}`)) {
+          const isDefault = h.style === null || h.style === defaultStyle(h.race, g);
+          for (const key of pagesOf(h.name)) {
+            expect(key, h.name).toMatch(isDefault ? new RegExp(`^${group}-\\d+$`) : new RegExp(`^head_${stem}_${look}_${g}_${h.race}-\\d+$`));
+            // a head page holds head layers alone
+            expect(Object.keys(baked.sheets).filter((n) => pagesOf(n).includes(key)).every((n) => baked.sheets[n].layer === "head"), key).toBe(true);
+          }
+        }
+      }
+      for (const stem of Object.keys(LOOKS)) {
+        expect(SCENE_SCOPED_GROUPS.has(stem)).toBe(false);
+        expect(sheet(`char_${stem}_base`).atlas).toBe(`${stem}-0`);
+      }
     });
 
-    it("keeps the body and each race's default head in the resident class group, packed after today's whole figure, which stays, and every other head in its race's head group (R24-R26, R44)", () => {
-      for (const name of [BODY, ...HEADS.filter((h) => h.style === defaultStyle(h.race)).map((h) => h.name)]) expect(sheet(name).atlas, name).toMatch(new RegExp(`^${base}-[1-9]\\d*$`));
-      for (const h of HEADS.filter((x) => x.style !== defaultStyle(x.race))) expect(sheet(h.name).atlas, h.name).toMatch(new RegExp(`^head_${family}_${h.race}-\\d+$`));
-      expect(SCENE_SCOPED_GROUPS.has(base)).toBe(false);
-      expect(sheet(WHOLE).atlas).toBe(`${base}-0`);
+    it("bakes a preview's attack facing se alone, every other facing empty (R34)", () => {
+      for (const name of ["char_knight_preview_m", "char_archer_preview_m", "char_archer_preview_f", "head_knight_preview_m_human_tied"]) {
+        expect(Object.keys(sheet(name).animations), name).toEqual(["idle", "attack"]);
+        sheet(name).animations.attack.frames.forEach((dir, d) => expect(dir.every((f) => Boolean(f.empty)), `${name} ${d}`).toBe(d !== directionIndex("se")));
+      }
     });
 
-    it("crowns Human's default head at today's head height and the body below it (R20)", () => {
-      expect(sheet(HUMAN).crown).toBe(sheet(WHOLE).crown);
-      expect(sheet(BODY).crown).toBeLessThan(sheet(HUMAN).crown as number);
+    it.each([
+      ["mercenary", "m"],
+      ["wizard", "f"],
+    ])("crowns the %s's Human default head at today's head height and the body below it (R20)", (stem, g) => {
+      const human = sheet(`head_${stem}_base_${g}_human_${defaultStyle("human", g)}`);
+      expect(human.crown).toBe(sheet(`char_${stem}_base`).crown);
+      expect(sheet(`char_${stem}_base_${g}`).crown).toBeLessThan(human.crown as number);
     });
   });
 

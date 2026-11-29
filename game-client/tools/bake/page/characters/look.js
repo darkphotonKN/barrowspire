@@ -51,7 +51,9 @@ export function dress(look, { F: fabrics, M, hair: withHair = true, player = fal
   for (const k of Object.keys(L)) if (!KEYS.includes(k)) throw new Error(`look: no key "${k}" (one of ${KEYS.join(", ")})`);
   const F = L.tones ? { ...fabrics, ...L.tones(fabrics, M) } : fabrics;
   const mats = L.mats ? L.mats(F, M) : {};
-  const kit = { F, M };
+  // `player`: a player's layered figure, whose hair is the player's own (R42): a look's own hair
+  // added in `add` or a swap (the Berserker's, the Hunter's) is left off for it
+  const kit = { F, M, player };
   const named = new Set();
 
   /** A piece's options: its own, with the look's for it merged over them. */

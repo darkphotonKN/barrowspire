@@ -1717,7 +1717,8 @@ describe("FieldScene spec looks (FS-1J1CB R20)", () => {
   afterEach(() => gameStoreForLooks.setState({ characters: [], activeCharacterId: null }));
 
   it.each([
-    ["hunter", ["wildlife-0", "wildlife-1", "archer_hunter-0"]],
+    // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
+    ["hunter", ["wildlife-0", "wildlife-1", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3"]],
     [undefined, ["wildlife-0", "wildlife-1"]],
   ])("should queue a character's own look (%s) with the field's own group, and no other look", (spec, queued) => {
     enterAs(spec);

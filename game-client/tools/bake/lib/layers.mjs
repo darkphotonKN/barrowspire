@@ -8,6 +8,7 @@
 // box (R8).
 
 import { expandFrame } from "./trim.mjs";
+import { framePixels } from "./stream.mjs";
 
 /**
  * The seam tolerance (R41), named. A composite frame "matches" today's whole figure when no more
@@ -161,7 +162,7 @@ const anchorPx = (s) => [Math.round(s.anchor.x * s.frameWidth), Math.round(s.anc
 /**
  * Human's default drawn at today's tones held to today's whole figure (FS-4X983 R41), as the bake
  * holds its proof rows (cast.js `layeredRows`): `whole`, `body` and `head` are baked sheets (base64
- * straight RGBA frames, as page/main.js returns them), the whole figure's frames set on the layers'
+ * straight RGBA frames, as page/main.js returns them, or compact, lib/stream.mjs), the whole figure's frames set on the layers'
  * frame box by their anchors. Returns the share of covered pixels past the seam level over the
  * sheet and in its worst frame, the most seam faults in a frame, and whether all are within
  * {@link SEAM_TOLERANCE}.
@@ -176,7 +177,7 @@ export function proofAgainstWhole(whole, body, head, tol = SEAM_TOLERANCE) {
   let worst = { share: 0, at: null };
   let faults = { n: 0, at: null };
   for (const k of frameKeys(body)) {
-    const px = (s) => Buffer.from(s.animations[k.anim].frames[k.d][k.i], "base64");
+    const px = (s) => framePixels(s, k);
     const w = embedFrame(px(whole), whole.frameWidth, whole.frameHeight, W, H, ax - wx, ay - wy);
     const b = px(body);
     const h = px(head);

@@ -9396,7 +9396,8 @@ describe("BarrowspireScene spec looks (FS-1J1CB R20)", () => {
   afterEach(() => useGameStore.setState({ characters: [], activeCharacterId: null }));
 
   it.each([
-    ["hunter", ["archer_hunter-0"]],
+    // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
+    ["hunter", ["archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3"]],
     [undefined, []],
   ])("should queue a character's own look (%s) with the creatures and the boss, and no other look", (spec, look) => {
     enterAs(spec);

@@ -242,34 +242,37 @@ export function recolour(px, mask, baked, target, values = { skin: 85, hair: 170
 }
 
 /**
- * The layered figures to review (FS-4X983 R13, I-4X983-5): one set per body sheet whose whole
- * figure (the body's name less its gender, while one exists: R44) was baked, with every head
- * layer drawn over it. Each layer carries its baked `appearance` (page/main.js: its race, style,
- * gender and the table tones it was baked in) and its masks, so a set draws any head in any of its
- * race's picks, recoloured (`table`: the client's src/data/raceAppearance.ts). Composites are drawn
- * when first read, so the bake holds no copy of a sheet it never reviews (a --check, the labels).
- * `hostile` is a glowing-eyed creature, for the Erfanthan's eyes beside it (R38).
+ * The layered figures to review (FS-4X983 R13, I-4X983-5, I-4X983-6): one set per body sheet, with
+ * every head layer it draws over it (its own, or the owner's it names in `heads`: cast.js
+ * HEAD_OWNERS), beside its whole figure (the body's name less its gender, while one exists: R44;
+ * else the body alone). Each layer carries its baked `appearance` (page/main.js: its race, style,
+ * gender and the table tones it was baked in), so a set draws any head in any of its race's picks,
+ * recoloured (`table`: the client's src/data/raceAppearance.ts). A frame and its mask are read
+ * through `access` (`frameOf(sheet, k)`, `maskOf(sheet, k)`: by default the baked base64; bake.mjs
+ * reads them back from the written atlases, lib/layeredReview.mjs). Composites are drawn when first
+ * read, so no copy of a sheet is held that is never reviewed. `hostile` is a glowing-eyed creature,
+ * for the Erfanthan's eyes beside it (R38).
  */
-export function layeredSets(sheets, table) {
+export function layeredSets(sheets, table, access = {}) {
   const byName = new Map(sheets.map((s) => [s.name, s]));
   const hostile = byName.get("creature_ghoul_base") ?? null;
   return sheets
     .filter((s) => s.layer === "body")
     .flatMap((body) => {
-      const whole = byName.get(body.name.replace(/_[mf]$/, ""));
-      const heads = sheets.filter((s) => s.layer === "head" && s.body === body.name);
-      return whole && heads.length ? [layeredSet(whole, body, heads, hostile, table)] : [];
+      const whole = access.wholeOf?.(body) ?? byName.get(body.name.replace(/_[mf]$/, "")) ?? body;
+      const heads = sheets.filter((s) => s.layer === "head" && s.body === (body.heads ?? body.name));
+      return heads.length ? [layeredSet(whole, body, heads, hostile, table, access)] : [];
     });
 }
 
 /** The tone of an appearance pick (`kind`: skinShades or hairColours) of `race` for `gender`, as rgb. */
 const pickTone = (table, race, kind, i, gender) => table.toneRgb(table.toneFor(table.RACE_APPEARANCE[race][kind][i], gender));
 
-function layeredSet(whole, body, heads, hostile, table) {
+function layeredSet(whole, body, heads, hostile, table, access = {}) {
   const gender = body.appearance.gender;
   const rgb = (tones) => ({ skin: table.toneRgb(tones.skin), hair: table.toneRgb(tones.hair) });
-  const frame = (s, k) => Buffer.from(s.animations[k.anim].frames[k.d][k.i], "base64");
-  const mask = (s, k) => Buffer.from(s.masks[k.anim][k.d][k.i], "base64");
+  const frame = access.frameOf ?? ((s, k) => Buffer.from(s.animations[k.anim].frames[k.d][k.i], "base64"));
+  const mask = access.maskOf ?? ((s, k) => Buffer.from(s.masks[k.anim][k.d][k.i], "base64"));
   /** A race's pick (shade, colour) as target tones; the race's default for any left out. */
   const pick = (race, { shade, colour } = {}) => {
     const d = table.RACE_APPEARANCE[race].defaults[gender];
@@ -357,7 +360,8 @@ export function composeLayeredSeams(set, facings, labels, theme, z = 4) {
   const idle = (f) => ({ anim: "idle", d: Math.max(0, facings.indexOf(f)), i: 0 });
   const rows = set.heads.map((head) => {
     let cut = { anim: "idle", d: 0, i: 0, n: -1 };
-    for (const [anim, a] of Object.entries(head.animations))
+    // the body's clips only: a preview body bakes two of its borrowed heads' (FS-4X983 R34)
+    for (const [anim, a] of Object.entries(head.animations).filter(([anim]) => set.body.animations[anim]))
       a.frames.forEach((dir, d) =>
         dir.forEach((_, i) => {
           const n = cutsAcrossHead(set.frame(set.body, { anim, d, i }), set.frame(head, { anim, d, i }), W);
@@ -914,6 +918,27 @@ export function contactPages(sheets, labels, budget = CONTACT_PAGE_BYTES) {
 }
 
 /**
+ * One layered set's review (FS-4X983 R13) into `dir`: each race's heads over the body, recoloured
+ * to the race's default, beside today's whole figure; the seams; the creator's x1.5; the tones side
+ * by side. Returns the files written.
+ */
+export function writeLayeredSet(set, { facings, labels, theme, ambient = null, dir = REVIEW_DIR }) {
+  mkdirSync(dir, { recursive: true });
+  const files = [];
+  const write = (file, img) => {
+    writeFileSync(join(dir, file), encodePng(img.width, img.height, img.rgba, { fast: true }));
+    files.push(join(dir, file));
+  };
+  const family = set.body.name.replace(/^char_/, "");
+  for (const race of set.races)
+    write(`contact-layered-${family}-${race}.png`, composeLooks(set.whole, set.heads.filter((h) => h.appearance.race === race).map((h) => set.figure(h)), facings, labels, theme));
+  write(`contact-layered-${family}-seams.png`, composeLayeredSeams(set, facings, labels, theme));
+  write(`contact-layered-${family}-creator.png`, composeLayeredCreator(set, facings, labels, theme));
+  write(`contact-layered-${family}-tones.png`, composeLayeredTones(set, facings, labels, theme, ambient ?? undefined));
+  return files;
+}
+
+/**
  * Writes the review set into `dir` (`lineups`: lineupSets of every baked sheet; `looks`: lookSets
  * of every baked sheet, with `darkRoom`: the floor's class sheet and the run's floor and ambient);
  * returns the files written.
@@ -976,20 +1001,8 @@ export function writeReview({ sheets, facings, labels, manifest, theme, lineups 
     writeFileSync(join(dir, outlineFile), encodePng(outline.width, outline.height, outline.rgba, { fast: true }));
     files.push(outlineFile);
   }
-  // the layered figures (FS-4X983 R13): each race's heads over the body, recoloured to the race's
-  // default, beside today's whole figure; the seams; the creator's x1.5; the tones side by side
-  const write = (file, img) => {
-    writeFileSync(join(dir, file), encodePng(img.width, img.height, img.rgba, { fast: true }));
-    files.push(file);
-  };
-  for (const set of layered) {
-    const family = set.body.name.replace(/^char_/, "");
-    for (const race of set.races)
-      write(`contact-layered-${family}-${race}.png`, composeLooks(set.whole, set.heads.filter((h) => h.appearance.race === race).map((h) => set.figure(h)), facings, labels, theme));
-    write(`contact-layered-${family}-seams.png`, composeLayeredSeams(set, facings, labels, theme));
-    write(`contact-layered-${family}-creator.png`, composeLayeredCreator(set, facings, labels, theme));
-    write(`contact-layered-${family}-tones.png`, composeLayeredTones(set, facings, labels, theme, ambient ?? undefined));
-  }
+  // the layered figures (FS-4X983 R13), set by set (writeLayeredSet)
+  for (const set of layered) files.push(...writeLayeredSet(set, { facings, labels, theme, ambient, dir }).map((f) => f.slice(dir.length + 1)));
   writeFileSync(join(dir, "index.html"), reviewHtml(manifest, cast.map((s) => s.name), theme));
   files.push("index.html");
   return files.map((f) => join(dir, f));

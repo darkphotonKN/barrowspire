@@ -117,3 +117,32 @@ are disposable. The heads are recorded on I-4X983-5.
 
 FS-4X983 §G R35-R37, §A R1-R5, §B R6-R13, §E R24-R26, §F R34, §H R39b, R40-R43, §I R45-R46, §J R50;
 Decisions D1, D2, D7, P1; Appendix A.1; User Stories 2, 6-8, 9, 12-15, 22.
+
+## As built
+
+Round 2, after Kranti's budget call (E5: keep today's 12 whole-figure sheets, art cap ~300 MiB as
+du measures it; E3: share heads, quantize head pages, stream the bake).
+
+- **What baked.** 27 body sheets (every look in both genders, and the three preview bodies) and
+  220 head layers: the bare looks' 12 per gender, the gear looks' 4 (hair off), the male knight's
+  preview 12. The Sellsword draws the mercenary's heads and the archer's preview bodies the
+  Hunter's (cast.js `HEAD_OWNERS`). Their heads are listed again under the wearing look's names
+  (`head_mercenary_sellsword_m_<race>_<style>`, `head_archer_preview_<g>_...`): the same manifest
+  entry, frames on the owner's pages, `body` naming the owner's body sheet. The borrowing body
+  names the owner in `heads`. 268 head sheets in the manifest, 48 of them borrowed names.
+- **Art on disk.** `public/art` is 299.9 MiB (du), under the 300 MiB cap by 0.1 MiB. The head
+  layers' pages and their masks are 31.3 MiB on 76 head-only pages, each quantized to 256
+  colours (lib/quantize.mjs; small saturated clusters keep entries of their own, so the
+  Erfanthan's oxblood iris holds its colour).
+- **Bake time and heap.** The writing bake took 3701 s (62 min) by bake.mjs's clock, in three
+  browsers. Peak heap was 3695 MiB (from 7050 MiB before streaming). The `--check` after it took
+  4355 s (run beside the review and the test suite) and found no change.
+- **R41.** Knight 0.11% (worst 0.68%, 0 fault px); archer 0.07% (worst 0.71%, 0); wizard 1.05%
+  (worst 2.73%, 2); mercenary 0.33% (worst 1.60%, 1).
+- **Dark-room floor on the composites.** 108 composites (each body with each race's default
+  head, recoloured to that race's default). The male archer's sit at the floor (0.0221 to 0.0222
+  against the female archer's 0.0222, which sets it), and the female archer's preview body with
+  the Orc's dark default hair reads 0.0220. Flagged, not fixed.
+- **Guards.** The female knight's cloak is let out (flare x2.4, chain drag 0.5) and the male
+  archer's cloak drags 0.06 further; the male wizard's gown follows the legs at 0.55. No new
+  `KNOWN_CLIPPING` entry.

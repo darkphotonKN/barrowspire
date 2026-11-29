@@ -85,3 +85,21 @@ export function darkestGround(manifest) {
   const [name, { mean }] = grounds.sort(([, a], [, b]) => relativeLuminance(a.mean.r, a.mean.g, a.mean.b) - relativeLuminance(b.mean.r, b.mean.g, b.mean.b))[0];
   return { name, rgb: [mean.r, mean.g, mean.b] };
 }
+
+/**
+ * The mean relative luminance of the opaque pixels of `frames` (straight RGBA): a layered figure's
+ * back measured on its composite (FS-4X983 R12: the body with a race's default head over it,
+ * recoloured to that race's default), by the measure {@link backLuminance} takes a whole sheet's.
+ */
+export function framesLuminance(frames) {
+  let sum = 0;
+  let count = 0;
+  for (const px of frames)
+    for (let o = 0; o < px.length; o += 4) {
+      if (px[o + 3] !== 255) continue;
+      sum += relativeLuminance(px[o], px[o + 1], px[o + 2]);
+      count++;
+    }
+  if (!count) throw new Error("darkRoom: no opaque pixel in the composite's back");
+  return sum / count;
+}

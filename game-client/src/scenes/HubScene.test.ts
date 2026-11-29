@@ -5139,7 +5139,8 @@ describe("HubScene spec looks (FS-1J1CB R20, R23)", () => {
     hub.preload();
 
     // the set, not the order: pages queue in the manifest's order, which a baked look joins
-    expect(art.queued.sort()).toEqual(["folk-0", "archer_hunter-0"].map(atlasTextureKey).sort());
+    // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
+    expect(art.queued.sort()).toEqual(["folk-0", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3"].map(atlasTextureKey).sort());
   });
 
   it("should queue no look for a character with no specialization (R18)", () => {
