@@ -13,6 +13,7 @@ import { BAKE } from "@/render/world/bake";
 import { castOffset } from "@/render/world/wallShadows";
 import { DIRECTION_ORDER, MASK_ENCODING, directionIndex, validateManifest } from "./manifest";
 import { SCENE_SCOPED_GROUPS } from "./sceneArt";
+import { RACE_APPEARANCE, RACE_IDS, type RaceId } from "@/data/raceAppearance";
 import { decodePng } from "../../../tools/bake/lib/png.mjs";
 
 /** A minimal manifest that satisfies every rule. Each case below breaks one. */
@@ -2037,44 +2038,52 @@ describe("the baked manifest (public/art/manifest.json)", () => {
     });
   });
 
-  describe("the mercenary's layered figure (FS-4X983 §B R8, R9, R11; §E R25; I-4X983-2)", () => {
-    const WHOLE = "char_mercenary_base";
-    const BODY = "char_mercenary_base_m";
-    const HEAD = "head_mercenary_base_m_human_tied";
+  describe.each([
+    ["mercenary", "m", "male"],
+    ["wizard", "f", "female"],
+  ] as const)("the %s's layered figure (FS-4X983 §B R8, R9, R11; §E R25, R26; I-4X983-2, I-4X983-5)", (base, g, gender) => {
+    const WHOLE = `char_${base}_base`;
+    const BODY = `char_${base}_base_${g}`;
+    const family = `${base}_base_${g}`;
+    const defaultStyle = (race: RaceId) => RACE_APPEARANCE[race].hairstyles[RACE_APPEARANCE[race].defaults[gender].hairstyle];
+    const HEADS = RACE_IDS.flatMap((race) => RACE_APPEARANCE[race].hairstyles.map((style) => ({ race, style, name: `head_${family}_${race}_${style}` })));
+    const HUMAN = `head_${family}_human_${defaultStyle("human")}`;
     type Sheet = { atlas: string; layer?: string; body?: string; masked?: boolean; crown?: number; frameWidth: number; frameHeight: number; anchor: unknown; scale?: number; trimmed?: boolean; animations: Record<string, { atlas?: string; frames: unknown[][] }> };
     const sheet = (name: string) => baked.sheets[name] as Sheet;
     const box = (s: Sheet) => [s.frameWidth, s.frameHeight, s.anchor, s.scale, s.trimmed, Object.entries(s.animations).map(([a, v]) => [a, v.frames.map((d) => d.length)])];
+    const pagesOf = (name: string) => [sheet(name).atlas, ...Object.values(sheet(name).animations).flatMap((a) => (a.atlas ? [a.atlas] : []))];
 
-    it("bakes the body sheet and its Human default head, both masked, and no other layered figure yet", () => {
-      expect(layeredSheets().sort()).toEqual([BODY, HEAD]);
+    it("bakes the body sheet and a head for every race's every picked hairstyle, each masked and linked to the body (R1, R11, R39)", () => {
+      expect(layeredSheets().filter((n) => n === BODY || n.startsWith(`head_${family}_`)).sort()).toEqual([BODY, ...HEADS.map((h) => h.name)].sort());
       expect(sheet(BODY)).toMatchObject({ layer: "body", masked: true });
-      expect(sheet(HEAD)).toMatchObject({ layer: "head", body: BODY, masked: true });
+      for (const h of HEADS) expect(sheet(h.name), h.name).toMatchObject({ layer: "head", body: BODY, masked: true });
     });
 
-    it("gives the body and its head today's frame box: frame size, anchor, scale, trim grid and clips (R8)", () => {
-      for (const name of [BODY, HEAD]) expect(box(sheet(name)), name).toEqual(box(sheet(WHOLE)));
+    it("gives the body and every head one frame box, today's: frame size, anchor, scale, trim grid and clips (R8)", () => {
+      for (const name of [BODY, ...HEADS.map((h) => h.name)]) expect(box(sheet(name)), name).toEqual(box(sheet(WHOLE)));
     });
 
     it("gives each of their pages a mask twin, and the manifest its encoding (R9)", () => {
       expect(baked.masks).toEqual(MASK_ENCODING);
-      const pages = new Set([BODY, HEAD].flatMap((n) => [sheet(n).atlas, ...Object.values(sheet(n).animations).flatMap((a) => (a.atlas ? [a.atlas] : []))]));
-      for (const key of pages) expect(baked.atlases[key].mask?.image, key).toBe(`${key}_mask.png`);
-      // and no other page has one
-      const twinned = Object.keys(baked.atlases).filter((k) => baked.atlases[k].mask);
-      expect(twinned.sort()).toEqual([...pages].sort());
+      for (const name of [BODY, ...HEADS.map((h) => h.name)]) for (const key of pagesOf(name)) expect(baked.atlases[key].mask?.image, `${name} ${key}`).toBe(`${key}_mask.png`);
     });
 
-    it("keeps them in the resident mercenary group, packed after today's whole figure, which stays (R25, R44)", () => {
-      for (const name of [BODY, HEAD]) expect(sheet(name).atlas, name).toMatch(/^mercenary-[1-9]\d*$/);
-      // resident: the class group is no scene's to evict
-      expect(SCENE_SCOPED_GROUPS.has("mercenary")).toBe(false);
-      expect(sheet(WHOLE).atlas).toBe("mercenary-0");
+    it("keeps the body and each race's default head in the resident class group, packed after today's whole figure, which stays, and every other head in its race's head group (R24-R26, R44)", () => {
+      for (const name of [BODY, ...HEADS.filter((h) => h.style === defaultStyle(h.race)).map((h) => h.name)]) expect(sheet(name).atlas, name).toMatch(new RegExp(`^${base}-[1-9]\\d*$`));
+      for (const h of HEADS.filter((x) => x.style !== defaultStyle(x.race))) expect(sheet(h.name).atlas, h.name).toMatch(new RegExp(`^head_${family}_${h.race}-\\d+$`));
+      expect(SCENE_SCOPED_GROUPS.has(base)).toBe(false);
+      expect(sheet(WHOLE).atlas).toBe(`${base}-0`);
     });
 
-    it("crowns the head layer at today's head height and the body below it (R20)", () => {
-      expect(sheet(HEAD).crown).toBe(sheet(WHOLE).crown);
-      expect(sheet(BODY).crown).toBeLessThan(sheet(HEAD).crown as number);
+    it("crowns Human's default head at today's head height and the body below it (R20)", () => {
+      expect(sheet(HUMAN).crown).toBe(sheet(WHOLE).crown);
+      expect(sheet(BODY).crown).toBeLessThan(sheet(HUMAN).crown as number);
     });
+  });
+
+  it("gives a mask twin to the layered figures' pages and to no other page (FS-4X983 R9)", () => {
+    const pages = new Set(layeredSheets().flatMap((name) => [baked.sheets[name].atlas, ...Object.values(baked.sheets[name].animations as Record<string, { atlas?: string }>).flatMap((a) => (a.atlas ? [a.atlas] : []))]));
+    expect(Object.keys(baked.atlases).filter((k) => baked.atlases[k].mask).sort()).toEqual([...pages].sort());
   });
 
   describe("the Spire's own dead (FS-M8CSE §H R37-R38)", () => {

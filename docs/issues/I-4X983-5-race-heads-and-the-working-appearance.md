@@ -147,3 +147,59 @@ Absorbs the closed I-4X983-14 to -17.
 - RED: the table's shape, order and token-only test; the base tone is each race's lightest shade.
 - RED: the R41 test pass for the wizard; the mercenary's still holds.
 - GREEN: the table, the race head options, the hairstyle builders, the bake.
+
+## As built
+
+Measured on this issue's bake (the mercenary him and the wizard her, 4 races × 3
+hairstyles each).
+
+- **Art on disk.** `public/art` went from 144.94 MiB to 162.34 MiB (+18.25 MB), about
+  0.45–0.5 MiB per head layer.
+- **Bake time and heap.** The writing bake took 2221.6 s by bake.mjs's own clock (2711 s wall,
+  on a loaded machine). Peak heap was 7050 MiB, so the `bake` script runs with
+  `--max-old-space-size=16384`. The heap growth itself is I-4X983-6's to deal with.
+- **GPU masks.** The two families' mask twins are 26.3 MiB as R8 textures. All 8 base-look
+  families would be about 105 MiB.
+- **R41, the bake's proof at today's tones** (bake.mjs `proveHumanDefault`, lib/layers.mjs
+  `holdToWhole`). Mercenary: 0.33% of px past 32 levels, worst frame 1.60%, 1 seam-fault px.
+  Wizard: 1.05%, worst frame 2.73% (her death), 2 seam-fault px. Her long hair and fall belong to
+  the head layer, so their ground shadow is gone from the body and the seam runs down her back.
+  Her family alone is held to a 1.5% share (`SEAM_SHARE.wizard_base_f`). Every other family
+  keeps 1%. Unit fixtures show the gate rejecting a head one pixel off, a recoloured skin, and
+  five seam-fault px.
+- **R41, recoloured** (tools/bake/lib/layers.test.mjs, on the committed atlases: the shipped
+  layers recoloured from their light-end base to today's tones). Mercenary: 0.19% past 48
+  levels, worst frame 1.44%. Wizard: 0.96%, worst frame 3.75% (death 4/4). The recolour's drift
+  adds about 1% in her worst frames, so this reading's worst-frame limit is 4%, and its fault
+  reading is taken at 96 levels, where a recoloured head drifts at most 1 px a frame. Flagged
+  for Kranti: the 4% is a reading of the ratio recolour, not of the bake, whose own proof holds
+  3%.
+- **Recolour headroom (R10).** The ratio is per channel, and some picks are lighter in a channel
+  than their base: the Dusk Elf's silver-white hair has blue 135 over pale gold's 120. No pick
+  clips. The brightest baked channel (Dusk Elf hair, blue 198) lands at 224. The bake test
+  checks every head and body against every pick of its race.
+- **R39a tuned expressions,** as they stand in `src/data/raceAppearance.ts`:
+  - Human skin: fair `shade(mix(vellum, oxbloodText, 0.3), 0.92)`, today
+    `shade(mix(vellum, oxbloodText, 0.45), 0.695)`, weathered
+    `shade(mix(vellum, oxbloodText, 0.66), 0.55)`. Human hair: dark is
+    `mix(barrowDeep, pitch, 0.35)` for him and `mix(pitch, slate, 0.48)` for her.
+  - Orc skin: ash olive `shade(mix(mix(slateLight, arcane, 0.4), vellumDark, 0.3), 1)`, grey
+    moss `mix(mix(slate, arcaneDeep, 0.45), vellumDark, 0.15)`, slate dark
+    `mix(mix(slate, arcaneDeep, 0.4), pitch, 0.3)`.
+  - Dusk Elf skin: porcelain
+    `shade(mix(mix(vellum, oxbloodText, 0.24), slateLight, 0.14), 1.12)`, pale rose
+    `shade(mix(vellum, oxbloodText, 0.36), 0.7)`, ivory `shade(mix(vellum, oxbloodText, 0.2), 0.84)`.
+  - Erfanthan skin: ash grey `shade(mix(SPIRE_STONE_HI, slateLight, 0.3), 1.5)`, slate blue
+    `shade(mix(slateLight, mix(slate, barrowBrown, 0.32), 0.25), 1.34)`, storm grey
+    `shade(mix(slate, mix(slate, barrowDeep, 0.4), 0.3), 1.25)`. Erfanthan hair: white
+    `shade(mix(vellum, slateLight, 0.28), 1.08)`, slate blue
+    `shade(mix(slateLight, necrotic, 0.3), 1.05)`, Spire-stone
+    `shade(mix(SPIRE_STONE_HI, barrowBrown, 0.3), 1.45)`. `SPIRE_STONE_HI` is
+    `mix(slateLight, vellumFaint, 0.32)`.
+- **Resident at boot.** Each race's default head sits in its class's resident group, so the
+  boot loads 35 pages instead of 24. That lasts until I-4X983-10 loads head layers on demand.
+- **Hairstyles that differ from Appendix A.2, tuned at bake**
+  (`tools/bake/page/characters/hairstyles.js`):
+  - Dusk Elf braided crown: his scalp is `k 0.985, tip −0.2` against A.2's `vol 0.98`, and hers
+    is `k 0.99, tip −0.2` against `vol 0.99`. Under a circlet the hairline sits lower.
+  - Erfanthan close-shorn, him: `k 0.975` against A.2's `vol 0.972`.

@@ -10,7 +10,9 @@
 import * as THREE from "three";
 import { materials } from "../materials.js";
 import { attach, createRig, ellipsoid, jointAt as J, mount, rigidTube } from "./rig.js";
-import { fabrics, retonedFabrics } from "./fabrics.js";
+import { fabrics, retonedFabrics, skinMaterial } from "./fabrics.js";
+import { playerHead } from "./raceHeads.js";
+import { BODY_BASE_SKIN, RACE_APPEARANCE, RACE_IDS, headBaseTones, toneFor, toneRgb } from "/data/raceAppearance.js";
 import { mix, shade } from "../palette.js";
 import { variantTones } from "./variantTones.js";
 import { ANIMATIONS, pose } from "./clips.js";
@@ -89,6 +91,16 @@ import {
 } from "./classStyles.js";
 
 /**
+ * A builder's fabrics: today's, or for a player's layered figure (FS-4X983 §H, `player`: `{ race,
+ * style, gender, skin, hair }`, the rgb its layer is baked in) the same with its skin in the
+ * layer's tone, so the neck, the bare hands and the head take it alike.
+ */
+function playerFabrics(player) {
+  const F = fabrics();
+  return player ? { ...F, skin: skinMaterial(player.skin) } : F;
+}
+
+/**
  * The Knight: the old guard of the barrow-watch. A conical nasal helm over a mail coif, the face
  * bare beneath it; a long mail hauberk to the knee, open at the front for the saddle, over mail
  * chausses; no plate at all. A heavy oxblood cloak to the calf, a longsword on a plain belt, and a
@@ -100,6 +112,7 @@ export function knight(look) {
   const { F, kit, piece, opts } = d;
   const rig = createRig(...KNIGHT_BUILD);
   rig.hooks = [];
+  rig.gender = "male";
   const cloakO = opts("cloak", { length: 0.64, spread: 1.5, flare: 1.3 });
   cloakBones(rig, { length: cloakO.length, drag: 0.34 });
   skirtBones(rig, { stiffness: 55 });
@@ -136,6 +149,7 @@ export function archer(look) {
   const { F, kit, piece, opts } = d;
   const rig = createRig(...ARCHER_BUILD);
   rig.hooks = [];
+  rig.gender = "female";
   const cloakO = opts("cloak", { length: 0.56, spread: 1.4, ragged: { teeth: 13, depth: 0.03, seed: 4 } });
   const quiverO = opts("quiver", ARCHER_QUIVER);
   // a look may carry its cloak's drag (`cloak.drag`): the Shadow Ranger's (archerLooks.js)
@@ -206,12 +220,13 @@ function bowInHand(rig, M, F, o = {}) {
  * from the other hand. Narrower in the shoulder and chest than the men, the waist drawn in; no
  * hat, no hood, no staff, so she reads as neither the ranger's cowl nor the mercenary's bare head.
  */
-export function wizard(look) {
+export function wizard(look, { player = null } = {}) {
   const M = materials();
-  const d = dress(look, { F: fabrics(), M });
+  const d = dress(look, { F: playerFabrics(player), M, player: !!player });
   const { F, kit, piece, opts } = d;
   const rig = createRig(...WIZARD_BUILD);
   rig.hooks = [];
+  rig.gender = "female";
   skirtBones(rig, { stiffness: 38, drag: 0.28 });
   d.bones(rig);
   const [, hy] = J(rig, "hips");
@@ -250,9 +265,13 @@ export function wizard(look) {
   piece("legs", F.breeches, { under: { ...cut(robe), torso: { waist } } }, (m, o) => legs(rig, m, o));
   piece("hands", F.skin, { size: 0.9 }, (m, o) => hands(rig, m, o));
   piece("boots", F.leatherDark, { top: 0.08 }, (m, o) => boots(rig, m, o));
-  head(rig, F.skin, { jaw: 0.88 });
-  face(rig, F.face, F.browRaven);
-  piece("hair", F.raven, { long: true }, (m, o) => hair(rig, m, o));
+  // a player's head layer (FS-4X983 R2, R38): the player's race and hairstyle on her jaw
+  if (player) d.headLayer(() => (rig.regions = playerHead(rig, d, player, { jaw: 0.88 })));
+  else {
+    head(rig, F.skin, { jaw: 0.88 });
+    face(rig, F.face, F.browRaven);
+  }
+  d.hair("hair", F.raven, { long: true }, (m, o) => hair(rig, m, o));
   piece("collar", F.scapular, { rise: 0.04, gap: 0.8 }, (m, o) => standingCollar(rig, m, o));
   piece("gown", F.robe, robe, (m, o) => skirt(rig, m, o));
   piece("scapular", F.scapular, {}, (m) => {
@@ -264,8 +283,8 @@ export function wizard(look) {
     }
   });
   piece("bust", F.scapular, {}, (m) => bust(rig, m));
-  piece("hairFall", F.raven, { length: 0.3, width: 0.07, depth: 0.098, arc: 0.85 }, (m, o) => hairFall(rig, m, o));
-  piece("faceLocks", F.raven, {}, (m) => faceLocks(rig, m));
+  d.hair("hairFall", F.raven, { length: 0.3, width: 0.07, depth: 0.098, arc: 0.85 }, (m, o) => hairFall(rig, m, o));
+  d.hair("faceLocks", F.raven, {}, (m) => faceLocks(rig, m));
   // the scapular's clasps
   piece("clasps", M.brass, {}, (m) => {
     for (let i = 0; i < 3; i++)
@@ -295,11 +314,12 @@ export function wizard(look) {
  * scabbard at the hip, no shield, no cloak. Broad in the shoulder and heavy in the arm, so it
  * reads as neither the knight nor the archer.
  */
-export function mercenary(look, { hair: withHair = true } = {}) {
-  const d = dress(look, { F: fabrics(), M: materials(), hair: withHair });
+export function mercenary(look, { hair: withHair = true, player = null } = {}) {
+  const d = dress(look, { F: playerFabrics(player), M: materials(), hair: withHair, player: !!player });
   const { F, kit, piece, opts } = d;
   const rig = createRig(...MERCENARY_BUILD);
   rig.hooks = [];
+  rig.gender = "male";
   // the coat's panel springs; a look may give a panel its own (the Duelist's robe, mercLooks.js)
   skirtBones(rig, opts("skirtSprings", { stiffness: 55 }));
   d.bones(rig);
@@ -318,15 +338,17 @@ export function mercenary(look, { hair: withHair = true } = {}) {
   piece("legs", F.breeches, { under: cut(coat) }, (m, o) => legs(rig, m, o));
   piece("hands", F.leatherDark, {}, (m) => hands(rig, m));
   piece("boots", F.leatherDark, { top: 0.22 }, (m, o) => boots(rig, m, o));
-  // the head layer (FS-4X983 R2): the skull, its face and brows, the hair and the beard
+  // the head layer (FS-4X983 R2): the skull, its face and brows, the hair and the beard; a
+  // player's is the player's race and hairstyle (R38), and marks what the recolour masks (R9)
   d.headLayer(() => {
-    head(rig, F.skin, { markSkull: true });
-    face(rig, F.face, F.browDark);
+    if (player) rig.regions = playerHead(rig, d, player, { jaw: 1 });
+    else {
+      head(rig, F.skin, { markSkull: true });
+      face(rig, F.face, F.browDark);
+    }
     d.hair("hair", F.hairDark, { tail: true }, (m, o) => hair(rig, m, o));
     d.hair("beard", F.hairDark, { full: 0.8 }, (m, o) => shortBeard(rig, m, o));
   });
-  // what the recolour masks mark (R9): the skin (the head and the bare neck), the hair, the brows
-  rig.regions = { skin: [F.skin], hair: [d.mat("hair", F.hairDark), d.mat("beard", F.hairDark)], brow: [F.browDark] };
   // the coat's standing collar
   piece("collar", F.coat, {}, (m) => {
     const collar = rigidTube(
@@ -645,25 +667,73 @@ export function specRow(base, spec, look, { module, fn, ...sheet } = {}) {
   };
 }
 
-/** A layered figure's genders (FS-4X983 §G), as its sheet names carry them (R11). */
-const GENDERS = ["m", "f"];
+/** A layered figure's genders (FS-4X983 §G) as its sheet names carry them (R11), and as the table names them. */
+const GENDERS = { m: "male", f: "female" };
 
 /**
- * A layered player figure's cast rows (FS-4X983 §B, ADR-0105): its class's builder baked as the
- * body sheet `char_<base>_base_<gender>` and one head layer `head_<base>_base_<gender>_<race>_<style>`
- * (R11), from the one rig, one frame box and one trim grid (R8), each with its recolour mask baked
- * beside it onto a twin page (R9). `pass` says which layer the bake renders
- * (page/characters/layers.js); `layer` and `body` are what the manifest records. Both rows sit in
- * the class's resident group (R24, R25), packed after the group's committed page (`appendPage`),
- * so today's whole figure keeps its bytes beside them until the retirement (R44).
+ * The gender each class builder builds today (rig.gender): a layered figure in any other is
+ * refused until its build is picked and built (FS-4X983 §G, I-4X983-6), so a name cannot bake
+ * another gender's figure under it.
  */
-export function layeredRows(base, gender, { race, style }) {
+const BUILT_GENDERS = { knight: ["m"], archer: ["f"], wizard: ["f"], mercenary: ["m"] };
+
+/**
+ * A layered player figure's cast rows (FS-4X983 §B, §H, ADR-0105): one class look in one gender,
+ * as its body sheet `char_<base>_base_<g>` and a head layer `head_<base>_base_<g>_<race>_<style>`
+ * for every race and every picked hairstyle (R1, R11, R39), each from the one rig, one frame box
+ * and one trim grid (R8: the rows are one `family`, whose union box main.js frames every one of
+ * them on), and each with its recolour mask (R9). `layers.pass` says which layer the bake renders
+ * (page/characters/layers.js); `layer` and `body` are what the manifest records.
+ *
+ * Each head is built in its race and hairstyle (raceHeads.js) and baked in its race's base tones,
+ * the lightest of its skin shades and hair colours, read from the client's table (R10, R16); the
+ * body's skin in the lightest shade of all four races. `layers.tones` records the tones baked.
+ *
+ * The body and each race's default head sit in the class's resident group (R24, R25), packed after
+ * the group's committed page (`appendPage`), so today's whole figure keeps its bytes beside them
+ * until the retirement (R44); every other head in its head group `head_<base>_base_<g>_<race>`
+ * (R26). Two more rows, `proof_*`, are the R41 proof: the body and the Human default head at
+ * today's tones (`GEAR.skin`, `hairDark` for him, `raven` for her), which the bake composites and
+ * holds to today's whole figure (`proof`), then drops: never shipped.
+ */
+export function layeredRows(base, gender) {
   const c = CLASS_ROWS[base];
   if (!c) throw new Error(`cast: no class "${base}" (one of ${Object.keys(CLASS_ROWS).join(", ")})`);
-  if (!GENDERS.includes(gender)) throw new Error(`cast: no gender "${gender}" (one of ${GENDERS.join(", ")})`);
-  const body = `char_${base}_base_${gender}`;
-  const row = (sheet, pass, layer) => ({ sheet, group: base, fn: base, build: () => c.build(), ...c.sheet, trim: true, appendPage: true, pass, ...layer });
-  return [row(body, "body", { layer: "body" }), row(`head_${base}_base_${gender}_${race}_${style}`, "head", { layer: "head", body })];
+  const g = GENDERS[gender];
+  if (!g) throw new Error(`cast: no gender "${gender}" (one of ${Object.keys(GENDERS).join(", ")})`);
+  if (!BUILT_GENDERS[base].includes(gender)) throw new Error(`cast: the ${base} is not built in gender "${gender}" (built: ${BUILT_GENDERS[base].join(", ")})`);
+  const family = `${base}_base_${gender}`;
+  const body = `char_${family}`;
+  const human = RACE_APPEARANCE.human;
+  const humanStyle = human.hairstyles[human.defaults[g].hairstyle];
+  /** A row building the class's figure with a player's head in `race`, `style` and `tones`. */
+  const row = (sheet, group, pass, { race, style, tones, layer, ...rest }) => ({
+    sheet,
+    group,
+    fn: base,
+    build: () => c.build(undefined, { player: { race, style, gender: g, skin: toneRgb(tones.skin), hair: toneRgb(tones.hair) } }),
+    ...c.sheet,
+    trim: true,
+    ...(group === base ? { appendPage: true } : {}),
+    layers: { pass, layer, family, gender: g, race, style, tones, ...rest },
+  });
+  // the body: a Human default head, of which the body pass keeps only the shared skull (R6)
+  const bodyRow = row(body, base, "body", { race: "human", style: humanStyle, layer: "body", tones: { skin: BODY_BASE_SKIN, hair: headBaseTones("human", g).hair } });
+  const heads = RACE_IDS.flatMap((race) => {
+    const r = RACE_APPEARANCE[race];
+    const fallback = r.hairstyles[r.defaults[g].hairstyle];
+    return r.hairstyles.map((style) =>
+      row(`head_${family}_${race}_${style}`, style === fallback ? base : `head_${family}_${race}`, "head", { race, style, layer: "head", body, tones: headBaseTones(race, g) }),
+    );
+  });
+  // the R41 proof at today's tones, never shipped
+  const today = { skin: toneFor(human.skinShades[human.defaults[g].skinShade], g), hair: toneFor(human.hairColours[human.defaults[g].hairColour], g) };
+  const proof = { proof: `char_${base}_base`, proofBody: `proof_${body}` };
+  const proofRows = [
+    row(`proof_${body}`, base, "body", { race: "human", style: humanStyle, layer: "body", tones: today, ...proof }),
+    row(`proof_head_${family}_human_${humanStyle}`, base, "head", { race: "human", style: humanStyle, layer: "head", body: `proof_${body}`, tones: today, ...proof }),
+  ];
+  return [...proofRows, bodyRow, ...heads];
 }
 
 /**
@@ -689,9 +759,10 @@ export const CAST = [
   specRow("archer", "shadow_ranger", shadowRanger, { module: "archerLooks", fn: "shadowRanger" }),
   specRow("mercenary", "duelist", duelist, { module: "mercLooks", fn: "duelist" }),
   specRow("mercenary", "sellsword", sellsword, { module: "mercLooks", fn: "sellsword" }),
-  // the first layered figure (FS-4X983 I-4X983-2): the mercenary's base look, male, with the Human
-  // default head (hairstyle 1, tied at the nape: R39, R40), beside his whole figure (R44)
-  ...layeredRows("mercenary", "m", { race: "human", style: "tied" }),
+  // the layered figures (FS-4X983 I-4X983-2, I-4X983-5): the mercenary's and the wizard's base looks
+  // in their genders today, with every race's every picked hairstyle, beside their whole figures (R44)
+  ...layeredRows("mercenary", "m"),
+  ...layeredRows("wizard", "f"),
   { sheet: "creature_ghoul_base", group: "creatures", fn: "ghoul", build: ghoul },
   { sheet: "creature_troll_base", group: "creatures", fn: "troll", build: troll },
   // the Bone Archer (FS-B4SG9 §E R24, R25): the ghoul holding a bow, in the group the run already holds

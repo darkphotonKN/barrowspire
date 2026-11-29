@@ -11,6 +11,7 @@ import { FACINGS, yawFor } from "./facing.js";
 import { cssRgb } from "./palette.js";
 import { clearanceError, cloakClearance, cloakClearanceError, legClearance, mirroredGarment } from "./characters/clearance.js";
 import { characterPoses } from "./characters/poses.js";
+import { layeredFigureError } from "./characters/layers.js";
 
 let baker = null;
 
@@ -123,6 +124,9 @@ function bakeCharacterSheet(sheet) {
   // a layered player figure's sheet (FS-4X983 §B): which of its passes this sheet is, and the
   // links the manifest records (cast.js `layeredRows`)
   const layers = sheet.layers ?? null;
+  // a layer's rig must be a player's figure in its named gender (characters/layers.js)
+  const notLayered = layers && layeredFigureError(sheet.name, rig, layers);
+  if (notLayered) throw new Error(notLayered);
   // the guards hold on the figure's legs and cloak, the body sheet's (R12): checked once per
   // figure, on the whole figure's sheet and the body's, not again on its head and masks
   if (!layers || layers.pass === "body") {
@@ -141,10 +145,15 @@ function bakeCharacterSheet(sheet) {
     rig.root,
     poses.map((p) => p.apply),
     FACINGS.map(yawFor),
-    { ...(rig.opacity ? { opacity: rig.opacity } : {}), scale, ...(layers ? { pass: layers.pass, regions: rig.regions } : {}) },
+    {
+      ...(rig.opacity ? { opacity: rig.opacity } : {}),
+      scale,
+      // the family's one frame box (R8); the R41 proof needs no mask
+      ...(layers ? { pass: layers.pass, regions: rig.regions, bounds: familyBounds(layers.family), mask: !layers.proof } : {}),
+    },
   );
   // a layered sheet's mask frames (FS-4X983 R9): one byte a pixel, in the frames' own order
-  const masks = layers ? Object.fromEntries(Object.entries(animations).map(([anim, a]) => [anim, a.frames.map(() => [])])) : null;
+  const masks = layers && !layers.proof ? Object.fromEntries(Object.entries(animations).map(([anim, a]) => [anim, a.frames.map(() => [])])) : null;
   poses.forEach((p, k) =>
     FACINGS.forEach((_, d) => {
       animations[p.anim].frames[d][p.i] = toBase64(out.frames[k][d]);
@@ -164,13 +173,41 @@ function bakeCharacterSheet(sheet) {
     // packed after its group's other sheets, from a page of its own (lib/pack.mjs)
     ...(sheet.appendPage ? { appendPage: true } : {}),
     // a layered figure's links, as the manifest records them (src/render/art/manifest.ts)
-    ...(layers ? { layer: layers.layer, ...(layers.body ? { body: layers.body } : {}), masks } : {}),
+    ...(layers ? { layer: layers.layer, ...(layers.body ? { body: layers.body } : {}), ...(masks ? { masks } : {}) } : {}),
+    // what the layer is baked as, for the review's recolour (lib/contact.mjs; not in the manifest)
+    ...(layers ? { appearance: { race: layers.race, style: layers.style, gender: layers.gender, tones: layers.tones } } : {}),
+    // the R41 proof's: the whole figure it is held to, its body and its family's seam tolerance (bake.mjs; never shipped)
+    ...(layers?.proof ? { proof: { whole: layers.proof, body: layers.proofBody, family: layers.family } } : {}),
     animations,
     // a quadruped's size tier is taken by its length (bake.mjs measures it), not its height
     ...(rig.p.quadruped ? { quadruped: true } : {}),
     source: sheet.source,
     licence: sheet.licence,
   };
+}
+
+/** Each layered figure family's frame box bounds, measured once (FS-4X983 R8). */
+const FAMILY_BOUNDS = new Map();
+
+/**
+ * The bounds every sheet of a layered figure's `family` (cast.js `layeredRows`: one look in one
+ * gender, its body and every head) is framed on: the union of each one's own pass-1 bounds and
+ * shadow reach, so a crest or a fall longer than another head's still fits, and every layer
+ * shares one frame size and anchor (R8).
+ */
+function familyBounds(family) {
+  if (FAMILY_BOUNDS.has(family)) return FAMILY_BOUNDS.get(family);
+  const yaws = FACINGS.map(yawFor);
+  let union = null;
+  for (const member of CATALOGUE.filter((s) => s.layers?.family === family)) {
+    const { rig, poses } = characterPoses(member);
+    const { b, reach } = baker.measure(rig.root, poses.map((p) => p.apply), yaws);
+    union = union
+      ? { b: { minX: Math.min(union.b.minX, b.minX), maxX: Math.max(union.b.maxX, b.maxX), minY: Math.min(union.b.minY, b.minY), maxY: Math.max(union.b.maxY, b.maxY) }, reach: Math.max(union.reach, reach) }
+      : { b, reach };
+  }
+  FAMILY_BOUNDS.set(family, union);
+  return union;
 }
 
 /**

@@ -576,7 +576,8 @@ describe("the shipped character sheets", () => {
 
   it("should give the wizard and her looks her five clips alone: no walk_attack and no backpedal_attack (FS-JS7C8 § Change: The wizard's sprint and pointed cast R131)", () => {
     const hers = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_wizard_"));
-    expect(hers.sort()).toEqual(["char_wizard_base", "char_wizard_pyromancer", "char_wizard_spellwarden"]);
+    // and her layered body sheet (FS-4X983 I-4X983-5), on her clips
+    expect(hers.sort()).toEqual(["char_wizard_base", "char_wizard_base_f", "char_wizard_pyromancer", "char_wizard_spellwarden"]);
     for (const name of hers) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       expect(Object.keys(animations), name).toEqual(["idle", "walk", "attack", "death", "run", "roll"]);

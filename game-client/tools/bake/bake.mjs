@@ -51,9 +51,10 @@ import { packAtlases } from "./lib/pack.mjs";
 import { downscale } from "./lib/downscale.mjs";
 import { cropFrame, trimGrid, trimRect } from "./lib/trim.mjs";
 import { startServer } from "./lib/server.mjs";
-import { CLIENT_ROOT, loadLighting, loadManifestValidator, loadTheme } from "./lib/source.mjs";
+import { CLIENT_ROOT, loadLighting, loadManifestValidator, loadRaceAppearance, loadTheme } from "./lib/source.mjs";
 import { WARE_ICONS, labelTexts, layeredSets, layeredTexts, lineupSets, lookSets, outlineTexts, writeReview } from "./lib/contact.mjs";
 import { darkRoom, darkestGround } from "./lib/darkRoom.mjs";
+import { holdToWhole } from "./lib/layers.mjs";
 import { buildingReviewTexts, writeBuildingReview } from "./lib/building.mjs";
 
 const OUT_DIR = join(CLIENT_ROOT, "public", "art");
@@ -87,7 +88,8 @@ async function launch() {
  * wandering merchant's wares (FS-9JV5K §G R26; he is in the cast, in eight facings).
  */
 const reviewSheets = (sheets) => [
-  ...sheets.filter((x) => x.directions === 8),
+  // a layered figure's sheets are reviewed composited (lib/contact.mjs layeredSets), not alone
+  ...sheets.filter((x) => x.directions === 8 && !x.layer),
   ...sheets.filter((x) => x.group === "tower"),
   ...sheets.filter((x) => x.group === "spire"),
   ...sheets.filter((x) => x.group === "forest"),
@@ -117,18 +119,29 @@ async function bakeAll() {
     console.log(`bake: ${browser.version()} · ${init.renderer}`);
 
     const sheets = [];
+    // the R41 proof's sheets (cast.js `layeredRows`), held only until their head is judged
+    const proofs = new Map();
     for (const { name } of init.sheets) {
       const t0 = Date.now();
       const sheet = await page.evaluate((n) => window.bakeSheet(n), name);
       const frames = Object.values(sheet.animations).reduce((n, a) => n + a.frames.flat().length, 0);
       console.log(`  ${name.padEnd(28)} ${String(frames).padStart(2)} × ${sheet.frameWidth}×${sheet.frameHeight}  ${Date.now() - t0}ms`);
+      HEAP.sample();
+      if (sheet.proof) {
+        proofs.set(name, sheet);
+        if (sheet.layer === "head") {
+          proveHumanDefault(sheets.find((x) => x.name === sheet.proof.whole), proofs.get(sheet.proof.body), sheet);
+          proofs.clear();
+        }
+        continue;
+      }
       sheets.push(sheet);
     }
     if (errors.length) throw new Error(`bake: page errors\n  ${errors.join("\n  ")}`);
     // review labels for the contact sheet, rendered while the page is up
     const review = reviewSheets(sheets);
     // each layered player figure beside today's whole figure (FS-4X983 R13)
-    const layered = CHECK ? [] : layeredSets(sheets);
+    const layered = CHECK ? [] : layeredSets(sheets, await loadRaceAppearance());
     const labels = new Map();
     if (!CHECK && review.length)
       for (const l of await page.evaluate(
@@ -146,6 +159,34 @@ async function bakeAll() {
     await browser.close();
     server.close();
   }
+}
+
+/**
+ * The bake's heap, sampled after each sheet: every frame is held as base64 in this one process
+ * until the atlases are written, so a bake of many layered figures (FS-4X983) needs the heap the
+ * `bake` script gives it (package.json: --max-old-space-size). Logged, so each slice can record it.
+ */
+const HEAP = {
+  peak: 0,
+  rss: 0,
+  sample() {
+    const m = process.memoryUsage();
+    this.peak = Math.max(this.peak, m.heapUsed);
+    this.rss = Math.max(this.rss, m.rss);
+  },
+};
+
+/**
+ * Human's default draws today's figure (FS-4X983 R41): the proof's body and Human default head,
+ * baked at today's tones, composited and held to today's whole figure within the named seam
+ * tolerance for its family (lib/layers.mjs `holdToWhole`, `seamTolerance`). The shipped layers are
+ * baked at the light end (R10), so this test-only pass is the proof; it fails the bake when it does
+ * not hold.
+ */
+function proveHumanDefault(whole, body, head) {
+  if (!whole || !body) throw new Error(`bake: the R41 proof ${head.name} needs ${head.proof.whole} and ${head.proof.body} baked before it`);
+  const line = holdToWhole(whole, body, head, head.proof.family);
+  console.log(`  R41 ${whole.name}: Human's default at today's tones matches, ${line}`);
 }
 
 /**
@@ -371,10 +412,16 @@ async function main() {
   const bytes = existsSync(OUT_DIR)
     ? readdirSync(OUT_DIR).reduce((n, f) => n + readFileSync(join(OUT_DIR, f)).length, 0)
     : 0;
+  HEAP.sample();
   console.log(
     `bake: ${Object.keys(manifest.sheets).length} sheets in ${Object.keys(manifest.atlases).length} atlases · ` +
-      `public/art ${(bytes / 1024).toFixed(0)} KiB · ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+      `public/art ${(bytes / 1024).toFixed(0)} KiB · ${((Date.now() - t0) / 1000).toFixed(1)}s · ` +
+      `heap peak ${(HEAP.peak / 2 ** 20).toFixed(0)} MiB, rss ${(HEAP.rss / 2 ** 20).toFixed(0)} MiB`,
   );
+  // what the layered figures' mask twins hold on the GPU, one byte a pixel (FS-4X983 R14)
+  const masked = Object.values(manifest.atlases).filter((a) => a.mask);
+  if (masked.length)
+    console.log(`bake: ${masked.length} mask twins, ${(masked.reduce((n, a) => n + a.width * a.height, 0) / 2 ** 20).toFixed(1)} MiB as R8 textures`);
   for (const a of Object.values(manifest.atlases)) console.log(`  ${a.image.padEnd(20)} ${a.width}×${a.height}  ${a.sha256.slice(0, 12)}`);
 
   if (!CHECK) {
@@ -388,7 +435,9 @@ async function main() {
       const dark = looks.length
         ? { sheet: baked.sheets.find((x) => x.name === room.darkest), floor: darkestGround(manifest).rgb, ambient: [(lit >> 16) & 255, (lit >> 8) & 255, lit & 255] }
         : null;
-      const files = writeReview({ sheets: review, facings: manifest.facings, labels: baked.labels, manifest, theme, lineups, looks, darkRoom: dark, layered: baked.layered });
+      const run = (await loadLighting()).AMBIENT.run;
+      const ambient = [(run >> 16) & 255, (run >> 8) & 255, run & 255];
+      const files = writeReview({ sheets: review, facings: manifest.facings, labels: baked.labels, manifest, theme, lineups, looks, darkRoom: dark, layered: baked.layered, ambient });
       // the building exteriors laid as a mock building beside today's pieces (FS-9PN7X §F.1)
       if (review.some((s) => s.group === "building")) files.push(...writeBuildingReview({ sheets: baked.sheets, labels: baked.labels, theme }));
       console.log(`bake: review contact sheets (not committed):\n  ${files.join("\n  ")}`);

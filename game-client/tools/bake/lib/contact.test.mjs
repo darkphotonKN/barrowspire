@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
-import { LINEUPS, WARE_ICONS, composeDarkRoom, composeLineup, composeLooks, composeOutline, contactPages, layeredSets, lineupSets, lookSets, outlineTexts, writeReview } from "./contact.mjs";
+import { LINEUPS, WARE_ICONS, composeDarkRoom, composeLineup, composeLooks, composeOutline, contactPages, layeredSets, lineupSets, recolour, lookSets, outlineTexts, writeReview } from "./contact.mjs";
 import { decodePng } from "./png.mjs";
 
 // a creature sheet as the bake hands it to the review: 8 facings, four clips of `n` frames
@@ -264,35 +264,64 @@ describe("the encounter cast's lineup (FS-4EC7Z §H R36, lib/contact.mjs)", () =
 describe("the layered figure's review (FS-4X983 R13, lib/contact.mjs)", () => {
   // today's whole figure red over the frame, and the body the same; the head only the top rows
   // (the head's place), green. Each layer carries its recolour mask as the bake hands it over
-  // (page/main.js): `masks[clip][facing][i]`, one byte a pixel beside its colour frame, never a
-  // sheet of its own. The body's is skin throughout, the head's hair.
+  // (page/main.js): `masks[clip][facing][i]`, one byte a pixel beside its colour frame, and the
+  // tones it was baked in (`appearance`). The body's mask is skin throughout, the head's hair.
   const maskOf = (sheet, byte) => Object.fromEntries(Object.entries(sheet.animations).map(([anim, a]) => [anim, a.frames.map((d) => d.map(() => Buffer.alloc(FW * FH, byte).toString("base64")))]));
+  // a race table of one race: tones are plain rgb triples here
+  const table = {
+    RACE_APPEARANCE: {
+      erfanthan: {
+        hairstyles: ["long"],
+        skinShades: [{ slug: "a", tone: [100, 0, 0] }, { slug: "b", tone: [200, 0, 0] }, { slug: "c", tone: [50, 0, 0] }],
+        hairColours: ["x", "y", "z", "w"].map((slug, i) => ({ slug, tone: [0, 100 - 20 * i, 0] })),
+        defaults: { female: { hairstyle: 0, hairColour: 0, skinShade: 0 } },
+      },
+    },
+    toneRgb: (t) => t,
+    toneFor: (e) => e.tone,
+  };
+  const appearance = { race: "erfanthan", style: "long", gender: "female", tones: { skin: [200, 0, 0], hair: [0, 200, 0] } };
   const whole = classSheet("char_archer_base", [200, 0, 0]);
   const bodySheet = classSheet("char_archer_base_f", [200, 0, 0]);
-  const body = { ...bodySheet, layer: "body", masks: maskOf(bodySheet, 85) };
+  const body = { ...bodySheet, layer: "body", masks: maskOf(bodySheet, 85), appearance };
   const headPx = (() => {
     const px = Buffer.alloc(FW * FH * 4);
     for (let y = RIM; y < 6; y++) for (let x = RIM; x < FW - RIM; x++) px.set([0, 200, 0, 255], (y * FW + x) * 4);
     return px.toString("base64");
   })();
-  const headSheet = classSheet("head_archer_base_f_human_long", [0, 0, 0]);
+  const headSheet = classSheet("head_archer_base_f_erfanthan_long", [0, 0, 0]);
   for (const a of Object.values(headSheet.animations)) a.frames = a.frames.map((d) => d.map(() => headPx));
-  const head = { ...headSheet, layer: "head", body: body.name, masks: maskOf(headSheet, 170) };
+  const head = { ...headSheet, layer: "head", body: body.name, masks: maskOf(headSheet, 170), appearance };
 
-  it("sets each head layer with its body and today's whole figure, the composite head over body", () => {
-    const [set] = layeredSets([whole, head, body, sheet("creature_ghoul_base")]);
-    expect([set.whole.name, set.body.name, set.head.name]).toEqual(["char_archer_base", "char_archer_base_f", "head_archer_base_f_human_long"]);
-    const px = Buffer.from(set.composite.animations.idle.frames[0][0], "base64");
-    const pixel = (x, y) => [...px.subarray((y * FW + x) * 4, (y * FW + x) * 4 + 4)];
-    expect(pixel(5, 4)).toEqual([0, 200, 0, 255]);
-    expect(pixel(5, 7)).toEqual([200, 0, 0, 255]);
-    expect(layeredSets([head])).toEqual([]);
+  it("recolours a frame's masked pixels by target over baked tone, keeping every other pixel", () => {
+    const px = Buffer.from([100, 50, 20, 255, 100, 50, 20, 255, 100, 50, 20, 255]);
+    const out = recolour(px, Buffer.from([0, 85, 170]), { skin: [200, 100, 40], hair: [100, 50, 20] }, { skin: [100, 100, 40], hair: [50, 50, 50] });
+    expect([...out]).toEqual([100, 50, 20, 255, 50, 50, 20, 255, 50, 50, 50, 255]);
   });
 
-  it("writes the layered sheet beside today's and its seam close-ups with the review", () => {
+  it("sets each body with today's whole figure and its heads, drawing a head over the body in its race's pick", () => {
+    const [set] = layeredSets([whole, head, body, sheet("creature_ghoul_base")], table);
+    expect([set.whole.name, set.body.name, set.heads.map((h) => h.name), set.hostile.name]).toEqual(["char_archer_base", "char_archer_base_f", ["head_archer_base_f_erfanthan_long"], "creature_ghoul_base"]);
+    const fig = set.figure(head);
+    expect(fig.name).toBe("head_archer_base_f_erfanthan_long (a, x)");
+    const px = Buffer.from(fig.animations.idle.frames[0][0], "base64");
+    const pixel = (x, y) => [...px.subarray((y * FW + x) * 4, (y * FW + x) * 4 + 4)];
+    // the default pick: skin a (half the baked red), hair x (half the baked green)
+    expect(pixel(5, 4)).toEqual([0, 100, 0, 255]);
+    expect(pixel(5, 7)).toEqual([100, 0, 0, 255]);
+    expect(layeredSets([head], table)).toEqual([]);
+  });
+
+  it("writes each race's heads beside today's, the seams, the creator's x1.5 and the tones with the review", () => {
     const dir = mkdtempSync(join(tmpdir(), "layered-review-"));
-    const files = writeReview({ sheets: [], facings: FACINGS, labels: new Map(), manifest: { sheets: {} }, theme: THEME, layered: layeredSets([whole, body, head]), dir });
-    expect(files.map((f) => f.slice(dir.length + 1))).toEqual(["contact-layered-char_archer_base_f.png", "contact-layered-char_archer_base_f-seams.png", "index.html"]);
-    for (const f of files.slice(0, 2)) expect(decodePng(readFileSync(f)).width).toBeGreaterThan(0);
+    const files = writeReview({ sheets: [], facings: FACINGS, labels: new Map(), manifest: { sheets: {} }, theme: THEME, layered: layeredSets([whole, body, head], table), dir });
+    expect(files.map((f) => f.slice(dir.length + 1))).toEqual([
+      "contact-layered-archer_base_f-erfanthan.png",
+      "contact-layered-archer_base_f-seams.png",
+      "contact-layered-archer_base_f-creator.png",
+      "contact-layered-archer_base_f-tones.png",
+      "index.html",
+    ]);
+    for (const f of files.slice(0, 4)) expect(decodePng(readFileSync(f)).width).toBeGreaterThan(0);
   });
 });

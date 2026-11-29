@@ -458,7 +458,7 @@ function characterSheets() {
     ...(c.scale ? { scale: c.scale } : {}),
     ...(c.trim ? { trim: true } : {}),
     ...(c.appendPage ? { appendPage: true } : {}),
-    ...(c.pass ? { layers: { pass: c.pass, layer: c.layer, body: c.body } } : {}),
+    ...(c.layers ? { layers: c.layers } : {}),
     source: `authored: tools/bake/page/characters/${c.module ?? "cast"}.js#${c.fn}`,
   }));
 }

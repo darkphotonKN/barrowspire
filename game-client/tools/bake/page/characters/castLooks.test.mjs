@@ -32,10 +32,35 @@ vi.mock("../materials.js", async () => {
   const any = await keyed("M");
   return { materials: () => any, mkCanvas: blankCanvas, plain: () => any.plain, glow: () => any.glow };
 });
+/** One named material per name, so a player head's toned materials read back by kind and tone. */
+const named = async () => {
+  const THREE = await import("three");
+  const made = new Map();
+  return (name) => {
+    if (!made.has(name)) made.set(name, Object.assign(new THREE.MeshBasicMaterial(), { name }));
+    return made.get(name);
+  };
+};
 vi.mock("./fabrics.js", async () => {
   const THREE = await import("three");
   const any = await keyed("F");
-  return { fabrics: () => any, retonedFabrics: () => any, mat: () => new THREE.MeshBasicMaterial(), paint: () => ({}), pf: () => 0, pn: () => 0 };
+  const m = await named();
+  const rgb = (t) => t.map((v) => Math.round(v)).join(",");
+  return {
+    fabrics: () => any,
+    retonedFabrics: () => any,
+    mat: () => new THREE.MeshBasicMaterial(),
+    paint: () => ({}),
+    pf: () => 0,
+    pn: () => 0,
+    skinMaterial: (t) => m(`skin(${rgb(t)})`),
+    hairMaterial: (t, finish) => m(`hair-${finish}(${rgb(t)})`),
+    tuskMaterial: () => m("tusk"),
+  };
+});
+vi.mock("./face.js", async () => {
+  const m = await named();
+  return { faceMaterial: ({ iris } = {}) => m(iris ? "face(iris)" : "face"), browMaterial: () => m("brow") };
 });
 
 const cast = await import("./cast.js");
@@ -169,86 +194,192 @@ describe("a spec look's cast row (FS-1J1CB R15)", () => {
   });
 });
 
-describe("the mercenary as a layered figure (FS-4X983 §A, R2-R4)", () => {
-  /** Each mesh's layer, whether it is the shared skull, and its material's name. */
-  const split = ({ rig }) => {
-    const out = [];
-    rig.root.traverse((o) => o.isMesh && out.push({ layer: o.userData.layer ?? "body", skull: o.userData.skull === true, mat: o.material.name }));
-    return out;
-  };
-  const mats = (meshes) => [...new Set(meshes.map((m) => m.mat))].sort();
+const { RACE_APPEARANCE, RACE_IDS, BODY_BASE_SKIN, headBaseTones, toneRgb } = await import("/data/raceAppearance.js");
+// a player's fabrics are today's with the skin re-toned, spread from the keyed set: name the keys
+// a head reads, so the spread carries them (the bake's set is a plain object)
+for (const k of ["bone", "face", "skin"]) void (await import("./fabrics.js")).fabrics()[k];
+const { HAIRSTYLES } = await import("./hairstyles.js");
+const { RACE_HEADS } = await import("./raceHeads.js");
 
-  it("puts the skull, face, brows, hair and beard on the head layer, and everything else on the body", () => {
-    const meshes = split(cast.mercenary());
+/** Each mesh's layer, whether it is the shared skull, its material's name, and its vertex count. */
+const split = ({ rig }) => {
+  const out = [];
+  rig.root.traverse((o) => o.isMesh && out.push({ layer: o.userData.layer ?? "body", skull: o.userData.skull === true, mat: o.material.name, n: o.geometry.attributes.position.count }));
+  return out;
+};
+const mats = (meshes) => [...new Set(meshes.map((m) => m.mat))].sort();
+const BUILDERS = { male: cast.mercenary, female: cast.wizard };
+/** A player's figure: the class builder (the mercenary him, the wizard her) with a player's head. */
+const player = (race, style, gender = "male", o = {}) => {
+  const tones = headBaseTones(race, gender);
+  return BUILDERS[gender](o.look, { player: { race, style, gender, skin: toneRgb(tones.skin), hair: toneRgb(tones.hair) }, ...(o.hair === false ? { hair: false } : {}) });
+};
+const regionNames = ({ rig }) => Object.fromEntries(Object.entries(rig.regions).map(([k, v]) => [k, v.map((m) => m.name)]));
+
+describe("a player's layered figure (FS-4X983 §A R2-R4, §H R38)", () => {
+  it("puts the skull, face, brows, hair and beard on the head layer, and everything else on the body, its skin in the layer's tone", () => {
+    const meshes = split(player("human", "tied"));
     const head = meshes.filter((m) => m.layer === "head");
     const body = meshes.filter((m) => m.layer === "body");
-    expect(mats(head)).toEqual(["F.browDark", "F.face", "F.hairDark", "F.skin"]);
-    // the neck is the body's skin (S2); the head's own materials are nowhere on the body
-    expect(mats(body)).toContain("F.skin");
-    for (const m of ["F.face", "F.browDark", "F.hairDark"]) expect(mats(body)).not.toContain(m);
-    expect(body.length).toBeGreaterThan(head.length);
+    const skin = `skin(${toneRgb(headBaseTones("human", "male").skin).map(Math.round).join(",")})`;
+    expect(mats(head)).toEqual(["brow", "F.face", `hair-coarse(${toneRgb(headBaseTones("human", "male").hair).map(Math.round).join(",")})`, skin].sort());
+    // the bare neck is the body's, in the same skin (S2); the head's own materials are nowhere on the body
+    expect(mats(body)).toContain(skin);
+    for (const m of mats(head).filter((x) => x !== skin)) expect(mats(body)).not.toContain(m);
   });
 
   it("marks the shared skull (the cranium and the nose) on the head layer, not the ears (R6)", () => {
-    const skull = split(cast.mercenary()).filter((m) => m.skull);
-    expect(skull).toEqual([
-      { layer: "head", skull: true, mat: "F.skin" },
-      { layer: "head", skull: true, mat: "F.skin" },
-    ]);
-  });
-
-  it("names its recolour regions by material: skin, hair, brows (R9)", () => {
-    const { rig } = cast.mercenary();
-    const names = (k) => rig.regions[k].map((m) => m.name);
-    expect(names("skin")).toEqual(["F.skin"]);
-    expect([...new Set(names("hair"))]).toEqual(["F.hairDark"]);
-    expect(names("brow")).toEqual(["F.browDark"]);
-  });
-
-  it("bakes the same body with its hair off, less the hair and beard (R4)", () => {
-    const withHair = split(cast.mercenary());
-    const bare = split(cast.mercenary(undefined, { hair: false }));
-    expect(bare.filter((m) => m.layer === "body")).toEqual(withHair.filter((m) => m.layer === "body"));
-    expect(mats(bare.filter((m) => m.layer === "head"))).toEqual(["F.browDark", "F.face", "F.skin"]);
-  });
-
-  // That the tagging moves no mesh of today's whole figure is the bake's to prove, not this file's:
-  // `npm run bake -- --check` holds char_mercenary_base and its page byte-identical to the manifest.
-});
-
-describe("a layered figure's cast rows (FS-4X983 §B R8, R9, R11; §E R25)", () => {
-  const { layeredRows } = cast;
-  const rows = layeredRows("mercenary", "m", { race: "human", style: "tied" });
-
-  it("makes two rows, the body and its head, named for the look, gender, race and style", () => {
-    expect(rows.map((r) => [r.sheet, r.pass])).toEqual([
-      ["char_mercenary_base_m", "body"],
-      ["head_mercenary_base_m_human_tied", "head"],
-    ]);
-  });
-
-  it("marks each row's layer and links the head to its body, as the manifest records them", () => {
-    const [body, head] = rows;
-    expect(body).toMatchObject({ layer: "body" });
-    expect(head).toMatchObject({ layer: "head", body: body.sheet });
-  });
-
-  it("keeps every row in the class's resident group, after its committed page, on its sheet options and trimmed", () => {
-    const baseRow = CAST.find((c) => c.sheet === "char_mercenary_base");
-    for (const r of rows) {
-      expect(r).toMatchObject({ group: "mercenary", fn: "mercenary", scale: 1.5, trim: true, appendPage: true });
-      expect(r.animations).toBe(baseRow.animations);
-      expect(figure(r.build())).toEqual(figure(cast.mercenary()));
+    for (const race of RACE_IDS) {
+      const skull = split(player(race, RACE_APPEARANCE[race].hairstyles[0])).filter((m) => m.skull);
+      expect(skull.map((m) => [m.layer, m.mat.startsWith("skin(")]), race).toEqual([
+        ["head", true],
+        ["head", true],
+      ]);
     }
   });
 
-  it("is in the cast beside today's whole figure, which stays (R44)", () => {
-    for (const r of rows) expect(CAST.map((c) => c.sheet)).toContain(r.sheet);
-    expect(CAST.map((c) => c.sheet)).toContain("char_mercenary_base");
+  it("names its recolour channels by material: the skin, the hair, and the brows that fold into the hair (R9)", () => {
+    const r = regionNames(player("orc", "dreads"));
+    expect(Object.keys(r)).toEqual(["skin", "hair", "hairBrows"]);
+    expect(r.skin[0]).toMatch(/^skin\(/);
+    expect(r.hair[0]).toMatch(/^hair-coarse\(/);
+    expect(r.hairBrows).toEqual(["brow"]);
   });
 
-  it("refuses an unknown class or gender", () => {
-    expect(() => layeredRows("paladin", "m", { race: "human", style: "tied" })).toThrow(/paladin/);
-    expect(() => layeredRows("mercenary", "x", { race: "human", style: "tied" })).toThrow(/gender/);
+  it("gives each race its ears, the same number of skin pieces on every head, the orc his tusks in their own material, outside the regions (R38)", () => {
+    const ears = (race) => split(player(race, RACE_APPEARANCE[race].hairstyles[0])).filter((m) => m.layer === "head" && m.mat.startsWith("skin(") && !m.skull);
+    const human = ears("human");
+    expect(human).toHaveLength(2);
+    for (const race of ["orc", "dusk_elf", "erfanthan"]) {
+      expect(ears(race), race).toHaveLength(2);
+      expect(ears(race)[0].n, race).not.toBe(human[0].n);
+    }
+    // the elves' leaf ears are one shape, sized per race
+    expect(RACE_HEADS.dusk_elf.ears.leaf.length).toBeGreaterThan(RACE_HEADS.erfanthan.ears.leaf.length);
+    const orc = player("orc", "dreads");
+    expect(split(orc).filter((m) => m.mat === "tusk").map((m) => m.layer)).toEqual(["head", "head"]);
+    expect(Object.values(regionNames(orc)).flat()).not.toContain("tusk");
+    expect(split(player("human", "tied")).some((m) => m.mat === "tusk")).toBe(false);
+  });
+
+  it("paints the Erfanthan's face with its own iris and every other race's with the one shared face (P3, R38)", () => {
+    for (const race of RACE_IDS)
+      for (const gender of ["male", "female"]) {
+        const faces = split(player(race, RACE_APPEARANCE[race].hairstyles[0], gender)).filter((m) => /^(F\.)?face/.test(m.mat));
+        expect(faces.map((m) => m.mat), `${race} ${gender}`).toEqual([race === "erfanthan" ? "face(iris)" : "F.face"]);
+      }
+    // the iris is lit paint on the face shell, outside the recolour regions
+    expect(Object.values(regionNames(player("erfanthan", "close_shorn"))).flat()).not.toContain("face(iris)");
+  });
+
+  it("keeps the bone ring, the brass clasp and the bone beads in their own colours, outside the hair region (R9)", () => {
+    for (const [race, style, gender, mat] of [
+      ["orc", "scalp_lock", "male", "F.bone"],
+      ["dusk_elf", "half_up", "female", "M.brass"],
+      ["erfanthan", "bone_beads", "male", "F.bone"],
+      ["erfanthan", "bone_beads", "female", "F.bone"],
+    ]) {
+      const fig = player(race, style, gender);
+      expect(split(fig).filter((m) => m.mat === mat).length, `${race} ${style}`).toBeGreaterThan(0);
+      expect(Object.values(regionNames(fig)).flat(), `${race} ${style}`).not.toContain(mat);
+    }
+  });
+
+  it("bakes the same body under head gear with the hair off, the ears and the tusks still on (R4)", () => {
+    const withHair = split(player("orc", "spiked_crest"));
+    const bare = split(player("orc", "spiked_crest", "male", { hair: false }));
+    expect(bare.filter((m) => m.layer === "body")).toEqual(withHair.filter((m) => m.layer === "body"));
+    expect(mats(bare.filter((m) => m.layer === "head")).some((m) => m.startsWith("hair-"))).toBe(false);
+    expect(bare.filter((m) => m.mat === "tusk")).toHaveLength(2);
+  });
+
+  it("draws the player's hairstyle, never the builder's own hair or a look's change to it (R42)", () => {
+    const swapped = vi.fn();
+    const fig = player("human", "cropped", "male", { look: { swap: { hair: swapped }, opts: { beard: { full: 3 } } } });
+    expect(swapped).not.toHaveBeenCalled();
+    expect(split(fig).filter((m) => m.mat === "F.hairDark")).toEqual([]);
+  });
+
+  it("builds each race's three hairstyles, in the client table's order, in a male and a female form; a female form carries no beard (S5)", () => {
+    for (const race of RACE_IDS) {
+      expect(Object.keys(HAIRSTYLES[race]), race).toEqual([...RACE_APPEARANCE[race].hairstyles]);
+      for (const style of RACE_APPEARANCE[race].hairstyles) {
+        expect(HAIRSTYLES[race][style].male.length, `${race} ${style}`).toBeGreaterThan(0);
+        expect(HAIRSTYLES[race][style].female.map(([part]) => part), `${race} ${style}`).not.toContain("beard");
+      }
+    }
+  });
+
+  it("refuses a race, hairstyle or gender the table does not have", () => {
+    const head = (race, style, gender = "male") => cast.mercenary(undefined, { player: { race, style, gender, skin: [1, 1, 1], hair: [1, 1, 1] } });
+    expect(() => head("goblin", "tied")).toThrow(/no race "goblin"/);
+    expect(() => head("orc", "tied")).toThrow(/orc has no hairstyle "tied"/);
+    expect(() => head("orc", "dreads", "m")).toThrow(/no gender "m"/);
+  });
+});
+
+describe("a layered figure's cast rows (FS-4X983 §B R8-R11, §E R25, R26; §H R41)", () => {
+  const { layeredRows } = cast;
+  const rows = layeredRows("mercenary", "m");
+  const shipped = rows.filter((r) => !r.layers.proof);
+
+  it("makes the body and a head for every race's every hairstyle, named for the look, gender, race and style (R1, R11)", () => {
+    expect(shipped[0]).toMatchObject({ sheet: "char_mercenary_base_m", layers: { pass: "body", layer: "body" } });
+    const heads = shipped.slice(1);
+    expect(heads.map((r) => r.sheet)).toEqual(RACE_IDS.flatMap((race) => RACE_APPEARANCE[race].hairstyles.map((style) => `head_mercenary_base_m_${race}_${style}`)));
+    for (const h of heads) expect(h.layers).toMatchObject({ pass: "head", layer: "head", body: "char_mercenary_base_m" });
+    expect(shipped.every((r) => r.layers.family === "mercenary_base_m" && r.layers.gender === "male")).toBe(true);
+  });
+
+  it("puts the body and each race's default head in the class's resident group, after its committed page, and the rest in the race's head group (R24-R26)", () => {
+    for (const r of shipped) {
+      const { race, style, layer } = r.layers;
+      const isDefault = layer === "body" || RACE_APPEARANCE[race].hairstyles[RACE_APPEARANCE[race].defaults.male.hairstyle] === style;
+      expect(r.group, r.sheet).toBe(isDefault ? "mercenary" : `head_mercenary_base_m_${race}`);
+      expect(Boolean(r.appendPage), r.sheet).toBe(isDefault);
+      expect(r).toMatchObject({ fn: "mercenary", scale: 1.5, trim: true });
+    }
+    expect(shipped.filter((r) => r.group === "mercenary").map((r) => r.sheet)).toEqual([
+      "char_mercenary_base_m",
+      "head_mercenary_base_m_human_tied",
+      "head_mercenary_base_m_orc_scalp_lock",
+      "head_mercenary_base_m_dusk_elf_long_straight",
+      "head_mercenary_base_m_erfanthan_close_shorn",
+    ]);
+  });
+
+  it("bakes every head at its race's lightest tones and the body at the lightest skin of all (R10)", () => {
+    for (const r of shipped.slice(1)) expect(r.layers.tones, r.sheet).toEqual(headBaseTones(r.layers.race, "male"));
+    expect(shipped[0].layers.tones.skin).toBe(BODY_BASE_SKIN);
+  });
+
+  it("builds each head row in its race and hairstyle, so the name is the build (I-4X983-2's guard)", () => {
+    const orc = rows.find((r) => r.sheet === "head_mercenary_base_m_orc_dreads");
+    const built = split(orc.build());
+    expect(built.filter((m) => m.mat === "tusk")).toHaveLength(2);
+    expect(built.some((m) => m.mat.startsWith("skin(") && m.layer === "body")).toBe(true);
+  });
+
+  it("adds the R41 proof first: the body and Human's default head at today's tones, held to today's whole figure, never shipped", () => {
+    const proofs = rows.filter((r) => r.layers.proof);
+    expect(rows.slice(0, 2)).toEqual(proofs);
+    expect(proofs.map((r) => [r.sheet, r.layers.pass, r.layers.proof])).toEqual([
+      ["proof_char_mercenary_base_m", "body", "char_mercenary_base"],
+      ["proof_head_mercenary_base_m_human_tied", "head", "char_mercenary_base"],
+    ]);
+    const today = RACE_APPEARANCE.human;
+    for (const r of proofs) expect(r.layers.tones).toEqual({ skin: today.skinShades[1].tone, hair: today.hairColours[2].tone.male });
+    expect(layeredRows("wizard", "f")[1].layers.tones.hair).toBe(today.hairColours[2].tone.female);
+  });
+
+  it("is in the cast for the mercenary him and the wizard her, beside today's whole figures, which stay (R44)", () => {
+    const names = CAST.map((c) => c.sheet);
+    for (const n of ["char_mercenary_base_m", "char_wizard_base_f", "head_wizard_base_f_erfanthan_bone_beads", "char_mercenary_base", "char_wizard_base"]) expect(names).toContain(n);
+  });
+
+  it("refuses an unknown class or gender, and a gender its class is not yet built in", () => {
+    expect(() => layeredRows("paladin", "m")).toThrow(/paladin/);
+    expect(() => layeredRows("mercenary", "x")).toThrow(/gender/);
+    expect(() => layeredRows("wizard", "m")).toThrow(/not built in gender "m"/);
   });
 });

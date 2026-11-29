@@ -18,18 +18,23 @@
 // page, at the same UV, NEAREST (FS-4X983 §C, the I-4X983-1 spike). So a mask frame is one byte a
 // pixel, cut and packed exactly as its colour frame (bake.mjs writes it onto a one-channel page
 // twin to the colour page), and each byte names one region, never a blend of two: MASK_VALUES,
-// recorded in the manifest. A mask pass draws each region's meshes in a flat primary (red skin,
-// green hair, blue brows) and every other drawn mesh black, so each pixel reads back as each
-// region's share of that layer pixel's colour; the pixel takes the region with the largest share,
-// "none" (eyes, the mouth's parting, gear, cloth) included, the brows riding in the hair region.
-// A region is named by material (the builder's `rig.regions`); a painted shell over a region (the
-// face's eyes and mouth) is drawn black through its paint's alpha, so it takes its painted share
-// off the skin under it.
+// recorded in the manifest. There are two regions, skin and hair. A mask pass draws each channel's
+// meshes in a flat primary (red skin, green hair, blue the hair's brows: MASK_CHANNELS) and every
+// other drawn mesh black, so each pixel reads back as each channel's share of that layer pixel's
+// colour; the pixel takes the region with the largest share, "none" (eyes, the mouth's parting,
+// gear, cloth) included, the brows' channel folding into the hair region. A channel is named by
+// material (the builder's `rig.regions`); a painted shell over a region (the face's eyes and
+// mouth) is drawn black through its paint's alpha, so it takes its painted share off the skin
+// under it.
 
 import * as THREE from "three";
 
-/** The regions a mask marks, in the order a mask pass draws them red, green and blue. */
-export const MASK_REGIONS = ["skin", "hair", "brow"];
+/**
+ * The channels a mask pass draws in red, green and blue: the two regions, skin and hair, and the
+ * hair region's brows, on a channel of their own only so a sub-px brow can still claim its pixel
+ * for the hair ({@link maskValues}). A builder's `rig.regions` names each channel's materials.
+ */
+export const MASK_CHANNELS = ["skin", "hair", "hairBrows"];
 
 /**
  * Each mask byte's meaning: no region (the pixel keeps its baked colour), or one region. The brows
@@ -40,6 +45,23 @@ export const MASK_VALUES = { none: 0, skin: 85, hair: 170 };
 
 /** A brow's share of a pixel at which the pixel is the brow's (hair), whatever else is in it. */
 const BROW_SHARE = 85;
+
+/**
+ * Why a layered sheet's built `rig` is not a layered player figure (FS-4X983 §B), or null: its
+ * rig must name the recolour regions (`rig.regions`: skin and hair), carry a head layer (meshes
+ * `dress().headLayer` tagged) and be built in the gender its name carries (`layers.gender`, as
+ * `rig.gender`). So a class built without a player's head, or in a gender no build has yet, fails
+ * the bake instead of baking a whole figure, or the other gender's, under a layer's name.
+ */
+export function layeredFigureError(name, rig, layers) {
+  const regions = rig.regions ?? {};
+  if (!regions.skin?.length || !regions.hair?.length) return `bake: ${name} is a layered sheet whose rig names no recolour regions (skin and hair): build it with a player's head`;
+  let head = false;
+  rig.root.traverse((o) => (head ||= Boolean(o.isMesh && o.userData.layer === "head")));
+  if (!head) return `bake: ${name} is a layered sheet whose rig has no head layer (no mesh built in dress().headLayer)`;
+  if (rig.gender !== layers.gender) return `bake: ${name} is named ${layers.gender}, but its build is ${rig.gender ?? "of no gender"}`;
+  return null;
+}
 
 /** The mask pass of a layer's pass. */
 export const maskPassOf = (pass) => ({ body: "bodyMask", head: "headMask" })[pass];
@@ -66,13 +88,13 @@ export function roleOf(pass, layer, skull = false) {
   return "hide";
 }
 
-/** The region a material marks in `regions` ({ skin: [materials], hair, brow }), or null. */
-export function regionOf(material, regions = {}) {
-  for (const name of MASK_REGIONS) if (regions[name]?.includes(material)) return name;
+/** The channel a material is drawn in, by `regions` ({ skin: [materials], hair, hairBrows }), or null. */
+export function channelOf(material, regions = {}) {
+  for (const name of MASK_CHANNELS) if (regions[name]?.includes(material)) return name;
   return null;
 }
 
-const REGION_COLOUR = { skin: [1, 0, 0], hair: [0, 1, 0], brow: [0, 0, 1] };
+const CHANNEL_COLOUR = { skin: [1, 0, 0], hair: [0, 1, 0], hairBrows: [0, 0, 1] };
 
 const holdouts = new WeakMap();
 /** A material's holdout: itself (its side, alpha cut and depth rules) writing no colour. */
@@ -88,19 +110,19 @@ function holdoutOf(m) {
 
 const flats = new WeakMap();
 /**
- * A material's mask stand-in: unlit, untoned, in its region's colour (black for none), with its
+ * A material's mask stand-in: unlit, untoned, in its channel's colour (black for none), with its
  * depth rules; a see-through material keeps its map, so a painted shell covers through its paint.
  */
-function flatOf(m, region) {
-  let byRegion = flats.get(m);
-  if (!byRegion) flats.set(m, (byRegion = new Map()));
-  const key = region ?? "none";
-  if (!byRegion.has(key)) {
+function flatOf(m, channel) {
+  let byChannel = flats.get(m);
+  if (!byChannel) flats.set(m, (byChannel = new Map()));
+  const key = channel ?? "none";
+  if (!byChannel.has(key)) {
     const seeThrough = m.transparent || m.alphaTest > 0;
-    byRegion.set(
+    byChannel.set(
       key,
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color(...(REGION_COLOUR[region] ?? [0, 0, 0])),
+        color: new THREE.Color(...(CHANNEL_COLOUR[channel] ?? [0, 0, 0])),
         toneMapped: false,
         side: m.side,
         transparent: m.transparent,
@@ -116,7 +138,7 @@ function flatOf(m, region) {
       }),
     );
   }
-  return byRegion.get(key);
+  return byChannel.get(key);
 }
 
 /**
@@ -145,7 +167,7 @@ export function applyPass(root, pass, regions = {}) {
       o.material = Array.isArray(o.material) ? o.material.map(holdoutOf) : holdoutOf(o.material);
       o.renderOrder = HOLDOUT_ORDER + o.renderOrder;
     }
-    else o.material = Array.isArray(o.material) ? o.material.map((m) => flatOf(m, regionOf(m, regions))) : flatOf(o.material, regionOf(o.material, regions));
+    else o.material = Array.isArray(o.material) ? o.material.map((m) => flatOf(m, channelOf(m, regions))) : flatOf(o.material, channelOf(o.material, regions));
   });
   return () => {
     for (const [o, material, visible, order] of undo) {
