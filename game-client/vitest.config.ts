@@ -8,8 +8,11 @@ export default defineConfig({
   // tsconfig keeps JSX as-is for Next; a test that renders a .tsx module needs it compiled.
   esbuild: { jsx: 'automatic' },
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-    },
+    alias: [
+      { find: '@', replacement: path.resolve(__dirname, './src') },
+      // the bake page's client data modules (tools/bake/lib/server.mjs serves them transpiled as
+      // /data/<name>.js): in a test, the TypeScript itself
+      { find: /^\/data\/(\w+)\.js$/, replacement: path.resolve(__dirname, './src/data/$1.ts') },
+    ],
   },
 });

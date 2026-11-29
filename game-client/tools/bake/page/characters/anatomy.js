@@ -386,6 +386,11 @@ function headSurface(rig, jaw = 1) {
  * flat, a nose and ears. `o.jaw` scales the jaw's width; `o.nose: false` drops the nose and
  * `o.ears: false` the ears. The painted face and the brows go over it with `face`.
  *
+ * A player's race (FS-4X983 R38, opt-in, so a head built without these bakes as before): `o.ears`
+ * may be a race's ears in place of the round ones, `{ pointed }` (the orc's, {@link pointedEars})
+ * or `{ leaf }` (the elder races', {@link leafEar}); `o.tusks` adds two lower tusks over the lip
+ * (`{ mat, len, r, x, splay, tilt }`, {@link tusks}).
+ *
  * `o.markSkull` (opt-in, a layered player figure's: FS-4X983 R6) marks the skull and the nose
  * `userData.skull`, the shared head every head layer has, which the body sheet is held out by. It
  * changes no geometry, material or order, so a head built without it bakes as before.
@@ -403,11 +408,81 @@ export function head(rig, mat, o = {}) {
     const m = attach(rig, "head", nose, mat, [0, hy + 0.042, hz + 0.058 + 0.006 + 0.17 * 0.004], { rx: 1.35 });
     if (o.markSkull) m.userData.skull = true;
   }
-  if (o.ears !== false) {
+  if (o.ears?.pointed) pointedEars(rig, mat, o.ears.pointed);
+  else if (o.ears?.leaf) for (const [, sx] of sides) leafEar(rig, mat, sx, o.ears.leaf);
+  else if (o.ears !== false) {
     // a flat lobe each side, level with the eyes to the nose's base, its back edge turned out
     const x = 0.92 * rig.p.headR;
     for (const [, sx] of sides)
       attach(rig, "head", ellipsoid(0.007 * H, 0.017 * H, 0.012 * H, 10), mat, [sx * x, hy + 0.047, hz - 0.004], { ry: -sx * 0.35, rx: -0.15 });
+  }
+  if (o.tusks) tusks(rig, o.tusks);
+}
+
+/**
+ * The orc's ears (FS-4X983 R38): today's round lobe drawn up and back to a point. `point` lifts
+ * the tip (in the lobe's height), `back` sweeps it back, `out` turns the ear out from the head and
+ * `thin` narrows it toward the tip.
+ */
+function pointedEars(rig, mat, { point, back, out, thin }) {
+  const H = rig.H;
+  const [, hy, hz] = J(rig, "head");
+  const x = 0.92 * rig.p.headR;
+  const ry = 0.017 * H;
+  for (const [, sx] of sides) {
+    const g = ellipsoid(0.007 * H, ry, 0.012 * H, 12);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      // only the upper half is drawn out, the more the nearer the top
+      const k = Math.max(0, p.getY(i) / ry) ** 3;
+      p.setY(i, p.getY(i) + point * k * ry);
+      p.setZ(i, p.getZ(i) * (1 - 0.55 * k) - back * k * ry * 0.8);
+      p.setX(i, p.getX(i) * (1 - thin * k));
+    }
+    g.computeVertexNormals();
+    attach(rig, "head", g, mat, [sx * x, hy + 0.05, hz - 0.004], { ry: -sx * (0.35 + out * 0.5), rx: -0.15, rz: -sx * out * 0.35 });
+  }
+}
+
+/**
+ * A leaf ear on side `sx` (the Dusk Elf's long one, the Erfanthan's small point; FS-4X983 R38): a
+ * flat lobe `thick` across, rounded at the root, widest (`width`) at `peak` of its `length`, then
+ * tapering to a point, `pinch` > 1 the sharper; `curl` bends the tip back. Set at today's ear root
+ * and turned back by `pitch`, out by `splay` and round the head by `turn`. Lengths in H.
+ */
+function leafEar(rig, mat, sx, { length, width, thick, peak, pinch, curl, pitch, splay, turn }) {
+  const H = rig.H;
+  const [, hy, hz] = J(rig, "head");
+  const g = new THREE.SphereGeometry(1, 14, 16);
+  const p = g.attributes.position;
+  // the root sits below the widest point, so the ear stands up from today's ear root
+  const root = peak * 0.8;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    const t = (p.getY(i) + 1) / 2;
+    const c = Math.max(1e-4, Math.hypot(x, z));
+    const prof = t < peak ? Math.sqrt(Math.max(0, 1 - ((peak - t) / peak) ** 2)) : ((1 - t) / (1 - peak)) ** pinch;
+    const across = Math.min(1, c * 3);
+    p.setXYZ(i, (x / c) * thick * (0.45 + 0.55 * prof) * H * across, (t - root) * length * H, ((z / c) * width * prof * across - curl * t * t) * H);
+  }
+  g.computeVertexNormals();
+  attach(rig, "head", g, mat, [sx * 0.9 * rig.p.headR, hy + 0.047, hz - 0.006], { rx: pitch, ry: -sx * turn, rz: -sx * splay, order: "XZY" });
+}
+
+/**
+ * The orc's two lower tusks (FS-4X983 S4, R38): cones up from the jaw over the lower lip, `x` off
+ * the centre, `len` long and `r` at the root, splayed out by `splay` and tipped forward by
+ * `tilt`, in `mat` (their own baked colour, outside the recolour mask: R9).
+ */
+function tusks(rig, { mat, len, r, x, splay, tilt }) {
+  const H = rig.H;
+  const [, hy, hz] = J(rig, "head");
+  for (const [, sx] of sides) {
+    const dir = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(tilt, 0, -sx * splay));
+    const base = [sx * x, hy + 0.017, hz + 0.058];
+    const centre = base.map((v, k) => v + ([dir.x, dir.y, dir.z][k] * len) / 2);
+    attach(rig, "head", new THREE.ConeGeometry(r * H, len * H, 7), mat, centre, { rx: tilt, rz: -sx * splay });
   }
 }
 
