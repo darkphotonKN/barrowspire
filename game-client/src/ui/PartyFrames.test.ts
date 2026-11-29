@@ -280,8 +280,9 @@ describe("PartyFrames", () => {
     store.getState().apply(update([member(ME, "Me", "mercenary"), member("wren", "Wren", "mage")]));
     expect(busts).toEqual([
       [
-        { texture: "art:char_mercenary_base_m", frame: "char_mercenary_base_m/idle/1/0" },
-        { texture: "art:head_mercenary_base_m_human_tied", frame: "head_mercenary_base_m_human_tied/idle/1/0" },
+        // each layer with its own tones, drawn recoloured into the bust's texture (FS-4X983 §C)
+        { texture: "art:char_mercenary_base_m", frame: "char_mercenary_base_m/idle/1/0", recolour: expect.objectContaining({ skin: expect.any(Array) }) },
+        { texture: "art:head_mercenary_base_m_human_tied", frame: "head_mercenary_base_m_human_tied/idle/1/0", recolour: expect.objectContaining({ hair: expect.any(Array) }) },
       ],
       [{ texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" }],
     ]);

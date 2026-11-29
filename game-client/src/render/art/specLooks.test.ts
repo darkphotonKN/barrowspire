@@ -323,7 +323,7 @@ describe("SpecLooks: layered figures (FS-4X983 §D)", () => {
         wear: (_id, anim) => void (body!.anim = anim),
       },
     );
-    expect(looks.look({ class: "mercenary" })).toEqual({
+    expect(looks.look({ class: "mercenary" })).toMatchObject({
       sheet: "char_mercenary_base_m",
       head: "head_mercenary_base_m_human_tied",
     });

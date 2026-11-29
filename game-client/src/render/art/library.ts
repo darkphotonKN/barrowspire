@@ -55,6 +55,13 @@ export type ResolvedFrame =
 
 export const atlasTextureKey = (atlas: string) => `art:${atlas}`;
 
+/**
+ * The texture key of an atlas page's recolour mask twin (FS-4X983 R9, R18): a single-channel texture
+ * on the GPU (`recolourNode.ts`), loaded and freed with its page. Not under `art:`, as it is no page
+ * a sheet sits on.
+ */
+export const maskTextureKey = (atlas: string) => `mask:${atlas}`;
+
 export const frameName = (
   sheet: string,
   animation: string,

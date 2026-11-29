@@ -16,6 +16,7 @@ import {
   animationName,
   atlasTextureKey,
   frameName,
+  maskTextureKey,
   type ArtLogger,
   type FrameQuery,
 } from "./library";
@@ -31,6 +32,7 @@ import { palette } from "@/utils/canvasPalette";
 import { evictGroups, evictOutside } from "./evict";
 import { LOAD_PACE, paceLoad, type Curtain, type PaceClock } from "./loadPace";
 import { atlasGroup, sceneAtlases, type SceneGroups } from "./sceneArt";
+import { drawsRecolour, type RecolourScene } from "./recolour";
 
 export const MANIFEST_KEY = "art:manifest";
 export const DEFAULT_ART_URL = "/art/";
@@ -124,15 +126,12 @@ export function preloadArt(
   const queueAtlases = (data: unknown) => {
     const result = validateManifest(data);
     if (!result.ok) return; // registerArt reports it with the scene's logger
-    const { atlases } = result.manifest;
-    for (const key of sceneAtlases(result.manifest, groups))
-      if (!scene.textures.exists(atlasTextureKey(key))) {
-        scene.load.image(
-          atlasTextureKey(key),
-          `${baseUrl}${atlases[key].image}`,
-        );
-        queued++;
-      }
+    for (const atlas of sceneAtlases(result.manifest, groups))
+      for (const file of atlasFiles(scene, result.manifest, atlas))
+        if (!scene.textures.exists(file.key)) {
+          scene.load.image(file.key, `${baseUrl}${file.image}`);
+          queued++;
+        }
   };
 
   if (scene.cache.json.exists(MANIFEST_KEY)) {
@@ -191,6 +190,17 @@ export function preloadArt(
     if (options.fadeIn) cameraCurtain(scene).fadeIn(LOAD_PACE.worldFade);
   };
   scene.load.once("complete", loaded);
+}
+
+/**
+ * The files of an atlas page: its colour page and, where the recolour draws (`drawsRecolour`: WebGL,
+ * its nodes registered), its mask twin, so the two load in the same load and group (FS-4X983 R18).
+ * On the Canvas renderer no mask is fetched: figures draw at their baked tones.
+ */
+function atlasFiles(scene: RecolourScene, manifest: ArtManifest, atlas: string): { key: string; image: string }[] {
+  const page = manifest.atlases[atlas];
+  const colour = { key: atlasTextureKey(atlas), image: page.image };
+  return page.mask && drawsRecolour(scene) ? [colour, { key: maskTextureKey(atlas), image: page.mask.image }] : [colour];
 }
 
 /** Phaser 4.2.1's `Phaser.Scenes.LOADING` (`scene/const.js`), kept here so this module stays type-only on Phaser. */
@@ -429,6 +439,9 @@ export function onDemandArt(
     if (!manifest) return void (entry.state = "failed");
     const pages = Object.keys(manifest.atlases).filter((atlas) => atlasGroup(atlas) === group);
     const absent = () => pages.filter((atlas) => !scene.textures.exists(atlasTextureKey(atlas)));
+    // the pages' files, their masks with them (FS-4X983 R18); a mask that fails leaves its figures as baked
+    const absentFiles = () =>
+      pages.flatMap((atlas) => atlasFiles(scene, manifest, atlas)).filter((file) => !scene.textures.exists(file.key));
 
     const settle = () => {
       if (!entry.wanted) {
@@ -452,14 +465,13 @@ export function onDemandArt(
       entry.landed();
     };
 
-    const toFetch = absent();
+    const toFetch = absentFiles();
     if (toFetch.length === 0) return settle();
 
     const files: LoaderFile[] = [];
     const collect = (_k: string, _t: string, _l: unknown, file: LoaderFile) => void files.push(file);
     scene.load.on("addfile", collect);
-    for (const atlas of toFetch)
-      scene.load.image(atlasTextureKey(atlas), `${baseUrl}${manifest.atlases[atlas].image}`);
+    for (const file of toFetch) scene.load.image(file.key, `${baseUrl}${file.image}`);
     scene.load.off("addfile", collect);
 
     const cancelEnd = onSceneEnd(scene, (end) => {

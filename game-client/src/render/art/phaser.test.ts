@@ -2,7 +2,9 @@ import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import type Phaser from "phaser";
 import { onDemandArt, registerArt, preloadArt, MANIFEST_KEY, type ArtScene } from "./phaser";
 import { artLoaderStandin } from "./artLoader.standin";
-import { PLACEHOLDER_TEXTURE, atlasTextureKey } from "./library";
+import { PLACEHOLDER_TEXTURE, atlasTextureKey, maskTextureKey } from "./library";
+import { MASK_ENCODING } from "./manifest";
+import { RECOLOUR_SUBMITTER } from "./recolour";
 import { RESIDENT_ART, SCENE_ART } from "./sceneArt";
 
 const manifest = {
@@ -214,6 +216,33 @@ describe("preloadArt", () => {
       });
       preloadArt(scene, SCENE_ART.BarrowspireScene);
       expect(images.sort()).toEqual(pages("props-1", "creatures-0", "creatures-1", "boss-1"));
+    });
+
+    describe("a page's recolour mask twin (FS-4X983 R18)", () => {
+      const masked = {
+        ...scoped,
+        masks: MASK_ENCODING,
+        atlases: { ...scoped.atlases, "folk-0": { ...page("folk-0.png"), mask: { image: "folk-0_mask.png", sha256: "c".repeat(64) } } },
+      };
+      /** A scene on a renderer the recolour draws on (WebGL, its nodes registered), or on Canvas. */
+      const on = (webgl: boolean) => {
+        const loading = loadingScene({ cachedManifest: false, textures: [], manifest: masked });
+        const renderNodes = { hasNode: (name: string) => webgl && name === RECOLOUR_SUBMITTER };
+        Object.assign(loading.scene, { sys: { renderer: { renderNodes } } });
+        return loading;
+      };
+
+      it("should queue a masked page's mask with it, in the same scene's load, where the recolour draws", () => {
+        const { scene, images } = on(true);
+        preloadArt(scene, SCENE_ART.HubScene);
+        expect(images.sort()).toEqual([...pages("props-0", "props-1", "folk-0"), maskTextureKey("folk-0")].sort());
+      });
+
+      it("should queue no mask on the Canvas renderer, where figures draw at their baked tones", () => {
+        const { scene, images } = on(false);
+        preloadArt(scene, SCENE_ART.HubScene);
+        expect(images.sort()).toEqual(pages("props-0", "props-1", "folk-0"));
+      });
     });
 
     it("should queue nothing for a scene whose set is loaded", () => {

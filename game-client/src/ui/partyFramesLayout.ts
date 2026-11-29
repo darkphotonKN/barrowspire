@@ -15,6 +15,7 @@ import { characterTitle } from "@/data/specializations";
 import type { PlayerState } from "@/types/gameState";
 import { figureLayers, wireChoices, type WireFigure } from "@/render/art/animationSelect";
 import type { FrameQuery } from "@/render/art/library";
+import { figureRecolour, type FigureRecolour } from "@/render/art/recolour";
 import { directionIndex } from "@/render/art/manifest";
 import type { Rect } from "./partyPanelLayout";
 import {
@@ -232,16 +233,19 @@ export function travelButton(
 export interface PartyBustFrame extends Required<FrameQuery> {
   sheet: string;
   head?: string;
+  /** A layered figure's skin and hair, each layer's (FS-4X983 §C): the bust draws them recoloured. */
+  recolour?: FigureRecolour;
 }
 
 export function partyBustFrame(
   who: { class: string } & WireFigure,
   baked?: (sheet: string) => boolean,
 ): PartyBustFrame {
-  const { body, head } = figureLayers({ class: who.class, ...wireChoices(who) }, baked);
+  const layers = figureLayers({ class: who.class, ...wireChoices(who) }, baked);
+  const { body, head } = layers;
   return {
     sheet: body,
-    ...(head ? { head } : {}),
+    ...(head ? { head, recolour: figureRecolour(layers) } : {}),
     animation: "idle",
     direction: directionIndex(BUST_FACING),
     index: 0,

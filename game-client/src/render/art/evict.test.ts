@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
 import { RESIDENT_ART_PAGES, artLoaderStandin, shippedManifest } from "./artLoader.standin";
 import { evictGroups } from "./evict";
-import { atlasTextureKey } from "./library";
+import { atlasTextureKey, maskTextureKey } from "./library";
 import { onDemandArt, preloadArt, registerArt, type ArtScene } from "./phaser";
 import { RESIDENT_ART, SCENE_ART, fieldArt, type SceneGroups } from "./sceneArt";
 
@@ -152,6 +152,24 @@ describe("eviction once the next scene has loaded (FS-C4JWH §C, ADR-0059)", () 
     expect(art.textures.removed).toEqual([]);
     const seen = enter(art, fieldArt("forlorn_forest"));
     expect(seen.textures).toEqual(artKeys([...resident, ...pages("fodder-0", "fodder-1")]));
+  });
+
+  it("should free a page's recolour mask with it, and leave no mask past its page (FS-4X983 R18)", () => {
+    const masked = structuredClone(manifest);
+    masked.atlases["folk-0"].mask = { image: "folk-0_mask.png", sha256: "c".repeat(64) };
+    const art = artLoaderStandin({
+      manifest: masked,
+      cachedManifest: true,
+      textures: [...resident, maskTextureKey("mercenary-1"), ...pages("folk-0"), maskTextureKey("folk-0")],
+    });
+    registerArt(art.scene as unknown as ArtScene, SCENE_ART.HubScene, { warn: vi.fn() });
+
+    const seen = enter(art, RESIDENT_ART);
+
+    expect(seen.textures).toEqual(artKeys(resident));
+    expect(art.textures.exists(maskTextureKey("folk-0"))).toBe(false);
+    // a resident page's mask stays with its page
+    expect(art.textures.exists(maskTextureKey("mercenary-1"))).toBe(true);
   });
 
   it("should evict nothing, and throw nothing, when the manifest never loaded", () => {

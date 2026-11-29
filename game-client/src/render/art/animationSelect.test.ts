@@ -520,6 +520,8 @@ describe("figureLayers", () => {
     ["a dusk elf", { class: "mercenary", race: "dusk_elf", gender: "male", appearance: { hairstyle: 2 } }, [], merc],
     ["an erfanthan", { class: "mercenary", race: "erfanthan", gender: "male" }, [], merc],
     ["an unknown race", { class: "mercenary", race: "gnome", gender: "male" }, [], merc],
+    // the slugs are the one per-race table's (R16): a race's own head once baked
+    ["an orc, his head baked", { class: "mercenary", race: "orc", gender: "male" }, ["head_mercenary_base_m_orc_scalp_lock"], `${MERC_BODY} + head_mercenary_base_m_orc_scalp_lock`],
     ["an unknown gender", { class: "mercenary", gender: "other" }, [], merc],
     // a look with no layered bake draws its whole figure (R44)
     ["a female mercenary", { class: "mercenary", gender: "female" }, [], "char_mercenary_base"],
@@ -559,6 +561,12 @@ describe("figureLayers", () => {
     ["an erfanthan man's", { class: "mage", race: "erfanthan", gender: "male", appearance: { skinShade: 2 } }, { race: "erfanthan", gender: "male", appearance: { hairstyle: 0, hairColour: 0, skinShade: 2 } }],
   ])("should key the recolour for %s", (_case, who, recolour) => {
     expect(figureLayers(who, baked()).recolour).toEqual(recolour);
+  });
+
+  it("should name the race a head was baked for: the figure's own, or Human's under the stand-in", () => {
+    const orc = { class: "mercenary", race: "orc", gender: "male" };
+    expect(figureLayers(orc, baked("head_mercenary_base_m_orc_scalp_lock")).headRace).toBe("orc");
+    expect(figureLayers(orc, baked()).headRace).toBe("human");
   });
 
   it("should read a state entry's snake_case choices, absent staying absent", () => {

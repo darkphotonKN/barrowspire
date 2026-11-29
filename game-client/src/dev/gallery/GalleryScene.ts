@@ -10,6 +10,7 @@
 import * as Phaser from "phaser";
 import { BARROW_HEX } from "@/utils/theme";
 import { addHeadSprite, preloadArt, registerArt } from "@/render/art/phaser";
+import { installRecolour } from "@/render/art/recolourNode";
 import { RESIDENT_ART } from "@/render/art/sceneArt";
 import { CharacterAnimator, figureLook, type CharacterLook } from "@/render/art/character";
 import { directionIndex } from "@/render/art/manifest";
@@ -74,6 +75,8 @@ export class GalleryScene extends Phaser.Scene {
   }
 
   preload(): void {
+    // its own game: the recolour installed before any art is queued, so the masks come with it
+    installRecolour(this.game);
     // the mage and its effects: resident art (FS-C4JWH §A R3); and the creatures a tell stands over
     preloadArt(this, [...RESIDENT_ART, ...GALLERY_ART]);
   }

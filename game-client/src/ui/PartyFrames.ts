@@ -273,10 +273,14 @@ export class PartyFrames {
       const art = this.deps.art;
       const at = partyBustFrame(row, (sheet) => art.has(sheet));
       const layers: Portrait[] = [];
-      for (const sheet of [at.sheet, ...(at.head ? [at.head] : [])]) {
+      const sheets = [
+        { sheet: at.sheet, recolour: at.recolour?.body },
+        ...(at.head ? [{ sheet: at.head, recolour: at.recolour?.head }] : []),
+      ];
+      for (const { sheet, recolour } of sheets) {
         const frame = art.resolve(sheet, at);
         if (frame.placeholder) return;
-        layers.push({ texture: frame.texture, frame: frame.frame });
+        layers.push({ texture: frame.texture, frame: frame.frame, ...(recolour ? { recolour } : {}) });
       }
       const cut = drawBust(
         this.scene,

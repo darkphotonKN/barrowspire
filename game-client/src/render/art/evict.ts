@@ -20,7 +20,7 @@
  * draw class sheets, which are resident.
  */
 
-import { animationName, atlasTextureKey } from "./library";
+import { animationName, atlasTextureKey, maskTextureKey } from "./library";
 import { animationAtlas, type ArtManifest } from "./manifest";
 import { SCENE_SCOPED_GROUPS, atlasGroup, type SceneGroups } from "./sceneArt";
 
@@ -55,19 +55,23 @@ export function evictGroups(
   return evictWhere(scene, manifest, (group) => groups.includes(group));
 }
 
-/** Evicts each page that is a texture and whose group `evicts`: its animations, then the page. */
+/**
+ * Evicts each page that is a texture and whose group `evicts`: its animations, then the page. A
+ * page's recolour mask goes with it (FS-4X983 R18), and a mask whose page never landed goes too.
+ */
 function evictWhere(
   scene: EvictingScene,
   manifest: ArtManifest,
   evicts: (group: string) => boolean,
 ): string[] {
-  const evicted = Object.keys(manifest.atlases).filter(
-    (atlas) => evicts(atlasGroup(atlas)) && scene.textures.exists(atlasTextureKey(atlas)),
-  );
+  const evicting = Object.keys(manifest.atlases).filter((atlas) => evicts(atlasGroup(atlas)));
+  const evicted = evicting.filter((atlas) => scene.textures.exists(atlasTextureKey(atlas)));
   for (const atlas of evicted) {
     for (const key of animationsOn(manifest, atlas)) scene.anims.remove(key);
     scene.textures.remove(atlasTextureKey(atlas));
   }
+  for (const atlas of evicting)
+    if (scene.textures.exists(maskTextureKey(atlas))) scene.textures.remove(maskTextureKey(atlas));
   return evicted;
 }
 

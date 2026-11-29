@@ -30,6 +30,7 @@ import {
   type AnimationChoice,
   type CharacterAnimation,
 } from "./animationSelect";
+import { figureRecolour, paintRecolour, type FigureRecolour, type RecolourSprite } from "./recolour";
 
 /**
  * A clip's manifest animation name under a palette variant (`death_b`): the plain clip with none.
@@ -55,6 +56,8 @@ export interface CharacterLook {
   variant?: string;
   /** A layered player figure's head layer, drawn over `sheet`, its body sheet (FS-4X983 R19). */
   head?: string;
+  /** A layered figure's skin and hair, by mask in the draw (FS-4X983 §C): each layer's tones. */
+  recolour?: FigureRecolour;
 }
 
 /**
@@ -62,8 +65,8 @@ export interface CharacterLook {
  * the one resolution rule.
  */
 export function figureLook(art: Pick<ArtLibrary, "has">, who: FigureWho): CharacterLook {
-  const { body, head } = figureLayers(who, (sheet) => art.has(sheet));
-  return head ? { sheet: body, head } : { sheet: body };
+  const layers = figureLayers(who, (sheet) => art.has(sheet));
+  return layers.head ? { sheet: layers.body, head: layers.head, recolour: figureRecolour(layers) } : { sheet: layers.body };
 }
 
 /** The slice of a Phaser sprite {@link CharacterAnimator} drives. */
@@ -304,6 +307,8 @@ export class CharacterAnimator {
   readonly head?: string;
 
   private readonly variant?: string;
+  /** The layers' tones (FS-4X983 §C), set on each sprite as it is dressed; none on a whole figure. */
+  private readonly recolour?: FigureRecolour;
   /** The clip chosen at the last {@link step}: what a re-dress carries on ({@link redress}). */
   private chosen?: AnimationChoice;
 
@@ -316,6 +321,7 @@ export class CharacterAnimator {
     const look = typeof who === "object" ? who : { sheet: characterSheet(who) };
     this.sheet = look.sheet;
     this.variant = look.variant;
+    this.recolour = look.recolour;
     this.head = look.head && art.sheet(look.head)?.animations.idle ? look.head : undefined;
     const attack = art.sheet(this.sheet)?.animations.attack;
     this.baked = this.carries("idle");
@@ -430,6 +436,7 @@ export class CharacterAnimator {
     else sprite.setTexture(frame.texture, frame.frame);
     sprite.setOrigin(frame.anchor.x, frame.anchor.y);
     sprite.setScale(size * this.artScale);
+    paintRecolour(sprite as RecolourSprite, this.recolour?.body);
     if (head) this.follow(sprite as LayerBody, head);
   }
 
@@ -451,14 +458,15 @@ export class CharacterAnimator {
   /**
    * The head layer onto the body's frame and the body's display state (FS-4X983 R19, R20): the same
    * clip, facing and frame on the head's own sheet, the same place, depth, origin, scale, turn, flip,
-   * alpha, visibility and tint. `show` calls it; a scene that changes the body after `show` (the run's
-   * tumble, a lift, a hit's flash) calls it again once everything has (its post-update). Off a
+   * alpha, visibility and tint, and the head's own skin and hair tones (FS-4X983 §C). `show` calls
+   * it; a scene that changes the body after `show` (the run's tumble, a lift, a hit's flash) calls it again once everything has (its post-update). Off a
    * layered look, or a frame the head has none of, the head is hidden.
    */
   follow(body: LayerBody, head: HeadSprite): void {
     const frame = this.head ? this.headFrame(body) : undefined;
     if (!frame) return void head.setVisible(false);
     head.setTexture(frame.texture, frame.frame);
+    paintRecolour(head as RecolourSprite, this.recolour?.head);
     head.setPosition(body.x, body.y);
     head.setDepth(body.depth);
     head.setOrigin(body.originX, body.originY);

@@ -12,6 +12,7 @@ import { facingFrom, type Facing8 } from "@/render/iso/facing";
 import { specializationOf } from "@/data/specializations";
 import { classDefaults, type Appearance, type Gender } from "@/data/classDefaults";
 import { directionIndex } from "./manifest";
+import { RACE_APPEARANCE, RACE_IDS, type RaceId } from "@/data/raceAppearance";
 
 /** The clips every character and creature sheet carries (FS-2325V §E.2). */
 export const CHARACTER_ANIMATIONS = ["idle", "walk", "attack", "death"] as const;
@@ -197,43 +198,13 @@ export function characterSheet(
   return look && baked(look) ? look : `char_${stem}_base`;
 }
 
-/** FS-KHVYR's race ids, as the wire and the character read carry them. */
-export const RACES = ["human", "orc", "dusk_elf", "erfanthan"] as const;
-export type RaceId = (typeof RACES)[number];
-
-const isRace = (race: unknown): race is RaceId => RACES.includes(race as RaceId);
+const isRace = (race: unknown): race is RaceId => RACE_IDS.includes(race as RaceId);
 const isGender = (gender: unknown): gender is Gender => gender === "male" || gender === "female";
 
-/**
- * What the resolver knows of one race's picks (FS-4X983 R39, R40): how many of each it offers, its
- * default per gender (the stand-in head's, R27), and the slug each hairstyle's head layer is named by
- * (R11), in the wire's index order.
- */
-interface RaceLooks {
-  counts: Appearance;
-  defaults: Record<Gender, Appearance>;
-  /**
-   * Only Human's, fixed by FS-KHVYR's backfill and kept by the pick (R39). The other races' slugs
-   * come with I-4X983-5's per-race table (R16), which replaces this; until then their heads are
-   * not baked, and a figure of theirs draws Human's default head.
-   */
-  slugs?: readonly string[];
-}
-
-const looks = (hairstyle: number, hairColour: number, skinShade: number): Appearance => ({
-  hairstyle,
-  hairColour,
-  skinShade,
-});
-
-/** R39's three hairstyles, four hair colours and three skin shades per race. */
-const PICKS = looks(3, 4, 3);
-
-const RACE_LOOKS: Record<RaceId, RaceLooks> = {
-  human: { counts: PICKS, defaults: { male: looks(1, 2, 1), female: looks(2, 2, 1) }, slugs: ["cropped", "tied", "long"] },
-  orc: { counts: PICKS, defaults: { male: looks(0, 0, 1), female: looks(1, 0, 1) } },
-  dusk_elf: { counts: PICKS, defaults: { male: looks(0, 0, 1), female: looks(0, 0, 1) } },
-  erfanthan: { counts: PICKS, defaults: { male: looks(0, 0, 1), female: looks(1, 0, 1) } },
+/** How many of each pick `race` offers (FS-4X983 R39), from the one per-race table (R16). */
+const counts = (race: RaceId): Appearance => {
+  const r = RACE_APPEARANCE[race];
+  return { hairstyle: r.hairstyles.length, hairColour: r.hairColours.length, skinShade: r.skinShades.length };
 };
 
 /**
@@ -267,6 +238,11 @@ export interface FigureLayers {
    */
   body: string;
   head?: string;
+  /**
+   * The race `head` was baked for: the figure's own, or Human's when the stand-in falls back to it
+   * (R27). Its baked tones are the recolour's base (R10, `headBaseTones`).
+   */
+  headRace?: RaceId;
   /** The race, gender and appearance resolved by R22's fallbacks: the recolour's keys. */
   recolour: { race: RaceId; gender: Gender; appearance: Appearance };
 }
@@ -282,8 +258,8 @@ export interface FigureLayers {
  *
  * The look is the spec's once `baked` says its sheets are in (FS-1J1CB R16, R21), else the base. A
  * look is layered when its body sheet and a head for it are in: the player's own head, else the
- * race's default (the stand-in, R27), else Human's default (no race's head is baked yet but Human's;
- * the figure then draws as today). Otherwise it is the look's whole-figure sheet, as today (R44).
+ * race's default (the stand-in, R27), else Human's default (a look whose race heads are not baked
+ * yet), recoloured to the figure's own tones either way. Otherwise it is the look's whole-figure sheet, as today (R44).
  * `baked` omitted: nothing is, so the class's base whole-figure sheet.
  */
 export function figureLayers(who: FigureWho, baked: (sheet: string) => boolean = () => false): FigureLayers {
@@ -299,7 +275,7 @@ export function figureLayers(who: FigureWho, baked: (sheet: string) => boolean =
     const g = gender === "male" ? "m" : "f";
     const body = `char_${stem}_${look}_${g}`;
     const head = baked(body) ? headLayer(`${stem}_${look}_${g}`, race, gender, appearance.hairstyle, baked) : undefined;
-    if (head) return { body, head, recolour };
+    if (head) return { body, head: head.sheet, headRace: head.race, recolour };
     const whole = `char_${stem}_${look}`;
     if (look === "base" || baked(whole)) return { body: whole, recolour };
   }
@@ -312,32 +288,39 @@ export function figureLayers(who: FigureWho, baked: (sheet: string) => boolean =
  * the race's default.
  */
 function resolvePicks(race: RaceId, gender: Gender, given: Partial<Appearance> | undefined, absent?: Appearance): Appearance {
-  const { counts, defaults } = RACE_LOOKS[race];
+  const { defaults } = RACE_APPEARANCE[race];
+  const range = counts(race);
   const pick = (key: keyof Appearance): number => {
     const v = given?.[key];
     if (v === undefined || v === null) return (absent ?? defaults[gender])[key];
-    return Number.isInteger(v) && v >= 0 && v < counts[key] ? v : defaults[gender][key];
+    return Number.isInteger(v) && v >= 0 && v < range[key] ? v : defaults[gender][key];
   };
   return { hairstyle: pick("hairstyle"), hairColour: pick("hairColour"), skinShade: pick("skinShade") };
 }
 
 /**
- * The head layer drawn over body look `look` (`<stem>_<look>_<m|f>`): the player's hairstyle for their
- * race, else their race's default, else Human's default, the first `baked`. A gear look's head has no
- * hairstyle (R4).
+ * The head layer drawn over body look `look` (`<stem>_<look>_<m|f>`), and the race it was baked for:
+ * the player's hairstyle for their race, else their race's default, else Human's default, the first
+ * `baked`. A gear look's head has no hairstyle (R4). Hairstyle slugs are the per-race table's (R11, R16).
  */
-function headLayer(look: string, race: RaceId, gender: Gender, hairstyle: number, baked: (sheet: string) => boolean): string | undefined {
+function headLayer(
+  look: string,
+  race: RaceId,
+  gender: Gender,
+  hairstyle: number,
+  baked: (sheet: string) => boolean,
+): { sheet: string; race: RaceId } | undefined {
   const gear = GEAR_LOOKS.has(look);
-  const named = (r: RaceId, style: number): string | undefined => {
-    if (gear) return `head_${look}_${r}`;
-    const slug = RACE_LOOKS[r].slugs?.[style];
-    return slug === undefined ? undefined : `head_${look}_${r}_${slug}`;
+  const named = (r: RaceId, style: number) => {
+    const slug = RACE_APPEARANCE[r].hairstyles[style];
+    const sheet = gear ? `head_${look}_${r}` : slug === undefined ? undefined : `head_${look}_${r}_${slug}`;
+    return sheet === undefined ? undefined : { sheet, race: r };
   };
   return [
     named(race, hairstyle),
-    named(race, RACE_LOOKS[race].defaults[gender].hairstyle),
-    named("human", RACE_LOOKS.human.defaults[gender].hairstyle),
-  ].find((sheet): sheet is string => sheet !== undefined && baked(sheet));
+    named(race, RACE_APPEARANCE[race].defaults[gender].hairstyle),
+    named("human", RACE_APPEARANCE.human.defaults[gender].hairstyle),
+  ].find((head) => head !== undefined && baked(head.sheet));
 }
 
 /** A player's race, gender and appearance as a state entry carries them (FS-KHVYR's wire: snake_case). */

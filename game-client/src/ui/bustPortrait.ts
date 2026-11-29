@@ -11,12 +11,19 @@
 import type Phaser from "phaser";
 import { palette } from "@/utils/canvasPalette";
 import { maskInView } from "@/render/viewport/mask";
+import { maskTextureKey } from "@/render/art/library";
+import { recolourPixels, type LayerRecolour } from "@/render/art/recolour";
 import { bustCrop, bustSize, type Bounds } from "./bust";
 
 /** The frame to cut a bust from. */
 export interface Portrait {
   texture: string;
   frame: string | number;
+  /**
+   * A figure layer's skin and hair (FS-4X983 §C): a {@link figureBust} draws the layer recoloured by
+   * its page's mask, where the mask is in (the WebGL renderer's); without one, as baked.
+   */
+  recolour?: LayerRecolour;
 }
 
 /** The scene slice a bust draws with; without textures there is nothing to cut. */
@@ -169,7 +176,7 @@ let ownedBusts = 0;
 const WHOLE = "__BASE";
 
 /** The slice of Phaser's texture manager a figure bust draws its own texture through. */
-type BustTextures = Pick<Phaser.Textures.TextureManager, "getFrame" | "addCanvas" | "remove">;
+type BustTextures = Pick<Phaser.Textures.TextureManager, "getFrame" | "addCanvas" | "remove" | "exists" | "get">;
 
 /**
  * A player's bust (FS-4X983 R33): `layers` (the body's frame, then the head's, each the same frame
@@ -193,9 +200,12 @@ export function figureBust(
   canvas.height = frames[0]!.realHeight;
   const ctx = canvas.getContext("2d");
   if (!ctx) return undefined;
-  // each cut back at its trim offset in the whole frame, the head over the body (R19)
-  for (const f of frames as Phaser.Textures.Frame[])
-    ctx.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, f.cutWidth, f.cutHeight, f.x, f.y, f.cutWidth, f.cutHeight);
+  // each cut back at its trim offset in the whole frame, the head over the body (R19), recoloured
+  ;(frames as Phaser.Textures.Frame[]).forEach((f, i) => {
+    const cut = recolouredCut(textures, layers[i], f) ?? (f.source.image as CanvasImageSource);
+    const [sx, sy] = cut === f.source.image ? [f.cutX, f.cutY] : [0, 0];
+    ctx.drawImage(cut, sx, sy, f.cutWidth, f.cutHeight, f.x, f.y, f.cutWidth, f.cutHeight);
+  });
   const key = `bust:figure:${++ownedBusts}`;
   textures.addCanvas(key, canvas);
   const bust = maskedBust(scene, { texture: key, frame: WHOLE }, mx, my, r);
@@ -204,6 +214,36 @@ export function figureBust(
     return undefined;
   }
   return { ...bust, texture: key };
+}
+
+/**
+ * A layer's cut recoloured on the CPU by its page's mask, the shader's rule (`recolourPixels`), on a
+ * canvas of the cut's size; none without a recolour or a mask in, and the cut is drawn as baked.
+ * The mask twin is laid out frame for frame like its page, so the same rect cuts both.
+ */
+function recolouredCut(
+  textures: BustTextures,
+  layer: Portrait,
+  f: Phaser.Textures.Frame,
+): HTMLCanvasElement | undefined {
+  const maskKey = maskTextureKey(layer.texture.replace(/^art:/, ""));
+  const mask = layer.recolour && textures.exists(maskKey) ? textures.get(maskKey).source[0]?.image : undefined;
+  if (!layer.recolour || !mask) return undefined;
+  const [w, h] = [f.cutWidth, f.cutHeight];
+  const read = (image: CanvasImageSource) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g?.drawImage(image, f.cutX, f.cutY, w, h, 0, 0, w, h);
+    return { c, g, data: g?.getImageData(0, 0, w, h) };
+  };
+  const colour = read(f.source.image as CanvasImageSource);
+  const twin = read(mask as CanvasImageSource);
+  if (!colour.g || !colour.data || !twin.data) return undefined;
+  recolourPixels(colour.data.data, twin.data.data, layer.recolour);
+  colour.g.putImageData(colour.data, 0, 0);
+  return colour.c;
 }
 
 /** A bust taken down: its image, its mask and, for a {@link figureBust}, its own texture. */

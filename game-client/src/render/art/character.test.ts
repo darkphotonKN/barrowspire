@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CharacterAnimator, CharacterMotion, variantClip, type AnimatedSprite } from "./character";
+import { CharacterAnimator, CharacterMotion, figureLook, variantClip, type AnimatedSprite } from "./character";
+import { RECOLOUR_SUBMITTER, type RecolourSprite } from "./recolour";
 import { ArtLibrary, PLACEHOLDER_TEXTURE } from "./library";
 import { CHARGE_MS } from "@/render/effects/charge";
 import type { ArtAnimation, ArtManifest } from "./manifest";
@@ -1226,5 +1227,58 @@ describe("CharacterAnimator: a layered figure (FS-4X983 §D)", () => {
     // and back to a whole figure: the head goes with its layer
     next.wearing({ sheet: "char_mercenary_base" }).redress(body, 1, head);
     expect(head.visible).toBe(false);
+  });
+
+  describe("recoloured by mask (FS-4X983 §C R14)", () => {
+    /** A layer that records the render node roles set on it, as Phaser 4's `RenderNodes` component keeps them. */
+    const recolourable = () => {
+      const layer = fakeLayer() as ReturnType<typeof fakeLayer> & {
+        roles: Record<string, string>;
+        renderNodeData: Record<string, unknown>;
+        setRenderNodeRole: NonNullable<RecolourSprite["setRenderNodeRole"]>;
+      };
+      layer.roles = {};
+      layer.renderNodeData = {};
+      layer.setRenderNodeRole = (key, node, data) => {
+        if (node === null) delete layer.roles[key];
+        else {
+          layer.roles[key] = node;
+          layer.renderNodeData[node] = data ?? {};
+        }
+      };
+      return layer;
+    };
+    const tones = (layer: { renderNodeData: Record<string, unknown> }) =>
+      (layer.renderNodeData[RECOLOUR_SUBMITTER] as { recolour: unknown }).recolour;
+
+    it("should draw two appearances on one layer from the same page, each with its own tones, and no copy", () => {
+      const art = layeredArt();
+      const textures = new Set<string>();
+      const dressed = [0, 2].map((skinShade) => {
+        const body = recolourable();
+        const head = recolourable();
+        const look = figureLook(art, { class: "mercenary", appearance: { skinShade } });
+        new CharacterAnimator(art, look, "s").dress(body, 1, head);
+        textures.add(body.texture).add(head.texture);
+        return { body, head };
+      });
+      // one colour page per layer, so one mask per layer: the shader samples both at the frame's UV
+      expect(dressed[0].body.texture).toBe(dressed[1].body.texture);
+      expect(dressed[0].head.texture).toBe(dressed[1].head.texture);
+      expect(textures.size).toBe(2);
+      for (const { body, head } of dressed) expect([body.roles.Submitter, head.roles.Submitter]).toEqual([RECOLOUR_SUBMITTER, RECOLOUR_SUBMITTER]);
+      expect(tones(dressed[0].body)).not.toEqual(tones(dressed[1].body));
+      expect(tones(dressed[0].head)).not.toEqual(tones(dressed[1].head));
+    });
+
+    it("should draw a whole figure as baked, its recolour taken off on a re-dress", () => {
+      const art = layeredArt();
+      const { body, head } = { body: recolourable(), head: recolourable() };
+      const layered = new CharacterAnimator(art, figureLook(art, { class: "mercenary" }));
+      layered.dress(body, 1, head);
+      expect(body.roles.Submitter).toBe(RECOLOUR_SUBMITTER);
+      layered.wearing({ sheet: "char_mercenary_base" }).redress(body, 1, head);
+      expect(body.roles).toEqual({});
+    });
   });
 });
