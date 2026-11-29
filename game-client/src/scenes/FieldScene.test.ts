@@ -3226,7 +3226,11 @@ describe("FieldScene the nameplates' title line (FS-E1ZDG §K.41)", () => {
     const { ArtLibrary } = await import("@/render/art/library");
     const field = new FieldScene() as unknown as FieldUnderTest & { art: unknown };
     const texts: string[] = [];
-    const any: unknown = new Proxy(() => any, { get: () => any, apply: () => any });
+    // any call answers anything, an index (a layered figure's head put over its body) reading as 0
+    const any: unknown = new Proxy(() => any, {
+      get: (_, prop) => (prop === Symbol.toPrimitive ? () => 0 : any),
+      apply: () => any,
+    });
     field.add = new Proxy(
       {},
       {

@@ -9,10 +9,18 @@
  * roof's eave) stays the player, not brass. The mask is WebGL's (a mask filter, `maskInView`);
  * under the canvas renderer there is none and the whole body is tinted, as before.
  *
+ * A layered player figure (FS-4X983 R20) is copied whole and as one: its head layer's frame over
+ * its body's, the two images in one container under the one mask (ADR-0057: share one mask), drawn
+ * as the figure itself is (`drawAsOne`: one transform, the same nudge onto the backing px), so the
+ * neck seam the figure closes stays closed in its silhouette. The container's draw is dimmed once,
+ * as a whole (its filter camera's alpha), so where the layers meet the fill is never darker.
+ *
  * The helper only draws. Who is copied (the player, never anyone else, §E.2) and which pieces
  * cover them (`covering`, while outside every building, §E.1, §E.5) are the scene's rules.
  */
 
+import type Phaser from "phaser";
+import { drawAsOne, type BackingCamera, type BodyLayer, type LayeredScene } from "@/render/viewport/layered";
 import { maskInView, type MaskCamera, type Maskable } from "@/render/viewport/mask";
 import { palette } from "@/utils/canvasPalette";
 
@@ -63,17 +71,28 @@ export interface SilhouetteBody {
 /** Phaser 4's `TintModes.FILL`: the tint replaces the frame's colours, its alpha kept. */
 const TINT_FILL = 1;
 
-interface SilhouetteImage extends Maskable {
+/** One layer's copy: a body or head frame, filled; placed and drawn as `drawAsOne` reads it. */
+interface SilhouetteImage extends BodyLayer {
   setTexture(key: string, frame?: string | number): this;
   setPosition(x: number, y: number): this;
   setOrigin(x: number, y: number): this;
   setScale(x: number, y: number): this;
   setFlipX(flip: boolean): this;
-  setDepth(depth: number): this;
-  setAlpha(alpha: number): this;
   setTint(color: number): this;
   setTintMode(mode: number): this;
   setVisible(visible: boolean): this;
+  destroy(): void;
+}
+
+/** A copy as the scene makes it: a game object, so the container can hold it. */
+type Copy = SilhouetteImage & Phaser.GameObjects.GameObject;
+
+/** The container the copies stand in: masked, dimmed and sorted as one. */
+interface SilhouetteGroup extends Maskable {
+  /** Phaser 4's filter camera: what the masked whole is drawn out through, at its alpha. */
+  readonly filterCamera?: { setOrigin(x: number, y?: number): unknown; setAlpha(alpha: number): unknown } | null;
+  setDepth(depth: number): this;
+  setAlpha(alpha: number): this;
   destroy(): void;
 }
 
@@ -96,58 +115,55 @@ interface MaskTexture {
 }
 
 /** The slice of a Phaser scene the silhouette draws with. */
-export interface SilhouetteScene {
+export interface SilhouetteScene extends LayeredScene {
   add: {
-    image(x: number, y: number, texture: string): SilhouetteImage;
+    image(x: number, y: number, texture: string): Copy;
+    container(x: number, y: number, children: Phaser.GameObjects.GameObject[]): SilhouetteGroup;
     renderTexture(x: number, y: number, width: number, height: number): MaskTexture;
   };
-  cameras: { main: MaskCamera };
+  cameras: { main: MaskCamera & BackingCamera };
 }
 
 /** Phaser's always-present blank texture: what the image holds before it copies a body. */
 const BLANK = "__DEFAULT";
 
 export class Silhouette {
-  private readonly image: SilhouetteImage;
+  private readonly image: Copy;
+  /** A layered figure's head, copied over the body's image; hidden for a whole-figure look. */
+  private readonly headImage: Copy;
+  private readonly group: SilhouetteGroup;
   /** The covering pieces, drawn afresh each frame; never on screen itself, only as the mask. */
   private readonly mask: MaskTexture;
 
   constructor(scene: SilhouetteScene) {
     const { width, height } = SILHOUETTE_MASK;
     this.mask = scene.add.renderTexture(0, 0, width, height).setOrigin(0, 0).setVisible(false);
-    this.image = scene.add
-      .image(0, 0, BLANK)
-      .setTint(SILHOUETTE_TINT)
-      .setTintMode(TINT_FILL)
-      .setAlpha(SILHOUETTE_ALPHA)
-      .setDepth(SILHOUETTE_DEPTH)
-      .setVisible(false);
-    maskInView(this.image, this.mask, scene.cameras.main);
+    const fill = () =>
+      scene.add.image(0, 0, BLANK).setTint(SILHOUETTE_TINT).setTintMode(TINT_FILL).setVisible(false);
+    this.image = fill();
+    this.headImage = fill();
+    this.group = scene.add.container(0, 0, [this.image, this.headImage]).setDepth(SILHOUETTE_DEPTH);
+    const masked = maskInView(this.group, this.mask, scene.cameras.main);
+    // dimmed as the masked whole is drawn out; under the canvas renderer (no filters) each copy is
+    if (masked && this.group.filterCamera) this.group.filterCamera.setAlpha(SILHOUETTE_ALPHA);
+    else this.group.setAlpha(SILHOUETTE_ALPHA);
+    drawAsOne(scene, this.image, this.headImage);
   }
 
   /**
    * Once a frame: while any piece is `covering` the player, copy `body`'s current frame onto its
    * drawn position and show it where those pieces are; otherwise (or with no body: not spawned,
-   * dead, gone) hide.
+   * dead, gone) hide. `head`, a layered figure's head layer as drawn, is copied over the body.
    */
-  update(body: SilhouetteBody | null, covering: readonly SilhouetteCover[]): void {
+  update(body: SilhouetteBody | null, covering: readonly SilhouetteCover[], head?: SilhouetteBody): void {
     if (!body || covering.length === 0) {
       this.image.setVisible(false);
+      this.headImage.setVisible(false);
       return;
     }
-    let x = body.x;
-    let y = body.y;
-    for (let p = body.parentContainer; p; p = p.parentContainer) {
-      x += p.x;
-      y += p.y;
-    }
-    this.image
-      .setTexture(body.texture.key, body.frame.name)
-      .setPosition(x, y)
-      .setOrigin(body.originX, body.originY)
-      .setScale(body.scaleX, body.scaleY)
-      .setFlipX(body.flipX)
-      .setVisible(true);
+    const { x, y } = copy(this.image, body);
+    if (head) copy(this.headImage, head);
+    else this.headImage.setVisible(false);
     this.cover(x, y, covering);
   }
 
@@ -162,7 +178,26 @@ export class Silhouette {
   }
 
   destroy(): void {
-    this.image.destroy();
+    // its copies with it, and with the body copy `drawAsOne` stops
+    this.group.destroy();
     this.mask.destroy();
   }
+}
+
+/** `sprite`'s current frame onto `image` where it is drawn; that drawn position (its feet). */
+function copy(image: SilhouetteImage, sprite: SilhouetteBody): { x: number; y: number } {
+  let x = sprite.x;
+  let y = sprite.y;
+  for (let p = sprite.parentContainer; p; p = p.parentContainer) {
+    x += p.x;
+    y += p.y;
+  }
+  image
+    .setTexture(sprite.texture.key, sprite.frame.name)
+    .setPosition(x, y)
+    .setOrigin(sprite.originX, sprite.originY)
+    .setScale(sprite.scaleX, sprite.scaleY)
+    .setFlipX(sprite.flipX)
+    .setVisible(true);
+  return { x, y };
 }

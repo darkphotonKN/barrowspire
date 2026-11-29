@@ -67,24 +67,38 @@ function stage() {
     fillPoints: () => (dark.fills++, g),
     destroy: () => void (dark.destroyed = true),
   };
+  // the silhouette's body copy: whether it shows, and how many silhouettes were made
   const image = { visible: false, made: 0 };
-  const img: Record<string, unknown> = {};
-  for (const m of ["setTexture", "setPosition", "setOrigin", "setScale", "setFlipX", "setDepth", "setAlpha", "setTint", "setTintMode", "enableFilters", "destroy"])
-    img[m] = () => img;
+  const copy = (): Record<string, unknown> => {
+    const img: Record<string, unknown> = { x: 0, y: 0, displayOriginX: 0, displayOriginY: 0, scaleX: 1, scaleY: 1 };
+    for (const m of ["setTexture", "setPosition", "setOrigin", "setScale", "setFlipX", "setTint", "setTintMode", "once", "destroy"])
+      img[m] = () => img;
+    img.setVisible = (v: boolean) => ((img.visible = v), img);
+    return img;
+  };
+  const copies: Record<string, unknown>[] = [];
+  const group: Record<string, unknown> = {};
+  for (const m of ["setDepth", "setAlpha", "enableFilters", "destroy"]) group[m] = () => group;
   // Phaser 4's mask filter (`maskInView`), unwatched here
-  img.filters = { external: { addMask: () => ({}) } };
-  img.setVisible = (v: boolean) => ((image.visible = v), img);
+  group.filters = { external: { addMask: () => ({}) } };
   const masked: unknown[] = [];
   const rt: Record<string, unknown> = {};
   for (const m of ["setOrigin", "setPosition", "setVisible", "clear", "render", "destroy"]) rt[m] = () => rt;
   rt.draw = (piece: unknown) => (masked.push(piece), rt);
   const add = {
     graphics: () => g,
-    image: () => (image.made++, img),
+    image: () => {
+      const img = copy();
+      copies.push(img);
+      return img;
+    },
+    container: () => (image.made++, group),
     renderTexture: () => rt,
   };
+  Object.defineProperty(image, "visible", { get: () => copies[0]?.visible === true });
   const cameras = { main: { originX: 0, originY: 0 } };
-  return { stage: { add, cameras } as unknown as BuildingViewStage, dark, image, masked };
+  const events = { on: () => {}, off: () => {} };
+  return { stage: { add, cameras, events } as unknown as BuildingViewStage, dark, image, masked };
 }
 
 const INN: House = { id: "inn", x: 100, y: 100, width: 200, height: 100 };

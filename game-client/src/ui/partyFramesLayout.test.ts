@@ -517,7 +517,57 @@ describe("partyFrameRows: skeleton rows for open invites (FS-NCC9J R26)", () => 
   });
 });
 
+// FS-4X983 R33: a member's bust shows their own face. The party wire may carry the member's race,
+// gender and appearance; where it does not, this world's state entry for them does
+describe("partyFrameRows: each member's figure for the bust", () => {
+  const orc = { race: "orc", gender: "female", appearance: { hairstyle: 1, hair_colour: 2, skin_shade: 0 } };
+  const elf = { race: "dusk_elf", gender: "male", appearance: { hairstyle: 0, hair_colour: 1, skin_shade: 2 } };
+
+  it("takes the party entry's race, gender and appearance, field by field before the state's", () => {
+    const rows = memberRows(
+      partyFrameRows(party([member(ME, "Me", orc), member("b", "Bo", { race: "orc" })]), ME, {
+        current_player: seen(ME, elf),
+        other_players: [seen("b", elf)],
+      }),
+    );
+    expect(rows.map(({ race, gender, appearance }) => ({ race, gender, appearance }))).toEqual([
+      orc,
+      { race: "orc", gender: "male", appearance: elf.appearance },
+    ]);
+  });
+
+  it("falls back to this world's state entry, and leaves it to the class's defaults where neither has one", () => {
+    const rows = memberRows(
+      partyFrameRows(party([member(ME, "Me"), member("b", "Bo"), member("c", "Cy")]), ME, {
+        current_player: seen(ME, orc),
+        other_players: [seen("b", elf)],
+      }),
+    );
+    expect(rows.map(({ race, gender, appearance }) => ({ race, gender, appearance }))).toEqual([
+      orc,
+      elf,
+      { race: undefined, gender: undefined, appearance: undefined },
+    ]);
+    expect(Object.keys(rows[2])).not.toContain("race");
+  });
+});
+
 describe("partyBustFrame", () => {
+  it("cuts a layered member's bust from their own people, gender and hairstyle", () => {
+    // only the Human heads are named yet (R39): the figure's own picks reach the resolver
+    const all = () => true;
+    const cropped = { hairstyle: 0, hair_colour: 0, skin_shade: 0 };
+    expect(partyBustFrame({ class: "mercenary", race: "human", gender: "female", appearance: cropped }, all)).toMatchObject({
+      sheet: "char_mercenary_base_f",
+      head: "head_mercenary_base_f_human_cropped",
+    });
+    // none given: the class's backfilled figure, a Human of the class's gender with its default hair
+    expect(partyBustFrame({ class: "mercenary" }, all)).toMatchObject({
+      sheet: "char_mercenary_base_m",
+      head: "head_mercenary_base_m_human_tied",
+    });
+  });
+
   it.each([
     // game-service CONTEXT.md: the warrior is drawn from the knight sheet, the mage the wizard's
     { cls: "warrior", sheet: "char_knight_base" },
@@ -528,7 +578,7 @@ describe("partyBustFrame", () => {
     "cuts the $cls's bust from the $sheet standing frame, facing the viewer",
     ({ cls, sheet }) => {
       // idle, frame 0, facing se (index 1 in DIRECTION_ORDER): the menus' standing pose
-      expect(partyBustFrame(cls)).toEqual({
+      expect(partyBustFrame({ class: cls })).toEqual({
         sheet,
         animation: "idle",
         direction: 1,

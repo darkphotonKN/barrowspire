@@ -9,7 +9,9 @@ import {
   RUN_PACE,
   WALK_PACE,
   characterSheet,
+  figureLayers,
   selectAnimation,
+  wireChoices,
   type AnimationChoice,
   type CharacterState,
 } from "./animationSelect";
@@ -481,6 +483,98 @@ describe("characterSheet", () => {
     ])("should draw class %s with spec %s from the base, %s", (cls, spec, sheet) => {
       expect(characterSheet(cls, spec, () => true)).toBe(sheet);
     });
+  });
+});
+
+// FS-4X983 R21, R22, R44: one rule for a figure's layers, its fallbacks silent
+describe("figureLayers", () => {
+  const MERC_BODY = "char_mercenary_base_m";
+  const MERC_HEAD = "head_mercenary_base_m_human_tied";
+  /** Today's manifest, as far as players go: the whole figures, and the mercenary's one layered pair. */
+  const today = new Set([
+    ...["knight", "wizard", "archer", "mercenary"].map((stem) => `char_${stem}_base`),
+    "char_knight_berserker",
+    "char_mercenary_duelist",
+    MERC_BODY,
+    MERC_HEAD,
+  ]);
+  const baked = (...more: string[]) => (sheet: string) => today.has(sheet) || more.includes(sheet);
+  const layers = (who: Parameters<typeof figureLayers>[0], extra: string[] = []) => {
+    const { body, head } = figureLayers(who, baked(...extra));
+    return head ? `${body} + ${head}` : body;
+  };
+  const merc = `${MERC_BODY} + ${MERC_HEAD}`;
+
+  it.each<[string, Parameters<typeof figureLayers>[0], string[], string]>([
+    // the backfilled mercenary: Human, male, tied at the nape (FS-KHVYR R10)
+    ["absent fields", { class: "mercenary" }, [], merc],
+    ["the backfill spelled out", { class: "mercenary", race: "human", gender: "male", appearance: { hairstyle: 1, hairColour: 2, skinShade: 1 } }, [], merc],
+    // a hairstyle not yet baked draws the race's default, the stand-in (R27)
+    ["Human cropped, not baked", { class: "mercenary", race: "human", gender: "male", appearance: { hairstyle: 0 } }, [], merc],
+    ["Human cropped, baked", { class: "mercenary", race: "human", gender: "male", appearance: { hairstyle: 0 } }, ["head_mercenary_base_m_human_cropped"], `${MERC_BODY} + head_mercenary_base_m_human_cropped`],
+    ["an out-of-range hairstyle", { class: "mercenary", appearance: { hairstyle: 7 } }, ["head_mercenary_base_m_human_cropped"], merc],
+    ["a negative index", { class: "mercenary", appearance: { hairstyle: -1 } }, [], merc],
+    ["a fractional index", { class: "mercenary", appearance: { hairstyle: 0.5 } }, [], merc],
+    // no race's head but Human's is baked yet: theirs draw Human's default, as today
+    ["an orc", { class: "mercenary", race: "orc", gender: "male" }, [], merc],
+    ["a dusk elf", { class: "mercenary", race: "dusk_elf", gender: "male", appearance: { hairstyle: 2 } }, [], merc],
+    ["an erfanthan", { class: "mercenary", race: "erfanthan", gender: "male" }, [], merc],
+    ["an unknown race", { class: "mercenary", race: "gnome", gender: "male" }, [], merc],
+    ["an unknown gender", { class: "mercenary", gender: "other" }, [], merc],
+    // a look with no layered bake draws its whole figure (R44)
+    ["a female mercenary", { class: "mercenary", gender: "female" }, [], "char_mercenary_base"],
+    ["the warrior", { class: "warrior" }, [], "char_knight_base"],
+    ["the mage, her gender today", { class: "mage" }, [], "char_wizard_base"],
+    ["a female mercenary once baked", { class: "mercenary", gender: "female" }, ["char_mercenary_base_f", "head_mercenary_base_f_human_long"], "char_mercenary_base_f + head_mercenary_base_f_human_long"],
+    ["a mage's own backfilled hair", { class: "mage" }, ["char_wizard_base_f", "head_wizard_base_f_human_long", "head_wizard_base_f_human_tied"], "char_wizard_base_f + head_wizard_base_f_human_long"],
+    ["the archer's backfilled tied hair", { class: "archer" }, ["char_archer_hunter_f", "head_archer_hunter_f_human_tied"], "char_archer_base"],
+    ["a body with no head of its own", { class: "warrior" }, ["char_knight_base_m"], "char_knight_base"],
+    // a gear look's head is one per race and gender (R4)
+    ["the helmed knight", { class: "warrior", race: "orc" }, ["char_knight_base_m", "head_knight_base_m_orc"], "char_knight_base_m + head_knight_base_m_orc"],
+    ["the helmed knight, his race not baked", { class: "warrior", race: "orc" }, ["char_knight_base_m", "head_knight_base_m_human"], "char_knight_base_m + head_knight_base_m_human"],
+    // spec looks: the look's layers once in, else its whole figure, else the base (FS-1J1CB R16, R21)
+    ["a Duelist, whole", { class: "mercenary", specialization: "duelist" }, [], "char_mercenary_duelist"],
+    ["a Duelist, layered", { class: "mercenary", specialization: "duelist" }, ["char_mercenary_duelist_m", "head_mercenary_duelist_m_human_tied"], "char_mercenary_duelist_m + head_mercenary_duelist_m_human_tied"],
+    ["a Sellsword not baked", { class: "mercenary", specialization: "sellsword" }, [], merc],
+    ["another class's spec", { class: "mercenary", specialization: "berserker" }, [], merc],
+    ["a Berserker, whole", { class: "warrior", specialization: "berserker" }, [], "char_knight_berserker"],
+  ])("%s", (_case, who, extra, drawn) => {
+    expect(layers(who, extra)).toBe(drawn);
+  });
+
+  it("should draw the class's base whole figure when nothing is baked", () => {
+    expect(figureLayers({ class: "mercenary", specialization: "duelist", race: "orc" })).toEqual({
+      body: "char_mercenary_base",
+      recolour: { race: "orc", gender: "male", appearance: { hairstyle: 0, hairColour: 0, skinShade: 1 } },
+    });
+  });
+
+  // the recolour's keys: R22's fallbacks per pick, the race's R40 defaults where the class's do not apply
+  it.each<[string, Parameters<typeof figureLayers>[0], object]>([
+    ["absent: the class's backfill", { class: "warrior" }, { race: "human", gender: "male", appearance: { hairstyle: 0, hairColour: 2, skinShade: 1 } }],
+    ["absent: the mage's", { class: "mage" }, { race: "human", gender: "female", appearance: { hairstyle: 2, hairColour: 2, skinShade: 1 } }],
+    ["an orc woman's defaults", { class: "warrior", race: "orc", gender: "female" }, { race: "orc", gender: "female", appearance: { hairstyle: 1, hairColour: 0, skinShade: 1 } }],
+    ["each pick on its own", { class: "archer", race: "dusk_elf", appearance: { hairstyle: 2, hairColour: 9, skinShade: 0 } }, { race: "dusk_elf", gender: "female", appearance: { hairstyle: 2, hairColour: 0, skinShade: 0 } }],
+    ["an unknown race's picks", { class: "mercenary", race: "gnome", appearance: { hairColour: 3, skinShade: 3 } }, { race: "human", gender: "male", appearance: { hairstyle: 1, hairColour: 3, skinShade: 1 } }],
+    ["an erfanthan man's", { class: "mage", race: "erfanthan", gender: "male", appearance: { skinShade: 2 } }, { race: "erfanthan", gender: "male", appearance: { hairstyle: 0, hairColour: 0, skinShade: 2 } }],
+  ])("should key the recolour for %s", (_case, who, recolour) => {
+    expect(figureLayers(who, baked()).recolour).toEqual(recolour);
+  });
+
+  it("should read a state entry's snake_case choices, absent staying absent", () => {
+    expect(wireChoices({ race: "orc", gender: "female", appearance: { hairstyle: 2, hair_colour: 1, skin_shade: 0 } })).toEqual({
+      race: "orc",
+      gender: "female",
+      appearance: { hairstyle: 2, hairColour: 1, skinShade: 0 },
+    });
+    expect(wireChoices({})).toEqual({ race: undefined, gender: undefined, appearance: undefined });
+  });
+
+  it("should resolve the shipped manifest's mercenary to its layered pair", () => {
+    const manifest = JSON.parse(readFileSync(join(__dirname, "../../../public/art/manifest.json"), "utf8")) as ArtManifest;
+    const { body, head } = figureLayers({ class: "mercenary" }, (sheet) => Object.hasOwn(manifest.sheets, sheet));
+    expect([body, head]).toEqual([MERC_BODY, MERC_HEAD]);
+    expect(manifest.sheets[MERC_HEAD].body).toBe(MERC_BODY);
   });
 });
 

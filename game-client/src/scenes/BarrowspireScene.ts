@@ -150,9 +150,10 @@ import {
   type Rect,
   type WorldPlane,
 } from "@/render/iso";
-import { artSprite, onDemandArt, preloadArt, registerArt, type OnDemandArt } from "@/render/art/phaser";
+import { addHeadSprite, artSprite, onDemandArt, preloadArt, registerArt, type OnDemandArt } from "@/render/art/phaser";
 import { ENCOUNTER_ART, SCENE_ART, type SceneGroups } from "@/render/art/sceneArt";
 import { SpecLooks, withOwnLook, type LookBodies } from "@/render/art/specLooks";
+import type { WireFigure } from "@/render/art/animationSelect";
 import { FloorPoolArt } from "@/render/art/floorArt";
 import { drawTorchBar } from "@/ui/torchBar";
 import { drawOpenBar, openBarFraction, openBarLabel, openBarOver, openBarRect } from "@/ui/openBar";
@@ -591,6 +592,12 @@ export class BarrowspireScene extends Phaser.Scene {
    */
   private playerAnim?: CharacterAnimator;
   private otherPlayersAnim: Map<string, CharacterAnimator> = new Map();
+  /**
+   * Each player body's head sprite (FS-4X983 R19), the own under {@link OWN_BODY}, every other by its
+   * player id: stood over its body in the display list, destroyed with it, set to the body's frame and
+   * display state once everything has drawn the body this frame ({@link followHeads}).
+   */
+  private heads: Map<string, Phaser.GameObjects.Sprite> = new Map();
 
   // username labels
   private playerNameText?: Phaser.GameObjects.Text;
@@ -1353,6 +1360,7 @@ export class BarrowspireScene extends Phaser.Scene {
     this.otherPlayersWalkPhase.clear();
     this.otherPlayersClass.clear();
     this.otherPlayersAnim.clear();
+    this.heads.clear();
     this.otherPlayersNameTexts.clear();
     this.otherPlayersTitles.clear();
     this.otherPlayersPrevHp.clear();
@@ -3483,6 +3491,7 @@ export class BarrowspireScene extends Phaser.Scene {
     className?: string,
     username?: string,
     specialization?: string,
+    looks: WireFigure = {},
   ): void {
     const activeChar = useGameStore.getState().getActiveCharacter();
     const effectiveClass = (activeChar?.className || className || "warrior").toLowerCase();
@@ -3501,10 +3510,14 @@ export class BarrowspireScene extends Phaser.Scene {
     // The class's baked sheet, stood on its footprint by the sheet's anchor
     // (FS-2325V §E.5); the placeholder texture only when the sheet is missing. Its spec look,
     // preloaded with the run, else its base until the look is in (FS-1J1CB R20, R21).
-    const look = this.looks?.look({ class: effectiveClass, specialization }) ?? effectiveClass;
+    // Layered in the state's race, gender and appearance where its look is (FS-4X983 R21, R22).
+    const { race, gender, appearance } = looks;
+    const look = this.looks?.look({ class: effectiveClass, specialization, race, gender, appearance }) ?? effectiveClass;
     this.playerAnim = new CharacterAnimator(this.art, look, this.playerFacing);
+    const head = addHeadSprite(this, this.player);
+    this.heads.set(OWN_BODY, head);
     if (this.playerAnim.baked) {
-      this.playerAnim.dress(this.player);
+      this.playerAnim.dress(this.player, 1, head);
       keepBodySize(this.player, this.playerAnim.artScale);
     }
     // set circular physics body to match backend collision (radius 20), offset for 60x60 texture
@@ -3549,11 +3562,12 @@ export class BarrowspireScene extends Phaser.Scene {
   private lookBodies(): LookBodies {
     return {
       body: (id) => {
+        const head = this.heads.get(id);
         if (id === OWN_BODY)
-          return this.player && this.playerAnim ? { anim: this.playerAnim, sprite: this.player } : undefined;
+          return this.player && this.playerAnim ? { anim: this.playerAnim, sprite: this.player, head } : undefined;
         const sprite = this.otherPlayers.get(id);
         const anim = this.otherPlayersAnim.get(id);
-        return sprite && anim ? { anim, sprite } : undefined;
+        return sprite && anim ? { anim, sprite, head } : undefined;
       },
       wear: (id, anim) => {
         const sprite = id === OWN_BODY ? this.player : this.otherPlayers.get(id);
@@ -4307,6 +4321,7 @@ export class BarrowspireScene extends Phaser.Scene {
           state.current_player.class,
           state.current_player.username,
           state.current_player.specialization,
+          state.current_player,
         );
       }
       // its spec look: fetched if the read did not carry it, and worn once in (FS-1J1CB R19, R22)
@@ -5258,6 +5273,7 @@ export class BarrowspireScene extends Phaser.Scene {
         this.otherPlayersFacing.delete(playerId);
         this.otherPlayersWalkPhase.delete(playerId);
         this.otherPlayersAnim.delete(playerId);
+        this.heads.delete(playerId);
         this.looks?.forget(playerId);
         this.auras?.forget(playerId);
 
@@ -5293,8 +5309,11 @@ export class BarrowspireScene extends Phaser.Scene {
         // look once it is in, the base class's sheet until then (FS-1J1CB R16, R21).
         const anim = new CharacterAnimator(this.art, this.looks?.look({ ...playerData, class: cls }) ?? cls);
         this.otherPlayersAnim.set(playerData.id, anim);
+        // a layered figure's head over the body, one object (FS-4X983 R19, R20)
+        const head = addHeadSprite(this, sprite);
+        this.heads.set(playerData.id, head);
         if (anim.baked) {
-          anim.dress(sprite);
+          anim.dress(sprite, 1, head);
           keepBodySize(sprite, anim.artScale);
         } else if (sprite.body) {
           (sprite.body as Phaser.Physics.Arcade.Body).setCircle(20, 10, 10);
@@ -5978,7 +5997,9 @@ export class BarrowspireScene extends Phaser.Scene {
   private figure(): Figure | undefined {
     const self = this.present() ? this.player : this.watchedFigure()?.sprite;
     if (!self) return undefined;
-    return { body: self, bounds: self.getBounds(), depth: self.depth };
+    // a layered figure is silhouetted whole (FS-4X983 R20)
+    const head = this.heads.get(self === this.player ? OWN_BODY : (this.watchedPlayerId ?? ""));
+    return { body: self, ...(head?.visible ? { head } : {}), bounds: self.getBounds(), depth: self.depth };
   }
 
   /** The building the player stands in, by the one inside test (FS-9PN7X §A.2); none outside. */
@@ -6001,9 +6022,13 @@ export class BarrowspireScene extends Phaser.Scene {
    * the player (§E). Then the doors and the one hide rule for the frame (§C).
    */
   private checkBuildingStatus(): void {
-    this.view?.update(this.eye(), this.figure());
+    this.view?.locate(this.eye());
     this.showDoors();
     this.hideWhatIsElsewhere();
+    // the hide rule is the frame's last word on the bodies: the heads follow them once, then the
+    // blackout and the silhouette copy both as they stand this frame (FS-4X983 R20)
+    this.followHeads();
+    this.view?.draw(this.figure());
   }
 
   /**
@@ -6029,15 +6054,20 @@ export class BarrowspireScene extends Phaser.Scene {
    * floor, already inside the floor's px, so it is not either.
    */
   private *occupants(): Iterable<Occupant> {
+    // a layered figure's head with its body (FS-4X983 R20)
+    const withHead = (id: string, parts: Stamp[]): Stamp[] => {
+      const head = this.heads.get(id);
+      return head ? [...parts, head] : parts;
+    };
     if (this.player && this.playerPos) {
       const parts: Stamp[] = [this.player];
       if (this.playerLegs) parts.push(this.playerLegs);
-      yield { parts, at: this.playerPos };
+      yield { parts: withHead(OWN_BODY, parts), at: this.playerPos };
     }
     for (const [id, sprite] of this.otherPlayers) {
       const at = this.otherPlayersPos.get(id);
       const legs = this.otherPlayersLegs.get(id);
-      if (at) yield { parts: legs ? [sprite, legs] : [sprite], at };
+      if (at) yield { parts: withHead(id, legs ? [sprite, legs] : [sprite]), at };
     }
     // the roster's and the runtime's objects are this scene's Phaser objects: its stage made them
     for (const m of this.monsters?.standing() ?? []) yield m as unknown as Occupant;
@@ -6277,6 +6307,24 @@ export class BarrowspireScene extends Phaser.Scene {
     };
     this.events.on("update", showPosition);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off("update", showPosition));
+  }
+
+  /**
+   * Every layered figure's head onto its body (FS-4X983 R19, R20), once the frame has done all it
+   * does to the bodies: the clip, the lift, the tumble, a hit's flash, the hide rule. Once a frame,
+   * from {@link checkBuildingStatus}, before the building view copies them: so the head is drawn,
+   * stamped and silhouetted exactly as its body is.
+   */
+  private followHeads(): void {
+    if (this.player && this.playerAnim?.baked) {
+      const head = this.heads.get(OWN_BODY);
+      if (head) this.playerAnim.follow(this.player, head);
+    }
+    for (const [id, sprite] of this.otherPlayers) {
+      const anim = this.otherPlayersAnim.get(id);
+      const head = this.heads.get(id);
+      if (anim?.baked && head) anim.follow(sprite, head);
+    }
   }
 
   /**

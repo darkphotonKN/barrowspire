@@ -675,7 +675,11 @@ export class UIScene extends Phaser.Scene {
     const panel = mountPartyPanel(this, { ...wiring, covered });
     const prompt = mountPartyInvitePrompt(this, prompts.hidden, prompts.floor, play);
     const popups = world === "hub" ? [prompt, mountPartyReadyCheck(this, prompts.hidden, play)] : [prompt];
-    const art = { resolve: (sheet: string, query?: FrameQuery) => this.residentArt().resolve(sheet, query) };
+    // a bust's layers drawn into its own texture, owned here and freed with the bust (FS-4X983 R33)
+    const art = {
+      resolve: (sheet: string, query?: FrameQuery) => this.residentArt().resolve(sheet, query),
+      has: (sheet: string) => this.residentArt().has(sheet),
+    };
     const frames = mountPartyFrames(this, art, play);
     return { panel, rest: [...popups, frames] };
   }

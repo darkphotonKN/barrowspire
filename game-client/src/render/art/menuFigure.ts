@@ -12,14 +12,20 @@
  *
  * The class → sheet rule and the clip playback are the run's own (`characterSheet`,
  * `CharacterAnimator`), so what a menu shows cannot drift from what walks.
+ *
+ * Given a character's choices (`figure`), it is that character's layered figure (FS-4X983 R31, R32):
+ * its base look's body sheet and the head its race, gender and appearance resolve to (`figureLook`),
+ * a head sprite over the body in the same container, cropped with it in a portrait. Without them it
+ * draws the class's whole-figure sheet, as before.
  */
 
 import type Phaser from "phaser";
 import { palette, shade, tint } from "@/utils/canvasPalette";
 import { addTorchPool } from "@/ui/menuChrome";
 import type { Facing8 } from "@/render/iso/facing";
-import type { AnimationChoice } from "./animationSelect";
-import { CharacterAnimator } from "./character";
+import type { AnimationChoice, FigureWho } from "./animationSelect";
+import { CharacterAnimator, figureLook } from "./character";
+import { addHeadSprite } from "./phaser";
 import type { ArtLibrary } from "./library";
 import { directionIndex, screenStep, sheetScale } from "./manifest";
 
@@ -46,12 +52,23 @@ export interface MenuFigureOptions {
    * without a plinth. The figure's (x, y) is then the top centre of this window.
    */
   portrait?: { width: number; height: number };
+  /**
+   * The character's race, gender and appearance, from its read (FS-KHVYR), any absent: the figure is
+   * then layered in them (FS-4X983 R22, R32), in its class's base look.
+   */
+  figure?: MenuChoices;
 }
+
+/** What a menu knows of a character's looks beyond its class: the creator's choices. */
+export type MenuChoices = Pick<FigureWho, "race" | "gender" | "appearance">;
 
 export class MenuFigure {
   /** Holds the plinth and the figure; its position is where the feet stand. */
   readonly container: Phaser.GameObjects.Container;
   private readonly sprite: Phaser.GameObjects.Sprite;
+  /** The head layer's sprite over {@link sprite}: a layered figure's only, made with its first choices. */
+  private head?: Phaser.GameObjects.Sprite;
+  private figure?: MenuChoices;
   private readonly scale: number;
   /** When the attack picked last finishes; the figure idles from then on. */
   private attackEnds = -Infinity;
@@ -87,9 +104,11 @@ export class MenuFigure {
       ]);
     }
 
-    this.animator = new CharacterAnimator(art, playerClass);
+    this.figure = options.figure;
+    this.animator = this.animatorFor(playerClass);
     this.sprite = scene.add.sprite(0, 0, "").setScale(this.scale);
     this.container.add(this.sprite);
+    if (this.figure) this.head = addHeadSprite(scene, this.sprite, this.container);
     this.dress();
 
     scene.events.on("update", this.tick);
@@ -102,10 +121,18 @@ export class MenuFigure {
     return this.animator.baked;
   }
 
-  /** Shows another class's sheet and plays its attack once, as a pick does. */
-  setClass(playerClass: string | undefined, flourish = true): void {
+  /**
+   * Shows another class's sheet and plays its attack once, as a pick does; a layered figure in
+   * `figure`'s choices when given (the first ones a figure made without them gets make its head),
+   * else in the ones it had.
+   */
+  setClass(playerClass: string | undefined, flourish = true, figure?: MenuChoices): void {
     if (this.destroyed) return;
-    this.animator = new CharacterAnimator(this.art, playerClass);
+    if (figure) {
+      this.figure = figure;
+      this.head ??= addHeadSprite(this.scene, this.sprite, this.container);
+    }
+    this.animator = this.animatorFor(playerClass);
     this.sprite.anims?.stop?.();
     this.dress();
     if (flourish) this.flourish();
@@ -134,10 +161,21 @@ export class MenuFigure {
 
   private readonly tick = (): void => {
     if (this.destroyed || !this.animator.baked) return;
-    this.animator.show(this.sprite, this.pose(this.scene.time.now));
+    this.animator.show(this.sprite, this.pose(this.scene.time.now), this.head);
     // after the clip has stepped this frame (the scene's sprites update first), before drawing
-    if (this.trimmedCrop) this.sprite.setCrop(...this.trimmedCrop);
+    if (this.trimmedCrop) {
+      this.sprite.setCrop(...this.trimmedCrop);
+      this.head?.setCrop(...this.trimmedCrop);
+    }
   };
+
+  /** The class's whole figure, or with the character's choices its layered base look (R32). */
+  private animatorFor(playerClass: string | undefined): CharacterAnimator {
+    return new CharacterAnimator(
+      this.art,
+      this.figure ? figureLook(this.art, { class: playerClass, ...this.figure }) : playerClass,
+    );
+  }
 
   private pose(now: number): AnimationChoice {
     return {
@@ -153,11 +191,24 @@ export class MenuFigure {
    * `CharacterAnimator.dress`), cropped to a portrait if this is one.
    */
   private dress(): void {
-    this.animator.dress(this.sprite, this.scale);
+    this.animator.dress(this.sprite, this.scale, this.head);
     this.trimmedCrop = undefined;
     const portrait = this.options.portrait;
     if (!portrait) return;
+    const crop = this.cropPortrait(portrait);
+    // the head stands, and is cut, where the body is (FS-4X983 R20)
+    if (this.head) {
+      this.animator.follow(this.sprite, this.head);
+      if (crop) this.head.setCrop(...crop);
+      else this.head.setCrop();
+    }
+  }
 
+  /**
+   * A portrait's head-and-shoulders window on the body, over the figure's higher crown: the crop,
+   * none for the placeholder.
+   */
+  private cropPortrait(portrait: { width: number; height: number }): [number, number, number, number] | undefined {
     const sheet = this.animator.baked
       ? this.art.sheet(this.animator.sheet)
       : undefined;
@@ -165,7 +216,7 @@ export class MenuFigure {
       // The placeholder is small enough to stand whole in the window, feet on its bottom edge.
       this.sprite.setCrop();
       this.sprite.setPosition(0, portrait.height);
-      return;
+      return undefined;
     }
     // The window and the head are screen px; the crop is in the frame's own px, `k` of them to
     // a screen px (FS-HF0WW). At 1.5 a screen px is a whole frame px only on even screen px
@@ -181,7 +232,7 @@ export class MenuFigure {
       anchorY -
       down(
         anchorY -
-          Math.min(anchorY, (sheet.crown ?? anchorY) + PORTRAIT_HEADROOM),
+          Math.min(anchorY, (this.animator.crown ?? anchorY) + PORTRAIT_HEADROOM),
       );
     const crop: [number, number, number, number] = [
       down(anchorX - Math.round(portrait.width / 2)) * k,
@@ -192,6 +243,7 @@ export class MenuFigure {
     this.sprite.setCrop(...crop);
     if (sheet.trimmed) this.trimmedCrop = crop;
     this.sprite.setPosition(0, above);
+    return crop;
   }
 
   /** The sheet's attack clip length; 0 when there is none to play. */

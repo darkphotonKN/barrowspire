@@ -184,7 +184,9 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
     say: (line) => said.push(line),
   });
   const resolved: (FrameQuery & { sheet: string })[] = [];
-  const busts: { texture: string; frame: string | number }[] = [];
+  const busts: { texture: string; frame: string | number }[][] = [];
+  /** The sheets the art has in: every one asked for, unless a test names them. */
+  const baked = { sheets: undefined as Set<string> | undefined };
   const state = { world };
   const deps: PartyFramesDeps = {
     store,
@@ -200,9 +202,10 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
           anchor: { x: 0.5, y: 1 },
         };
       },
+      has: (sheet: string) => baked.sheets?.has(sheet) ?? false,
     },
-    drawBust: vi.fn((_scene, portrait) => {
-      busts.push(portrait);
+    drawBust: vi.fn((_scene, layers) => {
+      busts.push([...layers]);
       return undefined;
     }),
     travel: vi.fn(),
@@ -220,6 +223,7 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
     store,
     frames,
     busts,
+    baked,
     resolved,
     state,
     tracks,
@@ -264,8 +268,22 @@ describe("PartyFrames", () => {
       .getState()
       .apply(update([member(ME, "Me"), member("wren", "Wren", "mage")]));
     expect(busts).toEqual([
-      { texture: "art:char_knight_base", frame: "char_knight_base/idle/1/0" },
-      { texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" },
+      [{ texture: "art:char_knight_base", frame: "char_knight_base/idle/1/0" }],
+      [{ texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" }],
+    ]);
+  });
+
+  // FS-4X983 R33: a layered figure's bust is cut from its body and its head, the head over the body
+  it("cuts a layered member's bust from both layers, body then head", () => {
+    const { store, busts, baked } = setup();
+    baked.sheets = new Set(["char_mercenary_base_m", "head_mercenary_base_m_human_tied"]);
+    store.getState().apply(update([member(ME, "Me", "mercenary"), member("wren", "Wren", "mage")]));
+    expect(busts).toEqual([
+      [
+        { texture: "art:char_mercenary_base_m", frame: "char_mercenary_base_m/idle/1/0" },
+        { texture: "art:head_mercenary_base_m_human_tied", frame: "head_mercenary_base_m_human_tied/idle/1/0" },
+      ],
+      [{ texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" }],
     ]);
   });
 
@@ -489,10 +507,7 @@ describe("PartyFrames: skeleton rows (FS-NCC9J R26)", () => {
     expect(frames.rowCount()).toBe(2);
     expect(live()).toEqual(["Me", "Kaelen"]);
     expect(liveFills()).not.toContain(palette.hudFaint);
-    expect(busts.at(-1)).toEqual({
-      texture: "art:char_wizard_base",
-      frame: "char_wizard_base/idle/1/0",
-    });
+    expect(busts.at(-1)).toEqual([{ texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" }]);
   });
 
   it("takes the skeleton away when the invite is declined", () => {

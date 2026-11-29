@@ -48,9 +48,13 @@ export interface Occupant {
   at: Point;
 }
 
-/** The player as the silhouette copies them: their body, and the bounds and depth it is drawn at. */
+/**
+ * The player as the silhouette copies them: their body, and the bounds and depth it is drawn at;
+ * a layered figure's head layer too, while it is shown (FS-4X983 R20).
+ */
 export interface Figure extends Sorted {
   body: SilhouetteBody;
+  head?: SilhouetteBody;
 }
 
 export interface BuildingViewOptions {
@@ -158,6 +162,15 @@ export class BuildingView {
    * at once (§A.4).
    */
   update(eye: Point | undefined, figure?: Figure): void {
+    this.locate(eye);
+    this.draw(figure);
+  }
+
+  /**
+   * {@link update}'s first half, for a scene that changes its bodies between the two (the run: the
+   * hide rule, then the heads onto their bodies, FS-4X983 R20): the inside test and the looks.
+   */
+  locate(eye: Point | undefined): void {
     const next = buildingAt(eye, this.houses());
     if (next !== this.inside || this.stale) {
       this.inside = next;
@@ -165,6 +178,14 @@ export class BuildingView {
       this.showLooks();
       this.options.onShow?.(next);
     }
+  }
+
+  /**
+   * {@link update}'s second half, once the frame's bodies are drawn: the blackout and the silhouette,
+   * which copy them as they stand.
+   */
+  draw(figure?: Figure): void {
+    const next = this.inside;
     // under canvas, redrawn only on a change of building or of the walls' height, once they bake;
     // under WebGL, the mask is redrawn only when something of the building changed
     this.blackout.show(next, next && (() => this.ownOf(next)));
@@ -239,7 +260,7 @@ export class BuildingView {
     }
     const over = this.inside ? [] : covering(figure, this.cover());
     this.silhouette ??= new Silhouette(this.stage);
-    this.silhouette.update(figure.body, over.map((c) => c.part));
+    this.silhouette.update(figure.body, over.map((c) => c.part), figure.head);
   }
 
   /** Every piece standing from outside: each building's exterior and back walls, then the scene's. */

@@ -26,6 +26,7 @@ import {
   type ArtManifest,
 } from "./manifest";
 import { onSceneEnd } from "@/scenes/sceneEnd";
+import { drawAsOne } from "@/render/viewport/layered";
 import { palette } from "@/utils/canvasPalette";
 import { evictGroups, evictOutside } from "./evict";
 import { LOAD_PACE, paceLoad, type Curtain, type PaceClock } from "./loadPace";
@@ -601,4 +602,29 @@ export function showArt(
   if (resolved.placeholder) sprite.setTexture(resolved.texture);
   else sprite.setTexture(resolved.texture, resolved.frame);
   sprite.setOrigin(resolved.anchor.x, resolved.anchor.y);
+}
+
+/** Phaser's always-present blank texture: what a head sprite holds before an animator dresses it. */
+const BLANK_TEXTURE = "__DEFAULT";
+
+/**
+ * A layered player figure's head sprite (FS-4X983 R19, R20), stood beside `body`: in `container`, the
+ * body's, directly after it; with none, in the scene's display list, made right after the body (call
+ * it before making anything else), so at the body's depth, which it takes each frame, it sorts
+ * directly over it (Phaser's depth sort is stable) and the two draw as one object whatever sorts
+ * around them (ADR-0105 Decision 4). Destroyed with the body. Named `head`. Hidden until a
+ * `CharacterAnimator` with a head layer dresses it; a whole-figure look keeps it hidden. While it
+ * shows, the two are drawn with one transform on the backing px (`drawAsOne`), so no seam opens
+ * between them at a fractional zoom.
+ */
+export function addHeadSprite(
+  scene: Phaser.Scene,
+  body: Phaser.GameObjects.Sprite,
+  container?: Phaser.GameObjects.Container,
+): Phaser.GameObjects.Sprite {
+  const head = scene.add.sprite(0, 0, BLANK_TEXTURE).setName("head").setVisible(false);
+  if (container) container.addAt(head, container.getIndex(body) + 1);
+  body.once("destroy", () => head.destroy());
+  drawAsOne(scene, body, head);
+  return head;
 }

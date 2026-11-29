@@ -112,6 +112,14 @@ export function recordingStage({
               target.children.push(...[child].flat());
               return proxy;
             };
+          // a container's child put at a place among the others (a layered figure's head over its body)
+          case "addAt":
+            return (child: Made | Made[], index = target.children.length) => {
+              target.children.splice(index, 0, ...[child].flat());
+              return proxy;
+            };
+          case "getIndex":
+            return (child: Made) => target.children.indexOf(child);
           case "getBounds":
             return () => ({ x: 0, y: 0, width: 10, height: 10 });
           case "getByName":
@@ -161,6 +169,12 @@ export function recordingStage({
               target.texture = key;
               target.last.setTexture = frame === undefined ? [key] : [key, frame];
               return proxy;
+            };
+          // the camera a filtered object is drawn out through (Phaser 4): the alpha it is drawn at
+          case "filterCamera":
+            return {
+              setOrigin: () => undefined,
+              setAlpha: (alpha: number) => void (target.filterAlpha = alpha),
             };
           // Phaser 4's mask filter (`maskInView`): an `addMask` call, and what the object is masked by
           case "filters":

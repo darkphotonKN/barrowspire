@@ -39,7 +39,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { useGameStore } from "@/stores/gameStore";
 import { usePartyStore, type PartyState } from "@/stores/partyStore";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
-import { maskedBust, type MaskedBust, type Portrait } from "./bustPortrait";
+import { figureBust, freeBust, type MaskedBust, type Portrait } from "./bustPortrait";
 import { socketManager } from "@/utils/class/SocketManager";
 import { partyCommands } from "./partyCommands";
 import { drawHudButton, drawLeaderMark, hudButtonSounds } from "./PartyPanel";
@@ -68,12 +68,15 @@ export interface PartyFramesDeps {
   selfId: () => string | undefined;
   /** The world this player stands in: where the frames stand, and whether Travel is live. */
   world: () => WorldType | null;
-  /** Where each class's standing frame is found. */
-  art: Pick<ArtLibrary, "resolve">;
-  /** Cuts and masks the medallion bust; the NPC card's crop unless a test stands in. */
+  /** Where each class's standing frame is found, and which of its layers are in. */
+  art: Pick<ArtLibrary, "resolve" | "has">;
+  /**
+   * Cuts and masks the medallion bust from a figure's layers, body then head, into the bust's own
+   * texture (FS-4X983 R33), unless a test stands in.
+   */
   drawBust?: (
     scene: Phaser.Scene,
-    portrait: Portrait,
+    layers: readonly Portrait[],
     mx: number,
     my: number,
     r: number,
@@ -93,7 +96,7 @@ export interface PartyFramesDeps {
  */
 export function mountPartyFrames(
   scene: Phaser.Scene,
-  art: Pick<ArtLibrary, "resolve">,
+  art: Pick<ArtLibrary, "resolve" | "has">,
   play?: (effect: UiEffect) => void,
 ): PartyFrames {
   return new PartyFrames(scene, {
@@ -255,7 +258,7 @@ export class PartyFrames {
   private drawFrames(): void {
     if (this.rows.length === 0) return;
     const chrome = (this.chrome = this.hud());
-    const drawBust = this.deps.drawBust ?? maskedBust;
+    const drawBust = this.deps.drawBust ?? figureBust;
 
     this.rows.forEach((row, i) => {
       const { row: r, bust } = this.rects[i];
@@ -267,12 +270,17 @@ export class PartyFrames {
       chrome.fillCircle(bust.x, bust.y, bust.r);
       if (row.kind !== "member") return;
 
-      const at = partyBustFrame(row.class);
-      const frame = this.deps.art.resolve(at.sheet, at);
-      if (frame.placeholder) return;
+      const art = this.deps.art;
+      const at = partyBustFrame(row, (sheet) => art.has(sheet));
+      const layers: Portrait[] = [];
+      for (const sheet of [at.sheet, ...(at.head ? [at.head] : [])]) {
+        const frame = art.resolve(sheet, at);
+        if (frame.placeholder) return;
+        layers.push({ texture: frame.texture, frame: frame.frame });
+      }
       const cut = drawBust(
         this.scene,
-        { texture: frame.texture, frame: frame.frame },
+        layers,
         bust.x,
         bust.y,
         bust.r,
@@ -440,10 +448,7 @@ export class PartyFrames {
     for (const g of [this.chrome, this.rings, this.pulse, this.bars])
       g?.destroy();
     this.chrome = this.rings = this.pulse = this.bars = undefined;
-    this.busts.forEach(({ image, mask }) => {
-      image.destroy();
-      mask?.destroy();
-    });
+    this.busts.forEach((bust) => freeBust(this.scene, bust));
     this.busts = [];
     this.names.forEach((t) => t.destroy());
     this.names = [];

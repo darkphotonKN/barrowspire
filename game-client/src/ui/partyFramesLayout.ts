@@ -13,7 +13,7 @@ import {
 } from "@/stores/partyStore";
 import { characterTitle } from "@/data/specializations";
 import type { PlayerState } from "@/types/gameState";
-import { characterSheet } from "@/render/art/animationSelect";
+import { figureLayers, wireChoices, type WireFigure } from "@/render/art/animationSelect";
 import type { FrameQuery } from "@/render/art/library";
 import { directionIndex } from "@/render/art/manifest";
 import type { Rect } from "./partyPanelLayout";
@@ -56,6 +56,14 @@ export interface PartyMemberFrameRow {
    * before the pick.
    */
   title?: string;
+  /**
+   * The member's race, gender and appearance for the bust (FS-4X983 R33), each from the party entry,
+   * else from this world's state entry for them; absent from both, left out, and the bust is the
+   * class's backfilled figure (R22).
+   */
+  race?: string;
+  gender?: string;
+  appearance?: WireFigure["appearance"];
 }
 
 /**
@@ -72,7 +80,7 @@ export type PartyFrameRow = PartyMemberFrameRow | PartySkeletonRow;
 /** The slice of a broadcast player the frames read. */
 export type SeenPlayer = Pick<
   PlayerState,
-  "id" | "current_health" | "max_health" | "resource" | "level" | "specialization"
+  "id" | "current_health" | "max_health" | "resource" | "level" | "specialization" | "race" | "gender" | "appearance"
 >;
 
 /** What this state shows of the players: the player's own, and the others' broadcast. */
@@ -132,15 +140,22 @@ export function partyFrameRows(
 ): PartyFrameRow[] {
   if (!party) return [];
   const byId = new Map((seen.other_players ?? []).map((p) => [p.id, p]));
-  /** A member's row, its level and title read from `shown`: the state's entry for them, where the frame may show it. */
+  /**
+   * A member's row, its level and title read from `shown`: the state's entry for them, where the frame
+   * may show it; its figure from the party entry, else from `figure`, their state entry in this world.
+   */
   const row = (
     m: PartyMember,
     away: boolean,
     slot: PartyFrameSlot,
     shown?: SeenPlayer | null,
+    figure?: SeenPlayer | null,
   ): PartyMemberFrameRow => {
     const level = shown?.level;
     const title = shown ? characterTitle(m.class, shown.specialization) : undefined;
+    const race = m.race ?? figure?.race;
+    const gender = m.gender ?? figure?.gender;
+    const appearance = m.appearance ?? figure?.appearance;
     return {
       kind: "member",
       player_id: m.player_id,
@@ -151,12 +166,15 @@ export function partyFrameRows(
       slot,
       ...(level !== undefined && { level }),
       ...(title !== undefined && { title }),
+      ...(race !== undefined && { race }),
+      ...(gender !== undefined && { gender }),
+      ...(appearance !== undefined && { appearance }),
     };
   };
   const teammate = (m: PartyMember): PartyMemberFrameRow => {
     const mate = byId.get(m.player_id);
     const slot = slotOf(mate);
-    return row(m, memberAway(m), slot, slot.kind === "bars" ? mate : undefined);
+    return row(m, memberAway(m), slot, slot.kind === "bars" ? mate : undefined, mate);
   };
   const self = party.members.filter((m) => m.player_id === selfId);
   const others = party.members.filter((m) => m.player_id !== selfId);
@@ -166,7 +184,7 @@ export function partyFrameRows(
     .map((r): PartySkeletonRow => ({ kind: "skeleton", name: r.name }));
   const members = [
     ...self.map((m) =>
-      row(m, false, selfSlotOf(seen.current_player), seen.current_player),
+      row(m, false, selfSlotOf(seen.current_player), seen.current_player, seen.current_player),
     ),
     ...others.map(teammate),
   ];
@@ -203,16 +221,27 @@ export function travelButton(
 
 /**
  * The standing frame a member's class bust is cut from (R34): the class's own baked sheet (the one
- * that walks in the run, `characterSheet`), its idle pose facing the viewer, as the menus stand
- * it. The scene resolves it through the art library and crops it with `ui/bust.ts`.
+ * that walks in the run), its idle pose facing the viewer, as the menus stand it. The scene
+ * resolves it through the art library and crops it with `ui/bust.ts`.
+ *
+ * A layered figure's bust is cut from both layers (FS-4X983 R33): its base look's body sheet and,
+ * over it, `head`, the same frame on the head layer, for `who`'s race, gender and appearance (a
+ * frame row's); absent, the class's backfilled figure (R22): Human, the class's gender today.
+ * `baked` says which sheets are in; omitted, none, and the whole-figure sheet.
  */
 export interface PartyBustFrame extends Required<FrameQuery> {
   sheet: string;
+  head?: string;
 }
 
-export function partyBustFrame(playerClass: string): PartyBustFrame {
+export function partyBustFrame(
+  who: { class: string } & WireFigure,
+  baked?: (sheet: string) => boolean,
+): PartyBustFrame {
+  const { body, head } = figureLayers({ class: who.class, ...wireChoices(who) }, baked);
   return {
-    sheet: characterSheet(playerClass),
+    sheet: body,
+    ...(head ? { head } : {}),
     animation: "idle",
     direction: directionIndex(BUST_FACING),
     index: 0,

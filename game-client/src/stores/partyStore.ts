@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from "zustand";
 import type { WorldType } from "@/assets/types/client";
+import type { PlayerAppearance } from "@/types/gameState";
 import { useAuthStore } from "@/stores/authStore";
 import { useChatStore } from "@/stores/chatStore";
 import { countdownFraction } from "@/utils/countdown";
@@ -30,6 +31,14 @@ export interface PartyMember {
    * pod, for the Travel button (R28). A server that leaves it out names no pod.
    */
   pod_id?: string;
+  /**
+   * The member's race, gender and appearance (FS-KHVYR's names, as on `PublicPlayerState`), for their
+   * bust (FS-4X983 R33). Optional: a server that leaves them out has the frames read the member's
+   * state entry where this world lists them, else draw the class's defaults.
+   */
+  race?: string;
+  gender?: string;
+  appearance?: PlayerAppearance;
 }
 
 /**

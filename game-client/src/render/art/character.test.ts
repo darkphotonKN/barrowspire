@@ -1067,3 +1067,164 @@ describe("variantClip", () => {
     expect(variantClip("idle", "")).toBe("idle");
   });
 });
+
+// FS-4X983 §D R19, R20, R23: a body sheet and its head layer driven as one figure
+describe("CharacterAnimator: a layered figure (FS-4X983 §D)", () => {
+  const BODY = "char_mercenary_base_m";
+  const HEAD = "head_mercenary_base_m_human_tied";
+  const LOOK = { sheet: BODY, head: HEAD };
+  function layeredArt() {
+    const m = manifest();
+    m.atlases["characters-1"] = { image: "characters-1.png", width: 1024, height: 1024, sha256: "b".repeat(64) };
+    const body = { ...m.sheets.char_mercenary_base, layer: "body" as const, masked: true as const, crown: 68 };
+    m.sheets[BODY] = body;
+    m.sheets[HEAD] = { ...body, atlas: "characters-1", layer: "head", body: BODY, crown: 75 };
+    return new ArtLibrary(m, quiet);
+  }
+
+  /** A sprite that draws: the animator's slice, plus the display state a head copies off its body. */
+  function fakeLayer() {
+    const sprite = Object.assign(fakeSprite(), {
+      x: 0,
+      y: 0,
+      originX: 0.5,
+      originY: 0.5,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      flipX: false,
+      flipY: false,
+      alpha: 1,
+      visible: true,
+      depth: 0,
+      tintTopLeft: 0xffffff,
+      tintTopRight: 0xffffff,
+      tintBottomLeft: 0xffffff,
+      tintBottomRight: 0xffffff,
+      tintMode: 0,
+    });
+    return Object.assign(sprite, {
+      setOrigin(x: number, y: number) {
+        sprite.origin = { x, y };
+        sprite.originX = x;
+        sprite.originY = y;
+      },
+      setScale(x: number, y = x) {
+        sprite.scale = x;
+        sprite.scaleX = x;
+        sprite.scaleY = y;
+      },
+      setPosition(x: number, y: number) {
+        sprite.x = x;
+        sprite.y = y;
+      },
+      setRotation(r: number) {
+        sprite.rotation = r;
+      },
+      setFlip(x: boolean, y: boolean) {
+        sprite.flipX = x;
+        sprite.flipY = y;
+      },
+      setAlpha(a: number) {
+        sprite.alpha = a;
+      },
+      setVisible(v: boolean) {
+        sprite.visible = v;
+      },
+      setDepth(d: number) {
+        sprite.depth = d;
+      },
+      setTint(tl: number, tr = tl, bl = tl, br = tl) {
+        Object.assign(sprite, { tintTopLeft: tl, tintTopRight: tr, tintBottomLeft: bl, tintBottomRight: br });
+      },
+      setTintMode(mode: number) {
+        sprite.tintMode = mode;
+      },
+    });
+  }
+  const pair = () => ({ body: fakeLayer(), head: fakeLayer() });
+  const walkE = { animation: "walk", facing: "e", direction: 0, timeScale: 1.5 } as const;
+
+  it("should dress the head over the body on its own frame, at the body's anchor and scale", () => {
+    const { body, head } = pair();
+    const anim = new CharacterAnimator(layeredArt(), LOOK, "s");
+    anim.dress(body, 1.5, head);
+    expect([body.texture, body.frame]).toEqual(["art:characters-0", `${BODY}/idle/2/0`]);
+    expect([head.texture, head.frame]).toEqual(["art:characters-1", `${HEAD}/idle/2/0`]);
+    expect(head.origin).toEqual(body.origin);
+    expect(head.scaleX).toBe(body.scaleX);
+    expect(head.visible).toBe(true);
+  });
+
+  it("should change both layers' frame together, the head following the body's clip", () => {
+    const { body, head } = pair();
+    const anim = new CharacterAnimator(layeredArt(), LOOK);
+    anim.dress(body, 1, head);
+    anim.show(body, walkE, head);
+    expect(head.frame).toBe(`${HEAD}/walk/0/0`);
+    for (const i of [3, 4, 7, 0]) {
+      body.at(i);
+      anim.show(body, walkE, head);
+      expect(head.frame).toBe(`${HEAD}/walk/0/${i}`);
+    }
+    // the head is set to the body's frame, never played: one clock, the body's
+    expect(head.plays).toEqual([]);
+  });
+
+  it("should give the head whatever the scene did to the body: tint, alpha, visibility, place, turn, scale and flip", () => {
+    const { body, head } = pair();
+    const anim = new CharacterAnimator(layeredArt(), LOOK);
+    anim.dress(body, 1, head);
+    body.setTint(0x993322);
+    body.setTintMode(1);
+    body.setAlpha(0.4);
+    body.setPosition(120, 64);
+    body.setDepth(173.5);
+    body.setRotation(1.2);
+    body.setScale(0.6, 0.4);
+    body.setOrigin(0.4, 0.6);
+    body.setFlip(true, false);
+    anim.follow(body, head);
+    for (const key of ["tintTopLeft", "tintBottomRight", "tintMode", "alpha", "x", "y", "depth", "rotation", "scaleX", "scaleY", "originX", "originY", "flipX", "flipY", "visible"] as const)
+      expect(head[key], key).toBe(body[key]);
+    body.setVisible(false);
+    body.setTint(0xffffff);
+    anim.follow(body, head);
+    expect(head.visible).toBe(false);
+    expect(head.tintTopLeft).toBe(0xffffff);
+  });
+
+  it("should stand its name marker on the higher crown, the head's or the body's", () => {
+    expect(new CharacterAnimator(layeredArt(), LOOK).crown).toBe(75);
+    expect(new CharacterAnimator(layeredArt(), { sheet: BODY }).crown).toBe(68);
+  });
+
+  it("should hide the head sprite on a look with no head layer, or one not in", () => {
+    const { body, head } = pair();
+    new CharacterAnimator(layeredArt(), "mercenary").dress(body, 1, head);
+    expect(head.visible).toBe(false);
+    const missing = new CharacterAnimator(layeredArt(), { sheet: BODY, head: "head_mercenary_base_m_orc_none" });
+    expect(missing.head).toBeUndefined();
+    missing.show(body, walkE, head);
+    expect(head.visible).toBe(false);
+  });
+
+  it("should re-dress both layers between one frame and the next, the head carried on its body's place", () => {
+    const { body, head } = pair();
+    const whole = new CharacterAnimator(layeredArt(), "mercenary");
+    whole.dress(body, 1, head);
+    const pos = { x: 0, y: 0 };
+    for (let t = 0; t <= 300; t += FRAME) {
+      pos.x += (200 * FRAME) / 1000;
+      whole.show(body, whole.step(pos, t, FRAME, false), head);
+    }
+    body.at(5);
+    const next = whole.wearing(LOOK);
+    next.redress(body, 1, head);
+    expect(body.plays.at(-1)).toEqual({ key: `${BODY}/walk/0`, startFrame: 5 });
+    expect([head.frame, head.visible]).toEqual([`${HEAD}/walk/0/5`, true]);
+    // and back to a whole figure: the head goes with its layer
+    next.wearing({ sheet: "char_mercenary_base" }).redress(body, 1, head);
+    expect(head.visible).toBe(false);
+  });
+});
