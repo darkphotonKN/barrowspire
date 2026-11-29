@@ -17,6 +17,7 @@ import {
   ContainerState,
   TimedOpenState,
   type ContainerKind,
+  holdsPlunder,
   placedKind,
   EscapeDoorState,
   SwitchState,
@@ -30,6 +31,7 @@ import {
 } from "@/types/gameState";
 import { ArrivalCard, cardLeaves } from "@/ui/arrivalCard";
 import { lootMessage } from "@/ui/ContainerView";
+import { takeCurrencyMessage } from "@/ui/containerCurrency";
 import {
   climbed,
   floorLabel,
@@ -2839,9 +2841,10 @@ export class BarrowspireScene extends Phaser.Scene {
   }
 
   private updateContainers(state: ContainerState[]): void {
-    // an emptied drop pile stays in state, but there is nothing left to draw or take (FS-4R9M9 R46)
+    // an emptied drop pile stays in state, but there is nothing left to draw or take (FS-4R9M9 R46);
+    // one still holding currency is not empty (FS-T60CR §B R8)
     // a chest or sack stays drawn, open, once emptied (FS-1D6BX D3); an unknown kind is a chest (D2)
-    const containers = state.filter((c) => placedKind(c) !== "drop_pile" || c.items.length > 0);
+    const containers = state.filter((c) => placedKind(c) !== "drop_pile" || holdsPlunder(c));
     const activeEntityIds = new Set(containers.map((c) => c.entity_id));
 
     // 移除不存在的寶箱
@@ -2894,7 +2897,7 @@ export class BarrowspireScene extends Phaser.Scene {
         container.is_open &&
         this.containerView.entityId === container.entity_id
       ) {
-        this.containerView.setItems(container.items);
+        this.containerView.setItems(container.items, container.currency);
       }
     });
   }
@@ -3417,7 +3420,7 @@ export class BarrowspireScene extends Phaser.Scene {
     }
     // 開啟跳窗, wearing the face for its kind (FS-1D6BX §Requirements 15)
     this.openContainerView(entityId, placedKind(container));
-    if (container.items?.length > 0) this.containerView.setItems(container.items);
+    if (holdsPlunder(container)) this.containerView.setItems(container.items, container.currency);
   }
 
   /**
@@ -3817,6 +3820,13 @@ export class BarrowspireScene extends Phaser.Scene {
           socketManager.sendMessage(action, payload);
           this.gameplaySounds?.play("item_pickup");
           this.ui.gear({ kind: "taken", item });
+        },
+        // a take of a container's held gold or gem: the view has hidden its slot and marked it pending;
+        // the pouch, the notice and a gem's sound follow on the currency_plunder it sends back (FS-T60CR
+        // §F R27–R29a)
+        takeCurrency: (entityId, part) => {
+          const { action, payload } = takeCurrencyMessage(entityId, part);
+          socketManager.sendMessage(action, payload);
         },
         // Leave the barrow is the card's own path (FS-QPDKN req 13): one send, one pending flag
         // the record's Close: its one sound played here, then the close (FS-QPDKN § Change: The party

@@ -47,3 +47,43 @@ func TestFormatStateToClientState_RunCurrencyIsTheRecipientsAlone(t *testing.T) 
 		assert.NotContains(t, other, "run_currency", id.String())
 	}
 }
+
+// An open container sends what currency it still holds, gold as its amount
+// and its one gem by name, each key absent when it holds none of it; a
+// container holding none, and every shut one, carries no currency key.
+// FS-T60CR §F R29a.
+func TestFormatStateToClientState_AnOpenContainersHeldCurrency(t *testing.T) {
+	tests := []struct {
+		name string
+		open bool
+		held components.RunCurrency
+		want any // the currency key's value; nil when absent
+	}{
+		{"gold and a diamond", true, components.RunCurrency{Gold: 14, Diamonds: 1}, map[string]any{"gold": float64(14), "gem": "diamond"}},
+		{"fulgurite alone", true, components.RunCurrency{Fulgurite: 1}, map[string]any{"gem": "fulgurite"}},
+		{"gold alone", true, components.RunCurrency{Gold: 3}, map[string]any{"gold": float64(3)}},
+		{"nothing held", true, components.RunCurrency{}, nil},
+		{"shut, holding gold", false, components.RunCurrency{Gold: 30}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			me := uuid.New()
+			addDelver(em, me, 0, 0, 100)
+			chest := addContainer(em, components.ContainerKindChest, 10, 0, tt.open)
+			cc, _ := chest.GetComponent(ecs.ComponentTypeContainer)
+			cc.(*components.ContainerComponent).Held = tt.held
+
+			_, frame := wireFor(t, em, types.WorldTypeRun, me)
+
+			containers := frame["containers"].([]any)
+			require.Len(t, containers, 1)
+			sent := containers[0].(map[string]any)
+			if tt.want == nil {
+				assert.NotContains(t, sent, "currency")
+				return
+			}
+			assert.Equal(t, tt.want, sent["currency"])
+		})
+	}
+}

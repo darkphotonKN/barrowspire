@@ -646,7 +646,7 @@ func (s *Session) manageClientMessages() {
 				}
 
 				s.queueIntent(func() {
-					if err := s.handleInteract(playerID, entityIDUUID); err != nil {
+					if err := s.interactOrTake(playerID, entityIDUUID, interactPayload.Currency); err != nil {
 						if interactRefusedQuietly(err) {
 							slog.Debug("Interact refused.",
 								"player_id", playerID,
@@ -2117,10 +2117,20 @@ func unitIntent(vx, vy float64) (float64, float64) {
 // and is logged quietly: a stale bag check refused into a full bag (FS-HRH2J
 // R37), a guarded chest (FS-KE075 §J R60), a secret door the party has not
 // detected (FS-5FZ4J §F R38), a talk to a dead encounter NPC (FS-4EC7Z §A
-// R4).
+// R4), a take of currency already taken (FS-T60CR §B R8).
 func interactRefusedQuietly(err error) bool {
 	return errors.Is(err, ErrBagFull) || errors.Is(err, ErrContainerGuarded) || errors.Is(err, ErrUndetected) ||
-		errors.Is(err, ErrEncounterNPCDead)
+		errors.Is(err, ErrEncounterNPCDead) || errors.Is(err, ErrCurrencyNotHeld)
+}
+
+// interactOrTake is an interact on the target: a take of the currency part it
+// names from the container (FS-T60CR §B R8), or, naming none, the interact
+// it always was.
+func (s *Session) interactOrTake(playerID, targetEntityID uuid.UUID, currency types.CurrencyPart) error {
+	if currency != "" {
+		return s.takeCurrency(playerID, targetEntityID, currency)
+	}
+	return s.handleInteract(playerID, targetEntityID)
 }
 
 /**
@@ -2469,7 +2479,7 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 				timed.Start(playerEntity, targetEntityID, kind, duration)
 			}
 		} else {
-			if err := s.openContainer(targetEntity, containerOpenable, playerEntityID); err != nil {
+			if err := s.openContainer(targetEntity, containerOpenable); err != nil {
 				return err
 			}
 

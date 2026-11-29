@@ -108,10 +108,10 @@ Agents build both lanes under this FS (the charter puts server work in). Issues 
     hit, no gold-chance draw (chance 1), the gold amount, no fulgurite draw, the diamond chance.
     The gold takes the gold floor scale and the party bonus as every gold amount does (FS-KX24C
     §A R6, §C R14) **(promotion default: one gold rule for every source)**.
-13. **Collected as run currency.** Its gold and gem go through FS-KX24C's one currency seam with
-    the hidden cache as the source and the delver whose timed open completed it as the taker, so
-    FS-T60CR collects them as for any coffer (`run_currency.go`): the taker's pouch, the gold split
-    among the living party on the floor, the gem to the opener, the `currency_plunder` notice
+13. **Held as run currency, picked up with a click.** Its gold and gem go through FS-KX24C's one
+    currency seam with the hidden cache as the source, and lie in it as for any coffer (FS-T60CR §B
+    R8, owner 2026-11-30): a click takes each into the taker's pouch, the gold split among the
+    living party on the floor, the gem to whoever takes it, with the `currency_plunder` notice
     (FS-T60CR §B R7–R11). This FS adds nothing to that path.
 14. **The potion lies in it** as an item, taken as from a sack (`ContainerView`), bag space and all.
 15. **A looted hollow stays.** Opened, it stays open for the floor's life, still sent, never rolled
@@ -411,7 +411,7 @@ Agents build both lanes under this FS (the charter puts server work in). Issues 
   detected.
 - **The delver who sensed a hidden cache dies.** It stays detected for the party.
 - **A hidden cache's potion and full bags.** The potion stays in the hollow, as in a sack, for
-  anyone to take later; the gold was already collected on the open.
+  anyone to take later; so does any gold or gem not yet taken.
 - **A hidden cache sensed through a wall** from the next room. It is detected (detection is by
   distance, as today) and drawn; the reveal key outlines it only once its region is visible.
 - **A hidden cache in a quiet room, or a floor whose room roll holds no spare container.** Allowed

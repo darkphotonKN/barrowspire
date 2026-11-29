@@ -54,6 +54,8 @@ export interface FindGamePayload {
 
 export interface InteractPayload {
   entity_id: string;
+  /** A take of that part of the container's held currency, in place of its interact (FS-T60CR §B R8). */
+  currency?: "gold" | "gem";
 }
 
 export interface EquipPayload {

@@ -16,7 +16,13 @@ const built = vi.hoisted(() => ({
     room: boolean;
   }[],
   views: [] as {
-    options: { onLoot(item: unknown): void; mayTake?(): boolean; characterLevel?(): number | undefined; onOpen?(kind: string): void };
+    options: {
+      onLoot(item: unknown): void;
+      onTakeCurrency?(entityId: string, part: string): void;
+      mayTake?(): boolean;
+      characterLevel?(): number | undefined;
+      onOpen?(kind: string): void;
+    };
   }[],
 }));
 vi.mock("./GearOverlay", () => ({
@@ -76,6 +82,7 @@ const wiring = () => ({
   notice: vi.fn(),
   send: vi.fn(),
   take: vi.fn(),
+  takeCurrency: vi.fn(),
   drink: vi.fn(),
   level: () => 7,
   sounds: { play: vi.fn() },
@@ -158,6 +165,18 @@ describe("a field's and the run's gear and container view on the UI scene (FS-TQ
     options.onLoot({ entity_id: "ring-1" });
     expect(w.take).toHaveBeenCalledWith({ entity_id: "ring-1" });
     expect(options.characterLevel?.()).toBe(7);
+  });
+
+  // FS-T60CR §F R29a
+  it("should ask the world for a held currency's take, the bag not asked", () => {
+    const w = wiring();
+    mountGearPieces({} as never, art, "run", w);
+    const hud = built.hud.at(-1)!;
+    hud.room = false;
+
+    built.views.at(-1)!.options.onTakeCurrency?.("pile-1", "gold");
+
+    expect(w.takeCurrency).toHaveBeenCalledWith("pile-1", "gold");
   });
 });
 

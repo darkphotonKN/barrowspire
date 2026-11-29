@@ -133,7 +133,9 @@ func (s *Session) ageFieldDropPiles(deltaTime float64, entities []*ecs.Entity) {
 		if lc, ok := entity.GetComponent(ecs.ComponentTypeItemIDList); ok {
 			held = lc.(*components.ItemIDListComponent).ItemIDs
 		}
-		if len(held) > 0 && pile.Age < FieldDropPileLifetime {
+		// currency still held is content too, as on a run's pile (FS-T60CR
+		// §B R8); a field never holds any (R12)
+		if (len(held) > 0 || !pile.Held.IsZero()) && pile.Age < FieldDropPileLifetime {
 			continue
 		}
 

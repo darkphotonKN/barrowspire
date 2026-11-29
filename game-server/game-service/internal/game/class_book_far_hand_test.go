@@ -341,12 +341,15 @@ func TestCastSkill_FarHand_ALockedReliquaryOnlyOnceUnlocked(t *testing.T) {
 
 // FS-9TR4A §D R30, Edge States: Far Hand on the dais chest from the apron,
 // beyond an interact's reach, opens it through the mage's timed open; its
-// rolled items then lie in a new drop pile at the mage's feet and the chest
-// stands open and empty. A delver opening it from beside it, on the spur,
-// keeps its items in the chest, and no pile is laid. I-9TR4A-4.
+// rolled items and its held currency then lie in a new drop pile at the
+// mage's feet, for a take there, and the chest stands open and empty. A
+// delver opening it from beside it, on the spur, keeps its items and its
+// currency in the chest, and no pile is laid. I-9TR4A-4; FS-T60CR §B R8.
 func TestCastSkill_FarHand_TheDaisChestEmptiesAtTheMagesFeet(t *testing.T) {
 	t.Run("from the apron", func(t *testing.T) {
 		s, _, f, _, chest := daisRun(t, 1)
+		// every chance hits: items, gold and a diamond
+		s.chestRand = fixedRand{f: 0}
 		apron := s.dungeon.cellCentre(f.cell(f.wide/2, 0))
 		mage, body := placeDelverAt(t, s, "mage", 5, apron.x, apron.y)
 		clearMonsters(s)
@@ -374,9 +377,35 @@ func TestCastSkill_FarHand_TheDaisChestEmptiesAtTheMagesFeet(t *testing.T) {
 		at := transformOf(t, pile)
 		assert.Equal(t, [2]float64{apron.x, apron.y}, [2]float64{at.X, at.Y}, "at the mage's feet")
 		assert.NotEmpty(t, chestHolds(t, pile), "holding the chest's items")
+		assert.Equal(t, components.RunCurrency{}, containerOf(t, chest).Held, "the chest holds no currency")
+		moved := pileHeld(t, pile)
+		assert.Positive(t, moved.Gold, "the pile holds the chest's gold")
+		assert.Equal(t, 1, moved.Diamonds, "and its diamond")
+
+		require.NoError(t, s.takeCurrency(mage, pile.ID, types.CurrencyPartGold))
+		assert.Equal(t, moved.Gold, pouchOf(t, body).Gold, "taken from the pile")
+	})
+	t.Run("currency alone moves", func(t *testing.T) {
+		s, _, f, _, chest := daisRun(t, 1)
+		apron := s.dungeon.cellCentre(f.cell(f.wide/2, 0))
+		_, body := placeDelverAt(t, s, "mage", 5, apron.x, apron.y)
+		piles := len(allDropPiles(s))
+		openable(t, chest).IsOpen = true
+		containerOf(t, chest).Held = components.RunCurrency{Gold: 7}
+
+		s.pileFarDaisChest(chest, body.ID)
+
+		require.Len(t, allDropPiles(s), piles+1, "a pile for the gold alone")
+		assert.Equal(t, components.RunCurrency{}, containerOf(t, chest).Held)
+		var held components.RunCurrency
+		for _, p := range allDropPiles(s) {
+			held.Gold += pileHeld(t, p).Gold
+		}
+		assert.Equal(t, 7, held.Gold, "the gold lies in the new pile")
 	})
 	t.Run("from beside it", func(t *testing.T) {
 		s, ids, f, walk, chest := daisRun(t, 1)
+		s.chestRand = fixedRand{f: 0}
 		delver := delverEntity(t, s, ids[0])
 		path := ledgePath(f, walk)
 		standOn(t, s, delver, path[len(path)-1])
@@ -388,6 +417,7 @@ func TestCastSkill_FarHand_TheDaisChestEmptiesAtTheMagesFeet(t *testing.T) {
 
 		assert.True(t, openable(t, chest).HasBeenOpened)
 		assert.NotEmpty(t, chestHolds(t, chest), "its items stay in the chest")
+		assert.Positive(t, containerOf(t, chest).Held.Gold, "and its currency")
 		assert.Len(t, allDropPiles(s), piles, "no pile")
 	})
 }

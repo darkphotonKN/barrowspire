@@ -45,6 +45,9 @@ var (
 	// ErrBagFull refuses a pickup or an unequip into a bag already holding
 	// BagCapacity items. FS-HRH2J §Requirements 32–34.
 	ErrBagFull = errors.New("bag is full")
+	// ErrCurrencyNotHeld refuses a take of currency the container no longer
+	// holds, or never held: already taken, or none rolled. FS-T60CR §B R8.
+	ErrCurrencyNotHeld = errors.New("container holds no such currency")
 
 	// Floors
 	ErrNoFloors = errors.New("this world has no floors")

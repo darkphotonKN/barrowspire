@@ -20,7 +20,7 @@
 
 import type { GameplaySoundPlayer } from "@/audio/gameplaySounds";
 import type { UiActWrapper } from "@/audio/uiSounds";
-import type { ContainerKind, ItemState } from "@/types/gameState";
+import type { ContainerCurrency, ContainerKind, CurrencyPart, ItemState } from "@/types/gameState";
 import { palette } from "@/utils/canvasPalette";
 import type { CarriedState, EquipmentHud } from "./EquipmentHud";
 import type { HubGear } from "./HubGear";
@@ -69,7 +69,8 @@ export interface ContainerPiece {
   open(entityId: string, kind: ContainerKind): void;
   close(): void;
   closeNow(): void;
-  setItems(items: readonly ItemState[]): void;
+  /** Its items, and the currency it still holds (FS-T60CR §F R29a). */
+  setItems(items: readonly ItemState[], currency?: ContainerCurrency): void;
   /** The F key: the first item taken. */
   lootFirst(): void;
   pointerMove(x: number, y: number): void;
@@ -97,6 +98,8 @@ export interface GearWiring {
   send: (kind: "equip" | "unequip", item: string) => void;
   /** The container view took an item: the world's loot (R54). */
   take: (item: ItemState) => void;
+  /** The container view took a part of a container's held currency: the run's take (FS-T60CR §F R29a). */
+  takeCurrency: (entityId: string, part: CurrencyPart) => void;
   /** The gear drank a bag item, an antidote or a Restoring Draught: the run's `use_item` (FS-9JV5K §F R24; §Change D6). */
   drink: (item: string) => void;
   /** The level the world last handed, for the view's "Requires level N". */
@@ -177,6 +180,7 @@ export class UiGearSlot {
       },
       send: (kind, item) => this.bridge.request({ kind, item }),
       take: (item) => this.bridge.request({ kind: "take", item }),
+      takeCurrency: (entityId, part) => this.bridge.request({ kind: "takeCurrency", entityId, part }),
       drink: (item) => this.bridge.request({ kind: "drink", item }),
       level: () => this.lastLevel,
       sounds: this.sounds,
@@ -284,7 +288,7 @@ export class UiGearSlot {
   hearContainer(message: ContainerMessage): void {
     const container = this.pieces?.container;
     if (!container) return;
-    if (message.kind === "items") return container.setItems(message.items);
+    if (message.kind === "items") return container.setItems(message.items, message.currency);
     if (message.kind === "open") container.open(message.entityId, message.container);
     else if (message.now) container.closeNow();
     else container.close();

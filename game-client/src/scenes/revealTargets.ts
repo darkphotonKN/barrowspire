@@ -16,7 +16,7 @@
 import type { Point } from "@/render/iso/projection";
 import type { RegionGrid } from "@/render/world/dungeon";
 import { regionAt } from "@/render/world/exploration";
-import type { CellState, ClientGameState } from "@/types/gameState";
+import { holdsPlunder, type CellState, type ClientGameState } from "@/types/gameState";
 
 /** What a revealed thing is: the run scene finds what it drew for it by this and its id. */
 export type RevealKind =
@@ -89,8 +89,8 @@ const cellCentre = (c: CellState, cell: number): Point => ({ x: (c.x + 0.5) * ce
 export function revealTargets(state: RevealState, cell: number): RevealTarget[] {
   const out: RevealTarget[] = [];
   const add = (id: string, kind: RevealKind, at: Point) => out.push({ id, kind, at: point(at) });
-  // shut, or open and still holding items: chests, sacks, drop piles, a reliquary, any kind
-  for (const c of state.containers ?? []) if (!c.is_open || c.items.length > 0) add(c.entity_id, "container", c.position);
+  // shut, or open and still holding items or currency: chests, sacks, drop piles, a reliquary, any kind
+  for (const c of state.containers ?? []) if (!c.is_open || holdsPlunder(c)) add(c.entity_id, "container", c.position);
   // a door is stored by its top-left corner: its doorway's middle is where it stands
   for (const d of state.doors ?? []) add(d.entity_id, "door", { x: d.position.x + d.width / 2, y: d.position.y + d.height / 2 });
   // a thrown switch is spent; the escape door and the stairs take E locked or sealed, refused with a line

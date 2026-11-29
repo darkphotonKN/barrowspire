@@ -6,7 +6,9 @@
  *
  * It replaces the presentation of the chest item rows and nothing else. It opens and closes on
  * the scene's old triggers, and taking an item sends exactly the message the item UI sent,
- * under the same optimistic `lootedAt` pending guard (CONTEXT.md "Container view").
+ * under the same optimistic `lootedAt` pending guard (CONTEXT.md "Container view"). A
+ * container's held run currency lies before its items, each part a slot taken by a click under
+ * the same guard (FS-T60CR §F R29a; `containerCurrency`, `containerCoins`).
  *
  * The rules (pending loots, where icons sit, what a point hits) are Phaser-free and tested
  * without a canvas; `ContainerView` at the bottom is the Phaser side. The icon mapping is in
@@ -21,13 +23,23 @@ import { iconLook, wearLook } from "@/render/art/potionLooks";
 import type { ArtLibrary } from "@/render/art/library";
 import {
   getItemType,
+  type ContainerCurrency,
   type ContainerKind,
+  type CurrencyPart,
   type ItemState,
 } from "@/types/gameState";
 import { itemView } from "@/items/itemView";
 import { CANVAS_FONT, palette, rgba, toCss } from "@/utils/canvasPalette";
 import { BONE_HEAP_KEY, ensureBoneHeapTexture } from "./boneHeap";
 import { COFFER_KEY, ensureCofferTexture } from "./coffer";
+import { coinSlot, coinTip } from "./containerCoins";
+import {
+  currencySlots,
+  entryKey,
+  isCurrencySlot,
+  type CurrencySlot,
+  type LootEntry,
+} from "./containerCurrency";
 import { itemShine } from "./itemShine";
 import { buildItemTip, type ItemTip } from "./itemTip";
 import {
@@ -118,9 +130,10 @@ export type ContentsState = "rummaging" | "empty" | "items";
  * What the open satchel holds, with the optimistic `lootedAt` pending pattern: a taken item
  * cannot be taken again, and stays out of reach for the pending window even while the server
  * still lists it. If the server still has it after the window, it is takeable again (the loot
- * did not land).
+ * did not land). A container's held currency (FS-T60CR §F R29a) is laid out before the items and
+ * taken under the same pattern, each slot by its own key.
  *
- * A pending item keeps its place in the satchel (`laidOut`) until the server drops it, so the
+ * A pending entry keeps its place in the satchel (`laidOut`) until the server drops it, so the
  * icons do not shuffle under the cursor and a quick second click lands on an empty spot rather
  * than on the neighbour that would have slid into it.
  *
@@ -129,31 +142,44 @@ export type ContentsState = "rummaging" | "empty" | "items";
  */
 export class ContainerContents {
   private readonly lootedAt = new Map<string, number>();
-  private placed: ItemState[] = [];
+  private placed: LootEntry[] = [];
   private synced = false;
 
   constructor(private readonly pendingMs = LOOT_PENDING_MS) {}
 
-  /** Every item that has a place in the satchel, pending ones included, in the server's order. */
-  get laidOut(): readonly ItemState[] {
+  /** Every entry that has a place in the satchel, pending ones included: the currency, then the server's items in order. */
+  get laidOut(): readonly LootEntry[] {
     return this.placed;
   }
 
   /** The items that can be taken: laid out and not pending. */
   get items(): readonly ItemState[] {
-    return this.placed.filter((item) => !this.lootedAt.has(item.entity_id));
+    return this.placed.filter(
+      (entry): entry is ItemState => !isCurrencySlot(entry) && !this.lootedAt.has(entry.entity_id),
+    );
+  }
+
+  /** The held currency that can be taken: laid out and not pending. */
+  get currency(): readonly CurrencySlot[] {
+    return this.placed.filter(
+      (entry): entry is CurrencySlot => isCurrencySlot(entry) && !this.lootedAt.has(entry.key),
+    );
   }
 
   get state(): ContentsState {
     if (!this.synced) return "rummaging";
-    return this.items.length === 0 ? "empty" : "items";
+    return this.items.length === 0 && this.currency.length === 0 ? "empty" : "items";
   }
 
-  /** Server contents in. True when what is shown changed, so the view rebuilds only then. */
-  sync(items: readonly ItemState[], now: number): boolean {
+  /**
+   * Server contents in: the items, and the slots of the currency the container holds. True when what
+   * is shown changed, so the view rebuilds only then.
+   */
+  sync(items: readonly ItemState[], now: number, currency: readonly CurrencySlot[] = []): boolean {
     const before = this.fingerprint();
-    for (const item of items) this.pending(item.entity_id, now); // expire elapsed loots
-    this.placed = items.map((item) => ({ ...item }));
+    const entries: LootEntry[] = [...currency, ...items];
+    for (const entry of entries) this.pending(entryKey(entry), now); // expire elapsed loots
+    this.placed = entries.map((entry) => ({ ...entry }));
     const changed = !this.synced || this.fingerprint() !== before;
     this.synced = true;
     return changed;
@@ -162,22 +188,35 @@ export class ContainerContents {
   /** Takes an item, marking its loot pending. Null when it is not shown or already pending. */
   take(entityId: string, now: number): ItemState | null {
     if (this.pending(entityId, now)) return null;
-    const item = this.placed.find((i) => i.entity_id === entityId);
+    const item = this.placed.find(
+      (entry): entry is ItemState => !isCurrencySlot(entry) && entry.entity_id === entityId,
+    );
     if (!item) return null;
     this.lootedAt.set(entityId, now);
     return item;
   }
 
-  /** The F key: take whatever is first in the satchel. */
+  /** Takes a slot of the held currency, marking its take pending. Null when it is not shown or already pending. */
+  takeCurrency(key: string, now: number): CurrencySlot | null {
+    if (this.pending(key, now)) return null;
+    const slot = this.placed.find(
+      (entry): entry is CurrencySlot => isCurrencySlot(entry) && entry.key === key,
+    );
+    if (!slot) return null;
+    this.lootedAt.set(key, now);
+    return slot;
+  }
+
+  /** The F key: take whatever item is first in the satchel. The currency is taken by a click. */
   takeFirst(now: number): ItemState | null {
     const first = this.items[0];
     return first ? this.take(first.entity_id, now) : null;
   }
 
-  /** The takeable item whose icon is under a panel-local point, if any. */
-  at(x: number, y: number): ItemState | undefined {
-    const item = itemAt(this.placed, x, y);
-    return item && !this.lootedAt.has(item.entity_id) ? item : undefined;
+  /** The takeable entry whose icon is under a panel-local point, if any. */
+  at(x: number, y: number): LootEntry | undefined {
+    const entry = itemAt(this.placed, x, y);
+    return entry && !this.lootedAt.has(entryKey(entry)) ? entry : undefined;
   }
 
   /** The satchel closed: forget what it showed, keep the pending loots. */
@@ -187,19 +226,20 @@ export class ContainerContents {
   }
 
   /** Whether a loot is still awaiting the server; forgets it once the window has passed. */
-  private pending(entityId: string, now: number): boolean {
-    const at = this.lootedAt.get(entityId);
+  private pending(key: string, now: number): boolean {
+    const at = this.lootedAt.get(key);
     if (at === undefined) return false;
     if (now - at < this.pendingMs) return true;
-    this.lootedAt.delete(entityId);
+    this.lootedAt.delete(key);
     return false;
   }
 
   private fingerprint(): string {
     return this.placed
-      .map((i) =>
-        this.lootedAt.has(i.entity_id) ? `(${i.entity_id})` : i.entity_id,
-      )
+      .map((entry) => {
+        const key = isCurrencySlot(entry) ? `${entry.key}=${entry.gold ?? ""}` : entry.entity_id;
+        return this.lootedAt.has(entryKey(entry)) ? `(${key})` : key;
+      })
       .join(",");
   }
 }
@@ -228,7 +268,7 @@ const JITTER_X = 3;
 const JITTER_Y = 4;
 
 export interface SatchelLayout {
-  /** Icon centres, one per item, in item order. */
+  /** Icon centres, one per entry, in order. */
   slots: { x: number; y: number }[];
   /** Drawn icon size and click-target size, in px. */
   icon: number;
@@ -237,11 +277,11 @@ export interface SatchelLayout {
 }
 
 /**
- * Where each item's icon sits. Full size while the plunder fits (three rows of four); a fuller
- * coffer shrinks every icon evenly rather than overflowing the leather. An item's scatter comes
- * from its entity id, so a rebuild never shuffles the bag.
+ * Where each entry's icon sits, a held currency's as an item's. Full size while the plunder fits
+ * (three rows of four); a fuller coffer shrinks every icon evenly rather than overflowing the
+ * leather. An entry's scatter comes from its key, so a rebuild never shuffles the bag.
  */
-export function satchelLayout(items: readonly ItemState[]): SatchelLayout {
+export function satchelLayout(items: readonly LootEntry[]): SatchelLayout {
   const { left, right, top, bottom } = SATCHEL_INTERIOR;
   const rows = Math.max(1, Math.ceil(items.length / COLUMNS));
   const fullHeight = (rows - 1) * PITCH_Y + HIT_PX + 2 * JITTER_Y;
@@ -252,7 +292,7 @@ export function satchelLayout(items: readonly ItemState[]): SatchelLayout {
   const slots = items.map((item, i) => {
     const col = i % COLUMNS;
     const row = Math.floor(i / COLUMNS);
-    const [jx, jy] = scatter(item.entity_id);
+    const [jx, jy] = scatter(entryKey(item));
     return {
       x: midX + ((col - (COLUMNS - 1) / 2) * PITCH_X + jx * JITTER_X) * scale,
       y: midY + ((row - (rows - 1) / 2) * PITCH_Y + jy * JITTER_Y) * scale,
@@ -261,12 +301,12 @@ export function satchelLayout(items: readonly ItemState[]): SatchelLayout {
   return { slots, icon: ICON_PX * scale, hit: HIT_PX * scale, scale };
 }
 
-/** The item whose icon is under a panel-local point, if any. */
-export function itemAt(
-  items: readonly ItemState[],
+/** The entry whose icon is under a panel-local point, if any. */
+export function itemAt<T extends LootEntry>(
+  items: readonly T[],
   x: number,
   y: number,
-): ItemState | undefined {
+): T | undefined {
   const { slots, hit } = satchelLayout(items);
   const index = slots.findIndex(
     (s) => Math.abs(x - s.x) <= hit / 2 && Math.abs(y - s.y) <= hit / 2,
@@ -310,6 +350,11 @@ const ICONS_AFTER_MS = 420;
 export interface ContainerViewOptions {
   /** An icon was clicked (or F pressed) and its loot is now pending: tell the server. */
   onLoot(item: ItemState): void;
+  /**
+   * A held currency's slot was clicked and its take is now pending (FS-T60CR §F R29a): tell the
+   * server. The bag is never asked: currency takes no slot.
+   */
+  onTakeCurrency?(entityId: string, part: CurrencyPart): void;
   /** Wall-clock ms for the pending window. The scene's inventory uses `Date.now` too. */
   now?: () => number;
   /** The player's level, to mark "Requires level N" when above it (FS-BDA7X req 45). */
@@ -328,9 +373,14 @@ export interface ContainerViewOptions {
 }
 
 interface Icon {
-  sprite: Phaser.GameObjects.Sprite;
+  /** An item's sprite, or a held currency's slot (`coinSlot`). */
+  sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Container;
   /** Resting scale; hover draws the icon a touch larger. */
   base: number;
+  /** A currency slot's side as drawn, so a fuller coffer scales it as it does an item's icon. */
+  drawn?: number;
+  /** A gold slot's amount as drawn: another is drawn afresh. */
+  gold?: number;
 }
 
 /**
@@ -529,10 +579,14 @@ export class ContainerView {
     this.clearView();
   }
 
-  /** The open coffer's contents from the server. Rebuilds only when what is shown changes. */
-  setItems(items: readonly ItemState[]): void {
+  /**
+   * The open coffer's contents from the server, and the currency it still holds (FS-T60CR §F
+   * R29a). Rebuilds only when what is shown changes.
+   */
+  setItems(items: readonly ItemState[], currency?: ContainerCurrency): void {
     if (!this.isOpen) return;
-    if (this.contents.sync(items, this.now())) this.reconcile();
+    const coins = currencySlots(currency, this.openFor ?? "");
+    if (this.contents.sync(items, this.now(), coins)) this.reconcile();
   }
 
   /** The F key: loot the first item, as it always has. */
@@ -556,9 +610,11 @@ export class ContainerView {
     const p = this.toLocal(x, y);
     if (!onPanel(p.x, p.y)) return false;
     if (!primary) return true;
-    const item = this.shownAt(p.x, p.y);
-    if (item && this.mayTake())
-      this.looted(this.contents.take(item.entity_id, this.now()));
+    const entry = this.shownAt(p.x, p.y);
+    if (entry && isCurrencySlot(entry))
+      this.tookCurrency(this.contents.takeCurrency(entry.key, this.now()));
+    else if (entry && this.mayTake())
+      this.looted(this.contents.take(entry.entity_id, this.now()));
     return true;
   }
 
@@ -571,17 +627,23 @@ export class ContainerView {
     return this.options.mayTake?.() ?? true;
   }
 
-  /** The takeable item under a panel-local point, once its icon has dropped into view. */
-  private shownAt(x: number, y: number): ItemState | undefined {
-    const item = this.contents.at(x, y);
-    const icon = item && this.icons.get(item.entity_id);
-    return icon && icon.sprite.alpha >= 0.5 ? item : undefined;
+  /** The takeable entry under a panel-local point, once its icon has dropped into view. */
+  private shownAt(x: number, y: number): LootEntry | undefined {
+    const entry = this.contents.at(x, y);
+    const icon = entry && this.icons.get(entryKey(entry));
+    return icon && icon.sprite.alpha >= 0.5 ? entry : undefined;
   }
 
   private looted(item: ItemState | null): void {
     if (!item) return; // not shown, or its loot is still pending: ignored, as before
     this.reconcile();
     this.options.onLoot(item);
+  }
+
+  private tookCurrency(slot: CurrencySlot | null): void {
+    if (!slot || !this.openFor) return; // its take is still pending: ignored, as an item's
+    this.reconcile();
+    this.options.onTakeCurrency?.(this.openFor, slot.part);
   }
 
   /**
@@ -591,7 +653,9 @@ export class ContainerView {
   private reconcile(): void {
     this.unhover();
     const layout = satchelLayout(this.contents.laidOut);
-    const keep = new Set(this.contents.items.map((i) => i.entity_id));
+    const keep = new Set(
+      [...this.contents.currency, ...this.contents.items].map(entryKey),
+    );
 
     for (const [id, icon] of this.icons)
       if (!keep.has(id)) {
@@ -600,13 +664,21 @@ export class ContainerView {
       }
 
     let fresh = 0;
-    this.contents.laidOut.forEach((item, i) => {
-      if (!keep.has(item.entity_id)) return;
+    this.contents.laidOut.forEach((entry, i) => {
+      const key = entryKey(entry);
+      if (!keep.has(key)) return;
       const slot = layout.slots[i];
-      const known = this.icons.get(item.entity_id);
+      let known = this.icons.get(key);
+      if (known && isCurrencySlot(entry) && known.gold !== entry.gold) {
+        known.sprite.destroy(); // its amount is drawn in it: drawn afresh below
+        this.icons.delete(key);
+        known = undefined;
+      }
       if (known) {
-        known.base =
-          this.baseScale(known.sprite, layout.icon) * iconLook(item).scale;
+        known.base = isCurrencySlot(entry)
+          ? layout.icon / (known.drawn ?? layout.icon)
+          : this.baseScale(known.sprite as Phaser.GameObjects.Sprite, layout.icon) *
+            iconLook(entry).scale;
         this.scene.tweens.killTweensOf(known.sprite);
         known.sprite.setAlpha(1).setScale(known.base);
         this.scene.tweens.add({
@@ -618,6 +690,14 @@ export class ContainerView {
         });
         return;
       }
+      if (isCurrencySlot(entry)) {
+        const coin = coinSlot(this.scene, entry, layout.icon).setPosition(slot.x, slot.y);
+        this.root.addAt(coin, ICON_INDEX);
+        this.icons.set(key, { sprite: coin, base: 1, drawn: layout.icon, gold: entry.gold });
+        if (this.lifts) this.dropIn(coin, slot.y, fresh++);
+        return;
+      }
+      const item = entry;
       const sprite = artSprite(
         this.scene,
         this.art,
@@ -642,25 +722,32 @@ export class ContainerView {
       }
       this.icons.set(item.entity_id, { sprite, base });
       if (!this.lifts) return; // nothing opened: the plunder is just there
-      sprite.setAlpha(0).setY(slot.y - 16);
-      this.scene.tweens.add({
-        targets: sprite,
-        alpha: 1,
-        y: slot.y,
-        delay:
-          Math.max(0, this.iconsFrom - this.scene.time.now) +
-          fresh++ * STAGGER_MS,
-        duration: 240,
-        ease: "Quad.Out",
-        onComplete: () => this.updateHover(), // it may have landed under the cursor
-      });
+      this.dropIn(sprite, slot.y, fresh++);
     });
 
     this.showStatus();
     this.updateHover();
   }
 
-  private liftOut(sprite: Phaser.GameObjects.Sprite): void {
+  /** An icon drops into the opened satchel, the `nth` fresh one of this rebuild. */
+  private dropIn(
+    icon: Phaser.GameObjects.Sprite | Phaser.GameObjects.Container,
+    y: number,
+    nth: number,
+  ): void {
+    icon.setAlpha(0).setY(y - 16);
+    this.scene.tweens.add({
+      targets: icon,
+      alpha: 1,
+      y,
+      delay: Math.max(0, this.iconsFrom - this.scene.time.now) + nth * STAGGER_MS,
+      duration: 240,
+      ease: "Quad.Out",
+      onComplete: () => this.updateHover(), // it may have landed under the cursor
+    });
+  }
+
+  private liftOut(sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Container): void {
     this.scene.tweens.killTweensOf(sprite);
     this.scene.tweens.add({
       targets: sprite,
@@ -679,16 +766,17 @@ export class ContainerView {
   private updateHover(): void {
     if (!this.isOpen) return this.unhover();
     const p = this.toLocal(this.pointer.x, this.pointer.y);
-    const item = this.shownAt(p.x, p.y);
-    if (item?.entity_id === this.hovered) return;
+    const entry = this.shownAt(p.x, p.y);
+    const key = entry && entryKey(entry);
+    if (key === this.hovered) return;
     this.unhover();
-    const icon = item && this.icons.get(item.entity_id);
-    if (!item || !icon) return;
-    this.hovered = item.entity_id;
+    const icon = key && this.icons.get(key);
+    if (!entry || !key || !icon) return;
+    this.hovered = key;
     icon.sprite.setScale(icon.base * 1.1);
     const reach = icon.sprite.displayHeight / 2 + 6;
     this.showTip(
-      item,
+      entry,
       icon.sprite.x,
       icon.sprite.y - reach,
       icon.sprite.y + reach,
@@ -705,19 +793,18 @@ export class ContainerView {
 
   /**
    * The hovered item's tip above its icon, or below it where it would not fit (§D.3): every line the item views share (FS-4R9M9
-   * R59), its requirement marked when above the player's level (FS-BDA7X req 45).
+   * R59), its requirement marked when above the player's level (FS-BDA7X req 45). A held currency's names it (FS-T60CR R29a).
    */
   private showTip(
-    item: ItemState,
+    entry: LootEntry,
     x: number,
     above: number,
     below: number,
   ): void {
     this.tip?.container.destroy();
-    const tip = buildItemTip(
-      this.scene,
-      itemView(item, this.options.characterLevel?.()),
-    );
+    const tip = isCurrencySlot(entry)
+      ? coinTip(this.scene, entry)
+      : buildItemTip(this.scene, itemView(entry, this.options.characterLevel?.()));
     const half = BODY_W / 2;
     // Above the icon, unless a long tip (a unique's effect and lore) would leave the screen.
     const screenTop = this.root.y + (above - tip.height) * this.root.scaleY;

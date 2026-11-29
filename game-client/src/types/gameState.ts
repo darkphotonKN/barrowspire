@@ -426,6 +426,14 @@ export function placedKind(container: { kind: string }): ContainerKind {
   return CONTAINER_KINDS.includes(container.kind) ? (container.kind as ContainerKind) : "chest";
 }
 
+/**
+ * Whether a container still holds anything to take: an item, or run currency (FS-T60CR §B R8). A pile
+ * holding currency alone is not empty.
+ */
+export function holdsPlunder(container: Pick<ContainerState, "items" | "currency">): boolean {
+  return (container.items?.length ?? 0) > 0 || container.currency !== undefined;
+}
+
 // Container/chest state
 export interface ContainerState {
   container_id: UUID;
@@ -439,7 +447,24 @@ export interface ContainerState {
   reserved_for?: UUID;
   /** Set on a locked reliquary, a chest still locked; absent once it unlocks, and on every other container (FS-9TR4A §E R31). */
   locked?: boolean;
+  /**
+   * The run currency an open container still holds, each part for a take by a click (FS-T60CR §F R29a);
+   * absent when it holds none, and on every shut container.
+   */
+  currency?: ContainerCurrency;
 }
+
+/** A gem: a diamond or fulgurite (FS-T60CR). */
+export type Gem = "diamond" | "fulgurite";
+
+/** A container's held run currency (FS-T60CR §F R29a): its gold amount and its one gem, each absent when it holds none. */
+export interface ContainerCurrency {
+  gold?: number;
+  gem?: Gem;
+}
+
+/** Which part of a container's held currency a take takes: its gold or its gem, each its own click (FS-T60CR §B R8). */
+export type CurrencyPart = "gold" | "gem";
 
 // Escape door state
 export interface EscapeDoorState {

@@ -66,6 +66,8 @@ export function mountGearPieces(scene: Phaser.Scene, library: () => ArtLibrary, 
     art,
     {
       onLoot: (item) => wiring.take(item),
+      // a held currency's take asks the bag nothing: currency takes no slot (FS-T60CR §B R8)
+      onTakeCurrency: (entityId, part) => wiring.takeCurrency(entityId, part),
       characterLevel: wiring.level,
       mayTake: () => hud.roomForOne(),
       // the player's own open, once per open: a chest's lid, a sack's or a pile's rustle (FS-AND39 R5)

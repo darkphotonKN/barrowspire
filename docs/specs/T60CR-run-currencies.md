@@ -4,9 +4,10 @@
 
 ## Summary
 
-The Spire now pays in coin and stone. Opening a coffer or a slain monster's drop pile collects
-whatever gold, diamond or fulgurite it holds: gold goes into the **pouch** and is split across
-the living party on the floor, and a gem goes whole to whoever took it. Run currency is unsafe
+The Spire now pays in coin and stone. A coffer or a slain monster's drop pile shows the gold,
+diamond or fulgurite it holds as loot, each with its own icon, and a delver picks each one up with
+a click, like an item: gold goes into the **pouch** and is split across the living party on the
+floor, and a gem goes whole to whoever took it. Run currency is unsafe
 like a run find. A player who dies loses it. A player who escapes the barrow has it banked to
 their account, where diamonds and fulgurite sit beside gold as counts that are credited but never
 traded. The run HUD shows the pouch beside the potion square, and the gear overlay shows the banked
@@ -50,19 +51,30 @@ they carry. A **gem** is a diamond or fulgurite.
 7. **What a source holds.** A loot source in a run rolls a gold amount (0 or more) and at most one
    gem (diamond or fulgurite), beside its items and potions. The rates, the amounts, the floor
    factor and the party bonus are FS-KX24C's. This FS takes the rolled amounts as given.
-8. **Collected when the source opens, by the delver who opens it.** Currency is not an item: it
-   never takes a bag slot and is never shown as an item in a container view.
-   - A **chest or sack**: its contents are rolled on its first open, as today, and its currency is
-     collected in the same step by the delver whose timed open completed it. When several delvers
-     were working it, the one credited with completing it is the taker (FS-MQYEX §Requirements
-     16–17).
-   - A **drop pile**: its currency is rolled at the kill, held on the pile, and collected by the
-     first delver to open it.
+8. **Held by the source, picked up by a click.** **(owner, 2026-11-30: "clicking items to pick up,
+   except it's physically pickupable instead of automatic"; this replaces collect-on-open, a
+   misreading of the scoping note "each have their own icon when plundered".)** Opening a source
+   takes nothing. Its currency lies in it as loot, shown in the container view beside its items
+   (R29a), and a delver in reach takes it with a click, as an item is looted. Currency is still
+   not an item: it never takes a bag slot, so a full bag can still take it.
+   - A **chest or sack**: its contents are rolled on its first open, as today, and its rolled gold
+     and gem are **held** on it.
+   - A **drop pile**: its currency is rolled at the kill and held on the pile.
    - **A kill whose roll yields currency and no items still lays a drop pile** where the monster
-     fell, so the currency can be taken. Once taken, an itemless pile is an empty pile as today.
-   - Each source's currency is collected **once**. A later open of the same source collects nothing.
-   - A later source (a hidden cache, FS-0CQS4; a challenge room's reward, FS-9TR4A) collects by these
-     rules when it opens.
+     fell, holding the currency. A pile that still holds currency is not empty; once its currency
+     and items are taken it is an empty pile as today.
+   - **The gold and the gem are taken separately**, each with its own click. The first delver to
+     take one takes it, once: a later click on it takes nothing. Whoever takes it is the **taker**
+     of R9–R11, at that moment; the delver who opened the source has no claim on it.
+   - Untaken currency stays in the source for anyone to take later, through a death or a teammate
+     leaving, until the floor is left behind.
+   - **The take** is `interact` with the container's `entity_id` and `currency` (`"gold"` or
+     `"gem"`), under the same rules as an item's loot: the container open, within interact reach,
+     on the tick. A take of currency the container no longer holds is refused quietly, as a loot of
+     an item already taken is.
+   - A later source (a hidden cache, FS-0CQS4; a challenge room's reward, FS-9TR4A) holds its
+     currency the same way. A dais chest emptied into a drop pile at a far opener's feet (FS-9TR4A
+     R30) moves its held currency into that pile with its items.
 9. **Gold is split among the living party on the floor.** The delvers who share it are the taker's
    party members in play on the taker's floor at the moment of the take: alive, not escaped, not
    left behind. A delver whose body is still on the floor during a disconnect grace is in play and
@@ -74,12 +86,13 @@ they carry. A **gem** is a diamond or fulgurite.
     in play on the floor) is sent a `currency_plunder` message: `{taker, gold, gem, yours}`.
     - `taker` is the taker's username.
     - `gold` is the recipient's own share, 0 when they received none.
-    - `gem` is `diamond` or `fulgurite`, and absent when the source held no gem.
+    - `gem` is `diamond` or `fulgurite` on a gem's take, and absent on a gold take (gold and a gem
+      are taken separately, R8).
     - `yours` is true for the taker's own message.
-    - A source that held no currency sends nothing.
+    - A take that takes nothing (refused, R8) sends nothing.
     The client writes its own words from these fields (§E).
-12. **Fields and the hub never hold currency.** Fields roll no gold or gems (FS-KX24C), so nothing
-    is collected there. The hub has no loot sources.
+12. **Fields and the hub never hold currency.** Fields roll no gold or gems (FS-KX24C), so no field
+    source holds any and there is nothing to take. The hub has no loot sources.
 
 ### C. Banking at escape (game-service, common, wallet-service; ADR-0106)
 
@@ -172,6 +185,16 @@ deterministic ids. Recorded as ADR-0106.*
     `get-wallet-account` read the purse line makes, at the same moments (each open of the overlay,
     and after a Take that carries gold). When the read fails, a 404 included, each shows "—", as
     the purse line does, with no notice of its own.
+29a. **Currency in the container view, picked up with a click.** **(owner, 2026-11-30, with R8.)**
+    The run's container state carries what an open container still holds:
+    `containers[].currency` `{gold?, gem?}`, `gold` the amount, `gem` `"diamond"` or
+    `"fulgurite"`, the key absent when it holds none (and on every closed container). The
+    container view (every face: chest, sack, pile, hollow) shows each as a slot before the items:
+    the gold icon with its amount, and the diamond or fulgurite icon (R30). A click sends the take
+    (R8) with the optimistic pending guard an item's loot uses, and the slot goes once the next
+    state no longer lists it. Hover names it ("14 gold", "A diamond", "Fulgurite"). The pickup
+    notice and the gem's sound and glint (R27–R28) play on the `currency_plunder` the take
+    sends, as before.
 30. **The currency icons.** Gold, diamond and fulgurite each have their own icon: simple code-built
     art in its own file behind the renderer, so a look can be swapped without touching logic. The
     existing `coins` and `gem` item icons may be reused with a tint, a scale or a glow. No baked
@@ -221,8 +244,8 @@ deterministic ids. Recorded as ADR-0106.*
     escape always pays out in the end.
 24. As a developer, I want the dev test room and the dev room trial never to bank, so that test
     worlds cannot mint currency.
-25. As a developer, I want a source's currency collected once, so that reopening a container is
-    harmless.
+25. As a player, I want a coffer's coin and stones shown as loot I pick up with a click, as I
+    loot an item, and taken once, so that a find feels found and a second click is harmless.
 26. As a developer, I want the pouch only on the recipient's own state, so that nobody sees another
     delver's purse strings.
 27. As a frontend developer, I want the new balances on the typed wallet read, so that the generated
@@ -244,11 +267,17 @@ deterministic ids. Recorded as ADR-0106.*
 
 ### B. Collection and split
 
-- [ ] A chest whose roll holds 30 gold, opened by a solo delver, adds 30 to their pouch, and
-      reopening it adds nothing.
-- [ ] A drop pile's currency is rolled at the kill and added to the pouch of the first delver to
-      open it, once.
-- [ ] A kill whose roll yields gold and no items lays a drop pile, and opening it collects the gold.
+- [ ] A chest whose roll holds 30 gold, opened by a solo delver, adds nothing to their pouch and
+      lists `currency.gold` 30 in its state. Their take of the gold adds 30, the key goes, and a
+      second take adds nothing.
+- [ ] Gold and a gem in one source are two takes: taking the gold leaves the gem listed, and the
+      reverse.
+- [ ] A drop pile's currency is rolled at the kill, held on the pile, and added to the pouch of the
+      first delver to take it, once. The delver who opened it has no claim.
+- [ ] A kill whose roll yields gold and no items lays a drop pile holding the gold, which stays
+      until it is taken.
+- [ ] A take out of reach, of a closed container, or of currency already taken is refused and
+      changes no pouch. A full bag does not refuse a take.
 - [ ] In a party of three in play on the floor, a take of 31 gold gives the taker 11 and each other
       member 10.
 - [ ] A dead, escaped or left-behind party member receives no share, and the divisor counts only
@@ -311,6 +340,10 @@ deterministic ids. Recorded as ADR-0106.*
       "—" for each when the read fails.
 - [ ] The gold, diamond and fulgurite icons live in their own art file and have gallery cards under
       item-icons.
+- [ ] An open container holding currency shows a gold slot with its amount and a diamond or
+      fulgurite slot before its items, in every face. A click on one sends `interact` with the
+      container's `entity_id` and `currency`; the slot is not takeable again while the take is
+      pending, and goes when the state no longer lists it.
 - [ ] No in-run copy calls the pouch a purse.
 
 ## Edge States
@@ -321,9 +354,9 @@ deterministic ids. Recorded as ADR-0106.*
   it names a gem, so a sharer with 0 gold and no gem sees no notice (R27).
 - **The taker alone on the floor.** A party whose other members are dead or escaped: the taker gets
   it all.
-- **Two delvers finish a timed open on the same tick.** The one the timed open credits with
-  completing it (FS-MQYEX §Requirements 16–17) is the taker. The source's currency is collected
-  once.
+- **Two delvers take the same gold on one tick.** The first take the tick applies is the taker;
+  the other's is refused quietly. The source's currency is taken once.
+- **The opener walks away.** The currency stays in the source for any delver in reach to take.
 - **A purchase pending at escape.** The pouch share a pending purchase holds is not in the pouch at
   the settlement and is not banked. What happens to it if the remainder's debit is then refused is
   FS-9JV5K §Change's rule. *(Coordinator question: see that change.)*
@@ -377,7 +410,7 @@ Internal surfaces, for reference (not HTTP):
 - Currency lines on the settlement record (banked or lost). The record is unchanged in v1.
 - The party loot rule (FS-V780R) and allocated pickup notices. Revisit the split once it ships.
 - The pouch in the merchant's wares panel. That panel's purse line is FS-9JV5K's.
-- Hidden caches and challenge-room rewards as sources (FS-0CQS4, FS-9TR4A): they collect by §B
-  once built.
+- Hidden caches and challenge-room rewards as sources (FS-0CQS4, FS-9TR4A): they hold their
+  currency for a take by §B R8, as every source.
 - A banked-currency push to the client. The client reads the wallet when it shows a balance.
 - Pouch art beyond the three icons, a pouch panel, or a currency history.

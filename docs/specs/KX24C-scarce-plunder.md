@@ -152,8 +152,9 @@ gems.
     as today. A kill whose plunder holds no item and no potion lays no pile.
 20. **Currency goes through one seam.** The plunder's gold and gem, when either is non-zero, are
     handed to one session method with the source (the container entity, or the kill's position and
-    killer member) and the taker where known. FS-T60CR fills it (the pouch, the split, the pile a
-    currency-only kill needs, the notice, the banking). Until it does, the seam logs at debug and
+    killer member). FS-T60CR fills it: the seam holds the currency on its source (the pile a
+    currency-only kill needs included) for a delver to pick up with a click, and the take does the
+    pouch, the split and the notice (FS-T60CR §B R8, owner 2026-11-30); then the banking. Until it does, the seam logs at debug and
     keeps nothing **(v1 pick: one seam keeps the boundary; T60CR owns how currency is carried,
     split and banked)**.
 21. **No new wire field.** This FS sends nothing new to the client: potions reach containers and

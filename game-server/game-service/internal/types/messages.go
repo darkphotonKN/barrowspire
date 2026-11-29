@@ -355,6 +355,20 @@ func (m *Message) requireString(key string) (string, error) {
 	return value, nil
 }
 
+// optionalCurrencyPart reads an interact's optional currency field: absent
+// is no take, and anything but "gold" or "gem" is refused.
+func (m *Message) optionalCurrencyPart() (CurrencyPart, error) {
+	raw, sent := m.Payload["currency"]
+	if !sent {
+		return "", nil
+	}
+	part, _ := raw.(string)
+	if CurrencyPart(part) != CurrencyPartGold && CurrencyPart(part) != CurrencyPartGem {
+		return "", fmt.Errorf("field \"currency\" is %v, neither gold nor gem: %w", raw, ErrInvalidPayload)
+	}
+	return CurrencyPart(part), nil
+}
+
 // requireFloat reads a required number field. JSON numbers decode to float64.
 func (m *Message) requireFloat(key string) (float64, error) {
 	value, ok := m.Payload[key].(float64)
@@ -398,8 +412,15 @@ func (m *Message) ParsePayload() (interface{}, error) {
 			return nil, fmt.Errorf("parsing interact payload: %w", err)
 		}
 
+		// a take of the container's held gold or gem names it (FS-T60CR §B R8)
+		currency, err := m.optionalCurrencyPart()
+		if err != nil {
+			return nil, fmt.Errorf("parsing interact payload: %w", err)
+		}
+
 		parsedPayload := PlayerSessionInteractPayload{
 			EntityID: entityID,
+			Currency: currency,
 		}
 
 		slog.Debug("payload of action interact", "payload", parsedPayload)
@@ -504,7 +525,19 @@ type PlayerSessionMovePayload struct {
 
 type PlayerSessionInteractPayload struct {
 	EntityID string `json:"entity_id"`
+	// Currency, when set, makes the interact a take of that part of the
+	// container's held currency in place of its open (FS-T60CR §B R8).
+	Currency CurrencyPart `json:"currency,omitempty"`
 }
+
+// CurrencyPart is which of a container's held currency a take takes: its gold
+// or its one gem, each taken by its own click. FS-T60CR §B R8.
+type CurrencyPart string
+
+const (
+	CurrencyPartGold CurrencyPart = "gold"
+	CurrencyPartGem  CurrencyPart = "gem"
+)
 
 type PlayerSectionAttackPayload struct {
 	EnemyEntityID string `json:"enemy_entity_id"`

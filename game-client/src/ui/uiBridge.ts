@@ -21,7 +21,7 @@
  */
 
 import type { WorldType } from "@/assets/types/client";
-import type { ContainerKind, ItemState } from "@/types/gameState";
+import type { ContainerCurrency, ContainerKind, CurrencyPart, ItemState } from "@/types/gameState";
 import type { Gem } from "./currencyLines";
 import type { PageId } from "./pageIcons";
 import type { ActionEffect, UiAct, UiActWrapper, UiEffect, WindowState } from "@/audio/uiSounds";
@@ -190,6 +190,8 @@ export type UiRequest =
   | { readonly kind: "equip" | "unequip"; readonly item: string }
   /** The container view took an item: the world sends its loot, and says `gear: taken` if it did (R54). */
   | { readonly kind: "take"; readonly item: ItemState }
+  /** The container view took a part of a container's held currency: the run sends the take (FS-T60CR §F R29a). */
+  | { readonly kind: "takeCurrency"; readonly entityId: string; readonly part: CurrencyPart }
   /** The run's Burn tome? confirm said Burn: the world sends the one interact for the altar (FS-3103M R25). */
   | { readonly kind: "burn"; readonly altar: string }
   /** The wares panel's Buy on a ware of the merchant it is open for: the run sends the `buy` (FS-9JV5K §F R23). */
@@ -258,6 +260,7 @@ export type WorldAnswers = {
   readonly equip?: (item: string) => void;
   readonly unequip?: (item: string) => void;
   readonly take?: (item: ItemState) => void;
+  readonly takeCurrency?: (entityId: string, part: CurrencyPart) => void;
   readonly burn?: (altar: string) => void;
   readonly buy?: (ware: string) => void;
   readonly drink?: (item: string) => void;
@@ -281,6 +284,8 @@ export function answering(answers: WorldAnswers): (request: UiRequest) => void {
         return answers[request.kind]?.(request.item);
       case "take":
         return answers.take?.(request.item);
+      case "takeCurrency":
+        return answers.takeCurrency?.(request.entityId, request.part);
       case "burn":
         return answers.burn?.(request.altar);
       case "buy":
@@ -345,7 +350,8 @@ export type GearMessage =
  */
 export type ContainerMessage =
   | { readonly kind: "open"; readonly entityId: string; readonly container: ContainerKind }
-  | { readonly kind: "items"; readonly items: readonly ItemState[] }
+  /** Its items, and the currency it still holds (FS-T60CR §F R29a). */
+  | { readonly kind: "items"; readonly items: readonly ItemState[]; readonly currency?: ContainerCurrency }
   | { readonly kind: "close"; readonly now?: boolean };
 
 /** World → UI: the run's settlement record, its view and whether it is up (R52, R57). */
@@ -781,7 +787,7 @@ export interface WorldContainer {
   close(): void;
   /** Closed at once, nothing animated: the world is ending. */
   closeNow(): void;
-  setItems(items: readonly ItemState[]): void;
+  setItems(items: readonly ItemState[], currency?: ContainerCurrency): void;
 }
 
 export function worldContainer(ui: () => Pick<WorldUi, "ui" | "container">): WorldContainer {
@@ -795,7 +801,8 @@ export function worldContainer(ui: () => Pick<WorldUi, "ui" | "container">): Wor
     open: (entityId, kind) => ui().container({ kind: "open", entityId, container: kind }),
     close: () => ui().container({ kind: "close" }),
     closeNow: () => ui().container({ kind: "close", now: true }),
-    setItems: (items) => ui().container({ kind: "items", items }),
+    setItems: (items, currency) =>
+      ui().container(currency ? { kind: "items", items, currency } : { kind: "items", items }),
   };
 }
 

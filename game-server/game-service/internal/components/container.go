@@ -43,23 +43,16 @@ type ContainerComponent struct {
 	// interact opens it only once it unlocks, which is for good (FS-9TR4A §B
 	// R13, R16). On the wire it is a chest with locked set.
 	Locked bool
-	// Held is the run currency a run's drop pile holds from the kill that
-	// laid it, until the first delver to open it collects it (FS-T60CR §B
-	// R8). Always empty on a chest, a sack and a field's pile: a chest's is
-	// rolled as it opens, a field's never. Only the tick touches it.
+	// Held is the run currency a run's container holds for a take, each part
+	// (its gold, its gem) until a delver in reach takes it with a click
+	// (FS-T60CR §B R8): a chest's, sack's or hidden cache's as rolled on its
+	// first open, a drop pile's from the kill that laid it. Always empty in a
+	// field and the hub. Only the tick touches it.
 	Held RunCurrency
 }
 
 func (d *ContainerComponent) Type() ecs.ComponentType {
 	return ecs.ComponentTypeContainer
-}
-
-// TakeHeld is the run currency the container holds, leaving it none, so it is
-// collected once. FS-T60CR §B R8.
-func (d *ContainerComponent) TakeHeld() RunCurrency {
-	held := d.Held
-	d.Held = RunCurrency{}
-	return held
 }
 
 // NewContainerComponent is a chest.

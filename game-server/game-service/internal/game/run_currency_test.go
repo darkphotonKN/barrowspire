@@ -27,10 +27,41 @@ func fillPouch(body *ecs.Entity, counts components.RunCurrency) {
 	body.AddComponent(rc)
 }
 
-// A container's gold goes whole into its taker's pouch and its gem into the
-// taker's count for it, when the taker is in no party; nobody else's
-// changes. R8, R10.
-func TestTakeRunCurrency_AContainersCurrencyGoesToItsTaker(t *testing.T) {
+// heldOpen holds the plunder's currency on the container through the seam
+// and stands it open, as its first open leaves it.
+func heldOpen(t *testing.T, s *Session, containerID uuid.UUID, p Plunder) *ecs.Entity {
+	t.Helper()
+	container, ok := s.EntityManager.GetEntity(containerID)
+	require.True(t, ok)
+	s.holdRunCurrency(p, plunderSource{ContainerID: containerID})
+	openable(t, container).IsOpen = true
+	return container
+}
+
+// takeAll is the member's take of the container's gold, then its gem.
+func takeAll(t *testing.T, s *Session, member, containerID uuid.UUID) {
+	t.Helper()
+	require.NoError(t, s.takeCurrency(member, containerID, types.CurrencyPartGold))
+	require.NoError(t, s.takeCurrency(member, containerID, types.CurrencyPartGem))
+}
+
+// listedCurrency is the currency the container's state lists to the member;
+// nil when it lists none.
+func listedCurrency(t *testing.T, s *Session, member, containerID uuid.UUID) *types.ContainerCurrency {
+	t.Helper()
+	for _, c := range runState(t, s, member).Containers {
+		if c.EntityID == containerID {
+			return c.Currency
+		}
+	}
+	require.Failf(t, "container not sent", "%s", containerID)
+	return nil
+}
+
+// A container's gold taken goes whole into its taker's pouch and its gem
+// taken into the taker's count for it, when the taker is in no party;
+// nobody else's changes. R8, R10.
+func TestTakeCurrency_AContainersCurrencyGoesToItsTaker(t *testing.T) {
 	tests := []struct {
 		name    string
 		plunder Plunder
@@ -43,11 +74,17 @@ func TestTakeRunCurrency_AContainersCurrencyGoesToItsTaker(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _ := containerSession(t, 500, 500)
-			_, taker := placeDelver(t, s, "warrior", 510, 500)
+			takerID, taker := placeDelver(t, s, "warrior", 510, 500)
 			_, other := placeDelver(t, s, "mage", 520, 500)
 			chest := s.AddContainer(505, 500, components.ContainerKindChest)
+			heldOpen(t, s, chest, tt.plunder)
 
-			s.takeRunCurrency(tt.plunder, plunderSource{ContainerID: chest, X: 505, Y: 500}, taker.ID)
+			if tt.plunder.Gold > 0 {
+				require.NoError(t, s.takeCurrency(takerID, chest, types.CurrencyPartGold))
+			}
+			if tt.plunder.Gem != GemNone {
+				require.NoError(t, s.takeCurrency(takerID, chest, types.CurrencyPartGem))
+			}
 
 			assert.Equal(t, tt.want, pouchOf(t, taker))
 			assert.Equal(t, components.RunCurrency{}, pouchOf(t, other), "a teammate's pouch is unchanged")
@@ -72,21 +109,9 @@ func plunderSent(sent *recordingSender, member uuid.UUID) []map[string]interface
 	return got
 }
 
-// withoutPlunder is the messages less any currency_plunder: what a chest's
-// completed open sends besides telling its take (FS-T60CR §B R11).
-func withoutPlunder(msgs []types.Message) []types.Message {
-	var rest []types.Message
-	for _, m := range msgs {
-		if m.Action != string(constants.ActionCurrencyPlunder) {
-			rest = append(rest, m)
-		}
-	}
-	return rest
-}
-
-// partyRun is a run of three delvers in one party, taker first, and a chest
-// beside them; every message sent is recorded. The run reads its parties from
-// the view returned.
+// partyRun is a run of three delvers in one party, named Ash, Birch and
+// Cinder, and a chest beside them; every message sent is recorded. The run
+// reads its parties from the view returned.
 func partyRun(t *testing.T) (*Session, *recordingSender, partyOf, [3]uuid.UUID, [3]*ecs.Entity, uuid.UUID) {
 	t.Helper()
 	s, _ := containerSession(t, 0, 0)
@@ -99,9 +124,9 @@ func partyRun(t *testing.T) (*Session, *recordingSender, partyOf, [3]uuid.UUID, 
 	for i, class := range []string{"warrior", "mage", "rogue"} {
 		members[i], bodies[i] = placeDelver(t, s, class, 510+float64(i)*10, 500)
 		view[members[i]] = party
+		pc, _ := bodies[i].GetComponent(ecs.ComponentTypePlayer)
+		pc.(*components.PlayerComponent).Username = []string{"Ash", "Birch", "Cinder"}[i]
 	}
-	pc, _ := bodies[0].GetComponent(ecs.ComponentTypePlayer)
-	pc.(*components.PlayerComponent).Username = "Ash"
 	s.UseParties(view)
 	return s, sent, view, members, bodies, s.AddContainer(505, 500, components.ContainerKindChest)
 }
@@ -110,7 +135,7 @@ func partyRun(t *testing.T) (*Session, *recordingSender, partyOf, [3]uuid.UUID, 
 // gets floor(gold / n) and the taker the remainder, and each is told their
 // own share, yours only on the taker's. Gold smaller than the party still
 // tells every sharer, with 0. FS-T60CR §B R9, R11.
-func TestTakeRunCurrency_GoldIsSplitAcrossThePartyInPlay(t *testing.T) {
+func TestTakeCurrency_GoldIsSplitAcrossThePartyInPlay(t *testing.T) {
 	tests := []struct {
 		name string
 		gold int
@@ -125,8 +150,9 @@ func TestTakeRunCurrency_GoldIsSplitAcrossThePartyInPlay(t *testing.T) {
 			// a delver in another party shares nothing and hears nothing
 			stranger, strangerBody := placeDelver(t, s, "warrior", 560, 500)
 			view[stranger] = uuid.New()
+			heldOpen(t, s, chest, Plunder{Gold: tt.gold})
 
-			s.takeRunCurrency(Plunder{Gold: tt.gold}, plunderSource{ContainerID: chest}, bodies[0].ID)
+			require.NoError(t, s.takeCurrency(members[0], chest, types.CurrencyPartGold))
 
 			for i := range members {
 				assert.Equal(t, components.RunCurrency{Gold: tt.want[i]}, pouchOf(t, bodies[i]), "member %d's pouch", i)
@@ -142,7 +168,7 @@ func TestTakeRunCurrency_GoldIsSplitAcrossThePartyInPlay(t *testing.T) {
 // A party member dead, escaped or left behind is no sharer: no share, no
 // message, not in the divisor. One in a disconnect grace still stands on the
 // floor, so they share. FS-T60CR §B R9.
-func TestTakeRunCurrency_OnlyThePartyInPlayShares(t *testing.T) {
+func TestTakeCurrency_OnlyThePartyInPlayShares(t *testing.T) {
 	tests := []struct {
 		name   string
 		absent func(body *ecs.Entity)
@@ -167,8 +193,9 @@ func TestTakeRunCurrency_OnlyThePartyInPlayShares(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s, sent, _, members, bodies, chest := partyRun(t)
 			tt.absent(bodies[2])
+			heldOpen(t, s, chest, Plunder{Gold: 30})
 
-			s.takeRunCurrency(Plunder{Gold: 30}, plunderSource{ContainerID: chest}, bodies[0].ID)
+			require.NoError(t, s.takeCurrency(members[0], chest, types.CurrencyPartGold))
 
 			for i := range members {
 				assert.Equal(t, components.RunCurrency{Gold: tt.want[i]}, pouchOf(t, bodies[i]), "member %d's pouch", i)
@@ -182,52 +209,134 @@ func TestTakeRunCurrency_OnlyThePartyInPlayShares(t *testing.T) {
 	}
 }
 
-// A gem goes whole to the taker; every party member in play is told it, by
-// name, with their gold share. FS-T60CR §B R10–R11.
-func TestTakeRunCurrency_AGemIsToldToThePartyAndKeptByTheTaker(t *testing.T) {
-	s, sent, _, members, bodies, chest := partyRun(t)
+// Gold and a gem in one source are two takes, each its own click, and either
+// may come first: the one taken leaves the other listed. A gem goes whole to
+// whoever takes it, and every party member in play is told it by name, with
+// no gold; the gold's take tells each their share. FS-T60CR §B R8, R10–R11.
+func TestTakeCurrency_GoldAndAGemAreTwoTakes(t *testing.T) {
+	t.Run("the gold first", func(t *testing.T) {
+		s, sent, _, members, bodies, chest := partyRun(t)
+		heldOpen(t, s, chest, Plunder{Gold: 4, Gem: GemFulgurite})
 
-	s.takeRunCurrency(Plunder{Gold: 4, Gem: GemFulgurite}, plunderSource{ContainerID: chest}, bodies[0].ID)
+		require.NoError(t, s.takeCurrency(members[0], chest, types.CurrencyPartGold))
+		assert.Equal(t, &types.ContainerCurrency{Gem: "fulgurite"}, listedCurrency(t, s, members[0], chest), "the gem stays listed")
+		require.NoError(t, s.takeCurrency(members[1], chest, types.CurrencyPartGem))
 
-	assert.Equal(t, components.RunCurrency{Gold: 2, Fulgurite: 1}, pouchOf(t, bodies[0]))
-	for i, want := range []int{2, 1, 1} {
-		if i > 0 {
-			assert.Equal(t, components.RunCurrency{Gold: want}, pouchOf(t, bodies[i]), "a teammate's gem count is unchanged")
+		assert.Nil(t, listedCurrency(t, s, members[0], chest), "the key goes")
+		for i, want := range []components.RunCurrency{{Gold: 2}, {Gold: 1, Fulgurite: 1}, {Gold: 1}} {
+			assert.Equal(t, want, pouchOf(t, bodies[i]), "member %d's pouch", i)
+			assert.Equal(t, []map[string]interface{}{
+				{"taker": "Ash", "gold": want.Gold, "yours": i == 0},
+				{"taker": "Birch", "gold": 0, "gem": "fulgurite", "yours": i == 1},
+			}, plunderSent(sent, members[i]), "member %d's messages", i)
 		}
-		assert.Equal(t, []map[string]interface{}{{"taker": "Ash", "gold": want, "gem": "fulgurite", "yours": i == 0}},
-			plunderSent(sent, members[i]), "member %d's message", i)
-	}
+	})
+	t.Run("the gem first", func(t *testing.T) {
+		s, _, _, members, bodies, chest := partyRun(t)
+		heldOpen(t, s, chest, Plunder{Gold: 3, Gem: GemDiamond})
+
+		require.NoError(t, s.takeCurrency(members[2], chest, types.CurrencyPartGem))
+		assert.Equal(t, &types.ContainerCurrency{Gold: 3}, listedCurrency(t, s, members[0], chest), "the gold stays listed")
+		require.NoError(t, s.takeCurrency(members[2], chest, types.CurrencyPartGold))
+
+		for i, want := range []components.RunCurrency{{Gold: 1}, {Gold: 1}, {Gold: 1, Diamonds: 1}} {
+			assert.Equal(t, want, pouchOf(t, bodies[i]), "member %d's pouch", i)
+		}
+	})
 }
 
-// A source with no currency tells no one. FS-T60CR §B R11.
-func TestTakeRunCurrency_NoCurrencyTellsNoOne(t *testing.T) {
-	s, sent, _, members, bodies, chest := partyRun(t)
+// A take is refused, and changes no pouch and tells no one, when the
+// container is out of reach, shut, or no longer (or never) holds the part
+// taken. A full bag does not refuse it: currency takes no slot. FS-T60CR §B R8,
+// R11.
+func TestTakeCurrency_RefusedChangesNoPouch(t *testing.T) {
+	tests := []struct {
+		name    string
+		setUp   func(t *testing.T, s *Session, chest *ecs.Entity, taker *ecs.Entity)
+		part    types.CurrencyPart
+		wantErr error
+	}{
+		{"out of reach", func(t *testing.T, _ *Session, _ *ecs.Entity, taker *ecs.Entity) {
+			transformOf(t, taker).X += 3 * constants.DefaultInteractableRange
+		}, types.CurrencyPartGold, ErrOutOfRange},
+		{"a shut container", func(t *testing.T, _ *Session, chest *ecs.Entity, _ *ecs.Entity) {
+			openable(t, chest).IsOpen = false
+		}, types.CurrencyPartGold, ErrContainerClosed},
+		{"gold already taken", func(t *testing.T, s *Session, chest *ecs.Entity, _ *ecs.Entity) {
+			containerOf(t, chest).Held.Gold = 0
+		}, types.CurrencyPartGold, ErrCurrencyNotHeld},
+		{"a gem never held", func(t *testing.T, s *Session, chest *ecs.Entity, _ *ecs.Entity) {
+			containerOf(t, chest).Held.Diamonds = 0
+		}, types.CurrencyPartGem, ErrCurrencyNotHeld},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, sent, _, members, bodies, chestID := partyRun(t)
+			chest := heldOpen(t, s, chestID, Plunder{Gold: 9, Gem: GemDiamond})
+			tt.setUp(t, s, chest, bodies[0])
+			before := containerOf(t, chest).Held
 
-	s.takeRunCurrency(Plunder{Items: []uuid.UUID{uuid.New()}}, plunderSource{ContainerID: chest}, bodies[0].ID)
+			err := s.takeCurrency(members[0], chestID, tt.part)
+
+			require.ErrorIs(t, err, tt.wantErr)
+			assert.Equal(t, before, containerOf(t, chest).Held, "the container keeps what it held")
+			for i := range members {
+				assert.Equal(t, components.RunCurrency{}, pouchOf(t, bodies[i]), "member %d's pouch", i)
+				assert.Empty(t, plunderSent(sent, members[i]), "member %d is told nothing", i)
+			}
+		})
+	}
+	t.Run("a full bag takes it", func(t *testing.T) {
+		s, player := containerSession(t, 500, 500)
+		body := delverEntity(t, s, player)
+		fillBag(t, s, body.ID, BagCapacity)
+		chest := s.AddContainer(505, 500, components.ContainerKindChest)
+		heldOpen(t, s, chest, Plunder{Gold: 5, Gem: GemDiamond})
+
+		takeAll(t, s, player, chest)
+
+		assert.Equal(t, components.RunCurrency{Gold: 5, Diamonds: 1}, pouchOf(t, body))
+	})
+}
+
+// A take of nothing tells no one. FS-T60CR §B R11.
+func TestTakeCurrency_NoCurrencyTellsNoOne(t *testing.T) {
+	s, sent, _, members, _, chest := partyRun(t)
+	heldOpen(t, s, chest, Plunder{Items: []uuid.UUID{uuid.New()}})
+
+	assert.ErrorIs(t, s.takeCurrency(members[0], chest, types.CurrencyPartGold), ErrCurrencyNotHeld)
 
 	for _, member := range members {
 		assert.Empty(t, plunderSent(sent, member))
 	}
 }
 
-// A run's chest opened through its timed open pays its taker what it rolled,
-// once: on the first draw at 0 a floor-1 chest holds its least gold and a
-// diamond, and a later open of it collects nothing. R8.
-func TestOpenContainer_AChestPaysItsTakerOnce(t *testing.T) {
+// A run's chest opened through its timed open takes nothing: on the first
+// draw at 0 a floor-1 chest holds its least gold and a diamond, listed in its
+// state until taken. The opener's take of the gold adds it to their pouch,
+// once, and the gem stays until taken; a reopening holds nothing more. R8.
+func TestOpenContainer_AChestHoldsItsCurrencyForATake(t *testing.T) {
 	s, player, chest := worldWithShutChest(t, RunBounds())
 	s.chestRand = fixedRand{f: 0}
 	delver := delverEntity(t, s, player)
 
 	require.NoError(t, openThrough(t, s, player, chest.ID))
-	want := components.RunCurrency{Gold: ChestCurrency.Gold.Min, Diamonds: 1}
-	require.Equal(t, want, pouchOf(t, delver))
+	held := components.RunCurrency{Gold: ChestCurrency.Gold.Min, Diamonds: 1}
+	require.Equal(t, components.RunCurrency{}, pouchOf(t, delver), "the open takes nothing")
+	require.Equal(t, held, containerOf(t, chest).Held)
+	assert.Equal(t, &types.ContainerCurrency{Gold: ChestCurrency.Gold.Min, Gem: "diamond"}, listedCurrency(t, s, player, chest.ID))
 
-	require.NoError(t, s.openContainer(chest, openable(t, chest), delver.ID))
-	assert.Equal(t, want, pouchOf(t, delver), "reopening adds nothing")
+	require.NoError(t, s.takeCurrency(player, chest.ID, types.CurrencyPartGold))
+	assert.Equal(t, components.RunCurrency{Gold: ChestCurrency.Gold.Min}, pouchOf(t, delver))
+	assert.ErrorIs(t, s.takeCurrency(player, chest.ID, types.CurrencyPartGold), ErrCurrencyNotHeld, "a second take")
+	assert.Equal(t, components.RunCurrency{Gold: ChestCurrency.Gold.Min}, pouchOf(t, delver), "adds nothing")
+
+	require.NoError(t, s.openContainer(chest, openable(t, chest)))
+	assert.Equal(t, components.RunCurrency{Diamonds: 1}, containerOf(t, chest).Held, "reopening holds nothing more")
 }
 
-// A field's chest never changes a run currency, and the seam refuses
-// currency outside a run. R12.
+// A field's chest never holds a run currency and its take is refused, and the
+// seam holds no currency outside a run. R12.
 func TestRunCurrency_AFieldNeverChangesIt(t *testing.T) {
 	t.Run("a field chest opened", func(t *testing.T) {
 		forest, _, _ := builtForest(t, forestSeed)
@@ -239,38 +348,37 @@ func TestRunCurrency_AFieldNeverChangesIt(t *testing.T) {
 		require.NoError(t, forest.handleInteract(player, chest.ID))
 
 		require.True(t, openable(t, chest).HasBeenOpened)
+		assert.Equal(t, components.RunCurrency{}, containerOf(t, chest).Held)
+		assert.ErrorIs(t, forest.takeCurrency(player, chest.ID, types.CurrencyPartGold), ErrCurrencyNotHeld)
 		assert.Equal(t, components.RunCurrency{}, pouchOf(t, delverEntity(t, forest, player)))
 	})
 	for _, bounds := range []WorldBounds{HubBounds(), {Type: types.WorldTypeField, Width: 1000, Height: 1000}} {
 		t.Run("the seam in "+string(bounds.Type), func(t *testing.T) {
-			s, _, _ := worldWithShutChest(t, bounds)
-			_, taker := placeDelver(t, s, "warrior", 510, 500)
+			s, _, chest := worldWithShutChest(t, bounds)
 
-			s.takeRunCurrency(Plunder{Gold: 9, Gem: GemDiamond}, plunderSource{ContainerID: uuid.New()}, taker.ID)
+			s.holdRunCurrency(Plunder{Gold: 9, Gem: GemDiamond}, plunderSource{ContainerID: chest.ID})
 
-			assert.Equal(t, components.RunCurrency{}, pouchOf(t, taker))
+			assert.Equal(t, components.RunCurrency{}, containerOf(t, chest).Held)
 		})
 	}
 }
 
-// pileHeld is the run currency a drop pile holds for its first opener.
+// pileHeld is the run currency a drop pile holds for a take.
 func pileHeld(t *testing.T, pile *ecs.Entity) components.RunCurrency {
 	t.Helper()
-	cc, ok := pile.GetComponent(ecs.ComponentTypeContainer)
-	require.True(t, ok)
-	return cc.(*components.ContainerComponent).Held
+	return containerOf(t, pile).Held
 }
 
-// A kill's currency has no taker until its pile is opened: the seam holds it
-// on the pile the kill laid, or lays an itemless one where the monster fell,
-// and nobody's pouch changes yet. A plunder with neither gold nor a gem is no
-// call at all. FS-T60CR §B R8; FS-KX24C §E R20.
-func TestTakeRunCurrency_AKillsCurrencyIsHeldOnItsPile(t *testing.T) {
+// A kill's currency has no taker: the seam holds it on the pile the kill
+// laid, or lays an itemless one where the monster fell, and nobody's pouch
+// changes. A plunder with neither gold nor a gem is no call at all. FS-T60CR
+// §B R8; FS-KX24C §E R20.
+func TestHoldRunCurrency_AKillsCurrencyIsHeldOnItsPile(t *testing.T) {
 	killer := uuid.New()
 	t.Run("currency alone lays an itemless pile", func(t *testing.T) {
 		s, _ := containerSession(t, 500, 500)
 
-		s.takeRunCurrency(Plunder{Gold: 3, Gem: GemDiamond}, plunderSource{X: 5, Y: 6, KillerMemberID: killer}, uuid.Nil)
+		s.holdRunCurrency(Plunder{Gold: 3, Gem: GemDiamond}, plunderSource{X: 5, Y: 6, KillerMemberID: killer})
 
 		piles := allDropPiles(s)
 		require.Len(t, piles, 1)
@@ -286,7 +394,7 @@ func TestTakeRunCurrency_AKillsCurrencyIsHeldOnItsPile(t *testing.T) {
 		s, _ := containerSession(t, 500, 500)
 		pile := CreateDropPileEntity(s.EntityManager, 5, 6, []uuid.UUID{uuid.New()})
 
-		s.takeRunCurrency(Plunder{Gold: 7}, plunderSource{ContainerID: pile.ID, X: 5, Y: 6, KillerMemberID: killer}, uuid.Nil)
+		s.holdRunCurrency(Plunder{Gold: 7}, plunderSource{ContainerID: pile.ID, X: 5, Y: 6, KillerMemberID: killer})
 
 		assert.Len(t, allDropPiles(s), 1, "no second pile")
 		assert.Equal(t, components.RunCurrency{Gold: 7}, pileHeld(t, pile))
@@ -296,8 +404,8 @@ func TestTakeRunCurrency_AKillsCurrencyIsHeldOnItsPile(t *testing.T) {
 			s, _, _ := worldWithShutChest(t, bounds)
 			pile := CreateDropPileEntity(s.EntityManager, 5, 6, []uuid.UUID{uuid.New()})
 
-			s.takeRunCurrency(Plunder{Gold: 7}, plunderSource{X: 5, Y: 6}, uuid.Nil)
-			s.takeRunCurrency(Plunder{Gold: 7}, plunderSource{ContainerID: pile.ID, X: 5, Y: 6}, uuid.Nil)
+			s.holdRunCurrency(Plunder{Gold: 7}, plunderSource{X: 5, Y: 6})
+			s.holdRunCurrency(Plunder{Gold: 7}, plunderSource{ContainerID: pile.ID, X: 5, Y: 6})
 
 			assert.Len(t, allDropPiles(s), 1, "no pile laid in "+string(bounds.Type))
 			assert.Equal(t, components.RunCurrency{}, pileHeld(t, pile))
@@ -307,44 +415,73 @@ func TestTakeRunCurrency_AKillsCurrencyIsHeldOnItsPile(t *testing.T) {
 		s, _ := containerSession(t, 500, 500)
 		log := debugLog(t)
 
-		s.takeRunCurrency(Plunder{Items: []uuid.UUID{uuid.New()}}, plunderSource{}, uuid.Nil)
+		s.holdRunCurrency(Plunder{Items: []uuid.UUID{uuid.New()}}, plunderSource{})
 
 		assert.Empty(t, allDropPiles(s))
 		assert.Empty(t, log.String())
 	})
 }
 
-// A kill's pile pays the first delver to open it, through the same split and
-// message as a chest's take, and is an empty pile after: a second open, by
-// anyone, collects nothing. FS-T60CR §B R8–R11.
-func TestOpenContainer_ADropPilePaysItsFirstOpenerOnce(t *testing.T) {
+// A kill's pile holds its currency through its open, and it is the first
+// delver to take it who gets it, once, through the same split and message as
+// a chest's: the delver who opened the pile has no claim. A pile holding
+// currency alone stays, listed, until it is taken. FS-T60CR §B R8–R11.
+func TestTakeCurrency_ADropPilesCurrencyGoesToItsFirstTaker(t *testing.T) {
 	t.Run("a solo delver", func(t *testing.T) {
 		s, player := containerSession(t, 500, 500)
 		delver := delverEntity(t, s, player)
-		s.takeRunCurrency(Plunder{Gold: 6}, plunderSource{X: 505, Y: 500}, uuid.Nil)
+		s.holdRunCurrency(Plunder{Gold: 6}, plunderSource{X: 505, Y: 500})
 		pile := allDropPiles(s)[0]
 
 		require.NoError(t, s.handleInteract(player, pile.ID))
-		require.Equal(t, components.RunCurrency{Gold: 6}, pouchOf(t, delver))
+		ticks(s, 3)
+		require.Equal(t, components.RunCurrency{}, pouchOf(t, delver), "the open takes nothing")
+		require.Len(t, allDropPiles(s), 1, "the pile stays")
+		require.Equal(t, &types.ContainerCurrency{Gold: 6}, listedCurrency(t, s, player, pile.ID))
 
-		require.NoError(t, s.openContainer(pile, openable(t, pile), delver.ID))
-		assert.Equal(t, components.RunCurrency{Gold: 6}, pouchOf(t, delver), "reopening adds nothing")
-		assert.Equal(t, components.RunCurrency{}, pileHeld(t, pile))
+		require.NoError(t, s.takeCurrency(player, pile.ID, types.CurrencyPartGold))
+		assert.ErrorIs(t, s.takeCurrency(player, pile.ID, types.CurrencyPartGold), ErrCurrencyNotHeld)
+		assert.Equal(t, components.RunCurrency{Gold: 6}, pouchOf(t, delver), "taken once")
+		assert.Nil(t, listedCurrency(t, s, player, pile.ID))
 	})
 	t.Run("a party of three", func(t *testing.T) {
 		s, sent, _, members, bodies, _ := partyRun(t)
-		s.takeRunCurrency(Plunder{Gold: 31, Gem: GemDiamond}, plunderSource{X: 515, Y: 500}, uuid.Nil)
+		s.holdRunCurrency(Plunder{Gold: 31, Gem: GemDiamond}, plunderSource{X: 515, Y: 500})
 		pile := allDropPiles(s)[0]
 
 		require.NoError(t, s.handleInteract(members[0], pile.ID))
-		require.NoError(t, s.openContainer(pile, openable(t, pile), bodies[1].ID))
+		require.NoError(t, s.takeCurrency(members[1], pile.ID, types.CurrencyPartGold))
+		require.NoError(t, s.takeCurrency(members[2], pile.ID, types.CurrencyPartGem))
+		assert.ErrorIs(t, s.takeCurrency(members[0], pile.ID, types.CurrencyPartGold), ErrCurrencyNotHeld, "the opener has no claim")
 
-		for i, want := range []components.RunCurrency{{Gold: 11, Diamonds: 1}, {Gold: 10}, {Gold: 10}} {
+		for i, want := range []components.RunCurrency{{Gold: 10}, {Gold: 11}, {Gold: 10, Diamonds: 1}} {
 			assert.Equal(t, want, pouchOf(t, bodies[i]), "member %d's pouch", i)
-			assert.Equal(t, []map[string]interface{}{{"taker": "Ash", "gold": want.Gold, "gem": "diamond", "yours": i == 0}},
-				plunderSent(sent, members[i]), "member %d is told once", i)
+			assert.Equal(t, []map[string]interface{}{
+				{"taker": "Birch", "gold": want.Gold, "yours": i == 1},
+				{"taker": "Cinder", "gold": 0, "gem": "diamond", "yours": i == 2},
+			}, plunderSent(sent, members[i]), "member %d is told each take once", i)
 		}
 	})
+}
+
+// An interact naming a container and a currency part is a take, routed on
+// the tick: the gold lands in the pouch once, a second click on it is
+// refused quietly, and the container is not opened or touched otherwise.
+// FS-T60CR §B R8.
+func TestSession_AnInteractNamingCurrencyIsATake(t *testing.T) {
+	s, player := containerSession(t, 500, 500)
+	delver := delverEntity(t, s, player)
+	s.holdRunCurrency(Plunder{Gold: 8}, plunderSource{X: 505, Y: 500})
+	pile := allDropPiles(s)[0]
+	take := func() types.ClientPackage {
+		return clientMessage(constants.ActionInteract, player, map[string]interface{}{"entity_id": pile.ID.String(), "currency": "gold"})
+	}
+	log := debugLog(t)
+
+	runConcurrently(t, s, []types.ClientPackage{take(), take()})
+
+	assert.Equal(t, components.RunCurrency{Gold: 8}, pouchOf(t, delver))
+	assert.NotContains(t, log.String(), "level=ERROR", "the second take is refused quietly")
 }
 
 // A delver settled as a death loses their whole run currency: nothing of it

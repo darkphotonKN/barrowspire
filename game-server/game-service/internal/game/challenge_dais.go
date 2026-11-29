@@ -220,10 +220,10 @@ func (s *Session) layDais(d *dungeonFloor, dais levelgen.BarredRoom) error {
 /**
 * pileFarDaisChest is a dais chest's open completed for opener (R30): when
 * opener's body centre stands beyond interact reach of the chest, Far Hand's
-* open from the apron, its rolled items move into a new drop pile at
-* opener's feet and the chest stands open and empty. Its currency was the
-* opener's at the open, as every open's is. Any other chest, or a dais chest
-* opened from beside it, keeps its items.
+* open from the apron, its rolled items and its held currency move into a new
+* drop pile at opener's feet, for a take there (FS-T60CR §B R8), and the chest
+* stands open and empty. Any other chest, or a dais chest opened from beside
+* it, keeps its items and its currency.
 **/
 func (s *Session) pileFarDaisChest(chest *ecs.Entity, openerID uuid.UUID) {
 	challenge, ok := s.challengeOfChest(chest.ID)
@@ -237,14 +237,20 @@ func (s *Session) pileFarDaisChest(chest *ecs.Entity, openerID uuid.UUID) {
 	oc, okOpener := opener.GetComponent(ecs.ComponentTypeTransform)
 	cc, okChest := chest.GetComponent(ecs.ComponentTypeTransform)
 	lc, okList := chest.GetComponent(ecs.ComponentTypeItemIDList)
-	if !okOpener || !okChest || !okList {
+	kc, okHeld := chest.GetComponent(ecs.ComponentTypeContainer)
+	if !okOpener || !okChest || !okList || !okHeld {
 		return
 	}
 	at, from, list := oc.(*components.TransformComponent), cc.(*components.TransformComponent), lc.(*components.ItemIDListComponent)
-	if s.calcWithinDistance(at.X, at.Y, from.X, from.Y) || len(list.ItemIDs) == 0 {
+	held := &kc.(*components.ContainerComponent).Held
+	if s.calcWithinDistance(at.X, at.Y, from.X, from.Y) || (len(list.ItemIDs) == 0 && held.IsZero()) {
 		return
 	}
-	CreateDropPileEntity(s.EntityManager, at.X, at.Y, slices.Clone(list.ItemIDs))
+	pile := CreateDropPileEntity(s.EntityManager, at.X, at.Y, slices.Clone(list.ItemIDs))
+	if pc, ok := pile.GetComponent(ecs.ComponentTypeContainer); ok {
+		pc.(*components.ContainerComponent).Held = *held
+		*held = components.RunCurrency{}
+	}
 	list.ItemIDs = nil
 	slog.Debug("Dais chest emptied at its far opener's feet", "sessionID", s.ID, "opener_entity_id", openerID)
 }

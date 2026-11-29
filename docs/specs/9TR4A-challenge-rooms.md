@@ -255,8 +255,8 @@ Agents build both lanes under this FS: the charter puts server work in. Issues u
     mage's timed open where the mage stands, as today. When a dais chest's open completes for a
     delver beyond interact reach of it (60 px, body centre to chest), its rolled items, potion
     included, move into a new drop pile (`CreateDropPileEntity`) at that delver's feet, and the
-    chest stands open and empty. Its currency is collected by the opener, as every chest open
-    collects it (FS-T60CR). A dais chest opened from beside it keeps its items, as any chest does.
+    chest stands open and empty. Its held currency moves into that pile with the items, for a
+    take by a click (FS-T60CR §B R8; owner, 2026-11-30). A dais chest opened from beside it keeps its items, as any chest does.
     Only the dais chest empties this way. **(promotion default: other chests Far Hand opens keep
     today's behaviour.)**
 

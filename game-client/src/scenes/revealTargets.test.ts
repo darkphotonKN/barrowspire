@@ -45,6 +45,13 @@ describe("revealTargets (FS-0CQS4 §F R33)", () => {
     ]);
   });
 
+  // FS-T60CR §B R8: currency left in it is loot to take, as an item is
+  it("should list an open pile or coffer that holds only currency", () => {
+    const pile = { ...container("pile", "drop_pile", true), currency: { gold: 9 } };
+    const hollow = { ...container("hollow", "hidden_cache", true), currency: { gem: "fulgurite" as const } };
+    expect(ids({ containers: [pile, hollow] })).toEqual(["pile", "hollow"]);
+  });
+
   it("should list every kind E can work, in the state it can still be worked", () => {
     const state: RevealState = {
       containers: [container("chest", "chest"), container("pile", "drop_pile", true, 1), container("cache", "hidden_cache")],

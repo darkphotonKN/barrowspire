@@ -651,7 +651,8 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   rarity step.
 - **Run currency** — gold, a diamond or fulgurite found in the Spire. Unsafe like an unsafe find:
   lost on death, banked to the wallet at escape by one idempotent credit. Never found in a field.
-  Not an item: it never takes a bag slot.
+  Not an item: it never takes a bag slot. It lies in its source as loot until a delver picks it
+  up with a click (the **take**); opening a source takes nothing (FS-T60CR §B R8).
 - **Gem** — a diamond or fulgurite. **Diamond**: rare (about a Runed item's odds, from fewer
   sources), spent only on enchanting at the smithy, never traded or sold. **Fulgurite**:
   lightning-infused stone, rarer than a Fabled item, no use yet, only counted.

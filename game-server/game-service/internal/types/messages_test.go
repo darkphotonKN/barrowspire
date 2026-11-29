@@ -22,6 +22,10 @@ func TestParsePayload_MalformedPayload_ErrorsWithoutPanicking(t *testing.T) {
 		{"move, velocity as string", constants.ActionMove, map[string]interface{}{"vx": "1", "vy": "2"}},
 		{"interact, empty payload", constants.ActionInteract, map[string]interface{}{}},
 		{"interact, entity_id as number", constants.ActionInteract, map[string]interface{}{"entity_id": 7.0}},
+		// a take names its part of the container's currency, gold or the gem
+		// (FS-T60CR §B R8)
+		{"interact, currency as number", constants.ActionInteract, map[string]interface{}{"entity_id": "pile-1", "currency": 7.0}},
+		{"interact, currency neither gold nor gem", constants.ActionInteract, map[string]interface{}{"entity_id": "pile-1", "currency": "silver"}},
 		{"attack, empty payload", constants.ActionAttack, map[string]interface{}{}},
 		{"attack, enemy_entity_id as number", constants.ActionAttack, map[string]interface{}{"enemy_entity_id": 7.0}},
 		{"equip, empty payload", constants.ActionEquip, map[string]interface{}{}},
@@ -74,6 +78,23 @@ func TestParsePayload_ValidPayload_Parses(t *testing.T) {
 			assert: func(t *testing.T, parsed interface{}) {
 				p := parsed.(PlayerSessionInteractPayload)
 				assert.Equal(t, "door-1", p.EntityID)
+				assert.Empty(t, p.Currency, "a plain interact takes no currency")
+			},
+		},
+		{
+			name:    "interact, a take of the gold",
+			action:  constants.ActionInteract,
+			payload: map[string]interface{}{"entity_id": "pile-1", "currency": "gold"},
+			assert: func(t *testing.T, parsed interface{}) {
+				assert.Equal(t, PlayerSessionInteractPayload{EntityID: "pile-1", Currency: CurrencyPartGold}, parsed)
+			},
+		},
+		{
+			name:    "interact, a take of the gem",
+			action:  constants.ActionInteract,
+			payload: map[string]interface{}{"entity_id": "pile-1", "currency": "gem"},
+			assert: func(t *testing.T, parsed interface{}) {
+				assert.Equal(t, PlayerSessionInteractPayload{EntityID: "pile-1", Currency: CurrencyPartGem}, parsed)
 			},
 		},
 		{

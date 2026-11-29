@@ -565,8 +565,8 @@ func TestRoomTrial_LaysOneHiddenCache(t *testing.T) {
 }
 
 // The trial's hidden cache works as on a Spire floor: the seated delver
-// steps up to it and notices it, opens it like a sack, and its gold rolls
-// into their pouch, which the trial never banks. R13, R14.
+// steps up to it and notices it, opens it like a sack, and its gold, held in
+// it, is taken into their pouch, which the trial never banks. R13, R14.
 func TestRoomTrial_HiddenCacheFoundOpenedIntoThePouch(t *testing.T) {
 	s, playerID, _, _ := roomTrial(t)
 	d := s.dungeon
@@ -584,6 +584,8 @@ func TestRoomTrial_HiddenCacheFoundOpenedIntoThePouch(t *testing.T) {
 	ticks(s, timedOpenTicks()+1)
 
 	assert.True(t, openable(t, cache).IsOpen, "opened like a sack")
+	require.Zero(t, pouchOf(t, body).Gold, "the open takes nothing")
+	require.NoError(t, s.takeCurrency(playerID, cache.ID, types.CurrencyPartGold))
 	assert.Positive(t, pouchOf(t, body).Gold, "its gold is in the pouch")
 }
 
