@@ -395,9 +395,9 @@ func TestOpenSack_EmptyRollLeavesItOpenedAndEmpty(t *testing.T) {
 	})
 }
 
-// A run's sack that rolls gold and no item opens empty and its gold goes
-// through the currency seam into its taker's pouch. FS-KX24C §A R6, §E R20;
-// FS-T60CR §B R8.
+// A run's sack that rolls gold and no item opens empty of items, its gold
+// held in it through the currency seam until its taker's take puts it in
+// their pouch. FS-KX24C §A R6, §E R20; FS-T60CR §B R8.
 func TestOpenSack_GoldReachesTheSeamWithTheSack(t *testing.T) {
 	s, player := containerSession(t, 500, 500)
 	// 0: no item (0 at 95%), 0.99: no potion, 0: the 60% gold hits, amount 0 → 3
@@ -408,6 +408,8 @@ func TestOpenSack_GoldReachesTheSeamWithTheSack(t *testing.T) {
 	require.NoError(t, openThrough(t, s, player, sackID))
 
 	assert.Empty(t, chestHolds(t, sack))
+	assert.Equal(t, components.RunCurrency{Gold: 3}, containerOf(t, sack).Held)
+	require.NoError(t, s.takeCurrency(player, sackID, types.CurrencyPartGold))
 	assert.Equal(t, components.RunCurrency{Gold: 3}, pouchOf(t, delverEntity(t, s, player)))
 }
 

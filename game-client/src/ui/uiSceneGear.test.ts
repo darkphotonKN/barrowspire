@@ -143,7 +143,8 @@ function onSlot() {
         container.open_ = undefined;
         container.log.push("closeNow");
       },
-      setItems: (items) => void container.log.push(`items ${items.length}`),
+      setItems: (items, currency) =>
+        void container.log.push(`items ${items.length}${currency?.gold ? ` gold ${currency.gold}` : ""}`),
       lootFirst: () => void container.log.push("F"),
       pointerMove: (x, y) => void container.log.push(`move ${x},${y}`),
       pointerDown: (x, y, primary) => (container.log.push(`down ${x},${y} ${primary}`), true),
@@ -404,6 +405,14 @@ describe("the gear's sends and a take are requests (FS-TQZ5J § Change: Phase 3,
     wirings[0].take(sword);
     expect(w.asked).toEqual([{ kind: "take", item: sword }]);
   });
+
+  // FS-T60CR §F R29a
+  it("should ask the world to take a part of a container's held currency", () => {
+    const { wirings, enter } = onSlot();
+    const w = enter("run");
+    wirings[0].takeCurrency("pile-1", "gem");
+    expect(w.asked).toEqual([{ kind: "takeCurrency", entityId: "pile-1", part: "gem" }]);
+  });
 });
 
 describe("the container view's state and data (FS-TQZ5J § Change: Phase 3, R52, R53)", () => {
@@ -413,11 +422,13 @@ describe("the container view's state and data (FS-TQZ5J § Change: Phase 3, R52,
     slot.hearContainer({ kind: "open", entityId: "chest-1", container: "chest" });
     expect(bridge.ui.container).toBe("chest-1");
     slot.hearContainer({ kind: "items", items: [sword] });
+    // the currency it still holds rides with its items (FS-T60CR §F R29a)
+    slot.hearContainer({ kind: "items", items: [], currency: { gold: 14 } });
     slot.hearContainer({ kind: "close" });
     expect(bridge.ui.container).toBeUndefined();
     slot.hearContainer({ kind: "open", entityId: "pile-2", container: "drop_pile" });
     slot.hearContainer({ kind: "close", now: true });
-    expect(containers[0].log).toEqual(["open chest-1 chest", "items 1", "close", "open pile-2 drop_pile", "closeNow"]);
+    expect(containers[0].log).toEqual(["open chest-1 chest", "items 1", "items 0 gold 14", "close", "open pile-2 drop_pile", "closeNow"]);
     expect(w.heard.map((u) => u.container)).toEqual(["chest-1", undefined, "pile-2", undefined]);
   });
 

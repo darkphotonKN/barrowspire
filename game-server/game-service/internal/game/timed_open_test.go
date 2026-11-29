@@ -651,7 +651,7 @@ func TestTimedOpen_AfterACancelTheNextReachStartsFromZero(t *testing.T) {
 	assert.False(t, openable(t, chest).IsOpen, "shut on the 44th tick after the new reach")
 	tick(s)
 	assert.True(t, openable(t, chest).IsOpen, "open after the full 1.5 s")
-	assert.Empty(t, withoutPlunder(sent.to(player)), "nothing refused")
+	assert.Empty(t, sent.to(player), "nothing refused, and the open tells no take")
 }
 
 // Nothing but moving, a hit, an attack or cast that goes off and leaving reach
@@ -1002,7 +1002,7 @@ func TestTimedOpen_ARefusedAttackCancelsNothing(t *testing.T) {
 			tt.act(t, s, player, delver)
 
 			assertRunsToTheEnd(t, s, delver, chest)
-			assert.Empty(t, withoutPlunder(sent.to(player)), "nothing refused")
+			assert.Empty(t, sent.to(player), "nothing refused, and the open tells no take")
 		})
 	}
 }
@@ -1104,5 +1104,5 @@ func TestTimedOpen_AfterAnAttacksCancelTheNextReachStartsFromZero(t *testing.T) 
 	require.NotNil(t, open, "the next reach starts a timed open")
 	assert.InDelta(t, dt, open.Elapsed, 1e-9, "from zero")
 	assertRunsToTheEnd(t, s, delver, chest)
-	assert.Empty(t, withoutPlunder(sent.to(player)), "nothing refused")
+	assert.Empty(t, sent.to(player), "nothing refused, and the open tells no take")
 }

@@ -42,23 +42,13 @@ func (s *Session) opensThroughTimedOpen(target *ecs.Entity) bool {
 * open and never closes, and on its first open its plunder is rolled once for
 * its kind (FS-3QHQZ §Requirements 19, FS-1D6BX §Requirements 4, FS-KX24C §A
 * R1). The plunder's items become its item list; its gold and gem go to the
-* currency seam with the container and the taker, the delver who opened it
-* (FS-KX24C §E R19–R20). An empty roll still leaves it opened. A drop pile is
-* laid opened, so it rolls nothing here; the currency its kill held on it goes
-* to whoever opens it first (FS-T60CR §B R8).
+* currency seam with the container, which holds them for a take (FS-KX24C §E
+* R19–R20, FS-T60CR §B R8). Opening takes nothing. An empty roll still leaves
+* it opened. A drop pile is laid opened, so it rolls nothing here.
 **/
-func (s *Session) openContainer(container *ecs.Entity, openable *components.OpenableComponent, takerEntityID uuid.UUID) error {
+func (s *Session) openContainer(container *ecs.Entity, openable *components.OpenableComponent) error {
 	// only open, never close (chest stays open once opened)
 	openable.IsOpen = true
-
-	from := plunderSource{ContainerID: container.ID}
-	if tc, ok := container.GetComponent(ecs.ComponentTypeTransform); ok {
-		at := tc.(*components.TransformComponent)
-		from.X, from.Y = at.X, at.Y
-	}
-	// a drop pile is laid opened, holding its kill's currency for this first
-	// open of it (FS-T60CR §B R8)
-	s.collectHeldCurrency(container, from, takerEntityID)
 
 	if openable.HasBeenOpened {
 		return nil
@@ -81,7 +71,12 @@ func (s *Session) openContainer(container *ecs.Entity, openable *components.Open
 	// relate the container with the newly generated items
 	itemIDsComponent.(*components.ItemIDListComponent).ItemIDs = plunder.Items
 
-	s.takeRunCurrency(plunder, from, takerEntityID)
+	from := plunderSource{ContainerID: container.ID}
+	if tc, ok := container.GetComponent(ecs.ComponentTypeTransform); ok {
+		at := tc.(*components.TransformComponent)
+		from.X, from.Y = at.X, at.Y
+	}
+	s.holdRunCurrency(plunder, from)
 	return nil
 }
 
@@ -125,14 +120,14 @@ func (s *Session) completeTimedContainerOpen(container *ecs.Entity, delverID uui
 	if !ok {
 		return
 	}
-	if err := s.openContainer(container, oc.(*components.OpenableComponent), delverID); err != nil {
+	if err := s.openContainer(container, oc.(*components.OpenableComponent)); err != nil {
 		slog.Error("Failed to open a container at the end of its timed open",
 			"container_entity_id", container.ID,
 			"delver_entity_id", delverID,
 			"error", err)
 		return
 	}
-	// a dais chest opened from afar empties at its opener's feet (FS-9TR4A
-	// §D R30)
+	// a dais chest opened from afar empties at its opener's feet, its held
+	// currency with its items (FS-9TR4A §D R30)
 	s.pileFarDaisChest(container, delverID)
 }

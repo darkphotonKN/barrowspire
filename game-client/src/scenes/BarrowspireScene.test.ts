@@ -3303,7 +3303,31 @@ describe("BarrowspireScene drop piles (FS-4R9M9 req 46, 61)", () => {
     scene.toggleChest(near!.entityId);
 
     expect(view.open).toHaveBeenCalledWith("pile1", "drop_pile");
-    expect(view.setItems).toHaveBeenCalledWith([blade]);
+    expect(view.setItems).toHaveBeenCalledWith([blade], undefined);
+    vi.restoreAllMocks();
+  });
+
+  // FS-T60CR §B R8, §F R29a: a pile still holding currency is not empty
+  it("should draw a pile holding only currency, offer it to the interact key, and show its currency in the view", () => {
+    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const { run, live } = onStage();
+    const view = { entityId: null as string | null, open: vi.fn(), close: vi.fn(), setItems: vi.fn() };
+    const scene = run as unknown as {
+      containerView: typeof view;
+      player?: unknown;
+      playerPos?: { x: number; y: number };
+      getNearbyChest(): { entityId: string } | null;
+      toggleChest(id: string): void;
+    };
+    scene.containerView = view;
+    scene.player = {};
+    scene.playerPos = at(410, 300);
+    run.handleGameStateUpdate(withPile({ ...pile([]), currency: { gold: 9 } } as ReturnType<typeof pile>));
+
+    expect(live()).toHaveLength(1);
+    expect(scene.getNearbyChest()?.entityId).toBe("pile1");
+    scene.toggleChest("pile1");
+    expect(view.setItems).toHaveBeenCalledWith([], { gold: 9 });
     vi.restoreAllMocks();
   });
 
@@ -3318,6 +3342,20 @@ describe("BarrowspireScene drop piles (FS-4R9M9 req 46, 61)", () => {
     scene.playerPos = at(410, 300);
     run.handleGameStateUpdate(withPile(pile([])));
     expect(scene.getNearbyChest()).toBeNull();
+  });
+});
+
+// FS-T60CR §B R8, §F R29a: the container view's take of a held gold or gem
+describe("BarrowspireScene currency takes", () => {
+  it("should send the container view's take as an interact naming the container and the part", () => {
+    const sent = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const { run } = sceneOnStage();
+    const side = (run as unknown as { worldSide(): { answer(r: import("@/ui/uiBridge").UiRequest): void } }).worldSide();
+
+    side.answer({ kind: "takeCurrency", entityId: "pile1", part: "gold" });
+
+    expect(sent.mock.calls).toEqual([[ActionType.Interact, { entity_id: "pile1", currency: "gold" }]]);
+    vi.restoreAllMocks();
   });
 });
 
@@ -3449,13 +3487,13 @@ describe("BarrowspireScene sacks (FS-1D6BX §Requirements 12, 13, D2, D3)", () =
       run.handleGameStateUpdate(withKind("chest", true, [blade]));
       expect(view.open).toHaveBeenCalledTimes(1);
       expect(view.open).toHaveBeenCalledWith("c1", "chest");
-      expect(view.setItems).toHaveBeenCalledWith([blade]);
+      expect(view.setItems).toHaveBeenCalledWith([blade], undefined);
     });
 
     it("should open at once a container the server already shows open", () => {
       const { view } = reached(true);
       expect(view.open).toHaveBeenCalledWith("c1", "chest");
-      expect(view.setItems).toHaveBeenCalledWith([blade]);
+      expect(view.setItems).toHaveBeenCalledWith([blade], undefined);
     });
 
     it("should give up the reach once the player walks off, so another's opening it later shows no coffer", () => {
@@ -10143,7 +10181,7 @@ describe("BarrowspireScene the open bar (FS-MQYEX §D R21–R25; I-MQYEX-4)", ()
 
       expect(view.open).toHaveBeenCalledTimes(1);
       expect(view.open).toHaveBeenCalledWith("c1", "chest");
-      expect(view.setItems).toHaveBeenCalledWith([blade]);
+      expect(view.setItems).toHaveBeenCalledWith([blade], undefined);
       expect(bars()).toHaveLength(0);
     });
 
@@ -10174,7 +10212,7 @@ describe("BarrowspireScene the open bar (FS-MQYEX §D R21–R25; I-MQYEX-4)", ()
 
       expect(view.open).toHaveBeenCalledTimes(1);
       expect(view.open).toHaveBeenCalledWith("c1", "chest");
-      expect(view.setItems).toHaveBeenCalledWith([blade]);
+      expect(view.setItems).toHaveBeenCalledWith([blade], undefined);
     });
 
     it("should judge no change of position before a state shows the timed open", () => {

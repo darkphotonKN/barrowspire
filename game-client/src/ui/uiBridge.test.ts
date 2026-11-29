@@ -672,6 +672,7 @@ describe("the gear's, the container's and the record's data, told to the UI scen
     ui.gear({ kind: "close" });
     ui.container({ kind: "open", entityId: "chest-1", container: "chest" });
     ui.container({ kind: "items", items: [item] });
+    ui.container({ kind: "items", items: [], currency: { gem: "diamond" } });
     ui.container({ kind: "close", now: true });
     ui.record({ view, open: true });
     ui.record(null);
@@ -687,6 +688,7 @@ describe("the gear's, the container's and the record's data, told to the UI scen
       ["gear", { kind: "close" }],
       ["container", { kind: "open", entityId: "chest-1", container: "chest" }],
       ["container", { kind: "items", items: [item] }],
+      ["container", { kind: "items", items: [], currency: { gem: "diamond" } }],
       ["container", { kind: "close", now: true }],
       ["record", { view, open: true }],
       ["record", null],
@@ -740,16 +742,19 @@ describe("the gear's, the container's and the record's requests (FS-TQZ5J § Cha
       equip: (id) => void done.push(`equip ${id}`),
       unequip: (id) => void done.push(`unequip ${id}`),
       take: (taken) => void done.push(`take ${(taken as { entity_id: string }).entity_id}`),
+      takeCurrency: (entityId, part) => void done.push(`takeCurrency ${entityId} ${part}`),
       close: { record: () => void done.push("close record") },
     });
 
     answer({ kind: "equip", item: "sword-1" });
     answer({ kind: "unequip", item: "helm-1" });
     answer({ kind: "take", item });
+    answer({ kind: "takeCurrency", entityId: "pile-1", part: "gold" });
     answer({ kind: "close", window: "record" });
     answering({})({ kind: "take", item });
+    answering({})({ kind: "takeCurrency", entityId: "pile-1", part: "gold" });
 
-    expect(done).toEqual(["equip sword-1", "unequip helm-1", "take ring-1", "close record"]);
+    expect(done).toEqual(["equip sword-1", "unequip helm-1", "take ring-1", "takeCurrency pile-1 gold", "close record"]);
   });
 
   // FS-9JV5K §F R22–R24 (I-9JV5K-5)

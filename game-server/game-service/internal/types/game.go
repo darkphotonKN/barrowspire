@@ -231,6 +231,18 @@ type ContainerState struct {
 	// Locked is set on a locked reliquary's chest while it is locked; absent
 	// once it unlocks, and on every other container. FS-9TR4A §E R31.
 	Locked bool `json:"locked,omitempty"`
+	// Currency is the run currency an open container still holds, for a
+	// take by a click; absent when it holds none, and on every shut
+	// container. FS-T60CR §F R29a.
+	Currency *ContainerCurrency `json:"currency,omitempty"`
+}
+
+// ContainerCurrency is a container's held run currency on the wire: its gold
+// amount, absent at 0, and its one gem, "diamond" or "fulgurite", absent when
+// it holds none. FS-T60CR §F R29a.
+type ContainerCurrency struct {
+	Gold int    `json:"gold,omitempty"`
+	Gem  string `json:"gem,omitempty"`
 }
 
 type RawMatchState struct {

@@ -16,6 +16,7 @@ import {
   satchelIcon,
 } from "./ContainerView";
 import { BONE_HEAP_KEY } from "./boneHeap";
+import { currencySlots } from "./containerCurrency";
 import { COFFER_KEY } from "./coffer";
 import { BODY_H, FLAP_H, FLAP_HINGE_Y, SATCHEL_BODY_KEY } from "./satchel";
 
@@ -285,6 +286,61 @@ describe("ContainerContents", () => {
   });
 });
 
+describe("ContainerContents held currency (FS-T60CR §F R29a)", () => {
+  const PENDING = 1000;
+  const sword = item({ name: "Iron Sword", weapon_type: "sword" });
+  const [gold, diamond] = currencySlots({ gold: 14, gem: "diamond" }, "pile-1");
+
+  it("should lay the currency out before the items, in the shared slots", () => {
+    const contents = new ContainerContents(PENDING);
+    contents.sync([sword], 0, [gold, diamond]);
+
+    expect(contents.laidOut).toEqual([gold, diamond, sword]);
+    const { slots } = satchelLayout(contents.laidOut);
+    expect(contents.at(slots[0].x, slots[0].y)).toEqual(gold);
+    expect(contents.at(slots[2].x, slots[2].y)).toEqual(sword);
+  });
+
+  it("should hold a taken slot back while its take is pending, and let it go once the state no longer lists it", () => {
+    const contents = new ContainerContents(PENDING);
+    contents.sync([sword], 0, [gold, diamond]);
+
+    expect(contents.takeCurrency(gold.key, 100)).toEqual(gold);
+    expect(contents.currency).toEqual([diamond]);
+    expect(contents.takeCurrency(gold.key, 150)).toBeNull();
+    expect(contents.sync([sword], 400, [gold, diamond])).toBe(false);
+    expect(contents.takeCurrency(gold.key, 450)).toBeNull();
+
+    expect(contents.sync([sword], 500, [diamond])).toBe(true);
+    expect(contents.laidOut).toEqual([diamond, sword]);
+  });
+
+  it("should make a slot takeable again once the pending window passes and the state still lists it", () => {
+    const contents = new ContainerContents(PENDING);
+    contents.sync([], 0, [gold]);
+    contents.takeCurrency(gold.key, 100);
+
+    expect(contents.sync([], 100 + PENDING, [gold])).toBe(true);
+    expect(contents.takeCurrency(gold.key, 100 + PENDING + 1)).toEqual(gold);
+  });
+
+  it("should rebuild when the gold's amount changes", () => {
+    const contents = new ContainerContents(PENDING);
+    contents.sync([], 0, [gold]);
+    expect(contents.sync([], 10, currencySlots({ gold: 20 }, "pile-1"))).toBe(true);
+  });
+
+  it("should not call a pile holding only currency picked clean, nor take currency on F", () => {
+    const contents = new ContainerContents(PENDING);
+    contents.sync([], 0, [gold]);
+    expect(contents.state).toBe("items");
+    expect(contents.takeFirst(10)).toBeNull();
+
+    contents.takeCurrency(gold.key, 20);
+    expect(contents.state).toBe("empty");
+  });
+});
+
 describe("satchelLayout", () => {
   const many = (n: number) =>
     Array.from({ length: n }, (_, i) => item({ name: `Relic ${i}` }));
@@ -459,6 +515,54 @@ describe("ContainerView full bag (FS-HRH2J R21; edge state: Pending pickups)", (
     view.setItems([]);
     view.lootFirst();
     expect(mayTake).not.toHaveBeenCalled();
+  });
+});
+
+describe("ContainerView held currency (FS-T60CR §F R29a)", () => {
+  /** Every Phaser surface the view draws on answers anything; positions read 0, scales and alpha 1. */
+  const numbers: Record<string, number> = { x: 0, y: 0, scaleX: 1, scaleY: 1, alpha: 1, width: 64, height: 64, now: 0 };
+  const stub: unknown = new Proxy(function () {}, {
+    get: (_t, key) => (key === Symbol.toPrimitive ? () => 0 : typeof key === "string" && key in numbers ? numbers[key] : stub),
+    apply: () => stub,
+  });
+  const sword = item({ name: "Iron Sword", weapon_type: "sword" });
+  const shown = [...currencySlots({ gold: 14, gem: "diamond" }, "pile-1"), sword];
+  const { slots } = satchelLayout(shown);
+
+  function pile(kind: ContainerKind = "drop_pile") {
+    const onLoot = vi.fn();
+    const onTakeCurrency = vi.fn();
+    // a full bag: an item's take is refused, the currency's never asks
+    const mayTake = vi.fn(() => false);
+    const view = new ContainerView(stub as Phaser.Scene, stub as ArtLibrary, { onLoot, onTakeCurrency, mayTake, now: () => 0 });
+    view.open("pile-1", kind);
+    view.setItems([sword], { gold: 14, gem: "diamond" });
+    return { view, onLoot, onTakeCurrency, mayTake };
+  }
+
+  it.each<ContainerKind>(["drop_pile", "chest", "sack", "hidden_cache"])(
+    "should send a %s's gold take on a click on its slot, before the items, the bag never asked",
+    (kind) => {
+      const { view, onLoot, onTakeCurrency, mayTake } = pile(kind);
+      expect(view.pointerDown(slots[0].x, slots[0].y, true)).toBe(true);
+      expect(onTakeCurrency.mock.calls).toEqual([["pile-1", "gold"]]);
+      expect(mayTake).not.toHaveBeenCalled();
+      expect(onLoot).not.toHaveBeenCalled();
+    },
+  );
+
+  it("should send the gem's take from its own slot", () => {
+    const { view, onTakeCurrency } = pile();
+    view.pointerDown(slots[1].x, slots[1].y, true);
+    expect(onTakeCurrency.mock.calls).toEqual([["pile-1", "gem"]]);
+  });
+
+  it("should not send a take again while it is pending, though the state still lists it", () => {
+    const { view, onTakeCurrency } = pile();
+    view.pointerDown(slots[0].x, slots[0].y, true);
+    view.setItems([sword], { gold: 14, gem: "diamond" });
+    view.pointerDown(slots[0].x, slots[0].y, true);
+    expect(onTakeCurrency).toHaveBeenCalledTimes(1);
   });
 });
 

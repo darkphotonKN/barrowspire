@@ -460,11 +460,8 @@ func (s *Session) OpenReliquary(reliquaryID, opener uuid.UUID) error {
 	if !container.Locked || openable.IsOpen {
 		return ErrReliquaryOpen
 	}
-	s.mu.RLock()
-	entityID := s.playerIDToEntitiesID[opener]
-	s.mu.RUnlock()
 	container.Locked = false
-	if err := s.openContainer(chest, openable, entityID); err != nil {
+	if err := s.openContainer(chest, openable); err != nil {
 		return err
 	}
 	slog.Info("Reliquary picked open", "sessionID", s.ID, "opener", opener)

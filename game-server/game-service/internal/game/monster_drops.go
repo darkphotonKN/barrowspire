@@ -50,7 +50,7 @@ func (m *monsterDrops) ConsumeKill(record systems.KillRecord) {
 	if len(plunder.Items) > 0 {
 		from.ContainerID = CreateDropPileEntity(m.s.EntityManager, record.X, record.Y, plunder.Items).ID
 	}
-	m.s.takeRunCurrency(plunder, from, uuid.Nil)
+	m.s.holdRunCurrency(plunder, from)
 }
 
 // killerBlessed is whether the member credited with a kill carries the

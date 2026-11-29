@@ -108,9 +108,9 @@ func TestLayHiddenCache_SensedByClass(t *testing.T) {
 }
 
 // A detected hidden cache opens like a sack: a reach starts the 1.5 s timed
-// open, its end opens it and rolls the hidden-cache row once, its gold going
-// to the opener's pouch through the currency seam. A second open rolls
-// nothing, and it stays in the state open. R11-R13, R15.
+// open, its end opens it and rolls the hidden-cache row once, its gold held
+// in it through the currency seam until a take puts it in the pouch. A
+// second open rolls nothing, and it stays in the state open. R11-R13, R15.
 func TestLayHiddenCache_OpensOnItsTimedOpenAndRollsOnce(t *testing.T) {
 	s, _, cache := openGroundCache(t)
 	opener, body := placeDelver(t, s, "warrior", 0, 0)
@@ -129,20 +129,24 @@ func TestLayHiddenCache_OpensOnItsTimedOpenAndRollsOnce(t *testing.T) {
 
 	assert.True(t, openable(t, cache).IsOpen)
 	assert.Empty(t, chestHolds(t, cache), "no potion rolled")
+	assert.Equal(t, components.RunCurrency{}, pouchOf(t, body), "the open takes nothing")
+	assert.Equal(t, components.RunCurrency{Gold: 15}, containerOf(t, cache).Held, "the gold lies in it")
+	require.NoError(t, s.takeCurrency(opener, cache.ID, types.CurrencyPartGold))
 	assert.Equal(t, components.RunCurrency{Gold: 15}, pouchOf(t, body))
 
 	releaseInteraction(s, cache.ID, opener)
 	require.NoError(t, s.handleInteract(opener, cache.ID))
 	tick(s)
 	assert.Empty(t, chestHolds(t, cache), "rolled once")
+	assert.Equal(t, components.RunCurrency{}, containerOf(t, cache).Held, "and held once")
 	assert.Equal(t, components.RunCurrency{Gold: 15}, pouchOf(t, body), "and paid once")
 	got := hiddenCachesIn(runState(t, s, opener))
 	require.Len(t, got, 1)
 	assert.True(t, got[0].IsOpen, "a looted hollow stays, open")
 }
 
-// In a party of three in play, the opener's hidden-cache gold is split and
-// every member is told it, as FS-T60CR says for any coffer. R13.
+// In a party of three in play, a hidden cache's gold taken is split and every
+// member is told it, as FS-T60CR says for any coffer. R13.
 func TestLayHiddenCache_PartyOfThreeSplitsItsGold(t *testing.T) {
 	s, sent, cache := openGroundCache(t)
 	party, view := uuid.New(), partyOf{}
@@ -162,6 +166,7 @@ func TestLayHiddenCache_PartyOfThreeSplitsItsGold(t *testing.T) {
 
 	require.NoError(t, s.handleInteract(members[0], cache.ID))
 	ticks(s, timedOpenTicks()+1)
+	require.NoError(t, s.takeCurrency(members[0], cache.ID, types.CurrencyPartGold))
 
 	for i, want := range []int{7, 7, 7} {
 		assert.Equal(t, components.RunCurrency{Gold: want}, pouchOf(t, bodies[i]), "member %d's share", i)

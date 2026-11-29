@@ -1025,7 +1025,9 @@ func TestBuy_RefusedRemainder_ShareAddedBackToThePouchAsItStands(t *testing.T) {
 		sh.fillPouchOf(t, sh.buyer, 50)
 		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
 
-		sh.s.takeRunCurrency(Plunder{Gold: 12}, plunderSource{ContainerID: uuid.New()}, delverEntity(t, sh.s, sh.buyer).ID)
+		at := transformOf(t, delverEntity(t, sh.s, sh.buyer))
+		sh.s.holdRunCurrency(Plunder{Gold: 12}, plunderSource{X: at.X, Y: at.Y})
+		require.NoError(t, sh.s.takeCurrency(sh.buyer, allDropPiles(sh.s)[0].ID, types.CurrencyPartGold))
 		close(sh.wallet.gate)
 		sh.replied(t, sh.buyer, 1)
 

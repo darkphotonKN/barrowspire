@@ -663,9 +663,10 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 					X: transform.X,
 					Y: transform.Y,
 				},
-				IsOpen: isOpen,
-				Items:  items,
-				Locked: container.Locked,
+				IsOpen:   isOpen,
+				Items:    items,
+				Locked:   container.Locked,
+				Currency: heldCurrency(isOpen, container.Held),
 			}
 			if container.ReservedFor != uuid.Nil {
 				containerState.ReservedFor = container.ReservedFor.String()
@@ -715,6 +716,22 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 	backendState.Seal = sealState(seals)
 
 	return backendState, nil
+}
+
+// heldCurrency is an open container's held run currency for the wire: nil
+// when it holds none, or is shut. FS-T60CR §F R29a.
+func heldCurrency(isOpen bool, held components.RunCurrency) *types.ContainerCurrency {
+	if !isOpen || held.IsZero() {
+		return nil
+	}
+	sent := &types.ContainerCurrency{Gold: held.Gold}
+	switch {
+	case held.Diamonds > 0:
+		sent.Gem = "diamond"
+	case held.Fulgurite > 0:
+		sent.Gem = "fulgurite"
+	}
+	return sent
 }
 
 // unseen is whether entity is kept off the wire: undetected, or concealed in

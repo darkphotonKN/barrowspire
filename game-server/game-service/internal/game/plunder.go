@@ -11,8 +11,9 @@ import (
 	on its first open or a kill, rolls its row's buckets in a fixed order:
 	items, potion, gold, gem slot. What comes out is one plunder. Its item
 	entities go where loot has always gone (a container's item list, a kill's
-	drop pile); its gold and gem go through one seam, takeRunCurrency
-	(run_currency.go), that FS-T60CR fills (§E R19–R20).
+	drop pile); its gold and gem go through one seam, holdRunCurrency
+	(run_currency.go), which holds them on the source for a delver's take
+	(FS-KX24C §E R19–R20, FS-T60CR §B R8).
 */
 
 // Gem is the gem slot's result: none, a diamond or a fulgurite. At most one

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"log/slog"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
@@ -12,43 +13,42 @@ import (
 
 /*
 	Run currencies (FS-T60CR §A–§B): a delver's pouch gold and gems ride their
-	body for the run. A loot source's currency is collected by its taker when
-	it opens, a death loses it all, and an escape keeps it for banking (§C).
+	body for the run. A loot source holds its currency, shown as loot, until a
+	delver in reach takes each part of it with a click; a death loses it all,
+	and an escape keeps it for banking (§C).
 
-	Every path that touches a pouch runs on the run's tick goroutine, inside
-	advanceTick under buildMu. Every add runs in step() without the world's
-	lock (s.mu): a container's take (openContainer) from a timed open
-	finishing (advanceTimedOpens), a reach (handleInteract, a queued intent)
-	or a Far Hand cast (advanceCasts), none of them holding s.mu across the
-	open; and a kill's from the kill consumer (publishKills), held on its
-	drop pile until the pile's first open takes it. A death's loss
-	(loseRunCurrencyLocked) is the one path under s.mu, taken by settle, still
-	on the tick: an elimination (recordEliminations) or an in-play removal
-	queued as an intent. The state serializer reads the counts on the tick
-	after the step, without s.mu. The seam never takes s.mu, so none of it
-	deadlocks; the taker and the sharers of a split are found through the
-	entity manager, the party view is a published snapshot read without a
+	Every path that touches a pouch or a source's held currency runs on the
+	run's tick goroutine, inside advanceTick under buildMu. A hold runs in
+	step() without the world's lock (s.mu): a container's first open
+	(openContainer) from a timed open finishing (advanceTimedOpens), a reach
+	(handleInteract, a queued intent) or a Far Hand cast (advanceCasts); and a
+	kill's from the kill consumer (publishKills). A take (takeCurrency) is a
+	queued intent, also without s.mu. A death's loss (loseRunCurrencyLocked)
+	is the one path under s.mu, taken by settle, still on the tick: an
+	elimination (recordEliminations) or an in-play removal queued as an
+	intent. The state serializer reads the counts and what a source holds on
+	the tick after the step, without s.mu. The seam never takes s.mu, so none
+	of it deadlocks; the taker and the sharers of a split are found through
+	the entity manager, the party view is a published snapshot read without a
 	lock, and the counts carry their own lock, so a read never sees an add
 	half done.
 */
 
 /**
-* takeRunCurrency is the one seam a plunder's gold and gem go through, with
-* where it was rolled and the taker's entity (FS-KX24C §E R20). A plunder with
-* neither is no call at all, and only a run takes one: a field or the hub
-* refuses it, so no pile and no pouch outside a run ever holds currency
-* (FS-T60CR §B R12).
-*
-* With no taker, as for a kill, it is held on the kill's drop pile until the
-* first delver to open it collects it (§B R8, holdOnPile). With one, the taker
-* collects it, once, as a container is opened once and a pile's is taken from
-* it (§B R8, R10), its gold split with their party on the floor (§B R9, R11).
+* holdRunCurrency is the one seam a plunder's gold and gem go through, with
+* where it was rolled (FS-KX24C §E R20): they are held on the source for a
+* take (FS-T60CR §B R8), on the container opened, or the drop pile a kill
+* laid for its items, or, for a kill whose plunder held only currency, a new
+* itemless pile where the monster fell. Nobody's pouch changes. A plunder
+* with neither is no call at all, and only a run holds one: a field or the
+* hub refuses it, so no pile and no pouch outside a run ever holds currency
+* (§B R12).
 **/
-func (s *Session) takeRunCurrency(p Plunder, from plunderSource, takerEntityID uuid.UUID) {
+func (s *Session) holdRunCurrency(p Plunder, from plunderSource) {
 	if !p.hasCurrency() {
 		return
 	}
-	// only a run's delvers hold run currency (FS-T60CR §B R12)
+	// only a run's sources hold run currency (FS-T60CR §B R12)
 	if s.worldType != types.WorldTypeRun {
 		slog.Error("Currency plunder refused outside a run: a field or the hub never holds it.",
 			"session_id", s.ID,
@@ -59,56 +59,101 @@ func (s *Session) takeRunCurrency(p Plunder, from plunderSource, takerEntityID u
 		)
 		return
 	}
-	if takerEntityID == uuid.Nil {
-		s.holdOnPile(p, from)
-		return
+	source, laid := s.EntityManager.GetEntity(from.ContainerID)
+	if !laid {
+		source = CreateDropPileEntity(s.EntityManager, from.X, from.Y, nil)
 	}
-	taker, ok := s.EntityManager.GetEntity(takerEntityID)
+	cc, ok := source.GetComponent(ecs.ComponentTypeContainer)
 	if !ok {
-		slog.Warn("Currency plunder lost: its taker's body is gone.",
+		slog.Error("Currency plunder lost: its source is no container.",
 			"session_id", s.ID,
-			"taker_entity_id", takerEntityID,
-			"container_entity_id", from.ContainerID,
+			"container_entity_id", source.ID,
 			"gold", p.Gold,
 			"gem", string(p.Gem),
 		)
 		return
 	}
-	s.splitRunCurrency(p, taker)
+	held, more := &cc.(*components.ContainerComponent).Held, currencyOf(p)
+	held.Gold += more.Gold
+	held.Diamonds += more.Diamonds
+	held.Fulgurite += more.Fulgurite
 }
 
 /**
-* holdOnPile holds a kill's currency on its drop pile for the first delver to
-* open it: the pile the kill laid for its items or potion, or, for a kill whose
-* plunder held only currency, a new itemless pile where the monster fell.
-* FS-T60CR §B R8.
+* takeCurrency is a delver's take of one part of a container's held currency,
+* its gold or its gem, with a click: an interact naming the container and the
+* part (FS-T60CR §B R8). It is taken under an item loot's rules: the delver in
+* play and not rolling, the container detected and open, within interact
+* reach, on the tick. A full bag never refuses it, as currency takes no slot.
+* The part goes through the split with the delver as its taker (R9–R11),
+* once: a take of a part the container no longer holds, or never held, is
+* refused with ErrCurrencyNotHeld and changes no pouch, as a second click on
+* the same tick is.
 **/
-func (s *Session) holdOnPile(p Plunder, from plunderSource) {
-	pile, laid := s.EntityManager.GetEntity(from.ContainerID)
-	if !laid {
-		pile = CreateDropPileEntity(s.EntityManager, from.X, from.Y, nil)
+func (s *Session) takeCurrency(playerID, containerID uuid.UUID, part types.CurrencyPart) error {
+	// a rolling delver's interact is dropped, unanswered (FS-7P736 §A R8)
+	if s.rolling(playerID) {
+		return nil
 	}
-	cc, ok := pile.GetComponent(ecs.ComponentTypeContainer)
+	if err := s.delverInPlay(playerID); err != nil {
+		return fmt.Errorf("take currency: %w", err)
+	}
+	taker, seated := s.delverBody(playerID)
+	if !seated {
+		return fmt.Errorf("take currency: %w", ErrNotInThisWorld)
+	}
+	container, ok := s.EntityManager.GetEntity(containerID)
 	if !ok {
-		slog.Error("Kill currency lost: its pile is no container.",
-			"session_id", s.ID,
-			"pile_entity_id", pile.ID,
-			"gold", p.Gold,
-			"gem", string(p.Gem),
-		)
-		return
+		return fmt.Errorf("take currency from %s: %w", containerID, ErrEntityNotFound)
 	}
-	cc.(*components.ContainerComponent).Held = currencyOf(p)
+	if !detected(container) {
+		return fmt.Errorf("take currency from %s: %w", containerID, ErrUndetected)
+	}
+	cc, isContainer := container.GetComponent(ecs.ComponentTypeContainer)
+	oc, isOpenable := container.GetComponent(ecs.ComponentTypeOpenable)
+	where, placed := container.GetComponent(ecs.ComponentTypeTransform)
+	at, stands := taker.GetComponent(ecs.ComponentTypeTransform)
+	if !isContainer || !isOpenable || !placed || !stands {
+		return fmt.Errorf("take currency from %s: %w", containerID, ErrComponentNotFound)
+	}
+	if !oc.(*components.OpenableComponent).IsOpen {
+		return fmt.Errorf("take currency from %s: %w", containerID, ErrContainerClosed)
+	}
+	from, to := at.(*components.TransformComponent), where.(*components.TransformComponent)
+	if !s.calcWithinDistance(from.X, from.Y, to.X, to.Y) {
+		s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+		return fmt.Errorf("take currency from %s: %w", containerID, ErrOutOfRange)
+	}
+
+	taken := takeHeldPart(&cc.(*components.ContainerComponent).Held, part)
+	if !taken.hasCurrency() {
+		return fmt.Errorf("take %s from %s: %w", part, containerID, ErrCurrencyNotHeld)
+	}
+	s.splitRunCurrency(taken, taker)
+	slog.Debug("Currency taken",
+		"session_id", s.ID,
+		"player_id", playerID,
+		"container_entity_id", containerID,
+		"gold", taken.Gold,
+		"gem", string(taken.Gem),
+	)
+	return nil
 }
 
-// collectHeldCurrency is a pile's held currency taken by the delver opening
-// it, through the seam, once: the pile holds none after. FS-T60CR §B R8.
-func (s *Session) collectHeldCurrency(container *ecs.Entity, from plunderSource, takerEntityID uuid.UUID) {
-	cc, ok := container.GetComponent(ecs.ComponentTypeContainer)
-	if !ok {
-		return
+// takeHeldPart is the part of held currency named, as a plunder, leaving held
+// none of it: all its gold, or its one gem. FS-T60CR §B R8.
+func takeHeldPart(held *components.RunCurrency, part types.CurrencyPart) Plunder {
+	switch part {
+	case types.CurrencyPartGold:
+		gold := held.Gold
+		held.Gold = 0
+		return Plunder{Gold: gold}
+	case types.CurrencyPartGem:
+		gem := plunderOf(components.RunCurrency{Diamonds: held.Diamonds, Fulgurite: held.Fulgurite}).Gem
+		held.Diamonds, held.Fulgurite = 0, 0
+		return Plunder{Gem: gem}
 	}
-	s.takeRunCurrency(plunderOf(cc.(*components.ContainerComponent).TakeHeld()), from, takerEntityID)
+	return Plunder{}
 }
 
 /**
