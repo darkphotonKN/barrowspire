@@ -306,3 +306,5 @@ encounter kind.
 - Encounters in the hub or the fields, ally commands, ally equipment, allies across floors.
 
 ## Change: Exploration pace → FS-TAGWA
+
+## Change: Whole figures on demand → FS-4X983

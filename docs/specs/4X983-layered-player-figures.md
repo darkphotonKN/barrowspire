@@ -1,8 +1,8 @@
 # FS-4X983: Layered player figures
 
-> Status: work-order · SPECIFICATION.md: `game-client/SPECIFICATION.md` "### Presentation" (race, gender and appearance on every player figure) → this FS · Sibling (same scoping session, 2026-11-29): [FS-KHVYR](KHVYR-races-and-character-creation.md) (the races, the choices, where they are stored, and the fields that carry them) · Changes: [FS-1J1CB](1J1CB-specialization-looks.md) via `## Change: Spec looks on the layered figure → FS-4X983` (§E and §F here); [FS-67QQY](67QQY-faces-on-the-human-cast.md) R7 via `## Change: Erfanthan red irises → FS-4X983` (P3 and R38 here) · Related: [FS-2325V](2325V-pre-rendered-isometric-art.md) (the pre-rendered character art; §E.6 left room for layers), [FS-67QQY](67QQY-faces-on-the-human-cast.md) (the shared face, brows from the hair), [FS-HF0WW](HF0WW-2x-archer-walk-attack-leg-clearance-trim.md) (sheet scale and trim), [FS-C4JWH](C4JWH-scene-scoped-art-loading.md) (art loaded per scene) · Related ADRs: [ADR-0013](../adr/0013-client-styling-is-token-only-and-the-fence-must-be-watched-to-fail.md) (tokens only), [ADR-0020](../adr/0020-game-canvas-art-is-pre-rendered-3d-baked-to-isometric-sprites.md), [ADR-0021](../adr/0021-characters-are-authored-in-code-not-sourced.md), [ADR-0058](../adr/0058-a-sheet-may-be-baked-at-2x-and-trimmed-every-size-stays-in-screen-px.md), [ADR-0059](../adr/0059-scene-scoped-atlas-groups-are-evicted-with-their-animations-once-the-next-scene-has-loaded.md), [ADR-0088](../adr/0088-a-specialization-looks-art-is-its-own-on-demand-group-fetched-when-the-world-state-carries-it.md), [ADR-0105](../adr/0105-a-player-figure-is-a-baked-body-and-a-baked-head-layer-composited-and-recoloured-at-runtime.md) (the layered figure; its mechanism corrected here, D1) · Vocabulary: `game-client/CONTEXT.md`'s *body sheet* and *head layer* entries predate D1 and D2 and want a `domain-model` pass (a head layer is per class look; head gear is on the body sheet)
+> Status: work-order · SPECIFICATION.md: `game-client/SPECIFICATION.md` "### Presentation" (race, gender and appearance on every player figure) → this FS · Sibling (same scoping session, 2026-11-29): [FS-KHVYR](KHVYR-races-and-character-creation.md) (the races, the choices, where they are stored, and the fields that carry them) · Changes: [FS-1J1CB](1J1CB-specialization-looks.md) via `## Change: Spec looks on the layered figure → FS-4X983` (§E and §F here); [FS-67QQY](67QQY-faces-on-the-human-cast.md) R7 via `## Change: Erfanthan red irises → FS-4X983` (P3 and R38 here); [FS-9JV5K](9JV5K-wandering-merchant.md) R26 and [FS-4EC7Z](4EC7Z-dungeon-encounters.md) R36 (their NPC stand-in) via `## Change: Whole figures on demand → FS-4X983` (E5 and R44 here) *(integrator correction 2026-11-29 — reason: escalation E5)* · Related: [FS-2325V](2325V-pre-rendered-isometric-art.md) (the pre-rendered character art; §E.6 left room for layers), [FS-67QQY](67QQY-faces-on-the-human-cast.md) (the shared face, brows from the hair), [FS-HF0WW](HF0WW-2x-archer-walk-attack-leg-clearance-trim.md) (sheet scale and trim), [FS-C4JWH](C4JWH-scene-scoped-art-loading.md) (art loaded per scene) · Related ADRs: [ADR-0013](../adr/0013-client-styling-is-token-only-and-the-fence-must-be-watched-to-fail.md) (tokens only), [ADR-0020](../adr/0020-game-canvas-art-is-pre-rendered-3d-baked-to-isometric-sprites.md), [ADR-0021](../adr/0021-characters-are-authored-in-code-not-sourced.md), [ADR-0058](../adr/0058-a-sheet-may-be-baked-at-2x-and-trimmed-every-size-stays-in-screen-px.md), [ADR-0059](../adr/0059-scene-scoped-atlas-groups-are-evicted-with-their-animations-once-the-next-scene-has-loaded.md), [ADR-0088](../adr/0088-a-specialization-looks-art-is-its-own-on-demand-group-fetched-when-the-world-state-carries-it.md), [ADR-0105](../adr/0105-a-player-figure-is-a-baked-body-and-a-baked-head-layer-composited-and-recoloured-at-runtime.md) (the layered figure; its mechanism corrected here, D1) · Vocabulary: `game-client/CONTEXT.md`'s *body sheet* and *head layer* entries predate D1 and D2 and want a `domain-model` pass (a head layer is per class look; head gear is on the body sheet)
 >
-> *(integrator corrections 2026-11-29, five reasons, each marked where it lands)*:
+> *(integrator corrections 2026-11-29, six reasons, each marked where it lands)*:
 > **the pick** (Kranti's `/variants` pick, recorded in "Decided at the pick" and Appendix A)
 > replaces §H's by-text starting set (R38–R41, Appendix A) and sets the four new-gender bodies
 > (R35); the female knight goes bareheaded (D2, S3, R4, R34, R45). **The restructure** (Kranti, "Variants now, slim art"): the looks
@@ -16,7 +16,11 @@
 > (R10, R41). **The bake** (I-4X983-2, as built): the mask has two regions, not three, with the
 > brows riding the hair region, and its encoding and manifest record are fixed (R9, R14, R15);
 > the body pass holds out the skull only, so the hair, beard and ears shade nothing on the body
-> sheet (R5).
+> sheet (R5). **Escalation E5** (Kranti): the 12 whole-figure player sheets are kept as a
+> fallback, on demand, not retired; more art size is acceptable so long as it costs only startup
+> loading, never lag or frame time (E5; D6, R24, R44–R47, the Summary, the criteria, the edge
+> states, FS-9JV5K R26 and FS-4EC7Z R36's stand-ins), and the budget as built is recorded (R45,
+> R46) with known follow-ups listed apart from the requirements.
 
 ## Summary
 
@@ -25,7 +29,9 @@ and a **head layer** for its class look, gender, race and hairstyle. The two are
 runtime as one figure, and the skin and hair are recoloured to the player's picks. So a player's
 race, gender and appearance show on their own figure and on every other player's, in the town, the
 fields, the runs, the menus and the party frames. Each class gains the gender it lacks. Today's
-whole-figure player sheets are retired. Hub residents, NPCs and monsters keep whole-figure sheets.
+whole-figure player sheets are kept as a fallback, fetched only on demand, so they cost no boot
+download and no frame time (E5) *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*. Hub residents, NPCs and monsters keep whole-figure
+sheets.
 
 The looks were picked first, from variants rendered on today's whole-figure rig (Appendix A).
 The pipeline is built, and then every class look is baked once with the picked heads and bodies;
@@ -76,6 +82,8 @@ promoted this FS so it can be overridden.
   the ADR-0088 shape, proven on spec looks].**
 - **D6. Today's whole-figure player sheets are retired in the same change; body sheets replace
   them. `public/art` may grow by at most +100 MB; over that escalates [charter default].**
+  Overridden by E5: body sheets replace them on every player figure, but the 12 sheets are kept
+  as an on-demand fallback, and the +100 MB is a soft cap *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.
 - **D7. Each class gains the build it lacks: a female knight, a female mercenary, a male archer, a
   male wizard.** They are built once, as picked (P1, R35, Appendix A.1); there is no working look
   and no re-bake *(integrator correction 2026-11-29 — reason: Kranti's restructure, "Variants
@@ -148,6 +156,15 @@ build values are in Appendix A, which stands alone: the round's working files ar
 - **P4. The restructure (Kranti: "Variants now, slim art").** No placeholder appearance, no
   pause, no Phase B: the race heads are built once with the picks (I-4X983-5), and every class
   look is baked once in one pure-bake issue (I-4X983-6, no `/code-review`). D7, D8, §J.
+
+Decided at escalation (Kranti, 2026-11-29; the code cites this as "FS-4X983 E5") *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*:
+
+- **E5. The whole figures are kept as a fallback, on demand (Kranti: more art size is acceptable
+  as long as it costs only startup loading, never lag or frame time).** The 12 whole-figure
+  player sheets are not retired (this overrides D6's retirement and R44's charter text). Each
+  class's whole figure leaves the boot set and becomes its own on-demand group, so it costs
+  download only where a scene asks for it and nothing per frame. The +100 MB of D6 and R45 is a
+  soft cap from here on: crossing it is recorded, not a stop. R44 holds the shape.
 
 ## Facts this spec rests on
 
@@ -373,7 +390,9 @@ build values are in Appendix A, which stands alone: the round's working files ar
 
 24. **Body sheets.** The base looks' bodies, both genders, are in the resident class groups
     (ADR-0059 Decision 1: twice the body sheets stay resident). A spec look's bodies, both genders,
-    are in its on-demand group `<stem>_<spec>` (ADR-0105 amends ADR-0088).
+    are in its on-demand group `<stem>_<spec>` (ADR-0105 amends ADR-0088). The class group's first
+    page, the whole-figure base sheet, is not resident: it is the on-demand group `<stem>_whole`
+    (R44) *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.
 25. **Default heads ride with their body (reading — reason: the stand-in head must be ready whenever
     its body is).** Each look's group also carries that look's default head for every gender × race,
     so a base look's default heads are resident and a spec look's arrive with its group.
@@ -531,11 +550,19 @@ build values are in Appendix A, which stands alone: the round's working files ar
 
 ### §I. Retirement and budget
 
-44. **Today's 12 whole-figure player sheets are retired in this FS (D6).** Until the last class's
-    layered bake lands, a look without one draws its whole-figure sheet; at this FS's last slice
-    (I-4X983-12) the 12 sheets, their manifest entries and that transitional path are gone
-    *(integrator correction 2026-11-29 — reason: Kranti's restructure: there is no "close of
-    Phase A")*.
+44. **Today's 12 whole-figure player sheets are kept as a fallback, on demand (E5).** Each class's
+    first page, `<stem>-0`, holding `char_<stem>_base`, is a group of its own, `<stem>_whole`
+    (`WHOLE_FIGURE_ART` in `sceneArt.ts`), out of the boot set; the class group's other pages
+    (the layered bodies and default heads) stay resident. A whole-figure group is fetched only
+    where a figure resolves to it, or by the scene that draws a stand-in from it: the run preloads
+    `mercenary_whole` for the wandering merchant's and the encounters' stand-ins (FS-9JV5K R26,
+    FS-4EC7Z R36), which are now run-scoped, not resident. Monsters size against
+    `char_knight_base_m` (the same crown, 80, and scale, 1.5, as the whole figure), so no monster
+    needs a whole-figure page in. The spec looks' whole-figure sheets are kept on their own
+    on-demand groups likewise *(integrator correction 2026-11-29 — reason: escalation E5, Kranti:
+    kept as a fallback, not retired; this replaces "retired in this FS (D6) … at this FS's last
+    slice (I-4X983-12) the 12 sheets, their manifest entries and that transitional path are
+    gone", itself a correction for Kranti's restructure)*.
 45. **The budget (D6).** `public/art` stays within 141 MB + 100 MB = **241 MB** after every bake.
     A bake that would cross it stops and escalates to Kranti; nothing is trimmed to fit without his
     call. Estimate: 24 body sheets about 100 to 110 MB (today's average less the head), three
@@ -545,8 +572,17 @@ build values are in Appendix A, which stands alone: the round's working files ar
     +110 MB, at the cap *(integrator correction 2026-11-29 — reason: Kranti's variants pick, the
     female knight bareheaded; and the I-4X983-1 spike's mask figure)*. Every bake slice records
     the measured size.
+    **As built** (I-4X983-6, -12): `public/art` is **299.9 MiB** (`du`), over the 241 MB cap,
+    which Kranti treats as soft from E5 on: the growth costs startup download only. The heads are
+    220 baked layers plus 48 borrowed names (the Sellsword's heads are the mercenary base's; the
+    archer's preview heads are the Hunter's), 268 in all, on 76 head-only 256-colour pages, 31.3
+    MiB with their masks. **Boot** after this FS: 31 resident pages, a 38.6 MiB download, 361 MiB
+    decoded, from 42 pages, 56.0 MiB and 477 MiB at the merge before the whole figures were
+    demoted. Masks as R8 come to 269.5 MiB on the GPU if every page were loaded at once (no scene
+    does) *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.
 46. **Bake time is recorded** by every bake slice. No budget was set; a slice that finds the full
-    bake past an hour reports it.
+    bake past an hour reports it. **As built:** the streaming bake (I-4X983-6) runs **62 minutes**
+    with 3 browsers, peak heap 3.7 GB, so past the hour, reported here *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.
 
 ### §J. Run order and review
 
@@ -558,7 +594,8 @@ art": no Phase A placeholder, no pause, no Phase B; this replaces "Phase A, the 
     race heads with the picks, the per-race table and the picked hairstyle builders (I-4X983-5);
     every class look × gender baked once with the picked bodies and heads, the preview bodies
     included (I-4X983-6, pure bake); head-layer loading (I-4X983-10); the bareheaded preview
-    (I-4X983-11); the retirement and the browser check (I-4X983-12).
+    (I-4X983-11); the whole figures on demand, the budget and the browser check (I-4X983-12)
+    *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.
 48. **The pick (done, not an issue).** A `/variants` round on today's whole-figure rig (the
     mercenary carrying the male heads, the wizard the female; each new-gender body on its class's
     rig), run in parallel with the pipeline work, in which Kranti picked the four new-gender
@@ -620,8 +657,8 @@ art": no Phase A placeholder, no pause, no Phase B; this replaces "Phase A, the 
 - [ ] The next scene's completed preload evicts head groups it does not hold; no mask texture outlives its colour page *(integrator correction 2026-11-29 — reason: the I-4X983-1 spike found the cached recolour over budget)*; a party bust holds no scene-scoped frame.
 - [ ] The creator's preview draws the knight and the archer bareheaded in any race, gender and appearance, and holds at ×1.5 (the male knight and both archers on their preview bodies, the female knight on her own body) *(integrator correction 2026-11-29 — reason: Kranti's variants pick)*.
 - [ ] Each class draws in both genders, every look, on P1's picked builds; a female Berserker has no beard; the female knight is bareheaded in the mail mantle and the male knight helmed; the archer and the Shadow Ranger are hooded in both genders *(integrator correction 2026-11-29 — reason: Kranti's variants pick)*.
-- [ ] The 12 whole-figure player sheets and the transitional path are gone at this FS's last slice *(integrator correction 2026-11-29 — reason: Kranti's restructure: no Phase A, no Phase B)*.
-- [ ] `public/art` is within 241 MB after every bake, with each slice's measured size and bake time recorded.
+- [ ] The 12 whole-figure player sheets are kept, each class's on its own on-demand group `<stem>_whole`, none in the boot set; the run preloads `mercenary_whole` for its stand-ins; monsters size against `char_knight_base_m` (R44) *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: kept as a fallback; this replaces "gone at this FS's last slice", itself a correction for Kranti's restructure)*.
+- [ ] Each bake slice records `public/art`'s measured size against the 241 MB cap, soft from E5 on, and the bake time; the boot download, resident pages and decoded size are recorded at the last slice (R45, R46) *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.
 - [ ] Every picked hairstyle, colour and shade (Appendix A, R39a's tuning) draws for every race, gender and bareheaded look; Human's default still matches today's figure; the one bake (I-4X983-6) passes its bake check and has a contact sheet *(integrator correction 2026-11-29 — reason: Kranti's restructure: no Phase A, no Phase B)*.
 - [ ] Sorted by lightness, each race's three shades read as three steps on the game-scale contact sheet (R39a's measure); the Erfanthan's four hair colours are distinct; every back-hung style is clean at `nw` and `n` (R39b) *(integrator correction 2026-11-29 — reason: Kranti's variants pick)*.
 - [ ] The Erfanthan's irises are the muted oxblood, lit and never emissive, darker and duller than a hostile's glowing eyes on the contact sheet; every other race's face is byte-identical to the shared drawing; the design guideline's *Faces* rule carries the amendment (R38, R38a) *(integrator correction 2026-11-29 — reason: Kranti's "make erfanthan's eyes a little red")*.
@@ -655,7 +692,23 @@ art": no Phase A placeholder, no pause, no Phase B; this replaces "Phase A, the 
 - **The creator at ×1.5:** both layers scale together from one anchor; no seam opens (R34).
 - **A dead player:** the death clip plays on both layers; the head falls with the body.
 - **Hub residents, NPCs and monsters:** whole-figure, untouched (S7, R12).
-- **Over the art budget:** the bake slice stops and escalates (R45).
+- **Over the art budget:** recorded, not a stop: the cap is soft from E5 on, so long as the growth
+  costs only startup loading, never lag or frame time (R45) *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.
+- **A run's merchant or encounter before its group lands:** the stand-in is the mercenary's
+  whole-figure base sheet, on `mercenary_whole`, which the run preloads; it is run-scoped and
+  evicted with the run (R44) *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.
+
+## Known follow-ups (not requirements)
+
+*(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)* Found at the last slice and left for later; none is a requirement of this FS:
+
+- **The creator's first frame** shows the helmed base look until `knight_preview` /
+  `archer_preview` land. Fix: the creator scene preloads the draft's preview groups.
+- **A `MenuFigure` built without `figure`** would sit on a placeholder. No caller does this today.
+- **The male archer's composites** sit at the dark-room floor: 0.0221 against 0.0222.
+- **The recolour node's copied Phaser `batch()`** belongs on the Phaser-upgrade re-check list,
+  beside ADR-0107's.
+- **The game runs a WebGL1 context,** so the masks upload as `LUMINANCE`, not R14's R8.
 
 ## Out of Scope
 

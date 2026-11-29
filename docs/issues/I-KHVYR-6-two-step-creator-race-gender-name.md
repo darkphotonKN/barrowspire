@@ -1,6 +1,6 @@
 ---
 id: I-KHVYR-6
-status: open
+status: done
 implements: FS-KHVYR
 blocked_by: [I-KHVYR-1, I-KHVYR-2, I-KHVYR-5]
 labels: [ready-for-agent]
