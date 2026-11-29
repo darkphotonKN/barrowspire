@@ -221,6 +221,12 @@ export const GEAR_LOOKS: ReadonlySet<string> = new Set([
   "archer_shadow_ranger_f",
 ]);
 
+/**
+ * The look of a class's bareheaded preview body (FS-4X983 R34), `char_<stem>_preview_<m|f>`: the
+ * creator's, baked where the base look hides the head (the male knight, both archers).
+ */
+export const PREVIEW_LOOK = "preview";
+
 /** Who a player figure is drawn as: the class and spec, and the creator's choices, any of them absent. */
 export interface FigureWho {
   class?: string;
@@ -228,6 +234,11 @@ export interface FigureWho {
   race?: string;
   gender?: string;
   appearance?: Partial<Appearance>;
+  /**
+   * The creator's preview (FS-4X983 R34): the class's bareheaded preview body and a hair-on head
+   * where they are baked and in, else its base look, bareheaded already where no preview is baked.
+   */
+  bareheaded?: boolean;
 }
 
 /** A player figure's layers (FS-4X983 R21), and what I-4X983-4's recolour takes them to. */
@@ -256,7 +267,8 @@ export interface FigureLayers {
  * appearance (`classDefaults`). An unknown race draws Human; an index out of its race's range draws
  * the race's default for that pick (R40). None of it warns.
  *
- * The look is the spec's once `baked` says its sheets are in (FS-1J1CB R16, R21), else the base. A
+ * The look is the spec's once `baked` says its sheets are in (FS-1J1CB R16, R21), else the base;
+ * `bareheaded`, the class's preview before either (FS-4X983 R34), where its body and a head are in. A
  * look is layered when its body sheet and a head for it are in: the player's own head, else the
  * race's default (the stand-in, R27), else Human's default (a look whose race heads are not baked
  * yet), recoloured to the figure's own tones either way. Otherwise it is the look's whole-figure sheet, as today (R44).
@@ -271,7 +283,8 @@ export function figureLayers(who: FigureWho, baked: (sheet: string) => boolean =
   const recolour = { race, gender, appearance };
 
   const spec = specializationOf(who.class ?? "", who.specialization);
-  for (const look of spec ? [spec, "base"] : ["base"]) {
+  const looks = [...(who.bareheaded ? [PREVIEW_LOOK] : []), ...(spec ? [spec] : []), "base"];
+  for (const look of looks) {
     const g = gender === "male" ? "m" : "f";
     const body = `char_${stem}_${look}_${g}`;
     const head = baked(body) ? headLayer(`${stem}_${look}_${g}`, race, gender, appearance.hairstyle, baked) : undefined;

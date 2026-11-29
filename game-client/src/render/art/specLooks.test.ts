@@ -52,13 +52,13 @@ const manifest = {
   tile: { width: 64, height: 32 },
   facings: ["e", "se", "s", "sw", "w", "nw", "n", "ne"],
   atlases: {
-    "knight-0": page("knight-0.png"),
-    "wizard-0": page("wizard-0.png"),
+    "knight-1": page("knight-1.png"),
+    "wizard-1": page("wizard-1.png"),
     "folk-0": page("folk-0.png"),
     "knight_berserker-0": page("knight_berserker-0.png"),
     "knight_berserker-1": page("knight_berserker-1.png"),
     "wizard_spellwarden-0": page("wizard_spellwarden-0.png"),
-    "mercenary-0": page("mercenary-0.png"),
+    "mercenary-2": page("mercenary-2.png"),
     "mercenary-1": masked("mercenary-1"),
     // the head groups (FS-4X983 R26): the orc's and the human's other hairstyles; a Sellsword
     // baked layered, his default heads on his look's group and his others on his head group
@@ -69,12 +69,12 @@ const manifest = {
   },
   masks: MASK_ENCODING,
   sheets: {
-    char_knight_base: classSheet("knight-0"),
-    char_wizard_base: classSheet("wizard-0"),
+    char_knight_base: classSheet("knight-1"),
+    char_wizard_base: classSheet("wizard-1"),
     char_knight_berserker: classSheet("knight_berserker-0", "knight_berserker-1"),
     char_wizard_spellwarden: classSheet("wizard_spellwarden-0"),
     // the mercenary's whole figure, and his layered base look beside it (FS-4X983 I-4X983-2)
-    char_mercenary_base: classSheet("mercenary-0"),
+    char_mercenary_base: classSheet("mercenary-2"),
     char_mercenary_base_m: { ...classSheet("mercenary-1"), layer: "body", masked: true },
     head_mercenary_base_m_human_tied: headOn("mercenary-1"),
     head_mercenary_base_m_orc_scalp_lock: headOn("mercenary-1"),
@@ -86,7 +86,8 @@ const manifest = {
   },
 };
 
-const RESIDENT = ["knight-0", "wizard-0", "folk-0", "mercenary-0", "mercenary-1"].map(atlasTextureKey);
+// resident class pages: a class group's first page is its whole figure's own group, on demand (FS-4X983 E5)
+const RESIDENT = ["knight-1", "wizard-1", "folk-0", "mercenary-2", "mercenary-1"].map(atlasTextureKey);
 const BERSERKER = ["knight_berserker-0", "knight_berserker-1"].map(atlasTextureKey);
 const SPELLWARDEN = [atlasTextureKey("wizard_spellwarden-0")];
 
@@ -196,7 +197,7 @@ describe("SpecLooks (FS-1J1CB §C)", () => {
       w.frame(t);
     }
     const { sprite } = w.drawn.get("rival")!;
-    expect(sprite.texture).toBe(atlasTextureKey("knight-0"));
+    expect(sprite.texture).toBe(atlasTextureKey("knight-1"));
     expect(sprite.texture).not.toBe(PLACEHOLDER_TEXTURE);
     expect(w.warn).not.toHaveBeenCalled();
   });
@@ -446,6 +447,7 @@ describe("withOwnLook (FS-1J1CB R20, ADR-0088 Decision 3)", () => {
     expect(withOwnLook(SCENE_ART.BarrowspireScene, { className: "warrior", specialization: "berserker" })).toEqual([
       "creatures",
       "boss",
+      "mercenary_whole",
       "knight_berserker",
     ]);
   });

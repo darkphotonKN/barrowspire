@@ -31,16 +31,19 @@ export function withSpecLooks(manifest: ArtManifest, ...groups: string[]): ArtMa
 
 /**
  * The shipped manifest's resident pages (FS-C4JWH §A R3), written out rather than derived, so a
- * test that compares against them checks the table: the four class groups, the 14 small ones,
+ * test that compares against them checks the table: the four class groups but their first pages
+ * (each class's whole figure, on demand since FS-4X983 E5: `WHOLE_FIGURE_ART`), the 14 small ones,
  * the tome and altar's `summoning` (FS-3103M §I) and the sealed floor's props, `sealed`
- * (FS-5FZ4J §K R57), its second page the encounters' cage and key (FS-4EC7Z §H R36), and the
- * mercenary's and the wizard's later pages, their layered body sheets and each race's default
- * head (FS-4X983 R24, R25). The tiered roster's variant groups are not here: each is floor-scoped
- * and fetched on demand (FS-C8VM7 §G R41, ADR-0081); nor are the head groups (`head_*`, R26),
- * each on demand.
+ * (FS-5FZ4J §K R57), its second page the encounters' cage and key (FS-4EC7Z §H R36), and each
+ * class's layered body sheets and each race's default head (FS-4X983 R24, R25).
+ * The tiered roster's variant groups are not here: each is floor-scoped and fetched on demand
+ * (FS-C8VM7 §G R41, ADR-0081); nor are the head groups (`head_*`, R26) or the creator's preview
+ * groups (`<stem>_preview`, R34), each on demand.
  */
 export const RESIDENT_ART_PAGES = [
-  "archer-0",
+  "archer-1",
+  "archer-2",
+  "archer-3",
   "architecture-0",
   "building-0",
   "chapel-0",
@@ -52,10 +55,12 @@ export const RESIDENT_ART_PAGES = [
   "hound-0",
   "icons-0",
   "interior-0",
-  "knight-0",
-  "mercenary-0",
+  "knight-1",
+  "knight-2",
+  "knight-3",
   "mercenary-1",
   "mercenary-2",
+  "mercenary-3",
   "nature-0",
   "props-0",
   "sealed-0",
@@ -64,9 +69,9 @@ export const RESIDENT_ART_PAGES = [
   "summoning-0",
   "tower-0",
   "town-0",
-  "wizard-0",
   "wizard-1",
   "wizard-2",
+  "wizard-3",
 ] as const;
 
 /**

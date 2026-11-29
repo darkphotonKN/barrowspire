@@ -397,17 +397,19 @@ export function liveArt(scene: Pick<ArtScene, "cache" | "textures">, logger: Art
       if (!result.ok) return ArtLibrary.empty(logger);
       library = new ArtLibrary(result.manifest, logger, new Set());
     }
-    const pages = library.pages(sheet);
-    library.admit(pages);
-    // its frames are registered with the whole sheet's, so its first one answers for them all
-    const first = library.resolve(sheet);
+    const lib = library;
+    const pages = lib.pages(sheet);
+    lib.admit(pages);
+    // its frames are registered with the whole sheet's, so its first one answers for them all;
+    // resolved only once its pages are in, or an unbaked sheet would warn as drawn as the placeholder
+    const framed = (): boolean => {
+      const first = lib.resolve(sheet);
+      return !first.placeholder && scene.textures.get(first.texture).has(String(first.frame));
+    };
     const drawable =
-      pages.length > 0 &&
-      pages.every((page) => scene.textures.exists(atlasTextureKey(page))) &&
-      !first.placeholder &&
-      scene.textures.get(first.texture).has(String(first.frame));
-    if (!drawable) library.forget(pages);
-    return library;
+      pages.length > 0 && pages.every((page) => scene.textures.exists(atlasTextureKey(page))) && framed();
+    if (!drawable) lib.forget(pages);
+    return lib;
   };
   return {
     has: (sheet) => now(sheet).has(sheet),

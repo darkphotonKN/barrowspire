@@ -63,7 +63,8 @@ describe("eviction once the next scene has loaded (FS-C4JWH §C, ADR-0059)", () 
 
   it("should take every animation on an evicted page with it, and keep those on the pages kept", () => {
     const art = after(SCENE_ART.BarrowspireScene);
-    const knight = sheetAnims("char_knight_base");
+    // the knight's layered body, resident (his whole figure is on demand, FS-4X983 E5)
+    const knight = sheetAnims("char_knight_base_m");
     const run = [
       "creature_ghoul_base",
       "creature_troll_base",
@@ -301,8 +302,8 @@ describe("the loading bar, paced (FS-C4JWH §D R17, Amendment A1)", () => {
     vi.advanceTimersByTime(300);
     art.finish();
 
-    // eight pages: the creatures' five and the boss's three
-    expect(bar.progress.map((p) => Math.round(p * 100) / 100)).toEqual([0, 0.13, 0.25, 0.38, 0.5, 0.63, 0.75, 0.88, 1]);
+    // nine pages: the creatures' five, the boss's three and the stand-ins' whole figure (FS-4X983 E5)
+    expect(bar.progress.map((p) => Math.round(p * 100) / 100)).toEqual([0, 0.11, 0.22, 0.33, 0.44, 0.56, 0.67, 0.78, 0.89, 1]);
   });
 
   it("should show no bar when the scene queued nothing", () => {
@@ -478,7 +479,7 @@ describe("downloads a stopped scene left in flight (FS-C4JWH Edge States: a worl
     art.finish();
 
     expect(artKeys(art.textures.getTextureKeys())).toEqual(
-      artKeys([...resident, ...pages("creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "boss-0", "boss-1", "boss-2")]),
+      artKeys([...resident, ...pages("creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "boss-0", "boss-1", "boss-2", "mercenary-0")]),
     );
     expect(art.consoleErrors).toEqual([]);
   });
@@ -507,7 +508,7 @@ describe("downloads a stopped scene left in flight (FS-C4JWH Edge States: a worl
 
     art.landStrays();
 
-    expect(seen.textures).toEqual(artKeys([...resident, ...pages("creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "boss-0", "boss-1", "boss-2")]));
+    expect(seen.textures).toEqual(artKeys([...resident, ...pages("creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "boss-0", "boss-1", "boss-2", "mercenary-0")]));
     expect(art.consoleErrors).toEqual([]);
   });
 });

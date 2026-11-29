@@ -101,8 +101,6 @@ export class CharacterCreationScene extends Phaser.Scene {
   private pickerTexts = new Map<AppearancePick, Phaser.GameObjects.Text>();
   /** Step 2's turning preview, stopped on step 1 and with the scene. */
   private turning?: Phaser.Time.TimerEvent;
-  /** The preview has drawn a character's choices: from then on it is the layered figure. */
-  private previewLayered = false;
   private confirmButton?: StoneButton;
 
   private loreTitleText?: Phaser.GameObjects.Text;
@@ -133,7 +131,6 @@ export class CharacterCreationScene extends Phaser.Scene {
     this.genderBgs = new Map();
     this.pickerTexts = new Map();
     this.turning = undefined;
-    this.previewLayered = false;
     this.statTexts = [];
   }
 
@@ -252,13 +249,16 @@ export class CharacterCreationScene extends Phaser.Scene {
   }
 
   private createCharacterPreviewArea(): void {
-    // The class's own baked sheet on a lit plinth, facing us: exactly what will walk in the run
-    // (FS-2325V §F.1-F.3). Feet stand where the old pedestal sat.
+    // The class's layered figure on a lit plinth, facing us, bareheaded at ×1.5 so the face and hair
+    // the player picks show (FS-2325V §F.1-F.3, FS-4X983 R34), in the class's default picks until
+    // step 2 sets its own. Feet stand where the old pedestal sat.
     const centerX = 460;
     const feetY = 350;
     if (!this.art) return;
     this.previewFigure = new MenuFigure(this, this.art, centerX, feetY, this.draft.className, {
       scale: PREVIEW_SCALE,
+      figure: {},
+      bareheaded: true,
       fetch: onDemandArt(this, this.art),
     });
   }
@@ -549,16 +549,15 @@ export class CharacterCreationScene extends Phaser.Scene {
   }
 
   /**
-   * The plinth figure: on step 2 the hero as picked, layered where the art has it (FS-4X983);
-   * on step 1 the class as it always stood, in the class's own picks once step 2 has layered it.
+   * The plinth figure, bareheaded (FS-4X983 R34): on step 2 the hero as picked; on step 1 the class
+   * in its own default picks.
    */
   private dressPreview(flourish: boolean): void {
     const { step, className, race, gender, appearance } = this.draft;
     if (step === "race") {
-      this.previewLayered = true;
       this.previewFigure?.setClass(className, flourish, { race, gender, appearance: { ...appearance } });
     } else {
-      this.previewFigure?.setClass(className, flourish, this.previewLayered ? {} : undefined);
+      this.previewFigure?.setClass(className, flourish, {});
     }
   }
 

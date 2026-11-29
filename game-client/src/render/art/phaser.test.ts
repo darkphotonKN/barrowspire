@@ -303,6 +303,15 @@ describe("liveArt: the art as the game's textures hold it now", () => {
     expect(art.has("switch")).toBe(false);
     expect(art.resolve("switch").placeholder).toBe(true);
   });
+
+  it("asks after a sheet the bake does not have, or one whose page is not in, without a warning", () => {
+    const { scene } = fakeScene(manifest, []);
+    const warn = vi.fn();
+    const art = liveArt(scene, { warn });
+    expect(art.has("head_never_baked")).toBe(false);
+    expect(art.has("switch")).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 describe("registerArt", () => {
@@ -595,11 +604,11 @@ describe("a trimmed sheet's frames (FS-HF0WW)", () => {
     return {
       ...manifest,
       atlases: {
-        "archer-0": { image: "archer-0.png", width: 512, height: 256, sha256: "f".repeat(64) },
+        "archer-1": { image: "archer-1.png", width: 512, height: 256, sha256: "f".repeat(64) },
       },
       sheets: {
         archer: {
-          atlas: "archer-0",
+          atlas: "archer-1",
           frameWidth: FRAME.width,
           frameHeight: FRAME.height,
           scale: 2,
@@ -618,7 +627,7 @@ describe("a trimmed sheet's frames (FS-HF0WW)", () => {
   /** Registers the sheet on a scene whose textures make Phaser's real frames. */
   function registered(trimmed: boolean): RealFrame[] {
     const made = new Map<string, RealFrame>();
-    const texture = { key: "art:archer-0", source: [{ width: 512, height: 256 }] };
+    const texture = { key: "art:archer-1", source: [{ width: 512, height: 256 }] };
     const scene = {
       cache: { json: { get: (key: string) => (key === MANIFEST_KEY ? sheetManifest(trimmed) : undefined) } },
       textures: {

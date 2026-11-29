@@ -16,6 +16,7 @@ import {
   type CharacterState,
 } from "./animationSelect";
 import type { ArtManifest } from "./manifest";
+import { RACE_APPEARANCE, RACE_IDS } from "@/data/raceAppearance";
 import { ROLL_DURATION_MS } from "@/render/world/rollPrediction";
 
 const still = { vx: 0, vy: 0 };
@@ -576,6 +577,42 @@ describe("figureLayers", () => {
       appearance: { hairstyle: 2, hairColour: 1, skinShade: 0 },
     });
     expect(wireChoices({})).toEqual({ race: undefined, gender: undefined, appearance: undefined });
+  });
+
+  // the creator's preview (FS-4X983 R34): the bareheaded preview body where one is baked, else the base look
+  it.each<[string, Parameters<typeof figureLayers>[0], string[], string]>([
+    ["the male knight", { class: "warrior", bareheaded: true }, ["char_knight_base_m", "head_knight_base_m_human", "char_knight_preview_m", "head_knight_preview_m_human_cropped"], "char_knight_preview_m + head_knight_preview_m_human_cropped"],
+    ["the male knight, his preview not in", { class: "warrior", bareheaded: true }, ["char_knight_base_m", "head_knight_base_m_human"], "char_knight_base_m + head_knight_base_m_human"],
+    ["the female knight, bareheaded already", { class: "warrior", gender: "female", bareheaded: true }, ["char_knight_base_f", "head_knight_base_f_human_long"], "char_knight_base_f + head_knight_base_f_human_long"],
+    ["a spec look, its preview first", { class: "warrior", specialization: "berserker", bareheaded: true }, ["char_knight_preview_m", "head_knight_preview_m_human_cropped"], "char_knight_preview_m + head_knight_preview_m_human_cropped"],
+  ])("should draw %s bareheaded", (_case, who, extra, drawn) => {
+    expect(layers(who, extra)).toBe(drawn);
+  });
+
+  it("should draw every class, gender, race and hairstyle bareheaded on the shipped manifest, hair on and both layers aligned at ×1.5 (R34)", () => {
+    const manifest = JSON.parse(readFileSync(join(__dirname, "../../../public/art/manifest.json"), "utf8")) as ArtManifest;
+    const lists = (sheet: string) => Object.hasOwn(manifest.sheets, sheet);
+    const problems: string[] = [];
+    for (const playerClass of ["warrior", "mage", "archer", "mercenary"])
+      for (const gender of ["male", "female"])
+        for (const race of RACE_IDS)
+          RACE_APPEARANCE[race].hairstyles.forEach((slug, hairstyle) => {
+            const at = `${playerClass} ${gender} ${race} ${slug}`;
+            const { body, head } = figureLayers({ class: playerClass, gender, race, appearance: { hairstyle }, bareheaded: true }, lists);
+            if (!head) return void problems.push(`${at}: ${body} has no head`);
+            // a hair-on head is named for its race and hairstyle; a gear look's (helm or cowl) for its race alone (R4, R11)
+            if (!head.endsWith(`_${race}_${slug}`)) problems.push(`${at}: ${head} is not ${slug}, hair on`);
+            const [b, h] = [manifest.sheets[body], manifest.sheets[head]];
+            if (b.scale !== 1.5 || h.scale !== 1.5) problems.push(`${at}: not at ×1.5`);
+            if (b.frameWidth !== h.frameWidth || b.frameHeight !== h.frameHeight || b.anchor.x !== h.anchor.x || b.anchor.y !== h.anchor.y)
+              problems.push(`${at}: ${head} not aligned on ${body}`);
+            // every facing stands: the idle has a drawn frame in each of the eight
+            for (const sheet of [body, head])
+              manifest.sheets[sheet].animations.idle.frames.forEach((frames, d) => {
+                if (frames.every((f) => f.empty)) problems.push(`${at}: ${sheet} idle facing ${d} empty`);
+              });
+          });
+    expect(problems).toEqual([]);
   });
 
   it("should resolve the shipped manifest's mercenary to its layered pair", () => {

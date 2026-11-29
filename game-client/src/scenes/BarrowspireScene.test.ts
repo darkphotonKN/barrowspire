@@ -9397,7 +9397,8 @@ describe("BarrowspireScene spec looks (FS-1J1CB R20)", () => {
 
   it.each([
     // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
-    ["hunter", ["archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3"]],
+    // and the player's own head's group: the archer's backfilled hairstyle is not Human's default (R28)
+    ["hunter", ["archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"]],
     [undefined, []],
   ])("should queue a character's own look (%s) with the creatures and the boss, and no other look", (spec, look) => {
     enterAs(spec);
@@ -9413,13 +9414,14 @@ describe("BarrowspireScene spec looks (FS-1J1CB R20)", () => {
 
     run.preload();
 
-    const own = ["boss-0", "boss-1", "boss-2", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4"];
+    // the stand-ins' whole figure with them (FS-4X983 E5)
+    const own = ["boss-0", "boss-1", "boss-2", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "mercenary-0"];
     expect(art.queued.sort()).toEqual([...own, ...look].map(atlasTextureKey).sort());
   });
 });
 
 describe("BarrowspireScene art loading (FS-C4JWH §B R7, R9)", () => {
-  it("should queue the creatures and the boss and nothing else, the resident art being loaded", () => {
+  it("should queue the creatures, the boss and the stand-ins' whole figure and nothing else, the resident art being loaded", () => {
     const art = artLoaderStandin({
       manifest: shippedManifest(),
       cachedManifest: true,
@@ -9432,7 +9434,7 @@ describe("BarrowspireScene art loading (FS-C4JWH §B R7, R9)", () => {
 
     run.preload();
 
-    expect(art.queued.sort()).toEqual(["boss-0", "boss-1", "boss-2", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4"].map(atlasTextureKey));
+    expect(art.queued.sort()).toEqual(["boss-0", "boss-1", "boss-2", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "mercenary-0"].map(atlasTextureKey));
   });
 
   it("should show the torch bar over creatures and boss still downloading at 300 ms, gone before create, then fade the run in (FS-C4JWH §D R17, A1)", () => {

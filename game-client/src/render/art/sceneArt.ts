@@ -26,7 +26,7 @@ import type { MonsterArchetype } from "@/types/gameState";
 import { palette } from "@/utils/canvasPalette";
 import { RACE_APPEARANCE, RACE_IDS, type RaceId } from "@/data/raceAppearance";
 import type { Gender } from "@/data/classDefaults";
-import { GEAR_LOOKS, classStem, figureLayers, type FigureWho } from "./animationSelect";
+import { GEAR_LOOKS, PREVIEW_LOOK, classStem, figureLayers, type FigureWho } from "./animationSelect";
 import type { ArtManifest } from "./manifest";
 
 /** The scene-scoped groups a scene holds beyond the resident ones. */
@@ -50,7 +50,8 @@ export const SCENE_ART = {
     forlorn_forest: ["fodder"],
     dev_test_room: ["creatures", "boss"],
   },
-  BarrowspireScene: ["creatures", "boss"],
+  // the mercenary's whole figure: the merchant's and the encounters' stand-in ({@link NPC_ART}, {@link ENCOUNTER_ART})
+  BarrowspireScene: ["creatures", "boss", "mercenary_whole"],
 } as const satisfies {
   MainMenuScene: SceneGroups;
   CharacterCreationScene: SceneGroups;
@@ -147,14 +148,15 @@ export interface NpcArtGroup {
   stateKey: string;
   /** His sheet, on the group. */
   sheet: string;
-  /** What he draws until the group is in: a sheet on a resident group, under a multiply `tint`. */
+  /** What he draws until the group is in: a sheet on a group his scene holds, under a multiply `tint`. */
   standIn: { sheet: string; tint?: number };
 }
 
 /**
  * FS-9JV5K §G R26: the wandering merchant, on group `merchant`, fetched when a run's state first
  * carries `merchant` (§A R4); until it lands he is the mercenary's resident base sheet under a
- * road-dust wash, an unarmoured body in a coat, so the run never draws him as the placeholder.
+ * road-dust wash, an unarmoured body in a coat, so the run never draws him as the placeholder. That
+ * sheet is on the mercenary's whole-figure group, which the run preloads (FS-4X983 E5).
  */
 export const NPC_ART: readonly NpcArtGroup[] = [
   {
@@ -189,7 +191,7 @@ export interface EncounterArtGroup {
   archetypes: readonly string[];
   /** Each look the server sends (`look`), by name: the cast's variants and the mark's two looks. */
   looks: Readonly<Record<string, EncounterLook>>;
-  /** What every look draws meanwhile: a sheet on a resident group, under a multiply `tint`. */
+  /** What every look draws meanwhile: a sheet on a group the run holds, under a multiply `tint`. */
   standIn: { sheet: string; tint?: number };
 }
 
@@ -201,7 +203,7 @@ const variantLooks = (kind: string, letters: readonly string[]): Record<string, 
  * FS-4EC7Z §H R36: the pilgrims (three variants, game-service `PilgrimLooks`), the captives and the
  * cutthroats (two each) and the contract mark's two looks, on group `encounter`, fetched when a
  * run's state first carries `encounter_npcs` or a `cutthroat` or `contract_mark` monster. Until it
- * lands each is the mercenary's resident base sheet under the merchant's road-dust wash: a drab
+ * lands each is the mercenary's base sheet (the run's, FS-4X983 E5) under the merchant's road-dust wash: a drab
  * human in a coat, never a player's madder, and never the placeholder. The pilgrim's `cower` and
  * the captive's `bound` (caged, wrists roped) are clips of their own; the cage and its key are on
  * the resident `sealed` group (`cage`: `shut`/`open`, each also as `_back` and `_front` layers to
@@ -337,10 +339,16 @@ export interface HeadGroup {
   race: RaceId;
 }
 
-/** Every class look × gender, `<stem>_<look>_<m|f>`: the base look and the two spec looks of each class. */
-const CLASS_LOOKS: readonly string[] = (["warrior", "mage", "archer", "mercenary"] as const).flatMap((playerClass) => {
+const PLAYER_CLASSES = ["warrior", "mage", "archer", "mercenary"] as const;
+
+/**
+ * Every class look × gender, `<stem>_<look>_<m|f>`: the base look, its bareheaded preview
+ * (FS-4X983 R34, the creator's; baked for the male knight and both archers, the others' base being
+ * bareheaded already) and the two spec looks of each class.
+ */
+const CLASS_LOOKS: readonly string[] = PLAYER_CLASSES.flatMap((playerClass) => {
   const specs = SPEC_LOOK_ART.filter((row) => row.playerClass === playerClass).map((row) => row.specialization);
-  return ["base", ...specs].flatMap((look) => ["m", "f"].map((g) => `${classStem(playerClass)}_${look}_${g}`));
+  return ["base", PREVIEW_LOOK, ...specs].flatMap((look) => ["m", "f"].map((g) => `${classStem(playerClass)}_${look}_${g}`));
 });
 
 /**
@@ -354,10 +362,32 @@ export const HEAD_ART: readonly HeadGroup[] = CLASS_LOOKS.filter((look) => !GEAR
   RACE_IDS.map((race) => ({ group: `head_${look}_${race}`, look, race })),
 );
 
-/** The on-demand groups a player figure is drawn from: the spec looks' and the head groups. */
+/**
+ * FS-4X983 R34: each class's preview group, `<stem>_preview`, the creator's bareheaded bodies and
+ * their default heads. On demand: the creator fetches it for the figure it shows, never the boot.
+ */
+export const PREVIEW_ART: readonly string[] = PLAYER_CLASSES.map((playerClass) => `${classStem(playerClass)}_${PREVIEW_LOOK}`);
+
+/**
+ * FS-4X983 R44 as escalation E5 settled it (Kranti, 2026-11-29: kept as a fallback, not retired):
+ * each class's whole-figure base sheet, `char_<stem>_base`, alone on its class group's first page,
+ * is out of the boot download. That page is a group of its own, `<stem>_whole` ({@link atlasGroup}),
+ * on demand: fetched only where a figure resolves to it, or by the scene that draws a stand-in from
+ * it. The class group's other pages, the layered bodies and default heads, stay resident.
+ */
+export const WHOLE_FIGURE_ART: Readonly<Record<string, string>> = Object.fromEntries(
+  PLAYER_CLASSES.map((playerClass) => [`${classStem(playerClass)}-0`, `${classStem(playerClass)}_whole`]),
+);
+
+/**
+ * The on-demand groups a player figure is drawn from: the spec looks', the head groups, the
+ * creator's previews and the whole figures.
+ */
 export const FIGURE_GROUPS: ReadonlySet<string> = new Set([
   ...SPEC_LOOK_ART.map((row) => row.group),
   ...HEAD_ART.map((row) => row.group),
+  ...PREVIEW_ART,
+  ...Object.values(WHOLE_FIGURE_ART),
 ]);
 
 /** What {@link figureGroups} reads of the art: which sheets the manifest has, and their pages. */
@@ -408,8 +438,11 @@ export const SCENE_SCOPED_GROUPS: ReadonlySet<string> = new Set([
   ...FIGURE_GROUPS,
 ]);
 
-/** The group an atlas page belongs to: its key without the page number (§A R1). */
-export const atlasGroup = (atlas: string): string => atlas.replace(/-\d+$/, "");
+/**
+ * The group an atlas page belongs to: its key without the page number (§A R1), but a class's
+ * whole-figure page, which is its own group ({@link WHOLE_FIGURE_ART}).
+ */
+export const atlasGroup = (atlas: string): string => WHOLE_FIGURE_ART[atlas] ?? atlas.replace(/-\d+$/, "");
 
 /** A field's groups; a field the table does not know takes gentle_meadows', as its look does (§A R5). */
 export function fieldArt(field: string | undefined): SceneGroups {

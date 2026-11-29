@@ -67,6 +67,13 @@ export interface MenuFigureOptions {
    * race's default head.
    */
   fetch?: Pick<OnDemandArt, "fetch">;
+  /**
+   * The creator's preview (FS-4X983 R34): a layered figure drawn bareheaded, on its class's preview
+   * body and a hair-on head where they are baked (the male knight, both archers), fetched through
+   * `fetch` and the helmed base look drawn until they land; the others' base looks are bareheaded
+   * already. The preview's attack is drawn facing the viewer only: in another facing it idles.
+   */
+  bareheaded?: boolean;
 }
 
 /** What a menu knows of a character's looks beyond its class: the creator's choices. */
@@ -256,7 +263,7 @@ export class MenuFigure {
       this.animator = next;
       this.dress();
     };
-    for (const group of figureGroups(this.art, { class: this.playerClass, ...this.figure }))
+    for (const group of figureGroups(this.art, this.who(this.playerClass, this.figure)))
       this.unwait.push(awaitGroup(fetch, group, redress));
   }
 
@@ -265,17 +272,25 @@ export class MenuFigure {
     this.unwait = [];
   }
 
+  /** Who a layered figure resolves as: the class, the choices, and bareheaded for the creator's (R34). */
+  private who(playerClass: string | undefined, figure: MenuChoices): FigureWho {
+    return { class: playerClass, ...figure, ...(this.options.bareheaded ? { bareheaded: true } : {}) };
+  }
+
   /** The class's whole figure, or with the character's choices its layered base look (R32). */
   private animatorFor(playerClass: string | undefined): CharacterAnimator {
-    return new CharacterAnimator(
-      this.art,
-      this.figure ? figureLook(this.art, { class: playerClass, ...this.figure }) : playerClass,
-    );
+    return new CharacterAnimator(this.art, this.figure ? figureLook(this.art, this.who(playerClass, this.figure)) : playerClass);
+  }
+
+  /** Whether the sheet's attack is drawn in the figure's facing: a preview's is in `se` alone (R34). */
+  private attacksFacing(): boolean {
+    const frames = this.art.sheet(this.animator.sheet)?.animations.attack?.frames[directionIndex(this.facing)];
+    return frames !== undefined && frames.some((frame) => !frame.empty);
   }
 
   private pose(now: number): AnimationChoice {
     return {
-      animation: now < this.attackEnds ? "attack" : "idle",
+      animation: now < this.attackEnds && this.attacksFacing() ? "attack" : "idle",
       facing: this.facing,
       direction: directionIndex(this.facing),
       timeScale: 1,

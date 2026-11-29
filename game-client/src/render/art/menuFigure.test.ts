@@ -44,7 +44,16 @@ const sheet = (atlas: string) => ({
 /** The page the fixture's on-demand head sits on: the human mercenary's head group (FS-4X983 R26). */
 const HEAD_PAGE = "head_mercenary_base_m_human-0";
 
-function library({ trimmedArcher = false, mercenaryAt1p5 = false, layered = false, headsOut = false } = {}): ArtLibrary {
+/** The page the fixture's knight preview sits on: his preview group (FS-4X983 R34). */
+const PREVIEW_PAGE = "knight_preview-0";
+
+/** A clip drawn in the `se` facing alone, every other facing's frames held out (`empty`), as the preview's attack is. */
+const seOnly = (anim: ArtAnimation): ArtAnimation => ({
+  ...anim,
+  frames: anim.frames.map((frames, d) => (d === directionIndex("se") ? frames : frames.map((f) => ({ ...f, empty: true as const })))),
+});
+
+function library({ trimmedArcher = false, mercenaryAt1p5 = false, layered = false, headsOut = false, preview = false, previewOut = false } = {}): ArtLibrary {
   const manifest: ArtManifest = {
     version: 1,
     tile: { width: 64, height: 32 },
@@ -111,15 +120,35 @@ function library({ trimmedArcher = false, mercenaryAt1p5 = false, layered = fals
             },
           }
         : {}),
+      // the male knight helmed, and his bareheaded preview (idle and attack, the attack se only) on its own group
+      ...(preview
+        ? {
+            char_knight_base_m: { ...sheet("characters-1"), layer: "body" as const, masked: true as const },
+            head_knight_base_m_human: { ...sheet("characters-1"), layer: "head" as const, body: "char_knight_base_m", masked: true as const },
+            char_knight_preview_m: (() => {
+              const { idle, attack } = sheet(PREVIEW_PAGE).animations;
+              return { ...sheet(PREVIEW_PAGE), animations: { idle, attack: seOnly(attack) }, layer: "body" as const, masked: true as const };
+            })(),
+            head_knight_preview_m_human_cropped: (() => {
+              const { idle, attack } = sheet(PREVIEW_PAGE).animations;
+              return { ...sheet(PREVIEW_PAGE), animations: { idle, attack: seOnly(attack) }, layer: "head" as const, body: "char_knight_preview_m", masked: true as const };
+            })(),
+          }
+        : {}),
     },
-    ...(layered ? { masks: MASK_ENCODING } : {}),
+    ...(layered || preview ? { masks: MASK_ENCODING } : {}),
   };
+  if (preview) {
+    manifest.atlases["characters-1"].mask = { image: "c1_mask.png", sha256: "c".repeat(64) };
+    manifest.atlases[PREVIEW_PAGE] = { image: `${PREVIEW_PAGE}.png`, width: 2048, height: 2048, sha256: "f".repeat(64), mask: { image: `${PREVIEW_PAGE}_mask.png`, sha256: "9".repeat(64) } };
+  }
   if (layered) {
     manifest.atlases["characters-1"].mask = { image: "c1_mask.png", sha256: "c".repeat(64) };
     manifest.atlases[HEAD_PAGE] = { image: `${HEAD_PAGE}.png`, width: 2048, height: 2048, sha256: "d".repeat(64), mask: { image: `${HEAD_PAGE}_mask.png`, sha256: "e".repeat(64) } };
   }
   // the head group not in: the scene did not preload it
-  const loaded = headsOut ? new Set(Object.keys(manifest.atlases).filter((a) => a !== HEAD_PAGE)) : undefined;
+  const out = [...(headsOut ? [HEAD_PAGE] : []), ...(previewOut ? [PREVIEW_PAGE] : [])];
+  const loaded = out.length > 0 ? new Set(Object.keys(manifest.atlases).filter((a) => !out.includes(a))) : undefined;
   return new ArtLibrary(manifest, quiet, loaded);
 }
 
@@ -484,7 +513,7 @@ describe("MenuFigure: a character's layered figure", () => {
     expect(body.y - knight.sprites[0].y).toBe(7);
   });
 
-  it("stays the class's whole figure without the choices (the creator's, until I-4X983-11)", () => {
+  it("stays the class's whole figure without the choices (no menu passes none since I-4X983-11)", () => {
     const scene = fakeScene();
     new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary");
     expect(scene.sprites).toHaveLength(1);
@@ -507,6 +536,50 @@ describe("MenuFigure: a character's layered figure", () => {
     const [body, head] = scene.sprites;
     expect(body.frame).toBe(`char_mercenary_base/idle/${directionIndex(MENU_FACING)}/0`);
     expect(head.visible).toBe(false);
+  });
+});
+
+describe("MenuFigure: the creator's bareheaded preview (FS-4X983 R34)", () => {
+  const se = directionIndex("se");
+
+  it("draws the male knight on his preview body, hair on, given bareheaded; helmed without it, as the main menu draws him", () => {
+    const bare = fakeScene();
+    new MenuFigure(asScene(bare), library({ preview: true }), 0, 0, "warrior", { figure: {}, bareheaded: true, scale: 1.5 });
+    expect(bare.sprites.map((s) => s.frame)).toEqual([`char_knight_preview_m/idle/${se}/0`, `head_knight_preview_m_human_cropped/idle/${se}/0`]);
+
+    const helmed = fakeScene();
+    new MenuFigure(asScene(helmed), library({ preview: true }), 0, 0, "warrior", { figure: {} });
+    expect(helmed.sprites.map((s) => s.frame)).toEqual([`char_knight_base_m/idle/${se}/0`, `head_knight_base_m_human/idle/${se}/0`]);
+  });
+
+  it("plays the attack in the facing it is drawn in, and idles through a pick in every other", () => {
+    const scene = fakeScene();
+    const figure = new MenuFigure(asScene(scene), library({ preview: true }), 0, 0, "warrior", { figure: {}, bareheaded: true });
+    const [body] = scene.sprites;
+    figure.setFacing("n");
+    figure.flourish();
+    scene.frame(16);
+    expect(body.plays.at(-1)?.key).toBe(`char_knight_preview_m/idle/${directionIndex("n")}`);
+    figure.setFacing("se");
+    scene.frame(32);
+    expect(body.plays.at(-1)?.key).toBe(`char_knight_preview_m/attack/${se}`);
+  });
+
+  it("fetches the preview's group when it is not in, helmed until it lands, then re-dresses bareheaded", () => {
+    const scene = fakeScene();
+    const art = library({ preview: true, previewOut: true });
+    const flights: (() => void)[] = [];
+    const asked: string[] = [];
+    const fetch = { fetch: (group: string, landed: () => void) => void (asked.push(group), flights.push(landed)) };
+    new MenuFigure(asScene(scene), art, 0, 0, "warrior", { figure: {}, bareheaded: true, fetch });
+    const [body, head] = scene.sprites;
+    expect([body.frame, head.frame]).toEqual([`char_knight_base_m/idle/${se}/0`, `head_knight_base_m_human/idle/${se}/0`]);
+    expect(asked).toEqual(["knight_preview"]);
+
+    art.admit([PREVIEW_PAGE]);
+    flights.forEach((landed) => landed());
+
+    expect([body.frame, head.frame]).toEqual([`char_knight_preview_m/idle/${se}/0`, `head_knight_preview_m_human_cropped/idle/${se}/0`]);
   });
 });
 

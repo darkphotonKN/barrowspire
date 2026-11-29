@@ -58,8 +58,11 @@ export const SIZE_TIERS = {
 } as const;
 export type SizeTier = keyof typeof SIZE_TIERS;
 
-/** The player height a tier is measured against: the default class's sheet (`characterSheet`). */
-export const PLAYER_REFERENCE_SHEET = "char_knight_base";
+/**
+ * The player height a tier is measured against: the default class's layered body, the male knight's,
+ * resident (its crown is his whole figure's, which is on demand since FS-4X983 E5).
+ */
+export const PLAYER_REFERENCE_SHEET = "char_knight_base_m";
 
 export interface MonsterLook {
   sheet: string;
