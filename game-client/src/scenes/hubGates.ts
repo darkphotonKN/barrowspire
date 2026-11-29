@@ -7,7 +7,7 @@
  * gate's panel only where the server agrees the player is at it.
  */
 
-import type { FieldId } from "@/assets/types/client";
+import { ActionType, type FieldId } from "@/assets/types/client";
 import type { GateState, Position } from "@/types/gameState";
 
 /**
@@ -38,10 +38,37 @@ export function gateEdges(before: GateState | undefined, now: GateState | undefi
 
 /**
  * Where a field gate leads: every hub gate but the Spire's (FS-0XMCP §Requirements 21). A field's
- * own entrance gate (`hub`, the road home, FS-X2F2H §Requirements 3) leads to no field, nor does
- * the endgame test run's, which starts a run (FS-BDRTJ §Change: Endgame test run, R21).
+ * own entrance gate (`hub`, the road home, FS-X2F2H §Requirements 3) leads to no field, nor do
+ * the dev gates that start a run: the endgame test run's (FS-BDRTJ §Change: Endgame test run,
+ * R21) and the room trial's (FS-JKGJF §A R6).
  */
-export type FieldDestination = Exclude<GateState["destination"], "spire" | "hub" | "dev_endgame_run">;
+export type FieldDestination = Exclude<GateState["destination"], "spire" | "hub" | DevRunDestination>;
+
+/** The dev gates that start a run, not a field visit. */
+export type DevRunDestination = "dev_endgame_run" | "dev_room_trial";
+
+/** The one message each run-starting dev gate sends on stepping in, with an empty payload. */
+const DEV_RUN_ACTIONS = {
+  dev_endgame_run: ActionType.StartDevEndgameRun,
+  dev_room_trial: ActionType.StartDevRoomTrial,
+} as const satisfies Record<DevRunDestination, ActionType>;
+
+/** The message that asks for a dev run. */
+export type DevRunAction = (typeof DEV_RUN_ACTIONS)[DevRunDestination];
+
+/** Every dev run's message, for the scene to hear each one's refusal. */
+export const DEV_RUN_ACTION_LIST: readonly DevRunAction[] = Object.values(DEV_RUN_ACTIONS);
+
+const isDevRun = (destination: GateState["destination"]): destination is DevRunDestination =>
+  Object.hasOwn(DEV_RUN_ACTIONS, destination);
+
+/**
+ * The run a gate starts on stepping in (FS-BDRTJ R21; FS-JKGJF §A R4), or undefined for every
+ * other gate and no gate at all.
+ */
+export function devRunOf(gate: GateState | undefined): DevRunAction | undefined {
+  return gate && isDevRun(gate.destination) ? DEV_RUN_ACTIONS[gate.destination] : undefined;
+}
 
 /** What the screen calls each field, over its gate's signpost (CONTEXT.md, *Field world*). */
 export const FIELD_NAMES: Record<FieldDestination, string> = {
@@ -50,13 +77,14 @@ export const FIELD_NAMES: Record<FieldDestination, string> = {
   dev_test_room: "Dev Test Room",
 };
 
-/** The dev-only gates, which a production build ignores (FS-BDRTJ §Requirements 2, 3; R23). */
-export type DevDestination = Extract<GateState["destination"], "dev_test_room" | "dev_endgame_run">;
+/** The dev-only gates, which a production build ignores (FS-BDRTJ §Requirements 2, 3; R23; FS-JKGJF §A R6). */
+export type DevDestination = Extract<GateState["destination"], "dev_test_room" | DevRunDestination>;
 
 /** The plain label each dev gate stands under (FS-BDRTJ §Requirements 5; R20). */
 export const DEV_GATE_LABELS: Record<DevDestination, string> = {
   dev_test_room: FIELD_NAMES.dev_test_room,
   dev_endgame_run: "Endgame Test Run",
+  dev_room_trial: "Room Trial",
 };
 
 const isDevGate = (gate: GateState): boolean => Object.hasOwn(DEV_GATE_LABELS, gate.destination);
@@ -84,13 +112,13 @@ export function gatesInThisBuild(
 }
 
 /**
- * The field a gate leads to, or undefined for the Spire's gate, a road home, the endgame test
- * run's gate, and no gate at all.
+ * The field a gate leads to, or undefined for the Spire's gate, a road home, a dev gate that
+ * starts a run, and no gate at all.
  */
 export function fieldOf(gate: GateState | undefined): FieldDestination | undefined {
   if (!gate) return undefined;
   const { destination } = gate;
-  if (destination === "spire" || destination === "hub" || destination === "dev_endgame_run") return undefined;
+  if (destination === "spire" || destination === "hub" || isDevRun(destination)) return undefined;
   return destination;
 }
 

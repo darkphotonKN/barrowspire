@@ -53,6 +53,9 @@ const (
 	// Game Events
 	GameMatchEnded = "match.ended"     // match ended
 	ItemsExtracted = "items.extracted" // items extracted after match end
+	// an escaped delver's run currency, written with their settlement and
+	// credited by wallet (FS-T60CR R13-R17, ADR-0106)
+	CurrencyBanked = "currency.banked"
 
 	// Wallet Events
 	AccountCreatedEvent = "account.created" // when a member's gold account is born
@@ -104,6 +107,7 @@ const (
 	NotificationGameEndQueue        = "notification.game.match.ended"
 	NotificationDlqQueue            = "notification.dlq"
 	WalletMemberSignedUpQueue       = "wallet.auth.member.signedup"
+	WalletGameCurrencyBankedQueue   = "wallet.game.currency.banked"
 	AuthAccountCreatedQueue         = "auth.wallet.account.created"
 	CharacterGameMatchEndedQueue    = "character.game.match.ended"
 

@@ -171,17 +171,22 @@ func (s *Session) placeDemon(area *spawnArea, demon MonsterConfig, floor int, gu
 // rollDemon decides this floor's boss in the demon's place: on the top floor
 // always, a champion (FS-C8VM7 §D R26); below the top, none, for no floor
 // rolls Vorsk (FS-3103M §A R2). There is never more than one. A Master Spire's
-// top floor has Daa'gon in its place (FS-M8CSE §E R24).
+// top floor has Daa'gon in its place (FS-M8CSE §E R24). Either is marked the
+// top boss, whose fall opens the way out, on the dungeon path and the floor of
+// buildings alike (FS-R82P4 §A R2, R6).
 func rollDemon(rng populationRand, pool floorPool, partyLevel, floor int, topFloor bool) (MonsterConfig, bool) {
 	if isMasterSpireTop(floor, topFloor) {
 		return MonsterConfig{
 			Archetype: components.MonsterArchetypeDaagon,
 			Level:     daagonLevel(partyLevel, floor),
 			Boss:      true,
+			TopBoss:   true,
 		}, true
 	}
 	if topFloor {
-		return rollChampion(rng, pool, partyLevel, floor), true
+		champion := rollChampion(rng, pool, partyLevel, floor)
+		champion.TopBoss = true
+		return champion, true
 	}
 	return MonsterConfig{}, false
 }
@@ -351,14 +356,14 @@ func inPlayPositions(roster []*ecs.Entity) []point {
 * mapKeepOut is every area of the floor a monster's body may not overlap: each
 * building's whole footprint (its walls, door and the floor they enclose), every
 * door, container, switch, escape door, the stairs, a tome run's tome and
-* altar (FS-3103M §C R8), and a sealed floor's gate, a door, and seal pieces
-* (FS-5FZ4J §H R45). A wall of no building, a
+* altar (FS-3103M §C R8), a sealed floor's gate, a door, and seal pieces
+* (FS-5FZ4J §H R45), and a challenge's pieces, the winch in its ordinary room
+* among them (FS-9TR4A §C R20). A wall of no building, a
 * dungeon floor's shell, is kept out by its own rect: grouped under the nil
 * house, a dungeon's walls would cover its whole floor.
 **/
 func mapKeepOut(entities []*ecs.Entity) []PlaceArea {
-	var keepOut []PlaceArea
-	buildings := map[uuid.UUID]PlaceArea{}
+	keepOut := houseFootprints(entities)
 
 	for _, entity := range entities {
 		tc, ok := entity.GetComponent(ecs.ComponentTypeTransform)
@@ -369,15 +374,9 @@ func mapKeepOut(entities []*ecs.Entity) []PlaceArea {
 
 		if wc, isWall := entity.GetComponent(ecs.ComponentTypeWall); isWall {
 			wall := wc.(*components.WallComponent)
-			area := PlaceArea{X: at.X, Y: at.Y, W: wall.Width, H: wall.Height}
 			if wall.HouseID == uuid.Nil {
-				keepOut = append(keepOut, area)
-				continue
+				keepOut = append(keepOut, PlaceArea{X: at.X, Y: at.Y, W: wall.Width, H: wall.Height})
 			}
-			if footprint, seen := buildings[wall.HouseID]; seen {
-				area = footprint.union(area)
-			}
-			buildings[wall.HouseID] = area
 			continue
 		}
 
@@ -399,8 +398,9 @@ func mapKeepOut(entities []*ecs.Entity) []PlaceArea {
 		}
 
 		// containers, switches, escape doors, the tome, both altars, the
-		// fountain, the merchant, seal pieces, lore pieces and the cage key
-		// stand centred on their position, a container's size
+		// fountain, the merchant, seal pieces, lore pieces, the cage key and
+		// a challenge's pieces stand centred on their position, a
+		// container's size
 		if entity.HasComponent(ecs.ComponentTypeContainer) ||
 			entity.HasComponent(ecs.ComponentTypeSwitch) ||
 			entity.HasComponent(ecs.ComponentTypeEscapeDoor) ||
@@ -411,7 +411,8 @@ func mapKeepOut(entities []*ecs.Entity) []PlaceArea {
 			entity.HasComponent(ecs.ComponentTypeMerchant) ||
 			entity.HasComponent(ecs.ComponentTypeSealPiece) ||
 			entity.HasComponent(ecs.ComponentTypeLorePiece) ||
-			entity.HasComponent(ecs.ComponentTypeCageKey) {
+			entity.HasComponent(ecs.ComponentTypeCageKey) ||
+			entity.HasComponent(ecs.ComponentTypeChallengePiece) {
 			keepOut = append(keepOut, PlaceArea{
 				X: at.X - constants.ContainerWidthRadius,
 				Y: at.Y - constants.ContainerHeightRadius,
@@ -421,11 +422,36 @@ func mapKeepOut(entities []*ecs.Entity) []PlaceArea {
 		}
 	}
 
-	for _, footprint := range buildings {
-		keepOut = append(keepOut, footprint)
+	return keepOut
+}
+
+// houseFootprints is each building's whole footprint, the smallest area
+// covering its walls, door and the floor they enclose. A wall of no building
+// is none of them.
+func houseFootprints(entities []*ecs.Entity) []PlaceArea {
+	buildings := map[uuid.UUID]PlaceArea{}
+	for _, entity := range entities {
+		wc, isWall := entity.GetComponent(ecs.ComponentTypeWall)
+		tc, ok := entity.GetComponent(ecs.ComponentTypeTransform)
+		if !isWall || !ok {
+			continue
+		}
+		wall, at := wc.(*components.WallComponent), tc.(*components.TransformComponent)
+		if wall.HouseID == uuid.Nil {
+			continue
+		}
+		area := PlaceArea{X: at.X, Y: at.Y, W: wall.Width, H: wall.Height}
+		if footprint, seen := buildings[wall.HouseID]; seen {
+			area = footprint.union(area)
+		}
+		buildings[wall.HouseID] = area
 	}
 
-	return keepOut
+	footprints := make([]PlaceArea, 0, len(buildings))
+	for _, footprint := range buildings {
+		footprints = append(footprints, footprint)
+	}
+	return footprints
 }
 
 // union is the smallest area covering both.

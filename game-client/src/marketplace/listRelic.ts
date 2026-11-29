@@ -4,6 +4,7 @@
  * says. Pure, so the drawer only wires them to state.
  */
 
+import { healStat, potionSize } from "@/items/potionSize";
 import { ApiError } from "@/utils/apiError";
 import { BROWSE_UNREACHABLE } from "./browse";
 import { formatCriticalRate } from "./detail";
@@ -173,8 +174,10 @@ function listable(inst: PickerInstance): boolean {
   );
 }
 
+/** A relic's stats; a sized potion says the share of max health it heals (FS-P9G8R S17). */
 function statsOf(inst: PickerInstance): { label: string; value: string }[] {
-  const stats: { label: string; value: string }[] = [];
+  const size = potionSize(inst);
+  const stats: { label: string; value: string }[] = size ? [healStat(size)] : [];
   const add = (
     label: string,
     value: number | undefined,
@@ -186,7 +189,7 @@ function statsOf(inst: PickerInstance): { label: string; value: string }[] {
   add("Crit", inst.critical_rate, formatCriticalRate);
   add("Defense", inst.defense_rating);
   add("Resist", inst.magic_resistance);
-  add("Heal", inst.healing_amount);
+  if (!size) add("Heal", inst.healing_amount);
   add("Mana", inst.mana_amount);
   return stats;
 }

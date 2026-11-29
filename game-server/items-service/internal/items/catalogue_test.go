@@ -66,6 +66,29 @@ func TestHandler_ListItemTemplates_CarriesTiersRingsAndUniques(t *testing.T) {
 	}
 }
 
+// FS-P9G8R §Change: Potion sizes S7: the template listing carries each
+// consumable's heal percent; a template with none (a non-consumable, whose
+// consumable columns are NULL) carries 0.
+func TestHandler_ListItemTemplates_CarriesHealPercent(t *testing.T) {
+	greater, antidote := 30, 0
+	templates := []*ItemTemplateAggregate{
+		{ID: uuid.New(), ItemName: "Greater Heal Potion", ItemType: "consumable", HealPercent: &greater},
+		{ID: uuid.New(), ItemName: "Antidote", ItemType: "consumable", HealPercent: &antidote},
+		{ID: uuid.New(), ItemName: "Longsword", ItemType: "weapon"},
+	}
+	h := NewHandler(&fakeTemplateService{templates: templates}, nil)
+
+	res, err := h.ListItemTemplates(context.Background(), &emptypb.Empty{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for i, want := range []int32{30, 0, 0} {
+		if got := res.GetItems()[i].GetHealPercent(); got != want {
+			t.Errorf("%s heal percent = %d, want %d", res.GetItems()[i].GetItemName(), got, want)
+		}
+	}
+}
+
 // FS-4R9M9 R51: an owned unique reports its effect code and text; a
 // non-unique reports neither.
 func TestItemInstanceToProto_UniqueEffect(t *testing.T) {

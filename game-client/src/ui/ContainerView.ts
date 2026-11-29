@@ -17,6 +17,7 @@ import type Phaser from "phaser";
 import { ActionType, type InteractPayload } from "@/assets/types/client";
 import { artSprite } from "@/render/art/phaser";
 import { iconSheet, itemIcon } from "@/render/art/itemIcons";
+import { iconLook, wearLook } from "@/render/art/potionLooks";
 import type { ArtLibrary } from "@/render/art/library";
 import {
   getItemType,
@@ -67,6 +68,8 @@ const FACE_OF: Record<ContainerKind, ContainerFace> = {
   chest: "coffer",
   sack: "satchel",
   drop_pile: "bone_heap",
+  // a hidden cache is opened as a sack is (FS-0CQS4 §G R40)
+  hidden_cache: "satchel",
 };
 
 /** The face a container opens into. Read the kind through `placedKind`; anything else is a coffer (D2). */
@@ -602,7 +605,8 @@ export class ContainerView {
       const slot = layout.slots[i];
       const known = this.icons.get(item.entity_id);
       if (known) {
-        known.base = this.baseScale(known.sprite, layout.icon);
+        known.base =
+          this.baseScale(known.sprite, layout.icon) * iconLook(item).scale;
         this.scene.tweens.killTweensOf(known.sprite);
         known.sprite.setAlpha(1).setScale(known.base);
         this.scene.tweens.add({
@@ -622,8 +626,8 @@ export class ContainerView {
         satchelIcon(item),
       );
       sprite.setOrigin(0.5);
-      const base = this.baseScale(sprite, layout.icon);
-      sprite.setScale(base);
+      // a sized potion in its tint and scale (FS-P9G8R S18); anything else as baked
+      const base = wearLook(sprite, iconLook(item), this.baseScale(sprite, layout.icon));
       this.root.addAt(sprite, ICON_INDEX);
       const shine = itemShine(
         this.scene,

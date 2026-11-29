@@ -6,6 +6,7 @@
  */
 
 import type { ItemState } from "@/types/gameState";
+import { statusStanding, type LockedKind } from "@/items/itemView";
 
 /** The most items a stash holds: items-service's stash cap (FS-VPD8Y R35). */
 export const STASH_CAPACITY = 60;
@@ -35,4 +36,27 @@ export function stashCountLabel(count: number): string {
  */
 export function freeToMove(item: ItemState): boolean {
   return item.status === undefined || item.status === "AVAILABLE";
+}
+
+/** The words a change of an item still in a delve shows; nothing is sent (FS-18Z5F R38). */
+export const IN_RUN_NOTICE = "That item is still in a delve.";
+/** The words a change of an item listed on the Bazaar shows; nothing is sent (FS-GTNP8 R10). */
+export const LISTED_NOTICE = "Listed on the Bazaar: withdraw it to use it.";
+/** The words a change of an item whose sale is settling shows; nothing is sent (FS-GTNP8 R10). */
+export const SETTLING_NOTICE = "That item's sale is settling.";
+
+/** What a change of a locked item says, by its standing (FS-18Z5F R38, FS-GTNP8 R10). */
+const LOCKED_NOTICE: Readonly<Record<LockedKind, string>> = {
+  inRun: IN_RUN_NOTICE,
+  listed: LISTED_NOTICE,
+  settling: SETTLING_NOTICE,
+};
+
+/**
+ * The words a change of an item locked by its status shows, by its standing: still in a delve,
+ * listed or settling; none for an item its status does not lock.
+ */
+export function lockedNotice(item: ItemState): string | undefined {
+  const locked = statusStanding(item);
+  return locked && LOCKED_NOTICE[locked.kind];
 }

@@ -410,6 +410,7 @@ SELECT
     c.mana_amount,
     c.buff_duration,
     c.max_stack_size,
+    c.heal_percent,
     COALESCE(w.description, a.description, c.description, rg.description) AS description,
     it.min_item_level,
     u.effect_code AS unique_effect_code,

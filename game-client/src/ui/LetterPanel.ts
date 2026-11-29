@@ -32,6 +32,7 @@ import {
 } from "@/mailbox/mailbox";
 import { artSprite } from "@/render/art/phaser";
 import { iconSheet } from "@/render/art/itemIcons";
+import { iconLook, wearLook } from "@/render/art/potionLooks";
 import type { ArtLibrary } from "@/render/art/library";
 import { PASS_THROUGH, type UiActWrapper } from "@/audio/uiSounds";
 import type { MailboxState } from "@/stores/mailboxStore";
@@ -691,7 +692,10 @@ export class LetterPanel {
     );
     icon.setOrigin(0.5).setScrollFactor(0).setDepth(PANEL_DEPTH);
     const size = Math.max(icon.frame?.width ?? 0, icon.frame?.height ?? 0) || 1;
-    icon.setScale((Math.min(r.width, r.height) * ICON_FILL) / size);
+    const fit = (Math.min(r.width, r.height) * ICON_FILL) / size;
+    // an enclosed sized potion in its tint and scale (FS-P9G8R S18); gold and the rest as baked
+    if (slot.kind === "item") wearLook(icon, iconLook(slot.item), fit);
+    else icon.setScale(fit);
     if (alpha < 1) icon.setAlpha(alpha);
     // made after its icon at that one depth, so it lies over it; it goes when the icon does
     shine?.bind(icon)?.setScrollFactor(0).setDepth(PANEL_DEPTH);

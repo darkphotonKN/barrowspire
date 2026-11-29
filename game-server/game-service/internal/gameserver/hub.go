@@ -154,6 +154,11 @@ type SessionManager interface {
 	EndgameRunOn() bool
 	AtEndgameRunGate(playerID uuid.UUID) bool
 	CreateEndgameRun(player *types.Player) *game.Session
+	// the room trial (FS-JKGJF): known only with the dev test room on,
+	// entered at its own gate
+	RoomTrialOn() bool
+	AtRoomTrialGate(playerID uuid.UUID) bool
+	CreateRoomTrial(player *types.Player) *game.Session
 	InTown(playerID uuid.UUID) bool
 	GetConnFromPlayer(playerID uuid.UUID) (*websocket.Conn, bool)
 	CheckLoadout(ctx context.Context, player *types.Player) error
@@ -487,6 +492,16 @@ func (h *messageHub) endgameRunDoor() runDoor {
 	}
 }
 
+// roomTrialDoor is start_dev_room_trial's: its dev gate and the room trial.
+// FS-JKGJF §A R5.
+func (h *messageHub) roomTrialDoor() runDoor {
+	return runDoor{
+		at:    h.sessionManager.AtRoomTrialGate,
+		away:  awayFromGate,
+		build: h.sessionManager.CreateRoomTrial,
+	}
+}
+
 /**
 * startRunOfOne runs start_solo's guards, in its order, for a run of one
 * through door: no character, already in a run (resumed), in a party, away
@@ -808,6 +823,16 @@ func (h *messageHub) Run(ctx context.Context) {
 					continue
 				}
 				h.startRunOfOne(ctx, clientPackage, h.endgameRunDoor())
+
+			// The room trial: start_solo's guards at its own dev gate, on its
+			// fixed floor; unknown unless the dev test room is on.
+			// FS-JKGJF §A R5, R6.
+			case constants.ActionStartDevRoomTrial:
+				if !h.sessionManager.RoomTrialOn() {
+					h.refuse(clientPackage.Conn, clientPackage.Message.Action, unknownAction)
+					continue
+				}
+				h.startRunOfOne(ctx, clientPackage, h.roomTrialDoor())
 
 			// A dead delver leaving the run for the hub before it ends; the run
 			// keeps their body for its settlement. FS-QPDKN §Requirements 13, 14.

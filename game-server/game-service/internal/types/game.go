@@ -221,6 +221,9 @@ type ContainerState struct {
 	// killer-first window is open; absent after it, and on every run pile
 	// and chest. FS-X2F2H §Requirements 35.
 	ReservedFor string `json:"reserved_for,omitempty"`
+	// Locked is set on a locked reliquary's chest while it is locked; absent
+	// once it unlocks, and on every other container. FS-9TR4A §E R31.
+	Locked bool `json:"locked,omitempty"`
 }
 
 type RawMatchState struct {
@@ -294,6 +297,10 @@ type RawPlayerState struct {
 	// CharacterID: the character the body is seated as, whose finds these are
 	// (FS-50MTX R30); zero when none was resolved
 	CharacterID uuid.UUID
+	// RunCurrency: what an escape banks, as the pouch and gems stood at the
+	// settlement. Set only when they are settled as escaped; zero otherwise
+	// (FS-T60CR §C R13, R15)
+	RunCurrency RunCurrency
 }
 
 type RankedPlayerState struct {
@@ -311,6 +318,22 @@ type RankedPlayerState struct {
 	ConsumedItemIDs []uuid.UUID
 	// CharacterID: carried from RawPlayerState, or the visit's on a field visit
 	CharacterID uuid.UUID
+	// RunCurrency: carried from RawPlayerState; a field visit has none
+	RunCurrency RunCurrency
+}
+
+// RunCurrency is a delver's run currency as counts: pouch gold and the gems
+// carried, each a whole number of 0 or more. FS-T60CR §A R1.
+type RunCurrency struct {
+	Gold      int
+	Diamonds  int
+	Fulgurite int
+}
+
+// IsZero reports a run currency with nothing in it, which banks nothing
+// (FS-T60CR §C R13).
+func (c RunCurrency) IsZero() bool {
+	return c == RunCurrency{}
 }
 
 type ExtractedItem struct {
@@ -372,6 +395,17 @@ type ExtractedEquipment struct {
 type FormattedMatchData struct {
 	MatchEndedEvent     []byte
 	ItemsExtractedEvent []byte
+	// CurrencyBanked is one row per escaped delver with any run currency,
+	// written in the same transaction as the pair (FS-T60CR §C R13, ADR-0106)
+	CurrencyBanked []CurrencyBankedRow
+}
+
+// CurrencyBankedRow is one delver's currency.banked event, under its
+// deterministic id (FS-T60CR §C R14), with the member it banks for.
+type CurrencyBankedRow struct {
+	ID       uuid.UUID
+	MemberID string
+	Payload  []byte
 }
 
 type WallState struct {
@@ -450,6 +484,13 @@ type MonsterAbilityState struct {
 
 // StairsState is the floor's way up. FS-F6F88 §Requirements 27.
 type StairsState struct {
+	EntityID uuid.UUID `json:"entity_id"`
+	Position *Position `json:"position"`
+}
+
+// WayOutState is the way out at the top floor's fallen boss: where it stands,
+// sent every tick from the tick it opens. FS-R82P4 §D R17.
+type WayOutState struct {
 	EntityID uuid.UUID `json:"entity_id"`
 	Position *Position `json:"position"`
 }
@@ -586,15 +627,19 @@ type SealPieceState struct {
 	Active   bool      `json:"active"`
 }
 
-// BarrierState is one barrier, a gate, a secret door or a pit, and the cells
-// it covers. FS-5FZ4J §I R46. Revealed is set on a secret door the
-// Cutthroats' tip revealed, absent on every other (FS-4EC7Z §F R28).
+// BarrierState is one barrier, a gate, a secret door, a pit or a vault's
+// portcullis, and the cells it covers. FS-5FZ4J §I R46. Revealed is set on a
+// secret door the Cutthroats' tip revealed, absent on every other (FS-4EC7Z §F
+// R28). ClosesIn is a portcullis's seconds left of a running winch window,
+// absent otherwise: held after its window, and lifted for good (FS-9TR4A §E
+// R33).
 type BarrierState struct {
 	EntityID uuid.UUID   `json:"entity_id"`
 	Kind     string      `json:"kind"`
 	Cells    []CellState `json:"cells"`
 	Open     bool        `json:"open"`
 	Revealed bool        `json:"revealed,omitempty"`
+	ClosesIn float64     `json:"closes_in,omitempty"`
 }
 
 // TrapState is one detected trap (FS-5FZ4J §I R46): armed false while a
@@ -642,9 +687,13 @@ type ItemConfig struct {
 	HealingAmount   int
 	ManaAmount      int
 	BuffDuration    int
-	BuyPrice        int
-	SellPrice       int
-	Description     string
+	// HealPercent is a health potion's heal as a share of the drinker's max
+	// health, from its template (an instance has none of its own); 0 = not a
+	// health potion. FS-P9G8R §Change: Potion sizes S9.
+	HealPercent int
+	BuyPrice    int
+	SellPrice   int
+	Description string
 
 	InstanceID *uuid.UUID
 	RarityID   string // item_rarities.id; empty = none

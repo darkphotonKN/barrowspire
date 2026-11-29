@@ -142,6 +142,40 @@ func TestListItemTemplateAggregates_RingsAndUniques(t *testing.T) {
 	}
 }
 
+// FS-P9G8R §Change: Potion sizes S7: ListItemTemplateAggregates reads each
+// consumable's heal percent: Superior and Grand as migration 034 added them,
+// 0 for the antidote; a non-consumable reads none.
+func TestListItemTemplateAggregates_HealPercent(t *testing.T) {
+	ctx, db := catalogueDB(t)
+	ringID := seedRingTemplate(t, ctx, db, "Test Heal-less Band", "normal", 1, 1, "", "")
+
+	templates, err := NewRepository(db).ListItemTemplateAggregates(ctx)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	byID := map[uuid.UUID]*ItemTemplateAggregate{}
+	for _, tpl := range templates {
+		byID[tpl.ID] = tpl
+	}
+
+	for id, want := range map[string]int{
+		"aa900000-0000-0000-0000-000000000003": 50, // Superior Heal Potion
+		"aa900000-0000-0000-0000-000000000004": 70, // Grand Heal Potion
+		"aa900000-0000-0000-0000-000000000001": 0,  // Antidote
+	} {
+		tpl := byID[uuid.MustParse(id)]
+		if tpl == nil {
+			t.Fatalf("template %s missing (is the test DB migrated to 034?)", id)
+		}
+		if tpl.HealPercent == nil || *tpl.HealPercent != want {
+			t.Errorf("%s heal percent = %v, want %d", tpl.ItemName, tpl.HealPercent, want)
+		}
+	}
+	if ring := byID[ringID]; ring == nil || ring.HealPercent != nil {
+		t.Errorf("a ring reads no heal percent, got %+v", ring)
+	}
+}
+
 // FS-4R9M9 R5, R51, R52: a ring instance stores with null weapon/armor
 // columns; an instance of a unique reports its effect code and text on the
 // instance reads and its text only on the summary; a non-unique reports none.

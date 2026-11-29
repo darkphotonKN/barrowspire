@@ -30,7 +30,7 @@
 
 // by path, not the barrel: the barrel pulls in the Phaser drawing helpers
 import { PLAYER_RADIUS, WORLD_PX_PER_TILE, worldToScreen, type Point, type Rect } from "@/render/iso/projection";
-import { mix, palette } from "@/utils/canvasPalette";
+import { mix, multiply, palette } from "@/utils/canvasPalette";
 import { TINT_IDENTITY } from "@/utils/theme";
 import { BAKE } from "./bake";
 import { BLACKOUT } from "./blackout";
@@ -724,7 +724,9 @@ export interface FogPart {
  * near the camera *and* the fog does not hide it; tinted to its veil's share of `palette.inkDeep`,
  * easing from one share to the next while the fog fades. The chunk turns its key through
  * {@link nearCamera} (behind the {@link Toggle} that {@link Fog.gate} hands it); the fog turns the
- * other through {@link look} and {@link ease}.
+ * other through {@link look} and {@link ease}. A piece drawn under its own `base` tint (a floor's
+ * colour, FS-8RBQY §Change: A colour per floor, P9) keeps it: the veil multiplies over it, and a
+ * clear veil leaves it as drawn.
  */
 class FogGate {
   private near = true;
@@ -737,6 +739,7 @@ class FogGate {
   constructor(
     private readonly part: FogPart,
     readonly cell: { cx: number; cy: number },
+    private readonly base?: number,
   ) {}
 
   /** Its ground chunk's key: whether the chunk is near the camera. */
@@ -771,7 +774,9 @@ class FogGate {
   private tint(share: number): void {
     if (share === this.share) return;
     this.share = share;
-    if (share > 0) this.part.setTint?.(mix(TINT_IDENTITY, palette.inkDeep, share));
+    const base = this.base ?? TINT_IDENTITY;
+    if (share > 0) this.part.setTint?.(multiply(base, mix(TINT_IDENTITY, palette.inkDeep, share)));
+    else if (this.base !== undefined) this.part.setTint?.(this.base);
     else this.part.clearTint?.();
   }
 }
@@ -855,10 +860,11 @@ export class Fog {
 
   /**
    * A wall piece or run dressing standing at world point `at` under the fog: what its ground chunk
-   * toggles in its stead (FS-KE075 §H.45). It takes the fog's look at once.
+   * toggles in its stead (FS-KE075 §H.45). It takes the fog's look at once, over the `tint` it is
+   * drawn under, if any.
    */
-  gate(part: FogPart, at: Point): Toggle {
-    const gate = new FogGate(part, this.grid.cellOf(at));
+  gate(part: FogPart, at: Point, tint?: number): Toggle {
+    const gate = new FogGate(part, this.grid.cellOf(at), tint);
     this.gates.push(gate);
     if (this.state) this.look(gate, this.state, false);
     // a chunk shows and hides what stands in it; for a gated piece, that is "near the camera"

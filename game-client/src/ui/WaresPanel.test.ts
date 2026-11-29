@@ -4,13 +4,14 @@ import { shippedManifest } from "@/render/art/artLoader.standin";
 import { recordingStage, type Made } from "@/scenes/recordingStage.standin";
 import { palette, toCss } from "@/utils/canvasPalette";
 import { WARES_PANEL_DEPTH, WaresPanel } from "./WaresPanel";
-import { waresRows, type ShownWares } from "./wares";
+import { POUCH_FIRST_LINE, waresRows, type ShownWares } from "./wares";
 
 const shown = (paying?: string, line?: string): ShownWares => ({
   merchantId: "merchant-1",
   rows: waresRows(
     [
-      { ware: "health_potion", price: 60, left: 3, item: { name: "Lesser Heal Potion", item_type: "consumable", healing_amount: 30 } },
+      { ware: "greater_health_potion", price: 60, left: 3, item: { name: "Greater Heal Potion", item_type: "consumable", healing_amount: 30 } },
+      { ware: "superior_health_potion", price: 120, left: 2, item: { name: "Superior Heal Potion", item_type: "consumable", healing_amount: 50 } },
       { ware: "antidote", price: 40, left: 0, item: { name: "Antidote", item_type: "consumable" } },
       { ware: "tome_of_filth", price: 1500, left: 1 },
     ],
@@ -37,7 +38,7 @@ describe("WaresPanel: the wares panel drawn (FS-9JV5K §F R22, R23)", () => {
     const { panel, words, live } = onStage();
     panel.set(shown());
     expect(words()).toEqual(
-      expect.arrayContaining(["WARES", "Lesser Heal Potion", "60 gold", "3 left", "Antidote", "40 gold", "Sold out", "Tome of Filth", "1,500 gold", "1 left", "Buy"]),
+      expect.arrayContaining(["WARES", "Greater Heal Potion", "60 gold", "3 left", "Superior Heal Potion", "120 gold", "2 left", "Antidote", "40 gold", "Sold out", "Tome of Filth", "1,500 gold", "1 left", "Buy"]),
     );
     const icons = live().filter((m) => m.kind === "sprite").map((m) => String(m.args[3] ?? m.args[2]));
     expect(icons.some((f) => f.startsWith("icon_potion_health"))).toBe(true);
@@ -54,20 +55,28 @@ describe("WaresPanel: the wares panel drawn (FS-9JV5K §F R22, R23)", () => {
   it("should give Buy a hit only where it can be pressed, and buy that ware on its release", () => {
     const { panel, wiring, zones } = onStage();
     panel.set(shown());
-    // the ground, the two Buys with some left, the purse line's hover, the ×
-    expect(zones()).toHaveLength(5);
+    // the ground, the three Buys with some left, the purse line's hover, the ×
+    expect(zones()).toHaveLength(6);
     zones()[1].handlers.pointerup();
     zones()[2].handlers.pointerup();
-    expect(wiring.buy.mock.calls).toEqual([["health_potion"], ["tome_of_filth"]]);
+    zones()[3].handlers.pointerup();
+    expect(wiring.buy.mock.calls).toEqual([["greater_health_potion"], ["superior_health_potion"], ["tome_of_filth"]]);
   });
 
   it("should show Paying… on the ware in flight and give no Buy a hit meanwhile", () => {
     const { panel, words, zones, text } = onStage();
-    panel.set(shown("health_potion"));
+    panel.set(shown("greater_health_potion"));
     expect(words()).toContain("Paying…");
     // the ground, the purse line's hover, the ×
     expect(zones()).toHaveLength(3);
     expect(text("Paying…")!.args[3]).toMatchObject({ color: toCss(palette.hudFaint) });
+  });
+
+  // FS-9JV5K §Change: Pouch and potion sizes at the merchant P13, P14 (I-9JV5K-10): one line of copy, no pouch line
+  it("should say the pouch pays first under the rows", () => {
+    const { panel, text } = onStage();
+    panel.set(shown());
+    expect(text(POUCH_FIRST_LINE)!.args[3]).toMatchObject({ color: toCss(palette.hudLabel) });
   });
 
   it("should show the refusal's line in plain words", () => {

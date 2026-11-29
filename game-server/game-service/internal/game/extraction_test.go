@@ -45,6 +45,8 @@ type capturingOutbox struct {
 	// all keeps every row under each routing key, in write order: a run now
 	// writes a pair per settled player as well as its end (FS-GV8WN)
 	all map[string][][]byte
+	// allIDs is the id of each row in all, in the same order
+	allIDs map[string][]uuid.UUID
 }
 
 func (c *capturingOutbox) CreateOutboxTx(_ context.Context, _ *sqlx.Tx, params commonoutbox.OutboxParams) error {
@@ -54,9 +56,11 @@ func (c *capturingOutbox) CreateOutboxTx(_ context.Context, _ *sqlx.Tx, params c
 		c.events = map[string][]byte{}
 		c.ids = map[string]uuid.UUID{}
 		c.all = map[string][][]byte{}
+		c.allIDs = map[string][]uuid.UUID{}
 	}
 	c.events[params.RoutingKey] = params.Payload
 	c.all[params.RoutingKey] = append(c.all[params.RoutingKey], params.Payload)
+	c.allIDs[params.RoutingKey] = append(c.allIDs[params.RoutingKey], params.ID)
 	c.ids[params.RoutingKey] = params.ID
 	return nil
 }

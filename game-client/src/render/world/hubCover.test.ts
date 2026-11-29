@@ -14,10 +14,12 @@ import {
   bodyHiddenBehind,
   bulkOf,
   devGateGround,
+  HUB_TRIAL_GATE,
   hiddenBehind,
   ridgeAllowance,
   bellTowerBulk,
   type Bulk,
+  type DevGate,
 } from "./hubCover";
 import { HUB_GRAVEYARD, HUB_GRAVEYARD_WALL } from "./hubGraveyard";
 import { townHouseLook, type RoofSet } from "./hubInteriors";
@@ -358,6 +360,27 @@ describe("the dev test room's gate stays in sight (FS-R4MYX T3)", () => {
     expect(Math.min(...GROUND.map(column)) - 2 * bodyHalf).toBeGreaterThan(towerEast);
     expect(hiddenBy([{ name: "a tower of any height", bulk: bellTowerBulk(TOWER_FOOT, 100_000) }])).toEqual([]);
     expect(height).toBe(width);
+  });
+});
+
+describe("the room trial's gate stays in sight (FS-JKGJF §A R2)", () => {
+  const GROUND = devGateGround(10, HUB_TRIAL_GATE);
+  const hiddenAt = (gate: DevGate) =>
+    devGateGround(10, gate).filter((p) => bodyBehind(p).length > 0);
+
+  it("is the gate at (400, 720) with GateRange, its arrival at (400, 620) and a walk a player wide (dev_room_trial.go)", () => {
+    expect(HUB_TRIAL_GATE).toEqual({ at: { x: 400, y: 720 }, range: 80, arrival: { x: 400, y: 620 }, walkHalf: 20 });
+    expect(GROUND).toContainEqual(HUB_TRIAL_GATE.at);
+    expect(GROUND).toContainEqual(HUB_TRIAL_GATE.arrival);
+  });
+
+  it("hides no point of the gate's ground, each as a body, behind any town building or the bell tower", () => {
+    expect(hiddenAt(HUB_TRIAL_GATE)).toEqual([]);
+  });
+
+  it("reports its first spot, (160, 1080) to (300, 1080), hidden under the chapel's roof: the check can fail", () => {
+    const first = { ...HUB_TRIAL_GATE, at: { x: 160, y: 1080 }, arrival: { x: 300, y: 1080 } };
+    expect(hiddenAt(first).length).toBeGreaterThan(0);
   });
 });
 

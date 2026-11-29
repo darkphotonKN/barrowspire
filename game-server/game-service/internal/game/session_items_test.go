@@ -86,7 +86,7 @@ func lootTemplates(withConsumables bool) *pb.ListItemTemplatesResponse {
 		{Id: uuid.NewString(), ItemName: "Bone Helm", Rarity: templateRarity, ItemType: "armor", DefenseRating: 1, MagicResistance: 3, ArmorSlot: "head"},
 	}
 	if withConsumables {
-		items = append(items, &pb.ItemTemplate{Id: uuid.NewString(), ItemName: "Lesser Heal Potion", Rarity: templateRarity, ItemType: "consumable", HealingAmount: 10})
+		items = append(items, &pb.ItemTemplate{Id: uuid.NewString(), ItemName: "Lesser Heal Potion", Rarity: templateRarity, ItemType: "consumable", HealingAmount: 10, HealPercent: 10})
 	}
 	return &pb.ListItemTemplatesResponse{Items: items}
 }
@@ -120,6 +120,48 @@ func itemsByID(s *Session, ids []uuid.UUID) []*components.ItemComponent {
 		out = append(out, c.(*components.ItemComponent))
 	}
 	return out
+}
+
+// gearByID is the items bucket's items among ids: every item but a potion, which
+// rolls in its own bucket by its own rules (FS-KX24C §A R5).
+func gearByID(s *Session, ids []uuid.UUID) []*components.ItemComponent {
+	var out []*components.ItemComponent
+	for _, item := range itemsByID(s, ids) {
+		if item.ItemType != types.ItemTypeConsumable {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// requirePotionBucketOnly fails unless every consumable among a container
+// roll's ids is its potion bucket's: at most one, and the last id. The items
+// bucket never makes a consumable (FS-KX24C §A R4) and the potion bucket rolls
+// after it (R10).
+func requirePotionBucketOnly(t *testing.T, s *Session, ids []uuid.UUID) {
+	t.Helper()
+	for i, id := range ids {
+		e, ok := s.EntityManager.GetEntity(id)
+		require.True(t, ok, "a rolled id is in the world")
+		c, _ := e.GetComponent(ecs.ComponentTypeItem)
+		if c.(*components.ItemComponent).ItemType == types.ItemTypeConsumable {
+			require.Equal(t, len(ids)-1, i, "a consumable ahead of the potion bucket: the items bucket made it")
+		}
+	}
+}
+
+// withoutPotionChance turns kind's potion bucket off for the test.
+func withoutPotionChance(t *testing.T, kind components.ContainerKind) {
+	t.Helper()
+	row, ok := ContainerRolls[kind]
+	require.True(t, ok, "kind has a row")
+	was := row.PotionChance
+	row.PotionChance = 0
+	ContainerRolls[kind] = row
+	t.Cleanup(func() {
+		row.PotionChance = was
+		ContainerRolls[kind] = row
+	})
 }
 
 func TestInitializeItems_FilesEachTypeIntoItsOwnPool(t *testing.T) {
@@ -162,14 +204,16 @@ func TestDropLoot_EmptyPool_SkipsWithoutPanic(t *testing.T) {
 	})
 }
 
+// A chest never drops more than 2 items. FS-KX24C §A R3.
 func TestGenerateItems_DropsTheDecidedTotal(t *testing.T) {
 	s := lootSession(t, lootTemplates(true), pbRarities(), nil)
 
 	for range 200 {
-		ids, err := s.generateItems(components.ContainerKindChest)
+		plunder, err := s.generateItems(components.ContainerKindChest)
+		ids := plunder.Items
 		require.NoError(t, err)
-		assert.GreaterOrEqual(t, len(ids), 2)
-		assert.LessOrEqual(t, len(ids), 4)
+		assert.LessOrEqual(t, len(gearByID(s, ids)), 2, "the potion rolls in its own bucket")
+		requirePotionBucketOnly(t, s, ids)
 	}
 }
 
@@ -179,7 +223,8 @@ func TestGenerateItems_MissingType_StillDropsTheOthers(t *testing.T) {
 	dropped := 0
 	require.NotPanics(t, func() {
 		for range 200 {
-			ids, err := s.generateItems(components.ContainerKindChest)
+			plunder, err := s.generateItems(components.ContainerKindChest)
+			ids := plunder.Items
 			require.NoError(t, err)
 			for _, item := range itemsByID(s, ids) {
 				assert.NotEqual(t, types.ItemTypeConsumable, item.ItemType)
@@ -208,7 +253,8 @@ func TestGenerateItems_RaritiesUnavailable_DropsUnscaledBaseItems(t *testing.T) 
 			}
 
 			for range 50 {
-				ids, err := s.generateItems(components.ContainerKindChest)
+				plunder, err := s.generateItems(components.ContainerKindChest)
+				ids := plunder.Items
 				require.NoError(t, err)
 				for _, item := range itemsByID(s, ids) {
 					b, ok := base[item.Name]
@@ -227,24 +273,30 @@ func TestGenerateItems_RaritiesUnavailable_DropsUnscaledBaseItems(t *testing.T) 
 
 // Items rolled in the run carry their derived required level: at item level 1
 // only tier I affixes roll, so gear keeps its template's requirement, and a
-// consumable always requires 1. FS-BDA7X §Requirements 30, FS-4R9M9 §Requirements 15, 23.
+// consumable always requires 1. A chest rolls gear only (FS-KX24C §A R4), so
+// the consumable is dropped as one. FS-BDA7X §Requirements 30, FS-4R9M9 §Requirements 15, 23.
 func TestGenerateItems_RolledLoot_CarriesItsDerivedRequiredLevel(t *testing.T) {
 	templates := &pb.ListItemTemplatesResponse{Items: []*pb.ItemTemplate{
 		{Id: uuid.NewString(), ItemName: "Longsword", Rarity: templateRarity, ItemType: "weapon", AttackPower: 6, WeaponType: "sword", RequiredLevel: 7},
 		{Id: uuid.NewString(), ItemName: "Bone Helm", Rarity: templateRarity, ItemType: "armor", DefenseRating: 1, ArmorSlot: "head", RequiredLevel: 4},
-		{Id: uuid.NewString(), ItemName: "Lesser Heal Potion", Rarity: templateRarity, ItemType: "consumable", HealingAmount: 10, RequiredLevel: 2},
+		{Id: uuid.NewString(), ItemName: "Lesser Heal Potion", Rarity: templateRarity, ItemType: "consumable", HealingAmount: 10, HealPercent: 10, RequiredLevel: 2},
 	}}
 	want := map[types.ItemType]int{types.ItemTypeWeapon: 7, types.ItemTypeArmor: 4, types.ItemTypeConsumable: 1}
 	s := lootSession(t, templates, pbRarities(), nil)
 
 	seen := map[types.ItemType]bool{}
 	for range 100 {
-		ids, err := s.generateItems(components.ContainerKindChest)
+		plunder, err := s.generateItems(components.ContainerKindChest)
+		ids := plunder.Items
 		require.NoError(t, err)
 		for _, item := range itemsByID(s, ids) {
 			assert.Equal(t, want[item.ItemType], item.RequiredLevel, item.Name)
 			seen[item.ItemType] = true
 		}
+	}
+	for _, item := range itemsByID(s, s.dropLoot(types.ItemTypeConsumable, s.itemPool.Consumables, 1, s.chestDrop())) {
+		assert.Equal(t, want[item.ItemType], item.RequiredLevel, item.Name)
+		seen[item.ItemType] = true
 	}
 	assert.Len(t, seen, 3, "every item type dropped at least once")
 }

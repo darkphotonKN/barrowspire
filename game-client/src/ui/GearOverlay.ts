@@ -8,7 +8,13 @@
  * and inventory apart). Opened at the hub's stash chest (`openStash`), the left panel shows the
  * account's stash beside the inventory until the inventory closes (FS-VPD8Y §F R35–37; the
  * character panel closes as it opens), and the same gestures move a bag item to the stash and a
- * stash item to the bag (R38).
+ * stash item to the bag (R38). Opened from the Smith's card (`openForge`), the left panel is the
+ * forge, the enchanting panel, in the same way: the anvil, one empty item well with its line, and
+ * an Enchant action drawn disabled with the line under it, until the inventory closes (FS-3R0CV §B
+ * R4–R9, R16). There the bag's gesture wears nothing: it lays a bag item on the anvil, asked first
+ * (`mayLay`), the item keeping its bag cell drawn faint, and takes it back from the anvil or that
+ * cell; a load that no longer holds it free empties the anvil (§C R10–R15, §D R19). Nothing of the
+ * anvil is handed on: laying sends nothing (R13).
  *
  * It is the {@link HudPanel} `EquipmentHud` drives in a run and a field world, and `HubGear`
  * drives from REST in the hub (§E), so the sends, the pending pickups and the full-bag
@@ -31,7 +37,9 @@
  *
  * Under the bag sits the purse line (FS-7TGZ3): the coins icon and the account's total gold, its
  * split in a tip on hover. It is a {@link PurseShelf}: the world's `PurseReader` hands it what the
- * wallet says, and it shows "—" until then. It takes no press and no `E`.
+ * wallet says, and it shows "—" until then. It takes no press and no `E`. Beside the total, in the
+ * row's right half, sit the banked diamonds and fulgurite, each after its code-built icon
+ * (FS-T60CR §F R29–30), from the same read and "—" until then; the split's tip is the total's alone.
  *
  * Game palette world panels (design-guideline "UI Chrome") in the party panel's frame, the one
  * drawing every world panel wears (`drawPanelFrame`, FS-HRH2J § Change C16), vellum text; rarity colour is the rarity edge and, on Runed and Fabled, the still
@@ -52,6 +60,8 @@ import {
 import { itemView, type ItemView } from "@/items/itemView";
 import { artSprite } from "@/render/art/phaser";
 import { iconSheet } from "@/render/art/itemIcons";
+import { iconLook, wearLook } from "@/render/art/potionLooks";
+import { drawCurrencyIcon, type CurrencyKind } from "@/render/art/currencyIcons";
 import type { ArtLibrary } from "@/render/art/library";
 import { PASS_THROUGH, type UiActWrapper } from "@/audio/uiSounds";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
@@ -79,6 +89,7 @@ import {
   type ItemLocation,
 } from "./stash";
 import {
+  forgePanelLayout,
   GEAR_SLOTS,
   gearPanelLayout,
   inRect,
@@ -95,16 +106,32 @@ import {
   type OverlayLayout,
   type Rect,
   type RowWindow,
+  type ForgePanelLayout,
   type StashPanelLayout,
   type TipAvoid,
 } from "./gearOverlayLayout";
 import { viewport } from "@/render/viewport";
 import { isLinkPress, linkModifiersHeld } from "./linkPress";
-import { PURSE_UNKNOWN, type PurseShelf, type PurseView } from "./purse";
+import {
+  PURSE_UNKNOWN,
+  type GemsView,
+  type PurseShelf,
+  type PurseView,
+} from "./purse";
 import { buildPurseTip, type PurseTip } from "./purseTip";
 import { drinksFromBag } from "./potions";
 import { drawPanelFrame, drawPanelTitle, lightClose } from "./panelFrame";
 import { uiGround } from "./uiGround";
+import { drawHudButton } from "./PartyPanel";
+import {
+  ANVIL_EMPTY_LINE,
+  ENCHANT_LABEL,
+  FORGE_COLD_LINE,
+  FORGE_HINT,
+  FORGE_TITLE,
+  anvilAfterPress,
+  keepLaid,
+} from "./forge";
 
 /**
  * Above the HUD (1000), the party frames (999) and the container view (1100, made before it), below
@@ -169,13 +196,15 @@ interface StatsRow {
   ) => void;
 }
 
-/** What the pointer is over: a gear slot, a bag position, or a stash position. */
+/** What the pointer is over: a gear slot, a bag position, a stash position, or the forge's anvil. */
 type Hovered =
   | { kind: "slot"; slot: EquipmentSlot }
-  | { kind: "bag" | "stash"; index: number };
+  | { kind: "bag" | "stash"; index: number }
+  | { kind: "anvil" };
 
 function hoverKey(at: Hovered | undefined): string {
   if (!at) return "";
+  if (at.kind === "anvil") return "anvil";
   return at.kind === "slot" ? `slot:${at.slot}` : `${at.kind}:${at.index}`;
 }
 
@@ -190,6 +219,9 @@ function compareSlots(item: ItemState): EquipmentSlot[] {
 
 /** The gap between the coins icon and the amount. */
 const PURSE_ICON_GAP = 6;
+/** The gap between a gem's icon and its count, and between the diamond's count and fulgurite. */
+const GEM_ICON_GAP = 4;
+const GEM_GAP = 10;
 
 /** Which panel: the inventory on the right, the character panel (or the stash) on the left. */
 type Side = "left" | "right";
@@ -218,6 +250,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
   mayMove?: (item: ItemState, to: ItemLocation) => boolean;
   /** A stash-mode move, drawn at once to the end of `to` (R38, R41). */
   onMove?: (item: ItemState, to: ItemLocation) => void;
+  /**
+   * Asked before a bag item is laid on the anvil in forge mode; false leaves the anvil as it was
+   * (FS-3R0CV R12). A lay itself is handed to nobody: it sends nothing (R13).
+   */
+  mayLay?: (item: ItemState) => boolean;
   /** A link press on an item in the bag, a worn slot or the stash (FS-KBA4Q R1, R2): it changes nothing here. */
   onLink?: (item: ItemState) => void;
   /**
@@ -251,10 +288,21 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private stash?: ItemState[];
   /** The stash grid's first shown row, when its rows do not all fit (R36). */
   private stashScroll = 0;
+  /**
+   * The overlay is open in forge mode, the left panel the Smith's forge (FS-3R0CV R4); closing ends
+   * the mode (R16).
+   */
+  private forge = false;
+  /**
+   * The id of the bag item laid on the anvil in forge mode, the item itself staying in the bag
+   * (FS-3R0CV R13); emptied on closing (R16).
+   */
+  private laid?: string;
 
   private layout?: OverlayLayout;
   private gear?: GearPanelLayout;
   private stashGrid?: StashPanelLayout;
+  private forgeGrid?: ForgePanelLayout;
   /** The panels' frames and fixed words, rebuilt only on open and resize. */
   private frame?: Phaser.GameObjects.Container;
   /** Each open panel's ×, rebuilt with the frame. */
@@ -283,6 +331,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private comparing = false;
   /** What the purse line shows: the dash until the wallet has answered (FS-7TGZ3 R10). */
   private purse: PurseView = { amount: PURSE_UNKNOWN };
+  /** The banked gems beside it: the dashes until the wallet has answered (FS-T60CR R29). */
+  private gems: GemsView = { diamonds: PURSE_UNKNOWN, fulgurite: PURSE_UNKNOWN };
   /** The purse's tip, while the pointer is over the line (FS-7TGZ3 R5–6). */
   private purseTip?: PurseTip;
 
@@ -319,13 +369,13 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.present(was);
   }
 
-  /** `C`: the character panel opens or closes; refused while the stash holds the left side (C9). */
+  /** `C`: the character panel opens or closes; refused while the stash or the forge holds the left side (C9). */
   toggleCharacter(): void {
     if (this.characterOpen) {
       this.close("left");
       return;
     }
-    if (this.stash) return;
+    if (this.fixtureOpen()) return;
     const was = this.visible;
     this.characterOpen = true;
     this.present(was);
@@ -347,6 +397,25 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.present(was);
   }
 
+  /**
+   * Opens the overlay in forge mode, the left panel the Smith's forge beside the inventory (FS-3R0CV
+   * R4), as {@link openStash} opens stash mode: only with the inventory closed, an open character
+   * panel closing, the forge taking its side.
+   */
+  openForge(): void {
+    if (this.inventoryOpen) return;
+    const was = this.visible;
+    this.characterOpen = false;
+    this.forge = true;
+    this.inventoryOpen = true;
+    this.present(was);
+  }
+
+  /** Whether the overlay is open in forge mode. */
+  isForgeOpen(): boolean {
+    return this.visible && this.forge;
+  }
+
   /** Whether the overlay is open in stash mode. */
   isStashOpen(): boolean {
     return this.visible && this.stash !== undefined;
@@ -364,8 +433,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if (!this.visible) return;
     this.inventoryOpen = false;
     this.characterOpen = false;
-    // closing ends stash mode: the next open shows the inventory alone (FS-VPD8Y R37, C9)
+    // closing ends stash mode and forge mode: the next open shows the inventory alone (FS-VPD8Y
+    // R37, C9; FS-3R0CV R16)
     this.stash = undefined;
+    this.forge = false;
+    this.laid = undefined;
     this.scene.input?.off("pointermove", this.onPointerMove, this);
     this.scene.input?.off("pointerdown", this.onPointerDown, this);
     this.scene.input?.off("wheel", this.onWheel, this);
@@ -393,12 +465,12 @@ export class GearOverlay implements HudPanel, PurseShelf {
 
   /**
    * One panel closes, by its key or its × (§ Change C4); the other stays as it was. The last one
-   * open closes the overlay, and so does the inventory in stash mode, the stash going with it
-   * (FS-VPD8Y R37).
+   * open closes the overlay, and so does either panel in stash or forge mode, the fixture going
+   * with it (FS-VPD8Y R37, FS-3R0CV R16).
    */
   private close(side: Side): void {
     const other = side === "right" ? this.characterOpen : this.inventoryOpen;
-    if (!other || this.stash) {
+    if (!other || this.fixtureOpen()) {
       this.hide();
       return;
     }
@@ -451,9 +523,20 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.act();
   }
 
-  /** Whether the left panel is drawn: the character panel, or the stash in stash mode. */
+  /** Whether the left panel is drawn: the character panel, or the stash or the forge in their modes. */
   private leftShown(): boolean {
-    return this.characterOpen || this.stash !== undefined;
+    return this.characterOpen || this.fixtureOpen();
+  }
+
+  /** Whether a town fixture holds the left panel: the stash chest's stash, or the Smith's forge. */
+  private fixtureOpen(): boolean {
+    return this.stash !== undefined || this.forge;
+  }
+
+  /** The left panel's title: the stash's, the forge's, or the character panel's. */
+  private leftTitle(): string {
+    if (this.stash) return "STASH";
+    return this.forge ? FORGE_TITLE : "CHARACTER";
   }
 
   updateInventory(items: ItemState[]): void {
@@ -462,7 +545,12 @@ export class GearOverlay implements HudPanel, PurseShelf {
       items.length === this.inventory.length &&
       items.every((item, i) => item.entity_id === this.inventory[i].entity_id);
     this.inventory = [...items];
-    if (!same && this.visible) this.redraw();
+    // a load keeps the laid item only while it is still in the bag and free (FS-3R0CV R19); its
+    // standing can change with the ids the same, so an emptied anvil redraws on its own
+    const laid = keepLaid(this.laid, this.inventory);
+    const emptied = laid !== this.laid;
+    this.laid = laid;
+    if ((!same || emptied) && this.visible) this.redraw();
   }
 
   updateEquipment(equipped: EquippedItems): void {
@@ -499,6 +587,17 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if (this.visible) this.redraw();
   }
 
+  /** The banked gems the same read carried, kept across closing; drawn at once while open (FS-T60CR R29). */
+  setGems(view: GemsView): void {
+    if (
+      view.diamonds === this.gems.diamonds &&
+      view.fulgurite === this.gems.fulgurite
+    )
+      return;
+    this.gems = { ...view };
+    if (this.visible) this.redraw();
+  }
+
   /** The player's own state, every state; drawn while open (R30). */
   updateCharacter(player: CharacterSource): void {
     this.character = player;
@@ -521,7 +620,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
       parts.push(g, drawPanelTitle(this.scene, frame, title));
       this.closes.push(this.closeMark(side, panelClose(r), glyph));
     };
-    if (this.leftShown()) open("left", this.stash ? "STASH" : "CHARACTER");
+    if (this.leftShown()) open("left", this.leftTitle());
     // the panel, its key and its corner icon name one thing (§ Change C14)
     if (this.inventoryOpen) open("right", "INVENTORY");
     // each open panel's ground, under its ×: a press, a wheel or a move there is the UI scene's, so
@@ -598,6 +697,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if (this.inventoryOpen)
       children.push(...this.inventoryParts(this.layout.right, wells));
     if (this.stash) children.push(...this.stashPanel(this.stash, wells));
+    if (this.forge) children.push(...this.forgePanel(wells));
 
     this.content = this.scene.add.container(0, 0, children);
     this.content.setDepth(GEAR_OVERLAY_DEPTH + 1).setScrollFactor(0);
@@ -676,6 +776,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.hint = hint;
     children.push(hint);
     children.push(...this.purseLine(g.purse));
+    children.push(...this.gemCounts(g.gems, wells));
     return children;
   }
 
@@ -701,6 +802,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.layout = undefined;
     this.gear = undefined;
     this.stashGrid = undefined;
+    this.forgeGrid = undefined;
   }
 
   private label(
@@ -782,14 +884,18 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * the faint icon never hides the mark (FS-GTNP8 R5). The glow and glints go with their icon, so
    * with `content`.
    */
-  private held(r: Rect, item: ItemState): Phaser.GameObjects.GameObject[] {
+  private held(
+    r: Rect,
+    item: ItemState,
+    faint = false,
+  ): Phaser.GameObjects.GameObject[] {
     const view = this.view(item);
     const shine = itemShine(this.scene, this.art, view, {
       x: r.x + r.w / 2,
       y: r.y + r.h / 2,
       side: Math.min(r.w, r.h) * ICON_FILL,
     });
-    const icon = this.icon(r, item);
+    const icon = this.icon(r, item, faint);
     const glints = shine?.bind(icon);
     const out: Phaser.GameObjects.GameObject[] = [
       ...(shine ? [shine.glow] : []),
@@ -810,10 +916,14 @@ export class GearOverlay implements HudPanel, PurseShelf {
   }
 
   /**
-   * The item's baked icon, centred in its well, faint while above the character's level or not
-   * free to move (FS-VPD8Y R40).
+   * The item's baked icon, centred in its well, faint while above the character's level, not free
+   * to move (FS-VPD8Y R40), or `faint`: the laid item's bag cell (FS-3R0CV R13).
    */
-  private icon(r: Rect, item: ItemState): Phaser.GameObjects.Sprite {
+  private icon(
+    r: Rect,
+    item: ItemState,
+    faint = false,
+  ): Phaser.GameObjects.Sprite {
     const sprite = artSprite(
       this.scene,
       this.art,
@@ -824,11 +934,12 @@ export class GearOverlay implements HudPanel, PurseShelf {
     sprite.setOrigin(0.5);
     const size =
       Math.max(sprite.frame?.width ?? 0, sprite.frame?.height ?? 0) || 1;
-    sprite.setScale((Math.min(r.w, r.h) * ICON_FILL) / size);
+    // a sized potion in its tint and scale (FS-P9G8R S18); anything else as baked
+    wearLook(sprite, iconLook(item), (Math.min(r.w, r.h) * ICON_FILL) / size);
     const tooHigh = this.view(item).lines.requirement.tooHigh;
     const alpha = Math.min(
       tooHigh ? TOO_HIGH_ALPHA : 1,
-      freeToMove(item) ? 1 : UNAVAILABLE_ALPHA,
+      freeToMove(item) && !faint ? 1 : UNAVAILABLE_ALPHA,
     );
     if (alpha < 1) sprite.setAlpha(alpha);
     return sprite;
@@ -916,13 +1027,46 @@ export class GearOverlay implements HudPanel, PurseShelf {
     return [coin, amount];
   }
 
-  /** The split beside the pointer while it is over the line and the total is known (R5–7). */
+  /**
+   * Diamonds then fulgurite, each its icon (drawn into the wells' Graphics, so no draw of its own)
+   * and its count in the total's tone, left to right from the row's right half (FS-T60CR R29–30).
+   */
+  private gemCounts(
+    r: Rect,
+    wells: Phaser.GameObjects.Graphics,
+  ): Phaser.GameObjects.GameObject[] {
+    const counts: Phaser.GameObjects.Text[] = [];
+    let x = r.x;
+    const gems: [CurrencyKind, string][] = [
+      ["diamond", this.gems.diamonds],
+      ["fulgurite", this.gems.fulgurite],
+    ];
+    for (const [kind, count] of gems) {
+      drawCurrencyIcon(wells, kind, { x, y: r.y, size: r.h });
+      const at = x + r.h + GEM_ICON_GAP;
+      const text = this.label(
+        at,
+        r.y + r.h / 2,
+        count,
+        palette.hudText,
+        12,
+        1,
+      );
+      text.setOrigin(0, 0.5);
+      counts.push(text);
+      x = at + text.width + GEM_GAP;
+    }
+    return counts;
+  }
+
+  /** The split beside the pointer while it is over the total and the total is known (R5–7). */
   private updatePurseTip(): void {
-    const r = this.gear?.purse;
+    const g = this.gear;
     const over =
-      r !== undefined &&
+      g !== undefined &&
       this.purse.tip !== undefined &&
-      inRect(r, this.pointer.x, this.pointer.y);
+      inRect(g.purse, this.pointer.x, this.pointer.y) &&
+      !inRect(g.gems, this.pointer.x, this.pointer.y);
     if (!over) {
       this.hidePurseTip();
       return;
@@ -979,6 +1123,55 @@ export class GearOverlay implements HudPanel, PurseShelf {
     return out;
   }
 
+  // ── The forge panel ──────────────────────────────────────────────────────
+
+  /**
+   * The left panel in forge mode (FS-3R0CV R6–R8): the anvil, a well drawn as a bag cell's, holding
+   * the laid item as its cell would, and its line under it, the laid item's name in its rarity
+   * colour or the empty anvil's words; then the Enchant button in the world panels' button chrome,
+   * greyed and taking no press, and the line under it. No diamond count and no price.
+   */
+  private forgePanel(
+    wells: Phaser.GameObjects.Graphics,
+  ): Phaser.GameObjects.GameObject[] {
+    if (!this.layout) return [];
+    const f = forgePanelLayout(this.layout.left);
+    this.forgeGrid = f;
+    const laid = this.laidItem();
+    this.well(wells, f.anvil, laid);
+    const held = laid ? this.held(f.anvil, laid) : [];
+    const line = (y: number, words: string, color: number) => {
+      const text = this.label(f.centreX, y, words, color, 12, 1);
+      text.setOrigin(0.5, 0);
+      return text;
+    };
+    // greyed and with no `refused`, the button is never interactive: a press there lands on the
+    // panel's ground and does nothing (R7)
+    const enchant = drawHudButton(this.scene, wells, {
+      rect: { x: f.button.x, y: f.button.y, width: f.button.w, height: f.button.h },
+      label: ENCHANT_LABEL,
+      enabled: false,
+      press: () => {},
+      depth: GEAR_OVERLAY_DEPTH + 1,
+    });
+    const anvilLine = laid
+      ? line(f.anvilLineY, laid.name, rarityEdge(this.view(laid)) ?? palette.hudText)
+      : line(f.anvilLineY, ANVIL_EMPTY_LINE, palette.hudFaint);
+    return [
+      ...held,
+      anvilLine,
+      enchant,
+      line(f.coldLineY, FORGE_COLD_LINE, palette.hudFaint),
+    ];
+  }
+
+  /** The bag item laid on the anvil, if any (FS-3R0CV R13). */
+  private laidItem(): ItemState | undefined {
+    return this.laid === undefined
+      ? undefined
+      : this.inventory.find((i) => i.entity_id === this.laid);
+  }
+
   /**
    * A bag's or the stash's cells with what they hold, the rows past capacity tinted over, a
    * scroll bar when its rows do not all fit, and the status line over it while one is set. The
@@ -993,7 +1186,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
     for (const cell of g.cells) {
       const item = items[cell.index];
       this.well(wells, cell.rect, item, cell.over);
-      if (item) out.push(...this.held(cell.rect, item));
+      // the laid item keeps its bag cell, drawn faint (FS-3R0CV R13)
+      if (item)
+        out.push(
+          ...this.held(cell.rect, item, item.entity_id === this.laid),
+        );
     }
     if (g.visibleRows < g.rows)
       out.push(
@@ -1239,11 +1436,15 @@ export class GearOverlay implements HudPanel, PurseShelf {
     const cell = g.cells.find((c) => inRect(c.rect, x, y));
     if (cell) return { kind: "bag", index: cell.index };
     const stashed = this.stashGrid?.cells.find((c) => inRect(c.rect, x, y));
-    return stashed ? { kind: "stash", index: stashed.index } : undefined;
+    if (stashed) return { kind: "stash", index: stashed.index };
+    return this.forgeGrid && inRect(this.forgeGrid.anvil, x, y)
+      ? { kind: "anvil" }
+      : undefined;
   }
 
   private itemOf(at: Hovered): ItemState | undefined {
     if (at.kind === "slot") return this.equipped[at.slot] ?? undefined;
+    if (at.kind === "anvil") return this.laidItem();
     return at.kind === "bag"
       ? this.inventory[at.index]
       : this.stash?.[at.index];
@@ -1253,6 +1454,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     const g = this.gear;
     if (!g) return undefined;
     if (at.kind === "slot") return g.slots[at.slot];
+    if (at.kind === "anvil") return this.forgeGrid?.anvil;
     const cells = at.kind === "bag" ? g.cells : this.stashGrid?.cells;
     return cells?.find((c) => c.index === at.index)?.rect;
   }
@@ -1305,6 +1507,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
   /**
    * Wear or take off what the pointer is over, or drink an antidote in the bag (FS-9JV5K §F R24). In stash mode nothing is worn: a worn item still
    * comes off to the bag, a bag item moves to the stash and a stash item to the bag (FS-VPD8Y R38).
+   * In forge mode a worn item comes off as well (FS-3R0CV R11) and a bag item is not worn: it is
+   * laid on the anvil, or taken back from there or its faint cell (R10, R14–R15).
    */
   private act(): void {
     if (this.status) return;
@@ -1313,6 +1517,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     const item = this.itemOf(at);
     if (!item) return;
     if (at.kind === "slot") this.unequip(item, at.slot);
+    else if (this.forge) this.pressAnvil(item);
     else if (this.stash) this.move(item, at.kind === "bag" ? "stash" : "bag");
     else if (at.kind === "bag" && this.drinks(item)) this.onDrink?.(item);
     else if (at.kind === "bag") this.equip(item);
@@ -1323,6 +1528,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * pending item like any other, and under a status line too, since a link moves nothing.
    */
   private link(): void {
+    // the anvil links nothing (FS-3R0CV R18): its item is linked from its bag cell
+    if (this.hovered?.kind === "anvil") return;
     const item = this.hovered && this.itemOf(this.hovered);
     if (item) this.onLink?.(item);
   }
@@ -1332,11 +1539,23 @@ export class GearOverlay implements HudPanel, PurseShelf {
     return this.onDrink !== undefined && drinksFromBag(item);
   }
 
-  /** The hint for what is hovered: the stash's, Drink over a bag antidote it drinks, else wear or take off. */
+  /** The hint for what is hovered: the stash's, the forge's, Drink over a bag antidote it drinks, else wear or take off. */
   private hintFor(at: Hovered | undefined): string {
     if (this.stash) return STASH_HINT;
+    if (this.forge) return FORGE_HINT;
     const item = at?.kind === "bag" ? this.itemOf(at) : undefined;
     return item && this.drinks(item) ? DRINK_HINT : GEAR_HINT;
+  }
+
+  /**
+   * A press on a bag item or the anvil in forge mode (FS-3R0CV R14–R15): the laid item is taken
+   * back; any other is laid in its place, unless it may not be (R12). Nothing is sent (R13).
+   */
+  private pressAnvil(item: ItemState): void {
+    const laid = anvilAfterPress(this.laid, item);
+    if (laid !== undefined && this.mayLay && !this.mayLay(item)) return;
+    this.laid = laid;
+    this.redraw();
   }
 
   /** To the end of the other side (FS-VPD8Y R41), unless the move is not allowed (R39). */

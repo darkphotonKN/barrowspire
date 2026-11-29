@@ -241,6 +241,19 @@ export interface PlayerState extends PublicPlayerState {
    * when none was taken. Never on an `other_players` entry.
    */
   contract?: ContractState;
+  /**
+   * The pouch (FS-T60CR §A R2): the run gold and gems this player carries unbanked, on every run state,
+   * zeros present; absent in the hub and the fields, and from an older server. Never on an
+   * `other_players` entry. Mirrors Go types.CurrencyState.
+   */
+  run_currency?: RunCurrencyState;
+}
+
+/** A delver's run currency as its owner is told it, each 0 or more (FS-T60CR §A R1–R2). */
+export interface RunCurrencyState {
+  gold: number;
+  diamonds: number;
+  fulgurite: number;
 }
 
 /**
@@ -262,7 +275,8 @@ export interface TimedOpenState {
   entity_id: UUID;
   /**
    * What the timed interact is for (FS-5FZ4J §I R49): `open` a container, `search` a secret door,
-   * `pray` at the hallowed altar. Absent from a server before FS-5FZ4J, which only opened.
+   * `pray` at the hallowed altar, `force` a locked reliquary (FS-9TR4A §E R35). Absent from a server
+   * before FS-5FZ4J, which only opened.
    */
   target_kind?: TimedTargetKind | (string & {});
   /** Simulation time counted so far, in seconds. */
@@ -271,8 +285,8 @@ export interface TimedOpenState {
   duration: number;
 }
 
-/** What a timed interact does to its target (FS-5FZ4J §I R49). */
-export type TimedTargetKind = "open" | "search" | "pray";
+/** What a timed interact does to its target (FS-5FZ4J §I R49, FS-9TR4A §E R35). */
+export type TimedTargetKind = "open" | "search" | "pray" | "force";
 
 /** What a class resource is (FS-8AY7S req 17): mage mana, warrior/archer stamina, mercenary parry charges. */
 export type ResourceKind = "mana" | "stamina" | "parry_charges";
@@ -376,11 +390,13 @@ export interface AffixState {
  * What a container is (FS-4R9M9 R55, FS-1D6BX R12): a floor's chest, or the sack that may stand
  * where a chest would (a chest in every respect but its look and its roll), or the drop pile a
  * slain monster left, which is always open and stays in state, emptied, once its last item is
- * taken. The wire may carry a kind this client does not know: read it through {@link placedKind}.
+ * taken; or a hidden cache, a loose stone in a room's wall, sent only once detected and opened as a
+ * sack is (FS-0CQS4 §G R39, R40). The wire may carry a kind this client does not know: read it
+ * through {@link placedKind}.
  */
-export type ContainerKind = "chest" | "sack" | "drop_pile";
+export type ContainerKind = "chest" | "sack" | "drop_pile" | "hidden_cache";
 
-const CONTAINER_KINDS: readonly string[] = ["chest", "sack", "drop_pile"] satisfies ContainerKind[];
+const CONTAINER_KINDS: readonly string[] = ["chest", "sack", "drop_pile", "hidden_cache"] satisfies ContainerKind[];
 
 /**
  * The kind a container is drawn and opened as: its own, or a chest's when this client does not
@@ -402,6 +418,8 @@ export interface ContainerState {
   /** A field pile's killer (member id) while its killer-first window is open; absent after it,
    *  and on every run pile and chest (FS-X2F2H §Requirements 35). */
   reserved_for?: UUID;
+  /** Set on a locked reliquary, a chest still locked; absent once it unlocks, and on every other container (FS-9TR4A §E R31). */
+  locked?: boolean;
 }
 
 // Escape door state
@@ -422,6 +440,15 @@ export interface SwitchState {
 
 /** Stairs up to the next floor (FS-F6F88 req 27). Every floor below the top has one. */
 export interface StairsState {
+  entity_id: UUID;
+  position: Position;
+}
+
+/**
+ * The way out at the fallen top boss (FS-R82P4 §D R17): absent until the boss falls, then every
+ * tick. Never folded into `escape_doors`, which keep their lock semantics.
+ */
+export interface WayOutState {
   entity_id: UUID;
   position: Position;
 }
@@ -462,9 +489,10 @@ export interface HallowedAltarState {
 
 /**
  * What the wandering merchant sells (FS-9JV5K §A R3–R4; the Restoring Draught by §Change: The Restoring
- * Draught D2): a ware the client does not know keeps its own name.
+ * Draught D2; the two potion sizes, in the retired `health_potion`'s place, by §Change: Pouch and potion
+ * sizes at the merchant P1, P3): a ware the client does not know keeps its own name.
  */
-export type WareKind = "health_potion" | "antidote" | "restoring_draught" | "tome_of_filth";
+export type WareKind = "greater_health_potion" | "superior_health_potion" | "antidote" | "restoring_draught" | "tome_of_filth";
 
 /**
  * A ware's display data (FS-9JV5K §A R4): its template's name, rarity and the stats the icon resolver
@@ -518,8 +546,22 @@ export interface SealState {
   key_carried?: boolean;
 }
 
-/** What a seal piece is (FS-5FZ4J §I R46). */
-export type SealPieceKind = "lever" | "plate" | "block" | "brazier" | "stair_key" | "bridge_lever" | "mural" | "shrine";
+/**
+ * What a seal piece is (FS-5FZ4J §I R46), a challenge room's (FS-9TR4A §E R32: the reliquary key, the
+ * winch), and a wall clue, a lore piece like the mural and the shrine (FS-0CQS4 §D R19).
+ */
+export type SealPieceKind =
+  | "lever"
+  | "plate"
+  | "block"
+  | "brazier"
+  | "stair_key"
+  | "bridge_lever"
+  | "mural"
+  | "shrine"
+  | "reliquary_key"
+  | "winch"
+  | "wall_clue";
 
 const SEAL_PIECE_KINDS: readonly string[] = [
   "lever",
@@ -530,11 +572,14 @@ const SEAL_PIECE_KINDS: readonly string[] = [
   "bridge_lever",
   "mural",
   "shrine",
+  "reliquary_key",
+  "winch",
+  "wall_clue",
 ] satisfies SealPieceKind[];
 
 /**
  * One seal piece (FS-5FZ4J §I R46): `active` a lever down, a plate held, a brazier lit, a bridge
- * lowered, false for the others; `glyph` on a lever only. A stair key is listed while it lies, a
+ * lowered, a winch's portcullis standing open (FS-9TR4A §E R32), false for the others; `glyph` on a lever only. A stair key and a reliquary key are listed while they lie, a
  * shrine once its hidden room is open. `kind` may be one this client does not know: read it through
  * {@link knownSealPiece}.
  */
@@ -547,14 +592,18 @@ export interface SealPieceState {
   active: boolean;
 }
 
-/** What a barrier is (FS-5FZ4J §I R46). */
-export type BarrierKind = "gate" | "secret_door" | "pit";
+/**
+ * What a barrier is (FS-5FZ4J §I R46): a secret shortcut's passage too (FS-0CQS4 §E R27, R30), and a
+ * challenge vault's portcullis (FS-9TR4A §E R33).
+ */
+export type BarrierKind = "gate" | "secret_door" | "secret_shortcut" | "pit" | "portcullis";
 
-const BARRIER_KINDS: readonly string[] = ["gate", "secret_door", "pit"] satisfies BarrierKind[];
+const BARRIER_KINDS: readonly string[] = ["gate", "secret_door", "secret_shortcut", "pit", "portcullis"] satisfies BarrierKind[];
 
 /**
  * One barrier and the cells it covers (FS-5FZ4J §I R46): a gate and the pits always listed, a
- * secret door only once detected. `open` a gate raised, a pit's lane bridged, a door found open.
+ * secret door or shortcut only once detected. `open` a gate raised, a pit's lane bridged, a door or
+ * shortcut found open.
  */
 export interface BarrierState {
   entity_id: UUID;
@@ -566,6 +615,11 @@ export interface BarrierState {
    * Tracker's Eye: FS-X2CMM §J R49), absent on every other.
    */
   revealed?: boolean;
+  /**
+   * The seconds left of a portcullis's winch window while it runs (FS-9TR4A §E R33); absent otherwise:
+   * on every other barrier, while it holds after its window, and once Heave lifts it for good.
+   */
+  closes_in?: number;
 }
 
 /** What a trap is (FS-5FZ4J §D R27, §I R46), by the server's names. */
@@ -647,9 +701,10 @@ export interface GateState {
   entity_id: UUID;
   /**
    * `hub` is a field's entrance gate, the road back (FS-X2F2H §Requirements 3). `dev_endgame_run`
-   * starts a run, not a field visit (FS-BDRTJ §Change: Endgame test run, R19).
+   * starts a run, not a field visit (FS-BDRTJ §Change: Endgame test run, R19), as does
+   * `dev_room_trial` (FS-JKGJF §A R2).
    */
-  destination: "spire" | "forest" | "meadows" | "dev_test_room" | "dev_endgame_run" | "hub";
+  destination: "spire" | "forest" | "meadows" | "dev_test_room" | "dev_endgame_run" | "dev_room_trial" | "hub";
   position: Position;
   /** World px from `position` within which a player is at the gate. */
   range: number;
@@ -797,6 +852,8 @@ export interface ClientGameState {
   walls?: WallState[];
   containers: ContainerState[];
   escape_doors: EscapeDoorState[]; // Escape doors with lock state
+  /** The top floor's way out once its boss has fallen; absent before, and anywhere else (FS-R82P4 §D R17). */
+  way_out?: WayOutState;
   switches: SwitchState[]; // Switches/buttons for puzzles
   npcs?: NPCState[]; // The hub's residents; absent in a run
   /** The hub's gates (FS-0XMCP §Requirements 6); absent in a run. */
@@ -839,6 +896,8 @@ export interface ClientGameState {
   encounter_keys?: EncounterKeyState[];
   /** Set while the party carries the cage key; absent otherwise (R23). */
   cage_key_carried?: boolean;
+  /** Set while the party carries the floor's reliquary key; absent otherwise (FS-9TR4A §E R34). */
+  reliquary_key_carried?: boolean;
   escaped_count: number; // Number of players who have escaped
 }
 
@@ -935,6 +994,31 @@ export function isFloorMap(data: unknown): data is FloorMap {
     typeof map.width === "number" &&
     typeof map.height === "number" &&
     Array.isArray(map.walls)
+  );
+}
+
+/**
+ * A currency take as one recipient is told it (FS-T60CR §B R11): who took it, this recipient's gold
+ * share (0 allowed, always present), the gem it held (`diamond` or `fulgurite`; absent for none,
+ * and only ever the taker's to keep), and whether the recipient is the taker. Every sharer in the
+ * taker's party on the floor is sent one on the take's tick. Mirrors Go types.CurrencyPlunder.
+ */
+export interface CurrencyPlunder {
+  taker: string;
+  gold: number;
+  gem?: string;
+  yours: boolean;
+}
+
+/** Whether a `currency_plunder` payload is one: a gem, when present, is a string. */
+export function isCurrencyPlunder(data: unknown): data is CurrencyPlunder {
+  const p = data as Partial<CurrencyPlunder> | null;
+  return (
+    !!p &&
+    typeof p.taker === "string" &&
+    typeof p.gold === "number" &&
+    typeof p.yours === "boolean" &&
+    (p.gem === undefined || typeof p.gem === "string")
   );
 }
 

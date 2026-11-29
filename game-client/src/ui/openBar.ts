@@ -51,12 +51,14 @@ export function drawOpenBar(
 
 /**
  * The words over the bar for what the timed interact is for (FS-5FZ4J §I R49, §J R54): a search
- * of a secret door and a prayer at the hallowed altar say so; a container's open carries none, as
- * it never did, and neither does a kind this client does not know.
+ * of a secret door, a prayer at the hallowed altar and the forcing of a locked reliquary (FS-9TR4A
+ * §F R41) say so; a container's open carries none, as it never did, and neither does a kind this
+ * client does not know.
  */
 export function openBarLabel(targetKind: string | undefined): string | null {
   if (targetKind === "search") return "Searching…";
   if (targetKind === "pray") return "Praying…";
+  if (targetKind === "force") return "Forcing…";
   return null;
 }
 

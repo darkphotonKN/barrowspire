@@ -24,7 +24,10 @@ import {
   gateEdges,
   gatesInThisBuild,
   signpostOf,
+  devRunOf,
+  DEV_RUN_ACTION_LIST,
   type DevDestination,
+  type DevRunAction,
   type FieldDestination,
 } from "./hubGates";
 import { BARROW_HEX } from "@/utils/theme";
@@ -67,6 +70,7 @@ import { ensurePointerLook } from "@/render/cursors";
 import { EffectsRuntime } from "@/render/effects/runtime";
 import { ChimneySmoke } from "@/render/effects/smoke";
 import { townLines, type TownLines } from "./townLines";
+import { FORGE_OFFER } from "@/ui/forge";
 import {
   MARKER_DEPTH,
   NPC_NAME_PX,
@@ -486,23 +490,36 @@ export const ELDER_TALE = [
  * One passage of a telling, the Elder's way: *Go on* turns to the next, *Farewell* ends it, and
  * the last offers only *Farewell*. No memory: every telling starts at the first passage. The
  * Elder and the town folk (FS-B0H2D R27) tell theirs alike; none of them offers the queue, queued
- * or not; the Spire's door does that.
+ * or not; the Spire's door does that. A teller with an offer (`TOWN_OFFERS`) makes it first on
+ * every passage, so E and Enter pick it and *Go on* turns the page by its press (FS-3R0CV R1, R3).
  */
-function telling(lines: TownLines, passage = 0): Dialogue {
+function telling(lines: TownLines, passage = 0, offer?: DialogueChoice): Dialogue {
   const { role, passages } = lines;
   const farewell: DialogueChoice = { id: "farewell", label: "Farewell", register: "cancel" };
   const last = passage >= passages.length - 1;
+  const ends: DialogueChoice[] = last
+    ? [farewell]
+    : [
+        { id: "on", label: "Go on", register: "actionable", next: () => telling(lines, passage + 1, offer) },
+        farewell,
+      ];
   return {
     role,
     line: passages[Math.min(passage, passages.length - 1)],
-    choices: last
-      ? [farewell]
-      : [
-          { id: "on", label: "Go on", register: "actionable", next: () => telling(lines, passage + 1) },
-          farewell,
-        ],
+    choices: offer ? [offer, ...ends] : ends,
   };
 }
+
+/**
+ * What a fixed resident offers beside their telling, keyed by the exact name the server gives them,
+ * as their lines are (`TOWN_LINES`): nothing is added to `NPCState` (FS-3R0CV R2). A resident with
+ * no entry keeps their card as it was. Adding an offer is adding to this table.
+ */
+const TOWN_OFFERS: Readonly<Record<string, DialogueChoice>> = {
+  // the Smith's forge, the gear overlay's forge mode (FS-3R0CV R1, R4); its pick's sound is the
+  // press's one sound (R3)
+  Smith: { id: "forge", label: FORGE_OFFER, register: "actionable", act: (scene) => scene.openForge() },
+};
 
 /**
  * What each function NPC says and offers, from the hub's state as they are spoken to.
@@ -666,8 +683,11 @@ export class HubScene extends Phaser.Scene {
   onFieldGate: (destination: FieldDestination) => void = (destination) => this.enterField(destination);
   /** An enter_field has been sent and its reply has not come (FS-X2F2H §Requirements 11, 57). */
   private enteringField = false;
-  /** A start_dev_endgame_run has been sent and its reply has not come (FS-BDRTJ R21). */
-  private endgamePending = false;
+  /**
+   * The dev runs asked for whose reply has not come: start_dev_endgame_run (FS-BDRTJ R21),
+   * start_dev_room_trial (FS-JKGJF §A R4).
+   */
+  private devRunsPending = new Set<DevRunAction>();
   /** 1, 2, 3: the UI scene's menu's while it is open and its dialogue card's while one is shown; read and dropped here then. */
   private choiceKeys: Phaser.Input.Keyboard.Key[] = [];
   private confirmKey?: Phaser.Input.Keyboard.Key;
@@ -1030,6 +1050,11 @@ export class HubScene extends Phaser.Scene {
     return !!this.ui.ui.stash;
   }
 
+  /** Whether the gear overlay is open in forge mode, as the UI scene's gear reports it (FS-3R0CV R17). */
+  private get forgeOpen(): boolean {
+    return !!this.ui.ui.forge;
+  }
+
   /** The town's music rises as the hub is entered; release() tells it the hub was left (FS-28DDG R2). */
   private enterMusic(): void {
     this.music ??= townMusic((track) => sceneMusicStage(this, track), browserMusicStore);
@@ -1178,14 +1203,16 @@ export class HubScene extends Phaser.Scene {
       this.enteringField = false;
       this.notice(fieldRefusalCopy(ActionType.EnterField, info.reason));
     });
-    // The endgame test run refused in start_solo's words (FS-BDRTJ R21, R22): said in passing, as a
-    // refused field entry is, and the next step into the gate asks again. Success needs no
-    // listener: world_entered switches the scene, as it does for start_solo.
-    socketManager.onError(ActionType.StartDevEndgameRun, (info) => {
-      if (!this.endgamePending) return;
-      this.endgamePending = false;
-      this.notice(spireRefusalCopy(info.reason, info.message, "The way is shut for now. Ask again."));
-    });
+    // A dev run (the endgame test run, the room trial) refused in start_solo's words (FS-BDRTJ
+    // R21, R22; FS-JKGJF §A R5, R7): said in passing, as a refused field entry is, and the next
+    // step into the gate asks again. Success needs no listener: world_entered switches the scene,
+    // as it does for start_solo.
+    for (const action of DEV_RUN_ACTION_LIST) {
+      socketManager.onError(action, (info) => {
+        if (!this.devRunsPending.delete(action)) return;
+        this.notice(spireRefusalCopy(info.reason, info.message, "The way is shut for now. Ask again."));
+      });
+    }
     // A party_enter is answered by the ready check opening (I-BJNYC-5 draws it), by the run's
     // world_entered switching the scene, or by a refusal: the choice comes back on any of them.
     // A refusal is also said by the open door in its own words (FS-BJNYC R21, R22); the chat's line
@@ -1228,7 +1255,7 @@ export class HubScene extends Phaser.Scene {
       socketManager.off("world_left");
       socketManager.offError(ActionType.LeaveHub);
       socketManager.offError(ActionType.EnterField);
-      socketManager.offError(ActionType.StartDevEndgameRun);
+      for (const action of DEV_RUN_ACTION_LIST) socketManager.offError(action);
     };
   }
 
@@ -1283,7 +1310,7 @@ export class HubScene extends Phaser.Scene {
     this.queuePending = false;
     this.leavingHub = false;
     this.enteringField = false;
-    this.endgamePending = false;
+    this.devRunsPending.clear();
     this.roofs = [];
     // the display list destroyed its buildings and Graphics; the next visit makes its own
     this.view?.destroy();
@@ -2098,10 +2125,10 @@ export class HubScene extends Phaser.Scene {
 
   /**
    * Sends velocity only when it changes, rather than every frame, and always on a visit's first
-   * frame, a stop included ({@link lastSent}). While the menu, the letter panel, an NPC's card or the
-   * stash is open the keys are theirs (FS-G4VMQ §Requirements 5, FS-1GZGD R40, FS-TQZ5J § Change: A
-   * conversation holds the player still, R141, FS-VPD8Y § Change: Opening the stash holds the player
-   * still, R45): they read as released, so a stride any of them interrupted is stopped once (the
+   * frame, a stop included ({@link lastSent}). While the menu, the letter panel, an NPC's card, the
+   * stash or the forge is open the keys are theirs (FS-G4VMQ §Requirements 5, FS-1GZGD R40, FS-TQZ5J
+   * § Change: A conversation holds the player still, R141, FS-VPD8Y § Change: Opening the stash holds
+   * the player still, R45, FS-3R0CV R17): they read as released, so a stride any of them interrupted is stopped once (the
    * server holds the last velocity) and nothing more is sent until it closes, the keys held then
    * walking on at once (FS-TQZ5J R142, R147; FS-VPD8Y R47, R49). The Spire door's panel holds
    * nothing: it opens on walking into the gate and closes on walking out (FS-TQZ5J R143), and the
@@ -2111,7 +2138,7 @@ export class HubScene extends Phaser.Scene {
     if (!this.cursors || !this.wasd) return;
 
     const talking = !!this.dialogue && !this.doorOpen;
-    const owned = this.menuOpen || !!this.mailbox?.isOpen() || talking || this.stashOpen;
+    const owned = this.menuOpen || !!this.mailbox?.isOpen() || talking || this.stashOpen || this.forgeOpen;
     const held = (k: Phaser.Input.Keyboard.Key) => !owned && k.isDown;
     const left = held(this.cursors.left) || held(this.wasd.left);
     const right = held(this.cursors.right) || held(this.wasd.right);
@@ -2268,7 +2295,8 @@ export class HubScene extends Phaser.Scene {
    * stands in it and raises {@link onFieldGate} once on stepping in, and that is all: no dialogue
    * and no message, so the movement clamp keeps the player at the edge.
    *
-   * The endgame test run's gate (FS-BDRTJ R21) is no field gate: stepping in starts the run.
+   * The endgame test run's gate (FS-BDRTJ R21) and the room trial's (FS-JKGJF §A R4) are no field
+   * gates: stepping in starts the run.
    */
   private followGates(pos: Position, gates: readonly GateState[]): void {
     const now = gateAt(pos, gates);
@@ -2285,7 +2313,8 @@ export class HubScene extends Phaser.Scene {
       if (field !== "dev_test_room") this.showFieldSign(entered, field);
       this.onFieldGate(field);
     }
-    if (entered?.destination === "dev_endgame_run") this.startDevEndgameRun();
+    const run = devRunOf(entered);
+    if (run) this.startDevRun(run);
   }
 
   /** Each dev gate's plain label, at its gate for as long as the state has it (FS-BDRTJ R5, R20). */
@@ -2309,14 +2338,15 @@ export class HubScene extends Phaser.Scene {
   }
 
   /**
-   * Into the endgame test run (FS-BDRTJ R21): one start_dev_endgame_run, and nothing more until
-   * the server has answered it, by world_entered or a refusal, as start_solo is. Not while the Esc
-   * menu or a dialogue is up, as a field gate's walk-in is not; that step is spent.
+   * Into a dev run, the endgame test run (FS-BDRTJ R21) or the room trial (FS-JKGJF §A R4): its one
+   * message, and nothing more until the server has answered it, by world_entered or a refusal, as
+   * start_solo is. Not while the Esc menu or a dialogue is up, as a field gate's walk-in is not;
+   * that step is spent.
    */
-  private startDevEndgameRun(): void {
-    if (this.menuOpen || this.dialogue || this.endgamePending) return;
-    this.endgamePending = true;
-    socketManager.sendMessage(ActionType.StartDevEndgameRun, {});
+  private startDevRun(action: DevRunAction): void {
+    if (this.menuOpen || this.dialogue || this.devRunsPending.has(action)) return;
+    this.devRunsPending.add(action);
+    socketManager.sendMessage(action, {});
   }
 
   private gateName(x: number, y: number, words: string): Phaser.GameObjects.Text {
@@ -3036,7 +3066,7 @@ export class HubScene extends Phaser.Scene {
     const lines = townLines(npc.name);
     const dialogue =
       NPC_DIALOGUE[npc.function]?.(this.hubState()) ??
-      (lines ? telling(lines) : residentLine(npc));
+      (lines ? telling(lines, 0, TOWN_OFFERS[npc.name]) : residentLine(npc));
     this.showDialogue({ name: npc.name, entityId: npc.entity_id }, dialogue);
     // the player's E opened it (FS-WDM0X § Change M11)
     this.ui.play("dialog_open");
@@ -3190,6 +3220,14 @@ export class HubScene extends Phaser.Scene {
     if (this.enterPending) return;
     this.enterPending = true;
     socketManager.sendMessage(ActionType.PartyEnter, {});
+  }
+
+  /**
+   * The Smith's forge, picked on his card (FS-3R0CV R1, R4): the UI scene's gear opens in forge mode,
+   * inside the pick's act, so the pick's sound is the press's one (R3). Nothing is sent.
+   */
+  openForge(): void {
+    this.ui.act(() => this.ui.gear({ kind: "openForge" }));
   }
 
   /** Something answered the party_enter: the choice comes back (FS-BJNYC R21). */

@@ -28,6 +28,8 @@ type AccountRow struct {
 	ID        uuid.UUID `db:"id"`
 	MemberID  uuid.UUID `db:"member_id"`
 	Gold      int       `db:"gold"`
+	Diamonds  int       `db:"diamonds"`
+	Fulgurite int       `db:"fulgurite"`
 	Version   int       `db:"version"`
 	CreatedAt time.Time `db:"created_at"`
 	UpdatedAt time.Time `db:"updated_at"`
@@ -60,6 +62,8 @@ func (r *AccountRepository) FindByID(ctx context.Context, id uuid.UUID) (*accoun
 		id,
 		member_id,
 		gold,
+		diamonds,
+		fulgurite,
 		version,
 		created_at,
 		updated_at
@@ -123,6 +127,8 @@ func (r *AccountRepository) FindByID(ctx context.Context, id uuid.UUID) (*accoun
 		ID:        acc.ID,
 		MemberID:  acc.MemberID,
 		Gold:      acc.Gold,
+		Diamonds:  acc.Diamonds,
+		Fulgurite: acc.Fulgurite,
 		Version:   acc.Version,
 		Holds:     reconstitutedHolds,
 		CreatedAt: acc.CreatedAt,
@@ -191,6 +197,8 @@ func (r *AccountRepository) FindByMemberIDTx(ctx context.Context, tx *sqlx.Tx, m
 		id,
 		member_id,
 		gold,
+		diamonds,
+		fulgurite,
 		version,
 		created_at,
 		updated_at
@@ -246,6 +254,8 @@ func (r *AccountRepository) FindByMemberIDTx(ctx context.Context, tx *sqlx.Tx, m
 		ID:        acc.ID,
 		MemberID:  acc.MemberID,
 		Gold:      acc.Gold,
+		Diamonds:  acc.Diamonds,
+		Fulgurite: acc.Fulgurite,
 		Version:   acc.Version,
 		Holds:     reconstitutedHolds,
 		CreatedAt: acc.CreatedAt,
@@ -262,8 +272,8 @@ func (r *AccountRepository) FindByMemberIDTx(ctx context.Context, tx *sqlx.Tx, m
 // insertAccountQuery is shared by Insert and InsertTx so the two cannot drift
 // into writing different columns.
 const insertAccountQuery = `
-	INSERT INTO accounts (id, member_id, gold, version, created_at, updated_at)
-	VALUES(:id, :member_id, :gold, :version, :created_at, :updated_at)
+	INSERT INTO accounts (id, member_id, gold, diamonds, fulgurite, version, created_at, updated_at)
+	VALUES(:id, :member_id, :gold, :diamonds, :fulgurite, :version, :created_at, :updated_at)
 	`
 
 func insertArgs(acc *account.Account) map[string]interface{} {
@@ -272,6 +282,8 @@ func insertArgs(acc *account.Account) map[string]interface{} {
 		"id":         snapshot.ID,
 		"member_id":  snapshot.MemberID,
 		"gold":       snapshot.Gold,
+		"diamonds":   snapshot.Diamonds,
+		"fulgurite":  snapshot.Fulgurite,
 		"version":    snapshot.Version,
 		"created_at": snapshot.CreatedAt,
 		"updated_at": snapshot.UpdatedAt,
@@ -338,12 +350,12 @@ func (r *AccountRepository) SaveTx(ctx context.Context, tx *sqlx.Tx, acc *accoun
 
 	accountQuery := `
 	UPDATE accounts
-	SET gold = $1, version = version + 1, updated_at = $2
-	WHERE id = $3 AND version = $4
+	SET gold = $1, diamonds = $2, fulgurite = $3, version = version + 1, updated_at = $4
+	WHERE id = $5 AND version = $6
 	`
 
 	// -- update account --
-	res, err := tx.ExecContext(ctx, accountQuery, after.Gold, after.UpdatedAt, after.ID, changes.expectedVersion)
+	res, err := tx.ExecContext(ctx, accountQuery, after.Gold, after.Diamonds, after.Fulgurite, after.UpdatedAt, after.ID, changes.expectedVersion)
 
 	if err != nil {
 		return commonhelpers.WrapDBErr("account", "save", err)
@@ -414,6 +426,8 @@ func (r *AccountRepository) SaveTx(ctx context.Context, tx *sqlx.Tx, acc *accoun
 type AccountChanges struct {
 	// account changes
 	gold            *int
+	diamonds        *int
+	fulgurite       *int
 	expectedVersion int
 
 	// holds that changed
@@ -424,7 +438,8 @@ type AccountChanges struct {
 }
 
 func (c *AccountChanges) IsEmpty() bool {
-	return c.gold == nil && len(c.holdsUpdated) == 0 && len(c.newHolds) == 0
+	return c.gold == nil && c.diamonds == nil && c.fulgurite == nil &&
+		len(c.holdsUpdated) == 0 && len(c.newHolds) == 0
 }
 
 type holdChanges struct {
@@ -445,6 +460,14 @@ func (r *AccountRepository) diffAccount(before, after *account.AccountSnapshot) 
 	// gold changed, update to new amount's gold
 	if before.Gold != after.Gold {
 		changes.gold = &after.Gold
+	}
+
+	if before.Diamonds != after.Diamonds {
+		changes.diamonds = &after.Diamonds
+	}
+
+	if before.Fulgurite != after.Fulgurite {
+		changes.fulgurite = &after.Fulgurite
 	}
 
 	// --- holds differences ---

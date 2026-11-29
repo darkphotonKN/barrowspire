@@ -175,8 +175,8 @@ func TestCastSkill_FarHand_RefusesTheStairs(t *testing.T) {
 
 // The world's far reach works only the branches Far Hand works (a floor door,
 // a container, a lever or the bridge lever, a trap), whatever the page's own
-// target rule lets through: the stairs, the escape door, a switch, a secret
-// door, a plate and a stone block are refused before any interact runs, so no
+// target rule lets through: the stairs, the escape door, the way out, a switch, a secret
+// door, a secret shortcut (FS-0CQS4 §E R28), a plate and a stone block are refused before any interact runs, so no
 // one climbs, escapes or works them from afar. R50 as reconciled at wave 2.
 func TestReachFar_RefusesEveryBranchButFarHands(t *testing.T) {
 	cases := map[string]func(em *ecs.EntityManager) *ecs.Entity{
@@ -186,11 +186,18 @@ func TestReachFar_RefusesEveryBranchButFarHands(t *testing.T) {
 		"the escape door": func(em *ecs.EntityManager) *ecs.Entity {
 			return CreateEscapeDoorEntity(em, EscapeConfig{X: 500 + 3*cell, Y: 500})
 		},
+		// FS-R82P4 §C R14
+		"the way out": func(em *ecs.EntityManager) *ecs.Entity {
+			return CreateWayOutEntity(em, 500+3*cell, 500)
+		},
 		"a switch": func(em *ecs.EntityManager) *ecs.Entity {
 			return CreateSwitchEntity(em, SwitchConfig{X: 500 + 3*cell, Y: 500, SwitchID: 1})
 		},
 		"a secret door": func(em *ecs.EntityManager) *ecs.Entity {
 			return CreateBarrierEntity(em, BarrierConfig{Kind: components.BarrierSecretDoor, X: 500 + 3*cell, Y: 500, Width: cell, Height: cell})
+		},
+		"a secret shortcut": func(em *ecs.EntityManager) *ecs.Entity {
+			return CreateBarrierEntity(em, BarrierConfig{Kind: components.BarrierSecretShortcut, X: 500 + 3*cell, Y: 500, Width: cell, Height: cell})
 		},
 		"a plate": func(em *ecs.EntityManager) *ecs.Entity {
 			return CreateSealPieceEntity(em, SealPieceConfig{Seal: uuid.New(), Kind: components.SealPiecePlate, X: 500 + 3*cell, Y: 500})
@@ -309,4 +316,78 @@ func TestCastSkill_FarHand_AGuardedChestIsRefusedNothingSpent(t *testing.T) {
 	assert.Contains(t, refusalsTo(sent, mage), RefusalContainerGuarded)
 	assert.Equal(t, mana, currentResource(body), "no mana")
 	assert.Empty(t, bookOf(t, body).Cooldowns, "no cooldown")
+}
+
+// FS-9TR4A §B R19: Far Hand never works a locked reliquary: it is no target
+// at the cast, and the reach refuses it, ErrNoFarHandWork. Once unlocked it
+// is a shut chest like any, and Far Hand starts the mage's timed open on it.
+func TestCastSkill_FarHand_ALockedReliquaryOnlyOnceUnlocked(t *testing.T) {
+	s, _, _ := reliquaryRun(t, 3, 1)
+	chest := theReliquary(t, s)
+	mage, body := farHandMageBy(t, s, chest)
+
+	require.NoError(t, castFarHand(s, mage, chest.ID))
+	assert.Nil(t, bookOf(t, body).Casting, "no target while locked")
+	assert.ErrorIs(t, s.ReachFar(mage, chest), ErrNoFarHandWork)
+
+	containerOf(t, chest).Locked = false
+	throughFarHand(t, s, mage, chest.ID)
+
+	open := timedOpenOf(body)
+	require.NotNil(t, open, "unlocked, Far Hand opens it")
+	assert.Equal(t, chest.ID, open.TargetID)
+	assert.Equal(t, components.TimedTargetOpen, open.TargetKind)
+}
+
+// FS-9TR4A §D R30, Edge States: Far Hand on the dais chest from the apron,
+// beyond an interact's reach, opens it through the mage's timed open; its
+// rolled items then lie in a new drop pile at the mage's feet and the chest
+// stands open and empty. A delver opening it from beside it, on the spur,
+// keeps its items in the chest, and no pile is laid. I-9TR4A-4.
+func TestCastSkill_FarHand_TheDaisChestEmptiesAtTheMagesFeet(t *testing.T) {
+	t.Run("from the apron", func(t *testing.T) {
+		s, _, f, _, chest := daisRun(t, 1)
+		apron := s.dungeon.cellCentre(f.cell(f.wide/2, 0))
+		mage, body := placeDelverAt(t, s, "mage", 5, apron.x, apron.y)
+		clearMonsters(s)
+		tick(s)
+		before := map[uuid.UUID]bool{}
+		for _, p := range allDropPiles(s) {
+			before[p.ID] = true
+		}
+
+		throughFarHand(t, s, mage, chest.ID)
+		require.NotNil(t, timedOpenOf(body), "the cast's end starts the mage's timed open")
+		passSeconds(s, TimedOpenDuration+0.2)
+
+		assert.True(t, openable(t, chest).HasBeenOpened, "opened")
+		assert.True(t, openable(t, chest).IsOpen, "the chest stands open")
+		assert.Empty(t, chestHolds(t, chest), "and empty")
+		var laid []*ecs.Entity
+		for _, p := range allDropPiles(s) {
+			if !before[p.ID] {
+				laid = append(laid, p)
+			}
+		}
+		require.Len(t, laid, 1, "one new pile")
+		pile := laid[0]
+		at := transformOf(t, pile)
+		assert.Equal(t, [2]float64{apron.x, apron.y}, [2]float64{at.X, at.Y}, "at the mage's feet")
+		assert.NotEmpty(t, chestHolds(t, pile), "holding the chest's items")
+	})
+	t.Run("from beside it", func(t *testing.T) {
+		s, ids, f, walk, chest := daisRun(t, 1)
+		delver := delverEntity(t, s, ids[0])
+		path := ledgePath(f, walk)
+		standOn(t, s, delver, path[len(path)-1])
+		besideChest(t, delver, chest)
+		piles := len(allDropPiles(s))
+
+		reach(t, s, ids[0], chest.ID)
+		passSeconds(s, TimedOpenDuration+0.2)
+
+		assert.True(t, openable(t, chest).HasBeenOpened)
+		assert.NotEmpty(t, chestHolds(t, chest), "its items stay in the chest")
+		assert.Len(t, allDropPiles(s), piles, "no pile")
+	})
 }

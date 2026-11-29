@@ -65,6 +65,23 @@ message PlayerItems {
   string character_id = 6;
 }
 
+// FS-T60CR §C R13-R15, ADR-0106: one escaped delver's run currency, banked to
+// their wallet account. Written by game-service in the same outbox transaction
+// as the delver's escape settlement; consumed by wallet-service through its
+// inbox, keyed by event_id. Amounts are what the run currency held at the
+// settlement, after any merchant spend.
+message CurrencyBankedEvent {
+  // Deterministic per (run, member, routing key), as the settlement pair's
+  // ids are (ADR-0040): a settlement written twice leaves one event.
+  string event_id = 1;
+  string session_id = 2;   // the run
+  string member_id = 3;    // whose account is credited
+  string character_id = 4; // whose run it was, for logs only
+  int64 gold = 5;
+  int64 diamonds = 6;
+  int64 fulgurite = 7;
+}
+
 // All equipment slots — mirrors EquipmentComponent in game-service.
 // Each slot holds the full item data (nil when empty).
 message Equipment {

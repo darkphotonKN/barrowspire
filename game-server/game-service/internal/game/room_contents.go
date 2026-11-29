@@ -32,7 +32,7 @@ const (
 	contentMonsters
 	// contentTrap: a trap at least, when the floor's count allows
 	contentTrap
-	// contentContainer: one chest or sack
+	// contentContainer: one sack, never a chest (FS-KX24C §D R17)
 	contentContainer
 )
 
@@ -58,6 +58,16 @@ func (d *dungeonFloor) planContents(depth int) {
 	d.contents = make([]roomContent, len(d.layout.Rooms))
 	for room := range d.layout.Rooms {
 		switch {
+		case d.challengeClaims(room):
+			// a challenge's rooms were ordinary ones: each still draws its
+			// roll, dropped, so every room after it rolls as it would on the
+			// floor without one (FS-9TR4A §A R2-R3); the vault's winch room
+			// is none of them and rolls as any
+			rollRoomContent(rng)
+			d.contents[room] = contentClaimed
+			if d.isChallengeRoom(room) {
+				d.contents[room] = contentRole
+			}
 		case d.isRoleRoom(room):
 			d.contents[room] = contentRole
 		case d.isClaimed(room):
@@ -83,7 +93,8 @@ func rollRoomContent(rng *rand.Rand) roomContent {
 }
 
 // isRoleRoom is whether room holds a role: the start, stairs, switch, escape
-// door, a treasure room, a respite's or a hidden room.
+// door, a treasure room, a respite's, a hidden room or a challenge room
+// (FS-9TR4A §A R3).
 func (d *dungeonFloor) isRoleRoom(room int) bool {
 	roles := d.layout.Roles
 	switch {
@@ -91,15 +102,19 @@ func (d *dungeonFloor) isRoleRoom(room int) bool {
 		return true
 	case roles.HasEscapeDoor() && (room == roles.Switch || room == roles.EscapeDoor):
 		return true
-	case d.isRespite(room):
+	case d.isRespite(room), d.isChallengeRoom(room):
 		return true
 	}
 	return slices.ContainsFunc(d.layout.Hidden, func(h levelgen.BarredRoom) bool { return h.Room == room })
 }
 
-// isClaimed is whether a seal's piece, the encounter or a cage key lying on
-// the ground was planned in room.
+// isClaimed is whether a seal's piece, the encounter, a cage key lying on
+// the ground or a challenge's claimed helper piece, the reliquary's key, was
+// planned in room (FS-9TR4A §A R3). The vault's winch room is not one.
 func (d *dungeonFloor) isClaimed(room int) bool {
+	if d.challengeClaims(room) && !d.isChallengeRoom(room) {
+		return true
+	}
 	if e := d.encounter; e != nil {
 		if e.room == room || (!e.key.onElite && e.key.at != (point{}) && d.roomAt(e.key.at.x, e.key.at.y) == room) {
 			return true

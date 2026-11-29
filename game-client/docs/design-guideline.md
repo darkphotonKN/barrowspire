@@ -889,8 +889,14 @@ Where the bound and the message conflict — an end-of-run heading long enough t
   (cheek plates, pauldrons, a spike); **25 and up** polished masterwork in gold with a garnet set
   in it. Each tier changes the silhouette as well as the finish, so the step reads at 1x. Real,
   worn materials, never toy-bright; no tier glows, because a glow behind an icon is the rarity's.
-  Potions and the other plain items keep one look. (`tools/bake/page/models/gear.js`,
+  Potions and the other plain items keep one icon. (`tools/bake/page/models/gear.js`,
   `gearTier` in `src/render/art/itemIcons.ts`.)
+- **Potion sizes share the one health potion icon.** Lesser, Greater, Superior and Grand are the
+  baked `potion_health` bottle drawn smaller to larger and multiplied by a tint (alpha kept), on
+  the canvas and in the DOM alike: Lesser untinted, then each larger size in its own tint,
+  Greater salmon, Superior violet, Grand gold. No size glows or takes a rarity colour. The looks
+  live in `src/render/art/potionLooks.ts`, the tints in `POTION_TINT` (`src/utils/theme.ts`).
+  *(FS-P9G8R §Change: Potion sizes S18.)*
 - **Item marks in the gear and bag overlay.** A held item's rarity shows as its **rarity edge**,
   a thin bar down the left side of its bag cell or worn slot. A Runed or Fabled item adds the
   **still glow**, a soft additive `fx_glow` in its rarity colour behind the icon (Fabled stronger,

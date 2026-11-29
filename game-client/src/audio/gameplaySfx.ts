@@ -104,7 +104,10 @@ export interface SfxRecipe {
 /** A free iron bar's modes: the inharmonic ratios that make metal ring as metal. */
 const IRON_BAR = [1, 2.76, 5.4, 8.93] as const;
 
-/** The 11 effects' tunables (R10, R11), each starting from R10's character. */
+/** A small hard stone's or glass bead's modes: higher and more spread than iron's, so a gem rings clear. */
+const STONE_BEAD = [1, 2.32, 4.25, 6.63] as const;
+
+/** The 13 effects' tunables (R10, R11), each starting from R10's character; the two gem finds FS-T60CR §F R28's. */
 export const GAMEPLAY_SFX: Record<GameplayEffect, SfxRecipe> = {
   // a dull flesh-and-leather thud: a short low thump under a brief slap of noise
   hit_monster: {
@@ -230,6 +233,31 @@ export const GAMEPLAY_SFX: Record<GameplayEffect, SfxRecipe> = {
       { kind: "strike", at: 0, freq: 1320, modes: [[IRON_BAR[0], 0.32, 1], [IRON_BAR[1], 0.22, 0.7], [IRON_BAR[2], 0.14, 0.45], [IRON_BAR[3], 0.08, 0.3]], tap: 0.0012, tapHz: 10000, gain: 1 },
       { kind: "strike", at: 0, freq: 1475, modes: [[1, 0.26, 1], [2.53, 0.18, 0.6], [4.9, 0.1, 0.35]], tap: 0.0012, tapHz: 10000, gain: 0.6 },
       { kind: "noise", at: 0, low: 2500, high: 9000, attack: 0.0005, decay: 0.04, gain: 0.5 },
+    ],
+  },
+  // a diamond found (FS-T60CR §F R28): a cut stone's small, clear tink, a fainter second ring and a breath of grit
+  diamond_find: {
+    length: 0.4,
+    seed: 1212,
+    trim: 1.0,
+    layers: [
+      { kind: "strike", at: 0, freq: 2600, modes: [[STONE_BEAD[0], 0.22, 1], [STONE_BEAD[1], 0.14, 0.5], [STONE_BEAD[2], 0.08, 0.25]], tap: 0.0008, tapHz: 12000, gain: 1 },
+      { kind: "strike", at: 0.07, freq: 3350, modes: [[STONE_BEAD[0], 0.16, 1], [STONE_BEAD[1], 0.1, 0.4]], tap: 0.0008, tapHz: 12000, gain: 0.4 },
+      { kind: "crackle", at: 0.01, length: 0.12, density: 220, low: 4000, high: 9000, attack: 0.005, decay: 0.1, gain: 0.15 },
+    ],
+  },
+  // fulgurite found: lightning-fused sand, heavier and rarer, a glassy ring over a low knock, rung
+  // twice, with the bolt's static still crackling in it, longer than a diamond's
+  fulgurite_find: {
+    length: 0.6,
+    seed: 1313,
+    trim: 1.0,
+    layers: [
+      { kind: "strike", at: 0, freq: 150, modes: [[1, 0.1, 1], [2.1, 0.06, 0.4]], tap: 0.004, tapHz: 1500, gain: 0.6 },
+      { kind: "strike", at: 0, freq: 1650, modes: [[STONE_BEAD[0], 0.42, 1], [STONE_BEAD[1], 0.3, 0.6], [STONE_BEAD[2], 0.18, 0.35], [STONE_BEAD[3], 0.1, 0.2]], tap: 0.001, tapHz: 11000, gain: 1 },
+      { kind: "strike", at: 0.11, freq: 2200, modes: [[STONE_BEAD[0], 0.3, 1], [STONE_BEAD[1], 0.2, 0.5], [STONE_BEAD[2], 0.12, 0.3]], tap: 0.001, tapHz: 11000, gain: 0.7 },
+      { kind: "crackle", at: 0.01, length: 0.5, density: 160, low: 2500, high: 9000, attack: 0.01, decay: 0.45, gain: 0.45 },
+      { kind: "noise", at: 0, low: 3000, high: 9000, attack: 0.0005, decay: 0.03, gain: 0.3 },
     ],
   },
 };

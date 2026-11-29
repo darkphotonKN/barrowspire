@@ -8,16 +8,21 @@ import type { ItemInstance } from "@/items/loadoutItem";
 import { nothingWorn } from "./EquipmentHud";
 import { ApiError } from "@/utils/apiError";
 import { BAG_FULL_NOTICE } from "./bag";
-import { NOT_FREE_NOTICE, STASH_FULL_NOTICE, type ItemLocation } from "./stash";
+import { NOT_GEAR_NOTICE } from "./forge";
+import {
+  IN_RUN_NOTICE,
+  LISTED_NOTICE,
+  NOT_FREE_NOTICE,
+  SETTLING_NOTICE,
+  STASH_FULL_NOTICE,
+  type ItemLocation,
+} from "./stash";
 import {
   GEAR_BUSY,
   GEAR_CHANGE_FAILED,
   GEAR_LOADING,
   GEAR_LOAD_FAILED,
   HubGear,
-  IN_RUN_NOTICE,
-  LISTED_NOTICE,
-  SETTLING_NOTICE,
   backendSlot,
   gearAsCharacter,
   loadHubGear,
@@ -293,6 +298,8 @@ function fakePanel() {
     character: false,
     /** Open at the stash chest: the left panel is the stash (FS-VPD8Y R35). */
     stashMode: false,
+    /** Open from the Smith's card: the left panel is the forge (FS-3R0CV R4). */
+    forgeMode: false,
     stash: [] as ItemState[],
     status: undefined as string | undefined,
     statuses: [] as (string | undefined)[],
@@ -304,19 +311,29 @@ function fakePanel() {
     mayUnequip: undefined as HubGearPanel["mayUnequip"],
     onMove: undefined as HubGearPanel["onMove"],
     mayMove: undefined as HubGearPanel["mayMove"],
+    mayLay: undefined as HubGearPanel["mayLay"],
     toggle: vi.fn(() => {
       panel.visible = !panel.visible;
       panel.stashMode = false;
+      panel.forgeMode = false;
     }),
     toggleCharacter: vi.fn(() => {
-      if (panel.stashMode) return;
+      if (panel.stashMode || panel.forgeMode) return;
       panel.character = !panel.character;
     }),
     hide: vi.fn(() => {
       panel.visible = false;
       panel.character = false;
       panel.stashMode = false;
+      panel.forgeMode = false;
     }),
+    openForge: vi.fn(() => {
+      if (panel.visible) return;
+      panel.character = false;
+      panel.visible = true;
+      panel.forgeMode = true;
+    }),
+    isForgeOpen: () => panel.visible && panel.forgeMode,
     openStash: vi.fn(() => {
       if (panel.visible) return;
       panel.character = false;
@@ -963,6 +980,87 @@ describe("HubGear at the stash chest (FS-VPD8Y §F R35–37)", () => {
     await settle();
     expect(unequip(panel, "head")).toBe(true);
     expect(api.updateLoadout).toHaveBeenCalledWith("head", null);
+  });
+});
+
+// FS-3R0CV §B R4–R5 (I-3R0CV-1): the Smith's forge opens the overlay as the stash chest does, its
+// load and its purse read the same, and draws no stash
+describe("HubGear at the Smith's forge (FS-3R0CV R4–R5)", () => {
+  const stocked = [
+    instance("sword", { location: "bag" }),
+    instance("s1", { location: "stash" }),
+    instance("b1", { location: "bag" }),
+  ];
+
+  it("should open the overlay in forge mode, loading the gear and the bag from REST and reading the purse, the stash not drawn", async () => {
+    const panel = fakePanel();
+    const api = fakeApi(stocked, { weaponId: "sword" });
+    const purse = { refresh: vi.fn(), forget: vi.fn() };
+    const gear = new HubGear(panel, api, { notice: vi.fn() }, purse);
+
+    expect(gear.openForge()).toBe(true);
+    expect(gear.isOpen()).toBe(true);
+    expect(gear.forgeOpen()).toBe(true);
+    expect(gear.stashOpen()).toBe(false);
+    expect(panel.status).toBe(GEAR_LOADING);
+    expect(purse.refresh).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(panel.status).toBeUndefined();
+    expect(ids(panel.inventory)).toEqual(["b1"]);
+    expect(panel.equipped.weapon?.entity_id).toBe("sword");
+    expect(panel.stashMode).toBe(false);
+    expect(api.getItemInstances).toHaveBeenCalledTimes(1);
+    expect(api.getLoadout).toHaveBeenCalledTimes(1);
+  });
+
+  it("should leave an open inventory as it is, loading nothing and reading no purse (R4: only from closed)", async () => {
+    const panel = fakePanel();
+    const api = fakeApi(stocked);
+    const purse = { refresh: vi.fn(), forget: vi.fn() };
+    const gear = new HubGear(panel, api, { notice: vi.fn() }, purse);
+    gear.toggle();
+    await settle();
+
+    expect(gear.openForge()).toBe(false);
+    await settle();
+    expect(gear.forgeOpen()).toBe(false);
+    expect(api.getItemInstances).toHaveBeenCalledTimes(1);
+    expect(purse.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  // FS-3R0CV §C R10–R13 (I-3R0CV-2): the overlay asks before laying; a refusal is the hub's notice,
+  // and nothing of laying reaches REST
+  it.each([
+    ["a sword", instance("blade", { location: "bag", status: "AVAILABLE", item_type: "weapon" }), undefined],
+    ["an item above the character's level", instance("great", { location: "bag", status: "AVAILABLE", item_type: "weapon", required_level: 40 }), undefined],
+    ["a potion", instance("draught", { location: "bag", status: "AVAILABLE", item_type: "consumable" }), NOT_GEAR_NOTICE],
+    ["a listed sword", instance("blade", { location: "bag", status: "LISTED", item_type: "weapon" }), LISTED_NOTICE],
+    ["a settling sword", instance("blade", { location: "bag", status: "PENDING_SETTLEMENT", item_type: "weapon" }), SETTLING_NOTICE],
+    ["a sword still in a delve", instance("blade", { location: "bag", status: "IN_RUN", item_type: "weapon" }), IN_RUN_NOTICE],
+  ] as const)("should answer a lay of %s, any refusal in the notice, sending nothing (R10, R12, R13)", async (_what, held, words) => {
+    const { gear, panel, api, notice } = hubGearOnStage([held]);
+    gear.openForge();
+    await settle();
+
+    expect(panel.mayLay?.(panel.inventory[0])).toBe(words === undefined);
+
+    if (words === undefined) expect(notice).not.toHaveBeenCalled();
+    else expect(notice).toHaveBeenCalledWith(words);
+    expect(api.updateLoadout).not.toHaveBeenCalled();
+    expect(api.moveItemInstance).not.toHaveBeenCalled();
+    expect(api.getItemInstances).toHaveBeenCalledTimes(1);
+    expect(panel.status).toBeUndefined();
+  });
+
+  it("should refuse the character panel while the forge is open, and end forge mode on closing (R4, R16)", async () => {
+    const { gear } = hubGearOnStage(stocked);
+    gear.openForge();
+    await settle();
+    expect(gear.toggleCharacter()).toBe(false);
+    gear.hide();
+    expect(gear.forgeOpen()).toBe(false);
+    gear.toggle();
+    expect(gear.forgeOpen()).toBe(false);
   });
 });
 

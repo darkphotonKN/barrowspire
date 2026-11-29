@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { loadManifest } from "@/components/ItemIcon";
+import { IconWell, loadManifest } from "@/components/ItemIcon";
 import type { ArtManifest } from "@/render/art/manifest";
-import { itemIconCells } from "./itemIconCells";
+import { currencyIconCells, itemIconCells } from "./itemIconCells";
 
 const SIZE = 64;
 
-/** Every baked item icon with its name under it (FS-1819Q R9). */
+/**
+ * Every baked item icon with its name under it (FS-1819Q R9), then each potion size in its look,
+ * then the code-built gold, diamond and fulgurite icons (FS-T60CR §F R30).
+ */
 export default function ItemIconGrid() {
   const [art, setArt] = useState<ArtManifest | null>(null);
   useEffect(() => {
@@ -20,25 +23,30 @@ export default function ItemIconGrid() {
 
   return (
     <ul className="flex flex-wrap gap-4">
-      {itemIconCells(art, SIZE).map(({ name, crop }) => (
+      {itemIconCells(art, SIZE).map(({ name, crop, look }) => (
         <li
           key={name}
           className="flex w-20 flex-col items-center gap-1 text-xs text-text-dim"
         >
-          <span
+          <IconWell size={SIZE} crop={crop} look={look} aria-hidden />
+          {name}
+        </li>
+      ))}
+      {currencyIconCells(SIZE).map(({ name, facets }) => (
+        <li
+          key={name}
+          className="flex w-20 flex-col items-center gap-1 text-xs text-text-dim"
+        >
+          <svg
+            width={SIZE}
+            height={SIZE}
+            viewBox={`0 0 ${SIZE} ${SIZE}`}
             aria-hidden
-            className="block rounded-[6px] bg-bg-darker"
-            style={{
-              width: SIZE,
-              height: SIZE,
-              ...(crop && {
-                backgroundImage: `url(${crop.image})`,
-                backgroundPosition: crop.position,
-                backgroundSize: crop.sheetSize,
-                backgroundRepeat: "no-repeat",
-              }),
-            }}
-          />
+          >
+            {facets.map((f, i) => (
+              <polygon key={i} points={f.points} fill={f.fill} />
+            ))}
+          </svg>
           {name}
         </li>
       ))}

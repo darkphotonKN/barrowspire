@@ -19,6 +19,7 @@ import {
   worldSeed,
   type GroundLook,
 } from "./ground";
+import { floorColour } from "./floorColour";
 import type { DressingLean } from "./runDressing";
 import { MASONRY_WALLS, TIMBER_WALLS, type WallSheets } from "./walls";
 
@@ -164,15 +165,21 @@ export function floorBand(floor: number): FloorBand {
   return floor <= 2 ? "lower" : floor <= 5 ? "middle" : "upper";
 }
 
-/** What one floor of a run is drawn with: its band's ground, walls and dressing, and its seed. */
+/**
+ * What one floor of a run is drawn with: its band's ground, walls and dressing, its seed, and its
+ * colour (FS-8RBQY §Change: A colour per floor): the ambient, and the ground's tint.
+ */
 export interface FloorLook {
   band: FloorBand;
+  /** The floor's tint is the ground's `tint`. */
   ground: GroundLook;
   walls: WallSheets;
   /** What to strew, or null for a theme without run dressing. */
   dressing: DressingLean | null;
   /** Every hash on the floor (ground, wall variants, dressing) starts from this (§C.3). */
   seed: number;
+  /** The light-map's ambient on this floor while no fog stands on it. */
+  ambient: number;
 }
 
 /** Salts a banded theme's floor seed, so its floors never share the exterior's pattern. */
@@ -181,7 +188,8 @@ const BANDED_SALT = 0x544f_5752;
 /**
  * Floor `floor` in `theme`. A theme without bands draws every floor alike from the run's seed,
  * exactly as runs were drawn before FS-8RBQY; a banded theme seeds each floor apart, so a climb
- * never repeats the floor below. A missing floor number reads as floor 1.
+ * never repeats the floor below, and gives each floor its colour. A missing floor number reads as
+ * floor 1.
  */
 export function floorLook(theme: WorldThemeLook, floor = 1): FloorLook {
   const band = floorBand(floor);
@@ -193,12 +201,15 @@ export function floorLook(theme: WorldThemeLook, floor = 1): FloorLook {
       walls: theme.walls,
       dressing: null,
       seed: worldSeed("run"),
+      ambient: theme.ambient,
     };
+  const { tint, ambient } = floorColour(band, floor);
   return {
     band,
-    ground: banded.ground,
+    ground: { ...banded.ground, tint },
     walls: banded.walls,
     dressing: theme.dressing ? banded.dressing : null,
     seed: tileHash(floor, BANDED_SALT, worldSeed("run")),
+    ambient,
   };
 }

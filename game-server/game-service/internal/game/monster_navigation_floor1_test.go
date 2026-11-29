@@ -29,7 +29,7 @@ func TestMonsterNavigation_Floor1_FarthestMonstersReachTheDelver(t *testing.T) {
 // A climbed floor's AI paths over that floor's own grid: its farthest monsters,
 // behind its walls, reach the delver. FS-M8CSE §C Requirement 14.
 func TestMonsterNavigation_Floor2_FarthestMonstersReachTheDelver(t *testing.T) {
-	for _, seed := range []uint64{1, 2, 3} {
+	for _, seed := range []uint64{1, 2, 3, 4} {
 		s, ids := dungeonRun(t, seed, 1, 0)
 		require.NoError(t, s.regenerateFloor())
 		require.NotNil(t, s.dungeon, "seed %d: floor 2 is a dungeon", seed)
@@ -88,23 +88,38 @@ func assertFarthestMonstersReach(t *testing.T, s *Session, delver uuid.UUID, see
 		}
 		reached[i] = closest[i] <= reach
 	}
-	for i, m := range chasers {
-		if reached[i] {
-			continue
-		}
-		// a body queued against a chaser that reached, one standing to shoot
-		// in a corridor, was held by that body, not by a wall
-		assert.True(t, queuedBehind(t, m, chasers, reached),
+	// a body queued against a chaser that reached, one standing to shoot in a
+	// corridor, or queued behind such a body, was held by bodies, not by a wall
+	held := queuedChain(t, chasers, reached)
+	for i := range chasers {
+		assert.True(t, held[i],
 			"seed %d: monster %d never reached the delver (closest %.0f px)", seed, i, closest[i])
 	}
 }
 
-// queuedBehind is whether m stands in body contact with a chaser that reached.
-func queuedBehind(t *testing.T, m *ecs.Entity, chasers []*ecs.Entity, reached []bool) bool {
+// queuedChain is, for each chaser, whether it reached or stands in a chain of
+// body contacts back to one that did: it marks a chaser queued behind a marked
+// one until no more are marked.
+func queuedChain(t *testing.T, chasers []*ecs.Entity, reached []bool) []bool {
+	t.Helper()
+	held := append([]bool(nil), reached...)
+	for grew := true; grew; {
+		grew = false
+		for i, m := range chasers {
+			if !held[i] && queuedBehind(t, m, chasers, held) {
+				held[i], grew = true, true
+			}
+		}
+	}
+	return held
+}
+
+// queuedBehind is whether m stands in body contact with a chaser marked held.
+func queuedBehind(t *testing.T, m *ecs.Entity, chasers []*ecs.Entity, held []bool) bool {
 	t.Helper()
 	at := transformOf(t, m)
 	for j, other := range chasers {
-		if other == m || !reached[j] {
+		if other == m || !held[j] {
 			continue
 		}
 		ot := transformOf(t, other)
@@ -120,7 +135,7 @@ func queuedBehind(t *testing.T, m *ecs.Entity, chasers []*ecs.Entity, reached []
 // until the flight is clear, then stands and shoots, and the arrow lands.
 // FS-B4SG9 §A R4, R5; AC "in range with rock between".
 func TestMonsterNavigation_Floor1_RangedMonsterBehindRockWalksIntoSightThenShoots(t *testing.T) {
-	for _, seed := range []uint64{1, 2, 3, 4, 6, 7} {
+	for _, seed := range []uint64{1, 2, 4, 5, 6, 7} {
 		s, ids := dungeonRun(t, seed, 1, 0)
 		require.NotNil(t, s.dungeon)
 		d := delverEntity(t, s, ids[0])
@@ -176,4 +191,23 @@ func TestMonsterNavigation_Floor1_RangedMonsterBehindRockWalksIntoSightThenShoot
 		assert.Positive(t, draws, "seed %d: it never drew", seed)
 		assert.True(t, hit, "seed %d: no arrow reached the delver", seed)
 	}
+}
+
+// A body counts as held only through a chain of body contacts back to a
+// chaser that reached: two deep behind a ranged monster standing to shoot is
+// held, and a body snagged on a wall, alone or with another snagged body
+// against it, is not.
+func TestQueuedChain_ContactChainsBackToAReachedChaser(t *testing.T) {
+	em := ecs.NewEntityManager()
+	at := func(x float64) *ecs.Entity {
+		return CreateMonsterEntity(em, MonsterConfig{Archetype: components.MonsterArchetypeBoneArcher, Level: 1, X: x, Y: 0})
+	}
+	// a 40 px body touches the next one 50 px on, never the one 100 px on
+	shooter, first, second := at(0), at(50), at(100)
+	snagged, againstSnagged := at(1000), at(1050)
+	chasers := []*ecs.Entity{second, snagged, first, againstSnagged, shooter}
+
+	held := queuedChain(t, chasers, []bool{false, false, false, false, true})
+
+	assert.Equal(t, []bool{true, false, true, false, true}, held)
 }

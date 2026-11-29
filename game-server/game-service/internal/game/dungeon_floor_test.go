@@ -239,10 +239,10 @@ func TestDungeonFloor1_RolesPlaced(t *testing.T) {
 		assert.Empty(t, s.switchEntityIDs, "seed %d", seed)
 		s.mu.RUnlock()
 
-		assert.GreaterOrEqual(t, len(roles.Treasure), 3, "seed %d", seed)
-		assert.LessOrEqual(t, len(roles.Treasure), 4, "seed %d", seed)
+		assert.Len(t, roles.Treasure, 1, "seed %d: one treasure room a floor", seed)
 		chestsIn := map[int]components.ContainerKind{}
-		for _, c := range containers(s) {
+		// a hidden cache is a wall find, not a room's contents (FS-0CQS4 §A)
+		for _, c := range rolledContainers(s) {
 			at := transformOf(t, c)
 			chestsIn[roomOf(d, at.X, at.Y)] = kindOf(t, c)
 		}
@@ -332,23 +332,32 @@ func cellWalk(d *dungeonFloor, from int) []int {
 	return dist
 }
 
+// rolledContainerTotal is how many containers d's rooms hold as their
+// contents: each treasure room's chest, one in each room that rolled a
+// container, and a challenge room's chest. FS-KE075 R81, FS-9TR4A §A R10.
+func rolledContainerTotal(d *dungeonFloor) int {
+	total := len(d.layout.Roles.Treasure)
+	for room := range d.layout.Rooms {
+		if d.content(room) == contentContainer || d.isChallengeRoom(room) {
+			total++
+		}
+	}
+	return total
+}
+
 // Floor 1's containers are one chest per treasure room and one in each room
-// that rolled a chest or sack, at most one a room, never the start room's,
-// each a sack at today's share. FS-KE075 §B Requirement 15, as §Change: Room
-// variety R81 has it.
+// that rolled a container, at most one a room, never the start room's. Every
+// one outside the treasure room is a sack whatever SackShare's draw would say:
+// the Spire draws nothing against it. FS-KE075 §B Requirement 15, as §Change:
+// Room variety R81 has it; FS-KX24C §D R17. A challenge room adds its own
+// chest (FS-9TR4A §A R10). A hidden cache is a find in the wall, not a room's
+// contents, and is not counted (FS-0CQS4 §A).
 func TestDungeonFloor1_ContainersPerRoom(t *testing.T) {
 	for seed := uint64(1); seed <= 40; seed++ {
 		s, _ := dungeonRun(t, seed, 2, 0)
 		d := s.dungeon
-		found := containers(s)
-
-		want := len(d.layout.Roles.Treasure)
-		for room := range d.layout.Rooms {
-			if d.content(room) == contentContainer {
-				want++
-			}
-		}
-		assert.Equal(t, want, len(found), "seed %d", seed)
+		found := rolledContainers(s)
+		assert.Equal(t, rolledContainerTotal(d), len(found), "seed %d", seed)
 
 		perRoom := map[int]int{}
 		for _, c := range found {
@@ -368,8 +377,8 @@ func TestDungeonFloor1_ContainersPerRoom(t *testing.T) {
 		f    float64
 		want components.ContainerKind
 	}{
-		{"a share hit places sacks outside the treasure rooms", SackShare - 1e-9, components.ContainerKindSack},
-		{"a share miss places chests", SackShare, components.ContainerKindChest},
+		{"a share hit still places sacks", SackShare - 1e-9, components.ContainerKindSack},
+		{"a share miss still places sacks", SackShare, components.ContainerKindSack},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -383,14 +392,18 @@ func TestDungeonFloor1_ContainersPerRoom(t *testing.T) {
 			for _, room := range s.dungeon.layout.Roles.Treasure {
 				treasure[room] = true
 			}
-			for _, c := range containers(s) {
+			ordinary := 0
+			for _, c := range rolledContainers(s) {
 				at := transformOf(t, c)
 				want := tt.want
 				if treasure[roomOf(s.dungeon, at.X, at.Y)] {
 					want = components.ContainerKindChest
+				} else {
+					ordinary++
 				}
 				assert.Equal(t, want, kindOf(t, c))
 			}
+			require.Positive(t, ordinary, "the seed lays at least one ordinary-room container")
 		})
 	}
 }

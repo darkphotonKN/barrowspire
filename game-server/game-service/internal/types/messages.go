@@ -100,6 +100,10 @@ type ClientGameState struct {
 	// Stairs are a run's, every tick, an empty list on the top floor; the hub
 	// has none and omits the key, hence the pointer. FS-F6F88 §Requirements 27.
 	Stairs *[]*StairsState `json:"stairs,omitempty"`
+	// WayOut is the top floor's way out once its boss has fallen, sent whole
+	// to every recipient, the dead and escaped included; absent before it
+	// opens and anywhere else. Never folded into escape_doors. FS-R82P4 §D R17.
+	WayOut *WayOutState `json:"way_out,omitempty"`
 	// Monsters are a run's, every one each tick, corpses included; the hub has
 	// none and omits the key. FS-77AB6 §Requirements 32.
 	Monsters []*MonsterState `json:"monsters,omitempty"`
@@ -146,6 +150,10 @@ type ClientGameState struct {
 	Cages          []*CageState         `json:"cages,omitempty"`
 	EncounterKeys  []*EncounterKeyState `json:"encounter_keys,omitempty"`
 	CageKeyCarried bool                 `json:"cage_key_carried,omitempty"`
+	// ReliquaryKeyCarried is set while the party carries the floor's
+	// reliquary key, absent otherwise; the key itself rides seal_pieces while
+	// it lies. FS-9TR4A §E R32, R34.
+	ReliquaryKeyCarried bool `json:"reliquary_key_carried,omitempty"`
 }
 
 // CurrentPlayerState is the recipient's own player state: what every player
@@ -180,6 +188,40 @@ type CurrentPlayerState struct {
 	// and the points they have left, in every world. Never on another player.
 	// FS-8RZ51 §E R23.
 	*PassiveState
+	// RunCurrency is the recipient's pouch gold and gems, on every run state,
+	// zeros present; absent in the hub and the fields. Never on another
+	// player. FS-T60CR §A R2.
+	RunCurrency *CurrencyState `json:"run_currency,omitempty"`
+}
+
+/**
+* CurrencyPlunder is one recipient's currency_plunder: the taker's username,
+* the recipient's own gold share (0 when they got none), the gem the source
+* held ("diamond" or "fulgurite", the key absent when it held none), and
+* whether the recipient is the taker. FS-T60CR §B R11.
+**/
+type CurrencyPlunder struct {
+	Taker string
+	Gold  int
+	Gem   string
+	Yours bool
+}
+
+// Payload is the message's payload as it goes on the wire.
+func (p CurrencyPlunder) Payload() map[string]interface{} {
+	payload := map[string]interface{}{"taker": p.Taker, "gold": p.Gold, "yours": p.Yours}
+	if p.Gem != "" {
+		payload["gem"] = p.Gem
+	}
+	return payload
+}
+
+// CurrencyState is a delver's run currency as its owner is told it: pouch
+// gold and the gems carried, each 0 or more. FS-T60CR §A R1–R2.
+type CurrencyState struct {
+	Gold      int `json:"gold"`
+	Diamonds  int `json:"diamonds"`
+	Fulgurite int `json:"fulgurite"`
 }
 
 // PassiveState is a delver's passive tree as its owner is told it: Ranks by
@@ -233,6 +275,9 @@ type BackendGameState struct {
 	// Passives is each delver's passive tree, attached only to the frame their
 	// own client is sent
 	Passives map[uuid.UUID]*PassiveState
+	// RunCurrencies is each delver's run currency in a run, attached only to
+	// the frame their own client is sent; empty in the hub and the fields
+	RunCurrencies map[uuid.UUID]*CurrencyState
 	// PartyOf is the pod's party membership snapshot (player id → party id) as
 	// this broadcast read it, once for all its recipients. Published immutable:
 	// shared, never written. FS-CH21F §Requirements 5–6.
@@ -252,6 +297,8 @@ type BackendGameState struct {
 	Monsters     []*MonsterState
 	Trails       []*TrailState
 	Gates        []*GateState
+	// WayOut is the top floor's way out once open (FS-R82P4 §D R17)
+	WayOut *WayOutState
 	// Tome, Altar and TomeCarried are a tome run's (FS-3103M §E R14)
 	Tome        *TomeState
 	Altar       *AltarState
@@ -276,6 +323,9 @@ type BackendGameState struct {
 	Cages          []*CageState
 	EncounterKeys  []*EncounterKeyState
 	CageKeyCarried bool
+	// ReliquaryKeyCarried is whether the party carries the floor's reliquary
+	// key (FS-9TR4A §E R34)
+	ReliquaryKeyCarried bool
 	// Contract is the delve's contract and ContractTaker the member who took
 	// it, told to them alone; nil before one is taken (FS-4EC7Z §F R25)
 	Contract      *ContractState

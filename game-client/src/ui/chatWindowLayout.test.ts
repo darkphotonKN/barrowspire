@@ -584,6 +584,12 @@ describe("chatTagColour (FS-KBA4Q R33: the item tip's rarity tokens)", () => {
     expect(chatTagColour({ name: "X", item_type: "weapon" })).toBe(palette.hudText);
     expect(chatTagColour({ name: "X", item_type: "weapon", rarity: " " })).toBe(palette.hudText);
   });
+
+  it("should draw a sized potion in the ordinary text colour, as its tip names no rarity (FS-P9G8R S16)", () => {
+    expect(
+      chatTagColour({ name: "Grand Heal Potion", item_type: "consumable", rarity: "fabled" }),
+    ).toBe(palette.hudText);
+  });
 });
 
 describe("chatEntrySegments (FS-KBA4Q R32: a paired token becomes a tag)", () => {

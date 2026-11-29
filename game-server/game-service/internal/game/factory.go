@@ -243,6 +243,7 @@ func CreateItemEntity(em *ecs.EntityManager, itemconfig types.ItemConfig) *ecs.E
 	itemComp.HealingAmount = itemconfig.HealingAmount
 	itemComp.ManaAmount = itemconfig.ManaAmount
 	itemComp.BuffDuration = itemconfig.BuffDuration
+	itemComp.HealPercent = itemconfig.HealPercent
 	itemComp.BuyPrice = itemconfig.BuyPrice
 	itemComp.SellPrice = itemconfig.SellPrice
 	itemComp.Description = itemconfig.Description
@@ -365,20 +366,25 @@ func CreateSealPieceEntity(em *ecs.EntityManager, config SealPieceConfig) *ecs.E
 }
 
 // LorePieceConfig is one lore piece: its kind, the seal a mural tells, where
-// it stands and the cell that holds it.
+// it stands and the cell that holds it; a wall clue's target kind and point.
 type LorePieceConfig struct {
-	Kind  components.LoreKind
-	Tells uuid.UUID
-	X, Y  float64
-	Cell  components.Cell
+	Kind   components.LoreKind
+	Tells  uuid.UUID
+	X, Y   float64
+	Cell   components.Cell
+	Points components.ClueTarget
+	Target components.Spot
 }
 
-// CreateLorePieceEntity stands a mural or a lore shrine, read by interact; a
-// piece of no seal, it wakes nothing (FS-5FZ4J §C R15, §F R39). It has no
-// Openable, so the interaction system never flips it.
+// CreateLorePieceEntity stands a mural, a lore shrine or a wall clue, read by
+// interact; a piece of no seal, it wakes nothing (FS-5FZ4J §C R15, §F R39,
+// FS-0CQS4 §D R19). It has no Openable, so the interaction system never flips
+// it.
 func CreateLorePieceEntity(em *ecs.EntityManager, config LorePieceConfig) *ecs.Entity {
 	entity := em.CreateEntity()
-	entity.AddComponent(&components.LorePieceComponent{Kind: config.Kind, Tells: config.Tells, Cell: config.Cell})
+	entity.AddComponent(&components.LorePieceComponent{
+		Kind: config.Kind, Tells: config.Tells, Cell: config.Cell, Points: config.Points, Target: config.Target,
+	})
 	entity.AddComponent(components.NewTransformComponent(config.X, config.Y))
 	entity.AddComponent(components.NewInteractableComponent(commonconstants.DefaultInteractableRange))
 	return entity
@@ -509,6 +515,9 @@ type MonsterConfig struct {
 	// sheet's at its level, its mitigation its variant's × the champion
 	// multiplier (FS-C8VM7 §D R28). Boss is set with it.
 	Champion bool
+	// TopBoss is the boss the run's top floor places in the demon's stead,
+	// whose fall opens the way out (FS-R82P4 §A R2).
+	TopBoss bool
 }
 
 // CreateMonsterEntity spawns a monster from its archetype's sheet at its level.
@@ -544,6 +553,7 @@ func CreateMonsterEntity(em *ecs.EntityManager, config MonsterConfig) *ecs.Entit
 		Elite:          config.Elite,
 		Boss:           config.Boss,
 		Champion:       config.Champion,
+		TopBoss:        config.TopBoss,
 		Name:           name,
 		Look:           config.Look,
 		HomeX:          config.X,

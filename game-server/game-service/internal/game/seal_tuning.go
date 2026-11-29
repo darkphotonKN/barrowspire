@@ -22,8 +22,9 @@ const ForcedSealKind components.SealKind = ""
 /*
 floorTuning is a world's own copy of the floor build's overridable tunables:
 the forced seal kind, the two-body kinds, the respites' and merchant's odds,
-the encounters' odds and forced kind, and the Cutthroats' hostile chance
-(FS-4EC7Z §Requirements).
+the encounters' odds and forced kind, the Cutthroats' hostile chance
+(FS-4EC7Z §Requirements), the secret shortcut's odds (FS-0CQS4 §E R23) and
+the challenge rooms' odds and forced kind (FS-9TR4A §A R8).
 newSession starts every world from defaultFloorTuning, the constants here, and
 a test overrides them on its own world (withTuning), so no tunable is mutable
 state shared by every world (game-service CLAUDE.md).
@@ -43,6 +44,14 @@ type floorTuning struct {
 	encounterFloorChance     float64
 	forcedEncounterKind      components.EncounterKind
 	cutthroatHostileChance   float64
+	// secretShortcutFloorChance is the share of dungeon floors asking for a
+	// secret shortcut (FS-0CQS4 §E R23)
+	secretShortcutFloorChance float64
+	// challengeFloorChance is the share of floors with stairs drawing a
+	// challenge room, and forcedChallengeKind the kind forced wherever it
+	// fits (FS-9TR4A §A R1, R8)
+	challengeFloorChance float64
+	forcedChallengeKind  components.ChallengeKind
 }
 
 // defaultFloorTuning is the floor build's tunables as this file sets them.
@@ -58,6 +67,10 @@ func defaultFloorTuning() floorTuning {
 		encounterFloorChance:     EncounterFloorChance,
 		forcedEncounterKind:      ForcedEncounterKind,
 		cutthroatHostileChance:   CutthroatHostileChance,
+
+		secretShortcutFloorChance: SecretShortcutFloorChance,
+		challengeFloorChance:      ChallengeFloorChance,
+		forcedChallengeKind:       ForcedChallengeKind,
 	}
 }
 
@@ -225,17 +238,23 @@ const (
 )
 
 // A merchant's wares, their prices in gold and the stock each is rolled with.
-// FS-9JV5K §A R3; the draught priced between the antidote and the potion,
-// §Change: The Restoring Draught D2.
+// FS-9JV5K §A R3; the draught priced between the antidote and the potions,
+// §Change: The Restoring Draught D2. The two health potion lines are found by
+// their template's heal percent, §Change: Pouch and potion sizes at the
+// merchant P1-P2.
 const (
-	MerchantPotionPrice   int64 = 60
-	MerchantPotionStock         = 3
-	MerchantAntidotePrice int64 = 40
-	MerchantAntidoteStock       = 3
-	MerchantDraughtPrice  int64 = 50
-	MerchantDraughtStock        = 3
-	MerchantTomePrice     int64 = 1500
-	MerchantTomeStock           = 1
+	MerchantGreaterPotionPercent        = 30
+	MerchantGreaterPotionPrice    int64 = 60
+	MerchantGreaterPotionStock          = 3
+	MerchantSuperiorPotionPercent       = 50
+	MerchantSuperiorPotionPrice   int64 = 120
+	MerchantSuperiorPotionStock         = 2
+	MerchantAntidotePrice         int64 = 40
+	MerchantAntidoteStock               = 3
+	MerchantDraughtPrice          int64 = 50
+	MerchantDraughtStock                = 3
+	MerchantTomePrice             int64 = 1500
+	MerchantTomeStock                   = 1
 )
 
 // FountainFloorChance is the chance a floor 2+ below the top holds a healing

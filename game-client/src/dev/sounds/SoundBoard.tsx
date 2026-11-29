@@ -22,6 +22,8 @@ const ROWS: Record<GameplayEffect, { kind: Kind; note: string }> = {
   stash_open: { kind: "Coffers", note: "E opens the town's stash." },
   item_pickup: { kind: "Gear", note: "An item is taken from a coffer into the bag." },
   item_swap: { kind: "Gear", note: "Gear is equipped, unequipped or swapped, or moved between stash and bag." },
+  diamond_find: { kind: "Coffers", note: "A run notice names a diamond found, yours or a teammate's." },
+  fulgurite_find: { kind: "Coffers", note: "A run notice names fulgurite found, yours or a teammate's." },
 };
 
 const button =

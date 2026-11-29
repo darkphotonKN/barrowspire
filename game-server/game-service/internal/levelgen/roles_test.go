@@ -96,18 +96,12 @@ func TestAssignRoles_FarRoomsAndTreasure(t *testing.T) {
 			if len(slices.Compact(sorted)) != len(used) {
 				t.Fatalf("escape %v seed %d: roles share a room: %+v", escape, seed, roles)
 			}
-			if n := len(roles.Treasure); n < 3 || n > 4 {
-				t.Fatalf("escape %v seed %d: %d treasure rooms, want 3..4", escape, seed, n)
+			if n := len(roles.Treasure); n != 1 {
+				t.Fatalf("escape %v seed %d: %d treasure rooms, want 1", escape, seed, n)
 			}
-			// The farther half first: at least three of the treasure rooms are far.
-			far := 0
-			for _, r := range roles.Treasure {
-				if dist[r] >= dist[6] {
-					far++
-				}
-			}
-			if far < 3 {
-				t.Fatalf("escape %v seed %d: %d of the treasure rooms are far, want the far rooms left first: %+v", escape, seed, far, roles)
+			// The farther half first: the one treasure room is a far room.
+			if dist[roles.Treasure[0]] < dist[6] {
+				t.Fatalf("escape %v seed %d: the treasure room is near, want a far room left first: %+v", escape, seed, roles)
 			}
 		}
 	}
@@ -220,8 +214,8 @@ func TestGenerateDungeon_Roles_FarDistinctAndTreasure(t *testing.T) {
 		if len(slices.Compact(sorted)) != len(all) {
 			t.Fatalf("seed %d: roles share a room: %+v", seed, r)
 		}
-		if n := len(r.Treasure); n < 3 || n > 4 {
-			t.Fatalf("seed %d: %d treasure rooms, want 3..4", seed, n)
+		if n := len(r.Treasure); n != 1 {
+			t.Fatalf("seed %d: %d treasure rooms, want 1", seed, n)
 		}
 	}
 }

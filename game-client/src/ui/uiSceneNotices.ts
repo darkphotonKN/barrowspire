@@ -13,9 +13,11 @@
  */
 
 import type Phaser from "phaser";
+import { drawCurrencyGlint, drawCurrencyIcon } from "@/render/art/currencyIcons";
 import { viewport } from "@/render/viewport";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
+import { GEM_FIND, type Gem } from "./currencyLines";
 import type { Notice, UiBridge, WorldReport } from "./uiBridge";
 
 /** The town's and the field's passing line: under the queue panel at the top centre, for 3.2 s. */
@@ -29,6 +31,10 @@ const RUN_HOLD_MS = 1000;
 const RUN_FADE_MS = 2000;
 /** In the popup band with the menu: over it when said after it opened (A2 R28). */
 const RUN_DEPTH = 2000;
+/** A gem notice's icon (FS-T60CR §F R28): its side, the gap to the words, and its glint's reach, in px. */
+const GEM_ICON = 24;
+const GEM_GAP = 8;
+const GLINT_RADIUS = 11;
 
 /**
  * One line of HUD chrome on a charcoal ground: the town's queue panel's Leave button and a passing
@@ -47,7 +53,7 @@ export function hudLine(colour: number): Phaser.Types.GameObjects.Text.TextStyle
 
 /** What a notice draws with: the UI scene's factory, clock and tweens. */
 export interface NoticeStage {
-  add: Pick<Phaser.GameObjects.GameObjectFactory, "text">;
+  add: Pick<Phaser.GameObjects.GameObjectFactory, "text" | "graphics">;
   time: Pick<Phaser.Time.Clock, "delayedCall">;
   tweens: Pick<Phaser.Tweens.TweenManager, "add">;
 }
@@ -81,16 +87,19 @@ export function drawNotice(stage: NoticeStage, notice: Notice, gone: () => void)
       },
     };
   }
+  const { gem } = notice;
   const notification = stage.add.text(viewport.centerX, RUN_Y, notice.text, {
     fontFamily: CANVAS_FONT.body,
     fontSize: "20px",
     color: toCss(palette.hudText),
     backgroundColor: toCss(look.backing),
-    padding: { x: 20, y: 10 },
+    // a gem's icon stands in the backing's left, before the words
+    padding: gem ? { left: 20 + GEM_ICON + GEM_GAP, right: 20, top: 10, bottom: 10 } : { x: 20, y: 10 },
   });
   notification.setOrigin(0.5);
   notification.setScrollFactor(0);
   notification.setDepth(RUN_DEPTH);
+  const icon = gem ? drawGem(stage, gem, viewport.centerX - notification.width / 2 + 20) : null;
   const fade = stage.tweens.add({
     targets: notification,
     alpha: 0,
@@ -98,6 +107,7 @@ export function drawNotice(stage: NoticeStage, notice: Notice, gone: () => void)
     delay: RUN_HOLD_MS,
     onComplete: () => {
       notification.destroy();
+      icon?.takeDown();
       gone();
     },
   });
@@ -105,6 +115,36 @@ export function drawNotice(stage: NoticeStage, notice: Notice, gone: () => void)
     takeDown: () => {
       fade?.remove();
       notification.destroy();
+      icon?.takeDown();
+    },
+  };
+}
+
+/**
+ * A gem notice's icon at `left` on the notice's line, fading with it, and its glint flashed once over
+ * the icon's upper left: fulgurite's brighter and longer than a diamond's (FS-T60CR §F R28, `GEM_FIND`).
+ */
+function drawGem(stage: NoticeStage, gem: Gem, left: number): DrawnNotice {
+  const top = RUN_Y - GEM_ICON / 2;
+  const icon = stage.add.graphics().setScrollFactor(0).setDepth(RUN_DEPTH + 1);
+  drawCurrencyIcon(icon, gem, { x: left, y: top, size: GEM_ICON });
+  const glint = stage.add
+    .graphics()
+    .setScrollFactor(0)
+    .setDepth(RUN_DEPTH + 2)
+    .setPosition(left + GEM_ICON * 0.35, top + GEM_ICON * 0.3)
+    .setAlpha(0)
+    .setScale(0.3);
+  drawCurrencyGlint(glint, gem, GLINT_RADIUS);
+  const { peak, ms } = GEM_FIND[gem].glint;
+  const flash = stage.tweens.add({ targets: glint, alpha: peak, scale: 1, duration: ms / 2, yoyo: true });
+  const fade = stage.tweens.add({ targets: icon, alpha: 0, duration: RUN_FADE_MS, delay: RUN_HOLD_MS });
+  return {
+    takeDown: () => {
+      flash?.remove();
+      fade?.remove();
+      icon.destroy();
+      glint.destroy();
     },
   };
 }

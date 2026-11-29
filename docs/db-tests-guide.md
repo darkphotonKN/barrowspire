@@ -66,7 +66,7 @@ service's migrations on the throwaway database first (`migrate -path <service>/m
 | `MARKETPLACE_TEST_DB_DSN` | `marketplace-service/internal/listing/...` | empty | a scratch schema per test, built from `migrations/*.up.sql`; dropped after |
 | `NOTIFICATION_TEST_DB_DSN` | `notification-service/internal/notification`, `.../mailbox` | empty | a scratch schema built from the migrations (`public` stays on the path for `uuid-ossp`); dropped after |
 | `CHARACTER_TEST_DSN` | `character-service/internal/character` | **migrated** character DB | commits rows and deletes them by the test's own member ids; `TestNameCheckMigration_UpDownUp` **migrates the database itself** down to 000002 and back up; `TestClearPassiveRanksMigration_UpRefundsEveryCharacter_DownChangesNothing` migrates it down to 000004 and back up, and **000005 empties every row of `passive_ranks`** |
-| `WALLET_TEST_DB_DSN` | `wallet-service/internal/account/query` (stale holds) | empty | a scratch schema built from `migrations/*.up.sql`; dropped after |
+| `WALLET_TEST_DB_DSN` | `wallet-service/internal/account/query` (stale holds, balance read), `.../repository` (gem balances migration, escape-credit save) | empty | a scratch schema built from the migrations (the repository tests also run 000010's down); dropped after |
 | `LEDGER_TEST_DB_DSN` | `ledger-service/internal/ledger/repository` | empty | a scratch schema built from the migrations; dropped after. **Not opt-in, see below** |
 | `STATS_TEST_DB_DSN` | `stats-service/internal/stats` | empty | a scratch schema per test (`tvczq_<random>`) built from the real up files; dropped after. Installs `uuid-ossp` in `public` if missing |
 
@@ -78,7 +78,7 @@ Example commands, run from `game-server/`, with `$DSN` from the section above:
 (cd marketplace-service  && MARKETPLACE_TEST_DB_DSN="$DSN"  go test -count=1 ./internal/listing/...)
 (cd notification-service && NOTIFICATION_TEST_DB_DSN="$DSN" go test -count=1 ./internal/...)
 (cd character-service    && CHARACTER_TEST_DSN="$DSN"       go test -count=1 ./internal/character/)  # migrate first
-(cd wallet-service       && WALLET_TEST_DB_DSN="$DSN"       go test -count=1 ./internal/account/query/)
+(cd wallet-service       && WALLET_TEST_DB_DSN="$DSN"       go test -count=1 ./internal/account/query/ ./internal/account/repository/)
 (cd ledger-service       && LEDGER_TEST_DB_DSN="$DSN"       go test -count=1 ./internal/ledger/repository/)
 (cd stats-service        && STATS_TEST_DB_DSN="$DSN"        go test -count=1 ./internal/stats/)
 ```

@@ -81,7 +81,8 @@ func TestFountain_RoomRulesOverASeedSweep(t *testing.T) {
 					continue
 				}
 				assert.False(t, other.HasComponent(ecs.ComponentTypeEnemy), "seed %d floor %d: no monster in the fountain's room", seed, depth)
-				assert.False(t, other.HasComponent(ecs.ComponentTypeContainer), "seed %d floor %d: no container in it", seed, depth)
+				// a hidden cache is a find in the wall, not the room's contents
+				assert.False(t, isRolledContainer(other), "seed %d floor %d: no container in it", seed, depth)
 			}
 			most := 0
 			for _, id := range ids {
@@ -345,7 +346,7 @@ func TestMonsterDrops_BlessedKillerRollsTenPercentMore(t *testing.T) {
 	record.Boss = false
 	table, ok := monsterDropFor(record)
 	require.True(t, ok)
-	plain := min(table.Chance*floorFactor(record.Floor), 1)
+	plain := min(table.ItemChance*floorFactor(record.Floor), 1)
 	require.Less(t, plain*BlessingDropFactor, 1.0, "the row leaves room to raise")
 	between := fixedRoll{at: plain * (1 + (BlessingDropFactor-1)/2)}
 

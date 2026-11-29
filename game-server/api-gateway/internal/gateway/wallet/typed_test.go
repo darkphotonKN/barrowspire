@@ -93,6 +93,8 @@ func TestGetWalletAccount_ZeroHeldGoldIsOnTheWire(t *testing.T) {
 		Gold:          500,
 		HeldGold:      0,
 		AvailableGold: 500,
+		Diamonds:      3,
+		Fulgurite:     0,
 	}}
 
 	res := getAccount(newRouter(client, embedding()))
@@ -103,11 +105,13 @@ func TestGetWalletAccount_ZeroHeldGoldIsOnTheWire(t *testing.T) {
 	var body map[string]any
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
 
-	// Exactly the three balances: no account id, member id or timestamps.
+	// Exactly the five balances: no account id, member id or timestamps.
 	assert.Equal(t, map[string]any{
 		"gold":          float64(500),
 		"heldGold":      float64(0),
 		"availableGold": float64(500),
+		"diamonds":      float64(3),
+		"fulgurite":     float64(0),
 	}, body)
 
 	// wallet-service re-validates the caller from the token, so it has to travel on.
@@ -130,6 +134,8 @@ func TestGetWalletAccount_AllZeroAccountKeepsEveryField(t *testing.T) {
 		"gold":          float64(0),
 		"heldGold":      float64(0),
 		"availableGold": float64(0),
+		"diamonds":      float64(0),
+		"fulgurite":     float64(0),
 	}, body)
 }
 

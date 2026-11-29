@@ -67,6 +67,7 @@ const BAR = {
   tree: { locked: true, ability: "earthbreaker", greyed: true, cost: null },
   costChannel: "stamina",
   cooldowns: { ability: null, tree: null },
+  pouch: null,
 } as const;
 
 describe("the UI scene's HUD, mounted (FS-TQZ5J § Change: Batch 5, R67, R68)", () => {

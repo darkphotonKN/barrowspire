@@ -19,11 +19,11 @@
  *
  * The chapel's bell tower has a bulk too (§Change: The chapel moves to the far left and gains a
  * bell tower, T23): its footprint raised as a box to the top of what is drawn there
- * (`BELL_TOWER_TOP`). And the model protects one more thing: the dev test room's gate's ground
- * (T3, `devGateGround`).
+ * (`BELL_TOWER_TOP`). And the model protects two more things: the dev test room's gate's ground
+ * (T3, `devGateGround`) and the room trial's (FS-JKGJF R2).
  *
  * Pure maths over the projection and the bake's heights, no drawing. The scene does not read it:
- * the tests hold the town's outdoor people, its graveyard and the dev gate's ground to it
+ * the tests hold the town's outdoor people, its graveyard and the dev gates' ground to it
  * (hubCover.test.ts).
  */
 
@@ -160,12 +160,28 @@ export function bellTowerBulk(footprint: Rect, top: number = BELL_TOWER_TOP): Bu
 export const HUB_DEV_GATE = { at: { x: 120, y: 900 }, range: 80, arrival: { x: 260, y: 900 }, walkHalf: 20 } as const;
 
 /**
- * The dev gate's ground (T3), as points on a grid no coarser than `step`: the gate's point, every
- * point within its range of it, its arrival, and the straight walk between the two, a player wide.
- * No part of the chapel or of its tower may be drawn over any of them.
+ * The room trial's gate in the hub (game-service dev_room_trial.go roomTrialHubGate, FS-JKGJF
+ * R2), as `HUB_DEV_GATE`: east of the endgame run's on its row, its arrival north of it, off the
+ * south-west yard's hay cart and fence (hubKeepOut.test.ts holds the walk clear of every prop).
  */
-export function devGateGround(step = 10): Point[] {
-  const { at, range, arrival, walkHalf } = HUB_DEV_GATE;
+export const HUB_TRIAL_GATE = { at: { x: 400, y: 720 }, range: 80, arrival: { x: 400, y: 620 }, walkHalf: 20 } as const;
+
+/** A dev gate in the hub: its point, its range, its arrival and half its walk's width. */
+export interface DevGate {
+  readonly at: Point;
+  readonly range: number;
+  readonly arrival: Point;
+  readonly walkHalf: number;
+}
+
+/**
+ * A dev gate's ground (T3), as points on a grid no coarser than `step`: the gate's point, every
+ * point within its range of it, its arrival, and the straight walk between the two, a player wide.
+ * The dev test room's by default. No part of the chapel or of its tower may be drawn over any of
+ * them, nor, for the room trial's, of any town building.
+ */
+export function devGateGround(step = 10, gate: DevGate = HUB_DEV_GATE): Point[] {
+  const { at, range, arrival, walkHalf } = gate;
   const span = (lo: number, hi: number) => {
     const n = Math.max(1, Math.ceil((hi - lo) / step));
     return Array.from({ length: n + 1 }, (_, i) => lo + ((hi - lo) * i) / n);

@@ -2207,6 +2207,16 @@ export interface components {
             availableGold: number;
             /**
              * Format: int64
+             * @description Diamonds banked on the account.
+             */
+            diamonds: number;
+            /**
+             * Format: int64
+             * @description Fulgurite banked on the account.
+             */
+            fulgurite: number;
+            /**
+             * Format: int64
              * @description Total gold on the account.
              */
             gold: number;

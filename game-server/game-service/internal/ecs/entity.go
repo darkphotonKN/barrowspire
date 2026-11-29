@@ -80,6 +80,8 @@ const (
 	ComponentTypeParry        ComponentType = "Parry"
 	ComponentTypePotion       ComponentType = "Potion"
 	ComponentTypeTimedOpen    ComponentType = "TimedOpen"
+	// a delver's run currency: pouch gold and the gems carried (FS-T60CR §A)
+	ComponentTypeRunCurrency ComponentType = "RunCurrency"
 
 	// Bull Rush's mark: a charge just ended (FS-8RZ51 R29)
 	ComponentTypeDashEnded ComponentType = "DashEnded"
@@ -156,6 +158,13 @@ const (
 	ComponentTypeContract        ComponentType = "Contract"
 	ComponentTypeMark            ComponentType = "Mark"
 	ComponentTypeContractSettled ComponentType = "ContractSettled"
+	// a floor's challenge room and its pieces (FS-9TR4A §A R11, §B R14), and
+	// a vault's portcullis (§C R21)
+	ComponentTypeChallenge      ComponentType = "Challenge"
+	ComponentTypeChallengePiece ComponentType = "ChallengePiece"
+	ComponentTypePortcullis     ComponentType = "Portcullis"
+	// the way out at the top floor's fallen boss (FS-R82P4 §B R7)
+	ComponentTypeWayOut ComponentType = "WayOut"
 )
 
 type Entity struct {

@@ -40,6 +40,12 @@ describe("itemStats", () => {
     ]);
   });
 
+  it("should say a sized potion heals its share of max health, never its healing amount (FS-P9G8R S17)", () => {
+    expect(itemStats({ name: "Greater Heal Potion", healingAmount: 30 })).toEqual([
+      { label: "Heals", value: "30% of max health" },
+    ]);
+  });
+
   it("should leave out stats the item does not have, and zeroes", () => {
     expect(itemStats({ attackPower: 0 })).toEqual([]);
     expect(itemStats(undefined)).toEqual([]);

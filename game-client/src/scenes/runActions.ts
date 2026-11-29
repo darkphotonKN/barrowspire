@@ -16,6 +16,11 @@ export interface RunKeyBinding {
   key: RunKeyName;
   /** How the key reads on the HUD and in the controls panel. */
   label: string;
+  /**
+   * The one key of a pair that acts, by `KeyboardEvent.code`, where Phaser's name covers both: Left
+   * Alt, never Right Alt (FS-0CQS4 R31). Absent, either key of the name acts.
+   */
+  code?: string;
 }
 
 export const RUN_ACTIONS = {
@@ -28,4 +33,9 @@ export const RUN_ACTIONS = {
   treeAbility: { key: "THREE", label: "3" },
   /** Roll (FS-7P736 R13): its pip on the HUD reads this label (R16), and the controls panel lists it (R17). */
   roll: { key: "SPACE", label: "Space" },
+  /**
+   * Hold to outline every interactable in view (FS-0CQS4 §F R31): Left Alt alone, by its code, not
+   * rebindable; the controls panel lists it (R38).
+   */
+  reveal: { key: "ALT", code: "AltLeft", label: "Left Alt" },
 } as const satisfies Record<string, RunKeyBinding>;

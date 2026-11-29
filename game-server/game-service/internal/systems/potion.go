@@ -2,6 +2,7 @@ package systems
 
 import (
 	"errors"
+	"math"
 	"slices"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
@@ -27,10 +28,17 @@ const drinkCooldown = 1.0
 // down in tick-sized steps, so 1.0 s of ticks always ends it.
 const drinkCooldownEpsilon = 1e-9
 
-// isHealthPotion is whether the item is a health potion: a consumable that
-// heals. A mana potion is not one. FS-P9G8R §Requirements 1.
+// isHealthPotion is whether the item is a health potion: a consumable with a
+// heal percent. A mana potion, the antidote and the Restoring Draught have
+// none. FS-P9G8R §Requirements 1; §Change: Potion sizes S10.
 func isHealthPotion(item *components.ItemComponent) bool {
-	return item.ItemType == types.ItemTypeConsumable && item.HealingAmount > 0
+	return item.ItemType == types.ItemTypeConsumable && item.HealPercent > 0
+}
+
+// potionHeal is what a potion of healPercent heals a delver of maxHealth: that
+// share of the max, rounded, at least 1. FS-P9G8R §Change: Potion sizes S11.
+func potionHeal(maxHealth, healPercent int) int {
+	return max(1, int(math.Round(float64(maxHealth)*float64(healPercent)/100)))
 }
 
 // PotionSystem drinks a delver's health potions. FS-P9G8R §Requirements 1, 5–12.
@@ -43,7 +51,7 @@ func NewPotionSystem(em *ecs.EntityManager) *PotionSystem {
 }
 
 // Drink has the delver drink the health potion in their lowest consumable slot
-// holding one: healed by its amount up to their maximum, the potion's entity
+// holding one: healed by its share of their maximum, up to that maximum, the potion's entity
 // removed and its slot emptied, its instance id (when it has a row) recorded as
 // consumed, and the cooldown started. A refused drink changes nothing and says
 // why.
@@ -74,7 +82,7 @@ func (p *PotionSystem) Drink(delver *ecs.Entity) error {
 		return errNoHealthPotion
 	}
 
-	health.CurrentHealth = min(health.MaxHealth, health.CurrentHealth+potion.HealingAmount)
+	health.CurrentHealth = min(health.MaxHealth, health.CurrentHealth+potionHeal(health.MaxHealth, potion.HealPercent))
 
 	p.em.RemoveEntity(**holder)
 	*holder = nil

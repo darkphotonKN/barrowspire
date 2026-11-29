@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
@@ -241,7 +242,8 @@ func TestMapKeepOut_CoversSealPiecesLorePiecesAndTheGate(t *testing.T) {
 // has no seal, no gate and no pieces, and its stairs climb; the top floor has
 // no stairs and no seal; a sealed floor's state carries all three keys.
 func TestSeal_OnlyOnASealedDungeonFloor(t *testing.T) {
-	c := newSealedClimb(t, forcedSeal(components.SealLeverOrder))
+	// no challenge room: its key would ride seal_pieces beside the levers
+	c := newSealedClimb(t, forcedSeal(components.SealLeverOrder), drawnChallenges(0))
 	s := c.s
 	ser := serializer.NewStateSerializer(s.EntityManager, nil)
 	frame := func() *types.ClientGameState {
@@ -253,7 +255,12 @@ func TestSeal_OnlyOnASealedDungeonFloor(t *testing.T) {
 	sealed := frame()
 	require.NotNil(t, sealed.Seal, "a sealed floor sends its seal")
 	assert.Equal(t, "lever_order", sealed.Seal.Kind)
-	assert.Len(t, sealed.SealPieces, LeverCountLow+1, "its levers and mural")
+	// the floor's wall clues ride seal_pieces too, beside the seal's own
+	// (FS-0CQS4 §D R19)
+	own := slices.DeleteFunc(slices.Clone(sealed.SealPieces), func(p *types.SealPieceState) bool {
+		return p.Kind == string(components.LoreWallClue)
+	})
+	assert.Len(t, own, LeverCountLow+1, "its levers and mural")
 	require.Len(t, sealed.Barriers, 1, "its gate")
 	assert.Equal(t, "gate", sealed.Barriers[0].Kind)
 

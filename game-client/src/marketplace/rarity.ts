@@ -7,6 +7,8 @@
  * tier never reaches a component as a colour.
  */
 
+import { potionSize } from "@/items/potionSize";
+
 /** The server's rarity tiers, ascending. */
 export const RARITY_TIERS = [
   "normal",
@@ -61,4 +63,15 @@ export function rarityOf(name: string | undefined): Rarity {
     label: raw.trim() || "Unknown",
     rank: 0,
   };
+}
+
+/**
+ * The tier an item is shown, sorted and filed by: Normal for a sized potion, whatever rarity the
+ * wire still carries (FS-P9G8R §Change: Potion sizes S16); any other item's own tier. A sized
+ * potion wears no rarity badge either: that is the badge's caller's to leave out.
+ */
+export function shownRarity(
+  item: { name?: string; rarity?: string } | undefined,
+): string | undefined {
+  return potionSize(item) ? "normal" : item?.rarity;
 }

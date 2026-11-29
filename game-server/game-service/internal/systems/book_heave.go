@@ -4,7 +4,9 @@ import (
 	"errors"
 	"math"
 
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/google/uuid"
 )
 
 /**
@@ -18,23 +20,69 @@ import (
 * lands as a push lands (ShoveStoneBlock), the warrior its pusher, so a plate
 * it comes to rest on is held on the warrior's account.
 *
-* There is no jammed portcullis to force: the gate opens only by its seals
-* (ADR-0092). FS-X2CMM §B R12, §J R52 as reconciled at wave 2.
+* Heave also lifts a challenge vault's portcullis for good, shut or held open
+* on a winch window (FS-9TR4A §C R24): at completion the world's lift entry
+* point, reached through its own port, PortcullisLifter, which the session
+* supplies in the page's PageEntryPoints, opens it for the floor's life, or
+* refuses one already open with no window running, nothing spent. The gate is
+* never a target: it opens only by its seals (ADR-0092), and a secret door or
+* a pit is none either. FS-X2CMM §B R12, §J R52 as reconciled at wave 2.
 **/
 
 // ErrBlockWontShove is a Heave whose block may not go the way it is shoved.
 var ErrBlockWontShove = errors.New("the stone block may not be shoved that way")
 
-// isStoneBlock is whether e is a stone block, Heave's one target
-// (pageInteractables), judged with the page's range before gateHeave.
+// ErrNoPortcullises refuses a Heave on a portcullis in a world that supplies
+// no lift entry point.
+var ErrNoPortcullises = errors.New("the world lifts no portcullis")
+
+// PortcullisLifter is the world's lift entry point: it opens the portcullis
+// portcullis for good for lifter, a member id, stopping any window, or
+// refuses with it left as it was. FS-9TR4A §C R24.
+type PortcullisLifter interface {
+	LiftPortcullis(portcullis, lifter uuid.UUID) error
+}
+
+// isHeaveTarget is whether e is one of Heave's targets, a stone block or a
+// portcullis (pageInteractables), judged with the page's range before
+// gateHeave. A portcullis's state is the lift entry point's to judge.
+func isHeaveTarget(e *ecs.Entity) bool {
+	return isStoneBlock(e) || isPortcullis(e)
+}
+
+// isStoneBlock is whether e is a stone block.
 func isStoneBlock(e *ecs.Entity) bool {
 	return e.HasComponent(ecs.ComponentTypeStoneBlock)
 }
 
-// gateHeave is Heave's own condition, its target a stone block in range
-// already: the cell beyond it, away from the warrior, one a push may take it
-// to over the floor's cells.
+// isPortcullis is whether e is a vault's portcullis: a barrier of that kind,
+// never the gate, a secret door, a secret shortcut or a pit.
+func isPortcullis(e *ecs.Entity) bool {
+	bc, ok := e.GetComponent(ecs.ComponentTypeBarrier)
+	return ok && bc.(*components.BarrierComponent).Kind == components.BarrierPortcullis
+}
+
+// enterHeave has Heave's effect on a portcullis: the world lifts it for the
+// caster, or its refusal comes back as the cast's. A stone block is no entry
+// point's: resolveHeave shoves it.
+func enterHeave(cast BookCast) error {
+	if !isPortcullis(cast.Target) {
+		return nil
+	}
+	if cast.Portcullises == nil {
+		return ErrNoPortcullises
+	}
+	return cast.Portcullises.LiftPortcullis(cast.Target.ID, memberIDOf(cast.Caster))
+}
+
+// gateHeave is Heave's own condition, its target in range already: for a
+// stone block, the cell beyond it, away from the warrior, one a push may take
+// it to over the floor's cells. A portcullis has none: the lift entry point
+// judges it at completion.
 func gateHeave(world *ecs.EntityManager, cast BookCast) error {
+	if isPortcullis(cast.Target) {
+		return nil
+	}
 	dx, dy, ok := heaveWay(cast)
 	if !ok || !StoneBlockShovable(cast.Cells, cast.Target, dx, dy, world.GetAllEntities()) {
 		return ErrBlockWontShove
@@ -42,8 +90,12 @@ func gateHeave(world *ecs.EntityManager, cast BookCast) error {
 	return nil
 }
 
-// resolveHeave shoves the block, gateHeave having passed on this tick.
+// resolveHeave shoves the block, gateHeave having passed on this tick; a
+// portcullis was lifted by enterHeave.
 func resolveHeave(world *ecs.EntityManager, cast BookCast) {
+	if !isStoneBlock(cast.Target) {
+		return
+	}
 	if dx, dy, ok := heaveWay(cast); ok {
 		ShoveStoneBlock(cast.Cells, cast.Target, dx, dy, cast.Caster.ID, world.GetAllEntities())
 	}

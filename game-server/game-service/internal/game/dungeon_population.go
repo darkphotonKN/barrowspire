@@ -7,14 +7,16 @@ import (
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/levelgen"
 	"github.com/google/uuid"
 )
 
 /**
 * A dungeon floor's monsters are distributed by room and role (FS-KE075 §C
-* R18–20, ADR-0061 Decision 7): none in the start room, elite guards in each
-* treasure room, and, in each room that rolled monsters (§Change: Room variety
+* R18–20, ADR-0061 Decision 7): none in the start room, a pack of 2–3 elite
+* guards in the floor's one treasure room (FS-KX24C §D R16–R16a), and, in
+* each room that rolled monsters (§Change: Room variety
 * R79), a hall's pack or one or two rolled monsters, a few more along the
 * corridors, the floor's total held to
 * [DungeonMonstersMin, DungeonMonstersMax]. Every monster is a variant of the
@@ -57,9 +59,13 @@ type dungeonPopulation struct {
 	area    *spawnArea
 	rng     populationRand
 	// pool is the floor's variants, every monster's (FS-C8VM7 §C R19)
-	pool   floorPool
-	level  int
-	depth  int
+	pool  floorPool
+	level int
+	depth int
+	// traps is each laid trap's cell: a top-up into a trap room stands
+	// beside its trap, never on it (FS-KE075 §Change: The top-up reaches the
+	// minimum on any room mix R3)
+	traps  []PlaceArea
 	spawns []dungeonSpawn
 }
 
@@ -74,7 +80,7 @@ type dungeonPopulation struct {
 * floor's cap are recast once the total is held (FS-C8VM7 §C R24).
 **/
 func (s *Session) populateDungeon(d *dungeonFloor, area *spawnArea, pool floorPool, level, depth int) {
-	p := &dungeonPopulation{session: s.ID, floor: d, area: area, rng: s.spawnRand, pool: pool, level: level, depth: depth}
+	p := s.newDungeonPopulation(d, area, pool, level, depth)
 	roles := d.layout.Roles
 
 	quiet := s.quietRooms(d)
@@ -116,6 +122,43 @@ func (s *Session) populateDungeon(d *dungeonFloor, area *spawnArea, pool floorPo
 	}
 	s.guardChests(d, guards)
 	slog.Debug("Dungeon floor populated", "sessionID", s.ID, "floor", depth, "monsters", len(p.spawns))
+}
+
+// newDungeonPopulation is floor d's population, nothing placed yet, drawing
+// from the session's spawn source, with every trap the floor has laid, so a
+// top-up into a trap room keeps off them (FS-KE075 §Change: The top-up
+// reaches the minimum on any room mix R3).
+func (s *Session) newDungeonPopulation(d *dungeonFloor, area *spawnArea, pool floorPool, level, depth int) *dungeonPopulation {
+	return &dungeonPopulation{
+		session: s.ID, floor: d, area: area, rng: s.spawnRand, pool: pool, level: level, depth: depth,
+		traps: trapAreas(s.EntityManager.GetAllEntities(), d.layout.CellSize),
+	}
+}
+
+// topUpTier is one kind of room the top-up reaches past the monsters rooms:
+// rooms that rolled content, halls or not.
+type topUpTier struct {
+	content roomContent
+	hall    bool
+}
+
+// topUpTiers is the order the top-up reaches them in: quiet, trap and
+// container rooms, then, last, halls that rolled the same, in the same order
+// (FS-KE075 §Change: The top-up reaches the minimum on any room mix R1-R2). A
+// hall that rolled a pack is in no tier.
+var topUpTiers = []topUpTier{
+	{contentQuiet, false}, {contentTrap, false}, {contentContainer, false},
+	{contentQuiet, true}, {contentTrap, true}, {contentContainer, true},
+}
+
+// topUpRooms is the rooms of tier the top-up may place in: never the start
+// room or a challenge room (FS-KE075 §Change: The top-up reaches the minimum
+// on any room mix R1). Role and claimed rooms, the reliquary's key room among
+// them, roll no kind the top-up reaches.
+func (d *dungeonFloor) topUpRooms(tier topUpTier) []int {
+	return slices.DeleteFunc(d.roomsHolding(tier.content), func(room int) bool {
+		return room == d.layout.Roles.Start || d.isChallengeRoom(room) || d.isHall(room) != tier.hall
+	})
 }
 
 // isHall is whether room is big enough to hold a pack: at least
@@ -206,9 +249,11 @@ func (p *dungeonPopulation) packAround(region, n int) []point {
 	return at
 }
 
-// treasureGuards places a treasure room's guard: one elite, or at
-// TreasureGuardPackShare a pack of elites, each a rolled monster of the pool
-// (FS-C8VM7 §C R23).
+// treasureGuards places a treasure room's guards: one elite, or at
+// TreasureGuardPackShare a pack of [TreasureGuardPackMin,
+// TreasureGuardPackMax] elites, each a rolled monster of the pool
+// (FS-C8VM7 §C R23). On Spire dungeon floors the share is 1, so the one
+// treasure room is always held by a pack of 2–3 (FS-KX24C §D R16a).
 func (p *dungeonPopulation) treasureGuards(room int) {
 	n := 1
 	if p.rng.Float64() < TreasureGuardPackShare {
@@ -236,15 +281,36 @@ func (p *dungeonPopulation) single(room int) bool {
 		variant, _ = p.pool.ranged(p.rng)
 	}
 	monster := p.rollAs(variant.rollLook(p.rng), eliteChance(p.depth))
-	return p.placeIn(p.floor.roomRegion(room), monster, spawnRoom, room)
+	fits := p.area.valid
+	// a trap room's top-up stands beside its trap, never on it (FS-KE075
+	// §Change: The top-up reaches the minimum on any room mix R3)
+	if p.floor.content(room) == contentTrap {
+		fits = p.offTraps
+	}
+	x, y, ok := p.area.placeOnRegion(p.rng, p.floor, p.floor.roomRegion(room), fits)
+	if !ok {
+		return false
+	}
+	p.add(monster, point{x, y}, spawnRoom, room)
+	return true
+}
+
+// offTraps is a valid spot whose body overlaps no trap's cell.
+func (p *dungeonPopulation) offTraps(x, y float64) bool {
+	if !p.area.valid(x, y) {
+		return false
+	}
+	return !slices.ContainsFunc(p.traps, func(trap PlaceArea) bool { return trap.overlapsBody(x, y, constants.PlayerRadius) })
 }
 
 // corridors places the corridors' rolled monsters, one per segment at most,
-// in segments drawn at random until the count is placed or none are left.
+// in segments drawn at random until the count is placed or none are left. A
+// secret shortcut's passage is no segment of theirs: it stands shut under its
+// barrier (FS-0CQS4 §E R27).
 func (p *dungeonPopulation) corridors() {
 	var segments []int
 	for _, region := range p.floor.layout.Regions {
-		if region.Kind == levelgen.RegionCorridor {
+		if region.Kind == levelgen.RegionCorridor && !p.floor.isPassageRegion(region.ID) {
 			segments = append(segments, region.ID)
 		}
 	}
@@ -268,40 +334,44 @@ func (p *dungeonPopulation) corridors() {
 /**
 * holdTotal holds the floor's monsters to [DungeonMonstersMin,
 * DungeonMonstersMax] (FS-KE075 §C R18, FS-5FZ4J §D R21): below, single rolled
-* monsters go to random ordinary rooms, none past RoomMonstersTopUpMax, and
-* once those are full a rolled quiet room that is not a hall turns to
-* monsters, one at a time, the floor map naming it quiet no more (§Change: Room
-* variety R83); above, monsters are removed from ordinary rooms holding two,
+* monsters go to random monsters rooms, none past RoomMonstersTopUpMax; once
+* those are full, a room of the next kind the top-up reaches, a rolled quiet
+* room, then a trap room, then a container room, and last a hall that rolled
+* quiet, a trap or a container, in that order, is drawn and takes one, and is
+* filled the same way before the next is drawn (§Change: Room variety R83,
+* §Change: The top-up reaches the minimum on any room mix R1-R4). A hall that
+* rolled a pack takes none. A quiet room a monster stands in is named quiet no
+* more; a trap or container room keeps its name. Above, monsters are removed from ordinary rooms holding two,
 * down to one each (R79), then corridors, then hall packs'
 * fodder, then treasure-guard packs, the last two room by room from the one
 * farthest from the start. A hall keeps its pack's leader and a treasure room
 * one guard, so every guarded chest keeps a guard.
 **/
 func (p *dungeonPopulation) holdTotal(ordinary []int) {
-	// the ordinary rooms a top-up may still go to; once they are full, a
-	// rolled quiet room that is not a hall, drawn, takes a top-up and turns
-	// to monsters (FS-KE075 §Change: Room variety R83). A hall would owe a
-	// pack. Nothing is drawn for them unless the top-up gets that far, so a
-	// floor already at its minimum draws as it did.
+	// the rooms a top-up may still go to: the monsters rooms first, then,
+	// each kind listed only once the kinds before it are spent, so a floor
+	// already at its minimum draws as it did
 	room := slices.Clone(ordinary)
-	var rolledQuiet []int
-	quietListed := false
+	next := topUpTiers
+	var turnable []int
 	for len(p.spawns) < DungeonMonstersMin {
 		if len(room) == 0 {
-			if !quietListed {
-				rolledQuiet = slices.DeleteFunc(p.floor.roomsHolding(contentQuiet), p.floor.isHall)
-				quietListed = true
+			for len(turnable) == 0 && len(next) > 0 {
+				turnable = p.floor.topUpRooms(next[0])
+				next = next[1:]
 			}
-			if len(rolledQuiet) == 0 {
+			if len(turnable) == 0 {
 				break
 			}
-			j := p.rng.IntN(len(rolledQuiet))
-			turn := rolledQuiet[j]
-			rolledQuiet = slices.Delete(rolledQuiet, j, j+1)
-			// it turns only once a monster stands in it, so an empty room is
-			// never named anything but quiet
+			j := p.rng.IntN(len(turnable))
+			turn := turnable[j]
+			turnable = slices.Delete(turnable, j, j+1)
+			// a quiet room turns only once a monster stands in it, so an
+			// empty room is never named anything but quiet
 			if p.single(turn) {
-				p.floor.contents[turn] = contentMonsters
+				if p.floor.content(turn) == contentQuiet {
+					p.floor.contents[turn] = contentMonsters
+				}
 				room = append(room, turn)
 			}
 			continue
@@ -481,14 +551,18 @@ func demonOddsOf(topFloor bool) demonOdds {
 /**
 * placeDungeonDemon stands a dungeon floor's demon in the room farthest from
 * the start, by walking distance, that has a valid spot, never the start room
-* (FS-KE075 §C R19) nor a hidden room (FS-5FZ4J §F R39). A guaranteed demon finding none tries again with the
+* (FS-KE075 §C R19), a hidden room (FS-5FZ4J §F R39) nor the challenge room
+* (FS-9TR4A §A R12). A guaranteed demon finding none tries again with the
 * delver exclusion relaxed, as placeDemon does. It reports the room it used,
 * -1 and false when skipped, so the blood demon can keep out of it
 * (FS-VHGE7 §A R10).
 **/
 func (s *Session) placeDungeonDemon(d *dungeonFloor, area *spawnArea, demon MonsterConfig, floor int, odds demonOdds) (int, bool) {
-	// never a hidden room, which holds no monster (FS-5FZ4J §F R39)
-	rooms := slices.DeleteFunc(d.roomsFarthestFirst(), func(room int) bool { return room == d.layout.Roles.Start || d.isHidden(room) })
+	// never a hidden room nor the challenge room, which hold no monster
+	// (FS-5FZ4J §F R39, FS-9TR4A §A R12)
+	rooms := slices.DeleteFunc(d.roomsFarthestFirst(), func(room int) bool {
+		return room == d.layout.Roles.Start || d.isHidden(room) || d.isChallengeRoom(room)
+	})
 
 	fits := []func(x, y float64) bool{area.valid}
 	if odds == demonGuaranteed {
@@ -551,8 +625,8 @@ func (d *dungeonFloor) roomsFarthestFirst() []int {
 
 /**
 * bloodDemonRooms is where a blood demon searches, in order: from the
-* second-farthest room on down, never the start room or demonRoom (-1 for no
-* demon). It starts at the second-farthest whether or not the demon took the
+* second-farthest room on down, never the start room, demonRoom (-1 for no
+* demon) nor the challenge room (FS-9TR4A §A R12). It starts at the second-farthest whether or not the demon took the
 * farthest, so a floor of two rooms has nowhere for it. FS-VHGE7 §A R10.
 **/
 func (d *dungeonFloor) bloodDemonRooms(demonRoom int) []int {
@@ -562,7 +636,7 @@ func (d *dungeonFloor) bloodDemonRooms(demonRoom int) []int {
 	}
 	var rooms []int
 	for _, room := range ordered[1:] {
-		if room != d.layout.Roles.Start && room != demonRoom {
+		if room != d.layout.Roles.Start && room != demonRoom && !d.isChallengeRoom(room) {
 			rooms = append(rooms, room)
 		}
 	}
@@ -581,4 +655,18 @@ func (a *spawnArea) placeOnRegion(rng populationRand, d *dungeonFloor, region in
 		}
 	}
 	return 0, 0, false
+}
+
+// trapAreas is each laid trap's cell, of cellSize px.
+func trapAreas(entities []*ecs.Entity, cellSize float64) []PlaceArea {
+	var areas []PlaceArea
+	for _, entity := range entities {
+		tc, isTrap := entity.GetComponent(ecs.ComponentTypeTrap)
+		if !isTrap {
+			continue
+		}
+		cell := tc.(*components.TrapComponent).Cell
+		areas = append(areas, PlaceArea{X: float64(cell.X) * cellSize, Y: float64(cell.Y) * cellSize, W: cellSize, H: cellSize})
+	}
+	return areas
 }

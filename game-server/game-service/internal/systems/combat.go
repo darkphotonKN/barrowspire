@@ -58,6 +58,9 @@ type KillRecord struct {
 	Boss            bool
 	// Champion is a top floor's champion boss (FS-C8VM7 §D R31)
 	Champion bool
+	// TopBoss is the run's top floor's boss, whose fall opens the way out
+	// (FS-R82P4 §A R2)
+	TopBoss bool
 	// KillerMemberID is the delver whose hit took it to 0, credited even when
 	// that delver died, escaped or left before a projectile of theirs landed;
 	// for a hired ally's hit, its hirer (FS-4EC7Z §C R11).
@@ -1359,6 +1362,7 @@ func (s *CombatSystem) recordKill(attack components.AttackSnapshot, target *ecs.
 		Elite:           monster.Elite,
 		Boss:            monster.Boss,
 		Champion:        monster.Champion,
+		TopBoss:         monster.TopBoss,
 		KillerMemberID:  attack.AttackerMemberID,
 		Floor:           s.floor,
 	}

@@ -49,7 +49,9 @@ func landPile(t *testing.T, field *Session, killer uuid.UUID) (*ecs.Entity, uuid
 		before[p.ID] = true
 	}
 	at := field.place.Arrival
-	newFieldDrops(field, fixedRand{0}).ConsumeKill(killedAt(components.MonsterArchetypeBoar, killer, 2, false, at.X, at.Y))
+	// the item chance hits, the potion chance misses
+	r := &drawQueue{floats: []float64{0, 0.99}}
+	newFieldDrops(field, r).ConsumeKill(killedAt(components.MonsterArchetypeBoar, killer, 2, false, at.X, at.Y))
 
 	var landed []*ecs.Entity
 	for _, p := range dropPiles(field) {
@@ -81,8 +83,8 @@ func ageFieldPiles(field *Session, seconds float64) {
 // times the place's drop factor: the boar, the zombie and the ghost as the
 // ghoul, any elite as the elite row. R31, D23.
 func TestFieldDrops_ChanceIsTheSpireRowTimesThePlacesFactor(t *testing.T) {
-	ghoul := MonsterDrops[components.MonsterArchetypeGhoul].Chance * MeadowsDropFactor
-	elite := EliteMonsterDrop.Chance * MeadowsDropFactor
+	ghoul := MonsterDrops[components.MonsterArchetypeGhoul].ItemChance * MeadowsDropFactor
+	elite := EliteMonsterDrop.ItemChance * MeadowsDropFactor
 	const under = 1e-9
 
 	tests := []struct {
@@ -127,9 +129,9 @@ func TestFieldDrops_ReadTheSpireRowsLive(t *testing.T) {
 	})
 
 	retuned := ghoulRow
-	retuned.Chance = 0.6
+	retuned.ItemChance = 0.6
 	MonsterDrops[components.MonsterArchetypeGhoul] = retuned
-	EliteMonsterDrop.Chance = 0.9
+	EliteMonsterDrop.ItemChance = 0.9
 
 	tests := []struct {
 		name  string
@@ -153,16 +155,17 @@ func TestFieldDrops_ReadTheSpireRowsLive(t *testing.T) {
 	}
 }
 
-// Over many seeded kills a field's drop rate lands on the Spire row's chance ×
-// the factor, one item a drop as the row says. R31, AC "Field drop chance".
+// Over many seeded kills a field's item drop rate lands on the Spire row's
+// chance × the factor, one item a drop as the row says; a pile without one
+// holds the potion bucket's potion alone. R31, AC "Field drop chance".
 func TestFieldDrops_SeededRates(t *testing.T) {
 	tests := []struct {
 		name  string
 		elite bool
 		rate  float64
 	}{
-		{"boar", false, MonsterDrops[components.MonsterArchetypeGhoul].Chance * MeadowsDropFactor},
-		{"elite boar", true, EliteMonsterDrop.Chance * MeadowsDropFactor},
+		{"boar", false, MonsterDrops[components.MonsterArchetypeGhoul].ItemChance * MeadowsDropFactor},
+		{"elite boar", true, EliteMonsterDrop.ItemChance * MeadowsDropFactor},
 	}
 	const kills = 8000
 	for _, tt := range tests {
@@ -173,11 +176,18 @@ func TestFieldDrops_SeededRates(t *testing.T) {
 				drops.ConsumeKill(killedAt(components.MonsterArchetypeBoar, uuid.New(), 2, tt.elite, 100, 100))
 			}
 
-			piles := dropPiles(field)
-			assert.InDelta(t, tt.rate, float64(len(piles))/kills, 0.01)
-			for _, pile := range piles {
-				assert.Len(t, pileItemIDs(t, pile), 1)
+			withGear := 0
+			for _, pile := range dropPiles(field) {
+				ids := pileItemIDs(t, pile)
+				gear := gearByID(field, ids)
+				if len(gear) == 0 {
+					assert.Len(t, ids, 1, "a potion alone")
+					continue
+				}
+				withGear++
+				assert.Len(t, gear, 1)
 			}
+			assert.InDelta(t, tt.rate, float64(withGear)/kills, 0.01)
 		})
 	}
 }
@@ -187,8 +197,10 @@ func TestFieldDrops_SeededRates(t *testing.T) {
 func TestFieldDrops_PileLandsReservedForTheKiller(t *testing.T) {
 	field := lootedField(t)
 	killer := uuid.New()
+	// the item chance hits, the potion chance misses
+	r := &drawQueue{floats: []float64{0, 0.99}}
 
-	newFieldDrops(field, fixedRand{0}).ConsumeKill(killedAt(components.MonsterArchetypeBoar, killer, 3, false, 321, 654))
+	newFieldDrops(field, r).ConsumeKill(killedAt(components.MonsterArchetypeBoar, killer, 3, false, 321, 654))
 
 	piles := dropPiles(field)
 	require.Len(t, piles, 1)
@@ -231,8 +243,8 @@ func TestKeepEach_KeepsEachItemWithTheFactor(t *testing.T) {
 	assert.InDelta(t, MeadowsDropFactor, float64(len(kept))/items, 0.01)
 }
 
-// A field container rolls the Spire's chest roll unchanged and keeps each item
-// at the factor; what it does not keep leaves the world. R32.
+// A field container rolls the Spire's chest row unchanged and keeps each item
+// at the factor; what it does not keep leaves the world. R32; FS-KX24C §F R22.
 func TestFieldContainerRoll_KeepsTheChestRollAtTheFactor(t *testing.T) {
 	items := func(s *Session) int {
 		n := 0
@@ -246,15 +258,18 @@ func TestFieldContainerRoll_KeepsTheChestRollAtTheFactor(t *testing.T) {
 
 	t.Run("factor 1 keeps the whole chest roll", func(t *testing.T) {
 		field := lootedField(t)
-		ids, err := field.fieldContainerRoll(seeded(), components.ContainerKindChest, 1, 1)
+		plunder, err := field.fieldContainerRoll(fixedRand{f: chestRollsTwo}, components.ContainerKindChest, 1, 1)
+		ids := plunder.Items
 		require.NoError(t, err)
-		assert.GreaterOrEqual(t, len(ids), 2)
-		assert.LessOrEqual(t, len(ids), 4)
+		assert.Len(t, ids, 2)
 		assert.Equal(t, len(ids), items(field))
+		assert.Zero(t, plunder.Gold, "a field rolls no gold")
+		assert.Equal(t, GemNone, plunder.Gem, "a field rolls no gem")
 	})
 	t.Run("factor 0 keeps nothing and leaves nothing behind", func(t *testing.T) {
 		field := lootedField(t)
-		ids, err := field.fieldContainerRoll(seeded(), components.ContainerKindChest, 1, 0)
+		plunder, err := field.fieldContainerRoll(seeded(), components.ContainerKindChest, 1, 0)
+		ids := plunder.Items
 		require.NoError(t, err)
 		assert.Empty(t, ids)
 		assert.Zero(t, items(field))
@@ -262,15 +277,47 @@ func TestFieldContainerRoll_KeepsTheChestRollAtTheFactor(t *testing.T) {
 	t.Run("the Meadows' factor keeps about that share", func(t *testing.T) {
 		field := lootedField(t)
 		r := seeded()
-		kept := 0
+		kept, keptGear := 0, 0
 		for range 2000 {
-			ids, err := field.fieldContainerRoll(r, components.ContainerKindChest, 1, MeadowsDropFactor)
+			plunder, err := field.fieldContainerRoll(r, components.ContainerKindChest, 1, MeadowsDropFactor)
+			ids := plunder.Items
 			require.NoError(t, err)
+			requirePotionBucketOnly(t, field, ids)
 			kept += len(ids)
+			keptGear += len(gearByID(field, ids))
 		}
-		// the chest roll draws 2 to 4 items, 3 on average
-		assert.InDelta(t, 3*MeadowsDropFactor, float64(kept)/2000, 0.1)
+		// the chest row draws 0 to 2 items, 0.55 on average, and its potion
+		// is kept the same way (TestFieldDrops_PotionFollowsTheDropFactor)
+		assert.InDelta(t, 0.55*MeadowsDropFactor, float64(keptGear)/2000, 0.05)
 		assert.Equal(t, kept, items(field))
+	})
+}
+
+// A field rolls no gold and no gem and draws nothing for them: a field kill's
+// only draws are its item chance, count and types, then its potion chance and
+// size; a field container's its count, types, potion chance and size, then its
+// keep rolls. FS-KX24C §F R22.
+func TestFieldRolls_DrawNothingForCurrency(t *testing.T) {
+	t.Run("a kill that misses its item and potion chances draws only the chances", func(t *testing.T) {
+		field := lootedField(t)
+		draws := &drawCounter{lootRand: fixedRand{0.99}}
+		newFieldDrops(field, draws).ConsumeKill(killedAt(components.MonsterArchetypeBoar, uuid.New(), 2, true, 100, 100))
+		assert.Equal(t, [2]int{2, 0}, draws.draws())
+		assert.Empty(t, dropPiles(field))
+	})
+	t.Run("an elite kill that drops draws its chance, its type, its potion chance and size", func(t *testing.T) {
+		field := lootedField(t)
+		draws := &drawCounter{lootRand: fixedRand{0}}
+		newFieldDrops(field, draws).ConsumeKill(killedAt(components.MonsterArchetypeBoar, uuid.New(), 2, true, 100, 100))
+		assert.Equal(t, [2]int{3, 1}, draws.draws())
+	})
+	t.Run("a chest draws its count, its types, its potion chance and its keeps", func(t *testing.T) {
+		field := lootedField(t)
+		draws := &drawCounter{lootRand: fixedRand{f: chestRollsTwo}}
+		plunder, err := field.fieldContainerRoll(draws, components.ContainerKindChest, 1, 1)
+		require.NoError(t, err)
+		require.Len(t, plunder.Items, 2)
+		assert.Equal(t, [2]int{4, 2}, draws.draws(), "count, potion chance (a miss) and two keeps; two types")
 	})
 }
 
@@ -468,7 +515,7 @@ func TestNewSession_FieldLoadsTheItemPool(t *testing.T) {
 }
 
 // A field takes no floor factor, whatever floor its kill record says: the boar
-// rolls the ghoul's 8% and an elite boar the elite row's 50%, each times the
+// rolls the fodder row's 2% and an elite boar the elite row's 25%, each times the
 // place's drop factor, as before. The rows are named by value so that rewriting
 // one to absorb the factor fails here. FS-M8CSE §F R30; FS-X2F2H R31.
 func TestFieldDrops_FloorFactor_DoesNotReachAField(t *testing.T) {
@@ -478,8 +525,8 @@ func TestFieldDrops_FloorFactor_DoesNotReachAField(t *testing.T) {
 		elite  bool
 		chance float64
 	}{
-		{"boar", false, 0.08 * MeadowsDropFactor},
-		{"elite boar", true, 0.50 * MeadowsDropFactor},
+		{"boar", false, 0.02 * MeadowsDropFactor},
+		{"elite boar", true, 0.25 * MeadowsDropFactor},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -541,7 +588,9 @@ func TestFieldContainerRoll_RollsNoFabled(t *testing.T) {
 		t.Run(string(kind), func(t *testing.T) {
 			field := fabledField(t)
 			for range 2000 {
-				ids, err := field.fieldContainerRoll(fixedRand{0}, kind, 20, 1)
+				// the most each row draws, every item kept
+				plunder, err := field.fieldContainerRoll(fixedRand{chestRollsTwo}, kind, 20, 1)
+				ids := plunder.Items
 				require.NoError(t, err)
 				for _, item := range itemsByID(field, ids) {
 					assert.NotEqual(t, rarityFabled, item.RarityCode, item.Name)
@@ -550,4 +599,80 @@ func TestFieldContainerRoll_RollsNoFabled(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A field's potions follow its drop factor: a kill rolls the row's potion
+// chance times the place's factor (fodder 1% × 0.35 in the Meadows), and a
+// container keeps its rolled potion as it keeps each item (keepEach). Neither
+// rolls gold or a gem. FS-KX24C §F R22. I-KX24C-2.
+func TestFieldDrops_PotionFollowsTheDropFactor(t *testing.T) {
+	const margin = 1e-9
+	potion := FodderPotionChance * MeadowsDropFactor
+	for _, tt := range []struct {
+		name  string
+		roll  float64
+		drops bool
+	}{
+		{"a kill under the potion chance × factor drops one", potion - margin, true},
+		{"a kill over it drops nothing", potion + margin, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			field := lootedField(t)
+			// the item chance misses, the potion draws at roll, then its size
+			r := &drawQueue{floats: []float64{0.9999, tt.roll, 0}}
+
+			newFieldDrops(field, r).ConsumeKill(killedAt(components.MonsterArchetypeBoar, uuid.New(), 2, false, 100, 100))
+
+			if !tt.drops {
+				assert.Empty(t, dropPiles(field))
+				return
+			}
+			piles := dropPiles(field)
+			require.Len(t, piles, 1)
+			items := itemsByID(field, pileItemIDs(t, piles[0]))
+			require.Len(t, items, 1)
+			assert.Equal(t, lesserHeal.Config.Name, items[0].Name)
+		})
+	}
+	for _, tt := range []struct {
+		name string
+		keep float64
+		kept bool
+	}{
+		{"a container keeps its potion under the factor", MeadowsDropFactor - margin, true},
+		{"and lets it go over the factor", MeadowsDropFactor + margin, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			field := lootedField(t)
+			// a sack's count 0, its potion a hit, its size, then the keep roll
+			r := &drawQueue{floats: []float64{0, 0, 0, tt.keep}}
+
+			plunder, err := field.fieldContainerRoll(r, components.ContainerKindSack, 1, MeadowsDropFactor)
+
+			require.NoError(t, err)
+			assert.Zero(t, plunder.Gold)
+			assert.Equal(t, GemNone, plunder.Gem)
+			if !tt.kept {
+				assert.Empty(t, plunder.Items)
+				assert.Empty(t, itemsByID(field, plunder.Items))
+				return
+			}
+			items := itemsByID(field, plunder.Items)
+			require.Len(t, items, 1)
+			assert.Equal(t, lesserHeal.Config.Name, items[0].Name)
+		})
+	}
+}
+
+// A field kill never takes the party bonus: with three delvers in play, a roll
+// at the row's chance × the place's factor still drops nothing, where the
+// bonus would have lifted it 1.4×. FS-KX24C §C R15. I-KX24C-4.
+func TestFieldDrops_PartyBonus_NeverReachesAField(t *testing.T) {
+	field := lootedField(t)
+	addPartyDelvers(field, 3)
+	elite := EliteMonsterDrop.ItemChance * MeadowsDropFactor
+
+	newFieldDrops(field, fixedRand{elite}).ConsumeKill(killedAt(components.MonsterArchetypeBoar, uuid.New(), 2, true, 100, 100))
+
+	assert.Empty(t, dropPiles(field))
 }

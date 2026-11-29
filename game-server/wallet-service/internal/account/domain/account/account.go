@@ -8,9 +8,13 @@ import (
 
 // --- Domain ---
 type Account struct {
-	id        uuid.UUID
-	memberID  uuid.UUID
-	gold      int
+	id       uuid.UUID
+	memberID uuid.UUID
+	gold     int
+	// diamonds and fulgurite are non-trade balances (FS-T60CR §D R20-R21):
+	// credited by the escape credit only, never held, debited or listed.
+	diamonds  int
+	fulgurite int
 	holds     []*WalletHold
 	createdAt time.Time
 	updatedAt time.Time
@@ -35,6 +39,8 @@ func NewAccount(memberID uuid.UUID) (*Account, error) {
 		id:        uuid.New(),
 		memberID:  memberID,
 		gold:      0, // new accounts always start with 0 gold
+		diamonds:  0,
+		fulgurite: 0,
 		createdAt: time.Now(),
 		updatedAt: time.Now(),
 		version:   0, // births with 0, all aggregate roots start with 0
@@ -45,6 +51,8 @@ type ReconstituteParams struct {
 	ID        uuid.UUID
 	MemberID  uuid.UUID
 	Gold      int
+	Diamonds  int
+	Fulgurite int
 	Holds     []*HoldReconstituteParams
 	Version   int
 	CreatedAt time.Time
@@ -75,6 +83,8 @@ func Reconstitute(params ReconstituteParams) (*Account, error) {
 		memberID:  params.MemberID,
 		holds:     holds,
 		gold:      params.Gold,
+		diamonds:  params.Diamonds,
+		fulgurite: params.Fulgurite,
 		createdAt: params.CreatedAt,
 		updatedAt: params.UpdatedAt,
 		version:   params.Version,
@@ -83,6 +93,10 @@ func Reconstitute(params ReconstituteParams) (*Account, error) {
 	// run cross holds invariant validation
 	available := account.getAvailableGold()
 	if available < 0 {
+		return nil, ErrCorruptAccountState
+	}
+
+	if account.diamonds < 0 || account.fulgurite < 0 {
 		return nil, ErrCorruptAccountState
 	}
 
@@ -146,6 +160,29 @@ func (a *Account) Withdraw(amount int, now time.Time) error {
 	}
 
 	a.gold -= amount
+	a.updatedAt = now
+
+	return nil
+}
+
+// CreditEscape banks a delver's run currency at escape (FS-T60CR §D R22): the
+// pouch's gold and the gems carried out land together, in one change. Every
+// amount must be >= 0 and at least one > 0; anything else is refused and the
+// account is left untouched.
+//
+// It is the only write to diamonds and fulgurite. The key that makes it
+// exactly-once belongs to the caller, as with CreditSeller.
+func (a *Account) CreditEscape(gold, diamonds, fulgurite int, now time.Time) error {
+	if gold < 0 || diamonds < 0 || fulgurite < 0 {
+		return ErrInvalidAmount
+	}
+	if gold == 0 && diamonds == 0 && fulgurite == 0 {
+		return ErrInvalidAmount
+	}
+
+	a.gold += gold
+	a.diamonds += diamonds
+	a.fulgurite += fulgurite
 	a.updatedAt = now
 
 	return nil
@@ -297,6 +334,8 @@ type AccountSnapshot struct {
 	ID          uuid.UUID
 	MemberID    uuid.UUID
 	Gold        int
+	Diamonds    int
+	Fulgurite   int
 	Version     int
 	WalletHolds []WalletHoldSnapshot
 	CreatedAt   time.Time
@@ -323,6 +362,8 @@ func (a *Account) Snapshot() AccountSnapshot {
 		ID:          a.id,
 		MemberID:    a.memberID,
 		Gold:        a.gold,
+		Diamonds:    a.diamonds,
+		Fulgurite:   a.fulgurite,
 		Version:     a.version,
 		WalletHolds: holds,
 		CreatedAt:   a.createdAt,

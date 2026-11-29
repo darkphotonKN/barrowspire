@@ -147,6 +147,13 @@ describe("pickerCards", () => {
     expect(JSON.stringify(sword)).not.toMatch(/price/i);
   });
 
+  it("should say a sized potion heals its share of max health, never its healing amount (FS-P9G8R S17)", () => {
+    const [potion] = pickerCards([
+      { id: "p", name: "Superior Heal Potion", status: "AVAILABLE", location: "stash", healing_amount: 50 },
+    ]);
+    expect(potion.stats).toEqual([{ label: "Heals", value: "50% of max health" }]);
+  });
+
   it("should name a nameless relic", () => {
     expect(pickerCards([{ id: "x", location: "stash" }])[0].name).toBe("Unknown relic");
   });

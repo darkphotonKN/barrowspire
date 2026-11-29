@@ -10,6 +10,7 @@ import { treeAbilityOf, treeAbilityReady } from "@/render/combat/treeAbility";
 import type { ClientGameState, CooldownState, PlayerState, ResourceState } from "@/types/gameState";
 import type { AbilityIconKey } from "./abilityIcons";
 import { resolved } from "./party";
+import { pouchCounter, type PouchLine } from "./pouchCounter";
 import { healthPotionCount } from "./potions";
 import { abilityAffordable, barsOf, hudBars, resourceBar, type HudBar, type HudChannel } from "./resources";
 
@@ -69,6 +70,8 @@ export interface AbilityBarView {
   costChannel: HudChannel | null;
   /** The cooldowns as the state carried them, for the sweep (§D); none from an older server, or held (R30). */
   cooldowns: { ability: CooldownState | null; tree: CooldownState | null };
+  /** The pouch counter beside the potion square (FS-T60CR §F R26): its lines, or none outside a run's play. */
+  pouch: PouchLine[] | null;
 }
 
 /** What the world knows that the broadcast does not (R40). */
@@ -108,10 +111,10 @@ export function abilityBar(
 ): AbilityBarView | null {
   const me = state.current_player;
   if (!me || hudBars(state).length === 0) return null;
-  return liveBar(me, ctx);
+  return liveBar(me, ctx, pouchCounter(state, ctx.world));
 }
 
-function liveBar(me: PlayerState, ctx: AbilityBarContext): AbilityBarView {
+function liveBar(me: PlayerState, ctx: AbilityBarContext, pouch: PouchLine[] | null): AbilityBarView {
   const resource = me.resource;
   const cooling = (me.ability_cooldown?.remaining ?? 0) > 0;
   const count = healthPotionCount(me.equipment);
@@ -127,15 +130,17 @@ function liveBar(me: PlayerState, ctx: AbilityBarContext): AbilityBarView {
     tree: treeSquare(me),
     costChannel: resource ? resourceBar(resource).channel : null,
     cooldowns: { ability: me.ability_cooldown ?? null, tree: me.tree_ability_cooldown ?? null },
+    pouch,
   };
 }
 
 /**
  * The bar held out of the delve (R30): every square greyed, nothing active and no sweep, the count and the
- * costs as the state that resolved the player showed them.
+ * costs as the state that resolved the player showed them; no pouch, lost with a death or banked at an
+ * escape (FS-T60CR §F R26).
  */
 function heldBar(me: PlayerState, ctx: AbilityBarContext): AbilityBarView {
-  const live = liveBar(me, ctx);
+  const live = liveBar(me, ctx, null);
   return {
     ...live,
     potion: { ...live.potion, greyed: true },

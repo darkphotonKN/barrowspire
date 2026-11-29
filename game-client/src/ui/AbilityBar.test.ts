@@ -144,6 +144,7 @@ const VIEW: AbilityBarView = {
   tree: { locked: true, ability: "earthbreaker", greyed: true, cost: null },
   costChannel: "stamina",
   cooldowns: { ability: null, tree: null },
+  pouch: null,
 };
 /** The squares' grounds, left to right. */
 const SQUARE = { potion: 0, ability: 1, tree: 2 } as const;
@@ -314,6 +315,21 @@ describe("AbilityBar: the potion square (FS-Q18Q3 §E R24)", () => {
     expect(knockoutOf("potion")!.deps.ink).toBe(GREYED);
     expect(textAt(texts(), corner.x, corner.y)).toMatchObject({ words: "0", color: toCss(palette.hudFaint) });
     expect(textAt(texts(), ...plaqueCentre(plaque))?.color).toBe(toCss(palette.hudFaint));
+  });
+});
+
+describe("AbilityBar: the pouch counter (FS-T60CR §F R26)", () => {
+  it("should set each pouch line's count left of its icon, bottom-up, and leave the rest blank", () => {
+    const { scene, texts } = fakeScene();
+    const bar = new AbilityBar(scene);
+    bar.show(view({ pouch: [{ kind: "gold", count: 0 }, { kind: "fulgurite", count: 2 }] }));
+    const at = (i: number) => {
+      const { count } = frame().pouch.lines[i];
+      return textAt(texts(), count.x, count.y)?.words;
+    };
+    expect([at(0), at(1), at(2)]).toEqual(["0", "2", ""]);
+    bar.show(view({ pouch: null }));
+    expect([at(0), at(1), at(2)]).toEqual(["", "", ""]);
   });
 });
 

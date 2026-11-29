@@ -10,7 +10,7 @@ import {
   type SkeletonCell,
 } from "@/components/bazaar/cells";
 import { myBidRow, type MyBidEntry } from "@/marketplace/myBids";
-import { rarityOf } from "@/marketplace/rarity";
+import { rarityOf, shownRarity } from "@/marketplace/rarity";
 import { withdrawConfirmText, withdrawOffered } from "@/marketplace/withdrawBid";
 
 const COLUMNS = 6;
@@ -137,7 +137,7 @@ function BidRow({
     <>
     <tr
       className="bazaar-row border-b border-[color:var(--color-border)] last:border-b-0"
-      style={{ "--row-rarity": `var(--rarity-${rarityOf(bid.item?.rarity).token})` } as React.CSSProperties}
+      style={{ "--row-rarity": `var(--rarity-${rarityOf(shownRarity(bid.item)).token})` } as React.CSSProperties}
     >
       <ItemCell item={bid.item} />
       <PriceCell price={row.amount} />

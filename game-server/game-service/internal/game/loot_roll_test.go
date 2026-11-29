@@ -30,7 +30,7 @@ var (
 	blackiron    = lootTemplate{Config: types.ItemConfig{ItemType: types.ItemTypeWeapon, Name: "Blackiron Sword", AttackPower: 9, CriticalRate: 0.08, WeaponType: "sword", RequiredLevel: 13}, MinItemLevel: 15}
 	plateHelm    = lootTemplate{Config: types.ItemConfig{ItemType: types.ItemTypeArmor, Name: "Plate Helm", DefenseRating: 5, MagicResistance: 0, ArmorSlot: types.ArmorSlotHead, RequiredLevel: 1}, MinItemLevel: 1}
 	ironBand     = lootTemplate{Config: types.ItemConfig{ItemType: types.ItemTypeRing, Name: "Iron Band", RequiredLevel: 1}, MinItemLevel: 1}
-	lesserHeal   = lootTemplate{Config: types.ItemConfig{ItemType: types.ItemTypeConsumable, Name: "Lesser Heal Potion", HealingAmount: 10, ManaAmount: 3, BuffDuration: 7}, MinItemLevel: 1}
+	lesserHeal   = lootTemplate{Config: types.ItemConfig{ItemType: types.ItemTypeConsumable, Name: "Lesser Heal Potion", HealingAmount: 10, HealPercent: 10, ManaAmount: 3, BuffDuration: 7}, MinItemLevel: 1}
 
 	swordTiers = []lootTemplate{longsword, bastardSword, blackiron}
 )
@@ -198,17 +198,6 @@ func TestRollAffixes_CountLargerThanPool_TakesWholePool(t *testing.T) {
 	}
 }
 
-func TestRollDrop_Consumables_NeverTakeAffixes(t *testing.T) {
-	r := seeded()
-	for _, rar := range testRarities {
-		for range 200 {
-			c := roll(t, r, []lootTemplate{lesserHeal}, []lootRarity{rar}, 20)
-			assert.Empty(t, c.Affixes)
-			assert.Equal(t, lesserHeal.Config.Name, c.Name)
-		}
-	}
-}
-
 func keys[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -255,16 +244,6 @@ func TestRollDrop_RequiredLevel_DerivedFromBaseAndAffixes(t *testing.T) {
 		seen[item.RequiredLevel] = true
 	}
 	assert.Equal(t, map[int]bool{1: true, 6: true, 13: true}, seen)
-}
-
-func TestRollDrop_Consumables_RequireLevelOne(t *testing.T) {
-	heal := lesserHeal
-	heal.Config.RequiredLevel = 9
-	r := seeded()
-	for range 200 {
-		assert.Equal(t, 1, roll(t, r, []lootTemplate{heal}, testRarities, 20).RequiredLevel)
-		assert.Equal(t, 1, roll(t, r, []lootTemplate{heal}, nil, 20).RequiredLevel)
-	}
 }
 
 // baseName strips a rolled name's prefix and suffix back to the sword base.
@@ -387,7 +366,7 @@ func TestRollDrop_BaseStats_FlatRarityMultipliersNoCritStep(t *testing.T) {
 			r := seeded()
 			lo := func(base int) int { return int(math.Round(float64(base) * 0.8 * tt.mult)) }
 			hi := func(base int) int { return int(math.Round(float64(base) * 1.2 * tt.mult)) }
-			sword, helm, heal := longsword.Config, plateHelm.Config, lesserHeal.Config
+			sword, helm := longsword.Config, plateHelm.Config
 
 			for range 1000 {
 				w := roll(t, r, []lootTemplate{longsword}, only(tt.code), 1)
@@ -408,12 +387,6 @@ func TestRollDrop_BaseStats_FlatRarityMultipliersNoCritStep(t *testing.T) {
 
 				ring := roll(t, r, []lootTemplate{ironBand}, only(tt.code), 1)
 				assert.Zero(t, ring.AttackPower+ring.DefenseRating+ring.MagicResistance, "a ring has no base stats")
-
-				c := roll(t, r, []lootTemplate{lesserHeal}, only(tt.code), 1)
-				assert.GreaterOrEqual(t, c.HealingAmount, lo(heal.HealingAmount))
-				assert.LessOrEqual(t, c.HealingAmount, hi(heal.HealingAmount))
-				assert.Equal(t, heal.ManaAmount, c.ManaAmount)
-				assert.Equal(t, heal.BuffDuration, c.BuffDuration)
 			}
 		})
 	}
@@ -670,11 +643,12 @@ func TestRollDrop_FabledChance_RateHoldsOnEveryTypeAndSource(t *testing.T) {
 	}
 }
 
-// A hit with no eligible unique is a Runed item of the drop's type, consumables
-// included. FS-M8CSE §G R34.
+// A hit with no eligible unique is a Runed item of the drop's type; a
+// potion's is a plain potion (TestRollDrop_HealthPotion_NormalAndSizedByTheBaseWeights).
+// FS-M8CSE §G R34.
 func TestRollDrop_FabledChance_NoEligibleUnique_RollsRunedOfTheDropsType(t *testing.T) {
 	r := seeded()
-	for _, base := range []lootTemplate{longsword, plateHelm, ironBand, lesserHeal} {
+	for _, base := range []lootTemplate{longsword, plateHelm, ironBand} {
 		t.Run(base.Config.Name, func(t *testing.T) {
 			for range 100 {
 				item, ok := rollDrop(r, []lootTemplate{base}, sixUniques, testRarities, lootDrop{ItemLevel: 1, FabledChance: 1})
@@ -733,5 +707,44 @@ func TestRollDrop_FabledChance_NoRings_NeverPicksARingUnique(t *testing.T) {
 		item, ok := rollDrop(r, []lootTemplate{longsword}, rings, testRarities, lootDrop{ItemLevel: 20, NoRings: true, FabledChance: 1})
 		require.True(t, ok)
 		assert.Equal(t, rarityRuned, item.RarityCode)
+	}
+}
+
+// A roll yielding a health potion gives it as Normal, whatever lifts the drop
+// would put on gear: base name and stats, item level and required level 1, no
+// affixes. Its size follows the rarity rows' base weights alone, with no item
+// level, source or step factor. A Fabled hit with no unique to give falls
+// through to the same potion. FS-P9G8R §Change: Potion sizes S12–S13.
+func TestRollDrop_HealthPotion_NormalAndSizedByTheBaseWeights(t *testing.T) {
+	drops := map[string]lootDrop{
+		"elite, two steps":       {ItemLevel: 20, Source: lootSourceElite, RaritySteps: 2},
+		"demon":                  {ItemLevel: 20, Source: lootSourceDemon},
+		"fabled, no unique":      {ItemLevel: 20, FabledChance: 1},
+		"standard, deep, a step": {ItemLevel: 40, RaritySteps: 1},
+	}
+	base := map[string]types.ItemConfig{}
+	for _, p := range potionSizes {
+		base[p.Config.Name] = p.Config
+	}
+	for name, drop := range drops {
+		t.Run(name, func(t *testing.T) {
+			r := seeded()
+			const n = 40_000
+			counts := map[string]int{}
+			for range n {
+				item, ok := rollDrop(r, potionSizes, nil, testRarities, drop)
+				require.True(t, ok)
+
+				want := base[item.Name]
+				want.RarityID, want.RarityCode = "r-normal", rarityNormal
+				want.ItemLevel, want.RequiredLevel = 1, 1
+				require.Equal(t, want, item)
+				counts[item.Name]++
+			}
+			const sum = 1.00 + 0.40 + 0.15 + 0.05
+			for size, w := range map[string]float64{"Lesser Heal Potion": 1.00, "Greater Heal Potion": 0.40, "Superior Heal Potion": 0.15, "Grand Heal Potion": 0.05} {
+				assert.InDelta(t, w/sum, float64(counts[size])/n, 0.01, size)
+			}
+		})
 	}
 }

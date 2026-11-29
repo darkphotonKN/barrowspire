@@ -49,19 +49,22 @@ const (
 
 // floorDraw is what a dungeon floor draws before its layout is generated:
 // its seals, in chain order (none on the top floor), what each of its hidden
-// rooms holds, in the order the layout gives the rooms, and whether it holds
-// a fountain (§G R40) and the wandering merchant (FS-9JV5K §A R1).
+// rooms holds, in the order the layout gives the rooms, whether it holds a
+// fountain (§G R40) and the wandering merchant (FS-9JV5K §A R1), and whether
+// it asks for a secret shortcut (FS-0CQS4 §E R23).
 type floorDraw struct {
 	seals    []components.SealKind
 	hidden   []hiddenUse
 	fountain bool
 	merchant bool
+	shortcut bool
 }
 
 // drawFloor draws the floor at depth's seals, for alive delvers alive at its
-// build (FS-5FZ4J §B R9-R10), its hidden rooms and whether it holds a
-// fountain (§G R40). also is one more hidden room for each use given: the
-// hallowed altar's when it is placed hidden (§G R42).
+// build (FS-5FZ4J §B R9-R10), its hidden rooms, whether it holds a fountain
+// (§G R40) and the merchant, and, last, whether it asks for a secret
+// shortcut (FS-0CQS4 §E R23). also is one more hidden room for each use
+// given: the hallowed altar's when it is placed hidden (§G R42).
 func (s *Session) drawFloor(depth, alive int, also ...hiddenUse) floorDraw {
 	var draw floorDraw
 	if s.hasStairs(depth) {
@@ -70,6 +73,7 @@ func (s *Session) drawFloor(depth, alive int, also ...hiddenUse) floorDraw {
 	draw.hidden = hiddenRoomsFor(s.spawnRand, depth, draw.seals, also...)
 	draw.fountain = fountainFor(s.spawnRand, depth, s.isTopFloor(depth), s.tuning.fountainFloorChance)
 	draw.merchant = merchantFor(s.spawnRand, depth, s.isTopFloor(depth), s.tuning.merchantFloorChance)
+	draw.shortcut = secretShortcutFor(s.spawnRand, s.tuning.secretShortcutFloorChance)
 	return draw
 }
 
@@ -97,7 +101,7 @@ func (s *Session) redrawChasm(alive int, draw floorDraw) floorDraw {
 		hidden = append(hidden, hiddenStairKey)
 		shuffle(s.spawnRand, hidden)
 	}
-	return floorDraw{seals: seals, hidden: hidden, fountain: draw.fountain, merchant: draw.merchant}
+	return floorDraw{seals: seals, hidden: hidden, fountain: draw.fountain, merchant: draw.merchant, shortcut: draw.shortcut}
 }
 
 // hiddenRoomMax is how many hidden rooms the floor at depth rolls at most.
@@ -210,11 +214,13 @@ func (s *Session) layHiddenRooms(d *dungeonFloor) {
 
 // layBetterChest stands a better chest at at: a chest whose contents roll a
 // rarity step up, with no guard and the usual timed open (FS-5FZ4J §F R39).
-func (s *Session) layBetterChest(at point) {
+// It returns the chest, so a challenge room can mark it (FS-9TR4A §A R10).
+func (s *Session) layBetterChest(at point) *ecs.Entity {
 	id := s.AddContainer(at.x, at.y, components.ContainerKindChest)
 	chest, _ := s.EntityManager.GetEntity(id)
 	cc, _ := chest.GetComponent(ecs.ComponentTypeContainer)
 	cc.(*components.ContainerComponent).Better = true
+	return chest
 }
 
 // conceal marks everything placed in room as hidden by door.
@@ -244,10 +250,11 @@ func detected(e *ecs.Entity) bool {
 }
 
 /**
-* reachSecretDoor answers a delver's interact on a detected secret door, in
-* reach: a shut one starts their search, a 2 s timed open on the FS-MQYEX
-* rules; an open one is refused quietly, door_open. (An undetected one is no
-* target: reachBarrier finds it not found.) FS-5FZ4J §F R38, §I R49.
+* reachSecretDoor answers a delver's interact on a detected secret door or
+* secret shortcut, in reach: a shut one starts their search, a 2 s timed open
+* on the FS-MQYEX rules; an open one is refused quietly, door_open. (An
+* undetected one is no target: interactFrom finds it not found.) FS-5FZ4J §F
+* R38, §I R49, FS-0CQS4 §E R28.
 **/
 func (s *Session) reachSecretDoor(playerID uuid.UUID, delver, door *ecs.Entity) error {
 	if barrierOpen(door) {
@@ -259,13 +266,14 @@ func (s *Session) reachSecretDoor(playerID uuid.UUID, delver, door *ecs.Entity) 
 }
 
 /**
-* openSecretDoor opens a secret door for everyone, for the floor's life, on
-* the tick its first search completes: bodies and monster paths pass it, what
-* it concealed is sent from this tick, and every member is sent the floor map
-* again, now with the room and the door's cells (FS-5FZ4J §F R37-R38).
+* openSecretDoor opens a secret door or a secret shortcut for everyone, for
+* the floor's life, on the tick its first search completes: bodies and monster
+* paths pass it, what it concealed is sent from this tick, and every member is
+* sent the floor map again, now with the room and the door's cells, or the
+* passage (FS-5FZ4J §F R37-R38, FS-0CQS4 §E R28-R29).
 **/
 func (s *Session) openSecretDoor(door *ecs.Entity) {
-	if !isSecretDoor(door) || barrierOpen(door) {
+	if !isSearched(door) || barrierOpen(door) {
 		return
 	}
 	s.openBarrier(door)
@@ -294,14 +302,20 @@ func (s *Session) readShrine(playerID uuid.UUID) {
 * shownRegions is the floor map's regions with every hidden room whose secret
 * door is shut left out: the room's region, and the door's cells cut from the
 * corridor segments holding them, so the door reads as rock (FS-5FZ4J §F R37,
-* §I R50). Region ids are kept; an opened room is shown whole.
+* §I R50); and a shut secret shortcut's passage region, so it reads as rock
+* and is off the minimap (FS-0CQS4 §E R29). Region ids are kept; an opened
+* room or passage is shown whole.
 **/
 func (d *dungeonFloor) shownRegions(entities []*ecs.Entity) []levelgen.Region {
 	shut := d.shutHiddenRooms(entities)
-	if len(shut) == 0 {
+	passageShut := d.shortcutShut(entities)
+	if len(shut) == 0 && !passageShut {
 		return d.layout.Regions
 	}
 	hidden := map[int]bool{}
+	if passageShut {
+		hidden[d.layout.Shortcut.Region] = true
+	}
 	cut := map[int][]levelgen.Cell{}
 	for _, h := range shut {
 		hidden[d.roomRegion(h.Room)] = true

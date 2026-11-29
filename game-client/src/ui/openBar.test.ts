@@ -92,10 +92,11 @@ describe("drawOpenBar (FS-MQYEX R24: the countdown bar's look, filling from the 
 });
 
 // FS-5FZ4J §J R54 (I-5FZ4J-10): the same bar for a search and a prayer, labelled by what it is for.
-describe("openBarLabel (FS-5FZ4J §I R49, §J R54)", () => {
+describe("openBarLabel (FS-5FZ4J §I R49, §J R54; FS-9TR4A §F R41)", () => {
   it.each([
     ["search", "Searching…"],
     ["pray", "Praying…"],
+    ["force", "Forcing…"],
   ])("should label a %s's bar %s", (kind, label) => expect(openBarLabel(kind)).toBe(label));
 
   it.each([["open"], [undefined], ["dig"]])("should leave a container's open bar, and a kind it does not know (%s), unlabelled as before", (kind) =>

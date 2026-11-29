@@ -51,6 +51,105 @@ func TestDungeonPopulation_TotalAndStartRoom(t *testing.T) {
 	}
 }
 
+// With one treasure room a floor, its 2–3 guards and the top-up still reach
+// the floor's minimum; seed 383 ended at 7 when the room held one guard or
+// two. FS-KX24C §D R16a, Edge State "One treasure room, and the floor total".
+func TestDungeonPopulation_OneTreasureRoomStillReachesTheMinimum(t *testing.T) {
+	s, _ := dungeonRun(t, 383, 4, 0)
+	require.NotNil(t, s.dungeon)
+	require.Len(t, s.dungeon.layout.Roles.Treasure, 1)
+
+	assert.GreaterOrEqual(t, len(standardMonstersIn(s)), DungeonMonstersMin)
+}
+
+// A portcullis vault takes its own room out of the population, a room that
+// held monsters without it; its winch room stays ordinary, and the widened
+// top-up reaches past the monsters and quiet rooms, so the floor still
+// reaches its minimum. Seed 52's floor 1 ended at 6 with one monsters room
+// and no quiet room to turn. FS-9TR4A §A R3, R12; FS-KE075 §Change: The
+// top-up reaches the minimum on any room mix R1-R2.
+func TestDungeonPopulation_AVaultFloorStillReachesTheMinimum(t *testing.T) {
+	s, _ := dungeonRun(t, 52, 4, 0)
+	require.NotNil(t, s.dungeon)
+	require.NotNil(t, soleChallenge(s.dungeon), "seed 52's floor 1 draws a challenge room")
+	require.Equal(t, components.ChallengeVault, soleChallenge(s.dungeon).kind)
+
+	assert.GreaterOrEqual(t, len(standardMonstersIn(s)), DungeonMonstersMin)
+}
+
+// floor2Builds is how many seeds the floor-2 total sweeps: the sweep that
+// found 8 floors short before the top-up was widened (FS-KE075 §Change: The
+// top-up reaches the minimum on any room mix, Acceptance Criteria).
+const floor2Builds = 300
+
+// Floor 2 holds DungeonMonstersMin or more on every seed, on the natural
+// challenge draw and with a reliquary, a vault or a dais forced wherever one
+// fits: seeds 42, 92, 100, 118, 196, 225, 228 and 249 ended short with 4
+// delvers when the top-up reached monsters and quiet rooms only, and seed
+// 118, and 228 with a reliquary, until halls that rolled no pack took it
+// last. FS-KE075 §Change: The top-up reaches the minimum on any room mix
+// R1-R2, R5; FS-9TR4A R3.
+func TestDungeonPopulation_EveryFloor2ReachesTheMinimum(t *testing.T) {
+	for _, tt := range floor2Sweeps {
+		t.Run(tt.name, func(t *testing.T) {
+			for seed := uint64(1); seed <= floor2Builds; seed++ {
+				s, _ := dungeonRun(t, seed, 4, 0, tt.opts...)
+				require.NoError(t, s.regenerateFloor(), "seed %d", seed)
+				if s.dungeon == nil {
+					continue
+				}
+				assert.GreaterOrEqual(t, len(standardMonstersIn(s)), DungeonMonstersMin, "seed %d: floor 2 short of its minimum", seed)
+			}
+		})
+	}
+}
+
+// floor2Sweeps is the floor-2 sweeps: the natural challenge draw, and a
+// reliquary, a vault and a dais forced wherever one fits.
+var floor2Sweeps = []struct {
+	name string
+	opts []sessionOption
+}{
+	{"natural draw", nil},
+	{"reliquary forced", []sessionOption{forcedChallenge(components.ChallengeReliquary)}},
+	{"vault forced", []sessionOption{forcedChallenge(components.ChallengeVault)}},
+	{"dais forced", []sessionOption{forcedChallenge(components.ChallengeDais)}},
+}
+
+// A top-up into a trap room, a trap hall's included, stands beside its trap,
+// never on it, on every floor the build lays: traps lie only in corridors and
+// rooms that rolled a trap, and a trap room's only standard monsters are its
+// top-up's, so no standard monster in a room stands over a trap. Seed 42's
+// floor 2, and 116 and 266 with a reliquary, stood one on a trap when the
+// build left the population's traps unset. FS-KE075 §Change: The top-up
+// reaches the minimum on any room mix R3, Edge States "A trap room or a
+// container room that takes a monster".
+func TestDungeonPopulation_EveryFloor2TopUpStandsOffItsTraps(t *testing.T) {
+	for _, tt := range floor2Sweeps {
+		t.Run(tt.name, func(t *testing.T) {
+			for seed := uint64(1); seed <= floor2Builds; seed++ {
+				s, _ := dungeonRun(t, seed, 4, 0, tt.opts...)
+				require.NoError(t, s.regenerateFloor(), "seed %d", seed)
+				d := s.dungeon
+				if d == nil {
+					continue
+				}
+				traps := trapAreas(s.EntityManager.GetAllEntities(), d.layout.CellSize)
+				for _, m := range standardMonstersIn(s) {
+					at := transformOf(t, m)
+					if roomOf(d, at.X, at.Y) < 0 {
+						continue
+					}
+					for _, trap := range traps {
+						assert.False(t, trap.overlapsBody(at.X, at.Y, constants.PlayerRadius),
+							"seed %d: a monster in room %d on a trap", seed, roomOf(d, at.X, at.Y))
+					}
+				}
+			}
+		})
+	}
+}
+
 // floor1Monster is one monster of a floor-1 build, where it stands and as what.
 type floor1Monster struct {
 	monster *components.MonsterComponent
@@ -77,13 +176,30 @@ func floor1Monsters(t *testing.T, s *Session) []floor1Monster {
 	return out
 }
 
-// eligibleHall is whether room holds a hall pack: a hall that is neither the
-// start nor a treasure room.
-func eligibleHall(d *dungeonFloor, room int) bool {
-	// only a hall that rolled monsters holds a pack (FS-KE075 §Change: Room
-	// variety R79)
-	return d.isHall(room) && room != d.layout.Roles.Start && !slices.Contains(d.layout.Roles.Treasure, room) &&
-		d.content(room) == contentMonsters
+// packHalls is the rooms of s's floor that hold a hall pack: halls that are
+// neither the start nor a treasure room and rolled monsters (FS-KE075
+// §Change: Room variety R79). A quiet hall the top-up turned is named a
+// monsters room but holds its singles, no pack (FS-KE075 §Change: The top-up
+// reaches the minimum on any room mix R1, R4), so the rolls are read as
+// planned.
+func packHalls(t *testing.T, s *Session) map[int]bool {
+	t.Helper()
+	return packHallsAt(s.dungeon, currentFloor(t, s).Depth)
+}
+
+// packHallsAt is packHalls for d built as floor depth.
+func packHallsAt(d *dungeonFloor, depth int) map[int]bool {
+	planned := *d
+	planned.contents = nil
+	planned.planContents(depth)
+	halls := map[int]bool{}
+	for room := range d.layout.Rooms {
+		if d.isHall(room) && room != d.layout.Roles.Start && !slices.Contains(d.layout.Roles.Treasure, room) &&
+			planned.content(room) == contentMonsters {
+			halls[room] = true
+		}
+	}
+	return halls
 }
 
 // Every hall that is not the start or a treasure room holds one troll, floor
@@ -99,9 +215,10 @@ func TestDungeonPopulation_EveryHallHoldsATrollPack(t *testing.T) {
 		s, _ := dungeonRun(t, seed, 4, 0, forcedSeal(components.SealLeverOrder))
 		d := s.dungeon
 		monsters := floor1Monsters(t, s)
+		packs := packHalls(t, s)
 
 		for room := range d.layout.Rooms {
-			if !eligibleHall(d, room) {
+			if !packs[room] {
 				continue
 			}
 			halls++
@@ -181,8 +298,9 @@ func TestHallPack_AShortPackKeepsItsArcher(t *testing.T) {
 				s, _ := dungeonRun(t, seed, 1, 0)
 				d := s.dungeon
 				hall := -1
+				packs := packHalls(t, s)
 				for room := range d.layout.Rooms {
-					if eligibleHall(d, room) {
+					if packs[room] {
 						hall = room
 						break
 					}
@@ -218,9 +336,10 @@ func TestHallPack_AShortPackKeepsItsArcher(t *testing.T) {
 }
 
 // ordinaryRoom is whether room holds rolled singles: not the start, a
-// treasure room or a hall that holds a pack, and not a corridor (-1).
-func ordinaryRoom(d *dungeonFloor, room int) bool {
-	return room != -1 && room != d.layout.Roles.Start && !slices.Contains(d.layout.Roles.Treasure, room) && !eligibleHall(d, room)
+// treasure room or one of packs, the halls that hold a pack, and not a
+// corridor (-1).
+func ordinaryRoom(d *dungeonFloor, packs map[int]bool, room int) bool {
+	return room != -1 && room != d.layout.Roles.Start && !slices.Contains(d.layout.Roles.Treasure, room) && !packs[room]
 }
 
 // On floor 1, about 1 in 4 of the ordinary rooms' fodder rolls, top-ups
@@ -234,8 +353,9 @@ func TestDungeonPopulation_Floor1RoomGhoulsAreBoneArchersAtTheirShare(t *testing
 	all := 0
 	for seed := uint64(1); seed <= 2*floor1Builds; seed++ {
 		s, _ := dungeonRun(t, seed, 4, 0)
+		packs := packHalls(t, s)
 		for _, m := range floor1Monsters(t, s) {
-			if m.monster.Boss || !ordinaryRoom(s.dungeon, m.room) {
+			if m.monster.Boss || !ordinaryRoom(s.dungeon, packs, m.room) {
 				continue
 			}
 			counts[m.monster.Archetype]++
@@ -323,6 +443,7 @@ func TestBuildFloor_BoneArchersOnEveryDungeonFloorAsOnFloor1(t *testing.T) {
 			}
 
 			hallMembers := map[int]map[monsterRole]int{}
+			packRooms := packHallsAt(d, depth)
 			for _, m := range floor1Monsters(t, s) {
 				if m.monster.Boss {
 					continue
@@ -336,7 +457,7 @@ func TestBuildFloor_BoneArchersOnEveryDungeonFloorAsOnFloor1(t *testing.T) {
 					assert.False(t, ranged, "depth %d seed %d: a ranged monster in a corridor", depth, seed)
 				case slices.Contains(d.layout.Roles.Treasure, m.room):
 					assert.False(t, ranged, "depth %d seed %d: a ranged monster guards a treasure room", depth, seed)
-				case eligibleHall(d, m.room):
+				case packRooms[m.room]:
 					if hallMembers[m.room] == nil {
 						hallMembers[m.room] = map[monsterRole]int{}
 					}
@@ -399,10 +520,10 @@ func TestBuildFloor_NoBoneArcherOnAFloorOfBuildings(t *testing.T) {
 	}
 }
 
-// Every treasure room is guarded by one to three monsters, every one an
-// elite; one alone or a pack of 2–3 about half the time each. FS-KE075 §C R18.
+// The floor's one treasure room is held by a pack of 2–3 monsters, every one
+// an elite, each pack size about as often. FS-KE075 §C R18, FS-KX24C §D R16a.
 func TestDungeonPopulation_TreasureGuardsAreElite(t *testing.T) {
-	alone, packs := 0, 0
+	sizes := map[int]int{}
 	for seed := uint64(1); seed <= floor1Builds; seed++ {
 		s, _ := dungeonRun(t, seed, 4, 0)
 		monsters := floor1Monsters(t, s)
@@ -416,17 +537,12 @@ func TestDungeonPopulation_TreasureGuardsAreElite(t *testing.T) {
 				guards++
 				assert.True(t, m.monster.Elite, "seed %d room %d: every treasure guard is elite", seed, room)
 			}
-			assert.GreaterOrEqual(t, guards, 1, "seed %d room %d: a treasure room is guarded", seed, room)
+			assert.GreaterOrEqual(t, guards, TreasureGuardPackMin, "seed %d room %d: a treasure room is held by a pack", seed, room)
 			assert.LessOrEqual(t, guards, TreasureGuardPackMax, "seed %d room %d", seed, room)
-			if guards == 1 {
-				alone++
-			} else {
-				packs++
-			}
+			sizes[guards]++
 		}
 	}
-	share := float64(packs) / float64(alone+packs)
-	assert.InDelta(t, TreasureGuardPackShare, share, 0.05, "a treasure room holds a pack at its share")
+	assert.InDelta(t, 0.5, float64(sizes[2])/float64(sizes[2]+sizes[3]), 0.05, "a pack of 2 or 3 about as often")
 }
 
 // A treasure guard draws through the same roll as any rolled monster, so on
@@ -478,9 +594,10 @@ func TestDungeonPopulation_CorridorsHoldTheirCountOnePerSegment(t *testing.T) {
 			// an ordinary room gives up its second before a corridor gives up
 			// any, and keeps its one (FS-KE075 §Change: Room variety R79, R83)
 			held := map[int]int{}
+			packs := packHalls(t, s)
 			for _, m := range floor1Monsters(t, s) {
 				ordinary := m.room >= 0 && m.room != d.layout.Roles.Start &&
-					!slices.Contains(d.layout.Roles.Treasure, m.room) && !eligibleHall(d, m.room)
+					!slices.Contains(d.layout.Roles.Treasure, m.room) && !packs[m.room]
 				if ordinary && !m.monster.Boss {
 					held[m.room]++
 				}
@@ -526,6 +643,7 @@ func TestDungeonPopulation_EliteChanceAndTrollShareUnchanged(t *testing.T) {
 	for seed := uint64(1); seed <= floor1Builds; seed++ {
 		s, _ := dungeonRun(t, seed, 4, 0)
 		d := s.dungeon
+		packs := packHalls(t, s)
 		for _, m := range floor1Monsters(t, s) {
 			if m.monster.Boss || slices.Contains(d.layout.Roles.Treasure, m.room) {
 				continue
@@ -534,7 +652,7 @@ func TestDungeonPopulation_EliteChanceAndTrollShareUnchanged(t *testing.T) {
 			if m.monster.Elite {
 				elites++
 			}
-			if m.room == -1 || !eligibleHall(d, m.room) {
+			if m.room == -1 || !packs[m.room] {
 				rolled++
 				if m.monster.Archetype == components.MonsterArchetypeTroll {
 					trolls++
@@ -581,6 +699,38 @@ func TestPlaceDungeonDemon_TheFarthestRoom(t *testing.T) {
 			}
 		}
 		assert.Equal(t, farthest, d.layout.Rooms[demon.room].Distance, "seed %d: the demon is in the farthest room", seed)
+	}
+}
+
+// A floor's demon is never placed in a challenge room: on a floor whose
+// farthest room is one, it takes the farthest room that is not. With a
+// reliquary forced, floor 1 of seeds 120, 176, 242, 253 and 295 has its
+// challenge room the farthest from the start. FS-9TR4A §A R12, Edge States
+// "The farthest room is a challenge room".
+func TestPlaceDungeonDemon_NeverTheChallengeRoom(t *testing.T) {
+	for _, seed := range []uint64{120, 176, 242, 253, 295} {
+		s, _ := dungeonRun(t, seed, 4, 0, forcedChallenge(components.ChallengeReliquary))
+		d := s.dungeon
+		require.NotNil(t, soleChallenge(d), "seed %d: a reliquary is laid", seed)
+		challenge := soleChallenge(d).room
+		farthest := func(skip func(room int) bool) int {
+			best := -1
+			for room, rm := range d.layout.Rooms {
+				if room != d.layout.Roles.Start && !d.isHidden(room) && !skip(room) && (best < 0 || rm.Distance > d.layout.Rooms[best].Distance) {
+					best = room
+				}
+			}
+			return best
+		}
+		require.Equal(t, challenge, farthest(func(int) bool { return false }), "seed %d: the challenge room is the farthest", seed)
+		area := populationArea(t, s)
+
+		room, ok := s.placeDungeonDemon(d, &area, MonsterConfig{Archetype: components.MonsterArchetypeDemon, Level: 3, Boss: true}, firstFloor, demonRolled)
+
+		require.True(t, ok, "seed %d: the demon was placed", seed)
+		assert.NotEqual(t, challenge, room, "seed %d: the demon in the challenge room", seed)
+		next := farthest(func(room int) bool { return room == challenge })
+		assert.Equal(t, d.layout.Rooms[next].Distance, d.layout.Rooms[room].Distance, "seed %d: the farthest room that is not a challenge room", seed)
 	}
 }
 
@@ -730,14 +880,135 @@ func TestPopulateMonsters_DungeonFloorPlacesARolledBloodDemon(t *testing.T) {
 
 // The floor's population is FS-KE075 §Change: Room variety R82-R83's tune of
 // FS-C8VM7 §I R49 and FS-5FZ4J §D R21: 8-18 a floor, hall packs of a brute and
-// 0-1, top-ups to 2, corridors 1-3, treasure rooms one elite or two at 25%.
+// 0-1, top-ups to 2, corridors 1-3; the one treasure room always a pack of
+// 2-3 elites (FS-KX24C §D R16a, superseding R83's one elite or two at 25%).
 func TestDungeonPopulation_ThinnerFloorsTune(t *testing.T) {
 	assert.Equal(t, []int{8, 18}, []int{DungeonMonstersMin, DungeonMonstersMax})
 	assert.Equal(t, []int{0, 1}, []int{HallPackFodderMin, HallPackFodderMax})
 	assert.Equal(t, []int{1, 2, 2}, []int{RoomMonstersMin, RoomMonstersMax, RoomMonstersTopUpMax})
 	assert.Equal(t, []int{1, 3}, []int{CorridorMonstersMin, CorridorMonstersMax})
-	assert.Equal(t, 0.25, TreasureGuardPackShare)
-	assert.Equal(t, []int{2, 2}, []int{TreasureGuardPackMin, TreasureGuardPackMax})
+	assert.Equal(t, 1.0, TreasureGuardPackShare)
+	assert.Equal(t, []int{2, 3}, []int{TreasureGuardPackMin, TreasureGuardPackMax})
+}
+
+// topUpFloor is a hand-built floor for the top-up: the start room, a vault's
+// challenge room, one monsters, quiet, trap and container room, each a
+// rectangle of its own, and four halls, one that rolled quiet, one a trap,
+// one a container and one a pack; every other room is claimed, and so is each
+// room named in absent. The trap room holds a trap on its centre cell. It
+// reports the population, empty but for short corridor monsters to leave it
+// short of the minimum, and the rooms by name.
+func topUpFloor(t *testing.T, short int, absent ...string) (*dungeonPopulation, map[string]int) {
+	t.Helper()
+	s, d := handBuiltFloor(t, 7)
+	s.spawnRand = seededSpawns(7)
+	rooms := map[string]int{"start": d.layout.Roles.Start}
+	names := []string{"challenge", "monsters", "quiet", "trap", "container"}
+	halls := []string{"quiet hall", "trap hall", "container hall", "pack hall"}
+	d.contents = make([]roomContent, len(d.layout.Rooms))
+	for room := range d.layout.Rooms {
+		d.contents[room] = contentClaimed
+		switch {
+		case room == rooms["start"]:
+			d.contents[room] = contentRole
+		case d.isHall(room):
+			if len(halls) > 0 {
+				rooms[halls[0]] = room
+				halls = halls[1:]
+			}
+		case len(names) > 0 && d.layout.Rooms[room].Shape == levelgen.ShapeRectangle:
+			rooms[names[0]] = room
+			names = names[1:]
+		}
+	}
+	require.Empty(t, names, "seed 7's floor has rooms enough")
+	require.Empty(t, halls, "seed 7's floor has halls enough")
+	d.challenges = []*challengePlan{{kind: components.ChallengeVault, challengeSite: challengeSite{room: rooms["challenge"], helper: -1}}}
+	d.contents[rooms["challenge"]] = contentRole
+	for name, c := range map[string]roomContent{
+		"monsters": contentMonsters, "quiet": contentQuiet, "trap": contentTrap, "container": contentContainer,
+		"quiet hall": contentQuiet, "trap hall": contentTrap, "container hall": contentContainer, "pack hall": contentMonsters,
+	} {
+		if !slices.Contains(absent, name) {
+			d.contents[rooms[name]] = c
+		}
+	}
+
+	centre := d.roomCentre(rooms["trap"])
+	cell := components.Cell{X: int(centre.x / d.layout.CellSize), Y: int(centre.y / d.layout.CellSize)}
+	at := d.cellCentre(cell)
+	CreateTrapEntity(s.EntityManager, TrapConfig{Kind: components.TrapKinds[0], Cell: cell, X: at.x, Y: at.y})
+
+	area := &spawnArea{width: s.mapWidth, height: s.mapHeight, keepOut: mapKeepOut(s.EntityManager.GetAllEntities())}
+	p := s.newDungeonPopulation(d, area, s.floorPoolFor(1, 1), 1, 1)
+	for range DungeonMonstersMin - short {
+		p.spawns = append(p.spawns, dungeonSpawn{role: spawnCorridor, room: -1})
+	}
+	return p, rooms
+}
+
+// A floor short of its minimum fills its monsters rooms to 2, then a quiet
+// room, then a trap room, then a container room, each to 2 before the next,
+// and never places in the start room or a challenge room; a trap room keeps
+// its trap and its name, the monster beside it, and a turned quiet room is
+// named a monsters room. Only with every room of those kinds full does a hall
+// that rolled quiet, then one that rolled a trap, then one that rolled a
+// container take singles, 2 at most, named by the same rules; a hall that
+// rolled a pack never does. With every eligible room full it stops short.
+// FS-KE075 §Change: The top-up reaches the minimum on any room mix R1-R4,
+// Edge States "Every eligible room is full".
+func TestHoldTotal_TopUpPrefersMonstersQuietTrapThenContainerRooms(t *testing.T) {
+	nonHalls := []string{"quiet", "trap", "container"}
+	tests := []struct {
+		name   string
+		short  int
+		absent []string
+		want   map[string]int
+	}{
+		{"a small shortfall stays in the monsters room", 2, nil, map[string]int{"monsters": 2}},
+		{"then the quiet room", 4, nil, map[string]int{"monsters": 2, "quiet": 2}},
+		{"then the trap room", 5, nil, map[string]int{"monsters": 2, "quiet": 2, "trap": 1}},
+		{"then the container room", 7, nil, map[string]int{"monsters": 2, "quiet": 2, "trap": 2, "container": 1}},
+		{"the halls only once every other room is full", 8, []string{"container"},
+			map[string]int{"monsters": 2, "quiet": 2, "trap": 2, "quiet hall": 2}},
+		{"a quiet hall, then a trap hall, then a container hall", 7, nonHalls,
+			map[string]int{"monsters": 2, "quiet hall": 2, "trap hall": 2, "container hall": 1}},
+		{"every eligible room full stops short", 8, append(nonHalls, "container hall"),
+			map[string]int{"monsters": 2, "quiet hall": 2, "trap hall": 2}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, rooms := topUpFloor(t, tt.short, tt.absent...)
+
+			p.holdTotal([]int{rooms["monsters"]})
+
+			for name, room := range rooms {
+				assert.Equal(t, tt.want[name], p.inRoom(room), "the %s room", name)
+			}
+			for _, spawn := range p.spawns {
+				for _, trap := range p.traps {
+					assert.False(t, trap.overlapsBody(spawn.monster.X, spawn.monster.Y, constants.PlayerRadius), "a monster on the trap")
+				}
+			}
+			d := p.floor
+			for _, name := range []string{"trap", "trap hall"} {
+				if !slices.Contains(tt.absent, name) {
+					assert.Equal(t, contentTrap, d.content(rooms[name]), "the %s keeps its name", name)
+				}
+			}
+			for _, name := range []string{"container", "container hall"} {
+				if !slices.Contains(tt.absent, name) {
+					assert.Equal(t, contentContainer, d.content(rooms[name]), "the %s keeps its name", name)
+				}
+			}
+			for _, name := range []string{"quiet", "quiet hall"} {
+				if tt.want[name] > 0 {
+					assert.Equal(t, contentMonsters, d.content(rooms[name]), "the %s with a monster is quiet no more", name)
+				}
+			}
+			assert.Equal(t, contentMonsters, d.content(rooms["pack hall"]), "a pack hall keeps its pack")
+		})
+	}
 }
 
 // No ordinary room holds more than a top-up allows. FS-KE075 §C R18.
@@ -745,10 +1016,11 @@ func TestDungeonPopulation_OrdinaryRoomsHoldAtMostTheTopUpCap(t *testing.T) {
 	for seed := uint64(1); seed <= floor1Builds; seed++ {
 		s, _ := dungeonRun(t, seed, 4, 0)
 		d := s.dungeon
+		packs := packHalls(t, s)
 		inRoom := map[int]int{}
 		for _, m := range floor1Monsters(t, s) {
 			if m.room < 0 || m.monster.Boss || m.room == d.layout.Roles.Start ||
-				slices.Contains(d.layout.Roles.Treasure, m.room) || eligibleHall(d, m.room) {
+				slices.Contains(d.layout.Roles.Treasure, m.room) || packs[m.room] {
 				continue
 			}
 			inRoom[m.room]++

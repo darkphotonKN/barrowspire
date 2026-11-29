@@ -184,7 +184,8 @@ func TestBookReveal_HoundBaysAtTheNearest(t *testing.T) {
 }
 
 // It bays at nothing else: an open secret door, a woken ambush, a trap with
-// no ambush, a piece that wakes none, or anything past 6 cells, or concealed.
+// no ambush, a piece that wakes none, a shut secret shortcut (FS-0CQS4 §E
+// R28), or anything past 6 cells, or concealed.
 func TestBookReveal_HoundBaysAtNothingElse(t *testing.T) {
 	em := ecs.NewEntityManager()
 	archer := houndArcher(em)
@@ -202,10 +203,44 @@ func TestBookReveal_HoundBaysAtNothingElse(t *testing.T) {
 	wakingPieceAt(em, 7*testCell, 0)
 	hidden := wakingPieceAt(em, 2*testCell, 2*testCell)
 	hidden.AddComponent(&components.ConcealedComponent{})
+	shortcut := secretDoorAt(em, -testCell, -testCell)
+	shortcut.AddComponent(&components.BarrierComponent{Kind: components.BarrierSecretShortcut})
 
 	revealTick(em, 0.05)
 
 	assert.Zero(t, houndT(t, hound).BayShow)
+}
+
+// reliquaryAt is a locked reliquary at (x, y), its ambush waiting.
+func reliquaryAt(em *ecs.EntityManager, x, y float64) *ecs.Entity {
+	e := em.CreateEntity()
+	e.AddComponent(&components.ContainerComponent{Kind: components.ContainerKindChest, Locked: true})
+	e.AddComponent(components.NewOpenableComponent(false))
+	e.AddComponent(components.NewTransformComponent(x, y))
+	e.AddComponent(&components.AmbushComponent{})
+	return e
+}
+
+// FS-9TR4A §B R17 (v1, an open question for the owner): the hound bays at a
+// locked reliquary, whose ambush a force wakes; once unlocked, by its key or
+// Pick the Lock, it bays at it no more, though that ambush never woke.
+func TestBookReveal_HoundBaysAtAReliquaryOnlyWhileLocked(t *testing.T) {
+	for name, want := range map[string]bool{"locked": true, "unlocked": false, "opened": false} {
+		t.Run(name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			archer := houndArcher(em)
+			hound := houndAt(em, archer, 0, 0)
+			chest := reliquaryAt(em, 3*testCell, 0)
+			cc, _ := chest.GetComponent(ecs.ComponentTypeContainer)
+			cc.(*components.ContainerComponent).Locked = name == "locked"
+			oc, _ := chest.GetComponent(ecs.ComponentTypeOpenable)
+			oc.(*components.OpenableComponent).IsOpen = name == "opened"
+
+			revealTick(em, 0.05)
+
+			assert.Equal(t, want, houndT(t, hound).BayShow > 0)
+		})
+	}
 }
 
 // A bay shows for houndBayShow and the hound bays again every houndBayEvery
@@ -244,4 +279,62 @@ func TestBookReveal_TheBayRevealsNothing(t *testing.T) {
 	revealTick(em, 0.05)
 
 	assert.False(t, detectableT(t, door).Detected)
+}
+
+// --- hidden caches (FS-0CQS4 §B R7-R8). I-0CQS4-1. ---
+
+// hiddenCacheAt is a shut, undetected hidden cache at (x, y).
+func hiddenCacheAt(em *ecs.EntityManager, x, y float64) *ecs.Entity {
+	e := em.CreateEntity()
+	e.AddComponent(&components.ContainerComponent{Kind: components.ContainerKindHiddenCache})
+	e.AddComponent(components.NewOpenableComponent(false))
+	e.AddComponent(components.NewTransformComponent(x, y))
+	e.AddComponent(&components.DetectableComponent{Spots: []components.Spot{{X: x, Y: y}}, Sensed: true})
+	return e
+}
+
+// A burning witchlight within 3 cells, and tracker's eye within 10 cells of
+// its archer, detect and reveal a hidden cache, as they do a trap; past
+// their reach it stays hidden. FS-0CQS4 §B R7.
+func TestBookReveal_RevealsAHiddenCache(t *testing.T) {
+	em := ecs.NewEntityManager()
+	mage := bookDelver(em, "mage", 2, 5000, 5000)
+	SetDownBookEffect(em, components.BookEffectWitchlight, 0, 0, witchlightSeconds, mage)
+	byLight := hiddenCacheAt(em, 0, 3*testCell)
+	archer := bookDelver(em, "archer", 3, 0, 20*testCell, components.PageTrackersEye)
+	setBookState(archer, components.BookStateTrackersEye, trackersEyeSeconds)
+	byEye := hiddenCacheAt(em, 10*testCell, 20*testCell)
+	far := hiddenCacheAt(em, 0, 9*testCell)
+
+	revealTick(em, 0.05)
+
+	for _, e := range []*ecs.Entity{byLight, byEye} {
+		assert.True(t, detectableT(t, e).Detected)
+		assert.True(t, detectableT(t, e).Revealed)
+	}
+	assert.False(t, detectableT(t, far).Detected, "9 cells from the light, 11 from the eye")
+}
+
+// The hound bays toward a hidden cache within 6 cells while it is unopened,
+// detected or not; once open it bays at it no more. FS-0CQS4 §B R8.
+func TestBookReveal_HoundBaysAtAnUnopenedHiddenCache(t *testing.T) {
+	for name, want := range map[string]bool{"undetected": true, "detected": true, "open": false} {
+		t.Run(name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			archer := houndArcher(em)
+			hound := houndAt(em, archer, 0, 0)
+			cache := hiddenCacheAt(em, 6*testCell, 0)
+			detectableT(t, cache).Detected = name != "undetected"
+			oc, _ := cache.GetComponent(ecs.ComponentTypeOpenable)
+			oc.(*components.OpenableComponent).IsOpen = name == "open"
+
+			revealTick(em, 0.05)
+
+			h := houndT(t, hound)
+			assert.Equal(t, want, h.BayShow > 0)
+			if want {
+				assert.Equal(t, components.Spot{X: 6 * testCell, Y: 0}, h.BayAt)
+			}
+		})
+	}
 }

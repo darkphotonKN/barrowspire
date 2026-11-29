@@ -162,6 +162,16 @@ describe("itemView", () => {
       itemView(item({ name: "Odd Thing", rarity: "cursed" })).rarity,
     ).toEqual({ label: "cursed", token: "common" });
   });
+
+  // FS-P9G8R §Change: Potion sizes S16–S17: shown by size, never by the rarity the wire carries
+  it("should show a sized potion with no rarity, saying the share of max health it heals", () => {
+    const view = itemView(
+      item({ name: "Greater Heal Potion", rarity: "rare", healing_amount: 30 }),
+    );
+    expect(view.rarity).toBeNull();
+    expect(view.summary).toBe("Heals 30%");
+    expect(view.stats).toEqual([{ label: "Heals", value: "30% of max health" }]);
+  });
 });
 
 describe("itemView standing (FS-18Z5F §H)", () => {

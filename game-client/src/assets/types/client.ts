@@ -130,6 +130,8 @@ export interface ActionMap {
   start_solo: Record<string, never>;
   /** A dev walking into the endgame test run's gate (FS-BDRTJ §Change: Endgame test run, R21): no payload. */
   start_dev_endgame_run: Record<string, never>;
+  /** A dev walking into the room trial's gate (FS-JKGJF §A R4): no payload. */
+  start_dev_room_trial: Record<string, never>;
   /** A player in play choosing to fall where they stand (FS-9K8EZ req 7): no payload. */
   forfeit_run: Record<string, never>;
   /** A run whose floor's map never came asking for it again (FS-KE075 §F.33): no payload. */
@@ -197,6 +199,7 @@ export const ActionType = {
   LeaveHub: "leave_hub",
   StartSolo: "start_solo",
   StartDevEndgameRun: "start_dev_endgame_run",
+  StartDevRoomTrial: "start_dev_room_trial",
   ForfeitRun: "forfeit_run",
   EnterField: "enter_field",
   LeaveField: "leave_field",

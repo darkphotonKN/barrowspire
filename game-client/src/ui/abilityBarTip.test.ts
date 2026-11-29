@@ -12,6 +12,7 @@ const VIEW: AbilityBarView = {
   tree: { locked: true, ability: "earthbreaker", greyed: true, cost: null },
   costChannel: "stamina",
   cooldowns: { ability: null, tree: null },
+  pouch: null,
 };
 const view = (fields: Partial<AbilityBarView> = {}): AbilityBarView => ({ ...VIEW, ...fields });
 

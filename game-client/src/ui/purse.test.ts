@@ -3,15 +3,19 @@ import { ApiError } from "@/utils/apiError";
 import {
   PURSE_UNKNOWN,
   PurseReader,
+  gemsView,
   purseView,
+  type GemsView,
   type PurseApi,
   type PurseView,
 } from "./purse";
 
-const account = (gold: number, heldGold = 0) => ({
+const account = (gold: number, heldGold = 0, diamonds = 0, fulgurite = 0) => ({
   gold,
   heldGold,
   availableGold: gold - heldGold,
+  diamonds,
+  fulgurite,
 });
 
 /** A promise the test settles by hand, so a read in flight can be overtaken. */
@@ -77,7 +81,47 @@ describe("purseView (FS-7TGZ3 §A R3, §B R5, R7)", () => {
   });
 });
 
+describe("gemsView (FS-T60CR §F R29: the banked gems beside the purse line)", () => {
+  it.each([
+    ["two diamonds, no fulgurite", account(0, 0, 2, 0), "2", "0"],
+    ["grouped counts", account(0, 0, 1234, 1), "1,234", "1"],
+    ["no account (a failed read)", undefined, PURSE_UNKNOWN, PURSE_UNKNOWN],
+    [
+      "an answer without the gem fields (an older gateway)",
+      { gold: 5, heldGold: 0, availableGold: 5 } as never,
+      PURSE_UNKNOWN,
+      PURSE_UNKNOWN,
+    ],
+  ])("should show %s", (_l, a, diamonds, fulgurite) => {
+    expect(gemsView(a)).toEqual({ diamonds, fulgurite });
+  });
+});
+
 describe("PurseReader (FS-7TGZ3 §C R10–11, §D R12–13)", () => {
+  it("should hand the gem counts to a shelf that shows them, and the dashes on a failed read (FS-T60CR R29)", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let fail = false;
+    const gems: GemsView[] = [];
+    const purse = new PurseReader(
+      {
+        getWalletAccount: async () => {
+          if (fail) throw notFound();
+          return account(10, 0, 3, 1);
+        },
+      },
+      { setPurse: () => {}, setGems: (v) => gems.push(v) },
+    );
+
+    await purse.refresh();
+    fail = true;
+    await purse.refresh();
+
+    expect(gems).toEqual([
+      { diamonds: "3", fulgurite: "1" },
+      { diamonds: PURSE_UNKNOWN, fulgurite: PURSE_UNKNOWN },
+    ]);
+  });
+
   it("should read the wallet once and show its total", async () => {
     const api = { getWalletAccount: vi.fn(async () => account(1500, 200)) };
     const { purse, last } = reader(api);

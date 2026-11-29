@@ -1,10 +1,6 @@
 package game
 
 import (
-	"context"
-	"log/slog"
-	"time"
-
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
@@ -19,10 +15,6 @@ import (
 	at that factor. A field pile is the killer's for FieldLootWindow, then
 	anyone's, and is removed FieldDropPileLifetime after it lands.
 */
-
-// fieldItemPoolLoadTimeout bounds the one catalogue load a field makes as it
-// is built.
-const fieldItemPoolLoadTimeout = 3 * time.Second
 
 /**
 * fieldDrops is a field world's drop consumer, where a run's monsterDrops
@@ -51,13 +43,15 @@ func (f *fieldDrops) ConsumeKill(record systems.KillRecord) {
 		return
 	}
 
-	// a field rolls no Fabled at any chance (FS-M8CSE §G R33)
-	itemIDs := f.s.rollKillDrop(f.r, table, table.Chance*place.DropFactor, 0, record.Level)
-	if len(itemIDs) == 0 {
+	// its item and potion chances take the place's drop factor; a field rolls
+	// no Fabled at any chance (FS-M8CSE §G R33), and its plunder never reaches
+	// the currency seam (FS-KX24C §F R22)
+	plunder := f.s.rollKillDrop(f.r, table, place.DropFactor, 0, record.Level)
+	if len(plunder.Items) == 0 {
 		return
 	}
 
-	CreateFieldDropPileEntity(f.s.EntityManager, record.X, record.Y, itemIDs, record.KillerMemberID)
+	CreateFieldDropPileEntity(f.s.EntityManager, record.X, record.Y, plunder.Items, record.KillerMemberID)
 }
 
 // fieldDropFor is the Spire row a field kill rolls, read now: the elite row
@@ -76,22 +70,24 @@ func fieldDropFor(record systems.KillRecord) (MonsterDrop, bool) {
 
 /**
 * fieldContainerRoll is a field container's roll (FS-X2F2H §Requirements 32):
-* the Spire's roll for the container's kind unchanged (rollContainer, its type
-* split included) at the item level given, then each rolled item kept with
-* probability factor, the place's drop factor (FS-1D6BX §Requirements 7). What
-* is not kept leaves the world. It hands back the kept items' ids.
+* the Spire's items and potion for the container's kind unchanged
+* (rollContainerItems, its row and type split included) at the item level
+* given, then each made item and potion kept with probability factor, the
+* place's drop factor (FS-1D6BX §Requirements 7). What is not kept leaves the
+* world. A field's plunder holds items only: never gold, never a gem, and it
+* draws nothing for them (FS-KX24C §F R22).
 **/
-func (s *Session) fieldContainerRoll(r lootRand, kind components.ContainerKind, itemLevel int, factor float64) ([]uuid.UUID, error) {
-	rolled, err := s.rollContainer(r, kind, chestDropAt(itemLevel))
+func (s *Session) fieldContainerRoll(r lootRand, kind components.ContainerKind, itemLevel int, factor float64) (Plunder, error) {
+	rolled, err := s.rollContainerItems(r, kind, chestDropAt(itemLevel))
 	if err != nil {
-		return nil, err
+		return Plunder{}, err
 	}
 
-	kept, dropped := keepEach(r, rolled, factor)
+	kept, dropped := keepEach(r, rolled.Items, factor)
 	for _, id := range dropped {
 		s.EntityManager.RemoveEntity(id)
 	}
-	return kept, nil
+	return Plunder{Items: kept}, nil
 }
 
 // keepEach keeps each id with probability factor, one roll per id, in order.
@@ -158,21 +154,4 @@ func reservedAgainst(container *ecs.Entity, memberID uuid.UUID) bool {
 	}
 	pile, ok := cc.(*components.ContainerComponent)
 	return ok && pile.ReservedFor != uuid.Nil && pile.ReservedFor != memberID
-}
-
-/**
-* loadFieldItemPool loads a field's item catalogue, once, as it is built and
-* before its loop can start: the tick reads itemPool unlocked. A run loads its
-* own as its first floor is built (InitialMapObjects). Unavailable, the field
-* keeps none and its kills drop nothing, which is logged, never fatal.
-**/
-func (s *Session) loadFieldItemPool() {
-	if s.itemsClient == nil || s.worldType != types.WorldTypeField {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), fieldItemPoolLoadTimeout)
-	defer cancel()
-	if err := s.InitializeItems(ctx); err != nil {
-		slog.Error("Field built without an item pool, its kills drop nothing.", "session_id", s.ID, "error", err)
-	}
 }

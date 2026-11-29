@@ -12,17 +12,40 @@
  */
 
 import type { SealPieceKind, TrapKind } from "@/types/gameState";
+import { RELIQUARY_KEY, WINCH } from "./challengeLooks";
+import { WALL_CLUE } from "./clueLooks";
 import type { WallAxis, WallHeight } from "./walls";
 
-/** A sheet and the frame it shows, and whether it fades over a player behind it as the walls do. */
+/**
+ * A sheet and the frame it shows, and whether it fades over a player behind it as the walls do. A
+ * `tint` is a cast over the sheet, and a `scale` a size other than the sheet's, that make it another
+ * piece's look (a challenge room's, FS-9TR4A R38; a wall clue's, FS-0CQS4 R42).
+ */
 export interface SealLook {
   sheet: string;
   frame: string;
   occludes: boolean;
+  tint?: number;
+  scale?: number;
+}
+
+/** A piece's sheet, its frames for `active` off and on (one frame for a piece with no state), and its cast and size, if any. */
+export interface PieceSheet {
+  sheet: string;
+  off: string;
+  on: string;
+  tint?: number;
+  scale?: number;
 }
 
 /** A look that never fades over a player: it stands low, or under every body. */
-const flat = (sheet: string, frame: string): SealLook => ({ sheet, frame, occludes: false });
+const flat = (sheet: string, frame: string, tint?: number, scale?: number): SealLook => ({
+  sheet,
+  frame,
+  occludes: false,
+  ...(tint === undefined ? {} : { tint }),
+  ...(scale === undefined ? {} : { scale }),
+});
 
 /** The glyphs a lever bears, each baked as a `glyph_<name>` frame (the server's `LeverGlyphs`). */
 export const GLYPHS = ["crow", "key", "flame", "eye", "serpent", "moon"] as const;
@@ -32,8 +55,8 @@ export type CellAxis = "x" | "y";
 
 const LEVER = "seal_lever";
 
-/** Each piece's sheet, and the frames for its `active` off and on (one frame for a piece with no state). */
-const PIECES: Record<SealPieceKind, { sheet: string; off: string; on: string }> = {
+/** Each piece's sheet, and the frames for its `active` off and on; a challenge room's from `challengeLooks.ts`, a wall clue's from `clueLooks.ts`. */
+const PIECES: Record<SealPieceKind, PieceSheet> = {
   lever: { sheet: LEVER, off: "up", on: "down" },
   plate: { sheet: "pressure_plate", off: "up", on: "pressed" },
   brazier: { sheet: "seal_brazier", off: "cold", on: "lit" },
@@ -42,6 +65,9 @@ const PIECES: Record<SealPieceKind, { sheet: string; off: string; on: string }> 
   stair_key: { sheet: "stair_key", off: "default", on: "default" },
   mural: { sheet: "mural", off: "default", on: "default" },
   shrine: { sheet: "lore_shrine", off: "default", on: "default" },
+  reliquary_key: RELIQUARY_KEY,
+  winch: WINCH,
+  wall_clue: WALL_CLUE,
 };
 
 /** Every sheet and frame this module names: what the shipped manifest is pinned against. */
@@ -68,8 +94,8 @@ export const SEALED_SHEETS: Readonly<Record<string, readonly string[]>> = {
  * the bake has no frame for draws no glyph.
  */
 export function pieceLooks(kind: SealPieceKind, active: boolean, glyph?: string): SealLook[] {
-  const { sheet, off, on } = PIECES[kind];
-  const looks = [flat(sheet, active ? on : off)];
+  const { sheet, off, on, tint, scale } = PIECES[kind];
+  const looks = [flat(sheet, active ? on : off, tint, scale)];
   if (kind === "lever" && glyph && (GLYPHS as readonly string[]).includes(glyph)) looks.push(flat(sheet, `glyph_${glyph}`));
   return looks;
 }

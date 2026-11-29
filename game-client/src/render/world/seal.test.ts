@@ -6,6 +6,7 @@ import pace from "@/data/pace.golden.json";
 import { BLOCK_SLIDE_SPEED, SEAL_GROUND_DEPTH, SealSet, type SealBand, type SealGrid, type WallFace } from "./seal";
 import type { SealLook } from "./sealLooks";
 import { INTERACT_RANGE } from "./stairs";
+import { palette } from "@/utils/canvasPalette";
 
 type Point = { x: number; y: number };
 
@@ -152,6 +153,14 @@ describe("SealSet: the pieces (FS-5FZ4J §J R51)", () => {
     expect(set.nearby(centre(2, 2))).toBeNull();
   });
 
+  // FS-0CQS4 §G R42 (I-0CQS4-8): a lore piece of its own kind, and what the reveal key outlines (§F R33)
+  it("should draw a wall clue standing, the mural's sprite under its cast at its size, and name it for the reveal key", () => {
+    const { set, live } = recording();
+    set.sync({ seal_pieces: [piece({ kind: "wall_clue", entity_id: "clue" })] }, grid());
+    expect(live()).toMatchObject([{ look: { sheet: "mural", frame: "default", tint: palette.wallClueVellum, scale: 0.5 }, band: "standing" }]);
+    expect(set.drawnFor("clue")).toEqual(live());
+  });
+
   it("should move a piece other than a block straight to its new position", () => {
     const { set, made } = recording();
     set.sync({ seal_pieces: [piece({ kind: "shrine" })] }, grid());
@@ -273,8 +282,22 @@ describe("SealSet: the gate, pits and the bridge (FS-5FZ4J §J R51)", () => {
 
   it("should draw nothing for a barrier kind it does not know", () => {
     const { set, made } = recording();
-    set.sync({ barriers: [barrier({ kind: "portcullis", cells: [{ x: 1, y: 1 }] })] }, grid());
+    set.sync({ barriers: [barrier({ kind: "drawbridge", cells: [{ x: 1, y: 1 }] })] }, grid());
     expect(made).toHaveLength(0);
+  });
+
+  // FS-9TR4A §F R38 (I-9TR4A-6): a challenge vault's portcullis is the gate's look under the iron
+  it("should lay a portcullis as the gate's pieces under the iron, standing, and raise it in place when it opens", () => {
+    const { set, made } = recording();
+    const cells = [{ x: 4, y: 7 }, { x: 5, y: 7 }];
+    const floor = grid();
+    set.sync({ barriers: [barrier({ kind: "portcullis", cells })] }, floor);
+    expect(made.map(({ look, at, band }) => ({ look, at, band }))).toEqual(
+      cells.map((c) => ({ look: { sheet: "gate_x", frame: "shut", occludes: true, tint: palette.portcullisIron }, at: centre(c.x, c.y), band: "standing" })),
+    );
+    set.sync({ barriers: [barrier({ kind: "portcullis", cells, open: true, closes_in: 19 })] }, floor);
+    expect(made).toHaveLength(2);
+    expect(made.map((p) => p.look)).toMatchObject(cells.map(() => ({ sheet: "gate_x", frame: "open", tint: palette.portcullisIron })));
   });
 
   it("should wait for the floor's grid before laying a barrier's cells", () => {
@@ -306,7 +329,7 @@ describe("SealSet: the gate, pits and the bridge (FS-5FZ4J §J R51)", () => {
 });
 
 describe("SealSet: E targets (FS-5FZ4J §J R52)", () => {
-  it.each(["lever", "brazier", "bridge_lever", "stair_key", "mural", "shrine"] as const)("should reach a %s in range", (kind) => {
+  it.each(["lever", "brazier", "bridge_lever", "stair_key", "mural", "shrine", "reliquary_key", "winch", "wall_clue"] as const)("should reach a %s in range", (kind) => {
     const { set } = recording();
     set.sync({ seal_pieces: [piece({ kind })] }, grid());
     const at = centre(2, 2);
@@ -324,22 +347,30 @@ describe("SealSet: E targets (FS-5FZ4J §J R52)", () => {
     expect(set.nearby(centre(2, 2))).toBeNull();
   });
 
+  // FS-9TR4A R22, R23 (I-9TR4A-6): a pull while the window runs restarts it
+  it("should still reach the winch while its portcullis stands open", () => {
+    const { set } = recording();
+    set.sync({ seal_pieces: [piece({ kind: "winch", active: true })] }, grid());
+    expect(set.nearby(centre(2, 2))).toEqual({ kind: "winch", entityId: "winch-1" });
+  });
+
   it("should not reach a plate", () => {
     const { set } = recording();
     set.sync({ seal_pieces: [piece({ kind: "plate" })] }, grid());
     expect(set.nearby(centre(2, 2))).toBeNull();
   });
 
-  it("should reach the shut gate from beside any of its cells, and not once it is open", () => {
+  // a portcullis is reached as the gate is: its reply is the server's (FS-9TR4A R40, I-9TR4A-6)
+  it.each(["gate", "portcullis"] as const)("should reach a shut %s from beside any of its cells, and not once it is open", (kind) => {
     const { set } = recording();
     const cells = [{ x: 4, y: 7 }, { x: 5, y: 7 }];
     const floor = grid();
-    set.sync({ barriers: [barrier({ kind: "gate", cells })] }, floor);
+    set.sync({ barriers: [barrier({ kind, cells })] }, floor);
     // south of the gate's east cell, a little short of reach from its edge
     const below = { x: centre(5, 7).x, y: 8 * CELL + INTERACT_RANGE - 1 };
-    expect(set.nearby(below)).toEqual({ kind: "gate", entityId: "gate-1" });
+    expect(set.nearby(below)).toEqual({ kind, entityId: `${kind}-1` });
     expect(set.nearby({ x: below.x, y: 8 * CELL + INTERACT_RANGE + 1 })).toBeNull();
-    set.sync({ barriers: [barrier({ kind: "gate", cells, open: true })] }, floor);
+    set.sync({ barriers: [barrier({ kind, cells, open: true })] }, floor);
     expect(set.nearby(below)).toBeNull();
   });
 
@@ -481,5 +512,48 @@ describe("SealSet: a detected secret door (FS-5FZ4J §J R51, R52)", () => {
     const { set } = recording();
     set.sync({ barriers: [door()] }, floor, faces);
     expect(set.shutGates()).toEqual([]);
+  });
+});
+
+describe("SealSet: a detected secret shortcut (FS-0CQS4 §G R41)", () => {
+  // the passage (5, 8) to (7, 8) is rock while it is shut, one cell wide between two rooms west and east:
+  // its wall plan shows a piece at the west end facing one room and one at the east end facing the other
+  const passage = [{ x: 5, y: 8 }, { x: 6, y: 8 }, { x: 7, y: 8 }];
+  const shortcut = (open = false) => barrier({ kind: "secret_shortcut", cells: passage, open });
+  const floor = grid(["5,8", "6,8", "7,8"]);
+  const faces: WallFace[] = [
+    { at: { x: 405, y: 660 }, depthAt: { x: 400, y: 660 }, axis: "y", height: "back" },
+    { at: { x: 635, y: 660 }, depthAt: { x: 640, y: 660 }, axis: "y", height: "front" },
+    // a wall piece of the rock beside it: no cracks
+    { at: { x: 405, y: 580 }, depthAt: { x: 400, y: 580 }, axis: "y", height: "back" },
+  ];
+
+  it("should lay the secret door's cracks over the wall pieces in its cells while shut, and none once open", () => {
+    const { set, live } = recording();
+    set.sync({ barriers: [shortcut()] }, floor, faces);
+    expect(live().map((p) => [p.look.sheet, p.look.frame, p.at.x, p.at.y])).toEqual([
+      ["secret_cracks", "y", 405, 660],
+      ["secret_cracks", "front_y", 635, 660],
+    ]);
+    expect(set.drawnFor("secret_shortcut-1")).toHaveLength(2);
+    set.sync({ barriers: [shortcut(true)] }, floor, faces);
+    expect(live()).toHaveLength(0);
+  });
+
+  it("should be the Search target from either end while shut and in reach, and none once open", () => {
+    const { set } = recording();
+    set.sync({ barriers: [shortcut()] }, floor, faces);
+    const west = { x: 5 * CELL - INTERACT_RANGE + 1, y: centre(5, 8).y };
+    const east = { x: 8 * CELL + INTERACT_RANGE - 1, y: centre(7, 8).y };
+    expect(set.nearby(west)).toEqual({ kind: "secret_shortcut", entityId: "secret_shortcut-1" });
+    expect(set.nearby(east)).toEqual({ kind: "secret_shortcut", entityId: "secret_shortcut-1" });
+    set.sync({ barriers: [shortcut(true)] }, floor, faces);
+    expect(set.nearby(west)).toBeNull();
+  });
+
+  it("should never mark a revealed one for the minimap: it shows there once open, through the floor map", () => {
+    const { set } = recording();
+    set.sync({ barriers: [{ ...shortcut(), revealed: true }] }, floor, faces);
+    expect(set.revealedDoors()).toEqual([]);
   });
 });

@@ -1,15 +1,19 @@
 /**
  * A sealed floor's seal pieces and barriers on the canvas (FS-5FZ4J §J R51, R52, R56): every
- * listed piece drawn from its baked sheet at its server position, every gate and pit cell at its
- * cell's centre, each in the frame its state names. The broadcast is the whole truth: a piece no
- * longer listed (the stair key taken) goes. A stone block slides between cells over the push time
- * rather than snapping. A piece or barrier kind this client does not know draws nothing.
+ * listed piece drawn from its baked sheet at its server position, every gate, pit and portcullis
+ * cell at its cell's centre, each in the frame its state names. A challenge room's winch and
+ * portcullis wear the lever's and the gate's looks under their casts (FS-9TR4A §F R38). The broadcast is the whole truth: a piece no
+ * longer listed (a stair key or a reliquary key taken) goes. A stone block slides between cells
+ * over the push time rather than snapping. A piece or barrier kind this client does not know draws
+ * nothing.
  *
  * The looks are `sealLooks.ts`'s; this set only places them. It drives the scene's objects through
  * {@link SealStage}, the narrow slice of Phaser it needs, so it is tested without a canvas, as
  * `StairsSet` and `SummoningSet` are. A detected secret door (also a barrier) draws its cracks as
  * a decal over each wall piece of its face while it is shut, and is the Search target; open, it
- * draws nothing here: the floor map re-sent with its cells walkable draws the doorway (R56).
+ * draws nothing here: the floor map re-sent with its cells walkable draws the doorway (R56). A
+ * detected secret shortcut is drawn and searched as one, its passage the map's once open (FS-0CQS4
+ * §G R41).
  */
 
 import { BASE_MOVE_SPEED, BLOCK_PUSH_SPEED_SHARE } from "@/data/pace";
@@ -23,6 +27,7 @@ import {
   type SealPieceKind,
   type SealPieceState,
 } from "@/types/gameState";
+import { portcullisLook } from "./challengeLooks";
 import { bridgeLook, cracksLook, gateLook, glowsWhileActive, pieceLooks, pitLook, type CellAxis, type SealLook } from "./sealLooks";
 import { INTERACT_RANGE } from "./stairs";
 import type { WallPiece } from "./walls";
@@ -78,8 +83,17 @@ export interface SealStage<S extends { destroy(): void }> {
   decal(look: SealLook, at: Point, depthAt: Point): S;
 }
 
-/** What E reaches here (R52): a piece to work, the shut gate, or a detected shut secret door to Search. */
-export type SealTarget = { kind: SealPieceKind | "gate" | "secret_door"; entityId: string };
+/** A barrier found and searched as a secret door is: the door, or a shortcut's passage (FS-0CQS4 §E R28). */
+type SecretKind = "secret_door" | "secret_shortcut";
+
+/** A barrier drawn cell by cell over the grid: the gate, a pit, and a challenge vault's portcullis (FS-9TR4A §F R38). */
+type CellBarrierKind = "gate" | "pit" | "portcullis";
+
+/**
+ * What E reaches here (R52): a piece to work, the shut gate or a shut portcullis (FS-9TR4A R40), or a
+ * detected shut secret door or shortcut to Search.
+ */
+export type SealTarget = { kind: SealPieceKind | "gate" | "portcullis" | SecretKind; entityId: string };
 
 /** A shut gate as the minimap strokes it (R56): a cell of it, and its run through its cells' middle, in cell units. */
 export interface GateStroke {
@@ -104,7 +118,7 @@ interface DrawnCell<S> {
 }
 
 interface DrawnBarrier<S> {
-  kind: "gate" | "pit";
+  kind: CellBarrierKind;
   open: boolean;
   cells: CellState[];
   drawn: DrawnCell<S>[];
@@ -112,12 +126,17 @@ interface DrawnBarrier<S> {
 }
 
 interface DrawnDoor<S> {
+  kind: SecretKind;
   cells: CellState[];
   open: boolean;
   drawn: DrawnCell<S>[];
 }
 
-/** Whether E has anything to do at a piece in this state. A plate and a block are pressed and pushed with the body. */
+/**
+ * Whether E has anything to do at a piece in this state. A plate and a block are pressed and pushed
+ * with the body. A winch is pulled whatever its state: again while its window runs, to restart it
+ * (FS-9TR4A R22, R23). A lore piece (the mural, a shrine, a wall clue: FS-0CQS4 §G R42) is read any time.
+ */
 function reachable(kind: SealPieceKind, active: boolean): boolean {
   switch (kind) {
     case "lever":
@@ -125,8 +144,11 @@ function reachable(kind: SealPieceKind, active: boolean): boolean {
     case "bridge_lever":
       return !active;
     case "stair_key":
+    case "reliquary_key":
+    case "winch":
     case "mural":
     case "shrine":
+    case "wall_clue":
       return true;
     case "plate":
     case "block":
@@ -189,9 +211,9 @@ export class SealSet<S extends { destroy(): void }> {
       if (reachable(p.kind, p.active)) inReach.push({ target: { kind: p.kind, entityId }, d: Math.hypot(me.x - p.pos.x, me.y - p.pos.y) });
     const grid = this.laidOver;
     for (const [entityId, b] of this.barriers)
-      if (grid && b.kind === "gate" && !b.open) inReach.push({ target: { kind: "gate", entityId }, d: rectDistance(me, b.cells, grid.cell) });
+      if (grid && b.kind !== "pit" && !b.open) inReach.push({ target: { kind: b.kind, entityId }, d: rectDistance(me, b.cells, grid.cell) });
     for (const [entityId, door] of this.doors)
-      if (grid && !door.open) inReach.push({ target: { kind: "secret_door", entityId }, d: rectDistance(me, door.cells, grid.cell) });
+      if (grid && !door.open) inReach.push({ target: { kind: door.kind, entityId }, d: rectDistance(me, door.cells, grid.cell) });
     let best: { target: SealTarget; d: number } | undefined;
     for (const c of inReach) if (c.d < INTERACT_RANGE && (!best || c.d < best.d)) best = c;
     return best ? { target: best.target, distance: best.d } : null;
@@ -327,9 +349,9 @@ export class SealSet<S extends { destroy(): void }> {
       this.barriers.clear();
       this.laidOver = grid;
     }
-    const drawable = listed.filter((b) => {
+    const drawable = listed.flatMap((b) => {
       const kind = knownBarrier(b.kind);
-      return kind === "gate" || kind === "pit";
+      return kind === "gate" || kind === "pit" || kind === "portcullis" ? [{ ...b, kind }] : [];
     });
     const present = new Set(drawable.map((b) => b.entity_id));
     for (const [id, b] of this.barriers) {
@@ -343,19 +365,13 @@ export class SealSet<S extends { destroy(): void }> {
     const pits = new Set(drawable.filter((b) => b.kind === "pit").flatMap((b) => b.cells.map(cellKey)));
     const floorAt = (x: number, y: number) => grid.walkable(x, y) && !pits.has(`${x},${y}`);
     for (const wire of drawable) {
-      const kind = wire.kind as "gate" | "pit";
-      const axis = kind === "gate" ? gateAxis(wire.cells, grid) : laneAxis(wire.cells, pits);
-      const looks = wire.cells.map((c) =>
-        kind === "gate"
-          ? gateLook(axis, wire.open)
-          : wire.open
-            ? bridgeLook(axis)
-            : pitLook({ north: floorAt(c.x, c.y - 1), west: floorAt(c.x - 1, c.y) }),
-      );
+      const kind = wire.kind;
+      const axis = kind === "pit" ? laneAxis(wire.cells, pits) : gateAxis(wire.cells, grid);
+      const looks = wire.cells.map((c) => cellLook(kind, axis, wire.open, { north: floorAt(c.x, c.y - 1), west: floorAt(c.x - 1, c.y) }));
       const held = this.barriers.get(wire.entity_id);
       if (!held || !sameCells(held.cells, wire.cells)) {
         if (held) for (const { sprite } of held.drawn) sprite.destroy();
-        const band: SealBand = kind === "gate" ? "standing" : "ground";
+        const band: SealBand = kind === "pit" ? "ground" : "standing";
         const drawn = wire.cells.map((c, i) => {
           const pos = cellCentre(c, grid.cell);
           return { sprite: this.stage.add(looks[i], pos, band, 0), pos, look: looks[i] };
@@ -374,8 +390,9 @@ export class SealSet<S extends { destroy(): void }> {
   }
 
   /**
-   * Each detected secret door, shut: its cracks over every wall piece standing in its cells (a
-   * piece's centre lies in its wall cell); open, none. Laid again over new faces or a new grid.
+   * Each detected secret door or shortcut, shut: its cracks over every wall piece standing in its
+   * cells (a piece's centre lies in its wall cell); open, none. Laid again over new faces or a new
+   * grid. Only a door is named for the minimap: a shortcut shows there once open (FS-0CQS4 §G R41).
    */
   private syncDoors(listed: BarrierState[], grid: SealGrid | undefined, faces: readonly WallFace[] | undefined): void {
     const drop = (d: DrawnDoor<S>) => d.drawn.forEach(({ sprite }) => sprite.destroy());
@@ -384,8 +401,11 @@ export class SealSet<S extends { destroy(): void }> {
       this.doors.clear();
       this.crackedOver = faces;
     }
-    const doors = listed.filter((b) => knownBarrier(b.kind) === "secret_door");
-    this.revealedShut = doors.filter((b) => b.revealed === true && !b.open).map((b) => b.cells);
+    const doors = listed.flatMap((b) => {
+      const kind = knownBarrier(b.kind);
+      return kind === "secret_door" || kind === "secret_shortcut" ? [{ ...b, kind }] : [];
+    });
+    this.revealedShut = doors.filter((b) => b.kind === "secret_door" && b.revealed === true && !b.open).map((b) => b.cells);
     const present = new Set(doors.map((b) => b.entity_id));
     for (const [id, d] of this.doors) {
       if (present.has(id)) continue;
@@ -406,8 +426,20 @@ export class SealSet<S extends { destroy(): void }> {
               const look = cracksLook(f.height, f.axis);
               return { sprite: this.stage.decal(look, f.at, f.depthAt), pos: f.at, look };
             });
-      this.doors.set(wire.entity_id, { cells: wire.cells, open: wire.open, drawn });
+      this.doors.set(wire.entity_id, { kind: wire.kind, cells: wire.cells, open: wire.open, drawn });
     }
+  }
+}
+
+/** One barrier cell's look: the gate shut or open, a portcullis as the gate under its iron, a pit or the lane bridging it. */
+function cellLook(kind: CellBarrierKind, axis: CellAxis, open: boolean, floorAt: { north: boolean; west: boolean }): SealLook {
+  switch (kind) {
+    case "gate":
+      return gateLook(axis, open);
+    case "portcullis":
+      return portcullisLook(gateLook(axis, open));
+    case "pit":
+      return open ? bridgeLook(axis) : pitLook(floorAt);
   }
 }
 

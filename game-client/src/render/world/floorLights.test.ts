@@ -294,3 +294,20 @@ describe("FloorLights: a dungeon floor's fixed lights, by chunk and region, unde
     expect(onMap.sort()).toEqual(["a", "b"]);
   });
 });
+
+describe("budgetLights: the way out's light (FS-R82P4 §E R18, FS-8RBQY §C.6)", () => {
+  it("should never drop the way out's pool, as the stairs pool is never dropped, however crowded the floor", () => {
+    const floor = [
+      ...row("slit", 6, 0),
+      ...row("brazier", 4, 100),
+      ...row("sconce", 6, 300),
+      ...row("hallowed_altar", 1, 500),
+      ...row("merchant_lantern", 1, 600),
+      ...row("interactable", 3, 400),
+      ...row("way_out", 1, 700),
+      ...row("stairs", 1, 200),
+    ];
+    const kept = budgetLights(floor, 0);
+    expect(kept.map((l) => l.kind)).toEqual(["way_out", "stairs"]);
+  });
+});

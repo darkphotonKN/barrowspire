@@ -312,7 +312,7 @@ func everySeedValid(t *testing.T, p DungeonParams) {
 		halls, hallFloors, loop4                  int
 		minSegment                                = math.MaxInt
 	)
-	chasm := 0
+	chasm, shortcuts := 0, 0
 	shapes := map[RoomShape]int{}
 	for seed := uint64(0); seed < seeds; seed++ {
 		l, err := GenerateDungeon(p, seed)
@@ -322,13 +322,25 @@ func everySeedValid(t *testing.T, p DungeonParams) {
 		if err := validateDungeon(p, l); err != nil {
 			t.Fatalf("seed %d: %v\n%s", seed, err, renderDungeonASCII(l))
 		}
-		if err := checkSealed(p, l); err != nil {
+		// the passage aside, the floor is the one the sealed-floor rules
+		// read: a secret shortcut only saves walking (FS-0CQS4 §E R26)
+		base := withoutShortcut(l)
+		if err := shortcutHolds(p, l, base); err != nil {
+			t.Fatalf("seed %d: %v\n%s", seed, err, renderDungeonASCII(l))
+		}
+		if l.Shortcut != nil {
+			shortcuts++
+		}
+		if err := checkSealed(p, base); err != nil {
+			t.Fatalf("seed %d: %v\n%s", seed, err, renderDungeonASCII(l))
+		}
+		if err := checkSpare(l, base); err != nil {
 			t.Fatalf("seed %d: %v\n%s", seed, err, renderDungeonASCII(l))
 		}
 		if l.ChasmCapable {
 			chasm++
 		}
-		if err := shapedAsDrawn(l, shapes); err != nil {
+		if err := shapedAsDrawn(base, shapes); err != nil {
 			t.Fatalf("seed %d: %v\n%s", seed, err, renderDungeonASCII(l))
 		}
 
@@ -373,6 +385,11 @@ func everySeedValid(t *testing.T, p DungeonParams) {
 		}
 	}
 	t.Logf("shapes: %v", shapes)
+	// asked for, some floors find one: a validator that refused every
+	// carved passage would retry them all away
+	if p.SecretShortcut && shortcuts == 0 {
+		t.Errorf("no layout in %d asked for a secret shortcut has one", seeds)
+	}
 	if loop4 == 0 {
 		t.Fatalf("no layout in %d has a loop through four or more rooms", seeds)
 	}
@@ -381,8 +398,8 @@ func everySeedValid(t *testing.T, p DungeonParams) {
 	}
 	t.Logf("%d seeds: rooms %d..%d, %d halls (>= 7x6) in all, max %d wall rects, max %d regions, "+
 		"smallest corridor segment %d cells, %d with a loop of >= 4 rooms, %d needed a retry (max attempt %d of %d), "+
-		"%d with a Chasm-capable stairs room",
-		seeds, minRooms, maxRooms, halls, maxWalls, maxRegions, minSegment, loop4, retried, maxAttempt, p.RetryLimit, chasm)
+		"%d with a Chasm-capable stairs room, %d with a secret shortcut",
+		seeds, minRooms, maxRooms, halls, maxWalls, maxRegions, minSegment, loop4, retried, maxAttempt, p.RetryLimit, chasm, shortcuts)
 }
 
 // sizeShares checks that every value in r turns up in counts within tolerance
@@ -582,7 +599,7 @@ func TestDungeonFloor1Params_ApprovedNumbers(t *testing.T) {
 		{"extra edge share", p.ExtraEdgeShare, 0.1},
 		{"segment max", p.SegmentMax, 12},
 		{"start min", p.StartMin, 5},
-		{"treasure rooms", p.TreasureRooms, IntRange{Min: 3, Max: 4}},
+		{"treasure rooms", p.TreasureRooms, IntRange{Min: 1, Max: 1}},
 		{"escape door", p.EscapeDoor, false},
 		{"hidden rooms", p.HiddenRooms, 0},
 		{"plain rooms", [2]any{p.PlainRooms, p.PlainMin}, [2]any{2, Span{W: 6, H: 5}}},
@@ -605,7 +622,7 @@ func TestDungeonParams_Validate_RejectsOutOfRange(t *testing.T) {
 		{"zero cell size", func(p *DungeonParams) { p.CellSize = 0 }},
 		{"no grid", func(p *DungeonParams) { p.Cols = 0 }},
 		{"room range reversed", func(p *DungeonParams) { p.Rooms = IntRange{Min: 20, Max: 19} }},
-		{"too few rooms for the roles", func(p *DungeonParams) { p.Rooms = IntRange{Min: 7, Max: 28} }},
+		{"too few rooms for the roles", func(p *DungeonParams) { p.Rooms = IntRange{Min: fixedRoles + p.TreasureRooms.Max - 1, Max: 28} }},
 		{"room width range reversed", func(p *DungeonParams) { p.RoomWidth = IntRange{Min: 6, Max: 5} }},
 		{"zero room height", func(p *DungeonParams) { p.RoomHeight = IntRange{Min: 0, Max: 8} }},
 		{"room wider than the grid", func(p *DungeonParams) { p.RoomWidth = IntRange{Min: 4, Max: 69} }},
@@ -622,7 +639,7 @@ func TestDungeonParams_Validate_RejectsOutOfRange(t *testing.T) {
 		{"treasure range reversed", func(p *DungeonParams) { p.TreasureRooms = IntRange{Min: 4, Max: 3} }},
 		{"negative retry limit", func(p *DungeonParams) { p.RetryLimit = -1 }},
 		{"negative hidden rooms", func(p *DungeonParams) { p.HiddenRooms = -1 }},
-		{"too few rooms for the hidden rooms", func(p *DungeonParams) { p.HiddenRooms = 11 }},
+		{"too few rooms for the hidden rooms", func(p *DungeonParams) { p.HiddenRooms = p.Rooms.Min - fixedRoles - p.TreasureRooms.Max + 1 }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -721,9 +738,10 @@ func TestValidateDungeon_BrokenLayout_ReturnsError(t *testing.T) {
 		{"hidden room asked for not there", func(p *DungeonParams, _ *DungeonLayout) { p.HiddenRooms = 2 }},
 		{"hidden room holds treasure", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Treasure[0] = l.Hidden[0].Room }},
 		{"chasm flag wrong", func(_ *DungeonParams, l *DungeonLayout) { l.ChasmCapable = !l.ChasmCapable }},
+		{"the stairs room listed spare", func(_ *DungeonParams, l *DungeonLayout) { l.Spare = append(l.Spare, l.Stairs) }},
 		{"stairs in a near room", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Stairs = nearestOther(*l) }},
 		{"switch in the start room", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Switch = l.Roles.Start }},
-		{"too few treasure rooms", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Treasure = l.Roles.Treasure[:2] }},
+		{"no treasure room", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Treasure = nil }},
 		{"treasure in the stairs room", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Treasure[0] = l.Roles.Stairs }},
 		{"role room out of range", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Start = len(l.Rooms) }},
 	}
@@ -732,6 +750,54 @@ func TestValidateDungeon_BrokenLayout_ReturnsError(t *testing.T) {
 			p := DungeonFloor1Params
 			p.EscapeDoor, p.HiddenRooms = true, 1
 			l, err := GenerateDungeon(p, 42)
+			if err != nil {
+				t.Fatalf("GenerateDungeon() error = %v", err)
+			}
+			if err := validateDungeon(p, l); err != nil {
+				t.Fatalf("unmutated layout invalid: %v", err)
+			}
+
+			tt.mutate(&p, &l)
+
+			if err := validateDungeon(p, l); err == nil {
+				t.Fatal("validateDungeon() = nil, want an error")
+			}
+		})
+	}
+}
+
+// FS-0CQS4 §E R24-R26: the validator finds a broken secret shortcut, on the
+// first seed whose floor 2+ with a hidden room has one.
+func TestValidateDungeon_BrokenShortcut_ReturnsError(t *testing.T) {
+	p := DungeonFloor1Params
+	p.EscapeDoor, p.HiddenRooms, p.SecretShortcut = true, 1, true
+	seed := uint64(0)
+	for ; ; seed++ {
+		l, err := GenerateDungeon(p, seed)
+		if err != nil {
+			t.Fatalf("seed %d: GenerateDungeon() error = %v", seed, err)
+		}
+		if l.Shortcut != nil {
+			break
+		}
+	}
+	tests := []struct {
+		name   string
+		mutate func(p *DungeonParams, l *DungeonLayout)
+	}{
+		{"a secret shortcut not asked for", func(p *DungeonParams, _ *DungeonLayout) { p.SecretShortcut = false }},
+		{"the shortcut dropped, its passage left", func(_ *DungeonParams, l *DungeonLayout) { l.Shortcut = nil }},
+		{"a passage cell moved", func(_ *DungeonParams, l *DungeonLayout) { l.Shortcut.Cells[0].X++ }},
+		{"the mouths swapped", func(_ *DungeonParams, l *DungeonLayout) {
+			l.Shortcut.Mouths[0], l.Shortcut.Mouths[1] = l.Shortcut.Mouths[1], l.Shortcut.Mouths[0]
+		}},
+		{"its segments missing", func(_ *DungeonParams, l *DungeonLayout) { l.Shortcut.Segments = nil }},
+		{"its region named wrong", func(_ *DungeonParams, l *DungeonLayout) { l.Shortcut.Region-- }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := p
+			l, err := GenerateDungeon(p, seed)
 			if err != nil {
 				t.Fatalf("GenerateDungeon() error = %v", err)
 			}

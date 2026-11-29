@@ -6,7 +6,7 @@
  */
 
 import { formatGold } from "./gold";
-import { rarityOf } from "./rarity";
+import { rarityOf, shownRarity } from "./rarity";
 
 export interface ListingRow {
   startPrice: number;
@@ -14,7 +14,7 @@ export interface ListingRow {
   currentPrice?: number;
   endsAt: string;
   /** Absent when items has no such instance ("Unknown relic"). */
-  item?: { rarity?: string; itemType?: string };
+  item?: { name?: string; rarity?: string; itemType?: string };
 }
 
 export type SortKey = "price" | "timeLeft" | "rarity";
@@ -43,7 +43,7 @@ export const buyoutBadge = (row: { buyoutPrice?: number }): string | undefined =
 const SORT_VALUE: Record<SortKey, (row: ListingRow) => number> = {
   price: rowPrice,
   timeLeft: (row) => Date.parse(row.endsAt),
-  rarity: (row) => rarityOf(row.item?.rarity).rank,
+  rarity: (row) => rarityOf(shownRarity(row.item)).rank,
 };
 
 /** A sorted copy. Rows that tie keep their loaded order in either direction. */
@@ -76,7 +76,7 @@ export function filterRows<R extends ListingRow>(
   const types = normalised(filter.types);
   return rows.filter(
     (row) =>
-      admits(rarities, rarityOf(row.item?.rarity).tier) &&
+      admits(rarities, rarityOf(shownRarity(row.item)).tier) &&
       admits(types, row.item?.itemType?.trim().toLowerCase()),
   );
 }

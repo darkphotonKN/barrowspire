@@ -38,8 +38,26 @@ function aStage() {
     removed: boolean;
     finished: boolean;
   }[] = [];
+  /** The icons and glints drawn, each a pen that keeps no strokes: only whether it still stands. */
+  const drawings: Line[] = [];
   const stage: NoticeStage = {
     add: {
+      graphics: () => {
+        const line: Line = { x: 0, y: 0, words: "", style: {}, alpha: 1, destroyed: false };
+        drawings.push(line);
+        const self = {
+          setScrollFactor: () => self,
+          setDepth: (d: number) => ((line.depth = d), self),
+          setPosition: (x: number, y: number) => ((line.x = x), (line.y = y), self),
+          setAlpha: (a: number) => ((line.alpha = a), self),
+          setScale: () => self,
+          fillStyle: () => self,
+          fillPoints: () => self,
+          destroy: () => void (line.destroyed = true),
+          line,
+        };
+        return self as never;
+      },
       text: (x: number, y: number, words: string | string[], style: object) => {
         const line: Line = { x, y, words: String(words), style: style as Record<string, unknown>, alpha: 1, destroyed: false };
         lines.push(line);
@@ -61,14 +79,14 @@ function aStage() {
       },
     },
     tweens: {
-      add: (config: { targets: { line: Line }; alpha: number; delay: number; duration: number; onComplete: () => void }) => {
+      add: (config: { targets: { line: Line }; alpha: number; delay: number; duration: number; onComplete?: () => void }) => {
         const tween = {
           target: config.targets.line,
           from: config.targets.line.alpha,
           alpha: config.alpha,
           delay: config.delay,
           duration: config.duration,
-          done: config.onComplete,
+          done: config.onComplete ?? (() => {}),
           removed: false,
           finished: false,
           start: now,
@@ -90,7 +108,8 @@ function aStage() {
     }
   };
   const live = () => lines.filter((l) => !l.destroyed);
-  return { stage, lines, live, at, timers, tweens };
+  const drawn = () => drawings.filter((d) => !d.destroyed);
+  return { stage, lines, live, drawn, at, timers, tweens };
 }
 
 const town = (text: string): Notice => ({ text, look: { world: "hub" } });
@@ -155,6 +174,33 @@ describe("a notice drawn with today's look, place, depth and timing (FS-TQZ5J A2
     expect(s.live()).toHaveLength(1);
     s.at(3000);
     expect(s.live()).toEqual([]);
+  });
+
+  // FS-T60CR §F R28 (I-T60CR-9): a gem's notice carries its icon, which glints once
+  it("should draw a gem notice's icon and glint beside its words, gone with it at 3 s; a notice with no gem draws none", () => {
+    const s = aStage();
+
+    drawNotice(s.stage, run("No gem here.", palette.safe), () => {});
+    expect(s.drawn()).toEqual([]);
+    drawNotice(s.stage, { ...run("A diamond glints in the dark. It is yours.", palette.safe), gem: "diamond" }, () => {});
+
+    const line = s.live()[1];
+    expect(line.style.padding).not.toEqual({ x: 20, y: 10 });
+    expect(s.drawn()).toHaveLength(2);
+    expect(s.drawn().every((d) => (d.depth ?? 0) > 2000)).toBe(true);
+    s.at(3000);
+    expect(s.live()).toEqual([]);
+    expect(s.drawn()).toEqual([]);
+  });
+
+  it("should take a gem notice's icon and glint down with it early", () => {
+    const s = aStage();
+    const drawn = drawNotice(s.stage, { ...run("Grimm has found fulgurite.", palette.safe), gem: "fulgurite" }, () => {});
+
+    drawn.takeDown();
+
+    expect(s.drawn()).toEqual([]);
+    expect(s.tweens.every((t) => t.removed)).toBe(true);
   });
 
   it("should stand where it was said: at the centre of the view then", () => {

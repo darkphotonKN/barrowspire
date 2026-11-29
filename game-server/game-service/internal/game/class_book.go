@@ -163,10 +163,11 @@ func (s *Session) bookGround() systems.BookGround {
 }
 
 // pageEntryPoints is the session as the pages' world entry points: the
-// contract, the open cage, the hire and Far Hand's reach, each the page's own
-// one-method port. FS-X2CMM §J R50, R55–R57.
+// contract, the open cage, the open reliquary, the lifted portcullis, the
+// hire and Far Hand's reach, each the page's own one-method port. FS-X2CMM §J
+// R50, R55–R57; FS-9TR4A §B R18, §C R24.
 func (s *Session) pageEntryPoints() systems.PageEntryPoints {
-	return systems.PageEntryPoints{Contracts: s, Cages: s, Hires: s, FarReach: s}
+	return systems.PageEntryPoints{Contracts: s, Cages: s, Reliquaries: s, Portcullises: s, Hires: s, FarReach: s}
 }
 
 // pageGround is whether a ground page's point is ground a body could stand

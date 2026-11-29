@@ -2079,6 +2079,16 @@ components:
           description: "Gold spendable now: gold minus heldGold."
           format: int64
           type: integer
+        diamonds:
+          description: Diamonds banked on the account.
+          format: int64
+          minimum: 0
+          type: integer
+        fulgurite:
+          description: Fulgurite banked on the account.
+          format: int64
+          minimum: 0
+          type: integer
         gold:
           description: Total gold on the account.
           format: int64
@@ -2091,6 +2101,8 @@ components:
         - gold
         - heldGold
         - availableGold
+        - diamonds
+        - fulgurite
       type: object
     Weapon:
       additionalProperties: false

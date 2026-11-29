@@ -71,6 +71,8 @@ func worldWithShutChest(t *testing.T, bounds WorldBounds) (s *Session, player uu
 	s = newSession(&mockSessionCloser{}, createMockSender(), serializer.NewStateSerializer(em, nil), em, &mockEventEmitter{}, client, bounds)
 	require.NoError(t, s.InitializeItems(context.Background()))
 
+	s.chestRand = fixedRand{f: chestRollsTwo} // the chest rolls its most, 2 items
+
 	player, _ = placeDelver(t, s, "warrior", 500, 500)
 	chest, _ = s.EntityManager.GetEntity(s.AddContainer(505, 500, components.ContainerKindChest))
 	return s, player, chest
@@ -103,7 +105,7 @@ func TestTimedOpen_AShutRunContainerOpensOnThe45thTickAfterTheReach(t *testing.T
 	for _, kind := range []components.ContainerKind{components.ContainerKindChest, components.ContainerKindSack} {
 		t.Run(string(kind), func(t *testing.T) {
 			s, player := containerSession(t, 500, 500)
-			s.chestRand = fixedRand{f: SackEmptyChance}
+			s.chestRand = fixedRand{f: sackRollsOne}
 			sent := &recordingSender{}
 			s.sender = sent
 			container, _ := s.EntityManager.GetEntity(s.AddContainer(505, 500, kind))
@@ -420,13 +422,13 @@ func TestTimedOpen_AHealDoesNotCancel(t *testing.T) {
 	delver := delverEntity(t, s, player)
 	tick(s) // the gear is seated
 	hurt(t, delver, 40, 150)
-	inConsumableSlot(t, s, delver, 1, lootedHealthPotion(30))
+	inConsumableSlot(t, s, delver, 1, lootedHealthPotion(30)) // the Greater size
 	reach(t, s, player, chest.ID)
 
 	s.Drink(player)
 	ticks(s, timedOpenTicks()-1)
 
-	require.Equal(t, 70, currentHealth(delver), "the drink healed")
+	require.Equal(t, 85, currentHealth(delver), "the drink healed 30 % of 150 max (FS-P9G8R §Change: Potion sizes S11)")
 	require.NotNil(t, timedOpenOf(delver), "still counting on the 44th tick")
 	tick(s)
 	assert.True(t, openable(t, chest).IsOpen, "open on the 45th tick")
@@ -598,7 +600,7 @@ func TestTimedOpen_AReachForAnotherContainerReplacesIt(t *testing.T) {
 	s, player := containerSession(t, 500, 500)
 	first, _ := s.EntityManager.GetEntity(s.AddContainer(505, 500, components.ContainerKindChest))
 	second, _ := s.EntityManager.GetEntity(s.AddContainer(500, 505, components.ContainerKindSack))
-	s.chestRand = fixedRand{f: SackEmptyChance}
+	s.chestRand = fixedRand{f: sackRollsOne}
 	delver := delverEntity(t, s, player)
 	dt := 1.0 / float64(constants.GameFrameRate)
 	reach(t, s, player, first.ID)
@@ -649,7 +651,7 @@ func TestTimedOpen_AfterACancelTheNextReachStartsFromZero(t *testing.T) {
 	assert.False(t, openable(t, chest).IsOpen, "shut on the 44th tick after the new reach")
 	tick(s)
 	assert.True(t, openable(t, chest).IsOpen, "open after the full 1.5 s")
-	assert.Empty(t, sent.to(player))
+	assert.Empty(t, withoutPlunder(sent.to(player)), "nothing refused")
 }
 
 // Nothing but moving, a hit, an attack or cast that goes off and leaving reach
@@ -1000,7 +1002,7 @@ func TestTimedOpen_ARefusedAttackCancelsNothing(t *testing.T) {
 			tt.act(t, s, player, delver)
 
 			assertRunsToTheEnd(t, s, delver, chest)
-			assert.Empty(t, sent.to(player))
+			assert.Empty(t, withoutPlunder(sent.to(player)), "nothing refused")
 		})
 	}
 }
@@ -1102,5 +1104,5 @@ func TestTimedOpen_AfterAnAttacksCancelTheNextReachStartsFromZero(t *testing.T) 
 	require.NotNil(t, open, "the next reach starts a timed open")
 	assert.InDelta(t, dt, open.Elapsed, 1e-9, "from zero")
 	assertRunsToTheEnd(t, s, delver, chest)
-	assert.Empty(t, sent.to(player))
+	assert.Empty(t, withoutPlunder(sent.to(player)), "nothing refused")
 }

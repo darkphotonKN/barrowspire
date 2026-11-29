@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { ActionType } from "@/assets/types/client";
 import type { GateState } from "@/types/gameState";
 import {
   DEV_GATE_LABELS,
+  devRunOf,
   FIELD_IDS,
   FIELD_NAMES,
   fieldOf,
@@ -194,6 +196,41 @@ describe("the endgame test run's gate (FS-BDRTJ §Change: Endgame test run, R20,
     expect(DEV_GATE_LABELS).toEqual({
       dev_test_room: "Dev Test Room",
       dev_endgame_run: "Endgame Test Run",
+      dev_room_trial: "Room Trial",
     });
+  });
+});
+
+describe("the room trial's gate (FS-JKGJF §A R3, R4, R6)", () => {
+  const room: GateState = { entity_id: "dev-gate", destination: "dev_test_room", position: { x: 120, y: 900 }, range: 80 };
+  const endgame: GateState = { entity_id: "endgame-gate", destination: "dev_endgame_run", position: { x: 160, y: 720 }, range: 80 };
+  const trial: GateState = { entity_id: "trial-gate", destination: "dev_room_trial", position: { x: 400, y: 720 }, range: 80 };
+
+  it("should lead to no field: it starts a run, not an enter_field", () => {
+    expect(fieldOf(trial)).toBeUndefined();
+  });
+
+  it.each(["development", "test", undefined])("should keep the gate under NODE_ENV %s", (env) => {
+    expect(gatesInThisBuild([spire, trial], env)).toEqual([spire, trial]);
+  });
+
+  it("should drop all three dev gates, and only those, under production", () => {
+    expect(gatesInThisBuild([spire, room, endgame, trial, forest], "production")).toEqual([spire, forest]);
+  });
+});
+
+describe("devRunOf (FS-BDRTJ R21; FS-JKGJF §A R4)", () => {
+  it.each([
+    { destination: "dev_endgame_run", want: ActionType.StartDevEndgameRun },
+    { destination: "dev_room_trial", want: ActionType.StartDevRoomTrial },
+    { destination: "dev_test_room", want: undefined },
+    { destination: "spire", want: undefined },
+    { destination: "forest", want: undefined },
+  ] as const)("should start $want from the $destination gate", ({ destination, want }) => {
+    expect(devRunOf({ entity_id: "g", destination, position: { x: 0, y: 0 }, range: 80 })).toBe(want);
+  });
+
+  it("should start nothing with no gate", () => {
+    expect(devRunOf(undefined)).toBeUndefined();
   });
 });

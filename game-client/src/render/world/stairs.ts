@@ -56,6 +56,12 @@ export class StairsSet<S extends { destroy(): void }> {
     return null;
   }
 
+  /** The sprite drawn for one listed stairs: what the reveal key outlines (FS-0CQS4 R35). */
+  drawnFor(entityId: string): S[] {
+    const drawn = this.drawn.get(entityId);
+    return drawn ? [drawn.sprite] : [];
+  }
+
   /** Each stairs drawn, with where it stands: what the hide rule reads (FS-9PN7X §C.2). */
   placed(): Iterable<{ readonly sprite: S; readonly pos: Point }> {
     return this.drawn.values();

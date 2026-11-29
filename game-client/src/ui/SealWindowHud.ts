@@ -1,7 +1,8 @@
 /**
- * The Braziers window's countdown on the UI scene (FS-5FZ4J §J R53): the shared countdown
- * (FS-B3NDZ) in a HUD panel at the top centre, built by the HUD slot on the first window a run
- * hands, shown while one runs and hidden between. The clock and the frame are `sealWindow.ts`'s.
+ * The Braziers window's countdown on the UI scene (FS-5FZ4J §J R53), and a winch window's
+ * (FS-9TR4A §F R42): the shared countdown (FS-B3NDZ) in a HUD panel at the top centre, built by the
+ * HUD slot on the first window a run hands, shown while one runs and hidden between, under the line
+ * its view names. The clocks and the frame are `sealWindow.ts`'s and `winchWindow.ts`'s.
  */
 
 import type Phaser from "phaser";
@@ -31,7 +32,7 @@ export class SealWindowHud implements HudPiece<SealWindowView | null> {
         .setDepth(DEPTH);
     this.panel = scene.add.graphics().setScrollFactor(0).setDepth(DEPTH);
     this.bar = scene.add.graphics().setScrollFactor(0).setDepth(DEPTH);
-    this.line = text(LINE_PX, palette.hudText).setText(SEAL_WINDOW_LINE);
+    this.line = text(LINE_PX, palette.hudText);
     this.seconds = text(COUNTDOWN_SECONDS_PX, palette.hudText);
     this.draw();
   }
@@ -60,6 +61,7 @@ export class SealWindowHud implements HudPiece<SealWindowView | null> {
     this.panel.fillRect(f.panel.x, f.panel.y, f.panel.width, f.panel.height);
     this.panel.lineStyle(1, palette.frame, 0.6);
     this.panel.strokeRect(f.panel.x, f.panel.y, f.panel.width, f.panel.height);
+    this.line.setText(view.line ?? SEAL_WINDOW_LINE);
     this.line.setPosition(f.line.x + f.line.width / 2, f.line.y + f.line.height / 2);
     this.seconds.setPosition(f.seconds.x + f.seconds.width / 2, f.seconds.y + f.seconds.height / 2);
     this.seconds.setText(countdownSecondsText(view.seconds));

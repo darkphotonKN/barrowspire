@@ -18,7 +18,9 @@
 # In short: ints = round(base * 0.8..1.2 * rarity mult), crit = base +-0.02
 # (no tier step); a base needs min_item_level <= ilvl; an affix tier needs ilvl
 # >= its unlock; required level = max(base req, highest affix tier req). There
-# is no random Fabled: a Fabled instance is always a unique.
+# is no random Fabled: a Fabled instance is always a unique. A health potion
+# takes no rarity (FS-P9G8R §Change: Potion sizes S12): Normal, item level 1,
+# healing equal to its template's heal percent.
 set -euo pipefail
 
 API=${API_URL:-http://localhost:7114/api}
@@ -93,9 +95,11 @@ EOF
 # Each template is created only if no template has its name yet, so a run that
 # died half-way resumes instead of duplicating.
 # The Antidote is migration 000032's and the Restoring Draught 000033's, not
-# this list's (FS-9JV5K §D, §Change: The Restoring Draught D5), so neither
-# counts.
-n=$(sql "$ITEMS_DSN" -c "SELECT count(*) FROM item_templates WHERE item_name NOT IN ('Antidote', 'Restoring Draught')")
+# this list's (FS-9JV5K §D, §Change: The Restoring Draught D5), and so are the
+# Superior and Grand Heal Potions 000034's (FS-P9G8R §Change: Potion sizes S8),
+# so none of them counts. The endpoints take no heal percent either, so the two
+# potions below get theirs by SQL after create, beside min_item_level.
+n=$(sql "$ITEMS_DSN" -c "SELECT count(*) FROM item_templates WHERE item_name NOT IN ('Antidote', 'Restoring Draught', 'Superior Heal Potion', 'Grand Heal Potion')")
 u=$(sql "$ITEMS_DSN" -c "SELECT count(*) FROM unique_items")
 if [ "$n" = "$CATALOGUE" ] && [ "$u" = "$UNIQUES" ]; then
   echo "$CATALOGUE templates and $UNIQUES uniques present, skipping"
@@ -104,7 +108,7 @@ else
   names=() created=0
   # kind|rarity|required_level|min_item_level|name|x|y|z|desc
   #   weapon: x=weapon_type y=attack z=crit · armor: x=slot y=defense z=magic_res
-  #   consumable: x=healing y=stack · ring: no stats
+  #   consumable: x=healing y=stack z=heal percent · ring: no stats
   # Tier I: req 1, min ilvl 1 · tier II: req 6, min ilvl 8 · tier III: req 13, min ilvl 15.
   # Uniques (fabled) carry their own req / min ilvl (R31); desc is their lore.
   while IFS='|' read -r kind rar rl ml name x y z desc; do
@@ -136,6 +140,12 @@ SQL
     sql "$ITEMS_DSN" -v name="$name" -v ml="$ml" <<'SQL'
 UPDATE item_templates SET min_item_level = :'ml'::int WHERE item_name = :'name' AND min_item_level <> :'ml'::int;
 SQL
+    if [ "$kind" = consumable ]; then
+      sql "$ITEMS_DSN" -v name="$name" -v hp="$z" <<'SQL'
+UPDATE consumables c SET heal_percent = :'hp'::int FROM item_templates t
+ WHERE t.item_type = 'consumable' AND c.id = t.item_id AND t.item_name = :'name' AND c.heal_percent <> :'hp'::int;
+SQL
+    fi
   done <<'EOF'
 weapon|normal|1|1|Longsword|sword|6|0.08|A plain soldier's blade, nicked from old wars.
 weapon|normal|1|1|Seax|knife|3|0.15|A long single-edged knife, the kind men are buried with.
@@ -159,8 +169,8 @@ armor|normal|1|1|Plate Helm|head|5|0|A dented iron helm with a narrow eye-slit.
 armor|normal|1|1|Plate Breastplate|chest|8|1|A heavy breastplate, the smith's mark long since worn away.
 armor|normal|1|1|Plate Greaves|legs|6|0|Iron greaves strapped over the shins, loud on stone.
 armor|normal|1|1|Plate Gauntlets|gloves|3|0|Jointed iron gauntlets. The fingers bend, but grudgingly.
-consumable|normal|1|1|Lesser Heal Potion|10|20||A small vial of bitter herbs steeped in wine.
-consumable|normal|1|1|Greater Heal Potion|25|10||A stoppered flask of dark tincture that burns going down.
+consumable|normal|1|1|Lesser Heal Potion|10|20|10|A small vial of bitter herbs steeped in wine.
+consumable|normal|1|1|Greater Heal Potion|30|10|30|A stoppered flask of dark tincture that burns going down.
 weapon|normal|6|8|Bastard Sword|sword|8|0.08|A longer blade on a hand-and-a-half grip, balanced for either.
 weapon|normal|6|8|Langseax|knife|4|0.15|A seax grown near to a sword's length, still single-edged and cruel.
 weapon|normal|6|8|Morning Star|mace|11|0.02|A spiked iron ball on a stout haft. Plain work, ugly results.
@@ -297,20 +307,20 @@ FROM (VALUES
   (:'aldric',  'Seax',                    'Blackened Seax of Ashes',                  'rare',     9,  4,    0.17, 6,  '[{"stat":"agility","tier":2,"value":4},{"stat":"crit_chance","tier":1,"value":1}]'),
   -- ilvl 12, tier I; Runed x1.15: def 1 -> 1, mr 3 -> 3..4; intelligence T1 (1-2), max_mana T2 (8-12), magic_resistance T2 (3-4); req 6 (T2)
   (:'aldric',  'Bone Helm',               'Grave-cold Bone Helm of the Last King',    'runed',    12, 1,    4,    6,  '[{"stat":"intelligence","tier":1,"value":2},{"stat":"max_mana","tier":2,"value":10},{"stat":"magic_resistance","tier":2,"value":3}]'),
-  -- ilvl 5, consumable; Runed x1.15: heal 25 -> 23..34; consumables take no affixes; req 1
-  (:'aldric',  'Greater Heal Potion',     'Greater Heal Potion',                      'runed',    5,  31,   NULL, 1,  '[]'),
+  -- a potion is its size, never a rarity: Normal, ilvl 1, healing = its percent (30); no affixes; req 1
+  (:'aldric',  'Greater Heal Potion',     'Greater Heal Potion',                      'normal',   1,  30,   NULL, 1,  '[]'),
   -- ilvl 1, tier I; Normal: def 5 -> 4..6, mr 0 stays 0; req 1
   (:'brenna',  'Plate Helm',              'Plate Helm',                               'normal',   1,  5,    0,    1,  '[]'),
   -- ilvl 10, tier II base (min ilvl 8); Uncommon x1.05: atk 6 -> 5..8, crit 0.04..0.08; strength T1 (1-2); req 6 (base)
   (:'brenna',  'Winged Spear',            'Keen Winged Spear',                        'uncommon', 10, 7,    0.05, 6,  '[{"stat":"strength","tier":1,"value":2}]'),
-  -- ilvl 2, consumable; Rare x1.10: heal 10 -> 9..13; req 1
-  (:'brenna',  'Lesser Heal Potion',      'Lesser Heal Potion',                       'rare',     2,  12,   NULL, 1,  '[]'),
+  -- potion: Normal, ilvl 1, healing = its percent (10); req 1
+  (:'brenna',  'Lesser Heal Potion',      'Lesser Heal Potion',                       'normal',   1,  10,   NULL, 1,  '[]'),
   -- ilvl 16, tier II base; Runed x1.15: atk 11 -> 10..15, crit 0.00..0.04; strength T3 (5-6), attack_speed T2 (4-5), flat_damage T1 (1), crit_chance T3 (3); req 13 (T3)
   (:'brenna',  'Morning Star',            'Weeping Morning Star of Barrowspire',      'runed',    16, 14,   0.03, 13, '[{"stat":"strength","tier":3,"value":6},{"stat":"attack_speed","tier":2,"value":5},{"stat":"flat_damage","tier":1,"value":1},{"stat":"crit_chance","tier":3,"value":3}]'),
   -- ilvl 11 >= min ilvl 8, unique; base at x1.15: def 10 -> 9..14, mr 1 -> 1; fixed T0 max_health 10-16, strength 2-3; req 7 (template)
   (:'brenna',  'Gravewarden''s Oath',     'Gravewarden''s Oath',                      'fabled',   11, 12,   1,    7,  '[{"stat":"max_health","tier":0,"value":14},{"stat":"strength","tier":0,"value":3}]'),
-  -- ilvl 1, consumable; Normal: heal 10 -> 8..12; req 1
-  (:'corwin',  'Lesser Heal Potion',      'Lesser Heal Potion',                       'normal',   1,  11,   NULL, 1,  '[]'),
+  -- potion: Normal, ilvl 1, healing = its percent (10); req 1
+  (:'corwin',  'Lesser Heal Potion',      'Lesser Heal Potion',                       'normal',   1,  10,   NULL, 1,  '[]'),
   -- ilvl 3, ring tier I (a ring is never Normal); Uncommon: move_speed T1 (2-3); req 1
   (:'corwin',  'Iron Band',               'Riveted Iron Band',                        'uncommon', 3,  NULL, NULL, 1,  '[{"stat":"move_speed","tier":1,"value":3}]'),
   -- ilvl 9, tier II base; Rare x1.10: def 5 -> 4..7, mr 1 -> 1; move_speed T1 (2-3), defense T2 (3-4); req 6
@@ -327,8 +337,8 @@ FROM (VALUES
   (:'dunstan', 'Bearded Axe',             'Grim Bearded Axe of the Wight',            'rare',     5,  8,    0.04, 1,  '[{"stat":"strength","tier":1,"value":1},{"stat":"crit_chance","tier":1,"value":1}]'),
   -- ilvl 15, ring tier II base (min ilvl 8); Runed: defense T3 (5-6), max_health T1 (4-7), agility T2 (3-4), intelligence T3 (5-6); req 13 (T3)
   (:'dunstan', 'Silver Band',             'Tarnished Silver Band of the Hollow Oath', 'runed',    15, NULL, NULL, 13, '[{"stat":"defense","tier":3,"value":5},{"stat":"max_health","tier":1,"value":6},{"stat":"agility","tier":2,"value":3},{"stat":"intelligence","tier":3,"value":6}]'),
-  -- ilvl 6, consumable; Uncommon x1.05: heal 25 -> 21..31; req 1
-  (:'dunstan', 'Greater Heal Potion',     'Greater Heal Potion',                      'uncommon', 6,  27,   NULL, 1,  '[]')
+  -- potion: Normal, ilvl 1, healing = its percent (30); req 1
+  (:'dunstan', 'Greater Heal Potion',     'Greater Heal Potion',                      'normal',   1,  30,   NULL, 1,  '[]')
 ) AS v(owner, base, name, rarity, ilvl, a, b, req, affixes)
 JOIN item_templates t ON t.item_name = v.base
 JOIN item_rarities ir ON ir.rarity_code = v.rarity

@@ -50,6 +50,7 @@ func NewStateSerializer(em *ecs.EntityManager, parties PartyMembership) *StateSe
 				TreeAbilityCooldowns: make(map[uuid.UUID]*types.CooldownState),
 				RollCooldowns:        make(map[uuid.UUID]*types.CooldownState),
 				Passives:             make(map[uuid.UUID]*types.PassiveState),
+				RunCurrencies:        make(map[uuid.UUID]*types.CurrencyState),
 				InPlay:               make(map[uuid.UUID]types.Position),
 				Items:                make([]uuid.UUID, 0),
 				Doors:                make([]*types.DoorState, 0),
@@ -119,6 +120,20 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			if tc, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform); hasTransform {
 				backendState.SealPieces = append(backendState.SealPieces, lorePieceState(entity.ID, lc.(*components.LorePieceComponent), tc.(*components.TransformComponent)))
 			}
+			continue
+		}
+		// a challenge room's pieces ride with the seal's too, and the party
+		// carrying its key is the floor's (FS-9TR4A §E R32, R34)
+		if pc, isPiece := entity.GetComponent(ecs.ComponentTypeChallengePiece); isPiece {
+			if tc, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform); hasTransform {
+				backendState.SealPieces = append(backendState.SealPieces, challengePieceState(entity.ID, pc.(*components.ChallengePieceComponent), tc.(*components.TransformComponent)))
+			}
+			continue
+		}
+		if cc, isChallenge := entity.GetComponent(ecs.ComponentTypeChallenge); isChallenge {
+			challenge := cc.(*components.ChallengeComponent)
+			backendState.ReliquaryKeyCarried = backendState.ReliquaryKeyCarried ||
+				(challenge.Kind == components.ChallengeReliquary && challenge.KeyCarried)
 			continue
 		}
 		if bc, isBarrier := entity.GetComponent(ecs.ComponentTypeBarrier); isBarrier {
@@ -310,6 +325,10 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 				level, experience = max(stats.Level, 1), int64(stats.Experience)
 			}
 			backendState.Passives[player.MemberID] = passiveState(entity, level)
+			// run currency is a run's alone (FS-T60CR §A R2)
+			if worldType == types.WorldTypeRun {
+				backendState.RunCurrencies[player.MemberID] = runCurrencyState(entity)
+			}
 
 			playerState := &types.PlayerState{
 				PublicPlayerState: types.PublicPlayerState{
@@ -474,6 +493,18 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			continue
 		}
 
+		// -- The way out at the top floor's fallen boss (FS-R82P4 §D R17) --
+		if entity.HasComponent(ecs.ComponentTypeWayOut) {
+			if tc, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform); hasTransform {
+				transform := tc.(*components.TransformComponent)
+				backendState.WayOut = &types.WayOutState{
+					EntityID: entity.ID,
+					Position: &types.Position{X: transform.X, Y: transform.Y},
+				}
+			}
+			continue
+		}
+
 		// -- The tome and the altar (a tome run's, FS-3103M §E R14) --
 		if entity.HasComponent(ecs.ComponentTypeTome) {
 			if tc, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform); hasTransform {
@@ -628,6 +659,7 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 				},
 				IsOpen: isOpen,
 				Items:  items,
+				Locked: container.Locked,
 			}
 			if container.ReservedFor != uuid.Nil {
 				containerState.ReservedFor = container.ReservedFor.String()
@@ -727,6 +759,19 @@ func sealPieceState(id uuid.UUID, piece *components.SealPieceComponent, at *comp
 	}
 }
 
+// challengePieceState is one challenge piece on the wire, as a seal piece of
+// its kind, no glyph: a winch active while its portcullis stands open.
+// FS-9TR4A §E R32.
+func challengePieceState(id uuid.UUID, piece *components.ChallengePieceComponent, at *components.TransformComponent) *types.SealPieceState {
+	return &types.SealPieceState{
+		EntityID: id,
+		Kind:     string(piece.Kind),
+		Position: &types.Position{X: at.X, Y: at.Y},
+		Cell:     types.CellState{X: piece.Cell.X, Y: piece.Cell.Y},
+		Active:   piece.Active,
+	}
+}
+
 // lorePieceState is one lore piece on the wire, as a seal piece of its kind:
 // never active, no glyph. FS-5FZ4J §I R46.
 func lorePieceState(id uuid.UUID, lore *components.LorePieceComponent, at *components.TransformComponent) *types.SealPieceState {
@@ -758,8 +803,9 @@ func trapState(entity *ecs.Entity, trap *components.TrapComponent) *types.TrapSt
 	return state
 }
 
-// barrierState is one barrier on the wire, open as its Openable says and
-// revealed as its Detectable says. FS-5FZ4J §I R46, FS-4EC7Z §F R28.
+// barrierState is one barrier on the wire, open as its Openable says,
+// revealed as its Detectable says, and a portcullis's closes_in while its
+// winch window runs. FS-5FZ4J §I R46, FS-4EC7Z §F R28, FS-9TR4A §E R33.
 func barrierState(entity *ecs.Entity, barrier *components.BarrierComponent) *types.BarrierState {
 	cells := make([]types.CellState, len(barrier.Cells))
 	for i, c := range barrier.Cells {
@@ -773,7 +819,13 @@ func barrierState(entity *ecs.Entity, barrier *components.BarrierComponent) *typ
 	if dc, ok := entity.GetComponent(ecs.ComponentTypeDetectable); ok {
 		revealed = dc.(*components.DetectableComponent).Revealed
 	}
-	return &types.BarrierState{EntityID: entity.ID, Kind: string(barrier.Kind), Cells: cells, Open: open, Revealed: revealed}
+	state := &types.BarrierState{EntityID: entity.ID, Kind: string(barrier.Kind), Cells: cells, Open: open, Revealed: revealed}
+	if pc, ok := entity.GetComponent(ecs.ComponentTypePortcullis); ok {
+		if p := pc.(*components.PortcullisComponent); open && !p.Lifted && p.WindowLeft > 0 {
+			state.ClosesIn = p.WindowLeft
+		}
+	}
+	return state
 }
 
 func (s *StateSerializer) FormatStateToClientState(backendState *types.BackendGameState, playerID uuid.UUID) *types.ClientGameState {
@@ -822,6 +874,7 @@ func (s *StateSerializer) FormatStateToClientState(backendState *types.BackendGa
 			TreeAbilityCooldown: backendState.TreeAbilityCooldowns[playerID],
 			RollCooldown:        backendState.RollCooldowns[playerID],
 			PassiveState:        backendState.Passives[playerID],
+			RunCurrency:         backendState.RunCurrencies[playerID],
 		}
 		// the contract is its taker's alone (FS-4EC7Z §F R25)
 		if backendState.Contract != nil && backendState.ContractTaker == playerID {
@@ -838,6 +891,7 @@ func (s *StateSerializer) FormatStateToClientState(backendState *types.BackendGa
 		CurrentPlayer: currentPlayer,
 		OtherPlayers:  otherPlayers,
 		EscapeDoor:    backendState.EscapeDoor,
+		WayOut:        backendState.WayOut,
 		Equipment:     backendState.Equipment,
 		Switch:        backendState.Switch,
 		NPCs:          backendState.NPCs,
@@ -867,6 +921,8 @@ func (s *StateSerializer) FormatStateToClientState(backendState *types.BackendGa
 		Cages:          backendState.Cages,
 		EncounterKeys:  backendState.EncounterKeys,
 		CageKeyCarried: backendState.CageKeyCarried,
+		// the party carrying the reliquary's key (FS-9TR4A §E R34)
+		ReliquaryKeyCarried: backendState.ReliquaryKeyCarried,
 	}
 
 	// on a dungeon floor each recipient is sent only what lies near it
@@ -934,6 +990,9 @@ func (s *StateSerializer) RestBackendStatePool(state *types.BackendGameState) {
 	for k := range state.Passives {
 		delete(state.Passives, k)
 	}
+	for k := range state.RunCurrencies {
+		delete(state.RunCurrencies, k)
+	}
 	// the published snapshot is shared, so it is let go, never cleared
 	state.PartyOf = nil
 	for k := range state.InPlay {
@@ -955,6 +1014,7 @@ func (s *StateSerializer) RestBackendStatePool(state *types.BackendGameState) {
 	state.Floor = 0
 	state.CellSize = 0
 	state.Stairs = fresh(state.Stairs)
+	state.WayOut = nil
 	state.Monsters = fresh(state.Monsters)
 	state.Trails = fresh(state.Trails)
 	state.BookEffects = fresh(state.BookEffects)
@@ -974,6 +1034,7 @@ func (s *StateSerializer) RestBackendStatePool(state *types.BackendGameState) {
 	state.Cages = fresh(state.Cages)
 	state.EncounterKeys = fresh(state.EncounterKeys)
 	state.CageKeyCarried = false
+	state.ReliquaryKeyCarried = false
 	state.Contract = nil
 	state.ContractTaker = uuid.Nil
 }
@@ -1073,6 +1134,17 @@ func cooldownState(remaining, total float64, ok bool) *types.CooldownState {
 func passiveState(entity *ecs.Entity, level int) *types.PassiveState {
 	ranks := systems.PassiveRanks(entity)
 	return &types.PassiveState{Ranks: ranks, Points: passivetree.Unspent(int32(level), ranks)}
+}
+
+// runCurrencyState is a delver's run currency as their body holds it, zeros
+// when it holds none yet. FS-T60CR §A R1–R2.
+func runCurrencyState(entity *ecs.Entity) *types.CurrencyState {
+	rc, ok := entity.GetComponent(ecs.ComponentTypeRunCurrency)
+	if !ok {
+		return &types.CurrencyState{}
+	}
+	counts := rc.(*components.RunCurrencyComponent).Counts()
+	return &types.CurrencyState{Gold: counts.Gold, Diamonds: counts.Diamonds, Fulgurite: counts.Fulgurite}
 }
 
 // parryState is a mercenary's parry stance as its owner is told it; nil for

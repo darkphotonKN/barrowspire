@@ -115,3 +115,14 @@ describe("SummoningSet (FS-3103M §I R27)", () => {
     expect(forgot.set.nearby({ x: 100, y: 200 })).toBeNull();
   });
 });
+
+// FS-0CQS4 R35 (I-0CQS4-5): the reveal key outlines what the tome and the altar drew
+describe("SummoningSet.drawnFor (FS-0CQS4 R35)", () => {
+  it("should hand back the sprite drawn for the listed tome or altar, nothing for any other", () => {
+    const { set, made } = recording();
+    set.sync({ tome: tome(), altar: altar() });
+    expect(set.drawnFor("tome-1")).toEqual([made[0]]);
+    expect(set.drawnFor("altar-1")).toEqual([made[1]]);
+    expect(set.drawnFor("other")).toEqual([]);
+  });
+});

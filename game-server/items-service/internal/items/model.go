@@ -124,6 +124,9 @@ type ItemTemplateAggregate struct {
 	ManaAmount    *int `db:"mana_amount" json:"mana_amount"`
 	BuffDuration  *int `db:"buff_duration" json:"buff_duration"`   // seconds
 	MaxStackSize  *int `db:"max_stack_size" json:"max_stack_size"` // default 99
+	// HealPercent is a health potion's heal as a percent of the drinker's max
+	// health; 0 for any other consumable (FS-P9G8R §Change: Potion sizes S1).
+	HealPercent *int `db:"heal_percent" json:"heal_percent"`
 
 	// coalesced
 	Description *string `db:"description" json:"description"`

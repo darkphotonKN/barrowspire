@@ -12,11 +12,12 @@ type Spot struct {
 
 /*
 DetectableComponent marks something the server keeps off the wire until the
-party has seen it: a secret door (FS-5FZ4J §F R38) and, from slice 5, a trap
-(§D R30). Spots are the centres of the cells it covers; it is Detected from the
-tick a delver's body centre comes within the detection radius of any of them,
-for the floor's life. Nothing ever clears Detected: a floor change clears the
-entity with the floor.
+party has seen it: a secret door (FS-5FZ4J §F R38), a trap (§D R30), a secret
+shortcut and a hidden cache (FS-0CQS4 §B R5). Spots are the centres of the
+cells it covers; it is Detected from the tick a delver's body centre comes
+within the detection radius of any of them, for the floor's life, a sensed
+one's radius by the delver's class. Nothing ever clears Detected: a floor
+change clears the entity with the floor.
 */
 type DetectableComponent struct {
 	Spots    []Spot
@@ -25,6 +26,10 @@ type DetectableComponent struct {
 	// it: a secret door the Cutthroats' tip names (FS-4EC7Z §D R14, §F R28),
 	// detected with it.
 	Revealed bool
+	// Sensed marks a hidden cache: how near a delver must come to detect it
+	// is their class's sensing, never the radius every other detectable
+	// keeps (FS-0CQS4 §B R6).
+	Sensed bool
 }
 
 func (d *DetectableComponent) Type() ecs.ComponentType {

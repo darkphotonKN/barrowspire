@@ -347,6 +347,8 @@ func (h *Handler) GetAccount(ctx context.Context, req *pb.GetAccountRequest) (*p
 		Gold:          int64(res.Gold),
 		HeldGold:      int64(res.HeldGold),
 		AvailableGold: int64(res.AvailableGold),
+		Diamonds:      int64(res.Diamonds),
+		Fulgurite:     int64(res.Fulgurite),
 		CreatedAt:     timestamppb.New(res.CreatedAt),
 	}
 

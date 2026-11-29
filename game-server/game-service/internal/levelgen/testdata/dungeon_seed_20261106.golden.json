@@ -2307,8 +2307,6 @@
     "escape_door": -1,
     "stairs": 5,
     "treasure": [
-      16,
-      18,
       19
     ]
   },
@@ -2337,5 +2335,151 @@
     ]
   },
   "hidden": null,
-  "chasm_capable": false
+  "chasm_capable": false,
+  "spare": [
+    {
+      "room": 2,
+      "barrier": {
+        "x": 24,
+        "y": 9,
+        "w": 2,
+        "h": 1
+      },
+      "barrier_segments": [
+        {
+          "region": 23,
+          "cells": [
+            {
+              "x": 24,
+              "y": 9
+            },
+            {
+              "x": 25,
+              "y": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "room": 3,
+      "barrier": {
+        "x": 22,
+        "y": 27,
+        "w": 2,
+        "h": 1
+      },
+      "barrier_segments": [
+        {
+          "region": 34,
+          "cells": [
+            {
+              "x": 22,
+              "y": 27
+            },
+            {
+              "x": 23,
+              "y": 27
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "room": 10,
+      "barrier": {
+        "x": 35,
+        "y": 9,
+        "w": 2,
+        "h": 1
+      },
+      "barrier_segments": [
+        {
+          "region": 24,
+          "cells": [
+            {
+              "x": 35,
+              "y": 9
+            },
+            {
+              "x": 36,
+              "y": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "room": 11,
+      "barrier": {
+        "x": 50,
+        "y": 9,
+        "w": 2,
+        "h": 1
+      },
+      "barrier_segments": [
+        {
+          "region": 25,
+          "cells": [
+            {
+              "x": 50,
+              "y": 9
+            },
+            {
+              "x": 51,
+              "y": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "room": 15,
+      "barrier": {
+        "x": 53,
+        "y": 30,
+        "w": 2,
+        "h": 1
+      },
+      "barrier_segments": [
+        {
+          "region": 33,
+          "cells": [
+            {
+              "x": 53,
+              "y": 30
+            },
+            {
+              "x": 54,
+              "y": 30
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "room": 17,
+      "barrier": {
+        "x": 9,
+        "y": 25,
+        "w": 1,
+        "h": 2
+      },
+      "barrier_segments": [
+        {
+          "region": 32,
+          "cells": [
+            {
+              "x": 9,
+              "y": 25
+            },
+            {
+              "x": 9,
+              "y": 26
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

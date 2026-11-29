@@ -163,7 +163,7 @@ func (h *Handler) ListItemTemplates(ctx context.Context, _ *emptypb.Empty) (*pb.
 
 		var attackPower, defenseRating, magicResistance int32
 		var criticalRate float32
-		var healingAmount, manaAmount, buffDuration, maxStackSize int32
+		var healingAmount, manaAmount, buffDuration, maxStackSize, healPercent int32
 		if item.AttackPower != nil {
 			attackPower = int32(*item.AttackPower)
 		}
@@ -188,6 +188,9 @@ func (h *Handler) ListItemTemplates(ctx context.Context, _ *emptypb.Empty) (*pb.
 		if item.MaxStackSize != nil {
 			maxStackSize = int32(*item.MaxStackSize)
 		}
+		if item.HealPercent != nil {
+			healPercent = int32(*item.HealPercent)
+		}
 
 		pbItems[i] = &pb.ItemTemplate{
 			Id:            item.ID.String(),
@@ -209,6 +212,7 @@ func (h *Handler) ListItemTemplates(ctx context.Context, _ *emptypb.Empty) (*pb.
 			ManaAmount:      manaAmount,
 			BuffDuration:    buffDuration,
 			MaxStackSize:    maxStackSize,
+			HealPercent:     healPercent,
 			Description:     description,
 			MinItemLevel:    int32(item.MinItemLevel),
 			Unique:          uniqueToProto(item),

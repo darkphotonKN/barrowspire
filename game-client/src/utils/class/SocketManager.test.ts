@@ -886,6 +886,34 @@ describe("SocketManager floor map (FS-KE075 §H.40: floor_map goes to the game s
   });
 });
 
+describe("SocketManager currency plunder (FS-T60CR §F R27: currency_plunder goes to the run)", () => {
+  it("hands a currency_plunder to the run's listener as sent", () => {
+    const { manager, old } = setup();
+    const heard = vi.fn();
+    manager.on("currency_plunder", heard);
+
+    old.receive({ action: "currency_plunder", payload: { taker: "Grimm", gold: 5, gem: "diamond", yours: false } });
+    old.receive({ action: "currency_plunder", payload: { taker: "Grimm", gold: 0, yours: true } });
+
+    expect(heard.mock.calls).toEqual([
+      [{ taker: "Grimm", gold: 5, gem: "diamond", yours: false }],
+      [{ taker: "Grimm", gold: 0, yours: true }],
+    ]);
+  });
+
+  it("drops a currency_plunder that is not one", () => {
+    const { manager, old } = setup();
+    const heard = vi.fn();
+    manager.on("currency_plunder", heard);
+
+    old.receive({ action: "currency_plunder", payload: { taker: "Grimm", gold: "5", yours: false } });
+    old.receive({ action: "currency_plunder", payload: { taker: "Grimm", gold: 5 } });
+    old.receive({ action: "currency_plunder", payload: { taker: "Grimm", gold: 5, yours: true, gem: 1 } });
+
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
 describe("SocketManager and the current access token (FS-ZPX58 §D)", () => {
   type Outcome = "renewed" | "refused" | "unavailable";
   const LEADER = "ws://pod-a.test/game/ws";

@@ -12,7 +12,7 @@
 import type { FieldId } from "@/assets/types/client";
 import type { MistLook } from "@/render/effects/mist";
 import { FOREST_AMBIENT } from "@/render/lighting/lighting";
-import { mix } from "@/utils/canvasPalette";
+import { atValue, mix } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
 import type { FieldDressingLook } from "./fieldDressing";
 import type { VergeLean } from "./forestDressing";
@@ -45,18 +45,6 @@ export type FieldLook = FieldLookBase &
     | { dressing: FieldDressingLook; stands?: undefined }
     | { stands: TreeStandLook; dressing?: undefined }
   );
-
-/**
- * A colour's hue lifted (or sunk) so its brightest channel is `value` of full: a multiply that
- * keeps a token's channel ratio. A tint or an ambient can only darken, and every token is darker
- * than daylight needs, so they take a token's hue rather than its value.
- */
-function atValue(color: number, value: number): number {
-  const c = [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
-  const scale = (value * 255) / Math.max(...c, 1);
-  const [r, g, b] = c.map((v) => Math.min(255, Math.round(v * scale)));
-  return (r << 16) | (g << 8) | b;
-}
 
 /**
  * Gentle Meadows (D18): cozy, daylit greens, sparse trees, a soft muted green-grey past its edge.

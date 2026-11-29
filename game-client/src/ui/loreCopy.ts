@@ -12,6 +12,7 @@ import { CONTAINER_GUARDED, type InteractReply } from "./floor";
 import type { LoreLine } from "./loreLine";
 import { ENCOUNTER_REPLY_REASONS } from "./encounterLines";
 import { SEAL_REPLY_REASONS } from "./sealLines";
+import { WALL_CLUE_REPLY, clueLine } from "./clueLines";
 
 /** The reason the server gives when the stairs refuse a party that has not gathered (FS-F6F88 req 22). */
 export const PARTY_NOT_GATHERED = "party_not_gathered";
@@ -42,6 +43,8 @@ const REPLY_LINES: Record<string, ((reply: InteractReply) => LoreLine | null) | 
   altar_burned: null,
   // FS-5FZ4J §G R43: a hallowed altar already prayed at is refused quietly
   altar_prayed: null,
+  // FS-0CQS4 §G R43: a wall clue read names the way to its target (`clueLines.ts`)
+  [WALL_CLUE_REPLY]: clueLine,
   // FS-5FZ4J §J R53: a sealed floor's replies are the HUD notice's (`sealLines.ts`), never a lore line
   ...Object.fromEntries(SEAL_REPLY_REASONS.map((reason) => [reason, null])),
   // FS-4EC7Z §F R27, §G R31: the encounters' refusals are the HUD notice's too (`encounterLines.ts`)
@@ -67,14 +70,16 @@ export function loreForFall(message: string | undefined): LoreLine {
 /**
  * What happens in the world that a line is said for (R16): the switch thrown, the server's
  * `exit_door_unlocked` one-shot, the escape door opening, a player escaping (`self` when it is the
- * player themself), and the altar's burn heard (FS-3103M R26).
+ * player themself), the altar's burn heard (FS-3103M R26), and the way out opening where the top
+ * boss fell (FS-R82P4 §E R21).
  */
 export type LoreEvent =
   | { kind: "switch_thrown" }
   | { kind: "exit_door_unlocked" }
   | { kind: "door_opened" }
   | { kind: "escaped"; name: string; self: boolean }
-  | { kind: "burn_heard" };
+  | { kind: "burn_heard" }
+  | { kind: "way_out_opened" };
 
 /** The lore line an event raises (R16). The switch and the one-shot name one event: one line. */
 export function loreForEvent(event: LoreEvent): LoreLine {
@@ -88,6 +93,8 @@ export function loreForEvent(event: LoreEvent): LoreLine {
       return { text: event.self ? "You walk out of the dark." : `${event.name} walks out of the dark.`, tone: "hope" };
     case "burn_heard":
       return { text: "You hear a sound from hell", tone: "dread" };
+    case "way_out_opened":
+      return { text: "It falls. A way out opens where it lay.", tone: "hope" };
   }
 }
 
@@ -95,7 +102,7 @@ export function loreForEvent(event: LoreEvent): LoreLine {
  * Whether a broadcast flag turned on (R22): false on the previous broadcast, true on this one.
  * With no previous broadcast (`undefined`: after a connect, a reconnect, a restart, on a new
  * floor) this one is the baseline and says nothing (R23). The switch's `is_activated`, the escape
- * door's `is_open`, the altar's `burned`.
+ * door's `is_open`, the altar's `burned`, whether `way_out` is sent (FS-R82P4 §E R21).
  */
 export function turnedOn(previous: boolean | undefined, incoming: boolean): boolean {
   return previous === false && incoming;

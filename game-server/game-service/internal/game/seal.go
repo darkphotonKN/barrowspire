@@ -363,6 +363,18 @@ func (s *Session) openBarrier(barrier *ecs.Entity) {
 	}
 }
 
+// closeBarrier shuts an open barrier: bodies and monster paths are stopped by
+// it from this tick (FS-5FZ4J §D R22). Only a vault's portcullis shuts again
+// (FS-9TR4A §C R23).
+func (s *Session) closeBarrier(barrier *ecs.Entity) {
+	if oc, ok := barrier.GetComponent(ecs.ComponentTypeOpenable); ok {
+		oc.(*components.OpenableComponent).IsOpen = false
+	}
+	if bc, ok := barrier.GetComponent(ecs.ComponentTypeBarrier); ok {
+		s.setWalkable(bc.(*components.BarrierComponent).Cells, false)
+	}
+}
+
 // barrierOpen is whether a barrier stands open.
 func barrierOpen(barrier *ecs.Entity) bool {
 	oc, ok := barrier.GetComponent(ecs.ComponentTypeOpenable)
@@ -377,13 +389,20 @@ func (d *dungeonFloor) cellOf(p point) components.Cell {
 
 // delversInPlay is how many delvers are in play on the floor.
 func (s *Session) delversInPlay() int {
-	n := 0
+	return len(s.inPlayDelvers())
+}
+
+// inPlayDelvers is every delver in play on the floor (alive, not escaped,
+// not left behind), the bodies delversInPlay counts. Allies, captives and the
+// hound are not delvers.
+func (s *Session) inPlayDelvers() []*ecs.Entity {
+	var delvers []*ecs.Entity
 	for _, e := range s.EntityManager.GetAllEntities() {
 		if systems.InPlay(e) {
-			n++
+			delvers = append(delvers, e)
 		}
 	}
-	return n
+	return delvers
 }
 
 // seals is every seal of the floor.
@@ -479,9 +498,9 @@ func (s *Session) workSealPiece(playerID uuid.UUID, delver *ecs.Entity, body *co
 
 /**
 * readLore answers a delver's interact on a lore piece, on the tick: in reach,
-* a mural answers with its seal's glyphs in order, a shrine with its lore. A
-* lore piece belongs to no seal's working: it wakes nothing. FS-5FZ4J §C R15,
-* §F R39, §I R49.
+* a mural answers with its seal's glyphs in order, a shrine with its lore, a
+* wall clue with the way to its target. A lore piece belongs to no seal's
+* working: it wakes nothing. FS-5FZ4J §C R15, §F R39, §I R49; FS-0CQS4 §D R20.
 **/
 func (s *Session) readLore(playerID uuid.UUID, body *components.TransformComponent, piece *ecs.Entity) error {
 	if err := s.inReachOf(playerID, body, piece); err != nil {
@@ -494,6 +513,8 @@ func (s *Session) readLore(playerID uuid.UUID, body *components.TransformCompone
 		readMural(s, playerID, s.leversOf(lore.Tells))
 	case components.LoreShrine:
 		s.readShrine(playerID)
+	case components.LoreWallClue:
+		s.readWallClue(playerID, piece, lore)
 	}
 	return nil
 }
@@ -502,21 +523,22 @@ func (s *Session) readLore(playerID uuid.UUID, body *components.TransformCompone
 * reachBarrier answers a delver's interact on a barrier, on the tick. A shut
 * gate is refused gate_sealed (FS-5FZ4J §B R13); it opens only with its seals,
 * or breaks a Hidden Key seal whose key the party carries (§E R32). A secret
-* door is searched (§F R38). An open gate answers nothing. Reach is measured to
-* the barrier's nearest point: a gate is as wide as its corridor.
+* door or a secret shortcut is searched (§F R38, FS-0CQS4 §E R28). An open
+* gate answers nothing. Reach is measured to the barrier's nearest point: a
+* gate is as wide as its corridor.
 **/
 func (s *Session) reachBarrier(playerID uuid.UUID, delver *ecs.Entity, body *components.TransformComponent, barrier *ecs.Entity) error {
-	// an undetected secret door is no target: the client has no id for it,
-	// and one sent anyway is not found (FS-5FZ4J §F R38)
-	if isSecretDoor(barrier) && !detected(barrier) {
-		return ErrUndetected
-	}
+	// an undetected secret door or shortcut never gets here: interactFrom
+	// refuses it not found (FS-5FZ4J §F R38)
 	if nx, ny := nearestOnRect(barrier, body.X, body.Y); !s.calcWithinDistance(body.X, body.Y, nx, ny) {
 		s.sendErrorToPlayer(playerID, string(commonconstants.ActionInteract), "too far away to interact")
 		return ErrOutOfRange
 	}
-	if isSecretDoor(barrier) {
+	if isSearched(barrier) {
 		return s.reachSecretDoor(playerID, delver, barrier)
+	}
+	if barrier.HasComponent(ecs.ComponentTypePortcullis) {
+		return s.reachPortcullis(playerID, barrier)
 	}
 	if barrierOpen(barrier) {
 		return nil

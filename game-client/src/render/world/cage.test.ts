@@ -79,3 +79,15 @@ describe("CageSet: the Captives' cage and its key (FS-4EC7Z §G R31)", () => {
     expect(made.at(-1)!.destroyed).toBe(false);
   });
 });
+
+// FS-0CQS4 R35 (I-0CQS4-5): the reveal key outlines what a cage and its key drew
+describe("CageSet.drawnFor (FS-0CQS4 R35)", () => {
+  it("should hand back a cage's back and front, a key's sprite, and nothing for any other", () => {
+    const { set, live } = recording();
+    set.sync({ cages: [cage()], encounter_keys: [key()] });
+    const [back, front, keySprite] = live();
+    expect(set.drawnFor("cage-1")).toEqual([back, front]);
+    expect(set.drawnFor("key-1")).toEqual([keySprite]);
+    expect(set.drawnFor("other")).toEqual([]);
+  });
+});

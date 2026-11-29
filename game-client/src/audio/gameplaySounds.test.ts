@@ -18,7 +18,7 @@ import { UI_EFFECTS, uiSoundKey, type UiSoundStage } from "./uiSounds";
 import { TOWER_TRACK, VILLAGE_TRACK } from "./worldMusic";
 
 describe("the gameplay effects' names and keys (FS-AND39 R1, R12)", () => {
-  it("should name the 11 effects", () => {
+  it("should name the 13 effects, the gem finds last (FS-T60CR §F R28)", () => {
     expect([...GAMEPLAY_EFFECTS]).toEqual([
       "hit_monster",
       "hit_player",
@@ -31,6 +31,8 @@ describe("the gameplay effects' names and keys (FS-AND39 R1, R12)", () => {
       "triple_fireball",
       "shadow_shot",
       "parry",
+      "diamond_find",
+      "fulgurite_find",
     ]);
   });
 
@@ -81,7 +83,7 @@ describe("installGameplaySounds, the boot install (FS-AND39 R12)", () => {
     expect(fits).toBeTypeOf("function");
   });
 
-  it.each([44100, 48000])("should add the 11 effects, each a mono buffer at the context's %i Hz holding its samples", (rate) => {
+  it.each([44100, 48000])("should add the 13 effects, each a mono buffer at the context's %i Hz holding its samples", (rate) => {
     const { context, made } = fakeContext(rate);
     const { cache, added } = audioCache();
 
@@ -89,7 +91,7 @@ describe("installGameplaySounds, the boot install (FS-AND39 R12)", () => {
 
     expect(installed).toEqual([...GAMEPLAY_EFFECTS]);
     expect([...added.keys()]).toEqual(GAMEPLAY_EFFECTS.map((effect) => `sfx:${effect}`));
-    expect(made).toHaveLength(11);
+    expect(made).toHaveLength(13);
     GAMEPLAY_EFFECTS.forEach((effect, i) => {
       const samples = renderGameplaySfx(effect, rate);
       expect(made[i]).toMatchObject({ channels: 1, sampleRate: rate, length: samples.length });
@@ -118,7 +120,7 @@ describe("installGameplaySounds, the boot install (FS-AND39 R12)", () => {
 
     expect(installed).toEqual(GAMEPLAY_EFFECTS.filter((effect) => effect !== "parry"));
     expect(added.has("sfx:parry")).toBe(false);
-    expect(added.size).toBe(10);
+    expect(added.size).toBe(12);
     expect(console.warn).toHaveBeenCalledTimes(1);
   });
 
@@ -138,7 +140,7 @@ describe("installGameplaySounds, the boot install (FS-AND39 R12)", () => {
 
     const long = GAMEPLAY_EFFECTS.filter((effect) => renderGameplaySfx(effect, 48000).length > 0.55 * 48000);
     expect(long.length).toBeGreaterThan(0);
-    expect(added.size).toBe(11 - long.length);
+    expect(added.size).toBe(13 - long.length);
   });
 });
 
@@ -269,6 +271,8 @@ describe("containerOpenEffect, the coffer view's open (FS-AND39 R5)", () => {
     ["chest", "chest_open"],
     ["sack", "loot_open"],
     ["drop_pile", "loot_open"],
+    // a hidden cache is opened as a sack is (FS-0CQS4 §G R40)
+    ["hidden_cache", "loot_open"],
     // a kind this client does not know is read as a chest (FS-1D6BX D2)
     ["reliquary", "chest_open"],
   ])("should play %s's open as %s", (kind, effect) => {

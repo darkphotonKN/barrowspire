@@ -331,22 +331,175 @@ D6. **The client:** the wares panel shows the draught's row from the ware on the
 - A health-and-resource combined potion; changing the health potion or the antidote.
 
 ## Change: Pouch and potion sizes at the merchant
-Status: draft
+Status: work-order
 Date: 2026-11-29
 
-### Scoping notes (raw)
+> Item 9JV5K of the 2026-11-29 slow-crawl-rewards charter, promoted `--from-thread` from the
+> section's scoping notes and the charter's 9JV5K default. **(owner)** marks Kranti's locked
+> words; **(charter default)** what the charter settled, with its reason; **(v1 pick)** a gap
+> neither settled, decided the smaller way. The pouch, how it fills and how it is banked are
+> [FS-T60CR](T60CR-run-currencies.md)'s; the four potion sizes, the heal percent and the drink are
+> [FS-P9G8R](P9G8R-drink-health-potions.md) §Change: Potion sizes. This change owns what the
+> merchant stocks, what he charges, and how a sale is paid. Decision:
+> [ADR-0104](../adr/0104-an-in-run-purchase-spends-the-pouch-first-and-debits-the-wallet-only-for-the-rest.md)
+> (amends ADR-0093; ADR-0096 governs the wallet part; not challenged: the pre-lock challenge-me was
+> offered and declined). Wording: **pouch** is a delver's run gold, never "purse"; the wares panel's
+> **purse line** shows banked gold (`game-service/CONTEXT.md`, `game-client/CONTEXT.md`).
 
-Residue from the 2026-11-29 scope-it session. With potions scarce (FS-KX24C) Kranti wants the
-merchant and the fountain to be where healing comes from: "buying healing from them or getting a
-healing fountain randomly appear should be more rewarding."
+**Why.** With potions scarce (FS-KX24C), Kranti wants the merchant and the fountain to be where
+healing comes from: "buying healing from them ... should be more rewarding." Today the merchant
+sells only the smallest potion and only for banked gold. Selling the bigger sizes, and letting
+found gold pay for them, turns the pouch into a choice: spend it on healing now, or carry it out
+at the risk of losing it.
 
-- **Pouch first, then the wallet** (recommended, accepted). A purchase takes the delver's pouch
-  (gold found this run, FS-T60CR) first and debits the wallet only for the rest. Found gold becomes
-  a choice: spend it on healing now or carry it out at risk. This amends ADR-0093: [ADR-0104](../adr/0104-an-in-run-purchase-spends-the-pouch-first-and-debits-the-wallet-only-for-the-rest.md). **(not challenged: the pre-lock challenge-me was offered and declined.)**
-- **Stock the new potion sizes** (FS-P9G8R §Change: Potion sizes). Today he sells the smallest
-  heal-only consumable (the Lesser potion, 10 HP). Lean: a 30% and a 50% size, priced against the
-  run's gold scale (FS-KX24C's open question).
-- Antidote, Restoring Draught and the Tome of Filth unchanged. Appearance odds (0.33, floors 2 to
-  top−1) unchanged.
-- Open: the order of failure when the pouch covers part and the wallet debit then fails (restore
-  the pouch, ADR-0096's unknown-outcome rule for the wallet part).
+### Requirements
+
+#### The stock (game-service)
+
+P1. **Two potion sizes take the smallest one's place (charter default — reason: priced against the
+    run's gold scale: a Greater costs about two guarded coffers' gold on floor 3 (FS-KX24C: 15–30,
+    × 1.3), a Superior twice that. The Lesser leaves the stock, since drops supply it most often,
+    62.5 % of potion rolls by FS-P9G8R S13):** the health potion line (R3's smallest healer, the
+    Lesser 10 %) is replaced by two lines, first in the stock:
+
+    | Ware (`ware` on the wire) | Template | Price | Stock |
+    |---|---|---|---|
+    | `greater_health_potion` | Greater Heal Potion (30 %) | 60 gold | 3 |
+    | `superior_health_potion` | Superior Heal Potion (50 %) | 120 gold | 2 |
+
+    The antidote (40 × 3), the Restoring Draught (50 × 3), the Tome of Filth and the merchant's
+    odds and floors are unchanged (owner). Row order: Greater, Superior, antidote, draught, tome.
+P2. **Each line is found by its heal percent.** A line takes the catalogue's health potion template
+    (FS-P9G8R S10: a consumable whose `HealPercent` is above 0) whose `HealPercent` is the line's
+    (30, 50). The sale creates it as every bag ware is created (Normal, item level 1, required level
+    1), carrying its `HealPercent` (FS-P9G8R S9), so a bought potion heals as any of its size. A
+    catalogue without a template of that percent sells no line for it and logs at warn, as for
+    the antidote. Each line's percent, price and stock are tunables beside the other wares'. The
+    smallest-healer pick (`merchantPotion`) goes.
+P3. **The wire.** Two new `ware` values. `health_potion` is retired: no merchant offers it, and a
+    `buy` naming it is refused `sold_out` at once, as any unknown ware is (R6). Each line's `item`
+    is R4's (the size's name; `healing_amount` equal to its percent, FS-P9G8R S4). Nothing else on
+    the wire changes.
+
+#### Paying: the pouch first (game-service, ADR-0104)
+
+P4. **The split is made on the tick, after R6's refusals.** A buy that passes every R6 refusal takes
+    `min(pouch, price)` from the buyer's own pouch (FS-T60CR §A) on the tick, together with the
+    stock reserve. That is the purchase's **pouch share**. `price − pouch share` is its
+    **remainder**. No teammate's pouch is touched; gems are never spent.
+P5. **Paid in full by the pouch** (remainder 0): no wallet call is made. The sale is granted on the
+    same tick by R10's success path (into the bag, at the buyer's feet if it is full, the tome
+    carried) with the reply `{ success: true, ware }`. Nothing is left in flight, so it never causes
+    a `purchase_pending`. It works on a run with no wallet configured.
+P6. **The remainder is debited off the tick** exactly as R7–R10 say, with the purchase's key and
+    `amount` = the remainder. A run with no wallet refuses a sale with a remainder
+    `wallet_unavailable` before anything is taken: the pouch and the stock are untouched.
+    `not_enough_gold` now means available gold is below the remainder. wallet-service is unchanged.
+P7. **Every sale is counted toward the key's `n`**, a pouch-paid one too, so no key is ever reused
+    and every sale's log lines carry a key (v1 pick — reason: one path for every sale; ADR-0009 asks
+    only that a key be unique and stable).
+P8. **A refused or unknown remainder restores the pouch share** with the stock (ADR-0104). On the
+    tick that applies the answer, the share is **added back** to the buyer's pouch (it may have
+    grown from a take meanwhile), and the reserve is released by R10–R12's rules. After a floor
+    change the stock is not released (R12), but the share is still restored: the pouch travels with
+    the buyer. `outcome_unknown` restores the share too and keeps ADR-0096's warn log and line: only
+    the wallet part's fate is unknown.
+P9. **The buyer gone before the answer** (FS-T60CR's open edge). The pouch share was out of the
+    pouch when they left, so it is in no settlement and no banking:
+    - **Paid:** as R11 (the remainder is spent, nothing is granted, logged at warn).
+    - **Refused or unknown:** the share cannot be restored and is **lost**, as a released ware is
+      (v1 pick, the charter coordinator's lean — reason: an escaped delver is settled and banked
+      (FS-T60CR R15) and their run state is gone, so restoring one share would need a second
+      banking path for a rare case). It is logged at warn with the purchase key, buyer, ware,
+      price, pouch share and remainder, so support can make it good. This holds whether the buyer
+      escaped, died (the pouch is lost at death anyway, FS-T60CR R4), was removed after a
+      disconnect, or the run ended (the closed purchase book logs it, as it logs a paid purchase
+      today).
+    A buyer in a disconnect grace is still in play: their share is restored or their ware granted
+    as for anyone present.
+P10. **The logs say where the gold came from.** Every purchase log line that names a price
+     (reserved, granted, refused, outcome unknown, paid but not granted, share lost) also names the
+     pouch share and the remainder. Never the token.
+P11. **Spent pouch gold never reaches the wallet.** Banking at escape credits what is left in the
+     pouch (FS-T60CR R15, unchanged).
+
+#### The client (game-client)
+
+P12. **The panel's rows for the two sizes:** the name from `item` (the size's name), the icon with
+     its size's tint and scale (FS-P9G8R S18), the price and *"N left"* as for any ware. The
+     client's `WareKind` and its fallback name table know the two new kinds and drop
+     `health_potion`. Buy sends the row's kind; *"Paying…"* shows on that row only.
+P13. **The purse line stays banked gold** (FS-7TGZ3), read on open and after every answer as R22
+     says, a pouch-paid sale's answer included. The panel shows no pouch line: the run HUD's pouch
+     counter (FS-T60CR R26), which the panel does not cover, moves with the state after the sale
+     (v1 pick — reason: one place shows the pouch; a second coin line beside the purse line would
+     invite mixing the two up).
+P14. **One line of copy under the rows:** *"Your pouch pays first. Your purse pays the rest."*
+     (v1 pick — reason: money clarity overrides lore; the buyer must know found gold goes first).
+     The refusal lines are unchanged and stay true: `not_enough_gold` "Not enough gold." covers the
+     pouch and the purse together; `wallet_unavailable` and `no_wallet` "Nothing was taken." (the
+     share is restored); `outcome_unknown` as R23.
+
+### Acceptance Criteria
+
+#### game-service
+- [ ] A merchant's wares are Greater (60 gold, 3), Superior (120 gold, 2), antidote, draught, then
+      the tome when offered; no line is the Lesser potion. A catalogue with no 50 % template sells
+      Greater only and logs at warn.
+- [ ] Buying a Greater puts a Greater Heal Potion in the bag at Normal, item level 1, `HealPercent`
+      30; a Superior at 50.
+- [ ] A `buy` of `health_potion` is refused `sold_out` with no reserve and no wallet call.
+- [ ] Pouch 100, Greater: pouch 40, no wallet call (a fake wallet counts 0 calls), the potion granted
+      and `success` replied on the same tick; the same with no wallet configured.
+- [ ] Pouch 50, Greater: pouch 0 on the tick, one `Debit` of 10 under the purchase key; on success
+      the potion is granted and the pouch stays 0.
+- [ ] Pouch 50, Greater, the remainder answered `not_enough_gold`, `no_wallet`, `wallet_unavailable`
+      or `outcome_unknown`: the pouch is 50 again, the stock is 3 again, the reason is replied
+      (ADR-0104's pinned test).
+- [ ] A teammate's take giving the buyer 12 gold while the debit is pending, then a refusal: pouch
+      62.
+- [ ] A floor change while pending, then a refusal: the pouch share restored, no stock released.
+- [ ] Pouch 0: the full price is debited, as before this change.
+- [ ] No wallet configured, pouch 50, Greater: refused `wallet_unavailable`, pouch 50, stock 3.
+- [ ] The buyer escapes while pending: their run currency at the settlement excludes the share; a
+      refusal after that restores nothing to anyone and logs at warn with key, buyer, ware, price,
+      share and remainder. The same for a buyer who died, and for a run that ended.
+- [ ] No sale changes a diamond or fulgurite count.
+- [ ] A pouch-paid sale then a wallet sale by one buyer carry keys `…:1` and `…:2`.
+- [ ] `make test` (lint and check included) passes in game-service.
+
+#### game-client
+- [ ] The panel shows a Greater and a Superior row with the size's name, tinted and scaled icon,
+      price and left; Buy sends `greater_health_potion` / `superior_health_potion`; *"Paying…"* only
+      on that row.
+- [ ] The pouch-first line shows under the rows; the purse line is unchanged.
+- [ ] `npm test`, `npm run lint`, `npm run lint:fence` and `npx tsc --noEmit` pass.
+
+### Edge States
+
+- **Pouch exactly the price:** paid in full, no wallet call.
+- **Two buyers in a party:** each pays from their own pouch; stock is still first come (R3).
+- **The pouch grows while pending** (a take, a teammate's split): a restore adds the share back on
+  top.
+- **The buyer dies while pending:** the pouch is lost at death; on refusal the share is lost with it
+  (P9). On success, R11.
+- **The buyer escapes while pending:** P9. The settlement banks the pouch without the share.
+- **Disconnect within the grace while pending:** in play; restored or granted as for anyone present.
+- **Server restart mid-purchase:** the run and its pouches are gone; ADR-0093's gap remains for the
+  remainder only.
+- **An older client buying `health_potion`:** refused `sold_out`.
+- **Rollout:** items-service with migration 000034 before game-service (FS-P9G8R). A game-service
+  against a catalogue with no heal percents finds no health potion and sells neither size (warn);
+  the antidote and the draught are still sold.
+- **The dev test room and the dev room trial:** no merchant stands there.
+
+### Out of Scope
+
+- The Lesser or Grand size at the merchant; restocking; selling to him; prices scaled by floor.
+- The pouch and purse split in the `buy` reply or a notice; a pouch line in the wares panel.
+- Recovering a share lost after the buyer settled (logged only); re-driving an unknown outcome
+  (ADR-0096 stands).
+- Spending gems; any wallet-service, proto or HTTP change (`Debit` is unchanged, its amount is the
+  remainder).
+- The healing fountain (FS-5FZ4J).
+- Any items-service migration (the sizes come from 000034, FS-P9G8R).

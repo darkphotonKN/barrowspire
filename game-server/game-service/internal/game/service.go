@@ -102,6 +102,7 @@ func (s *service) PublishSettlement(ctx context.Context, settlement *types.RawSe
 		Inventory:       player.Inventory,
 		LoadoutUnknown:  player.LoadoutUnknown,
 		ConsumedItemIDs: player.ConsumedItemIDs,
+		RunCurrency:     player.RunCurrency,
 	}
 
 	var progress []types.RunProgress
@@ -213,6 +214,20 @@ func (s *service) writeMatchEndOutbox(ctx context.Context, data *types.Formatted
 		})
 		if err != nil {
 			return fmt.Errorf("create match ended outbox row: %w", err)
+		}
+
+		// an escape's run currency banks with its settlement, or not at all
+		// (FS-T60CR §C R13, R16, ADR-0106 Decision 1)
+		for _, banked := range data.CurrencyBanked {
+			err = s.outbox.CreateOutboxTx(ctx, tx, commonoutbox.OutboxParams{
+				ID:         banked.ID,
+				RoutingKey: commonconstants.CurrencyBanked,
+				Exchange:   commonconstants.GameEventsExchange,
+				Payload:    banked.Payload,
+			})
+			if err != nil {
+				return fmt.Errorf("create currency banked outbox row for member %s: %w", banked.MemberID, err)
+			}
 		}
 		return nil
 	})
@@ -347,9 +362,49 @@ func (s *service) formatMatchData(sessionID uuid.UUID, startedAt time.Time, ende
 	data := &types.FormattedMatchData{
 		MatchEndedEvent:     protoData,
 		ItemsExtractedEvent: itemsExtractedProtoData,
+		CurrencyBanked:      currencyBankedRows(sessionID, players),
 	}
 
 	return data, nil
+}
+
+// currencyBankedRows is a currency.banked row for each escaped player whose
+// run currency holds anything: none for a death or an empty pouch. Each is
+// under the member's own id, so a settlement written twice, or a member's
+// escape and the run's end, leave one row per run and member (FS-T60CR §C
+// R13–R15, ADR-0106 Decision 2). A row that cannot be marshalled is logged
+// and left out rather than failing the settlement it rides, which would lose
+// the delver's finds as well.
+func currencyBankedRows(sessionID uuid.UUID, players []types.RankedPlayerState) []types.CurrencyBankedRow {
+	var rows []types.CurrencyBankedRow
+	for _, player := range players {
+		if !player.Escape || player.RunCurrency.IsZero() {
+			continue
+		}
+		id := currencyBankedID(sessionID, player.MemberID)
+		payload, err := proto.Marshal(&pb.CurrencyBankedEvent{
+			EventId:     id.String(),
+			SessionId:   sessionID.String(),
+			MemberId:    player.MemberID,
+			CharacterId: types.WireCharacterID(player.CharacterID),
+			Gold:        int64(player.RunCurrency.Gold),
+			Diamonds:    int64(player.RunCurrency.Diamonds),
+			Fulgurite:   int64(player.RunCurrency.Fulgurite),
+		})
+		if err != nil {
+			slog.Error("could not marshal a currency banked event: the escape's run currency is not banked",
+				"session_id", sessionID,
+				"member_id", player.MemberID,
+				"gold", player.RunCurrency.Gold,
+				"diamonds", player.RunCurrency.Diamonds,
+				"fulgurite", player.RunCurrency.Fulgurite,
+				"error", err,
+			)
+			continue
+		}
+		rows = append(rows, types.CurrencyBankedRow{ID: id, MemberID: player.MemberID, Payload: payload})
+	}
+	return rows
 }
 
 // settledMemberIDs is every member a run's settlement pair carries: the ranked
@@ -420,6 +475,7 @@ func (s *service) rankPlayers(players []types.RawPlayerState, eliminationOrder m
 			Inventory:       player.Inventory,
 			LoadoutUnknown:  player.LoadoutUnknown,
 			ConsumedItemIDs: player.ConsumedItemIDs,
+			RunCurrency:     player.RunCurrency,
 		}
 
 		// determining final positions

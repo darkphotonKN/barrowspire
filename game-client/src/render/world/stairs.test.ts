@@ -128,3 +128,14 @@ describe("StairsSet (FS-F6F88 req 30)", () => {
     expect([...set.placed()]).toEqual([]);
   });
 });
+
+// FS-0CQS4 R35 (I-0CQS4-5): the reveal key outlines what a stairs drew
+describe("StairsSet.drawnFor (FS-0CQS4 R35)", () => {
+  it("should hand back the sprite drawn for a listed stairs, none for any other", () => {
+    const { stage, live } = fakeStage();
+    const set = new StairsSet(stage);
+    set.sync([stairs("s1", 100, 200)]);
+    expect(set.drawnFor("s1")).toEqual(live());
+    expect(set.drawnFor("s2")).toEqual([]);
+  });
+});

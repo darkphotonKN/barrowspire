@@ -31,15 +31,20 @@ var retryDelays = []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Mi
 
 const retryCountHeader = "x-retry-count"
 
-// The retry topology hangs off wallet's own queue name, never auth.events. A
-// delay queue dead-letters through the default exchange straight back into
-// wallet's queue — republishing to auth.events would redeliver the event to
-// every other subscriber too.
-func retryQueueName(level int) string {
-	return fmt.Sprintf("%s.retry-%d", commonconstants.WalletMemberSignedUpQueue, level+1)
+// The retry topology hangs off wallet's own queue name, never the publisher's
+// exchange. A delay queue dead-letters through the default exchange straight
+// back into wallet's queue — republishing to auth.events (or game.events) would
+// redeliver the event to every other subscriber too. Each of wallet's consumers
+// gets its own delay and parking queues, named off its work queue.
+func retryQueueName(queue string, level int) string {
+	return fmt.Sprintf("%s.retry-%d", queue, level+1)
 }
 
-var deadLetterQueue = commonconstants.WalletMemberSignedUpQueue + ".dlq"
+func parkingQueueName(queue string) string {
+	return queue + ".dlq"
+}
+
+var deadLetterQueue = parkingQueueName(commonconstants.WalletMemberSignedUpQueue)
 
 type Consumer struct {
 	channel *amqp.Channel
@@ -58,75 +63,74 @@ func NewConsumer(ch *amqp.Channel, handler signupHandler) *Consumer {
 // startup error rather than a wait. notification-service does the same for the
 // exchanges it consumes.
 func (c *Consumer) SetupConsumer() error {
-	if err := c.channel.ExchangeDeclare(
+	return declareConsumerTopology(c.channel,
 		commonconstants.AuthEventsExchange,
-		"topic", true, false, false, false, nil,
-	); err != nil {
-		slog.Error("Failed to declare auth events exchange", "error", err)
+		commonconstants.WalletMemberSignedUpQueue,
+		commonconstants.MemberSignedUpEvent,
+	)
+}
+
+// declareConsumerTopology declares everything one of wallet's consumers reads
+// from: the publisher's topic exchange, wallet's own durable work queue bound
+// to routingKey on it, and that queue's delay and parking queues.
+func declareConsumerTopology(ch *amqp.Channel, exchange, queue, routingKey string) error {
+	if err := ch.ExchangeDeclare(exchange, "topic", true, false, false, false, nil); err != nil {
+		slog.Error("Failed to declare events exchange", "exchange", exchange, "error", err)
 		return err
 	}
 
-	if _, err := c.channel.QueueDeclare(
-		commonconstants.WalletMemberSignedUpQueue,
+	if _, err := ch.QueueDeclare(
+		queue,
 		true,  // durable
 		false, // auto-delete
 		false, // exclusive
 		false, // no-wait
 		nil,
 	); err != nil {
-		slog.Error("Failed to declare wallet signup queue", "error", err)
+		slog.Error("Failed to declare wallet work queue", "queue", queue, "error", err)
 		return err
 	}
 
-	if err := c.channel.QueueBind(
-		commonconstants.WalletMemberSignedUpQueue,
-		commonconstants.MemberSignedUpEvent,
-		commonconstants.AuthEventsExchange,
-		false,
-		nil,
-	); err != nil {
-		slog.Error("Failed to bind wallet signup queue",
-			"key", commonconstants.MemberSignedUpEvent, "error", err)
+	if err := ch.QueueBind(queue, routingKey, exchange, false, nil); err != nil {
+		slog.Error("Failed to bind wallet work queue",
+			"queue", queue, "key", routingKey, "exchange", exchange, "error", err)
 		return err
 	}
 
-	if err := c.setupRetryTopology(); err != nil {
+	if err := declareRetryTopology(ch, queue); err != nil {
 		return err
 	}
 
-	slog.Info("Wallet consumer infrastructure ready",
-		"exchange", commonconstants.AuthEventsExchange,
-		"queue", commonconstants.WalletMemberSignedUpQueue,
-	)
+	slog.Info("Wallet consumer infrastructure ready", "exchange", exchange, "queue", queue, "key", routingKey)
 	return nil
 }
 
-// setupRetryTopology declares the delay queues and the parking queue.
+// declareRetryTopology declares queue's delay queues and its parking queue.
 //
 // The work queue itself carries no dead-letter arguments: failures are
 // published here explicitly, then acked. Adding x-dead-letter-* to the existing
 // durable work queue would change its arguments, and RabbitMQ refuses a
 // redeclare with different arguments — wallet would fail to boot on any broker
 // that already has the queue.
-func (c *Consumer) setupRetryTopology() error {
+func declareRetryTopology(ch *amqp.Channel, queue string) error {
 	for level, delay := range retryDelays {
-		if _, err := c.channel.QueueDeclare(
-			retryQueueName(level),
+		if _, err := ch.QueueDeclare(
+			retryQueueName(queue, level),
 			true, false, false, false,
 			amqp.Table{
 				"x-message-ttl":             int32(delay / time.Millisecond),
 				"x-dead-letter-exchange":    "",
-				"x-dead-letter-routing-key": commonconstants.WalletMemberSignedUpQueue,
+				"x-dead-letter-routing-key": queue,
 			},
 		); err != nil {
-			slog.Error("Failed to declare wallet signup retry queue",
-				"queue", retryQueueName(level), "error", err)
+			slog.Error("Failed to declare wallet retry queue",
+				"queue", retryQueueName(queue, level), "error", err)
 			return err
 		}
 	}
 
-	if _, err := c.channel.QueueDeclare(deadLetterQueue, true, false, false, false, nil); err != nil {
-		slog.Error("Failed to declare wallet signup dead-letter queue", "error", err)
+	if _, err := ch.QueueDeclare(parkingQueueName(queue), true, false, false, false, nil); err != nil {
+		slog.Error("Failed to declare wallet parking queue", "queue", parkingQueueName(queue), "error", err)
 		return err
 	}
 
@@ -208,12 +212,12 @@ func (c *Consumer) handleMemberSignedUp(msg amqp.Delivery) {
 	case retryLater:
 		slog.Warn("Failed to create account for new member, retrying after delay",
 			"member_id", memberID, "retry", retryCount+1, "delay", retryDelays[retryCount], "error", err)
-		c.forward(msg, retryQueueName(retryCount), retryCount+1)
+		forward(c.channel, msg, retryQueueName(commonconstants.WalletMemberSignedUpQueue, retryCount), retryCount+1)
 
 	case deadLetter:
 		slog.Error("Failed to create account for new member, retries exhausted, parking",
 			"member_id", memberID, "queue", deadLetterQueue, "error", err)
-		c.forward(msg, deadLetterQueue, retryCount)
+		forward(c.channel, msg, deadLetterQueue, retryCount)
 	}
 }
 
@@ -224,21 +228,21 @@ func (c *Consumer) handleMemberSignedUp(msg amqp.Delivery) {
 // If the publish fails the channel is almost certainly gone; the nack (or the
 // broker, once the channel closes) returns the message to the work queue, so a
 // broker outage loses nothing.
-func (c *Consumer) forward(msg amqp.Delivery, queue string, retryCount int) {
+func forward(ch *amqp.Channel, msg amqp.Delivery, queue string, retryCount int) {
 	headers := amqp.Table{}
 	for k, v := range msg.Headers {
 		headers[k] = v
 	}
 	headers[retryCountHeader] = int32(retryCount)
 
-	if err := c.channel.PublishWithContext(context.Background(), "", queue, false, false, amqp.Publishing{
+	if err := ch.PublishWithContext(context.Background(), "", queue, false, false, amqp.Publishing{
 		ContentType:  msg.ContentType,
 		DeliveryMode: amqp.Persistent,
 		Headers:      headers,
 		Body:         msg.Body,
 	}); err != nil {
-		slog.Error("Failed to forward member.signedup, returning it to the queue",
-			"queue", queue, "error", err)
+		slog.Error("Failed to forward delivery, returning it to the queue",
+			"routing_key", msg.RoutingKey, "queue", queue, "error", err)
 		msg.Nack(false, true)
 		return
 	}

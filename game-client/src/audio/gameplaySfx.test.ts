@@ -82,6 +82,16 @@ describe("the gameplay effects' generators (FS-AND39 R9–R11)", () => {
     expect(lowShare(player, 48000)).toBeGreaterThan(lowShare(monster, 48000));
     expect(player.length).toBeGreaterThan(monster.length);
   });
+
+  // FS-T60CR §F R28 (I-T60CR-9): a gem find has its own sound, fulgurite's the stronger
+  it("should make fulgurite's find stronger and longer than a diamond's", () => {
+    const energy = (samples: Float32Array) => samples.reduce((sum, s) => sum + s ** 2, 0);
+    const fulgurite = renderGameplaySfx("fulgurite_find", 48000);
+    const diamond = renderGameplaySfx("diamond_find", 48000);
+
+    expect(energy(fulgurite)).toBeGreaterThan(energy(diamond));
+    expect(fulgurite.length).toBeGreaterThan(diamond.length);
+  });
 });
 
 describe("the gameplay effects' tunables (FS-AND39 R11)", () => {

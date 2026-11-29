@@ -22,16 +22,17 @@ import (
 // the run applies it on its tick; nothing is ever sent back. The tests drive
 // the hub as a client does and read the world through its state frames.
 
-// drinkHurtWithPotion gives a live body a health potion in Consumable1 and
-// leaves it at 10 of 1000 health. The tick reads the body's components with no
+// drinkHurtWithPotion gives a live body a health potion healing healPercent of
+// its max in Consumable1 and leaves it at 10 of 100 health, so it heals
+// healPercent points. The tick reads the body's components with no
 // lock the test could take, so each one is replaced whole through
 // AddComponent, never written in place.
-func drinkHurtWithPotion(t *testing.T, world *game.Session, memberID uuid.UUID, heal int) uuid.UUID {
+func drinkHurtWithPotion(t *testing.T, world *game.Session, memberID uuid.UUID, healPercent int) uuid.UUID {
 	t.Helper()
 
 	body := forfeitBodyOf(t, world, memberID)
 	potionID := world.AddItem(types.ItemConfig{
-		TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: "Lesser Heal Potion", HealingAmount: heal,
+		TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: "Lesser Heal Potion", HealingAmount: healPercent, HealPercent: healPercent,
 	})
 
 	ec, ok := body.GetComponent(ecs.ComponentTypeEquipment)
@@ -39,7 +40,7 @@ func drinkHurtWithPotion(t *testing.T, world *game.Session, memberID uuid.UUID, 
 	equipment := *ec.(*components.EquipmentComponent)
 	equipment.Consumable1 = &potionID
 	body.AddComponent(&equipment)
-	body.AddComponent(&components.HealthComponent{CurrentHealth: 10, MaxHealth: 1000})
+	body.AddComponent(&components.HealthComponent{CurrentHealth: 10, MaxHealth: 100})
 
 	return potionID
 }

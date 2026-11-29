@@ -89,9 +89,11 @@ var (
 // rollDrop rolls one item from templates (all of one item type) for drop.
 // Fabled is tested first, flat, so nothing of the drop's type can move it
 // (FS-M8CSE §G R31): a hit becomes one of uniques the item level allows, of any
-// type, or a Runed item of the drop's type when none is (R34). ok is false when
-// the item is neither a unique nor has a non-unique template eligible at the
-// item level. FS-4R9M9 §Requirements 22, 25–26.
+// type, or a Runed item of the drop's type when none is (R34). A consumable
+// drop is a health potion, its size drawn and given plain, a Fabled hit with
+// no unique included (FS-P9G8R §Change: Potion sizes S12–S13). ok is false
+// when the item is neither a unique nor has a non-unique template eligible at
+// the item level. FS-4R9M9 §Requirements 22, 25–26.
 func rollDrop(r lootRand, templates []lootTemplate, uniques []uniqueTemplate, rarities []lootRarity, drop lootDrop) (types.ItemConfig, bool) {
 	ilvl := max(drop.ItemLevel, 1)
 	fabled := r.Float64() < drop.FabledChance
@@ -99,6 +101,10 @@ func rollDrop(r lootRand, templates []lootTemplate, uniques []uniqueTemplate, ra
 		if item, ok := rollFabled(r, uniques, rarities, ilvl, drop.NoRings); ok {
 			return item, true
 		}
+	}
+
+	if slices.ContainsFunc(templates, isConsumableTemplate) {
+		return rollPotion(r, templates, rarities)
 	}
 
 	base, ok := pickBase(r, templates, ilvl)
@@ -123,10 +129,11 @@ func rollDrop(r lootRand, templates []lootTemplate, uniques []uniqueTemplate, ra
 		rollRarity(r, &item, base.Config, rarity, ilvl)
 	}
 	item.RequiredLevel = requiredLevel(base.Config.RequiredLevel, item.Affixes)
-	if item.ItemType == types.ItemTypeConsumable {
-		item.RequiredLevel = 1
-	}
 	return item, true
+}
+
+func isConsumableTemplate(t lootTemplate) bool {
+	return t.Config.ItemType == types.ItemTypeConsumable
 }
 
 // rollFabled is a Fabled hit made good: a unique the item level allows, rolled
@@ -155,10 +162,8 @@ func rollRarity(r lootRand, item *types.ItemConfig, base types.ItemConfig, rarit
 	item.RarityCode = rarity.Code
 	rollBaseStats(r, item, base, roll.StatMultiplier)
 	item.Name = rolledName(r, base, nameSteps[rarity.Code])
-	if base.ItemType != types.ItemTypeConsumable {
-		count := roll.AffixMin + r.IntN(roll.AffixMax-roll.AffixMin+1)
-		item.Affixes = rollAffixes(r, base, count, ilvl, AffixTable)
-	}
+	count := roll.AffixMin + r.IntN(roll.AffixMax-roll.AffixMin+1)
+	item.Affixes = rollAffixes(r, base, count, ilvl, AffixTable)
 }
 
 // pickUnique picks uniformly among the uniques the item level allows, ring
@@ -248,8 +253,6 @@ func rollBaseStats(r lootRand, item *types.ItemConfig, base types.ItemConfig, mu
 	case types.ItemTypeArmor:
 		item.DefenseRating = scale(base.DefenseRating)
 		item.MagicResistance = scale(base.MagicResistance)
-	case types.ItemTypeConsumable:
-		item.HealingAmount = scale(base.HealingAmount)
 	}
 }
 
@@ -344,20 +347,30 @@ func rarityWeights(rarities []lootRarity, itemType types.ItemType, drop lootDrop
 // pickRarity draws one rarity by weight. ok is false when there is nothing to
 // draw. FS-4R9M9 §Requirements 21.
 func pickRarity(r lootRand, rarities []lootRarity, weights []float64) (lootRarity, bool) {
-	var sum float64
-	for _, w := range weights {
-		sum += w
-	}
-	if sum <= 0 {
+	i, ok := pickWeighted(r, weights)
+	if !ok {
 		return lootRarity{}, false
 	}
+	return rarities[i], true
+}
+
+// pickWeighted draws one index by weight; a weight of 0 or less is never
+// drawn. ok is false, and nothing is drawn, when no weight is positive.
+func pickWeighted(r lootRand, weights []float64) (int, bool) {
+	var sum float64
+	for _, w := range weights {
+		sum += max(w, 0)
+	}
+	if sum <= 0 {
+		return 0, false
+	}
 	x := r.Float64() * sum
-	var picked lootRarity
+	picked := 0
 	for i, w := range weights {
 		if w <= 0 {
 			continue
 		}
-		picked = rarities[i] // the last positive row absorbs float rounding
+		picked = i // the last positive weight absorbs float rounding
 		if x < w {
 			break
 		}
@@ -394,8 +407,8 @@ func rarityByCode(rarities []lootRarity, code string) (lootRarity, bool) {
 	return lootRarity{}, false
 }
 
-// rolledName names a rolled item; consumables keep their base name and rings
-// take the armor prefixes. FS-4R9M9 §Requirements 14, 15.
+// rolledName names a rolled item: a weapon takes the weapon prefixes, armor
+// and rings the armor ones. FS-4R9M9 §Requirements 14, 15.
 func rolledName(r lootRand, base types.ItemConfig, step int) string {
 	switch base.ItemType {
 	case types.ItemTypeWeapon:

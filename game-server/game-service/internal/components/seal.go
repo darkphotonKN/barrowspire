@@ -94,18 +94,33 @@ func (p *SealPieceComponent) Type() ecs.ComponentType {
 type LoreKind string
 
 const (
-	LoreMural  LoreKind = "mural"
-	LoreShrine LoreKind = "shrine"
+	LoreMural    LoreKind = "mural"
+	LoreShrine   LoreKind = "shrine"
+	LoreWallClue LoreKind = "wall_clue"
 )
 
-// LorePieceComponent is a lore piece: a mural (FS-5FZ4J §C R15) or a lore
-// shrine (§F R39), read by an interact, a piece of no seal, waking nothing
-// (CONTEXT.md "Seal piece"). Tells is the seal whose order a mural shows,
-// uuid.Nil on a shrine; Cell is the floor cell it stands on.
+// ClueTarget is what a wall clue points at; its values are the wall_clue
+// reply's target. FS-0CQS4 §D R16, R20.
+type ClueTarget string
+
+const (
+	ClueHiddenRoom   ClueTarget = "hidden_room"
+	ClueHiddenCache  ClueTarget = "hidden_cache"
+	ClueReliquaryKey ClueTarget = "reliquary_key"
+)
+
+// LorePieceComponent is a lore piece: a mural (FS-5FZ4J §C R15), a lore
+// shrine (§F R39) or a wall clue (FS-0CQS4 §D R19), read by an interact, a
+// piece of no seal, waking nothing (CONTEXT.md "Seal piece"). Tells is the
+// seal whose order a mural shows, uuid.Nil on the others; Cell is the floor
+// cell it stands on. Points and Target are a wall clue's: what it points at,
+// and where, in world px.
 type LorePieceComponent struct {
-	Kind  LoreKind
-	Tells uuid.UUID
-	Cell  Cell
+	Kind   LoreKind
+	Tells  uuid.UUID
+	Cell   Cell
+	Points ClueTarget
+	Target Spot
 }
 
 func (l *LorePieceComponent) Type() ecs.ComponentType {
@@ -123,13 +138,16 @@ func (a *AmbushComponent) Type() ecs.ComponentType {
 	return ecs.ComponentTypeAmbush
 }
 
-// BarrierKind is what a barrier is. FS-5FZ4J §I R46.
+// BarrierKind is what a barrier is. FS-5FZ4J §I R46; a secret shortcut's
+// passage, FS-0CQS4 §E R27; a challenge vault's portcullis, FS-9TR4A §C R21.
 type BarrierKind string
 
 const (
-	BarrierGate       BarrierKind = "gate"
-	BarrierSecretDoor BarrierKind = "secret_door"
-	BarrierPit        BarrierKind = "pit"
+	BarrierGate           BarrierKind = "gate"
+	BarrierSecretDoor     BarrierKind = "secret_door"
+	BarrierPit            BarrierKind = "pit"
+	BarrierSecretShortcut BarrierKind = "secret_shortcut"
+	BarrierPortcullis     BarrierKind = "portcullis"
 )
 
 // BarrierComponent marks a floor barrier and the cells it covers, row by row.

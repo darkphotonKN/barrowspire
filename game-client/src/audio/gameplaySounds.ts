@@ -1,6 +1,6 @@
 /**
- * The gameplay sound effects (FS-AND39): the 11 effects the world answers the player's hand with,
- * their keys, the boot install that puts them in the game's audio cache, and their player.
+ * The gameplay sound effects (FS-AND39): the 13 effects the world answers the player's hand with
+ * (FS-AND39's 11 and FS-T60CR §F R28's two gem finds), their keys, the boot install that puts them in the game's audio cache, and their player.
  *
  * The effects are built in code (`gameplaySfx.ts`), never loaded as files: `PreloadScene` renders
  * each at the audio context's sample rate and adds it to the cache as Phaser's loader adds a
@@ -14,7 +14,7 @@ import { renderGameplaySfx } from "./gameplaySfx";
 import type { SfxSettingStore } from "./sfxSetting";
 import { playSfx, type UiSoundStage } from "./uiSounds";
 
-/** The 11 effects (R1). */
+/** The 13 effects (R1; the gem finds FS-T60CR §F R28's, gold playing none of its own). */
 export const GAMEPLAY_EFFECTS = [
   "hit_monster",
   "hit_player",
@@ -27,6 +27,8 @@ export const GAMEPLAY_EFFECTS = [
   "triple_fireball",
   "shadow_shot",
   "parry",
+  "diamond_find",
+  "fulgurite_find",
 ] as const;
 
 export type GameplayEffect = (typeof GAMEPLAY_EFFECTS)[number];
@@ -37,11 +39,12 @@ export function gameplaySoundKey(effect: GameplayEffect): string {
 }
 
 /**
- * What the coffer view's open plays for a container's kind (R5): a chest's lid creaks, a sack or a
- * drop pile rustles. A kind this client does not know is a chest (FS-1D6BX D2).
+ * What the coffer view's open plays for a container's kind (R5): a chest's lid creaks, a sack, a
+ * drop pile or a hidden cache (opened as a sack is, FS-0CQS4 §G R40) rustles. A kind this client
+ * does not know is a chest (FS-1D6BX D2).
  */
 export function containerOpenEffect(kind: ContainerKind): GameplayEffect {
-  return kind === "sack" || kind === "drop_pile" ? "loot_open" : "chest_open";
+  return kind === "sack" || kind === "drop_pile" || kind === "hidden_cache" ? "loot_open" : "chest_open";
 }
 
 /** The game's Web Audio context, as far as the install reaches it. An `AudioContext` is one. */

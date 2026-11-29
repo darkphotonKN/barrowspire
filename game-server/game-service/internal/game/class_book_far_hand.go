@@ -66,15 +66,23 @@ func (s *Session) ReachFar(worker uuid.UUID, target *ecs.Entity) error {
 }
 
 // farHandWorks is whether target takes one of the interact branches Far Hand
-// works: a trap, a container, a floor door (never a barrier, the gate or a
-// secret door) or a lever or the bridge lever (never a block). The branch's
+// works: a trap, a container under no lock, a floor door (never a barrier, the gate or a
+// secret door) or a lever or the bridge lever (never a block). Never the
+// stairs, the escape door or the way out, so no page climbs or steps a delver
+// out from afar (FS-R82P4 §C R14). The branch's
 // own state (a lever already down, a chest open) is the branch's to judge.
 func farHandWorks(target *ecs.Entity) bool {
 	switch {
-	case target.HasComponent(ecs.ComponentTypeStairs), target.HasComponent(ecs.ComponentTypeEscapeDoor):
+	case target.HasComponent(ecs.ComponentTypeStairs), target.HasComponent(ecs.ComponentTypeEscapeDoor),
+		target.HasComponent(ecs.ComponentTypeWayOut):
 		return false
-	case target.HasComponent(ecs.ComponentTypeTrap), target.HasComponent(ecs.ComponentTypeContainer):
+	case target.HasComponent(ecs.ComponentTypeTrap):
 		return true
+	case target.HasComponent(ecs.ComponentTypeContainer):
+		// never a locked reliquary: Far Hand forces nothing from afar
+		// (FS-9TR4A §B R19)
+		cc, _ := target.GetComponent(ecs.ComponentTypeContainer)
+		return !cc.(*components.ContainerComponent).Locked
 	case target.HasComponent(ecs.ComponentTypeSealPiece):
 		pc, _ := target.GetComponent(ecs.ComponentTypeSealPiece)
 		kind := pc.(*components.SealPieceComponent).Kind

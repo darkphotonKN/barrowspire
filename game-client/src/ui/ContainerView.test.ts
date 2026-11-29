@@ -31,6 +31,8 @@ describe("containerFace (FS-1D6BX §Requirements 15, D2)", () => {
     ["chest", "coffer"],
     ["sack", "satchel"],
     ["drop_pile", "bone_heap"],
+    // opened as a sack is (FS-0CQS4 §G R40)
+    ["hidden_cache", "satchel"],
   ] as const)("should open a %s into the %s", (kind, face) => {
     expect(containerFace(kind)).toBe(face);
   });

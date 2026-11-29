@@ -19,11 +19,17 @@ import (
 /**
 * Buying from the wandering merchant (FS-9JV5K §B, ADR-0093). A buy is judged
 * on the tick: refused at once, or one of the ware reserved and a purchase
-* opened with its purchase key. The debit runs on its own goroutine, as the
-* buyer, retried with the same key; its answer is applied on a later tick
-* through the intent queue: granted on success, the reserve released on
-* refusal. Nothing is granted before the debit succeeds, and the tick never
-* waits on the wallet.
+* opened with its purchase key. The pouch pays first (ADR-0104): on that tick
+* the buyer's pouch gives up to the price, the purchase's pouch share. A sale
+* the pouch covers is granted there and then. Otherwise the remainder's debit
+* runs on its own goroutine, as the buyer, retried with the same key; its
+* answer is applied on a later tick through the intent queue: granted on
+* success, the reserve released and the share put back on refusal. Nothing is
+* granted before the debit succeeds, and the tick never waits on the wallet.
+*
+* The pouch is only ever touched on the tick: the take in buy, the restore in
+* settlePurchase, applied from the intent queue. The debit goroutine never
+* reaches it, so a restore can never race an add or create a pouch.
 **/
 
 // WalletDebiter is wallet-service as a run's purchase uses it: take amount
@@ -40,7 +46,8 @@ type WalletDebiter interface {
 // host's lifetime context, kept without its cancellation: its values carry
 // into the call, and a host shutting down does not cut a debit in flight (its
 // outcome would be unknown). The host sets it as it builds a run, before the
-// run is reachable; without one, every buy is refused wallet_unavailable.
+// run is reachable; without one, every buy the pouch does not cover is
+// refused wallet_unavailable.
 func (s *Session) UseWallet(ctx context.Context, wallet WalletDebiter) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -89,12 +96,16 @@ type purchaseRetry struct {
 // defaultPurchaseRetry retries for at most 10 s in all (FS-9JV5K §B R9).
 var defaultPurchaseRetry = purchaseRetry{budget: 10 * time.Second, first: 250 * time.Millisecond, most: 2 * time.Second}
 
-// purchase is one sale in flight: reserved on the tick, its debit under way.
+// purchase is one sale: reserved on the tick, its pouch share taken, and its
+// remainder's debit under way when the pouch fell short.
 type purchase struct {
 	key   string
 	buyer uuid.UUID
 	ware  components.WareKind
 	price int64
+	// share is what the buyer's pouch paid on the tick; remainder, price less
+	// share, is what the wallet is debited (ADR-0104)
+	share, remainder int64
 	// item is what a bag ware's sale creates; nil for the tome
 	item *types.ItemConfig
 	// floor and merchant are where it was reserved: the reserve is released
@@ -133,15 +144,29 @@ func (b *purchaseBook) pending(buyer uuid.UUID) bool {
 	return ok
 }
 
-// open records p as its buyer's next purchase in the run and keys it:
-// purchase:<run id>:<buyer member id>:<n>, n counted from 1 per buyer and
-// never reused (R7, ADR-0009).
+// open records p as its buyer's next purchase in the run, keys it, and holds
+// it in flight while its remainder is debited.
 func (b *purchaseBook) open(runID uuid.UUID, p *purchase) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.keyLocked(runID, p)
+	b.inFlight[p.buyer] = p
+}
+
+// count records p, a sale the pouch paid in full, as its buyer's next
+// purchase and keys it, with nothing left in flight (P5, P7).
+func (b *purchaseBook) count(runID uuid.UUID, p *purchase) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.keyLocked(runID, p)
+}
+
+// keyLocked keys p as its buyer's next purchase:
+// purchase:<run id>:<buyer member id>:<n>, n counted from 1 per buyer over
+// every sale, pouch-paid ones too, and never reused (R7, P7, ADR-0009).
+func (b *purchaseBook) keyLocked(runID uuid.UUID, p *purchase) {
 	b.counts[p.buyer]++
 	p.key = fmt.Sprintf("purchase:%s:%s:%d", runID, p.buyer, b.counts[p.buyer])
-	b.inFlight[p.buyer] = p
 }
 
 // answer records the debit's answer and hands queue the purchase to apply,
@@ -189,36 +214,61 @@ func (b *purchaseBook) close(runID uuid.UUID) {
 }
 
 // warnUnsettled logs an answered purchase no tick will apply, as the run
-// ended, when support may have to make it good: paid, or its outcome unknown.
+// ended, when support may have to make it good: paid, its outcome unknown,
+// or its pouch share lost with no pouch left to put it back in (P9).
 func warnUnsettled(runID uuid.UUID, p *purchase) {
-	switch {
-	case p.err == nil:
-		warnPaidNotGranted(runID, p, "the run ended")
-	case debitRefusal(p.err) == RefusalOutcomeUnknown:
+	const why = "the run ended"
+	if p.err == nil {
+		warnPaidNotGranted(runID, p, why)
+		return
+	}
+	if debitRefusal(p.err) == RefusalOutcomeUnknown {
 		warnOutcomeUnknown(runID, p)
 	}
+	warnShareLost(runID, p, why)
+}
+
+// logged is what every purchase log line carries: the run, the key, the
+// buyer, the ware, and the price with where it is paid from, the pouch share
+// and the wallet's remainder (P10). Never the token.
+func (p *purchase) logged(runID uuid.UUID, more ...any) []any {
+	return append([]any{
+		"session_id", runID, "purchase_key", p.key, "buyer", p.buyer, "ware", p.ware,
+		"price", p.price, "pouch_share", p.share, "remainder", p.remainder,
+	}, more...)
 }
 
 // warnOutcomeUnknown logs a purchase whose debit may or may not have taken
 // the gold, with what support needs to check and make it good (R10, amended
 // 2026-11-25). The reserve is released as for a refusal.
 func warnOutcomeUnknown(runID uuid.UUID, p *purchase) {
-	slog.Warn("Purchase outcome unknown",
-		"sessionID", runID, "purchase_key", p.key, "buyer", p.buyer, "ware", p.ware, "price", p.price, "error", p.err)
+	slog.Warn("Purchase outcome unknown", p.logged(runID, "error", p.err)...)
 }
 
 // warnPaidNotGranted logs a purchase whose gold was spent and whose ware was
 // never granted, with what support needs to make it good (R11, ADR-0093).
 func warnPaidNotGranted(runID uuid.UUID, p *purchase, why string) {
-	slog.Warn("Purchase paid but not granted",
-		"sessionID", runID, "purchase_key", p.key, "buyer", p.buyer, "ware", p.ware, "price", p.price, "why", why)
+	slog.Warn("Purchase paid but not granted", p.logged(runID, "why", why)...)
+}
+
+// warnShareLost logs a refused or unknown purchase whose pouch share cannot
+// be put back, as its buyer is gone (escaped and banked, dead, removed) or the
+// run ended, so support can make it good (P9). A share of 0 lost nothing.
+func warnShareLost(runID uuid.UUID, p *purchase, why string) {
+	if p.share == 0 {
+		return
+	}
+	slog.Warn("Purchase pouch share lost", p.logged(runID, "why", why)...)
 }
 
 /**
 * buy applies a queued buy on the tick (R5-R7). Escape runs only, the buyer
 * seated: elsewhere it is ignored, as no world but a run has a merchant. A
 * refusal of R6 replies at once, reserves nothing and calls no wallet;
-* otherwise one of the ware is reserved and its debit starts off the tick.
+* otherwise one of the ware is reserved and the buyer's own pouch pays what it
+* can (P4). Covered in full, the sale is granted on this tick with no wallet
+* call (P5); short, the remainder's debit starts off the tick (P6). A run with
+* no wallet refuses a sale the pouch cannot cover before anything is taken.
 **/
 func (s *Session) buy(playerID, merchantID uuid.UUID, kind components.WareKind) {
 	if s.worldType != types.WorldTypeRun {
@@ -238,8 +288,9 @@ func (s *Session) buy(playerID, merchantID uuid.UUID, kind components.WareKind) 
 	}
 
 	ware, refusal := s.judgeBuy(playerID, buyer, merchantID, kind)
-	if refusal == "" && wallet == nil {
-		slog.Error("Refusing buy: the run has no wallet to pay from", "session_id", s.ID, "player_id", playerID)
+	pouch, hasPouch := heldPouch(buyer)
+	if refusal == "" && wallet == nil && heldRunCurrency(buyer).Gold < int(ware.Price) {
+		slog.Error("Refusing buy: the pouch falls short and the run has no wallet to pay from", "session_id", s.ID, "player_id", playerID)
 		refusal = RefusalWalletUnavailable
 	}
 	if refusal != "" {
@@ -253,10 +304,32 @@ func (s *Session) buy(playerID, merchantID uuid.UUID, kind components.WareKind) 
 	if floor != nil {
 		p.floor = floor.Depth
 	}
+	if hasPouch {
+		p.share = int64(pouch.TakeGold(int(p.price)))
+	}
+	p.remainder = p.price - p.share
+
+	if p.remainder == 0 {
+		s.purchases.count(s.ID, p)
+		slog.Info("Purchase paid from the pouch", p.logged(s.ID)...)
+		s.deliver(p, buyer)
+		return
+	}
 	s.purchases.open(s.ID, p)
-	slog.Info("Purchase reserved", "session_id", s.ID, "purchase_key", p.key, "buyer", playerID, "ware", kind, "price", p.price)
+	slog.Info("Purchase reserved", p.logged(s.ID)...)
 
 	go s.pay(walletCtx, wallet, p, s.tokens.of(playerID), s.purchaseRetry)
+}
+
+// heldPouch is the body's pouch, false while it has none; never added here,
+// as a pouch only comes to be on a take (runCurrencyOf).
+func heldPouch(body *ecs.Entity) (*components.RunCurrencyComponent, bool) {
+	rc, ok := body.GetComponent(ecs.ComponentTypeRunCurrency)
+	if !ok {
+		return nil, false
+	}
+	pouch, ok := rc.(*components.RunCurrencyComponent)
+	return pouch, ok
 }
 
 // judgeBuy is the buy's ware, or the R6 refusal that turns it away.
@@ -299,7 +372,7 @@ func (s *Session) judgeBuy(playerID uuid.UUID, buyer *ecs.Entity, merchantID uui
 // knownWare is whether kind is a ware any merchant sells. FS-9JV5K §A R3.
 func knownWare(kind components.WareKind) bool {
 	switch kind {
-	case components.WareHealthPotion, components.WareAntidote, components.WareRestoringDraught, components.WareTomeOfFilth:
+	case components.WareGreaterHealthPotion, components.WareSuperiorHealthPotion, components.WareAntidote, components.WareRestoringDraught, components.WareTomeOfFilth:
 		return true
 	}
 	return false
@@ -332,9 +405,10 @@ func (s *Session) refuseBuy(playerID uuid.UUID, reason string) {
 }
 
 /**
-* pay debits the purchase as its buyer, off the tick: a transient failure is
-* tried again with the same key, backing off, for at most retry.budget in all
-* (each call bounded by the wallet client). The answer is queued for the tick.
+* pay debits the purchase's remainder as its buyer, off the tick: a transient
+* failure is tried again with the same key, backing off, for at most
+* retry.budget in all (each call bounded by the wallet client). The answer is
+* queued for the tick, which alone puts a refused share back in the pouch.
 * parent carries the host's values and no cancellation. The token is never
 * logged.
 **/
@@ -346,11 +420,11 @@ func (s *Session) pay(parent context.Context, wallet WalletDebiter, p *purchase,
 	wait := retry.first
 	var err error
 	for {
-		_, err = wallet.Debit(ctx, p.price, p.key)
+		_, err = wallet.Debit(ctx, p.remainder, p.key)
 		if !errors.Is(err, types.ErrWalletTransient) {
 			break
 		}
-		slog.Warn("Purchase debit failed, trying again with the same key", "session_id", s.ID, "purchase_key", p.key, "error", err)
+		slog.Warn("Purchase debit failed, trying again with the same key", p.logged(s.ID, "error", err)...)
 		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
@@ -369,10 +443,12 @@ func (s *Session) pay(parent context.Context, wallet WalletDebiter, p *purchase,
 }
 
 /**
-* settlePurchase applies a debit's answer on the tick (R10-R12). Paid: the
-* reserve is a sale and the buyer is granted the ware, if still in play; a
-* buyer gone is logged, the gold spent. Refused: the reserve is released while
-* its floor stands, and the buyer, if still in play, is told why.
+* settlePurchase applies a debit's answer on the tick (R10-R12, P8-P9). Paid:
+* the reserve is a sale and the buyer is granted the ware, if still in play; a
+* buyer gone is logged, the gold spent. Refused or unknown: the reserve is
+* released while its floor stands, and the buyer, if still in play (a
+* disconnect grace counts), has their pouch share added back to the pouch as
+* it now stands and is told why; a buyer gone has lost it, logged.
 **/
 func (s *Session) settlePurchase(p *purchase) {
 	if !s.purchases.settle(p) {
@@ -385,14 +461,7 @@ func (s *Session) settlePurchase(p *purchase) {
 			warnPaidNotGranted(s.ID, p, "the buyer left")
 			return
 		}
-		s.grantWare(p, buyer)
-		slog.Info("Purchase granted", "session_id", s.ID, "purchase_key", p.key, "buyer", p.buyer, "ware", p.ware)
-		if err := s.sender.SendMessageToPlayer(p.buyer, types.Message{
-			Action:  string(constants.ActionBuy),
-			Payload: map[string]interface{}{"success": true, "ware": string(p.ware)},
-		}); err != nil {
-			slog.Debug("Could not tell the buyer their ware is theirs", "player_id", p.buyer, "error", err)
-		}
+		s.deliver(p, buyer)
 		return
 	}
 
@@ -401,11 +470,42 @@ func (s *Session) settlePurchase(p *purchase) {
 	if reason == RefusalOutcomeUnknown {
 		warnOutcomeUnknown(s.ID, p)
 	} else {
-		slog.Info("Purchase refused", "session_id", s.ID, "purchase_key", p.key, "buyer", p.buyer, "reason", reason, "error", p.err)
+		slog.Info("Purchase refused", p.logged(s.ID, "reason", reason, "error", p.err)...)
 	}
-	if present {
-		s.refuseBuy(p.buyer, reason)
+	if !present {
+		warnShareLost(s.ID, p, "the buyer left")
+		return
 	}
+	s.restoreShare(p, buyer)
+	s.refuseBuy(p.buyer, reason)
+}
+
+// deliver grants a paid ware to its buyer and tells them it is theirs: on the
+// tick of a pouch-paid sale, or of the remainder's debit answer.
+func (s *Session) deliver(p *purchase, buyer *ecs.Entity) {
+	s.grantWare(p, buyer)
+	slog.Info("Purchase granted", p.logged(s.ID)...)
+	if err := s.sender.SendMessageToPlayer(p.buyer, types.Message{
+		Action:  string(constants.ActionBuy),
+		Payload: map[string]interface{}{"success": true, "ware": string(p.ware)},
+	}); err != nil {
+		slog.Debug("Could not tell the buyer their ware is theirs", "player_id", p.buyer, "error", err)
+	}
+}
+
+// restoreShare adds a refused purchase's pouch share back to its buyer's
+// pouch, on the tick, on top of whatever it gained meanwhile (P8). The pouch
+// the share came from is never created here; one gone is a share lost.
+func (s *Session) restoreShare(p *purchase, buyer *ecs.Entity) {
+	if p.share == 0 {
+		return
+	}
+	pouch, ok := heldPouch(buyer)
+	if !ok {
+		warnShareLost(s.ID, p, "the buyer's pouch is gone")
+		return
+	}
+	pouch.RestoreGold(int(p.share))
 }
 
 /**

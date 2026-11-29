@@ -241,12 +241,12 @@ describe('a sealed floor on the wire (FS-5FZ4J §I R46)', () => {
     expect(state.barriers?.[0].cells).toEqual([{ x: 4, y: 7 }, { x: 5, y: 7 }]);
   });
 
-  it.each(['lever', 'plate', 'block', 'brazier', 'stair_key', 'bridge_lever', 'mural', 'shrine'])(
+  it.each(['lever', 'plate', 'block', 'brazier', 'stair_key', 'bridge_lever', 'mural', 'shrine', 'reliquary_key', 'winch', 'wall_clue'])(
     'should know the piece kind %s',
     (kind) => expect(knownSealPiece(kind)).toBe(kind),
   );
 
-  it.each(['gate', 'secret_door', 'pit'])('should know the barrier kind %s', (kind) => expect(knownBarrier(kind)).toBe(kind));
+  it.each(['gate', 'secret_door', 'secret_shortcut', 'pit', 'portcullis'])('should know the barrier kind %s', (kind) => expect(knownBarrier(kind)).toBe(kind));
 
   it.each(['statue', '', 'Lever'])('should read an unknown piece or barrier kind %j as none, drawing nothing', (kind) => {
     expect(knownSealPiece(kind)).toBeNull();
@@ -329,7 +329,9 @@ describe('traps, poison and a search on the wire (FS-5FZ4J §I R46, R47, R49)', 
       entity_id: 'merchant-1',
       position: { x: 900, y: 420 },
       wares: [
-        { ware: 'health_potion', price: 60, left: 3, item: { name: 'Lesser Heal Potion', item_type: 'consumable', rarity: 'normal', healing_amount: 30 } },
+        // §Change: Pouch and potion sizes at the merchant P1, P3 (I-9JV5K-10): the two sizes in health_potion's place
+        { ware: 'greater_health_potion', price: 60, left: 3, item: { name: 'Greater Heal Potion', item_type: 'consumable', rarity: 'normal', healing_amount: 30 } },
+        { ware: 'superior_health_potion', price: 120, left: 2, item: { name: 'Superior Heal Potion', item_type: 'consumable', rarity: 'normal', healing_amount: 50 } },
         { ware: 'antidote', price: 40, left: 0, item: { name: 'Antidote', item_type: 'consumable' } },
         // §Change: The Restoring Draught D6 (I-9JV5K-7): a third bag ware, no new field
         { ware: 'restoring_draught', price: 50, left: 3, item: { name: 'Restoring Draught', item_type: 'consumable', rarity: 'normal' } },
@@ -398,6 +400,8 @@ describe('placedKind (FS-1D6BX R12, D2)', () => {
     ['chest', 'chest'],
     ['sack', 'sack'],
     ['drop_pile', 'drop_pile'],
+    // FS-0CQS4 §G R39: a hidden cache is drawn and opened as itself, no longer as a chest
+    ['hidden_cache', 'hidden_cache'],
   ] as const)('should keep the known kind %s', (kind, want) => {
     expect(placedKind({ kind })).toBe(want);
   });

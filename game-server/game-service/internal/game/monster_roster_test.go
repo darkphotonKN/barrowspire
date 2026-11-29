@@ -277,7 +277,7 @@ func TestMonsterDrops_VariantsDropOnTheirFamilysRow(t *testing.T) {
 	for _, tt := range []struct {
 		roll  float64
 		drops bool
-	}{{0.1499, true}, {0.15, false}} {
+	}{{0.0499, true}, {0.05, false}} {
 		s := dropSession()
 		newMonsterDrops(s, fixedRand{tt.roll}).ConsumeKill(systems.KillRecord{Archetype: components.MonsterArchetypeCaveTroll, Level: 1})
 		if tt.drops {

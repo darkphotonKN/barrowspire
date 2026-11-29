@@ -32,7 +32,7 @@ describe("the dev sound board", () => {
     const html = renderToStaticMarkup(createElement(SoundBoard));
     const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]);
     expect(buttons).toHaveLength(GAMEPLAY_EFFECTS.length);
-    expect(buttons).toHaveLength(11);
+    expect(buttons).toHaveLength(13);
     expect([...buttons].sort()).toEqual([...GAMEPLAY_EFFECTS].sort());
   });
 

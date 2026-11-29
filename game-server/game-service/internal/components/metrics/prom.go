@@ -93,6 +93,7 @@ var knownActions = map[string]struct{}{
 	string(constants.ActionLeaveGame):          {},
 	string(constants.ActionStartSolo):          {},
 	string(constants.ActionStartDevEndgameRun): {},
+	string(constants.ActionStartDevRoomTrial):  {},
 	string(constants.ActionLeaveRun):           {},
 	string(constants.ActionForfeitRun):         {},
 	string(constants.ActionDrinkPotion):        {},
@@ -138,6 +139,7 @@ var knownActions = map[string]struct{}{
 	string(constants.ActionWorldEntered):       {},
 	string(constants.ActionFloorMap):           {},
 	string(constants.ActionRequestFloorMap):    {},
+	string(constants.ActionCurrencyPlunder):    {},
 	string(constants.ActionWorldHandoff):       {},
 	string(constants.ActionMailArrived):        {},
 }

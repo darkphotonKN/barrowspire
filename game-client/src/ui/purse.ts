@@ -4,6 +4,9 @@
  * (`GET /api/wallet/account`) on every open of the overlay and after a Take that carries gold;
  * "—" when it could not be read, a 404 (the wallet is made after signup, ADR-0014) included, with
  * no notice (§D). Phaser-free: the overlay is the shelf it hands the view to.
+ *
+ * The same read carries the banked diamonds and fulgurite (FS-T60CR §F R29), which the gear
+ * overlay shows beside the line: a dash for each when the read fails, as the purse does.
  */
 
 import type { components } from "@/api/generated/schema";
@@ -26,9 +29,19 @@ export interface PurseApi {
   getWalletAccount(): Promise<WalletAccount>;
 }
 
-/** Where the view is drawn: the gear overlay. */
+/** The banked gems' counts beside the purse line (FS-T60CR R29): grouped, or the dash for each. */
+export interface GemsView {
+  diamonds: string;
+  fulgurite: string;
+}
+
+/**
+ * Where the view is drawn: the gear overlay, or the merchant's wares panel. A shelf that shows
+ * the banked gems (the gear overlay) takes them too; one that does not (the wares) leaves it out.
+ */
 export interface PurseShelf {
   setPurse(view: PurseView): void;
+  setGems?(view: GemsView): void;
 }
 
 /** The total, grouped, and the split in its tip (R3, R5); without an account, the dash. */
@@ -37,6 +50,16 @@ export function purseView(account: WalletAccount | undefined): PurseView {
   return {
     amount: formatGold(account.gold),
     tip: `Available ${formatGold(account.availableGold ?? 0)} · Held in bids ${formatGold(account.heldGold ?? 0)}`,
+  };
+}
+
+/** Each gem's count, grouped; the dash for one the answer lacks, or for no answer at all. */
+export function gemsView(account: WalletAccount | undefined): GemsView {
+  const count = (n: number | undefined) =>
+    typeof n === "number" ? formatGold(n) : PURSE_UNKNOWN;
+  return {
+    diamonds: count(account?.diamonds),
+    fulgurite: count(account?.fulgurite),
   };
 }
 
@@ -56,17 +79,17 @@ export class PurseReader {
 
   async refresh(): Promise<void> {
     const read = ++this.reads;
-    let view: PurseView;
+    let account: WalletAccount | undefined;
     try {
-      view = purseView(await this.api.getWalletAccount());
+      account = await this.api.getWalletAccount();
     } catch (err) {
       if (read !== this.reads) return;
       if (!notCreatedYet(err))
         console.warn("purse: the wallet could not be read", err);
-      view = purseView(undefined);
     }
     if (read !== this.reads) return;
-    this.shelf.setPurse(view);
+    this.shelf.setPurse(purseView(account));
+    this.shelf.setGems?.(gemsView(account));
   }
 
   /** Drops every read in flight: its answer, or its failure, reaches nobody. A later refresh reads afresh. */

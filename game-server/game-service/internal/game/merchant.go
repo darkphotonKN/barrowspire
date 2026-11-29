@@ -11,8 +11,8 @@ import (
 
 /**
 * The wandering merchant (FS-9JV5K §A). On about a third of floors 2+ below
-* the top he stands in a respite room of his own with his wares: health
-* potions, antidotes, Restoring Draughts and, rarely, the Tome of Filth. He is a fixture, not a
+* the top he stands in a respite room of his own with his wares: Greater and
+* Superior health potions, antidotes, Restoring Draughts and, rarely, the Tome of Filth. He is a fixture, not a
 * body: no health, no player or enemy, so nothing targets or hits him, and the
 * ground never counts him (systems.BodyKindOf is BodyNone).
 **/
@@ -54,15 +54,38 @@ func (s *Session) layMerchant(depth int, d *dungeonFloor) {
 	CreateMerchantEntity(s.EntityManager, r.at.x, r.at.y, wares)
 }
 
-// merchantWares are a merchant's bag wares at his spawn: a health potion, an
-// antidote and a Restoring Draught line, each whose template the catalogue
-// holds. FS-9JV5K §A R3; §Change: The Restoring Draught D2.
+// merchantPotionLine is one of the merchant's health potion lines: the heal
+// percent its template is found by, its price and its stock.
+type merchantPotionLine struct {
+	kind    components.WareKind
+	percent int
+	price   int64
+	stock   int
+}
+
+// merchantPotionLines are the health potion lines in stock order, first in
+// the wares. FS-9JV5K §Change: Pouch and potion sizes at the merchant P1-P2.
+var merchantPotionLines = []merchantPotionLine{
+	{components.WareGreaterHealthPotion, MerchantGreaterPotionPercent, MerchantGreaterPotionPrice, MerchantGreaterPotionStock},
+	{components.WareSuperiorHealthPotion, MerchantSuperiorPotionPercent, MerchantSuperiorPotionPrice, MerchantSuperiorPotionStock},
+}
+
+/**
+* merchantWares are a merchant's bag wares at his spawn: the Greater and
+* Superior health potions, an antidote and a Restoring Draught line, each
+* whose template the catalogue holds; a missing one is logged at warn and not
+* sold. FS-9JV5K §A R3; §Change: The Restoring Draught D2; §Change: Pouch and
+* potion sizes at the merchant P1-P2.
+**/
 func (s *Session) merchantWares() []components.Ware {
 	var wares []components.Ware
-	if potion, ok := merchantPotion(s.itemPool.Consumables); ok {
-		wares = append(wares, components.Ware{Kind: components.WareHealthPotion, Price: MerchantPotionPrice, Left: MerchantPotionStock, Item: s.wareItem(potion)})
-	} else {
-		slog.Warn("Merchant sells no health potion: the catalogue has none", "sessionID", s.ID)
+	for _, line := range merchantPotionLines {
+		potion, ok := healthPotionOf(s.itemPool.Consumables, line.percent)
+		if !ok {
+			slog.Warn("Merchant sells no health potion of a size: the catalogue has none", "sessionID", s.ID, "ware", line.kind, "healPercent", line.percent)
+			continue
+		}
+		wares = append(wares, components.Ware{Kind: line.kind, Price: line.price, Left: line.stock, Item: s.wareItem(potion)})
 	}
 	if s.itemPool.Antidote != nil {
 		wares = append(wares, components.Ware{Kind: components.WareAntidote, Price: MerchantAntidotePrice, Left: MerchantAntidoteStock, Item: s.wareItem(*s.itemPool.Antidote)})
@@ -77,25 +100,16 @@ func (s *Session) merchantWares() []components.Ware {
 	return wares
 }
 
-/**
-* merchantPotion is the health potion the merchant sells: the consumable that
-* heals the least and restores no mana, the catalogue's smallest health potion
-* (FS-9JV5K R3's HEALTH_POT_SMALL: templates carry no code, so it is found by
-* its stats). Among equals, the first. False when no consumable heals alone.
-**/
-func merchantPotion(consumables []lootTemplate) (lootTemplate, bool) {
-	var best lootTemplate
-	found := false
+// healthPotionOf is the catalogue's health potion template whose heal percent
+// is percent (FS-P9G8R §Change: Potion sizes S10), not a unique; the first of
+// equals. False when the catalogue has none of that size.
+func healthPotionOf(consumables []lootTemplate, percent int) (lootTemplate, bool) {
 	for _, t := range consumables {
-		heal := t.Config.HealingAmount
-		if heal <= 0 || t.Config.ManaAmount != 0 {
-			continue
-		}
-		if !found || heal < best.Config.HealingAmount {
-			best, found = t, true
+		if !t.Unique && isHealthPotionTemplate(t.Config) && t.Config.HealPercent == percent {
+			return t, true
 		}
 	}
-	return best, found
+	return lootTemplate{}, false
 }
 
 // wareItem is the item a sale of template creates: its base, at the Normal

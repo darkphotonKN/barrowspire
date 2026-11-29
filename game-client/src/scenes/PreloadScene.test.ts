@@ -103,9 +103,9 @@ describe("PreloadScene's boot screen (FS-C4JWH §D R18: unchanged)", () => {
 });
 
 describe("PreloadScene's gameplay effects (FS-AND39 R12)", () => {
-  it("should install the 11 gameplay effects on a Web Audio stage before the main menu starts (FS-AND39 R12)", () => {
+  it("should install the 13 gameplay effects on a Web Audio stage before the main menu starts (FS-AND39 R12)", () => {
     const { art, scene, added } = bootScreen(webAudio());
-    scene.scene.start.mockImplementation(() => expect(added.size).toBe(11));
+    scene.scene.start.mockImplementation(() => expect(added.size).toBe(13));
 
     art.finish();
 

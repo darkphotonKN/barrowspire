@@ -1,17 +1,19 @@
 package game
 
 import (
+	"errors"
+
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
-	"github.com/google/uuid"
 )
 
 /*
 	Container kinds: a chest spawn point holds a chest, or a sack at SackShare,
-	and each placed kind rolls its own odds on its first open through one roll
-	shape: the kind's empty chance, then a count in its range, split by item type
-	as the chest roll splits (FS-1D6BX §Requirements 3–6, D1). Past its roll a
-	sack is a chest in every respect.
+	and each placed kind rolls its own row on its first open through one roll
+	shape, the plunder roll: the row's item count, each item split by type as
+	every container splits (FS-1D6BX §Requirements 3–6, D1; FS-KX24C §A R2–R4).
+	Past its roll a sack is a chest in every respect. A hidden cache names its
+	own kind and rolls its own row, as a sack does (FS-0CQS4 §C R12).
 */
 
 // containerRollFor is the kind's roll; a kind without one rolls as a chest
@@ -24,7 +26,9 @@ func containerRollFor(kind components.ContainerKind) ContainerRoll {
 }
 
 // spawnedContainerKind is what one chest spawn point holds: one draw against
-// SackShare, a sack on a hit, else a chest (FS-1D6BX §Requirements 3).
+// SackShare, a sack on a hit, else a chest (FS-1D6BX §Requirements 3). Fields'
+// clearing points and the floor of buildings draw it; a Spire room that rolled
+// a container holds a sack with no draw (FS-KX24C §D R17).
 func spawnedContainerKind(r lootRand) components.ContainerKind {
 	if r.Float64() < SackShare {
 		return components.ContainerKindSack
@@ -38,9 +42,10 @@ func spawnedContainerKind(r lootRand) components.ContainerKind {
 // chest's odds (FS-1D6BX D2). FS-M8CSE §G R35.
 const containerKindGuardedTreasure components.ContainerKind = "guarded_treasure_chest"
 
-// containerKindBetterChest is what a hidden room's better chest rolls as: a
-// chest's roll a rarity step up. Roll-only, as containerKindGuardedTreasure
-// is: on the wire the chest stays a chest. FS-5FZ4J §F R39.
+// containerKindBetterChest is what a better chest rolls as: the reward chest's
+// row, a rarity step up. A hidden room's, the pilgrims' and a challenge
+// room's chest are all one. Roll-only, as containerKindGuardedTreasure is: on
+// the wire the chest stays a chest. FS-5FZ4J §F R39; FS-KX24C §A R2.
 const containerKindBetterChest components.ContainerKind = "better_chest"
 
 // containerKindOf is the kind the container rolls as: what it names, a chest
@@ -71,19 +76,43 @@ func inGuardedTreasureRoom(container *ecs.Entity) bool {
 }
 
 /**
-* rollContainer is a placed container's roll for the drop given, by its kind:
-* the kind's empty chance hit is an empty list, else the chest roll at the
-* kind's count range. A kind that never rolls empty draws nothing for it, so a
-* chest draws exactly as it always has.
+* rollContainer is a placed Spire container's plunder for the drop given, by
+* its kind's row: its items (rollContainerItems), then its gold and gem on the
+* floor it stands on. FS-KX24C §A R1–R4, R6–R7, R10.
 *
-* Draws, in order: the empty roll, from r, when the kind can roll empty. r must
-* be set for any kind that can roll empty (a sack): a Session built as a literal
-* has no chestRand, and a sack roll on it would panic.
+* Draws, in order, from r: rollContainerItems', then rollCurrency's. r must be
+* set: a Session built as a literal has no chestRand, and a roll on it would
+* panic.
 **/
-func (s *Session) rollContainer(r lootRand, kind components.ContainerKind, drop lootDrop) ([]uuid.UUID, error) {
-	roll := containerRollFor(kind)
-	if roll.EmptyChance > 0 && r.Float64() < roll.EmptyChance {
-		return []uuid.UUID{}, nil
+func (s *Session) rollContainer(r lootRand, kind components.ContainerKind, drop lootDrop) (Plunder, error) {
+	plunder, err := s.rollContainerItems(r, kind, drop)
+	if err != nil {
+		return Plunder{}, err
 	}
-	return s.generateItemsAt(drop, roll.MinItems, roll.MaxItems)
+	// its gold amount takes the party bonus, counted at the open; its item
+	// count, potion and gem chances never do (FS-KX24C §C R14)
+	plunder.Gold, plunder.Gem = rollCurrency(r, containerRollFor(kind).Currency,
+		floorDepth(s.EntityManager.GetAllEntities()), s.partyBonus())
+	return plunder, nil
+}
+
+/**
+* rollContainerItems is a container's plunder without its currency, a field's
+* whole roll: the item count from the kind's row's weights, then each item
+* split by type and rolled for the drop a rarity step up by the row's steps,
+* then the row's potion bucket, which no step reaches. FS-KX24C §A R3, R5,
+* §F R22.
+*
+* Draws, in order, from r: the item count, when the row has more than one
+* outcome, then each item's type draw, then rollPotionBucket's.
+**/
+func (s *Session) rollContainerItems(r lootRand, kind components.ContainerKind, drop lootDrop) (Plunder, error) {
+	roll := containerRollFor(kind)
+	n := pickItemCount(r, roll.ItemCounts)
+	if n > 0 && s.itemPool.count() <= 0 {
+		return Plunder{}, errors.New("item pool was empty")
+	}
+	drop.RaritySteps += roll.RaritySteps
+	items := s.rollItemsBucket(r, n, roll.TypeSplit, drop)
+	return Plunder{Items: append(items, s.rollPotionBucket(r, roll.PotionChance)...)}, nil
 }
