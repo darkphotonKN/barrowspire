@@ -5,7 +5,7 @@ import type { Gender } from "@/data/classDefaults";
 import { useGameStore } from "@/stores/gameStore";
 import { apiClient } from "@/utils/api";
 import { creationRefusal } from "@/characters/entry";
-import { preloadArt, registerArt } from "@/render/art/phaser";
+import { onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
 import { ensurePointerLook } from "@/render/cursors";
 import type { ArtLibrary } from "@/render/art/library";
 import { MENU_FACING, MenuFigure } from "@/render/art/menuFigure";
@@ -138,7 +138,8 @@ export class CharacterCreationScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // the class figures: resident art only (FS-C4JWH §A R4)
+    // the class figures: resident art only (FS-C4JWH §A R4); the draft it shows starts at its race's
+    // defaults, whose heads are resident, and a hairstyle picked later is fetched on demand (FS-4X983 R28)
     preloadArt(this, SCENE_ART.CharacterCreationScene, {
       bar: () => drawTorchBar(this),
     });
@@ -258,6 +259,7 @@ export class CharacterCreationScene extends Phaser.Scene {
     if (!this.art) return;
     this.previewFigure = new MenuFigure(this, this.art, centerX, feetY, this.draft.className, {
       scale: PREVIEW_SCALE,
+      fetch: onDemandArt(this, this.art),
     });
   }
 

@@ -3,13 +3,18 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MONSTER_LOOKS, PLAYER_REFERENCE_SHEET, monsterLook } from "@/render/creatures/monsters";
 import { palette } from "@/utils/canvasPalette";
-import { characterSheet } from "./animationSelect";
+import { characterSheet, classStem, figureLayers, type FigureWho } from "./animationSelect";
+import { ArtLibrary } from "./library";
+import { RACE_APPEARANCE, RACE_IDS } from "@/data/raceAppearance";
+import { SPECIALIZATIONS } from "@/data/specializations";
 import { DEFAULT_RESIDENT_SHEET, FUNCTION_NPC_SHEETS, folkLook } from "./hubFolk";
 import { RESIDENT_ART_PAGES, shippedManifest } from "./artLoader.standin";
 import { sheetAtlases, type ArtManifest } from "./manifest";
 import {
   ENCOUNTER_ART,
+  FIGURE_GROUPS,
   FLOOR_SCOPED_GROUPS,
+  HEAD_ART,
   NPC_ART,
   ON_DEMAND_ART,
   RESIDENT_ART,
@@ -20,6 +25,7 @@ import {
   atlasGroup,
   encounterLook,
   fieldArt,
+  figureGroups,
   npcArtFor,
   onDemandFor,
   poolGroups,
@@ -65,7 +71,7 @@ describe("the scene art table (FS-C4JWH §A)", () => {
 
   it("should take the scene-scoped groups from the table, and only those (R2)", () => {
     expect(sorted(SCENE_SCOPED_GROUPS)).toEqual(
-      sorted(["blood_demon", "boss", "creatures", "encounter", "fodder", "folk", "merchant", "wildlife", ...VARIANT_GROUPS, ...SPEC_LOOK_GROUPS]),
+      sorted(["blood_demon", "boss", "creatures", "encounter", "fodder", "folk", "merchant", "wildlife", ...VARIANT_GROUPS, ...SPEC_LOOK_GROUPS, ...HEAD_ART.map((row) => row.group)]),
     );
   });
 
@@ -84,21 +90,21 @@ describe("the scene art table (FS-C4JWH §A)", () => {
     expect(fieldArt("toString")).toEqual(["wildlife"]);
   });
 
-  // a spec look not yet baked is skipped, not an error (FS-1J1CB R26)
+  // a spec look or a head group not yet baked is skipped, not an error (FS-1J1CB R26, FS-4X983 R26)
   it("should name only groups the shipped manifest has, every variant group among them (FS-C8VM7 §H)", () => {
     const groups = bakedGroups(manifest);
     for (const group of SCENE_SCOPED_GROUPS)
-      if (!SPEC_LOOK_GROUPS.includes(group)) expect(groups, group).toContain(group);
+      if (!FIGURE_GROUPS.has(group)) expect(groups, group).toContain(group);
     for (const group of VARIANT_GROUPS) expect(groups, group).toContain(group);
   });
 });
 
 describe("a scene's atlas pages (FS-C4JWH §A R3, §B R6–R7)", () => {
   // the archer's hound (FS-X2CMM R47) is a group no table names, so resident (§A R3)
-  // and the mercenary's and the wizard's layered figures on their groups' later pages (FS-4X983
-  // R24, R25), and their head groups (R26) until the head-layer loading names them (I-4X983-10)
-  it("should hold the 35 resident pages and no scene-scoped one at boot", () => {
-    expect(RESIDENT_ART_PAGES).toHaveLength(35);
+  // and the mercenary's and the wizard's layered figures on their groups' later pages, their
+  // default heads with them (FS-4X983 R24, R25); their other hairstyles are on demand (R26)
+  it("should hold the 27 resident pages and no scene-scoped one at boot", () => {
+    expect(RESIDENT_ART_PAGES).toHaveLength(27);
     expect(sorted(sceneAtlases(manifest, RESIDENT_ART))).toEqual([...RESIDENT_ART_PAGES]);
   });
 
@@ -595,20 +601,42 @@ describe("the spec looks' groups (FS-1J1CB §C)", () => {
     return m;
   };
 
-  it("should hold one row per look: its group, the class and spec that fetch it, the base as stand-in (R26)", () => {
+  it("should hold one row per look: its group, the class and spec that fetch it, both genders' bodies, and as stand-in the base body and the race's default head (FS-4X983 R25)", () => {
     expect(SPEC_LOOK_ART).toHaveLength(8);
     expect(SPEC_LOOK_ART.map((row) => row.group)).toEqual(SPEC_LOOK_GROUPS);
     expect(SPEC_LOOK_ART.find((row) => row.group === "knight_berserker")).toEqual({
       group: "knight_berserker",
       playerClass: "warrior",
       specialization: "berserker",
-      sheet: "char_knight_berserker",
-      standIn: "char_knight_base",
+      bodies: { male: "char_knight_berserker_m", female: "char_knight_berserker_f" },
+      standIn: {
+        // the male knight's helm hides the hair: one head per race (R4)
+        male: {
+          body: "char_knight_base_m",
+          heads: { human: "head_knight_base_m_human", orc: "head_knight_base_m_orc", dusk_elf: "head_knight_base_m_dusk_elf", erfanthan: "head_knight_base_m_erfanthan" },
+        },
+        female: {
+          body: "char_knight_base_f",
+          heads: {
+            human: "head_knight_base_f_human_long",
+            orc: "head_knight_base_f_orc_dreads",
+            dusk_elf: "head_knight_base_f_dusk_elf_long_straight",
+            erfanthan: "head_knight_base_f_erfanthan_bone_beads",
+          },
+        },
+      },
     });
-    for (const row of SPEC_LOOK_ART) {
-      expect(characterSheet(row.playerClass, row.specialization, () => true)).toBe(row.sheet);
-      expect(row.standIn).toBe(characterSheet(row.playerClass));
-    }
+    // what the resolver draws for a body of the look before its group is in, in its race's default looks
+    for (const row of SPEC_LOOK_ART)
+      for (const gender of ["male", "female"] as const)
+        for (const race of RACE_IDS) {
+          const look = `_${classStem(row.playerClass)}_${row.specialization}`;
+          const notIn = (sheet: string) => !sheet.endsWith(look) && !sheet.includes(`${look}_`);
+          const who = { class: row.playerClass, specialization: row.specialization, race, gender, appearance: RACE_APPEARANCE[race].defaults[gender] };
+          const { body, head } = figureLayers(who, notIn);
+          expect(row.standIn[gender]).toMatchObject({ body, heads: { [race]: head } });
+          expect(figureLayers(who, () => true).body).toBe(row.bodies[gender]);
+        }
   });
 
   it("should find a class's look by its spec, and none for a spec of another class or an unknown one", () => {
@@ -629,7 +657,10 @@ describe("the spec looks' groups (FS-1J1CB §C)", () => {
   });
 
   it("should hold every look's stand-in on a resident group, whether or not its sheet is baked (R26)", () => {
-    expect(outsideScene(manifest, RESIDENT_ART, SPEC_LOOK_ART.map((row) => row.standIn))).toEqual([]);
+    const standIns = SPEC_LOOK_ART.flatMap((row) => Object.values(row.standIn).flatMap(({ body, heads }) => [body, ...Object.values(heads)]));
+    const baked = standIns.filter((sheet): sheet is string => sheet !== undefined && manifest.sheets[sheet] !== undefined);
+    expect(baked).toEqual(expect.arrayContaining(["char_mercenary_base_m", "head_mercenary_base_m_human_tied", "char_wizard_base_f"]));
+    expect(outsideScene(manifest, RESIDENT_ART, baked)).toEqual([]);
   });
 
   it("should leave the boot download and every scene's pages unchanged by a baked look's two pages (R18)", () => {
@@ -658,4 +689,127 @@ describe("the spec looks' groups (FS-1J1CB §C)", () => {
       SCENE_ART.BarrowspireScene,
     ];
   }
+});
+
+describe("the head groups (FS-4X983 §E R26-R30)", () => {
+  const CLASSES = ["warrior", "mage", "archer", "mercenary"] as const;
+  const specsOf = (playerClass: string) =>
+    Object.entries(SPECIALIZATIONS).filter(([, spec]) => spec.class === playerClass).map(([id]) => id);
+  /** Every figure the resolver can be asked for: each class look, gender, race and hairstyle. */
+  const everyFigure: FigureWho[] = CLASSES.flatMap((playerClass) =>
+    [undefined, ...specsOf(playerClass)].flatMap((specialization) =>
+      (["male", "female"] as const).flatMap((gender) =>
+        RACE_IDS.flatMap((race) =>
+          RACE_APPEARANCE[race].hairstyles.map((_, hairstyle) => ({ class: playerClass, specialization, gender, race, appearance: { hairstyle } })),
+        ),
+      ),
+    ),
+  );
+  const listed = (m: ArtManifest) => new ArtLibrary(m, { warn: () => {} });
+  const groupsOf = (m: ArtManifest, sheet: string) => sheetAtlases(m.sheets[sheet]).map(atlasGroup);
+
+  /**
+   * The shipped manifest with a Sellsword whose heads are the mercenary's (I-4X983-6's shared
+   * heads): his body on his own group, and a head layer for each race and hairstyle named for his
+   * look but naming the mercenary's body as its owner and sitting on the mercenary's pages.
+   */
+  const withSharedHeads = () => {
+    const m = structuredClone(manifest);
+    m.atlases["mercenary_sellsword-0"] = { ...manifest.atlases["mercenary-2"], image: "mercenary_sellsword-0.png" };
+    const body = structuredClone(manifest.sheets.char_mercenary_base_m);
+    body.atlas = "mercenary_sellsword-0";
+    for (const anim of Object.values(body.animations)) delete anim.atlas;
+    m.sheets.char_mercenary_sellsword_m = body;
+    for (const name of Object.keys(manifest.sheets).filter((n) => n.startsWith("head_mercenary_base_m_")))
+      m.sheets[name.replace("_base_", "_sellsword_")] = structuredClone(manifest.sheets[name]);
+    return m;
+  };
+
+  it("should name one group per class look × gender × race, and none for the gear looks (R26, R4)", () => {
+    // 12 looks × 2 genders, less the 7 gear pairs, × 4 races
+    expect(HEAD_ART).toHaveLength((24 - 7) * 4);
+    const names = HEAD_ART.map((row) => row.group);
+    expect(names).toContain("head_mercenary_base_m_orc");
+    expect(names).toContain("head_knight_base_f_dusk_elf"); // the female knight is bareheaded (D2)
+    expect(names).toContain("head_archer_hunter_m_human");
+    for (const gear of ["head_knight_base_m_human", "head_knight_guardian_f_orc", "head_archer_base_f_human", "head_archer_shadow_ranger_m_orc"])
+      expect(names).not.toContain(gear);
+    expect(HEAD_ART.find((row) => row.group === "head_wizard_base_f_erfanthan")).toEqual({
+      group: "head_wizard_base_f_erfanthan",
+      look: "wizard_base_f",
+      race: "erfanthan",
+    });
+  });
+
+  it("should count each scene-scoped and on demand: in no scene's set, out of boot's download (R26)", () => {
+    const preloaded = [SCENE_ART.MainMenuScene, SCENE_ART.CharacterCreationScene, SCENE_ART.HubScene, ...Object.values(SCENE_ART.FieldScene), SCENE_ART.BarrowspireScene].flat() as string[];
+    for (const { group } of HEAD_ART) {
+      expect(SCENE_SCOPED_GROUPS.has(group)).toBe(true);
+      expect(FIGURE_GROUPS.has(group)).toBe(true);
+      expect(preloaded).not.toContain(group);
+    }
+    expect(sceneAtlases(manifest, RESIDENT_ART).filter((atlas) => atlas.startsWith("head_"))).toEqual([]);
+  });
+
+  it("should name every head group the bake has, so none is resident by omission", () => {
+    const names = new Set(HEAD_ART.map((row) => row.group));
+    const baked = [...bakedGroups(manifest)].filter((group) => group.startsWith("head_"));
+    expect(baked.length).toBeGreaterThan(0);
+    expect(baked.filter((group) => !names.has(group))).toEqual([]);
+  });
+
+  it("should find a figure's groups on its sheets' pages: a non-default head's group, none for a default head", () => {
+    const art = listed(manifest);
+    expect(figureGroups(art, { class: "mercenary", race: "orc", gender: "male", appearance: { hairstyle: 1 } })).toEqual(["head_mercenary_base_m_orc"]);
+    expect(figureGroups(art, { class: "mercenary", race: "orc", gender: "male", appearance: { hairstyle: 0 } })).toEqual([]);
+    expect(figureGroups(art, { class: "mage", race: "dusk_elf", appearance: { hairstyle: 2 } })).toEqual(["head_wizard_base_f_dusk_elf"]);
+    // no layered bake of the look yet: its whole figure, resident
+    expect(figureGroups(art, { class: "warrior", race: "orc", appearance: { hairstyle: 2 } })).toEqual([]);
+  });
+
+  it("should take a shared head's group from the manifest: its owner's, never one named for the look (R26)", () => {
+    const art = listed(withSharedHeads());
+    const sellsword = { class: "mercenary", specialization: "sellsword", race: "human", gender: "male", appearance: { hairstyle: 0 } };
+    expect(figureLayers(sellsword, (s) => art.lists(s)).head).toBe("head_mercenary_sellsword_m_human_cropped");
+    expect(figureGroups(art, sellsword)).toEqual(["mercenary_sellsword", "head_mercenary_base_m_human"]);
+  });
+
+  /**
+   * The coverage check (R30): every head the resolver can name sits on groups a scene can load (a
+   * resident one or a figure's on-demand one), and until its head group is in, the figure's stand-in
+   * head is drawn from what its body's groups and the resident art hold: never the placeholder.
+   */
+  function uncovered(m: ArtManifest): string[] {
+    const art = listed(m);
+    const scoped = (group: string) => SCENE_SCOPED_GROUPS.has(group);
+    const problems: string[] = [];
+    for (const who of everyFigure) {
+      const full = figureLayers(who, (s) => art.lists(s));
+      if (!full.head) continue;
+      const at = `${JSON.stringify(who)} ${full.head}`;
+      for (const group of groupsOf(m, full.head))
+        if (scoped(group) && !FIGURE_GROUPS.has(group)) problems.push(`${at}: on ${group}, which no scene loads`);
+      const bodyGroups = new Set(groupsOf(m, full.body));
+      const inBeforeHeads = (s: string) => art.lists(s) && groupsOf(m, s).every((g) => !HEAD_ART.some((row) => row.group === g));
+      const standIn = figureLayers(who, inBeforeHeads);
+      // the race's own default head, never Human's in its place (R27)
+      if (standIn.body !== full.body || !standIn.head || standIn.headRace !== full.headRace) problems.push(`${at}: no stand-in head of its race`);
+      else
+        for (const group of groupsOf(m, standIn.head))
+          if (scoped(group) && !bodyGroups.has(group)) problems.push(`${at}: stand-in ${standIn.head} on ${group}, not its body's`);
+    }
+    return problems;
+  }
+
+  it("should cover every head the resolver can name, on the shipped manifest and one with shared heads (R30)", () => {
+    expect(uncovered(manifest)).toEqual([]);
+    expect(uncovered(withSharedHeads())).toEqual([]);
+  });
+
+  it("should report a default head moved onto its head group: the figure would have no stand-in", () => {
+    const moved = structuredClone(manifest);
+    moved.sheets.head_mercenary_base_m_orc_scalp_lock.atlas = "head_mercenary_base_m_orc-0";
+    for (const anim of Object.values(moved.sheets.head_mercenary_base_m_orc_scalp_lock.animations)) delete anim.atlas;
+    expect(uncovered(moved).some((p) => p.includes("no stand-in head of its race"))).toBe(true);
+  });
 });

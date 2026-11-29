@@ -15,7 +15,7 @@ import {
   type Facing8,
   type Point,
 } from "@/render/iso";
-import { addHeadSprite, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
+import { addHeadSprite, cachedArt, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
 import { fieldArt, type SceneGroups } from "@/render/art/sceneArt";
 import { SpecLooks, containedBodies, withOwnLook } from "@/render/art/specLooks";
 import { Auras } from "@/render/effects/aura";
@@ -289,7 +289,7 @@ export class FieldScene extends Phaser.Scene {
 
   preload(): void {
     // the player's own spec look with the field's art, from the character read (FS-1J1CB R20)
-    this.artGroups = withOwnLook(fieldArt(this.field), useGameStore.getState().getActiveCharacter());
+    this.artGroups = withOwnLook(fieldArt(this.field), useGameStore.getState().getActiveCharacter(), cachedArt(this));
     preloadArt(this, this.artGroups, {
       bar: () => drawTorchBar(this),
       fadeIn: true,

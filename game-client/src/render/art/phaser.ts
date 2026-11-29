@@ -73,6 +73,8 @@ export interface ArtScene {
     exists(key: string): boolean;
     create(config: Phaser.Types.Animations.Animation): unknown;
   };
+  /** The game's events, where {@link ART_LANDED} is told; absent on a stage that draws alone. */
+  game?: { events: { emit(event: string, ...args: unknown[]): unknown } };
   add: {
     graphics(): {
       fillStyle(color: number, alpha?: number): unknown;
@@ -369,7 +371,59 @@ export function registerArt(
       );
   }
   registerFrames(scene, result.manifest, loaded);
+  scene.game?.events.emit(ART_LANDED);
   return new ArtLibrary(result.manifest, logger, loaded);
+}
+
+/**
+ * Told on the game's events when pages became drawable: a scene's art registered (`registerArt`), or
+ * an on-demand group landed, with its name (`onDemandArt`). The UI scene's party busts re-cut on it,
+ * where a member's head has come in (FS-4X983 R33).
+ */
+export const ART_LANDED = "art:landed";
+
+/**
+ * The art as the game's textures hold it at the moment of asking, whichever scene loaded them: a
+ * sheet is served while every page it sits on is a texture with its frames registered, and not once
+ * one has been evicted. For the UI scene's party busts (FS-4X983 R33), which hold no frame past the
+ * cut (`figureBust`), so nothing outside a running scene keeps a scene-scoped page (ADR-0059
+ * Decision 5). Read from the cached manifest, an empty library before it has loaded.
+ */
+export function liveArt(scene: Pick<ArtScene, "cache" | "textures">, logger: ArtLogger = console): Pick<ArtLibrary, "has" | "resolve"> {
+  let library: ArtLibrary | undefined;
+  const now = (sheet: string): ArtLibrary => {
+    if (!library) {
+      const result = validateManifest(scene.cache.json.get(MANIFEST_KEY));
+      if (!result.ok) return ArtLibrary.empty(logger);
+      library = new ArtLibrary(result.manifest, logger, new Set());
+    }
+    const pages = library.pages(sheet);
+    library.admit(pages);
+    // its frames are registered with the whole sheet's, so its first one answers for them all
+    const first = library.resolve(sheet);
+    const drawable =
+      pages.length > 0 &&
+      pages.every((page) => scene.textures.exists(atlasTextureKey(page))) &&
+      !first.placeholder &&
+      scene.textures.get(first.texture).has(String(first.frame));
+    if (!drawable) library.forget(pages);
+    return library;
+  };
+  return {
+    has: (sheet) => now(sheet).has(sheet),
+    resolve: (sheet, query) => now(sheet).resolve(sheet, query),
+  };
+}
+
+/**
+ * The manifest as far as a scene's preload can read it: which sheets it lists and the pages they sit
+ * on, from the cache a scene before it filled; an empty library before the manifest has loaded (a
+ * refresh landing mid-boot). For a preload set that depends on the bake: a character's head groups
+ * (FS-4X983 R28).
+ */
+export function cachedArt(scene: { cache: { json: { get(key: string): unknown } } }): ArtLibrary {
+  const result = validateManifest(scene.cache.json.get(MANIFEST_KEY));
+  return result.ok ? new ArtLibrary(result.manifest, console) : ArtLibrary.empty(console);
 }
 
 /**
@@ -462,6 +516,7 @@ export function onDemandArt(
       registerFrames(scene, manifest, new Set(pages));
       art.admit(pages);
       entry.state = "held";
+      scene.game?.events.emit(ART_LANDED, group);
       entry.landed();
     };
 

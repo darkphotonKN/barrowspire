@@ -16,8 +16,10 @@
  * animation of a scene-scoped group (ADR-0059 Decision 5). Reviewed 2026-11-06: the module-level
  * state that touches art keeps no such thing. `bustPortrait.ts`'s `figureCache` keeps numbers read
  * from a frame (bounds, a centre), true again for the same PNG re-loaded; cursors (`cursors.ts`)
- * are data-URL copies; item icons are read by the DOM; party busts, rivals and the menu figure
- * draw class sheets, which are resident.
+ * are data-URL copies; item icons are read by the DOM; rivals draw class sheets and default heads,
+ * which are resident; a party bust reads a world's head page only while it cuts, into a texture of
+ * its own (`liveArt`, `figureBust`, FS-4X983 R33), so it holds no frame of one; and a menu figure's
+ * head group is its own running scene's (FS-4X983 R28, R29).
  */
 
 import { animationName, atlasTextureKey, maskTextureKey } from "./library";

@@ -17,14 +17,14 @@ import * as Phaser from "phaser";
 import { CANVAS_FONT, mix, palette, rgba, toCss } from "@/utils/canvasPalette";
 import type { ClassKey } from "@/data/classLore";
 import { classLevelLine } from "@/data/specializations";
-import { preloadArt, registerArt } from "@/render/art/phaser";
+import { cachedArt, onDemandArt, preloadArt, registerArt, type OnDemandArt } from "@/render/art/phaser";
 import { ensurePointerLook } from "@/render/cursors";
 import { browserSfxStore } from "@/audio/sfxSetting";
 import { NO_WINDOWS, UiSounds, sceneUiSoundStage } from "@/audio/uiSounds";
 import { confirmDeletion } from "./deleteConfirm";
 import type { ArtLibrary } from "@/render/art/library";
-import { MenuFigure, type MenuChoices } from "@/render/art/menuFigure";
-import { SCENE_ART } from "@/render/art/sceneArt";
+import { MenuFigure, withShownHeads, type MenuChoices } from "@/render/art/menuFigure";
+import { SCENE_ART, type SceneGroups } from "@/render/art/sceneArt";
 import { drawTorchBar } from "@/ui/torchBar";
 import {
   buttonTextColor,
@@ -111,6 +111,10 @@ export class MainMenuScene extends Phaser.Scene {
   /** What the primary button does now, by the socket's status (FS-R6EYZ R15). */
   private press: MenuPress = null;
   private art?: ArtLibrary;
+  /** This visit's preload set: the class figures and the head groups of the characters it shows. */
+  private artGroups: SceneGroups = SCENE_ART.MainMenuScene;
+  /** Brings in a head a figure shows that the preload did not (FS-4X983 R26). */
+  private heads?: OnDemandArt;
   private centerFigure?: MenuFigure;
   private centerFigureLook?: string;
   private refusalText?: Phaser.GameObjects.Text;
@@ -167,8 +171,10 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // the class figures: resident art only (FS-C4JWH §A R4)
-    preloadArt(this, SCENE_ART.MainMenuScene, { bar: () => drawTorchBar(this) });
+    // the class figures: resident art (FS-C4JWH §A R4), and the heads of the characters already
+    // read (FS-4X983 R28); one read afterwards fetches its heads on demand
+    this.artGroups = withShownHeads(SCENE_ART.MainMenuScene, useGameStore.getState().characters, cachedArt(this));
+    preloadArt(this, this.artGroups, { bar: () => drawTorchBar(this) });
   }
 
   create(): void {
@@ -178,7 +184,8 @@ export class MainMenuScene extends Phaser.Scene {
     // laid out on the 1080-wide stage, centred in whatever width the view has (FS-ZAJMH R11)
     centreStage(this.cameras.main);
     sharpenText(this);
-    this.art = registerArt(this, SCENE_ART.MainMenuScene);
+    this.art = registerArt(this, this.artGroups);
+    this.heads = onDemandArt(this, this.art);
     // the bone hand, pressed under a held left button, as in the worlds: the pointer is the game's
     // on the Bone & Soot menus too (FS-KYPQ9 § Change: The pressed hand, and the hand on the menus, P7)
     ensurePointerLook(this, this.art)?.base("hand");
@@ -477,7 +484,7 @@ export class MainMenuScene extends Phaser.Scene {
       const cls = (char.className || "warrior").toLowerCase();
       // the character's own layered figure, in its race, gender and appearance (FS-4X983 R31, R32)
       const avatar = this.art
-        ? new MenuFigure(this, this.art, panelX + 36, y + 6, cls, { portrait: PORTRAIT, figure: menuChoices(char) })
+        ? new MenuFigure(this, this.art, panelX + 36, y + 6, cls, { portrait: PORTRAIT, figure: menuChoices(char), fetch: this.heads })
         : undefined;
 
       const glow = addTorchPool(this, panelX + 36, y + cardH / 2 + 4, 76, 64, 0.55);
@@ -722,6 +729,7 @@ export class MainMenuScene extends Phaser.Scene {
         this.centerFigure = new MenuFigure(this, this.art, centerX, feetY, cls, {
           scale: HERO_SCALE,
           figure: menuChoices(activeChar),
+          fetch: this.heads,
         });
         this.centerFigure.container.setDepth(14);
       } else if (this.centerFigure && this.centerFigureLook !== look) {

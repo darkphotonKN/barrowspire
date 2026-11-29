@@ -62,6 +62,9 @@ export const atlasTextureKey = (atlas: string) => `art:${atlas}`;
  */
 export const maskTextureKey = (atlas: string) => `mask:${atlas}`;
 
+/** The mask twin's texture key of a colour page's texture key: `art:<atlas>` → `mask:<atlas>`. */
+export const maskOfTexture = (texture: string) => maskTextureKey(texture.replace(/^art:/, ""));
+
 export const frameName = (
   sheet: string,
   animation: string,
@@ -110,6 +113,16 @@ export class ArtLibrary {
    */
   lists(name: string): boolean {
     return this.manifest !== null && Object.hasOwn(this.manifest.sheets, name);
+  }
+
+  /**
+   * Every atlas page the manifest puts the sheet on, loaded in this scene or not; none for a sheet
+   * it does not list. Where a sheet's art is, read from the bake rather than from its name: a head
+   * shared with another look sits on its owner's pages (FS-4X983 R26).
+   */
+  pages(name: string): readonly string[] {
+    const sheet = this.manifest?.sheets[name];
+    return sheet ? sheetAtlases(sheet) : [];
   }
 
   /** The sheet, if it exists and every atlas page it sits on loaded. */

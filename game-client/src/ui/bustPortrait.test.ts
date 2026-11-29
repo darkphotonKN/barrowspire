@@ -67,19 +67,23 @@ describe("a figure's bust, cut from its layers into its own texture", () => {
     const head = { realWidth: 40, realHeight: 60, cutX: 300, cutY: 20, cutWidth: 12, cutHeight: 10, x: 14, y: 4, source: { image: "head-page" } };
     const owned = new Map<string, { realWidth: number; realHeight: number; cutX: number; cutY: number; cutWidth: number; cutHeight: number; x: number; y: number; source: { image: unknown } }>();
     const images: string[] = [];
+    /** A world's scene-scoped head pages, while it holds them. */
+    const pages = new Set(["art:head_mercenary_base_m_human-0"]);
     const chain: Record<string, unknown> = new Proxy({}, { get: () => () => chain });
     const scene = {
       add: { image: vi.fn((_x: number, _y: number, texture: string) => (images.push(texture), chain)) },
       textures: {
         getFrame: (texture: string, frame: string) =>
-          owned.get(texture) ?? (texture === "art:mercenary-1" ? (frame.startsWith("head_") ? head : body) : null),
+          owned.get(texture) ??
+          (texture === "art:mercenary-1" ? (frame.startsWith("head_") ? head : body) : null) ??
+          (pages.has(texture) ? head : null),
         addCanvas: vi.fn((key: string, canvas: { width: number; height: number }) => {
           owned.set(key, { realWidth: canvas.width, realHeight: canvas.height, cutX: 0, cutY: 0, cutWidth: canvas.width, cutHeight: canvas.height, x: 0, y: 0, source: { image: canvas } });
         }),
         remove: vi.fn((key: string) => owned.delete(key)),
       },
     };
-    return { scene: scene as unknown as BustStage, owned, images };
+    return { scene: scene as unknown as BustStage, owned, images, pages };
   }
   const layers = [
     { texture: "art:mercenary-1", frame: "char_mercenary_base_m/idle/1/0" },
@@ -97,6 +101,16 @@ describe("a figure's bust, cut from its layers into its own texture", () => {
       ["head-page", 300, 20, 12, 10, 14, 4, 12, 10],
     ]);
     // the medallion's image is the bust's texture, never an atlas page
+    expect(images).toEqual([bust!.texture]);
+  });
+
+  // ADR-0059 Decision 5: the UI scene outlives the world whose head group a bust was cut from
+  it("should keep its own texture, and draw from it alone, once the head page it was cut from is evicted (FS-4X983 R33)", async () => {
+    const { figureBust } = await import("./bustPortrait");
+    const { scene, owned, images, pages } = figureStage();
+    const bust = figureBust(scene, [layers[0], { texture: "art:head_mercenary_base_m_human-0", frame: "head_mercenary_base_m_human_long/idle/1/0" }], 0, 0, 20);
+    pages.clear();
+    expect([...owned.keys()]).toEqual([bust!.texture]);
     expect(images).toEqual([bust!.texture]);
   });
 

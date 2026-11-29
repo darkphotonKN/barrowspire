@@ -11,7 +11,7 @@
 import type Phaser from "phaser";
 import { palette } from "@/utils/canvasPalette";
 import { maskInView } from "@/render/viewport/mask";
-import { maskTextureKey } from "@/render/art/library";
+import { maskOfTexture } from "@/render/art/library";
 import { recolourPixels, type LayerRecolour } from "@/render/art/recolour";
 import { bustCrop, bustSize, type Bounds } from "./bust";
 
@@ -226,7 +226,7 @@ function recolouredCut(
   layer: Portrait,
   f: Phaser.Textures.Frame,
 ): HTMLCanvasElement | undefined {
-  const maskKey = maskTextureKey(layer.texture.replace(/^art:/, ""));
+  const maskKey = maskOfTexture(layer.texture);
   const mask = layer.recolour && textures.exists(maskKey) ? textures.get(maskKey).source[0]?.image : undefined;
   if (!layer.recolour || !mask) return undefined;
   const [w, h] = [f.cutWidth, f.cutHeight];

@@ -51,7 +51,7 @@ import {
   type Facing8,
   type Point,
 } from "@/render/iso";
-import { addHeadSprite, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
+import { addHeadSprite, cachedArt, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
 import { SCENE_ART, type SceneGroups } from "@/render/art/sceneArt";
 import { placeOnJump } from "@/render/jump";
 import { SpecLooks, containedBodies, withOwnLook } from "@/render/art/specLooks";
@@ -843,7 +843,7 @@ export class HubScene extends Phaser.Scene {
   preload(): void {
     // baked world and prop art (FS-2325V §B.6), and the townsfolk (FS-C4JWH §A R4); the player's
     // own spec look with them, from the character read, by the town itself (FS-1J1CB R20)
-    this.artGroups = withOwnLook(SCENE_ART.HubScene, useGameStore.getState().getActiveCharacter());
+    this.artGroups = withOwnLook(SCENE_ART.HubScene, useGameStore.getState().getActiveCharacter(), cachedArt(this));
     preloadArt(this, this.artGroups, {
       bar: () => drawTorchBar(this),
       fadeIn: true,

@@ -188,6 +188,8 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
   /** The sheets the art has in: every one asked for, unless a test names them. */
   const baked = { sheets: undefined as Set<string> | undefined };
   const state = { world };
+  /** Who is told when pages land in a world (`ART_LANDED`). */
+  const landing = new Set<() => void>();
   const deps: PartyFramesDeps = {
     store,
     selfId: () => ME,
@@ -209,6 +211,10 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
       return undefined;
     }),
     travel: vi.fn(),
+    landed: (heard) => {
+      landing.add(heard);
+      return () => void landing.delete(heard);
+    },
   };
   const frames = new PartyFrames(scene.scene, deps);
   /**
@@ -229,6 +235,9 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
     tracks,
     said,
     deps,
+    /** Pages land in the world scene. */
+    land: () => [...landing].forEach((heard) => heard()),
+    landing,
   };
 }
 
@@ -286,6 +295,35 @@ describe("PartyFrames", () => {
       ],
       [{ texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" }],
     ]);
+  });
+
+  // FS-4X983 R33: a member's own hairstyle is on a head group only a world fetches
+  it("cuts a member's bust in the race's default head until their head group lands in the world, then re-cuts it in their own", () => {
+    const { store, busts, baked, land } = setup();
+    baked.sheets = new Set(["char_mercenary_base_m", "head_mercenary_base_m_human_tied"]);
+    const long = { race: "human", gender: "male", appearance: { hairstyle: 2, hair_colour: 2, skin_shade: 1 } };
+    store.getState().apply(update([{ ...member(ME, "Me", "mercenary"), ...long }]));
+    expect(busts.map((layers) => layers.map((l) => l.frame))).toEqual([
+      ["char_mercenary_base_m/idle/1/0", "head_mercenary_base_m_human_tied/idle/1/0"],
+    ]);
+
+    // another group landing changes no bust: none is cut again
+    land();
+    expect(busts).toHaveLength(1);
+
+    baked.sheets.add("head_mercenary_base_m_human_long");
+    land();
+    expect(busts.map((layers) => layers.map((l) => l.frame))).toEqual([
+      ["char_mercenary_base_m/idle/1/0", "head_mercenary_base_m_human_tied/idle/1/0"],
+      ["char_mercenary_base_m/idle/1/0", "head_mercenary_base_m_human_long/idle/1/0"],
+    ]);
+  });
+
+  it("stops hearing of landings once destroyed", () => {
+    const { frames, landing } = setup();
+    expect(landing.size).toBe(1);
+    frames.destroy();
+    expect(landing.size).toBe(0);
   });
 
   it("draws the player's own health and resource in the hub, from their own state", () => {

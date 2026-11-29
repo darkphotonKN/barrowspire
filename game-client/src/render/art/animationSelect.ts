@@ -211,7 +211,7 @@ const counts = (race: RaceId): Appearance => {
  * The class looks whose head gear hides the hair (FS-4X983 R4), `<stem>_<look>_<m|f>`: their head
  * layers are one per race × gender, named without the hairstyle (R11).
  */
-const GEAR_LOOKS: ReadonlySet<string> = new Set([
+export const GEAR_LOOKS: ReadonlySet<string> = new Set([
   "knight_base_m",
   "knight_guardian_m",
   "knight_guardian_f",

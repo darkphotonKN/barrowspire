@@ -17,7 +17,9 @@
  * Given a character's choices (`figure`), it is that character's layered figure (FS-4X983 R31, R32):
  * its base look's body sheet and the head its race, gender and appearance resolve to (`figureLook`),
  * a head sprite over the body in the same container, cropped with it in a portrait. Without them it
- * draws the class's whole-figure sheet, as before.
+ * draws the class's whole-figure sheet, as before. A head on a head group the menu did not preload
+ * (R28, {@link withShownHeads}) is fetched through `fetch`, the race's default head drawn until it
+ * lands (R27).
  */
 
 import type Phaser from "phaser";
@@ -26,9 +28,10 @@ import { addTorchPool } from "@/ui/menuChrome";
 import type { Facing8 } from "@/render/iso/facing";
 import type { AnimationChoice, FigureWho } from "./animationSelect";
 import { CharacterAnimator, figureLook } from "./character";
-import { addHeadSprite } from "./phaser";
+import { addHeadSprite, type OnDemandArt } from "./phaser";
 import type { ArtLibrary } from "./library";
 import { directionIndex, screenStep, sheetScale } from "./manifest";
+import { figureGroups, withFigureGroups, type ListedArt, type SceneGroups } from "./sceneArt";
 
 /**
  * In screen px: a menu never draws a figure smaller than the game does (1 screen px per 1x px),
@@ -58,10 +61,62 @@ export interface MenuFigureOptions {
    * then layered in them (FS-4X983 R22, R32), in its class's base look.
    */
   figure?: MenuChoices;
+  /**
+   * The scene's on-demand art (`onDemandArt`): a head its preload did not bring is fetched, and the
+   * figure re-dressed in it once it lands (FS-4X983 R26, R27). Without it the figure keeps the
+   * race's default head.
+   */
+  fetch?: Pick<OnDemandArt, "fetch">;
 }
 
 /** What a menu knows of a character's looks beyond its class: the creator's choices. */
 export type MenuChoices = Pick<FigureWho, "race" | "gender" | "appearance">;
+
+/** A character a menu shows: its class and its choices. */
+export interface ShownCharacter extends MenuChoices {
+  className: string;
+}
+
+/**
+ * A menu scene's preload set with the head groups of the characters it shows (FS-4X983 R28), each in
+ * its base look as a menu draws it, read from `art`'s manifest; each group once.
+ */
+export function withShownHeads(groups: SceneGroups, shown: readonly ShownCharacter[], art: ListedArt): SceneGroups {
+  return withFigureGroups(groups, shown.map(({ className, race, gender, appearance }) => ({ class: className, race, gender, appearance })), art);
+}
+
+/** What a figure's head is fetched through: the scene's `onDemandArt`. */
+type HeadFetch = Pick<OnDemandArt, "fetch">;
+
+/**
+ * Per scene's fetch, per group: the figures waiting on it, or null once it has landed. `onDemandArt`
+ * answers only a group's first asker, so a menu asks once a group and fans its landing out to every
+ * figure still waiting (the roster's portraits, the hero, a card rebuilt mid-fetch), as `SpecLooks`
+ * does for the worlds' bodies. Keyed weakly by the fetch, so a scene's waits go with it.
+ */
+const waiting = new WeakMap<HeadFetch, Map<string, Set<() => void> | null>>();
+
+/**
+ * Waits `redress` on `group`'s landing through `fetch`, which is asked for it only by the first
+ * figure to wait; a group landed already waits nothing. Returns how to stop waiting.
+ */
+function awaitGroup(fetch: HeadFetch, group: string, redress: () => void): () => void {
+  let groups = waiting.get(fetch);
+  if (!groups) waiting.set(fetch, (groups = new Map()));
+  const known = groups.get(group);
+  if (known === null) return () => undefined;
+  const figures = known ?? new Set<() => void>();
+  figures.add(redress);
+  if (!known) {
+    groups.set(group, figures);
+    fetch.fetch(group, () => {
+      groups.set(group, null);
+      for (const figure of [...figures]) figure();
+      figures.clear();
+    });
+  }
+  return () => void figures.delete(redress);
+}
 
 export class MenuFigure {
   /** Holds the plinth and the figure; its position is where the feet stand. */
@@ -70,6 +125,7 @@ export class MenuFigure {
   /** The head layer's sprite over {@link sprite}: a layered figure's only, made with its first choices. */
   private head?: Phaser.GameObjects.Sprite;
   private figure?: MenuChoices;
+  private playerClass: string | undefined;
   private readonly scale: number;
   /** Where the figure looks: the viewer, unless a turning preview sets another. */
   private facing: Facing8 = MENU_FACING;
@@ -77,6 +133,8 @@ export class MenuFigure {
   private attackEnds = -Infinity;
   private animator: CharacterAnimator;
   private destroyed = false;
+  /** Stops the waits on the groups its head is on (FS-4X983 R26). */
+  private unwait: (() => void)[] = [];
   /**
    * A trimmed sheet's portrait window, set again after every frame change. Phaser (3.90 and
    * 4.2.1 alike) crops a trimmed frame by overwriting the crop with its overlap with that frame's
@@ -108,11 +166,13 @@ export class MenuFigure {
     }
 
     this.figure = options.figure;
+    this.playerClass = playerClass;
     this.animator = this.animatorFor(playerClass);
     this.sprite = scene.add.sprite(0, 0, "").setScale(this.scale);
     this.container.add(this.sprite);
     if (this.figure) this.head = addHeadSprite(scene, this.sprite, this.container);
     this.dress();
+    this.fetchHead();
 
     scene.events.on("update", this.tick);
     scene.events.once("shutdown", this.destroy);
@@ -135,10 +195,12 @@ export class MenuFigure {
       this.figure = figure;
       this.head ??= addHeadSprite(this.scene, this.sprite, this.container);
     }
+    this.playerClass = playerClass;
     this.animator = this.animatorFor(playerClass);
     this.sprite.anims?.stop?.();
     this.dress();
     if (flourish) this.flourish();
+    this.fetchHead();
   }
 
   /** Faces the figure one of the eight ways from the next frame on, the clip it plays kept. */
@@ -163,6 +225,7 @@ export class MenuFigure {
 
   private readonly detach = (): void => {
     this.destroyed = true;
+    this.stopWaiting();
     this.scene.events.off("update", this.tick);
     this.scene.events.off("shutdown", this.destroy);
   };
@@ -176,6 +239,31 @@ export class MenuFigure {
       this.head?.setCrop(...this.trimmedCrop);
     }
   };
+
+  /**
+   * The groups a layered figure's head is on, where its head is not in: each fetched, and once one
+   * lands the figure re-dressed in what is in by then (FS-4X983 R26, R27). A figure gone meanwhile
+   * has stopped waiting; one re-classed waits on its new groups alone.
+   */
+  private fetchHead(): void {
+    this.stopWaiting();
+    const fetch = this.options.fetch;
+    if (!fetch || !this.figure) return;
+    const redress = () => {
+      if (this.destroyed) return;
+      const next = this.animatorFor(this.playerClass);
+      if (next.sheet === this.animator.sheet && next.head === this.animator.head) return;
+      this.animator = next;
+      this.dress();
+    };
+    for (const group of figureGroups(this.art, { class: this.playerClass, ...this.figure }))
+      this.unwait.push(awaitGroup(fetch, group, redress));
+  }
+
+  private stopWaiting(): void {
+    this.unwait.forEach((stop) => stop());
+    this.unwait = [];
+  }
 
   /** The class's whole figure, or with the character's choices its layered base look (R32). */
   private animatorFor(playerClass: string | undefined): CharacterAnimator {

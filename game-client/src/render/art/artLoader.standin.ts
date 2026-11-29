@@ -36,8 +36,8 @@ export function withSpecLooks(manifest: ArtManifest, ...groups: string[]): ArtMa
  * (FS-5FZ4J §K R57), its second page the encounters' cage and key (FS-4EC7Z §H R36), and the
  * mercenary's and the wizard's later pages, their layered body sheets and each race's default
  * head (FS-4X983 R24, R25). The tiered roster's variant groups are not here: each is floor-scoped
- * and fetched on demand (FS-C8VM7 §G R41, ADR-0081). The head groups (`head_*`, R26) are, until
- * the head-layer loading names them on demand (I-4X983-10): a group no table names is resident.
+ * and fetched on demand (FS-C8VM7 §G R41, ADR-0081); nor are the head groups (`head_*`, R26),
+ * each on demand.
  */
 export const RESIDENT_ART_PAGES = [
   "archer-0",
@@ -49,14 +49,6 @@ export const RESIDENT_ART_PAGES = [
   "fx-0",
   "ground-0",
   "hall-0",
-  "head_mercenary_base_m_dusk_elf-0",
-  "head_mercenary_base_m_erfanthan-0",
-  "head_mercenary_base_m_human-0",
-  "head_mercenary_base_m_orc-0",
-  "head_wizard_base_f_dusk_elf-0",
-  "head_wizard_base_f_erfanthan-0",
-  "head_wizard_base_f_human-0",
-  "head_wizard_base_f_orc-0",
   "hound-0",
   "icons-0",
   "interior-0",

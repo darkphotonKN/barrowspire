@@ -150,7 +150,7 @@ import {
   type Rect,
   type WorldPlane,
 } from "@/render/iso";
-import { addHeadSprite, artSprite, onDemandArt, preloadArt, registerArt, type OnDemandArt } from "@/render/art/phaser";
+import { addHeadSprite, artSprite, cachedArt, onDemandArt, preloadArt, registerArt, type OnDemandArt } from "@/render/art/phaser";
 import { ENCOUNTER_ART, SCENE_ART, type SceneGroups } from "@/render/art/sceneArt";
 import { SpecLooks, withOwnLook, type LookBodies } from "@/render/art/specLooks";
 import type { WireFigure } from "@/render/art/animationSelect";
@@ -1852,7 +1852,7 @@ export class BarrowspireScene extends Phaser.Scene {
     // creatures and the boss load with the run, for every floor: a climb loads nothing, and the
     // demon is never drawn before its art is in (FS-C4JWH §B R9)
     // and the player's own spec look with them, from the character read (FS-1J1CB R20)
-    this.artGroups = withOwnLook(SCENE_ART.BarrowspireScene, useGameStore.getState().getActiveCharacter());
+    this.artGroups = withOwnLook(SCENE_ART.BarrowspireScene, useGameStore.getState().getActiveCharacter(), cachedArt(this));
     preloadArt(this, this.artGroups, {
       bar: () => drawTorchBar(this),
       fadeIn: true,

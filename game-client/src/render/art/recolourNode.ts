@@ -24,7 +24,7 @@
  */
 
 import * as Phaser from "phaser";
-import { maskTextureKey } from "./library";
+import { maskOfTexture, maskTextureKey } from "./library";
 import { MASK_STEP, RECOLOUR_BATCH, RECOLOUR_SUBMITTER, type LayerRecolour } from "./recolour";
 
 type WebGLRenderer = Phaser.Renderer.WebGL.WebGLRenderer;
@@ -251,7 +251,7 @@ function recolourNodes(blank: TextureWrapper) {
   const maskKeys = new Map<string, string>();
   const maskKeyOf = (key: string) => {
     let mask = maskKeys.get(key);
-    if (mask === undefined) maskKeys.set(key, (mask = maskTextureKey(key.replace(/^art:/, ""))));
+    if (mask === undefined) maskKeys.set(key, (mask = maskOfTexture(key)));
     return mask;
   };
 

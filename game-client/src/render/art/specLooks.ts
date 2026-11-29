@@ -17,13 +17,18 @@
  *
  * A body is a layered figure where its look is baked layered (FS-4X983 §D): its body sheet and head
  * layer, resolved from the entry's class, spec, race, gender and appearance by `figureLayers` (R21,
- * R22), and both re-dressed together on their own sprites (R23).
+ * R22), and both re-dressed together on their own sprites (R23). A hairstyle other than the race's
+ * default is on a head group (R26), on demand like a look's: fetched the first time a snapshot
+ * carries a player who needs it, the race's default head drawn meanwhile, recoloured (R27). Which
+ * groups a body needs is read from the manifest's pages (`figureGroups`), so a head shared with
+ * another look comes from its owner's group.
  */
 
-import { wireChoices, type WireFigure } from "./animationSelect";
+import type { Appearance, Gender } from "@/data/classDefaults";
+import { figureLayers, wireChoices, type FigureWho, type WireFigure } from "./animationSelect";
 import { figureLook, type AnimatedSprite, type CharacterAnimator, type CharacterLook, type HeadSprite, type LayerBody } from "./character";
 import type { ArtLibrary } from "./library";
-import { specLookFor, type SceneGroups } from "./sceneArt";
+import { figureGroups, specLookFor, withFigureGroups, type ListedArt, type SceneGroups } from "./sceneArt";
 
 /** What a look's group is fetched through: the scene's `onDemandArt`. */
 export interface SpecLookFetch {
@@ -100,20 +105,22 @@ export class SpecLooks {
    * layered where the look is (FS-4X983 R21), in the head the entry's choices resolve to.
    */
   look(who: Wearer): CharacterLook {
-    return figureLook(this.art, { class: who.class, specialization: who.specialization, ...wireChoices(who) });
+    return figureLook(this.art, figureOf(who));
   }
 
   /**
-   * Body `id`'s entry in this snapshot. Its look's group is fetched if the manifest has the look
-   * and it is not in (R19; the fetch itself is once a scene), and the body is re-dressed if what it
-   * draws has changed: a pick applied mid-scene whose look is already in (R22).
+   * Body `id`'s entry in this snapshot, in sight or not. Each group the figure it resolves to is
+   * drawn from (its look's, R19; its head's, FS-4X983 R26) is fetched while the body does not draw
+   * it in full (the fetch itself is once a scene), and the body is re-dressed if what it draws has
+   * changed: a pick applied mid-scene whose look is already in (R22).
    */
   see(id: string, who: Wearer): void {
     const { race, gender, appearance } = who;
-    this.wearers.set(id, { class: who.class, specialization: who.specialization, race, gender, appearance });
-    const row = specLookFor(who.class, who.specialization);
-    if (row && !this.preloaded.has(row.group) && this.art.lists(row.sheet) && !this.art.has(row.sheet))
-      this.fetcher.fetch(row.group, () => this.landed(row.group));
+    const wearer = { class: who.class, specialization: who.specialization, race, gender, appearance };
+    this.wearers.set(id, wearer);
+    if (!this.drawsInFull(wearer))
+      for (const group of figureGroups(this.art, figureOf(wearer)))
+        if (!this.preloaded.has(group)) this.fetcher.fetch(group, () => this.landed(group));
     this.redress(id);
   }
 
@@ -122,10 +129,17 @@ export class SpecLooks {
     this.wearers.delete(id);
   }
 
-  /** A look's group is in: every body wearing it changes, whichever body asked (R21). */
+  /** A look's or a head's group is in: every body drawn from it changes, whichever body asked (R21, R27). */
   private landed(group: string): void {
     for (const [id, who] of this.wearers)
-      if (specLookFor(who.class, who.specialization)?.group === group) this.redress(id);
+      if (figureGroups(this.art, figureOf(who)).includes(group)) this.redress(id);
+  }
+
+  /** Whether what a body of `who` draws now is the figure the manifest has for it in full. */
+  private drawsInFull(who: Wearer): boolean {
+    const look = this.look(who);
+    const full = figureLayers(figureOf(who), (sheet) => this.art.lists(sheet));
+    return look.sheet === full.body && look.head === full.head;
   }
 
   /**
@@ -148,19 +162,32 @@ export class SpecLooks {
   }
 }
 
-/** The selected character, as far as its own look goes: `gameStore`'s active character (FS-E1ZDG §B.6). */
+/** A state entry's figure, in the resolver's terms. */
+const figureOf = (who: Wearer): FigureWho => ({ class: who.class, specialization: who.specialization, ...wireChoices(who) });
+
+/**
+ * The selected character, as far as its own look goes: `gameStore`'s active character (FS-E1ZDG
+ * §B.6), and its race, gender and appearance (FS-KHVYR R12).
+ */
 export interface OwnCharacter {
   className: string;
   specialization?: string;
+  race?: string;
+  gender?: Gender;
+  appearance?: Partial<Appearance>;
 }
 
 /**
  * A world scene's preload set with its own player's look (R20, ADR-0088 Decision 3): the look's
- * group of the selected character's specialization, when its read carries one, queued with the
- * scene's groups so the player's own body is never a stand-in after the boot bar. Decided per
- * character, at preload; a look the manifest lacks has no pages and queues nothing.
+ * group of the selected character's specialization, when its read carries one, and the groups its
+ * head is on (FS-4X983 R28), read from `art`'s manifest, queued with the scene's groups so the
+ * player's own body is never a stand-in after the boot bar. Decided per character, at preload; a look
+ * the manifest lacks has no pages and queues nothing. Without `art` (no manifest cached yet), the
+ * look's group alone, and the head is fetched on demand from the first snapshot.
  */
-export function withOwnLook(groups: SceneGroups, own: OwnCharacter | null | undefined): SceneGroups {
-  const row = own && specLookFor(own.className, own.specialization);
-  return row ? [...groups, row.group] : groups;
+export function withOwnLook(groups: SceneGroups, own: OwnCharacter | null | undefined, art?: ListedArt): SceneGroups {
+  if (!own) return groups;
+  const row = specLookFor(own.className, own.specialization);
+  const figure = { class: own.className, specialization: own.specialization, race: own.race, gender: own.gender, appearance: own.appearance };
+  return withFigureGroups(groups, [figure], art, row ? [row.group] : []);
 }

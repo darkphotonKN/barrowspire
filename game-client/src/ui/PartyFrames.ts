@@ -40,6 +40,7 @@ import { useGameStore } from "@/stores/gameStore";
 import { usePartyStore, type PartyState } from "@/stores/partyStore";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { figureBust, freeBust, type MaskedBust, type Portrait } from "./bustPortrait";
+import { ART_LANDED } from "@/render/art/phaser";
 import { socketManager } from "@/utils/class/SocketManager";
 import { partyCommands } from "./partyCommands";
 import { drawHudButton, drawLeaderMark, hudButtonSounds } from "./PartyPanel";
@@ -81,6 +82,12 @@ export interface PartyFramesDeps {
     my: number,
     r: number,
   ) => MaskedBust | undefined;
+  /**
+   * Hears pages land in a world (`ART_LANDED` on the game's events) until the returned call: a
+   * member's head group fetched there re-cuts their bust in their own head (FS-4X983 R33). None, and
+   * a bust keeps the head it was cut in.
+   */
+  landed?: (heard: () => void) => () => void;
   /** Sends `party_travel` (R28): pressed on the leader's frame. */
   travel: () => void;
   /**
@@ -99,11 +106,16 @@ export function mountPartyFrames(
   art: Pick<ArtLibrary, "resolve" | "has">,
   play?: (effect: UiEffect) => void,
 ): PartyFrames {
+  const events = scene.game?.events;
   return new PartyFrames(scene, {
     store: usePartyStore,
     selfId: () => useAuthStore.getState().memberInfo?.id,
     world: () => useGameStore.getState().worldType,
     art,
+    landed: (heard) => {
+      events?.on(ART_LANDED, heard);
+      return () => void events?.off(ART_LANDED, heard);
+    },
     travel: partyCommands(socketManager).travel,
     play,
   });
@@ -150,7 +162,10 @@ export class PartyFrames {
   private bars?: Phaser.GameObjects.Graphics;
   private names: Phaser.GameObjects.Text[] = [];
   private busts: MaskedBust[] = [];
+  /** The layers each member's bust was last cut from: what a landing is checked against. */
+  private drawnBusts?: string;
   private readonly unsubscribe: () => void;
+  private readonly unhear: () => void;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -160,6 +175,7 @@ export class PartyFrames {
       if (state.party !== prev.party) this.refresh();
     });
     this.scene.events?.on("postupdate", this.tick, this);
+    this.unhear = deps.landed?.(() => this.landed()) ?? (() => undefined);
     this.refresh();
   }
 
@@ -187,6 +203,7 @@ export class PartyFrames {
    */
   destroy(): void {
     this.unsubscribe();
+    this.unhear();
     this.scene.events?.off("postupdate", this.tick, this);
     this.dropDrawn();
   }
@@ -194,6 +211,29 @@ export class PartyFrames {
   /** Once a frame: a lapsed invite's line, on the leader's client (FS-NCC9J R27). */
   private tick(): void {
     this.deps.store.getState().expireReserved();
+  }
+
+  /**
+   * Pages landed in a world: where a member's bust would now be cut from other layers (their own
+   * head, in at last), the frames are drawn again, each bust cut anew from the pages as they are
+   * now; else nothing (FS-4X983 R33).
+   */
+  private landed(): void {
+    if (this.drawnBusts === undefined || this.bustLayers() === this.drawnBusts) return;
+    this.drawnShape = undefined;
+    this.refresh();
+  }
+
+  /** Each member row's bust layers as the art has them now. */
+  private bustLayers(): string {
+    const art = this.deps.art;
+    return JSON.stringify(
+      this.rows.map((row) => {
+        if (row.kind !== "member") return null;
+        const { sheet, head } = partyBustFrame(row, (s) => art.has(s));
+        return [sheet, head];
+      }),
+    );
   }
 
   private refresh(): void {
@@ -256,6 +296,7 @@ export class PartyFrames {
    * skeleton row, its name and the pulse.
    */
   private drawFrames(): void {
+    this.drawnBusts = this.bustLayers();
     if (this.rows.length === 0) return;
     const chrome = (this.chrome = this.hud());
     const drawBust = this.deps.drawBust ?? figureBust;

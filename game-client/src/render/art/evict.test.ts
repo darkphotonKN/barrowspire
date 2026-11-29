@@ -548,6 +548,40 @@ describe("the on-demand group is evicted as any scene-scoped one (FS-VHGE7 §F R
   });
 });
 
+// FS-4X983 R29: a head group fetched in a world goes with the next scene's completed preload, unless
+// that scene holds it (the player's own, R28)
+describe("a head group is evicted as any on-demand one (FS-4X983 R29)", () => {
+  const GROUP = "head_mercenary_base_m_orc";
+  const head = pages(...groupPages(GROUP));
+  /** A hub that has met an orc mercenary in his dreads: his head group fetched, its mask twin in. */
+  const hubWithHead = () => {
+    const art = after(SCENE_ART.HubScene, groupPages(GROUP).map(maskTextureKey));
+    const library = registerArt(art.scene as unknown as ArtScene, SCENE_ART.HubScene, { warn: vi.fn() });
+    onDemandArt(art.scene as unknown as Phaser.Scene, library).fetch(GROUP, vi.fn());
+    return art;
+  };
+
+  it("should free its pages, their masks and its animations with the next scene's completed preload", () => {
+    const art = hubWithHead();
+    expect(head.length).toBeGreaterThan(0);
+    for (const key of head) expect(art.textures.exists(key)).toBe(true);
+    expect(art.anims.list.has("head_mercenary_base_m_orc_dreads/idle/0")).toBe(true);
+
+    enter(art, SCENE_ART.BarrowspireScene);
+
+    for (const key of head) expect(art.textures.exists(key)).toBe(false);
+    for (const atlas of groupPages(GROUP)) expect(art.textures.exists(maskTextureKey(atlas))).toBe(false);
+    for (const key of sheetAnims("head_mercenary_base_m_orc_dreads")) expect(art.anims.list.has(key)).toBe(false);
+  });
+
+  it("should keep it for a next scene whose set holds it", () => {
+    const art = hubWithHead();
+    enter(art, [...SCENE_ART.BarrowspireScene, GROUP]);
+    for (const key of head) expect(art.textures.exists(key)).toBe(true);
+    expect(art.anims.list.has("head_mercenary_base_m_orc_dreads/idle/0")).toBe(true);
+  });
+});
+
 // FS-C8VM7 §G R43, ADR-0081 Decision 4: named groups evicted mid-scene, as ADR-0059 evicts.
 describe("evicting named groups mid-scene (FS-C8VM7 §G R43)", () => {
   const runWithBlood = () => {

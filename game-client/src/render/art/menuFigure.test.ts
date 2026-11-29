@@ -11,6 +11,7 @@ import {
   MENU_FACING,
   MIN_MENU_SCALE,
   MenuFigure,
+  withShownHeads,
 } from "./menuFigure";
 
 const quiet = { warn: () => {} };
@@ -40,7 +41,10 @@ const sheet = (atlas: string) => ({
   licence: "Barrowspire-original",
 });
 
-function library({ trimmedArcher = false, mercenaryAt1p5 = false, layered = false } = {}): ArtLibrary {
+/** The page the fixture's on-demand head sits on: the human mercenary's head group (FS-4X983 R26). */
+const HEAD_PAGE = "head_mercenary_base_m_human-0";
+
+function library({ trimmedArcher = false, mercenaryAt1p5 = false, layered = false, headsOut = false } = {}): ArtLibrary {
   const manifest: ArtManifest = {
     version: 1,
     tile: { width: 64, height: 32 },
@@ -97,13 +101,26 @@ function library({ trimmedArcher = false, mercenaryAt1p5 = false, layered = fals
               masked: true as const,
               crown: 90,
             },
+            // a hairstyle other than Human's default for him: on his head group
+            head_mercenary_base_m_human_long: {
+              ...sheet(HEAD_PAGE),
+              layer: "head" as const,
+              body: "char_mercenary_base_m",
+              masked: true as const,
+              crown: 90,
+            },
           }
         : {}),
     },
     ...(layered ? { masks: MASK_ENCODING } : {}),
   };
-  if (layered) manifest.atlases["characters-1"].mask = { image: "c1_mask.png", sha256: "c".repeat(64) };
-  return new ArtLibrary(manifest, quiet);
+  if (layered) {
+    manifest.atlases["characters-1"].mask = { image: "c1_mask.png", sha256: "c".repeat(64) };
+    manifest.atlases[HEAD_PAGE] = { image: `${HEAD_PAGE}.png`, width: 2048, height: 2048, sha256: "d".repeat(64), mask: { image: `${HEAD_PAGE}_mask.png`, sha256: "e".repeat(64) } };
+  }
+  // the head group not in: the scene did not preload it
+  const loaded = headsOut ? new Set(Object.keys(manifest.atlases).filter((a) => a !== HEAD_PAGE)) : undefined;
+  return new ArtLibrary(manifest, quiet, loaded);
 }
 
 /** A scene with just enough surface for a figure: records sprites and update listeners. */
@@ -490,6 +507,105 @@ describe("MenuFigure: a character's layered figure", () => {
     const [body, head] = scene.sprites;
     expect(body.frame).toBe(`char_mercenary_base/idle/${directionIndex(MENU_FACING)}/0`);
     expect(head.visible).toBe(false);
+  });
+});
+
+describe("MenuFigure: a head on demand (FS-4X983 R26-R28)", () => {
+  const long = { race: "human", gender: "male", appearance: { hairstyle: 2 } };
+  const facing = directionIndex(MENU_FACING);
+
+  /**
+   * The scene's on-demand art, its downloads held until `land`, with `onDemandArt`'s own semantics: a
+   * group is fetched once a scene, and a later ask while it downloads is dropped, so only the first
+   * asker's `landed` answers it.
+   */
+  function demand(art: ArtLibrary) {
+    const flight = new Map<string, () => void>();
+    const asked: string[] = [];
+    return {
+      asked,
+      fetch: (group: string, landed: () => void) => {
+        asked.push(group);
+        if (!flight.has(group)) flight.set(group, landed);
+      },
+      land: () => {
+        art.admit([HEAD_PAGE]);
+        const landing = [...flight.values()];
+        flight.clear();
+        for (const landed of landing) landed();
+      },
+    };
+  }
+
+  it("draws the race's default head until the head group lands, then re-dresses in the character's own", () => {
+    const scene = fakeScene();
+    const art = library({ layered: true, headsOut: true });
+    const fetch = demand(art);
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch });
+    const [body, head] = scene.sprites;
+    expect(head.frame).toBe(`head_mercenary_base_m_human_tied/idle/${facing}/0`);
+    expect(fetch.asked).toEqual(["head_mercenary_base_m_human"]);
+
+    fetch.land();
+
+    expect(scene.sprites).toEqual([body, head]);
+    expect(head.frame).toBe(`head_mercenary_base_m_human_long/idle/${facing}/0`);
+    expect(body.frame).toBe(`char_mercenary_base_m/idle/${facing}/0`);
+  });
+
+  it("fetches nothing for a head that is in, and leaves a figure destroyed before it lands", () => {
+    const scene = fakeScene();
+    const art = library({ layered: true, headsOut: true });
+    const fetch = demand(art);
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: {}, fetch });
+    expect(fetch.asked).toEqual([]);
+
+    const figure = new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch });
+    figure.destroy();
+    expect(() => fetch.land()).not.toThrow();
+    expect(scene.sprites.at(-1)!.frame).toBe(`head_mercenary_base_m_human_tied/idle/${facing}/0`);
+  });
+
+  it("re-dresses every figure waiting on a group, the roster's portrait and the hero both, on one fetch", () => {
+    const scene = fakeScene();
+    const art = library({ layered: true, headsOut: true });
+    const fetch = demand(art);
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch, portrait: { width: 50, height: 60 } });
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch, scale: 1.5 });
+    const [, portraitHead, , heroHead] = scene.sprites;
+
+    fetch.land();
+
+    expect(portraitHead.frame).toBe(`head_mercenary_base_m_human_long/idle/${facing}/0`);
+    expect(heroHead.frame).toBe(`head_mercenary_base_m_human_long/idle/${facing}/0`);
+  });
+
+  it("re-dresses a card rebuilt while its head downloads, the destroyed one left be", () => {
+    const scene = fakeScene();
+    const art = library({ layered: true, headsOut: true });
+    const fetch = demand(art);
+    const before = new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch, portrait: { width: 50, height: 60 } });
+    const [, oldHead] = scene.sprites;
+    before.destroy();
+    new MenuFigure(asScene(scene), art, 0, 0, "mercenary", { figure: long, fetch, portrait: { width: 50, height: 60 } });
+    const [, , , rebuiltHead] = scene.sprites;
+
+    fetch.land();
+
+    expect(rebuiltHead.frame).toBe(`head_mercenary_base_m_human_long/idle/${facing}/0`);
+    expect(oldHead.frame).toBe(`head_mercenary_base_m_human_tied/idle/${facing}/0`);
+  });
+
+  it("adds the head groups of the characters a menu shows to its preload set, each once (R28)", () => {
+    const art = library({ layered: true });
+    const shown = [
+      { className: "mercenary", ...long },
+      { className: "Mercenary", ...long },
+      { className: "mercenary", race: "human", gender: "male" as const }, // the default head: on his class's group
+      { className: "warrior", ...long },
+    ];
+    expect(withShownHeads([], shown, art)).toEqual(["head_mercenary_base_m_human"]);
+    expect(withShownHeads(["folk"], [], art)).toEqual(["folk"]);
   });
 });
 
