@@ -1,6 +1,7 @@
 /**
  * A baked character shown in a menu (FS-2325V §F): the class's own sheet, the one that walks in
  * the run, idle on a lit plinth and facing the viewer; its attack plays once when it is picked.
+ * The creator's preview turns it through the eight facings (`setFacing`, FS-KHVYR R27).
  *
  *   const hero = new MenuFigure(this, art, x, feetY, char.className, { scale: 1.5 });
  *   hero.setClass("mage");   // swaps sheet, plays the mage's attack
@@ -70,6 +71,8 @@ export class MenuFigure {
   private head?: Phaser.GameObjects.Sprite;
   private figure?: MenuChoices;
   private readonly scale: number;
+  /** Where the figure looks: the viewer, unless a turning preview sets another. */
+  private facing: Facing8 = MENU_FACING;
   /** When the attack picked last finishes; the figure idles from then on. */
   private attackEnds = -Infinity;
   private animator: CharacterAnimator;
@@ -138,7 +141,12 @@ export class MenuFigure {
     if (flourish) this.flourish();
   }
 
-  /** Plays the attack once from the start, still facing the viewer. Picking again restarts it. */
+  /** Faces the figure one of the eight ways from the next frame on, the clip it plays kept. */
+  setFacing(facing: Facing8): void {
+    this.facing = facing;
+  }
+
+  /** Plays the attack once from the start, in the figure's facing. Picking again restarts it. */
   flourish(): void {
     if (this.destroyed || !this.animator.baked) return;
     const now = this.scene.time.now;
@@ -180,8 +188,8 @@ export class MenuFigure {
   private pose(now: number): AnimationChoice {
     return {
       animation: now < this.attackEnds ? "attack" : "idle",
-      facing: MENU_FACING,
-      direction: directionIndex(MENU_FACING),
+      facing: this.facing,
+      direction: directionIndex(this.facing),
       timeScale: 1,
     };
   }

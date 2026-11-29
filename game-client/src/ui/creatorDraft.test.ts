@@ -185,6 +185,67 @@ describe("CreatorDraft catalogue (FS-KHVYR R27, R28, Edge States)", () => {
   });
 });
 
+describe("CreatorDraft appearance pickers (FS-KHVYR R27, R29)", () => {
+  function onStep2(key: "warrior" | "mage" = "warrior", races: Race[] = RACES) {
+    const draft = new CreatorDraft();
+    draft.pickClass(key);
+    draft.next();
+    draft.catalogueRead(races);
+    return draft;
+  }
+
+  it("should step each pick through the race's count and wrap, labelled 1-based", () => {
+    const draft = onStep2("mage");
+    expect(draft.appearance.hairstyle).toBe(2);
+    expect(draft.appearanceLabel("hairstyle")).toBe("Hairstyle 3 / 3");
+
+    draft.stepAppearance("hairstyle", 1);
+    expect(draft.appearanceLabel("hairstyle")).toBe("Hairstyle 1 / 3");
+    draft.stepAppearance("hairstyle", -1);
+    draft.stepAppearance("hairColour", 1);
+    draft.stepAppearance("hairColour", 1);
+    draft.stepAppearance("skinShade", -1);
+
+    expect(draft.appearance).toEqual({ hairstyle: 2, hairColour: 0, skinShade: 0 });
+    expect(draft.appearanceLabel("hairColour")).toBe("Hair colour 1 / 4");
+    expect(draft.appearanceLabel("skinShade")).toBe("Skin shade 1 / 3");
+  });
+
+  it("should hold each pick into the new race's range on a race change, and send the picks", () => {
+    const narrow = { ...race("orc", "Orc", [3, 0, 0, 2]), hairstyles: 2, hairColours: 1 };
+    const draft = onStep2("mage", [RACES[0], narrow]);
+    draft.stepAppearance("skinShade", 1);
+
+    draft.pickRace("orc");
+
+    expect(draft.appearance).toEqual({ hairstyle: 1, hairColour: 0, skinShade: 2 });
+    expect(draft.appearanceLabel("hairstyle")).toBe("Hairstyle 2 / 2");
+    const sent = draft.confirm();
+    expect(sent.kind === "send" && sent.choices.appearance).toEqual(draft.appearance);
+  });
+
+  it("should reset untouched picks to the new class's on a class change, and keep the ones picked", () => {
+    const draft = onStep2("warrior");
+    draft.stepAppearance("skinShade", 1);
+    draft.back();
+    draft.pickClass("mage");
+
+    draft.next();
+
+    expect(draft.appearance).toEqual({ ...classDefaults("mage").appearance, skinShade: 2 });
+  });
+
+  it("should offer no pick until the catalogue is read", () => {
+    const draft = new CreatorDraft();
+    draft.next();
+
+    draft.stepAppearance("hairstyle", 1);
+
+    expect(draft.appearance).toEqual(classDefaults("warrior").appearance);
+    expect(draft.appearanceLabel("hairstyle")).toBe("");
+  });
+});
+
 describe("CreatorDraft confirm (FS-KHVYR R30, FS-KCQ06 R18)", () => {
   function onStep2(key: "warrior" | "mage" = "warrior") {
     const draft = new CreatorDraft();

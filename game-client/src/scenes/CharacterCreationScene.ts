@@ -8,7 +8,8 @@ import { creationRefusal } from "@/characters/entry";
 import { preloadArt, registerArt } from "@/render/art/phaser";
 import { ensurePointerLook } from "@/render/cursors";
 import type { ArtLibrary } from "@/render/art/library";
-import { MenuFigure } from "@/render/art/menuFigure";
+import { MENU_FACING, MenuFigure } from "@/render/art/menuFigure";
+import { DIRECTION_ORDER } from "@/render/art/manifest";
 import { SCENE_ART } from "@/render/art/sceneArt";
 import { drawTorchBar } from "@/ui/torchBar";
 import {
@@ -21,7 +22,7 @@ import {
   type ButtonTone,
 } from "@/ui/menuChrome";
 import { CLASS_ORDER, classCardRects, loreStatRows, type CardRect } from "@/ui/classSelect";
-import { CreatorDraft } from "@/ui/creatorDraft";
+import { APPEARANCE_PICKS, CreatorDraft, type AppearancePick } from "@/ui/creatorDraft";
 import { bonusWording, raceCardRects } from "@/ui/raceSelect";
 import { STAGE_WIDTH, centreStage } from "@/render/viewport";
 
@@ -37,6 +38,9 @@ const STEP_TITLE = { class: "SELECT YOUR CLASS", race: "CHOOSE YOUR PEOPLE" } as
 /** The race card area while the catalogue is read, and when it could not be (Edge States). */
 const CATALOGUE_LOADING = "Reading the ledger...";
 const CATALOGUE_OUT_OF_REACH = "The ledger is out of reach.";
+
+/** Step 2's preview turns one facing on this often, through all eight (R27). */
+const TURN_MS = 800;
 
 const GENDERS: readonly [Gender, string][] = [
   ["male", "MALE"],
@@ -65,7 +69,8 @@ interface StoneButton {
 
 /**
  * Character creation in two steps (FS-KHVYR §F): step 1 is the class screen as it always was, step 2
- * the race, the gender and the name. One scene, a container per step, the figure shared by both.
+ * the race, the gender, the appearance and the name. One scene, a container per step, the figure
+ * shared by both, turning on step 2.
  */
 export class CharacterCreationScene extends Phaser.Scene {
   /** The hero being forged; a new one each visit. */
@@ -91,6 +96,13 @@ export class CharacterCreationScene extends Phaser.Scene {
   private raceBonusText?: Phaser.GameObjects.Text;
   private raceLoreText?: Phaser.GameObjects.Text;
   private genderBgs = new Map<Gender, SelectCard>();
+  /** The appearance pickers, shown once the catalogue gives the race's counts. */
+  private pickers?: Phaser.GameObjects.Container;
+  private pickerTexts = new Map<AppearancePick, Phaser.GameObjects.Text>();
+  /** Step 2's turning preview, stopped on step 1 and with the scene. */
+  private turning?: Phaser.Time.TimerEvent;
+  /** The preview has drawn a character's choices: from then on it is the layered figure. */
+  private previewLayered = false;
   private confirmButton?: StoneButton;
 
   private loreTitleText?: Phaser.GameObjects.Text;
@@ -119,6 +131,9 @@ export class CharacterCreationScene extends Phaser.Scene {
     this.classCards = new Map();
     this.raceCardBgs = new Map();
     this.genderBgs = new Map();
+    this.pickerTexts = new Map();
+    this.turning = undefined;
+    this.previewLayered = false;
     this.statTexts = [];
   }
 
@@ -170,11 +185,12 @@ export class CharacterCreationScene extends Phaser.Scene {
     this.createLoreAndStatsPanel();
     this.createClassStepButtons();
 
-    // Step 2: race, gender and name (R27).
+    // Step 2: race, gender, appearance and name (R27).
     this.raceStep = this.add.container(0, 0);
     this.createRaceArea();
     this.createRacePanel();
     this.createGenderPick();
+    this.createAppearancePickers();
     this.createNameInputArea();
     this.createRaceStepButtons();
 
@@ -306,7 +322,7 @@ export class CharacterCreationScene extends Phaser.Scene {
     });
 
     // The plinth shows the picked class's baked sheet.
-    if (picked && changed) this.previewFigure?.setClass(key);
+    if (picked && changed) this.dressPreview(true);
     else if (picked) this.previewFigure?.flourish();
 
     // Update Lore Text
@@ -521,7 +537,48 @@ export class CharacterCreationScene extends Phaser.Scene {
     this.raceStep?.setVisible(!onClass);
     this.titleText?.setText(STEP_TITLE[this.draft.step]);
     this.refusalText?.setText("");
-    if (!onClass) this.renderRaceStep();
+    if (onClass) {
+      this.dressPreview(false);
+      this.stopTurning();
+    } else {
+      this.renderRaceStep();
+      this.startTurning();
+    }
+  }
+
+  /**
+   * The plinth figure: on step 2 the hero as picked, layered where the art has it (FS-4X983);
+   * on step 1 the class as it always stood, in the class's own picks once step 2 has layered it.
+   */
+  private dressPreview(flourish: boolean): void {
+    const { step, className, race, gender, appearance } = this.draft;
+    if (step === "race") {
+      this.previewLayered = true;
+      this.previewFigure?.setClass(className, flourish, { race, gender, appearance: { ...appearance } });
+    } else {
+      this.previewFigure?.setClass(className, flourish, this.previewLayered ? {} : undefined);
+    }
+  }
+
+  /** Step 2's preview turns through the eight facings, one every {@link TURN_MS} (R27). */
+  private startTurning(): void {
+    if (this.turning || !this.previewFigure) return;
+    let at = DIRECTION_ORDER.indexOf(MENU_FACING);
+    this.turning = this.time.addEvent({
+      delay: TURN_MS,
+      loop: true,
+      callback: () => {
+        at = (at + 1) % DIRECTION_ORDER.length;
+        this.previewFigure?.setFacing(DIRECTION_ORDER[at]);
+      },
+    });
+  }
+
+  /** Step 1's figure faces the viewer, as it always has. */
+  private stopTurning(): void {
+    this.turning?.remove();
+    this.turning = undefined;
+    this.previewFigure?.setFacing(MENU_FACING);
   }
 
   /**
@@ -617,6 +674,45 @@ export class CharacterCreationScene extends Phaser.Scene {
     this.renderGenderBgs();
   }
 
+  /**
+   * Hairstyle, Hair colour, Skin shade in the panel under the lore (R27): each a label between
+   * two iron steppers, stepping through the chosen race's count and wrapping.
+   */
+  private createAppearancePickers(): void {
+    const x = 650;
+    const w = 370;
+    const step = 34;
+    this.pickers = this.add.container(0, 0);
+    this.pickers.add(
+      this.add.text(x, 296, "APPEARANCE", {
+        fontFamily: CANVAS_FONT.body,
+        fontSize: "13px",
+        color: toCss(ui.label),
+        letterSpacing: 2,
+      }),
+    );
+    APPEARANCE_PICKS.forEach((pick, i) => {
+      const y = 320 + i * 42;
+      const press = (by: 1 | -1) => () => {
+        this.draft.stepAppearance(pick, by);
+        this.renderRaceStep();
+      };
+      this.stoneButton(this.pickers, x, y, step, step, "<", "secondary", 14, press(-1));
+      this.stoneButton(this.pickers, x + w - step, y, step, step, ">", "secondary", 14, press(1));
+      const label = this.add
+        .text(x + w / 2, y + step / 2, "", {
+          fontFamily: CANVAS_FONT.body,
+          fontSize: "14px",
+          color: toCss(ui.text),
+          letterSpacing: 1,
+        })
+        .setOrigin(0.5);
+      this.pickers?.add(label);
+      this.pickerTexts.set(pick, label);
+    });
+    this.raceStep?.add(this.pickers);
+  }
+
   /** The chosen gender in iron: the race card holds step 2's bone. */
   private renderGenderBgs(): void {
     this.genderBgs.forEach((item, gender) =>
@@ -644,6 +740,9 @@ export class CharacterCreationScene extends Phaser.Scene {
     }
 
     this.renderGenderBgs();
+    this.pickerTexts.forEach((text, pick) => text.setText(draft.appearanceLabel(pick)));
+    this.pickers?.setVisible(!!race);
+    if (draft.step === "race") this.dressPreview(false);
     this.nameText?.setText(draft.name);
     // CONFIRM waits for the catalogue, and sends nothing without it (Edge States).
     this.confirmButton?.setDisabled(!race);

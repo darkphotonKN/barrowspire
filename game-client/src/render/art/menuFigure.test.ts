@@ -263,6 +263,19 @@ describe("MenuFigure", () => {
     );
   });
 
+  it("turns to a given facing, idle on that facing's frames, and back", () => {
+    const scene = fakeScene();
+    const figure = new MenuFigure(asScene(scene), library(), 0, 0, "warrior");
+    const sprite = scene.sprites[0];
+
+    figure.setFacing("n");
+    scene.frame(0);
+    expect(sprite.plays.at(-1)?.key).toBe(`char_knight_base/idle/${directionIndex("n")}`);
+    figure.setFacing(MENU_FACING);
+    scene.frame(16);
+    expect(sprite.plays.at(-1)?.key).toBe(`char_knight_base/idle/${directionIndex(MENU_FACING)}`);
+  });
+
   it("plays the attack once on selection, facing the viewer, then idles again", () => {
     const scene = fakeScene();
     const figure = new MenuFigure(asScene(scene), library(), 0, 0, "warrior");

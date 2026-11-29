@@ -25,6 +25,24 @@ export type ConfirmOutcome =
   | { kind: "refuse"; line: string }
   | { kind: "hold" };
 
+/** One of the three appearance pickers (R27), by its member of `Appearance`. */
+export type AppearancePick = keyof Appearance;
+
+/** The pickers in the order step 2 shows them, each with its label and its race's count. */
+export const APPEARANCE_PICKS: readonly AppearancePick[] = ["hairstyle", "hairColour", "skinShade"];
+
+const PICK_WORDS: Record<AppearancePick, string> = {
+  hairstyle: "Hairstyle",
+  hairColour: "Hair colour",
+  skinShade: "Skin shade",
+};
+
+const PICK_COUNTS: Record<AppearancePick, keyof Pick<Race, "hairstyles" | "hairColours" | "skinShades">> = {
+  hairstyle: "hairstyles",
+  hairColour: "hairColours",
+  skinShade: "skinShades",
+};
+
 /** A name is one word, so a whisper's "@Name" finds all of it (FS-KCQ06 R18). */
 export const NAME_ONE_WORD = "A hero's name is one word.";
 
@@ -46,6 +64,8 @@ export class CreatorDraft {
   catalogue: CatalogueState = "loading";
   /** The player chose the gender: a class change no longer resets it (R29). */
   private genderChosen = false;
+  /** The picks the player stepped: a class change no longer resets them (R29). */
+  private picksChosen = new Set<AppearancePick>();
   /** The player typed the name: a race or gender change no longer re-rolls it (R32). */
   private nameTyped = false;
 
@@ -65,7 +85,10 @@ export class CreatorDraft {
     const gender = this.genderChosen ? this.gender : start.gender;
     const regender = gender !== this.gender;
     this.gender = gender;
-    this.appearance = start.appearance;
+    for (const pick of APPEARANCE_PICKS) {
+      if (!this.picksChosen.has(pick)) this.appearance[pick] = start.appearance[pick];
+    }
+    this.holdPicks();
     this.step = "race";
     // the first name step 2 shows, or a rolled one the class's gender no longer fits
     if (!this.name || regender) this.rollIfRolled();
@@ -85,6 +108,7 @@ export class CreatorDraft {
       this.race = (races.find((r) => r.id === "human") ?? races[0]).id;
       if (this.name) this.rollIfRolled();
     }
+    this.holdPicks();
   }
 
   catalogueFailed(): void {
@@ -104,7 +128,22 @@ export class CreatorDraft {
   pickRace(id: string): void {
     if (id === this.race || !this.races.some((r) => r.id === id)) return;
     this.race = id;
+    this.holdPicks();
     this.rollIfRolled();
+  }
+
+  /** A picker's press: the next or the previous of the chosen race's count, wrapping (R27). */
+  stepAppearance(pick: AppearancePick, by: 1 | -1): void {
+    const count = this.pickCount(pick);
+    if (!count) return;
+    this.picksChosen.add(pick);
+    this.appearance[pick] = (((this.appearance[pick] + by) % count) + count) % count;
+  }
+
+  /** "Hairstyle 2 / 3": 1-based, of the chosen race's count; "" until the catalogue is read. */
+  appearanceLabel(pick: AppearancePick): string {
+    const count = this.pickCount(pick);
+    return count ? `${PICK_WORDS[pick]} ${this.appearance[pick] + 1} / ${count}` : "";
   }
 
   /** A change of gender is the player's choice; pressing the one already chosen is none. */
@@ -142,6 +181,19 @@ export class CreatorDraft {
       className: this.className,
       choices: { race: this.race, gender: this.gender, appearance: { ...this.appearance } },
     };
+  }
+
+  /** The chosen race's count for a pick; 0 until the catalogue is read. */
+  private pickCount(pick: AppearancePick): number {
+    return this.chosenRace()?.[PICK_COUNTS[pick]] ?? 0;
+  }
+
+  /** Each pick held into the chosen race's range: kept where it fits, else its last (R29). */
+  private holdPicks(): void {
+    for (const pick of APPEARANCE_PICKS) {
+      const count = this.pickCount(pick);
+      if (count) this.appearance[pick] = Math.min(this.appearance[pick], count - 1);
+    }
   }
 
   private rollIfRolled(): void {
