@@ -14,6 +14,7 @@ import { color, mix, normalized } from "./palette.js";
 import { applyOpacity } from "./opacity.js";
 import { KEY_LIGHT, SHADOW_COLOR, SHADOW_OPACITY } from "./shadow.js";
 import { frameBox } from "./frameBox.js";
+import { applyPass, maskPassOf, maskValues } from "./characters/layers.js";
 
 /** Key light direction (toward the light): from screen-left and above (./shadow.js). */
 const LIGHT_DIR = new THREE.Vector3(...KEY_LIGHT).normalize();
@@ -250,8 +251,15 @@ export function createBaker() {
    * Returns frames[pose][yaw]. A translucent model (`opacity`, the ghost: FS-3QHQZ §C R29) is
    * also drawn as an opacity pass, which scales each frame's alpha; `opacity.floor` is the
    * ground shadow's.
+   *
+   * A layered player figure's sheet (FS-4X983 §B) names its `pass` ("body" or "head",
+   * characters/layers.js) and the rig's recolour `regions`: the frame box is framed over the whole
+   * figure, as above, so a body and its heads share one frame size and anchor (R8); then each frame
+   * is rendered with the other layer held out (R6), only the body keeping the ground shadow, and
+   * again as its mask, unlit in linear output, one byte a pixel (layers.js `maskValues`). Returns
+   * masks[pose][yaw] beside the frames.
    */
-  function bakeCharacter(root, poses, yaws, { pad = 0.06, opacity = null, scale = 1 } = {}) {
+  function bakeCharacter(root, poses, yaws, { pad = 0.06, opacity = null, scale = 1, pass = null, regions = {} } = {}) {
     prep(root);
     scene.add(root);
     // pass 1: bounds over every pose and facing, from the skinned vertices themselves
@@ -301,21 +309,40 @@ export function createBaker() {
     // pass 2: render every pose from every facing. At `scale` > 1 the camera frames the same
     // world box, rendered `scale` times larger (SS × scale, box-filtered by SS to scale×), so the
     // frame is exactly `scale` times the 1× frame and the anchor lands on the same world point.
+    const masks = [];
     const frames = poses.map((apply) => {
       root.rotation.y = 0;
       apply();
       // a pose may dress the rig in another palette (a hub resident's variant): light it alike
       prep(root);
+      if (pass) masks.push([]);
       return yaws.map((yaw) => {
         root.rotation.y = yaw;
         root.updateMatrixWorld(true);
+        if (!pass) {
+          const px = capture(fw, fh);
+          return opacity ? applyOpacity(px, captureOpacity(root, fw, fh), opacity) : px;
+        }
+        // the layer, the other held out, the ground shadow the body's alone
+        let undo = applyPass(root, pass, regions);
+        catcher.visible = pass === "body";
         const px = capture(fw, fh);
-        return opacity ? applyOpacity(px, captureOpacity(root, fw, fh), opacity) : px;
+        undo();
+        // its mask: unlit, untoned, linear, no ground shadow
+        undo = applyPass(root, maskPassOf(pass), regions);
+        catcher.visible = false;
+        const out = renderer.outputColorSpace;
+        renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+        masks.at(-1).push(maskValues(capture(fw, fh)));
+        renderer.outputColorSpace = out;
+        catcher.visible = true;
+        undo();
+        return px;
       });
     });
     scene.remove(root);
     disposeGeometry(root);
-    return { frames, frameWidth: fw, frameHeight: fh, anchorPx };
+    return { frames, ...(pass ? { masks } : {}), frameWidth: fw, frameHeight: fh, anchorPx };
   }
 
   function info() {

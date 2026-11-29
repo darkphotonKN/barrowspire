@@ -51,6 +51,15 @@ export interface PublicPlayerState {
    */
   specialization?: string;
   /**
+   * The character's race id (FS-KHVYR: `human`, `orc`, `dusk_elf`, `erfanthan`), gender (`male`,
+   * `female`) and appearance, fixed at the create: on `current_player` and every `other_players`
+   * entry once the server sends them (I-KHVYR-4). Absent from any server before that; a figure then
+   * draws what the backfill wrote, the class's defaults (FS-4X983 R22, `figureLayers`).
+   */
+  race?: string;
+  gender?: string;
+  appearance?: PlayerAppearance;
+  /**
    * The Mercenary's parry stance (FS-MAMHR req 28): sent on a mercenary's own `current_player`,
    * and on their `other_players` entry to their party members (FS-CH21F R1); absent for every
    * other class and to anyone outside the party. Whether the stance is open this tick.
@@ -89,6 +98,16 @@ export interface PublicPlayerState {
    * while that delver is rolling, so every viewer can draw it; absent otherwise.
    */
   roll?: RollState;
+}
+
+/**
+ * A character's appearance on the wire (FS-KHVYR): 0-based picks into its race's lists, in their fixed
+ * order (FS-4X983 R39). Mirrors the Go type I-KHVYR-4 adds to the broadcast.
+ */
+export interface PlayerAppearance {
+  hairstyle: number;
+  hair_colour: number;
+  skin_shade: number;
 }
 
 /** A roll's direction as the server holds it (FS-7P736 R12), normalised. */

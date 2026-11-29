@@ -3,7 +3,7 @@ import type Phaser from "phaser";
 import { artLoaderStandin } from "./artLoader.standin";
 import { CharacterAnimator, type AnimatedSprite } from "./character";
 import { PLACEHOLDER_TEXTURE, atlasTextureKey, type ArtLibrary } from "./library";
-import type { ArtAnimation } from "./manifest";
+import { MASK_ENCODING, type ArtAnimation } from "./manifest";
 import { onDemandArt, registerArt, type ArtScene } from "./phaser";
 import { SCENE_ART } from "./sceneArt";
 import { SpecLooks, containedBodies, withOwnLook, type LookBodies, type Wearer } from "./specLooks";
@@ -54,16 +54,23 @@ const manifest = {
     "knight_berserker-0": page("knight_berserker-0.png"),
     "knight_berserker-1": page("knight_berserker-1.png"),
     "wizard_spellwarden-0": page("wizard_spellwarden-0.png"),
+    "mercenary-0": page("mercenary-0.png"),
+    "mercenary-1": { ...page("mercenary-1.png"), mask: { image: "mercenary-1_mask.png", sha256: "c".repeat(64) } },
   },
+  masks: MASK_ENCODING,
   sheets: {
     char_knight_base: classSheet("knight-0"),
     char_wizard_base: classSheet("wizard-0"),
     char_knight_berserker: classSheet("knight_berserker-0", "knight_berserker-1"),
     char_wizard_spellwarden: classSheet("wizard_spellwarden-0"),
+    // the mercenary's whole figure, and his layered base look beside it (FS-4X983 I-4X983-2)
+    char_mercenary_base: classSheet("mercenary-0"),
+    char_mercenary_base_m: { ...classSheet("mercenary-1"), layer: "body", masked: true },
+    head_mercenary_base_m_human_tied: { ...classSheet("mercenary-1"), layer: "head", body: "char_mercenary_base_m", masked: true },
   },
 };
 
-const RESIDENT = ["knight-0", "wizard-0", "folk-0"].map(atlasTextureKey);
+const RESIDENT = ["knight-0", "wizard-0", "folk-0", "mercenary-0", "mercenary-1"].map(atlasTextureKey);
 const BERSERKER = ["knight_berserker-0", "knight_berserker-1"].map(atlasTextureKey);
 const SPELLWARDEN = [atlasTextureKey("wizard_spellwarden-0")];
 
@@ -280,6 +287,56 @@ describe("SpecLooks (FS-1J1CB §C)", () => {
     w.see("me", berserker);
     expect(w.art.queued).toEqual([]);
     expect(w.drawn.get("me")!.anim.sheet).toBe("char_knight_base");
+  });
+});
+
+// FS-4X983 R21-R23: a body drawn layered where its look is, its head re-dressed with it
+describe("SpecLooks: layered figures (FS-4X983 §D)", () => {
+  /** A head sprite that records the frame it was set to and whether it shows. */
+  function fakeHead() {
+    const head = {
+      frame: undefined as string | number | undefined,
+      visible: false,
+      setTexture: (_key: string, frame?: string | number) => void (head.frame = frame),
+      setVisible: (v: boolean) => void (head.visible = v),
+      setPosition() {},
+      setDepth() {},
+      setOrigin() {},
+      setScale() {},
+      setRotation() {},
+      setFlip() {},
+      setAlpha() {},
+      setTint() {},
+      setTintMode() {},
+    };
+    return head;
+  }
+
+  it("should draw a backfilled mercenary layered, and re-dress both layers when his entry first carries another look", () => {
+    const w = world();
+    const head = fakeHead();
+    const looks = new SpecLooks(
+      w.library,
+      { fetch: () => {} },
+      {
+        body: () => (body ? { ...body, head } : undefined),
+        wear: (_id, anim) => void (body!.anim = anim),
+      },
+    );
+    expect(looks.look({ class: "mercenary" })).toEqual({
+      sheet: "char_mercenary_base_m",
+      head: "head_mercenary_base_m_human_tied",
+    });
+    // first drawn as an entry without the fields: the backfill, layered
+    const anim = new CharacterAnimator(w.library, looks.look({ class: "mercenary" }));
+    const body: { anim: CharacterAnimator; sprite: ReturnType<typeof fakeSprite> } | undefined = { anim, sprite: Object.assign(fakeSprite(), { visible: true }) };
+    anim.dress(body.sprite as never, 1, head);
+    looks.see("rival", { class: "mercenary" });
+    expect(body.anim).toBe(anim);
+    expect([head.frame, head.visible]).toEqual(["head_mercenary_base_m_human_tied/idle/1/0", true]);
+    // then her entry says female: no layered bake of her look yet, so her whole figure, the head hidden
+    looks.see("rival", { class: "mercenary", gender: "female", race: "orc", appearance: { hairstyle: 2, hair_colour: 1, skin_shade: 0 } });
+    expect([body.anim.sheet, body.anim.head, head.visible]).toEqual(["char_mercenary_base", undefined, false]);
   });
 });
 

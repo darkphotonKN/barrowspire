@@ -545,6 +545,17 @@ export const EFFECT_CARDS: EffectCard[] = [
     name: "Hit tint",
     demo: (s) => new HitFeedback(s.scene).play(s.figure),
   },
+  // FS-4X983 R19, R20: a layered figure, the mercenary's body sheet and head layer drawn as one; the
+  // tint a scene puts on the body reaches the head, frame for frame
+  {
+    module: "hit",
+    name: "Hit tint on a layered figure: the mercenary's body and head, one figure",
+    demo: (s) => {
+      s.wear("mercenary");
+      new HitFeedback(s.scene).play(s.figure);
+      s.later(HOLD_MS, () => s.wear("mage"));
+    },
+  },
   // FS-XWHZP R26: a lore line in each tone, through the game's own piece
   {
     module: "loreDust",

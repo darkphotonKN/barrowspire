@@ -95,8 +95,9 @@ describe("the scene art table (FS-C4JWH §A)", () => {
 
 describe("a scene's atlas pages (FS-C4JWH §A R3, §B R6–R7)", () => {
   // the archer's hound (FS-X2CMM R47) is a group no table names, so resident (§A R3)
-  it("should hold the 23 resident pages and no scene-scoped one at boot", () => {
-    expect(RESIDENT_ART_PAGES).toHaveLength(23);
+  // and the mercenary's layered figure on his group's second page (FS-4X983 R24, R25)
+  it("should hold the 24 resident pages and no scene-scoped one at boot", () => {
+    expect(RESIDENT_ART_PAGES).toHaveLength(24);
     expect(sorted(sceneAtlases(manifest, RESIDENT_ART))).toEqual([...RESIDENT_ART_PAGES]);
   });
 

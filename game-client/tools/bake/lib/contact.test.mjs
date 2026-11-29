@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
-import { LINEUPS, WARE_ICONS, composeDarkRoom, composeLineup, composeLooks, composeOutline, contactPages, lineupSets, lookSets, outlineTexts, writeReview } from "./contact.mjs";
+import { LINEUPS, WARE_ICONS, composeDarkRoom, composeLineup, composeLooks, composeOutline, contactPages, layeredSets, lineupSets, lookSets, outlineTexts, writeReview } from "./contact.mjs";
 import { decodePng } from "./png.mjs";
 
 // a creature sheet as the bake hands it to the review: 8 facings, four clips of `n` frames
@@ -258,5 +258,41 @@ describe("the encounter cast's lineup (FS-4EC7Z §H R36, lib/contact.mjs)", () =
     // a variant's other clips are its contact sheet's, not the lineup's
     expect(count(png, 217)).toBe(0);
     expect(count(png, 218)).toBe(0);
+  });
+});
+
+describe("the layered figure's review (FS-4X983 R13, lib/contact.mjs)", () => {
+  // today's whole figure red over the frame, and the body the same; the head only the top rows
+  // (the head's place), green. Each layer carries its recolour mask as the bake hands it over
+  // (page/main.js): `masks[clip][facing][i]`, one byte a pixel beside its colour frame, never a
+  // sheet of its own. The body's is skin throughout, the head's hair.
+  const maskOf = (sheet, byte) => Object.fromEntries(Object.entries(sheet.animations).map(([anim, a]) => [anim, a.frames.map((d) => d.map(() => Buffer.alloc(FW * FH, byte).toString("base64")))]));
+  const whole = classSheet("char_archer_base", [200, 0, 0]);
+  const bodySheet = classSheet("char_archer_base_f", [200, 0, 0]);
+  const body = { ...bodySheet, layer: "body", masks: maskOf(bodySheet, 85) };
+  const headPx = (() => {
+    const px = Buffer.alloc(FW * FH * 4);
+    for (let y = RIM; y < 6; y++) for (let x = RIM; x < FW - RIM; x++) px.set([0, 200, 0, 255], (y * FW + x) * 4);
+    return px.toString("base64");
+  })();
+  const headSheet = classSheet("head_archer_base_f_human_long", [0, 0, 0]);
+  for (const a of Object.values(headSheet.animations)) a.frames = a.frames.map((d) => d.map(() => headPx));
+  const head = { ...headSheet, layer: "head", body: body.name, masks: maskOf(headSheet, 170) };
+
+  it("sets each head layer with its body and today's whole figure, the composite head over body", () => {
+    const [set] = layeredSets([whole, head, body, sheet("creature_ghoul_base")]);
+    expect([set.whole.name, set.body.name, set.head.name]).toEqual(["char_archer_base", "char_archer_base_f", "head_archer_base_f_human_long"]);
+    const px = Buffer.from(set.composite.animations.idle.frames[0][0], "base64");
+    const pixel = (x, y) => [...px.subarray((y * FW + x) * 4, (y * FW + x) * 4 + 4)];
+    expect(pixel(5, 4)).toEqual([0, 200, 0, 255]);
+    expect(pixel(5, 7)).toEqual([200, 0, 0, 255]);
+    expect(layeredSets([head])).toEqual([]);
+  });
+
+  it("writes the layered sheet beside today's and its seam close-ups with the review", () => {
+    const dir = mkdtempSync(join(tmpdir(), "layered-review-"));
+    const files = writeReview({ sheets: [], facings: FACINGS, labels: new Map(), manifest: { sheets: {} }, theme: THEME, layered: layeredSets([whole, body, head]), dir });
+    expect(files.map((f) => f.slice(dir.length + 1))).toEqual(["contact-layered-char_archer_base_f.png", "contact-layered-char_archer_base_f-seams.png", "index.html"]);
+    for (const f of files.slice(0, 2)) expect(decodePng(readFileSync(f)).width).toBeGreaterThan(0);
   });
 });

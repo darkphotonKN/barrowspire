@@ -14,10 +14,14 @@
  * (`CharacterAnimator.wearing`). The player's own look comes with the world's preload instead
  * ({@link withOwnLook}, R20). Spec looks are the world scenes' only: nothing in the UI scene uses
  * this (ADR-0088 Decision 6).
+ *
+ * A body is a layered figure where its look is baked layered (FS-4X983 §D): its body sheet and head
+ * layer, resolved from the entry's class, spec, race, gender and appearance by `figureLayers` (R21,
+ * R22), and both re-dressed together on their own sprites (R23).
  */
 
-import { characterSheet } from "./animationSelect";
-import type { AnimatedSprite, CharacterAnimator, CharacterLook } from "./character";
+import { wireChoices, type WireFigure } from "./animationSelect";
+import { figureLook, type AnimatedSprite, type CharacterAnimator, type CharacterLook, type HeadSprite, type LayerBody } from "./character";
 import type { ArtLibrary } from "./library";
 import { specLookFor, type SceneGroups } from "./sceneArt";
 
@@ -28,8 +32,11 @@ export interface SpecLookFetch {
 
 /** A player body as its scene draws it: what {@link SpecLooks} re-dresses. */
 export interface LookBodies {
-  /** The body's animator and the sprite it plays on, if it is drawn. */
-  body(id: string): { anim: CharacterAnimator; sprite: AnimatedSprite } | undefined;
+  /**
+   * The body's animator and the sprite it plays on, if it is drawn, and its head sprite (FS-4X983
+   * R19) when the scene stands one beside it.
+   */
+  body(id: string): { anim: CharacterAnimator; sprite: AnimatedSprite; head?: HeadSprite } | undefined;
   /**
    * The body has been re-dressed in `anim`, already on its sprite: the scene plays it from now
    * on, in place of the one it held, and sizes what follows the sheet.
@@ -37,7 +44,10 @@ export interface LookBodies {
   wear(id: string, anim: CharacterAnimator): void;
 }
 
-/** A player view whose body is the sprite named `body` in its container (the town's, the fields'). */
+/**
+ * A player view whose body is the sprite named `body` in its container (the town's, the fields'), its
+ * head the one named `head` beside it.
+ */
 export interface ContainedBody {
   sprite: { getByName(name: string): unknown };
   anim: CharacterAnimator;
@@ -49,7 +59,8 @@ export function containedBodies(views: ReadonlyMap<string, ContainedBody>): Look
     body(id) {
       const view = views.get(id);
       const sprite = view?.sprite.getByName("body") as AnimatedSprite | null | undefined;
-      return view && sprite ? { anim: view.anim, sprite } : undefined;
+      const head = (view?.sprite.getByName("head") ?? undefined) as HeadSprite | undefined;
+      return view && sprite ? { anim: view.anim, sprite, ...(head ? { head } : {}) } : undefined;
     },
     wear(id, anim) {
       const view = views.get(id);
@@ -58,8 +69,11 @@ export function containedBodies(views: ReadonlyMap<string, ContainedBody>): Look
   };
 }
 
-/** What a body wears: its state entry's class and specialization (`current_player`, `other_players[]`). */
-export interface Wearer {
+/**
+ * What a body wears: its state entry's class and specialization (`current_player`, `other_players[]`),
+ * and its race, gender and appearance as the entry carries them, any absent (FS-4X983 R22).
+ */
+export interface Wearer extends WireFigure {
   class: string;
   specialization?: string;
 }
@@ -81,9 +95,12 @@ export class SpecLooks {
     this.preloaded = new Set(preloaded);
   }
 
-  /** What a body of `who` draws now: its spec look's sheet once it is in, else its class's base (R16, R21). */
+  /**
+   * What a body of `who` draws now: its spec look once it is in, else its class's base (R16, R21);
+   * layered where the look is (FS-4X983 R21), in the head the entry's choices resolve to.
+   */
   look(who: Wearer): CharacterLook {
-    return { sheet: characterSheet(who.class, who.specialization, (sheet) => this.art.has(sheet)) };
+    return figureLook(this.art, { class: who.class, specialization: who.specialization, ...wireChoices(who) });
   }
 
   /**
@@ -92,7 +109,8 @@ export class SpecLooks {
    * draws has changed: a pick applied mid-scene whose look is already in (R22).
    */
   see(id: string, who: Wearer): void {
-    this.wearers.set(id, { class: who.class, specialization: who.specialization });
+    const { race, gender, appearance } = who;
+    this.wearers.set(id, { class: who.class, specialization: who.specialization, race, gender, appearance });
     const row = specLookFor(who.class, who.specialization);
     if (row && !this.preloaded.has(row.group) && this.art.lists(row.sheet) && !this.art.has(row.sheet))
       this.fetcher.fetch(row.group, () => this.landed(row.group));
@@ -120,10 +138,12 @@ export class SpecLooks {
     const body = this.bodies.body(id);
     if (!who || !body?.anim.baked) return;
     const look = this.look(who);
-    if (body.anim.sheet === look.sheet) return;
+    if (body.anim.sheet === look.sheet && body.anim.head === look.head) return;
     const anim = body.anim.wearing(look);
     if (!anim.baked) return;
-    anim.redress(body.sprite);
+    // both layers between one frame and the next (FS-4X983 R23)
+    if (body.head) anim.redress(body.sprite as LayerBody, 1, body.head);
+    else anim.redress(body.sprite);
     this.bodies.wear(id, anim);
   }
 }

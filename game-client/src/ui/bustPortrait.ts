@@ -2,6 +2,10 @@
  * A medallion bust on a scene: head and shoulders cut from a standing figure's frame (`bust.ts`),
  * scaled into a circle and masked to it. The NPC dialogue card and the party frames (FS-R82NV R34)
  * both draw theirs through this, so the two crops never drift apart.
+ *
+ * A party bust is a player's ({@link figureBust}, FS-4X983 R33): its figure's layers, body and head,
+ * drawn into the bust's own texture, so the bust holds no frame of any atlas, scene-scoped or not
+ * (ADR-0059 Decision 5), and {@link freeBust} lets that texture go with the bust.
  */
 
 import type Phaser from "phaser";
@@ -23,6 +27,8 @@ export interface MaskedBust {
   image: Phaser.GameObjects.Image;
   /** Lives outside any container: its owner destroys it with the image. */
   mask?: Phaser.GameObjects.Graphics;
+  /** The bust's own texture's key, a {@link figureBust}'s: removed with it by {@link freeBust}. */
+  texture?: string;
 }
 
 interface Figure {
@@ -154,4 +160,60 @@ export function maskedBust(
   mask.fillCircle(mx, my, r - 1);
   maskInView(image, mask, scene.cameras.main);
   return { image, mask };
+}
+
+/** Each {@link figureBust}'s own texture is named apart, so a freed key is never drawn again. */
+let ownedBusts = 0;
+
+/** The frame a bust's own texture holds: the canvas whole. */
+const WHOLE = "__BASE";
+
+/** The slice of Phaser's texture manager a figure bust draws its own texture through. */
+type BustTextures = Pick<Phaser.Textures.TextureManager, "getFrame" | "addCanvas" | "remove">;
+
+/**
+ * A player's bust (FS-4X983 R33): `layers` (the body's frame, then the head's, each the same frame
+ * box) drawn in that order into a canvas of the whole frame's size, the bust's own texture, and the
+ * bust cut from it as {@link maskedBust} cuts one. None when a layer's frame is not loaded, or
+ * there is nothing to cut.
+ */
+export function figureBust(
+  scene: BustStage,
+  layers: readonly Portrait[],
+  mx: number,
+  my: number,
+  r: number,
+): MaskedBust | undefined {
+  const textures = scene.textures as BustTextures | undefined;
+  if (!textures || layers.length === 0) return undefined;
+  const frames = layers.map((l) => textures.getFrame(l.texture, l.frame));
+  if (frames.some((f) => !f)) return undefined;
+  const canvas = document.createElement("canvas");
+  canvas.width = frames[0]!.realWidth;
+  canvas.height = frames[0]!.realHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return undefined;
+  // each cut back at its trim offset in the whole frame, the head over the body (R19)
+  for (const f of frames as Phaser.Textures.Frame[])
+    ctx.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, f.cutWidth, f.cutHeight, f.x, f.y, f.cutWidth, f.cutHeight);
+  const key = `bust:figure:${++ownedBusts}`;
+  textures.addCanvas(key, canvas);
+  const bust = maskedBust(scene, { texture: key, frame: WHOLE }, mx, my, r);
+  if (!bust) {
+    forget(textures, key);
+    return undefined;
+  }
+  return { ...bust, texture: key };
+}
+
+/** A bust taken down: its image, its mask and, for a {@link figureBust}, its own texture. */
+export function freeBust(scene: BustStage, bust: MaskedBust): void {
+  bust.image.destroy();
+  bust.mask?.destroy();
+  if (bust.texture && scene.textures) forget(scene.textures as BustTextures, bust.texture);
+}
+
+function forget(textures: BustTextures, key: string): void {
+  textures.remove(key);
+  figureCache.delete(`${key}:${WHOLE}`);
 }

@@ -5,7 +5,7 @@ import type Phaser from "phaser";
 import { CLASS_LORE, type ClassKey } from "@/data/classLore";
 import { characterSheet } from "./animationSelect";
 import { ArtLibrary, PLACEHOLDER_TEXTURE } from "./library";
-import { directionIndex, type ArtAnimation, type ArtManifest } from "./manifest";
+import { MASK_ENCODING, directionIndex, type ArtAnimation, type ArtManifest } from "./manifest";
 import {
   MAX_MENU_SCALE,
   MENU_FACING,
@@ -40,7 +40,7 @@ const sheet = (atlas: string) => ({
   licence: "Barrowspire-original",
 });
 
-function library({ trimmedArcher = false, mercenaryAt1p5 = false } = {}): ArtLibrary {
+function library({ trimmedArcher = false, mercenaryAt1p5 = false, layered = false } = {}): ArtLibrary {
   const manifest: ArtManifest = {
     version: 1,
     tile: { width: 64, height: 32 },
@@ -85,8 +85,24 @@ function library({ trimmedArcher = false, mercenaryAt1p5 = false } = {}): ArtLib
             },
           }
         : {}),
+      // the mercenary's layered base look (FS-4X983), its head's crown over the body's
+      ...(layered
+        ? {
+            char_mercenary_base: sheet("characters-0"),
+            char_mercenary_base_m: { ...sheet("characters-1"), layer: "body" as const, masked: true as const, crown: 70 },
+            head_mercenary_base_m_human_tied: {
+              ...sheet("characters-1"),
+              layer: "head" as const,
+              body: "char_mercenary_base_m",
+              masked: true as const,
+              crown: 90,
+            },
+          }
+        : {}),
     },
+    ...(layered ? { masks: MASK_ENCODING } : {}),
   };
+  if (layered) manifest.atlases["characters-1"].mask = { image: "c1_mask.png", sha256: "c".repeat(64) };
   return new ArtLibrary(manifest, quiet);
 }
 
@@ -115,6 +131,18 @@ function fakeScene() {
       },
       x: 0,
       y: 0,
+      visible: true,
+      setVisible(v: boolean) {
+        s.visible = v;
+        return s;
+      },
+      setDepth: () => s,
+      setName: () => s,
+      setRotation: () => s,
+      setFlip: () => s,
+      setAlpha: () => s,
+      setTint: () => s,
+      setTintMode: () => s,
       setTexture(key: string, frame?: string | number) {
         s.texture = key;
         s.frame = frame;
@@ -159,6 +187,11 @@ function fakeScene() {
         children.push(...(Array.isArray(items) ? items : [items]));
         return c;
       },
+      addAt(item: { destroy(): void }, index: number) {
+        children.splice(index, 0, item);
+        return c;
+      },
+      getIndex: (item: { destroy(): void }) => children.indexOf(item),
       setDepth: () => c,
       setPosition: () => c,
       once(event: string, fn: () => void) {
@@ -393,6 +426,57 @@ describe("MenuFigure", () => {
     const other = new MenuFigure(asScene(scene), library(), 0, 0, "warrior");
     other.container.destroy();
     expect(scene.listening("update")).toBe(0);
+  });
+});
+
+// FS-4X983 R31, R32: a character's figure in the menus is its layered base look, in its choices
+describe("MenuFigure: a character's layered figure", () => {
+  it("draws the head over the body on the head's own frame, given the character's choices", () => {
+    const scene = fakeScene();
+    new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary", { figure: {} });
+    const [body, head] = scene.sprites;
+    expect(body.frame).toBe(`char_mercenary_base_m/idle/${directionIndex(MENU_FACING)}/0`);
+    expect([head.frame, head.visible]).toEqual([`head_mercenary_base_m_human_tied/idle/${directionIndex(MENU_FACING)}/0`, true]);
+    scene.frame(16);
+    expect(head.visible).toBe(true);
+  });
+
+  it("cuts a portrait's window from both layers alike, over the higher crown", () => {
+    const portrait = { width: 50, height: 60 };
+    const layered = fakeScene();
+    new MenuFigure(asScene(layered), library({ layered: true }), 0, 0, "mercenary", { portrait, figure: {} });
+    const [body, head] = layered.sprites;
+    expect(head.crop).toEqual(body.crop);
+    expect([head.x, head.y]).toEqual([body.x, body.y]);
+    // the knight's crown is 83: the layered figure's window stands 7 px higher, on its head's 90
+    const knight = fakeScene();
+    new MenuFigure(asScene(knight), library({ layered: true }), 0, 0, "warrior", { portrait });
+    expect(body.y - knight.sprites[0].y).toBe(7);
+  });
+
+  it("stays the class's whole figure without the choices (the creator's, until I-4X983-11)", () => {
+    const scene = fakeScene();
+    new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary");
+    expect(scene.sprites).toHaveLength(1);
+    expect(scene.sprites[0].frame).toBe(`char_mercenary_base/idle/${directionIndex(MENU_FACING)}/0`);
+  });
+
+  it("becomes the layered figure when choices first arrive, made without them", () => {
+    const scene = fakeScene();
+    const figure = new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary");
+    figure.setClass("mercenary", false, {});
+    const [body, head] = scene.sprites;
+    expect(body.frame).toBe(`char_mercenary_base_m/idle/${directionIndex(MENU_FACING)}/0`);
+    expect([head?.frame, head?.visible]).toEqual([`head_mercenary_base_m_human_tied/idle/${directionIndex(MENU_FACING)}/0`, true]);
+  });
+
+  it("re-dresses in another character's choices: a look without a layered bake hides the head", () => {
+    const scene = fakeScene();
+    const figure = new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary", { figure: {} });
+    figure.setClass("mercenary", false, { gender: "female" });
+    const [body, head] = scene.sprites;
+    expect(body.frame).toBe(`char_mercenary_base/idle/${directionIndex(MENU_FACING)}/0`);
+    expect(head.visible).toBe(false);
   });
 });
 

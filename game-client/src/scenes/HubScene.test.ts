@@ -4677,7 +4677,8 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
         const t = town(BAKED);
         const { place } = withBody(t, BEHIND_INN);
         place({ x: 1000, y: 60 });
-        expect(t.stage.made.filter((m) => m.kind === "image" && m.args[2] === "__DEFAULT")).toHaveLength(1);
+        // one silhouette: its body's copy, and its head's for a layered figure (FS-4X983 R20)
+        expect(t.stage.made.filter((m) => m.kind === "image" && m.args[2] === "__DEFAULT")).toHaveLength(2);
       });
     });
 
