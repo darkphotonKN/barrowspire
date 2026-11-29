@@ -16,6 +16,10 @@ const (
 	// fixed plan; known only with the dev test room on. FS-BDRTJ §Change:
 	// Endgame test run, R21-R23.
 	ActionStartDevEndgameRun Action = "start_dev_endgame_run"
+	// ActionStartDevRoomTrial asks for the room trial, a run of one on one
+	// fixed floor that never settles; known only with the dev test room on.
+	// FS-JKGJF §A R4-R6.
+	ActionStartDevRoomTrial Action = "start_dev_room_trial"
 	// ActionLeaveRun is a dead delver leaving a run for the hub before it ends.
 	// FS-QPDKN §Requirements 13.
 	ActionLeaveRun Action = "leave_run"
@@ -146,6 +150,11 @@ const (
 	// map, with no payload; answered at most once a second per connection and
 	// ignored outside a run. FS-KE075 §F Requirement 33.
 	ActionRequestFloorMap Action = "request_floor_map"
+
+	// ActionCurrencyPlunder tells a delver in a run of a source's currency
+	// taken, on the tick of the take: payload {taker, gold, gem?, yours}, the
+	// recipient's own gold share. Server to client only. FS-T60CR §B R11.
+	ActionCurrencyPlunder Action = "currency_plunder"
 
 	// ActionWorldHandoff tells a client its run is hosted on another pod, and
 	// where to reconnect to enter it. FS-K2HKP §Requirements 21.

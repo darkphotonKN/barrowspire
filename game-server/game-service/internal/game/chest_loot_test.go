@@ -40,9 +40,10 @@ func TestGenerateItems_ChestOnFloorTwo_RollsAtTheAreaLevel(t *testing.T) {
 			currentFloor(t, s).Depth = tt.floor
 
 			for range 20 {
-				ids, err := s.generateItems(components.ContainerKindChest)
+				plunder, err := s.generateItems(components.ContainerKindChest)
+				ids := plunder.Items
 				require.NoError(t, err)
-				for _, item := range itemsByID(s, ids) {
+				for _, item := range gearByID(s, ids) {
 					assert.Equal(t, tt.want, item.ItemLevel, item.Name)
 				}
 			}
@@ -73,10 +74,12 @@ func TestGenerateItemsAt_FabledHit_DropsAUniqueFromTheSessionPool(t *testing.T) 
 	drop.FabledChance = 1
 
 	uniques := 0
+	r := seeded()
 	for range 50 {
-		ids, err := s.generateItemsAt(drop, ChestMinItems, ChestMaxItems)
+		plunder, err := s.rollContainer(r, components.ContainerKindChest, drop)
+		ids := plunder.Items
 		require.NoError(t, err)
-		for _, item := range itemsByID(s, ids) {
+		for _, item := range gearByID(s, ids) {
 			uniques++
 			assert.Equal(t, "Wightfang", item.Name)
 			assert.Equal(t, rarityFabled, item.RarityCode)
@@ -96,7 +99,7 @@ func TestGenerateItemsAt_FabledHit_DropsAUniqueFromTheSessionPool(t *testing.T) 
 
 // Chests never drop rings, ring uniques included: a chest's Fabled hit leaves
 // them out of the pick, and with no other unique eligible it rolls Runed of
-// its own type, a would-be consumable included. A monster drop may still be a
+// its own type. A monster drop may still be a
 // ring unique. FS-4R9M9 §Requirements 26, 47 (OD); FS-M8CSE §G R34.
 func TestGenerateItemsAt_FabledHit_NeverDropsARingUnique(t *testing.T) {
 	catalogue := lootTemplates(true)
@@ -118,10 +121,12 @@ func TestGenerateItemsAt_FabledHit_NeverDropsARingUnique(t *testing.T) {
 
 	drop := chestDropAt(1)
 	drop.FabledChance = 1
+	r := seeded()
 	for range 50 {
-		ids, err := s.generateItemsAt(drop, ChestMinItems, ChestMaxItems)
+		plunder, err := s.rollContainer(r, components.ContainerKindChest, drop)
+		ids := plunder.Items
 		require.NoError(t, err)
-		for _, item := range itemsByID(s, ids) {
+		for _, item := range gearByID(s, ids) {
 			assert.NotEqual(t, types.ItemTypeRing, item.ItemType, item.Name)
 			assert.Empty(t, item.UniqueEffectCode, item.Name)
 			assert.Equal(t, rarityRuned, item.RarityCode, item.Name)
@@ -159,7 +164,8 @@ func TestGenerateItems_ChestsAndSacks_DBFabledWeight_RollsNoFabled(t *testing.T)
 			require.Len(t, s.itemPool.Uniques, 1)
 
 			for range 300 {
-				ids, err := s.generateItems(kind)
+				plunder, err := s.generateItems(kind)
+				ids := plunder.Items
 				require.NoError(t, err)
 				for _, item := range itemsByID(s, ids) {
 					assert.NotEqual(t, rarityFabled, item.RarityCode, item.Name)
@@ -219,11 +225,13 @@ func fabledRolls(t *testing.T, s *Session, kind components.ContainerKind, items 
 	t.Helper()
 	fabled := 0
 	for rolled := 0; rolled < items; {
-		ids, err := s.rollChest(kind)
+		plunder, err := s.rollChest(kind)
+		ids := plunder.Items
 		require.NoError(t, err)
-		require.GreaterOrEqual(t, len(ids), ChestMinItems, "a chest's count")
-		require.LessOrEqual(t, len(ids), ChestMaxItems, "a chest's count")
-		for _, item := range itemsByID(s, ids) {
+		requirePotionBucketOnly(t, s, ids)
+		gear := gearByID(s, ids)
+		require.LessOrEqual(t, len(gear), 2, "a chest's count")
+		for _, item := range gear {
 			require.NotEqual(t, types.ItemTypeRing, item.ItemType, item.Name)
 			if item.RarityCode == rarityFabled {
 				fabled++
@@ -232,7 +240,7 @@ func fabledRolls(t *testing.T, s *Session, kind components.ContainerKind, items 
 		for _, id := range ids {
 			s.EntityManager.RemoveEntity(id)
 		}
-		rolled += len(ids)
+		rolled += len(gear)
 	}
 	return fabled
 }
@@ -280,14 +288,15 @@ func TestRollChest_EveryOtherChest_RollsNoFabled(t *testing.T) {
 // a chest. FS-M8CSE §G R32.
 func TestRollChest_SackOnFloorTen_RollsNoFabled(t *testing.T) {
 	s, _ := fabledChestRun(t, 10)
-	s.chestRand = fixedRand{f: SackEmptyChance} // never empty
+	s.chestRand = fixedRand{f: sackRollsOne} // never empty
 	sackID := s.AddContainer(505, 500, components.ContainerKindSack)
 	sack, _ := s.EntityManager.GetEntity(sackID)
 	markGuarded(sack, true)
 	require.Equal(t, components.ContainerKindSack, containerKindOf(sack))
 
 	for range fabledSampleItems {
-		ids, err := s.rollChest(containerKindOf(sack))
+		plunder, err := s.rollChest(containerKindOf(sack))
+		ids := plunder.Items
 		require.NoError(t, err)
 		require.Len(t, ids, 1)
 		for _, item := range itemsByID(s, ids) {
@@ -336,7 +345,7 @@ func TestRollChest_FallbackFloorChestOnFloorTen_RollsNoFabled(t *testing.T) {
 // marked, and even the roll-only kind on a field that somehow held a deep floor
 // rolls none. FS-M8CSE §G R33.
 func TestRollChest_FieldChests_RollNoFabled(t *testing.T) {
-	forest := lootedForest(t, &chestRoll{f: 0})
+	forest := lootedForest(t, seeded())
 	forest.itemPool.Uniques = sixUniques
 	floor := forest.EntityManager.CreateEntity()
 	floor.AddComponent(&components.FloorComponent{Depth: 10})
@@ -347,8 +356,11 @@ func TestRollChest_FieldChests_RollNoFabled(t *testing.T) {
 		assert.Equal(t, kindOf(t, chest), containerKindOf(chest), "a field chest is never marked")
 	}
 
+	rolled := 0
 	for range 2000 {
-		ids, err := forest.rollChest(containerKindGuardedTreasure)
+		plunder, err := forest.rollChest(containerKindGuardedTreasure)
+		ids := plunder.Items
+		rolled += len(ids)
 		require.NoError(t, err)
 		for _, item := range itemsByID(forest, ids) {
 			require.NotEqual(t, rarityFabled, item.RarityCode, item.Name)
@@ -357,4 +369,5 @@ func TestRollChest_FieldChests_RollNoFabled(t *testing.T) {
 			forest.EntityManager.RemoveEntity(id)
 		}
 	}
+	assert.Positive(t, rolled, "some items were kept to look at")
 }

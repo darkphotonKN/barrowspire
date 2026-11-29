@@ -3,7 +3,6 @@ package game
 import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
-	"github.com/google/uuid"
 )
 
 /*
@@ -17,23 +16,19 @@ import (
 */
 
 /**
-* rollChest is what a placed container of the kind holds on its first open: a
-* field's chest roll in a field, the Spire's roll at the floor's area level
-* anywhere else, each at the kind's odds (FS-1D6BX §Requirements 4). Only a
-* guarded treasure-room chest in the Spire rolls with a Fabled chance; a field
-* never does (FS-M8CSE §G R32, R33, R35).
+* rollChest is the plunder a placed container of the kind holds on its first
+* open: a field's chest roll in a field, the Spire's roll of the kind's row at
+* the floor's area level anywhere else (FS-1D6BX §Requirements 4; FS-KX24C §A
+* R2). The guarded treasure-room chest shares the chest row and alone in the
+* Spire rolls with a Fabled chance; a reward chest's step up is its row's; a
+* field never rolls Fabled (FS-M8CSE §G R32, R33, R35; FS-KX24C §A R9).
 **/
-func (s *Session) rollChest(kind components.ContainerKind) ([]uuid.UUID, error) {
+func (s *Session) rollChest(kind components.ContainerKind) (Plunder, error) {
 	if place, ok := s.FieldPlace(); ok {
 		return s.fieldChestRoll(s.chestRand, kind, place)
 	}
 	if kind == containerKindGuardedTreasure {
 		return s.rollContainer(s.chestRand, kind, s.guardedTreasureDrop())
-	}
-	if kind == containerKindBetterChest {
-		drop := s.chestDrop()
-		drop.RaritySteps = BetterChestRaritySteps
-		return s.rollContainer(s.chestRand, components.ContainerKindChest, drop)
 	}
 	return s.generateItems(kind)
 }
@@ -42,10 +37,10 @@ func (s *Session) rollChest(kind components.ContainerKind) ([]uuid.UUID, error) 
 * fieldChestRoll is a field chest's roll (R19): the item level uniform in the
 * place's band, then the container rule for the kind at the place's drop factor.
 *
-* Draws, in order: the level, the kind's empty roll when it can roll empty,
-* then one keep roll per item rolled.
+* Draws, in order: the level, the kind's row's draws (rollContainer), then one
+* keep roll per item rolled.
 **/
-func (s *Session) fieldChestRoll(r lootRand, kind components.ContainerKind, place FieldPlace) ([]uuid.UUID, error) {
+func (s *Session) fieldChestRoll(r lootRand, kind components.ContainerKind, place FieldPlace) (Plunder, error) {
 	itemLevel := place.MinLevel + r.IntN(max(place.MaxLevel-place.MinLevel+1, 1))
 	return s.fieldContainerRoll(r, kind, itemLevel, place.DropFactor)
 }

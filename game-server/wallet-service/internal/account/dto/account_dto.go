@@ -17,6 +17,8 @@ type AccountDetails struct {
 	Gold          int       `db:"gold"`
 	HeldGold      int       `db:"held_gold"`
 	AvailableGold int       `db:"available_gold"`
+	Diamonds      int       `db:"diamonds"`
+	Fulgurite     int       `db:"fulgurite"`
 	CreatedAt     time.Time `db:"created_at"`
 }
 

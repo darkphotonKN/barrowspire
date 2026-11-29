@@ -107,6 +107,14 @@ export class CageSet<S extends { destroy(): void }> {
     return best;
   }
 
+  /** The sprites drawn for one listed cage (its back and front) or key: what the reveal key outlines (FS-0CQS4 R35). */
+  drawnFor(entityId: string): S[] {
+    const cage = this.cages.get(entityId);
+    if (cage) return [cage.back, cage.front];
+    const key = this.keys.get(entityId);
+    return key ? [key.sprite] : [];
+  }
+
   /** Each sprite drawn, with where it stands: what the hide rule and the blackout read. */
   placed(): { readonly sprite: S; readonly pos: Point }[] {
     const out: { sprite: S; pos: Point }[] = [];

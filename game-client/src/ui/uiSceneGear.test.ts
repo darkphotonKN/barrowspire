@@ -42,6 +42,7 @@ interface BuiltGear extends GearPiece {
   inventory: boolean;
   character: boolean;
   stash: boolean;
+  forge: boolean;
   room: boolean;
   log: string[];
   released: boolean;
@@ -71,25 +72,27 @@ function onSlot() {
       inventory: false,
       character: false,
       stash: false,
+      forge: false,
       room: true,
       log: [],
       released: false,
       isInventoryOpen: () => gear.inventory,
       isCharacterOpen: () => gear.character,
       stashOpen: () => gear.stash,
+      forgeOpen: () => gear.forge,
       toggle: () => {
         gear.inventory = !gear.inventory;
-        if (!gear.inventory) gear.stash = false;
+        if (!gear.inventory) gear.stash = gear.forge = false;
         return gear.inventory;
       },
       toggleCharacter: () => {
-        if (gear.stash) return false;
+        if (gear.stash || gear.forge) return false;
         gear.character = !gear.character;
         return gear.character;
       },
       hide: () => {
         const was = gear.inventory || gear.character;
-        gear.inventory = gear.character = gear.stash = false;
+        gear.inventory = gear.character = gear.stash = gear.forge = false;
         return was;
       },
       equipKey: () => {
@@ -100,6 +103,12 @@ function onSlot() {
       openStash: () => {
         if (gear.inventory) return false;
         gear.inventory = gear.stash = true;
+        gear.character = false;
+        return true;
+      },
+      openForge: () => {
+        if (gear.inventory) return false;
+        gear.inventory = gear.forge = true;
         gear.character = false;
         return true;
       },
@@ -321,6 +330,23 @@ describe("the gear's open state is the UI scene's (FS-TQZ5J § Change: Phase 3, 
     expect(gears[0].stash).toBe(true);
     slot.hear({ kind: "openStash" });
     expect(played).toEqual(["stash_open"]);
+  });
+
+  // FS-3R0CV R3–R4 (I-3R0CV-1): the Smith's card opens the forge; the pick's own sound is the press's
+  // one sound, so the open asks for none
+  it("should open the forge on the town's word, reporting it and asking for no sound, and close it on the world's word", () => {
+    const { bridge, slot, enter, gears } = onSlot();
+    const played: string[] = [];
+    bridge.lendSounds({ act: (run) => run(), play: (effect) => void played.push(effect) });
+    enter("hub");
+    slot.hear({ kind: "openForge" });
+    expect(gears[0].forge).toBe(true);
+    expect(bridge.ui).toMatchObject({ inventory: true, forge: true, stash: false });
+    // refused while open: an open inventory keeps its mode
+    slot.hear({ kind: "openForge" });
+    expect(played).toEqual([]);
+    slot.hear({ kind: "close" });
+    expect(bridge.ui).toMatchObject({ inventory: false, forge: false });
   });
 
   it("should report a close the overlay made on its own (its ×), through the wrapper it was handed", () => {

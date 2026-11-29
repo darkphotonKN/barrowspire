@@ -384,6 +384,34 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Blessing** — a delve-long delver buff from the hallowed altar: +10% item drop chance and +5%
   class-resource regen. Lost on death, never stacked, never carried out of the run.
 
+### Challenges and hidden finds (FS-9TR4A, FS-0CQS4, FS-R82P4, FS-JKGJF; locked 2026-11-29, not built)
+
+- **Challenge room** — an optional room holding a **reward chest**, never on the way up. Any one
+  delver of any class has a real way in; the matching class page skips its cost (an ambush, damage,
+  a clock). Kinds so far: the **locked reliquary** (Pick the Lock, or its key, or forcing it), the
+  **portcullis vault** (Heave, or a winch lever on a clock) and the **pit-ringed dais** (Levitate or
+  Far Hand, or a spiked ledge). Not a seal: a seal stops the stairs, a challenge room stops nothing.
+  *Avoid*: "puzzle room", "class room".
+- **Hidden cache** — a loose stone or hollow in a wall hiding a little currency, sometimes a potion.
+  Detected like a trap (never sent until detected). **Always "hidden cache"**: a bare "cache" here
+  is the party cache (Party).
+- **Sensing** — a class trait: archers and mercenaries detect hidden caches from about 5 cells,
+  everyone else from 1. Passive, not a book page; it reaches hidden caches only. Not **revealed**
+  (told by a page or a tip) and not the hound's bay.
+- **Wall clue** — scratched marks or a carving on a wall that point at something hidden on the
+  floor (a hidden room, a hidden cache, the reliquary's key). Read on interact. A lore piece that
+  points; it wakes nothing and breaks nothing.
+- **Secret shortcut** — a cracked wall between two rooms far apart by corridor, found and searched
+  like a secret door, then open to everyone. It saves walking; it is never the way up's only path.
+  Always "secret shortcut": the bare word "shortcut" keeps its ADR-0092 sense (a page, an ally or a
+  second delver making a way faster).
+- **Way out** — what opens where the top floor's boss fell (the champion, or Daa'gon): stepping
+  through is an escape in every respect, without the switch or the escape door. Only the top
+  floor's boss opens one. Not the escape door, which stays.
+- **Room trial** — the dev-only one-floor solo run on a fixed layout, one room of each challenge
+  and hidden-find kind, behind its own dev gate. Not the Dev Test Room (a field world) and not the
+  Endgame test run (random layouts).
+
 ### The wandering merchant (FS-9JV5K, ADR-0093)
 
 - **Wandering merchant** — a friendly NPC met on about a third of floors 2+ (never the top), in a
@@ -611,6 +639,31 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   does (a projectile, a rain, a trail), cancels nothing (FS-MQYEX §Change: An attack cancels the
   timed open). Each player has their own. **Never "channel"** for this, though design talk calls it
   one: here a channel is a field channel, a Redis channel or a chat channel (see **Channel**).
+
+### Plunder and run currencies (FS-KX24C, FS-T60CR, ADR-0104; locked 2026-11-29, not built)
+
+- **Loot bucket** — one of the independent rolls a loot source makes: **items** (at most 2 outside
+  bosses), **potions**, **gold**, and the **gem slot** (at most one diamond or fulgurite). A source
+  can come up with gold and nothing else; that is the common case.
+- **Reward chest** — a chest earned by a challenge or a secret: a challenge room's, a hidden room's,
+  an encounter's. Always gold, usually 1 item, sometimes 2, one rarity step up. The hidden room's
+  and the encounter's **better chest** is a reward chest; "better chest" stays the code name for the
+  rarity step.
+- **Run currency** — gold, a diamond or fulgurite found in the Spire. Unsafe like an unsafe find:
+  lost on death, banked to the wallet at escape by one idempotent credit. Never found in a field.
+  Not an item: it never takes a bag slot.
+- **Gem** — a diamond or fulgurite. **Diamond**: rare (about a Runed item's odds, from fewer
+  sources), spent only on enchanting at the smithy, never traded or sold. **Fulgurite**:
+  lightning-infused stone, rarer than a Fabled item, no use yet, only counted.
+- **Pouch** — a delver's run gold, held by the run until they escape (banked) or die (lost). An
+  in-run purchase spends the pouch first and debits the wallet for the rest (ADR-0104). **Never
+  "purse"**: in game-client the purse is the banked account gold the purse line shows.
+- **Party bonus** — +20% gold and drop chance for each extra living party member, up to +40% for a
+  party of 3, on top of the floor factor and the Blessing. Gold is then split evenly among the
+  party's living delvers on the floor; a gem goes whole to whoever takes it.
+- **Potion size** — one of the four health potions, healing 10, 30, 50 or 70% of the drinker's own
+  max health, rarer as it grows (the rarity weights reused). A potion has a size, never a rarity:
+  *avoid* "rarity", "tier" or "Fabled" for a potion (FS-P9G8R §Change: Potion sizes).
 
 ### The message hub (the other `hub`)
 

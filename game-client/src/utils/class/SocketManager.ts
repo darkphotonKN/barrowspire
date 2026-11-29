@@ -6,7 +6,7 @@ import {
   WorldEnteredPayload,
   WorldHandoffPayload,
 } from "@/assets/types/client";
-import { ClientGameState, isFloorMap, isGameState } from "@/types/gameState";
+import { ClientGameState, isCurrencyPlunder, isFloorMap, isGameState } from "@/types/gameState";
 import { GameStateLogger } from "@/utils/gameStateLogger";
 import type { RenewOutcome } from "@/utils/sessionRenewal";
 import { travelArrival } from "@/ui/travelArrival";
@@ -443,6 +443,11 @@ export class SocketManager {
       // still loading (FS-KE075 §H.40, ADR-0060 Decision 3).
       if (!isFloorMap(data.payload)) return;
       useGameStore.getState().receiveFloorMap(data.payload);
+      this.listeners.get(data.action)?.(data.payload);
+    } else if (data.action === "currency_plunder") {
+      // A currency take, one to each sharer on the floor: the run scene words it as a HUD notice and
+      // plays a gem's find (FS-T60CR §B R11, §F R27, R28). One that is not one is dropped.
+      if (!isCurrencyPlunder(data.payload)) return;
       this.listeners.get(data.action)?.(data.payload);
     } else if (data.action === "mail_arrived") {
       // A letter was just sent to this player: a hint to look, carrying no letter. The mailbox

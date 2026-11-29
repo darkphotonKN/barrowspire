@@ -606,6 +606,38 @@ func TestPopulateMonsters_NoDemonBelowTheTop(t *testing.T) {
 	}
 }
 
+// The boss a top floor places in the demon's stead, and only it, carries the
+// top-boss mark, on a dungeon floor and a fallback floor of buildings alike;
+// no floor below the top marks one. FS-R82P4 §A R1-R2, R6.
+func TestPopulateMonsters_MarksOnlyTheTopFloorsBoss(t *testing.T) {
+	for _, fallback := range []bool{false, true} {
+		for _, top := range []bool{true, false} {
+			s := rosterOnRun(t, 4, delverAt{level: 2, x: 100, y: 100})
+			if fallback {
+				failGeneration(s)
+			}
+			floor := testSpireHeight
+			if !top {
+				floor--
+			}
+			s.buildFloor(floor, nil)
+
+			var marked []*components.MonsterComponent
+			for _, m := range monstersIn(s) {
+				if monsterOf(m).TopBoss {
+					marked = append(marked, monsterOf(m))
+				}
+			}
+			if !top {
+				assert.Empty(t, marked, "fallback %v: a floor below the top marks none", fallback)
+				continue
+			}
+			require.Len(t, marked, 1, "fallback %v", fallback)
+			assert.True(t, marked[0].Champion, "fallback %v: the mark is the champion's", fallback)
+		}
+	}
+}
+
 // A guaranteed demon on a floor with no spot clear of the delvers relaxes the
 // exclusion rather than vanish; a rolled one off the top floor is just skipped.
 // FS-77AB6 §Edge States "Placement exhausted".
@@ -1026,6 +1058,7 @@ func TestRollDemon_NamesTheFloorsBoss(t *testing.T) {
 			assert.Equal(t, tt.wantArchetype, boss.Archetype)
 			assert.Equal(t, tt.wantLevel, boss.Level)
 			assert.True(t, boss.Boss)
+			assert.True(t, boss.TopBoss, "the top floor's boss is marked when it is made (FS-R82P4 §A R2)")
 			assert.False(t, boss.Elite, "a boss is never an elite")
 		})
 	}

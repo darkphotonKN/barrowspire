@@ -543,8 +543,13 @@ layer they **stop at the pixel**: none of them appears on the wire or in game ru
 - **Floor band**: `lower` / `middle` / `upper`, a run floor's place in the climb, derived from
   `floor` and `floor_count` (FS-8RBQY §C.1). FS-M8CSE (locked, not built) derives it from `floor`
   alone, because the run's height leaves the wire; the band then says how high a floor is, never
-  how far through the run. The only input that varies the tower look per floor. Not the same as
-  **floor**, the wire number it is derived from.
+  how far through the run. Today floors 1-2 are `lower` (the depths, cool and damp), 3-5 `middle`
+  (plain masonry) and 6 up `upper` (the castle, warm and pale). A band shares one ground tint and
+  one ambient light (FS-8RBQY §Change: A colour per floor, `floorColour.ts`); each floor leans a
+  small, fixed nudge of that colour by `tileHash` of its number, so neighbouring floors in a band
+  differ slightly and every viewer sees the same one. A fog floor keeps `FOG_FLOOR_AMBIENT`
+  (ADR-0090) and takes the band's colour through the tint alone. The only input that varies the
+  tower look per floor. Not the same as **floor**, the wire number it is derived from.
 - **Building**: in this client, the drawn thing a group of server walls sharing a `house_id` makes,
   whatever the world calls it (a town building in the hub, a **room** in the Spire, a **house** in
   the exterior theme). Used where a rule holds for all of them (ADR-0036, FS-9PN7X).
@@ -909,6 +914,22 @@ The server owns every rule ([`game-service/CONTEXT.md`](../game-server/game-serv
 - **Mark**: the contract's target, drawn as a humanoid in its own variant look; never on the
   minimap. The mercenary sees its **heading** ("last seen to the east") and the contract's end:
   **Contract Settled** (the buff) or **Contract lost**.
+
+### Plunder and finds (FS-T60CR, FS-0CQS4, FS-9TR4A, FS-R82P4, FS-3R0CV; locked 2026-11-29, not built)
+
+- **Pouch** — the run gold a player carries unbanked in a run, shown while they are in the run.
+  **Not the purse** (the banked account gold the purse line shows). Where the pouch shows is open.
+- **Gem** — a diamond or fulgurite, each with its own plunder icon; a diamond find is meant to
+  excite, fulgurite more so. Shown as counts in the gear overlay beside the purse line.
+- **Reveal key** — held down in a run, it outlines every interactable in view that the client
+  already has: coffers, levers, doors, plunder, NPCs, detected secrets. Client-only; it reveals
+  nothing the server has not sent. *Avoid*: "highlight mode", "x-ray".
+- **Potion size** — how a health potion is named and shown (its share of the player's max
+  health), never by rarity colour.
+- **Way out** — the opening at the fallen top boss that a player steps through to escape the
+  barrow. Not the escape door.
+- **Enchanting panel** — the smith's panel in the smithy: one item slot, and an enchant action not
+  yet usable.
 
 ## Dev gallery terms (FS-1819Q)
 

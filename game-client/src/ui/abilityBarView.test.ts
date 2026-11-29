@@ -189,6 +189,17 @@ describe("abilityBar: the potion square (FS-Q18Q3 §E R24, §G R29)", () => {
   });
 });
 
+describe("abilityBar: the pouch counter beside the potion square (FS-T60CR §F R26)", () => {
+  it("should carry the pouch's lines in a run and none in a field", () => {
+    const run_currency = { gold: 0, diamonds: 1, fulgurite: 0 };
+    expect(abilityBar(run({ run_currency }), inRun)?.pouch).toEqual([
+      { kind: "gold", count: 0 },
+      { kind: "diamond", count: 1 },
+    ]);
+    expect(abilityBar(field({ run_currency }), inField)?.pouch).toBeNull();
+  });
+});
+
 describe("abilityBar: the 3 square, locked (FS-Q18Q3 §E R25)", () => {
   it("should be locked with no tree_ability_cooldown on the wire, a tree_ability_cost beside it or not", () => {
     const locked = { locked: true, ability: "earthbreaker", greyed: true, cost: null };
@@ -265,8 +276,9 @@ describe("runOwnHud (FS-QPDKN R168; FS-Q18Q3 R30)", () => {
   it.each([
     ["dead", { current_health: 0 }, 0],
     ["escaped", { escape: true }, 1],
-  ] as const)("should hold a %s player's bar with every square greyed, the count and costs as that state had them", (_, fields, fill) => {
-    const hud = runOwnHud(run({ ...fields, class: "archer", equipment: equipment(2), ability_cooldown: { remaining: 0.5, total: 1.2 } }), undefined, {
+  ] as const)("should hold a %s player's bar with every square greyed, the count and costs as that state had them, the pouch gone", (_, fields, fill) => {
+    const run_currency = { gold: 9, diamonds: 1, fulgurite: 0 };
+    const hud = runOwnHud(run({ ...fields, class: "archer", equipment: equipment(2), ability_cooldown: { remaining: 0.5, total: 1.2 }, run_currency }), undefined, {
       ...inRun,
       aiming: true,
     });
@@ -277,6 +289,7 @@ describe("runOwnHud (FS-QPDKN R168; FS-Q18Q3 R30)", () => {
       tree: { locked: true, ability: "arrow_rain", greyed: true, cost: null },
       costChannel: "stamina",
       cooldowns: { ability: null, tree: null },
+      pouch: null,
     });
   });
 

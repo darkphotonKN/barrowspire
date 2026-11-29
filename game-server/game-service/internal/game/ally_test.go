@@ -76,7 +76,7 @@ func TestKillCredit_AnAllysKillDropsAsTheHirersKill(t *testing.T) {
 	record.ByAlly = true
 	table, ok := monsterDropFor(record)
 	require.True(t, ok)
-	plain := min(table.Chance*floorFactor(record.Floor), 1)
+	plain := min(table.ItemChance*floorFactor(record.Floor), 1)
 	between := fixedRoll{at: plain * (1 + (BlessingDropFactor-1)/2)}
 
 	s := dropSession()

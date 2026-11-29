@@ -196,7 +196,9 @@ func cellsApart(a, b components.Cell) int {
 * corridor segment is off the walk from the start to the stairs room's gate
 * (FS-5FZ4J §D R23): walkable; not in the start room nor within
 * TrapStartClearCells of it, which holds every start spot of the party; not a
-* doorway; not a barrier's cell, the gate's or a secret door's; not in a hidden
+* doorway; not a barrier's cell, the gate's, a secret door's, a pit's or a
+* vault's portcullis's (FS-9TR4A §C R21), every barrier laid so far, nor a
+* secret shortcut's passage (FS-0CQS4 §E R27); not in a hidden
 * room nor in the encounter room (FS-4EC7Z §A R2, amended 2026-11-25); not a
 * seal piece's cell, a stone block's included; in a corridor or a room that
 * rolled a trap, never another room (FS-KE075 §Change: Room variety R80); and
@@ -220,7 +222,18 @@ func (s *Session) trapGround(d *dungeonFloor) (off, on []components.Cell) {
 	if d.encounter != nil {
 		shutRegion[d.roomRegion(d.encounter.room)] = true
 	}
+	// a secret shortcut's passage, under its barrier (FS-0CQS4 §E R27)
+	if sc := d.layout.Shortcut; sc != nil {
+		shutRegion[sc.Region] = true
+	}
 	for _, e := range s.EntityManager.GetAllEntities() {
+		// every barrier laid so far, a vault's portcullis among them
+		// (FS-9TR4A §C R21)
+		if bc, ok := e.GetComponent(ecs.ComponentTypeBarrier); ok {
+			for _, c := range bc.(*components.BarrierComponent).Cells {
+				barred[c] = true
+			}
+		}
 		if pc, ok := e.GetComponent(ecs.ComponentTypeSealPiece); ok {
 			barred[pc.(*components.SealPieceComponent).Cell] = true
 		}

@@ -22,6 +22,9 @@ const (
 	// GateDestinationDevEndgameRun is the endgame test run's gate, in the hub
 	// only when the dev test room is on. FS-BDRTJ §Change: Endgame test run, R19.
 	GateDestinationDevEndgameRun GateDestination = "dev_endgame_run"
+	// GateDestinationDevRoomTrial is the room trial's gate, in the hub only
+	// when the dev test room is on. FS-JKGJF §A R2.
+	GateDestinationDevRoomTrial GateDestination = "dev_room_trial"
 )
 
 // GateArrival is where a player coming back through a gate is set down: just

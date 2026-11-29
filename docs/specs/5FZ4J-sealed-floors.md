@@ -521,3 +521,5 @@ connections and room roles change (§A R2–R7); FS-C8VM7's dungeon counts drop 
 ambushes (§B R14, §D R21); FS-SRA9J's minimap omits unopened hidden rooms (§F R37, §J R56).
 
 ## Change: Exploration pace → FS-TAGWA
+
+## Change: Scarce plunder → FS-KX24C

@@ -31,6 +31,8 @@ export function controlRows(className: string, specialization?: string): [string
     // the roll, its key read from the mapping (FS-7P736 R17)
     [RUN_ACTIONS.roll.label, "Roll"],
     ["E", "Interact"],
+    // the reveal key, held, its key read from the mapping (FS-0CQS4 R38)
+    [`Hold ${RUN_ACTIONS.reveal.label}`, "Show what you can use"],
     ["F", "Take Item"],
     ["I / B", "Inventory"],
     ["C", "Character"],

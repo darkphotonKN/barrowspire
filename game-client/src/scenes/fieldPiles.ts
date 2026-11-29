@@ -69,8 +69,11 @@ export interface PilesPort {
   send(action: typeof ActionType.Interact, payload: InteractPayload): void;
 }
 
-/** A chest or a sack: drawn as itself, behaving as a chest. */
-type PlacedProp = "chest" | "sack";
+/**
+ * A chest or a sack: drawn as itself, behaving as a chest. A field lays no hidden cache (FS-0CQS4 §A
+ * R1); one sent anyway is drawn as a chest.
+ */
+type PlacedProp = Exclude<ContainerKind, "drop_pile">;
 
 type Drawn =
   | { kind: "drop_pile"; sprite: PileSprite; pile: ContainerState }

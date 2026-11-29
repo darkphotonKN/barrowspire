@@ -967,3 +967,140 @@ New interactable kinds; a sound system or ambient sound for quiet rooms; new dre
 wall art; shapes for the start, stairs, switch, escape door or hidden rooms; floors of buildings;
 the pace (charter child A) and the roll, resources and the wolf (charter child C); the matchmaker;
 any change to the seals', encounters' or hidden rooms' own draws; the loot tables.
+
+## Change: Scarce plunder → FS-KX24C
+
+## Change: Hidden caches are not room contents
+Status: work-order
+Date: 2026-11-29
+
+> Anchored here: this FS owns the room contents of §Change: Room variety (R77, R78, R81). FS-0CQS4
+> lays hidden caches in a dungeon room's wall and, read against those rules, would contradict them
+> (a cache in a role, claimed or quiet room). **(owner, 2026-11-29: a hidden cache is a find in
+> the wall, not a room's contents.)** No existing text above changes; this section clarifies it.
+
+### Requirements
+
+1. **R77, R78 and R81 count a room's rolled containers only.** The "container" a quiet room holds
+   none of (R78), the "nothing" a role room or a claimed decision room rolls (R77), and the floor's
+   containers being "exactly" each treasure room's chest plus one per chest-or-sack room (R81) all
+   speak of what the room roll gave the room. **A hidden cache (FS-0CQS4) is not one of them:** it
+   is a find in a room's wall, laid after the room contents by FS-0CQS4 §A, and it does not count
+   against those rules. It may stand in a quiet room, a role-free room or any ordinary room as
+   FS-0CQS4 §A R2 allows, whatever the room rolled.
+2. **A hidden cache never stands in a challenge's claimed helper room** (FS-0CQS4 §A R2), the
+   locked reliquary's key room included. The vault's winch room is ordinary (FS-9TR4A) and may
+   hold one.
+3. **Nothing else about the room roll changes.** The roll's odds, the floor's rolled container
+   count and a quiet room's dressing-only look are as R77 to R81 say.
+
+### Acceptance Criteria
+
+- [ ] A floor's rolled containers are still exactly each treasure room's chest plus one per
+  chest-or-sack room (R81), with hidden caches left out of the count.
+- [ ] A quiet room may hold a hidden cache and still holds no rolled monster, container or trap
+  (R78).
+- [ ] No hidden cache stands in a reliquary's key room; the vault's winch room may hold one.
+
+### Edge States
+
+- **A quiet room that holds a hidden cache.** Still quiet: the cache is not a rolled container, so
+  `quiet_rooms` and the dressing are unchanged.
+- **A claimed or role room that the cache rules allow.** FS-0CQS4 §A R2 alone decides which rooms
+  may hold a cache; R77's "roll nothing" does not bar it.
+
+### Out of Scope
+
+Any change to the room roll's odds or to R77 to R81 themselves; where a cache may stand beyond
+FS-0CQS4 §A R2.
+
+## Change: The top-up reaches the minimum on any room mix
+Status: work-order
+Date: 2026-11-29
+
+> Anchored here: this FS owns the population top-up (§N R83, held to 8–18 by FS-5FZ4J §D R21).
+> R83 lets the top-up place monsters in monsters rooms and in rolled quiet rooms that are not
+> halls, and nowhere else. A portcullis vault (FS-9TR4A) takes a room that held monsters, and
+> floor 2 on HEAD already misses `DungeonMonstersMin` on 8 of seeds 1..300 (mostly reliquary
+> floors) with no test catching it: any change to the room-role mix starves the old top-up.
+> **(owner, 2026-11-29, after the I-9TR4A-3 escalation: widen the population top-up so the
+> minimum holds whatever the room-role mix.)** No existing text above changes; this section
+> widens what R83's top-up may fill.
+> The widened top-up still missed on seed 118 floor 2 (7 of 8) and seed 228 floor 2 with a
+> reliquary (4 of 8): those floors have no eligible non-hall room. **(owner, 2026-11-29, after
+> the next escalation on I-9TR4A-3: halls as the last tier.)** After container rooms, a hall
+> that rolled quiet, trap or container may take top-up singles, 2 per hall at most. Measured: all
+> 900 floor-2 builds (seeds 1..300, each natural, reliquary forced and vault forced, 4 delvers)
+> reach the minimum.
+
+### Requirements
+
+1. **The top-up may place monsters in any room that is not the start room or a challenge room;
+   a hall is reached only as the last tier (R2).** The rooms it reaches are monsters rooms,
+   quiet rooms, trap rooms and container rooms (R77), the vault's winch room included
+   (FS-9TR4A R3), and then, last, halls that rolled quiet, trap or container. It never places a
+   monster in the start room or a challenge room (FS-9TR4A R12), and never in a hall that rolled
+   a pack (a hall pack is placed by the room roll, never by a top-up, R83). **The reliquary's
+   claimed key room stays monster-free** (FS-9TR4A R3).
+2. **Preference order: monsters room, then quiet room, then trap room, then container room, then
+   hall.** A floor short of `DungeonMonstersMin` fills the monsters rooms to 2 first (R83), then
+   turns a rolled quiet room to a monsters room, one at a time and drawn, then, with no quiet
+   room left, a trap room, then a container room, each once a monster stands in it. **The hall
+   tier comes only once every non-hall tier is full.** Within it the order is quiet hall, then
+   trap hall, then container hall, by what the hall rolled, one monster at a time and drawn. A
+   hall that rolled a pack is not in the tier and is unchanged. It stops at
+   `DungeonMonstersMin` or when no eligible room is left.
+3. **The per-room cap stays.** A top-up never takes a room past 2 monsters (R83), a hall
+   included: a hall takes 2 top-up singles at most. A trap room or a container room (a hall of
+   either kind too) that takes a monster keeps its trap or its container; the monster is added
+   to it.
+4. **The floor map names a room by what it now holds.** A quiet room a monster stands in is named
+   quiet no more (R83); a trap or container room keeps its name, as its role is unchanged. A hall
+   keeps its name and its hall role when it takes singles.
+5. **The minimum holds by construction.** With the start room, the pack halls and the
+   challenge rooms left out, the eligible rooms, the hall tier included, hold at least
+   `DungeonMonstersMin` between them on a generated floor, so the top-up reaches it on every
+   seed. A floor too small to hold it logs
+   at warn, as a floor that cannot place a roll does.
+6. **Nothing else about the population changes.** The 8–18 band's ceiling and its trim order
+   (R83), the Dark Warrior rule, the hall packs, the corridors' 1–3 and the treasure rooms'
+   elites are as R83 says. A hall's own pack, if it rolled one, is as before. The top-up's draw stays on the floor's population stream, so a
+   floor whose monsters already reach the minimum is built as before.
+
+### Acceptance Criteria
+
+- [ ] A floor short of the minimum fills monsters rooms to 2, then quiet rooms, then trap rooms,
+  then container rooms, in that order, one room at a time.
+- [ ] The top-up never places a monster in the start room or a challenge room, and never in a
+  reliquary's key room.
+- [ ] The hall tier is used only once every non-hall tier is full: no monster stands in a hall
+  from a top-up while a monsters, quiet, trap or container room can still take one. A hall that
+  rolled a pack is untouched. A hall takes at most 2 top-up singles, in the order quiet hall,
+  trap hall, container hall.
+- [ ] No room, a hall included, holds more than 2 monsters from the top-up.
+- [ ] A seed sweep of floor 2, seeds 1..300 (the sweep that found 8 misses), gives every floor
+  `DungeonMonstersMin` monsters or more, with a reliquary, a vault and a dais each forced on a
+  sweep as well as the natural draw. Seed 118 floor 2 (was 7 of 8) and seed 228 floor 2 with a
+  reliquary (was 4 of 8) reach the minimum; all 900 floor-2 builds (seeds 1..300, natural,
+  reliquary forced, vault forced, 4 delvers) do.
+- [ ] A floor that already met the minimum before this change builds the same, seed for seed.
+- [ ] A vault floor (seed 52 among them) meets the minimum (FS-9TR4A R3, R12).
+
+### Edge States
+
+- **The top-up still reaches `DungeonMonstersMin`.** Now by construction (R5): it no longer
+  depends on how many rooms rolled monsters or quiet.
+- **Only halls are left.** Every non-hall room is full or ineligible (seed 118 floor 2, seed 228
+  floor 2 with a reliquary): the top-up places singles in quiet, then trap, then container
+  halls, 2 per hall, until the minimum. A hall that rolled a pack takes none.
+- **Every eligible room is full.** All at 2, the hall tier included, and the floor still short: the top-up stops, logs at
+  warn, and the floor stays under the minimum. A floor of this size is not generated.
+- **A trap room or a container room that takes a monster.** It keeps its role; the
+  monster stands beside its trap or container, never on its spot.
+- **A winch room that takes a monster.** It stays an ordinary room (FS-9TR4A R3); the winch spot
+  is kept clear and reachable.
+
+### Out of Scope
+
+The band's ceiling and trim; hall packs; any change to the room roll's odds; challenge rooms'
+own contents; a change to `DungeonMonstersMin` itself.

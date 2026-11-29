@@ -83,11 +83,12 @@ const (
 	CorridorMonstersMax = 3
 
 	// a treasure room is guarded by one elite, or with this chance by a pack of
-	// a uniform [min, max] elites; every guard is elite, its archetype rolled
-	// (R83, from 2-3 at 0.5)
-	TreasureGuardPackShare = 0.25
+	// a uniform [min, max] elites; every guard is elite, its archetype rolled.
+	// The floor's one treasure room is always held by a pack of 2-3
+	// (FS-KX24C §D R16a, superseding R83's one elite or two at 0.25)
+	TreasureGuardPackShare = 1.0
 	TreasureGuardPackMin   = 2
-	TreasureGuardPackMax   = 2
+	TreasureGuardPackMax   = 3
 
 	// on every dungeon floor, Bone Archers take ghouls' places (FS-B4SG9 §B
 	// R14–R17): a monster rolled for an ordinary room, a top-up included, that

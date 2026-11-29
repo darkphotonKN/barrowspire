@@ -52,6 +52,7 @@ func assertChestsWaitOnTheirRoomsGuards(t *testing.T, s *Session, seed uint64) (
 	d := s.dungeon
 	require.NotNil(t, d, "seed %d: the floor is a dungeon", seed)
 
+	packs := packHalls(t, s)
 	inRoom := map[int][]uuid.UUID{}
 	for _, m := range standardMonstersIn(s) {
 		at := transformOf(t, m)
@@ -63,7 +64,7 @@ func assertChestsWaitOnTheirRoomsGuards(t *testing.T, s *Session, seed uint64) (
 	for _, c := range containers(s) {
 		at := transformOf(t, c)
 		room := roomOf(d, at.X, at.Y)
-		guardedRoom := slices.Contains(d.layout.Roles.Treasure, room) || eligibleHall(d, room)
+		guardedRoom := slices.Contains(d.layout.Roles.Treasure, room) || packs[room]
 		chest := kindOf(t, c) == components.ContainerKindChest
 		guards, ok := guardsOf(c)
 
@@ -86,7 +87,7 @@ func assertChestsWaitOnTheirRoomsGuards(t *testing.T, s *Session, seed uint64) (
 func guardedChest(t *testing.T, n int) (s *Session, player uuid.UUID, chest *ecs.Entity, guards []*ecs.Entity, sent *recordingSender) {
 	t.Helper()
 	s, player = containerSession(t, 500, 500)
-	s.chestRand = fixedRand{f: SackEmptyChance}
+	s.chestRand = fixedRand{f: sackRollsOne}
 	sent = &recordingSender{}
 	s.sender = sent
 
@@ -279,6 +280,7 @@ func TestGuardChests_OnlyATreasureRoomChestWithGuardsRollsAsOne(t *testing.T) {
 			}
 			d := s.dungeon
 			require.NotNil(t, d)
+			packs := packHalls(t, s)
 			for _, c := range containers(s) {
 				at := transformOf(t, c)
 				room := roomOf(d, at.X, at.Y)
@@ -293,10 +295,11 @@ func TestGuardChests_OnlyATreasureRoomChestWithGuardsRollsAsOne(t *testing.T) {
 					assert.Equal(t, components.ContainerKindChest, stored)
 				case guarded:
 					hall++
-					assert.True(t, eligibleHall(d, room), "seed %d room %d", seed, room)
+					assert.True(t, packs[room], "seed %d room %d", seed, room)
 					assert.Equal(t, components.ContainerKindChest, containerKindOf(c), "seed %d room %d: a hall chest rolls as a chest", seed, room)
-				case d.isHidden(room):
-					// a hidden room's better chest rolls a step up (FS-5FZ4J §F R39)
+				case d.isHidden(room), d.isChallengeRoom(room):
+					// a hidden room's better chest rolls a step up (FS-5FZ4J §F
+					// R39), as a challenge room's does (FS-9TR4A §A R10)
 					assert.Equal(t, containerKindBetterChest, containerKindOf(c), "seed %d room %d", seed, room)
 					assert.Equal(t, components.ContainerKindChest, stored)
 				default:
@@ -404,7 +407,6 @@ func TestGuardedTreasureChest_OpensAsAChestOnFloorSix(t *testing.T) {
 	require.NoError(t, openThrough(t, s, player, chest.ID))
 
 	held := chestHolds(t, chest)
-	assert.GreaterOrEqual(t, len(held), ChestMinItems)
-	assert.LessOrEqual(t, len(held), ChestMaxItems)
+	assert.LessOrEqual(t, len(held), 2, "a chest's count")
 	assert.Equal(t, components.ContainerKindChest, kindOf(t, chest))
 }

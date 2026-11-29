@@ -10,6 +10,7 @@
 
 import type { BuyPayload } from "@/assets/types/client";
 import { iconSheet, itemIcon } from "@/render/art/itemIcons";
+import { PLAIN_LOOK, iconLook, type IconLook } from "@/render/art/potionLooks";
 import { TOME } from "@/render/world/altar";
 import { formatGold } from "@/marketplace/gold";
 import type { MerchantState, MerchantWareState } from "@/types/gameState";
@@ -19,6 +20,8 @@ import type { NoticeTone } from "./floor";
 export interface WareRow {
   readonly ware: string;
   readonly icon: string;
+  /** How the icon is drawn: a sized potion's tint and scale (FS-P9G8R S18), else as baked. */
+  readonly look: IconLook;
   readonly name: string;
   /** "60 gold". */
   readonly price: string;
@@ -57,7 +60,8 @@ export interface BuyReply {
 
 /** The known wares' names, where the wire sends no item (the tome) or the item's name is unknown. */
 const WARE_NAMES: Readonly<Record<string, string>> = {
-  health_potion: "Health Potion",
+  greater_health_potion: "Greater Heal Potion",
+  superior_health_potion: "Superior Heal Potion",
   antidote: "Antidote",
   restoring_draught: "Restoring Draught",
   tome_of_filth: "Tome of Filth",
@@ -87,6 +91,7 @@ export function waresRows(wares: readonly MerchantWareState[], paying?: string):
   return wares.map((ware) => ({
     ware: ware.ware,
     icon: wareIcon(ware),
+    look: ware.item ? iconLook(ware.item) : PLAIN_LOOK,
     name: wareName(ware),
     price: `${formatGold(ware.price)} gold`,
     left: ware.left > 0 ? `${ware.left} left` : "Sold out",
@@ -94,6 +99,13 @@ export function waresRows(wares: readonly MerchantWareState[], paying?: string):
     enabled: paying === undefined && ware.left > 0,
   }));
 }
+
+/**
+ * The panel's one line of copy under the rows (FS-9JV5K §Change: Pouch and potion sizes at the merchant
+ * P14, ADR-0104): a sale takes the buyer's run gold first and banked gold only for the rest. Money
+ * clarity overrides lore. The panel shows no pouch line: the run HUD's pouch counter does (P13).
+ */
+export const POUCH_FIRST_LINE = "Your pouch pays first. Your purse pays the rest.";
 
 /** Both purse refusals: nothing was taken, which is the point of saying it (R23). */
 const PURSE_UNREACHED = "Your purse can't be reached. Nothing was taken.";

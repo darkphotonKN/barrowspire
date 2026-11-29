@@ -141,6 +141,8 @@ func TestGetAccount_MapsSnapshotToResponse(t *testing.T) {
 				Gold:          1_000,
 				HeldGold:      250,
 				AvailableGold: 750,
+				Diamonds:      3,
+				Fulgurite:     1,
 				CreatedAt:     createdAt,
 			},
 		},
@@ -188,6 +190,8 @@ func TestGetAccount_MapsSnapshotToResponse(t *testing.T) {
 				Gold:          math.MaxInt32 + 1,
 				HeldGold:      math.MaxInt32 + 1,
 				AvailableGold: 0,
+				Diamonds:      math.MaxInt32 + 1,
+				Fulgurite:     math.MaxInt32 + 1,
 				CreatedAt:     createdAt,
 			},
 		},
@@ -221,6 +225,8 @@ func TestGetAccount_MapsSnapshotToResponse(t *testing.T) {
 			assert.Equal(t, int64(details.Gold), res.Gold)
 			assert.Equal(t, int64(details.HeldGold), res.HeldGold)
 			assert.Equal(t, int64(details.AvailableGold), res.AvailableGold)
+			assert.Equal(t, int64(details.Diamonds), res.Diamonds)
+			assert.Equal(t, int64(details.Fulgurite), res.Fulgurite)
 			assert.True(t, res.CreatedAt.AsTime().Equal(details.CreatedAt),
 				"created_at: want %s, got %s", details.CreatedAt, res.CreatedAt.AsTime())
 		})

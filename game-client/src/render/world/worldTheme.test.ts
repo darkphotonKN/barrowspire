@@ -4,6 +4,7 @@ import type { WallState } from "@/types/gameState";
 import { OUTDOOR_GROUND, TOWER_GROUND, planGroundLayer, worldSeed } from "./ground";
 import { planPerimeter } from "./perimeter";
 import { MASONRY_WALLS, TIMBER_WALLS, planWalls } from "./walls";
+import { floorColour } from "./floorColour";
 import { dressingStatics, planDressing } from "./runDressing";
 import {
   RUN_WORLD_THEME,
@@ -188,13 +189,14 @@ describe("floorLook: what one floor of a run is drawn with (FS-8RBQY §C.2–§C
         walls: TIMBER_WALLS,
         dressing: null,
         seed: worldSeed("run"),
+        ambient: AMBIENT.run,
       });
   });
 
   it("should draw a tower's middle floor as the tower look slice 2 settled", () => {
     const middle = floorLook(tower, 3);
     expect(middle.band).toBe("middle");
-    expect(middle.ground).toEqual(TOWER_GROUND);
+    expect(middle.ground).toEqual({ ...TOWER_GROUND, tint: floorColour("middle", 3).tint });
     expect(middle.walls).toEqual(MASONRY_WALLS);
   });
 

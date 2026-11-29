@@ -1,6 +1,7 @@
 /**
- * The gear and stats overlay's geometry (FS-HRH2J §A R2, R8; §B R13–14, R23), and the stash grid
- * that stands in for the stats at the hub's stash chest (FS-VPD8Y R35–36). Phaser-free, so
+ * The gear and stats overlay's geometry (FS-HRH2J §A R2, R8; §B R13–14, R23), the stash grid
+ * that stands in for the stats at the hub's stash chest (FS-VPD8Y R35–36), and the forge that stands
+ * in for them at the Smith's (FS-3R0CV R4, R6–R7). Phaser-free, so
  * where the panels sit and what a press hits are tested without a canvas; `GearOverlay` draws
  * what this says. The bag's rules (capacity, full, the count) are `./bag`.
  *
@@ -234,6 +235,8 @@ export interface GearPanelLayout extends ItemGrid {
   hintY: number;
   /** The purse line: under the grid's last shown row, as wide as the grid (FS-7TGZ3 R1). */
   purse: Rect;
+  /** The banked gems' counts: the purse row's right half, beside the total (FS-T60CR R29). */
+  gems: Rect;
   /** The panel's inner left edge and width. */
   innerX: number;
   innerW: number;
@@ -327,6 +330,8 @@ export function gearPanelLayout(
     w: grid.grid.w,
     h: PURSE_ROW,
   };
+  const half = Math.round(purse.w / 2);
+  const gems = { x: purse.x + half, y: purse.y, w: purse.w - half, h: PURSE_ROW };
 
   return {
     cell,
@@ -335,6 +340,7 @@ export function gearPanelLayout(
     bagHeaderY,
     hintY,
     purse,
+    gems,
     innerX,
     innerW,
     slots,
@@ -470,6 +476,50 @@ export function stashPanelLayout(
       scroll,
     }),
   };
+}
+
+// ── The forge, in the left panel ──────────────────────────────────────────
+
+/** The forge panel's rows (FS-3R0CV R6–R7): the gap under the anvil, its line, the button, and the gaps between. */
+const ANVIL_LINE_GAP = 8;
+const ANVIL_LINE_H = 18;
+const ENCHANT_GAP = 14;
+const ENCHANT_W = 132;
+const ENCHANT_H = 28;
+const COLD_LINE_GAP = 8;
+
+export interface ForgePanelLayout {
+  /** The anvil: one item well, a bag cell at its largest. */
+  anvil: Rect;
+  /** Where the anvil's line sits (its top), centred on {@link centreX}. */
+  anvilLineY: number;
+  /** The Enchant button. */
+  button: Rect;
+  /** Where the line under the button sits (its top), centred on {@link centreX}. */
+  coldLineY: number;
+  /** The panel's middle, which every row is centred on. */
+  centreX: number;
+}
+
+/**
+ * The left panel in forge mode (FS-3R0CV R4, R6, R7): from the top, level with the gear panel's
+ * first slot, the anvil, its line under it, the Enchant button and the line under that, each centred
+ * across the panel. The anvil is a bag cell at its largest, never wider than the panel's inside.
+ */
+export function forgePanelLayout(panel: Rect): ForgePanelLayout {
+  const area = statsPanelArea(panel);
+  const centreX = area.x + area.w / 2;
+  const side = Math.min(MAX_CELL, area.w);
+  const anvil = { x: Math.round(centreX - side / 2), y: area.y, w: side, h: side };
+  const anvilLineY = anvil.y + anvil.h + ANVIL_LINE_GAP;
+  const buttonW = Math.min(ENCHANT_W, area.w);
+  const button = {
+    x: Math.round(centreX - buttonW / 2),
+    y: anvilLineY + ANVIL_LINE_H + ENCHANT_GAP,
+    w: buttonW,
+    h: ENCHANT_H,
+  };
+  return { anvil, anvilLineY, button, coldLineY: button.y + button.h + COLD_LINE_GAP, centreX };
 }
 
 // ── The item tip row ──────────────────────────────────────────────────────

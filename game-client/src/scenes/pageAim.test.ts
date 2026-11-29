@@ -116,8 +116,8 @@ describe("pageReticle (FS-X2CMM R41)", () => {
     expect(pageReticle("pick_the_lock", scene(lever.at, { interactables: [lever] })).valid).toBe(false);
   });
 
-  // I-X2CMM-19: Pick the Lock names a shut cage only (the sealed floors built no locked doors or chests),
-  // within 1.5 cells of the player (FS-X2CMM §J R55, §B R12)
+  // I-X2CMM-19: Pick the Lock names a shut cage (and, since FS-9TR4A, a locked reliquary), never a plain
+  // chest or a door, within 1.5 cells of the player (FS-X2CMM §J R55, §B R12)
   it("should pick Pick the Lock's cage within 1.5 cells, and no chest or door beside it", () => {
     const cage = { id: "cage", at: { x: 1000 + 1.5 * CELL, y: 1000 }, kind: "cage" } as const;
     const chest = { id: "chest", at: { x: 1000 + 1.5 * CELL - 5, y: 1000 }, kind: "chest" } as const;
@@ -129,6 +129,35 @@ describe("pageReticle (FS-X2CMM R41)", () => {
     const beyond = { id: "beyond", at: { x: 1000 + 1.5 * CELL + 1, y: 1000 }, kind: "cage" } as const;
     expect(pageReticle("pick_the_lock", scene(beyond.at, { interactables: [beyond] })).valid).toBe(false);
     expect(pageReticle("far_hand", scene(cage.at, { interactables: [cage] })).valid).toBe(false);
+  });
+});
+
+// I-9TR4A-5: Pick the Lock names a locked reliquary as well as a shut cage, and Far Hand never does (FS-9TR4A §F R39)
+describe("Pick the Lock's and Far Hand's reticles at a locked reliquary (FS-9TR4A R39)", () => {
+  const at = { x: 1000 + CELL, y: 1000 };
+  const locked = { id: "reliquary", at, kind: "locked_chest" } as const;
+  const chest = { id: "chest", at, kind: "chest" } as const;
+
+  it("should pick a locked chest for Pick the Lock, beside its shut cage", () => {
+    expect(pageReticle("pick_the_lock", scene(at, { interactables: [locked] }))).toMatchObject({ valid: true, targetId: "reliquary" });
+    const cage = { id: "cage", at, kind: "cage" } as const;
+    expect(pageReticle("pick_the_lock", scene(at, { interactables: [cage] }))).toMatchObject({ valid: true, targetId: "cage" });
+  });
+
+  it("should never pick a locked chest for Far Hand, and still pick a plain shut one", () => {
+    expect(pageReticle("far_hand", scene(at, { interactables: [locked] })).valid).toBe(false);
+    expect(pageReticle("far_hand", scene(at, { interactables: [chest] }))).toMatchObject({ valid: true, targetId: "chest" });
+  });
+});
+
+// I-9TR4A-6: Heave lifts a shut portcullis for good, as well as shouldering a stone block (FS-9TR4A §F R39)
+describe("Heave's reticle at a shut portcullis (FS-9TR4A R39)", () => {
+  it("should pick a portcullis within 1.5 cells of its middle for Heave, and never for Far Hand or Pick the Lock", () => {
+    const portcullis = { id: "portcullis", at: { x: 1000 + 1.5 * CELL, y: 1000 }, kind: "portcullis" } as const;
+    expect(pageReticle("heave", scene(portcullis.at, { interactables: [portcullis] }))).toMatchObject({ valid: true, targetId: "portcullis" });
+    const beyond = { ...portcullis, id: "beyond", at: { x: 1000 + 1.5 * CELL + 1, y: 1000 } };
+    expect(pageReticle("heave", scene(beyond.at, { interactables: [beyond] })).valid).toBe(false);
+    for (const page of ["far_hand", "pick_the_lock"] as const) expect(pageReticle(page, scene(portcullis.at, { interactables: [portcullis] })).valid).toBe(false);
   });
 });
 

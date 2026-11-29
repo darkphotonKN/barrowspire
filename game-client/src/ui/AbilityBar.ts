@@ -23,6 +23,10 @@
  * ground hears it leave; while a tooltip shows the scene polls the pointer, so one opening over a still
  * pointer takes it too.
  *
+ * Left of the potion square, in a run while the player is in play, the pouch counter (FS-T60CR §F R26;
+ * `pouchCounter`): a line per currency the view carries, stacked up from the well's foot, each its
+ * code-built icon (`currencyIcons`) with its count as a bare stroked numeral to its left, drawn on the face.
+ *
  * While a cooldown runs, a dark wedge sweeps the right-click square or the held 3 square (§D R18–R21, §E
  * R26; `abilityCooldown`): stamped on the UI scene's clock as a `bar` message whose cooldown changed is
  * heard (the bridge is synchronous, so that is the state's arrival, R41), run down from there by the scene's
@@ -31,6 +35,7 @@
  */
 
 import type Phaser from "phaser";
+import { drawCurrencyIcon } from "@/render/art/currencyIcons";
 import { crispen, viewport } from "@/render/viewport";
 import { RUN_ACTIONS } from "@/scenes/runActions";
 import type { CooldownState } from "@/types/gameState";
@@ -43,6 +48,7 @@ import { TREE_ABILITY_LEVEL } from "./abilityCopy";
 import { ABILITY_ICONS, drawAbilityIconLines, type AbilityIconKey } from "./abilityIcons";
 import { drawWellGround, drawWellRim, RIM_ALPHA, SWEEP_ALPHA, WELL_ALPHA } from "./hudWell";
 import { BRONZE, GREYED, GREYED_ALPHA, Knockout } from "./knockout";
+import type { PouchLine } from "./pouchCounter";
 import type { HudChannel } from "./resources";
 import type { AbilityBarPiece } from "./uiSceneHud";
 import type { XpBarView } from "./xpBarLayout";
@@ -136,6 +142,8 @@ export class AbilityBar implements AbilityBarPiece {
   /** Listening to the UI scene's frames, exactly while a sweep runs. */
   private ticking = false;
   private squares?: Record<AbilityBarSquare, DrawnSquare>;
+  /** The pouch counter's numerals, one per line it can show (FS-T60CR §F R26). */
+  private pouchCounts?: Phaser.GameObjects.Text[];
   private tip?: ShownTip;
   /** What the bar last drew, so the states that change nothing redraw nothing. */
   private shown: AbilityBarView | null = null;
@@ -221,9 +229,10 @@ export class AbilityBar implements AbilityBarPiece {
       drawn.look = lookOf(s, view);
       this.drawSquare(wells, face, this.frame.squares[s], drawn);
     }
+    this.drawPouch(face, view.pouch);
     this.drawSweep();
     // moved by a re-layout after a render-scale change: rasterised again (FS-ZAJMH R5)
-    crispen(ABILITY_BAR_SQUARES.flatMap((s) => [squares[s].key, squares[s].under, squares[s].corner]));
+    crispen([...ABILITY_BAR_SQUARES.flatMap((s) => [squares[s].key, squares[s].under, squares[s].corner]), ...this.pouchCounts!]);
     this.drawTip();
   }
 
@@ -262,6 +271,17 @@ export class AbilityBar implements AbilityBarPiece {
     this.drawIcon(g, f, drawn);
   }
 
+  /** The pouch counter's lines on the face, each its icon and its count; nothing where the view has none (FS-T60CR R26). */
+  private drawPouch(g: Phaser.GameObjects.Graphics, pouch: PouchLine[] | null): void {
+    const { lines } = this.frame.pouch;
+    this.pouchCounts!.forEach((count, i) => {
+      const line = pouch?.[i];
+      const f = lines[i];
+      count.setPosition(f.count.x, f.count.y).setText(line ? String(line.count) : "");
+      if (line) drawCurrencyIcon(g, line.kind, { x: f.icon.x, y: f.icon.y, size: f.icon.width });
+    });
+  }
+
   /** The icon: its knockout in the ink its state takes (R17), or its line glyph where none can be made. */
   private drawIcon(g: Phaser.GameObjects.Graphics, f: AbilitySquareFrame, drawn: DrawnSquare): void {
     const { icon, greyed, active } = drawn.look!;
@@ -295,6 +315,7 @@ export class AbilityBar implements AbilityBarPiece {
     this.wells = this.scene.add.graphics().setScrollFactor(0).setDepth(BAR_DEPTH);
     this.sweep = this.scene.add.graphics().setScrollFactor(0).setDepth(BAR_DEPTH);
     this.face = this.scene.add.graphics().setScrollFactor(0).setDepth(BAR_DEPTH);
+    this.pouchCounts = this.frame.pouch.lines.map(() => this.text(1, 0.5, true));
     const made = ABILITY_BAR_SQUARES.map((s) => {
       const f = this.frame.squares[s];
       const ground = groundOf(this.frame, f);
@@ -406,6 +427,8 @@ export class AbilityBar implements AbilityBarPiece {
         drawn.under.destroy();
         drawn.corner.destroy();
       }
+    for (const t of this.pouchCounts ?? []) t.destroy();
+    this.pouchCounts = undefined;
     for (const g of [this.wells, this.sweep, this.face]) g?.destroy();
     this.wells = this.sweep = this.face = undefined;
     this.squares = undefined;

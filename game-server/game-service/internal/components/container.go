@@ -6,14 +6,16 @@ import (
 )
 
 // ContainerKind is what a container is: a floor's chest, a sack placed where a
-// chest would be, or a drop pile a slain monster left. All are taken from the
-// same way. FS-4R9M9 §Requirements 46, 55; FS-1D6BX §Requirements 1.
+// chest would be, a drop pile a slain monster left, or a hidden cache in a
+// room's wall. All are taken from the same way. FS-4R9M9 §Requirements 46,
+// 55; FS-1D6BX §Requirements 1; FS-0CQS4 §A R4.
 type ContainerKind string
 
 const (
-	ContainerKindChest    ContainerKind = "chest"
-	ContainerKindSack     ContainerKind = "sack"
-	ContainerKindDropPile ContainerKind = "drop_pile"
+	ContainerKindChest       ContainerKind = "chest"
+	ContainerKindSack        ContainerKind = "sack"
+	ContainerKindDropPile    ContainerKind = "drop_pile"
+	ContainerKindHiddenCache ContainerKind = "hidden_cache"
 )
 
 type ContainerComponent struct {
@@ -37,10 +39,27 @@ type ContainerComponent struct {
 	// rarity step up from a chest's (FS-5FZ4J §F R39). On the wire it is a
 	// chest.
 	Better bool
+	// Locked marks a locked reliquary's chest while it is still locked: an
+	// interact opens it only once it unlocks, which is for good (FS-9TR4A §B
+	// R13, R16). On the wire it is a chest with locked set.
+	Locked bool
+	// Held is the run currency a run's drop pile holds from the kill that
+	// laid it, until the first delver to open it collects it (FS-T60CR §B
+	// R8). Always empty on a chest, a sack and a field's pile: a chest's is
+	// rolled as it opens, a field's never. Only the tick touches it.
+	Held RunCurrency
 }
 
 func (d *ContainerComponent) Type() ecs.ComponentType {
 	return ecs.ComponentTypeContainer
+}
+
+// TakeHeld is the run currency the container holds, leaving it none, so it is
+// collected once. FS-T60CR §B R8.
+func (d *ContainerComponent) TakeHeld() RunCurrency {
+	held := d.Held
+	d.Held = RunCurrency{}
+	return held
 }
 
 // NewContainerComponent is a chest.

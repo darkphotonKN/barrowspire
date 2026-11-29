@@ -103,7 +103,7 @@ func TestAmbush_FirstInTurnPullWakesOnePack_ASecondWakesNothing(t *testing.T) {
 		dist := walkFrom(d, point{at.X, at.Y})
 		nearest, best := -1, math.MaxInt
 		for r := range d.layout.Rooms {
-			if r == leverRoom || r == d.layout.Roles.Start || r == d.layout.Roles.Stairs {
+			if r == leverRoom || r == d.layout.Roles.Start || r == d.layout.Roles.Stairs || d.isChallengeRoom(r) {
 				continue
 			}
 			c := d.layout.Rooms[r].Rect
@@ -125,5 +125,20 @@ func TestAmbush_FirstInTurnPullWakesOnePack_ASecondWakesNothing(t *testing.T) {
 		pull(t, s, player, lever)
 		require.True(t, pieceOf(lever).Active)
 		assert.Empty(t, newMonsters(s, awake), "seed %d: a lever wakes one ambush in the floor's life", seed)
+	}
+}
+
+// FS-9TR4A §A R12: an ambush never spawns in a challenge room, wherever it
+// wakes, the challenge's own key room included.
+func TestAmbushRooms_NeverAChallengeRoom(t *testing.T) {
+	for seed := uint64(1); seed <= 20; seed++ {
+		s, _ := dungeonRun(t, seed, 1, 0, forcedChallenge(components.ChallengeReliquary))
+		d := s.dungeon
+		if d == nil || soleChallenge(d) == nil {
+			continue
+		}
+		for room := range d.layout.Rooms {
+			assert.NotContains(t, d.ambushRooms(d.roomCentre(room)), soleChallenge(d).room, "seed %d: woken in room %d", seed, room)
+		}
 	}
 }

@@ -5,9 +5,8 @@
  */
 
 import type { ChatChannel, ChatEntry, ChatLine } from "@/stores/chatStore";
-import { rarityOf } from "@/marketplace/rarity";
 import { palette } from "@/utils/canvasPalette";
-import { pairLinks, type ItemSnapshot } from "@/chat/itemLinks";
+import { pairLinks, snapshotItemView, type ItemSnapshot } from "@/chat/itemLinks";
 import { CHAT_SHOWN_CHANNELS } from "./chatInput";
 import { CORNER_ICON_GAP, CORNER_ICON_W, CORNER_ICONS, CORNER_MARGIN } from "./hudCornerLayout";
 
@@ -281,12 +280,12 @@ export const CHAT_TAG_CUT = "…";
 
 /**
  * The colour a link tag is drawn in (R33): the item's rarity, by the palette tokens and the rule
- * the item tip uses (`itemView`), or the ordinary text colour for an item that names no rarity.
+ * the item tip uses (`itemView`), or the ordinary text colour for an item whose view names no
+ * rarity, a sized potion among them (FS-P9G8R S16).
  */
 export function chatTagColour(item: ItemSnapshot): number {
-  return item.rarity?.trim()
-    ? palette.rarity[rarityOf(item.rarity).token]
-    : palette.hudText;
+  const { rarity } = snapshotItemView(item);
+  return rarity ? palette.rarity[rarity.token] : palette.hudText;
 }
 
 /** A stretch of a line as it is drawn: words, or an item link's tag. */

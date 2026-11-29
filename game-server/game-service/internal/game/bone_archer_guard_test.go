@@ -21,8 +21,9 @@ func hallChestWithArcher(t *testing.T) (s *Session, player uuid.UUID, chest, arc
 	for seed = 1; seed <= 200; seed++ {
 		run, ids := dungeonRun(t, seed, 1, 0)
 		d := run.dungeon
+		packs := packHalls(t, run)
 		for room := range d.layout.Rooms {
-			if !eligibleHall(d, room) {
+			if !packs[room] {
 				continue
 			}
 			var pack []uuid.UUID

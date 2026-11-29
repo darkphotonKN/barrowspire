@@ -3,6 +3,7 @@ import { BAG_CAPACITY } from "./bag";
 import {
   BAG_COLUMNS,
   BAG_ROWS,
+  forgePanelLayout,
   gearPanelLayout,
   HINT_H,
   itemTipRow,
@@ -280,6 +281,19 @@ describe("the purse line (FS-7TGZ3 §A R1: under the bag grid, above the hint)",
   });
 });
 
+describe("the gem counts (FS-T60CR §F R29: beside the purse line)", () => {
+  it.each(SIZES)(
+    "should take the purse row's right half, inside the grid's width, at %ix%i",
+    (w, h) => {
+      const g = gearPanelLayout(overlayLayout(w, h).right, 7);
+      expect(g.gems.y).toBe(g.purse.y);
+      expect(g.gems.h).toBe(g.purse.h);
+      expect(g.gems.x).toBeGreaterThan(g.purse.x + g.purse.w / 2 - 1);
+      expect(g.gems.x + g.gems.w).toBe(g.purse.x + g.purse.w);
+    },
+  );
+});
+
 describe("statsPanelArea (FS-HRH2J §C: the stats panel's insides)", () => {
   it.each(SIZES)(
     "should sit inside the left panel, below its title, at %ix%i",
@@ -370,6 +384,34 @@ describe("stashPanelLayout (FS-VPD8Y R35–36: the stash grid in the left panel)
     const stash = stashPanelLayout(left, 64);
     expect(stash.grid.x + stash.grid.w).toBeLessThan(right.x);
   });
+});
+
+describe("forgePanelLayout (FS-3R0CV R4, R6, R7: the anvil and the Enchant action in the left panel)", () => {
+  it.each(SIZES)(
+    "should stack the anvil, its line, the button and the line under it, centred inside the left panel, at %ix%i",
+    (w, h) => {
+      const layout = overlayLayout(w, h);
+      const { left } = layout;
+      const forge = forgePanelLayout(left);
+      const inside = (r: { x: number; y: number; w: number; h: number }) =>
+        r.x >= left.x && r.y >= left.y && r.x + r.w <= left.x + left.w && r.y + r.h <= left.y + left.h;
+      const centreX = (r: { x: number; w: number }) => r.x + r.w / 2;
+      const area = statsPanelArea(left);
+
+      expect(inside(forge.anvil)).toBe(true);
+      expect(inside(forge.button)).toBe(true);
+      // the anvil stands level with the gear panel's first slot, as the stash's count does
+      expect(forge.anvil.y).toBe(gearPanelLayout(layout.right, 0).slots.head.y);
+      expect(forge.anvil.w).toBe(forge.anvil.h);
+      // top to bottom: the anvil, its line, the button, the cold line, each clear of the one above
+      expect(forge.anvilLineY).toBeGreaterThan(forge.anvil.y + forge.anvil.h);
+      expect(forge.button.y).toBeGreaterThan(forge.anvilLineY);
+      expect(forge.coldLineY).toBeGreaterThan(forge.button.y + forge.button.h);
+      expect(forge.coldLineY).toBeLessThan(left.y + left.h);
+      for (const r of [forge.anvil, forge.button]) expect(Math.abs(centreX(r) - centreX(area))).toBeLessThanOrEqual(1);
+      expect(forge.centreX).toBe(centreX(area));
+    },
+  );
 });
 
 describe("rowWindow (FS-HRH2J edge state Small window: panel contents scroll)", () => {

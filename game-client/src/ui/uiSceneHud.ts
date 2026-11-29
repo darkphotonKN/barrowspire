@@ -30,7 +30,7 @@ export type HudMessage = { readonly world: World } & (
   | { readonly kind: "bar"; readonly bar: AbilityBarView | null }
   | { readonly kind: "bars"; readonly bars: HudBar[] }
   | { readonly kind: "progress"; readonly progress: Progress }
-  // a Braziers window's countdown while one runs, none between (FS-5FZ4J §J R53)
+  // a Braziers window's countdown, or a winch window's, while one runs, none between (FS-5FZ4J §J R53, FS-9TR4A §F R42)
   | { readonly kind: "window"; readonly window: SealWindowView | null }
   // the player's lasting statuses beside their own health bar: the Blessing (FS-5FZ4J §J R55)
   | { readonly kind: "statusMarks"; readonly marks: StatusMark[] }

@@ -786,3 +786,5 @@ W5. **Tests per source (owner):** one test for each delver-side source in W3 sho
 - Renaming any internal id, wire value, file or component.
 - The wolf's numbers (health, bite, reach, life): R28 unchanged.
 - Monster area abilities hitting the wolf.
+
+## Change: Challenge rooms → FS-9TR4A

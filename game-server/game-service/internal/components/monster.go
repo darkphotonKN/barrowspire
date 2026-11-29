@@ -118,6 +118,11 @@ type MonsterComponent struct {
 	// Champion marks a top floor's champion boss (FS-C8VM7 §D): a variant at a
 	// boss's size whose kill pays the Demon's experience. In-process only.
 	Champion bool
+	// TopBoss marks the boss the run's top floor places in the demon's stead
+	// (its champion, or Daa'gon): its fall opens the way out (FS-R82P4 §A
+	// R1-R2). Set where it is made, never inferred from Champion, which a
+	// contract mark carries too. In-process only.
+	TopBoss bool
 	// Name is server-authored, elite prefix included and level excluded: every
 	// client shows the same one and adds the level itself.
 	Name string

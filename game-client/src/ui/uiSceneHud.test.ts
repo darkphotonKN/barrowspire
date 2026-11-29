@@ -73,6 +73,7 @@ const VIEW: AbilityBarView = {
   tree: { locked: true, ability: "earthbreaker", greyed: true, cost: null },
   costChannel: "stamina",
   cooldowns: { ability: null, tree: null },
+  pouch: null,
 };
 const BAR: HudData = { kind: "bar", bar: VIEW };
 const BARS: HudData = { kind: "bars", bars: [{ channel: "health", label: "Health:", fill: 1 }] };

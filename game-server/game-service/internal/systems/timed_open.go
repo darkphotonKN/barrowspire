@@ -38,8 +38,9 @@ caller's.
 
 A timed open is cancelled on the tick that finds its delver out of play or gone
 from the world, their body not where it stood at the reach, health lost to the
-tick's combat, an attack or cast of theirs gone off in it, or the container out
-of reach or gone. A cancel is judged before the timer's end, leaves the body
+tick's combat, an attack or cast of theirs gone off in it, the container out
+of reach or gone, or, for a force, the reliquary no longer locked (FS-9TR4A
+§B R18). A cancel is judged before the timer's end, leaves the body
 silently and is reported to nobody; nothing else cancels: not a drink, an
 equip, a take, a door, a parried strike, a heal, nor what a cast made before
 the reach still does.
@@ -199,7 +200,18 @@ func (s *TimedOpenSystem) cancelled(delver *ecs.Entity, open *components.TimedOp
 	if !ok {
 		return true
 	}
+	// a force of a reliquary no longer locked has nothing to force: its key
+	// unlocked it, or Pick the Lock opened it (FS-9TR4A §B R18, Edge States)
+	if open.TargetKind == components.TimedTargetForce && !locked(container) {
+		return true
+	}
 	return !withinInteractRangeOf(open.ReachX, open.ReachY, container)
+}
+
+// locked is whether e is a container under a lock, a locked reliquary.
+func locked(e *ecs.Entity) bool {
+	cc, ok := e.GetComponent(ecs.ComponentTypeContainer)
+	return ok && cc.(*components.ContainerComponent).Locked
 }
 
 // withinInteractRangeOf is whether the place (fromX, fromY) stands within

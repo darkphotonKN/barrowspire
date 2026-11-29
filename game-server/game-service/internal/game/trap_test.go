@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
@@ -35,6 +36,24 @@ func trapsOf(s *Session) []*ecs.Entity {
 		}
 	}
 	return traps
+}
+
+// isDaisSpike is whether the trap e is one of the floor's dais's own ledge
+// spikes, laid on top of the floor's count (FS-9TR4A §D R27): every trap in a
+// dais room is one, the rolled traps keeping out of a challenge room.
+func isDaisSpike(s *Session, e *ecs.Entity) bool {
+	d := s.dungeon
+	if d == nil || soleChallenge(d) == nil || soleChallenge(d).kind != components.ChallengeDais {
+		return false
+	}
+	at := d.cellCentre(trapOf(e).Cell)
+	return d.roomAt(at.x, at.y) == soleChallenge(d).room
+}
+
+// rolledTrapsOf is the floor's traps less a dais's own spikes: the ones its
+// trap count lays.
+func rolledTrapsOf(s *Session) []*ecs.Entity {
+	return slices.DeleteFunc(trapsOf(s), func(e *ecs.Entity) bool { return isDaisSpike(s, e) })
 }
 
 // trapOf is a trap entity's trap.
@@ -243,8 +262,9 @@ func TestTrapCount_ByFloor(t *testing.T) {
 }
 
 /**
-* assertTrapRules checks every trap of the floor s stands on against FS-5FZ4J
-* §D R23-R24: want of them, on walkable cells, each at its cell's centre,
+* assertTrapRules checks every rolled trap of the floor s stands on against
+* FS-5FZ4J §D R23-R24, a dais's own ledge spikes checked apart (FS-9TR4A §D
+* R27): want of them, on walkable cells, each at its cell's centre,
 * armed and undetected; none in the start room or within 2 cells of it or of
 * a delver's start spot, on a doorway, a barrier's cell, a seal piece's cell, a
 * hidden room or a held area; 3 cells apart; at least half off the walk from
@@ -253,8 +273,11 @@ func TestTrapCount_ByFloor(t *testing.T) {
 func assertTrapRules(t *testing.T, s *Session, want int, what string) {
 	t.Helper()
 	d := s.dungeon
-	traps := trapsOf(s)
+	traps := rolledTrapsOf(s)
 	require.Len(t, traps, want, "%s: the floor's traps", what)
+	if soleChallenge(d) != nil && soleChallenge(d).kind == components.ChallengeDais {
+		assertOnlyTheDaisSpikes(t, s, d, what)
+	}
 
 	starts := []components.Cell{}
 	for _, e := range s.EntityManager.GetAllEntities() {
@@ -350,6 +373,47 @@ func TestTraps_Floor10_EightByTheRules(t *testing.T) {
 			assert.False(t, stands, "seed %d: the last floor's traps went with it", seed)
 		}
 		assertTrapRules(t, s, trapCount(10), fmt.Sprintf("floor 10 seed %d", seed))
+	}
+}
+
+// FS-5FZ4J §D R23: no trap lies on a cell of any barrier the floor lays, a
+// vault's portcullis and a dais's pits included (FS-9TR4A §C R21, §D R27), on
+// floors 1 and 2 of a seed sweep, on the natural challenge draw and with a
+// vault or a dais forced wherever one fits. Seed 144's floor 2, a vault forced, laid one on the portcullis's cell
+// {8 33} when only the stairs gate's and the secret doors' cells were held.
+func TestTraps_NeverOnABarriersCell(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		opts []sessionOption
+	}{
+		{"natural draw", nil},
+		{"vault forced", []sessionOption{forcedChallenge(components.ChallengeVault)}},
+		{"dais forced", []sessionOption{forcedChallenge(components.ChallengeDais)}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for seed := uint64(1); seed <= 300; seed++ {
+				s, _ := dungeonRun(t, seed, 4, 0, tt.opts...)
+				for depth := 1; depth <= 2; depth++ {
+					if depth == 2 {
+						require.NoError(t, s.regenerateFloor(), "seed %d", seed)
+					}
+					if s.dungeon == nil {
+						continue
+					}
+					traps := trapCells(s.EntityManager.GetAllEntities())
+					for _, e := range s.EntityManager.GetAllEntities() {
+						bc, ok := e.GetComponent(ecs.ComponentTypeBarrier)
+						if !ok {
+							continue
+						}
+						barrier := bc.(*components.BarrierComponent)
+						for _, c := range barrier.Cells {
+							assert.False(t, traps[c], "seed %d floor %d: a trap on the %s's cell %v", seed, depth, barrier.Kind, c)
+						}
+					}
+				}
+			}
+		})
 	}
 }
 

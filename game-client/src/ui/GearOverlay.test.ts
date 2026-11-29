@@ -23,6 +23,7 @@ import {
 } from "./GearOverlay";
 import { BAG_CAPACITY } from "./bag";
 import { STASH_CAPACITY } from "./stash";
+import { ANVIL_EMPTY_LINE, ENCHANT_LABEL, FORGE_COLD_LINE, FORGE_HINT, FORGE_TITLE } from "./forge";
 import { buildItemTip } from "./itemTip";
 import { drawPanelFrame, drawPanelTitle } from "./panelFrame";
 
@@ -36,6 +37,7 @@ import {
   gearPanelLayout,
   itemTipRow,
   listedMark,
+  forgePanelLayout,
   overlayLayout,
   panelClose,
   stashPanelLayout,
@@ -126,7 +128,7 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
   /** Every line colour drawn (borders, edges). */
   const strokes = new Set<number>();
   /** Every icon sprite drawn, with the alpha it was given (1 unless dimmed). */
-  const sprites: { x: number; y: number; alpha: number; seq: number }[] = [];
+  const sprites: { x: number; y: number; alpha: number; seq: number; destroyed?: boolean }[] = [];
   /**
    * Every filled triangle, in the fill colour it was drawn in, and the creation order (`seq`) of
    * its graphics, which is its place in the draw order beside the sprites.
@@ -253,10 +255,11 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
       container,
       zone,
       sprite: (x: number, y: number) => {
-        const s = { x, y, alpha: 1, seq: seq++ };
+        const s: (typeof sprites)[number] = { x, y, alpha: 1, seq: seq++ };
         sprites.push(s);
         const self: Record<string, unknown> = chain({
           setAlpha: (a: number) => ((s.alpha = a), self),
+          destroy: () => void (s.destroyed = true),
         });
         return self;
       },
@@ -1047,6 +1050,272 @@ describe("GearOverlay stash mode (FS-VPD8Y §F R35–37)", () => {
   });
 });
 
+// FS-3R0CV §B R4–R9, §C R16 (I-3R0CV-1): the enchanting panel, the gear overlay opened at the Smith's
+// forge, modelled on stash mode. Laying an item on the anvil and taking it back (§C R10–R15, §D
+// R18–R19) is I-3R0CV-2, below.
+describe("GearOverlay forge mode (FS-3R0CV §B R4–R9, R16)", () => {
+  const ignis = { username: "Ignis", class: "mage", level: 3 };
+
+  /** The overlay opened from the Smith's card, the bag and gear then loaded into it. */
+  function forgeOnStage(bag: ItemState[] = [sword], gear: EquippedItems = worn({ head: helm })) {
+    const s = recordingScene();
+    const wrapper = { act: vi.fn((run: () => void) => run()) };
+    const overlay = new GearOverlay(s.scene, s.art, "hub", wrapper);
+    const onEquip = vi.fn();
+    const onUnequip = vi.fn();
+    const onMove = vi.fn();
+    const onLink = vi.fn();
+    Object.assign(overlay, { onEquip, onUnequip, onMove, onLink });
+    overlay.updateCharacter(ignis);
+    overlay.openForge();
+    overlay.updateInventory(bag);
+    overlay.updateEquipment(gear);
+    const { left, right } = overlayLayout(s.camera.width, s.camera.height);
+    const centre = (r: { x: number; y: number; w: number; h: number }) => [r.x + r.w / 2, r.y + r.h / 2] as const;
+    const forge = forgePanelLayout(left);
+    /** What the left panel shows, top to bottom, past its ×. */
+    const leftShown = () =>
+      s.texts
+        .filter((t) => !t.destroyed && t.content !== "×" && t.x >= left.x && t.x <= left.x + left.w)
+        .sort((a, b) => a.y - b.y)
+        .map((t) => t.content);
+    const bagCell = (index: number) => centre(gearPanelLayout(right, bag.length).cells[index].rect);
+    const slot = (name: keyof EquippedItems) => centre(gearPanelLayout(right, bag.length).slots[name]);
+    /** The icon standing in the anvil now, if any. */
+    const anvilIcon = () =>
+      s.sprites.filter(
+        (sp) =>
+          !sp.destroyed &&
+          sp.x >= forge.anvil.x &&
+          sp.x <= forge.anvil.x + forge.anvil.w &&
+          sp.y >= forge.anvil.y &&
+          sp.y <= forge.anvil.y + forge.anvil.h,
+      );
+    /** The alpha a bag cell's icon is drawn at now. */
+    const bagAlpha = (index: number) => {
+      const [x, y] = bagCell(index);
+      return s.sprites.filter((sp) => !sp.destroyed && sp.x === x && sp.y === y).at(-1)?.alpha;
+    };
+    return { ...s, overlay, wrapper, onEquip, onUnequip, onMove, onLink, left, right, centre, forge, leftShown, bagCell, slot, anvilIcon, bagAlpha };
+  }
+
+  it("should open with the inventory on the right and the forge in the left panel: the anvil's line, a disabled Enchant and the cold line, no diamonds (R4, R6–R8)", () => {
+    const { overlay, shown, leftShown, sprites, forge } = forgeOnStage();
+    expect(overlay.isVisible()).toBe(true);
+    expect(overlay.isForgeOpen()).toBe(true);
+    expect(overlay.isStashOpen()).toBe(false);
+    expect(overlay.isCharacterOpen()).toBe(false);
+    expect(shown()).toEqual(expect.arrayContaining(["INVENTORY", "BAG", "1 / 30"]));
+    // the title, the empty anvil's line, the button's label and the line under it, and nothing else:
+    // no stats, no stash count, no diamond count or price
+    expect(leftShown()).toEqual([FORGE_TITLE, ANVIL_EMPTY_LINE, ENCHANT_LABEL, FORGE_COLD_LINE]);
+    // the anvil is empty: no icon stands in it
+    const inAnvil = sprites.filter(
+      (sp) => sp.x >= forge.anvil.x && sp.x <= forge.anvil.x + forge.anvil.w && sp.y >= forge.anvil.y && sp.y <= forge.anvil.y + forge.anvil.h,
+    );
+    expect(inAnvil).toEqual([]);
+  });
+
+  it("should do nothing on a press of Enchant, either button: nothing sent, nothing said, nothing played (R7)", () => {
+    const { overlay, press, move, forge, centre, shown, wrapper, onEquip, onUnequip, onMove, onLink } = forgeOnStage();
+    const before = shown();
+    move(...centre(forge.button));
+    press(...centre(forge.button), 0);
+    press(...centre(forge.button), 2);
+    overlay.handleEquipKey();
+    expect(overlay.isForgeOpen()).toBe(true);
+    expect(shown()).toEqual(before);
+    for (const call of [onEquip, onUnequip, onMove, onLink, wrapper.act]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("should give the hint R9 says, whatever is hovered (R9)", () => {
+    const { shown, move, bagCell, slot } = forgeOnStage();
+    expect(shown()).toContain(FORGE_HINT);
+    move(...bagCell(0));
+    expect(shown()).toContain(FORGE_HINT);
+    move(...slot("head"));
+    expect(shown()).toContain(FORGE_HINT);
+  });
+
+  it("should wear nothing from the bag in forge mode, a worn item still coming off, one unequip (R4; R11)", () => {
+    const { overlay, move, press, bagCell, slot, onEquip, onUnequip } = forgeOnStage();
+    move(...bagCell(0));
+    press(...bagCell(0), 2);
+    overlay.handleEquipKey();
+    expect(onEquip).not.toHaveBeenCalled();
+    move(...slot("head"));
+    overlay.handleEquipKey();
+    expect(onUnequip).toHaveBeenCalledWith(helm, "head");
+  });
+
+  it("should refuse the character panel while open (R4; FS-HRH2J § Change C9)", () => {
+    const { overlay, leftShown } = forgeOnStage();
+    overlay.toggleCharacter();
+    expect(overlay.isCharacterOpen()).toBe(false);
+    expect(overlay.isForgeOpen()).toBe(true);
+    expect(leftShown()[0]).toBe(FORGE_TITLE);
+  });
+
+  it("should end forge mode on closing, by the inventory's key or either ×, the next open the inventory alone (R16)", () => {
+    for (const close of [
+      (t: ReturnType<typeof forgeOnStage>) => t.overlay.toggle(),
+      (t: ReturnType<typeof forgeOnStage>) => t.overlay.hide(),
+      (t: ReturnType<typeof forgeOnStage>) => t.press(...t.centre(panelClose(t.left)), 0),
+      (t: ReturnType<typeof forgeOnStage>) => t.press(...t.centre(panelClose(t.right)), 0),
+    ]) {
+      const t = forgeOnStage();
+      close(t);
+      expect(t.overlay.isVisible()).toBe(false);
+      expect(t.overlay.isForgeOpen()).toBe(false);
+      t.overlay.show();
+      expect(t.overlay.isForgeOpen()).toBe(false);
+      expect(t.shown()).not.toContain(FORGE_TITLE);
+      expect(t.shown()).not.toContain(FORGE_HINT);
+    }
+  });
+
+  it("should open only from closed, an open inventory keeping its mode, and close an open character panel (R4)", () => {
+    const s = recordingScene();
+    const overlay = new GearOverlay(s.scene, s.art);
+    overlay.show();
+    overlay.openForge();
+    expect(overlay.isForgeOpen()).toBe(false);
+    expect(s.shown()).not.toContain(FORGE_TITLE);
+
+    overlay.hide();
+    overlay.updateCharacter(ignis);
+    overlay.toggleCharacter();
+    overlay.openForge();
+    expect(overlay.isForgeOpen()).toBe(true);
+    expect(overlay.isCharacterOpen()).toBe(false);
+    expect(s.shown()).not.toContain("Ignis");
+  });
+
+  it("should end forge mode when its scene shuts down (edge state: leaving the hub with it open)", () => {
+    const { overlay, events } = forgeOnStage();
+    events.emit("shutdown");
+    expect(overlay.isForgeOpen()).toBe(false);
+  });
+
+  describe("laying an item on the anvil (FS-3R0CV §C R10–R15, §D R18–R19)", () => {
+    const blade = item("blade", { weapon_type: "sword", attack_power: 10, rarity: "rare", status: "AVAILABLE" });
+    const band = item("band", { item_type: "ring", status: "AVAILABLE" });
+
+    it("should lay a bag item by right-click: its icon in the anvil, its name in its rarity colour under it, its bag cell kept and faint (R6, R10, R13)", () => {
+      const t = forgeOnStage([band, blade]);
+      expect(t.bagAlpha(1)).toBe(1);
+      t.move(...t.bagCell(1));
+      t.press(...t.bagCell(1), 2);
+      // off the panels, so no tip stands among the words
+      t.move(540, 10);
+
+      expect(t.anvilIcon()).toHaveLength(1);
+      expect(t.leftShown()).toEqual([FORGE_TITLE, "blade", ENCHANT_LABEL, FORGE_COLD_LINE]);
+      const name = t.texts.find((x) => !x.destroyed && x.content === "blade" && x.x <= t.left.x + t.left.w);
+      expect(name?.color).toBe(toCss(palette.rarity.rare));
+      // the bag is as it was: the same count, the same order, the laid item's cell drawn faint
+      expect(t.shown()).toContain("2 / 30");
+      expect(t.bagAlpha(0)).toBe(1);
+      expect(t.bagAlpha(1)).toBe(UNAVAILABLE_ALPHA);
+      for (const call of [t.onEquip, t.onUnequip, t.onMove, t.onLink]) expect(call).not.toHaveBeenCalled();
+    });
+
+    it("should lay by E as by right-click, and show the laid item's tip over the anvil (R6, R10)", () => {
+      const t = forgeOnStage([blade]);
+      t.move(...t.bagCell(0));
+      t.overlay.handleEquipKey();
+      expect(t.anvilIcon()).toHaveLength(1);
+      t.move(...t.centre(t.forge.anvil));
+      expect(t.tipPlaces()).toHaveLength(1);
+    });
+
+    it("should ask before laying, laying nothing when refused (R12)", () => {
+      const t = forgeOnStage([blade]);
+      const mayLay = vi.fn((_item: ItemState) => false);
+      t.overlay.mayLay = mayLay;
+      t.move(...t.bagCell(0));
+      t.press(...t.bagCell(0), 2);
+      expect(mayLay).toHaveBeenCalledWith(blade);
+      expect(t.anvilIcon()).toEqual([]);
+      expect(t.leftShown()).toContain(ANVIL_EMPTY_LINE);
+      expect(t.bagAlpha(0)).toBe(1);
+    });
+
+    it("should swap on a second lay, the first plain in the bag again (R14)", () => {
+      const t = forgeOnStage([blade, band]);
+      t.move(...t.bagCell(0));
+      t.press(...t.bagCell(0), 2);
+      t.move(...t.bagCell(1));
+      t.press(...t.bagCell(1), 2);
+      expect(t.anvilIcon()).toHaveLength(1);
+      expect(t.leftShown()).toContain("band");
+      expect(t.bagAlpha(0)).toBe(1);
+      expect(t.bagAlpha(1)).toBe(UNAVAILABLE_ALPHA);
+    });
+
+    it.each([
+      ["right-click on the anvil", (t: ReturnType<typeof forgeOnStage>) => (t.move(...t.centre(t.forge.anvil)), t.press(...t.centre(t.forge.anvil), 2))],
+      ["E on the anvil", (t: ReturnType<typeof forgeOnStage>) => (t.move(...t.centre(t.forge.anvil)), t.overlay.handleEquipKey())],
+      ["right-click on the faint cell", (t: ReturnType<typeof forgeOnStage>) => (t.move(...t.bagCell(0)), t.press(...t.bagCell(0), 2))],
+      ["E on the faint cell", (t: ReturnType<typeof forgeOnStage>) => (t.move(...t.bagCell(0)), t.overlay.handleEquipKey())],
+    ])("should take the laid item back by %s (R15)", (_how, takeBack) => {
+      const t = forgeOnStage([blade]);
+      t.move(...t.bagCell(0));
+      t.press(...t.bagCell(0), 2);
+      takeBack(t);
+      expect(t.anvilIcon()).toEqual([]);
+      expect(t.leftShown()).toContain(ANVIL_EMPTY_LINE);
+      expect(t.bagAlpha(0)).toBe(1);
+    });
+
+    it("should hold a lay while a status line is set (edge states: the load in flight, a take-off in flight)", () => {
+      const t = forgeOnStage([blade]);
+      t.overlay.setStatus("Fetching your gear...");
+      t.move(...t.bagCell(0));
+      t.press(...t.bagCell(0), 2);
+      expect(t.anvilIcon()).toEqual([]);
+    });
+
+    it("should empty the anvil on closing, the next forge open showing it empty (R16)", () => {
+      const t = forgeOnStage([blade]);
+      t.move(...t.bagCell(0));
+      t.press(...t.bagCell(0), 2);
+      t.overlay.hide();
+      t.overlay.openForge();
+      expect(t.anvilIcon()).toEqual([]);
+      expect(t.leftShown()).toContain(ANVIL_EMPTY_LINE);
+      expect(t.bagAlpha(0)).toBe(1);
+    });
+
+    it("should keep the laid item through a load that still holds it free, and empty the anvil when it does not (R19)", () => {
+      const t = forgeOnStage([blade, band]);
+      t.move(...t.bagCell(0));
+      t.press(...t.bagCell(0), 2);
+      t.overlay.updateInventory([{ ...blade }, band]);
+      expect(t.anvilIcon()).toHaveLength(1);
+      expect(t.bagAlpha(0)).toBe(UNAVAILABLE_ALPHA);
+
+      // listed elsewhere: the same ids, so only the anvil's emptying redraws
+      t.overlay.updateInventory([{ ...blade, status: "LISTED" }, band]);
+      expect(t.anvilIcon()).toEqual([]);
+      expect(t.leftShown()).toContain(ANVIL_EMPTY_LINE);
+    });
+
+    it("should link a bag item or a worn slot as today, a link press on the anvil doing nothing (R18)", () => {
+      const t = forgeOnStage([blade]);
+      t.move(...t.bagCell(0));
+      t.press(...t.bagCell(0), 2);
+      t.pressWith(CTRL_ALT, ...t.centre(t.forge.anvil));
+      expect(t.onLink).not.toHaveBeenCalled();
+      t.pressWith(CTRL_ALT, ...t.bagCell(0));
+      expect(t.onLink).toHaveBeenCalledWith(blade);
+      t.pressWith(CTRL_ALT, ...t.slot("head"));
+      expect(t.onLink).toHaveBeenLastCalledWith(helm);
+      expect(t.anvilIcon()).toHaveLength(1);
+    });
+  });
+});
+
 describe("GearOverlay item standing (FS-18Z5F §H)", () => {
   const charm = item("charm", { rarity: "rare", unsafe: true });
   const ringFind = item("band", { rarity: "rare", unsafe: true });
@@ -1567,7 +1836,8 @@ describe("GearOverlay purse line (FS-7TGZ3 §A, §B)", () => {
     overlay.show();
     overlay.setPurse({ amount: "42", tip: "Available 42 · Held in bids 0" });
     expect(shown()).toContain("42");
-    expect(shown()).not.toContain("—");
+    // the total's dash is gone; the two left are the gem counts', still unread (FS-T60CR R29)
+    expect(shown().filter((t) => t === "—")).toHaveLength(2);
     overlay.hide();
     overlay.show();
     expect(shown()).toContain("42");
@@ -1603,6 +1873,31 @@ describe("GearOverlay purse line (FS-7TGZ3 §A, §B)", () => {
     overlay.handleEquipKey();
     expect(onEquip).not.toHaveBeenCalled();
     expect(onUnequip).not.toHaveBeenCalled();
+  });
+
+  // FS-T60CR §F R29–R30
+  it("should show the banked diamonds and fulgurite beside the total, each with its icon, dashes until read", () => {
+    const { overlay, texts, fills, g } = purseOnStage();
+    const inRow = () =>
+      texts.filter(
+        (t) => !t.destroyed && t.y >= g.purse.y && t.y <= g.purse.y + g.purse.h,
+      );
+    overlay.show();
+    expect(inRow().map((t) => t.content)).toEqual(["—", "—", "—"]);
+
+    overlay.setPurse({ amount: "1,500", tip: TIP });
+    overlay.setGems({ diamonds: "2", fulgurite: "0" });
+
+    const [amount, diamonds, fulgurite] = inRow();
+    expect([amount, diamonds, fulgurite].map((t) => t.content)).toEqual(["1,500", "2", "0"]);
+    for (const t of [diamonds, fulgurite]) {
+      expect(t.x).toBeGreaterThanOrEqual(g.gems.x);
+      expect(t.x).toBeLessThan(g.gems.x + g.gems.w);
+      expect(t.size).toBe(12);
+    }
+    expect(diamonds.x).toBeLessThan(fulgurite.x);
+    expect(fills).toContain(palette.currency.diamondBody);
+    expect(fills).toContain(palette.currency.fulguriteBody);
   });
 
   it("should show the line in stash mode too (R4)", () => {

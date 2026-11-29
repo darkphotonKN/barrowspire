@@ -2,6 +2,7 @@ package game
 
 import (
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
@@ -15,8 +16,9 @@ import (
 
 // merchantRun is a seeded run of height floors for delvers, climbed to floor
 // 2, every floor's merchant and fountain forced, no tome plan, no hallowed
-// altar, and a tome offered at tomeChance. The catalogue holds the antidote
-// and the Restoring Draught beside the test catalogue's potion.
+// altar, and a tome offered at tomeChance. The catalogue holds the Greater and
+// Superior potions, the antidote and the Restoring Draught beside the test
+// catalogue's Lesser potion.
 func merchantRun(t *testing.T, seed uint64, delvers, height int, tomeChance float64) (*Session, []uuid.UUID) {
 	t.Helper()
 	s, ids := dungeonRun(t, seed, delvers, 0, withTuning(func(t *floorTuning) {
@@ -28,12 +30,19 @@ func merchantRun(t *testing.T, seed uint64, delvers, height int, tomeChance floa
 		runLevel.RemoveComponent(ecs.ComponentTypeTomePlan)
 	}
 	s.sender = &recordingSender{}
+	s.itemPool.Consumables = append(s.itemPool.Consumables, healPotion("Greater Heal Potion", 30), healPotion("Superior Heal Potion", 50))
 	s.itemPool.Antidote = &lootTemplate{Config: types.ItemConfig{TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: types.AntidoteName}}
 	s.itemPool.RestoringDraught = &lootTemplate{Config: types.ItemConfig{TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: types.RestoringDraughtName}}
 	currentFloor(t, s).Count = height
 	require.NoError(t, s.regenerateFloor())
 	require.NotNil(t, s.dungeon, "seed %d: floor 2 is a dungeon floor", seed)
 	return s, ids
+}
+
+// healPotion is a health potion template of percent, its healing amount the
+// percent as the catalogue stores it. FS-P9G8R §Change: Potion sizes S4, S10.
+func healPotion(name string, percent int) lootTemplate {
+	return lootTemplate{Config: types.ItemConfig{TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: name, HealingAmount: percent, HealPercent: percent}}
 }
 
 // merchantOf is the floor's merchant, false with none.
@@ -74,8 +83,10 @@ func TestMerchant_FloorOddsOverASeedSweep(t *testing.T) {
 // FS-9JV5K §A R1-R3: the merchant stands in a respite room that is not the
 // start, stairs, switch, escape door, treasure, a seal piece's, a hidden room
 // or the fountain's; at most one a floor; no monster or container in his room;
-// his wares are a potion, an antidote and a Restoring Draught line, in that
-// order, at their prices and stock (FS-9JV5K §Change: The Restoring Draught D2).
+// his wares are a Greater and a Superior potion, an antidote and a Restoring
+// Draught line, in that order, at their prices and stock, and no Lesser
+// (FS-9JV5K §Change: The Restoring Draught D2; §Change: Pouch and potion sizes
+// at the merchant P1-P2).
 func TestMerchant_RoomRulesAndWaresOverASeedSweep(t *testing.T) {
 	seen := 0
 	for seed := uint64(1); seed <= 30; seed++ {
@@ -110,19 +121,22 @@ func TestMerchant_RoomRulesAndWaresOverASeedSweep(t *testing.T) {
 					continue
 				}
 				assert.False(t, other.HasComponent(ecs.ComponentTypeEnemy), "seed %d floor %d: no monster in his room", seed, depth)
-				assert.False(t, other.HasComponent(ecs.ComponentTypeContainer), "seed %d floor %d: no container in it", seed, depth)
+				// a hidden cache is a find in the wall, not the room's contents
+				assert.False(t, isRolledContainer(other), "seed %d floor %d: no container in it", seed, depth)
 			}
 
-			require.Len(t, mc.Wares, 3)
-			assert.Equal(t, []components.WareKind{components.WareHealthPotion, components.WareAntidote, components.WareRestoringDraught},
-				[]components.WareKind{mc.Wares[0].Kind, mc.Wares[1].Kind, mc.Wares[2].Kind}, "potion, antidote, draught")
-			potion, antidote, draught := mc.Ware(components.WareHealthPotion), mc.Ware(components.WareAntidote), mc.Ware(components.WareRestoringDraught)
-			require.NotNil(t, potion)
+			assert.Equal(t, []components.WareKind{components.WareGreaterHealthPotion, components.WareSuperiorHealthPotion, components.WareAntidote, components.WareRestoringDraught},
+				wareKinds(mc.Wares), "greater, superior, antidote, draught; no lesser")
+			greater, superior := mc.Ware(components.WareGreaterHealthPotion), mc.Ware(components.WareSuperiorHealthPotion)
+			antidote, draught := mc.Ware(components.WareAntidote), mc.Ware(components.WareRestoringDraught)
 			require.NotNil(t, antidote)
 			require.NotNil(t, draught)
-			assert.Equal(t, MerchantPotionPrice, potion.Price)
-			assert.Equal(t, MerchantPotionStock, potion.Left)
-			assert.Equal(t, "Lesser Heal Potion", potion.Item.Name)
+			assert.Equal(t, int64(60), greater.Price)
+			assert.Equal(t, 3, greater.Left)
+			assert.Equal(t, "Greater Heal Potion", greater.Item.Name)
+			assert.Equal(t, int64(120), superior.Price)
+			assert.Equal(t, 2, superior.Left)
+			assert.Equal(t, "Superior Heal Potion", superior.Item.Name)
 			assert.Equal(t, MerchantAntidotePrice, antidote.Price)
 			assert.Equal(t, MerchantAntidoteStock, antidote.Left)
 			assert.Equal(t, types.AntidoteName, antidote.Item.Name)
@@ -150,27 +164,65 @@ func TestMerchantWares_NoDraughtTemplate_SellsNoneAndWarns(t *testing.T) {
 
 	wares := s.merchantWares()
 
-	require.Len(t, wares, 2)
-	assert.Equal(t, components.WareHealthPotion, wares[0].Kind)
-	assert.Equal(t, components.WareAntidote, wares[1].Kind)
+	assert.Equal(t, []components.WareKind{components.WareGreaterHealthPotion, components.WareSuperiorHealthPotion, components.WareAntidote}, wareKinds(wares))
 	assert.Contains(t, logs.String(), `level=WARN msg="Merchant sells no Restoring Draught: the catalogue has none"`)
 }
 
-// FS-9JV5K §A R3 (orchestrator note): the potion sold is the consumable that
-// heals the least and restores no mana.
-func TestMerchantPotion_SmallestHealthPotion(t *testing.T) {
-	pool := []lootTemplate{
-		{Config: types.ItemConfig{Name: "Greater Heal Potion", ItemType: types.ItemTypeConsumable, HealingAmount: 60}},
-		{Config: types.ItemConfig{Name: "Tonic", ItemType: types.ItemTypeConsumable, HealingAmount: 5, ManaAmount: 5}},
-		{Config: types.ItemConfig{Name: "Mana Potion", ItemType: types.ItemTypeConsumable, ManaAmount: 20}},
-		{Config: types.ItemConfig{Name: "Lesser Heal Potion", ItemType: types.ItemTypeConsumable, HealingAmount: 25}},
+// wareKinds are wares' kinds in stock order.
+func wareKinds(wares []components.Ware) []components.WareKind {
+	kinds := make([]components.WareKind, len(wares))
+	for i, w := range wares {
+		kinds[i] = w.Kind
 	}
-	potion, ok := merchantPotion(pool)
-	require.True(t, ok)
-	assert.Equal(t, "Lesser Heal Potion", potion.Config.Name)
+	return kinds
+}
 
-	_, ok = merchantPotion(pool[1:3])
-	assert.False(t, ok, "no consumable heals alone")
+// FS-9JV5K §Change: Pouch and potion sizes at the merchant P2: each potion
+// line takes the health potion template of its heal percent; a catalogue
+// without one sells no line for it and says so at warn. A mana potion or a
+// unique of the percent is no such template.
+func TestMerchantWares_PotionLineWithoutItsSize_SellsNoneAndWarns(t *testing.T) {
+	unique := healPotion("Hallowed Draught", 50)
+	unique.Unique = true
+	mana := lootTemplate{Config: types.ItemConfig{ItemType: types.ItemTypeConsumable, Name: "Mana Potion", ManaAmount: 50}}
+	tests := []struct {
+		name        string
+		consumables []lootTemplate
+		want        []components.WareKind
+		warned      []string
+	}{
+		{"no 50 % template", []lootTemplate{healPotion("Lesser Heal Potion", 10), healPotion("Greater Heal Potion", 30), unique, mana},
+			[]components.WareKind{components.WareGreaterHealthPotion, components.WareAntidote, components.WareRestoringDraught},
+			[]string{"ware=superior_health_potion"}},
+		{"no health potion", []lootTemplate{mana},
+			[]components.WareKind{components.WareAntidote, components.WareRestoringDraught},
+			[]string{"ware=greater_health_potion", "ware=superior_health_potion"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, _ := merchantRun(t, 3, 1, 5, 0)
+			logs := &logBuffer{}
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			s.itemPool.Consumables = tt.consumables
+
+			assert.Equal(t, tt.want, wareKinds(s.merchantWares()))
+			for _, ware := range tt.warned {
+				assert.Contains(t, logs.String(), `level=WARN msg="Merchant sells no health potion of a size: the catalogue has none"`)
+				assert.Contains(t, logs.String(), ware)
+			}
+			assert.Equal(t, len(tt.warned), strings.Count(logs.String(), "level=WARN"), "one warn per missing size")
+		})
+	}
+}
+
+// A ware built from a potion template carries its heal percent, so a bought
+// potion drinks as its size. FS-P9G8R §Change: Potion sizes S9.
+func TestWareItem_CarriesTheTemplatesHealPercent(t *testing.T) {
+	s := &Session{}
+	item := s.wareItem(lootTemplate{Config: types.ItemConfig{Name: "Lesser Heal Potion", ItemType: types.ItemTypeConsumable, HealingAmount: 10, HealPercent: 10}})
+	assert.Equal(t, 10, item.HealPercent)
 }
 
 // FS-9JV5K §A R2: he is no combatant. No health, so nothing hits him; no body
@@ -213,20 +265,22 @@ func TestRunState_MerchantOnHisFloor(t *testing.T) {
 	assert.Equal(t, e.ID, got.EntityID)
 	at := transformOf(t, e)
 	assert.Equal(t, types.Position{X: at.X, Y: at.Y}, *got.Position)
-	require.Len(t, got.Wares, 4)
-	assert.Equal(t, types.MerchantWareState{Ware: "health_potion", Price: 60, Left: 3,
-		Item: &types.MerchantWareItem{Name: "Lesser Heal Potion", ItemType: types.ItemTypeConsumable, Rarity: "normal", HealingAmount: 10}}, *got.Wares[0])
-	assert.Equal(t, "antidote", got.Wares[1].Ware)
-	assert.Equal(t, 1, got.Wares[1].Left)
-	assert.Equal(t, types.AntidoteName, got.Wares[1].Item.Name)
-	assert.Equal(t, "restoring_draught", got.Wares[2].Ware)
-	assert.Equal(t, int64(50), got.Wares[2].Price)
-	assert.Equal(t, 3, got.Wares[2].Left)
-	assert.Equal(t, types.RestoringDraughtName, got.Wares[2].Item.Name)
-	assert.Equal(t, types.MerchantWareState{Ware: "tome_of_filth", Price: 1500, Left: 1}, *got.Wares[3])
+	require.Len(t, got.Wares, 5)
+	assert.Equal(t, types.MerchantWareState{Ware: "greater_health_potion", Price: 60, Left: 3,
+		Item: &types.MerchantWareItem{Name: "Greater Heal Potion", ItemType: types.ItemTypeConsumable, Rarity: "normal", HealingAmount: 30}}, *got.Wares[0])
+	assert.Equal(t, types.MerchantWareState{Ware: "superior_health_potion", Price: 120, Left: 2,
+		Item: &types.MerchantWareItem{Name: "Superior Heal Potion", ItemType: types.ItemTypeConsumable, Rarity: "normal", HealingAmount: 50}}, *got.Wares[1])
+	assert.Equal(t, "antidote", got.Wares[2].Ware)
+	assert.Equal(t, 1, got.Wares[2].Left)
+	assert.Equal(t, types.AntidoteName, got.Wares[2].Item.Name)
+	assert.Equal(t, "restoring_draught", got.Wares[3].Ware)
+	assert.Equal(t, int64(50), got.Wares[3].Price)
+	assert.Equal(t, 3, got.Wares[3].Left)
+	assert.Equal(t, types.RestoringDraughtName, got.Wares[3].Item.Name)
+	assert.Equal(t, types.MerchantWareState{Ware: "tome_of_filth", Price: 1500, Left: 1}, *got.Wares[4])
 
 	frame := frameOf(t, s, types.WorldTypeRun, ids[0])
-	tome := frame["merchant"].(map[string]any)["wares"].([]any)[3].(map[string]any)
+	tome := frame["merchant"].(map[string]any)["wares"].([]any)[4].(map[string]any)
 	assert.NotContains(t, tome, "item", "the tome has no item")
 
 	s.EntityManager.RemoveEntity(e.ID)

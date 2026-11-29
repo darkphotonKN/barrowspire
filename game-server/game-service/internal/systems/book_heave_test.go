@@ -1,6 +1,7 @@
 package systems
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
@@ -181,6 +182,102 @@ func TestHeave_RefusedAtCompletionSpendsNothing(t *testing.T) {
 			assert.Equal(t, tt.stays, cellOf(w.block), "not shoved by the Heave")
 			assert.Equal(t, 100, staminaOf(t, warrior), "nothing spent")
 			assert.NotContains(t, bookOfT(t, warrior).Cooldowns, components.PageHeave, "no cooldown")
+		})
+	}
+}
+
+// liftDesk is the world's lift entry point as a test stands it in: it records
+// what was lifted and for whom, and refuses with refuse when set.
+type liftDesk struct {
+	lifters []uuid.UUID
+	lifted  []uuid.UUID
+	refuse  error
+}
+
+func (d *liftDesk) LiftPortcullis(portcullis, lifter uuid.UUID) error {
+	if d.refuse != nil {
+		return d.refuse
+	}
+	d.lifters = append(d.lifters, lifter)
+	d.lifted = append(d.lifted, portcullis)
+	return nil
+}
+
+// barrierAt stands a shut barrier of kind over cell (x, y) of the push world,
+// stored by its top-left corner as a laid barrier is.
+func barrierAt(w *pushWorld, kind components.BarrierKind, x, y int) *ecs.Entity {
+	b := w.em.CreateEntity()
+	b.AddComponent(&components.BarrierComponent{Kind: kind, Cells: []components.Cell{{X: x, Y: y}}})
+	b.AddComponent(components.NewDoorComponent(blockCell, blockCell))
+	b.AddComponent(components.NewTransformComponent(float64(x)*blockCell, float64(y)*blockCell))
+	b.AddComponent(components.NewOpenableComponent(false))
+	return b
+}
+
+// FS-9TR4A §C R24: Heave on a portcullis beside the warrior, measured to its
+// middle, is had at the 2 s cast's completion through the world's lift entry
+// point, for the warrior, and paid for; refused there, nothing is spent and
+// the refusal comes back for the caster to be told.
+func TestHeave_LiftsAPortcullisThroughTheWorld(t *testing.T) {
+	for _, refuse := range []error{nil, errors.New("already open")} {
+		t.Run(map[bool]string{true: "lifted", false: "refused"}[refuse == nil], func(t *testing.T) {
+			w, warrior := heaveWorld(t, 4, 7)
+			portcullis := barrierAt(w, components.BarrierPortcullis, 5, 7)
+			desk := &liftDesk{refuse: refuse}
+			entries := PageEntryPoints{Portcullises: desk}
+			books := NewBookSystem(w.em)
+			cast := heaveCast(w, warrior, portcullis)
+			cast.PageEntryPoints = entries
+
+			require.NoError(t, books.Cast(cast))
+			var refused []CastRefusal
+			for range ticksOf(2) {
+				refused = append(refused, books.AdvanceCasts(castTick, w.em.GetAllEntities(), nil, w.heaveGround(), entries)...)
+			}
+
+			assert.Nil(t, bookOfT(t, warrior).Casting, "the cast is over")
+			if refuse != nil {
+				require.Len(t, refused, 1)
+				assert.ErrorIs(t, refused[0].Err, refuse)
+				assert.Empty(t, desk.lifted)
+				assert.Equal(t, 100, staminaOf(t, warrior), "nothing spent")
+				assert.NotContains(t, bookOfT(t, warrior).Cooldowns, components.PageHeave)
+				return
+			}
+			assert.Empty(t, refused)
+			assert.Equal(t, []uuid.UUID{portcullis.ID}, desk.lifted)
+			assert.Equal(t, []uuid.UUID{memberIDOf(warrior)}, desk.lifters)
+			assert.Equal(t, 60, staminaOf(t, warrior), "paid for")
+			assert.Equal(t, components.Cell{X: 5, Y: 5}, cellOf(w.block), "no block shoved")
+		})
+	}
+}
+
+// FS-9TR4A §C R24: the gate, a secret door, a secret shortcut and a pit are
+// no Heave target, nor a portcullis two cells off; refused at the cast,
+// nothing started and nothing lifted.
+func TestHeave_NoOtherBarrierIsATarget(t *testing.T) {
+	tests := []struct {
+		name string
+		kind components.BarrierKind
+		x    int
+	}{
+		{"the gate", components.BarrierGate, 5},
+		{"a secret door", components.BarrierSecretDoor, 5},
+		{"a secret shortcut", components.BarrierSecretShortcut, 5},
+		{"a pit", components.BarrierPit, 5},
+		{"a portcullis two cells off", components.BarrierPortcullis, 6},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w, warrior := heaveWorld(t, 4, 7)
+			desk := &liftDesk{}
+			cast := heaveCast(w, warrior, barrierAt(w, tt.kind, tt.x, 7))
+			cast.PageEntryPoints = PageEntryPoints{Portcullises: desk}
+
+			assert.ErrorIs(t, NewBookSystem(w.em).Cast(cast), ErrBadPageTarget)
+			assert.Nil(t, bookOfT(t, warrior).Casting, "no cast begun")
+			assert.Empty(t, desk.lifted)
 		})
 	}
 }

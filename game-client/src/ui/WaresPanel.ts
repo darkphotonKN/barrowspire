@@ -1,7 +1,8 @@
 /**
  * The wares panel, drawn on the UI scene (FS-9JV5K §F R22, R23): every window's frame and title, a row
  * per ware (its icon, its name, its price in gold and count left, and Buy, or "Paying…" while it is
- * paid for, dimmed when it cannot be pressed), the last refusal's line in plain words, and the purse
+ * paid for, dimmed when it cannot be pressed), the pouch-first line (FS-9JV5K §Change: Pouch and potion
+ * sizes at the merchant P14), the last refusal's line in plain words, and the purse
  * line under them as the gear overlay's (the FS-7TGZ3 read): the coin icon and the total, with
  * "Available X · Held in bids Y" in a tip while the pointer is over it.
  *
@@ -12,6 +13,7 @@
 
 import type Phaser from "phaser";
 import { iconSheet } from "@/render/art/itemIcons";
+import { wearLook } from "@/render/art/potionLooks";
 import { artSprite } from "@/render/art/phaser";
 import type { ArtLibrary } from "@/render/art/library";
 import { crispen, viewport } from "@/render/viewport";
@@ -21,7 +23,7 @@ import { PURSE_UNKNOWN, type PurseView } from "./purse";
 import { buildPurseTip, type PurseTip } from "./purseTip";
 import { uiGround } from "./uiGround";
 import type { WaresPiece, WaresWiring } from "./uiSceneWares";
-import type { ShownWares } from "./wares";
+import { POUCH_FIRST_LINE, type ShownWares } from "./wares";
 import { waresLayout } from "./waresLayout";
 
 /** Over the gear overlay (1100) and the party panel (1110), under the controls panel (1200). */
@@ -103,7 +105,8 @@ export class WaresPanel implements WaresPiece {
     shown.rows.forEach((row, i) => {
       const at = layout.rows[i];
       const icon = keep(fixed(artSprite(scene, this.art(), at.icon.x + at.icon.width / 2, at.icon.y + at.icon.height / 2, row.icon)));
-      icon.setOrigin(0.5).setScale(at.icon.width / (Math.max(icon.width, icon.height) || 1));
+      icon.setOrigin(0.5);
+      wearLook(icon, row.look, at.icon.width / (Math.max(icon.width, icon.height) || 1));
       const name = keep(fixed(scene.add.text(at.textX, at.y + 6, row.name, text(13, palette.hudText))));
       const price = keep(fixed(scene.add.text(at.textX, at.y + 24, row.price, text(11, palette.waresPrice))));
       const left = keep(fixed(scene.add.text(at.textX + price.width + 10, at.y + 24, row.left, text(11, palette.hudLabel))));
@@ -124,6 +127,10 @@ export class WaresPanel implements WaresPiece {
           .on("pointerup", () => this.wiring.buy(row.ware)),
       );
     });
+
+    const pouchFirst = keep(fixed(scene.add.text(layout.pouchFirst.x, layout.pouchFirst.y, POUCH_FIRST_LINE, text(11, palette.hudLabel))));
+    pouchFirst.setOrigin(0.5);
+    words.push(pouchFirst);
 
     if (shown.line) {
       const line = keep(fixed(scene.add.text(layout.line.x, layout.line.y, shown.line, text(12, palette.waresRefused))));

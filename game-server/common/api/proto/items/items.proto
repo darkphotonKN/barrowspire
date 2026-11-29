@@ -282,6 +282,9 @@ message ItemTemplate {
   int32 min_item_level = 22;
   // Present only for a Fabled unique: its unique row (FS-4R9M9 R6, R8).
   optional UniqueItem unique = 23;
+  // A health potion's heal, as a percent of the drinker's max health; 0 for
+  // every other template (FS-P9G8R §Change: Potion sizes S1, S7).
+  int32 heal_percent = 24;
 }
 
 // A unique's row (FS-4R9M9 R6): its effect code (closed set, R31), the

@@ -33,6 +33,14 @@ describe("the seal's reply lines (FS-5FZ4J §I R49, §J R53)", () => {
     });
   });
 
+  // FS-9TR4A §F R41 (I-9TR4A-6): a hand on a shut portcullis, any floor, sealed or not
+  it("should say the portcullis will not lift by hand, refused, with or without a seal", () => {
+    const reply = { success: false, message: "the portcullis is shut", reason: "portcullis_shut" };
+    const said = { text: "The portcullis will not lift by hand. A winch, somewhere.", tone: "refused" };
+    expect(sealReplyNotice(reply, undefined, 0)).toEqual(said);
+    expect(sealReplyNotice(reply, seal(), 0)).toEqual(said);
+  });
+
   it("should read the mural's glyphs in order", () => {
     const reply = { success: true, message: "", reason: "mural", glyphs: ["crow", "serpent", "moon"] };
     expect(sealReplyNotice(reply, seal(), 0)).toEqual({ text: "The mural shows: Crow, Serpent, Moon.", tone: "waiting" });

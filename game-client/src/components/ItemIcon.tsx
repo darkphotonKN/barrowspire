@@ -1,7 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { iconCrop, itemIcon, type IconSubject } from "@/render/art/itemIcons";
+import { useEffect, useState, type CSSProperties } from "react";
+import {
+  iconCrop,
+  itemIcon,
+  type IconCrop,
+  type IconSubject,
+} from "@/render/art/itemIcons";
+import {
+  iconLook,
+  lookSize,
+  lookTintCss,
+  type IconLook,
+} from "@/render/art/potionLooks";
 import { validateManifest, type ArtManifest } from "@/render/art/manifest";
 import { retryableOnce } from "@/render/art/retryableOnce";
 import { fetchArtManifest } from "@/utils/api";
@@ -38,23 +49,68 @@ export default function ItemIcon({
     };
   }, []);
 
-  const crop = iconCrop(art, itemIcon(item), size);
+  const look = iconLook(item);
+  const crop = iconCrop(art, itemIcon(item), lookSize(size, look));
   return (
-    <span
+    <IconWell
+      size={size}
+      crop={crop}
+      look={look}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      className="inline-block shrink-0 rounded-[6px] bg-bg-darker"
-      style={{
-        width: size,
-        height: size,
-        ...(crop && {
-          backgroundImage: `url(${crop.image})`,
-          backgroundPosition: crop.position,
-          backgroundSize: crop.sheetSize,
-          backgroundRepeat: "no-repeat",
-        }),
-      }}
     />
+  );
+}
+
+/**
+ * The dark well an icon sits in, and the icon cropped out of its atlas at `crop.size`, centred. A
+ * tinted look (a potion size, FS-P9G8R S18) multiplies the crop by its tint and masks it with the
+ * crop's own alpha, as Phaser's `setTint` does, so the well around the bottle stays untouched.
+ */
+export function IconWell({
+  size,
+  crop,
+  look,
+  ...aria
+}: {
+  size: number;
+  crop: IconCrop | null;
+  look: IconLook;
+  role?: string;
+  "aria-label"?: string;
+  "aria-hidden"?: boolean;
+}) {
+  const tint = lookTintCss(look);
+  const image: CSSProperties | undefined = crop
+    ? {
+        width: crop.size,
+        height: crop.size,
+        backgroundImage: `url(${crop.image})`,
+        backgroundPosition: crop.position,
+        backgroundSize: crop.sheetSize,
+        backgroundRepeat: "no-repeat",
+        ...(tint && {
+          backgroundColor: tint,
+          backgroundBlendMode: "multiply",
+          maskImage: `url(${crop.image})`,
+          maskPosition: crop.position,
+          maskSize: crop.sheetSize,
+          maskRepeat: "no-repeat",
+          WebkitMaskImage: `url(${crop.image})`,
+          WebkitMaskPosition: crop.position,
+          WebkitMaskSize: crop.sheetSize,
+          WebkitMaskRepeat: "no-repeat",
+        }),
+      }
+    : undefined;
+  return (
+    <span
+      {...aria}
+      className="inline-flex shrink-0 items-center justify-center rounded-[6px] bg-bg-darker"
+      style={{ width: size, height: size }}
+    >
+      {image && <span className="block" style={image} />}
+    </span>
   );
 }

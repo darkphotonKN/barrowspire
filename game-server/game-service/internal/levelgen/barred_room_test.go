@@ -23,6 +23,10 @@ func sealedFloors() []sealedFloor {
 		p.EscapeDoor, p.HiddenRooms = escape, hidden
 		return p
 	}
+	shortcut := func(p DungeonParams) DungeonParams {
+		p.SecretShortcut = true
+		return p
+	}
 	return []sealedFloor{
 		{"floor 1", floor(false, 0)},
 		{"floor 2+, no hidden room", floor(true, 0)},
@@ -33,6 +37,9 @@ func sealedFloors() []sealedFloor {
 		{"floor 1, the Hidden Key's room", floor(false, 1)},
 		{"floor 6+, two hidden rooms and the key's", floor(true, 3)},
 		{"floor 6+, two hidden rooms, the key's and the altar's", floor(true, 4)},
+		// a secret shortcut asked for (FS-0CQS4 §E R23-R26)
+		{"floor 1, a secret shortcut", shortcut(floor(false, 0))},
+		{"floor 6+, two hidden rooms, the key's and a secret shortcut", shortcut(floor(true, 3))},
 	}
 }
 
@@ -326,4 +333,38 @@ func TestGenerateDungeon_ChasmCapable_SaysWhetherTheStairsRoomFits(t *testing.T)
 		}
 	}
 	t.Logf("%d of %d seeds have a Chasm-capable stairs room (%.1f%%)", capable, seeds, 100*float64(capable)/seeds)
+}
+
+// checkSpare asserts FS-9TR4A §A R5 on one layout, base the same without its
+// secret shortcut's passage: the spare dead ends are exactly the barrable
+// rooms that hold no role, are neither the stairs nor a hidden room, and are
+// neither of a secret shortcut's two rooms (which it joins, so no dead end),
+// in room order, each with its barrier shaped as a barred room's.
+func checkSpare(l, base DungeonLayout) error {
+	open := openMask(base)
+	r := l.Roles
+	roles := append([]int{r.Start, r.Stairs, r.Switch, r.EscapeDoor}, r.Treasure...)
+	for _, h := range l.Hidden {
+		roles = append(roles, h.Room)
+	}
+	if l.Shortcut != nil {
+		roles = append(roles, l.Shortcut.Rooms[:]...)
+	}
+	var want []int
+	for i := range base.Rooms {
+		if !slices.Contains(roles, i) && isBarrable(base, open, i) {
+			want = append(want, i)
+		}
+	}
+	got := make([]int, len(l.Spare))
+	for i, s := range l.Spare {
+		got[i] = s.Room
+		if err := barrierShaped(base, s); err != nil {
+			return fmt.Errorf("spare dead end: %w", err)
+		}
+	}
+	if !slices.Equal(got, want) {
+		return fmt.Errorf("spare dead ends %v, want %v", got, want)
+	}
+	return nil
 }

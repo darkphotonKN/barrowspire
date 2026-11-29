@@ -16,7 +16,7 @@
  * one-torch rule, deliberately.
  */
 
-import { BARROW_HEX } from "./theme";
+import { BARROW_HEX, TINT_IDENTITY } from "./theme";
 
 // ── Derivation helpers ────────────────────────────────────────────────────
 
@@ -34,6 +34,12 @@ export function mix(a: number, b: number, t: number): number {
   return (r << 16) | (g << 8) | bl;
 }
 
+/** Two multiply tints as one: `a` then `b` over the same pixels. */
+export function multiply(a: number, b: number): number {
+  const ch = (shift: number) => Math.round((((a >> shift) & 0xff) * ((b >> shift) & 0xff)) / 255);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
 /** Darken toward the deepest base. Shadow sides, recesses, undersides. */
 export function shade(color: number, amount = 0.35): number {
   return mix(color, BARROW_HEX.pitch, amount);
@@ -42,6 +48,18 @@ export function shade(color: number, amount = 0.35): number {
 /** Lighten toward vellum. Lit edges, highlights, raised faces. */
 export function tint(color: number, amount = 0.25): number {
   return mix(color, BARROW_HEX.vellum, amount);
+}
+
+/**
+ * A colour's hue lifted (or sunk) so its brightest channel is `value` of full: a multiply that
+ * keeps a token's channel ratio. A tint or an ambient can only darken, and every token is darker
+ * than daylight needs, so they take a token's hue rather than its value.
+ */
+export function atValue(color: number, value: number): number {
+  const c = [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
+  const scale = (value * 255) / Math.max(...c, 1);
+  const [r, g, b] = c.map((v) => Math.min(255, Math.round(v * scale)));
+  return (r << 16) | (g << 8) | b;
 }
 
 /** `0xRRGGBB` -> `"#rrggbb"`, for the 2D-canvas generators that take CSS strings. */
@@ -137,6 +155,16 @@ export const palette = {
   escapeDoor: BARROW_HEX.brass,
   escapeGlow: BARROW_HEX.amberBright,
   /**
+   * The way out at the fallen top boss (FS-R82P4 §E R18): the escape door's open frame under a pale
+   * cast, cold stone washed half toward vellum, so it reads as the door's kin and not the door.
+   */
+  wayOutTint: tint(BARROW_HEX.slateLight, 0.5),
+  /**
+   * The pool the way out stands in (FS-R82P4 §E R18): pale vellum, the day past the door, so it reads
+   * apart from the floor's amber sconces and the stairs' warm pool.
+   */
+  wayOutLight: BARROW_HEX.vellum,
+  /**
    * The hub's stash chest (FS-VPD8Y R32): the run's chest under a slight brass cast, stood on a
    * dark plate with a brass trim, so it reads as the town's and not a run's coffer. Not amber:
    * its "Stash" marker carries the interactable channel.
@@ -144,6 +172,26 @@ export const palette = {
   stashChestTint: tint(BARROW_HEX.brass, 0.6),
   stashChestPlate: BARROW_HEX.umber,
   stashChestTrim: BARROW_HEX.brassBright,
+  /**
+   * A challenge room's locked reliquary (FS-9TR4A §F R38): the run's chest under a cold iron cast,
+   * half a cast of slate, the coldest open stone, so the chest dims to grey iron and reads as a lock
+   * and not a coffer to be had for a reach. Only open rows: never a tree hue (canvasPalette.test.ts).
+   */
+  reliquaryIron: mix(TINT_IDENTITY, BARROW_HEX.slate, 0.5),
+  /** The reliquary key (R38): the stair key under a light brass cast, its kin and not the stair's key. */
+  reliquaryKeyBrass: tint(BARROW_HEX.brassBright, 0.2),
+  /**
+   * A challenge vault's portcullis (R38): the stairs gate's look under an iron cast, a lighter one of
+   * pale slate, so it reads as the gate's kin in cold iron and not the floor's gate.
+   */
+  portcullisIron: mix(TINT_IDENTITY, BARROW_HEX.slateLight, 0.45),
+  /** The winch that raises it (R38): the seal's lever under a dark iron cast, deeper slate than the reliquary's. */
+  winchIron: mix(TINT_IDENTITY, BARROW_HEX.slate, 0.65),
+  /**
+   * A wall clue (FS-0CQS4 §G R42): the mural's sprite under a pale parchment cast, so a scratch on the
+   * wall reads as the mural's kin and not the mural. Only open rows: never a tree hue (canvasPalette.test.ts).
+   */
+  wallClueVellum: BARROW_HEX.vellum,
   /** Stairs up (FS-F6F88 req 30): cold stone treads, amber nosing so they read as climbable. */
   stairsTread: BARROW_HEX.slate,
   stairsRiser: shade(BARROW_HEX.slate),
@@ -157,6 +205,27 @@ export const palette = {
   dropPileBone: BARROW_HEX.vellumDark,
   dropPileBoneShade: shade(BARROW_HEX.vellumDark, 0.4),
   dropPileGlint: BARROW_HEX.amber,
+  /**
+   * The run currencies' code-built icons (FS-T60CR §F R30, `src/render/art/currencyIcons.ts`):
+   * gold is the purse's brass; a diamond is a cold bone-white stone, vellum drawn toward the pale
+   * stone, with a vellum crown and glint and an ash-grey shaded side; fulgurite is lightning-fused
+   * sand, barrow earth drawn toward darkened vellum with a bone spark warmed by brass. Only the
+   * barrow ramp's open rows: never a tree hue or a book pigment (ADR-0098, canvasPalette.test.ts),
+   * never amber (interactable). No colour is shared between two currencies, so each reads apart at
+   * 18px.
+   */
+  currency: {
+    goldRim: shade(BARROW_HEX.brass, 0.15),
+    goldFace: BARROW_HEX.brassBright,
+    goldGlint: tint(BARROW_HEX.brassBright, 0.5),
+    diamondCrown: mix(BARROW_HEX.vellum, BARROW_HEX.slateLight, 0.2),
+    diamondBody: mix(BARROW_HEX.vellum, BARROW_HEX.slateLight, 0.35),
+    diamondShade: mix(BARROW_HEX.slateLight, BARROW_HEX.vellum, 0.3),
+    diamondGlint: BARROW_HEX.vellum,
+    fulguriteBody: mix(BARROW_HEX.barrowBrown, BARROW_HEX.vellumDark, 0.45),
+    fulguriteShade: mix(BARROW_HEX.barrowBrown, BARROW_HEX.vellumDark, 0.15),
+    fulguriteSpark: mix(BARROW_HEX.vellum, BARROW_HEX.brassBright, 0.2),
+  },
 
   // -- Safe / friendly. Arcane green.
   safe: BARROW_HEX.arcane,

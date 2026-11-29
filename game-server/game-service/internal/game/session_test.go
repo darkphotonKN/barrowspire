@@ -309,6 +309,7 @@ func TestHandleInteractContainer(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, playerID := containerSession(t, playerX, playerY)
+			s.chestRand = fixedRand{f: chestRollsTwo}
 
 			chestID := s.AddContainer(playerX+tt.dx, playerY+tt.dy, components.ContainerKindChest)
 			chest, ok := s.EntityManager.GetEntity(chestID)
@@ -334,8 +335,7 @@ func TestHandleInteractContainer(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, openable.IsOpen)
 			assert.True(t, openable.HasBeenOpened)
-			assert.GreaterOrEqual(t, len(contents.ItemIDs), 2, "at least 2 items")
-			assert.LessOrEqual(t, len(contents.ItemIDs), 4, "at most 4 items")
+			assert.Len(t, contents.ItemIDs, 2, "the chest row's most")
 
 			firstOpen := slices.Clone(contents.ItemIDs)
 
@@ -548,15 +548,15 @@ func TestSession_InitializeItems_CreateItemEntities(t *testing.T) {
 			em := ecs.NewEntityManager()
 			mockEmitter := &mockEventEmitter{}
 			mockClient := mockItemsClient{}
-
-			session := NewSession(&mockSessionCloser{}, sender, &mockStateSerializer{}, em, mockEmitter, &mockClient, RunBounds())
-
-			defer session.Shutdown()
-
+			// a run loads its catalogue as it is built
 			mockClient.On("ListItemTemplates", mock.Anything).Return(
 				tt.mockReturn,
 				tt.mockErr,
 			)
+
+			session := NewSession(&mockSessionCloser{}, sender, &mockStateSerializer{}, em, mockEmitter, &mockClient, RunBounds())
+
+			defer session.Shutdown()
 
 			// -- test --
 
@@ -803,15 +803,15 @@ func TestSession_GenerateItems_CreateItemEntities(t *testing.T) {
 			em := ecs.NewEntityManager()
 			mockEmitter := &mockEventEmitter{}
 			mockClient := mockItemsClient{}
-
-			session := NewSession(&mockSessionCloser{}, sender, &mockStateSerializer{}, em, mockEmitter, &mockClient, RunBounds())
-
-			defer session.Shutdown()
-
+			// a run loads its catalogue as it is built
 			mockClient.On("ListItemTemplates", mock.Anything).Return(
 				tt.mockReturn,
 				tt.mockErr,
 			)
+
+			session := NewSession(&mockSessionCloser{}, sender, &mockStateSerializer{}, em, mockEmitter, &mockClient, RunBounds())
+
+			defer session.Shutdown()
 
 			// initialize seed items
 			err := session.InitializeItems(context.Background())
@@ -821,7 +821,10 @@ func TestSession_GenerateItems_CreateItemEntities(t *testing.T) {
 			}
 
 			// -- test --
-			ids, err := session.generateItems(components.ContainerKindChest)
+			// a count that makes items, so an empty pool has something to fail
+			session.chestRand = fixedRand{f: chestRollsTwo}
+			plunder, err := session.generateItems(components.ContainerKindChest)
+			ids := plunder.Items
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -992,16 +995,19 @@ func TestSession_GenerateItems_CreateAndSerialize(t *testing.T) {
 	stateSerializer := serializer.NewStateSerializer(em, nil) // real serializer to test serialization
 	mockEmitter := &mockEventEmitter{}
 	mockClient := mockItemsClient{}
+	// a run loads its catalogue as it is built
+	mockClient.On("ListItemTemplates", mock.Anything).Return(mockReturn, nil)
 
 	session := NewSession(&mockSessionCloser{}, sender, stateSerializer, em, mockEmitter, &mockClient, RunBounds())
 	defer session.Shutdown()
 
-	mockClient.On("ListItemTemplates", mock.Anything).Return(mockReturn, nil)
-
 	err := session.InitializeItems(context.Background())
 	require.NoError(t, err)
 
-	ids, err := session.generateItems(components.ContainerKindChest)
+	// a chest's most: a weapon, then armor (20 / 30)
+	session.chestRand = &drawQueue{floats: []float64{chestRollsTwo}, ints: []int{0, 20}}
+	plunder, err := session.generateItems(components.ContainerKindChest)
+	ids := plunder.Items
 	require.NoError(t, err)
 	require.NotEmpty(t, ids)
 

@@ -4,6 +4,7 @@
  */
 
 import { itemLines, type ItemLines, type ItemLinesSource } from "@/items/itemLines";
+import { healStat, potionSize } from "@/items/potionSize";
 import { viewerOwns } from "./listing";
 
 export interface StatLine {
@@ -12,6 +13,8 @@ export interface StatLine {
 }
 
 interface Stats {
+  /** The item's name: a potion's size is read from it (FS-P9G8R §Change: Potion sizes S15). */
+  name?: string;
   weaponType?: string;
   armorSlot?: string;
   attackPower?: number;
@@ -28,9 +31,13 @@ export const formatCriticalRate = (rate: number): string => `${Math.round(rate *
 
 const capitalised = (word: string) => word[0].toUpperCase() + word.slice(1);
 
-/** The item's full stats, in a fixed order, leaving out the ones it does not have. */
+/**
+ * The item's full stats, in a fixed order, leaving out the ones it does not have. A sized potion
+ * says the share of max health it heals in place of its healing amount (FS-P9G8R S17).
+ */
 export function itemStats(item: Stats | undefined): StatLine[] {
   if (!item) return [];
+  const size = potionSize(item);
   const words: [string | undefined, string][] = [
     [item.weaponType, "Kind"],
     [item.armorSlot, "Slot"],
@@ -40,7 +47,7 @@ export function itemStats(item: Stats | undefined): StatLine[] {
     [item.criticalRate, "Critical rate", formatCriticalRate],
     [item.defenseRating, "Defense", String],
     [item.magicResistance, "Magic resistance", String],
-    [item.healingAmount, "Healing", String],
+    [size ? undefined : item.healingAmount, "Healing", String],
     [item.manaAmount, "Mana", String],
     [item.buffDuration, "Duration", (v) => `${v}s`],
   ];
@@ -48,6 +55,7 @@ export function itemStats(item: Stats | undefined): StatLine[] {
     ...words.flatMap(([v, label]) =>
       v?.trim() ? [{ label, value: capitalised(v.trim()) }] : [],
     ),
+    ...(size ? [healStat(size)] : []),
     ...numbers.flatMap(([v, label, format]) => (v ? [{ label, value: format(v) }] : [])),
   ];
 }

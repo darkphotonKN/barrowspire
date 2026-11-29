@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CageState, ContainerState, DoorState, EncounterNPCState, SealPieceState, TrapState } from "@/types/gameState";
+import type { BarrierState, CageState, ContainerState, DoorState, EncounterNPCState, SealPieceState, TrapState } from "@/types/gameState";
 import { AimCandidates, aimInteractables } from "./aimInteractables";
 
 // FS-X2CMM §H R41, §J R50, R52 (I-X2CMM-15): the run's interactables an interactable page may name, each
@@ -71,11 +71,39 @@ describe("aimInteractables (FS-X2CMM R41)", () => {
     ]);
   });
 
+  // FS-9TR4A §F R39 (I-9TR4A-5): a locked reliquary is Pick the Lock's, never Far Hand's chest
+  it("should name a shut locked chest as a locked chest and never as a chest, and an unlocked or open one as before", () => {
+    const named = aimInteractables(
+      {
+        containers: [
+          { ...container("reliquary", "chest"), locked: true },
+          { ...container("unlocked", "chest"), locked: false },
+          { ...container("opened", "chest", true), locked: true },
+        ],
+        doors: [],
+      },
+      CELL,
+    );
+    expect(named).toEqual([
+      { id: "reliquary", at: { x: 100, y: 200 }, kind: "locked_chest" },
+      { id: "unlocked", at: { x: 100, y: 200 }, kind: "chest" },
+    ]);
+  });
+
   // I-X2CMM-27: a container's kind is read through placedKind, as everywhere on the client
   it("should name a shut container of a kind this client does not know as a chest, never a shut drop pile", () => {
     const unknown = { ...container("new", "chest"), kind: "reliquary" } as unknown as ContainerState;
     const named = aimInteractables({ containers: [unknown, container("pile", "drop_pile")], doors: [] }, CELL);
     expect(named.map((b) => [b.id, b.kind])).toEqual([["new", "chest"]]);
+  });
+
+  // I-0CQS4-6: Far Hand works a detected hidden cache as it works a sack (FS-0CQS4 §C R11, §G R40)
+  it("should name a shut hidden cache as a chest, never an opened one", () => {
+    const named = aimInteractables(
+      { containers: [container("cache", "hidden_cache"), container("looted", "hidden_cache", true)], doors: [] },
+      CELL,
+    );
+    expect(named.map((b) => [b.id, b.kind])).toEqual([["cache", "chest"]]);
   });
 
   it("should name a door at its doorway's middle, as the server measures its reach", () => {
@@ -116,6 +144,26 @@ describe("aimInteractables (FS-X2CMM R41)", () => {
   it("should name a detected trap still armed at its cell's centre, never one waiting to re-arm", () => {
     const named = aimInteractables({ containers: [], doors: [], traps: [trap("armed"), trap("waiting", false)] }, CELL);
     expect(named).toEqual([{ id: "armed", at: { x: 2.5 * CELL, y: 7.5 * CELL }, kind: "trap" }]);
+  });
+
+  // FS-9TR4A §C R24, §E R33 (I-9TR4A-6): Heave lifts a shut portcullis, or one open on a winch window, for good;
+  // one lifted for good is spent. Never the gate, a secret door or a pit
+  it("should name a shut portcullis and one open on a window at the middle of their cells, never one lifted for good, the gate, a secret door or a pit", () => {
+    const cells = [{ x: 4, y: 7 }, { x: 5, y: 7 }];
+    const barrier = (entity_id: string, kind: string, open = false): BarrierState => ({ entity_id, kind, cells, open });
+    const barriers = [
+      barrier("shut", "portcullis"),
+      { ...barrier("window", "portcullis", true), closes_in: 9 },
+      barrier("lifted", "portcullis", true),
+      barrier("gate", "gate"),
+      barrier("door", "secret_door"),
+      barrier("pit", "pit"),
+    ];
+    const middle = { x: 5 * CELL, y: 7.5 * CELL };
+    expect(aimInteractables({ containers: [], doors: [], barriers }, CELL)).toEqual([
+      { id: "shut", at: middle, kind: "portcullis" },
+      { id: "window", at: middle, kind: "portcullis" },
+    ]);
   });
 });
 

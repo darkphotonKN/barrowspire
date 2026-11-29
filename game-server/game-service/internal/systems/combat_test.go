@@ -703,6 +703,24 @@ func TestCombatSystem_KillRecordCarriesTheMonsterKillerPlaceAndFloor(t *testing.
 	}, kills[0])
 }
 
+// The top floor's boss's mark rides its kill record, whoever struck: a hired
+// ally's blow included. FS-R82P4 §A R2, R4.
+func TestCombatSystem_KillRecordCarriesTheTopBossMark(t *testing.T) {
+	em := ecs.NewEntityManager()
+	g := ghoul(em, 140, 100, 30)
+	monster(g).Boss, monster(g).Champion, monster(g).TopBoss = true, true, true
+	blow := lethal(uuid.New())
+	blow.AllyOf = uuid.New()
+
+	kills := NewCombatSystem(em, neverCrit, PlayerDamageOff, testUniqueEffects).Update(tickSeconds, em.GetAllEntities(), []Impact{
+		{Attack: blow, TargetEntityID: g.ID},
+	})
+
+	require.Len(t, kills, 1)
+	assert.True(t, kills[0].TopBoss)
+	assert.True(t, kills[0].ByAlly)
+}
+
 func TestCombatSystem_WorldWithoutFloorsRecordsFloorOne(t *testing.T) {
 	em := ecs.NewEntityManager()
 	g := ghoul(em, 140, 100, 30)

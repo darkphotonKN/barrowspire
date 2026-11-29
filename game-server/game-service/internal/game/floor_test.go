@@ -285,7 +285,11 @@ func newParty(t *testing.T, client *countingItemsClient) *party {
 	containers := entityIDsWith(s, ecs.ComponentTypeContainer)
 	require.NotEmpty(t, containers, "floor 1 holds containers")
 	chest, _ := s.EntityManager.GetEntity(containers[0])
-	loot, err := s.generateItems(components.ContainerKindChest)
+	kept := s.chestRand
+	s.chestRand = fixedRand{f: chestRollsTwo}
+	plunder, err := s.generateItems(components.ContainerKindChest)
+	s.chestRand = kept
+	loot := plunder.Items
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(loot), 2)
 	p.pickedUpItemID, p.chestItemIDs = loot[0], loot[1:]
@@ -426,7 +430,10 @@ func assertOnlyNewFloorAndPersistent(t *testing.T, p *party, previousFloor map[u
 	// §A R1-R3, §D R13)
 	encounters := len(entityIDsWith(s, ecs.ComponentTypeEncounter)) + len(entityIDsWith(s, ecs.ComponentTypeEncounterNPC)) +
 		len(entityIDsWith(s, ecs.ComponentTypeCage)) + len(entityIDsWith(s, ecs.ComponentTypeCageKey))
-	floorKinds := doors + walls + 2 + len(entityIDsWith(s, ecs.ComponentTypeContainer)) + monsters + stairs + tomeAndAltar + respites + sealed + traps + encounters
+	// a floor's challenge room and its pieces, its chest a container
+	// (FS-9TR4A §A R11, §B R14)
+	challenges := len(entityIDsWith(s, ecs.ComponentTypeChallenge)) + len(entityIDsWith(s, ecs.ComponentTypeChallengePiece))
+	floorKinds := doors + walls + 2 + len(entityIDsWith(s, ecs.ComponentTypeContainer)) + monsters + stairs + tomeAndAltar + respites + sealed + traps + encounters + challenges
 	assert.Equal(t, len(keep)+floorKinds, total, "nothing else is in the world")
 }
 

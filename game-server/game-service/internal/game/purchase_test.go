@@ -154,26 +154,61 @@ func (sh *shop) bag(t *testing.T, member uuid.UUID) []uuid.UUID {
 // on the end of the bag and replies { success: true, ware }.
 func TestBuy_ReservesDebitsAsTheBuyerAndGrantsOnALaterTick(t *testing.T) {
 	sh := newShop(t, 1)
-	potion := sh.wares.Ware(components.WareHealthPotion)
+	potion := sh.wares.Ware(components.WareGreaterHealthPotion)
 	bagBefore := len(sh.bag(t, sh.buyer))
 
-	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
-	assert.Equal(t, MerchantPotionStock-1, potion.Left, "reserved on the tick")
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+	assert.Equal(t, MerchantGreaterPotionStock-1, potion.Left, "reserved on the tick")
 
 	reply := sh.replied(t, sh.buyer, 1)
-	assert.Equal(t, map[string]interface{}{"success": true, "ware": "health_potion"}, reply)
+	assert.Equal(t, map[string]interface{}{"success": true, "ware": "greater_health_potion"}, reply)
 	calls := sh.wallet.taken()
 	require.Len(t, calls, 1)
 	assert.Equal(t, fmt.Sprintf("purchase:%s:%s:1", sh.s.ID, sh.buyer), calls[0].key)
-	assert.Equal(t, MerchantPotionPrice, calls[0].amount)
+	assert.Equal(t, MerchantGreaterPotionPrice, calls[0].amount)
 	assert.Equal(t, []string{"Bearer " + buyerToken}, calls[0].auth)
 
 	bag := sh.bag(t, sh.buyer)
 	require.Len(t, bag, bagBefore+1)
 	item := itemOf(t, sh.s, bag[len(bag)-1])
-	assert.Equal(t, "Lesser Heal Potion", item.Name)
+	assert.Equal(t, "Greater Heal Potion", item.Name)
 	assert.True(t, item.Unsafe, "a bought ware is an unsafe find")
-	assert.Equal(t, MerchantPotionStock-1, potion.Left, "the reserve is a sale")
+	assert.Equal(t, MerchantGreaterPotionStock-1, potion.Left, "the reserve is a sale")
+}
+
+// FS-9JV5K §Change: Pouch and potion sizes at the merchant P1-P2: a bought
+// potion is its size's template at Normal, item level 1, no level needed,
+// carrying the size's heal percent, so it drinks as any potion of its size;
+// its price is debited.
+func TestBuy_APotionSize_GrantedAtNormalWithItsHealPercent(t *testing.T) {
+	tests := []struct {
+		ware    components.WareKind
+		name    string
+		price   int64
+		percent int
+	}{
+		{components.WareGreaterHealthPotion, "Greater Heal Potion", 60, 30},
+		{components.WareSuperiorHealthPotion, "Superior Heal Potion", 120, 50},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.ware), func(t *testing.T) {
+			sh := newShop(t, 1)
+
+			sh.s.buy(sh.buyer, sh.merchant.ID, tt.ware)
+
+			assert.Equal(t, map[string]interface{}{"success": true, "ware": string(tt.ware)}, sh.replied(t, sh.buyer, 1))
+			calls := sh.wallet.taken()
+			require.Len(t, calls, 1)
+			assert.Equal(t, tt.price, calls[0].amount)
+			bag := sh.bag(t, sh.buyer)
+			item := itemOf(t, sh.s, bag[len(bag)-1])
+			assert.Equal(t, tt.name, item.Name)
+			assert.Equal(t, rarityNormal, item.RarityCode)
+			assert.Equal(t, 1, item.ItemLevel)
+			assert.Equal(t, 1, item.RequiredLevel)
+			assert.Equal(t, tt.percent, item.HealPercent)
+		})
+	}
 }
 
 // FS-9JV5K §Change: The Restoring Draught D2: the draught is bought as any bag
@@ -205,22 +240,25 @@ func TestBuy_RefusalsAtOnce_NoReserveNoWalletCall(t *testing.T) {
 		ware   components.WareKind
 		set    func(t *testing.T, sh *shop) uuid.UUID // the merchant id bought from
 	}{
-		{RefusalNotInPlay, components.WareHealthPotion, func(t *testing.T, sh *shop) uuid.UUID {
+		{RefusalNotInPlay, components.WareGreaterHealthPotion, func(t *testing.T, sh *shop) uuid.UUID {
 			healthComponentOf(delverEntity(t, sh.s, sh.buyer)).CurrentHealth = 0
 			return sh.merchant.ID
 		}},
-		{RefusalOutOfReach, components.WareHealthPotion, func(t *testing.T, sh *shop) uuid.UUID {
+		{RefusalOutOfReach, components.WareGreaterHealthPotion, func(t *testing.T, sh *shop) uuid.UUID {
 			transformOf(t, delverEntity(t, sh.s, sh.buyer)).X += 500
 			return sh.merchant.ID
 		}},
-		{RefusalOutOfReach, components.WareHealthPotion, func(*testing.T, *shop) uuid.UUID { return uuid.New() }},
+		{RefusalOutOfReach, components.WareGreaterHealthPotion, func(*testing.T, *shop) uuid.UUID { return uuid.New() }},
 		{RefusalSoldOut, components.WareAntidote, func(_ *testing.T, sh *shop) uuid.UUID {
 			sh.wares.Ware(components.WareAntidote).Left = 0
 			return sh.merchant.ID
 		}},
 		{RefusalSoldOut, components.WareTomeOfFilth, func(_ *testing.T, sh *shop) uuid.UUID { return sh.merchant.ID }},
 		{RefusalSoldOut, "a_crown", func(_ *testing.T, sh *shop) uuid.UUID { return sh.merchant.ID }},
-		{RefusalBagFull, components.WareHealthPotion, func(t *testing.T, sh *shop) uuid.UUID {
+		// the retired smallest size is an unknown ware (FS-9JV5K §Change:
+		// Pouch and potion sizes at the merchant P3)
+		{RefusalSoldOut, "health_potion", func(_ *testing.T, sh *shop) uuid.UUID { return sh.merchant.ID }},
+		{RefusalBagFull, components.WareGreaterHealthPotion, func(t *testing.T, sh *shop) uuid.UUID {
 			bag, _ := bagOf(delverEntity(t, sh.s, sh.buyer))
 			for len(bag.ItemIDs) < BagCapacity {
 				bag.ItemIDs = append(bag.ItemIDs, uuid.New())
@@ -290,9 +328,9 @@ func stockOf(m *components.MerchantComponent) map[components.WareKind]int {
 func TestBuy_TheTickNeverBlocksOnAStuckWallet(t *testing.T) {
 	sh := newShop(t, 1)
 	sh.wallet.gate = make(chan struct{})
-	potion := sh.wares.Ware(components.WareHealthPotion)
+	potion := sh.wares.Ware(components.WareGreaterHealthPotion)
 
-	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
 	require.Eventually(t, func() bool { return len(sh.wallet.taken()) == 1 }, time.Second, time.Millisecond)
 
 	stepped := make(chan struct{})
@@ -305,7 +343,7 @@ func TestBuy_TheTickNeverBlocksOnAStuckWallet(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("the tick waited on the wallet")
 	}
-	assert.Equal(t, MerchantPotionStock-1, potion.Left, "still reserved")
+	assert.Equal(t, MerchantGreaterPotionStock-1, potion.Left, "still reserved")
 	assert.Empty(t, sh.buyReplies(sh.buyer), "nothing answered yet")
 
 	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareAntidote)
@@ -352,7 +390,7 @@ func TestBuy_WalletDownForTheWholeBudget_OutcomeUnknown(t *testing.T) {
 	bagBefore := len(sh.bag(t, sh.buyer))
 	started := time.Now()
 
-	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
 
 	reply := sh.replied(t, sh.buyer, 1)
 	assert.Equal(t, RefusalOutcomeUnknown, reply["reason"])
@@ -362,7 +400,7 @@ func TestBuy_WalletDownForTheWholeBudget_OutcomeUnknown(t *testing.T) {
 	for _, c := range calls {
 		assert.Equal(t, calls[0].key, c.key)
 	}
-	assert.Equal(t, MerchantPotionStock, sh.wares.Ware(components.WareHealthPotion).Left, "released")
+	assert.Equal(t, MerchantGreaterPotionStock, sh.wares.Ware(components.WareGreaterHealthPotion).Left, "released")
 	assert.Len(t, sh.bag(t, sh.buyer), bagBefore, "nothing granted")
 }
 
@@ -432,11 +470,11 @@ func TestBuy_TwoBuyersOnePotion(t *testing.T) {
 	other := otherDelver(t, sh)
 	sh.wallet.gate = make(chan struct{})
 	sh.wallet.answer = func(int) error { return fmt.Errorf("%w: short", types.ErrNotEnoughGold) }
-	potion := sh.wares.Ware(components.WareHealthPotion)
+	potion := sh.wares.Ware(components.WareGreaterHealthPotion)
 	potion.Left = 1
 
-	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
-	sh.s.buy(other, sh.merchant.ID, components.WareHealthPotion)
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+	sh.s.buy(other, sh.merchant.ID, components.WareGreaterHealthPotion)
 	assert.Equal(t, RefusalSoldOut, sh.buyReplies(other)[0]["reason"])
 
 	close(sh.wallet.gate)
@@ -462,9 +500,9 @@ func TestBuy_PurchaseKeyUniquePerBuyerPurchase(t *testing.T) {
 	sh := newShop(t, 2)
 	other := otherDelver(t, sh)
 
-	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
 	sh.replied(t, sh.buyer, 1)
-	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
 	sh.replied(t, sh.buyer, 2)
 	sh.s.buy(other, sh.merchant.ID, components.WareAntidote)
 	sh.replied(t, other, 1)
@@ -482,7 +520,7 @@ func TestBuy_PurchaseKeyUniquePerBuyerPurchase(t *testing.T) {
 func TestBuy_BagFilledWhilePaying_DroppedAtTheFeet(t *testing.T) {
 	sh := newShop(t, 1)
 	sh.wallet.gate = make(chan struct{})
-	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
 	body := delverEntity(t, sh.s, sh.buyer)
 	bag, _ := bagOf(body)
 	for len(bag.ItemIDs) < BagCapacity {
@@ -497,7 +535,7 @@ func TestBuy_BagFilledWhilePaying_DroppedAtTheFeet(t *testing.T) {
 	require.Len(t, entityIDsWith(sh.s, ecs.ComponentTypeContainer), piles+1)
 	pile, held := dropPileHolding(t, sh.s, body)
 	require.Len(t, held, 1)
-	assert.Equal(t, "Lesser Heal Potion", itemOf(t, sh.s, held[0]).Name)
+	assert.Equal(t, "Greater Heal Potion", itemOf(t, sh.s, held[0]).Name)
 	assert.Equal(t, transformOf(t, body).X, transformOf(t, pile).X, "at the buyer's feet")
 }
 
@@ -553,7 +591,7 @@ func TestBuy_BuyerGoneAtGrant_LoggedNothingGranted(t *testing.T) {
 	logs := captureWarnings(t)
 	sh := newShop(t, 1)
 	sh.wallet.gate = make(chan struct{})
-	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
 	bagBefore := len(sh.bag(t, sh.buyer))
 	healthComponentOf(delverEntity(t, sh.s, sh.buyer)).CurrentHealth = 0
 	key := fmt.Sprintf("purchase:%s:%s:1", sh.s.ID, sh.buyer)
@@ -566,7 +604,7 @@ func TestBuy_BuyerGoneAtGrant_LoggedNothingGranted(t *testing.T) {
 	line := logs.String()
 	assert.Contains(t, line, "purchase_key="+key)
 	assert.Contains(t, line, "buyer="+sh.buyer.String())
-	assert.Contains(t, line, "ware=health_potion")
+	assert.Contains(t, line, "ware=greater_health_potion")
 	assert.Contains(t, line, "price=60")
 	assert.NotContains(t, line, buyerToken, "the token is never logged")
 	assert.Empty(t, sh.buyReplies(sh.buyer), "no reply to a buyer who is gone")
@@ -656,7 +694,7 @@ func TestBuy_FloorChangeBeforeTheResult(t *testing.T) {
 	t.Run("paid: granted on the new floor", func(t *testing.T) {
 		sh := newShop(t, 1)
 		sh.wallet.gate = make(chan struct{})
-		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
+		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
 		require.NoError(t, sh.s.regenerateFloor())
 		bagBefore := len(sh.bag(t, sh.buyer))
 
@@ -668,13 +706,13 @@ func TestBuy_FloorChangeBeforeTheResult(t *testing.T) {
 		sh := newShop(t, 1)
 		sh.wallet.gate = make(chan struct{})
 		sh.wallet.answer = func(int) error { return fmt.Errorf("%w: short", types.ErrNotEnoughGold) }
-		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareHealthPotion)
+		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
 		require.NoError(t, sh.s.regenerateFloor())
 		_, next := theMerchant(t, sh.s)
 
 		close(sh.wallet.gate)
 		assert.Equal(t, RefusalNotEnoughGold, sh.replied(t, sh.buyer, 1)["reason"])
-		assert.Equal(t, MerchantPotionStock, next.Ware(components.WareHealthPotion).Left)
+		assert.Equal(t, MerchantGreaterPotionStock, next.Ware(components.WareGreaterHealthPotion).Left)
 	})
 }
 
@@ -824,4 +862,246 @@ func TestBuy_UnknownWare_SoldOutAndLoggedAtDebug(t *testing.T) {
 	assert.Equal(t, RefusalSoldOut, replies[0]["reason"])
 	assert.Contains(t, logs.String(), "level=DEBUG msg=\"Refusing buy of an unknown ware\"")
 	assert.Contains(t, logs.String(), "ware=a_crown")
+}
+
+/*
+	Paying: the pouch first (FS-9JV5K §Change: Pouch and potion sizes at the
+	merchant P4–P11, ADR-0104).
+*/
+
+// fillPouchOf gives member's body a pouch of gold and one diamond, the gem
+// there to show no sale ever spends one.
+func (sh *shop) fillPouchOf(t *testing.T, member uuid.UUID, gold int) {
+	t.Helper()
+	fillPouch(delverEntity(t, sh.s, member), components.RunCurrency{Gold: gold, Diamonds: 1})
+}
+
+// pouchOf is member's run currency as it stands.
+func (sh *shop) pouchOf(t *testing.T, member uuid.UUID) components.RunCurrency {
+	t.Helper()
+	return heldRunCurrency(delverEntity(t, sh.s, member))
+}
+
+// ADR-0104's pinned test: a refused or unknown remainder puts the pouch back
+// as it was before the sale, with the stock; the reason is replied.
+func TestBuy_PouchShare_RestoredWithTheStockOnARefusedRemainder(t *testing.T) {
+	cases := []struct {
+		err    error
+		reason string
+	}{
+		{fmt.Errorf("%w: short", types.ErrNotEnoughGold), RefusalNotEnoughGold},
+		{fmt.Errorf("%w: none", types.ErrNoWallet), RefusalNoWallet},
+		{fmt.Errorf("%w: unauthenticated", types.ErrWalletRefused), RefusalWalletUnavailable},
+		{errors.New("rpc error: code = Internal"), RefusalOutcomeUnknown},
+	}
+	for _, tc := range cases {
+		t.Run(tc.reason, func(t *testing.T) {
+			sh := newShop(t, 1)
+			sh.wallet.gate = make(chan struct{})
+			sh.wallet.answer = func(int) error { return tc.err }
+			sh.fillPouchOf(t, sh.buyer, 50)
+
+			sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+			assert.Equal(t, components.RunCurrency{Gold: 0, Diamonds: 1}, sh.pouchOf(t, sh.buyer), "the whole pouch taken on the tick")
+
+			close(sh.wallet.gate)
+			assert.Equal(t, tc.reason, sh.replied(t, sh.buyer, 1)["reason"])
+			calls := sh.wallet.taken()
+			require.Len(t, calls, 1)
+			assert.Equal(t, int64(10), calls[0].amount, "only the remainder is debited")
+			assert.Equal(t, components.RunCurrency{Gold: 50, Diamonds: 1}, sh.pouchOf(t, sh.buyer))
+			assert.Equal(t, MerchantGreaterPotionStock, sh.wares.Ware(components.WareGreaterHealthPotion).Left)
+		})
+	}
+}
+
+// A pouch that covers the price pays it all on the tick: no wallet call, the
+// ware granted and success replied on that same tick, nothing left in flight;
+// the same on a run with no wallet. P5, Edge States "Pouch exactly the price".
+func TestBuy_PouchCoversThePrice_GrantedOnTheTickWithNoWalletCall(t *testing.T) {
+	cases := []struct {
+		name     string
+		pouch    int
+		left     int
+		noWallet bool
+	}{
+		{"pouch 100", 100, 40, false},
+		{"pouch exactly the price", 60, 0, false},
+		{"pouch 100, no wallet", 100, 40, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sh := newShop(t, 1)
+			if tc.noWallet {
+				sh.s.wallet = nil
+			}
+			sh.fillPouchOf(t, sh.buyer, tc.pouch)
+			bagBefore := len(sh.bag(t, sh.buyer))
+
+			sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+
+			replies := sh.buyReplies(sh.buyer)
+			require.Len(t, replies, 1, "answered on the same tick")
+			assert.Equal(t, map[string]interface{}{"success": true, "ware": "greater_health_potion"}, replies[0])
+			assert.Equal(t, components.RunCurrency{Gold: tc.left, Diamonds: 1}, sh.pouchOf(t, sh.buyer))
+			assert.Len(t, sh.bag(t, sh.buyer), bagBefore+1)
+			assert.Equal(t, MerchantGreaterPotionStock-1, sh.wares.Ware(components.WareGreaterHealthPotion).Left)
+			assert.False(t, sh.s.purchases.pending(sh.buyer), "nothing in flight")
+			ticks(sh.s, 3)
+			assert.Empty(t, sh.wallet.taken(), "no wallet call")
+		})
+	}
+}
+
+// Every sale counts toward its buyer's key, a pouch-paid one too: a
+// pouch-paid sale then a wallet sale carry …:1 and …:2. P7.
+func TestBuy_PouchPaidSaleCountsTowardTheKey(t *testing.T) {
+	logs := &logBuffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	sh := newShop(t, 1)
+	sh.fillPouchOf(t, sh.buyer, 60)
+
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+	sh.replied(t, sh.buyer, 2)
+
+	first := fmt.Sprintf("purchase:%s:%s:1", sh.s.ID, sh.buyer)
+	assert.Contains(t, logs.String(), "msg=\"Purchase paid from the pouch\" session_id="+sh.s.ID.String()+" purchase_key="+first)
+	calls := sh.wallet.taken()
+	require.Len(t, calls, 1)
+	assert.Equal(t, fmt.Sprintf("purchase:%s:%s:2", sh.s.ID, sh.buyer), calls[0].key)
+	assert.Equal(t, MerchantGreaterPotionPrice, calls[0].amount, "an empty pouch: the full price debited")
+}
+
+// A pouch short of the price gives all it holds on the tick and the wallet is
+// debited only the remainder; paid, the ware is granted and the pouch stays
+// empty. P4, P6.
+func TestBuy_PouchShort_RemainderDebitedAndGranted(t *testing.T) {
+	sh := newShop(t, 1)
+	sh.wallet.gate = make(chan struct{})
+	sh.fillPouchOf(t, sh.buyer, 50)
+	bagBefore := len(sh.bag(t, sh.buyer))
+
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+	assert.Equal(t, components.RunCurrency{Diamonds: 1}, sh.pouchOf(t, sh.buyer), "pouch 0 on the tick")
+
+	close(sh.wallet.gate)
+	assert.Equal(t, true, sh.replied(t, sh.buyer, 1)["success"])
+	calls := sh.wallet.taken()
+	require.Len(t, calls, 1)
+	assert.Equal(t, debitCall{key: fmt.Sprintf("purchase:%s:%s:1", sh.s.ID, sh.buyer), amount: 10, auth: []string{"Bearer " + buyerToken}}, calls[0])
+	assert.Len(t, sh.bag(t, sh.buyer), bagBefore+1)
+	assert.Equal(t, components.RunCurrency{Diamonds: 1}, sh.pouchOf(t, sh.buyer), "the pouch stays 0")
+}
+
+// A run with no wallet refuses a sale its pouch cannot cover before anything
+// is taken: the pouch and the stock are untouched. P6.
+func TestBuy_NoWalletPouchShort_RefusedWithNothingTaken(t *testing.T) {
+	sh := newShop(t, 1)
+	sh.s.wallet = nil
+	sh.fillPouchOf(t, sh.buyer, 50)
+
+	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+
+	replies := sh.buyReplies(sh.buyer)
+	require.Len(t, replies, 1)
+	assert.Equal(t, RefusalWalletUnavailable, replies[0]["reason"])
+	assert.Equal(t, components.RunCurrency{Gold: 50, Diamonds: 1}, sh.pouchOf(t, sh.buyer))
+	assert.Equal(t, MerchantGreaterPotionStock, sh.wares.Ware(components.WareGreaterHealthPotion).Left)
+}
+
+// A refused remainder adds the share back on top of what the pouch gained
+// while the debit was pending; after a floor change the share is still
+// restored, as the pouch travels with the buyer, though no stock is
+// released. P8, Edge States "The pouch grows while pending".
+func TestBuy_RefusedRemainder_ShareAddedBackToThePouchAsItStands(t *testing.T) {
+	refuse := func(int) error { return fmt.Errorf("%w: short", types.ErrNotEnoughGold) }
+	t.Run("a take of 12 while pending", func(t *testing.T) {
+		sh := newShop(t, 1)
+		sh.wallet.gate = make(chan struct{})
+		sh.wallet.answer = refuse
+		sh.fillPouchOf(t, sh.buyer, 50)
+		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+
+		sh.s.takeRunCurrency(Plunder{Gold: 12}, plunderSource{ContainerID: uuid.New()}, delverEntity(t, sh.s, sh.buyer).ID)
+		close(sh.wallet.gate)
+		sh.replied(t, sh.buyer, 1)
+
+		assert.Equal(t, components.RunCurrency{Gold: 62, Diamonds: 1}, sh.pouchOf(t, sh.buyer))
+	})
+	t.Run("a floor change while pending", func(t *testing.T) {
+		sh := newShop(t, 1)
+		sh.wallet.gate = make(chan struct{})
+		sh.wallet.answer = refuse
+		sh.fillPouchOf(t, sh.buyer, 50)
+		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+		require.NoError(t, sh.s.regenerateFloor())
+		_, next := theMerchant(t, sh.s)
+		next.Ware(components.WareGreaterHealthPotion).Left = 1
+
+		close(sh.wallet.gate)
+		assert.Equal(t, RefusalNotEnoughGold, sh.replied(t, sh.buyer, 1)["reason"])
+
+		assert.Equal(t, components.RunCurrency{Gold: 50, Diamonds: 1}, sh.pouchOf(t, sh.buyer))
+		assert.Equal(t, 1, next.Ware(components.WareGreaterHealthPotion).Left, "no stock released")
+	})
+}
+
+/**
+* A buyer gone before a refused or unknown answer has lost the pouch share:
+* it was out of the pouch when they left, so an escape's settlement banks the
+* pouch without it, and the answer puts it back in nobody's pouch. It is
+* logged at warn with the key, buyer, ware, price, share and remainder, never
+* the token. The same for a buyer who died, and for a run that ended. P9.
+**/
+func TestBuy_BuyerGoneBeforeARefusal_ShareLostAndLogged(t *testing.T) {
+	cases := []struct {
+		name  string
+		leave func(t *testing.T, sh *shop)
+	}{
+		{"escaped", func(_ *testing.T, sh *shop) { sh.s.handlePlayerEscape(sh.buyer) }},
+		{"died", func(t *testing.T, sh *shop) {
+			kill(t, delverEntity(t, sh.s, sh.buyer))
+			sh.s.settleDeath(sh.buyer)
+		}},
+		{"the run ended", func(_ *testing.T, sh *shop) {
+			sh.s.isRunning = true // as a started world is, so Shutdown closes it
+			sh.s.Shutdown()
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := captureWarnings(t)
+			sh := newShop(t, 2)
+			mate := otherDelver(t, sh)
+			emitter := &settlementsEmitter{}
+			sh.s.eventEmitter = emitter
+			sh.wallet.gate = make(chan struct{})
+			sh.wallet.answer = func(int) error { return fmt.Errorf("%w: short", types.ErrNotEnoughGold) }
+			sh.fillPouchOf(t, sh.buyer, 50)
+			sh.fillPouchOf(t, mate, 5)
+			sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+
+			tc.leave(t, sh)
+			close(sh.wallet.gate)
+			require.Eventually(t, func() bool {
+				tick(sh.s)
+				return bytes.Contains([]byte(logs.String()), []byte("Purchase pouch share lost"))
+			}, 2*time.Second, time.Millisecond)
+
+			line := logs.String()
+			assert.Contains(t, line, fmt.Sprintf("purchase_key=purchase:%s:%s:1", sh.s.ID, sh.buyer))
+			assert.Contains(t, line, "buyer="+sh.buyer.String())
+			assert.Contains(t, line, "ware=greater_health_potion price=60 pouch_share=50 remainder=10")
+			assert.NotContains(t, line, buyerToken, "the token is never logged")
+			assert.Zero(t, sh.pouchOf(t, sh.buyer).Gold, "restored to nobody")
+			assert.Equal(t, components.RunCurrency{Gold: 5, Diamonds: 1}, sh.pouchOf(t, mate), "nor to a teammate")
+			if tc.name == "escaped" {
+				require.Len(t, emitter.settlements, 1)
+				assert.Equal(t, components.RunCurrency{Diamonds: 1}, emitter.settlements[0].Player.RunCurrency, "banked without the share")
+			}
+		})
+	}
 }

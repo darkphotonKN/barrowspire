@@ -1,7 +1,9 @@
 package game
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"testing"
 
 	pbevents "github.com/darkphotonKN/barrowspire-server/common/api/proto/events"
@@ -236,4 +238,163 @@ func TestAddPlayer_RaritiesUnavailableAtBuild_SeatsWithoutRetrying(t *testing.T)
 	weapon := eq.(*components.EquipmentComponent).WeaponSlot
 	require.NotNil(t, weapon)
 	assert.Empty(t, itemComponent(t, s, *weapon).RarityCode)
+}
+
+// greaterPotionTemplate is the catalogue's Greater Heal Potion: 30 % of max
+// health. FS-P9G8R §Change: Potion sizes S2.
+func greaterPotionTemplate() *pb.ItemTemplate {
+	return &pb.ItemTemplate{Id: uuid.NewString(), ItemName: "Greater Heal Potion", Rarity: templateRarity, ItemType: "consumable", HealingAmount: 30, HealPercent: 30}
+}
+
+// storedPotion is a stored instance of template: no heal percent of its own.
+func storedPotion(templateID string) *pb.ItemInstance {
+	return &pb.ItemInstance{Id: uuid.NewString(), TemplateId: templateID, ItemType: "consumable", Name: "Greater Heal Potion", HealingAmount: 30, RarityId: "r-normal"}
+}
+
+// A stored potion takes its heal percent from the session's catalogue by its
+// template id; one whose template the catalogue lacks gets 0, logged at warn.
+// FS-P9G8R §Change: Potion sizes S9; §Edge States "Template missing".
+func TestLoadoutItemConfig_StoredPotion_TakesItsHealPercentFromTheCatalogue(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	greater := greaterPotionTemplate()
+	pool, err := buildLootPool([]*pb.ItemTemplate{greater})
+	require.NoError(t, err)
+
+	known := loadoutItemConfig(storedPotion(greater.Id), nil, pool)
+	assert.Equal(t, 30, known.HealPercent)
+	assert.Empty(t, buf.String(), "a known template logs nothing")
+
+	missing := loadoutItemConfig(storedPotion(uuid.NewString()), nil, pool)
+	assert.Zero(t, missing.HealPercent, "not a health potion on the server")
+	assert.Contains(t, buf.String(), "level=WARN")
+}
+
+// catalogueLoadoutClient is the items service with one delver's loadout and a
+// catalogue of its own.
+type catalogueLoadoutClient struct {
+	affixedLoadoutClient
+	templates *pb.ListItemTemplatesResponse
+}
+
+func (c *catalogueLoadoutClient) ListItemTemplates(_ context.Context) (*pb.ListItemTemplatesResponse, error) {
+	return c.templates, nil
+}
+
+// A stored loadout Greater potion, seated in the server's order (the roster
+// before the world), heals 30 % of max health and is recorded consumed as
+// before. FS-P9G8R §Change: Potion sizes S9, S11; §Acceptance Criteria.
+func TestRun_Drink_StoredLoadoutGreaterPotionHealsThirtyPercent(t *testing.T) {
+	greater := greaterPotionTemplate()
+	potion := storedPotion(greater.Id)
+	client := &catalogueLoadoutClient{
+		affixedLoadoutClient: affixedLoadoutClient{loadout: &pb.GetLoadoutWithItemsResponse{Consumable_1: potion}},
+		templates:            &pb.ListItemTemplatesResponse{Items: append(lootTemplates(true).Items, greater)},
+	}
+	s := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, client, RunBounds())
+	s.InitialSystems()
+
+	memberID := uuid.New()
+	s.AddPlayer(memberID, types.CharacterInPlay{Name: "Wren", Class: "warrior", Level: 1}, "")
+	s.InitialMapObjects(nil)
+	tick(s)
+	delver := delverEntity(t, s, memberID)
+	hurt(t, delver, 10, 200)
+
+	s.Drink(memberID)
+	tick(s)
+
+	assert.Equal(t, 70, currentHealth(delver), "30 % of 200")
+	assert.Equal(t, []uuid.UUID{uuid.MustParse(potion.Id)}, consumedIDsOf(potionOf(t, delver)))
+}
+
+// bagCatalogueClient is catalogueLoadoutClient with a bag checked out for the
+// run beside the worn loadout.
+type bagCatalogueClient struct {
+	catalogueLoadoutClient
+	bag []*pb.ItemInstance
+}
+
+func (c *bagCatalogueClient) CheckOutRunGear(_ context.Context, _ *pb.CheckOutRunGearRequest) (*pb.CheckOutRunGearResponse, error) {
+	return &pb.CheckOutRunGearResponse{Loadout: c.loadout, Bag: c.bag}, nil
+}
+
+// A stored Greater potion in the bag, seated in the server's order (the roster
+// before the world), is carried as the 30 % size, so it heals as one once worn.
+// FS-P9G8R §Change: Potion sizes S9.
+func TestAddPlayer_StoredBagGreaterPotionCarriesItsCataloguePercent(t *testing.T) {
+	greater := greaterPotionTemplate()
+	client := &bagCatalogueClient{
+		catalogueLoadoutClient: catalogueLoadoutClient{
+			affixedLoadoutClient: affixedLoadoutClient{loadout: &pb.GetLoadoutWithItemsResponse{}},
+			templates:            &pb.ListItemTemplatesResponse{Items: append(lootTemplates(true).Items, greater)},
+		},
+		bag: []*pb.ItemInstance{storedPotion(greater.Id)},
+	}
+	s := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, client, RunBounds())
+	s.InitialSystems()
+
+	memberID := uuid.New()
+	s.AddPlayer(memberID, types.CharacterInPlay{Name: "Wren", Class: "warrior", Level: 1}, "")
+	s.InitialMapObjects(nil)
+
+	carried := inventory(t, s, delverEntity(t, s, memberID).ID).ItemIDs
+	require.Len(t, carried, 1)
+	assert.Equal(t, 30, itemComponent(t, s, carried[0]).HealPercent)
+}
+
+// A world that keeps no catalogue (the hub by design, or a world whose load
+// came back empty or failed) has nothing to look a stored potion up in: the
+// potion gets 0 and nothing warns, since no fetched catalogue lacks its
+// template. FS-P9G8R §Change: Potion sizes S9; FS-B0H2D §Requirements 9.
+func TestLoadoutItemConfig_NoCatalogue_StoredPotionGetsZeroWithoutWarning(t *testing.T) {
+	logged := capturedLog(t)
+
+	config := loadoutItemConfig(storedPotion(uuid.NewString()), nil, lootPool{})
+
+	assert.Zero(t, config.HealPercent)
+	assert.Empty(t, logged.String(), "no catalogue was fetched, so none lacks the template")
+}
+
+// A delver seated in the hub with a potion in a consumable slot is seated
+// without a warning: the hub keeps no catalogue by design, so its seat looks
+// nothing up. FS-P9G8R §Change: Potion sizes S9; FS-B0H2D §Requirements 9.
+func TestAdmit_Hub_StoredPotionSeatsWithoutWarning(t *testing.T) {
+	logged := capturedLog(t)
+
+	client := &affixedLoadoutClient{loadout: &pb.GetLoadoutWithItemsResponse{Consumable_1: storedPotion(uuid.NewString())}}
+	s := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, client, HubBounds())
+	s.InitialSystems()
+
+	memberID := uuid.New()
+	require.NoError(t, s.Admit(memberID, types.CharacterInPlay{Name: "Wren", Class: "warrior", Level: 1}, ""))
+
+	require.NotNil(t, delverEntity(t, s, memberID))
+	assert.NotContains(t, logged.String(), "is not in the session's catalogue")
+}
+
+// A run whose catalogue came back empty seats a stored bag potion without the
+// missing-template warning: the world keeps no catalogue, which its build
+// already logged. FS-P9G8R §Change: Potion sizes S9; §Edge States.
+func TestAddPlayer_RunWithoutCatalogue_StoredBagPotionSeatsWithoutWarning(t *testing.T) {
+	logged := capturedLog(t)
+
+	client := &bagCatalogueClient{
+		catalogueLoadoutClient: catalogueLoadoutClient{
+			affixedLoadoutClient: affixedLoadoutClient{loadout: &pb.GetLoadoutWithItemsResponse{}},
+			templates:            &pb.ListItemTemplatesResponse{},
+		},
+		bag: []*pb.ItemInstance{storedPotion(uuid.NewString())},
+	}
+	s := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, client, RunBounds())
+	s.InitialSystems()
+
+	memberID := uuid.New()
+	s.AddPlayer(memberID, types.CharacterInPlay{Name: "Wren", Class: "warrior", Level: 1}, "")
+
+	require.Len(t, inventory(t, s, delverEntity(t, s, memberID).ID).ItemIDs, 1)
+	assert.NotContains(t, logged.String(), "is not in the session's catalogue")
 }

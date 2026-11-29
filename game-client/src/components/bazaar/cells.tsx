@@ -4,7 +4,8 @@ import { useRef } from "react";
 import ItemIcon from "@/components/ItemIcon";
 import RarityBadge from "@/components/RarityBadge";
 import type { PublicListing } from "@/marketplace/listing";
-import { rarityOf } from "@/marketplace/rarity";
+import { potionSize } from "@/items/potionSize";
+import { rarityOf, shownRarity } from "@/marketplace/rarity";
 
 /**
  * The row anatomy the Bazaar's two tables share (design guideline Part II "Listing table"): the
@@ -44,21 +45,21 @@ export function OpenableRow({
         }
       }}
       className="bazaar-row cursor-pointer border-b border-[color:var(--color-border)] last:border-b-0"
-      style={{ "--row-rarity": `var(--rarity-${rarityOf(listing.item?.rarity).token})` } as React.CSSProperties}
+      style={{ "--row-rarity": `var(--rarity-${rarityOf(shownRarity(listing.item)).token})` } as React.CSSProperties}
     >
       {children(open)}
     </tr>
   );
 }
 
-/** Icon, name and rarity badge, on the rarity accent edge. */
+/** Icon, name and rarity badge, on the rarity accent edge; a sized potion wears no badge (FS-P9G8R S16). */
 export function ItemCell({ item }: { item: PublicListing["item"] }) {
   return (
     <td className={`${CELL} bazaar-row-edge`}>
       <div className="flex items-center gap-3">
         <ItemIcon item={item ?? {}} size={40} />
         <span className="font-semibold text-vellum">{item?.name ?? "Unknown relic"}</span>
-        {item && <RarityBadge tier={item.rarity} />}
+        {item && !potionSize(item) && <RarityBadge tier={item.rarity} />}
       </div>
     </td>
   );

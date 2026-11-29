@@ -162,6 +162,19 @@ describe("filterRows", () => {
       "missing",
     );
   });
+
+  it("should file a sized potion under Normal, whatever rarity the wire carries (FS-P9G8R S16)", () => {
+    const grand = {
+      ...row("grand"),
+      item: { name: "Grand Heal Potion", rarity: "fabled", itemType: "consumable" },
+    };
+    expect(ids(filterRows([grand, helm], { rarities: ["normal"] }))).toEqual(["grand"]);
+    expect(ids(filterRows([grand, helm], { rarities: ["fabled"] }))).toEqual(["helm"]);
+    expect(ids(sortRows([helm, grand], { key: "rarity", direction: "asc" }))).toEqual([
+      "grand",
+      "helm",
+    ]);
+  });
 });
 
 describe("buyoutBadge (FS-49Z37 req 4)", () => {

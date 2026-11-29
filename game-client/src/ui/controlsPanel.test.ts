@@ -99,6 +99,14 @@ describe("the run's controls panel (FS-TQZ5J § Change: Phase 3, R50)", () => {
     expect(keys.indexOf("Space")).toBe(keys.indexOf("WASD") + 1);
   });
 
+  // FS-0CQS4 R38 (I-0CQS4-5): the reveal key, read from the mapping, after E
+  it("should list Hold Left Alt as showing what you can use, after Interact", () => {
+    const rows = controlRows("warrior");
+    const keys = rows.map(([key]) => key);
+    expect(new Map(rows).get(`Hold ${RUN_ACTIONS.reveal.label}`)).toBe("Show what you can use");
+    expect(keys.indexOf("Hold Left Alt")).toBe(keys.indexOf("E") + 1);
+  });
+
   it("should list I / B for the inventory and C for the character panel (FS-HRH2J R11; § Change C15)", () => {
     const { scene, words } = stage();
     drawControlsPanel(scene, { x: 400, y: 300 }, "warrior");

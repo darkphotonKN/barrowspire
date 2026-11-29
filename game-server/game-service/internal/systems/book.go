@@ -94,6 +94,13 @@ type PageEntryPoints struct {
 	// Cages is the world's open-cage entry point, Pick the Lock's effect
 	// (book_pick_the_lock.go, R55). Nil opens none.
 	Cages CageOpener
+	// Reliquaries is the world's open-reliquary entry point, Pick the Lock's
+	// effect on a locked reliquary (book_pick_the_lock.go, FS-9TR4A §B R18).
+	// Nil opens none.
+	Reliquaries ReliquaryOpener
+	// Portcullises is the world's lift entry point, Heave's effect on a
+	// vault's portcullis (book_heave.go, FS-9TR4A §C R24). Nil lifts none.
+	Portcullises PortcullisLifter
 	// Hires is the world's hire entry point, Strike a Deal's effect
 	// (book_strike_a_deal.go, R56). Nil hires none.
 	Hires GroupHirer
@@ -127,6 +134,7 @@ type pageEntry func(cast BookCast) error
 // by page id, as pageResolvers holds the rest.
 var pageEntries = map[components.PageID]pageEntry{
 	components.PageFarHand:       enterFarHand,
+	components.PageHeave:         enterHeave,
 	components.PagePickTheLock:   enterPickTheLock,
 	components.PageStrikeADeal:   enterStrikeADeal,
 	components.PageTakeAContract: enterTakeAContract,
@@ -134,12 +142,12 @@ var pageEntries = map[components.PageID]pageEntry{
 
 // pageInteractables holds, by page id, which entities an interactable page
 // may name, where the page says (Far Hand's levers, chests, doors and traps,
-// Heave's stone block); any other interactable page names an entity the
+// Heave's stone block or portcullis); any other interactable page names an entity the
 // world takes an interact on.
 var pageInteractables = map[components.PageID]func(*ecs.Entity) bool{
 	components.PageFarHand:     farHandTarget,
-	components.PageHeave:       isStoneBlock,
-	components.PagePickTheLock: isCage,
+	components.PageHeave:       isHeaveTarget,
+	components.PagePickTheLock: isLock,
 	components.PageStrikeADeal: isLivingEncounterNPC,
 }
 
@@ -188,10 +196,10 @@ var pageGates = map[components.PageID]pageGate{
 // pageCastGates are conditions a page's entry point judges as well, which the
 // book judges at the cast only: refused there with nothing started and nothing
 // told, and at completion left to the entry point, whose refusal is told. A
-// Pick the Lock is aimed at a shut cage; one its key opened during the cast
-// is the world's cage_open.
+// Pick the Lock is aimed at a shut cage or a locked reliquary; one its key
+// opened during the cast is the world's cage_open or reliquary_open.
 var pageCastGates = map[components.PageID]pageGate{
-	components.PagePickTheLock: gateShutCage,
+	components.PagePickTheLock: gateShutLock,
 }
 
 // BookSystem works on one world's books and the book effects on its floor.

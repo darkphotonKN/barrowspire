@@ -142,3 +142,90 @@ func TestCastSkill_PickTheLock_AnOpenCageIsRefusedAtTheCast(t *testing.T) {
 	assert.NotContains(t, bookOf(t, body).Cooldowns, components.PagePickTheLock)
 	assert.Empty(t, s.sender.(*recordingSender).to(merc), "nothing told")
 }
+
+// mercenaryAtTheReliquary is a forced-reliquary run of delvers with a level-3
+// mercenary standing at its locked chest, in reach of it, on the side away
+// from the run's own delvers.
+func mercenaryAtTheReliquary(t *testing.T, delvers int) (*Session, []uuid.UUID, []*ecs.Entity, uuid.UUID, *ecs.Entity, *ecs.Entity) {
+	t.Helper()
+	s, ids, bodies := reliquaryRun(t, 3, delvers)
+	chest := theReliquary(t, s)
+	merc, body := placeDelverAt(t, s, "mercenary", 3, 0, 0)
+	standAtFixture(t, body, chest)
+	transformOf(t, body).Y -= 60
+	return s, ids, bodies, merc, body, chest
+}
+
+// ambushOf is the chest's ambush.
+func ambushOf(t *testing.T, chest *ecs.Entity) *components.AmbushComponent {
+	t.Helper()
+	ac, ok := chest.GetComponent(ecs.ComponentTypeAmbush)
+	require.True(t, ok)
+	return ac.(*components.AmbushComponent)
+}
+
+// FS-9TR4A §B R18: Pick the Lock on a locked reliquary opens it at the 4 s
+// cast's completion, with no timed open after it and no ambush; the page is
+// paid for.
+func TestCastSkill_PickTheLock_OpensALockedReliquaryAtOnce(t *testing.T) {
+	s, _, _, merc, body, chest := mercenaryAtTheReliquary(t, 1)
+
+	require.NoError(t, pickTheLock(s, merc, chest))
+	require.NotNil(t, bookOf(t, body).Casting, "a 4 s cast")
+	passSeconds(s, 4.1)
+
+	openable, _ := chest.GetComponent(ecs.ComponentTypeOpenable)
+	assert.True(t, openable.(*components.OpenableComponent).HasBeenOpened, "opened on the cast's completion")
+	assert.False(t, containerOf(t, chest).Locked)
+	assert.Nil(t, timedOpenOf(body), "no timed open after the cast")
+	assert.False(t, ambushOf(t, chest).Woken, "no ambush")
+	assert.Equal(t, 30.0, bookOf(t, body).Cooldowns[components.PagePickTheLock].Total, "paid for")
+}
+
+// R18: a reliquary its key unlocked during the cast is refused at the cast's
+// end, reliquary_open, with nothing spent and the chest as it was; one already
+// unlocked at the cast is no target, nothing started and nothing told.
+func TestCastSkill_PickTheLock_AnUnlockedReliquaryIsRefused(t *testing.T) {
+	t.Run("unlocked during the cast", func(t *testing.T) {
+		s, _, _, merc, body, chest := mercenaryAtTheReliquary(t, 1)
+		require.NoError(t, pickTheLock(s, merc, chest))
+		passSeconds(s, 1)
+		containerOf(t, chest).Locked = false
+
+		passSeconds(s, 3.1)
+
+		assert.Nil(t, bookOf(t, body).Casting, "the cast ended")
+		assert.NotContains(t, bookOf(t, body).Cooldowns, components.PagePickTheLock, "nothing spent")
+		openable, _ := chest.GetComponent(ecs.ComponentTypeOpenable)
+		assert.False(t, openable.(*components.OpenableComponent).IsOpen, "the chest as it was")
+		reply := lastReply(t, s.sender.(*recordingSender), merc)
+		assert.Equal(t, false, reply["success"])
+		assert.Equal(t, RefusalReliquaryOpen, reply["reason"])
+	})
+	t.Run("unlocked at the cast", func(t *testing.T) {
+		s, _, _, merc, body, chest := mercenaryAtTheReliquary(t, 1)
+		containerOf(t, chest).Locked = false
+
+		require.NoError(t, pickTheLock(s, merc, chest))
+
+		assert.Nil(t, bookOf(t, body).Casting, "no target")
+		assert.Empty(t, s.sender.(*recordingSender).to(merc), "nothing told")
+	})
+}
+
+// Edge States, Pick during a force: a Pick the Lock completing while another
+// delver forces the reliquary opens it, ends the force and wakes nothing.
+func TestCastSkill_PickTheLock_DuringAForce_EndsItAndWakesNothing(t *testing.T) {
+	s, ids, bodies, merc, _, chest := mercenaryAtTheReliquary(t, 1)
+	forcing(t, s, ids[0], bodies[0], chest)
+	require.NotNil(t, timedOpenOf(bodies[0]))
+
+	require.NoError(t, pickTheLock(s, merc, chest))
+	passSeconds(s, 4.1)
+
+	openable, _ := chest.GetComponent(ecs.ComponentTypeOpenable)
+	assert.True(t, openable.(*components.OpenableComponent).HasBeenOpened, "picked open")
+	assert.Nil(t, timedOpenOf(bodies[0]), "the force ended")
+	passSeconds(s, ReliquaryForceDuration)
+	assert.False(t, ambushOf(t, chest).Woken, "nothing wakes")
+}

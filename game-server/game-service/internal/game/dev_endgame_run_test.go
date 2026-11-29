@@ -386,3 +386,19 @@ func TestEndgameRun_TomeNotTaken_TheAltarStillGivesItsLine(t *testing.T) {
 	assert.Equal(t, RefusalAltarWithoutTome, replies[len(replies)-1].Payload["reason"])
 	assert.Empty(t, demonsIn(s), "nothing is summoned")
 }
+
+// The endgame run overrides no roll: a chest on its first floor, floor 6,
+// rolls the chest row with the gold floor scale, 1.75 there. FS-KX24C §G R24.
+func TestEndgameRun_FloorSixChestGold_ScaledByOneSeventyFive(t *testing.T) {
+	s, _ := endgameRun(t, 20)
+	require.Equal(t, 6, currentFloor(t, s).Depth)
+	// 0 → no item; 0.99 → no potion; 0 → the 90% gold hits; amount 10 → 25 × 1.75 = 43.75; 0.5 → no diamond
+	r := &drawQueue{floats: []float64{0, 0.99, 0, 0.5}, ints: []int{10}}
+
+	p, err := s.rollContainer(r, components.ContainerKindChest, s.chestDrop())
+
+	require.NoError(t, err)
+	assert.Empty(t, p.Items)
+	assert.Equal(t, 44, p.Gold)
+	assert.Equal(t, GemNone, p.Gem)
+}

@@ -371,3 +371,154 @@ outdoor look is kept, untouched, as the exterior theme for a future outdoor plac
 ## Change: Wall shadow layer → FS-V8FT3
 
 ## Change: Lifted ambient on fog floors → FS-SRA9J §Change: Lighter fog and lit regions
+
+## Change: A colour per floor
+Status: work-order
+Date: 2026-11-29
+
+> Item 8RBQY of the 2026-11-29 slow-crawl-rewards charter, promoted `--from-thread` from the
+> section's scoping notes and the charter's 8RBQY default. **(owner)** marks Kranti's locked
+> words; **(charter default)** what the charter settled, with its reason; **(v1 pick)** a gap
+> neither settled, decided the smaller way. Builds on §C (floor bands) and on FS-SRA9J §Change:
+> Lighter fog and lit regions §F-C (a fog floor's lifted ambient, ADR-0090).
+>
+> **Styling only.** Colour and nothing else: no rule, no wire field, no layout, no new art. By
+> Kranti's styling rule the **`/code-review` gate and test runs are dropped for this whole
+> change**: no tests are written or run for it, and verification is the build
+> (`npx tsc --noEmit`, `npm run lint`, `npm run lint:fence`) plus looking at the floors in the
+> running game.
+
+**Why.** Per-floor variation today is by band only (floors 1–2 `lower`, 3–5 `middle`, 6+ `upper`,
+`floorBand` in `src/render/world/worldTheme.ts`): the ground, wall and dressing choices change, but
+every tower floor sits under one tower-wide ambient (`TOWER_AMBIENT`) with no tint, so floors read
+alike. Kranti: "each floor can have a different style, even the first floor, but very subtle, so
+that we don't break the bank with our tokens ... maybe a colour change, still realistic and rustic
+... more castle-like, more depths, dungeons-like." **(owner)** He scratched tying it to the
+layout's randomness. **(owner)**
+
+### Requirements
+
+#### The floor's colour (data)
+
+P1. **Every tower floor has a colour: a tint and an ambient** **(owner)**, floor 1 included. The
+    band sets the mood and each floor leans slightly within it **(charter default: tint + ambient
+    per band, nudged per floor, client-side — reason: the cheapest change that gives every floor
+    its own feel without new art)**:
+
+    | Band | Mood | Ambient leans toward | Tint leans toward |
+    |---|---|---|---|
+    | `lower` | the depths: cool, damp, earthy | `necrotic` (cold damp) | `arcaneDeep` / `necrotic` (damp moss-grey stone) |
+    | `middle` | plain masonry: neutral | `slateLight`, barely | `slateLight`, barely (closest to today) |
+    | `upper` | the castle: warm, paler dressed stone | `vellumDark` (warm, pale) | `vellum` (pale warm stone; `pigmentBone` dropped, see below) |
+
+    The tokens are the starting lean; the exact shares are tuned by eye and live in one table.
+    As built (stage-6 reconcile, 2026-11-30): `pigmentBone` is not used, because
+    [ADR-0098](../adr/0098-the-class-book-pigments-are-read-by-the-page-roundels-and-the-books-own-world-effects.md)
+    reserves the book pigments; the `upper` tint mixes toward `vellum` alone. The leans are
+    `upper` tint toward `vellum`, ambient toward `vellumDark`; `middle` tint and ambient toward
+    `slateLight`; `lower` tint toward `mix(arcaneDeep, necrotic)`, ambient toward `necrotic`. Each
+    floor's share is nudged by `tileHash` of its number (P3), and a fog floor keeps
+    `FOG_FLOOR_AMBIENT` (P8). The table is `FLOOR_COLOURS` in `src/render/world/floorColour.ts`,
+    folded in by `floorLook` in `worldTheme.ts`.
+P2. **One table, its own file.** The band colours and their per-floor nudge are data in one table
+    in a new `src/render/world/floorColour.ts`, behind a pure resolver from a floor number to that
+    floor's `{ tint, ambient }`. `worldTheme.ts`'s `floorLook` folds the result in: `FloorLook`
+    gains the floor's `ambient`, and its `ground` carries the floor's `tint` (the existing
+    `GroundLook.tint` multiply). A look swaps by editing the table, never the scene. **(v1 pick —
+    reason: charter Bounds put art in its own files behind the renderer)**
+P3. **The per-floor nudge** is a small offset on the band's share, drawn deterministically from
+    the floor number alone (hashed, as the floor's seed already is, `tileHash`): the same floor
+    number is always the same colour for every client, neighbouring floors in a band differ, and
+    no nudge carries a floor out of its band's mood. It never reads the layout, the map seed or
+    anything random **(owner: "scratch that final part")**, and nothing comes from the server
+    **(charter default: client-side off the floor number — reason: the server sends no band
+    today and the colour is presentation)**. Floors past 6 keep the `upper` band and keep
+    nudging; there is no cap on the floor number.
+P4. **Tokens only (ADR-0013).** Every tint and ambient is derived from `BARROW_HEX` tokens with
+    `mix` and a full-value lift (the `atValue` helper in `fieldLook.ts`, moved where both can use
+    it), never a hex literal, and no `BARROW` token is added. **(owner: "don't break the bank with
+    our tokens")**
+P5. **Subtle.** A floor still reads as the same tower: the tint is a near-neutral multiply (the
+    baked ground and walls keep their colour and only lean), and the bands differ visibly side by
+    side while neighbouring floors differ only just. **(owner: "very subtle ... still realistic
+    and rustic")**
+P6. **The ambient's bounds.** No tower floor's ambient is darker than `TOWER_AMBIENT` or as light
+    as `FOG_FLOOR_AMBIENT`. **(v1 pick — reason: the marker contrast floor, FS-SRA9J F9 and
+    `render/markers/markers.test.ts`, is pinned at `TOWER_AMBIENT` and `FOG_FLOOR_AMBIENT`; staying
+    between them keeps readability where it was proven, and a fog floor's lift still reads as a
+    lift)**. `TOWER_AMBIENT` stays the tower theme's base in `WORLD_THEMES`.
+
+#### What the colour reaches
+
+P7. **The light-map's ambient is the floor's.** On a floor without fog, the light-map's ambient is
+    that floor's ambient, set when the floor's look is resolved (its first broadcast) and again on
+    every climb. `this.worldLook.ambient` no longer stands for a tower floor's ambient.
+P8. **Fog floors keep the run's lifted ambient (ADR-0090, FS-SRA9J F7–F8).** While a floor's fog
+    stands, the ambient is `FOG_FLOOR_AMBIENT`, exactly as today; when the fog goes, the ambient
+    returns to **that floor's** ambient (today it returns to the theme's). The floor's tint still
+    applies on a fog floor, so a fog floor's colour is carried by its stone. **(v1 pick — reason:
+    ADR-0090 names one lifted ambient; nudging it per floor is a change to that decision, left
+    out)**
+P9. **The tint reaches the floor's stone: its ground and its walls.** The ground takes it through
+    `GroundLook.tint` (and so do the wall shadows painted into the ground, FS-V8FT3). A dungeon
+    floor's wall pieces and posts, and the perimeter wall where one is drawn, are multiplied by the
+    same tint. Nothing else is tinted: doors, stairs, the escape door and the way out, chests,
+    dressing, drop piles, characters, monsters, markers and effects are drawn as today and take
+    the floor's colour only through the ambient. **(v1 pick — reason: the stone is what reads as
+    "the floor"; everything else already sits under the light-map)**
+P10. **Light colours are unchanged.** Sconces, braziers, arrow slits, the stairs pool, the
+     interactable pools and the delver's torch keep their colours; `render/world/floorLights.ts`
+     is not touched. **(v1 pick — reason: the warm pools are what makes a dark floor read; and
+     I-R82P4-3 also edits that file)**
+P11. **Other worlds are unchanged.** The exterior theme, the hub and the fields have no bands, so
+     their ambient is their theme's or look's own and nothing is tinted.
+
+### Acceptance Criteria
+
+- [ ] `git diff -- game-server/` is empty for this change, and no type in `src/types/gameState.ts`
+      gains, loses or renames a field.
+- [ ] `src/render/world/floorColour.ts` holds the band colours and the nudge in one table and
+      resolves a floor number to `{ tint, ambient }`; `floorLook` returns the floor's `ambient` and a
+      `ground` carrying its `tint`.
+- [ ] No new hex literal and no new `BARROW` token: `npm run lint:fence` passes.
+- [ ] The build passes: `npx tsc --noEmit` and `npm run lint`.
+- [ ] Looking in the running game (Kranti's local stack): floors 1, 3 and 6 each lean to their
+      band's mood (cool and damp, plain, warm and pale), floor 1 and floor 2 differ only just, and
+      every floor still reads as the same dark tower.
+- [ ] Looking: on floor 2 or 3 (no fog) the light-map's ambient is the floor's own; on a fog floor
+      the region the party is in still reads clearly brighter than the veiled ones (FS-SRA9J F7),
+      and the floor's stone still carries its tint.
+- [ ] Looking: after a climb the new floor's colour shows at once; after a reconnect onto a floor
+      that floor's colour shows without a transition.
+- [ ] Looking: the hub and a field look as they did before this change.
+
+### Edge States
+
+- **Reconnect onto any floor.** The floor's colour is resolved from the first broadcast's `floor`,
+  with no transition, like its band (§C.7).
+- **Climb.** The old floor's colour goes with the floor at `leaveFloor`; the next floor's is set
+  when its look is resolved. No fade. **(v1 pick)**
+- **Fog put up / taken down.** Put up: `FOG_FLOOR_AMBIENT` at once (unchanged). Taken down (the
+  floor leaves): the next floor's own ambient, never the tower-wide one (P8).
+- **A missing floor number** reads as floor 1, as `floorLook` already does.
+- **No manifest, or a sheet missing.** The ambient still applies; the tint applies to whatever
+  ground and walls are drawn, placeholder or baked; nothing errors.
+- **The dev test room and the room trial (FS-JKGJF).** A floor like any other: it takes its floor
+  number's colour.
+- **Concurrent viewers.** The colour comes from the floor number alone, so every party member sees
+  the same floor colour.
+- **Wall fade over the player.** The tint is a multiply and the fade is alpha; a faded wall keeps
+  its tint.
+
+### Out of Scope
+
+- New art of any kind: no sheets, no re-bake, no contact sheets, no `/variants` (charter Bounds).
+  The look is tuned by eye at Kranti's local test and lives in the one table; changing it later is
+  a tuning of that table.
+- Any server change: no band, tint or seed on the wire.
+- A per-floor nudge of the fog floors' lifted ambient (`FOG_FLOOR_AMBIENT`) — that would amend
+  ADR-0090.
+- Tinting dressing, doors, stairs, containers, characters, monsters, markers, effects or lights.
+- Changing light colours or the fixed-light budget (§C.6).
+- A fade between floor colours, a settings toggle, or any HUD change.
+- New `BARROW` tokens.

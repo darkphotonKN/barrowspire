@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectedBounds, worldToScreen } from "@/render/iso/projection";
+import { projectedBounds, worldToScreen, type Point } from "@/render/iso/projection";
 import type { WallState } from "@/types/gameState";
 import {
   HUB_APPROACHES,
@@ -30,6 +30,7 @@ import {
   type Footprint,
   type PropSpot,
 } from "./hubKeepOut";
+import { HUB_TRIAL_GATE } from "./hubCover";
 import { GRAVEYARD_GAP, HUB_GRAVEYARD, HUB_GRAVEYARD_WALL, HUB_WAYSIDE_CROSS } from "./hubGraveyard";
 import { townDoorGap, townDoorStrip, townWalls, type TownDoorGap } from "./hubTown.fixture";
 import { HUB_TOWN_GOLDEN } from "./hubTownGolden";
@@ -563,6 +564,47 @@ describe("the town buildings' doors and the trodden ground (FS-B0H2D R24; FS-R4M
       expect(y).toBeGreaterThan(inn.y + inn.h + EAVE);
       expect(y + h).toBeLessThanOrEqual(westArm[1]);
     }
+  });
+});
+
+describe("the room trial's gate: a returning player lands and walks clear of every prop (FS-JKGJF §A R2)", () => {
+  const { at, range, arrival, walkHalf } = HUB_TRIAL_GATE;
+  /** A body's square on the ground: the point ± PlayerRadius. */
+  const body = (p: Point): Rect4 => [p.x - walkHalf, p.y - walkHalf, 2 * walkHalf, 2 * walkHalf];
+  /** The walk from the arrival to the gate's point, a body every 5 px. */
+  const walk = (from: Point = arrival, to: Point = at): Point[] => {
+    const n = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 5);
+    return Array.from({ length: n + 1 }, (_, i) => ({ x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n }));
+  };
+  const props: [string, Footprint][] = [
+    ...[HUB_WELL, ...HUB_STALLS, ...HUB_CARTS, ...HUB_CRATES, ...HUB_DRESSING, ...HUB_WASHING_LINE.posts, ...HUB_GATE_DRESSING]
+      .map((s) => [label(s), spotFootprint(s)] as [string, Footprint]),
+    ...[...HUB_GRAVEYARD, ...HUB_GRAVEYARD_WALL, HUB_WAYSIDE_CROSS].map((s) => [label(s), spotFootprint(s)] as [string, Footprint]),
+    ...HUB_FENCES.map((f) => [`fence run from (${f.at.x}, ${f.at.y})`, fenceFootprint(f)] as [string, Footprint]),
+  ];
+  /** What a body anywhere on the walk stands on: a prop's square, or a keep-out a player keeps off. */
+  const struck = (from: Point = arrival, to: Point = at) =>
+    walk(from, to).flatMap((p) => {
+      const onProp = props.filter(([, fp]) => crosses(body(p), squareOf(fp))).map(([what]) => what);
+      // trodden ground (K2) and the gates' approaches are walked on; a gate's range is checked below
+      const keepOut = keepOutBreaches({ from: p, to: p, r: walkHalf }, HUB_WALLS, 0).filter((k) => k !== "K2" && k !== "K8");
+      return [...onProp, ...keepOut].map((what) => `(${p.x}, ${p.y}): ${what}`);
+    });
+
+  it("lands the arrival, and every step of the walk to the gate, off every prop, fence and keep-out shape", () => {
+    expect(struck()).toEqual([]);
+  });
+
+  it("keeps the arrival outside the trial gate's range and the walk outside every fixed gate's", () => {
+    expect(Math.hypot(arrival.x - at.x, arrival.y - at.y)).toBeGreaterThan(range);
+    for (const g of HUB_KEEP_OUT.gates.at)
+      for (const p of walk()) expect(Math.hypot(p.x - g.x, p.y - g.y), g.destination).toBeGreaterThan(HUB_KEEP_OUT.gates.range);
+  });
+
+  it("reports round 2's arrival, (400, 860), on the hay cart and its walk across the yard's fence: the check can fail", () => {
+    const hits = struck({ x: 400, y: 860 }, at);
+    expect(hits.some((h) => h.includes("hay_cart at (400, 880)"))).toBe(true);
+    expect(hits.some((h) => h.includes("fence run from (300, 760)"))).toBe(true);
   });
 });
 

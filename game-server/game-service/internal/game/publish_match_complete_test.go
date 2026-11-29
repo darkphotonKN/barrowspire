@@ -294,3 +294,34 @@ func TestPublishMatchComplete_RowIDs_DerivedFromRunMemberAndEvent(t *testing.T) 
 		assert.NotEqual(t, extracted, bothExtracted, "a pair for both is not the pair for one")
 	})
 }
+
+// An escaped delver carrying run currency banks it as a third row in their
+// settlement's own transaction, on the game events exchange, under the id
+// derived from the run, the member and currency.banked. FS-T60CR §C R13–R14,
+// R16, ADR-0106 Decisions 1–2, I-T60CR-6.
+func TestPublishSettlement_EscapeWithRunCurrency_BankedInThePairsTransaction(t *testing.T) {
+	db, mock := mockTxDB(t)
+	run, wren := uuid.New(), uuid.NewString()
+	mock.ExpectBegin()
+	mock.ExpectExec(insertOutboxStmt).
+		WithArgs(sqlmock.AnyArg(), commonconstants.ItemsExtracted, commonconstants.GameEventsExchange, sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(insertOutboxStmt).
+		WithArgs(sqlmock.AnyArg(), commonconstants.GameMatchEnded, commonconstants.GameEventsExchange, sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(insertOutboxStmt).
+		WithArgs(settlementEventID(run, wren, commonconstants.CurrencyBanked), commonconstants.CurrencyBanked, commonconstants.GameEventsExchange, sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+	svc := NewService(db, commonoutbox.NewService(commonoutbox.NewRepo(db)), noWake{}, noRetry(), nil)
+
+	svc.PublishSettlement(context.Background(), &types.RawSettlement{
+		SessionID: run,
+		Player: types.RawPlayerState{MemberID: wren, Username: "wren", Escape: true,
+			RunCurrency: types.RunCurrency{Gold: 40, Diamonds: 1}},
+		FinalPosition: 1,
+	}, nil)
+	svc.Drain()
+
+	assert.NoError(t, mock.ExpectationsWereMet())
+}

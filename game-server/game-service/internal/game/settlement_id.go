@@ -32,6 +32,13 @@ func newSettlementIDs(runID uuid.UUID, memberKey string) settlementIDs {
 	}
 }
 
+// currencyBankedID is a member's currency.banked row id in a run: always the
+// member's own id, never a members key, so their escape banks under one id
+// whichever path settled it (FS-T60CR §C R14, ADR-0106 Decision 2).
+func currencyBankedID(runID uuid.UUID, memberID string) uuid.UUID {
+	return settlementEventID(runID, memberID, commonconstants.CurrencyBanked)
+}
+
 func settlementEventID(runID uuid.UUID, memberKey string, routingKey string) uuid.UUID {
 	// NewSHA1 is UUIDv5
 	return uuid.NewSHA1(settlementNamespace, []byte(runID.String()+"/"+memberKey+"/"+routingKey))

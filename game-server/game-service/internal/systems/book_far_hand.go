@@ -18,7 +18,7 @@ import (
 * before the page is paid for, so a refusal by the world spends nothing.
 *
 * The targets are named here, and nothing else is one: a lever or the bridge
-* lever still up, a shut chest or sack, a floor door (shut or open: an interact
+* lever still up, a shut chest or sack under no lock (FS-9TR4A §B R19), a floor door (shut or open: an interact
 * toggles it) and a detected trap still armed. A plate takes no interact (it
 * is held by weight), and a stone block, a brazier, the stair key, stairs, the
 * escape door, an altar, a tome, a merchant, a barrier (the gate, a secret
@@ -56,8 +56,10 @@ func farHandTarget(e *ecs.Entity) bool {
 		lever := piece.Kind == components.SealPieceLever || piece.Kind == components.SealPieceBridgeLever
 		return lever && !piece.Active && !e.HasComponent(ecs.ComponentTypeStoneBlock)
 	case e.HasComponent(ecs.ComponentTypeContainer):
+		// Far Hand is no lock pick: a locked reliquary is no target until
+		// it is unlocked (FS-9TR4A §B R19)
 		oc, ok := e.GetComponent(ecs.ComponentTypeOpenable)
-		return ok && !oc.(*components.OpenableComponent).IsOpen
+		return ok && !oc.(*components.OpenableComponent).IsOpen && !locked(e)
 	case e.HasComponent(ecs.ComponentTypeDoor):
 		// a barrier is a door to the walk, never one a delver toggles
 		return !e.HasComponent(ecs.ComponentTypeBarrier) && e.HasComponent(ecs.ComponentTypeOpenable)

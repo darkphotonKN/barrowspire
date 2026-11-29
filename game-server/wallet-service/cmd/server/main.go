@@ -140,6 +140,15 @@ func main() {
 	}
 	consumer.Listen()
 
+	// currency.banked: an escaped delver's run currency, credited through the
+	// inbox (FS-T60CR §C R17, ADR-0106). Its own queue on game.events.
+	bankedConsumer := account.NewCurrencyBankedConsumer(ch, services.BankEscapeUC)
+	if err := bankedConsumer.SetupConsumer(); err != nil {
+		slog.Error("Failed to set up wallet currency banked consumer", "error", err)
+		os.Exit(1)
+	}
+	bankedConsumer.Listen()
+
 	// --- temporal worker ---
 	// Wallet owns the data behind its settlement steps, so its activities run in
 	// this process on the `wallet` task queue (ADR-0011). Separate queues mean

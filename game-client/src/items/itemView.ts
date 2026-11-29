@@ -18,11 +18,15 @@ import { rarityOf, type RarityToken } from "@/marketplace/rarity";
 import type { WorldType } from "@/assets/types/client";
 import { getItemType, type ItemState, type ItemType } from "@/types/gameState";
 import { itemLines, type ItemLines } from "./itemLines";
+import { healSummary, potionSize } from "./potionSize";
 
 export interface ItemView {
   name: string;
   kind: ItemType;
-  /** The rarity badge: its label and colour token. Null on an item that names no rarity. */
+  /**
+   * The rarity badge: its label and colour token. Null on an item that names no rarity, and on a
+   * sized potion, shown by its size whatever rarity the wire carries (FS-P9G8R S16).
+   */
   rarity: { label: string; token: RarityToken } | null;
   /** The short stat line a row or slot prints beside the name. */
   summary: string;
@@ -110,13 +114,15 @@ export function itemView(
   characterLevel?: number,
   world?: WorldType,
 ): ItemView {
-  const rarity = item.rarity?.trim() ? rarityOf(item.rarity) : null;
+  const rarity =
+    item.rarity?.trim() && !potionSize(item) ? rarityOf(item.rarity) : null;
   return {
     name: item.name,
     kind: getItemType(item),
     rarity: rarity && { label: rarity.label, token: rarity.token },
     summary: itemDetail(item),
     stats: itemStats({
+      name: item.name,
       weaponType: item.weapon_type,
       armorSlot: item.armor_slot,
       attackPower: item.attack_power,
@@ -140,10 +146,15 @@ export function itemView(
   };
 }
 
-/** The stat line under an item's name: what the old item row printed beside it. */
+/**
+ * The stat line under an item's name: what the old item row printed beside it. A sized potion
+ * gives the share of max health it heals, never its healing amount (FS-P9G8R S17).
+ */
 export function itemDetail(item: ItemState): string {
   if (item.attack_power) return `ATK ${item.attack_power}`;
   if (item.defense_rating) return `DEF ${item.defense_rating}`;
+  const size = potionSize(item);
+  if (size) return healSummary(size);
   if (item.healing_amount) return `+${item.healing_amount} HP`;
   if (item.mana_amount) return `+${item.mana_amount} MP`;
   return item.quantity > 1 ? `x${item.quantity}` : "";

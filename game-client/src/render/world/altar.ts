@@ -103,6 +103,11 @@ export class SummoningSet<S extends { destroy(): void }> {
     return null;
   }
 
+  /** The sprite drawn for the listed tome or altar: what the reveal key outlines (FS-0CQS4 R35). */
+  drawnFor(entityId: string): S[] {
+    return [...this.drawn.values()].filter((d) => d.entityId === entityId).map((d) => d.sprite);
+  }
+
   /** Each piece drawn, with where it stands: what the hide rule and the fog read. */
   placed(): { readonly sprite: S; readonly pos: Point }[] {
     return [...this.drawn.values()].map(({ sprite, pos }) => ({ sprite, pos }));

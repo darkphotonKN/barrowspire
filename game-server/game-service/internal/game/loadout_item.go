@@ -1,6 +1,8 @@
 package game
 
 import (
+	"log/slog"
+
 	pbitems "github.com/darkphotonKN/barrowspire-server/common/api/proto/items"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
@@ -10,9 +12,14 @@ import (
 // stats, its identity, and the roll it keeps for life (item level, affixes,
 // required level, unique effect). Its rarity code is looked up among the
 // session's rarities; unknown, it is left empty. FS-4R9M9 §Requirements 53.
+// A consumable's heal percent is its template's in the session's catalogue,
+// which an instance never carries; a template the catalogue lacks gives 0
+// (not a health potion), logged at warn. A world that keeps no catalogue (the
+// hub, or a failed or empty load) looks nothing up and warns of nothing: its
+// potions give 0 too. FS-P9G8R §Change: Potion sizes S9.
 // It is the one item source that opts in to safe: the delver brought it in.
 // FS-18Z5F §D R19.
-func loadoutItemConfig(item *pbitems.ItemInstance, rarities []lootRarity) types.ItemConfig {
+func loadoutItemConfig(item *pbitems.ItemInstance, rarities []lootRarity, pool lootPool) types.ItemConfig {
 	templateID, _ := uuid.Parse(item.GetTemplateId())
 	var instanceID *uuid.UUID
 	if id, err := uuid.Parse(item.GetId()); err == nil && id != uuid.Nil {
@@ -44,6 +51,17 @@ func loadoutItemConfig(item *pbitems.ItemInstance, rarities []lootRarity) types.
 		UniqueEffectCode: item.GetUniqueEffectCode(),
 		UniqueEffectText: item.GetUniqueEffectText(),
 		Safe:             true,
+	}
+	if config.ItemType == types.ItemTypeConsumable && !pool.empty() {
+		if template, ok := pool.template(templateID); ok {
+			config.HealPercent = template.Config.HealPercent
+		} else {
+			slog.Warn("Loadout consumable's template is not in the session's catalogue: it heals nothing",
+				"template_id", item.GetTemplateId(),
+				"instance_id", item.GetId(),
+				"item_name", item.GetName(),
+			)
+		}
 	}
 	for _, r := range rarities {
 		if r.ID == config.RarityID {

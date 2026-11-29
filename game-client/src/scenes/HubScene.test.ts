@@ -210,7 +210,7 @@ const AT_LEAVE = { x: 200, y: 556 };
  * `hubOnStage` points at the UI bridge, as the overlay's own × reports through the UI scene's act.
  */
 function fakeGear() {
-  const state = { open: false, stash: false, character: false };
+  const state = { open: false, stash: false, forge: false, character: false };
   const fake = {
     /** Told each change a test makes by hand. */
     report: () => {},
@@ -219,7 +219,7 @@ function fakeGear() {
       return state.character;
     },
     toggleCharacter: vi.fn(() => {
-      if (state.stash) return false;
+      if (state.stash || state.forge) return false;
       state.character = !state.character;
       return state.character;
     }),
@@ -228,18 +228,19 @@ function fakeGear() {
     },
     set open(open: boolean) {
       state.open = open;
-      if (!open) state.stash = false;
+      if (!open) state.stash = state.forge = false;
       fake.report();
     },
     toggle: vi.fn(() => {
       state.open = !state.open;
-      state.stash = false;
+      state.stash = state.forge = false;
     }),
     hide: vi.fn(() => {
       const was = state.open || state.character;
       state.open = false;
       state.character = false;
       state.stash = false;
+      state.forge = false;
       return was;
     }),
     isOpen: () => state.open || state.character,
@@ -255,6 +256,15 @@ function fakeGear() {
       return true;
     }),
     stashOpen: () => state.open && state.stash,
+    /** Opened from the Smith's card (FS-3R0CV R1, R4): only from closed. */
+    openForge: vi.fn(() => {
+      if (state.open) return false;
+      state.character = false;
+      state.open = true;
+      state.forge = true;
+      return true;
+    }),
+    forgeOpen: () => state.open && state.forge,
     /** While open, the panels are over the screen's left half, where the queue's Leave sits. */
     covers: vi.fn((x: number) => state.open && x < 400),
     equipKey: vi.fn(() => state.open),
@@ -272,7 +282,12 @@ function fakeGear() {
 function gearOnTown(hub: object, gear: ReturnType<typeof fakeGear>) {
   const side = uiSceneOn(hub, "hub", { row: false });
   gear.report = () =>
-    side.bridge.reportUi({ inventory: gear.isInventoryOpen(), character: gear.isCharacterOpen(), stash: gear.stashOpen() });
+    side.bridge.reportUi({
+      inventory: gear.isInventoryOpen(),
+      character: gear.isCharacterOpen(),
+      stash: gear.stashOpen(),
+      forge: gear.forgeOpen(),
+    });
   gearOver(hub, "hub", () => ({ gear: hubGearPiece(gear as never) }));
   return side.gear;
 }
@@ -2245,7 +2260,7 @@ describe("HubScene the Spire gate trigger (FS-0XMCP §Requirements 10, 22)", () 
   });
 });
 
-// FS-BDRTJ R2, R3, R5 and § Change: Endgame test run, R20, R23: the dev builds' gates in the town
+// FS-BDRTJ R2, R3, R5 and § Change: Endgame test run, R20, R23; FS-JKGJF §A R3, R6: the dev builds' gates in the town
 const DEV_GATE = {
   entity_id: "dev-gate",
   destination: "dev_test_room" as const,
@@ -2258,9 +2273,15 @@ const ENDGAME_GATE = {
   position: { x: 160, y: 720 },
   range: 80,
 };
+const TRIAL_GATE = {
+  entity_id: "trial-gate",
+  destination: "dev_room_trial" as const,
+  position: { x: 400, y: 720 },
+  range: 80,
+};
 
 /** A hub whose states are rendered whole, `gate` beside the town's own, with only the gates left to act on. */
-function hubWithGate(gate: typeof DEV_GATE | typeof ENDGAME_GATE, words: string) {
+function hubWithGate(gate: typeof DEV_GATE | typeof ENDGAME_GATE | typeof TRIAL_GATE, words: string) {
   const stage = queuedHubOnStage();
   Object.assign(stage.hub, {
     placePlayer: vi.fn(),
@@ -2292,6 +2313,7 @@ describe("HubScene the dev builds' gates (FS-BDRTJ R2, R5, R20, R23)", () => {
   const GATES = [
     { words: "Dev Test Room", gate: DEV_GATE },
     { words: "Endgame Test Run", gate: ENDGAME_GATE },
+    { words: "Room Trial", gate: TRIAL_GATE },
   ];
 
   it.each(GATES)("should stand one plain $words label at the gate's server position while the gate is in the state", ({ words, gate }) => {
@@ -2348,35 +2370,39 @@ describe("HubScene the dev test room's gate (FS-BDRTJ §Requirements 2, 3, 5)", 
   });
 });
 
-describe("HubScene the endgame test run's gate (FS-BDRTJ §Change: Endgame test run, R20, R21, R23)", () => {
+// FS-BDRTJ §Change: Endgame test run, R20, R21, R23; FS-JKGJF §A R3, R4, R6, R7: the gates that start a dev run
+describe.each([
+  { name: "endgame test run", gate: ENDGAME_GATE, words: "Endgame Test Run", action: ActionType.StartDevEndgameRun },
+  { name: "room trial", gate: TRIAL_GATE, words: "Room Trial", action: ActionType.StartDevRoomTrial },
+] as const)("HubScene a dev run's gate: $name", ({ gate, words, action }) => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
 
-  const hubWithStates = () => hubWithGate(ENDGAME_GATE, "Endgame Test Run");
+  const hubWithStates = () => hubWithGate(gate, words);
 
-  it("should send one start_dev_endgame_run with an empty payload on stepping in, and no enter_field or field sign", () => {
+  it("should send its one message with an empty payload on stepping in, and no enter_field or field sign", () => {
     const { hub, render, texts, send } = hubWithStates();
 
     render(AWAY);
-    render(ENDGAME_GATE.position);
+    render(gate.position);
 
-    expect(send.mock.calls).toEqual([[ActionType.StartDevEndgameRun, {}]]);
+    expect(send.mock.calls).toEqual([[action, {}]]);
     expect(hub.scene.start).not.toHaveBeenCalled();
     expect(hub.dialogue).toBeUndefined();
     // the label alone: no field name over a signpost
-    expect(texts().map((m) => m.args[2])).toEqual(["Endgame Test Run"]);
+    expect(texts().map((m) => m.args[2])).toEqual([words]);
   });
 
   it("should send nothing more while lingering or stepping in again before the answer", () => {
     const { render, send } = hubWithStates();
 
     render(AWAY);
-    render(ENDGAME_GATE.position);
-    render({ x: ENDGAME_GATE.position.x + 10, y: ENDGAME_GATE.position.y });
+    render(gate.position);
+    render({ x: gate.position.x + 10, y: gate.position.y });
     render(AWAY);
-    render(ENDGAME_GATE.position);
+    render(gate.position);
 
     expect(send).toHaveBeenCalledTimes(1);
   });
@@ -2384,22 +2410,22 @@ describe("HubScene the endgame test run's gate (FS-BDRTJ §Change: Endgame test 
   it("should say a refusal in the server's words, in passing, and let the next step in ask again", () => {
     const { render, send, refuse, said } = hubWithStates();
     render(AWAY);
-    render(ENDGAME_GATE.position);
+    render(gate.position);
 
-    refuse(ActionType.StartDevEndgameRun, "Walk to the gate first.", "not_at_gate");
+    refuse(action, "Walk to the gate first.", "not_at_gate");
 
     expect(said("Walk to the gate first.")).toBe(true);
     expect(said("not_at_gate")).toBe(false);
 
     render(AWAY);
-    render(ENDGAME_GATE.position);
+    render(gate.position);
     expect(send).toHaveBeenCalledTimes(2);
   });
 
   it("should ignore a refusal it did not ask for", () => {
     const { refuse, said } = hubWithStates();
 
-    refuse(ActionType.StartDevEndgameRun, "Walk to the gate first.", "not_at_gate");
+    refuse(action, "Walk to the gate first.", "not_at_gate");
 
     expect(said("Walk to the gate first.")).toBe(false);
   });
@@ -2411,7 +2437,7 @@ describe("HubScene the endgame test run's gate (FS-BDRTJ §Change: Endgame test 
     hub.views.clear();
     press(keys.esc);
 
-    render(ENDGAME_GATE.position);
+    render(gate.position);
 
     // the menu is the UI scene's (FS-TQZ5J §D; merge with main, 2026-11-14)
     expect(menuOver(hub)).toBeDefined();
@@ -2421,13 +2447,13 @@ describe("HubScene the endgame test run's gate (FS-BDRTJ §Change: Endgame test 
   it("should drop the label and forget an unanswered start on release", () => {
     const { hub, render, label, send } = hubWithStates();
     render(AWAY);
-    render(ENDGAME_GATE.position);
+    render(gate.position);
 
     hub.release("shutdown");
     expect(label()).toHaveLength(0);
 
     render(AWAY);
-    render(ENDGAME_GATE.position);
+    render(gate.position);
     expect(send).toHaveBeenCalledTimes(2);
   });
 });
@@ -4799,7 +4825,8 @@ describe("HubScene the town folk talk (FS-B0H2D R27–R29)", () => {
         const last = i === passages.length - 1;
         expect(choice("farewell")).toBeDefined();
         expect(choice("on") !== undefined).toBe(!last);
-        if (!last) answer(keys.e);
+        // Go on by its press: on the Smith's card E is the forge's (FS-3R0CV R3)
+        if (!last) choice("on")!.handlers.pointerup();
       });
 
       for (const r of ROLES) expect(said(stage).includes(r)).toBe(r === role);
@@ -4836,6 +4863,85 @@ describe("HubScene the town folk talk (FS-B0H2D R27–R29)", () => {
     expect(said(stage)).not.toContain(passages[1]);
     expect(said(stage)).toContain("Go on  [E]");
     expect(said(stage)).toContain("Farewell  [Esc]");
+  });
+
+  // FS-3R0CV §A R1–R3 (I-3R0CV-1): the Smith offers his forge first on every passage of his telling
+  describe("the Smith's forge (FS-3R0CV R1–R3)", () => {
+    /** The choices of the card up now, in their order. */
+    const choicesOf = (hub: { dialogue?: unknown }) =>
+      (hub.dialogue as { dialogue: { choices: { id: string; label: string; act?: unknown }[] } }).dialogue.choices;
+
+    it("should open his three passages as today, each with Show me the forge first, Go on turning the page", () => {
+      const { hub, stage, choice } = talkAmong(npc("smith", "Smith", "", 10));
+      const { passages } = TOWN_LINES.Smith;
+      passages.forEach((passage, i) => {
+        expect(said(stage)).toContain(passage);
+        const last = i === passages.length - 1;
+        expect(choicesOf(hub).map((c) => c.id)).toEqual(last ? ["forge", "farewell"] : ["forge", "on", "farewell"]);
+        expect(choicesOf(hub)[0]).toMatchObject({ label: "Show me the forge", act: expect.any(Function) });
+        if (!last) choice("on")!.handlers.pointerup();
+      });
+    });
+
+    it.each(["Alewife", "Drover", "Cottar"])("should leave the %s's card without the offer", (name) => {
+      const { hub } = talkAmong(npc("folk", name, "", 10));
+      expect(choicesOf(hub).map((c) => c.id)).not.toContain("forge");
+    });
+
+    it.each([
+      ["E", (t: ReturnType<typeof talkAmong>) => t.answer(t.keys.e)],
+      ["Enter", (t: ReturnType<typeof talkAmong>) => t.answer(t.keys.enter)],
+      ["its press", (t: ReturnType<typeof talkAmong>) => t.choice("forge")!.handlers.pointerup()],
+    ])("should open the overlay in forge mode by %s, the card closing, sending nothing", (_way, pick) => {
+      const t = talkAmong(npc("smith", "Smith", "", 10));
+      pick(t);
+      expect(t.hub.dialogue).toBeUndefined();
+      expect(t.gear.openForge).toHaveBeenCalledTimes(1);
+      expect(t.gear.forgeOpen()).toBe(true);
+      expect(t.send).not.toHaveBeenCalled();
+    });
+
+    it("should open nothing on Esc, which dismisses his card", () => {
+      const t = talkAmong(npc("smith", "Smith", "", 10));
+      t.answer(t.keys.esc);
+      expect(t.hub.dialogue).toBeUndefined();
+      expect(t.gear.openForge).not.toHaveBeenCalled();
+    });
+
+    it("should play the pick's one sound as the forge opens, no second (R3)", () => {
+      const scene = hubOnStage();
+      vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+      const heard = hearOn(scene.hub as unknown as Record<string, unknown>);
+      scene.hub.selfEntityID = "me";
+      scene.hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
+      scene.hub.npcs = new Map([npc("smith", "Smith", "", 10)]);
+      scene.answer(scene.keys.e);
+      expect(heard()).toEqual(["dialog_open"]);
+      scene.answer(scene.keys.e);
+      expect(scene.gear.forgeOpen()).toBe(true);
+      expect(heard()).toEqual(["menu_click"]);
+    });
+
+    // FS-3R0CV R17, as FS-VPD8Y § Change S6 holds the stash's: the walk keys are the overlay's
+    it("should hold the player still while the forge is open, and walk on with W held as it closes (R17)", () => {
+      const t = talkAmong(npc("smith", "Smith", "", 10));
+      const frame = bareFrames(t.hub);
+      const moves = () => t.send.mock.calls.filter(([action]) => action === ActionType.Move).map(([, payload]) => payload);
+      t.answer(t.keys.e);
+      expect(t.gear.forgeOpen()).toBe(true);
+      t.keys.w.isDown = true;
+      frame();
+      frame();
+      expect(moves()).toEqual([{ vx: 0, vy: 0 }]);
+
+      t.press(t.keys.i);
+      expect(t.gear.forgeOpen()).toBe(false);
+      frame();
+      expect(moves()).toEqual([
+        { vx: 0, vy: 0 },
+        { vx: 0, vy: -1 },
+      ]);
+    });
   });
 
   it("should give a name with no lines a resident's line and Leave, as before", () => {

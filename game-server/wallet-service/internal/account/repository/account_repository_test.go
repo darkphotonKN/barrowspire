@@ -4,10 +4,14 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	commonconstants "github.com/darkphotonKN/barrowspire-server/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/wallet-service/internal/account/domain/account"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
@@ -85,4 +89,171 @@ func TestFindByBidID_UnknownBid_IsNotFound(t *testing.T) {
 	_, err := NewAccountRepository(db).FindByBidID(context.Background(), uuid.New())
 
 	assert.ErrorIs(t, err, commonconstants.ErrNotFound)
+}
+
+// --- opt-in database tests on a throwaway schema ---
+
+// These build wallet's tables from the migration files in a scratch schema, so
+// they can run the migrations themselves and never share rows with a dev
+// database. The DSN is supplied by the caller; without it they skip.
+const (
+	scratchDSNEnv  = "WALLET_TEST_DB_DSN"
+	scratchSchema  = "account_repository_test"
+	migrationsGlob = "../../../migrations/*.sql"
+)
+
+// scratchDB answers a connection whose search_path is a fresh scratch schema,
+// dropped when the test ends. No migration has been applied yet.
+func scratchDB(t *testing.T) *sqlx.DB {
+	t.Helper()
+
+	if testing.Short() {
+		t.Skip("needs a database; skipped under -short")
+	}
+	dsn := os.Getenv(scratchDSNEnv)
+	if dsn == "" {
+		t.Skipf("set %s to a postgres the test may create a throwaway schema in", scratchDSNEnv)
+	}
+
+	admin, err := sqlx.Connect("postgres", dsn)
+	if err != nil {
+		t.Skipf("no database reachable at %s: %v", scratchDSNEnv, err)
+	}
+	defer func() { _ = admin.Close() }()
+
+	_, err = admin.Exec(`DROP SCHEMA IF EXISTS ` + scratchSchema + ` CASCADE`)
+	require.NoError(t, err)
+	_, err = admin.Exec(`CREATE SCHEMA ` + scratchSchema)
+	require.NoError(t, err)
+
+	separator := "?"
+	if strings.Contains(dsn, "?") {
+		separator = "&"
+	}
+	db, err := sqlx.Connect("postgres", dsn+separator+"search_path="+scratchSchema)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		_ = db.Close()
+		cleanup, err := sqlx.Connect("postgres", dsn)
+		if err != nil {
+			return
+		}
+		defer func() { _ = cleanup.Close() }()
+		_, _ = cleanup.Exec(`DROP SCHEMA IF EXISTS ` + scratchSchema + ` CASCADE`)
+	})
+
+	return db
+}
+
+// migrate applies every migration file of the given direction whose version
+// lies in [from, to], in version order (descending for down).
+func migrate(t *testing.T, db *sqlx.DB, direction string, from, to int) {
+	t.Helper()
+
+	files, err := filepath.Glob(migrationsGlob)
+	require.NoError(t, err)
+	require.NotEmpty(t, files, "no migrations found at %s", migrationsGlob)
+	sort.Strings(files)
+	if direction == "down" {
+		sort.Sort(sort.Reverse(sort.StringSlice(files)))
+	}
+
+	suffix := "." + direction + ".sql"
+	for _, f := range files {
+		name := filepath.Base(f)
+		if !strings.HasSuffix(name, suffix) {
+			continue
+		}
+		var version int
+		_, err := fmt.Sscanf(name, "%06d_", &version)
+		require.NoError(t, err, "migration %s has no version", name)
+		if version < from || version > to {
+			continue
+		}
+		ddl, err := os.ReadFile(f)
+		require.NoError(t, err)
+		_, err = db.Exec(string(ddl))
+		require.NoError(t, err, "applying %s", name)
+	}
+}
+
+// Migration 000010 (FS-T60CR §D R20): an account that existed before it reads
+// diamonds 0 and fulgurite 0, the columns refuse a negative value, and the down
+// file drops both.
+func TestGemBalancesMigration_UpDefaultsToZeroAndRefusesNegative_DownDrops(t *testing.T) {
+	db := scratchDB(t)
+	migrate(t, db, "up", 1, 9)
+
+	accountID := uuid.New()
+	_, err := db.Exec(`INSERT INTO accounts (id, member_id, gold) VALUES ($1, $2, 40)`, accountID, uuid.New())
+	require.NoError(t, err)
+
+	migrate(t, db, "up", 10, 10)
+
+	var gems struct {
+		Diamonds  int `db:"diamonds"`
+		Fulgurite int `db:"fulgurite"`
+	}
+	require.NoError(t, db.Get(&gems, `SELECT diamonds, fulgurite FROM accounts WHERE id = $1`, accountID))
+	assert.Zero(t, gems.Diamonds)
+	assert.Zero(t, gems.Fulgurite)
+
+	for _, column := range []string{"diamonds", "fulgurite"} {
+		_, err = db.Exec(`UPDATE accounts SET `+column+` = -1 WHERE id = $1`, accountID)
+		assert.Error(t, err, "%s refuses a negative value", column)
+	}
+
+	migrate(t, db, "down", 10, 10)
+
+	var columns int
+	require.NoError(t, db.Get(&columns, `SELECT count(*) FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = 'accounts'
+		AND column_name IN ('diamonds', 'fulgurite')`))
+	assert.Zero(t, columns)
+}
+
+// The escape credit's save (FS-T60CR §D R22): gold and gems land in one save
+// under the version check, a gems-only credit included, and load back.
+func TestSave_EscapeCredit_PersistsGoldAndGems(t *testing.T) {
+	for _, tt := range []struct {
+		name                      string
+		gold, diamonds, fulgurite int
+	}{
+		{"gold and gems", 25, 1, 1},
+		{"gems only", 0, 2, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db := scratchDB(t)
+			migrate(t, db, "up", 1, 10)
+			repo := NewAccountRepository(db)
+			ctx := context.Background()
+
+			memberID := uuid.New()
+			born, err := account.NewAccount(memberID)
+			require.NoError(t, err)
+			require.NoError(t, repo.Insert(ctx, born))
+
+			acc, err := repo.FindByMemberID(ctx, memberID)
+			require.NoError(t, err)
+			before := acc.Snapshot()
+			assert.Zero(t, before.Diamonds)
+			assert.Zero(t, before.Fulgurite)
+
+			require.NoError(t, acc.CreditEscape(tt.gold, tt.diamonds, tt.fulgurite, time.Now()))
+			require.NoError(t, repo.Save(ctx, acc, before))
+
+			reloaded, err := repo.FindByMemberID(ctx, memberID)
+			require.NoError(t, err)
+			snap := reloaded.Snapshot()
+			assert.Equal(t, tt.gold, snap.Gold)
+			assert.Equal(t, tt.diamonds, snap.Diamonds)
+			assert.Equal(t, tt.fulgurite, snap.Fulgurite)
+			assert.Equal(t, before.Version+1, snap.Version)
+
+			// the same credit replayed on the stale snapshot loses the race
+			require.NoError(t, acc.CreditEscape(tt.gold, tt.diamonds, tt.fulgurite, time.Now()))
+			assert.ErrorIs(t, repo.Save(ctx, acc, before), account.ErrConcurrentModification)
+		})
+	}
 }

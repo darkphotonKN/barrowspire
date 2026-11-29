@@ -7,14 +7,16 @@ import (
 
 // TimedTargetKind is what a timed interact does to its target when it
 // completes: opens a shut run container (FS-MQYEX), searches a secret door
-// open (FS-5FZ4J §F R38) or, from slice 7, prays at the hallowed altar (§G
-// R43). On the wire as current_player.timed_open.target_kind (§I R49).
+// open (FS-5FZ4J §F R38), prays at the hallowed altar (§G R43) or forces a
+// locked reliquary open (FS-9TR4A §B R17). On the wire as
+// current_player.timed_open.target_kind (§I R49, FS-9TR4A §E R35).
 type TimedTargetKind string
 
 const (
 	TimedTargetOpen   TimedTargetKind = "open"
 	TimedTargetSearch TimedTargetKind = "search"
 	TimedTargetPray   TimedTargetKind = "pray"
+	TimedTargetForce  TimedTargetKind = "force"
 )
 
 // TimedOpenComponent is a delver's timed interact: the target they are

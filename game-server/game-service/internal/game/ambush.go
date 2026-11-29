@@ -157,8 +157,8 @@ func (s *Session) ambushSpots(d *dungeonFloor, area *spawnArea, at point, n int)
 /**
 * ambushRooms is the rooms an ambush woken at at may spawn in, nearest first by
 * walk from at's cell to each room's centre cell: never at's own room, the
-* start room, the stairs room, a hidden room or a respite room (FS-5FZ4J §B
-* R14, §D R21). A barrier's
+* start room, the stairs room, a hidden room, a respite room or a challenge
+* room (FS-5FZ4J §B R14, §D R21, FS-9TR4A §A R12). A barrier's
 * cells are walked as ground: each shuts a dead end only, and those rooms are
 * left out.
 **/
@@ -169,6 +169,9 @@ func (d *dungeonFloor) ambushRooms(at point) []int {
 	}
 	for _, r := range d.respites {
 		barred[r.room] = true
+	}
+	for _, c := range d.challenges {
+		barred[c.room] = true
 	}
 	dist := d.walkFrom(d.cellOf(at))
 	distance := map[int]int{}
@@ -187,7 +190,8 @@ func (d *dungeonFloor) ambushRooms(at point) []int {
 }
 
 // walkFrom is the 4-neighbour walk in cells over the floor's walkable cells
-// from cell from: -1 where unreachable.
+// from cell from, a secret shortcut's passage left out: the walk it only
+// saves once found (FS-0CQS4 §E R26); -1 where unreachable.
 func (d *dungeonFloor) walkFrom(from components.Cell) []int {
 	cols, rows := d.layout.Cols, d.layout.Rows
 	dist := make([]int, len(d.region))
@@ -207,7 +211,7 @@ func (d *dungeonFloor) walkFrom(from components.Cell) []int {
 				continue
 			}
 			next := n[1]*cols + n[0]
-			if d.region[next] != 0 && dist[next] < 0 {
+			if d.region[next] != 0 && !d.isPassage(next) && dist[next] < 0 {
 				dist[next] = dist[queue[i]] + 1
 				queue = append(queue, next)
 			}

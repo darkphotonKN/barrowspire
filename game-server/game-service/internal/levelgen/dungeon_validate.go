@@ -57,6 +57,13 @@ func validateDungeon(p DungeonParams, l DungeonLayout) error {
 		shapes[i] = room.Shape
 	}
 	floor, cut := roomFloors(cols, rows, rects, shapes, byCorridor)
+	// a secret shortcut's passage is carved past the corridors, one cell
+	// wide; the rules below that read the floor without it say so
+	// (FS-0CQS4 §E R24)
+	passage, err := passageCells(l)
+	if err != nil {
+		return bad("secret shortcut: %v", err)
+	}
 
 	grid, err := regionGrid(p, l, floor)
 	if err != nil {
@@ -65,12 +72,12 @@ func validateDungeon(p DungeonParams, l DungeonLayout) error {
 	open := make([]bool, len(grid))
 	for c, id := range grid {
 		open[c] = id > 0
-		if want := whole[c] && !cut[c]; open[c] != want {
-			return bad("cell (%d, %d) walkable %v, want %v: the regions do not cover exactly the rooms' floors and the carved corridors",
+		if want := (whole[c] && !cut[c]) || passage[c]; open[c] != want {
+			return bad("cell (%d, %d) walkable %v, want %v: the regions do not cover exactly the rooms' floors, the carved corridors and the secret shortcut",
 				c%cols, c/cols, open[c], want)
 		}
 	}
-	if err := checkOpenCells(p, open, grid, len(rects)); err != nil {
+	if err := checkOpenCells(p, open, grid, len(rects), passage); err != nil {
 		return bad("walkable cells: %v", err)
 	}
 
@@ -80,7 +87,7 @@ func validateDungeon(p DungeonParams, l DungeonLayout) error {
 
 	corridor := make([]bool, len(grid))
 	for c, id := range grid {
-		corridor[c] = id > len(rects)
+		corridor[c] = id > len(rects) && !passage[c]
 	}
 	for i, room := range l.Rooms {
 		want := roomDoorways(cols, rows, room.Rect, grid, corridor)
@@ -113,6 +120,70 @@ func validateDungeon(p DungeonParams, l DungeonLayout) error {
 	}
 	if n := reachable(cols, rows, []int{start.Y*cols + start.X}, open); n != walkable {
 		return bad("%d of %d walkable cells are unreachable from the start room", walkable-n, walkable)
+	}
+	if err := checkShortcut(p, l); err != nil {
+		return bad("secret shortcut: %v", err)
+	}
+	return nil
+}
+
+// passageCells marks l's secret shortcut's passage cells, none without one;
+// an error when a cell is off the grid.
+func passageCells(l DungeonLayout) ([]bool, error) {
+	passage := make([]bool, l.Cols*l.Rows)
+	if l.Shortcut == nil {
+		return passage, nil
+	}
+	for _, c := range l.Shortcut.Cells {
+		if c.X < 0 || c.Y < 0 || c.X >= l.Cols || c.Y >= l.Rows {
+			return nil, fmt.Errorf("passage cell %+v is off the grid", c)
+		}
+		passage[c.Y*l.Cols+c.X] = true
+	}
+	return passage, nil
+}
+
+/**
+* checkShortcut requires a secret shortcut only on a floor that asked for one,
+* and there exactly the one the floor less its passage allows, found again
+* (findShortcut): none when it allows none, else the same rooms, cells and
+* mouths, its passage the last region, a corridor of exactly its cells, and
+* its one segment that region (FS-0CQS4 §E R24-R26).
+**/
+func checkShortcut(p DungeonParams, l DungeonLayout) error {
+	if !p.SecretShortcut {
+		if l.Shortcut != nil {
+			return fmt.Errorf("one on a floor that did not ask for one")
+		}
+		return nil
+	}
+	base := l
+	if l.Shortcut != nil {
+		base.Regions = l.Regions[:len(l.Regions)-1]
+		base.Shortcut = nil
+	}
+	want, ok := findShortcut(base, base.barredRooms())
+	switch {
+	case !ok && l.Shortcut == nil:
+		return nil
+	case !ok:
+		return fmt.Errorf("passage %v where the floor allows none", l.Shortcut.Cells)
+	case l.Shortcut == nil:
+		return fmt.Errorf("none where the floor allows %v", want.Cells)
+	}
+	got := *l.Shortcut
+	mask := make([]bool, l.Cols*l.Rows)
+	for _, c := range got.Cells {
+		mask[c.Y*l.Cols+c.X] = true
+	}
+	last := l.Regions[len(l.Regions)-1]
+	switch {
+	case got.Rooms != want.Rooms || !reflect.DeepEqual(got.Cells, want.Cells) || got.Mouths != want.Mouths:
+		return fmt.Errorf("rooms %v through %v, want rooms %v through %v", got.Rooms, got.Cells, want.Rooms, want.Cells)
+	case got.Region != last.ID || last.Kind != RegionCorridor || !reflect.DeepEqual(last.Cells, mergeCells(l.Cols, l.Rows, mask)):
+		return fmt.Errorf("region %d is not the last region, a corridor of exactly the passage", got.Region)
+	case !reflect.DeepEqual(got.Segments, []SegmentCells{{Region: got.Region, Cells: got.Cells}}):
+		return fmt.Errorf("segments %v, want the passage in its own region", got.Segments)
 	}
 	return nil
 }
@@ -276,8 +347,9 @@ func checkShapes(p DungeonParams, l DungeonLayout) error {
 }
 
 // checkOpenCells requires no walkable cell on the edge ring and every corridor
-// cell inside a fully walkable 2x2 block, so no corridor narrows below two.
-func checkOpenCells(p DungeonParams, open []bool, grid []int, rooms int) error {
+// cell inside a fully walkable 2x2 block, so no corridor narrows below two;
+// a secret shortcut's passage cells are one wide by design.
+func checkOpenCells(p DungeonParams, open []bool, grid []int, rooms int, passage []bool) error {
 	cols, rows := p.Cols, p.Rows
 	at := func(x, y int) bool { return x >= 0 && y >= 0 && x < cols && y < rows && open[y*cols+x] }
 	for c, o := range open {
@@ -288,7 +360,7 @@ func checkOpenCells(p DungeonParams, open []bool, grid []int, rooms int) error {
 		if x == 0 || y == 0 || x == cols-1 || y == rows-1 {
 			return fmt.Errorf("cell (%d, %d) is on the edge ring", x, y)
 		}
-		if grid[c] <= rooms {
+		if grid[c] <= rooms || passage[c] {
 			continue
 		}
 		wide := false
@@ -395,9 +467,10 @@ func checkRoles(p DungeonParams, l DungeonLayout, rooms []CellRect, open []bool)
 // checkBarred requires the stairs room to be the barrable room farthest from
 // the start, HiddenRooms other barrable rooms by room index, each barrier and
 // its segments as the layout's cells give them, every barrier shut to cut off
-// its own room and nothing else, no extra connection to a barred room, and
-// the Chasm flag to match the stairs room (FS-5FZ4J §A R2-R4, R8, §E R33, §F
-// R36).
+// its own room and nothing else, no extra connection to a barred room, the
+// Chasm flag to match the stairs room, and the spare dead ends to be the rest
+// of the barrable rooms that hold no role (FS-5FZ4J §A R2-R4, R8, §E R33, §F
+// R36, FS-9TR4A §A R5).
 func checkBarred(p DungeonParams, l DungeonLayout, rooms []CellRect, open []bool, grid []int) error {
 	barrable := barrableRooms(p.Cols, p.Rows, rooms, l.Edges, open, l.Roles.Start)
 	dist := make([]int, len(l.Rooms))
@@ -449,6 +522,9 @@ func checkBarred(p DungeonParams, l DungeonLayout, rooms []CellRect, open []bool
 	}
 	if want := chasmCapable(rooms[l.Stairs.Room], l.Stairs.Barrier); l.ChasmCapable != want {
 		return fmt.Errorf("chasm capable %v, want %v", l.ChasmCapable, want)
+	}
+	if want := spareRooms(l, grid, barrable); !reflect.DeepEqual(l.Spare, want) {
+		return fmt.Errorf("spare dead ends %+v, want %+v", l.Spare, want)
 	}
 	return nil
 }

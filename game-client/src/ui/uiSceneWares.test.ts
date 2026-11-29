@@ -6,7 +6,7 @@ import type { ShownWares } from "./wares";
 
 const shown = (over: Partial<ShownWares> = {}): ShownWares => ({
   merchantId: "merchant-1",
-  rows: [{ ware: "antidote", icon: "icon_antidote", name: "Antidote", price: "40 gold", left: "3 left", action: "Buy", enabled: true }],
+  rows: [{ ware: "antidote", icon: "icon_antidote", look: { scale: 1 }, name: "Antidote", price: "40 gold", left: "3 left", action: "Buy", enabled: true }],
   ...over,
 });
 

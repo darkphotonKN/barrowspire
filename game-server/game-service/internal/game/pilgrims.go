@@ -363,12 +363,18 @@ func (d *dungeonFloor) corridorCell(x, y int, barred map[int]bool) (int, bool) {
 }
 
 // barrierCells is every cell a barrier of the layout stands on, by index:
-// the stairs' gate's and every secret door's.
+// the stairs' gate's, every secret door's and a secret shortcut's passage
+// (FS-0CQS4 §E R27).
 func (d *dungeonFloor) barrierCells() map[int]bool {
 	barred := map[int]bool{}
 	rects := []levelgen.CellRect{d.layout.Stairs.Barrier}
 	for _, h := range d.layout.Hidden {
 		rects = append(rects, h.Barrier)
+	}
+	if sc := d.layout.Shortcut; sc != nil {
+		for _, c := range sc.Cells {
+			rects = append(rects, levelgen.CellRect{X: c.X, Y: c.Y, W: 1, H: 1})
+		}
 	}
 	for _, r := range rects {
 		for y := r.Y; y < r.Y+r.H; y++ {

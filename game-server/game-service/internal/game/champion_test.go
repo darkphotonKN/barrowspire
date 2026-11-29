@@ -147,7 +147,7 @@ func TestKillExperience_AChampionPaysTheDemons(t *testing.T) {
 	assert.Equal(t, 400, killExperience(record), "25 × 1.6 × 10")
 	row, ok := monsterDropFor(record)
 	require.True(t, ok)
-	assert.Equal(t, BossMonsterDrop, row)
+	assert.Equal(t, TopBossMonsterDrop, row, "the boss row's items, with a top boss's fulgurite (FS-KX24C §B R11)")
 }
 
 // A champion slain on the tick carries its mark to the kill record: the party

@@ -18,7 +18,8 @@ import (
 func dropSession() *Session {
 	return &Session{
 		EntityManager: ecs.NewEntityManager(),
-		chestRand:     sharedLootRand{}, // a sack's empty roll draws on it
+		worldType:     types.WorldTypeRun, // a kill's currency is held on its pile only in a run
+		chestRand:     sharedLootRand{},   // a sack's empty roll draws on it
 		itemPool: lootPool{
 			Weapons:     []lootTemplate{longsword},
 			Armor:       []lootTemplate{plateHelm},
@@ -43,8 +44,21 @@ func bloodDemonRecord(level int) systems.KillRecord {
 	return record
 }
 
-// dropPiles is every drop pile in the world.
+// dropPiles is every drop pile in the world that holds an item: a kill's item
+// drop. A pile a kill laid for its currency alone (FS-T60CR §B R8) is not one;
+// allDropPiles counts it too.
 func dropPiles(s *Session) []*ecs.Entity {
+	var piles []*ecs.Entity
+	for _, pile := range allDropPiles(s) {
+		if lc, ok := pile.GetComponent(ecs.ComponentTypeItemIDList); ok && len(lc.(*components.ItemIDListComponent).ItemIDs) > 0 {
+			piles = append(piles, pile)
+		}
+	}
+	return piles
+}
+
+// allDropPiles is every drop pile in the world, an itemless one too.
+func allDropPiles(s *Session) []*ecs.Entity {
 	var piles []*ecs.Entity
 	for _, e := range s.EntityManager.GetAllEntities() {
 		cc, ok := e.GetComponent(ecs.ComponentTypeContainer)
@@ -70,7 +84,7 @@ func TestMonsterDrops_Vorsk_DropsThreeOrFourNonNormalItemsInAPile(t *testing.T) 
 	row, ok := monsterDropFor(demonRecord(9))
 	require.True(t, ok)
 	assert.Equal(t, VorskMonsterDrop, row)
-	assert.Equal(t, 1.0, row.Chance, "Vorsk always drops")
+	assert.Equal(t, 1.0, row.ItemChance, "Vorsk always drops")
 	assert.Equal(t, BossMonsterDrop.Source, row.Source)
 	assert.Equal(t, BossMonsterDrop.TypeSplit, row.TypeSplit)
 
@@ -102,8 +116,8 @@ type fixedRand struct{ f float64 }
 func (r fixedRand) Float64() float64 { return r.f }
 func (r fixedRand) IntN(int) int     { return 0 }
 
-// Each kill rolls its row's chance once: ghoul 8%, troll 15%, any elite 50%,
-// the demon always. FS-4R9M9 §Requirements 44.
+// Each kill rolls its row's item chance once: fodder 2%, brute 5%, any elite
+// 25%, the demon always. FS-4R9M9 §Requirements 44; FS-KX24C §B R11.
 func TestMonsterDrops_DropChance_PerArchetypeEliteAndDemon(t *testing.T) {
 	ghoul, troll := components.MonsterArchetypeGhoul, components.MonsterArchetypeTroll
 	tests := []struct {
@@ -112,12 +126,12 @@ func TestMonsterDrops_DropChance_PerArchetypeEliteAndDemon(t *testing.T) {
 		roll   float64
 		drops  bool
 	}{
-		{"ghoul under 8%", systems.KillRecord{Archetype: ghoul}, 0.0799, true},
-		{"ghoul at 8%", systems.KillRecord{Archetype: ghoul}, 0.08, false},
-		{"troll under 15%", systems.KillRecord{Archetype: troll}, 0.1499, true},
-		{"troll at 15%", systems.KillRecord{Archetype: troll}, 0.15, false},
-		{"elite ghoul under 50%", systems.KillRecord{Archetype: ghoul, Elite: true}, 0.4999, true},
-		{"elite troll at 50%", systems.KillRecord{Archetype: troll, Elite: true}, 0.50, false},
+		{"ghoul under 2%", systems.KillRecord{Archetype: ghoul}, 0.0199, true},
+		{"ghoul at 2%", systems.KillRecord{Archetype: ghoul}, 0.02, false},
+		{"troll under 5%", systems.KillRecord{Archetype: troll}, 0.0499, true},
+		{"troll at 5%", systems.KillRecord{Archetype: troll}, 0.05, false},
+		{"elite ghoul under 25%", systems.KillRecord{Archetype: ghoul, Elite: true}, 0.2499, true},
+		{"elite troll at 25%", systems.KillRecord{Archetype: troll, Elite: true}, 0.25, false},
 		{"demon on the highest roll", systems.KillRecord{Archetype: components.MonsterArchetypeDemon, Boss: true}, 0.9999, true},
 		{"an archetype without a row drops nothing", systems.KillRecord{Archetype: "wisp"}, 0, false},
 	}
@@ -150,7 +164,7 @@ func TestMonsterDrops_TowerMonstersDropOnTheGhoulRow(t *testing.T) {
 			for _, tt := range []struct {
 				roll  float64
 				drops bool
-			}{{0.0799, true}, {0.08, false}} {
+			}{{0.0199, true}, {0.02, false}} {
 				s := dropSession()
 				newMonsterDrops(s, fixedRand{tt.roll}).ConsumeKill(systems.KillRecord{Archetype: archetype, Level: 1})
 				if tt.drops {
@@ -177,10 +191,10 @@ func TestMonsterDrops_BoneArcherDropsOnTheGhoulRow(t *testing.T) {
 		roll   float64
 		drops  bool
 	}{
-		{"under 8%", systems.KillRecord{Archetype: archer}, 0.0799, true},
-		{"at 8%", systems.KillRecord{Archetype: archer}, 0.08, false},
-		{"elite under 50%", systems.KillRecord{Archetype: archer, Elite: true}, 0.4999, true},
-		{"elite at 50%", systems.KillRecord{Archetype: archer, Elite: true}, 0.50, false},
+		{"under 2%", systems.KillRecord{Archetype: archer}, 0.0199, true},
+		{"at 2%", systems.KillRecord{Archetype: archer}, 0.02, false},
+		{"elite under 25%", systems.KillRecord{Archetype: archer, Elite: true}, 0.2499, true},
+		{"elite at 25%", systems.KillRecord{Archetype: archer, Elite: true}, 0.25, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -198,17 +212,18 @@ func TestMonsterDrops_BoneArcherDropsOnTheGhoulRow(t *testing.T) {
 	}
 }
 
-// Over many seeded kills the drop rates land on the table, and only the
-// demon drops more than one item. FS-4R9M9 §Requirements 44.
+// Over many seeded kills the item drop rates land on the table, and only the
+// demon drops more than one item; a pile without one holds the potion
+// bucket's potion alone. FS-4R9M9 §Requirements 44; FS-KX24C §B R11.
 func TestMonsterDrops_SeededRates_MatchTheTable(t *testing.T) {
 	tests := []struct {
 		name   string
 		record systems.KillRecord
 		rate   float64
 	}{
-		{"ghoul", systems.KillRecord{Archetype: components.MonsterArchetypeGhoul, Level: 1}, 0.08},
-		{"troll", systems.KillRecord{Archetype: components.MonsterArchetypeTroll, Level: 1}, 0.15},
-		{"elite", systems.KillRecord{Archetype: components.MonsterArchetypeTroll, Level: 1, Elite: true}, 0.50},
+		{"fodder", systems.KillRecord{Archetype: components.MonsterArchetypeGhoul, Level: 1}, 0.02},
+		{"brute", systems.KillRecord{Archetype: components.MonsterArchetypeTroll, Level: 1}, 0.05},
+		{"elite", systems.KillRecord{Archetype: components.MonsterArchetypeTroll, Level: 1, Elite: true}, 0.25},
 	}
 	const kills = 4000
 	for _, tt := range tests {
@@ -219,18 +234,25 @@ func TestMonsterDrops_SeededRates_MatchTheTable(t *testing.T) {
 				drops.ConsumeKill(tt.record)
 			}
 
-			piles := dropPiles(s)
-			assert.InDelta(t, tt.rate, float64(len(piles))/kills, 0.02)
-			for _, pile := range piles {
-				assert.Len(t, pileItemIDs(t, pile), 1)
+			withGear := 0
+			for _, pile := range dropPiles(s) {
+				ids := pileItemIDs(t, pile)
+				gear := gearByID(s, ids)
+				if len(gear) == 0 {
+					assert.Len(t, ids, 1, "a potion alone")
+					continue
+				}
+				withGear++
+				assert.Len(t, gear, 1)
 			}
+			assert.InDelta(t, tt.rate, float64(withGear)/kills, 0.02)
 		})
 	}
 }
 
-// Monster drops split by type 30 / 40 / 10 / 20, so rings drop from
-// monsters; the demon's 35 / 45 / 20 never drops a consumable.
-// FS-4R9M9 §Requirements 44.
+// Monster drops split by type 30 / 40 / 10, so rings drop from monsters and
+// never a consumable, a potion rolling in its own bucket; the demon's
+// 35 / 45 / 20 is unchanged. FS-4R9M9 §Requirements 44; FS-KX24C §A R4.
 func TestMonsterDrops_TypeSplit(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -238,7 +260,7 @@ func TestMonsterDrops_TypeSplit(t *testing.T) {
 		want   map[types.ItemType]float64
 	}{
 		{"standard", systems.KillRecord{Archetype: components.MonsterArchetypeGhoul, Level: 1, Elite: true},
-			map[types.ItemType]float64{types.ItemTypeWeapon: 0.30, types.ItemTypeArmor: 0.40, types.ItemTypeRing: 0.10, types.ItemTypeConsumable: 0.20}},
+			map[types.ItemType]float64{types.ItemTypeWeapon: 0.375, types.ItemTypeArmor: 0.50, types.ItemTypeRing: 0.125}},
 		{"demon", demonRecord(1),
 			map[types.ItemType]float64{types.ItemTypeWeapon: 0.35, types.ItemTypeArmor: 0.45, types.ItemTypeRing: 0.20}},
 	}
@@ -253,7 +275,7 @@ func TestMonsterDrops_TypeSplit(t *testing.T) {
 			got := map[types.ItemType]float64{}
 			total := 0.0
 			for _, pile := range dropPiles(s) {
-				for _, item := range itemsByID(s, pileItemIDs(t, pile)) {
+				for _, item := range gearByID(s, pileItemIDs(t, pile)) {
 					got[item.ItemType]++
 					total++
 				}
@@ -273,8 +295,10 @@ func TestMonsterDrops_TypeSplit(t *testing.T) {
 func TestMonsterDrops_Drop_PlacesAnOpenPileAtTheKillPosition(t *testing.T) {
 	s := dropSession()
 	record := systems.KillRecord{Archetype: components.MonsterArchetypeTroll, Level: 4, X: 321, Y: 654}
+	// the item chance hits, the potion chance misses
+	r := &drawQueue{floats: []float64{0, 0.99}}
 
-	newMonsterDrops(s, fixedRand{0}).ConsumeKill(record)
+	newMonsterDrops(s, r).ConsumeKill(record)
 
 	piles := dropPiles(s)
 	require.Len(t, piles, 1)
@@ -321,8 +345,9 @@ func (r *scriptedRand) IntN(int) int {
 func TestMonsterDrops_Boss_RingWithoutATemplate_SkipsOnlyTheRing(t *testing.T) {
 	s := dropSession()
 	s.itemPool.Rings = nil
-	// 1 → three items; type rolls 0 → weapon, 99 → ring, 40 → armor (35 / 45 / 20)
-	r := &scriptedRand{f: 0, ints: []int{1, 0, 99, 40}}
+	// 1 → three items; type rolls 0 → weapon, 99 → ring, 40 → armor (35 / 45 / 20);
+	// then the boss's gold amount
+	r := &scriptedRand{f: 0, ints: []int{1, 0, 99, 40, 0}}
 
 	newMonsterDrops(s, r).ConsumeKill(bloodDemonRecord(5))
 
@@ -488,8 +513,8 @@ func TestFloorFactor_RisesAboveFloorFive(t *testing.T) {
 }
 
 // A Spire kill rolls its row's chance times the factor at the floor it died on:
-// floor 10 lifts the ghoul to 10%, the troll to 18.75% and an elite to 62.5%;
-// floors 1-5 leave the rows as they are. FS-M8CSE §F R29.
+// floor 10 lifts fodder to 2.5%, a brute to 6.25% and an elite to 31.25%;
+// floors 1-5 leave the rows as they are. FS-M8CSE §F R29; FS-KX24C §A R8.
 func TestMonsterDrops_FloorFactor_LiftsTheChanceAboveFloorFive(t *testing.T) {
 	ghoul, troll := components.MonsterArchetypeGhoul, components.MonsterArchetypeTroll
 	const margin = 1e-9
@@ -498,12 +523,12 @@ func TestMonsterDrops_FloorFactor_LiftsTheChanceAboveFloorFive(t *testing.T) {
 		record systems.KillRecord
 		chance float64
 	}{
-		{"ghoul on floor 10", systems.KillRecord{Archetype: ghoul, Floor: 10}, 0.10},
-		{"troll on floor 10", systems.KillRecord{Archetype: troll, Floor: 10}, 0.1875},
-		{"elite on floor 10", systems.KillRecord{Archetype: troll, Elite: true, Floor: 10}, 0.625},
-		{"ghoul on floor 6", systems.KillRecord{Archetype: ghoul, Floor: 6}, 0.084},
-		{"ghoul on floor 5", systems.KillRecord{Archetype: ghoul, Floor: 5}, 0.08},
-		{"tower monster on floor 10", systems.KillRecord{Archetype: components.MonsterArchetypeSpireWraith, Floor: 10}, 0.10},
+		{"ghoul on floor 10", systems.KillRecord{Archetype: ghoul, Floor: 10}, 0.025},
+		{"troll on floor 10", systems.KillRecord{Archetype: troll, Floor: 10}, 0.0625},
+		{"elite on floor 10", systems.KillRecord{Archetype: troll, Elite: true, Floor: 10}, 0.3125},
+		{"ghoul on floor 6", systems.KillRecord{Archetype: ghoul, Floor: 6}, 0.021},
+		{"ghoul on floor 5", systems.KillRecord{Archetype: ghoul, Floor: 5}, 0.02},
+		{"tower monster on floor 10", systems.KillRecord{Archetype: components.MonsterArchetypeSpireWraith, Floor: 10}, 0.025},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -520,17 +545,28 @@ func TestMonsterDrops_FloorFactor_LiftsTheChanceAboveFloorFive(t *testing.T) {
 	}
 }
 
+// floatCounter counts the Float64 draws made on the rand it wraps.
+type floatCounter struct {
+	lootRand
+	floats int
+}
+
+func (r *floatCounter) Float64() float64 { r.floats++; return r.lootRand.Float64() }
+
 // The factor cannot lift a boss past certainty: on floor 10 the boss row stays
-// exactly 100% with 2 or 3 items, none a consumable. The roll of 1 is outside
-// what a real roll gives; it is the one that tells a clamped 1 from an unclamped
-// 1.25. FS-M8CSE §F R29.
+// exactly 100% with 2 or 3 items, none a consumable. A certain item chance has
+// one outcome, so it draws nothing (FS-KX24C §A R10): the kill's only Float64
+// draw is a Blood Demon's diamond chance (no fulgurite chance to draw).
+// FS-M8CSE §F R29.
 func TestMonsterDrops_FloorFactor_CapsTheBossAtCertainty(t *testing.T) {
 	floorTen := bloodDemonRecord(9)
 	floorTen.Floor = 10
 
-	clamped := dropSession()
-	newMonsterDrops(clamped, fixedRand{1}).ConsumeKill(floorTen)
-	assert.Empty(t, dropPiles(clamped), "the chance is capped at 1, not 1.25")
+	certain := dropSession()
+	draws := &floatCounter{lootRand: fixedRand{1}}
+	newMonsterDrops(certain, draws).ConsumeKill(floorTen)
+	assert.Len(t, dropPiles(certain), 1, "a draw of 1, which no real draw gives, still drops")
+	assert.Equal(t, 1, draws.floats, "a certain item or gold chance draws nothing: the one draw is the diamond's")
 
 	r := seeded()
 	counts := map[int]bool{}
@@ -670,12 +706,13 @@ func TestMonsterDrops_FabledRate_PerItemFromTheKill(t *testing.T) {
 // A hit on a kill's item with no unique the kill's level allows is Runed, and
 // a hit on a would-be consumable is still a unique. FS-M8CSE §G R34.
 func TestRollKillDrop_FabledChance_ResolvesEachItem(t *testing.T) {
-	row := GhoulMonsterDrop // one item, the standard split with its consumables
+	row := GhoulMonsterDrop // one item, the standard split
+	row.PotionChance = 0    // the potion tests no Fabled
 
 	s := dropSession()
 	s.itemPool.Uniques = sixUniques
 	for range 200 {
-		ids := s.rollKillDrop(fixedRand{0}, row, 1, 1, 20)
+		ids := s.rollKillDrop(fixedRand{0}, row, 1, 1, 20).Items
 		require.Len(t, ids, 1)
 		assert.Equal(t, rarityFabled, itemsByID(s, ids)[0].RarityCode)
 	}
@@ -683,8 +720,214 @@ func TestRollKillDrop_FabledChance_ResolvesEachItem(t *testing.T) {
 	low := dropSession()
 	low.itemPool.Uniques = sixUniques
 	for range 200 {
-		ids := low.rollKillDrop(fixedRand{0}, row, 1, 1, 1)
+		ids := low.rollKillDrop(fixedRand{0}, row, 1, 1, 1).Items
 		require.Len(t, ids, 1)
 		assert.Equal(t, rarityRuned, itemsByID(low, ids)[0].RarityCode)
+	}
+}
+
+// heldOnPiles is the run currency every drop pile in the world holds.
+func heldOnPiles(t *testing.T, s *Session) components.RunCurrency {
+	t.Helper()
+	var held components.RunCurrency
+	for _, pile := range allDropPiles(s) {
+		h := pileHeld(t, pile)
+		held.Gold += h.Gold
+		held.Diamonds += h.Diamonds
+		held.Fulgurite += h.Fulgurite
+	}
+	return held
+}
+
+// A kill rolls its row's gold and gem after its items, on the floor it died
+// on, and its currency is held on its drop pile where it fell: the pile of its
+// items, or one of its own when it dropped currency alone. A kill with nothing
+// lays no pile. FS-KX24C §A R6–R7, R10, §E R19–R20; FS-T60CR §B R8.
+func TestMonsterDrops_Currency_IsHeldOnTheKillsPile(t *testing.T) {
+	t.Run("fodder gold alone lays a pile holding it", func(t *testing.T) {
+		s := dropSession()
+		// 0.1: the 2% item chance misses, the 25% gold chance hits; amount 0 → 1
+		newMonsterDrops(s, fixedRand{0.1}).ConsumeKill(systems.KillRecord{
+			Archetype: components.MonsterArchetypeGhoul, Level: 1, KillerMemberID: uuid.New(), X: 40, Y: 50, Floor: 1,
+		})
+
+		piles := allDropPiles(s)
+		require.Len(t, piles, 1, "currency alone lays a pile")
+		tc, _ := piles[0].GetComponent(ecs.ComponentTypeTransform)
+		assert.Equal(t, [2]float64{40, 50}, [2]float64{tc.(*components.TransformComponent).X, tc.(*components.TransformComponent).Y})
+		assert.Empty(t, pileItemIDs(t, piles[0]))
+		assert.Equal(t, components.RunCurrency{Gold: 1}, pileHeld(t, piles[0]))
+	})
+	t.Run("items and gold share one pile", func(t *testing.T) {
+		s := dropSession()
+		// every chance hits: the boss's items and its gold
+		newMonsterDrops(s, fixedRand{0}).ConsumeKill(bloodDemonRecord(1))
+
+		piles := allDropPiles(s)
+		require.Len(t, piles, 1)
+		assert.NotEmpty(t, pileItemIDs(t, piles[0]))
+		assert.Positive(t, pileHeld(t, piles[0]).Gold)
+	})
+	t.Run("gold scales with the kill's floor", func(t *testing.T) {
+		s := dropSession()
+		// 0.1: the gold chance hits; amount 0 → 3 × 1.6 on floor 5 = 4.8 → 5
+		newMonsterDrops(s, fixedRand{0.1}).ConsumeKill(systems.KillRecord{
+			Archetype: components.MonsterArchetypeTroll, Level: 1, X: 1, Y: 1, Floor: 5,
+		})
+		assert.Equal(t, 5, heldOnPiles(t, s).Gold)
+	})
+	t.Run("a miss on every bucket lays no pile", func(t *testing.T) {
+		s := dropSession()
+		newMonsterDrops(s, fixedRand{0.99}).ConsumeKill(systems.KillRecord{Archetype: components.MonsterArchetypeGhoul, Level: 1, Floor: 1})
+		assert.Empty(t, allDropPiles(s))
+	})
+	t.Run("a boss always rolls gold", func(t *testing.T) {
+		s := dropSession()
+		// the highest draw: every chance below 1 misses, the certain gold does not
+		newMonsterDrops(s, fixedRand{0.9999}).ConsumeKill(bloodDemonRecord(1))
+		held := heldOnPiles(t, s)
+		assert.Positive(t, held.Gold)
+		assert.Zero(t, held.Diamonds+held.Fulgurite, "no gem")
+	})
+}
+
+// An elite's diamond chance is its row's on any floor: the floor factor, which
+// lifts its item chance on floor 10, never reaches the gem slot. FS-KX24C §A R7.
+func TestMonsterDrops_DiamondChance_TakesNoFloorFactor(t *testing.T) {
+	elite := systems.KillRecord{Archetype: components.MonsterArchetypeTroll, Elite: true, Level: 1, Floor: 10}
+
+	under := dropSession()
+	newMonsterDrops(under, fixedRand{EliteCurrency.Gem.Diamond - 1e-9}).ConsumeKill(elite)
+	assert.Equal(t, 1, heldOnPiles(t, under).Diamonds, "just under 0.5%")
+
+	at := dropSession()
+	newMonsterDrops(at, fixedRand{EliteCurrency.Gem.Diamond}).ConsumeKill(elite)
+	assert.Zero(t, heldOnPiles(t, at).Diamonds, "at 0.5%, unscaled by floor 10's 1.25")
+}
+
+// A Spire kill's potion chance is its row's times the floor factor, times
+// BlessingDropFactor for a blessed killer: a roll just under it drops a potion
+// in a pile, one just over drops nothing. FS-KX24C §A R8. I-KX24C-2.
+func TestMonsterDrops_PotionChance_TakesTheFloorFactorAndTheBlessing(t *testing.T) {
+	ghoul, troll := components.MonsterArchetypeGhoul, components.MonsterArchetypeTroll
+	const margin = 1e-9
+	tests := []struct {
+		name    string
+		record  systems.KillRecord
+		blessed bool
+		chance  float64
+	}{
+		{"fodder on floor 1", systems.KillRecord{Archetype: ghoul, Floor: 1}, false, 0.01},
+		{"fodder on floor 10", systems.KillRecord{Archetype: ghoul, Floor: 10}, false, 0.0125},
+		{"brute on floor 6, blessed", systems.KillRecord{Archetype: troll, Floor: 6}, true, 0.0231},
+		{"elite on floor 10, blessed", systems.KillRecord{Archetype: ghoul, Elite: true, Floor: 10}, true, 0.06875},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, at := range []struct {
+				roll  float64
+				drops bool
+			}{{tt.chance - margin, true}, {tt.chance + margin, false}} {
+				s := dropSession()
+				tt.record.Level = 1
+				tt.record.KillerMemberID = uuid.New()
+				killer := s.EntityManager.CreateEntity()
+				killer.AddComponent(components.NewPlayerComponent(tt.record.KillerMemberID, "warrior", "Wren", false))
+				if tt.blessed {
+					systems.Bless(killer)
+				}
+				// the item chance misses, the potion draws at roll, its size,
+				// then the gold and gem miss
+				r := &drawQueue{floats: []float64{0.9999, at.roll, 0, 0.9999, 0.9999}}
+
+				newMonsterDrops(s, r).ConsumeKill(tt.record)
+
+				if !at.drops {
+					assert.Empty(t, dropPiles(s), "a roll just over the chance drops nothing")
+					continue
+				}
+				piles := dropPiles(s)
+				require.Len(t, piles, 1, "a roll just under the chance drops a potion")
+				items := itemsByID(s, pileItemIDs(t, piles[0]))
+				require.Len(t, items, 1)
+				assert.Equal(t, types.ItemTypeConsumable, items[0].ItemType)
+			}
+		})
+	}
+}
+
+// A Spire kill's item and potion chances take the party bonus on top of the
+// floor factor and the Blessing: an elite on floor 10, blessed, with three
+// delvers in play rolls its item at 0.25 × 1.25 × 1.10 × 1.4 and its potion at
+// 0.05 × 1.25 × 1.10 × 1.4; a roll just under drops, one just over does
+// not. FS-KX24C §A R8, §C R13–R14; Edge States "Capped chances". I-KX24C-4.
+func TestMonsterDrops_PartyBonus_LiftsTheKillsItemAndPotionChances(t *testing.T) {
+	const margin = 1e-9
+	bonus := 1.25 * BlessingDropFactor * 1.4
+	tests := []struct {
+		name     string
+		chance   float64
+		draws    func(roll float64) []float64
+		itemType types.ItemType
+	}{
+		// the item chance at roll, its type, then the potion, gold and gem miss
+		{"the item chance", EliteMonsterDrop.ItemChance * bonus,
+			func(roll float64) []float64 { return []float64{roll, 0.9999, 0.9999, 0.9999} }, types.ItemTypeWeapon},
+		// the item misses, the potion at roll, its size, then gold and gem miss
+		{"the potion chance", EliteMonsterDrop.PotionChance * bonus,
+			func(roll float64) []float64 { return []float64{0.9999, roll, 0, 0.9999, 0.9999} }, types.ItemTypeConsumable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, at := range []struct {
+				roll  float64
+				drops bool
+			}{{tt.chance - margin, true}, {tt.chance + margin, false}} {
+				s := dropSession()
+				record := systems.KillRecord{Archetype: components.MonsterArchetypeGhoul, Elite: true, Level: 1, Floor: 10, KillerMemberID: uuid.New()}
+				killer := s.EntityManager.CreateEntity()
+				killer.AddComponent(components.NewPlayerComponent(record.KillerMemberID, "warrior", "Wren", false))
+				killer.AddComponent(components.NewHealthComponent(100, 100))
+				systems.Bless(killer)
+				addPartyDelvers(s, 2)
+
+				newMonsterDrops(s, &drawQueue{floats: tt.draws(at.roll)}).ConsumeKill(record)
+
+				piles := dropPiles(s)
+				if !at.drops {
+					assert.Empty(t, piles, "a roll just over the chance drops nothing")
+					continue
+				}
+				require.Len(t, piles, 1, "a roll just under the chance drops")
+				items := itemsByID(s, pileItemIDs(t, piles[0]))
+				require.Len(t, items, 1)
+				assert.Equal(t, tt.itemType, items[0].ItemType)
+			}
+		})
+	}
+}
+
+// A Spire kill's gold amount takes the party bonus before the rounding, and
+// the bonus adds no draw: an elite's 8 is 8 solo, 9.6 → 10 for two, 11.2 → 11
+// for three, each from the same four chance draws and one amount draw.
+// FS-KX24C §A R6, R10, §C R13–R14. I-KX24C-4.
+func TestMonsterDrops_PartyBonus_MultipliesTheGoldAmount(t *testing.T) {
+	for _, tt := range []struct {
+		inPlay int
+		want   int
+	}{{1, 8}, {2, 10}, {3, 11}} {
+		t.Run(fmt.Sprintf("gold=%d", tt.want), func(t *testing.T) {
+			s := dropSession()
+			addPartyDelvers(s, tt.inPlay)
+			// the item and potion miss, the gold hits at amount 8, the diamond misses
+			draws := &drawCounter{lootRand: &drawQueue{floats: []float64{0.9999, 0.9999, 0, 0.9999}}}
+
+			newMonsterDrops(s, draws).ConsumeKill(systems.KillRecord{
+				Archetype: components.MonsterArchetypeGhoul, Elite: true, Level: 1, Floor: 1, X: 1, Y: 1,
+			})
+
+			assert.Equal(t, tt.want, heldOnPiles(t, s).Gold)
+			assert.Equal(t, [2]int{4, 1}, draws.draws(), "the bonus adds no draw")
+		})
 	}
 }

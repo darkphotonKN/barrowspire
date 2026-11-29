@@ -2,6 +2,7 @@ package serializer
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
@@ -125,6 +126,49 @@ func TestFormatStateToClientState_DungeonFloor_CutsDynamicEntitiesToTheInterestR
 	theirs := s.FormatStateToClientState(backendState, far)
 	assert.Empty(t, monsterIDs(theirs))
 	assert.Empty(t, containerIDs(theirs))
+}
+
+// The way out rides `way_out` to every recipient, living, dead and escaped,
+// however far, and its key is absent before it opens and once the pooled state
+// is reset; the escape doors carry none of it. FS-R82P4 §D R17.
+func TestFormatStateToClientState_WayOut_SentToEveryRecipientOnceOpen(t *testing.T) {
+	em := ecs.NewEntityManager()
+	onFloor(em, 3, 80)
+	living, dead, escaped := uuid.New(), uuid.New(), uuid.New()
+	addDelver(em, living, 2000, 2000, 100)
+	addDelver(em, dead, 2100, 2000, 0)
+	gone := addDelver(em, escaped, 2200, 2000, 100)
+	pc, _ := gone.GetComponent(ecs.ComponentTypePlayer)
+	pc.(*components.PlayerComponent).Escape = true
+	addFixedInteractables(em, 2300, 2300)
+	s := NewStateSerializer(em, nil)
+
+	before, err := s.SerializeBackendState(context.Background(), uuid.New(), types.WorldTypeRun, em.GetAllEntities())
+	require.NoError(t, err)
+	raw, err := json.Marshal(s.FormatStateToClientState(before, living))
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"way_out"`, "absent until it opens")
+
+	wayOut := em.CreateEntity()
+	wayOut.AddComponent(components.NewWayOutComponent())
+	wayOut.AddComponent(components.NewTransformComponent(7000, 2000)) // beyond any interest radius
+	open, err := s.SerializeBackendState(context.Background(), uuid.New(), types.WorldTypeRun, em.GetAllEntities())
+	require.NoError(t, err)
+	for _, recipient := range []uuid.UUID{living, dead, escaped} {
+		state := s.FormatStateToClientState(open, recipient)
+		require.NotNil(t, state.WayOut, "recipient %s", recipient)
+		assert.Equal(t, wayOut.ID, state.WayOut.EntityID)
+		assert.Equal(t, types.Position{X: 7000, Y: 2000}, *state.WayOut.Position)
+		assert.Len(t, state.EscapeDoor, 1, "the escape door is its own")
+	}
+	raw, err = json.Marshal(s.FormatStateToClientState(open, living))
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"way_out":{"entity_id":"`+wayOut.ID.String()+`","position":{"x":7000,"y":2000}}`)
+
+	em.RemoveEntity(wayOut.ID)
+	after, err := s.SerializeBackendState(context.Background(), uuid.New(), types.WorldTypeRun, em.GetAllEntities())
+	require.NoError(t, err)
+	assert.Nil(t, s.FormatStateToClientState(after, living).WayOut, "a reset state holds none")
 }
 
 // A recipient with no living body here (dead, escaped, left behind) is cut by

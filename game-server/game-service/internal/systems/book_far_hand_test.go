@@ -167,6 +167,11 @@ func TestBookSystemCast_FarHand_RefusesEveryOtherTarget(t *testing.T) {
 		"an open chest": func(em *ecs.EntityManager) *ecs.Entity {
 			return standing(em, at, 0, components.NewContainerComponent(uuid.New()), components.NewOpenableComponent(true), interactable())
 		},
+		"a locked reliquary": func(em *ecs.EntityManager) *ecs.Entity {
+			locked := components.NewContainerComponent(uuid.New())
+			locked.Locked = true
+			return standing(em, at, 0, locked, components.NewOpenableComponent(false), interactable())
+		},
 		"the stairs":         marked(&components.StairsComponent{}),
 		"the escape door":    marked(&components.EscapeDoorComponent{}),
 		"an altar":           marked(&components.AltarComponent{}),
@@ -178,6 +183,9 @@ func TestBookSystemCast_FarHand_RefusesEveryOtherTarget(t *testing.T) {
 		"a mural":            marked(&components.LorePieceComponent{Kind: components.LoreMural}),
 		"the gate":           barrier(components.BarrierGate),
 		"a secret door":      barrier(components.BarrierSecretDoor),
+		// a vault's portcullis and its winch (FS-9TR4A §C R25)
+		"a portcullis": barrier(components.BarrierPortcullis),
+		"a winch":      marked(&components.ChallengePieceComponent{Kind: components.ChallengePieceWinch}),
 		"an undetected trap": func(em *ecs.EntityManager) *ecs.Entity {
 			return standing(em, at, 0, &components.TrapComponent{Kind: components.TrapSpikePlate, Armed: true}, &components.DetectableComponent{})
 		},

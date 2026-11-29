@@ -439,3 +439,5 @@ chest and a field drop pile do the same.
 - Closing the gear and bag overlay, the menu or any other window on a move.
 - The 60 px rule's distance, the hit rule, and FS-MQYEX's reach and timed open.
 - The hub.
+
+## Change: Scarce plunder → FS-KX24C

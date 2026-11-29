@@ -176,9 +176,9 @@ func parley(t *testing.T, s *Session, id uuid.UUID, body *ecs.Entity) *ecs.Entit
 // gives the tip, and the floor's unopened secret door nearest them is
 // detected and revealed; the other is not revealed. They stay peaceful NPCs.
 func TestCutthroats_PeacefulDraw_TheNearestSecretDoorIsRevealed(t *testing.T) {
-	s, ids, bodies := cutthroatsRun(t, 28, 1, 0)
+	s, ids, bodies := cutthroatsRun(t, 29, 1, 0)
 	doors := secretDoors(s)
-	require.Len(t, doors, 2, "seed 28's floor 2 holds two secret doors")
+	require.Len(t, doors, 2, "seed 29's floor 2 holds two secret doors")
 	byNear := doorsByNearness(t, doors, npcsOf(s))
 	for _, d := range doors {
 		require.False(t, detectableOf(t, d).Revealed)
@@ -199,7 +199,7 @@ func TestCutthroats_PeacefulDraw_TheNearestSecretDoorIsRevealed(t *testing.T) {
 // FS-4EC7Z §D R14: an opened secret door is never the one revealed: the
 // nearest unopened one is.
 func TestCutthroats_PeacefulDraw_PassesAnOpenedDoor(t *testing.T) {
-	s, ids, bodies := cutthroatsRun(t, 28, 1, 0)
+	s, ids, bodies := cutthroatsRun(t, 29, 1, 0)
 	byNear := doorsByNearness(t, secretDoors(s), npcsOf(s))
 	s.openSecretDoor(byNear[0])
 
@@ -211,12 +211,17 @@ func TestCutthroats_PeacefulDraw_PassesAnOpenedDoor(t *testing.T) {
 
 // FS-4EC7Z §D R14, §F R26 (amended 2026-11-25): with no unopened secret door
 // on the floor, the tip is lore: `cutthroat_lore` said, nothing revealed, and
-// lore again on a later talk.
+// lore again on a later talk. A secret shortcut or a hidden cache is never
+// the tip's (FS-0CQS4 §E R28, §B R9).
 func TestCutthroats_PeacefulDraw_NoDoor_TheTipIsLore(t *testing.T) {
-	s, ids, bodies := cutthroatsRun(t, 10, 1, 0)
-	require.Empty(t, secretDoors(s), "seed 10's floor 2 holds no secret door")
+	s, ids, bodies := cutthroatsRun(t, 6, 1, 0)
+	require.Empty(t, secretDoors(s), "seed 6's floor 2 holds no secret door")
+	shortcut := s.laySecretShortcut([]components.Cell{{X: 0, Y: 0}}, cell)
+	cache := s.layHiddenCache(point{cell / 2, 3 * cell / 2})
 
 	speaker := parley(t, s, ids[0], bodies[0])
+	assert.False(t, detectableOf(t, shortcut).Revealed, "a secret shortcut is never the tip")
+	assert.False(t, detectableOf(t, cache).Revealed, "a hidden cache is never the tip")
 	assert.Equal(t, components.FatePeaceful, cutthroatsOf(t, s).Fate)
 	assert.Equal(t, components.LineCutthroatLore, npcOf(t, speaker).Line)
 	assert.Empty(t, turnedCutthroats(s))

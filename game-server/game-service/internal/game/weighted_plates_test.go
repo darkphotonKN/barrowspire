@@ -437,7 +437,7 @@ func coverable(s *Session, room int, plates, blocks []*ecs.Entity) bool {
 * the cell it was laid on, and one delver can break the seal again.
 **/
 func TestWeightedPlates_SoloBrick_BlocksDriftHome_TheSealStaysBreakable(t *testing.T) {
-	s, player, seal := platesRun(t, 7)
+	s, player, seal := platesRun(t, 1)
 	plates := piecesOfKind(s, components.SealPiecePlate)
 	blocks := piecesOfKind(s, components.SealPieceBlock)
 	delver := delverEntity(t, s, player)

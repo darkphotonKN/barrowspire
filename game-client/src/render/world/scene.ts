@@ -557,8 +557,10 @@ export const hasWallArt = (art: ArtLibrary, sheets: WallSheets): boolean =>
 /**
  * Planned wall pieces and posts as baked sprites, each where its plan stands it and sorted by the
  * point its plan names: what `addWalls` draws of a server wall's rect, and a dungeon floor's
- * walls cut on their wall edges (`planEdgeWalls`, FS-XK2B6). Null without a manifest, or without
- * the material's sheets.
+ * walls cut on their wall edges (`planEdgeWalls`, FS-XK2B6). Every piece and post is multiplied by
+ * `tint`, the floor's colour (FS-8RBQY §Change: A colour per floor, P9); without one they are drawn
+ * as baked. Their lights keep their colours. Null without a manifest, or without the material's
+ * sheets.
  */
 export function addWallPieces(
   scene: Phaser.Scene,
@@ -566,6 +568,7 @@ export function addWallPieces(
   { pieces, posts }: { pieces: readonly WallPiece[]; posts: readonly WallPost[] },
   seed: number,
   sheets: WallSheets,
+  tint?: number,
 ): BuiltWalls | null {
   if (!hasWallArt(art, sheets)) return null;
   const built: BuiltWalls = {
@@ -577,6 +580,7 @@ export function addWallPieces(
     lights: [],
   };
   const keep = (wallId: string, sprite: Phaser.GameObjects.Sprite, at: Point) => {
+    if (tint !== undefined) sprite.setTint(tint);
     const list = built.byWall.get(wallId);
     if (list) list.push(sprite);
     else built.byWall.set(wallId, [sprite]);
@@ -620,13 +624,16 @@ export interface BuiltPerimeter {
 
 /**
  * The tower's outer wall around a `width` × `height` play area (FS-8RBQY §B.5). Null without a
- * manifest or without the tower's perimeter sheets: the wall is then left out (§B.8, R4).
+ * manifest or without the tower's perimeter sheets: the wall is then left out (§B.8, R4). Its
+ * stone is multiplied by `tint`, the floor's colour (FS-8RBQY §Change: A colour per floor, P9),
+ * and drawn as baked without one; the slits' light keeps its colour.
  */
 export function addPerimeter(
   scene: Phaser.Scene,
   art: ArtLibrary,
   width: number,
   height: number,
+  tint?: number,
 ): BuiltPerimeter | null {
   if (!art.available || !art.has("tower_perimeter_back_plain_x")) return null;
   const built: BuiltPerimeter = { sprites: [], lights: [] };
@@ -653,6 +660,7 @@ export function addPerimeter(
       sprite.setDepth(worldDepth(post.rect.x, post.rect.y, 1)),
     );
   }
+  if (tint !== undefined) for (const sprite of built.sprites) sprite.setTint(tint);
   return built;
 }
 

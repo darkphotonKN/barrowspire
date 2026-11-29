@@ -179,6 +179,8 @@ type GetAccountResponse struct {
 	HeldGold      int64                  `protobuf:"varint,4,opt,name=held_gold,json=heldGold,proto3" json:"held_gold,omitempty"`                // sum of RESERVED holds
 	AvailableGold int64                  `protobuf:"varint,5,opt,name=available_gold,json=availableGold,proto3" json:"available_gold,omitempty"` // gold - held_gold, spendable now
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Diamonds      int64                  `protobuf:"varint,7,opt,name=diamonds,proto3" json:"diamonds,omitempty"`   // non-trade balance, credited by escapes only
+	Fulgurite     int64                  `protobuf:"varint,8,opt,name=fulgurite,proto3" json:"fulgurite,omitempty"` // non-trade balance, credited by escapes only
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -253,6 +255,20 @@ func (x *GetAccountResponse) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *GetAccountResponse) GetDiamonds() int64 {
+	if x != nil {
+		return x.Diamonds
+	}
+	return 0
+}
+
+func (x *GetAccountResponse) GetFulgurite() int64 {
+	if x != nil {
+		return x.Fulgurite
+	}
+	return 0
 }
 
 // PlaceHold
@@ -970,7 +986,7 @@ const file_api_proto_wallet_wallet_proto_rawDesc = "" +
 	"\x04gold\x18\x03 \x01(\x03R\x04gold\x129\n" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x13\n" +
-	"\x11GetAccountRequest\"\xd4\x01\n" +
+	"\x11GetAccountRequest\"\x8e\x02\n" +
 	"\x12GetAccountResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12\x12\n" +
@@ -978,7 +994,9 @@ const file_api_proto_wallet_wallet_proto_rawDesc = "" +
 	"\theld_gold\x18\x04 \x01(\x03R\bheldGold\x12%\n" +
 	"\x0eavailable_gold\x18\x05 \x01(\x03R\ravailableGold\x129\n" +
 	"\n" +
-	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"x\n" +
+	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1a\n" +
+	"\bdiamonds\x18\a \x01(\x03R\bdiamonds\x12\x1c\n" +
+	"\tfulgurite\x18\b \x01(\x03R\tfulgurite\"x\n" +
 	"\x10PlaceHoldRequest\x12\x12\n" +
 	"\x04gold\x18\x01 \x01(\x03R\x04gold\x12\x15\n" +
 	"\x06bid_id\x18\x02 \x01(\tR\x05bidId\x129\n" +

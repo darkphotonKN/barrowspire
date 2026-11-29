@@ -22,6 +22,7 @@
 
 import type { WorldType } from "@/assets/types/client";
 import type { ContainerKind, ItemState } from "@/types/gameState";
+import type { Gem } from "./currencyLines";
 import type { PageId } from "./pageIcons";
 import type { ActionEffect, UiAct, UiActWrapper, UiEffect, WindowState } from "@/audio/uiSounds";
 import { onSceneEnd, type EndingScene } from "@/scenes/sceneEnd";
@@ -92,10 +93,15 @@ export type NoticeLook =
   | { readonly world: "field" }
   | { readonly world: "run"; readonly backing: number };
 
-/** World → UI: a passing notice, as plain data (A2 R33). It plays no sound (FS-WDM0X § Change, owner listening check). */
+/**
+ * World → UI: a passing notice, as plain data (A2 R33). It plays no sound (FS-WDM0X § Change, owner
+ * listening check): a gem's find sound is the world's to play. A run notice that names a gem carries
+ * it, and draws that gem's icon beside its words, glinting once (FS-T60CR §F R28).
+ */
 export interface Notice {
   readonly text: string;
   readonly look: NoticeLook;
+  readonly gem?: Gem;
 }
 
 /**
@@ -304,6 +310,8 @@ export interface UiState {
   readonly character?: boolean;
   /** The gear overlay is open in stash mode (the town's stash chest). */
   readonly stash?: boolean;
+  /** The gear overlay is open in forge mode (the town's Smith, FS-3R0CV R4). */
+  readonly forge?: boolean;
   /** The container the container view is open for; none, it is shut. */
   readonly container?: string;
   /** The passive tree is open (FS-8RZ51 R36). */
@@ -320,14 +328,15 @@ export interface UiState {
 /**
  * World → UI: the gear overlay's data (§ Change: Phase 3, R52): what a state tick hands it (what the
  * player carries and wears, in a field and the run; the player's own state, for the stats panel), the
- * level, an item the world sent a loot for, the town's stash chest opened, the town's letter panel
- * taking the screen.
+ * level, an item the world sent a loot for, the town's stash chest opened, the town's Smith's forge
+ * opened from his card (FS-3R0CV R1), the town's letter panel taking the screen.
  */
 export type GearMessage =
   | { readonly kind: "seen"; readonly carried?: CarriedState; readonly character?: CharacterSource }
   | { readonly kind: "level"; readonly level: number | undefined }
   | { readonly kind: "taken"; readonly item: ItemState }
   | { readonly kind: "openStash" }
+  | { readonly kind: "openForge" }
   | { readonly kind: "close" };
 
 /**
@@ -347,7 +356,7 @@ export interface ShownRecord {
 
 /** The parts of the UI's state, as a key: two states with the same key are the same state. */
 const uiKey = (ui: UiState) =>
-  [ui.menuOpen, !!ui.inventory, !!ui.character, !!ui.stash, ui.container ?? "", !!ui.typing, !!ui.tree, !!ui.book].join("|");
+  [ui.menuOpen, !!ui.inventory, !!ui.character, !!ui.stash, !!ui.forge, ui.container ?? "", !!ui.typing, !!ui.tree, !!ui.book].join("|");
 
 /**
  * What the UI scene draws for the worlds, told as the world says it (A2 R29, R33): its dialogue, or

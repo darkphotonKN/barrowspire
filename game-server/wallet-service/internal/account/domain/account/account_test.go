@@ -564,3 +564,77 @@ func TestReleaseHold_UnknownBid_ReturnsNotFound(t *testing.T) {
 
 	assert.ErrorIs(t, err, ErrHoldNotFound)
 }
+
+// The escape credit banks a delver's run currency (FS-T60CR §D R22): gold,
+// diamonds and fulgurite land together, and a credit that is negative anywhere
+// or carries nothing at all is refused without touching the balances.
+func TestCreditEscape(t *testing.T) {
+	tests := []struct {
+		name                      string
+		gold, diamonds, fulgurite int
+		wantErr                   error
+		wantGold, wantDiamonds    int
+		wantFulgurite             int
+	}{
+		{name: "gold and a diamond", gold: 10, diamonds: 1, wantGold: 110, wantDiamonds: 1},
+		{name: "gems only", diamonds: 2, fulgurite: 1, wantGold: 100, wantDiamonds: 2, wantFulgurite: 1},
+		{name: "all zero is refused", wantErr: ErrInvalidAmount, wantGold: 100},
+		{name: "negative gold is refused", gold: -1, diamonds: 1, wantErr: ErrInvalidAmount, wantGold: 100},
+		{name: "negative diamonds is refused", gold: 5, diamonds: -1, wantErr: ErrInvalidAmount, wantGold: 100},
+		{name: "negative fulgurite is refused", gold: 5, fulgurite: -1, wantErr: ErrInvalidAmount, wantGold: 100},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			acc := accountWithGold(t, 100)
+			before := acc.Snapshot()
+			now := time.Now().Add(time.Minute)
+
+			err := acc.CreditEscape(tt.gold, tt.diamonds, tt.fulgurite, now)
+
+			snap := acc.Snapshot()
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, err, tt.wantErr)
+				assert.Equal(t, before, snap, "a refused credit leaves the account untouched")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantGold, snap.Gold)
+			assert.Equal(t, tt.wantDiamonds, snap.Diamonds)
+			assert.Equal(t, tt.wantFulgurite, snap.Fulgurite)
+			assert.Equal(t, now, snap.UpdatedAt)
+		})
+	}
+}
+
+func TestNewAccount_BornWithNoGems(t *testing.T) {
+	acc, err := NewAccount(uuid.New())
+	require.NoError(t, err)
+
+	snap := acc.Snapshot()
+	assert.Zero(t, snap.Diamonds)
+	assert.Zero(t, snap.Fulgurite)
+}
+
+// The gem balances have no CHECK the domain can lean on at load, so
+// Reconstitute re-checks them like it re-checks available gold.
+func TestReconstitute_NegativeGemBalance_IsCorrupt(t *testing.T) {
+	for _, tt := range []struct {
+		name                string
+		diamonds, fulgurite int
+	}{
+		{"negative diamonds", -1, 0},
+		{"negative fulgurite", 0, -1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Reconstitute(ReconstituteParams{
+				ID:        uuid.New(),
+				MemberID:  uuid.New(),
+				Gold:      10,
+				Diamonds:  tt.diamonds,
+				Fulgurite: tt.fulgurite,
+			})
+			assert.ErrorIs(t, err, ErrCorruptAccountState)
+		})
+	}
+}

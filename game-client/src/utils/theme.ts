@@ -140,6 +140,17 @@ export const BARROW = {
  */
 export const TINT_IDENTITY = 0xffffff;
 
+/**
+ * The potion sizes' multiplies over the baked `potion_health` icon (FS-P9G8R §Change: Potion sizes
+ * S18): art tints, not palette colours, like {@link TINT_IDENTITY}. The canvas and the DOM draw the
+ * same baked icon, so both read these through `src/render/art/potionLooks.ts`. Lesser is untinted.
+ */
+export const POTION_TINT = {
+  greater: 0xffb0a8,
+  superior: 0xe0a0ff,
+  grand: 0xffd870,
+} as const;
+
 /** Phaser 0x integer forms of the same palette. */
 export const BARROW_HEX = {
   charcoal: 0x1c1613,

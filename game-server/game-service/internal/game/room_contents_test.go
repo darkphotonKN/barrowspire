@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -62,13 +63,20 @@ func TestRoomContents_RolesClaimsAndTheRoll(t *testing.T) {
 }
 
 // R78-R81: at the build, no rolled monster stands in a room that did not roll
-// monsters but a treasure room's guards; a monsters room holds 1-2, a hall 1-2;
-// a container stands only in a treasure or chest-or-sack room, one each; a trap
-// lies only in a trap room or a corridor, and a trap room holds one when the
-// count allows.
+// monsters but a treasure room's guards and a top-up's; a monsters room holds
+// 1-2, a hall 1-2; a container stands only in a treasure or chest-or-sack room,
+// one each; a trap lies only in a trap room or a corridor, and a trap room
+// holds one when the count allows. A trap or container room that is not a
+// hall holds a top-up's monsters, at most 2, only once no room but a hall is
+// still quiet; a hall that rolled a trap or a container, only once every room
+// but a hall is full and no hall is still quiet (FS-KE075 §Change: The top-up
+// reaches the minimum on any room mix R1-R3).
 func TestRoomContents_ThePopulationContainersAndTrapsReadIt(t *testing.T) {
 	contentFloors(t, 60, func(seed uint64, s *Session, d *dungeonFloor) {
 		roles := d.layout.Roles
+		if soleChallenge(d) != nil && soleChallenge(d).kind == components.ChallengeDais {
+			assertOnlyTheDaisSpikes(t, s, d, fmt.Sprintf("seed %d", seed))
+		}
 		monsters, containers, traps := map[int]int{}, map[int]int{}, map[int]int{}
 		corridorTraps := 0
 		for _, e := range s.EntityManager.GetAllEntities() {
@@ -81,8 +89,11 @@ func TestRoomContents_ThePopulationContainersAndTrapsReadIt(t *testing.T) {
 			switch {
 			case e.HasComponent(ecs.ComponentTypeEnemy) && !e.HasComponent(ecs.ComponentTypeAmbush) && !monsterOf(e).Boss && !monsterOf(e).Champion:
 				monsters[room]++
-			case e.HasComponent(ecs.ComponentTypeContainer):
+			case isRolledContainer(e): // a hidden cache is no room's contents
 				containers[room]++
+			case e.HasComponent(ecs.ComponentTypeTrap) && isDaisSpike(s, e):
+				// a dais's ledge spikes are on top of the floor's count
+				// (FS-9TR4A §D R27), checked by assertOnlyTheDaisSpikes
 			case e.HasComponent(ecs.ComponentTypeTrap):
 				if room < 0 {
 					corridorTraps++
@@ -93,6 +104,26 @@ func TestRoomContents_ThePopulationContainersAndTrapsReadIt(t *testing.T) {
 		}
 		trapRooms := 0
 		var bare []int
+		// a trap or container room takes the top-up only past every quiet
+		// room, and a hall's only once every room but a hall is full, and
+		// past every quiet hall
+		quietLeft := func(hall bool) bool {
+			return slices.ContainsFunc(d.roomsHolding(contentQuiet), func(room int) bool { return d.isHall(room) == hall })
+		}
+		roomLeft := slices.ContainsFunc(append(d.roomsHolding(contentTrap), d.roomsHolding(contentContainer)...), func(room int) bool {
+			return !d.isHall(room) && room != roles.Start && !d.isChallengeRoom(room) && monsters[room] < RoomMonstersTopUpMax
+		})
+		toppedUp := func(room int) {
+			shut := quietLeft(false)
+			if d.isHall(room) {
+				shut = shut || roomLeft || quietLeft(true)
+			}
+			if shut {
+				assert.Zero(t, monsters[room], "seed %d room %d (%d): no rolled monster", seed, room, d.content(room))
+				return
+			}
+			assert.LessOrEqual(t, monsters[room], RoomMonstersTopUpMax, "seed %d room %d (%d): a top-up's", seed, room, d.content(room))
+		}
 		for room := range d.layout.Rooms {
 			c := d.content(room)
 			switch {
@@ -108,8 +139,11 @@ func TestRoomContents_ThePopulationContainersAndTrapsReadIt(t *testing.T) {
 				assert.LessOrEqual(t, monsters[room], RoomMonstersTopUpMax, "seed %d room %d: a monsters room", seed, room)
 				assert.Zero(t, containers[room], "seed %d room %d", seed, room)
 			case c == contentContainer:
-				assert.Zero(t, monsters[room], "seed %d room %d: a chest-or-sack room", seed, room)
+				toppedUp(room)
 				assert.LessOrEqual(t, containers[room], 1, "seed %d room %d", seed, room)
+			case c == contentTrap:
+				toppedUp(room)
+				assert.Zero(t, containers[room], "seed %d room %d (%d): no container", seed, room, c)
 			default:
 				assert.Zero(t, monsters[room], "seed %d room %d (%d): no rolled monster", seed, room, c)
 				assert.Zero(t, containers[room], "seed %d room %d (%d): no container", seed, room, c)
@@ -135,8 +169,8 @@ func TestRoomContents_ThePopulationContainersAndTrapsReadIt(t *testing.T) {
 }
 
 // R83, R84: a floor whose rolls leave it short turns rolled quiet rooms to
-// monsters; the floor map names the rooms that are still quiet, and each
-// holds nothing: no monster, container or trap stands in it.
+// monsters, a hall only last; the floor map names the rooms that are still
+// quiet, and each holds nothing: no monster, container or trap stands in it.
 func TestRoomContents_TheFloorMapNamesTheQuietRooms(t *testing.T) {
 	turnedFloors := 0
 	contentFloors(t, 200, func(seed uint64, s *Session, d *dungeonFloor) {
@@ -152,7 +186,9 @@ func TestRoomContents_TheFloorMapNamesTheQuietRooms(t *testing.T) {
 		held := map[int]int{}
 		for _, e := range s.EntityManager.GetAllEntities() {
 			tc, ok := e.GetComponent(ecs.ComponentTypeTransform)
-			if !ok || !(e.HasComponent(ecs.ComponentTypeEnemy) && !monsterOf(e).Boss || e.HasComponent(ecs.ComponentTypeContainer) || e.HasComponent(ecs.ComponentTypeTrap)) {
+			// a hidden cache is a find in the wall, not a room's contents
+			contents := e.HasComponent(ecs.ComponentTypeEnemy) && !monsterOf(e).Boss || isRolledContainer(e) || e.HasComponent(ecs.ComponentTypeTrap)
+			if !ok || !contents {
 				continue
 			}
 			at := tc.(*components.TransformComponent)
@@ -167,7 +203,13 @@ func TestRoomContents_TheFloorMapNamesTheQuietRooms(t *testing.T) {
 				turned = true
 				assert.NotContains(t, named, d.roomRegion(room), "seed %d room %d: turned, it is named quiet no more", seed, room)
 				assert.Positive(t, held[d.roomRegion(room)], "seed %d room %d: a turned room holds its monster", seed, room)
-				assert.False(t, d.isHall(room), "seed %d room %d: a hall never turns", seed, room)
+				// a hall turns only last, once no room but a hall is still
+				// quiet (FS-KE075 §Change: The top-up reaches the minimum on
+				// any room mix R1-R2)
+				if d.isHall(room) {
+					assert.False(t, slices.ContainsFunc(d.roomsHolding(contentQuiet), func(r int) bool { return !d.isHall(r) }),
+						"seed %d room %d: a hall turns only past every other quiet room", seed, room)
+				}
 			}
 		}
 		if turned {

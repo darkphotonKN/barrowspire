@@ -25,6 +25,10 @@ type ItemComponent struct {
 	HealingAmount int
 	ManaAmount    int
 	BuffDuration  int
+	// HealPercent is the share of the drinker's max health a health potion
+	// heals, from its template; 0 = not a health potion. FS-P9G8R §Change:
+	// Potion sizes S9–S11.
+	HealPercent int
 
 	// Shared
 	BuyPrice    int

@@ -71,6 +71,36 @@ func (p lootPool) of(itemType types.ItemType) []lootTemplate {
 	return nil
 }
 
+// empty is true when the pool holds no template at all: the hub keeps none by
+// design (FS-B0H2D §Requirements 9), and a world whose load came back empty or
+// failed keeps none either.
+func (p lootPool) empty() bool {
+	return p.count() == 0 && len(p.Uniques) == 0 && p.Antidote == nil && p.RestoringDraught == nil
+}
+
+// template is the catalogue's template of id, wherever the pool files it: a
+// base pool, the uniques, or the antidote and draught held apart.
+func (p lootPool) template(id uuid.UUID) (lootTemplate, bool) {
+	for _, pool := range [][]lootTemplate{p.Weapons, p.Armor, p.Consumables, p.Rings} {
+		for _, t := range pool {
+			if t.Config.TemplateID == id {
+				return t, true
+			}
+		}
+	}
+	for _, u := range p.Uniques {
+		if u.Config.TemplateID == id {
+			return u.lootTemplate, true
+		}
+	}
+	for _, t := range []*lootTemplate{p.Antidote, p.RestoringDraught} {
+		if t != nil && t.Config.TemplateID == id {
+			return *t, true
+		}
+	}
+	return lootTemplate{}, false
+}
+
 // buildLootPool files every catalogue template into its pool, the antidote
 // and the Restoring Draught apart from them. An unparseable id or an item type the game does not know
 // refuses the whole catalogue; a unique with an unknown effect is only left out.
@@ -150,6 +180,7 @@ func lootTemplateFrom(t *pbitems.ItemTemplate) (lootTemplate, error) {
 		config.HealingAmount = int(t.GetHealingAmount())
 		config.ManaAmount = int(t.GetManaAmount())
 		config.BuffDuration = int(t.GetBuffDuration())
+		config.HealPercent = int(t.GetHealPercent())
 	case types.ItemTypeRing:
 		// no base stats: a ring's power is its affixes (FS-4R9M9 §Requirements 5)
 	default:

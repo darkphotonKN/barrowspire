@@ -39,23 +39,35 @@ func (s *Session) opensThroughTimedOpen(target *ecs.Entity) bool {
 
 /**
 * openContainer opens the container, the one way a container opens: it shows
-* open and never closes, and on its first open its contents are rolled once
-* for its kind (FS-3QHQZ §Requirements 19, FS-1D6BX §Requirements 4). An empty
-* roll still leaves it opened.
+* open and never closes, and on its first open its plunder is rolled once for
+* its kind (FS-3QHQZ §Requirements 19, FS-1D6BX §Requirements 4, FS-KX24C §A
+* R1). The plunder's items become its item list; its gold and gem go to the
+* currency seam with the container and the taker, the delver who opened it
+* (FS-KX24C §E R19–R20). An empty roll still leaves it opened. A drop pile is
+* laid opened, so it rolls nothing here; the currency its kill held on it goes
+* to whoever opens it first (FS-T60CR §B R8).
 **/
-func (s *Session) openContainer(container *ecs.Entity, openable *components.OpenableComponent) error {
+func (s *Session) openContainer(container *ecs.Entity, openable *components.OpenableComponent, takerEntityID uuid.UUID) error {
 	// only open, never close (chest stays open once opened)
 	openable.IsOpen = true
+
+	from := plunderSource{ContainerID: container.ID}
+	if tc, ok := container.GetComponent(ecs.ComponentTypeTransform); ok {
+		at := tc.(*components.TransformComponent)
+		from.X, from.Y = at.X, at.Y
+	}
+	// a drop pile is laid opened, holding its kill's currency for this first
+	// open of it (FS-T60CR §B R8)
+	s.collectHeldCurrency(container, from, takerEntityID)
 
 	if openable.HasBeenOpened {
 		return nil
 	}
 	openable.HasBeenOpened = true
 
-	// create items on first open by using seeded itemPool: RANDOM items on
-	// the spot, the Spire's roll for the container's kind, or a field's
-	// derived from it
-	itemIDs, err := s.rollChest(containerKindOf(container))
+	// roll the plunder on first open: the Spire's roll for the container's
+	// kind, or a field's derived from it
+	plunder, err := s.rollChest(containerKindOf(container))
 	if err != nil {
 		return fmt.Errorf("failed to generate container items: %w", err)
 	}
@@ -67,7 +79,9 @@ func (s *Session) openContainer(container *ecs.Entity, openable *components.Open
 	}
 
 	// relate the container with the newly generated items
-	itemIDsComponent.(*components.ItemIDListComponent).ItemIDs = itemIDs
+	itemIDsComponent.(*components.ItemIDListComponent).ItemIDs = plunder.Items
+
+	s.takeRunCurrency(plunder, from, takerEntityID)
 	return nil
 }
 
@@ -76,8 +90,9 @@ func (s *Session) openContainer(container *ecs.Entity, openable *components.Open
 * movement and combat: one its delver moved, was hit, attacked or left reach
 * of is cancelled, the rest count the tick, and one whose time has passed does
 * what its target kind says: opens its container, opens the secret door it
-* searched, or ends a prayer at the hallowed altar (FS-MQYEX §Requirements
-* 4–10, 28; FS-5FZ4J §F R38, §G R43). attackers is
+* searched, ends a prayer at the hallowed altar, or forces a locked reliquary
+* open (FS-MQYEX §Requirements 4–10, 28; FS-5FZ4J §F R38, §G R43; FS-9TR4A §B
+* R17). attackers is
 * the bodies whose attack or cast went off in the tick's combat. The first to
 * finish on a target completes it, once, for every delver who was working it:
 * the others' timed opens end on the same tick (§Requirements 16–17). Nothing
@@ -95,22 +110,29 @@ func (s *Session) advanceTimedOpens(deltaTime float64, entities []*ecs.Entity, a
 			s.openSecretDoor(target)
 		case components.TimedTargetPray:
 			s.completePrayer(target)
+		case components.TimedTargetForce:
+			s.completeForce(target, done.DelverEntityID)
 		default:
 			s.completeTimedContainerOpen(target, done.DelverEntityID)
 		}
 	}
 }
 
-// completeTimedContainerOpen opens the container a timed open finished on.
+// completeTimedContainerOpen opens the container a timed open finished on; a
+// dais chest's items then land at a far opener's feet.
 func (s *Session) completeTimedContainerOpen(container *ecs.Entity, delverID uuid.UUID) {
 	oc, ok := container.GetComponent(ecs.ComponentTypeOpenable)
 	if !ok {
 		return
 	}
-	if err := s.openContainer(container, oc.(*components.OpenableComponent)); err != nil {
+	if err := s.openContainer(container, oc.(*components.OpenableComponent), delverID); err != nil {
 		slog.Error("Failed to open a container at the end of its timed open",
 			"container_entity_id", container.ID,
 			"delver_entity_id", delverID,
 			"error", err)
+		return
 	}
+	// a dais chest opened from afar empties at its opener's feet (FS-9TR4A
+	// §D R30)
+	s.pileFarDaisChest(container, delverID)
 }

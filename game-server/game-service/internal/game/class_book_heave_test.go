@@ -1,19 +1,22 @@
 package game
 
 import (
+	"math"
 	"slices"
 	"testing"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // FS-X2CMM §B R12, §J R52 as reconciled at wave 2, on FS-5FZ4J §C R17-R19's
-// Weighted Plates. I-X2CMM-17.
+// Weighted Plates. I-X2CMM-17. Heave on a vault's portcullis: FS-9TR4A §C R24,
+// I-9TR4A-3.
 
 // heaveReady stands block one cell short of target along a free axis of its
 // room and the warrior behind it, level 3, on a floor's grid as a push would
@@ -72,4 +75,70 @@ func TestCastSkill_HeaveShovesABlockOntoAPlate(t *testing.T) {
 	assert.Equal(t, warrior.ID, stoneOf(blocks[0]).PushedBy, "the warrior's shove")
 	assert.True(t, pieceOf(plates[0]).Active, "the block holds the plate")
 	assert.Equal(t, 20.0, bookOf(t, warrior).Cooldowns[components.PageHeave].Total, "paid for: its cooldown runs")
+}
+
+// bookPoolOf is the delver's class resource.
+func bookPoolOf(t *testing.T, delver *ecs.Entity) *components.ResourceComponent {
+	t.Helper()
+	rc, ok := delver.GetComponent(ecs.ComponentTypeResource)
+	require.True(t, ok)
+	return rc.(*components.ResourceComponent)
+}
+
+// besidePortcullis stands body on a walkable cell outside the vault, off the
+// portcullis's cells, within a cell and a bit of its middle.
+func besidePortcullis(t *testing.T, s *Session, body, barrier *ecs.Entity) {
+	t.Helper()
+	d := s.dungeon
+	mx, my, _ := systems.TargetMiddle(barrier)
+	cells := doorCellsOf(barrier)
+	pc, ok := portcullisState(barrier)
+	require.True(t, ok, "a portcullis")
+	for i, region := range d.region {
+		c := components.Cell{X: i % d.layout.Cols, Y: i / d.layout.Cols}
+		p := d.cellCentre(c)
+		if region == 0 || slices.Contains(cells, c) || d.roomAt(p.x, p.y) == pc.Room {
+			continue
+		}
+		if math.Hypot(p.x-mx, p.y-my) <= 1.2*d.layout.CellSize {
+			stand(t, body, p)
+			return
+		}
+	}
+	require.Fail(t, "no cell beside the portcullis")
+}
+
+// FS-9TR4A §C R24, §E R33, R37: a level-3 warrior beside the vault's shut
+// portcullis heaves it: after the 2 s cast it stands open for good, its winch
+// up and no closes_in, and no window drops it; the page is paid for. A Heave
+// on it again is refused portcullis_open, told, with nothing spent.
+func TestCastSkill_HeaveLiftsThePortcullisForGood(t *testing.T) {
+	s, _, _ := vaultRun(t, 1)
+	barrier, pc := portcullisOf(t, s)
+	warrior, body := placeDelverAt(t, s, "warrior", 3, 0, 0)
+	besidePortcullis(t, s, body, barrier)
+	heave := func() error {
+		return s.castSkill(warrior, types.PlayerCastSkillPayload{SkillID: "heave", TargetID: barrier.ID.String()})
+	}
+
+	require.NoError(t, heave())
+	require.NotNil(t, bookOf(t, body).Casting, "a 2 s cast")
+	ticks(s, castTicks(2))
+
+	assert.True(t, pc.Lifted, "lifted for good")
+	assertPortcullis(t, s, true, "heaved")
+	assert.Equal(t, 20.0, bookOf(t, body).Cooldowns[components.PageHeave].Total, "paid for")
+	passSeconds(s, WinchWindow+1)
+	assertPortcullis(t, s, true, "no window drops it")
+
+	delete(bookOf(t, body).Cooldowns, components.PageHeave)
+	stamina := bookPoolOf(t, body).Current
+	require.NoError(t, heave())
+	ticks(s, castTicks(2))
+
+	assert.NotContains(t, bookOf(t, body).Cooldowns, components.PageHeave, "nothing spent")
+	assert.Equal(t, stamina, bookPoolOf(t, body).Current, "nothing spent")
+	reply := lastReply(t, s.sender.(*recordingSender), warrior)
+	assert.Equal(t, false, reply["success"])
+	assert.Equal(t, RefusalPortcullisOpen, reply["reason"])
 }

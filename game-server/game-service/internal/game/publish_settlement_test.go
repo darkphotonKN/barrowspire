@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"testing"
 
+	pb "github.com/darkphotonKN/barrowspire-server/common/api/proto/events"
+
 	commonconstants "github.com/darkphotonKN/barrowspire-server/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 // One player's settlement is one pair carrying only them: a partial
@@ -210,4 +213,136 @@ func TestSettlementItems_JSON_FoundAndReasonInline(t *testing.T) {
 	assert.Equal(t, true, c["found"])
 	assert.Equal(t, "Heal Potion", l["name"])
 	assert.Equal(t, "consumed", l["reason"])
+}
+
+// bankedRow is one currency.banked row as written: its id and its event.
+type bankedRow struct {
+	id    uuid.UUID
+	event *pb.CurrencyBankedEvent
+}
+
+// everyCurrencyBanked is every currency.banked row written, in write order.
+func (c *capturingOutbox) everyCurrencyBanked(t *testing.T) []bankedRow {
+	t.Helper()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	rows := make([]bankedRow, 0, len(c.all[commonconstants.CurrencyBanked]))
+	for i, payload := range c.all[commonconstants.CurrencyBanked] {
+		event := &pb.CurrencyBankedEvent{}
+		require.NoError(t, proto.Unmarshal(payload, event))
+		rows = append(rows, bankedRow{id: c.allIDs[commonconstants.CurrencyBanked][i], event: event})
+	}
+	return rows
+}
+
+// An escaped delver's settlement banks their run currency as it stood, in one
+// row under their own deterministic id, the event naming the run, the member
+// and the character; a death or an empty pouch banks nothing. FS-T60CR §C
+// R13–R15, I-T60CR-6.
+func TestPublishSettlement_RunCurrency_BankedOnlyForAnEscapeHoldingAny(t *testing.T) {
+	tests := []struct {
+		name       string
+		escape     bool
+		currency   types.RunCurrency
+		wantBanked bool
+	}{
+		{"escape with 40 gold and a diamond", true, types.RunCurrency{Gold: 40, Diamonds: 1}, true},
+		{"escape with only fulgurite", true, types.RunCurrency{Fulgurite: 1}, true},
+		{"escape with nothing", true, types.RunCurrency{}, false},
+		{"death carrying currency", false, types.RunCurrency{Gold: 40, Diamonds: 1}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			outbox := &capturingOutbox{}
+			svc := NewService(committingTxDB(t), outbox, noWake{}, testRetry(t), nil)
+			run, wren, character := uuid.New(), uuid.New(), uuid.New()
+
+			svc.PublishSettlement(context.Background(), &types.RawSettlement{
+				SessionID: run,
+				Player: types.RawPlayerState{MemberID: wren.String(), CharacterID: character, Username: "wren",
+					Escape: tt.escape, RunCurrency: tt.currency},
+			}, nil)
+			svc.Drain()
+
+			rows := outbox.everyCurrencyBanked(t)
+			if !tt.wantBanked {
+				assert.Empty(t, rows)
+				return
+			}
+			require.Len(t, rows, 1)
+			want := settlementEventID(run, wren.String(), commonconstants.CurrencyBanked)
+			assert.Equal(t, want, rows[0].id)
+			event := rows[0].event
+			assert.Equal(t, want.String(), event.GetEventId(), "the event's id is its row's")
+			assert.Equal(t, run.String(), event.GetSessionId())
+			assert.Equal(t, wren.String(), event.GetMemberId())
+			assert.Equal(t, character.String(), event.GetCharacterId())
+			assert.EqualValues(t, tt.currency.Gold, event.GetGold())
+			assert.EqualValues(t, tt.currency.Diamonds, event.GetDiamonds())
+			assert.EqualValues(t, tt.currency.Fulgurite, event.GetFulgurite())
+		})
+	}
+}
+
+// The same settlement written twice banks under the same id both times, so
+// the outbox keeps one row (FS-T60CR §C R14).
+func TestPublishSettlement_WrittenTwice_BanksUnderOneID(t *testing.T) {
+	outbox := &capturingOutbox{}
+	svc := NewService(committingTxDB(t), outbox, noWake{}, testRetry(t), nil)
+	settlement := &types.RawSettlement{
+		SessionID: uuid.New(),
+		Player: types.RawPlayerState{MemberID: uuid.NewString(), Username: "wren", Escape: true,
+			RunCurrency: types.RunCurrency{Gold: 40}},
+	}
+
+	svc.PublishSettlement(context.Background(), settlement, nil)
+	svc.PublishSettlement(context.Background(), settlement, nil)
+	svc.Drain()
+
+	rows := outbox.everyCurrencyBanked(t)
+	require.Len(t, rows, 2)
+	assert.Equal(t, rows[0].id, rows[1].id)
+}
+
+// The run's end banks each escaped delver it settles under their own id, as
+// their own settlement would, and nothing for the dead. FS-T60CR §A R5, §C
+// R13–R14.
+func TestPublishMatchComplete_EachEscapedDelverBanksUnderTheirOwnID(t *testing.T) {
+	outbox := &capturingOutbox{}
+	svc := NewService(committingTxDB(t), outbox, noWake{}, testRetry(t), nil)
+	run, wren, ash, fallen := uuid.New(), uuid.NewString(), uuid.NewString(), uuid.New()
+
+	svc.PublishMatchComplete(context.Background(), &types.RawMatchState{
+		SessionID: run,
+		Players: []types.RawPlayerState{
+			{MemberID: wren, Username: "wren", Escape: true, RunCurrency: types.RunCurrency{Gold: 12}},
+			{MemberID: ash, Username: "ash", Escape: true, RunCurrency: types.RunCurrency{Diamonds: 2}},
+			{MemberID: fallen.String(), Username: "rook", RunCurrency: types.RunCurrency{Gold: 9}},
+		},
+		EliminationOrder: map[uuid.UUID]int{fallen: 0},
+	})
+	svc.Drain()
+
+	byID := map[uuid.UUID]*pb.CurrencyBankedEvent{}
+	for _, row := range outbox.everyCurrencyBanked(t) {
+		byID[row.id] = row.event
+	}
+	require.Len(t, byID, 2)
+	assert.EqualValues(t, 12, byID[settlementEventID(run, wren, commonconstants.CurrencyBanked)].GetGold())
+	assert.EqualValues(t, 2, byID[settlementEventID(run, ash, commonconstants.CurrencyBanked)].GetDiamonds())
+}
+
+// A field visit (the dev test room's included, were it ever to settle) banks
+// nothing: a field holds no run currency. FS-T60CR §C R19.
+func TestPublishFieldVisit_BanksNothing(t *testing.T) {
+	outbox := &capturingOutbox{}
+	svc := NewService(committingTxDB(t), outbox, noWake{}, testRetry(t), nil)
+
+	require.NoError(t, svc.PublishFieldVisit(context.Background(), FieldVisit{
+		ID: uuid.New(), Field: FieldDevTestRoom, MemberID: uuid.New(), Username: "wren",
+	}))
+
+	assert.True(t, outbox.wrote(commonconstants.ItemsExtracted))
+	assert.False(t, outbox.wrote(commonconstants.CurrencyBanked))
 }

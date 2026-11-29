@@ -24,7 +24,6 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/navigation"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
-	"github.com/darkphotonKN/barrowspire-server/game-service/internal/utils"
 	"github.com/google/uuid"
 )
 
@@ -67,6 +66,9 @@ type Session struct {
 	// the endgame test run's fixed plan; nil in every other world. Set at
 	// build, read-only after (FS-BDRTJ §Change: Endgame test run)
 	endgame *endgamePlan
+	// whether this run is a room trial: one fixed floor that never settles.
+	// Set at build, read-only after (FS-JKGJF)
+	roomTrial bool
 	// a field channel's chest restock delay, its place's, cached as it is built
 	// so the tick reads one number rather than the place; 0 never restocks.
 	// Guarded by mu. FS-3QHQZ §Requirements 19.
@@ -244,6 +246,9 @@ type Session struct {
 	// purchaseRetry is how a purchase's debit is retried (R9); a test
 	// shortens it
 	purchaseRetry purchaseRetry
+	// parties is who is in which party, read as a take's gold is split; nil
+	// puts every delver in a party of one. Guarded by buildMu. FS-T60CR §B R9.
+	parties PartyView
 }
 
 // SeatReleaseAfter is how long a run keeps a seat for a matched player still
@@ -470,17 +475,23 @@ func newSession(sessionCloser SessionCloser, sender *messaging.MessageSender, se
 	} else {
 		s.SubscribeKills(NewKillExperience(em, runExperience))
 		s.SubscribeKills(newMonsterDrops(s, sharedLootRand{}))
+		// the top boss's fall opens the way out (FS-R82P4 §A R3)
+		s.SubscribeKills(newWayOut(s))
 	}
 	s.SubscribeKills(newUniqueEffects(em))
 
 	s.loadRaritiesAtBuild()
-	s.loadFieldItemPool()
+	s.loadItemPoolAtBuild()
 
 	return s
 }
 
 // rarityLoadTimeout bounds the one rarity load a world makes as it is built.
 const rarityLoadTimeout = 3 * time.Second
+
+// itemPoolLoadTimeout bounds the one catalogue load a run or a field makes as
+// it is built.
+const itemPoolLoadTimeout = 3 * time.Second
 
 // loadoutLoadTimeout bounds the loadout fetch made as a delver is seated, under
 // the world's lock. I-77AB6-12.
@@ -499,6 +510,28 @@ func (s *Session) loadRaritiesAtBuild() {
 	ctx, cancel := context.WithTimeout(context.Background(), rarityLoadTimeout)
 	defer cancel()
 	s.lootRarities = s.loadLootRarities(ctx)
+}
+
+/**
+* loadItemPoolAtBuild loads a run's or a field's item catalogue, once, as it is
+* built: before its loop can start, since the tick reads itemPool unlocked, and
+* before its roster is seated, since a stored potion takes its heal percent
+* from the catalogue as it is brought in (FS-P9G8R §Change: Potion sizes S9).
+* Every floor reuses it, so a floor change never calls the items service
+* (FS-F6F88 §Requirements 14). The hub keeps none (FS-B0H2D §Requirements 9).
+* Unavailable, the world keeps none: nothing drops and no stored potion is
+* drinkable, which is logged, never fatal.
+**/
+func (s *Session) loadItemPoolAtBuild() {
+	if s.itemsClient == nil || s.worldType == types.WorldTypeHub {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), itemPoolLoadTimeout)
+	defer cancel()
+	if err := s.InitializeItems(ctx); err != nil {
+		slog.Error("World built without an item pool: nothing drops and no stored potion heals.",
+			"session_id", s.ID, "world_type", s.worldType, "error", err)
+	}
 }
 
 /**
@@ -967,12 +1000,16 @@ func (s *Session) step(deltaTime float64, entities []*ecs.Entity) {
 		drift := systems.BlockDrift{After: BlockDriftAfter, ClearCells: BlockDriftClearCells}
 		systems.NewStoneBlockSystem(s.navGrid, drift).Update(deltaTime, entities)
 		s.watchSeals(deltaTime, entities)
+		// a vault's winch window runs down, and its portcullis drops once
+		// the way is clear (FS-9TR4A §C R22-R23)
+		s.watchPortcullises(deltaTime, entities)
 		// a trap a delver stepped onto fires, its hit queued for this tick's
 		// combat (FS-5FZ4J §D R25-R28)
 		s.springTraps(deltaTime, entities)
-		// what a delver now stands near, a secret door or a trap, is seen by
-		// the party from this tick (FS-5FZ4J §F R38, §D R30)
-		systems.NewDetectionSystem(DetectionRadius).Update(entities)
+		// what a delver now stands near, a secret door, a trap or a hidden
+		// cache their class senses, is seen by the party from this tick
+		// (FS-5FZ4J §F R38, §D R30, FS-0CQS4 §B R6)
+		systems.NewDetectionSystem(DetectionRadius, hiddenCacheSensing(s.bookCellSize())).Update(entities)
 		// and what a witchlight or tracker's eye reaches is revealed, and a
 		// hound bays at a shut secret door or a waiting ambush (FS-X2CMM §J R49)
 		systems.NewBookRevealSystem(s.bookCellSize()).Update(deltaTime, entities)
@@ -1286,7 +1323,9 @@ func (s *Session) seatGearLocked(playerID uuid.UUID, character types.CharacterIn
 		bag     []*pbitems.ItemInstance
 		err     error
 	)
-	if s.worldType == types.WorldTypeRun {
+	// a room trial reads the worn loadout and checks nothing out: it never
+	// settles, so nothing would release it (FS-JKGJF §C R18)
+	if s.worldType == types.WorldTypeRun && !s.roomTrial {
 		var gear *pbitems.CheckOutRunGearResponse
 		gear, err = s.itemsClient.CheckOutRunGear(ctx, &pbitems.CheckOutRunGearRequest{
 			MemberId:    playerID.String(),
@@ -1341,7 +1380,7 @@ func (s *Session) buildBodyLocked(playerID uuid.UUID, character types.CharacterI
 		if item == nil {
 			return nil
 		}
-		config := loadoutItemConfig(item, rarities)
+		config := loadoutItemConfig(item, rarities, s.itemPool)
 		id := s.AddItemWithUnLocked(config)
 		if !canWear(config.RequiredLevel, level) {
 			carried = append(carried, id)
@@ -1367,7 +1406,7 @@ func (s *Session) buildBodyLocked(playerID uuid.UUID, character types.CharacterI
 	}
 	for _, item := range bag {
 		if item != nil {
-			carried = append(carried, s.AddItemWithUnLocked(loadoutItemConfig(item, rarities)))
+			carried = append(carried, s.AddItemWithUnLocked(loadoutItemConfig(item, rarities, s.itemPool)))
 		}
 	}
 
@@ -2118,10 +2157,22 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 		slog.Error("Failed to retrieve target entity", "targetEntityID", targetEntityID)
 		return ErrEntityNotFound
 	}
+	// what the party has not detected is no target, an E press's or Far
+	// Hand's: the client has no id for it, and one sent anyway is not found
+	// (FS-5FZ4J §F R38, FS-0CQS4 §B R10)
+	if !detected(targetEntity) {
+		return ErrUndetected
+	}
 
 	// an archer's draught is drunk, and gone (FS-X2CMM §E R27)
 	if systems.IsDraught(targetEntity) {
 		return s.drinkDraught(playerID, targetEntity)
+	}
+
+	// the way out escapes the delver; it takes no hold below, so several may
+	// step through on one tick (FS-R82P4 §C R10, R15)
+	if targetEntity.HasComponent(ecs.ComponentTypeWayOut) {
+		return s.stepThroughWayOut(playerID, targetEntity, from)
 	}
 
 	// a reach for a run's shut chest or sack starts a timed open, and several
@@ -2188,8 +2239,11 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 	// the Captives' cage and its key (FS-4EC7Z §D R13)
 	isCage := targetEntity.HasComponent(ecs.ComponentTypeCage)
 	isCageKey := targetEntity.HasComponent(ecs.ComponentTypeCageKey)
+	// a challenge room's piece: the reliquary's key, the vault's winch
+	// (FS-9TR4A §B R14, §C R22)
+	isChallengePiece := targetEntity.HasComponent(ecs.ComponentTypeChallengePiece)
 
-	if !isDoorEntity && !isContainerEntity && !isSwitch && !isEscapeDoor && !isItemEntity && !isStairs && !isTome && !isAltar && !isHallowedAltar && !isBarrier && !isSealPiece && !isLorePiece && !isEncounterNPC && !isCage && !isCageKey {
+	if !isDoorEntity && !isContainerEntity && !isSwitch && !isEscapeDoor && !isItemEntity && !isStairs && !isTome && !isAltar && !isHallowedAltar && !isBarrier && !isSealPiece && !isLorePiece && !isEncounterNPC && !isCage && !isCageKey && !isChallengePiece {
 		slog.Debug("Entity type did not match any interactable entity", "targetEntityID", targetEntityID)
 		return fmt.Errorf("entity type did not match any interactable entity")
 	}
@@ -2273,6 +2327,12 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 	}
 	if isCage {
 		return s.reachCage(playerID, reach, targetEntity)
+	}
+
+	// --- a challenge room's piece (FS-9TR4A §B R14) ---
+
+	if isChallengePiece {
+		return s.workChallengePiece(playerID, reach, targetEntity)
 	}
 
 	// --- door entity ---
@@ -2389,6 +2449,13 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 			return ErrContainerGuarded
 		}
 
+		// a locked reliquary opens once its key unlocks it, in this same
+		// press, and is forced without it (FS-9TR4A §B R16-R17)
+		kind, duration := components.TimedTargetOpen, TimedOpenDuration
+		if !containerOpenable.HasBeenOpened {
+			kind, duration = s.reliquaryOpening(playerID, targetEntity)
+		}
+
 		if startsTimedOpen {
 			// a run's shut chest or sack opens through the delver's timed open:
 			// it stays shut and unrolled, and the tick opens it when the time
@@ -2397,12 +2464,12 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 			// another, it takes the first one's place (§Requirements 12)
 			// worked from afar, it is reached from beside the container
 			if timed := systems.NewTimedOpenSystem(s.EntityManager); from != nil {
-				timed.StartAfar(playerEntity, targetEntityID, components.TimedTargetOpen, TimedOpenDuration, from.X, from.Y)
+				timed.StartAfar(playerEntity, targetEntityID, kind, duration, from.X, from.Y)
 			} else {
-				timed.Start(playerEntity, targetEntityID, components.TimedTargetOpen, TimedOpenDuration)
+				timed.Start(playerEntity, targetEntityID, kind, duration)
 			}
 		} else {
-			if err := s.openContainer(targetEntity, containerOpenable); err != nil {
+			if err := s.openContainer(targetEntity, containerOpenable, playerEntityID); err != nil {
 				return err
 			}
 
@@ -3080,82 +3147,13 @@ func (s *Session) recordAttackIntent(playerID uuid.UUID, intent components.Attac
 	return nil
 }
 
-const (
-	weaponDropRate     float64 = 0.2
-	armorDropRate      float64 = 0.3
-	consumableDropRate float64 = 0.5
-)
-
 /**
-* generateItems generates new random items from the session itemPool base,
-* creates item entities, and returns their IDs: the Spire's roll for a container
-* of the kind given, at the floor's area level (FS-1D6BX §Requirements 4).
+* generateItems is the Spire's plunder for a container of the kind given, its
+* row rolled at the floor's area level (FS-1D6BX §Requirements 4; FS-KX24C §A
+* R2). Its item entities are made; their ids are the plunder's.
 **/
-func (s *Session) generateItems(kind components.ContainerKind) ([]uuid.UUID, error) {
+func (s *Session) generateItems(kind components.ContainerKind) (Plunder, error) {
 	return s.rollContainer(s.chestRand, kind, s.chestDrop())
-}
-
-/**
-* generateItemsAt is the chest roll for the drop given: the item count, uniform
-* in [minItems, maxItems], and type split, then each item rolled for that drop.
-* A field chest hands it its own item level (FS-3QHQZ §Requirements 19); a
-* run's chest, the floor's. A sack hands it its own count (FS-1D6BX D1).
-**/
-func (s *Session) generateItemsAt(drop lootDrop, minItems, maxItems int) ([]uuid.UUID, error) {
-	slog.Debug("generating items from itemPool when opening container",
-		"s.itemPool", s.itemPool)
-
-	// decide on RNG values
-	numberOfItems := utils.GenRandomBetween(minItems, maxItems)
-
-	// distribution of items
-	var numberOfWeapons int
-	var numberOfArmor int
-	var numberOfConsumables int
-
-	var rollRangeStart float64 = 1
-	var rollRangeEnd float64 = 10
-
-	for i := 0; i < numberOfItems; i++ {
-		// roll to determine which type to get
-		roll := utils.GenRandomBetween(int(rollRangeStart), int(rollRangeEnd))
-		slog.Debug("Rolled based on range.",
-			"roll", roll,
-			"rollRangeStart", rollRangeStart,
-			"rollRangeEnd", rollRangeEnd)
-
-		weaponWeight := math.RoundToEven(float64((rollRangeEnd - rollRangeStart + 1) * weaponDropRate))
-
-		slog.Debug("Calculated weaponWeight.",
-			"weaponWeight", weaponWeight)
-		armorWeight := math.RoundToEven(float64((rollRangeEnd - rollRangeStart + 1) * armorDropRate))
-		slog.Debug("Calculated armorWeight.",
-			"armorWeight", armorWeight)
-
-		if roll <= int(weaponWeight) {
-			numberOfWeapons++
-			continue
-		}
-
-		if roll > int(weaponWeight) && roll <= int(armorWeight+weaponWeight) {
-			numberOfArmor++
-			continue
-		}
-
-		numberOfConsumables++
-	}
-
-	// validate item pool correctly generated items
-	if s.itemPool.count() <= 0 {
-		return nil, fmt.Errorf("Item pool was empty.")
-	}
-
-	newItemEntityIDs := make([]uuid.UUID, 0, numberOfArmor+numberOfWeapons+numberOfConsumables)
-	newItemEntityIDs = append(newItemEntityIDs, s.dropLoot(types.ItemTypeWeapon, s.itemPool.Weapons, numberOfWeapons, drop)...)
-	newItemEntityIDs = append(newItemEntityIDs, s.dropLoot(types.ItemTypeArmor, s.itemPool.Armor, numberOfArmor, drop)...)
-	newItemEntityIDs = append(newItemEntityIDs, s.dropLoot(types.ItemTypeConsumable, s.itemPool.Consumables, numberOfConsumables, drop)...)
-
-	return newItemEntityIDs, nil
 }
 
 /**
@@ -3330,7 +3328,10 @@ func (s *Session) endSession() {
 	// their progress kept first so the HUB seats them at the run's result
 	// (FS-BDA7X §Requirements 24). The hub is not one of these: it has no end.
 	if s.worldType == types.WorldTypeRun {
-		s.sessionCloser.ApplyRunProgress(rawMatchState.Progress)
+		// a room trial applies no progress (FS-JKGJF §C R16)
+		if !s.roomTrial {
+			s.sessionCloser.ApplyRunProgress(rawMatchState.Progress)
+		}
 		s.sessionCloser.ReturnPlayersToHub(s.ID)
 	}
 
@@ -3347,6 +3348,10 @@ func (s *Session) endSession() {
 	s.mu.RLock()
 	rawMatchState.EliminationOrder = s.eliminations
 	s.mu.RUnlock()
+	// a room trial publishes no match.ended (FS-JKGJF §C R16)
+	if s.roomTrial {
+		return
+	}
 	s.eventEmitter.PublishMatchComplete(context.Background(), rawMatchState)
 }
 
@@ -3430,6 +3435,11 @@ func (s *Session) getRawMatchState(settled map[uuid.UUID]struct{}) *types.RawMat
 		raw, ok := s.rawPlayerStateOf(entity, held)
 		if !ok {
 			continue
+		}
+		// an escaped body the run's end settles banks its run currency; a
+		// death or a body still in play banks none (FS-T60CR §A R5, §C R13)
+		if s.worldType == types.WorldTypeRun && pc.(*components.PlayerComponent).Escape {
+			raw.RunCurrency = heldRunCurrency(entity)
 		}
 		rawPlayers = append(rawPlayers, raw)
 	}
@@ -3545,6 +3555,12 @@ func (s *Session) InitialSystems() {
 		s.setTomePlan(s.endgame.TomeFloor, s.endgame.AltarFloor)
 		return
 	}
+	// a room trial is one floor, floor 1, with no tome or hallowed-altar plan
+	// (FS-JKGJF §B R9)
+	if s.roomTrial {
+		CreateMatchProgressEntity(s.EntityManager, firstFloor, roomTrialHeight)
+		return
+	}
 
 	// creates and setsup match progress entity within the entity manager; the
 	// run's height is rolled here, once, and never leaves the server
@@ -3581,27 +3597,16 @@ type Building struct {
 const firstFloor = 1
 
 /**
-* InitialMapObjects loads what a run keeps for its whole life, then builds its
-* first floor.
+* InitialMapObjects builds a run's first floor.
 *
 * expected is the characters of the matched players who are not seated yet,
 * the handoff players still connecting from other pods (FS-K2HKP R18). The
 * first floor is built for the whole matched party: the formation keeps a spot
 * for each of them and the monsters are levelled to them too. nil when the
-* whole party is already seated.
-*
-* The item catalogue is session-scoped: loaded once here and reused on every
-* floor, as the rarity list loaded at build is, so a floor change never calls
-* the items service (FS-F6F88 §Requirements 14).
+* whole party is already seated. It rolls from the item catalogue loaded as
+* the run was built (loadItemPoolAtBuild).
 **/
 func (s *Session) InitialMapObjects(expected []types.CharacterInPlay) {
-	// deliberately non-fatal: a session with no loot still runs
-	if err := s.InitializeItems(context.Background()); err != nil {
-		slog.Error("Session created without ground items.",
-			"error", err,
-		)
-	}
-
 	// FS-K2HKP R18: only the first floor waits on arrivals; by the next floor
 	// they are seated or their seat has lapsed. Built here, on the server's
 	// goroutine, while the loop already runs: holding buildMu keeps every tick
@@ -3634,6 +3639,12 @@ func (s *Session) buildFloor(depth int, expected []types.CharacterInPlay) {
 
 	// a floor is placed on empty ground: nothing from an earlier floor occupies it
 	s.objectOccupiedPlaceAreas = nil
+
+	// a room trial builds its own fixed floor (FS-JKGJF §B R11)
+	if s.roomTrial {
+		s.buildRoomTrialFloor(depth, expected)
+		return
+	}
 
 	// a dungeon floor's layout and where its fixtures stand, or nil for a
 	// floor of buildings, a generation that failed included (FS-KE075 §B R17)

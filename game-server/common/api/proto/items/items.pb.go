@@ -1198,7 +1198,10 @@ type ItemTemplate struct {
 	// Lowest item level this template can drop at; 1 for tier I (FS-4R9M9 R1).
 	MinItemLevel int32 `protobuf:"varint,22,opt,name=min_item_level,json=minItemLevel,proto3" json:"min_item_level,omitempty"`
 	// Present only for a Fabled unique: its unique row (FS-4R9M9 R6, R8).
-	Unique        *UniqueItem `protobuf:"bytes,23,opt,name=unique,proto3,oneof" json:"unique,omitempty"`
+	Unique *UniqueItem `protobuf:"bytes,23,opt,name=unique,proto3,oneof" json:"unique,omitempty"`
+	// A health potion's heal, as a percent of the drinker's max health; 0 for
+	// every other template (FS-P9G8R §Change: Potion sizes S1, S7).
+	HealPercent   int32 `protobuf:"varint,24,opt,name=heal_percent,json=healPercent,proto3" json:"heal_percent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1392,6 +1395,13 @@ func (x *ItemTemplate) GetUnique() *UniqueItem {
 		return x.Unique
 	}
 	return nil
+}
+
+func (x *ItemTemplate) GetHealPercent() int32 {
+	if x != nil {
+		return x.HealPercent
+	}
+	return 0
 }
 
 // A unique's row (FS-4R9M9 R6): its effect code (closed set, R31), the
@@ -5131,7 +5141,7 @@ const file_api_proto_items_items_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAtJ\x04\b\x02\x10\x03J\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fR\atype_idR\fis_tradeableR\fis_droppable\"T\n" +
 	"\x17ListConsumablesResponse\x129\n" +
-	"\vconsumables\x18\x01 \x03(\v2\x17.items.ConsumableDetailR\vconsumables\"\xe6\x06\n" +
+	"\vconsumables\x18\x01 \x03(\v2\x17.items.ConsumableDetailR\vconsumables\"\x89\a\n" +
 	"\fItemTemplate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\titem_name\x18\x02 \x01(\tR\bitemName\x12\x16\n" +
@@ -5161,7 +5171,8 @@ const file_api_proto_items_items_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12$\n" +
 	"\x0emin_item_level\x18\x16 \x01(\x05R\fminItemLevel\x12.\n" +
-	"\x06unique\x18\x17 \x01(\v2\x11.items.UniqueItemH\x00R\x06unique\x88\x01\x01B\t\n" +
+	"\x06unique\x18\x17 \x01(\v2\x11.items.UniqueItemH\x00R\x06unique\x88\x01\x01\x12!\n" +
+	"\fheal_percent\x18\x18 \x01(\x05R\vhealPercentB\t\n" +
 	"\a_unique\"\x86\x01\n" +
 	"\n" +
 	"UniqueItem\x12\x1f\n" +

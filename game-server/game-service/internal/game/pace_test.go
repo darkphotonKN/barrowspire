@@ -103,11 +103,13 @@ func TestPace_EveryAllySheetIsPaced(t *testing.T) {
 
 // A travel budget, a timer that exists as a walk's allowance, stretches as the
 // walk slows, so the ground it allows is the same at any pace (FS-TAGWA R15):
-// the brazier windows (a floor stays solvable by one, ADR-0092) and the
-// mark's longest flight.
+// the brazier windows (a floor stays solvable by one, ADR-0092), the winch
+// windows and the mark's longest flight.
 func TestPace_TravelBudgetsStretchWithThePace(t *testing.T) {
 	assert.Equal(t, 60/commonconstants.PaceScale, BrazierWindow, "the party's brazier window")
 	assert.Equal(t, 90/commonconstants.PaceScale, BrazierWindowSolo, "the solo brazier window")
+	assert.Equal(t, 10/commonconstants.PaceScale, WinchWindow, "the party's winch window (FS-9TR4A §C R22)")
+	assert.Equal(t, 15/commonconstants.PaceScale, WinchWindowSolo, "the solo winch window")
 	assert.Equal(t, 60/commonconstants.PaceScale, MarkFleeMaxSeconds, "the mark's longest flight")
 }
 

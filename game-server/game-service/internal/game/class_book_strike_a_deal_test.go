@@ -71,7 +71,7 @@ func standStill(s *Session, n int) {
 // cost nothing and its 900 s cooldown runs. The page is offered: on the book.
 // R56, R11, R59; FS-4EC7Z §D R15.
 func TestCastSkill_StrikeADeal_HiresTheCutthroats(t *testing.T) {
-	s, _, _ := cutthroatsRun(t, 8, 1, 0)
+	s, _, _ := cutthroatsRun(t, 9, 1, 0)
 	npc := npcsOf(s)[1]
 	merc, body := mercenaryNear(t, s, npc)
 	assert.Equal(t, false, pageOnWire(t, s, merc, components.PageStrikeADeal)["spent"], "offered: on the book")
@@ -107,7 +107,7 @@ func TestCastSkill_StrikeADeal_RefusedAtTheCastsEndAndToldWhy(t *testing.T) {
 			return s, delverIDs(s)[0]
 		}, RefusalNotWilling},
 		{"hired by another", func(t *testing.T) (*Session, uuid.UUID) {
-			s, ids, _ := cutthroatsRun(t, 9, 1, 0)
+			s, ids, _ := cutthroatsRun(t, 8, 1, 0)
 			require.NoError(t, s.Hire(npcsOf(s)[0].ID, ids[0]))
 			// held still, so following their hirer takes none out of range
 			for _, e := range npcsOf(s) {
@@ -116,7 +116,7 @@ func TestCastSkill_StrikeADeal_RefusedAtTheCastsEndAndToldWhy(t *testing.T) {
 			return s, ids[0]
 		}, RefusalAlreadyHired},
 		{"past the ally cap", func(t *testing.T) (*Session, uuid.UUID) {
-			s, ids, _ := cutthroatsRun(t, 14, 1, 0)
+			s, ids, _ := cutthroatsRun(t, 2, 1, 0)
 			other := CreateEncounterNPCEntity(s.EntityManager, EncounterNPCConfig{Kind: components.EncounterNPCCaptive, Stance: components.StancePeaceful, Health: 100})
 			require.NoError(t, s.makeAllies([]*ecs.Entity{other}, ids[0]))
 			return s, ids[0]
@@ -155,7 +155,7 @@ func TestCastSkill_StrikeADeal_RefusedAtTheCastsEndAndToldWhy(t *testing.T) {
 // a Cutthroat 5 cells off is refused at the cast, nothing started and nothing
 // told. R56, R13-R14; §A R4.
 func TestCastSkill_StrikeADeal_OnlyANearEncounterNPC(t *testing.T) {
-	s, _, _ := cutthroatsRun(t, 7, 1, 0)
+	s, _, _ := cutthroatsRun(t, 2, 1, 0)
 	encounter, _, ok := theEncounter(s)
 	require.True(t, ok)
 	npc := npcsOf(s)[0]

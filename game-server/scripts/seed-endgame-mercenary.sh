@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Endgame test character: a level-20 Mercenary, "Ravek", for dunstan@barrowspire.dev,
-# worn in a full set of Runed gear at item level 20 (no Fabled, so no uniques).
+# worn in a full set of Runed gear at item level 20 (no Fabled, so no uniques), with
+# three Greater Heal Potions, which take no rarity (FS-P9G8R §Change: Potion sizes S12).
 # For trying the deep-endgame Spire (FS-C8VM7, FS-3103M) and the dev endgame run
 # (FS-BDRTJ, Change: Endgame test run). Needs a running local stack's databases and
 # dunstan's member row (scripts/seed-dev.sh makes it).
@@ -48,8 +49,8 @@ echo "character $NAME (mercenary, level $LEVEL): $cid"
 n=$(sql "$ITEMS_DSN" -c "SELECT count(*) FROM item_instances WHERE character_id = '$cid'")
 if [ "$n" != 0 ]; then echo "$NAME already holds $n instances, skipping gear"; else
   sql "$ITEMS_DSN" -v mid="$mid" -v cid="$cid" <<'SQL'
--- (slot key, base template, rolled name, ilvl, weapon attack | armor defense | healing,
---  crit | magic res, required level, affixes)
+-- The Runed gear: (base template, rolled name, weapon attack | armor defense,
+--  crit | magic res, required level, affixes), all at item level 20.
 INSERT INTO item_instances (template_id, owner_member_id, character_id, location, source, status, item_type, name,
   rarity_id, description, attack_power, critical_rate, weapon_type, defense_rating, magic_resistance, armor_slot,
   healing_amount, mana_amount, buff_duration, item_level, affixes, required_level)
@@ -72,11 +73,7 @@ FROM (VALUES
   ('Blackiron Greaves',     'Weathered Blackiron Greaves of the First Dark', 12, 0, 13, '[{"stat":"move_speed","tier":3,"value":7},{"stat":"max_health","tier":3,"value":18},{"stat":"defense","tier":3,"value":6},{"stat":"agility","tier":3,"value":6}]'),
   -- rings carry no base stats
   ('Barrow-gold Band',      'Tarnished Barrow-gold Band of the Hollow Oath', NULL, NULL, 13, '[{"stat":"strength","tier":3,"value":6},{"stat":"agility","tier":3,"value":6},{"stat":"attack_speed","tier":3,"value":7},{"stat":"max_health","tier":3,"value":18}]'),
-  ('Barrow-gold Band',      'Riveted Barrow-gold Band of Barrowspire',    NULL, NULL, 13, '[{"stat":"crit_chance","tier":3,"value":3},{"stat":"flat_damage","tier":3,"value":3},{"stat":"move_speed","tier":3,"value":7},{"stat":"defense","tier":3,"value":6}]'),
-  -- heal 25 -> 34; consumables take no affixes
-  ('Greater Heal Potion',   'Greater Heal Potion',                        34, NULL, 1,  '[]'),
-  ('Greater Heal Potion',   'Greater Heal Potion',                        34, NULL, 1,  '[]'),
-  ('Greater Heal Potion',   'Greater Heal Potion',                        34, NULL, 1,  '[]')
+  ('Barrow-gold Band',      'Riveted Barrow-gold Band of Barrowspire',    NULL, NULL, 13, '[{"stat":"crit_chance","tier":3,"value":3},{"stat":"flat_damage","tier":3,"value":3},{"stat":"move_speed","tier":3,"value":7},{"stat":"defense","tier":3,"value":6}]')
 ) AS v(base, name, a, b, req, affixes)
 JOIN item_templates t ON t.item_name = v.base
 JOIN item_rarities ir ON ir.rarity_code = 'runed'
@@ -84,10 +81,20 @@ LEFT JOIN weapons w ON t.item_type = 'weapon' AND w.id = t.item_id
 LEFT JOIN armors a ON t.item_type = 'armor' AND a.id = t.item_id
 LEFT JOIN consumables c ON t.item_type = 'consumable' AND c.id = t.item_id
 LEFT JOIN rings r ON t.item_type = 'ring' AND r.id = t.item_id;
+
+-- Three Greater Heal Potions: a potion is its size, never a rarity, so Normal,
+-- item level 1, required level 1, healing equal to its percent (30), no affixes.
+INSERT INTO item_instances (template_id, owner_member_id, character_id, location, source, status, item_type, name,
+  rarity_id, description, healing_amount, mana_amount, buff_duration, item_level, affixes, required_level)
+SELECT t.id, :'mid'::uuid, :'cid'::uuid, 'BAG', 'reward', 'AVAILABLE', t.item_type, t.item_name,
+  'f8700000-0000-0000-0000-000000000001'::uuid, c.description, 30, c.mana_amount, c.buff_duration, 1, '[]'::jsonb, 1
+FROM generate_series(1, 3)
+JOIN item_templates t ON t.item_name = 'Greater Heal Potion'
+JOIN consumables c ON t.item_type = 'consumable' AND c.id = t.item_id;
 SQL
   n=$(sql "$ITEMS_DSN" -c "SELECT count(*) FROM item_instances WHERE character_id = '$cid'")
   [ "$n" = 10 ] || die "expected 10 instances, inserted $n (a base item did not match?)"
-  echo "inserted 10 Runed instances"
+  echo "inserted 7 Runed instances and 3 Greater Heal Potions"
 fi
 
 # 3. Wear them: one loadout row per character, every slot filled.

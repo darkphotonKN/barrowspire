@@ -34,6 +34,15 @@ describe("waresLayout: where the wares panel's pieces stand (FS-9JV5K §F R22)",
     expect(purse.y).toBeLessThan(panel.y + panel.height);
   });
 
+  // FS-9JV5K §Change: Pouch and potion sizes at the merchant P14 (I-9JV5K-10)
+  it("should put the pouch-first line under the rows, over the refusal line, inside the panel", () => {
+    const { panel, rows, pouchFirst, line } = waresLayout({ x: 640, y: 360 }, 3);
+    expect(pouchFirst.x).toBe(640);
+    expect(pouchFirst.y).toBeGreaterThan(rows[2].y + rows[2].buy.height);
+    expect(pouchFirst.y).toBeLessThan(line.y);
+    expect(pouchFirst.y).toBeGreaterThan(panel.y);
+  });
+
   it("should give the purse line a band inside the panel, its hover's rect (FS-7TGZ3 R5)", () => {
     const { panel, purse } = waresLayout({ x: 640, y: 360 }, 3);
     expect(purse.width).toBeGreaterThan(0);

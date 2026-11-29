@@ -7,7 +7,8 @@
  * item pending (`mayTake` → `roomForOne`), and holds the item in the bag once the world has sent it.
  *
  * What they read of the world is its data, handed through the bridge (R52): each state tick, the level,
- * a loot sent, the town's stash chest opened, a container opened, filled and closed. What only the
+ * a loot sent, the town's stash chest opened, the Smith's forge opened, a container opened, filled and
+ * closed. What only the
  * world can do is asked (R54): the run's equip and unequip, a take. Their open state is the UI's,
  * reported to the world as each piece changes it (R53), and refused by the menu slot and the world's
  * `blockers().gear` (R55). Their keys moved with them (R56): the UI scene hands each press here,
@@ -43,6 +44,13 @@ export interface GearPiece {
   equipKey(): boolean;
   /** The town's stash chest: opens in stash mode from closed; whether it opened. */
   openStash(): boolean;
+  /**
+   * The town's Smith: opens in forge mode from closed; whether it opened (FS-3R0CV R4). A world with no
+   * forge has none.
+   */
+  openForge?(): boolean;
+  /** Open in forge mode: the town's walk keys are the overlay's while it is (FS-3R0CV R17). */
+  forgeOpen?(): boolean;
   /** A state tick: what the player carries and wears (a field and the run), their own state. */
   seen(carried: CarriedState | undefined, character: CharacterSource | undefined): void;
   setCharacterLevel(level: number | undefined): void;
@@ -262,6 +270,10 @@ export class UiGearSlot {
         // owner, 2026-11-14, 「按倉庫就顯示倉庫的聲音」 (FS-WDM0X S2 as amended; FS-AND39 R6 superseded)
         if (gear.openStash()) this.bridge.play("stash_open");
         return this.report();
+      case "openForge":
+        // no sound of its own: the pick on the Smith's card is the press's one sound (FS-3R0CV R3)
+        gear.openForge?.();
+        return this.report();
       case "close":
         gear.hide();
         return this.report();
@@ -327,6 +339,7 @@ export class UiGearSlot {
     this.bridge.reportUi({
       ...now,
       stash: gear?.stashOpen() ?? false,
+      forge: gear?.forgeOpen?.() ?? false,
       container: this.pieces?.container?.entityId,
     });
   }
@@ -356,6 +369,8 @@ export type HubGearSource = Pick<
   | "hide"
   | "equipKey"
   | "openStash"
+  | "openForge"
+  | "forgeOpen"
   | "updateCharacter"
   | "setCharacterLevel"
   | "release"
@@ -379,7 +394,7 @@ export type EquipmentSource = Pick<
 >;
 
 /**
- * The town's gear as a piece: fed from REST, its stash at the chest; it carries nothing a state tick
+ * The town's gear as a piece: fed from REST, its stash at the chest, its forge at the Smith's; it carries nothing a state tick
  * hands, takes no loot and always has room (no container stands in the town). `stopWatch` lets go of
  * what the piece watches beside it (the gold Takes, FS-7TGZ3 R9).
  */
@@ -393,6 +408,8 @@ export function hubGearPiece(gear: HubGearSource, stopWatch: () => void = () => 
     hide: () => gear.hide(),
     equipKey: () => gear.equipKey(),
     openStash: () => gear.openStash(),
+    openForge: () => gear.openForge(),
+    forgeOpen: () => gear.forgeOpen(),
     seen: (_carried, character) => {
       if (character) gear.updateCharacter(character);
     },

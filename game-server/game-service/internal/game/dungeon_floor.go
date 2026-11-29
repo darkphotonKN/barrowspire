@@ -75,7 +75,8 @@ type dungeonFloor struct {
 	layout levelgen.DungeonLayout
 	// region is each cell's region id, row by row; 0 is rock.
 	region []int
-	// doorway marks a room's cells 4-adjacent to a corridor.
+	// doorway marks a room's cells 4-adjacent to a corridor, and a secret
+	// shortcut's mouths (FS-0CQS4 §E R24).
 	doorway []bool
 	// hidden is what each of the layout's hidden rooms holds, by its place
 	// in layout.Hidden, as the floor drew it (FS-5FZ4J §F R35, R39)
@@ -92,6 +93,10 @@ type dungeonFloor struct {
 	// encounter is the floor's encounter, its room and its NPCs' spots, nil
 	// with none (FS-4EC7Z §A R1-R2)
 	encounter *encounterPlan
+	// challenges are the floor's challenge rooms, each its kind and rooms: one
+	// at most on a Spire floor, one of each kind in the room trial (FS-9TR4A
+	// §A R1-R3, R11)
+	challenges []*challengePlan
 	// contents is what each room holds, by room index, given once the seals,
 	// respites and encounter are planned (FS-KE075 §Change: Room variety R77)
 	contents []roomContent
@@ -105,6 +110,13 @@ func newDungeonFloor(layout levelgen.DungeonLayout) *dungeonFloor {
 	}
 	for _, room := range layout.Rooms {
 		for _, c := range room.Doorways {
+			d.doorway[c.Y*layout.Cols+c.X] = true
+		}
+	}
+	// a secret shortcut's mouths are kept clear as a doorway is, so nothing
+	// laid stops the passage once it opens (FS-0CQS4 §E R24)
+	if sc := layout.Shortcut; sc != nil {
+		for _, c := range sc.Mouths {
 			d.doorway[c.Y*layout.Cols+c.X] = true
 		}
 	}
@@ -133,6 +145,7 @@ func (s *Session) generateDungeonFloor(depth, arriving int) (*dungeonFloor, dung
 	// hidden room (FS-5FZ4J §G R42)
 	draw := s.drawFloor(depth, alive, s.hiddenAltarUses(depth)...)
 	params.HiddenRooms = len(draw.hidden)
+	params.SecretShortcut = draw.shortcut
 
 	for try := range dungeonGenerations {
 		// drawn from the session's spawn source, so a seeded run builds the
@@ -158,6 +171,10 @@ func (s *Session) generateDungeonFloor(depth, arriving int) (*dungeonFloor, dung
 				}
 			}
 		}
+		if draw.shortcut && layout.Shortcut == nil {
+			slog.Debug("Dungeon floor asked for a secret shortcut has no candidate",
+				"sessionID", s.ID, "floor", depth, "seed", seed)
+		}
 		d := newDungeonFloor(layout)
 		d.hidden = draw.hidden
 		fixtures, err := s.placeFixtures(depth, d, draw.seals)
@@ -182,6 +199,9 @@ func (s *Session) generateDungeonFloor(depth, arriving int) (*dungeonFloor, dung
 		if kind, ok := encounterFor(s.spawnRand, depth, s.isTopFloor(depth), s.tuning); ok {
 			s.planEncounter(d, kind)
 		}
+		// the challenge room's after the encounter's, in rooms none of the
+		// above hold (FS-9TR4A §A R3)
+		s.planChallenge(d, depth)
 		// what every other room holds, the claims above made (FS-KE075
 		// §Change: Room variety R77)
 		d.planContents(depth)
@@ -272,9 +292,10 @@ func (s *Session) placeStairs(d *dungeonFloor, seals []components.SealKind) (poi
 // layDungeon lays a dungeon floor out: its shell walls, then the switch and
 // escape door (floors 2+), the stairs, and the gate and seal pieces of a
 // sealed floor where they were found, its secret doors and hidden rooms'
-// contents, its fountain, then its containers, the tome and altars, and its
-// traps. The party
-// and the monsters come after, as on every floor (FS-5FZ4J §H R45).
+// contents, its secret shortcut, its fountain, its challenge room (FS-9TR4A),
+// then its containers, the tome and altars, its traps, its hidden caches and,
+// last, its wall clues. The party and the monsters come after, as on every
+// floor (FS-5FZ4J §H R45, FS-0CQS4 §A R3, §D R22).
 func (s *Session) layDungeon(depth int, d *dungeonFloor, fixtures dungeonFixtures) {
 	// the shell walls belong to no building: a floor map carries them with no
 	// house (FS-KE075 §F R31); a wall's top-left is its position, as WallState's
@@ -301,11 +322,18 @@ func (s *Session) layDungeon(depth int, d *dungeonFloor, fixtures dungeonFixture
 	}
 	s.laySeals(d, fixtures.seals)
 	s.layHiddenRooms(d)
+	// the secret shortcut over its passage, shut (FS-0CQS4 §E R27, §H R45)
+	if sc := d.layout.Shortcut; sc != nil {
+		s.laySecretShortcut(cellsOfShortcut(*sc), d.layout.CellSize)
+	}
 	// the fountain and the merchant, before the containers (FS-5FZ4J §H R45)
 	s.layFountain(d)
 	s.layMerchant(depth, d)
 	// the encounter's NPCs, in a room the containers keep out of (FS-4EC7Z §A R2)
 	s.layEncounter(d)
+	// the challenge room's chest and pieces, in rooms the containers keep out
+	// of (FS-9TR4A §A R3)
+	s.layChallenge(d)
 
 	s.layDungeonContainers(d)
 
@@ -314,8 +342,13 @@ func (s *Session) layDungeon(depth int, d *dungeonFloor, fixtures dungeonFixture
 	s.layTomeAndAltar(depth, d)
 	s.layHallowedAltar(depth, d)
 
-	// the traps, last of the ground (FS-5FZ4J §H R45)
+	// the traps, last of the ground (FS-5FZ4J §H R45), then the hidden
+	// caches in the rooms' walls (FS-0CQS4 §A R3)
 	s.layTraps(depth, d)
+	s.layHiddenCaches(depth, d)
+	// the wall clues last, when every target they point at stands (FS-0CQS4
+	// §D R22)
+	s.layWallClues(depth, d)
 }
 
 /**
@@ -327,25 +360,39 @@ func (s *Session) layDungeon(depth int, d *dungeonFloor, fixtures dungeonFixture
 * another would break R14.
 **/
 func (s *Session) placeFixture(d *dungeonFloor, room int, rw, rh float64) (point, bool) {
+	at, ok := s.fixtureSpot(d, s.spawnRand, room, rw, rh)
+	if ok {
+		s.holdFixture(at, rw, rh)
+	}
+	return at, ok
+}
+
+// fixtureSpot is where placeFixture would stand a fixture of half-size (rw,
+// rh) in room, its draws from rng, holding nothing.
+func (s *Session) fixtureSpot(d *dungeonFloor, rng populationRand, room int, rw, rh float64) (point, bool) {
 	region := d.roomRegion(room)
 	rw, rh = rw+containerPadding, rh+containerPadding
 	need := footing{doorways: offDoorways, free: s.isFree}
-	x, y, ok := d.spot(s.spawnRand, region, rw, rh, need)
+	x, y, ok := d.spot(rng, region, rw, rh, need)
 	if !ok {
 		x, y, ok = d.search(region, rw, rh, need)
 	}
-	if !ok {
-		return point{}, false
-	}
-	s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas, centredArea(x, y, rw, rh))
-	return point{x, y}, true
+	return point{x, y}, ok
+}
+
+// holdFixture holds a fixture of half-size (rw, rh) at at, its padding round
+// it, as placeFixture does.
+func (s *Session) holdFixture(at point, rw, rh float64) {
+	s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas, centredArea(at.x, at.y, rw+containerPadding, rh+containerPadding))
 }
 
 /**
 * layDungeonContainers places the floor's containers (FS-KE075 §B R15, as
-* §Change: Room variety R81 has it): a chest in each treasure room, then one
-* in each room that rolled a chest or sack, a chest or at today's sack share a
-* sack. A room with no free spot is passed over, and logged.
+* §Change: Room variety R81 has it): a chest in the treasure room, then a sack
+* in each room that rolled a container, with no draw against SackShare. A
+* Spire chest stands only in a reward place: the treasure room here, and the
+* better chests laid elsewhere (FS-KX24C §D R16–R18). A room with no free spot
+* is passed over, and logged.
 **/
 func (s *Session) layDungeonContainers(d *dungeonFloor) {
 	for _, room := range d.layout.Roles.Treasure {
@@ -353,7 +400,7 @@ func (s *Session) layDungeonContainers(d *dungeonFloor) {
 	}
 	for room := range d.layout.Rooms {
 		if d.content(room) == contentContainer {
-			s.placeDungeonContainer(d, room, spawnedContainerKind(s.containerKindRand))
+			s.placeDungeonContainer(d, room, components.ContainerKindSack)
 		}
 	}
 }
@@ -370,6 +417,30 @@ func (s *Session) placeDungeonContainer(d *dungeonFloor, room int, kind componen
 	s.AddContainer(x, y, kind)
 	s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas, centredArea(x, y, rw, rh))
 	return true
+}
+
+// wallCells is room's floor cells 4-adjacent to rock, off its doorways, row
+// by row: where something set in a room's wall stands, a hidden cache
+// (FS-0CQS4 §A R2) or a wall clue (§D).
+func (d *dungeonFloor) wallCells(room int) []components.Cell {
+	var cells []components.Cell
+	d.eachRoomCell(room, func(i int) {
+		x, y := i%d.layout.Cols, i/d.layout.Cols
+		if !d.onFloor(room, x, y) || d.doorway[i] {
+			return
+		}
+		if !d.onRock(x+1, y) && !d.onRock(x-1, y) && !d.onRock(x, y+1) && !d.onRock(x, y-1) {
+			return
+		}
+		cells = append(cells, components.Cell{X: x, Y: y})
+	})
+	return cells
+}
+
+// onRock is whether cell (x, y) is rock: region 0, or off the grid.
+func (d *dungeonFloor) onRock(x, y int) bool {
+	l := d.layout
+	return x < 0 || y < 0 || x >= l.Cols || y >= l.Rows || d.region[y*l.Cols+x] == 0
 }
 
 // isFree is whether area overlaps nothing the floor build has placed yet.

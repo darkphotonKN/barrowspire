@@ -56,6 +56,8 @@ message GetAccountResponse {
   int64  held_gold      = 4;  // sum of RESERVED holds
   int64  available_gold = 5;  // gold - held_gold, spendable now
   google.protobuf.Timestamp created_at = 6;
+  int64  diamonds       = 7;  // non-trade balance, credited by escapes only
+  int64  fulgurite      = 8;  // non-trade balance, credited by escapes only
 }
 
 // PlaceHold

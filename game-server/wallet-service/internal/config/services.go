@@ -32,6 +32,9 @@ type Services struct {
 	// ExpireHoldsUC is one pass of the hold sweep, run on a ticker in main
 	// (FS-A3CQH). Reachable by nothing else: it takes no request.
 	ExpireHoldsUC *usecase.ExpireHoldsUC
+	// BankEscapeUC banks an escaped delver's run currency, driven by the
+	// currency.banked consumer in main (FS-T60CR §C R17, ADR-0106).
+	BankEscapeUC *usecase.BankEscapeUC
 }
 
 // tracer names for the repository and query decorators
@@ -78,6 +81,12 @@ func NewServices(ctx context.Context, db *sqlx.DB) *Services {
 		db, usecase.NewAccountWriterWithTracing(concreteAccountRepo, repoTracer), commoninbox.NewRepo(), outboxService,
 	)
 
+	// The escape banking path: the inbox mark and the credit in one transaction,
+	// as the signup path's mark and account are.
+	bankEscapeUC := usecase.NewBankEscapeUC(
+		db, usecase.NewEscapeAccountsWithTracing(concreteAccountRepo, repoTracer), commoninbox.NewRepo(),
+	)
+
 	commitHoldUC := usecase.NewCommitHoldUC(accountRepo)
 	releaseAllHoldsUC := usecase.NewReleaseAllHoldsUC(accountRepo)
 	releaseLosingHoldsUC := usecase.NewReleaseLosingHoldsUC(accountRepo)
@@ -90,6 +99,7 @@ func NewServices(ctx context.Context, db *sqlx.DB) *Services {
 	return &Services{
 		AccHandler:       accHandler,
 		CreateOnSignupUC: createOnSignupUC,
+		BankEscapeUC:     bankEscapeUC,
 		OutboxService:    outboxService,
 		Activities:       activities,
 		ExpireHoldsUC:    expireHoldsUC,

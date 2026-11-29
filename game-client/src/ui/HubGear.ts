@@ -15,6 +15,10 @@
  * character panel closes then. There a
  * hovered bag or stash item moves to the other side as one `moveItemInstance`, pre-checked against
  * both caps and the item's status, under the same one-at-a-time rule and refusal path (R38–42).
+ * From the Smith's card it opens the overlay in forge mode, the forge in the left panel, loaded and
+ * its purse read as the stash chest's open is, the stash not drawn (FS-3R0CV R4–R5). There a bag
+ * item laid on the anvil is pre-checked by the anvil's rule, a refusal saying why in the notice as
+ * a refused move does; a lay is the overlay's alone, and nothing of it is sent (§C R10–R13).
  * An item still in a delve (`IN_RUN`, FS-18Z5F R38), listed on the Bazaar or its sale settling
  * (FS-GTNP8 §D), worn or carried, takes no change: no equip, unequip, swap or move of it is sent,
  * and the notice says why, by the item's standing. Every inventory open, the stash chest's
@@ -35,13 +39,14 @@ import {
   rarityNames,
   type ItemInstance,
 } from "@/items/loadoutItem";
-import { statusStanding, type LockedKind } from "@/items/itemView";
 import { ApiError } from "@/utils/apiError";
 import { BAG_FULL_NOTICE, bagFull } from "./bag";
+import { mayLay } from "./forge";
 import {
   NOT_FREE_NOTICE,
   STASH_FULL_NOTICE,
   freeToMove,
+  lockedNotice,
   stashFull,
   type ItemLocation,
 } from "./stash";
@@ -113,10 +118,15 @@ export type HubGearPanel = HudPanel & {
   isStashOpen(): boolean;
   /** The stash, in stash order; drawn only in stash mode. */
   updateStash(items: ItemState[]): void;
+  /** Opens in forge mode from closed (FS-3R0CV R4); closing ends the mode (R16). */
+  openForge(): void;
+  isForgeOpen(): boolean;
   /** Asked before a stash-mode move is drawn; false leaves the item where it is (FS-VPD8Y R39). */
   mayMove?: (item: ItemState, to: ItemLocation) => boolean;
   /** A stash-mode move the overlay has drawn, to the end of `to` (R38, R41). */
   onMove?: (item: ItemState, to: ItemLocation) => void;
+  /** Asked before a forge-mode lay on the anvil; false leaves the anvil as it was (FS-3R0CV R12). */
+  mayLay?: (item: ItemState) => boolean;
 };
 
 /**
@@ -134,20 +144,6 @@ export const GEAR_BUSY = "Changing your gear...";
 export const GEAR_LOAD_FAILED =
   "Could not fetch your gear. Close and open to try again.";
 export const GEAR_CHANGE_FAILED = "Could not change your gear.";
-/** The words a change of an item still in a delve shows; nothing is sent (FS-18Z5F R38). */
-export const IN_RUN_NOTICE = "That item is still in a delve.";
-/** The words a change of an item listed on the Bazaar shows; nothing is sent (FS-GTNP8 R10). */
-export const LISTED_NOTICE = "Listed on the Bazaar: withdraw it to use it.";
-/** The words a change of an item whose sale is settling shows; nothing is sent (FS-GTNP8 R10). */
-export const SETTLING_NOTICE = "That item's sale is settling.";
-
-/** What a change of a locked item says, by its standing (FS-18Z5F R38, FS-GTNP8 R10). */
-const LOCKED_NOTICE: Readonly<Record<LockedKind, string>> = {
-  inRun: IN_RUN_NOTICE,
-  listed: LISTED_NOTICE,
-  settling: SETTLING_NOTICE,
-};
-
 /** The loadout's field for each overlay slot. */
 const LOADOUT_FIELD: Record<EquipmentSlot, keyof Loadout> = {
   weapon: "weaponId",
@@ -300,6 +296,11 @@ export class HubGear {
       this.bag.push(item);
     };
     panel.mayMove = (item, to) => this.mayMove(item, to);
+    panel.mayLay = (item) => {
+      const verdict = mayLay(item);
+      if (!verdict.ok) this.port.notice(verdict.notice);
+      return verdict.ok;
+    };
     panel.onMove = (item, to) => {
       const sent = this.send(
         () => this.api.moveItemInstance(item.entity_id, to),
@@ -383,6 +384,24 @@ export class HubGear {
     void this.load();
     this.refreshPurse();
     return true;
+  }
+
+  /**
+   * Opens the overlay in forge mode from the Smith's card, loading from REST and reading the purse as
+   * the stash chest's open does (FS-3R0CV R4–R5); whether it opened. An open inventory is left as it
+   * is; an open character panel closes, the forge taking its side.
+   */
+  openForge(): boolean {
+    if (this.panel.isInventoryOpen()) return false;
+    this.panel.openForge();
+    void this.load();
+    this.refreshPurse();
+    return true;
+  }
+
+  /** Whether the overlay is open in forge mode: the town's walk keys are the overlay's while it is (R17). */
+  forgeOpen(): boolean {
+    return this.panel.isForgeOpen();
   }
 
   /** Whether the overlay is open in stash mode: the hub draws its chest open while it is (R32). */
@@ -487,9 +506,9 @@ export class HubGear {
    */
   private free(...items: (ItemState | null | undefined)[]): boolean {
     for (const item of items) {
-      const locked = item && statusStanding(item);
+      const locked = item && lockedNotice(item);
       if (!locked) continue;
-      this.port.notice(LOCKED_NOTICE[locked.kind]);
+      this.port.notice(locked);
       return false;
     }
     return true;

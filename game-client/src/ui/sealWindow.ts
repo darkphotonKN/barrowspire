@@ -14,31 +14,42 @@ import { countdownFraction } from "@/utils/countdown";
 import { COUNTDOWN_BAR_H, countdownBarRect } from "./countdownBar";
 import type { Rect } from "./partyPanelLayout";
 
-/** The window's countdown as the HUD shows it: the whole seconds left, and how full the bar is. */
+/**
+ * A window's countdown as the HUD shows it: the whole seconds left, how full the bar is, and the
+ * panel's line: absent, the Braziers' (`SEAL_WINDOW_LINE`); a winch window names its own
+ * (`winchWindow.ts`, FS-9TR4A §F R42).
+ */
 export interface SealWindowView {
   seconds: number;
   fraction: number;
+  line?: string;
 }
 
 /** The panel's line. */
 export const SEAL_WINDOW_LINE = "The braziers burn.";
 
 /**
- * Each broadcast's seal read into the countdown, or none while no window runs, and whether that
- * differs from the last view seen: the HUD is told only on a change.
+ * The seconds left of a window, each broadcast, read into the countdown, or none while no window
+ * runs, and whether that differs from the last view seen: the HUD is told only on a change. The
+ * length is the first value seen, or a new one when the seconds rise: a window restarted. `line`
+ * is the panel's, carried on every view; none, the Braziers'.
  */
-export class SealWindowClock {
+export class WindowClock {
   private length?: number;
+  private left?: number;
   private shown: SealWindowView | null = null;
 
-  see(seal: SealState | undefined): { view: SealWindowView | null; changed: boolean } {
-    const left = seal?.window_ends_in;
+  constructor(private readonly line?: string) {}
+
+  see(left: number | undefined): { view: SealWindowView | null; changed: boolean } {
     let view: SealWindowView | null = null;
     if (left === undefined) this.length = undefined;
     else {
-      this.length ??= left;
+      if (this.length === undefined || (this.left !== undefined && left > this.left)) this.length = left;
       view = { seconds: Math.max(0, Math.ceil(left)), fraction: countdownFraction(left, this.length) };
+      if (this.line !== undefined) view.line = this.line;
     }
+    this.left = left;
     const changed = view?.seconds !== this.shown?.seconds || view?.fraction !== this.shown?.fraction;
     this.shown = view;
     return { view, changed };
@@ -47,12 +58,30 @@ export class SealWindowClock {
   /** Forget the window: the next one seen starts afresh; one still shown is taken down by the next `see`. */
   reset(): void {
     this.length = undefined;
+    this.left = undefined;
   }
 
   /** Forget the window and what was shown: the HUD went with the scene. */
   forget(): void {
     this.reset();
     this.shown = null;
+  }
+}
+
+/** The Braziers window's clock: each broadcast's seal, its `window_ends_in` the seconds left. */
+export class SealWindowClock {
+  private readonly clock = new WindowClock();
+
+  see(seal: SealState | undefined): { view: SealWindowView | null; changed: boolean } {
+    return this.clock.see(seal?.window_ends_in);
+  }
+
+  reset(): void {
+    this.clock.reset();
+  }
+
+  forget(): void {
+    this.clock.forget();
   }
 }
 

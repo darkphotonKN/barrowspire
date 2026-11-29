@@ -71,3 +71,58 @@ func TestLevitate_AfloatEndingOverAPit_SetsTheDelverDownUnhurt(t *testing.T) {
 	}
 	assert.Equal(t, hc.MaxHealth, hc.CurrentHealth, "unhurt")
 }
+
+// FS-9TR4A §D R29, Edge States "Levitate ends mid-pit": an afloat delver
+// walks from the dais's apron straight over its shut pits towards the
+// island, where a delver on foot stops at the apron; one whose afloat ends
+// over a dais pit is set down, unhurt, on a bank off the pits. I-9TR4A-4.
+func TestLevitate_AnAfloatDelverCrossesTheDaisPits(t *testing.T) {
+	s, ids, f, walk, _ := daisRun(t, 1)
+	delver := delverEntity(t, s, ids[0])
+	c := f.wide / 2
+	walkIn := func(secs float64) components.Cell {
+		standOn(t, s, delver, f.cell(c, 0))
+		from, step := f.cell(c, 0), f.cell(c, 1)
+		vc, _ := delver.GetComponent(ecs.ComponentTypeVelocity)
+		velocity := vc.(*components.VelocityComponent)
+		velocity.VX, velocity.VY = float64(step.X-from.X), float64(step.Y-from.Y)
+		passSeconds(s, secs)
+		velocity.VX, velocity.VY = 0, 0
+		at := transformOf(t, delver)
+		return s.dungeon.cellOf(point{at.X, at.Y})
+	}
+	depth := func(cell components.Cell) int {
+		for v := range f.deep {
+			if f.cell(c, v) == cell {
+				return v
+			}
+		}
+		return -1
+	}
+
+	assert.Equal(t, 0, depth(walkIn(1)), "on foot the pits stop the delver at the apron")
+
+	floatFor(delver, 60)
+	assert.GreaterOrEqual(t, depth(walkIn(2)), 2, "afloat, over the pits")
+	for _, e := range trapsOf(s) {
+		assert.True(t, trapOf(e).Armed, "no spike fired")
+	}
+
+	pit := f.cell(c, 1)
+	standOn(t, s, delver, pit)
+	floatFor(delver, 0.01)
+	hc := healthComponentOf(delver)
+	hc.CurrentHealth = hc.MaxHealth
+	for range 3 {
+		clearMonsters(s)
+		tick(s)
+	}
+	at := transformOf(t, delver)
+	cell := s.dungeon.cellOf(point{at.X, at.Y})
+	assert.Equal(t, s.dungeon.cellCentre(cell), point{at.X, at.Y}, "on a cell's centre")
+	assert.False(t, shutPitCells(s)[cell], "set down off the pits: %v", cell)
+	_, bank := walk[cell]
+	assert.True(t, bank, "on the dais's own ground, the apron or the ledge: %v", cell)
+	assert.True(t, s.navGrid.Walkable(cell.X, cell.Y), "on walkable ground")
+	assert.Equal(t, hc.MaxHealth, hc.CurrentHealth, "unhurt")
+}

@@ -176,3 +176,74 @@ func TestBookSystemCast_PickTheLock_CageGoneEndsWithNothing(t *testing.T) {
 	assert.Empty(t, desk.opened)
 	assert.NotContains(t, bookOfT(t, merc).Cooldowns, components.PagePickTheLock)
 }
+
+// reliquaryDesk is the world's open-reliquary entry point as a test stands it
+// in: it records each reliquary opened and for whom.
+type reliquaryDesk struct {
+	opened  []uuid.UUID
+	openers []uuid.UUID
+}
+
+func (d *reliquaryDesk) OpenReliquary(reliquary, opener uuid.UUID) error {
+	d.opened = append(d.opened, reliquary)
+	d.openers = append(d.openers, opener)
+	return nil
+}
+
+// standChest stands a shut chest at (x, y) in em, locked or not.
+func standChest(em *ecs.EntityManager, x, y float64, locked bool) *ecs.Entity {
+	chest := em.CreateEntity()
+	chest.AddComponent(&components.ContainerComponent{Kind: components.ContainerKindChest, Locked: locked})
+	chest.AddComponent(components.NewOpenableComponent(false))
+	chest.AddComponent(components.NewTransformComponent(x, y))
+	chest.AddComponent(&components.InteractableComponent{})
+	return chest
+}
+
+// FS-9TR4A §B R18: Pick the Lock takes a locked reliquary too. Its cast
+// completes through the world's open-reliquary entry point, for the caster as
+// a member, never the cage's; an unlocked chest is no target at the cast, and
+// one unlocked during the cast is left to the entry point to refuse.
+func TestBookSystemCast_PickTheLock_ALockedReliquaryGoesToItsOwnEntryPoint(t *testing.T) {
+	t.Run("locked", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		cages, reliquaries := &cageDesk{}, &reliquaryDesk{}
+		chest := standChest(em, testCell, 0, true)
+		cast, merc := pickTheLockCast(t, em, chest, cages)
+		cast.Reliquaries = reliquaries
+
+		refused, err := castThrough(t, em, cast)
+
+		require.NoError(t, err)
+		assert.Empty(t, refused)
+		assert.Equal(t, []uuid.UUID{chest.ID}, reliquaries.opened)
+		assert.Equal(t, []uuid.UUID{memberIDOf(merc)}, reliquaries.openers)
+		assert.Empty(t, cages.opened, "no cage")
+	})
+	t.Run("unlocked at the cast", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		reliquaries := &reliquaryDesk{}
+		cast, merc := pickTheLockCast(t, em, standChest(em, testCell, 0, false), &cageDesk{})
+		cast.Reliquaries = reliquaries
+
+		assert.ErrorIs(t, NewBookSystem(em).Cast(cast), ErrBadPageTarget)
+		assert.Nil(t, bookOfT(t, merc).Casting)
+	})
+	t.Run("unlocked during the cast", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		reliquaries := &reliquaryDesk{}
+		chest := standChest(em, testCell, 0, true)
+		cast, _ := pickTheLockCast(t, em, chest, &cageDesk{})
+		cast.Reliquaries = reliquaries
+		books := NewBookSystem(em)
+		require.NoError(t, books.Cast(cast))
+		cc, _ := chest.GetComponent(ecs.ComponentTypeContainer)
+		cc.(*components.ContainerComponent).Locked = false
+
+		for range ticksOf(4) + 1 {
+			books.AdvanceCasts(castTick, em.GetAllEntities(), nil, cast.BookGround, cast.PageEntryPoints)
+		}
+
+		assert.Equal(t, []uuid.UUID{chest.ID}, reliquaries.opened, "the entry point judges it")
+	})
+}

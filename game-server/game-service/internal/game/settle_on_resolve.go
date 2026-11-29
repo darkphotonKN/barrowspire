@@ -24,25 +24,46 @@ func everything(items map[uuid.UUID]*components.ItemComponent) map[uuid.UUID]*co
 	return items
 }
 
+// pouchFate is what a settlement does to the member's run currency: an escape
+// keeps it to be banked, a death loses it. FS-T60CR §A R4–R5.
+type pouchFate bool
+
+const (
+	pouchKept pouchFate = false
+	pouchLost pouchFate = true
+)
+
 // settleEscape settles a member the moment they escape, with everything they
-// hold. FS-GV8WN §A R1–R2.
+// hold, their run currency kept for banking. FS-GV8WN §A R1–R2; FS-T60CR §A R5.
 func (s *Session) settleEscape(playerID uuid.UUID) {
-	s.settle(playerID, everything)
+	s.settle(playerID, everything, pouchKept)
 }
 
 // settleDeath settles a member as a death: on the tick they fall, or when
 // removed while in play, which counts as one. Their unsafe finds are lost
-// (FS-18Z5F §E R23). FS-GV8WN §A R1–R2.
+// (FS-18Z5F §E R23), and their run currency with them (FS-T60CR §A R4).
+// FS-GV8WN §A R1–R2.
 func (s *Session) settleDeath(playerID uuid.UUID) {
-	s.settle(playerID, safeItems)
+	s.settle(playerID, safeItems, pouchLost)
 }
 
 // settle snapshots a member and hands their settlement off. Each member is
 // settled once; anyone already settled, a world that is not a run, or a run
-// already ended settles nobody. FS-GV8WN §A R1–R4.
-func (s *Session) settle(playerID uuid.UUID, held takenOut) {
+// already ended settles nobody. A lost pouch is emptied in the same step, so
+// the state after it shows zeros; a kept one is snapshotted with the
+// settlement, to be banked with it. FS-GV8WN §A R1–R4; FS-T60CR §A R4–R5,
+// §C R13, R15.
+func (s *Session) settle(playerID uuid.UUID, held takenOut, pouch pouchFate) {
 	s.mu.Lock()
 	settlement, record, ok := s.takeSettlementLocked(playerID, held)
+	if ok {
+		switch pouch {
+		case pouchLost:
+			s.loseRunCurrencyLocked(playerID)
+		case pouchKept:
+			settlement.Player.RunCurrency = s.keptRunCurrencyLocked(playerID)
+		}
+	}
 	s.mu.Unlock()
 	if ok {
 		s.handOff(settlement, record)
@@ -88,9 +109,10 @@ func (s *Session) takeSettlementLocked(playerID uuid.UUID, held takenOut) (types
 }
 
 // needsSettlingLocked reports whether a member is seated in this run, still
-// running, and not settled yet. Callers hold the world's lock.
+// running, and not settled yet. A room trial settles nobody (FS-JKGJF §C
+// R16). Callers hold the world's lock.
 func (s *Session) needsSettlingLocked(playerID uuid.UUID) bool {
-	if s.worldType != types.WorldTypeRun || s.closed {
+	if s.worldType != types.WorldTypeRun || s.closed || s.roomTrial {
 		return false
 	}
 	if _, done := s.settled[playerID]; done {

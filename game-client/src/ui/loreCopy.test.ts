@@ -71,6 +71,12 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
     expect(loreForReply({ success: false, message: "the altar has been prayed at", reason: "altar_prayed" })).toBeNull();
   });
 
+  // FS-0CQS4 §G R43 (I-0CQS4-8): a wall clue read says its target's line, never the server's words
+  it("should say a wall clue's line for its `wall_clue` reply", () => {
+    const read = { success: true, message: "a scratch", reason: "wall_clue", target: "hidden_cache", toward: { x: -0.71, y: -0.71 } };
+    expect(loreForReply(read)).toEqual({ text: "A crude mark points north. A loose stone, perhaps.", tone: "lore" });
+  });
+
   it("should keep the server's words, as lore, for a reply with no reason it knows (R17)", () => {
     expect(loreForReply({ success: false, message: "too far away to interact" })).toEqual({
       text: "too far away to interact",
@@ -115,6 +121,10 @@ describe("loreForEvent (FS-XWHZP R16)", () => {
 
   it("should open the way out in hope", () => {
     expect(loreForEvent({ kind: "door_opened" })).toEqual({ text: "The way out stands open.", tone: "hope" });
+  });
+
+  it("should open the fallen top boss's way out in hope (FS-R82P4 §E R21)", () => {
+    expect(loreForEvent({ kind: "way_out_opened" })).toEqual({ text: "It falls. A way out opens where it lay.", tone: "hope" });
   });
 
   it("should walk a player out of the dark by name, and the player themself as you", () => {

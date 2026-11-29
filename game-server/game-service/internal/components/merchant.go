@@ -5,12 +5,15 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 )
 
-// WareKind is what a merchant sells. FS-9JV5K §A R3-R4.
+// WareKind is what a merchant sells. FS-9JV5K §A R3-R4. The two health
+// potion sizes are §Change: Pouch and potion sizes at the merchant P1-P3's;
+// "health_potion", the smallest size's, is retired and no merchant sells it.
 type WareKind string
 
 const (
-	WareHealthPotion WareKind = "health_potion"
-	WareAntidote     WareKind = "antidote"
+	WareGreaterHealthPotion  WareKind = "greater_health_potion"
+	WareSuperiorHealthPotion WareKind = "superior_health_potion"
+	WareAntidote             WareKind = "antidote"
 	// WareRestoringDraught is FS-9JV5K §Change: The Restoring Draught D2's.
 	WareRestoringDraught WareKind = "restoring_draught"
 	WareTomeOfFilth      WareKind = "tome_of_filth"

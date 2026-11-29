@@ -10,24 +10,26 @@ import (
 /**
 * Reveal and the hound's bay (FS-X2CMM §J R49, as reconciled at wave 2 against
 * the Spire's floors). There are no hidden switches: what a page reveals is a
-* secret door or a trap, a tripwire among them.
+* secret door, a trap, a tripwire among them, or a hidden cache (FS-0CQS4 §B
+* R7): every detectable thing it reaches.
 *
-* While a witchlight burns, every secret door and trap with a spot within 3
-* cells of its centre is detected for the party (FS-5FZ4J R30, R38) and marked
-* revealed, so its wire entry says revealed: true; while tracker's eye runs on
-* an archer in play, every one within 10 cells of the archer is. A thing a
-* delver already walked near (detected, not revealed) is revealed too when a
-* page reaches it: revealed is the page's mark, which the client draws apart
-* from a thing only come upon. Nothing un-reveals: a reveal lasts the floor's
-* life, as a detection does.
+* While a witchlight burns, every secret door, trap and hidden cache with a
+* spot within 3 cells of its centre is detected for the party (FS-5FZ4J R30,
+* R38, FS-0CQS4 §B R7) and marked revealed, so its wire entry says revealed:
+* true; while tracker's eye runs on an archer in play, every one within 10
+* cells of the archer is. A thing a delver already walked near (detected, not
+* revealed) is revealed too when a page reaches it: revealed is the page's
+* mark, which the client draws apart from a thing only come upon. Nothing
+* un-reveals: a reveal lasts the floor's life, as a detection does.
 *
 * A standing hound bays at the nearest thing it bays at within 6 cells of it
-* (bayCalls): a shut secret door, detected or not, and a seal piece or tripwire
-* whose ambush has not woken. A bay shows on the hound's wire entry toward that
-* thing for houndBayShow, and the hound bays again every houndBayEvery while
-* one is near. It reveals nothing, but it does point at an undetected door or
-* tripwire: that hint is what baying is for. Nothing concealed (in a shut
-* hidden room) is bayed at, so the bay never names a hidden room's contents.
+* (bayCalls): a shut secret door or an unopened hidden cache, detected or not
+* (FS-0CQS4 §B R8), and a seal piece or tripwire whose ambush has not woken.
+* A bay shows on the hound's wire entry toward that thing for houndBayShow,
+* and the hound bays again every houndBayEvery while one is near. It reveals
+* nothing, but it does point at an undetected door, tripwire or hidden cache:
+* that hint is what baying is for. Nothing concealed (in a shut hidden room)
+* is bayed at, so the bay never names a hidden room's contents.
 *
 * It runs on the tick beside the Spire's DetectionSystem, so a reveal and a
 * bay are on that tick's wire.
@@ -138,7 +140,7 @@ func trackersEye(e *ecs.Entity) bool {
 type bayCall func(e *ecs.Entity) ([]components.Spot, bool)
 
 // bayCalls is everything a hound bays at.
-var bayCalls = []bayCall{shutSecretDoor, waitingAmbush}
+var bayCalls = []bayCall{shutSecretDoor, waitingAmbush, unopenedHiddenCache}
 
 // shutSecretDoor bays at a secret door while it is shut, detected or not, at
 // its cells.
@@ -157,11 +159,16 @@ func shutSecretDoor(e *ecs.Entity) ([]components.Spot, bool) {
 	return dc.(*components.DetectableComponent).Spots, true
 }
 
-// waitingAmbush bays at a seal piece or a tripwire whose ambush has not woken,
-// where it stands.
+// waitingAmbush bays at a seal piece, a tripwire or a locked reliquary whose
+// ambush has not woken, where it stands. A reliquary its key or Pick the Lock
+// opened never wakes its ambush, and is bayed at no more once it is unlocked
+// (FS-9TR4A §B R17-R18).
 func waitingAmbush(e *ecs.Entity) ([]components.Spot, bool) {
 	ac, ok := e.GetComponent(ecs.ComponentTypeAmbush)
 	if !ok || ac.(*components.AmbushComponent).Woken {
+		return nil, false
+	}
+	if e.HasComponent(ecs.ComponentTypeContainer) && !locked(e) {
 		return nil, false
 	}
 	at, ok := bodyCentre(e)
@@ -169,6 +176,23 @@ func waitingAmbush(e *ecs.Entity) ([]components.Spot, bool) {
 		return nil, false
 	}
 	return []components.Spot{{X: at.X, Y: at.Y}}, true
+}
+
+// unopenedHiddenCache bays at a hidden cache while it is shut, detected or
+// not, at its spot (FS-0CQS4 §B R8).
+func unopenedHiddenCache(e *ecs.Entity) ([]components.Spot, bool) {
+	cc, ok := e.GetComponent(ecs.ComponentTypeContainer)
+	if !ok || cc.(*components.ContainerComponent).Kind != components.ContainerKindHiddenCache {
+		return nil, false
+	}
+	if oc, ok := e.GetComponent(ecs.ComponentTypeOpenable); ok && oc.(*components.OpenableComponent).IsOpen {
+		return nil, false
+	}
+	dc, ok := e.GetComponent(ecs.ComponentTypeDetectable)
+	if !ok {
+		return nil, false
+	}
+	return dc.(*components.DetectableComponent).Spots, true
 }
 
 // baysAt is the spot the hound at at bays toward: the nearest spot of what it

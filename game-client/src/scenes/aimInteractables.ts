@@ -2,8 +2,8 @@
  * The run's interactables as an armed interactable page sees them (FS-X2CMM §H R41): each one an
  * interactable page may name, with what it is, where it stands (world px) and the entity id its cast
  * sends. Which of them a page takes is the page's own, in data (`PAGE_COPY[page].targets`): Far Hand's
- * levers, chests, doors and traps (§J R50), Heave's stone blocks (R52), Pick the Lock's shut cage (R55),
- * Strike a Deal's willing Cutthroats (R56). A later page adds its own kind here once, and names it in its
+ * levers, chests, doors and traps (§J R50), Heave's stone blocks (R52) and a shut or windowed portcullis (FS-9TR4A §C R24), Pick the Lock's shut cage (R55)
+ * and locked reliquary (FS-9TR4A §F R39), Strike a Deal's willing Cutthroats (R56). A later page adds its own kind here once, and names it in its
  * targets; the run scene never asks which page is armed.
  *
  * Pure and Phaser-free, as the aim it feeds (`pageAim.ts`). What a kind leaves out mirrors the server's
@@ -12,13 +12,14 @@
  */
 
 import type { AimTargetKind } from "@/data/classBooks";
-import { placedKind, type ClientGameState } from "@/types/gameState";
+import type { Point } from "@/render/iso";
+import { placedKind, type CellState, type ClientGameState } from "@/types/gameState";
 import type { AimBody } from "./pageAim";
 
 /** The parts of a state the interactables are named from. */
 export type AimInteractableState = Pick<
   ClientGameState,
-  "containers" | "doors" | "seal_pieces" | "traps" | "cages" | "encounter_npcs"
+  "containers" | "doors" | "seal_pieces" | "traps" | "cages" | "encounter_npcs" | "barriers"
 >;
 
 /** A seal piece's kind as an aim target: levers still up, and the stone blocks. */
@@ -35,11 +36,13 @@ export function aimInteractables(state: AimInteractableState, cell: number): Aim
     const kind = PIECE_TARGETS[piece.kind]?.(piece.active) ?? null;
     if (kind) named.push({ id: piece.entity_id, at: { x: piece.position.x, y: piece.position.y }, kind });
   }
-  // read through placedKind: a kind this client does not know is a chest, and aimable as one
+  // read through placedKind: a kind this client does not know is a chest, and aimable as one; a locked
+  // reliquary is a locked chest and never a chest, so Far Hand never names it (FS-9TR4A §F R39); a
+  // hidden cache is worked as a sack is (FS-0CQS4 §G R40)
   for (const c of state.containers ?? []) {
     const kind = placedKind(c);
-    if (!c.is_open && (kind === "chest" || kind === "sack")) {
-      named.push({ id: c.entity_id, at: { x: c.position.x, y: c.position.y }, kind: "chest" });
+    if (!c.is_open && kind !== "drop_pile") {
+      named.push({ id: c.entity_id, at: { x: c.position.x, y: c.position.y }, kind: c.locked === true ? "locked_chest" : "chest" });
     }
   }
   // a door is stored by its top-left corner: it is aimed at, and its range judged to, its doorway's middle
@@ -49,6 +52,14 @@ export function aimInteractables(state: AimInteractableState, cell: number): Aim
   // every trap sent is detected; one waiting to re-arm cannot be sprung
   for (const t of state.traps ?? []) {
     if (t.armed) named.push({ id: t.entity_id, at: { x: (t.cell.x + 0.5) * cell, y: (t.cell.y + 0.5) * cell }, kind: "trap" });
+  }
+  // a portcullis is heaved shut, or open on its winch window (`closes_in` set), to lift it for good (FS-9TR4A
+  // §C R24); open with no window it is spent. It is aimed at, its range judged to, its cells' middle
+  // (`TargetMiddle`). Never the gate, a secret door or a pit
+  for (const b of state.barriers ?? []) {
+    if (b.kind === "portcullis" && (!b.open || b.closes_in !== undefined) && b.cells.length > 0) {
+      named.push({ id: b.entity_id, at: cellsMiddle(b.cells, cell), kind: "portcullis" });
+    }
   }
   // a cage is picked shut; an open one has no lock left
   for (const c of state.cages ?? []) {
@@ -62,6 +73,13 @@ export function aimInteractables(state: AimInteractableState, cell: number): Aim
     }
   }
   return named;
+}
+
+/** World px at the middle of the cells' bounding rect. */
+function cellsMiddle(cells: readonly CellState[], cell: number): Point {
+  const xs = cells.map((c) => c.x);
+  const ys = cells.map((c) => c.y);
+  return { x: ((Math.min(...xs) + Math.max(...xs) + 1) / 2) * cell, y: ((Math.min(...ys) + Math.max(...ys) + 1) / 2) * cell };
 }
 
 /**

@@ -26,6 +26,7 @@ import {
   ProjectileState,
   type BookTimedState,
   type RollState,
+  type CurrencyPlunder,
 } from "@/types/gameState";
 import { ArrivalCard, cardLeaves } from "@/ui/arrivalCard";
 import { lootMessage } from "@/ui/ContainerView";
@@ -42,11 +43,14 @@ import { tremble, type LoreLine } from "@/ui/loreLine";
 import { burnHeard, loreForEvent, loreForFall, loreForReply, newlyEscaped, turnedOn } from "@/ui/loreCopy";
 import { SealReplies, SealWatch } from "@/ui/sealLines";
 import { EncounterWatch, encounterLineText, encounterReplyNotice } from "@/ui/encounterLines";
+import { GEM_FIND, currencyLine, type Gem } from "@/ui/currencyLines";
+import { ChallengeWatch } from "@/ui/challengeLines";
 import { ContractWatch, contractLine } from "@/ui/contractLines";
 import { StatusWatch } from "@/ui/statusLines";
 import { statusMarks } from "@/ui/statusMarks";
 import { rollPipView } from "@/ui/rollPipView";
 import { SealWindowClock } from "@/ui/sealWindow";
+import { WinchWindowClock } from "@/ui/winchWindow";
 import {
   nextWatched,
   resolved,
@@ -162,6 +166,8 @@ import { PAGE_ROUNDEL_SIZE, PageRoundel } from "@/ui/pageRoundel";
 import { PAGE_ICONS, type PageId } from "@/ui/pageIcons";
 import type { AimBody, AimScene } from "./pageAim";
 import { AimCandidates } from "./aimInteractables";
+import { RevealKey } from "./revealKey";
+import { inView, revealTargets, type RevealTarget, type RevealView } from "./revealTargets";
 import type { ArtLibrary } from "@/render/art/library";
 import { CharacterAnimator } from "@/render/art/character";
 import { FOG_FLOOR_AMBIENT, HALO_DEPTH, LightMap, type LightSource } from "@/render/lighting";
@@ -258,8 +264,11 @@ import {
   type WorldThemeLook,
 } from "@/render/world";
 import { CHEST, chestFrame, paintChest } from "@/render/world/chest";
+import { chestTint } from "@/render/world/challengeLooks";
 import { SummoningSet, type SummoningLook, type SummoningTarget } from "@/render/world/altar";
 import { RespiteSet } from "@/render/world/respites";
+import { WayOutSet, wayOutLight, type WayOutLook } from "@/render/world/wayOut";
+import { RevealOutlines, type RevealShape, type RevealSprite } from "@/render/world/revealLook";
 import { MerchantSet, merchantLantern, type MerchantLook } from "@/render/world/merchant";
 import { EncounterSet } from "@/render/world/encounters";
 import { EncounterBodies } from "@/render/world/encounterBodies";
@@ -279,6 +288,7 @@ import { Fog, wallLayout } from "@/render/world/fog";
 import { dressingStandsBy, planRoomDressing, type DressingPiece } from "@/render/world/runDressing";
 import { GROUND_MARGIN } from "@/render/world/scene";
 import { SACK, paintSack, sackFrame } from "@/render/world/sack";
+import { hiddenCacheLook } from "@/render/world/hiddenCache";
 import { thicknessPx, type WallHeight } from "@/render/world/walls";
 import {
   afterFrameSetUp,
@@ -881,6 +891,33 @@ export class BarrowspireScene extends Phaser.Scene {
    */
   private respites = new RespiteSet<Phaser.GameObjects.Sprite>(this.sealStage);
   /**
+   * The top floor's way out once its boss has fallen, from state (FS-R82P4 §E R18): the escape
+   * door's open frame under its pale tint, stood and occluded as the escape door is; E reaches it last.
+   */
+  private wayOut = new WayOutSet<Phaser.GameObjects.Sprite>({
+    add: (look, at) => this.addWayOut(look, at),
+    stand: (sprite, at) => {
+      standAt(sprite, at);
+      this.lightWayOut(at);
+    },
+  });
+  /** The pool the way out stands in while it stands (FS-R82P4 §E R18), a fixed light of kind `way_out`. */
+  private wayOutPool?: LightSource;
+  /**
+   * Left Alt held (FS-0CQS4 §F R31, R37): whether the outlines show. Bound with the run's keys, let go of
+   * on a blur, the menu, chat, a floor change and a stop.
+   */
+  private readonly revealKey = new RevealKey();
+  /**
+   * The reveal key's outlines (FS-0CQS4 §F R35): drawn each frame it is held, once the camera is set up
+   * for the frame (`stopReveal`), round what this frame draws for each interactable in view.
+   */
+  private readonly reveal = new RevealOutlines({
+    image: () => this.add.image(0, 0, "__DEFAULT"),
+    strokes: () => this.add.graphics(),
+  });
+  private stopReveal?: () => void;
+  /**
    * The floor's wandering merchant, from state (FS-9JV5K §F R21): his own sheet on the on-demand
    * `merchant` group, his stand-in until it lands, with his nameplate and lantern light, which go
    * with his body ({@link merchantParts}).
@@ -934,6 +971,8 @@ export class BarrowspireScene extends Phaser.Scene {
   });
   /** The encounters' events against the previous broadcast, a first one the baseline (FS-4EC7Z §G R31, R33). */
   private encounterWatch = new EncounterWatch();
+  /** The challenge rooms' events against the previous broadcast, a first one the baseline (FS-9TR4A §F R41). */
+  private challengeWatch = new ChallengeWatch();
   /** The player's contract's end against the previous broadcast, a first one the baseline (FS-4EC7Z §G R34). */
   private contractWatch = new ContractWatch();
   /** The contract's heading line last handed to the UI scene: a state that changes nothing hands nothing. */
@@ -962,6 +1001,8 @@ export class BarrowspireScene extends Phaser.Scene {
   private sealWatch = new SealWatch();
   /** The Braziers window's countdown, and whether the HUD needs telling (R53). */
   private sealWindow = new SealWindowClock();
+  /** A challenge vault's winch window, on the same countdown (FS-9TR4A §F R42). */
+  private winchWindow = new WinchWindowClock();
   /** The seal's reply lines, the shrine's turning with each read this run (R53). */
   private sealReplies = new SealReplies();
 
@@ -1249,6 +1290,8 @@ export class BarrowspireScene extends Phaser.Scene {
    */
   private previousEscapeDoorOpened?: boolean;
   private previousSwitchActivated?: boolean;
+  /** Whether the previous broadcast of this floor sent `way_out`; none before its first (FS-R82P4 §E R21). */
+  private previousWayOut?: boolean;
   /** This floor's altar on the previous broadcast: what the burn is heard against (FS-3103M R26). */
   private previousAltar?: { burned: boolean };
   /** The players whose escape has been said this run; none before the first broadcast (R23, R24). */
@@ -1333,6 +1376,7 @@ export class BarrowspireScene extends Phaser.Scene {
     socketManager.off("leave_run");
     socketManager.off("buy");
     socketManager.off("use_item");
+    socketManager.off("currency_plunder");
     socketManager.offError("leave_run");
     socketManager.offError("forfeit_run");
 
@@ -1383,6 +1427,7 @@ export class BarrowspireScene extends Phaser.Scene {
     this.summoning.forget();
     this.seal.forget();
     this.respites.forget();
+    this.wayOut.forget();
     this.merchant.forget();
     this.merchantParts.clear();
     this.encounters.forget();
@@ -1470,6 +1515,13 @@ export class BarrowspireScene extends Phaser.Scene {
     this.stopCastBar?.();
     this.stopCastBar = undefined;
     this.castBar.clear();
+    // the reveal key lets go with the run, its outlines down with the scene's objects (FS-0CQS4 R37)
+    this.stopReveal?.();
+    this.stopReveal = undefined;
+    this.revealKey.clear();
+    this.reveal.forget();
+    this.game?.events.off(Phaser.Core.Events.BLUR, this.letGoReveal, this);
+    this.game?.events.off(Phaser.Core.Events.HIDDEN, this.letGoReveal, this);
     // a hold dies with its run: nothing is sent, nothing queued for later (FS-JTNPR req 15); the
     // combat's reset below drops the hold and the lockout
     this.game?.events.off(Phaser.Core.Events.BLUR, this.cancelAim, this);
@@ -1500,12 +1552,15 @@ export class BarrowspireScene extends Phaser.Scene {
     this.sessionID = undefined;
     this.previousEscapeDoorOpened = undefined;
     this.previousSwitchActivated = undefined;
+    this.previousWayOut = undefined;
     this.previousAltar = undefined;
     this.escapedPlayers = undefined;
     this.sealWatch.reset();
     this.statusWatch.reset();
     this.sealWindow.forget();
+    this.winchWindow.forget();
     this.encounterWatch.reset();
+    this.challengeWatch.reset();
     this.contractWatch.reset();
   }
 
@@ -2810,7 +2865,7 @@ export class BarrowspireScene extends Phaser.Scene {
             ? this.add
                 .sprite(0, 0, DROP_PILE.texture)
                 .setOrigin(DROP_PILE.origin.x, DROP_PILE.origin.y)
-            : this.add.sprite(0, 0, (kind === "sack" ? SACK : CHEST).placeholder.closed);
+            : this.add.sprite(0, 0, (kind === "chest" ? CHEST : SACK).placeholder.closed);
         chest = { sprite, entityId: container.entity_id, pos, pile: kind === "drop_pile" };
         this.chests.set(container.entity_id, chest);
         // one coming back into the snapshot is drawn as it now is, open or shut, in the pool it
@@ -2825,7 +2880,7 @@ export class BarrowspireScene extends Phaser.Scene {
         chest.pos = pos;
       }
       // 更新寶箱狀態
-      if (kind !== "drop_pile") this.showContainerFrame(chest.sprite, kind, container.is_open);
+      if (kind !== "drop_pile") this.showContainerFrame(chest.sprite, kind, container);
       standAt(chest.sprite, pos);
 
       // 如果是打開的寶箱，更新跳窗內容
@@ -2859,8 +2914,9 @@ export class BarrowspireScene extends Phaser.Scene {
    * The open bar follows the state (FS-MQYEX R22, R23, R25): up while the player's own
    * `timed_open` names a target drawn here, gone with no notice on a state that carries none,
    * whether the target gave or the timed interact was cancelled. A container's open stands over a
-   * shut container; a search over a detected shut secret door's cracks, labelled "Searching…", and
-   * a prayer likewise "Praying…" (FS-5FZ4J §I R49, §J R54). Only `current_player` is read, never
+   * shut container, as a locked reliquary's force does, labelled "Forcing…" (FS-9TR4A §F R41); a
+   * search over a detected shut secret door's cracks, labelled "Searching…", and a prayer likewise
+   * "Praying…" (FS-5FZ4J §I R49, §J R54). Only `current_player` is read, never
    * another player's entry, and nothing is drawn while spectating.
    */
   private showTimedOpen(state: ClientGameState): void {
@@ -2906,7 +2962,8 @@ export class BarrowspireScene extends Phaser.Scene {
       case "pray":
         return this.respites.drawnFor(open.entity_id);
       default: {
-        // a container's open, from a server before FS-5FZ4J with no kind, or a kind this client does not know
+        // a container's open or a locked reliquary's force (FS-9TR4A §E R35), from a server before
+        // FS-5FZ4J with no kind, or a kind this client does not know
         const chest = this.chests.get(open.entity_id)?.sprite;
         return chest && state?.containers?.some((c) => c.entity_id === open.entity_id && !c.is_open) ? [chest] : [];
       }
@@ -2998,19 +3055,32 @@ export class BarrowspireScene extends Phaser.Scene {
     });
   }
 
-  /** A chest's or sack's baked frame for its server state, or its placeholder texture. */
+  /**
+   * A chest's or sack's baked frame for its server state, or its placeholder texture; a locked
+   * reliquary's under its tint, plain once it unlocks (FS-9TR4A §F R38); a hidden cache's, the
+   * sack's under its own look (FS-0CQS4 §G R39).
+   */
   private showContainerFrame(
     sprite: Phaser.GameObjects.Sprite,
     kind: Exclude<ContainerKind, "drop_pile">,
-    isOpen: boolean,
+    container: Pick<ContainerState, "is_open" | "locked">,
   ): void {
+    if (kind === "hidden_cache") {
+      const look = hiddenCacheLook(container.is_open);
+      showState(sprite, this.art, look.sheet, look.frame, look.placeholder);
+      sprite.setTint(look.tint).setScale(look.scale);
+      return;
+    }
     if (kind === "sack") {
-      const frame = sackFrame(isOpen);
+      const frame = sackFrame(container.is_open);
       showState(sprite, this.art, SACK.sheet, frame, SACK.placeholder[frame]);
       return;
     }
-    const frame = chestFrame(isOpen);
+    const frame = chestFrame(container.is_open);
     showState(sprite, this.art, CHEST.sheet, frame, CHEST.placeholder[frame]);
+    const tint = chestTint(container);
+    if (tint === undefined) sprite.clearTint();
+    else sprite.setTint(tint);
   }
 
   private updateWalls(walls: WallState[]): void {
@@ -3444,7 +3514,7 @@ export class BarrowspireScene extends Phaser.Scene {
     return best?.act ?? null;
   }
 
-  /** The nearest chest or sack within the interact distance of the player, and how far it stands. */
+  /** The nearest container (a chest, a sack, a hidden cache, a pile) within the interact distance of the player, and how far it stands. */
   private getNearbyChest(): { entityId: string; distance: number } | null {
     const me = this.playerPos;
     if (!this.player || !me) return null;
@@ -3606,6 +3676,9 @@ export class BarrowspireScene extends Phaser.Scene {
     // the cast bar stands on the feet the frame draws (FS-X2CMM R43)
     this.stopCastBar?.();
     this.stopCastBar = afterFrameSetUp(this.cameras.main, (scroll) => this.drawCastBar(scroll));
+    // the reveal key's outlines, round what this frame draws (FS-0CQS4 R35, R36)
+    this.stopReveal?.();
+    this.stopReveal = afterFrameSetUp(this.cameras.main, () => this.drawReveal());
     // Connect via SocketManager
     this.connectToServer();
     this.mountGameplaySounds();
@@ -3720,6 +3793,8 @@ export class BarrowspireScene extends Phaser.Scene {
         if (!ui.book || (ui.menuOpen && !was.menuOpen) || gearOpened(ui, was)) this.combat.disarm();
         // the menu opens over no window: the wares panel shuts, silently (FS-3EBCA R17)
         if (ui.menuOpen && !was.menuOpen) this.closeWares();
+        // the reveal key lets go as the menu opens or chat takes the keyboard (FS-0CQS4 R37)
+        if ((ui.menuOpen && !was.menuOpen) || (ui.typing && !was.typing)) this.letGoReveal();
       },
       answer: answering({
         // the gear overlay's wear and take off, sent as the run has always sent them (§ Change: Phase 3, R54)
@@ -3888,7 +3963,14 @@ export class BarrowspireScene extends Phaser.Scene {
       }
       // the nearest in reach of a seal piece to work or the shut gate (refused or opened with the
       // key), the hallowed altar to Pray at (never the fountain), and a chest (FS-5FZ4J §J R52)
-      this.nearestReach()?.();
+      const reach = this.nearestReach();
+      if (reach) {
+        reach();
+        return;
+      }
+      // the way out, last: the one irreversible E in a run never takes one meant for loot (FS-R82P4 §E R19)
+      const wayOut = this.player && this.playerPos ? this.wayOut.nearby(this.playerPos) : null;
+      if (wayOut) socketManager.sendMessage(ActionType.Interact, { entity_id: wayOut });
     });
 
     // I, B, C, F and Q are the UI scene's, with the gear overlay and the satchel they open, take from
@@ -3920,6 +4002,12 @@ export class BarrowspireScene extends Phaser.Scene {
       release: () => this.releaseTreeAbility(),
       cancel: () => this.cancelAim(),
     });
+
+    // Left Alt held outlines what can be used (FS-0CQS4 §F R31): events, never an added key; a press while
+    // the menu holds the keys or chat types shows nothing. It changes nothing else about input (R36)
+    this.revealKey.bind(this.input.keyboard, () => !this.menuOpen && !this.ui.ui.typing);
+    this.game?.events.on(Phaser.Core.Events.BLUR, this.letGoReveal, this);
+    this.game?.events.on(Phaser.Core.Events.HIDDEN, this.letGoReveal, this);
 
     this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
       const at = viewport.toLogical(pointer);
@@ -4137,6 +4225,90 @@ export class BarrowspireScene extends Phaser.Scene {
     };
   }
 
+  /** Lets go of the reveal key (FS-0CQS4 R37): its outlines go now, and come back only on a fresh press. */
+  private letGoReveal(): void {
+    this.revealKey.clear();
+    this.reveal.hide();
+  }
+
+  /**
+   * The reveal key's outlines this frame (FS-0CQS4 §F R33–R36): while Left Alt is held, round what the
+   * scene draws for every interactable of the latest state in view, else none. Presentation only: it
+   * sends nothing, and works on what the scene draws whether the player is in play, dead or watching.
+   */
+  private drawReveal(): void {
+    const state = this.lastGameState;
+    if (!this.revealKey.held || !state) {
+      this.reveal.hide();
+      return;
+    }
+    const cell = this.dungeon?.grid.cell ?? DEFAULT_CELL;
+    const shown = inView(revealTargets(state, cell), this.revealView(), cell);
+    this.reveal.show(shown.map((t) => this.revealShape(t, cell)));
+  }
+
+  /**
+   * In view (FS-0CQS4 R34): on the camera and, on a floor whose map carries regions, in a region the
+   * exploration holds visible (`inView` reads a barrier's off the cells round it); on a floor of
+   * buildings, on the camera.
+   */
+  private revealView(): RevealView {
+    const view = viewRect(this.cameras.main);
+    const onCamera = (at: Point) => {
+      const p = worldToScreen(at.x, at.y);
+      return p.x >= view.x && p.x <= view.x + view.width && p.y >= view.y && p.y <= view.y + view.height;
+    };
+    const dungeon = this.dungeon;
+    if (!dungeon?.fog) return { onCamera };
+    const { grid, seen } = dungeon;
+    return { onCamera, regions: { grid, visible: (region) => seen.state(region) === "visible" } };
+  }
+
+  /** What one revealed target is outlined round (R35): the sprites drawn for it, a barrier's cells, else a ring. */
+  private revealShape(target: RevealTarget, cell: number): RevealShape {
+    if (target.cells) return { cells: target.cells, cell };
+    const sprites = this.revealSprites(target);
+    return sprites.length > 0 ? { sprites: sprites as unknown as RevealSprite[] } : { ring: target.at };
+  }
+
+  /** The sprites this scene drew for `target`, by its kind and id; none for one drawn without a sprite (a draught). */
+  private revealSprites(target: RevealTarget): Phaser.GameObjects.Sprite[] {
+    const one = (sprite: Phaser.GameObjects.Sprite | undefined) => (sprite ? [sprite] : []);
+    const { id } = target;
+    switch (target.kind) {
+      case "container":
+        return one(this.chests.get(id)?.sprite);
+      case "door":
+        return one(this.serverDoors.get(id)?.sprite);
+      case "switch":
+        return one(this.switches.get(id)?.sprite);
+      case "escape_door":
+        return one(this.escapeDoors.get(id)?.sprite);
+      case "stairs":
+        return this.stairs.drawnFor(id);
+      case "seal_piece":
+        return this.seal.drawnFor(id);
+      case "tome":
+      case "altar":
+        return this.summoning.drawnFor(id);
+      case "hallowed_altar":
+        return this.respites.drawnFor(id);
+      case "merchant":
+        return this.merchant.current()?.entity_id === id ? this.merchant.placed().map((p) => p.sprite) : [];
+      case "encounter_npc":
+        return one(this.encounters.drawn(id)?.body);
+      case "cage":
+      case "cage_key":
+        return this.cages.drawnFor(id);
+      case "way_out":
+        return this.lastGameState?.way_out?.entity_id === id ? this.wayOut.placed().map((p) => p.sprite) : [];
+      // a barrier is outlined round its cells; a draught's flask is drawn, not a sprite
+      case "barrier":
+      case "draught":
+        return [];
+    }
+  }
+
   /**
    * The cast bar this frame (FS-X2CMM R43), once the main camera is set up for it: under the player's drawn
    * feet, in logical px (the camera is zoomed by the render scale from origin 0, so a world point stands at
@@ -4242,6 +4414,16 @@ export class BarrowspireScene extends Phaser.Scene {
     socketManager.on("buy", (reply: BuyReply) => this.waresAnswered(reply));
     socketManager.on("use_item", (reply: UseItemReply) => this.itemUsed(reply));
 
+    // a currency take, one to each sharer on the floor (FS-T60CR §F R27, R28): its notice in the
+    // client's words, a gem's with its icon's glint and its own find; gold plays nothing new, and a
+    // share of no gold and no gem says nothing
+    socketManager.on("currency_plunder", (take: CurrencyPlunder) => {
+      const notice = currencyLine(take);
+      if (!notice) return;
+      this.showNotification(notice.text, NOTICE_BACKING.done, notice.gem);
+      if (notice.gem) this.gameplaySounds?.play(GEM_FIND[notice.gem].effect);
+    });
+
     // end_game: the run is over. No card (FS-GV8WN R24); interaction locks
     const endGame = () => this.endRun();
     socketManager.on("end_game", endGame);
@@ -4301,8 +4483,8 @@ export class BarrowspireScene extends Phaser.Scene {
     if (climb) this.leaveFloor();
     // the floor's variant art: its pool's fetched, the last floor's evicted once its monsters are gone
     this.seePoolArt(state);
-    // the floor's band and seed, from its first broadcast: a reconnect builds it directly
-    this.floorLook ??= floorLook(this.worldLook, state.floor);
+    // the floor's band, seed and colour, from its first broadcast: a reconnect builds it directly
+    if (!this.floorLook) this.resolveFloorLook(state.floor);
     // the floor is built from its map alone; without one its entities apply and it waits, asking
     // after a second (FS-KE075 §H.41, §H.43)
     const floorMap = held?.floor === state.floor ? held : undefined;
@@ -4404,6 +4586,8 @@ export class BarrowspireScene extends Phaser.Scene {
 
     // Update escape doors from server
     this.updateEscapeDoors(state.escape_doors || []);
+    // the way out at the fallen top boss while the broadcast sends it, gone once it does not (FS-R82P4 §E R18, R23)
+    this.wayOut.sync(state);
 
     // Update switches from server
     this.updateSwitches(state.switches || []);
@@ -4445,6 +4629,7 @@ export class BarrowspireScene extends Phaser.Scene {
 
     // 檢測狀態變化並顯示通知（避免重複）
     this.checkEscapeDoorStateChanges(state);
+    this.checkWayOutOpened(state);
     this.checkPlayerEscapedState(state);
     this.checkBurnHeard(state);
 
@@ -4646,11 +4831,15 @@ export class BarrowspireScene extends Phaser.Scene {
     this.lightMap?.setAmbient(FOG_FLOOR_AMBIENT);
   }
 
-  /** The floor's fog, if it stood, taken down with its lifted ambient, the world theme's back at once (F8). */
+  /**
+   * The floor's fog, if it stood, taken down with its lifted ambient, the floor's own back at once
+   * (F8; FS-8RBQY §Change: A colour per floor, P8). On a climb that is the old floor's for an
+   * instant: the next floor's is set when its look is resolved, in the same broadcast.
+   */
   private dropFog(): void {
     const dungeon = this.dungeon;
     if (!dungeon?.fog) return;
-    this.lightMap?.setAmbient(this.worldLook.ambient);
+    this.lightMap?.setAmbient(this.floorAmbient());
     dungeon.fog.destroy();
     dungeon.fog = undefined;
   }
@@ -4672,7 +4861,9 @@ export class BarrowspireScene extends Phaser.Scene {
     const thickness = thicknessPx(look.walls);
     const plan = wallPlan(walls, dungeon.grid, thickness);
     const planned = dungeonWalls(plan, dungeon.grid, look.seed, look.walls);
-    const baked = addWallPieces(this, this.art, planned, look.seed, look.walls);
+    // the walls take the floor's colour, as its ground does (FS-8RBQY §Change: A colour per floor, P9)
+    const tint = look.ground.tint;
+    const baked = addWallPieces(this, this.art, planned, look.seed, look.walls, tint);
     // what a secret door's cracks are laid over, and the flames a rebuild takes away (FS-5FZ4J §J R51, R56)
     dungeon.faces = planned.pieces;
     dungeon.wallLights = new Set(baked?.lights.map(({ source }) => source));
@@ -4690,7 +4881,7 @@ export class BarrowspireScene extends Phaser.Scene {
     );
     this.standFog(dungeon, fog);
     const stand = (part: Phaser.GameObjects.Sprite | Phaser.GameObjects.Graphics, at: Point) =>
-      dungeon.chunks.add(fog.gate(part, at), worldToScreen(at.x, at.y));
+      dungeon.chunks.add(fog.gate(part, at, tint), worldToScreen(at.x, at.y));
     if (baked) {
       this.occluders.add(baked.tall);
       for (const { sprite, at } of baked.standing) stand(sprite, at);
@@ -4867,6 +5058,8 @@ export class BarrowspireScene extends Phaser.Scene {
     const fixtures: MinimapFixture[] = [
       ...[...this.switches.values()].map(({ pos }) => ({ kind: "switch" as const, at: pos })),
       ...[...this.escapeDoors.values()].map(({ pos }) => ({ kind: "escape-door" as const, at: pos })),
+      // the way out with the escape door's marker (FS-R82P4 §E R20)
+      ...this.wayOut.placed().map(({ pos }) => ({ kind: "escape-door" as const, at: pos })),
       ...[...this.stairs.placed()].map(({ pos }) => ({ kind: "stairs" as const, at: pos })),
       // a secret door the Cutthroats' tip revealed, while it is shut, explored or not (FS-4EC7Z §G R35)
       ...this.seal.revealedDoors().map(({ at }) => ({ kind: "secret-door" as const, at, told: true })),
@@ -5023,6 +5216,9 @@ export class BarrowspireScene extends Phaser.Scene {
     // a hold drawn on the old floor never fires on the new one (FS-JTNPR req 15), nor an armed page (FS-X2CMM R41)
     this.cancelAim();
     this.combat.disarm();
+    // the reveal key lets go, its outlines with the old floor; the new one needs a fresh press (FS-0CQS4 R37)
+    this.letGoReveal();
+    this.reveal.clear();
     // a rain falls with its floor, and a Blink waiting to land lands nowhere (FS-04EEA R44, R45)
     this.kit.leaveFloor();
     // the old floor's lore lines go with it; the floor card speaks for the new one (FS-XWHZP R15)
@@ -5083,6 +5279,8 @@ export class BarrowspireScene extends Phaser.Scene {
     // next floor's seal is said on arrival (FS-5FZ4J §J R53)
     this.seal.clear();
     this.respites.clear();
+    // the way out goes with its floor (FS-R82P4 §E R23)
+    this.wayOut.clear();
     // the merchant goes with his floor, his panel with him; a purchase in flight still answers (FS-9JV5K §B R12)
     this.merchant.clear();
     this.closeWares();
@@ -5092,6 +5290,7 @@ export class BarrowspireScene extends Phaser.Scene {
     this.npcLines.clear();
     this.sealLights.clear();
     this.sealWindow.reset();
+    this.winchWindow.reset();
     this.traps.clear();
     // the old floor's projectiles land nowhere: no impact, body, trail or light (FS-KYPQ9 §B.9)
     this.projectiles?.clear();
@@ -5111,6 +5310,7 @@ export class BarrowspireScene extends Phaser.Scene {
 
     this.previousEscapeDoorOpened = undefined;
     this.previousSwitchActivated = undefined;
+    this.previousWayOut = undefined;
     this.previousAltar = undefined;
   }
 
@@ -5413,7 +5613,8 @@ export class BarrowspireScene extends Phaser.Scene {
   private buildPerimeter(): void {
     // a dungeon floor's shell walls are its edge: no outer wall (FS-KE075 §H.47)
     if (!this.worldLook.perimeter || this.perimeter || this.dungeon) return;
-    const built = addPerimeter(this, this.art, this.mapWidth, this.mapHeight);
+    const tint = this.currentFloorLook().ground.tint;
+    const built = addPerimeter(this, this.art, this.mapWidth, this.mapHeight, tint);
     this.perimeter = built?.sprites ?? [];
     built?.lights.forEach((light) => this.queueLight("slit", light));
     // it stands outside every room: hidden from inside one (FS-9PN7X §C.1)
@@ -5421,7 +5622,69 @@ export class BarrowspireScene extends Phaser.Scene {
   }
   /** This floor's look, or floor 1's before any broadcast has named the floor. */
   private currentFloorLook(): FloorLook {
-    return (this.floorLook ??= floorLook(this.worldLook));
+    return this.floorLook ?? this.resolveFloorLook();
+  }
+
+  /**
+   * The floor's look resolved, and its colour's ambient on the light-map at once, unless its fog
+   * stands, which keeps the lifted one (FS-8RBQY §Change: A colour per floor, P7, P8). No fade: a
+   * climb or a reconnect shows the floor's colour from its first broadcast.
+   */
+  private resolveFloorLook(floor?: number): FloorLook {
+    const look = (this.floorLook = floorLook(this.worldLook, floor));
+    if (!this.dungeon?.fog) this.lightMap?.setAmbient(look.ambient);
+    return look;
+  }
+
+  /** The floor's own ambient, while no fog stands: the world theme's until its look is resolved. */
+  private floorAmbient(): number {
+    return this.floorLook?.ambient ?? this.worldLook.ambient;
+  }
+
+  /**
+   * The way out (FS-R82P4 §E R18): drawn as the escape door is, in its own look, and an occluder like
+   * it, in its own pool among the floor's fixed lights; the pool goes when it does (R23).
+   */
+  private addWayOut(look: WayOutLook, at: Point): Phaser.GameObjects.Sprite {
+    const sprite = this.add.sprite(0, 0, look.placeholder);
+    showState(sprite, this.art, look.sheet, look.frame, look.placeholder);
+    sprite.setTint(look.tint);
+    standAt(sprite, at);
+    this.occluders.add([sprite]);
+    this.lightWayOut(at);
+    sprite.once("destroy", () => this.unlightWayOut());
+    return sprite;
+  }
+
+  /**
+   * The way out's pool at `at`, queued as a `way_out` fixed light, which the budget never drops: on a
+   * dungeon floor among its chunked lights, on a floor of buildings among the halls' (the fallback floor).
+   */
+  private lightWayOut(at: Point): void {
+    this.unlightWayOut();
+    const pool = wayOutLight(worldToScreen(at.x, at.y), tileHash(Math.round(at.x), Math.round(at.y), 37));
+    this.wayOutPool = pool;
+    this.queueLight("way_out", pool, { at });
+  }
+
+  /** The way out's pool off the floor: out of the queue, off the floor's lights and the light-map. */
+  private unlightWayOut(): void {
+    const pool = this.wayOutPool;
+    if (!pool) return;
+    this.wayOutPool = undefined;
+    this.pendingLights = this.pendingLights.filter((l) => l.light.source !== pool);
+    const dungeon = this.dungeon;
+    if (dungeon) {
+      dungeon.lights.remove([pool]);
+      this.lightNearChunks();
+      return;
+    }
+    const stamped = this.hallLights.some((l) => l.source === pool) || this.roomLights.some((l) => l.source === pool);
+    if (!stamped) return;
+    this.hallLights = this.hallLights.filter((l) => l.source !== pool);
+    this.roomLights = this.roomLights.filter((l) => l.source !== pool);
+    this.lightMap?.remove(pool);
+    this.stampedLights--;
   }
 
   /**
@@ -5629,7 +5892,8 @@ export class BarrowspireScene extends Phaser.Scene {
   /**
    * A sealed floor's seal from this broadcast (FS-5FZ4J §J R51, R53): its pieces, gate and pits,
    * once the floor's cell grid stands; its events as HUD notices, the seal named on `arrival`'s
-   * first broadcast as on a climb's; the Braziers window's countdown, handed to the HUD only on a change.
+   * first broadcast as on a climb's; the Braziers window's countdown, or else a winch window's
+   * (FS-9TR4A §F R42), handed to the HUD only on a change.
    */
   private showSeal(state: ClientGameState, arrival: boolean): void {
     const dungeon = this.dungeon;
@@ -5641,8 +5905,10 @@ export class BarrowspireScene extends Phaser.Scene {
     if (dungeon) this.merchant.sync(state);
     this.keepWares(state);
     for (const notice of this.sealWatch.see(state, arrival)) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
-    const { view, changed } = this.sealWindow.see(state.seal);
-    if (changed) this.ui.hud({ world: "run", kind: "window", window: view });
+    // one shared countdown: the Braziers' while it runs, the winch's otherwise
+    const seal = this.sealWindow.see(state.seal);
+    const winch = this.winchWindow.see(state.barriers);
+    if (seal.changed || winch.changed) this.ui.hud({ world: "run", kind: "window", window: seal.view ?? winch.view });
   }
 
   /**
@@ -5653,6 +5919,9 @@ export class BarrowspireScene extends Phaser.Scene {
    */
   private addSealPiece(look: SealLook, at: Point, band: SealBand, layer: number): Phaser.GameObjects.Sprite {
     const { sprite, light } = addProp(this, this.art, look.sheet, at, { animation: look.frame, layer });
+    // a challenge room's piece is another's look under its cast (FS-9TR4A §F R38), a wall clue the mural's smaller (FS-0CQS4 §G R42)
+    if (look.tint !== undefined) sprite.setTint(look.tint);
+    if (look.scale !== undefined) sprite.setScale(look.scale);
     if (band === "ground") {
       sprite.setDepth(SEAL_GROUND_DEPTH);
       this.sealGround.add(sprite);
@@ -5728,6 +5997,7 @@ export class BarrowspireScene extends Phaser.Scene {
     this.cages.sync(state);
     this.npcLines.sync(state.encounter_npcs ?? [], this.time.now);
     for (const notice of this.encounterWatch.see(state)) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
+    for (const notice of this.challengeWatch.see(state)) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
     const me = this.watchedPlayerId === undefined ? state.current_player : null;
     for (const notice of this.contractWatch.see(me ? me.contract : null)) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
     const line = contractLine(me?.contract);
@@ -6080,6 +6350,7 @@ export class BarrowspireScene extends Phaser.Scene {
       ...this.summoning.placed(),
       ...this.seal.placed(),
       ...this.respites.placed(),
+      ...this.wayOut.placed(),
       ...this.merchant.placed(),
       ...this.encounters.placed(),
       ...this.cages.placed(),
@@ -6163,6 +6434,7 @@ export class BarrowspireScene extends Phaser.Scene {
       ...this.summoning.placed(),
       ...this.seal.placed(),
       ...this.respites.placed(),
+      ...this.wayOut.placed(),
       ...this.merchant.placed(),
       ...this.cages.placed(),
       ...this.traps.placed(),
@@ -6334,7 +6606,7 @@ export class BarrowspireScene extends Phaser.Scene {
    * game state, and removing it changes nothing about how the game plays.
    */
   private createAtmosphere(): void {
-    this.lightMap = new LightMap(this, this.worldLook.ambient);
+    this.lightMap = new LightMap(this, this.dungeon?.fog ? FOG_FLOOR_AMBIENT : this.floorAmbient());
     buildAtmosphere(this);
     // world effects over the baked fx sheets, lighting through the light-map (FS-KYPQ9 §B, §C)
     this.fx = new EffectsRuntime(this, this.art, this.lightMap);
@@ -6348,10 +6620,10 @@ export class BarrowspireScene extends Phaser.Scene {
   /**
    * A notification said in passing, at the top centre on its tone's backing (a colour value), held a
    * moment then faded. The UI scene draws it, over the interface, and takes it down as the run leaves
-   * (FS-TQZ5J A2 R33, R34).
+   * (FS-TQZ5J A2 R33, R34). One naming a gem carries its glinting icon (FS-T60CR §F R28).
    */
-  private showNotification(message: string, backing: number): void {
-    this.ui.notice({ text: message, look: { world: "run", backing } });
+  private showNotification(message: string, backing: number, gem?: Gem): void {
+    this.ui.notice(gem ? { text: message, look: { world: "run", backing }, gem } : { text: message, look: { world: "run", backing } });
   }
 
   /**
@@ -6880,6 +7152,16 @@ export class BarrowspireScene extends Phaser.Scene {
   }
 
   /**
+   * The way out opening where the top boss fell (FS-R82P4 §E R21): a hope lore line when `way_out`
+   * is sent against this floor's previous broadcast without it; the first is the baseline.
+   */
+  private checkWayOutOpened(state: ClientGameState): void {
+    const open = state.way_out !== undefined;
+    if (turnedOn(this.previousWayOut, open)) this.sayLore(loreForEvent({ kind: "way_out_opened" }));
+    this.previousWayOut = open;
+  }
+
+  /**
    * The burn heard by everyone on the floor (FS-3103M R26 as amended by A1): the hell line, a dread
    * lore line, when the altar turns burned against this floor's previous broadcast; the first is
    * the baseline.
@@ -6915,11 +7197,13 @@ export class BarrowspireScene extends Phaser.Scene {
     // the next broadcast is a baseline again (FS-XWHZP R23; FS-5FZ4J §I R48)
     this.previousEscapeDoorOpened = undefined;
     this.previousSwitchActivated = undefined;
+    this.previousWayOut = undefined;
     this.previousAltar = undefined;
     this.escapedPlayers = undefined;
     this.sealWatch.reset();
     this.statusWatch.reset();
     this.encounterWatch.reset();
+    this.challengeWatch.reset();
     this.contractWatch.reset();
   }
 

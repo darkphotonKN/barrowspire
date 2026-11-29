@@ -16,18 +16,21 @@ import (
 // FS-P9G8R §A (Requirements 1–12); §Acceptance Criteria "Drinking
 // (game-service)". I-P9G8R-1.
 
-// healthPotion is a stored-loadout health potion: it has an item_instances row.
-func healthPotion(heal int) types.ItemConfig {
+// healthPotion is a stored-loadout health potion of healPercent: it has an
+// item_instances row. On the 100-max delvers these tests hurt, it heals
+// healPercent points. FS-P9G8R §Change: Potion sizes S11.
+func healthPotion(healPercent int) types.ItemConfig {
 	instanceID := uuid.New()
 	return types.ItemConfig{
 		TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: "Lesser Heal Potion",
-		HealingAmount: heal, InstanceID: &instanceID,
+		HealingAmount: healPercent, HealPercent: healPercent, InstanceID: &instanceID,
 	}
 }
 
-// lootedHealthPotion is a health potion found in this run: no row, no instance id.
-func lootedHealthPotion(heal int) types.ItemConfig {
-	return types.ItemConfig{TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: "Lesser Heal Potion", HealingAmount: heal}
+// lootedHealthPotion is a health potion of healPercent found in this run: no
+// row, no instance id.
+func lootedHealthPotion(healPercent int) types.ItemConfig {
+	return types.ItemConfig{TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: "Lesser Heal Potion", HealingAmount: healPercent, HealPercent: healPercent}
 }
 
 func manaPotion() types.ItemConfig {

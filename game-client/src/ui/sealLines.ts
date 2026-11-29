@@ -39,8 +39,8 @@ export function sealKindName(kind: string): string {
   return SEAL_NAMES[kind] ?? titled(kind);
 }
 
-/** The interact replies' reasons on a sealed floor that the HUD notice speaks for (§I R49). */
-export const SEAL_REPLY_REASONS = ["stairs_sealed", "gate_sealed", "lever_down", "lever_wrong", "mural", "shrine", "door_open"] as const;
+/** The interact replies' reasons on a sealed floor that the HUD notice speaks for (§I R49), and a challenge vault's (FS-9TR4A §E R37). */
+export const SEAL_REPLY_REASONS = ["stairs_sealed", "gate_sealed", "lever_down", "lever_wrong", "mural", "shrine", "door_open", "portcullis_shut"] as const;
 
 /** A lore shrine's three lines (R53), said in turn. */
 export const SHRINE_LINES = [
@@ -62,6 +62,8 @@ const REPLY_NOTICES: Record<(typeof SEAL_REPLY_REASONS)[number], (reply: Interac
   shrine: (_, __, pick) => ({ text: SHRINE_LINES[((pick % 3) + 3) % 3], tone: "waiting" }),
   // a secret door already open: E did nothing, and nothing is said (FS-5FZ4J §F R38)
   door_open: () => null,
+  // a challenge vault's portcullis takes no hand: its winch, or Heave, raises it (FS-9TR4A §F R41)
+  portcullis_shut: () => ({ text: "The portcullis will not lift by hand. A winch, somewhere.", tone: "refused" }),
 };
 
 /** "Sealed. Lever Order holds it.", or plain "Sealed." with no seal in sight. */

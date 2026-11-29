@@ -4,6 +4,7 @@ import {
   ABILITY_BAR_SQUARES,
   ABILITY_SQUARE,
   ABILITY_SQUARE_GAP,
+  POUCH_ICON,
   abilityBarFrame,
 } from "./abilityBarLayout";
 import { ABILITY_ICON_SLOT } from "./abilityIcons";
@@ -19,10 +20,10 @@ import { xpBarFrame } from "./xpBarLayout";
 const view = (width: number) => ({ width, height: LOGICAL_HEIGHT });
 const WIDTHS = Array.from({ length: LOGICAL_MAX_WIDTH - LOGICAL_MIN_WIDTH + 1 }, (_, i) => LOGICAL_MIN_WIDTH + i);
 
-/** Every rect the bar draws in: each square's well, plaque and cost slot. */
+/** Every rect the bar draws in: each square's well, plaque and cost slot, and the pouch counter's reach. */
 function parts(width: number): Rect[] {
-  const { squares } = abilityBarFrame(view(width));
-  return ABILITY_BAR_SQUARES.flatMap((s) => [squares[s].well, squares[s].plaque, squares[s].cost]);
+  const { squares, pouch } = abilityBarFrame(view(width));
+  return [...ABILITY_BAR_SQUARES.flatMap((s) => [squares[s].well, squares[s].plaque, squares[s].cost]), pouch.reach];
 }
 
 describe("abilityBarFrame: the bar's place (FS-Q18Q3 §B)", () => {
@@ -88,6 +89,33 @@ describe("abilityBarFrame: the bar's place (FS-Q18Q3 §B)", () => {
     expect(corner.x).toBeGreaterThan(well.x + well.width / 2);
     expect(corner.y).toBeLessThanOrEqual(well.y + well.height);
     expect(corner.y).toBeGreaterThan(well.y + well.height / 2);
+  });
+
+  it("should stack the pouch counter's three lines up from the potion well's foot, beside it on its left (FS-T60CR §F R26)", () => {
+    const { squares, pouch } = abilityBarFrame(view(1080));
+    const { well } = squares.potion;
+    expect(pouch.lines).toHaveLength(3);
+    const [gold, ...gems] = pouch.lines;
+    // the gold line on the potion count's level, each gem line over the one before
+    expect(gold.icon.y + gold.icon.height).toBeLessThanOrEqual(well.y + well.height);
+    expect(gold.icon.y + gold.icon.height).toBeGreaterThan(squares.potion.corner.y - POUCH_ICON);
+    gems.reduce((below, line) => {
+      expect(line.icon.y + line.icon.height).toBeLessThanOrEqual(below.icon.y);
+      return line;
+    }, gold);
+    for (const { icon, count } of pouch.lines) {
+      expect([icon.width, icon.height]).toEqual([POUCH_ICON, POUCH_ICON]);
+      // the icon nearest the well, its numeral ending to its left, both inside the reach and the well's height
+      expect(icon.x + icon.width).toBeLessThan(well.x);
+      expect(count.x).toBeLessThan(icon.x);
+      expect(count.y).toBe(icon.y + icon.height / 2);
+      expect(icon.y).toBeGreaterThanOrEqual(well.y);
+      expect(icon.x + icon.width).toBeLessThanOrEqual(pouch.reach.x + pouch.reach.width);
+      expect(count.x).toBeGreaterThan(pouch.reach.x);
+    }
+    expect(pouch.reach.x + pouch.reach.width).toBeLessThan(well.x);
+    expect(pouch.reach.y).toBeGreaterThanOrEqual(well.y);
+    expect(pouch.reach.y + pouch.reach.height).toBeLessThanOrEqual(well.y + well.height);
   });
 
   it("should meet neither the chat window open or folded nor its picker list, the corner row or its labels, the controls badge nor the XP piece, at every width (R9)", () => {

@@ -48,8 +48,9 @@ type Server struct {
 
 	// the hub world. One per process, built at startup, outlives every run.
 	hubSessionID uuid.UUID
-	// whether start_dev_endgame_run is known here: on with the dev test room,
-	// set once at construction (FS-BDRTJ §Change: Endgame test run, R18)
+	// whether start_dev_endgame_run, and start_dev_room_trial with it, is
+	// known here: on with the dev test room, set once at construction
+	// (FS-BDRTJ §Change: Endgame test run, R18; FS-JKGJF §A R1)
 	endgameRun bool
 
 	// this pod's channel of each field, by field, built at startup beside the
@@ -267,6 +268,8 @@ func NewServer(ctx context.Context, authClient grpcauth.AuthClient, queueService
 		hub.AddDevTestRoomGate()
 		// FS-BDRTJ §Change: Endgame test run, R18-R19: behind the room's guard
 		hub.AddEndgameRunGate()
+		// FS-JKGJF §A R1-R2: the room trial's gate, behind the same guard
+		hub.AddRoomTrialGate()
 	}
 	server.createFieldSessions(fields)
 
@@ -989,6 +992,23 @@ func (s *Server) AtEndgameRunGate(playerID uuid.UUID) bool {
 	return hub.AtGate(playerID, components.GateDestinationDevEndgameRun)
 }
 
+// RoomTrialOn reports whether this pod knows the room trial: only with the dev
+// test room on, the same boot option (FS-JKGJF §A R1, R6).
+func (s *Server) RoomTrialOn() bool {
+	return s.endgameRun
+}
+
+// AtRoomTrialGate reports whether the player stands at the room trial's gate
+// in the hub, as AtSpireGate measures the Spire's (FS-JKGJF §A R5).
+func (s *Server) AtRoomTrialGate(playerID uuid.UUID) bool {
+	hub, exists := s.HubSession()
+	if !exists {
+		return false
+	}
+
+	return hub.AtGate(playerID, components.GateDestinationDevRoomTrial)
+}
+
 /**
 * CheckLoadout reads the member's worn gear from items-service, as their own
 * token, and reports errNoLoadout when it cannot be read. It blocks on the
@@ -1299,8 +1319,21 @@ func (s *Server) CreateEndgameRun(player *types.Player) *game.Session {
 	return s.createRun(&types.ResolvedMatchedPlayers{LocalPlayers: []*types.Player{player}}, game.NewEndgameRun)
 }
 
+// CreateRoomTrial builds the room trial for one player, as CreateGameSession
+// builds a solo run, seated on a copy of the player whose character stands at
+// the level cap: the record and its character are never written. It never
+// settles (FS-JKGJF §B R8, §C R16, R17).
+func (s *Server) CreateRoomTrial(player *types.Player) *game.Session {
+	// the record is written under the server's lock: copied under it too
+	s.mu.RLock()
+	seat := *player
+	s.mu.RUnlock()
+	seat.Character.Level = int(progression.MaxLevel)
+	return s.createRun(&types.ResolvedMatchedPlayers{LocalPlayers: []*types.Player{&seat}}, game.NewRoomTrial)
+}
+
 // newRunWorld builds a run world; game.NewSession, or game.NewEndgameRun for
-// the endgame test run.
+// the endgame test run, or game.NewRoomTrial for the room trial.
 type newRunWorld func(game.SessionCloser, *messaging.MessageSender, game.StateSerializer, *ecs.EntityManager, game.EventEmitter, grpcitems.ItemsClient, game.WorldBounds) *game.Session
 
 // createRun builds, seats and registers a run from the players, the world
@@ -1317,6 +1350,8 @@ func (s *Server) createRun(players *types.ResolvedMatchedPlayers, newWorld newRu
 	if s.wallet != nil {
 		newGameSession.UseWallet(s.ctx, s.wallet)
 	}
+	// a run splits its gold by the pod's parties (FS-T60CR §B R9)
+	newGameSession.UseParties(s.partyMembership)
 
 	newGameSession.InitialSystems()
 

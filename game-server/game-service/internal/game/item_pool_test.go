@@ -63,6 +63,21 @@ func TestInitializeItems_TieredCatalogue_BuildsBaseAndUniquePools(t *testing.T) 
 	assert.Equal(t, []affixRange{{Stat: types.AffixStrength, Min: 2, Max: 4}}, u.FixedAffixes)
 }
 
+// A consumable template's heal percent reaches its pool config; the antidote's
+// is 0. FS-P9G8R §Change: Potion sizes S9.
+func TestBuildLootPool_ConsumableHealPercent_ReadFromTheTemplate(t *testing.T) {
+	pool, err := buildLootPool([]*pb.ItemTemplate{
+		{Id: uuid.NewString(), ItemName: "Greater Heal Potion", ItemType: "consumable", HealingAmount: 30, HealPercent: 30},
+		{Id: uuid.NewString(), ItemName: types.AntidoteName, ItemType: "consumable"},
+	})
+	require.NoError(t, err)
+
+	require.Len(t, pool.Consumables, 1)
+	assert.Equal(t, 30, pool.Consumables[0].Config.HealPercent)
+	require.NotNil(t, pool.Antidote)
+	assert.Zero(t, pool.Antidote.Config.HealPercent)
+}
+
 // An item type the game does not know still refuses the catalogue.
 func TestInitializeItems_UnknownItemType_Errors(t *testing.T) {
 	resp := lootTemplates(false)
@@ -78,7 +93,8 @@ func TestGenerateItems_RingInCatalogue_ChestsNeverDropRings(t *testing.T) {
 	s := lootSession(t, tieredCatalogue(), pbRarities(), nil)
 
 	for range 200 {
-		ids, err := s.generateItems(components.ContainerKindChest)
+		plunder, err := s.generateItems(components.ContainerKindChest)
+		ids := plunder.Items
 		require.NoError(t, err)
 		for _, item := range itemsByID(s, ids) {
 			assert.NotEqual(t, types.ItemTypeRing, item.ItemType)
@@ -173,7 +189,8 @@ func TestLoot_RestoringDraught_NeverRolledIntoAContainerOrAKillDrop(t *testing.T
 	}
 	for range 500 {
 		for _, kind := range []components.ContainerKind{components.ContainerKindChest, components.ContainerKindSack} {
-			ids, err := s.generateItems(kind)
+			plunder, err := s.generateItems(kind)
+			ids := plunder.Items
 			require.NoError(t, err)
 			count(itemsByID(s, ids))
 		}
@@ -191,7 +208,9 @@ func TestLoot_RestoringDraught_NeverRolledIntoAContainerOrAKillDrop(t *testing.T
 		count(itemsByID(s, pileItemIDs(t, pile)))
 	}
 
-	assert.Positive(t, consumables, "the sweep rolled consumables, so the draught had its chance")
+	// the potion bucket rolls health potions (FS-KX24C §A R5), so the draught
+	// had its chance
+	assert.Positive(t, consumables, "the sweep rolled potions")
 }
 
 // A catalogue without the antidote loads as before, holding none.
@@ -220,7 +239,8 @@ func TestLoot_Antidote_NeverRolledIntoAContainerOrAKillDrop(t *testing.T) {
 	}
 	for range 500 {
 		for _, kind := range []components.ContainerKind{components.ContainerKindChest, components.ContainerKindSack} {
-			ids, err := s.generateItems(kind)
+			plunder, err := s.generateItems(kind)
+			ids := plunder.Items
 			require.NoError(t, err)
 			count(itemsByID(s, ids))
 		}
@@ -238,5 +258,7 @@ func TestLoot_Antidote_NeverRolledIntoAContainerOrAKillDrop(t *testing.T) {
 		count(itemsByID(s, pileItemIDs(t, pile)))
 	}
 
-	assert.Positive(t, consumables, "the sweep rolled consumables, so the antidote had its chance")
+	// the potion bucket rolls health potions (FS-KX24C §A R5), so the antidote
+	// had its chance
+	assert.Positive(t, consumables, "the sweep rolled potions")
 }

@@ -52,6 +52,10 @@ type DungeonParams struct {
 	// are drawn (FS-KE075 §Change: Room variety R72).
 	PlainRooms int
 	PlainMin   Span
+	// SecretShortcut asks for a secret shortcut: carved when the floor has a
+	// candidate, none when it has not (FS-0CQS4 §E R23-R25). The game draws
+	// whether to ask.
+	SecretShortcut bool
 }
 
 // Span is a size in cells.
@@ -67,8 +71,9 @@ func (s Span) holds(r CellRect) bool {
 // Room variety R62–R65), sealed (FS-5FZ4J §A): 60 x 40 cells of 80 px
 // (4 800 x 3 200 px), 16–22 rooms from 4x4 to 8x7, corridors 2–3 wide in
 // segments of at most 12 cells, round(0.1 x rooms) extra connections, a start
-// room of at least 5x5, 3–4 treasure rooms, no escape door and no hidden room,
-// and two rooms of at least 6x5 besides the roles kept plain (R72).
+// room of at least 5x5, one treasure room (FS-KX24C §D R16), no escape door
+// and no hidden room, and two rooms of at least 6x5 besides the roles kept
+// plain (R72).
 // Floors 2+ set EscapeDoor and their hidden-room count on a copy. The 1 000-seed
 // property test is the gate for any change.
 var DungeonFloor1Params = DungeonParams{
@@ -85,7 +90,7 @@ var DungeonFloor1Params = DungeonParams{
 	ExtraEdgeShare: 0.1,
 	SegmentMax:     12,
 	StartMin:       5,
-	TreasureRooms:  IntRange{Min: 3, Max: 4},
+	TreasureRooms:  IntRange{Min: 1, Max: 1},
 	RetryLimit:     32,
 	PlainRooms:     2,
 	PlainMin:       Span{W: 6, H: 5},
@@ -254,6 +259,18 @@ type DungeonLayout struct {
 	// ChasmCapable says the stairs room is at least 6 cells deep from its
 	// doorway wall and 5 wide along it, so a Chasm seal fits (FS-5FZ4J §E R33).
 	ChasmCapable bool `json:"chasm_capable"`
+	// Spare are the dead ends no barrier shuts: every barrable room that
+	// holds no role, is neither the stairs room nor a hidden room and is
+	// neither of a secret shortcut's two rooms, each with the barrier that
+	// could shut it, by room index. A challenge room is picked from them
+	// (FS-9TR4A §A R5). Computing it draws nothing. Server-only, as the
+	// roles are.
+	Spare []BarredRoom `json:"spare"`
+	// Shortcut is the floor's secret shortcut, nil with none (FS-0CQS4 §E
+	// R24). Its passage is the last region and is walled as carved; the
+	// doorways, distances and barred rooms are the floor's without it.
+	// Server-only, as the roles are.
+	Shortcut *Shortcut `json:"shortcut,omitempty"`
 }
 
 // noRoom is a role no room takes.
@@ -320,7 +337,9 @@ func roomCount(p DungeonParams, seed uint64) int {
 * them by the spanning tree's corridors, draw the start room, find the rooms
 * that could stand behind a barrier, add the extra connections that leave
 * those rooms alone, cut regions, derive doorways and shell walls, assign
-* roles and bar the stairs and hidden rooms (FS-5FZ4J §A R2-R4, §F R36).
+* roles and bar the stairs and hidden rooms (FS-5FZ4J §A R2-R4, §F R36);
+* last, when asked, carve the secret shortcut (FS-0CQS4 §E R24), which no draw
+* decides, so the rest of a seeded layout stands as it would without it.
 **/
 func buildDungeon(p DungeonParams, rooms int, seed uint64) (DungeonLayout, error) {
 	rng := rand.New(rand.NewPCG(seed, splitmix64(seed)))
@@ -389,7 +408,35 @@ func buildDungeon(p DungeonParams, rooms int, seed uint64) (DungeonLayout, error
 			Distance: roles.dist[i],
 		}
 	}
+	if p.SecretShortcut {
+		if sc, ok := findShortcut(l, l.barredRooms()); ok {
+			l = carveShortcut(l, open, sc)
+		}
+	}
+	l.Spare = spareRooms(l, grid, barrable)
 	return l, nil
+}
+
+// spareRooms is l's spare dead ends (FS-9TR4A §A R5): of barrable, the rooms
+// that hold no role, are neither the stairs room nor a hidden room and are
+// neither of the secret shortcut's two rooms, which its passage joins, each
+// with its barrier's segments from grid, in room order. It draws nothing.
+func spareRooms(l DungeonLayout, grid []int, barrable []BarredRoom) []BarredRoom {
+	r := l.Roles
+	taken := append([]int{r.Start, r.Stairs, r.Switch, r.EscapeDoor}, r.Treasure...)
+	for _, h := range l.Hidden {
+		taken = append(taken, h.Room)
+	}
+	if l.Shortcut != nil {
+		taken = append(taken, l.Shortcut.Rooms[:]...)
+	}
+	var spare []BarredRoom
+	for _, b := range barrable {
+		if !slices.Contains(taken, b.Room) {
+			spare = append(spare, withBarrierSegments(l.Cols, grid, b))
+		}
+	}
+	return spare
 }
 
 /**

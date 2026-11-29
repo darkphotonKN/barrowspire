@@ -13,6 +13,7 @@ import { NOTE_TONE } from "@/components/bazaar/noteTone";
 import SellerBlock, { CONFIRM_CANCEL } from "@/components/bazaar/SellerBlock";
 import { useDialogFocus } from "@/components/bazaar/useDialogFocus";
 import type { ItemLines } from "@/items/itemLines";
+import { potionSize } from "@/items/potionSize";
 import {
   BID_ENDED,
   bidBox,
@@ -28,7 +29,7 @@ import { actionArea, itemStats, listingItemLines, listingReader } from "@/market
 import { formatGold } from "@/marketplace/gold";
 import { viewerOwns, type PublicListing } from "@/marketplace/listing";
 import { listingStatusLabel } from "@/marketplace/listingStatus";
-import { rarityOf } from "@/marketplace/rarity";
+import { rarityOf, shownRarity } from "@/marketplace/rarity";
 import { formatTimeLeft } from "@/marketplace/timeLeft";
 import { useCountdownNow } from "@/marketplace/useCountdownNow";
 import { apiClient, publicApi } from "@/utils/api";
@@ -108,7 +109,7 @@ export default function ListingDetailDialog({
         aria-modal="true"
         aria-labelledby={TITLE_ID}
         className="enter-from-below surface-raised relative flex max-h-full w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-[12px] p-6 backdrop-blur-[20px]"
-        style={{ "--row-rarity": `var(--rarity-${rarityOf(item?.rarity).token})` } as React.CSSProperties}
+        style={{ "--row-rarity": `var(--rarity-${rarityOf(shownRarity(item)).token})` } as React.CSSProperties}
       >
         <button
           type="button"
@@ -125,7 +126,7 @@ export default function ListingDetailDialog({
             <h2 id={TITLE_ID} className="text-xl font-semibold text-vellum">
               {item?.name ?? "Unknown relic"}
             </h2>
-            {item && <RarityBadge tier={item.rarity} />}
+            {item && !potionSize(item) && <RarityBadge tier={item.rarity} />}
           </div>
         </header>
 

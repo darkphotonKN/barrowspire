@@ -76,6 +76,13 @@ export interface InteractReply {
   missing?: number;
   /** The mural's glyphs, in the order the levers are pulled, on a `mural` reply (FS-5FZ4J §I R49). */
   glyphs?: string[];
+  /**
+   * What a wall clue points at, on a `wall_clue` reply (FS-0CQS4 §D R20): `hidden_room`, `hidden_cache`
+   * or `reliquary_key`, or a kind this client does not know.
+   */
+  target?: string;
+  /** The unit vector in world axes from a wall clue to its target, on a `wall_clue` reply (R20). */
+  toward?: { x: number; y: number };
 }
 
 /**

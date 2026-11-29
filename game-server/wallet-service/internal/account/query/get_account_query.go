@@ -33,12 +33,14 @@ func (q *GetAccountQuery) Execute(ctx context.Context, memberID uuid.UUID) (*dto
 		a.member_id as member_id,
 		a.gold as gold,
 		COALESCE(SUM(wh.amount), 0) as held_gold,
-		a.gold - COALESCE(SUM(wh.amount), 0) as available_gold
+		a.gold - COALESCE(SUM(wh.amount), 0) as available_gold,
+		a.diamonds as diamonds,
+		a.fulgurite as fulgurite
 	FROM accounts as a
 	LEFT JOIN wallet_holds as wh
 	ON wh.account_id = a.id AND wh.status = 'RESERVED'
 	WHERE a.member_id = $1 
-	GROUP BY a.id, a.member_id, a.gold
+	GROUP BY a.id, a.member_id, a.gold, a.diamonds, a.fulgurite
 	`
 
 	var res dto.AccountDetails

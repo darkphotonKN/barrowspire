@@ -15,10 +15,12 @@ import (
 // FS-MQYEX §Requirements 14–17. I-MQYEX-3.
 
 // twoAtOneChest is a run with two delvers standing either side of one shut
-// chest, both in reach of it and clear of each other's body.
+// chest, both in reach of it and clear of each other's body. The chest rolls
+// its most, 2 items.
 func twoAtOneChest(t *testing.T) (s *Session, first, second uuid.UUID, chest *ecs.Entity) {
 	t.Helper()
 	s, first = containerSession(t, 500, 500)
+	s.chestRand = fixedRand{f: chestRollsTwo}
 	second, _ = placeDelver(t, s, "mage", 560, 500)
 	chest, _ = s.EntityManager.GetEntity(s.AddContainer(530, 500, components.ContainerKindChest))
 	return s, first, second, chest
