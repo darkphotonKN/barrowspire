@@ -49,7 +49,8 @@ const MOVING = ["idle", "run", "walk"];
 describe("the warrior's spec looks in the cast (FS-1J1CB R9, R15)", () => {
   it.each(LOOKS)("bakes %s alone in its own group, at the knight's 1.5x, trimmed, with every knight clip", (sheet, r) => {
     expect(r.group).toBe(sheet.replace(/^char_/, ""));
-    expect(CAST.filter((c) => c.group === r.group)).toHaveLength(1);
+    // alone of the whole figures; its layered bodies and default heads join it (FS-4X983 R24, R25)
+    expect(CAST.filter((c) => c.group === r.group && !c.layers)).toHaveLength(1);
     expect(r).toMatchObject({ scale: 1.5, trim: true, module: "warriorLooks" });
     for (const [anim, spec] of Object.entries(base.animations)) expect(r.animations[anim], `${sheet} ${anim}`).toEqual(spec);
   });
@@ -73,7 +74,8 @@ describe("the warrior's spec looks in the cast (FS-1J1CB R9, R15)", () => {
     expect(Object.keys(row("char_knight_berserker").animations)).toEqual([...Object.keys(base.animations), "attack_offhand"]);
     for (const c of CAST)
       for (const t of Object.values(OFFHAND_OF))
-        if (c.sheet !== "char_knight_berserker" || t !== "attack_offhand") expect(c.animations?.[t], `${c.sheet} ${t}`).toBeUndefined();
+        // the Berserker's whole figure, and his layered figure's sheets (FS-4X983 R1)
+        if (!/^(char|head)_knight_berserker(_|$)/.test(c.sheet) || t !== "attack_offhand") expect(c.animations?.[t], `${c.sheet} ${t}`).toBeUndefined();
   });
 });
 

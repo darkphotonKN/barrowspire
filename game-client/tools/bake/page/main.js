@@ -28,9 +28,27 @@ window.bakeInit = () => {
     renderer: baker.info(),
     tile: { width: TILE_W, height: TILE_H },
     facings: FACINGS,
-    sheets: CATALOGUE.map((s) => ({ name: s.name, group: s.group })),
+    // a layered figure's links and appearance (cast.js `layeredRows`), for the Node side's streaming
+    // (its families and proofs) and its review (lib/contact.mjs): no pixels
+    sheets: CATALOGUE.map((s) => ({ name: s.name, group: s.group, ...(s.layers ? { layers: layerMeta(s.layers) } : {}) })),
   };
 };
+
+/** What the Node side needs of a layered row's `layers`: everything but its build. */
+const layerMeta = ({ pass, layer, family, gender, race, style, tones, body, heads, hairOff, proof, proofBody, facings }) => ({
+  pass,
+  layer,
+  family,
+  gender,
+  race,
+  style,
+  tones,
+  ...(body ? { body } : {}),
+  ...(heads ? { heads } : {}),
+  ...(hairOff ? { hairOff } : {}),
+  ...(proof ? { proof, proofBody } : {}),
+  ...(facings ? { facings } : {}),
+});
 
 window.bakeSheet = (name) => {
   const sheet = CATALOGUE.find((s) => s.name === name);
@@ -105,7 +123,7 @@ window.bakeSheet = (name) => {
     // frames cut to their pixels at pack time (bake.mjs, lib/trim.mjs)
     ...(sheet.trim ? { trim: true } : {}),
     // packed after its group's other sheets, from a page of its own (lib/pack.mjs)
-    ...(sheet.appendPage ? { appendPage: true } : {}),
+    ...(sheet.appendPage ? { appendPage: sheet.appendPage } : {}),
     source: sheet.source,
     licence: sheet.licence,
   };
@@ -141,12 +159,17 @@ function bakeCharacterSheet(sheet) {
       if (cloakError) throw new Error(cloakError);
     }
   }
+  // a preview body's clips baked only in the facings the creator draws (cast.js PREVIEW_FACINGS):
+  // the rest come back clear, recorded empty
+  const only = layers?.facings;
+  const skip = only ? (k, d) => Boolean(only[poses[k].anim]) && !only[poses[k].anim].includes(FACINGS[d]) : null;
   const out = baker.bakeCharacter(
     rig.root,
     poses.map((p) => p.apply),
     FACINGS.map(yawFor),
     {
       ...(rig.opacity ? { opacity: rig.opacity } : {}),
+      ...(skip ? { skip } : {}),
       scale,
       // the family's one frame box (R8); the R41 proof needs no mask
       ...(layers ? { pass: layers.pass, regions: rig.regions, bounds: familyBounds(layers.family), mask: !layers.proof } : {}),
@@ -171,9 +194,10 @@ function bakeCharacterSheet(sheet) {
     // frames cut to their pixels at pack time (bake.mjs, lib/trim.mjs)
     ...(sheet.trim ? { trim: true } : {}),
     // packed after its group's other sheets, from a page of its own (lib/pack.mjs)
-    ...(sheet.appendPage ? { appendPage: true } : {}),
-    // a layered figure's links, as the manifest records them (src/render/art/manifest.ts)
-    ...(layers ? { layer: layers.layer, ...(layers.body ? { body: layers.body } : {}), ...(masks ? { masks } : {}) } : {}),
+    ...(sheet.appendPage ? { appendPage: sheet.appendPage } : {}),
+    // a layered figure's links, as the manifest records them (src/render/art/manifest.ts): a head's
+    // body, a body's heads when it draws another look's (cast.js HEAD_OWNERS)
+    ...(layers ? { layer: layers.layer, family: layers.family, ...(layers.body ? { body: layers.body } : {}), ...(layers.heads ? { heads: layers.heads } : {}), ...(masks ? { masks } : {}) } : {}),
     // what the layer is baked as, for the review's recolour (lib/contact.mjs; not in the manifest)
     ...(layers ? { appearance: { race: layers.race, style: layers.style, gender: layers.gender, tones: layers.tones } } : {}),
     // the R41 proof's: the whole figure it is held to, its body and its family's seam tolerance (bake.mjs; never shipped)
@@ -213,6 +237,21 @@ function familyBounds(family) {
 /**
  * How far each clip of a character sheet shows a leg outside its garment (1x px, model space),
  * without baking it: the guard's numbers, for tools/bake review and probes.
+ */
+window.bakeGuards = (name) => {
+  const sheet = CATALOGUE.find((s) => s.name === name && s.kind === "character");
+  if (!sheet) throw new Error(`bake: no character sheet "${name}"`);
+  const { rig, poses } = characterPoses(sheet);
+  const scale = sheet.scale ?? 1;
+  return {
+    leg: clearanceError(sheet.name, legClearance(rig, poses), { scale, mirrored: mirroredGarment(rig) }),
+    cloak: sheet.trim ? cloakClearanceError(sheet.name, cloakClearance(rig, poses), { scale }) : null,
+  };
+};
+
+/**
+ * The leg and cloak guards' verdicts on a character sheet (null when it holds), without baking it:
+ * for a quick check of a new build before a bake (FS-4X983 R35).
  */
 window.bakeClearance = (name) => {
   const sheet = CATALOGUE.find((s) => s.name === name && s.kind === "character");

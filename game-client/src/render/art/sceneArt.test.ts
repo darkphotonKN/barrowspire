@@ -95,10 +95,11 @@ describe("the scene art table (FS-C4JWH §A)", () => {
 
 describe("a scene's atlas pages (FS-C4JWH §A R3, §B R6–R7)", () => {
   // the archer's hound (FS-X2CMM R47) is a group no table names, so resident (§A R3)
-  // and the mercenary's and the wizard's layered figures on their groups' later pages (FS-4X983
-  // R24, R25), and their head groups (R26) until the head-layer loading names them (I-4X983-10)
-  it("should hold the 35 resident pages and no scene-scoped one at boot", () => {
-    expect(RESIDENT_ART_PAGES).toHaveLength(35);
+  // and the base looks' layered figures on their class groups' later pages (FS-4X983 R24, R25),
+  // and every head group (R26) and the creator's preview groups (R34) until the head-layer loading
+  // and the creator name them (I-4X983-10, I-4X983-11)
+  it("should hold the 102 resident pages and no scene-scoped one at boot", () => {
+    expect(RESIDENT_ART_PAGES).toHaveLength(102);
     expect(sorted(sceneAtlases(manifest, RESIDENT_ART))).toEqual([...RESIDENT_ART_PAGES]);
   });
 
@@ -642,7 +643,8 @@ describe("the spec looks' groups (FS-1J1CB §C)", () => {
   it("should hold a look's pages only in a scene whose set names its group (ADR-0088 Decision 3)", () => {
     const grown = withBerserker();
     expect(sorted(sceneAtlases(grown, [...SCENE_ART.HubScene, "knight_berserker"]))).toEqual(
-      sorted([...RESIDENT_ART_PAGES, "folk-0", "knight_berserker-0", "knight_berserker-1"]),
+      // the look's two pages, and its layered figures' after them (FS-4X983 R24, R25)
+      sorted([...RESIDENT_ART_PAGES, "folk-0", ...new Set(["knight_berserker-0", "knight_berserker-1", ...Object.keys(grown.atlases).filter((k) => atlasGroup(k) === "knight_berserker")])]),
     );
     expect(outsideScene(grown, [...SCENE_ART.HubScene, "knight_berserker"], ["char_knight_berserker"])).toEqual([]);
     expect(outsideScene(grown, SCENE_ART.HubScene, ["char_knight_berserker"])).toEqual(["char_knight_berserker"]);

@@ -52,6 +52,11 @@
  *   top-down as the page's), so the recolour shader samples it at the colour's own UV, NEAREST. Each
  *   byte names one region, never a blend: the manifest's `masks` ({@link MASK_ENCODING}) records
  *   which. A pixel of no region, and every pixel outside a masked sheet's frames, is `none`.
+ *   A body sheet that draws another look's heads (FS-4X983 R45: the Sellsword the mercenary's, the
+ *   archer's bareheaded preview the Hunter's) names that look's body in `heads`: its heads are the
+ *   head layers whose `body` is that sheet. It shares that body's frame box, its clips any of the
+ *   owner's (a preview bakes two), each in the owner's frame counts. A head page may be indexed (a
+ *   palette of 256), which decodes to the same RGBA its `sha256` is of.
  */
 
 import type { Facing8 } from "@/render/iso/facing";
@@ -212,6 +217,11 @@ export interface ArtSheet {
   layer?: ArtLayer;
   /** A head layer only: the body sheet it is drawn over. */
   body?: string;
+  /**
+   * A body sheet only, one that draws another look's heads: that look's body sheet, whose head
+   * layers (those naming it as `body`) are this body's too (FS-4X983 R45).
+   */
+  heads?: string;
   /** Every layer: its recolour mask is on the `mask` twin of each atlas page it sits on. */
   masked?: true;
   source: string;
@@ -388,10 +398,13 @@ function checkSheet(
     if (!isPositiveInt(sheet[dim]))
       errors.push(`${at}: ${dim} must be a positive integer`);
 
-  // only a character or creature sheet (one with a walk clip) is drawn through sheetScale and
-  // registered trimmed; every other reader of the atlas takes its frames whole at 1x (ADR-0058)
+  // only a character or creature sheet (one with a walk clip, or a layered player figure's: the
+  // creator's preview body bakes idle and the attack alone, FS-4X983 R34) is drawn through
+  // sheetScale and registered trimmed; every other reader of the atlas takes its frames whole at
+  // 1x (ADR-0058)
   const walks =
-    isObject(sheet.animations) && sheet.animations.walk !== undefined;
+    (isObject(sheet.animations) && sheet.animations.walk !== undefined) ||
+    sheet.layer !== undefined;
   for (const key of ["scale", "trimmed"] as const)
     if (sheet[key] !== undefined && !walks)
       errors.push(
@@ -603,6 +616,8 @@ function checkLayer(name: string, sheet: Json, sheets: Json, atlases: Json, erro
     return void errors.push(`${at}: layer must be ${ART_LAYERS.join(" or ")}`);
   if (sheet.body !== undefined && layer !== "head")
     errors.push(`${at}: body is a head layer's only`);
+  if (sheet.heads !== undefined && layer !== "body")
+    errors.push(`${at}: heads is a body sheet's only`);
   if (sheet.masked !== undefined && (sheet.masked !== true || layer === undefined))
     errors.push(`${at}: masked must be true, on a layer only`);
   if (layer === undefined) return;
@@ -612,6 +627,13 @@ function checkLayer(name: string, sheet: Json, sheets: Json, atlases: Json, erro
     if (!isObject(body) || body.layer !== "body")
       errors.push(`${at}: a head layer must name its body sheet (a layer: body sheet)`);
     else sameFrameBox(at, sheet, String(sheet.body), body, errors);
+  }
+  if (layer === "body" && sheet.heads !== undefined) {
+    const owner = typeof sheet.heads === "string" ? sheets[sheet.heads] : undefined;
+    const owns = Object.values(sheets).some((s) => isObject(s) && s.layer === "head" && s.body === sheet.heads);
+    if (!isObject(owner) || owner.layer !== "body" || owner.heads !== undefined || !owns)
+      errors.push(`${at}: heads must name a body sheet whose own head layers name it`);
+    else sameFrameBox(at, sheet, String(sheet.heads), owner, errors, { clips: "subset" });
   }
   if (sheet.masked !== true)
     return void errors.push(`${at}: a layer must be masked (its mask on its pages' mask twins)`);
@@ -648,14 +670,19 @@ const clipShape = (sheet: Json): string =>
   );
 
 /** {@link LAYER_FRAME_BOX}: `sheet` must match `other`'s (`otherName`) in every part. */
-function sameFrameBox(at: string, sheet: Json, otherName: string, other: Json, errors: string[]) {
+function sameFrameBox(at: string, sheet: Json, otherName: string, other: Json, errors: string[], { clips = "same" }: { clips?: "same" | "subset" } = {}) {
   const part = (s: Json, key: (typeof LAYER_FRAME_BOX)[number]) =>
     key === "clips"
       ? clipShape(s)
       : key === "scale"
         ? screenScale(s)
         : JSON.stringify(s[key] ?? null);
-  const differs = LAYER_FRAME_BOX.filter((key) => part(sheet, key) !== part(other, key));
+  // a body drawing another look's heads may bake fewer of its clips, each as the owner's
+  const subset = (): boolean => {
+    const own = JSON.parse(clipShape(other)) as [string, number[]][];
+    return (JSON.parse(clipShape(sheet)) as [string, number[]][]).every(([anim, counts]) => JSON.stringify(own.find(([a]) => a === anim)?.[1] ?? null) === JSON.stringify(counts));
+  };
+  const differs = LAYER_FRAME_BOX.filter((key) => (key === "clips" && clips === "subset" ? !subset() : part(sheet, key) !== part(other, key)));
   if (differs.length)
     errors.push(`${at}: must share ${otherName}'s frame box (differs in ${differs.join(", ")})`);
 }

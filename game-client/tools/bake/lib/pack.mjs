@@ -24,7 +24,8 @@ const roundUp4 = (n) => Math.ceil(n / 4) * 4;
  * @param sheets [{ name, group, frameWidth, frameHeight, frameCount, animations?, frames?, appendPage? }],
  *   where `animations` lists [{ name, frameCount }] in frame order (needed only to split a
  *   sheet), `frames` gives a trimmed sheet's [{ w, h }] per frame, in frame order, and
- *   `appendPage` packs a sheet after its group's others, from a new page (packGroup)
+ *   `appendPage` (true, or a tier: 1, 2, ...) packs a sheet after its group's others of a lower
+ *   tier, from a new page (packGroup)
  * @returns [{ key, group, width, height, placements: { [sheet]: [{ x, y }] },
  *   parts: { [sheet]: { [animation]: [{ x, y }] } } }]: each frame's top-left, in frame order
  */
@@ -170,15 +171,19 @@ function packGroup(group, sheets) {
   };
   // A sheet added to a group whose committed pages must keep their bytes (`appendPage`) packs after
   // the group's others, from a page of its own: its blocks, tallest first, would otherwise take
-  // their place among the others' and move every block shorter than them.
-  const added = blocks.filter((b) => b.sheet.appendPage);
-  const kept = blocks.filter((b) => !b.sheet.appendPage);
+  // their place among the others' and move every block shorter than them. `appendPage` may name a
+  // tier (true is 1): each tier packs after the ones below it, from a page of its own, so a layered
+  // figure's heads (tier 2) never share a page with its bodies (tier 1; FS-4X983 R45, bake.mjs
+  // quantizes a head page).
+  const tierOf = (b) => (b.sheet.appendPage === true ? 1 : b.sheet.appendPage || 0);
+  const tiers = [...new Set(blocks.map(tierOf))].sort((x, y) => x - y);
   open();
-  fill(kept, 0);
-  if (added.length) {
-    const from = kept.length ? pages.length : 0;
-    if (kept.length) open();
-    fill(added, from);
-  }
+  tiers.forEach((t, k) => {
+    if (k > 0) open();
+    fill(
+      blocks.filter((b) => tierOf(b) === t),
+      pages.length - 1,
+    );
+  });
   return pages.map((st) => st.page);
 }

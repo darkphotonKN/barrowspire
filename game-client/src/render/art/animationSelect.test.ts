@@ -522,9 +522,13 @@ describe("the shipped character sheets", () => {
         expect(sheet.animations, `${name} ${clip}`).not.toHaveProperty(clip);
   });
 
+  /** A class's looks' layered body sheets in both genders (FS-4X983 R1, R11). */
+  const layeredBodies = (stem: string, looks: string[]) => looks.flatMap((look) => ["m", "f"].map((g) => `char_${stem}_${look}_${g}`));
+
   it("should give the archer and her looks her five clips alone: no walk_attack and no backpedal_attack (FS-JS7C8 § Change: The archer's sprint and low-ready bow R79)", () => {
-    const hers = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_archer_"));
-    expect(hers.sort()).toEqual(["char_archer_base", "char_archer_hunter", "char_archer_shadow_ranger"]);
+    const hers = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_archer_") && !name.includes("_preview_"));
+    // and her looks' layered body sheets, both genders (FS-4X983 R1), on her clips
+    expect(hers.sort()).toEqual(["char_archer_base", "char_archer_hunter", "char_archer_shadow_ranger", ...layeredBodies("archer", ["base", "hunter", "shadow_ranger"])].sort());
     for (const name of hers) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       expect(Object.keys(animations), name).toEqual(["idle", "walk", "attack", "death", "run", "roll"]);
@@ -537,8 +541,8 @@ describe("the shipped character sheets", () => {
 
   it("should give the mercenary and his looks his six clips alone: the parry kept, no walk_attack and no backpedal_attack (FS-JS7C8 § Change: The mercenary's sprint and trailing sword R107)", () => {
     const his = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_mercenary_"));
-    // and his layered body sheet (FS-4X983 I-4X983-2), on his clips
-    expect(his.sort()).toEqual(["char_mercenary_base", "char_mercenary_base_m", "char_mercenary_duelist", "char_mercenary_sellsword"]);
+    // and his looks' layered body sheets, both genders (FS-4X983 R1), on his clips
+    expect(his.sort()).toEqual(["char_mercenary_base", "char_mercenary_duelist", "char_mercenary_sellsword", ...layeredBodies("mercenary", ["base", "duelist", "sellsword"])].sort());
     for (const name of his) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       expect(Object.keys(animations), name).toEqual(["idle", "walk", "attack", "death", "parry", "run", "roll"]);
@@ -550,12 +554,13 @@ describe("the shipped character sheets", () => {
   });
 
   it("should give the knight and his looks his five clips, the Berserker attack_offhand too: no walk_attack, no backpedal_attack (FS-JS7C8 § Change: The knight's sprint, and the attack-on-the-move clips retired R149)", () => {
-    const his = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_knight_"));
-    expect(his.sort()).toEqual(["char_knight_base", "char_knight_berserker", "char_knight_guardian"]);
+    const his = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_knight_") && !name.includes("_preview_"));
+    // and his looks' layered body sheets, both genders (FS-4X983 R1), on his clips
+    expect(his.sort()).toEqual(["char_knight_base", "char_knight_berserker", "char_knight_guardian", ...layeredBodies("knight", ["base", "guardian", "berserker"])].sort());
     for (const name of his) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       const five = ["idle", "walk", "attack", "death", "run", "roll"];
-      expect(Object.keys(animations), name).toEqual(name === "char_knight_berserker" ? [...five, "attack_offhand"] : five);
+      expect(Object.keys(animations), name).toEqual(name.startsWith("char_knight_berserker") ? [...five, "attack_offhand"] : five);
       expect([scale, trimmed], name).toEqual([1.5, true]);
       // the sprint's clip: 8 frames looping at 16 fps, in the 8 facings (R138)
       expect([animations.run.fps, animations.run.loop], name).toEqual([16, true]);
@@ -576,8 +581,8 @@ describe("the shipped character sheets", () => {
 
   it("should give the wizard and her looks her five clips alone: no walk_attack and no backpedal_attack (FS-JS7C8 § Change: The wizard's sprint and pointed cast R131)", () => {
     const hers = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_wizard_"));
-    // and her layered body sheet (FS-4X983 I-4X983-5), on her clips
-    expect(hers.sort()).toEqual(["char_wizard_base", "char_wizard_base_f", "char_wizard_pyromancer", "char_wizard_spellwarden"]);
+    // and her looks' layered body sheets, both genders (FS-4X983 R1), on her clips
+    expect(hers.sort()).toEqual(["char_wizard_base", "char_wizard_pyromancer", "char_wizard_spellwarden", ...layeredBodies("wizard", ["base", "spellwarden", "pyromancer"])].sort());
     for (const name of hers) {
       const { animations, scale, trimmed } = manifest.sheets[name];
       expect(Object.keys(animations), name).toEqual(["idle", "walk", "attack", "death", "run", "roll"]);
@@ -638,7 +643,9 @@ describe("the shipped character sheets", () => {
   // retired R149), matched to the right hand's
   it("should give the off-hand attack to the Berserker alone, as long as the right hand's (FS-1J1CB R28)", () => {
     const withOffhand = Object.keys(manifest.sheets).filter((name) => manifest.sheets[name].animations.attack_offhand);
-    expect(withOffhand).toEqual(["char_knight_berserker"]);
+    // his whole figure, and his layered figure's bodies and heads (FS-4X983 R1)
+    expect(withOffhand.every((name) => /^(char|head)_knight_berserker(_|$)/.test(name))).toBe(true);
+    expect(withOffhand).toContain("char_knight_berserker");
     const { attack, attack_offhand: left } = manifest.sheets.char_knight_berserker.animations;
     expect(left?.frames).toHaveLength(8);
     expect(left.fps).toBe(attack.fps);

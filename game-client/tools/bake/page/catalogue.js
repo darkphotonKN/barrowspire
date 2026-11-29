@@ -457,7 +457,8 @@ function characterSheets() {
     ...(c.animations ? { animations: c.animations } : {}),
     ...(c.scale ? { scale: c.scale } : {}),
     ...(c.trim ? { trim: true } : {}),
-    ...(c.appendPage ? { appendPage: true } : {}),
+    // a layered figure's tier: 1 its bodies, 2 its heads, each from pages of their own (lib/pack.mjs)
+    ...(c.appendPage ? { appendPage: c.appendPage } : {}),
     ...(c.layers ? { layers: c.layers } : {}),
     source: `authored: tools/bake/page/characters/${c.module ?? "cast"}.js#${c.fn}`,
   }));

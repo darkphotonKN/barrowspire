@@ -189,8 +189,11 @@ export const guardian = {
 /** The cloak torn short, its body to the hips and its hem shredded into tatters toward the knee. */
 const TORN = { length: 0.36, spread: 1.55, ragged: { teeth: 9, depth: 0.28, seed: 11 } };
 
-/** The coif pushed down off the head: a mail mantle round the neck and over the shoulder line. */
-function mailMantle(rig, { mat }) {
+/**
+ * The coif pushed down off the head: a mail mantle round the neck and over the shoulder line. The
+ * Berserker's, and the bareheaded knight's (FS-4X983 P1: the female knight, the creator's preview).
+ */
+export function mailMantle(rig, { mat }) {
   const [, ny] = J(rig, "neck");
   const geo = rigidTube(
     rig.H,
@@ -273,8 +276,11 @@ const axeIn = (rig, side, { M, F }) => inHand(rig, side).add(heavyAxe(rig, { woo
  */
 function berserkerGear(rig, kit) {
   const { F } = kit;
-  hair(rig, F.hairDark, { long: true });
-  braidedBeard(rig, kit);
+  // a player's Berserker draws the player's hairstyle; the iron rings go with the hair (FS-4X983 R42)
+  if (!kit.player) {
+    hair(rig, F.hairDark, { long: true });
+    braidedBeard(rig, kit);
+  }
   bearPelt(rig, F.berserkerFur);
   for (const s of ["L", "R"]) {
     const sx = s === "L" ? 1 : -1;
