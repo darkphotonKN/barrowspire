@@ -1,6 +1,8 @@
 {
-  "spec-audit": {
-    "baseline": "908790248773570a8f2875b7beb440b8a0035dd2",
-    "audited_at": "2026-07-24T00:00:00Z"
+  "modules": {
+    "api-gateway": {
+      "baseline": "39f8cc9f35e1ee37f3fdb3210a2f87d120f02dcc",
+      "last_run": "2026-11-29T20:28:00Z"
+    }
   }
 }

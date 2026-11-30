@@ -298,10 +298,7 @@ matchmaking); this service is the engine they feed. ✅
   goroutine (`ServeConnectedPlayer`) + per-conn **writer** goroutine (buffered channel, honoring
   Gorilla's single-writer rule) + one central `messageHub.Run`. Includes reconnection handling
   (keeps player state, 30s window, re-sends `game_found`).
-- **Inbound actions** ✅ — menu: `find_game`, `leave_queue`; in-game: `move`, `attack`,
-  `interact`, `equip`, `unequip`.
-  > REVIEW: declared-but-unhandled inbound actions: `queue`, `leave_game`, `pickup`, `use_item`,
-  > `drop_item`, `chat`.
+- **Inbound actions** — not restated here: the action set is the `Action` constants in `common/constants/game.go`; each action's behavior is owned by its FS.
 - **Outbound** ✅ — `game_found`, `queue_status`, `reconnected`, `end_game`, `Error`, plus the
   per-tick personalized state broadcast (serialized once via a pooled buffer, then per-player
   formatted; non-blocking send that drops on a full queue).
@@ -363,10 +360,6 @@ Code-certain unless noted:
 - **Item-count loop bounds wrong** — `generateItems` compares a running offset against a count
   (`for i := numberOfWeapons; i < numberOfArmor`), so armor/consumable spawn counts are wrong
   (often none).
-- **`leave_queue` broken** — nil-deref path when the player isn't found, and the actual dequeue
-  (`RemovePlayerFromQueue`) is commented out — leaving the queue does nothing.
-- **Combat in the wrong system** — damage inlined in MovementSystem; `CombatSystem`/`SkillSystem`
-  empty; `DamageCalculator` dead.
 - **Dead infra** — Redis `cacheService` wired but unused; the gRPC game server is created and
   served but **registers no service** (`// TODO`); `internal/ecs/outbox/` empty; `MessageSender`
   interface unused.

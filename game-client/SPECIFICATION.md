@@ -17,7 +17,7 @@ Legend: ✅ DONE (built & code-verified) · ⚠️ PARTIAL · ⏳ PLANNED / NOT 
   is React, the actual escape-run is Phaser. State is **Zustand**; networking is **native
   WebSocket + a REST `apiClient`**.
 - It implements the **current escape-run + platform** surface plus the **hub** (see
-  [Hub](#hub) and FS-29KSH). Handoff to another server is **not** present yet (FS-K2HKP).
+  [Hub](#hub) and FS-29KSH). Handoff between servers: FS-K2HKP.
 - `socket.io-client` is a dependency but **unused** — real transport is native WebSocket. No
   socket.io-vs-gorilla mismatch exists.
 
@@ -332,51 +332,24 @@ All pages are `'use client'`; root layout wraps every page in `AuthGuard` → `H
 - **Base:** `NEXT_PUBLIC_API_URL` (default `http://localhost:7114` = **api-gateway**). Auth:
   `Authorization: Bearer <accessToken>` from localStorage; `401` → renew once and resend
   (`POST /api/member/refresh`), a refused renewal → logout + `/login` (FS-ZPX58).
-- Endpoints called: `POST /api/member/{signin,signup}`, `GET /api/member`,
-  `GET /api/stats/leaderboard`, `GET /api/notification/` + `PATCH /:id/read` + `/read-all`,
-  `GET /api/items/instances` + `GET`/`PUT /api/characters/{characterId}/loadout`.
+- Endpoints called: not restated here. The client is the typed `openapi-fetch` client over
+  `src/api/generated/schema.d.ts`, generated from `game-server/api-gateway/openapi.yaml`.
 > REVIEW: item JSON casing is split — `/api/items/instances` returns **snake_case** (proto),
 > `/api/characters/{characterId}/loadout` returns **camelCase** ids; the code comments the hazard.
 > REVIEW: notification `created_at` is sometimes a string, sometimes `{seconds,nanos}` (proto).
 
 ## Reference — WebSocket contract (client side)
 
-- **Transport:** native `WebSocket`; URL **hardcoded** `ws://localhost:5668/game/ws`; auth via
-  query `?token=<jwt>&name=<name>` (the token current at each open); server close `4001` →
-  renew once and reconnect, else clear auth + `/login` (FS-ZPX58).
-- **Envelope (send):** `{action, payload, seq}`; the payload carries only the action's own
-  fields: no `session_id`, no sender `player_id` (the server takes both from the connection;
-  FS-29KSH R16, §Change: The acting player is the connection's; ADR-0079).
-- **SENDS:** `find_game`, `move {vx,vy}`, `attack {enemy_entity_id}`, `interact {entity_id}`
-  (doors/switches/escape/chests/item-pickup), `equip`/`unequip {item_entity_id}`. Declared but
-  unused: `pickup`, `use`, `chat`.
-- **RECEIVES:** `game_found`, `queue_status {current,total}`, `reconnected`, `end_game
-  {player_id,position,result}`, `exit_door_unlocked {message}`, `interact {success,message}`, and
-  the per-tick **`ClientGameState`** broadcast (`{session_id, current_player, other_players[],
-  items[], doors[], walls[], containers[], escape_doors[], switches[], escaped_count}`).
-> REVIEW: WS URL has **no env var** and port `5668` ≠ REST `7114` — won't work in any non-local deploy.
-
-## Backend contract alignment (cross-check vs the service specs)
-
-- **REST base `:7114` = api-gateway**, and every endpoint the client calls **matches an
-  api-gateway route** in that service's spec. ✅
-- **WS actions sent** (`find_game/move/attack/interact/equip/unequip`) **match the actions
-  game-service handles**; the unused `pickup`/`use`/`chat` are **also** unhandled server-side —
-  consistent on both ends. ✅
-- **Movement `{vx,vy}` continuous** corroborates the game-service finding that movement is
-  **continuous, not grid** — both sides agree; the old "grid/WASD" label is wrong on both.
-- **`leave_queue` is broken end-to-end:** the client's Cancel button has a `// TODO: send leave
-  queue message to backend` and never sends it, and game-service's dequeue is commented out.
-  Neither side works.
-> REVIEW: client expects `exit_door_unlocked` and an `interact {success,message}` reply; the
-> game-service spec didn't surface those outbound messages — verify the server actually emits them.
+- Not restated here: the messages sent and received are the typed maps in
+  `src/assets/types/client.ts`, mirroring game-service's `Action` constants
+  (`game-server/game-service/common/constants/game.go`). Token renewal on the socket is
+  FS-ZPX58; the acting-player rule is ADR-0079.
 
 ## Reference — MMO-refactor intent
 
 - **HUB world client** — shared social/staging space UI; none exists (only the escape-run world).
 - **Hub ↔ instance handoff** — background the hub WS, connect to the instance WS, return on
   resolve; not present (single world type today).
-- **Token refresh** — `refreshToken` is captured but no refresh flow is implemented.
 - **Deploy-ready config** — externalize the WS URL and remove hardcoded localhost/ports.
 
 ## Known divergences, dead code & REVIEW

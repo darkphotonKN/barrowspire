@@ -34,8 +34,7 @@ escrow).
 ## Bid
 
 - **Type**: BID | BUYOUT.
-- **Statuses**: WINNING / OUTBID / WON / CANCELLED. (No ACTIVE — WINNING is the live leader;
-  WON is the settled terminal winner.)
+- **Statuses**: not restated here. The stored set is the `bids.status` CHECK in this service's `migrations/`; settlement's statuses are FS-NXP1W §Schema prerequisites, and the set a member reads is FS-EYQ8K.
 - **Invariants**: a BID must **exceed the current highest** bid; a BUYOUT amount must
   **equal the listing's `buyout_price`**.
 
@@ -48,7 +47,7 @@ escrow).
 
 ## Listing
 
-- **Statuses**: ACTIVE / SOLD / CANCELLED / EXPIRED / PENDING_SETTLEMENT.
+- **Statuses**: not restated here. The stored set is the `listings.status` CHECK in this service's `migrations/`; settlement's statuses are FS-NXP1W §Schema prerequisites.
 - **Listing kind is implicitly encoded** by which of `buyout_price` / `starting_bid` are set
   — documented explicitly so it isn't a hidden landmine:
   - `starting_bid` only → **auction**
@@ -63,11 +62,8 @@ escrow).
 
 ## Core Flows
 
-### BidPlaced saga (orchestrated)
-Marketplace creates a Bid (pending) → publishes **BidInitiated** → wallet-service places a
-hold → publishes **HoldCreated / HoldFailed** → Marketplace sets the Bid **WINNING**
-(demoting the prior winner) or **FAILED**. Participants: **Marketplace (orchestrator)** +
-**wallet (holds)**.
+### Placing a bid
+Not restated here: a synchronous TCC against wallet's hold, per ADR-0024 (amended by ADR-0049); settlement orchestration is Temporal, ADR-0011 and FS-NXP1W.
 
 ### Buyout
 A BUYOUT bid at `buyout_price` **self-settles immediately**: Listing → PENDING_SETTLEMENT →
