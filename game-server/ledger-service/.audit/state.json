@@ -1,0 +1,8 @@
+{
+  "modules": {
+    "ledger-service": {
+      "baseline": "39f8cc9f35e1ee37f3fdb3210a2f87d120f02dcc",
+      "last_run": "2026-11-29T20:28:00Z"
+    }
+  }
+}

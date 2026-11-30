@@ -12,8 +12,8 @@ file paths. Marked ✅ DONE vs ⏳ PLANNED.
 ## Assumptions (verify these first)
 
 - auth-service owns the **member identity & authentication** bounded context. It is the service behind the gateway's `/api/member` routes (`AUTH_ADDR` in its callers).
-- It exposes one gRPC service (`AuthService`), consumes one AMQP command
-  (`member.create`), and publishes member events via a transactional outbox.
+- It exposes one gRPC service (`AuthService`), consumes one AMQP event (`account.created`,
+  FS-9KW9F), and publishes member events via a transactional outbox.
 - A large amount of wired-but-unused infrastructure exists (Redis cache, refresh-token
   minting, seed paths, several structs). These are called out as `> REVIEW:` rather than
   documented as intended behavior.
@@ -83,10 +83,6 @@ downstream services (notification, analytics) learn about new members. ✅ DONE
 
 - [x] Record a member's wallet account id → FS-9KW9F
 
-### Messaging
-
-- [x] Consume `member.create` from `auth.events` to create members
-
 ## gRPC — AuthService contract
 
 gRPC port default **7116** (`GRPC_AUTH_ADDR`); callers reach it at `AUTH_ADDR`. Proto in
@@ -128,13 +124,7 @@ gRPC port default **7116** (`GRPC_AUTH_ADDR`); callers reach it at `AUTH_ADDR`. 
 
 ## Messaging
 
-**AMQP consumer** ✅ — durable topic exchange `auth.events`, durable queue `auth.signup`, bound
-to routing key `member.create`. On delivery → `CreateMember`. **Fire-and-forget**: the marshalled
-result is discarded (no reply/correlation).
-> REVIEW: the message is **always acked**, even when the handler errors (errors only logged) —
-> a failed create is silently dropped (no nack/requeue/DLX).
-> REVIEW: `CreateMember` is reachable via BOTH gRPC and this AMQP key, and both write a
-> `member.signedup` outbox row — double-create/double-event risk; unique email is the only guard.
+**AMQP consumer:** members are created only over gRPC (FS-83TJK); the one consumer records a member's wallet account id from `account.created`, see FS-9KW9F.
 
 **Events published:**
 - **member.signedup** (`MemberSignedUpEvent{EventID,UserID,Name,Email,SignedUpAt}`) → `auth.events`,
@@ -177,10 +167,10 @@ Security-relevant, flagged for a real review:
 - Login email enumeration; CheckEmailExists reports "available" on DB errors.
 - **Secrets committed to `.env`** (`JWT_SECRET`); migration seeds a default admin
   `admin@barrowspire.com` with bcrypt of `123456`; seed constant hardcodes a password.
-- AMQP consumer acks on handler failure → silent message loss.
+- ~~AMQP consumer acks on handler failure~~ — closed: the `member.create` consumer is gone (FS-83TJK).
 - A committed 43MB `server` binary and `.air.toml` sit in the repo root (likely accidental).
 
 Behavioral open questions:
 - Is the Redis cache meant to be used (and for what), or removed?
-- Should signup remain double-reachable (gRPC + AMQP), or one canonical path?
+- ~~Should signup remain double-reachable (gRPC + AMQP)?~~ — closed by FS-83TJK: one path, gRPC.
 - Is the `Status` field meant to be int or string end-to-end?
