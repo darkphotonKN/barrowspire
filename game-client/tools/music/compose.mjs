@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// The town's indoor music, composed and rendered in code: the chapel's and the Inn's tracks.
-// Both sit with the village track: D minor, its A at the centre, about 70 to the minute, about
-// -14 dBFS RMS, each a seamless loop.
+// The town's indoor music and the menu's, composed and rendered in code: the chapel's, the Inn's
+// and the menu's tracks. All three sit with the village track, D minor with its A at the centre,
+// each a seamless loop: the chapel and the Inn about -14 dBFS RMS, the menu quieter at -16.
 //
-//   node tools/music/compose.mjs [chapel|inn ...]
+//   node tools/music/compose.mjs [chapel|inn|menu ...]
 //
 // Writes public/audio/music/<name>.m4a (AAC, 192 kb/s) through macOS's afconvert, the WAV master
 // kept only in a temp dir: the render is seeded, so running this again gives the same file.
@@ -239,7 +239,88 @@ function inn() {
   return { loop, mix: master(b, wet, { loop, wetGain: 0.35, rmsDb: -14 }) };
 }
 
-const TRACKS = { chapel, inn };
+// ---------------------------------------------------------------------------------------------
+// The menu: low and secret, the barrow before the delve. A dark viol drone on D and A under a
+// harp picking slow broken chords, D minor clouded by E flat; a distant recorder, low in its
+// range, wanders through two phrases; men hum under the second half; a deep bell far off.
+
+function menu() {
+  const rnd = seeded(0x3e9a51);
+  const beat = 60 / 50;
+  const bar = beat * 4;
+  const bars = ["Dm", "Dm", "Eb", "Dm", "Bb", "C", "Dm", "A", "Dm", "Eb", "Dm", "Gm", "Bb", "Eb", "Dm", "A", "Gm", "Eb", "A", "Dm"];
+  const loop = bars.length * bar;
+  const tail = 8;
+  const b = bus(loop + tail);
+  const chord = { ...CHORDS, Eb: ["Eb", "G", "Bb"] };
+
+  // the viol's drone, D and A low, the whole loop long, swelling and sinking slowly; its release
+  // past the end folds over its attack, so it crosses the seam unbroken
+  for (const [n, g, pan, rate] of [["D2", 0.12, -0.2, 2], ["A2", 0.065, 0.2, 3]]) {
+    const v = voice(hz(n), loop, { amp: bowed, attack: 1.5, release: 1.5, vibRate: 4.2, vibDepth: 4, drift: 3, rnd, top: 1800 });
+    // a whole number of swells per loop, so the swell meets itself at the seam
+    const swell = v.map((s, i) => s * (0.75 + 0.25 * Math.sin((2 * Math.PI * rate * i) / (loop * 44100))));
+    mixIn(b, swell, 0, pan, g);
+  }
+
+  // the harp: dark gut strings, the chord broken slow and upward, a beat apart, the odd bar sparer
+  bars.forEach((name, i) => {
+    const [r, th, f] = chord[name];
+    const low = ["Bb", "C", "A", "Eb"].includes(name) ? 2 : 3;
+    const pattern = i % 2 ? [[0, `${r}${low}`], [1.5, `${f}3`], [2.5, `${th}4`]] : [[0, `${r}${low}`], [1, `${f}3`], [2, `${r}4`], [3, `${th}4`]];
+    for (const [k, n] of pattern) {
+      const p = pluck(hz(n), { ring: k === 0 ? 4.5 : 3.2, bright: 0.22, rnd });
+      mixIn(b, p, i * bar + k * beat + (rnd() - 0.5) * 0.03, -0.3, (k === 0 ? 0.26 : 0.17) * (0.85 + rnd() * 0.3));
+    }
+  });
+
+  // the recorder, far off and low: two phrases, bars 5 to 8 and 13 to 20, in beats
+  const tune = [
+    [4, [["F4", 2], ["G4", 1], ["A4", 1]]],
+    [5, [["G4", 3], ["E4", 1]]],
+    [6, [["F4", 2], ["D4", 2]]],
+    [7, [["E4", 4]]],
+    [12, [["D5", 2], ["C5", 1], ["Bb4", 1]]],
+    [13, [["G4", 3], ["Bb4", 1]]],
+    [14, [["A4", 4]]],
+    [15, [["C#5", 2], ["A4", 2]]],
+    [16, [["Bb4", 2], ["A4", 1], ["G4", 1]]],
+    [17, [["G4", 2], ["F4", 1], ["Eb4", 1]]],
+    [18, [["E4", 2], ["C#4", 2]]],
+    [19, [["D4", 3.6]]],
+  ];
+  for (const [i, line] of tune) {
+    let at = i * bar;
+    for (const [n, beats] of line) {
+      const dur = beats * beat;
+      const v = voice(hz(n), dur * 0.94, { amp: fipple, attack: 0.12, release: 0.5, vibRate: 4.6, vibDepth: 9, vibDelay: 0.35, drift: 2, rnd, top: 4500 });
+      mixIn(b, v, at + (rnd() - 0.5) * 0.04, 0.25, 0.1);
+      at += dur;
+    }
+  }
+
+  // men humming on "oo" from bar 9, the chord low and close, each bar's change breathed over
+  bars.forEach((name, i) => {
+    if (i < 8) return;
+    const [r, th, f] = chord[name];
+    const notes = ["Bb", "C", "A", "Eb"].includes(name) ? [`${r}2`, `${f}2`, `${th}3`] : [`${r}3`, `${th}3`, `${f}3`];
+    for (const n of notes) {
+      for (let k = 0; k < 3; k++) {
+        const v = voice(hz(n) * cents((rnd() - 0.5) * 12), bar + 0.3, { amp: sung("u"), attack: 1.2, release: 1.4, vibRate: 4.4 + rnd(), vibDepth: 6, vibDelay: 0.6, drift: 4, rnd, top: 3000 });
+        mixIn(b, v, i * bar - 0.15, (k - 1) * 0.5, 0.032);
+      }
+    }
+  });
+
+  // a deep bell far off: bars 1 and 11
+  for (const i of [0, 10]) mixIn(b, bell(hz("A2"), { ring: 10, rnd }), i * bar + beat * 0.5, 0.35, 0.09);
+
+  soften(b, 5000);
+  const wet = hall(b, { room: 0.92, damp: 0.6, size: 1.35 });
+  return { loop, mix: master(b, wet, { loop, wetGain: 0.8, rmsDb: -16 }) };
+}
+
+const TRACKS = { chapel, inn, menu };
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(TRACKS);
 const tmp = mkdtempSync(join(tmpdir(), "barrowspire-music-"));
 try {

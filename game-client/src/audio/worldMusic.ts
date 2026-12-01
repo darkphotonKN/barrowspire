@@ -310,6 +310,11 @@ export class WorldMusic {
 const SCENE_INIT = 1;
 const SCENE_SLEEPING = 7;
 
+/** A scene with this status runs or is loading again: from init through sleeping (R13, W2). */
+export function sceneBusy(status: number): boolean {
+  return status >= SCENE_INIT && status <= SCENE_SLEEPING;
+}
+
 /** A Phaser scene, as far as the music's stage reaches into its game. A `Phaser.Scene` is one. */
 export interface MusicScene {
   cache: {
@@ -345,10 +350,7 @@ export function sceneMusicStage(scene: MusicScene, track: MusicTrack): MusicStag
       const context = scene.sound.context;
       return context ? context.state === "running" : !scene.sound.locked;
     },
-    worldBusy: () => {
-      const status = scene.sys.settings.status;
-      return status >= SCENE_INIT && status <= SCENE_SLEEPING;
-    },
+    worldBusy: () => sceneBusy(scene.sys.settings.status),
     onStep: (tick) => {
       const step = (_time: number, delta: number) => tick(delta);
       scene.game.events.on("step", step);

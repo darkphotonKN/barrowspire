@@ -12,6 +12,8 @@ import { MENU_FACING, MenuFigure } from "@/render/art/menuFigure";
 import { DIRECTION_ORDER } from "@/render/art/manifest";
 import { SCENE_ART } from "@/render/art/sceneArt";
 import { drawTorchBar } from "@/ui/torchBar";
+import { MENU_TRACK, playMenuMusic } from "@/audio/menuMusic";
+import { preloadMusic } from "@/audio/worldMusic";
 import {
   buttonTextColor,
   drawBackdrop,
@@ -140,9 +142,13 @@ export class CharacterCreationScene extends Phaser.Scene {
     preloadArt(this, SCENE_ART.CharacterCreationScene, {
       bar: () => drawTorchBar(this),
     });
+    // the menu's music, skipped while still cached from the main menu (FS-28DDG § Change: The menu's music, N4)
+    preloadMusic(this, MENU_TRACK);
   }
 
   create(): void {
+    // the menu's music, played on from the main menu (FS-28DDG § Change: The menu's music, N1, N2)
+    playMenuMusic(this);
     // laid out on the 1080-wide stage, centred in whatever width the view has (FS-ZAJMH R11)
     centreStage(this.cameras.main);
     sharpenText(this);

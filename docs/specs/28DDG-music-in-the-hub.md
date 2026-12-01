@@ -990,3 +990,77 @@ M6. **The level reaches the playing track.** The Options panel's Music row sets 
   quarters.
 - Ambient room sound (a crowd's murmur, a hearth's crackle).
 - An ogg encoding of the two new tracks.
+
+## Change: The menu's music
+Status: shipped (listening check open, I-28DDG-12)
+Date: 2026-12-02
+
+Asked by the owner on 2026-12-02: a mysterious, more low-key medieval track for the menu, while
+choosing a character and sitting in the main menu. Decisions are Claude's under the art
+delegation (the owner's standing call on art); each is a **[charter default]** with its reason.
+
+The text above is not edited. This section lifts R1's "the main menu, the roster, character
+creation … play none": those two scenes now play a track of their own. A run and a field are
+unchanged. Every other requirement holds for the menu's track: the fades (R2, R3), one sound
+(R4), from the top on each new start (R5), the loop (R7), autoplay and focus (R9–R11), loading
+and freeing (R12–R14), and the game's end (R21). It also lifts "Music anywhere but the hub: the
+main menu, the roster" from Out of Scope. The thin line "Background music" stands as it is.
+
+**Facts (verified 2026-12-02 on main, e39ac77f).**
+
+- The main menu, its roster included, is `MainMenuScene`; character creation is
+  `CharacterCreationScene`. Each goes to the other with `scene.start`, which stops the one before
+  the other starts. Neither has an ESC menu or the OPTIONS panel.
+- The roster's ENTER THE TOWN leaves for the hub through the world switch, which stops
+  `MainMenuScene`. A hub's *Change character* comes back to it.
+
+### Requirements
+
+N1. **The menu's track under both menu scenes.** `MainMenuScene` and `CharacterCreationScene`
+    play the menu's track (`audio/menuMusic.ts`, `MENU_TRACK`). **[charter default]** Reason: the
+    owner named both; to the player they are one place.
+N2. **Played on between them.** Both scenes enter and leave one `WorldMusic`, kept once per game.
+    A switch between them is a leave taken straight back up by the next scene's entry, so the
+    track turns round where it stands (R4) and plays on. It is kept while either menu scene runs
+    or loads, so a load longer than the fade-out stops it but frees nothing, and it starts again
+    from the top (R5). Entering a world stops both menu scenes: the track falls over the
+    fade-out and is freed (R3, R13). **[charter default]** Reason: a restart at every screen
+    change would be jarring, and no second fade owner is needed (R20).
+N3. **Low key, under the village's cap.** Mastered to about −16 dBFS RMS against the village's
+    −13, under the same `MUSIC_MAX_GAIN` (0.3, C9), so at the same level the menu is about 3 dB
+    softer. The level is the one kept in the browser (C15), read on each entry. A retune is a
+    `Tunes FS-28DDG`. **[charter default]** Reason: "more low key" was asked.
+N4. **Loaded by the menu scenes.** Each menu scene's preload queues the track beside its art, so
+    the torch bar counts it. It is skipped while still cached, as it is coming from the other menu
+    scene. A failed load leaves the menu silent (R14). The cost is about 2.2 MB to download and
+    about 34 MB decoded while a menu scene runs.
+N5. **Built in code, m4a alone.** Composed and synthesized by `tools/music/compose.mjs`
+    (`menu`, seeded), as M5. It is AAC m4a only (192 kb/s, stereo, 44.1 kHz). **[charter
+    default]**
+    - **Menu** (96.0 s loop): D minor clouded by E flat, 50 to the minute, 20 bars. A dark viol
+      drone on D and A, swelling slowly. A harp picks slow broken chords. A far recorder, low in
+      its range, wanders through two phrases (bars 5–8, 13–20). Men hum the chords on "oo" from
+      bar 9. A deep A bell far off on bars 1 and 11. A large, dark hall. It builds about 6 dB from
+      the drone and harp alone to the hummed half.
+
+### Acceptance Criteria
+
+- [x] The main menu and character creation play the menu's track (N1).
+- [x] From the main menu into character creation and back, the track plays on: one sound, never
+      restarted (N2).
+- [x] A menu scene loading longer than the fade-out keeps the track, which then starts from the
+      top (N2).
+- [x] Entering a world from the menu fades the track out and frees it. Coming back loads and
+      plays it again. A destroyed game asks no sound anything (N2, R21).
+- [x] At level 0 nothing starts. A track that failed to load leaves the menu silent (N3, N4).
+- [x] Each menu scene's preload queues `menu.m4a`, skipped while cached (N4).
+- [x] The file loops with no step at the seam (measured on the render) (N5).
+- [ ] The owner's listening check: the feel, the loudness against the village, and the switch
+      between the menu scenes and into the town (I-28DDG-12).
+
+### Out of Scope
+
+- An Options panel or music control on the menu. The level is changed in a world.
+- Music on the login and register pages (DOM, outside the game), or in a run's or a field's
+  loading.
+- An ogg encoding of the menu's track.

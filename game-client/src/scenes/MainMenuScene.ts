@@ -20,6 +20,8 @@ import { classLevelLine } from "@/data/specializations";
 import { cachedArt, onDemandArt, preloadArt, registerArt, type OnDemandArt } from "@/render/art/phaser";
 import { ensurePointerLook } from "@/render/cursors";
 import { browserSfxStore } from "@/audio/sfxSetting";
+import { MENU_TRACK, playMenuMusic } from "@/audio/menuMusic";
+import { preloadMusic } from "@/audio/worldMusic";
 import { NO_WINDOWS, UiSounds, sceneUiSoundStage } from "@/audio/uiSounds";
 import { confirmDeletion } from "./deleteConfirm";
 import type { ArtLibrary } from "@/render/art/library";
@@ -175,12 +177,17 @@ export class MainMenuScene extends Phaser.Scene {
     // read (FS-4X983 R28); one read afterwards fetches its heads on demand
     this.artGroups = withShownHeads(SCENE_ART.MainMenuScene, useGameStore.getState().characters, cachedArt(this));
     preloadArt(this, this.artGroups, { bar: () => drawTorchBar(this) });
+    // the menu's music beside the art, so the torch bar counts it; skipped while still cached, as
+    // it is coming back from character creation (FS-28DDG § Change: The menu's music, N4)
+    preloadMusic(this, MENU_TRACK);
   }
 
   create(): void {
     // the main menu has no UI scene: its own player on the game's one sound manager, at the same SFX
     // level, for the delete confirm (FS-WDM0X § Change: Menu, dialog and notice sounds, M14)
     this.sounds = new UiSounds(sceneUiSoundStage(this), browserSfxStore, () => NO_WINDOWS);
+    // the menu's music, played on from character creation (FS-28DDG § Change: The menu's music, N1, N2)
+    playMenuMusic(this);
     // laid out on the 1080-wide stage, centred in whatever width the view has (FS-ZAJMH R11)
     centreStage(this.cameras.main);
     sharpenText(this);
