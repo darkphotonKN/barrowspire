@@ -10,7 +10,7 @@ spec:
     spec:
       containers:
         - name: character
-          image: asia-east1-docker.pkg.dev/barrowspire-512613/barrowspire/character:9a317a11
+          image: asia-east1-docker.pkg.dev/barrowspire-512613/barrowspire/character:e2ecd63f
           ports:
             - { containerPort: 7123, name: grpc }
             - { containerPort: 8198, name: metrics }
