@@ -28,6 +28,10 @@ npm test             # in game-client (vitest); also npm run lint, npm run lint:
 ## Things the code won't tell you
 
 - Decisions in `docs/adr/` are constraints. Check them before an architectural change.
+- The GKE environment may be paused (every workload at zero, Cloud SQL stopped). Run
+  `game-server/deploy/gke/pause.sh status` before deploying or debugging there, and first when
+  play.barrowspire.app or the API is unreachable; how to pause and resume is in
+  `game-server/deploy/gke/README.md`.
 - Generated code is never hand-edited: `game-server/api-gateway/openapi.yaml`,
   `game-client/src/api/generated/`, and the Go under `common/api/proto`. Edit the handler or
   the `.proto`, regenerate, and commit them together. How the contract fits together:
