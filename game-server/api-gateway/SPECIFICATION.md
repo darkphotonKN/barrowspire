@@ -95,6 +95,7 @@ not code or file paths. Marked ✅ DONE vs ⏳ PLANNED.
 - [x] Synchronous signup → FS-83TJK
 - [ ] Member email verification routes → FS-V6SFK
 - [ ] Access-token renewal route → FS-ZPX58
+- [ ] Member tutorial-card routes → FS-PG5A4
 
 ## Purpose
 
@@ -169,7 +170,8 @@ All under `/api` unless noted. Each group forwards to the downstream service nam
 - Public: `POST /api/member/signup` _(gRPC, synchronous → 201 with the member)_,
   `POST /api/member/signin`, `POST /api/member/refresh` _(renewal, FS-ZPX58)_
 - Private (JWT): `GET /api/member`, `PATCH /api/member/update-password`,
-  `PATCH /api/member/update-info`
+  `PATCH /api/member/update-info`, `GET /api/member/tutorials`,
+  `POST /api/member/tutorials/:cardId/seen` _(tutorial cards, FS-PG5A4)_
 
 **stats → `stats`**
 

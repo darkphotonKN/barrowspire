@@ -200,6 +200,20 @@ func TestGate_WithoutADoor_IsStillABarrierToInteract(t *testing.T) {
 	assert.Equal(t, RefusalGateSealed, lastReply(t, sender, player)["reason"])
 }
 
+// A reach for the gate from beyond its reach is refused too_far, before its
+// seal is weighed. FS-310T5 §F R28.
+func TestGate_InteractOutOfReach_RepliesTooFar(t *testing.T) {
+	s, player, sender := sealedRun(t, 7)
+	gate := gateOf(t, s)
+	at, corner := transformOf(t, delverEntity(t, s, player)), transformOf(t, gate)
+	at.X, at.Y = corner.X+constants.DefaultInteractableRange*20, corner.Y+constants.DefaultInteractableRange*20
+
+	require.ErrorIs(t, s.handleInteract(player, gate.ID), ErrOutOfRange)
+
+	assert.Equal(t, RefusalTooFar, lastReply(t, sender, player)["reason"])
+	assert.False(t, barrierOpen(gate), "the gate stays shut")
+}
+
 // FS-5FZ4J §H R45: a seal piece, a lever, and a lore piece, a mural or a
 // shrine, are kept out of every monster's spawn, as every fixture is; so is
 // the gate.

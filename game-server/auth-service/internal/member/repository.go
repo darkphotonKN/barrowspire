@@ -2,15 +2,18 @@ package member
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/darkphotonKN/barrowspire-server/auth-service/internal/models"
+	commonconstants "github.com/darkphotonKN/barrowspire-server/common/constants"
 	commontracing "github.com/darkphotonKN/barrowspire-server/common/tracing"
 	commonhelpers "github.com/darkphotonKN/barrowspire-server/common/utils"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -340,4 +343,48 @@ func (r *repository) UpdateEmailTx(ctx context.Context, tx *sqlx.Tx, memberID uu
 	}
 	member.Password = ""
 	return &member, nil
+}
+
+// tutorialCardsMemberFKey is the foreign key from member_tutorial_cards to
+// members (migration 000015).
+const tutorialCardsMemberFKey = "member_tutorial_cards_member_id_fkey"
+
+// foreignKeyViolation is Postgres's SQLSTATE for a foreign-key violation.
+const foreignKeyViolation = "23503"
+
+// SeenTutorialCards reads the member's seen tutorial card ids, in no
+// particular order. A member with none, or no such member, is an empty slice.
+func (r *repository) SeenTutorialCards(ctx context.Context, memberID uuid.UUID) ([]string, error) {
+	cardIDs := []string{}
+	query := `SELECT card_id FROM member_tutorial_cards WHERE member_id = $1`
+	if err := r.DB.SelectContext(ctx, &cardIDs, query, memberID); err != nil {
+		return nil, wrapDBErr("list seen tutorial cards", err)
+	}
+	return cardIDs, nil
+}
+
+// MarkTutorialCardSeen records the card seen for the member. A card already
+// seen keeps its row and its first seen_at, and two racing marks leave one row
+// (the primary key). A member no row has answers commonconstants.ErrNotFound
+// (the members foreign key).
+func (r *repository) MarkTutorialCardSeen(ctx context.Context, memberID uuid.UUID, cardID string) error {
+	query := `
+	INSERT INTO member_tutorial_cards (member_id, card_id)
+	VALUES ($1, $2)
+	ON CONFLICT (member_id, card_id) DO NOTHING
+	`
+	if _, err := r.DB.ExecContext(ctx, query, memberID, cardID); err != nil {
+		if isTutorialCardsMemberFKeyViolation(err) {
+			return fmt.Errorf("mark tutorial card seen for member %s: %w", memberID, commonconstants.ErrNotFound)
+		}
+		return wrapDBErr("mark tutorial card seen", err)
+	}
+	return nil
+}
+
+// isTutorialCardsMemberFKeyViolation reports whether err is the members
+// foreign key refusing a card row: the member does not exist.
+func isTutorialCardsMemberFKeyViolation(err error) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && pqErr.Code == foreignKeyViolation && pqErr.Constraint == tutorialCardsMemberFKey
 }

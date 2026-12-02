@@ -16,7 +16,7 @@
 import type { UiEffect } from "@/audio/uiSounds";
 import type { ItemState } from "@/types/gameState";
 import type { TipAvoid } from "./gearOverlayLayout";
-import { screenOwned, type UiBridge, type World, type WorldReport } from "./uiBridge";
+import { popupHolds, screenOwned, type UiBridge, type World, type WorldReport } from "./uiBridge";
 
 /** The chat window as the UI scene keeps it. `ChatWindow` is one. */
 export interface ChatPiece {
@@ -74,8 +74,9 @@ export function chatWiring(bridge: ChatBridge): ChatWiring {
       if (!report) return false;
       return !screenOwned(bridge.ui) && !report.blockers().chat;
     },
-    // the destroy confirm keeps the draft too: it closes nothing that is open (FS-DQ0VV R18, R19)
-    keepsDraft: () => (bridge.world?.windows().letter ?? false) || !!bridge.ui.destroyConfirm,
+    // the destroy confirm and a tutorial card keep the draft too: they close nothing that is open (FS-DQ0VV
+    // R18, R19; FS-PG5A4 R15)
+    keepsDraft: () => (bridge.world?.windows().letter ?? false) || popupHolds(bridge.ui),
     typing: (on) => bridge.reportUi({ typing: on }),
     play: (effect) => bridge.play(effect),
   };

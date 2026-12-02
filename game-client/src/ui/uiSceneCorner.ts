@@ -30,7 +30,7 @@
 
 import type { CornerIconSpec } from "./HudCorner";
 import type { CornerIcon } from "./hudCornerLayout";
-import type { UiBridge, WorldReport } from "./uiBridge";
+import { popupHolds, type UiBridge, type WorldReport } from "./uiBridge";
 
 /** The party panel as the row's Party icon reaches it: the UI scene's own (§ Change: Phase 2: the party, R39). */
 export interface CornerParty {
@@ -181,8 +181,9 @@ export class UiCornerRow {
    * changed a window plays that window's sound alone.
    */
   private send(icon: CornerIcon, answer: () => void): void {
-    // the destroy confirm owns the screen: every icon, Menu too, is refused silently (FS-DQ0VV R18)
-    if (this.bridge.ui.destroyConfirm) return;
+    // the destroy confirm or a tutorial card owns the screen: every icon, Menu too, is refused silently
+    // (FS-DQ0VV R18, FS-PG5A4 R10)
+    if (popupHolds(this.bridge.ui)) return;
     this.bridge.act(() => {
       if (this.refused(icon)) return this.bridge.play("menu_error");
       const before = this.screen();

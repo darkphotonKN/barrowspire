@@ -212,6 +212,7 @@ func TestWayOut_Refusals(t *testing.T) {
 		sent := sender.to(playerID)
 		require.NotEmpty(t, sent)
 		assert.Equal(t, "too far away to interact", sent[len(sent)-1].Payload["message"])
+		assert.Equal(t, RefusalTooFar, sent[len(sent)-1].Payload["reason"], "FS-310T5 §F R28")
 		pc, _ := delver.GetComponent(ecs.ComponentTypePlayer)
 		assert.False(t, pc.(*components.PlayerComponent).Escape)
 	})

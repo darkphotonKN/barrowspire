@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EncounterNPCState } from "@/types/gameState";
-import { loreForReply } from "./loreCopy";
-import { ENCOUNTER_REPLY_REASONS, EncounterWatch, encounterLineText, encounterReplyNotice } from "./encounterLines";
+import { ENCOUNTER_REPLY_REASONS, EncounterWatch, encounterLineText, encounterReplyLine, encounterReplyNotice } from "./encounterLines";
 
 const npc = (id: string, over: Partial<EncounterNPCState> = {}): EncounterNPCState => ({
   entity_id: id,
@@ -15,6 +14,7 @@ const npc = (id: string, over: Partial<EncounterNPCState> = {}): EncounterNPCSta
   action: "cower",
   ...over,
 });
+const LOST = { text: "The pilgrims are lost.", tone: "dread" };
 const dead = (id: string, over: Partial<EncounterNPCState> = {}) => npc(id, { action: "dead", health: 0, ...over });
 
 // FS-4EC7Z §G R30 (I-4EC7Z-6): the over-head lines' copy, the client's voice, keyed on the server's line keys (§F R26)
@@ -36,8 +36,9 @@ describe("encounterLineText: the over-head lines' words (FS-4EC7Z §G R30)", () 
   );
 });
 
-// FS-4EC7Z §F R27, §G R31: the encounters' refusals as HUD notices, never the server's words as a lore line
-describe("encounterReplyNotice: the encounters' refusals (FS-4EC7Z §F R27, §G R31)", () => {
+// FS-4EC7Z §F R27, §G R31: the encounters' refusals in the client's words, never the server's; on a
+// cast's reply a HUD notice, on an interact's a lore line (FS-310T5 §A R2)
+describe("encounterReplyNotice and encounterReplyLine: the encounters' refusals (FS-4EC7Z §F R27, §G R31; FS-310T5 §A R2)", () => {
   it("should say Locked. Find the key. for cage_locked, refused", () => {
     expect(encounterReplyNotice({ success: false, message: "the cage is locked", reason: "cage_locked" })).toEqual({
       text: "Locked. Find the key.",
@@ -45,12 +46,12 @@ describe("encounterReplyNotice: the encounters' refusals (FS-4EC7Z §F R27, §G 
     });
   });
 
-  it.each(ENCOUNTER_REPLY_REASONS)("should give %s a refused line of the client's own, and no lore line", (reason) => {
+  it.each(ENCOUNTER_REPLY_REASONS)("should give %s a refused notice of the client's own, and the same words as a lore-tone line", (reason) => {
     const reply = { success: false, message: "server words", reason };
     const notice = encounterReplyNotice(reply);
     expect(notice?.tone).toBe("refused");
     expect(notice?.text).not.toBe("server words");
-    expect(loreForReply(reply)).toBeNull();
+    expect(encounterReplyLine(reply)).toEqual({ text: notice?.text, tone: "lore" });
   });
 
   it("should say why a Take a Contract was refused: taken, the top floor, no room for the mark (FS-X2CMM §J R57)", () => {
@@ -67,17 +68,22 @@ describe("encounterReplyNotice: the encounters' refusals (FS-4EC7Z §F R27, §G 
   });
 
   it("should say nothing for any other reply", () => {
-    expect(encounterReplyNotice({ success: false, message: "", reason: "stairs_sealed" })).toBeNull();
-    expect(encounterReplyNotice({ success: true, message: "" })).toBeNull();
+    for (const say of [encounterReplyNotice, encounterReplyLine]) {
+      expect(say({ success: false, message: "", reason: "stairs_sealed" })).toBeNull();
+      expect(say({ success: true, message: "" })).toBeNull();
+    }
   });
 });
 
 // FS-4EC7Z §G R31, R33: the cage key taken and the pilgrims lost, read off the state against the last broadcast
 describe("EncounterWatch: the encounters' events off the state (FS-4EC7Z §G R31, R33)", () => {
-  it("should say The cage key. when cage_key_carried turns true, and not again while it holds", () => {
+  // FS-310T5 §A R4, R6: the key taken in hope, the loss in dread, lore lines both
+  it("should say the cage key in hope when cage_key_carried turns true, and not again while it holds", () => {
     const watch = new EncounterWatch();
     watch.see({ floor: 2 });
-    expect(watch.see({ floor: 2, cage_key_carried: true })).toEqual([{ text: "The cage key.", tone: "waiting" }]);
+    expect(watch.see({ floor: 2, cage_key_carried: true })).toEqual([
+      { text: "The cage key, cold and heavy. Someone waits behind those bars.", tone: "hope" },
+    ]);
     expect(watch.see({ floor: 2, cage_key_carried: true })).toEqual([]);
   });
 
@@ -88,11 +94,11 @@ describe("EncounterWatch: the encounters' events off the state (FS-4EC7Z §G R31
     expect(watch.see({ floor: 3, cage_key_carried: true })).toEqual([]);
   });
 
-  it("should say The pilgrims are lost., refused, once the last living pilgrim dies without their thanks", () => {
+  it("should say The pilgrims are lost., in dread, once the last living pilgrim dies without their thanks", () => {
     const watch = new EncounterWatch();
     watch.see({ floor: 2, encounter_npcs: [npc("a"), npc("b")] });
     expect(watch.see({ floor: 2, encounter_npcs: [dead("a"), npc("b")] })).toEqual([]);
-    expect(watch.see({ floor: 2, encounter_npcs: [dead("a"), dead("b")] })).toEqual([{ text: "The pilgrims are lost.", tone: "refused" }]);
+    expect(watch.see({ floor: 2, encounter_npcs: [dead("a"), dead("b")] })).toEqual([LOST]);
     // their corpses gone, nothing more
     expect(watch.see({ floor: 2, encounter_npcs: [] })).toEqual([]);
     expect(watch.see({ floor: 2 })).toEqual([]);
@@ -102,7 +108,7 @@ describe("EncounterWatch: the encounters' events off the state (FS-4EC7Z §G R31
     const watch = new EncounterWatch();
     watch.see({ floor: 2, encounter_npcs: [dead("a"), npc("b")] });
     watch.see({ floor: 2, encounter_npcs: [npc("b")] });
-    expect(watch.see({ floor: 2, encounter_npcs: [dead("b")] })).toEqual([{ text: "The pilgrims are lost.", tone: "refused" }]);
+    expect(watch.see({ floor: 2, encounter_npcs: [dead("b")] })).toEqual([LOST]);
   });
 
   it("should say nothing when a pilgrim lives through the wave and thanks the party", () => {
@@ -136,7 +142,7 @@ describe("EncounterWatch: the encounters' events off the state (FS-4EC7Z §G R31
     watch.see({ floor: 2, encounter_npcs: [npc("a"), npc("b")] });
     watch.see({ floor: 2, encounter_npcs: [npc("b")] });
     watch.see({ floor: 2, encounter_npcs: [dead("b")] });
-    expect(watch.see({ floor: 2, encounter_npcs: [dead("a"), dead("b")] })).toEqual([{ text: "The pilgrims are lost.", tone: "refused" }]);
+    expect(watch.see({ floor: 2, encounter_npcs: [dead("a"), dead("b")] })).toEqual([LOST]);
   });
 
   it("should say nothing on a first broadcast that finds them dead, nor count captives or cutthroats", () => {

@@ -38,6 +38,8 @@ func RegisterOperations(api huma.API, h *Handler,
 	registerVerifyEmail(api, h, protect)
 	registerResendVerification(api, h, protect)
 	registerChangeEmail(api, h, protect)
+	registerListSeenTutorialCards(api, h, protect)
+	registerMarkTutorialCardSeen(api, h, protect)
 }
 
 // ErrorFunc converts a handler's returned error into one the transport renders
@@ -447,6 +449,91 @@ func registerChangeEmail(api huma.API, h *Handler,
 			return nil, fmt.Errorf("auth-service returned no member")
 		}
 		return &output{Body: *changed}, nil
+	}))
+}
+
+// ---------------------------------------------------------------------------
+// Tutorial cards (FS-PG5A4 §D). The card ids are opaque here as in
+// auth-service: the edge checks only the path's shape; the catalogue is the
+// client's (ADR-0111 2).
+// ---------------------------------------------------------------------------
+
+func registerListSeenTutorialCards(api huma.API, h *Handler,
+	protect func(huma.Context, func(huma.Context)),
+) {
+	type output struct{ Body SeenTutorialCards }
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-my-seen-tutorial-cards",
+		Description: "Returns the tutorial card ids the signed-in member has seen, in any order. " +
+			"An account that has seen none answers an empty list.",
+		Errors: []int{http.StatusUnauthorized, http.StatusInternalServerError,
+			http.StatusServiceUnavailable},
+		Middlewares: huma.Middlewares{protect},
+		Security:    securedOp,
+		Method:      http.MethodGet,
+		Path:        "/api/member/tutorials",
+		Summary:     "List the signed-in member's seen tutorial cards",
+		Tags:        []string{"member"},
+	}, guard(func(ctx context.Context, _ *struct{}) (*output, error) {
+		caller, ok := commonauth.IdentityFromCtx(ctx)
+		if !ok {
+			return nil, unauthenticated()
+		}
+
+		res, err := h.client.ListSeenTutorialCards(ctx, &pb.ListSeenTutorialCardsRequest{
+			MemberId: caller.MemberID.String(),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if res == nil {
+			return nil, fmt.Errorf("auth-service returned no seen tutorial cards")
+		}
+
+		// A repeated field has no nil/empty distinction on the wire, so none
+		// arrives as nil; it must still answer [], never null.
+		seen := res.CardIds
+		if seen == nil {
+			seen = []string{}
+		}
+		return &output{Body: SeenTutorialCards{Seen: seen}}, nil
+	}))
+}
+
+func registerMarkTutorialCardSeen(api huma.API, h *Handler,
+	protect func(huma.Context, func(huma.Context)),
+) {
+	type input struct {
+		CardID string `path:"cardId" pattern:"^[a-z][a-z0-9_]{0,63}$" doc:"Tutorial card id: 1 to 64 lowercase letters, digits and underscores, starting with a letter"`
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "mark-tutorial-card-seen",
+		Description: "Marks one tutorial card seen for the signed-in member. Repeating it changes nothing " +
+			"and succeeds. A card id outside the shape answers 422.",
+		DefaultStatus: http.StatusNoContent,
+		Errors: []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusUnprocessableEntity,
+			http.StatusInternalServerError, http.StatusServiceUnavailable},
+		Middlewares: huma.Middlewares{protect},
+		Security:    securedOp,
+		Method:      http.MethodPost,
+		Path:        "/api/member/tutorials/{cardId}/seen",
+		Summary:     "Mark a tutorial card seen",
+		Tags:        []string{"member"},
+	}, guard(func(ctx context.Context, in *input) (*struct{}, error) {
+		caller, ok := commonauth.IdentityFromCtx(ctx)
+		if !ok {
+			return nil, unauthenticated()
+		}
+
+		if _, err := h.client.MarkTutorialCardSeen(ctx, &pb.MarkTutorialCardSeenRequest{
+			MemberId: caller.MemberID.String(),
+			CardId:   in.CardID,
+		}); err != nil {
+			return nil, err
+		}
+		return &struct{}{}, nil
 	}))
 }
 

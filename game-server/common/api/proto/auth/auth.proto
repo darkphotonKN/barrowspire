@@ -41,6 +41,12 @@ service AuthService {
   // Mint a new access token from a refresh token, from the member row as it
   // reads now; no refresh token is minted (FS-ZPX58 §A, ADR-0066)
   rpc RefreshAccessToken(RefreshAccessTokenRequest) returns (RefreshAccessTokenResponse) {}
+  // The tutorial card ids the member has seen, in any order; none is an empty
+  // list (FS-PG5A4 §D R28, ADR-0111)
+  rpc ListSeenTutorialCards(ListSeenTutorialCardsRequest) returns (ListSeenTutorialCardsResponse) {}
+  // Mark one tutorial card seen for the member; marking it again succeeds and
+  // keeps the first seen_at (FS-PG5A4 §D R25-R26, ADR-0111)
+  rpc MarkTutorialCardSeen(MarkTutorialCardSeenRequest) returns (MarkTutorialCardSeenResponse) {}
 }
 
 // Member message represents a user in the system
@@ -194,3 +200,26 @@ message ChangeUnverifiedEmailRequest {
   string id = 1;
   string email = 2;
 }
+
+// List seen tutorial cards request. member_id is the caller's member id, taken
+// by the gateway from the verified token, never from the request.
+message ListSeenTutorialCardsRequest {
+  string member_id = 1;
+}
+
+// The member's seen tutorial card ids, in any order. The ids are opaque to
+// auth-service: the catalogue is the client's (ADR-0111 2).
+message ListSeenTutorialCardsResponse {
+  repeated string card_ids = 1;
+}
+
+// Mark tutorial card seen request. member_id as in
+// ListSeenTutorialCardsRequest; card_id is 1 to 64 lowercase letters, digits
+// and underscores, starting with a letter.
+message MarkTutorialCardSeenRequest {
+  string member_id = 1;
+  string card_id = 2;
+}
+
+// Mark tutorial card seen response: success carries nothing.
+message MarkTutorialCardSeenResponse {}

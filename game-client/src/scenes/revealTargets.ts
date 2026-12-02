@@ -160,6 +160,16 @@ function regionsOf(grid: RegionGrid, cells: readonly CellState[]): Set<number> {
 }
 
 /**
+ * Whether a thing drawn at `at` is in view (R34): on the camera and, on a floor with regions, in a visible
+ * region. `region` is the one `at` stands in (`regionAt`); a caller that asks every frame reads it once
+ * and hands it in.
+ */
+export function pointInView(at: Point, view: RevealView, region = view.regions ? regionAt(view.regions.grid, at) : 0): boolean {
+  if (!view.onCamera(at)) return false;
+  return !view.regions || (region !== 0 && view.regions.visible(region));
+}
+
+/**
  * The targets in view (R34): on the camera and, on a floor with regions, in a visible region. A barrier
  * is in view when any of its cells is on the camera and any region it stands in or borders is visible.
  */
@@ -167,7 +177,7 @@ export function inView(targets: readonly RevealTarget[], view: RevealView, cell:
   const { onCamera, regions } = view;
   const visible = (region: number) => region !== 0 && !!regions?.visible(region);
   return targets.filter((t) => {
-    if (!t.cells) return onCamera(t.at) && (!regions || visible(regionAt(regions.grid, t.at)));
+    if (!t.cells) return pointInView(t.at, view);
     if (!t.cells.some((c) => onCamera(cellCentre(c, cell)))) return false;
     return !regions || [...regionsOf(regions.grid, t.cells)].some(visible);
   });

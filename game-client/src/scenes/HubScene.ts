@@ -1028,8 +1028,9 @@ export class HubScene extends Phaser.Scene {
   }
 
   /**
-   * Whether the UI scene owns the screen: its menu slot filled (FS-TQZ5J R10), the ESC menu or OPTIONS, or
-   * the destroy confirm open (FS-DQ0VV R18). Every guard that read the town's own menu reads this.
+   * Whether the UI scene owns the screen: its menu slot filled (FS-TQZ5J R10), the ESC menu or OPTIONS, the
+   * destroy confirm open (FS-DQ0VV R18), or a tutorial card standing (FS-PG5A4 R10). Every guard that read
+   * the town's own menu reads this.
    */
   private get uiOwnsScreen(): boolean {
     return screenOwned(this.ui.ui);
@@ -1048,7 +1049,8 @@ export class HubScene extends Phaser.Scene {
    * and the ready check, `coversPopups` (§ Change: Phase 2: the party, R38); the town's part of the gear
    * overlay's refusal, its dialogue: the menu is the UI scene's own (§ Change: Phase 3, R55).
    */
-  private blockers(): WorldBlockers {    return {
+  private blockers(): WorldBlockers {
+    return {
       dialogue: !!this.dialogue,
       party: !!this.dialogue,
       popups: this.coversPopups(),
@@ -1056,6 +1058,8 @@ export class HubScene extends Phaser.Scene {
       // the town's part of who owns Enter and Esc: a dialogue or the letter panel (FS-WJGFJ R27; FS-TQZ5J
       // § Change: Batch 6, R126); the menu and the gear overlay are the UI scene's own
       chat: !!this.dialogue || !!this.mailbox?.isOpen(),
+      // a tutorial card waits for the town's arrival card to leave (FS-PG5A4 R19)
+      tutorial: this.arrivalCard.up,
     };
   }
 
@@ -2223,6 +2227,11 @@ export class HubScene extends Phaser.Scene {
 
       this.followGates(state.current_player.position, gates);
       this.seePassives(state.current_player);
+
+      // the welcome, the first time the account's character stands in the town (FS-PG5A4 R34): asked on
+      // every state the player stands in, the UI scene's gate keeping it to once per account and holding it
+      // until the account's seen cards are read (R16, R17)
+      this.ui.tutorialDue("welcome");
     }
     this.labelDevGates(gates);
 

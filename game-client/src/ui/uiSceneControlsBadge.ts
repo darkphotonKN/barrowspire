@@ -9,7 +9,7 @@
  * toggle, so the wiring is tested on its own.
  */
 
-import type { UiBridge, WorldReport } from "./uiBridge";
+import { popupHolds, type UiBridge, type WorldReport } from "./uiBridge";
 
 /** What the badge does when pressed and hovered: the slot's. `ControlsBadge` takes it. */
 export interface BadgeSpec {
@@ -74,8 +74,8 @@ export class UiControlsBadge {
 
   /** A press (R8): the panel toggled as H toggles it; under the menu slot, refused with `menu_error`. */
   private press(): void {
-    // under the destroy confirm a press is refused silently (FS-DQ0VV R18)
-    if (this.bridge.ui.destroyConfirm) return;
+    // under the destroy confirm or a tutorial card a press is refused silently (FS-DQ0VV R18, FS-PG5A4 R10)
+    if (popupHolds(this.bridge.ui)) return;
     if (this.bridge.ui.menuOpen) return this.bridge.play("menu_error");
     this.controls.toggle();
   }

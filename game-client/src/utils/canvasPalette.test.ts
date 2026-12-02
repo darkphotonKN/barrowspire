@@ -40,6 +40,13 @@ function currencyTokens(): string[] {
   return tokensIn(block[1]);
 }
 
+/** The tokens the `keyIcon:` block of canvasPalette.ts names. */
+function keyIconTokens(): string[] {
+  const block = SOURCE.match(/\n {2}keyIcon: \{\n([\s\S]*?)\n {2}\},/);
+  if (!block) throw new Error("no keyIcon block in canvasPalette.ts");
+  return tokensIn(block[1]);
+}
+
 /** The tokens one top-level `palette` entry's value names (`  name: <value>,` on one line). */
 function entryTokens(name: string): string[] {
   const line = SOURCE.match(new RegExp(`\\n {2}${name}: (.*),\\n`));
@@ -73,6 +80,23 @@ describe("palette.currency", () => {
       reserved.has(c),
     );
     expect(clashes).toEqual([]);
+  });
+});
+
+/**
+ * The carried keys' bag icons (FS-310T5 §B R10) are general game art too: iron and brass from the open
+ * rows, never a tree hue, a book pigment or amber (a key cell takes no action, R13).
+ */
+describe("palette.keyIcon", () => {
+  it("should mix only the barrow ramp's open tokens", () => {
+    const tokens = keyIconTokens();
+    expect(tokens.length).toBeGreaterThan(0);
+    expect(tokens.filter((t) => !OPEN_RAMP.has(t))).toEqual([]);
+  });
+
+  it("should share no colour with a tree hue or a book pigment", () => {
+    const reserved = reservedColours();
+    expect(Object.entries(palette.keyIcon).filter(([, c]) => reserved.has(c))).toEqual([]);
   });
 });
 

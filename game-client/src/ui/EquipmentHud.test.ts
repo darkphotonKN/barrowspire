@@ -3,6 +3,7 @@ import { ActionType } from "@/assets/types/client";
 import type { EquipmentState, ItemState } from "@/types/gameState";
 import { EquipmentHud, type HudPanel } from "./EquipmentHud";
 import { BAG_CAPACITY, BAG_FULL_NOTICE } from "./bag";
+import { carriedKeys } from "./keyCells";
 
 const item = (id: string, extra: Partial<ItemState> = {}) => ({ entity_id: id, name: id, ...extra }) as ItemState;
 
@@ -37,6 +38,7 @@ function panel() {
     isCharacterOpen: () => character,
     handleEquipKey: vi.fn(),
     updateInventory: vi.fn(),
+    updateKeys: vi.fn(),
     updateEquipment: vi.fn(),
     setCharacterLevel: vi.fn(),
     updateCharacter: vi.fn(),
@@ -241,6 +243,42 @@ describe("EquipmentHud full bag (FS-HRH2J R20–22; edge states: Bag exactly ful
     expect(equipment.roomForOne()).toBe(false);
     expect(notice).toHaveBeenCalledTimes(1);
     expect(notice).toHaveBeenCalledWith(BAG_FULL_NOTICE);
+  });
+});
+
+// FS-310T5 §B R11, R15: a carried party key takes a bag space, as game-service counts it (§F R30)
+describe("EquipmentHud carried keys (FS-310T5 §B R9–R15)", () => {
+  const bag = (n: number) => Array.from({ length: n }, (_, i) => item(`i${i}`));
+  const stair = carriedKeys({ seal: { key_carried: true } });
+
+  it("should count a key toward the bag: 29 items and a key refuse an unequip and a take", () => {
+    const { p, send, notice, equipment } = hud();
+    equipment.sync({ inventory: bag(BAG_CAPACITY - 1), equipment: { ...NOTHING_WORN, head: item("helm") }, keys: stair });
+
+    expect(p.mayUnequip?.(item("helm"))).toBe(false);
+    expect(equipment.roomForOne()).toBe(false);
+    expect(notice).toHaveBeenCalledWith(BAG_FULL_NOTICE);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("should free the space on the state whose flag clears, and keep the keys a state without them leaves", () => {
+    const { equipment } = hud();
+    equipment.sync({ inventory: bag(BAG_CAPACITY - 1), keys: stair });
+    equipment.sync({ inventory: bag(BAG_CAPACITY - 1) });
+    expect(equipment.roomForOne()).toBe(false);
+
+    equipment.sync({ inventory: bag(BAG_CAPACITY - 1), keys: [] });
+    expect(equipment.roomForOne()).toBe(true);
+  });
+
+  it("should hand the open inventory its keys, on opening and on each change", () => {
+    const { p, equipment } = hud();
+    equipment.sync({ keys: stair });
+    equipment.toggle();
+    expect(p.updateKeys).toHaveBeenLastCalledWith(stair);
+
+    equipment.sync({ keys: [] });
+    expect(p.updateKeys).toHaveBeenLastCalledWith([]);
   });
 });
 

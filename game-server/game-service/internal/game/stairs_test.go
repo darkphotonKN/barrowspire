@@ -287,6 +287,7 @@ func TestStairs_InteractorOutOfRange_IsTooFarAway(t *testing.T) {
 
 	assert.ErrorIs(t, err, ErrOutOfRange)
 	assert.Equal(t, "too far away to interact", c.lastMessage(t, wren).Payload["message"])
+	assert.Equal(t, RefusalTooFar, c.lastMessage(t, wren).Payload["reason"], "FS-310T5 §F R28")
 	c.s.applyRequestedFloorChange()
 	assert.Equal(t, 1, currentFloor(t, c.s).Depth)
 }

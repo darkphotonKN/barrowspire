@@ -18,11 +18,13 @@ import {
   minimapPanel,
   minimapProjection,
   minimapRect,
+  RUN_MARKS,
   regionOutline,
   shownStrokes,
   type MinimapFixture,
   type MinimapStage,
 } from "./minimap";
+import { minimapMarks } from "./minimapMarks";
 
 // FS-SRA9J §E.19–25 (I-SRA9J-3): the top-right iso minimap of a dungeon floor.
 // FS-56CKV §A (I-56CKV-1): its look, candle-lit stone in its unchanged frame.
@@ -283,6 +285,19 @@ describe("minimapContent (§E.22)", () => {
     expect(regionAt(grid, off.at)).toBe(0);
     expect(minimapContent(grid, () => "visible", [off]).fixtures).toEqual([]);
   });
+
+  // FS-310T5 §C R17 (I-310T5-6): a shut secret door's cells are cut from the floor map
+  it("should hold a piece whose cells lie in no region once a cell beside one of them is seen, and by its own cells' region otherwise", () => {
+    // cell 55,22 is wall, beside room 1's 54,22; 57,22 is beside nothing walkable
+    expect([grid.region(55, 22), grid.region(54, 22), grid.region(57, 22)]).toEqual([0, ROOM, 0]);
+    const door: MinimapFixture = { kind: "secret-door", object: "secret_door", at: cellAt(56, 22), cells: [{ x: 57, y: 22 }, { x: 55, y: 22 }] };
+    expect(minimapContent(grid, states([ROOM]), [door]).fixtures).toEqual([door]);
+    expect(minimapContent(grid, states([2]), [door]).fixtures).toEqual([]);
+    // a pit's cells are ground: its own region decides, never a neighbour's
+    const pit: MinimapFixture = { kind: "pit", object: "pit", at: cellAt(48, 21), cells: [{ x: 48, y: 21 }] };
+    expect(minimapContent(grid, states([ROOM]), [pit]).fixtures).toEqual([pit]);
+    expect(minimapContent(grid, states([8]), [{ ...pit, cells: [{ x: 47, y: 21 }] }]).fixtures).toEqual([]);
+  });
 });
 
 // FS-5FZ4J §J R56: a shut gate draws as a wall stroke while shut, as a wall does, once its corridor is seen
@@ -407,6 +422,18 @@ describe("Minimap (§E.19–25)", () => {
     expect(map.redraws).toBe(once + 2);
     show([ELSEWHERE, FIXTURES[1].at], FIXTURES.slice(2));
     expect(map.redraws).toBe(once + 3);
+  });
+
+  it("should redraw the map once per push of a stone block, not on each tick of its slide (FS-310T5 Edge State)", () => {
+    const { map, show } = mapped();
+    const block = { entity_id: "blk", kind: "block", cell: { x: 50, y: 23 }, position: cellAt(50, 23), active: false };
+    const marks = (b: typeof block) => [...FIXTURES, ...minimapMarks({ seal_pieces: [b] }, grid.cell)];
+    show([IN_ROOM], marks(block));
+    const once = map.redraws;
+    // the push lands: its cell moves on, and it slides there a tick at a time
+    const moved = { ...block, cell: { x: 51, y: 23 } };
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) show([IN_ROOM], marks({ ...moved, position: at(block.position.x + t * grid.cell, block.position.y) }));
+    expect(map.redraws).toBe(once + 1);
   });
 
   it("should not redraw the map when a seen region only turns visible or explored, since both are drawn the same (FS-56CKV §A.8)", () => {
@@ -943,19 +970,71 @@ describe("the minimap's look (FS-56CKV §A)", () => {
       expect(contrastRatio(palette.interactable, palette.markerStroke)).toBeGreaterThanOrEqual(3);
     });
 
-    // FS-P0HSP §C.19 is the town's and the fields' alone (review round 1: the seat layout each
-    // minimap supplies): a run's glyphs stand where they are found, overlap or not
-    it("should leave two glyphs that would overlap each on its own seat, never side by side", () => {
+    // FS-310T5 §C R20 (I-310T5-6) supersedes the run's own seats: dense rooms stood glyphs in a blot
+    it("should stand run glyphs that would overlap side by side, 1 px apart about their mean, today's fixtures first", () => {
       const lever = FIXTURES[0];
-      const stairs: MinimapFixture = { kind: "stairs", at: at(lever.at.x + 20, lever.at.y) };
-      const drawn = (fixtures: MinimapFixture[]) => {
-        const { marks, show } = mapped();
-        show([lever.at, stairs.at], fixtures);
-        return marks.drawn();
-      };
+      const trap: MinimapFixture = { kind: "trap", object: "spike_plate", at: at(lever.at.x + 20, lever.at.y) };
+      const { marks, show } = mapped();
+      show([lever.at], [trap, lever]);
       const project = minimapProjection(grid);
-      expect(Math.abs(project(lever.at).x - project(stairs.at).x)).toBeLessThan(MINIMAP_GLYPH.box);
-      expect(drawn([lever, stairs])).toEqual([...drawn([lever]), ...drawn([stairs])]);
+      expect(Math.abs(project(lever.at).x - project(trap.at).x)).toBeLessThan(MINIMAP_GLYPH.box);
+      const by = rectsByColour(marks.drawn());
+      const [leverBox, trapBox] = [bounds(pixels(by.get(palette.interactable)!)), bounds(pixels(by.get(palette.markerHostile)!))];
+      // the switch left of the trap, on one row, a glyph and a px apart
+      expect(trapBox.y).toBe(leverBox.y);
+      expect(trapBox.x - leverBox.x).toBe(MINIMAP_GLYPH.box + 1);
+    });
+  });
+
+  // FS-310T5 §C R18, R19 (I-310T5-6): a glyph per family, crisp at every render scale
+  describe("the found objects' glyphs (FS-310T5 §C R18, R19)", () => {
+    const FAMILIES = RUN_MARKS.filter((k) => !FIXTURES.some((f) => f.kind === k) && k !== "secret-door");
+    const HAZARDS = new Set(["trap", "pit"]);
+    const shape = (kind: MinimapFixture["kind"], mode: "normal" | "enlarged" | "overlay" = "normal", scale = 1) => {
+      const { marks, show, map } = mapped(grid, scale);
+      const f: MinimapFixture = { kind, at: IN_ROOM };
+      show([IN_ROOM], [f]);
+      map.setMode(mode);
+      map.follow(IN_ROOM);
+      return marks.drawn();
+    };
+    const inkOf = (drawn: Call[]) => [...rectsByColour(drawn).entries()].filter(([c]) => c !== palette.markerStroke);
+
+    it("should give every family a glyph of its own, apart from each other and from today's four", () => {
+      const key = (kind: MinimapFixture["kind"]) => {
+        const [[, rects]] = inkOf(shape(kind));
+        const px = pixels(rects);
+        const b = bounds(px);
+        return [...px].map((k) => k.split(",").map(Number)).map(([x, y]) => `${x - b.x},${y - b.y}`).sort().join(";");
+      };
+      expect(new Set(RUN_MARKS.map(key)).size).toBe(RUN_MARKS.length);
+    });
+
+    it("should ink trap and pit in the hostile marker's oxblood, every other family in the interactable amber, 3:1 on the ring", () => {
+      for (const kind of FAMILIES) {
+        const inks = inkOf(shape(kind)).map(([c]) => c);
+        expect(inks).toEqual([HAZARDS.has(kind) ? palette.markerHostile : palette.interactable]);
+      }
+      expect(palette.markerHostile).not.toBe(palette.interactable);
+      expect(contrastRatio(palette.markerHostile, palette.markerStroke)).toBeGreaterThanOrEqual(3);
+    });
+
+    it.each([1, 1.5, 2])("should keep each glyph inside its 9 × 9 box (on whole backing px) with every edge on a whole px at render scale %s, in every mode", (rs) => {
+      for (const kind of FAMILIES)
+        for (const mode of ["normal", "enlarged", "overlay"] as const) {
+          const rects = shape(kind, mode, rs).filter((c) => c.name === "fillRect");
+          expect(rects.length).toBeGreaterThan(0);
+          // whole px of the grid the mode stands on: logical in a panel, backing on the overlay
+          const r = mode === "overlay" ? rs : 1;
+          const edges = rects.flatMap(({ args: [x, y, w, h] }) => [x, y, (x as number) + (w as number), (y as number) + (h as number)] as number[]);
+          for (const v of edges) expect(Math.abs(v * r - Math.round(v * r))).toBeLessThan(1e-9);
+          const xs = rects.flatMap(({ args: [x, , w] }) => [x as number, (x as number) + (w as number)]);
+          const ys = rects.flatMap(({ args: [, y, , h] }) => [y as number, (y as number) + (h as number)]);
+          // the box: 9 grid px a logical px, whole backing px on the overlay
+          const box = Math.round(MINIMAP_GLYPH.box * r) / r;
+          expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(box + 1e-9);
+          expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(box + 1e-9);
+        }
     });
   });
 
@@ -980,6 +1059,116 @@ describe("the minimap's look (FS-56CKV §A)", () => {
       expect(contrastRatio(palette.markerAlly, palette.markerStroke)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(palette.markerSelf, palette.markerStroke)).toBeGreaterThanOrEqual(3);
     });
+  });
+});
+
+// FS-310T5 §D R24 (I-310T5-7): the mark under the pointer, by its seated glyph box, in logical units
+describe("the mark under the pointer (FS-310T5 §D R24)", () => {
+  const TRAP: MinimapFixture = { kind: "trap", object: "spike_plate", at: IN_ROOM };
+  /** `fixtures` found in room 1, the map placed at the column's top in `mode`, and each one's glyph box on the HUD. */
+  const hovered = (fixtures: MinimapFixture[], mode: "normal" | "enlarged" | "overlay" = "normal") => {
+    const on = mapped();
+    on.show([IN_ROOM], fixtures);
+    on.map.setMode(mode);
+    const panel = minimapPanel(mode === "overlay" ? "normal" : mode);
+    const rect = minimapRect(1070, 44, panel);
+    on.map.place(rect);
+    const project = minimapProjection(grid, panel);
+    /** Where a lone glyph's 9 × 9 box stands on the HUD: about its seat, the projected point's px. */
+    const boxOf = (p: { x: number; y: number }) => {
+      const m = project(p);
+      return { x: rect.x + Math.round(m.x) - 4, y: rect.y + Math.round(m.y) - 4, width: 9, height: 9 };
+    };
+    return { ...on, rect, project, boxOf };
+  };
+
+  it.each(["normal", "enlarged"] as const)("should hit a seated trap glyph anywhere in its 9 × 9 box in the %s mode, and nothing 1 px outside", (mode) => {
+    const { map, rect, boxOf } = hovered([TRAP], mode);
+    const box = boxOf(TRAP.at);
+    const hit = { mark: { kind: "trap", object: "spike_plate" }, box, map: rect };
+    expect(map.markAt(box.x, box.y)).toEqual(hit);
+    // a fractional logical point, as a pointer at render scale 1.5 gives
+    expect(map.markAt(box.x + 8.5, box.y + 8.9)).toEqual(hit);
+    for (const [x, y] of [
+      [box.x - 0.01, box.y],
+      [box.x + 9, box.y],
+      [box.x, box.y - 0.5],
+      [box.x, box.y + 9],
+    ])
+      expect(map.markAt(x, y)).toBeNull();
+  });
+
+  it("should hit nothing in the overlay, which takes no hover, wherever its glyphs stand", () => {
+    const { map, boxOf } = hovered([TRAP], "overlay");
+    const box = boxOf(TRAP.at);
+    expect(map.markAt(box.x + 4, box.y + 4)).toBeNull();
+  });
+
+  it("should hit marks set side by side by their own seats, not where they would have stood (R20)", () => {
+    const lever = FIXTURES[0];
+    const trap: MinimapFixture = { kind: "trap", object: "spike_plate", at: at(lever.at.x + 20, lever.at.y) };
+    const { map, show, boxOf } = hovered([]);
+    show([lever.at], [trap, lever]);
+    // the switch first, then the trap a glyph and a px to its right, about their mean
+    const [l, t] = [boxOf(lever.at), boxOf(trap.at)];
+    const x0 = Math.round((l.x + t.x) / 2 - 5);
+    expect(map.markAt(x0 + 4, l.y + 4)?.mark).toEqual({ kind: "switch" });
+    expect(map.markAt(x0 + 14, l.y + 4)?.mark).toEqual({ kind: "trap", object: "spike_plate" });
+    expect(map.markAt(x0 + 9, l.y + 4)).toBeNull();
+  });
+
+  it("should give the later drawn where two seated boxes would both hold the point", () => {
+    // two marks on one spot set side by side, a third 10 px right of the spot: the row's right glyph overlaps it
+    const { project } = hovered([]);
+    const unit = { x: project(at(IN_ROOM.x + 1, IN_ROOM.y - 1)).x - project(IN_ROOM).x };
+    const d = 10 / unit.x;
+    const third = at(IN_ROOM.x + d, IN_ROOM.y - d);
+    const marks: MinimapFixture[] = [
+      { kind: "lore", object: "mural", at: IN_ROOM },
+      { kind: "key", object: "stair_key", at: IN_ROOM },
+      { kind: "cache", object: "hidden_cache", at: third },
+    ];
+    const { map, boxOf } = hovered(marks);
+    const [spot, right] = [boxOf(IN_ROOM), boxOf(third)];
+    expect(right.x - spot.x).toBe(10);
+    expect(right.y).toBe(spot.y);
+    // the key stands at spot + 5, its box over x spot+5 … spot+13; the cache's from spot+10
+    expect(map.markAt(spot.x + 7, spot.y + 4)?.mark.object).toBe("stair_key");
+    expect(map.markAt(spot.x + 11, spot.y + 4)?.mark.object).toBe("hidden_cache");
+  });
+
+  it("should answer a point outside the placed panel without testing any mark, as it is asked on every move", () => {
+    const { map, rect, boxOf } = hovered([TRAP]);
+    // counts each look at the seated marks, the real list still read and written through
+    let looks = 0;
+    let seated = (map as unknown as { seated: unknown }).seated;
+    Object.defineProperty(map, "seated", {
+      get: () => (looks++, seated),
+      set: (v) => (seated = v),
+    });
+    for (const [x, y] of [
+      [0, 0],
+      [rect.x - 0.01, rect.y + 4],
+      [rect.x + rect.width, rect.y + 4],
+      [rect.x + 4, rect.y + rect.height],
+    ])
+      expect(map.markAt(x, y)).toBeNull();
+    expect(looks).toBe(0);
+    const box = boxOf(TRAP.at);
+    expect(map.markAt(box.x + 4, box.y + 4)?.mark.kind).toBe("trap");
+    expect(looks).toBeGreaterThan(0);
+  });
+
+  it("should hit nothing before it is placed, or once a mark is no longer sent", () => {
+    const on = mapped();
+    on.show([IN_ROOM], [TRAP]);
+    const project = minimapProjection(grid);
+    const m = project(TRAP.at);
+    expect(on.map.markAt(Math.round(m.x), Math.round(m.y))).toBeNull();
+    const { map, show, boxOf } = hovered([TRAP]);
+    const box = boxOf(TRAP.at);
+    show([IN_ROOM], []);
+    expect(map.markAt(box.x + 4, box.y + 4)).toBeNull();
   });
 });
 

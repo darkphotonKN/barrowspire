@@ -78,6 +78,7 @@ import { artSprite } from "@/render/art/phaser";
 import { iconSheet } from "@/render/art/itemIcons";
 import { iconLook, wearLook } from "@/render/art/potionLooks";
 import { drawCurrencyIcon, type CurrencyKind } from "@/render/art/currencyIcons";
+import { drawKeyIcon } from "@/render/art/keyIcons";
 import type { ArtLibrary } from "@/render/art/library";
 import { PASS_THROUGH, type UiActWrapper } from "@/audio/uiSounds";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
@@ -86,6 +87,7 @@ import { satchelIcon } from "./ContainerView";
 import { itemShine, strokeWellOutline } from "./itemShine";
 import {
   buildItemTip,
+  buildKeyTip,
   rarityEdge,
   topTier,
   type ItemTip,
@@ -98,6 +100,7 @@ import {
 import { drawXpBar } from "./ProgressHud";
 import { HUD_BAR_FILL } from "./ResourceHud";
 import { BAG_CAPACITY, bagCountLabel } from "./bag";
+import type { KeyCell } from "./keyCells";
 import {
   STASH_CAPACITY,
   freeToMove,
@@ -353,6 +356,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private characterOpen = false;
   private equipped: EquippedItems = nothingWorn();
   private inventory: ItemState[] = [];
+  /**
+   * The party's carried keys (FS-310T5 §B): a key cell each, in the wells right after the last item,
+   * counted toward the 30 (R11). A key cell takes no action (R13); hovering it shows its tip (R14).
+   */
+  private keys: readonly KeyCell[] = [];
   private characterLevel?: number;
   /** The player's own latest state, for the stats panel (R24). */
   private character?: CharacterSource;
@@ -716,6 +724,13 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if ((!same || emptied || lost || moved) && this.visible) this.redraw();
   }
 
+  /** The party's carried keys, from each state: a cell comes and goes with its flag (FS-310T5 §B R15). */
+  updateKeys(keys: readonly KeyCell[]): void {
+    const same = keys.length === this.keys.length && keys.every((k, i) => k.kind === this.keys[i].kind);
+    this.keys = [...keys];
+    if (!same && this.visible) this.redraw();
+  }
+
   /**
    * Marks a bag item whose destroy is pending (FS-DQ0VV R22, R31): drawn faint and inert, no drag and
    * no gesture, until {@link clearDestroying}.
@@ -964,11 +979,9 @@ export class GearOverlay implements HudPanel, PurseShelf {
     right: Rect,
     wells: Phaser.GameObjects.Graphics,
   ): Phaser.GameObjects.GameObject[] {
-    this.gear = gearPanelLayout(
-      right,
-      this.inventory.length,
-      this.scroll,
-    );
+    // a carried key takes a well after the items, and counts toward the 30 (FS-310T5 §B R11, R12)
+    const held = this.inventory.length + this.keys.length;
+    this.gear = gearPanelLayout(right, held, this.scroll);
     this.scroll = this.gear.scroll;
     const g = this.gear;
     const children: Phaser.GameObjects.GameObject[] = [];
@@ -993,11 +1006,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
     children.push(divider);
     const word = this.label(g.grid.x, g.bagHeaderY, "BAG", palette.frameBright, 12, 3);
     children.push(word);
-    const over = this.inventory.length > BAG_CAPACITY;
+    const over = held > BAG_CAPACITY;
     const count = this.label(
       g.grid.x + g.grid.w,
       g.bagHeaderY,
-      bagCountLabel(this.inventory.length),
+      bagCountLabel(held),
       over ? palette.damageBright : palette.hudText,
       12,
       1,
@@ -1007,7 +1020,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     // the sort button's box, by the word as it is drawn and clear of the count (S1, S2)
     this.sortBox = sortBeside(g, { w: word.width, h: word.height }, count.width);
 
-    children.push(...this.itemGrid(g, this.drawn.bag, wells));
+    children.push(...this.itemGrid(g, this.drawn.bag, wells, this.keys));
     // the trash's well, drawn as an empty bag cell's; its picture stands over it (FS-DQ0VV R3)
     this.well(wells, g.trash, undefined);
 
@@ -1453,12 +1466,13 @@ export class GearOverlay implements HudPanel, PurseShelf {
   /**
    * A bag's or the stash's cells with what they hold, the rows past capacity tinted over, a
    * scroll bar when its rows do not all fit, and the status line over it while one is set. The
-   * wells go into `wells`.
+   * wells, and the bag's key cells after its items (FS-310T5 §B R9–R11), go into `wells`.
    */
   private itemGrid(
     g: ItemGrid,
     items: readonly ItemState[],
     wells: Phaser.GameObjects.Graphics,
+    keys: readonly KeyCell[] = [],
   ): Phaser.GameObjects.GameObject[] {
     const out: Phaser.GameObjects.GameObject[] = [];
     for (const cell of g.cells) {
@@ -1467,6 +1481,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
       // the laid item keeps its bag cell, drawn faint (FS-3R0CV R13), as do the dragged item and one
       // whose destroy is pending (FS-DQ0VV R9, R22)
       if (item) out.push(...this.held(cell.rect, item, this.faintInCell(item)));
+      const key = item ? undefined : keys[cell.index - items.length];
+      if (key) this.keyIcon(wells, cell.rect, key);
     }
     if (g.visibleRows < g.rows)
       out.push(
@@ -1478,6 +1494,16 @@ export class GearOverlay implements HudPanel, PurseShelf {
       );
     if (this.status) out.push(...this.statusLine(g.grid, this.status));
     return out;
+  }
+
+  /** A key cell's code-built icon, centred in its well at an item icon's share of it (FS-310T5 §B R10). */
+  private keyIcon(wells: Phaser.GameObjects.Graphics, r: Rect, key: KeyCell): void {
+    const size = Math.round(Math.min(r.w, r.h) * ICON_FILL);
+    drawKeyIcon(wells, key.kind, {
+      x: Math.round(r.x + (r.w - size) / 2),
+      y: Math.round(r.y + (r.h - size) / 2),
+      size,
+    });
   }
 
   /** Whether a held item's cell or slot draws it faint: laid on the anvil, dragged, or pending its destroy. */
@@ -2110,6 +2136,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
     return item ? `${at.kind}:${item.entity_id}` : undefined;
   }
 
+  /** The carried key a bag position past the items holds (FS-310T5 §B R11): a key cell takes no action. */
+  private keyOf(at: Hovered): KeyCell | undefined {
+    return at.kind === "bag" ? this.keys[at.index - this.inventory.length] : undefined;
+  }
+
   private rectOf(at: Hovered): Rect | undefined {
     const g = this.gear;
     if (!g) return undefined;
@@ -2298,7 +2329,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
    */
   private showTips(at: Hovered): void {
     const item = this.itemOf(at);
-    if (!item) return;
+    if (!item) return this.showKeyTip(at);
     this.tips = [buildItemTip(this.scene, this.view(item))];
     if (this.comparing && at.kind === "bag")
       for (const slot of compareSlots(item)) {
@@ -2312,6 +2343,15 @@ export class GearOverlay implements HudPanel, PurseShelf {
       }
     for (const tip of this.tips)
       tip.container.setDepth(TIP_DEPTH).setScrollFactor(0);
+    this.moveTip();
+  }
+
+  /** A hovered key cell's tip: R14's three lines in the item tip's ground (FS-310T5 §B R14). */
+  private showKeyTip(at: Hovered): void {
+    const key = this.keyOf(at);
+    if (!key) return;
+    this.tips = [buildKeyTip(this.scene, key)];
+    this.tips[0].container.setDepth(TIP_DEPTH).setScrollFactor(0);
     this.moveTip();
   }
 

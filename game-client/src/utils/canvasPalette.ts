@@ -226,6 +226,24 @@ export const palette = {
     fulguriteShade: mix(BARROW_HEX.barrowBrown, BARROW_HEX.vellumDark, 0.15),
     fulguriteSpark: mix(BARROW_HEX.vellum, BARROW_HEX.brassBright, 0.2),
   },
+  /**
+   * The party's carried keys' bag icons (FS-310T5 §B R10, `src/render/art/keyIcons.ts`): the stair key
+   * cold, heavy iron, the pale stone lifted toward vellum; the reliquary key the stair key's brass kin
+   * (FS-9TR4A R38); the cage key rough iron, barrow earth through it like rust, hung on a grey iron
+   * ring. Only the barrow ramp's open rows (canvasPalette.test.ts), never amber: a key cell takes no
+   * action (R13). Each key wears its own colours, so the three read apart in a bag cell.
+   */
+  keyIcon: {
+    stairIron: mix(BARROW_HEX.slateLight, BARROW_HEX.vellum, 0.32),
+    stairShade: mix(BARROW_HEX.slate, BARROW_HEX.slateLight, 0.5),
+    stairLit: mix(BARROW_HEX.slateLight, BARROW_HEX.vellum, 0.62),
+    reliquaryBrass: mix(BARROW_HEX.brassBright, BARROW_HEX.vellum, 0.12),
+    reliquaryShade: BARROW_HEX.brass,
+    reliquaryLit: tint(BARROW_HEX.brassBright, 0.55),
+    cageRing: mix(BARROW_HEX.slateLight, BARROW_HEX.vellumDark, 0.35),
+    cageIron: mix(BARROW_HEX.barrowBrown, BARROW_HEX.vellumDark, 0.32),
+    cageRust: mix(BARROW_HEX.barrowBrown, BARROW_HEX.slate, 0.45),
+  },
 
   // -- Safe / friendly. Arcane green.
   safe: BARROW_HEX.arcane,

@@ -62,6 +62,7 @@ service's migrations on the throwaway database first (`migrate -path <service>/m
 |---|---|---|---|
 | `OUTBOX_TEST_DB_DSN` | `common/outbox` | empty | one schema per test (`outbox_relay_test_<random>`) holding an `outbox` table; dropped after |
 | `INBOX_TEST_DB_DSN` | `common/inbox` | empty | schema `inbox_repository_test` holding `processed_events`; dropped after |
+| `AUTH_TEST_DB_DSN` | `auth-service/internal/member` (`repository_test.go`) | empty | a scratch schema per test (`auth_test_<random>`) built from the migrations; dropped after. Installs `uuid-ossp` in `public` if missing |
 | `ITEMS_TEST_DSN` | `items-service/internal/items` | **migrated** items DB | most tests run in one rolled-back transaction; a few lock and relist tests **commit** rows under fresh ids and do not delete them |
 | `MARKETPLACE_TEST_DB_DSN` | `marketplace-service/internal/listing/...` | empty | a scratch schema per test, built from `migrations/*.up.sql`; dropped after |
 | `NOTIFICATION_TEST_DB_DSN` | `notification-service/internal/notification`, `.../mailbox` | empty | a scratch schema built from the migrations (`public` stays on the path for `uuid-ossp`); dropped after |
@@ -74,6 +75,7 @@ Example commands, run from `game-server/`, with `$DSN` from the section above:
 
 ```bash
 (cd common               && OUTBOX_TEST_DB_DSN="$DSN" INBOX_TEST_DB_DSN="$DSN" go test -race -count=1 ./outbox/ ./inbox/)
+(cd auth-service         && AUTH_TEST_DB_DSN="$DSN"         go test -count=1 ./internal/member/ -run TestRepository_)
 (cd items-service        && ITEMS_TEST_DSN="$DSN"           go test -count=1 ./internal/items/)       # migrate first
 (cd marketplace-service  && MARKETPLACE_TEST_DB_DSN="$DSN"  go test -count=1 ./internal/listing/...)
 (cd notification-service && NOTIFICATION_TEST_DB_DSN="$DSN" go test -count=1 ./internal/...)

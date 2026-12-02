@@ -5,9 +5,11 @@ import {
   NO_FACTS,
   NO_UI,
   answering,
+  confirmOpened,
   gearOpened,
   lendUiBridge,
   reportWorld,
+  screenOwned,
   uiBridgeOf,
   type UiBridge,
   type UiRequest,
@@ -57,6 +59,7 @@ function recording(): UiBridge & { heard: string[] } {
     confirmBurn: (altar) => void heard.push(`confirmBurn ${altar}`),
     wares: (message) => void heard.push(`wares ${message.kind}`),
     lore: (message) => void heard.push(`lore ${message.kind}`),
+    tutorialDue: (id) => void heard.push(`tutorialDue ${id}`),
     onScreen: () => () => {},
   };
 }
@@ -850,5 +853,42 @@ describe("the world's keyboard while the player types (FS-TQZ5J § Change: Batch
     const { bridge } = typingWorld();
     bridge.reportUi({ typing: true });
     expect(bridge.ui.typing).toBe(true);
+  });
+});
+
+// FS-PG5A4 §B R10, R12 (I-PG5A4-3): a standing tutorial card owns the screen as the destroy confirm does, through
+// the one guard every world reads; its opening lets an aim or a reveal hold go
+describe("a tutorial card owns the screen (FS-PG5A4 R10, R12)", () => {
+  it("should own the screen while a card stands, the menu shut", () => {
+    expect(screenOwned({ menuOpen: false, tutorial: true })).toBe(true);
+    expect(screenOwned({ menuOpen: false, tutorial: false })).toBe(false);
+  });
+
+  it("should let a hold go as a card opens, not as it closes", () => {
+    expect(confirmOpened({ menuOpen: false, tutorial: true }, { menuOpen: false })).toBe(true);
+    expect(confirmOpened({ menuOpen: false }, { menuOpen: false, tutorial: true })).toBe(false);
+    // a card standing as the destroy confirm closes is no new opening
+    expect(confirmOpened({ menuOpen: false, tutorial: true }, { menuOpen: false, tutorial: true, destroyConfirm: true })).toBe(false);
+  });
+
+  it("should tell the world a card standing, with what the UI was", () => {
+    const bridge = new GameUiBridge();
+    const heard: [boolean, boolean][] = [];
+    bridge.report({ world: "field", ...side(), heardUi: (ui, was) => void heard.push([!!ui.tutorial, !!was.tutorial]) });
+    bridge.reportUi({ tutorial: true });
+    bridge.reportUi({ tutorial: false });
+    expect(heard).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
+
+  it("should tell every screen a card a world says is due, and NO_UI none", () => {
+    const bridge = new GameUiBridge();
+    const heard: string[] = [];
+    bridge.onScreen({ tutorialDue: (id) => void heard.push(id) });
+    bridge.tutorialDue("reveal_key");
+    expect(heard).toEqual(["reveal_key"]);
+    expect(() => NO_UI.tutorialDue("welcome")).not.toThrow();
   });
 });

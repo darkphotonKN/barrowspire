@@ -1933,6 +1933,39 @@ describe("HubScene the destroy confirm holds the player still (FS-DQ0VV R18, R19
   });
 });
 
+// FS-PG5A4 §B R10, R11 (I-PG5A4-3): a standing tutorial card holds the town's player through the same guard,
+// the UI's state; nothing is paused
+describe("HubScene a tutorial card holds the player still (FS-PG5A4 R10)", () => {
+  it("should send one stop as a card stands over a stride, talk to no one on E, and walk on as it is pressed", () => {
+    const env = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    env.hub.selfEntityID = "me";
+    env.hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
+    const at = { x: 10, y: 0 };
+    env.hub.npcs = new Map([
+      ["q", { state: { entity_id: "q", name: "Quartermaster", function: "storekeeper", position: at }, pos: at, target: at }],
+    ]);
+    const frame = bareFrames(env.hub);
+    const moves = () => send.mock.calls.filter(([action]) => action === ActionType.Move).map(([, payload]) => payload);
+    const card = (standing: boolean) => uiSceneOn(env.hub, "hub", { row: false }).bridge.reportUi({ tutorial: standing });
+    env.keys.w.isDown = true;
+    frame();
+    card(true);
+    frame();
+    frame();
+    env.answer(env.keys.e);
+    expect(moves()).toEqual([
+      { vx: 0, vy: -1 },
+      { vx: 0, vy: 0 },
+    ]);
+    expect(env.hub.dialogue).toBeUndefined();
+    card(false);
+    frame();
+    expect(moves().at(-1)).toEqual({ vx: 0, vy: -1 });
+    vi.restoreAllMocks();
+  });
+});
+
 // FS-R82NV § Change C2 and FS-3EBCA R6, R7: one Esc press, the Menu icon's, and the Character
 // icon's toggle under I's guards. I-3EBCA-1.
 describe("HubScene one Esc press and the corner row's presses (FS-R82NV § Change C2; FS-3EBCA R6, R7)", () => {
@@ -6319,6 +6352,34 @@ describe("HubScene arrival card (FS-PQ2TW; I-PQ2TW-4)", () => {
 
     expect(stage.made.filter((m) => m.kind === "rectangle")).toEqual([]);
     expect(words()).not.toContain("The Town");
+  });
+
+  // FS-PG5A4 §E R34, §C R19 (I-PG5A4-4): the welcome is asked for on the town's states with the player
+  // standing, and waits for the town's arrival card
+  it("should ask for the welcome on each town state with the player standing, never on another world's (FS-PG5A4 R34)", () => {
+    const { hub, render } = startedAs(false);
+    createUpToCamera(hub);
+    const tutorialDue = vi.fn();
+    hub.ui = { ...NO_UI, tutorialDue };
+
+    render("field");
+    render("run");
+    expect(tutorialDue).not.toHaveBeenCalled();
+
+    render();
+    expect(tutorialDue).toHaveBeenCalledWith("welcome");
+  });
+
+  it("should hold tutorial cards back while its arrival card is up, and not on a return (FS-PG5A4 R19)", () => {
+    const arriving = startedAs(true);
+    createUpToCamera(arriving.hub);
+    const side = (arriving.hub.worldSide as () => import("@/ui/uiBridge").WorldSide)();
+    expect(side.blockers().tutorial).toBe(true);
+
+    const returning = startedAs(false);
+    createUpToCamera(returning.hub);
+    const back = (returning.hub.worldSide as () => import("@/ui/uiBridge").WorldSide)();
+    expect(back.blockers().tutorial).toBe(false);
   });
 
   it("should re-cover the view with the dark when the view changes (R16)", () => {

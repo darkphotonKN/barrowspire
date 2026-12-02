@@ -847,6 +847,7 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
           : panel.onUnequip?.(helm, "head"),
       ),
       updateInventory: vi.fn(),
+      updateKeys: vi.fn(),
       updateEquipment: vi.fn(),
       setCharacterLevel: vi.fn(),
       updateCharacter: vi.fn(),
@@ -1239,6 +1240,20 @@ describe("FieldScene key 3, the tree ability (FS-04EEA §G R35, R36)", () => {
     expect(treeAbility).not.toHaveBeenCalled();
     confirm(false);
     expect(cancelAim).toHaveBeenCalledTimes(1);
+  });
+
+  // FS-PG5A4 §B R10, R12 (I-PG5A4-3): a tutorial card standing lets go of an aim and holds 3, as the confirm does
+  it("should end an aim as a tutorial card opens, not as it is pressed, and hold 3 while it stands", () => {
+    const { field, cancelAim, treeAbility, pressThree } = keyedField();
+    const card = (standing: boolean) => uiSceneOn(field, "field", { row: false }).bridge.reportUi({ tutorial: standing });
+    card(true);
+    expect(cancelAim).toHaveBeenCalledTimes(1);
+    pressThree();
+    expect(treeAbility).not.toHaveBeenCalled();
+    card(false);
+    expect(cancelAim).toHaveBeenCalledTimes(1);
+    pressThree();
+    expect(treeAbility).toHaveBeenCalledTimes(1);
   });
 
   it("should send one stop as the destroy confirm opens over a stride, and walk on with the key held as it closes", () => {

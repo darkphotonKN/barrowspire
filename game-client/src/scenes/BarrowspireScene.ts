@@ -41,6 +41,7 @@ import {
   type NoticeTone,
 } from "@/ui/floor";
 import { placeCard } from "@/ui/placeCard";
+import { carriedKeys } from "@/ui/keyCells";
 import { tremble, type LoreLine } from "@/ui/loreLine";
 import { burnHeard, loreForEvent, loreForFall, loreForReply, newlyEscaped, turnedOn } from "@/ui/loreCopy";
 import { SealReplies, SealWatch } from "@/ui/sealLines";
@@ -153,6 +154,7 @@ import {
   WORLD_PX_PER_TILE,
   worldDepth,
   worldToScreen,
+  worldToScreenInto,
   type Facing8,
   type Point,
   type Rect,
@@ -172,6 +174,7 @@ import type { AimBody, AimScene } from "./pageAim";
 import { AimCandidates } from "./aimInteractables";
 import { RevealKey } from "./revealKey";
 import { inView, revealTargets, type RevealTarget, type RevealView } from "./revealTargets";
+import { RevealCardTrigger } from "./tutorialTriggers";
 import type { ArtLibrary } from "@/render/art/library";
 import { CharacterAnimator } from "@/render/art/character";
 import { FOG_FLOOR_AMBIENT, HALO_DEPTH, LightMap, type LightSource } from "@/render/lighting";
@@ -206,8 +209,10 @@ import { MARKER_MODES, markerMode, type MarkerMode, type MarkerModes } from "@/r
 import { BossEngagement, LastHitTracker, castTarget, pickTarget } from "@/render/creatures/targetPick";
 import { TargetFrame } from "@/ui/targetFrame";
 import { Minimap, type MinimapFixture } from "@/ui/minimap";
+import { minimapMarks } from "@/ui/minimapMarks";
 import { MinimapModeIcon, type ModeIconStage } from "@/ui/minimapModeIcon";
 import { MinimapName, minimapPlaceName } from "@/ui/minimapName";
+import { MinimapTip } from "@/ui/minimapTip";
 import {
   browserMinimapStore,
   nextMinimapMode,
@@ -492,6 +497,8 @@ interface DungeonFloor {
   modeIcon?: MinimapModeIcon;
   /** Its minimap's map name, the floor's, built and gone with it (FS-56CKV §Change: Map name, E6). */
   mapName?: MinimapName;
+  /** Its minimap's hovered mark's name, built and gone with it (FS-310T5 §D R24). */
+  markTip?: MinimapTip;
   /** Its run dressing, piece by piece, for a container that turns out to stand by one (§H.47). */
   dressed: DressedPiece[];
   /** Its quiet rooms by region id, from its floor map, dressed for ambience (FS-KE075 §Change: Room variety R85). */
@@ -1278,6 +1285,8 @@ export class BarrowspireScene extends Phaser.Scene {
   private minimapMode: MinimapMode = "normal";
   /** Where this browser keeps the minimap's mode (FS-1SEF0 §A.4). */
   private readonly minimapStore: MinimapModeStore = browserMinimapStore;
+  /** The pointer over the canvas, in the HUD's logical units; none once it left it (FS-310T5 §D R24). */
+  private hudPointer?: Point;
   /** The monster the local player last hit, held 3 s from their last own hit (FS-48CTQ §C.6). */
   private readonly lastHit = new LastHitTracker();
   /** The boss engaged with the party, latched across broadcasts (FS-48CTQ §D.10). */
@@ -1324,6 +1333,10 @@ export class BarrowspireScene extends Phaser.Scene {
    * ash (FS-PQ2TW §Change: Ash R53). It lets its own card go at a scene end.
    */
   private readonly arrivalCard = new ArrivalCard(this, cardLeaves(this, () => this.art));
+  /** The Left Alt card's trigger (FS-PG5A4 §E R31): what it watches read once a state, judged each frame. */
+  private readonly revealCard = new RevealCardTrigger();
+  /** The in-view rule `revealView` hands out, built once a floor and its fog, read live (FS-0CQS4 R34). */
+  private inViewOf?: { dungeon?: DungeonFloor; fog: boolean; view: RevealView };
 
   constructor() {
     super({ key: "BarrowspireScene" });
@@ -1554,6 +1567,11 @@ export class BarrowspireScene extends Phaser.Scene {
     this.mapWait.reset();
     this.combat.reset();
     this.lastGameState = undefined;
+    // the Left Alt card's in-view rule held the stopped run's floor, its trigger the last state and map
+    this.inViewOf = undefined;
+    this.revealCard.reset();
+    // the map mark tip's pointer was this run's; the next is named only once the pointer moves (FS-310T5 §D R24)
+    this.hudPointer = undefined;
     this.sessionID = undefined;
     this.previousEscapeDoorOpened = undefined;
     this.previousSwitchActivated = undefined;
@@ -3785,6 +3803,8 @@ export class BarrowspireScene extends Phaser.Scene {
         party: this.refusesParty(),
         popups: this.runEnded,
         chat: this.runEnded || this.containerView.isOpen,
+        // a tutorial card waits for the floor's arrival card to leave (FS-PG5A4 R19)
+        tutorial: this.arrivalCard.up,
       }),
       facts: () => this.facts(),
       // its invites stack above the UI scene's chat window (FS-NCC9J R24; FS-TQZ5J § Change: Batch 6, R132)
@@ -4036,8 +4056,15 @@ export class BarrowspireScene extends Phaser.Scene {
       // §Change: Map mode icon, D7; FS-TQZ5J § Change: Phase 2: the party, R41)
       if (this.ui.overUi) this.dungeon?.modeIcon?.pointerOut();
       else this.dungeon?.modeIcon?.pointerMove(at.x, at.y);
+      // the name of the map mark under it (FS-310T5 §D R24)
+      this.hudPointer = at;
+      this.hoverMapMark();
     });
-    this.input.on("gameout", () => this.dungeon?.modeIcon?.pointerOut());
+    this.input.on("gameout", () => {
+      this.dungeon?.modeIcon?.pointerOut();
+      this.hudPointer = undefined;
+      this.hoverMapMark();
+    });
 
     // Disable browser right-click menu for equipment panel context menus
 
@@ -4274,15 +4301,44 @@ export class BarrowspireScene extends Phaser.Scene {
    * buildings, on the camera.
    */
   private revealView(): RevealView {
-    const view = viewRect(this.cameras.main);
-    const onCamera = (at: Point) => {
-      const p = worldToScreen(at.x, at.y);
-      return p.x >= view.x && p.x <= view.x + view.width && p.y >= view.y && p.y <= view.y + view.height;
-    };
     const dungeon = this.dungeon;
-    if (!dungeon?.fog) return { onCamera };
-    const { grid, seen } = dungeon;
-    return { onCamera, regions: { grid, visible: (region) => seen.state(region) === "visible" } };
+    const fog = !!dungeon?.fog;
+    // built once a floor and its fog, and read live: the Left Alt card asks every frame (FS-PG5A4 R31)
+    if (this.inViewOf && this.inViewOf.dungeon === dungeon && this.inViewOf.fog === fog) return this.inViewOf.view;
+    const projected = { x: 0, y: 0 };
+    const onCamera = (at: Point) => {
+      const { scrollX, scrollY, displayWidth, displayHeight } = this.cameras.main;
+      const p = worldToScreenInto(at.x, at.y, projected);
+      return p.x >= scrollX && p.x <= scrollX + displayWidth && p.y >= scrollY && p.y <= scrollY + displayHeight;
+    };
+    // a floor's map re-sent swaps its grid and carries its exploration over: both read as they are now
+    const view: RevealView = !dungeon || !fog
+      ? { onCamera }
+      : {
+          onCamera,
+          regions: {
+            get grid() {
+              return dungeon.grid;
+            },
+            visible: (region) => dungeon.seen.state(region) === "visible",
+          },
+        };
+    this.inViewOf = { dungeon, fog, view };
+    return view;
+  }
+
+  /**
+   * Asks for the Left Alt card (FS-PG5A4 §E R31) on every frame a chest or a detected trap is in view by the
+   * reveal key's own rule: the UI scene's gate refuses every card until the account's seen cards are read
+   * and keeps none it refused (R17), then admits it once per account (R16). Judged once the floor's
+   * arrival card has played, while the player is in play: never dead, spectating or escaped, nor once the
+   * run has ended.
+   */
+  private askRevealCard(): void {
+    const state = this.lastGameState;
+    if (!state || this.runEnded || this.arrivalCard.up || !this.present()) return;
+    const cell = this.dungeon?.grid.cell ?? DEFAULT_CELL;
+    if (this.revealCard.due(state, this.revealView(), cell)) this.ui.tutorialDue("reveal_key");
   }
 
   /** What one revealed target is outlined round (R35): the sprites drawn for it, a barrier's cells, else a ring. */
@@ -4406,12 +4462,10 @@ export class BarrowspireScene extends Phaser.Scene {
       console.log("Interact response:", payload);
       // a refused reach opens no coffer (FS-KE075 §J R60); the empty frame after a reply refuses nothing
       if (!payload.success && (payload.reason || payload.message)) this.chestRefused();
-      // the world's reply as a lore line, in the client's words where it has a reason (FS-XWHZP R16-R18)
-      const line = loreForReply(payload);
+      // the world's reply as one lore line, in the client's words where it has a reason (FS-XWHZP R16-R18), the
+      // seal's and the cage's included, named by the last state's seal; never a HUD notice (FS-310T5 §A R1-R3)
+      const line = loreForReply(payload, { seal: this.lastGameState?.seal, sealReplies: this.sealReplies });
       if (line) this.sayLore(line);
-      // a sealed floor's replies, as HUD notices in their tones (FS-5FZ4J §I R49, §J R53)
-      const notice = this.sealReplies.notice(payload, this.lastGameState?.seal) ?? encounterReplyNotice(payload);
-      if (notice) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
     });
 
     // A page refused by the world it works on (Pick the Lock's open cage, Strike a Deal's group that will
@@ -4552,8 +4606,14 @@ export class BarrowspireScene extends Phaser.Scene {
       this.showProgress(state.current_player);
 
       // 同步玩家背包與裝備, and the overlay's stats panel, from this state (FS-HRH2J R24, R30): the UI
-      // scene's (FS-TQZ5J § Change: Phase 3, R52)
-      this.ui.gear({ kind: "seen", carried: state.current_player, character: state.current_player });
+      // scene's (FS-TQZ5J § Change: Phase 3, R52); the party's carried keys with them, a key cell each
+      // in every member's bag (FS-310T5 §B R9, R15)
+      const { inventory, equipment } = state.current_player;
+      this.ui.gear({
+        kind: "seen",
+        carried: { inventory, equipment, keys: carriedKeys(state) },
+        character: state.current_player,
+      });
 
       // 本身受傷變紅閃爍提示
       const health = healthIn(state.current_player);
@@ -4778,7 +4838,8 @@ export class BarrowspireScene extends Phaser.Scene {
     dungeon.minimap?.destroy();
     dungeon.modeIcon?.destroy();
     dungeon.mapName?.destroy();
-    dungeon.minimap = dungeon.modeIcon = dungeon.mapName = undefined;
+    dungeon.markTip?.destroy();
+    dungeon.minimap = dungeon.modeIcon = dungeon.mapName = dungeon.markTip = undefined;
     // the new cells, the party's exploration carried onto them
     const grid = new RegionGrid(map);
     dungeon.grid = grid;
@@ -4843,6 +4904,7 @@ export class BarrowspireScene extends Phaser.Scene {
     this.dungeon?.minimap?.destroy();
     this.dungeon?.modeIcon?.destroy();
     this.dungeon?.mapName?.destroy();
+    this.dungeon?.markTip?.destroy();
     this.dungeon = undefined;
     this.placeTopRightColumn();
   }
@@ -4959,6 +5021,8 @@ export class BarrowspireScene extends Phaser.Scene {
       // the player typing in the UI scene's chat (FS-TQZ5J § Change: Batch 6, R127)
       blocked: () => this.uiOwnsScreen || !!this.ui.ui.typing,
     });
+    // a hovered mark's name beside it (FS-310T5 §D R24), on the icon hint's stage
+    dungeon.markTip = new MinimapTip({ graphics: () => this.add.graphics(), text: (words, style) => this.add.text(0, 0, words, style) });
     // the floor's name on it, the floor card's title (FS-56CKV §Change: Map name, E1)
     if (this.builtFloor !== undefined) {
       const top = this.lastGameState ? isTopFloor(this.lastGameState) : false;
@@ -5002,6 +5066,24 @@ export class BarrowspireScene extends Phaser.Scene {
     this.readoutPlace = readout;
     this.positionReadout?.setOrigin(readout.origin.x, readout.origin.y).setPosition(readout.x, readout.y);
     this.showReadout();
+    // the map moved, or changed mode: the mark under the pointer asked again (FS-310T5 §D R24)
+    this.hoverMapMark();
+  }
+
+  /**
+   * The run map's mark under the pointer named beside the map (FS-310T5 §D R24): in the normal and
+   * enlarged modes (the minimap gives none in the overlay), unless the map mode icon's hit area,
+   * which wins, a UI piece or the menu lies under the pointer. Asked again on each move, each
+   * broadcast and each re-layout, so the tip goes as the pointer leaves the mark or the canvas, the
+   * mark drops off or the mode changes; it goes with the minimap.
+   */
+  private hoverMapMark(): void {
+    const dungeon = this.dungeon;
+    const tip = dungeon?.markTip;
+    if (!tip) return;
+    const at = this.hudPointer;
+    const free = at && !this.ui.overUi && !this.uiOwnsScreen && !dungeon.modeIcon?.covers(at.x, at.y);
+    tip.show(free ? (dungeon.minimap?.markAt(at.x, at.y) ?? null) : null, viewport);
   }
 
   /** The readout shown unless its plate meets what stands at the top centre now (as the name's E7; F4). */
@@ -5074,9 +5156,9 @@ export class BarrowspireScene extends Phaser.Scene {
 
   /**
    * The minimap from this broadcast (FS-SRA9J §E.22–§E.24): the regions explored and visible, the
-   * switch, escape door and stairs in them, and the living, in-play members' dots, this client's
-   * player apart; a dead or escaped player watching keeps it, their own dot gone. Each layer
-   * redraws only on a change.
+   * switch, escape door and stairs in them, the floor's found objects (FS-310T5 §C R16), and the
+   * living, in-play members' dots, this client's player apart; a dead or escaped player watching
+   * keeps it, their own dot gone. Each layer redraws only on a change.
    */
   private showMinimap(state: ClientGameState): void {
     const dungeon = this.dungeon;
@@ -5085,15 +5167,18 @@ export class BarrowspireScene extends Phaser.Scene {
     const fixtures: MinimapFixture[] = [
       ...[...this.switches.values()].map(({ pos }) => ({ kind: "switch" as const, at: pos })),
       ...[...this.escapeDoors.values()].map(({ pos }) => ({ kind: "escape-door" as const, at: pos })),
-      // the way out with the escape door's marker (FS-R82P4 §E R20)
-      ...this.wayOut.placed().map(({ pos }) => ({ kind: "escape-door" as const, at: pos })),
+      // the way out with the escape door's marker (FS-R82P4 §E R20), named apart for its hover
+      ...this.wayOut.placed().map(({ pos }) => ({ kind: "escape-door" as const, object: "way_out", at: pos })),
       ...[...this.stairs.placed()].map(({ pos }) => ({ kind: "stairs" as const, at: pos })),
-      // a secret door the Cutthroats' tip revealed, while it is shut, explored or not (FS-4EC7Z §G R35)
-      ...this.seal.revealedDoors().map(({ at }) => ({ kind: "secret-door" as const, at, told: true })),
+      // traps, seal pieces, barriers (a secret door the Cutthroats' tip revealed told while shut,
+      // FS-4EC7Z §G R35), fonts, the tome and altar, cages, keys and caches (FS-310T5 §C R16, R17)
+      ...minimapMarks(state, dungeon.grid.cell),
     ];
     // a shut gate draws as a wall stroke (FS-5FZ4J §J R56)
     minimap.show((id) => dungeon.seen.state(id), fixtures, this.seal.shutGates());
     minimap.party(this.partyDots(state.current_player, state.other_players));
+    // a mark no longer sent takes its name with it (FS-310T5 §D R24)
+    this.hoverMapMark();
   }
 
   /**
@@ -5918,7 +6003,7 @@ export class BarrowspireScene extends Phaser.Scene {
 
   /**
    * A sealed floor's seal from this broadcast (FS-5FZ4J §J R51, R53): its pieces, gate and pits,
-   * once the floor's cell grid stands; its events as HUD notices, the seal named on `arrival`'s
+   * once the floor's cell grid stands; its events as lore lines (FS-310T5 §A R1), the seal named on `arrival`'s
    * first broadcast as on a climb's; the Braziers window's countdown, or else a winch window's
    * (FS-9TR4A §F R42), handed to the HUD only on a change.
    */
@@ -5931,7 +6016,8 @@ export class BarrowspireScene extends Phaser.Scene {
     // the wandering merchant, his lantern among the floor's lights, and his panel kept to him (FS-9JV5K §F R21, R22)
     if (dungeon) this.merchant.sync(state);
     this.keepWares(state);
-    for (const notice of this.sealWatch.see(state, arrival)) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
+    // after a climb's clear, so a new floor's seal line shows (FS-310T5 §A R8)
+    for (const line of this.sealWatch.see(state, arrival)) this.sayLore(line);
     // one shared countdown: the Braziers' while it runs, the winch's otherwise
     const seal = this.sealWindow.see(state.seal);
     const winch = this.winchWindow.see(state.barriers);
@@ -6014,7 +6100,7 @@ export class BarrowspireScene extends Phaser.Scene {
 
   /**
    * A floor's encounters from this broadcast (FS-4EC7Z §G): its encounter NPCs and their over-head
-   * lines, the cage and its key, their events as HUD notices (the cage key taken, the pilgrims lost);
+   * lines, the cage and its key, their events as lore lines (the cage key taken, the pilgrims lost; FS-310T5 §A R1);
    * and the player's own contract (R34): its end said as a notice, its heading line and Contract
    * Settled's status mark handed to the UI scene (it rides `statusMarks`). A taker who died still hears
    * it lost; while they watch a teammate nothing of it is said.
@@ -6023,8 +6109,8 @@ export class BarrowspireScene extends Phaser.Scene {
     this.encounters.sync(state);
     this.cages.sync(state);
     this.npcLines.sync(state.encounter_npcs ?? [], this.time.now);
-    for (const notice of this.encounterWatch.see(state)) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
-    for (const notice of this.challengeWatch.see(state)) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
+    for (const line of this.encounterWatch.see(state)) this.sayLore(line);
+    for (const line of this.challengeWatch.see(state)) this.sayLore(line);
     const me = this.watchedPlayerId === undefined ? state.current_player : null;
     for (const notice of this.contractWatch.see(me ? me.contract : null)) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
     const line = contractLine(me?.contract);
@@ -6053,12 +6139,12 @@ export class BarrowspireScene extends Phaser.Scene {
 
   /**
    * A floor's hazards from this broadcast (FS-5FZ4J §J R51, R53): its detected traps over its cell
-   * grid, and the player's own statuses said as HUD notices against the previous broadcast.
+   * grid, and the player's own statuses said as lore lines against the previous broadcast (FS-310T5 §A R1).
    */
   private showHazards(state: ClientGameState): void {
     this.traps.sync(state.traps, this.dungeon?.grid);
     const me = this.watchedPlayerId === undefined ? state.current_player : null;
-    for (const notice of this.statusWatch.see(me)) this.showNotification(notice.text, NOTICE_BACKING[notice.tone]);
+    for (const line of this.statusWatch.see(me)) this.sayLore(line);
   }
 
   /**
@@ -7271,6 +7357,9 @@ export class BarrowspireScene extends Phaser.Scene {
       this.updateTargetFrame(delta);
       return;
     }
+
+    // the Left Alt card, the first time a chest or a detected trap stands in view (FS-PG5A4 R31)
+    this.askRevealCard();
 
     // handle movement
     const { vx, vy } = this.heldStride();

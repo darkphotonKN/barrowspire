@@ -523,3 +523,5 @@ ambushes (§B R14, §D R21); FS-SRA9J's minimap omits unopened hidden rooms (§F
 ## Change: Exploration pace → FS-TAGWA
 
 ## Change: Scarce plunder → FS-KX24C
+
+## Change: The Spire's objects speak → FS-310T5

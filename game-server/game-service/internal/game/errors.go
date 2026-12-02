@@ -5,6 +5,15 @@ import (
 	"fmt"
 )
 
+// The interact refusals' reasons that are no single feature's: sent beside the
+// unchanged message, so the client writes its own line. FS-310T5 §F R28.
+const (
+	// RefusalTooFar answers a reach from beyond interact range (ErrOutOfRange).
+	RefusalTooFar = "too_far"
+	// RefusalDoorLocked answers the escape door before its switch is thrown.
+	RefusalDoorLocked = "door_locked"
+)
+
 var (
 	// Core game
 	ErrOutOfRange                  = errors.New("target out of range")
@@ -42,8 +51,9 @@ var (
 	ErrContainerClosed = errors.New("container is closed")
 	// ErrItemNotEquippable refuses equipping an item no slot takes.
 	ErrItemNotEquippable = errors.New("item fits no equipment slot")
-	// ErrBagFull refuses a pickup or an unequip into a bag already holding
-	// BagCapacity items. FS-HRH2J §Requirements 32–34.
+	// ErrBagFull refuses a pickup or an unequip into a bag whose items and the
+	// party's carried keys already come to BagCapacity. FS-HRH2J §Requirements
+	// 32–34; FS-310T5 §F R30.
 	ErrBagFull = errors.New("bag is full")
 	// ErrCurrencyNotHeld refuses a take of currency the container no longer
 	// holds, or never held: already taken, or none rolled. FS-T60CR §B R8.

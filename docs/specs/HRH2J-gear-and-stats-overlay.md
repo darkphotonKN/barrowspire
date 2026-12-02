@@ -1095,3 +1095,5 @@ G35. **Mouse only.** Touch input is not handled. **(charter Out of scope)**
 - Changing the 6 px drag threshold, the trash, the destroy confirm or the sort button.
 - The container view (a corpse's, chest's or sack's contents): its take is unchanged.
 - Any change to `game-server/`, the wire, the HTTP contract or the database.
+
+## Change: The Spire's objects speak → FS-310T5

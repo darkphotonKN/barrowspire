@@ -13,6 +13,7 @@ export {
   projectedBounds,
   screenToWorld,
   worldToScreen,
+  worldToScreenInto,
   type Point,
   type Rect,
 } from "./projection";

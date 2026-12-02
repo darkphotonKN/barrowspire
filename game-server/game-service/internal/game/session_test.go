@@ -2,7 +2,12 @@ package game
 
 import (
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1174,4 +1179,144 @@ func TestHandleInteract_DoorRangeFromDoorwayCentre(t *testing.T) {
 			}
 		})
 	}
+}
+
+// lastFrameTo is the last message the session sent playerID through the
+// recording dispatcher.
+func lastFrameTo(t *testing.T, d *recordingDispatcher, playerID uuid.UUID) types.Message {
+	t.Helper()
+	frames := d.framesTo(playerID)
+	require.NotEmpty(t, frames, "the delver was told something")
+	return frames[len(frames)-1]
+}
+
+// Every reach the interact handles itself, from out of range, is refused
+// too_far beside the unchanged message, and still returns ErrOutOfRange.
+// FS-310T5 §F R28.
+func TestHandleInteract_OutOfReach_RepliesTooFar(t *testing.T) {
+	cases := map[string]func(s *Session) uuid.UUID{
+		"door":      func(s *Session) uuid.UUID { return s.AddDoor(490, 490, 20, 20) },
+		"container": func(s *Session) uuid.UUID { return s.AddContainer(500, 500, components.ContainerKindChest) },
+		"switch": func(s *Session) uuid.UUID {
+			s.exitDoorEntityID = s.AddEscape(900, 900)
+			return CreateSwitchEntity(s.EntityManager, SwitchConfig{X: 500, Y: 500}).ID
+		},
+		"escape door": func(s *Session) uuid.UUID {
+			s.exitDoorEntityID = s.AddEscape(500, 500)
+			return s.exitDoorEntityID
+		},
+		"item": func(s *Session) uuid.UUID {
+			itemID := s.AddItem(pickupBread)
+			CreateDropPileEntity(s.EntityManager, 500, 500, []uuid.UUID{itemID})
+			return itemID
+		},
+	}
+
+	for name, place := range cases {
+		t.Run(name, func(t *testing.T) {
+			s, sent := equipRun(t, nil)
+			targetID := place(s)
+			far, _ := placeDelver(t, s, "warrior", farX, farY)
+
+			require.ErrorIs(t, s.handleInteract(far, targetID), ErrOutOfRange)
+
+			reply := lastFrameTo(t, sent, far)
+			assert.Equal(t, string(constants.ActionInteract), reply.Action)
+			assert.Equal(t, false, reply.Payload["success"])
+			assert.Equal(t, RefusalTooFar, reply.Payload["reason"])
+			assert.Equal(t, "too far away to interact", reply.Payload["message"])
+		})
+	}
+}
+
+// The escape door before its switch is thrown is refused door_locked beside
+// the unchanged message. FS-310T5 §F R28.
+func TestHandleInteract_LockedEscapeDoor_RepliesDoorLocked(t *testing.T) {
+	s, sent := equipRun(t, nil)
+	s.exitDoorEntityID = s.AddEscape(500, 500)
+	delver, _ := placeDelver(t, s, "warrior", 500, 510)
+
+	require.Error(t, s.handleInteract(delver, s.exitDoorEntityID))
+
+	reply := lastFrameTo(t, sent, delver)
+	assert.Equal(t, string(constants.ActionInteract), reply.Action)
+	assert.Equal(t, false, reply.Payload["success"])
+	assert.Equal(t, RefusalDoorLocked, reply.Payload["reason"])
+	assert.Equal(t, "escape door is locked", reply.Payload["message"])
+}
+
+// No interact refusal goes out without a reason. FS-310T5 §F R29.
+//
+// What this proves, exactly: no sendErrorToPlayer call in the package names
+// constants.ActionInteract in its action argument. It reads the source, so it
+// cannot follow an action passed as a variable. Two replies under the interact
+// case in Session's message loop do that, sending msg.Message.Action with no
+// reason: "failed to parse interact request" and "invalid target object", the
+// malformed-request replies. They sit outside this check deliberately, pending
+// the owner's ruling on whether a malformed request is a refusal at all.
+func TestInteractRefusals_NoneSentWithoutAReason(t *testing.T) {
+	fset := token.NewFileSet()
+	files, err := filepath.Glob("*.go")
+	require.NoError(t, err)
+
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		require.NoError(t, err)
+		for _, pos := range reasonlessInteractReplies(fset, file) {
+			t.Errorf("%s: an interact refusal sent without a reason", pos)
+		}
+	}
+}
+
+// The source check above catches a sendErrorToPlayer call that names
+// ActionInteract, and passes the reasoned sendRefusalToPlayer that does.
+func TestReasonlessInteractReplies_FlagsOnlyTheErrorReply(t *testing.T) {
+	const src = `package game
+func (s *Session) refuse(playerID uuid.UUID) {
+	s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+	s.sendRefusalToPlayer(playerID, string(constants.ActionInteract), "too far away to interact", RefusalTooFar, nil)
+}`
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "fixture.go", src, 0)
+	require.NoError(t, err)
+
+	got := reasonlessInteractReplies(fset, file)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, 3, got[0].Line)
+}
+
+// reasonlessInteractReplies returns where a file calls sendErrorToPlayer with
+// an action argument that names ActionInteract.
+func reasonlessInteractReplies(fset *token.FileSet, file *ast.File) []token.Position {
+	var found []token.Position
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) < 2 {
+			return true
+		}
+		if sel, ok := call.Fun.(*ast.SelectorExpr); !ok || sel.Sel.Name != "sendErrorToPlayer" {
+			return true
+		}
+		if namesInteract(call.Args[1]) {
+			found = append(found, fset.Position(call.Pos()))
+		}
+		return true
+	})
+	return found
+}
+
+// namesInteract reports whether an expression refers to ActionInteract.
+func namesInteract(expr ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == "ActionInteract" {
+			found = true
+		}
+		return !found
+	})
+	return found
 }

@@ -294,6 +294,9 @@ func TestHandleInteract_TomeOutOfRangeIsRefused(t *testing.T) {
 
 	require.ErrorIs(t, s.handleInteract(id, tome.ID), ErrOutOfRange)
 
+	replies := repliesTo(s, id)
+	require.NotEmpty(t, replies)
+	assert.Equal(t, RefusalTooFar, replies[len(replies)-1].Payload["reason"], "FS-310T5 §F R28")
 	assert.Len(t, entityIDsWith(s, ecs.ComponentTypeTome), 1, "the tome still lies there")
 	assert.False(t, planOf(t, s).Carried)
 }

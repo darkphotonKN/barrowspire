@@ -531,7 +531,7 @@ func (s *Session) reachBarrier(playerID uuid.UUID, delver *ecs.Entity, body *com
 	// an undetected secret door or shortcut never gets here: interactFrom
 	// refuses it not found (FS-5FZ4J §F R38)
 	if nx, ny := nearestOnRect(barrier, body.X, body.Y); !s.calcWithinDistance(body.X, body.Y, nx, ny) {
-		s.sendErrorToPlayer(playerID, string(commonconstants.ActionInteract), "too far away to interact")
+		s.refuseTooFar(playerID)
 		return ErrOutOfRange
 	}
 	if isSearched(barrier) {

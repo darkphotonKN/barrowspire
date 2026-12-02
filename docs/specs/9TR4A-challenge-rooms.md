@@ -500,3 +500,5 @@ Agents build both lanes under this FS: the charter puts server work in. Issues u
 - A minimap marker for any challenge piece. A new glyph, baked art or a sheet.
 - `SPECIFICATION.md`, `CONTEXT.md`, the HTTP contract, any schema or migration.
 - `internal/matchmaker`, `internal/match_queue`.
+
+## Change: The Spire's objects speak → FS-310T5

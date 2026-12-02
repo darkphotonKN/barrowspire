@@ -603,8 +603,13 @@ layer they **stop at the pixel**: none of them appears on the wire or in game ru
   inside the minimap's top-right, normal or enlarged (FS-56CKV §Change: The enlarged map keeps its
   labels inside), or left of the map mode icon while the overlay is up. Never a second list of
   names.
-- **Map mark** (FS-56CKV, FS-P0HSP): a small amber glyph on the minimap for something the player
-  can walk to and act on: in a run the switch, escape door and stairs; in the town the tower (the
+- **Map mark** (FS-56CKV, FS-P0HSP, FS-310T5 §C): a small glyph on the minimap for something the
+  player can walk to and act on, or, in a run, a floor object the party has found. In a run: the
+  switch, escape door and stairs, plus one glyph per **family** (`RUN_MARKS`, `minimapMarks.ts`):
+  trap, pit, barrier (gate, portcullis, cage), secret door (while shut), mechanism, lore, key, cache
+  (a hidden cache) and font (fountain, altars). Amber means act on it, so trap and pit ink in the
+  hostile oxblood and every other mark in amber; a hover names the object. No floor memory: an
+  object no longer sent has no mark. Never a chest, sack or drop pile. In the town the tower (the
   Spire gate), a teleport mark (a gate to another area), the stash chest and a bag (the
   Quartermaster), never the Elder, who only tells a story; in a field the teleport mark of its
   road home. Never a label, a monster or another player. Once FS-P0HSP ships the town and every field have a minimap.
@@ -658,6 +663,12 @@ layer they **stop at the pixel**: none of them appears on the wire or in game ru
   bag, even though code still says `satchel` in places (`satchelIcon`, the container view's
   leather). Say **bag** in prose, specs and new names. Not "inventory" either: that is the wire
   field, and items-service's word for everything an account owns.
+- **Key cell** (FS-310T5 §B; `src/ui/keyCells.ts`): a party key the party carries (stair,
+  reliquary, cage, in that order), shown as its own cell after the bag's items, in every member's
+  bag. Each counts toward the 30 (`N / 30` and the full-bag pre-checks read items plus keys), so a
+  key can push the bag over capacity. Inert: no drag, trash, equip or destroy; a hover shows its
+  tip. Not an item: it is read off the run's carried flags and goes when its flag clears. Never in
+  the hub or a field.
 - **Stash**: the account's town storage (60), opened at the hub's stash chest and shown as its
   own grid beside the bag; items move bag ↔ stash with right-click or `E` (FS-VPD8Y). Never in
   a run or field world. Not the container view: a run chest is a world container, the stash
@@ -673,6 +684,12 @@ layer they **stop at the pixel**: none of them appears on the wire or in game ru
   screen** while open: the bag stays drawn under it but inert, the player is held still, and every
   other key and press waits (`destroyConfirm` in the UI's state, read through `screenOwned`). Esc is
   Keep; in a run or a field a hit closes it as Keep. Not the menu slot and not a dialogue card.
+- **Tutorial card** (FS-PG5A4, ADR-0111; `src/ui/TutorialCard.ts`, catalogue `tutorialCards.ts`):
+  the one reusable UI-scene popup that teaches a thing (today `reveal_key` and `welcome`): title,
+  picture, words, one button. It **owns the screen** over a dim (no clicks, keys or holds reach
+  the world) but pauses nothing. It goes only on its button, which marks it seen; each card shows
+  at least once per account (auth-service's **seen tutorial cards**), never on a guess. Not the
+  **arrival card**, not a dialogue card, not the destroy confirm.
 - **Worn tip**: the item tip of a worn item, captioned "Worn" ("Worn · Ring 1" / "Worn · Ring 2"),
   shown beside a bag item's own tip while Shift is held over it in the gear overlay, one per
   target slot that holds an item (FS-NV54P). Holding Shift to see them is to **compare**. Not a

@@ -88,3 +88,13 @@ func (c *Client) ChangeUnverifiedEmail(ctx context.Context, req *pb.ChangeUnveri
 func (c *Client) RefreshAccessToken(ctx context.Context, req *pb.RefreshAccessTokenRequest) (*pb.RefreshAccessTokenResponse, error) {
 	return pb.NewAuthServiceClient(c.conn).RefreshAccessToken(ctx, req)
 }
+
+// ListSeenTutorialCards answers the tutorial card ids a member has seen (FS-PG5A4).
+func (c *Client) ListSeenTutorialCards(ctx context.Context, req *pb.ListSeenTutorialCardsRequest) (*pb.ListSeenTutorialCardsResponse, error) {
+	return pb.NewAuthServiceClient(c.conn).ListSeenTutorialCards(ctx, req)
+}
+
+// MarkTutorialCardSeen marks one tutorial card seen for a member (FS-PG5A4).
+func (c *Client) MarkTutorialCardSeen(ctx context.Context, req *pb.MarkTutorialCardSeenRequest) (*pb.MarkTutorialCardSeenResponse, error) {
+	return pb.NewAuthServiceClient(c.conn).MarkTutorialCardSeen(ctx, req)
+}

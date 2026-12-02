@@ -119,8 +119,11 @@ export function gearAsCharacter(
   };
 }
 
-/** What the hub's gear asks of the overlay: the run's panel, plus a status line and stash mode. */
-export type HubGearPanel = HudPanel & {
+/**
+ * What the hub's gear asks of the overlay: the run's panel, plus a status line and stash mode. The town
+ * carries no party key (FS-310T5 §B R9), so it hands no key cells.
+ */
+export type HubGearPanel = Omit<HudPanel, "updateKeys"> & {
   /** A line in the bag area (and the stash's); while one is set, equip, unequip and move input is ignored. */
   setStatus(line: string | undefined): void;
   /** Opens in stash mode from closed (FS-VPD8Y R35); closing ends the mode (R37). */

@@ -8,10 +8,11 @@
  */
 
 import { lootRefusalCopy } from "@/scenes/fieldRefusals";
+import type { SealState } from "@/types/gameState";
 import { CONTAINER_GUARDED, type InteractReply } from "./floor";
 import type { LoreLine } from "./loreLine";
-import { ENCOUNTER_REPLY_REASONS } from "./encounterLines";
-import { SEAL_REPLY_REASONS } from "./sealLines";
+import { ENCOUNTER_REPLY_REASONS, encounterReplyLine } from "./encounterLines";
+import { SEAL_REPLY_REASONS, sealReplyLine, type SealReplies } from "./sealLines";
 import { WALL_CLUE_REPLY, clueLine } from "./clueLines";
 
 /** The reason the server gives when the stairs refuse a party that has not gathered (FS-F6F88 req 22). */
@@ -25,10 +26,19 @@ function gatherLine(missing?: number): string {
 }
 
 /**
+ * What an in-run reply is said against: the last state's seal, which names its kind, and the run's
+ * seal replies, which turn the lore shrine's line with each reading (none: the first line, every time).
+ */
+export interface ReplyContext {
+  seal?: SealState;
+  sealReplies?: SealReplies;
+}
+
+/**
  * The interact replies with a reason, and what each says (R16), or `null` for one that says
  * nothing. The stair's wait is worked out from the reply's `missing`.
  */
-const REPLY_LINES: Record<string, ((reply: InteractReply) => LoreLine | null) | null> = {
+const REPLY_LINES: Record<string, ((reply: InteractReply, context: ReplyContext) => LoreLine | null) | null> = {
   [PARTY_NOT_GATHERED]: (reply) => ({ text: gatherLine(reply.missing), tone: "lore" }),
   // the monsters around the chest say why (FS-KE075 §J R60)
   [CONTAINER_GUARDED]: () => ({ text: "It will not open.", tone: "lore" }),
@@ -45,20 +55,33 @@ const REPLY_LINES: Record<string, ((reply: InteractReply) => LoreLine | null) | 
   altar_prayed: null,
   // FS-0CQS4 §G R43: a wall clue read names the way to its target (`clueLines.ts`)
   [WALL_CLUE_REPLY]: clueLine,
-  // FS-5FZ4J §J R53: a sealed floor's replies are the HUD notice's (`sealLines.ts`), never a lore line
-  ...Object.fromEntries(SEAL_REPLY_REASONS.map((reason) => [reason, null])),
-  // FS-4EC7Z §F R27, §G R31: the encounters' refusals are the HUD notice's too (`encounterLines.ts`)
-  ...Object.fromEntries(ENCOUNTER_REPLY_REASONS.map((reason) => [reason, null])),
+  // FS-310T5 §A R1, R6: a sealed floor's and a challenge vault's replies are the world's (`sealLines.ts`),
+  // `lever_down` and `door_open` saying nothing
+  ...Object.fromEntries(
+    SEAL_REPLY_REASONS.map((reason) => [
+      reason,
+      (reply: InteractReply, { seal, sealReplies }: ReplyContext) =>
+        sealReplies ? sealReplies.line(reply, seal) : sealReplyLine(reply, seal, 0),
+    ]),
+  ),
+  // FS-310T5 §A R2: the cage's refusals on an interact are the world's too, in their words (`encounterLines.ts`);
+  // the same reasons on a cast's reply stay the HUD notice's
+  ...Object.fromEntries(ENCOUNTER_REPLY_REASONS.map((reason) => [reason, encounterReplyLine])),
+  // FS-310T5 §A R6, §F R28: the locked escape door and an out-of-reach press, in the barrow's words
+  // (charter default A5: the server's text never reaches the screen on these)
+  door_locked: () => ({ text: "The door will not give. Its lock holds fast.", tone: "lore" }),
+  too_far: () => ({ text: "Out of reach. Come closer.", tone: "lore" }),
 };
 
 /**
- * The lore line an in-run `interact` reply raises (R16-R18), or `null`. A reason the table knows
- * is written by the client; any other reply that carries words is the world's and keeps the
- * server's words, as `lore`, until it has a reason (R17); the empty frame that follows every
- * reply says nothing (R18).
+ * The one lore line an in-run `interact` reply raises (R16-R18; FS-310T5 §A R3), or `null`; never a
+ * HUD notice beside it. A reason the table knows is written by the client; any other reply that
+ * carries words is the world's and keeps the server's words, as `lore`, until it has a reason
+ * (R17); the empty frame that follows every reply says nothing (R18). `context` names the seal and
+ * turns the shrine.
  */
-export function loreForReply(reply: InteractReply): LoreLine | null {
-  if (reply.reason && Object.hasOwn(REPLY_LINES, reply.reason)) return REPLY_LINES[reply.reason]?.(reply) ?? null;
+export function loreForReply(reply: InteractReply, context: ReplyContext = {}): LoreLine | null {
+  if (reply.reason && Object.hasOwn(REPLY_LINES, reply.reason)) return REPLY_LINES[reply.reason]?.(reply, context) ?? null;
   return reply.message ? { text: reply.message, tone: "lore" } : null;
 }
 

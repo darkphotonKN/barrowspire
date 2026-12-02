@@ -65,6 +65,8 @@ type Repository interface {
 	GetStripeCustomerID(ctx context.Context, memberID uuid.UUID) (string, error)
 	SetStripeCustomerID(ctx context.Context, memberID uuid.UUID, customerID string) error
 	UpdateSubscriptionStatus(ctx context.Context, memberID uuid.UUID, productID, status string) error
+	SeenTutorialCards(ctx context.Context, memberID uuid.UUID) ([]string, error)
+	MarkTutorialCardSeen(ctx context.Context, memberID uuid.UUID, cardID string) error
 }
 
 func NewService(db *sqlx.DB, repo Repository, publishCh commonbroker.Publisher, outboxPublisher commonoutbox.OutboxPublisher, passwordPolicy PasswordPolicy, codeIssuer VerificationCodeIssuer, verifier EmailVerifier) *service {

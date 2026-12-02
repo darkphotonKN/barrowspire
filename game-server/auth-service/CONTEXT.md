@@ -46,6 +46,14 @@ and this service's [`SPECIFICATION.md`](SPECIFICATION.md).
   login, so a password set before the policy existed is still valid. "Weak password" means
   *refused by the policy at set time*, never *an existing password we now dislike*.
 
+### Tutorials (FS-PG5A4, ADR-0111)
+
+- **Seen tutorial cards** — the set of tutorial card ids a Member has seen, one row per Member and
+  card (`member_id`, `card_id`, `seen_at`). **Opaque**: only a card id's shape is checked, never
+  its meaning; the catalogue is game-client's. **Marked at least once**: the client marks a card
+  when the player presses its button, and marking again succeeds and keeps the first `seen_at`.
+  Per account, not per character or browser.
+
 ### Tokens
 
 - **Minting** — issuing and signing a token. auth-service is the **only** minter; there is

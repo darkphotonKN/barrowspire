@@ -2,6 +2,7 @@ import { ActionType, type EquipPayload } from "@/assets/types/client";
 import type { EquipmentSlot, EquipmentState, EquippedItems, ItemState } from "@/types/gameState";
 import { BAG_FULL_NOTICE, bagFull } from "./bag";
 import type { CharacterSource } from "./characterSheet";
+import type { KeyCell } from "./keyCells";
 
 /**
  * The equip HUD every world with a body shares (FS-X2F2H §Requirements 56): the player's
@@ -49,6 +50,8 @@ export interface HudPanel {
   /** E over the open inventory. */
   handleEquipKey(): void;
   updateInventory(items: ItemState[]): void;
+  /** The party's carried keys, drawn as key cells after the items (FS-310T5 §B R9, R11). */
+  updateKeys(keys: readonly KeyCell[]): void;
   updateEquipment(equipped: EquippedItems): void;
   setCharacterLevel(level: number | undefined): void;
   /** The player's own state, for the stats panel (FS-HRH2J R24); handed over open or closed. */
@@ -84,10 +87,15 @@ export interface HudPort {
   destroy?(item: string): void;
 }
 
-/** What one state says the player carries and wears; either may be absent. */
+/** What one state says the player carries and wears; any part may be absent. */
 export interface CarriedState {
   inventory?: ItemState[];
   equipment?: EquipmentState;
+  /**
+   * The party's carried keys, in R9's order (FS-310T5 §B): the run hands them each state, an empty
+   * list when none is carried; the hub and the fields never do.
+   */
+  keys?: readonly KeyCell[];
 }
 
 /** Ten empty slots. */
@@ -109,6 +117,8 @@ export function nothingWorn(): EquippedItems {
 export class EquipmentHud {
   private worn: EquippedItems = nothingWorn();
   private carried: ItemState[] = [];
+  /** The party's carried keys: each takes a bag space (FS-310T5 §B R11), as game-service counts it. */
+  private keys: readonly KeyCell[] = [];
   /**
    * The destroys sent whose item is still drawn faint, by entity id: each ends on a refusal naming it or
    * a state without it (FS-DQ0VV R31, amended 2026-12-02, review S1).
@@ -174,11 +184,11 @@ export class EquipmentHud {
   }
 
   /**
-   * Whether the bag has room for one more item, pending pickups counted (FS-HRH2J R20–21); when
-   * it has none, the world's notice says so and the caller sends nothing.
+   * Whether the bag has room for one more item, pending pickups and carried keys counted (FS-HRH2J
+   * R20–21, FS-310T5 §B R11); when it has none, the world's notice says so and the caller sends nothing.
    */
   roomForOne(): boolean {
-    if (!bagFull(this.carried.length)) return true;
+    if (!bagFull(this.carried.length + this.keys.length)) return true;
     this.port.notice(BAG_FULL_NOTICE);
     return false;
   }
@@ -191,6 +201,7 @@ export class EquipmentHud {
     this.panel.toggle();
     if (!this.panel.isInventoryOpen()) return false;
     this.panel.updateInventory(this.carried);
+    this.panel.updateKeys(this.keys);
     this.panel.updateEquipment(this.worn);
     void this.purse?.refresh();
     return true;
@@ -234,10 +245,11 @@ export class EquipmentHud {
     this.panel.updateCharacter(player);
   }
 
-  /** One state's inventory and equipment, whichever it carries. */
+  /** One state's inventory, equipment and keys, whichever it carries. */
   sync(state: CarriedState): void {
     if (state.inventory) this.syncInventory(state.inventory);
     if (state.equipment) this.syncEquipment(state.equipment);
+    if (state.keys) this.syncKeys(state.keys);
   }
 
   /** An item taken from a satchel: held while its loot is pending. */
@@ -279,7 +291,14 @@ export class EquipmentHud {
   reset(): void {
     this.worn = nothingWorn();
     this.carried = [];
+    this.keys = [];
     this.destroying.clear();
+  }
+
+  /** The keys this state says the party carries: a cell goes on the state its flag clears (FS-310T5 §B R15). */
+  private syncKeys(keys: readonly KeyCell[]): void {
+    this.keys = keys;
+    if (this.panel.isVisible()) this.panel.updateKeys(keys);
   }
 
   /**

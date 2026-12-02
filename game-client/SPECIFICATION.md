@@ -111,6 +111,10 @@ server state and sends intents. ✅
 - [x] Create a character with a class and a name → FS-none
 - [ ] Race, gender and appearance at character creation → FS-KHVYR
 
+### Onboarding
+
+- [ ] Tutorial cards → FS-PG5A4
+
 ### Presentation
 
 - [x] Fantasy-medieval presentation on the web platform → FS-SWMNW

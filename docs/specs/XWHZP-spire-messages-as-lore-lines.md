@@ -280,3 +280,4 @@ The charter defaults, for the owner to revise:
   dread line's tremor shakes the run's camera at the UI scene's request. See FS-TQZ5J, "Note 2026-11-15:
   the lore lines move to the UI scene".
 
+## Change: The Spire's objects speak → FS-310T5

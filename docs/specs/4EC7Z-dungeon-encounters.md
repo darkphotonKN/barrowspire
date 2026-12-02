@@ -308,3 +308,5 @@ encounter kind.
 ## Change: Exploration pace → FS-TAGWA
 
 ## Change: Whole figures on demand → FS-4X983
+
+## Change: The Spire's objects speak → FS-310T5

@@ -363,7 +363,7 @@ func (s *Session) judgeBuy(playerID uuid.UUID, buyer *ecs.Entity, merchantID uui
 		return nil, RefusalSoldOut
 	}
 	// the tome goes in no bag (§E R20)
-	if bag, ok := bagOf(buyer); ok && kind != components.WareTomeOfFilth && bagFull(bag) {
+	if bag, ok := bagOf(buyer); ok && kind != components.WareTomeOfFilth && bagFull(bag, s.carriedKeys()) {
 		return nil, RefusalBagFull
 	}
 	return ware, ""
@@ -584,7 +584,7 @@ func (s *Session) grantWare(p *purchase, buyer *ecs.Entity) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	bag, ok := bagOf(buyer)
-	if ok && !bagFull(bag) {
+	if ok && !bagFull(bag, s.carriedKeys()) {
 		bag.ItemIDs = append(bag.ItemIDs, item.ID)
 		return
 	}

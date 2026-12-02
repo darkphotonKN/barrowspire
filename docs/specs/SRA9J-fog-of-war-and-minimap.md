@@ -508,3 +508,5 @@ Check
 - Any server, wire, golden or art change.
 
 ## Change: Sealed floors → FS-5FZ4J
+
+## Change: The Spire's objects speak → FS-310T5

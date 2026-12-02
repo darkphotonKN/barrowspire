@@ -35,6 +35,8 @@ const (
 	AuthService_ResendVerification_FullMethodName       = "/auth.AuthService/ResendVerification"
 	AuthService_ChangeUnverifiedEmail_FullMethodName    = "/auth.AuthService/ChangeUnverifiedEmail"
 	AuthService_RefreshAccessToken_FullMethodName       = "/auth.AuthService/RefreshAccessToken"
+	AuthService_ListSeenTutorialCards_FullMethodName    = "/auth.AuthService/ListSeenTutorialCards"
+	AuthService_MarkTutorialCardSeen_FullMethodName     = "/auth.AuthService/MarkTutorialCardSeen"
 )
 
 // AuthServiceClient is the client API for AuthService service.
@@ -74,6 +76,12 @@ type AuthServiceClient interface {
 	// Mint a new access token from a refresh token, from the member row as it
 	// reads now; no refresh token is minted (FS-ZPX58 §A, ADR-0066)
 	RefreshAccessToken(ctx context.Context, in *RefreshAccessTokenRequest, opts ...grpc.CallOption) (*RefreshAccessTokenResponse, error)
+	// The tutorial card ids the member has seen, in any order; none is an empty
+	// list (FS-PG5A4 §D R28, ADR-0111)
+	ListSeenTutorialCards(ctx context.Context, in *ListSeenTutorialCardsRequest, opts ...grpc.CallOption) (*ListSeenTutorialCardsResponse, error)
+	// Mark one tutorial card seen for the member; marking it again succeeds and
+	// keeps the first seen_at (FS-PG5A4 §D R25-R26, ADR-0111)
+	MarkTutorialCardSeen(ctx context.Context, in *MarkTutorialCardSeenRequest, opts ...grpc.CallOption) (*MarkTutorialCardSeenResponse, error)
 }
 
 type authServiceClient struct {
@@ -224,6 +232,26 @@ func (c *authServiceClient) RefreshAccessToken(ctx context.Context, in *RefreshA
 	return out, nil
 }
 
+func (c *authServiceClient) ListSeenTutorialCards(ctx context.Context, in *ListSeenTutorialCardsRequest, opts ...grpc.CallOption) (*ListSeenTutorialCardsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSeenTutorialCardsResponse)
+	err := c.cc.Invoke(ctx, AuthService_ListSeenTutorialCards_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) MarkTutorialCardSeen(ctx context.Context, in *MarkTutorialCardSeenRequest, opts ...grpc.CallOption) (*MarkTutorialCardSeenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MarkTutorialCardSeenResponse)
+	err := c.cc.Invoke(ctx, AuthService_MarkTutorialCardSeen_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AuthServiceServer is the server API for AuthService service.
 // All implementations must embed UnimplementedAuthServiceServer
 // for forward compatibility.
@@ -261,6 +289,12 @@ type AuthServiceServer interface {
 	// Mint a new access token from a refresh token, from the member row as it
 	// reads now; no refresh token is minted (FS-ZPX58 §A, ADR-0066)
 	RefreshAccessToken(context.Context, *RefreshAccessTokenRequest) (*RefreshAccessTokenResponse, error)
+	// The tutorial card ids the member has seen, in any order; none is an empty
+	// list (FS-PG5A4 §D R28, ADR-0111)
+	ListSeenTutorialCards(context.Context, *ListSeenTutorialCardsRequest) (*ListSeenTutorialCardsResponse, error)
+	// Mark one tutorial card seen for the member; marking it again succeeds and
+	// keeps the first seen_at (FS-PG5A4 §D R25-R26, ADR-0111)
+	MarkTutorialCardSeen(context.Context, *MarkTutorialCardSeenRequest) (*MarkTutorialCardSeenResponse, error)
 	mustEmbedUnimplementedAuthServiceServer()
 }
 
@@ -312,6 +346,12 @@ func (UnimplementedAuthServiceServer) ChangeUnverifiedEmail(context.Context, *Ch
 }
 func (UnimplementedAuthServiceServer) RefreshAccessToken(context.Context, *RefreshAccessTokenRequest) (*RefreshAccessTokenResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RefreshAccessToken not implemented")
+}
+func (UnimplementedAuthServiceServer) ListSeenTutorialCards(context.Context, *ListSeenTutorialCardsRequest) (*ListSeenTutorialCardsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSeenTutorialCards not implemented")
+}
+func (UnimplementedAuthServiceServer) MarkTutorialCardSeen(context.Context, *MarkTutorialCardSeenRequest) (*MarkTutorialCardSeenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method MarkTutorialCardSeen not implemented")
 }
 func (UnimplementedAuthServiceServer) mustEmbedUnimplementedAuthServiceServer() {}
 func (UnimplementedAuthServiceServer) testEmbeddedByValue()                     {}
@@ -586,6 +626,42 @@ func _AuthService_RefreshAccessToken_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuthService_ListSeenTutorialCards_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSeenTutorialCardsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).ListSeenTutorialCards(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_ListSeenTutorialCards_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).ListSeenTutorialCards(ctx, req.(*ListSeenTutorialCardsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_MarkTutorialCardSeen_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MarkTutorialCardSeenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).MarkTutorialCardSeen(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_MarkTutorialCardSeen_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).MarkTutorialCardSeen(ctx, req.(*MarkTutorialCardSeenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AuthService_ServiceDesc is the grpc.ServiceDesc for AuthService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -648,6 +724,14 @@ var AuthService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RefreshAccessToken",
 			Handler:    _AuthService_RefreshAccessToken_Handler,
+		},
+		{
+			MethodName: "ListSeenTutorialCards",
+			Handler:    _AuthService_ListSeenTutorialCards_Handler,
+		},
+		{
+			MethodName: "MarkTutorialCardSeen",
+			Handler:    _AuthService_MarkTutorialCardSeen_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

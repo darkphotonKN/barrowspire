@@ -217,6 +217,29 @@ vi.mock("@/ui/DestroyConfirm", () => ({
   },
 }));
 
+// The tutorial card's drawing is TutorialCard.test's: here a recording stand-in, its press kept (FS-PG5A4 R6).
+const cardsShown = vi.hoisted(() => [] as { spec: { card: { id: string }; press(): void }; closed: boolean }[]);
+vi.mock("@/ui/TutorialCard", () => ({
+  showTutorialCard: (_scene: unknown, spec: (typeof cardsShown)[number]["spec"]) => {
+    const drawn = { spec, closed: false };
+    cardsShown.push(drawn);
+    return { relayout: () => {}, close: () => void (drawn.closed = true), destroy: () => void (drawn.closed = true) };
+  },
+}));
+
+// The account's seen cards are tutorialStore.test's: here a stand-in that owes every card, its reads and
+// marks kept (FS-PG5A4 §D).
+const seenCards = vi.hoisted(() => ({ loads: 0, pressed: [] as string[] }));
+vi.mock("@/stores/tutorialStore", () => ({
+  useTutorialStore: {
+    getState: () => ({
+      load: () => void (seenCards.loads += 1),
+      claim: () => true,
+      pressed: (id: string) => void seenCards.pressed.push(id),
+    }),
+  },
+}));
+
 // The passive tree's overlay itself is PassiveTreeOverlay.test's: here a recording stand-in for what the UI
 // scene builds for each world (FS-8RZ51 R32–R36), its wiring kept.
 const treeMounts = vi.hoisted(
@@ -1171,6 +1194,41 @@ describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R
       expect(bookMounts.at(-1)?.open ?? false).toBe(false);
       expect(t.bridge.ui).toMatchObject({ destroyConfirm: true, menuOpen: false });
       expect(!!t.bridge.ui.tree || !!t.bridge.ui.book).toBe(false);
+    });
+
+    // FS-PG5A4 §A R6, §B R10, R14 (I-PG5A4-3): a tutorial card a world says is due owns the screen's keys the
+    // same way; Enter is its press, Esc nothing
+    it("should raise a tutorial card a world says is due, read Esc and the gear keys as nothing, and go on Enter once in", () => {
+      const t = created("run");
+      const clock = t.scene.time as unknown as { now: number };
+      clock.now = 0;
+      t.bridge.tutorialDue("reveal_key");
+      t.scene.update();
+      expect(cardsShown.at(-1)?.spec.card.id).toBe("reveal_key");
+      t.poll(ESC);
+      t.keyboard.emit("keydown-I");
+      expect(t.bridge.ui).toMatchObject({ menuOpen: false, tutorial: true });
+      expect(gearMounts[0].inventory).toBe(false);
+      clock.now = 500;
+      t.poll(ENTER);
+      expect(t.bridge.ui.tutorial).toBe(false);
+      expect(cardsShown.at(-1)?.closed).toBe(true);
+    });
+
+    // FS-PG5A4 §D R21, R22 (I-PG5A4-4): the account's seen cards are read as the scene is made, and the press marks
+    it("should read the account's seen cards as it is made, and mark a card seen on its press", () => {
+      seenCards.pressed.length = 0;
+      const loadsBefore = seenCards.loads;
+      const t = created("hub");
+      expect(seenCards.loads).toBe(loadsBefore + 1);
+      const clock = t.scene.time as unknown as { now: number };
+      clock.now = 0;
+      t.bridge.tutorialDue("welcome");
+      t.scene.update();
+      expect(seenCards.pressed).toEqual([]);
+      clock.now = 500;
+      t.poll(ENTER);
+      expect(seenCards.pressed).toEqual(["welcome"]);
     });
 
     it("should close it silently as its world leaves, nothing handed on", () => {

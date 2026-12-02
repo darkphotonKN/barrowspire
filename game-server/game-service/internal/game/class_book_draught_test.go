@@ -109,6 +109,7 @@ func TestHandleInteract_ADraughtOutOfReachStands(t *testing.T) {
 	assert.ErrorIs(t, s.handleInteract(mate, draught.ID), ErrOutOfRange)
 	require.Len(t, sent.sent[mate], 1, "told it is too far")
 	assert.Equal(t, string(constants.ActionInteract), sent.sent[mate][0].Action)
+	assert.Equal(t, RefusalTooFar, sent.sent[mate][0].Payload["reason"], "FS-310T5 §F R28")
 
 	assert.Len(t, draughts(s), 1, "still standing")
 	assert.NotContains(t, bookOf(t, mateBody).States, components.BookStateDraught)

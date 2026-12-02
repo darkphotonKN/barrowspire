@@ -2455,7 +2455,7 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 
 		if !isWithinDistance {
 			slog.Debug("Door entity out of range for interaction", "targetID", targetEntityID, "playerID", playerID)
-			s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+			s.refuseTooFar(playerID)
 			return ErrOutOfRange
 		}
 
@@ -2522,7 +2522,7 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 		isWithinDistance := s.calcWithinDistance(reach.X, reach.Y, containerTransform.X, containerTransform.Y)
 		if !isWithinDistance {
 			slog.Debug("Container entity out of range for interaction", "targetID", targetEntityID, "playerID", playerID)
-			s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+			s.refuseTooFar(playerID)
 			return ErrOutOfRange
 		}
 		// trigger containers swap in openable state via its OpenableComponent
@@ -2597,7 +2597,7 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 		releaseHandedOff = true
 		err := s.pickUpItem(playerEntity, reach, targetEntityID)
 		if errors.Is(err, ErrOutOfRange) {
-			s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+			s.refuseTooFar(playerID)
 		}
 		if errors.Is(err, ErrLootReserved) {
 			s.sendRefusalToPlayer(playerID, string(constants.ActionInteract), "that loot is reserved for its killer", "loot_reserved", nil)
@@ -2622,7 +2622,7 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 
 		if !isWithinDistance {
 			slog.Debug("Switch entity out of range for interaction", "targetID", targetEntityID, "playerID", playerID)
-			s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+			s.refuseTooFar(playerID)
 			return ErrOutOfRange
 		}
 
@@ -2685,7 +2685,7 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 
 		if !isWithinDistance {
 			slog.Debug("Escape door entity out of range for interaction", "targetID", targetEntityID, "playerID", playerID)
-			s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+			s.refuseTooFar(playerID)
 			return ErrOutOfRange
 		}
 
@@ -2700,7 +2700,7 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 
 		if lockable.IsLocked {
 			slog.Debug("Escape door is still locked", "targetID", targetEntityID, "playerID", playerID)
-			s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "escape door is locked")
+			s.sendRefusalToPlayer(playerID, string(constants.ActionInteract), "escape door is locked", RefusalDoorLocked, nil)
 			return fmt.Errorf("escape door is locked")
 		}
 
@@ -2761,7 +2761,7 @@ func (s *Session) climbStairs(playerID uuid.UUID, playerTransform *components.Tr
 
 	if !s.calcWithinDistance(playerTransform.X, playerTransform.Y, at.X, at.Y) {
 		slog.Debug("Stairs out of range for interaction", "targetID", stairs.ID, "playerID", playerID)
-		s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+		s.refuseTooFar(playerID)
 		return ErrOutOfRange
 	}
 
@@ -2833,14 +2833,16 @@ func (s *Session) pickUpItem(playerEntity *ecs.Entity, at *components.TransformC
 	return nil
 }
 
-// BagCapacity is the most items a body's bag holds in a run or a field world.
-// Only moves that would grow the bag past it are refused (ErrBagFull); a bag
-// already over it keeps every item. FS-HRH2J §Requirements 31, 36.
+// BagCapacity is the most items a body's bag holds in a run or a field world,
+// each party key the floor's party carries taking one space. Only moves that would grow the bag past it are refused (ErrBagFull); a bag
+// already over it keeps every item. FS-HRH2J §Requirements 31, 36; FS-310T5 §F R30.
 const BagCapacity = 30
 
-// bagFull reports whether the bag has no room for one more item.
-func bagFull(bag *components.ItemIDListComponent) bool {
-	return len(bag.ItemIDs) >= BagCapacity
+// bagFull reports whether the bag has no room for one more item: keys is the
+// party keys the body's floor carries (carriedKeys), each a space taken.
+// FS-310T5 §F R30.
+func bagFull(bag *components.ItemIDListComponent, keys int) bool {
+	return len(bag.ItemIDs)+keys >= BagCapacity
 }
 
 // moveItemToSatchel is pickUpItem's body. Callers hold the world's lock.
@@ -2878,7 +2880,7 @@ func (s *Session) moveItemToSatchel(playerEntity *ecs.Entity, at *components.Tra
 	}
 
 	// checked before the container's list is touched, so a refusal moves nothing
-	if bagFull(satchel) {
+	if bagFull(satchel, s.carriedKeys()) {
 		return fmt.Errorf("pick up item %s: %w", itemID, ErrBagFull)
 	}
 
@@ -3018,7 +3020,7 @@ func (s *Session) handleEquip(action constants.Action, playerEntityID uuid.UUID,
 			return fmt.Errorf("unequip %s: %w", itemEntityID, ErrItemNotWorn)
 		}
 		// checked before the slot is cleared, so a refused item stays worn
-		if bagFull(itemIDList) {
+		if bagFull(itemIDList, s.carriedKeys()) {
 			return fmt.Errorf("unequip %s: %w", itemEntityID, ErrBagFull)
 		}
 		*worn.Holder(equipment) = nil
@@ -3282,6 +3284,14 @@ func (s *Session) sendRefusalToPlayer(playerID uuid.UUID, action, userMessage, r
 	if err := s.sender.SendMessageToPlayer(playerID, types.Message{Action: action, Payload: payload}); err != nil {
 		slog.Debug("Could not deliver a refusal to a player", "player_id", playerID, "action", action, "error", err)
 	}
+}
+
+/**
+* refuseTooFar is every interact reach's refusal from beyond interact range:
+* too_far, beside the message older clients still read. FS-310T5 §F R28.
+**/
+func (s *Session) refuseTooFar(playerID uuid.UUID) {
+	s.sendRefusalToPlayer(playerID, string(constants.ActionInteract), "too far away to interact", RefusalTooFar, nil)
 }
 
 /**
