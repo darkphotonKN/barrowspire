@@ -231,6 +231,11 @@ type CurrencyState struct {
 type PassiveState struct {
 	Ranks  passivetree.Ranks `json:"passive_ranks"`
 	Points int               `json:"passive_points"`
+	// ResetPrice is what the Confessor asks to unlearn the whole tree, in
+	// whole gold, worked out from the body's level: in the HUB world alone,
+	// where a reset can happen; absent in a field and a run. FS-8RZ51
+	// §Change: A reset at the Confessor U2, U23.
+	ResetPrice *int64 `json:"passive_reset_price,omitempty"`
 }
 
 // OtherPlayerState is another player as one recipient is told them: what every

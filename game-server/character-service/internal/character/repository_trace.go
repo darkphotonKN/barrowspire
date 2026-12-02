@@ -70,6 +70,13 @@ func (_d RepositoryWithTracing) ListRaces(ctx context.Context) (rpa1 []*Race, er
 	return _d.Repository.ListRaces(ctx)
 }
 
+// ResetPassiveRanks implements Repository
+func (_d RepositoryWithTracing) ResetPassiveRanks(ctx context.Context, reset PassiveReset) (pp1 *PassiveResetResult, err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.ResetPassiveRanks")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.ResetPassiveRanks(ctx, reset)
+}
+
 // SoftDelete implements Repository
 func (_d RepositoryWithTracing) SoftDelete(ctx context.Context, playerID uuid.UUID, id uuid.UUID) (err error) {
 	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.SoftDelete")

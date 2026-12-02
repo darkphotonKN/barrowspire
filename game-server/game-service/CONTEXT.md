@@ -116,6 +116,8 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   broadcast. Talking to one opens that function. The established pattern for reaching anything
   in the hub; expect more of them.
   - **Delve NPC** — opens the matchmaking queue.
+  - **Confessor** — function `confessor`: talking to him offers the **reset** (FS-8RZ51 §Change: A
+    reset at the Confessor). Placed and looked as the fixed resident he was (below).
   - **Storekeeper NPC** — the Quartermaster. Has a line and opens nothing since FS-HRH2J: gear
     and the bag open from the gear overlay anywhere, not from an NPC. The function id
     (`NPCFunctionStorekeeper`, `storekeeper`) keeps its name; whether he becomes the stash keeper
@@ -128,11 +130,14 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   - **Wandering resident** — keeps to a **quarter** (`WanderRegion`), walking between random
     points in it. The Cottar, the Herbwife, the Woodcutter, the Bellringer. What "resident" meant
     before FS-B0H2D, and what a bare "resident" still means.
-  - **Fixed resident** (FS-B0H2D) — an ambient NPC placed at one point and never moving: no
-    quarter, no velocity, function `""`. Map data like a function NPC's place, but opens nothing
-    and gets no FS-MRZH7 marker. The innkeeper, the patrons and the smith; the Confessor and the
+  - **Fixed resident** (FS-B0H2D) — an NPC placed at one point and never moving: no quarter, no
+    velocity. Map data like a function NPC's place. Every one but the Confessor has function `""`,
+    opens nothing and gets no FS-MRZH7 marker; the Confessor has function `confessor`, offers the
+    **reset** and carries the function marker (amber nameplate and sigil, and the town minimap's
+    lozenge, FS-P0HSP §C.14). The innkeeper, the patrons and the smith; the
     worshippers in the chapel; the mourners in the graveyard, the only ones standing outdoors
-    (FS-R4MYX). Not a new NPC kind on
+    (FS-R4MYX). The Confessor stands among them, the one fixed resident with a function
+    (FS-8RZ51 §Change: A reset at the Confessor). Not a new NPC kind on
     the wire: it is the ambient NPC with its wander region left off. Do not call one a "pinned
     NPC" or a "static NPC" in code; **fixed resident** is the term.
   - **Innkeeper** — the fixed resident behind the Inn's counter. Talkable, the longest talk in
@@ -141,10 +146,10 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
     lore line. Never wanders, never leaves, never sits (no sitting pose). Three of them; not a
     crowd system.
   - **Smith** — the fixed resident at the smithy's forge. A lore line; no repairs, no trading.
-  - **Confessor** (FS-R4MYX) — the fixed resident in front of the chapel's dais, at the head of
-    its aisle facing the door, in his own look (`appearance` `confessor`, a bespoke sheet, not a
-    `<palette>_<build>`). Talkable, lore only, no marker. A later FS makes him a function NPC
-    (talent reset); until then he is ambient.
+  - **Confessor** (FS-R4MYX) — stands in front of the chapel's dais, at the head of its aisle
+    facing the door, in his own look (`appearance` `confessor`, a bespoke sheet, not a
+    `<palette>_<build>`). A function NPC since FS-8RZ51 §Change: A reset at the Confessor
+    (function `confessor`, a marker, the **reset**); no longer ambient.
   - **Worshipper** — a fixed resident standing at a chapel pew, facing the altar. Four of them.
   - **Mourner** — a fixed resident standing at a grave in the graveyard, facing its stone. Three
     of them, outdoors: each kept more than talk range from every building wall, out of the lanes
@@ -192,7 +197,8 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   made or sold.
 - **The chapel** (FS-R4MYX) — the stone town building in the map's far south-west, its door on its
   east face: a centre aisle between three **pews** a side, and the **altar** on the dais at the
-  west end, the Confessor in front of it. Pews and altar are furnishings. Nothing is offered there yet.
+  west end, the Confessor in front of it. Pews and altar are furnishings. The Confessor offers the
+  **reset** there.
 - **Graveyard** — the walled strip along the outside of the chapel's south wall, behind a low
   broken wall (FS-R4MYX §Change: The chapel moves to the far left and gains a bell tower; before
   it, the ground west of the chapel). Client dressing only:
@@ -423,8 +429,8 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   **debit** runs off the tick, and on a later tick the item is granted (success) or the reserve
   released (refusal). Identified by its **purchase key** (run, buyer, the buyer's purchase
   sequence), the debit's idempotency key. A bought item is an unsafe find.
-- **Debit** — wallet-service's idempotent gold removal for a purchase (ADR-0093), bounded by
-  available gold, reached through an interface game-service owns. Not Withdraw, which takes no
+- **Debit** — wallet-service's idempotent gold removal for a purchase (ADR-0093) or a paid
+  **reset**, bounded by available gold, reached through an interface game-service owns. Not Withdraw, which takes no
   key. The gold the client shows is its **purse line** (FS-7TGZ3), a read, not this.
 - **Antidote** — a consumable item template: drunk from the bag (the `use` action), it ends
   poison at once; refused and not spent when its drinker is not poisoned.
@@ -1054,8 +1060,24 @@ here. The tree's definition and spend rule are one package, `game-server/common/
 - **Passive tree** — a class's **graph** of nodes joined by links, the same shape for every class:
   a trunk from the **root**, an upper and a lower fork into two **sides** each, the tree ability in
   the middle and the specialization pair at the end. 39 ranks for 20 points, and the cheapest path
-  to a specialization is 10, so a character never fills even the sides it chose. No respec. "Tree"
-  alone is fine here; the client's overlay is the **tree overlay**.
+  to a specialization is 10, so a character never fills even the sides it chose. A rank only
+  falls at a **reset**. "Tree" alone is fine here; the client's overlay is the **tree overlay**.
+- **Reset** (FS-8RZ51 §Change: A reset at the Confessor) — unlearning a character's whole passive
+  tree at the Confessor, in town: every rank goes, the tree ability and the specialization with
+  them, and every point is unspent again. Whole, never partial. "Unlearn my path" in copy. Not
+  "respec" in code or prose.
+- **Reset price** — what a reset costs: `passivetree.ResetPrice(level)` = level ×
+  `ResetGoldPerLevel`, in whole gold, the server's word. The rate is 0 today. Worked out at the
+  HUB world body's level by one price function, which both the frame (`passive_reset_price`) and
+  the reset's check read, so the price shown is the price checked.
+- **Reset id** — the UUID the client mints for one offer of a reset and sends with every press of
+  it; character-service's idempotency key for the reset, and the root of the wallet key
+  `passive-reset:<character id>:<reset id>`. Every log line of a reset carries it.
+- **Refund** — the idempotent wallet **Credit** that gives a reset's debit back, under the same
+  key, when the reset certainly failed after the debit, or when character-service answers that it
+  cleared nothing (`cleared` false, now or as recorded for a known **reset id**). A re-send of the
+  same id tries a refund that failed again. Never for a reset whose outcome is unknown: that one
+  re-reads the ranks from character-service instead (a **re-sync**).
 - **Node** — one place in a passive tree, id `<class>.<slot>` (`warrior.ua1`, `mercenary.t6b`):
   the slot, never the node's name, so a rename never strands a saved rank. Slots like `t2a` or
   `t6b` are permanent labels left from the six-tier shape, not tiers. Its **kind** is traversal,

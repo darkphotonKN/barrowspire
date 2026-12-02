@@ -20,13 +20,18 @@ import { variantClip, type CharacterLook } from "./character";
 /** The fallback: an ordinary villager in the trousers build's first palette. */
 export const DEFAULT_RESIDENT_SHEET = "folk_resident_trousers";
 
-/** Each function NPC's own character. The Elder, the storyteller, is an ordinary townsman. */
+/**
+ * Each function NPC's own character. The Elder, the storyteller, is an ordinary townsman; the
+ * Confessor keeps his bespoke sheet as a function NPC (FS-8RZ51 § Change: A reset at the
+ * Confessor, U30).
+ */
 export const FUNCTION_NPC_SHEETS: Record<
   Exclude<NPCState["function"], "">,
   string
 > = {
   storyteller: DEFAULT_RESIDENT_SHEET,
   storekeeper: "folk_quartermaster",
+  confessor: "folk_confessor",
 };
 
 /**

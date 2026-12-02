@@ -30,7 +30,8 @@ import (
 // max HP then (own: class base plus level growth, no gear) as the basis of a
 // percent of max HP; later calls keep that basis, so a level-up since does not
 // recompute it (R26). A max that rose raises its current by the same amount,
-// so a full bar stays full (R27); a body at 0 is never raised. The Berserker's
+// so a full bar stays full (R27); a body at 0 is never raised. A max that fell
+// (a reset) caps its current and never lowers it further. The Berserker's
 // price, taken off the max once at seating or at the pick, clamps its current
 // instead (FS-E1ZDG §D R15, R17). The component is replaced, never written.
 func ApplyPassiveBonus(entity *ecs.Entity) {
@@ -61,23 +62,26 @@ func ApplyPassiveBonus(entity *ecs.Entity) {
 	next := sumPassives(class, PassiveRanks(entity), own, kind)
 	next.OwnMaxHealth = own
 	if health != nil {
-		health.MaxHealth, health.CurrentHealth = raiseMaximum(health.MaxHealth, health.CurrentHealth, next.MaxHealth-applied.AppliedMaxHealth)
+		health.MaxHealth, health.CurrentHealth = moveMaximum(health.MaxHealth, health.CurrentHealth, next.MaxHealth-applied.AppliedMaxHealth)
 		health.MaxHealth, health.CurrentHealth = lowerMaximum(health.MaxHealth, health.CurrentHealth, next.MaxHealthTaken-applied.MaxHealthTaken)
 	}
 	next.AppliedMaxHealth = next.MaxHealth
 	if pool != nil {
-		pool.Max, pool.Current = raiseMaximum(pool.Max, pool.Current, next.MaxResource-applied.AppliedMaxResource)
+		pool.Max, pool.Current = moveMaximum(pool.Max, pool.Current, next.MaxResource-applied.AppliedMaxResource)
 	}
 	next.AppliedMaxResource = next.MaxResource
 
 	entity.AddComponent(&next)
 }
 
-// raiseMaximum moves a maximum by delta and its current with it, never raising
-// one at 0 and never leaving 0..maximum.
-func raiseMaximum(maximum, current, delta int) (int, int) {
+// moveMaximum moves a maximum by delta. A maximum that rose raises its
+// current by the same, never one at 0; one that fell, at a reset, caps its
+// current at the new maximum and never lowers it further, so nobody is
+// wounded by it (FS-8RZ51 §Change: A reset at the Confessor U26). Current
+// never leaves 0..maximum.
+func moveMaximum(maximum, current, delta int) (int, int) {
 	maximum += delta
-	if current > 0 {
+	if current > 0 && delta > 0 {
 		current += delta
 	}
 	return maximum, max(min(current, maximum), 0)

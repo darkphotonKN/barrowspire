@@ -79,6 +79,13 @@ interface GameState {
   /** The pending notices, handed over once. */
   takeRosterNotices: () => string[];
   getActiveCharacter: () => Character | null;
+  /**
+   * The active character's specialization as a state now says it, none when absent (FS-8RZ51 § Change:
+   * A reset at the Confessor, U36): taken from every own state, so what reads the active character (the
+   * controls panel's ability, the own look a world scene preloads) follows a path taken or unlearned.
+   * The same as held already, nothing is written.
+   */
+  takeSpecialization: (specialization: string | undefined) => void;
 }
 
 export function createGameStore({
@@ -181,6 +188,19 @@ export function createGameStore({
       getActiveCharacter: () => {
         const { characters, activeCharacterId } = get();
         return characters.find((c) => c.id === activeCharacterId) ?? null;
+      },
+
+      takeSpecialization: (specialization) => {
+        const { characters, activeCharacterId } = get();
+        const active = characters.find((c) => c.id === activeCharacterId);
+        if (!active || active.specialization === specialization) return;
+        set({
+          characters: characters.map((c) => {
+            if (c.id !== activeCharacterId) return c;
+            const { specialization: _was, ...rest } = c;
+            return specialization === undefined ? rest : { ...rest, specialization };
+          }),
+        });
       },
     };
   });

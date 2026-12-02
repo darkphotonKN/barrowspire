@@ -132,6 +132,9 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 		gameserver.WithDevTestRoom(devTestRoom),
 		// a run's purchases are paid by a wallet debit (FS-9JV5K §B, ADR-0093)
 		gameserver.WithWallet(walletClient),
+		// a reset at the Confessor is charged and refunded through the same client
+		// (FS-8RZ51 §Change: A reset at the Confessor U9, U18)
+		gameserver.WithResetPurse(walletClient),
 	)
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("game server: %w", err), closeAll())

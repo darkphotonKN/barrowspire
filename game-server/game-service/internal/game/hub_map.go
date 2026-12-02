@@ -269,13 +269,16 @@ var hubResidents = []hubResident{
 	{Name: "Bellringer", Appearance: "flax_skirt", Region: components.WanderRegion{X: 1780, Y: 1240, W: 180, H: 160}},
 }
 
-// hubFixedResident is an ambient NPC who stands at one point: no quarter, no
-// velocity, function "" (FS-B0H2D §Requirements 16). Indoors, but for the
-// mourners in the graveyard (FS-R4MYX §Requirements 16, 20).
+// hubFixedResident is an NPC who stands at one point: no quarter, no velocity,
+// function "" (FS-B0H2D §Requirements 16), but for the Confessor (FS-8RZ51 §
+// Change: A reset at the Confessor, U30). Indoors, but for the mourners in the
+// graveyard (FS-R4MYX §Requirements 16, 20).
 type hubFixedResident struct {
 	Name       string
 	Appearance string
 	X, Y       float64
+	// What talking to them opens: none, but for the Confessor's reset.
+	Function components.NPCFunction
 }
 
 // The people inside the town buildings, and the mourners outside the chapel.
@@ -299,9 +302,11 @@ var hubFixedResidents = []hubFixedResident{
 	{Name: "Smith", Appearance: "rust_trousers", X: 1630, Y: 175},
 	// Chapel: the Confessor in front of the dais, on the open floor between the
 	// altar and the first pews at the head of the aisle, facing the east door
-	// down it, in a bespoke look of his own (FS-R4MYX §Requirements 17, 18); each
-	// worshipper in the bay west of their pew, near the aisle, facing the altar
-	{Name: "Confessor", Appearance: "confessor", X: 465, Y: 1520},
+	// down it, in a bespoke look of his own (FS-R4MYX §Requirements 17, 18), the
+	// one fixed resident who opens something: the reset (FS-8RZ51 § Change: A
+	// reset at the Confessor, U30); each worshipper in the bay west of their
+	// pew, near the aisle, facing the altar
+	{Name: "Confessor", Appearance: "confessor", X: 465, Y: 1520, Function: components.NPCFunctionConfessor},
 	{Name: "Penitent", Appearance: "rust_trousers", X: 615, Y: 1455},
 	{Name: "Chandler", Appearance: "flax_skirt", X: 685, Y: 1455},
 	{Name: "Goodwife", Appearance: "green_skirt", X: 545, Y: 1585},

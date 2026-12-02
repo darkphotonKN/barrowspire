@@ -10,6 +10,7 @@ import {
   ClientGameState,
   GateState,
   NPCState,
+  PlayerState,
   PublicPlayerState,
   Position,
   WallState,
@@ -70,6 +71,9 @@ import { ensurePointerLook } from "@/render/cursors";
 import { EffectsRuntime } from "@/render/effects/runtime";
 import { ChimneySmoke } from "@/render/effects/smoke";
 import { townLines, type TownLines } from "./townLines";
+import { POINTS_RETURNED, confessorCard, confessorPriceCard, type OwnPassives } from "./confessorCards";
+import { RESET_PASSIVE_TREE, passiveResetCommands, type ResetHeard } from "@/ui/passiveResetCommands";
+import { v4 as uuid } from "uuid";
 import { FORGE_OFFER } from "@/ui/forge";
 import {
   MARKER_DEPTH,
@@ -341,6 +345,8 @@ interface HubState {
   queued: boolean;
   /** Where the player stands in a party (FS-BJNYC R20, R21); a party of just its leader is led. */
   party: PartyStanding;
+  /** The ranks held and the reset's price, as the last state said them (FS-8RZ51 § Change: A reset at the Confessor, U32). */
+  passives: OwnPassives;
 }
 
 /** In no party, a member who does not lead it, or its leader. */
@@ -360,6 +366,11 @@ interface Pending {
   enterPending: boolean;
   /** A find_game is awaiting its answer (FS-BJNYC R21). */
   queuePending: boolean;
+  /**
+   * [Yes] on the Confessor's price card cannot be pressed: its reset awaits its answer, or was refused
+   * for a reason a retry would not change (FS-8RZ51 § Change: A reset at the Confessor, U34).
+   */
+  resetHeld: boolean;
 }
 
 /** One choice in an NPC's dialogue (FS-NSV3D §Requirements 3). */
@@ -375,7 +386,7 @@ export interface DialogueChoice {
   /** Whether it can be picked now, read each time the dialogue is shown or a choice picked; omitted means always. */
   enabled?: (pending: Pending) => boolean;
   /** Picking it turns the page: the same speaker goes on with this, instead of the box closing. */
-  next?: () => Dialogue;
+  next?: (scene: HubScene) => Dialogue;
   /** How it sounds as it is picked, where not its register's (FS-WDM0X § Change: Menu, dialog and notice sounds, M15). */
   sound?: DialogueSound;
 }
@@ -407,7 +418,7 @@ const DOOR_LINE = "The Spire's door stands open. Few return whole,\nand fewer re
  * (`refusal`, said in place of the opening line; R22). E and Enter press the first. Each way in
  * keeps the door up until it is answered and is held back only while its own send is unanswered.
  */
-export function delveChoices(state: HubState, refusal?: string): Dialogue {
+export function delveChoices(state: Pick<HubState, "queued" | "party">, refusal?: string): Dialogue {
   if (state.queued) {
     return {
       line: "The delve is gathering. Wait, or leave the queue.",
@@ -537,6 +548,8 @@ const NPC_DIALOGUE: Record<string, (state: HubState) => Dialogue> = {
     line: "The stores are bare. What steel there is, you carry.\nMind it well; the barrow keeps what it takes.",
     choices: [{ id: "farewell", label: "Farewell", register: "cancel" }],
   }),
+  // his reset, in place of his telling (FS-8RZ51 § Change: A reset at the Confessor, U31)
+  confessor: ({ passives }) => confessorCard(passives),
 };
 
 /**
@@ -706,6 +719,19 @@ export class HubScene extends Phaser.Scene {
   private leavePending = false;
   /** A start_solo has been sent and its reply has not come (FS-NSV3D §Requirements 2). */
   private soloPending = false;
+  /**
+   * The Confessor's reset (FS-8RZ51 § Change: A reset at the Confessor, U33–U35): his price card's
+   * reset id, the one send of [Yes] and its wait, on the scene's clock.
+   */
+  private reset = passiveResetCommands(socketManager, {
+    mint: uuid,
+    later: (ms, fire) => {
+      const timer = this.time.delayedCall(ms, fire);
+      return () => timer?.remove(false);
+    },
+  });
+  /** The own ranks held and the reset's price, from the last state (U23, U32). */
+  private passives: OwnPassives = { held: false };
   /**
    * A party_enter has been sent and nothing has answered it yet: no ready check, no run, no
    * refusal (FS-BJNYC R21).
@@ -1217,6 +1243,10 @@ export class HubScene extends Phaser.Scene {
         this.notice(spireRefusalCopy(info.reason, info.message, "The way is shut for now. Ask again."));
       });
     }
+    // The Confessor's reset refused, every refusal claimed so none reaches the fatal handler, or given
+    // up after its wait (FS-8RZ51 § Change: A reset at the Confessor, U34, U35). Success needs no
+    // listener: the next state shows it.
+    this.reset.listen((heard) => this.resetAnswered(heard));
     // A party_enter is answered by the ready check opening (I-BJNYC-5 draws it), by the run's
     // world_entered switching the scene, or by a refusal: the choice comes back on any of them.
     // A refusal is also said by the open door in its own words (FS-BJNYC R21, R22); the chat's line
@@ -1256,6 +1286,7 @@ export class HubScene extends Phaser.Scene {
       socketManager.off(ActionType.LeaveQueue);
       socketManager.offError(ActionType.LeaveQueue);
       socketManager.offError(ActionType.StartSolo);
+      socketManager.offError(RESET_PASSIVE_TREE);
       socketManager.off("world_left");
       socketManager.offError(ActionType.LeaveHub);
       socketManager.offError(ActionType.EnterField);
@@ -1281,6 +1312,9 @@ export class HubScene extends Phaser.Scene {
     this.auras = undefined;
     this.npcs.clear();
     this.closeDialogue();
+    // no reset card or wait outlives the visit (FS-8RZ51 § Change: A reset at the Confessor, Edge States: disconnect)
+    this.reset.forget();
+    this.passives = { held: false };
     // the chimneys' smoke, puffs still burning out too: none outlives this scene instance
     this.fx?.clearAll();
     this.fx = undefined;
@@ -2188,6 +2222,7 @@ export class HubScene extends Phaser.Scene {
       if (self) this.keepCameraOn(self.sprite);
 
       this.followGates(state.current_player.position, gates);
+      this.seePassives(state.current_player);
     }
     this.labelDevGates(gates);
 
@@ -2432,7 +2467,68 @@ export class HubScene extends Phaser.Scene {
 
   /** What a dialogue reads, as it stands now: the party is read afresh at each opening (FS-BJNYC R20). */
   private hubState(): HubState {
-    return { queued: this.queued, party: partyStanding(usePartyStore.getState().party) };
+    return { queued: this.queued, party: partyStanding(usePartyStore.getState().party), passives: this.ownPassives() };
+  }
+
+  /** The own ranks held and the reset's price, as the last state said them (FS-8RZ51 § Change: A reset at the Confessor, U32). */
+  ownPassives(): OwnPassives {
+    return this.passives;
+  }
+
+  /**
+   * The own passives of a state (U23, U32), and the Confessor's reset waiting on them (U34): a state
+   * with no rank held is the reset landed. His price card closes and the notice says so. The active
+   * character's specialization, none now, the socket has already taken from the state (U36).
+   */
+  private seePassives(player: PlayerState): void {
+    const ranks = player.passive_ranks;
+    this.passives = {
+      held: Object.keys(ranks ?? {}).length > 0,
+      ...(player.passive_reset_price !== undefined ? { price: player.passive_reset_price } : {}),
+    };
+    if (!this.reset.seen(ranks)) return;
+    if (this.reset.offered() !== undefined) this.closeDialogue();
+    this.notice(POINTS_RETURNED);
+  }
+
+  /**
+   * [Unlearn my path] on the Confessor's card (U33): his price card at the price the state says now, a
+   * new reset id minted as it opens.
+   */
+  offerReset(): Dialogue {
+    const price = this.passives.price ?? 0;
+    this.reset.offer(price);
+    return confessorPriceCard(price);
+  }
+
+  /** [Yes] on his price card (U34): the reset sent once; the card stays up while it waits. */
+  confirmReset(): void {
+    this.reset.confirm();
+  }
+
+  /**
+   * How a waiting reset ended without the state (U34). The open card's send refused: his price card is
+   * drawn again with the server's words. Given up after 10 s: the card closes with nothing said. An
+   * older card's send answered (the player said [No] and opened the card again): the open card is not
+   * redrawn, only shown again with its [Yes] read afresh; with no price card up its words, if any, are
+   * said in passing.
+   */
+  private resetAnswered(heard: ResetHeard): void {
+    const price = this.reset.offered();
+    const open = this.dialogue;
+    switch (heard.kind) {
+      case "lapsed":
+        if (price !== undefined) this.closeDialogue();
+        return;
+      case "refused":
+        if (price !== undefined && open) this.showDialogue(open.who, confessorPriceCard(price, heard.words));
+        else this.notice(heard.words);
+        return;
+      case "older":
+        if (price !== undefined) this.sendDialogue();
+        else if (heard.words) this.notice(heard.words);
+        return;
+    }
   }
 
   /**
@@ -3134,6 +3230,7 @@ export class HubScene extends Phaser.Scene {
         soloPending: this.soloPending,
         enterPending: this.enterPending,
         queuePending: this.queuePending,
+        resetHeld: !this.reset.canConfirm(),
       }) ?? true
     );
   }
@@ -3152,7 +3249,7 @@ export class HubScene extends Phaser.Scene {
     if (!open || !choice || !this.canPick(choice)) return;
     if (choice.next) {
       this.closeDialogue();
-      this.showDialogue(open.who, choice.next());
+      this.showDialogue(open.who, choice.next(this));
       return;
     }
     if (!choice.stays) this.closeDialogue();
@@ -3171,10 +3268,14 @@ export class HubScene extends Phaser.Scene {
     this.closeDialogue();
   }
 
-  /** Takes the open dialogue down, its card with it (FS-TQZ5J A2 R29); nothing open, nothing sent. */
+  /**
+   * Takes the open dialogue down, its card with it (FS-TQZ5J A2 R29); nothing open, nothing sent. The
+   * Confessor's price card takes its reset id with it (FS-8RZ51 § Change: A reset at the Confessor, U33).
+   */
   private closeDialogue(): void {
     const open = this.dialogue;
     this.dialogue = undefined;
+    this.reset.withdraw();
     if (open) this.ui.closeDialogue();
   }
 

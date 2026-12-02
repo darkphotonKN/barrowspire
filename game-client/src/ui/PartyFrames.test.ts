@@ -751,6 +751,22 @@ describe("PartyFrames: titles (FS-E1ZDG §K.41)", () => {
     frames.show({ current_player: { id: ME, current_health: 50, max_health: 100, specialization: "hunter" } });
     expect(live()).toEqual(["Me", "Hunter"]);
   });
+
+  // FS-8RZ51 §Change: A reset at the Confessor, U36: the state after a reset drops `specialization`
+  it("takes the own and a same-world teammate's title down from the state after a reset", () => {
+    const { store, frames, live } = setup("hub");
+    store.getState().apply(update([member(ME, "Me", "mage"), member("wren", "Wren", "archer")]));
+    frames.show({
+      current_player: { id: ME, current_health: 50, max_health: 100, level: 20, specialization: "pyromancer" },
+      other_players: [{ id: "wren", current_health: 60, max_health: 120, level: 20, specialization: "hunter" }],
+    });
+    expect(live()).toEqual(["Me", "Pyromancer", "Lv 20", "Wren", "Hunter", "Lv 20"]);
+    frames.show({
+      current_player: { id: ME, current_health: 50, max_health: 100, level: 20 },
+      other_players: [{ id: "wren", current_health: 60, max_health: 120, level: 20 }],
+    });
+    expect(live()).toEqual(["Me", "Lv 20", "Wren", "Lv 20"]);
+  });
 });
 
 // FS-CH21F §Requirements R8–R11; I-CH21F-2. Same-world teammates' bars in every world, the

@@ -98,6 +98,7 @@ var knownActions = map[string]struct{}{
 	string(constants.ActionForfeitRun):         {},
 	string(constants.ActionDrinkPotion):        {},
 	string(constants.ActionSpendPassivePoint):  {},
+	string(constants.ActionResetPassiveTree):   {},
 	string(constants.ActionLeaveHub):           {},
 	string(constants.ActionWorldLeft):          {},
 	string(constants.ActionRenewToken):         {},

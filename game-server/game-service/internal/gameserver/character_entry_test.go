@@ -29,6 +29,10 @@ type fakeCharacters struct {
 	// the passive spends asked for, and how they are answered (passive_spend_test.go)
 	spends []spendCall
 	spendAnswers
+
+	// the passive resets asked for, and how they are answered (passive_reset_test.go)
+	resets []resetCall
+	resetAnswers
 }
 
 func newFakeCharacters() *fakeCharacters {

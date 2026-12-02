@@ -547,3 +547,52 @@ describe("the tree's spend (FS-8RZ51 R38)", () => {
     });
   });
 });
+
+// FS-8RZ51 §Change: A reset at the Confessor, U36: a reset arrives as one state with every rank, the
+// tier-3 ability and the specialization gone and every point back; the tree reads that state alone.
+describe("the passive tree after a reset at the Confessor (FS-8RZ51 §Change: A reset at the Confessor, U36)", () => {
+  /** A Guardian at level 20: the path to the specializations, a kicker at max, the ability and the pick held. */
+  const before: TreeSource = {
+    class: "warrior",
+    level: 20,
+    passive_ranks: { ...held("warrior", TO_M4), "warrior.t2a": 3, "warrior.t6a": 1 },
+    passive_points: 0,
+    specialization: "guardian",
+  };
+  /** The next state: no ranks, the 13 points spent all back, no specialization. */
+  const after: TreeSource = { class: "warrior", level: 20, passive_ranks: {}, passive_points: 13 };
+
+  it("should hold no node, lock no side and light no link in the state after", () => {
+    const was = treeView(before);
+    expect(was.nodes.filter((n) => n.state === "held" || n.state === "max").length).toBeGreaterThan(0);
+    expect(was.nodes.some((n) => n.state === "locked")).toBe(true);
+
+    const view = treeView(after);
+    expect(view.nodes.every((n) => n.rank === 0)).toBe(true);
+    expect(view.nodes.filter((n) => n.state === "held" || n.state === "max" || n.state === "locked")).toEqual([]);
+    expect(view.links.filter((l) => l.lit || l.dim)).toEqual([]);
+  });
+
+  it("should count every point unspent and head the tree with the class again, the title gone", () => {
+    expect(treeView(before).header).toBe("Guardian · 0 points");
+    const view = treeView(after);
+    expect(view.points).toBe(13);
+    expect(view.header).toBe("Warrior · 13 points");
+  });
+
+  it("should open the root to a spend and close the ability and both specializations again", () => {
+    const view = treeView(after);
+    const state = (id: string) => view.nodes.find((n) => n.id === id)!;
+    expect(state("warrior.r1")).toMatchObject({ state: "available", spendable: true });
+    for (const id of ["warrior.t3", "warrior.t6a", "warrior.t6b"]) expect(state(id)).toMatchObject({ state: "closed", spendable: false });
+  });
+
+  it("should mark no rank held in any tooltip", () => {
+    expect(treeView(after).nodes.flatMap((n) => n.tip).filter((l) => l.held)).toEqual([]);
+  });
+
+  it("should read an absent ranks map as the same empty tree", () => {
+    const { passive_ranks: _gone, ...absent } = after;
+    expect(treeView(absent)).toEqual(treeView(after));
+  });
+});

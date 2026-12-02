@@ -142,6 +142,10 @@ type bootOptions struct {
 	// what every run's purchases are paid from; nil, and every buy is refused
 	// wallet_unavailable (FS-9JV5K §B R7, ADR-0093)
 	wallet game.WalletDebiter
+	// what a paid passive reset is charged from and refunded to; nil, and a
+	// reset with a price is refused (FS-8RZ51 §Change: A reset at the
+	// Confessor U13, U18)
+	resetPurse ResetPurse
 }
 
 // newBootOptions are the defaults with opts applied: a fresh seed, the
@@ -174,6 +178,13 @@ func WithBootSeed(seed uint64) Option {
 // debit in production. FS-9JV5K §B R7, ADR-0093.
 func WithWallet(wallet game.WalletDebiter) Option {
 	return func(o *bootOptions) { o.wallet = wallet }
+}
+
+// WithResetPurse has a passive reset with a price charged from purse and
+// refunded to it, wallet-service's debit and credit in production. FS-8RZ51
+// §Change: A reset at the Confessor U9, U18.
+func WithResetPurse(purse ResetPurse) Option {
+	return func(o *bootOptions) { o.resetPurse = purse }
 }
 
 // WithDevTestRoom builds the dev test room and its hub gate when on. main decides

@@ -31,6 +31,7 @@ type Service interface {
 	GetCharacter(ctx context.Context, memberID, id uuid.UUID) (*Character, error)
 	DeleteCharacter(ctx context.Context, memberID, id uuid.UUID) error
 	SpendPassivePoint(ctx context.Context, spend PassiveSpend) (*PassiveSpendResult, error)
+	ResetPassiveRanks(ctx context.Context, reset PassiveReset) (*PassiveResetResult, error)
 	ListRaces(ctx context.Context) ([]*Race, error)
 }
 
@@ -126,6 +127,29 @@ func (h *Handler) SpendPassivePoint(ctx context.Context, req *pb.SpendPassivePoi
 		return nil, err
 	}
 	return &pb.SpendPassivePointResponse{Applied: spent.Applied, PassiveRanks: ranksToProto(spent.Ranks)}, nil
+}
+
+// ResetPassiveRanks unlearns the character's whole tree under the caller's
+// reset id (FS-8RZ51 §Change: A reset at the Confessor U3–U8). A malformed id
+// of the three is InvalidArgument.
+func (h *Handler) ResetPassiveRanks(ctx context.Context, req *pb.ResetPassiveRanksRequest) (*pb.ResetPassiveRanksResponse, error) {
+	memberID, id, err := parseScoped(req.GetMemberId(), req.GetCharacterId())
+	if err != nil {
+		return nil, err
+	}
+	resetID, err := parseID("reset_id", req.GetResetId())
+	if err != nil {
+		return nil, err
+	}
+	reset, err := h.service.ResetPassiveRanks(ctx, PassiveReset{MemberID: memberID, CharacterID: id, ResetID: resetID})
+	if err != nil {
+		return nil, err
+	}
+	return &pb.ResetPassiveRanksResponse{
+		Applied:      reset.Applied,
+		Cleared:      reset.Cleared,
+		PassiveRanks: ranksToProto(reset.Ranks),
+	}, nil
 }
 
 // ListRaces answers the race catalogue in the service's order (FS-KHVYR R7).

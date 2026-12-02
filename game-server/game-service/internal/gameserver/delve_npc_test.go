@@ -44,8 +44,12 @@ func TestHub_HoldsItsFunctionNPCs(t *testing.T) {
 
 	// the Elder tells the hub's story and opens nothing: the Spire is entered
 	// at its door, not through him. FS-0XMCP §Requirements 23.
-	assert.Equal(t, []components.NPCFunction{components.NPCFunctionStorekeeper, components.NPCFunctionStoryteller},
+	// the chapel's Confessor, a fixed resident, resets a path. FS-8RZ51 §
+	// Change: A reset at the Confessor, U30.
+	assert.Equal(t, []components.NPCFunction{components.NPCFunctionConfessor, components.NPCFunctionStorekeeper, components.NPCFunctionStoryteller},
 		functionsOf(npcs), "the hub's function NPCs")
+	require.Contains(t, byFunction, components.NPCFunctionConfessor, "no one to unlearn a path")
+	assert.Equal(t, "Confessor", byFunction[components.NPCFunctionConfessor].Name)
 	require.Contains(t, byFunction, components.NPCFunctionStoryteller, "no one to tell how the Spire came")
 	assert.Equal(t, "Elder", byFunction[components.NPCFunctionStoryteller].Name)
 	assert.Equal(t, [2]float64{constants.HubSpawnX + 140, constants.HubSpawnY - 120},

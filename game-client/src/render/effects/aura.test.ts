@@ -348,3 +348,77 @@ describe("a heal shimmer over the ward (FS-1J1CB R37)", () => {
     expect(auras.alive("a")).toBeGreaterThan(0);
   });
 });
+
+// FS-8RZ51 §Change: A reset at the Confessor, U36 and §Edge States (a party member watching): the state
+// after a reset carries no specialization, and the aura goes from that state, own and others', leaving
+// no particle lit, standing or touched after it.
+describe.each(["ward", "gloom"] as const)("the %s after a reset at the Confessor (FS-8RZ51 §Change: A reset at the Confessor, U36)", (kind) => {
+  const base = { class: WEARER[kind].class };
+  /** Every object's calls as they stand: one frame touching a destroyed object changes them. */
+  const touched = (made: FakeObject[]) => JSON.stringify(made.map((o) => o.calls));
+
+  it("should go whole from the state after, mid-wink, and wink nothing on the frames after", () => {
+    const { auras, made } = setup();
+    auras.see("me", WEARER[kind]);
+    frames(auras, "me", 0, 3000);
+    expect(auras.alive("me")).toBeGreaterThan(0);
+
+    auras.see("me", base);
+
+    expect(made.every((o) => o.destroyed)).toBe(true);
+    expect(auras.alive("me")).toBe(0);
+    const pool = made.length;
+    const calls = touched(made);
+    frames(auras, "me", 3000 + FRAME_MS, 3000);
+    expect(made.length).toBe(pool);
+    expect(touched(made)).toBe(calls);
+  });
+
+  it("should take a party member's aura and leave the player's own, each from its own entry", () => {
+    const { auras, made } = setup();
+    auras.see("me", WEARER[kind]);
+    auras.see("mate", WEARER[kind]);
+    auras.follow("me", AT, CROWN, 0);
+    const mine = made.length;
+    auras.follow("mate", { x: AT.x + 40, y: AT.y }, CROWN, 0);
+
+    auras.see("mate", { ...base, specialization: undefined });
+
+    expect(made.slice(0, mine).every((o) => !o.destroyed)).toBe(true);
+    expect(made.slice(mine).every((o) => o.destroyed)).toBe(true);
+    frames(auras, "me", FRAME_MS, 3000);
+    frames(auras, "mate", FRAME_MS, 3000, undefined, { x: AT.x + 40, y: AT.y });
+    expect(auras.alive("me")).toBeGreaterThan(0);
+    expect(auras.alive("mate")).toBe(0);
+    expect(made.length).toBe(mine * 2);
+  });
+
+  it("should build nothing for a body reset while hidden, nor once it is drawn again", () => {
+    const { auras, made } = setup();
+    auras.see("me", WEARER[kind]);
+    frames(auras, "me", 0, 1000);
+    frames(auras, "me", 1000 + FRAME_MS, 500, undefined, null);
+    auras.see("me", base);
+    frames(auras, "me", 1500 + FRAME_MS, 2000);
+    expect(made.every((o) => o.destroyed)).toBe(true);
+  });
+
+  it("should build nothing for a body reset before it was first drawn", () => {
+    const { auras, made } = setup();
+    auras.see("me", WEARER[kind]);
+    auras.see("me", base);
+    frames(auras, "me", 0, 2000);
+    expect(made).toHaveLength(0);
+  });
+
+  it("should go under reduced motion too, its still particles with it", () => {
+    const { auras, made } = setup({ reducedMotion: true });
+    auras.see("me", WEARER[kind]);
+    auras.follow("me", AT, CROWN, 0);
+    expect(made.length).toBeGreaterThan(0);
+    auras.see("me", base);
+    frames(auras, "me", FRAME_MS, 1000);
+    expect(made.every((o) => o.destroyed)).toBe(true);
+    expect(auras.alive("me")).toBe(0);
+  });
+});

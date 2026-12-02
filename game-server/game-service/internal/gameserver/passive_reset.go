@@ -1,0 +1,540 @@
+package gameserver
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"sync/atomic"
+	"time"
+
+	"github.com/darkphotonKN/barrowspire-server/common/passivetree"
+	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
+)
+
+// reset_passive_tree (FS-8RZ51 §Change: A reset at the Confessor U9–U29).
+//
+// The connection's player (ADR-0079) unlearns their character in play's whole
+// tree, in town only, at the price the server works out from the HUB world
+// body's level with the function the frame shows it from (U2, U12, U23). A
+// price above 0 is debited from the member's purse first and refunded if the
+// reset then certainly failed or cleared nothing, both under one wallet key
+// built from the reset id, never retried by the server (U9–U19, ADR-0093,
+// ADR-0096); every stage is logged by the reset id (U20). character-service
+// resets it under the client's reset id, idempotently (U6–U8). On success the
+// record and the HUB world body take the ranks answered at once, replaced,
+// never merged; nothing is sent, the next state shows it (U26). A reset of
+// unknown outcome re-reads the ranks instead (U15). Each of a member's passive
+// writes holds their guard (U28), the charge included.
+
+// PassiveResetter resets a character's whole passive tree at
+// character-service under resetID, its idempotency key, and answers what was
+// done (types.PassiveReset). A reset turned away (the character not the
+// member's, an id it could not read) is types.ErrResetRefused, a reset that
+// certainly did not land; anything else means it could not answer, and the
+// reset may have landed (U15).
+type PassiveResetter interface {
+	ResetPassiveRanks(ctx context.Context, memberID, characterID, resetID uuid.UUID) (types.PassiveReset, error)
+}
+
+/**
+* ResetPurse is wallet-service as a paid reset reaches it, as the member whose
+* bearer token ctx carries outgoing (U9, U18): Debit takes amount once per key,
+* before the reset; Credit gives it back once per key, after a reset that
+* certainly failed. applied false is a key already debited or credited, a
+* success too. A failure wraps types.ErrNotEnoughGold (a debit only),
+* types.ErrNoWallet or types.ErrWalletRefused, all of them nothing done;
+* anything else, types.ErrWalletTransient included, may have landed.
+**/
+type ResetPurse interface {
+	Debit(ctx context.Context, amount int64, key string) (applied bool, err error)
+	Credit(ctx context.Context, amount int64, key string) (applied bool, err error)
+}
+
+/**
+* resetPricing is the reset's price at a level, one function read by the
+* reset's check and by every world's serializer for the wire alike, so the
+* price shown is the price checked (U2, U23). passivetree.ResetPrice in
+* production; a test swaps in a non-zero one while worlds serialize, so it is
+* read and set atomically.
+**/
+type resetPricing struct {
+	price atomic.Pointer[func(level int32) int64]
+}
+
+func newResetPricing(price func(level int32) int64) *resetPricing {
+	p := &resetPricing{}
+	p.set(price)
+	return p
+}
+
+// at is the reset's price at level.
+func (p *resetPricing) at(level int32) int64 {
+	return (*p.price.Load())(level)
+}
+
+// set has every later read price a reset with price.
+func (p *resetPricing) set(price func(level int32) int64) {
+	p.price.Store(&price)
+}
+
+// passiveResetTimeout bounds one reset: the guard's wait, the queue read and
+// character-service together, the charge's debit with them; it runs off the
+// message hub's loop (U27).
+const passiveResetTimeout = 6 * time.Second
+
+// resetRefundTimeout bounds a refund, on a context of its own, so a reset that
+// spent passiveResetTimeout is still refunded (U16, U27).
+const resetRefundTimeout = 3 * time.Second
+
+// The refusals, word for word (U29).
+const (
+	resetNotInTown    = "Paths are unlearned in town."
+	resetQueued       = "Leave the queue to reset."
+	resetNothingHeld  = "Nothing to unlearn."
+	resetPriceChanged = "The price has changed."
+	resetPurseLight   = "Your purse is too light for this penance."
+	// never says nothing was taken: the debit may have landed (ADR-0096)
+	resetPurseUnanswered = "Your purse did not answer. Try again."
+	resetRefunded        = "Could not reset. Your gold is returned."
+	resetFailed          = "Could not reset. Try again."
+)
+
+// Why a reset was refused, beside its words, so the client knows whether a
+// retry is the same reset (U25).
+const (
+	resetReasonNotInTown       = "not_in_town"
+	resetReasonQueued          = "queued"
+	resetReasonNothingHeld     = "nothing_held"
+	resetReasonPriceChanged    = "price_changed"
+	resetReasonNotEnoughGold   = "not_enough_gold"
+	resetReasonPurseUnanswered = "purse_unanswered"
+	resetReasonRefunded        = "refunded"
+	resetReasonFailed          = "failed"
+)
+
+var (
+	errResetNotInTown    = errors.New("passive reset outside the HUB world")
+	errResetQueued       = errors.New("passive reset while queued")
+	errResetNothingHeld  = errors.New("passive reset with no rank held")
+	errResetPriceChanged = errors.New("passive reset at a price that is not the character's")
+	errResetMalformed    = errors.New("passive reset payload malformed")
+	// a reset with a price on a pod with no purse to take it from: a definite
+	// non-debit (U13)
+	errResetNoPurse = errors.New("passive reset priced with no purse")
+	// a record naming the HUB world with no body there of its character: no
+	// level to price the reset at
+	errResetUnseated = errors.New("passive reset with no town body to price it")
+)
+
+// resetRefusal is a reset refused, with the words and reason the player is
+// answered in.
+type resetRefusal struct {
+	words, reason string
+	err           error
+}
+
+func (r *resetRefusal) Error() string { return r.words + ": " + r.err.Error() }
+func (r *resetRefusal) Unwrap() error { return r.err }
+
+func refuseReset(words, reason string, err error) error {
+	return &resetRefusal{words: words, reason: reason, err: err}
+}
+
+// resetFailure is err refused as "Could not reset. Try again.", or err as it
+// is when it is a refusal already.
+func resetFailure(err error) error {
+	var refused *resetRefusal
+	if errors.As(err, &refused) {
+		return err
+	}
+	return refuseReset(resetFailed, resetReasonFailed, err)
+}
+
+// resetRefusalOf is what a refused reset says, and why: its own words and
+// reason, or, for any other failure, that it could not reset.
+func resetRefusalOf(err error) (words, reason string) {
+	var refused *resetRefusal
+	if errors.As(err, &refused) {
+		return refused.words, refused.reason
+	}
+	return resetFailed, resetReasonFailed
+}
+
+// passiveReset is one reset as it is decided: who, under which id, the price
+// the client showed, as whom it is charged, and, once read under the guard,
+// the character in play and the server's price for it.
+type passiveReset struct {
+	sessionID uuid.UUID
+	memberID  uuid.UUID
+	resetID   uuid.UUID
+	// the price the client showed: checked against price, never charged, and
+	// never what decides a line's level
+	shown int64
+	// the server's price, at level, the HUB world body's level (U2, U12);
+	// priced once both are read
+	price  int64
+	level  int
+	priced bool
+	// the member's latest bearer token, the debit's and the refund's; never
+	// logged
+	token     types.BearerToken
+	character types.CharacterInPlay
+}
+
+// walletKey is the debit's and the refund's idempotency key,
+// passive-reset:<character id>:<reset id>, the character the one in play,
+// never the client's word: stable across every re-send of one reset, and
+// never another member's (U10, ADR-0009).
+func (r *passiveReset) walletKey() string {
+	return "passive-reset:" + r.character.ID.String() + ":" + r.resetID.String()
+}
+
+// logged is what every line of the reset carries, in the wandering merchant's
+// format (purchase.logged, internal/game/purchase.go): the same fields first,
+// then the stage and the line's own (U20). price is the server's once it is
+// known; before (a reset refused out of town), the client's word, all there
+// is. Never the token.
+func (r *passiveReset) logged(stage string, more ...any) []any {
+	price := r.shown
+	if r.priced {
+		price = r.price
+	}
+	return append([]any{
+		"session_id", r.sessionID, "member_id", r.memberID, "reset_id", r.resetID,
+		"character_id", r.character.ID, "level", r.level, "price", price,
+		"stage", stage,
+	}, more...)
+}
+
+// log writes an Info line of a reset the server prices above 0; any other, a
+// Debug one, as the spend logs its own (U20). The client's word never makes a
+// line Info.
+func (r *passiveReset) log(ctx context.Context, msg, stage string, more ...any) {
+	level := slog.LevelDebug
+	if r.priced && r.price > 0 {
+		level = slog.LevelInfo
+	}
+	slog.Log(ctx, level, msg, r.logged(stage, more...)...)
+}
+
+// warn writes a Warn line of a reset support may have to look at (U13, U15,
+// U16, U20).
+func (r *passiveReset) warn(ctx context.Context, msg, stage string, more ...any) {
+	slog.Log(ctx, slog.LevelWarn, msg, r.logged(stage, more...)...)
+}
+
+/**
+* ResetPassiveTree unlearns the whole passive tree of the character in play of
+* the player on conn, under resetID, at shown, the price the client showed
+* (U21–U28). Refused, with nothing called, outside the HUB world, while
+* queued, at a price that is not the server's for the HUB body's level (U24,
+* U12), and, at price 0, with nothing held. Otherwise character-service is
+* asked, within ctx, the charge around it at a price above 0, and the record
+* and the HUB world body take the ranks it answers. Never retried (U17). A
+* refusal is answered in resetRefusalOf(err).
+**/
+func (s *Server) ResetPassiveTree(ctx context.Context, conn *websocket.Conn, resetID uuid.UUID, shown int64) error {
+	player, ok := s.GetPlayerFromConn(conn)
+	if !ok {
+		return errPlayerNotFound
+	}
+	// the record's id never changes, so it is read without the lock
+	reset := &passiveReset{sessionID: s.hubSessionID, memberID: player.ID, resetID: resetID, shown: shown, token: s.tokenOf(player)}
+
+	answer, err := s.resetPassiveTree(ctx, reset)
+	if err != nil {
+		_, reason := resetRefusalOf(err)
+		reset.log(ctx, "Reset refused", "refused", "reason", reason, "error", err)
+		return err
+	}
+	reset.log(ctx, "Reset applied", "applied", "applied", answer.Applied, "cleared", answer.Cleared)
+	return nil
+}
+
+// resetPassiveTree is ResetPassiveTree under the member's guard: the checks,
+// the reset and the record taking its answer.
+func (s *Server) resetPassiveTree(ctx context.Context, reset *passiveReset) (types.PassiveReset, error) {
+	release, err := s.passiveWrites.hold(ctx, reset.memberID)
+	if err != nil {
+		return types.PassiveReset{}, resetFailure(fmt.Errorf("wait for the member's passive writes: %w", err))
+	}
+	defer release()
+
+	character, inTown := s.townCharacterOf(reset.memberID)
+	if !inTown {
+		return types.PassiveReset{}, refuseReset(resetNotInTown, resetReasonNotInTown, errResetNotInTown)
+	}
+	reset.character = character
+	// priced at the HUB body's level, the level the frame shows the price at,
+	// with the function the frame is priced with: the price shown is the
+	// price checked (U2, U23)
+	level, seated := s.townLevelOf(reset.memberID, character.ID)
+	if !seated {
+		return types.PassiveReset{}, resetFailure(errResetUnseated)
+	}
+	reset.level, reset.price, reset.priced = level, s.resetPrice.at(int32(level)), true
+
+	// a queued member's run is built from the character they queued with
+	// (T5), as for a spend; a party not queued is no bar. Unreadable, nothing
+	// is reset
+	_, queued, err := s.queue.QueuedCharacter(ctx, reset.memberID)
+	if err != nil {
+		return types.PassiveReset{}, resetFailure(fmt.Errorf("read queue entry: %w", err))
+	}
+	if queued {
+		return types.PassiveReset{}, refuseReset(resetQueued, resetReasonQueued, errResetQueued)
+	}
+
+	// at price 0 the record's word is enough, no wallet being involved; at a
+	// price above 0 character-service decides, so a re-send after a failed
+	// refund reaches the credit again however the record moved (U16)
+	if reset.price == 0 && len(character.PassiveRanks) == 0 {
+		return types.PassiveReset{}, refuseReset(resetNothingHeld, resetReasonNothingHeld, errResetNothingHeld)
+	}
+	if reset.shown != reset.price {
+		return types.PassiveReset{}, refuseReset(resetPriceChanged, resetReasonPriceChanged,
+			fmt.Errorf("%w: shown %d, now %d", errResetPriceChanged, reset.shown, reset.price))
+	}
+
+	answer, err := s.unlearn(ctx, reset)
+	if err != nil {
+		return types.PassiveReset{}, resetFailure(err)
+	}
+
+	s.takeResetRanks(reset.memberID, character.ID, answer.Ranks)
+	if !answer.Cleared {
+		// character-service held nothing when this id was recorded, now or on
+		// an earlier send: a stale record, and a charge is given back, as
+		// often as the id is re-sent until the credit lands (U15, U16)
+		nothingHeld := refuseReset(resetNothingHeld, resetReasonNothingHeld, errResetNothingHeld)
+		return answer, s.refundReset(ctx, reset, "nothing was held", errResetNothingHeld, nothingHeld)
+	}
+	return answer, nil
+}
+
+// townLevelOf is the level of the member's HUB world body seated as
+// characterID, the level the frame prices the reset at; seated false when
+// there is none.
+func (s *Server) townLevelOf(memberID, characterID uuid.UUID) (int, bool) {
+	hub, exists := s.HubSession()
+	if !exists {
+		return 0, false
+	}
+	return hub.SeatedLevel(memberID, characterID)
+}
+
+/**
+* unlearn is the reset itself, character-service's, under the reset's id. At
+* price 0 it is that one call and no wallet call (U14). A price above 0 is
+* charged around it (U11): the debit first, the reset only once it succeeded,
+* and the refund after a reset that certainly failed (U15, U16). A reset whose
+* outcome is unknown is not refunded, since it may have landed; the record is
+* re-synced from character-service instead (U15). Each call is made once,
+* never retried (U17); the player's re-send of the same id is the retry.
+**/
+func (s *Server) unlearn(ctx context.Context, reset *passiveReset) (types.PassiveReset, error) {
+	if reset.price > 0 {
+		if err := s.chargeReset(ctx, reset); err != nil {
+			return types.PassiveReset{}, err
+		}
+	}
+
+	answer, err := s.characters.ResetPassiveRanks(ctx, reset.memberID, reset.character.ID, reset.resetID)
+	switch {
+	case errors.Is(err, types.ErrResetRefused) && reset.price > 0:
+		refunded := refuseReset(resetRefunded, resetReasonRefunded, err)
+		return types.PassiveReset{}, s.refundReset(ctx, reset, "the reset failed", err, refunded)
+	case errors.Is(err, types.ErrResetRefused):
+		return types.PassiveReset{}, err
+	case err != nil:
+		if reset.price > 0 {
+			reset.warn(ctx, "Reset outcome unknown", "outcome_unknown", "step", "reset", "error", err)
+		}
+		s.resyncRanks(ctx, reset)
+		return types.PassiveReset{}, err
+	case !answer.Applied:
+		reset.log(ctx, "Reset re-sent with the same id", "resent", "step", "reset", "cleared", answer.Cleared)
+	}
+	return answer, nil
+}
+
+// resetResyncTimeout bounds the re-read of the ranks after a reset whose
+// outcome is unknown, on a context of its own as the refund's is (U15, U27).
+const resetResyncTimeout = 3 * time.Second
+
+/**
+* resyncRanks re-reads, once and best-effort, the ranks character-service
+* holds for the reset's character after a reset whose outcome is unknown, so
+* the record and the HUB world body never show ranks a reset that did land
+* took (U15, amended 2026-12-02). It runs on a context of its own,
+* resetResyncTimeout long and detached from ctx's deadline, since the reset
+* may have spent the budget. Answered, the record and the body take the ranks
+* read, replaced; unanswered, it is logged and they stay as they were, until
+* the next entry reads the truth.
+**/
+func (s *Server) resyncRanks(ctx context.Context, reset *passiveReset) {
+	resyncCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resetResyncTimeout)
+	defer cancel()
+
+	read, err := s.characters.GetCharacter(resyncCtx, reset.memberID, reset.character.ID)
+	if err != nil {
+		reset.warn(ctx, "Reset re-sync failed", "resync_failed", "error", err)
+		return
+	}
+	ranks := read.PassiveRanks
+	if ranks == nil {
+		ranks = passivetree.Ranks{}
+	}
+	s.takeResetRanks(reset.memberID, reset.character.ID, ranks)
+	reset.log(ctx, "Reset re-synced", "resynced", "ranks", len(ranks))
+}
+
+/**
+* chargeReset debits the reset's price as the member under its wallet key
+* (U10, U13). Success, applied or not, lets the reset go on. Not enough gold,
+* no wallet, a call turned away and no purse on this pod took nothing. Any
+* other failure may have taken the gold: logged for support, and answered so
+* that it never says nothing was taken (ADR-0096).
+**/
+func (s *Server) chargeReset(ctx context.Context, reset *passiveReset) error {
+	if s.purse == nil {
+		return refuseReset(resetFailed, resetReasonFailed, errResetNoPurse)
+	}
+	applied, err := s.purse.Debit(asMember(ctx, reset.token), reset.price, reset.walletKey())
+	switch {
+	case err == nil && applied:
+		reset.log(ctx, "Reset charged", "charged")
+		return nil
+	case err == nil:
+		reset.log(ctx, "Reset re-sent with the same id", "resent", "step", "debit")
+		return nil
+	case errors.Is(err, types.ErrNotEnoughGold):
+		return refuseReset(resetPurseLight, resetReasonNotEnoughGold, err)
+	case errors.Is(err, types.ErrNoWallet), errors.Is(err, types.ErrWalletRefused):
+		return refuseReset(resetFailed, resetReasonFailed, err)
+	default:
+		reset.warn(ctx, "Reset outcome unknown", "outcome_unknown", "step", "debit", "error", err)
+		return refuseReset(resetPurseUnanswered, resetReasonPurseUnanswered, err)
+	}
+}
+
+/**
+* refundReset credits a charged reset's price back under its wallet key, as
+* the member, after the reset failed for certain with cause, why in words
+* (U16). The credit runs on a context of its own, resetRefundTimeout long and
+* detached from ctx's deadline, so a reset that spent its budget is still
+* refunded (U27). Landed, applied or not, the reset is refused landed;
+* failed, it is logged for support and refused "Could not reset. Try again.",
+* and the player's re-send tries the credit again. At price 0 nothing was
+* charged, and it is refused landed.
+**/
+func (s *Server) refundReset(ctx context.Context, reset *passiveReset, why string, cause, landed error) error {
+	if reset.price == 0 {
+		return landed
+	}
+	refundCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resetRefundTimeout)
+	defer cancel()
+
+	applied, err := s.purse.Credit(asMember(refundCtx, reset.token), reset.price, reset.walletKey())
+	if err != nil {
+		reset.warn(ctx, "Reset charged but not reset", "charged_not_reset", "why", why, "reset_error", cause, "error", err)
+		return refuseReset(resetFailed, resetReasonFailed, fmt.Errorf("refund after %w: %w", cause, err))
+	}
+	reset.log(ctx, "Reset refunded", "refunded", "applied", applied)
+	return landed
+}
+
+/**
+* takeResetRanks sets every copy of the member's record still playing
+* characterID to answered, replaced, never merged: a merge by the higher rank
+* would keep every rank a reset took (U26). The HUB world body is replaced and
+* re-bonused with the same. A body in a field or a run is left alone (R24).
+* The ranks map is replaced, never written, since every copy shares it.
+**/
+func (s *Server) takeResetRanks(memberID, characterID uuid.UUID, answered passivetree.Ranks) {
+	s.mu.Lock()
+	if stored, exists := s.players[memberID]; exists {
+		for _, record := range s.everyRecordOf(stored) {
+			if record.Character.ID == characterID {
+				record.Character.PassiveRanks = answered
+			}
+		}
+	}
+	s.mu.Unlock()
+
+	// the world's own lock, never under the server's
+	if hub, exists := s.HubSession(); exists {
+		hub.ReplacePassiveRanks(memberID, characterID, answered)
+	}
+}
+
+// resetPassiveTree answers one reset_passive_tree off the loop: nothing when
+// it lands, a refusal with its reason on the action otherwise (U25, U27).
+func (h *messageHub) resetPassiveTree(clientPackage types.ClientPackage) {
+	conn := clientPackage.Conn
+	resetID, price, err := passiveResetOf(clientPackage.Message.Payload)
+	if err != nil {
+		slog.Debug("Refusing reset_passive_tree: malformed payload", "error", err)
+		h.refuseResetOf(conn, resetID, resetFailed, resetReasonFailed)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), passiveResetTimeout)
+	defer cancel()
+
+	err = h.sessionManager.ResetPassiveTree(ctx, conn, resetID, price)
+	switch {
+	case err == nil:
+	case errors.Is(err, errPlayerNotFound):
+		slog.Debug("reset_passive_tree from a connection with no player")
+	default:
+		words, reason := resetRefusalOf(err)
+		h.refuseResetOf(conn, resetID, words, reason)
+	}
+}
+
+/**
+* refuseResetOf answers a refused reset_passive_tree with its words and reason
+* and the reset id it answers, so the client matches it to the card that sent
+* it: { action, error, payload: { reset_id, message, reason } } (U25, amended
+* 2026-12-02). An id that could not be read is answered empty.
+**/
+func (h *messageHub) refuseResetOf(conn *websocket.Conn, resetID uuid.UUID, why, reason string) {
+	answered := ""
+	if resetID != uuid.Nil {
+		answered = resetID.String()
+	}
+	action := string(constants.ActionResetPassiveTree)
+	if sendErr := h.sender.SendMessageToConn(conn, types.Message{
+		Action:  action,
+		Payload: map[string]interface{}{"reset_id": answered, "message": why, "reason": reason},
+		Error:   &why,
+	}); sendErr != nil {
+		slog.Warn("Could not deliver a refusal", "action", action, "reason", reason, "error", sendErr)
+	}
+}
+
+// maxResetPrice is the largest price read off the socket: every whole number
+// up to it is exact in a JSON number.
+const maxResetPrice = 1 << 53
+
+// passiveResetOf reads { reset_id, price } off the socket: a UUID the client
+// minted, never the nil one, and a whole price of 0 or more (U22). A readable
+// id comes back with a malformed price, so the refusal can name it.
+func passiveResetOf(payload map[string]interface{}) (uuid.UUID, int64, error) {
+	text, _ := payload["reset_id"].(string)
+	resetID, err := uuid.Parse(text)
+	if err != nil || resetID == uuid.Nil {
+		return uuid.Nil, 0, fmt.Errorf("%w: reset_id %v", errResetMalformed, payload["reset_id"])
+	}
+	price, ok := payload["price"].(float64)
+	if !ok || price < 0 || price != math.Trunc(price) || price > maxResetPrice {
+		return resetID, 0, fmt.Errorf("%w: price %v", errResetMalformed, payload["price"])
+	}
+	return resetID, int64(price), nil
+}

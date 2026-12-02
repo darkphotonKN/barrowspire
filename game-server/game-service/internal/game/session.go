@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -1859,6 +1860,68 @@ func (s *Session) RaisePassiveRanks(playerID, characterID uuid.UUID, ranks passi
 		s.specializationGained(entity, spec)
 	}
 	return true
+}
+
+/**
+* ReplacePassiveRanks sets the passive tree ranks the member's HUB world body
+* holds to ranks, replacing them, never merging, and recomputes the body's
+* passive bonus from them at once (FS-8RZ51 §Change: A reset at the Confessor
+* U26): a reset takes ranks away, which a merge by the higher rank would keep.
+* Every maximum the tree added falls with them, its current capped at the new
+* maximum and never lowered further. Only the body of characterID is set, in
+* the HUB world alone (R24). Reports whether a body took them. A body that
+* stops being its specialization has the pick's one-off changes undone; one
+* that becomes another has them run.
+**/
+func (s *Session) ReplacePassiveRanks(playerID, characterID uuid.UUID, ranks passivetree.Ranks) bool {
+	if s.worldType != types.WorldTypeHub {
+		return false
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	seatedAs, here := s.seatedCharacterLocked(playerID)
+	if !here || seatedAs != characterID {
+		return false
+	}
+	entity, ok := s.EntityManager.GetEntity(s.playerIDToEntitiesID[playerID])
+	if !ok {
+		return false
+	}
+	before := systems.Specialization(entity)
+	entity.AddComponent(components.NewPassiveRanksComponent(maps.Clone(ranks)))
+	systems.ApplyPassiveBonus(entity)
+	if spec := systems.Specialization(entity); spec != before {
+		if before != "" {
+			lostSpecialization(entity, before)
+		}
+		if spec != "" {
+			s.specializationGained(entity, spec)
+		}
+	}
+	return true
+}
+
+/**
+* SeatedLevel is the level of the member's body seated here as characterID
+* (systems.Level), the level the frame shows a reset's price at; seated false
+* when no body of that character is here. FS-8RZ51 §Change: A reset at the
+* Confessor U2 (amended 2026-12-02, review).
+**/
+func (s *Session) SeatedLevel(playerID, characterID uuid.UUID) (level int, seated bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	seatedAs, here := s.seatedCharacterLocked(playerID)
+	if !here || seatedAs != characterID {
+		return 0, false
+	}
+	entity, ok := s.EntityManager.GetEntity(s.playerIDToEntitiesID[playerID])
+	if !ok {
+		return 0, false
+	}
+	return systems.Level(entity), true
 }
 
 // ErrSafeZone is returned when a world refuses combat.

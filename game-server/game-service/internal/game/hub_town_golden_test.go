@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
-	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 )
 
 var updateTownGolden = flag.Bool("update", false, "rewrite the hub town golden the client is held to")
@@ -189,10 +188,17 @@ func TestHubTown_BuiltHubStandsTheGoldenTown(t *testing.T) {
 		assert.ElementsMatch(t, want, furnishingsOf(house), "the %s's furnishings", b.Name)
 	}
 
+	// the Elder and the Quartermaster are not the town's residents; the
+	// Confessor is one, though he opens something (FS-8RZ51 § Change: A reset
+	// at the Confessor, U30), and the golden carries his name and place only
+	placed := map[string]bool{}
+	for _, npc := range hubNPCs {
+		placed[npc.Name] = true
+	}
 	standing := map[string][2]float64{}
 	quarters := map[string][4]float64{}
 	for _, npc := range npcsIn(builtHub()) {
-		if npc.NPC.Function != components.NPCFunctionNone {
+		if placed[npc.Name] {
 			continue
 		}
 		if q := npc.NPC.Wander; q != nil {

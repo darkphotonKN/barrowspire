@@ -201,6 +201,24 @@ export interface ActionMap {
    * same message. Nothing answers a success (the next state shows it); a refusal is an error reply.
    */
   spend_passive_point: { node_id: string; rank: number };
+  /**
+   * Unlearning the whole passive tree at the Confessor (FS-8RZ51 § Change: A reset at the Confessor,
+   * U21): `reset_id` is the UUID the price card minted, re-sent with every [Yes] of that card, and
+   * `price` the gold the card showed. Nothing answers a success (the next state shows it); a refusal
+   * is an error reply carrying `ResetPassiveTreeRefusal` (U25).
+   */
+  reset_passive_tree: { reset_id: string; price: number };
+}
+
+/**
+ * A `reset_passive_tree` refusal's payload (FS-8RZ51 § Change: A reset at the Confessor, U25, U34):
+ * the server's words, U25's reason code, and the reset id it answers, so the client knows which price
+ * card it is for. A request too broken to read an id from is answered with an empty `reset_id`.
+ */
+export interface ResetPassiveTreeRefusal {
+  message: string;
+  reason: string;
+  reset_id: string;
 }
 
 export const ActionType = {
@@ -239,6 +257,7 @@ export const ActionType = {
   PartyEnter: "party_enter",
   PartyReady: "party_ready",
   SpendPassivePoint: "spend_passive_point",
+  ResetPassiveTree: "reset_passive_tree",
 } as const;
 
 export type ActionType = (typeof ActionType)[keyof typeof ActionType];

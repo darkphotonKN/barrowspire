@@ -7,6 +7,7 @@ import {
   runOwnHud,
   type AbilityBarContext,
 } from "./abilityBarView";
+import { treeAbilityReady } from "@/render/combat/treeAbility";
 import { abilityAffordable } from "./resources";
 
 // FS-Q18Q3 §E R22–R25, R27, §G R29–R30, §L R40: the bar's view, judged on the world's side from its state
@@ -255,6 +256,43 @@ describe("abilityBar: the 3 square, held (FS-Q18Q3 §E R26, §C R15)", () => {
 
   it("should give a class with no tree ability an empty held square (R27)", () => {
     expect(abilityBar(held("necromancer"), inRun)?.tree).toMatchObject({ locked: false, ability: null, greyed: true });
+  });
+});
+
+// FS-8RZ51 §Change: A reset at the Confessor, U36: a reset takes the tier-3 ability with every rank, so the
+// state after carries no `tree_ability_cooldown` nor `tree_ability_cost`, and the 3 square locks again
+describe("abilityBar: the 3 square after a reset at the Confessor (FS-8RZ51 §Change: A reset at the Confessor, U36)", () => {
+  const spent = (cls: string) =>
+    run({
+      class: cls,
+      specialization: cls === "warrior" ? "guardian" : "spellwarden",
+      passive_ranks: { [`${cls}.t3`]: 1, [`${cls}.t6a`]: 1 },
+      tree_ability_cooldown: { remaining: 2, total: 8 },
+      resource: { ...stamina(100), tree_ability_cost: 40 },
+    });
+  const reset = (cls: string) => run({ class: cls, passive_ranks: {}, passive_points: 13, resource: stamina(100) });
+
+  it.each([
+    ["warrior", "earthbreaker"],
+    ["mage", "blink"],
+  ] as const)("should lock a %s's %s again, its cost, its sweep and the spec's copy key gone", (cls, ability) => {
+    const was = abilityBar(spent(cls), inRun)!;
+    expect(was.tree).toMatchObject({ locked: false, ability, cost: 40 });
+    expect(was.cooldowns.tree).not.toBeNull();
+    expect(was.ability.specialization).toBeDefined();
+
+    const bar = abilityBar(reset(cls), inRun)!;
+
+    expect(bar.tree).toEqual({ locked: true, ability, greyed: true, cost: null });
+    expect(bar.cooldowns.tree).toBeNull();
+    expect(bar.ability).not.toHaveProperty("specialization");
+  });
+
+  it("should send nothing on key 3 from the state after: the gate the square reads says no", () => {
+    const after = reset("warrior").current_player!;
+    expect(treeAbilityReady("warrior", spent("warrior").current_player)).toBe(false); // cooling
+    expect(treeAbilityReady("warrior", { ...spent("warrior").current_player!, tree_ability_cooldown: { remaining: 0, total: 8 } })).toBe(true);
+    expect(treeAbilityReady("warrior", after)).toBe(false);
   });
 });
 

@@ -1638,3 +1638,5 @@ windows Change's W1–W15.
 - Moving, restyling or re-labelling the dev test room's gate (FS-BDRTJ is untouched).
 - A general "solid prop" system: the tower is one wall the client knows by its rect.
 - Any proto, WS message, wire field, DB or gateway change, and any other service.
+
+## Change: A reset at the Confessor → FS-8RZ51

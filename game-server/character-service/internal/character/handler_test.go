@@ -29,6 +29,9 @@ type stubService struct {
 	list      []*Character
 	spend     *PassiveSpendResult
 	spent     PassiveSpend
+	reset     *PassiveResetResult
+	resetIn   PassiveReset
+	reseted   bool
 	races     []*Race
 	err       error
 	created   CharacterCreate
@@ -64,6 +67,11 @@ func (s *stubService) DeleteCharacter(ctx context.Context, memberID, id uuid.UUI
 func (s *stubService) SpendPassivePoint(ctx context.Context, spend PassiveSpend) (*PassiveSpendResult, error) {
 	s.spent = spend
 	return s.spend, s.err
+}
+
+func (s *stubService) ResetPassiveRanks(ctx context.Context, reset PassiveReset) (*PassiveResetResult, error) {
+	s.resetIn, s.reseted = reset, true
+	return s.reset, s.err
 }
 
 func dial(t *testing.T, svc Service) pb.CharacterServiceClient {

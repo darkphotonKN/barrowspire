@@ -17,6 +17,12 @@ service CharacterService {
   // already held is OK with applied = false and writes nothing (R10). A rule's
   // refusal is FailedPrecondition with an ErrorInfo carrying its PASSIVE_* code.
   rpc SpendPassivePoint(SpendPassivePointRequest) returns (SpendPassivePointResponse);
+  // ResetPassiveRanks unlearns the character's whole tree (FS-8RZ51 §Change: A
+  // reset at the Confessor U3–U8): every rank goes, in one transaction under
+  // the row lock the spend takes. The reset id is the idempotency key: a known
+  // one is OK with applied = false, deletes nothing and answers the ranks held
+  // now. A malformed id is InvalidArgument.
+  rpc ResetPassiveRanks(ResetPassiveRanksRequest) returns (ResetPassiveRanksResponse);
   // ListRaces answers the race catalogue in its order, the same for every
   // member (FS-KHVYR R7).
   rpc ListRaces(google.protobuf.Empty) returns (ListRacesResponse);
@@ -110,6 +116,24 @@ message SpendPassivePointResponse {
   bool applied = 1;
   // every rank the character holds after the spend
   repeated PassiveRank passive_ranks = 2;
+}
+
+message ResetPassiveRanksRequest {
+  string member_id = 1;
+  string character_id = 2;
+  // a UUID the caller mints per reset; the idempotency key (U6)
+  string reset_id = 3;
+}
+
+message ResetPassiveRanksResponse {
+  // false when the reset id was already recorded and nothing was deleted
+  bool applied = 1;
+  // false when the character held no rank; the id is recorded either way.
+  // For a known reset id, as it was recorded then, never worked out again
+  bool cleared = 2;
+  // every rank the character holds after: none for an applied reset, what is
+  // held now for a known reset id
+  repeated PassiveRank passive_ranks = 3;
 }
 
 // Attributes is a flat set of the four attribute points.

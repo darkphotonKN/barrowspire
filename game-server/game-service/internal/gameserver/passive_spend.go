@@ -31,8 +31,9 @@ type PassiveSpender interface {
 	SpendPassivePoint(ctx context.Context, memberID, characterID uuid.UUID, nodeID string, rank int) (passivetree.Ranks, error)
 }
 
-// passiveSpendTimeout bounds one spend, the queue read and character-service
-// together; it runs off the message hub's loop (R19).
+// passiveSpendTimeout bounds one spend, the wait for the member's guard, the
+// queue read and character-service together; it runs off the message hub's
+// loop (R19; §Change: A reset at the Confessor U28).
 const passiveSpendTimeout = 3 * time.Second
 
 // The refusals, word for word (FS-8RZ51 §Edge States, §Change: Tree v2 V18).
@@ -107,6 +108,14 @@ func (s *Server) SpendPassivePoint(ctx context.Context, conn *websocket.Conn, no
 	}
 	// the record's id never changes, so it is read without the lock
 	memberID := player.ID
+
+	// one passive write of the member's at a time, from reading the character
+	// in play to taking the answer (§Change: A reset at the Confessor U28)
+	release, err := s.passiveWrites.hold(ctx, memberID)
+	if err != nil {
+		return refuseSpend(passiveNotSaved, fmt.Errorf("wait for the member's passive writes: %w", err))
+	}
+	defer release()
 
 	character, inTown := s.townCharacterOf(memberID)
 	if !inTown {

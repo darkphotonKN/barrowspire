@@ -598,3 +598,5 @@ N7. **The party panel keeps its class word** ("Warrior · village" under a membe
 - The party panel (N7), chat, whispers, invites and the settlement record (§K.42).
 - The controls panel's staleness (N6).
 - Character creation and the landing page's class showcase: no character there holds a spec.
+
+## Change: A reset at the Confessor → FS-8RZ51

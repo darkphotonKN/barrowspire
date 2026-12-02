@@ -1,6 +1,7 @@
 // Package grpccharacter reads characters from character-service, the owner of
 // a member's characters, their level and experience (FS-BDA7X) and their
-// passive tree ranks (FS-8RZ51), and spends a passive point there.
+// passive tree ranks (FS-8RZ51), spends a passive point there and resets
+// them all.
 package grpccharacter
 
 import (
@@ -159,4 +160,42 @@ func spendError(err error) error {
 		return types.ErrCharacterNotFound
 	}
 	return err
+}
+
+/**
+* ResetPassiveRanks unlearns the character's whole passive tree under resetID,
+* the caller's idempotency key (FS-8RZ51 §Change: A reset at the Confessor
+* U3–U8), and answers what character-service did: applied false for a known
+* id, cleared false when nothing was held, and every rank held after.
+* Another member's, a deleted and an unknown character, and a malformed id,
+* are types.ErrResetRefused, a reset that certainly did not land;
+* anything else means the service could not answer, and the reset may have
+* landed (U15).
+**/
+func (c *Client) ResetPassiveRanks(ctx context.Context, memberID, characterID, resetID uuid.UUID) (types.PassiveReset, error) {
+	res, err := pb.NewCharacterServiceClient(c.conn).ResetPassiveRanks(ctx, &pb.ResetPassiveRanksRequest{
+		MemberId:    memberID.String(),
+		CharacterId: characterID.String(),
+		ResetId:     resetID.String(),
+	})
+	if err != nil {
+		return types.PassiveReset{}, fmt.Errorf("reset passive ranks of character %s: %w", characterID, resetError(err))
+	}
+	return toPassiveReset(res), nil
+}
+
+func toPassiveReset(res *pb.ResetPassiveRanksResponse) types.PassiveReset {
+	return types.PassiveReset{Applied: res.GetApplied(), Cleared: res.GetCleared(), Ranks: ranksOf(res.GetPassiveRanks())}
+}
+
+// resetError reads what a failed reset means: NotFound and InvalidArgument
+// are a definite failure, the reset refused; anything else is passed on as
+// is, an outcome unknown.
+func resetError(err error) error {
+	switch status.Code(err) {
+	case codes.NotFound, codes.InvalidArgument:
+		return fmt.Errorf("%w: %w", types.ErrResetRefused, err)
+	default:
+		return err
+	}
 }
