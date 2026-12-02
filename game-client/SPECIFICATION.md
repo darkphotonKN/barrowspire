@@ -113,7 +113,7 @@ server state and sends intents. ✅
 
 ### Onboarding
 
-- [ ] Tutorial cards → FS-PG5A4
+- [x] Tutorial cards → FS-PG5A4
 
 ### Presentation
 

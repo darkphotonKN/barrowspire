@@ -61,7 +61,7 @@ downstream services (notification, analytics) learn about new members. ✅ DONE
 - [ ] Case-insensitive unique email → FS-V6SFK
 - [ ] Email verification by code → FS-V6SFK
 - [ ] Change email while unverified → FS-V6SFK
-- [ ] Keep the tutorial cards a member has seen → FS-PG5A4
+- [x] Keep the tutorial cards a member has seen → FS-PG5A4
 
 ### Tokens
 
