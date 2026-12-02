@@ -56,6 +56,13 @@ type RefreshResult struct {
 	MemberInfo      *Member `json:"member_info" doc:"The member, as the new access token was minted from"`
 }
 
+// SeenTutorialCards is what the seen list answers (FS-PG5A4 §API surface).
+// New, so bare. Seen is never omitted and never null: an account that has seen
+// no card answers an empty list.
+type SeenTutorialCards struct {
+	Seen []string `json:"seen" nullable:"false" doc:"The tutorial card ids the member has seen, in any order; empty when none"`
+}
+
 // ---------------------------------------------------------------------------
 // Request bodies
 //

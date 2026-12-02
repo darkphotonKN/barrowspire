@@ -228,6 +228,47 @@ export function buildItemTip(
   };
 }
 
+/** A carried key's tip lines (FS-310T5 §B R14): its name, what it opens, and that it stays in the barrow. */
+export interface KeyTipLines {
+  name: string;
+  opens: string;
+  stays: string;
+}
+
+/**
+ * A carried key's tip (FS-310T5 §B R14), drawn with its top-left at (0, 0): the item tip's ground and
+ * type, three lines. The name in vellum, as a lead (a key has no rarity, so no rarity colour); what it
+ * opens as body; that it stays in the barrow in the tip's muted ink. The accent edge in the plain frame.
+ */
+export function buildKeyTip(scene: Phaser.Scene, key: KeyTipLines, width = 260): ItemTip {
+  const left = PAD + EDGE;
+  const inner = width - left - PAD;
+  const children: Phaser.GameObjects.GameObject[] = [];
+  let y = PAD;
+  const line = (words: string, size: number, color: number, fontStyle?: string) => {
+    const text = scene.add.text(left, Math.round(y), words, {
+      fontFamily: CANVAS_FONT.body,
+      fontSize: `${size}px`,
+      color: toCss(color),
+      wordWrap: { width: inner },
+      ...(fontStyle ? { fontStyle } : {}),
+    });
+    children.push(text);
+    y += text.height + LINE_GAP;
+  };
+  line(key.name, SIZE.name, palette.hudText, "bold");
+  y += SECTION_GAP;
+  line(key.opens, SIZE.body, palette.hudText);
+  y += SECTION_GAP;
+  line(key.stays, SIZE.small, palette.hudLabel, "italic");
+
+  const height = Math.round(y + PAD - LINE_GAP);
+  const bg = tipGround(scene, width, height);
+  bg.fillStyle(palette.frame, 0.4);
+  bg.fillRect(1, 6, EDGE, height - 12);
+  return { container: scene.add.container(0, 0, [bg, ...children]), width, height };
+}
+
 /**
  * A tip's ground: the item tip's dark fill and faint brass border, `width × height` from 0, 0.
  * A top tier gets a full border in its colour instead, inside those bounds, and a halo outside them.

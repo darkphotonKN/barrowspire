@@ -8248,6 +8248,19 @@ describe("BarrowspireScene gear and bag overlay (FS-HRH2J §A R4–R11, §B R20�
     expect(sentOf(ActionType.Interact)).toHaveLength(1);
     expect(shown(BAG_FULL_NOTICE)).toBe(true);
   });
+
+  // the run hands the gear the party's carried keys with each state (FS-310T5 §B R9, R11): a key takes
+  // a space, as game-service counts it (§F R30), so the take's pre-check refuses what the server would
+  it("should count the party's carried key toward the bag: 29 items and the cage key refuse a pickup", () => {
+    const { run, key, shown, sentOf } = overlayOnStage("warrior", bag(29));
+    const me = { ...player("me", "Aldric", 130), class: "warrior", inventory: bag(29) } as ReturnType<typeof player>;
+    run.handleGameStateUpdate({ ...partyState(me), cage_key_carried: true });
+    run.containerView.open("chest-1", "chest");
+    run.containerView.setItems([{ entity_id: "coin", name: "coin" }] as never);
+    key("F");
+    expect(sentOf(ActionType.Interact)).toEqual([]);
+    expect(shown(BAG_FULL_NOTICE)).toBe(true);
+  });
 });
 
 describe("BarrowspireScene Shadow Shot hold (FS-JTNPR req 8–17; ADR-0030)", () => {
@@ -9893,6 +9906,7 @@ describe("BarrowspireScene a guarded chest's refusal (FS-KE075 §J R60)", () => 
       notified,
       said,
       reply: (payload: unknown) => listeners.get("interact")?.(payload),
+      cast: (payload: unknown) => listeners.get("cast_skill")?.(payload),
       equip: (payload: unknown) => listeners.get("equip")?.(payload),
       buy: (payload: unknown) => listeners.get("buy")?.(payload),
       useItem: (payload: unknown) => listeners.get("use_item")?.(payload),
@@ -9931,15 +9945,23 @@ describe("BarrowspireScene a guarded chest's refusal (FS-KE075 §J R60)", () => 
     expect(said).not.toHaveBeenCalled();
   });
 
-  // FS-4EC7Z §F R27, §G R31 (I-4EC7Z-6): the encounters' refusals are HUD notices, never lore lines
-  it("should say the cage's refusal as a HUD notice in the client's words, and no lore line", () => {
+  // FS-4EC7Z §F R27, §G R31 (I-4EC7Z-6), as changed by FS-310T5 §A R2 (I-310T5-3): the cage's refusals on
+  // an interact are the world's, lore lines; the same reasons on a cast's reply stay HUD notices
+  it("should say the cage's refusal as a lore line in the client's words, and no HUD notice", () => {
     const { notified, said, reply } = connected();
     reply({ success: false, message: "the cage is locked", reason: "cage_locked" });
     reply({ success: false, message: "too many follow you already", reason: "too_many_allies" });
-    expect(notified.mock.calls).toEqual([
-      ["Locked. Find the key.", palette.damageBright],
-      ["Too many follow you already.", palette.damageBright],
+    expect(said.mock.calls.map(([line]) => line)).toEqual([
+      { text: "Locked. Find the key.", tone: "lore" },
+      { text: "Too many follow you already.", tone: "lore" },
     ]);
+    expect(notified).not.toHaveBeenCalled();
+  });
+
+  it("should keep a cast's encounter refusal a HUD notice on the refused backing, and no lore line", () => {
+    const { notified, said, cast } = connected();
+    cast({ success: false, message: "the cage is open", reason: "cage_open" });
+    expect(notified.mock.calls).toEqual([["The cage is already open.", palette.damageBright]]);
     expect(said).not.toHaveBeenCalled();
   });
 
@@ -12545,6 +12567,137 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         });
       });
 
+      // FS-310T5 §D R24–R25 (I-310T5-7; charter C4): hovering a mark names it, in the normal and
+      // enlarged map only; the HUD is laid out in logical units, Phaser's pointer in backing px
+      describe("a map mark's name on hover (FS-310T5 §D R24–R25; I-310T5-7)", () => {
+        const { minimapPanel, minimapProjection } = await_minimap;
+        type Tip = { shown: { name: string; box: { x: number; y: number; width: number; height: number } } | null };
+        const tipOf = (run: MappedRun) => (run.dungeon as { markTip?: Tip } | undefined)?.markTip;
+        const iconOf = (run: MappedRun) => (run.dungeon as { modeIcon?: { hovered: boolean } } | undefined)?.modeIcon;
+        /** The healing fountain in room 1, where the player stands. */
+        const fountain = { fountain: { entity_id: "fountain-1", position: at(4280, 1880), dry: false } } as Partial<GameState>;
+        /** Where a lone mark's 9 × 9 glyph box stands on the HUD in a 1080 view, logical px. */
+        const boxOf = (p: { x: number; y: number }, mode: "normal" | "enlarged" = "normal") => {
+          const panel = minimapPanel(mode);
+          const rect = minimapRect(1070, 10, panel);
+          const m = minimapProjection(grid, panel)(p);
+          return { x: rect.x + Math.round(m.x) - 4, y: rect.y + Math.round(m.y) - 4, width: 9, height: 9 };
+        };
+        /** The fountain found on floor 1, the view at `renderScale`. */
+        const hovering = (renderScale = 1) => {
+          const on = mapped();
+          on.frame(inRoom, fountain);
+          viewport.set({ width: 1080, height: 720, renderScale });
+          /** The pointer at logical (x, y), as Phaser gives it: in backing px. */
+          const move = (x: number, y: number) => on.pointers.pointermove({ x: x * renderScale, y: y * renderScale });
+          return { ...on, move, tip: () => tipOf(on.run)?.shown ?? null };
+        };
+
+        it.each([1, 1.5, 2])("should name the hovered mark left of the map at render scale %s, its pointer read in logical units (R24, R25; FS-ZAJMH R15)", (rs) => {
+          const { move, tip } = hovering(rs);
+          const box = boxOf(fountain.fountain!.position);
+          expect(tip()).toBeNull();
+          move(box.x + 4.5, box.y + 4.5);
+          expect(tip()?.name).toBe("Healing Fountain");
+          // its right edge 6 px left of the map (854); its middle on the mark's is the tip's own (minimapTip.test.ts)
+          const shown = tip()!.box;
+          expect(shown.x + shown.width).toBe(848);
+          // the box's far corner, a fraction of a logical px in, still the mark's; a px past it, nothing
+          move(box.x + 8.9, box.y + 8.9);
+          expect(tip()?.name).toBe("Healing Fountain");
+          move(box.x - 1, box.y + 4);
+          expect(tip()).toBeNull();
+          move(box.x + 4, box.y + 9);
+          expect(tip()).toBeNull();
+        });
+
+        it("should name it in the enlarged map too, left of that map", () => {
+          const { move, tip, pressTo } = hovering();
+          pressTo("enlarged");
+          const box = boxOf(fountain.fountain!.position, "enlarged");
+          move(box.x + 4, box.y + 4);
+          expect(tip()?.name).toBe("Healing Fountain");
+          expect(tip()!.box.x + tip()!.box.width).toBe(746 - 6);
+        });
+
+        it("should show no tip in the overlay, and drop one as M steps into it (charter C4)", () => {
+          const { move, tip, keys, pressTo } = hovering();
+          const box = boxOf(fountain.fountain!.position);
+          move(box.x + 4, box.y + 4);
+          expect(tip()).not.toBeNull();
+          keys["keydown-M"]();
+          keys["keydown-M"]();
+          expect(tip()).toBeNull();
+          pressTo("overlay");
+          move(box.x + 4, box.y + 4);
+          expect(tip()).toBeNull();
+        });
+
+        it("should give the map mode icon's hit area the pointer over a mark under it (FS-56CKV D7)", () => {
+          const { run, move, tip } = hovering();
+          const box = boxOf(fountain.fountain!.position);
+          // a mark seated under the icon, whatever stands there
+          vi.spyOn(Minimap.prototype, "markAt").mockReturnValue({ mark: { kind: "lore", object: "mural" }, box: { x: 858, y: 105, width: 9, height: 9 }, map: minimapRect(1070, 10) });
+          move(862, 109);
+          expect(iconOf(run)?.hovered).toBe(true);
+          expect(tip()).toBeNull();
+          move(box.x + 4, box.y + 4);
+          expect(tip()?.name).toBe("Mural");
+        });
+
+        it("should drop the tip as the mark drops off or the menu comes up, and bring it back on the mark", () => {
+          const { run, move, tip, frame } = hovering();
+          const box = boxOf(fountain.fountain!.position);
+          move(box.x + 4, box.y + 4);
+          expect(tip()).not.toBeNull();
+          // the next broadcast no longer sends it
+          frame(inRoom);
+          expect(tip()).toBeNull();
+          frame(inRoom, fountain);
+          expect(tip()?.name).toBe("Healing Fountain");
+          menuUpOver(run);
+          move(box.x + 4, box.y + 5);
+          expect(tip()).toBeNull();
+          menuUpOver(run, false);
+          move(box.x + 4, box.y + 4);
+          expect(tip()).not.toBeNull();
+        });
+
+        it("should drop the tip as the pointer leaves the canvas", () => {
+          const { move, tip, pointers } = hovering();
+          const box = boxOf(fountain.fountain!.position);
+          move(box.x + 4, box.y + 4);
+          pointers.gameout();
+          expect(tip()).toBeNull();
+        });
+
+        it("should be gone with its floor (R24: the minimap hides)", () => {
+          const { run, move, handle } = hovering();
+          const box = boxOf(fountain.fountain!.position);
+          move(box.x + 4, box.y + 4);
+          const first = tipOf(run)!;
+          useGameStore.getState().receiveFloorMap(mapOf(floorState(2)));
+          handle(bare(floorState(2)));
+          expect(run.dungeon).toBeUndefined();
+          expect(first.shown).toBeNull();
+        });
+
+        it("should name nothing on the next run's first map until the pointer moves there", () => {
+          const { run, move, tip, frame } = hovering();
+          const box = boxOf(fountain.fountain!.position);
+          move(box.x + 4, box.y + 4);
+          expect(tip()).not.toBeNull();
+          // the scene stopped and started again, the same floor laid out the same, the pointer still
+          run.resetRun("shutdown");
+          run.createUI();
+          frame(inRoom, fountain);
+          expect(run.dungeon?.minimap).toBeDefined();
+          expect(tip()).toBeNull();
+          move(box.x + 4, box.y + 4);
+          expect(tip()?.name).toBe("Healing Fountain");
+        });
+      });
+
       // FS-1SEF0 §C.14: the overlay stands about the figure the camera follows, each frame
       describe("the map overlay (FS-1SEF0 §C, I-1SEF0-3)", () => {
         type Followed = MappedRun & {
@@ -12824,7 +12977,8 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         const { map, frame } = mapped();
         const wayOut = { entity_id: "wo-1", position: at(4310, 1880) };
         frame(inRoom, { way_out: wayOut });
-        expect(map()!.content.fixtures).toEqual([{ kind: "escape-door", at: wayOut.position }]);
+        // named apart from the escape door for its hover (FS-310T5 §D R25)
+        expect(map()!.content.fixtures).toEqual([{ kind: "escape-door", object: "way_out", at: wayOut.position }]);
         frame(inRoom);
         expect(map()!.content.fixtures).toEqual([]);
       });
@@ -13288,8 +13442,9 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const staged = dungeonStage(inRoom, sealed());
       const run = staged.run as unknown as SealedRun;
       const notified = vi.spyOn(run, "showNotification").mockImplementation(() => {});
+      const lore = loreOf(run);
       const next = (over: Partial<GameState> = {}) => staged.handle({ ...dungeonState(inRoom), ...sealed(over) });
-      return { ...staged, run, notified, next };
+      return { ...staged, run, notified, ...lore, next };
     };
 
     it("should draw each piece and gate cell from the sealed sheets in the frame its state names", () => {
@@ -13353,18 +13508,32 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(pressAt(at(ME.x + 5, ME.y + 5))).toEqual(["lever-1"]);
     });
 
-    // the review's fix round 1: floor 1's seal was never said
-    it("should name the floor's seal on an arrival's first broadcast, and nothing on a return's (R53)", () => {
+    // the review's fix round 1: floor 1's seal was never said; a lore line since FS-310T5 §A R1 (I-310T5-3)
+    it("should name the floor's seal on an arrival's first broadcast as a lore line, and nothing on a return's (R53)", () => {
       const said = (arrival: boolean) => {
-        const lines: unknown[][] = [];
+        let lines: unknown[] = [];
+        let notices: unknown[] = [];
         dungeonStage(inRoom, sealed({ seal: sealOf({ kind: "weighted_plates" }) }), {
           arrival,
-          spy: (run) => void vi.spyOn(run as SealedRun, "showNotification").mockImplementation((...a) => void lines.push(a)),
+          spy: (run) => {
+            notices = vi.spyOn(run as SealedRun, "showNotification").mockImplementation(() => {}).mock.calls;
+            lines = loreOf(run as object).said.mock.calls;
+          },
         });
-        return lines;
+        return { lines: lines.map((c) => (c as unknown[])[0]), notices };
       };
-      expect(said(true)).toEqual([["The stairs are sealed: Weighted Plates.", palette.hudPanel]]);
-      expect(said(false)).toEqual([]);
+      expect(said(true)).toEqual({ lines: [{ text: "The stairs are sealed: Weighted Plates.", tone: "lore" }], notices: [] });
+      expect(said(false)).toEqual({ lines: [], notices: [] });
+    });
+
+    // FS-310T5 §A R8 (I-310T5-3): the floor change's clear takes the old lines down, then the new floor's seal is said
+    it("should say a sealed new floor's arrival line after the floor change's clear", () => {
+      const { said, cleared, handle } = sealedStage();
+      useGameStore.getState().receiveFloorMap({ ...dungeonMap, floor: 2 } as never);
+      handle({ ...dungeonState(inRoom), ...sealed({ seal: sealOf({ kind: "chasm" }) }), floor: 2 });
+      expect(said.mock.calls).toEqual([[{ text: "The stairs are sealed: The Chasm.", tone: "lore" }]]);
+      expect(cleared).toHaveBeenCalledTimes(1);
+      expect(cleared.mock.invocationCallOrder[0]).toBeLessThan(said.mock.invocationCallOrder[0]);
     });
 
     // the review's fix round 1: one owner of the floor's lights, and no flame held for a piece gone
@@ -13380,12 +13549,13 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(floor.sealLights.size).toBe(0);
     });
 
-    it("should say the seal breaks on the broadcast it breaks, and nothing on the first", () => {
-      const { notified, next } = sealedStage();
+    it("should say the seal breaks on the broadcast it breaks, a hope lore line, and nothing on the first", () => {
+      const { notified, said, next } = sealedStage();
+      expect(said).not.toHaveBeenCalled();
+      next({ seal: sealOf({ broken: true }) });
+      next({ seal: sealOf({ broken: true }) });
+      expect(said.mock.calls).toEqual([[{ text: "The seal breaks.", tone: "hope" }]]);
       expect(notified).not.toHaveBeenCalled();
-      next({ seal: sealOf({ broken: true }) });
-      next({ seal: sealOf({ broken: true }) });
-      expect(notified.mock.calls).toEqual([["The seal breaks.", palette.safe]]);
     });
 
     it("should hand the HUD the Braziers window's countdown while it runs, and none once it ends", () => {
@@ -13446,7 +13616,7 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const staged = dungeonStage(party, { barriers: [door()] }, { map: shutMap });
       const run = staged.run as unknown as HiddenRun;
       const notified = vi.spyOn(run, "showNotification").mockImplementation(() => {});
-      return { ...staged, run, notified };
+      return { ...staged, run, notified, said: loreOf(run).said };
     };
 
     it("should find the hidden room's door: corridor cells beside the room", () => {
@@ -13615,15 +13785,16 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(drawn(stage.made, "secret_cracks/")).toEqual([]);
     });
 
-    it("should say Poisoned. once when the player is first poisoned, and not on a first broadcast", () => {
+    it("should say the poison once, a dread lore line, when the player is first poisoned, and not on a first broadcast", () => {
       const poisoned = (s: number) => ({ current_player: { ...player("me", "Aldric", 0), position: ME, poisoned_for: s } }) as Partial<Party>;
-      const { notified, handle } = hiddenStage(poisoned(5));
+      const { notified, said, handle } = hiddenStage(poisoned(5));
       handle({ ...dungeonState(poisoned(4)) } as GameState);
-      expect(notified).not.toHaveBeenCalled();
+      expect(said).not.toHaveBeenCalled();
       handle({ ...dungeonState(inRoom()) } as GameState);
       handle({ ...dungeonState(poisoned(6)) } as GameState);
       handle({ ...dungeonState(poisoned(5)) } as GameState);
-      expect(notified.mock.calls).toEqual([["Poisoned.", palette.damageBright]]);
+      expect(said.mock.calls).toEqual([[{ text: "Poison in the blood. It burns as it climbs.", tone: "dread" }]]);
+      expect(notified).not.toHaveBeenCalled();
     });
   });
 
@@ -13649,9 +13820,10 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const staged = dungeonStage(party, { fountain: fountain(), hallowed_altar: altar(), ...extra });
       const run = staged.run as unknown as RespiteRun;
       const notified = vi.spyOn(run, "showNotification").mockImplementation(() => {});
+      const said = loreOf(run).said;
       const next = (over: Partial<GameState> = {}, me = mine()) =>
         staged.handle({ ...dungeonState(me), fountain: fountain(), hallowed_altar: altar(), ...over } as GameState);
-      return { ...staged, run, notified, next };
+      return { ...staged, run, notified, said, next };
     };
     const pressE = (run: RespiteRun, playerPos: { x: number; y: number }) => {
       const sent = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
@@ -13718,14 +13890,15 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(bar!.destroyed).toBe(true);
     });
 
-    it("should say Blessed. once when blessed turns true, and nothing on a first broadcast that finds it so (R53)", () => {
+    it("should say the Blessing once, a hope lore line, when blessed turns true, and nothing on a first broadcast that finds it so (R53)", () => {
       const first = respiteStage(mine({ blessed: true }));
       first.next({}, mine({ blessed: true }));
-      expect(first.notified).not.toHaveBeenCalled();
-      const { notified, next } = respiteStage();
+      expect(first.said).not.toHaveBeenCalled();
+      const { notified, said, next } = respiteStage();
       next({ hallowed_altar: altar(true) }, mine({ blessed: true }));
       next({ hallowed_altar: altar(true) }, mine({ blessed: true }));
-      expect(notified.mock.calls).toEqual([["Blessed.", palette.safe]]);
+      expect(said.mock.calls).toEqual([[{ text: "The altar's grace settles on you.", tone: "hope" }]]);
+      expect(notified).not.toHaveBeenCalled();
     });
 
     it("should hand the UI scene the Blessing mark while blessed, and none without it (R55)", () => {
@@ -14025,8 +14198,9 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const staged = dungeonStage(mine(), extra, opts);
       const run = staged.run as unknown as EncounterRun;
       const notified = vi.spyOn(run, "showNotification").mockImplementation(() => {});
+      const said = loreOf(run).said;
       const next = (over: Record<string, unknown> = {}, me = mine()) => staged.handle({ ...dungeonState(me), ...over } as GameState);
-      return { ...staged, run, notified, next };
+      return { ...staged, run, notified, said, next };
     };
     const pressE = (run: EncounterRun, playerPos: { x: number; y: number }) => {
       const sent = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
@@ -14118,14 +14292,16 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(pressE(run, at(ME.x + 160, ME.y))).toEqual([[ActionType.Interact, { entity_id: "cage-1" }]]);
     });
 
-    it("should say The cage key. when it is carried, Locked. Find the key. on cage_locked, and The pilgrims are lost. (R31, R33)", () => {
-      const { notified, next } = encounterStage({ encounter_npcs: [npc()] } as Partial<GameState>);
+    // FS-310T5 §A R1, R4, R6 (I-310T5-3): the world's events are lore lines, the key in hope, the loss in dread
+    it("should say the cage key in hope when it is carried, and The pilgrims are lost. in dread, as lore lines (R31, R33)", () => {
+      const { notified, said, next } = encounterStage({ encounter_npcs: [npc()] } as Partial<GameState>);
       next({ encounter_npcs: [npc()], cage_key_carried: true });
       next({ encounter_npcs: [npc({ action: "dead", health: 0 })], cage_key_carried: true });
-      expect(notified.mock.calls).toEqual([
-        ["The cage key.", palette.hudPanel],
-        ["The pilgrims are lost.", palette.damageBright],
+      expect(said.mock.calls.map(([line]) => line)).toEqual([
+        { text: "The cage key, cold and heavy. Someone waits behind those bars.", tone: "hope" },
+        { text: "The pilgrims are lost.", tone: "dread" },
       ]);
+      expect(notified).not.toHaveBeenCalled();
     });
 
     it("should hand the UI scene the contract's heading while active, and say its end, once (R34)", () => {
@@ -15103,6 +15279,7 @@ describe("BarrowspireScene the class book's world effects and states (FS-X2CMM �
 });
 
 // FS-5FZ4J §I R49, §J R53 (I-5FZ4J-9): a sealed floor's replies are HUD notices in their tones, never lore lines.
+// FS-310T5 §A R1, R3, R6 (I-310T5-3): the seal's replies are lore lines, one a reply, never a HUD notice
 describe("BarrowspireScene a sealed floor's replies (FS-5FZ4J §J R53)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -15129,12 +15306,22 @@ describe("BarrowspireScene a sealed floor's replies (FS-5FZ4J §J R53)", () => {
     return { run, notified, said, reply: (payload: unknown) => listeners.get("interact")?.(payload) };
   }
 
-  it("should say a sealed stair's refusal by the seal's kind as a refused notice, and no lore line", () => {
+  it("should say a sealed stair's refusal by the seal's kind as one lore line, and no HUD notice", () => {
     const { run, notified, said, reply } = replying();
     run.lastGameState = { seal: { kind: "hidden_key", stage: 1, stages: 1, broken: false } };
     reply({ success: false, message: "the stairs are sealed", reason: "stairs_sealed" });
-    expect(notified.mock.calls).toEqual([["Sealed. The Hidden Key holds it.", palette.damageBright]]);
-    expect(said).not.toHaveBeenCalled();
+    expect(said.mock.calls).toEqual([[{ text: "The seal holds. The Hidden Key bars the way.", tone: "lore" }]]);
+    expect(notified).not.toHaveBeenCalled();
+  });
+
+  it("should say the portcullis as one lore line, and nothing for a lever already down or a secret door already open", () => {
+    const { notified, said, reply } = replying();
+    reply({ success: false, message: "the portcullis is shut", reason: "portcullis_shut" });
+    reply({ success: false, message: "the lever is down", reason: "lever_down" });
+    reply({ success: false, message: "the door stands open", reason: "door_open" });
+    reply({ success: false, message: "" });
+    expect(said.mock.calls).toEqual([[{ text: "The portcullis will not lift by hand. A winch, somewhere.", tone: "lore" }]]);
+    expect(notified).not.toHaveBeenCalled();
   });
 
   // FS-5FZ4J §G R43 (I-5FZ4J-11)
@@ -15145,13 +15332,120 @@ describe("BarrowspireScene a sealed floor's replies (FS-5FZ4J §J R53)", () => {
     expect(said).not.toHaveBeenCalled();
   });
 
-  it("should read the mural's glyphs, and turn the shrine's line with each reading", () => {
-    const { notified, reply } = replying();
+  it("should read the mural's glyphs, and turn the shrine's line with each reading, as lore lines", () => {
+    const { notified, said, reply } = replying();
     reply({ success: true, reason: "mural", glyphs: ["eye", "key"] });
     reply({ success: true, reason: "shrine" });
     reply({ success: true, reason: "shrine" });
-    const [mural, first, second] = notified.mock.calls;
-    expect(mural).toEqual(["The mural shows: Eye, Key.", palette.hudPanel]);
-    expect(first[0]).not.toBe(second[0]);
+    const [mural, first, second] = said.mock.calls.map(([line]) => line);
+    expect(mural).toEqual({ text: "The mural shows: Eye, Key.", tone: "lore" });
+    expect(first.tone).toBe("lore");
+    expect(first.text).not.toBe(second.text);
+    expect(notified).not.toHaveBeenCalled();
+  });
+});
+
+// FS-PG5A4 §E R31, §C R19 (I-PG5A4-5): the run asks for the Left Alt card on every frame a chest or a detected
+// trap is in view (what is in view is RevealCardTrigger's, tutorialTriggers.test.ts), only while the player is
+// in play and once its arrival card has played; while that card plays it holds tutorial cards back.
+describe("BarrowspireScene the Left Alt card's trigger (FS-PG5A4 §E R31, §C R19)", () => {
+  interface Asking {
+    update(time: number, delta: number): void;
+    worldSide(): import("@/ui/uiBridge").WorldSide;
+    ui: WorldUi;
+    cameras: { main: Record<string, unknown> };
+    arrivalCard: { parts: unknown[] };
+    watchedPlayerId?: string;
+    runEnded: boolean;
+    kit: { follow(): void };
+    resetRun(end: "shutdown" | "destroy"): void;
+    inViewOf?: unknown;
+    revealCard: { due(state: unknown, view: unknown, cell: number): boolean };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A run on floor 1 (a floor of buildings: its chest stands on the camera), its arrival card gone, a frame away. */
+  function askingOnStage(me = player("me", "Aldric", 130)) {
+    const stage = onStage();
+    const run = stage.run as unknown as Asking;
+    run.cameras.main = { ...run.cameras.main, scrollX: -5000, scrollY: -5000, displayWidth: 10000, displayHeight: 10000 };
+    stage.run.handleGameStateUpdate(partyState(me));
+    const keys = { left: { isDown: false }, right: { isDown: false }, up: { isDown: false }, down: { isDown: false } };
+    Object.assign(run, {
+      cursors: keys,
+      wasd: keys,
+      updateLighting: vi.fn(),
+      updateOtherPlayersSmooth: vi.fn(),
+      checkBuildingStatus: vi.fn(),
+      sendMovementIntent: vi.fn(),
+    });
+    vi.spyOn(run.kit, "follow").mockImplementation(() => {});
+    run.arrivalCard.parts = [];
+    // a run lent no bridge asks a copy of `NO_UI`, so the shared one is never spied on
+    if (run.ui === NO_UI) run.ui = { ...NO_UI };
+    const tutorialDue = vi.spyOn(run.ui, "tutorialDue").mockImplementation(() => {});
+    const frame = () => run.update(0, 16);
+    return { run, tutorialDue, frame };
+  }
+
+  it("should ask for the reveal key's card on every frame a chest is in view, the UI scene's gate keeping it once", () => {
+    const { tutorialDue, frame } = askingOnStage();
+    frame();
+    frame();
+    expect(tutorialDue.mock.calls).toEqual([["reveal_key"], ["reveal_key"]]);
+  });
+
+  it("should not ask while nothing it watches is on the camera", () => {
+    const { run, tutorialDue, frame } = askingOnStage();
+    run.cameras.main = { ...run.cameras.main, scrollX: 90000, scrollY: 90000, displayWidth: 10, displayHeight: 10 };
+    frame();
+    expect(tutorialDue).not.toHaveBeenCalled();
+  });
+
+  it("should not judge while the arrival card plays, and hold tutorial cards back meanwhile (R19)", () => {
+    const { run, tutorialDue, frame } = askingOnStage();
+    run.arrivalCard.parts = [{}];
+    frame();
+    expect(tutorialDue).not.toHaveBeenCalled();
+    expect(run.worldSide().blockers().tutorial).toBe(true);
+    run.arrivalCard.parts = [];
+    expect(run.worldSide().blockers().tutorial).toBe(false);
+    frame();
+    expect(tutorialDue).toHaveBeenCalledWith("reveal_key");
+  });
+
+  it("should never judge a dead or spectating player, nor once the run has ended", () => {
+    const dead = askingOnStage(player("me", "Aldric", 130, { current_health: 0 }));
+    dead.frame();
+    expect(dead.tutorialDue).not.toHaveBeenCalled();
+
+    const watching = askingOnStage();
+    watching.run.watchedPlayerId = "ally";
+    watching.frame();
+    expect(watching.tutorialDue).not.toHaveBeenCalled();
+
+    const ended = askingOnStage();
+    ended.run.runEnded = true;
+    ended.frame();
+    expect(ended.tutorialDue).not.toHaveBeenCalled();
+  });
+
+  it("should never judge an escaped player", () => {
+    const escaped = askingOnStage(player("me", "Aldric", 130, { escape: true }));
+    escaped.frame();
+    expect(escaped.tutorialDue).not.toHaveBeenCalled();
+  });
+
+  it("should hold nothing of the stopped run's world: neither its in-view rule nor what the trigger read", () => {
+    const { run, frame } = askingOnStage();
+    const due = vi.spyOn(run.revealCard, "due");
+    frame();
+    const [[judged]] = due.mock.calls;
+    run.resetRun("shutdown");
+    expect(run.inViewOf).toBeUndefined();
+    expect(Object.values(run.revealCard).some((held) => held === judged)).toBe(false);
   });
 });

@@ -2,9 +2,12 @@ package member
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	pb "github.com/darkphotonKN/barrowspire-server/common/api/proto/auth"
+	commonconstants "github.com/darkphotonKN/barrowspire-server/common/constants"
+	"github.com/google/uuid"
 )
 
 type Handler struct {
@@ -28,6 +31,8 @@ type Service interface {
 	ChangeUnverifiedEmail(ctx context.Context, req *pb.ChangeUnverifiedEmailRequest) (*pb.Member, error)
 	RefreshAccessToken(ctx context.Context, req *pb.RefreshAccessTokenRequest) (*pb.RefreshAccessTokenResponse, error)
 	CreateDefaultMembers(members []CreateDefaultMember) error
+	SeenTutorialCards(ctx context.Context, memberID uuid.UUID) ([]string, error)
+	MarkTutorialCardSeen(ctx context.Context, memberID uuid.UUID, cardID string) error
 }
 
 func NewHandler(service Service) *Handler {
@@ -96,4 +101,46 @@ func (s *Handler) ChangeUnverifiedEmail(ctx context.Context, req *pb.ChangeUnver
 // RefreshAccessToken mints a new access token from a refresh token (FS-ZPX58).
 func (s *Handler) RefreshAccessToken(ctx context.Context, req *pb.RefreshAccessTokenRequest) (*pb.RefreshAccessTokenResponse, error) {
 	return s.service.RefreshAccessToken(ctx, req)
+}
+
+// ListSeenTutorialCards answers the member's seen tutorial card ids, in any
+// order; none is an empty list (FS-PG5A4 §D R28).
+func (s *Handler) ListSeenTutorialCards(ctx context.Context, req *pb.ListSeenTutorialCardsRequest) (*pb.ListSeenTutorialCardsResponse, error) {
+	memberID, err := parseMemberID(req.MemberId)
+	if err != nil {
+		return nil, err
+	}
+
+	cardIDs, err := s.service.SeenTutorialCards(ctx, memberID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.ListSeenTutorialCardsResponse{CardIds: cardIDs}, nil
+}
+
+// MarkTutorialCardSeen marks one tutorial card seen for the member; marking it
+// again succeeds (FS-PG5A4 §D R25-R26).
+func (s *Handler) MarkTutorialCardSeen(ctx context.Context, req *pb.MarkTutorialCardSeenRequest) (*pb.MarkTutorialCardSeenResponse, error) {
+	memberID, err := parseMemberID(req.MemberId)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.service.MarkTutorialCardSeen(ctx, memberID, req.CardId); err != nil {
+		return nil, err
+	}
+
+	return &pb.MarkTutorialCardSeenResponse{}, nil
+}
+
+// parseMemberID reads a member id off the wire. One that is not a UUID answers
+// ErrUUIDCouldNotBeParsed, which the status interceptor sends as
+// InvalidArgument.
+func parseMemberID(raw string) (uuid.UUID, error) {
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("member id %q: %w", raw, commonconstants.ErrUUIDCouldNotBeParsed)
+	}
+	return id, nil
 }

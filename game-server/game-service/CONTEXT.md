@@ -565,7 +565,9 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Bag capacity** — the most items a bag holds: 30 (`BagCapacity`). Enforced on every move that
   grows the bag inside a run or a field world: a pickup into a full bag, and an unequip into a
   full bag, are refused and nothing moves (`ErrBagFull`). An equip that swaps out what a slot
-  held is net-zero and allowed at full. Not enforced in the HUB world, whose gear screen reads
+  held is net-zero and allowed at full. Each party key the party carries (stair, reliquary, cage;
+  `Session.carriedKeys`, FS-310T5 §F R30) counts toward every member's capacity (`bagFull(bag,
+  keys)`), but taking a key is never refused, so a bag can stand over 30. Not enforced in the HUB world, whose gear screen reads
   items-service over REST rather than a body's bag.
 - **Worn gear** — what a body has in its equipment slots (`EquipmentComponent`). Never counts
   toward bag capacity.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ArtManifest } from "@/render/art/manifest";
 import { ITEM_ICONS } from "@/render/art/itemIcons";
-import { currencyIconCells, itemIconCells } from "./itemIconCells";
+import { currencyIconCells, itemIconCells, keyIconCells } from "./itemIconCells";
 
 // FS-1819Q R9: the item-icon section is ITEM_ICONS itself, so a new name shows up with no
 // gallery edit.
@@ -66,5 +66,14 @@ describe("currencyIconCells", () => {
     const cells = currencyIconCells(64);
     expect(cells.map((c) => c.name)).toEqual(["gold", "diamond", "fulgurite"]);
     expect(cells.every((c) => c.facets.length > 1)).toBe(true);
+  });
+});
+
+// FS-310T5 §E R26: the carried keys' code-built icons join the item-icons family, beside the currencies.
+describe("keyIconCells", () => {
+  it("should give the stair, reliquary and cage keys a card each, drawn as polygons", () => {
+    const cells = keyIconCells(64);
+    expect(cells.map((c) => c.name)).toEqual(["Stair Key", "Reliquary Key", "Cage Key"]);
+    expect(cells.every((c) => c.facets.length > 2)).toBe(true);
   });
 });

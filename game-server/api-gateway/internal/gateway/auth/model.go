@@ -17,4 +17,6 @@ type AuthClient interface {
 	ResendVerification(ctx context.Context, req *pb.ResendVerificationRequest) (*pb.ResendVerificationResponse, error)
 	ChangeUnverifiedEmail(ctx context.Context, req *pb.ChangeUnverifiedEmailRequest) (*pb.Member, error)
 	RefreshAccessToken(ctx context.Context, req *pb.RefreshAccessTokenRequest) (*pb.RefreshAccessTokenResponse, error)
+	ListSeenTutorialCards(ctx context.Context, req *pb.ListSeenTutorialCardsRequest) (*pb.ListSeenTutorialCardsResponse, error)
+	MarkTutorialCardSeen(ctx context.Context, req *pb.MarkTutorialCardSeenRequest) (*pb.MarkTutorialCardSeenResponse, error)
 }

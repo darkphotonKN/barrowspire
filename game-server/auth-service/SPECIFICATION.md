@@ -61,6 +61,7 @@ downstream services (notification, analytics) learn about new members. ✅ DONE
 - [ ] Case-insensitive unique email → FS-V6SFK
 - [ ] Email verification by code → FS-V6SFK
 - [ ] Change email while unverified → FS-V6SFK
+- [ ] Keep the tutorial cards a member has seen → FS-PG5A4
 
 ### Tokens
 
@@ -118,6 +119,14 @@ gRPC port default **7116** (`GRPC_AUTH_ADDR`); callers reach it at `AUTH_ADDR`. 
   > address that is already taken.
 - **SetStripeCustomerID / GetStripeCustomerID / UpdateSubscriptionStatus** — read/write the
   Stripe columns on the member record (used by payment-service linkage).
+- **ListSeenTutorialCards** (`{MemberId}` → `{CardIds}`) — the tutorial card ids the member has
+  seen, any order; none is an empty list. A `MemberId` that is not a UUID → `InvalidArgument`.
+  See FS-PG5A4 §D, ADR-0111.
+- **MarkTutorialCardSeen** (`{MemberId,CardId}` → `{}`) — record the card seen in
+  `member_tutorial_cards`; marking it again succeeds and keeps the first `seen_at`. The service
+  checks the card id's shape only (`^[a-z][a-z0-9_]{0,63}$`), never against a list: the catalogue
+  is the client's. Outside the shape, or a `MemberId` that is not a UUID → `InvalidArgument`; no
+  such member → `NotFound`. See FS-PG5A4 §D, ADR-0111.
 
 > REVIEW: `CreateDefaultMembers` (seed: `communitybuildsmoderator@gmail.com` / hardcoded
 > password) exists on the service interface but is **not wired into main.go** — dead seed path.

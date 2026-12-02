@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
@@ -31,7 +30,7 @@ func (s *Session) drinkDraught(playerID uuid.UUID, draught *ecs.Entity) error {
 
 	err := systems.NewBookSystem(s.EntityManager).DrinkDraught(drinker, draught)
 	if errors.Is(err, systems.ErrDraughtOutOfReach) {
-		s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+		s.refuseTooFar(playerID)
 		return ErrOutOfRange
 	}
 	if err != nil {

@@ -40,6 +40,25 @@ type stubAuthClient struct {
 	// FS-ZPX58: what renewal answers, and the request it was sent
 	refresh    *pb.RefreshAccessTokenResponse
 	refreshReq *pb.RefreshAccessTokenRequest
+
+	// FS-PG5A4: what the seen list answers, and the requests the tutorial-card
+	// routes sent
+	seenCards   *pb.ListSeenTutorialCardsResponse
+	listSeenReq *pb.ListSeenTutorialCardsRequest
+	markSeenReq *pb.MarkTutorialCardSeenRequest
+}
+
+func (s *stubAuthClient) ListSeenTutorialCards(_ context.Context, req *pb.ListSeenTutorialCardsRequest) (*pb.ListSeenTutorialCardsResponse, error) {
+	s.listSeenReq = req
+	return s.seenCards, s.err
+}
+
+func (s *stubAuthClient) MarkTutorialCardSeen(_ context.Context, req *pb.MarkTutorialCardSeenRequest) (*pb.MarkTutorialCardSeenResponse, error) {
+	s.markSeenReq = req
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &pb.MarkTutorialCardSeenResponse{}, nil
 }
 
 func (s *stubAuthClient) RefreshAccessToken(_ context.Context, req *pb.RefreshAccessTokenRequest) (*pb.RefreshAccessTokenResponse, error) {

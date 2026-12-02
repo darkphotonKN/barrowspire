@@ -3,9 +3,10 @@
  * floor. The floor in the world's own iso projection, fitted to 216 × 108 logical px on the HUD's
  * panel (design-guideline "UI Chrome": a `hudPanel` backing, a 1px brass rim, as the target frame
  * wears it), showing the explored and visible regions, a dot per living party member, and the
- * switch, escape door and stairs once their region is explored. Nothing else: no unexplored region,
- * no monster, no container or drop pile, no room role (roles are not on the wire). Colours are
- * tokens only (ADR-0013).
+ * switch, escape door and stairs once their region is explored, with the floor's found objects
+ * (FS-310T5 §C: traps, seal pieces, barriers, fonts, cages, keys and caches, `minimapMarks.ts`).
+ * Nothing else: no unexplored region, no monster, no chest or drop pile, no room role (roles are
+ * not on the wire). Colours are tokens only (ADR-0013).
  *
  * **The look** (FS-56CKV §A; design-guideline "UI Chrome → Minimap"): candle-lit stone in the frame
  * as it was. Inside the rim, bottom to top: every seen region, explored or visible, in one dark stone
@@ -200,14 +201,42 @@ export function minimapProjection(
 }
 
 /**
- * A fixture the minimap marks once found (§E.22): where it stands, and whether the party was told
- * of it: a revealed secret door (FS-4EC7Z §G R35, §D R14) is marked wherever it stands, explored or
- * not, as the Cutthroats' tip says where to look.
+ * A run's map marks, each a glyph of its own, in the order marks that would overlap stand side by
+ * side (FS-310T5 §C R18, R20): today's switch, escape door (the way out's too), stairs and secret
+ * door (a secret shortcut's too) first, then the floor's found objects by family: traps, barriers
+ * (the gate, the portcullis, cages), pits, mechanisms (levers, plates, blocks, braziers, bridge
+ * levers, winches), lore stones (murals, shrines, wall clues, the tome), keys lying, hidden caches,
+ * and fonts (the fountain, the hallowed altar, the altar).
+ */
+export const RUN_MARKS = [
+  "switch",
+  "escape-door",
+  "stairs",
+  "secret-door",
+  "trap",
+  "barrier",
+  "pit",
+  "mechanism",
+  "lore",
+  "key",
+  "cache",
+  "font",
+] as const;
+
+/**
+ * A fixture the minimap marks once found (§E.22; FS-310T5 §C R16, R17): its glyph's family, the
+ * object it is (`object`, the wire's kind, what a hover names it by), where it stands, and whether
+ * the party was told of it: a revealed secret door (FS-4EC7Z §G R35, §D R14), a revealed trap or
+ * barrier is marked wherever it stands, explored or not. A piece laid on the floor's cells gives
+ * them (`cells`, cell units): one whose cells lie in no region (a shut secret door's are cut from
+ * the floor map) stands in a seen region when a cell beside one of them does.
  */
 export interface MinimapFixture {
-  kind: "switch" | "escape-door" | "stairs" | "secret-door";
+  kind: (typeof RUN_MARKS)[number];
+  object?: string;
   at: Point;
   told?: boolean;
+  cells?: readonly { x: number; y: number }[];
 }
 
 /**
@@ -220,11 +249,25 @@ export interface MinimapFixture {
 export const WORLD_MARKS = ["tower", "teleport", "chest", "bag", "lozenge"] as const;
 export type MapMarkKind = MinimapFixture["kind"] | (typeof WORLD_MARKS)[number];
 
-/** A map mark: its glyph and where it stands, world px. */
+/** A map mark: its glyph, the object it is where a hover names it (a run's, FS-310T5 §D), and where it stands, world px. */
 export interface MinimapMark {
   kind: MapMarkKind;
+  object?: string;
   at: Point;
 }
+
+/**
+ * The run's mark under the pointer (FS-310T5 §D R24), in logical HUD units: the mark (its family
+ * and the object it is), its seated glyph box, and the map's rect it stands in.
+ */
+export interface MinimapMarkHit {
+  mark: Pick<MinimapFixture, "kind" | "object">;
+  box: Rect;
+  map: Rect;
+}
+
+/** Whether a mark's glyph is one of the run's (FS-310T5 §C R18). */
+const isRunMark = (kind: MapMarkKind): kind is MinimapFixture["kind"] => (RUN_MARKS as readonly string[]).includes(kind);
 
 /**
  * What a minimap draws, in world px (FS-P0HSP §A.4: one minimap, more plans): a dungeon floor's
@@ -269,13 +312,26 @@ export function minimapContent(
     const s = state(r.id);
     if (s !== "unexplored") regions.push({ id: r.id, state: s, cells: r.cells });
   }
+  const seen = (id: number) => id !== 0 && state(id) !== "unexplored";
+  const seenCell = (cx: number, cy: number) => seen(grid.region(cx, cy));
+  // a cell in no region (a wall cut from the floor map) stands in a seen region when a cell beside it does (FS-310T5 §C R17)
+  const cellShown = ({ x, y }: { x: number; y: number }) =>
+    grid.region(x, y) !== 0 ? seenCell(x, y) : SIDES.some(([dx, dy]) => seenCell(x + dx, y + dy));
   const found = fixtures.filter((f) => {
     if (f.told) return true;
-    const id = regionAt(grid, f.at);
-    return id !== 0 && state(id) !== "unexplored";
+    if (f.cells && f.cells.length > 0) return f.cells.some(cellShown);
+    return seen(regionAt(grid, f.at));
   });
   return { regions, fixtures: found };
 }
+
+/** The four cells beside a cell. */
+const SIDES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
 
 /**
  * A shut gate's wall stroke (FS-5FZ4J §J R56): a cell of it, world px, which names the region it
@@ -466,6 +522,24 @@ const GLYPH_ART: Record<MapMarkKind, readonly string[]> = {
   stairs: [".....##", ".....##", "...####", "...####", ".######", ".######", "#######"],
   // a revealed secret door (FS-4EC7Z §G R35): a shut, planked door, its boards' seams dark
   "secret-door": ["#######", "#o#o#o#", "#o#o#o#", "#######", "#o#o#o#", "#o#o#o#", "#######"],
+  // the floor's found objects (FS-310T5 §C R18), a starting draft for the owner's eye on the
+  // map-marks gallery card:
+  // a trap: crossed spikes, the hazard's X
+  trap: ["##...##", "###.###", ".#####.", "..###..", ".#####.", "###.###", "##...##"],
+  // a barrier (gate, portcullis, cage): upright bars in a rounded frame on a sill
+  barrier: [".#####.", "#.#.#.#", "#.#.#.#", "#.#.#.#", "#.#.#.#", "#.#.#.#", "#######"],
+  // a pit: a dark hole in a stone lip, seen from above
+  pit: [".......", ".#####.", "#ooooo#", "#ooooo#", "#ooooo#", ".#####.", "......."],
+  // a mechanism (lever, plate, block, brazier, bridge lever, winch): a cog, its hub dark
+  mechanism: ["#..#..#", ".#####.", ".#ooo#.", "##ooo##", ".#ooo#.", ".#####.", "#..#..#"],
+  // a lore stone (mural, shrine, wall clue, the tome): a rounded tablet, two lines cut in it
+  lore: [".#####.", "#######", "##ooo##", "#######", "##ooo##", "#######", "#######"],
+  // a key lying: a ringed bow, a shaft and two bits
+  key: [".......", ".......", "###....", "#o#####", "###.#.#", ".......", "......."],
+  // a hidden cache, the loose stone: a round stone with a crack across it
+  cache: ["..###..", ".#####.", "##o####", "###o###", "####o##", ".#####.", "..###.."],
+  // a font (fountain, hallowed altar, altar): a chalice, its bowl dark
+  font: ["#######", "#ooooo#", ".#####.", "..###..", "...#...", "..###..", ".#####."],
   // the town's and the fields' (FS-P0HSP §C.17), a starting draft for the owner's eye:
   // a battlemented tower with a dark door
   tower: ["#.#.#.#", "#######", ".#####.", ".##o##.", ".##o##.", ".#####.", "#######"],
@@ -502,6 +576,42 @@ export function glyphRects(art: readonly string[]): { ink: PxRect[]; ring: PxRec
 const GLYPHS = Object.fromEntries(
   Object.entries(GLYPH_ART).map(([kind, art]) => [kind, glyphRects(art)]),
 ) as Record<MapMarkKind, ReturnType<typeof glyphRects>>;
+
+/**
+ * A glyph's ink (FS-310T5 §C R19; design-guideline "Gameplay accent"): amber means the player can
+ * act on it, so a hazard nothing acts on (a trap, a pit) inks in the hostile marker's lifted oxblood,
+ * the danger channel, and every other mark in the interactable amber.
+ */
+export function glyphInk(kind: MapMarkKind): number {
+  return kind === "trap" || kind === "pit" ? palette.markerHostile : palette.interactable;
+}
+
+/**
+ * One mark's glyph drawn into `g` (FS-56CKV §A.6), its ring first and its ink over it, the box's
+ * top-left at `origin`: each of the glyph's px the whole-px span its edges round to at `q` grid px a
+ * glyph px (nearest neighbour), on a grid of `perPx` grid px to a unit of `g`. The minimap's own
+ * drawing, and the gallery's (FS-310T5 §E R27).
+ */
+export function drawGlyph(
+  g: Pick<MinimapGraphics, "fillStyle" | "fillRect">,
+  kind: MapMarkKind,
+  origin: Point,
+  q: number,
+  perPx = 1,
+): void {
+  // a rect in the glyph's own px, the ink a ring's width in from the box's corner
+  const fill = (px: PxRect) => {
+    const [x0, y0] = [px.x + MINIMAP_GLYPH.ring, px.y + MINIMAP_GLYPH.ring];
+    const [x1, y1] = [x0 + px.w, y0 + px.h];
+    const [sx, sy] = [Math.round(x0 * q), Math.round(y0 * q)];
+    g.fillRect(origin.x + sx / perPx, origin.y + sy / perPx, (Math.round(x1 * q) - sx) / perPx, (Math.round(y1 * q) - sy) / perPx);
+  };
+  const { ring, ink } = GLYPHS[kind];
+  g.fillStyle(palette.markerStroke, 1);
+  ring.forEach(fill);
+  g.fillStyle(glyphInk(kind), 1);
+  ink.forEach(fill);
+}
 
 /**
  * A glyph's box at a scale, and from its seat px to the box's top-left and far side: the box's
@@ -581,23 +691,21 @@ type SeatLayout = (
   perPx: number,
 ) => readonly Point[];
 
-/** A dungeon floor's: every mark on its own seat, as found (FS-56CKV §A.6). */
-const ownSeats: SeatLayout = (_marks, seats) => seats;
-
 /**
- * Seats moved so no two marks' boxes overlap (FS-P0HSP §C.19): marks whose `box`-wide boxes would
- * overlap, and those overlapping them, are set side by side on one row, in {@link WORLD_MARKS}'
- * order left to right, {@link MARK_GAP} apart, the row centred on the mean of their seats, on the
- * grid of `perPx` px to a logical px and, in a panel, held inside the rim as a seat is.
+ * Seats moved so no two marks' boxes overlap (FS-P0HSP §C.19; the run's by FS-310T5 §C R20): marks
+ * whose `box`-wide boxes would overlap, and those overlapping them, are set side by side on one
+ * row, in `kinds`' order left to right ({@link WORLD_MARKS} in the town and a field, {@link RUN_MARKS}
+ * in a run), {@link MARK_GAP} apart, the row centred on the mean of their seats, on the grid of
+ * `perPx` px to a logical px and, in a panel, held inside the rim as a seat is.
  */
-const spreadSeats: SeatLayout = (marks, seats, box, before, after, panel, perPx) => {
+const spreadSeats = (kinds: readonly string[]): SeatLayout => (marks, seats, box, before, after, panel, perPx) => {
   const root = seats.map((_, i) => i);
   const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
   for (let i = 0; i < seats.length; i++)
     for (let j = i + 1; j < seats.length; j++)
       if (Math.abs(seats[i].x - seats[j].x) < box && Math.abs(seats[i].y - seats[j].y) < box) root[find(j)] = find(i);
   const out = [...seats];
-  const order = (k: MapMarkKind) => (WORLD_MARKS as readonly string[]).indexOf(k);
+  const order = (k: MapMarkKind) => kinds.indexOf(k);
   const grid = (v: number) => Math.round(v * perPx) / perPx;
   for (const r of new Set(seats.map((_, i) => find(i)))) {
     const row = seats.map((_, i) => i).filter((i) => find(i) === r);
@@ -622,7 +730,7 @@ const spreadSeats: SeatLayout = (marks, seats, box, before, after, panel, perPx)
 const contentKey = (c: MinimapContent) =>
   [
     c.regions.map((r) => r.id).join(","),
-    c.fixtures.map((f) => `${f.kind}@${f.at.x},${f.at.y}`).join(","),
+    c.fixtures.map((f) => `${f.kind}${f.object ? `:${f.object}` : ""}@${f.at.x},${f.at.y}`).join(","),
   ].join("|");
 
 /** The floor picture's key: its content, and the shut gates' strokes where there are any. */
@@ -689,12 +797,15 @@ abstract class MinimapView {
   /** The backing px per logical px the marks were last drawn on: the overlay's grid (§C.16). */
   private marksPerPx = 1;
   private shownMode: MinimapMode = "normal";
+  /** Where {@link place} last stood the panel's top-left, logical px. */
+  private placedAt?: Point;
+  /** Each mark as last drawn, with its glyph box where it is seated, about the layers' own origin. */
+  private seated: readonly { mark: MinimapMark; box: Rect }[] = [];
 
   /**
    * `renderScale` reads the backing px per logical px now (`viewport.renderScale`), the grid the
    * overlay stands on, as every figure is drawn on it (ADR-0057). `layoutSeats` stands the marks
-   * from their own seats: the run's where they are found, a world's side by side where they
-   * would overlap (FS-P0HSP §C.19).
+   * from their own seats, side by side where they would overlap (FS-P0HSP §C.19, FS-310T5 §C R20).
    */
   protected constructor(
     stage: MinimapStage,
@@ -742,7 +853,33 @@ abstract class MinimapView {
   /** Stands every layer at the panel's top-left (§E.20); nothing is redrawn. The overlay is stood by {@link follow}. */
   place(rect: Pick<Rect, "x" | "y">): void {
     if (!this.drawing.panel) return;
+    this.placedAt = { x: rect.x, y: rect.y };
     for (const layer of this.layers()) layer.setPosition(rect.x, rect.y);
+  }
+
+  /**
+   * The mark whose seated glyph box holds (x, y), in logical HUD units, the later drawn where two
+   * would, with its box and the map's rect (FS-310T5 §D R24); none in the overlay, which takes no
+   * hover, nor before the panel is placed.
+   */
+  protected markUnder(x: number, y: number): { mark: MinimapMark; box: Rect; map: Rect } | null {
+    const { panel } = this.drawing;
+    const at = this.placedAt;
+    if (!panel || !at) return null;
+    // asked on every move, mostly far from the map: every seated box lies inside the panel
+    const [px, py] = [x - at.x, y - at.y];
+    if (px < 0 || px >= panel.width || py < 0 || py >= panel.height) return null;
+    const seated = this.seated;
+    for (let i = seated.length - 1; i >= 0; i--) {
+      const { mark, box } = seated[i];
+      if (px >= box.x && px < box.x + box.width && py >= box.y && py < box.y + box.height)
+        return {
+          mark,
+          box: { x: at.x + box.x, y: at.y + box.y, width: box.width, height: box.height },
+          map: { x: at.x, y: at.y, width: panel.width, height: panel.height },
+        };
+    }
+    return null;
   }
 
   /**
@@ -956,22 +1093,10 @@ abstract class MinimapView {
     const seated = marks.map((f) => seat(project(f.at), before / r, after / r, panel, r));
     const seats = this.layoutSeats(marks, seated, box / r, before / r, after / r, panel, r);
     g.clear();
-    marks.forEach((f, i) => {
-      const p = seats[i];
-      const ox = p.x - before / r;
-      const oy = p.y - before / r;
-      // a rect in the glyph's own px, the ink a ring's width in from the box's corner
-      const fill = (px: PxRect) => {
-        const [x0, y0] = [px.x + MINIMAP_GLYPH.ring, px.y + MINIMAP_GLYPH.ring];
-        const [x1, y1] = [x0 + px.w, y0 + px.h];
-        const [sx, sy] = [Math.round(x0 * q), Math.round(y0 * q)];
-        g.fillRect(ox + sx / r, oy + sy / r, (Math.round(x1 * q) - sx) / r, (Math.round(y1 * q) - sy) / r);
-      };
-      const { ring, ink } = GLYPHS[f.kind];
-      g.fillStyle(palette.markerStroke, 1);
-      ring.forEach(fill);
-      g.fillStyle(palette.interactable, 1);
-      ink.forEach(fill);
+    this.seated = marks.map((mark, i) => {
+      const origin = { x: seats[i].x - before / r, y: seats[i].y - before / r };
+      drawGlyph(g, mark.kind, origin, q, r);
+      return { mark, box: { ...origin, width: box / r, height: box / r } };
     });
   }
 
@@ -997,12 +1122,24 @@ export class Minimap extends MinimapView {
     private readonly grid: RegionGrid,
     renderScale: () => number = () => 1,
   ) {
-    super(stage, floorSize(grid), renderScale, floorPicture(grid, { regions: [], fixtures: [] }), ownSeats);
+    super(stage, floorSize(grid), renderScale, floorPicture(grid, { regions: [], fixtures: [] }), spreadSeats(RUN_MARKS));
   }
 
   /** What the map layer shows now, each seen region with its state, though both are drawn alike. */
   get content(): MinimapContent {
     return this.shownContent;
+  }
+
+  /**
+   * The run's mark under (x, y), logical HUD units (FS-310T5 §D R24): the one whose glyph box,
+   * where it is seated after the side-by-side layout (§C R20), holds the point, the later drawn
+   * where two would. None in the overlay, which takes no hover.
+   */
+  markAt(x: number, y: number): MinimapMarkHit | null {
+    const hit = this.markUnder(x, y);
+    if (!hit || !isRunMark(hit.mark.kind)) return null;
+    const { kind, object } = hit.mark;
+    return { mark: object === undefined ? { kind } : { kind, object }, box: hit.box, map: hit.map };
   }
 
   /** The party's exploration and the floor's fixtures now; the map is redrawn only if what it shows changed. */
@@ -1025,7 +1162,7 @@ export class Minimap extends MinimapView {
  */
 export class WorldMinimap extends MinimapView {
   constructor(stage: MinimapStage, world: MinimapWorld, renderScale: () => number = () => 1) {
-    super(stage, world, renderScale, NO_PICTURE, spreadSeats);
+    super(stage, world, renderScale, NO_PICTURE, spreadSeats(WORLD_MARKS));
   }
 
   /** The plan now; the map and marks are redrawn only if its key changed. */

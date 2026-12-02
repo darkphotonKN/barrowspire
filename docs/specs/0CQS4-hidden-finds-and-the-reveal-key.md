@@ -461,3 +461,5 @@ Agents build both lanes under this FS (the charter puts server work in). Issues 
 - New baked art, sheets, contact sheets, `/variants`.
 - `SPECIFICATION.md`, `CONTEXT.md`, the HTTP contract, any schema or migration.
 - `internal/matchmaker`, `internal/match_queue`.
+
+## Change: The Spire's objects speak → FS-310T5

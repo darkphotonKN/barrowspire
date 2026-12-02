@@ -299,6 +299,20 @@ func TestTakeCurrency_RefusedChangesNoPouch(t *testing.T) {
 	})
 }
 
+// A take from out of reach is refused too_far to the taker alone. FS-310T5 §F R28.
+func TestTakeCurrency_OutOfReachRepliesTooFar(t *testing.T) {
+	s, sent, _, members, bodies, chestID := partyRun(t)
+	heldOpen(t, s, chestID, Plunder{Gold: 9})
+	transformOf(t, bodies[0]).X += 3 * constants.DefaultInteractableRange
+
+	require.ErrorIs(t, s.takeCurrency(members[0], chestID, types.CurrencyPartGold), ErrOutOfRange)
+
+	replies := sent.to(members[0])
+	require.NotEmpty(t, replies)
+	assert.Equal(t, string(constants.ActionInteract), replies[len(replies)-1].Action)
+	assert.Equal(t, RefusalTooFar, replies[len(replies)-1].Payload["reason"])
+}
+
 // A take of nothing tells no one. FS-T60CR §B R11.
 func TestTakeCurrency_NoCurrencyTellsNoOne(t *testing.T) {
 	s, sent, _, members, _, chest := partyRun(t)

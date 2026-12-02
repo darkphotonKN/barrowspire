@@ -17,6 +17,8 @@ import {
   currencySvgFacets,
   type CurrencyKind,
 } from "@/render/art/currencyIcons";
+import { keySvgFacets } from "@/render/art/keyIcons";
+import { carriedKeys } from "@/ui/keyCells";
 
 export interface ItemIconCell {
   /** The baked icon's name, or a potion size's ("potion_health grand"). */
@@ -73,4 +75,19 @@ export function currencyIconCells(size: number): CurrencyIconCell[] {
     name,
     facets: currencySvgFacets(name, size),
   }));
+}
+
+/** A code-built carried key's card: its name, and its polygons as SVG in a `size` px box. */
+export interface KeyIconCell {
+  name: string;
+  facets: { points: string; fill: string }[];
+}
+
+/**
+ * One card per carried key's icon, in the bag's order (FS-310T5 §E R26), code-built rather than baked
+ * (R10), each under its tip's name.
+ */
+export function keyIconCells(size: number): KeyIconCell[] {
+  const all = carriedKeys({ seal: { key_carried: true }, reliquary_key_carried: true, cage_key_carried: true });
+  return all.map((key) => ({ name: key.name, facets: keySvgFacets(key.kind, size) }));
 }

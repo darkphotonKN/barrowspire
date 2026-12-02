@@ -265,6 +265,15 @@ func TestBuy_RefusalsAtOnce_NoReserveNoWalletCall(t *testing.T) {
 			}
 			return sh.merchant.ID
 		}},
+		// a carried key takes a bag space (FS-310T5 §F R30)
+		{RefusalBagFull, components.WareGreaterHealthPotion, func(t *testing.T, sh *shop) uuid.UUID {
+			bag, _ := bagOf(delverEntity(t, sh.s, sh.buyer))
+			for len(bag.ItemIDs) < BagCapacity-1 {
+				bag.ItemIDs = append(bag.ItemIDs, uuid.New())
+			}
+			carryStairKey(sh.s, false)
+			return sh.merchant.ID
+		}},
 		{RefusalTomeHeld, components.WareTomeOfFilth, func(_ *testing.T, sh *shop) uuid.UUID {
 			sh.wares.Wares = append(sh.wares.Wares, components.Ware{Kind: components.WareTomeOfFilth, Price: MerchantTomePrice, Left: 1})
 			sh.s.setTomePlan(2, 3)
@@ -516,27 +525,41 @@ func TestBuy_PurchaseKeyUniquePerBuyerPurchase(t *testing.T) {
 }
 
 // FS-9JV5K §B R10: a bag that filled while paying gets the ware dropped at
-// the buyer's feet in a drop pile.
+// the buyer's feet in a drop pile; a key taken meanwhile fills it as an item
+// does (FS-310T5 §F R30).
 func TestBuy_BagFilledWhilePaying_DroppedAtTheFeet(t *testing.T) {
-	sh := newShop(t, 1)
-	sh.wallet.gate = make(chan struct{})
-	sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
-	body := delverEntity(t, sh.s, sh.buyer)
-	bag, _ := bagOf(body)
-	for len(bag.ItemIDs) < BagCapacity {
-		bag.ItemIDs = append(bag.ItemIDs, uuid.New())
+	tests := []struct {
+		name  string
+		items int
+		carry func(*Session)
+	}{
+		{"filled with items", BagCapacity, func(*Session) {}},
+		{"filled by a carried key", BagCapacity - 1, carryCageKey},
 	}
-	piles := len(entityIDsWith(sh.s, ecs.ComponentTypeContainer))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sh := newShop(t, 1)
+			sh.wallet.gate = make(chan struct{})
+			sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
+			body := delverEntity(t, sh.s, sh.buyer)
+			bag, _ := bagOf(body)
+			for len(bag.ItemIDs) < tt.items {
+				bag.ItemIDs = append(bag.ItemIDs, uuid.New())
+			}
+			tt.carry(sh.s)
+			piles := len(entityIDsWith(sh.s, ecs.ComponentTypeContainer))
 
-	close(sh.wallet.gate)
-	assert.Equal(t, true, sh.replied(t, sh.buyer, 1)["success"])
+			close(sh.wallet.gate)
+			assert.Equal(t, true, sh.replied(t, sh.buyer, 1)["success"])
 
-	assert.Len(t, bag.ItemIDs, BagCapacity)
-	require.Len(t, entityIDsWith(sh.s, ecs.ComponentTypeContainer), piles+1)
-	pile, held := dropPileHolding(t, sh.s, body)
-	require.Len(t, held, 1)
-	assert.Equal(t, "Greater Heal Potion", itemOf(t, sh.s, held[0]).Name)
-	assert.Equal(t, transformOf(t, body).X, transformOf(t, pile).X, "at the buyer's feet")
+			assert.Len(t, bag.ItemIDs, tt.items)
+			require.Len(t, entityIDsWith(sh.s, ecs.ComponentTypeContainer), piles+1)
+			pile, held := dropPileHolding(t, sh.s, body)
+			require.Len(t, held, 1)
+			assert.Equal(t, "Greater Heal Potion", itemOf(t, sh.s, held[0]).Name)
+			assert.Equal(t, transformOf(t, body).X, transformOf(t, pile).X, "at the buyer's feet")
+		})
+	}
 }
 
 // dropPileHolding is the drop pile at body's feet and what it holds.

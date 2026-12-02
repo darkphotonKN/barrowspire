@@ -54,6 +54,9 @@ import { LoreLines } from "@/ui/loreLine";
 import { mountLore } from "@/ui/uiSceneLore";
 import { LoreDust } from "@/render/effects/loreDust";
 import { UiWaresSlot } from "@/ui/uiSceneWares";
+import { UiTutorialSlot } from "@/ui/uiSceneTutorial";
+import { showTutorialCard } from "@/ui/TutorialCard";
+import { useTutorialStore } from "@/stores/tutorialStore";
 import { WaresPanel } from "@/ui/WaresPanel";
 import { PurseReader } from "@/ui/purse";
 import { apiClient } from "@/utils/api";
@@ -142,6 +145,8 @@ export class UIScene extends Phaser.Scene {
   private chat?: UiChatSlot;
   /** The run's wares panel, drawn from the run's data (FS-9JV5K §F R22). */
   private wares?: UiWaresSlot;
+  /** The tutorial card, over every piece; it owns the screen while it stands (FS-PG5A4 §A–§C). */
+  private tutorial?: UiTutorialSlot;
   /** The resident art the party frames cut their busts from, registered as a bust is first cut. */
   private art?: ArtLibrary;
   private keys?: MenuKeyObjects;
@@ -175,6 +180,7 @@ export class UIScene extends Phaser.Scene {
     // FS-Q18Q3 R41)
     mountHud(this, bridge, hudPieces(this));
     this.mountLoreSlot(bridge);
+    this.mountTutorialSlot(bridge);
     this.mountKeys();
     this.mountPointer(bridge);
   }
@@ -198,6 +204,9 @@ export class UIScene extends Phaser.Scene {
     this.readKeys();
     this.menu?.sync();
     this.pointer?.frame();
+    // a due tutorial card opens once the screen is free, after this frame's keys went where they were
+    // going (FS-PG5A4 R19)
+    this.tutorial?.frame();
   }
 
   /** Every window but the controls panel, open or not (FS-84N1G R16): the UI's own, the class book's and the world's letter panel. */
@@ -227,7 +236,8 @@ export class UIScene extends Phaser.Scene {
   /**
    * The keys this frame (R17, R18, R21, A2 R31), each read every frame so a press never waits to answer
    * a later one: with the destroy confirm open Esc its Keep and every other key nothing (FS-DQ0VV R17);
-   * else Esc's step; with a dialogue card shown E, Enter and 1–3 its; with the menu slot filled
+   * with a tutorial card standing Enter its press and every other key nothing (FS-PG5A4 R6, R14); else
+   * Esc's step; with a dialogue card shown E, Enter and 1–3 its; with the menu slot filled
    * Enter, 1–3 and ←/→ its. Read once a frame in update,
    * never on a key event: Phaser hands a key event to the scenes' keyboards in the order they
    * started, which a world switch turns round (§ Spike findings (b)), while it steps the scenes'
@@ -253,6 +263,9 @@ export class UIScene extends Phaser.Scene {
       if (esc) this.confirm.escape();
       return;
     }
+    // a standing tutorial card next: Enter presses it, and Esc and every other key are nothing (FS-PG5A4
+    // R6, R10, R14)
+    if (this.tutorial?.keys({ enter })) return;
     const carded = this.dialogue?.isOpen() ?? false;
     handKeys({ esc, e, enter, numbered, nudge: left === right ? undefined : left ? -1 : 1 }, this.dialogue, this.menu);
     if (!town || this.bridge()?.world?.world !== "hub") return;
@@ -671,6 +684,31 @@ export class UIScene extends Phaser.Scene {
       tremor: (durationMs, intensity) => bridge.request({ kind: "tremor", durationMs, intensity }),
     });
     mountLore(this, bridge, lines);
+  }
+
+  /**
+   * The tutorial card (FS-PG5A4 §A–§D): due as a world or this scene asks (`tutorialDue`) and the account
+   * still owes it (`useTutorialStore`, read here once per load), queued and raised over every piece when
+   * the screen is free, marked seen on its press, timed on this scene's clock; it outlives a world
+   * switch, follows the view, and goes with the game.
+   */
+  private mountTutorialSlot(bridge: UiBridge): void {
+    // the account's seen cards (§D): read once per load, they gate each ask, and the press marks
+    const seen = useTutorialStore.getState();
+    seen.load();
+    const tutorial = new UiTutorialSlot(bridge, (spec) => showTutorialCard(this, spec), {
+      now: () => this.time.now,
+      admit: seen.claim,
+      onPressed: seen.pressed,
+    });
+    this.tutorial = tutorial;
+    const stopScreen = bridge.onScreen({ tutorialDue: (id) => tutorial.due(id) });
+    relayoutOn(this, () => tutorial.relayout());
+    onSceneEnd(this, () => {
+      stopScreen();
+      tutorial.clear();
+      this.tutorial = undefined;
+    });
   }
 
   /**

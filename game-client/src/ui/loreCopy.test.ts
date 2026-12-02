@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { lootRefusalCopy } from "@/scenes/fieldRefusals";
 import { CONTAINER_GUARDED } from "./floor";
+import { ENCOUNTER_REPLY_REASONS, encounterReplyNotice } from "./encounterLines";
 import { burnHeard, loreForEvent, loreForFall, loreForReply, newlyEscaped, turnedOn } from "./loreCopy";
+import { SHRINE_LINES, SealReplies } from "./sealLines";
 
 // the field's refusal words, real unless a test takes them away
 vi.mock("@/scenes/fieldRefusals", async (actual) => {
@@ -95,6 +97,51 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
   it("should say nothing for the empty frame that follows a reply (R18)", () => {
     expect(loreForReply({ success: false, message: "" })).toBeNull();
     expect(loreForReply({ success: true, message: "" })).toBeNull();
+  });
+
+  // FS-310T5 §A R1-R3, R6 (I-310T5-3): the seal's and the cage's replies are the world's, one line each
+  describe("the Spire's objects (FS-310T5 §A)", () => {
+    const sealed = { kind: "chasm", stage: 1, stages: 1, broken: false };
+
+    it("should say a sealed stair by the seal's kind, and a portcullis and a wrong lever, as lore lines, never the server's words", () => {
+      expect(loreForReply({ success: false, message: "the stairs are sealed", reason: "stairs_sealed" }, { seal: sealed })).toEqual({
+        text: "The seal holds. The Chasm bars the way.",
+        tone: "lore",
+      });
+      expect(loreForReply({ success: false, message: "shut", reason: "portcullis_shut" })).toEqual({
+        text: "The portcullis will not lift by hand. A winch, somewhere.",
+        tone: "lore",
+      });
+      expect(loreForReply({ success: false, message: "out of turn", reason: "lever_wrong" })?.text).toBe("Wrong. The levers spring back.");
+    });
+
+    it("should turn the shrine's line through the run's seal replies", () => {
+      const sealReplies = new SealReplies();
+      const shrine = { success: true, message: "", reason: "shrine" };
+      const said = [0, 1].map(() => loreForReply(shrine, { sealReplies }));
+      expect(said).toEqual([
+        { text: SHRINE_LINES[0], tone: "lore" },
+        { text: SHRINE_LINES[1], tone: "lore" },
+      ]);
+    });
+
+    it.each(ENCOUNTER_REPLY_REASONS)("should say the cage's %s in the client's words, a lore line (R2)", (reason) => {
+      const reply = { success: false, message: "server words", reason };
+      expect(loreForReply(reply)).toEqual({ text: encounterReplyNotice(reply)?.text, tone: "lore" });
+    });
+
+    it.each(["lever_down", "door_open", "altar_prayed", "altar_burned"])("should say nothing for %s, whatever the server wrote (R3)", (reason) => {
+      expect(loreForReply({ success: false, message: "server words", reason }, { seal: sealed })).toBeNull();
+    });
+
+    // FS-310T5 §A R6, charter default A5 (I-310T5-4): the locked door and the out-of-reach press in
+    // the barrow's words; the server's text never reaches the screen
+    it.each([
+      ["door_locked", "escape door is locked", "The door will not give. Its lock holds fast."],
+      ["too_far", "too far away to interact", "Out of reach. Come closer."],
+    ])("should say %s in the client's words, a lore line, never the server's (R6)", (reason, message, text) => {
+      expect(loreForReply({ success: false, message, reason })).toEqual({ text, tone: "lore" });
+    });
   });
 });
 

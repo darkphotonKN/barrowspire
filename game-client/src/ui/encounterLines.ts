@@ -1,7 +1,8 @@
 /**
- * What the screen says of a floor's encounters (FS-4EC7Z §G R30, R31, R33): the over-head lines'
- * words, keyed on the server's line keys (§F R26); the encounters' refusals (§F R27) and the events
- * read off the state against the last broadcast as HUD notices in their tones. The words are the
+ * What the screen says of a floor's encounters (FS-4EC7Z §G R30, R31, R33, as changed by FS-310T5 §A
+ * R1, R2, R6): the over-head lines' words, keyed on the server's line keys (§F R26); the encounters'
+ * refusals (§F R27), a lore line on an interact's reply and a HUD notice on a cast's; and the events
+ * read off the state against the last broadcast as lore lines in their tones. The words are the
  * client's. Pure, so the copy is tested and tuned without a canvas; the run scene shows what these
  * return. A first broadcast, and the first of each new floor, is the baseline and says nothing, as
  * `SealWatch` does.
@@ -9,6 +10,7 @@
 
 import type { EncounterNPCState } from "@/types/gameState";
 import type { InteractReply } from "./floor";
+import type { LoreLine } from "./loreLine";
 import type { SealNotice } from "./sealLines";
 
 /** Each over-head line, by its key (§G R30; `cutthroat_lore`, amended 2026-11-25). */
@@ -30,9 +32,10 @@ export function encounterLineText(key: string): string | null {
 }
 
 /**
- * The encounters' refusal reasons (§F R27), each the HUD notice's, never a lore line; the contract's
- * top floor and no-room refusals are Take a Contract's (FS-X2CMM §J R57), and an already open cage
- * Pick the Lock's (R55), on the cast's reply.
+ * The encounters' refusal reasons (§F R27): on an `interact` reply (the cage's) each is a lore line,
+ * the world's; on a `cast_skill` reply each stays the HUD notice, an ability's (FS-310T5 §A R2, R5).
+ * The contract's top floor and no-room refusals are Take a Contract's (FS-X2CMM §J R57), and an
+ * already open cage Pick the Lock's (R55), on the cast's reply.
  */
 export const ENCOUNTER_REPLY_REASONS = [
   "cage_locked",
@@ -60,11 +63,22 @@ const REPLY_LINES: Readonly<Record<(typeof ENCOUNTER_REPLY_REASONS)[number], str
   contract_no_room: "No mark can be set on this floor.",
 };
 
-/** The HUD notice an encounter refusal raises, or `null` for any other reply. */
-export function encounterReplyNotice(reply: InteractReply): SealNotice | null {
+/** An encounter refusal's words, or `null` for any other reply. */
+function refusalWords(reply: InteractReply): string | null {
   const reason = reply.reason;
-  if (!reason || !Object.hasOwn(REPLY_LINES, reason)) return null;
-  return { text: REPLY_LINES[reason as keyof typeof REPLY_LINES], tone: "refused" };
+  return reason && Object.hasOwn(REPLY_LINES, reason) ? REPLY_LINES[reason as keyof typeof REPLY_LINES] : null;
+}
+
+/** The HUD notice an encounter refusal raises on a `cast_skill` reply, or `null` for any other reply. */
+export function encounterReplyNotice(reply: InteractReply): SealNotice | null {
+  const text = refusalWords(reply);
+  return text ? { text, tone: "refused" } : null;
+}
+
+/** The lore line an encounter refusal raises on an `interact` reply, in the same words, or `null` for any other reply (FS-310T5 §A R2). */
+export function encounterReplyLine(reply: InteractReply): LoreLine | null {
+  const text = refusalWords(reply);
+  return text ? { text, tone: "lore" } : null;
 }
 
 /** A broadcast as the watch reads it. */
@@ -105,7 +119,7 @@ export class EncounterWatch {
   private pilgrims: Pilgrims = { fates: new Map(), thanked: false, lost: false };
 
   /** This broadcast's lines, in order. */
-  see(state: Seen): SealNotice[] {
+  see(state: Seen): LoreLine[] {
     const before = this.last;
     const keyCarried = state.cage_key_carried === true;
     this.last = { floor: state.floor, keyCarried };
@@ -114,9 +128,10 @@ export class EncounterWatch {
     const lostNow = this.followPilgrims(state.encounter_npcs ?? []);
     if (first) return [];
 
-    const lines: SealNotice[] = [];
-    if (!before.keyCarried && keyCarried) lines.push({ text: "The cage key.", tone: "waiting" });
-    if (lostNow) lines.push({ text: "The pilgrims are lost.", tone: "refused" });
+    // the key taken in hope, the loss in dread (FS-310T5 §A R4, R6)
+    const lines: LoreLine[] = [];
+    if (!before.keyCarried && keyCarried) lines.push({ text: "The cage key, cold and heavy. Someone waits behind those bars.", tone: "hope" });
+    if (lostNow) lines.push({ text: "The pilgrims are lost.", tone: "dread" });
     return lines;
   }
 

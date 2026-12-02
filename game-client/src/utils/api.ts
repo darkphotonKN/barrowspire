@@ -192,6 +192,21 @@ class ApiClient {
     );
   }
 
+  // The tutorial card ids the signed-in member has seen, in any order (FS-PG5A4 R21). Never null.
+  async listSeenTutorialCards(): Promise<string[]> {
+    return (await authed(() => client.GET("/api/member/tutorials", {}))).seen ?? [];
+  }
+
+  // Marks one tutorial card seen for the signed-in member (FS-PG5A4 R22). 204 with no body, also
+  // when it was seen already (R26).
+  async markTutorialCardSeen(cardId: string): Promise<void> {
+    await authed(() =>
+      client.POST("/api/member/tutorials/{cardId}/seen", {
+        params: { path: { cardId } },
+      }),
+    );
+  }
+
   // Leaderboard is off for now (the stats service still records finished games).
   // // Get leaderboard
   // async getLeaderboard(limit: number = 50, offset: number = 0) {

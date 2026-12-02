@@ -36,6 +36,18 @@ const ResourceBarsPanel = dynamic(() => import("./ResourceBarsPanel"), {
   loading: () => <p className="text-sm text-text-muted">Loading resource bars...</p>,
 });
 
+// The tutorial cards, the one piece drawn from its catalogue, on a canvas of their own (FS-PG5A4 R9).
+const TutorialCardsPanel = dynamic(() => import("./TutorialCardsPanel"), {
+  ssr: false,
+  loading: () => <p className="text-sm text-text-muted">Loading tutorial cards...</p>,
+});
+
+// The run's map marks, every glyph named, drawn by the minimap's own glyph drawing (FS-310T5 R27).
+const MapMarksPanel = dynamic(() => import("./MapMarksPanel"), {
+  ssr: false,
+  loading: () => <p className="text-sm text-text-muted">Loading map marks...</p>,
+});
+
 // One section per tracked family. Keyed by Family, so a family listed in families.ts with no
 // section here fails the typecheck.
 const SECTIONS: Record<Family, { title: string; Body: ComponentType }> = {
@@ -45,6 +57,8 @@ const SECTIONS: Record<Family, { title: string; Body: ComponentType }> = {
   "page-roundels": { title: "Page roundels", Body: PageRoundelsPanel },
   "open-tome": { title: "Open tome", Body: OpenTomePanel },
   "resource-bars": { title: "Resource bars", Body: ResourceBarsPanel },
+  "tutorial-cards": { title: "Tutorial cards", Body: TutorialCardsPanel },
+  "map-marks": { title: "Map marks", Body: MapMarksPanel },
 };
 
 export default function Gallery() {

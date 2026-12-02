@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"math"
 
-	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
@@ -129,7 +128,7 @@ func (s *Session) stepThroughWayOut(playerID uuid.UUID, target *ecs.Entity, from
 
 	if !s.calcWithinDistance(reach.X, reach.Y, at.X, at.Y) {
 		slog.Debug("Way out out of range for interaction", "targetID", target.ID, "playerID", playerID)
-		s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+		s.refuseTooFar(playerID)
 		return ErrOutOfRange
 	}
 

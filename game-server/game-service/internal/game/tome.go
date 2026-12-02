@@ -347,7 +347,7 @@ func (s *Session) inReachOf(playerID uuid.UUID, body *components.TransformCompon
 	}
 	at := tc.(*components.TransformComponent)
 	if !s.calcWithinDistance(body.X, body.Y, at.X, at.Y) {
-		s.sendErrorToPlayer(playerID, string(commonconstants.ActionInteract), "too far away to interact")
+		s.refuseTooFar(playerID)
 		return ErrOutOfRange
 	}
 	return nil

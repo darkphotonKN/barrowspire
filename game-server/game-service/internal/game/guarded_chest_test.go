@@ -216,7 +216,7 @@ func TestGuardedChest_TheNextReachAfterTheLastGuardFallsOpensIt(t *testing.T) {
 		at.X += constants.DefaultInteractableRange * 2
 
 		require.ErrorIs(t, s.handleInteract(player, chest.ID), ErrOutOfRange)
-		assert.Empty(t, refusalsTo(sent, player))
+		assert.Equal(t, []string{RefusalTooFar}, refusalsTo(sent, player), "too far, never guarded (FS-310T5 §F R28)")
 		assert.Nil(t, timedOpenOf(delverEntity(t, s, player)), "out of reach starts no timed open")
 	})
 }

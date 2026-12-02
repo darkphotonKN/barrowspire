@@ -31,6 +31,7 @@ import type { CarriedState } from "./EquipmentHud";
 import type { CharacterSource } from "./characterSheet";
 import type { SeenState } from "./partyFramesLayout";
 import type { RecordView } from "./settlement";
+import type { TutorialCardId } from "./tutorialCards";
 import type { HudMessage } from "./uiSceneHud";
 import type { LoreMessage } from "./uiSceneLore";
 import type { WaresMessage } from "./wares";
@@ -132,6 +133,11 @@ export interface WorldBlockers {
    * turn it away (FS-KBA4Q R18).
    */
   readonly chat?: boolean;
+  /**
+   * The world holds tutorial cards back now (FS-PG5A4 R19): its arrival card is playing. A due card waits
+   * while this is true, and opens on the first frame it is not.
+   */
+  readonly tutorial?: boolean;
 }
 
 /**
@@ -341,27 +347,43 @@ export interface UiState {
    * menu slot for its input reads this too ({@link screenOwned}).
    */
   readonly destroyConfirm?: boolean;
+  /**
+   * A tutorial card stands (FS-PG5A4 R10): it owns the screen as the destroy confirm does, and every world
+   * guard that reads the menu slot for its input reads this too ({@link screenOwned}).
+   */
+  readonly tutorial?: boolean;
 }
 
 /**
- * Whether the UI scene owns the screen's input now (FS-DQ0VV R18): its menu slot filled, or the destroy
- * confirm open. Nothing that is open is closed by the confirm; the worlds' keys, presses and holds wait.
+ * Whether a popup over the menu slot holds the screen now: the destroy confirm open (FS-DQ0VV R18) or a
+ * tutorial card standing (FS-PG5A4 R10). Under one, every press and key is refused, the menu's too.
+ */
+export function popupHolds(ui: UiState): boolean {
+  return !!ui.destroyConfirm || !!ui.tutorial;
+}
+
+/**
+ * Whether the UI scene owns the screen's input now (FS-DQ0VV R18, FS-PG5A4 R10): its menu slot filled, the
+ * destroy confirm open or a tutorial card standing. Nothing that is open is closed by them; the worlds'
+ * keys, presses and holds wait, and nothing is paused.
  */
 export function screenOwned(ui: UiState): boolean {
-  return ui.menuOpen || !!ui.destroyConfirm;
+  return ui.menuOpen || popupHolds(ui);
 }
 
 /**
- * Whether the destroy confirm opened between two of the UI's states (FS-DQ0VV R19): an aim or a reveal
- * hold in progress is let go, as the menu's opening lets it go.
+ * Whether a popup came to hold the screen between two of the UI's states: the destroy confirm opened
+ * (FS-DQ0VV R19) or a tutorial card (FS-PG5A4 R12). An aim or a reveal hold in progress is let go, as the
+ * menu's opening lets it go, and does not resume as it closes.
  */
 export function confirmOpened(ui: UiState, was: UiState): boolean {
-  return !!ui.destroyConfirm && !was.destroyConfirm;
+  return popupHolds(ui) && !popupHolds(was);
 }
 
 /**
  * World → UI: the gear overlay's data (§ Change: Phase 3, R52): what a state tick hands it (what the
- * player carries and wears, in a field and the run; the player's own state, for the stats panel), the
+ * player carries and wears, in a field and the run, and in the run the party's carried keys, FS-310T5 §B
+ * R9; the player's own state, for the stats panel), the
  * level, an item the world sent a loot for, the town's stash chest opened, the town's Smith's forge
  * opened from his card (FS-3R0CV R1), the town's letter panel taking the screen.
  */
@@ -404,6 +426,7 @@ const uiKey = (ui: UiState) =>
     !!ui.tree,
     !!ui.book,
     !!ui.destroyConfirm,
+    !!ui.tutorial,
   ].join("|");
 
 /**
@@ -427,6 +450,8 @@ export interface UiScreen {
   lore?(message: LoreMessage): void;
   /** The run's wares panel shown, a purchase answered, or the panel down (FS-9JV5K §F R22, R23). */
   wares?(message: WaresMessage): void;
+  /** A tutorial card is due (FS-PG5A4 R18): the UI scene queues it, never stacked. */
+  tutorialDue?(id: TutorialCardId): void;
 }
 
 /** The UI scene's interface sounds as the bridge reaches them: the game's one `UiSounds` is one (R22). */
@@ -551,6 +576,12 @@ export interface UiBridge extends UiActWrapper {
    * state; the UI scene draws it and asks back (`buy`, `close: wares`).
    */
   wares(message: WaresMessage): void;
+  /**
+   * A tutorial card is due (FS-PG5A4 R16, R18): the UI scene queues it, first come first shown, and raises
+   * it when the screen is free (R19), if the account still owes it (its seen set, §D). The trigger is the
+   * caller's, which asks again while it holds (R17).
+   */
+  tutorialDue(id: TutorialCardId): void;
 }
 
 /**
@@ -578,6 +609,7 @@ export type WorldUi = Pick<
   | "confirmBurn"
   | "lore"
   | "wares"
+  | "tutorialDue"
 > & {
   /** An interface effect a world's input plays (FS-WDM0X S7); its gameplay effects are its own player's. */
   play(effect: UiEffect): void;
@@ -604,6 +636,7 @@ export const NO_UI: WorldUi = {
   confirmBurn: () => {},
   lore: () => {},
   wares: () => {},
+  tutorialDue: () => {},
 };
 
 /** Told each world report, and none (null) as the world reported leaves. */
@@ -747,6 +780,10 @@ export class GameUiBridge implements UiBridge {
 
   wares(message: WaresMessage): void {
     for (const screen of [...this.screens]) screen.wares?.(message);
+  }
+
+  tutorialDue(id: TutorialCardId): void {
+    for (const screen of [...this.screens]) screen.tutorialDue?.(id);
   }
 
   onScreen(screen: UiScreen): () => void {

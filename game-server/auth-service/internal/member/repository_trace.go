@@ -79,6 +79,20 @@ func (_d RepositoryWithTracing) GetStripeCustomerID(ctx context.Context, memberI
 	return _d.Repository.GetStripeCustomerID(ctx, memberID)
 }
 
+// MarkTutorialCardSeen implements Repository
+func (_d RepositoryWithTracing) MarkTutorialCardSeen(ctx context.Context, memberID uuid.UUID, cardID string) (err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "member.Repository.MarkTutorialCardSeen")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.MarkTutorialCardSeen(ctx, memberID, cardID)
+}
+
+// SeenTutorialCards implements Repository
+func (_d RepositoryWithTracing) SeenTutorialCards(ctx context.Context, memberID uuid.UUID) (sa1 []string, err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "member.Repository.SeenTutorialCards")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.SeenTutorialCards(ctx, memberID)
+}
+
 // SetStripeCustomerID implements Repository
 func (_d RepositoryWithTracing) SetStripeCustomerID(ctx context.Context, memberID uuid.UUID, customerID string) (err error) {
 	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "member.Repository.SetStripeCustomerID")

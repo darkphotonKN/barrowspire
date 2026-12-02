@@ -7,7 +7,6 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/api-gateway/internal/contract"
 	gwauth "github.com/darkphotonKN/barrowspire-server/api-gateway/internal/gateway/auth"
 	"github.com/darkphotonKN/barrowspire-server/api-gateway/internal/testsupport"
-	commonauth "github.com/darkphotonKN/barrowspire-server/common/auth"
 	"github.com/darkphotonKN/barrowspire-server/common/errcode"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -35,14 +34,7 @@ func TestSignup_DomainRefusal_PassesThroughAs400(t *testing.T) {
 // newSignedInRouter mounts the member surface with a caller already embedded,
 // so a protected operation reaches its handler.
 func newSignedInRouter(client gwauth.AuthClient) *gin.Engine {
-	r := gin.New()
-	embed := func(c *gin.Context) {
-		c.Request = c.Request.WithContext(commonauth.EmbedIdentity(c.Request.Context(),
-			commonauth.Identity{MemberID: uuid.New(), Role: commonauth.RolePlayer}))
-	}
-	gwauth.RegisterOperations(contract.New(r), gwauth.NewHandler(client),
-		contract.Protected(embed), contract.SeamError, contract.Secured)
-	return r
+	return newRouterSignedInAs(client, uuid.New())
 }
 
 // FS-V6SFK §API surface: update-password carries the same three password

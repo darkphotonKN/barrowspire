@@ -28,6 +28,7 @@ import { BRONZE } from "./knockout";
 import { ActionType } from "@/assets/types/client";
 import { EquipmentHud } from "./EquipmentHud";
 import { BAG_CAPACITY } from "./bag";
+import { carriedKeys, type KeyCell } from "./keyCells";
 import { STASH_CAPACITY } from "./stash";
 import { ANVIL_EMPTY_LINE, ENCHANT_LABEL, FORGE_COLD_LINE, FORGE_HINT, FORGE_TITLE } from "./forge";
 import { buildItemTip } from "./itemTip";
@@ -4767,5 +4768,78 @@ describe("GearOverlay drag to and from the stash (FS-HRH2J § Change: Double-cli
     expect(s.lit()).toEqual([s.rectOf(s.g().slots.ring_1), s.rectOf(s.g().slots.ring_2)]);
     s.release(...s.centre(where), []);
     expect(s.onMove).not.toHaveBeenCalled();
+  });
+});
+
+describe("GearOverlay key cells (FS-310T5 §B R9–R15)", () => {
+  const stair = carriedKeys({ seal: { key_carried: true } });
+  const three = carriedKeys({ seal: { key_carried: true }, reliquary_key_carried: true, cage_key_carried: true });
+  const bagOf = (n: number) => Array.from({ length: n }, (_, i) => item(`i${i}`, { weapon_type: "sword" }));
+
+  /** The overlay open on `bag` with `keys` carried; cells laid out as the overlay lays them, items + keys. */
+  function keyed(bag: ItemState[], keys: readonly KeyCell[]) {
+    const s = overlayOnStage(bag, worn({ head: helm }));
+    s.overlay.updateKeys(keys);
+    const onDestroyAsk = vi.fn();
+    const onLink = vi.fn();
+    Object.assign(s.overlay, { onDestroyAsk, onLink });
+    const g = () => gearPanelLayout(overlayLayout(1080, 720).right, bag.length + keys.length);
+    const centre = (r: { x: number; y: number; w: number; h: number }) => [r.x + r.w / 2, r.y + r.h / 2] as const;
+    const keyCell = (i: number) => centre(g().cells[bag.length + i].rect);
+    const textOf = (words: string) => s.texts.filter((t) => !t.destroyed && t.content === words).at(-1);
+    return { ...s, onDestroyAsk, onLink, g, keyCell, trash: () => centre(g().trash), textOf };
+  }
+
+  it("should draw each key in its own icon after the items, and count it toward the 30 (R9, R10, R11)", () => {
+    const { shown, fills } = keyed(bagOf(BAG_CAPACITY - 3), three);
+    expect(shown()).toContain("30 / 30");
+    for (const c of [palette.keyIcon.stairIron, palette.keyIcon.reliquaryBrass, palette.keyIcon.cageIron]) expect(fills).toContain(c);
+  });
+
+  it("should read 30 items and a key as 31 / 30 in the over-capacity tone, the key's well grown and tinted (R12)", () => {
+    const { textOf, g, fills, wheel } = keyed(bagOf(BAG_CAPACITY), stair);
+    expect(textOf("31 / 30")?.color).toBe(toCss(palette.damageBright));
+    expect(g().rows).toBe(BAG_CAPACITY / 6 + 1);
+    // the grown row scrolled into view: the key in its tinted well
+    fills.clear();
+    const grid = g().grid;
+    for (let i = 0; i < 10; i++) wheel(grid.x + 5, grid.y + 5, 1);
+    expect(fills).toContain(palette.damage);
+    expect(fills).toContain(palette.keyIcon.stairIron);
+  });
+
+  it("should take nothing on a key cell: no right-click, E, link or drag to the trash (R13)", () => {
+    const k = keyed([sword], stair);
+    k.move(...k.keyCell(0));
+    k.press(...k.keyCell(0), 2);
+    k.overlay.handleEquipKey();
+    k.pressWith(CTRL_ALT, ...k.keyCell(0));
+    k.press(...k.keyCell(0), 0);
+    k.move(...k.trash());
+    k.release(...k.trash());
+    expect(k.onEquip).not.toHaveBeenCalled();
+    expect(k.onLink).not.toHaveBeenCalled();
+    expect(k.onDestroyAsk).not.toHaveBeenCalled();
+    expect(k.shown()).toContain("2 / 30");
+  });
+
+  it("should show R14's three lines on hover, the name in vellum and the stays line muted (R14)", () => {
+    const { move, keyCell, shown, textOf } = keyed([sword], stair);
+    move(...keyCell(0));
+    const [key] = stair;
+    expect(shown()).toEqual(expect.arrayContaining([key.name, key.opens, key.stays]));
+    expect(textOf(key.name)?.color).toBe(toCss(palette.hudText));
+    expect(textOf(key.stays)?.color).toBe(toCss(palette.hudLabel));
+  });
+
+  it("should take the cell and its tip away on the state its flag clears, and bring it back with the flag (R15)", () => {
+    const { overlay, move, keyCell, shown } = keyed([sword], stair);
+    move(...keyCell(0));
+    overlay.updateKeys([]);
+    expect(shown()).not.toContain("Stair Key");
+    expect(shown()).toContain("1 / 30");
+
+    overlay.updateKeys(stair);
+    expect(shown()).toContain("2 / 30");
   });
 });

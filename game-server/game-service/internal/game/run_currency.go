@@ -121,7 +121,7 @@ func (s *Session) takeCurrency(playerID, containerID uuid.UUID, part types.Curre
 	}
 	from, to := at.(*components.TransformComponent), where.(*components.TransformComponent)
 	if !s.calcWithinDistance(from.X, from.Y, to.X, to.Y) {
-		s.sendErrorToPlayer(playerID, string(constants.ActionInteract), "too far away to interact")
+		s.refuseTooFar(playerID)
 		return fmt.Errorf("take currency from %s: %w", containerID, ErrOutOfRange)
 	}
 
