@@ -470,6 +470,21 @@ func (m *Message) ParsePayload() (interface{}, error) {
 
 		return parsedPayload, nil
 
+	case constants.ActionDestroyItem:
+		// FS-DQ0VV §E R32: the bag item to destroy
+		itemEntityID, err := m.requireString("item_entity_id")
+		if err != nil {
+			return nil, fmt.Errorf("parsing destroy_item payload: %w", err)
+		}
+
+		parsedPayload := PlayerDestroyItemPayload{
+			ItemEntityID: itemEntityID,
+		}
+
+		slog.Debug("payload of action destroy_item", "payload", parsedPayload)
+
+		return parsedPayload, nil
+
 	case constants.ActionBuy:
 		// FS-9JV5K §B R5: the merchant and the ware
 		merchantID, err := m.requireString("merchant_id")
@@ -555,6 +570,11 @@ type PlayerBuyPayload struct {
 
 // PlayerUseItemPayload names the bag item to use. FS-9JV5K §D R17.
 type PlayerUseItemPayload struct {
+	ItemEntityID string `json:"item_entity_id"`
+}
+
+// PlayerDestroyItemPayload names the bag item to destroy. FS-DQ0VV §E R32.
+type PlayerDestroyItemPayload struct {
 	ItemEntityID string `json:"item_entity_id"`
 }
 

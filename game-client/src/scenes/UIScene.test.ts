@@ -135,7 +135,13 @@ const gearMounts = vi.hoisted(
   () =>
     [] as {
       world: string;
-      wiring: { wrapper: { act(run: () => void): void }; take(item: unknown): void; link(item: unknown): void; tipsAvoid(): unknown };
+      wiring: {
+        wrapper: { act(run: () => void): void };
+        take(item: unknown): void;
+        link(item: unknown): void;
+        tipsAvoid(): unknown;
+        askDestroy(item: unknown): void;
+      };
       inventory: boolean;
       character: boolean;
       released: boolean;
@@ -165,12 +171,20 @@ vi.mock("@/ui/gearPieces", () => ({
       taken: () => {},
       roomForOne: () => true,
       release: () => void (made.released = true),
+      destroy: (item: { entity_id: string }) => void made.log.push(`destroy ${item.entity_id}`),
     };
-    if (world === "hub") return { gear };
+    // the overlay as the destroy confirm holds it (FS-DQ0VV R20)
+    const overlay = {
+      setInert: (on: boolean) => void made.log.push(`inert ${on}`),
+      markDestroying: (id: string) => void made.log.push(`mark ${id}`),
+      clearDestroying: (id?: string) => void made.log.push(`clear ${id}`),
+    };
+    if (world === "hub") return { gear, overlay };
     const box = { open: undefined as string | undefined, destroyed: false, ground: {}, log: [] as string[] };
     made.container = box;
     return {
       gear,
+      overlay,
       container: {
         get isOpen() {
           return box.open !== undefined;
@@ -190,6 +204,16 @@ vi.mock("@/ui/gearPieces", () => ({
         destroy: () => void (box.destroyed = true),
       },
     };
+  },
+}));
+
+// The destroy confirm's drawing is DestroyConfirm.test's: here a recording stand-in, its answers kept (FS-DQ0VV R16).
+const confirmsShown = vi.hoisted(() => [] as { spec: { destroy(): void; keep(): void }; down: boolean }[]);
+vi.mock("@/ui/DestroyConfirm", () => ({
+  showDestroyConfirm: (_scene: unknown, spec: (typeof confirmsShown)[number]["spec"]) => {
+    const drawn = { spec, down: false };
+    confirmsShown.push(drawn);
+    return { relayout: () => {}, destroy: () => void (drawn.down = true) };
   },
 }));
 
@@ -1092,6 +1116,70 @@ describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R
     const { asked } = created("run");
     gearMounts[0].wiring.take({ entity_id: "ring-1" });
     expect(asked).toEqual(["take"]);
+  });
+
+  // FS-DQ0VV §C R17, R18 (I-DQ0VV-4): the destroy confirm owns the screen's keys; Esc is its Keep
+  describe("the destroy confirm on the UI scene (FS-DQ0VV R17, R18, R22)", () => {
+    const ESC = 27;
+    const ENTER = 13;
+    const ONE = 49;
+    const sword = { entity_id: "sword-1", name: "Sword", quantity: 1 };
+
+    /** `world` with its inventory open and the sword dropped on the trash. */
+    function asking(world: "hub" | "field" | "run") {
+      const t = created(world);
+      if (world === "hub") t.poll(I);
+      else t.keyboard.emit("keydown-I");
+      expect(gearMounts[0].inventory).toBe(true);
+      gearMounts[0].wiring.askDestroy(sword);
+      expect(t.bridge.ui.destroyConfirm).toBe(true);
+      return t;
+    }
+
+    it("should close it as Keep on one Esc, before the gear and the menu, and read Enter and 1–3 as nothing", () => {
+      const t = asking("run");
+      const asked = t.asked.length;
+      t.poll(ENTER);
+      t.poll(ONE);
+      expect(t.bridge.ui.destroyConfirm).toBe(true);
+      expect(t.asked).toHaveLength(asked);
+      t.poll(ESC);
+      expect(t.bridge.ui).toMatchObject({ destroyConfirm: false, menuOpen: false, inventory: true });
+      expect(gearMounts[0].log).toEqual(["mark sword-1", "inert true", "inert false", "clear sword-1"]);
+      // the next Esc is the gear's step again
+      t.poll(ESC);
+      expect(gearMounts[0].inventory).toBe(false);
+    });
+
+    it("should hand Destroy to the gear's destroy, the gear's own seam (I-DQ0VV-5, I-DQ0VV-6)", () => {
+      const t = asking("field");
+      const drawn = confirmsShown.at(-1)!;
+      drawn.spec.destroy();
+      expect(drawn.down).toBe(true);
+      expect(gearMounts[0].log).toContain("destroy sword-1");
+      expect(t.bridge.ui.destroyConfirm).toBe(false);
+    });
+
+    it.each(["hub", "field", "run"] as const)("should leave every gear, panel and window key to nothing in the %s while it is open", (world) => {
+      const t = asking(world);
+      for (const key of ["I", "B", "C", "Q", "E", "F", "H", "P", "K", "T", "M"]) t.keyboard.emit(`keydown-${key}`);
+      for (const code of [I, C, 66, 69]) t.poll(code);
+      expect(gearMounts[0]).toMatchObject({ inventory: true, character: false });
+      expect(gearMounts[0].log).not.toContain("E");
+      expect(gearMounts[0].container?.log ?? []).toEqual([]);
+      expect(treeMounts.at(-1)?.open ?? false).toBe(false);
+      expect(bookMounts.at(-1)?.open ?? false).toBe(false);
+      expect(t.bridge.ui).toMatchObject({ destroyConfirm: true, menuOpen: false });
+      expect(!!t.bridge.ui.tree || !!t.bridge.ui.book).toBe(false);
+    });
+
+    it("should close it silently as its world leaves, nothing handed on", () => {
+      const t = asking("run");
+      t.bridge.left("run");
+      expect(t.bridge.ui.destroyConfirm).toBe(false);
+      expect(confirmsShown.at(-1)!.down).toBe(true);
+      expect(gearMounts[0].log).not.toContain("destroy sword-1");
+    });
   });
 });
 

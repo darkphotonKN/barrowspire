@@ -530,3 +530,5 @@ is a bug to fix by raising the constant, not by loosening the rule.
 - Moving or re-layering the chat window so its lines show beside an open left panel.
 - Any database, api-gateway, items-service or proto change.
 - Mute and report (FS-4HEG7): a reported line's evidence carrying its links is that FS's to say.
+
+## Change: Destroy a bag item → FS-DQ0VV

@@ -114,6 +114,7 @@ func (s *Session) endVisitLocked(memberID uuid.UUID) (FieldVisit, bool) {
 			visit.Experience = int64(stats.Experience)
 		}
 		visit.Equipment, visit.Satchel = s.gearOf(entity)
+		visit.ConsumedItemIDs = consumedItemIDsOf(entity)
 		for _, itemID := range heldItems(entity) {
 			s.EntityManager.RemoveEntity(itemID)
 		}

@@ -152,6 +152,10 @@ type FieldVisit struct {
 	// with none (FS-X2F2H §Requirements 38, 41).
 	Equipment types.ExtractedEquipment
 	Satchel   []*types.ExtractedItem
+	// ConsumedItemIDs are the checked-out items destroyed on this visit, for
+	// items-service to delete under the visit's fence rather than release.
+	// Nothing is drunk in a field. FS-DQ0VV §F R36 (owner override 2026-12-02).
+	ConsumedItemIDs []uuid.UUID
 }
 
 /**

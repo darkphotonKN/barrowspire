@@ -4,14 +4,15 @@ import { describe, expect, it, vi } from "vitest";
 // own reads going from the pieces (R51; ADR-0085 D3). The pieces themselves are their own tests': here
 // recording stand-ins for what is built, with what.
 const built = vi.hoisted(() => ({
-  overlays: [] as { onLink?: (item: unknown) => void; tipsAvoid?: () => unknown }[],
-  hub: [] as { refreshes: number; released: number; port?: { gearChanged?(): void } }[],
+  overlays: [] as { onLink?: (item: unknown) => void; tipsAvoid?: () => unknown; onDestroyAsk?: (item: unknown) => void }[],
+  hub: [] as { refreshes: number; released: number; port?: { gearChanged?(): void; loaded?(bag: unknown[]): void } }[],
   hud: [] as {
     port: {
       send(action: string, payload: { item_entity_id: string }): void;
       notice(t: string): void;
       gearChanged?(): void;
       drink?(item: string): void;
+      destroy?(item: string): void;
     };
     room: boolean;
   }[],
@@ -39,7 +40,7 @@ vi.mock("./HubGear", () => ({
   gearAsCharacter: () => ({}),
   HubGear: class {
     made: (typeof built.hub)[number];
-    constructor(_overlay: unknown, _source: unknown, port: { gearChanged?(): void }) {
+    constructor(_overlay: unknown, _source: unknown, port: { gearChanged?(): void; loaded?(bag: unknown[]): void }) {
       this.made = { refreshes: 0, released: 0, port };
       built.hub.push(this.made);
     }
@@ -84,10 +85,13 @@ const wiring = () => ({
   take: vi.fn(),
   takeCurrency: vi.fn(),
   drink: vi.fn(),
+  destroy: vi.fn(),
   level: () => 7,
   sounds: { play: vi.fn() },
   link: vi.fn(),
   tipsAvoid: vi.fn(() => ({ x: 109, y: 665, width: 232, height: 30 })),
+  askDestroy: vi.fn(),
+  bagLoaded: vi.fn(),
 });
 const art = () => ({}) as never;
 const goldTake = () => useMailboxStore.setState({ goldTaken: useMailboxStore.getState().goldTaken + 1 });
@@ -144,6 +148,14 @@ describe("a field's and the run's gear and container view on the UI scene (FS-TQ
     mountGearPieces({} as never, art, "run", w);
     built.hud.at(-1)!.port.drink?.("antidote-1");
     expect(w.drink.mock.calls).toEqual([["antidote-1"]]);
+  });
+
+  // FS-DQ0VV §E R31 (I-DQ0VV-6), and the owner's override of R36: the run and a field both answer a destroy
+  it.each(["field", "run"] as const)("should hand the %s gear a destroy that asks its world for the destroy_item", (world) => {
+    const w = wiring();
+    mountGearPieces({} as never, art, world, w);
+    built.hud.at(-1)!.port.destroy?.("sword-1");
+    expect(w.destroy.mock.calls).toEqual([["sword-1"]]);
   });
 
   it("should hand a field's gear no drink, where nothing answers one: an antidote there is worn", () => {
@@ -236,6 +248,32 @@ describe("the gear overlay's link press on the UI scene (FS-KBA4Q R2)", () => {
     const item = { entity_id: "e-1", name: "Rusty Blade" };
     built.overlays.at(-1)!.onLink!(item);
     expect(w.link).toHaveBeenCalledWith(item);
+    pieces.gear.release();
+  });
+});
+
+// FS-DQ0VV §C (I-DQ0VV-4): an item dropped on the trash is the UI scene's destroy confirm's to ask about,
+// over the overlay it was dropped from, in the town, a field and the run
+describe("the gear overlay's trash on the UI scene (FS-DQ0VV R10, R20)", () => {
+  it.each(["hub", "field", "run"] as const)("should hand the %s's overlay the wiring's ask, and the overlay to the slot", (world) => {
+    const w = wiring();
+    const pieces = mountGearPieces({} as never, art, world, w);
+    const item = { entity_id: "e-1", name: "Rusty Blade" };
+    built.overlays.at(-1)!.onDestroyAsk!(item);
+    expect(w.askDestroy).toHaveBeenCalledWith(item);
+    expect(pieces.overlay).toBe(built.overlays.at(-1));
+    pieces.gear.release();
+  });
+});
+
+// FS-DQ0VV §D (I-DQ0VV-5): a town REST load's bag goes to the wiring, which the destroy confirm checks its item against
+describe("the town's REST loads on the UI scene (FS-DQ0VV Edge States)", () => {
+  it("should hand the hub gear's loaded bag to the wiring", () => {
+    const w = wiring();
+    const pieces = mountGearPieces({} as never, art, "hub", w);
+    const bag = [{ entity_id: "e-1" }];
+    built.hub.at(-1)!.port!.loaded!(bag);
+    expect(w.bagLoaded).toHaveBeenCalledWith(bag);
     pieces.gear.release();
   });
 });

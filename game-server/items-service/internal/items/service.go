@@ -140,6 +140,7 @@ type Repository interface {
 	CountUnwornInBagTx(ctx context.Context, tx *sqlx.Tx, member, character uuid.UUID) (int, error)
 	MoveItemInstanceTx(ctx context.Context, tx *sqlx.Tx, owner, character, itemID uuid.UUID, location string) (bool, error)
 	HoldInBagTx(ctx context.Context, tx *sqlx.Tx, owner, character, itemID uuid.UUID) error
+	DeleteBagItemTx(ctx context.Context, tx *sqlx.Tx, owner, character, itemID uuid.UUID) (DestroyedItem, error)
 
 	// run gear checkout (FS-18Z5F)
 	LoadoutTx(ctx context.Context, tx *sqlx.Tx, member, character uuid.UUID) (*Loadout, error)
@@ -1696,6 +1697,55 @@ func (s *service) MoveItemInstance(ctx context.Context, caller uuid.UUID, req *M
 		return "", err
 	}
 	return location, nil
+}
+
+// DestroyItemInstance deletes one of the caller's bag items for good (FS-DQ0VV
+// R26), once character-service has confirmed the character is the caller's.
+// Under the caller's account lock, the lock every loadout, move and listing
+// write takes, the first failing check answers: not the caller's, not in the
+// bag or held by another character → ErrNotFound; worn → ITEM_WORN; not
+// AVAILABLE → ITEM_NOT_AVAILABLE. The delete is a hard one and conditional on
+// the same facts, so one that matches nothing (a second destroy) is
+// ErrNotFound. Nothing is published; one log line names what went (R27).
+func (s *service) DestroyItemInstance(ctx context.Context, caller uuid.UUID, req *DestroyItemInstanceRequest) error {
+	if err := s.ensureCharacterOwned(ctx, caller, req.CharacterID); err != nil {
+		return err
+	}
+
+	var destroyed DestroyedItem
+	err := s.withTx(ctx, func(tx *sqlx.Tx) error {
+		if err := s.repo.LockAccountTx(ctx, tx, caller); err != nil {
+			return err
+		}
+
+		placement, err := s.repo.ItemPlacementTx(ctx, tx, caller, req.ItemInstanceID)
+		if err != nil {
+			return err
+		}
+		switch {
+		case placement == nil, placement.Location != LocationBag, placement.heldByAnother(req.CharacterID):
+			return fmt.Errorf("destroy item %s for %s: %w", req.ItemInstanceID, caller, commonconstants.ErrNotFound)
+		case placement.Worn:
+			return errcode.Refuse(errcode.ItemWorn)
+		case placement.Status != itemStatusAvailable:
+			return errcode.Refuse(errcode.ItemNotAvailable)
+		}
+
+		destroyed, err = s.repo.DeleteBagItemTx(ctx, tx, caller, req.CharacterID, req.ItemInstanceID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+
+	slog.Info("item destroyed",
+		"member", caller,
+		"character", req.CharacterID,
+		"item_instance_id", req.ItemInstanceID,
+		"template_id", destroyed.TemplateID,
+		"rarity", destroyed.Rarity,
+	)
+	return nil
 }
 
 // countAtDestination counts what a move's destination cap measures: the

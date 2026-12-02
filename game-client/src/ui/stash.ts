@@ -60,3 +60,17 @@ export function lockedNotice(item: ItemState): string | undefined {
   const locked = statusStanding(item);
   return locked && LOCKED_NOTICE[locked.kind];
 }
+
+/** The words a destroy of an item on the Bazaar, listed or its sale settling, shows; nothing opens (FS-DQ0VV R11, R39). */
+export const LISTED_DESTROY_NOTICE = "A listed item cannot be destroyed.";
+
+/**
+ * Why a bag item dropped on the trash may not be destroyed, by its standing (FS-DQ0VV R11): listed or
+ * settling, the listed line; still in a delve (only the town's items carry it), the delve's line; none
+ * for a free item. The server stays the authority (R26).
+ */
+export function destroyRefusal(item: ItemState): string | undefined {
+  const locked = statusStanding(item);
+  if (!locked) return undefined;
+  return locked.kind === "inRun" ? IN_RUN_NOTICE : LISTED_DESTROY_NOTICE;
+}

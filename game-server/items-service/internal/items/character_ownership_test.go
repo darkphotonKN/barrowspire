@@ -53,6 +53,9 @@ var characterWrites = []struct {
 		_, err := s.MoveItemInstance(context.Background(), caller, &MoveItemInstanceRequest{ItemInstanceID: uuid.New(), Location: LocationBag, CharacterID: character})
 		return err
 	}},
+	{"DestroyItemInstance", func(s *service, caller, character uuid.UUID) error {
+		return s.DestroyItemInstance(context.Background(), caller, &DestroyItemInstanceRequest{ItemInstanceID: uuid.New(), CharacterID: character})
+	}},
 }
 
 // FS-50MTX R10, R11: a refused write opens no transaction, so no account lock

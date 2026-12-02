@@ -25,6 +25,9 @@
  * too, reads the purse line's gold, and the hub asks again after a Take that carries gold
  * (FS-7TGZ3 R8–9). The character panel opens on its own (`C`); opened with the inventory closed it
  * loads the loadout too, for its "From gear", and reads no purse (FS-HRH2J § Change C8, C10).
+ * A bag item dropped on the trash is pre-checked by its standing; the destroy confirm's Destroy goes
+ * as one `destroyItemInstance` under the same one-at-a-time rule, the item drawn faint and leaving
+ * the bag only on the server's answer (FS-DQ0VV §D R29–R30).
  * Phaser-free: the hub hands it the overlay, the REST calls and its notice.
  */
 
@@ -43,8 +46,10 @@ import { ApiError } from "@/utils/apiError";
 import { BAG_FULL_NOTICE, bagFull } from "./bag";
 import { mayLay } from "./forge";
 import {
+  LISTED_DESTROY_NOTICE,
   NOT_FREE_NOTICE,
   STASH_FULL_NOTICE,
+  destroyRefusal,
   freeToMove,
   lockedNotice,
   stashFull,
@@ -63,6 +68,8 @@ export interface HubGearApi {
   getItemRarities(): Promise<{ result?: ItemRarity[] | null }>;
   updateLoadout(slot: string, itemInstanceId: string | null): Promise<unknown>;
   moveItemInstance(id: string, location: ItemLocation): Promise<unknown>;
+  /** Deletes a bag item for good (FS-DQ0VV R28–R29); 204 with no body. */
+  destroyItemInstance(id: string): Promise<unknown>;
 }
 
 /** The same REST calls as `apiClient` takes them, each naming the character (FS-50MTX R37). */
@@ -82,6 +89,7 @@ export interface CharacterGearApi {
     id: string,
     location: ItemLocation,
   ): Promise<unknown>;
+  destroyItemInstance(characterId: string, id: string): Promise<unknown>;
 }
 
 /**
@@ -106,6 +114,8 @@ export function gearAsCharacter(
       api.updateLoadout(character(), slot, itemInstanceId),
     moveItemInstance: async (id, location) =>
       api.moveItemInstance(character(), id, location),
+    destroyItemInstance: async (id) =>
+      api.destroyItemInstance(character(), id),
   };
 }
 
@@ -127,6 +137,10 @@ export type HubGearPanel = HudPanel & {
   onMove?: (item: ItemState, to: ItemLocation) => void;
   /** Asked before a forge-mode lay on the anvil; false leaves the anvil as it was (FS-3R0CV R12). */
   mayLay?: (item: ItemState) => boolean;
+  /** Asked as a bag item is dropped on the trash; false opens no confirm (FS-DQ0VV R11). */
+  mayDestroy?: (item: ItemState) => boolean;
+  /** Draws a bag item whose destroy is pending as before again (FS-DQ0VV R22, R30). */
+  clearDestroying(id?: string): void;
 };
 
 /**
@@ -136,6 +150,8 @@ export type HubGearPanel = HudPanel & {
 export interface HubGearPort {
   notice(text: string): void;
   gearChanged?(): void;
+  /** The bag a REST load found: an open destroy confirm closes if it no longer holds its item (FS-DQ0VV). */
+  loaded?(bag: ItemState[]): void;
 }
 
 /** Plain words, since the player acts on them (game-client/CONTEXT.md, no lore in errors). */
@@ -223,19 +239,22 @@ export async function loadHubGear(api: HubGearApi): Promise<HubGearState> {
   };
 }
 
+/** A refused change's words by its code; null, and it says nothing. */
+type Refusals = Readonly<Record<string, string | null>>;
+
 /**
  * The words a refused loadout change shows, by its code: the full bag (FS-VPD8Y R29); an item
  * that is not free to wear, listed or lost to a checkout race (FS-18Z5F story 14), or no longer
  * this character's to wear (FS-50MTX R15); else the generic line (R43).
  */
-const LOADOUT_REFUSALS: Readonly<Record<string, string>> = {
+const LOADOUT_REFUSALS: Refusals = {
   BAG_FULL: BAG_FULL_NOTICE,
   ITEM_NOT_AVAILABLE: NOT_FREE_NOTICE,
   NOT_FOUND: NOT_FREE_NOTICE,
 };
 
 /** The words a refused move shows, by its code (FS-VPD8Y R42). */
-const MOVE_REFUSALS: Readonly<Record<string, string>> = {
+const MOVE_REFUSALS: Refusals = {
   BAG_FULL: BAG_FULL_NOTICE,
   STASH_FULL: STASH_FULL_NOTICE,
   ITEM_NOT_AVAILABLE: NOT_FREE_NOTICE,
@@ -243,11 +262,20 @@ const MOVE_REFUSALS: Readonly<Record<string, string>> = {
   NOT_FOUND: NOT_FREE_NOTICE,
 };
 
-/** A refusal's words by its `code`, never its `detail`; any other failure the generic line. */
-function refusalNotice(
-  words: Readonly<Record<string, string>>,
-  err: unknown,
-): string {
+/**
+ * The words a refused destroy shows, by its code (FS-DQ0VV R30): a listing from another tab; none
+ * for an item already gone (a second tab's destroy), which only reloads.
+ */
+const DESTROY_REFUSALS: Refusals = {
+  ITEM_NOT_AVAILABLE: LISTED_DESTROY_NOTICE,
+  NOT_FOUND: null,
+};
+
+/**
+ * A refusal's words by its `code`, never its `detail`, null for one that says nothing; any other
+ * failure the generic line.
+ */
+function refusalNotice(words: Refusals, err: unknown): string | null {
   if (err instanceof ApiError && Object.hasOwn(words, err.code))
     return words[err.code];
   return GEAR_CHANGE_FAILED;
@@ -300,6 +328,13 @@ export class HubGear {
       const verdict = mayLay(item);
       if (!verdict.ok) this.port.notice(verdict.notice);
       return verdict.ok;
+    };
+    // a drop on the trash of a listed, settling or still-delving item is refused in the hub's notice,
+    // and no confirm opens (FS-DQ0VV R11)
+    panel.mayDestroy = (item) => {
+      const refusal = destroyRefusal(item);
+      if (refusal) this.port.notice(refusal);
+      return refusal === undefined;
     };
     panel.onMove = (item, to) => {
       const sent = this.send(
@@ -433,6 +468,32 @@ export class HubGear {
     this.panel.setCharacterLevel(level);
   }
 
+  /**
+   * The destroy confirm's Destroy on a bag item, drawn faint by the confirm (FS-DQ0VV R22, R29–R30):
+   * one REST delete through {@link send}, no `item_swap` (it is not a wear or move). The item leaves
+   * the bag only on `204`, with no reload and no notice; a laid item leaving empties the anvil
+   * (Edge States, FS-3R0CV R19). A refusal draws it as before, says why by its code (none for
+   * `NOT_FOUND`) and loads the truth. Not sent, it is drawn as before at once.
+   */
+  destroy(item: ItemState): void {
+    const id = item.entity_id;
+    const sent = this.send(
+      () => this.api.destroyItemInstance(id),
+      DESTROY_REFUSALS,
+      {
+        quiet: true,
+        answered: (ok) => {
+          if (ok) {
+            this.bag = without(this.bag, item);
+            this.panel.updateInventory(this.bag);
+          }
+          this.panel.clearDestroying(id);
+        },
+      },
+    );
+    if (!sent) this.panel.clearDestroying(id);
+  }
+
   private setStatus(line: string | undefined): void {
     this.status = line;
     this.panel.setStatus(line);
@@ -464,6 +525,7 @@ export class HubGear {
       this.panel.updateInventory(bag);
       this.panel.updateStash(stash);
       this.setStatus(undefined);
+      this.port.loaded?.([...bag]);
     } catch (err) {
       if (!current()) return;
       console.error("hub gear: load failed", err);
@@ -523,31 +585,36 @@ export class HubGear {
   }
 
   /**
-   * One change at a time, equip, unequip or move (FS-HRH2J R42, FS-VPD8Y R41): the overlay has
-   * already drawn it; whether it was sent. A sent change is the player's to hear, once (FS-AND39
-   * R7); one dropped here is not. A refusal says so by its code and loads the truth again (R43,
-   * FS-VPD8Y R42).
+   * One change at a time, equip, unequip, move or destroy (FS-HRH2J R42, FS-VPD8Y R41, FS-DQ0VV
+   * R29): the overlay has already drawn it, or marked it; whether it was sent. A sent change is the
+   * player's to hear, once (FS-AND39 R7), unless it is `quiet`; one dropped here is not. A refusal
+   * says so by its code, when its code has words, and loads the truth again (R43, FS-VPD8Y R42).
+   * `answered` hears the answer, before the truth is loaded.
    */
   private send(
     request: () => Promise<unknown>,
-    refusals: Readonly<Record<string, string>>,
+    refusals: Refusals,
+    { quiet = false, answered }: { quiet?: boolean; answered?: (ok: boolean) => void } = {},
   ): boolean {
     if (this.inFlight || this.status) return false;
     this.setStatus(GEAR_BUSY);
     this.inFlight = request().then(
       () => {
         this.inFlight = undefined;
+        answered?.(true);
         if (this.status === GEAR_BUSY) this.setStatus(undefined);
       },
       (err) => {
         this.inFlight = undefined;
         console.error("hub gear: change refused", err);
-        this.port.notice(refusalNotice(refusals, err));
+        answered?.(false);
+        const words = refusalNotice(refusals, err);
+        if (words !== null) this.port.notice(words);
         this.setStatus(undefined);
         if (this.panel.isVisible()) void this.load();
       },
     );
-    this.port.gearChanged?.();
+    if (!quiet) this.port.gearChanged?.();
     return true;
   }
 }

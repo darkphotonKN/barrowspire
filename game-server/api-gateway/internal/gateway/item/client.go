@@ -99,6 +99,10 @@ func (c *Client) MoveItemInstance(ctx context.Context, req *pb.MoveItemInstanceR
 	return pb.NewItemsServiceClient(c.conn).MoveItemInstance(ctx, req)
 }
 
+func (c *Client) DestroyItemInstance(ctx context.Context, req *pb.DestroyItemInstanceRequest) (*pb.DestroyItemInstanceResponse, error) {
+	return pb.NewItemsServiceClient(c.conn).DestroyItemInstance(ctx, req)
+}
+
 func (c *Client) GetItemSummaries(ctx context.Context, req *pb.GetItemSummariesRequest) (*pb.GetItemSummariesResponse, error) {
 	return pb.NewItemsServiceClient(c.conn).GetItemSummaries(ctx, req)
 }

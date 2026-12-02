@@ -120,6 +120,17 @@ describe("the tree slot's toggle (FS-8RZ51 R32, R36)", () => {
     expect(t.slot.isOpen()).toBe(false);
   });
 
+  it("should be refused while the destroy confirm is open (FS-DQ0VV R18)", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("field").report);
+    t.slot.show(t.bridge.world);
+    t.bridge.reportUi({ destroyConfirm: true });
+
+    t.slot.key();
+    t.slot.toggle();
+    expect(t.slot.isOpen()).toBe(false);
+  });
+
   it("should be refused while the world turns the gear away", () => {
     const t = onSlot();
     const town = aWorld("hub", { gear: true });

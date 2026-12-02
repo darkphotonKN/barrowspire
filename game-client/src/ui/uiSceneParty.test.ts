@@ -128,6 +128,17 @@ describe("the party panel's wiring in each world (FS-TQZ5J § Change: Phase 2: t
     expect(wiring.blocked()).toBe(true);
   });
 
+  // FS-DQ0VV R18 (I-DQ0VV-4): the destroy confirm owns the screen as the menu slot does
+  it.each(["hub", "field", "run"] as const)("should refuse it in the %s while the destroy confirm is open", (world) => {
+    const bridge = new GameUiBridge();
+    bridge.report(aWorld(world).report);
+    const wiring = partyPanelWiring(bridge);
+    bridge.reportUi({ destroyConfirm: true });
+    expect(wiring.blocked()).toBe(true);
+    bridge.reportUi({ destroyConfirm: false });
+    expect(wiring.blocked()).toBe(false);
+  });
+
   it("should refuse it while the world turns it away (blockers().party), read as it is now", () => {
     const bridge = new GameUiBridge();
     const run = aWorld("run");

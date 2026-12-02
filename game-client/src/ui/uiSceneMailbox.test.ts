@@ -118,6 +118,10 @@ describe("the mailbox's wiring on the UI scene (FS-TQZ5J § Change: Batch 4, R10
     expect(blocked()).toBe(true);
     bridge.reportUi({ menuOpen: false });
     expect(blocked()).toBe(false);
+    // the destroy confirm owns the screen as the menu slot does (FS-DQ0VV R18)
+    bridge.reportUi({ destroyConfirm: true });
+    expect(blocked()).toBe(true);
+    bridge.reportUi({ destroyConfirm: false });
     bridge.left("hub");
     expect(blocked()).toBe(true);
   });

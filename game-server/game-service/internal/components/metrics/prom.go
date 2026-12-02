@@ -110,6 +110,7 @@ var knownActions = map[string]struct{}{
 	string(constants.ActionAttack):             {},
 	string(constants.ActionPickup):             {},
 	string(constants.ActionUseItem):            {},
+	string(constants.ActionDestroyItem):        {},
 	string(constants.ActionDropItem):           {},
 	string(constants.ActionEquip):              {},
 	string(constants.ActionUnequip):            {},

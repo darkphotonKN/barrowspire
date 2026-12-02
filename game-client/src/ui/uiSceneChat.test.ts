@@ -277,6 +277,22 @@ describe("a draft with a gear panel opening and closing (FS-KBA4Q R18, R19)", ()
   });
 });
 
+// FS-DQ0VV R18 (I-DQ0VV-4): the destroy confirm takes the chat's keys as the menu does, but keeps its draft
+describe("the chat under the destroy confirm (FS-DQ0VV R18)", () => {
+  it("should take no keys while it is open, keep the draft, and take keys again once it closes", () => {
+    const { bridge, built, report } = onSlot();
+    report(aWorld("run"));
+    const { wiring } = built[0];
+    expect(wiring.mayOpen()).toBe(true);
+    bridge.reportUi({ destroyConfirm: true });
+    expect(wiring.mayOpen()).toBe(false);
+    expect(wiring.keepsDraft?.()).toBe(true);
+    bridge.reportUi({ destroyConfirm: false });
+    expect(wiring.mayOpen()).toBe(true);
+    expect(wiring.keepsDraft?.()).toBe(false);
+  });
+});
+
 describe("the player typing, in the UI's state (FS-TQZ5J § Change: Batch 6, R127)", () => {
   it("should report typing to the world as the input opens and closes", () => {
     const { bridge, built, report } = onSlot();

@@ -2869,6 +2869,72 @@ paths:
       summary: List the signed-in member's item instances
       tags:
         - items
+  /api/items/instances/{id}:
+    delete:
+      description: "Deletes one of the signed-in member's unworn, available items from the character's bag, for good: the whole item, nothing returned. Refusals: ITEM_WORN (in the loadout), ITEM_NOT_AVAILABLE (listed, pending settlement or in a run). An item that is not the member's, not in that character's bag (a stash item among them) or already destroyed, or a character that is not the member's, answers 404."
+      operationId: destroy-item-instance
+      parameters:
+        - description: The item instance to destroy
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The item instance to destroy
+            format: uuid
+            type: string
+        - description: The character whose bag holds the item
+          explode: false
+          in: query
+          name: character_id
+          required: true
+          schema:
+            description: The character whose bag holds the item
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Unauthorized
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Service Unavailable
+      security:
+        - bearerAuth: []
+      summary: Destroy an item in a character's bag
+      tags:
+        - items
   /api/items/instances/{id}/location:
     put:
       description: "Moves one of the signed-in member's unworn, available items between the character's bag and the stash. Moving it where it already is succeeds and changes nothing. Refusals: ITEM_WORN (in the loadout), ITEM_NOT_AVAILABLE (listed or pending settlement), BAG_FULL (the character's bag at or over 30), STASH_FULL (stash at or over 60). An item that is not the member's or is held by another character, or a character that is not the member's, answers 404."

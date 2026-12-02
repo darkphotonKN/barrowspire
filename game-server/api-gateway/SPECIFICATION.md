@@ -68,6 +68,7 @@ not code or file paths. Marked ✅ DONE vs ⏳ PLANNED.
 ### Items
 
 - [x] Move an item between bag and stash → FS-VPD8Y
+- [x] Destroy a bag item → FS-DQ0VV
 
 ### Mail
 

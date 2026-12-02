@@ -95,6 +95,7 @@ matchmaking); this service is the engine they feed. ✅
 - [ ] Attacking slows the attacker's movement → FS-JS7C8
 - [x] Drink an antidote → FS-9JV5K
 - [ ] Currency plunder kept only by escaping → FS-T60CR
+- [x] Destroy a bag item in a run or a field world → FS-DQ0VV
 
 ### Classes
 

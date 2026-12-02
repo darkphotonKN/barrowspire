@@ -24,7 +24,7 @@
 
 import type { CharacterSource } from "./characterSheet";
 import type { BookSource, PageView } from "./classBookModel";
-import type { GearMessage, UiBridge, World, WorldReport } from "./uiBridge";
+import { screenOwned, type GearMessage, type UiBridge, type World, type WorldReport } from "./uiBridge";
 
 /** The book's window as the UI scene keeps it. `ClassBookPanel` is one. */
 export interface BookPiece {
@@ -209,7 +209,7 @@ export class UiBookSlot {
 
   private refused(): boolean {
     const report = this.bridge.world;
-    if (!report || report.world !== "run" || this.bridge.ui.menuOpen) return true;
+    if (!report || report.world !== "run" || screenOwned(this.bridge.ui)) return true;
     const facts = report.facts();
     return facts.ended || facts.resolved;
   }

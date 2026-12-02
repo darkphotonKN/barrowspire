@@ -163,6 +163,9 @@ func (s *service) PublishFieldVisit(ctx context.Context, visit FieldVisit) error
 		Escape:        false,
 		Equipment:     visit.Equipment,
 		Inventory:     visit.Satchel,
+		// destroyed on the visit, deleted under its fence (FS-DQ0VV §F R36,
+		// owner override)
+		ConsumedItemIDs: visit.ConsumedItemIDs,
 	}
 	progress := []types.RunProgress{{
 		MemberID:    visit.MemberID,

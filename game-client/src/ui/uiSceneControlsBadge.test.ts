@@ -87,6 +87,11 @@ describe("the controls badge on the UI scene (FS-84N1G R4, R7, R8)", () => {
     built[0].spec.press();
     expect(toggles()).toBe(1);
     expect(played).toEqual(["menu_hover", "menu_error"]);
+    // under the destroy confirm a press is refused silently (FS-DQ0VV R18)
+    bridge.reportUi({ menuOpen: false, destroyConfirm: true });
+    built[0].spec.press();
+    expect(toggles()).toBe(1);
+    expect(played).toEqual(["menu_hover", "menu_error"]);
   });
 
   it("should stand the badge again on a new view", () => {

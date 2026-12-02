@@ -1,9 +1,11 @@
 package items
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -1544,5 +1546,179 @@ func TestServiceListStaleReserved_WrapsARepositoryFailure(t *testing.T) {
 
 	if !errors.Is(err, dbDown) {
 		t.Errorf("err = %v, want it to wrap %v", err, dbDown)
+	}
+}
+
+// destroyRepo stubs the three calls a destroy makes, in a transaction run
+// inline, and records the order they come in. The embedded interface is nil:
+// anything else the service reaches for (an outbox write among them) panics
+// the test.
+type destroyRepo struct {
+	Repository
+	placement *ItemPlacement
+	destroyed DestroyedItem
+	deleteErr error
+
+	calls        []string
+	lockedFor    uuid.UUID
+	readFor      uuid.UUID
+	deletedOwner uuid.UUID
+	deletedChar  uuid.UUID
+	deletedID    uuid.UUID
+}
+
+func (r *destroyRepo) LockAccountTx(_ context.Context, _ *sqlx.Tx, member uuid.UUID) error {
+	r.calls = append(r.calls, "lock")
+	r.lockedFor = member
+	return nil
+}
+
+func (r *destroyRepo) ItemPlacementTx(_ context.Context, _ *sqlx.Tx, owner, _ uuid.UUID) (*ItemPlacement, error) {
+	r.calls = append(r.calls, "read")
+	r.readFor = owner
+	return r.placement, nil
+}
+
+func (r *destroyRepo) DeleteBagItemTx(_ context.Context, _ *sqlx.Tx, owner, character, itemID uuid.UUID) (DestroyedItem, error) {
+	r.calls = append(r.calls, "delete")
+	r.deletedOwner, r.deletedChar, r.deletedID = owner, character, itemID
+	return r.destroyed, r.deleteErr
+}
+
+// FS-DQ0VV R26: under the caller's account lock the first failing check
+// answers: not the caller's, not in the bag or held by another character →
+// NotFound; worn → ITEM_WORN; not AVAILABLE → ITEM_NOT_AVAILABLE. Only then
+// the delete, whose zero rows read NotFound too. A refusal deletes nothing.
+func TestServiceDestroyItemInstance_Rules(t *testing.T) {
+	character := uuid.New()
+	inBag := func(status string) *ItemPlacement {
+		return &ItemPlacement{Status: status, Location: LocationBag, CharacterID: &character}
+	}
+	other := uuid.New()
+	dbDown := errors.New("connection refused")
+	gone := fmt.Errorf("delete: %w", commonconstants.ErrNotFound)
+	sword := DestroyedItem{TemplateID: uuid.New(), Rarity: "rare"}
+
+	tests := []struct {
+		name        string
+		repo        *destroyRepo
+		wantErr     error
+		wantRefusal errcode.Code
+		wantCalls   []string
+	}{
+		{name: "worn is refused before its status is looked at and nothing is deleted",
+			repo:        &destroyRepo{placement: &ItemPlacement{Status: "LISTED", Location: LocationBag, CharacterID: &character, Worn: true}},
+			wantRefusal: errcode.ItemWorn, wantCalls: []string{"lock", "read"}},
+		{name: "an available unworn bag item is deleted",
+			repo:      &destroyRepo{placement: inBag("AVAILABLE"), destroyed: sword},
+			wantCalls: []string{"lock", "read", "delete"}},
+		{name: "unknown, foreign or already destroyed is not found",
+			repo: &destroyRepo{}, wantErr: commonconstants.ErrNotFound, wantCalls: []string{"lock", "read"}},
+		{name: "a stash item is not found",
+			repo:    &destroyRepo{placement: &ItemPlacement{Status: "AVAILABLE", Location: LocationStash}},
+			wantErr: commonconstants.ErrNotFound, wantCalls: []string{"lock", "read"}},
+		{name: "an item another character holds is not found",
+			repo:    &destroyRepo{placement: &ItemPlacement{Status: "AVAILABLE", Location: LocationBag, CharacterID: &other}},
+			wantErr: commonconstants.ErrNotFound, wantCalls: []string{"lock", "read"}},
+		{name: "a stash item worn by the account is not found, not worn",
+			repo:    &destroyRepo{placement: &ItemPlacement{Status: "AVAILABLE", Location: LocationStash, Worn: true}},
+			wantErr: commonconstants.ErrNotFound, wantCalls: []string{"lock", "read"}},
+		{name: "listed is not available",
+			repo: &destroyRepo{placement: inBag("LISTED")}, wantRefusal: errcode.ItemNotAvailable, wantCalls: []string{"lock", "read"}},
+		{name: "pending settlement is not available",
+			repo: &destroyRepo{placement: inBag("PENDING_SETTLEMENT")}, wantRefusal: errcode.ItemNotAvailable, wantCalls: []string{"lock", "read"}},
+		{name: "in a run is not available",
+			repo: &destroyRepo{placement: inBag("IN_RUN")}, wantRefusal: errcode.ItemNotAvailable, wantCalls: []string{"lock", "read"}},
+		{name: "a delete that matches nothing is not found",
+			repo:    &destroyRepo{placement: inBag("AVAILABLE"), deleteErr: gone},
+			wantErr: commonconstants.ErrNotFound, wantCalls: []string{"lock", "read", "delete"}},
+		{name: "a delete failure is returned, not read as a refusal",
+			repo:    &destroyRepo{placement: inBag("AVAILABLE"), deleteErr: dbDown},
+			wantErr: dbDown, wantCalls: []string{"lock", "read", "delete"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			caller, itemID := uuid.New(), uuid.New()
+			svc := &service{repo: tt.repo, withTx: runInline, characters: everyCharacterOwned{}}
+
+			err := svc.DestroyItemInstance(context.Background(), caller, &DestroyItemInstanceRequest{ItemInstanceID: itemID, CharacterID: character})
+
+			switch {
+			case tt.wantRefusal != "":
+				var refusal *errcode.Refusal
+				if !errors.As(err, &refusal) || refusal.Code != tt.wantRefusal {
+					t.Fatalf("err = %v, want refusal %s", err, tt.wantRefusal)
+				}
+			case tt.wantErr != nil:
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("err = %v, want %v", err, tt.wantErr)
+				}
+				var refusal *errcode.Refusal
+				if errors.As(err, &refusal) {
+					t.Fatalf("err = %v, must not read as a refusal", err)
+				}
+			default:
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+			}
+
+			if strings.Join(tt.repo.calls, ",") != strings.Join(tt.wantCalls, ",") {
+				t.Errorf("calls = %v, want %v", tt.repo.calls, tt.wantCalls)
+			}
+			if tt.repo.lockedFor != caller || tt.repo.readFor != caller {
+				t.Errorf("locked %v, read for %v; want the caller %v", tt.repo.lockedFor, tt.repo.readFor, caller)
+			}
+			if slices.Contains(tt.repo.calls, "delete") &&
+				(tt.repo.deletedOwner != caller || tt.repo.deletedChar != character || tt.repo.deletedID != itemID) {
+				t.Errorf("deleted (%v, %v, %v), want (%v, %v, %v)",
+					tt.repo.deletedOwner, tt.repo.deletedChar, tt.repo.deletedID, caller, character, itemID)
+			}
+		})
+	}
+}
+
+// FS-DQ0VV R27: a destroy logs one Info line naming who, which instance and
+// what it was; a refusal logs nothing.
+func TestServiceDestroyItemInstance_LogsOneLine(t *testing.T) {
+	caller, character, itemID, template := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	tests := []struct {
+		name      string
+		placement *ItemPlacement
+		wantLines int
+	}{
+		{"a destroy logs one line", &ItemPlacement{Status: "AVAILABLE", Location: LocationBag, CharacterID: &character}, 1},
+		{"a refusal logs none", &ItemPlacement{Status: "LISTED", Location: LocationBag, CharacterID: &character}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			repo := &destroyRepo{placement: tt.placement, destroyed: DestroyedItem{TemplateID: template, Rarity: "fabled"}}
+			svc := &service{repo: repo, withTx: runInline, characters: everyCharacterOwned{}}
+
+			_ = svc.DestroyItemInstance(context.Background(), caller, &DestroyItemInstanceRequest{ItemInstanceID: itemID, CharacterID: character})
+
+			out := strings.TrimSpace(logs.String())
+			lines := 0
+			if out != "" {
+				lines = len(strings.Split(out, "\n"))
+			}
+			if lines != tt.wantLines {
+				t.Fatalf("logged %d lines, want %d:\n%s", lines, tt.wantLines, out)
+			}
+			if tt.wantLines == 0 {
+				return
+			}
+			for _, want := range []string{"level=INFO", "member=" + caller.String(), "character=" + character.String(),
+				"item_instance_id=" + itemID.String(), "template_id=" + template.String(), "rarity=fabled"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("log line %q lacks %q", out, want)
+				}
+			}
+		})
 	}
 }

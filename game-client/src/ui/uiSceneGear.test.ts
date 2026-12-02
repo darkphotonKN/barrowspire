@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ContainerKind, ItemState } from "@/types/gameState";
 import {
   GameUiBridge,
@@ -10,7 +10,17 @@ import {
   type WorldFacts,
   type WorldReport,
 } from "./uiBridge";
-import { UiGearSlot, type ContainerPiece, type GearPiece, type GearWiring } from "./uiSceneGear";
+import {
+  UiGearSlot,
+  equipmentPiece,
+  hubGearPiece,
+  type ContainerPiece,
+  type EquipmentSource,
+  type GearPiece,
+  type GearWiring,
+  type HubGearSource,
+} from "./uiSceneGear";
+import { UiDestroyConfirm, type DestroyConfirmSpec } from "./uiSceneDestroy";
 
 // FS-TQZ5J § Change: Phase 3 (I-TQZ5J-14): the gear overlay and the container view are the UI scene's,
 // built for each world reported and taken down as it leaves (R50); fed the world's data (R52); their open
@@ -58,6 +68,18 @@ interface BuiltContainer extends ContainerPiece {
 
 function onSlot() {
   const bridge = new GameUiBridge();
+  const played: string[] = [];
+  bridge.lendSounds({ act: (run) => run(), play: (effect) => void played.push(effect) });
+  /** The destroy confirms drawn, each as it was asked, and whether it was taken down. */
+  const confirms: { spec: DestroyConfirmSpec; down: boolean }[] = [];
+  const confirm = new UiDestroyConfirm(bridge, (spec) => {
+    const drawn = { spec, down: false };
+    confirms.push(drawn);
+    return { relayout: () => {}, destroy: () => void (drawn.down = true) };
+  });
+  /** What each world's overlay was told by the confirm, and what its gear's destroy was handed. */
+  const overlayLog: string[] = [];
+  const destroyed: string[] = [];
   const gears: BuiltGear[] = [];
   const containers: BuiltContainer[] = [];
   const wirings: GearWiring[] = [];
@@ -117,9 +139,16 @@ function onSlot() {
       taken: (item) => void gear.log.push(`taken ${item.entity_id}`),
       roomForOne: () => gear.room,
       release: () => void (gear.released = true),
+      destroy: (item) => void destroyed.push(`${world} ${item.entity_id}`),
+      destroyAnswered: (item, success) => void gear.log.push(`destroyAnswered ${item} ${success}`),
     };
     gears.push(gear);
-    if (world === "hub") return { gear };
+    const overlay = {
+      setInert: (on: boolean) => void overlayLog.push(`${world} inert ${on}`),
+      markDestroying: (id: string) => void overlayLog.push(`${world} mark ${id}`),
+      clearDestroying: (id?: string) => void overlayLog.push(`${world} clear ${id}`),
+    };
+    if (world === "hub") return { gear, overlay };
     const container: BuiltContainer = {
       open_: undefined,
       log: [],
@@ -153,15 +182,15 @@ function onSlot() {
       destroy: () => void (container.destroyed = true),
     };
     containers.push(container);
-    return { gear, container };
-  }, undefined, () => void opened.push("opened"), (item) => void linked.push(item.name), () => field.at);
+    return { gear, container, overlay };
+  }, undefined, () => void opened.push("opened"), (item) => void linked.push(item.name), () => field.at, confirm);
   const enter = (world: World, blockers: Partial<WorldBlockers> = {}) => {
     const w = aWorld(world, blockers);
     bridge.report(w.report);
     slot.show(w.report);
     return w;
   };
-  return { bridge, slot, gears, containers, wirings, enter, opened, linked, field };
+  return { bridge, slot, gears, containers, wirings, enter, opened, linked, field, confirms, overlayLog, destroyed, played };
 }
 
 // FS-KBA4Q review (round 1): the overlay's tips keep clear of the chat's text field, which the UI scene knows
@@ -399,6 +428,14 @@ describe("the gear's sends and a take are requests (FS-TQZ5J § Change: Phase 3,
     expect(w.asked).toEqual([{ kind: "drink", item: "antidote-1" }]);
   });
 
+  // FS-DQ0VV §E R31 (I-DQ0VV-6): the run's and a field's destroy is world play, asked as equip is
+  it.each(["run", "field"] as const)("should ask the %s to destroy a bag item by its entity id", (world) => {
+    const { wirings, enter } = onSlot();
+    const w = enter(world);
+    wirings[0].destroy("sword-1");
+    expect(w.asked).toEqual([{ kind: "destroy", item: "sword-1" }]);
+  });
+
   it("should ask the world to take an item from the container", () => {
     const { wirings, enter } = onSlot();
     const w = enter("run");
@@ -512,5 +549,178 @@ describe("the run's end clears the moved windows (FS-TQZ5J § Change: Phase 3, R
     expect(gears[0].character).toBe(false);
     expect(containers[0].isOpen).toBe(false);
     expect(bridge.ui).toMatchObject({ character: false, container: undefined });
+  });
+});
+
+// FS-DQ0VV §C (I-DQ0VV-4): the destroy confirm, asked as the overlay hands on an item dropped on the trash
+describe("the gear slot's destroy confirm (FS-DQ0VV R16–R25)", () => {
+  const hurt = (current: number) => ({ kind: "seen", character: { current_health: current, max_health: 100 } }) as never;
+
+  /** `world` entered, its inventory open and `sword` dropped on the trash. */
+  function asked(world: World) {
+    const t = onSlot();
+    const w = t.enter(world);
+    t.slot.toggle("inventory");
+    t.slot.hear(hurt(80));
+    t.wirings.at(-1)!.askDestroy(sword);
+    return { ...t, w };
+  }
+
+  it.each(["hub", "field", "run"] as const)("should open the confirm in the %s over its overlay, reporting it, and hand Destroy to its gear's destroy", (world) => {
+    const t = asked(world);
+    expect(t.confirms).toHaveLength(1);
+    expect(t.confirms[0].spec.item).toBe(sword);
+    expect(t.bridge.ui.destroyConfirm).toBe(true);
+    expect(t.overlayLog).toEqual([`${world} mark sword-1`, `${world} inert true`]);
+    t.confirms[0].spec.destroy();
+    expect(t.destroyed).toEqual([`${world} sword-1`]);
+    expect(t.bridge.ui.destroyConfirm).toBe(false);
+    expect(t.played).toEqual(["dialog_open", "dialog_confirm_heavy"]);
+  });
+
+  it("should refuse every gear key and toggle while it is open, the bag staying open", () => {
+    const t = asked("run");
+    for (const key of ["inventory", "character", "close", "equip", "take"] as const) t.slot.key(key);
+    t.slot.toggle("inventory");
+    t.slot.toggle("character");
+    expect(t.gears[0]).toMatchObject({ inventory: true, character: false, log: expect.not.arrayContaining(["E"]) });
+    expect(t.containers[0].log).toEqual([]);
+    expect(t.confirms[0].down).toBe(false);
+  });
+
+  it.each(["run", "field"] as const)("should close as Keep, silently, on a state in the %s that cost the player health", (world) => {
+    const t = asked(world);
+    t.slot.hear(hurt(70));
+    expect(t.confirms[0].down).toBe(true);
+    expect(t.bridge.ui.destroyConfirm).toBe(false);
+    expect(t.destroyed).toEqual([]);
+    expect(t.played).toEqual(["dialog_open"]);
+  });
+
+  it("should close as Keep, silently, on a state whose bag no longer holds the item", () => {
+    const t = asked("run");
+    t.slot.hear({ kind: "seen", carried: { inventory: [] } });
+    expect(t.confirms[0].down).toBe(true);
+    expect(t.played).toEqual(["dialog_open"]);
+  });
+
+  // FS-DQ0VV Edge States "Destroy pressed on a pending pickup" (review nit): the bag as drawn is the
+  // judge, so a just-taken item the server has not reported yet keeps the confirm open
+  it("should stay open on a state without the item while the bag still draws it as a pending take", () => {
+    const t = asked("run");
+    t.gears[0].shownBag = () => [sword];
+    t.slot.hear({ kind: "seen", carried: { inventory: [] } });
+    expect(t.confirms[0].down).toBe(false);
+    t.gears[0].shownBag = () => [];
+    t.slot.hear({ kind: "seen", carried: { inventory: [] } });
+    expect(t.confirms[0].down).toBe(true);
+  });
+
+  it("should not judge the bag on a state that carries none", () => {
+    const t = asked("run");
+    t.gears[0].shownBag = () => [];
+    t.slot.hear({ kind: "seen", character: undefined });
+    expect(t.confirms[0].down).toBe(false);
+  });
+
+  it.each<[string, (t: ReturnType<typeof asked>) => void]>([
+    ["its world leaving", (t) => t.slot.show(null)],
+    ["another world reported", (t) => t.enter("hub")],
+    ["the run's end", (t) => t.slot.endPopped()],
+    ["the world closing the gear", (t) => t.slot.hear({ kind: "close" })],
+  ])("should close as Keep, silently, on %s", (_what, leave) => {
+    const t = asked("run");
+    leave(t);
+    expect(t.confirms[0].down).toBe(true);
+    expect(t.bridge.ui.destroyConfirm).toBe(false);
+    expect(t.destroyed).toEqual([]);
+    expect(t.played).toEqual(["dialog_open"]);
+  });
+
+  it("should judge no hit against the health of a world left", () => {
+    const t = asked("run");
+    t.confirms[0].spec.keep();
+    t.enter("field");
+    t.slot.toggle("inventory");
+    t.wirings.at(-1)!.askDestroy(sword);
+    t.slot.hear(hurt(20));
+    expect(t.confirms[1].down).toBe(false);
+  });
+
+  // FS-DQ0VV §D (I-DQ0VV-5): a town REST load is the hub's state; one without the item closes the confirm
+  it("should close as Keep, silently, when a town load no longer holds the item", () => {
+    const t = asked("hub");
+    t.wirings.at(-1)!.bagLoaded([sword]);
+    expect(t.confirms[0].down).toBe(false);
+    t.wirings.at(-1)!.bagLoaded([]);
+    expect(t.confirms[0].down).toBe(true);
+    expect(t.bridge.ui.destroyConfirm).toBe(false);
+    expect(t.overlayLog.at(-1)).toBe("hub clear sword-1");
+    expect(t.destroyed).toEqual([]);
+    expect(t.played).toEqual(["dialog_open"]);
+  });
+
+  it("should hear no load of a world left", () => {
+    const t = asked("hub");
+    const old = t.wirings.at(-1)!;
+    t.confirms[0].spec.keep();
+    t.enter("run");
+    t.slot.toggle("inventory");
+    t.wirings.at(-1)!.askDestroy(sword);
+    old.bagLoaded([]);
+    expect(t.confirms[1].down).toBe(false);
+  });
+
+  // FS-DQ0VV §E R31 (I-DQ0VV-6)
+  it("should hand the world's destroy_item answer to the gear standing", () => {
+    const t = onSlot();
+    t.enter("run");
+    t.slot.hear({ kind: "destroyAnswered", item: "sword-1", success: false });
+    t.slot.hear({ kind: "destroyAnswered", item: "shield-1", success: true });
+    expect(t.gears[0].log).toEqual(["destroyAnswered sword-1 false", "destroyAnswered shield-1 true"]);
+  });
+
+  it("should draw every item pending its destroy as before at the run's end", () => {
+    const t = asked("run");
+    t.confirms[0].spec.destroy();
+    t.overlayLog.length = 0;
+    t.slot.endPopped();
+    expect(t.overlayLog).toContain("run clear undefined");
+  });
+
+  it("should open no confirm while the menu slot is filled", () => {
+    const t = onSlot();
+    t.enter("run");
+    t.bridge.reportUi({ menuOpen: true });
+    t.wirings.at(-1)!.askDestroy(sword);
+    expect(t.confirms).toHaveLength(0);
+  });
+});
+
+// FS-DQ0VV §D (I-DQ0VV-5): the town's gear piece hands the confirm's Destroy to HubGear's REST delete
+describe("the town's gear piece (FS-DQ0VV R22, R29)", () => {
+  it("should hand Destroy to the hub gear's destroy", () => {
+    const destroy = vi.fn();
+    const piece = hubGearPiece({ destroy } as unknown as HubGearSource);
+    piece.destroy?.(sword);
+    expect(destroy).toHaveBeenCalledWith(sword);
+  });
+});
+
+// FS-DQ0VV §E R31 (I-DQ0VV-6): a field's and the run's gear piece hands Destroy and its answer to EquipmentHud
+describe("a field's and the run's gear piece (FS-DQ0VV R22, R31)", () => {
+  it("should hand Destroy and the world's answer to the equipment HUD", () => {
+    const destroy = vi.fn();
+    const destroyAnswered = vi.fn();
+    const piece = equipmentPiece({ destroy, destroyAnswered } as unknown as EquipmentSource);
+    piece.destroy?.(sword);
+    piece.destroyAnswered?.("sword-1", false);
+    expect(destroy).toHaveBeenCalledWith(sword);
+    expect(destroyAnswered).toHaveBeenCalledWith("sword-1", false);
+  });
+
+  it("should show the bag as the equipment HUD draws it, pending takes included", () => {
+    const piece = equipmentPiece({ inventory: [sword] } as unknown as EquipmentSource);
+    expect(piece.shownBag?.()).toEqual([sword]);
   });
 });

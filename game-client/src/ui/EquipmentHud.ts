@@ -53,6 +53,11 @@ export interface HudPanel {
   setCharacterLevel(level: number | undefined): void;
   /** The player's own state, for the stats panel (FS-HRH2J R24); handed over open or closed. */
   updateCharacter(player: CharacterSource): void;
+  /**
+   * Draws a bag item whose destroy was pending as before again (FS-DQ0VV R31): it was refused, or a
+   * state no longer holds it. The destroy confirm marked it faint as it asked.
+   */
+  clearDestroying(id: string): void;
 }
 
 /** The purse line's reader (FS-7TGZ3): asked once per open of the inventory, let go with its world. */
@@ -72,6 +77,11 @@ export interface HudPort {
   gearChanged?(): void;
   /** A bag item drunk by its entity id: the run's `use_item` (FS-9JV5K §F R24). None, nothing is drunk from the bag. */
   drink?(item: string): void;
+  /**
+   * A bag item destroyed by its entity id: the world's `destroy_item` (FS-DQ0VV R31), in the run and a
+   * field (the owner's override of R36). None, nothing is destroyed.
+   */
+  destroy?(item: string): void;
 }
 
 /** What one state says the player carries and wears; either may be absent. */
@@ -99,6 +109,11 @@ export function nothingWorn(): EquippedItems {
 export class EquipmentHud {
   private worn: EquippedItems = nothingWorn();
   private carried: ItemState[] = [];
+  /**
+   * The destroys sent whose item is still drawn faint, by entity id: each ends on a refusal naming it or
+   * a state without it (FS-DQ0VV R31, amended 2026-12-02, review S1).
+   */
+  private destroying = new Set<string>();
 
   constructor(
     private readonly panel: HudPanel,
@@ -231,6 +246,30 @@ export class EquipmentHud {
     if (this.panel.isVisible()) this.panel.updateInventory(this.carried);
   }
 
+  /**
+   * The destroy confirm's Destroy on a bag item, already drawn faint (FS-DQ0VV R22, R31): one
+   * `destroy_item` asked of the world, and no `item_swap` (it is not a wear, R25). Nothing moves: the
+   * item stays faint until a state without it, or a refusal draws it as before. No world to send it,
+   * it is drawn as before at once.
+   */
+  destroy(item: ItemState): void {
+    const id = item.entity_id;
+    if (!this.port.destroy) return this.panel.clearDestroying(id);
+    this.destroying.add(id);
+    this.port.destroy(id);
+  }
+
+  /**
+   * The world's `destroy_item` reply for the item it names (R31, amended 2026-12-02, review S1): a
+   * refusal, whatever its reason, draws that item as before with no notice; a success waits for the
+   * state without it. A reply for an item with no destroy pending answers nothing, so a lost reply
+   * never moves a later one onto the wrong item.
+   */
+  destroyAnswered(item: string, success: boolean): void {
+    if (success || !this.destroying.delete(item)) return;
+    this.panel.clearDestroying(item);
+  }
+
   /** Its world is torn down: a purse read still in flight answers nobody (FS-7TGZ3). */
   release(): void {
     this.purse?.forget();
@@ -240,6 +279,7 @@ export class EquipmentHud {
   reset(): void {
     this.worn = nothingWorn();
     this.carried = [];
+    this.destroying.clear();
   }
 
   /**
@@ -260,6 +300,16 @@ export class EquipmentHud {
       }
     }
     next.push(...fromServer.values());
+    // a destroy's item no longer drawn is gone: its faint mark ends (FS-DQ0VV R31). A take still pending
+    // is drawn, so its mark waits for the refusal (Edge States "Destroy pressed on a pending pickup"). A
+    // success reply has usually come already (the world replies on the tick that destroys it, before that
+    // tick's state); one that comes later answers nothing
+    const held = new Set(next.map((item) => item.entity_id));
+    for (const id of this.destroying) {
+      if (held.has(id)) continue;
+      this.destroying.delete(id);
+      this.panel.clearDestroying(id);
+    }
     this.carried = next;
     if (this.panel.isVisible()) this.panel.updateInventory(this.carried);
   }

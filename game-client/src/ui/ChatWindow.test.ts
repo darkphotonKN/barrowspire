@@ -1089,6 +1089,24 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
     expect(label!.color).toBe(toCss(palette.chatWorld));
   });
 
+  // FS-DQ0VV R10 (review nit): a gear drag begins with a press on the overlay, which lets go of the field
+  // and so shuts the list (FS-J267Q R6): the drag's release over where the list was picks no channel
+  it("should shut the open list on a press on a piece drawn over the window, so its release there picks nothing", () => {
+    const s = inputRig();
+    click(s, mid(picker));
+    const before = s.field().channel;
+    const bagItem = {};
+    s.input.emit("pointerdown", { x: 5, y: 5 }, [bagItem]);
+    expect(listTexts(s).map((t) => t.content), "the list is shut").not.toContain("World");
+    s.input.emit("pointermove", mid(rowOf("world")));
+    s.input.emit("pointerup", mid(rowOf("world")));
+    expect(s.field().channel).toBe(before);
+    // the picker opens it again, and a release of its own on a row picks
+    click(s, mid(picker));
+    click(s, mid(rowOf("world")));
+    expect(s.field().channel).toBe("world");
+  });
+
   it("should draw a closed channel dim and do nothing when it is released on", () => {
     const s = inputRig(
       undefined,

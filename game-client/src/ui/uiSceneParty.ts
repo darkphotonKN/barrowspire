@@ -15,7 +15,7 @@
 
 import type { UiActWrapper, UiEffect } from "@/audio/uiSounds";
 import type { SeenState } from "./partyFramesLayout";
-import type { UiBridge, World, WorldReport } from "./uiBridge";
+import { screenOwned, type UiBridge, type World, type WorldReport } from "./uiBridge";
 
 /** The party panel as the UI scene keeps it. `PartyPanel` is one. */
 export interface PartyPanelPiece {
@@ -95,7 +95,7 @@ export function partyPanelWiring(bridge: PartyBridge): PartyPanelWiring {
   return {
     blocked: () => {
       const report = bridge.world;
-      return !report || bridge.ui.menuOpen || !!report.blockers().party;
+      return !report || screenOwned(bridge.ui) || !!report.blockers().party;
     },
     opening: () => bridge.request({ kind: "close", window: "letter" }),
     wrapper: { act: (run) => bridge.act(run) },

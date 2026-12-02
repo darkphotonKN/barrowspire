@@ -181,6 +181,8 @@ export class UiCornerRow {
    * changed a window plays that window's sound alone.
    */
   private send(icon: CornerIcon, answer: () => void): void {
+    // the destroy confirm owns the screen: every icon, Menu too, is refused silently (FS-DQ0VV R18)
+    if (this.bridge.ui.destroyConfirm) return;
     this.bridge.act(() => {
       if (this.refused(icon)) return this.bridge.play("menu_error");
       const before = this.screen();

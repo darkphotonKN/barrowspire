@@ -223,6 +223,17 @@ var actingCases = []actingCase{
 			return own != nil && own.PlayerState != nil && !carries(own, antidoteID)
 		}
 	}},
+	// FS-DQ0VV §E R32: a member destroys a ring in their bag
+	{constants.ActionDestroyItem, func(t *testing.T, world *game.Session, member, _ actor) (map[string]interface{}, func(*types.ClientGameState) bool) {
+		ringID := actGive(t, world, member)
+		member.inbox.awaitFrame(t, world.ID, "the ring is carried", func(frame *types.ClientGameState) bool {
+			return carries(frame.CurrentPlayer, ringID)
+		})
+		return map[string]interface{}{"item_entity_id": ringID.String()}, func(frame *types.ClientGameState) bool {
+			own := frame.CurrentPlayer
+			return own != nil && own.PlayerState != nil && !carries(own, ringID)
+		}
+	}},
 }
 
 // actGiveAntidote poisons the member and puts an antidote in their bag, and
@@ -292,6 +303,8 @@ func TestInWorldAction_RefusalAnswersTheConnectionsPlayer(t *testing.T) {
 		{constants.ActionInteract, map[string]interface{}{"entity_id": "not-an-entity"}},
 		{constants.ActionAttack, map[string]interface{}{"enemy_entity_id": "not-an-entity"}},
 		{constants.ActionUseItem, map[string]interface{}{"item_entity_id": "not-an-entity"}},
+		// FS-DQ0VV §E R32: routed to the run, refused item_not_found
+		{constants.ActionDestroyItem, map[string]interface{}{"item_entity_id": "not-an-entity"}},
 		// FS-9JV5K §B R5-R6: routed to the run, refused out_of_reach
 		{constants.ActionBuy, map[string]interface{}{"merchant_id": "not-an-entity", "ware": "antidote"}},
 	}

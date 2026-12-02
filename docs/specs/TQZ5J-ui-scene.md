@@ -2311,3 +2311,5 @@ message: FS-B0H2D R29 ("Talk stays client-side. No new message.") holds. **[char
 
 
 ## Change: Item links in chat → FS-KBA4Q
+
+## Change: Destroy a bag item → FS-DQ0VV

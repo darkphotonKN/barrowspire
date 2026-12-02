@@ -21,8 +21,11 @@
  * pre-check (and the stash's pre-checks and moves, `mayMove` / `onMove`) live there, not here.
  * What it owns: where
  * everything is drawn (`gearOverlayLayout`), hover and the item tip, and equip / unequip by
- * hover + right-click or hover + E (R16–17), applied to its own copy at once. Left-click does
- * nothing and nothing drags (R18). Pointer input is hit-tested by hand in screen space, as the
+ * hover + right-click or hover + E (R16–17), applied to its own copy at once. A plain left-click
+ * does nothing (R18); a left press on a bag item that moves past `DRAG_THRESHOLD` drags a ghost of it,
+ * and a drop on the trash beside the bag's last cell, a bronze knockout, hands it to `onDestroyAsk`,
+ * asked first (`mayDestroy`); a drop anywhere else does nothing (FS-DQ0VV §A, §B). An item whose
+ * destroy is pending (`markDestroying`) is drawn faint and takes no gesture. Pointer input is hit-tested by hand in screen space, as the
  * equip panel and the satchel do, on the UI scene's scene-wide events: it stands an interactive
  * ground under each open panel, so Phaser stops a press there at the UI scene, and acts on a move, a
  * press or the wheel only when no other UI piece is the top object under the pointer (FS-TQZ5J
@@ -99,6 +102,8 @@ import {
   overPanel,
   panelClose,
   rowWindow,
+  SCROLL_BAR_GAP,
+  SCROLL_BAR_W,
   stashPanelLayout,
   statsPanelArea,
   type GearPanelLayout,
@@ -123,6 +128,8 @@ import { drinksFromBag } from "./potions";
 import { drawPanelFrame, drawPanelTitle, lightClose } from "./panelFrame";
 import { uiGround } from "./uiGround";
 import { drawHudButton } from "./PartyPanel";
+import { BRONZE, Knockout } from "./knockout";
+import { drawTrashLines, trashFitted } from "./knockoutTrash";
 import {
   ANVIL_EMPTY_LINE,
   ENCHANT_LABEL,
@@ -140,6 +147,20 @@ import {
 export const GEAR_OVERLAY_DEPTH = 1100;
 const TIP_DEPTH = 2200;
 const FLASH_DEPTH = 2300;
+/** The dragged item's ghost: over the panels and the trash, under the tips (hidden while it drags). */
+const GHOST_DEPTH = TIP_DEPTH - 10;
+/** The trash's picture and its lit edge: over the wells, beside the hover ring. */
+const TRASH_DEPTH = GEAR_OVERLAY_DEPTH + 2;
+
+/**
+ * How far, in logical px, a left press on a bag item must move with the button still down before it
+ * drags (FS-DQ0VV R7): past this, a drag; within it, a plain left click.
+ */
+export const DRAG_THRESHOLD = 6;
+/** The dragged item's ghost is its icon this faint (R9). */
+const GHOST_ALPHA = 0.6;
+/** The trash's label, on a rest over it with no drag (R5, R39). */
+export const TRASH_LABEL = "Drag an item here to destroy it.";
 
 const WELL_RADIUS = 4;
 /** The rarity accent edge down a worn slot's or a bag cell's left side. */
@@ -258,6 +279,16 @@ export class GearOverlay implements HudPanel, PurseShelf {
   /** A link press on an item in the bag, a worn slot or the stash (FS-KBA4Q R1, R2): it changes nothing here. */
   onLink?: (item: ItemState) => void;
   /**
+   * Asked as a bag item is dropped on the trash, before {@link onDestroyAsk}; false hands nothing on,
+   * its source having said why (FS-DQ0VV R11: listed or settling, still in a delve).
+   */
+  mayDestroy?: (item: ItemState) => boolean;
+  /**
+   * A bag item dropped on the trash, past `mayDestroy` (FS-DQ0VV R10): the destroy confirm asks
+   * (I-DQ0VV-4). Nothing is drawn or sent here; the item stays where it is.
+   */
+  onDestroyAsk?: (item: ItemState) => void;
+  /**
    * A place the tips may not cover, in logical units, or null for none: the chat's text field while
    * it is shown, a browser element drawn above the canvas (FS-KBA4Q). Asked as a tip is placed.
    */
@@ -335,6 +366,23 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private gems: GemsView = { diamonds: PURSE_UNKNOWN, fulgurite: PURSE_UNKNOWN };
   /** The purse's tip, while the pointer is over the line (FS-7TGZ3 R5–6). */
   private purseTip?: PurseTip;
+  /**
+   * A left press on a bag item that may drag, where it landed (logical px): a drag once the pointer
+   * moves past {@link DRAG_THRESHOLD} with the button down (FS-DQ0VV R7), nothing on its release.
+   */
+  private pressed?: { id: string; x: number; y: number };
+  /** The bag item being dragged, its ghost, and whether the pointer is over the trash (R7–R10). */
+  private drag?: { item: ItemState; ghost: Phaser.GameObjects.Sprite; overTrash: boolean };
+  /** The bag items whose destroy is pending: drawn faint and inert until cleared (R12, R22). */
+  private readonly destroying = new Set<string>();
+  /** The trash's knockout, made for a well this wide (R3); rebuilt with the frame. */
+  private trashArt?: { knockout: Knockout; side: number };
+  /** The trash's lit edge, and its picture in lines where the knockout cannot be drawn (R4). */
+  private trashInk?: Phaser.GameObjects.Graphics;
+  /** The trash's label, while the pointer rests on it with no drag (R5). */
+  private trashLabel?: PurseTip;
+  /** The destroy confirm stands over the overlay: drawn, answering nothing (FS-DQ0VV R20). */
+  private inert = false;
 
   /**
    * `world` is the world the overlay is drawn in; only a run marks unsafe finds (FS-18Z5F R36–37).
@@ -440,6 +488,9 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.laid = undefined;
     this.scene.input?.off("pointermove", this.onPointerMove, this);
     this.scene.input?.off("pointerdown", this.onPointerDown, this);
+    this.scene.input?.off("pointerup", this.onPointerUp, this);
+    this.scene.input?.off("pointerupoutside", this.cancelDrag, this);
+    this.scene.game?.events?.off("blur", this.cancelDrag, this);
     this.scene.input?.off("wheel", this.onWheel, this);
     this.scene.scale?.off("resize", this.relayout, this);
     this.scene.events?.off("shutdown", this.hide, this);
@@ -497,6 +548,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.scene.events?.on("update", this.readShift, this);
     this.scene.input.on("pointermove", this.onPointerMove, this);
     this.scene.input.on("pointerdown", this.onPointerDown, this);
+    // a drag ends on the release, over the panels or the world, and silently off the canvas or as the
+    // window loses focus (FS-DQ0VV R10, R13): the UI scene, over every world, hears each release
+    this.scene.input.on("pointerup", this.onPointerUp, this);
+    this.scene.input.on("pointerupoutside", this.cancelDrag, this);
+    this.scene.game?.events?.on("blur", this.cancelDrag, this);
     this.scene.input.on("wheel", this.onWheel, this);
     this.scene.scale?.on("resize", this.relayout, this);
     // a world switch while open takes the overlay with it (edge state "World switch while open")
@@ -545,12 +601,60 @@ export class GearOverlay implements HudPanel, PurseShelf {
       items.length === this.inventory.length &&
       items.every((item, i) => item.entity_id === this.inventory[i].entity_id);
     this.inventory = [...items];
+    // a state or load without the dragged item ends its drag, silently (FS-DQ0VV R13)
+    const held = (id: string | undefined) => id !== undefined && items.some((i) => i.entity_id === id);
+    const lost = this.drag !== undefined && !held(this.drag.item.entity_id);
+    if (lost) this.dropDrag();
+    if (this.pressed && !held(this.pressed.id)) this.pressed = undefined;
     // a load keeps the laid item only while it is still in the bag and free (FS-3R0CV R19); its
     // standing can change with the ids the same, so an emptied anvil redraws on its own
     const laid = keepLaid(this.laid, this.inventory);
     const emptied = laid !== this.laid;
     this.laid = laid;
-    if ((!same || emptied) && this.visible) this.redraw();
+    if ((!same || emptied || lost) && this.visible) this.redraw();
+  }
+
+  /**
+   * Marks a bag item whose destroy is pending (FS-DQ0VV R22, R31): drawn faint and inert, no drag and
+   * no gesture, until {@link clearDestroying}.
+   */
+  markDestroying(id: string): void {
+    if (this.destroying.has(id)) return;
+    this.destroying.add(id);
+    if (this.visible) this.redraw();
+  }
+
+  /** Clears an item's pending destroy, or every one with no id named (a run's end). */
+  clearDestroying(id?: string): void {
+    const had = id === undefined ? this.destroying.size > 0 : this.destroying.has(id);
+    if (!had) return;
+    if (id === undefined) this.destroying.clear();
+    else this.destroying.delete(id);
+    if (this.visible) this.redraw();
+  }
+
+  /**
+   * The destroy confirm opened over the overlay, or closed (FS-DQ0VV R20): while it stands the overlay
+   * stays drawn with no hover, tip, ring, wheel scroll, press or E, a drag in progress ended; once it
+   * closes the overlay answers again from the pointer's next move.
+   */
+  setInert(on: boolean): void {
+    if (this.inert === on) return;
+    this.inert = on;
+    this.cancelDrag();
+    this.pointer = { x: -1, y: -1 };
+    this.updateHover();
+  }
+
+  /**
+   * Ends a drag or a press that may become one, silently, nothing handed on (FS-DQ0VV R13): a release
+   * off the canvas, the window losing focus, or a screen-owning piece opening over the overlay.
+   */
+  cancelDrag(): void {
+    this.pressed = undefined;
+    if (!this.drag) return;
+    this.dropDrag();
+    if (this.visible) this.redraw();
   }
 
   updateEquipment(equipped: EquippedItems): void {
@@ -690,6 +794,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.hoverRing?.destroy();
     this.hideTip();
     this.hidePurseTip();
+    this.hideTrashLabel();
     // every well in one Graphics, under all else: one draw, where a Graphics a well between the
     // icons broke their batch and halved the frame rate with a full bag at render scale 2
     const wells = this.scene.add.graphics();
@@ -704,6 +809,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.hoverRing = this.scene.add.graphics();
     this.hoverRing.setDepth(GEAR_OVERLAY_DEPTH + 2).setScrollFactor(0);
     this.hovered = undefined;
+    this.drawTrash();
     this.updateHover();
     // what is worn feeds "From gear" (R29)
     this.redrawStats();
@@ -759,6 +865,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
     children.push(count);
 
     children.push(...this.itemGrid(g, this.inventory, wells));
+    // the trash's well, drawn as an empty bag cell's; its picture stands over it (FS-DQ0VV R3)
+    this.well(wells, g.trash, undefined);
 
     const hint = this.scene.add.text(
       g.innerX + g.innerW / 2,
@@ -781,6 +889,9 @@ export class GearOverlay implements HudPanel, PurseShelf {
   }
 
   private teardown(): void {
+    this.pressed = undefined;
+    this.dropDrag();
+    this.dropTrash();
     this.hideTip();
     this.hidePurseTip();
     this.hovered = undefined;
@@ -954,11 +1065,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
   ): Phaser.GameObjects.Graphics {
     const bar = this.scene.add.graphics();
     bar.fillStyle(palette.hudPanelDeep, 0.9);
-    bar.fillRect(x, y, 3, h);
+    bar.fillRect(x, y, SCROLL_BAR_W, h);
     const thumb = (win.count / win.rows) * h;
     const top = y + (win.first / win.rows) * h;
     bar.fillStyle(palette.frame, 0.8);
-    bar.fillRect(x, top, 3, thumb);
+    bar.fillRect(x, top, SCROLL_BAR_W, thumb);
     return bar;
   }
 
@@ -1186,15 +1297,13 @@ export class GearOverlay implements HudPanel, PurseShelf {
     for (const cell of g.cells) {
       const item = items[cell.index];
       this.well(wells, cell.rect, item, cell.over);
-      // the laid item keeps its bag cell, drawn faint (FS-3R0CV R13)
-      if (item)
-        out.push(
-          ...this.held(cell.rect, item, item.entity_id === this.laid),
-        );
+      // the laid item keeps its bag cell, drawn faint (FS-3R0CV R13), as do the dragged item and one
+      // whose destroy is pending (FS-DQ0VV R9, R22)
+      if (item) out.push(...this.held(cell.rect, item, this.faintInCell(item)));
     }
     if (g.visibleRows < g.rows)
       out.push(
-        this.scrollBar(g.grid.x + g.grid.w + 4, g.grid.y, g.grid.h, {
+        this.scrollBar(g.grid.x + g.grid.w + SCROLL_BAR_GAP, g.grid.y, g.grid.h, {
           first: g.scroll,
           count: g.visibleRows,
           rows: g.rows,
@@ -1202,6 +1311,126 @@ export class GearOverlay implements HudPanel, PurseShelf {
       );
     if (this.status) out.push(...this.statusLine(g.grid, this.status));
     return out;
+  }
+
+  /** Whether a held item's cell draws it faint: laid on the anvil, dragged, or pending its destroy. */
+  private faintInCell(item: ItemState): boolean {
+    const id = item.entity_id;
+    return id === this.laid || id === this.drag?.item.entity_id || this.destroying.has(id);
+  }
+
+  // ── The trash ────────────────────────────────────────────────────────────
+
+  /**
+   * The trash's picture over its well (FS-DQ0VV R3–R4), in every world the inventory shows the bag (the
+   * owner, 2026-12-02, in place of R6): the bronze knockout at rest, lit while a dragged item is over it,
+   * the well's edge then in the interactable amber. Where the knockout cannot be drawn, its lines in the
+   * same inks.
+   */
+  private drawTrash(): void {
+    const r = this.inventoryOpen ? this.gear?.trash : undefined;
+    if (!r) {
+      this.dropTrash();
+      return;
+    }
+    const lit = this.drag?.overTrash ?? false;
+    this.trashInk ??= this.scene.add.graphics().setDepth(TRASH_DEPTH).setScrollFactor(0);
+    const ink = this.trashInk;
+    ink.clear();
+    if (lit) {
+      ink.lineStyle(1, palette.interactable, 1);
+      ink.strokeRoundedRect(r.x, r.y, r.w, r.h, WELL_RADIUS);
+    }
+    if (this.trashArt?.side !== r.w) {
+      this.trashArt?.knockout.destroy();
+      this.trashArt = {
+        side: r.w,
+        knockout: new Knockout({
+          scene: this.scene,
+          depth: TRASH_DEPTH,
+          picture: trashFitted(r.w),
+          ink: BRONZE,
+          name: "the trash",
+          lost: () => this.drawTrash(),
+        }),
+      };
+    }
+    const box = { x: r.x, y: r.y, width: r.w, height: r.h };
+    if (this.trashArt.knockout.show(box, lit)) return;
+    const look = lit ? BRONZE.hover : BRONZE.idle;
+    drawTrashLines(ink, r.x + r.w / 2, r.y + r.h / 2, r.w, look.tint, look.alpha);
+  }
+
+  private dropTrash(): void {
+    this.trashArt?.knockout.destroy();
+    this.trashArt = undefined;
+    this.trashInk?.destroy();
+    this.trashInk = undefined;
+    this.hideTrashLabel();
+  }
+
+  /** "Drag an item here to destroy it." beside the pointer while it rests on the trash with no drag (R5). */
+  private updateTrashLabel(): void {
+    const r = this.inventoryOpen ? this.gear?.trash : undefined;
+    if (!r || this.drag || !inRect(r, this.pointer.x, this.pointer.y)) {
+      this.hideTrashLabel();
+      return;
+    }
+    if (!this.trashLabel) {
+      this.trashLabel = buildPurseTip(this.scene, TRASH_LABEL);
+      this.trashLabel.container.setDepth(TIP_DEPTH).setScrollFactor(0);
+    }
+    const [at] = itemTipRow([this.trashLabel], this.pointer, viewport, this.tipsAvoid?.());
+    this.trashLabel.container.setPosition(at.x, at.y);
+  }
+
+  private hideTrashLabel(): void {
+    this.trashLabel?.container.destroy();
+    this.trashLabel = undefined;
+  }
+
+  // ── The drag ─────────────────────────────────────────────────────────────
+
+  /**
+   * Where a left press may start a drag (FS-DQ0VV R7, R8, R12): on a bag item, with no status line
+   * over the bag, the item not pending its destroy. A worn slot, a stash cell, the anvil or an empty
+   * cell never drags.
+   */
+  private dragFrom(at: Hovered | undefined): ItemState | undefined {
+    if (at?.kind !== "bag" || this.status) return undefined;
+    const item = this.itemOf(at);
+    return item && !this.destroying.has(item.entity_id) ? item : undefined;
+  }
+
+  /** The pressed bag item starts its drag: a ghost of its icon at the pointer, its cell faint (R9). */
+  private startDrag(id: string): void {
+    this.pressed = undefined;
+    const item = this.inventory.find((i) => i.entity_id === id);
+    const side = this.gear?.cell;
+    if (!item || side === undefined) return;
+    const { x, y } = this.pointer;
+    const ghost = this.icon({ x: x - side / 2, y: y - side / 2, w: side, h: side }, item);
+    ghost.setAlpha(GHOST_ALPHA).setDepth(GHOST_DEPTH).setScrollFactor(0);
+    this.drag = { item, ghost, overTrash: false };
+    this.redraw();
+    this.moveDrag();
+  }
+
+  /** The ghost to the pointer, the trash lit while the pointer is over it (R4, R9). */
+  private moveDrag(): void {
+    const drag = this.drag;
+    if (!drag) return;
+    drag.ghost.setPosition(this.pointer.x, this.pointer.y);
+    const over = this.gear !== undefined && inRect(this.gear.trash, this.pointer.x, this.pointer.y);
+    if (over === drag.overTrash) return;
+    drag.overTrash = over;
+    this.drawTrash();
+  }
+
+  /** The drag gone, its ghost with it; the caller redraws the cell if the overlay stays. */
+  private dropDrag(): void {
+    this.drag?.ghost.destroy();
+    this.drag = undefined;
   }
 
   // ── The stats panel ──────────────────────────────────────────────────────
@@ -1236,7 +1465,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
       y += row.h;
     }
     if (win.count < win.rows)
-      out.push(this.scrollBar(area.x + area.w + 4, area.y, area.h, win));
+      out.push(this.scrollBar(area.x + area.w + SCROLL_BAR_GAP, area.y, area.h, win));
     this.stats = this.scene.add.container(0, 0, out);
     this.stats.setDepth(GEAR_OVERLAY_DEPTH + 1).setScrollFactor(0);
   }
@@ -1350,7 +1579,23 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * panel while another UI piece is over it, so nothing there hovers, lights or answers E.
    */
   private onPointerMove(pointer: Phaser.Input.Pointer, over?: readonly unknown[]): void {
-    this.pointer = this.underOther(over) ? { x: -1, y: -1 } : viewport.toLogical(pointer);
+    if (this.inert) return;
+    const at = viewport.toLogical(pointer);
+    // a press that may drag becomes one past the threshold, the button still down (FS-DQ0VV R7)
+    const pressed = this.pressed;
+    if (pressed && pointer.isDown === false) this.pressed = undefined;
+    else if (pressed && Math.hypot(at.x - pressed.x, at.y - pressed.y) > DRAG_THRESHOLD) {
+      this.pointer = at;
+      this.startDrag(pressed.id);
+    }
+    // the drag owns the pointer to its end, over another piece or the world too (R15)
+    if (this.drag) {
+      this.pointer = at;
+      this.moveDrag();
+      this.updateHover();
+      return;
+    }
+    this.pointer = this.underOther(over) ? { x: -1, y: -1 } : at;
     this.updateHover();
   }
 
@@ -1364,7 +1609,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * browser that reports Control+click as the right button meant a link, not a wear.
    */
   private onPointerDown(pointer: Phaser.Input.Pointer, over?: readonly unknown[]): void {
-    if (!this.onTop(over)) return;
+    if (this.inert || !this.onTop(over)) return;
     this.pointer = viewport.toLogical(pointer);
     this.updateHover();
     if (linkModifiersHeld(pointer)) {
@@ -1373,10 +1618,38 @@ export class GearOverlay implements HudPanel, PurseShelf {
     }
     if (pointer.button === 0) {
       const mark = this.closeAt(this.pointer.x, this.pointer.y);
-      if (mark) this.wrapper.act(() => this.close(mark.side));
+      if (mark) {
+        this.wrapper.act(() => this.close(mark.side));
+        return;
+      }
+      // a plain left press on a bag item does nothing, unless it moves on into a drag (FS-DQ0VV R7)
+      const item = this.dragFrom(this.hovered);
+      if (item) this.pressed = { id: item.entity_id, ...this.pointer };
       return;
     }
     if (pointer.button === 2) this.act();
+  }
+
+  /**
+   * The left button let go (FS-DQ0VV R10): a drag over the trash hands its item on, asked first
+   * (`mayDestroy`, R11); anywhere else, on the panels or the world, it ends and nothing happens. A
+   * press that never became a drag was a plain left click. Another button's release, a drag or a press
+   * on, is not this one's end and does nothing (R15).
+   */
+  private onPointerUp(pointer: Phaser.Input.Pointer): void {
+    if (pointer.button !== 0) return;
+    this.pressed = undefined;
+    const drag = this.drag;
+    if (!drag) return;
+    const at = viewport.toLogical(pointer);
+    const onTrash = this.gear !== undefined && inRect(this.gear.trash, at.x, at.y);
+    this.dropDrag();
+    this.pointer = at;
+    this.redraw();
+    if (!onTrash) return;
+    const item = this.inventory.find((i) => i.entity_id === drag.item.entity_id);
+    if (!item || (this.mayDestroy && !this.mayDestroy(item))) return;
+    this.onDestroyAsk?.(item);
   }
 
   /**
@@ -1389,8 +1662,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
     _dx: number,
     dy: number,
   ): void {
-    // the wheel over another piece drawn over the overlay is that piece's (R60)
-    if (!this.onTop(over)) return;
+    // the wheel over another piece drawn over the overlay is that piece's (R60); none under the confirm
+    if (this.inert || !this.onTop(over)) return;
     const step = Math.sign(dy);
     const at = viewport.toLogical(pointer);
     const scrolls = (g: ItemGrid | undefined): g is ItemGrid =>
@@ -1462,7 +1735,17 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private updateHover(): void {
     if (!this.visible) return;
     this.lightCloses();
+    // while a drag is on, nothing hovers: no tip, no ring, no label (FS-DQ0VV R9)
+    if (this.drag) {
+      this.hidePurseTip();
+      this.hideTrashLabel();
+      this.hideTip();
+      this.hoverRing?.clear();
+      this.hovered = undefined;
+      return;
+    }
     this.updatePurseTip();
+    this.updateTrashLabel();
     const now = this.hitAt(this.pointer.x, this.pointer.y);
     if (hoverKey(now) === hoverKey(this.hovered)) {
       this.moveTip();
@@ -1511,11 +1794,12 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * laid on the anvil, or taken back from there or its faint cell (R10, R14–R15).
    */
   private act(): void {
-    if (this.status) return;
+    if (this.status || this.inert) return;
     const at = this.hovered;
     if (!at) return;
     const item = this.itemOf(at);
-    if (!item) return;
+    // an item pending its destroy takes no gesture (FS-DQ0VV R22)
+    if (!item || this.destroying.has(item.entity_id)) return;
     if (at.kind === "slot") this.unequip(item, at.slot);
     else if (this.forge) this.pressAnvil(item);
     else if (this.stash) this.move(item, at.kind === "bag" ? "stash" : "bag");

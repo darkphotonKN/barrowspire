@@ -9,7 +9,7 @@
  * What they read of the world is its data, handed through the bridge (R52): each state tick, the level,
  * a loot sent, the town's stash chest opened, the Smith's forge opened, a container opened, filled and
  * closed. What only the
- * world can do is asked (R54): the run's equip and unequip, a take. Their open state is the UI's,
+ * world can do is asked (R54): the run's equip and unequip, a take, a bag item's destroy (FS-DQ0VV R31). Their open state is the UI's,
  * reported to the world as each piece changes it (R53), and refused by the menu slot and the world's
  * `blockers().gear` (R55). Their keys moved with them (R56): the UI scene hands each press here,
  * however its world heard it. The run's end clears them, silently (R58).
@@ -26,7 +26,8 @@ import type { CarriedState, EquipmentHud } from "./EquipmentHud";
 import type { HubGear } from "./HubGear";
 import type { TipAvoid } from "./gearOverlayLayout";
 import type { CharacterSource } from "./characterSheet";
-import type { ContainerMessage, GearMessage, NoticeLook, UiBridge, World, WorldReport } from "./uiBridge";
+import { screenOwned, type ContainerMessage, type GearMessage, type NoticeLook, type UiBridge, type World, type WorldReport } from "./uiBridge";
+import type { DestroyOverlay, UiDestroyConfirm } from "./uiSceneDestroy";
 
 /** The gear as the UI scene keeps it for one world: `HubGear` or `EquipmentHud` over the overlay. */
 export interface GearPiece {
@@ -60,6 +61,20 @@ export interface GearPiece {
   roomForOne(): boolean;
   /** Its world has left: a purse read in flight answers nobody, a watch is let go. */
   release(): void;
+  /**
+   * The destroy confirm's Destroy on a bag item (FS-DQ0VV R22): the town's REST delete (R29), the run's
+   * and a field's `destroy_item` (R31). It finds the item faint on the overlay and clears that mark when
+   * its answer comes. None, and the confirm draws the item as before.
+   */
+  destroy?(item: ItemState): void;
+  /** The world's `destroy_item` reply for the item it names (R31, amended 2026-12-02): a field and the run. */
+  destroyAnswered?(item: string, success: boolean): void;
+  /**
+   * The bag as drawn: the server's, plus items taken and still pending (a field and the run). The
+   * destroy confirm judges an item gone by it (FS-DQ0VV Edge States "Destroy pressed on a pending
+   * pickup"). None, the state's own bag is the judge.
+   */
+  shownBag?(): readonly ItemState[];
 }
 
 /** The container view as the UI scene keeps it. `ContainerView` is one. */
@@ -82,10 +97,14 @@ export interface ContainerPiece {
   destroy(): void;
 }
 
-/** The pieces built for one world: the gear, and the container view where the world has containers. */
+/**
+ * The pieces built for one world: the gear, the container view where the world has containers, and the
+ * gear overlay as the destroy confirm holds it (FS-DQ0VV R20).
+ */
 export interface GearPieces {
   gear: GearPiece;
   container?: ContainerPiece;
+  overlay?: DestroyOverlay;
 }
 
 /** What a world's gear and container view are built with (R52–R54). */
@@ -102,6 +121,8 @@ export interface GearWiring {
   takeCurrency: (entityId: string, part: CurrencyPart) => void;
   /** The gear drank a bag item, an antidote or a Restoring Draught: the run's `use_item` (FS-9JV5K §F R24; §Change D6). */
   drink: (item: string) => void;
+  /** The destroy confirm's Destroy on a bag item: the run's or a field's `destroy_item` (FS-DQ0VV R31). */
+  destroy: (item: string) => void;
   /** The level the world last handed, for the view's "Requires level N". */
   level: () => number | undefined;
   /**
@@ -119,6 +140,16 @@ export interface GearWiring {
    * text field while it is shown, as the UI scene reads it from its chat (FS-KBA4Q).
    */
   tipsAvoid: () => TipAvoid | null;
+  /**
+   * A bag item dropped on the trash, past its pre-checks (FS-DQ0VV R10, R11): the destroy confirm asks
+   * about it, over this world's overlay.
+   */
+  askDestroy: (item: ItemState) => void;
+  /**
+   * The bag a town REST load found (FS-DQ0VV Edge States): the destroy confirm, open over this world,
+   * closes as Keep if it no longer holds the item asked about.
+   */
+  bagLoaded: (bag: ItemState[]) => void;
 }
 
 /** A gameplay player that plays nothing: a slot built with none. */
@@ -160,6 +191,8 @@ export class UiGearSlot {
     private readonly link: (item: ItemState) => void = () => {},
     /** Where the UI scene's chat window shows its text field, which the overlay's tips keep clear of (FS-KBA4Q). */
     private readonly tipsAvoid: () => TipAvoid | null = () => null,
+    /** The UI scene's destroy confirm, asked as the overlay hands on an item dropped on the trash (FS-DQ0VV §C). */
+    private readonly confirm?: UiDestroyConfirm,
   ) {}
 
   /**
@@ -182,10 +215,15 @@ export class UiGearSlot {
       take: (item) => this.bridge.request({ kind: "take", item }),
       takeCurrency: (entityId, part) => this.bridge.request({ kind: "takeCurrency", entityId, part }),
       drink: (item) => this.bridge.request({ kind: "drink", item }),
+      destroy: (item) => this.bridge.request({ kind: "destroy", item }),
       level: () => this.lastLevel,
       sounds: this.sounds,
       link: (item) => this.link(item),
       tipsAvoid: () => this.tipsAvoid(),
+      askDestroy: (item) => this.askDestroy(item),
+      bagLoaded: (bag) => {
+        if (alive.on) this.confirm?.heard(world, { inventory: bag }, undefined);
+      },
     });
     this.builtFor = world;
     this.report();
@@ -210,14 +248,14 @@ export class UiGearSlot {
   }
 
   /**
-   * The corner row's Inventory or Character, I, B or C (R55): refused while the menu slot is filled
-   * or the world turns the gear away; a panel opening asks the world to close its letter panel first
-   * (FS-3EBCA R16), as the town's `closeLetter` did.
+   * The corner row's Inventory or Character, I, B or C (R55): refused while the menu slot is filled, the
+   * destroy confirm is open (FS-DQ0VV R18) or the world turns the gear away; a panel opening asks the
+   * world to close its letter panel first (FS-3EBCA R16), as the town's `closeLetter` did.
    */
   toggle(window: "inventory" | "character"): void {
     const gear = this.pieces?.gear;
     const report = this.bridge.world;
-    if (!gear || !report || this.bridge.ui.menuOpen || report.blockers().gear) return;
+    if (!gear || !report || screenOwned(this.bridge.ui) || report.blockers().gear) return;
     const opening = window === "inventory" ? !gear.isInventoryOpen() : !gear.isCharacterOpen();
     if (opening) this.bridge.request({ kind: "close", window: "letter" });
     if (window === "inventory") gear.toggle();
@@ -237,14 +275,14 @@ export class UiGearSlot {
 
   /**
    * A key moved with its window (R56), however its world heard it: each refused while the menu slot is
-   * filled and after the run's end (its keyboard was off). I/B and C toggle through the UI scene's act;
+   * filled or the destroy confirm open (FS-DQ0VV R18), and after the run's end (its keyboard was off). I/B and C toggle through the UI scene's act;
    * Q closes the gear, else (in the run) the container view; E is the open inventory's; F takes the
    * container's first item.
    */
   key(key: GearKey): void {
     const report = this.bridge.world;
     if (!report || !this.pieces) return;
-    if (this.bridge.ui.menuOpen || report.facts().ended) return;
+    if (screenOwned(this.bridge.ui) || report.facts().ended) return;
     const { gear, container } = this.pieces;
     if (key === "inventory" || key === "character") return this.bridge.act(() => this.toggle(key));
     if (key === "close")
@@ -264,7 +302,11 @@ export class UiGearSlot {
     if (!gear) return;
     switch (message.kind) {
       case "seen":
-        return gear.seen(message.carried, message.character);
+        gear.seen(message.carried, message.character);
+        // a hit in a run or a field, or the item gone from the bag as drawn, closes the confirm (FS-DQ0VV
+        // R24): a take still pending is drawn, so it stays (Edge States "Destroy pressed on a pending pickup")
+        if (this.builtFor) this.confirm?.heard(this.builtFor, this.shownCarried(gear, message.carried), message.character);
+        return;
       case "level":
         return gear.setCharacterLevel(message.level);
       case "taken":
@@ -279,9 +321,30 @@ export class UiGearSlot {
         gear.openForge?.();
         return this.report();
       case "close":
+        this.confirm?.dismiss();
         gear.hide();
         return this.report();
+      case "destroyAnswered":
+        return gear.destroyAnswered?.(message.item, message.success);
     }
+  }
+
+  /** A state's carried, its bag the one the gear draws where it has one; none carried, none judged. */
+  private shownCarried(gear: GearPiece, carried: CarriedState | undefined): CarriedState | undefined {
+    if (carried?.inventory === undefined || !gear.shownBag) return carried;
+    return { ...carried, inventory: [...gear.shownBag()] };
+  }
+
+  /**
+   * The overlay handed on a bag item dropped on the trash (FS-DQ0VV R10): the destroy confirm asks about
+   * it over this world's overlay, its Destroy the gear's destroy (R22). Nothing while the screen is
+   * already owned.
+   */
+  private askDestroy(item: ItemState): void {
+    const pieces = this.pieces;
+    if (!pieces?.overlay || !this.confirm || screenOwned(this.bridge.ui)) return;
+    const { gear, overlay } = pieces;
+    this.confirm.ask(item, { overlay, destroy: gear.destroy && ((asked) => gear.destroy?.(asked)) });
   }
 
   /** The world's container data (R52), to the view standing; none standing, nothing. */
@@ -315,10 +378,13 @@ export class UiGearSlot {
   }
 
   /**
-   * The run's end appeared (R58): the gear overlay and the container view close, outside any player
-   * action, so they play nothing (FS-WDM0X S4).
+   * The run's end appeared (R58): the destroy confirm, the gear overlay and the container view close,
+   * outside any player action, so they play nothing (FS-WDM0X S4; FS-DQ0VV Edge States); a destroy still
+   * pending is dropped, its item drawn as before (FS-DQ0VV R31).
    */
   endPopped(): void {
+    this.confirm?.dismiss();
+    this.pieces?.overlay?.clearDestroying();
     this.pieces?.gear.hide();
     if (this.pieces?.container?.isOpen) this.pieces.container.close();
     this.report();
@@ -351,6 +417,9 @@ export class UiGearSlot {
   private takeDown(): void {
     const pieces = this.pieces;
     this.alive.on = false;
+    // the confirm goes with its world, silently, and the next world's first state is no hit (FS-DQ0VV)
+    this.confirm?.dismiss();
+    this.confirm?.forget();
     this.pieces = null;
     this.builtFor = null;
     if (!pieces) return;
@@ -378,6 +447,7 @@ export type HubGearSource = Pick<
   | "updateCharacter"
   | "setCharacterLevel"
   | "release"
+  | "destroy"
 >;
 
 /** A field's and the run's gear as the slot reaches it: `EquipmentHud`. */
@@ -395,6 +465,9 @@ export type EquipmentSource = Pick<
   | "taken"
   | "roomForOne"
   | "release"
+  | "destroy"
+  | "destroyAnswered"
+  | "inventory"
 >;
 
 /**
@@ -424,6 +497,8 @@ export function hubGearPiece(gear: HubGearSource, stopWatch: () => void = () => 
       stopWatch();
       gear.release();
     },
+    // the town's REST delete (FS-DQ0VV R29): HubGear clears the faint mark on its answer
+    destroy: (item) => gear.destroy(item),
   };
 }
 
@@ -446,5 +521,9 @@ export function equipmentPiece(gear: EquipmentSource): GearPiece {
     taken: (item) => gear.taken(item),
     roomForOne: () => gear.roomForOne(),
     release: () => gear.release(),
+    // the world's `destroy_item` (FS-DQ0VV R31): EquipmentHud clears the faint mark on a refusal or a state without it
+    destroy: (item) => gear.destroy(item),
+    destroyAnswered: (item, success) => gear.destroyAnswered(item, success),
+    shownBag: () => gear.inventory,
   };
 }

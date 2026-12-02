@@ -427,3 +427,5 @@ C15. **The controls help** (the run's H panel, and the web page's controls list)
 ## Change: Passives on the character panel → FS-8RZ51
 
 ## Change: Item links in chat → FS-KBA4Q
+
+## Change: Destroy a bag item → FS-DQ0VV

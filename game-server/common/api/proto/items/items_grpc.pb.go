@@ -39,6 +39,7 @@ const (
 	ItemsService_ListItemInstances_FullMethodName           = "/items.ItemsService/ListItemInstances"
 	ItemsService_UpdateLoadout_FullMethodName               = "/items.ItemsService/UpdateLoadout"
 	ItemsService_MoveItemInstance_FullMethodName            = "/items.ItemsService/MoveItemInstance"
+	ItemsService_DestroyItemInstance_FullMethodName         = "/items.ItemsService/DestroyItemInstance"
 	ItemsService_ReserveItem_FullMethodName                 = "/items.ItemsService/ReserveItem"
 	ItemsService_ListStaleReserved_FullMethodName           = "/items.ItemsService/ListStaleReserved"
 	ItemsService_CancelReservation_FullMethodName           = "/items.ItemsService/CancelReservation"
@@ -94,6 +95,12 @@ type ItemsServiceClient interface {
 	// stash (FS-VPD8Y R10). Domain refusals answer FailedPrecondition with an
 	// ErrorInfo reason (R13).
 	MoveItemInstance(ctx context.Context, in *MoveItemInstanceRequest, opts ...grpc.CallOption) (*MoveItemInstanceResponse, error)
+	// Deletes one of the caller's unworn, AVAILABLE instances held in the
+	// character's bag, for good (FS-DQ0VV R26). Not the caller's, not in that
+	// bag, or already gone answers NotFound; domain refusals answer
+	// FailedPrecondition with an ErrorInfo reason (ITEM_WORN,
+	// ITEM_NOT_AVAILABLE). Publishes nothing (R27).
+	DestroyItemInstance(ctx context.Context, in *DestroyItemInstanceRequest, opts ...grpc.CallOption) (*DestroyItemInstanceResponse, error)
 	// marketplace service - item service - listing
 	ReserveItem(ctx context.Context, in *ReserveItemRequest, opts ...grpc.CallOption) (*ReserveItemResponse, error)
 	ListStaleReserved(ctx context.Context, in *ListStaleReservedRequest, opts ...grpc.CallOption) (*ListStaleReservedResponse, error)
@@ -320,6 +327,16 @@ func (c *itemsServiceClient) MoveItemInstance(ctx context.Context, in *MoveItemI
 	return out, nil
 }
 
+func (c *itemsServiceClient) DestroyItemInstance(ctx context.Context, in *DestroyItemInstanceRequest, opts ...grpc.CallOption) (*DestroyItemInstanceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DestroyItemInstanceResponse)
+	err := c.cc.Invoke(ctx, ItemsService_DestroyItemInstance_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *itemsServiceClient) ReserveItem(ctx context.Context, in *ReserveItemRequest, opts ...grpc.CallOption) (*ReserveItemResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ReserveItemResponse)
@@ -454,6 +471,12 @@ type ItemsServiceServer interface {
 	// stash (FS-VPD8Y R10). Domain refusals answer FailedPrecondition with an
 	// ErrorInfo reason (R13).
 	MoveItemInstance(context.Context, *MoveItemInstanceRequest) (*MoveItemInstanceResponse, error)
+	// Deletes one of the caller's unworn, AVAILABLE instances held in the
+	// character's bag, for good (FS-DQ0VV R26). Not the caller's, not in that
+	// bag, or already gone answers NotFound; domain refusals answer
+	// FailedPrecondition with an ErrorInfo reason (ITEM_WORN,
+	// ITEM_NOT_AVAILABLE). Publishes nothing (R27).
+	DestroyItemInstance(context.Context, *DestroyItemInstanceRequest) (*DestroyItemInstanceResponse, error)
 	// marketplace service - item service - listing
 	ReserveItem(context.Context, *ReserveItemRequest) (*ReserveItemResponse, error)
 	ListStaleReserved(context.Context, *ListStaleReservedRequest) (*ListStaleReservedResponse, error)
@@ -546,6 +569,9 @@ func (UnimplementedItemsServiceServer) UpdateLoadout(context.Context, *UpdateLoa
 }
 func (UnimplementedItemsServiceServer) MoveItemInstance(context.Context, *MoveItemInstanceRequest) (*MoveItemInstanceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method MoveItemInstance not implemented")
+}
+func (UnimplementedItemsServiceServer) DestroyItemInstance(context.Context, *DestroyItemInstanceRequest) (*DestroyItemInstanceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DestroyItemInstance not implemented")
 }
 func (UnimplementedItemsServiceServer) ReserveItem(context.Context, *ReserveItemRequest) (*ReserveItemResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReserveItem not implemented")
@@ -937,6 +963,24 @@ func _ItemsService_MoveItemInstance_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ItemsService_DestroyItemInstance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DestroyItemInstanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ItemsServiceServer).DestroyItemInstance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ItemsService_DestroyItemInstance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ItemsServiceServer).DestroyItemInstance(ctx, req.(*DestroyItemInstanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ItemsService_ReserveItem_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ReserveItemRequest)
 	if err := dec(in); err != nil {
@@ -1181,6 +1225,10 @@ var ItemsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "MoveItemInstance",
 			Handler:    _ItemsService_MoveItemInstance_Handler,
+		},
+		{
+			MethodName: "DestroyItemInstance",
+			Handler:    _ItemsService_DestroyItemInstance_Handler,
 		},
 		{
 			MethodName: "ReserveItem",

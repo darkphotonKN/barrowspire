@@ -21,6 +21,14 @@ describe("ClientAction (FS-9JV5K §B R5, §D R17)", () => {
   });
 });
 
+// FS-DQ0VV §E R32: the bag's destroy_item is a client action (checked by tsc, as above)
+describe("ClientAction (FS-DQ0VV §E R32)", () => {
+  it("should carry a destroy_item naming the bag item", () => {
+    const destroy: Extract<ClientAction, { action: "destroy_item" }> = { action: "destroy_item", payload: { item_entity_id: "helm-1" }, seq: 1 };
+    expect(destroy.payload).toEqual({ item_entity_id: "helm-1" });
+  });
+});
+
 // FS-7P736 R2, R13: the roll is a client action carrying the chosen direction (checked by tsc, as above)
 describe("ClientAction (FS-7P736 R2, R13)", () => {
   it("should carry a roll with its direction", () => {

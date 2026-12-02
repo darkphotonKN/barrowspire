@@ -509,3 +509,5 @@ S-US4. As an operator, I want a mistyped `PARTY_SIZE` or `MATCH_SIZE` to stop th
 - A party cap above 4, or a hub travel margin (`HubTravelMargin`, FS-NCC9J) other than 4.
 - Any wire, proto or HTTP contract change.
 - Changing gameserver's test default (S4).
+
+## Change: Destroy a bag item → FS-DQ0VV

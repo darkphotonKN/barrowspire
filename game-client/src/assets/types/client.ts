@@ -25,6 +25,25 @@ export interface UseItemPayload {
   item_entity_id: string;
 }
 
+/** Destroying an item in the player's bag for good (FS-DQ0VV §E R32), by its entity id. */
+export interface DestroyItemPayload {
+  item_entity_id: string;
+}
+
+/**
+ * The `destroy_item` reply, sent only to the actor and naming the item it answers (FS-DQ0VV §E R31–R32,
+ * §API surface, amended 2026-12-02, review S1): `not_in_run` in the hub or out of play,
+ * `item_not_found` for an entity not in the bag, `destroy_failed` for any other failure.
+ */
+export type DestroyItemReply =
+  | { success: true; item_entity_id: string }
+  | {
+      success: false;
+      reason: "not_in_run" | "item_not_found" | "destroy_failed";
+      item_entity_id: string;
+      message?: string;
+    };
+
 /** Buying a ware from the wandering merchant (FS-9JV5K §B R5): who sells it and which. */
 export interface BuyPayload {
   merchant_id: string;
@@ -112,6 +131,8 @@ export interface ActionMap {
   pickup: PickupPayload;
   /** A player in the run using a bag item (FS-9JV5K §D R17); answered by a `use_item` reply. */
   use_item: UseItemPayload;
+  /** A player destroying a bag item (FS-DQ0VV §E R32); answered by a `destroy_item` reply. */
+  destroy_item: DestroyItemPayload;
   /** A player in the run buying a ware (FS-9JV5K §B R5); answered by a `buy` reply. */
   buy: BuyPayload;
   chat: ChatPayload;
@@ -188,6 +209,7 @@ export const ActionType = {
   Attack: "attack",
   Pickup: "pickup",
   UseItem: "use_item",
+  DestroyItem: "destroy_item",
   Buy: "buy",
   Chat: "chat",
   Find_Game: "find_game",
@@ -236,6 +258,7 @@ export type ClientAction =
   | { action: "attack"; payload: AttackPayload; seq: number }
   | { action: "pickup"; payload: PickupPayload; seq: number }
   | { action: "use_item"; payload: UseItemPayload; seq: number }
+  | { action: "destroy_item"; payload: DestroyItemPayload; seq: number }
   | { action: "buy"; payload: BuyPayload; seq: number }
   | { action: "chat"; payload: ChatPayload; seq: number }
   | { action: "cast_skill"; payload: CastSkillPayload; seq: number }
@@ -298,10 +321,11 @@ export interface SettlementCarriedItem extends ItemState {
 
 /**
  * An item the player lost: the WS item shape, with why. `unsafe` is a find lost on death,
- * `consumed` one used up in the run (a drunk potion).
+ * `consumed` one used up in the run (a drunk potion), `destroyed` a checked-out item the player
+ * destroyed from the bag (FS-DQ0VV §E R35).
  */
 export interface SettlementLostItem extends ItemState {
-  reason: "unsafe" | "consumed";
+  reason: "unsafe" | "consumed" | "destroyed";
 }
 
 /**

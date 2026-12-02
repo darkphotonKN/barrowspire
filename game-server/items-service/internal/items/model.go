@@ -574,6 +574,21 @@ type MoveItemInstanceRequest struct {
 	CharacterID    uuid.UUID
 }
 
+// DestroyItemInstanceRequest destroys one of the caller's instances held in
+// CharacterID's bag (FS-DQ0VV R26). The caller is never a field: it comes from
+// the authenticated context.
+type DestroyItemInstanceRequest struct {
+	ItemInstanceID uuid.UUID
+	CharacterID    uuid.UUID
+}
+
+// DestroyedItem is what the destroy's log line names of the row it deleted
+// (FS-DQ0VV R27): the template and the rarity code, empty for none.
+type DestroyedItem struct {
+	TemplateID uuid.UUID `db:"template_id"`
+	Rarity     string    `db:"rarity"`
+}
+
 // ItemPlacement is what a move checks about one of its owner's instances:
 // whether it is worn (in a loadout of the owner's), its status, where it is
 // kept and who holds it (FS-VPD8Y R10, FS-50MTX R15, R20).

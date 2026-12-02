@@ -745,6 +745,26 @@ func (s *Session) manageClientMessages() {
 
 				s.queueIntent(func() { s.useItem(playerID, itemEntityID) })
 
+			case constants.ActionDestroyItem:
+				// A bag item destroyed on the tick. FS-DQ0VV §E R32.
+				parsedPayload, err := msg.Message.ParsePayload()
+				if err != nil {
+					slog.Debug("Failed to parse destroy_item payload", "player_id", playerID, "error", err)
+					s.sendErrorToPlayer(playerID, msg.Message.Action, "failed to parse destroy_item request")
+					continue
+				}
+				destroyPayload := parsedPayload.(types.PlayerDestroyItemPayload)
+
+				// an id that is not an entity id is judged on the tick as
+				// the nil id, in no one's bag: refused item_not_found there
+				itemEntityID, err := uuid.Parse(destroyPayload.ItemEntityID)
+				if err != nil {
+					slog.Debug("destroy_item names no entity id", "player_id", playerID, "item_entity_id", destroyPayload.ItemEntityID)
+					itemEntityID = uuid.Nil
+				}
+
+				s.queueIntent(func() { s.destroyItem(playerID, itemEntityID) })
+
 			case constants.ActionBuy:
 				// A buy from the wandering merchant, judged on the tick.
 				// FS-9JV5K §B R5.
@@ -3539,8 +3559,10 @@ func (s *Session) rawPlayerStateOf(entity *ecs.Entity, held map[uuid.UUID]*compo
 // off the tick is safe because endSession snapshots only after a tick in which
 // no delver is in play: the end-signal send and receive order that tick's
 // writes before this read, and an out-of-play delver's drink is refused, so
-// nothing appends to the record or adds the component afterwards. The clone
-// only makes the published snapshot own its slice.
+// nothing appends to the record or adds the component afterwards. A field
+// visit's end reads it under the world's lock, which a destroy holds while it
+// writes (destroyHeldItem). The clone only makes the published snapshot own
+// its slice.
 func consumedItemIDsOf(delver *ecs.Entity) []uuid.UUID {
 	pc, drank := delver.GetComponent(ecs.ComponentTypePotion)
 	if !drank {

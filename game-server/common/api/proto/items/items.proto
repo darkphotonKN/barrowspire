@@ -54,6 +54,12 @@ service ItemsService {
   // stash (FS-VPD8Y R10). Domain refusals answer FailedPrecondition with an
   // ErrorInfo reason (R13).
   rpc MoveItemInstance(MoveItemInstanceRequest) returns (MoveItemInstanceResponse);
+  // Deletes one of the caller's unworn, AVAILABLE instances held in the
+  // character's bag, for good (FS-DQ0VV R26). Not the caller's, not in that
+  // bag, or already gone answers NotFound; domain refusals answer
+  // FailedPrecondition with an ErrorInfo reason (ITEM_WORN,
+  // ITEM_NOT_AVAILABLE). Publishes nothing (R27).
+  rpc DestroyItemInstance(DestroyItemInstanceRequest) returns (DestroyItemInstanceResponse);
 
   // marketplace service - item service - listing
   rpc ReserveItem(ReserveItemRequest) returns (ReserveItemResponse);
@@ -517,6 +523,16 @@ message MoveItemInstanceResponse {
   string location = 2;
 }
 
+
+// The caller is never a field: it comes from the authenticated context, as
+// the move's (FS-DQ0VV R26).
+message DestroyItemInstanceRequest {
+  string item_instance_id = 1;
+  // The character whose bag holds the instance.
+  string character_id = 2;
+}
+
+message DestroyItemInstanceResponse {}
 
 message ReserveItemRequest {
   string item_id = 1;

@@ -12,6 +12,8 @@ import {
   overPanel,
   PANEL_PAD,
   rowWindow,
+  SCROLL_BAR_GAP,
+  SCROLL_BAR_W,
   STASH_COLUMNS,
   STASH_ROWS,
   stashPanelLayout,
@@ -278,6 +280,62 @@ describe("the purse line (FS-7TGZ3 §A R1: under the bag grid, above the hint)",
       expect(g.purse.y).toBeGreaterThan(g.grid.y + g.grid.h);
       expect(g.purse.y + g.purse.h).toBeLessThanOrEqual(g.hintY);
     }
+  });
+});
+
+describe("the trash (FS-DQ0VV §A R1–R2, as the owner amended it: the grid stays where it was)", () => {
+  /** Where the bag grid stood before the trash, pinned: the trash moves nothing (owner, 2026-12-02). */
+  const BEFORE: [number, number, { x: number; y: number; w: number; h: number }, number][] = [
+    [1080, 720, { x: 735, y: 330, w: 284, h: 236 }, 44],
+    [1280, 720, { x: 898, y: 330, w: 284, h: 236 }, 44],
+    [1920, 1080, { x: 1330, y: 484, w: 462, h: 384 }, 72],
+  ];
+  const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+  it.each(BEFORE)(
+    "should keep the grid where it stood and put a full cell right of cell 30, one gap off, inside the panel, at %ix%i",
+    (w, h, grid, cell) => {
+      const { right } = overlayLayout(w, h);
+      const g = gearPanelLayout(right, 30);
+      expect(g.grid).toEqual(grid);
+      expect(g.cell).toBe(cell);
+      const last = g.cells.at(-1)!;
+      expect(last.index).toBe(29);
+      const gap = g.cells[1].rect.x - (g.cells[0].rect.x + g.cell);
+      expect(g.trash).toEqual({ x: last.rect.x + last.rect.w + gap, y: last.rect.y, w: cell, h: cell });
+      expect(g.trash.x + g.trash.w).toBeLessThanOrEqual(right.x + right.w);
+      expect(overlaps(g.trash, g.purse)).toBe(false);
+      expect(g.trash.y + g.trash.h).toBeLessThanOrEqual(g.hintY);
+      for (const c of g.cells) expect(overlaps(g.trash, c.rect)).toBe(false);
+    },
+  );
+
+  it.each(SIZES)("should stay inside the panel, clear of every cell, the purse row and the hint, at %ix%i, at or over capacity", (w, h) => {
+    const { right } = overlayLayout(w, h);
+    for (const count of [0, BAG_CAPACITY, 60]) {
+      const g = gearPanelLayout(right, count);
+      expect(g.trash.x).toBeGreaterThan(g.grid.x + g.grid.w);
+      expect(g.trash.x + g.trash.w).toBeLessThanOrEqual(right.x + right.w);
+      expect(g.trash.w).toBe(g.trash.h);
+      expect(g.trash.w).toBeLessThanOrEqual(g.cell);
+      expect(g.trash.w).toBeGreaterThan(g.cell / 2);
+      expect(overlaps(g.trash, g.purse)).toBe(false);
+      expect(g.trash.y + g.trash.h).toBeLessThanOrEqual(g.hintY);
+      for (const c of g.cells) expect(overlaps(g.trash, c.rect)).toBe(false);
+    }
+  });
+
+  it("should stand beside the last shown row, clear of the scroll bar, wherever an over-capacity bag is scrolled", () => {
+    const { right } = overlayLayout(1080, 720);
+    const first = gearPanelLayout(right, 40);
+    const last = gearPanelLayout(right, 40, first.rows);
+    expect(first.visibleRows).toBeLessThan(first.rows);
+    expect(last.trash).toEqual(first.trash);
+    const row = first.cells.at(-1)!.rect;
+    expect(first.trash.y + first.trash.h / 2).toBe(row.y + row.h / 2);
+    const bar = { x: first.grid.x + first.grid.w + SCROLL_BAR_GAP, y: first.grid.y, w: SCROLL_BAR_W, h: first.grid.h };
+    expect(overlaps(first.trash, bar)).toBe(false);
   });
 });
 

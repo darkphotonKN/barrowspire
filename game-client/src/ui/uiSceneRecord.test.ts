@@ -177,6 +177,14 @@ describe("the run's controls panel on the UI scene (FS-TQZ5J § Change: Phase 3,
     expect(played).toEqual([]);
   });
 
+  it("should refuse H while the destroy confirm is open, silently (FS-DQ0VV R18)", () => {
+    const { slot, bridge, played } = onControls();
+    bridge.reportUi({ destroyConfirm: true });
+    slot.toggle();
+    expect(slot.isOpen()).toBe(false);
+    expect(played).toEqual([]);
+  });
+
   // FS-84N1G R14: its × closes it, as the player's close
   it("should close on its ×, with dialog_cancel", () => {
     const { slot, panels, played } = onControls();

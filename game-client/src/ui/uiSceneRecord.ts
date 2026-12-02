@@ -18,7 +18,7 @@
  * Phaser-free: the UI scene hands each its builder, so the wiring is tested on its own.
  */
 
-import type { ShownRecord, UiBridge, World, WorldReport } from "./uiBridge";
+import { screenOwned, type ShownRecord, type UiBridge, type World, type WorldReport } from "./uiBridge";
 import type { RecordView } from "./settlement";
 import type { Rect } from "./partyPanelLayout";
 
@@ -222,7 +222,7 @@ export class UiControlsSlot {
   /** Whether it may open now: in the run, the menu slot empty, the run not ended (R56). */
   private mayOpen(): boolean {
     const report = this.bridge.world;
-    return report?.world === "run" && !this.bridge.ui.menuOpen && !report.facts().ended;
+    return report?.world === "run" && !screenOwned(this.bridge.ui) && !report.facts().ended;
   }
 
   private open(): void {

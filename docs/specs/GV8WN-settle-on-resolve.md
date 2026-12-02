@@ -483,3 +483,5 @@ S8. **The offset across updates.** A `settlement` that changes only the status (
 - Grouping, sorting or summarising the rows beyond today's unsafe-before-consumed order.
 
 ## Change: The party death flow and the spectate switcher → FS-QPDKN
+
+## Change: Destroy a bag item → FS-DQ0VV
