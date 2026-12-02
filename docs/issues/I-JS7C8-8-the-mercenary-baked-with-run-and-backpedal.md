@@ -1,6 +1,6 @@
 ---
 id: I-JS7C8-8
-status: open
+status: done
 implements: FS-JS7C8
 blocked_by: [I-JS7C8-12, I-HF0WW-8, I-2325V-12, I-2325V-13]
 labels: [ready-for-agent]
@@ -134,3 +134,5 @@ Re-baked once (Tunes FS-JS7C8 R2 `RUN_BLADE_ELEV`; owner 2026-11-12: "戰士 傭
 | this re-bake (1.5x) | 1 | 3428 × 3280 | 44.98 MB | 5,982,356 | 544 | 297 × 261 |
 
 +0.1 % RGBA against the bake before (44.92 MB); crown 75 as before. The run old over new in 8 facings and an animated preview are in the session scratchpad `run-blade-up-2/`.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. at c220f411's tree (mercenary bake 5d88d02a, on main) char_mercenary_base: scale 1.5, trimmed, run 8 looping, parry kept, walk_attack and backpedal_attack 14 @ 24 fps, no backpedal. Later replaced on purpose: 22cabd3a (I-JS7C8-24, 2026-11-23) dropped attack on the move and re-baked with the sprint and trailing sword; 25aa1128 (I-JS7C8-35). Today's manifest: idle, walk, attack, death, parry, run (1

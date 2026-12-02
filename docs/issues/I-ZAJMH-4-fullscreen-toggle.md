@@ -1,6 +1,6 @@
 ---
 id: I-ZAJMH-4
-status: in-progress
+status: done
 implements: FS-ZAJMH
 blocked_by: [I-ZAJMH-3]
 labels: [ready-for-agent]
@@ -49,3 +49,5 @@ FS-ZAJMH §C R10 (fullscreen), §E R18–R23; user stories 20–25.
 
 - RED: the button renders nothing when `document.fullscreenEnabled` is false; its label flips on a `fullscreenchange` event.
 - GREEN: the component; then the frame target and the re-fit hook.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. built in 1fe3e722 (a DOM FullscreenButton on the game frame). The button was later moved beside the minimap (FS-56CKV, I-56CKV-7) and then removed: fullscreen is now the OPTIONS panel's Fullscreen row (FS-T3DWX R1, I-T3DWX-1, 00de313d / 6530be43); src/components/GameFrame.tsx:12-17 says nothing stands over the canvas. What remains of this slice: src/components/fullscreen.ts (targets the frame, sta

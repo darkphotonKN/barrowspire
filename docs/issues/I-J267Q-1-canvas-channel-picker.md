@@ -1,6 +1,6 @@
 ---
 id: I-J267Q-1
-status: in-progress
+status: done
 implements: FS-J267Q
 blocked_by: []
 labels: [ready-for-agent]
@@ -55,3 +55,5 @@ supersedes FS-WJGFJ's 2026-10-31 R28 picker and R26 idle-row notes.
   above the input row; `ChatWindow` with a fake field: a press on the picker opens the input and
   the list, a release on World picks it, a press outside closes it.
 - GREEN: layout functions, a canvas picker in the window, the DOM factory without the select.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/ui/chatInputField.ts:70-111 (div + one input, no select; grep finds no <select> in src), :87 aria-label = chatFieldLabel; chatWindowLayout.ts:539 chatPickerRect, :581 chatPickerList, :605 "Chat — <Channel>"; ChatWindow.ts:767-780 pressPicker, :898-908 canvas divider, :1178-1280 drawPicker/list, :554-557 hides with the field, :507 closes on relayout. Tests: ChatWindow.test.ts:1004-1

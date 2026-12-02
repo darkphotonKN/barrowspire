@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-10
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: []
 labels: [ready-for-agent]
@@ -43,3 +43,5 @@ FS-GV8WN §G R25, §F R17; user stories 2, 3.
 ## Review outcome (2026-11-03)
 
 The `settling` refusal copy removal was **reverted**: the server still sends `settling` until I-GV8WN-7, and without it HubScene's party_notice listener ignored the refusal and `enterPending` stuck. The removal moves to I-GV8WN-7, so the client and server sides land together. `canLeave` is now sticky (seen escaped this run).
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/ui/resolvedRow.ts:38-46 (leave on canLeave, watch only when canWatch); src/scenes/BarrowspireScene.ts:6727 (canLeave sticky once escape seen), :6950-6961 leaveTheBarrow sends ActionType.LeaveRun; no settling refusal copy left in src (grep: partyNotice/fieldRefusals/HubScene clean; removal landed with I-GV8WN-7 as the review outcome says). resolvedRow.test.ts passes (37 tests).

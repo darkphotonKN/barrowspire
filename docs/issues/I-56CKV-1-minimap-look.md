@@ -1,6 +1,6 @@
 ---
 id: I-56CKV-1
-status: open
+status: done
 implements: FS-56CKV
 blocked_by: []
 labels: [ready-for-agent]
@@ -53,3 +53,5 @@ FS-56CKV §A.1–§A.8 (the look), §E.23–§E.24 (guideline bullet, no gallery
 
 - RED: a `minimap.test.ts` case over the recording stage: after the rim's `strokeRect`, no call touches the rim's px; a two-cell-rect room draws its outline and no segment between its own rects.
 - GREEN: the edge outline from the region's cells, then the vignette, glyphs and token values.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commits cdb84400 / 3de24664 (2026-11-12). game-client/src/ui/minimap.ts; minimap.test.ts:472-985 "the minimap's look (FS-56CKV §A)": frame unchanged and never drawn over (:485-514), one inkDeep canvas vignette made once, smooth, no WebGL gradient (:540-578), draw order (:591), glyphs (:874-948), dots (:963-979); design-guideline.md:1046 Minimap bullet.

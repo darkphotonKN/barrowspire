@@ -1,6 +1,6 @@
 ---
 id: I-JS7C8-36
-status: open
+status: done
 implements: FS-JS7C8
 blocked_by: []
 labels: [ready-for-agent]
@@ -69,3 +69,5 @@ through `spec-update`: `- [ ] ~Walk-and-attack animation~ → removed FS-JS7C8` 
 FS-HF0WW, which first owned the line, still owns three live lines there, so it is not retired and
 takes no `Superseded by:`; its header still names the deleted line, as step 1 left it. Status left
 as it was.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/SPECIFICATION.md:124 "- [ ] Run animation for every class → FS-JS7C8" (reworded, unchecked, pointer kept); no "Walk-and-attack" line left. Commits 484f36e6 (step 1: strike + reword, only SPECIFICATION.md and the issue file) and 1b0b3886 (step 2: struck line deleted) on main.

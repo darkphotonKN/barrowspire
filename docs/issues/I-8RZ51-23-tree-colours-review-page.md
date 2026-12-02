@@ -1,6 +1,6 @@
 ---
 id: I-8RZ51-23
-status: open
+status: done
 implements: FS-8RZ51
 blocked_by: [I-8RZ51-22]
 labels: [blocked]
@@ -46,3 +46,5 @@ I-8RZ51-22 (the inks and the glow it shows).
 ## Spec Reference
 
 FS-8RZ51 §Change: A lit node glows in its own colour: L13. User stories 10, 13, 14.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commits e2c1af1e, 76c8aed7; game-client/src/dev/gallery/families.ts:5 "tree-colours" family; treeColours.ts, treeColoursSheet.ts, TreeColoursPanel.tsx (:50-76 render scale 1/2 switch, :28-32 TREE_BRONZE_MIX / TREE_LIT_LIFT / TREE_HALO controls with values, :100 colour input per hue, :44 preview never saved); treeColours.test.ts:39-110 (all four classes, every node, three states, state inks as the 

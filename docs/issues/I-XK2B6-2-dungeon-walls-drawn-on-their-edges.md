@@ -1,6 +1,6 @@
 ---
 id: I-XK2B6-2
-status: open
+status: done
 implements: FS-XK2B6
 blocked_by: [I-XK2B6-1]
 labels: [blocked]
@@ -79,3 +79,5 @@ ruled.
   half a thickness north of the edge, and none beyond its two corners.
 - GREEN: cut an edge run on its own line; drop the between-posts filter.
 - Then the scene: sprites, occluders, lights, chunks, placeholders.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. f2d84dbf + c6e0e10d. src/render/world/dungeon.ts:267 dungeonWalls; src/scenes/BarrowspireScene.ts:4884-4890 buildDungeonWalls reads wallPlan. Tests: dungeon.test.ts:657-730 (two whole pieces per cell, half a thickness inside the wall cell, lit only on a back edge facing a room, posts, sort corner ADR-0074); BarrowspireScene.test.ts:11608-11669 (sprite per piece and post, back ones among occluders,

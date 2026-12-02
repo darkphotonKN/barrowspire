@@ -1,6 +1,6 @@
 ---
 id: I-J267Q-2
-status: in-progress
+status: done
 implements: FS-J267Q
 blocked_by: [I-J267Q-1]
 labels: [ready-for-agent]
@@ -40,3 +40,5 @@ closed" §Edge States entry.
   area; with the list open, `ArrowDown` then `Enter` picks without sending; `Escape` leaves the
   input open.
 - GREEN: the key routing in `ChatInput`, `preventDefault` for Tab in the DOM field.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/ui/chatInput.ts:427-507 keyDown (returns while composing; Tab/Shift+Tab next/previous open channel wrapping, :509; list open: arrows over pickable rows, Enter picks without sending, Escape closes only the list); chatInputField.ts:134-143 preventDefault for Tab/Enter/Escape/arrows when not composing. Tests: chatInput.test.ts (110 pass), ChatWindow.test.ts:1172 (I-J267Q-2).

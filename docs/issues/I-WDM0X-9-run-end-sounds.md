@@ -1,6 +1,6 @@
 ---
 id: I-WDM0X-9
-status: open
+status: done
 implements: FS-WDM0X
 blocked_by: []
 labels: [ready-for-agent]
@@ -50,3 +50,5 @@ FS-WDM0X §Change: Menu, dialog and notice sounds (pass 1), § Pass 2b: the run'
 | `menu_hover` | WATCH THE DELVE, LEAVE THE BARROW (card, corner, row), SETTLEMENT, CLOSE | the pointer comes onto a live one |
 | `menu_click` | WATCH THE DELVE, LEAVE THE BARROW, CLOSE | pressed |
 | `menu_error` | LEAVE THE BARROW | pressed while dimmed (a leave unanswered) |
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. 17d6352e + 0f7bbcaa. src/scenes/BarrowspireScene.ts:1670-1678 endPopsUp (dialog_open once, guarded by endPopped: E1/E2), :744 SETTLEMENT sound dialog_open / menu_click (E3), :6891-6902 worldButton menu_hover / menu_error on a dimmed press / menu_click (E4-E6), :1709 record CLOSE; CLOSE hover src/ui/SettlementRecord.ts:120,312 -> src/ui/uiSceneRecord.ts:69 menu_hover (record moved to the UI scene b

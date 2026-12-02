@@ -1,6 +1,6 @@
 ---
 id: I-B3NDZ-2
-status: in-progress
+status: done
 implements: FS-B3NDZ
 blocked_by: [I-B3NDZ-1]
 labels: [ready-for-agent]
@@ -55,3 +55,5 @@ fallen panel); §Edge States (late rise).
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Browser check pending: the fallen panel's track against its charcoal ground. Optional follow-up: a FallenPanel module out of FieldScene.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/scenes/fieldFallen.ts:23 FALLEN_LINE without the number, :46-63 fallenFrame with bar: countdownBarRect(panel), :92 FallenCountdown.fraction; fieldFallen.test.ts:84-92 (1, 0.5, 0, 0 after); FieldScene.ts:940-971 (fallenFrame, 18 px seconds, drawCountdownBar each update); FieldScene.test.ts:558 "FieldScene fallen" block.

@@ -1,6 +1,6 @@
 ---
 id: I-1J1CB-15
-status: in-progress
+status: done
 implements: FS-1J1CB
 blocked_by: [I-1J1CB-14]
 labels: [blocked]
@@ -83,3 +83,5 @@ R8's superseded blades), R73.
 
 - RED: the blade-clearance motion test against the kit's blades on `MERCENARY_STYLE`'s keys.
 - GREEN: the kit's blades and scabbards, any look-style re-key, the bake.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit 9901ae6b. manifest sheets char_mercenary_duelist / char_mercenary_sellsword (own atlases, scale 1.5, parry included); tools/bake/page/characters/mercKit.js (split past 400 lines, as the issue allows) + mercLooks.js; mercLooks.test.mjs:249 (blades clear of head and body, Duelist's hilt clear of the forearm), :239 (half-cloak guard), :227 (guards), :315,321 (kit; re-keys in a look style, neve

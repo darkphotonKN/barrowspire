@@ -1,6 +1,6 @@
 ---
 id: I-BJNYC-2
-status: in-progress
+status: done
 implements: FS-BJNYC
 blocked_by: []
 labels: [ready-for-agent]
@@ -48,3 +48,5 @@ FS-BJNYC §Requirements R20; §Copy (door row); §User Stories 13, 24; §Accepta
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Browser check pending: at the Spire door a party member's Wait for company is greyed.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. shipped in commit 2d10b222 (door greys queue for party members); the greying and the "Your party enters together." door line were deliberately removed by I-BJNYC-9 (commit 770deea3, FS-BJNYC R20 amended 2026-11-02: every choice pressable) and then by I-BJNYC-10 (commit 84ecdbf8, §Change: Plainer door choices: a party member is not offered the random queue at all). Today: game-client/src/scenes/Hub

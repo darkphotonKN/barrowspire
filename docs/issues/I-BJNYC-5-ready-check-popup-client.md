@@ -1,6 +1,6 @@
 ---
 id: I-BJNYC-5
-status: in-progress
+status: done
 implements: FS-BJNYC
 blocked_by: [I-BJNYC-3]
 labels: [ready-for-agent]
@@ -66,3 +66,5 @@ FS-BJNYC §Requirements R23–R26; §Copy (popup, cancelled rows); §User Storie
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Browser check pending: the popup for every member, leader ticked, 30 s countdown. Open for Nick: the popup hides under the gear overlay and Esc menu while the countdown runs.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/stores/partyStore.ts:276 isPartyReadyCheck, :592-616 check kept by check_id, cleared on started/cancelled; assets/types/client.ts:198 party_ready {check_id, accept}; ui/partyReadyCheckLayout.ts:49-72 (leader row accepted from open, leader status only, waiting member gets buttons); ui/PartyReadyCheck.ts; ui/partyNotice.ts:105-127 cancel copy (declined, timeout, left, disconnected, c

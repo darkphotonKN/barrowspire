@@ -1,6 +1,6 @@
 ---
 id: I-NCC9J-6
-status: in-progress
+status: done
 implements: FS-NCC9J
 blocked_by: []
 labels: [ready-for-agent]
@@ -38,3 +38,5 @@ FS-NCC9J §Requirements R23, R24, R29; §User Stories 1, 2, 4, 19.
 
 - RED: a pure test that the panel's actions for a party-less player in a field include Invite and Create enabled.
 - GREEN: drop the town-only rule, then mount the prompt in the field and run scenes.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commit 8e654793; prompt mounted per world from src/ui/uiSceneParty.ts (now on the UI scene, FS-TQZ5J Phase 2), PartyInvitePrompt.ts:11 (Accept greyed "Not while delving."), partyNotice.ts:22-37 (expired, pod_full, not_in_hub, leader_away, unavailable). Later change: Invite and Create are greyed in a run by I-NCC9J-10 (FS-NCC9J R23 amended 2026-11-02, c24f9ed2), so criterion 1 ("send in town, field

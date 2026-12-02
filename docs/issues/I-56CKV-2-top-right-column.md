@@ -1,6 +1,6 @@
 ---
 id: I-56CKV-2
-status: open
+status: done
 implements: FS-56CKV
 blocked_by: []
 labels: [ready-for-agent]
@@ -48,3 +48,5 @@ FS-56CKV §B.9–§B.13; User Stories 8–11, 14.
 
 - RED: the column helper (or the scene test) stacks a 216 × 108 minimap at y 44 and the floor indicator's top at 158 at width 1080; with no minimap, the floor indicator's top at 44.
 - GREEN: the helper, then the scene applying it at create, relayout, M and floor change.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commits 9810400a / 5a5c6b2f (2026-11-12). game-client/src/ui/topRightColumn.ts (the pure helper the issue recommended); topRightColumn.test.ts:13-95 (12 px, padding 8 x 3, 4 px apart, 6 px under the minimap, whole px); minimap.test.ts:210 minimapRect hangs from the column's top.

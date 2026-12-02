@@ -1,6 +1,6 @@
 ---
 id: I-1J1CB-10
-status: in-progress
+status: done
 implements: FS-1J1CB
 blocked_by: [I-E1ZDG-2]
 labels: [blocked]
@@ -83,3 +83,5 @@ Not touched: `src/scenes/UIScene.ts`, `src/ui/` *(integrator correction 2026-11-
   `HEAVY_SHOT_FLIGHT`; 20 px from a Shadow Ranger, `SHADOW_SHOT_FLIGHT`; 300 px from any archer,
   `HEAVY_SHOT_FLIGHT`.
 - GREEN: the attribution at first sighting and the Heavy Shot entries.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit 2bb0d3fc. render/effects/heavyShot.ts:47 HEAVY_SHOT_FLIGHT, :66 wearsShadow (Shadow Ranger only); heavyShot.test.ts:145,157 (no umbra, no halo, no light, no colour literal); projectile.ts:62 SHOOTER_REACH = 48, flights.ts:29; projectile.test.ts:372-392 (20 px from Hunter/unspecialized/Shadow Ranger, 300 px away, nearer of two, look kept for the flight); aimLine.test.ts:214-243 (vellumDark/v

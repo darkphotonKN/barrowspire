@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-2
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: []
 labels: []
@@ -41,3 +41,5 @@ FS-GV8WN §B R6, §D R12, §H R26; user stories 15, 19.
 
 - RED: service test with two members IN_RUN under one run, a partial event for A → B's rows still IN_RUN.
 - GREEN: a member-scoped release in the repository and the `partial` branch in `settleRun`.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. common/api/proto/events/game.proto:43 (bool partial = 5); items-service/internal/items/service.go:354-397 newSettlementScope (partial -> lock only members, ReleaseRunMembersTx; else whole run), repository.go:1131-1146 (run_id = $1 AND owner_member_id = ANY($2)); service.go:452-463 warning + consumedDeleteMisses counter (metrics.go:14). Tests: process_extracted_test.go:520 Partial_SettlesOnlyItsMem

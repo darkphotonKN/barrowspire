@@ -1,6 +1,6 @@
 ---
 id: I-CH21F-2
-status: in-progress
+status: done
 implements: FS-CH21F
 blocked_by: []
 labels: [ready-for-agent]
@@ -60,3 +60,5 @@ In the village with a teammate on the same pod: their frame shows health, resour
 kind) and "Lv N"; a teammate on another pod shows name and bust only; a long name is shortened.
 
 Note (2026-11-02): the AC "own row shows no level" is superseded by FS-CH21F R10 as amended (I-CH21F-4): the own row shows Lv N.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. game-client/src/ui/partyFramesLayout.ts:112-128 slotOf with no hub refusal (bars wherever this world's state lists the member with health; resourceBar by kind; no resource -> health only bar slot), :145-168 level carried into the row; ui/PartyFrames.ts:373-386 "Lv N" after the name with the name giving up room; tests partyFramesLayout.test.ts:124,179,266,282 (FS-CH21F R8, R9, R12). Replaced part: 

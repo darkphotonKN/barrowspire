@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-1
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: []
 labels: []
@@ -43,3 +43,5 @@ FS-GV8WN §B R7; user story 18; Design notes "Why deterministic ids".
 
 - RED: repository test: insert the same `OutboxParams` (with id) twice in two transactions → expect one row, no error.
 - GREEN: explicit id column in the insert + `ON CONFLICT (id) DO NOTHING`.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. common/outbox/repository.go:53-76 (createOutboxWithIDQuery, ON CONFLICT (id) DO NOTHING; no id -> old insert); common/outbox/worker.go:155 (MessageId = row id); game-service/internal/game/settlement_id.go:28-49 (UUIDv5 over run/member/routing key, sweepMemberKey); service.go:77,119,136,181 (run end, member, sweep, field visit all derived). Tests: settlement_id_test.go TestNewSettlementIDs_Golden, 

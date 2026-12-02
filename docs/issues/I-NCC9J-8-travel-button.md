@@ -1,6 +1,6 @@
 ---
 id: I-NCC9J-8
-status: in-progress
+status: done
 implements: FS-NCC9J
 blocked_by: []
 labels: [ready-for-agent]
@@ -88,3 +88,4 @@ them on pod B with "The hub is full. Try again shortly."
 - Only the button's label takes the press, not its whole outline (the T panel's buttons alike).
 - A greyed button gives no reason on hover (R28 asks none).
 
+> Status audit, 2026-12-02: shipped; checked against the code on main. commits a9d762bb, 62a72f76; src/ui/partyFramesLayout.ts:207 travelButton; PartyFrames.ts:243; partyCommands.ts:50,90 (party_travel, in the error claim); SocketManager.ts:55,137 (HubArrival) + src/ui/travelArrival.ts; partyPanelLayout.ts:78 (field -> "afield"). Tests partyFramesLayout.test.ts:794,861,879; PartyFrames.test.ts:640-658; SocketManager.test.ts:541-679 (hub handoff, refused move keeps th

@@ -1,6 +1,6 @@
 ---
 id: I-K2HKP-4
-status: open
+status: done
 implements: FS-K2HKP
 blocked_by: []
 labels: [ready-for-agent]
@@ -72,3 +72,5 @@ FS-K2HKP §Requirements 29–31 (contract from R21–R24), §Acceptance Criteria
 - RED: a `world_handoff` while connected opens a second socket and keeps the first open until
   the second reports open.
 - GREEN: a handoff path in `SocketManager` that holds a pending socket and swaps on open.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/utils/class/SocketManager.ts:411-414 world_handoff routed, :515-528 handoff (duplicate run ignored), :535-562 openRunHandoff (pending socket, failure -> handoffFailed), :722-732 reconnectIfGone, :736-745 promote (detach old, close 1000 "handoff", serverAddr = addr), :107/:164/:195 remembered server address; no hardcoded ws://localhost:5668 left outside the default (SocketManager.ts

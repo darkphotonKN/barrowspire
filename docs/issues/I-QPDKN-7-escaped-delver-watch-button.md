@@ -1,6 +1,6 @@
 ---
 id: I-QPDKN-7
-status: in-progress
+status: done
 implements: FS-QPDKN
 blocked_by: []
 labels: [ready-for-agent]
@@ -83,3 +83,5 @@ Criteria "Cards and spectating" (the superseded escaped-card line and the two ad
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Browser check pending: escape with a teammate still in play → bottom-centre Watch the delve, no card; Tab cycles; a merc escaping mid-parry; the button's clearance from the chat window on a narrow canvas.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commit 095df691; src/ui/party.ts:27-60 (escaped -> watch-only view, no card), src/ui/resolvedRow.ts, BarrowspireScene.ts:1754, :4543 (own body hidden on escape === true), :6760, :7092; tests BarrowspireScene.test.ts:1972-2060 (one button at the bottom centre, press follows a teammate, Tab does nothing while it is up, no button with nobody in play, restart raises the button again not spectating), p

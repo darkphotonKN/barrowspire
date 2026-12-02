@@ -1,6 +1,6 @@
 ---
 id: I-1J1CB-14
-status: in-progress
+status: done
 implements: FS-1J1CB
 blocked_by: [I-1J1CB-13]
 labels: [blocked]
@@ -88,3 +88,5 @@ superseded bow), R73.
 
 - RED: a string-follows-draw test on each look's rig with the kit's bow swapped in.
 - GREEN: the kit's bows wired through `bowInHand`; the knife and the hooded quiver; the bake.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit 797a04e2. manifest sheets char_archer_hunter / char_archer_shadow_ranger (own atlases, scale 1.5); tools/bake/page/characters/archerKit.js + archerLooks.js; archerLooks.test.mjs:200,230 (each look's own bow keeps the live string and the draw), :313 (recurve shorter than the longbow), :330 (knife sheath clear of both hands on every pose), :173,408 (hooded quiver, over the cloak), :153-158 (g

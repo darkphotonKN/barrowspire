@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-3
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: []
 labels: []
@@ -39,3 +39,5 @@ FS-GV8WN §D R11; user story 20.
 
 - RED: handler test: `ApplySettlement` then `ProcessItemsExtracted` with the same id → the second returns `ErrAlreadyProcessed`, one set of rows.
 - GREEN: handler delegating to `ProcessItemsExtracted`.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. common/api/proto/items/items.proto:50,490; items-service/internal/items/handler.go:1048-1081 (id parse -> InvalidArgument, ErrAlreadyProcessed -> OK, transient/missing ref/lock -> Unavailable); service.go:261 ApplySettlement through the consumer's path. Tests: apply_settlement_test.go:39 AppliesOnceAcrossBothPaths, :93, :108, :126 Errors. Targeted go test passes.

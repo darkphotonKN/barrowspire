@@ -1,6 +1,6 @@
 ---
 id: I-8RZ51-19
-status: in-progress
+status: done
 implements: FS-8RZ51
 blocked_by: [I-8RZ51-17]
 labels: [blocked]
@@ -54,3 +54,5 @@ I-8RZ51-17 (plate sizes and the lock-mark slot).
 ## Spec Reference
 
 FS-8RZ51 §Change: Tree v2 V29. User stories 11, 12.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commit b1049634; knockout.ts:103 TREE_INK (palette.hudText, test passiveIcons.test.ts:248-253), :91 BRONZE and :136 GREYED kept; passiveIcons.ts:37 TRAVERSAL_ICON_KEYS vitality/might/haste/fleetness, :328 LOCK_ICON padlock; fillers deleted (test :123-128); passiveIcons.test.ts:134 distinct silhouettes, :204-222 padlock through Knockout, :228 no fallback; PassiveTreeOverlay.ts:82,202 LIT_PLATE_ALPH

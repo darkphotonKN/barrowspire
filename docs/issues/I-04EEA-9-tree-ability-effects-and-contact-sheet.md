@@ -1,6 +1,6 @@
 ---
 id: I-04EEA-9
-status: in-progress
+status: done
 implements: FS-04EEA
 blocked_by: [I-04EEA-6, I-04EEA-7, I-04EEA-8]
 labels: [blocked]
@@ -77,3 +77,5 @@ Arrow Rain volleys, flurry, contact sheet rows); §Edge States "Blink at the tar
 - RED: `arrowRain.test.ts` with the fake scene: a rain started at t = 0 plays 5 volley impacts at
   300, 600, 900, 1200 and 1500 ms, and none after a teardown at 700 ms.
 - GREEN: the effect modules and their table entries; the hooks.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit 06bbf3a0. game-client/src/render/effects/{earthbreaker,blink,arrowRain,settleTheDebt}.ts each with a test; arrowRain.ts ARROW_RAIN volleys 5 / intervalMs 300, arrowRain.test.ts:69,76 (5 volleys at 300..1500 ms, nothing after teardown at 700 ms); render/combat/classKitFx.ts:96-131 (hooks), :135 leaveFloor stops the rain, :149 sync stops it when the archer is resolved/out; BlinkLanding armed 

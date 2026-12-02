@@ -1,6 +1,6 @@
 ---
 id: I-22WKC-8
-status: in-progress
+status: done
 implements: FS-22WKC
 blocked_by: [I-22WKC-7]
 labels: [ready-for-agent]
@@ -68,3 +68,5 @@ follow-up). Covers user stories 1, 2, 3, 4, 20.
 - RED: assert graceful fallback on an unknown `code`
 - GREEN: the cutover
 - Manual: before/after pairs per error class — the only verification available, since no spec exists to ratchet against
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commits a2bdab18 (client reads code) and merge 4e1bc096 (FS-0001 complete, to main). game-client/src/utils/apiError.ts (ApiError with code/status/detail/errors, fromProblem falls back to UNKNOWN_ERROR and a generic detail, userMessage overrides by code else detail, errors[] always an array); src/utils/api.ts:126-127,148,158 (every failure through fromProblem); apiError.test.ts:18-90 (known code, u

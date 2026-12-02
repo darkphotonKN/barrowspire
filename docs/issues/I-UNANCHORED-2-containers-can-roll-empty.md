@@ -1,6 +1,6 @@
 ---
 id: I-UNANCHORED-2
-status: open              # open | in-progress | done
+status: done              # open | in-progress | done
 implements: none          # a fix, deliberately kept out of any FS (scope-it 2026-10-31); hand-coded, human lane
 blocked_by: []
 labels: []
@@ -49,3 +49,5 @@ Nothing.
 
 Shape decided in FS-1D6BX §Scoping notes ("Alternatives rejected (roll shape)"). The sack's
 roll in FS-1D6BX is blocked by this issue.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. built as written in 0cd08297 (ContainerRoll{EmptyChance, MinItems, MaxItems}, ChestEmptyChance 0 / 2-4, per-kind ContainerRolls, rollContainer with injected lootRand, TestRollContainer_ByKind, TestOpenSack_EmptyRollLeavesItOpenedAndEmpty). Replaced by FS-KX24C §A R3/§B R11 in f8866360: today game-server/game-service/internal/game/loot_tuning.go:171-187 (ItemCountWeight / ContainerRoll.ItemCounts),

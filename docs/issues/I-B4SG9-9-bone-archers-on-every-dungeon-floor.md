@@ -1,6 +1,6 @@
 ---
 id: I-B4SG9-9
-status: open
+status: done
 implements: FS-B4SG9
 blocked_by: []
 labels: [ready-for-agent]
@@ -70,3 +70,5 @@ and up", "A floor of buildings, any depth".
   at their share, one per hall pack and none in corridors or among treasure guards; the fallback
   test keeps "none" on a floor of buildings at depth 1 and 2.
 - GREEN: drop the depth test from `single` and `hallPack`.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commits dc976562 (tests), 07ce9ef9 (code); game-server/game-service/internal/game/dungeon_population.go: no hasBoneArchers depth test left; :187-196 hall pack's first ghoul is the archer (HallPackBoneArchers), :274-283 ordinary-room ghoul roll becomes a Bone Archer at BoneArcherRoomShare on every dungeon floor; tests dungeon_population_test.go:284 TestHallPack_AShortPackKeepsItsArcher, :384 NoBone

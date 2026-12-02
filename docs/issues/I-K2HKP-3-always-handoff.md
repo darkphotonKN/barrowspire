@@ -1,6 +1,6 @@
 ---
 id: I-K2HKP-3
-status: open
+status: done
 implements: FS-K2HKP
 blocked_by: [I-K2HKP-2]
 labels: []
@@ -71,3 +71,5 @@ arrival before the run exists, source pod crash, disconnect before handoff, leav
 nobody arrives, someone else takes a seat, double connect, arrival after release, items-service
 slow or down, seated player disconnects, lost handoff message), User Stories 2, 4, 8, 11, 15–17,
 19–22, 25. Supersedes FS-29KSH R20–R21 for hub → run.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. game-service/internal/gameserver/server.go:1380-1432 (run created, local players seated, first floor built with the expected handoff players, pending-connection map); game/monster_population.go:67-68 (levelled to the whole party); game/session.go:257 SeatReleaseAfter = 15 s, :1582 releaseUnclaimedSeats (empty run shut down); gameserver/handler.go:122-183 handoff connect (run check, seat check, loa

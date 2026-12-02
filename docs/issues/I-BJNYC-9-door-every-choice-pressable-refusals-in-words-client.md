@@ -1,6 +1,6 @@
 ---
 id: I-BJNYC-9
-status: in-progress
+status: done
 implements: FS-BJNYC
 blocked_by: []
 labels: [ready-for-agent]
@@ -95,3 +95,5 @@ before the answer comes", "Client and server disagree on standing".
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Browser check pending: all four door choices pressable, the door speaks each refusal.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commit 770deea3; on main: HubScene.ts:406 one DOOR_LINE for everyone, :421-461 no choice greyed for standing, each stays open and is held only by its own pending flag (enterPending/soloPending/queuePending, :364-368), :1190-1208 start_solo/find_game refusals said by the door or in passing, :1255-1260 party_notice refusal written into the open door; ui/partyNotice.ts:48 too_few copy, :60-66 PARTY_E

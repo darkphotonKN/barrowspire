@@ -1,6 +1,6 @@
 ---
 id: I-JS7C8-6
-status: open
+status: done
 implements: FS-JS7C8
 blocked_by: [I-JS7C8-12, I-HF0WW-8, I-2325V-11, I-2325V-13]
 labels: [ready-for-agent]
@@ -135,3 +135,5 @@ Re-baked once (Tunes FS-JS7C8 R2 `RUN_BLADE_ELEV`; owner 2026-11-12: "戰士 傭
 | this re-bake (1.5x) | 1 | 3716 × 3056 | 45.42 MB | 7,352,010 | 512 | 276 × 228 |
 
 +0.1 % RGBA against the bake before (45.38 MB); crown 80 as before. The run old over new in 8 facings and an animated preview are in the session scratchpad `run-blade-up-2/`.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. at c220f411 (2026-11-12, on main) manifest char_knight_base: scale 1.5, trimmed, run 8 frames looping, walk, walk_attack 14 @ 24 fps, backpedal_attack 14 @ 24 fps, no backpedal. Later replaced on purpose: 98279786 (I-JS7C8-34, 2026-11-23) re-baked the knight with the sprint and dropped walk_attack/backpedal_attack; 25aa1128 (I-JS7C8-35) retired the code. Today's manifest: idle, walk, attack, death

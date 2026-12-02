@@ -1,6 +1,6 @@
 ---
 id: I-CH21F-3
-status: in-progress
+status: done
 implements: FS-CH21F
 blocked_by: []
 labels: [ready-for-agent]
@@ -52,3 +52,5 @@ too; a comment says why the unused hit area stays.
 
 In the tower: every other player's name shows over their head without hovering, none over a
 corpse; no health bar over other players; monsters' bars unchanged.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/scenes/BarrowspireScene.ts:592 showTeammateBars = false (switch, drawing kept), :5619 bars only built while on, :7521-7543 markTeammate: name always, at the marker base, hidden when base is null (baked corpse), bar only by the switch; tests BarrowspireScene.test.ts:1737 "other players' names, no overhead bars (FS-CH21F R13, R14)", :1831.

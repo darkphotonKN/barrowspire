@@ -1,6 +1,6 @@
 ---
 id: I-BJNYC-4
-status: in-progress
+status: done
 implements: FS-BJNYC
 blocked_by: [I-BJNYC-2, I-BJNYC-3]
 labels: [ready-for-agent]
@@ -58,3 +58,5 @@ FS-BJNYC §Requirements R21, R22; §Copy (door, `party_enter` refused); §User S
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Browser check pending: the leader sees Enter as a party, members see solo and queue greyed, refusals in words.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commit 2d10b222; still on main: game-client/src/assets/types/client.ts:193,257 party_enter; HubScene.ts:3331-3347 enterAsParty sends once while enterPending; ui/partyNotice.ts PARTY_ENTER_REFUSALS (checking, not_at_gate, not_in_town, ...) and copy. Replaced part: leader-only "Enter as a party" with solo/queue greyed for members was dropped by I-BJNYC-9 (770deea3: everyone gets every choice, the do

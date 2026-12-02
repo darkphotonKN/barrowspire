@@ -1,6 +1,6 @@
 ---
 id: I-56CKV-9
-status: in-progress
+status: done
 implements: FS-56CKV
 blocked_by: []
 labels: [ready-for-agent]
@@ -80,3 +80,5 @@ normal, its bottom-right at (1066, 114) / (1266, 114); enlarged, its right edge 
 name's plate, middle y 20, hidden while a shown target frame meets it; overlay and no map, 4 px
 under the column's last line (y 69 overlay on floor 1, 94 on a floor without regions). Code in,
 awaiting the re-check above.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commits 873106fa / 8406a9f6, amended 50b742d7 / d24c46d9. game-client/src/ui/minimapName.ts; minimapName.test.ts:66-235 (11 px letter-spaced vellum on hudPanel 0.75, place per mode, gives way to a cover, goes with its minimap); built in scenes/BarrowspireScene.ts:4965 and ui/worldMinimapController.ts:70; topRightColumn.test.ts:160; positionReadout.test.ts:88 (readout on the name's plate).

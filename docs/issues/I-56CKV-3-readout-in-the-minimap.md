@@ -1,6 +1,6 @@
 ---
 id: I-56CKV-3
-status: open
+status: done
 implements: FS-56CKV
 blocked_by: [I-56CKV-1, I-56CKV-2]
 labels: [blocked]
@@ -49,3 +49,5 @@ confirmation (FS-56CKV Edge States, "the readout without a minimap"); the owner 
 
 - RED: a pure placement test: given the minimap rect at (854, 44) the readout's bottom-left is (858, 148); given no minimap and the column's last line ending at y 92, its top is 96 and its right edge on the column's x.
 - GREEN: the placement, then the scene's text restyled and placed by it.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commits 585bbe73 / 0130047c (2026-11-12: readout off the top left into the minimap's bottom-left, 10 px, hudText at 0.6, no backing). Today: game-client/src/ui/positionReadout.ts, positionReadout.test.ts:59-176.

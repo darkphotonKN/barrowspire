@@ -1,6 +1,6 @@
 ---
 id: I-HF0WW-9
-status: in-progress
+status: done
 implements: FS-HF0WW
 blocked_by: []
 labels: [ready-for-agent]
@@ -71,3 +71,5 @@ FS-HF0WW §Change: The folk's legs stay under their clothes: R40–R49, every ac
 - Round 2 RED: `folk.test.mjs` runs R28's camera check on the four folk sheets: the quartermaster
   seen through his clothes in every pose; the seat-under-apron test fails with no seat.
 - Round 2 GREEN: the breeches seat and the apron's follow in `folk.js`.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/tools/bake/page/characters/clearance.js:56-73 (KNOWN_CLIPPING = troll, zombie, ghost; MIRRORED_LEGACY = those + ghoul, demon; folk removed); folk.js has no mirrored; characters/poses.js and folk.test.mjs exist; commits d4929310 (bake, folk-0 only), 1651ea03 (test), abbbe183 on main. All code ACs already ticked in the issue. I did not re-run the bake check or folk.test.mjs.

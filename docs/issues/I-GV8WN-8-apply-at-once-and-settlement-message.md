@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-8
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: [I-GV8WN-3, I-GV8WN-5]
 labels: []
@@ -111,3 +111,5 @@ FS-GV8WN §D R13, §G R19–R20; user stories 5, 6, 9, 20.
   - `SeatedLevel` stays on `PlayerComponent`;
   - `NewService` keeps 5 parameters.
 - A removed player is not sent a record because the connection's writer stops before `RemovePlayer` (gameserver). No session-level test can show that.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. settlement_writer.go:53 SettlementApplier, :155 applyAndConfirm, :206 attemptApply (row id + committed payload; only Unavailable/DeadlineExceeded retried); settle_on_resolve.go:131-141 handOff sends pending then confirmed via onConfirmed, :161 settlementRecordOf, :228 sendSettlementRecord (to that member only); config/routes.go:107 passes itemsClient. Tests: settlement_writer_test.go:292,313,327; 

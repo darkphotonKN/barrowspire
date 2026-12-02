@@ -1,6 +1,6 @@
 ---
 id: I-XK2B6-3
-status: open
+status: done
 implements: FS-XK2B6
 blocked_by: [I-XK2B6-1, I-XK2B6-2]
 labels: [blocked]
@@ -72,3 +72,5 @@ FS-SRA9J §C.13.
   south side and none through its middle; the px above the edge up to the wall's top are clear.
 - GREEN: slabs per edge and posts per corner from the plan; `topOf` takes an edge's line.
 - Then the fixture sweeps.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. f21c1b50, then a56d22a1 (ruling E4, already written into the issue). src/render/world/fog.ts:208 wallLayout(grid, plan), :58 topFace, :119 FOG.post from the cap, :512-513 slab/post tops. Tests src/render/world/fog.test.ts:473-525 (slab per plan edge and nothing else, none through a cell's middle, post per plan post on non-walkable halves, no fog over any drawn piece or post), :324 (no unexplored f

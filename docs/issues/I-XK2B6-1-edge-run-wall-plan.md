@@ -1,6 +1,6 @@
 ---
 id: I-XK2B6-1
-status: open
+status: done
 implements: FS-XK2B6
 blocked_by: []
 labels: [ready-for-agent]
@@ -72,3 +72,5 @@ Criteria "The wall plan".
   east front, and four posts at the room's corners, each half a thickness outside it.
 - GREEN: edges from the grid, runs along each cell line, posts at run ends.
 - Then the fixture counts, a doorway, a two-sided cell.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. 557c02ca + bdacbeb7. src/render/world/dungeon.ts:122-212 (WallEdge, edgeHeight, edgeLit, EdgeRun, EdgePost, WallPlan, wallPlan); thickness once per material src/render/world/walls.ts:142-145,174,192,222 (BAKE.WALL_FOOT, 75756076). Tests src/render/world/dungeon.test.ts:211-620 (3x3 room, doorway 80 px, height-change post, two-sided cell, every edge in one run, front/back rule E1, posts, corridor w

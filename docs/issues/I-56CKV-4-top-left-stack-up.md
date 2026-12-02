@@ -1,6 +1,6 @@
 ---
 id: I-56CKV-4
-status: open
+status: done
 implements: FS-56CKV
 blocked_by: [I-56CKV-3]
 labels: [blocked]
@@ -41,3 +41,5 @@ FS-56CKV §D.20–§D.22; User Stories 12, 13, 15.
 
 - RED: `ResourceHud.test.ts` expects the run's bars at y 56 and `partyFramesLayout.test.ts` the run frames' top at 132.
 - GREEN: `PROGRESS_HUD_AT.run.y = 16`.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commits 8da44319 / 37c19204 (2026-11-12: PROGRESS_HUD_AT.run to (10, 16), resource bars (10, 56), party frames from 132).

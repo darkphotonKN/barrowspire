@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-6
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: [I-GV8WN-4]
 labels: []
@@ -56,3 +56,5 @@ FS-GV8WN §A R1–R4 (death, removal); user stories 4, 12.
 - Seat shows progress at once: MET (`ApplyRunProgress` in `settle`; the removed member's progress in game `TestEndSession_RunProgress_ReachesTheHostBeforeHome`).
 - The run's end does not list them again: MET (as I-GV8WN-5).
 - `go test ./...`: see I-GV8WN-5.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. session.go:1645 settleDeath in the elimination path, :3338 settleDeath on removal; settle_on_resolve.go:46 (safe items only, consumed ids). Tests: settle_on_resolve_test.go:121 Death_SettlesOnTheTickTheyFall, :137 RemovedInPlay_SettledAsADeath, :150 ResolvedThenRemoved_SettledOnce, :213 LosesFindsCarriesWhatTheyDrank, :232 RemovedFromATickingRun. Targeted go test passes.

@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-4
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: [I-GV8WN-1, I-GV8WN-2]
 labels: []
@@ -78,3 +78,5 @@ FS-GV8WN §C R8–R10, §E R14–R15; user stories 17, 18.
     - AllOrNothing drains.
 - **R15 order: (b), kept as today** (Nick). See the FS R15 amendment.
 - Moved to later slices rather than built now: an on-commit hook (I-GV8WN-8) and an off-tick settle (I-GV8WN-5).
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-service/internal/game/settlement_writer.go (SettlementRetry, DefaultSettlementRetry :34, settle/retryUntil/jittered/drain); config/routes.go:107 (NewService with DefaultSettlementRetry), :182 gameService.Drain(); service.go:57-83 run end = one whole-run pair (D2). Tests: settlement_writer_test.go:84-245 (DatabaseDownThenBack, EveryAttempt_HasADeadline, PodGoingAway, SamePairSameIDs, Waits, Dr

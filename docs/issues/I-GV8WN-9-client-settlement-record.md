@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-9
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: []
 labels: [ready-for-agent]
@@ -50,3 +50,5 @@ FS-GV8WN §G R21–R24; user stories 5–9.
 
 - RED: a test feeding `settlement` (pending) → record open with its content; then `end_game` + `world_entered(hub)` → hub held until close.
 - GREEN: record component + store, `ResultHold` raised by the record, result card removed.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/scenes/BarrowspireScene.ts:4458-4462 (settlement listener), :1646-1663 showSettlement (first opens, later replaces content), :1687-1700 openRecord/holdBehindRecord -> resultHold.raise, :1728-1741 close/toggle (SETTLEMENT button, resolvedRow.ts:44), :1491-1497 cleared on reset, :1621 endRun "No card goes up (R24)", :4454 end_game -> endRun only; src/ui/settlement.ts + recordHold.ts.

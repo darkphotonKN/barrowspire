@@ -1,6 +1,6 @@
 ---
 id: I-4X983-12
-status: open
+status: done
 implements: FS-4X983
 blocked_by: [I-4X983-3, I-4X983-4, I-4X983-6, I-4X983-10, I-4X983-11]
 labels: [blocked]
@@ -64,3 +64,5 @@ FS-4X983 E5, R44-R46.)*
 ## Spec Reference
 
 FS-4X983 §I R44-R46, §J R47-R50; Decisions D6, D8, P3, E5; User Stories 11, 23.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit 8f57e765 (as corrected by E5: kept on demand, not deleted). game-client/src/render/art/sceneArt.ts:378-390 WHOLE_FIGURE_ART (<stem>-0 -> <stem>_whole), :445 atlasGroup, :54 BarrowspireScene preloads mercenary_whole; sceneArt.test.ts:56-87,448-455; render/creatures/monsters.ts:65 PLAYER_REFERENCE_SHEET = "char_knight_base_m". Budget recorded in docs/specs 4X983 R45/R46 "As built" (299.9 MiB 

@@ -1,6 +1,6 @@
 ---
 id: I-ZAJMH-3
-status: in-progress
+status: done
 implements: FS-ZAJMH
 blocked_by: [I-ZAJMH-2]
 labels: [ready-for-agent]
@@ -60,3 +60,5 @@ FS-ZAJMH §C R7–R11, §D R12–R14, R16, §E R17; user stories 4, 6–13, 16, 
 
 - Hotspots: `BarrowspireScene.ts`, `HubScene.ts`, `FieldScene.ts` (HUD construction), and the viewport module from I-ZAJMH-2.
 - Fullscreen-button room in the frame's top-right (I-ZAJMH-4): if a top-right widget would sit under a corner button, report it.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. same commits. src/render/viewport/viewport.ts:18-67 (fit, width 1080-1280 by the frame's aspect, bars outside 3:2-16:9); game.ts:104 REFIT_DEBOUNCE_MS = 100, :112-133 ResizeObserver frame watch; src/render/viewport/anchor.ts (+ anchor.test.ts, 10 tests) HUD anchors; ViewportFit.ts; src/components/GameFrame.tsx (.game-frame / .game-stage, globals.css:1102-1116); .treasure-hunt-* gone from globals.c

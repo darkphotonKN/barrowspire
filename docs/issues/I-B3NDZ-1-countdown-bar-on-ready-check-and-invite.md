@@ -1,6 +1,6 @@
 ---
 id: I-B3NDZ-1
-status: in-progress
+status: done
 implements: FS-B3NDZ
 blocked_by: []
 labels: [ready-for-agent]
@@ -63,3 +63,5 @@ ready-check frame, invite frames, store totals and fractions, per-frame redraw);
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Review fix: countdownFraction moved to utils. Browser check pending: the bar over the carved panel's foot and studs.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/ui/countdownBar.ts:21-64 (countdownBarRect, countdownBarFill, countdownSecondsText, drawCountdownBar in palette.xpFill on palette.xpTrack; COUNTDOWN_BAR_H 7, COUNTDOWN_SECONDS_PX 18) + countdownBar.test.ts; utils/countdown.ts countdownFraction; partyReadyCheckLayout.ts:167 and partyInvitePromptLayout.ts:149 bar: countdownBarRect(panel); stores/partyStore.ts:181,242 inviteFraction/r

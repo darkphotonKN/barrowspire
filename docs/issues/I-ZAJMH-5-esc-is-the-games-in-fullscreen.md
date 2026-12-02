@@ -1,6 +1,6 @@
 ---
 id: I-ZAJMH-5
-status: in-progress
+status: done
 implements: FS-ZAJMH
 blocked_by: [I-ZAJMH-4]
 labels: [ready-for-agent]
@@ -66,3 +66,5 @@ fullscreen", "Keyboard lock missing or refused", "Fullscreen not entered by the 
   button and by `document.exitFullscreen()`, no console errors. Headless cannot show whether a
   real Esc stays in the page: synthetic key events skip the browser's own fullscreen exit.
 - The field scene has no Esc menu (FS-HRH2J R4): there Esc closes the gear overlay, as windowed.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. 8f2dd897 + ced96ce1 (merge 90005ee3). src/components/fullscreen.ts:35-51 keyboardLockOf feature-detect, :61 fullscreen first then the lock, :70 both change events, :91-110 holdEscape (lock(["Escape"]), unlock on leaving, a rejected lock tolerated, a late lock released). Tests src/components/fullscreen.test.ts:209-316 (lock on entering, none on a refused fullscreen, rejected lock tolerated, no Keyb

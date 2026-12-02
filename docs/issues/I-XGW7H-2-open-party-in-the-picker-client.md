@@ -1,6 +1,6 @@
 ---
 id: I-XGW7H-2
-status: in-progress
+status: done
 implements: FS-XGW7H
 blocked_by: []
 labels: [ready-for-agent]
@@ -69,3 +69,5 @@ Criteria Client.
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Browser check pending: Party pickable with or without a party, `%` prefix, a no_party send says "You are not in a party.", lines reach a teammate on another pod.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. cf95d981. src/ui/chatInput.ts:44-45 CHAT_OPEN_CHANNELS has party (comment :38-43 says C19, no party check); src/ui/chatInput.test.ts:600-655 (party open, pick writes %, Enter sends {channel:"party", text:"on my way"}); src/ui/chatWindowLayout.ts:223 party -> palette.chatParty; src/ui/ChatWindow.test.ts:462-484 (party line, no_party notice as a system line). chatInput.test.ts and ChatWindow.test.ts

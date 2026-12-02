@@ -1,6 +1,6 @@
 ---
 id: I-NCC9J-7
-status: in-progress
+status: done
 implements: FS-NCC9J
 blocked_by: []
 labels: [ready-for-agent]
@@ -46,3 +46,5 @@ FS-NCC9J §Requirements R25–R27; §User Stories 6, 7, 18.
 - Skeleton rows did not show: expected, the server does not send `reserved` or an update on invite
   changes until I-NCC9J-3. Re-check skeletons and the expiry line once it lands; the rest of the
   slice can be checked now.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit 84960fd7; src/ui/partyFramesLayout.ts:75,134,183-194 (skeleton rows, capped at size); PartyFrames.ts:128,413-421 (pulse); partyStore.ts:86,135,465-562 (away/online greying, leader's "No answer from <name>." on an injected clock). Tests partyFramesLayout.test.ts:290 (no bars for an unlisted member), :407 (away greyed), :449-522 (skeletons, join replaces), :733-782 (frames clear chat, panel, 

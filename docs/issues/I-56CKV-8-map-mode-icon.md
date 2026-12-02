@@ -1,6 +1,6 @@
 ---
 id: I-56CKV-8
-status: in-progress
+status: done
 implements: FS-56CKV
 blocked_by: []
 labels: [ready-for-agent]
@@ -70,3 +70,5 @@ x 1039–1048 y 12–21; at 1280 x 200 more. Hint "Map mode (M)", right edge 6 p
 of the icon in the overlay). Seen red first: 51 failing at the test commit (the module missing,
 the icon absent in each scene, the readout in the bottom-left), plus two harness gaps fixed in the
 same commit. Suite 7408 passed; tsc and lint clean.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit a9c5ad78. game-client/src/ui/minimapModeIcon.ts; minimapModeIcon.test.ts:58-296 (nested-squares glyph 7 x 7 on a 1 px ring, 3:1, hit area, a press steps the mode as M under the guards, "Map mode (M)" hint on hover, none without a minimap); built in scenes/BarrowspireScene.ts:4957 and ui/worldMinimapController.ts:69 (town and field); topRightColumn.test.ts:143-154; later guard fixes fa7f737c

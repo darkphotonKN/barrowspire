@@ -1,6 +1,6 @@
 ---
 id: I-8RZ51-11
-status: in-progress
+status: done
 implements: FS-8RZ51
 blocked_by: [I-8RZ51-10]
 labels: [blocked]
@@ -41,3 +41,5 @@ I-8RZ51-10 (the icon language, `passiveIcons.ts` and the filler set the full she
 ## Spec Reference
 
 FS-8RZ51 §G R40, §Acceptance Criteria (33 pictures). User story 26.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit 5d9e1005; passiveIcons.ts:52-65,888-900 (archer and mercenary six each); passiveIcons.test.ts:143-149 (arrow_rain, settle_the_debt come from ABILITY_ICONS), :228-239 (it.each(EVERY): Knockout draws, no fallback), :256-280 (line fallbacks for every key).

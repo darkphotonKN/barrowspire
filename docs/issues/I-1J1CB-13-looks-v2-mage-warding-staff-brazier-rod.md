@@ -1,6 +1,6 @@
 ---
 id: I-1J1CB-13
-status: in-progress
+status: done
 implements: FS-1J1CB
 blocked_by: [I-1J1CB-12]
 labels: [blocked]
@@ -88,3 +88,5 @@ R4's superseded values, and the staff Out of Scope line for the Spellwarden), R7
 
 - RED: the staff-clearance motion test against the kit's staff on the current focus keys.
 - GREEN: the look style's re-keyed thrust, carry and death; the hip tome; the brazier rod; the bake.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit ae61b57d. public/art/manifest.json sheets char_wizard_spellwarden / char_wizard_pyromancer (own atlases wizard_spellwarden-*, wizard_pyromancer-*, scale 1.5); tools/bake/page/characters/mageKit.js (kit: warding staff, brazier rod) + mageLooks.js; mageLooks.test.mjs:227 (hip tome, free left hand), :243 (kit, gear.js no longer builds the v1 foci), :255 (re-keys in a look style, never the wiza

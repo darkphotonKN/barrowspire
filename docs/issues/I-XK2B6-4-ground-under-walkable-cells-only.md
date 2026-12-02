@@ -1,6 +1,6 @@
 ---
 id: I-XK2B6-4
-status: open
+status: done
 implements: FS-XK2B6
 blocked_by: [I-XK2B6-1]
 labels: [blocked]
@@ -49,3 +49,5 @@ wider than a tile". Replaces "under walkable and shell cells" of FS-KE075 §H.44
 
 - RED: `hasGround` is false at the middle of a wall cell beside a room.
 - GREEN: the test is the cell's own walkability.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. 14e2beaf + 03963038. src/render/world/dungeon.ts:81-87 RegionGrid.hasGround = the cell's own walkability. Tests: dungeon.test.ts:732 ("where a dungeon floor has ground"); BarrowspireScene.test.ts:11210 (ground under every tile of every walkable cell, none on a wall cell or the void), :11356 (no ground texture for a chunk with no walkable cell), :11561 (placeholder floor under walkable cells only),

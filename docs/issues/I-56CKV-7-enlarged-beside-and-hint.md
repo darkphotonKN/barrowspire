@@ -1,6 +1,6 @@
 ---
 id: I-56CKV-7
-status: in-progress
+status: done
 implements: FS-56CKV
 blocked_by: []
 labels: [ready-for-agent]
@@ -73,3 +73,5 @@ readout inside the enlarged map, y 202 -> 168) went red with the code and was mo
 look matched: the canvas item tip (`ui/itemTip.ts`), the game's only existing hover tip; no
 "Character (I)"-style corner hint exists on any branch yet. Known: at 1080 enlarged the button lies
 over the boss target frame's last 9 px (C7). Suite 7337 passed; tsc and lint clean.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commit 6c1c9d00 (2026-11-12: enlarged map at the very top with the fullscreen button at its left, hover hint). The two code boxes are ticked on the issue.

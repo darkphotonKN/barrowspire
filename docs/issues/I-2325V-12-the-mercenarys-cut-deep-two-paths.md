@@ -1,6 +1,6 @@
 ---
 id: I-2325V-12
-status: open
+status: done
 implements: FS-2325V
 blocked_by: [I-2325V-11]
 labels: [ready-for-agent]
@@ -32,3 +32,5 @@ I-2325V-11 (the backhand specs)
 Keyed in `clips.js` (the knight's `slash`, the wizard's `cast`, the mercenary's own `cut`), tested in
 `classMotion.test.mjs` (seen red against today's keys first) and baked with the mercenary's FS-JS7C8 re-bake;
 the owner's approval rides on that slice's contact sheet.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. clips.js:534-555 (ATTACKS.cut, his own keys apart from the knight's); classMotion.test.mjs:985 (the same slash tests run on the mercenary's rig and style), :1056-1075 (wider and lighter than the knight, free hand thrown out against the cut).

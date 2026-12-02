@@ -1,6 +1,6 @@
 ---
 id: I-KCQ06-4
-status: open
+status: done
 implements: FS-KCQ06
 blocked_by: [I-KCQ06-3]
 labels: [ready-for-agent]
@@ -48,3 +48,5 @@ FS-KCQ06 §Requirements C15; User Stories 8, 9; Acceptance Criteria (client row 
 
 - RED: the layout reports a name span (x, width) for a line, and a click inside it calls the input's prefill with the name.
 - GREEN: measure the name text and wire the hit area.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/ui/chatWindowLayout.ts:180 chatNameSpan (sender or "To Name" target, measured width, null for own name and system lines); src/ui/ChatWindow.ts:743-760 onRelease -> nameAt -> input.whisperTo; src/ui/chatInput.ts:300 whisperTo (replaces the draft's prefix, keeps its words, opens the input). Tests: chatWindowLayout.test.ts:169, ChatWindow.test.ts:1806 (own name :1905), chatInput.test.

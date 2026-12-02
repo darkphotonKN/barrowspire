@@ -1,6 +1,6 @@
 ---
 id: I-ZAJMH-2
-status: in-progress
+status: done
 implements: FS-ZAJMH
 blocked_by: [I-ZAJMH-1]
 labels: [ready-for-agent]
@@ -65,3 +65,5 @@ FS-ZAJMH §A R2, §B R3–R6, §C R10 (DPR), §D R15–R16, §F R24–R25; user 
 
 - `src/scenes/BarrowspireScene.ts` is a hotspot (~4.4k lines): HUD construction, pointer reads, camera bounds all live there.
 - Tests that stub `cameras.main` at 1080×720 / 800×600 (blackoutMask, buildingView, blackout, FieldScene, BarrowspireScene tests) will need the module stubbed instead.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. 9bc21cb3 + 1fe3e722. src/render/viewport/viewport.ts:15 RENDER_SCALE_CAP = 2, :22-24 logical 720 x 1080-1280, :67 min(scale, cap); src/render/viewport/game.ts:70-94 devicePixelRatio watch via matchMedia; crispen.ts (text at the render scale); no layout read of cameras.main.width/height/centerX/centerY left in src/ (only a comment in viewport.ts:6); CONTEXT.md:818-838 terms (logical view, render sc

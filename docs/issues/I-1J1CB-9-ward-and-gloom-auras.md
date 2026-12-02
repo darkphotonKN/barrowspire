@@ -1,6 +1,6 @@
 ---
 id: I-1J1CB-9
-status: in-progress
+status: done
 implements: FS-1J1CB
 blocked_by: [I-E1ZDG-2]
 labels: [blocked]
@@ -80,3 +80,5 @@ Not touched: `src/scenes/UIScene.ts`, `src/ui/` *(integrator correction 2026-11-
 - RED: `aura.test.ts` with `fakeScene`: a ward followed for 10 s never has more than 6 live glints,
   creates no object after its pool, and adds no light.
 - GREEN: the pooled aura and its two looks.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. commit 44f02d30. render/effects/aura.ts; aura.test.ts:76 (alive cap, nothing made after the pool across 10 s, no tween/timer/light), :124 (hides with body, death, respawn), :142 (reduced motion), :170-228 (ward necrotic/vellum, gloom bare umbra), :267 (no other body), :276 (spec appears mid-scene), :320 (heal shimmer in full on a Spellwarden); wired in scenes/HubScene.ts:923,1527, FieldScene.ts:32

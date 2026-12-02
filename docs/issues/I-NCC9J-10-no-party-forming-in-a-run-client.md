@@ -1,6 +1,6 @@
 ---
 id: I-NCC9J-10
-status: in-progress
+status: done
 implements: FS-NCC9J
 blocked_by: []
 labels: [ready-for-agent]
@@ -56,3 +56,5 @@ village, then into a run within 60 s"; §User Stories 19, 26.
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Browser check pending: in the tower, Invite and Create party greyed; inviting someone in a delve says "<name> is in a delve."
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/stores/partyStore.ts:399-423 (create/invite gated on !locked); partyStore.test.ts:72-108; PartyPanel.test.ts:325,357,367,436; src/ui/partyNotice.ts:32,39; partyNotice.test.ts:37-38 ("Mira is in a delve." / "Someone is in a delve."); PartyInvitePrompt.test.ts:350-383 (Accept greyed in a run). Commit c24f9ed2.

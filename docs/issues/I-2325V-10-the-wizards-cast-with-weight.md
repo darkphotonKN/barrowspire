@@ -1,6 +1,6 @@
 ---
 id: I-2325V-10
-status: open
+status: done
 implements: FS-2325V
 blocked_by: []
 labels: [ready-for-agent]
@@ -37,3 +37,5 @@ None
 Keyed in `clips.js` (the knight's `slash`, the wizard's `cast`, the mercenary's own `cut`), tested in
 `classMotion.test.mjs` (seen red against today's keys first) and baked with the wizard's FS-JS7C8 re-bake;
 the owner's approval rides on that slice's contact sheet.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. tools/bake/page/characters/clips.js:616-634 (ATTACKS.cast, 7 keys, strike at key 3, wind-up, pelvis before chest); classMotion.test.mjs:923-975 (7 keys at 12 fps, wind-up opposite the thrust, pelvis before chest, curved orb path, free hand opens); :653 (carry out of body and head). Issue's own Built note 2026-11-12.

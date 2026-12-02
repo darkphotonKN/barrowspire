@@ -1,6 +1,6 @@
 ---
 id: I-R82NV-3
-status: in-progress
+status: done
 implements: FS-R82NV
 blocked_by: [I-R82NV-1]
 labels: [ready-for-agent]
@@ -104,3 +104,4 @@ these open, to be settled in FS-NCC9J's slices rather than here:
   re-checked after a lookup; failure notices dropped under load; test gaps (field not_found,
   inbox letter consumption); smaller LOWs.
 
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. internal/partypresence/redis.go (tests redis_test.go:21 TTL, :39 lookup by name/id, :60 conditional unseat, :98); internal/gameserver/presence.go (keeper sampled each tick), inbox.go (inbox_test.go:31,80), party_courier.go; tests party_crosspod_test.go:105 (invite reaches the other pod), :138 (declined), :200 (delivery_failed), :221 (letter for an absent player dropped); wiring config/routes.go:12

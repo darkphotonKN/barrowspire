@@ -1,6 +1,6 @@
 ---
 id: I-JS7C8-7
-status: open
+status: done
 implements: FS-JS7C8
 blocked_by: [I-JS7C8-12, I-HF0WW-8, I-2325V-10]
 labels: [ready-for-agent]
@@ -115,3 +115,5 @@ Re-baked once (FS-JS7C8 R2; FS-HF0WW § Change: The guard measures a leg through
 | this re-bake (1.5x) | 1 | 2056 × 4000 | 32.90 MB | 4,897,780 | 512 | 222 × 192 |
 
 −0.7 % RGBA against the bake before (33.13 MB); crown 74 as before. Old beside new (run, idle, walk, 8 facings), an animated preview, the run's back views at the knee at 4× and the sceptre at 4× are in the session scratchpad `wizard-run-staff/wizard/`.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. at c220f411's tree (wizard bake c017e12f, on main) char_wizard_base: scale 1.5, trimmed, run 8 looping, walk_attack and backpedal_attack 14 @ 24 fps, no backpedal. Later replaced on purpose: b52b5b97 (I-JS7C8-30, 2026-11-23) dropped attack on the move and re-baked with the sprint and pointed cast; 25aa1128 (I-JS7C8-35). Today's manifest: idle, walk, attack, death, run (16 fps), roll.

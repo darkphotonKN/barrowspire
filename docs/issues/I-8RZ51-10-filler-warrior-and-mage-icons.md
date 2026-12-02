@@ -1,6 +1,6 @@
 ---
 id: I-8RZ51-10
-status: in-progress
+status: done
 implements: FS-8RZ51
 blocked_by: [I-8RZ51-7]
 labels: [blocked]
@@ -51,3 +51,5 @@ I-8RZ51-7 (the overlay draws nodes).
 ## Spec Reference
 
 FS-8RZ51 §G R40; ADR-0080. User story 26.
+
+> Status audit, 2026-12-02: shipped, later changed on purpose; checked against the code on main. commit 5d9e1005; game-client/src/ui/passiveIcons.ts:39-66,872-901 (warrior and mage six each as AbilityIcon records), :904 drawPassiveIconLines, :909 nodeIcon returns ABILITY_ICONS for tier-3 keys; passiveIcons.test.ts:139-149 (no copy of earthbreaker/blink), :224-246 (every picture through Knockout with lost never called; GREYED at GREYED.idle.alpha); PassiveTreeOverlay.ts:128-131 (greyed nodes t

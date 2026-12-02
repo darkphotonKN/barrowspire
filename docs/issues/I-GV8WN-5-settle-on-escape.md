@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-5
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: [I-GV8WN-4]
 labels: []
@@ -83,3 +83,5 @@ FS-GV8WN §A R1–R5 (escape); user stories 1, 13, 15, 21, 22.
 - Four gameserver tests now wait for the tick-applied removal (`awaitRemoved`).
 - Correction to the earlier walk: "the run is still swept" was not true for the last member's bare cleanup path before this fix. It is true now.
 - Left for domain-model: game-service CONTEXT.md still describes the released escapee and settling, and lacks "settled member" and "sweep".
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-service/internal/game/session.go:3149 settleEscape on the escape path; settle_on_resolve.go:56-141 (takeSettlementLocked marks settled, handOff -> ApplyRunProgress + PublishSettlement); service.go:90-120 PublishSettlement partial pair via settleLater (off the tick); service.go:61-64,125-137 run end skips settled / sweep; proto settled_member_ids = 6; items ReleaseRunExceptTx (repository.go:11

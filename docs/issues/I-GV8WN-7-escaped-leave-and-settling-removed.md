@@ -1,6 +1,6 @@
 ---
 id: I-GV8WN-7
-status: in-progress
+status: done
 implements: FS-GV8WN
 blocked_by: [I-GV8WN-5]
 labels: []
@@ -88,3 +88,5 @@ The client copy for `settling` (I-QPDKN-11) becomes dead and is removed in I-GV8
   - an escaped member who leaves early is told off the matched party (the leader gets `left`).
 - FS Edge State added: an escaped player whose drop cannot be a leave is kept like a dead one.
 - Left for domain-model: game-service CONTEXT.md (**Settling**, **Released escapee**) and the name `awaitingSettlement`, which no longer serves settlement.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. session.go:1976-2003 Depart/outOfPlayLocked (only in-play refused, escaped accepted); internal/settling package gone; grep finds no ErrEscapedWaits/ErrNotEscaped/releaseEscaped/settling: in game-service; client has no settling refusal copy. Tests: gameserver/leave_run_test.go:433 TestLeaveRun_AcceptedAfterEscape, dead_disconnect_test.go:155,255,452, resolved_disconnect_test.go:240, game/depart_tes

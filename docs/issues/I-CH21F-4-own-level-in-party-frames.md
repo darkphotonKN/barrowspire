@@ -1,6 +1,6 @@
 ---
 id: I-CH21F-4
-status: in-progress
+status: done
 implements: FS-CH21F
 blocked_by: []
 labels: [ready-for-agent]
@@ -53,3 +53,5 @@ FS-CH21F §Requirements R10 (amended), R11 (unchanged); §User Stories 8a; §Acc
 ## Charter run (2026-11-02)
 
 Built by a /develop child (TDD), two-axis review: ready to merge. Browser check pending: the player's own row shows Lv N.
+
+> Status audit, 2026-12-02: shipped; checked against the code on main. game-client/src/ui/partyFramesLayout.ts:49-53 doc comment now says the own row carries current_player.level in every world, :145-168 level read from the state's entry for the row; ui/PartyFrames.ts:373-386 draws "Lv N" for any row with a level (own row through the same path).
