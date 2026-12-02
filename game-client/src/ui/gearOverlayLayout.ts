@@ -237,6 +237,11 @@ export interface GearPanelLayout extends ItemGrid {
   purse: Rect;
   /** The banked gems' counts: the purse row's right half, beside the total (FS-T60CR R29). */
   gems: Rect;
+  /**
+   * The trash (FS-DQ0VV R1–R2, as the owner amended R2: the grid does not move): one cell, a cell gap
+   * right of the last shown row's last cell, on that row, in the panel's padding where it must be.
+   */
+  trash: Rect;
   /** The panel's inner left edge and width. */
   innerX: number;
   innerW: number;
@@ -332,6 +337,7 @@ export function gearPanelLayout(
   };
   const half = Math.round(purse.w / 2);
   const gems = { x: purse.x + half, y: purse.y, w: purse.w - half, h: PURSE_ROW };
+  const trash = trashBeside(grid, cell, gap, panel);
 
   return {
     cell,
@@ -341,11 +347,35 @@ export function gearPanelLayout(
     hintY,
     purse,
     gems,
+    trash,
     innerX,
     innerW,
     slots,
     ...grid,
   };
+}
+
+/** The scroll bar beside a grid whose rows do not all fit: its gap off the grid's right edge, and its width. */
+export const SCROLL_BAR_GAP = 4;
+export const SCROLL_BAR_W = 3;
+/** How far the trash keeps off the panel's outer edge, clear of the frame's line. */
+const TRASH_EDGE = 4;
+
+/**
+ * The trash beside `grid` (FS-DQ0VV R1): a cell gap right of the last shown row's last cell, past the
+ * scroll bar while the rows scroll, centred on that row. The grid stays where it is (the owner,
+ * 2026-12-02, in place of R2's moved grid): the trash may stand in the panel's padding, and where
+ * even that is too narrow for a whole cell it shrinks, never the grid. Scrolling moves the rows, not
+ * the trash (edge state "Over-capacity bag in town").
+ */
+function trashBeside(grid: ItemGrid, cell: number, gap: number, panel: Rect): Rect {
+  const row = grid.cells[grid.cells.length - 1].rect;
+  const bar = grid.visibleRows < grid.rows ? SCROLL_BAR_GAP + SCROLL_BAR_W : 0;
+  const x = grid.grid.x + grid.grid.w + bar + gap;
+  const room = panel.x + panel.w - TRASH_EDGE - x;
+  // shrunk by whole pairs of px, so it stays centred on the row
+  const side = room >= cell ? cell : cell - 2 * Math.ceil((cell - room) / 2);
+  return { x, y: row.y + (cell - side) / 2, w: side, h: side };
 }
 
 /** A grid of item cells, as the bag and the stash both lay theirs out. */

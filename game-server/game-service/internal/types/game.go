@@ -269,7 +269,8 @@ type SettlementCarriedItem struct {
 }
 
 // SettlementLostItem is an item a settled player lost, in the WS item shape,
-// with why: "unsafe" (a find lost on death) or "consumed" (used up in the run).
+// with why: "unsafe" (a find lost on death), "consumed" (used up in the run)
+// or "destroyed" (destroyed from the bag, FS-DQ0VV §E R35).
 type SettlementLostItem struct {
 	ItemState
 	Reason string `json:"reason"`
@@ -283,8 +284,9 @@ const (
 	SettlementStatusPending   = "pending"
 	SettlementStatusConfirmed = "confirmed"
 
-	SettlementLostUnsafe   = "unsafe"
-	SettlementLostConsumed = "consumed"
+	SettlementLostUnsafe    = "unsafe"
+	SettlementLostConsumed  = "consumed"
+	SettlementLostDestroyed = "destroyed"
 )
 
 // RawSettlement is one player's settlement, taken the moment they resolve
@@ -333,7 +335,8 @@ type RankedPlayerState struct {
 	Equipment      ExtractedEquipment
 	Inventory      []*ExtractedItem
 	LoadoutUnknown bool
-	// ConsumedItemIDs: carried from RawPlayerState; a field visit has none
+	// ConsumedItemIDs: carried from RawPlayerState, or the visit's on a field
+	// visit (the items destroyed on it, FS-DQ0VV §F R36)
 	ConsumedItemIDs []uuid.UUID
 	// CharacterID: carried from RawPlayerState, or the visit's on a field visit
 	CharacterID uuid.UUID

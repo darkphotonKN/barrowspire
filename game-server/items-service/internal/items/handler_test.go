@@ -646,6 +646,102 @@ func TestHandler_MoveItemInstance_NeedsAnIdentity(t *testing.T) {
 	}
 }
 
+// fakeDestroyService answers DestroyItemInstance with err and records what
+// the handler handed it.
+type fakeDestroyService struct {
+	Service
+	err error
+
+	called    bool
+	gotCaller uuid.UUID
+	gotReq    *DestroyItemInstanceRequest
+}
+
+func (f *fakeDestroyService) DestroyItemInstance(_ context.Context, caller uuid.UUID, req *DestroyItemInstanceRequest) error {
+	f.called, f.gotCaller, f.gotReq = true, caller, req
+	return f.err
+}
+
+// FS-DQ0VV R26, §API surface (gRPC): the caller is the token's member; not
+// found → NotFound; a domain refusal → FailedPrecondition with its code as the
+// ErrorInfo reason; a bad id → InvalidArgument before any call; a character
+// not the caller's → NotFound, character-service down → Unavailable, as the
+// move's refuseCharacterCheck; anything else → Internal.
+func TestHandler_DestroyItemInstance_Outcomes(t *testing.T) {
+	itemID := uuid.New()
+	dbDown := errors.New("connection refused")
+
+	tests := []struct {
+		name       string
+		id         string
+		character  string
+		svc        *fakeDestroyService
+		wantCode   codes.Code
+		wantReason errcode.Code
+		wantCall   bool
+	}{
+		{name: "destroyed", id: itemID.String(), svc: &fakeDestroyService{}, wantCode: codes.OK, wantCall: true},
+		{name: "not the caller's or gone", id: itemID.String(),
+			svc: &fakeDestroyService{err: fmt.Errorf("destroy: %w", commonconstants.ErrNotFound)}, wantCode: codes.NotFound, wantCall: true},
+		{name: "worn", id: itemID.String(),
+			svc: &fakeDestroyService{err: errcode.Refuse(errcode.ItemWorn)}, wantCode: codes.FailedPrecondition, wantReason: errcode.ItemWorn, wantCall: true},
+		{name: "listed", id: itemID.String(),
+			svc: &fakeDestroyService{err: errcode.Refuse(errcode.ItemNotAvailable)}, wantCode: codes.FailedPrecondition, wantReason: errcode.ItemNotAvailable, wantCall: true},
+		{name: "a character not the caller's", id: itemID.String(),
+			svc: &fakeDestroyService{err: fmt.Errorf("check: %w", errCharacterNotFound)}, wantCode: codes.NotFound, wantCall: true},
+		{name: "character-service down", id: itemID.String(),
+			svc: &fakeDestroyService{err: fmt.Errorf("check: %w", errCharacterCheckUnavailable)}, wantCode: codes.Unavailable, wantCall: true},
+		{name: "infrastructure failure", id: itemID.String(),
+			svc: &fakeDestroyService{err: dbDown}, wantCode: codes.Internal, wantCall: true},
+		{name: "malformed id", id: "not-a-uuid", svc: &fakeDestroyService{}, wantCode: codes.InvalidArgument},
+		{name: "missing character", id: itemID.String(), character: "-", svc: &fakeDestroyService{}, wantCode: codes.InvalidArgument},
+		{name: "malformed character", id: itemID.String(), character: "nope", svc: &fakeDestroyService{}, wantCode: codes.InvalidArgument},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			caller, character := uuid.New(), uuid.New()
+			ctx := commonauth.EmbedIdentity(context.Background(), commonauth.Identity{MemberID: caller})
+			wire := character.String()
+			switch tt.character {
+			case "-":
+				wire = ""
+			case "":
+			default:
+				wire = tt.character
+			}
+
+			res, err := NewHandler(tt.svc, nil).DestroyItemInstance(ctx, &pb.DestroyItemInstanceRequest{ItemInstanceId: tt.id, CharacterId: wire})
+
+			st := status.Convert(err)
+			if st.Code() != tt.wantCode {
+				t.Fatalf("code = %v (%v), want %v", st.Code(), err, tt.wantCode)
+			}
+			if reason, ok := errcode.RefusalReason(st); tt.wantReason != "" && (!ok || reason != tt.wantReason) {
+				t.Errorf("reason = %q, %v; want %q", reason, ok, tt.wantReason)
+			}
+			if tt.svc.called != tt.wantCall {
+				t.Fatalf("service called = %v, want %v", tt.svc.called, tt.wantCall)
+			}
+			if tt.wantCall && (tt.svc.gotCaller != caller || tt.svc.gotReq.ItemInstanceID != itemID || tt.svc.gotReq.CharacterID != character) {
+				t.Errorf("service got (%v, %+v), want (%v, {%v %v})", tt.svc.gotCaller, tt.svc.gotReq, caller, itemID, character)
+			}
+			if tt.wantCode == codes.OK && res == nil {
+				t.Errorf("response = nil, want an empty message")
+			}
+		})
+	}
+}
+
+func TestHandler_DestroyItemInstance_NeedsAnIdentity(t *testing.T) {
+	svc := &fakeDestroyService{}
+	_, err := NewHandler(svc, nil).DestroyItemInstance(context.Background(), &pb.DestroyItemInstanceRequest{ItemInstanceId: uuid.NewString(), CharacterId: uuid.NewString()})
+
+	if status.Code(err) != codes.Unauthenticated || svc.called {
+		t.Errorf("code = %v, called = %v; want Unauthenticated and no call", status.Code(err), svc.called)
+	}
+}
+
 // fakeReserveService answers ReserveItem with item or err and records who the
 // handler reserved for.
 type fakeReserveService struct {

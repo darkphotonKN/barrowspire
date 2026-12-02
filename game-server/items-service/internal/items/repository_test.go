@@ -2405,3 +2405,129 @@ func TestListConfirmedReservations_FiltersOrdersAndPages(t *testing.T) {
 		}
 	}
 }
+
+// exists reports whether item_instances still has id.
+func exists(t *testing.T, ctx context.Context, db *sqlx.DB, id uuid.UUID) bool {
+	t.Helper()
+	var n int
+	if err := db.GetContext(ctx, &n, `SELECT COUNT(*) FROM item_instances WHERE id = $1`, id); err != nil {
+		t.Fatalf("count %s: %v", id, err)
+	}
+	return n == 1
+}
+
+// Opt-in and committed like TestMoveItemInstance_AgainstTheSchema. The
+// destroy's SQL against a real schema (FS-DQ0VV R26, R27): the caller's
+// character's AVAILABLE bag item goes, the whole row, and names its template
+// and rarity; anything else matches nothing, reads ErrNotFound and stays; the
+// loadout is untouched; through the service, a worn item is refused and stays.
+func TestDestroyItemInstance_AgainstTheSchema(t *testing.T) {
+	ctx, db := catalogueDB(t)
+	repo := NewRepository(db)
+	svc := NewService(repo, db, nil, nil, nil, everyCharacterOwned{})
+
+	deleteAs := func(owner, character, id uuid.UUID) (DestroyedItem, error) {
+		var got DestroyedItem
+		err := commonutils.ExecTx(ctx, db, nil, func(tx *sqlx.Tx) error {
+			var err error
+			got, err = repo.DeleteBagItemTx(ctx, tx, owner, character, id)
+			return err
+		})
+		return got, err
+	}
+
+	t.Run("an available bag item goes, the loadout stays, and a second delete is not found", func(t *testing.T) {
+		owner := uuid.New()
+		id := seedAt(t, ctx, db, owner, "AVAILABLE", LocationBag)
+		worn := seedAt(t, ctx, db, owner, "AVAILABLE", LocationBag)
+		wear(t, ctx, db, owner, worn)
+		var template uuid.UUID
+		var rarity string
+		if err := db.GetContext(ctx, &template, `SELECT template_id FROM item_instances WHERE id = $1`, id); err != nil {
+			t.Fatalf("template: %v", err)
+		}
+		if err := db.GetContext(ctx, &rarity, `SELECT r.rarity_code FROM item_instances ii JOIN item_rarities r ON r.id = ii.rarity_id WHERE ii.id = $1`, id); err != nil {
+			t.Fatalf("rarity: %v", err)
+		}
+
+		got, err := deleteAs(owner, testCharacter(owner), id)
+		if err != nil {
+			t.Fatalf("delete: %v", err)
+		}
+		if got.TemplateID != template || got.Rarity != rarity {
+			t.Errorf("destroyed = %+v, want {%v %s}", got, template, rarity)
+		}
+		if exists(t, ctx, db, id) {
+			t.Errorf("the row is still there")
+		}
+		var weapon *uuid.UUID
+		if err := db.GetContext(ctx, &weapon, `SELECT weapon_instance_id FROM player_loadouts WHERE member_id = $1`, owner); err != nil || weapon == nil || *weapon != worn {
+			t.Errorf("loadout weapon = %v, %v; want the worn item untouched", weapon, err)
+		}
+
+		if _, err := deleteAs(owner, testCharacter(owner), id); !errors.Is(err, commonconstants.ErrNotFound) {
+			t.Errorf("second delete err = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("anything else matches nothing and stays", func(t *testing.T) {
+		owner := uuid.New()
+		inRun := seedAt(t, ctx, db, owner, "AVAILABLE", LocationBag)
+		if _, err := db.ExecContext(ctx, `UPDATE item_instances SET status = 'IN_RUN', run_id = $2 WHERE id = $1`, inRun, uuid.New()); err != nil {
+			t.Fatalf("check out: %v", err)
+		}
+		tests := []struct {
+			name      string
+			id        uuid.UUID
+			who, char uuid.UUID
+		}{
+			{"a stash item", seedAt(t, ctx, db, owner, "AVAILABLE", LocationStash), owner, testCharacter(owner)},
+			{"another member's item", seedAt(t, ctx, db, uuid.New(), "AVAILABLE", LocationBag), owner, testCharacter(owner)},
+			{"an item another character holds", seedAt(t, ctx, db, owner, "AVAILABLE", LocationBag), owner, uuid.New()},
+			{"a listed item", seedAt(t, ctx, db, owner, "LISTED", LocationBag), owner, testCharacter(owner)},
+			{"a pending settlement item", seedAt(t, ctx, db, owner, "PENDING_SETTLEMENT", LocationBag), owner, testCharacter(owner)},
+			{"an item in a run", inRun, owner, testCharacter(owner)},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				if _, err := deleteAs(tt.who, tt.char, tt.id); !errors.Is(err, commonconstants.ErrNotFound) {
+					t.Errorf("err = %v, want ErrNotFound", err)
+				}
+				if !exists(t, ctx, db, tt.id) {
+					t.Errorf("the row was deleted")
+				}
+			})
+		}
+		if _, err := deleteAs(owner, testCharacter(owner), uuid.New()); !errors.Is(err, commonconstants.ErrNotFound) {
+			t.Errorf("missing id err = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("through the service a worn item is refused and stays", func(t *testing.T) {
+		owner := uuid.New()
+		id := seedAt(t, ctx, db, owner, "AVAILABLE", LocationBag)
+		wear(t, ctx, db, owner, id)
+
+		err := svc.DestroyItemInstance(ctx, owner, &DestroyItemInstanceRequest{ItemInstanceID: id, CharacterID: testCharacter(owner)})
+
+		var refusal *errcode.Refusal
+		if !errors.As(err, &refusal) || refusal.Code != errcode.ItemWorn {
+			t.Fatalf("err = %v, want ITEM_WORN", err)
+		}
+		if !exists(t, ctx, db, id) {
+			t.Errorf("a worn item was deleted")
+		}
+	})
+
+	t.Run("through the service an available bag item goes", func(t *testing.T) {
+		owner := uuid.New()
+		id := seedAt(t, ctx, db, owner, "AVAILABLE", LocationBag)
+
+		if err := svc.DestroyItemInstance(ctx, owner, &DestroyItemInstanceRequest{ItemInstanceID: id, CharacterID: testCharacter(owner)}); err != nil {
+			t.Fatalf("destroy: %v", err)
+		}
+		if exists(t, ctx, db, id) {
+			t.Errorf("the row is still there")
+		}
+	})
+}

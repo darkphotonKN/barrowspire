@@ -25,6 +25,7 @@
 - [x] Worn items refused for listing → FS-HBXZN
 - [ ] Per-seller listed-item cap → FS-XEDFF
 - [ ] Only stash items reserved for listing → FS-3R77D
+- [x] Destroy an owned bag item → FS-DQ0VV
 
 ## Grants
 

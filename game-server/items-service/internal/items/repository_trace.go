@@ -150,6 +150,13 @@ func (_d RepositoryWithTracing) CreateWeaponTx(ctx context.Context, tx *sqlx.Tx,
 	return _d.Repository.CreateWeaponTx(ctx, tx, weapon)
 }
 
+// DeleteBagItemTx implements Repository
+func (_d RepositoryWithTracing) DeleteBagItemTx(ctx context.Context, tx *sqlx.Tx, owner uuid.UUID, character uuid.UUID, itemID uuid.UUID) (d1 DestroyedItem, err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "items.Repository.DeleteBagItemTx")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.DeleteBagItemTx(ctx, tx, owner, character, itemID)
+}
+
 // DeleteConsumedItemInstancesTx implements Repository
 func (_d RepositoryWithTracing) DeleteConsumedItemInstancesTx(ctx context.Context, tx *sqlx.Tx, memberID uuid.UUID, runID uuid.UUID, ids []uuid.UUID) (i1 int64, err error) {
 	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "items.Repository.DeleteConsumedItemInstancesTx")

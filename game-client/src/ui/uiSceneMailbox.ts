@@ -16,7 +16,7 @@
  */
 
 import type { MailboxWiring } from "./mailboxHud";
-import type { UiBridge, World, WorldReport } from "./uiBridge";
+import { screenOwned, type UiBridge, type World, type WorldReport } from "./uiBridge";
 
 export type { MailboxWiring };
 
@@ -50,7 +50,7 @@ export function mailboxWiring(bridge: MailboxBridge, neighbours: MailboxNeighbou
   return {
     blocked: () => {
       const report = bridge.world;
-      return !report || bridge.ui.menuOpen || report.blockers().dialogue;
+      return !report || screenOwned(bridge.ui) || report.blockers().dialogue;
     },
     opening: () => {
       neighbours.gear.close();

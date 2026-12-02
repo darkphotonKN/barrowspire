@@ -301,6 +301,31 @@ describe("apiClient.moveItemInstance (FS-VPD8Y R22, R42)", () => {
   });
 });
 
+describe("apiClient.destroyItemInstance (FS-DQ0VV R28, R29)", () => {
+  it("should DELETE the instance for the character and resolve on a 204 with an empty body", async () => {
+    answer = empty(204);
+    const { apiClient } = await loadApi();
+    await expect(apiClient.destroyItemInstance("c1", "i1")).resolves.toBeUndefined();
+    expect(requests[0].method).toBe("DELETE");
+    const url = new URL(requests[0].url);
+    expect(url.pathname).toBe("/api/items/instances/i1");
+    expect(url.searchParams.get("character_id")).toBe("c1");
+  });
+
+  it("should throw the refusal's code", async () => {
+    answer = () =>
+      new Response(
+        JSON.stringify({ status: 400, detail: "listed", code: "ITEM_NOT_AVAILABLE", errors: [] }),
+        { status: 400, headers: { "Content-Type": "application/problem+json" } },
+      );
+    const { apiClient } = await loadApi();
+    const { ApiError } = await import("./apiError");
+    const err = await apiClient.destroyItemInstance("c1", "i1").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).code).toBe("ITEM_NOT_AVAILABLE");
+  });
+});
+
 describe("apiClient's per-character gear (FS-50MTX §API surface)", () => {
   const ok = () =>
     new Response(JSON.stringify({ statusCode: 200, message: "ok", result: {} }), {

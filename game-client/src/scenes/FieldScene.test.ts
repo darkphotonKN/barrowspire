@@ -517,6 +517,31 @@ describe("FieldScene drop piles (FS-X2F2H §Requirements 33, 56, 59, 60)", () =>
     expect(piles.refused).toHaveBeenCalledWith("loot_reserved");
   });
 
+  // FS-DQ0VV §E R31 (I-DQ0VV-6), and the owner's override of R36: a field destroys a bag item too
+  it("should send one destroy_item for the gear's Destroy, by the item's entity id", () => {
+    const { field, send } = fieldOnStage();
+    uiSceneOn(field, "field", { row: false }).bridge.request({ kind: "destroy", item: "sword-1" });
+    expect(send.mock.calls).toEqual([[ActionType.DestroyItem, { item_entity_id: "sword-1" }]]);
+  });
+
+  it("should hand each destroy_item reply to the gear by the item it names, a refusal with no notice", () => {
+    const { field, reply } = fieldOnStage();
+    const ui = uiSceneOn(field, "field", { row: false });
+    const told: unknown[] = [];
+    const notices: unknown[] = [];
+    ui.bridge.onScreen({ gear: (m) => void told.push(m), notice: (n) => void notices.push(n) });
+    reply(ActionType.DestroyItem, { success: false, reason: "item_not_found", item_entity_id: "sword-1", message: "that item is not in your bag" });
+    reply(ActionType.DestroyItem, { success: true, item_entity_id: "shield-1" });
+    // a reply naming no item answers none (review S1)
+    reply(ActionType.DestroyItem, undefined);
+    reply(ActionType.DestroyItem, { success: false, reason: "destroy_failed" });
+    expect(told).toEqual([
+      { kind: "destroyAnswered", item: "sword-1", success: false },
+      { kind: "destroyAnswered", item: "shield-1", success: true },
+    ]);
+    expect(notices).toEqual([]);
+  });
+
   it("should let the piles and the interact replies go on release", () => {
     const { field } = fieldOnStage();
     const piles = fakePiles();
@@ -526,6 +551,7 @@ describe("FieldScene drop piles (FS-X2F2H §Requirements 33, 56, 59, 60)", () =>
 
     expect(piles.release).toHaveBeenCalledTimes(1);
     expect(socketManager.off).toHaveBeenCalledWith(ActionType.Interact);
+    expect(socketManager.off).toHaveBeenCalledWith(ActionType.DestroyItem);
   });
 });
 
@@ -1200,6 +1226,41 @@ describe("FieldScene key 3, the tree ability (FS-04EEA §G R35, R36)", () => {
     expect(cancelAim).toHaveBeenCalledTimes(1);
     menuUpOver(field, false);
     expect(cancelAim).toHaveBeenCalledTimes(1);
+  });
+
+  // FS-DQ0VV R19 (I-DQ0VV-4, the owner's 2026-12-02 call that a field destroys too): the destroy confirm
+  // lets go of an aim as the menu does, and holds the stride until it closes
+  it("should end an aim as the destroy confirm opens, not as it closes, and hold 3", () => {
+    const { field, cancelAim, treeAbility, pressThree } = keyedField();
+    const confirm = (open: boolean) => uiSceneOn(field, "field", { row: false }).bridge.reportUi({ destroyConfirm: open });
+    confirm(true);
+    expect(cancelAim).toHaveBeenCalledTimes(1);
+    pressThree();
+    expect(treeAbility).not.toHaveBeenCalled();
+    confirm(false);
+    expect(cancelAim).toHaveBeenCalledTimes(1);
+  });
+
+  it("should send one stop as the destroy confirm opens over a stride, and walk on with the key held as it closes", () => {
+    const { field } = keyedField();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const walker = field as unknown as { cursors: unknown; wasd: unknown; sendMovementIntent(): void };
+    const up = { isDown: false };
+    const held = { isDown: true };
+    walker.cursors = { up, down: up, left: up, right: up };
+    walker.wasd = { up: held, down: up, left: up, right: up };
+    const moves = () => send.mock.calls.filter(([action]) => action === ActionType.Move).map(([, body]) => body);
+    walker.sendMovementIntent();
+    uiSceneOn(field, "field", { row: false }).bridge.reportUi({ destroyConfirm: true });
+    walker.sendMovementIntent();
+    walker.sendMovementIntent();
+    expect(moves()).toEqual([
+      { vx: 0, vy: -1 },
+      { vx: 0, vy: 0 },
+    ]);
+    uiSceneOn(field, "field", { row: false }).bridge.reportUi({ destroyConfirm: false });
+    walker.sendMovementIntent();
+    expect(moves().at(-1)).toEqual({ vx: 0, vy: -1 });
   });
 
   it("should hand the fight a press of 3 at the cursor's world point, and a repeat as one", () => {

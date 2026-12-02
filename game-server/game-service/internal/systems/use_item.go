@@ -56,11 +56,24 @@ func (p *PotionSystem) UseItem(delver *ecs.Entity, itemID uuid.UUID) error {
 		return err
 	}
 
+	p.spendBagItem(delver, bag, itemID, item, false)
+	return nil
+}
+
+/**
+* spendBagItem takes the item out of play for good, in one step: its instance
+* id (when it has a row) recorded as consumed, marked destroyed or not, its
+* entity removed, and its id out of the bag. The id leaves the bag in the same
+* step it is recorded: one left in the bag would be released at settlement
+* before the consumed delete, and come home (FS-DQ0VV Facts).
+**/
+func (p *PotionSystem) spendBagItem(delver *ecs.Entity, bag *components.ItemIDListComponent, itemID uuid.UUID, item *components.ItemComponent, destroyed bool) {
 	if item.InstanceID != nil {
 		potions := potionsOf(delver)
 		potions.Consumed = append(potions.Consumed, components.ConsumedItem{
 			InstanceID: *item.InstanceID,
 			Item:       ownCopy(*item),
+			Destroyed:  destroyed,
 		})
 		if !delver.HasComponent(ecs.ComponentTypePotion) {
 			delver.AddComponent(potions)
@@ -70,8 +83,6 @@ func (p *PotionSystem) UseItem(delver *ecs.Entity, itemID uuid.UUID) error {
 	p.em.RemoveEntity(itemID)
 	// a fresh slice: a snapshot may still hold the old one
 	bag.ItemIDs = slices.DeleteFunc(slices.Clone(bag.ItemIDs), func(id uuid.UUID) bool { return id == itemID })
-
-	return nil
 }
 
 // useEffectOf is what using item does to the delver, applied whole or refused

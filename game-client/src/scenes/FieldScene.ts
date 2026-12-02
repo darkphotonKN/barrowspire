@@ -1,5 +1,5 @@
 import * as Phaser from "phaser";
-import { ActionType, type FieldId } from "@/assets/types/client";
+import { ActionType, type DestroyItemReply, type FieldId } from "@/assets/types/client";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { socketManager } from "@/utils/class/SocketManager";
 import type { ClientGameState, GateState, PlayerState, Position, PublicPlayerState, WallState } from "@/types/gameState";
@@ -61,8 +61,10 @@ import {
   NO_FACTS,
   NO_UI,
   answering,
+  confirmOpened,
   gearOpened,
   reportWorld,
+  screenOwned,
   worldContainer,
   type WorldSide,
   type WorldUi,
@@ -401,7 +403,8 @@ export class FieldScene extends Phaser.Scene {
       // FS-04EEA R38; FS-TQZ5J § Change: Phase 3, R53); the menu opens over no window, the gear overlay and
       // the party panel the UI scene's (FS-3EBCA R17)
       heardUi: (ui, was) => {
-        if ((ui.menuOpen && !was.menuOpen) || gearOpened(ui, was)) this.fight?.cancelAim();
+        // and the destroy confirm opening, which closes nothing (FS-DQ0VV R19)
+        if ((ui.menuOpen && !was.menuOpen) || gearOpened(ui, was) || confirmOpened(ui, was)) this.fight?.cancelAim();
       },
       answer: answering({
         changeCharacter: () => this.changeCharacter(),
@@ -415,13 +418,19 @@ export class FieldScene extends Phaser.Scene {
           this.gameplaySounds?.play("item_pickup");
           this.ui.gear({ kind: "taken", item });
         },
+        // the destroy confirm's Destroy on a bag item, as the run sends it: a field destroys too, the owner's
+        // override of FS-DQ0VV R36 (2026-12-02); the gear holds it faint until a state without it or the reply
+        destroy: (item) => socketManager.sendMessage(ActionType.DestroyItem, { item_entity_id: item }),
       }),
     };
   }
 
-  /** Whether the UI scene's menu slot is filled (FS-TQZ5J R10): every guard that read the field's own menu reads this. */
-  private get menuOpen(): boolean {
-    return this.ui.ui.menuOpen;
+  /**
+   * Whether the UI scene owns the screen: its menu slot filled (FS-TQZ5J R10), or the destroy confirm open
+   * (FS-DQ0VV R18). Every guard that read the field's own menu reads this.
+   */
+  private get uiOwnsScreen(): boolean {
+    return screenOwned(this.ui.ui);
   }
 
   /**
@@ -472,6 +481,12 @@ export class FieldScene extends Phaser.Scene {
     // a refused pickup: a pile still held for its killer says so (§Requirements 33, 60)
     socketManager.on(ActionType.Interact, (reply: { success?: boolean; reason?: string } | undefined) => {
       if (reply?.success === false) this.piles?.refused(reply.reason);
+    });
+    // a destroy answered (FS-DQ0VV R31): to the gear, for the item the reply names, which draws a refused
+    // item as before, with no notice; a reply naming no item answers none (amended 2026-12-02, review S1)
+    socketManager.on(ActionType.DestroyItem, (reply: DestroyItemReply | undefined) => {
+      const item = reply?.item_entity_id;
+      if (item) this.ui.gear({ kind: "destroyAnswered", item, success: reply.success === true });
     });
   }
 
@@ -566,7 +581,7 @@ export class FieldScene extends Phaser.Scene {
    */
   private bindHudKeys(): void {
     this.input.keyboard?.on("keydown-E", () => {
-      if (this.menuOpen || this.ui.ui.inventory) return;
+      if (this.uiOwnsScreen || this.ui.ui.inventory) return;
       if (this.selfAt && !this.fallen.isDown()) this.piles?.interact(this.selfAt);
     });
     this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
@@ -602,7 +617,7 @@ export class FieldScene extends Phaser.Scene {
   private takesPointer(x: number, y: number, primary: boolean): boolean {
     // the open menu's rows take their own presses; nothing in the world answers one (FS-G4VMQ R5),
     // nor the map mode icon, whose guards the menu is one of
-    if (this.menuOpen) return true;
+    if (this.uiOwnsScreen) return true;
     // a press on the map mode icon is M's, never an attack or a cast (FS-56CKV §Change: Map mode icon, D6)
     return this.minimap?.pointerDown(x, y, primary) ?? false;
   }
@@ -615,6 +630,7 @@ export class FieldScene extends Phaser.Scene {
     this.unsubscribeState?.();
     socketManager.offError(ActionType.LeaveField);
     socketManager.off(ActionType.Interact);
+    socketManager.off(ActionType.DestroyItem);
     socketManager.off("world_left");
     socketManager.offError(ActionType.LeaveHub);
     this.leavingHub = false;
@@ -723,7 +739,7 @@ export class FieldScene extends Phaser.Scene {
     const down = this.cursors.down.isDown || this.wasd.down.isDown;
     // the keys read released while an archer draws a Shadow Shot (FS-JTNPR req 9), and while the
     // ESC menu owns them (FS-G4VMQ R5): a stride it interrupts stops
-    const aiming = this.fight?.aiming === true || this.menuOpen;
+    const aiming = this.fight?.aiming === true || this.uiOwnsScreen;
     const vx = aiming ? 0 : (right ? 1 : 0) - (left ? 1 : 0);
     const vy = aiming ? 0 : (down ? 1 : 0) - (up ? 1 : 0);
     if (vx === this.lastSent?.vx && vy === this.lastSent?.vy) return;
@@ -849,7 +865,7 @@ export class FieldScene extends Phaser.Scene {
   /** M's guards in a field, the key's and the map mode icon's (FS-P0HSP §F.33): chat typing, or the ESC menu owning the keys. */
   private minimapKeysOwned(): boolean {
     // the player typing in the UI scene's chat (FS-TQZ5J § Change: Batch 6, R127)
-    return !!this.ui.ui.typing || this.menuOpen;
+    return !!this.ui.ui.typing || this.uiOwnsScreen;
   }
 
   /** The map overlay on the player (FS-P0HSP §F.31): each frame, after the figures have eased. */

@@ -216,6 +216,18 @@ describe("the UI scene's corner row's tree icon (FS-8RZ51 R32, R33)", () => {
     expect(heard()).toEqual(["character_close"]);
   });
 
+  // FS-DQ0VV R18 (I-DQ0VV-4): under the destroy confirm every icon, Menu too, is refused, silently
+  it("should refuse every icon, Menu too, while the destroy confirm is open, and play nothing", () => {
+    const { bridge, heard, row, press, tree } = onBridge();
+    bridge.report(aWorld("run").report);
+    row.show(bridge.world);
+    bridge.reportUi({ destroyConfirm: true });
+    for (const icon of ["menu", "inventory", "character", "party", "tree", "book", "mail"] as const) press(icon);
+    expect(tree.toggles).toBe(0);
+    expect(heard()).toEqual([]);
+    expect(bridge.ui).toMatchObject({ menuOpen: false, destroyConfirm: true });
+  });
+
   it("should refuse the tree icon while the menu slot is filled, and play the refusal for a toggle that changes nothing", () => {
     const { bridge, heard, row, press, tree } = onBridge();
     bridge.report(aWorld("hub").report);

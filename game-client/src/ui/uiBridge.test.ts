@@ -763,13 +763,17 @@ describe("the gear's, the container's and the record's requests (FS-TQZ5J § Cha
     const answer = answering({
       buy: (ware) => void done.push(`buy ${ware}`),
       drink: (item) => void done.push(`drink ${item}`),
+      destroy: (item) => void done.push(`destroy ${item}`),
       close: { wares: () => void done.push("close wares") },
     });
     answer({ kind: "buy", ware: "antidote" });
     answer({ kind: "drink", item: "antidote-1" });
+    // FS-DQ0VV §E R31 (I-DQ0VV-6)
+    answer({ kind: "destroy", item: "sword-1" });
     answer({ kind: "close", window: "wares" });
     answering({})({ kind: "buy", ware: "antidote" });
-    expect(done).toEqual(["buy antidote", "drink antidote-1", "close wares"]);
+    answering({})({ kind: "destroy", item: "sword-1" });
+    expect(done).toEqual(["buy antidote", "drink antidote-1", "destroy sword-1", "close wares"]);
   });
 
   it("should tell every screen the wares panel's data as the world hands it", () => {

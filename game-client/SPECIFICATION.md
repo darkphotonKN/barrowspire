@@ -103,6 +103,7 @@ server state and sends intents. ✅
 - [x] Gold in the gear overlay → FS-7TGZ3
 - [ ] Gem counts in the gear overlay → FS-T60CR
 - [ ] Listed items marked in the gear overlay → FS-GTNP8
+- [x] Destroy a bag item → FS-DQ0VV
 - [ ] A character name is one word → FS-KCQ06
 - [ ] Passive skill tree → FS-8RZ51
 - [ ] Specialization titles → FS-E1ZDG

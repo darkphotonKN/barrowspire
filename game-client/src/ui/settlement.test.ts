@@ -73,6 +73,22 @@ describe("settlementRecord (FS-GV8WN R19, R21)", () => {
     ]);
   });
 
+  // FS-DQ0VV §E R35: a destroyed checked-out item is not "used up"
+  it("should mark a destroyed item Destroyed in the consumed tone, a drunk potion still Used up", () => {
+    const record = settlementRecord(
+      settled({
+        lost: [
+          { ...item("Health Potion"), reason: "consumed" },
+          { ...item("Barrow Helm"), reason: "destroyed" },
+        ],
+      }),
+    );
+    expect(record.lost).toEqual([
+      { name: "Health Potion", mark: { text: "Used up", tone: "consumed" } },
+      { name: "Barrow Helm", mark: { text: "Destroyed", tone: "consumed" } },
+    ]);
+  });
+
   it("should say what was earned, and name a level risen", () => {
     expect(settlementRecord(settled()).earned).toBe(
       "Experience +120 · Level 3",

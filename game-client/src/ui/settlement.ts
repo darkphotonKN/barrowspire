@@ -58,6 +58,8 @@ const LOST_MARK: Record<
 > = {
   unsafe: { text: "Kept by the barrow", tone: "unsafe" },
   consumed: { text: "Used up", tone: "consumed" },
+  /** A checked-out item destroyed from the bag (FS-DQ0VV §E R35): "Used up" would be false. */
+  destroyed: { text: "Destroyed", tone: "consumed" },
 };
 
 /** The mark of a loss for a reason this client does not know: says only that it is gone. */

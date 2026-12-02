@@ -11,6 +11,7 @@ import { BAG_FULL_NOTICE } from "./bag";
 import { NOT_GEAR_NOTICE } from "./forge";
 import {
   IN_RUN_NOTICE,
+  LISTED_DESTROY_NOTICE,
   LISTED_NOTICE,
   NOT_FREE_NOTICE,
   SETTLING_NOTICE,
@@ -74,6 +75,7 @@ function fakeApi(
         result: { id, location },
       }),
     ),
+    destroyItemInstance: vi.fn(async (_id: string): Promise<void> => {}),
   };
   return api as typeof api & HubGearApi;
 }
@@ -96,6 +98,7 @@ describe("gearAsCharacter (FS-50MTX R37)", () => {
       moveItemInstance: vi.fn(
         async (_character: string, _id: string, _to: ItemLocation) => ({}),
       ),
+      destroyItemInstance: vi.fn(async (_character: string, _id: string) => {}),
     };
   }
 
@@ -112,6 +115,12 @@ describe("gearAsCharacter (FS-50MTX R37)", () => {
     expect(api.getLoadout).toHaveBeenCalledWith("ash");
     expect(api.updateLoadout).toHaveBeenCalledWith("ash", "chest", "cloak");
     expect(api.moveItemInstance).toHaveBeenCalledWith("ash", "sword", "stash");
+  });
+
+  it("should destroy as the active character (FS-DQ0VV R29)", async () => {
+    const api = rest();
+    await gearAsCharacter(api, () => "ash").destroyItemInstance("junk");
+    expect(api.destroyItemInstance).toHaveBeenCalledWith("ash", "junk");
   });
 
   it("should read the active character at each call, so a changed character shows its own gear", async () => {
@@ -312,6 +321,7 @@ function fakePanel() {
     onMove: undefined as HubGearPanel["onMove"],
     mayMove: undefined as HubGearPanel["mayMove"],
     mayLay: undefined as HubGearPanel["mayLay"],
+    mayDestroy: undefined as HubGearPanel["mayDestroy"],
     toggle: vi.fn(() => {
       panel.visible = !panel.visible;
       panel.stashMode = false;
@@ -362,6 +372,12 @@ function fakePanel() {
     setStatus: vi.fn((line: string | undefined) => {
       panel.status = line;
       panel.statuses.push(line);
+    }),
+    /** The bag items drawn faint, their destroy pending (FS-DQ0VV R22). */
+    destroying: new Set<string>(),
+    clearDestroying: vi.fn((id?: string) => {
+      if (id === undefined) panel.destroying.clear();
+      else panel.destroying.delete(id);
     }),
   };
   return panel;
@@ -1363,6 +1379,148 @@ describe("HubGear with items still in a delve (FS-18Z5F R38)", () => {
       expect(notice).toHaveBeenCalledWith(IN_RUN_NOTICE);
     },
   );
+});
+
+describe("HubGear, a drop on the trash (FS-DQ0VV R11)", () => {
+  it.each([
+    ["a free sword", "AVAILABLE", undefined],
+    ["a listed sword", "LISTED", LISTED_DESTROY_NOTICE],
+    ["a settling sword", "PENDING_SETTLEMENT", LISTED_DESTROY_NOTICE],
+    ["a sword still in a delve", "IN_RUN", IN_RUN_NOTICE],
+  ] as const)("should answer a drop of %s, any refusal in the notice, sending nothing", async (_what, status, words) => {
+    const { gear, panel, api, notice } = hubGearOnStage([instance("blade", { location: "bag", status, item_type: "weapon" })]);
+    gear.toggle();
+    await settle();
+
+    expect(panel.mayDestroy?.(panel.inventory[0])).toBe(words === undefined);
+
+    if (words === undefined) expect(notice).not.toHaveBeenCalled();
+    else expect(notice).toHaveBeenCalledWith(words);
+    expect(api.updateLoadout).not.toHaveBeenCalled();
+    expect(api.moveItemInstance).not.toHaveBeenCalled();
+    expect(api.getItemInstances).toHaveBeenCalledTimes(1);
+    expect(panel.status).toBeUndefined();
+  });
+});
+
+// FS-DQ0VV §D (I-DQ0VV-5): the confirm's Destroy, sent as one REST delete; the item leaves only on the answer
+describe("HubGear, Destroy in town (FS-DQ0VV R29–R30, R22)", () => {
+  /** The inventory opened on `instances`, `id` dropped on the trash and marked faint as the confirm does. */
+  async function destroyed(instances: ItemInstance[], id = instances[0].id!) {
+    const stage = hubGearOnStage(instances);
+    stage.gear.toggle();
+    await settle();
+    const item = stage.panel.inventory.find((i) => i.entity_id === id)!;
+    stage.panel.destroying.add(id);
+    stage.gear.destroy(item);
+    return { ...stage, item };
+  }
+
+  it("should send the delete once and, on 204, take the item out of the bag with no reload and no notice", async () => {
+    const { panel, api, notice } = await destroyed([instance("junk", { location: "bag" }), instance("keep", { location: "bag" })]);
+
+    expect(api.destroyItemInstance).toHaveBeenCalledTimes(1);
+    expect(api.destroyItemInstance).toHaveBeenCalledWith("junk");
+    await settle();
+
+    expect(ids(panel.inventory)).toEqual(["keep"]);
+    expect(panel.destroying.has("junk")).toBe(false);
+    expect(api.getItemInstances).toHaveBeenCalledTimes(1);
+    expect(notice).not.toHaveBeenCalled();
+    expect(panel.status).toBeUndefined();
+  });
+
+  it("should leave the item in the bag, faint, while the delete is in flight, and take no other change meanwhile (R22, R29)", async () => {
+    const stage = hubGearOnStage([instance("junk", { location: "bag" }), instance("sword", { location: "bag" })]);
+    stage.gear.toggle();
+    await settle();
+    const answer = deferred<void>();
+    stage.api.destroyItemInstance.mockReturnValueOnce(answer.promise);
+    stage.panel.destroying.add("junk");
+
+    stage.gear.destroy(stage.panel.inventory[0]);
+    expect(equip(stage.panel, stage.panel.inventory[1], "weapon")).toBe(true);
+
+    expect(stage.panel.status).toBe(GEAR_BUSY);
+    expect(ids(stage.panel.inventory)).toEqual(["junk", "sword"]);
+    expect(stage.panel.destroying.has("junk")).toBe(true);
+    expect(stage.api.updateLoadout).not.toHaveBeenCalled();
+    answer.resolve();
+    await settle();
+    expect(ids(stage.panel.inventory)).toEqual(["sword"]);
+    expect(stage.panel.status).toBeUndefined();
+  });
+
+  it("should play no item_swap for a destroy (FS-AND39 R7 is for wear, take-off and move)", async () => {
+    const { gearChanged } = await destroyed([instance("junk", { location: "bag" })]);
+    await settle();
+    expect(gearChanged).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, unknown, string | undefined]>([
+    ["404 NOT_FOUND (gone from another tab)", new ApiError({ code: "NOT_FOUND", status: 404, detail: "gone", errors: [] }), undefined],
+    ["400 ITEM_NOT_AVAILABLE (listed from another tab)", new ApiError({ code: "ITEM_NOT_AVAILABLE", status: 400, detail: "listed", errors: [] }), LISTED_DESTROY_NOTICE],
+    ["400 ITEM_WORN", new ApiError({ code: "ITEM_WORN", status: 400, detail: "worn", errors: [] }), GEAR_CHANGE_FAILED],
+    ["a 500", new ApiError({ code: "INTERNAL", status: 500, detail: "boom", errors: [] }), GEAR_CHANGE_FAILED],
+    ["a network failure", new Error("offline"), GEAR_CHANGE_FAILED],
+  ])("should answer %s by its code: drawn as before, its words if any, and the gear reloaded (R30)", async (_what, err, words) => {
+    const stage = hubGearOnStage([instance("junk", { location: "bag" })]);
+    stage.api.destroyItemInstance.mockRejectedValueOnce(err);
+    stage.gear.toggle();
+    await settle();
+    stage.panel.destroying.add("junk");
+
+    stage.gear.destroy(stage.panel.inventory[0]);
+    await settle();
+
+    expect(stage.panel.destroying.has("junk")).toBe(false);
+    if (words === undefined) expect(stage.notice).not.toHaveBeenCalled();
+    else expect(stage.notice.mock.calls).toEqual([[words]]);
+    expect(stage.api.getItemInstances).toHaveBeenCalledTimes(2);
+    expect(ids(stage.panel.inventory)).toEqual(["junk"]);
+    expect(stage.panel.status).toBeUndefined();
+  });
+
+  it("should take a laid item out of the bag the forge draws, so the anvil empties, silently (Edge States, FS-3R0CV R19)", async () => {
+    const stage = hubGearOnStage([instance("blade", { location: "bag", item_type: "weapon" }), instance("b1", { location: "bag" })]);
+    stage.gear.openForge();
+    await settle();
+    expect(stage.panel.mayLay?.(stage.panel.inventory[0])).toBe(true);
+
+    stage.gear.destroy(stage.panel.inventory[0]);
+    await settle();
+
+    expect(stage.panel.updateInventory).toHaveBeenLastCalledWith([expect.objectContaining({ entity_id: "b1" })]);
+    expect(stage.gear.forgeOpen()).toBe(true);
+    expect(stage.notice).not.toHaveBeenCalled();
+  });
+
+  it("should send nothing while a status line shows, drawing the item as before at once", async () => {
+    const stage = hubGearOnStage([instance("junk", { location: "bag" })]);
+    stage.gear.toggle();
+    await settle();
+    stage.api.updateLoadout.mockReturnValueOnce(deferred<{ result: object }>().promise);
+    equip(stage.panel, stage.panel.inventory[0], "weapon");
+    stage.panel.destroying.add("other");
+
+    stage.gear.destroy({ entity_id: "other", name: "other" } as ItemState);
+
+    expect(stage.api.destroyItemInstance).not.toHaveBeenCalled();
+    expect(stage.panel.destroying.has("other")).toBe(false);
+  });
+
+  it("should hand the bag of every REST load to the port, so an open confirm hears an item gone (Edge States)", async () => {
+    const panel = fakePanel();
+    const api = fakeApi([instance("b1", { location: "bag" }), instance("s1", { location: "stash" })]);
+    const loaded = vi.fn();
+    const gear = new HubGear(panel, api, { notice: vi.fn(), loaded });
+
+    gear.openStash();
+    await settle();
+
+    expect(loaded).toHaveBeenCalledTimes(1);
+    expect(ids(loaded.mock.calls[0][0])).toEqual(["b1"]);
+  });
 });
 
 describe("HubGear purse line (FS-7TGZ3 §C R8–9)", () => {

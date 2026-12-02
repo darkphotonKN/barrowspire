@@ -1868,6 +1868,71 @@ describe("HubScene a conversation holds the player still (FS-TQZ5J § Change: A 
   });
 });
 
+// FS-DQ0VV R18, R19 (I-DQ0VV-4): the destroy confirm holds the player as a conversation does, through the
+// UI's state; nothing the town keeps open is closed
+describe("HubScene the destroy confirm holds the player still (FS-DQ0VV R18, R19)", () => {
+  /** The confirm opened or closed over the town, as the UI scene reports it. */
+  const confirmOver = (hub: object, open: boolean) =>
+    uiSceneOn(hub, "hub", { row: false }).bridge.reportUi({ destroyConfirm: open });
+
+  function striding() {
+    const env = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    env.hub.selfEntityID = "me";
+    env.hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
+    const frame = bareFrames(env.hub);
+    const moves = () => send.mock.calls.filter(([action]) => action === ActionType.Move).map(([, payload]) => payload);
+    env.keys.w.isDown = true;
+    frame();
+    expect(moves().at(-1)).toEqual({ vx: 0, vy: -1 });
+    return { ...env, send, frame, moves };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("should send one stop as it opens over a stride, nothing while it is up, and walk on with W held as it closes", () => {
+    const t = striding();
+    confirmOver(t.hub, true);
+    t.frame();
+    expect(t.moves()).toEqual([
+      { vx: 0, vy: -1 },
+      { vx: 0, vy: 0 },
+    ]);
+    // every movement key pressed, released and pressed again, a frame each
+    for (const k of [t.keys.w, t.keys.a, t.hub.wasd.down, t.keys.d, t.hub.cursors.up, t.hub.cursors.down, t.keys.left, t.keys.right]) {
+      k.isDown = true;
+      t.frame();
+      k.isDown = false;
+      t.frame();
+    }
+    expect(t.moves()).toHaveLength(2);
+
+    t.keys.w.isDown = true;
+    confirmOver(t.hub, false);
+    t.frame();
+    expect(t.moves().at(-1)).toEqual({ vx: 0, vy: -1 });
+  });
+
+  it("should talk to no one on E and let chat take no keys while it is up, and talk again once it closes", () => {
+    const t = striding();
+    const at = { x: 10, y: 0 };
+    t.hub.npcs = new Map([
+      ["q", { state: { entity_id: "q", name: "Quartermaster", function: "storekeeper", position: at }, pos: at, target: at }],
+    ]);
+    confirmOver(t.hub, true);
+    expect(chatMayOpen(t.hub)).toBe(false);
+    t.answer(t.keys.e);
+    expect(t.hub.dialogue).toBeUndefined();
+
+    confirmOver(t.hub, false);
+    expect(chatMayOpen(t.hub)).toBe(true);
+    t.answer(t.keys.e);
+    expect(t.hub.dialogue).toBeDefined();
+  });
+});
+
 // FS-R82NV § Change C2 and FS-3EBCA R6, R7: one Esc press, the Menu icon's, and the Character
 // icon's toggle under I's guards. I-3EBCA-1.
 describe("HubScene one Esc press and the corner row's presses (FS-R82NV § Change C2; FS-3EBCA R6, R7)", () => {

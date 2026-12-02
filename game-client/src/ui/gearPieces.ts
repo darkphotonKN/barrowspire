@@ -31,20 +31,27 @@ export function mountGearPieces(scene: Phaser.Scene, library: () => ArtLibrary, 
   overlay.onLink = wiring.link;
   // its tips keep clear of the chat's shown text field, a browser element above the canvas (FS-KBA4Q)
   overlay.tipsAvoid = wiring.tipsAvoid;
+  // a bag item dropped on the trash, past its source's pre-checks: the UI scene's destroy confirm asks (FS-DQ0VV R10)
+  overlay.onDestroyAsk = wiring.askDestroy;
   const purse = new PurseReader(apiClient, overlay);
   if (world === "hub") {
     const hub = new HubGear(
       overlay,
       gearAsCharacter(apiClient, () => useGameStore.getState().getActiveCharacter()?.id ?? null),
-      // a sent change sounds once (FS-AND39 R7); one `send` drops does not
-      { notice: wiring.notice, gearChanged: () => wiring.sounds.play("item_swap") },
+      // a sent change sounds once (FS-AND39 R7); one `send` drops does not, nor a destroy (FS-DQ0VV R25).
+      // A load's bag is the destroy confirm's to check its item against (FS-DQ0VV Edge States)
+      {
+        notice: wiring.notice,
+        gearChanged: () => wiring.sounds.play("item_swap"),
+        loaded: wiring.bagLoaded,
+      },
       purse,
     );
     // a Take that carried gold reads the purse again, open or closed (FS-7TGZ3 R9)
     const stop = useMailboxStore.subscribe((state, prev) => {
       if (state.goldTaken !== prev.goldTaken) hub.refreshPurse();
     });
-    return { gear: hubGearPiece(hub, stop) };
+    return { gear: hubGearPiece(hub, stop), overlay };
   }
   const hud = new EquipmentHud(
     overlay,
@@ -56,6 +63,8 @@ export function mountGearPieces(scene: Phaser.Scene, library: () => ArtLibrary, 
       // an antidote drunk from the bag, sent by the run, the one world that answers it (FS-9JV5K §F R24);
       // a field's bag wears it as any consumable
       ...(world === "run" ? { drink: wiring.drink } : {}),
+      // a bag item destroyed, sent by the run or the field: both answer it (FS-DQ0VV R31; the owner's override of R36)
+      destroy: wiring.destroy,
     },
     Date.now,
     purse,
@@ -75,5 +84,5 @@ export function mountGearPieces(scene: Phaser.Scene, library: () => ArtLibrary, 
     },
     new ContainerContents(LOOT_PENDING_MS),
   );
-  return { gear: equipmentPiece(hud), container };
+  return { gear: equipmentPiece(hud), container, overlay };
 }

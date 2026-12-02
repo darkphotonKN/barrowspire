@@ -628,3 +628,5 @@ S19. **The ability bar's potion square is unchanged (v1 pick):** its plain icon,
 - New potion art or a bake; mana potions; the ability bar square showing the next size.
 - The drink key, slot order, cooldown and refusals (unchanged).
 - Any `SPECIFICATION.md` or `CONTEXT.md` edit (the lines and the *Potion size* term stand).
+
+## Change: Destroy a bag item → FS-DQ0VV

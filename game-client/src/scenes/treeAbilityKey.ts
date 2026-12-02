@@ -5,7 +5,7 @@
  * Never bound in the UI scene: the cast is world play (ADR-0085 Decision 1).
  */
 
-import type { UiState } from "@/ui/uiBridge";
+import { screenOwned, type UiState } from "@/ui/uiBridge";
 import { RUN_ACTIONS } from "./runActions";
 
 /** The keyboard a world scene binds key 3 on: Phaser's, or a test's. */
@@ -15,11 +15,11 @@ export interface TreeKeyboard {
 
 /**
  * Whether the UI scene's reported state holds key 3 back from the world (R36): its menu open, which reads
- * 3 as its third row, chat typing, or a gear-overlay panel open (the inventory, the character panel, the
+ * 3 as its third row, the destroy confirm open (FS-DQ0VV R18), chat typing, or a gear-overlay panel open (the inventory, the character panel, the
  * passive tree).
  */
 export function treeKeyHeldBack(ui: UiState): boolean {
-  return ui.menuOpen || !!ui.typing || !!ui.inventory || !!ui.character || !!ui.tree;
+  return screenOwned(ui) || !!ui.typing || !!ui.inventory || !!ui.character || !!ui.tree;
 }
 
 /** What letting go of key 3 asks of the world: the Arrow Rain aim cast, or ended with nothing sent (R38). */

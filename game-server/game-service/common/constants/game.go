@@ -69,6 +69,11 @@ const (
 	ActionEquip     Action = "equip"
 	ActionUnequip   Action = "unequip"
 	ActionCastSkill Action = "cast_skill"
+	// ActionDestroyItem is a delver in a run or a field world destroying a bag
+	// item for good;
+	// payload { "item_entity_id" }, answered on this action with
+	// { success: true } or { success: false, reason }. FS-DQ0VV §E R32.
+	ActionDestroyItem Action = "destroy_item"
 	// ActionBuy is a delver in a run buying a ware from the wandering
 	// merchant; payload { "merchant_id", "ware" }, answered on this action with
 	// { success, ware } or { success: false, reason }. FS-9JV5K §B R5.

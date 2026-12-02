@@ -24,7 +24,7 @@
 import type { CharacterSource } from "./characterSheet";
 import type { PassiveTreeCommands } from "./passiveTreeCommands";
 import type { TreeSource } from "./passiveTreeModel";
-import type { GearMessage, UiBridge, World, WorldReport } from "./uiBridge";
+import { screenOwned, type GearMessage, type UiBridge, type World, type WorldReport } from "./uiBridge";
 
 /** The overlay as the UI scene keeps it. `PassiveTreeOverlay` is one. */
 export interface TreePiece {
@@ -114,7 +114,7 @@ export class UiTreeSlot {
   toggle(): void {
     const piece = this.piece;
     const report = this.bridge.world;
-    if (!piece || !report || this.bridge.ui.menuOpen || report.blockers().gear) return;
+    if (!piece || !report || screenOwned(this.bridge.ui) || report.blockers().gear) return;
     if (piece.isOpen()) piece.close();
     else {
       this.deps.gear?.close();
@@ -128,7 +128,7 @@ export class UiTreeSlot {
   /** P (R32): the toggle through the UI scene's act, refused as the gear's keys are after the run's end. */
   key(): void {
     const report = this.bridge.world;
-    if (!report || !this.piece || this.bridge.ui.menuOpen || report.facts().ended) return;
+    if (!report || !this.piece || screenOwned(this.bridge.ui) || report.facts().ended) return;
     this.bridge.act(() => this.toggle());
   }
 

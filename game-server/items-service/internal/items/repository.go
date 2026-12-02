@@ -1791,6 +1791,37 @@ func (r *repository) CountUnwornInBagTx(ctx context.Context, tx *sqlx.Tx, member
 	return count, nil
 }
 
+// DeleteBagItemTx hard-deletes itemID, only while owner owns it, character
+// holds it in the bag and it is AVAILABLE, and returns its template and rarity
+// code (FS-DQ0VV R26, R27). Zero rows is ErrNotFound: someone else's, gone, in
+// the stash, held by another character or no longer AVAILABLE all read the
+// same. The loadout slots' ON DELETE SET NULL is left to the schema.
+func (r *repository) DeleteBagItemTx(ctx context.Context, tx *sqlx.Tx, owner, character, itemID uuid.UUID) (DestroyedItem, error) {
+	query := `
+		WITH gone AS (
+			DELETE FROM item_instances
+			WHERE id = $1
+			AND owner_member_id = $2
+			AND character_id = $3
+			AND location = 'BAG'
+			AND status = 'AVAILABLE'
+			RETURNING template_id, rarity_id
+		)
+		SELECT gone.template_id, COALESCE(r.rarity_code, '') AS rarity
+		FROM gone
+		LEFT JOIN item_rarities AS r ON r.id = gone.rarity_id
+	`
+
+	var destroyed DestroyedItem
+	if err := tx.GetContext(ctx, &destroyed, query, itemID, owner, character); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return DestroyedItem{}, fmt.Errorf("delete bag item %s of %s: %w", itemID, owner, commonconstants.ErrNotFound)
+		}
+		return DestroyedItem{}, wrapDBErr("delete bag item", err)
+	}
+	return destroyed, nil
+}
+
 // CountListedTx counts seller's instances LISTED or PENDING_SETTLEMENT on tx,
 // a reservation still waiting for its listing among them: what the listed-item
 // cap counts (FS-XEDFF R5, R6).

@@ -380,3 +380,5 @@ Recorded from the code review. No requirement above changes.
   marks the delver's own bag cells and worn slots.
 
 ## Change: Per-character gear → FS-50MTX
+
+## Change: Destroy a bag item → FS-DQ0VV

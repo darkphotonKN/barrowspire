@@ -27,6 +27,8 @@ import { UiNoticeLayer, drawNotice } from "@/ui/uiSceneNotices";
 import { UiPartySlot, partyPanelWiring, partyPromptWiring, type PartyPieces } from "@/ui/uiSceneParty";
 import { UiScenePointer } from "@/ui/uiScenePointer";
 import { UiGearSlot, type GearKey } from "@/ui/uiSceneGear";
+import { UiDestroyConfirm } from "@/ui/uiSceneDestroy";
+import { showDestroyConfirm } from "@/ui/DestroyConfirm";
 import { UiTreeSlot } from "@/ui/uiSceneTree";
 import { mountPassiveTree } from "@/ui/PassiveTreeOverlay";
 import { UiBookSlot, type BookOthers } from "@/ui/uiSceneBook";
@@ -124,6 +126,8 @@ export class UIScene extends Phaser.Scene {
   private party?: UiPartySlot;
   /** The gear overlay and the container view (FS-TQZ5J § Change: Phase 3, R50). */
   private gear?: UiGearSlot;
+  /** The destroy confirm, asked from the gear overlay's trash; it owns the screen while open (FS-DQ0VV §C). */
+  private confirm?: UiDestroyConfirm;
   /** The passive tree, built for each world (FS-8RZ51 §G R32–R37). */
   private tree?: UiTreeSlot;
   /** The class book, built for the run (FS-X2CMM §G R36–R39). */
@@ -222,7 +226,8 @@ export class UIScene extends Phaser.Scene {
 
   /**
    * The keys this frame (R17, R18, R21, A2 R31), each read every frame so a press never waits to answer
-   * a later one: Esc's step; with a dialogue card shown E, Enter and 1–3 its; with the menu slot filled
+   * a later one: with the destroy confirm open Esc its Keep and every other key nothing (FS-DQ0VV R17);
+   * else Esc's step; with a dialogue card shown E, Enter and 1–3 its; with the menu slot filled
    * Enter, 1–3 and ←/→ its. Read once a frame in update,
    * never on a key event: Phaser hands a key event to the scenes' keyboards in the order they
    * started, which a world switch turns round (§ Spike findings (b)), while it steps the scenes'
@@ -242,6 +247,12 @@ export class UIScene extends Phaser.Scene {
     const e = town ? down(town.e) : false;
     const inventory = town ? [down(town.i), down(town.b)].includes(true) : false;
     const character = town ? down(town.c) : false;
+    // the destroy confirm first, before every window and the menu: Esc is its Keep, and no other key
+    // answers while it is open, each read above and dropped (FS-DQ0VV R17, R18)
+    if (this.confirm?.isOpen()) {
+      if (esc) this.confirm.escape();
+      return;
+    }
     const carded = this.dialogue?.isOpen() ?? false;
     handKeys({ esc, e, enter, numbered, nudge: left === right ? undefined : left ? -1 : 1 }, this.dialogue, this.menu);
     if (!town || this.bridge()?.world?.world !== "hub") return;
@@ -427,6 +438,8 @@ export class UIScene extends Phaser.Scene {
     // their coffer opens and gear moves sound on the UI scene's gameplay player, as the pieces live here
     // (FS-AND39 R5, R7; FS-TQZ5J § Change: Merge with main, 2026-11-14)
     const gameplay = new GameplaySounds(sceneUiSoundStage(this), browserSfxStore);
+    // the destroy confirm, drawn on this scene in the popup band, asked by the gear's trash (FS-DQ0VV §C)
+    const confirm = new UiDestroyConfirm(bridge, (spec) => showDestroyConfirm(this, spec));
     const gear = new UiGearSlot(
       bridge,
       (world, wiring) => mountGearPieces(this, () => this.residentArt(), world, wiring),
@@ -437,6 +450,7 @@ export class UIScene extends Phaser.Scene {
       (item) => this.chat?.link(item),
       // the overlay's tips keep clear of the chat's shown text field, a browser element above the canvas
       () => this.chat?.fieldRow() ?? null,
+      confirm,
     );
     // the passive tree for each world, fed the character the gear is, its opening closing the gear, its
     // points setting the corner icon's marker (FS-8RZ51 R32–R36, R41); it spends in town through its own
@@ -488,6 +502,7 @@ export class UIScene extends Phaser.Scene {
     this.dialogue = dialogue;
     this.party = party;
     this.gear = gear;
+    this.confirm = confirm;
     this.tree = tree;
     this.book = book;
     corner.show(bridge.world);
@@ -538,6 +553,7 @@ export class UIScene extends Phaser.Scene {
       dialogue.relayout();
       party.relayout();
       gear.relayout();
+      confirm.relayout();
       tree.relayout();
       book.relayout();
       record.relayout();
@@ -553,6 +569,7 @@ export class UIScene extends Phaser.Scene {
       corner.destroy();
       party.destroy();
       gear.destroy();
+      confirm.dismiss();
       tree.destroy();
       book.destroy();
       record.destroy();
@@ -560,6 +577,7 @@ export class UIScene extends Phaser.Scene {
       badge.destroy();
       this.badge = undefined;
       this.gear = undefined;
+      this.confirm = undefined;
       this.tree = undefined;
       this.book = undefined;
       this.controls = undefined;

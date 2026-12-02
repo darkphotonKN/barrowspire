@@ -24,4 +24,5 @@ type ItemClient interface {
 	ListItemInstances(ctx context.Context, req *pb.ListItemInstancesRequest) (*pb.ListItemInstancesResponse, error)
 	UpdateLoadout(ctx context.Context, req *pb.UpdateLoadoutRequest) (*pb.UpdateLoadoutResponse, error)
 	MoveItemInstance(ctx context.Context, req *pb.MoveItemInstanceRequest) (*pb.MoveItemInstanceResponse, error)
+	DestroyItemInstance(ctx context.Context, req *pb.DestroyItemInstanceRequest) (*pb.DestroyItemInstanceResponse, error)
 }

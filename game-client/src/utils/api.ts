@@ -337,6 +337,17 @@ class ApiClient {
     );
   }
 
+  // Destroy one of the character's unworn, available bag items for good (FS-DQ0VV R28, R29).
+  // The 204 has an empty body; nothing is returned. Refusals carry ITEM_WORN,
+  // ITEM_NOT_AVAILABLE or NOT_FOUND as their code.
+  async destroyItemInstance(characterId: string, id: string): Promise<void> {
+    await authed(() =>
+      client.DELETE("/api/items/instances/{id}", {
+        params: { path: { id }, query: { character_id: characterId } },
+      }),
+    );
+  }
+
   // The signed-in player's gold (FS-8EGFA req 26). 404 until the account exists, just after
   // signup (ADR-0014).
   async getWalletAccount() {

@@ -4,7 +4,7 @@
  */
 
 import * as Phaser from "phaser";
-import { ActionType, type SettlementPayload } from "@/assets/types/client";
+import { ActionType, type DestroyItemReply, type SettlementPayload } from "@/assets/types/client";
 import { socketManager } from "@/utils/class/SocketManager";
 import { drawPlayerLegs, drawMercenary, placeholderTexture } from "@/utils/characterTextures";
 import { createAtmosphere as buildAtmosphere } from "@/utils/atmosphere";
@@ -82,8 +82,10 @@ import {
   NO_FACTS,
   NO_UI,
   answering,
+  confirmOpened,
   gearOpened,
   reportWorld,
+  screenOwned,
   worldContainer,
   type WorldFacts,
   type WorldSide,
@@ -1378,6 +1380,7 @@ export class BarrowspireScene extends Phaser.Scene {
     socketManager.off("leave_run");
     socketManager.off("buy");
     socketManager.off("use_item");
+    socketManager.off(ActionType.DestroyItem);
     socketManager.off("currency_plunder");
     socketManager.offError("leave_run");
     socketManager.offError("forfeit_run");
@@ -2518,7 +2521,7 @@ export class BarrowspireScene extends Phaser.Scene {
     if (!this.player || !me || this.runEnded) return false;
     if (resolved(this.lastGameState?.current_player)) return false;
     // the pointer is the menu's while it is open (FS-9K8EZ req 5)
-    if (this.menuOpen) return false;
+    if (this.uiOwnsScreen) return false;
 
     // an archer's right button is the Shadow Shot hold, never a strike (FS-JTNPR req 8, 16)
     return this.combat.strike(me, entityId, them, this.ownClass(), this.input.activePointer?.button);
@@ -3790,14 +3793,16 @@ export class BarrowspireScene extends Phaser.Scene {
       // scene's, shut as it opens; it, and a gear panel opening, end a hold, and closing it does not
       // resume one (FS-JTNPR req 15; FS-TQZ5J § Change: Phase 3, R53)
       heardUi: (ui, was) => {
-        if ((ui.menuOpen && !was.menuOpen) || gearOpened(ui, was)) this.cancelAim();
+        // the destroy confirm opening lets go of a hold as the menu's does, and closes nothing (FS-DQ0VV R19)
+        if ((ui.menuOpen && !was.menuOpen) || gearOpened(ui, was) || confirmOpened(ui, was)) this.cancelAim();
         // an armed page lives while the book is open and nothing opens over it: the book closing (by
         // its ×, Esc, K, or stepping aside for another window) or the menu opening disarms (FS-X2CMM R41)
         if (!ui.book || (ui.menuOpen && !was.menuOpen) || gearOpened(ui, was)) this.combat.disarm();
         // the menu opens over no window: the wares panel shuts, silently (FS-3EBCA R17)
         if (ui.menuOpen && !was.menuOpen) this.closeWares();
-        // the reveal key lets go as the menu opens or chat takes the keyboard (FS-0CQS4 R37)
-        if ((ui.menuOpen && !was.menuOpen) || (ui.typing && !was.typing)) this.letGoReveal();
+        // the reveal key lets go as the menu or the destroy confirm opens or chat takes the keyboard (FS-0CQS4
+        // R37; FS-DQ0VV R19)
+        if ((ui.menuOpen && !was.menuOpen) || (ui.typing && !was.typing) || confirmOpened(ui, was)) this.letGoReveal();
       },
       answer: answering({
         // the gear overlay's wear and take off, sent as the run has always sent them (§ Change: Phase 3, R54)
@@ -3809,6 +3814,9 @@ export class BarrowspireScene extends Phaser.Scene {
         buy: (ware) => this.buyWare(ware),
         // the gear overlay's Drink on a bagged antidote or Restoring Draught (FS-9JV5K §F R24; §Change D6)
         drink: (item) => this.drink(item),
+        // the destroy confirm's Destroy on a bag item: one destroy_item, no gear sound; the gear holds it faint
+        // until a state without it or the reply below (FS-DQ0VV R25, R31)
+        destroy: (item) => socketManager.sendMessage(ActionType.DestroyItem, { item_entity_id: item }),
         // a dread lore line started on the UI scene: this camera trembles, as it did under the run's own
         // lines (FS-XWHZP R10; FS-TQZ5J § Change: Merge with main, 2026-11-14)
         tremor: (durationMs, intensity) => tremble(this.cameras.main, durationMs, intensity),
@@ -3859,9 +3867,12 @@ export class BarrowspireScene extends Phaser.Scene {
     };
   }
 
-  /** Whether the UI scene's menu slot is filled (FS-TQZ5J R10): the menu, OPTIONS or the Fall confirm, which own the keys and the pointer. */
-  private get menuOpen(): boolean {
-    return this.ui.ui.menuOpen;
+  /**
+   * Whether the UI scene owns the screen: its menu slot filled (FS-TQZ5J R10), the menu, OPTIONS or the
+   * Fall confirm, or the destroy confirm open (FS-DQ0VV R18), which own the keys and the pointer.
+   */
+  private get uiOwnsScreen(): boolean {
+    return screenOwned(this.ui.ui);
   }
 
   /**
@@ -3931,7 +3942,7 @@ export class BarrowspireScene extends Phaser.Scene {
     this.input.keyboard?.on("keydown-E", () => {
       // When the UI scene's inventory is open, E is its: it equips or unequips the hovered item
       // (FS-TQZ5J § Change: Phase 3, R56)
-      if (this.menuOpen || this.ui.ui.inventory) return;
+      if (this.uiOwnsScreen || this.ui.ui.inventory) return;
 
       // 檢查後端門
       const nearbyDoor = this.getNearbyDoor();
@@ -3991,14 +4002,14 @@ export class BarrowspireScene extends Phaser.Scene {
     // of it to hand back (`handBackKeyboard`). While chat has focus the field stops every key
     // before Phaser's window listener and the keyboard is off; the check stands in case either moves.
     this.input.keyboard?.on("keydown-M", (event?: KeyboardEvent) => {
-      if (this.menuOpen || event?.repeat || this.ui.ui.typing) return;
+      if (this.uiOwnsScreen || event?.repeat || this.ui.ui.typing) return;
       this.cycleMinimap();
     });
 
     // 1 drinks a health potion (FS-P9G8R R27, R28). An event, never a JustDown poll: the menu polls
     // the same key each frame for its rows, and a second poll would steal its press.
     this.input.keyboard?.on(`keydown-${RUN_ACTIONS.drinkPotion.key}`, (event?: KeyboardEvent) => {
-      if (this.menuOpen || event?.repeat) return;
+      if (this.uiOwnsScreen || event?.repeat) return;
       this.drinkPotion();
     });
 
@@ -4015,7 +4026,7 @@ export class BarrowspireScene extends Phaser.Scene {
 
     // Left Alt held outlines what can be used (FS-0CQS4 §F R31): events, never an added key; a press while
     // the menu holds the keys or chat types shows nothing. It changes nothing else about input (R36)
-    this.revealKey.bind(this.input.keyboard, () => !this.menuOpen && !this.ui.ui.typing);
+    this.revealKey.bind(this.input.keyboard, () => !this.uiOwnsScreen && !this.ui.ui.typing);
     this.game?.events.on(Phaser.Core.Events.BLUR, this.letGoReveal, this);
     this.game?.events.on(Phaser.Core.Events.HIDDEN, this.letGoReveal, this);
 
@@ -4033,7 +4044,7 @@ export class BarrowspireScene extends Phaser.Scene {
     // 技能攻擊控制 (Left-Click Primary Attack // Right-Click Class Ability, priced by the server)
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
       // the menu's hit areas take their own clicks; nothing else answers one (FS-9K8EZ req 5)
-      if (this.menuOpen) return;
+      if (this.uiOwnsScreen) return;
       // an archer drawing a Shadow Shot answers no other click (FS-JTNPR req 16)
       if (this.combat.aiming) return;
       // a press on the chat window, the corner row or a window is the UI scene's and never reaches the run
@@ -4088,7 +4099,7 @@ export class BarrowspireScene extends Phaser.Scene {
     // 放開移動鍵時停止
     this.input.keyboard?.on("keyup", (event: KeyboardEvent) => {
       // the stride was stopped as the menu opened, or a hold began; the keys are theirs until they end
-      if (this.menuOpen || this.combat.aiming) return;
+      if (this.uiOwnsScreen || this.combat.aiming) return;
       const movementKeys = [
         "KeyW",
         "KeyA",
@@ -4186,7 +4197,7 @@ export class BarrowspireScene extends Phaser.Scene {
    * in play, the run not over and the menu shut; otherwise nothing.
    */
   private pressPage(page: PageId): void {
-    if (this.menuOpen || this.runEnded || !this.player || !this.playerPos) return;
+    if (this.uiOwnsScreen || this.runEnded || !this.player || !this.playerPos) return;
     if (resolved(this.lastGameState?.current_player)) return;
     this.combat.pressPage(page, this.playerPos);
   }
@@ -4423,6 +4434,12 @@ export class BarrowspireScene extends Phaser.Scene {
     // a purchase answered (FS-9JV5K §F R23) and an antidote or draught drunk or refused (R24, D6)
     socketManager.on("buy", (reply: BuyReply) => this.waresAnswered(reply));
     socketManager.on("use_item", (reply: UseItemReply) => this.itemUsed(reply));
+    // a destroy answered (FS-DQ0VV R31): to the gear, for the item the reply names, which draws a refused
+    // item as before, with no notice; a reply naming no item answers none (amended 2026-12-02, review S1)
+    socketManager.on(ActionType.DestroyItem, (reply: DestroyItemReply | undefined) => {
+      const item = reply?.item_entity_id;
+      if (item) this.ui.gear({ kind: "destroyAnswered", item, success: reply.success === true });
+    });
 
     // a currency take, one to each sharer on the floor (FS-T60CR §F R27, R28): its notice in the
     // client's words, a gem's with its icon's glint and its own find; gold plays nothing new, and a
@@ -4940,7 +4957,7 @@ export class BarrowspireScene extends Phaser.Scene {
     dungeon.modeIcon = new MinimapModeIcon(iconStage, {
       press: () => this.cycleMinimap(),
       // the player typing in the UI scene's chat (FS-TQZ5J § Change: Batch 6, R127)
-      blocked: () => this.menuOpen || !!this.ui.ui.typing,
+      blocked: () => this.uiOwnsScreen || !!this.ui.ui.typing,
     });
     // the floor's name on it, the floor card's title (FS-56CKV §Change: Map name, E1)
     if (this.builtFloor !== undefined) {
@@ -6691,7 +6708,7 @@ export class BarrowspireScene extends Phaser.Scene {
    */
   private canSendMove(): boolean {
     return (
-      !this.menuOpen &&
+      !this.uiOwnsScreen &&
       !this.runEnded &&
       !resolved(this.lastGameState?.current_player) &&
       this.watchedPlayerId === undefined
@@ -6966,7 +6983,7 @@ export class BarrowspireScene extends Phaser.Scene {
    * while an archer draws a Shadow Shot (FS-JTNPR req 9).
    */
   private heldStride(): { vx: number; vy: number } {
-    if (this.menuOpen || this.combat.aiming) return { vx: 0, vy: 0 };
+    if (this.uiOwnsScreen || this.combat.aiming) return { vx: 0, vy: 0 };
     const down = (a: Phaser.Input.Keyboard.Key, b: Phaser.Input.Keyboard.Key) => a.isDown || b.isDown;
     const vx = down(this.cursors.left, this.wasd.left) ? -1 : down(this.cursors.right, this.wasd.right) ? 1 : 0;
     const vy = down(this.cursors.up, this.wasd.up) ? -1 : down(this.cursors.down, this.wasd.down) ? 1 : 0;
@@ -7013,7 +7030,7 @@ export class BarrowspireScene extends Phaser.Scene {
    */
   private sendMovementIntent(vx: number, vy: number): void {
     // an archer drawing a Shadow Shot stands still the same way (FS-JTNPR req 9)
-    if (this.menuOpen || this.combat.aiming || this.runEnded) {
+    if (this.uiOwnsScreen || this.combat.aiming || this.runEnded) {
       if (this.striding) socketManager.sendMessage(ActionType.Move, { vx: 0, vy: 0 });
       this.striding = false;
       return;

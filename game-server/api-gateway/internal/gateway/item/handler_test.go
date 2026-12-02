@@ -37,6 +37,7 @@ type stubItemClient struct {
 	gotInstances *pb.ListItemInstancesRequest
 	gotUpdate    *pb.UpdateLoadoutRequest
 	gotMove      *pb.MoveItemInstanceRequest
+	gotDestroy   *pb.DestroyItemInstanceRequest
 }
 
 func (s *stubItemClient) recordAuth(ctx context.Context) {
@@ -106,6 +107,15 @@ func (s *stubItemClient) MoveItemInstance(ctx context.Context, req *pb.MoveItemI
 	s.recordAuth(ctx)
 	s.gotMove = req
 	return s.moved, s.err
+}
+
+func (s *stubItemClient) DestroyItemInstance(ctx context.Context, req *pb.DestroyItemInstanceRequest) (*pb.DestroyItemInstanceResponse, error) {
+	s.recordAuth(ctx)
+	s.gotDestroy = req
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &pb.DestroyItemInstanceResponse{}, nil
 }
 
 // newRouter mounts the item gin routes that read no caller identity. The

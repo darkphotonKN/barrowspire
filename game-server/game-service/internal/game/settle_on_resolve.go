@@ -155,8 +155,9 @@ type settlementRecord struct {
 
 // settlementRecordOf reads a settled body's record: every item it wears or
 // carries, carried out if taken out and lost otherwise (an unsafe find on a
-// death), and the stored potions it drank, lost as used up. Callers hold the
-// world's lock.
+// death), and the stored potions it drank, lost as used up, and the
+// checked-out items it destroyed, lost as destroyed (FS-DQ0VV §E R35). Callers
+// hold the world's lock.
 func (s *Session) settlementRecordOf(body *ecs.Entity, all, takenOut map[uuid.UUID]*components.ItemComponent, settlement types.RawSettlement, now time.Time) settlementRecord {
 	record := settlementRecord{
 		outcome:          types.SettlementOutcomeDied,
@@ -189,9 +190,14 @@ func (s *Session) settlementRecordOf(body *ecs.Entity, all, takenOut map[uuid.UU
 		record.lost = append(record.lost, types.SettlementLostItem{ItemState: state, Reason: types.SettlementLostUnsafe})
 	}
 	if pc, ok := body.GetComponent(ecs.ComponentTypePotion); ok {
-		for _, drunk := range pc.(*components.PotionComponent).Consumed {
-			state := *serializer.ItemStateOf(drunk.Item.TemplateID, uuid.Nil, &drunk.Item)
-			record.lost = append(record.lost, types.SettlementLostItem{ItemState: state, Reason: types.SettlementLostConsumed})
+		for _, spent := range pc.(*components.PotionComponent).Consumed {
+			state := *serializer.ItemStateOf(spent.Item.TemplateID, uuid.Nil, &spent.Item)
+			reason := types.SettlementLostConsumed
+			if spent.Destroyed {
+				// FS-DQ0VV §E R35: "Used up" would be false for a sword
+				reason = types.SettlementLostDestroyed
+			}
+			record.lost = append(record.lost, types.SettlementLostItem{ItemState: state, Reason: reason})
 		}
 	}
 	return record

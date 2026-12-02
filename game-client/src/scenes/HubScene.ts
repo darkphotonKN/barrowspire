@@ -168,6 +168,7 @@ import {
   NO_UI,
   answering,
   reportWorld,
+  screenOwned,
   type DialogueSound,
   type DialogueSpeaker,
   type WorldBlockers,
@@ -1000,9 +1001,12 @@ export class HubScene extends Phaser.Scene {
     return { ...NO_FACTS, queued: this.queued, leaving: this.leavingHub };
   }
 
-  /** Whether the UI scene's menu slot is filled (FS-TQZ5J R10): the ESC menu, OPTIONS; every guard that read the town's own menu reads this. */
-  private get menuOpen(): boolean {
-    return this.ui.ui.menuOpen;
+  /**
+   * Whether the UI scene owns the screen: its menu slot filled (FS-TQZ5J R10), the ESC menu or OPTIONS, or
+   * the destroy confirm open (FS-DQ0VV R18). Every guard that read the town's own menu reads this.
+   */
+  private get uiOwnsScreen(): boolean {
+    return screenOwned(this.ui.ui);
   }
 
   /** The open card is the Spire door's panel, as the card itself says (its speaker). */
@@ -1505,9 +1509,9 @@ export class HubScene extends Phaser.Scene {
     // dialogue the moment either closes. Enter and 1–3 are the UI scene's menu's while it is open
     // (FS-TQZ5J R18): read and dropped here too, so a press made under the menu never answers a
     // dialogue opened later.
-    if (this.menuOpen || this.mailbox?.isOpen()) {
+    if (this.uiOwnsScreen || this.mailbox?.isOpen()) {
       Phaser.Input.Keyboard.JustDown(this.interactKey);
-      if (this.menuOpen) this.dropMenuKeys();
+      if (this.uiOwnsScreen) this.dropMenuKeys();
       return;
     }
 
@@ -2144,7 +2148,7 @@ export class HubScene extends Phaser.Scene {
     if (!this.cursors || !this.wasd) return;
 
     const talking = !!this.dialogue && !this.doorOpen;
-    const owned = this.menuOpen || !!this.mailbox?.isOpen() || talking || this.stashOpen || this.forgeOpen;
+    const owned = this.uiOwnsScreen || !!this.mailbox?.isOpen() || talking || this.stashOpen || this.forgeOpen;
     const held = (k: Phaser.Input.Keyboard.Key) => !owned && k.isDown;
     const left = held(this.cursors.left) || held(this.wasd.left);
     const right = held(this.cursors.right) || held(this.wasd.right);
@@ -2256,7 +2260,7 @@ export class HubScene extends Phaser.Scene {
   /** M's guards in the town (FS-P0HSP §F.33): chat typing, or the menu, a dialogue card or the letter panel owning the keys. */
   private minimapKeysOwned(): boolean {
     // the player typing in the UI scene's chat (FS-TQZ5J § Change: Batch 6, R127)
-    return !!this.ui.ui.typing || this.menuOpen || !!this.dialogue || !!this.mailbox?.isOpen();
+    return !!this.ui.ui.typing || this.uiOwnsScreen || !!this.dialogue || !!this.mailbox?.isOpen();
   }
 
   /**
@@ -2312,7 +2316,7 @@ export class HubScene extends Phaser.Scene {
     if (left?.destination === "spire" && this.doorOpen) this.closeDialogue();
     if (fieldOf(left)) this.dropFieldSign();
 
-    if (entered?.destination === "spire" && !this.menuOpen && !this.dialogue) this.greetAtDoor();
+    if (entered?.destination === "spire" && !this.uiOwnsScreen && !this.dialogue) this.greetAtDoor();
     const field = fieldOf(entered);
     if (entered && field) {
       // the dev test room's gate has its own label, and signpostOf would pick the Forest's post
@@ -2350,7 +2354,7 @@ export class HubScene extends Phaser.Scene {
    * that step is spent.
    */
   private startDevRun(action: DevRunAction): void {
-    if (this.menuOpen || this.dialogue || this.devRunsPending.has(action)) return;
+    if (this.uiOwnsScreen || this.dialogue || this.devRunsPending.has(action)) return;
     this.devRunsPending.add(action);
     socketManager.sendMessage(action, {});
   }
@@ -2393,7 +2397,7 @@ export class HubScene extends Phaser.Scene {
    */
   private enterField(destination: FieldDestination): void {
     const field = FIELD_IDS[destination];
-    if (!field || this.menuOpen || this.dialogue || this.enteringField) return;
+    if (!field || this.uiOwnsScreen || this.dialogue || this.enteringField) return;
     this.enteringField = true;
     socketManager.sendMessage(ActionType.EnterField, { field });
   }
@@ -2501,7 +2505,7 @@ export class HubScene extends Phaser.Scene {
    * which reads it in the town's report (FS-TQZ5J § Change: Phase 2: the party, R38).
    */
   private coversPopups(): boolean {
-    return this.menuOpen || this.gearOpen || !!this.mailbox?.isOpen();
+    return this.uiOwnsScreen || this.gearOpen || !!this.mailbox?.isOpen();
   }
 
   /** The queue is behind the player: no entry, nothing pending, no way out to offer. */

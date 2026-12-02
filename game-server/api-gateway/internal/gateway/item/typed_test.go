@@ -156,6 +156,7 @@ func TestItemOperations_ForwardTheCallersToken(t *testing.T) {
 		{http.MethodGet, "/api/items/instances", ``},
 		{http.MethodPut, "/api/characters/" + uuid.NewString() + "/loadout", `{"slot":"weapon"}`},
 		{http.MethodPut, "/api/items/instances/" + uuid.NewString() + "/location", `{"location":"stash","character_id":"` + uuid.NewString() + `"}`},
+		{http.MethodDelete, "/api/items/instances/" + uuid.NewString() + "?character_id=" + uuid.NewString(), ``},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
@@ -249,6 +250,72 @@ func TestMoveItemInstance_DocumentsItsErrors(t *testing.T) {
 	}
 	for _, want := range []string{"400", "401", "404", "422", "500", "503"} {
 		assert.Contains(t, path.Put.Responses, want, "move-item-instance documents %s", want)
+	}
+}
+
+// FS-DQ0VV R28 and §API surface (destroy-item-instance): the id and the
+// character reach items-service, never a member id, and a destroy answers 204
+// with no body.
+func TestDestroyItemInstance_DestroysWithNoBody(t *testing.T) {
+	id, character := uuid.NewString(), uuid.NewString()
+	client := &stubItemClient{}
+
+	w := testsupport.DoWithHeaders(newTypedRouter(client), http.MethodDelete,
+		"/api/items/instances/"+id+"?character_id="+character, "", nil)
+
+	assert.Equal(t, http.StatusNoContent, w.Code)
+	assert.Empty(t, w.Body.String())
+	assert.Equal(t, &pb.DestroyItemInstanceRequest{ItemInstanceId: id, CharacterId: character}, client.gotDestroy)
+}
+
+// FS-DQ0VV R28 and §API surface: items-service decides every refusal and the
+// seam carries its code; the boundary rejects shape with 422 before any call.
+// Each answer is problem+json.
+func TestDestroyItemInstance_Errors(t *testing.T) {
+	id, character := uuid.NewString(), uuid.NewString()
+	tests := []struct {
+		name       string
+		path       string
+		err        error
+		wantStatus int
+		wantCode   errcode.Code
+		wantCall   bool
+	}{
+		{"not the caller's, gone or a stash item", id + "?character_id=" + character, status.Error(codes.NotFound, "item instance not found"), http.StatusNotFound, errcode.NotFound, true},
+		{"a character not the caller's", id + "?character_id=" + character, status.Error(codes.NotFound, "character not found"), http.StatusNotFound, errcode.NotFound, true},
+		{"worn", id + "?character_id=" + character, errcode.Refuse(errcode.ItemWorn), http.StatusBadRequest, errcode.ItemWorn, true},
+		{"listed", id + "?character_id=" + character, errcode.Refuse(errcode.ItemNotAvailable), http.StatusBadRequest, errcode.ItemNotAvailable, true},
+		{"items-service down", id + "?character_id=" + character, status.Error(codes.Unavailable, "dial tcp"), http.StatusServiceUnavailable, errcode.ServiceUnavailable, true},
+		{"items-service fails", id + "?character_id=" + character, status.Error(codes.Internal, "boom"), http.StatusInternalServerError, errcode.Internal, true},
+		{"malformed id", "not-a-uuid?character_id=" + character, nil, http.StatusUnprocessableEntity, errcode.ValidationFailed, false},
+		{"missing character", id, nil, http.StatusUnprocessableEntity, errcode.ValidationFailed, false},
+		{"malformed character", id + "?character_id=nope", nil, http.StatusUnprocessableEntity, errcode.ValidationFailed, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &stubItemClient{err: tt.err}
+
+			w := testsupport.DoWithHeaders(newTypedRouter(client), http.MethodDelete, "/api/items/instances/"+tt.path, "", nil)
+
+			testsupport.AssertProblem(t, w, tt.wantStatus, string(tt.wantCode))
+			assert.Equal(t, tt.wantCall, client.gotDestroy != nil, "items-service called")
+		})
+	}
+}
+
+// FS-DQ0VV §API surface (destroy-item-instance): the documented error set is
+// the one the operation produces, and the success is a 204.
+func TestDestroyItemInstance_DocumentsItsErrors(t *testing.T) {
+	api := contract.New(gin.New())
+	item.RegisterOperations(api, item.NewHandler(&stubItemClient{}),
+		contract.Protected(func(*gin.Context) {}), contract.SeamError, contract.Secured)
+
+	path := api.OpenAPI().Paths["/api/items/instances/{id}"]
+	if !assert.NotNil(t, path) || !assert.NotNil(t, path.Delete) {
+		return
+	}
+	for _, want := range []string{"204", "400", "401", "404", "422", "500", "503"} {
+		assert.Contains(t, path.Delete.Responses, want, "destroy-item-instance documents %s", want)
 	}
 }
 

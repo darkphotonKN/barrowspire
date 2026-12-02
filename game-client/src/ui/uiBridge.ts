@@ -199,6 +199,11 @@ export type UiRequest =
   /** The gear overlay's Drink on a bag item, by its entity id: the run sends the `use_item` (FS-9JV5K §F R24). */
   | { readonly kind: "drink"; readonly item: string }
   /**
+   * The destroy confirm's Destroy on a bag item, by its entity id: the run or a field sends the
+   * `destroy_item`, and hands its reply back as `gear: destroyAnswered` (FS-DQ0VV R31).
+   */
+  | { readonly kind: "destroy"; readonly item: string }
+  /**
    * A dread lore line started on the UI scene: the world's camera trembles, as it did when the run drew
    * the line (FS-XWHZP R10; FS-TQZ5J § Change: Merge with main, 2026-11-14).
    */
@@ -264,6 +269,7 @@ export type WorldAnswers = {
   readonly burn?: (altar: string) => void;
   readonly buy?: (ware: string) => void;
   readonly drink?: (item: string) => void;
+  readonly destroy?: (item: string) => void;
   readonly tremor?: (durationMs: number, intensity: number) => void;
   readonly page?: (page: PageId) => void;
   readonly disarm?: () => void;
@@ -292,6 +298,8 @@ export function answering(answers: WorldAnswers): (request: UiRequest) => void {
         return answers.buy?.(request.ware);
       case "drink":
         return answers.drink?.(request.item);
+      case "destroy":
+        return answers.destroy?.(request.item);
       case "tremor":
         return answers.tremor?.(request.durationMs, request.intensity);
       case "page":
@@ -328,6 +336,27 @@ export interface UiState {
    * every world guard that read the window reads this.
    */
   readonly typing?: boolean;
+  /**
+   * The destroy confirm is open (FS-DQ0VV R18): it owns the screen, and every world guard that reads the
+   * menu slot for its input reads this too ({@link screenOwned}).
+   */
+  readonly destroyConfirm?: boolean;
+}
+
+/**
+ * Whether the UI scene owns the screen's input now (FS-DQ0VV R18): its menu slot filled, or the destroy
+ * confirm open. Nothing that is open is closed by the confirm; the worlds' keys, presses and holds wait.
+ */
+export function screenOwned(ui: UiState): boolean {
+  return ui.menuOpen || !!ui.destroyConfirm;
+}
+
+/**
+ * Whether the destroy confirm opened between two of the UI's states (FS-DQ0VV R19): an aim or a reveal
+ * hold in progress is let go, as the menu's opening lets it go.
+ */
+export function confirmOpened(ui: UiState, was: UiState): boolean {
+  return !!ui.destroyConfirm && !was.destroyConfirm;
 }
 
 /**
@@ -342,7 +371,9 @@ export type GearMessage =
   | { readonly kind: "taken"; readonly item: ItemState }
   | { readonly kind: "openStash" }
   | { readonly kind: "openForge" }
-  | { readonly kind: "close" };
+  | { readonly kind: "close" }
+  /** The world's `destroy_item` reply for the bag item it names (FS-DQ0VV R31, amended 2026-12-02, review S1). */
+  | { readonly kind: "destroyAnswered"; readonly item: string; readonly success: boolean };
 
 /**
  * World → UI: the container view's data (R52): a container opened (its entity and its kind, the view's
@@ -362,7 +393,18 @@ export interface ShownRecord {
 
 /** The parts of the UI's state, as a key: two states with the same key are the same state. */
 const uiKey = (ui: UiState) =>
-  [ui.menuOpen, !!ui.inventory, !!ui.character, !!ui.stash, !!ui.forge, ui.container ?? "", !!ui.typing, !!ui.tree, !!ui.book].join("|");
+  [
+    ui.menuOpen,
+    !!ui.inventory,
+    !!ui.character,
+    !!ui.stash,
+    !!ui.forge,
+    ui.container ?? "",
+    !!ui.typing,
+    !!ui.tree,
+    !!ui.book,
+    !!ui.destroyConfirm,
+  ].join("|");
 
 /**
  * What the UI scene draws for the worlds, told as the world says it (A2 R29, R33): its dialogue, or

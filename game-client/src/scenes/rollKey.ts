@@ -12,7 +12,7 @@ import type { RollPayload } from "@/assets/types/client";
 import { facingVector, type Facing8 } from "@/render/iso/facing";
 import type { PlayerState } from "@/types/gameState";
 import { resolved } from "@/ui/party";
-import type { UiState } from "@/ui/uiBridge";
+import { screenOwned, type UiState } from "@/ui/uiBridge";
 import { RUN_ACTIONS } from "./runActions";
 
 /** The keyboard the run binds Space on: Phaser's, or a test's. */
@@ -42,12 +42,12 @@ export function rollDirection(held: { vx: number; vy: number }, facing: Facing8)
 
 /**
  * Whether a press of Space rolls (R13, R14): a delver in play, not watching a teammate, with the menu
- * shut and chat not typing, no `roll_cooldown` running on the wire, and no roll under way, the
- * server's (`roll`) or the client's predicted one.
+ * shut, no destroy confirm open (FS-DQ0VV R18) and chat not typing, no `roll_cooldown` running on the
+ * wire, and no roll under way, the server's (`roll`) or the client's predicted one.
  */
 export function rollAllowed(me: PlayerState | null | undefined, gate: RollGate): boolean {
   if (!me || resolved(me) || gate.spectating || gate.predicting) return false;
-  if (gate.ui.menuOpen || gate.ui.typing) return false;
+  if (screenOwned(gate.ui) || gate.ui.typing) return false;
   if ((me.roll_cooldown?.remaining ?? 0) > 0) return false;
   return me.roll === undefined;
 }

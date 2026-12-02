@@ -14,13 +14,16 @@ import type { ArtLibrary } from "@/render/art/library";
 import { palette, toCss } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
 import {
+  DRAG_THRESHOLD,
   DRINK_HINT,
   GEAR_HINT,
   GEAR_OVERLAY_DEPTH,
   GearOverlay,
   STASH_HINT,
+  TRASH_LABEL,
   UNAVAILABLE_ALPHA,
 } from "./GearOverlay";
+import { BRONZE } from "./knockout";
 import { BAG_CAPACITY } from "./bag";
 import { STASH_CAPACITY } from "./stash";
 import { ANVIL_EMPTY_LINE, ENCHANT_LABEL, FORGE_COLD_LINE, FORGE_HINT, FORGE_TITLE } from "./forge";
@@ -128,7 +131,7 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
   /** Every line colour drawn (borders, edges). */
   const strokes = new Set<number>();
   /** Every icon sprite drawn, with the alpha it was given (1 unless dimmed). */
-  const sprites: { x: number; y: number; alpha: number; seq: number; destroyed?: boolean }[] = [];
+  const sprites: { x: number; y: number; alpha: number; seq: number; destroyed?: boolean; depth?: number }[] = [];
   /**
    * Every filled triangle, in the fill colour it was drawn in, and the creation order (`seq`) of
    * its graphics, which is its place in the draw order beside the sprites.
@@ -147,6 +150,8 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
   });
   const scale = new EventEmitter();
   const events = new EventEmitter();
+  /** The game's own events: its window losing focus (`blur`). */
+  const gameEvents = new EventEmitter();
   const camera = { width, height };
 
   const chain = (
@@ -259,6 +264,8 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
         sprites.push(s);
         const self: Record<string, unknown> = chain({
           setAlpha: (a: number) => ((s.alpha = a), self),
+          setPosition: (x: number, y: number) => ((s.x = x), (s.y = y), self),
+          setDepth: (d: number) => ((s.depth = d), self),
           destroy: () => void (s.destroyed = true),
         });
         return self;
@@ -268,6 +275,7 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
     input,
     scale,
     events,
+    game: { events: gameEvents },
     time: { delayedCall: () => undefined },
   } as unknown as Phaser.Scene;
   const art = {
@@ -303,6 +311,10 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
   /** A press with modifier keys held, as the press's own DOM event carries them (FS-KBA4Q R1). */
   const pressWith = (keys: PressKeys, x: number, y: number, button = 0, over: unknown[] = under(x, y)) =>
     input.emit("pointerdown", pointer(x, y, button, keys), over);
+  /** The left button let go at (x, y) over the canvas, or off it; another `button` given, that one. */
+  const release = (x: number, y: number, over: unknown[] = under(x, y), button = 0) =>
+    input.emit("pointerup", pointer(x, y, button), over);
+  const releaseOutside = (x: number, y: number) => input.emit("pointerupoutside", pointer(x, y, 0));
   const wheel = (x: number, y: number, dy: number, over: unknown[] = under(x, y)) =>
     input.emit("wheel", pointer(x, y), over, 0, dy);
   /** One game step: the scene's update, after the keyboard has handed its keys their events. */
@@ -330,6 +342,9 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
     move,
     press,
     pressWith,
+    release,
+    releaseOutside,
+    gameEvents,
     wheel,
     frame,
     shift,
@@ -2605,5 +2620,337 @@ describe("GearOverlay tips keeping clear of the chat's shown text field", () => 
     expect(row[0].y).toBe(row[1].y);
     // raised whole, above the place
     expect(row[0].y).toBeLessThan(unmoved[0].y);
+  });
+});
+
+describe("GearOverlay trash and drag (FS-DQ0VV §A R1–R6, §B R7–R15)", () => {
+  const ring = item("ring", { ring_tier: 1, status: "AVAILABLE" } as Partial<ItemState>);
+  const listed = item("listed", { weapon_type: "sword", status: "LISTED" });
+
+  /** The overlay in `world`, opened as `mode` opens it, a bag of `bag`, the destroy hooks recorded. */
+  function onStage(world: WorldType | undefined = "hub", bag: ItemState[] = [sword, axe], mode: "plain" | "stash" | "forge" = "plain") {
+    const s = recordingScene();
+    const overlay = new GearOverlay(s.scene, s.art, world);
+    const onDestroyAsk = vi.fn();
+    const onEquip = vi.fn();
+    const onLink = vi.fn();
+    Object.assign(overlay, { onDestroyAsk, onEquip, onLink });
+    overlay.updateEquipment(worn({ head: helm }));
+    if (mode === "stash") overlay.openStash();
+    else if (mode === "forge") overlay.openForge();
+    else overlay.show();
+    overlay.updateInventory(bag);
+    if (mode === "stash") overlay.updateStash([ring]);
+    const right = overlayLayout(1080, 720).right;
+    const g = () => gearPanelLayout(right, bag.length);
+    const centre = (r: { x: number; y: number; w: number; h: number }) => [r.x + r.w / 2, r.y + r.h / 2] as const;
+    const cell = (index: number) => centre(g().cells[index].rect);
+    const trash = () => centre(g().trash);
+    const live = () => s.sprites.filter((x) => !x.destroyed);
+    /** The ghost: the one live icon at the drag's alpha. */
+    const ghost = () => live().filter((x) => x.alpha === 0.6);
+    /** A left press on `from`, then a move to `to` with the button down. */
+    const drag = (from: readonly [number, number], to: readonly [number, number]) => {
+      s.press(...from, 0);
+      s.move(...to);
+    };
+    return { ...s, overlay, onDestroyAsk, onEquip, onLink, g, cell, trash, live, ghost, drag, right };
+  }
+  const past = (at: readonly [number, number], d = DRAG_THRESHOLD + 1) => [at[0] + d, at[1]] as const;
+
+  it.each([
+    ["the hub", "hub", "plain"],
+    ["a field", "field", "plain"],
+    ["stash mode", "hub", "stash"],
+    ["forge mode", "hub", "forge"],
+    ["a run", "run", "plain"],
+  ] as const)("should draw the trash in %s, in bronze, its label on a rest (R1, R3, R5)", (_name, world, mode) => {
+    const s = onStage(world, [sword], mode);
+    expect(s.strokes).toContain(BRONZE.idle.tint);
+    s.move(...s.trash());
+    expect(s.shown()).toContain(TRASH_LABEL);
+    s.move(...s.cell(0));
+    expect(s.shown()).not.toContain(TRASH_LABEL);
+  });
+
+  it("should draw the trash in a field world too, and drag to it there (the owner, 2026-12-02, in place of R6)", () => {
+    const s = onStage("field");
+    expect(s.strokes).toContain(BRONZE.idle.tint);
+    s.move(...s.trash());
+    expect(s.shown()).toContain(TRASH_LABEL);
+    s.drag(s.cell(0), s.trash());
+    expect(s.ghost()).toHaveLength(1);
+    s.release(...s.trash());
+    expect(s.onDestroyAsk).toHaveBeenCalledWith(sword);
+  });
+
+  it("should drag a ghost of a bag item once a left press moves past 6 px, its cell faint, tips and ring hidden (R7, R9)", () => {
+    const s = onStage();
+    s.move(...s.cell(1));
+    expect(s.tipPlaces()).toHaveLength(1);
+    s.drag(s.cell(1), past(s.cell(1)));
+    expect(s.ghost()).toHaveLength(1);
+    expect(s.ghost()[0]).toMatchObject({ x: past(s.cell(1))[0], y: past(s.cell(1))[1] });
+    expect(s.ghost()[0].depth).toBeGreaterThan(GEAR_OVERLAY_DEPTH + 2);
+    const [cx, cy] = s.cell(1);
+    expect(s.live().find((x) => x.x === cx && x.y === cy)?.alpha).toBe(UNAVAILABLE_ALPHA);
+    expect(s.tipPlaces()).toHaveLength(0);
+    // the ghost follows the pointer
+    s.move(500, 300);
+    expect(s.ghost()[0]).toMatchObject({ x: 500, y: 300 });
+    expect(s.tipPlaces()).toHaveLength(0);
+  });
+
+  // review nit: only the left button's release ends a drag; a right or middle one while it is on does nothing
+  it.each([
+    ["right", 2],
+    ["middle", 1],
+  ])("should keep a drag on through a %s button's release, the left one still ending it (R10, R15)", (_name, button) => {
+    const s = onStage();
+    s.drag(s.cell(0), s.trash());
+    s.release(...s.trash(), undefined, button);
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.ghost()).toHaveLength(1);
+    s.release(...s.trash());
+    expect(s.onDestroyAsk).toHaveBeenCalledWith(sword);
+    expect(s.ghost()).toHaveLength(0);
+  });
+
+  it("should take a press that moves 6 px or less for a plain left click, which does nothing (R7)", () => {
+    const s = onStage();
+    s.drag(s.cell(0), past(s.cell(0), DRAG_THRESHOLD));
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...past(s.cell(0), DRAG_THRESHOLD));
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+    // a move after the release drags nothing
+    s.move(...s.trash());
+    expect(s.ghost()).toHaveLength(0);
+  });
+
+  it("should drag nothing from a worn slot, a stash cell, the anvil or an empty cell (R8)", () => {
+    const plain = onStage("hub", [sword]);
+    const slot = gearPanelLayout(plain.right, 1).slots.head;
+    plain.drag([slot.x + 5, slot.y + 5], plain.trash());
+    plain.release(...plain.trash());
+    plain.drag(plain.cell(3), plain.trash());
+    plain.release(...plain.trash());
+    expect(plain.ghost()).toHaveLength(0);
+    expect(plain.onDestroyAsk).not.toHaveBeenCalled();
+
+    const stash = onStage("hub", [sword], "stash");
+    const stashed = stashPanelLayout(overlayLayout(1080, 720).left, 1).cells[0].rect;
+    stash.drag([stashed.x + 5, stashed.y + 5], stash.trash());
+    stash.release(...stash.trash());
+    expect(stash.onDestroyAsk).not.toHaveBeenCalled();
+
+    const forge = onStage("hub", [sword], "forge");
+    forge.press(...forge.cell(0), 2);
+    const anvil = forgePanelLayout(overlayLayout(1080, 720).left).anvil;
+    forge.drag([anvil.x + 5, anvil.y + 5], forge.trash());
+    forge.release(...forge.trash());
+    expect(forge.onDestroyAsk).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Ctrl+Alt", CTRL_ALT],
+    ["Meta+Alt", META_ALT],
+  ])("should link on a %s press and never drag, even as the pointer then moves (R14)", (_name, keys) => {
+    const s = onStage();
+    s.pressWith(keys, ...s.cell(0));
+    s.move(...s.trash());
+    s.release(...s.trash());
+    expect(s.onLink).toHaveBeenCalledTimes(1);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+  });
+
+  it("should light the trash while the dragged item is over it, and rest it off it (R4)", () => {
+    const s = onStage();
+    s.drag(s.cell(0), past(s.cell(0)));
+    s.strokes.clear();
+    s.move(...s.trash());
+    expect(s.strokes).toContain(palette.interactable);
+    expect(s.strokes).toContain(BRONZE.hover.tint);
+    expect(s.shown()).not.toContain(TRASH_LABEL);
+    s.strokes.clear();
+    s.move(...s.cell(4));
+    expect(s.strokes).not.toContain(palette.interactable);
+    expect(s.strokes).toContain(BRONZE.idle.tint);
+  });
+
+  it("should hand a free item dropped on the trash to the hook once, the drag over (R10)", () => {
+    const s = onStage();
+    s.drag(s.cell(1), s.trash());
+    s.release(...s.trash());
+    expect(s.onDestroyAsk).toHaveBeenCalledTimes(1);
+    expect(s.onDestroyAsk).toHaveBeenCalledWith(axe);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should ask mayDestroy first, a refusal opening nothing (R11)", () => {
+    const s = onStage("hub", [listed]);
+    const mayDestroy = vi.fn(() => false);
+    s.overlay.mayDestroy = mayDestroy;
+    s.drag(s.cell(0), s.trash());
+    s.release(...s.trash());
+    expect(mayDestroy).toHaveBeenCalledWith(listed);
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["on another cell", (s: ReturnType<typeof onStage>) => s.cell(5)],
+    ["on a worn slot", (s: ReturnType<typeof onStage>) => {
+      const r = s.g().slots.head;
+      return [r.x + 5, r.y + 5] as const;
+    }],
+    ["over the world", () => [540, 360] as const],
+  ])("should do nothing on a release %s: the ghost goes, the cell is drawn as before (R10, R15, R38)", (_name, where) => {
+    const s = onStage();
+    s.drag(s.cell(0), past(s.cell(0)));
+    const at = where(s);
+    s.move(...at);
+    s.release(...at, []);
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.ghost()).toHaveLength(0);
+    const [cx, cy] = s.cell(0);
+    expect(s.live().find((x) => x.x === cx && x.y === cy)?.alpha).toBe(1);
+  });
+
+  it("should end on a release off the canvas, doing nothing", () => {
+    const s = onStage();
+    s.drag(s.cell(0), s.trash());
+    s.releaseOutside(...s.trash());
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the inventory closes", (s: ReturnType<typeof onStage>) => s.overlay.hide()],
+    ["the view relays out", (s: ReturnType<typeof onStage>) => s.scale.emit("resize")],
+    ["the item leaves the bag", (s: ReturnType<typeof onStage>) => s.overlay.updateInventory([sword])],
+    ["the window loses focus", (s: ReturnType<typeof onStage>) => s.gameEvents.emit("blur")],
+    ["a screen-owning piece opens", (s: ReturnType<typeof onStage>) => s.overlay.cancelDrag()],
+  ])("should end the drag silently when %s (R13)", (_name, end) => {
+    const s = onStage();
+    s.drag(s.cell(1), s.trash());
+    end(s);
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...s.trash());
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+  });
+
+  it("should keep the drag when a state still holds the dragged item", () => {
+    const s = onStage();
+    s.drag(s.cell(1), s.trash());
+    s.overlay.updateInventory([sword, axe]);
+    s.release(...s.trash());
+    expect(s.onDestroyAsk).toHaveBeenCalledWith(axe);
+  });
+
+  it("should start no drag under a status line (R12)", () => {
+    const s = onStage();
+    s.overlay.setStatus("Loading…");
+    s.drag(s.cell(0), s.trash());
+    s.release(...s.trash());
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+  });
+
+  it("should draw an item pending its destroy faint and inert: no drag, no wear, until cleared (R12, R22)", () => {
+    const s = onStage();
+    s.overlay.markDestroying(sword.entity_id);
+    const [cx, cy] = s.cell(0);
+    expect(s.live().find((x) => x.x === cx && x.y === cy)?.alpha).toBe(UNAVAILABLE_ALPHA);
+    s.drag(s.cell(0), s.trash());
+    s.release(...s.trash());
+    expect(s.ghost()).toHaveLength(0);
+    s.press(...s.cell(0), 2);
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+
+    s.overlay.clearDestroying(sword.entity_id);
+    expect(s.live().find((x) => x.x === cx && x.y === cy)?.alpha).toBe(1);
+    s.press(...s.cell(0), 2);
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+  });
+
+  it("should clear every pending mark at once when no id is named", () => {
+    const s = onStage();
+    s.overlay.markDestroying(sword.entity_id);
+    s.overlay.markDestroying(axe.entity_id);
+    s.overlay.clearDestroying();
+    expect(s.live().filter((x) => x.alpha === UNAVAILABLE_ALPHA)).toHaveLength(0);
+  });
+
+  it("should keep right-click wearing and a plain left click doing nothing (R14)", () => {
+    const s = onStage();
+    s.press(...s.cell(0), 0);
+    s.release(...s.cell(0));
+    expect(s.onEquip).not.toHaveBeenCalled();
+    s.move(...s.cell(0));
+    s.press(...s.cell(0), 2);
+    expect(s.onEquip).toHaveBeenCalledWith(sword, "weapon");
+  });
+
+  it("should take no press on the trash: a right-press, E or a link press there does nothing (R5)", () => {
+    const s = onStage();
+    s.move(...s.trash());
+    s.press(...s.trash(), 2);
+    s.overlay.handleEquipKey();
+    s.pressWith(CTRL_ALT, ...s.trash());
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.onLink).not.toHaveBeenCalled();
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+  });
+
+  // FS-DQ0VV R20 (I-DQ0VV-4): the bag stays drawn under the destroy confirm, answering nothing
+  it("should stay drawn but inert while the destroy confirm stands over it, answering again once it closes", () => {
+    const s = onStage();
+    s.move(...s.cell(0));
+    expect(s.tipPlaces()).toHaveLength(1);
+    s.overlay.setInert(true);
+    expect(s.tipPlaces()).toHaveLength(0);
+    s.move(...s.cell(1));
+    expect(s.tipPlaces()).toHaveLength(0);
+    s.press(...s.cell(1), 2);
+    s.overlay.handleEquipKey();
+    s.pressWith(CTRL_ALT, ...s.cell(1));
+    s.drag(s.cell(1), s.trash());
+    s.release(...s.trash());
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.onLink).not.toHaveBeenCalled();
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+    // still drawn: the bag's icons stand
+    const [cx, cy] = s.cell(1);
+    expect(s.live().some((x) => x.x === cx && x.y === cy)).toBe(true);
+
+    s.overlay.setInert(false);
+    s.move(...s.cell(1));
+    expect(s.tipPlaces()).toHaveLength(1);
+    s.press(...s.cell(1), 2);
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+  });
+
+  it("should end a drag in progress as the confirm stands over it", () => {
+    const s = onStage();
+    s.drag(s.cell(0), past(s.cell(0)));
+    expect(s.ghost()).toHaveLength(1);
+    s.overlay.setInert(true);
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...s.trash());
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+  });
+
+  it("should stop hearing the release and the window's focus once closed", () => {
+    const s = onStage();
+    s.overlay.hide();
+    expect(s.input.listenerCount("pointerup")).toBe(0);
+    expect(s.input.listenerCount("pointerupoutside")).toBe(0);
+    expect(s.gameEvents.listenerCount("blur")).toBe(0);
   });
 });

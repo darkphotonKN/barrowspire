@@ -662,6 +662,17 @@ layer they **stop at the pixel**: none of them appears on the wire or in game ru
   own grid beside the bag; items move bag ↔ stash with right-click or `E` (FS-VPD8Y). Never in
   a run or field world. Not the container view: a run chest is a world container, the stash
   chest only opens the account's stash.
+- **Destroy** (verb; FS-DQ0VV): the player removing an item from their bag for good, on purpose.
+  Not **drop** (nothing lands on the ground; players still cannot drop items) and not **consume**
+  (nothing is used). Only a bag item is destroyed: never a worn item or a stash item.
+- **Trash** (FS-DQ0VV): the bronze **knockout** well beside the bag's last shown cell that a dragged
+  bag item is dropped on to destroy it; it lights while a dragged item is over it. Drawn in the
+  town, a run and a field world. Not a container and not a slot: nothing is held in it.
+- **Destroy confirm** (FS-DQ0VV): the popup that asks before a destroy ("Destroy this item?", the
+  item's name in its rarity's colour, "It is lost for good.", [Destroy] [Keep]). It **owns the
+  screen** while open: the bag stays drawn under it but inert, the player is held still, and every
+  other key and press waits (`destroyConfirm` in the UI's state, read through `screenOwned`). Esc is
+  Keep; in a run or a field a hit closes it as Keep. Not the menu slot and not a dialogue card.
 - **Worn tip**: the item tip of a worn item, captioned "Worn" ("Worn · Ring 1" / "Worn · Ring 2"),
   shown beside a bag item's own tip while Shift is held over it in the gear overlay, one per
   target slot that holds an item (FS-NV54P). Holding Shift to see them is to **compare**. Not a

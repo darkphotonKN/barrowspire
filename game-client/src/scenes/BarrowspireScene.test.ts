@@ -6376,6 +6376,78 @@ describe("BarrowspireScene ESC menu and Fall where you stand (FS-9K8EZ req 1–8
     expect(s.sent).not.toHaveBeenCalled();
   });
 
+  // FS-DQ0VV R18, R19 (I-DQ0VV-4): the destroy confirm holds the run's keys, pointer and stride as the menu
+  // does, through the UI's state, and closes nothing the run keeps open
+  describe("under the destroy confirm (FS-DQ0VV R18, R19)", () => {
+    const confirmOver = (run: object, open: boolean) =>
+      uiSceneOn(run, "run", { row: false }).bridge.reportUi({ destroyConfirm: open });
+
+    /** The run on stage, its movement keys stand-ins, each frame its stride read and sent as its update does. */
+    function striding() {
+      const s = menuOnStage();
+      const k = () => ({ isDown: false });
+      const wasd = { up: k(), down: k(), left: k(), right: k() };
+      const cursors = { up: k(), down: k(), left: k(), right: k() };
+      Object.assign(s.run, { wasd, cursors });
+      const stride = (s.run as unknown as { heldStride(): { vx: number; vy: number } }).heldStride.bind(s.run);
+      const step = () => {
+        const { vx, vy } = stride();
+        s.run.sendMovementIntent(vx, vy);
+      };
+      const moves = () => s.sentOf(ActionType.Move).map(([, payload]) => payload);
+      wasd.up.isDown = true;
+      step();
+      expect(moves()).toEqual([{ vx: 0, vy: -1 }]);
+      return { ...s, wasd, cursors, step, moves };
+    }
+
+    it("should send one stop as it opens over a stride, nothing while it is up, and walk on with W held as it closes", () => {
+      const t = striding();
+      confirmOver(t.run, true);
+      t.step();
+      expect(t.moves().at(-1)).toEqual({ vx: 0, vy: 0 });
+      for (const key of [...Object.values(t.wasd), ...Object.values(t.cursors)]) {
+        key.isDown = true;
+        t.step();
+        key.isDown = false;
+        t.step();
+      }
+      expect(t.moves()).toHaveLength(2);
+
+      t.wasd.up.isDown = true;
+      confirmOver(t.run, false);
+      t.step();
+      expect(t.moves().at(-1)).toEqual({ vx: 0, vy: -1 });
+    });
+
+    it("should drop E, M, the potion key, Space and pointer attacks while it is up", () => {
+      const s = menuOnStage();
+      s.run.bindRunInput();
+      confirmOver(s.run, true);
+      s.keyHandlers["keydown-E"]();
+      s.keyHandlers["keydown-M"]?.({});
+      s.keyHandlers[`keydown-${RUN_ACTIONS.drinkPotion.key}`]?.({});
+      s.keyHandlers[`keydown-${RUN_ACTIONS.roll.key}`]?.({});
+      s.pointerHandlers.pointerdown({ x: 10, y: 10, button: 0, worldX: 130, worldY: 300, leftButtonDown: () => true, rightButtonDown: () => false });
+      s.monsters()[0].handlers.pointerdown();
+      expect(s.sent).not.toHaveBeenCalled();
+    });
+
+    it("should let go of a Shadow Shot hold and the reveal key as it opens, and close no window", () => {
+      const s = menuOnStage();
+      const run = s.run as unknown as { cancelAim(): void; letGoReveal(): void; closeWares(): void };
+      const cancelAim = vi.spyOn(run, "cancelAim");
+      const letGoReveal = vi.spyOn(run, "letGoReveal");
+      const closeWares = vi.spyOn(run, "closeWares");
+      confirmOver(s.run, true);
+      expect(cancelAim).toHaveBeenCalledTimes(1);
+      expect(letGoReveal).toHaveBeenCalledTimes(1);
+      expect(closeWares).not.toHaveBeenCalled();
+      confirmOver(s.run, false);
+      expect(cancelAim).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("should take the menu and its confirm down when the next state shows the player dead, and show the dead card", () => {
     const { run, keys, press, pick, option, labels } = menuOnStage();
     press(keys.esc);
@@ -9824,8 +9896,40 @@ describe("BarrowspireScene a guarded chest's refusal (FS-KE075 §J R60)", () => 
       equip: (payload: unknown) => listeners.get("equip")?.(payload),
       buy: (payload: unknown) => listeners.get("buy")?.(payload),
       useItem: (payload: unknown) => listeners.get("use_item")?.(payload),
+      destroyItem: (payload: unknown) => listeners.get("destroy_item")?.(payload),
     };
   }
+
+  // FS-DQ0VV §E R31 (I-DQ0VV-6): the run sends the gear's Destroy and hands each reply to the gear
+  it("should send one destroy_item for the gear's Destroy, by the item's entity id, and no gear sound", () => {
+    const { run } = connected();
+    const sent = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const played = vi.fn();
+    Object.assign(run, { gameplaySounds: { play: played } });
+    (run as unknown as { worldSide(): import("@/ui/uiBridge").WorldSide }).worldSide().answer({ kind: "destroy", item: "sword-1" });
+    expect(sent.mock.calls).toEqual([[ActionType.DestroyItem, { item_entity_id: "sword-1" }]]);
+    expect(played).not.toHaveBeenCalled();
+    sent.mockRestore();
+  });
+
+  it("should hand each destroy_item reply to the gear by the item it names, a refusal with no notice", () => {
+    const { run, notified, said, destroyItem } = connected();
+    const told: unknown[] = [];
+    (run as unknown as { ui: object }).ui = { ...NO_UI, gear: (m: unknown) => void told.push(m) };
+    destroyItem({ success: false, reason: "not_in_run", item_entity_id: "sword-1", message: "you cannot destroy an item now" });
+    destroyItem({ success: false, reason: "item_not_found", item_entity_id: "shield-1", message: "that item is not in your bag" });
+    destroyItem({ success: true, item_entity_id: "helm-1" });
+    // a reply naming no item answers none (review S1)
+    destroyItem({ success: false, reason: "item_not_found" });
+    destroyItem(undefined);
+    expect(told).toEqual([
+      { kind: "destroyAnswered", item: "sword-1", success: false },
+      { kind: "destroyAnswered", item: "shield-1", success: false },
+      { kind: "destroyAnswered", item: "helm-1", success: true },
+    ]);
+    expect(notified).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
+  });
 
   // FS-4EC7Z §F R27, §G R31 (I-4EC7Z-6): the encounters' refusals are HUD notices, never lore lines
   it("should say the cage's refusal as a HUD notice in the client's words, and no lore line", () => {

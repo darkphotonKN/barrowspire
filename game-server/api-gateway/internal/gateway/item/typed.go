@@ -147,6 +147,11 @@ var (
 	// and 503 (items-service down, FS-VPD8Y §API surface). The move's own
 	// list, so documenting its 503 widens no other operation.
 	errsMoveItemInstance = []int{http.StatusUnauthorized, http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusInternalServerError, http.StatusServiceUnavailable}
+	// errsDestroyItemInstance is the move's set: 404 (the item is not in the
+	// caller's character's bag, or the character is not the caller's) and 503
+	// (items-service down, FS-DQ0VV §API surface). Its own list, so no other
+	// operation widens.
+	errsDestroyItemInstance = []int{http.StatusUnauthorized, http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusInternalServerError, http.StatusServiceUnavailable}
 	// errsUpdateLoadout adds 404 (a foreign, deleted or unknown character, or
 	// an item not available to it) and 503 (character-service down, FS-50MTX
 	// §API surface). Its own list, so no other operation widens.
@@ -189,6 +194,7 @@ func RegisterOperations(api huma.API, h *Handler,
 	registerListItemInstances(api, h, mw)
 	registerUpdateLoadout(api, h, mw)
 	registerMoveItemInstance(api, h, mw)
+	registerDestroyItemInstance(api, h, mw)
 }
 
 func registerCreateWeapon(api huma.API, h *Handler, mw huma.Middlewares) {
@@ -706,5 +712,41 @@ func registerMoveItemInstance(api huma.API, h *Handler, mw huma.Middlewares) {
 		return &output{Body: resultEnvelope[*MoveItemInstanceResponse]{
 			StatusCode: http.StatusOK, Message: "Item moved successfully", Result: wire,
 		}}, nil
+	}))
+}
+
+// registerDestroyItemInstance deletes a bag item for good (FS-DQ0VV R28). The
+// caller comes from the token; every rule is items-service's, and its refusals
+// pass through the FailedPrecondition → 400 · <code> seam.
+func registerDestroyItemInstance(api huma.API, h *Handler, mw huma.Middlewares) {
+	type input struct {
+		Authorization string `header:"Authorization" hidden:"true"`
+		ID            string `path:"id" format:"uuid" doc:"The item instance to destroy"`
+		CharacterID   string `query:"character_id" format:"uuid" required:"true" doc:"The character whose bag holds the item"`
+	}
+	type output struct{}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "destroy-item-instance",
+		Method:      http.MethodDelete,
+		Path:        "/api/items/instances/{id}",
+		Summary:     "Destroy an item in a character's bag",
+		Description: "Deletes one of the signed-in member's unworn, available items from the character's bag, for good: " +
+			"the whole item, nothing returned. " +
+			"Refusals: ITEM_WORN (in the loadout), ITEM_NOT_AVAILABLE (listed, pending settlement or in a run). " +
+			"An item that is not the member's, not in that character's bag (a stash item among them) or already destroyed, " +
+			"or a character that is not the member's, answers 404.",
+		DefaultStatus: http.StatusNoContent,
+		Tags:          []string{"items"},
+		Middlewares:   mw,
+		Security:      securedOp,
+		Errors:        errsDestroyItemInstance,
+	}, guard(func(ctx context.Context, in *input) (*output, error) {
+		if _, err := h.client.DestroyItemInstance(withBearer(ctx, in.Authorization), &pb.DestroyItemInstanceRequest{
+			ItemInstanceId: in.ID, CharacterId: in.CharacterID,
+		}); err != nil {
+			return nil, err
+		}
+		return &output{}, nil
 	}))
 }

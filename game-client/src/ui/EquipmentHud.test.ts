@@ -40,6 +40,7 @@ function panel() {
     updateEquipment: vi.fn(),
     setCharacterLevel: vi.fn(),
     updateCharacter: vi.fn(),
+    clearDestroying: vi.fn(),
   };
   return p;
 }
@@ -398,5 +399,121 @@ describe("EquipmentHud, the character panel apart (FS-HRH2J § Change C1–C10)"
     expect(open()).toEqual([true, false]);
     equipment.hide();
     expect(open()).toEqual([false, false]);
+  });
+});
+
+// FS-DQ0VV §E R31, §C R22 (I-DQ0VV-6): the confirm's Destroy in a run or a field (the owner's override of R36)
+describe("EquipmentHud destroy (FS-DQ0VV R31)", () => {
+  const sword = item("sword-1");
+  const shield = item("shield-1");
+
+  function destroying() {
+    const p = panel();
+    const send = vi.fn();
+    const destroy = vi.fn();
+    const gearChanged = vi.fn();
+    const equipment = new EquipmentHud(p, { send, notice: vi.fn(), gearChanged, destroy }, () => 5000);
+    equipment.sync({ inventory: [sword, shield], equipment: NOTHING_WORN });
+    return { p, send, destroy, gearChanged, equipment };
+  }
+
+  it("should send one destroy by the item's entity id, keep it in the bag faint, and tell no gear change", () => {
+    const { p, send, destroy, gearChanged, equipment } = destroying();
+    equipment.destroy(sword);
+    expect(destroy.mock.calls).toEqual([["sword-1"]]);
+    expect(send).not.toHaveBeenCalled();
+    expect(gearChanged).not.toHaveBeenCalled();
+    expect(equipment.inventory).toEqual([sword, shield]);
+    expect(p.clearDestroying).not.toHaveBeenCalled();
+  });
+
+  it("should keep the mark through a state that still holds the item, and end it on one without it", () => {
+    const { p, equipment } = destroying();
+    equipment.destroy(sword);
+    equipment.sync({ inventory: [sword, shield] });
+    expect(p.clearDestroying).not.toHaveBeenCalled();
+    equipment.sync({ inventory: [shield] });
+    expect(p.clearDestroying.mock.calls).toEqual([["sword-1"]]);
+    expect(equipment.inventory).toEqual([shield]);
+  });
+
+  it("should draw the item as before on a refusal, and leave it faint on a success", () => {
+    const { p, equipment } = destroying();
+    equipment.destroy(sword);
+    equipment.destroyAnswered("sword-1", true);
+    expect(p.clearDestroying).not.toHaveBeenCalled();
+    equipment.destroy(shield);
+    equipment.destroyAnswered("shield-1", false);
+    expect(p.clearDestroying.mock.calls).toEqual([["shield-1"]]);
+  });
+
+  it("should answer two destroys in flight by the item each reply names, whatever the order", () => {
+    const { p, equipment } = destroying();
+    equipment.destroy(sword);
+    equipment.destroy(shield);
+    equipment.destroyAnswered("shield-1", false);
+    equipment.destroyAnswered("sword-1", true);
+    expect(p.clearDestroying.mock.calls).toEqual([["shield-1"]]);
+  });
+
+  // review S1: a lost reply must not shift every later reply onto the wrong item
+  it("should clear the item a later refusal names when an earlier reply was lost", () => {
+    const { p, equipment } = destroying();
+    equipment.destroy(sword);
+    equipment.destroy(shield);
+    // sword-1's reply never comes
+    equipment.destroyAnswered("shield-1", false);
+    expect(p.clearDestroying.mock.calls).toEqual([["shield-1"]]);
+    // the state without the sword still ends its mark
+    equipment.sync({ inventory: [shield] });
+    expect(p.clearDestroying.mock.calls).toEqual([["shield-1"], ["sword-1"]]);
+  });
+
+  it("should take a reply after a state already took the item away as answering nothing more", () => {
+    const { p, equipment } = destroying();
+    equipment.destroy(sword);
+    equipment.sync({ inventory: [shield] });
+    equipment.destroy(shield);
+    equipment.destroyAnswered("sword-1", true);
+    equipment.destroyAnswered("shield-1", false);
+    expect(p.clearDestroying.mock.calls).toEqual([["sword-1"], ["shield-1"]]);
+  });
+
+  it("should ignore a reply for an item with no destroy in flight", () => {
+    const { p, equipment } = destroying();
+    equipment.destroyAnswered("sword-1", false);
+    equipment.destroy(shield);
+    equipment.destroyAnswered("sword-1", false);
+    expect(p.clearDestroying).not.toHaveBeenCalled();
+  });
+
+  it("should end a destroy's mark once only, a refusal after the state took it answering nothing", () => {
+    const { p, equipment } = destroying();
+    equipment.destroy(sword);
+    equipment.sync({ inventory: [shield] });
+    equipment.sync({ inventory: [shield] });
+    equipment.destroyAnswered("sword-1", false);
+    expect(p.clearDestroying.mock.calls).toEqual([["sword-1"]]);
+  });
+
+  // FS-DQ0VV Edge States "Destroy pressed on a pending pickup" (review nit): the take is still drawn, so
+  // its mark stays until the refusal names it
+  it("should keep a pending take's mark through a state that has not reported it, and end it on the refusal", () => {
+    const { p, equipment } = destroying();
+    const coin = item("coin-1");
+    equipment.taken(coin);
+    equipment.destroy(coin);
+    equipment.sync({ inventory: [sword, shield] });
+    expect(equipment.inventory.map((i) => i.entity_id)).toContain("coin-1");
+    expect(p.clearDestroying).not.toHaveBeenCalled();
+    equipment.destroyAnswered("coin-1", false);
+    expect(p.clearDestroying.mock.calls).toEqual([["coin-1"]]);
+  });
+
+  it("should draw the item as before at once where no world sends a destroy", () => {
+    const p = panel();
+    const equipment = new EquipmentHud(p, { send: vi.fn(), notice: vi.fn() }, () => 5000);
+    equipment.destroy(sword);
+    expect(p.clearDestroying.mock.calls).toEqual([["sword-1"]]);
   });
 });

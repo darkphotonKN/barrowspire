@@ -93,6 +93,7 @@ type Service interface {
 	ListItemInstances(ctx context.Context, caller uuid.UUID, req *ListItemInstancesRequest) ([]*ItemInstance, error)
 	UpdateLoadout(ctx context.Context, caller uuid.UUID, req *UpdateLoadoutRequest) error
 	MoveItemInstance(ctx context.Context, caller uuid.UUID, req *MoveItemInstanceRequest) (string, error)
+	DestroyItemInstance(ctx context.Context, caller uuid.UUID, req *DestroyItemInstanceRequest) error
 
 	// marketplace
 	ReserveItem(ctx context.Context, seller, itemID uuid.UUID, startPrice int64, buyoutPrice *int64, endsAt time.Time) (*ItemInstance, error)
@@ -1302,6 +1303,45 @@ func (h *Handler) MoveItemInstance(ctx context.Context, req *pb.MoveItemInstance
 	}
 
 	return &pb.MoveItemInstanceResponse{Id: itemID.String(), Location: strings.ToLower(got)}, nil
+}
+
+// DestroyItemInstance deletes one of the caller's bag items for good
+// (FS-DQ0VV R26). The caller is the token's member only. Outcomes as the
+// move's: a character not the caller's → NotFound (refuseCharacterCheck); not
+// found → NotFound; a domain refusal → FailedPrecondition carrying its code as
+// an ErrorInfo reason; a malformed id → InvalidArgument; anything else →
+// Internal.
+func (h *Handler) DestroyItemInstance(ctx context.Context, req *pb.DestroyItemInstanceRequest) (*pb.DestroyItemInstanceResponse, error) {
+	caller, ok := commonauth.MemberIDFromCtx(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "missing identity")
+	}
+
+	itemID, err := uuid.Parse(req.GetItemInstanceId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid item_instance_id")
+	}
+	characterID, err := parseCharacterID(req.GetCharacterId())
+	if err != nil {
+		return nil, err
+	}
+
+	err = h.service.DestroyItemInstance(ctx, caller, &DestroyItemInstanceRequest{ItemInstanceID: itemID, CharacterID: characterID})
+	if refused := refuseCharacterCheck(err, "DestroyItemInstance", caller); refused != nil {
+		return nil, refused
+	}
+	var refusal *errcode.Refusal
+	switch {
+	case errors.As(err, &refusal):
+		return nil, refusal.GRPCStatus().Err()
+	case errors.Is(err, commonconstants.ErrNotFound):
+		return nil, status.Error(codes.NotFound, "item instance not found")
+	case err != nil:
+		slog.Error("destroy item instance failed", "caller", caller, "item_instance_id", itemID, "error", err)
+		return nil, status.Error(codes.Internal, "failed to destroy item instance")
+	}
+
+	return &pb.DestroyItemInstanceResponse{}, nil
 }
 
 func int32Ptr(v *int) *int32 {

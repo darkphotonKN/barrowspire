@@ -130,6 +130,11 @@ describe("the book slot's K and its worlds (FS-X2CMM R36)", () => {
     t.slot.key();
     expect(t.slot.isOpen()).toBe(false);
     t.bridge.reportUi({ menuOpen: false });
+    // and while the destroy confirm owns the screen (FS-DQ0VV R18)
+    t.bridge.reportUi({ destroyConfirm: true });
+    t.slot.key();
+    expect(t.slot.isOpen()).toBe(false);
+    t.bridge.reportUi({ destroyConfirm: false });
 
     run.facts.resolved = true;
     t.slot.toggle();

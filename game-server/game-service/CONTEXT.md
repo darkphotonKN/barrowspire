@@ -575,6 +575,15 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   delver escapes. Unsafe follows the item, not the slot: equipping it keeps it unsafe. A dead
   delver's unsafe finds are lost, whether they leave early or wait for the run's end. Field
   death costs nothing, so field finds are never lost (FS-18Z5F).
+- **Destroy** (FS-DQ0VV) — a delver removing an item from their bag for good, on purpose
+  (`destroy_item`, `PotionSystem.DestroyItem`). In a run or a field world, in play; the hub refuses
+  it `not_in_run`. A field visit's settlement carries the consumed ids too (`FieldVisit.ConsumedItemIDs`,
+  owner override of FS-DQ0VV §F R36, 2026-12-02). A checked-out item
+  joins the **consumed record** (`PotionComponent.Consumed`, FS-P9G8R), whose meaning is "delete
+  at settlement", marked `Destroyed`; its id leaves the bag in the same intent, or settlement
+  would release it before the delete. A find just goes. Not **drop** (nothing lands on the
+  ground; players cannot drop items) and not **consume** (nothing is used). The settlement record
+  lists it under `lost` as `destroyed`.
 - ~~**Released escapee**~~ — retired 2026-11-04 (FS-GV8WN R17). An escaped delver now settles at
   their escape and may leave like a dead one; nobody is released.
 - ~~**Settling**~~ — retired 2026-11-04 (FS-GV8WN R17). The Redis mark and its entry refusals are
