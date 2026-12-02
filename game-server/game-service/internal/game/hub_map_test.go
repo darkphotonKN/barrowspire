@@ -27,13 +27,34 @@ func distanceToRegion(x, y, rx, ry, rw, rh float64) float64 {
 	return math.Hypot(dx, dy)
 }
 
+// functionNPCsIn is every NPC in the hub who opens something, fixed or not:
+// the Elder and the Quartermaster, and the Confessor, who stands as a fixed
+// resident (FS-8RZ51 § Change: A reset at the Confessor, U30). FS-MRZH7
+// §Requirements 9's clearance holds for each one.
+func functionNPCsIn(hub *Session) []hubNPCAt {
+	found := []hubNPCAt{}
+	for _, npc := range npcsIn(hub) {
+		if npc.NPC.Function != components.NPCFunctionNone {
+			found = append(found, npc)
+		}
+	}
+	return found
+}
+
 func TestHubResidents_QuartersClearOfFunctionNPCs_KeepTalkRangePlusMargin(t *testing.T) {
 	clearance := constants.NPCInteractRange + hubResidentMargin
+	npcs := functionNPCsIn(builtHub())
 
-	for _, npc := range hubNPCs {
+	names := []string{}
+	for _, npc := range npcs {
+		names = append(names, npc.Name)
+	}
+	require.ElementsMatch(t, []string{"Elder", "Quartermaster", "Confessor"}, names, "the NPCs who open something")
+
+	for _, npc := range npcs {
 		for _, resident := range hubResidents {
 			r := resident.Region
-			got := distanceToRegion(npc.X, npc.Y, r.X, r.Y, r.W, r.H)
+			got := distanceToRegion(npc.At.X, npc.At.Y, r.X, r.Y, r.W, r.H)
 			if got < clearance {
 				t.Errorf("%s's quarter comes within %.0f of the %s, want at least %.0f",
 					resident.Name, got, npc.Name, clearance)
@@ -624,6 +645,7 @@ func TestHubFixedResidents_Outdoors_StandClearOfWallsNPCsAndLanes(t *testing.T) 
 	for _, r := range hubFixedResidents {
 		at[r.Name] = r
 	}
+	functionNPCs := functionNPCsIn(builtHub())
 
 	for _, name := range hubMourners {
 		t.Run(name, func(t *testing.T) {
@@ -639,8 +661,8 @@ func TestHubFixedResidents_Outdoors_StandClearOfWallsNPCsAndLanes(t *testing.T) 
 				assert.Greater(t, got, constants.NPCInteractRange,
 					"the %s can be talked to through the wall at %+v (%.0f away)", name, wall, got)
 			}
-			for _, npc := range hubNPCs {
-				got := math.Hypot(npc.X-r.X, npc.Y-r.Y)
+			for _, npc := range functionNPCs {
+				got := math.Hypot(npc.At.X-r.X, npc.At.Y-r.Y)
 				assert.GreaterOrEqual(t, got, constants.NPCInteractRange+hubResidentMargin,
 					"the %s stands %.0f from the %s", name, got, npc.Name)
 			}
@@ -703,9 +725,11 @@ func npcsIn(s *Session) []hubNPCAt {
 }
 
 // The innkeeper, the patrons, the smith, the Confessor, the worshippers and the
-// mourners are the ambient NPC kind pinned in place: no function, a look the
-// client already draws, no quarter and no velocity, so nothing ever moves them.
-// Thirteen in all. FS-B0H2D §Requirements 16, 17; FS-R4MYX §Requirements 16-18.
+// mourners are the NPC kind pinned in place: a look the client already draws,
+// no quarter and no velocity, so nothing ever moves them. Thirteen in all, and
+// none opens anything but the Confessor, who resets a path. FS-B0H2D
+// §Requirements 16, 17; FS-R4MYX §Requirements 16-18; FS-8RZ51 § Change: A
+// reset at the Confessor, U30.
 func TestHubFixedResidents_StandWhereTheMapPutsThem_AndNeverMove(t *testing.T) {
 	hub := builtHub()
 	hub.AddPlayer(uuid.New(), types.CharacterInPlay{Name: "Wren", Class: "warrior"}, "")
@@ -726,7 +750,11 @@ func TestHubFixedResidents_StandWhereTheMapPutsThem_AndNeverMove(t *testing.T) {
 		npc, ok := byName[name]
 		require.True(t, ok, "the hub has no %s", name)
 
-		assert.Equal(t, components.NPCFunctionNone, npc.NPC.Function, "the %s opens something", name)
+		wantFunction := components.NPCFunctionNone
+		if name == "Confessor" {
+			wantFunction = components.NPCFunctionConfessor
+		}
+		assert.Equal(t, wantFunction, npc.NPC.Function, "what talking to the %s opens", name)
 		assert.Contains(t, hubAppearances, npc.NPC.Appearance, "the %s wears a look the client cannot draw", name)
 		assert.Nil(t, npc.NPC.Wander, "the %s keeps a quarter", name)
 		assert.False(t, npc.Entity.HasComponent(ecs.ComponentTypeVelocity), "the %s can be moved", name)

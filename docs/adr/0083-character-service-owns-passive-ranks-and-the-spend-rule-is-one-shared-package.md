@@ -1,6 +1,7 @@
 # ADR-0083 — character-service owns passive ranks; the spend rule is one shared package checked by both services; the target rank is the idempotency key
 
 Status: accepted
+Amended by: [ADR-0110](0110-passive-ranks-fall-at-a-reset-and-game-service-serialises-a-members-passive-writes.md) — the Consequences on the row lock with the higher-rank merge, and on there being no refund path; ranks fall at a reset, game-service serialises a member's passive writes. The Decision stands unchanged.
 Date: 2026-11-21
 Scope: the passive tree's data and rule: `game-server/common/passivetree`, character-service's
 ranks table and `SpendPassivePoint` RPC, game-service's pre-check of `spend_passive_point`, and the

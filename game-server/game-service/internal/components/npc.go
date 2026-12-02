@@ -18,6 +18,10 @@ const (
 	NPCFunctionStoryteller NPCFunction = "storyteller"
 	// NPCFunctionStorekeeper opens the loadout.
 	NPCFunctionStorekeeper NPCFunction = "storekeeper"
+	// NPCFunctionConfessor is the chapel's Confessor, who unlearns a
+	// character's passive tree. He stays a fixed resident, standing where the
+	// map puts him. FS-8RZ51 § Change: A reset at the Confessor, U30.
+	NPCFunctionConfessor NPCFunction = "confessor"
 )
 
 // WanderRegion is the patch of the hub a resident keeps to.

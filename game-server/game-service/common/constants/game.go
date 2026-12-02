@@ -46,6 +46,13 @@ const (
 	// Nothing answers a spend that lands; a refusal answers on this action.
 	// FS-8RZ51 §D R16–R22.
 	ActionSpendPassivePoint Action = "spend_passive_point"
+	// ActionResetPassiveTree is the connection's player unlearning their
+	// character's whole passive tree at the Confessor; payload { "reset_id",
+	// "price" }, the id the client minted for the offer and the price it
+	// showed. Nothing answers a reset that lands; a refusal answers on this
+	// action with { message, reason }. FS-8RZ51 §Change: A reset at the
+	// Confessor U21–U29.
+	ActionResetPassiveTree Action = "reset_passive_tree"
 
 	// ActionEnterField is a hub member at a field gate asking to walk into
 	// this pod's channel of that field; payload { "field": "<id>" }.

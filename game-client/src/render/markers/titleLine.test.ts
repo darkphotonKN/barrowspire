@@ -127,4 +127,25 @@ describe("NameplateTitle (FS-E1ZDG §K.41)", () => {
     title.destroy();
     expect(live()).toHaveLength(0);
   });
+
+  // FS-8RZ51 §Change: A reset at the Confessor, U36: the state after a reset carries no specialization
+  it("should take the line down from one state to the next after a reset, own and another's, the name standing where it did", () => {
+    const { scene, live } = stage();
+    const own = new NameplateTitle(scene, {});
+    const theirs = new NameplateTitle(scene, {});
+    own.show({ class: "warrior", specialization: "guardian" });
+    theirs.show({ class: "mage", specialization: "spellwarden" });
+    expect(live().map((t) => t.text)).toEqual(["Guardian", "Spellwarden"]);
+
+    own.show({ class: "warrior" });
+    theirs.show({ class: "mage", specialization: undefined });
+
+    expect(live()).toEqual([]);
+    const name = nameAt(100, 50);
+    own.stand(name as never);
+    theirs.stand(name as never);
+    expect(name.y).toBe(50);
+    own.setVisible(true);
+    expect(live()).toEqual([]);
+  });
 });

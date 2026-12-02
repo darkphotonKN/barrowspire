@@ -111,6 +111,26 @@ type PassiveSpendResult struct {
 	Ranks   passivetree.Ranks
 }
 
+// PassiveReset is a member unlearning the whole passive tree of one of their
+// characters (FS-8RZ51 §Change: A reset at the Confessor U3). ResetID is the
+// caller's UUID and the idempotency key: a reset id already recorded for the
+// character is a no-op (U6–U7).
+type PassiveReset struct {
+	MemberID    uuid.UUID
+	CharacterID uuid.UUID
+	ResetID     uuid.UUID
+}
+
+// PassiveResetResult is a reset's answer: whether it was recorded now
+// (Applied false for a known reset id), whether it removed any rank (Cleared;
+// for a known reset id, as recorded then), and every rank the character holds
+// after it: none for an applied reset, what is held now for a known one.
+type PassiveResetResult struct {
+	Applied bool
+	Cleared bool
+	Ranks   passivetree.Ranks
+}
+
 type CreateCharacterEvent struct {
 	ID        string    `json:"id" db:"id"`
 	Name      string    `json:"name" db:"name"`

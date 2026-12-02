@@ -29,6 +29,18 @@ func ApplySellswordPool(entity *ecs.Entity) {
 	}
 }
 
+// CapParryCharges sets a parry-charge pool's max to maximum, its count capped
+// there: a Sellsword's pool back to the mercenary's at a reset (FS-8RZ51
+// §Change: A reset at the Confessor U26). Any other pool is left alone.
+func CapParryCharges(entity *ecs.Entity, maximum int) {
+	if rc, ok := entity.GetComponent(ecs.ComponentTypeResource); ok {
+		if pool := rc.(*components.ResourceComponent); pool.Kind == components.ResourceParryCharges {
+			pool.Max = maximum
+			pool.Current = min(pool.Current, maximum)
+		}
+	}
+}
+
 // sellswordStacks is the parry charges a Sellsword holds as a cast resolves,
 // before its cost is spent: each one a stack, so anything that spends or
 // loses charges drops them (FS-E1ZDG §J R35–R36). 0 for any other body.

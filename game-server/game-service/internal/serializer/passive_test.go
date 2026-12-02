@@ -1,6 +1,7 @@
 package serializer
 
 import (
+	"context"
 	"testing"
 
 	"github.com/darkphotonKN/barrowspire-server/common/passivetree"
@@ -132,4 +133,51 @@ func TestFormatStateToClientState_AbilityCostIsTheLoweredCost(t *testing.T) {
 			assert.Equal(t, tt.want, resource["ability_cost"])
 		})
 	}
+}
+
+// FS-8RZ51 §Change: A reset at the Confessor U23: in the HUB world
+// current_player carries passive_reset_price, ResetPrice of the body's level,
+// 0 included; absent in a field and a run, and never on other_players.
+func TestFormatStateToClientState_TheResetPriceIsTheHubsAlone(t *testing.T) {
+	for _, world := range everyWorld {
+		t.Run(string(world), func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			wren := uuid.New()
+			seatRanked(em, wren, 12, passivetree.Ranks{"warrior.r1": 1})
+
+			_, frame := wireFor(t, em, world, wren)
+			me := frame["current_player"].(map[string]any)
+
+			if world == types.WorldTypeHub {
+				assert.Equal(t, float64(passivetree.ResetPrice(12)), me["passive_reset_price"])
+			} else {
+				assert.NotContains(t, me, "passive_reset_price")
+			}
+		})
+	}
+
+	w := newPartyWorld()
+	others := w.frameFor(t, types.WorldTypeHub, w.wren)
+	require.NotEmpty(t, others)
+	for id, other := range others {
+		assert.NotContains(t, other, "passive_reset_price", "%s", id)
+	}
+}
+
+// N2 (amended 2026-12-02, review): the price on the wire is the injected
+// price function's, at the body's level, the one the reset is checked with.
+func TestFormatStateToClientState_TheResetPriceIsTheInjectedPrice(t *testing.T) {
+	em := ecs.NewEntityManager()
+	wren := uuid.New()
+	seatRanked(em, wren, 12, passivetree.Ranks{"warrior.r1": 1})
+	s := NewStateSerializer(em, nil).PricingResets(func(level int32) int64 { return int64(level) * 5 })
+
+	backendState, err := s.SerializeBackendState(context.Background(), uuid.New(), types.WorldTypeHub, em.GetAllEntities())
+	require.NoError(t, err)
+
+	state := s.FormatStateToClientState(backendState, wren)
+	require.NotNil(t, state.CurrentPlayer)
+	require.NotNil(t, state.CurrentPlayer.PassiveState)
+	require.NotNil(t, state.CurrentPlayer.ResetPrice)
+	assert.Equal(t, int64(60), *state.CurrentPlayer.ResetPrice)
 }

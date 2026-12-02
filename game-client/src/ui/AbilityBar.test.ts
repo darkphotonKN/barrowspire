@@ -838,3 +838,69 @@ describe("AbilityBar: the cooldown sweep (FS-Q18Q3 §D R18–R21, §L R41)", () 
     expect(tipTexts()[0]?.words).toBe("Dash");
   });
 });
+
+// FS-8RZ51 §Change: A reset at the Confessor, U36: the view after a reset locks the 3 square again (no
+// `tree_ability_cooldown` on the wire) and carries no specialization; the bar standing through it draws that
+// view as a fresh bar would, with no picture, sweep or tooltip of the ability or the spec left behind.
+describe("AbilityBar after a reset at the Confessor (FS-8RZ51 §Change: A reset at the Confessor, U36)", () => {
+  const wedge = (ops: Op[]) => ops.filter((o) => o.m === "fillPoints");
+  /** A Shadow Ranger's bar: Arrow Rain held and cooling, the right-click named as the spec names it. */
+  const SPENT = view({
+    ability: { icon: "shadow_shot", specialization: "shadow_ranger", greyed: false, active: false, cost: 30 },
+    tree: { locked: false, ability: "arrow_rain", greyed: true, cost: 40 },
+    costChannel: "stamina",
+    cooldowns: { ability: null, tree: { remaining: 4, total: 8 } },
+  });
+  /** The state after: the same archer with no rank, no ability and no spec. */
+  const RESET = view({
+    ability: { icon: "shadow_shot", greyed: false, active: false, cost: 30 },
+    tree: { locked: true, ability: "arrow_rain", greyed: true, cost: null },
+    costChannel: "stamina",
+    cooldowns: { ability: null, tree: null },
+  });
+
+  it("should lock the 3 square again: the padlock and 'Lv 10' for the picture and the cost, the sweep stopped", () => {
+    const fake = fakeScene();
+    const bar = new AbilityBar(fake.scene);
+    bar.show(SPENT);
+    expect(knockoutOf("arrow_rain")).toBeDefined();
+    expect(wedge(fake.ops())).toHaveLength(1);
+    expect(fake.updates).toHaveLength(1);
+
+    bar.show(RESET);
+
+    const { plaque, cost } = frame().squares.tree;
+    expect(knockoutOf("arrow_rain")).toBeUndefined();
+    expect(knockoutOf("locked")!.deps.ink).toBe(GREYED);
+    expect(textAt(fake.texts(), ...plaqueCentre(plaque))).toMatchObject({ words: "3", color: toCss(palette.hudFaint) });
+    expect(textAt(fake.texts(), ...costCentre(cost))).toMatchObject({ words: "Lv 10", color: toCss(palette.hudFaint) });
+    expect(wedge(fake.ops())).toEqual([]);
+    expect(fake.updates).toEqual([]);
+  });
+
+  it("should turn a 3 square's standing tooltip to the locked one's words", () => {
+    const fake = fakeScene();
+    const bar = new AbilityBar(fake.scene);
+    bar.show(SPENT);
+    fake.zones()[SQUARE.tree].handlers.pointerover();
+    expect(fake.tipTexts()).toHaveLength(2);
+
+    bar.show(RESET);
+
+    expect(fake.tipTexts().map((t) => t.words)).toHaveLength(3);
+    expect(fake.tipTexts()[2].words).toMatch(/third tier, from level 10/);
+  });
+
+  it("should name the right-click by its class again in a tooltip standing through it", () => {
+    const fake = fakeScene();
+    const bar = new AbilityBar(fake.scene);
+    bar.show(SPENT);
+    fake.zones()[SQUARE.ability].handlers.pointerover();
+    expect(fake.tipTexts()[0]?.words).toBe("Shadow Shot");
+
+    bar.show(RESET);
+
+    expect(fake.tipTexts().map((t) => t.words)).toContain("Heavy Shot");
+    expect(fake.tipTexts().map((t) => t.words)).not.toContain("Shadow Shot");
+  });
+});

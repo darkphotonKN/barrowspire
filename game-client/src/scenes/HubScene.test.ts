@@ -346,8 +346,8 @@ function queuedHubOnStage() {
   send.mockClear();
   stage.hub.listenForQueue();
   const reply = (action: string, payload: unknown = {}) => listeners.get(action)?.(payload);
-  const refuse = (action: string, message: string, reason?: string) =>
-    errorListeners.get(action)?.({ action, error: message, message, reason });
+  const refuse = (action: string, message: string, reason?: string, payload?: Record<string, unknown>) =>
+    errorListeners.get(action)?.({ action, error: message, message, reason, ...(payload ? { payload } : {}) });
   const button = () => stage.stage.made.find((m) => m.kind === "text" && m.args[2] === "Leave" && !m.destroyed);
   return { ...stage, listeners, reply, refuse, button, send, off, offError };
 }
@@ -763,7 +763,7 @@ const AWAY = { x: 1000, y: 500 };
 describe("delveChoices (FS-NSV3D §Requirements 1, 4; FS-0XMCP §Requirements 9; FS-BJNYC R20, R21)", () => {
   const OPEN_LINE = "The Spire's door stands open. Few return whole,\nand fewer return twice.";
   /** Nothing in flight. */
-  const IDLE = { soloPending: false, enterPending: false, queuePending: false };
+  const IDLE = { soloPending: false, enterPending: false, queuePending: false, resetHeld: false };
 
   it("should show only the fact and a dismiss while queued", () => {
     const dialogue = delveChoices({ queued: true, party: "none" });
@@ -1615,7 +1615,7 @@ describe("HubScene a conversation holds the player still (FS-TQZ5J § Change: A 
     // the Cottar wanders his region, the Drover stands at his spot (game-service hub_map.go)
     ["a wandering resident (the Cottar)", npc("c", "Cottar", "")],
     ["a fixed resident (the Drover)", npc("d", "Drover", "")],
-    ["the chapel's Confessor", npc("f", "Confessor", "")],
+    ["the chapel's Confessor", npc("f", "Confessor", "confessor")],
   ])("should hold the player under %s's card (R141)", (_who, who) => {
     const t = beside(who);
     t.striding();
@@ -3557,7 +3557,10 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
     lightMap?: { add: ReturnType<typeof vi.fn> };
     selfEntityID: string | null;
     views: Map<string, unknown>;
-    npcs: Map<string, { sprite: Made; name: Made; sigil?: Made; facing: string; pos: { x: number; y: number } }>;
+    npcs: Map<
+      string,
+      { sprite: Made; name: Made; sigil?: Made; facing: string; pos: { x: number; y: number }; anim: { sheet: string } }
+    >;
     interiors: { house: { id: string }; parts: Made[]; lights: { source: { intensity: number } }[] }[];
     renderStructures(walls: unknown[]): void;
     renderNPCs(npcs: unknown[]): void;
@@ -3596,6 +3599,8 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       npc("smith", "Smith", "", { x: 1630, y: 175 }),
       npc("qm", "Quartermaster", "storekeeper", { x: 1280, y: 270 }),
       npc("cottar", "Cottar", "", { x: 600, y: 600 }),
+      // a fixed resident with a function, before the chapel's dais (hub_map.go; FS-8RZ51 § Change: A reset at the Confessor, U30)
+      { ...npc("confessor", "Confessor", "confessor", { x: 465, y: 1520 }), appearance: "confessor" },
     ]);
     const add = stage.add as Record<string, (...args: unknown[]) => Made>;
     const player = (pos: { x: number; y: number }) => ({
@@ -4099,6 +4104,39 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       ui.gear.close();
       scene.showStashChest();
       expect(scene.stashChest.frame).toBe("closed");
+    });
+  });
+
+  describe("the Confessor, a function NPC (FS-8RZ51 § Change: A reset at the Confessor, U30)", () => {
+    /** In the chapel's aisle, between the pew rows. */
+    const IN_CHAPEL = { x: 710, y: 1520 };
+
+    it("should draw him in folk_confessor under the amber 13 px function nameplate and the sigil", () => {
+      const { hub } = town(BAKED);
+      const confessor = hub.npcs.get("confessor")!;
+      expect(confessor.anim.sheet).toBe("folk_confessor");
+      expect((confessor.name.args[3] as { color: string; fontSize: string })).toMatchObject({
+        color: toCss(palette.markerFunction),
+        fontSize: "13px",
+      });
+      expect(confessor.sigil).toBeDefined();
+      // he faces the east door down the aisle, by name, as he did as a resident (FS-R4MYX R17)
+      expect(confessor.facing).toBe(interiors.residentFacing("Confessor"));
+    });
+
+    it("should keep his plate and sigil in sight over the chapel's closed roof, his body hidden, as the Quartermaster's (B0H2D R21)", () => {
+      const { hub, standIn } = town(BAKED);
+      const confessor = hub.npcs.get("confessor")!;
+      expect(confessor.sprite.visible).toBe(false);
+      expect(confessor.name.visible).toBe(true);
+      expect(confessor.sigil?.visible).toBe(true);
+
+      standIn(IN_CHAPEL);
+      expect([confessor.sprite.visible, confessor.name.visible, confessor.sigil?.visible]).toEqual([true, true, true]);
+
+      // from another house his marker goes with everything else (FS-9PN7X §C.5)
+      standIn(IN_INN);
+      expect([confessor.sprite.visible, confessor.name.visible, confessor.sigil?.visible]).toEqual([false, false, false]);
     });
   });
 
@@ -5212,6 +5250,319 @@ describe("HubScene art loading (FS-C4JWH §B R7)", () => {
     art.boot({ preload: () => hub.preload() });
 
     expect(art.drawn).toEqual([]);
+  });
+});
+
+const { CONFESSOR_LINE, PRICE_LINE, POINTS_RETURNED, priceLine } = await import("./confessorCards");
+const { RESET_PASSIVE_TREE, RESET_WAIT_MS } = await import("@/ui/passiveResetCommands");
+
+// FS-8RZ51 § Change: A reset at the Confessor, U31–U35, U37 (I-8RZ51-29): his two cards, the price on
+// its own line, and the reset [Yes] sends and waits on.
+describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Confessor, U31–U35)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const said = (stage: { made: Made[] }) =>
+    stage.made.filter((m) => m.kind === "text" && !m.destroyed).map((m) => String(m.args[2]));
+  /** Whether `text` passed by as a notice in the hub, off his card. */
+  const passing = (stage: { made: Made[] }, text: string) =>
+    stage.made.some((m) => m.kind === "text" && m.args[2] === text && m.depth === 1000);
+  /** The choices of the card up now, in their order. */
+  const choicesOf = (hub: { dialogue?: unknown }) =>
+    (hub.dialogue as { dialogue: { choices: { id: string; label: string; register: string; sound?: string }[] } }).dialogue
+      .choices;
+  const lineOf = (hub: { dialogue?: unknown }) => (hub.dialogue as { dialogue: { line: string } }).dialogue.line;
+  const HELD = { "warrior.r1": 1, "warrior.t6a": 1 };
+
+  /**
+   * The town listening for its replies, the player at the origin beside the Confessor, each state's
+   * own part handed in by `own`; `talk` presses E at him.
+   */
+  function atTheChapel(own: Record<string, unknown> = { passive_ranks: HELD, passive_reset_price: 0 }) {
+    const t = queuedHubOnStage();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    Object.assign(t.hub, { placePlayer: vi.fn(), renderStructures: vi.fn(), drawScenery: vi.fn(), renderNPCs: vi.fn() });
+    const render = (player: Record<string, unknown>) =>
+      t.hub.renderState({
+        world_type: "hub",
+        current_player: { entity_id: "me", username: "Brand", class: "warrior", position: { x: 0, y: 0 }, ...player },
+        other_players: [],
+        walls: [],
+        gates: [],
+      });
+    render(own);
+    t.hub.selfEntityID = "me";
+    t.hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
+    t.hub.npcs = new Map([
+      ["f", { state: { entity_id: "f", name: "Confessor", function: "confessor", position: { x: 10, y: 0 } }, pos: { x: 10, y: 0 } }],
+    ]);
+    const talk = () => t.answer(t.keys.e);
+    const pick = (id: string) => t.choice(id)!.handlers.pointerup();
+    const resets = () =>
+      t.send.mock.calls.filter(([action]) => action === RESET_PASSIVE_TREE).map(([, payload]) => payload as { reset_id: string; price: number });
+    /** The 10 s waits set on the scene's clock, by their callbacks. */
+    const waits = () => (t.hub.time.delayedCall.mock.calls as [number, () => void][]).filter(([ms]) => ms === RESET_WAIT_MS);
+    /** The server refusing a reset, answering `resetId`: the last one sent unless the test says another. */
+    const refuseReset = (words: string, reason: string, resetId = resets().at(-1)?.reset_id ?? "") =>
+      t.refuse(RESET_PASSIVE_TREE, words, reason, { message: words, reason, reset_id: resetId });
+    /** What the town hands the UI scene, as it shows each dialogue (FS-TQZ5J A2 R29). */
+    const shown: (import("@/ui/uiBridge").ShownDialogue | null)[] = [];
+    t.ui().bridge.onScreen({ dialogue: (d) => void shown.push(d) });
+    /** Whether the option `id` was last drawn pressable. */
+    const drawnEnabled = (id: string) => shown.at(-1)?.options.find((o) => o.id === id)?.enabled;
+    return { ...t, render, talk, pick, resets, waits, refuseReset, drawnEnabled };
+  }
+
+  /** At his price card: talked to, [Unlearn my path] picked. */
+  function atThePrice(own?: Record<string, unknown>) {
+    const t = atTheChapel(own);
+    t.talk();
+    t.pick("unlearn");
+    return t;
+  }
+
+  it("should open his card on talk: his role, his line, [Unlearn my path] and [Farewell], no [Listen] (U31)", () => {
+    const { hub, stage, talk } = atTheChapel();
+    talk();
+    expect(said(stage)).toContain(TOWN_LINES.Confessor.role);
+    expect(said(stage)).toContain(CONFESSOR_LINE);
+    expect(CONFESSOR_LINE).toBe("The Spire wrote a path into you. I can unwrite it.\nKneel, and forget what you have learned.");
+    expect(choicesOf(hub).map((c) => [c.id, c.label, c.register])).toEqual([
+      ["unlearn", "Unlearn my path", "actionable"],
+      ["farewell", "Farewell", "cancel"],
+    ]);
+    // his telling stays in townLines, untold here (U31)
+    for (const passage of TOWN_LINES.Confessor.passages) expect(said(stage)).not.toContain(passage);
+  });
+
+  it.each([
+    ["nothing is held", { passive_ranks: {}, passive_reset_price: 0 }],
+    ["the price is not on the wire", { passive_ranks: HELD }],
+  ])("should show [Unlearn my path] but let it do nothing when %s (U32)", (_why, own) => {
+    const { hub, stage, talk, pick, choice, drawnEnabled } = atTheChapel(own);
+    talk();
+    expect(choice("unlearn")).toBeDefined();
+    // drawn dimmed, as what goes to the UI scene says
+    expect(drawnEnabled("unlearn")).toBe(false);
+    expect(drawnEnabled("farewell")).toBe(true);
+    pick("unlearn");
+    expect(said(stage)).toContain(CONFESSOR_LINE);
+    expect(lineOf(hub)).toBe(CONFESSOR_LINE);
+  });
+
+  it("should turn [Unlearn my path] to his price line, the price on its own line below, then [Yes] [No] (U33)", () => {
+    const { hub, stage } = atThePrice({ passive_ranks: HELD, passive_reset_price: 0 });
+    expect(lineOf(hub)).toBe("Every path unlearned has its price.\n\nPrice: 0 gold");
+    expect(lineOf(hub)).toBe(`${PRICE_LINE}\n\n${priceLine(0)}`);
+    expect(said(stage)).not.toContain(CONFESSOR_LINE);
+    expect(choicesOf(hub).map((c) => [c.id, c.label, c.register, c.sound])).toEqual([
+      ["yes", "Yes", "actionable", "confirm"],
+      ["no", "No", "cancel", undefined],
+    ]);
+  });
+
+  it("should show the price the state says as the card opens (U33; Edge States: the price changes)", () => {
+    const t = atTheChapel({ passive_ranks: HELD, passive_reset_price: 0 });
+    t.talk();
+    t.render({ passive_ranks: HELD, passive_reset_price: 40 });
+    t.pick("unlearn");
+    expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n\nPrice: 40 gold`);
+  });
+
+  it("should turn [No] back to his first card", () => {
+    const { hub, pick, resets } = atThePrice();
+    pick("no");
+    expect(lineOf(hub)).toBe(CONFESSOR_LINE);
+    expect(choicesOf(hub).map((c) => c.id)).toEqual(["unlearn", "farewell"]);
+    expect(resets()).toEqual([]);
+  });
+
+  it("should send one reset_passive_tree with a UUID reset id and the price shown, and nothing on a second press (U34)", () => {
+    const { hub, pick, resets } = atThePrice({ passive_ranks: HELD, passive_reset_price: 0 });
+    pick("yes");
+    pick("yes");
+    expect(resets()).toHaveLength(1);
+    expect(resets()[0]).toEqual({ reset_id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/), price: 0 });
+    // the card stays up while it waits
+    expect(lineOf(hub)).toBe(`${PRICE_LINE}\n\n${priceLine(0)}`);
+  });
+
+  it("should send nothing from his first card or by talking", () => {
+    const { talk, resets } = atTheChapel();
+    talk();
+    expect(resets()).toEqual([]);
+  });
+
+  it("should mint a new reset id each time the price card opens, [No] and back again (U10, U33)", () => {
+    const t = atThePrice();
+    t.pick("yes");
+    t.refuseReset("The price has changed.", "price_changed");
+    t.pick("no");
+    t.pick("unlearn");
+    t.pick("yes");
+    const [first, second] = t.resets();
+    expect(second.reset_id).not.toBe(first.reset_id);
+  });
+
+  // the active character's specialization follows every own state at the socket (SocketManager.test.ts, U36)
+  it("should close the card on a state with no rank held and say the points are returned (U34)", () => {
+    const t = atThePrice();
+    t.pick("yes");
+    // a state before the reset lands changes nothing
+    t.render({ passive_ranks: HELD, passive_reset_price: 0, specialization: "berserker" });
+    expect(t.hub.dialogue).toBeDefined();
+
+    t.render({ passive_ranks: {}, passive_reset_price: 0 });
+    expect(t.hub.dialogue).toBeUndefined();
+    expect(passing(t.stage, POINTS_RETURNED)).toBe(true);
+    expect(POINTS_RETURNED).toBe("Your points are returned.");
+  });
+
+  it.each([
+    ["failed", "Could not reset. Try again."],
+    ["purse_unanswered", "Your purse did not answer. Try again."],
+    ["queued", "Leave the queue to reset."],
+    ["not_in_town", "Paths are unlearned in town."],
+  ])("should redraw his card with a %s refusal's words, [Yes] re-sending the same reset id (U17, U34)", (reason, words) => {
+    const t = atThePrice({ passive_ranks: HELD, passive_reset_price: 0 });
+    t.pick("yes");
+    t.refuseReset(words, reason);
+    expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n${words}\n\n${priceLine(0)}`);
+    expect(said(t.stage)).toContain(lineOf(t.hub));
+    expect(passing(t.stage, words)).toBe(false);
+    t.pick("yes");
+    const [first, again] = t.resets();
+    expect(again).toEqual(first);
+  });
+
+  it.each([
+    ["nothing_held", "Nothing to unlearn."],
+    ["price_changed", "The price has changed."],
+    ["not_enough_gold", "Your purse is too light for this penance."],
+    ["refunded", "Could not reset. Your gold is returned."],
+  ])("should redraw his card with a %s refusal's words, [Yes] held until a new card (U34)", (reason, words) => {
+    const t = atThePrice();
+    t.pick("yes");
+    t.refuseReset(words, reason);
+    expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n${words}\n\n${priceLine(0)}`);
+    t.pick("yes");
+    expect(t.resets()).toHaveLength(1);
+    t.pick("no");
+    t.pick("unlearn");
+    t.pick("yes");
+    expect(t.resets()).toHaveLength(2);
+  });
+
+  it("should draw [Unlearn my path] pressable with ranks held and a price (U32)", () => {
+    const { talk, drawnEnabled } = atTheChapel({ passive_ranks: HELD, passive_reset_price: 0 });
+    talk();
+    expect(drawnEnabled("unlearn")).toBe(true);
+  });
+
+  // Review fix round 1: [No] and his price card again mints a new id; the older send's answer is not this card's.
+  it.each([
+    ["failed", "Could not reset. Try again."],
+    ["not_enough_gold", "Your purse is too light for this penance."],
+  ])("should never redraw a reopened card with an older card's %s refusal, only release its [Yes] (U34)", (reason, words) => {
+    const t = atThePrice();
+    t.pick("yes");
+    const [first] = t.resets();
+    t.pick("no");
+    t.pick("unlearn");
+    // the older send still waits: the new card's [Yes] is drawn held
+    expect(t.drawnEnabled("yes")).toBe(false);
+
+    t.refuseReset(words, reason, first.reset_id);
+
+    expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n\n${priceLine(0)}`);
+    expect(said(t.stage)).not.toContain(`${PRICE_LINE}\n${words}\n\n${priceLine(0)}`);
+    expect(passing(t.stage, words)).toBe(false);
+    expect(t.drawnEnabled("yes")).toBe(true);
+    t.pick("yes");
+    const [, second] = t.resets();
+    expect(second.reset_id).not.toBe(first.reset_id);
+  });
+
+  it("should keep a reopened card up, its [Yes] released, when an older card's send gives up (U34)", () => {
+    const t = atThePrice();
+    t.pick("yes");
+    t.pick("no");
+    t.pick("unlearn");
+    expect(t.drawnEnabled("yes")).toBe(false);
+
+    t.waits()[0][1]();
+
+    expect(t.hub.dialogue).toBeDefined();
+    expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n\n${priceLine(0)}`);
+    expect(t.drawnEnabled("yes")).toBe(true);
+    t.pick("yes");
+    const [first, second] = t.resets();
+    expect(second.reset_id).not.toBe(first.reset_id);
+    // the reopened card's own wait is its own
+    expect(t.waits()).toHaveLength(2);
+  });
+
+  it("should say a refusal in passing once his card has closed (U34)", () => {
+    const t = atThePrice();
+    t.pick("yes");
+    t.answer(t.keys.esc);
+    expect(t.hub.dialogue).toBeUndefined();
+    t.refuseReset("Leave the queue to reset.", "queued");
+    expect(passing(t.stage, "Leave the queue to reset.")).toBe(true);
+  });
+
+  it("should never let a reset's refusal reach the session's fatal handler (U35)", () => {
+    // the real socket's routing: a refusal no one claims goes to the global handler
+    const { hub } = hubOnStage();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fatal = vi.fn();
+    socketManager.setOnMessageError(fatal);
+    hub.listenForQueue();
+    const words = "Nothing to unlearn.";
+    (socketManager as unknown as { dispatch(data: unknown): void }).dispatch({
+      action: RESET_PASSIVE_TREE,
+      error: words,
+      payload: { message: words, reason: "nothing_held" },
+    });
+    hub.release("shutdown");
+    socketManager.setOnMessageError(() => {});
+    expect(fatal).not.toHaveBeenCalled();
+  });
+
+  it("should claim the reset's refusals with the town's other replies, and hand them back as it leaves (U35)", () => {
+    const t = atTheChapel();
+    expect(t.offError).not.toHaveBeenCalledWith(RESET_PASSIVE_TREE);
+    t.hub.release("shutdown");
+    expect(t.offError).toHaveBeenCalledWith(RESET_PASSIVE_TREE);
+  });
+
+  it("should close his card after 10 s with neither, saying nothing, its reset id gone (U34)", () => {
+    const t = atThePrice();
+    t.pick("yes");
+    expect(t.waits()).toHaveLength(1);
+    const madeBefore = t.stage.made.length;
+    t.waits()[0][1]();
+    expect(t.hub.dialogue).toBeUndefined();
+    expect(t.stage.made.slice(madeBefore).some((m) => m.depth === 1000)).toBe(false);
+    // a late empty state is no news: no notice
+    t.render({ passive_ranks: {}, passive_reset_price: 0 });
+    expect(passing(t.stage, POINTS_RETURNED)).toBe(false);
+  });
+
+  it("should hold the player still across both cards and the wait (FS-TQZ5J § Change: A conversation holds the player still)", () => {
+    const t = atTheChapel();
+    const frame = bareFrames(t.hub);
+    const moves = () => t.send.mock.calls.filter(([action]) => action === ActionType.Move).map(([, payload]) => payload);
+    t.talk();
+    t.pick("unlearn");
+    t.pick("yes");
+    t.keys.w.isDown = true;
+    frame();
+    frame();
+    // the visit's first frame, its stop, is behind it: W held under his cards sends nothing
+    expect(moves()).toEqual([]);
+    expect(t.hub.dialogue).toBeDefined();
   });
 });
 
@@ -7507,6 +7858,30 @@ describe("HubScene the nameplates' title line (FS-E1ZDG §K.41)", () => {
     hub.placePlayer(entry("Bram"), true);
     hub.placePlayer(entry("Bram", { specialization: "guardian" }), true);
     expect(words(stage.made)).toEqual(["Bram", "Guardian"]);
+  });
+
+  // FS-8RZ51 §Change: A reset at the Confessor, U36 and §Edge States (a party member watching): the state
+  // after a reset drops `specialization` from the player's entry and from how others see them
+  it("should take the title down, re-dress the look and drop the aura from the next state after a reset, own and another's", () => {
+    const { hub: raw, stage } = onStage();
+    const hub = raw as Hub & { looks?: { see: ReturnType<typeof vi.fn> }; auras?: { see: ReturnType<typeof vi.fn> } };
+    hub.placePlayer(entry("Bram", { specialization: "guardian" }), true);
+    hub.placePlayer(entry("Wren", { class: "mage", specialization: "spellwarden" }), false);
+    expect(words(stage.made)).toEqual(["Bram", "Guardian", "Wren", "Spellwarden"]);
+    hub.looks = { see: vi.fn() };
+    hub.auras = { see: vi.fn() };
+
+    const bram = entry("Bram", { passive_ranks: {} });
+    const wren = entry("Wren", { class: "mage" });
+    hub.placePlayer(bram, true);
+    hub.placePlayer(wren, false);
+
+    expect(words(stage.made)).toEqual(["Bram", "Wren"]);
+    for (const seen of [hub.looks.see, hub.auras.see])
+      expect(seen.mock.calls).toEqual([
+        ["Bram", bram],
+        ["Wren", wren],
+      ]);
   });
 });
 

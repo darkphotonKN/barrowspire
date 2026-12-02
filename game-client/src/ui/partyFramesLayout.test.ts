@@ -394,6 +394,14 @@ describe("partyFrameRows: a row's title", () => {
     expect(rowsOf([], {})[0]).not.toHaveProperty("title");
     expect(rowsOf([], { specialization: "paladin" })[0]).not.toHaveProperty("title");
   });
+
+  // FS-8RZ51 §Change: A reset at the Confessor, U36: the state after a reset drops `specialization`
+  it("drops the own and a same-world teammate's title from the state after a reset", () => {
+    const before = rowsOf([seen("wren", { current_health: 30, max_health: 120, specialization: "shadow_ranger" })]);
+    expect(before.map((r) => r.title)).toEqual(["Berserker", "Shadow Ranger"]);
+    const after = rowsOf([seen("wren", { current_health: 30, max_health: 120 })], {});
+    for (const row of after) expect(row).not.toHaveProperty("title");
+  });
 });
 
 describe("partyFrameRows: an away member is greyed (FS-NCC9J R25)", () => {

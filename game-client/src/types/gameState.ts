@@ -253,6 +253,12 @@ export interface PlayerState extends PublicPlayerState {
   passive_ranks?: Record<string, number>;
   /** The unspent passive points, derived from the current level (FS-8RZ51 R7, R23). */
   passive_points?: number;
+  /**
+   * What unlearning the whole tree at the Confessor costs, in whole gold (FS-8RZ51 § Change: A reset
+   * at the Confessor, U23): worked out by the server from the level, in the HUB world only; absent
+   * in a field and a run, and from a server that cannot reset. Never on an `other_players` entry.
+   */
+  passive_reset_price?: number;
   /** The owner's class book, in a run only (FS-X2CMM §F R32); never on an `other_players` entry (R33). */
   book?: BookState;
   /**
@@ -757,12 +763,13 @@ export interface GateState {
 // Complete game state received from server
 /**
  * One of the hub's residents. `function` is empty for an ambient NPC; the Elder's is
- * `storyteller` (FS-0XMCP §Requirements 23).
+ * `storyteller` (FS-0XMCP §Requirements 23); the chapel's Confessor, a fixed resident who still
+ * sends his `appearance`, is `confessor` (FS-8RZ51 § Change: A reset at the Confessor, U30).
  */
 export interface NPCState {
   entity_id: UUID;
   name: string;
-  function: "" | "storyteller" | "storekeeper";
+  function: "" | "storyteller" | "storekeeper" | "confessor";
   /** How they look, e.g. "green_skirt". Empty for a function NPC. */
   appearance?: string;
   position: Position;

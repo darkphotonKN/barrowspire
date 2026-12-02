@@ -71,6 +71,11 @@ export interface MessageError {
   message?: string;
   /** The refusal's stable reason code, when the server sends one: switched on, never shown. */
   reason?: string;
+  /**
+   * The refusal's whole payload, for an action whose refusal carries more than its words and reason
+   * (a `reset_passive_tree` refusal's `reset_id`, FS-8RZ51 § Change: A reset at the Confessor, U34).
+   */
+  payload?: Record<string, unknown>;
 }
 
 // SocketManager.js
@@ -377,6 +382,7 @@ export class SocketManager {
       // a stable reason the client writes its own copy for (FS-X2F2H §Requirements 60)
       if (typeof data.payload?.reason === "string")
         info.reason = data.payload.reason;
+      if (data.payload && typeof data.payload === "object") info.payload = data.payload;
       const scoped = this.errorListeners.get(info.action);
       if (scoped) scoped(info);
       else this.onMessageError?.(info);
@@ -860,6 +866,12 @@ export class SocketManager {
   private handleGameStateUpdate(state: ClientGameState): void {
     // Log the state with formatted output
     GameStateLogger.logGameState(state);
+
+    // The active character's specialization as its own state says it, in every world, before any scene
+    // hears the state: a path taken, a reset landed late or made in another tab (FS-8RZ51 § Change: A
+    // reset at the Confessor, U36).
+    if (state.current_player)
+      useGameStore.getState().takeSpecialization(state.current_player.specialization);
 
     // Notify all game state listeners
     this.gameStateListeners.forEach((listener) => {

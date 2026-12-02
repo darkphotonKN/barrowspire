@@ -17,3 +17,18 @@ func gainedSpecialization(entity *ecs.Entity, spec string) {
 		systems.ApplySellswordPool(entity)
 	}
 }
+
+// lostSpecialization undoes the pick's one-off changes on a body that has just
+// stopped being spec, at a reset (FS-8RZ51 §Change: A reset at the Confessor
+// U26), run from ReplacePassiveRanks under the world's lock: the Sellsword's
+// parry-charge max goes back to the mercenary's, its charges capped there.
+// The Berserker's price needs no case here: ApplyPassiveBonus, which
+// ReplacePassiveRanks runs first, gives the max back and leaves current HP.
+// Every other specialization, and the tree ability, are read from the ranks
+// cast by cast, so they go with them.
+func lostSpecialization(entity *ecs.Entity, spec string) {
+	switch spec {
+	case passivetree.Sellsword:
+		systems.CapParryCharges(entity, Classes["mercenary"].Resource.Max)
+	}
+}

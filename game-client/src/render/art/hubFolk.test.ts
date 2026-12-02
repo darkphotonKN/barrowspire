@@ -104,6 +104,8 @@ describe("folkLook", () => {
   it.each([
     ["storyteller", "folk_resident_trousers"],
     ["storekeeper", "folk_quartermaster"],
+    // the Confessor as a function NPC keeps his bespoke sheet (FS-8RZ51 § Change: A reset at the Confessor, U30)
+    ["confessor", "folk_confessor"],
   ] as const)("should draw the %s NPC as their own character", (fn, sheet) => {
     expect(folkLook({ function: fn, appearance: "" }, BAKED)).toEqual({
       sheet,
@@ -113,6 +115,7 @@ describe("folkLook", () => {
 
   it("should know only the functions the server sends, the Warden's old name gone (FS-0XMCP R25)", () => {
     expect(Object.keys(FUNCTION_NPC_SHEETS).sort()).toEqual([
+      "confessor",
       "storekeeper",
       "storyteller",
     ]);
@@ -157,7 +160,7 @@ const HUB_RESIDENTS = [
   "slate_trousers",
   "flax_skirt",
 ];
-const HUB_FUNCTIONS = ["storyteller", "storekeeper"] as const;
+const HUB_FUNCTIONS = ["storyteller", "storekeeper", "confessor"] as const;
 
 describe("the shipped hub folk (public/art/manifest.json)", () => {
   const manifest = JSON.parse(

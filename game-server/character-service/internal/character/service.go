@@ -58,6 +58,12 @@ type Repository interface {
 	// returned as is with nothing written; a character that is not the
 	// member's live one is ErrNotFound.
 	SpendPassivePoint(ctx context.Context, spend PassiveSpend, decide func(*Character) (bool, error)) (*Character, error)
+	// ResetPassiveRanks locks the member's live character as SpendPassivePoint
+	// does and, for a reset id not yet recorded for it, records the id and
+	// deletes every rank it holds. A known reset id deletes nothing and
+	// answers the ranks held now. A character that is not the member's live
+	// one is ErrNotFound, with nothing recorded or deleted.
+	ResetPassiveRanks(ctx context.Context, reset PassiveReset) (*PassiveResetResult, error)
 	// ListRaces reads every race in catalogue order (FS-KHVYR R7).
 	ListRaces(ctx context.Context) ([]*Race, error)
 	// GetRace reads one race; an id no row has is ErrNotFound.
@@ -241,4 +247,19 @@ func (s *service) SpendPassivePoint(ctx context.Context, spend PassiveSpend) (*P
 		return nil, fmt.Errorf("spend passive point: %w", err)
 	}
 	return &PassiveSpendResult{Applied: verdict == passivetree.Allowed, Ranks: c.PassiveRanks}, nil
+}
+
+// ResetPassiveRanks unlearns the character's whole passive tree: every rank,
+// the tree ability and the specialization with them (FS-8RZ51 §Change: A
+// reset at the Confessor U3–U8). Points derive from level, so nothing else
+// changes. A missing member, character or reset id is ErrInvalidInput.
+func (s *service) ResetPassiveRanks(ctx context.Context, reset PassiveReset) (*PassiveResetResult, error) {
+	if reset.MemberID == uuid.Nil || reset.CharacterID == uuid.Nil || reset.ResetID == uuid.Nil {
+		return nil, fmt.Errorf("reset passive ranks: member, character and reset id required: %w", commonconstants.ErrInvalidInput)
+	}
+	result, err := s.repo.ResetPassiveRanks(ctx, reset)
+	if err != nil {
+		return nil, fmt.Errorf("reset passive ranks: %w", err)
+	}
+	return result, nil
 }

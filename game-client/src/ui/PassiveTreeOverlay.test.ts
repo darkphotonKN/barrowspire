@@ -158,6 +158,14 @@ describe("the passive tree overlay's panel (FS-8RZ51 R34, R35)", () => {
     expect(words().some((w) => w.startsWith("TIER"))).toBe(false);
   });
 
+  // FS-8RZ51 § Change: A reset at the Confessor, U37 (I-8RZ51-29): only the Confessor resets
+  it("should offer no reset control in town with ranks held: no word of one, and nothing to send but a spend (U37)", () => {
+    const { words, live } = opened("hub", warrior(TO_M4, 2, 20));
+    expect(words().some((w) => /reset|unlearn|respec|refund/i.test(w))).toBe(false);
+    // its one hit is its ×; the plates are hit by pointerDown, which only spends
+    expect(live().filter((m) => m.kind === "zone" && m.interactive)).toHaveLength(1);
+  });
+
   it("should take everything down as it closes", () => {
     const { overlay, live } = opened();
     overlay.close();
@@ -755,5 +763,74 @@ describe("one node's plate drawn with a previewed look (FS-8RZ51 §Change: A lit
     expect(nodeOf("warrior.t2a").node.state).toBe("available");
     expect(open.inks).toContain(TREE_INK.idle.tint);
     expect(open.circles?.some((c) => c.fill?.[0] === palette.treeHue.mana)).toBeFalsy();
+  });
+});
+
+// FS-8RZ51 §Change: A reset at the Confessor, U36 and §Edge States (the tree opened at once): a reset
+// arrives as one state with every rank and the specialization gone and every point back. The tree, open
+// through it or opened after it, draws that state as a fresh one would: no lit plate, glow, lock or held
+// mark is left of the state before.
+describe("the passive tree overlay after a reset at the Confessor (FS-8RZ51 §Change: A reset at the Confessor, U36)", () => {
+  afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
+
+  /** A Guardian at level 20: the path to the specializations, Heavy Hand at max, the ability and the pick held. */
+  const BEFORE: TreeSource = {
+    ...warrior({ ...TO_M4, "warrior.t2a": 3, "warrior.t6a": 1 }, 0, 20),
+    specialization: "guardian",
+  };
+  /** The next state: no ranks, the 13 points back, no specialization. */
+  const AFTER: TreeSource = warrior({}, 13, 20);
+
+  /** What stands drawn, by what it is and how it was drawn: two overlays drawing one state alike match. */
+  const drawn = (env: ReturnType<typeof stage>) =>
+    env.live().map(({ kind, words, depth, ops, inks, fills, circles, pts }) => ({ kind, words, depth, ops, inks, fills, circles, pts }));
+  const halos = (env: ReturnType<typeof stage>) =>
+    env.live().flatMap((m) => m.circles ?? []).filter((c) => c.fill?.[1] === haloDiscAlpha());
+  const lockMarks = (env: ReturnType<typeof stage>) => env.live().find((m) => m.kind === "graphics" && m.depth === LOCK_DEPTH)!;
+  const litPlates = (env: ReturnType<typeof stage>) =>
+    env.live().flatMap((m) => m.fills ?? []).filter(([c, a]) => a === LIT_PLATE_ALPHA && (c === palette.frame || c === palette.frameBright));
+
+  it("should redraw live, while open, as the state after a fresh tree on it draws it", () => {
+    const env = opened("hub", BEFORE);
+    expect(env.words()).toContain("Guardian · 0 points");
+    expect(halos(env).length).toBeGreaterThan(0);
+    expect(lockMarks(env).ops).toContain("fillCircle");
+    const old = env.live();
+
+    env.overlay.show(AFTER);
+
+    expect(old.every((m) => m.destroyed)).toBe(true);
+    expect(drawn(env)).toEqual(drawn(opened("hub", AFTER)));
+  });
+
+  it("should head it with the class and every point, every node at 0 rank, no glow, lit plate or lock left", () => {
+    const env = opened("hub", BEFORE);
+    env.overlay.show(AFTER);
+    const words = env.words();
+    expect(words).toContain("Warrior · 13 points");
+    expect(words).not.toContain("Guardian · 0 points");
+    expect(words.filter((w) => /^\d \/ \d$/.test(w)).every((w) => w.startsWith("0 /"))).toBe(true);
+    expect(halos(env)).toEqual([]);
+    expect(litPlates(env)).toEqual([]);
+    expect(lockMarks(env).ops).not.toContain("fillCircle");
+    for (const hue of Object.values(palette.treeHue)) expect(env.live().flatMap((m) => m.inks)).not.toContain(treeLitInk(hue).idle.tint);
+  });
+
+  it("should draw the state after as it opens again, when the reset landed while it was closed", () => {
+    const env = opened("hub", BEFORE);
+    env.overlay.close();
+    env.overlay.show(AFTER);
+    expect(env.live()).toEqual([]);
+    env.overlay.open();
+    expect(drawn(env)).toEqual(drawn(opened("hub", AFTER)));
+  });
+
+  it("should redraw a tooltip standing over a held node with no rank marked held", () => {
+    const env = opened("hub", BEFORE);
+    env.hover("t2a");
+    expect(env.words()).toContain("• Rank 3: +6% slash damage");
+    env.overlay.show(AFTER);
+    expect(env.words()).toContain("  Rank 1: +6% slash damage");
+    expect(env.words().filter((w) => w.startsWith("• "))).toEqual([]);
   });
 });

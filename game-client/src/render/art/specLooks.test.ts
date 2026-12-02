@@ -358,6 +358,81 @@ describe("SpecLooks: layered figures (FS-4X983 §D)", () => {
   });
 });
 
+// FS-8RZ51 §Change: A reset at the Confessor, U36 and §Edge States (a party member watching): the state
+// after a reset carries no specialization, and the body is re-dressed in its class's base sheet, resident
+// (ADR-0059), between one frame and the next, own and others'
+describe("SpecLooks after a reset at the Confessor (FS-8RZ51 §Change: A reset at the Confessor, U36)", () => {
+  it("should re-dress another player's landed look to the base sheet on the same sprite, fetching nothing", () => {
+    const w = world();
+    w.see("rival", berserker);
+    w.art.finish();
+    const { sprite } = w.drawn.get("rival")!;
+    expect(w.drawn.get("rival")!.anim.sheet).toBe("char_knight_berserker");
+    w.worn.length = 0;
+
+    w.see("rival", { class: "warrior" });
+    w.frame(16);
+
+    expect(w.worn.map(([id, anim]) => [id, anim.sheet])).toEqual([["rival", "char_knight_base"]]);
+    expect(w.drawn.get("rival")!.sprite).toBe(sprite);
+    expect(sprite.plays.at(-1)?.key).toBe("char_knight_base/idle/1");
+    expect(sprite.texture).toBe(atlasTextureKey("knight-1"));
+    expect(w.art.queued).toEqual(BERSERKER);
+    expect(w.warn).not.toHaveBeenCalled();
+  });
+
+  it("should re-dress the player's own preloaded look to the base sheet", () => {
+    const w = world({ textures: BERSERKER, held: ["knight_berserker"] });
+    w.see("me", berserker);
+    w.frame(0);
+    expect(w.drawn.get("me")!.anim.sheet).toBe("char_knight_berserker");
+
+    w.see("me", { class: "warrior", specialization: undefined });
+    w.frame(16);
+
+    expect(w.drawn.get("me")!.anim.sheet).toBe("char_knight_base");
+    expect(w.drawn.get("me")!.sprite.plays.at(-1)?.key).toBe("char_knight_base/idle/1");
+    expect(w.art.queued).toEqual([]);
+  });
+
+  it("should keep the base sheet when the look lands after the reset that dropped it", () => {
+    const w = world();
+    w.see("rival", berserker);
+    w.see("rival", { class: "warrior" });
+    w.art.finish();
+    w.frame(0);
+    expect(w.drawn.get("rival")!.anim.sheet).toBe("char_knight_base");
+    expect(w.worn).toEqual([]);
+  });
+
+  it("should re-dress one body only: a second wearer of the look keeps it", () => {
+    const w = world();
+    w.see("me", berserker);
+    w.see("rival", berserker);
+    w.art.finish();
+
+    w.see("me", { class: "warrior" });
+    w.see("rival", berserker);
+
+    expect(w.drawn.get("me")!.anim.sheet).toBe("char_knight_base");
+    expect(w.drawn.get("rival")!.anim.sheet).toBe("char_knight_berserker");
+  });
+
+  it("should not dress the body in the look again on the states after", () => {
+    const w = world();
+    w.see("rival", berserker);
+    w.art.finish();
+    w.see("rival", { class: "warrior" });
+    w.worn.length = 0;
+    for (let t = 16; t < 100; t += 16) {
+      w.see("rival", { class: "warrior" });
+      w.frame(t);
+    }
+    expect(w.worn).toEqual([]);
+    expect(w.drawn.get("rival")!.anim.sheet).toBe("char_knight_base");
+  });
+});
+
 // FS-4X983 §E R26-R29: a body's other hairstyles, on its head group, fetched on demand
 describe("SpecLooks: head groups (FS-4X983 §E)", () => {
   const ORC_HEADS = [atlasTextureKey("head_mercenary_base_m_orc-0")];
@@ -435,6 +510,26 @@ describe("SpecLooks: head groups (FS-4X983 §E)", () => {
     const me = w.drawn.get("me")!.anim;
     expect([me.sheet, me.head]).toEqual(["char_mercenary_sellsword_m", "head_mercenary_sellsword_m_orc_dreads"]);
     expect(w.looks.look({ ...dreads, specialization: "sellsword" }).recolour).toEqual(w.looks.look(dreads).recolour);
+  });
+
+  // FS-8RZ51 §Change: A reset at the Confessor, U36: the look goes, his race, hair and tones stay
+  it("should re-dress a layered Sellsword to his base body after a reset at once, his own head once its base group lands (R27)", () => {
+    const w = world();
+    w.see("me", { ...dreads, specialization: "sellsword" });
+    w.art.finish();
+    expect(w.drawn.get("me")!.anim.sheet).toBe("char_mercenary_sellsword_m");
+    const queued = w.art.queued.length;
+
+    w.see("me", dreads);
+
+    // the base body at once, the race's default head standing in, recoloured to his tones
+    let me = w.drawn.get("me")!.anim;
+    expect([me.sheet, me.head]).toEqual(["char_mercenary_base_m", "head_mercenary_base_m_orc_scalp_lock"]);
+    expect(w.looks.look(dreads).recolour).toEqual(w.looks.look({ ...dreads, specialization: "sellsword" }).recolour);
+    expect(w.art.queued.slice(queued)).toEqual(ORC_HEADS);
+    w.art.finish();
+    me = w.drawn.get("me")!.anim;
+    expect([me.sheet, me.head]).toEqual(["char_mercenary_base_m", "head_mercenary_base_m_orc_dreads"]);
   });
 });
 

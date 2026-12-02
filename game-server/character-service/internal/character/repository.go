@@ -281,6 +281,78 @@ func (r *repository) SpendPassivePoint(ctx context.Context, spend PassiveSpend, 
 	return &c, nil
 }
 
+// ResetPassiveRanks resets one character's passive tree in one transaction
+// (FS-8RZ51 §Change: A reset at the Confessor U4). The member's live character
+// row is locked with the lock SpendPassivePoint takes, so a spend and a reset
+// of one character are decided one after the other, each on what the other
+// left. The reset id is recorded in passive_resets (U6), with whether ranks
+// were held, and only a newly recorded id deletes every passive_ranks row of
+// the character. A known id deletes nothing and answers Applied false with the
+// ranks held now and the Cleared it was recorded with (U7); a reset of nothing
+// is still recorded (U8).
+func (r *repository) ResetPassiveRanks(ctx context.Context, reset PassiveReset) (*PassiveResetResult, error) {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, wrapDBErr("begin passive reset", err)
+	}
+	// a no-op once committed
+	defer func() { _ = tx.Rollback() }()
+
+	if err := lockLiveCharacter(ctx, tx, reset.MemberID, reset.CharacterID); err != nil {
+		return nil, wrapDBErr("lock character for passive reset", err)
+	}
+	held, err := passiveRanksOf(ctx, tx, reset.CharacterID)
+	if err != nil {
+		return nil, err
+	}
+
+	recordQuery := `
+		INSERT INTO passive_resets (character_id, reset_id, cleared)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (character_id, reset_id) DO NOTHING`
+	res, err := tx.ExecContext(ctx, recordQuery, reset.CharacterID, reset.ResetID, len(held) > 0)
+	if err != nil {
+		return nil, wrapDBErr("record passive reset", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return nil, wrapDBErr("record passive reset rows affected", err)
+	}
+	if n == 0 {
+		// a known reset id: nothing deleted, the ranks held now answered with
+		// the cleared it was recorded with, so a re-send can tell a reset of
+		// nothing from one that cleared ranks (U7, amended 2026-12-02)
+		var cleared bool
+		clearedQuery := `SELECT cleared FROM passive_resets WHERE character_id = $1 AND reset_id = $2`
+		if err := tx.GetContext(ctx, &cleared, clearedQuery, reset.CharacterID, reset.ResetID); err != nil {
+			return nil, wrapDBErr("read recorded passive reset", err)
+		}
+		return &PassiveResetResult{Applied: false, Cleared: cleared, Ranks: held}, nil
+	}
+
+	deleteQuery := `DELETE FROM passive_ranks WHERE character_id = $1`
+	if _, err := tx.ExecContext(ctx, deleteQuery, reset.CharacterID); err != nil {
+		return nil, wrapDBErr("delete passive ranks", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, wrapDBErr("commit passive reset", err)
+	}
+	return &PassiveResetResult{Applied: true, Cleared: len(held) > 0, Ranks: passivetree.Ranks{}}, nil
+}
+
+// lockLiveCharacter takes the row lock on the member's live character, the
+// characters row SpendPassivePoint and ApplyExperienceGrant lock. No such row
+// is sql.ErrNoRows.
+func lockLiveCharacter(ctx context.Context, tx *sqlx.Tx, memberID, characterID uuid.UUID) error {
+	lockQuery := `
+		SELECT id
+		FROM characters
+		WHERE id = $1 AND player_id = $2 AND deleted_at IS NULL
+		FOR UPDATE`
+	var id uuid.UUID
+	return tx.GetContext(ctx, &id, lockQuery, characterID, memberID)
+}
+
 // raceRow is one races row.
 type raceRow struct {
 	ID                string `db:"id"`

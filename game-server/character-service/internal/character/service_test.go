@@ -36,6 +36,11 @@ type fakeRepo struct {
 	spendWrites []PassiveSpend
 	spendErr    error
 
+	// the resets handed in, and the canned answer
+	resets   []PassiveReset
+	reset    *PassiveResetResult
+	resetErr error
+
 	races    []*Race
 	racesErr error
 	// raceErr fails GetRace, as a database outage would
@@ -145,6 +150,14 @@ func (f *fakeRepo) SpendPassivePoint(ctx context.Context, spend PassiveSpend, de
 		locked.PassiveRanks[spend.NodeID] = spend.Rank
 	}
 	return &locked, nil
+}
+
+// ResetPassiveRanks records the reset handed in and answers the canned
+// result; the transaction itself is proven against Postgres in
+// passive_reset_repository_test.go.
+func (f *fakeRepo) ResetPassiveRanks(ctx context.Context, reset PassiveReset) (*PassiveResetResult, error) {
+	f.resets = append(f.resets, reset)
+	return f.reset, f.resetErr
 }
 
 func (f *fakeRepo) SoftDelete(ctx context.Context, playerID, id uuid.UUID) error {

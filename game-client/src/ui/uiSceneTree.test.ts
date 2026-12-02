@@ -244,6 +244,22 @@ describe("the tree slot's worlds and state (FS-8RZ51 R33, R36, R41)", () => {
     expect(t.marks).toEqual([true, false]);
   });
 
+  // FS-8RZ51 §Change: A reset at the Confessor, U36: every rank and the specialization go in one state
+  it("should hand the open tree the state after a reset whole, no rank or title kept, and set the marker for the points back", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("hub").report);
+    t.slot.show(t.bridge.world);
+    t.slot.toggle();
+    const spent = { ...me(0), level: 20, passive_ranks: { "warrior.r1": 1, "warrior.r2": 1, "warrior.t6a": 1 }, specialization: "guardian" } as CharacterSource;
+    t.slot.hear({ kind: "seen", character: spent });
+    expect(t.marks).toEqual([false]);
+
+    t.slot.hear({ kind: "seen", character: { username: "Ash", class: "warrior", level: 20, passive_ranks: {}, passive_points: 3 } as CharacterSource });
+
+    expect(t.built[0].shown.at(-1)).toEqual({ class: "warrior", level: 20, passive_ranks: {}, passive_points: 3, specialization: undefined });
+    expect(t.marks).toEqual([false, true]);
+  });
+
   it("should close at the run's end silently (R36)", () => {
     const t = onSlot();
     t.bridge.report(aWorld("run").report);

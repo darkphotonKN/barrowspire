@@ -167,6 +167,9 @@ type SessionManager interface {
 	RenewToken(ctx context.Context, conn *websocket.Conn, token string) error
 	// spend_passive_point, as the connection's player (FS-8RZ51 R16–R20)
 	SpendPassivePoint(ctx context.Context, conn *websocket.Conn, nodeID string, rank int) error
+	// reset_passive_tree, as the connection's player (FS-8RZ51 §Change: A
+	// reset at the Confessor U21–U28)
+	ResetPassiveTree(ctx context.Context, conn *websocket.Conn, resetID uuid.UUID, price int64) error
 }
 
 // Routing failures. The world a message belongs to is server-held state, so
@@ -435,12 +438,19 @@ func (h *messageHub) sendWorldEntry(conn *websocket.Conn, session *game.Session)
 // reason the client switches on. FS-X2F2H §Requirements 10, 14, 60.
 func (h *messageHub) refuseField(conn *websocket.Conn, action string, err error) {
 	reason, why := fieldRefusal(err)
+	h.refuseWithReason(conn, action, why, reason)
+}
+
+// refuseWithReason answers a refused action with its words, on the error and
+// in the payload, and the stable reason the client switches on beside them:
+// { action, error, payload: { message, reason } }.
+func (h *messageHub) refuseWithReason(conn *websocket.Conn, action, why, reason string) {
 	if sendErr := h.sender.SendMessageToConn(conn, types.Message{
 		Action:  action,
 		Payload: map[string]interface{}{"message": why, "reason": reason},
 		Error:   &why,
 	}); sendErr != nil {
-		slog.Warn("Could not deliver a field refusal", "action", action, "error", sendErr)
+		slog.Warn("Could not deliver a refusal", "action", action, "reason", reason, "error", sendErr)
 	}
 }
 
@@ -963,6 +973,14 @@ func (h *messageHub) Run(ctx context.Context) {
 			// next state shows it. FS-8RZ51 §D R16–R22; ADR-0079.
 			case constants.ActionSpendPassivePoint:
 				go h.spendPassivePoint(clientPackage)
+
+			// The whole passive tree unlearned at the Confessor, by the
+			// connection's player; off the loop, since it reads the queue and
+			// waits on character-service. Nothing is sent when it lands: the
+			// next state shows it. FS-8RZ51 §Change: A reset at the Confessor
+			// U21–U27; ADR-0079.
+			case constants.ActionResetPassiveTree:
+				go h.resetPassiveTree(clientPackage)
 
 			// A chat line: stamped and relayed on the loop to everyone seated on
 			// this pod; never forwarded to a world. FS-WJGFJ §Requirements B9–B11.

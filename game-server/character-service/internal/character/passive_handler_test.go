@@ -138,3 +138,69 @@ func TestCharacterRead_CarriesHeldRanks_NewCharacterNone(t *testing.T) {
 		t.Fatalf("created %+v, %v; want no ranks", created, err)
 	}
 }
+
+func TestResetPassiveRanks_ParsesAndAnswersAppliedClearedNoRanks(t *testing.T) {
+	stub := &stubService{reset: &PassiveResetResult{Applied: true, Cleared: true, Ranks: passivetree.Ranks{}}}
+	client := dial(t, stub)
+	member, id, reset := uuid.New(), uuid.New(), uuid.New()
+
+	got, err := client.ResetPassiveRanks(context.Background(), &pb.ResetPassiveRanksRequest{
+		MemberId: member.String(), CharacterId: id.String(), ResetId: reset.String(),
+	})
+
+	if err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if want := (PassiveReset{MemberID: member, CharacterID: id, ResetID: reset}); stub.resetIn != want {
+		t.Fatalf("service got %+v, want %+v", stub.resetIn, want)
+	}
+	if !got.GetApplied() || !got.GetCleared() || len(got.GetPassiveRanks()) != 0 {
+		t.Fatalf("got %+v, want applied, cleared, no ranks", got)
+	}
+}
+
+// A known reset id answers the ranks held now, in node id order.
+func TestResetPassiveRanks_KnownResetID_NotAppliedWithTheRanksHeld(t *testing.T) {
+	client := dial(t, &stubService{reset: &PassiveResetResult{Applied: false, Ranks: passivetree.Ranks{"warrior.r2": 1, "warrior.r1": 1}}})
+
+	got, err := client.ResetPassiveRanks(context.Background(), &pb.ResetPassiveRanksRequest{
+		MemberId: uuid.NewString(), CharacterId: uuid.NewString(), ResetId: uuid.NewString(),
+	})
+
+	if err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if ranks := ranksOf(t, got.GetPassiveRanks()); got.GetApplied() || got.GetCleared() || len(ranks) != 2 {
+		t.Fatalf("got %+v, want not applied with r1 and r2", got)
+	}
+}
+
+func TestResetPassiveRanks_ErrorCodes(t *testing.T) {
+	member, id, reset := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	tests := []struct {
+		name       string
+		err        error
+		req        *pb.ResetPassiveRanksRequest
+		want       codes.Code
+		wantCalled bool
+	}{
+		{"not found", commonconstants.ErrNotFound, &pb.ResetPassiveRanksRequest{MemberId: member, CharacterId: id, ResetId: reset}, codes.NotFound, true},
+		{"database down", commonconstants.ErrTransient, &pb.ResetPassiveRanksRequest{MemberId: member, CharacterId: id, ResetId: reset}, codes.Unavailable, true},
+		{"non-uuid member", nil, &pb.ResetPassiveRanksRequest{MemberId: "nope", CharacterId: id, ResetId: reset}, codes.InvalidArgument, false},
+		{"non-uuid character", nil, &pb.ResetPassiveRanksRequest{MemberId: member, CharacterId: "nope", ResetId: reset}, codes.InvalidArgument, false},
+		{"non-uuid reset id", nil, &pb.ResetPassiveRanksRequest{MemberId: member, CharacterId: id, ResetId: "nope"}, codes.InvalidArgument, false},
+		{"no reset id", nil, &pb.ResetPassiveRanksRequest{MemberId: member, CharacterId: id}, codes.InvalidArgument, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stub := &stubService{err: tt.err}
+			client := dial(t, stub)
+
+			_, err := client.ResetPassiveRanks(context.Background(), tt.req)
+
+			if got := status.Code(err); got != tt.want || stub.reseted != tt.wantCalled {
+				t.Fatalf("code = %v (%v) called %v, want %v called %v", got, err, stub.reseted, tt.want, tt.wantCalled)
+			}
+		})
+	}
+}

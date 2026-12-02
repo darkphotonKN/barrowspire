@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/darkphotonKN/barrowspire-server/common/passivetree"
 	"github.com/darkphotonKN/barrowspire-server/common/progression"
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	grpcauth "github.com/darkphotonKN/barrowspire-server/game-service/grpc/auth"
@@ -122,15 +123,30 @@ type Server struct {
 	// what every run's purchases are paid from; nil on a pod built without one
 	// (FS-9JV5K §B R7)
 	wallet game.WalletDebiter
+
+	// what a paid reset is charged from and refunded to; nil on a pod built
+	// without one, which refuses a priced reset (FS-8RZ51 §Change: A reset at
+	// the Confessor U13, U18)
+	purse ResetPurse
+
+	// a member's passive writes, a spend and a reset, one at a time
+	// (FS-8RZ51 §Change: A reset at the Confessor U28)
+	passiveWrites memberGuards
+	// the reset's price at a level: passivetree.ResetPrice, unless a test
+	// charges one while the rate is 0 (U2); every world's serializer prices
+	// the wire with it too, so the price shown is the price checked
+	resetPrice *resetPricing
 }
 
 // CharacterReader is character-service as the server uses it: reading one of
 // a member's characters, scoped by member (another member's, a deleted, and an
 // unknown character are all types.ErrCharacterNotFound; FS-BDA7X §Requirements
-// 5), and spending its passive points (FS-8RZ51 R19).
+// 5), spending its passive points (FS-8RZ51 R19) and resetting them all
+// (FS-8RZ51 §Change: A reset at the Confessor U3).
 type CharacterReader interface {
 	GetCharacter(ctx context.Context, memberID, characterID uuid.UUID) (types.CharacterInPlay, error)
 	PassiveSpender
+	PassiveResetter
 }
 
 type MessageSender interface {
@@ -203,6 +219,8 @@ func NewServer(ctx context.Context, authClient grpcauth.AuthClient, queueService
 		partyMembership: newPartyMembership(),
 		endgameRun:      boot.devTestRoom,
 		wallet:          boot.wallet,
+		purse:           boot.resetPurse,
+		resetPrice:      newResetPricing(passivetree.ResetPrice),
 	}
 	if boot.partyStore != nil {
 		server.leaders = boot.partyStore
@@ -277,9 +295,11 @@ func NewServer(ctx context.Context, authClient grpcauth.AuthClient, queueService
 }
 
 // newStateSerializer is a world's serializer, handed the pod's party membership so that every world,
-// hub, field and run alike, tells a recipient their teammates' resource. FS-CH21F R6.
+// hub, field and run alike, tells a recipient their teammates' resource. FS-CH21F R6. It prices a
+// reset with the server's own price function, the one a reset is checked with (FS-8RZ51 §Change: A
+// reset at the Confessor U2, U23).
 func (s *Server) newStateSerializer(em *ecs.EntityManager) *serializer.StateSerializer {
-	return serializer.NewStateSerializer(em, s.partyMembership)
+	return serializer.NewStateSerializer(em, s.partyMembership).PricingResets(s.resetPrice.at)
 }
 
 /**

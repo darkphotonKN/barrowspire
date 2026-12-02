@@ -732,6 +732,21 @@ describe("GearOverlay stats panel (FS-HRH2J §C R24–30)", () => {
     expect(shown()).not.toContain("+15 max mana");
   });
 
+  // FS-8RZ51 §Change: A reset at the Confessor, U36: every rank and the specialization go in one state
+  it.each([
+    ["empty", {}],
+    ["absent", undefined],
+  ])("should empty the Passives group and drop the title while open, from one state to the next after a reset (ranks %s)", (_how, ranks) => {
+    const { overlay, shown } = statsOnStage();
+    overlay.updateCharacter({ ...ignis, level: 20, specialization: "pyromancer", passive_ranks: { "mage.t2b": 2, "mage.t2a": 3, "mage.t6b": 1 } });
+    expect(shown()).toEqual(expect.arrayContaining(["PYROMANCER", "+30 max mana", "Kindling"]));
+
+    overlay.updateCharacter({ ...ignis, level: 20, passive_points: 6, passive_ranks: ranks });
+
+    expect(shown()).toEqual(expect.arrayContaining(["MAGE", "PASSIVES", "None yet"]));
+    for (const gone of ["PYROMANCER", "+30 max mana", "+18% fireball damage", "Kindling"]) expect(shown()).not.toContain(gone);
+  });
+
   it("should update while open as health, the resource and worn gear change (R30)", () => {
     const { overlay, shown } = statsOnStage();
 

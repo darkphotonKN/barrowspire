@@ -308,6 +308,48 @@ describe("gameStore characters (FS-BDA7X req 39-40)", () => {
   });
 });
 
+describe("gameStore the active character's specialization (FS-8RZ51 § Change: A reset at the Confessor, U36)", () => {
+  it("should take the state's specialization onto the active character alone, gone when the state has none", async () => {
+    const a: ServerCharacter = { ...server("Aldric"), specialization: "berserker" };
+    const b: ServerCharacter = { ...server("Brynn", "archer"), specialization: "hunter" };
+    const { api } = fakeApi([a, b]);
+    const { storage } = memoryStorage({ [ACTIVE_CHARACTER_KEY]: a.id });
+    const store = createGameStore({ api, storage: () => storage });
+    await store.getState().loadCharacters();
+
+    store.getState().takeSpecialization(undefined);
+
+    expect(store.getState().getActiveCharacter()).not.toHaveProperty("specialization");
+    expect(store.getState().characters.find((c) => c.id === b.id)?.specialization).toBe("hunter");
+
+    store.getState().takeSpecialization("guardian");
+    expect(store.getState().getActiveCharacter()?.specialization).toBe("guardian");
+  });
+
+  it("should change nothing with no active character", () => {
+    const { api } = fakeApi();
+    const { storage } = memoryStorage();
+    const store = createGameStore({ api, storage: () => storage });
+    const before = store.getState().characters;
+    store.getState().takeSpecialization(undefined);
+    expect(store.getState().characters).toBe(before);
+  });
+
+  it.each([
+    ["the same specialization", "berserker", "berserker"],
+    ["none, as before", undefined, undefined],
+  ] as const)("should change nothing when the state says %s: every own state is taken, so no news is no write", async (_why, had, says) => {
+    const a: ServerCharacter = { ...server("Aldric"), ...(had ? { specialization: had } : {}) };
+    const { api } = fakeApi([a]);
+    const { storage } = memoryStorage({ [ACTIVE_CHARACTER_KEY]: a.id });
+    const store = createGameStore({ api, storage: () => storage });
+    await store.getState().loadCharacters();
+    const before = store.getState().characters;
+    store.getState().takeSpecialization(says);
+    expect(store.getState().characters).toBe(before);
+  });
+});
+
 describe("gameStore floor map (FS-KE075 §H.40)", () => {
   const map = (session_id: string, floor: number, width = 1440) => ({
     session_id,

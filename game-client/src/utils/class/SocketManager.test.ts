@@ -5,6 +5,8 @@ import { useChatStore } from "../../stores/chatStore";
 import { usePartyStore } from "../../stores/partyStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useMailboxStore } from "../../stores/mailboxStore";
+import type { Character } from "@/characters/roster";
+import { classDefaults } from "@/data/classDefaults";
 
 /** A socket the test drives by hand: the server side of each event is a method. */
 class FakeSocket implements SocketLike {
@@ -250,6 +252,7 @@ describe("SocketManager field worlds (FS-X2F2H §Requirements 10, 14, 55, 60)", 
       error: "Walk to the gate first.",
       message: "Walk to the gate first.",
       reason: "not_at_gate",
+      payload: { message: "Walk to the gate first.", reason: "not_at_gate" },
     });
   });
 });
@@ -274,8 +277,26 @@ describe("SocketManager refused actions (FS-QPDKN req 13, 14)", () => {
       action: "leave_run",
       error: "not in run",
       message: "You are not in a delve.",
+      payload: { message: "You are not in a delve." },
     });
     expect(global).not.toHaveBeenCalled();
+  });
+
+  it("hands on the refusal's whole payload: a reset refusal's reset id (FS-8RZ51 § Change: A reset at the Confessor, U34)", () => {
+    const { manager, old } = setup();
+    const refused = vi.fn();
+    manager.onError("reset_passive_tree", refused);
+
+    const payload = { message: "Nothing to unlearn.", reason: "nothing_held", reset_id: "id-1" };
+    old.receive({ action: "reset_passive_tree", error: "Nothing to unlearn.", payload });
+
+    expect(refused).toHaveBeenCalledWith({
+      action: "reset_passive_tree",
+      error: "Nothing to unlearn.",
+      message: "Nothing to unlearn.",
+      reason: "nothing_held",
+      payload,
+    });
   });
 
   it("falls back to the global handler for an action nobody listens to, and once the listener is gone", () => {
@@ -856,6 +877,60 @@ describe("SocketManager mailbox (FS-1GZGD R34, R43, A4: mail_arrived goes to the
     old.receive({ action: "mail_arrived", payload: {} });
 
     expect(old.sent.some((m) => JSON.parse(m).action === "mail_arrived")).toBe(false);
+  });
+});
+
+// Review fix round 1 (FS-8RZ51 § Change: A reset at the Confessor, U36): every own state keeps the active
+// character's specialization in the game store, so the controls panel and the next world's own look
+// follow a reset landed late, one made in another tab, and a path newly taken.
+describe("SocketManager the active character's specialization (FS-8RZ51 § Change: A reset at the Confessor, U36)", () => {
+  const brand: Character = {
+    id: "c1",
+    name: "Brand",
+    className: "warrior",
+    level: 20,
+    experience: 0,
+    levelFloor: 0,
+    ...classDefaults("warrior"),
+    createdAt: "",
+  };
+  const state = (world_type: string, current_player: Record<string, unknown> | null) => ({
+    session_id: "s-1",
+    world_type,
+    current_player: current_player && { entity_id: "me", username: "Brand", class: "warrior", position: { x: 0, y: 0 }, ...current_player },
+    other_players: [],
+  });
+  afterEach(() => useGameStore.setState({ characters: [], activeCharacterId: null }));
+
+  it.each(["hub", "field", "run"])("should take a specialization gained, then lost, from the own state in a %s", (world) => {
+    useGameStore.setState({ characters: [brand], activeCharacterId: "c1" });
+    const { old } = setup();
+
+    old.receive(state(world, { specialization: "guardian" }));
+    expect(useGameStore.getState().getActiveCharacter()?.specialization).toBe("guardian");
+
+    old.receive(state(world, {}));
+    expect(useGameStore.getState().getActiveCharacter()).not.toHaveProperty("specialization");
+  });
+
+  it("should have the store current before the scenes hear the state", () => {
+    useGameStore.setState({ characters: [brand], activeCharacterId: "c1" });
+    const { manager, old } = setup();
+    const seen: (string | undefined)[] = [];
+    manager.onGameStateUpdate(() => void seen.push(useGameStore.getState().getActiveCharacter()?.specialization));
+
+    old.receive(state("hub", { specialization: "berserker" }));
+
+    expect(seen).toEqual(["berserker"]);
+  });
+
+  it("should leave the specialization alone on a state with no own player", () => {
+    useGameStore.setState({ characters: [{ ...brand, specialization: "guardian" }], activeCharacterId: "c1" });
+    const { old } = setup();
+
+    old.receive(state("run", null));
+
+    expect(useGameStore.getState().getActiveCharacter()?.specialization).toBe("guardian");
   });
 });
 

@@ -98,3 +98,28 @@ func TestSpendError_ReadsTheRefusal(t *testing.T) {
 		assert.Error(t, err, name)
 	}
 }
+
+// FS-8RZ51 §Change: A reset at the Confessor U6–U8: the answer is taken as
+// is, the ranks never nil.
+func TestToPassiveReset_TakesTheAnswer(t *testing.T) {
+	assert.Equal(t, types.PassiveReset{Applied: true, Cleared: true, Ranks: passivetree.Ranks{}},
+		toPassiveReset(&pb.ResetPassiveRanksResponse{Applied: true, Cleared: true}))
+	assert.Equal(t, types.PassiveReset{Ranks: passivetree.Ranks{"warrior.r1": 1}},
+		toPassiveReset(&pb.ResetPassiveRanksResponse{PassiveRanks: []*pb.PassiveRank{{NodeId: "warrior.r1", Rank: 1}}}))
+}
+
+// U15: NotFound and InvalidArgument are a reset that certainly did not land,
+// read as types.ErrResetRefused, a definite failure; anything else is the
+// service failing to answer, whose outcome is unknown.
+func TestResetError_ReadsADefiniteFailure(t *testing.T) {
+	for _, code := range []codes.Code{codes.NotFound, codes.InvalidArgument} {
+		assert.ErrorIs(t, resetError(status.Error(code, "no")), types.ErrResetRefused, "%s", code)
+	}
+	for _, code := range []codes.Code{codes.Unavailable, codes.DeadlineExceeded, codes.Internal} {
+		err := resetError(status.Error(code, "down"))
+		assert.NotErrorIs(t, err, types.ErrResetRefused, "%s", code)
+		assert.Equal(t, code, status.Code(err))
+	}
+	plain := errors.New("context deadline exceeded")
+	assert.Equal(t, plain, resetError(plain))
+}

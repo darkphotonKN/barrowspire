@@ -875,6 +875,23 @@ type CharacterInPlay struct {
 	RaceBonus  RaceBonus  `json:"race_bonus,omitzero"`
 }
 
+// ErrResetRefused is a passive reset character-service turned away, so it
+// certainly did not land: the character not the member's (NotFound) or an id
+// it could not read (InvalidArgument). A paid reset refused so is refunded.
+// FS-8RZ51 §Change: A reset at the Confessor U15.
+var ErrResetRefused = errors.New("passive reset refused")
+
+// PassiveReset is character-service's answer to a reset of a character's
+// passive tree (FS-8RZ51 §Change: A reset at the Confessor U6–U8): Applied is
+// false for a reset id already recorded, Cleared false when nothing was held
+// (for a known id, as recorded then), and Ranks every rank held after it, never nil: none for a reset that
+// applied, what is held now for a known id.
+type PassiveReset struct {
+	Applied bool
+	Cleared bool
+	Ranks   passivetree.Ranks
+}
+
 // Appearance is a character's three picks, each an index into its race's
 // range. Presentation only: no rule reads it. FS-KHVYR R20.
 type Appearance struct {
