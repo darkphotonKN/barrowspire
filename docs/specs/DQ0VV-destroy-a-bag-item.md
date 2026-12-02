@@ -543,3 +543,5 @@ answers `404 · NOT_FOUND`.)*
 - Hardening `ReturnItem` against a missing row, or tombstoning deleted instances.
 - New sound or art assets beyond the code-built trash knockout.
 - Changing the hint lines.
+
+## Change: Double-click and drag → FS-HRH2J

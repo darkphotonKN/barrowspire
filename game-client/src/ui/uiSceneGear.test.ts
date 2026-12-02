@@ -362,6 +362,16 @@ describe("the gear's open state is the UI scene's (FS-TQZ5J § Change: Phase 3, 
     expect(played).toEqual(["stash_open"]);
   });
 
+  // FS-HRH2J § Change: Sort by type, S6 (I-HRH2J-6): the sort button's turn plays the interface's own
+  // toggle sounds on the UI scene's player, as the ESC menu's toggles do
+  it("should play menu_toggle_on as the sort button turns sorting on, and menu_toggle_off as it turns it off", () => {
+    const { enter, wirings, played } = onSlot();
+    enter("hub");
+    wirings[0].sortToggled(true);
+    wirings[0].sortToggled(false);
+    expect(played).toEqual(["menu_toggle_on", "menu_toggle_off"]);
+  });
+
   // FS-3R0CV R3–R4 (I-3R0CV-1): the Smith's card opens the forge; the pick's own sound is the press's
   // one sound, so the open asks for none
   it("should open the forge on the town's word, reporting it and asking for no sound, and close it on the world's word", () => {
