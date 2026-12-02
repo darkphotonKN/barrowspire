@@ -28,7 +28,7 @@ describe("the forge's words (FS-3R0CV §A, §B)", () => {
     expect(ENCHANT_LABEL).toBe("Enchant");
     expect(FORGE_COLD_LINE).toBe("The forge is not yet hot.");
     expect(FORGE_HINT).toBe(
-      "Right-click or E: lay it on the anvil, or take it back  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close",
+      "Double-click, right-click or E: lay it on the anvil, or take it back  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close",
     );
   });
 });

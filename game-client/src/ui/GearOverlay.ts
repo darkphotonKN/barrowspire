@@ -21,10 +21,16 @@
  * pre-check (and the stash's pre-checks and moves, `mayMove` / `onMove`) live there, not here.
  * What it owns: where
  * everything is drawn (`gearOverlayLayout`), hover and the item tip, and equip / unequip by
- * hover + right-click or hover + E (R16–17), applied to its own copy at once. A plain left-click
- * does nothing (R18); a left press on a bag item that moves past `DRAG_THRESHOLD` drags a ghost of it,
- * and a drop on the trash beside the bag's last cell, a bronze knockout, hands it to `onDestroyAsk`,
- * asked first (`mayDestroy`); a drop anywhere else does nothing (FS-DQ0VV §A, §B). An item whose
+ * hover + right-click or hover + E (R16–17), applied to its own copy at once. A single left-click
+ * does nothing (R18); a second one on the same item within `DOUBLE_CLICK_MS` does what the right-click
+ * does (FS-HRH2J § Change: Double-click and drag, §A). A left press on a bag item that moves past
+ * `DRAG_THRESHOLD` drags a ghost of it, and a drop on the trash beside the bag's last cell, a bronze
+ * knockout, hands it to `onDestroyAsk`, asked first (`mayDestroy`) (FS-DQ0VV §A, §B). A drop also
+ * wears, takes off and moves, through the gestures' own `equip`, `unequip` and `move` (§ Change:
+ * Double-click and drag, §B, §C): a bag item on a worn slot it fits is worn (not in forge mode,
+ * `wearsByDrag`), a worn item dragged from its slot onto the bag's grid is taken off, and in stash mode
+ * a bag item on the stash's grid is stored and a stash item on the bag's taken out; a drop anywhere
+ * else snaps back. An item whose
  * destroy is pending (`markDestroying`) is drawn faint and takes no gesture. Pointer input is hit-tested by hand in screen space, as the
  * equip panel and the satchel do, on the UI scene's scene-wide events: it stands an interactive
  * ground under each open panel, so Phaser stops a press there at the UI scene, and acts on a move, a
@@ -37,6 +43,13 @@
  * `mayUnequip`) before anything is drawn, as a move is. An item on the Bazaar, listed or its sale
  * settling, is dimmed and asked about too; its tip says so in red and its well carries the
  * listed mark, a red corner triangle over its icon (FS-GTNP8).
+ *
+ * Right of the word "BAG" stands the sort button, a bronze knockout (FS-HRH2J § Change: Sort by type): a
+ * left press turns sorting by type on or off for the bag and the stash alike, kept in this browser
+ * (`bagSort`). Sorting is a view: `inventory` and `stash` keep the order their source gave, and the
+ * cells are drawn from, and the pointer reads, one shown list (`shown`), so every gesture lands on the
+ * item its cell shows and nothing outside the overlay learns the order. That list is worked out once per
+ * redraw (`drawn`), and a state that changes what sorts where with the same ids draws the cells again.
  *
  * Under the bag sits the purse line (FS-7TGZ3): the coins icon and the account's total gold, its
  * split in a tip on hover. It is a {@link PurseShelf}: the world's `PurseReader` hands it what the
@@ -104,6 +117,7 @@ import {
   rowWindow,
   SCROLL_BAR_GAP,
   SCROLL_BAR_W,
+  sortBeside,
   stashPanelLayout,
   statsPanelArea,
   type GearPanelLayout,
@@ -130,6 +144,8 @@ import { uiGround } from "./uiGround";
 import { drawHudButton } from "./PartyPanel";
 import { BRONZE, Knockout } from "./knockout";
 import { drawTrashLines, trashFitted } from "./knockoutTrash";
+import { drawSortLines, SORT_BARS } from "./knockoutSort";
+import { browserBagSortStore, readBagSort, rememberBagSort, shownItems, type BagSortStore } from "./bagSort";
 import {
   ANVIL_EMPTY_LINE,
   ENCHANT_LABEL,
@@ -162,6 +178,9 @@ const GHOST_ALPHA = 0.6;
 /** The trash's label, on a rest over it with no drag (R5, R39). */
 export const TRASH_LABEL = "Drag an item here to destroy it.";
 
+/** The sort button's label, on a rest over it, on or off (FS-HRH2J § Change: Sort by type, S5). */
+export const SORT_LABEL = "Sort by type";
+
 const WELL_RADIUS = 4;
 /** The rarity accent edge down a worn slot's or a bag cell's left side. */
 const EDGE_W = 3;
@@ -182,18 +201,24 @@ const STAT_ROW_H = 17;
 const XP_BAR_H = 6;
 const RESOURCE_BAR_H = 4;
 
+/**
+ * The longest two left presses on one item may stand apart, press to press, and be a double-click
+ * (FS-HRH2J § Change: Double-click and drag, G2).
+ */
+export const DOUBLE_CLICK_MS = 350;
+
 /** The link press named by one combination only (FS-KBA4Q R8), before the close part. */
 export const GEAR_HINT =
-  "Right-click or E: wear or take off  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close";
+  "Double-click, right-click or E: wear or take off  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close";
 /**
  * In stash mode items move between bag and stash and nothing is worn; worn gear still comes off
  * (FS-VPD8Y R38). A bag item still compares (FS-NV54P R11, R24).
  */
 export const STASH_HINT =
-  "Right-click or E: move between bag and stash, or take off  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close";
+  "Double-click, right-click or E: store, take out or take off  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close";
 /** Over a bag antidote or Restoring Draught the overlay drinks, the gesture drinks it (FS-9JV5K §F R24; §Change D6). */
 export const DRINK_HINT =
-  "Right-click or E: drink  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close";
+  "Double-click, right-click or E: drink  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close";
 
 /** A worn tip's caption (FS-NV54P R14): "Worn" for a weapon or armour, and which ring for a ring. */
 function wornCaption(slot: EquipmentSlot): string {
@@ -236,6 +261,28 @@ function hoverKey(at: Hovered | undefined): string {
  */
 function compareSlots(item: ItemState): EquipmentSlot[] {
   return getItemType(item) === "consumable" ? [] : getValidSlotsForItem(item);
+}
+
+/**
+ * Where a dragged item came from (FS-HRH2J § Change: Double-click and drag, G11): the bag, the stash
+ * in stash mode, or a worn slot.
+ */
+type DragSource = { kind: ItemLocation } | { kind: "slot"; slot: EquipmentSlot };
+
+/**
+ * Where a drop would count for the item dragged (G16): the trash, a worn slot it fits, or a grid's
+ * whole area, no cell aimed at (G24).
+ */
+type DropTarget =
+  | { kind: "trash" }
+  | { kind: "slot"; slot: EquipmentSlot }
+  | { kind: "area"; grid: ItemLocation };
+
+/** A drop target's name, to tell one from the next as the pointer moves; none, the empty string. */
+function dropKey(at: DropTarget | undefined): string {
+  if (!at) return "";
+  if (at.kind === "trash") return "trash";
+  return at.kind === "slot" ? `slot:${at.slot}` : `area:${at.grid}`;
 }
 
 /** The gap between the coins icon and the amount. */
@@ -288,6 +335,12 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * (I-DQ0VV-4). Nothing is drawn or sent here; the item stays where it is.
    */
   onDestroyAsk?: (item: ItemState) => void;
+  /**
+   * Told as a press on the sort button turns sorting on or off, after the cells are drawn again: the
+   * turn's toggle sound is its hearer's to play (FS-HRH2J § Change: Sort by type, S6). It is handed the
+   * choice alone, never the order (S23).
+   */
+  onSortPress?: (on: boolean) => void;
   /**
    * A place the tips may not cover, in logical units, or null for none: the chat's text field while
    * it is shown, a browser element drawn above the canvas (FS-KBA4Q). Asked as a tip is placed.
@@ -367,12 +420,26 @@ export class GearOverlay implements HudPanel, PurseShelf {
   /** The purse's tip, while the pointer is over the line (FS-7TGZ3 R5–6). */
   private purseTip?: PurseTip;
   /**
-   * A left press on a bag item that may drag, where it landed (logical px): a drag once the pointer
-   * moves past {@link DRAG_THRESHOLD} with the button down (FS-DQ0VV R7), nothing on its release.
+   * A left press on an item that may drag, the place it is in and where the press landed (logical px):
+   * a drag once the pointer moves past {@link DRAG_THRESHOLD} with the button down (FS-DQ0VV R7),
+   * nothing on its release.
    */
-  private pressed?: { id: string; x: number; y: number };
-  /** The bag item being dragged, its ghost, and whether the pointer is over the trash (R7–R10). */
-  private drag?: { item: ItemState; ghost: Phaser.GameObjects.Sprite; overTrash: boolean };
+  private pressed?: { id: string; from: DragSource; x: number; y: number };
+  /**
+   * The last left press on an item that may be the first of a double-click (FS-HRH2J § Change:
+   * Double-click and drag, G2): the item in its kind of place, and when. Forgotten by all G6 lists.
+   */
+  private firstPress?: { key: string; at: number };
+  /**
+   * The item being dragged, where it came from, its ghost, and the target under the pointer that would
+   * take it, if any (FS-DQ0VV R7–R10; FS-HRH2J § Change: Double-click and drag, G11, G16).
+   */
+  private drag?: { item: ItemState; from: DragSource; ghost: Phaser.GameObjects.Sprite; over?: DropTarget };
+  /**
+   * What a drag lights beside the trash: the slots a dragged bag item fits, and the outline of the
+   * area under the pointer that would take the drop (G18, G25). Made with a drag, gone with it.
+   */
+  private dragInk?: Phaser.GameObjects.Graphics;
   /** The bag items whose destroy is pending: drawn faint and inert until cleared (R12, R22). */
   private readonly destroying = new Set<string>();
   /** The trash's knockout, made for a well this wide (R3); rebuilt with the frame. */
@@ -383,18 +450,49 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private trashLabel?: PurseTip;
   /** The destroy confirm stands over the overlay: drawn, answering nothing (FS-DQ0VV R20). */
   private inert = false;
+  /**
+   * Whether the bag's and the stash's cells show their lists sorted by type (FS-HRH2J § Change: Sort by
+   * type, S10): read from this browser as the overlay is built, kept there at each turn (S12).
+   */
+  private sortByType: boolean;
+  /**
+   * What the bag's and the stash's cells drew at the last redraw, by position (S21): worked out once
+   * per redraw ({@link shown}) and read by the cells as they are drawn and by the pointer alike, so a
+   * gesture can never land on an item other than the one its cell shows, whatever a state has done
+   * to the lists since.
+   */
+  private drawn: Record<"bag" | "stash", readonly ItemState[]> = { bag: [], stash: [] };
+  /**
+   * The sort button's box, right of the word "BAG" (S1–S2), laid out as the inventory is drawn: none
+   * with the inventory closed, or where the count would meet it (edge state "Small window").
+   */
+  private sortBox?: Rect;
+  /** The sort button's knockout (S3); rebuilt with the frame. */
+  private sortArt?: Knockout;
+  /** Its outline while sorting is on, and its picture in lines where the knockout cannot be drawn (S3, S4). */
+  private sortInk?: Phaser.GameObjects.Graphics;
+  /** Whether it was last drawn lit: on, or under the pointer (S4). */
+  private sortLit = false;
+  /** Its label, while the pointer rests on it (S5). */
+  private sortLabel?: PurseTip;
 
   /**
    * `world` is the world the overlay is drawn in; only a run marks unsafe finds (FS-18Z5F R36–37).
    * `wrapper` runs the overlay's own player input, the panels' ×, as the scene runs its own (the
-   * interface sounds' wrapper, FS-WDM0X S9); none, and the input runs as it is.
+   * interface sounds' wrapper, FS-WDM0X S9); none, and the input runs as it is. `sortStore` is where
+   * the sort choice is kept: this browser's, unless another is handed in. `now` is the clock a press is
+   * timed by, for the double-click (FS-HRH2J § Change: Double-click and drag, G9): the browser's, likewise.
    */
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly art: ArtLibrary,
     private readonly world?: WorldType,
     private readonly wrapper: UiActWrapper = PASS_THROUGH,
-  ) {}
+    private readonly sortStore: BagSortStore = browserBagSortStore,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.sortByType = readBagSort(sortStore);
+  }
 
   // ── HudPanel ─────────────────────────────────────────────────────────────
 
@@ -473,6 +571,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
   updateStash(items: ItemState[]): void {
     if (!this.stash) return;
     this.stash = [...items];
+    // a load that no longer holds the dragged stash item ends its drag (G15)
+    this.loseDrag();
     if (this.visible) this.redraw();
   }
 
@@ -575,6 +675,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * nothing happens (R10). The character panel holds nothing to wear (§ Change C7).
    */
   handleEquipKey(): void {
+    // E is neither press of a double-click, and comes between two (G6)
+    this.firstPress = undefined;
     if (!this.inventoryOpen) return;
     this.act();
   }
@@ -602,16 +704,16 @@ export class GearOverlay implements HudPanel, PurseShelf {
       items.every((item, i) => item.entity_id === this.inventory[i].entity_id);
     this.inventory = [...items];
     // a state or load without the dragged item ends its drag, silently (FS-DQ0VV R13)
-    const held = (id: string | undefined) => id !== undefined && items.some((i) => i.entity_id === id);
-    const lost = this.drag !== undefined && !held(this.drag.item.entity_id);
-    if (lost) this.dropDrag();
-    if (this.pressed && !held(this.pressed.id)) this.pressed = undefined;
+    const lost = this.loseDrag();
     // a load keeps the laid item only while it is still in the bag and free (FS-3R0CV R19); its
     // standing can change with the ids the same, so an emptied anvil redraws on its own
     const laid = keepLaid(this.laid, this.inventory);
     const emptied = laid !== this.laid;
     this.laid = laid;
-    if ((!same || emptied || lost) && this.visible) this.redraw();
+    // the same ids in the same places can still sort another way (a rarity, a name): the cells are
+    // drawn again when the order they show is no longer the list's (FS-HRH2J § Change: Sort by type, S24)
+    const moved = same && this.sortByType && this.visible && !this.drawnInOrder("bag");
+    if ((!same || emptied || lost || moved) && this.visible) this.redraw();
   }
 
   /**
@@ -641,6 +743,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
   setInert(on: boolean): void {
     if (this.inert === on) return;
     this.inert = on;
+    this.firstPress = undefined;
     this.cancelDrag();
     this.pointer = { x: -1, y: -1 };
     this.updateHover();
@@ -657,6 +760,20 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if (this.visible) this.redraw();
   }
 
+  /**
+   * Ends a drag whose item is no longer where it came from, silently, and forgets a press that may
+   * become one likewise (FS-DQ0VV R13; FS-HRH2J § Change: Double-click and drag, G15). Whether a drag
+   * ended: its caller draws the cells again.
+   */
+  private loseDrag(): boolean {
+    const pressed = this.pressed;
+    if (pressed && !this.heldAt(pressed.from, pressed.id)) this.pressed = undefined;
+    const drag = this.drag;
+    if (!drag || this.heldAt(drag.from, drag.item.entity_id)) return false;
+    this.dropDrag();
+    return true;
+  }
+
   updateEquipment(equipped: EquippedItems): void {
     const same = GEAR_SLOTS.every(
       ({ slot }) =>
@@ -664,6 +781,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
         (this.equipped[slot]?.entity_id ?? null),
     );
     this.equipped = { ...equipped };
+    // a state or load that no longer holds the dragged worn item in its slot ends its drag (G15)
+    this.loseDrag();
     if (!same && this.visible) this.redraw();
   }
 
@@ -699,6 +818,23 @@ export class GearOverlay implements HudPanel, PurseShelf {
     )
       return;
     this.gems = { ...view };
+    if (this.visible) this.redraw();
+  }
+
+  /** Whether the cells show their lists sorted by type (FS-HRH2J § Change: Sort by type, S10). */
+  isSortedByType(): boolean {
+    return this.sortByType;
+  }
+
+  /**
+   * Turns sorting by type on or off (S10), kept in this browser (S12): both grids are drawn again in
+   * the order the choice says, and the hover is read again from the pointer (S24, S25). The lists
+   * themselves are never reordered (S11).
+   */
+  setSortByType(on: boolean): void {
+    if (on === this.sortByType) return;
+    this.sortByType = on;
+    rememberBagSort(this.sortStore, on);
     if (this.visible) this.redraw();
   }
 
@@ -795,6 +931,9 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.hideTip();
     this.hidePurseTip();
     this.hideTrashLabel();
+    this.hideSortLabel();
+    this.sortBox = undefined;
+    this.drawn = { bag: this.shown("bag"), stash: this.shown("stash") };
     // every well in one Graphics, under all else: one draw, where a Graphics a well between the
     // icons broke their batch and halved the frame rate with a full bag at render scale 2
     const wells = this.scene.add.graphics();
@@ -810,6 +949,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.hoverRing.setDepth(GEAR_OVERLAY_DEPTH + 2).setScrollFactor(0);
     this.hovered = undefined;
     this.drawTrash();
+    this.drawSort();
+    this.drawDragLights();
     this.updateHover();
     // what is worn feeds "From gear" (R29)
     this.redrawStats();
@@ -836,7 +977,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
       const item = this.equipped[slot];
       const rect = g.slots[slot];
       this.well(wells, rect, item);
-      if (item) children.push(...this.held(rect, item));
+      // a worn item being dragged keeps its slot, drawn faint as a cell's is (G13)
+      if (item) children.push(...this.held(rect, item, this.faintInCell(item)));
       else children.push(this.slotLabel(rect, label));
     }
 
@@ -849,9 +991,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
       g.bagHeaderY - 6,
     );
     children.push(divider);
-    children.push(
-      this.label(g.grid.x, g.bagHeaderY, "BAG", palette.frameBright, 12, 3),
-    );
+    const word = this.label(g.grid.x, g.bagHeaderY, "BAG", palette.frameBright, 12, 3);
+    children.push(word);
     const over = this.inventory.length > BAG_CAPACITY;
     const count = this.label(
       g.grid.x + g.grid.w,
@@ -863,8 +1004,10 @@ export class GearOverlay implements HudPanel, PurseShelf {
     );
     count.setOrigin(1, 0);
     children.push(count);
+    // the sort button's box, by the word as it is drawn and clear of the count (S1, S2)
+    this.sortBox = sortBeside(g, { w: word.width, h: word.height }, count.width);
 
-    children.push(...this.itemGrid(g, this.inventory, wells));
+    children.push(...this.itemGrid(g, this.drawn.bag, wells));
     // the trash's well, drawn as an empty bag cell's; its picture stands over it (FS-DQ0VV R3)
     this.well(wells, g.trash, undefined);
 
@@ -890,8 +1033,10 @@ export class GearOverlay implements HudPanel, PurseShelf {
 
   private teardown(): void {
     this.pressed = undefined;
+    this.firstPress = undefined;
     this.dropDrag();
     this.dropTrash();
+    this.dropSort();
     this.hideTip();
     this.hidePurseTip();
     this.hovered = undefined;
@@ -914,6 +1059,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.gear = undefined;
     this.stashGrid = undefined;
     this.forgeGrid = undefined;
+    this.drawn = { bag: [], stash: [] };
   }
 
   private label(
@@ -1230,7 +1376,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     );
     count.setOrigin(1, 0);
     out.push(count);
-    out.push(...this.itemGrid(s, stash, wells));
+    out.push(...this.itemGrid(s, this.drawn.stash, wells));
     return out;
   }
 
@@ -1283,6 +1429,27 @@ export class GearOverlay implements HudPanel, PurseShelf {
       : this.inventory.find((i) => i.entity_id === this.laid);
   }
 
+  /** The bag's or the stash's own list, in the order its source gave. */
+  private listOf(grid: "bag" | "stash"): readonly ItemState[] {
+    return grid === "bag" ? this.inventory : (this.stash ?? []);
+  }
+
+  /**
+   * The list a grid's cells are to show, by position (FS-HRH2J § Change: Sort by type, S11): the bag's
+   * or the stash's own list, in S13's order while sorting is on. Worked out as the cells are drawn and
+   * kept as {@link drawn}, the one list read by position. `inventory` and `stash` keep their own order.
+   */
+  private shown(grid: "bag" | "stash"): readonly ItemState[] {
+    return shownItems(this.listOf(grid), this.sortByType);
+  }
+
+  /** Whether a grid's cells, as last drawn, still show its list in the order {@link shown} gives now. */
+  private drawnInOrder(grid: "bag" | "stash"): boolean {
+    const now = this.shown(grid);
+    const drawn = this.drawn[grid];
+    return now.length === drawn.length && now.every((item, i) => item.entity_id === drawn[i].entity_id);
+  }
+
   /**
    * A bag's or the stash's cells with what they hold, the rows past capacity tinted over, a
    * scroll bar when its rows do not all fit, and the status line over it while one is set. The
@@ -1313,7 +1480,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     return out;
   }
 
-  /** Whether a held item's cell draws it faint: laid on the anvil, dragged, or pending its destroy. */
+  /** Whether a held item's cell or slot draws it faint: laid on the anvil, dragged, or pending its destroy. */
   private faintInCell(item: ItemState): boolean {
     const id = item.entity_id;
     return id === this.laid || id === this.drag?.item.entity_id || this.destroying.has(id);
@@ -1333,7 +1500,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
       this.dropTrash();
       return;
     }
-    const lit = this.drag?.overTrash ?? false;
+    const lit = this.drag?.over?.kind === "trash";
     this.trashInk ??= this.scene.add.graphics().setDepth(TRASH_DEPTH).setScrollFactor(0);
     const ink = this.trashInk;
     ink.clear();
@@ -1372,65 +1539,242 @@ export class GearOverlay implements HudPanel, PurseShelf {
   /** "Drag an item here to destroy it." beside the pointer while it rests on the trash with no drag (R5). */
   private updateTrashLabel(): void {
     const r = this.inventoryOpen ? this.gear?.trash : undefined;
-    if (!r || this.drag || !inRect(r, this.pointer.x, this.pointer.y)) {
-      this.hideTrashLabel();
-      return;
-    }
-    if (!this.trashLabel) {
-      this.trashLabel = buildPurseTip(this.scene, TRASH_LABEL);
-      this.trashLabel.container.setDepth(TIP_DEPTH).setScrollFactor(0);
-    }
-    const [at] = itemTipRow([this.trashLabel], this.pointer, viewport, this.tipsAvoid?.());
-    this.trashLabel.container.setPosition(at.x, at.y);
+    const over = r !== undefined && !this.drag && inRect(r, this.pointer.x, this.pointer.y);
+    this.trashLabel = this.restLabel(this.trashLabel, over, TRASH_LABEL);
   }
 
   private hideTrashLabel(): void {
-    this.trashLabel?.container.destroy();
-    this.trashLabel = undefined;
+    this.trashLabel = this.restLabel(this.trashLabel, false, TRASH_LABEL);
+  }
+
+  /**
+   * A one-line label beside the pointer in the item tip's chrome, as the trash's and the sort button's
+   * are: `held` moved to the pointer, or made, while `show`; taken down otherwise. What now stands.
+   */
+  private restLabel(held: PurseTip | undefined, show: boolean, words: string): PurseTip | undefined {
+    if (!show) {
+      held?.container.destroy();
+      return undefined;
+    }
+    const label = held ?? this.buildPurseTip(words);
+    const [at] = itemTipRow([label], this.pointer, viewport, this.tipsAvoid?.());
+    label.container.setPosition(at.x, at.y);
+    return label;
+  }
+
+  // ── The sort button ──────────────────────────────────────────────────────
+
+  /**
+   * Whether the pointer is on the sort button and it answers (FS-HRH2J § Change: Sort by type, S8): not
+   * while the destroy confirm stands over the overlay, and not during a drag.
+   */
+  private overSort(): boolean {
+    const r = this.sortBox;
+    return r !== undefined && !this.inert && !this.drag && inRect(r, this.pointer.x, this.pointer.y);
+  }
+
+  /**
+   * The sort button in its box (S3–S4), wherever the inventory shows the bag: the bronze knockout at
+   * rest while sorting is off, lit under the pointer, and while sorting is on lit with its box outlined
+   * in the interactable amber. Where the knockout cannot be drawn, its lines in the same inks.
+   */
+  private drawSort(): void {
+    const r = this.sortBox;
+    if (!r) {
+      this.dropSort();
+      return;
+    }
+    const lit = this.sortByType || this.overSort();
+    this.sortLit = lit;
+    this.sortInk ??= this.scene.add.graphics().setDepth(TRASH_DEPTH).setScrollFactor(0);
+    const ink = this.sortInk;
+    ink.clear();
+    if (this.sortByType) {
+      ink.lineStyle(1, palette.interactable, 1);
+      ink.strokeRoundedRect(r.x, r.y, r.w, r.h, WELL_RADIUS);
+    }
+    this.sortArt ??= new Knockout({
+      scene: this.scene,
+      depth: TRASH_DEPTH,
+      picture: SORT_BARS,
+      ink: BRONZE,
+      name: "the sort button",
+      lost: () => this.drawSort(),
+    });
+    if (this.sortArt.show({ x: r.x, y: r.y, width: r.w, height: r.h }, lit)) return;
+    const look = lit ? BRONZE.hover : BRONZE.idle;
+    drawSortLines(ink, r.x + r.w / 2, r.y + r.h / 2, look.tint, look.alpha);
+  }
+
+  /** The button lit or at rest as the pointer comes onto it or leaves (S4), drawn only on a change. */
+  private lightSort(): void {
+    if (this.sortBox && (this.sortByType || this.overSort()) !== this.sortLit) this.drawSort();
+  }
+
+  private dropSort(): void {
+    this.sortArt?.destroy();
+    this.sortArt = undefined;
+    this.sortInk?.destroy();
+    this.sortInk = undefined;
+    this.sortBox = undefined;
+    this.sortLit = false;
+    this.hideSortLabel();
+  }
+
+  /** "Sort by type" beside the pointer while it rests on the button and the button answers (S5, S8). */
+  private updateSortLabel(): void {
+    this.sortLabel = this.restLabel(this.sortLabel, this.overSort(), SORT_LABEL);
+  }
+
+  private hideSortLabel(): void {
+    this.sortLabel = this.restLabel(this.sortLabel, false, SORT_LABEL);
+  }
+
+  /**
+   * A left press on the button (S6): sorting turns on or off, both grids are drawn again and the hover
+   * is read again from the pointer (S25), then the turn is told for its sound. Under a status line too:
+   * it changes what is shown and sends nothing (S9).
+   */
+  private pressSort(): void {
+    const on = !this.sortByType;
+    this.setSortByType(on);
+    this.onSortPress?.(on);
   }
 
   // ── The drag ─────────────────────────────────────────────────────────────
 
   /**
-   * Where a left press may start a drag (FS-DQ0VV R7, R8, R12): on a bag item, with no status line
-   * over the bag, the item not pending its destroy. A worn slot, a stash cell, the anvil or an empty
-   * cell never drags.
+   * Where a left press may start a drag (FS-DQ0VV R7, R12; FS-HRH2J § Change: Double-click and drag,
+   * G11, G12): on a bag item, a worn one or, in stash mode, a stash item, with no status line over the
+   * bag, the item not pending its destroy. The anvil, an empty cell and an empty slot never drag.
    */
-  private dragFrom(at: Hovered | undefined): ItemState | undefined {
-    if (at?.kind !== "bag" || this.status) return undefined;
+  private dragFrom(at: Hovered | undefined): { item: ItemState; from: DragSource } | undefined {
+    if (!at || at.kind === "anvil" || this.status) return undefined;
     const item = this.itemOf(at);
-    return item && !this.destroying.has(item.entity_id) ? item : undefined;
+    if (!item || this.destroying.has(item.entity_id)) return undefined;
+    return { item, from: at.kind === "slot" ? { kind: "slot", slot: at.slot } : { kind: at.kind } };
   }
 
-  /** The pressed bag item starts its drag: a ghost of its icon at the pointer, its cell faint (R9). */
-  private startDrag(id: string): void {
+  /** The item with this id where a drag found it, as it is held there now; none once it has left. */
+  private heldAt(from: DragSource, id: string): ItemState | undefined {
+    if (from.kind !== "slot") return this.listOf(from.kind).find((i) => i.entity_id === id);
+    const worn = this.equipped[from.slot];
+    return worn?.entity_id === id ? worn : undefined;
+  }
+
+  /**
+   * The pressed item starts its drag: a ghost of its icon at the pointer, a bag cell's side whatever
+   * its source, its own cell or slot faint (FS-DQ0VV R9; G13).
+   */
+  private startDrag(pressed: { id: string; from: DragSource }, own: boolean): void {
     this.pressed = undefined;
-    const item = this.inventory.find((i) => i.entity_id === id);
+    // a press whose move became a drag is no first press (G6)
+    this.firstPress = undefined;
+    const item = this.heldAt(pressed.from, pressed.id);
     const side = this.gear?.cell;
     if (!item || side === undefined) return;
     const { x, y } = this.pointer;
     const ghost = this.icon({ x: x - side / 2, y: y - side / 2, w: side, h: side }, item);
     ghost.setAlpha(GHOST_ALPHA).setDepth(GHOST_DEPTH).setScrollFactor(0);
-    this.drag = { item, ghost, overTrash: false };
+    this.drag = { item, from: pressed.from, ghost };
     this.redraw();
-    this.moveDrag();
+    this.moveDrag(own);
   }
 
-  /** The ghost to the pointer, the trash lit while the pointer is over it (R4, R9). */
-  private moveDrag(): void {
+  /**
+   * The ghost to the pointer, and what would take the drop there lit (FS-DQ0VV R4, R9; G18, G25, G27):
+   * the trash for a bag item alone, the slot under the pointer, the area's outline.
+   */
+  private moveDrag(own: boolean): void {
     const drag = this.drag;
     if (!drag) return;
     drag.ghost.setPosition(this.pointer.x, this.pointer.y);
-    const over = this.gear !== undefined && inRect(this.gear.trash, this.pointer.x, this.pointer.y);
-    if (over === drag.overTrash) return;
-    drag.overTrash = over;
-    this.drawTrash();
+    const was = drag.over;
+    const over = this.dropAt(drag, this.pointer.x, this.pointer.y, own);
+    if (dropKey(over) === dropKey(was)) return;
+    drag.over = over;
+    const trash = (at: DropTarget | undefined) => at?.kind === "trash";
+    if (trash(over) !== trash(was)) this.drawTrash();
+    // on or off the trash alone changes no other light
+    if ((trash(over) ? "" : dropKey(over)) !== (trash(was) ? "" : dropKey(was))) this.drawDragLights();
+  }
+
+  /**
+   * Whether a bag item dropped on a worn slot wears it: in the plain inventory and in stash mode,
+   * never in forge mode (G19). The one place that rule is kept, for the lit slots and the drop alike.
+   */
+  private wearsByDrag(): boolean {
+    return !this.forge;
+  }
+
+  /** The worn slots that would take a dragged bag item (G17, G19): the ones it fits, where a drop wears. */
+  private wearSlots(item: ItemState): EquipmentSlot[] {
+    return this.wearsByDrag() ? getValidSlotsForItem(item) : [];
+  }
+
+  /**
+   * What a drop at (x, y) would land on that takes the dragged item (G16): for a bag item the trash
+   * (FS-DQ0VV R10), a slot it fits, or in stash mode anywhere on the stash grid's rectangle (G23); for
+   * a worn item or a stash item anywhere on the bag grid's (G22–G24). Anywhere else, nothing: the drop
+   * snaps back (G16a, G26, G27). `own` is whether the overlay's own is the top object there
+   * ({@link onTop}): under another piece drawn over the overlay no slot and no area takes the drop,
+   * that piece being what it lands on (G16a). The trash asks nothing of it, as before (G30).
+   */
+  private dropAt(drag: { item: ItemState; from: DragSource }, x: number, y: number, own: boolean): DropTarget | undefined {
+    const g = this.gear;
+    if (!g) return undefined;
+    if (drag.from.kind === "bag" && inRect(g.trash, x, y)) return { kind: "trash" };
+    if (!own) return undefined;
+    const area = (grid: ItemLocation): DropTarget | undefined => {
+      const r = this.areaOf(grid);
+      return r && inRect(r, x, y) ? { kind: "area", grid } : undefined;
+    };
+    if (drag.from.kind !== "bag") return area("bag");
+    const slot = this.wearSlots(drag.item).find((fits) => inRect(g.slots[fits], x, y));
+    return slot ? { kind: "slot", slot } : area("stash");
+  }
+
+  /** A grid's area for a drop (G24): its visible rectangle, cells and gaps; none where it is not drawn. */
+  private areaOf(grid: ItemLocation): Rect | undefined {
+    return grid === "bag" ? this.gear?.grid : this.stashGrid?.grid;
+  }
+
+  /**
+   * The drag's lights, the trash's apart: every slot a dragged bag item fits edged in the interactable
+   * amber for the whole drag, as the trash's well is when lit, the one under the pointer with the hover
+   * ring's fill (G18); and a 1 px outline round the area under the pointer that would take the drop
+   * (G25). No drag, nothing.
+   */
+  private drawDragLights(): void {
+    const drag = this.drag;
+    const g = this.gear;
+    if (!drag || !g) {
+      this.dragInk?.destroy();
+      this.dragInk = undefined;
+      return;
+    }
+    this.dragInk ??= this.scene.add.graphics().setDepth(TRASH_DEPTH).setScrollFactor(0);
+    const ink = this.dragInk;
+    ink.clear();
+    const edge = (r: Rect) => {
+      ink.lineStyle(1, palette.interactable, 1);
+      ink.strokeRoundedRect(r.x, r.y, r.w, r.h, WELL_RADIUS);
+    };
+    const over = drag.over;
+    if (drag.from.kind === "bag")
+      for (const slot of this.wearSlots(drag.item)) {
+        if (over?.kind === "slot" && over.slot === slot) this.hoverFill(ink, g.slots[slot]);
+        edge(g.slots[slot]);
+      }
+    const area = over?.kind === "area" ? this.areaOf(over.grid) : undefined;
+    if (area) edge(area);
   }
 
   /** The drag gone, its ghost with it; the caller redraws the cell if the overlay stays. */
   private dropDrag(): void {
     this.drag?.ghost.destroy();
     this.drag = undefined;
+    this.drawDragLights();
   }
 
   // ── The stats panel ──────────────────────────────────────────────────────
@@ -1586,12 +1930,12 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if (pressed && pointer.isDown === false) this.pressed = undefined;
     else if (pressed && Math.hypot(at.x - pressed.x, at.y - pressed.y) > DRAG_THRESHOLD) {
       this.pointer = at;
-      this.startDrag(pressed.id);
+      this.startDrag(pressed, this.onTop(over));
     }
     // the drag owns the pointer to its end, over another piece or the world too (R15)
     if (this.drag) {
       this.pointer = at;
-      this.moveDrag();
+      this.moveDrag(this.onTop(over));
       this.updateHover();
       return;
     }
@@ -1601,14 +1945,20 @@ export class GearOverlay implements HudPanel, PurseShelf {
 
   /**
    * A left-press on a panel's × closes that panel (§ Change C4). A right-press over an item wears
-   * or takes it off (R16–17), or in stash mode moves it (FS-VPD8Y R38); a left-press on an item
-   * does nothing (R18). Only a press on the overlay's own: one under another piece is that piece's.
+   * or takes it off (R16–17), or in stash mode moves it (FS-VPD8Y R38); a single left-press on an
+   * item does nothing (R18), and a second one on the same item within {@link DOUBLE_CLICK_MS} does
+   * what the right-press does, on that press (§ Change: Double-click and drag, G1–G3). Only a press
+   * on the overlay's own: one under another piece is that piece's.
    *
    * With the link modifiers held, the press is none of those (FS-KBA4Q R1, R5, R6): the left button
    * links the item under it and closes nothing, and any other button does nothing at all, since a
    * browser that reports Control+click as the right button meant a link, not a wear.
    */
   private onPointerDown(pointer: Phaser.Input.Pointer, over?: readonly unknown[]): void {
+    // only a plain left press on an item is half of a double-click: any other press here, or under
+    // another piece or the confirm, forgets a waiting first one (G6)
+    const first = this.firstPress;
+    this.firstPress = undefined;
     if (this.inert || !this.onTop(over)) return;
     this.pointer = viewport.toLogical(pointer);
     this.updateHover();
@@ -1622,34 +1972,61 @@ export class GearOverlay implements HudPanel, PurseShelf {
         this.wrapper.act(() => this.close(mark.side));
         return;
       }
-      // a plain left press on a bag item does nothing, unless it moves on into a drag (FS-DQ0VV R7)
-      const item = this.dragFrom(this.hovered);
-      if (item) this.pressed = { id: item.entity_id, ...this.pointer };
+      // the sort button's press is its own: never a drag's start (FS-HRH2J § Change: Sort by type, S6)
+      if (this.overSort()) {
+        this.pressSort();
+        return;
+      }
+      // the second press of a double-click acts as a right press does, at once, and arms no drag; the
+      // pair is spent (G3, G5)
+      const key = this.pressKey(this.hovered);
+      const at = this.now();
+      if (key !== undefined && first?.key === key && at - first.at <= DOUBLE_CLICK_MS) {
+        this.act();
+        return;
+      }
+      if (key !== undefined) this.firstPress = { key, at };
+      // a single left press on an item does nothing, unless it moves on into a drag (FS-DQ0VV R7; G11)
+      const source = this.dragFrom(this.hovered);
+      if (source) this.pressed = { id: source.item.entity_id, from: source.from, ...this.pointer };
       return;
     }
     if (pointer.button === 2) this.act();
   }
 
   /**
-   * The left button let go (FS-DQ0VV R10): a drag over the trash hands its item on, asked first
-   * (`mayDestroy`, R11); anywhere else, on the panels or the world, it ends and nothing happens. A
-   * press that never became a drag was a plain left click. Another button's release, a drag or a press
-   * on, is not this one's end and does nothing (R15).
+   * The left button let go: a drag ends, and where it ends decides (FS-DQ0VV R10; FS-HRH2J § Change:
+   * Double-click and drag, G16, G28). A bag item over the trash is handed on, asked first (`mayDestroy`,
+   * R11); over a slot it fits it is worn, in the slot the equip rule gives, never the one dropped on
+   * (G20), a drunk-from-the-bag item too (G21); a worn item over the bag's area is taken off (G22); in
+   * stash mode a bag item over the stash's area is stored and a stash item over the bag's taken out
+   * (G23). Each is the gesture's own change, on the item as it is held now, and only where the
+   * overlay's own is the top object under the release, as Phaser lists it (`over`): a slot or an area
+   * another piece covers takes nothing. Anywhere else, on the panels or the
+   * world, the drag ends and nothing happens (G16a). A press that never became a drag was a plain left
+   * click. Another button's release, a drag or a press on, is not this one's end and does nothing (R15).
    */
-  private onPointerUp(pointer: Phaser.Input.Pointer): void {
+  private onPointerUp(pointer: Phaser.Input.Pointer, over?: readonly unknown[]): void {
     if (pointer.button !== 0) return;
     this.pressed = undefined;
     const drag = this.drag;
     if (!drag) return;
     const at = viewport.toLogical(pointer);
-    const onTrash = this.gear !== undefined && inRect(this.gear.trash, at.x, at.y);
+    const target = this.dropAt(drag, at.x, at.y, this.onTop(over));
     this.dropDrag();
     this.pointer = at;
     this.redraw();
-    if (!onTrash) return;
-    const item = this.inventory.find((i) => i.entity_id === drag.item.entity_id);
-    if (!item || (this.mayDestroy && !this.mayDestroy(item))) return;
-    this.onDestroyAsk?.(item);
+    const item = target && this.heldAt(drag.from, drag.item.entity_id);
+    if (!item) return;
+    if (target.kind === "trash") {
+      if (!this.mayDestroy || this.mayDestroy(item)) this.onDestroyAsk?.(item);
+      return;
+    }
+    // a wear, a take off or a move by drop is refused where the gesture is (G28)
+    if (this.takesNoChange(item)) return;
+    if (target.kind === "slot") this.equip(item);
+    else if (drag.from.kind === "slot") this.unequip(item, drag.from.slot);
+    else this.move(item, target.grid);
   }
 
   /**
@@ -1718,9 +2095,19 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private itemOf(at: Hovered): ItemState | undefined {
     if (at.kind === "slot") return this.equipped[at.slot] ?? undefined;
     if (at.kind === "anvil") return this.laidItem();
-    return at.kind === "bag"
-      ? this.inventory[at.index]
-      : this.stash?.[at.index];
+    // the item the cell drew (S21), as its list holds it now: a state can change an item's standing
+    // with no redraw, and what is handed on is the item as it stands
+    const id = this.drawn[at.kind][at.index]?.entity_id;
+    return id === undefined ? undefined : this.listOf(at.kind).find((i) => i.entity_id === id);
+  }
+
+  /**
+   * What a left press on `at` is a press on, for the double-click (G2): the item, by id, in its kind of
+   * place (a bag cell, a stash cell, a worn slot, the anvil); none on an empty place or on nothing.
+   */
+  private pressKey(at: Hovered | undefined): string | undefined {
+    const item = at && this.itemOf(at);
+    return item ? `${at.kind}:${item.entity_id}` : undefined;
   }
 
   private rectOf(at: Hovered): Rect | undefined {
@@ -1735,10 +2122,12 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private updateHover(): void {
     if (!this.visible) return;
     this.lightCloses();
+    this.lightSort();
     // while a drag is on, nothing hovers: no tip, no ring, no label (FS-DQ0VV R9)
     if (this.drag) {
       this.hidePurseTip();
       this.hideTrashLabel();
+      this.hideSortLabel();
       this.hideTip();
       this.hoverRing?.clear();
       this.hovered = undefined;
@@ -1746,6 +2135,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     }
     this.updatePurseTip();
     this.updateTrashLabel();
+    this.updateSortLabel();
     const now = this.hitAt(this.pointer.x, this.pointer.y);
     if (hoverKey(now) === hoverKey(this.hovered)) {
       this.moveTip();
@@ -1758,14 +2148,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if (!now) return;
     const rect = this.rectOf(now);
     if (rect && this.hoverRing) {
-      this.hoverRing.fillStyle(palette.frame, 0.12);
-      this.hoverRing.fillRoundedRect(
-        rect.x,
-        rect.y,
-        rect.w,
-        rect.h,
-        WELL_RADIUS,
-      );
+      this.hoverFill(this.hoverRing, rect);
       this.hoverRing.lineStyle(1, palette.frameBright, 0.8);
       this.hoverRing.strokeRoundedRect(
         rect.x,
@@ -1776,6 +2159,12 @@ export class GearOverlay implements HudPanel, PurseShelf {
       );
     }
     this.showTips(now);
+  }
+
+  /** The hover ring's fill over a well: the place under the pointer, or the slot a drag is over (G18). */
+  private hoverFill(ink: Phaser.GameObjects.Graphics, r: Rect): void {
+    ink.fillStyle(palette.frame, 0.12);
+    ink.fillRoundedRect(r.x, r.y, r.w, r.h, WELL_RADIUS);
   }
 
   /** Shift pressed or let go since the last frame: the hovered item's tips again, no pointer move needed (R2). */
@@ -1794,17 +2183,23 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * laid on the anvil, or taken back from there or its faint cell (R10, R14–R15).
    */
   private act(): void {
-    if (this.status || this.inert) return;
     const at = this.hovered;
     if (!at) return;
     const item = this.itemOf(at);
-    // an item pending its destroy takes no gesture (FS-DQ0VV R22)
-    if (!item || this.destroying.has(item.entity_id)) return;
+    if (!item || this.takesNoChange(item)) return;
     if (at.kind === "slot") this.unequip(item, at.slot);
     else if (this.forge) this.pressAnvil(item);
     else if (this.stash) this.move(item, at.kind === "bag" ? "stash" : "bag");
     else if (at.kind === "bag" && this.drinks(item)) this.onDrink?.(item);
     else if (at.kind === "bag") this.equip(item);
+  }
+
+  /**
+   * Whether no wear, take off, move or lay of `item` is taken now, by a gesture or a drop alike (G7,
+   * G28): under a status line or the destroy confirm, or the item pending its destroy (FS-DQ0VV R22).
+   */
+  private takesNoChange(item: ItemState): boolean {
+    return !!this.status || this.inert || this.destroying.has(item.entity_id);
   }
 
   /**

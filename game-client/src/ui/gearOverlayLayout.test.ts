@@ -14,12 +14,16 @@ import {
   rowWindow,
   SCROLL_BAR_GAP,
   SCROLL_BAR_W,
+  SORT_GAP,
+  SORT_SIDE,
+  sortBeside,
   STASH_COLUMNS,
   STASH_ROWS,
   stashPanelLayout,
   statsPanelArea,
 } from "./gearOverlayLayout";
-import { GEAR_HINT, STASH_HINT } from "./GearOverlay";
+import { DRINK_HINT, GEAR_HINT, STASH_HINT } from "./GearOverlay";
+import { FORGE_HINT } from "./forge";
 import { STASH_CAPACITY } from "./stash";
 import { CORNER_ICONS, CORNER_ROW_CLEARANCE, cornerIconFrame } from "./hudCornerLayout";
 
@@ -233,10 +237,10 @@ describe("the hint line with the link press in it (FS-KBA4Q R8: inside its 40 px
     [1080, 720],
     [1280, 720],
     [1280, 800],
-  ])("should fit both hints in the band under the purse line and the grid at %ix%i", (w, h) => {
+  ])("should fit every hint, double-click named (FS-HRH2J § Change: Double-click and drag, G31), in the band under the purse line and the grid at %ix%i", (w, h) => {
     const { right } = overlayLayout(w, h);
     const g = gearPanelLayout(right, BAG_CAPACITY);
-    for (const hint of [GEAR_HINT, STASH_HINT]) {
+    for (const hint of [GEAR_HINT, STASH_HINT, DRINK_HINT, FORGE_HINT]) {
       // drawn 4px into the band, growing downwards: never up into the purse line or the grid
       expect(4 + linesAt(hint, g.innerW) * LINE_H).toBeLessThanOrEqual(HINT_H);
     }
@@ -794,4 +798,55 @@ describe("listedMark (FS-GTNP8 §C R5–R7: a corner triangle in a listed item's
       }
     },
   );
+});
+
+describe("the sort button's box beside BAG (FS-HRH2J § Change: Sort by type, S1, S2)", () => {
+  // "BAG" at 12 px with 3 px letter spacing, and the widest count, about as the body face draws them
+  const WORD = { w: 36, h: 15 };
+  const COUNT_W = 52;
+
+  it.each([
+    [1080, 720],
+    [1280, 720],
+  ])("should be a 20 px square 8 px right of the word, inside the header row and clear of the count, at %i × %i", (w, h) => {
+    const g = gearPanelLayout(overlayLayout(w, h).right, 30);
+    const box = sortBeside(g, WORD, COUNT_W)!;
+    expect(SORT_SIDE).toBe(20);
+    expect(SORT_GAP).toBe(8);
+    expect(box).toMatchObject({ x: g.grid.x + WORD.w + 8, w: 20, h: 20 });
+    // inside the 24 px row between the header's top and the grid, with air above the grid
+    expect(box.y).toBeGreaterThanOrEqual(g.bagHeaderY);
+    expect(box.y + box.h).toBeLessThan(g.grid.y);
+    expect(g.grid.y - g.bagHeaderY).toBe(24);
+    expect(box.x + box.w).toBeLessThanOrEqual(g.grid.x + g.grid.w - COUNT_W);
+  });
+
+  it("should centre on the word's line where the row holds it there, and keep inside the row where it does not", () => {
+    const g = gearPanelLayout(overlayLayout(1080, 720).right, 0);
+    // a word as tall as the row: its line's centre is the row's
+    expect(sortBeside(g, { w: 36, h: 24 }, COUNT_W)!.y).toBe(g.bagHeaderY + 2);
+    // a shorter word sits at the row's top, and the box may not rise past it
+    expect(sortBeside(g, { w: 36, h: 12 }, COUNT_W)!.y).toBe(g.bagHeaderY);
+  });
+
+  it("should move nothing of the panel: the layout is the one it was (S1)", () => {
+    const right = overlayLayout(1080, 720).right;
+    const before = JSON.stringify(gearPanelLayout(right, 12));
+    sortBeside(gearPanelLayout(right, 12), WORD, COUNT_W);
+    expect(JSON.stringify(gearPanelLayout(right, 12))).toBe(before);
+  });
+
+  it("should keep its 20 px and its gap in a small window, and give way where the count would meet it (edge state: Small window)", () => {
+    const small = gearPanelLayout(overlayLayout(640, 400).right, 30);
+    // the smallest window still holds the word, the gap, the box and the count on the row
+    expect(small.grid.w).toBeGreaterThanOrEqual(WORD.w + 8 + 20 + COUNT_W);
+    const box = sortBeside(small, WORD, COUNT_W);
+    expect(box).toBeDefined();
+    expect(box).toMatchObject({ x: small.grid.x + WORD.w + 8, w: 20, h: 20 });
+    for (const [w, h] of SIZES) expect(sortBeside(gearPanelLayout(overlayLayout(w, h).right, 30), WORD, COUNT_W)).toBeDefined();
+    // a count that reaches the box: the count wins the row
+    const reach = small.grid.w - WORD.w - 8 - 20;
+    expect(sortBeside(small, WORD, reach)).toBeDefined();
+    expect(sortBeside(small, WORD, reach + 1)).toBeUndefined();
+  });
 });

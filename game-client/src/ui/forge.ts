@@ -30,7 +30,7 @@ export const FORGE_COLD_LINE = "The forge is not yet hot.";
 
 /** The overlay's hint in forge mode (R9). */
 export const FORGE_HINT =
-  "Right-click or E: lay it on the anvil, or take it back  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close";
+  "Double-click, right-click or E: lay it on the anvil, or take it back  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close";
 
 /** The words a press on a bag item that is not gear shows; nothing is laid (R12). */
 export const NOT_GEAR_NOTICE = "Only gear can go on the anvil.";

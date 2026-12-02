@@ -33,6 +33,8 @@ export function mountGearPieces(scene: Phaser.Scene, library: () => ArtLibrary, 
   overlay.tipsAvoid = wiring.tipsAvoid;
   // a bag item dropped on the trash, past its source's pre-checks: the UI scene's destroy confirm asks (FS-DQ0VV R10)
   overlay.onDestroyAsk = wiring.askDestroy;
+  // the sort button's turn, in every world: the UI scene plays its toggle sound (FS-HRH2J § Change: Sort by type, S6)
+  overlay.onSortPress = wiring.sortToggled;
   const purse = new PurseReader(apiClient, overlay);
   if (world === "hub") {
     const hub = new HubGear(

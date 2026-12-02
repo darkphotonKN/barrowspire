@@ -378,6 +378,30 @@ function trashBeside(grid: ItemGrid, cell: number, gap: number, panel: Rect): Re
   return { x, y: row.y + (cell - side) / 2, w: side, h: side };
 }
 
+/** The sort button's box: its side, and its gap off the end of the word "BAG" (FS-HRH2J § Change: Sort by type, S2). */
+export const SORT_SIDE = 20;
+export const SORT_GAP = 8;
+
+/**
+ * The sort button's box in the bag's header row (FS-HRH2J § Change: Sort by type, S1–S2): a
+ * `SORT_SIDE` square, `SORT_GAP` right of the end of the word "BAG" as drawn (`word`, its width and
+ * height, the word standing at the grid's left on `bagHeaderY`), centred on the word's line and held
+ * inside the row, clear of the grid under it. It keeps its size and gap in a small window; where the
+ * count at the row's right end, `countW` wide, would meet it, the count wins the row and there is no
+ * box (edge state "Small window"). Nothing of the panel moves for it.
+ */
+export function sortBeside(
+  header: Pick<GearPanelLayout, "grid" | "bagHeaderY">,
+  word: { w: number; h: number },
+  countW: number,
+): Rect | undefined {
+  const x = header.grid.x + word.w + SORT_GAP;
+  if (x + SORT_SIDE > header.grid.x + header.grid.w - countW) return undefined;
+  const centred = Math.round(header.bagHeaderY + word.h / 2 - SORT_SIDE / 2);
+  const y = Math.min(Math.max(centred, header.bagHeaderY), header.bagHeaderY + BAG_HEAD_H - SORT_SIDE);
+  return { x, y, w: SORT_SIDE, h: SORT_SIDE };
+}
+
 /** A grid of item cells, as the bag and the stash both lay theirs out. */
 export interface ItemGrid {
   /** The visible part of the grid: a wheel over it scrolls. */

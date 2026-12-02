@@ -19,11 +19,14 @@ import {
   GEAR_HINT,
   GEAR_OVERLAY_DEPTH,
   GearOverlay,
+  SORT_LABEL,
   STASH_HINT,
   TRASH_LABEL,
   UNAVAILABLE_ALPHA,
 } from "./GearOverlay";
 import { BRONZE } from "./knockout";
+import { ActionType } from "@/assets/types/client";
+import { EquipmentHud } from "./EquipmentHud";
 import { BAG_CAPACITY } from "./bag";
 import { STASH_CAPACITY } from "./stash";
 import { ANVIL_EMPTY_LINE, ENCHANT_LABEL, FORGE_COLD_LINE, FORGE_HINT, FORGE_TITLE } from "./forge";
@@ -43,6 +46,7 @@ import {
   forgePanelLayout,
   overlayLayout,
   panelClose,
+  sortBeside,
   stashPanelLayout,
   statsPanelArea,
 } from "./gearOverlayLayout";
@@ -131,7 +135,7 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
   /** Every line colour drawn (borders, edges). */
   const strokes = new Set<number>();
   /** Every icon sprite drawn, with the alpha it was given (1 unless dimmed). */
-  const sprites: { x: number; y: number; alpha: number; seq: number; destroyed?: boolean; depth?: number }[] = [];
+  const sprites: { x: number; y: number; alpha: number; seq: number; destroyed?: boolean; depth?: number; texture?: string }[] = [];
   /**
    * Every filled triangle, in the fill colour it was drawn in, and the creation order (`seq`) of
    * its graphics, which is its place in the draw order beside the sprites.
@@ -142,6 +146,8 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
     seq: number;
     destroyed: boolean;
   }[] = [];
+  /** Every rounded outline stroked, in the line colour it was drawn in: a well's edge, the hover ring, a lit box. */
+  const outlines: { color: number; x: number; y: number; w: number; h: number; destroyed: boolean }[] = [];
   let seq = 0;
   const depths = new Set<number>();
   const keys = recordingKeyboard();
@@ -173,16 +179,25 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
     made.graphics++;
     const at = seq++;
     let fill = -1;
-    const own: (typeof triangles)[number][] = [];
+    let line = -1;
+    const own: { destroyed: boolean }[] = [];
     const g: Record<string, unknown> = chain({
       fillStyle: (c: number) => (fills.add(c), (fill = c), g),
-      lineStyle: (_w: number, c: number) => (strokes.add(c), g),
+      lineStyle: (_w: number, c: number) => (strokes.add(c), (line = c), g),
       fillTriangle: (...points: number[]) => {
         const t = { color: fill, points, seq: at, destroyed: false };
         triangles.push(t);
         own.push(t);
         return g;
       },
+      strokeRoundedRect: (x: number, y: number, w: number, h: number) => {
+        const o = { color: line, x, y, w, h, destroyed: false };
+        outlines.push(o);
+        own.push(o);
+        return g;
+      },
+      // as Phaser's, a cleared Graphics shows nothing it drew before
+      clear: () => (own.forEach((t) => (t.destroyed = true)), g),
       destroy: () => own.forEach((t) => (t.destroyed = true)),
     });
     return g;
@@ -259,8 +274,8 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
       text,
       container,
       zone,
-      sprite: (x: number, y: number) => {
-        const s: (typeof sprites)[number] = { x, y, alpha: 1, seq: seq++ };
+      sprite: (x: number, y: number, texture?: string) => {
+        const s: (typeof sprites)[number] = { x, y, alpha: 1, seq: seq++, texture };
         sprites.push(s);
         const self: Record<string, unknown> = chain({
           setAlpha: (a: number) => ((s.alpha = a), self),
@@ -338,6 +353,7 @@ function recordingScene(width = 1080, height = 720, renderScale = 1) {
     strokes,
     sprites,
     triangles,
+    outlines,
     depths,
     move,
     press,
@@ -364,9 +380,10 @@ function overlayOnStage(
   gear: EquippedItems = worn(),
   world?: WorldType,
   renderScale = 1,
+  now?: () => number,
 ) {
   const s = recordingScene(1080, 720, renderScale);
-  const overlay = new GearOverlay(s.scene, s.art, world);
+  const overlay = new GearOverlay(s.scene, s.art, world, undefined, undefined, now);
   const onEquip = vi.fn();
   const onUnequip = vi.fn();
   overlay.onEquip = onEquip;
@@ -481,7 +498,7 @@ describe("GearOverlay (FS-HRH2J §A, §B)", () => {
   });
 
   // FS-9JV5K §F R24: the screen names the gesture over a drinkable antidote
-  it("should hint Right-click or E: drink over a bagged antidote it drinks, and wear or take off again off it", () => {
+  it("should hint Double-click, right-click or E: drink over a bagged antidote it drinks, and wear or take off again off it", () => {
     const antidote = item("antidote-1", { name: "Antidote", item_type: "consumable" });
     const sword = item("sword-1", { item_type: "weapon" });
     const { overlay, move, cell, shown } = overlayOnStage([antidote, sword]);
@@ -492,7 +509,7 @@ describe("GearOverlay (FS-HRH2J §A, §B)", () => {
     move(...cell(1));
     expect(shown()).toContain(GEAR_HINT);
     expect(shown()).not.toContain(DRINK_HINT);
-    expect(DRINK_HINT).toBe("Right-click or E: drink  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close");
+    expect(DRINK_HINT).toBe("Double-click, right-click or E: drink  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close");
   });
 
   // FS-9JV5K §Change: The Restoring Draught D6 (I-9JV5K-7): Drink on a draught in the bag, as on an antidote
@@ -1016,7 +1033,7 @@ describe("GearOverlay stash mode (FS-VPD8Y §F R35–37)", () => {
   it("should hint at moving between bag and stash (R38)", () => {
     const { shown } = stashOnStage();
     expect(shown()).toContain(STASH_HINT);
-    expect(STASH_HINT).toMatch(/stash/i);
+    expect(STASH_HINT).toMatch(/store, take out/i);
   });
 
   it("should never wear a bag or stash item in stash mode (R37/R38: equip is not offered)", () => {
@@ -1811,10 +1828,10 @@ describe("GearOverlay compare (FS-NV54P)", () => {
 
   it("should hint at Shift: compare between the gesture and the link part, the close part last (R24; FS-KBA4Q R8)", () => {
     expect(GEAR_HINT).toBe(
-      "Right-click or E: wear or take off  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close",
+      "Double-click, right-click or E: wear or take off  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close",
     );
     expect(STASH_HINT).toBe(
-      "Right-click or E: move between bag and stash, or take off  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close",
+      "Double-click, right-click or E: store, take out or take off  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close",
     );
     expect(overlayOnStage().shown()).toContain(GEAR_HINT);
   });
@@ -2439,7 +2456,10 @@ describe("GearOverlay's grounds and its own top object (FS-3EBCA R8; FS-TQZ5J §
 
 describe("GearOverlay link press (FS-KBA4Q §A R1–R6)", () => {
   function linking(bag: ItemState[] = [sword, axe], gear: EquippedItems = worn({ head: helm })) {
-    const s = overlayOnStage(bag, gear);
+    // each press a second after the last: single clicks, never the pair of a double-click (FS-HRH2J
+    // § Change: Double-click and drag, G2)
+    let t = 0;
+    const s = overlayOnStage(bag, gear, undefined, 1, () => (t += 1000));
     const onLink = vi.fn();
     s.overlay.onLink = onLink;
     return { ...s, onLink };
@@ -2744,7 +2764,7 @@ describe("GearOverlay trash and drag (FS-DQ0VV §A R1–R6, §B R7–R15)", () =
     expect(s.ghost()).toHaveLength(0);
   });
 
-  it("should drag nothing from a worn slot, a stash cell, the anvil or an empty cell (R8)", () => {
+  it("should hand nothing to the trash from a worn slot, a stash cell, the anvil or an empty cell (R8; FS-HRH2J § Change: Double-click and drag, G27)", () => {
     const plain = onStage("hub", [sword]);
     const slot = gearPanelLayout(plain.right, 1).slots.head;
     plain.drag([slot.x + 5, slot.y + 5], plain.trash());
@@ -2967,5 +2987,1785 @@ describe("GearOverlay trash and drag (FS-DQ0VV §A R1–R6, §B R7–R15)", () =
     expect(s.input.listenerCount("pointerup")).toBe(0);
     expect(s.input.listenerCount("pointerupoutside")).toBe(0);
     expect(s.gameEvents.listenerCount("blur")).toBe(0);
+  });
+});
+
+// FS-HRH2J § Change: Sort by type: a bag whose stored order is not its sorted order
+const potion = item("potion", { item_type: "consumable", rarity: "normal", healing_amount: 5 });
+const band = item("band", { item_type: "ring", rarity: "normal" });
+const rareBlade = item("rareBlade", { item_type: "weapon", weapon_type: "sword", attack_power: 9, rarity: "rare" });
+const plainBlade = item("plainBlade", { item_type: "weapon", weapon_type: "sword", attack_power: 5, rarity: "normal" });
+const cap = item("cap", { item_type: "armor", armor_slot: "head", defense_rating: 2, rarity: "normal" });
+const stored = [potion, band, rareBlade, plainBlade, cap];
+const sorted = [rareBlade, plainBlade, cap, band, potion];
+// a stash likewise
+const tonic = item("tonic", { item_type: "consumable", rarity: "normal", healing_amount: 5 });
+const pike = item("pike", { item_type: "weapon", weapon_type: "spear", attack_power: 7, rarity: "normal" });
+const greaves = item("greaves", { item_type: "armor", armor_slot: "legs", defense_rating: 2, rarity: "normal" });
+const stashStored = [tonic, greaves, pike];
+const stashSorted = [pike, greaves, tonic];
+
+/** A browser store over one held value, its writes kept. */
+function memory(held: string | null = null) {
+  const state = { held, writes: [] as string[] };
+  const store = {
+    getItem: () => state.held,
+    setItem: (_key: string, value: string) => {
+      state.held = value;
+      state.writes.push(value);
+    },
+    removeItem: () => undefined,
+  };
+  return { state, store: () => store };
+}
+
+/** The overlay over a store holding `held`, opened as `mode` opens it, its hooks recorded. */
+function sortOnStage(o: { held?: string | null; bag?: ItemState[]; stash?: ItemState[]; mode?: "plain" | "stash" | "forge"; world?: WorldType; gear?: EquippedItems; now?: () => number } = {}) {
+  const { held = "type", bag = stored, stash = stashStored, mode = "plain", world = "hub", gear = worn() } = o;
+  const s = recordingScene();
+  const kept = memory(held);
+  const overlay = new GearOverlay(s.scene, s.art, world, undefined, kept.store, o.now);
+  const hooks = { onEquip: vi.fn(), onUnequip: vi.fn(), onMove: vi.fn(), onLink: vi.fn(), onDestroyAsk: vi.fn(), onSortPress: vi.fn() };
+  Object.assign(overlay, hooks);
+  overlay.updateEquipment(gear);
+  if (mode === "stash") overlay.openStash();
+  else if (mode === "forge") overlay.openForge();
+  else overlay.show();
+  overlay.updateInventory(bag);
+  if (mode === "stash") overlay.updateStash(stash);
+  const { left, right } = overlayLayout(1080, 720);
+  const centre = (r: { x: number; y: number; w: number; h: number }) => [r.x + r.w / 2, r.y + r.h / 2] as const;
+  const g = (count = bag.length) => gearPanelLayout(right, count);
+  const cell = (index: number, count?: number) => centre(g(count).cells[index].rect);
+  const stashCell = (index: number, count = stash.length) => centre(stashPanelLayout(left, count).cells[index].rect);
+  const trash = () => centre(g().trash);
+  /** The sort button's box: beside the word and clear of the count, each 10 px wide and tall as this stage draws text. */
+  const sortBox = () => sortBeside(g(), { w: 10, h: 10 }, 10)!;
+  const sort = () => centre(sortBox());
+  /** The amber outlines standing now: the sort button's box while sorting is on (the trash's edge only in a drag). */
+  const litBoxes = () =>
+    s.outlines.filter((o) => !o.destroyed && o.color === palette.interactable).map(({ x, y, w, h }) => ({ x, y, w, h }));
+  /** The name the item tip showing now leads with: the item the pointer's cell shows. */
+  const tipName = () => s.texts.filter((t) => !t.destroyed && t.size === 18).map((t) => t.content);
+  /** The item names the bag's first `count` cells show, read off each cell's tip. */
+  const names = (count: number, at: (i: number) => readonly [number, number] = (i) => cell(i, count)) =>
+    Array.from({ length: count }, (_, i) => {
+      s.move(...at(i));
+      return tipName()[0];
+    });
+  const live = () => s.sprites.filter((x) => !x.destroyed);
+  const alphaAt = ([x, y]: readonly [number, number]) => live().find((i) => i.x === x && i.y === y)?.alpha;
+  return { ...s, ...hooks, overlay, kept, left, right, g, cell, stashCell, trash, sortBox, sort, litBoxes, tipName, names, live, alphaAt, centre };
+}
+const idsOf = (items: ItemState[]) => items.map((i) => i.entity_id);
+
+describe("GearOverlay sorted by type, a view (FS-HRH2J § Change: Sort by type, S10–S25)", () => {
+  const onStage = sortOnStage;
+
+  it("should hand a right-click on the first cell the sorted first item, not the list's first (S21, S22)", () => {
+    const s = onStage();
+    s.move(...s.cell(0));
+    s.press(...s.cell(0), 2);
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+    expect(s.onEquip).toHaveBeenCalledWith(rareBlade, "weapon");
+  });
+
+  it("should show the bag's cells in sorted order while on, and in the list's own order while off (S10, S11)", () => {
+    expect(onStage().names(5)).toEqual(idsOf(sorted));
+    expect(onStage({ held: null }).names(5)).toEqual(idsOf(stored));
+  });
+
+  it("should open in the list's order over no store, a throwing store or a foreign value (S12)", () => {
+    expect(onStage({ held: "name" }).names(5)).toEqual(idsOf(stored));
+    const s = recordingScene();
+    const blocked = () => {
+      throw new Error("SecurityError");
+    };
+    const overlay = new GearOverlay(s.scene, s.art, "hub", undefined, blocked);
+    overlay.updateInventory(stored);
+    overlay.show();
+    expect(overlay.isSortedByType()).toBe(false);
+    expect(() => overlay.setSortByType(true)).not.toThrow();
+    expect(overlay.isSortedByType()).toBe(true);
+    expect(new GearOverlay(s.scene, s.art).isSortedByType()).toBe(false);
+  });
+
+  it.each(sorted.map((it, i) => [i, it] as const))("should act on the item cell %i shows: the tip, the link press and the drag to the trash (S21, S22)", (i, shown) => {
+    const s = onStage();
+    s.move(...s.cell(i));
+    expect(s.tipName()).toEqual([shown.entity_id]);
+    s.pressWith(CTRL_ALT, ...s.cell(i));
+    expect(s.onLink).toHaveBeenCalledTimes(1);
+    expect(s.onLink).toHaveBeenCalledWith(shown);
+    s.press(...s.cell(i), 0);
+    s.move(...s.trash());
+    // the dragged item's cell is the one it was dragged from
+    expect(s.alphaAt(s.cell(i))).toBe(UNAVAILABLE_ALPHA);
+    s.release(...s.trash());
+    expect(s.onDestroyAsk).toHaveBeenCalledTimes(1);
+    expect(s.onDestroyAsk).toHaveBeenCalledWith(shown);
+  });
+
+  it("should wear what the cell shows on E, and drink what the cell shows (S22)", () => {
+    const antidote = item("antidote-1", { name: "Antidote", item_type: "consumable", rarity: "normal" });
+    const s = onStage({ bag: [antidote, cap], world: "run" });
+    const onDrink = vi.fn();
+    s.overlay.onDrink = onDrink;
+    // sorted: the cap, then the antidote
+    s.move(...s.cell(0));
+    s.overlay.handleEquipKey();
+    expect(s.onEquip).toHaveBeenCalledWith(cap, "head");
+    // the cap worn, the antidote is the first cell's
+    s.move(...s.cell(0, 1));
+    expect(s.shown()).toContain(DRINK_HINT);
+    s.press(...s.cell(0, 1), 2);
+    expect(onDrink).toHaveBeenCalledWith(antidote);
+  });
+
+  it("should lay the item its cell shows on the anvil, its faint cell the one that shows it (S22)", () => {
+    const s = onStage({ mode: "forge" });
+    s.move(...s.cell(2));
+    s.press(...s.cell(2), 2);
+    // the anvil's line names the laid item
+    expect(s.shown()).toContain("cap");
+    expect(s.alphaAt(s.cell(2))).toBe(UNAVAILABLE_ALPHA);
+    for (const i of [0, 1, 3, 4]) expect(s.alphaAt(s.cell(i))).toBe(1);
+    // taken back from that cell
+    s.press(...s.cell(2), 2);
+    expect(s.alphaAt(s.cell(2))).toBe(1);
+  });
+
+  it("should sort the stash under the same choice and move the item each cell shows (S18, S22)", () => {
+    const s = onStage({ mode: "stash" });
+    expect(s.names(3, (i) => s.stashCell(i))).toEqual(idsOf(stashSorted));
+    expect(s.names(5)).toEqual(idsOf(sorted));
+    s.move(...s.stashCell(0));
+    s.press(...s.stashCell(0), 2);
+    expect(s.onMove).toHaveBeenLastCalledWith(pike, "bag");
+    // the pike lands in the bag's weapons, after the rarer blade and before "plainBlade" by name
+    expect(s.names(6)).toEqual(["rareBlade", "pike", "plainBlade", "cap", "band", "potion"]);
+    s.move(...s.cell(4, 6));
+    s.press(...s.cell(4, 6), 2);
+    expect(s.onMove).toHaveBeenLastCalledWith(band, "stash");
+    // and the band in the stash's rings, between its armour and its consumables
+    expect(s.names(3, (i) => s.stashCell(i, 3))).toEqual(["greaves", "band", "tonic"]);
+    // the link press and the tip are the stash cell's own item too
+    s.pressWith(CTRL_ALT, ...s.stashCell(1, 3));
+    expect(s.onLink).toHaveBeenLastCalledWith(band);
+  });
+
+  it("should draw the listed mark and the pending destroy's faint in the cell that shows the item (S22)", () => {
+    const listedPotion = item("listed", { item_type: "consumable", rarity: "normal", status: "LISTED" });
+    // stored first, shown last
+    const s = onStage({ bag: [listedPotion, band, rareBlade] });
+    const mark = s.triangles.filter((t) => !t.destroyed && t.color === palette.listed).map((t) => t.points);
+    expect(mark).toEqual([listedMark(s.g(3).cells[2].rect)]);
+    s.overlay.markDestroying(band.entity_id);
+    expect(s.alphaAt(s.cell(1, 3))).toBe(UNAVAILABLE_ALPHA);
+    expect(s.alphaAt(s.cell(0, 3))).toBe(1);
+    // a pending item takes no gesture from the cell that shows it
+    s.move(...s.cell(1, 3));
+    s.press(...s.cell(1, 3), 2);
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should draw an unsafe find's edge in the cell that shows it, in a run (S22)", () => {
+    const find = item("find", { item_type: "consumable", rarity: "normal", unsafe: true } as Partial<ItemState>);
+    const s = onStage({ bag: [find, rareBlade], world: "run" });
+    const edges = s.outlines.filter((o) => !o.destroyed && o.color === palette.unsafeFind);
+    expect(edges).toHaveLength(1);
+    const shownIn = s.g(2).cells[1].rect;
+    expect(edges[0].x).toBeGreaterThan(shownIn.x);
+    expect(edges[0].x + edges[0].w).toBeLessThan(shownIn.x + shownIn.w);
+    expect(edges[0].y).toBeGreaterThan(shownIn.y);
+  });
+
+  it("should show an item that enters the bag in its group on that draw: a state, a take-off, a swap (S20, S24)", () => {
+    const helm2 = item("crown", { item_type: "armor", armor_slot: "head", defense_rating: 4, rarity: "normal" });
+    const s = onStage({ gear: worn({ head: helm2 }) });
+    const mace = item("mace", { item_type: "weapon", weapon_type: "mace", attack_power: 3, rarity: "normal" });
+    // a pickup lands at the list's end and shows among the weapons
+    s.overlay.updateInventory([...stored, mace]);
+    expect(s.names(6)).toEqual(["rareBlade", "mace", "plainBlade", "cap", "band", "potion"]);
+    // a take-off shows among the armour, by name
+    const head = s.g(6).slots.head;
+    s.move(...s.centre(head));
+    s.press(...s.centre(head), 2);
+    expect(s.onUnequip).toHaveBeenCalledWith(helm2, "head");
+    expect(s.names(7)).toEqual(["rareBlade", "mace", "plainBlade", "cap", "crown", "band", "potion"]);
+    // an equip's swap: the cap worn, nothing swapped out; then the crown worn, the cap back in its group
+    s.move(...s.cell(3, 7));
+    s.press(...s.cell(3, 7), 2);
+    expect(s.onEquip).toHaveBeenLastCalledWith(cap, "head");
+    s.move(...s.cell(3, 6));
+    s.press(...s.cell(3, 6), 2);
+    expect(s.onEquip).toHaveBeenLastCalledWith(helm2, "head");
+    expect(s.names(6)).toEqual(["rareBlade", "mace", "plainBlade", "cap", "band", "potion"]);
+  });
+
+  it("should show a loaded stash in its order (S20)", () => {
+    const s = onStage({ mode: "stash" });
+    const plate = item("plate", { item_type: "armor", armor_slot: "chest", defense_rating: 6, rarity: "normal" });
+    s.overlay.updateStash([...stashStored, plate]);
+    expect(s.names(4, (i) => s.stashCell(i, 4))).toEqual(["pike", "plate", "greaves", "tonic"]);
+  });
+
+  it("should keep both lists in the order they were given, through any number of turns on and off (S11)", () => {
+    const s = onStage({ mode: "stash" });
+    for (const on of [false, true, false]) {
+      s.overlay.setSortByType(on);
+      expect(s.names(5)).toEqual(idsOf(on ? sorted : stored));
+      expect(s.names(3, (i) => s.stashCell(i))).toEqual(idsOf(on ? stashSorted : stashStored));
+    }
+  });
+
+  it("should remember each turn, and do nothing on a turn to what it already is (S12, S24)", () => {
+    const s = onStage({ held: null });
+    const drawn = s.made.graphics;
+    s.overlay.setSortByType(false);
+    expect(s.made.graphics).toBe(drawn);
+    expect(s.kept.state.writes).toEqual([]);
+    s.overlay.setSortByType(true);
+    expect(s.made.graphics).toBeGreaterThan(drawn);
+    s.overlay.setSortByType(false);
+    expect(s.kept.state.writes).toHaveLength(2);
+    expect(s.kept.state.writes[0]).toBe("type");
+    expect(s.kept.state.writes[1]).not.toBe("type");
+  });
+
+  it("should keep the choice while closed, drawing nothing then, and open in it (S12)", () => {
+    const s = onStage({ held: null });
+    s.overlay.hide();
+    const drawn = s.made.graphics;
+    s.overlay.setSortByType(true);
+    expect(s.made.graphics).toBe(drawn);
+    s.overlay.show();
+    expect(s.names(5)).toEqual(idsOf(sorted));
+  });
+
+  it("should draw each cell's icon in the sorted order, and in the list's order while off (S11, S15)", () => {
+    // each icon drawn under its art's own name, so a cell's sprite says which item it is
+    const drawnIn = (held: string | null) => {
+      const s = onStage({ held });
+      (s.art as unknown as { resolve: unknown }).resolve = (name: string) => ({ placeholder: true, texture: name, anchor: { x: 0.5, y: 0.5 } });
+      s.overlay.updateInventory([...stored].reverse());
+      s.overlay.updateInventory(stored);
+      return Array.from({ length: 5 }, (_, i) => {
+        const [x, y] = s.cell(i);
+        return s.live().find((icon) => icon.x === x && icon.y === y)?.texture;
+      });
+    };
+    const off = drawnIn(null);
+    const on = drawnIn("type");
+    // the two blades share an icon; the cap, the band and the potion each have their own
+    expect(new Set(off).size).toBe(4);
+    // stored: potion, band, rareBlade, plainBlade, cap; sorted: rareBlade, plainBlade, cap, band, potion
+    expect(on).toEqual([off[2], off[3], off[4], off[1], off[0]]);
+  });
+
+  // review, 2026-12-02: a same-ids update re-sorted under the pointer while the cells kept the old draw
+  describe("a state that changes an item's sort keys with the same ids in the same order (S21, S24)", () => {
+    const a = item("a", { item_type: "weapon", weapon_type: "sword", attack_power: 9, rarity: "rare" });
+    const b = item("b", { item_type: "weapon", weapon_type: "sword", attack_power: 5, rarity: "normal" });
+    const turned = [{ ...a, rarity: "normal" }, { ...b, rarity: "uncommon" }];
+
+    it("should draw the cells again in the new order while sorting is on, every gesture on the item now drawn", () => {
+      const s = onStage({ bag: [a, b] });
+      expect(s.names(2)).toEqual(["a", "b"]);
+      const drawn = s.made.graphics;
+      s.overlay.updateInventory(turned);
+      expect(s.made.graphics).toBeGreaterThan(drawn);
+      expect(s.names(2)).toEqual(["b", "a"]);
+      s.pressWith(CTRL_ALT, ...s.cell(0));
+      expect(s.onLink).toHaveBeenLastCalledWith(turned[1]);
+      s.press(...s.cell(0), 0);
+      s.move(...s.trash());
+      s.release(...s.trash());
+      expect(s.onDestroyAsk).toHaveBeenLastCalledWith(turned[1]);
+      s.move(...s.cell(0));
+      s.press(...s.cell(0), 2);
+      expect(s.onEquip).toHaveBeenLastCalledWith(turned[1], "weapon");
+    });
+
+    it("should draw nothing while sorting is off, the list's order being what is shown", () => {
+      const s = onStage({ bag: [a, b], held: null });
+      const drawn = s.made.graphics;
+      s.overlay.updateInventory(turned);
+      expect(s.made.graphics).toBe(drawn);
+      expect(s.names(2)).toEqual(["a", "b"]);
+    });
+
+    it("should draw nothing for a change that moves no cell, and hand on the item as the state now gives it", () => {
+      const s = onStage({ bag: [a, b] });
+      const drawn = s.made.graphics;
+      const relisted = [{ ...a, status: "LISTED" }, { ...b, item_level: 9 }] as ItemState[];
+      s.overlay.updateInventory(relisted);
+      expect(s.made.graphics).toBe(drawn);
+      s.pressWith(CTRL_ALT, ...s.cell(0));
+      expect(s.onLink).toHaveBeenLastCalledWith(relisted[0]);
+    });
+
+    // the cells and the pointer read one list, the one last drawn: were a redraw ever missed, a
+    // gesture would still land on the item its cell shows
+    it("should act on the item each cell drew, whatever the lists have become since that draw", () => {
+      const s = onStage({ bag: [a, b] });
+      const lists = s.overlay as unknown as { inventory: ItemState[] };
+      lists.inventory = turned;
+      s.pressWith(CTRL_ALT, ...s.cell(0));
+      expect(s.onLink).toHaveBeenLastCalledWith(turned[0]);
+      s.move(...s.cell(1));
+      s.press(...s.cell(1), 2);
+      expect(s.onEquip).toHaveBeenLastCalledWith(turned[1], "weapon");
+    });
+  });
+
+  it("should show the lists as they stand at each open: a bag changed while closed, a stash closed and opened again (S21)", () => {
+    const s = onStage({ mode: "stash" });
+    s.overlay.hide();
+    // closed: nothing is drawn, and the bag changes
+    s.overlay.updateInventory([potion, cap]);
+    s.overlay.openStash();
+    // the stash is empty until its load: its cells hold nothing to act on
+    s.move(...s.stashCell(0));
+    s.press(...s.stashCell(0), 2);
+    expect(s.onMove).not.toHaveBeenCalled();
+    s.overlay.updateStash([tonic, pike]);
+    expect(s.names(2, (i) => s.cell(i, 2))).toEqual(["cap", "potion"]);
+    expect(s.names(2, (i) => s.stashCell(i, 2))).toEqual(["pike", "tonic"]);
+    s.move(...s.cell(0, 2));
+    s.press(...s.cell(0, 2), 2);
+    expect(s.onMove).toHaveBeenLastCalledWith(cap, "stash");
+    // plain again: no stash cell answers
+    s.overlay.hide();
+    s.overlay.show();
+    s.move(...s.stashCell(0));
+    expect(s.tipName()).toEqual([]);
+    expect(s.names(1, (i) => s.cell(i, 1))).toEqual(["potion"]);
+  });
+
+  it("should keep the same-list check a check of the bag list: the same list draws nothing, sorted or not (S24)", () => {
+    const s = onStage();
+    const drawn = s.made.graphics;
+    s.overlay.updateInventory([...stored]);
+    expect(s.made.graphics).toBe(drawn);
+    // nor does a change to something that is no sort key (S14)
+    s.overlay.updateInventory(stored.map((i) => ({ ...i, quantity: 3 }) as ItemState));
+    expect(s.made.graphics).toBe(drawn);
+    // a key that changes without moving a cell draws nothing either: the order shown is still right
+    s.overlay.updateInventory(stored.map((i) => (i === rareBlade ? { ...i, rarity: "uncommon" } : i)));
+    expect(s.made.graphics).toBe(drawn);
+    // one that moves a cell draws again
+    s.overlay.updateInventory(stored.map((i) => (i === plainBlade ? { ...i, rarity: "rare" } : i)));
+    expect(s.made.graphics).toBeGreaterThan(drawn);
+    expect(s.names(2)).toEqual(["plainBlade", "rareBlade"]);
+    s.overlay.updateInventory([...stored]);
+    const again = s.made.graphics;
+    // the same items in the sorted order are another list
+    s.overlay.updateInventory([...sorted]);
+    expect(s.made.graphics).toBeGreaterThan(again);
+    s.overlay.setSortByType(false);
+    expect(s.names(5)).toEqual(idsOf(sorted));
+  });
+
+  it("should read the hover again as the order turns: the tip is the item the cell now shows (S25)", () => {
+    const s = onStage({ held: null });
+    s.move(...s.cell(0));
+    expect(s.tipName()).toEqual(["potion"]);
+    s.overlay.setSortByType(true);
+    expect(s.tipName()).toEqual(["rareBlade"]);
+  });
+
+  it("should count the list and tint the rows past capacity by place, sorted or not (S16)", () => {
+    const many = Array.from({ length: BAG_CAPACITY + 2 }, (_, i) =>
+      item(`thing-${i}`, { item_type: i % 2 ? "weapon" : "consumable", rarity: "normal" }),
+    );
+    const over = (s: ReturnType<typeof onStage>) => {
+      // the last rows, where the two past capacity stand
+      for (let i = 0; i < 3; i++) s.wheel(...s.cell(0, many.length), 1);
+      return { fills: s.fills.has(palette.damage), count: s.shown().includes(`${many.length} / ${BAG_CAPACITY}`), icons: s.live().length };
+    };
+    const on = over(onStage({ bag: many }));
+    const off = over(onStage({ bag: many, held: null }));
+    expect(on).toEqual(off);
+    expect(on.fills).toBe(true);
+    expect(on.count).toBe(true);
+  });
+
+  it("should keep the grid's first shown row across a turn (S16)", () => {
+    const many = Array.from({ length: BAG_CAPACITY + 12 }, (_, i) => item(`thing-${i}`, { item_type: "consumable", rarity: "normal" }));
+    const s = onStage({ bag: many, held: null });
+    const whole = gearPanelLayout(s.right, many.length);
+    expect(whole.visibleRows).toBeLessThan(whole.rows);
+    s.wheel(...s.cell(0, many.length), 1);
+    const scrolled = gearPanelLayout(s.right, many.length, 1);
+    s.move(...s.centre(scrolled.cells[0].rect));
+    const before = s.tipName();
+    expect(before).toEqual([`thing-${scrolled.cells[0].index}`]);
+    s.overlay.setSortByType(true);
+    // every name sorts by text: the row is still the second, whatever it now holds
+    s.overlay.setSortByType(false);
+    s.move(...s.centre(scrolled.cells[1].rect));
+    expect(s.tipName()).toEqual([`thing-${scrolled.cells[1].index}`]);
+  });
+});
+
+describe("GearOverlay sort button beside BAG (FS-HRH2J § Change: Sort by type, S1–S9, S12, S18, S25)", () => {
+  const onStage = sortOnStage;
+  const ghost = (s: ReturnType<typeof onStage>) => s.live().filter((x) => x.alpha === 0.6);
+
+  it("should sort both grids on a left press, write the choice, and turn back on the next (S6, S10, S12)", () => {
+    const s = onStage({ held: null, bag: [band, rareBlade], mode: "stash" });
+    s.press(...s.sort(), 0);
+    expect(s.names(2)).toEqual(["rareBlade", "band"]);
+    expect(s.names(3, (i) => s.stashCell(i))).toEqual(idsOf(stashSorted));
+    expect(s.kept.state.writes).toEqual(["type"]);
+    expect(s.overlay.isSortedByType()).toBe(true);
+
+    s.press(...s.sort(), 0);
+    expect(s.names(2)).toEqual(["band", "rareBlade"]);
+    expect(s.names(3, (i) => s.stashCell(i))).toEqual(idsOf(stashStored));
+    expect(s.kept.state.writes).toHaveLength(2);
+    expect(s.kept.state.held).not.toBe("type");
+  });
+
+  it("should tell its hearer each turn, for the toggle's sound: on, then off (S6)", () => {
+    const s = onStage({ held: null });
+    s.press(...s.sort(), 0);
+    s.press(...s.sort(), 0);
+    expect(s.onSortPress.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it.each([
+    ["the hub", "hub", "plain"],
+    ["stash mode", "hub", "stash"],
+    ["forge mode", "hub", "forge"],
+    ["a run", "run", "plain"],
+    ["a field", "field", "plain"],
+  ] as const)("should draw in %s, in bronze, its label on a rest (S1, S3, S5)", (_name, world, mode) => {
+    const s = onStage({ held: null, world, mode });
+    expect(s.strokes).toContain(BRONZE.idle.tint);
+    expect(SORT_LABEL).toBe("Sort by type");
+    s.move(...s.sort());
+    expect(s.shown()).toContain(SORT_LABEL);
+    s.move(...s.cell(0));
+    expect(s.shown()).not.toContain(SORT_LABEL);
+    // the same words while on
+    s.overlay.setSortByType(true);
+    s.move(...s.sort());
+    expect(s.shown()).toContain(SORT_LABEL);
+  });
+
+  it("should rest while off, light under the pointer, and stand lit in an outlined box while on (S4)", () => {
+    const s = onStage({ held: null });
+    expect(s.litBoxes()).toEqual([]);
+    s.strokes.clear();
+    s.move(...s.sort());
+    expect(s.strokes).toContain(BRONZE.hover.tint);
+    expect(s.litBoxes()).toEqual([]);
+    s.strokes.clear();
+    s.move(...s.cell(3));
+    expect(s.strokes).toContain(BRONZE.idle.tint);
+    expect(s.strokes).not.toContain(BRONZE.hover.tint);
+
+    // on: lit and outlined, the pointer on it or off it
+    s.press(...s.sort(), 0);
+    expect(s.litBoxes()).toEqual([s.sortBox()]);
+    s.strokes.clear();
+    s.move(...s.cell(3));
+    s.overlay.updateInventory([...stored, cap]);
+    expect(s.litBoxes()).toEqual([s.sortBox()]);
+    expect(s.strokes).toContain(BRONZE.hover.tint);
+
+    s.overlay.setSortByType(false);
+    expect(s.litBoxes()).toEqual([]);
+  });
+
+  it("should open sorted and shown on over a store that kept the choice (S12)", () => {
+    const s = onStage({ held: "type" });
+    expect(s.litBoxes()).toEqual([s.sortBox()]);
+    expect(s.names(5)).toEqual(idsOf(sorted));
+    expect(s.kept.state.writes).toEqual([]);
+  });
+
+  it("should have no button with only the character panel open, and one alone in stash mode (S18, edge state)", () => {
+    const s = onStage({ held: "type" });
+    const at = s.sort();
+    s.overlay.hide();
+    s.overlay.toggleCharacter();
+    expect(s.litBoxes()).toEqual([]);
+    s.move(...at);
+    expect(s.shown()).not.toContain(SORT_LABEL);
+    s.press(...at, 0);
+    expect(s.overlay.isSortedByType()).toBe(true);
+    expect(s.kept.state.writes).toEqual([]);
+
+    const stash = onStage({ held: "type", mode: "stash" });
+    expect(stash.litBoxes()).toEqual([stash.sortBox()]);
+  });
+
+  it.each([
+    ["a right press", (s: ReturnType<typeof onStage>) => s.press(...s.sort(), 2)],
+    ["a middle press", (s: ReturnType<typeof onStage>) => s.press(...s.sort(), 1)],
+    ["a Ctrl+Alt press", (s: ReturnType<typeof onStage>) => s.pressWith(CTRL_ALT, ...s.sort())],
+    ["a Cmd+Option press", (s: ReturnType<typeof onStage>) => s.pressWith(META_ALT, ...s.sort())],
+    ["a press under another UI piece", (s: ReturnType<typeof onStage>) => s.press(...s.sort(), 0, [{}])],
+    ["a press the world began", (s: ReturnType<typeof onStage>) => s.press(...s.sort(), 0, [])],
+    ["E over it", (s: ReturnType<typeof onStage>) => (s.move(...s.sort()), s.overlay.handleEquipKey())],
+  ])("should change nothing on %s (S6, S7, S8)", (_name, act) => {
+    const s = onStage({ held: null });
+    act(s);
+    expect(s.overlay.isSortedByType()).toBe(false);
+    expect(s.kept.state.writes).toEqual([]);
+    expect(s.onSortPress).not.toHaveBeenCalled();
+    for (const hook of [s.onEquip, s.onLink, s.onDestroyAsk]) expect(hook).not.toHaveBeenCalled();
+    expect(s.names(5)).toEqual(idsOf(stored));
+  });
+
+  it("should never start a drag from a press on it (S6)", () => {
+    const s = onStage({ held: null });
+    s.press(...s.sort(), 0);
+    s.move(...s.trash());
+    expect(ghost(s)).toHaveLength(0);
+    s.release(...s.trash());
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+    expect(s.overlay.isSortedByType()).toBe(true);
+  });
+
+  it("should answer nothing while the destroy confirm stands over the overlay: no press, no light, no label (S8)", () => {
+    const s = onStage({ held: null });
+    s.move(...s.sort());
+    expect(s.shown()).toContain(SORT_LABEL);
+    s.overlay.setInert(true);
+    expect(s.shown()).not.toContain(SORT_LABEL);
+    s.strokes.clear();
+    s.move(...s.sort());
+    s.press(...s.sort(), 0);
+    expect(s.shown()).not.toContain(SORT_LABEL);
+    expect(s.strokes).not.toContain(BRONZE.hover.tint);
+    expect(s.overlay.isSortedByType()).toBe(false);
+    expect(s.onSortPress).not.toHaveBeenCalled();
+
+    s.overlay.setInert(false);
+    s.press(...s.sort(), 0);
+    expect(s.overlay.isSortedByType()).toBe(true);
+  });
+
+  it("should answer nothing during a drag, the cells staying put: no press, no light, no label (S8)", () => {
+    const s = onStage({ held: null });
+    s.press(...s.cell(0), 0);
+    s.strokes.clear();
+    s.move(...s.sort());
+    expect(ghost(s)).toHaveLength(1);
+    expect(s.shown()).not.toContain(SORT_LABEL);
+    expect(s.strokes).not.toContain(BRONZE.hover.tint);
+    s.press(...s.sort(), 0);
+    expect(s.overlay.isSortedByType()).toBe(false);
+    expect(s.onSortPress).not.toHaveBeenCalled();
+    // the drag ends as any other, and the button answers again
+    s.release(...s.sort());
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+    expect(s.shown()).toContain(SORT_LABEL);
+    s.press(...s.sort(), 0);
+    expect(s.overlay.isSortedByType()).toBe(true);
+  });
+
+  it("should still toggle under a status line, which holds every other change (S9)", () => {
+    const s = onStage({ held: null });
+    s.overlay.setStatus("Loading…");
+    s.press(...s.sort(), 0);
+    expect(s.overlay.isSortedByType()).toBe(true);
+    expect(s.names(5)).toEqual(idsOf(sorted));
+    s.press(...s.cell(0), 2);
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should read the hover again after the press: its label stands, and no cell keeps a tip or a ring (S25)", () => {
+    const s = onStage({ held: null });
+    s.move(...s.cell(0));
+    expect(s.tipName()).toEqual(["potion"]);
+    s.press(...s.sort(), 0);
+    expect(s.tipName()).toEqual([]);
+    expect(s.shown()).toContain(SORT_LABEL);
+    expect(s.strokes).toContain(BRONZE.hover.tint);
+  });
+
+  it("should toggle an empty bag, with nothing to order (edge state: Empty bag or stash)", () => {
+    const s = onStage({ held: null, bag: [], stash: [], mode: "stash" });
+    s.press(...s.sort(), 0);
+    expect(s.overlay.isSortedByType()).toBe(true);
+    expect(s.litBoxes()).toEqual([s.sortBox()]);
+  });
+
+  it("should toggle and throw nothing where storage refuses the write (S12)", () => {
+    const s = recordingScene();
+    const refusing = () => ({
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+      removeItem: () => undefined,
+    });
+    const overlay = new GearOverlay(s.scene, s.art, "hub", undefined, refusing);
+    overlay.updateInventory(stored);
+    overlay.show();
+    const g = gearPanelLayout(overlayLayout(1080, 720).right, stored.length);
+    const box = sortBeside(g, { w: 10, h: 10 }, 10)!;
+    expect(() => s.press(box.x + 10, box.y + 10, 0)).not.toThrow();
+    expect(overlay.isSortedByType()).toBe(true);
+  });
+
+  it("should stand where it stood after a resize, the choice unchanged, and go with the overlay (edge state)", () => {
+    const s = onStage({ held: "type" });
+    s.scale.emit("resize");
+    expect(s.litBoxes()).toEqual([s.sortBox()]);
+    expect(s.overlay.isSortedByType()).toBe(true);
+    s.overlay.hide();
+    expect(s.litBoxes()).toEqual([]);
+    s.move(...s.sort());
+    expect(s.shown()).not.toContain(SORT_LABEL);
+  });
+
+  it("should leave the trash, the count and the grid where they were (S1)", () => {
+    const s = onStage({ held: "type" });
+    expect(s.shown()).toEqual(expect.arrayContaining(["BAG", "5 / 30"]));
+    s.move(...s.trash());
+    expect(s.shown()).toContain(TRASH_LABEL);
+    expect(s.shown()).not.toContain(SORT_LABEL);
+  });
+});
+
+/**
+ * The overlay over a clock the test steps (FS-HRH2J § Change: Double-click and drag, G9), sorting off
+ * unless `held` says otherwise: `click` is a left press and its release, `twice` two of them `gap` ms apart.
+ */
+function gestureOnStage(o: Parameters<typeof sortOnStage>[0] = {}) {
+  let t = 10_000;
+  const s = sortOnStage({ held: null, bag: [sword, axe, helm], ...o, now: () => t });
+  const tick = (ms: number) => void (t += ms);
+  const click = (at: readonly [number, number]) => {
+    s.press(...at, 0);
+    s.release(...at);
+  };
+  const twice = (at: readonly [number, number], gap = 200) => {
+    click(at);
+    tick(gap);
+    click(at);
+  };
+  const slot = (name: keyof EquippedItems) => s.centre(s.g().slots[name]);
+  const anvil = () => s.centre(forgePanelLayout(s.left).anvil);
+  /** The ghost: the one live icon at the drag's alpha. */
+  const ghost = () => s.live().filter((x) => x.alpha === 0.6);
+  /** A left press on `from`, a first move past the threshold, then on to `to`, the button still down. */
+  const drag = (from: readonly [number, number], to: readonly [number, number]) => {
+    s.press(...from, 0);
+    s.move(from[0] + DRAG_THRESHOLD + 4, from[1]);
+    s.move(...to);
+  };
+  /** A drag from `from`, let go on `to`. */
+  const drop = (from: readonly [number, number], to: readonly [number, number], over?: unknown[]) => {
+    drag(from, to);
+    s.release(...to, over);
+  };
+  /** The rects outlined in the interactable amber now, the sort button's box apart. */
+  const lit = () => s.litBoxes();
+  const rectOf = (r: { x: number; y: number; w: number; h: number }) => ({ x: r.x, y: r.y, w: r.w, h: r.h });
+  return { ...s, tick, click, twice, slot, anvil, ghost, drag, drop, lit, rectOf };
+}
+
+describe("GearOverlay double-click (FS-HRH2J § Change: Double-click and drag, G1–G10)", () => {
+  const onStage = gestureOnStage;
+
+  it("should wear a bag item on two left presses within 350 ms, the worn one going to the end of the bag (G1, G2)", () => {
+    const s = onStage({ bag: [axe, helm], gear: worn({ weapon: sword }) });
+    s.twice(s.cell(0));
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+    expect(s.onEquip).toHaveBeenCalledWith(axe, "weapon");
+    expect(s.names(2)).toEqual(["helm", "sword"]);
+  });
+
+  it("should drink a bag antidote where the overlay drinks, as a right-click does (G1)", () => {
+    const antidote = item("antidote-1", { name: "Antidote", item_type: "consumable", rarity: "normal" });
+    const s = onStage({ bag: [antidote], world: "run" });
+    const onDrink = vi.fn();
+    s.overlay.onDrink = onDrink;
+    s.twice(s.cell(0));
+    expect(onDrink).toHaveBeenCalledTimes(1);
+    expect(onDrink).toHaveBeenCalledWith(antidote);
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should take a worn item off on a double-click of its slot, to the end of the bag (G1)", () => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    s.twice(s.slot("head"));
+    expect(s.onUnequip).toHaveBeenCalledTimes(1);
+    expect(s.onUnequip).toHaveBeenCalledWith(helm, "head");
+    expect(s.names(2)).toEqual(["axe", "helm"]);
+  });
+
+  it("should move an item across from either grid in stash mode, and wear nothing (G1)", () => {
+    const s = onStage({ mode: "stash", bag: [sword, axe], stash: [pike] });
+    s.twice(s.cell(1));
+    expect(s.onMove).toHaveBeenCalledTimes(1);
+    expect(s.onMove).toHaveBeenLastCalledWith(axe, "stash");
+    s.tick(1000);
+    s.twice(s.stashCell(0, 2));
+    expect(s.onMove).toHaveBeenCalledTimes(2);
+    expect(s.onMove).toHaveBeenLastCalledWith(pike, "bag");
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should lay a bag item on the anvil in forge mode, and take it back from its cell or the anvil (G8)", () => {
+    const s = onStage({ mode: "forge", bag: [sword, helm] });
+    s.twice(s.cell(1));
+    expect(s.alphaAt(s.cell(1))).toBe(UNAVAILABLE_ALPHA);
+    s.tick(1000);
+    s.twice(s.cell(1));
+    expect(s.alphaAt(s.cell(1))).toBe(1);
+    s.tick(1000);
+    s.twice(s.cell(0));
+    expect(s.alphaAt(s.cell(0))).toBe(UNAVAILABLE_ALPHA);
+    s.tick(1000);
+    s.twice(s.anvil());
+    expect(s.alphaAt(s.cell(0))).toBe(1);
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should not pair a press on a laid item's bag cell with one on the anvil: the same item in another kind of place (G2)", () => {
+    const s = onStage({ mode: "forge", bag: [sword, helm] });
+    s.twice(s.cell(0));
+    expect(s.alphaAt(s.cell(0))).toBe(UNAVAILABLE_ALPHA);
+    s.tick(1000);
+    s.click(s.cell(0));
+    s.tick(100);
+    s.click(s.anvil());
+    // still laid: neither press was a second one
+    expect(s.alphaAt(s.cell(0))).toBe(UNAVAILABLE_ALPHA);
+    s.tick(100);
+    s.click(s.anvil());
+    expect(s.alphaAt(s.cell(0))).toBe(1);
+  });
+
+  it("should act at 350 ms and not at 351, press to press (G2)", () => {
+    const late = onStage();
+    late.twice(late.cell(0), 351);
+    expect(late.onEquip).not.toHaveBeenCalled();
+    const just = onStage();
+    just.twice(just.cell(0), 350);
+    expect(just.onEquip).toHaveBeenCalledWith(sword, "weapon");
+  });
+
+  it("should do nothing on a single left click, on two different items, or on an empty cell or slot (G4, G6)", () => {
+    const s = onStage({ gear: worn() });
+    s.click(s.cell(0));
+    s.tick(1000);
+    s.click(s.cell(0));
+    s.tick(100);
+    s.click(s.cell(1));
+    s.tick(1000);
+    s.twice(s.cell(7));
+    s.tick(1000);
+    s.twice(s.slot("ring_1"));
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.onUnequip).not.toHaveBeenCalled();
+  });
+
+  it("should not act on a press between two presses on another item: the third is a first press again (G6)", () => {
+    const s = onStage();
+    s.click(s.cell(0));
+    s.tick(100);
+    s.click(s.cell(1));
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should spend the pair: a third quick press does not act, the fourth does, on the item then under the pointer (G5)", () => {
+    const s = onStage({ bag: [sword, axe, helm] });
+    s.twice(s.cell(0), 100);
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+    expect(s.onEquip).toHaveBeenLastCalledWith(sword, "weapon");
+    // the cell now shows the axe
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).toHaveBeenCalledTimes(2);
+    expect(s.onEquip).toHaveBeenLastCalledWith(axe, "weapon");
+  });
+
+  it.each([
+    ["Ctrl+Alt", CTRL_ALT],
+    ["Meta+Alt", META_ALT],
+  ])("should link once on each %s press, which is neither half of a pair (G6)", (_name, keys) => {
+    const s = onStage();
+    s.pressWith(keys, ...s.cell(0));
+    s.tick(100);
+    s.pressWith(keys, ...s.cell(0));
+    expect(s.onLink).toHaveBeenCalledTimes(2);
+    expect(s.onEquip).not.toHaveBeenCalled();
+    // a link press after a first press forgets it, and is no first press itself
+    s.tick(1000);
+    s.click(s.cell(0));
+    s.tick(100);
+    s.pressWith(keys, ...s.cell(0));
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).not.toHaveBeenCalled();
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+  });
+
+  it("should break the pair on a right press or E between the two, each acting once itself (G6, G10)", () => {
+    const right = onStage({ bag: [sword, axe, helm], gear: worn({ weapon: item("club", { weapon_type: "sword" }) }) });
+    right.overlay.mayEquip = () => false;
+    right.move(...right.cell(0));
+    right.click(right.cell(0));
+    right.tick(100);
+    right.press(...right.cell(0), 2);
+    right.tick(100);
+    const mayEquip = vi.fn(() => false);
+    right.overlay.mayEquip = mayEquip;
+    right.click(right.cell(0));
+    expect(mayEquip).not.toHaveBeenCalled();
+
+    const key = onStage();
+    const asked = vi.fn(() => false);
+    key.overlay.mayEquip = asked;
+    key.move(...key.cell(0));
+    key.click(key.cell(0));
+    key.tick(100);
+    key.overlay.handleEquipKey();
+    expect(asked).toHaveBeenCalledTimes(1);
+    key.tick(100);
+    key.click(key.cell(0));
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("should arm no drag on the second press: moving on past 6 px drags nothing (G3)", () => {
+    const s = onStage();
+    s.overlay.mayEquip = () => false;
+    s.click(s.cell(0));
+    s.tick(100);
+    s.press(...s.cell(0), 0);
+    s.move(...s.trash());
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...s.trash());
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+  });
+
+  it("should not act on a press after one whose move became a drag, released on its own cell (G6)", () => {
+    const s = onStage();
+    const [x, y] = s.cell(0);
+    s.press(x, y, 0);
+    s.move(x + DRAG_THRESHOLD + 1, y);
+    expect(s.ghost()).toHaveLength(1);
+    s.release(x, y);
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).not.toHaveBeenCalled();
+    // and that press is a first press
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+  });
+
+  it("should keep the pair through a small move that starts no drag (G2)", () => {
+    const s = onStage();
+    const [x, y] = s.cell(0);
+    s.click(s.cell(0));
+    s.move(x + 3, y + 2);
+    s.tick(100);
+    s.click([x + 3, y + 2]);
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+  });
+
+  it("should do nothing under a status line or on an item pending its destroy (G7)", () => {
+    const busy = onStage({ gear: worn({ head: helm }) });
+    busy.overlay.setStatus("Saving…");
+    busy.twice(busy.cell(0));
+    busy.tick(1000);
+    busy.twice(busy.slot("head"));
+    expect(busy.onEquip).not.toHaveBeenCalled();
+    expect(busy.onUnequip).not.toHaveBeenCalled();
+
+    const pending = onStage();
+    pending.overlay.markDestroying(sword.entity_id);
+    pending.twice(pending.cell(0));
+    expect(pending.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should take no press under another UI piece, which also comes between two presses (G6)", () => {
+    const s = onStage();
+    const other = [{}];
+    s.press(...s.cell(0), 0, other);
+    s.tick(100);
+    s.press(...s.cell(0), 0, other);
+    expect(s.onEquip).not.toHaveBeenCalled();
+    s.tick(1000);
+    s.click(s.cell(0));
+    s.tick(100);
+    s.press(...s.cell(0), 0, other);
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should do nothing while the destroy confirm stands over the overlay, which forgets a first press (G6)", () => {
+    const s = onStage();
+    s.overlay.setInert(true);
+    s.twice(s.cell(0));
+    expect(s.onEquip).not.toHaveBeenCalled();
+    s.overlay.setInert(false);
+    s.tick(1000);
+    s.click(s.cell(0));
+    s.overlay.setInert(true);
+    s.overlay.setInert(false);
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should forget a first press as the overlay closes (G6)", () => {
+    const s = onStage();
+    s.click(s.cell(0));
+    s.overlay.hide();
+    s.overlay.show();
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should forget a first press on a press of the sort button or a panel's ground (G6)", () => {
+    const s = onStage();
+    s.click(s.cell(0));
+    s.tick(100);
+    s.click(s.sort());
+    s.click(s.sort());
+    s.tick(100);
+    s.click(s.cell(0));
+    s.tick(1000);
+    s.click(s.cell(0));
+    s.tick(100);
+    s.click([s.right.x + 4, s.right.y + s.right.h - 4]);
+    s.tick(100);
+    s.click(s.cell(0));
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it("should ask each pre-check once, a refusal handing nothing on (G7)", () => {
+    const wear = onStage({ gear: worn({ head: helm }), bag: [sword] });
+    const mayEquip = vi.fn(() => false);
+    const mayUnequip = vi.fn(() => false);
+    Object.assign(wear.overlay, { mayEquip, mayUnequip });
+    wear.twice(wear.cell(0));
+    expect(mayEquip).toHaveBeenCalledTimes(1);
+    expect(mayEquip).toHaveBeenCalledWith(sword, "weapon");
+    wear.tick(1000);
+    wear.twice(wear.slot("head"));
+    expect(mayUnequip).toHaveBeenCalledTimes(1);
+    expect(wear.onEquip).not.toHaveBeenCalled();
+    expect(wear.onUnequip).not.toHaveBeenCalled();
+
+    const stash = onStage({ mode: "stash", bag: [sword], stash: [pike] });
+    const mayMove = vi.fn(() => false);
+    stash.overlay.mayMove = mayMove;
+    stash.twice(stash.cell(0));
+    expect(mayMove).toHaveBeenCalledTimes(1);
+    expect(mayMove).toHaveBeenCalledWith(sword, "stash");
+    expect(stash.onMove).not.toHaveBeenCalled();
+
+    const forge = onStage({ mode: "forge", bag: [sword] });
+    const mayLay = vi.fn(() => false);
+    forge.overlay.mayLay = mayLay;
+    forge.twice(forge.cell(0));
+    expect(mayLay).toHaveBeenCalledTimes(1);
+    expect(forge.alphaAt(forge.cell(0))).toBe(1);
+  });
+
+  it("should flash the full consumable slots' words, as a right-click does (G7)", () => {
+    const full = worn({ consumable_1: item("p1", { healing_amount: 1 }), consumable_2: item("p2", { healing_amount: 1 }), consumable_3: item("p3", { healing_amount: 1 }) });
+    const s = onStage({ bag: [potion], gear: full });
+    s.twice(s.cell(0));
+    expect(s.shown()).toContain("All consumable slots are full");
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it.each(sorted.map((it, i) => [i, it] as const))("should act on the item cell %i drew with Sort by type on, and in the stash's cells (G1; S21)", (i, shown) => {
+    const s = onStage({ held: "type", bag: stored });
+    const mayEquip = vi.fn(() => false);
+    s.overlay.mayEquip = mayEquip;
+    s.twice(s.cell(i));
+    expect(mayEquip).toHaveBeenCalledTimes(1);
+    expect(mayEquip).toHaveBeenCalledWith(shown, expect.any(String));
+
+    const stash = onStage({ held: "type", mode: "stash", bag: stored, stash: stashStored });
+    stash.twice(stash.stashCell(0));
+    expect(stash.onMove).toHaveBeenCalledWith(stashSorted[0], "bag");
+  });
+
+  it("should take a regrouped cell's second press for a first: another item is there now (edge state)", () => {
+    const s = onStage({ held: "type", bag: [potion, band] });
+    // sorted: the band, then the potion
+    s.click(s.cell(0));
+    s.overlay.updateInventory([potion, band, rareBlade]);
+    s.tick(100);
+    s.click(s.cell(0, 3));
+    expect(s.onEquip).not.toHaveBeenCalled();
+    s.tick(100);
+    s.click(s.cell(0, 3));
+    expect(s.onEquip).toHaveBeenCalledWith(rareBlade, "weapon");
+  });
+
+  it("should read the browser's clock when none is handed in (G9)", () => {
+    const s = sortOnStage({ held: null, bag: [sword] });
+    s.press(...s.cell(0), 0);
+    s.press(...s.cell(0), 0);
+    expect(s.onEquip).toHaveBeenCalledWith(sword, "weapon");
+  });
+
+  it("should begin each hint with the three gestures (G31)", () => {
+    for (const hint of [GEAR_HINT, DRINK_HINT, STASH_HINT, FORGE_HINT]) expect(hint.startsWith("Double-click, right-click or E: ")).toBe(true);
+    expect(STASH_HINT.startsWith("Double-click, right-click or E: store, take out or take off  //")).toBe(true);
+  });
+});
+
+describe("GearOverlay drag to wear and take off (FS-HRH2J § Change: Double-click and drag, G11–G22, G24–G30)", () => {
+  const onStage = gestureOnStage;
+  const ring = item("ring", { item_type: "ring", rarity: "normal" });
+  const seal = item("seal", { item_type: "ring", rarity: "normal" });
+  const signet = item("signet", { item_type: "ring", rarity: "normal" });
+  const oddity = item("oddity", { item_type: "trinket" });
+  const draught = (id: string) => item(id, { item_type: "consumable", rarity: "normal", healing_amount: 5 });
+  const past = (at: readonly [number, number], d = DRAG_THRESHOLD + 1) => [at[0] + d, at[1]] as const;
+  const WORLD = [540, 360] as const;
+  type Stage = ReturnType<typeof onStage>;
+
+  it("should wear a bag item dropped on the slot it fits, the worn one going to the end of the bag (G17)", () => {
+    const s = onStage({ bag: [axe, helm], gear: worn({ weapon: sword }) });
+    s.drop(s.cell(0), s.slot("weapon"));
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+    expect(s.onEquip).toHaveBeenCalledWith(axe, "weapon");
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.names(2)).toEqual(["helm", "sword"]);
+  });
+
+  it("should drag a worn item once a left press on its slot moves past 6 px: the trash drag's ghost, its slot faint (G11, G13)", () => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    const at = s.slot("head");
+    s.press(...at, 0);
+    s.move(...past(at, DRAG_THRESHOLD));
+    expect(s.ghost()).toHaveLength(0);
+    s.move(...past(at));
+    expect(s.ghost()).toHaveLength(1);
+    expect(s.ghost()[0]).toMatchObject({ x: past(at)[0], y: past(at)[1] });
+    expect(s.ghost()[0].depth).toBeGreaterThan(GEAR_OVERLAY_DEPTH + 2);
+    expect(s.alphaAt(at)).toBe(UNAVAILABLE_ALPHA);
+    expect(s.tipPlaces()).toHaveLength(0);
+    s.move(500, 300);
+    expect(s.ghost()[0]).toMatchObject({ x: 500, y: 300 });
+    // let go on nothing: the slot is drawn as before, nothing handed on
+    s.release(500, 300, []);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.alphaAt(at)).toBe(1);
+    expect(s.onUnequip).not.toHaveBeenCalled();
+  });
+
+  it("should drag nothing from an empty slot or the anvil (G11)", () => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    s.drag(s.slot("weapon"), s.cell(3));
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...s.cell(3));
+    const forge = onStage({ mode: "forge", bag: [sword] });
+    forge.move(...forge.cell(0));
+    forge.press(...forge.cell(0), 2);
+    forge.drag(forge.anvil(), forge.cell(3));
+    expect(forge.ghost()).toHaveLength(0);
+  });
+
+  it.each([
+    ["under a status line", (s: Stage) => s.overlay.setStatus("Saving…"), undefined],
+    ["for an item pending its destroy", (s: Stage) => s.overlay.markDestroying(helm.entity_id), undefined],
+    ["while the destroy confirm stands over the overlay", (s: Stage) => s.overlay.setInert(true), undefined],
+    ["on a link press", () => undefined, CTRL_ALT],
+  ])("should start no drag from a slot %s (G12)", (_name, arrange, keys) => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    arrange(s);
+    if (keys) s.pressWith(keys, ...s.slot("head"));
+    else s.press(...s.slot("head"), 0);
+    s.move(...past(s.slot("head")));
+    s.move(...s.cell(3));
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...s.cell(3));
+    expect(s.onUnequip).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a weapon", sword, ["weapon"]],
+    ["a ring", ring, ["ring_1", "ring_2"]],
+    ["a consumable", draught("d1"), ["consumable_1", "consumable_2", "consumable_3"]],
+    ["an unknown type", oddity, []],
+    ["armour naming no slot", item("rag", { item_type: "armor" }), []],
+  ] as const)("should edge exactly the slots %s fits for the whole drag, and none once it ends (G18)", (_name, dragged, slots) => {
+    const s = onStage({ bag: [dragged, axe] });
+    expect(s.lit()).toEqual([]);
+    s.drag(s.cell(0), past(s.cell(0)));
+    const edged = slots.map((name) => s.rectOf(s.g().slots[name]));
+    expect(s.lit()).toEqual(edged);
+    s.move(...WORLD, []);
+    expect(s.lit()).toEqual(edged);
+    s.move(...s.cell(4));
+    expect(s.lit()).toEqual(edged);
+    s.release(...s.cell(4));
+    expect(s.lit()).toEqual([]);
+  });
+
+  it("should give the fitting slot under the pointer the hover ring's fill, and no other slot (G18)", () => {
+    const s = onStage({ bag: [sword] });
+    s.drag(s.cell(0), past(s.cell(0)));
+    s.fills.clear();
+    s.move(...s.slot("head"));
+    expect(s.fills).not.toContain(palette.frame);
+    s.move(...s.slot("weapon"));
+    expect(s.fills).toContain(palette.frame);
+    expect(s.lit()).toEqual([s.rectOf(s.g().slots.weapon)]);
+  });
+
+  it("should edge the fitting slot in stash mode and wear a bag item dropped on it, one equip and no move (G19)", () => {
+    const s = onStage({ mode: "stash", bag: [sword], stash: [] });
+    s.drag(s.cell(0), s.slot("weapon"));
+    expect(s.lit()).toEqual([s.rectOf(s.g().slots.weapon)]);
+    s.release(...s.slot("weapon"));
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+    expect(s.onEquip).toHaveBeenCalledWith(sword, "weapon");
+    expect(s.onMove).not.toHaveBeenCalled();
+    expect(s.ghost()).toHaveLength(0);
+  });
+
+  it("should edge no slot in forge mode, and wear nothing on a drop on a fitting slot (G19)", () => {
+    const s = onStage({ mode: "forge", bag: [sword], stash: [] });
+    s.drag(s.cell(0), s.slot("weapon"));
+    expect(s.ghost()).toHaveLength(1);
+    expect(s.lit()).toEqual([]);
+    s.release(...s.slot("weapon"));
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.onMove).not.toHaveBeenCalled();
+    expect(s.alphaAt(s.cell(0))).toBe(1);
+  });
+
+  it("should put a ring dropped on ring 2 in ring 1 while that is empty: the equip rule's slot, not the drop's (G20)", () => {
+    const s = onStage({ bag: [ring] });
+    s.drop(s.cell(0), s.slot("ring_2"));
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+    expect(s.onEquip).toHaveBeenCalledWith(ring, "ring_1");
+    expect(s.alphaAt(s.slot("ring_1"))).toBe(1);
+    expect(s.alphaAt(s.slot("ring_2"))).toBeUndefined();
+  });
+
+  it("should put a ring dropped on ring 2 over ring 1 when both are worn, that ring going to the end of the bag (G20)", () => {
+    const s = onStage({ bag: [ring, axe], gear: worn({ ring_1: seal, ring_2: signet }) });
+    s.drop(s.cell(0), s.slot("ring_2"));
+    expect(s.onEquip).toHaveBeenCalledWith(ring, "ring_1");
+    expect(s.names(2)).toEqual(["axe", "seal"]);
+  });
+
+  it("should put a consumable dropped on any consumable slot in the first empty one, and refuse it with the words when all are full (G20)", () => {
+    const s = onStage({ bag: [potion], gear: worn({ consumable_1: draught("d1") }) });
+    s.drop(s.cell(0), s.slot("consumable_3"));
+    expect(s.onEquip).toHaveBeenCalledWith(potion, "consumable_2");
+
+    const full = onStage({ bag: [potion], gear: worn({ consumable_1: draught("d1"), consumable_2: draught("d2"), consumable_3: draught("d3") }) });
+    full.drop(full.cell(0), full.slot("consumable_2"));
+    expect(full.shown()).toContain("All consumable slots are full");
+    expect(full.onEquip).not.toHaveBeenCalled();
+    expect(full.names(1)).toEqual(["potion"]);
+  });
+
+  it("should wear an antidote dropped on a consumable slot, never drink it (G21)", () => {
+    const antidote = item("antidote-1", { name: "Antidote", item_type: "consumable", rarity: "normal" });
+    const s = onStage({ bag: [antidote], world: "run" });
+    const onDrink = vi.fn();
+    s.overlay.onDrink = onDrink;
+    s.drop(s.cell(0), s.slot("consumable_1"));
+    expect(s.onEquip).toHaveBeenCalledTimes(1);
+    expect(s.onEquip).toHaveBeenCalledWith(antidote, "consumable_1");
+    expect(onDrink).not.toHaveBeenCalled();
+  });
+
+  it("should ask mayEquip once at the drop, a refusal leaving the bag as it was (G28)", () => {
+    const s = onStage({ bag: [sword, axe] });
+    const mayEquip = vi.fn(() => false);
+    s.overlay.mayEquip = mayEquip;
+    s.drop(s.cell(0), s.slot("weapon"));
+    expect(mayEquip).toHaveBeenCalledTimes(1);
+    expect(mayEquip).toHaveBeenCalledWith(sword, "weapon");
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.names(2)).toEqual(["sword", "axe"]);
+  });
+
+  it.each([
+    ["a slot it does not fit", (s: Stage) => s.slot("head")],
+    ["its own cell", (s: Stage) => s.cell(0)],
+    ["another bag cell", (s: Stage) => s.cell(9)],
+    ["the inventory's ground", (s: Stage) => [s.right.x + 4, s.right.y + s.right.h - 4] as const],
+    ["the world", () => WORLD],
+  ])("should snap a bag item dropped on %s back: nothing handed on, the cell as before (G16a, G26)", (_name, where) => {
+    const s = onStage({ bag: [sword, axe] });
+    const at = where(s);
+    s.drag(s.cell(0), at);
+    s.release(...at, at === WORLD ? [] : undefined);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.onUnequip).not.toHaveBeenCalled();
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+    expect(s.alphaAt(s.cell(0))).toBe(1);
+    expect(s.names(2)).toEqual(["sword", "axe"]);
+  });
+
+  /** Places on the bag grid's rectangle: a full cell, an empty cell, and the gap between two cells. */
+  const onBag: [string, (s: Stage) => readonly [number, number]][] = [
+    ["a full bag cell", (s) => s.cell(0)],
+    ["an empty bag cell", (s) => s.cell(17)],
+    ["a gap between two cells", (s) => {
+      const [a, b] = s.g().cells;
+      return [(a.rect.x + a.rect.w + b.rect.x) / 2, a.rect.y + 3] as const;
+    }],
+  ];
+
+  it("should have a gap between two bag cells that is no cell's", () => {
+    const s = onStage({ bag: [axe] });
+    const [x, y] = onBag[2][1](s);
+    expect(s.g().cells.some((c) => x >= c.rect.x && x <= c.rect.x + c.rect.w && y >= c.rect.y && y <= c.rect.y + c.rect.h)).toBe(false);
+  });
+
+  describe.each(["plain", "stash", "forge"] as const)("a worn item dragged in %s mode (G22)", (mode) => {
+    it.each(onBag)("should take it off when dropped on %s, to the end of the bag", (_name, where) => {
+      const s = onStage({ mode, bag: [axe], stash: [], gear: worn({ head: helm }) });
+      s.drop(s.slot("head"), where(s));
+      expect(s.onUnequip).toHaveBeenCalledTimes(1);
+      expect(s.onUnequip).toHaveBeenCalledWith(helm, "head");
+      expect(s.onMove).not.toHaveBeenCalled();
+      expect(s.names(2, (i) => s.cell(i, 2))).toEqual(["axe", "helm"]);
+      expect(s.alphaAt(s.slot("head"))).toBeUndefined();
+    });
+
+    it("should leave it worn when mayUnequip refuses, asked once", () => {
+      const s = onStage({ mode, bag: [axe], stash: [], gear: worn({ head: helm }) });
+      const mayUnequip = vi.fn(() => false);
+      s.overlay.mayUnequip = mayUnequip;
+      s.drop(s.slot("head"), s.cell(5));
+      expect(mayUnequip).toHaveBeenCalledTimes(1);
+      expect(s.onUnequip).not.toHaveBeenCalled();
+      expect(s.alphaAt(s.slot("head"))).toBe(1);
+    });
+  });
+
+  it.each([
+    ["its own slot", (s: Stage) => s.slot("head")],
+    ["another slot", (s: Stage) => s.slot("weapon")],
+    ["the trash", (s: Stage) => s.trash()],
+    ["the bag's header", (s: Stage) => [s.g().grid.x + 2, s.g().bagHeaderY + 2] as const],
+    ["the purse line", (s: Stage) => s.centre(s.g().purse)],
+    ["the world", () => WORLD],
+  ])("should snap a worn item dropped on %s back, the trash never lighting for it (G26, G27)", (_name, where) => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    const mayDestroy = vi.fn(() => true);
+    s.overlay.mayDestroy = mayDestroy;
+    const at = where(s);
+    s.drag(s.slot("head"), past(s.slot("head")));
+    s.strokes.clear();
+    s.move(...at, at === WORLD ? [] : undefined);
+    expect(s.lit()).toEqual([]);
+    expect(s.strokes).not.toContain(palette.interactable);
+    expect(s.strokes).not.toContain(BRONZE.hover.tint);
+    s.release(...at, at === WORLD ? [] : undefined);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onUnequip).not.toHaveBeenCalled();
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(mayDestroy).not.toHaveBeenCalled();
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+    expect(s.alphaAt(s.slot("head"))).toBe(1);
+  });
+
+  // review: a drop "on another piece" snaps back (G16a): a piece drawn over the overlay is the top
+  // object there, as Phaser hands it with the move and the release
+  it("should neither light nor take a worn item over a part of the bag grid another piece covers (G16a)", () => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    const other = [{}];
+    s.drag(s.slot("head"), past(s.slot("head")));
+    s.move(...s.cell(8), other);
+    expect(s.lit()).toEqual([]);
+    s.move(...s.cell(8));
+    expect(s.lit()).toEqual([s.rectOf(s.g().grid)]);
+    s.move(...s.cell(9), other);
+    expect(s.lit()).toEqual([]);
+    s.release(...s.cell(9), other);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onUnequip).not.toHaveBeenCalled();
+    expect(s.alphaAt(s.slot("head"))).toBe(1);
+  });
+
+  it("should not wear a bag item dropped on a fitting slot another piece covers, nor give it the hover fill; the trash is as it was (G16a, G30)", () => {
+    const s = onStage({ bag: [sword, axe] });
+    const other = [{}];
+    s.drag(s.cell(0), past(s.cell(0)));
+    s.fills.clear();
+    s.move(...s.slot("weapon"), other);
+    expect(s.fills).not.toContain(palette.frame);
+    s.release(...s.slot("weapon"), other);
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.names(2)).toEqual(["sword", "axe"]);
+    // the trash's drop is FS-DQ0VV's, whatever stands over it
+    s.drag(s.cell(1), s.trash());
+    s.release(...s.trash(), other);
+    expect(s.onDestroyAsk).toHaveBeenCalledWith(axe);
+  });
+
+  it("should outline the bag grid only while a dragged worn item's pointer is over it (G25)", () => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    const grid = s.rectOf(s.g().grid);
+    s.drag(s.slot("head"), past(s.slot("head")));
+    expect(s.lit()).toEqual([]);
+    s.move(...s.cell(8));
+    expect(s.lit()).toEqual([grid]);
+    s.move(...s.cell(9));
+    expect(s.lit()).toEqual([grid]);
+    s.move(...s.trash());
+    expect(s.lit()).toEqual([]);
+    s.move(...s.cell(0));
+    s.release(...s.cell(0));
+    expect(s.lit()).toEqual([]);
+    // a bag item over the bag's own grid outlines nothing
+    s.drag(s.cell(0), s.cell(9));
+    expect(s.lit()).toEqual([s.rectOf(s.g().slots.weapon)]);
+  });
+
+  it.each(["plain", "stash", "forge"] as const)("should still hand a bag item dropped on the trash to mayDestroy, then onDestroyAsk, in %s mode (G30)", (mode) => {
+    const s = onStage({ mode, bag: [sword, axe], stash: [] });
+    const order: string[] = [];
+    s.overlay.mayDestroy = () => (order.push("may"), true);
+    s.overlay.onDestroyAsk = (it) => void order.push(`ask:${it.entity_id}`);
+    s.drag(s.cell(1), s.trash());
+    expect(s.strokes).toContain(BRONZE.hover.tint);
+    s.release(...s.trash());
+    expect(order).toEqual(["may", "ask:axe"]);
+    expect(s.onEquip).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a state no longer holds it in that slot", (s: Stage) => s.overlay.updateEquipment(worn())],
+    ["a state holds another item in that slot", (s: Stage) => s.overlay.updateEquipment(worn({ head: item("cowl", { armor_slot: "head" }) }))],
+    ["the window loses focus", (s: Stage) => s.gameEvents.emit("blur")],
+    ["the button is let go off the canvas", (s: Stage) => s.releaseOutside(...s.cell(3))],
+    ["the destroy confirm opens", (s: Stage) => s.overlay.setInert(true)],
+    ["the overlay closes", (s: Stage) => s.overlay.hide()],
+  ])("should end a worn item's drag silently when %s (G15)", (_name, end) => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    s.drag(s.slot("head"), s.cell(3));
+    expect(s.ghost()).toHaveLength(1);
+    end(s);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.lit()).toEqual([]);
+    s.release(...s.cell(3));
+    expect(s.onUnequip).not.toHaveBeenCalled();
+  });
+
+  it("should keep a worn item's drag through a state that still holds it there, and a bag item's through a change of gear", () => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    s.drag(s.slot("head"), s.cell(3));
+    s.overlay.updateEquipment(worn({ head: helm, weapon: sword }));
+    s.overlay.updateInventory([]);
+    expect(s.ghost()).toHaveLength(1);
+    s.release(...s.cell(3));
+    expect(s.onUnequip).toHaveBeenCalledWith(helm, "head");
+
+    const bag = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    bag.drag(bag.cell(0), bag.slot("weapon"));
+    bag.overlay.updateEquipment(worn());
+    bag.release(...bag.slot("weapon"));
+    expect(bag.onEquip).toHaveBeenCalledWith(axe, "weapon");
+  });
+
+  it("should forget a press on a worn item that a state takes before it moves", () => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    s.press(...s.slot("head"), 0);
+    s.overlay.updateEquipment(worn());
+    s.overlay.updateEquipment(worn({ head: helm }));
+    s.move(...s.cell(3));
+    expect(s.ghost()).toHaveLength(0);
+  });
+
+  it.each([
+    ["a bag item on its slot", (s: Stage) => [s.cell(0), s.slot("weapon")] as const],
+    ["a worn item on the bag", (s: Stage) => [s.slot("head"), s.cell(5)] as const],
+  ])("should do nothing on a drop of %s under a status line that came up mid-drag (G28)", (_name, path) => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    const [from, to] = path(s);
+    s.drag(from, to);
+    s.overlay.setStatus("Loading…");
+    expect(s.ghost()).toHaveLength(1);
+    s.release(...to);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.onUnequip).not.toHaveBeenCalled();
+  });
+
+  it("should hold everything else still while a worn item drags: no tip, no label, no sort, no E, no right press (G13, G14)", () => {
+    const s = onStage({ bag: [axe], gear: worn({ head: helm }) });
+    s.drag(s.slot("head"), s.cell(0));
+    expect(s.tipPlaces()).toHaveLength(0);
+    s.overlay.handleEquipKey();
+    s.press(...s.cell(0), 2);
+    expect(s.onEquip).not.toHaveBeenCalled();
+    s.move(...s.sort());
+    expect(s.shown()).not.toContain(SORT_LABEL);
+    s.press(...s.sort(), 0);
+    expect(s.overlay.isSortedByType()).toBe(false);
+    s.move(...s.trash());
+    expect(s.shown()).not.toContain(TRASH_LABEL);
+    // another button's release is not the drag's end
+    s.release(...s.cell(0), undefined, 2);
+    expect(s.ghost()).toHaveLength(1);
+    expect(s.onUnequip).not.toHaveBeenCalled();
+    s.release(...s.cell(0));
+    expect(s.onUnequip).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(sorted.map((it, i) => [i, it] as const))("should drag the item cell %i drew with Sort by type on, and wear that one (S21)", (i, shown) => {
+    const s = onStage({ held: "type", bag: stored });
+    const mayEquip = vi.fn(() => false);
+    s.overlay.mayEquip = mayEquip;
+    const fits = { rareBlade: "weapon", plainBlade: "weapon", cap: "head", band: "ring_2", potion: "consumable_2" } as const;
+    s.drag(s.cell(i), s.slot(fits[shown.entity_id as keyof typeof fits]));
+    expect(s.alphaAt(s.cell(i))).toBe(UNAVAILABLE_ALPHA);
+    s.release(...s.slot(fits[shown.entity_id as keyof typeof fits]));
+    expect(mayEquip).toHaveBeenCalledTimes(1);
+    expect(mayEquip).toHaveBeenCalledWith(shown, expect.any(String));
+  });
+
+  it("should draw an item taken off by drag in its group with Sort by type on, the bag list's end its place (S20, G24)", () => {
+    const s = onStage({ held: "type", bag: [potion, band], gear: worn({ weapon: rareBlade }) });
+    s.drop(s.slot("weapon"), s.cell(1));
+    expect(s.onUnequip).toHaveBeenCalledWith(rareBlade, "weapon");
+    expect(s.names(3, (i) => s.cell(i, 3))).toEqual(["rareBlade", "band", "potion"]);
+    s.click(s.sort());
+    expect(s.names(3, (i) => s.cell(i, 3))).toEqual(["potion", "band", "rareBlade"]);
+  });
+
+  describe("through EquipmentHud, in a run or a field (G20, G29, G32)", () => {
+    const NOTHING = { weapon: null, head: null, chest: null, gloves: null, legs: null, ring_1: null, ring_2: null, consumable_1: null, consumable_2: null, consumable_3: null };
+
+    it.each(["run", "field"] as const)("should send equip and unequip with the item's id alone on a drop in a %s, and tell of each sent change once", (world) => {
+      const s = onStage({ world, bag: [] });
+      const send = vi.fn();
+      const gearChanged = vi.fn();
+      const hud = new EquipmentHud(s.overlay, { send, notice: vi.fn(), gearChanged });
+      hud.sync({ inventory: [ring, axe], equipment: { ...NOTHING, head: helm } });
+      const cell = (i: number) => s.cell(i, 2);
+
+      // a snap back sends nothing and tells of nothing
+      s.drop(cell(0), s.slot("weapon"));
+      s.drop(s.slot("head"), s.slot("weapon"));
+      expect(send).not.toHaveBeenCalled();
+      expect(gearChanged).not.toHaveBeenCalled();
+
+      s.drop(cell(0), s.slot("ring_2"));
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenLastCalledWith(ActionType.Equip, { item_entity_id: "ring" });
+      expect(gearChanged).toHaveBeenCalledTimes(1);
+
+      s.drop(s.slot("head"), cell(1));
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send).toHaveBeenLastCalledWith(ActionType.Unequip, { item_entity_id: "helm" });
+      expect(gearChanged).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
+describe("GearOverlay drag to and from the stash (FS-HRH2J § Change: Double-click and drag, G11–G16a, G23–G28)", () => {
+  const ring = item("ring", { item_type: "ring", rarity: "normal" });
+  const onStage = (o: Parameters<typeof gestureOnStage>[0] = {}) => {
+    const s = gestureOnStage({ mode: "stash", bag: [ring, axe], stash: [pike, tonic], ...o });
+    const stashRect = () => stashPanelLayout(s.left, (o.stash ?? [pike, tonic]).length).grid;
+    return { ...s, stashRect };
+  };
+  type Stage = ReturnType<typeof onStage>;
+  const past = (at: readonly [number, number], d = DRAG_THRESHOLD + 1) => [at[0] + d, at[1]] as const;
+  const WORLD = [540, 360] as const;
+  /** Places on the stash grid's rectangle: a full cell, an empty cell, and the gap between two cells. */
+  const onStash: [string, (s: Stage) => readonly [number, number]][] = [
+    ["a full stash cell", (s) => s.stashCell(0)],
+    ["an empty stash cell", (s) => s.stashCell(20)],
+    ["a gap between two stash cells", (s) => {
+      const [a, b] = stashPanelLayout(s.left, 2).cells;
+      return [(a.rect.x + a.rect.w + b.rect.x) / 2, a.rect.y + 3] as const;
+    }],
+  ];
+
+  it.each(onStash)("should store a bag item dropped on %s, at the end of the stash list (G23, G24)", (_name, where) => {
+    const s = onStage();
+    s.drop(s.cell(0), where(s));
+    expect(s.onMove).toHaveBeenCalledTimes(1);
+    expect(s.onMove).toHaveBeenCalledWith(ring, "stash");
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.names(3, (i) => s.stashCell(i, 3))).toEqual(["pike", "tonic", "ring"]);
+    expect(s.names(1, (i) => s.cell(i, 1))).toEqual(["axe"]);
+  });
+
+  it("should neither light nor take a move over a part of either grid another piece covers (G16a)", () => {
+    const s = onStage();
+    const other = [{}];
+    s.drag(s.cell(0), past(s.cell(0)));
+    s.move(...s.stashCell(5), other);
+    // the stash grid is not outlined; the ring's own slots stay edged for the whole drag (G18, G19)
+    expect(s.lit()).toEqual([s.rectOf(s.g().slots.ring_1), s.rectOf(s.g().slots.ring_2)]);
+    s.release(...s.stashCell(5), other);
+    s.tick(1000);
+    s.drag(s.stashCell(0), past(s.stashCell(0)));
+    s.move(...s.cell(5), other);
+    expect(s.lit()).toEqual([]);
+    s.release(...s.cell(5), other);
+    expect(s.onMove).not.toHaveBeenCalled();
+  });
+
+  it("should have a gap between two stash cells that is no cell's", () => {
+    const s = onStage();
+    const [x, y] = onStash[2][1](s);
+    const cells = stashPanelLayout(s.left, 2).cells;
+    expect(cells.some((c) => x >= c.rect.x && x <= c.rect.x + c.rect.w && y >= c.rect.y && y <= c.rect.y + c.rect.h)).toBe(false);
+  });
+
+  it("should drag a stash item once a left press on its cell moves past 6 px: the same ghost, its cell faint (G11, G13)", () => {
+    const s = onStage();
+    const at = s.stashCell(1);
+    s.press(...at, 0);
+    s.move(...past(at, DRAG_THRESHOLD));
+    expect(s.ghost()).toHaveLength(0);
+    s.move(...past(at));
+    expect(s.ghost()).toHaveLength(1);
+    expect(s.ghost()[0]).toMatchObject({ x: past(at)[0], y: past(at)[1] });
+    expect(s.alphaAt(at)).toBe(UNAVAILABLE_ALPHA);
+    expect(s.alphaAt(s.stashCell(0))).toBe(1);
+    expect(s.tipPlaces()).toHaveLength(0);
+    // an empty stash cell drags nothing
+    s.release(...past(at));
+    s.drag(s.stashCell(9), s.cell(5));
+    expect(s.ghost()).toHaveLength(0);
+  });
+
+  it.each([
+    ["a full bag cell", (s: Stage) => s.cell(0)],
+    ["an empty bag cell", (s: Stage) => s.cell(22)],
+    ["a gap between two bag cells", (s: Stage) => {
+      const [a, b] = s.g().cells;
+      return [(a.rect.x + a.rect.w + b.rect.x) / 2, a.rect.y + 3] as const;
+    }],
+  ])("should take a stash item dropped on %s out, to the end of the bag list (G23, G24)", (_name, where) => {
+    const s = onStage();
+    s.drop(s.stashCell(0), where(s));
+    expect(s.onMove).toHaveBeenCalledTimes(1);
+    expect(s.onMove).toHaveBeenCalledWith(pike, "bag");
+    expect(s.names(3, (i) => s.cell(i, 3))).toEqual(["ring", "axe", "pike"]);
+    expect(s.names(1, (i) => s.stashCell(i, 1))).toEqual(["tonic"]);
+  });
+
+  it.each([
+    ["a bag item on the stash", (s: Stage) => [s.cell(0), s.stashCell(5)] as const, ring, "stash"],
+    ["a stash item on the bag", (s: Stage) => [s.stashCell(0), s.cell(5)] as const, pike, "bag"],
+  ] as const)("should ask mayMove once at the drop of %s, a refusal leaving both lists as they were (G28)", (_name, path, moved, to) => {
+    const s = onStage();
+    const mayMove = vi.fn(() => false);
+    s.overlay.mayMove = mayMove;
+    s.drop(...path(s));
+    expect(mayMove).toHaveBeenCalledTimes(1);
+    expect(mayMove).toHaveBeenCalledWith(moved, to);
+    expect(s.onMove).not.toHaveBeenCalled();
+    expect(s.names(2)).toEqual(["ring", "axe"]);
+    expect(s.names(2, (i) => s.stashCell(i))).toEqual(["pike", "tonic"]);
+  });
+
+  it("should snap a worn item dropped on the stash grid back, and still take it off on the bag grid (G22, G23)", () => {
+    const s = onStage({ gear: worn({ head: helm }) });
+    s.drag(s.slot("head"), s.stashCell(4));
+    expect(s.lit()).toEqual([]);
+    s.release(...s.stashCell(4));
+    expect(s.onUnequip).not.toHaveBeenCalled();
+    expect(s.onMove).not.toHaveBeenCalled();
+    expect(s.alphaAt(s.slot("head"))).toBe(1);
+
+    s.drop(s.slot("head"), s.cell(9));
+    expect(s.onUnequip).toHaveBeenCalledTimes(1);
+    expect(s.onUnequip).toHaveBeenCalledWith(helm, "head");
+    expect(s.onMove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a worn slot it fits", (s: Stage) => s.slot("weapon")],
+    ["the trash", (s: Stage) => s.trash()],
+    ["its own cell", (s: Stage) => s.stashCell(0)],
+    ["another stash cell", (s: Stage) => s.stashCell(7)],
+    ["the stash panel's ground", (s: Stage) => [s.left.x + 4, s.left.y + s.left.h - 4] as const],
+    ["the world", () => WORLD],
+  ])("should snap a stash item dropped on %s back, the trash and the slots never lighting for it (G23, G26, G27)", (_name, where) => {
+    const s = onStage();
+    const mayDestroy = vi.fn(() => true);
+    s.overlay.mayDestroy = mayDestroy;
+    const at = where(s);
+    s.drag(s.stashCell(0), past(s.stashCell(0)));
+    s.strokes.clear();
+    s.move(...at, at === WORLD ? [] : undefined);
+    expect(s.lit()).toEqual([]);
+    expect(s.strokes).not.toContain(BRONZE.hover.tint);
+    s.release(...at, at === WORLD ? [] : undefined);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.onMove).not.toHaveBeenCalled();
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(mayDestroy).not.toHaveBeenCalled();
+    expect(s.onDestroyAsk).not.toHaveBeenCalled();
+    expect(s.alphaAt(s.stashCell(0))).toBe(1);
+  });
+
+  it.each([
+    ["its own cell", (s: Stage) => s.cell(0)],
+    ["another bag cell", (s: Stage) => s.cell(9)],
+    ["a worn slot it does not fit", (s: Stage) => s.slot("head")],
+    ["the world", () => WORLD],
+  ])("should snap a bag item dropped on %s back in stash mode, nothing under the pointer lit (G17, G26)", (_name, where) => {
+    const s = onStage();
+    const at = where(s);
+    s.drag(s.cell(0), at);
+    expect(s.lit()).toEqual([s.rectOf(s.g().slots.ring_1), s.rectOf(s.g().slots.ring_2)]);
+    s.release(...at, at === WORLD ? [] : undefined);
+    expect(s.onMove).not.toHaveBeenCalled();
+    expect(s.onEquip).not.toHaveBeenCalled();
+    expect(s.names(2)).toEqual(["ring", "axe"]);
+  });
+
+  it("should still hand a bag item dropped on the trash in stash mode to onDestroyAsk (G30)", () => {
+    const s = onStage();
+    s.drop(s.cell(1), s.trash());
+    expect(s.onDestroyAsk).toHaveBeenCalledTimes(1);
+    expect(s.onDestroyAsk).toHaveBeenCalledWith(axe);
+    expect(s.onMove).not.toHaveBeenCalled();
+  });
+
+  it("should outline the stash grid only while a dragged bag item is over it, the bag grid only while a stash item is (G25)", () => {
+    const s = onStage();
+    const bag = s.rectOf(s.g().grid);
+    const stash = s.rectOf(s.stashRect());
+    // the dragged ring's own slots stay edged for the whole drag (G18, G19)
+    const rings = [s.rectOf(s.g().slots.ring_1), s.rectOf(s.g().slots.ring_2)];
+    s.drag(s.cell(0), past(s.cell(0)));
+    expect(s.lit()).toEqual(rings);
+    s.move(...s.stashCell(30));
+    expect(s.lit()).toEqual([...rings, stash]);
+    s.move(...s.cell(4));
+    expect(s.lit()).toEqual(rings);
+    s.release(...s.cell(4));
+
+    s.drag(s.stashCell(0), past(s.stashCell(0)));
+    expect(s.lit()).toEqual([]);
+    s.move(...s.cell(4));
+    expect(s.lit()).toEqual([bag]);
+    s.move(...s.stashCell(3));
+    expect(s.lit()).toEqual([]);
+    s.move(...s.cell(4));
+    s.release(...s.cell(4));
+    expect(s.lit()).toEqual([]);
+    expect(s.onMove).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a load no longer holds it in the stash", (s: Stage) => s.overlay.updateStash([tonic])],
+    ["the window loses focus", (s: Stage) => s.gameEvents.emit("blur")],
+    ["the button is let go off the canvas", (s: Stage) => s.releaseOutside(...s.cell(3))],
+    ["the destroy confirm opens", (s: Stage) => s.overlay.setInert(true)],
+    ["the overlay closes, stash mode with it", (s: Stage) => s.overlay.hide()],
+  ])("should end a stash item's drag silently when %s (G15)", (_name, end) => {
+    const s = onStage();
+    s.drag(s.stashCell(0), s.cell(3));
+    expect(s.ghost()).toHaveLength(1);
+    end(s);
+    expect(s.ghost()).toHaveLength(0);
+    expect(s.lit()).toEqual([]);
+    s.release(...s.cell(3));
+    expect(s.onMove).not.toHaveBeenCalled();
+  });
+
+  it("should keep a stash item's drag through a load that still holds it, and a state of the bag", () => {
+    const s = onStage();
+    s.drag(s.stashCell(0), s.cell(3));
+    s.overlay.updateStash([tonic, pike]);
+    s.overlay.updateInventory([axe]);
+    expect(s.ghost()).toHaveLength(1);
+    s.release(...s.cell(3));
+    expect(s.onMove).toHaveBeenCalledWith(pike, "bag");
+  });
+
+  it("should start no drag from a stash cell under a status line, and do nothing on a drop under one that came up mid-drag (G12, G28)", () => {
+    const s = onStage();
+    s.overlay.setStatus("Loading…");
+    s.drag(s.stashCell(0), s.cell(3));
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...s.cell(3));
+    s.overlay.setStatus(undefined);
+
+    for (const [from, to] of [[s.stashCell(0), s.cell(3)], [s.cell(0), s.stashCell(9)]] as const) {
+      // long after the last press there, so this one is no double-click's second
+      s.tick(1000);
+      s.drag(from, to);
+      expect(s.ghost()).toHaveLength(1);
+      s.overlay.setStatus("Saving…");
+      s.release(...to);
+      s.overlay.setStatus(undefined);
+    }
+    expect(s.onMove).not.toHaveBeenCalled();
+  });
+
+  it("should start no drag from a stash cell on a link press or for an item pending its destroy (G12)", () => {
+    const s = onStage();
+    s.pressWith(CTRL_ALT, ...s.stashCell(0));
+    s.move(...s.cell(3));
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...s.cell(3));
+    s.overlay.markDestroying(pike.entity_id);
+    s.drag(s.stashCell(0), s.cell(3));
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...s.cell(3));
+    expect(s.onMove).not.toHaveBeenCalled();
+  });
+
+  it.each(stashSorted.map((it, i) => [i, it] as const))("should drag the item stash cell %i drew with Sort by type on, and take that one out (S21)", (i, shown) => {
+    const s = onStage({ held: "type", bag: stored, stash: stashStored });
+    s.drag(s.stashCell(i), s.cell(9));
+    expect(s.alphaAt(s.stashCell(i))).toBe(UNAVAILABLE_ALPHA);
+    s.release(...s.cell(9));
+    expect(s.onMove).toHaveBeenCalledTimes(1);
+    expect(s.onMove).toHaveBeenCalledWith(shown, "bag");
+  });
+
+  it("should draw a moved item in its group on the other side with Sort by type on (S20, G24)", () => {
+    const s = onStage({ held: "type", bag: stored, stash: stashStored });
+    // the bag's first cell shows the rare blade: stored, it leads the stash's weapons
+    s.drop(s.cell(0), s.stashCell(40));
+    expect(s.onMove).toHaveBeenCalledWith(rareBlade, "stash");
+    expect(s.names(4, (i) => s.stashCell(i, 4))).toEqual(["rareBlade", "pike", "greaves", "tonic"]);
+    // the stash's last cell shows the tonic: taken out, it stands with the bag's consumables
+    s.drop(s.stashCell(3, 4), s.cell(0, 4));
+    expect(s.onMove).toHaveBeenLastCalledWith(tonic, "bag");
+    expect(s.names(5, (i) => s.cell(i, 5))).toEqual(["plainBlade", "cap", "band", "potion", "tonic"]);
+  });
+
+  it("should have no stash cell to drag outside stash mode, and no stash area to drop on", () => {
+    const s = gestureOnStage({ bag: [ring, axe] });
+    const where = stashPanelLayout(s.left, 0).cells[0].rect;
+    s.drag(s.centre(where), s.cell(3));
+    expect(s.ghost()).toHaveLength(0);
+    s.release(...s.cell(3));
+    s.drag(s.cell(0), s.centre(where));
+    expect(s.lit()).toEqual([s.rectOf(s.g().slots.ring_1), s.rectOf(s.g().slots.ring_2)]);
+    s.release(...s.centre(where), []);
+    expect(s.onMove).not.toHaveBeenCalled();
   });
 });

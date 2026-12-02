@@ -136,6 +136,11 @@ export interface GearWiring {
    */
   link: (item: ItemState) => void;
   /**
+   * The overlay's sort button turned sorting on or off (FS-HRH2J § Change: Sort by type, S6): the UI
+   * scene's player plays the interface's toggle sound. The choice alone, never the order (S23).
+   */
+  sortToggled: (on: boolean) => void;
+  /**
    * A place the overlay's tips may not cover, in logical units, or null for none: the chat window's
    * text field while it is shown, as the UI scene reads it from its chat (FS-KBA4Q).
    */
@@ -219,6 +224,7 @@ export class UiGearSlot {
       level: () => this.lastLevel,
       sounds: this.sounds,
       link: (item) => this.link(item),
+      sortToggled: (on) => this.bridge.play(on ? "menu_toggle_on" : "menu_toggle_off"),
       tipsAvoid: () => this.tipsAvoid(),
       askDestroy: (item) => this.askDestroy(item),
       bagLoaded: (bag) => {

@@ -449,3 +449,7 @@ only ever hears `move`.
 - Mouse movement, attack, cast, potion and sprint: the town has none of them to hold.
 
 ## Change: Item links in chat → FS-KBA4Q
+
+## Change: Sort by type → FS-HRH2J
+
+## Change: Double-click and drag → FS-HRH2J

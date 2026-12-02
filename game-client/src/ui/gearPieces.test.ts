@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 // own reads going from the pieces (R51; ADR-0085 D3). The pieces themselves are their own tests': here
 // recording stand-ins for what is built, with what.
 const built = vi.hoisted(() => ({
-  overlays: [] as { onLink?: (item: unknown) => void; tipsAvoid?: () => unknown; onDestroyAsk?: (item: unknown) => void }[],
+  overlays: [] as {
+    onLink?: (item: unknown) => void;
+    tipsAvoid?: () => unknown;
+    onDestroyAsk?: (item: unknown) => void;
+    onSortPress?: (on: boolean) => void;
+  }[],
   hub: [] as { refreshes: number; released: number; port?: { gearChanged?(): void; loaded?(bag: unknown[]): void } }[],
   hud: [] as {
     port: {
@@ -92,6 +97,7 @@ const wiring = () => ({
   tipsAvoid: vi.fn(() => ({ x: 109, y: 665, width: 232, height: 30 })),
   askDestroy: vi.fn(),
   bagLoaded: vi.fn(),
+  sortToggled: vi.fn(),
 });
 const art = () => ({}) as never;
 const goldTake = () => useMailboxStore.setState({ goldTaken: useMailboxStore.getState().goldTaken + 1 });
@@ -275,5 +281,17 @@ describe("the town's REST loads on the UI scene (FS-DQ0VV Edge States)", () => {
     built.hub.at(-1)!.port!.loaded!(bag);
     expect(w.bagLoaded).toHaveBeenCalledWith(bag);
     pieces.gear.release();
+  });
+});
+
+// FS-HRH2J § Change: Sort by type, S6 (I-HRH2J-6): the sort button's turn is told to the UI scene, which
+// plays its toggle sound; in every world, the overlay being one
+describe("the sort button's turn on the UI scene (FS-HRH2J § Change: Sort by type, S6)", () => {
+  it.each(["hub", "field", "run"] as const)("should hand the overlay's turn on in the %s, on then off", (world) => {
+    const w = wiring();
+    mountGearPieces({} as never, art, world, w);
+    built.overlays.at(-1)!.onSortPress?.(true);
+    built.overlays.at(-1)!.onSortPress?.(false);
+    expect(w.sortToggled.mock.calls).toEqual([[true], [false]]);
   });
 });
