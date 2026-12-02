@@ -17,7 +17,10 @@ function fakes(withKeyboard = true) {
     input: withKeyboard ? { keyboard } : { keyboard: null },
     destroy: (removeCanvas: boolean) => calls.push(`destroy(${removeCanvas})`),
   };
-  const socket = { off: (action: string) => calls.push(`off(${action})`) };
+  const socket = {
+    off: (action: string) => calls.push(`off(${action})`),
+    disconnect: () => calls.push("disconnect"),
+  };
   return { calls, game, socket };
 }
 
@@ -50,6 +53,18 @@ describe("releaseGame", () => {
 
     releaseGame(game, socket);
 
-    expect(calls).toEqual(["off(world_entered)", "destroy(true)"]);
+    expect(calls).toEqual(["off(world_entered)", "disconnect", "destroy(true)"]);
+  });
+
+  // Leaving /game for another page of the site (TRADE) kept the one page-wide socket open: the
+  // server still held the player in their world, and coming back found a socket already open, so
+  // no world_entered came and the main menu stood where a refresh went straight in (2026-12-02).
+  it("closes the game socket, after it stops listening and before the destroy", () => {
+    const { calls, game, socket } = fakes();
+
+    releaseGame(game, socket);
+
+    expect(calls.indexOf("disconnect")).toBeGreaterThan(calls.indexOf("off(world_entered)"));
+    expect(calls.indexOf("disconnect")).toBeLessThan(calls.indexOf("destroy(true)"));
   });
 });
