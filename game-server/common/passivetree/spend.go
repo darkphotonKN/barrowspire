@@ -6,21 +6,33 @@ import "github.com/darkphotonKN/barrowspire-server/common/errcode"
 type Ranks map[string]int
 
 // Unspent is the points a character of level holding held has left to spend:
-// earned(level) − Σ ranks held, never below 0 (FS-8RZ51 R7). Only nodes the
-// definition knows count, each at most its max rank, so a retired or unknown
-// id costs nothing (V8). It is derived, never stored.
+// earned(level) − Spent(held), never below 0 (FS-8RZ51 R7). It is derived,
+// never stored.
 func Unspent(level int32, held Ranks) int {
 	return definition.unspent(level, held)
 }
 
 func (t *tree) unspent(level int32, held Ranks) int {
-	left := Earned(level)
+	return max(Earned(level)-t.spent(held), 0)
+}
+
+// Spent is the points a character holding held has put into the tree: one for
+// every rank of every node the definition knows, a node counting at most its
+// max rank, so a retired or unknown id counts nothing (V8). The tree ability
+// and the specialization pick are nodes like any other (FS-8RZ51 §Change:
+// Reset price by points spent P1).
+func Spent(held Ranks) int {
+	return definition.spent(held)
+}
+
+func (t *tree) spent(held Ranks) int {
+	spent := 0
 	for id, rank := range held {
 		if n, known := t.byID[id]; known && rank > 0 {
-			left -= min(rank, n.MaxRank)
+			spent += min(rank, n.MaxRank)
 		}
 	}
-	return max(left, 0)
+	return spent
 }
 
 // Higher is a and b merged by the higher rank of each node (R20): ranks only

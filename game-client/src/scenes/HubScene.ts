@@ -2479,6 +2479,10 @@ export class HubScene extends Phaser.Scene {
    * The own passives of a state (U23, U32), and the Confessor's reset waiting on them (U34): a state
    * with no rank held is the reset landed. His price card closes and the notice says so. The active
    * character's specialization, none now, the socket has already taken from the state (U36).
+   *
+   * A landed reset took its price, so the game's store is told, and the town's gear, watching it, reads
+   * its purse line again, open or closed (§ Change: Reset price by points spent, P16). Only here: a
+   * refusal, a lapsed wait and an empty state no reset waited on say nothing.
    */
   private seePassives(player: PlayerState): void {
     const ranks = player.passive_ranks;
@@ -2489,11 +2493,13 @@ export class HubScene extends Phaser.Scene {
     if (!this.reset.seen(ranks)) return;
     if (this.reset.offered() !== undefined) this.closeDialogue();
     this.notice(POINTS_RETURNED);
+    useGameStore.getState().resetLanded();
   }
 
   /**
    * [Unlearn my path] on the Confessor's card (U33): his price card at the price the state says now, a
-   * new reset id minted as it opens.
+   * new reset id minted as it opens. The price is the points held, as the server counts them (§ Change:
+   * Reset price by points spent, P14), and the card keeps it though a later state's moves (P15).
    */
   offerReset(): Dialogue {
     const price = this.passives.price ?? 0;

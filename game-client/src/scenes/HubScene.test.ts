@@ -5320,6 +5320,7 @@ describe("HubScene art loading (FS-C4JWH §B R7)", () => {
 
 const { CONFESSOR_LINE, PRICE_LINE, POINTS_RETURNED, priceLine } = await import("./confessorCards");
 const { RESET_PASSIVE_TREE, RESET_WAIT_MS } = await import("@/ui/passiveResetCommands");
+const { useGameStore: gameStoreForResets } = await import("@/stores/gameStore");
 
 // FS-8RZ51 § Change: A reset at the Confessor, U31–U35, U37 (I-8RZ51-29): his two cards, the price on
 // its own line, and the reset [Yes] sends and waits on.
@@ -5613,6 +5614,143 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
     // a late empty state is no news: no notice
     t.render({ passive_ranks: {}, passive_reset_price: 0 });
     expect(passing(t.stage, POINTS_RETURNED)).toBe(false);
+  });
+
+  // FS-8RZ51 § Change: Reset price by points spent, P14, P15, P17 (I-8RZ51-34): the price is the points
+  // held, above 0 for anyone who can reset; the card reads it as it opens and keeps it with its reset id.
+  describe("at a price above 0 (§ Change: Reset price by points spent, P14–P17)", () => {
+    const own = (price: number, ranks: Record<string, number> = HELD) => ({ passive_ranks: ranks, passive_reset_price: price });
+    /** A point more spent than `HELD`, as a spend in town leaves the next state. */
+    const ONE_MORE = { ...HELD, "warrior.r2": 1 };
+
+    it("should read \"Price: 12 gold\" and send reset_passive_tree with that price on [Yes] (P14)", () => {
+      const t = atThePrice(own(12));
+      expect(lineOf(t.hub)).toBe("Every path unlearned has its price.\n\nPrice: 12 gold");
+      t.pick("yes");
+      expect(t.resets()).toEqual([{ reset_id: expect.any(String), price: 12 }]);
+    });
+
+    it("should show and send the higher price, under a new reset id, on an opening after the state's price rose (P14, P15)", () => {
+      const t = atThePrice(own(12));
+      t.pick("yes");
+      t.refuseReset("Your purse is too light for this penance.", "not_enough_gold");
+      t.pick("no");
+      t.render(own(13, ONE_MORE));
+      t.pick("unlearn");
+      expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n\nPrice: 13 gold`);
+      t.pick("yes");
+      const [first, second] = t.resets();
+      expect(first.price).toBe(12);
+      expect(second.price).toBe(13);
+      expect(second.reset_id).not.toBe(first.reset_id);
+    });
+
+    it("should keep an open card at the price it opened at, and re-send that id and price after a failed refusal (P15)", () => {
+      const t = atThePrice(own(12));
+      // a point spent while the card is up, before any [Yes]: the card is not redrawn
+      t.render(own(13, ONE_MORE));
+      expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n\nPrice: 12 gold`);
+      t.pick("yes");
+      t.render(own(14, { ...ONE_MORE, "warrior.r3": 1 }));
+      expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n\nPrice: 12 gold`);
+
+      t.refuseReset("Could not reset. Try again.", "failed");
+      expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\nCould not reset. Try again.\n\nPrice: 12 gold`);
+      t.pick("yes");
+
+      const [first, again] = t.resets();
+      expect(first.price).toBe(12);
+      expect(again).toEqual(first);
+    });
+
+    it("should hold [Yes] on a card whose price went stale, a new card showing the new price (P15; Edge States: a point spent while the card is open)", () => {
+      const t = atThePrice(own(12));
+      t.render(own(13, ONE_MORE));
+      t.pick("yes");
+      t.refuseReset("The price has changed.", "price_changed");
+      expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\nThe price has changed.\n\nPrice: 12 gold`);
+      t.pick("yes");
+      expect(t.resets()).toHaveLength(1);
+      t.pick("no");
+      t.pick("unlearn");
+      expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n\nPrice: 13 gold`);
+    });
+
+    it("should close a waiting card as landed on a state with no rank and price 0, no refusal heard (P11, P17)", () => {
+      const t = atThePrice(own(12));
+      t.pick("yes");
+      t.render(own(0, {}));
+      expect(t.hub.dialogue).toBeUndefined();
+      expect(passing(t.stage, POINTS_RETURNED)).toBe(true);
+    });
+
+    it("should leave [Unlearn my path] dimmed with no rank held, the price 0 (P17, U32)", () => {
+      const t = atTheChapel(own(0, {}));
+      t.talk();
+      expect(t.drawnEnabled("unlearn")).toBe(false);
+    });
+  });
+
+  // FS-8RZ51 § Change: Reset price by points spent, P16 (I-8RZ51-35): the state that lands a waiting
+  // reset says so to the game's store, which the town's gear watches to read its purse line again
+  // (`gearPieces.test.ts`); nothing else does.
+  describe("the gold line's read as a reset lands (§ Change: Reset price by points spent, P16)", () => {
+    const own = (price: number, ranks: Record<string, number> = HELD) => ({ passive_ranks: ranks, passive_reset_price: price });
+    const landed = () => gameStoreForResets.getState().resetsLanded;
+
+    it("should say a reset landed once, on the state that ends the wait, and not on the states after", () => {
+      const t = atThePrice(own(12));
+      const before = landed();
+      t.pick("yes");
+      t.render(own(12));
+      expect(landed()).toBe(before);
+
+      t.render(own(0, {}));
+      expect(landed()).toBe(before + 1);
+      t.render(own(0, {}));
+      expect(landed()).toBe(before + 1);
+    });
+
+    it("should say so with his card already closed while the reset waited", () => {
+      const t = atThePrice(own(12));
+      const before = landed();
+      t.pick("yes");
+      t.answer(t.keys.esc);
+      expect(t.hub.dialogue).toBeUndefined();
+
+      t.render(own(0, {}));
+
+      expect(landed()).toBe(before + 1);
+    });
+
+    it.each([
+      ["failed", "Could not reset. Try again."],
+      ["refunded", "Could not reset. Your gold is returned."],
+      ["not_enough_gold", "Your purse is too light for this penance."],
+      ["nothing_held", "Nothing to unlearn."],
+    ])("should say nothing landed on a %s refusal", (reason, words) => {
+      const t = atThePrice(own(12));
+      const before = landed();
+      t.pick("yes");
+      t.refuseReset(words, reason);
+      expect(landed()).toBe(before);
+    });
+
+    it("should say nothing landed when the wait lapses, nor on an empty state after it", () => {
+      const t = atThePrice(own(12));
+      const before = landed();
+      t.pick("yes");
+      t.waits()[0][1]();
+      t.render(own(0, {}));
+      expect(landed()).toBe(before);
+    });
+
+    it("should say nothing landed on a state with empty ranks while no reset waits", () => {
+      const t = atThePrice(own(12));
+      const before = landed();
+      t.render(own(0, {}));
+      expect(landed()).toBe(before);
+    });
   });
 
   it("should hold the player still across both cards and the wait (FS-TQZ5J § Change: A conversation holds the player still)", () => {

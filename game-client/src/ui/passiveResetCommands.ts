@@ -3,7 +3,10 @@
  * § Change: A reset at the Confessor, U10, U33–U35): what [Yes] on his price card sends, and what
  * answers it.
  *
- * Each opening of the price card is one offer with its own reset id, minted here (U10, U33). [Yes]
+ * Each opening of the price card is one offer with its own reset id, minted here (U10, U33), and the
+ * one price it opened at: the state's price may move under an open card (a point spent), the offer's
+ * never does, so a re-send finds its debit taken at the price it carried (§ Change: Reset price by
+ * points spent, P15). [Yes]
  * sends `reset_passive_tree` with that id and the price the card shows, once, and waits (U34). The
  * wait ends on the first of: a state whose own ranks are empty (`seen`), a refusal, or 10 s. A
  * refusal for `failed` or `purse_unanswered` lets [Yes] re-send the same id, so a reset whose answer
@@ -60,7 +63,10 @@ export type ResetHeard =
   | { kind: "older"; words?: string };
 
 export interface PassiveResetCommands {
-  /** His price card opened at `price` (U33): a new reset id, [Yes] pressable unless a reset still waits. */
+  /**
+   * His price card opened at `price` (U33): a new reset id, [Yes] pressable unless a reset still waits.
+   * The price stays the card's until it closes (§ Change: Reset price by points spent, P15).
+   */
   offer(price: number): void;
   /** The open card's price, or nothing while no price card is open. */
   offered(): number | undefined;

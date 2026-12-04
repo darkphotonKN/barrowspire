@@ -86,6 +86,15 @@ interface GameState {
    * The same as held already, nothing is written.
    */
   takeSpecialization: (specialization: string | undefined) => void;
+
+  /**
+   * How many of the Confessor's resets were seen landed: the town's gear reads the purse line again
+   * as it rises, as it does for a gold Take (FS-8RZ51 § Change: Reset price by points spent, P16;
+   * FS-7TGZ3 R9). A count, never an amount: the wallet's answer is the gold.
+   */
+  resetsLanded: number;
+  /** The state that ends a waiting reset as landed has come (P16): the town says so, once for each. */
+  resetLanded: () => void;
 }
 
 export function createGameStore({
@@ -127,6 +136,7 @@ export function createGameStore({
       activeCharacterId: null,
       rosterStatus: "idle",
       rosterNotices: [],
+      resetsLanded: 0,
 
       setWorld: (id, worldType, fieldId) =>
         set({
@@ -202,6 +212,8 @@ export function createGameStore({
           }),
         });
       },
+
+      resetLanded: () => set({ resetsLanded: get().resetsLanded + 1 }),
     };
   });
 }

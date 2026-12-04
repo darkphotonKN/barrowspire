@@ -1904,24 +1904,26 @@ func (s *Session) ReplacePassiveRanks(playerID, characterID uuid.UUID, ranks pas
 }
 
 /**
-* SeatedLevel is the level of the member's body seated here as characterID
-* (systems.Level), the level the frame shows a reset's price at; seated false
-* when no body of that character is here. FS-8RZ51 §Change: A reset at the
-* Confessor U2 (amended 2026-12-02, review).
+* SeatedTree is the passive ranks and the level of the member's body seated
+* here as characterID, read together as the frame reads them
+* (systems.PassiveRanks, systems.Level): the ranks are what the frame shows a
+* reset's price for, the level is for the reset's log line alone. seated false
+* when no body of that character is here. The ranks are the body's own map,
+* never written in place. FS-8RZ51 §Change: Reset price by points spent P4.
 **/
-func (s *Session) SeatedLevel(playerID, characterID uuid.UUID) (level int, seated bool) {
+func (s *Session) SeatedTree(playerID, characterID uuid.UUID) (ranks passivetree.Ranks, level int, seated bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	seatedAs, here := s.seatedCharacterLocked(playerID)
 	if !here || seatedAs != characterID {
-		return 0, false
+		return nil, 0, false
 	}
 	entity, ok := s.EntityManager.GetEntity(s.playerIDToEntitiesID[playerID])
 	if !ok {
-		return 0, false
+		return nil, 0, false
 	}
-	return systems.Level(entity), true
+	return systems.PassiveRanks(entity), systems.Level(entity), true
 }
 
 // ErrSafeZone is returned when a world refuses combat.

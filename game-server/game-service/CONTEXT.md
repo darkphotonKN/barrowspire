@@ -1066,17 +1066,19 @@ here. The tree's definition and spend rule are one package, `game-server/common/
   tree at the Confessor, in town: every rank goes, the tree ability and the specialization with
   them, and every point is unspent again. Whole, never partial. "Unlearn my path" in copy. Not
   "respec" in code or prose.
-- **Reset price** — what a reset costs: `passivetree.ResetPrice(level)` = level ×
-  `ResetGoldPerLevel`, in whole gold, the server's word. The rate is 0 today. Worked out at the
-  HUB world body's level by one price function, which both the frame (`passive_reset_price`) and
-  the reset's check read, so the price shown is the price checked.
+- **Reset price** — what a reset costs: `passivetree.ResetPrice(held)` = **points spent** ×
+  `ResetGoldPerPoint`, in whole gold, the server's word. The rate is 1. Points spent
+  (`passivetree.Spent`) is one for every rank of every node the tree knows, the tree ability and
+  the specialization included; the level is no part of it. Worked out from the HUB world body's
+  ranks by one price function, which both the frame (`passive_reset_price`) and the reset's check
+  read, so the price shown is the price checked. Every send is priced afresh, once (ADR-0112).
 - **Reset id** — the UUID the client mints for one offer of a reset and sends with every press of
   it; character-service's idempotency key for the reset, and the root of the wallet key
   `passive-reset:<character id>:<reset id>`. Every log line of a reset carries it.
 - **Refund** — the idempotent wallet **Credit** that gives a reset's debit back, under the same
   key, when the reset certainly failed after the debit, or when character-service answers that it
   cleared nothing (`cleared` false, now or as recorded for a known **reset id**). A re-send of the
-  same id tries a refund that failed again. Never for a reset whose outcome is unknown: that one
+  same id tries a failed refund again only for a stale record (FS-8RZ51 § Change: Reset price by points spent, P7, P10). Never for a reset whose outcome is unknown: that one
   re-reads the ranks from character-service instead (a **re-sync**).
 - **Node** — one place in a passive tree, id `<class>.<slot>` (`warrior.ua1`, `mercenary.t6b`):
   the slot, never the node's name, so a rename never strands a saved rank. Slots like `t2a` or

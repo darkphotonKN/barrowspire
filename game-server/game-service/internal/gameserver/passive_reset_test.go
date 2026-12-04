@@ -170,7 +170,7 @@ func TestResetPassiveTree_EveryRefusalCarriesItsResetID(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rig := newSpendRig(t, "warrior", 3, warriorRanks(tc.ranks))
+			rig := newSpendRig(t, "warrior", 3, warriorRanks(tc.ranks)).free()
 
 			rig.sendResetPayload(tc.payload)
 
@@ -187,7 +187,7 @@ var resetHeld = map[string]int{"r1": 1, "r2": 1, "ua1": 1, "m1": 1}
 // character-service once, and the next current_player carries no ranks and
 // every point unspent. Nothing is sent on success.
 func TestResetPassiveTree_InTown_TheNextStateHoldsNoRanks(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 10, warriorRanks(resetHeld))
+	rig := newSpendRig(t, "warrior", 10, warriorRanks(resetHeld)).free()
 	require.Eventually(t, func() bool {
 		ranks, points, ok := rig.hubFrameTree()
 		return ok && len(ranks) == 4 && points == 5
@@ -211,7 +211,7 @@ func TestResetPassiveTree_InTown_TheNextStateHoldsNoRanks(t *testing.T) {
 // Acceptance: the next other_players entry for them carries no
 // specialization: another member watching sees the title go.
 func TestResetPassiveTree_OthersSeeTheSpecializationGo(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 20, warriorRanks(map[string]int{"t6b": 1}))
+	rig := newSpendRig(t, "warrior", 20, warriorRanks(map[string]int{"t6b": 1})).free()
 	watcher := &types.Player{ID: uuid.New(), Username: "Kaelen"}
 	watcherConn := &websocket.Conn{}
 	registerTestConn(rig.server, watcherConn, watcher)
@@ -243,7 +243,7 @@ func TestResetPassiveTree_OthersSeeTheSpecializationGo(t *testing.T) {
 // Acceptance: the HUB body sheds what the tree gave at once: r1's Vitality
 // 5 off the max, and off a full bar.
 func TestResetPassiveTree_InTown_TheHubBodyShedsIt(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
+	rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1})).free()
 	var maxBefore, currentBefore int
 	require.Eventually(t, func() bool {
 		var ok bool
@@ -278,7 +278,7 @@ func TestResetPassiveTree_OutOfTown_IsRefusedWithoutACall(t *testing.T) {
 	}
 	for where, place := range places {
 		t.Run(where, func(t *testing.T) {
-			rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
+			rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1})).free()
 			rig.server.setCurrentWorld(rig.player, place(rig))
 
 			rig.sendReset(uuid.New(), 0)
@@ -296,7 +296,7 @@ func TestResetPassiveTree_OutOfTown_IsRefusedWithoutACall(t *testing.T) {
 // reset. Try again." (failed).
 func TestResetPassiveTree_WhileQueued_IsRefusedWithoutACall(t *testing.T) {
 	t.Run("queued", func(t *testing.T) {
-		rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
+		rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1})).free()
 		queued := *rig.player
 		queued.Character = rig.character
 		rig.queue.mu.Lock()
@@ -313,7 +313,7 @@ func TestResetPassiveTree_WhileQueued_IsRefusedWithoutACall(t *testing.T) {
 	})
 
 	t.Run("the queue unreadable", func(t *testing.T) {
-		rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
+		rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1})).free()
 		rig.queue.mu.Lock()
 		rig.queue.queuedErr = errors.New("redis: connection refused")
 		rig.queue.mu.Unlock()
@@ -330,6 +330,7 @@ func TestResetPassiveTree_WhileQueued_IsRefusedWithoutACall(t *testing.T) {
 // Acceptance: in a party and not queued, the reset is allowed (T5).
 func TestResetPassiveTree_InAPartyNotQueued_IsAllowed(t *testing.T) {
 	rig := newPartyRig(t)
+	rig.server.resetPrice.set(func(passivetree.Ranks) int64 { return 0 })
 	held := func(c *types.CharacterInPlay) { c.PassiveRanks = passivetree.Ranks{"warrior.r1": 1} }
 	leader, leaderConn, leaderInbox := rig.seatedAs(t, "Wren", held, rig.hub, 600, 600)
 	_, memberConn, memberInbox := rig.inHub(t, "Kaelen")
@@ -379,7 +380,7 @@ func TestResetPassiveTree_MalformedPayload(t *testing.T) {
 	}
 	for name, payload := range tests {
 		t.Run(name, func(t *testing.T) {
-			rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
+			rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1})).free()
 
 			rig.sendResetPayload(payload)
 
@@ -391,10 +392,10 @@ func TestResetPassiveTree_MalformedPayload(t *testing.T) {
 	}
 }
 
-// Acceptance: a price differing from the price of the record's level, refused
-// "The price has changed." (price_changed); nothing called (U12).
+// Acceptance: a shown price differing from the price of the ranks held,
+// refused "The price has changed." (price_changed); nothing called (U12, P4).
 func TestResetPassiveTree_PriceChanged_IsRefusedWithoutACall(t *testing.T) {
-	t.Run("the live price, 0", func(t *testing.T) {
+	t.Run("the live price, the points held", func(t *testing.T) {
 		rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
 
 		rig.sendReset(uuid.New(), 5)
@@ -405,11 +406,11 @@ func TestResetPassiveTree_PriceChanged_IsRefusedWithoutACall(t *testing.T) {
 		assert.Empty(t, rig.characters.resetCalls())
 	})
 
-	t.Run("a test price, from the record's level", func(t *testing.T) {
+	t.Run("a test price, from the ranks held", func(t *testing.T) {
 		rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
-		rig.server.resetPrice.set(func(level int32) int64 { return int64(level) * 7 })
+		rig.server.resetPrice.set(func(held passivetree.Ranks) int64 { return int64(len(held)) * 7 })
 
-		err := rig.reset(uuid.New(), 0)
+		err := rig.reset(uuid.New(), 1)
 
 		message, reason := resetRefusalOf(err)
 		assert.Equal(t, "The price has changed.", message)
@@ -423,9 +424,8 @@ func TestResetPassiveTree_PriceChanged_IsRefusedWithoutACall(t *testing.T) {
 // are passive_reset_charge_test.go's.
 func TestResetPassiveTree_APriceWithNoPurse_ResetsNothing(t *testing.T) {
 	rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
-	rig.server.resetPrice.set(func(level int32) int64 { return int64(level) * 7 })
 
-	err := rig.reset(uuid.New(), 21)
+	err := rig.reset(uuid.New(), 1)
 
 	message, reason := resetRefusalOf(err)
 	assert.Equal(t, "Could not reset. Try again.", message)
@@ -437,7 +437,7 @@ func TestResetPassiveTree_APriceWithNoPurse_ResetsNothing(t *testing.T) {
 // Acceptance: the record's ranks are replaced, not merged: a record holding
 // r1, r2 and ua1 holds none after.
 func TestResetPassiveTree_ReplacesTheRecordNeverMerges(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1, "r2": 1, "ua1": 1}))
+	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1, "r2": 1, "ua1": 1})).free()
 
 	require.NoError(t, rig.reset(uuid.New(), 0))
 
@@ -448,7 +448,7 @@ func TestResetPassiveTree_ReplacesTheRecordNeverMerges(t *testing.T) {
 // U7, U26: a known reset id answers the ranks held now, which the record and
 // the body take as they are: a spend made after the reset is kept.
 func TestResetPassiveTree_AKnownIDTakesTheRanksHeldNow(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1, "r2": 1}))
+	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1, "r2": 1})).free()
 	resetID := uuid.New()
 	require.NoError(t, rig.reset(resetID, 0))
 	require.NoError(t, rig.spend("warrior.r1", 1))
@@ -464,7 +464,7 @@ func TestResetPassiveTree_AKnownIDTakesTheRanksHeldNow(t *testing.T) {
 // (cleared = false), so the record empties and the reset is refused
 // "Nothing to unlearn." (nothing_held).
 func TestResetPassiveTree_AStaleRecord_EmptiesAndSaysNothingToUnlearn(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1}))
+	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1})).free()
 	rig.characters.mu.Lock()
 	rig.characters.resetScripted = &types.PassiveReset{Applied: true, Cleared: false, Ranks: passivetree.Ranks{}}
 	rig.characters.mu.Unlock()
@@ -490,7 +490,7 @@ func TestResetPassiveTree_CharacterServiceFails(t *testing.T) {
 	for name, fail := range failures {
 		t.Run(name, func(t *testing.T) {
 			held := warriorRanks(map[string]int{"r1": 1})
-			rig := newSpendRig(t, "warrior", 3, held)
+			rig := newSpendRig(t, "warrior", 3, held).free()
 			rig.characters.mu.Lock()
 			fail(rig.characters)
 			rig.characters.mu.Unlock()
@@ -512,7 +512,7 @@ func TestResetPassiveTree_CharacterServiceFails(t *testing.T) {
 // Acceptance: the reset runs off the message hub's loop: a character-service
 // that does not answer does not delay another connection's messages.
 func TestResetPassiveTree_RunsOffTheLoop(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
+	rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1})).free()
 	hold := make(chan struct{})
 	rig.characters.mu.Lock()
 	rig.characters.resetHold = hold
@@ -535,7 +535,7 @@ func TestResetPassiveTree_RunsOffTheLoop(t *testing.T) {
 // The acting player is the connection's (ADR-0079): a player or character id
 // in the payload resets nobody else's tree.
 func TestResetPassiveTree_ActsForTheConnectionsPlayer(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1}))
+	rig := newSpendRig(t, "warrior", 3, warriorRanks(map[string]int{"r1": 1})).free()
 
 	rig.sendResetPayload(map[string]interface{}{
 		"reset_id": uuid.NewString(), "price": float64(0),
@@ -552,7 +552,7 @@ func TestResetPassiveTree_ActsForTheConnectionsPlayer(t *testing.T) {
 // reset waits for it, and the record ends equal to what character-service
 // holds; the spend's answer never lands back after the reset.
 func TestResetPassiveTree_WaitsForASpendInFlight(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1}))
+	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1})).free()
 	spendGate := make(chan struct{})
 	rig.characters.mu.Lock()
 	rig.characters.spendHold = spendGate
@@ -579,7 +579,7 @@ func TestResetPassiveTree_WaitsForASpendInFlight(t *testing.T) {
 // U28: waiting for the guard counts against the waiter's own budget: a reset
 // whose budget runs out behind a spend calls nothing and fails.
 func TestResetPassiveTree_WaitingOutItsBudgetBehindASpend(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1}))
+	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1})).free()
 	spendGate := make(chan struct{})
 	rig.characters.mu.Lock()
 	rig.characters.spendHold = spendGate
@@ -601,7 +601,7 @@ func TestResetPassiveTree_WaitingOutItsBudgetBehindASpend(t *testing.T) {
 // U28: a spend behind a reset waits for it, and is decided on what the reset
 // left; one whose budget runs out first is not saved.
 func TestSpendPassivePoint_WaitsForAResetInFlight(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1, "r2": 1}))
+	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1, "r2": 1})).free()
 	resetGate := make(chan struct{})
 	rig.characters.mu.Lock()
 	rig.characters.resetHold = resetGate
@@ -640,20 +640,21 @@ func (r *spendRig) hubFramePrice() (int64, bool) {
 	return *frame.CurrentPlayer.ResetPrice, true
 }
 
-// N2 (amended 2026-12-02, review): the price on the wire and the price the
-// reset is checked with are one: the same injectable price function, at the
-// same level, the HUB body's. A test price shows on the wire, and the price
-// shown is the one accepted, even while the record's level has moved past the
-// body's (a run's grant landing on a member already in town).
+// N2 (amended 2026-12-02, review; §Change: Reset price by points spent P4):
+// the price on the wire and the price the reset is checked with are one: the
+// same injectable price function, on the same ranks, the HUB body's. A test
+// price shows on the wire, and the price shown is the one accepted. The level
+// is no part of it: the record's level moving on moves neither.
 func TestResetPassiveTree_ThePriceOnTheWireIsThePriceChecked(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1, "r2": 1}))
 	rig.priced(t, 100)
+	rig.server.resetPrice.set(func(held passivetree.Ranks) int64 { return int64(passivetree.Spent(held)) * 5 })
 
 	var shown int64
 	require.Eventually(t, func() bool {
 		var ok bool
 		shown, ok = rig.hubFramePrice()
-		return ok && shown == 4*testResetGoldPerLevel
+		return ok && shown == 10
 	}, forfeitSettle, 5*time.Millisecond, "the test price on the wire")
 
 	rig.server.ApplyRunProgress([]types.RunProgress{{MemberID: rig.player.ID, CharacterID: rig.character.ID, Seated: true, Level: 9}})
@@ -664,24 +665,54 @@ func TestResetPassiveTree_ThePriceOnTheWireIsThePriceChecked(t *testing.T) {
 	require.NoError(t, rig.reset(uuid.New(), shown), "the price shown is the price checked")
 }
 
+// Acceptance (§Change: Reset price by points spent P5): the price on the wire
+// follows the points held, live, at the production rate: the first state
+// after a spend lands in town is one rate higher, the first after a reset 0,
+// and each is the price of the passive_ranks in the same frame.
+func TestResetPassiveTree_ThePriceOnTheWireFollowsThePointsHeld(t *testing.T) {
+	rig := newSpendRig(t, "warrior", 5, warriorRanks(map[string]int{"r1": 1}))
+	rig.priced(t, 100)
+	framePriced := func(points int, price int64) func() bool {
+		return func() bool {
+			ranks, _, ok := rig.hubFrameTree()
+			shown, priced := rig.hubFramePrice()
+			return ok && priced && len(ranks) == points && shown == price && shown == passivetree.ResetPrice(ranks)
+		}
+	}
+	require.Eventually(t, framePriced(1, 1), forfeitSettle, 5*time.Millisecond, "one point held, 1 gold")
+
+	require.NoError(t, rig.spend("warrior.r2", 1))
+	require.Eventually(t, framePriced(2, 2), forfeitSettle, 5*time.Millisecond, "a spend raises it by the rate")
+
+	require.NoError(t, rig.reset(uuid.New(), 2))
+	require.Eventually(t, framePriced(0, 0), forfeitSettle, 5*time.Millisecond, "nothing held after a reset, 0")
+}
+
 // S2 (amended 2026-12-02, review): a reset whose outcome is unknown re-syncs
 // the record and the HUB world body from character-service, once and
 // best-effort, on a context of its own, so a reset that did land never leaves
-// ranks showing that are gone. Reachable at price 0.
+// ranks showing that are gone. §Change: Reset price by points spent P11: a
+// re-read answering no rank is the reset landed, a success; ranks, or no
+// answer, is refused as before. Reachable at price 0.
 func TestResetPassiveTree_AnUnknownOutcomeReSyncsTheRanks(t *testing.T) {
 	t.Run("the reset landed, its answer lost", func(t *testing.T) {
-		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1, "r2": 1}))
+		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1, "r2": 1})).free()
 		rig.characters.set(func(f *fakeCharacters) { f.resetLost = errors.New("rpc error: code = DeadlineExceeded") })
+		sink := captureLogs(t)
+		resetID := uuid.New()
 
-		_, reason := resetRefusalOf(rig.reset(uuid.New(), 0))
+		require.NoError(t, rig.reset(resetID, 0), "answered as a reset that landed")
 
-		assert.Equal(t, "failed", reason)
 		assert.Empty(t, rig.recordRanks(t), "the record takes what character-service holds")
 		assert.Empty(t, systems.PassiveRanks(hubBodyOf(t, rig.hub, rig.player.ID)))
+		lines := resetLines(sink, resetID)
+		require.NotEmpty(t, lines)
+		assert.Contains(t, lines[len(lines)-1], `msg="Reset applied"`)
+		assert.Contains(t, lines[len(lines)-1], "resynced=true")
 	})
 
 	t.Run("the budget spent by the reset", func(t *testing.T) {
-		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1})).free()
 		rig.characters.set(func(f *fakeCharacters) { f.resetHold = make(chan struct{}) })
 		// what character-service holds, unseen by the record
 		rig.characters.set(func(f *fakeCharacters) {
@@ -692,15 +723,26 @@ func TestResetPassiveTree_AnUnknownOutcomeReSyncsTheRanks(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
-		_, reason := resetRefusalOf(rig.server.ResetPassiveTree(ctx, rig.conn, uuid.New(), 0))
+		err := rig.server.ResetPassiveTree(ctx, rig.conn, uuid.New(), 0)
+
+		require.NoError(t, err, "re-read on a context of its own, and found landed")
+		assert.Empty(t, rig.recordRanks(t))
+	})
+
+	t.Run("the re-read answering ranks", func(t *testing.T) {
+		held := warriorRanks(map[string]int{"r1": 1})
+		rig := newSpendRig(t, "warrior", 4, held).free()
+		rig.characters.set(func(f *fakeCharacters) { f.resetErr = errors.New("rpc error: code = Unavailable") })
+
+		_, reason := resetRefusalOf(rig.reset(uuid.New(), 0))
 
 		assert.Equal(t, "failed", reason)
-		assert.Empty(t, rig.recordRanks(t), "re-read on a context of its own")
+		assert.Equal(t, held, rig.recordRanks(t))
 	})
 
 	t.Run("character-service not answering the re-read", func(t *testing.T) {
 		held := warriorRanks(map[string]int{"r1": 1})
-		rig := newSpendRig(t, "warrior", 4, held)
+		rig := newSpendRig(t, "warrior", 4, held).free()
 		rig.characters.set(func(f *fakeCharacters) {
 			f.resetErr = errors.New("rpc error: code = Unavailable")
 			f.down = true

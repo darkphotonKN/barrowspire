@@ -1,6 +1,7 @@
 # ADR-0110 — Passive ranks fall at a reset; game-service serialises a member's passive writes and coordinates the reset's charge
 
 Status: accepted
+Amended by: [ADR-0112](0112-a-resets-price-is-the-points-held-priced-afresh-on-every-send.md) — Decision 4 (the price is computed from the points held, not the level, afresh on every send) and the amount of Decision 3's refund (the credit is what that same send debited). Decisions 1 and 2 and the rest of 3 stand unchanged.
 Date: 2026-12-02
 Scope: `game-server/common/passivetree` (the reset price), character-service's `ResetPassiveRanks`
 RPC and its `passive_resets` table, game-service's `reset_passive_tree` action, its per-member
