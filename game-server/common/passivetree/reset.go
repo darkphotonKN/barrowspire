@@ -1,13 +1,13 @@
 package passivetree
 
-// ResetGoldPerLevel is the reset's price per character level, in whole gold
-// (FS-8RZ51 §Change: A reset at the Confessor U1). It is 0, so every reset is
-// free today; raising it is the whole change a fee needs.
-const ResetGoldPerLevel int64 = 0
+// ResetGoldPerPoint is the reset's price per point spent in the tree, in
+// whole gold (FS-8RZ51 §Change: Reset price by points spent P2). The one
+// tunable of the price; ADR-0112 says what must be stored before it is raised.
+const ResetGoldPerPoint int64 = 1
 
-// ResetPrice is what unlearning the whole tree costs a character of level, in
-// whole gold: level × ResetGoldPerLevel (U1). The server's word; the client
-// only shows it (U2).
-func ResetPrice(level int32) int64 {
-	return int64(level) * ResetGoldPerLevel
+// ResetPrice is what unlearning the whole tree costs a character holding
+// held, in whole gold: Spent(held) × ResetGoldPerPoint (P2). The level is no
+// part of it (P3). The server's word; the client only shows it.
+func ResetPrice(held Ranks) int64 {
+	return int64(Spent(held)) * ResetGoldPerPoint
 }

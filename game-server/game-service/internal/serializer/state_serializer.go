@@ -24,30 +24,30 @@ type StateSerializer struct {
 	em               *ecs.EntityManager
 	parties          PartyMembership
 	backendStatePool *sync.Pool
-	// a reset's price at a level; nil is passivetree.ResetPrice
-	resetPrice func(level int32) int64
+	// a reset's price for the ranks held; nil is passivetree.ResetPrice
+	resetPrice func(held passivetree.Ranks) int64
 }
 
 /**
 * PricingResets has the serializer tell a HUB world delver the reset's price
-* from price, the function the server checks a reset with, at the body's level
-* (systems.Level), so the price on the wire is the price checked. Unset, it is
-* passivetree.ResetPrice. Set before the world serializes its first frame.
-* FS-8RZ51 §Change: A reset at the Confessor U2, U23 (amended 2026-12-02,
-* review).
+* from price, the function the server checks a reset with, for the body's
+* ranks (systems.PassiveRanks), the ranks the same frame sends, so the price
+* on the wire is the price checked. Unset, it is passivetree.ResetPrice. Set
+* before the world serializes its first frame. FS-8RZ51 §Change: A reset at
+* the Confessor U23; §Change: Reset price by points spent P4, P5.
 **/
-func (s *StateSerializer) PricingResets(price func(level int32) int64) *StateSerializer {
+func (s *StateSerializer) PricingResets(price func(held passivetree.Ranks) int64) *StateSerializer {
 	s.resetPrice = price
 	return s
 }
 
-// resetPriceAt is the reset's price at level, from the function given, or
+// resetPriceOf is the reset's price for held, from the function given, or
 // passivetree.ResetPrice.
-func (s *StateSerializer) resetPriceAt(level int) int64 {
+func (s *StateSerializer) resetPriceOf(held passivetree.Ranks) int64 {
 	if s.resetPrice == nil {
-		return passivetree.ResetPrice(int32(level))
+		return passivetree.ResetPrice(held)
 	}
-	return s.resetPrice(int32(level))
+	return s.resetPrice(held)
 }
 
 // PartyMembership is the pod's party membership as last published: which
@@ -1174,15 +1174,17 @@ func cooldownState(remaining, total float64, ok bool) *types.CooldownState {
 }
 
 // passiveState is a delver's passive tree as its owner is told it, the points
-// from their level now, and in the HUB world the reset's price at that level,
-// from the price function the reset is checked with. The ranks are the body's
-// own map, never written in place (components.PassiveRanksComponent), so the
-// frame shares it. FS-8RZ51 R23; §Change: A reset at the Confessor U23.
+// from their level now, and in the HUB world the reset's price for the ranks
+// in this same frame, from the price function the reset is checked with. The
+// ranks are the body's own map, never written in place
+// (components.PassiveRanksComponent), so the frame shares it. FS-8RZ51 R23;
+// §Change: A reset at the Confessor U23; §Change: Reset price by points spent
+// P5.
 func (s *StateSerializer) passiveState(entity *ecs.Entity, level int, worldType types.WorldType) *types.PassiveState {
 	ranks := systems.PassiveRanks(entity)
 	state := &types.PassiveState{Ranks: ranks, Points: passivetree.Unspent(int32(level), ranks)}
 	if worldType == types.WorldTypeHub {
-		price := s.resetPriceAt(level)
+		price := s.resetPriceOf(ranks)
 		state.ResetPrice = &price
 	}
 	return state

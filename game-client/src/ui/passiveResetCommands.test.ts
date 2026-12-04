@@ -315,6 +315,50 @@ describe("passiveResetCommands (FS-8RZ51 § Change: A reset at the Confessor)", 
     expect(reset.offered()).toBeUndefined();
   });
 
+  // FS-8RZ51 § Change: Reset price by points spent, P14, P15 (I-8RZ51-34): the price is above 0 now, and
+  // a card keeps the one it opened at with its reset id.
+  describe("at a price above 0 (§ Change: Reset price by points spent, P14, P15)", () => {
+    it("should send the price the card opened at with its reset id (P14)", () => {
+      const { reset, sent } = commands();
+      reset.offer(12);
+      expect(reset.confirm()).toBe(true);
+      expect(sent).toEqual([[RESET_PASSIVE_TREE, { reset_id: "id-1", price: 12 }]]);
+    });
+
+    it("should send a reopened card's own price under its own reset id (P15)", () => {
+      const { reset, sent, refuse } = commands();
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      reset.offer(12);
+      reset.confirm();
+      refuse("The price has changed.", "price_changed");
+      reset.withdraw();
+      reset.offer(13);
+      expect(reset.confirm()).toBe(true);
+      expect(sent).toEqual([
+        [RESET_PASSIVE_TREE, { reset_id: "id-1", price: 12 }],
+        [RESET_PASSIVE_TREE, { reset_id: "id-2", price: 13 }],
+      ]);
+      vi.restoreAllMocks();
+    });
+
+    it("should re-send the same id and the same price after a failed refusal, whatever states pass meanwhile (P15)", () => {
+      const { reset, sent, refuse } = commands();
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      reset.offer(12);
+      reset.confirm();
+      // a point spent under the open card: the state still holds ranks, so the wait stands
+      expect(reset.seen({ ...RANKS, "warrior.r2": 1 })).toBe(false);
+      refuse("Could not reset. Try again.", "failed");
+      expect(reset.offered()).toBe(12);
+      expect(reset.confirm()).toBe(true);
+      expect(sent).toEqual([
+        [RESET_PASSIVE_TREE, { reset_id: "id-1", price: 12 }],
+        [RESET_PASSIVE_TREE, { reset_id: "id-1", price: 12 }],
+      ]);
+      vi.restoreAllMocks();
+    });
+  });
+
   it("should forget the card and the wait when the scene is left", () => {
     const { reset, waits } = commands();
     reset.offer(0);

@@ -111,23 +111,27 @@ func TestReplacePassiveRanks_TheManaMaxFallsToo(t *testing.T) {
 	assert.Equal(t, 5, pool.Current)
 }
 
-// N2 (amended 2026-12-02, review): the level a reset is priced at is the HUB
-// world body's, the level its frame shows the price at, read the one way the
-// serializer reads it (systems.Level).
-func TestSeatedLevel_IsTheTownBodysLevel(t *testing.T) {
+// §Change: Reset price by points spent P4: the ranks a reset is priced on are
+// the HUB world body's, the ranks its frame sends, read the one way the
+// serializer reads them (systems.PassiveRanks); the level beside them is the
+// body's (systems.Level), for the log line.
+func TestSeatedTree_IsTheTownBodysRanksAndLevel(t *testing.T) {
 	s := newHubWorld()
 	memberID := uuid.New()
-	character := rankedWarrior(passivetree.Ranks{})
+	held := passivetree.Ranks{"warrior.r1": 1, "warrior.r2": 1}
+	character := rankedWarrior(held)
 	character.Level = 7
 	s.AddPlayer(memberID, character, "")
 
-	level, seated := s.SeatedLevel(memberID, character.ID)
+	ranks, level, seated := s.SeatedTree(memberID, character.ID)
 
 	assert.True(t, seated)
+	assert.Equal(t, held, ranks)
+	assert.Equal(t, systems.PassiveRanks(delverEntity(t, s, memberID)), ranks)
 	assert.Equal(t, 7, level)
 	assert.Equal(t, systems.Level(delverEntity(t, s, memberID)), level)
-	_, seated = s.SeatedLevel(memberID, uuid.New())
+	_, _, seated = s.SeatedTree(memberID, uuid.New())
 	assert.False(t, seated, "another character")
-	_, seated = s.SeatedLevel(uuid.New(), character.ID)
+	_, _, seated = s.SeatedTree(uuid.New(), character.ID)
 	assert.False(t, seated, "no body here")
 }

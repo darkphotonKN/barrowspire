@@ -255,8 +255,10 @@ export interface PlayerState extends PublicPlayerState {
   passive_points?: number;
   /**
    * What unlearning the whole tree at the Confessor costs, in whole gold (FS-8RZ51 § Change: A reset
-   * at the Confessor, U23): worked out by the server from the level, in the HUB world only; absent
-   * in a field and a run, and from a server that cannot reset. Never on an `other_players` entry.
+   * at the Confessor, U23; § Change: Reset price by points spent): worked out by the server from the
+   * points held in this frame's `passive_ranks`, so it moves on a spend and is 0 with none held. In
+   * the HUB world only; absent in a field and a run, and from a server that cannot reset. Never on an
+   * `other_players` entry. The client never works a price out (P14).
    */
   passive_reset_price?: number;
   /** The owner's class book, in a run only (FS-X2CMM §F R32); never on an `other_players` entry (R33). */

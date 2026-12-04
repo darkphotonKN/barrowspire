@@ -208,6 +208,41 @@ func TestUnspent(t *testing.T) {
 	}
 }
 
+// FS-8RZ51 §Change: Reset price by points spent P1: every rank of every known
+// node is one point, a node at most its max rank, an unknown id nothing: the
+// count Unspent takes from the points earned.
+func TestSpent(t *testing.T) {
+	tests := []struct {
+		name string
+		held passivetree.Ranks
+		want int
+	}{
+		{"nothing held", nil, 0},
+		{"4 held", w(with(toR2, "ua1", 1, "m1", 1)), 4},
+		{"the tree ability counts 1", w(toM3), 7},
+		{"a specialization counts 1", w(toT6a), 10},
+		{"every rank of a node", w(with(toR2, "ua1", 1, "t2a", 3)), 6},
+		{"a retired id counts nothing", w(map[string]int{"t1a": 2}), 0},
+		{"an unknown id counts nothing", passivetree.Ranks{"paladin.r1": 3}, 0},
+		{"a rank above max counts its max", w(with(toR2, "ua1", 1, "t2a", 7)), 6},
+		{"a rank below 0 counts nothing", w(map[string]int{"r1": -2}), 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, passivetree.Spent(tt.held))
+		})
+	}
+
+	// for a legal tree, what is spent and what is left are what was earned
+	for _, legal := range []struct {
+		level int32
+		held  passivetree.Ranks
+	}{{1, nil}, {10, w(nil)}, {10, w(with(toR2, "ua1", 1, "m1", 1))}, {12, w(toM3)}, {20, w(toT6a)}} {
+		assert.Equal(t, passivetree.Earned(legal.level),
+			passivetree.Spent(legal.held)+passivetree.Unspent(legal.level, legal.held), "level %d", legal.level)
+	}
+}
+
 // R20: ranks only rise, so two answers merged in either order leave the
 // higher rank of each node; neither side is written.
 func TestHigher_TakesTheHigherRankPerNode(t *testing.T) {

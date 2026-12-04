@@ -136,3 +136,5 @@ headless profile ran with web security off; nothing on the server was changed.
 - Showing the available amount as the headline number, or spending gold from the overlay.
 
 ## Change: Character and inventory apart → FS-HRH2J
+
+## Change: The gold line is read again when a reset lands → FS-8RZ51 (§ Change: Reset price by points spent, P16)

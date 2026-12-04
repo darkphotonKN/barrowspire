@@ -135,21 +135,25 @@ func TestFormatStateToClientState_AbilityCostIsTheLoweredCost(t *testing.T) {
 	}
 }
 
-// FS-8RZ51 §Change: A reset at the Confessor U23: in the HUB world
-// current_player carries passive_reset_price, ResetPrice of the body's level,
-// 0 included; absent in a field and a run, and never on other_players.
+// FS-8RZ51 §Change: A reset at the Confessor U23; §Change: Reset price by
+// points spent P5: in the HUB world current_player carries
+// passive_reset_price, ResetPrice of the passive_ranks in the same frame;
+// absent in a field and a run, and never on other_players.
 func TestFormatStateToClientState_TheResetPriceIsTheHubsAlone(t *testing.T) {
+	held := passivetree.Ranks{"warrior.r1": 1, "warrior.r2": 1, "warrior.ua1": 1}
 	for _, world := range everyWorld {
 		t.Run(string(world), func(t *testing.T) {
 			em := ecs.NewEntityManager()
 			wren := uuid.New()
-			seatRanked(em, wren, 12, passivetree.Ranks{"warrior.r1": 1})
+			seatRanked(em, wren, 12, held)
 
 			_, frame := wireFor(t, em, world, wren)
 			me := frame["current_player"].(map[string]any)
 
 			if world == types.WorldTypeHub {
-				assert.Equal(t, float64(passivetree.ResetPrice(12)), me["passive_reset_price"])
+				assert.Equal(t, float64(3), me["passive_reset_price"])
+				assert.Equal(t, float64(passivetree.ResetPrice(held)), me["passive_reset_price"])
+				assert.Len(t, me["passive_ranks"], 3, "the ranks it is the price of")
 			} else {
 				assert.NotContains(t, me, "passive_reset_price")
 			}
@@ -164,13 +168,46 @@ func TestFormatStateToClientState_TheResetPriceIsTheHubsAlone(t *testing.T) {
 	}
 }
 
-// N2 (amended 2026-12-02, review): the price on the wire is the injected
-// price function's, at the body's level, the one the reset is checked with.
+// P3, P5: the price is the points held and nothing else. With no rank held
+// it is 0, present all the same; two delvers of different levels holding the
+// same ranks are shown the same price; a specialization is one point.
+func TestFormatStateToClientState_TheResetPriceFollowsThePointsNotTheLevel(t *testing.T) {
+	sevenWithASpecialization := passivetree.Ranks{
+		"warrior.r1": 1, "warrior.r2": 1, "warrior.ua1": 1, "warrior.t2a": 3, "warrior.t6b": 1,
+	}
+	tests := []struct {
+		name  string
+		level int
+		held  passivetree.Ranks
+		want  float64
+	}{
+		{"none held", 12, nil, 0},
+		{"seven points at level 20", 20, sevenWithASpecialization, 7},
+		{"the same ranks at level 9", 9, sevenWithASpecialization, 7},
+		{"unknown ids alone", 12, passivetree.Ranks{"warrior.t1a": 2}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			wren := uuid.New()
+			seatRanked(em, wren, tt.level, tt.held)
+
+			_, frame := wireFor(t, em, types.WorldTypeHub, wren)
+			me := frame["current_player"].(map[string]any)
+
+			require.Contains(t, me, "passive_reset_price")
+			assert.Equal(t, tt.want, me["passive_reset_price"])
+		})
+	}
+}
+
+// N2 (amended 2026-12-02, review; P4): the price on the wire is the injected
+// price function's, for the body's ranks, the one the reset is checked with.
 func TestFormatStateToClientState_TheResetPriceIsTheInjectedPrice(t *testing.T) {
 	em := ecs.NewEntityManager()
 	wren := uuid.New()
-	seatRanked(em, wren, 12, passivetree.Ranks{"warrior.r1": 1})
-	s := NewStateSerializer(em, nil).PricingResets(func(level int32) int64 { return int64(level) * 5 })
+	seatRanked(em, wren, 12, passivetree.Ranks{"warrior.r1": 1, "warrior.r2": 1})
+	s := NewStateSerializer(em, nil).PricingResets(func(held passivetree.Ranks) int64 { return int64(len(held)) * 30 })
 
 	backendState, err := s.SerializeBackendState(context.Background(), uuid.New(), types.WorldTypeHub, em.GetAllEntities())
 	require.NoError(t, err)
