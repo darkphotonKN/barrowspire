@@ -19,9 +19,10 @@ func PassiveRanks(entity *ecs.Entity) passivetree.Ranks {
 }
 
 // Level is the body's level in play, from its Stats, 1 when it carries none
-// or one below 1: the level its frame shows (the serializer) and a reset is
-// priced at (FS-8RZ51 §Change: A reset at the Confessor U2, U23), read the one
-// way so the price on the wire is the price checked.
+// or one below 1: the level its frame shows (the serializer) and a reset's
+// log line carries (FS-8RZ51 §Change: A reset at the Confessor U20). No part
+// of a reset's price, which is worked out from PassiveRanks (§Change: Reset
+// price by points spent P3, P4).
 func Level(entity *ecs.Entity) int {
 	sc, ok := entity.GetComponent(ecs.ComponentTypeStats)
 	if !ok {

@@ -81,6 +81,7 @@ vi.mock("./ContainerView", () => ({
 }));
 
 const { useMailboxStore } = await import("@/stores/mailboxStore");
+const { useGameStore } = await import("@/stores/gameStore");
 const { mountGearPieces } = await import("./gearPieces");
 
 const wiring = () => ({
@@ -128,6 +129,61 @@ describe("the town's gear on the UI scene (FS-TQZ5J § Change: Phase 3, R50, R51
     expect(old.refreshes).toBe(0);
     expect(old.released).toBe(1);
     expect(now.refreshes).toBe(1);
+  });
+});
+
+// FS-8RZ51 § Change: Reset price by points spent, P16 (I-8RZ51-35): the Confessor's reset took gold, so
+// the town's purse line is read again as it lands, by the read a gold Take makes (FS-7TGZ3 R9).
+describe("the town's purse read again when a reset lands (FS-8RZ51 § Change: Reset price by points spent, P16)", () => {
+  const resetLands = () => useGameStore.getState().resetLanded();
+
+  it("should read the purse again once per reset landed, and nothing for another change of the game's state", () => {
+    const pieces = mountGearPieces({} as never, art, "hub", wiring());
+    const made = built.hub.at(-1)!;
+
+    resetLands();
+    useGameStore.getState().takeSpecialization(undefined);
+    useGameStore.setState({ ...useGameStore.getState() });
+    expect(made.refreshes).toBe(1);
+    resetLands();
+
+    expect(made.refreshes).toBe(2);
+    pieces.gear.release();
+  });
+
+  it("should read once for a reset and a gold Take each, neither twice", () => {
+    const pieces = mountGearPieces({} as never, art, "hub", wiring());
+    const made = built.hub.at(-1)!;
+
+    resetLands();
+    goldTake();
+
+    expect(made.refreshes).toBe(2);
+    pieces.gear.release();
+  });
+
+  it("should stop listening as its world leaves, so the next visit hears each reset once", () => {
+    const first = mountGearPieces({} as never, art, "hub", wiring());
+    const old = built.hub.at(-1)!;
+    first.gear.release();
+    const next = mountGearPieces({} as never, art, "hub", wiring());
+    const now = built.hub.at(-1)!;
+
+    resetLands();
+
+    expect(old.refreshes).toBe(0);
+    expect(now.refreshes).toBe(1);
+    next.gear.release();
+  });
+
+  it.each(["field", "run"] as const)("should read nothing in the %s: its gear has no such watch", (world) => {
+    const hubs = built.hub.length;
+    const pieces = mountGearPieces({} as never, art, world, wiring());
+
+    expect(() => resetLands()).not.toThrow();
+
+    expect(built.hub).toHaveLength(hubs);
+    pieces.gear.release();
   });
 });
 

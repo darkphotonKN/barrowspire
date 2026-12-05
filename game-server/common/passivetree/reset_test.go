@@ -8,11 +8,30 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/common/passivetree"
 )
 
-// The reset price is level × the rate, and the rate is 0 today (FS-8RZ51
-// §Change: A reset at the Confessor U1).
-func TestResetPrice_LevelTimesTheRate(t *testing.T) {
-	assert.Equal(t, int64(0), passivetree.ResetGoldPerLevel, "the rate")
-	for _, level := range []int32{1, 10, 20} {
-		assert.Equal(t, int64(level)*passivetree.ResetGoldPerLevel, passivetree.ResetPrice(level), "level %d", level)
+// FS-8RZ51 §Change: Reset price by points spent P2, P3: the reset price is
+// the points spent × the per-point rate, the rate is 1, and the level is no
+// part of it.
+func TestResetPrice_PointsSpentTimesTheRate(t *testing.T) {
+	assert.Equal(t, int64(1), passivetree.ResetGoldPerPoint, "the rate")
+
+	tests := []struct {
+		name string
+		held passivetree.Ranks
+		want int64
+	}{
+		{"no ranks", nil, 0},
+		{"none held", passivetree.Ranks{}, 0},
+		{"one rank", w(map[string]int{"r1": 1}), 1},
+		// r1, r2, ua1, m1, m2, the tree ability t3, m3
+		{"seven ranks, the tree ability among them", w(toM3), 7},
+		// toM4's nine and the specialization pick
+		{"a specialization among them", w(toT6a), 10},
+		{"a kicker at rank 3 is three points", w(with(toR2, "ua1", 1, "t2a", 3)), 6},
+		{"unknown ids alone", passivetree.Ranks{"paladin.r1": 3, "warrior.t1a": 2}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, passivetree.ResetPrice(tt.held))
+		})
 	}
 }

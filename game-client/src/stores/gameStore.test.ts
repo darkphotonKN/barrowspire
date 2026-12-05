@@ -308,6 +308,20 @@ describe("gameStore characters (FS-BDA7X req 39-40)", () => {
   });
 });
 
+describe("gameStore the Confessor's resets landed (FS-8RZ51 § Change: Reset price by points spent, P16)", () => {
+  it("should count each reset landed, from none", () => {
+    const { api } = fakeApi();
+    const { storage } = memoryStorage();
+    const store = createGameStore({ api, storage: () => storage });
+    expect(store.getState().resetsLanded).toBe(0);
+
+    store.getState().resetLanded();
+    store.getState().resetLanded();
+
+    expect(store.getState().resetsLanded).toBe(2);
+  });
+});
+
 describe("gameStore the active character's specialization (FS-8RZ51 § Change: A reset at the Confessor, U36)", () => {
   it("should take the state's specialization onto the active character alone, gone when the state has none", async () => {
     const a: ServerCharacter = { ...server("Aldric"), specialization: "berserker" };

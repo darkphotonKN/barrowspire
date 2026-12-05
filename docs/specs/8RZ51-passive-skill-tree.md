@@ -1321,7 +1321,7 @@ Review and check
 
 ## Change: A reset at the Confessor
 Status: work-order
-Date: 2026-11-24 · Amended: 2026-12-02 (the charge) · Amended: 2026-12-02 (review)
+Date: 2026-11-24 · Amended: 2026-12-02 (the charge) · Amended: 2026-12-02 (review) · Amended: 2026-12-02 (§ Change: Reset price by points spent)
 
 > Charter "牧師重置天賦", approved by the owner 2026-11-24 and amended by him 2026-12-02 (the
 > charge, C1–C6). Every decision below is the owner's (quoted, or a **Tn** / **Cn** he approved) or
@@ -1406,6 +1406,15 @@ Date: 2026-11-24 · Amended: 2026-12-02 (the charge) · Amended: 2026-12-02 (rev
 > an older character-service reads `Unimplemented` as an unknown outcome (nothing refunded, the
 > ranks re-read) and, worse, would read an old known-id answer's `cleared = false` as "nothing was
 > cleared" and refund a reset that landed.
+>
+> **Price amendment (2026-12-02).** [§ Change: Reset price by points spent](#change-reset-price-by-points-spent)
+> (P1–P17) replaces the price rule: the price is the points spent × a per-point rate of 1 gold,
+> not the level × a rate of 0, so gold now moves on a reset. Every send is priced afresh from the
+> points held, and a refund is what that send debited. U1, U2, U12, U14, U15, U16, U19, U20, U23,
+> U24, U33 and U36, and the criteria, edge states and out-of-scope lines that rest on them, carry
+> a note *(Amended 2026-12-02, § Change: Reset price by points spent …)*; where a note and the
+> text disagree, the note and that section hold. "The rate is 0, so today no gold moves" above no
+> longer holds.
 
 ### Summary
 
@@ -1417,6 +1426,8 @@ and the specialization (and its title) with them, and the tree, the stats and th
 from the next state. The price is the character's level times a rate that is 0 today, so the card
 reads "Price: 0 gold" and nothing is taken. When the rate rises, the same flow charges: the gold is
 taken once, the tree is reset once, and a reset that fails after the gold was taken gives it back.
+*(Amended 2026-12-02, § Change: Reset price by points spent: the price is the points spent, one
+gold each, and gold is taken today.)*
 
 ### Requirements
 
@@ -1429,6 +1440,9 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
    0**, so every level's price is 0 today. Raising it is a one-constant change with no new flow.
    (The earlier "a test pins rate 0 so raising it fails until charging exists" is dropped: charging
    now exists.)
+   *(Amended 2026-12-02, § Change: Reset price by points spent, P1–P3: the price is
+   `ResetPrice(held)` = the points spent × `ResetGoldPerPoint`, which is 1. `ResetPrice(level)` and
+   `ResetGoldPerLevel` are removed; the level no longer enters the price.)*
 2. **The price is the server's** *(T1)*. game-service works out the player's price from the
    character's level (its record's, which the HUB body shares) and sends it (U23). The client only shows it and never computes it.
    game-service reads the price through a function it is built with, `passivetree.ResetPrice` in
@@ -1439,6 +1453,9 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
    body's while the member stands in town. The one price function is read both by the reset's
    check and by every world's serializer for `passive_reset_price` (U23), so the price shown is
    the price checked; a test's non-zero price shows on the wire too.)*
+   *(Amended 2026-12-02, § Change: Reset price by points spent, P4: the price function takes the
+   ranks held, and both readers price the HUB world body's ranks. The level is read for the log
+   line only.)*
 
 #### §U-B. The reset (character-service)
 
@@ -1504,6 +1521,9 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
 12. **The client's price is checked** *(C5)*. The action carries the price the client showed. If it
     differs from `ResetPrice` of the record's level, the reset is refused "The price has changed."
     and nothing is called.
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P4, P8, P9: it is checked
+    against `ResetPrice` of the HUB body's ranks as that send finds them, on a first send and on a
+    re-send alike.)*
 13. **The debit's answers** (the outcomes of ADR-0096, read through the same error kinds the
     purchase uses):
     - success, `applied` true or false (a key already debited is a success): go on to the reset;
@@ -1518,6 +1538,9 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
       same id, so a debit that did land is not taken twice (U16).
 14. **Price 0 makes no wallet call** *(C1)*: no debit and no credit, only the reset. This is every
     reset today.
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P6, P7: no longer every reset.
+    At rate 1 a price of 0 means no counted point is held: no rank at all is refused "Nothing to
+    unlearn." before any call, and ranks under unknown ids alone reset free with no wallet call.)*
 15. **The reset's answers after a debit**:
     - `applied`, `cleared`: the reset landed (U26);
     - `applied = false` (a re-send of a reset that already landed): a success, never refunded; the
@@ -1538,6 +1561,11 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
     context of its own (3 s, detached, as the refund's), and the record and the HUB world body
     take what it answers, replaced (U26); unanswered, the Warn "Reset re-sync failed" line is
     written and they stay as they were until the next entry.)*
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P10, P11: after a debit, a
+    stale record (`cleared = false`) is emptied only once its refund has landed. A reset of
+    unknown outcome whose re-read answers no rank held is answered as landed: a success, nothing
+    sent, nothing credited; only a re-read that answers ranks, or none that answers, is refused
+    "Could not reset. Try again.")*
 16. **The refund** *(C1)*: wallet-service's `Credit` of the price under the same key, as the
     member, on a context of its own (U27) so a spent budget never skips it. Landed (`applied` true
     or false), the refusal is "Could not reset. Your gold is returned." (or "Nothing to unlearn."
@@ -1553,6 +1581,13 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
     therefore retries the credit even though the record emptied, and a re-send after a spend in
     another tab still refunds a reset that cleared nothing. A known id that cleared ranks is never
     refunded.)*
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P6, P8–P10, P12: the credit is
+    the amount that same send debited, never priced again. "Nothing to unlearn." is again refused
+    before calling out at every price; a failed refund stays retryable because a stale record is
+    left as it was until its refund lands, so the re-send is priced the same. A point spent
+    between the two sends changes the price and the re-send is refused "The price has changed.":
+    the refund is then not retried, an accepted gap (P12), so "a re-send after a spend in another
+    tab still refunds" no longer holds.)*
 17. **No server retries; the re-send is the retry** *(C3)*. game-service never retries a debit, a
     reset or a refund. v1 relies on the player re-sending the same id from the same card, both
     sides being idempotent. **Deferred, out of scope:** a pending-reset record and a polling
@@ -1569,6 +1604,8 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
     answer) has taken gold for nothing. It is logged by its reset id (U13, U15, U20), as ADR-0093's gap is,
     for support to make good, until the deferred worker (U17) closes it. Today the price is 0, so
     the gap cannot open.
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P7, P12: the price is no longer
+    0, so the gap can open live, and P12 adds the cases the owner accepted with it.)*
 
 20. **Every stage of a priced reset writes one log line** *(owner, 2026-12-02 — reason: with no
     ledger entry (C4), the log is the only trace of a trade, and support must be able to follow one
@@ -1602,6 +1639,9 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
     client's word, at Debug). Two stages join: Info "Reset re-synced" (`stage: resynced`, `ranks`)
     and Warn "Reset re-sync failed" (`stage: resync_failed`, `error`), for U15's re-read, at any
     price; "Reset re-sent with the same id" at `step: reset` carries `cleared`.)*
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P11, P13: every line also
+    carries `points` after `stage`; "Reset applied" carries `resynced: true` when a re-read found
+    the reset landed. At rate 1 every reset of a character holding points is priced, so Info.)*
 
 #### §U-D. The reset over the game socket (game-service)
 
@@ -1617,6 +1657,9 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
     nothing can be reset.
     *(Amended 2026-12-02, review, N2: from the server's price function, at the HUB world body's
     level, as the check reads it (U2).)*
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P4, P5: from the HUB world body's
+    ranks, the `passive_ranks` of the same frame, not its level; it moves with every spend and is
+    0 after a reset.)*
 24. **Refusals, with nothing called** (as R17), in this order:
     - the record names no world, or a world other than the HUB world: "Paths are unlearned in
       town." (only a stale or modded client gets here; the Confessor stands in town);
@@ -1630,6 +1673,8 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
     no wallet is involved; at a price above 0 it is decided from character-service's answer
     (U15, U16). A record naming the HUB world with no body there to price it is refused "Could not
     reset. Try again." (`failed`).)*
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P6: "Nothing to unlearn." is
+    again decided here at every price, on every send.)*
 25. **Every refusal carries a reason code** beside its words, as a field refusal does
     (`payload: { message, reason }`), so the client knows whether a retry is the same reset (U34):
     `not_in_town`, `queued`, `nothing_held`, `price_changed`, `not_enough_gold`,
@@ -1717,6 +1762,9 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
     confirm sound, FS-WDM0X M12) and **[No]** (cancel register), and [No] turns back to his first
     card. **Opening this card mints the reset id** (U10); turning back and opening it again mints a
     new one.
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P14, P15: N is the points spent
+    × 1, no longer 0. The card keeps the price it opened at with its reset id, and every [Yes] of
+    it sends both.)*
 34. **[Yes] sends one `reset_passive_tree`** with the card's reset id and the price it shows, and
     the card stays up, with [Yes] disabled while the reset waits (as `start_solo` waits, `stays` and
     `enabled`). A second press sends nothing. The wait ends on the first of:
@@ -1741,6 +1789,8 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
     aura (FS-1J1CB, `SpecLooks.see` re-dresses to the base class sheet) all follow from the next
     state. The live loss of a specialization has never happened before (the V20 wipe came with a
     redeploy), so each of those gets a test that the loss shows from one state to the next.
+    *(Amended 2026-12-02, § Change: Reset price by points spent, P16: one thing more does
+    change: the gear overlay's gold line is read again when the reset lands.)*
 37. **The tree overlay gets no reset button** *(T10)*. Only the Confessor resets.
 38. **Copy lives with the client's other copy**: the Confessor's two cards in `HubScene.ts`'s
     `NPC_DIALOGUE` (or a module beside `townLines.ts`), the notice beside them. The refusal words are
@@ -1802,6 +1852,8 @@ Numbered 1–37 below and cited as **U1–U38**, apart from the work order's R1�
 Price (common)
 - [ ] `ResetPrice(level)` is level × `ResetGoldPerLevel` for levels 1, 10 and 20, and
       `ResetGoldPerLevel` is 0.
+      *(Amended 2026-12-02, § Change: Reset price by points spent: replaced by that section's
+      "Price (common)" criteria.)*
 
 Persistence (character-service)
 - [ ] A new numbered up/down migration creates `passive_resets`; no existing migration is edited.
@@ -1833,10 +1885,14 @@ Socket and charge (game-service)
 - [ ] In a field or a run: refused "Paths are unlearned in town." (`not_in_town`), nothing called.
 - [ ] Nothing held at price 0: refused "Nothing to unlearn." (`nothing_held`), nothing called.
       *(Amended 2026-12-02, review: at a price above 0 it is not refused before calling out, U24.)*
+      *(Amended 2026-12-02, § Change: Reset price by points spent, P6: refused before any call at
+      every price.)*
 - [ ] A malformed `reset_id` or `price`: refused "Could not reset. Try again." (`failed`), nothing
       called.
 - [ ] A price differing from `ResetPrice(level)`: refused "The price has changed."
       (`price_changed`), nothing called.
+      *(Amended 2026-12-02, § Change: Reset price by points spent: differing from `ResetPrice` of
+      the ranks held.)*
 - [ ] With a non-zero price (test price function), the debit is made once, as the member (their
       bearer token outgoing), keyed `passive-reset:<character id>:<reset id>`, before the reset; the
       reset only after it succeeds.
@@ -1851,12 +1907,19 @@ Socket and charge (game-service)
       returned." (`refunded`). The credit failing: the Warn "charged but not reset" line, refused "Could not
       reset. Try again." (`failed`).
 - [ ] Reset `cleared = false` after a debit: credited, record emptied, refused "Nothing to unlearn."
+      *(Amended 2026-12-02, § Change: Reset price by points spent, P10: the record is emptied
+      once the credit has landed.)*
 - [ ] Reset outcome unknown after a debit: no credit, the Warn "outcome unknown" line, refused "Could not
       reset. Try again." (`failed`).
+      *(Amended 2026-12-02, § Change: Reset price by points spent, P11: but a success when the
+      re-read answers no rank held.)*
 - [ ] *(Amended 2026-12-02, review)* A stale-record refund that failed is retried by the same id
       re-sent: the credit lands on the re-send, even with the record emptied; a re-send after the
       record gained ranks (a spend in another tab) still refunds; a known id answered
       `cleared = true` is never refunded. Charged once, refunded once.
+      *(Amended 2026-12-02, § Change: Reset price by points spent, P10, P12: replaced by that
+      section's "Priced per send" criteria. The credit lands on the re-send because the record
+      was not emptied; a re-send after a spend is refused "The price has changed.")*
 - [ ] *(Amended 2026-12-02, review)* A reset whose outcome is unknown, at any price, re-reads the
       ranks from character-service on its own 3 s context and the record and the HUB body take
       them; a re-read that fails writes the Warn "Reset re-sync failed" line and leaves them as
@@ -1884,9 +1947,13 @@ Socket and charge (game-service)
       record ends equal to what character-service holds (test with a gated fake).
 - [ ] In the HUB world `current_player.passive_reset_price` is `ResetPrice(level)`. It is absent in
       a field and a run, and never on `other_players`.
+      *(Amended 2026-12-02, § Change: Reset price by points spent: `ResetPrice` of the frame's
+      `passive_ranks`.)*
 - [ ] *(Amended 2026-12-02, review)* With a non-zero test price, the wire shows it, and the price
       shown is accepted even after the record's level has moved past the HUB body's (one price
       function, one level).
+      *(Amended 2026-12-02, § Change: Reset price by points spent: one price function, one set of
+      ranks, the HUB body's; a level that moves does not move the price.)*
 - [ ] *(Amended 2026-12-02, review)* A line's level and `price` are the server's price: a claimed
       price above a server price of 0 logs at Debug with `price=0`; a claimed 0 under a price
       above 0 logs at Info with the server's price.
@@ -1922,6 +1989,8 @@ Client
 - [ ] Browser check (HITL, the owner): in town, talk to the Confessor, reset a character holding a
       specialization, and watch the tree, the stats, the title and the look; a second browser in
       the party sees the title go.
+      *(Amended 2026-12-02, § Change: Reset price by points spent: the price read, the gold taken
+      and the gold line are checked in that section's browser check.)*
 
 ### Edge States
 
@@ -1951,10 +2020,15 @@ Client
   tries the credit again under the same key, so it is refunded at most once. *(Amended
   2026-12-02, review: this holds for the stale record too, the record emptied or gained ranks
   since, since at a price above 0 nothing is refused as "Nothing to unlearn." before the calls.)*
+  *(Amended 2026-12-02, § Change: Reset price by points spent, P10, P12: it holds for the stale
+  record because that record is left as it was until the refund lands; it does not hold once a
+  point was spent in between.)*
 - **Double Yes press:** the second press sends nothing while the first waits (U34). A duplicate that
   reaches the server anyway carries the same id: the debit is found taken, and the reset is found
   landed (`applied = false`, the ranks answered), so nothing is charged or wiped twice. It never
   wipes a spend made after it (U7, U28).
+  *(Amended 2026-12-02, § Change: Reset price by points spent: the first send having landed, the
+  duplicate finds no rank held and is refused "Nothing to unlearn." with nothing called.)*
 - **A modded client replays an old reset id later:** its debit is found already taken (nothing
   charged), and its reset is found already applied (nothing wiped). It cannot borrow another
   member's key, since the key is built from the character in play (U10).
@@ -1976,6 +2050,8 @@ Client
   without its reset is U19's gap, logged.
 - **game-service restarts between the debit and the reset:** U19's gap, logged by nobody on that
   pod; the deferred worker (U17) is what closes it. Cannot happen at price 0.
+  *(Amended 2026-12-02, § Change: Reset price by points spent: it can happen now, the price
+  being above 0.)*
 - **Character deleted mid-session:** NotFound, answered "Could not reset. Try again." (price 0), or
   refunded and "Could not reset. Your gold is returned." (price above 0).
 - **The Confessor's card open when a spend lands elsewhere** (another tab): the card is not rebuilt
@@ -1983,6 +2059,8 @@ Client
 - **The price changes while the card is open** (a run's level grant landing in town; a retune needs
   a redeploy): the card shows the price as it opened, [Yes] is refused "The price has changed.", and
   [No] then [Unlearn my path] shows the new price. With the rate at 0, nothing differs.
+  *(Amended 2026-12-02, § Change: Reset price by points spent: the price changes with a point
+  spent, not with a level.)*
 
 ### API surface
 
@@ -2003,6 +2081,8 @@ The `.proto` is edited and regenerated with `make gen` in `game-server/common`, 
 ### Out of Scope
 
 - A partial reset (one node, one side, or the specialization alone), and a cost per node.
+  *(Amended 2026-12-02, § Change: Reset price by points spent: a price per point spent is now
+  in scope; a price that differs by node is not.)*
 - A reset button on the tree overlay, or a reset anywhere but the Confessor.
 - A wallet hold, any new wallet RPC, any wallet-service or `wallet_holds` change, and a ledger
   entry (C4).
@@ -2012,9 +2092,480 @@ The `.proto` is edited and regenerated with `make gen` in `game-server/common`, 
 - Carrying an unanswered reset id across a closed card, a reconnect or a reload.
 - The instant-trade ADR (C6): named as a candidate, not written here.
 - Raising the rate above 0: a later tuning change.
+  *(Amended 2026-12-02, § Change: Reset price by points spent: done there, with the rule
+  changed from per level to per point.)*
 - New baked art, a bespoke sigil, or a new Confessor look.
 - A warning on the card about losing points or the specialization.
 - A cooldown or limit on resets.
 - Any HTTP, gateway, OpenAPI, marketplace or ledger change.
 - Any change to the spend rule, the tree's shape, node ids or numbers.
 - Any change to the Confessor's place, facing, look or telling text, or to any other NPC.
+
+## Change: Reset price by points spent
+Status: shipped
+Date: 2026-12-02
+
+> Charter "重置費用依已點天賦", approved by the owner 2026-12-02. Every decision below is the
+> owner's (quoted, or dated), a **(charter default, Dn)** with its reason, or a **(promotion
+> default)** this promotion had to settle to make a charter default testable, with its reason. His
+> asks, in his words: 「現在就規劃重置的費用吧根據已點的天賦增加費用 先象徵性的每點1元有金錢流程」 and
+> 「專精也是點數」; and on the two questions the promotion raised, 2026-12-02: 「好 A 金幣也一起更新」
+> (game-service remembers no amount between sends, P8–P12; the gear panel's gold is read again
+> when a reset lands, P16).
+>
+> **What this changes in § Change: A reset at the Confessor.** U1 and U2 (the price is no longer
+> level × a rate of 0), U12 and U23 (what the price is worked out from), U14 ("this is every reset
+> today"), U15 (when a stale record empties, and what a re-read that finds no rank means), U16
+> (how a failed refund is tried again), U19 (the gap can now open), U20 (one more field), U24
+> (when "Nothing to unlearn." is decided), U33 (the figure), U36 (the gold line), and the
+> criteria, edge states and out-of-scope lines that rest on them. Each carries a note
+> *(Amended 2026-12-02, § Change: Reset price by points spent …)*; the text it amends stays as
+> written. **Unchanged:** the reset itself (U3–U8, character-service, `passive_resets`), who
+> orchestrates (U9), the reset id and the wallet key (U10), the order debit → reset → credit (U11),
+> the debit's answers and words (U13), no server retries (U17), no hold and no ledger (U18), the
+> socket action and its payload (U21, U22), the reason codes (U25), what a landed reset does (U26),
+> the budgets (U27), the guard (U28), the words (U29), the Confessor and both cards' copy
+> (U30–U35, U37, U38).
+>
+> **ADR.** [ADR-0112](../adr/0112-a-resets-price-is-the-points-held-priced-afresh-on-every-send.md)
+> amends [ADR-0110](../adr/0110-passive-ranks-fall-at-a-reset-and-game-service-serialises-a-members-passive-writes.md)
+> Decision 4 (the price is computed from the points held, not the level) and Decision 3's refund
+> clause (the credit is the amount that same send debited).
+>
+> **Lanes.** The charter names every server piece, so none of it is taken on by inference:
+> `game-server/common/passivetree` (the price), game-service (the reset's pricing and flow, the
+> serializer). The client's part is the Confessor's card and the gear panel's gold line
+> ([FS-7TGZ3](7TGZ3-gold-in-the-gear-overlay.md), which gets a stub pointing here). **Not
+> touched:** wallet-service, character-service, any `.proto`, any migration or table, the
+> api-gateway, OpenAPI, the ledger. No completion worker.
+>
+> **Vocabulary** pending via `domain-model`: *reset price* is redefined (points spent × a per-point
+> rate; `game-service/CONTEXT.md` still says level × `ResetGoldPerLevel`), and *points spent*
+> joins *unspent points*.
+
+### Summary
+
+Unlearning the tree now costs one gold for every point spent in it: a character holding 12 points
+reads "Price: 12 gold" on the Confessor's card, and [Yes] takes 12 gold from the purse. Every rank
+of every node is one point, the tree ability and the specialization included. Level no longer
+enters the price. The money flow is the one already built (debit, reset, credit back if the reset
+certainly failed), now live for the first time because the price is no longer 0. Every send is
+priced afresh from the points held then, and a refund is the amount that same send debited. When
+the reset lands, the gold under the bag is read again.
+
+### Facts this change rests on
+
+Verified 2026-12-02 on `feat/hub-reset-price-by-points` (cut from main 706e411e). Paths are from
+the repo root.
+
+- **The price today.** `game-server/common/passivetree/reset.go:6` is
+  `const ResetGoldPerLevel int64 = 0`, and `:11-13` is `ResetPrice(level int32) int64`, level ×
+  that rate. Its test (`reset_test.go`) pins the rate at 0.
+- **How points are counted.** `common/passivetree/spend.go:12-24`: `Unspent` takes from
+  `Earned(level)`, for each held node the definition knows, `min(rank, MaxRank)`; an unknown or
+  retired id costs nothing. There is no function that answers the points spent on their own.
+- **Where a reset is priced.** `game-server/game-service/internal/gameserver/passive_reset.go:65-83`:
+  `resetPricing` holds a `func(level int32) int64`; `server.go:223` builds it with
+  `passivetree.ResetPrice`. `passive_reset.go:276-280` prices at the HUB world body's level
+  (`townLevelOf` → `Session.SeatedLevel`, `internal/game/session.go:1912-1925`). `:299-302` refuses
+  a shown price that differs. `:296-298` is the price-0 branch: "Nothing to unlearn." is decided
+  before any call only when the price is 0.
+- **The charge reads one price per send.** `passive_reset.go:193-195` `walletKey` is
+  `passive-reset:<character id>:<reset id>`. `:404-424` `chargeReset` debits `reset.price`.
+  `:436-450` `refundReset` credits `reset.price`, and returns without a call when it is 0
+  (`:437-439`). `reset.price` is set once, at `:280`, before the debit; nothing sets it again in
+  the send, and nothing carries an amount from one send to the next.
+- **The stale record is emptied before its refund.** `passive_reset.go:309-316`: on
+  `cleared = false` the record takes the ranks answered (`takeResetRanks`, none) and only then is
+  the credit tried. If that credit fails, the record holds no rank.
+- **The unknown outcome.** `passive_reset.go:354-359` and `:380-395`: a reset of unknown outcome
+  re-reads the ranks once, the record and the HUB body take them, and the send is refused "Could
+  not reset. Try again." whatever was read.
+- **The price on the wire.** `game-service/internal/serializer/state_serializer.go:28`, `:39-51`
+  (`PricingResets`, `resetPriceAt(level)`) and `:1181-1189` (`passiveState`): in the HUB world the
+  own frame's `passive_reset_price` is the price function at the body's level. The same function
+  already has the body's ranks in hand (`ranks := systems.PassiveRanks(entity)`, `:1182`), which it
+  sends as `passive_ranks`. `server.go:302` hands every world's serializer `s.resetPrice.at`.
+  `internal/types/messages.go:234-238` is the field.
+- **The record and the body hold the same ranks.** A spend merges into the record and then the
+  HUB body (`takePassiveRanks`, `passive_spend.go`); a reset replaces both (`takeResetRanks`,
+  `passive_reset.go:459-474`).
+- **The card.** `game-client/src/scenes/HubScene.ts:2482-2491` (`seePassives`) reads
+  `passive_reset_price` from every own state, and is where a landed reset is seen (the card
+  closed, "Your points are returned."); `:2498-2502` (`offerReset`) opens the price card at the
+  price the last state said. `game-client/src/ui/passiveResetCommands.ts:83` and `:108-110`: an
+  offer fixes its reset id and its price together as the card opens; `:116-122` every [Yes] of
+  that card sends that id and that price. `game-client/src/scenes/confessorCards.ts:21` writes
+  "Price: N gold" for any N. `game-client/src/types/gameState.ts:256-261` is the field.
+- **The gold line.** `game-client/src/ui/purse.ts:72-93`: `PurseReader.refresh()` is the one read,
+  `GET /api/wallet/account`, drawn on the gear overlay's shelf. `game-client/src/ui/HubGear.ts:384`
+  reads it on every open, and `:407-409` `refreshPurse()` reads it again open or closed.
+  `game-client/src/ui/gearPieces.ts:52-55` calls that after a mailbox Take that carried gold, by
+  watching a counter in the mailbox store (FS-7TGZ3 R9). Nothing reads it after a reset.
+- **What wallet does with a known key and another amount.**
+  `game-server/wallet-service/internal/account/usecase/debit_usecase.go:78-87`: a key already
+  marked answers `applied = false` and moves nothing; the amount of the call is not compared with
+  anything. `internal/account/repository/processed_activity_repository.go:22-26`: only the key is
+  stored, never the amount. `credit_usecase.go:85-94` is the same for a credit. An amount of 0 or
+  less is refused before the key is marked (`debit_usecase.go:66-68`, `credit_usecase.go:73-75`).
+  game-service's adapter passes the amount and key through and returns `applied`
+  (`game-service/grpc/wallet/client.go:64-73`, `:85-94`). So the first debit's amount stands, and
+  nothing outside the send that made it can say what it was.
+
+### Requirements
+
+Numbered 1–17 below and cited as **P1–P17**, apart from the work order's R, and the earlier
+Changes' V, L and U.
+
+#### §P-A. The price (common/passivetree)
+
+1. **Points spent** *(owner: 「根據已點的天賦增加費用」, 「專精也是點數」)*. `passivetree.Spent(held)`
+   is the points a character has put into the tree: every rank of every node the definition knows
+   counts one point, a node counting at most its max rank. It is the same count `Unspent` takes
+   from the points earned (R7, V8), so a retired or unknown id counts nothing. The tree ability
+   (FS-04EEA) and the specialization pick (FS-E1ZDG) are nodes like any other and count their one
+   point each.
+2. **The price is points spent × a per-point rate** *(owner: 「先象徵性的每點1元」)*.
+   `passivetree.ResetPrice(held)` = `Spent(held)` × `ResetGoldPerPoint`, in whole gold.
+   `ResetGoldPerPoint` is one named constant in `passivetree`, **1**. This FS names it as the
+   tunable: a later change of its value alone is `Tunes FS-8RZ51` (but see P12 before raising it).
+3. **Level leaves the price** *(charter default, D2 — reason: two rules for one price would be
+   pointless)*. `ResetGoldPerLevel` and `ResetPrice(level)` are removed, not kept beside the new
+   rule. Nothing reads the level to price a reset.
+
+#### §P-B. Pricing a reset (game-service)
+
+4. **One function, one set of ranks** (U2's and U23's rule, kept). game-service is built with a
+   price function that takes the ranks held, `passivetree.ResetPrice` in production, and both the
+   reset's check and every world's serializer read it, so its tests can swap another in. Both price
+   the **HUB world body's ranks**, the ranks the frame sends as `passive_ranks`, so the price shown
+   is the price checked. The body's level is still read for the log line (U20), never for the
+   price.
+5. **The price on the wire follows the points held, live** *(charter default, D7 — reason: the
+   price is a function of the ranks, and the frame already carries the ranks)*. In the HUB world
+   `current_player.passive_reset_price` is `ResetPrice` of the body's ranks in that same frame:
+   the first state after a spend lands in town carries the higher price, and the first state after
+   a reset carries 0. It stays the own frame's alone, absent in a field and a run (U23).
+6. **Nothing spent is refused before any call** *(charter default, D3 — reason: as today, and with
+   the price worked out from the ranks a price above 0 can no longer meet an empty record)*. A
+   reset of a character in play that holds no rank is refused "Nothing to unlearn."
+   (`nothing_held`) with no wallet call and no reset call, on every send, whatever the rate. This
+   withdraws U24's amendment "at a price above 0 it is decided from character-service's answer";
+   P10 is what keeps a failed refund retryable without it. Ranks held that count no point (only
+   ids the definition no longer knows) are not "nothing": the reset goes ahead at price 0 with no
+   wallet call (U14).
+7. **The money flow is the one already built, unchanged** *(owner: 「有金錢流程」; D4)*. U11's order
+   (idempotent debit keyed `passive-reset:<character id>:<reset id>` when the price is above 0 →
+   `ResetPassiveRanks` under the reset id → credit under the same key only after the reset failed
+   for certain or cleared nothing), U13's debit answers, U17's no server retries, U18's no hold and
+   no ledger entry, U27's budgets and U28's guard all stand as written. Not enough gold is U13's
+   refusal, "Your purse is too light for this penance." (`not_enough_gold`), nothing debited and
+   nothing reset *(charter default, D6)*. What changes is that the price is no longer 0: **gold
+   now moves on every reset of a character holding points**, and U19's accepted gap can open.
+   *(Amended 2026-12-02, review, S1: a reset **refused for certain** (`ErrResetRefused`) is
+   credited only when **this send's own debit answered `applied = true`**. When the debit
+   answered `applied = false` (the key was taken by an earlier send) and the reset is refused,
+   nothing is credited: the send is refused "Could not reset. Try again." (`failed`), words that
+   stay true since this send took nothing, and one Warn line is written in the reset's format,
+   "Reset refused on a re-sent id, not refunded", stage `refused_not_refunded`, with `why` and
+   `reset_error`. Without this rule a credit could be paid with no debit behind it (P12). The
+   stale record's credit (`cleared = false`, P10) is not under this rule: it is what the re-send
+   exists to retry, and it can only ever give back a debit whose reset cleared nothing.)*
+
+#### §P-C. Priced per send (game-service)
+
+8. **A send is priced once, and its refund is what it debited** *(charter default, D5 — reason:
+   after a reset the points are 0, so a price worked out again would refund 0)*. A send works its
+   price out once, under the member's guard, before the debit. That one figure is what the shown
+   price is checked against (U12), what the debit carries and what a credit in the same send
+   carries. Nothing between the debit and the credit prices the reset again, whatever happened to
+   the record or the HUB body in between. game-service keeps nothing about a reset id from one
+   send to the next *(owner, 2026-12-02)*.
+9. **A re-send is priced afresh from the points held now** *(owner, 2026-12-02; D8)*. The same
+   reset id sent again is a send like any other: town, queue, nothing held, then the price of the
+   ranks held now against the price shown. It converges because the points say what the reset
+   did:
+
+   | What the earlier send left | Points now | The re-send |
+   |---|---|---|
+   | the debit's outcome unknown, nothing reset | as they were | Same price. The debit is found taken, or taken now (once either way), then the reset. |
+   | the reset failed for certain, the refund landed or failed | as they were | Same price. The debit is found taken, the reset fails the same way, and the credit is found given or given now: refunded once. *(Amended 2026-12-02, review, S1: the re-send's debit answers `applied = false`, so its refused reset is not credited (P7). A refund that landed stays landed; one that failed is not tried again and stays out, logged: P12.)* |
+   | a stale record, the refund failed (P10) | as they were | Same price. The debit is found taken, the reset is found recorded `cleared = false`, the credit is given now and the record empties: "Nothing to unlearn." |
+   | the reset's outcome unknown, the re-read failed or still found ranks | as they were | Same price. The debit is found taken; the reset lands, or is found landed (`applied = false`, `cleared = true`): a success. |
+   | the reset landed (answered, or found landed by the re-read, P11) | none | "Nothing to unlearn." (`nothing_held`) before any call. Nothing is charged or wiped twice. |
+   | any of the first four, and a point was spent since | more | P12: "The price has changed." (`price_changed`), nothing called. |
+10. **A stale record is emptied only once its refund has landed** *(promotion default — reason:
+    with no amount remembered, the record's ranks are the only thing that prices the re-send; if
+    they were emptied first, as today, a failed refund could never be tried again, which is the
+    fault the review's S1 amendment closed)*. When character-service answers `cleared = false`
+    after a debit, game-service credits first. Landed: the record and the HUB body take the ranks
+    answered, and the refusal is "Nothing to unlearn." (U15). Failed: the record and the body are
+    left as they were, the Warn "charged but not reset" line is written, and the refusal is "Could
+    not reset. Try again." (U16); the same id re-sent is priced the same, reaches the credit again
+    and then empties the record. At price 0 nothing is owed and the record empties at once.
+    *(Amended 2026-12-02, review, S1: this credit is paid whether this send's debit answered
+    `applied` true or false; P7's rule for a refused reset does not reach it. Checked: under one
+    wallet key the credit lands once, and character-service answers `cleared = false` for an id
+    only when that id's reset cleared nothing, so the one credit only ever gives back a debit
+    that bought nothing. A player alone cannot reach a credit here with no debit behind it; the
+    amount can differ from the amount debited only after a wallet failure and a spend, which is
+    P12's modded-client gap.)*
+11. **A reset of unknown outcome whose re-read finds no rank has landed** *(charter default, D9 —
+    reason: today the card says "Could not reset. Try again." and the retry then says "Nothing to
+    unlearn." for a reset that did clear the tree, `passive_reset.go:296-298`; with the price from
+    points that would be every paid reset whose answer was lost)*. After U15's re-read:
+    - it answers **no rank held**: the send is answered as a reset that landed. Nothing is sent;
+      the record and the HUB body are empty, the next state closes the card with "Your points are
+      returned.", and nothing is credited. Ranks only fall at a reset (ADR-0110 Decision 1) and
+      the record held some when the send was priced, so a reset took them. "Reset applied" carries
+      `resynced: true`, after the Warn "outcome unknown" line, which stays;
+    - it answers **ranks held**, or **does not answer**: as U15 says, refused "Could not reset.
+      Try again." (`failed`), and the same id re-sent converges by P9.
+
+    So after a landed-but-unanswered reset no card is left saying "Try again" over an empty tree,
+    and "Nothing to unlearn." is only ever heard by a send that arrives after the reset was
+    answered as landed (a duplicate), which is true. This needs nothing remembered. The one case
+    it reads wrongly is a stale record whose reset is also unanswered: the tree was already empty
+    at character-service, the debit is kept and nothing says so to the player. It is logged (the
+    Warn line, with the price) and belongs to P12's accepted gaps.
+12. **The accepted gaps** *(owner, 2026-12-02: accepted at 1 gold a point; storing the amount
+    beside the reset id is the fix when the rate is raised)*. Wallet keeps a key, never its amount
+    (Facts), and game-service remembers nothing, so:
+    - **Honest client.** A debit landed, its reset failed or is unknown and no refund landed (it
+      failed, or the outcome was unknown so none was tried), and the player spends more points
+      before pressing [Yes] again. The re-send is refused "The price has changed."; the player
+      takes a new card and a new id and is debited again, at the new price. The first debit stays
+      out: U19's gap, logged by its reset id with its amount (U20), for support to make good.
+    - **Modded client.** The same old id re-sent at the new shown price passes the price check;
+      wallet answers the known key `applied = false` whatever the amount, so the reset clears the
+      larger tree for the first amount. If that reset then fails for certain, the credit is the
+      new amount, not the one debited.
+    - **Stale and unanswered** (P11): a debit kept for a tree character-service already held
+      empty.
+
+    None can be caused by the player alone: each needs a wallet or character-service failure
+    first. At 1 gold a point the most any of them moves is the points a character can hold.
+
+    *(Amended 2026-12-02, review, S1: the sentence above was wrong as first built. A player
+    alone could turn an old reset id whose reset had landed and been paid for into a credit with
+    no debit behind it: spend points again, soft-delete the character over REST while its body
+    is still seated in town (character-service then answers the reset NotFound, a certain
+    refusal, and the HUB body keeps its ranks), and re-send the old id at the price now shown.
+    The debit answered `applied = false`, the reset was refused, and the price was credited;
+    once for each old landed id. P7's amendment closes it: a refused reset is credited only on
+    this send's own `applied = true` debit. With that rule the sentence holds. The rule adds one
+    accepted gap (coordinator, 2026-12-02):*
+    - ***Refused, the refund failed, re-sent.*** *A debit landed, the reset was refused for
+      certain, the credit failed, and the same id is re-sent: its debit answers `applied = false`,
+      so the refused reset is not credited again. The gold stays out, logged by the Warn
+      "charged but not reset" line of the first send and the "refused on a re-sent id, not
+      refunded" line of each re-send, for support to make good. It needs a character that is
+      not found and a wallet failure together.)*
+13. **The log says what the price was worked out from** *(promotion default — reason: support
+    reads a reset's lines to make a payment good, U20, and the price no longer follows from the
+    level on the line)*. U20's leading fields stand, in the same order. Every line also carries
+    `points`, the points counted on the HUB body at that send, after `stage`. At rate 1 every
+    reset of a character holding points is a priced reset, so its lines are Info.
+
+#### §P-D. The card and the gold line (game-client)
+
+14. **The card shows the price the state says as it opens** (U33, kept). The figure on "Price: N
+    gold" is `passive_reset_price` of the last state as the price card opens, so a point spent in
+    town and then [Unlearn my path] shows the higher price *(charter default, D7)*. The client
+    never works a price out.
+15. **One card, one reset id, one price** *(promotion default — reason: a card is not rebuilt
+    while up, FS-NSV3D's rule, and a re-send that is to find its debit already taken must carry
+    the price that debit carried)*. An open price card keeps the price it opened at, though the
+    state's price moves under it: every [Yes] of that card sends the same reset id and the same
+    price. A card whose price went stale is refused "The price has changed." (P9, P12), and [No]
+    then [Unlearn my path] shows the new price under a new id.
+16. **The gold line is read again when a reset lands** *(owner, 2026-12-02: 「金幣也一起更新」)*.
+    On the state that ends a waiting reset as landed (the one that closes the card with "Your
+    points are returned.", U34), the hub's gear overlay reads its purse line again, open or
+    closed, as it does after a mailbox Take that carried gold (FS-7TGZ3 R9): the same read,
+    `GET /api/wallet/account` through the overlay's purse reader (`HubGear.refreshPurse`). No new
+    endpoint, no new socket message, and the reset card shows no gold itself. A read that fails
+    shows "—" as any other (FS-7TGZ3 R12). A refusal reads nothing again: a refund puts the total
+    back where the line already has it.
+17. **Nothing else changes on the client.** The copy (U31, U33, U34), the reasons a retry re-sends
+    the same id for (U34), the 10 s wait, the claim of every refusal (U35) and [Unlearn my path]
+    being disabled with no rank held or no price on the wire (U32) stand as written.
+
+### User Stories
+
+1. As a player, I want the reset to cost more the more I have put into the tree, so that the
+   price fits what I am taking back.
+2. As a player, I want to read the exact price before I agree, so that I know what [Yes] takes.
+3. As a player who just spent a point, I want the Confessor's price to include it, so that the
+   card never shows a price the server will refuse.
+4. As a player with too little gold, I want to be told so and keep both my gold and my tree.
+5. As a player with nothing spent, I want the reset greyed out and never charged.
+6. As a player whose reset failed after the gold was taken, I want exactly what was taken back,
+   so that I never lose or gain gold by a failure.
+7. As a player whose answer was lost, I want to be told my points are returned when they were, so
+   that I am not asked to try again over an empty tree.
+8. As a player, I want my specialization to count as a point like any other, so that the price is
+   one simple rule.
+9. As a player, I want the gold under my bag to show the reset's cost as soon as it lands, so that
+   I see what I paid without reopening the panel.
+10. As the owner, I want the rate to be one constant, so that the price can be retuned without a
+    new flow.
+11. As the owner, I want gold to move through the flow already built, with nothing new stored, so
+    that the reset proves the instant-trade shape with real gold at a token price.
+12. As a developer, I want the price worked out by one function from the ranks the frame shows, so
+    that the price shown is the price checked.
+13. As support, I want every line of a reset to carry the points and the price, so that I can make
+    a lost payment good without a ledger.
+
+### Acceptance Criteria
+
+Price (common)
+- [ ] `Spent(held)` counts every rank of every known node once, each node at most its max rank,
+      and nothing for an unknown id; for a legal tree `Spent(held)` + `Unspent(level, held)` =
+      `Earned(level)`. A tree ability and a specialization node each count 1.
+- [ ] `ResetPrice(held)` = `Spent(held)` × `ResetGoldPerPoint`, `ResetGoldPerPoint` is 1, and no
+      ranks is 0. `ResetGoldPerLevel` and a price by level no longer exist in the package.
+
+Pricing (game-service)
+- [ ] In the HUB world `current_player.passive_reset_price` is `ResetPrice` of the `passive_ranks`
+      in the same frame; it is absent in a field and a run and never on `other_players`. With no
+      rank held it is 0.
+- [ ] After a spend lands in town, the next state's price is one rate higher; after a reset, 0.
+- [ ] Two characters of different levels holding the same ranks are shown the same price; one
+      character's price does not move when only its level does.
+- [ ] A reset whose shown price is the price of the ranks held debits exactly that amount once,
+      as the member, keyed `passive-reset:<character id>:<reset id>`, before the reset. With the
+      production price function and 7 points held, the debit is 7.
+- [ ] No rank held: refused "Nothing to unlearn." (`nothing_held`) with no wallet call and no
+      reset call, at the production rate.
+- [ ] Not enough gold: "Your purse is too light for this penance." (`not_enough_gold`), no reset,
+      no credit, the tree unchanged.
+- [ ] A shown price that differs from the price of the ranks held: "The price has changed."
+      (`price_changed`), nothing called.
+- [ ] Ranks of unknown ids only: the reset runs at price 0 with no wallet call.
+
+Priced per send (game-service)
+- [ ] A reset refused for certain after a debit of N: the credit is N, with the price function
+      answering another figure by the time of the credit (the refund is never priced again).
+- [ ] The stale record: the debit of N lands, the reset answers `cleared = false`, the credit of
+      N lands, then the record and the HUB body empty; refused "Nothing to unlearn."
+- [ ] The stale record with the credit failing: the record and the body are left as they were,
+      the Warn "charged but not reset" line, refused "Could not reset. Try again." (`failed`).
+      The same id re-sent at the same shown price: the debit is found taken, the reset is found
+      recorded, the credit of N lands, the record empties, "Nothing to unlearn." Charged N once,
+      refunded N once.
+- [ ] The reset's outcome unknown, the re-read answering no rank: the send succeeds (no refusal),
+      the record and the body are empty, nothing is credited, "Reset applied" carries
+      `resynced: true` and the Warn "outcome unknown" line is written. Tested at a price above 0
+      and at 0.
+- [ ] The reset's outcome unknown, the re-read answering ranks, or not answering: refused "Could
+      not reset. Try again." (`failed`); the same id re-sent is priced the same, finds the debit
+      taken and ends a success with nothing credited.
+- [ ] A reset that landed, the same id sent again: "Nothing to unlearn." with nothing called.
+- [ ] The debit's outcome unknown at N, a spend lands, the same id re-sent at shown N: "The price
+      has changed.", nothing called (P12, accepted).
+- [ ] The convergence test of § Change: A reset at the Confessor (the same id sent twice, the
+      first answer lost after each step in turn) still ends charged at most once, reset at most
+      once, refunded at most once, with the price from points.
+- [ ] game-service holds no state per reset id between sends.
+- [ ] Every line carries `points` after `stage`. U20's leading fields and their order are
+      unchanged. No line carries the bearer token.
+- [ ] wallet-service, character-service, every `.proto`, every migration, the gateway and
+      `openapi.yaml` have no change in the diff.
+- [ ] `make test` green in `game-server/common` and in game-service (lint and check included).
+
+Client
+- [ ] With `passive_reset_price: 12`, the price card reads "Price: 12 gold" and [Yes] sends
+      `reset_passive_tree { reset_id, price: 12 }`.
+- [ ] A state with a higher price between two openings of the price card: the second opening shows
+      and sends the higher price, under a new reset id.
+- [ ] A state with another price while the price card is open: the card still shows the price it
+      opened at, and a second [Yes] after a `failed` refusal re-sends the same id and that same
+      price.
+- [ ] The state that lands a waiting reset reads the purse line once more, with the gear overlay
+      open and with it closed; a refusal, a lapse and a state with empty ranks while no reset
+      waits read nothing.
+- [ ] `npm test`, `npm run lint`, `npm run lint:fence` and `npx tsc --noEmit` green.
+- [ ] Browser check (HITL, the owner): in town with points spent, the Confessor's price is the
+      number of points spent; spend one more and the price is one higher; [Yes] takes exactly
+      that gold once, the tree is reset, and the gold under the bag is lower at once with the gear
+      panel open; with too little gold, "Your purse is too light for this penance." and nothing
+      changes.
+
+### Edge States
+
+- **Nothing spent:** [Unlearn my path] is disabled (U32); a client that sends anyway hears
+  "Nothing to unlearn." and nothing is called.
+- **Not enough gold:** "Your purse is too light for this penance." Nothing is debited and nothing
+  reset. [Yes] stays held.
+- **A point spent while the price card is open** (the tree overlay over the card, or another tab):
+  the card keeps its price, [Yes] is refused "The price has changed.", and a new card shows the
+  new price under a new id. If an earlier [Yes] of the old card had its debit land without a
+  reset or a refund, that debit stays out (P12).
+- **wallet-service down or slow:** "Your purse did not answer. Try again." Nothing reset. [Yes]
+  re-sends the same id at the same price: the amount is taken at most once.
+- **character-service down or slow after the debit:** the ranks are re-read. No rank found: the
+  reset landed, the card closes with "Your points are returned." Ranks found or no answer: "Could
+  not reset. Try again.", nothing refunded, and [Yes] re-sends the same id and finishes it.
+- **The player walks away after an unknown outcome:** nothing more is sent. A reset that landed
+  is paid for and done. A debit that landed without its reset is U19's gap, logged with its
+  price.
+- **The refund fails:** the Warn "charged but not reset" line with the price; "Could not reset.
+  Try again." The same id re-sent credits the same amount under the same key, so it is refunded
+  once. A stale record stays as it was until then (P10), so the tree may show ranks
+  character-service does not hold until the re-send or the next entry. *(Amended 2026-12-02,
+  review, S1: the re-send reaches the credit again for a stale record only. After a reset
+  refused for certain it does not, P7: that failed refund stays out, logged, P12. S2: while a
+  stale record awaits its refund retry, a spend merges into it by the higher rank, so the price
+  may rise and the honest card is refused "The price has changed."; that is P12's honest-client
+  gap reached through P10. No code change.)*
+- **A stale record whose failed refund is never re-sent:** the next entry reads the ranks from
+  character-service (none); the debit stays out, logged.
+- **Double [Yes] press reaching the server:** the first lands; the duplicate finds no rank held
+  and is refused "Nothing to unlearn." with nothing called. The card has already closed on the
+  state, so the words show as a passing notice at most. Nothing is charged or wiped twice.
+- **A modded client replays an old reset id whose reset landed:** with ranks spent since, it is
+  priced as any send; the debit under the known key answers `applied = false` and
+  character-service answers the known id without deleting anything (U7). No rank is wiped and no
+  gold moves.
+- **game-service restarts between the debit and the reset:** U19's gap. This can now happen live,
+  since the price is above 0. The "Reset charged" line carries the price; the same card cannot
+  re-send after a reload (its id is gone), so support makes it good.
+- **Disconnect while waiting:** the card and its reset id go with the scene, as before. The next
+  entry reads the ranks from character-service.
+- **Level-up landing in town:** the price does not move; only points spent move it.
+- **A specialization held:** it counts one point, as its node costs one to take.
+- **Ranks held under ids the tree no longer knows:** they count no point. Held alone, the reset is
+  free and makes no wallet call.
+- **The gold line's read fails after a reset:** "—", as any failed read; the next open of the
+  gear panel reads it again.
+- **The gear panel closed when the reset lands:** the line is read anyway, and every open reads
+  it again (FS-7TGZ3 R8).
+
+### API surface
+
+No shape changes: no new field, action, RPC or endpoint, and no wallet-service, gateway or OpenAPI
+change. Two existing rows of § Change: A reset at the Confessor carry a different value, and one
+existing read is made at one more moment:
+
+| Op | Surface | What changes |
+|---|---|---|
+| own state | WS `current_player.passive_reset_price: int` (HUB world only) | the value is `ResetPrice` of the frame's `passive_ranks`; 0 with none held |
+| debit, refund | gRPC `WalletService.Debit`, `WalletService.Credit` (existing, unchanged) | `amount` is the send's price (P8), above 0 for any character holding points |
+| purse line | `GET /api/wallet/account` (existing, unchanged) | also read when a reset lands (P16) |
+
+### Out of Scope
+
+- Remembering or storing a reset's amount between sends: in game-service's memory, on
+  `passive_resets`, on a pending-reset record, or by wallet returning a known key's amount (P12:
+  the fix when the rate is raised).
+- The pending-reset record and completion worker (deferred by U17), and a ledger entry (U18).
+- Any wallet-service, character-service, proto, migration, gateway or OpenAPI change.
+- A price that depends on level, on the node, on its tier, or on how many resets came before; a
+  different rate for a specialization.
+- A partial reset, and a refund of gold for points never spent.
+- Redrawing an open price card when the price moves, and showing the player's gold on the card.
+- Reading the gold line again on a refusal, or in a field or a run.
+- Server-side retries of the debit, the reset or the refund (U17).
+- Changing the Confessor's copy or the refusal words.
+- Retuning the rate: a later `Tunes FS-8RZ51`, after P12's fix if it is raised.

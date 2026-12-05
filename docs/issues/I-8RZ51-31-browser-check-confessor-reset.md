@@ -12,6 +12,10 @@ Implements FS-8RZ51 §Change: A reset at the Confessor, §Acceptance Criteria (b
 run character-service's new migration, restart character-service and game-service, then the
 client.
 
+*(Amended 2026-12-02, FS-8RZ51 §Change: Reset price by points spent: once that Change is merged,
+step 3's price reads the points spent, not 0, [Yes] in step 4 takes that gold, and step 8 no
+longer applies (`ResetGoldPerLevel` is gone). The price and the gold are checked in I-8RZ51-36.)*
+
 ## Steps
 
 1. **Find him.** In town, the Confessor in the chapel wears the amber nameplate and the sigil, and

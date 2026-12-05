@@ -1,7 +1,8 @@
-# ADR-0092 — A chat item link carries the sender's own snapshot, checked for shape only
+# ADR-0108 — A chat item link carries the sender's own snapshot, checked for shape only
 
 Status: accepted
 Date: 2026-11-26
+Renumbered: 2026-12-02, was ADR-0092, a number [ADR-0092](0092-a-floors-way-up-never-needs-a-class-a-book-page-or-a-second-delver.md) took first on another branch.
 Scope: `game-server/game-service` (the chat relay), `game-client` (the chat window and the gear
 overlay)
 Realized by: [FS-KBA4Q](../specs/KBA4Q-item-links-in-chat.md) R24–R31 (the wire, the validation,

@@ -132,9 +132,10 @@ type Server struct {
 	// a member's passive writes, a spend and a reset, one at a time
 	// (FS-8RZ51 §Change: A reset at the Confessor U28)
 	passiveWrites memberGuards
-	// the reset's price at a level: passivetree.ResetPrice, unless a test
-	// charges one while the rate is 0 (U2); every world's serializer prices
-	// the wire with it too, so the price shown is the price checked
+	// the reset's price for the ranks held: passivetree.ResetPrice, unless a
+	// test swaps another in; every world's serializer prices the wire with it
+	// too, so the price shown is the price checked (FS-8RZ51 §Change: Reset
+	// price by points spent P4)
 	resetPrice *resetPricing
 }
 
@@ -297,9 +298,9 @@ func NewServer(ctx context.Context, authClient grpcauth.AuthClient, queueService
 // newStateSerializer is a world's serializer, handed the pod's party membership so that every world,
 // hub, field and run alike, tells a recipient their teammates' resource. FS-CH21F R6. It prices a
 // reset with the server's own price function, the one a reset is checked with (FS-8RZ51 §Change: A
-// reset at the Confessor U2, U23).
+// reset at the Confessor U23; §Change: Reset price by points spent P4).
 func (s *Server) newStateSerializer(em *ecs.EntityManager) *serializer.StateSerializer {
-	return serializer.NewStateSerializer(em, s.partyMembership).PricingResets(s.resetPrice.at)
+	return serializer.NewStateSerializer(em, s.partyMembership).PricingResets(s.resetPrice.of)
 }
 
 /**

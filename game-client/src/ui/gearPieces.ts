@@ -1,7 +1,8 @@
 /**
  * The gear overlay, its source and the container view, built on the UI scene for one world (FS-TQZ5J
  * § Change: Phase 3, R50, R51): in the town `HubGear`, fed from REST as the active character, with the
- * purse and the gold Takes it reads again on; in a field and the run `EquipmentHud`, fed the world's
+ * purse and what it reads it again on, a gold Take and a reset landed at the Confessor; in a field and
+ * the run `EquipmentHud`, fed the world's
  * state ticks, its equip and unequip asked of the world, and the container view, whose take the gear's
  * bag pre-checks and the world sends. Their reads (REST, the wallet, the stores) are app state, so they
  * go from the pieces (ADR-0085 D3). The icons are resident art, which the UI scene's own library
@@ -50,9 +51,17 @@ export function mountGearPieces(scene: Phaser.Scene, library: () => ArtLibrary, 
       purse,
     );
     // a Take that carried gold reads the purse again, open or closed (FS-7TGZ3 R9)
-    const stop = useMailboxStore.subscribe((state, prev) => {
+    const stopTakes = useMailboxStore.subscribe((state, prev) => {
       if (state.goldTaken !== prev.goldTaken) hub.refreshPurse();
     });
+    // so does the Confessor's reset as it lands: it took its price (FS-8RZ51 § Change: Reset price by points spent, P16)
+    const stopResets = useGameStore.subscribe((state, prev) => {
+      if (state.resetsLanded !== prev.resetsLanded) hub.refreshPurse();
+    });
+    const stop = () => {
+      stopTakes();
+      stopResets();
+    };
     return { gear: hubGearPiece(hub, stop), overlay };
   }
   const hud = new EquipmentHud(

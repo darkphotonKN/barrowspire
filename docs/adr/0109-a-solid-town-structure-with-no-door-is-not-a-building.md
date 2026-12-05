@@ -1,7 +1,8 @@
-# ADR-0093 — A solid town structure with no door is not a building
+# ADR-0109 — A solid town structure with no door is not a building
 
 Status: accepted
 Date: 2026-11-26
+Renumbered: 2026-12-02, was ADR-0093, a number [ADR-0093](0093-an-in-run-purchase-debits-the-wallet-over-grpc-at-the-moment-of-sale-off-the-tick-idempotent-per-purchase.md) took first on another branch.
 Scope: `game-server/game-service` (the hub map), `game-client` (the hub scene's drawing)
 Realized by: [FS-R4MYX](../specs/R4MYX-the-chapel-and-the-graveyard.md) § Change: The chapel moves
 to the far left and gains a bell tower, T6–T11

@@ -173,21 +173,18 @@ func (f *fakeCharacters) appliedResets() int {
 	return f.resetsApplied
 }
 
-// testResetGoldPerLevel is the rate a priced reset is tested at: 5 gold a
-// level, while the live rate is 0.
-const testResetGoldPerLevel = 5
-
 // memberToken is the bearer token the rig's member connected with.
 const memberToken types.BearerToken = "the-members-token"
 
-// priced has the rig's server charge testResetGoldPerLevel a level for a
-// reset, from a purse of gold, as the member connected with memberToken.
+// priced gives the rig's server a purse of gold to charge a reset from, as
+// the member connected with memberToken. The price is production's,
+// passivetree.ResetPrice: one gold for every point held (§Change: Reset price
+// by points spent P2).
 func (r *spendRig) priced(t *testing.T, gold int64) *fakePurse {
 	t.Helper()
 	purse := newFakePurse(gold, func() int { return len(r.characters.resetCalls()) })
 	r.server.mu.Lock()
 	r.server.purse = purse
-	r.server.resetPrice.set(func(level int32) int64 { return int64(level) * testResetGoldPerLevel })
 	for _, record := range r.server.everyRecordOf(r.server.players[r.player.ID]) {
 		record.Token = memberToken
 	}
@@ -195,38 +192,171 @@ func (r *spendRig) priced(t *testing.T, gold int64) *fakePurse {
 	return purse
 }
 
+// free has the rig's server price every reset at 0, whatever is held: the
+// reset alone, with no wallet (U14).
+func (r *spendRig) free() *spendRig {
+	r.server.resetPrice.set(func(passivetree.Ranks) int64 { return 0 })
+	return r
+}
+
 // resetKey is the wallet key of the rig's character's reset resetID (U10).
 func (r *spendRig) resetKey(resetID uuid.UUID) string {
 	return "passive-reset:" + r.character.ID.String() + ":" + resetID.String()
 }
 
-// Acceptance: with a non-zero price, the debit is made once, as the member
-// (their bearer token outgoing), keyed passive-reset:<character id>:<reset
-// id>, before the reset; the reset only after it succeeds (U9–U11).
+// sevenPoints is a warrior holding seven points, the tree ability among
+// them, by slot.
+var sevenPoints = map[string]int{"r1": 1, "r2": 1, "ua1": 1, "m1": 1, "m2": 1, "t3": 1, "m3": 1}
+
+// Acceptance: the debit is made once, as the member (their bearer token
+// outgoing), keyed passive-reset:<character id>:<reset id>, before the reset;
+// the reset only after it succeeds (U9–U11). With the production price
+// function and 7 points held, the debit is 7 (§Change: Reset price by points
+// spent P2, P7).
 func TestResetPassiveTree_Priced_DebitsAsTheMemberBeforeTheReset(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+	rig := newSpendRig(t, "warrior", 12, warriorRanks(sevenPoints))
 	purse := rig.priced(t, 100)
 	resetID := uuid.New()
 
-	require.NoError(t, rig.reset(resetID, 20))
+	require.NoError(t, rig.reset(resetID, 7))
 
 	debits := purse.callsOf("debit")
 	require.Len(t, debits, 1)
-	assert.Equal(t, int64(20), debits[0].amount)
+	assert.Equal(t, int64(7), debits[0].amount)
 	assert.Equal(t, rig.resetKey(resetID), debits[0].key)
 	assert.Equal(t, []string{"Bearer " + string(memberToken)}, debits[0].auth)
 	assert.Zero(t, debits[0].resetsBefore, "the debit comes before the reset")
 	assert.Equal(t, []resetCall{{rig.player.ID, rig.character.ID, resetID}}, rig.characters.resetCalls())
 	assert.Empty(t, purse.callsOf("credit"))
-	assert.Equal(t, int64(80), purse.gold)
+	assert.Equal(t, int64(93), purse.gold)
 	assert.Empty(t, rig.recordRanks(t))
+}
+
+// Acceptance (P1, P3): the price follows the points, never the level: a
+// specialization is a point like any other, and two characters of different
+// levels holding the same ranks are charged the same.
+func TestResetPassiveTree_Priced_ThePriceIsThePointsHeldAtAnyLevel(t *testing.T) {
+	tests := []struct {
+		name  string
+		level int
+		held  map[string]int
+		price int64
+	}{
+		{"one point at level 4", 4, map[string]int{"r1": 1}, 1},
+		{"one point at level 20", 20, map[string]int{"r1": 1}, 1},
+		{"a specialization is one point", 20, map[string]int{"r1": 1, "t6b": 1}, 2},
+		{"every rank of a node", 9, map[string]int{"r1": 1, "r2": 1, "ua1": 1, "t2a": 3}, 6},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := newSpendRig(t, "warrior", tc.level, warriorRanks(tc.held))
+			purse := rig.priced(t, 100)
+
+			_, reason := resetRefusalOf(rig.reset(uuid.New(), tc.price+1))
+			assert.Equal(t, "price_changed", reason, "another price is not the server's")
+			require.NoError(t, rig.reset(uuid.New(), tc.price))
+
+			debits := purse.callsOf("debit")
+			require.Len(t, debits, 1)
+			assert.Equal(t, tc.price, debits[0].amount)
+		})
+	}
+}
+
+// Acceptance (P6): no rank held is refused "Nothing to unlearn."
+// (nothing_held) with no wallet call and no reset call, at the production
+// rate, whatever price is shown; so is the same id sent again after its
+// reset landed (P9): nothing is charged or wiped twice.
+func TestResetPassiveTree_Priced_NothingHeldIsRefusedBeforeAnyCall(t *testing.T) {
+	for _, shown := range []int64{0, 1} {
+		t.Run(fmt.Sprintf("never spent, shown %d", shown), func(t *testing.T) {
+			rig := newSpendRig(t, "warrior", 4, nil)
+			purse := rig.priced(t, 100)
+
+			message, reason := resetRefusalOf(rig.reset(uuid.New(), shown))
+
+			assert.Equal(t, "Nothing to unlearn.", message)
+			assert.Equal(t, "nothing_held", reason)
+			assert.Empty(t, purse.callsOf("debit"))
+			assert.Empty(t, rig.characters.resetCalls())
+		})
+	}
+
+	// whatever the rate: a price function answering above 0 for no ranks
+	// never meets the wallet either
+	t.Run("at a price above 0", func(t *testing.T) {
+		rig := newSpendRig(t, "warrior", 4, nil)
+		purse := rig.priced(t, 100)
+		rig.server.resetPrice.set(func(passivetree.Ranks) int64 { return 5 })
+
+		message, reason := resetRefusalOf(rig.reset(uuid.New(), 5))
+
+		assert.Equal(t, "Nothing to unlearn.", message)
+		assert.Equal(t, "nothing_held", reason)
+		assert.Empty(t, purse.callsOf("debit"))
+		assert.Empty(t, rig.characters.resetCalls())
+	})
+
+	t.Run("a landed reset's id sent again", func(t *testing.T) {
+		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+		purse := rig.priced(t, 100)
+		resetID := uuid.New()
+		require.NoError(t, rig.reset(resetID, 1))
+
+		message, reason := resetRefusalOf(rig.reset(resetID, 1))
+
+		assert.Equal(t, "Nothing to unlearn.", message)
+		assert.Equal(t, "nothing_held", reason)
+		assert.Len(t, purse.callsOf("debit"), 1, "no second wallet call")
+		assert.Empty(t, purse.callsOf("credit"))
+		assert.Len(t, rig.characters.resetCalls(), 1, "no second reset call")
+		assert.Equal(t, int64(99), purse.gold, "charged once")
+	})
+}
+
+// Acceptance (P6, U14): ranks held under ids the tree no longer knows count
+// no point but are not nothing: the reset runs at price 0 with no wallet
+// call.
+func TestResetPassiveTree_Priced_UnknownIDsAloneResetFree(t *testing.T) {
+	rig := newSpendRig(t, "warrior", 4, passivetree.Ranks{"warrior.t1a": 2})
+	purse := rig.priced(t, 100)
+
+	require.NoError(t, rig.reset(uuid.New(), 0))
+
+	assert.Empty(t, purse.callsOf("debit"))
+	assert.Empty(t, purse.callsOf("credit"))
+	assert.Len(t, rig.characters.resetCalls(), 1)
+	assert.Empty(t, rig.recordRanks(t))
+}
+
+// Acceptance (P12, owner-accepted 2026-12-02): the debit's outcome unknown at
+// N, a spend lands, the same id re-sent at the shown N: priced afresh, the
+// price has changed, nothing is called. The first debit stays out, logged.
+func TestResetPassiveTree_Priced_AReSendAfterASpendIsRefusedThePriceChanged(t *testing.T) {
+	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+	purse := rig.priced(t, 100)
+	purse.set(func(p *fakePurse) { p.debitLost = fmt.Errorf("debit: %w", types.ErrWalletTransient) })
+	resetID := uuid.New()
+	_, first := resetRefusalOf(rig.reset(resetID, 1))
+	require.Equal(t, "purse_unanswered", first)
+	require.NoError(t, rig.spend("warrior.r2", 1))
+
+	message, reason := resetRefusalOf(rig.reset(resetID, 1))
+
+	assert.Equal(t, "The price has changed.", message)
+	assert.Equal(t, "price_changed", reason)
+	assert.Len(t, purse.callsOf("debit"), 1, "no wallet call")
+	assert.Empty(t, purse.callsOf("credit"))
+	assert.Empty(t, rig.characters.resetCalls(), "no reset call")
+	assert.Equal(t, int64(99), purse.gold, "the first debit stays out")
+	assert.Equal(t, warriorRanks(map[string]int{"r1": 1, "r2": 1}), rig.recordRanks(t))
 }
 
 // Acceptance: price 0 makes no wallet call, a purse or not (U14).
 func TestResetPassiveTree_PriceZero_MakesNoWalletCall(t *testing.T) {
 	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
 	purse := rig.priced(t, 100)
-	rig.server.resetPrice.set(func(int32) int64 { return 0 })
+	rig.free()
 
 	require.NoError(t, rig.reset(uuid.New(), 0))
 
@@ -268,7 +398,7 @@ func TestResetPassiveTree_Priced_TheDebitsAnswers(t *testing.T) {
 				rig.server.purse = nil
 			}
 
-			rig.sendReset(uuid.New(), 20)
+			rig.sendReset(uuid.New(), 1)
 
 			message, reason := rig.awaitResetRefusal(t)
 			assert.Equal(t, tc.message, message)
@@ -285,7 +415,7 @@ func TestResetPassiveTree_Priced_TheDebitsAnswers(t *testing.T) {
 		resetID := uuid.New()
 		purse.set(func(p *fakePurse) { p.debited[rig.resetKey(resetID)] = true })
 
-		require.NoError(t, rig.reset(resetID, 20))
+		require.NoError(t, rig.reset(resetID, 1))
 
 		assert.Len(t, rig.characters.resetCalls(), 1, "the reset goes ahead")
 		assert.Equal(t, int64(100), purse.gold, "nothing taken twice")
@@ -304,14 +434,14 @@ func TestResetPassiveTree_Priced_AResetNotFoundIsRefunded(t *testing.T) {
 	rig.characters.set(func(f *fakeCharacters) { f.resetErr = fmt.Errorf("reset: %w", types.ErrResetRefused) })
 	resetID := uuid.New()
 
-	rig.sendReset(resetID, 20)
+	rig.sendReset(resetID, 1)
 
 	message, reason := rig.awaitResetRefusal(t)
 	assert.Equal(t, "Could not reset. Your gold is returned.", message)
 	assert.Equal(t, "refunded", reason)
 	credits := purse.callsOf("credit")
 	require.Len(t, credits, 1)
-	assert.Equal(t, int64(20), credits[0].amount)
+	assert.Equal(t, int64(1), credits[0].amount)
 	assert.Equal(t, rig.resetKey(resetID), credits[0].key, "the debit's key")
 	assert.Equal(t, []string{"Bearer " + string(memberToken)}, credits[0].auth)
 	assert.Equal(t, int64(100), purse.gold, "given back")
@@ -323,66 +453,152 @@ func TestResetPassiveTree_Priced_AResetNotFoundIsRefunded(t *testing.T) {
 		purse.set(func(p *fakePurse) { p.creditErr = fmt.Errorf("credit: %w", types.ErrWalletTransient) })
 		rig.characters.set(func(f *fakeCharacters) { f.resetErr = fmt.Errorf("reset: %w", types.ErrResetRefused) })
 
-		rig.sendReset(uuid.New(), 20)
+		rig.sendReset(uuid.New(), 1)
 
 		message, reason := rig.awaitResetRefusal(t)
 		assert.Equal(t, "Could not reset. Try again.", message)
 		assert.Equal(t, "failed", reason)
 		assert.Len(t, purse.callsOf("credit"), 1, "never retried")
-		assert.Equal(t, int64(80), purse.gold)
+		assert.Equal(t, int64(99), purse.gold)
 	})
 }
 
-// Acceptance: reset cleared = false after a debit: credited, the record
-// emptied, refused "Nothing to unlearn."; the credit failing, "Could not
-// reset. Try again.", the record emptied all the same (U15, U16).
-func TestResetPassiveTree_Priced_AStaleRecordIsRefunded(t *testing.T) {
-	for _, creditFails := range []bool{false, true} {
-		t.Run(fmt.Sprintf("credit fails %v", creditFails), func(t *testing.T) {
-			rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+// Acceptance (§Change: Reset price by points spent P10): reset cleared =
+// false after a debit: the credit first. Landed, the record and the HUB body
+// empty, refused "Nothing to unlearn.". Failed, they are left as they were,
+// the Warn "charged but not reset" line, refused "Could not reset. Try
+// again." (U15, U16).
+func TestResetPassiveTree_Priced_AStaleRecordEmptiesOnlyOnceRefunded(t *testing.T) {
+	stale := func(t *testing.T) (*spendRig, *fakePurse) {
+		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+		purse := rig.priced(t, 100)
+		rig.characters.set(func(f *fakeCharacters) {
+			f.resetScripted = &types.PassiveReset{Applied: true, Cleared: false, Ranks: passivetree.Ranks{}}
+		})
+		return rig, purse
+	}
+
+	t.Run("the credit lands", func(t *testing.T) {
+		rig, purse := stale(t)
+
+		message, reason := resetRefusalOf(rig.reset(uuid.New(), 1))
+
+		assert.Equal(t, "Nothing to unlearn.", message)
+		assert.Equal(t, "nothing_held", reason)
+		credits := purse.callsOf("credit")
+		require.Len(t, credits, 1)
+		assert.Equal(t, int64(1), credits[0].amount)
+		assert.Equal(t, int64(100), purse.gold)
+		assert.Empty(t, rig.recordRanks(t), "the record empties")
+		assert.Empty(t, systems.PassiveRanks(hubBodyOf(t, rig.hub, rig.player.ID)))
+	})
+
+	t.Run("the credit fails", func(t *testing.T) {
+		held := warriorRanks(map[string]int{"r1": 1})
+		rig, purse := stale(t)
+		purse.set(func(p *fakePurse) { p.creditErr = fmt.Errorf("credit: %w", types.ErrNoWallet) })
+		sink := captureLogs(t)
+		resetID := uuid.New()
+
+		message, reason := resetRefusalOf(rig.reset(resetID, 1))
+
+		assert.Equal(t, "Could not reset. Try again.", message)
+		assert.Equal(t, "failed", reason)
+		assert.Len(t, purse.callsOf("credit"), 1, "never retried")
+		assert.Equal(t, int64(99), purse.gold)
+		assert.Equal(t, held, rig.recordRanks(t), "the record as it was")
+		assert.Equal(t, held, systems.PassiveRanks(hubBodyOf(t, rig.hub, rig.player.ID)), "the body as it was")
+		warns := warnLinesWith(sink, "reset_id="+resetID.String())
+		require.Len(t, warns, 1)
+		assert.Contains(t, warns[0], `msg="Reset charged but not reset"`)
+		assert.Contains(t, warns[0], "price=1")
+	})
+}
+
+// Acceptance (P8): a send is priced once, before the debit, and the credit is
+// that figure: a reset refused for certain after a debit of N is credited N,
+// whatever the price function answers by then.
+func TestResetPassiveTree_Priced_TheRefundIsTheAmountDebited(t *testing.T) {
+	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+	purse := rig.priced(t, 100)
+	// the price moves under the send, between its debit and its credit
+	rig.server.characters = &repricingNotFound{fakeCharacters: rig.characters, server: rig.server}
+
+	message, reason := resetRefusalOf(rig.reset(uuid.New(), 1))
+
+	assert.Equal(t, "Could not reset. Your gold is returned.", message)
+	assert.Equal(t, "refunded", reason)
+	debits, credits := purse.callsOf("debit"), purse.callsOf("credit")
+	require.Len(t, debits, 1)
+	require.Len(t, credits, 1)
+	assert.Equal(t, int64(1), debits[0].amount)
+	assert.Equal(t, debits[0].amount, credits[0].amount, "never priced again")
+	assert.Equal(t, int64(100), purse.gold)
+}
+
+// repricingNotFound answers every reset NotFound, the server's price function
+// changed first.
+type repricingNotFound struct {
+	*fakeCharacters
+	server *Server
+}
+
+func (r *repricingNotFound) ResetPassiveRanks(_ context.Context, _, characterID, _ uuid.UUID) (types.PassiveReset, error) {
+	r.server.resetPrice.set(func(passivetree.Ranks) int64 { return 999 })
+	return types.PassiveReset{}, fmt.Errorf("reset %s: %w", characterID, types.ErrResetRefused)
+}
+
+// Acceptance: reset outcome unknown after a debit, the re-read still
+// answering ranks or not answering: no credit (a refund of a reset that
+// landed would be a free one), refused "Could not reset. Try again."
+// (failed). Edge "character-service down or slow" (U15, P11).
+func TestResetPassiveTree_Priced_AResetOfUnknownOutcomeIsNotRefunded(t *testing.T) {
+	for _, reRead := range []string{"answering ranks", "not answering"} {
+		t.Run("the re-read "+reRead, func(t *testing.T) {
+			held := warriorRanks(map[string]int{"r1": 1})
+			rig := newSpendRig(t, "warrior", 4, held)
 			purse := rig.priced(t, 100)
-			if creditFails {
-				purse.set(func(p *fakePurse) { p.creditErr = fmt.Errorf("credit: %w", types.ErrNoWallet) })
-			}
 			rig.characters.set(func(f *fakeCharacters) {
-				f.resetScripted = &types.PassiveReset{Applied: true, Cleared: false, Ranks: passivetree.Ranks{}}
+				f.resetErr = errors.New("rpc error: code = Unavailable")
+				f.down = reRead == "not answering"
 			})
 
-			err := rig.reset(uuid.New(), 20)
+			err := rig.reset(uuid.New(), 1)
 
 			message, reason := resetRefusalOf(err)
-			if creditFails {
-				assert.Equal(t, "Could not reset. Try again.", message)
-				assert.Equal(t, "failed", reason)
-			} else {
-				assert.Equal(t, "Nothing to unlearn.", message)
-				assert.Equal(t, "nothing_held", reason)
-				assert.Equal(t, int64(100), purse.gold)
-			}
-			assert.Len(t, purse.callsOf("credit"), 1)
-			assert.Empty(t, rig.recordRanks(t), "the record empties")
-			assert.Empty(t, systems.PassiveRanks(hubBodyOf(t, rig.hub, rig.player.ID)))
+			assert.Equal(t, "Could not reset. Try again.", message)
+			assert.Equal(t, "failed", reason)
+			assert.Empty(t, purse.callsOf("credit"))
+			assert.Equal(t, int64(99), purse.gold)
+			assert.Equal(t, held, rig.recordRanks(t))
 		})
 	}
 }
 
-// Acceptance: reset outcome unknown after a debit: no credit (a refund of a
-// reset that landed would be a free one), refused "Could not reset. Try
-// again." (failed). Edge "character-service down or slow" (U15).
-func TestResetPassiveTree_Priced_AResetOfUnknownOutcomeIsNotRefunded(t *testing.T) {
-	held := warriorRanks(map[string]int{"r1": 1})
-	rig := newSpendRig(t, "warrior", 4, held)
+// Acceptance (P11): reset outcome unknown after a debit, the re-read
+// answering no rank: the reset landed. The send succeeds, the record and the
+// HUB body are empty, nothing is credited, "Reset applied" carries
+// resynced: true and the Warn "outcome unknown" line is written.
+func TestResetPassiveTree_Priced_AnUnansweredResetFoundLandedIsASuccess(t *testing.T) {
+	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
 	purse := rig.priced(t, 100)
-	rig.characters.set(func(f *fakeCharacters) { f.resetErr = errors.New("rpc error: code = Unavailable") })
+	rig.characters.set(func(f *fakeCharacters) { f.resetLost = errors.New("rpc error: code = Unavailable") })
+	sink := captureLogs(t)
+	resetID := uuid.New()
 
-	err := rig.reset(uuid.New(), 20)
+	require.NoError(t, rig.reset(resetID, 1), "answered as a reset that landed")
 
-	message, reason := resetRefusalOf(err)
-	assert.Equal(t, "Could not reset. Try again.", message)
-	assert.Equal(t, "failed", reason)
-	assert.Empty(t, purse.callsOf("credit"))
-	assert.Equal(t, int64(80), purse.gold)
-	assert.Equal(t, held, rig.recordRanks(t))
+	assert.Empty(t, purse.callsOf("credit"), "nothing credited")
+	assert.Equal(t, int64(99), purse.gold)
+	assert.Empty(t, rig.recordRanks(t))
+	assert.Empty(t, systems.PassiveRanks(hubBodyOf(t, rig.hub, rig.player.ID)))
+	lines := resetLines(sink, resetID)
+	assert.Equal(t, []string{"level=INFO charged", "level=WARN outcome_unknown", "level=INFO resynced", "level=INFO applied"},
+		stagesOf(t, lines))
+	require.NotEmpty(t, lines)
+	assert.Contains(t, lines[len(lines)-1], `msg="Reset applied"`)
+	assert.Contains(t, lines[len(lines)-1], "resynced=true")
+	assert.Contains(t, strings.Join(lines, "\n"), `msg="Reset outcome unknown"`)
 }
 
 // Acceptance: reset applied = false after a debit, recorded as having cleared
@@ -396,7 +612,7 @@ func TestResetPassiveTree_Priced_AResetAlreadyLandedIsASuccess(t *testing.T) {
 		f.resetScripted = &types.PassiveReset{Applied: false, Cleared: true, Ranks: answered}
 	})
 
-	require.NoError(t, rig.reset(uuid.New(), 20))
+	require.NoError(t, rig.reset(uuid.New(), 2))
 
 	assert.Empty(t, purse.callsOf("credit"))
 	assert.Equal(t, answered, rig.recordRanks(t))
@@ -414,7 +630,7 @@ func TestResetPassiveTree_Priced_TheRefundOutlivesTheResetsBudget(t *testing.T) 
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	err := rig.server.ResetPassiveTree(ctx, rig.conn, uuid.New(), 20)
+	err := rig.server.ResetPassiveTree(ctx, rig.conn, uuid.New(), 1)
 
 	_, reason := resetRefusalOf(err)
 	assert.Equal(t, "refunded", reason)
@@ -438,14 +654,22 @@ func (b *budgetSpentNotFound) ResetPassiveRanks(ctx context.Context, _, characte
 // Acceptance: the same reset id sent twice, the first answer lost after each
 // step in turn (debit, reset, credit), ends charged at most once, reset at
 // most once, refunded at most once, the fakes holding their own dedup (U16,
-// U17). The second send is the player's re-send from the same card.
+// U17). The second send is the player's re-send from the same card, priced
+// afresh, with nothing remembered of the first (P9): an empty reason is a
+// send that succeeded.
 func TestResetPassiveTree_Priced_AReSentIDConverges(t *testing.T) {
 	lost := fmt.Errorf("rpc error: code = Unavailable: %w", types.ErrWalletTransient)
 	cases := []struct {
-		name                       string
-		lose                       func(rig *spendRig, purse *fakePurse)
+		name string
+		lose func(rig *spendRig, purse *fakePurse)
+		// what is put right before the re-send
+		mend                       func(rig *spendRig, purse *fakePurse)
 		charged, applied, refunded int
 		firstReason, secondReason  string
+		// the re-send calls nothing: the reset is known landed by the record
+		secondCallsNothing bool
+		// the re-send makes no credit call
+		secondCreditsNothing bool
 	}{
 		{
 			name:    "the debit's answer lost",
@@ -454,10 +678,31 @@ func TestResetPassiveTree_Priced_AReSentIDConverges(t *testing.T) {
 			firstReason: "purse_unanswered",
 		},
 		{
-			name: "the reset's answer lost",
+			name: "the reset's answer lost, found landed by the re-read",
 			lose: func(rig *spendRig, _ *fakePurse) {
 				rig.characters.set(func(f *fakeCharacters) { f.resetLost = errors.New("rpc error: code = DeadlineExceeded") })
 			},
+			charged: 1, applied: 1, refunded: 0,
+			secondReason: "nothing_held", secondCallsNothing: true,
+		},
+		{
+			name: "the reset's answer lost, the re-read not answering",
+			lose: func(rig *spendRig, _ *fakePurse) {
+				rig.characters.set(func(f *fakeCharacters) {
+					f.resetLost = errors.New("rpc error: code = DeadlineExceeded")
+					f.down = true
+				})
+			},
+			mend:    func(rig *spendRig, _ *fakePurse) { rig.characters.set(func(f *fakeCharacters) { f.down = false }) },
+			charged: 1, applied: 1, refunded: 0,
+			firstReason: "failed",
+		},
+		{
+			name: "the reset unanswered and not landed, the re-read answering ranks",
+			lose: func(rig *spendRig, _ *fakePurse) {
+				rig.characters.set(func(f *fakeCharacters) { f.resetErr = errors.New("rpc error: code = Unavailable") })
+			},
+			mend:    func(rig *spendRig, _ *fakePurse) { rig.characters.set(func(f *fakeCharacters) { f.resetErr = nil }) },
 			charged: 1, applied: 1, refunded: 0,
 			firstReason: "failed",
 		},
@@ -467,9 +712,19 @@ func TestResetPassiveTree_Priced_AReSentIDConverges(t *testing.T) {
 				rig.characters.set(func(f *fakeCharacters) { f.resetErr = fmt.Errorf("reset: %w", types.ErrResetRefused) })
 				p.set(func(p *fakePurse) { p.creditLost = lost })
 			},
+			// the credit landed unheard; the re-send's debit takes nothing, so
+			// its refused reset is not credited again (S1, review): refunded
+			// once, and never told so
 			charged: 1, applied: 0, refunded: 1,
-			firstReason: "failed", secondReason: "refunded",
+			firstReason: "failed", secondReason: "failed", secondCreditsNothing: true,
 		},
+	}
+	reasonOf := func(err error) string {
+		if err == nil {
+			return ""
+		}
+		_, reason := resetRefusalOf(err)
+		return reason
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -478,20 +733,24 @@ func TestResetPassiveTree_Priced_AReSentIDConverges(t *testing.T) {
 			tc.lose(rig, purse)
 			resetID := uuid.New()
 
-			_, first := resetRefusalOf(rig.reset(resetID, 20))
-			assert.Equal(t, tc.firstReason, first)
-			err := rig.reset(resetID, 20)
-			if tc.secondReason == "" {
-				require.NoError(t, err, "the re-send completes it")
-			} else {
-				_, second := resetRefusalOf(err)
-				assert.Equal(t, tc.secondReason, second)
+			assert.Equal(t, tc.firstReason, reasonOf(rig.reset(resetID, 2)), "the first send")
+			if tc.mend != nil {
+				tc.mend(rig, purse)
 			}
+			walletCalls, resetCalls := len(purse.callsOf("debit"))+len(purse.callsOf("credit")), len(rig.characters.resetCalls())
+			assert.Equal(t, tc.secondReason, reasonOf(rig.reset(resetID, 2)), "the re-send")
 
+			if tc.secondCreditsNothing {
+				assert.Len(t, purse.callsOf("credit"), 1, "the first send's credit alone")
+			}
+			if tc.secondCallsNothing {
+				assert.Equal(t, walletCalls, len(purse.callsOf("debit"))+len(purse.callsOf("credit")), "no wallet call")
+				assert.Len(t, rig.characters.resetCalls(), resetCalls, "no reset call")
+			}
 			assert.Equal(t, tc.charged, purse.charged(), "charged")
 			assert.Equal(t, tc.applied, rig.characters.appliedResets(), "reset")
 			assert.Equal(t, tc.refunded, purse.refunded(), "refunded")
-			assert.Equal(t, int64(100-20*tc.charged+20*tc.refunded), purse.gold)
+			assert.Equal(t, int64(100-2*tc.charged+2*tc.refunded), purse.gold)
 			assert.Equal(t, rig.characters.heldRanks(rig.player.ID, rig.character.ID), rig.recordRanks(t),
 				"the record ends equal to character-service")
 		})
@@ -510,8 +769,8 @@ func resetLines(sink *lockedLog, resetID uuid.UUID) []string {
 }
 
 // resetLineFields are U20's fields first on every line, in the merchant's
-// order.
-var resetLineFields = regexp.MustCompile(`msg="[^"]+" session_id=\S+ member_id=\S+ reset_id=\S+ character_id=\S+ level=\d+ price=\d+ stage=(\w+)`)
+// order, then points, the points the price was worked out from (P13).
+var resetLineFields = regexp.MustCompile(`msg="[^"]+" session_id=\S+ member_id=\S+ reset_id=\S+ character_id=\S+ level=\d+ price=\d+ stage=(\w+) points=\d+`)
 
 // stagesOf is each line's level and stage, after checking its fields lead.
 func stagesOf(t *testing.T, lines []string) []string {
@@ -586,16 +845,17 @@ func TestResetPassiveTree_Priced_EveryStageIsLoggedByItsResetID(t *testing.T) {
 			resetID, other := uuid.New(), uuid.New()
 
 			for range flow.sends {
-				_ = rig.reset(resetID, 20)
+				_ = rig.reset(resetID, 1)
 			}
-			_ = rig.reset(other, 20)
+			_ = rig.reset(other, 1)
 
 			lines := resetLines(sink, resetID)
 			assert.Equal(t, flow.stages, stagesOf(t, lines))
 			for _, line := range lines {
 				assert.Contains(t, line, "member_id="+rig.player.ID.String())
 				assert.Contains(t, line, "character_id="+rig.character.ID.String())
-				assert.Contains(t, line, "level=4 price=20")
+				assert.Contains(t, line, "level=4 price=1 stage=")
+				assert.Contains(t, line, " points=1")
 			}
 			assert.NotContains(t, sink.String(), string(memberToken), "never the bearer token")
 		})
@@ -609,7 +869,7 @@ func TestResetPassiveTree_Priced_EveryStageIsLoggedByItsResetID(t *testing.T) {
 		sink := captureLogs(t)
 		resetID := uuid.New()
 
-		_ = rig.reset(resetID, 20)
+		_ = rig.reset(resetID, 1)
 
 		warns := warnLinesWith(sink, "reset_id="+resetID.String())
 		require.Len(t, warns, 1)
@@ -622,7 +882,7 @@ func TestResetPassiveTree_Priced_EveryStageIsLoggedByItsResetID(t *testing.T) {
 // Acceptance (U20): a reset at price 0 writes only applied or refused, at
 // Debug, and no money stage.
 func TestResetPassiveTree_PriceZero_LogsAtDebugOnly(t *testing.T) {
-	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1})).free()
 	sink := captureLogs(t)
 	applied, refused := uuid.New(), uuid.New()
 
@@ -641,7 +901,7 @@ func TestResetPassiveTree_Priced_ASlowWalletRunsOffTheLoop(t *testing.T) {
 	purse := rig.priced(t, 100)
 	purse.set(func(p *fakePurse) { p.debitHang = true })
 
-	rig.sendReset(uuid.New(), 20)
+	rig.sendReset(uuid.New(), 1)
 	require.Eventually(t, func() bool { return len(purse.callsOf("debit")) == 1 }, forfeitSettle, 5*time.Millisecond)
 
 	other := &websocket.Conn{}
@@ -674,67 +934,98 @@ func (r *spendRig) stale() {
 	})
 }
 
-// S1 (amended 2026-12-02, review): a refund that failed is retried by the
-// same id re-sent, however the record moved since. At a price above 0 no
-// "Nothing to unlearn." is decided before calling out: the debit (found
-// taken), the reset (found recorded, cleared false as recorded) and the
-// credit under the same key run again, so every re-send converges (U16).
+// P10 (§Change: Reset price by points spent; it replaces S1's rule, amended
+// 2026-12-02): a stale record's refund that failed is retried by the same id
+// re-sent, with nothing remembered between the sends. The record keeps its
+// ranks until the credit lands, so the re-send is priced the same: the debit
+// (found taken), the reset (found recorded, cleared false as recorded) and
+// the credit under the same key run again, and only then the record empties.
 func TestResetPassiveTree_Priced_AFailedRefundIsRetriedByTheSameID(t *testing.T) {
 	t.Run("the credit fails, then lands on the re-send", func(t *testing.T) {
-		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+		held := warriorRanks(map[string]int{"r1": 1})
+		rig := newSpendRig(t, "warrior", 4, held)
 		purse := rig.priced(t, 100)
 		rig.stale()
 		purse.set(func(p *fakePurse) { p.creditErr = fmt.Errorf("credit: %w", types.ErrWalletTransient) })
 		resetID := uuid.New()
 
-		_, first := resetRefusalOf(rig.reset(resetID, 20))
+		_, first := resetRefusalOf(rig.reset(resetID, 1))
 		require.Equal(t, "failed", first)
-		require.Empty(t, rig.recordRanks(t), "the record empties all the same")
+		require.Equal(t, held, rig.recordRanks(t), "the record keeps its ranks until the refund lands")
+		require.Equal(t, held, systems.PassiveRanks(hubBodyOf(t, rig.hub, rig.player.ID)))
+		require.Equal(t, int64(99), purse.gold)
 		purse.set(func(p *fakePurse) { p.creditErr = nil })
 
-		message, second := resetRefusalOf(rig.reset(resetID, 20))
+		message, second := resetRefusalOf(rig.reset(resetID, 1))
 
 		assert.Equal(t, "Nothing to unlearn.", message)
 		assert.Equal(t, "nothing_held", second)
-		assert.Len(t, purse.callsOf("credit"), 2, "the credit tried again")
+		debits, credits := purse.callsOf("debit"), purse.callsOf("credit")
+		require.Len(t, debits, 2, "the debit found taken")
+		require.Len(t, credits, 2, "the credit tried again")
+		assert.Equal(t, int64(1), credits[1].amount, "the amount debited")
+		assert.Equal(t, rig.resetKey(resetID), credits[1].key)
 		assert.Equal(t, 1, purse.charged(), "charged once")
 		assert.Equal(t, 1, purse.refunded(), "refunded once")
 		assert.Equal(t, int64(100), purse.gold)
+		assert.Equal(t, 1, rig.characters.appliedResets(), "the reset found recorded")
+		assert.Empty(t, rig.recordRanks(t), "the record empties once refunded")
+		assert.Empty(t, systems.PassiveRanks(hubBodyOf(t, rig.hub, rig.player.ID)))
 	})
 
-	t.Run("the record gained ranks before the re-send", func(t *testing.T) {
-		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
-		purse := rig.priced(t, 100)
-		rig.stale()
-		purse.set(func(p *fakePurse) { p.creditErr = fmt.Errorf("credit: %w", types.ErrWalletTransient) })
-		resetID := uuid.New()
-		_ = rig.reset(resetID, 20)
-		purse.set(func(p *fakePurse) { p.creditErr = nil })
-		// a spend in another tab
-		require.NoError(t, rig.spend("warrior.r1", 1))
-
-		_, reason := resetRefusalOf(rig.reset(resetID, 20))
-
-		assert.Equal(t, "nothing_held", reason)
-		assert.Equal(t, 1, purse.refunded(), "still refunded: the reset recorded cleared nothing")
-		assert.Equal(t, int64(100), purse.gold)
-		assert.Equal(t, warriorRanks(map[string]int{"r1": 1}), rig.recordRanks(t), "the spend kept")
-		assert.Equal(t, 1, rig.characters.appliedResets(), "reset once")
-	})
-
+	// Edge "A modded client replays an old reset id whose reset landed": the
+	// honest card's price is stale and refused; at the new price the debit is
+	// found taken and character-service answers the known id, wiping nothing.
 	t.Run("a known id that cleared ranks is never refunded", func(t *testing.T) {
 		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1, "r2": 1}))
 		purse := rig.priced(t, 100)
 		resetID := uuid.New()
-		require.NoError(t, rig.reset(resetID, 20))
+		require.NoError(t, rig.reset(resetID, 2))
 		require.NoError(t, rig.spend("warrior.r1", 1))
 
-		require.NoError(t, rig.reset(resetID, 20), "a re-send of a reset that landed is a success")
+		_, stale := resetRefusalOf(rig.reset(resetID, 2))
+		assert.Equal(t, "price_changed", stale, "the card's old price")
+		require.NoError(t, rig.reset(resetID, 1), "a re-send of a reset that landed is a success")
 
 		assert.Empty(t, purse.callsOf("credit"))
-		assert.Equal(t, int64(80), purse.gold)
+		assert.Equal(t, int64(98), purse.gold, "no gold moves")
+		assert.Equal(t, 1, rig.characters.appliedResets(), "no rank wiped")
 		assert.Equal(t, warriorRanks(map[string]int{"r1": 1}), rig.recordRanks(t))
 	})
+}
+
+// S1 (amended 2026-12-02, review of §Change: Reset price by points spent): a
+// reset refused for certain is refunded only when this send's own debit took
+// the gold. An old id whose reset landed and was paid for, re-sent with ranks
+// held now while character-service refuses the reset (the character deleted
+// under a body still seated), finds its debit already taken: nothing is
+// credited, it is refused "Could not reset. Try again." (failed), and one
+// Warn line says so for support.
+func TestResetPassiveTree_Priced_ARefusedReSendThatDebitedNothingIsNotRefunded(t *testing.T) {
+	rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1, "r2": 1}))
+	purse := rig.priced(t, 100)
+	resetID := uuid.New()
+	require.NoError(t, rig.reset(resetID, 2), "the reset lands, paid for")
+	require.NoError(t, rig.spend("warrior.r1", 1))
+	held := warriorRanks(map[string]int{"r1": 1})
+	rig.characters.set(func(f *fakeCharacters) { f.resetErr = fmt.Errorf("reset: %w", types.ErrResetRefused) })
+	sink := captureLogs(t)
+
+	message, reason := resetRefusalOf(rig.reset(resetID, 1))
+
+	assert.Equal(t, "Could not reset. Try again.", message)
+	assert.Equal(t, "failed", reason)
+	assert.Empty(t, purse.callsOf("credit"), "no credit with no debit of this send behind it")
+	assert.Equal(t, int64(98), purse.gold, "no gold moves")
+	assert.Equal(t, held, rig.recordRanks(t))
+	lines := resetLines(sink, resetID)
+	assert.Equal(t, []string{"level=INFO resent", "level=WARN refused_not_refunded", "level=INFO refused"}, stagesOf(t, lines))
+	warns := warnLinesWith(sink, "reset_id="+resetID.String())
+	require.Len(t, warns, 1)
+	assert.Contains(t, warns[0], `msg="Reset refused on a re-sent id, not refunded"`)
+	assert.Contains(t, warns[0], "price=1 stage=refused_not_refunded points=1")
+	assert.Contains(t, warns[0], "why=")
+	assert.Contains(t, warns[0], "reset_error=")
 }
 
 // N3 (amended 2026-12-02, review): a line's level and its price are the
@@ -742,7 +1033,7 @@ func TestResetPassiveTree_Priced_AFailedRefundIsRetriedByTheSameID(t *testing.T)
 // a price of 0 logs at Debug, a claimed 0 under a price above 0 at Info.
 func TestResetPassiveTree_TheServersPriceDecidesTheLog(t *testing.T) {
 	t.Run("claimed above a price of 0", func(t *testing.T) {
-		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1}))
+		rig := newSpendRig(t, "warrior", 4, warriorRanks(map[string]int{"r1": 1})).free()
 		sink := captureLogs(t)
 		resetID := uuid.New()
 
@@ -765,6 +1056,6 @@ func TestResetPassiveTree_TheServersPriceDecidesTheLog(t *testing.T) {
 		lines := resetLines(sink, resetID)
 		assert.Equal(t, []string{"level=INFO refused"}, stagesOf(t, lines))
 		require.Len(t, lines, 1)
-		assert.Contains(t, lines[0], "level=4 price=20 ")
+		assert.Contains(t, lines[0], "level=4 price=1 ")
 	})
 }
