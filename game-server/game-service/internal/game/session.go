@@ -881,6 +881,9 @@ func (s *Session) manageGameLoop() {
 	ticker := time.NewTicker((1 * time.Second) / time.Duration(constants.GameFrameRate))
 	defer ticker.Stop()
 
+	// looked up once here, so each tick's observe is a few atomic adds
+	tickObserver := metrics.TickObserver(string(s.worldType))
+
 	for {
 		select {
 		// --- core game loop --
@@ -912,8 +915,10 @@ func (s *Session) manageGameLoop() {
 			}
 
 			// NOTE: record metrics for tick duration (skip if not initialized)
+			tickSeconds := time.Since(tickStart).Seconds()
+			tickObserver.Observe(tickSeconds)
 			if metrics.TickDuration != nil {
-				metrics.TickDuration.Record(context.Background(), time.Since(tickStart).Seconds())
+				metrics.TickDuration.Record(context.Background(), tickSeconds)
 			}
 			if metrics.EntityCount != nil {
 				metrics.EntityCount.Record(context.Background(), int64(len(entities)))

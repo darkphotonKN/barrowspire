@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,4 +54,15 @@ func TestWSType(t *testing.T) {
 	for _, tc := range cases {
 		assert.Equal(t, tc.want, wsType(tc.action), "action %q", tc.action)
 	}
+}
+
+func TestTickObserverRecordsByWorld(t *testing.T) {
+	TickObserver("hub").Observe(0.004)
+	TickObserver("hub").Observe(0.040)
+
+	h, ok := TickSeconds.WithLabelValues("hub").(prometheus.Histogram)
+	require.True(t, ok)
+	m := &dto.Metric{}
+	require.NoError(t, h.Write(m))
+	assert.GreaterOrEqual(t, m.GetHistogram().GetSampleCount(), uint64(2))
 }
