@@ -33,13 +33,7 @@ type ClientPackage struct {
 	// the sender's gear was read off its loop. Only the hub sets it; a client's
 	// message is decoded into Message alone, so a client can never set it.
 	LoadoutChecked bool
-
-	// PlayerID is who sent the message: the player the message hub holds for
-	// Conn, stamped as it routes the message into that player's world. Only the
-	// hub sets it; a client's message is decoded into Message alone, so a client
-	// can never set it, and no payload names its sender. FS-29KSH §Change: The
-	// acting player is the connection's, R37; ADR-0079.
-	PlayerID uuid.UUID
+	PlayerID       uuid.UUID
 }
 
 type ProjectileState struct {
