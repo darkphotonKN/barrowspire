@@ -14,7 +14,9 @@ import { fabrics, retonedFabrics, skinMaterial } from "./fabrics.js";
 import { playerHead } from "./raceHeads.js";
 import { BODY_BASE_SKIN, RACE_APPEARANCE, RACE_IDS, headBaseTones, toneFor, toneRgb } from "/data/raceAppearance.js";
 import { mix, shade } from "../palette.js";
-import { variantTones } from "./variantTones.js";
+import { toneOf, variantTones } from "./variantTones.js";
+import { fallenTones } from "./fallenTones.js";
+import { KNIGHTS } from "./knight.js";
 import { ANIMATIONS, pose } from "./clips.js";
 import { drawGrip, solveDraw } from "./draw.js";
 import {
@@ -63,9 +65,14 @@ import {
   tome,
 } from "./gear.js";
 import { DEMON_ANIMATIONS, bloodDemon, demon } from "./demon.js";
-import { banshee, barrowThrall, blightborn, fadingEyes, ghost, phantom, plagueThrall, shade as shadeWraith, spireWraith, zombie } from "./forlorn.js";
+import { banshee, barrowThrall, blightborn, dustGhost, fadingEyes, fallenSoldier, ghost, phantom, plagueThrall, shade as shadeWraith, spireWraith, sunHusk, zombie } from "./forlorn.js";
+// the Forlorn Fen's dead (FS-T1V3G §C R29, R30)
+import { drownedZombie } from "./forlorn.js";
+import { LURKER_ANIMATIONS, mireLurker } from "./mireLurker.js";
 import { BOAR_ANIMATIONS, boar, eliteBoar } from "./boar.js";
-import { HOUND_ANIMATIONS, hound } from "./hound.js";
+import { HOUND_ANIMATIONS, hound, jackal } from "./hound.js";
+// FS-RSRDG §F R42, R43 (I-RSRDG-15): the tombs' dead
+import { MUMMY_ANIMATIONS, MUMMY_KING_ANIMATIONS, eliteMummy, mummy, mummyKing } from "./mummy.js";
 import * as goblins from "./goblin.js";
 import { ogre, ogreMauler, ogreTyrant } from "./ogre.js";
 import { darkReaper, darkWarrior } from "./darkWarrior.js";
@@ -244,7 +251,7 @@ export function archer(look, { player = null, gender = "female", bareheaded = fa
  * in through the weapon's options (`o.bow`, built as `longbow` is and strung by gear.js
  * `liveString`: the archer kit's, FS-1J1CB §Change: Looks v2 R58, R59), and keeps the draw.
  */
-function bowInHand(rig, M, F, o = {}) {
+export function bowInHand(rig, M, F, o = {}) {
   const bowMount = inHand(rig, "L");
   const bow = (o.bow ?? longbow)(rig, M, F, o);
   bowMount.add(bow.group);
@@ -470,10 +477,11 @@ function skull(rig, boneMat, eye) {
  * `eye`. Shared by the ghoul and the Bone Archer. `legacySkirt` keeps the ghoul's rags on the old
  * weighting it was baked with (clearance.js MIRRORED_LEGACY); a new sheet never asks for it.
  * `variant` names a tiered variant (FS-C8VM7 §H R45) whose bone and rags take its own tones
- * (variantTones.js).
+ * (variantTones.js); `tones` paints them in tones given outright (a re-tint outside the roster's
+ * steps: fallenTones.js).
  */
-function skeleton({ eye, legacySkirt = false, variant = null }) {
-  const F = variant ? retonedFabrics(variantTones(mix, shade, variant)) : fabrics();
+function skeleton({ eye, legacySkirt = false, variant = null, tones = null }) {
+  const F = tones ? retonedFabrics(tones) : variant ? retonedFabrics(variantTones(mix, shade, variant)) : fabrics();
   const rig = createRig(1.9, {
     hunch: 1,
     jaw: true,
@@ -522,10 +530,16 @@ export const ghast = () => ghoulOf({ variant: "ghast" });
 /** The Ravener (R45): the ghoul's look in blood-brown bone and near-black rags. */
 export const ravener = () => ghoulOf({ variant: "ravener" });
 
-function ghoulOf({ legacySkirt = false, variant = null }) {
+/**
+ * The Greywold Barrens' Fallen Ghoul (FS-94CK3 §D R21, D4): the ghoul's look re-tinted, its bone
+ * ash-grey and its rags rust-black (fallenTones.js), its rags on its own thighs.
+ */
+export const fallenGhoul = () => ghoulOf({ tones: fallenTones(toneOf, mix, shade, "fallen_ghoul") });
+
+function ghoulOf({ legacySkirt = false, variant = null, tones = null }) {
   const M = materials();
   const F = fabrics();
-  const rig = skeleton({ eye: () => M.hostileEye, legacySkirt, variant });
+  const rig = skeleton({ eye: () => M.hostileEye, legacySkirt, variant, tones });
   inHand(rig, "R", { rx: 0.2 }).add(cleaver(rig, M, F));
 
   const style = {
@@ -927,6 +941,12 @@ export const CAST = [
   // the Spire's own dead (FS-M8CSE §H R37, R38): the Forest's two re-toned, in the group the run already holds
   { sheet: "creature_barrow_thrall_base", group: "creatures", fn: "barrowThrall", module: "forlorn", build: barrowThrall },
   { sheet: "creature_spire_wraith_base", group: "creatures", fn: "spireWraith", module: "forlorn", build: spireWraith },
+  // --- the Forlorn Fen's dead (FS-T1V3G §C R28-R30): the drowned zombie (the zombie waterlogged,
+  // fodder) and the mire lurker (a bog-body peat-king, brute), in group fen_dead of their own so
+  // no existing atlas reflows
+  { sheet: "creature_drowned_zombie_base", group: "fen_dead", fn: "drownedZombie", module: "forlorn", build: drownedZombie },
+  { sheet: "creature_mire_lurker_base", group: "fen_dead", fn: "mireLurker", module: "mireLurker", build: mireLurker, animations: LURKER_ANIMATIONS },
+  // --- end of the Fen's dead
   // The old families' tiered variants (FS-C8VM7 §H R45, §G R41): each its family's look baked in a
   // deeper shade with the step (variantTones.js), each in an on-demand group of its own named by
   // its variant id, so no existing atlas reflows
@@ -963,4 +983,25 @@ export const CAST = [
   { sheet: "creature_boar_elite", group: "wildlife", fn: "eliteBoar", module: "boar", build: eliteBoar, animations: BOAR_ANIMATIONS },
   // the archer's hound (FS-X2CMM §I R47), on the quadruped rig, in a group of its own (resident: no scene table names it)
   { sheet: "creature_hound_base", group: "hound", fn: "hound", module: "hound", build: hound, animations: HOUND_ANIMATIONS },
+  // ── FS-RSRDG §F R41-R44 (I-RSRDG-14, I-RSRDG-15): the Ashmar Sands' creatures and the tombs' dead ──
+  // the Sands' three, re-toned from bodies we have (ADR-0117), on group `sands`, fetched on demand
+  // (src/render/art/sceneArt.ts SANDS_ART): the husk the zombie, the dust ghost the ghost, the
+  // jackal the archer's wolf re-proportioned
+  { sheet: "creature_sun_husk_base", group: "sands", fn: "sunHusk", module: "forlorn", build: sunHusk },
+  { sheet: "creature_jackal_base", group: "sands", fn: "jackal", module: "hound", build: jackal, animations: HOUND_ANIMATIONS },
+  { sheet: "creature_dust_ghost_base", group: "sands", fn: "dustGhost", module: "forlorn", build: dustGhost },
+  // the mummy and its gilded elite on group `tomb`, the mummy-king alone on `mummy_king`, each with
+  // its `rise` and the king his `call`
+  { sheet: "creature_mummy_base", group: "tomb", fn: "mummy", module: "mummy", build: mummy, animations: MUMMY_ANIMATIONS },
+  { sheet: "creature_mummy_elite", group: "tomb", fn: "eliteMummy", module: "mummy", build: eliteMummy, animations: MUMMY_ANIMATIONS },
+  { sheet: "creature_mummy_king_base", group: "mummy_king", fn: "mummyKing", module: "mummy", build: mummyKing, animations: MUMMY_KING_ANIMATIONS },
+  // ── end FS-RSRDG creatures ──
+  // ── FS-94CK3 (I-94CK3-16): the Greywold Barrens' fallen soldiers, re-tints of the zombie and the
+  // ghoul (fallenTones.js), on `barrens`, the on-demand group of the Barrens' dead (sceneArt.ts
+  // VARNHOLD_ART); the Barrens' props are on `barrens_kit` (catalogue.js barrensSheets)
+  { sheet: "creature_fallen_soldier_base", group: "barrens", fn: "fallenSoldier", module: "forlorn", build: fallenSoldier },
+  { sheet: "creature_fallen_ghoul_base", group: "barrens", fn: "fallenGhoul", build: fallenGhoul },
+  // ── FS-94CK3 (I-94CK3-19): Castle Varnhold's undead knight and its elite on `undead_knight`, Sir
+  // Corvane on `knight_lord` with his `charge` clip (knight.js)
+  ...KNIGHTS,
 ];

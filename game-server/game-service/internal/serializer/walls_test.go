@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A run's walls travel in its floor map, so its per-tick state carries no walls
-// key on any floor; the hub and the fields keep theirs, house id and all.
-// FS-KE075 §F Requirement 34, ADR-0060 Decision 2.
-func TestFormatStateToClientState_WallsOnlyOutsideARun(t *testing.T) {
+// A run's walls travel in its floor map and a field's in its world_entered, so
+// neither's per-tick state carries a walls key; the hub keeps its, house id and
+// all. FS-KE075 §F Requirement 34, ADR-0060 Decision 2; FS-JMQ16 §G R30e.
+func TestFormatStateToClientState_WallsOnlyInTheHub(t *testing.T) {
 	tests := []struct {
 		name    string
 		world   types.WorldType
@@ -24,7 +24,7 @@ func TestFormatStateToClientState_WallsOnlyOutsideARun(t *testing.T) {
 	}{
 		{"a run", types.WorldTypeRun, false},
 		{"the hub", types.WorldTypeHub, true},
-		{"a field", types.WorldTypeField, true},
+		{"a field", types.WorldTypeField, false},
 	}
 
 	for _, tt := range tests {

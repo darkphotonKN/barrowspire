@@ -188,7 +188,7 @@ func TestTwoDelversDescend_MatchIntoOneRun(t *testing.T) {
 	require.Eventually(t, func() bool {
 		server.mu.RLock()
 		defer server.mu.RUnlock()
-		return len(server.sessions) == 4 // the hub, the Meadows, the Forest, plus one run
+		return len(server.sessions) == 1+len(server.fields)+1 // the hub, the fields, plus one run
 	}, 3*time.Second, 20*time.Millisecond, "the two delvers never got a run")
 
 	assert.Empty(t, hub.GetPlayerIDs(), "both left the hub to descend")

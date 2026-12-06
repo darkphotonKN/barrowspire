@@ -58,27 +58,39 @@ func TestRun_Roll_CarriesTheDelver200pxOver20Ticks(t *testing.T) {
 	assert.Greater(t, transformOf(t, delver).Y, 500.0, "the held walk applies again")
 }
 
-// Refused with nothing changed: in the hub or a field, out of play, inside
-// the cooldown, during a dash, a zero heading. A refusal is never answered.
-// FS-7P736 §A R1, R6; AC 6.
+// A field is no town: a roll there carries the delver as in a run, and
+// starts its cooldown. ADR-0118.
+func TestField_Roll_CarriesTheDelver(t *testing.T) {
+	s := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, nil, FieldBounds(GentleMeadows()))
+	playerID, delver := placeDelver(t, s, "warrior", 500, 500)
+
+	rollOnTick(s, playerID, 1, 0)
+	require.True(t, systems.Rolling(delver), "rolling in a field")
+	ticks(s, rollTicks)
+
+	assert.InDelta(t, 700.0, transformOf(t, delver).X, 1e-6, "200 px along the heading")
+	_, waiting := systems.RollCooldown(delver)
+	assert.True(t, waiting, "the cooldown started")
+}
+
+// Refused with nothing changed: in the town, out of play, inside the
+// cooldown, during a dash, a zero heading. A refusal is never answered.
+// FS-7P736 §A R1, R6; AC 6; ADR-0118.
 func TestRoll_Refusals_ChangeNothingAndAnswerNothing(t *testing.T) {
-	worlds := map[string]WorldBounds{"hub": HubBounds(), "field": FieldBounds(GentleMeadows())}
-	for name, bounds := range worlds {
-		t.Run("in the "+name, func(t *testing.T) {
-			s := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, nil, bounds)
-			sender := &recordingSender{}
-			s.sender = sender
-			playerID, delver := placeDelver(t, s, "warrior", 500, 500)
+	t.Run("in the town", func(t *testing.T) {
+		s := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, nil, HubBounds())
+		sender := &recordingSender{}
+		s.sender = sender
+		playerID, delver := placeDelver(t, s, "warrior", 500, 500)
 
-			rollOnTick(s, playerID, 1, 0)
+		rollOnTick(s, playerID, 1, 0)
 
-			assert.False(t, systems.Rolling(delver))
-			_, waiting := systems.RollCooldown(delver)
-			assert.False(t, waiting, "no cooldown")
-			assert.Equal(t, 500.0, transformOf(t, delver).X)
-			assert.Empty(t, sender.to(playerID), "nothing sent back")
-		})
-	}
+		assert.False(t, systems.Rolling(delver))
+		_, waiting := systems.RollCooldown(delver)
+		assert.False(t, waiting, "no cooldown")
+		assert.Equal(t, 500.0, transformOf(t, delver).X)
+		assert.Empty(t, sender.to(playerID), "nothing sent back")
+	})
 
 	refusals := map[string]func(t *testing.T, s *Session, playerID uuid.UUID, delver *ecs.Entity){
 		"out of play": func(t *testing.T, _ *Session, _ uuid.UUID, delver *ecs.Entity) { kill(t, delver) },

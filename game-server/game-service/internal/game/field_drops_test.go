@@ -48,7 +48,7 @@ func landPile(t *testing.T, field *Session, killer uuid.UUID) (*ecs.Entity, uuid
 	for _, p := range dropPiles(field) {
 		before[p.ID] = true
 	}
-	at := field.place.Arrival
+	at := field.place.homeArrival()
 	// the item chance hits, the potion chance misses
 	r := &drawQueue{floats: []float64{0, 0.99}}
 	newFieldDrops(field, r).ConsumeKill(killedAt(components.MonsterArchetypeBoar, killer, 2, false, at.X, at.Y))
@@ -225,6 +225,51 @@ func TestFieldDrops_NoKiller_PileIsOpenToAnyone(t *testing.T) {
 	piles := dropPiles(field)
 	require.Len(t, piles, 1)
 	assert.Equal(t, uuid.Nil, pileOf(t, piles[0]).ReservedFor)
+}
+
+// A field boss's kill rolls the Spire's boss row, read live, at the place's
+// drop factor, ahead of its creature's own row: its 2-3 items in a pile
+// reserved for the killer, none of them Fabled even with the DB's Fabled
+// weight swamping the table. FS-THHST §F R26; AC "a boss kill rolls
+// BossMonsterDrop".
+func TestFieldDrops_ABossRollsTheBossRowAtThePlacesFactor(t *testing.T) {
+	bossRow := BossMonsterDrop
+	t.Cleanup(func() { BossMonsterDrop = bossRow })
+	BossMonsterDrop.ItemChance = 0.8 // retuned, and under 1 so the chance is drawn
+	chance := 0.8 * MeadowsDropFactor
+
+	tests := []struct {
+		name  string
+		roll  float64
+		drops bool
+	}{
+		{"under the retuned boss row × factor", chance - 1e-9, true},
+		{"at the retuned boss row × factor", chance, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			field := fabledField(t)
+			killer := uuid.New()
+			kill := killedAt(components.MonsterArchetypeTroll, killer, 10, false, 100, 100)
+			kill.Boss, kill.Champion = true, true
+
+			newFieldDrops(field, fixedRand{tt.roll}).ConsumeKill(kill)
+
+			piles := dropPiles(field)
+			if !tt.drops {
+				assert.Empty(t, piles)
+				return
+			}
+			require.Len(t, piles, 1)
+			assert.Equal(t, killer, pileOf(t, piles[0]).ReservedFor)
+			gear := gearByID(field, pileItemIDs(t, piles[0]))
+			assert.GreaterOrEqual(t, len(gear), BossMonsterDrop.MinItems, "the boss row's count, not the troll's")
+			assert.LessOrEqual(t, len(gear), BossMonsterDrop.MaxItems)
+			for _, item := range gear {
+				assert.NotEqual(t, rarityFabled, item.RarityCode, item.Name)
+			}
+		})
+	}
 }
 
 // The container rule keeps each chest-rolled item with probability equal to

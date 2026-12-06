@@ -346,9 +346,9 @@ func TestPublishFieldVisit_BanksNothing(t *testing.T) {
 	outbox := &capturingOutbox{}
 	svc := NewService(committingTxDB(t), outbox, noWake{}, testRetry(t), nil)
 
-	require.NoError(t, svc.PublishFieldVisit(context.Background(), FieldVisit{
+	require.NoError(t, svc.PublishFieldVisit(context.Background(), FieldJourney{FieldVisit: FieldVisit{
 		ID: uuid.New(), Field: FieldDevTestRoom, MemberID: uuid.New(), Username: "wren",
-	}))
+	}}))
 
 	assert.True(t, outbox.wrote(commonconstants.ItemsExtracted))
 	assert.False(t, outbox.wrote(commonconstants.CurrencyBanked))

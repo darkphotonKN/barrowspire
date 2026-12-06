@@ -15,15 +15,18 @@ vi.mock("../materials.js", async () => {
 vi.mock("./fabrics.js", async () => {
   const THREE = await import("three");
   const any = new Proxy({}, { get: (t, k) => (t[k] ??= new THREE.MeshBasicMaterial()) });
-  return { fabrics: () => any, folkFabrics: () => any };
+  // Brother Wend is the encounter pilgrim re-dressed (FS-W7RM2 §G R35): its sets too, and his own wool
+  const make = () => new THREE.MeshBasicMaterial();
+  return { fabrics: () => any, folkFabrics: () => any, encounterFabrics: () => any, encounterVariant: () => any, mat: make, wool: () => ({}) };
 });
 // the theme (BARROW) is served to the bake page only; gear.js paints with it on a canvas alone
 vi.mock("../palette.js", () => ({ cssRgb: () => "", mix: () => [0, 0, 0], shade: () => [0, 0, 0] }));
 
-const { FOLK, MERCHANT } = await import("./folk.js");
+const { FOLK, MERCHANT, ROAD_FOLK } = await import("./folk.js");
 const { characterPoses } = await import("./poses.js");
 const { KNOWN_CLIPPING, MIRRORED_LEGACY, clearanceError, clearanceLimit, legClearance, mirroredGarment, seenThroughCloth, throughCloth } = await import("./clearance.js");
 const { fabrics } = await import("./fabrics.js");
+const { materials } = await import("../materials.js");
 const { K1 } = await import("../projection.js");
 const THREE = await import("three");
 
@@ -31,8 +34,23 @@ const THREE = await import("three");
 const worst = (clips) => Object.entries(clips ?? {}).reduce((w, [anim, c]) => (c.px > w.px ? { anim, ...c } : w), { anim: null, px: 0, frame: 0 });
 
 describe("the hub folk's legs stay under their clothes (FS-HF0WW § Change: The folk's legs stay under their clothes)", () => {
-  it("bakes the five folk sheets", () => {
-    expect(FOLK.map((f) => f.sheet)).toEqual(["folk_resident_trousers", "folk_resident_skirt", "folk_spirewarden", "folk_quartermaster", "folk_confessor"]);
+  // and the bespoke residents, each from a page of its own after the committed folk-0: Old Mosswick
+  // the hermit (FS-6J5F3 §E R35), Ishra the lantern-bearer (FS-RSRDG §G R45) and Mother Silt the
+  // bog-witch (FS-T1V3G)
+  it("bakes the eight folk sheets", () => {
+    expect(FOLK.map((f) => f.sheet)).toEqual(["folk_resident_trousers", "folk_resident_skirt", "folk_spirewarden", "folk_quartermaster", "folk_confessor", "folk_hermit", "folk_lantern_bearer", "folk_bog_witch"]);
+  });
+
+  // Old Mosswick's look (FS-6J5F3 §E R35): on the folk group every field with a resident holds, from
+  // a page of its own after the committed folk-0, so that page keeps its bytes (lib/pack.mjs)
+  it("packs the hermit on the folk group from a page of its own, idling and walking", () => {
+    const hermit = FOLK.find((f) => f.sheet === "folk_hermit");
+    expect(hermit).toMatchObject({ group: "folk", appendPage: true, fn: "hermit" });
+    expect(Object.keys(hermit.animations)).toEqual(["idle", "walk"]);
+  });
+
+  it("packs every bespoke resident after folk-0, and only those", () => {
+    expect(FOLK.filter((f) => f.appendPage).map((f) => f.sheet)).toEqual(["folk_hermit", "folk_lantern_bearer", "folk_bog_witch"]);
   });
 
   it.each(FOLK.map((f) => [f.sheet, f]))("%s wears its clothes on the garment weighting the classes use, not the old mirrored one", (sheet, f) => {
@@ -138,6 +156,33 @@ describe("the Confessor (FS-R4MYX §H R37)", () => {
   });
 });
 
+// FS-RSRDG §G R45: Ishra carries a lit hand lantern at her side; its flame is baked, and she casts
+// no light of her own
+describe("Ishra the lantern-bearer (FS-RSRDG §G R45)", () => {
+  it("hangs her lantern's lit glass from her left hand at her side, below the hand and above the knee, through idle and walk", () => {
+    const f = FOLK.find((x) => x.sheet === "folk_lantern_bearer");
+    const { rig, poses } = characterPoses(f);
+    const glass = [];
+    rig.root.traverse((o) => o.isMesh && o.material === materials().glass && glass.push(o));
+    expect(glass).toHaveLength(1);
+    const at = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).divideScalar(rig.H);
+    for (const p of poses) {
+      p.apply();
+      rig.root.updateMatrixWorld(true);
+      const g = at(glass[0]);
+      const hand = at(rig.bones.handL);
+      const knee = at(rig.bones.shinL);
+      const where = `${p.anim} frame ${p.i}`;
+      expect(g.y, where).toBeLessThan(hand.y);
+      expect(g.y, where).toBeGreaterThan(knee.y);
+      // on her left, out beside the robe
+      expect(g.x, where).toBeGreaterThan(0.08);
+    }
+    // a resident casts no light: the bake declares none on a character sheet
+    expect(f.light).toBeUndefined();
+  });
+});
+
 // FS-9JV5K §G R26: the wandering merchant, a townsfolk build on a group of his own, idle only (he
 // never walks), held to the folk's clothes guard, his hands on his pack's straps at his chest
 describe("the wandering merchant (FS-9JV5K §G R26)", () => {
@@ -180,5 +225,30 @@ describe("the wandering merchant (FS-9JV5K §G R26)", () => {
         expect(w.y, `frame ${p.i}`).toBeGreaterThan(hips.y);
       }
     }
+  });
+});
+
+describe("Brother Wend, the Road's pilgrim (FS-W7RM2 §G R35)", () => {
+  const [wend] = ROAD_FOLK;
+
+  // a bespoke folk sheet in the folk sheets' group (§F R32), after folk-0 so it keeps its bytes
+  it("bakes one folk sheet, folk_road_pilgrim, idle and walk, on a page of its own in the folk group", () => {
+    expect(ROAD_FOLK.map((f) => f.sheet)).toEqual(["folk_road_pilgrim"]);
+    expect(wend.group).toBe("folk");
+    expect(wend.appendPage).toBe(true);
+    expect(Object.keys(wend.animations)).toEqual(Object.keys(FOLK[0].animations));
+  });
+
+  it("is one figure, the pilgrim's build without its variants", () => {
+    expect(wend.build().variants).toBeUndefined();
+  });
+
+  it("keeps his legs inside his frayed habit through idle and walk, to one baked px at 1x, with no exemption", () => {
+    const { rig, poses } = characterPoses(wend);
+    expect(mirroredGarment(rig)).toBe(false);
+    const clips = legClearance(rig, poses);
+    const w = worst(clips);
+    expect(w.px, `${wend.sheet} ${w.anim} frame ${w.frame}`).toBeLessThanOrEqual(clearanceLimit(1));
+    expect(clearanceError(wend.sheet, clips, { mirrored: false, known: new Map(), legacy: new Set() })).toBeNull();
   });
 });

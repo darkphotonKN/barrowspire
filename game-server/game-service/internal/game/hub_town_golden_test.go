@@ -13,7 +13,10 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 )
 
-var updateTownGolden = flag.Bool("update", false, "rewrite the hub town golden the client is held to")
+// updateGoldens is the package's one -update flag: it rewrites every golden
+// this package holds the client to, the hub town (hubTown.golden.json) and the
+// Fen's ground dressing (fenDressing.golden.json).
+var updateGoldens = flag.Bool("update", false, "rewrite this package's goldens the client is held to: the hub town, the Fen's ground dressing, the Wayfarers' Road, Varnhold, the Ashmar Sands and its tombs")
 
 // hubTownGoldenPath is the town as hub_map.go lays it out, checked in where the
 // client reads it: this test holds hub_map.go to it, and the client's vitest
@@ -129,7 +132,7 @@ func townFromHubMap() townGolden {
 func TestHubTown_MatchesTheGolden(t *testing.T) {
 	got := townFromHubMap()
 
-	if *updateTownGolden {
+	if *updateGoldens {
 		out, err := json.MarshalIndent(got, "", "  ")
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(hubTownGoldenPath, append(out, '\n'), 0o644))

@@ -101,8 +101,8 @@ export const CORNER_LABEL: Readonly<Record<CornerIcon, string>> = {
 };
 /** The greyed Mailbox outside the town (R9). */
 export const CORNER_LABEL_GREYED_MAIL = "Mailbox · town only";
-/** The greyed Book outside a run (FS-X2CMM R36): the pages answer the Spire's floors. */
-export const CORNER_LABEL_GREYED_BOOK = "Book · runs only";
+/** The greyed Book in the town (FS-X2CMM R36, owner review 2026-12-06): its pages lie shut within the walls. */
+export const CORNER_LABEL_GREYED_BOOK = "Book · shut in town";
 
 /** The label's bottom stands this far over its plate, and at least this far inside the right edge. */
 const LABEL_GAP = 6;

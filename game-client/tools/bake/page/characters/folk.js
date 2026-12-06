@@ -18,7 +18,9 @@
 import * as THREE from "three";
 import { materials } from "../materials.js";
 import { attach, createRig, jointAt as J, mount } from "./rig.js";
-import { fabrics, folkFabrics } from "./fabrics.js";
+import { fabrics, folkFabrics, mat, wool } from "./fabrics.js";
+import { pilgrim } from "./encounter.js";
+import { mix } from "../palette.js";
 import { FOLK_ANIMATIONS, pose } from "./clips.js";
 import {
   arms,
@@ -30,6 +32,7 @@ import {
   cowl,
   face,
   hair,
+  hairFall,
   hands,
   head,
   hood,
@@ -42,7 +45,7 @@ import {
   skirtBones,
   torso,
 } from "./anatomy.js";
-import { inHand, keyRing, lanternPole, ledger, limbGuard } from "./gear.js";
+import { inHand, keyRing, lanternPole, ledger, limbGuard, placed, rod } from "./gear.js";
 
 const FRONT = [Math.PI / 2 - 0.8, Math.PI / 2 + 0.8];
 
@@ -273,6 +276,182 @@ export function confessor() {
   return { rig, style };
 }
 
+// --- Old Mosswick, the Meadows' hermit (FS-6J5F3 §E R35) ----------------------------------------
+
+/**
+ * The hermit's staff, in the grip frame (gear.js: +z runs up the staff when the forearm is raised
+ * level): a length of dark ash bent and knotted, its head a crook worn smooth, a hank of drying
+ * herbs tied under it with cord, its foot on the ground.
+ */
+function hermitStaff(rig, M, F) {
+  const H = rig.H;
+  const g = new THREE.Group();
+  const top = 0.3 * H;
+  const foot = 0.52 * H;
+  // the shaft, in two lengths a little out of line with a knot where they meet, so it reads as a branch
+  g.add(placed(rod(0.012 * H, 0.011 * H, foot, 7), M.woodDark, 0, 0, -foot / 2, 0, 0.04, 0));
+  g.add(placed(rod(0.011 * H, 0.01 * H, top, 7), M.woodDark, 0, 0, top / 2, -0.04, 0, 0));
+  g.add(placed(new THREE.SphereGeometry(0.016 * H, 7, 5), M.woodDark, 0, 0.002 * H, 0.15 * H));
+  // the crook: curling forward over the head
+  const crook = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, top - 0.02 * H),
+    new THREE.Vector3(0, -0.015 * H, top + 0.05 * H),
+    new THREE.Vector3(0, -0.06 * H, top + 0.08 * H),
+    new THREE.Vector3(0, -0.1 * H, top + 0.05 * H),
+    new THREE.Vector3(0, -0.095 * H, top + 0.015 * H),
+  ]);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(crook, 16, 0.01 * H, 6, false), M.woodDark));
+  // a hank of herbs hung under the crook, bound with cord
+  g.add(placed(new THREE.CylinderGeometry(0.008 * H, 0.008 * H, 0.012 * H, 6), F.cord, 0, -0.095 * H, top + 0.005 * H, Math.PI / 2, 0, 0));
+  for (let i = 0; i < 5; i++) {
+    const len = (0.05 + 0.012 * (i % 3)) * H;
+    const sprig = new THREE.ConeGeometry(0.009 * H, len, 5);
+    sprig.rotateX(-Math.PI / 2);
+    g.add(placed(sprig, F.hermitHerbs, (i - 2) * 0.006 * H, -0.095 * H + (i % 2) * 0.005 * H, top - len / 2, 0, (i - 2) * 0.08, 0));
+  }
+  return g;
+}
+
+/**
+ * Old Mosswick (FS-6J5F3 §E R35, the Meadows' resident, appearance `hermit`): an old man who lives
+ * alone in his hut, stooped a little, in a long robe of moss-dyed wool patched in earth and faded
+ * moss, its hood up over grey hair, a grey beard spilling from it, a cord at the waist with a pouch
+ * and a sprig of herbs, and a knotted staff in his right hand, hung with drying herbs. An ordinary
+ * man, not a function NPC: no weapon, no armour, nothing amber.
+ */
+export function hermit() {
+  const M = materials();
+  const F = fabrics();
+  const rig = createRig(1.88, { shoulderW: 0.95, torsoW: 0.92, torsoD: 0.94, hipW: 0.96, limbR: 0.9, armR: 0.9 });
+  rig.hooks = [];
+  // stooped with years: the back rounded, the head carried forward and up
+  rig.rest.spine = [0.1, 0, 0];
+  rig.rest.chest = [0.12, 0, 0];
+  rig.rest.neck = [-0.12, 0, 0];
+  rig.rest.head = [-0.06, 0, 0];
+  skirtBones(rig, { stiffness: 50, drag: 0.24 });
+  const [, hy] = J(rig, "hips");
+  // the robe cut as the Confessor's is, to the ground, so a stride keeps the knee inside it
+  const robe = { top: hy - 0.005, bottom: 0.018, rTop: [0.1, 0.078], rBottom: [0.15, 0.134], legFollow: 0.5, panels: true, panelWeight: 0.35, segs: 64, trail: 0.02, kneeCover: 0.05 };
+
+  torso(rig, F.hermitRobe);
+  neck(rig, F.skin, { w: 0.9 });
+  // the sleeves loose, a little wide at the wrist
+  arms(rig, F.hermitRobe, { sleeve: (t) => 1 + 0.4 * THREE.MathUtils.smoothstep(t, 0.55, 0.95) });
+  legs(rig, F.breeches, { under: robe });
+  hands(rig, F.skin, { size: 0.95 });
+  boots(rig, F.leatherDark, { top: 0.08 });
+  head(rig, F.skin, { jaw: 0.9 });
+  face(rig, F.face, F.browGrey);
+  hair(rig, F.hairGrey);
+  shortBeard(rig, F.hairGrey, { full: 1.5 });
+  hood(rig, F.hermitRobe);
+  skirt(rig, F.hermitRobe, robe);
+  belt(rig, F.cord, F.cord, { r: [0.112, 0.094], dy: 0, pouch: true });
+  inHand(rig, "R").add(hermitStaff(rig, M, F));
+
+  const style = {
+    speed: 0.6,
+    // the staff held upright at his side, the forearm raised to it; the other hand loose
+    hold: pose({
+      upperArmR: [-0.22, 0, -0.12],
+      foreArmR: [-1.1, 0, 0],
+      handR: [-0.06, 0, 0],
+      foreArmL: [-0.25, 0, 0],
+    }),
+    // a slow old man's step, leaning on the staff, the free arm barely swinging
+    walk: { stride: 0.66, knee: 0.85, arms: [0.3, 0.15], lean: 0.04, twist: 0.6 },
+    idle: { lean: 0.03 },
+  };
+  return { rig, style };
+}
+
+// --- end of Old Mosswick ------------------------------------------------------------------------
+
+// --- Mother Silt, the Fen's bog-witch (FS-T1V3G) ------------------------------------------------
+
+/**
+ * A reed basket hung from the hand by its bail: an open, tapering body of pale woven reed, a rim
+ * rolled over it, a few sprigs of fen-herb and a dark root showing over the rim.
+ */
+function reedBasket(rig, F, side) {
+  const H = rig.H;
+  const [x, wy] = J(rig, `hand${side}`);
+  const g = mount(rig, `hand${side}`, [x, wy - 0.05, 0.016]);
+  const at = (geo, mat, px, py, pz, o = {}) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(px * H, py * H, pz * H);
+    m.rotation.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0);
+    g.add(m);
+    return m;
+  };
+  const h = 0.055;
+  const cy = -0.035 - h / 2;
+  // the bail, over her fingers
+  at(new THREE.TorusGeometry(0.03 * H, 0.0028 * H, 4, 14, Math.PI), F.bogReed, 0, cy + h / 2, 0, { ry: Math.PI / 2 });
+  // the body, open at the top, and its floor
+  at(new THREE.CylinderGeometry(0.036 * H, 0.028 * H, h * H, 14, 3, true), F.bogReed, 0, cy, 0);
+  at(new THREE.CircleGeometry(0.028 * H, 14), F.bogReed, 0, cy - h / 2 + 0.001, 0, { rx: Math.PI / 2 });
+  // the rolled rim
+  at(new THREE.TorusGeometry(0.036 * H, 0.004 * H, 5, 16), F.bogReed, 0, cy + h / 2, 0, { rx: Math.PI / 2 });
+  // what she has gathered, showing over the rim
+  for (let i = 0; i < 4; i++) {
+    const len = (0.03 + 0.008 * (i % 2)) * H;
+    at(new THREE.ConeGeometry(0.006 * H, len, 5), F.hermitHerbs, (i - 1.5) * 0.012, cy + h / 2 + len / H / 2 - 0.006, (i % 2 ? 0.008 : -0.006), { rz: (i - 1.5) * 0.18 });
+  }
+  at(new THREE.CylinderGeometry(0.004 * H, 0.006 * H, 0.04 * H, 5), F.leatherDark, 0.008, cy + h / 2 + 0.008, 0.004, { rz: -0.6 });
+  return g;
+}
+
+/**
+ * Mother Silt (FS-T1V3G, the Fen's resident, appearance `bog_witch`): an old woman, stooped low, her
+ * grey hair loose and long, a shawl the dark of cut peat over her shoulders, a skirt of fen-grey wool
+ * patched in peat and old reed-green to the ground, a reed basket of gathered herbs hung from her
+ * left hand. A resident, not a function NPC: no weapon, no armour, nothing amber.
+ */
+export function bogWitch() {
+  const F = fabrics();
+  const rig = createRig(1.8, { shoulderW: 0.9, torsoW: 0.92, torsoD: 0.94, hipW: 1.04, limbR: 0.88, armR: 0.86, headR: 0.058 });
+  rig.hooks = [];
+  // stooped lower than the hermit: the back rounded, the head carried forward and up
+  rig.rest.spine = [0.14, 0, 0];
+  rig.rest.chest = [0.16, 0, 0];
+  rig.rest.neck = [-0.16, 0, 0];
+  rig.rest.head = [-0.08, 0, 0];
+  skirtBones(rig, { stiffness: 42, drag: 0.26 });
+  const [, hy] = J(rig, "hips");
+  // the skirt cut as the Confessor's robe is, to the ground, so a stride keeps the knee inside it
+  const robe = { top: hy + 0.02, bottom: 0.016, rTop: [0.106, 0.084], rBottom: [0.152, 0.136], legFollow: 0.5, panels: true, panelWeight: 0.35, segs: 64, trail: 0.02, kneeCover: 0.05 };
+
+  torso(rig, F.bogSkirt, { waist: 0.85 });
+  neck(rig, F.skin, { w: 0.85 });
+  arms(rig, F.shirt, { sleeve: (t) => 1 + 0.25 * THREE.MathUtils.smoothstep(t, 0.6, 0.95) });
+  legs(rig, F.breeches, { under: robe });
+  hands(rig, F.skin, { size: 0.9 });
+  boots(rig, F.leatherDark, { top: 0.07 });
+  head(rig, F.skin, { jaw: 0.86 });
+  face(rig, F.face, F.browGrey);
+  // the hair loose: long at the sides and falling down the back over the shawl
+  hair(rig, F.hairGrey, { long: true });
+  hairFall(rig, F.hairGrey, { length: 0.17, width: 0.085, depth: 0.104, arc: 0.95 });
+  skirt(rig, F.bogSkirt, robe);
+  shawl(rig, F.bogShawl);
+  belt(rig, F.cord, F.cord, { r: [0.108, 0.09], dy: 0.04 });
+  reedBasket(rig, F, "L");
+
+  const style = {
+    speed: 0.55,
+    // the basket arm hanging a little forward of her side, the other loose
+    hold: pose({ upperArmL: [-0.16, 0, 0.12], foreArmL: [-0.3, 0, 0], foreArmR: [-0.2, 0, 0] }),
+    // a short, slow, bent step
+    walk: { stride: 0.6, knee: 0.85, arms: [0.1, 0.35], lean: 0.05, twist: 0.5 },
+    idle: { lean: 0.04 },
+  };
+  return { rig, style };
+}
+
+// --- end of Mother Silt -------------------------------------------------------------------------
+
 /**
  * The peddler's frame pack (FS-9JV5K §G R26), rigid on the chest, standing off his back over the
  * cloak: a canvas body under a leather flap, two straps round it, a madder blanket rolled across
@@ -476,8 +655,134 @@ export function merchant() {
   return { rig, style };
 }
 
+// ── FS-RSRDG §G R45 (I-RSRDG-16): Ishra the lantern-bearer, the Ashmar Sands' resident ────────
+
+/**
+ * A hand lantern hung from the bearer's fingers by its bail: lit glass between four iron posts
+ * under a pierced cap, a little flame in it. The flame is baked; she casts no light (FS-RSRDG R45).
+ * Built in model axes below the hand's grip, so it hangs while her arm hangs.
+ */
+function handLantern(rig, M, F, side) {
+  const H = rig.H;
+  const [x, wy] = J(rig, `hand${side}`);
+  const g = mount(rig, `hand${side}`, [x, wy - 0.05, 0.012]);
+  const at = (geo, mat, px, py, pz, o = {}) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(px * H, py * H, pz * H);
+    m.rotation.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0);
+    if (o.noShadow) m.userData.noShadow = true;
+    g.add(m);
+    return m;
+  };
+  const s = 0.028;
+  const h = 0.07;
+  const cy = -0.03 - h / 2;
+  // the bail from her fingers to the cap
+  at(new THREE.TorusGeometry(0.018 * H, 0.0025 * H, 4, 12, Math.PI), F.blackIron, 0, -0.012, 0, { rz: Math.PI });
+  at(new THREE.ConeGeometry(s * 1.3 * H, 0.026 * H, 4), F.blackIron, 0, cy + h / 2 + 0.013, 0, { ry: Math.PI / 4 });
+  at(new THREE.BoxGeometry(s * 1.5 * H, h * 0.8 * H, s * 1.5 * H), M.glass, 0, cy, 0, { noShadow: true });
+  at(new THREE.ConeGeometry(0.008 * H, 0.03 * H, 6), M.flame, 0, cy + 0.004, 0, { noShadow: true });
+  for (const [ox, oz] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ])
+    at(new THREE.BoxGeometry(0.004 * H, h * H, 0.004 * H), F.blackIron, ox * s * 0.8, cy, oz * s * 0.8);
+  at(new THREE.BoxGeometry(s * 1.8 * H, 0.006 * H, s * 1.8 * H), F.blackIron, 0, cy - h / 2, 0);
+  return g;
+}
+
+/**
+ * Ishra the lantern-bearer (FS-RSRDG §G R45): a woman of the Sands in a long robe the colour of the
+ * dunes to the ground, a dark wrap over her head and shoulders, her face open under it, a lit hand
+ * lantern hung at her side from her left hand. No weapon, no armour: a resident, idle and walk.
+ */
+export function lanternBearer() {
+  const M = materials();
+  const F = fabrics();
+  const rig = createRig(1.88, { shoulderW: 0.92, torsoW: 0.92, torsoD: 0.94, hipW: 1.04, limbR: 0.9, armR: 0.88, headR: 0.058 });
+  rig.hooks = [];
+  skirtBones(rig, { stiffness: 45, drag: 0.26 });
+  const [, hy] = J(rig, "hips");
+  // the robe cut as the Confessor's is, to the ground, so a stride keeps the knee inside it
+  const robe = { top: hy - 0.005, bottom: 0.016, rTop: [0.1, 0.078], rBottom: [0.15, 0.134], legFollow: 0.5, panels: true, panelWeight: 0.35, segs: 64, trail: 0.02, kneeCover: 0.05 };
+
+  torso(rig, F.merchantCanvas, { waist: 0.8 });
+  neck(rig, F.skin, { w: 0.85 });
+  arms(rig, F.merchantCanvas, { sleeve: (t) => 1 + 0.35 * THREE.MathUtils.smoothstep(t, 0.55, 0.95) });
+  legs(rig, F.breeches, { under: robe });
+  hands(rig, F.skin, { size: 0.9 });
+  boots(rig, F.leatherDark, { top: 0.07 });
+  head(rig, F.skin, { jaw: 0.88 });
+  face(rig, F.face, F.browDark);
+  // the head wrap: a dark hood drawn over the head and down onto the shoulders, the face open
+  hood(rig, F.confessorRobe);
+  skirt(rig, F.merchantCanvas, robe);
+  // a sash of the wrap's dark cloth at the waist
+  belt(rig, F.confessorRobe, F.confessorRobe, { r: [0.106, 0.09], dy: 0.01 });
+  handLantern(rig, M, F, "L");
+
+  const style = {
+    speed: 0.7,
+    // the lantern arm hanging a little forward of her side, the other loose
+    hold: pose({ upperArmL: [-0.18, 0, 0.12], foreArmL: [-0.25, 0, 0], foreArmR: [-0.15, 0, 0] }),
+    walk: { stride: 0.72, knee: 0.85, arms: [0.12, 0.6], lean: 0.02, twist: 0.6 },
+    idle: { lean: 0.01 },
+  };
+  return { rig, style };
+}
+
+// ── end FS-RSRDG Ishra ──
+
 /** The merchant's sheet, on a group of its own fetched on demand (ADR-0071 Decision 6): idle only. */
 export const MERCHANT = [{ sheet: "npc_merchant", fn: "merchant", build: merchant, group: "merchant", animations: { idle: FOLK_ANIMATIONS.idle } }];
+
+// ── FS-W7RM2 §G R35 (I-W7RM2-10): Brother Wend, the Road's field resident ──────────────────
+
+/** Brother Wend's tones: a habit sun-faded to dun, a hood a shade darker, a grey bundle; his hair is the folk's grey. */
+export const WEND_TONES = {
+  habit: mix(mix(mix("vellumDark", "barrowBrown", 0.42), "oxbloodText", 0.1), "vellumFaint", 0.15),
+  hood: mix(mix("barrowBrown", "vellumDark", 0.3), "barrowDeep", 0.15),
+  bundle: mix(mix("slate", "vellumFaint", 0.35), "barrowBrown", 0.2),
+};
+
+let WEND = null;
+
+/** Brother Wend's slot materials, painted once per bake. */
+function wendFabrics() {
+  if (WEND) return WEND;
+  const D = THREE.DoubleSide;
+  const F = fabrics();
+  const T = WEND_TONES;
+  WEND = {
+    robe: mat(wool(T.habit, { seed: 851, dirt: 0.55 }), { side: D }),
+    hood: mat(wool(T.hood, { seed: 853, dirt: 0.5 }), { side: D }),
+    hair: F.hairGrey,
+    brow: F.browGrey,
+    bundle: mat(wool(T.bundle, { seed: 857, dirt: 0.6 }), { side: D }),
+  };
+  return WEND;
+}
+
+/**
+ * Brother Wend (FS-W7RM2 §G R35; appearance `road_pilgrim`): the encounter pilgrim's build
+ * re-dressed (encounter.js `pilgrim`), a habit sun-faded to dun and frayed at the hem, his hood back
+ * on his shoulders, grey-bearded, the staff and gourd, a bundle on his back. The folk's clips.
+ */
+export function roadPilgrim() {
+  const W = wendFabrics();
+  return pilgrim({ dress: W, ragged: { teeth: 22, depth: 0.025, seed: 23 }, bundle: W.bundle });
+}
+
+/**
+ * The Road's folk sheet (FS-W7RM2 §F R32: a bespoke folk sheet, FS-6J5F3 R14), in the folk sheets'
+ * group on a page of its own after theirs (lib/pack.mjs `appendPage`), so folk-0 keeps its bytes.
+ */
+export const ROAD_FOLK = [
+  { sheet: "folk_road_pilgrim", fn: "roadPilgrim", build: roadPilgrim, group: "folk", animations: FOLK_ANIMATIONS, appendPage: true },
+];
+// ── end FS-W7RM2 §G R35 ──────────────────────────────────────────────────────────
 
 /** The folk as manifest sheets: idle and walk only (FOLK_ANIMATIONS). */
 export const FOLK = [
@@ -488,4 +793,11 @@ export const FOLK = [
   { sheet: "folk_spirewarden", fn: "spirewarden", build: spirewarden },
   { sheet: "folk_quartermaster", fn: "quartermaster", build: quartermaster },
   { sheet: "folk_confessor", fn: "confessor", build: confessor },
+  // Old Mosswick's look (FS-6J5F3 §E R35), from a page of its own after the committed folk-0, so
+  // that page keeps its bytes (lib/pack.mjs `appendPage`)
+  { sheet: "folk_hermit", fn: "hermit", build: hermit, appendPage: true },
+  // FS-RSRDG §G R45 (I-RSRDG-16): Ishra, the Sands' resident, drawn by her appearance `lantern_bearer`
+  { sheet: "folk_lantern_bearer", fn: "lanternBearer", build: lanternBearer, appendPage: true },
+  // Mother Silt's look (FS-T1V3G, the Fen's resident, appearance `bog_witch`), after the others
+  { sheet: "folk_bog_witch", fn: "bogWitch", build: bogWitch, appendPage: true },
 ].map((f) => ({ ...f, group: "folk", animations: FOLK_ANIMATIONS }));

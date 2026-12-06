@@ -17,7 +17,7 @@
 import type { Point, Rect } from "@/render/iso";
 import type { ArtLight, ArtRgb } from "@/render/art/manifest";
 import type { WorldKind } from "@/render/world/ground";
-import { palette } from "@/utils/canvasPalette";
+import { atValue, palette } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
 
 /** Above world objects (the 100–101 band), below effects (140–160), names, the vignette and HUD. */
@@ -68,6 +68,12 @@ export const PLAYER_TORCH = {
   intensity: 0.8,
   flicker: 0.3,
 } as const;
+
+/**
+ * The torch's reach in a tomb (FS-RSRDG §E R34; §Change: Owner review 2026-12-06 OR9, 180 to 210): a
+ * small light round the player, still short of the 260 elsewhere, a look value only.
+ */
+export const TOMB_TORCH_RADIUS = 210;
 
 /**
  * The sources whose pool reaches the view, written into `out` (cleared first) so the per-frame
@@ -173,6 +179,16 @@ export const TOWER_AMBIENT = mix(
 );
 
 /**
+ * A tomb's ambient (FS-RSRDG §E R34): the tower's cold dark warmed a little toward the barrow's
+ * brown, a faint sandstone undertone so a tomb never reads as the Spire, then sunk toward pitch, to
+ * 70-90 % of {@link TOWER_AMBIENT}'s light (§Change: Owner review 2026-12-06 OR9, "a little
+ * brighter": the pitch share 0.45 to 0.25, about 77 %). The tower's dark stays its ceiling, so the
+ * dread holds. Never lifted for readability: hostile markers carry it above the light-map
+ * (FS-8RBQY §B.7).
+ */
+export const TOMB_AMBIENT = mix(mix(TOWER_AMBIENT, BARROW_HEX.barrowBrown, 0.4), BARROW_HEX.pitch, 0.25);
+
+/**
  * A fog floor's ambient (FS-SRA9J §Change: Lighter fog and lit regions, F7; ADR-0090 Decision 2):
  * the run's own, {@link AMBIENT}`.run`, in place of {@link TOWER_AMBIENT} while the floor's fog
  * stands. The fog carries the dark there, so the region the party is in reads clearly brighter
@@ -183,12 +199,33 @@ export const TOWER_AMBIENT = mix(
 export const FOG_FLOOR_AMBIENT = AMBIENT.run;
 
 /**
- * The Forlorn Forest's ambient (FS-3QHQZ §Requirements 26): "a little gloomy but not so dark". An
- * overcast grey-green between the hub's dusk and a run's barrow cold, dimmer than the first and
- * lighter than the second. Fixed for the field like every ambient, and never lifted for
- * readability: field markers carry their outline.
+ * The Forlorn Fen's ambient (FS-T1V3G §C R19): gloomy, cold, green-grey, darker and greener than
+ * the old Forest's overcast (`vellumDark` toward `necrotic` at 0.3), still lighter than a run's
+ * barrow cold. Fixed for the field like every ambient, and never lifted for readability: field
+ * markers carry their outline.
  */
-export const FOREST_AMBIENT = mix(BARROW_HEX.vellumDark, BARROW_HEX.necrotic, 0.3);
+export const FEN_AMBIENT = mix(mix(BARROW_HEX.vellumDark, BARROW_HEX.necrotic, 0.5), BARROW_HEX.arcaneDeep, 0.2);
+
+/**
+ * The Greywold Barrens' ambient (FS-94CK3 §J R50; ADR-0116: north is cold): a cold grey daylight,
+ * slate-light toward vellum, cooled with silver and a breath of frost, so the light is grey and never
+ * warm; brighter than the Fen's gloom, dimmer than the Meadows' sun. Still daylight: field markers
+ * keep their outline. Fixed for the field, never lifted for readability.
+ */
+export const BARRENS_AMBIENT = mix(
+  mix(mix(BARROW_HEX.slateLight, BARROW_HEX.vellum, 0.5), BARROW_HEX.silver, 0.5),
+  BARROW_HEX.frost,
+  0.15,
+);
+
+/**
+ * The Ashmar Sands' ambient (FS-RSRDG §E R32): a hot, bright daylight, warmer and at least as light
+ * as the Meadows' sun. The Meadows' vellum pushed further toward amber-bright for the heat, and a
+ * breath of arcane's green-gold to lift it past the Meadows' without cooling it (at full red, more
+ * green is the only way to more light with less blue), at full value. Fixed for the field, never
+ * lifted for readability: field markers carry their outline.
+ */
+export const SANDS_AMBIENT = atValue(mix(mix(BARROW_HEX.vellum, BARROW_HEX.amberBright, 0.3), BARROW_HEX.arcane, 0.1), 1);
 
 /**
  * A baked sheet's mean under a sprite tint: the GPU multiplies each texel by the tint, so the

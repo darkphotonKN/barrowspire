@@ -200,7 +200,8 @@ func monsterWire(t *testing.T, em *ecs.EntityManager) map[string]any {
 
 // A monster's pending ability rides its state while it winds up: an area's or
 // a cone's centre, radius, full angle and seconds left; a shot's kind and
-// seconds left only. With none pending there is no `ability`. FS-C8VM7 §B R17.
+// seconds left only. With none pending there is no `ability`. FS-C8VM7 §B R17;
+// a charge's, FS-94CK3 §H R41; a wake call's, FS-RSRDG §D′ R31.
 func TestMonsterState_CarriesItsPendingAbility(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -225,6 +226,18 @@ func TestMonsterState_CarriesItsPendingAbility(t *testing.T) {
 			components.MonsterAbility{Kind: components.MonsterAbilityPounce, Shape: components.AbilityLeap, Radius: 60, LeapTime: 0.3},
 			components.PendingAbility{Remaining: 0.625, X: 500, Y: 420},
 			map[string]any{"kind": "pounce", "x": float64(500), "y": float64(420), "radius": float64(60), "arc": float64(0), "remaining": 0.625},
+		},
+		{
+			"a charge, its cone from where it lands",
+			components.MonsterAbility{Kind: components.MonsterAbilityCharge, Shape: components.AbilityCharge, Radius: 130, Arc: 140, LeapTime: 0.45},
+			components.PendingAbility{Remaining: 1.2, X: 500, Y: 420, FacingX: -1},
+			map[string]any{"kind": "charge", "x": float64(500), "y": float64(420), "radius": float64(130), "arc": float64(140), "remaining": 1.2},
+		},
+		{
+			"a mummy-king's wake call, no area to show (FS-RSRDG §D′ R31)",
+			components.MonsterAbility{Kind: components.MonsterAbilityWakeCourt, Shape: components.AbilityCall, WindUp: 1.0},
+			components.PendingAbility{Remaining: 0.6, X: 300, Y: 200},
+			map[string]any{"kind": "wake_court", "x": float64(300), "y": float64(200), "radius": float64(0), "arc": float64(0), "remaining": 0.6},
 		},
 		{
 			"a rock",

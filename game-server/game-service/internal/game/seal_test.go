@@ -327,3 +327,31 @@ func barriersOfKind(s *Session, kind components.BarrierKind) []*ecs.Entity {
 	}
 	return out
 }
+
+// A reading of a field's lore object in reach answers the reader alone with
+// its key, and changes nothing; from out of reach it answers too_far.
+// FS-6J5F3 §A R4.
+func TestLoreObject_ReadingRepliesItsKey(t *testing.T) {
+	grave := FieldLoreObject{Key: "test_grave", At: FieldPoint{X: 700, Y: 300}}
+	field := loreField(t, grave)
+	sender := &recordingSender{}
+	field.sender = sender
+	reader, other := visitor(t, field, fieldWren), visitor(t, field, fieldKael)
+	piece := loreOfKind(field, components.LoreObject)
+	require.Len(t, piece, 1)
+	before := len(field.EntityManager.GetAllEntities())
+
+	moveBody(t, field, reader, grave.At.X+constants.DefaultInteractableRange-5, grave.At.Y)
+	require.NoError(t, field.handleInteract(reader, piece[0].ID))
+
+	reply := lastReply(t, sender, reader)
+	assert.Equal(t, true, reply["success"])
+	assert.Equal(t, ReasonLoreObject, reply["reason"])
+	assert.Equal(t, grave.Key, reply["key"])
+	assert.Empty(t, sender.to(other), "the reader alone is answered")
+	assert.Len(t, field.EntityManager.GetAllEntities(), before, "a reading changes nothing")
+
+	moveBody(t, field, reader, grave.At.X+constants.DefaultInteractableRange*3, grave.At.Y)
+	require.ErrorIs(t, field.handleInteract(reader, piece[0].ID), ErrOutOfRange)
+	assert.Equal(t, RefusalTooFar, lastReply(t, sender, reader)["reason"])
+}

@@ -16,6 +16,7 @@ export function phaserMonsterStage(scene: Phaser.Scene): MonsterStage {
     graphics: () => scene.add.graphics(),
     ground: () => scene.add.graphics(),
     renderScale: () => viewport.renderScale,
+    reducedMotion: prefersReducedMotion(),
   };
 }
 

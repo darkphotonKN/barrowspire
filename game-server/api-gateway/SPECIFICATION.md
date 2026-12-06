@@ -95,7 +95,7 @@ not code or file paths. Marked ✅ DONE vs ⏳ PLANNED.
 - [x] Synchronous signup → FS-83TJK
 - [ ] Member email verification routes → FS-V6SFK
 - [ ] Access-token renewal route → FS-ZPX58
-- [ ] Member tutorial-card routes → FS-PG5A4
+- [x] Member tutorial-card routes → FS-PG5A4
 
 ## Purpose
 

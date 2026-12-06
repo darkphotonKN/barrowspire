@@ -410,11 +410,12 @@ func TestQueueFindGameFlow(t *testing.T) {
 
 	server.mu.RLock()
 	sessionCount := len(server.sessions)
+	fields := len(server.fields)
 	server.mu.RUnlock()
 
-	// runs, plus the hub world and the Meadows and Forest channels the server
-	// builds at startup (FS-X2F2H §Requirements 4, FS-3QHQZ §Requirements 10)
-	expectedSessions := playerCount/2 + 3
+	// runs, plus the hub world and the field channels the server builds at
+	// startup (FS-X2F2H §Requirements 4, FS-T1V3G §A R1, FS-W7RM2 §A R3)
+	expectedSessions := playerCount/2 + 1 + fields
 	assert.Equal(t, expectedSessions, sessionCount)
 	fmt.Println("total games created", expectedSessions)
 }

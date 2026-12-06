@@ -36,7 +36,7 @@ export type HudMessage = { readonly world: World } & (
   | { readonly kind: "statusMarks"; readonly marks: StatusMark[] }
   // the contract's heading under the notices while it is active, none otherwise (FS-4EC7Z §G R34)
   | { readonly kind: "contract"; readonly line: string | null }
-  // the roll cooldown pip beside the ability bar, in a run alone; none before the first state (FS-7P736 R16)
+  // the roll cooldown pip beside the ability bar, in a run or a field; none before the first state (FS-7P736 R16; ADR-0118)
   | { readonly kind: "roll"; readonly roll: RollPipView | null }
 );
 
@@ -108,7 +108,8 @@ interface HudPlaces {
  */
 export const HUD_PLACES: Readonly<Record<World, HudPlaces>> = {
   hub: { progress: true },
-  field: { progress: true, bars: RESOURCE_HUD_AT.field, bar: true },
+  // the roll pip in a field too: the roll works in every world but the town (ADR-0118)
+  field: { progress: true, bars: RESOURCE_HUD_AT.field, bar: true, roll: true },
   run: { progress: true, bars: RESOURCE_HUD_AT.run, bar: true, window: true, statusMarks: STATUS_MARKS_AT, contract: true, roll: true },
 };
 

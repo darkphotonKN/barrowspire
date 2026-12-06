@@ -207,6 +207,14 @@ export class LightMap {
     this.ambient = ambient;
   }
 
+  /**
+   * How far the player's torch reaches: a world's look value (a tomb's smaller torch, FS-RSRDG §E
+   * R34), its colour, intensity and flicker unchanged. {@link PLAYER_TORCH}'s until set.
+   */
+  setTorchRadius(radius: number): void {
+    this.carried.radius = radius;
+  }
+
   /** Where the player's torch is this frame, or null once there is no player to carry it. */
   carry(at: Point | null): void {
     this.carrying = at !== null;

@@ -146,43 +146,43 @@ func (s *service) Drain() {
 }
 
 /**
-* PublishFieldVisit settles an ended field visit through the run's own
+* PublishFieldVisit settles an ended field journey through the run's own
 * match-end write: one items.extracted and one match.ended, in one transaction,
-* under the visit's own id (FS-X2F2H §F R39–R42, ADR-0031). It never goes
-* through rankPlayers, which would make the visitor a winner: a visit is the
-* returned result, never a win, at final position 1 (stats-service's
-* match_history requires at least 1), in a field.
+* under the journey's own id (FS-X2F2H §F R39–R42, ADR-0031; FS-JMQ16 §C R15,
+* ADR-0114). It never goes through rankPlayers, which would make the visitor a
+* winner: a journey is the returned result, never a win, at final position 1
+* (stats-service's match_history requires at least 1), in a field.
 **/
-func (s *service) PublishFieldVisit(ctx context.Context, visit FieldVisit) error {
+func (s *service) PublishFieldVisit(ctx context.Context, journey FieldJourney) error {
 	result := types.RankedPlayerState{
-		MemberID:      visit.MemberID.String(),
-		CharacterID:   visit.CharacterID,
-		Username:      visit.Username,
-		Deaths:        int32(visit.Deaths),
+		MemberID:      journey.MemberID.String(),
+		CharacterID:   journey.CharacterID,
+		Username:      journey.Username,
+		Deaths:        int32(journey.Deaths),
 		FinalPosition: 1,
 		Win:           false,
 		Escape:        false,
-		Equipment:     visit.Equipment,
-		Inventory:     visit.Satchel,
-		// destroyed on the visit, deleted under its fence (FS-DQ0VV §F R36,
+		Equipment:     journey.Equipment,
+		Inventory:     journey.Satchel,
+		// destroyed on the journey, deleted under its fence (FS-DQ0VV §F R36,
 		// owner override)
-		ConsumedItemIDs: visit.ConsumedItemIDs,
+		ConsumedItemIDs: journey.ConsumedItemIDs,
 	}
 	progress := []types.RunProgress{{
-		MemberID:    visit.MemberID,
-		CharacterID: visit.CharacterID,
-		Gained:      int64(visit.ExperienceGained),
+		MemberID:    journey.MemberID,
+		CharacterID: journey.CharacterID,
+		Gained:      int64(journey.ExperienceGained),
 	}}
 
-	data, err := s.formatMatchData(visit.ID, visit.EnteredAt, visit.LeftAt, []types.RankedPlayerState{result}, progress, commonconstants.WorldTypeField, extractionScope{})
+	data, err := s.formatMatchData(journey.ID, journey.EnteredAt, journey.LeftAt, []types.RankedPlayerState{result}, progress, commonconstants.WorldTypeField, extractionScope{})
 	if err != nil {
-		return fmt.Errorf("format field visit %s: %w", visit.ID, err)
+		return fmt.Errorf("format field journey %s: %w", journey.ID, err)
 	}
 
-	ids := newSettlementIDs(visit.ID, visit.MemberID.String())
+	ids := newSettlementIDs(journey.ID, journey.MemberID.String())
 
 	if err := s.writeMatchEndOutbox(ctx, data, ids); err != nil {
-		return fmt.Errorf("write field visit %s to the outbox: %w", visit.ID, err)
+		return fmt.Errorf("write field journey %s to the outbox: %w", journey.ID, err)
 	}
 
 	return nil

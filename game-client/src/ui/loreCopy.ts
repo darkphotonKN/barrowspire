@@ -15,6 +15,7 @@ import { ENCOUNTER_REPLY_REASONS, encounterReplyLine } from "./encounterLines";
 import { SEAL_REPLY_REASONS, sealReplyLine, type SealReplies } from "./sealLines";
 import { WALL_CLUE_REPLY, clueLine } from "./clueLines";
 import type { PickRefusal } from "./offering";
+import { LORE_OBJECT, fieldLoreOf } from "./fieldLore";
 
 /** The reason the server gives when the stairs refuse a party that has not gathered (FS-F6F88 req 22). */
 export const PARTY_NOT_GATHERED = "party_not_gathered";
@@ -85,6 +86,8 @@ const REPLY_LINES: Record<string, ((reply: InteractReply, context: ReplyContext)
   // FS-544VP §E R31: an offering refused, in the light's words
   already_sent: () => ({ ...OFFERING_LINES.already_sent }),
   not_sendable: () => ({ ...OFFERING_LINES.not_sendable }),
+  // FS-6J5F3 §A R5: a field's lore object read, its key's line from the field's table (`fieldLore.ts`)
+  [LORE_OBJECT]: (reply) => fieldLoreOf(reply.key).line,
 };
 
 /**
@@ -115,9 +118,10 @@ export function loreForFall(message: string | undefined): LoreLine {
 /**
  * What happens in the world that a line is said for (R16): the switch thrown, the server's
  * `exit_door_unlocked` one-shot, the escape door opening, a player escaping (`self` when it is the
- * player themself), the altar's burn heard (FS-3103M R26), and the way out opening where the top
- * boss fell (FS-R82P4 §E R21), a mystery wall shifting open (FS-36KZS §F R35), and the player's own
- * find sent home at the Altar of Transferring Light (FS-544VP §E R31).
+ * player themself), the altar's burn heard (FS-3103M R26), the way out opening where the top
+ * boss fell (FS-R82P4 §E R21), a mummy-king calling its court, once per wind-up seen (FS-RSRDG
+ * §E R36), a mystery wall shifting open (FS-36KZS §F R35), and the player's own find sent home at
+ * the Altar of Transferring Light (FS-544VP §E R31).
  */
 export type LoreEvent =
   | { kind: "switch_thrown" }
@@ -127,7 +131,8 @@ export type LoreEvent =
   | { kind: "burn_heard" }
   | { kind: "way_out_opened" }
   | { kind: "wall_shifted" }
-  | { kind: "sent_home" };
+  | { kind: "sent_home" }
+  | { kind: "court_called" };
 
 /**
  * The lore line an event raises (R16). The switch and the one-shot name one event: one line, the
@@ -151,6 +156,8 @@ export function loreForEvent(event: LoreEvent): LoreLine {
       return { text: "You have shifted the balance of magick in the air.", tone: "lore" };
     case "sent_home":
       return { text: "The light takes it home. It waits in your stash.", tone: "hope" };
+    case "court_called":
+      return { text: "The king cries out, and its court stirs.", tone: "dread" };
   }
 }
 

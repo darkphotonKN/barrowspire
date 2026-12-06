@@ -1568,3 +1568,27 @@ func TestCombatSystem_Earthbreaker_StunnedForTheStunsLength(t *testing.T) {
 	assert.Equal(t, 60, stunnedTicks, "1.0 s at 60 ticks a second")
 	assert.Equal(t, components.MonsterActionIdle, monster(g).Action)
 }
+
+// A hit on a returning monster lands for nothing: no health lost, no last
+// attacker, no stun, whatever the hit. FS-THHST §C R14; AC "a returning
+// monster takes no damage", "a stun on a returning monster".
+func TestCombatSystem_AHitOnAReturningMonsterLandsForNothing(t *testing.T) {
+	em := ecs.NewEntityManager()
+	warrior := earthbreakerWarrior(em, 100, 100, true)
+	slammed := ghoul(em, 160, 100, 1000)
+	struck := ghoul(em, 400, 100, 1000)
+	for _, g := range []*ecs.Entity{slammed, struck} {
+		monster(g).Returning, monster(g).ReturnRemaining = true, 4
+	}
+
+	slam(warrior)
+	NewCombatSystem(em, neverCrit, PlayerDamageOff, testUniqueEffects).Update(tickSeconds, em.GetAllEntities(), []Impact{
+		{Attack: lethal(uuid.New()), TargetEntityID: struck.ID},
+	})
+
+	for _, g := range []*ecs.Entity{slammed, struck} {
+		assert.Equal(t, 1000, health(g))
+		assert.Equal(t, uuid.Nil, monster(g).LastAttacker)
+		assert.Zero(t, monster(g).StunRemaining)
+	}
+}

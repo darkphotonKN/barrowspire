@@ -1,6 +1,6 @@
 # FS-2A6D8: Kept floors and stairs down
 
-> Status: shipped · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Delve layout" (floors kept for the run's life · climb back down to a kept floor); `game-client/SPECIFICATION.md` "### Escape run" (stairs down to a kept floor) → this FS · Also the change FS for: [FS-F6F88](F6F88-multi-floor-delves.md) (a left floor is kept, not cleared; floors are no longer one-way), [FS-SRA9J](SRA9J-fog-of-war-and-minimap.md) (a floor's explored fog is kept for the run, not reset on a floor change), [FS-9JV5K](9JV5K-wandering-merchant.md) (a failed purchase's ware goes back to the kept merchant's stock after a floor change), [FS-X2CMM](X2CMM-class-books.md) (a once-per-floor page is ready again only on a floor's first arrival, not on every climb), [FS-E1ZDG](E1ZDG-specializations.md) (Last Stand is ready again only on a floor's first arrival, not on every climb); each carries `## Change: Kept floors and stairs down → FS-2A6D8` · Siblings (same scoping session, 2026-12-05): [FS-36KZS](36KZS-mystery-walls-and-the-hidden-escape.md) (the hidden escape, whose missed switch this makes recoverable), [FS-544VP](544VP-send-a-run-find-home.md), [FS-JKGJF](JKGJF-dev-room-trial.md) `## Change: Every variant in the trial` (depends on this FS) · Related: [FS-F6F88](F6F88-multi-floor-delves.md) (floor change in place, the party climbs together), [FS-5FZ4J](5FZ4J-sealed-floors.md) (seals, gates, the floor build), [FS-4EC7Z](4EC7Z-dungeon-encounters.md) (allies stay behind on a climb, the contract), [FS-SRA9J](SRA9J-fog-of-war-and-minimap.md) (fog and minimap), [FS-M8CSE](M8CSE-spire-height-and-the-climb.md), [FS-MQYEX](MQYEX-timed-container-opening.md) (a timed interact ends with its floor) · Related ADRs: [ADR-0113](../adr/0113-a-runs-floors-persist-for-its-life-and-the-party-moves-between-floors-together.md) (a run's floors persist for its life; the party moves between floors together), [ADR-0060](../adr/0060-the-floor-map-is-sent-once-and-snapshots-are-cut-per-recipient.md) (the floor map is sent on every arrival), [ADR-0092](../adr/0092-a-floors-way-up-never-needs-a-class-a-book-page-or-a-second-delver.md)
+> Status: shipped · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Delve layout" (floors kept for the run's life · climb back down to a kept floor); `game-client/SPECIFICATION.md` "### Escape run" (stairs down to a kept floor) → this FS · Also the change FS for: [FS-F6F88](F6F88-multi-floor-delves.md) (a left floor is kept, not cleared; floors are no longer one-way), [FS-SRA9J](SRA9J-fog-of-war-and-minimap.md) (a floor's explored fog is kept for the run, not reset on a floor change), [FS-9JV5K](9JV5K-wandering-merchant.md) (a failed purchase's ware goes back to the kept merchant's stock after a floor change), [FS-X2CMM](X2CMM-class-books.md) (a once-per-floor page is ready again only on a floor's first arrival, not on every climb), [FS-E1ZDG](E1ZDG-specializations.md) (Last Stand is ready again only on a floor's first arrival, not on every climb); each carries `## Change: Kept floors and stairs down → FS-2A6D8` · Siblings (same scoping session, 2026-12-05): [FS-36KZS](36KZS-mystery-walls-and-the-hidden-escape.md) (the hidden escape, whose missed switch this makes recoverable), [FS-544VP](544VP-send-a-run-find-home.md), [FS-JKGJF](JKGJF-dev-room-trial.md) `## Change: Every variant in the trial` (depends on this FS) · Related: [FS-F6F88](F6F88-multi-floor-delves.md) (floor change in place, the party climbs together), [FS-5FZ4J](5FZ4J-sealed-floors.md) (seals, gates, the floor build), [FS-4EC7Z](4EC7Z-dungeon-encounters.md) (allies stay behind on a climb, the contract), [FS-SRA9J](SRA9J-fog-of-war-and-minimap.md) (fog and minimap), [FS-M8CSE](M8CSE-spire-height-and-the-climb.md), [FS-MQYEX](MQYEX-timed-container-opening.md) (a timed interact ends with its floor) · Related ADRs: [ADR-0120](../adr/0120-a-runs-floors-persist-for-its-life-and-the-party-moves-between-floors-together.md) (a run's floors persist for its life; the party moves between floors together), [ADR-0060](../adr/0060-the-floor-map-is-sent-once-and-snapshots-are-cut-per-recipient.md) (the floor map is sent on every arrival), [ADR-0092](../adr/0092-a-floors-way-up-never-needs-a-class-a-book-page-or-a-second-delver.md)
 
 > Promoted `--from-thread` on 2026-12-05 from the draft's own scoping notes, under the
 > `hidden-escape` charter. The owner (Kranti) approved the charter whole ("lock it, and make all
@@ -12,11 +12,11 @@
 > against the tree at `53bb467b`.
 >
 > **One default adjusted to the code** (reported to the coordinator, not routed around silently):
-> the notes and ADR-0113 Decision 2 say a kept floor's layout "is regenerated from the seed and
+> the notes and ADR-0120 Decision 2 say a kept floor's layout "is regenerated from the seed and
 > depth (free)". It is not free in this code: a floor's seed is drawn from the session's advancing
 > `spawnRand` stream (`generateDungeonFloor`, `dungeon_floor.go`), its seals and hidden rooms are
 > drawn for the delvers alive at its build, its fixtures are placed by the same stream, and its nav
-> grid changes as barriers open (FS-5FZ4J §D R22). ADR-0113's own consequence covers this ("any part
+> grid changes as barriers open (FS-5FZ4J §D R22). ADR-0120's own consequence covers this ("any part
 > of a floor's build that draws from a stream not derived from them, or depends on what happened
 > earlier in the run, ... must move into stored state"), so this FS keeps the built layout with the
 > floor (§A R3). The outcome the owner chose, a return restores the floor exactly, is unchanged.
@@ -51,7 +51,7 @@ climbs past the switch is stuck with a locked door, and "being stuck isn't fun".
   "Fog of war" entry.
 - **May not touch:** the matchmaker (`internal/matchmaker`, `internal/match_queue`), settlement,
   the proto, the gateway, generated code, any HTTP contract, the existing text of any FS or ADR. No
-  new colour token (ADR-0013). No sourced art (ADR-0021). The run keeps one active world (ADR-0113
+  new colour token (ADR-0013). No sourced art (ADR-0021). The run keeps one active world (ADR-0120
   Decision 4); no mutable state is shared across worlds (game-service CLAUDE.md).
 
 ## Requirements
@@ -70,7 +70,7 @@ climbs past the switch is stuck with a locked door, and "being stuck isn't fun".
    entity by id (the client's caches, the contract's mark, a purchase's merchant, the escape door
    and switch of FS-36KZS) still names it. The ECS gains one way to re-add an existing entity to a
    manager; nothing else in `internal/ecs` changes.
-3. **The floor's built layout is kept with it (promotion default: see the note above; ADR-0113's
+3. **The floor's built layout is kept with it (promotion default: see the note above; ADR-0120's
    consequence clause).** A store entry also holds the floor's per-floor session state as left: its
    dungeon layout (`dungeon`, nil on a floor of buildings), its nav grid with every barrier as it
    stood, its floor pool, its size and cell size, its occupied placement areas, and whatever
@@ -159,7 +159,7 @@ climbs past the switch is stuck with a locked door, and "being stuck isn't fun".
 22. The stairs down are a stairs entity of their own kind (a direction on the stairs component), so
     whatever already treats stairs as stairs (a monster keeps clear, Far Hand refuses them, the
     reveal key outlines them) treats them the same.
-23. **The party moves together** **(charter default; ADR-0113 Decision 5)**: taking the stairs
+23. **The party moves together** **(charter default; ADR-0120 Decision 5)**: taking the stairs
     down needs every living, non-escaped delver within the stairs' interact range, checked at the
     moment of interaction, the same rule and the same `party_not_gathered` refusal (with `missing`)
     as going up (FS-F6F88 §Requirements 17–22). Out of range is refused as for the stairs up.
@@ -441,7 +441,7 @@ climbs past the switch is stuck with a locked door, and "being stuck isn't fun".
 
 ## Out of Scope
 
-- A party split across floors, or a left floor simulated while the party is elsewhere (ADR-0113
+- A party split across floors, or a left floor simulated while the party is elsewhere (ADR-0120
   Decisions 4–5; several worlds a run).
 - Regenerating a returned-to floor fresh, or any respawn, reroll or refill on return.
 - Placing a room trial's stairs down (FS-JKGJF §Change: Every variant in the trial).

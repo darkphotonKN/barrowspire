@@ -148,6 +148,13 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			}
 			continue
 		}
+		// a field's dormant slot's prop, occupied or not (FS-THHST §E′ R23)
+		if dc, isProp := entity.GetComponent(ecs.ComponentTypeDormantProp); isProp {
+			if tc, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform); hasTransform {
+				backendState.DormantProps = append(backendState.DormantProps, dormantPropState(entity.ID, dc.(*components.DormantPropComponent), tc.(*components.TransformComponent)))
+			}
+			continue
+		}
 		// a challenge room's pieces ride with the seal's too, and the party
 		// carrying its key is the floor's (FS-9TR4A §E R32, R34)
 		if pc, isPiece := entity.GetComponent(ecs.ComponentTypeChallengePiece); isPiece {
@@ -629,7 +636,7 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			})
 		}
 
-		// -- Book effects (a run's witchlights; FS-X2CMM §F R34) --
+		// -- Book effects (a run's or a field's witchlights; FS-X2CMM §F R34) --
 		if effect, ok := bookEffectState(entity); ok {
 			backendState.BookEffects = append(backendState.BookEffects, effect)
 		}
@@ -706,10 +713,12 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 					X: transform.X,
 					Y: transform.Y,
 				},
-				IsOpen:   isOpen,
-				Items:    items,
-				Locked:   container.Locked,
-				Currency: heldCurrency(isOpen, container.Held),
+				IsOpen:    isOpen,
+				Items:     items,
+				Locked:    container.Locked,
+				Currency:  heldCurrency(isOpen, container.Held),
+				Personal:  container.Personal,
+				OwnCopyOf: container.OwnCopyOf,
 			}
 			if container.ReservedFor != uuid.Nil {
 				containerState.ReservedFor = container.ReservedFor.String()
@@ -718,9 +727,10 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 		}
 
 		// --- Walls ---
-		// a run's walls are its floor map's, never its state's (FS-KE075 §F R34)
+		// only the hub's walls ride its state: a run's are its floor map's
+		// (FS-KE075 §F R34), a field's its world_entered's (FS-JMQ16 §G R30e)
 		wallComp, isWall := entity.GetComponent(ecs.ComponentTypeWall)
-		if isWall && worldType != types.WorldTypeRun {
+		if isWall && worldType == types.WorldTypeHub {
 			wall := wallComp.(*components.WallComponent)
 			tc, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform)
 			if hasTransform {
@@ -838,14 +848,26 @@ func challengePieceState(id uuid.UUID, piece *components.ChallengePieceComponent
 	}
 }
 
+// dormantPropState is a dormant slot's prop on the wire (FS-THHST §E′ R23).
+func dormantPropState(id uuid.UUID, prop *components.DormantPropComponent, at *components.TransformComponent) *types.DormantPropState {
+	return &types.DormantPropState{
+		EntityID: id,
+		Prop:     string(prop.Prop),
+		Position: types.Position{X: at.X, Y: at.Y},
+		Occupied: prop.Occupied,
+	}
+}
+
 // lorePieceState is one lore piece on the wire, as a seal piece of its kind:
-// never active, no glyph. FS-5FZ4J §I R46.
+// never active, no glyph; a field lore object's key, none on the others.
+// FS-5FZ4J §I R46, FS-6J5F3 §A R3.
 func lorePieceState(id uuid.UUID, lore *components.LorePieceComponent, at *components.TransformComponent) *types.SealPieceState {
 	return &types.SealPieceState{
 		EntityID: id,
 		Kind:     string(lore.Kind),
 		Position: &types.Position{X: at.X, Y: at.Y},
 		Cell:     types.CellState{X: lore.Cell.X, Y: lore.Cell.Y},
+		Key:      lore.Key,
 	}
 }
 
@@ -992,26 +1014,32 @@ func (s *StateSerializer) FormatStateToClientState(backendState *types.BackendGa
 		CageKeyCarried: backendState.CageKeyCarried,
 		// the party carrying the reliquary's key (FS-9TR4A §E R34)
 		ReliquaryKeyCarried: backendState.ReliquaryKeyCarried,
+		// a field's dormant props, cut below as containers are (FS-THHST §E′ R23)
+		DormantProps: backendState.DormantProps,
 	}
 
-	// on a dungeon floor each recipient is sent only what lies near it
-	// (FS-KE075 §G, ADR-0060 Decisions 4 and 6)
-	if backendState.WorldType == types.WorldTypeRun && backendState.CellSize > 0 {
+	// on a dungeon floor and in a field each recipient is sent only what lies
+	// near it; with no one in play nothing is cut. A floor of buildings and the
+	// hub are never cut.
+	switch {
+	case backendState.WorldType == types.WorldTypeRun && backendState.CellSize > 0:
 		if centres := interestCentres(backendState, playerID); len(centres) > 0 {
-			state.Monsters = nearAny(backendState.Monsters, centres, monsterAt)
-			state.EncounterNPCs = nearAny(backendState.EncounterNPCs, centres, encounterNPCAt)
-			state.Containers = nearAny(backendState.Containers, centres, containerAt)
-			state.BookEffects = nearAny(backendState.BookEffects, centres, bookEffectAt)
-			// the tome is hidden: cut as a container is (FS-3103M §E R14)
-			if state.Tome != nil && !isNearAny(*state.Tome.Position, centres) {
-				state.Tome = nil
-			}
+			cutRunToInterest(state, backendState, centres)
+		}
+	case backendState.WorldType == types.WorldTypeField:
+		if centres := interestCentres(backendState, playerID); len(centres) > 0 {
+			cutFieldToInterest(state, backendState, centres)
 		}
 	}
 
-	// the hub and a field say where their walls are, an empty list when none;
-	// a run leaves the key out. The slice header is copied, as the stairs' is.
-	if backendState.WorldType != types.WorldTypeRun {
+	// a personal container is the recipient's own: their copy in its place,
+	// nobody else's copy ever (FS-RSRDG §Change: Tomb loot 2026-12-06 TL3)
+	state.Containers = ownView(state.Containers, playerID)
+
+	// the hub says where its walls are, an empty list when none; a run and a
+	// field leave the key out (FS-JMQ16 §G R30e). The slice header is copied,
+	// as the stairs' is.
+	if backendState.WorldType == types.WorldTypeHub {
 		walls := backendState.Walls
 		state.Walls = &walls
 	}
@@ -1114,8 +1142,47 @@ func (s *StateSerializer) RestBackendStatePool(state *types.BackendGameState) {
 	state.EncounterKeys = fresh(state.EncounterKeys)
 	state.CageKeyCarried = false
 	state.ReliquaryKeyCarried = false
+	state.DormantProps = fresh(state.DormantProps)
 	state.Contract = nil
 	state.ContractTaker = uuid.Nil
+}
+
+/**
+* ownView is the containers as the recipient is sent them: every other
+* member's own copy of a personal container left out, and the shut personal
+* container left out where the recipient has their own copy of it. A list
+* holding no copy is handed back as it is; otherwise a new list, never sharing
+* memory with containers. FS-RSRDG §Change: Tomb loot 2026-12-06 TL3, TL5.
+**/
+func ownView(containers []*types.ContainerState, playerID uuid.UUID) []*types.ContainerState {
+	var mine map[string]bool
+	copies := false
+	for _, c := range containers {
+		if c.OwnCopyOf == uuid.Nil {
+			continue
+		}
+		copies = true
+		if c.OwnCopyOf == playerID {
+			if mine == nil {
+				mine = map[string]bool{}
+			}
+			mine[c.Personal] = true
+		}
+	}
+	if !copies {
+		return containers
+	}
+	kept := make([]*types.ContainerState, 0, len(containers))
+	for _, c := range containers {
+		if c.OwnCopyOf != uuid.Nil && c.OwnCopyOf != playerID {
+			continue
+		}
+		if c.OwnCopyOf == uuid.Nil && c.Personal != "" && mine[c.Personal] {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept
 }
 
 // fresh is an empty list on new memory as large as the old, or nil if it was
@@ -1128,7 +1195,8 @@ func fresh[T any](list []T) []T {
 }
 
 // interestRadius is how far from an interest centre, in world px, a dungeon
-// floor's monsters and containers are still sent. FS-KE075 §G R36.
+// floor's or a field's cut entities are still sent. FS-KE075 §G R36; FS-JMQ16
+// §G R27 (the same radius in a field, D14).
 const interestRadius = 1600.0
 
 // interestCentres are where a recipient's interest is measured from: its own
@@ -1144,6 +1212,34 @@ func interestCentres(backendState *types.BackendGameState, playerID uuid.UUID) [
 		centres = append(centres, at)
 	}
 	return centres
+}
+
+// cutRunToInterest leaves out of a dungeon floor's state the monsters,
+// encounter NPCs, containers, book effects and hidden tome standing beyond the
+// interest radius of every centre. FS-KE075 §G, ADR-0060 Decisions 4 and 6.
+func cutRunToInterest(state *types.ClientGameState, backendState *types.BackendGameState, centres []types.Position) {
+	state.Monsters = nearAny(backendState.Monsters, centres, monsterAt)
+	state.EncounterNPCs = nearAny(backendState.EncounterNPCs, centres, encounterNPCAt)
+	state.Containers = nearAny(backendState.Containers, centres, containerAt)
+	state.BookEffects = nearAny(backendState.BookEffects, centres, bookEffectAt)
+	// the tome is hidden: cut as a container is (FS-3103M §E R14)
+	if state.Tome != nil && !isNearAny(*state.Tome.Position, centres) {
+		state.Tome = nil
+	}
+}
+
+// cutFieldToInterest leaves out of a field's state the monsters, containers,
+// NPCs (residents among them), lore objects, dormant props and book effects
+// standing beyond the interest radius of every centre. Players and gates are
+// never cut. FS-JMQ16 §G R27, R29, D14, D23; FS-THHST §E′ R23; a field's book
+// effects as a run's are (ADR-0118).
+func cutFieldToInterest(state *types.ClientGameState, backendState *types.BackendGameState, centres []types.Position) {
+	state.Monsters = nearAny(backendState.Monsters, centres, monsterAt)
+	state.BookEffects = nearAny(backendState.BookEffects, centres, bookEffectAt)
+	state.Containers = nearAny(backendState.Containers, centres, containerAt)
+	state.NPCs = nearAny(backendState.NPCs, centres, npcAt)
+	state.SealPieces = nearAny(backendState.SealPieces, centres, sealPieceAt)
+	state.DormantProps = nearAny(backendState.DormantProps, centres, dormantPropAt)
 }
 
 // nearAny is a new list of those in list standing within the interest radius
@@ -1173,6 +1269,12 @@ func monsterAt(m *types.MonsterState) types.Position { return m.Position }
 func encounterNPCAt(n *types.EncounterNPCState) types.Position { return n.Position }
 
 func containerAt(c *types.ContainerState) types.Position { return *c.Position }
+
+func npcAt(n *types.NPCState) types.Position { return *n.Position }
+
+func sealPieceAt(p *types.SealPieceState) types.Position { return *p.Position }
+
+func dormantPropAt(p *types.DormantPropState) types.Position { return p.Position }
 
 // resourceState is a delver's class resource as its owner is told it, its
 // ability priced in that pool at what a cast costs them, a kicker's lowering

@@ -2,7 +2,7 @@ import { createStore, type StoreApi } from "zustand";
 import { classDefaults, type CharacterChoices } from "@/data/classDefaults";
 import { ClassKey } from "@/data/classLore";
 import { WorldType, type FieldId } from "@/assets/types/client";
-import type { FloorMap } from "@/types/gameState";
+import type { FloorMap, WallState } from "@/types/gameState";
 import { lateFrame } from "@/ui/floor";
 import { apiClient } from "@/utils/api";
 import { ApiError } from "@/utils/apiError";
@@ -48,6 +48,13 @@ interface GameState {
    */
   floorMap: FloorMap | null;
 
+  /**
+   * The field's walls its `world_entered` carried (FS-JMQ16 §H R35b, §G R30d), kept here as the run's
+   * floor map is, so the field scene draws them as it starts whatever state reaches it first. No
+   * state carries a field's walls. Empty in any other world.
+   */
+  fieldWalls: readonly WallState[];
+
   /** The member's live characters, oldest first, from the server. */
   characters: Character[];
   /** Always one of `characters`' ids, or null when there are none. */
@@ -56,8 +63,11 @@ interface GameState {
   /** Notices from the last load (a local character whose name was taken), not yet shown. */
   rosterNotices: string[];
 
-  /** Set together: the world's id is meaningless without knowing its kind (and a field's id). */
-  setWorld: (id: string, worldType: WorldType, fieldId?: FieldId) => void;
+  /**
+   * Set together: the world's id is meaningless without knowing its kind (and a field's id and
+   * walls). Walls that are not a list are kept as none.
+   */
+  setWorld: (id: string, worldType: WorldType, fieldId?: FieldId, walls?: readonly WallState[]) => void;
   /**
    * Keeps a floor map: the latest, unless it is for another session than the world entered, or
    * late: from an earlier floor change than the one held, whatever its floor (FS-2A6D8 §G R38); from an
@@ -134,17 +144,19 @@ export function createGameStore({
       worldType: null,
       fieldId: null,
       floorMap: null,
+      fieldWalls: [],
       characters: [],
       activeCharacterId: null,
       rosterStatus: "idle",
       rosterNotices: [],
       resetsLanded: 0,
 
-      setWorld: (id, worldType, fieldId) =>
+      setWorld: (id, worldType, fieldId, walls) =>
         set({
           sessionId: id,
           worldType,
           fieldId: worldType === "field" ? (fieldId ?? null) : null,
+          fieldWalls: worldType === "field" && Array.isArray(walls) ? walls : [],
           // a map is its run's alone; a reconnect to the same run keeps it
           floorMap: id === get().sessionId ? get().floorMap : null,
         }),

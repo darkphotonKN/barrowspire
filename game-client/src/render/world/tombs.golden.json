@@ -1,0 +1,217 @@
+{
+  "tomb_nine_kings_1": {
+    "mapSize": {
+      "w": 1800,
+      "h": 1400
+    },
+    "dressing": [
+      {
+        "x": 1010,
+        "y": 1020,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 280,
+        "y": 1290,
+        "look": "gold"
+      },
+      {
+        "x": 280,
+        "y": 750,
+        "look": "gold"
+      },
+      {
+        "x": 110,
+        "y": 580,
+        "look": "sarcophagus_open"
+      }
+    ]
+  },
+  "tomb_nine_kings_2": {
+    "mapSize": {
+      "w": 1800,
+      "h": 1400
+    },
+    "dressing": [
+      {
+        "x": 1170,
+        "y": 720,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 230,
+        "y": 810,
+        "look": "gold"
+      },
+      {
+        "x": 280,
+        "y": 770,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 580,
+        "y": 770,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 1040,
+        "y": 510,
+        "look": "gold"
+      },
+      {
+        "x": 1120,
+        "y": 1160,
+        "look": "gold"
+      },
+      {
+        "x": 1020,
+        "y": 1050,
+        "look": "sarcophagus_open"
+      }
+    ]
+  },
+  "tomb_scribe_priest_1": {
+    "mapSize": {
+      "w": 1800,
+      "h": 1400
+    },
+    "dressing": [
+      {
+        "x": 1610,
+        "y": 1020,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 840,
+        "y": 1290,
+        "look": "gold"
+      },
+      {
+        "x": 840,
+        "y": 670,
+        "look": "gold"
+      },
+      {
+        "x": 740,
+        "y": 560,
+        "look": "sarcophagus_open"
+      }
+    ]
+  },
+  "tomb_scribe_priest_2": {
+    "mapSize": {
+      "w": 1800,
+      "h": 1400
+    },
+    "dressing": [
+      {
+        "x": 1550,
+        "y": 715,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 1140,
+        "y": 120,
+        "look": "gold"
+      },
+      {
+        "x": 1190,
+        "y": 80,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 1490,
+        "y": 80,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 790,
+        "y": 1290,
+        "look": "gold"
+      },
+      {
+        "x": 690,
+        "y": 1180,
+        "look": "sarcophagus_open"
+      },
+      {
+        "x": 1420,
+        "y": 1290,
+        "look": "gold"
+      },
+      {
+        "x": 200,
+        "y": 860,
+        "look": "gold"
+      },
+      {
+        "x": 320,
+        "y": 640,
+        "look": "urn"
+      },
+      {
+        "x": 100,
+        "y": 750,
+        "look": "sarcophagus_open"
+      }
+    ]
+  },
+  "tomb_veiled_queen": {
+    "mapSize": {
+      "w": 1800,
+      "h": 1400
+    },
+    "dressing": [
+      {
+        "x": 370,
+        "y": 1000,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 1160,
+        "y": 100,
+        "look": "gold"
+      },
+      {
+        "x": 1210,
+        "y": 60,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 1510,
+        "y": 60,
+        "look": "glyph_panel"
+      },
+      {
+        "x": 200,
+        "y": 670,
+        "look": "gold"
+      },
+      {
+        "x": 790,
+        "y": 1210,
+        "look": "gold"
+      },
+      {
+        "x": 690,
+        "y": 1100,
+        "look": "sarcophagus_open"
+      },
+      {
+        "x": 1420,
+        "y": 1250,
+        "look": "gold"
+      },
+      {
+        "x": 1540,
+        "y": 910,
+        "look": "urn"
+      },
+      {
+        "x": 1250,
+        "y": 1080,
+        "look": "sarcophagus_open"
+      }
+    ]
+  }
+}

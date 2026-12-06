@@ -90,7 +90,35 @@ describe("folkLook", () => {
         sheet: DEFAULT_RESIDENT_SHEET,
         variant: undefined,
       });
-      expect(BESPOKE_FOLK_SHEETS).toEqual({ confessor: "folk_confessor" });
+      expect(BESPOKE_FOLK_SHEETS).toEqual({
+        confessor: "folk_confessor",
+        hermit: "folk_hermit",
+        lantern_bearer: "folk_lantern_bearer",
+        bog_witch: "folk_bog_witch",
+        road_pilgrim: "folk_road_pilgrim",
+        gatewarden: "folk_gatewarden",
+      });
+    });
+
+    // Old Mosswick (FS-6J5F3 §E R35, §B R14): the hermit's own sheet once baked, the villager until then
+    it("should draw the hermit from folk_hermit when the art has it, and as the default villager until then", () => {
+      const withHermit = sheets({ folk_resident_trousers: ["idle", "walk"], folk_hermit: ["idle", "walk"] });
+      expect(folkLook(resident("hermit"), withHermit)).toEqual({ sheet: "folk_hermit", variant: undefined });
+      expect(folkLook(resident("hermit"), BAKED)).toEqual({ sheet: DEFAULT_RESIDENT_SHEET, variant: undefined });
+    });
+
+    // FS-RSRDG §G R45: Ishra, the Ashmar Sands' resident, appearance `lantern_bearer`
+    it("should draw the lantern-bearer from folk_lantern_bearer once baked, the default villager until then", () => {
+      const withIshra = sheets({ folk_resident_trousers: ["idle", "walk"], folk_lantern_bearer: ["idle", "walk"] });
+      expect(folkLook(resident("lantern_bearer"), withIshra)).toEqual({ sheet: "folk_lantern_bearer", variant: undefined });
+      expect(folkLook(resident("lantern_bearer"), BAKED)).toEqual({ sheet: DEFAULT_RESIDENT_SHEET, variant: undefined });
+    });
+
+    // FS-T1V3G: Mother Silt, the Forlorn Fen's resident, appearance `bog_witch`
+    it("should draw the bog-witch from folk_bog_witch once baked, the default villager until then", () => {
+      const withSilt = sheets({ folk_resident_trousers: ["idle", "walk"], folk_bog_witch: ["idle", "walk"] });
+      expect(folkLook(resident("bog_witch"), withSilt)).toEqual({ sheet: "folk_bog_witch", variant: undefined });
+      expect(folkLook(resident("bog_witch"), BAKED)).toEqual({ sheet: DEFAULT_RESIDENT_SHEET, variant: undefined });
     });
 
     it("should keep drawing builds and palettes as before beside it", () => {

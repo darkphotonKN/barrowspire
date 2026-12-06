@@ -49,7 +49,6 @@ server state and sends intents. ✅
 - [x] Queue for a match
 - [x] Enter a run when matched
 - [x] Move, attack, and interact
-- [x] Dodge roll → FS-7P736
 - [x] Equip and unequip from the loadout
 - [x] Render authoritative server state each tick
 - [x] Reconnect into an in-progress run
@@ -78,7 +77,6 @@ server state and sends intents. ✅
 - [ ] Allocated pickup notices → FS-V780R
 - [x] Unsafe marking on run finds → FS-18Z5F
 - [ ] Other delvers' names over their heads → FS-CH21F
-- [x] Class book → FS-X2CMM
 - [x] Floor seals → FS-5FZ4J
 - [x] Traps shown and sprung → FS-5FZ4J
 - [x] Secret doors and hidden rooms → FS-5FZ4J
@@ -99,6 +97,8 @@ server state and sends intents. ✅
 
 ### Character
 
+- [x] Dodge roll → FS-7P736
+- [x] Class book → FS-X2CMM
 - [x] Character level and experience display → FS-BDA7X
 - [x] Mercenary class → FS-MAMHR
 - [x] Gear and bag overlay → FS-HRH2J
@@ -117,7 +117,7 @@ server state and sends intents. ✅
 
 ### Onboarding
 
-- [ ] Tutorial cards → FS-PG5A4
+- [x] Tutorial cards → FS-PG5A4
 
 ### Presentation
 
@@ -211,10 +211,16 @@ server state and sends intents. ✅
 ### Field worlds
 
 - [x] Field world scene → FS-X2F2H
-- [x] Gentle Meadows look and creature → FS-X2F2H
-- [x] Forlorn Forest look and creatures → FS-3QHQZ
+- [x] Gentle Meadows look and creatures → FS-X2F2H
 - [x] Field edges without a horizon → FS-KSD6K
 - [ ] Field minimap → FS-P0HSP
+- [x] Moving between linked field worlds and interior floors → FS-JMQ16
+- [x] Reading lore, talking to residents and entering huts in field worlds → FS-6J5F3
+- [x] Dormant monsters and field bosses drawn in field worlds → FS-THHST
+- [x] The Wayfarers' Road look and creatures → FS-W7RM2
+- [x] The Greywold Barrens and Castle Varnhold look and creatures → FS-94CK3
+- [x] The Ashmar Sands and tomb look and creatures → FS-RSRDG
+- [x] The Forlorn Fen look and creatures → FS-T1V3G
 
 ### Party
 

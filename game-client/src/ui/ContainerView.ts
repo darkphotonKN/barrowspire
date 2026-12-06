@@ -82,6 +82,10 @@ const FACE_OF: Record<ContainerKind, ContainerFace> = {
   drop_pile: "bone_heap",
   // a hidden cache is opened as a sack is (FS-0CQS4 §G R40)
   hidden_cache: "satchel",
+  // a tomb's personal containers wear their nearest kin's faces: the urn the sack's, as a tomb's
+  // sack is drawn as an urn; the sarcophagus the coffer (FS-RSRDG §Change: Tomb loot 2026-12-06 TL9)
+  urn: "satchel",
+  sarcophagus: "coffer",
 };
 
 /** The face a container opens into. Read the kind through `placedKind`; anything else is a coffer (D2). */

@@ -106,14 +106,16 @@ func darkWarrior(t *testing.T, em *ecs.EntityManager, x, y float64) *ecs.Entity 
 }
 
 // A cleave points along the facing at its wind-up's start: it hits a delver in
-// front within 110 px and 60° of that facing, not one behind, nor one at the
-// side past 60°, nor one in front beyond its reach. FS-C8VM7 §B R13, R14.
+// front within 110 px and 60° of that facing, not one behind, even with its
+// body over the cleaver's back, nor one at the side past 60°, nor one in front
+// beyond its reach. FS-C8VM7 §B R13, R14.
 func TestMonsterAbility_CleaveHitsTheConeInFront(t *testing.T) {
 	em := ecs.NewEntityManager()
 	w := darkWarrior(t, em, 500, 500)
 	target := sturdy(delver(em, 600, 500))  // in front, 100 px: aimed at
 	flank := sturdy(delver(em, 550, 570))   // 54° off the facing, 86 px
 	behind := sturdy(delver(em, 420, 500))  // 80 px behind
+	hugging := sturdy(delver(em, 490, 500)) // 10 px behind, its body over the cleaver's
 	side := sturdy(delver(em, 500, 590))    // 90° off
 	far := sturdy(delver(em, 500+115, 500)) // in front, past the reach
 	monster(w).Target = target.ID           // the one it is after, though another stands nearer
@@ -125,6 +127,7 @@ func TestMonsterAbility_CleaveHitsTheConeInFront(t *testing.T) {
 	assert.Equal(t, 100000-mitigated(30, 1.6), health(target))
 	assert.Equal(t, 100000-mitigated(30, 1.6), health(flank))
 	assert.Equal(t, 100000, health(behind))
+	assert.Equal(t, 100000, health(hugging), "a body behind the cleaver's centre is outside the cone")
 	assert.Equal(t, 100000, health(side))
 	assert.Equal(t, 100000, health(far))
 }
@@ -442,4 +445,343 @@ func TestDeathBurst_LandsOnTheHuntedEncounterNPCs(t *testing.T) {
 	assert.Less(t, health(ally), 1000)
 	assert.Less(t, health(peaceful), 1000)
 	assert.Equal(t, 1000, health(caged))
+}
+
+// charge is FS-94CK3 §H R40's charge, on a test sheet.
+var charge = components.MonsterAbility{
+	Kind: components.MonsterAbilityCharge, Shape: components.AbilityCharge,
+	MinRange: 160, MaxRange: 420, WindUp: 0.9, LeapTime: 0.45, Cooldown: 9, Multiplier: 1.8,
+	Radius: 130, Arc: 140,
+}
+
+// charger stands a troll-timed monster with the charge at (x, y), its level
+// damage 30 and its aggro wide enough to see past the charge's reach.
+func charger(t *testing.T, em *ecs.EntityManager, x, y float64) *ecs.Entity {
+	t.Helper()
+	e := troll(t, em, x, y)
+	m := monster(e)
+	m.Ability = charge
+	m.AggroRadius, m.LeashRadius = 600, 900
+	cc, _ := e.GetComponent(ecs.ComponentTypeCombat)
+	cc.(*components.CombatComponent).Attack = 30
+	return e
+}
+
+// The charge is chosen only with its target between 160 and 420 px: at 100 or
+// 500 px it is not, at 300 it is. FS-94CK3 §H R40.
+func TestCharge_ChosenOnlyInsideItsDistances(t *testing.T) {
+	tests := []struct {
+		name string
+		at   float64
+		want bool
+	}{
+		{"100 px", 100, false},
+		{"300 px", 300, true},
+		{"500 px", 500, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			c := charger(t, em, 500, 500)
+			d := delver(em, 500+tt.at, 500)
+
+			brawl(em, 1)
+
+			m := monster(c)
+			require.Equal(t, d.ID, m.Target, "it is after the delver")
+			assert.Equal(t, tt.want, m.Action == components.MonsterActionAbility)
+			assert.Equal(t, tt.want, m.AbilityCooldown > 0)
+		})
+	}
+}
+
+// A charge winds up 0.9 s rooted on the point its target stood on, rushes
+// there in 0.45 s, the target stepping off it not moving it, and lands a
+// 140°/130 px cone facing the rush at 1.8 × its level damage: on whoever
+// stands on the point or ahead of it within reach, never behind it, nor on
+// the target who left. Its 9 s cooldown starts with the wind-up.
+// FS-94CK3 §H R40, R41.
+func TestCharge_WindsUpRootedThenRushesToTheFixedPointAndLandsItsCone(t *testing.T) {
+	em := ecs.NewEntityManager()
+	c := charger(t, em, 800, 500)
+	target := sturdy(delver(em, 500, 500)) // 300 px west
+	brawl(em, 1)
+
+	m := monster(c)
+	require.Equal(t, components.MonsterActionAbility, m.Action)
+	assert.Equal(t, 500.0, m.AbilityPending.X, "fixed where its target stood")
+	assert.Equal(t, 500.0, m.AbilityPending.Y)
+	assert.InDelta(t, 1.35, m.AbilityPending.Remaining, 1e-9, "the wind-up and the rush until it lands")
+	assert.Equal(t, 9.0, m.AbilityCooldown)
+	assert.Equal(t, -1.0, m.FacingX, "it faces the rush")
+
+	moveTo(t, target, 500, 700)                 // steps off the point
+	onPoint := sturdy(delver(em, 500, 500))     // on the landing point, the cone's apex
+	ahead := sturdy(delver(em, 380, 540))       // 126 px past it, 18° off the rush
+	behind := sturdy(delver(em, 560, 500))      // 60 px behind it
+	wide := sturdy(delver(em, 500-30, 500+100)) // 73° off the rush, past the 70°
+
+	brawl(em, ticks(0.9)-2)
+	assert.Equal(t, 800.0, transformOf(t, c).X, "rooted through the wind-up")
+	assert.Zero(t, velocityOf(t, c).VX)
+	assert.Equal(t, 500.0, m.AbilityPending.X, "the point did not follow the target")
+
+	brawl(em, ticks(0.2))
+	assert.Less(t, transformOf(t, c).X, 800.0, "it is rushing")
+	assert.Greater(t, transformOf(t, c).X, 500.0)
+	assert.Equal(t, components.MonsterActionAbility, m.Action)
+	assert.Equal(t, -1.0, m.FacingX, "still facing the rush")
+
+	brawl(em, ticks(0.45))
+	assert.Equal(t, 500.0, transformOf(t, c).X, "it ends on the point")
+	assert.Equal(t, 500.0, transformOf(t, c).Y)
+	hit := 100000 - mitigated(30, 1.8)
+	assert.Equal(t, hit, health(onPoint))
+	assert.Equal(t, hit, health(ahead))
+	assert.Equal(t, 100000, health(behind), "behind the point is outside the cone")
+	assert.Equal(t, 100000, health(wide))
+	assert.Equal(t, 100000, health(target), "the target who left is missed")
+	assert.Zero(t, m.AbilityPending.Remaining)
+}
+
+// keepOut lays a keep-out rect of a dressing kind, by its top-left corner.
+func keepOut(em *ecs.EntityManager, x, y, w, h float64, dressing components.WallDressing) {
+	wall := components.NewWallComponent(uuid.New(), uuid.New(), w, h)
+	wall.Dressing = dressing
+	e := em.CreateEntity()
+	e.AddComponent(wall)
+	e.AddComponent(components.NewTransformComponent(x, y))
+}
+
+// On a floor with no grid, as the fields and the castle floors are, a charge
+// whose line from where it stands to its landing point crosses a `wall`
+// keep-out is called off as its wind-up ends: it never rushes, lands nothing,
+// and its cooldown stays spent, as a leap's call-off does. Coordinator ruling
+// on FS-94CK3 §H R40 (2026-12-06).
+func TestCharge_NoGrid_RushLineCrossingAWall_IsCalledOff(t *testing.T) {
+	em := ecs.NewEntityManager()
+	c := charger(t, em, 800, 500)
+	target := sturdy(delver(em, 500, 500))
+	keepOut(em, 640, 300, 20, 400, components.WallDressingWall) // between them: x 640–660
+	skirmish(em, 1)
+	m := monster(c)
+	require.Equal(t, components.MonsterActionAbility, m.Action, "chosen: it cannot tell yet")
+
+	skirmish(em, ticks(0.9))
+
+	assert.Zero(t, m.AbilityPending.Remaining, "called off")
+	assert.Greater(t, transformOf(t, c).X, 660.0, "it never crossed the wall")
+	assert.Greater(t, m.AbilityCooldown, 7.0, "its cooldown stays spent")
+	assert.Equal(t, 100000, health(target))
+}
+
+// The rush ignores the pillars and furniture it passes over: a line crossing
+// only a pillar and a long table rushes, lands on its point and lands its cone.
+// FS-94CK3 §H R40, §Edge States "The charge's rush path crosses a pillar".
+func TestCharge_NoGrid_RushLineCrossingOnlyAPillarAndATable_RushesAndLands(t *testing.T) {
+	em := ecs.NewEntityManager()
+	c := charger(t, em, 800, 500)
+	target := delver(em, 500, 500)
+	keepOut(em, 630, 480, 40, 40, components.WallDressingPillar)
+	keepOut(em, 540, 470, 60, 60, "long_table")
+	skirmish(em, 1)
+	m := monster(c)
+	require.Equal(t, components.MonsterActionAbility, m.Action)
+
+	moveTo(t, target, 500, 900) // steps away, out of the cone
+	ahead := sturdy(delver(em, 400, 500))
+	for range ticks(1.35) {
+		if m.AbilityPending.Remaining == 0 {
+			break
+		}
+		skirmish(em, 1)
+	}
+
+	require.Zero(t, m.AbilityPending.Remaining, "it landed")
+	at := transformOf(t, c)
+	assert.InDelta(t, 500.0, at.X, 1e-9, "it rushed over the pillar and the table to the point")
+	assert.InDelta(t, 500.0, at.Y, 1e-9)
+	assert.Equal(t, 100000-mitigated(30, 1.8), health(ahead), "its cone landed")
+}
+
+// FS-RSRDG §D R26–R30, §D′ R31 (I-RSRDG-5): the mummy-king's wake call.
+
+// wakeCall is the mummy-king's call as its sheet gives it.
+var wakeCall = components.MonsterAbility{
+	Kind: components.MonsterAbilityWakeCourt, Shape: components.AbilityCall, WindUp: 1.0,
+}
+
+// court records each call it is asked to wake, king and waker.
+type court struct{ calls [][2]uuid.UUID }
+
+func (c *court) WakeCourt(king, waker uuid.UUID) {
+	c.calls = append(c.calls, [2]uuid.UUID{king, waker})
+}
+
+// mummyKing stands a troll-timed king with the wake call at (x, y), at
+// health of 1000, tethered to a 420 px chamber round where it stands.
+func mummyKing(t *testing.T, em *ecs.EntityManager, x, y float64) *ecs.Entity {
+	t.Helper()
+	e := troll(t, em, x, y)
+	m := monster(e)
+	m.Archetype, m.Name, m.Boss = components.MonsterArchetypeMummyKing, "Sethra the Veiled", true
+	m.Ability = wakeCall
+	m.Tether = components.Tether{X: x, Y: y, Radius: 420}
+	hc, _ := e.GetComponent(ecs.ComponentTypeHealth)
+	hc.(*components.HealthComponent).CurrentHealth, hc.(*components.HealthComponent).MaxHealth = 1000, 1000
+	return e
+}
+
+// wound sets a monster's health.
+func wound(e *ecs.Entity, hp int) {
+	hc, _ := e.GetComponent(ecs.ComponentTypeHealth)
+	hc.(*components.HealthComponent).CurrentHealth = hp
+}
+
+// summon ticks monster AI, with its court, and combat together for n ticks.
+func summon(em *ecs.EntityManager, c Court, n int) {
+	ai := NewMonsterAISystem(firstRoll, nil)
+	ai.Court = c
+	combat := NewCombatSystem(em, neverCrit, PlayerDamageOff, testUniqueEffects)
+	for range n {
+		entities := em.GetAllEntities()
+		ai.Update(tickSeconds, entities)
+		combat.Update(tickSeconds, entities, nil)
+	}
+}
+
+// Above half health the king fights as any monster, the call never chosen by
+// range; at half or below it starts `wake_court`, rooted, striking no one for
+// its 1.0 s wind-up, then asks its court to wake on its target, once, dealing
+// no damage. R26, R31; AC "the wake call".
+func TestWakeCall_AtHalfHealth_WindsUpRootedThenWakesTheCourtOnItsTarget(t *testing.T) {
+	em := ecs.NewEntityManager()
+	k := mummyKing(t, em, 500, 500)
+	d := sturdy(delver(em, 550, 500))
+	c := &court{}
+
+	wound(k, 501)
+	summon(em, c, 1)
+	require.Equal(t, components.MonsterActionAttack, monster(k).Action, "above half it swings")
+	monster(k).WindUpRemaining, monster(k).AttackCooldown = 0, 0
+
+	wound(k, 500)
+	summon(em, c, 1)
+	m := monster(k)
+	assert.Equal(t, components.MonsterActionAbility, m.Action)
+	assert.InDelta(t, 1.0, m.AbilityPending.Remaining, 1e-9)
+	assert.True(t, m.CallSpent)
+
+	struck := health(d)
+	for range ticks(1.0) - 2 {
+		summon(em, c, 1)
+		assert.Zero(t, velocityOf(t, k).VX, "rooted through the wind-up")
+		assert.Equal(t, components.MonsterActionAbility, monster(k).Action)
+	}
+	assert.Empty(t, c.calls, "not before the wind-up ends")
+	summon(em, c, 1)
+	assert.Equal(t, [][2]uuid.UUID{{k.ID, d.ID}}, c.calls)
+	assert.Equal(t, struck, health(d), "the call deals no damage")
+
+	wound(k, 100)
+	summon(em, c, ticks(3))
+	assert.Len(t, c.calls, 1, "once per engagement")
+}
+
+// A reset during the wind-up drops it: nothing wakes, and the king is armed
+// again, so its next fall to half calls again. A death during the wind-up
+// lands nothing. R28, R29; Edge States.
+func TestWakeCall_ResetOrDeathDuringTheWindUp_WakesNothing(t *testing.T) {
+	t.Run("reset, armed again", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		k := mummyKing(t, em, 500, 500)
+		d := sturdy(delver(em, 550, 500))
+		c := &court{}
+		wound(k, 400)
+		summon(em, c, 1)
+		require.True(t, monster(k).CallSpent)
+
+		reset(k, monster(k))
+		assert.False(t, monster(k).CallSpent, "armed again")
+		assert.Zero(t, monster(k).AbilityPending.Remaining, "its wind-up dropped")
+		monster(k).Returning = false
+		summon(em, c, ticks(1.0))
+		assert.Empty(t, c.calls, "full health: no call")
+
+		wound(k, 400)
+		summon(em, c, ticks(1.0)+1)
+		assert.Equal(t, [][2]uuid.UUID{{k.ID, d.ID}}, c.calls, "its next fall to half calls")
+	})
+	t.Run("death", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		k := mummyKing(t, em, 500, 500)
+		sturdy(delver(em, 550, 500))
+		c := &court{}
+		wound(k, 400)
+		summon(em, c, 1)
+
+		wound(k, 0)
+		NewMonsterDeathSystem(em, 4).Update(tickSeconds, em.GetAllEntities())
+		summon(em, c, ticks(1.0))
+		assert.Empty(t, c.calls)
+	})
+}
+
+// Its target gone by the landing, the waker is the nearest player in play
+// inside its chamber; with none (a fallen player beside it counts for
+// nothing), nothing wakes and it is armed again, calling once it has someone
+// to fight. R29, R30.
+func TestWakeCall_TargetGoneAtTheLanding_WakesOnTheNearestInTheChamberOrNone(t *testing.T) {
+	t.Run("the nearest in play in the chamber", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		k := mummyKing(t, em, 500, 500)
+		target := sturdy(delver(em, 550, 500))
+		c := &court{}
+		wound(k, 400)
+		summon(em, c, 1)
+
+		leaveDelver(target)
+		near := sturdy(delver(em, 500, 800))   // 300 px in, out of its aggro
+		sturdy(delver(em, 500, 860))           // 360 px in, farther
+		sturdy(delver(em, 1000, 500))          // outside the chamber
+		wound(sturdy(delver(em, 520, 500)), 0) // fallen beside it
+		summon(em, c, ticks(1.0))
+		assert.Equal(t, [][2]uuid.UUID{{k.ID, near.ID}}, c.calls)
+		assert.True(t, monster(k).CallSpent)
+	})
+	t.Run("nobody in play in the chamber", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		k := mummyKing(t, em, 500, 500)
+		target := sturdy(delver(em, 550, 500))
+		c := &court{}
+		wound(k, 400)
+		summon(em, c, 1)
+
+		wound(target, 0) // fallen at its feet
+		sturdy(delver(em, 1000, 500))
+		summon(em, c, ticks(1.0))
+		assert.Empty(t, c.calls)
+		assert.False(t, monster(k).CallSpent, "armed again")
+		assert.NotEqual(t, components.MonsterActionAbility, monster(k).Action, "with no one to fight it waits for its next target")
+
+		newcomer := sturdy(delver(em, 600, 500))
+		summon(em, c, ticks(1.0)+1)
+		assert.Equal(t, [][2]uuid.UUID{{k.ID, newcomer.ID}}, c.calls, "and calls on them")
+	})
+}
+
+// A stun during the wind-up drops it as it drops any monster ability's,
+// nothing landing and the call left spent for the engagement. R29 (C8VM7 §B).
+func TestWakeCall_StunDuringTheWindUp_LandsNothingAndStaysSpent(t *testing.T) {
+	em := ecs.NewEntityManager()
+	k := mummyKing(t, em, 500, 500)
+	sturdy(delver(em, 550, 500))
+	c := &court{}
+	wound(k, 400)
+	summon(em, c, 1)
+
+	stun(monster(k), 0.5)
+	summon(em, c, ticks(2.0))
+	assert.Empty(t, c.calls)
+	assert.True(t, monster(k).CallSpent)
 }

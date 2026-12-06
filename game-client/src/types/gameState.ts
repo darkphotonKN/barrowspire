@@ -1,5 +1,7 @@
 // Game state types matching Go server structures
 
+import type { FieldId } from "@/assets/types/client";
+
 // Matching Go uuid.UUID type
 export type UUID = string;
 
@@ -429,12 +431,21 @@ export interface AffixState {
  * where a chest would (a chest in every respect but its look and its roll), or the drop pile a
  * slain monster left, which is always open and stays in state, emptied, once its last item is
  * taken; or a hidden cache, a loose stone in a room's wall, sent only once detected and opened as a
- * sack is (FS-0CQS4 §G R39, R40). The wire may carry a kind this client does not know: read it
- * through {@link placedKind}.
+ * sack is (FS-0CQS4 §G R39, R40); or a tomb's burial urn or open sarcophagus, a personal container each
+ * player loots for themselves, sent to each as their own (FS-RSRDG §Change: Tomb loot 2026-12-06 TL2,
+ * TL9). The wire may carry a kind this client does not know: read it through {@link placedKind}.
  */
-export type ContainerKind = "chest" | "sack" | "drop_pile" | "hidden_cache";
+export type ContainerKind = "chest" | "sack" | "drop_pile" | "hidden_cache" | PersonalKind;
 
-const CONTAINER_KINDS: readonly string[] = ["chest", "sack", "drop_pile", "hidden_cache"] satisfies ContainerKind[];
+/** A tomb's personal containers (FS-RSRDG §Change: Tomb loot 2026-12-06 TL2). */
+export type PersonalKind = "urn" | "sarcophagus";
+
+const CONTAINER_KINDS: readonly string[] = ["chest", "sack", "drop_pile", "hidden_cache", "urn", "sarcophagus"] satisfies ContainerKind[];
+
+/** Whether a container is a personal container: one each player loots for themselves, its state their own. */
+export function isPersonal(kind: ContainerKind): kind is PersonalKind {
+  return kind === "urn" || kind === "sarcophagus";
+}
 
 /**
  * The kind a container is drawn and opened as: its own, or a chest's when this client does not
@@ -666,6 +677,8 @@ export interface SealPieceState {
   cell: CellState;
   glyph?: string;
   active: boolean;
+  /** A field lore object's key (`kind` "lore_object", FS-6J5F3 §A R3): its look and line; absent on every other piece. */
+  key?: string;
 }
 
 /**
@@ -752,6 +765,12 @@ export interface WallState {
   position: Position;
   width: number;
   height: number;
+  /**
+   * A field keep-out's dressing kind (`water`, `hedge`, `den`), only when it names one; absent on
+   * every hub, run and other wall. A kind this client does not know is dressed by size
+   * (FS-X2F2H §Change: A sprawling Meadows R73, R74).
+   */
+  dressing?: string;
 }
 
 /**
@@ -786,9 +805,10 @@ export interface GateState {
   /**
    * `hub` is a field's entrance gate, the road back (FS-X2F2H §Requirements 3). `dev_endgame_run`
    * starts a run, not a field visit (FS-BDRTJ §Change: Endgame test run, R19), as does
-   * `dev_room_trial` (FS-JKGJF §A R2).
+   * `dev_room_trial` (FS-JKGJF §A R2). A field's gate to another field world names that world's
+   * field id (FS-JMQ16 §A R1, §H R31): a road, a door or stairs.
    */
-  destination: "spire" | "forest" | "meadows" | "dev_test_room" | "dev_endgame_run" | "dev_room_trial" | "hub";
+  destination: "spire" | "fen" | "meadows" | "dev_test_room" | "dev_endgame_run" | "dev_room_trial" | "hub" | FieldId;
   position: Position;
   /** World px from `position` within which a player is at the gate. */
   range: number;
@@ -823,11 +843,27 @@ export type MonsterArchetype =
   | "blood_demon"
   // a Master Spire's boss (FS-M8CSE §E R25): sent only on the top floor of a height-10 run
   | "daagon"
-  // the Forlorn Forest's dead (FS-3QHQZ R18): sent only in the Forest field
+  // the Forest's dead: the zombie in no field's table now (sent only by the dev room), the ghost the
+  // Fen's main enemy (FS-T1V3G §B R11, R16)
   | "zombie"
   | "ghost"
+  // the Forlorn Fen's own dead (FS-T1V3G §B R14, R15): sent only in the Fen field
+  | "drowned_zombie"
+  | "mire_lurker"
   // Gentle Meadows' one creature (FS-X2F2H R53): sent only in the Meadows field
   | "boar"
+  // the Ashmar Sands' creatures (FS-RSRDG §C R18–R20): sent only in the Sands field
+  | "sun_husk"
+  | "jackal"
+  | "dust_ghost"
+  // the tombs' dead (FS-RSRDG §D R22): sent only in the tomb fields, awake or risen from a slot
+  | "mummy"
+  // the tombs' kings (FS-RSRDG §D R25): one archetype on each king's boss point, a boss
+  | "mummy_king"
+  // Sir Corvane the Oathbound (FS-94CK3 §H R38–R39): sent only on the Keep's boss point, a boss
+  | "knight_lord"
+  // field wildlife in packs round a den (FS-X2F2H §Change: A sprawling Meadows R75): sent only in fields
+  | "wolf"
   // the Spire's tiered variants (FS-C8VM7 §A R3): sent only on run floors, by the floor's pool
   | "ghast"
   | "ravener"
@@ -857,15 +893,25 @@ export type MonsterArchetype =
   // the hostile humans (FS-4EC7Z §F R24): turned and called Cutthroats, and the contract's mark,
   // each in its `look`; sent only on run floors
   | "cutthroat"
-  | "contract_mark";
+  | "contract_mark"
+  // the Greywold Barrens' and Castle Varnhold's dead (FS-94CK3 §J R53): sent only in those fields
+  | "fallen_soldier"
+  | "fallen_ghoul"
+  | "undead_knight"
+  // the Wayfarers' Road's bandits (FS-W7RM2 §D R15), each in its `look`: sent only in that field
+  | "bandit_cutthroat"
+  | "bandit_archer"
+  | "bandit_brute";
 
 /**
  * What a monster is doing this tick. `attack` is the wind-up and the strike (a demon's slam).
  * `claw` is a demon's fire claw (FS-VHGE7 §B R24): no wind-up, reported for 0.4 s from the tick
  * it lands while the demon stands still. `stunned` is every tick an Earthbreaker stun runs on it
  * (FS-04EEA §C R17), whatever it was doing, a leap in the air included; `dead` wins over it.
+ * `rise` is a woken dormant monster standing up out of its prop for 1.2 s, still and unable to
+ * strike (FS-THHST §E R19, §E′ R22); a field only, and `dead` wins over it.
  */
-export type MonsterAction = "idle" | "move" | "attack" | "claw" | "ability" | "stunned" | "dead";
+export type MonsterAction = "idle" | "move" | "attack" | "claw" | "ability" | "stunned" | "rise" | "dead";
 
 /** A monster ability's kind (FS-C8VM7 §B R11, R17). */
 export type MonsterAbilityKind =
@@ -876,7 +922,14 @@ export type MonsterAbilityKind =
   | "cleave"
   | "volley"
   | "dagger"
-  | "rock";
+  | "rock"
+  /** Sir Corvane's: a rush to a fixed point, then a cone from there along his facing (FS-94CK3 §H R41). */
+  | "charge"
+  /**
+   * The mummy-king's call to its chamber's dormant dead (FS-RSRDG §D′ R31): lands no hit, so it
+   * comes with radius 0 and draws no area; its 1.0 s wind-up is the king's `call` clip.
+   */
+  | "wake_court";
 
 /**
  * A monster's pending ability (FS-C8VM7 §B R17): sent while its area or cone is pending (its
@@ -902,7 +955,8 @@ export interface MonsterState {
   archetype: MonsterArchetype;
   /**
    * A hostile human's art variant within its archetype (FS-4EC7Z §F R24): a Cutthroat's
-   * `cutthroat_a`, the mark's `hooded_duelist`; absent for every archetype whose look is itself.
+   * `cutthroat_a`, the mark's `hooded_duelist`, a bandit's `bandit_archer_b` (FS-W7RM2 §D R15);
+   * absent for every archetype whose look is itself.
    */
   look?: string;
   /** Server-authored display name, including any elite prefix. */
@@ -920,6 +974,18 @@ export interface MonsterState {
   max_health: number;
 }
 
+/**
+ * A field's dormant slot's prop (FS-THHST §E R18, §E′ R23): dressing, never a target. `occupied`
+ * while its monster lies in it unseen; cleared from the wake until the slot re-arms. `prop` names
+ * its kind, `sarcophagus` first.
+ */
+export interface DormantPropState {
+  entity_id: UUID;
+  prop: string;
+  position: Position;
+  occupied: boolean;
+}
+
 export interface ClientGameState {
   session_id: UUID;
   /** Which kind of world this state came from. Mirrors types.WorldType. */
@@ -930,9 +996,9 @@ export interface ClientGameState {
   items: string[]; // TODO: Update when items are structured
   doors: DoorState[];
   /**
-   * The hub's and a field's walls, every tick. A run's state has none on any floor: its walls
-   * come once per floor in its `floor_map` (FS-KE075 §F.34, ADR-0060), so the run scene never
-   * reads this key.
+   * The hub's walls, every tick. A run's state has none on any floor: its walls come once per floor
+   * in its `floor_map` (FS-KE075 §F.34, ADR-0060), so the run scene never reads this key. A field's
+   * state has none either: its walls ride its `world_entered` (FS-JMQ16 §G R30d, R30e).
    */
   walls?: WallState[];
   containers: ContainerState[];
@@ -996,6 +1062,8 @@ export interface ClientGameState {
   cage_key_carried?: boolean;
   /** Set while the party carries the floor's reliquary key; absent otherwise (FS-9TR4A §E R34). */
   reliquary_key_carried?: boolean;
+  /** A field's dormant props, cut by nearness as containers are; absent with none, and in the hub and a run (FS-THHST §E′ R23). */
+  dormant_props?: DormantPropState[];
   escaped_count: number; // Number of players who have escaped
 }
 

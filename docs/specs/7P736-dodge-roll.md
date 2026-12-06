@@ -214,3 +214,100 @@ walk is open ground to its roll. Holding a pit as rock to the roll alone would p
 starts a roll while over a pit out of it, and would make the roll the one move that cannot cross
 the chasm. The Edge State "Rolling over a pit's edge" holds for a grounded roller. Pinned by
 `TestRoll_AfloatPassesShutPits` (game-service `internal/systems/roll_test.go`).
+
+## Change: Owner review 2026-12-06
+
+Status: shipped
+Date: 2026-12-06
+
+> The owner played the areas-development build on 2026-12-06 and ruled that the roll works
+> everywhere but the town. Recorded `--from-thread` from the ruling, with no interview.
+> **(owner)** marks the owner's words; **(write-a-spec default)** a gap this promotion filled at
+> acceptance-criteria level, with its reason. Related ADR:
+> [ADR-0118](../adr/0118-the-class-book-and-the-roll-work-in-every-world-but-the-town.md) (the
+> class book and the roll work in every world but the town). Interiors are field worlds (ADR-0113),
+> so "a field" below always includes Castle Varnhold's floors, the tombs and the cellars. Sibling:
+> FS-X2CMM `§Change: Owner review 2026-12-06` (the class book, the same rule).
+
+This section replaces the charter default "escape runs only, not the hub or a field" wherever the
+original order writes it: R1's "in an escape run" and its charter-default note, R6's "not in an
+escape run" refusal, R13's "Space does nothing in the hub, a field", the game-service acceptance
+line "Refused with nothing changed: ... in the hub or a field", the game-client acceptance line
+"Space in a run sends `roll` ... nothing in the hub, a field", and Out of Scope "Rolling in the hub
+or a field". Where the original order says "a delver" or "a run", read "a player" and "any world
+but the town". R2–R5, R7–R10, R12 and R14–R17 stand as written, in every world that takes a roll.
+
+### Requirements
+
+RR1. **Every world but the town (owner).** A `roll` from a player in play starts a roll in any
+     world but the town (world type `hub`): fields, interiors and escape runs. In the town it is
+     refused, silently and with nothing spent, as R6 refuses. R6's other refusals stand (not in
+     play, which in a field includes fallen; inside the cooldown; already rolling; inside a dash or
+     charge; a bad direction). The test is "not the hub", never "is a run" (ADR-0118).
+RR2. **The sweep in a field (write-a-spec default — reason: R4 names a run's blockers; a field's
+     are its keep-outs).** In a field the roll is swept against the field's keep-out walls (every
+     wall in the field's state, whatever its dressing kind: trees, rocks, water, castle walls,
+     pillars, furniture rects, tomb walls) and the world's edge, and stops where it touches, as R4
+     stops it at a wall. Bodies (players, monsters, residents) do not stop it.
+RR3. **A world switch is a floor change (write-a-spec default — reason: R11's rule, with the world
+     standing in for the floor outside a run).** A roll whose body comes within a gate's range
+     crosses that gate as walking there would (FS-JMQ16 R31: the crossing is the client's on the
+     server-reported position); the switch ends the roll with the world. **Outside a run the roll
+     cooldown carries across a world switch exactly as the body's health, buffs and satchel carry
+     across a gate between field worlds (owner review consequence — replaces "as far as the world
+     switch already carries other cooldowns"; FS-JMQ16 §B R8, D8; mirrors FS-X2CMM `§Change: Owner
+     review 2026-12-06` OR4).** No carry mechanism is added; entering or leaving a run starts the
+     roll ready, as today.
+RR4. **Invulnerability reads as written (R5).** No hit lands on a rolling player in any world:
+     a monster's, and in a world with player damage on, another player's too. A lasting status
+     keeps ticking, as R5 says.
+RR5. **The client.** Space sends `roll` in every world but the town, with R13's direction rule and
+     its other exceptions (dead or fallen, spectating, a focused text input, the cooldown on the
+     wire). The field scene binds the roll as the run scene does, predicts it as R14 says against
+     the field's walls as the client holds them (FS-JMQ16 R35b) and the world's edge, and draws
+     each player's roll (R15) from `roll` on `current_player` and `other_players`. The roll pip
+     (R16) shows in every world but the town. In the town Space sends nothing and no pip is shown.
+RR6. **On the wire.** `current_player.roll_cooldown` and `roll` on `current_player` and
+     `other_players` are sent in every world but the town, cut per recipient as every entity of
+     that world is. No field is added, renamed or retyped.
+
+### Acceptance Criteria
+
+- [ ] game-service: a `roll` in the town is refused with nothing changed; the same roll in a field,
+      an interior field (a castle floor, a tomb level) and a run moves the player 2.5 cells over
+      the roll's time.
+- [ ] game-service: a roll in a field toward a keep-out (a tree, the stream, a castle wall, a
+      furniture rect) stops at it and ends early; one toward the world's edge stops there; it
+      passes through a monster's and another player's body.
+- [ ] game-service: no hit lands on a player rolling in a field, from a monster or, with player
+      damage on, from another player; the same hit lands the tick after the roll ends.
+- [ ] game-service: a fallen player in a field cannot roll.
+- [ ] game-service: `roll_cooldown` and `roll` are on the wire in a field and a run, absent in
+      the town.
+- [ ] game-service: a gate crossing between field worlds ends a roll in flight and carries the roll
+      cooldown as it was (RR3, owner review consequence).
+- [ ] game-client: Space in a field, an interior and a run sends `roll` with the held direction,
+      else the facing; nothing in the town, dead or fallen, spectating, with chat focused, or
+      while `roll_cooldown` runs.
+- [ ] game-client: the predicted roll in a field stops at the field's walls as the server's does;
+      a refusal snaps back.
+- [ ] game-client: the roll pip shows in a field, an interior and a run, never in the town.
+- [ ] game-client: a roll that carries the body into a gate's range crosses it as walking would.
+
+### Edge States
+
+- **Rolling into a gate's range:** the crossing is sent as for a walk; the roll ends with the old
+  world (RR3).
+- **Rolling across a road or a ford:** ground paint and gaps in the water are open ground; the roll
+  carries on.
+- **Rolling into a walk-in door (a mastaba's doorway, the castle's entry):** as a gate (RR3).
+- **Rolling in the town by a stale or hand-built client:** refused, nothing spent, no reply.
+- **Rolling beside a field resident:** residents are bodies; the roll passes them (RR2).
+- **A field boss's charge or wake call during a roll:** no hit lands (RR4); the charge's cone
+  lands on whoever is not rolling.
+
+### Out of Scope
+
+- Rolling in the town. (owner)
+- Retuning the roll's distance, time or cooldown for fields.
+- Monsters reacting to a roll (the original Out of Scope stands).

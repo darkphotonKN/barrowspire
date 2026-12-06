@@ -193,19 +193,19 @@ func TestTimedOpen_HubAndFieldContainersOpenOnTheReach(t *testing.T) {
 		assert.Nil(t, timedOpenOf(delverEntity(t, s, player)))
 	})
 	t.Run("field", func(t *testing.T) {
-		forest, _, _ := builtForest(t, forestSeed)
+		fen, _ := builtFen(t)
 		pool := dropSession()
-		forest.itemPool, forest.lootRarities = pool.itemPool, pool.lootRarities
+		fen.itemPool, fen.lootRarities = pool.itemPool, pool.lootRarities
 		// draws: the level's band pick, then every keep roll kept
-		forest.chestRand = fixedRand{f: 0}
-		chest, player := firstChest(t, forest)
+		fen.chestRand = fixedRand{f: 0}
+		chest, player := firstChest(t, fen)
 
-		require.NoError(t, forest.handleInteract(player, chest.ID))
+		require.NoError(t, fen.handleInteract(player, chest.ID))
 
 		assert.True(t, openable(t, chest).IsOpen)
 		assert.True(t, openable(t, chest).HasBeenOpened)
-		assert.Nil(t, timedOpenOf(delverEntity(t, forest, player)))
-		assert.NotContains(t, frameOf(t, forest, types.WorldTypeField, player)["current_player"], "timed_open")
+		assert.Nil(t, timedOpenOf(delverEntity(t, fen, player)))
+		assert.NotContains(t, frameOf(t, fen, types.WorldTypeField, player)["current_player"], "timed_open")
 	})
 }
 

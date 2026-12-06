@@ -794,7 +794,7 @@ export class SocketManager {
 
     useGameStore
       .getState()
-      .setWorld(payload.session_id, payload.world_type, payload.field);
+      .setWorld(payload.session_id, payload.world_type, payload.field, payload.walls);
     console.log(`Entered ${payload.world_type}:`, payload.session_id);
   }
 

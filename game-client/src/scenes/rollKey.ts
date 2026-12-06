@@ -1,5 +1,5 @@
 /**
- * Space, the roll's key (FS-7P736 §B R13, R14), bound in the run alone: a keydown event read from
+ * Space, the roll's key (FS-7P736 §B R13, R14), bound in a run and a field, never the town (ADR-0118): a keydown event read from
  * `RUN_ACTIONS`, never an added key, so nothing captures Space and it types as a space in any field
  * (chat). The roll goes the held movement keys' way, the vector `move` sends, else the way the delver
  * faces; it is sent only when the client judges it allowed. The cooldown is never the client's: it

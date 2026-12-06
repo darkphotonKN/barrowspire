@@ -49,7 +49,23 @@ var (
 		Name: "game_ws_messages_total",
 		Help: "WebSocket messages by direction and type.",
 	}, []string{"direction", "type"})
+
+	// TickSeconds is how long one world's tick took, by world type (hub, field,
+	// run). Never labelled by session id, which would grow without bound. The
+	// budget is 1/GameFrameRate (33ms at 30 ticks a second).
+	TickSeconds = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "game_tick_duration_seconds",
+		Help:    "Time to run one world tick: step, then broadcast.",
+		Buckets: []float64{0.001, 0.002, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.033, 0.05, 0.1},
+	}, []string{"world"})
 )
+
+// TickObserver is the tick histogram for one world type. A session looks it
+// up once when its loop starts and observes on it every tick, so the tick
+// never pays the label lookup.
+func TickObserver(world string) prometheus.Observer {
+	return TickSeconds.WithLabelValues(world)
+}
 
 const (
 	DirectionIn  = "in"

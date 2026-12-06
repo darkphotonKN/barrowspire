@@ -97,6 +97,9 @@ const (
 	LoreMural    LoreKind = "mural"
 	LoreShrine   LoreKind = "shrine"
 	LoreWallClue LoreKind = "wall_clue"
+	// LoreObject is a field's lore object: a gravestone, a wayside cross,
+	// placed as layout data and read for its key's line (FS-6J5F3 §A R2).
+	LoreObject LoreKind = "lore_object"
 )
 
 // ClueTarget is what a wall clue points at; its values are the wall_clue
@@ -110,17 +113,20 @@ const (
 )
 
 // LorePieceComponent is a lore piece: a mural (FS-5FZ4J §C R15), a lore
-// shrine (§F R39) or a wall clue (FS-0CQS4 §D R19), read by an interact, a
-// piece of no seal, waking nothing (CONTEXT.md "Seal piece"). Tells is the
-// seal whose order a mural shows, uuid.Nil on the others; Cell is the floor
-// cell it stands on. Points and Target are a wall clue's: what it points at,
-// and where, in world px.
+// shrine (§F R39), a wall clue (FS-0CQS4 §D R19) or a field's lore object
+// (FS-6J5F3 §A R2), read by an interact, a piece of no seal, waking nothing
+// (CONTEXT.md "Seal piece"). Tells is the seal whose order a mural shows,
+// uuid.Nil on the others; Cell is the floor cell it stands on. Points and
+// Target are a wall clue's: what it points at, and where, in world px. Key is
+// a lore object's stable id, whose look and line are the client's; empty on
+// the others.
 type LorePieceComponent struct {
 	Kind   LoreKind
 	Tells  uuid.UUID
 	Cell   Cell
 	Points ClueTarget
 	Target Spot
+	Key    string
 }
 
 func (l *LorePieceComponent) Type() ecs.ComponentType {

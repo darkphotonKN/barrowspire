@@ -43,6 +43,15 @@ func gateNotCasting(_ BookCast, book *components.BookComponent) error {
 	return nil
 }
 
+// BreakCast ends the body's cast in progress with nothing, as its world goes
+// from under it: a body carried across a gate (FS-X2CMM §Change: Owner review
+// 2026-12-06). Its book's cooldowns and uses stay as they are.
+func BreakCast(entity *ecs.Entity) {
+	if book, ok := bookOf(entity); ok {
+		book.Casting = nil
+	}
+}
+
 // startCasting begins the accepted cast from zero, where the caster stands
 // now and with the health they hold now (R16).
 func startCasting(cast BookCast, book *components.BookComponent) {

@@ -32,7 +32,7 @@ const clothTex = (c, s) =>
 let TOWN = null;
 
 /** The town's own materials, built once per bake (seeded, so deterministic). */
-function townMaterials() {
+export function townMaterials() {
   if (TOWN) return TOWN;
   const D = THREE.DoubleSide;
   TOWN = {
@@ -82,47 +82,83 @@ function townMaterials() {
 }
 
 /** A plank box. Planks get a hair of random tilt so a stack does not look machined. */
-const plank = (w, h, d, material, o = {}) => part(new THREE.BoxGeometry(w, h, d), material, o);
+export const plank = (w, h, d, material, o = {}) => part(new THREE.BoxGeometry(w, h, d), material, o);
 
-/** A spoked wheel standing in the x-y plane at `x`, its axle along z at `z`. */
-function wheel(g, x, z, r, M, seed) {
+/**
+ * A spoked wheel standing in the x-y plane at `x`, its axle along z at `z`. `burned` (the Road's
+ * burned wagons, FS-W7RM2 §F R27): the felloe burned away to an arc and some spokes gone, the iron
+ * tyre left whole. Returns the wheel's group, already added to `g`.
+ */
+export function wheel(g, x, z, r, M, seed, { burned = false } = {}) {
   const R = rng(seed);
   const w = new THREE.Group();
   w.position.set(x, r, z);
-  w.add(part(new THREE.TorusGeometry(r - 0.035, 0.04, 6, 24), M.woodDark));
+  w.add(part(new THREE.TorusGeometry(r - 0.035, 0.04, 6, 24, burned ? Math.PI * 1.15 : Math.PI * 2), M.woodDark));
   w.add(part(new THREE.TorusGeometry(r - 0.005, 0.016, 5, 24), M.iron));
   w.add(part(new THREE.CylinderGeometry(0.07, 0.07, 0.14, 10), M.woodDark, { rx: Math.PI / 2 }));
   w.add(part(new THREE.CylinderGeometry(0.03, 0.03, 0.18, 8), M.iron, { rx: Math.PI / 2 }));
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + R() * 0.05;
+    // a burned wheel keeps the spokes under its arc of felloe, and a stub of one more
+    if (burned && a > Math.PI * 1.15) {
+      if (i % 3 === 0) w.add(rod(V3(0, 0, 0), V3(Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0), 0.02, 0.016, M.wood, 6));
+      continue;
+    }
     w.add(rod(V3(0, 0, 0), V3(Math.cos(a) * (r - 0.05), Math.sin(a) * (r - 0.05), 0), 0.02, 0.016, M.wood, 6));
   }
   w.rotation.z = R() * 0.4;
   g.add(w);
+  return w;
 }
 
-/** A two-wheeled hand cart: plank bed with side boards, spoked wheels, a pair of shafts. */
-function cartBody(M) {
+/**
+ * A two-wheeled hand cart: plank bed with side boards, spoked wheels, a pair of shafts. The Road
+ * re-dresses this one model (FS-W7RM2 §F R27, models/road.js): fewer than two `wheels` takes the
+ * north (-z) wheel off, then the south, and the shafts with them, for the wreck to lay them where
+ * they fell; `burned` burns it to its axles: the bed to a few slats, the boards to stubs, the
+ * wheels to arcs (pass charred `M`).
+ */
+export function cartBody(M, { wheels = 2, burned = false } = {}) {
   const g = new THREE.Group();
   const bx = -0.2;
   const bedY = 0.62;
-  g.add(plank(1.2, 0.07, 0.72, M.wood, { x: bx, y: bedY }));
-  for (const sz of [-1, 1]) {
-    g.add(plank(1.2, 0.22, 0.05, M.wood, { x: bx, y: bedY + 0.14, z: sz * 0.36, rx: sz * -0.06 }));
-    g.add(plank(1.24, 0.05, 0.06, M.woodDark, { x: bx, y: bedY + 0.27, z: sz * 0.37 }));
+  if (burned) charredBed(g, bx, bedY, M);
+  else {
+    g.add(plank(1.2, 0.07, 0.72, M.wood, { x: bx, y: bedY }));
+    for (const sz of [-1, 1]) {
+      g.add(plank(1.2, 0.22, 0.05, M.wood, { x: bx, y: bedY + 0.14, z: sz * 0.36, rx: sz * -0.06 }));
+      g.add(plank(1.24, 0.05, 0.06, M.woodDark, { x: bx, y: bedY + 0.27, z: sz * 0.37 }));
+    }
+    g.add(plank(0.05, 0.22, 0.72, M.wood, { x: bx - 0.6, y: bedY + 0.14 }));
+    g.add(plank(0.05, 0.22, 0.72, M.wood, { x: bx + 0.6, y: bedY + 0.14 }));
   }
-  g.add(plank(0.05, 0.22, 0.72, M.wood, { x: bx - 0.6, y: bedY + 0.14 }));
-  g.add(plank(0.05, 0.22, 0.72, M.wood, { x: bx + 0.6, y: bedY + 0.14 }));
   for (const px of [-0.55, 0.15]) g.add(plank(0.06, 0.32, 0.06, M.woodDark, { x: bx + px + 0.2, y: bedY - 0.12, z: 0.33 }));
   // iron corner straps
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(plank(0.04, 0.24, 0.04, M.iron, { x: bx + sx * 0.61, y: bedY + 0.14, z: sz * 0.37 }));
   g.add(plank(0.1, 0.08, 0.95, M.woodDark, { x: -0.1, y: 0.4 })); // the axle beam
-  wheel(g, -0.1, 0.48, 0.4, M, 61);
-  wheel(g, -0.1, -0.48, 0.4, M, 62);
+  if (wheels > 0) wheel(g, -0.1, 0.48, 0.4, M, 61, { burned });
+  if (wheels > 1) wheel(g, -0.1, -0.48, 0.4, M, 62, { burned });
+  if (wheels < 2 || burned) return { g, bx, bedY };
   // shafts rest on the ground ahead, the cart tipped forward on them
   for (const sz of [-1, 1]) g.add(rod(V3(bx + 0.5, bedY - 0.02, sz * 0.3), V3(0.98, 0.05, sz * 0.24), 0.035, 0.03, M.woodDark));
   g.add(rod(V3(0.92, 0.07, -0.25), V3(0.92, 0.07, 0.25), 0.025, 0.025, M.woodDark));
   return { g, bx, bedY };
+}
+
+/** A burned cart's bed: a few charred slats with the fire's gaps between, and stubs of its boards. */
+function charredBed(g, bx, bedY, M) {
+  const R = rng(63);
+  for (let i = 0; i < 6; i++) {
+    if (i === 2 || i === 4) continue;
+    const z = -0.3 + i * 0.12;
+    const len = 0.6 + R() * 0.55;
+    g.add(plank(len, 0.06, 0.1, M.wood, { x: bx + (R() - 0.5) * (1.2 - len), y: bedY - R() * 0.03, z, rz: (R() - 0.5) * 0.08 }));
+  }
+  for (const sz of [-1, 1])
+    for (let i = 0; i < 2; i++) {
+      const len = 0.18 + R() * 0.25;
+      g.add(plank(len, 0.06 + R() * 0.08, 0.05, M.wood, { x: bx + (i ? 0.38 : -0.42) + (R() - 0.5) * 0.1, y: bedY + 0.06, z: sz * 0.36, rz: (R() - 0.5) * 0.3 }));
+    }
 }
 
 export function cart() {
@@ -219,7 +255,7 @@ export function well() {
 }
 
 /** A plank crate of side `s` with darker battens on its edges and a brace across each face. */
-function crateModel(s, M, o = {}) {
+export function crateModel(s, M, o = {}) {
   const g = new THREE.Group();
   g.add(plank(s, s, s, M.wood, { y: s / 2 }));
   const b = s * 0.09;
@@ -320,7 +356,7 @@ export function woodpile() {
 }
 
 /** A filled sack, its neck tied, as a lathe of radius `r` and height `h`. */
-function sackGeometry(r, h, seed) {
+export function sackGeometry(r, h, seed) {
   const prof = [
     [0.02, 0],
     [0.8, 0.02],
@@ -393,14 +429,22 @@ function signArm(g, y, ry, len, M) {
   g.add(arm);
 }
 
-export function signpost() {
+/**
+ * The signpost: a capped post with three arms. `notice` re-dresses the same post as the Road's
+ * notice post (FS-W7RM2 §F R27): no arms, a board with a rain-blurred sheet nailed to it facing the
+ * road (models/road.js `noticeBoard`).
+ */
+export function signpost({ notice = null } = {}) {
   const M = materials();
   const g = new THREE.Group();
   g.add(plank(0.11, 2.1, 0.11, M.beam, { y: 1.05 }));
   g.add(part(new THREE.ConeGeometry(0.1, 0.1, 4), M.woodDark, { y: 2.15, ry: Math.PI / 4 }));
-  signArm(g, 1.82, 0.25, 0.5, M);
-  signArm(g, 1.58, Math.PI + 0.5, 0.42, M);
-  signArm(g, 1.36, -1.1, 0.38, M);
+  if (notice) notice(g, M);
+  else {
+    signArm(g, 1.82, 0.25, 0.5, M);
+    signArm(g, 1.58, Math.PI + 0.5, 0.42, M);
+    signArm(g, 1.36, -1.1, 0.38, M);
+  }
   // a stone at its foot to wedge it
   g.add(part(new THREE.DodecahedronGeometry(0.1, 0), M.stone, { x: 0.08, y: 0.04, z: 0.06, sy: 0.6 }));
   return g;

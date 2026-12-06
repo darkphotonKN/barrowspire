@@ -36,7 +36,7 @@ export const HUB_HEARTH: [number, number] = [1000, 640];
 type PathRect = [number, number, number, number];
 
 /** Where a gate leads (FS-0XMCP R1): the server's `GateDestination`. */
-export type GateDestination = "spire" | "forest" | "meadows";
+export type GateDestination = "spire" | "fen" | "meadows";
 
 /**
  * The gates' approaches (FS-0XMCP R19): trodden ground from the hearth's paths to each gate, so
@@ -46,14 +46,14 @@ export type GateDestination = "spire" | "forest" | "meadows";
  *
  * Laid round the town's buildings (FS-B0H2D R24), none of them across a room's floor:
  * - north lane `[950, 0, 100, 500]` runs between the Inn and the store to the Spire's steps;
- * - west trail runs in from the Forest gate (y 580: the great hall filled the old trail's lane)
+ * - west trail runs in from the Fen gate (y 580: the great hall filled the old trail's lane)
  *   along the Inn's front, south of its eave, then steps down to the hearth's west arm;
  * - east road runs in under the smithy, past the store's east side, steps along the store's
  *   front, and drops to the hearth's east arm down `[1340, 390, 60, 300]`, as before.
  */
 export const HUB_APPROACHES: Record<GateDestination, PathRect[]> = {
   spire: [[950, 0, 100, 500]],
-  forest: [
+  fen: [
     [-200, 555, 780, 50],
     [560, 600, 160, 60],
   ],
@@ -155,7 +155,7 @@ export const HUB_KEEP_OUT = {
   gates: {
     at: [
       { destination: "spire", x: 1000, y: 50 },
-      { destination: "forest", x: 40, y: 580 },
+      { destination: "fen", x: 40, y: 580 },
       { destination: "meadows", x: 1960, y: 360 },
     ],
     range: 80,

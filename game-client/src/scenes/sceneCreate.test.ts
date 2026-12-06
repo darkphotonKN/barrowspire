@@ -157,7 +157,7 @@ describe("the world scenes' arrival (FS-PQ2TW R11, R37, R39)", () => {
   // what else the start names; a climb is not a world switch (ADR-0015) and keeps its own trigger
   const STARTS = [
     { name: "HubScene", Scene: HubScene, start: { sessionID: "hub-a" }, kept: {} },
-    { name: "FieldScene", Scene: FieldScene, start: { field: "forlorn_forest" }, kept: { field: "forlorn_forest" } },
+    { name: "FieldScene", Scene: FieldScene, start: { field: "forlorn_fen" }, kept: { field: "forlorn_fen" } },
     { name: "BarrowspireScene", Scene: BarrowspireScene, start: { sessionID: "run-a" }, kept: { sessionID: "run-a" } },
   ] as const;
 

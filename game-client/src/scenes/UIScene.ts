@@ -66,7 +66,8 @@ import { onSceneEnd } from "./sceneEnd";
 
 /**
  * The UI scene's keys (R17, R18, A2 R31): Esc, its own outright; Enter, 1–3 and ←/→, the menu's while
- * it is open; E, Enter and 1–3, the town's dialogue card's while it is shown.
+ * it is open; E, Enter and 1–3, the town's dialogue card's while it is shown (a field's E is heard on its
+ * key event instead, FS-6J5F3 §B R15).
  */
 interface MenuKeyObjects {
   esc: Phaser.Input.Keyboard.Key;
@@ -155,6 +156,15 @@ export class UIScene extends Phaser.Scene {
   private art?: ArtLibrary;
   private keys?: MenuKeyObjects;
   private pointer?: UiScenePointer<Phaser.Input.Pointer>;
+  /**
+   * A dialogue card stood through this scene's last frame and has not been taken down since: a field's
+   * E heard on its key event then is the card's (FS-6J5F3 §B R15). Phaser hands every scene's keyboard
+   * its key events before any scene's update, in the order they started, so the press that opens a card
+   * reaches this scene before or after the card shows; read as of the last frame, it is never the card's.
+   */
+  private cardStood = false;
+  /** A field's or the run's first E keydown since the last frame while a card stood: its card's confirm. */
+  private cardE = false;
 
   constructor() {
     super({ key: UI_SCENE });
@@ -207,6 +217,8 @@ export class UIScene extends Phaser.Scene {
     this.book?.sync();
     this.book?.frame();
     this.readKeys();
+    // whether a card stands into the next frame's key events (FS-6J5F3 §B R15)
+    this.cardStood = this.dialogue?.isOpen() ?? false;
     this.menu?.sync();
     this.pointer?.frame();
     // a due tutorial card opens once the screen is free, after this frame's keys went where they were
@@ -250,6 +262,8 @@ export class UIScene extends Phaser.Scene {
    * updates in the scene list's order, the same in every session.
    */
   private readKeys(): void {
+    const cardE = this.cardE;
+    this.cardE = false;
     const keys = this.keys;
     if (!keys) return;
     const down = Phaser.Input.Keyboard.JustDown;
@@ -258,9 +272,10 @@ export class UIScene extends Phaser.Scene {
     const numbered = keys.numbers.map((key) => down(key)).indexOf(true);
     const left = down(keys.left);
     const right = down(keys.right);
-    // the town's E, I, B and C, standing only while the town is reported (§ Change: Phase 3, R56)
+    // the town's E, I, B and C, standing only while the town is reported (§ Change: Phase 3, R56); a
+    // field's E, its card's only, heard on its key event while a card stood (FS-6J5F3 §B R15)
     const town = keys.town;
-    const e = town ? down(town.e) : false;
+    const e = town ? down(town.e) : cardE;
     const inventory = town ? [down(town.i), down(town.b)].includes(true) : false;
     const character = town ? down(town.c) : false;
     // the destroy confirm first, before every window and the menu: Esc is its Keep, and no other key
@@ -310,8 +325,14 @@ export class UIScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.WAKE, () => keyboard.addCapture(codes.ESC));
     // a field's and the run's gear keys, on key events as they heard them, uncaptured (R56)
     for (const [event, key] of EVENT_GEAR_KEYS)
-      keyboard.on(event, () => {
+      keyboard.on(event, (pressed?: KeyboardEvent) => {
         if (this.bridge()?.world?.world === "hub") return;
+        // E on a card that stood is the card's, not the gear's, as the town's (FS-6J5F3 §B R15): its first
+        // keydown only, so a held E turns no page, as the town's polled E turned one a press
+        if (key === "equip" && this.cardStood) {
+          if (!pressed?.repeat) this.cardE = true;
+          return;
+        }
         // Q closes the run's open controls panel first, and nothing else (FS-84N1G R18)
         if (key === "close" && this.controls?.closeKey()) return;
         this.gear?.key(key);
@@ -546,7 +567,11 @@ export class UIScene extends Phaser.Scene {
       this.badge?.world(report);
     });
     const stopScreen = bridge.onScreen({
-      dialogue: (shown) => dialogue.show(shown),
+      dialogue: (shown) => {
+        // a card taken down stood no more: the next E heard opens no card's confirm (FS-6J5F3 §B R15)
+        if (!shown) this.cardStood = false;
+        dialogue.show(shown);
+      },
       notice: (notice) => notices.say(notice),
       partySeen: (state) => party.seen(state),
       // the own player's state is the tree's too (FS-8RZ51 R41)

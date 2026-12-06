@@ -38,10 +38,10 @@ const meadowsField = "gentle_meadows"
 // settleSpy is the visit settlement seam, counting every visit handed to it.
 type settleSpy struct {
 	mu     sync.Mutex
-	visits []game.FieldVisit
+	visits []game.FieldJourney
 }
 
-func (s *settleSpy) PublishFieldVisit(_ context.Context, visit game.FieldVisit) error {
+func (s *settleSpy) PublishFieldVisit(_ context.Context, visit game.FieldJourney) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -49,11 +49,11 @@ func (s *settleSpy) PublishFieldVisit(_ context.Context, visit game.FieldVisit) 
 	return nil
 }
 
-func (s *settleSpy) settled() []game.FieldVisit {
+func (s *settleSpy) settled() []game.FieldJourney {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return append([]game.FieldVisit(nil), s.visits...)
+	return append([]game.FieldJourney(nil), s.visits...)
 }
 
 // fieldRig is a server with its hub and its Meadows channel, the settlement
@@ -208,6 +208,24 @@ func TestServer_BootsTheMeadowsBesideTheHub(t *testing.T) {
 	assert.False(t, rig.meadows.Ended(), "it ticks with nobody in it")
 }
 
+// A pod whose field gates do not join up refuses to lay out any field: the
+// error names the field and gate, and nothing is built. FS-JMQ16 §A R4, D19.
+func TestLayOutPlaces_BrokenGateGraph_FailsBoot(t *testing.T) {
+	stranded := game.DevTestRoom()
+	stranded.Gates = append(stranded.Gates, game.FieldGate{
+		At: game.FieldPoint{X: 860, Y: 300}, Range: constants.FieldEntranceRange,
+		Destination: game.FieldGateTo("nowhere_yet"), Arrival: game.FieldPoint{X: 720, Y: 300},
+	})
+
+	// every live place (their gates join up) beside the stranded room, so the
+	// only broken gate is the stranded one, however many places the pod grows
+	fields, err := layOutPlaces(append(append(game.FieldPlaces(), stranded), game.DevCellars()...))
+
+	require.ErrorIs(t, err, game.ErrGateNowhere)
+	assert.ErrorContains(t, err, "field dev_test_room gate to nowhere_yet")
+	assert.Nil(t, fields, "no field is laid out on a broken graph")
+}
+
 // enter_field at the Meadows gate switches the player into the channel on the
 // same connection. R9, R11; AC 2.
 func TestEnterField_AtTheMeadowsGate_SwitchesWorlds(t *testing.T) {
@@ -223,6 +241,9 @@ func TestEnterField_AtTheMeadowsGate_SwitchesWorlds(t *testing.T) {
 	assert.Equal(t, string(types.WorldTypeField), reply.Payload["world_type"])
 	assert.Equal(t, meadowsField, reply.Payload["field"])
 	assert.Equal(t, rig.meadows.ID.String(), reply.Payload["session_id"])
+	meadowsWalls, _ := rig.meadows.FieldWalls()
+	require.NotEmpty(t, meadowsWalls)
+	assertCarriesWallsOf(t, rig.meadows, reply)
 
 	assert.False(t, rig.hub.HasPlayer(wren.ID), "the hub body is gone")
 	assert.True(t, rig.meadows.HasPlayer(wren.ID), "a body in the Meadows")
@@ -231,13 +252,31 @@ func TestEnterField_AtTheMeadowsGate_SwitchesWorlds(t *testing.T) {
 	assert.Zero(t, rig.queue.joinCalls(), "the queue is never asked")
 }
 
-// Hub and run world_entered messages are unchanged: no field id. R2.
-func TestWorldEnteredMessage_FieldIDOnlyForAField(t *testing.T) {
+// Hub and run world_entered messages are unchanged: no field id and no walls.
+// A field's names the field and carries every wall of it. R2; FS-JMQ16 §G
+// R30d, R30f.
+func TestWorldEnteredMessage_FieldIDAndWallsOnlyForAField(t *testing.T) {
 	rig := newFieldRig(t, &MockItemsClient{})
 
-	_, inHub := worldEnteredMessage(rig.hub).Payload["field"]
-	assert.False(t, inHub)
-	assert.Equal(t, meadowsField, worldEnteredMessage(rig.meadows).Payload["field"])
+	hub := worldEnteredMessage(rig.hub).Payload
+	assert.NotContains(t, hub, "field")
+	assert.NotContains(t, hub, "walls")
+
+	field := worldEnteredMessage(rig.meadows).Payload
+	assert.Equal(t, meadowsField, field["field"])
+	assertCarriesWallsOf(t, rig.meadows, types.Message{Payload: field})
+}
+
+// assertCarriesWallsOf checks a field's world_entered carries every wall of
+// world, whole. FS-JMQ16 §G R30d.
+func assertCarriesWallsOf(t *testing.T, world *game.Session, reply types.Message) {
+	t.Helper()
+
+	want, ok := world.FieldWalls()
+	require.True(t, ok, "a field")
+	walls, ok := reply.Payload["walls"].([]*types.WallState)
+	require.True(t, ok, "world_entered carries walls, got %T", reply.Payload["walls"])
+	assert.ElementsMatch(t, want, walls)
 }
 
 // Entry is refused, in order, with a stable reason, and no body is created.
@@ -276,6 +315,8 @@ func TestEnterField_Refusals(t *testing.T) {
 		},
 		{name: "unknown field", field: "nowhere", reason: "unknown_field"},
 		{name: "a field this pod does not build", field: "sunken_fen", reason: "unknown_field"},
+		// an old client's west gate (FS-T1V3G §F R36, Edge States "An old client on the new server")
+		{name: "the retired Forest", field: "forlorn_forest", reason: "unknown_field"},
 		{
 			name: "queued for the Spire",
 			setup: func(t *testing.T, rig *fieldRig, player *types.Player, _ *websocket.Conn, _ *startSoloInbox) {
@@ -710,4 +751,304 @@ func TestLeaveField_RacingADisconnect_SettlesOnce(t *testing.T) {
 		assert.Equal(t, 1, entityCountFor(rig.hub.EntityManager.GetAllEntities(), wren.ID), "one hub body")
 		assert.Equal(t, rig.hub.ID, recordOf(t, rig.server, wren.ID).CurrentGameSessionId)
 	}
+}
+
+// FS-JMQ16 §B R6–R11; §C R14, R17; D5, D8, D18, D20; Acceptance Criteria
+// "Crossing"; Edge States "Gate destination unknown at runtime". I-JMQ16-2.
+
+// Two linked test fields, as the wire names them.
+const (
+	testFieldA = "test_field_a"
+	testFieldB = "test_field_b"
+)
+
+/**
+* linkedTestPlaces are two fields joined by a road each way: A hangs off the
+* hub's Meadows gate and leads on to B; B leads only back to A and has no road
+* home. They are laid out so no test walks far: entering A from the hub sets a
+* body down on A's gate to B, crossing back from B sets it down on A's road
+* home, and arriving in B sets it down 5 px outside B's gate back.
+**/
+func linkedTestPlaces() []game.FieldPlace {
+	empty := game.DevTestRoom().Layout
+	return []game.FieldPlace{
+		{
+			ID: testFieldA, Width: 1000, Height: 600, Layout: empty, HubGate: components.GateDestinationMeadows,
+			Gates: []game.FieldGate{
+				{At: game.FieldPoint{X: 300, Y: 200}, Range: constants.GateRange, Destination: components.GateDestinationHub, Arrival: game.FieldPoint{X: 300, Y: 300}},
+				{At: game.FieldPoint{X: 360, Y: 300}, Range: constants.GateRange, Destination: game.FieldGateTo(testFieldB), Arrival: game.FieldPoint{X: 240, Y: 220}},
+			},
+		},
+		{
+			ID: testFieldB, Width: 1000, Height: 600, Layout: empty,
+			Gates: []game.FieldGate{
+				{At: game.FieldPoint{X: 500, Y: 300}, Range: constants.GateRange, Destination: game.FieldGateTo(testFieldA), Arrival: game.FieldPoint{X: 500, Y: 385}},
+			},
+		},
+	}
+}
+
+// crossingItems is a loadout reader that counts every loadout read and
+// checkout, and keeps the id each checkout was made under.
+type crossingItems struct {
+	loadoutItems
+	mu        sync.Mutex
+	calls     int
+	checkouts []string
+	// run once, by the next loadout read, while the world reading it seats a body
+	duringNextLoadout func()
+}
+
+func (c *crossingItems) GetLoadoutWithItems(ctx context.Context, req *itemspb.GetLoadoutWithItemsRequest) (*itemspb.GetLoadoutWithItemsResponse, error) {
+	c.mu.Lock()
+	c.calls++
+	during := c.duringNextLoadout
+	c.duringNextLoadout = nil
+	c.mu.Unlock()
+	if during != nil {
+		during()
+	}
+	return c.loadoutItems.GetLoadoutWithItems(ctx, req)
+}
+
+// duringLoadout runs fn inside the next loadout read: a world seating a body
+// reads it under its own lock, so fn lands part way through whatever is
+// seating them.
+func (c *crossingItems) duringLoadout(fn func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.duringNextLoadout = fn
+}
+
+func (c *crossingItems) CheckOutRunGear(ctx context.Context, req *itemspb.CheckOutRunGearRequest) (*itemspb.CheckOutRunGearResponse, error) {
+	c.mu.Lock()
+	c.calls++
+	c.checkouts = append(c.checkouts, req.GetRunId())
+	c.mu.Unlock()
+	return c.loadoutItems.CheckOutRunGear(ctx, req)
+}
+
+func (c *crossingItems) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.calls
+}
+
+// lastCheckout is the id the latest checkout was made under: the journey id.
+func (c *crossingItems) lastCheckout(t *testing.T) string {
+	t.Helper()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	require.NotEmpty(t, c.checkouts, "no gear was checked out")
+	return c.checkouts[len(c.checkouts)-1]
+}
+
+// linkedRig is a field rig that also builds the two linked test fields.
+type linkedRig struct {
+	*fieldRig
+	a, b  *game.Session
+	items *crossingItems
+}
+
+func newLinkedRig(t *testing.T) *linkedRig {
+	t.Helper()
+
+	items := &crossingItems{loadoutItems: *meadowsLoadout()}
+	rig := newFieldRig(t, items)
+	fields, err := layOutPlaces(linkedTestPlaces())
+	require.NoError(t, err)
+	rig.server.createFieldSessions(fields)
+
+	a, ok := rig.server.FieldSession(testFieldA)
+	require.True(t, ok)
+	b, ok := rig.server.FieldSession(testFieldB)
+	require.True(t, ok)
+	return &linkedRig{fieldRig: rig, a: a, b: b, items: items}
+}
+
+// enterA walks a member at the hub's Meadows gate into A, and waits for A's tick
+// to measure them on its gate to B.
+func (r *linkedRig) enterA(t *testing.T, player *types.Player, conn *websocket.Conn, inbox *startSoloInbox) types.Message {
+	t.Helper()
+
+	r.awaitAtMeadowsGate(t, player)
+	sendEnterField(r.server, conn, testFieldA)
+	reply, answered := inbox.await(string(constants.ActionWorldEntered), string(constants.ActionEnterField))
+	require.True(t, answered, "enter_field was never answered")
+	require.Equal(t, string(constants.ActionWorldEntered), reply.Action, "got error %q", startSoloErrorOf(reply))
+	awaitAtGate(t, r.a, player.ID, game.FieldGateTo(testFieldB))
+	return reply
+}
+
+// awaitAtGate waits for world's tick to measure the member at its gate to
+// destination.
+func awaitAtGate(t *testing.T, world *game.Session, memberID uuid.UUID, destination components.GateDestination) {
+	t.Helper()
+
+	require.Eventually(t, func() bool {
+		return world.AtGate(memberID, destination)
+	}, startSoloSettle, 10*time.Millisecond, "never measured at the gate to %s", destination)
+}
+
+func sendLeaveFieldTo(server *Server, conn *websocket.Conn, to string) {
+	server.serverChan <- types.ClientPackage{
+		Conn: conn,
+		Message: types.Message{
+			Action:  string(constants.ActionLeaveField),
+			Payload: map[string]interface{}{"to": to},
+		},
+	}
+}
+
+// crossTo sends leave_field { to } and checks the crossing was announced as
+// that field.
+func crossTo(t *testing.T, server *Server, conn *websocket.Conn, inbox *startSoloInbox, to string) types.Message {
+	t.Helper()
+
+	sendLeaveFieldTo(server, conn, to)
+	reply, answered := inbox.await(string(constants.ActionWorldEntered), string(constants.ActionLeaveField))
+	require.True(t, answered, "leave_field was never answered")
+	require.Equal(t, string(constants.ActionWorldEntered), reply.Action, "got error %q", startSoloErrorOf(reply))
+	require.Equal(t, string(types.WorldTypeField), reply.Payload["world_type"])
+	require.Equal(t, to, reply.Payload["field"])
+	return reply
+}
+
+// stepUpToGateBack walks a member just set down in B the 5 px onto its gate
+// back to A.
+func (r *linkedRig) stepUpToGateBack(t *testing.T, player *types.Player, conn *websocket.Conn) {
+	t.Helper()
+
+	r.server.serverChan <- types.ClientPackage{
+		Conn: conn,
+		Message: types.Message{
+			Action:  string(constants.ActionMove),
+			Payload: map[string]interface{}{"player_id": player.ID.String(), "vx": 0.0, "vy": -1.0},
+		},
+	}
+	awaitAtGate(t, r.b, player.ID, game.FieldGateTo(testFieldA))
+}
+
+// leave_field { to: B } at A's gate to B moves the very body into B at B's gate
+// back's arrival point, with its items, makes no items-service call and settles
+// nothing. R6, R8, R9; D18.
+func TestLeaveField_ToANeighbour_CarriesTheBody(t *testing.T) {
+	rig := newLinkedRig(t)
+	wren, conn, inbox := rig.atMeadowsGate(t, "Wren")
+	rig.enterA(t, wren, conn, inbox)
+	body := bodyIn(rig.a, wren.ID)
+	require.NotNil(t, body)
+	ec, _ := body.GetComponent(ecs.ComponentTypeEquipment)
+	sword := *ec.(*components.EquipmentComponent).WeaponSlot
+	callsBefore := rig.items.count()
+
+	crossTo(t, rig.server, conn, inbox, testFieldB)
+
+	assert.Nil(t, bodyIn(rig.a, wren.ID), "A no longer holds the body")
+	_, swordInA := rig.a.EntityManager.GetEntity(sword)
+	assert.False(t, swordInA, "nor the sword it wears")
+	assert.Same(t, body, bodyIn(rig.b, wren.ID), "B holds the very body")
+	_, swordInB := rig.b.EntityManager.GetEntity(sword)
+	assert.True(t, swordInB)
+	x, y := positionOf(t, rig.b.EntityManager.GetAllEntities(), wren.ID)
+	assert.Equal(t, 500.0, x, "set down at B's gate back's arrival point")
+	assert.Equal(t, 385.0, y)
+	assert.Equal(t, rig.b.ID, startSoloWorldOnRecord(t, rig.server, wren.ID), "the record names B")
+
+	assert.Equal(t, callsBefore, rig.items.count(), "a crossing makes no items-service call")
+	assert.Empty(t, rig.settle.settled(), "a crossing settles nothing")
+}
+
+// Every arrival's world_entered carries its own world's walls, however far
+// from the arrival point: entering A from the hub, crossing A → B, and back
+// B → A. The world's states carry none. FS-JMQ16 §G R30d, R30e; Edge State
+// "Two arrivals by one player in a row". I-JMQ16-7.
+func TestLeaveField_EveryArrivalCarriesItsWorldsWalls(t *testing.T) {
+	rig := newLinkedRig(t)
+	// a wall in each, far from every gate: the fields sleep until entered
+	for _, world := range []*game.Session{rig.a, rig.b} {
+		wall := world.EntityManager.CreateEntity()
+		wall.AddComponent(components.NewWallComponent(uuid.Nil, uuid.New(), 40, 20))
+		wall.AddComponent(components.NewTransformComponent(10, 10))
+	}
+	wren, conn, inbox := rig.atMeadowsGate(t, "Wren")
+
+	assertCarriesWallsOf(t, rig.a, rig.enterA(t, wren, conn, inbox))
+	assertCarriesWallsOf(t, rig.b, crossTo(t, rig.server, conn, inbox, testFieldB))
+	rig.stepUpToGateBack(t, wren, conn)
+	assertCarriesWallsOf(t, rig.a, crossTo(t, rig.server, conn, inbox, testFieldA))
+
+	require.Eventually(t, func() bool { return inbox.latestFrame(rig.a.ID) != nil }, startSoloSettle, time.Millisecond)
+	assert.Nil(t, inbox.latestFrame(rig.a.ID).Walls, "a field's state carries no walls")
+}
+
+// leave_field with no to, or to the hub, is the road home, exactly as before.
+// R6.
+func TestLeaveField_ToTheHub_IsTheRoadHome(t *testing.T) {
+	rig := newFieldRig(t, &MockItemsClient{})
+	wren, conn, inbox := rig.atMeadowsGate(t, "Wren")
+	rig.enterMeadows(t, wren, conn, inbox)
+	rig.walkToEntrance(t, wren, conn)
+
+	sendLeaveFieldTo(rig.server, conn, "hub")
+
+	reply, answered := inbox.await(string(constants.ActionWorldEntered), string(constants.ActionLeaveField))
+	require.True(t, answered)
+	require.Equal(t, string(constants.ActionWorldEntered), reply.Action, "got error %q", startSoloErrorOf(reply))
+	assert.Equal(t, string(types.WorldTypeHub), reply.Payload["world_type"])
+	assert.Len(t, rig.settle.settled(), 1)
+}
+
+// A crossing is refused, in order, not_in_field, unknown_gate, not_at_gate and
+// fallen, each with words, and a refused crossing leaves the body where it is.
+// R7; Edge States "Gate destination unknown at runtime", "Crossing while
+// fallen".
+func TestLeaveField_ToANeighbour_Refusals(t *testing.T) {
+	t.Run("not in a field", func(t *testing.T) {
+		rig := newLinkedRig(t)
+		_, conn, inbox := rig.atMeadowsGate(t, "Wren")
+
+		sendLeaveFieldTo(rig.server, conn, testFieldB)
+
+		assertRefused(t, inbox, constants.ActionLeaveField, "not_in_field")
+	})
+
+	for _, to := range []string{"nowhere_yet", meadowsField} {
+		t.Run("no gate to "+to+", even away from every gate", func(t *testing.T) {
+			rig := newLinkedRig(t)
+			wren, conn, inbox := rig.atMeadowsGate(t, "Wren")
+			rig.enterA(t, wren, conn, inbox)
+			crossTo(t, rig.server, conn, inbox, testFieldB)
+
+			sendLeaveFieldTo(rig.server, conn, to)
+
+			assertRefused(t, inbox, constants.ActionLeaveField, "unknown_gate")
+			assert.True(t, rig.b.HasPlayer(wren.ID))
+		})
+	}
+
+	t.Run("away from the gate", func(t *testing.T) {
+		rig := newLinkedRig(t)
+		wren, conn, inbox := rig.atMeadowsGate(t, "Wren")
+		rig.enterA(t, wren, conn, inbox)
+		crossTo(t, rig.server, conn, inbox, testFieldB)
+
+		sendLeaveFieldTo(rig.server, conn, testFieldA)
+
+		assertRefused(t, inbox, constants.ActionLeaveField, "not_at_gate")
+		assert.True(t, rig.b.HasPlayer(wren.ID))
+	})
+
+	t.Run("fallen at the gate", func(t *testing.T) {
+		rig := newLinkedRig(t)
+		wren, conn, inbox := rig.atMeadowsGate(t, "Wren")
+		rig.enterA(t, wren, conn, inbox)
+		forfeitKill(t, rig.a, wren.ID)
+
+		sendLeaveFieldTo(rig.server, conn, testFieldB)
+
+		assertRefused(t, inbox, constants.ActionLeaveField, "fallen")
+		assert.True(t, rig.a.HasPlayer(wren.ID))
+		assert.Empty(t, rig.settle.settled())
+	})
 }

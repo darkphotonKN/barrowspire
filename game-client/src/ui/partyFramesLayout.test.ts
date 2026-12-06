@@ -291,7 +291,7 @@ describe("partyFrameRows: a teammate's bar slot", () => {
     const others = [
       seen("someone-else", { current_health: 30, max_health: 120 }),
     ];
-    expect(slotOf(two({ where: "field:forlorn_forest" }), others)).toEqual({
+    expect(slotOf(two({ where: "field:forlorn_fen" }), others)).toEqual({
       kind: "none",
     });
   });

@@ -19,10 +19,10 @@ import (
 
 // endedVisit is a visit as a way out hands it to settlement: a sword worn
 // from the loadout, a tusk picked up in the field.
-func endedVisit() FieldVisit {
+func endedVisit() FieldJourney {
 	swordID := uuid.New()
 	entered := time.Date(2026, 10, 30, 9, 0, 0, 0, time.UTC)
-	return FieldVisit{
+	return FieldJourney{FieldVisit: FieldVisit{
 		ID:               uuid.New(),
 		Field:            FieldGentleMeadows,
 		MemberID:         uuid.New(),
@@ -38,7 +38,7 @@ func endedVisit() FieldVisit {
 			WeaponSlot: &types.ExtractedItem{TemplateID: uuid.New(), ItemType: "weapon", Name: "Seax", InstanceID: &swordID},
 		},
 		Satchel: []*types.ExtractedItem{{TemplateID: uuid.New(), ItemType: "weapon", Name: "Boar Tusk"}},
-	}
+	}}
 }
 
 // A visit settles as one match.ended and one items.extracted under its own
@@ -87,7 +87,7 @@ func TestPublishFieldVisit_WritesTheReturnedResult(t *testing.T) {
 func TestPublishFieldVisit_EmptyVisit_StillSettles(t *testing.T) {
 	outbox := &capturingOutbox{}
 	svc := NewService(committingTxDB(t), outbox, noWake{}, testRetry(t), nil)
-	visit := FieldVisit{ID: uuid.New(), MemberID: uuid.New(), CharacterID: uuid.New(), EnteredAt: time.Now(), LeftAt: time.Now()}
+	visit := FieldJourney{FieldVisit: FieldVisit{ID: uuid.New(), MemberID: uuid.New(), CharacterID: uuid.New(), EnteredAt: time.Now(), LeftAt: time.Now()}}
 
 	require.NoError(t, svc.PublishFieldVisit(context.Background(), visit))
 
@@ -101,7 +101,7 @@ func TestPublishFieldVisit_NoCharacter_SentEmpty(t *testing.T) {
 	outbox := &capturingOutbox{}
 	svc := NewService(committingTxDB(t), outbox, noWake{}, testRetry(t), nil)
 
-	require.NoError(t, svc.PublishFieldVisit(context.Background(), FieldVisit{ID: uuid.New(), MemberID: uuid.New(), EnteredAt: time.Now(), LeftAt: time.Now()}))
+	require.NoError(t, svc.PublishFieldVisit(context.Background(), FieldJourney{FieldVisit: FieldVisit{ID: uuid.New(), MemberID: uuid.New(), EnteredAt: time.Now(), LeftAt: time.Now()}}))
 
 	assert.Empty(t, outbox.itemsExtracted(t).GetPlayerItems()[0].GetCharacterId())
 }
@@ -144,7 +144,7 @@ func TestPublishFieldVisit_OneTransaction_AllOrNothing(t *testing.T) {
 
 // visitRowIDs settles visit and returns the items.extracted and match.ended
 // row ids it was written under.
-func visitRowIDs(t *testing.T, visit FieldVisit) (uuid.UUID, uuid.UUID) {
+func visitRowIDs(t *testing.T, visit FieldJourney) (uuid.UUID, uuid.UUID) {
 	t.Helper()
 	outbox := &capturingOutbox{}
 	svc := NewService(committingTxDB(t), outbox, noWake{}, testRetry(t), nil)

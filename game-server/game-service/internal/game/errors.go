@@ -90,9 +90,27 @@ var (
 	ErrNotAtGate = errors.New("not at the entrance gate")
 	// ErrFallen refuses walking out of a field while dead.
 	ErrFallen = errors.New("fallen")
+	// ErrUnknownGate refuses taking a gate this field world does not have
+	// (FS-JMQ16 §B R7).
+	ErrUnknownGate = errors.New("no gate there in this world")
 	// ErrLootReserved refuses taking from a field drop pile still reserved for
 	// someone else's kill. FS-X2F2H §Requirements 33.
 	ErrLootReserved = errors.New("loot is reserved for its killer")
+	// ErrNotYourLoot is a take from someone else's own copy of a personal
+	// container (FS-RSRDG §Change: Tomb loot 2026-12-06 TL3).
+	ErrNotYourLoot = errors.New("loot is another's own")
+	// ErrUnknownDormantSlot refuses waking a dormant slot by a name its
+	// field's layout does not lay. FS-THHST §E R20.
+	ErrUnknownDormantSlot = errors.New("no dormant slot by that name")
+	// ErrStampOutOfRange refuses a stamp asked for more or fewer of a part
+	// than its shape has, rather than laying one it was not asked for.
+	// FS-W7RM2 §C R10.
+	ErrStampOutOfRange = errors.New("stamp part count out of range")
+	// ErrCastlePlanInvalid refuses deriving a castle floor's walls from a plan
+	// that cannot stand: two cells of one name, a door off its two cells'
+	// shared edge or naming a cell the plan lacks, or a furnishing dressed as
+	// anything but a furniture kind. FS-94CK3 §B R11.
+	ErrCastlePlanInvalid = errors.New("castle floor plan invalid")
 	// ErrContainerGuarded refuses opening a floor-1 chest while any monster its
 	// room spawned as guards still stands. FS-KE075 §J Requirement 60.
 	ErrContainerGuarded = errors.New("container is guarded")

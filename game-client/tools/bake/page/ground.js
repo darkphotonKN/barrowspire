@@ -242,6 +242,158 @@ Object.assign(MATERIALS, {
   },
 });
 
+// ── The Forlorn Fen's bog water (FS-T1V3G §C R20) ─────────────────────────────────────
+//
+// Still black-green water, dark but never black, all but flat: a slow murk under the surface and
+// the faintest ripple. Variant 0 is the open water every variant's edges return to; variant 1
+// carries drifts of duckweed, dull olive specks in clusters; variant 2 a faint pale sheen, a cold
+// skim of light lying across it. Nothing arcane-green: the weed is olive toward slate and brown.
+
+const BOG_DEEP = mix(mix("pitch", "arcaneDeep", 0.24), "necrotic", 0.07);
+const BOG_MURK = mix(mix("charcoal", "arcaneDeep", 0.3), "slate", 0.18);
+const DUCKWEED = mix(mix("arcaneDeep", "barrowBrown", 0.32), "slate", 0.22);
+const DUCKWEED_LIT = mix(DUCKWEED, "vellumDark", 0.3);
+const SHEEN = mix(mix("necrotic", "slateLight", 0.4), "vellumFaint", 0.2);
+
+Object.assign(MATERIALS, {
+  bog_water(u, v, s) {
+    const variant = Math.round((s - BASE_SEED) / 101);
+    const murk = fbm(u * 2, v * 2, 4480, 3, 2);
+    const swirl = fbm(u * 5, v * 5, s + 71, 2, 5);
+    const ripple = vnoise(u * 16, v * 16, s + 72, 16);
+    let c = mix(BOG_DEEP, BOG_MURK, 0.55 * smoothstep(0.3, 0.85, murk * 0.7 + swirl * 0.3));
+    c = shade(c, 0.94 + 0.1 * ripple);
+    let h = 0.03 * ripple;
+    if (variant === 1) {
+      // duckweed: specks gathered in drifts, each a tiny round leaf a touch lighter on top
+      const drift = smoothstep(0.42, 0.62, fbm(u * 3, v * 3, s + 73, 3, 3));
+      const leaf = voronoi(u * 22, v * 22, s + 74, 22);
+      if (leaf.f1 < 0.2 + 0.18 * drift && leaf.id < drift * 0.95) {
+        const t = 1 - leaf.f1 / (0.2 + 0.18 * drift);
+        c = mix(c, mix(DUCKWEED, DUCKWEED_LIT, smoothstep(0.4, 1, t) * leaf.id), smoothstep(0, 0.3, t));
+        h += 0.12 * t;
+      }
+    } else if (variant === 2) {
+      // a cold skim of light lying across the water, broken by the ripple
+      const band = 0.5 + 0.5 * Math.sin(2 * Math.PI * (u + 2 * v) + 4 * fbm(u * 2, v * 2, s + 75, 2, 2));
+      c = mix(c, SHEEN, 0.32 * smoothstep(0.78, 0.98, band) * (0.6 + 0.4 * ripple));
+    }
+    return { c, h };
+  },
+});
+
+// ── Clear water: the Road's stream, the Meadows' pond and the Sands' oasis ───────────────
+// (FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06)
+//
+// Clear, cool water under daylight, a mid value so it reads as water and never as a pale blotch:
+// a slow shift between deeper and shallower water, long gentle wavelets across it, each crest
+// a touch lighter and each trough a touch darker. Variant 0 is the open water every variant's
+// edges return to; variant 1 carries a sheen of daylight along the crests; variant 2 a scatter
+// of small glints where the sun catches a ripple. The cool comes from necrotic and slate, the
+// glint from vellum: nothing arcane-green and nothing amber in the water itself.
+
+const WATER_DEEP = shade(mix("necrotic", "slate", 0.15), 0.62);
+const WATER_SHALLOW = shade(mix("necrotic", "slateLight", 0.08), 0.92);
+const WATER_SHEEN = mix(mix("necrotic", "vellum", 0.45), "slateLight", 0.1);
+const WATER_GLINT = mix("vellum", "necrotic", 0.2);
+
+Object.assign(MATERIALS, {
+  water(u, v, s) {
+    const variant = Math.round((s - BASE_SEED) / 101);
+    const depth = fbm(u * 2, v * 2, 5480, 3, 2);
+    const swell = fbm(u * 4, v * 4, s + 81, 2, 4);
+    // long wavelets lying across the water, bent by a slow warp: whole periods across a tile
+    const warp = fbm(u * 2, v * 2, s + 82, 2, 2);
+    const wave = 0.5 + 0.5 * Math.sin(2 * Math.PI * (2 * u + 3 * v) + 5 * warp);
+    const ripple = vnoise(u * 18, v * 18, s + 83, 18);
+    let c = mix(WATER_DEEP, WATER_SHALLOW, smoothstep(0.25, 0.8, depth * 0.7 + swell * 0.3));
+    c = shade(c, 0.88 + 0.18 * wave + 0.08 * (ripple - 0.5));
+    let h = 0.04 * wave + 0.02 * ripple;
+    if (variant === 1) {
+      // a sheen of daylight along the crests, broken by the ripple
+      c = mix(c, WATER_SHEEN, 0.45 * smoothstep(0.8, 0.98, wave) * (0.55 + 0.45 * ripple));
+    } else if (variant === 2) {
+      // small glints where the sun catches a ripple's face
+      const g = voronoi(u * 9, v * 9, s + 84, 9);
+      if (g.id > 0.7 && g.f1 < 0.16) {
+        const t = 1 - g.f1 / 0.16;
+        c = mix(c, WATER_GLINT, 0.55 * smoothstep(0.2, 1, t) * smoothstep(0.4, 0.9, wave + 0.3));
+        h += 0.05 * t;
+      }
+    }
+    return { c, h };
+  },
+});
+
+// ── The tombs' floor (FS-RSRDG §Change: Owner review 2026-12-06 OR11) ─────────────────
+//
+// Dressed limestone flags a tile long and half a tile wide, one offset course, laid by people who
+// built in big stone: the faces smooth and worn, a shade apart from flag to flag, the joints fine
+// and silted with sand. Drifts of sand blown in across them, wind-rippled where they lie thick.
+// The layout is fixed and kept off the tile's own edges, so no joint traces the tile grid; the
+// seed moves only the sand, the wear and the odd chip or crack.
+
+const TL_A = mix(mix("vellumDark", "barrowBrown", 0.3), "slate", 0.1);
+const TL_B = mix(mix("vellumFaint", "barrowBrown", 0.22), "slate", 0.14);
+const TL_POLISH = mix("vellumDark", "vellum", 0.25);
+const TL_JOINT = mix(mix("barrowBrown", "barrowDeep", 0.45), "vellumFaint", 0.2);
+const TL_SILT = mix(mix("vellumDark", "brass", 0.25), "barrowBrown", 0.35);
+const TL_SAND = mix(mix("vellumDark", "brass", 0.25), "barrowBrown", 0.22);
+const TL_SAND_LIT = mix(TL_SAND, "vellum", 0.2);
+const TL_GRIT = mix("barrowDeep", "barrowBrown", 0.5);
+const TOMB_FLOOR_ROWS = [
+  { h: 0.5, shift: 0.18, w: [1] },
+  { h: 0.5, shift: 0.68, w: [1] },
+];
+/** How far the courses sit off the tile's edge, so no joint runs along the tile grid. */
+const TOMB_FLOOR_OFFSET = 0.21;
+
+/**
+ * A flag's tone. Each course is one flag a tile long (`w: [1]`), so the layout alone gives a tile
+ * two tones, the same on every tile: the tile's seed carries most of it, so a variant's flags
+ * stand a shade apart from the base field's, and the layout only a little.
+ */
+export const tombFlagTone = (r, i, s) => 0.84 + 0.05 * (hash2(r, i, 4491) - 0.5) + 0.14 * (hash2(r, i, s + 83) - 0.5);
+
+Object.assign(MATERIALS, {
+  tomb_floor(u, v, s) {
+    const variant = Math.round((s - BASE_SEED) / 101);
+    const st = coursed(u, v + TOMB_FLOOR_OFFSET, TOMB_FLOOR_ROWS);
+    // the arris wanders a little: dressed, not sawn
+    const e = st.e + (vnoise(u * 24, v * 24, 4490, 24) - 0.5) * 0.008;
+    const broad = fbm(u * 2, v * 2, s + 81, 3, 2);
+    const fine = vnoise(u * 48, v * 48, s + 82, 48);
+    const tone = tombFlagTone(st.r, st.i, s);
+    let c = shade(mix(TL_A, TL_B, smoothstep(0.25, 0.8, broad * 0.7 + hash2(st.r, st.i, 4492) * 0.3)), tone * (0.92 + 0.1 * broad) * (0.97 + 0.05 * fine));
+    // feet have polished the middle of a flag a touch paler
+    c = mix(c, TL_POLISH, 0.12 * smoothstep(0.04, 0.2, e) * smoothstep(0.45, 0.75, fbm(u * 3, v * 3, s + 84, 2, 3)));
+    // a crack across the odd flag
+    const crackField = Math.abs(fbm(u * 4, v * 4, s + 85, 3, 4) - 0.5);
+    const crack = hash2(st.r, st.i, s + 86) > 0.7 ? 1 - smoothstep(0.003, 0.01, crackField) : 0;
+    c = mix(c, TL_JOINT, crack * 0.55);
+    // the joint, fine and silted with sand to its brim
+    const joint = 1 - smoothstep(0.004, 0.014, e);
+    c = mix(c, mix(TL_JOINT, TL_SILT, 0.55), joint);
+    let h = smoothstep(0.003, 0.02, e) * 0.5 + broad * 0.08 + fine * 0.03 - crack * 0.2;
+    // drifted sand: a thin film everywhere, thick in drifts, wind-rippled where it lies deep
+    const driftAt = fbm(u * 2, v * 2, s + 87, 3, 2) + (variant === 2 ? 0.12 : 0) - (variant === 3 ? 0.08 : 0);
+    // the base field, which every variant's edges return to, carries only a film, so no drift repeats tile on tile
+    const drift = smoothstep(0.52, 0.78, driftAt) * (variant === 0 ? 0.35 : 1);
+    const ripple = 0.5 + 0.5 * Math.sin(2 * Math.PI * (6 * u + 3 * v) + 3 * fbm(u * 3, v * 3, s + 88, 2, 3));
+    const sand = mix(TL_SAND, TL_SAND_LIT, 0.4 * ripple * drift + 0.25 * vnoise(u * 40, v * 40, s + 89, 40));
+    c = mix(c, sand, Math.min(1, 0.08 + 0.8 * drift));
+    h = h * (1 - drift) + drift * (0.35 + 0.08 * ripple);
+    // grit: a scatter of small dark stones kicked into the sand, more in some variants
+    const grit = voronoi(u * 16, v * 16, s + 90, 16);
+    if (grit.id > (variant === 3 ? 0.82 : 0.93) && grit.f1 < 0.12) {
+      const t = 1 - grit.f1 / 0.12;
+      c = mix(c, shade(TL_GRIT, 0.8 + 0.4 * grit.id), smoothstep(0, 0.4, t) * 0.8);
+      h += 0.25 * t;
+    }
+    return { c, h };
+  },
+});
+
 const BASE_SEED = 1000;
 /** Key light, (world x, world y, up), toward the light: screen-left and high. */
 const L = (() => {

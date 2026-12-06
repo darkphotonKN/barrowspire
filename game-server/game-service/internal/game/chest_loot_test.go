@@ -341,16 +341,16 @@ func TestRollChest_FallbackFloorChestOnFloorTen_RollsNoFabled(t *testing.T) {
 	assert.Zero(t, fabledRolls(t, s, containerKindOf(found[0]), fabledSampleItems))
 }
 
-// A field takes no Fabled chance on any chest: the Forest's chests are never
+// A field takes no Fabled chance on any chest: the Fen's chests are never
 // marked, and even the roll-only kind on a field that somehow held a deep floor
 // rolls none. FS-M8CSE §G R33.
 func TestRollChest_FieldChests_RollNoFabled(t *testing.T) {
-	forest := lootedForest(t, seeded())
-	forest.itemPool.Uniques = sixUniques
-	floor := forest.EntityManager.CreateEntity()
+	fen := lootedFen(t, seeded())
+	fen.itemPool.Uniques = sixUniques
+	floor := fen.EntityManager.CreateEntity()
 	floor.AddComponent(&components.FloorComponent{Depth: 10})
 
-	chests := containers(forest)
+	chests := containers(fen)
 	require.NotEmpty(t, chests)
 	for _, chest := range chests {
 		assert.Equal(t, kindOf(t, chest), containerKindOf(chest), "a field chest is never marked")
@@ -358,15 +358,15 @@ func TestRollChest_FieldChests_RollNoFabled(t *testing.T) {
 
 	rolled := 0
 	for range 2000 {
-		plunder, err := forest.rollChest(containerKindGuardedTreasure)
+		plunder, err := fen.rollChest(containerKindGuardedTreasure)
 		ids := plunder.Items
 		rolled += len(ids)
 		require.NoError(t, err)
-		for _, item := range itemsByID(forest, ids) {
+		for _, item := range itemsByID(fen, ids) {
 			require.NotEqual(t, rarityFabled, item.RarityCode, item.Name)
 		}
 		for _, id := range ids {
-			forest.EntityManager.RemoveEntity(id)
+			fen.EntityManager.RemoveEntity(id)
 		}
 	}
 	assert.Positive(t, rolled, "some items were kept to look at")

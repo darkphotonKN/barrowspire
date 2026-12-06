@@ -13,7 +13,9 @@ import (
 
 /**
 * Recall (FS-X2CMM §E R25). A completed Recall stands every other delver in
-* play on the floor (living, not escaped, not left behind) on a free spot
+* play on the floor of the caster's party as its world knows it (in a run every
+* delver; elsewhere only the session's party cache's members, ADR-0118)
+* (living, not escaped, not left behind) on a free spot
 * within 2 cells of the mage, nearest first. A spot is free when a straight
 * move from the mage reaches it, as a blink's does (so never in a wall, on
 * rock or past a wall), and no body stands on it: the mage, a monster, or a
@@ -24,7 +26,9 @@ import (
 * A recalled teammate's charge in flight ends where they stood, and their own
 * timed open and cast break: they moved. With no one to pull the cast is
 * refused, and a cast whose teammates all fell or left by its end ends with
-* nothing (R17), so a solo mage never wastes the floor's use.
+* nothing (R17), so a solo mage never wastes the floor's use. A caster whose
+* party the world does not know is refused before that, and told why
+* (ErrRecallNoParty): outside a run a Recall never guesses at a party.
 **/
 
 // recallReachCells is how far from the mage a teammate may land, in cells.
@@ -34,9 +38,14 @@ const recallReachCells = 2.0
 // counting as one on the other.
 const bodyEpsilon = 1e-6
 
-// gateSomeoneToPull refuses a Recall with no teammate in play on the floor.
-func gateSomeoneToPull(world *ecs.EntityManager, cast BookCast) error {
-	if len(teammatesOf(world.GetAllEntities(), cast.Caster)) == 0 {
+// gateRecall is Recall's own condition, after the book's: the caster's party
+// known to the world, then a teammate in play on the floor to pull.
+// FS-X2CMM §E R25; §Change: Owner review 2026-12-06 OR3.
+func gateRecall(world *ecs.EntityManager, cast BookCast) error {
+	if !sameParty(cast, cast.Caster, cast.Caster) {
+		return ErrRecallNoParty
+	}
+	if len(teammatesOf(world.GetAllEntities(), cast)) == 0 {
 		return ErrNoOneToPull
 	}
 	return nil
@@ -51,7 +60,7 @@ func resolveRecall(world *ecs.EntityManager, cast BookCast) {
 	}
 	entities := world.GetAllEntities()
 	spots := recallSpots(from.X, from.Y, cast.CellSize)
-	for _, mate := range teammatesOf(entities, cast.Caster) {
+	for _, mate := range teammatesOf(entities, cast) {
 		x, y, ok := landing(entities, mate, from, spots, cast.Ground)
 		if !ok {
 			slog.Warn("Recall left a teammate where they stood: no free spot near the mage", "caster_entity_id", cast.Caster.ID, "teammate_entity_id", mate.ID)
@@ -61,16 +70,18 @@ func resolveRecall(world *ecs.EntityManager, cast BookCast) {
 	}
 }
 
-// teammatesOf is every delver in play but the caster, the nearest first, ties
-// by entity id so a Recall lands the same way every time.
-func teammatesOf(entities []*ecs.Entity, caster *ecs.Entity) []*ecs.Entity {
+// teammatesOf is every delver in play but the caster of the caster's party as
+// the cast's world knows it, the nearest first, ties by entity id so a Recall
+// lands the same way every time.
+func teammatesOf(entities []*ecs.Entity, cast BookCast) []*ecs.Entity {
+	caster := cast.Caster
 	from, ok := bodyCentre(caster)
 	if !ok {
 		return nil
 	}
 	var mates []*ecs.Entity
 	for _, entity := range entities {
-		if entity.ID != caster.ID && InPlay(entity) && entity.HasComponent(ecs.ComponentTypeTransform) {
+		if entity.ID != caster.ID && InPlay(entity) && entity.HasComponent(ecs.ComponentTypeTransform) && sameParty(cast, caster, entity) {
 			mates = append(mates, entity)
 		}
 	}

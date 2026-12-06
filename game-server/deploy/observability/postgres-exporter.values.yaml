@@ -85,7 +85,9 @@ serviceMonitor:
       - { name: items, endpoint: 10.6.0.3, databaseName: barrowspire_items_service_db, metricRelabelings: *perTable }
       - { name: ledger, endpoint: 10.6.0.3, databaseName: barrowspire_ledger_service_db, metricRelabelings: *perTable }
       - { name: marketplace, endpoint: 10.6.0.3, databaseName: barrowspire_marketplace_service_db, metricRelabelings: *perTable }
-      - { name: notification, endpoint: 10.6.0.3, databaseName: barrowspire_notification_service_db, metricRelabelings: *perTable }
+      # notification is left out: its Secret's DB password does not match the
+      # database, so its owner could not grant metrics_exporter CONNECT. Add it
+      # back once that is fixed and the grant is run.
       - { name: payment, endpoint: 10.6.0.3, databaseName: barrowspire_payment_service_db, metricRelabelings: *perTable }
       - { name: stats, endpoint: 10.6.0.3, databaseName: barrowspire_stats_service_db, metricRelabelings: *perTable }
       - { name: wallet, endpoint: 10.6.0.3, databaseName: barrowspire_wallet_service_db, metricRelabelings: *perTable }

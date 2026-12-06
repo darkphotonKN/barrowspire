@@ -17,7 +17,8 @@
 //
 // The Spire keeps its own dead on the same two bodies (FS-M8CSE §H R37): the Barrow Thrall is the
 // zombie in grave-ash, the Spire Wraith the ghost in bone-white. Same rigs, clips and baked
-// translucence; only the tones differ, so a re-tone never touches a pose.
+// translucence; only the tones differ, so a re-tone never touches a pose. The Forlorn Fen's
+// drowned zombie (FS-T1V3G §C R29) is the zombie the same way, waterlogged.
 
 import * as THREE from "three";
 import { materials } from "../materials.js";
@@ -27,7 +28,8 @@ import { attach, createRig, ellipsoid, jointAt as J, skinTube } from "./rig.js";
 import { mat, paint, pf, pn } from "./fabrics.js";
 import { add, groundPose, idleCycle, pose, walkCycle } from "./clips.js";
 import { bareFeet, cloak, cloakBones, hair, legs, neck, overTorso, skirt, skirtBones, torso } from "./anatomy.js";
-import { variantTones } from "./variantTones.js";
+import { toneOf, variantTones } from "./variantTones.js";
+import { fallenTones } from "./fallenTones.js";
 
 const P = pose;
 const sides = [
@@ -65,6 +67,21 @@ const ASH_TONE = {
   earth: mix("pitch", "slate", 0.35),
   shroud: mix("charcoal", "slate", 0.4),
   hairDead: mix("pitch", "charcoal", 0.5),
+};
+
+/**
+ * The Forlorn Fen's drowned zombie (FS-T1V3G §C R29, existing tokens only): the zombie waterlogged,
+ * its skin bloated to a blue-grey-green, pond weed where the Forest's dead carry moss, bog silt for
+ * earth, and its winding sheet soaked near-black. Tones only: the zombie's rig and clips.
+ */
+export const DROWNED_TONE = {
+  ...TONE,
+  rot: mix(mix("necrotic", "slateLight", 0.45), "arcaneDeep", 0.15),
+  bruise: mix(mix("slate", "necrotic", 0.35), "pitch", 0.2),
+  moss: mix("arcaneDeep", "pitch", 0.35),
+  earth: mix(mix("barrowDeep", "slate", 0.5), "pitch", 0.2),
+  shroud: mix(mix("pitch", "slate", 0.35), "arcaneDeep", 0.15),
+  hairDead: mix("pitch", "arcaneDeep", 0.3),
 };
 
 /** The Spire Wraith's bone-white (R39): the ghost's cold mist warmed to the colour of old bone. */
@@ -197,9 +214,9 @@ export function arm(rig, s, material, { r = 1, bulk = 1, fore = 1 } = {}) {
 
 /**
  * A grasping hand: a palm and long fingers curled forward, nails at the tips. `size` scales it,
- * `reach` the fingers' length.
+ * `reach` the fingers' length. Shared with the mire lurker (mireLurker.js).
  */
-function claw(rig, s, material, { size = 1, reach = 1, nail = null } = {}) {
+export function claw(rig, s, material, { size = 1, reach = 1, nail = null } = {}) {
   const H = rig.H;
   const sx = s === "L" ? 1 : -1;
   const [x, wy] = J(rig, `hand${s}`);
@@ -284,12 +301,29 @@ export const zombie = () => shamblingCorpse(TONE, { legacySkirt: true });
 /** The Spire's Barrow Thrall (FS-M8CSE §H R37): the zombie in grave-ash, its shroud on its own thighs. */
 export const barrowThrall = () => shamblingCorpse(ASH_TONE);
 
+/** The Fen's drowned zombie (FS-T1V3G §C R29): the zombie waterlogged, its shroud on its own thighs. */
+export const drownedZombie = () => shamblingCorpse(DROWNED_TONE);
+
 /**
  * The tiered thralls (FS-C8VM7 §H R45): the Barrow Thrall's look in a deeper shade with each step
  * (variantTones.js), on the same rig and clips.
  */
 export const plagueThrall = () => shamblingCorpse({ ...ASH_TONE, ...variantTones(mix, shade, "plague_thrall") });
 export const blightborn = () => shamblingCorpse({ ...ASH_TONE, ...variantTones(mix, shade, "blightborn") });
+
+/**
+ * The Ashmar Sands' sun-dried husk (FS-RSRDG §F R41): the zombie re-toned (variantTones.js
+ * `sun_husk`), its skin cured to leather, its shroud bleached by the sand, dust where the Fen's dead
+ * carry moss and earth; the same rig and clips, its shroud on its own thighs.
+ */
+export const sunHusk = () => shamblingCorpse({ ...TONE, ...variantTones(mix, shade, "sun_husk") });
+
+/**
+ * The Greywold Barrens' Fallen Soldier (FS-94CK3 §D R21, D4): the Forest's zombie re-tinted, its
+ * shroud gone rust brown over ash-grey rot (fallenTones.js), its shroud on its own thighs: same rig
+ * and clips, no new geometry.
+ */
+export const fallenSoldier = () => shamblingCorpse({ ...TONE, ...fallenTones(toneOf, mix, shade, "fallen_soldier") });
 
 function shamblingCorpse(tones, { legacySkirt = false } = {}) {
   const M = materials();
@@ -535,6 +569,12 @@ const shadeLook = () => hoveringDead({ ...BONE_TONE, ...variantTones(mix, shade,
 export { shadeLook as shade };
 export const phantom = () => hoveringDead({ ...BONE_TONE, ...variantTones(mix, shade, "phantom") });
 export const banshee = () => hoveringDead({ ...BONE_TONE, ...variantTones(mix, shade, "banshee") });
+
+/**
+ * The Ashmar Sands' dust ghost (FS-RSRDG §F R41): the ghost re-toned sand-pale with a dust-brown
+ * wisp (variantTones.js `dust_ghost`), its baked translucence kept, its gown on its own thighs.
+ */
+export const dustGhost = () => hoveringDead({ ...TONE, ...variantTones(mix, shade, "dust_ghost") });
 
 function hoveringDead(tones, { legacySkirt = false } = {}) {
   const F = forlornFabrics(tones);

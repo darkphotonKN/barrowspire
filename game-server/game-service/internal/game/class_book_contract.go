@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/google/uuid"
 )
 
@@ -30,6 +31,11 @@ const (
 // its key opened it during the 4 s cast. FS-X2CMM §J R55.
 const RefusalCageOpen = "cage_open"
 
+// RefusalRecallNoParty is a refused Recall's reason in a field when the mage
+// is in no party: a field holds strangers, and Recall pulls only the caster's
+// party there (ADR-0118).
+const RefusalRecallNoParty = "recall_no_party"
+
 // pageRefusal is a refused entry point's reply: its reason and plain words.
 type pageRefusal struct {
 	err     error
@@ -50,6 +56,7 @@ var pageRefusals = []pageRefusal{
 	{ErrTooManyAllies, RefusalTooManyAllies, "too many follow you already"},
 	{ErrNotWilling, RefusalNotWilling, "they will not follow you"},
 	{ErrAlreadyHired, RefusalAlreadyHired, "they are already sworn to another"},
+	{systems.ErrRecallNoParty, RefusalRecallNoParty, "recall pulls only your party here"},
 }
 
 // refusePage tells the caster why an entry point refused their page, on the

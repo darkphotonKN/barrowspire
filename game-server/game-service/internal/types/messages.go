@@ -33,13 +33,7 @@ type ClientPackage struct {
 	// the sender's gear was read off its loop. Only the hub sets it; a client's
 	// message is decoded into Message alone, so a client can never set it.
 	LoadoutChecked bool
-
-	// PlayerID is who sent the message: the player the message hub holds for
-	// Conn, stamped as it routes the message into that player's world. Only the
-	// hub sets it; a client's message is decoded into Message alone, so a client
-	// can never set it, and no payload names its sender. FS-29KSH §Change: The
-	// acting player is the connection's, R37; ADR-0079.
-	PlayerID uuid.UUID
+	PlayerID       uuid.UUID
 }
 
 type ProjectileState struct {
@@ -84,8 +78,9 @@ type ClientGameState struct {
 	OtherPlayers  []OtherPlayerState  `json:"other_players"`  // All other players
 	Items         []uuid.UUID         `json:"items"`          // TODO: update with item entity converted into struct format
 	Doors         []*DoorState        `json:"doors"`
-	// Walls are the hub's and a field's, every tick; a run's travel in its
-	// floor map and the key is absent, hence the pointer. FS-KE075 §F R34.
+	// Walls are the hub's, in every state. A run's travel in its floor map and
+	// a field's in its world_entered, and the key is absent, hence the
+	// pointer. FS-KE075 §F R34; FS-JMQ16 §G R30d, R30e.
 	Walls        *[]*WallState      `json:"walls,omitempty"`
 	Containers   []*ContainerState  `json:"containers"`
 	EscapeDoor   []*EscapeDoorState `json:"escape_doors"`
@@ -166,6 +161,20 @@ type ClientGameState struct {
 	// reliquary key, absent otherwise; the key itself rides seal_pieces while
 	// it lies. FS-9TR4A §E R32, R34.
 	ReliquaryKeyCarried bool `json:"reliquary_key_carried,omitempty"`
+	// DormantProps are a field's dormant slots' props, cut by nearness as
+	// containers are; absent in the hub, a run and a field with none.
+	// FS-THHST §E′ R23.
+	DormantProps []*DormantPropState `json:"dormant_props,omitempty"`
+}
+
+// DormantPropState is a dormant slot's prop on the wire: its entity, its kind
+// (`sarcophagus`), where it stands and whether its monster still lies in it.
+// FS-THHST §E′ R23.
+type DormantPropState struct {
+	EntityID uuid.UUID `json:"entity_id"`
+	Prop     string    `json:"prop"`
+	Position Position  `json:"position"`
+	Occupied bool      `json:"occupied"`
 }
 
 // CurrentPlayerState is the recipient's own player state: what every player
@@ -349,6 +358,8 @@ type BackendGameState struct {
 	// ReliquaryKeyCarried is whether the party carries the floor's reliquary
 	// key (FS-9TR4A §E R34)
 	ReliquaryKeyCarried bool
+	// DormantProps are a field's dormant slots' props (FS-THHST §E′ R23)
+	DormantProps []*DormantPropState
 	// Contract is the delve's contract and ContractTaker the member who took
 	// it, told to them alone; nil before one is taken (FS-4EC7Z §F R25)
 	Contract      *ContractState

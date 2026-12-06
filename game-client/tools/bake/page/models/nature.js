@@ -341,7 +341,7 @@ function forestMaterials() {
 }
 
 /** A tapered, knotted tube along `points`, radius r0 at the first point to r1 at the last. */
-function limb(points, r0, r1, material, seed) {
+export function limb(points, r0, r1, material, seed) {
   const curve = new THREE.CatmullRomCurve3(points);
   const tubular = Math.max(6, points.length * 4);
   const radial = r0 > 0.08 ? 10 : 6;
@@ -364,7 +364,7 @@ function limb(points, r0, r1, material, seed) {
 }
 
 /** `dir` bent by a random angle up to `amount` radians, then nudged by `bias` and renormalised. */
-function bend(dir, R, amount, bias = V3(0, 0, 0)) {
+export function bend(dir, R, amount, bias = V3(0, 0, 0)) {
   const axis = V3(R() - 0.5, R() - 0.5, R() - 0.5);
   if (axis.lengthSq() < 1e-4) axis.set(1, 0, 0);
   return dir.clone().applyAxisAngle(axis.normalize(), (R() - 0.3) * amount).add(bias).normalize();
@@ -374,7 +374,7 @@ function bend(dir, R, amount, bias = V3(0, 0, 0)) {
  * One gnarled branch and, while `depth` lasts, the branches it forks into: each segment kinks as
  * it grows, so nothing reads as a straight pole. Twig tips are collected in `ends`.
  */
-function branch(g, M, R, from, dir, len, r0, depth, seed, ends) {
+export function branch(g, M, R, from, dir, len, r0, depth, seed, ends) {
   const pts = [from.clone()];
   let p = from.clone();
   let d = dir.clone();
@@ -422,7 +422,7 @@ function rootFlares(g, M, R, r, n, seed) {
 }
 
 /** Grey-green lichen beard hanging from a twig: a few thin strands tapering to a point. */
-function lichenBeard(g, M, R, at) {
+export function lichenBeard(g, M, R, at) {
   const n = 2 + Math.floor(R() * 3);
   for (let i = 0; i < n; i++) {
     const h = 0.18 + R() * 0.3;

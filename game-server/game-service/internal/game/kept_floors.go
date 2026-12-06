@@ -8,7 +8,7 @@ import (
 )
 
 /**
-* A run keeps every floor the party has left, for the run's life (ADR-0113,
+* A run keeps every floor the party has left, for the run's life (ADR-0120,
 * FS-2A6D8 §A). Leaving a floor moves its floor entities out of the live entity
 * manager into the run's kept-floor store, the same entities with every
 * component as it stands, beside the floor's built layout; coming back moves

@@ -74,7 +74,7 @@ describe("isFallen", () => {
 
 describe("FALLEN_LINE (FS-X2F2H §Requirements 58, FS-B3NDZ R12)", () => {
   it("should say where they rise, the number left to the shared countdown, with no loss copy", () => {
-    expect(FALLEN_LINE).toBe("You have fallen. You rise at the road home.");
+    expect(FALLEN_LINE).toBe("You have fallen. You rise where you came in.");
     expect(FALLEN_LINE).not.toMatch(/\d/);
     expect(FALLEN_LINE).not.toMatch(/lost|defeat|died|result|game over/i);
   });

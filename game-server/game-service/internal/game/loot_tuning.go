@@ -1,6 +1,8 @@
 package game
 
 import (
+	"time"
+
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
@@ -288,7 +290,33 @@ var ContainerRolls = map[components.ContainerKind]ContainerRoll{
 		PotionChance: RewardChestPotionChance, Currency: RewardChestCurrency,
 	},
 	components.ContainerKindHiddenCache: {PotionChance: HiddenCachePotionChance, Currency: HiddenCacheCurrency},
+	// a tomb's personal containers roll in a field, so never their currency
+	// (FS-RSRDG §Change: Tomb loot 2026-12-06 TL4)
+	components.ContainerKindUrn: {
+		ItemCounts: UrnItemCounts, TypeSplit: chestDropSplit, PotionChance: UrnPotionChance,
+	},
+	components.ContainerKindSarcophagus: {
+		ItemCounts: SarcophagusItemCounts, TypeSplit: chestDropSplit, RaritySteps: BetterChestRaritySteps,
+		PotionChance: SarcophagusPotionChance,
+	},
 }
+
+// A tomb's personal containers' rows and lockouts (FS-RSRDG §Change: Tomb
+// loot 2026-12-06 TL4, TL5; ADR-0119).
+var (
+	// urn: 0 / 1 at 70 / 30%
+	UrnItemCounts = []ItemCountWeight{{Count: 0, Weight: 70}, {Count: 1, Weight: 30}}
+	// sarcophagus: 1 / 2 at 70 / 30%
+	SarcophagusItemCounts = []ItemCountWeight{{Count: 1, Weight: 70}, {Count: 2, Weight: 30}}
+)
+
+const (
+	UrnPotionChance         = 0.50
+	SarcophagusPotionChance = 0.25
+	// how long an open locks its character out of an urn, a sarcophagus
+	UrnLootLockout         = 15 * time.Minute
+	SarcophagusLootLockout = 30 * time.Minute
+)
 
 // MonsterDrop is one row of the monster drop table: its items bucket (the
 // chance a kill drops items at all, how many it then drops, uniform in

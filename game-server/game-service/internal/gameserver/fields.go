@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"time"
 
 	"github.com/darkphotonKN/barrowspire-server/common/api/proto/items"
@@ -13,7 +12,6 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
-	"github.com/darkphotonKN/barrowspire-server/game-service/internal/levelgen"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/messaging"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
@@ -29,21 +27,21 @@ import (
 * member (D4).
 **/
 
-// VisitSettler takes a field visit that has ended, exactly once per visit, and
-// writes it to the match-end outbox (FS-X2F2H §F R39, ADR-0031). The game
-// service is the one in production.
+// VisitSettler takes a field journey that has ended, exactly once per journey,
+// and writes it to the match-end outbox (FS-X2F2H §F R39, ADR-0031; FS-JMQ16 §C
+// R15, ADR-0114). The game service is the one in production.
 type VisitSettler interface {
-	PublishFieldVisit(ctx context.Context, visit game.FieldVisit) error
+	PublishFieldVisit(ctx context.Context, journey game.FieldJourney) error
 }
 
 // logVisitSettler is the settlement of a server built without a publisher: it
-// logs the visit and publishes nothing.
+// logs the journey and publishes nothing.
 type logVisitSettler struct{}
 
-func (logVisitSettler) PublishFieldVisit(_ context.Context, visit game.FieldVisit) error {
-	slog.Info("Field visit settled with no publisher, nothing written",
-		"visit_id", visit.ID, "field", visit.Field, "member_id", visit.MemberID,
-		"character_id", visit.CharacterID, "entered_at", visit.EnteredAt, "left_at", visit.LeftAt)
+func (logVisitSettler) PublishFieldVisit(_ context.Context, journey game.FieldJourney) error {
+	slog.Info("Field journey settled with no publisher, nothing written",
+		"journey_id", journey.ID, "field", journey.Field, "member_id", journey.MemberID,
+		"character_id", journey.CharacterID, "entered_at", journey.EnteredAt, "left_at", journey.LeftAt)
 	return nil
 }
 
@@ -74,6 +72,9 @@ var (
 	errLeaveFieldNotInField = errors.New("not_in_field")
 	errLeaveFieldNotAtGate  = errors.New("not_at_gate")
 	errLeaveFieldFallen     = errors.New("fallen")
+
+	// a leave_field naming a world this one has no gate to (FS-JMQ16 §B R7)
+	errUnknownGate = errors.New("unknown_gate")
 )
 
 // fieldRefusals are the words a refused field action carries beside its
@@ -87,7 +88,8 @@ var fieldRefusals = map[error]string{
 	errNoLoadout:             "Your gear could not be fetched. Try again shortly.",
 	errLeaveFieldNotInField:  "You are not in the fields.",
 	errLeaveFieldNotAtGate:   "Walk to the road home first.",
-	errLeaveFieldFallen:      "You have fallen. You will rise at the road home.",
+	errLeaveFieldFallen:      "You have fallen. You will rise where you came in.",
+	errUnknownGate:           "That way is shut.",
 }
 
 // fieldRefusal is a refused field action's reason and words.
@@ -103,12 +105,9 @@ func fieldRefusal(err error) (reason, message string) {
 // Option adjusts how a Server boots.
 type Option func(*bootOptions)
 
-// bootOptions are what a pod's fields are generated from at boot, and where
-// their visits settle.
+// bootOptions are how a pod boots: where its field visits settle, and the
+// rest of its wiring.
 type bootOptions struct {
-	// seed is the one seed every generated field of this pod comes from
-	seed         uint64
-	forestParams levelgen.Params
 	visitSettler VisitSettler
 	// what the chat relay stamps lines with (FS-WJGFJ R3); the wall clock and
 	// fresh uuids unless a test fixes them
@@ -146,13 +145,15 @@ type bootOptions struct {
 	// reset with a price is refused (FS-8RZ51 §Change: A reset at the
 	// Confessor U13, U18)
 	resetPurse ResetPurse
+	// where every field's personal containers claim their lockouts; nil, and
+	// every open of one is refused loot_unavailable (ADR-0119)
+	lootLockouts game.LootLockouts
 }
 
-// newBootOptions are the defaults with opts applied: a fresh seed, the
-// Forest's own parameters, visits settled to the log alone, and chat stamped
-// by the wall clock.
+// newBootOptions are the defaults with opts applied: visits settled to the log
+// alone, and chat stamped by the wall clock.
 func newBootOptions(opts ...Option) bootOptions {
-	boot := bootOptions{seed: rand.Uint64(), forestParams: levelgen.ForestParams, visitSettler: logVisitSettler{}, chatNow: time.Now, chatNewID: uuid.New, partyNow: time.Now, partySize: defaultPartySize}
+	boot := bootOptions{visitSettler: logVisitSettler{}, chatNow: time.Now, chatNewID: uuid.New, partyNow: time.Now, partySize: defaultPartySize}
 	for _, opt := range opts {
 		opt(&boot)
 	}
@@ -165,19 +166,17 @@ func WithVisitSettler(settler VisitSettler) Option {
 	return func(o *bootOptions) { o.visitSettler = settler }
 }
 
-/**
-* WithBootSeed builds this pod's generated fields from seed rather than a fresh
-* one, so a forest reported from a pod's log is rebuilt exactly.
-* FS-3QHQZ §Requirements 10, User Story 26.
-**/
-func WithBootSeed(seed uint64) Option {
-	return func(o *bootOptions) { o.seed = seed }
-}
-
 // WithWallet has every run pay its purchases from wallet, wallet-service's
 // debit in production. FS-9JV5K §B R7, ADR-0093.
 func WithWallet(wallet game.WalletDebiter) Option {
 	return func(o *bootOptions) { o.wallet = wallet }
+}
+
+// WithLootLockouts has every field claim and read its personal containers'
+// lockouts in locks, the pod's Redis in production. ADR-0119; FS-RSRDG
+// §Change: Tomb loot 2026-12-06 TL5–TL7.
+func WithLootLockouts(locks game.LootLockouts) Option {
+	return func(o *bootOptions) { o.lootLockouts = locks }
 }
 
 // WithResetPurse has a passive reset with a price charged from purse and
@@ -198,40 +197,40 @@ func WithDevTestRoom(on bool) Option {
 type laidOutField struct {
 	place  game.FieldPlace
 	layout game.FieldLayout
-	// how a generated field's layout is rebuilt (seed, attempt), logged with
-	// the channel's session id; none for a hand-laid field
-	generatedFrom []any
 }
 
 /**
 * layOutFields lays out every field this pod builds, before anything is
-* started. The Forest is generated from a fresh seed drawn once per boot (or
-* the one WithBootSeed fixes), outside levelgen, and logged so the layout can be
-* rebuilt. A field that cannot be laid out is an error: the pod fails to start
-* rather than serve a broken one. FS-3QHQZ §Requirements 10, Edge States
-* "Generator boxed in".
+* started. Every field is hand-laid, so nothing is generated at boot and no
+* seed is drawn (FS-T1V3G §F R37); a field that cannot be laid out is still an
+* error, and the pod fails to start rather than serve a broken one.
 **/
 func layOutFields(boot bootOptions) ([]laidOutField, error) {
-	forest, err := levelgen.Generate(boot.forestParams, boot.seed)
-	if err != nil {
-		return nil, fmt.Errorf("generate the forlorn forest from seed %d: %w", boot.seed, err)
+	places := game.FieldPlaces()
+	if boot.devTestRoom {
+		// the room's door leads down to the cellars: built with it, never
+		// without (FS-JMQ16 §B R13, §E R22)
+		places = append(places, game.DevTestRoom())
+		places = append(places, game.DevCellars()...)
+	}
+	return layOutPlaces(places)
+}
+
+// layOutPlaces checks that the places' gates join up, then lays out each place.
+// A broken gate graph, or a place that cannot be laid out, is an error naming
+// it, and nothing is laid out. FS-JMQ16 §A R4, D19.
+func layOutPlaces(places []game.FieldPlace) ([]laidOutField, error) {
+	if err := game.CheckFieldGates(places); err != nil {
+		return nil, fmt.Errorf("check field gates: %w", err)
 	}
 
-	places := game.FieldPlaces(forest)
-	if boot.devTestRoom {
-		places = append(places, game.DevTestRoom())
-	}
 	fields := make([]laidOutField, 0, len(places))
 	for _, place := range places {
 		layout, err := place.Layout.Layout()
 		if err != nil {
 			return nil, fmt.Errorf("lay out field %s: %w", place.ID, err)
 		}
-		laidOut := laidOutField{place: place, layout: layout}
-		if place.ID == game.FieldForlornForest {
-			laidOut.generatedFrom = []any{"seed", forest.Seed, "attempt", forest.Attempt}
-		}
-		fields = append(fields, laidOut)
+		fields = append(fields, laidOutField{place: place, layout: layout})
 	}
 	return fields, nil
 }
@@ -247,13 +246,19 @@ func (s *Server) createFieldSessions(fields []laidOutField) {
 		entityManager := ecs.NewEntityManager()
 		field := game.NewSession(s, messaging.NewMessageSender(s), s.newStateSerializer(entityManager), entityManager, s.eventEmitter, s.itemsClient, game.FieldBounds(place))
 		field.InitialFieldMapObjects(place, laidOut.layout)
+		// a field's Recall pulls only the caster's party, as the pod names it (ADR-0118)
+		field.UseParties(s.partyMembership)
+		// its personal containers' lockouts live in the pod's store (ADR-0119)
+		if s.lootLockouts != nil {
+			field.UseLootLockouts(s.ctx, s.lootLockouts)
+		}
 
 		s.mu.Lock()
 		s.sessions[field.ID] = field
 		s.fields[place.ID] = field.ID
 		s.mu.Unlock()
 
-		slog.Info("Field world initiated", append([]any{"field", place.ID, "session_id", field.ID}, laidOut.generatedFrom...)...)
+		slog.Info("Field world initiated", "field", place.ID, "session_id", field.ID)
 	}
 }
 
@@ -330,10 +335,10 @@ func (s *Server) EnterField(ctx context.Context, conn *websocket.Conn, fieldID s
 		return nil, fmt.Errorf("enter field %s: %w", place.ID, errEnterFieldQueued)
 	}
 
-	// the visit id is minted first: the gear is checked out under it, after
+	// the journey id is minted first: the gear is checked out under it, after
 	// the pre-checks above and before the field's lock, so a slow items-service
-	// delays only this entry (FS-18Z5F §C R13, R14, R16)
-	visitID := uuid.New()
+	// delays only this entry (FS-18Z5F §C R13, R14, R16; FS-JMQ16 §C R14)
+	journeyID := uuid.New()
 	var gear *items.CheckOutRunGearResponse
 	if place.ID == game.FieldDevTestRoom {
 		// no items-service call: real gear stays behind, and only this copy of
@@ -341,14 +346,14 @@ func (s *Server) EnterField(ctx context.Context, conn *websocket.Conn, fieldID s
 		character, gear = game.DevTestRoomSeat(character)
 	} else {
 		checkoutCtx, cancelCheckout := context.WithTimeout(ctx, fieldReadTimeout)
-		gear, err = s.setupHandoffConnectingPlayer(checkoutCtx, player.ID, character, visitID, s.tokenOf(player))
+		gear, err = s.setupHandoffConnectingPlayer(checkoutCtx, player.ID, character, journeyID, s.tokenOf(player))
 		cancelCheckout()
 		if err != nil {
 			return nil, fmt.Errorf("enter field %s: %w: %w", place.ID, errNoLoadout, err)
 		}
 	}
 
-	visit, err := field.SeatVisitor(player.ID, character, visitID, gear)
+	journey, err := field.SeatVisitor(player.ID, character, journeyID, gear)
 	if errors.Is(err, game.ErrAlreadyHere) {
 		return nil, fmt.Errorf("enter field %s: %w: %w", place.ID, errEnterFieldNotInHub, err)
 	}
@@ -371,7 +376,7 @@ func (s *Server) EnterField(ctx context.Context, conn *websocket.Conn, fieldID s
 		return nil, fmt.Errorf("enter field %s: record left the hub or the connection dropped: %w", place.ID, errEnterFieldNotInHub)
 	}
 
-	slog.Info("Walked into a field", "player_id", player.ID, "field", place.ID, "visit_id", visit.ID)
+	slog.Info("Walked into a field", "player_id", player.ID, "field", place.ID, "journey_id", journey.ID)
 
 	return field, nil
 }
@@ -409,7 +414,7 @@ func (s *Server) LeaveField(ctx context.Context, player *types.Player) (*game.Se
 		return nil, fmt.Errorf("leave field: %w", errLeaveFieldNotInField)
 	}
 
-	visit, err := field.LeaveThroughEntrance(player.ID)
+	journey, err := field.LeaveThroughEntrance(player.ID)
 	switch {
 	case errors.Is(err, game.ErrNotAtGate):
 		return nil, fmt.Errorf("leave field %s: %w", field.ID, errLeaveFieldNotAtGate)
@@ -420,20 +425,99 @@ func (s *Server) LeaveField(ctx context.Context, player *types.Player) (*game.Se
 		return nil, fmt.Errorf("leave field %s: %w: %w", field.ID, errLeaveFieldNotInField, err)
 	}
 
-	return s.comeHome(ctx, field, visit)
+	return s.comeHome(ctx, field.ID, field, journey)
+}
+
+// crossing is a body taken out of one field world through its gate to the
+// next, not yet set down there. FS-JMQ16 §B R8.
+type crossing struct {
+	from, to *game.Session
+	carried  game.CarriedBody
 }
 
 /**
-* comeHome brings a member whose visit just ended back to the hub: the visit
-* settles, the character takes what it earned (R16), and the hub seats them at
-* the field's hub gate, past the occupancy cap, since coming home is not
-* arriving (R15). The record moves only if it still names the field: if
-* another way out moved it first (enter_hub seated them already, leave_hub
-* left for the roster, a normal close forgot them), that one decided where they
-* are, and a body seated here for nobody is taken back out.
+* CrossGate walks the member on conn through the gate of the field their record
+* names to the field world to, carrying their body as it is: no items-service
+* call and no settlement (FS-JMQ16 §B R7–R10, ADR-0114). Refused, in order,
+* not_in_field, unknown_gate, not_at_gate and fallen. Accepted: the body in to
+* at its gate back's arrival point, the record naming to.
 **/
-func (s *Server) comeHome(ctx context.Context, field *game.Session, visit game.FieldVisit) (*game.Session, error) {
-	s.settleVisit(ctx, visit)
+func (s *Server) CrossGate(ctx context.Context, conn *websocket.Conn, player *types.Player, to string) (*game.Session, error) {
+	c, err := s.takeAcross(player, to)
+	if err != nil {
+		return nil, err
+	}
+	return s.setDownAcross(ctx, conn, c)
+}
+
+// takeAcross is CrossGate's first half: the refusals, and the body taken out of
+// the field the record names.
+func (s *Server) takeAcross(player *types.Player, to string) (crossing, error) {
+	world, _ := s.currentWorldOf(player.ID)
+	from, exists := s.GetGameSession(world)
+	if !exists || from.WorldType() != types.WorldTypeField {
+		return crossing{}, fmt.Errorf("cross to %q: %w", to, errLeaveFieldNotInField)
+	}
+	dest, exists := s.FieldSession(game.FieldID(to))
+	if !exists || dest == from {
+		return crossing{}, fmt.Errorf("cross from %s to %q: %w", from.ID, to, errUnknownGate)
+	}
+
+	carried, err := from.TakeBodyThrough(player.ID, game.FieldGateTo(game.FieldID(to)))
+	switch {
+	case errors.Is(err, game.ErrUnknownGate):
+		return crossing{}, fmt.Errorf("cross from %s to %q: %w", from.ID, to, errUnknownGate)
+	case errors.Is(err, game.ErrNotAtGate):
+		return crossing{}, fmt.Errorf("cross from %s to %q: %w", from.ID, to, errEnterFieldNotAtGate)
+	case errors.Is(err, game.ErrFallen):
+		return crossing{}, fmt.Errorf("cross from %s to %q: %w", from.ID, to, errLeaveFieldFallen)
+	case err != nil:
+		// another way out took the body first
+		return crossing{}, fmt.Errorf("cross from %s to %q: %w: %w", from.ID, to, errLeaveFieldNotInField, err)
+	}
+	return crossing{from: from, to: dest, carried: carried}, nil
+}
+
+/**
+* setDownAcross is CrossGate's second half: the body set down in the next
+* world, then the record moved, only while conn is still the member's live
+* connection. A crossing never fails half-way (R10): if the record can no
+* longer move (conn dropped, or leave_hub or enter_hub moved it first), the
+* crossing ends the journey where the body now is and settles it, and brings
+* the member home if the record still names the world they crossed from. The
+* way out that raced it found no body there and did nothing, so the journey
+* settles once.
+**/
+func (s *Server) setDownAcross(ctx context.Context, conn *websocket.Conn, c crossing) (*game.Session, error) {
+	journey := c.to.AdoptBody(c.carried, c.from.FieldID())
+	if s.moveRecordOnConn(conn, journey.MemberID, c.from.ID, c.to.ID) {
+		slog.Info("Crossed into a field", "player_id", journey.MemberID, "from", c.from.FieldID(), "field", journey.Field, "journey_id", journey.ID)
+		return c.to, nil
+	}
+
+	ended, ok := c.to.EndVisit(journey.MemberID)
+	if !ok {
+		return nil, fmt.Errorf("cross to %s: the carried body is gone: %w", c.to.ID, errLeaveFieldNotInField)
+	}
+	if _, err := s.comeHome(ctx, c.from.ID, c.to, ended); err != nil {
+		slog.Info("A crossing whose move was refused settled its journey", "player_id", journey.MemberID, "journey_id", journey.ID, "reason", err)
+	}
+	return nil, fmt.Errorf("cross to %s: record moved or the connection dropped: %w", c.to.ID, errLeaveFieldNotInField)
+}
+
+/**
+* comeHome brings a member whose journey just ended in endedIn back to the hub:
+* the journey settles, the character takes what it earned (R16), and the hub
+* seats them at the hub gate they come home to (homeGate), past the occupancy
+* cap, since coming home is not arriving (R15). The record moves only if it
+* still names recordIn, the field world it named as the journey ended (endedIn's
+* own, but for a crossing that could not move it): if another way out moved it
+* first (enter_hub seated them already, leave_hub left for the roster, a normal
+* close forgot them), that one decided where they are, and a body seated here
+* for nobody is taken back out.
+**/
+func (s *Server) comeHome(ctx context.Context, recordIn uuid.UUID, endedIn *game.Session, journey game.FieldJourney) (*game.Session, error) {
+	s.settleVisit(ctx, journey)
 
 	// the body is already gone, so a member with no home to come to is in no
 	// field either: that is the reason leave_field answers
@@ -441,15 +525,14 @@ func (s *Server) comeHome(ctx context.Context, field *game.Session, visit game.F
 	if !exists {
 		return nil, fmt.Errorf("come home: %w: %w", errLeaveFieldNotInField, errHubMissing)
 	}
-	player, onRecord := s.PlayerByID(visit.MemberID)
+	player, onRecord := s.PlayerByID(journey.MemberID)
 	if !onRecord {
 		return nil, fmt.Errorf("come home: %w: %w", errLeaveFieldNotInField, errPlayerNotFound)
 	}
 
-	place, _ := field.FieldPlace()
-	s.seatAtHubGate(hub, player, place.HubGate)
+	s.seatAtHubGate(hub, player, homeGate(endedIn, journey))
 
-	moved, world := s.moveRecord(player.ID, field.ID, hub.ID)
+	moved, world := s.moveRecord(player.ID, recordIn, hub.ID)
 	if !moved {
 		if world != hub.ID {
 			hub.RemovePlayer(player.ID.String())
@@ -458,6 +541,17 @@ func (s *Server) comeHome(ctx context.Context, field *game.Session, visit game.F
 	}
 
 	return hub, nil
+}
+
+// homeGate is the hub gate a member whose journey ended in field comes home
+// to: the one field hangs off, else, from a field with no road home, the one
+// the journey left the hub by (FS-JMQ16 §C R17, D20). Empty with neither, and
+// they are seated at the hub's spawn.
+func homeGate(field *game.Session, journey game.FieldJourney) components.GateDestination {
+	if place, ok := field.FieldPlace(); ok && place.HubGate != "" {
+		return place.HubGate
+	}
+	return journey.HubGate
 }
 
 // seatAtHubGate seats the member's hub body at gate's arrival point, or at the
@@ -484,36 +578,37 @@ func (s *Server) reseatAtHubGate(hub *game.Session, player *types.Player, gate c
 }
 
 /**
-* endVisit ends the member's visit to field by whatever way out is calling, and
-* settles it if this call is the one that ended it. Reports whether it was.
-* FS-X2F2H §Requirements 49.
+* endVisit ends the member's journey in field by whatever way out is calling,
+* and settles it if this call is the one that ended it. Hands it back, and
+* whether it was. FS-X2F2H §Requirements 49; FS-JMQ16 §C R15.
 **/
-func (s *Server) endVisit(ctx context.Context, field *game.Session, memberID uuid.UUID) bool {
-	visit, ended := field.EndVisit(memberID)
+func (s *Server) endVisit(ctx context.Context, field *game.Session, memberID uuid.UUID) (game.FieldJourney, bool) {
+	journey, ended := field.EndVisit(memberID)
 	if !ended {
-		return false
+		return game.FieldJourney{}, false
 	}
-	s.settleVisit(ctx, visit)
-	return true
+	s.settleVisit(ctx, journey)
+	return journey, true
 }
 
 /**
-* settleVisit writes an ended visit to the match-end outbox and keeps what it
+* settleVisit writes an ended journey to the match-end outbox and keeps what it
 * earned on the record, so the hub shows it without waiting for
-* character-service. FS-X2F2H §Requirements 16, 38, 39.
+* character-service. FS-X2F2H §Requirements 16, 38, 39; FS-JMQ16 §C R15.
 *
 * The write is one local transaction, bounded so a stalled database cannot hold
 * the message hub's loop (leave_field runs on it), and detached from the
-* caller's cancellation so a closing connection does not abort it. A visit that
-* fails to write is lost, as a pod crash loses it (R50): nothing was at risk,
-* and the record keeps the level and experience it had before the visit, since
-* the next load would not show what the visit earned.
+* caller's cancellation so a closing connection does not abort it. A journey
+* that fails to write is lost, as a pod crash loses it (R50): nothing was at
+* risk, and the record keeps the level and experience it had before the
+* journey, since the next load would not show what the journey earned.
 **/
-func (s *Server) settleVisit(ctx context.Context, visit game.FieldVisit) {
-	// the dev test room never settles: no outbox write, no XP, no items, no run
-	// progress. This is what keeps test gear out of every inventory, and a level
-	// 20 body's level off the record. FS-BDRTJ R10, the ADR-0031 exception.
-	if visit.Field == game.FieldDevTestRoom {
+func (s *Server) settleVisit(ctx context.Context, journey game.FieldJourney) {
+	// a journey begun in the dev test room never settles, wherever it ends: no
+	// outbox write, no XP, no items, no run progress. This is what keeps test
+	// gear out of every inventory, and a level 20 body's level off the record.
+	// FS-BDRTJ R10, the ADR-0031 exception; FS-JMQ16 §C R16, D21.
+	if journey.BeganInDevRoom {
 		return
 	}
 
@@ -522,28 +617,28 @@ func (s *Server) settleVisit(ctx context.Context, visit game.FieldVisit) {
 
 	// TODO(owner): this write still runs on the message hub's loop for
 	// leave_field; settlement moves off it with the leave_field / hub-loop rework.
-	if err := s.visitSettler.PublishFieldVisit(writeCtx, visit); err != nil {
-		slog.Error("Could not settle a field visit, it is lost and the record keeps its pre-visit progress",
-			"visit_id", visit.ID, "field", visit.Field, "member_id", visit.MemberID,
-			"character_id", visit.CharacterID, "level", visit.Level, "experience", visit.Experience, "error", err)
+	if err := s.visitSettler.PublishFieldVisit(writeCtx, journey); err != nil {
+		slog.Error("Could not settle a field journey, it is lost and the record keeps its pre-journey progress",
+			"journey_id", journey.ID, "field", journey.Field, "member_id", journey.MemberID,
+			"character_id", journey.CharacterID, "level", journey.Level, "experience", journey.Experience, "error", err)
 		return
 	}
 
 	s.ApplyRunProgress([]types.RunProgress{{
-		MemberID:    visit.MemberID,
-		CharacterID: visit.CharacterID,
+		MemberID:    journey.MemberID,
+		CharacterID: journey.CharacterID,
 		Seated:      true,
-		Level:       visit.Level,
-		Experience:  visit.Experience,
+		Level:       journey.Level,
+		Experience:  journey.Experience,
 	}})
 }
 
 /**
 * homeFromField brings a member whose connection dropped in a field home to the
-* hub: the visit settles at once and they wait out the reconnect grace in the
+* hub: the journey settles at once and they wait out the reconnect grace in the
 * hub, so a reconnect is announced the hub (FS-X2F2H §Requirements 17, D7). A
-* member in no field, or whose body another way out already took, is left
-* alone.
+* member in no field, or whose body another way out or a crossing already took,
+* is left alone: a crossing that took it settles it (FS-JMQ16 §B R10).
 **/
 func (s *Server) homeFromField(ctx context.Context, playerID uuid.UUID) {
 	world, onRecord := s.currentWorldOf(playerID)
@@ -555,18 +650,18 @@ func (s *Server) homeFromField(ctx context.Context, playerID uuid.UUID) {
 		return
 	}
 
-	visit, ended := field.EndVisit(playerID)
+	journey, ended := field.EndVisit(playerID)
 	if !ended {
 		return
 	}
-	if _, err := s.comeHome(ctx, field, visit); err != nil {
+	if _, err := s.comeHome(ctx, field.ID, field, journey); err != nil {
 		slog.Warn("A member dropped in a field did not come home", "player_id", playerID, "error", err)
 	}
 }
 
 /**
 * leaveFieldForRoster is leave_hub from a field (FS-X2F2H §Requirements 18): the
-* visit settles, the body goes, and the record names no world. Reports whether
+* journey settles, the body goes, and the record names no world. Reports whether
 * the record named a field.
 **/
 func (s *Server) leaveFieldForRoster(ctx context.Context, player *types.Player) bool {

@@ -44,12 +44,15 @@ func (s *Session) castSkill(playerID uuid.UUID, cast types.PlayerCastSkillPayloa
 	return s.handleCastSkill(playerID, cast.SkillID, cast.TargetX, cast.TargetY)
 }
 
-// castPage judges and resolves a book ability. Escape runs only, as the
-// potion is; a refusal sends nothing back, but for an entry point's, whose
-// reason is told (refusePage). FS-X2CMM §A R4.
+// castPage judges and resolves a book ability. Every world but the town: a
+// run and a field (ADR-0118). A refusal sends nothing back, but for an entry
+// point's, whose reason is told (refusePage), and a Recall outside a run by a
+// mage the session knows in no party, told too once the book's own gates pass:
+// a field holds strangers, and Recall pulls only the caster's party there
+// (SameParty). FS-X2CMM §A R4, §E R25.
 func (s *Session) castPage(playerID uuid.UUID, page systems.BookPage, cast types.PlayerCastSkillPayload) {
-	if s.worldType != types.WorldTypeRun {
-		slog.Debug("Refusing a book ability outside a run", "session_id", s.ID, "player_id", playerID, "page", page.ID, "world_type", s.worldType)
+	if s.worldType == types.WorldTypeHub {
+		slog.Debug("Refusing a book ability in the town", "session_id", s.ID, "player_id", playerID, "page", page.ID)
 		return
 	}
 
@@ -118,23 +121,23 @@ func (s *Session) bookCellSize() float64 {
 }
 
 // markCasts notes the health each casting delver takes into the tick's
-// combat, so a hit that costs any breaks the cast after it. Runs only: no
-// page is cast anywhere else. FS-X2CMM §D R18.
+// combat, so a hit that costs any breaks the cast after it. Never in the
+// town: no page is cast there. FS-X2CMM §D R18.
 func (s *Session) markCasts(entities []*ecs.Entity) {
-	if s.worldType != types.WorldTypeRun {
+	if s.worldType == types.WorldTypeHub {
 		return
 	}
 	systems.NewBookSystem(s.EntityManager).MarkHealth(entities)
 }
 
-// advanceCasts counts the run's casts in progress on the tick, after its
+// advanceCasts counts the world's casts in progress on the tick, after its
 // movement and combat: each breaks, completes with its effect, or counts the
 // tick. attackers is the bodies whose attack or cast went off in the tick's
 // combat. Nothing is sent, the next state showing the cast gone or its effect,
 // but for a completed page an entry point refused, whose caster is told why
 // as at an instant page's cast (refusePage). FS-X2CMM §D R16–R18.
 func (s *Session) advanceCasts(deltaTime float64, entities []*ecs.Entity, attackers []uuid.UUID) {
-	if s.worldType != types.WorldTypeRun {
+	if s.worldType == types.WorldTypeHub {
 		return
 	}
 	for _, refused := range systems.NewBookSystem(s.EntityManager).AdvanceCasts(deltaTime, entities, attackers, s.bookGround(), s.pageEntryPoints()) {
@@ -164,10 +167,39 @@ func (s *Session) bookGround() systems.BookGround {
 
 // pageEntryPoints is the session as the pages' world entry points: the
 // contract, the open cage, the open reliquary, the lifted portcullis, the
-// hire and Far Hand's reach, each the page's own one-method port. FS-X2CMM §J
-// R50, R55–R57; FS-9TR4A §B R18, §C R24.
+// hire and Far Hand's reach, each the page's own one-method port, and who
+// counts as a caster's party. FS-X2CMM §J R50, R55–R57; FS-9TR4A §B R18,
+// §C R24; ADR-0118.
 func (s *Session) pageEntryPoints() systems.PageEntryPoints {
-	return systems.PageEntryPoints{Contracts: s, Cages: s, Reliquaries: s, Portcullises: s, Hires: s, FarReach: s}
+	return systems.PageEntryPoints{Contracts: s, Cages: s, Reliquaries: s, Portcullises: s, Hires: s, FarReach: s, Party: s}
+}
+
+// SameParty is whether a and b are of one party for a page: who a Recall
+// pulls and who an ally page names. In a run, every delver in play, as it
+// always was (FS-X2CMM §E R25, §C R15): a run's roster is its party. Anywhere
+// else only members of one party as the pod's party membership last named
+// it, so a stranger is never pulled nor named, and SameParty(p, p) is false
+// for a player it names in no party (ADR-0118).
+func (s *Session) SameParty(a, b *ecs.Entity) bool {
+	if s.worldType == types.WorldTypeRun {
+		return true
+	}
+	partyOf := s.partySnapshot()
+	party, grouped := partyOf[delverOf(a).MemberID]
+	if !grouped {
+		return false
+	}
+	theirs, ok := partyOf[delverOf(b).MemberID]
+	return ok && theirs == party
+}
+
+// partySnapshot is the pod's party membership as last published, player id
+// to party id; empty without a party view.
+func (s *Session) partySnapshot() map[uuid.UUID]uuid.UUID {
+	if s.parties == nil {
+		return nil
+	}
+	return s.parties.Snapshot()
 }
 
 // pageGround is whether a ground page's point is ground a body could stand

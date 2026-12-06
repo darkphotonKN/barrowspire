@@ -231,9 +231,9 @@ func TestFormatStateToClientState_DungeonFloor_CentresOfARecipientWithoutABody(t
 	}
 }
 
-// A floor with no cell grid (floors 2–3 today) is never cut, and nor are the
-// hub and a field: every entity goes to every recipient as before. FS-KE075
-// §G R39, ADR-0060 Decision 4.
+// A floor with no cell grid (floors 2–3 today) is never cut, and nor is the
+// hub: every entity goes to every recipient as before. FS-KE075 §G R39,
+// ADR-0060 Decision 4; FS-JMQ16 §G R29 (a field is cut, below).
 func TestFormatStateToClientState_NoCellGrid_NothingIsCut(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -242,7 +242,6 @@ func TestFormatStateToClientState_NoCellGrid_NothingIsCut(t *testing.T) {
 	}{
 		{"a run's floor 2", types.WorldTypeRun, true},
 		{"the hub", types.WorldTypeHub, false},
-		{"a field", types.WorldTypeField, false},
 	}
 
 	for _, tt := range tests {
@@ -263,6 +262,107 @@ func TestFormatStateToClientState_NoCellGrid_NothingIsCut(t *testing.T) {
 
 			assert.Equal(t, []uuid.UUID{far.ID}, monsterIDs(state))
 			assert.Equal(t, []uuid.UUID{chest.ID}, containerIDs(state))
+		})
+	}
+}
+
+// addNPC stands a resident named name at (x, y).
+func addNPC(em *ecs.EntityManager, name string, x, y float64) *ecs.Entity {
+	e := em.CreateEntity()
+	e.AddComponent(components.NewNPCComponent(name, components.NPCFunctionStoryteller))
+	e.AddComponent(components.NewTransformComponent(x, y))
+	return e
+}
+
+// addLorePiece stands a lore object, a shrine, at (x, y).
+func addLorePiece(em *ecs.EntityManager, x, y float64) *ecs.Entity {
+	e := em.CreateEntity()
+	e.AddComponent(&components.LorePieceComponent{Kind: components.LoreShrine})
+	e.AddComponent(components.NewTransformComponent(x, y))
+	return e
+}
+
+// addGate stands a gate at (x, y).
+func addGate(em *ecs.EntityManager, x, y float64) *ecs.Entity {
+	e := em.CreateEntity()
+	e.AddComponent(components.NewGateComponent(components.GateDestinationFen, &components.GateArrival{X: x, Y: y}))
+	e.AddComponent(components.NewTransformComponent(x, y))
+	e.AddComponent(components.NewInteractableComponent(80))
+	return e
+}
+
+// addDormantProp stands a dormant slot's prop, a sarcophagus, at (x, y).
+func addDormantProp(em *ecs.EntityManager, x, y float64, occupied bool) *ecs.Entity {
+	e := em.CreateEntity()
+	e.AddComponent(&components.DormantPropComponent{Prop: components.DormantPropSarcophagus, Occupied: occupied})
+	e.AddComponent(components.NewTransformComponent(x, y))
+	return e
+}
+
+func idsOf[T any](list []T, id func(T) uuid.UUID) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(list))
+	for _, e := range list {
+		ids = append(ids, id(e))
+	}
+	return ids
+}
+
+// In a field each recipient is sent the monsters, containers, NPCs, lore
+// objects and dormant props within 1600 px of its body in play, else of any body in play; with
+// nobody in play nothing is cut. Every player and gate is sent wherever it
+// stands. FS-JMQ16 §G R27, R29, D14, D23; FS-THHST §E′ R23.
+func TestFormatStateToClientState_Field_CutsMonstersContainersNPCsAndLoreToTheInterestRadius(t *testing.T) {
+	tests := []struct {
+		name     string
+		myHP     int
+		wantNear bool // only the near ones sent; false: all sent
+	}{
+		{"my body in play: cut by it", 100, true},
+		{"every body fallen: nothing is cut", 0, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			me, other := uuid.New(), uuid.New()
+			addDelver(em, me, 2000, 2000, tt.myHP)
+			addDelver(em, other, 6000, 2000, 0)
+
+			nearMonster := addMonster(em, "Boar", 2000+1500, 2000, 40, 40)
+			farMonster := addMonster(em, "Boar", 2000+1700, 2000, 40, 40)
+			nearPile := addContainer(em, components.ContainerKindDropPile, 2000, 2000+1500, true)
+			farPile := addContainer(em, components.ContainerKindDropPile, 2000, 2000+1700, true)
+			nearNPC := addNPC(em, "Mosswick", 2000-1500, 2000)
+			farNPC := addNPC(em, "Mosswick", 2000-1700, 2000)
+			nearLore := addLorePiece(em, 2000, 2000-1500)
+			farLore := addLorePiece(em, 2000, 2000-1700)
+			nearProp := addDormantProp(em, 2000+1000, 2000+1000, true)
+			farProp := addDormantProp(em, 2000+1300, 2000+1300, true)
+			farGate := addGate(em, 6000, 6000)
+
+			s := NewStateSerializer(em, nil)
+			backendState, err := s.SerializeBackendState(context.Background(), uuid.New(), types.WorldTypeField, em.GetAllEntities())
+			require.NoError(t, err)
+			state := s.FormatStateToClientState(backendState, me)
+
+			wantMonsters := []uuid.UUID{nearMonster.ID, farMonster.ID}
+			wantContainers := []uuid.UUID{nearPile.ID, farPile.ID}
+			wantNPCs := []uuid.UUID{nearNPC.ID, farNPC.ID}
+			wantLore := []uuid.UUID{nearLore.ID, farLore.ID}
+			wantProps := []uuid.UUID{nearProp.ID, farProp.ID}
+			if tt.wantNear {
+				wantMonsters, wantContainers, wantNPCs, wantLore = wantMonsters[:1], wantContainers[:1], wantNPCs[:1], wantLore[:1]
+				wantProps = wantProps[:1]
+			}
+			assert.ElementsMatch(t, wantMonsters, monsterIDs(state))
+			assert.ElementsMatch(t, wantContainers, containerIDs(state))
+			assert.ElementsMatch(t, wantNPCs, idsOf(state.NPCs, func(n *types.NPCState) uuid.UUID { return n.EntityID }))
+			assert.ElementsMatch(t, wantLore, idsOf(state.SealPieces, func(p *types.SealPieceState) uuid.UUID { return p.EntityID }))
+			assert.ElementsMatch(t, wantProps, idsOf(state.DormantProps, func(p *types.DormantPropState) uuid.UUID { return p.EntityID }))
+
+			require.Len(t, state.OtherPlayers, 1, "every player is sent")
+			assert.Equal(t, other, state.OtherPlayers[0].ID)
+			assert.Equal(t, []uuid.UUID{farGate.ID}, idsOf(state.Gates, func(g *types.GateState) uuid.UUID { return g.EntityID }), "every gate is sent")
 		})
 	}
 }
@@ -322,4 +422,103 @@ func playerOf(t *testing.T, em *ecs.EntityManager, memberID uuid.UUID) *componen
 	t.Helper()
 	pc, _ := delverOf(t, em, memberID).GetComponent(ecs.ComponentTypePlayer)
 	return pc.(*components.PlayerComponent)
+}
+
+// A field with dormant slots carries each prop as `dormant_props`: its entity,
+// kind, point and whether it is occupied. The hub, a run and a field with
+// none leave the key out. A woken monster's `rise` is its action on the
+// wire. FS-THHST §E′ R22, R23; AC "the state broadcast carries rise ... and
+// dormant_props". I-THHST-4.
+func TestFormatStateToClientState_DormantPropsAndTheRise(t *testing.T) {
+	tests := []struct {
+		name      string
+		worldType types.WorldType
+		props     bool
+	}{
+		{"a field with dormant slots", types.WorldTypeField, true},
+		{"a field with none", types.WorldTypeField, false},
+		{"the hub", types.WorldTypeHub, false},
+		{"a run", types.WorldTypeRun, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			me := uuid.New()
+			addDelver(em, me, 500, 500, 100)
+			risen := addMonster(em, "Troll", 700, 500, 40, 40)
+			monster, _ := risen.GetComponent(ecs.ComponentTypeEnemy)
+			monster.(*components.MonsterComponent).Action = components.MonsterActionRise
+			var shut, opened *ecs.Entity
+			if tt.props {
+				shut = addDormantProp(em, 600, 600, true)
+				opened = addDormantProp(em, 700, 500, false)
+			}
+
+			s := NewStateSerializer(em, nil)
+			backendState, err := s.SerializeBackendState(context.Background(), uuid.New(), tt.worldType, em.GetAllEntities())
+			require.NoError(t, err)
+			sent, err := json.Marshal(s.FormatStateToClientState(backendState, me))
+			require.NoError(t, err)
+			var wire struct {
+				Monsters     []struct{ Action string } `json:"monsters"`
+				DormantProps *[]map[string]any         `json:"dormant_props"`
+			}
+			require.NoError(t, json.Unmarshal(sent, &wire))
+
+			require.Len(t, wire.Monsters, 1)
+			assert.Equal(t, "rise", wire.Monsters[0].Action)
+			if !tt.props {
+				assert.Nil(t, wire.DormantProps, "the key is absent")
+				return
+			}
+			require.NotNil(t, wire.DormantProps)
+			assert.ElementsMatch(t, []map[string]any{
+				{"entity_id": shut.ID.String(), "prop": "sarcophagus", "position": map[string]any{"x": 600.0, "y": 600.0}, "occupied": true},
+				{"entity_id": opened.ID.String(), "prop": "sarcophagus", "position": map[string]any{"x": 700.0, "y": 500.0}, "occupied": false},
+			}, *wire.DormantProps)
+		})
+	}
+}
+
+// A personal container is the recipient's own (FS-RSRDG §Change: Tomb loot
+// 2026-12-06 TL3, TL5): a member with their own copy of one is sent the copy
+// in place of the shut container; every other recipient is sent the shut
+// container and never anyone's copy. Neither the copy's owner nor its
+// container's name rides the wire.
+func TestFormatStateToClientState_PersonalContainersAreTheRecipientsOwn(t *testing.T) {
+	em := ecs.NewEntityManager()
+	owner, other := uuid.New(), uuid.New()
+	containerID := uuid.New()
+	place := func(c *components.ContainerComponent, open bool) *ecs.Entity {
+		e := em.CreateEntity()
+		e.AddComponent(c)
+		e.AddComponent(components.NewTransformComponent(300, 300))
+		e.AddComponent(&components.OpenableComponent{IsOpen: open, HasBeenOpened: open})
+		e.AddComponent(components.NewItemIDListComponent(nil))
+		return e
+	}
+	shared := place(&components.ContainerComponent{ContainerID: containerID, Kind: components.ContainerKindUrn, Personal: "west_chamber_urn"}, false)
+	own := place(&components.ContainerComponent{ContainerID: containerID, Kind: components.ContainerKindUrn, Personal: "west_chamber_urn", OwnCopyOf: owner, LockedFor: 60}, true)
+	chest := place(components.NewContainerComponent(uuid.New()), false)
+
+	serializer := NewStateSerializer(em, nil)
+	backend, err := serializer.SerializeBackendState(context.Background(), uuid.New(), types.WorldTypeField, em.GetAllEntities())
+	require.NoError(t, err)
+
+	sent := func(player uuid.UUID) map[uuid.UUID]bool {
+		ids := map[uuid.UUID]bool{}
+		for _, c := range serializer.FormatStateToClientState(backend, player).Containers {
+			ids[c.EntityID] = true
+		}
+		return ids
+	}
+	assert.Equal(t, map[uuid.UUID]bool{own.ID: true, chest.ID: true}, sent(owner))
+	assert.Equal(t, map[uuid.UUID]bool{shared.ID: true, chest.ID: true}, sent(other))
+	assert.Len(t, backend.Containers, 3, "the shared state is left whole")
+
+	raw, err := json.Marshal(serializer.FormatStateToClientState(backend, owner).Containers)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), owner.String())
+	assert.NotContains(t, string(raw), "west_chamber_urn")
+	assert.Contains(t, string(raw), `"kind":"urn"`)
 }

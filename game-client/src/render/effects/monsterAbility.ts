@@ -1,7 +1,8 @@
 /**
  * A monster ability's telegraph and impact (FS-C8VM7 §F R36): while a monster's state carries an
  * `ability` with a radius, its area is drawn on the ground where it will land, a circle for a
- * `pounce`, `ground_slam`, `burst` or `wail`, a cone along the facing for a `cleave`, filling from
+ * `pounce`, `ground_slam`, `burst` or `wail`, a cone along the facing for a `cleave` or a `charge`
+ * (FS-94CK3 §H R41: from the point it rushes to, the monster facing the rush), filling from
  * its centre toward its edge as it nears landing. When the field goes, a short impact of the same
  * shape flashes and fades. A dead Blightborn's state carries its `burst`, so it is drawn on the
  * corpse like any other. A shot ability (`volley`, `dagger`, `rock`) has no area: its flight is the
@@ -55,14 +56,17 @@ export type AbilityShape =
   | { kind: "circle"; centre: Point; radius: number }
   | { kind: "cone"; centre: Point; radius: number; facing: number; arc: number };
 
+/** The kinds that land as a cone; every other kind with a radius lands as a circle. */
+const CONE_KINDS: ReadonlySet<MonsterAbility["kind"]> = new Set(["cleave", "charge"]);
+
 /**
- * The area an ability lands on: a cone for a cleave, along `facing` (the server's world vector),
- * a circle for every other kind with a radius, none for a shot.
+ * The area an ability lands on: a cone for a cleave or a charge, from its centre along `facing`
+ * (the server's world vector), a circle for every other kind with a radius, none for a shot.
  */
 export function abilityShape(ability: MonsterAbility, facing: Point): AbilityShape | null {
   if (!(ability.radius > 0)) return null;
   const centre = { x: ability.x, y: ability.y };
-  if (ability.kind === "cleave")
+  if (CONE_KINDS.has(ability.kind))
     return {
       kind: "cone",
       centre,

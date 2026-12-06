@@ -46,36 +46,31 @@ func rolledContainers(s *Session) []*ecs.Entity {
 	return found
 }
 
-// Every chest clearing holds exactly one chest, at its centre, and nothing else
-// in the Forest is a container; each is recorded as occupied. R13, R15, R19.
-func TestForlornForest_OneChestAtEachChestClearing(t *testing.T) {
-	for _, seed := range []uint64{forestSeed, 1, 7, 42, 99} {
-		forest, _, generated := builtForest(t, seed)
-		clearings := assignForestClearings(generated)
-		require.NotEmpty(t, clearings.Chests, "seed %d: the forest has a chest clearing", seed)
+// Every chest point of the Fen holds exactly one chest, and nothing else in
+// the Fen is a container; each is recorded as occupied. FS-T1V3G §A R9, R10.
+func TestForlornFen_OneChestAtEachChestPoint(t *testing.T) {
+	fen, _ := builtFen(t)
+	want := fenLayoutOf(t).Chests
+	require.Len(t, want, 4)
 
-		var want, got []FieldPoint
-		for _, deadEnd := range clearings.Chests {
-			want = append(want, FieldPoint{X: deadEnd.Center.X, Y: deadEnd.Center.Y})
-		}
-		for _, chest := range containers(forest) {
-			cc, _ := chest.GetComponent(ecs.ComponentTypeContainer)
-			assert.Equal(t, components.ContainerKindChest, cc.(*components.ContainerComponent).Kind)
-			oc, _ := chest.GetComponent(ecs.ComponentTypeOpenable)
-			assert.False(t, oc.(*components.OpenableComponent).HasBeenOpened, "a chest starts unopened")
-			at := transformOf(t, chest)
-			got = append(got, FieldPoint{X: at.X, Y: at.Y})
-		}
-		assert.ElementsMatch(t, want, got, "seed %d: one chest per chest clearing, at its centre", seed)
+	var got []FieldPoint
+	for _, chest := range containers(fen) {
+		cc, _ := chest.GetComponent(ecs.ComponentTypeContainer)
+		assert.Equal(t, components.ContainerKindChest, cc.(*components.ContainerComponent).Kind)
+		oc, _ := chest.GetComponent(ecs.ComponentTypeOpenable)
+		assert.False(t, oc.(*components.OpenableComponent).HasBeenOpened, "a chest starts unopened")
+		at := transformOf(t, chest)
+		got = append(got, FieldPoint{X: at.X, Y: at.Y})
+	}
+	assert.ElementsMatch(t, want, got, "one chest per chest point, at the point")
 
-		for _, at := range want {
-			assert.True(t, forest.IsAreaOccupied(PlaceArea{X: at.X, Y: at.Y, W: 1, H: 1}), "seed %d: chest at %+v is not occupied", seed, at)
-			assert.True(t, forest.IsAreaOccupied(PlaceArea{X: at.X + constants.ContainerWidthRadius - 1, Y: at.Y, W: 1, H: 1}), "seed %d: chest footprint is not occupied", seed)
-		}
+	for _, at := range want {
+		assert.True(t, fen.IsAreaOccupied(PlaceArea{X: at.X, Y: at.Y, W: 1, H: 1}), "chest at %+v is not occupied", at)
+		assert.True(t, fen.IsAreaOccupied(PlaceArea{X: at.X + constants.ContainerWidthRadius - 1, Y: at.Y, W: 1, H: 1}), "chest footprint is not occupied")
 	}
 }
 
-// The Meadows has no chest: R19 is the Forest's alone.
+// The Meadows has no chest: R19 was the Forest's, and is the Fen's.
 func TestGentleMeadows_HasNoChest(t *testing.T) {
 	assert.Empty(t, containers(builtField(t)))
 }
@@ -105,12 +100,12 @@ func twoItems(f float64) *chestRoll {
 	return &chestRoll{f: f, floats: []float64{chestRollsTwo, 0.99}}
 }
 
-// levelDraws is how many item level draws over the Forest band were asked of
+// levelDraws is how many item level draws over the Fen band were asked of
 // r: one per chest roll.
 func levelDraws(r *chestRoll) int {
 	n := 0
 	for _, asked := range r.asked {
-		if asked == ForestMaxLevel-ForestMinLevel+1 {
+		if asked == FenMaxLevel-FenMinLevel+1 {
 			n++
 		}
 	}
@@ -124,24 +119,24 @@ func (r *chestRoll) IntN(n int) int {
 	return r.pick(n)
 }
 
-// lootedForest is a built Forest, not started, with a tier I pool of every type
+// lootedFen is a built Fen, not started, with a tier I pool of every type
 // to drop from, its chest rolls drawn from r.
-func lootedForest(t *testing.T, r lootRand) *Session {
+func lootedFen(t *testing.T, r lootRand) *Session {
 	t.Helper()
-	forest, _, _ := builtForest(t, forestSeed)
+	fen, _ := builtFen(t)
 	pool := dropSession()
-	forest.itemPool, forest.lootRarities = pool.itemPool, pool.lootRarities
-	forest.chestRand = r
-	return forest
+	fen.itemPool, fen.lootRarities = pool.itemPool, pool.lootRarities
+	fen.chestRand = r
+	return fen
 }
 
-// firstChest is one of the Forest's chests, and a player seated beside it.
-func firstChest(t *testing.T, forest *Session) (*ecs.Entity, uuid.UUID) {
+// firstChest is one of the Fen's chests, and a player seated beside it.
+func firstChest(t *testing.T, fen *Session) (*ecs.Entity, uuid.UUID) {
 	t.Helper()
-	chests := containers(forest)
+	chests := containers(fen)
 	require.NotEmpty(t, chests)
 	at := transformOf(t, chests[0])
-	return chests[0], seatAt(forest, FieldPoint{X: at.X, Y: at.Y})
+	return chests[0], seatAt(fen, FieldPoint{X: at.X, Y: at.Y})
 }
 
 func chestHolds(t *testing.T, chest *ecs.Entity) []uuid.UUID {
@@ -169,33 +164,33 @@ func itemCount(s *Session) int {
 	return n
 }
 
-// A first open draws the item level uniformly from the Forest band, one draw
+// A first open draws the item level uniformly from the Fen band, one draw
 // over the band's five levels, and every item it holds is at that level. R19.
-func TestForestChest_FirstOpenRollsAtABandItemLevel(t *testing.T) {
+func TestFieldChest_FirstOpenRollsAtABandItemLevel(t *testing.T) {
 	tests := []struct {
 		name  string
 		pick  func(n int) int
 		level int
 	}{
-		{"the band's floor", func(int) int { return 0 }, ForestMinLevel},
-		{"the band's ceiling", func(n int) int { return n - 1 }, ForestMaxLevel},
-		{"inside the band", func(int) int { return 2 }, ForestMinLevel + 2},
+		{"the band's floor", func(int) int { return 0 }, FenMinLevel},
+		{"the band's ceiling", func(n int) int { return n - 1 }, FenMaxLevel},
+		{"inside the band", func(int) int { return 2 }, FenMinLevel + 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := twoItems(0)
 			r.pick = tt.pick
-			forest := lootedForest(t, r)
-			chest, player := firstChest(t, forest)
+			fen := lootedFen(t, r)
+			chest, player := firstChest(t, fen)
 
-			require.NoError(t, forest.handleInteract(player, chest.ID))
+			require.NoError(t, fen.handleInteract(player, chest.ID))
 
 			require.NotEmpty(t, r.asked)
-			assert.Equal(t, ForestMaxLevel-ForestMinLevel+1, r.asked[0], "the level is the first draw, over the band")
+			assert.Equal(t, FenMaxLevel-FenMinLevel+1, r.asked[0], "the level is the first draw, over the band")
 			assert.Equal(t, 1, levelDraws(r), "one level draw")
 			held := chestHolds(t, chest)
 			assert.Len(t, held, 2, "a whole chest roll at a keep roll under the factor")
-			for _, item := range itemsByID(forest, held) {
+			for _, item := range itemsByID(fen, held) {
 				assert.Equal(t, tt.level, item.ItemLevel)
 			}
 			assert.True(t, openable(t, chest).IsOpen)
@@ -204,25 +199,25 @@ func TestForestChest_FirstOpenRollsAtABandItemLevel(t *testing.T) {
 	}
 }
 
-// The chest roll keeps each item at the Forest's drop factor, the container
+// The chest roll keeps each item at the Fen's drop factor, the container
 // rule FS-X2F2H applies (R32): a keep roll under the factor keeps it, one at
 // the factor leaves the world. R19.
-func TestForestChest_FirstOpenAppliesTheForestDropFactor(t *testing.T) {
+func TestFieldChest_FirstOpenAppliesTheFenDropFactor(t *testing.T) {
 	t.Run("under the factor keeps every item", func(t *testing.T) {
-		forest := lootedForest(t, twoItems(ForestDropFactor-1e-9))
-		chest, player := firstChest(t, forest)
+		fen := lootedFen(t, twoItems(FenDropFactor-1e-9))
+		chest, player := firstChest(t, fen)
 
-		require.NoError(t, forest.handleInteract(player, chest.ID))
+		require.NoError(t, fen.handleInteract(player, chest.ID))
 		assert.Len(t, chestHolds(t, chest), 2)
-		assert.Equal(t, len(chestHolds(t, chest)), itemCount(forest))
+		assert.Equal(t, len(chestHolds(t, chest)), itemCount(fen))
 	})
 	t.Run("at the factor keeps nothing and leaves nothing behind", func(t *testing.T) {
-		forest := lootedForest(t, twoItems(ForestDropFactor))
-		chest, player := firstChest(t, forest)
+		fen := lootedFen(t, twoItems(FenDropFactor))
+		chest, player := firstChest(t, fen)
 
-		require.NoError(t, forest.handleInteract(player, chest.ID))
+		require.NoError(t, fen.handleInteract(player, chest.ID))
 		assert.Empty(t, chestHolds(t, chest))
-		assert.Zero(t, itemCount(forest))
+		assert.Zero(t, itemCount(fen))
 		assert.True(t, openable(t, chest).HasBeenOpened, "an empty roll is still the first open")
 	})
 }
@@ -230,34 +225,34 @@ func TestForestChest_FirstOpenAppliesTheForestDropFactor(t *testing.T) {
 // Two players opening one chest on the same tick roll it once: the first open
 // the tick applies rolls it, the second finds it open. Edge "Two players open a
 // chest at once".
-func TestForestChest_TwoOpensInOneTickRollOnce(t *testing.T) {
+func TestFieldChest_TwoOpensInOneTickRollOnce(t *testing.T) {
 	r := twoItems(0)
-	forest := lootedForest(t, r)
-	chest, first := firstChest(t, forest)
+	fen := lootedFen(t, r)
+	chest, first := firstChest(t, fen)
 	at := transformOf(t, chest)
-	second := seatAt(forest, FieldPoint{X: at.X, Y: at.Y})
+	second := seatAt(fen, FieldPoint{X: at.X, Y: at.Y})
 
 	for _, player := range []uuid.UUID{first, second} {
-		forest.queueIntent(func() { _ = forest.handleInteract(player, chest.ID) })
+		fen.queueIntent(func() { _ = fen.handleInteract(player, chest.ID) })
 	}
-	tick(forest)
+	tick(fen)
 
 	assert.Equal(t, 1, levelDraws(r), "one roll")
 	held := chestHolds(t, chest)
 	assert.NotEmpty(t, held)
-	assert.Equal(t, len(held), itemCount(forest), "no second roll's items anywhere")
+	assert.Equal(t, len(held), itemCount(fen), "no second roll's items anywhere")
 }
 
 // A chest opened again after its first open rolls nothing new.
-func TestForestChest_ReopenRollsNothing(t *testing.T) {
+func TestFieldChest_ReopenRollsNothing(t *testing.T) {
 	r := twoItems(0)
-	forest := lootedForest(t, r)
-	chest, player := firstChest(t, forest)
+	fen := lootedFen(t, r)
+	chest, player := firstChest(t, fen)
 
-	require.NoError(t, forest.handleInteract(player, chest.ID))
+	require.NoError(t, fen.handleInteract(player, chest.ID))
 	held := chestHolds(t, chest)
-	releaseInteraction(forest, chest.ID, player)
-	require.NoError(t, forest.handleInteract(player, chest.ID))
+	releaseInteraction(fen, chest.ID, player)
+	require.NoError(t, fen.handleInteract(player, chest.ID))
 
 	assert.Equal(t, 1, levelDraws(r), "one roll")
 	assert.Equal(t, held, chestHolds(t, chest))
@@ -269,99 +264,99 @@ func ageChests(s *Session, seconds float64) {
 	s.restockFieldChests(seconds, s.EntityManager.GetAllEntities())
 }
 
-// ForestChestRestockDelay is the FS's 5 minutes. R19, D20.
-func TestForestChestRestockDelay_IsFiveMinutes(t *testing.T) {
-	assert.Equal(t, 300.0, ForestChestRestockDelay)
-	assert.Equal(t, ForestChestRestockDelay, ForlornForest(forestLayoutFor(t, forestSeed)).ChestRestockDelay)
+// FenChestRestockDelay is the FS's 5 minutes. R19, D20.
+func TestFenChestRestockDelay_IsFiveMinutes(t *testing.T) {
+	assert.Equal(t, 300.0, FenChestRestockDelay)
+	assert.Equal(t, FenChestRestockDelay, ForlornFen().ChestRestockDelay)
 }
 
 // 5 minutes after its first open a chest is closed and empty, what it still
 // held gone from the world; the next open rolls afresh. R19, AC chest item.
-func TestForestChest_RestocksFiveMinutesAfterFirstOpen(t *testing.T) {
+func TestFieldChest_RestocksFiveMinutesAfterFirstOpen(t *testing.T) {
 	r := twoItems(0)
-	forest := lootedForest(t, r)
-	chest, player := firstChest(t, forest)
+	fen := lootedFen(t, r)
+	chest, player := firstChest(t, fen)
 
-	require.NoError(t, forest.handleInteract(player, chest.ID))
+	require.NoError(t, fen.handleInteract(player, chest.ID))
 	held := chestHolds(t, chest)
 	require.NotEmpty(t, held)
 
-	ageChests(forest, ForestChestRestockDelay-0.1)
+	ageChests(fen, FenChestRestockDelay-0.1)
 	assert.True(t, openable(t, chest).IsOpen, "still open just before the mark")
 	assert.Equal(t, held, chestHolds(t, chest), "still holding just before the mark")
 
-	ageChests(forest, 0.1)
+	ageChests(fen, 0.1)
 	assert.False(t, openable(t, chest).IsOpen, "closed at the mark")
 	assert.False(t, openable(t, chest).HasBeenOpened, "the next open rolls again")
 	assert.Empty(t, chestHolds(t, chest), "empty at the mark")
-	assert.Zero(t, itemCount(forest), "what it held is gone from the world")
+	assert.Zero(t, itemCount(fen), "what it held is gone from the world")
 
-	releaseInteraction(forest, chest.ID, player)
+	releaseInteraction(fen, chest.ID, player)
 	r.floats = []float64{chestRollsTwo}
-	require.NoError(t, forest.handleInteract(player, chest.ID))
+	require.NoError(t, fen.handleInteract(player, chest.ID))
 	assert.Equal(t, 2, levelDraws(r), "the next open rolls afresh")
 	assert.NotEmpty(t, chestHolds(t, chest))
 }
 
 // The 5 minutes run from the first open, not from the build: a chest left
 // unopened does not age. R19.
-func TestForestChest_RestockCountsFromTheFirstOpen(t *testing.T) {
-	forest := lootedForest(t, twoItems(0))
-	chest, player := firstChest(t, forest)
+func TestFieldChest_RestockCountsFromTheFirstOpen(t *testing.T) {
+	fen := lootedFen(t, twoItems(0))
+	chest, player := firstChest(t, fen)
 
-	ageChests(forest, 2*ForestChestRestockDelay)
+	ageChests(fen, 2*FenChestRestockDelay)
 	assert.False(t, openable(t, chest).IsOpen)
 
-	require.NoError(t, forest.handleInteract(player, chest.ID))
-	ageChests(forest, ForestChestRestockDelay-0.1)
+	require.NoError(t, fen.handleInteract(player, chest.ID))
+	ageChests(fen, FenChestRestockDelay-0.1)
 	assert.True(t, openable(t, chest).IsOpen, "a fresh 5 minutes from the first open")
 	assert.NotEmpty(t, chestHolds(t, chest))
 }
 
 // A chest's time since its first open is its own clock, never a pile's age:
 // it runs from the first open and is back to zero as the chest restocks. R19.
-func TestForestChest_TimeOpenIsKeptApartFromPileAge(t *testing.T) {
-	forest := lootedForest(t, &chestRoll{f: 0})
-	chest, player := firstChest(t, forest)
-	require.NoError(t, forest.handleInteract(player, chest.ID))
+func TestFieldChest_TimeOpenIsKeptApartFromPileAge(t *testing.T) {
+	fen := lootedFen(t, &chestRoll{f: 0})
+	chest, player := firstChest(t, fen)
+	require.NoError(t, fen.handleInteract(player, chest.ID))
 
-	ageChests(forest, 10)
+	ageChests(fen, 10)
 	container := pileOf(t, chest)
 	assert.InDelta(t, 10.0, container.OpenedFor, 1e-9, "open for 10 s")
 	assert.Zero(t, container.Age, "a chest has no pile age")
 
-	ageChests(forest, ForestChestRestockDelay)
+	ageChests(fen, FenChestRestockDelay)
 	assert.Zero(t, container.OpenedFor, "back to zero as it restocks")
 }
 
 // An item already taken when the chest restocks is the taker's; only what is
 // still inside vanishes. Edge "A chest is mid-restock while someone stands at it".
-func TestForestChest_RestockLeavesTakenItemsWithTheTaker(t *testing.T) {
-	forest := lootedForest(t, twoItems(0))
-	chest, player := firstChest(t, forest)
-	require.NoError(t, forest.handleInteract(player, chest.ID))
+func TestFieldChest_RestockLeavesTakenItemsWithTheTaker(t *testing.T) {
+	fen := lootedFen(t, twoItems(0))
+	chest, player := firstChest(t, fen)
+	require.NoError(t, fen.handleInteract(player, chest.ID))
 	held := chestHolds(t, chest)
 	require.GreaterOrEqual(t, len(held), 2)
 
 	taken := held[0]
-	require.NoError(t, pickUp(t, forest, player, taken), "anyone may take from a chest at once")
+	require.NoError(t, pickUp(t, fen, player, taken), "anyone may take from a chest at once")
 
-	ageChests(forest, ForestChestRestockDelay)
-	assert.Contains(t, inventory(t, forest, delverEntity(t, forest, player).ID).ItemIDs, taken)
-	_, stillThere := forest.EntityManager.GetEntity(taken)
+	ageChests(fen, FenChestRestockDelay)
+	assert.Contains(t, inventory(t, fen, delverEntity(t, fen, player).ID).ItemIDs, taken)
+	_, stillThere := fen.EntityManager.GetEntity(taken)
 	assert.True(t, stillThere, "the taken item stays in the world")
-	assert.Equal(t, 1, itemCount(forest), "only the taken item is left")
+	assert.Equal(t, 1, itemCount(fen), "only the taken item is left")
 }
 
 // The restock runs on the field's tick.
-func TestForestChest_RestockRunsOnTheTick(t *testing.T) {
-	forest := lootedForest(t, &chestRoll{f: 0})
-	chest, player := firstChest(t, forest)
-	require.NoError(t, forest.handleInteract(player, chest.ID))
+func TestFieldChest_RestockRunsOnTheTick(t *testing.T) {
+	fen := lootedFen(t, &chestRoll{f: 0})
+	chest, player := firstChest(t, fen)
+	require.NoError(t, fen.handleInteract(player, chest.ID))
 
-	ageChests(forest, ForestChestRestockDelay-1.0/float64(constants.GameFrameRate)/2)
+	ageChests(fen, FenChestRestockDelay-1.0/float64(constants.GameFrameRate)/2)
 	require.True(t, openable(t, chest).IsOpen)
-	tick(forest)
+	tick(fen)
 	assert.False(t, openable(t, chest).IsOpen, "a tick past the mark closes it")
 }
 
@@ -372,7 +367,7 @@ func TestRunChest_NeverRestocks(t *testing.T) {
 	open := openable(t, chest)
 	open.IsOpen, open.HasBeenOpened = true, true
 
-	ageChests(run, 10*ForestChestRestockDelay)
+	ageChests(run, 10*FenChestRestockDelay)
 	assert.True(t, open.IsOpen)
 	assert.True(t, open.HasBeenOpened)
 	assert.Len(t, chestHolds(t, chest), 1)

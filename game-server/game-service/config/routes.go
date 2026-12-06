@@ -20,6 +20,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/gameserver"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/handoff"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/hubocc"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/lootlockout"
 	matchqueue "github.com/darkphotonKN/barrowspire-server/game-service/internal/match_queue"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/matchmaker"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/partypresence"
@@ -135,6 +136,9 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 		// a reset at the Confessor is charged and refunded through the same client
 		// (FS-8RZ51 §Change: A reset at the Confessor U9, U18)
 		gameserver.WithResetPurse(walletClient),
+		// a tomb's personal containers claim each character's lockout in the same Redis
+		// (FS-RSRDG §Change: Tomb loot 2026-12-06, ADR-0119)
+		gameserver.WithLootLockouts(lootlockout.NewRedis(redisClient)),
 	)
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("game server: %w", err), closeAll())

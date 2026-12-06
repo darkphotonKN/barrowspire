@@ -36,6 +36,16 @@ func (m *EntityManager) CreateEntity() *Entity {
 	return newEntity
 }
 
+// AdoptEntity takes in an entity another manager let go of, keeping its id and
+// every component, as a body crossing between field worlds is carried
+// (FS-JMQ16 §B R8).
+func (m *EntityManager) AdoptEntity(entity *Entity) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.entities[entity.ID] = entity
+}
+
 func (m *EntityManager) GetEntity(id uuid.UUID) (*Entity, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -61,12 +71,11 @@ func (m *EntityManager) RemoveEntity(id uuid.UUID) {
 
 /**
 * GetAllEntities returns a slice copy to prevent direct access to the map
-* which would allow the caller to use update or delete without locks
+* which would allow the caller to add / remove from the state map
 **/
 func (m *EntityManager) GetAllEntities() []*Entity {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	// TODO: determine if necessary
 	entityList := make([]*Entity, len(m.entities))
 
 	index := 0
