@@ -1542,6 +1542,30 @@ describe("the baked manifest (public/art/manifest.json)", () => {
     });
   });
 
+  describe("the clear water of the Road's stream and the Sands' oasis (FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06)", () => {
+    type Rgb = { r: number; g: number; b: number };
+    const water = () => baked.sheets.ground_water;
+
+    it("is a ground tile on the ground atlas, three variants, authored in tools/bake/page/ground.js", () => {
+      const s = water();
+      expect(s).toBeDefined();
+      expect(s.atlas).toMatch(/^ground-\d+$/);
+      expect([s.frameWidth, s.frameHeight]).toEqual([baked.tile.width, baked.tile.height]);
+      expect(Object.keys(s.animations)).toEqual(["variants"]);
+      expect(s.animations.variants.frames[0]).toHaveLength(3);
+      expect(s.source).toBe("procedural: tools/bake/page/ground.js#water");
+    });
+
+    it("is water-coloured: its blue above its red, cooler than the grass it lies in, lighter than the Fen's bog", () => {
+      const mean: Rgb = water().mean;
+      const grass: Rgb = baked.sheets.ground_grass.mean;
+      const bog: Rgb = baked.sheets.ground_bog_water.mean;
+      expect(mean.b).toBeGreaterThan(mean.r);
+      expect(mean.b - mean.r).toBeGreaterThan(grass.b - grass.r);
+      expect(mean.r + mean.g + mean.b).toBeGreaterThan(bog.r + bog.g + bog.b);
+    });
+  });
+
   describe("the town interiors' props (FS-B0H2D §G R30)", () => {
     type Sheet = {
       atlas: string;
@@ -3138,6 +3162,8 @@ describe("the baked manifest (public/art/manifest.json)", () => {
         ...["plain", "pillar", "glyph"].flatMap((v) => AXES.map((a) => `tomb_wall_back_${v}_${a}`)),
         ...["plain", "pillar"].flatMap((v) => AXES.map((a) => `tomb_wall_front_${v}_${a}`)),
         "tomb_post_back", "tomb_post_front", "sarcophagus", "tomb_canopic", "tomb_urn", "tomb_gold", "tomb_glyph_panel", "tomb_rubble",
+        // §Change: Owner review 2026-12-06 OR11: the tombs' own floor
+        "ground_tomb_floor",
       ],
       sands: ["creature_sun_husk_base", "creature_jackal_base", "creature_dust_ghost_base"],
       tomb: ["creature_mummy_base", "creature_mummy_elite"],
@@ -3178,6 +3204,12 @@ describe("the baked manifest (public/art/manifest.json)", () => {
         expect(Object.keys(s.animations)).toEqual(["shut", "open", "opening"]);
         expect(s.animations.opening.loop).toBe(false);
         expect(s.animations.opening.frames[0].length / s.animations.opening.fps).toBeCloseTo(0.6, 1);
+      });
+
+      it("bakes the tombs' floor as a ground tile in four variants, authored in ground.js (OR11)", () => {
+        const s = sheet("ground_tomb_floor") as Sheet & { kind?: string };
+        expect(s.source).toMatch(/ground\.js/);
+        expect(s.animations.variants.frames[0]).toHaveLength(4);
       });
 
       it("bakes the burial urn with the sack's states", () => {

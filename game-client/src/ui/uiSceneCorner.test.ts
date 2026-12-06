@@ -134,12 +134,12 @@ describe("the UI scene's corner row, built from the world's report (FS-TQZ5J R13
     row.show(bridge.world);
 
     expect(live()).toHaveLength(1);
-    // the class book's greyed outside a run (FS-X2CMM R36)
+    // the class book's greyed in the town (FS-X2CMM R36; ADR-0118)
     expect(shape(live()[0].icons)).toEqual(["menu", "inventory", "character", "party", "tree", "book (greyed)"]);
   });
 
   it.each([
-    ["field", "book (greyed)"],
+    ["field", "book"],
     ["run", "book"],
   ] as const)("should build the same in the %s, the book as %s, and the greyed Mailbox", (world, book) => {
     const { bridge, row, live } = onBridge();
@@ -278,7 +278,7 @@ describe("the UI scene's corner row's book icon (FS-X2CMM R36)", () => {
     expect(heard()).toEqual(["character_close"]);
   });
 
-  it.each(["hub", "field"] as const)("should grey the book in the %s: no press, no hover, its refusal's menu_error alone", (world) => {
+  it.each(["hub"] as const)("should grey the book in the %s: no press, no hover, its refusal's menu_error alone", (world) => {
     const { bridge, heard, row, live, book } = onBridge();
     bridge.report(aWorld(world).report);
     row.show(bridge.world);

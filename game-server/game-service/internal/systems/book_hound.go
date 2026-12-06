@@ -59,7 +59,7 @@ const (
 // a new one at the cast's point, its health, bite and reach fixed now, its
 // cells the cast's floor's.
 func resolveCallTheHound(world *ecs.EntityManager, cast BookCast) {
-	sendAwayHoundOf(world, cast.Caster.ID)
+	SendAwayHoundOf(world, cast.Caster.ID)
 
 	hound := SetDownBookEffect(world, components.BookEffectHound, cast.TargetX, cast.TargetY, houndSeconds, cast.Caster)
 	most := max(int(math.Round(houndHealthShare*float64(maxHealthOf(cast.Caster)))), 1)
@@ -75,8 +75,10 @@ func resolveCallTheHound(world *ecs.EntityManager, cast BookCast) {
 	})
 }
 
-// sendAwayHoundOf takes the archer's hound from the floor, if one stands.
-func sendAwayHoundOf(world *ecs.EntityManager, archerID uuid.UUID) {
+// SendAwayHoundOf takes the archer's hound from the floor, if one stands: on a
+// new call, and as the archer's body leaves the world, which it never follows
+// (FS-X2CMM §Change: Owner review 2026-12-06 OR4).
+func SendAwayHoundOf(world *ecs.EntityManager, archerID uuid.UUID) {
 	for _, entity := range world.GetAllEntities() {
 		if entity.HasComponent(ecs.ComponentTypeHound) && ArcherOf(entity) == archerID {
 			world.RemoveEntity(entity.ID)

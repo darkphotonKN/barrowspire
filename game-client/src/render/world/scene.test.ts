@@ -23,6 +23,7 @@ import {
 } from "./scene";
 import { projectedBounds } from "@/render/iso";
 import { ChunkGrid } from "./chunks";
+import { FADED_ALPHA } from "./occlusion";
 import { TOWER_GROUND } from "./ground";
 import {
   INTERIOR_PARTITION,
@@ -1042,5 +1043,53 @@ describe("Occluders.prune", () => {
     occluders.add([sprite(true), sprite(false), sprite(true)]);
     occluders.prune();
     expect(occluders.size).toBe(2);
+  });
+});
+
+// FS-94CK3 §Change: Owner review 2026-12-06 (OR3, OR4): a castle wall piece easing up or down is held out
+// of the fade, and eases toward the alpha the fade would give it, so it never stands opaque over the player.
+describe("Occluders.hold and alphaFor", () => {
+  const sprite = (x: number) => {
+    const getBounds = vi.fn(() => ({ x, y: 0, width: 10, height: 10 }));
+    const s = { active: true, alpha: 1, depth: 100, getBounds, setAlpha: (a: number) => void (s.alpha = a) };
+    return s as unknown as Phaser.GameObjects.Sprite & { getBounds: typeof getBounds };
+  };
+  const player = { bounds: { x: 0, y: 0, width: 10, height: 10 }, depth: 0 };
+
+  it("should leave a held occluder's alpha to its holder, and fade it again once let go", () => {
+    const over = sprite(0);
+    const occluders = new Occluders();
+    occluders.add([over]);
+    occluders.hold([over]);
+    occluders.update(player, 1000);
+    expect(over.alpha).toBe(1);
+    occluders.hold([over], false);
+    occluders.update(player, 1000);
+    expect(over.alpha).toBe(FADED_ALPHA);
+  });
+
+  it("should give the alpha the fade wants for a piece by where the player last stood, held or not", () => {
+    const over = sprite(0);
+    const clear = sprite(500);
+    const occluders = new Occluders();
+    occluders.add([over, clear]);
+    occluders.hold([over, clear]);
+    expect(occluders.alphaFor(over), "no player yet").toBe(1);
+    occluders.update(player, 16);
+    expect(occluders.alphaFor(over)).toBe(FADED_ALPHA);
+    expect(occluders.alphaFor(clear)).toBe(1);
+    occluders.update(null, 16);
+    expect(occluders.alphaFor(over), "the player gone").toBe(1);
+  });
+
+  it("should take an occluder's bounds once, however often it is held and let go or added again", () => {
+    const over = sprite(0);
+    const occluders = new Occluders();
+    occluders.add([over]);
+    occluders.hold([over]);
+    occluders.hold([over], false);
+    occluders.add([over]);
+    expect(over.getBounds).toHaveBeenCalledTimes(1);
+    expect(occluders.size).toBe(1);
   });
 });

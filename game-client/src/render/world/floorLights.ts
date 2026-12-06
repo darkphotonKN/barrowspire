@@ -257,3 +257,59 @@ export class LevelLights<S extends { readonly x: number; readonly y: number }> {
       }
   }
 }
+
+/**
+ * A castle floor's fixed lights (FS-94CK3 §Change: Owner review 2026-12-06, OR7): its sconces, wall
+ * lanterns, candle stands and arrow slits within the interior look's fixed-light budget (FS-8RBQY
+ * §C.6), nearest the player first. A light stands while what holds it does (a sconce while its wall
+ * piece stands full height); {@link light} puts the `cap` standing nearest the player on the light-map
+ * and takes the rest off. Ties go by place, as {@link budgetLights} drops, so every client lights the
+ * same pools. Pure: the light-map is handed in.
+ */
+export class NearestLights<S> {
+  private readonly held = new Map<S, Point>();
+  private readonly on = new Set<S>();
+
+  constructor(
+    private readonly map: LightMapPort<S>,
+    private readonly cap: number = FIXED_LIGHT_CAP,
+  ) {}
+
+  /** The lights on the light-map now. */
+  get lit(): ReadonlySet<S> {
+    return this.on;
+  }
+
+  /** A light standing at world point `at`, off the light-map until the next {@link light}. */
+  add(source: S, at: Point): void {
+    this.held.set(source, at);
+  }
+
+  /** A light gone with what held it: off the light-map now, if it was on it. */
+  remove(source: S): void {
+    this.held.delete(source);
+    if (this.on.delete(source)) this.map.remove(source);
+  }
+
+  /** The light-map made to match: the `cap` standing lights nearest `near` on it, the rest off. */
+  light(near: Point): void {
+    const rank = (at: Point) => Math.hypot(at.x - near.x, at.y - near.y);
+    const kept = new Set(
+      [...this.held]
+        .map(([source, at]) => ({ source, d: rank(at), tie: dropRank({ kind: "sconce", at, light: source }) }))
+        .sort((a, b) => a.d - b.d || a.tie - b.tie)
+        .slice(0, Math.max(this.cap, 0))
+        .map((l) => l.source),
+    );
+    for (const source of [...this.on])
+      if (!kept.has(source)) {
+        this.map.remove(source);
+        this.on.delete(source);
+      }
+    for (const source of kept)
+      if (!this.on.has(source)) {
+        this.map.add(source);
+        this.on.add(source);
+      }
+  }
+}

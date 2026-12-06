@@ -236,6 +236,8 @@ func (s *Server) createFieldSessions(fields []laidOutField) {
 		entityManager := ecs.NewEntityManager()
 		field := game.NewSession(s, messaging.NewMessageSender(s), s.newStateSerializer(entityManager), entityManager, s.eventEmitter, s.itemsClient, game.FieldBounds(place))
 		field.InitialFieldMapObjects(place, laidOut.layout)
+		// a field's Recall pulls only the caster's party, as the pod names it (ADR-0118)
+		field.UseParties(s.partyMembership)
 
 		s.mu.Lock()
 		s.sessions[field.ID] = field

@@ -13,6 +13,14 @@ import type { Point, Rect } from "@/render/iso/projection";
 import type { FloorMap, FloorRegion, WallState } from "@/types/gameState";
 import { intoWall, planEdgeWalls, TOWARDS_WALL, type WallAxis, type WallHeight, type WallPiece, type WallPost, type WallSheets } from "./walls";
 
+/**
+ * The dungeon's cell, world px: the server's first floor's (`DungeonFloor1Params.CellSize`). A run floor's
+ * before its map is in, and a field's, which has no cell grid of its own: there a page's range, a rune's size
+ * and an armed page's reticle are in this cell, as the server's `bookCellSize` falls back to it (FS-X2CMM §B
+ * R12; §Change: Owner review 2026-12-06 OR7).
+ */
+export const DUNGEON_CELL = 80;
+
 /** A floor map that carries a cell grid and its regions. */
 export type DungeonMap = Pick<FloorMap, "width" | "height"> & {
   cell_size: number;

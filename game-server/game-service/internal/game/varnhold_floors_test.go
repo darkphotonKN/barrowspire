@@ -259,10 +259,16 @@ func TestVarnholdGalleries_PassesTheFloorKitsChecks(t *testing.T) {
 		"the north-east stair's landing and the south-west stair's (R27)")
 
 	var bookcases, readingTables int
+	furnished := map[string]bool{}
 	for _, c := range plan.Cells {
 		assert.NotEqual(t, CastleCellSealed, c.Kind, "%s: no cell of F2 is sealed", c.Name)
+		if len(c.Furnishings) > 0 {
+			furnished[c.Name] = true
+		}
+		if c.Name != "library" {
+			continue
+		}
 		for _, f := range c.Furnishings {
-			assert.Equal(t, "library", c.Name, "only the library stands furniture")
 			switch f.Dressing {
 			case components.WallDressingBookcase:
 				bookcases++
@@ -272,8 +278,10 @@ func TestVarnholdGalleries_PassesTheFloorKitsChecks(t *testing.T) {
 			}
 		}
 	}
-	assert.Equal(t, 4, bookcases)
-	assert.Equal(t, 2, readingTables)
+	assert.Equal(t, 4, bookcases, "the library's bookcases")
+	assert.Equal(t, 2, readingTables, "the library's reading tables")
+	// the plain cells' few pieces (§Change: Owner review 2026-12-06)
+	assert.Equal(t, map[string]bool{"library": true, "west gallery": true, "east gallery": true}, furnished)
 }
 
 // Its layout is the plan stamped: 6 posts and 2 elite posts (the library's
@@ -587,6 +595,47 @@ func TestCrossing_TheRoyalQuartersAndTheKeepAreOneStairPair(t *testing.T) {
 	cross(t, keep, quarters, memberID)
 	assertStandsAt(t, quarters, memberID, varnholdNorthEastLanding, "set down at F3's up-stair landing")
 	assert.Same(t, body, delverEntity(t, quarters, memberID), "the very body comes back down")
+}
+
+// varnholdPlainRoomKinds is the furniture a plain room or corridor may stand
+// (FS-94CK3 §Change: Owner review 2026-12-06, OR8): the castle's baked
+// benches, armour stands, weapon racks, beds, cradles and map tables, never a
+// hall's long table or bookcase.
+var varnholdPlainRoomKinds = []components.WallDressing{
+	components.WallDressingBench, components.WallDressingArmourStand, components.WallDressingWeaponRack,
+	components.WallDressingBed, components.WallDressingCradle, components.WallDressingMapTable,
+}
+
+// Only a plain room or corridor of a castle floor stands added furniture, and
+// at most two pieces of the plain-room kinds: a room with a lore object or a
+// chest is themed and holds none (OR8, OR10). Each floor names the cells it
+// furnishes, so a piece moved into a themed room shows here.
+func TestVarnholdFloors_FurnishOnlyPlainRooms(t *testing.T) {
+	for _, floor := range []struct {
+		name      string
+		plan      CastleFloorPlan
+		furnished []string
+	}{
+		{"the Great Hall", varnholdHallPlan(), []string{"kitchens", "north corridor", "barracks B", "entry landing"}},
+		{"the Galleries", varnholdGalleriesPlan(), []string{"west gallery", "east gallery"}},
+		{"the Royal Quarters", varnholdQuartersPlan(), []string{"west corridor", "south corridor"}},
+		{"the Keep", varnholdKeepPlan(), nil},
+	} {
+		var furnished []string
+		for _, c := range floor.plan.Cells {
+			if c.Kind == CastleCellHall || len(c.Furnishings) == 0 {
+				continue
+			}
+			furnished = append(furnished, c.Name)
+			assert.Empty(t, c.Lore, "%s: %q holds lore, a themed room, and stands furniture", floor.name, c.Name)
+			assert.Nil(t, c.Chest, "%s: %q holds a chest, a themed room, and stands furniture", floor.name, c.Name)
+			assert.LessOrEqual(t, len(c.Furnishings), 2, "%s: %q stands more than two pieces", floor.name, c.Name)
+			for _, f := range c.Furnishings {
+				assert.Contains(t, varnholdPlainRoomKinds, f.Dressing, "%s: %q stands %+v, not a plain room's piece", floor.name, c.Name, f)
+			}
+		}
+		assert.ElementsMatch(t, floor.furnished, furnished, floor.name)
+	}
 }
 
 // Every floor's knights walk the corridor beats §F gives it: F1's north

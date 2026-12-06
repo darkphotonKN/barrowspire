@@ -6,6 +6,7 @@ import { BookEffectSet, litPoints, WITCHLIGHT_LIT_CELLS, type BookEffectLight } 
 import type { LayerKind, LookMark } from "./bookLook";
 import { runeFlash, RUNE } from "@/render/effects/rune";
 import { witchlightDrift, WITCHLIGHT } from "@/render/effects/witchlight";
+import { PLAYER_TORCH } from "@/render/lighting/lighting";
 import { DRAUGHT } from "@/render/effects/draught";
 
 // FS-X2CMM §I R47–R48 (I-X2CMM-12): the run's witchlights, runes and draughts drawn from the state for every
@@ -248,6 +249,16 @@ describe("a draught is reached by the interact key (FS-X2CMM R27, R47)", () => {
     expect(set.nearbyDraught({ x: 125, y: 100 })).toBe("d2");
     expect(set.nearbyDraught({ x: 100, y: 159 })).toBe("d1");
     expect(set.nearbyDraught({ x: 100, y: 161 })).toBeNull();
+  });
+});
+
+describe("the witchlight's brightness (FS-X2CMM §Change: Owner review 2026-12-06 OR10)", () => {
+  // brighter, not wider: the pool as built (230 px at 0.75), only stronger
+  it("should light its pool as wide as built and stronger than the torch the player carries, its reveal still 3 cells", () => {
+    expect(WITCHLIGHT.pool.radius).toBe(230);
+    expect(WITCHLIGHT.pool.intensity).toBeGreaterThan(Math.max(0.75, PLAYER_TORCH.intensity));
+    expect(WITCHLIGHT.pool.intensity).toBeLessThanOrEqual(1);
+    expect(WITCHLIGHT_LIT_CELLS).toBe(3);
   });
 });
 

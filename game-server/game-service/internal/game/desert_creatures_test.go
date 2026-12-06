@@ -110,13 +110,14 @@ func TestDesertCreatures_DropAsTheGhoulAtThePlacesFactor(t *testing.T) {
 // mummy). I-RSRDG-4.
 
 // The mummy's level-1 sheet and kill-XP base, as R22 sets them: slow and
-// sturdy, no ability, dropping as the troll.
+// sturdy, no ability, dropping as the troll. Its damage is OR1's 26 (FS-RSRDG
+// §Change: Owner review 2026-12-06), its pace and rhythm R22's.
 func TestMummySheet_StartingValues(t *testing.T) {
 	assert.Equal(t, "mummy", string(components.MonsterArchetypeMummy), "the client's MONSTER_LOOKS key")
 	sheet, ok := monsterSheets[components.MonsterArchetypeMummy]
 	require.True(t, ok)
 	assert.Equal(t, monsterSheet{
-		Name: "Mummy", HP: 110, Damage: 13,
+		Name: "Mummy", HP: 110, Damage: 26,
 		AttackInterval: 1.6, WindUp: 0.6, AttackRange: 50, MoveSpeed: 85 * constants.PaceScale,
 		Defense: 8, MagicResistance: 3,
 		AggroRadius: 220, LeashRadius: 480,
@@ -126,13 +127,13 @@ func TestMummySheet_StartingValues(t *testing.T) {
 
 // Spawned at level 1 in a field it carries R22's numbers × the field stat
 // factor; elite-rolled, the Spire's elite multipliers over them under the
-// place's prefix (R23). Worked by hand: 110 × .75 = 82.5, 13 × .75 = 9.75,
-// 8 × .75, 3 × .75 = 2.25; elite 83 × 2.5 = 207.5, 10 × 1.5.
+// place's prefix (R23, OR1). Worked by hand: 110 × .75 = 82.5, 26 × .75 =
+// 19.5, 8 × .75, 3 × .75 = 2.25; elite 83 × 2.5 = 207.5, 20 × 1.5.
 func TestMummy_FieldSpawnIsTheSheetTimesTheFactorAndAnEliteTheEliteMultipliers(t *testing.T) {
 	m := CreateMonsterEntity(ecs.NewEntityManager(), MonsterConfig{
 		Archetype: components.MonsterArchetypeMummy, Level: 1, StatFactor: FieldStatFactor, X: 600, Y: 420,
 	})
-	assert.Equal(t, monsterStats{HP: 83, Damage: 10, Defense: 6, MagicResistance: 2}, statsOf(t, m))
+	assert.Equal(t, monsterStats{HP: 83, Damage: 20, Defense: 6, MagicResistance: 2}, statsOf(t, m))
 	assert.Equal(t, "Mummy", monsterOf(m).Name)
 
 	place := GentleMeadows()
@@ -144,7 +145,7 @@ func TestMummy_FieldSpawnIsTheSheetTimesTheFactorAndAnEliteTheEliteMultipliers(t
 	elite := rollFieldSpawn(&drawQueue{floats: []float64{0}, ints: []int{0, 1}}, place, FieldEliteAlways)
 	assert.True(t, elite.Elite)
 	assert.Equal(t, "Sealed Mummy", elite.Name)
-	assert.Equal(t, monsterStats{HP: 208, Damage: 15, Defense: 6, MagicResistance: 2}, statsOf(t, CreateMonsterEntity(ecs.NewEntityManager(), elite)))
+	assert.Equal(t, monsterStats{HP: 208, Damage: 30, Defense: 6, MagicResistance: 2}, statsOf(t, CreateMonsterEntity(ecs.NewEntityManager(), elite)))
 }
 
 // It drops through the troll's row at the place's drop factor, and pays 28 ×
@@ -171,13 +172,17 @@ func TestMummy_DropsAsTheTrollAtThePlacesFactorAndPaysTwentyEight(t *testing.T) 
 // A boss point naming the mummy-king at level 20 builds a boss, a champion
 // and never an elite, its HP and damage the champion promotion at level 20
 // (never authored on its sheet) and R25's other numbers from its sheet, its
-// one move the wake call: no hit, no range, a 1.0 s wind-up.
+// one move the wake call: no hit, no range, a 1.0 s wind-up. Its damage
+// takes the mummy-king damage multiplier over the promotion and the place's
+// factor; its HP does not (FS-RSRDG §Change: Owner review 2026-12-06 OR2).
 func TestMummyKing_BossPointBuildsAChampionWithR25sSheet(t *testing.T) {
 	assert.Equal(t, "mummy_king", string(components.MonsterArchetypeMummyKing), "the client's MONSTER_LOOKS key")
 	sheet, ok := monsterSheets[components.MonsterArchetypeMummyKing]
 	require.True(t, ok)
 	assert.Zero(t, sheet.HP, "HP never authored")
 	assert.Zero(t, sheet.Damage, "damage never authored")
+	assert.Equal(t, 1.5, MummyKingDamageMultiplier)
+	assert.Equal(t, MummyKingDamageMultiplier, sheet.DamageMultiplier)
 	assert.Equal(t, components.MonsterAbility{
 		Kind: components.MonsterAbilityWakeCourt, Shape: components.AbilityCall, WindUp: 1.0,
 	}, sheet.Ability)
@@ -208,8 +213,19 @@ func TestMummyKing_BossPointBuildsAChampionWithR25sSheet(t *testing.T) {
 	factor := func(v int) int { return int(math.Round(float64(v) * TombVeiledQueen().StatFactor)) }
 	assert.Equal(t, monsterStats{
 		HP:              factor(demon.HP),
-		Damage:          factor(demon.Damage),
+		Damage:          int(math.Round(float64(factor(demon.Damage)) * MummyKingDamageMultiplier)),
 		Defense:         factor(champion(14)),
 		MagicResistance: factor(champion(10)),
-	}, statsOf(t, m), "the Demon's HP and damage at level 20; its own defense and MR, champion-scaled; then the tomb's factor")
+	}, statsOf(t, m), "the Demon's HP and damage at level 20; its own defense and MR, champion-scaled; then the tomb's factor; then the king's damage multiplier")
+}
+
+// OR2: no archetype but the mummy-king carries a damage multiplier, so no
+// other field boss's damage changes.
+func TestDamageMultiplier_OnlyTheMummyKingCarriesOne(t *testing.T) {
+	for archetype, sheet := range monsterSheets {
+		if archetype == components.MonsterArchetypeMummyKing {
+			continue
+		}
+		assert.Zero(t, sheet.DamageMultiplier, "%s carries no damage multiplier", archetype)
+	}
 }

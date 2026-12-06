@@ -26,13 +26,17 @@ import { viewport } from "@/render/viewport";
 import type { GameplaySoundPlayer } from "@/audio/gameplaySounds";
 import { loreForEvent } from "@/ui/loreCopy";
 import type { LoreLine } from "@/ui/loreLine";
+import { playRollDust } from "@/render/effects/rollDust";
+import type { PageId } from "@/ui/pageIcons";
+import type { AimScene } from "./pageAim";
 
 /**
  * A field's fighting (FS-X2F2H §Requirements 56), composed from the pieces the run scene draws
  * with, never a copy of them: the monster roster with its plates and HP bars, the player's strike,
  * class casts and class kit ({@link PlayerCombat}: the archer's Shadow Shot hold, the Mercenary's
- * cut, riposte and parry), how the kit is drawn ({@link ClassKitFx}), projectiles in flight, the
- * struck-character tint and the effects runtime they play on. The field has no run-only surface:
+ * cut, riposte and parry; the class book's armed page and its reticle, ADR-0118), how the kit is drawn
+ * ({@link ClassKitFx}), projectiles in flight, the struck-character tint, a roll's dust and the effects
+ * runtime they play on. The field has no run-only surface:
  * no result card, escape, stairs, floor HUD, die-by-choice or leave-run.
  *
  * The scene hands it each state, each frame and each click; it decides nothing about leaving.
@@ -69,6 +73,8 @@ export interface FieldCombatParts {
   sounds?: GameplaySoundPlayer;
   /** The stun tell over each stunned monster's head, as on a run floor (FS-04EEA §H R47). */
   stuns?: Pick<StunTells, "show" | "clear">;
+  /** A roll's dust scuff where body `id` pushes off at `at`, its way `dir` (FS-7P736 R15), as on a run floor. */
+  rollDust?(id: string, at: Point, dir: Point): void;
 }
 
 export class FieldCombat {
@@ -101,6 +107,14 @@ export class FieldCombat {
     return this.combat.rainAiming;
   }
 
+  /**
+   * Whether a class book page is armed (FS-X2CMM R41; ADR-0118): a left-click is its cast, a right-click its
+   * disarm, and no attack, class ability or strike answers a click.
+   */
+  get armed(): boolean {
+    return this.combat.armed;
+  }
+
   /** Whether the ability lockout runs: the bar's right-click square is grey (FS-Q18Q3 R22). */
   get lockedOut(): boolean {
     return this.combat.lockedOut;
@@ -126,8 +140,12 @@ export class FieldCombat {
           fallen: me.current_health !== undefined && me.current_health <= 0,
         }
       : undefined;
-    // a fallen player's hold, or Arrow Rain aim, ends the moment the client sees it (FS-JTNPR req 15, FS-04EEA R38)
-    if (!this.self || this.self.fallen) this.combat.cancelAim();
+    // a fallen player's hold, or Arrow Rain aim, ends the moment the client sees it (FS-JTNPR req 15, FS-04EEA R38),
+    // and an armed page disarms (FS-X2CMM R41: death)
+    if (!this.self || this.self.fallen) {
+      this.combat.cancelAim();
+      this.combat.disarm();
+    }
     // the merc's own stance, parries and armed riposte: never a teammate's (FS-MAMHR §G.38)
     this.parts.kit?.sync(me, this.parts.port.now());
 
@@ -194,6 +212,36 @@ export class FieldCombat {
       return;
     }
     this.combat.releaseAim(this.self.at, target);
+  }
+
+  /**
+   * A ready page pressed in the class book (FS-X2CMM R40; ADR-0118): armed, or cast at once from where the
+   * server last put the player, unless they have fallen. Whether it was armed or sent.
+   */
+  pressPage(page: PageId): boolean {
+    if (!this.self || this.self.fallen) return false;
+    return this.combat.pressPage(page, this.self.at);
+  }
+
+  /** A left-click while a page is armed (FS-X2CMM R41): its cast on a valid target in `scene`, or nothing. */
+  castArmed(scene: AimScene): boolean {
+    if (!this.self || this.self.fallen) return false;
+    return this.combat.castArmed(scene);
+  }
+
+  /** The armed page's reticle, once a frame, in the field as it stands (FS-X2CMM R41). */
+  pageFrame(scene: AimScene): void {
+    this.combat.pageFrame(scene);
+  }
+
+  /** The armed page disarms with nothing sent (FS-X2CMM R41). Whether a page was armed. */
+  disarm(): boolean {
+    return this.combat.disarm();
+  }
+
+  /** A roll's dust where body `id` pushes off (FS-7P736 R15). */
+  rollDust(id: string, at: Point, dir: Point): void {
+    this.parts.rollDust?.(id, at, dir);
   }
 
   /** Ends a hold, or an Arrow Rain aim, with nothing sent and no cooldown started (FS-JTNPR req 15, FS-04EEA R38). */
@@ -277,6 +325,8 @@ export function fieldCombatOnScene(
     sounds?: GameplaySoundPlayer;
     /** A line said through the field's lore slot (FS-6J5F3 R8): a mummy-king's cry (FS-RSRDG §E R36). */
     say?(line: LoreLine): void;
+    /** The field as an armed page reads it, the world point `cursor` under the pointer (FS-X2CMM R41; ADR-0118). */
+    aimScene?(cursor: Point): AimScene;
   },
 ): FieldCombat {
   const fx = new EffectsRuntime(scene, art, lightMap);
@@ -342,6 +392,9 @@ export function fieldCombatOnScene(
       // key 3's Arrow Rain aim circle, a world effect the field draws (FS-04EEA R38; ADR-0086 2.2)
       rainAim: (centre) => kit.rainAim(centre),
       endRainAim: () => kit.endRainAim(),
+      // the armed class book page's reticle, a world effect the field draws (FS-X2CMM R41; ADR-0086 2.2)
+      reticle: (reticle) => kit.reticle(reticle),
+      endReticle: () => kit.endReticle(),
       // the tree abilities' looks, world effects the field draws, the caster's own (FS-04EEA §H R42–R46)
       earthbreaker: (from) => kit.earthbreaker(from),
       blink: (from) => kit.blink(from, scene.time.now),
@@ -365,6 +418,7 @@ export function fieldCombatOnScene(
       fx.clearAll();
     },
     sounds: hooks.sounds,
+    rollDust: (id, at, dir) => playRollDust(fx, id, at, dir),
   });
 
   // each frame: the charge's dust and the kit's tells ride on the drawn body, the merc's guard
@@ -377,6 +431,8 @@ export function fieldCombatOnScene(
     kit.follow(at, scene.time.now);
     hooks.selfAnim()?.guard(kit.guarding, scene.time.now);
     combat.aimFrame(at, combat.rainAiming ? cursorWorld() : undefined);
+    // an armed page's reticle, on the body just drawn and the cursor now (FS-X2CMM R41)
+    if (combat.armed && hooks.aimScene) combat.pageFrame(hooks.aimScene(cursorWorld()));
   };
   scene.events.on("update", followSelf);
 
@@ -392,8 +448,17 @@ export function fieldCombatOnScene(
     const at = viewport.toLogical(pointer);
     if (hooks.takesPointer?.(at.x, at.y, pointer.button === 0)) return;
     const target = screenToWorld(pointer.worldX, pointer.worldY);
-    if (pointer.leftButtonDown() || pointer.button === 0) combat.cast("primary", target);
-    else if (pointer.rightButtonDown() || pointer.button === RIGHT_BUTTON) combat.cast("special", target);
+    const leftButton = pointer.leftButtonDown() || pointer.button === 0;
+    const rightButton = pointer.rightButtonDown() || pointer.button === RIGHT_BUTTON;
+    // an armed page (FS-X2CMM R41): the left-click is its cast on a valid target, or nothing; the right
+    // disarms; neither attacks nor casts the class ability
+    if (combat.armed) {
+      if (leftButton && hooks.aimScene) combat.castArmed(hooks.aimScene(target));
+      else if (rightButton) combat.disarm();
+      return;
+    }
+    if (leftButton) combat.cast("primary", target);
+    else if (rightButton) combat.cast("special", target);
   };
   // letting go of the right button fires or cancels a hold; a release off the canvas, or the
   // window losing focus, never fires (FS-JTNPR req 14, 15)

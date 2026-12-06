@@ -84,8 +84,12 @@ func VarnholdHall() FieldPlace {
 
 /**
 * varnholdHallPlan is F1 as §F R28 lays it, fresh per call. The chapel is a
-* hall, not a room, because it stands the altar dais and only a hall stands
-* furniture (coordinator ruling, 2026-12-06). Posts: two before the high
+* hall, not a room, because it stands the altar dais (coordinator ruling,
+* 2026-12-06). The plain rooms (no lore, no chest) stand a piece or two
+* fitted to them, a bench and a map table in the kitchens, a weapon rack and
+* a bed in barracks B, a bench on the entry landing, an armour stand on the
+* north corridor, and the plain cells a little wall decor, sparse, bare
+* stretches between (§Change: Owner review 2026-12-06, OR8). Posts: two before the high
 * table, two in barracks A, an elite in barracks B, one and an elite in the
 * chapel, two in the kitchens; none in the stair hall, every point of which
 * lies within 400 px of its landing. A knight patrols the north corridor
@@ -98,12 +102,27 @@ func varnholdHallPlan() CastleFloorPlan {
 		Cells: []CastleCell{
 			{
 				Name: "kitchens", Kind: CastleCellRoom, X: 0, Y: 0, W: 1800, H: 520,
+				Furnishings: []FieldObstacle{
+					{X: 160, Y: 140, W: 120, H: 20, Dressing: components.WallDressingBench},
+					{X: 1440, Y: 360, W: 96, H: 56, Dressing: components.WallDressingMapTable},
+				},
 				Posts: []FieldPoint{{X: 500, Y: 260}, {X: 1300, Y: 260}},
+				Decor: []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 1040, Y: 40}}},
 			},
-			{Name: "north-east stair hall", Kind: CastleCellStairHall, X: 1800, Y: 0, W: 600, H: 520, Stair: &stair},
+			{
+				Name: "north-east stair hall", Kind: CastleCellStairHall, X: 1800, Y: 0, W: 600, H: 520, Stair: &stair,
+				Decor: []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 1920, Y: 40}}},
+			},
 			{
 				Name: "north corridor", Kind: CastleCellCorridor, X: 0, Y: 520, W: 2400, H: 240,
 				Route: []FieldPoint{{X: 300, Y: 640}, {X: 1700, Y: 640}},
+				Furnishings: []FieldObstacle{
+					{X: 1860, Y: 690, W: 40, H: 40, Dressing: components.WallDressingArmourStand},
+				},
+				Decor: []CastleDecor{
+					{Kind: "portrait", At: FieldPoint{X: 400, Y: 560}},
+					{Kind: "painting", At: FieldPoint{X: 1500, Y: 560}},
+				},
 			},
 			{
 				Name: "barracks A", Kind: CastleCellRoom, X: 0, Y: 760, W: 600, H: 520,
@@ -112,7 +131,12 @@ func varnholdHallPlan() CastleFloorPlan {
 			},
 			{
 				Name: "barracks B", Kind: CastleCellRoom, X: 0, Y: 1280, W: 600, H: 520,
+				Furnishings: []FieldObstacle{
+					{X: 20, Y: 1500, W: 20, H: 90, Dressing: components.WallDressingWeaponRack},
+					{X: 80, Y: 1640, W: 64, H: 96, Dressing: components.WallDressingBed},
+				},
 				ElitePosts: []FieldPoint{{X: 300, Y: 1560}},
+				Decor:      []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 40, Y: 1440}}},
 			},
 			{
 				Name: "great hall", Kind: CastleCellHall, X: 600, Y: 760, W: 1200, H: 720,
@@ -149,12 +173,23 @@ func varnholdHallPlan() CastleFloorPlan {
 			{
 				Name: "vestry", Kind: CastleCellRoom, X: 1800, Y: 1400, W: 600, H: 400,
 				Chest: &FieldPoint{X: 2280, Y: 1680},
+				Decor: []CastleDecor{{Kind: "painting", At: FieldPoint{X: 2300, Y: 1440}}},
 			},
 			{
 				Name: "guardroom", Kind: CastleCellRoom, X: 600, Y: 1480, W: 400, H: 320,
 				Chest: &FieldPoint{X: 720, Y: 1700},
+				Decor: []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 680, Y: 1520}}},
 			},
-			{Name: "entry landing", Kind: CastleCellRoom, X: 1000, Y: 1480, W: 400, H: 320},
+			{
+				Name: "entry landing", Kind: CastleCellRoom, X: 1000, Y: 1480, W: 400, H: 320,
+				Furnishings: []FieldObstacle{
+					{X: 1340, Y: 1600, W: 20, H: 120, Dressing: components.WallDressingBench},
+				},
+				Decor: []CastleDecor{
+					{Kind: "banner", At: FieldPoint{X: 1080, Y: 1520}},
+					{Kind: "banner", At: FieldPoint{X: 1320, Y: 1520}},
+				},
+			},
 			{Name: "store", Kind: CastleCellSealed, X: 1400, Y: 1480, W: 400, H: 320},
 		},
 		Doors: []CastleDoor{
@@ -218,7 +253,9 @@ func VarnholdGalleries() FieldPlace {
 * east edge and the armoury's and strongroom's west edge at x 1 520, not
 * 1 500, and the armoury–strongroom edge at y 1 080, not 1 100. Every door
 * stands where R29 puts it. The library stands four bookcases and two
-* reading tables clear of its three doors. Posts: three in the library (one
+* reading tables clear of its three doors. The west gallery stands an armour
+* stand and a bench and the east gallery an armour stand, and the plain
+* cells a little wall decor, sparse (§Change: Owner review 2026-12-06, OR8). Posts: three in the library (one
 * elite), two in the armoury (one elite), one in the strongroom and two on
 * the south gallery; none in either stair hall. A knight patrols each of the
 * north and east galleries (I-94CK3-12).
@@ -233,8 +270,18 @@ func varnholdGalleriesPlan() CastleFloorPlan {
 				Route: []FieldPoint{{X: 200, Y: 160}, {X: 1600, Y: 160}},
 				Lore:  []FieldLoreObject{{Key: "varnhold_portraits", At: FieldPoint{X: 900, Y: 40}}},
 			},
-			{Name: "north-east stair hall", Kind: CastleCellStairHall, X: 2000, Y: 0, W: 400, H: 520, Stair: &northEast},
-			{Name: "west gallery", Kind: CastleCellCorridor, X: 0, Y: 320, W: 400, H: 960},
+			{
+				Name: "north-east stair hall", Kind: CastleCellStairHall, X: 2000, Y: 0, W: 400, H: 520, Stair: &northEast,
+				Decor: []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 2040, Y: 400}}},
+			},
+			{
+				Name: "west gallery", Kind: CastleCellCorridor, X: 0, Y: 320, W: 400, H: 960,
+				Furnishings: []FieldObstacle{
+					{X: 40, Y: 520, W: 40, H: 40, Dressing: components.WallDressingArmourStand},
+					{X: 40, Y: 1080, W: 20, H: 120, Dressing: components.WallDressingBench},
+				},
+				Decor: []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 40, Y: 840}}},
+			},
 			{
 				Name: "library", Kind: CastleCellHall, X: 400, Y: 320, W: 1120, H: 1160,
 				Furnishings: []FieldObstacle{
@@ -263,16 +310,30 @@ func varnholdGalleriesPlan() CastleFloorPlan {
 			{
 				Name: "east gallery", Kind: CastleCellCorridor, X: 2000, Y: 520, W: 400, H: 1280,
 				Route: []FieldPoint{{X: 2200, Y: 760}, {X: 2200, Y: 1600}},
+				Furnishings: []FieldObstacle{
+					{X: 2320, Y: 1100, W: 40, H: 40, Dressing: components.WallDressingArmourStand},
+				},
+				Decor: []CastleDecor{
+					{Kind: "banner", At: FieldPoint{X: 2040, Y: 960}},
+					{Kind: "painting", At: FieldPoint{X: 2040, Y: 1320}},
+				},
 			},
 			{
 				Name: "strongroom", Kind: CastleCellRoom, X: 1520, Y: 1080, W: 480, H: 400,
 				Posts: []FieldPoint{{X: 1760, Y: 1240}},
 				Chest: &FieldPoint{X: 1600, Y: 1160},
 			},
-			{Name: "south-west stair hall", Kind: CastleCellStairHall, X: 0, Y: 1280, W: 400, H: 520, Stair: &southWest},
+			{
+				Name: "south-west stair hall", Kind: CastleCellStairHall, X: 0, Y: 1280, W: 400, H: 520, Stair: &southWest,
+				Decor: []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 40, Y: 1640}}},
+			},
 			{
 				Name: "south gallery", Kind: CastleCellCorridor, X: 400, Y: 1480, W: 1600, H: 320,
 				Posts: []FieldPoint{{X: 900, Y: 1640}, {X: 1400, Y: 1640}},
+				Decor: []CastleDecor{
+					{Kind: "portrait", At: FieldPoint{X: 640, Y: 1520}},
+					{Kind: "lantern", At: FieldPoint{X: 1240, Y: 1520}},
+				},
 			},
 		},
 		Doors: []CastleDoor{
@@ -336,7 +397,10 @@ func VarnholdQuarters() FieldPlace {
 * bedchamber (one elite), one in the solar, two in the study (one elite), one
 * in the wardrobe and two in the nursery; none in either stair hall. Chests in
 * the bedchamber, the wardrobe and the study. A knight patrols each of the
-* north and central corridors (I-94CK3-12).
+* north and central corridors (I-94CK3-12). The corridors and stair halls
+* hang a little wall decor, sparse; the west corridor stands an armour stand
+* and a bench and the south corridor a bench (§Change: Owner review
+* 2026-12-06, OR8).
 **/
 func varnholdQuartersPlan() CastleFloorPlan {
 	northEast, southWest := varnholdNorthEastStair, varnholdSouthWestStair
@@ -346,9 +410,26 @@ func varnholdQuartersPlan() CastleFloorPlan {
 			{
 				Name: "north corridor", Kind: CastleCellCorridor, X: 0, Y: 0, W: 2000, H: 240,
 				Route: []FieldPoint{{X: 300, Y: 120}, {X: 1800, Y: 120}},
+				Decor: []CastleDecor{
+					{Kind: "painting", At: FieldPoint{X: 560, Y: 40}},
+					{Kind: "banner", At: FieldPoint{X: 1240, Y: 40}},
+				},
 			},
-			{Name: "north-east stair hall", Kind: CastleCellStairHall, X: 2000, Y: 0, W: 400, H: 520, Stair: &northEast},
-			{Name: "west corridor", Kind: CastleCellCorridor, X: 0, Y: 240, W: 400, H: 1040},
+			{
+				Name: "north-east stair hall", Kind: CastleCellStairHall, X: 2000, Y: 0, W: 400, H: 520, Stair: &northEast,
+				Decor: []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 2040, Y: 400}}},
+			},
+			{
+				Name: "west corridor", Kind: CastleCellCorridor, X: 0, Y: 240, W: 400, H: 1040,
+				Furnishings: []FieldObstacle{
+					{X: 320, Y: 400, W: 40, H: 40, Dressing: components.WallDressingArmourStand},
+					{X: 40, Y: 1120, W: 20, H: 120, Dressing: components.WallDressingBench},
+				},
+				Decor: []CastleDecor{
+					{Kind: "portrait", At: FieldPoint{X: 40, Y: 560}},
+					{Kind: "lantern", At: FieldPoint{X: 40, Y: 1040}},
+				},
+			},
 			{
 				Name: "royal bedchamber", Kind: CastleCellRoom, X: 400, Y: 240, W: 1000, H: 520,
 				Posts:      []FieldPoint{{X: 640, Y: 480}},
@@ -366,6 +447,10 @@ func varnholdQuartersPlan() CastleFloorPlan {
 			{
 				Name: "central corridor", Kind: CastleCellCorridor, X: 400, Y: 760, W: 2000, H: 240,
 				Route: []FieldPoint{{X: 600, Y: 880}, {X: 1500, Y: 880}, {X: 2200, Y: 880}},
+				Decor: []CastleDecor{
+					{Kind: "painting", At: FieldPoint{X: 1100, Y: 800}},
+					{Kind: "wall_plaque", At: FieldPoint{X: 2240, Y: 800}},
+				},
 			},
 			{
 				Name: "wardrobe", Kind: CastleCellRoom, X: 400, Y: 1000, W: 720, H: 560,
@@ -385,8 +470,20 @@ func varnholdQuartersPlan() CastleFloorPlan {
 				Posts: []FieldPoint{{X: 1960, Y: 1320}, {X: 2240, Y: 1320}},
 				Lore:  []FieldLoreObject{{Key: "varnhold_cradle", At: FieldPoint{X: 2300, Y: 1100}}},
 			},
-			{Name: "south-west stair hall", Kind: CastleCellStairHall, X: 0, Y: 1280, W: 400, H: 520, Stair: &southWest},
-			{Name: "south corridor", Kind: CastleCellCorridor, X: 400, Y: 1560, W: 2000, H: 240},
+			{
+				Name: "south-west stair hall", Kind: CastleCellStairHall, X: 0, Y: 1280, W: 400, H: 520, Stair: &southWest,
+				Decor: []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 40, Y: 1640}}},
+			},
+			{
+				Name: "south corridor", Kind: CastleCellCorridor, X: 400, Y: 1560, W: 2000, H: 240,
+				Furnishings: []FieldObstacle{
+					{X: 1000, Y: 1740, W: 120, H: 20, Dressing: components.WallDressingBench},
+				},
+				Decor: []CastleDecor{
+					{Kind: "banner", At: FieldPoint{X: 800, Y: 1600}},
+					{Kind: "lantern", At: FieldPoint{X: 1960, Y: 1600}},
+				},
+			},
 		},
 		Doors: []CastleDoor{
 			{A: "south-west stair hall", B: "south corridor", At: FieldPoint{X: 400, Y: 1680}},
@@ -475,7 +572,10 @@ func varnholdKeepPlan() CastleFloorPlan {
 					{Kind: "keep_window", At: FieldPoint{X: 1600, Y: 40}},
 				},
 			},
-			{Name: "north-east stair hall", Kind: CastleCellStairHall, X: 2000, Y: 0, W: 400, H: 520, Stair: &stair},
+			{
+				Name: "north-east stair hall", Kind: CastleCellStairHall, X: 2000, Y: 0, W: 400, H: 520, Stair: &stair,
+				Decor: []CastleDecor{{Kind: "lantern", At: FieldPoint{X: 2040, Y: 320}}},
+			},
 			{
 				Name: "west corridor", Kind: CastleCellCorridor, X: 0, Y: 400, W: 400, H: 1400,
 				Posts: []FieldPoint{{X: 200, Y: 800}, {X: 200, Y: 1280}},

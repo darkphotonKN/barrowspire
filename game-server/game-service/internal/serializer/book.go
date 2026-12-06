@@ -11,9 +11,10 @@ import (
 )
 
 // setBook puts the delver's class book on their state: the book itself on the
-// owner's part, in a run only, and the timed book states on the public part
-// everyone is sent. A run's book effects (witchlights, runes, draughts, hounds) are
-// book effects beside the players (bookEffectState), not here. FS-X2CMM §F R32–R34.
+// owner's part, in every world but the town (a run and a field), and the timed
+// book states on the public part everyone is sent. A world's book effects
+// (witchlights, runes, draughts, hounds) are book effects beside the players
+// (bookEffectState), not here. FS-X2CMM §F R32–R34; ADR-0118.
 func setBook(state *types.PlayerState, entity *ecs.Entity, worldType types.WorldType) {
 	bc, ok := entity.GetComponent(ecs.ComponentTypeBook)
 	if !ok {
@@ -22,7 +23,7 @@ func setBook(state *types.PlayerState, entity *ecs.Entity, worldType types.World
 	book := bc.(*components.BookComponent)
 
 	state.BookStates = bookStates(book)
-	if worldType == types.WorldTypeRun {
+	if worldType != types.WorldTypeHub {
 		state.Book = bookState(book)
 	}
 }

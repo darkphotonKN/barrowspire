@@ -150,7 +150,8 @@ func (s *Session) LeaveThroughEntrance(memberID uuid.UUID) (FieldJourney, error)
 * TakeBodyThrough takes the member's body out of this field through its gate to
 * destination, with every item entity it holds and its journey, and settles
 * nothing: the body is carried to the next world as it is (FS-JMQ16 §B R7, R8;
-* ADR-0114). Refused, in order, for a member with no body here, a destination
+* ADR-0114), its book's cooldowns and uses and its roll cooldown with it, but
+* for a cast in progress and a roll in flight, which end here. Refused, in order, for a member with no body here, a destination
 * this world has no gate to, a body away from that gate as the tick last
 * measured it, and a fallen body; a refusal leaves the body where it is.
 *
@@ -189,6 +190,11 @@ func (s *Session) TakeBodyThrough(memberID uuid.UUID, destination components.Gat
 		return CarriedBody{}, fmt.Errorf("cross from %s: %w", s.ID, ErrNotInThisWorld)
 	}
 	carried := CarriedBody{journey: journey, body: body}
+	// the book and the roll's cooldown go with the body as the rest of it does;
+	// a cast in progress and a roll in flight end with the world they were in
+	// (FS-X2CMM, FS-7P736 §Change: Owner review 2026-12-06)
+	systems.BreakCast(body)
+	body.RemoveComponent(ecs.ComponentTypeRoll)
 	for _, itemID := range heldItems(body) {
 		if item, ok := s.EntityManager.GetEntity(itemID); ok {
 			carried.items = append(carried.items, item)

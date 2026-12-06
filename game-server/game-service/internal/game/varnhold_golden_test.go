@@ -13,7 +13,9 @@ import (
 // varnholdGoldenPath is the Greywold Barrens and Castle Varnhold as their map
 // files lay them, checked in where the client reads it: one file for all five
 // worlds, each world's size, keep-outs by kind, gates and arrivals, roads,
-// castle footprint, furnishing slots, lore objects and resident. This test
+// castle footprint, furnishing slots, lore objects and resident, and each
+// castle floor's cells by kind (the rooms its walls stand up round, FS-94CK3
+// §Change: Owner review 2026-12-06). This test
 // holds the maps to it; the client's road, castle-piece, furnishing and lore
 // tables are its mirrors, held to it by vitest. A deliberate change is `go test
 // ./internal/game -run TestVarnhold_MatchesTheGolden -update` (the package's one
@@ -37,6 +39,7 @@ type varnholdGoldenWorld struct {
 	Furnishings     []varnholdGoldenFurnish  `json:"furnishings"`
 	LoreObjects     []varnholdGoldenLore     `json:"loreObjects"`
 	Residents       []varnholdGoldenResident `json:"residents"`
+	Cells           []varnholdGoldenRect     `json:"cells"`
 }
 
 // varnholdGoldenRect is a rect with its dressing kind, none for the size rule.
@@ -105,6 +108,7 @@ func varnholdWorldOf(place FieldPlace, layout FieldLayout) varnholdGoldenWorld {
 		Furnishings:     []varnholdGoldenFurnish{},
 		LoreObjects:     []varnholdGoldenLore{},
 		Residents:       []varnholdGoldenResident{},
+		Cells:           []varnholdGoldenRect{},
 	}
 	for _, gate := range place.Gates {
 		world.Gates = append(world.Gates, varnholdGoldenGate{X: gate.At.X, Y: gate.At.Y, Destination: string(gate.Destination), Arrival: roadGoldenPoint(gate.Arrival)})
@@ -127,8 +131,9 @@ func varnholdWorldOf(place FieldPlace, layout FieldLayout) varnholdGoldenWorld {
 
 // varnholdFloorOf is a castle floor's golden entry: its place and layout, its
 // plan's arrivals named (each entry "entry", then each stair's landing by its
-// stair hall, in the order Arrivals gives them) and its cells' decor, the
-// floor's furnishing slots, in plan order.
+// stair hall, in the order Arrivals gives them), its cells' decor, the
+// floor's furnishing slots, and its cells, each its rect and kind, in plan
+// order.
 func varnholdFloorOf(t *testing.T, place FieldPlace, plan CastleFloorPlan) varnholdGoldenWorld {
 	t.Helper()
 
@@ -151,6 +156,7 @@ func varnholdFloorOf(t *testing.T, place FieldPlace, plan CastleFloorPlan) varnh
 		for _, d := range c.Decor {
 			floor.Furnishings = append(floor.Furnishings, varnholdGoldenFurnish{Kind: d.Kind, X: d.At.X, Y: d.At.Y})
 		}
+		floor.Cells = append(floor.Cells, varnholdGoldenRect{X: c.X, Y: c.Y, W: c.W, H: c.H, Kind: string(c.Kind)})
 	}
 	return floor
 }

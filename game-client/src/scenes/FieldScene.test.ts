@@ -589,6 +589,17 @@ describe("FieldScene drop piles (FS-X2F2H §Requirements 33, 56, 59, 60)", () =>
     expect(piles.refused).toHaveBeenCalledWith("loot_reserved");
   });
 
+  // ADR-0118: a field's Recall by a mage in no party is refused on the cast's reply, in the client's words
+  it("should say a page's refusal on the cast's reply as a notice, and nothing for a refusal it has no words for", () => {
+    const { field, reply } = fieldOnStage();
+    const ui = uiSceneOn(field, "field", { row: false });
+    const notices: { text: string }[] = [];
+    ui.bridge.onScreen({ notice: (n) => void notices.push(n as { text: string }) });
+    reply("cast_skill", { success: false, reason: "recall_no_party", message: "x" });
+    reply("cast_skill", { success: false, reason: "something_else", message: "x" });
+    expect(notices.map((n) => n.text)).toEqual(["Recall calls only your sworn party, and you walk alone."]);
+  });
+
   // FS-DQ0VV §E R31 (I-DQ0VV-6), and the owner's override of R36: a field destroys a bag item too
   it("should send one destroy_item for the gear's Destroy, by the item's entity id", () => {
     const { field, send } = fieldOnStage();
@@ -1074,7 +1085,7 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
     field.renderState({ ...carrying, npcs: [mosswick] } as never);
     send.mockClear();
     // an aim already held (a Shadow Shot hold, an Arrow Rain aim) ends as the card opens: no cast behind it
-    const fight = { cancelAim: vi.fn() };
+    const fight = { cancelAim: vi.fn(), disarm: vi.fn() };
     Object.assign(field, { fight });
 
     press("E");
@@ -1143,7 +1154,7 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
 
   it("should end a Shadow Shot hold when C opens the character panel, not when it closes it (§ Change C5)", () => {
     const { field, press } = hudOnStage();
-    const fight = { cancelAim: vi.fn() };
+    const fight = { cancelAim: vi.fn(), disarm: vi.fn() };
     (field as unknown as { fight: typeof fight }).fight = fight;
     press("C");
     expect(fight.cancelAim).toHaveBeenCalledTimes(1);
@@ -1336,7 +1347,7 @@ describe("FieldScene key 3, the tree ability (FS-04EEA §G R35, R36)", () => {
     const treeAbility = vi.fn();
     const releaseTreeAbility = vi.fn();
     const cancelAim = vi.fn();
-    field.fight = { treeAbility, releaseTreeAbility, cancelAim, release: vi.fn() };
+    field.fight = { treeAbility, releaseTreeAbility, cancelAim, disarm: vi.fn(), release: vi.fn() };
     field.bindTreeAbilityKey();
     /** One press of 3 as Phaser delivers it: the field's keydown event, then the UI scene's frame reading its own key. */
     const pressThree = (event: { repeat?: boolean } = {}) => {
@@ -1673,6 +1684,27 @@ describe("FieldScene a crossing to the next field (FS-JMQ16 §H R32, R37)", () =
     expect(drawPassage.mock.calls).toEqual([[DOOR_UP, "door"]]);
   });
 
+  // FS-X2CMM §I R47; §Change: Owner review 2026-12-06 OR6, OR9: the archer's hound is drawn in a field as in a
+  // run, hides with the hut rule and the blackout's mask, and goes with the visit
+  it("should draw an archer's hound from the state, mask it in a hut's blackout, and let it go with the visit", () => {
+    const { field } = fieldToCreate<Pick<FieldUnderTest, "renderState">>();
+    Object.assign(field, { drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
+    const me = { id: "self", entity_id: "me", position: { x: 450, y: 300 }, current_health: 50 };
+    const hound = { id: "h1", kind: "hound", x: 500, y: 300, remaining: 30, owner_id: "self", health: 40, max_health: 40, action: "idle" };
+
+    store.getState().setWorld("room-1", "field", "dev_test_room", []);
+    field.init({ field: "dev_test_room" });
+    field.create({ field: "dev_test_room" });
+    field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [ROAD_HOME], book_effects: [hound] });
+
+    const scene = field as unknown as { hounds?: { size: number; placed(): { id: string }[] }; occupants(): Iterable<{ at: unknown }> };
+    expect(scene.hounds?.placed().map((h) => h.id)).toEqual(["h1"]);
+    expect([...scene.occupants()].length).toBeGreaterThanOrEqual(2);
+
+    (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
+    expect(scene.hounds?.size ?? 0).toBe(0);
+  });
+
   // FS-JMQ16 §H R33, D16: a door where one end is an interior, stairs where both are; neither signed
   it("should draw the room's door down as a door and its road home as a signed road, the cellar's stairs as stairs", () => {
     const STAIRS_DOWN = { entity_id: "stairs-down", destination: "dev_cellar_2", position: { x: 840, y: 300 }, range: 80 };
@@ -1898,6 +1930,8 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
         sync: vi.fn(),
         update: vi.fn(),
         release: vi.fn(),
+        disarm: vi.fn(),
+        rollDust: vi.fn(),
         landed: fight.landed ?? vi.fn(),
       }),
     });
@@ -1921,6 +1955,75 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
       "Stamina:",
     ]);
     expect(barShownOver(field)?.ability).toEqual({ icon: "shadow_shot", greyed: false, active: false, cost: 25 });
+  });
+
+  // ADR-0118 (owner review 2026-12-06): the class book and the roll work in every world but the town
+  describe("the class book and the roll (ADR-0118; FS-X2CMM R40, R41; FS-7P736 R13, R14, R16)", () => {
+    const selfView = () => ({
+      sprite: { setPosition: vi.fn(), setDepth: vi.fn(), visible: true, getByName: () => null },
+      name: { setPosition: vi.fn() },
+      pos: { x: 500, y: 500 },
+      target: { x: 500, y: 500 },
+      facing: "se",
+      anim: { baked: false, facing: "se", step: vi.fn(), show: vi.fn(), roll: vi.fn() },
+      title: { show: vi.fn(), stand: vi.fn() },
+      fallen: false,
+    });
+
+    it("should hand a page pressed in the book to the fight, and the bridge's disarm too", () => {
+      const pressPage = vi.fn();
+      const disarm = vi.fn();
+      const { field } = kitOnStage({ pressPage });
+      (field as unknown as { fight: { disarm: unknown } }).fight.disarm = disarm;
+      const ui = uiSceneOn(field, "field", { row: false });
+
+      ui.bridge.request({ kind: "page", page: "witchlight" });
+      ui.bridge.request({ kind: "disarm" });
+
+      expect(pressPage).toHaveBeenCalledWith("witchlight");
+      expect(disarm).toHaveBeenCalled();
+    });
+
+    it("should send one roll on Space the held keys' way, start it on the own body, and wait its flight out", () => {
+      const { field, send } = kitOnStage({ aiming: false });
+      const me = selfView();
+      Object.assign(field, {
+        views: new Map([["me", me]]),
+        selfEntityID: "me",
+        lastState: { world_type: "field", current_player: { id: "me", entity_id: "me", position: { x: 500, y: 500 }, current_health: 80 } },
+      });
+      field.time.now = 0;
+
+      (field as unknown as { roll(): void }).roll();
+      (field as unknown as { roll(): void }).roll();
+
+      expect(send.mock.calls.filter(([action]) => action === ActionType.Roll)).toEqual([[ActionType.Roll, { dir_x: 1, dir_y: 0 }]]);
+      field.time.now = 200;
+      field.update(200, 16);
+      expect(me.pos.x).toBeGreaterThan(550);
+      expect(me.pos.y).toBe(500);
+    });
+
+    it("should send no roll while the roll cooldown runs on the wire, or from a fallen player", () => {
+      const { field, send } = kitOnStage({ aiming: false });
+      Object.assign(field, { views: new Map([["me", selfView()]]), selfEntityID: "me" });
+      const roll = (current_player: Record<string, unknown>) => {
+        Object.assign(field, { lastState: { world_type: "field", current_player: { id: "me", entity_id: "me", position: { x: 500, y: 500 }, ...current_player } } });
+        (field as unknown as { roll(): void }).roll();
+      };
+      roll({ current_health: 80, roll_cooldown: { remaining: 1, total: 3 } });
+      roll({ current_health: 0 });
+      expect(send.mock.calls.filter(([action]) => action === ActionType.Roll)).toEqual([]);
+    });
+
+    it("should hand the UI scene the roll pip from each state", () => {
+      vi.spyOn(ResourceHud.prototype, "show").mockImplementation(() => {});
+      const { field } = kitOnStage({ lockedOut: false, aiming: false });
+      const told: unknown[] = [];
+      uiSceneOn(field, "field", { row: false }).bridge.onScreen({ hud: (message) => void told.push(message) });
+      field.renderState(archerState);
+      expect(told).toContainEqual({ world: "field", kind: "roll", roll: { label: "Space", ready: true, cooldown: null } });
+    });
   });
 
   // FS-Q18Q3 R29: the potion square always greyed in a field, where nothing is drunk
@@ -2014,7 +2117,7 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
   it("should keep walking with the gear overlay open (FS-HRH2J R7)", () => {
     const { field, send } = kitOnStage({ aiming: false });
     // the UI scene's inventory open (FS-TQZ5J § Change: Phase 3, R53), which ends any hold
-    Object.assign((field as unknown as { fight: object }).fight, { cancelAim: vi.fn() });
+    Object.assign((field as unknown as { fight: object }).fight, { cancelAim: vi.fn(), disarm: vi.fn() });
     uiSceneOn(field, "field", { row: false }).bridge.reportUi({ inventory: true });
 
     field.update(16, 16);
@@ -2031,7 +2134,7 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
       pos: { x, y: 0 },
       target: { x, y: 0 },
       facing: "se",
-      anim: { baked: true, facing: "se", step: vi.fn(), show: vi.fn() },
+      anim: { baked: true, facing: "se", step: vi.fn(), show: vi.fn(), roll: vi.fn() },
       title: { show: vi.fn(), stand: vi.fn() },
       fallen: false,
     });
@@ -2091,7 +2194,7 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
       pos: { x, y: 0 },
       target: { x, y: 0 },
       facing: "se",
-      anim: { baked: true, facing: "se", step: vi.fn(), show: vi.fn() },
+      anim: { baked: true, facing: "se", step: vi.fn(), show: vi.fn(), roll: vi.fn() },
       title: { show: vi.fn(), stand: vi.fn() },
       fallen: false,
     });

@@ -222,6 +222,15 @@ function groundSheets() {
       source: src("ground.js", `transitionTile(${a}, ${b})`),
     });
   }
+  // the clear water every daylit field lays on its water keep-outs, re-tinted per field: the Road's
+  // stream, the Meadows' pond, the Sands' oasis (FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06)
+  sheets.push({
+    name: "ground_water",
+    group: "ground",
+    kind: "tile",
+    animations: { variants: still(...[0, 1, 2].map((v) => () => groundTile("water", v))) },
+    source: src("ground.js", "water"),
+  });
   return sheets;
 }
 
@@ -1257,7 +1266,9 @@ function desertSheets() {
  * `SARCOPHAGUS`): `shut` and `open`, framed together so the swap never moves it, and `opening`,
  * the lid sliding aside over ~0.6 s, between them. The urn's `closed` and `open` are the sack's
  * states, for a sack in a tomb (§E R38). Braziers reuse `brazier`; the stele is the desert kit's.
- * Nothing here is lit.
+ * Nothing here is lit. The walls and posts are faced as the Sands' people built, a limestone dado,
+ * lime plaster and painted bands, and the tombs' floor is its own ground tile, `ground_tomb_floor`,
+ * large limestone flags under drifted sand (§Change: Owner review 2026-12-06 OR10, OR11).
  */
 function tombKitSheets() {
   const sheet = (name, fn, animations, opts = {}) => ({
@@ -1268,7 +1279,15 @@ function tombKitSheets() {
     source: `authored: tools/bake/page/models/tomb.js#${fn}`,
     ...opts,
   });
-  const sheets = [];
+  const sheets = [
+    {
+      name: "ground_tomb_floor",
+      group: "tomb_kit",
+      kind: "tile",
+      animations: { variants: still(...[0, 1, 2, 3].map((v) => () => groundTile("tomb_floor", v))) },
+      source: "authored: tools/bake/page/ground.js#tomb_floor",
+    },
+  ];
   const pieces = { back: ["plain", "pillar", "glyph"], front: ["plain", "pillar"] };
   for (const [height, H] of [
     ["back", WALL_BACK],

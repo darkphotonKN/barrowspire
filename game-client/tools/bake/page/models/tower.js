@@ -516,11 +516,16 @@ export function partitionWall(H, variant, axis, seed, stone = {}) {
   return g;
 }
 
-/** A masonry corner pier where two partition runs meet, framed as the timber post; `stone` as a wall's. */
+/**
+ * A masonry corner pier where two partition runs meet, framed as the timber post; `stone` as a
+ * wall's (its `face(tex, { H, post })` paints over the pier's face texture, ground at the bottom).
+ */
 export function partitionPost(H, stone = {}) {
   const T = stone.T ?? towerMaterials();
   const g = new THREE.Group();
-  const face = stoneMat(masonry(36, Math.round(PX * (H + 0.12)), { key: 5400, block: [36, 36], course: [24, 34], flaws: 0, ...(stone.tones ? { tones: stone.tones } : {}) }));
+  const tex = masonry(36, Math.round(PX * (H + 0.12)), { key: 5400, block: [36, 36], course: [24, 34], flaws: 0, ...(stone.tones ? { tones: stone.tones } : {}) });
+  stone.face?.(tex, { H, post: true });
+  const face = stoneMat(tex);
   // a 0.24 core to the ground (the timber post's footprint), the pier proper lifted a hair
   g.add(part(new THREE.BoxGeometry(POST_FOOT, 0.05, POST_FOOT), T.block, { y: 0.025 }));
   g.add(part(new THREE.BoxGeometry(0.28, H + 0.08, 0.28), [face, face, T.cap, T.cap, face, face], { y: 0.04 + (H + 0.08) / 2 }));

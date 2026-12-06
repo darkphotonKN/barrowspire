@@ -190,11 +190,12 @@ func (s *Session) splitRunCurrency(p Plunder, taker *ecs.Entity) {
 * of one. FS-T60CR §B R9.
 *
 * The heads are found as the party bonus counts them (inPlayDelvers), so the
-* two agree while a run holds one party.
+* two agree while a run holds one party. A field's take is the taker's alone,
+* as it always was: a field holds the parties only for Recall (ADR-0118).
 **/
 func (s *Session) sharersOf(taker *ecs.Entity) []*ecs.Entity {
 	sharers := []*ecs.Entity{taker}
-	if s.parties == nil {
+	if s.parties == nil || s.worldType != types.WorldTypeRun {
 		return sharers
 	}
 	partyOf := s.parties.Snapshot()
@@ -245,9 +246,10 @@ type PartyView interface {
 	Snapshot() map[uuid.UUID]uuid.UUID
 }
 
-// UseParties has the run split a take's gold by the parties parties names.
-// The host sets it as it builds a run; without one, every delver is a party
-// of one (FS-T60CR §B R9). Set under buildMu, as the tick reads it.
+// UseParties has the run split a take's gold by the parties parties names,
+// and a field's Recall pull only the caster's party (ADR-0118). The host sets
+// it as it builds a run or a field; without one, every delver is a party of
+// one (FS-T60CR §B R9). Set under buildMu, as the tick reads it.
 func (s *Session) UseParties(parties PartyView) {
 	s.buildMu.Lock()
 	defer s.buildMu.Unlock()

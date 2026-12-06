@@ -76,18 +76,20 @@ export const FIELD_RESIDENTS: Readonly<Record<string, FieldResidentLines>> = {
       "Keep to the road. It was laid by people who meant to arrive.",
     ],
   },
-  // the Greywold Barrens' Gatewarden's shade, west of the castle-door path, facing it (FS-94CK3 §I R47);
+  // the Greywold Barrens' Gatewarden's shade, west of the castle-door path, facing it (FS-94CK3 §I R47); his
+  // passages tell by clues and never say his lord is dead (FS-94CK3 § Change: Owner review 2026-12-06, OR12);
   // his own ghost-pale sheet (`hubFolk.ts`), drawn at about 70% alpha (§I R48)
   Gatewarden: {
     role: "Shade of the gate",
     facing: "e",
     alpha: 0.7,
     passages: [
-      "Halt. Name your... ah. Living. I forget there are still such things.\nThe gate's not mine to open any more.",
-      "I kept this gate for Lord Corvane forty years.\nWhen the grey came, he shut it with all of them inside. All but me.",
-      "They swore to hold Varnhold till he released them.\nHe never did. So they hold it. They'll hold it against you.",
-      "Four floors to the keep, and a man at every door.\nThey were good men. They were good at it.",
-      "If you reach him, tell him the gate is kept.\nTell him he can let us go.",
+      "Halt. Name your... ah. Living. I forget there are still such things.\nForgive me. It has been quiet at the gate. Quiet a long while.",
+      "Lord Corvane is up in the keep. He took me in off the road, a boy.\nI owe him everything. A good lord, the best of them. I owe him everything.",
+      "No word has come down from the keep. Not today. Not for some days.\nHe is busy. A lord is always busy. He will send for me.",
+      "The banners have gone pale. Varnhold has seen its best days, I think.\nWe keep the watch because we always kept the watch.",
+      "He was ever proud, my lord. He will not see the house has grown old.\nIf someone bested him and sat him down, it might be a mercy. Good for him.",
+      "Go up, if you mean to. Tell him the gate is kept. He likes to hear it.\nTell him his gatewarden sent you. He will know me. The gate is kept.",
     ],
   },
 };

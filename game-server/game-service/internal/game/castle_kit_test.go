@@ -126,6 +126,27 @@ func TestCastleFloorPlan_KeepOuts_StandsPillarsAndFurnishingsEachDressed(t *test
 	}
 }
 
+// A plain room's few pieces stand as keep-outs of their own kinds (FS-94CK3
+// §Change: Owner review 2026-12-06, OR8): a bench, an armour stand, a weapon
+// rack, a bed, a cradle and a map table, each reused from the castle's baked
+// dressing, so each collides.
+func TestCastleFloorPlan_KeepOuts_StandsThePlainRoomPieces(t *testing.T) {
+	kinds := []components.WallDressing{
+		components.WallDressingBench, components.WallDressingArmourStand, components.WallDressingWeaponRack,
+		components.WallDressingBed, components.WallDressingCradle, components.WallDressingMapTable,
+	}
+	plan := sampleCastlePlan()
+	for i, kind := range kinds {
+		plan.Cells[3].Furnishings = append(plan.Cells[3].Furnishings, FieldObstacle{X: 160 + float64(i)*40, Y: 760, W: 20, H: 20, Dressing: kind})
+	}
+
+	rects, err := plan.KeepOuts()
+	require.NoError(t, err)
+	for _, kind := range kinds {
+		assert.True(t, slices.ContainsFunc(rects, func(r FieldObstacle) bool { return r.Dressing == kind }), "%s stands as a keep-out", kind)
+	}
+}
+
 // A plan whose walls cannot be derived as drawn is refused, never stood with
 // a door silently walled up or a rect the client cannot dress.
 func TestCastleFloorPlan_KeepOuts_RefusesAPlanThatCannotStand(t *testing.T) {
@@ -316,8 +337,10 @@ const castleStairNorthBand = 120
 // or taken twice, a corridor wider than CastleCorridorMaxSide both ways, a
 // stair hall with no stair, its stair or arrival outside it or its stair not
 // against its north wall (castleStairNorthBand), a stair in a cell not a
-// stair hall, pillars or furnishings outside a hall, a sealed cell
-// holding anything. R10.
+// stair hall, pillars outside a hall, furnishings in a stair hall or a
+// sealed cell or not wholly inside their own cell, a sealed cell holding
+// anything. R10; a room or a corridor stands furniture too (FS-94CK3 §Change:
+// Owner review 2026-12-06), its stair halls kept clear for the stair.
 func castleCellProblems(plan CastleFloorPlan) []string {
 	var problems []string
 	named := map[string]bool{}
@@ -345,8 +368,16 @@ func castleCellProblems(plan CastleFloorPlan) []string {
 		case c.Stair != nil:
 			problems = append(problems, fmt.Sprintf("%s %q has a stair, and only a stair hall may", c.Kind, c.Name))
 		}
-		if c.Kind != CastleCellHall && (len(c.Pillars) > 0 || len(c.Furnishings) > 0) {
-			problems = append(problems, fmt.Sprintf("%s %q stands pillars or furnishings, and only a hall may", c.Kind, c.Name))
+		if c.Kind != CastleCellHall && len(c.Pillars) > 0 {
+			problems = append(problems, fmt.Sprintf("%s %q stands pillars, and only a hall may", c.Kind, c.Name))
+		}
+		if (c.Kind == CastleCellStairHall || c.Kind == CastleCellSealed) && len(c.Furnishings) > 0 {
+			problems = append(problems, fmt.Sprintf("%s %q stands furnishings, and a stair hall or a sealed cell may not", c.Kind, c.Name))
+		}
+		for _, f := range c.Furnishings {
+			if f.X < c.X || f.Y < c.Y || f.X+f.W > c.X+c.W || f.Y+f.H > c.Y+c.H {
+				problems = append(problems, fmt.Sprintf("%s %q: its furnishing %+v is not wholly inside it", c.Kind, c.Name, f))
+			}
 		}
 		holds := len(c.Posts) + len(c.ElitePosts) + len(c.Route) + len(c.Lore) + len(c.Decor)
 		if c.Kind == CastleCellSealed && (holds > 0 || c.Chest != nil) {
@@ -371,6 +402,12 @@ func TestCastleCellProblems_RejectsACellBreakingItsKind(t *testing.T) {
 		"a stair off its north wall": {func(p *CastleFloorPlan) { p.Cells[1].Stair = &FieldPoint{X: 1000, Y: 160} }, "against its north wall"},
 		"a stair in a room":          {func(p *CastleFloorPlan) { p.Cells[3].Stair = &FieldPoint{X: 400, Y: 620} }, "only a stair hall may"},
 		"pillars outside a hall":     {func(p *CastleFloorPlan) { p.Cells[3].Pillars = []FieldPoint{{X: 200, Y: 700}} }, "only a hall may"},
+		"furniture in a stair hall": {func(p *CastleFloorPlan) {
+			p.Cells[1].Furnishings = []FieldObstacle{{X: 880, Y: 280, W: 240, H: 60, Dressing: components.WallDressingLongTable}}
+		}, "a stair hall or a sealed cell may not"},
+		"furniture past its cell": {func(p *CastleFloorPlan) {
+			p.Cells[3].Furnishings = []FieldObstacle{{X: 680, Y: 640, W: 240, H: 60, Dressing: components.WallDressingLongTable}}
+		}, "not wholly inside it"},
 		"a sealed cell holding a chest": {func(p *CastleFloorPlan) {
 			p.Cells[4].Chest = &FieldPoint{X: 1000, Y: 700}
 		}, "holds what no one can reach"},
@@ -384,6 +421,11 @@ func TestCastleCellProblems_RejectsACellBreakingItsKind(t *testing.T) {
 	atTheBound := sampleCastlePlan()
 	atTheBound.Cells[2].H = CastleCorridorMaxSide
 	assert.Empty(t, castleCellProblems(atTheBound), "a corridor 400 px across is narrow enough")
+
+	furnished := sampleCastlePlan()
+	furnished.Cells[3].Furnishings = []FieldObstacle{{X: 160, Y: 640, W: 240, H: 60, Dressing: components.WallDressingLongTable}}
+	furnished.Cells[2].Furnishings = []FieldObstacle{{X: 720, Y: 440, W: 200, H: 40, Dressing: components.WallDressingBookcase}}
+	assert.Empty(t, castleCellProblems(furnished), "a room and a corridor may stand furniture")
 }
 
 // castleFloodProblems is where a flood fill on the 40 px grid, from each of
@@ -477,6 +519,12 @@ func TestCastleBudgetProblems_RejectsAPlanOverItsBudget(t *testing.T) {
 // on a castle floor, px (R14).
 const castleArrivalClearance = 400
 
+// castleFurnitureDoorClearance is how far a room's or a corridor's furniture
+// stands from a door gap, px (FS-94CK3 §Change: Owner review 2026-12-06, OR9):
+// the ground before a door kept clear, not only the doorway itself. A hall's
+// furniture is R14's, clear of the doorway (OR10 leaves it as it stands).
+const castleFurnitureDoorClearance = 80
+
 /**
 * castleClearanceProblems is where the plan's placements crowd (R14): a post
 * nearer a keep-out than PlayerRadius + 20 px; a patrol route, walked as its
@@ -487,8 +535,10 @@ const castleArrivalClearance = 400
 * castleArrivalClearance of an arrival; a post, route point or chest outside
 * the bounds, or in a cell that is sealed or that no arrival's flood reaches
 * (R10), or a chest not on open ground (standing in a keep-out; a post or route
-* is held clear of every keep-out by the margin already). A plan whose walls
-* cannot be derived is one problem.
+* is held clear of every keep-out by the margin already); a furnishing over a
+* doorway, or over a lore object or a piece of decor; a room's or a
+* corridor's furnishing within castleFurnitureDoorClearance of a door gap. A
+* plan whose walls cannot be derived is one problem.
 **/
 func castleClearanceProblems(plan CastleFloorPlan) []string {
 	rects, err := plan.KeepOuts()
@@ -498,6 +548,7 @@ func castleClearanceProblems(plan CastleFloorPlan) []string {
 	margin := constants.PlayerRadius + 20
 	walls := castleBoxes(rects)
 	doorways := castleDoorways(plan)
+	doorGaps := castleDoorGaps(plan, castleFurnitureDoorClearance)
 	arrivals := plan.Arrivals()
 
 	var problems []string
@@ -567,6 +618,25 @@ func castleClearanceProblems(plan CastleFloorPlan) []string {
 			nearArrival(what, func(a FieldPoint) float64 { return pointToSegment(a.X, a.Y, from.X, from.Y, to.X, to.Y) })
 		}
 
+		for _, f := range c.Furnishings {
+			furniture := box{X: f.X, Y: f.Y, W: f.W, H: f.H}
+			if slices.ContainsFunc(doorways, furniture.overlaps) {
+				crowd("%q's furnishing %+v stands over a doorway", c.Name, f)
+			} else if c.Kind != CastleCellHall && slices.ContainsFunc(doorGaps, furniture.overlaps) {
+				crowd("%q's furnishing %+v stands within %d px of a door gap", c.Name, f, castleFurnitureDoorClearance)
+			}
+			for _, l := range c.Lore {
+				if furniture.contains(l.At.X, l.At.Y) {
+					crowd("%q's furnishing %+v stands over the lore object %q", c.Name, f, l.Key)
+				}
+			}
+			for _, d := range c.Decor {
+				if furniture.contains(d.At.X, d.At.Y) {
+					crowd("%q's furnishing %+v stands over its %s", c.Name, f, d.Kind)
+				}
+			}
+		}
+
 		var still []FieldPoint
 		if c.Chest != nil {
 			chest := *c.Chest
@@ -599,20 +669,31 @@ func castleClearanceProblems(plan CastleFloorPlan) []string {
 // castleDoorways is the ground a player stands on passing each door: the gap
 // along its edge, CastleWallThickness and a body either side across it.
 func castleDoorways(plan CastleFloorPlan) []box {
+	return castleDoorBoxes(plan, CastleDoorWidth/2.0, CastleWallThickness/2.0+constants.PlayerRadius)
+}
+
+// castleDoorGaps is each door's gap, CastleDoorWidth along its edge and
+// CastleWallThickness across, grown by `by` on every side.
+func castleDoorGaps(plan CastleFloorPlan, by float64) []box {
+	return castleDoorBoxes(plan, CastleDoorWidth/2.0+by, CastleWallThickness/2.0+by)
+}
+
+// castleDoorBoxes is a box round each door's middle, `along` either side of
+// it on its edge and `across` either side of the edge.
+func castleDoorBoxes(plan CastleFloorPlan, along, across float64) []box {
 	cells := make(map[string]CastleCell, len(plan.Cells))
 	for _, c := range plan.Cells {
 		cells[c.Name] = c
 	}
-	across := CastleWallThickness/2.0 + constants.PlayerRadius
 	var doorways []box
 	for _, d := range plan.Doors {
 		edge, ok := sharedEdge(cells[d.A], cells[d.B])
 		if !ok {
 			continue
 		}
-		doorway := box{X: d.At.X - CastleDoorWidth/2, Y: d.At.Y - across, W: CastleDoorWidth, H: 2 * across}
+		doorway := box{X: d.At.X - along, Y: d.At.Y - across, W: 2 * along, H: 2 * across}
 		if edge.Vertical {
-			doorway = box{X: d.At.X - across, Y: d.At.Y - CastleDoorWidth/2, W: 2 * across, H: CastleDoorWidth}
+			doorway = box{X: d.At.X - across, Y: d.At.Y - along, W: 2 * across, H: 2 * along}
 		}
 		doorways = append(doorways, doorway)
 	}
@@ -630,6 +711,9 @@ func TestCastleClearanceProblems_RejectsEachCrowdedPlacement(t *testing.T) {
 		pastBounds  = "outside the bounds"
 		unreached   = "a sealed or unreached cell"
 		offGround   = "not on open ground"
+		overDoor    = "stands over a doorway"
+		byDoor      = "px of a door gap"
+		overLore    = "stands over the lore object"
 	)
 	breaks := map[string]struct {
 		breakIt func(p *CastleFloorPlan)
@@ -667,6 +751,17 @@ func TestCastleClearanceProblems_RejectsEachCrowdedPlacement(t *testing.T) {
 			p.Cells[2].Route = []FieldPoint{{X: 100, Y: 500}, {X: -100, Y: 500}}
 		}, pastBounds},
 		"a chest under the table": {func(p *CastleFloorPlan) { p.Cells[0].Chest = &FieldPoint{X: 560, Y: 290} }, offGround},
+		"a bookcase over a door gap": {func(p *CastleFloorPlan) {
+			p.Cells[2].Furnishings = []FieldObstacle{{X: 450, Y: 540, W: 240, H: 40, Dressing: components.WallDressingBookcase}}
+		}, overDoor},
+		// a plain room's piece keeps castleFurnitureDoorClearance from a gap,
+		// clear of the doorway itself but not of the ground before it (OR9)
+		"a bench beside a door gap": {func(p *CastleFloorPlan) {
+			p.Cells[2].Furnishings = []FieldObstacle{{X: 500, Y: 560, W: 120, H: 20, Dressing: components.WallDressingBench}}
+		}, byDoor},
+		"a bookcase over the lore": {func(p *CastleFloorPlan) {
+			p.Cells[0].Furnishings = append(p.Cells[0].Furnishings, FieldObstacle{X: 40, Y: 80, W: 200, H: 40, Dressing: components.WallDressingBookcase})
+		}, overLore},
 	}
 	for name, c := range breaks {
 		plan := sampleCastlePlan()

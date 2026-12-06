@@ -1050,6 +1050,12 @@ func (s *Session) step(deltaTime float64, entities []*ecs.Entity) {
 		// hound bays at a shut secret door or a waiting ambush (FS-X2CMM §J R49)
 		systems.NewBookRevealSystem(s.bookCellSize()).Update(deltaTime, entities)
 	}
+	// a field's book works too: a witchlight reveals what it reaches there and
+	// a hound's bay clock runs, measured in the dungeon's cell, a field having
+	// none of its own (ADR-0118)
+	if s.worldType == types.WorldTypeField {
+		systems.NewBookRevealSystem(s.bookCellSize()).Update(deltaTime, entities)
+	}
 
 	// projectile
 	projectileSys := systems.NewProjectileSystem(s.EntityManager, s.playerDamage)
@@ -1682,6 +1688,9 @@ func (s *Session) removePlayerLocked(playerID uuid.UUID) {
 		return
 	}
 	s.EntityManager.RemoveEntity(entityID)
+	// their hound goes with them: it never follows a body out of its world
+	// (FS-X2CMM §Change: Owner review 2026-12-06 OR4)
+	systems.SendAwayHoundOf(s.EntityManager, entityID)
 
 	delete(s.playerIDToEntitiesID, playerID)
 	delete(s.playerEntityIDToPlayerID, entityID)

@@ -160,10 +160,11 @@ describe("ambient per world (FS-2325V §C.8, §C.9)", () => {
     );
   });
 
-  // FS-RSRDG §E R34: the tower's dark sunk toward pitch, a faint warm sandstone undertone, never lifted
-  it("should light a tomb at most 60 % of the tower's dark, warm where the tower is cold", () => {
-    expect(relativeLuminance(TOMB_AMBIENT)).toBeLessThanOrEqual(0.6 * relativeLuminance(TOWER_AMBIENT));
-    expect(relativeLuminance(TOMB_AMBIENT)).toBeGreaterThan(0);
+  // FS-RSRDG §E R34, §Change: Owner review 2026-12-06 OR9: a little brighter, the tower's dark still
+  // its ceiling, a faint warm sandstone undertone, never lifted for readability
+  it("should light a tomb at 70-90 % of the tower's dark, warm where the tower is cold", () => {
+    expect(relativeLuminance(TOMB_AMBIENT)).toBeGreaterThanOrEqual(0.7 * relativeLuminance(TOWER_AMBIENT));
+    expect(relativeLuminance(TOMB_AMBIENT)).toBeLessThanOrEqual(0.9 * relativeLuminance(TOWER_AMBIENT));
     const warmth = (c: number) => ((c >> 16) & 0xff) - (c & 0xff);
     expect(warmth(TOMB_AMBIENT)).toBeGreaterThan(0);
     expect(warmth(TOWER_AMBIENT)).toBeLessThan(0);

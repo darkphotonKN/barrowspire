@@ -34,8 +34,9 @@ export function encounterLineText(key: string): string | null {
 /**
  * The encounters' refusal reasons (§F R27): on an `interact` reply (the cage's) each is a lore line,
  * the world's; on a `cast_skill` reply each stays the HUD notice, an ability's (FS-310T5 §A R2, R5).
- * The contract's top floor and no-room refusals are Take a Contract's (FS-X2CMM §J R57), and an
- * already open cage Pick the Lock's (R55), on the cast's reply.
+ * The contract's top floor and no-room refusals are Take a Contract's (FS-X2CMM §J R57), an already open
+ * cage Pick the Lock's (R55), and a field's Recall by a mage in no party Recall's (ADR-0118), on the cast's
+ * reply.
  */
 export const ENCOUNTER_REPLY_REASONS = [
   "cage_locked",
@@ -46,6 +47,7 @@ export const ENCOUNTER_REPLY_REASONS = [
   "contract_taken",
   "contract_no_stairs",
   "contract_no_room",
+  "recall_no_party",
 ] as const;
 
 /**
@@ -61,6 +63,8 @@ const REPLY_LINES: Readonly<Record<(typeof ENCOUNTER_REPLY_REASONS)[number], str
   contract_taken: "A contract is already taken this delve.",
   contract_no_stairs: "No contract can be taken on the top floor.",
   contract_no_room: "No mark can be set on this floor.",
+  // a field's Recall by a mage in no party (ADR-0118): out here it calls only the sworn
+  recall_no_party: "Recall calls only your sworn party, and you walk alone.",
 };
 
 /** An encounter refusal's words, or `null` for any other reply. */

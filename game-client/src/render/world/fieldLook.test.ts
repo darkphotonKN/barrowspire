@@ -28,6 +28,7 @@ import {
   SANDS_LOOK,
   WAYFARERS_LOOK,
   TOMB_LOOKS,
+  doorsInLandmarks,
   fieldLook,
   isInteriorField,
   torchRadius,
@@ -501,13 +502,15 @@ describe("the tombs' look (FS-RSRDG §E R33, R34, R38)", () => {
     expect(isInteriorField("ashmar_sands")).toBe(false);
   });
 
-  it("should light a tomb at TOMB_AMBIENT, at most 60 % of the tower's dark", () => {
+  // §Change: Owner review 2026-12-06 OR9: a little brighter, the tower's dark still the ceiling
+  it("should light a tomb at TOMB_AMBIENT, 70-90 % of the tower's dark", () => {
     for (const field of TOMB_FIELDS) expect(fieldLook(field).ambient).toBe(TOMB_AMBIENT);
-    expect(relativeLuminance(TOMB_AMBIENT)).toBeLessThanOrEqual(0.6 * relativeLuminance(TOWER_AMBIENT));
+    expect(relativeLuminance(TOMB_AMBIENT)).toBeGreaterThanOrEqual(0.7 * relativeLuminance(TOWER_AMBIENT));
+    expect(relativeLuminance(TOMB_AMBIENT)).toBeLessThanOrEqual(0.9 * relativeLuminance(TOWER_AMBIENT));
   });
 
-  it("should carry the torch at 180 in a tomb and 260 everywhere else", () => {
-    for (const field of TOMB_FIELDS) expect(torchRadius(fieldLook(field)), field).toBe(180);
+  it("should carry the torch at 210 in a tomb and 260 everywhere else (OR9)", () => {
+    for (const field of TOMB_FIELDS) expect(torchRadius(fieldLook(field)), field).toBe(210);
     for (const field of ["gentle_meadows", "ashmar_sands", "varnhold_hall", "dev_cellar_1", "forlorn_fen"])
       expect(torchRadius(fieldLook(field)), field).toBe(260);
   });
@@ -517,16 +520,74 @@ describe("the tombs' look (FS-RSRDG §E R33, R34, R38)", () => {
     for (const look of Object.values(FIELD_LOOKS).filter((l) => !l.tomb)) expect(look.walls).toBeUndefined();
   });
 
-  it("should lay the tower's flags tinted to sandstone, warm, nothing growing", () => {
-    const ground = fieldLook("tomb_veiled_queen").ground;
-    expect(ground.hall).toBe(INTERIOR_WORLD_LOOK.ground.hall);
-    expect(ground.decals).toBe(false);
-    const [r, , b] = channels(ground.tint!);
-    expect(r).toBeGreaterThan(b);
+  // §Change: Owner review 2026-12-06 OR11: its own limestone flags under drifted sand, as baked
+  it("should lay the tomb's own limestone floor, untinted, nothing growing, and leave every other interior the tower's flags", () => {
+    for (const field of TOMB_FIELDS) {
+      const ground = fieldLook(field).ground;
+      expect([ground.hall, ground.floor, ground.decals, ground.tint], field).toEqual(["ground_tomb_floor", "ground_tomb_floor", false, undefined]);
+    }
+    for (const field of ["dev_cellar_1", "varnhold_hall"]) expect(fieldLook(field).ground.hall, field).not.toBe("ground_tomb_floor");
+    expect(INTERIOR_WORLD_LOOK.ground.hall).toBe("ground_flags");
   });
 
   it("should draw a sack as a burial urn in a tomb, and as itself everywhere else (R38)", () => {
     for (const field of TOMB_FIELDS) expect(fieldLook(field).sack, field).toBe("tomb_urn");
     for (const field of ["gentle_meadows", "forlorn_fen", "ashmar_sands", "varnhold_hall"]) expect(fieldLook(field).sack, field).toBeUndefined();
+  });
+});
+
+describe("the daylit fields' water (FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06)", () => {
+  const manifest = shippedManifest();
+  const WATERS = [
+    ["gentle_meadows", MEADOWS_LOOK],
+    ["wayfarers_road", WAYFARERS_LOOK],
+    ["ashmar_sands", SANDS_LOOK],
+  ] as const;
+  const litWater = (look: (typeof WATERS)[number][1]) =>
+    channels(lit(manifest.sheets[look.dressing.water.sheet!].mean!, { tint: look.dressing.water.tint }, look.ambient));
+
+  it.each(WATERS)("should lay %s's water as the baked clear water, on a page the field holds", (id, look) => {
+    const { sheet } = look.dressing.water;
+    expect(sheet).toBe("ground_water");
+    const held = new Set(sceneAtlases(manifest, fieldArt(id)));
+    for (const atlas of sheetAtlases(manifest.sheets[sheet!])) expect(held.has(atlas), atlas).toBe(true);
+  });
+
+  it.each(WATERS)("should keep %s's water a water under its daylight: darker than its lit ground, its blue above the ground's", (_, look) => {
+    const ground = channels(lit(look.ground.tint === SANDS_LOOK.ground.tint ? DIRT : GRASS, look.ground, look.ambient));
+    const water = litWater(look);
+    const luminance = ([r, g, b]: number[]) => relativeLuminance((r << 16) | (g << 8) | b);
+    expect(luminance(water)).toBeLessThan(luminance(ground));
+    expect(water[2] - water[0]).toBeGreaterThan(ground[2] - ground[0]);
+  });
+
+  it("should draw the oasis a little bluer than the Road's stream", () => {
+    const [sr, sg, sb] = litWater(SANDS_LOOK);
+    const [rr, rg, rb] = litWater(WAYFARERS_LOOK);
+    expect(sb / sr).toBeGreaterThan(rb / rr);
+    expect(sb / sg).toBeGreaterThan(rb / rg);
+  });
+});
+
+describe("doorsInLandmarks: a door drawn by the landmark it opens into (FS-RSRDG § Change: Owner review 2026-12-06)", () => {
+  const baked = (...sheets: string[]) => (sheet: string) => sheets.includes(sheet);
+
+  it("should enter a Sands tomb by its mastaba's dark doorway, no wooden door standing on its gate", () => {
+    expect(doorsInLandmarks(SANDS_LOOK, baked(SANDS_LOOK.dressing.props.mastaba.sheet))).toBe("landmark");
+  });
+
+  it("should ring a Sands tomb's gate on the ground while the mastaba sheet is not baked, still no door piece (OR7)", () => {
+    expect(doorsInLandmarks(SANDS_LOOK, baked())).toBe("ring");
+    expect(doorsInLandmarks(SANDS_LOOK, (sheet) => sheet !== SANDS_LOOK.dressing.props.mastaba.sheet)).toBe("ring");
+  });
+
+  it("should keep the castle's door its gatehouse's arch (FS-94CK3 §E R23, R24)", () => {
+    expect(doorsInLandmarks(BARRENS_LOOK, baked(BARRENS_LOOK.castle.gatehouse))).toBe("landmark");
+  });
+
+  it("should mark a castle's gate with the stand-in door until its gatehouse is baked, and every other field's door", () => {
+    expect(doorsInLandmarks(BARRENS_LOOK, baked())).toBe("stand-in");
+    for (const look of [MEADOWS_LOOK, WAYFARERS_LOOK, FEN_LOOK, INTERIOR_WORLD_LOOK, ...Object.values(TOMB_LOOKS)])
+      expect(doorsInLandmarks(look, () => true)).toBe("stand-in");
   });
 });

@@ -653,3 +653,148 @@ changes.
 - Climate mechanics of any kind (ADR-0116).
 - Hub shortcut gates to the Barrens or the castle.
 - The stamp primitive's adoption by other zones (each zone FS owns its own stamps).
+
+## Change: Owner review 2026-12-06
+
+Status: work-order
+Date: 2026-12-06
+
+> The owner played the areas-development build on 2026-12-06 and ruled on Castle Varnhold's
+> interior. Recorded `--from-thread` from the rulings, with no interview. **(owner)** marks the
+> owner's words; **(write-a-spec default)** a gap this promotion filled at acceptance-criteria
+> level, with its reason. Every number is a starting value (tuning), named once in code. Siblings:
+> FS-RSRDG and FS-W7RM2 `§Change: Owner review 2026-12-06`; FS-X2CMM and FS-7P736 `§Change: Owner
+> review 2026-12-06` (the class book and the roll now work in the Barrens and the castle,
+> ADR-0118). Everything in the original order and its 2026-12-06 amendment not named here stands.
+
+### Requirements
+
+#### Walls that hide the next room
+
+OR1. **Castle interior walls stand full height (owner).** On every castle floor, every derived
+     `wall` keep-out (R11) is drawn at full wall height (the tower kit's back-piece height, FS-8RBQY;
+     FS-2325V §C.2's full-height pieces) on all four sides of every cell, so a neighbouring room is
+     hidden behind its wall rather than shown over a low cut-away. This replaces R54's "masonry
+     partition walls" drawn at the interior look's low cut-away height on the castle floors only;
+     the tombs, cellars and the Spire keep their look.
+OR2. **No blackout (owner).** The castle floors do not take the indoor blackout of a town building
+     (FS-9PN7X): nothing outside the player's room is painted black. Neighbouring rooms are hidden
+     only by the walls standing in front of them, and what the walls do not cover (a room seen
+     through a door gap, the floor beyond a pillar) is drawn as it is. The interior look's dark
+     ambient and the black edge beyond the map (FS-JMQ16 R34) stay.
+OR3. **The player's room stays visible (owner).** The camera-facing walls (south and east) of the
+     **room the player is in** are drawn **cut low** (FS-2325V §C.2's cut-away pieces) or **faded**
+     (the occluder fade, about 40 %, FS-2325V §C.5), so the player and their room are seen. Any
+     other wall piece whose sprite covers the player on screen takes the occluder fade, as a tall
+     prop does, and restores when clear. *(write-a-spec default — reason: a full-height wall of the
+     room in front can still stand between the camera and the player; the shipped fade rule is the
+     answer the art already has.)*
+OR4. **Which room the player is in (write-a-spec default — reason: the cut needs a cell, and the
+     wire carries walls, not cells).** The player's room is the floor-plan cell (R10) that holds
+     the player's server-reported position; a corridor and a stair hall are rooms for this rule.
+     The client reads the cells from the castle golden (R60), which gains each floor's cells (kind
+     and bounds) if it does not carry them; the vitest copy is held to it as the rest of the golden
+     is. Standing in a door gap, the player is in whichever cell holds the position. The cut moves
+     when the player's cell changes; a wall that rises or lowers eases over about 150 ms, never
+     pops mid-step.
+
+#### Sparse wall decor
+
+OR5. **Walls carry sparse decor (owner).** Wall pieces on the castle floors carry paintings
+     (R55's portrait), torches or sconces, and banners (R55's wall banner) on the room-facing side,
+     with **bare stretches between** (owner): at most one decor piece in any **three** consecutive
+     wall pieces of a wall run, never two of the same kind side by side, and some runs bare
+     throughout. Placement is deterministic from the floor (every client sees the same walls).
+     *(write-a-spec default — reason: "sparse" with a number a test can hold; the owner's words
+     are the cap's intent.)* This replaces R54's "Wall pieces lean to banners and sconces over
+     cobwebs" as the castle's decor rule.
+OR6. **Decor on a cut wall.** Decor stands on full-height pieces only; a camera-facing wall drawn
+     cut low (OR3) shows none, and decor fades with its piece when the piece fades.
+OR7. **Sconce light.** A sconce or torch draws its flame; it adds a light to the light-map only
+     within the interior look's existing fixed-light budget (FS-8RBQY), nearest the player first.
+     No new light budget is made.
+
+#### Furniture in plain rooms
+
+OR8. **A few reused pieces in plain rooms, and they collide (owner).** A **plain room** is a `room`
+     or `corridor` cell (R10) with no lore entry, no furnishing slot, no chest point and no
+     furniture rect today. A plain room may hold **0–2** furniture pieces where they make sense for
+     the floor (benches and a weapon rack in a guardroom or a barracks, a bed or a cradle in a
+     sleeping room, a bench or a map table in a kitchen or a store, an armour stand in a
+     corridor), reused from R55's baked castle dressing, never a new model. Each piece is
+     a keep-out rect with its dressing kind (R11) sized to its baked footprint, so it collides; new
+     kinds are added for the reused pieces that had none (`bench`, `armour_stand`, `weapon_rack`,
+     `bed`, `cradle`, `map_table`). This amends the 2026-12-06 ruling "only a hall holds furniture" for these
+     plain-room pieces only; halls keep R10.
+OR9. **Furniture keeps the floor playable.** Every piece obeys R14's clearances (posts, routes,
+     door gaps, chests, arrivals), stands at least 80 px from a door gap, leaves the R12 flood fill
+     reaching every non-sealed cell, and keeps each floor within R13's 120-rect budget. The
+     undead knight's charge treats them as furniture (the 2026-12-06 charge ruling: the rush ignores
+     pillars and furniture).
+OR10. **Themed rooms are untouched (owner).** The great hall, the chapel, the library, the throne
+     room, and any room with lore or furnishings (a lore entry, a furnishing slot, a furniture rect,
+     a pillar) get no added furniture and no change to what they hold. Their walls take OR1–OR7 like
+     every wall.
+OR11. **The golden follows.** The castle golden (R60) is regenerated by its Go test with the new
+     furniture rects and their kinds (and the cells, OR4), never hand-edited; the client's copies
+     agree with it.
+
+#### The Gatewarden's telling
+
+OR12. **The Gatewarden tells by clues (owner). Content: FS-6J5F3.** His passages replace §I R47's
+     telling; his role, place, facing and look (R47, R48) stand. Lore comes by clues, the way the
+     dead speak in Elden Ring and Dark Souls (owner): he points the player at Lord Corvane in the
+     keep and never says it outright. In five or six passages, at most two lines each, the first
+     still greeting the living with surprise, he:
+     - hints that Corvane exists, that he owes him and holds him dear, from when Corvane lived;
+     - does **not** know Corvane is dead: he speaks of him as alive, up in the keep, and a little
+       too long without word; the player feels the wrongness, and he never says it, never says
+       Corvane shut the gate on anyone, never shows he knows;
+     - thinks Varnhold is past its days: the house grown old, the banners faded, the watch kept out
+       of habit;
+     - wishes, fondly and obliquely, as an old servant would, that someone might challenge his lord
+       and put him in his place, a mercy, good for him even; never "kill him".
+     He is courteous, a little rambling, and repeats himself as the dead do. The words are tuning;
+     the game-client wording rules hold (no em dashes, no modern words).
+
+### Acceptance Criteria
+
+- [ ] game-client: on every castle floor, walls stand full height; a room beyond a wall is hidden;
+      nothing outside the player's room is blacked out.
+- [ ] game-client: the south and east walls of the room the player stands in draw cut low or faded;
+      any other wall piece covering the player fades and restores when clear.
+- [ ] game-client: walking from one room into the next moves the cut to the new room, eased, with
+      no pop.
+- [ ] game-client: wall decor (paintings, sconces or torches, banners) stands at most one in three
+      wall pieces, never two of one kind adjacent, with bare runs; none shows on a cut-low wall.
+- [ ] game-client: a sconce adds light only within the interior look's fixed-light budget.
+- [ ] game-service: plain rooms hold 0–2 reused furniture rects with their kinds; themed rooms hold
+      exactly what they held; the floors still tile, flood, meet R14's clearances and stay within
+      120 rects; the golden is regenerated with furniture and cells.
+- [ ] game-client: each new furniture rect draws its reused baked piece sized to the rect; a player
+      walking into it is stopped.
+- [ ] game-client: the Gatewarden says OR12's passages in order, five or six, at most two lines
+      each, the first greeting the living; none says Corvane is dead or names his deed.
+- [ ] The castle floors' contact sheet or screenshots go to the owner after they land (art never
+      blocks the chain).
+
+### Edge States
+
+- **Standing in a doorway:** the room holding the position is cut; the other side's wall stays
+  full height.
+- **A boss fight in the throne room:** the throne room's camera-facing walls are cut low; the great
+  doors' wall to the north stays full height.
+- **A monster in a neighbouring room:** hidden behind the wall unless seen through a door gap;
+  nearness culling is unchanged.
+- **A pillar or tall furniture covering the player:** fades as any tall prop does (FS-2325V §C.5).
+- **Furniture not yet baked:** the rect draws the stand-in the art loader gives; it still collides.
+- **A roll into furniture:** stopped where it touches (FS-7P736 `§Change: Owner review
+  2026-12-06`).
+- **Reduced motion:** the cut switches without the ease.
+
+### Out of Scope
+
+- Indoor blackout for the castle (owner: none).
+- New furniture models or new wall-decor models; rearranging themed rooms.
+- The tombs', cellars' or the Spire's wall heights.
+- Changing the floor plans' cells, doors, posts or routes beyond placing plain-room furniture.

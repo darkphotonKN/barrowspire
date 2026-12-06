@@ -7,12 +7,14 @@ import {
   planKeepOutDressing,
   planRoadHome,
   planStillWater,
+  planWaterTiles,
   waterJoins,
   type FieldPiece,
   type KeepOut,
 } from "./fieldDressing";
 import { FOREST_GATE, FOREST_SIZE } from "./forest.fixture";
 import { planGround } from "./ground";
+import { WORLD_PX_PER_TILE } from "@/render/iso/projection";
 
 /**
  * Groves and rocks as the server lays the Meadows' north-west quarter (game-server/game-service/
@@ -412,6 +414,77 @@ describe("a stream of water keep-outs (FS-W7RM2 §F R26)", () => {
     const joins = waterJoins([RUN[0], corner, grove]);
     expect(joins[0]).toEqual({ north: false, east: false, south: false, west: false });
     expect(joins[2]).toEqual({ north: false, east: false, south: false, west: false });
+  });
+});
+
+describe("planWaterTiles (FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06)", () => {
+  const T = WORLD_PX_PER_TILE;
+  const SHEET = "ground_water";
+  const pond: KeepOut = { x: 100, y: 200, width: 360, height: 220, dressing: "water" };
+  const RUN: KeepOut[] = [0, 1, 2].map((i) => ({ x: 4290 + 20 * i, y: 200 * i, width: 100, height: 200, dressing: "water" }));
+
+  it("should lay the baked water a tile at a time over each surface, edge to edge and no further", () => {
+    const [surface] = planStillWater([pond]);
+    const tiles = planWaterTiles([surface], SHEET, SEED);
+    const cols = Math.ceil(surface.width / T);
+    const rows = Math.ceil(surface.height / T);
+    expect(tiles).toHaveLength(cols * rows);
+    for (const t of tiles) {
+      expect(t.sheet).toBe(SHEET);
+      expect(t.animation).toBe("variants");
+      expect(inside(t.at, surface), JSON.stringify(t.at)).toBe(true);
+    }
+    // a tile's half either side of each outer centre reaches the surface's edge, never past it
+    const xs = tiles.map((t) => t.at.x);
+    const ys = tiles.map((t) => t.at.y);
+    expect(Math.min(...xs) - surface.width / cols / 2).toBeCloseTo(surface.x);
+    expect(Math.max(...xs) + surface.width / cols / 2).toBeCloseTo(surface.x + surface.width);
+    expect(Math.min(...ys) - surface.height / rows / 2).toBeCloseTo(surface.y);
+    expect(Math.max(...ys) + surface.height / rows / 2).toBeCloseTo(surface.y + surface.height);
+    // its variants by hash: not one tile repeated
+    expect(new Set(tiles.map((t) => t.index % 3)).size).toBeGreaterThan(1);
+  });
+
+  it("should keep the open water whole and soften it on its banks, softest at a corner between two banks", () => {
+    const [surface] = planStillWater([pond]);
+    const tiles = planWaterTiles([surface], SHEET, SEED);
+    const cols = Math.ceil(surface.width / T);
+    const rows = Math.ceil(surface.height / T);
+    const step = { x: surface.width / cols, y: surface.height / rows };
+    const onEdge = (t: { at: Point }) => {
+      const i = Math.round((t.at.x - surface.x) / step.x - 0.5);
+      const j = Math.round((t.at.y - surface.y) / step.y - 0.5);
+      return Number(i === 0 || i === cols - 1) + Number(j === 0 || j === rows - 1);
+    };
+    const middle = tiles.filter((t) => onEdge(t) === 0);
+    const sides = tiles.filter((t) => onEdge(t) === 1);
+    const corners = tiles.filter((t) => onEdge(t) === 2);
+    expect(middle.length).toBeGreaterThan(0);
+    expect(corners).toHaveLength(4);
+    for (const t of middle) expect(t.alpha).toBeUndefined();
+    for (const t of sides) {
+      expect(t.alpha).toBeGreaterThan(0.3);
+      expect(t.alpha).toBeLessThan(0.8);
+    }
+    const softestSide = Math.min(...sides.map((t) => t.alpha!));
+    for (const t of corners) expect(t.alpha).toBeLessThan(softestSide);
+  });
+
+  it("should run a stream's water on whole across its joins, softening only its banks", () => {
+    const middle = planStillWater(RUN)[1];
+    const tiles = planWaterTiles([middle], SHEET, SEED);
+    const step = middle.width / Math.ceil(middle.width / T);
+    for (const t of tiles) {
+      const onBank = t.at.x - middle.x < step || middle.x + middle.width - t.at.x < step;
+      if (onBank) expect(t.alpha, JSON.stringify(t.at)).toBeLessThan(1);
+      else expect(t.alpha, JSON.stringify(t.at)).toBeUndefined();
+    }
+  });
+
+  it("should lay the same tiles on every client, and none without a surface", () => {
+    const surfaces = planStillWater([pond, ...RUN]);
+    expect(planWaterTiles(surfaces, SHEET, SEED)).toEqual(planWaterTiles(surfaces, SHEET, SEED));
+    expect(planWaterTiles([], SHEET, SEED)).toEqual([]);
   });
 });
 

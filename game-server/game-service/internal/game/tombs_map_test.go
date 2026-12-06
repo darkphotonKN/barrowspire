@@ -276,6 +276,25 @@ func TestTombLevels_KeepTheirBudgetsAndBraziers(t *testing.T) {
 	})
 }
 
+// Each level lays at most 3 urns and at most 4 gold heaps of dressing, and
+// keeps its glyph panels and open sarcophagi: emptier, the structure as it
+// was. FS-RSRDG §Change: Owner review 2026-12-06 OR3, OR4.
+func TestTombLevels_LayAtMostThreeUrnsAndFourGoldHeaps(t *testing.T) {
+	assert.Equal(t, 3, TombLevelUrnCap)
+	assert.Equal(t, 4, TombLevelGoldCap)
+
+	forEachTombLevel(t, func(t *testing.T, level tombLevelCase) {
+		looks := map[FieldDressingLook]int{}
+		for _, d := range mustLayout(t, level.place()).Dressing {
+			looks[d.Look]++
+		}
+		assert.LessOrEqual(t, looks[FieldDressingUrn], TombLevelUrnCap, "urns")
+		assert.LessOrEqual(t, looks[FieldDressingGold], TombLevelGoldCap, "gold heaps")
+		assert.Positive(t, looks[FieldDressingGlyphPanel], "glyph panels stay")
+		assert.Positive(t, looks[FieldDressingSarcophagusOpen], "open sarcophagi stay")
+	})
+}
+
 // inKingsChamber is whether at lies within the level's boss chamber.
 func inKingsChamber(boss FieldBoss, at FieldPoint) bool {
 	return math.Hypot(at.X-boss.Chamber.Centre.X, at.Y-boss.Chamber.Centre.Y) <= boss.Chamber.Radius

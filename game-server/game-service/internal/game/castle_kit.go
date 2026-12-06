@@ -62,9 +62,11 @@ const (
 * castle floor is tiled by a handful of these, each a whole chamber, hall,
 * corridor or stair hall. Its Name is unique on its floor; doors name it.
 *
-* A hall stands Pillars (each the centre of a CastlePillarSize square) and
-* Furnishings: the large furniture, each a colliding keep-out naming its
-* furniture kind (R11's six), as a town building's furnishings are. A stair
+* A hall stands Pillars (each the centre of a CastlePillarSize square). A
+* hall, a room or a corridor stands Furnishings: the large furniture, each a
+* colliding keep-out naming its furniture kind (R11's six), as a town
+* building's furnishings are; a stair hall and a sealed cell stand none
+* (FS-94CK3 §Change: Owner review 2026-12-06). A stair
 * hall's Stair is its stair gate slot, its arrival CastleStairArrivalDrop south
 * of it. The rest is what later slices place in it as plain data: posts
 * (standard and elite spawn points), a patrol Route (a corridor's, a closed
@@ -122,8 +124,8 @@ type CastleFloorPlan struct {
 // (FS-94CK3 §B R11): every edge two cells share is a CastleWallThickness wall
 // straddling it, less its door gaps, emitted once; the bounds stand no wall.
 // Walls on one line that touch stand as one rect, so a long wall costs one
-// rect of the budget and a junction leaves no seam. A hall's pillars and
-// furnishings follow as they are. The rects come in a fixed order: horizontal
+// rect of the budget and a junction leaves no seam. A hall's pillars and each
+// cell's furnishings follow as they are. The rects come in a fixed order: horizontal
 // lines before vertical, each line by its place, each line's walls along it,
 // then each cell's pillars and furnishings.
 //
@@ -173,11 +175,14 @@ func (p CastleFloorPlan) KeepOuts() ([]FieldObstacle, error) {
 	return rects, nil
 }
 
-// castleFurnishingKinds is the furniture kinds a hall's furnishings may be
-// dressed as (FS-94CK3 §B R11).
+// castleFurnishingKinds is the furniture kinds a cell's furnishings may be
+// dressed as: a hall's six (FS-94CK3 §B R11) and the plain rooms' reused
+// pieces (§Change: Owner review 2026-12-06, OR8).
 var castleFurnishingKinds = []components.WallDressing{
 	components.WallDressingLongTable, components.WallDressingHighTable, components.WallDressingAltarDais,
 	components.WallDressingBookcase, components.WallDressingReadingTable, components.WallDressingThrone,
+	components.WallDressingBench, components.WallDressingArmourStand, components.WallDressingWeaponRack,
+	components.WallDressingBed, components.WallDressingCradle, components.WallDressingMapTable,
 }
 
 // castlePair is two cells by their places in the plan, the lower first.

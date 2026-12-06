@@ -51,18 +51,24 @@ describe("fieldResident (FS-6J5F3 R14, R17)", () => {
     expect(wend.facing).toBe("ne");
   });
 
-  // FS-94CK3 §I R47, R48: the Barrens' Gatewarden's shade at the castle door, his five passages in order,
+  // FS-94CK3 OR12, §I R47, R48: the Barrens' Gatewarden's shade at the castle door, his six passages in order,
   // facing the castle-door path east of him, drawn at 70% alpha; every other resident's alpha unset
-  it("should hold the Gatewarden's telling, his role and his five passages, translucent (FS-94CK3 §I R47, R48)", () => {
+  it("should hold the Gatewarden's telling, his role and his six passages by clues, translucent (FS-94CK3 OR12, §I R47, R48)", () => {
     const warden = fieldResident("Gatewarden");
     expect(warden.lines.role).toBe("Shade of the gate");
     expect(warden.lines.passages).toEqual([
-      "Halt. Name your... ah. Living. I forget there are still such things.\nThe gate's not mine to open any more.",
-      "I kept this gate for Lord Corvane forty years.\nWhen the grey came, he shut it with all of them inside. All but me.",
-      "They swore to hold Varnhold till he released them.\nHe never did. So they hold it. They'll hold it against you.",
-      "Four floors to the keep, and a man at every door.\nThey were good men. They were good at it.",
-      "If you reach him, tell him the gate is kept.\nTell him he can let us go.",
+      "Halt. Name your... ah. Living. I forget there are still such things.\nForgive me. It has been quiet at the gate. Quiet a long while.",
+      "Lord Corvane is up in the keep. He took me in off the road, a boy.\nI owe him everything. A good lord, the best of them. I owe him everything.",
+      "No word has come down from the keep. Not today. Not for some days.\nHe is busy. A lord is always busy. He will send for me.",
+      "The banners have gone pale. Varnhold has seen its best days, I think.\nWe keep the watch because we always kept the watch.",
+      "He was ever proud, my lord. He will not see the house has grown old.\nIf someone bested him and sat him down, it might be a mercy. Good for him.",
+      "Go up, if you mean to. Tell him the gate is kept. He likes to hear it.\nTell him his gatewarden sent you. He will know me. The gate is kept.",
     ]);
+    // OR12: at most two lines each, no em dash, and nothing that says he knows his lord is dead
+    for (const passage of warden.lines.passages) {
+      expect(passage.split("\n").length, passage).toBeLessThanOrEqual(2);
+      expect(passage, passage).not.toMatch(/\u2014|\bdead\b|\bdied\b|\bshut\b/i);
+    }
     expect(warden.facing).toBe("e");
     expect(warden.alpha).toBe(0.7);
     for (const name of Object.keys(FIELD_RESIDENTS).filter((n) => n !== "Gatewarden")) {

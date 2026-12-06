@@ -481,6 +481,10 @@ const (
 	TombLevelWallBudget     = 120
 	TombLevelDressingBudget = 60
 	TombLevelBrazierBudget  = 6
+	// the most urns and gold heaps a level's dressing lays (§Change: Owner
+	// review 2026-12-06 OR3)
+	TombLevelUrnCap  = 3
+	TombLevelGoldCap = 4
 	// no spawn point or dormant slot stands closer than this to a level's way
 	// in, in px (R14)
 	TombArrivalExclusion = 400.0
@@ -601,7 +605,14 @@ type monsterSheet struct {
 	// PoisonSeconds is how long each of its hits that costs health poisons
 	// for; 0 for an archetype whose hits do not poison (FS-4EC7Z §E R18).
 	PoisonSeconds float64
+	// DamageMultiplier is its damage over what its level, promotion and
+	// place make of it, applied last; 0 for an archetype that takes none.
+	DamageMultiplier float64
 }
+
+// The mummy-king's strikes over its champion promotion and its place's factor
+// (FS-RSRDG §Change: Owner review 2026-12-06 OR2). Starting value.
+const MummyKingDamageMultiplier = 1.5
 
 // The demons' two moves: the slam, their wind-up strike doubled and rationed,
 // and the fire claw on the swings between. FS-VHGE7 §B R16–18, R24. Starting
@@ -874,23 +885,26 @@ var monsterSheets = map[components.MonsterArchetype]monsterSheet{
 	},
 
 	// the tombs' mummy (FS-RSRDG §D R22): slow and sturdy, a grasping two-hand
-	// attack on a long wind-up, no ability
+	// attack on a long wind-up, no ability; it hits hard (§Change: Owner review
+	// 2026-12-06 OR1)
 	components.MonsterArchetypeMummy: {
-		Name: "Mummy", HP: 110, Damage: 13,
+		Name: "Mummy", HP: 110, Damage: 26,
 		AttackInterval: 1.6, WindUp: 0.6, AttackRange: 50, MoveSpeed: 85 * commonconstants.PaceScale,
 		Defense: 8, MagicResistance: 3,
 		AggroRadius: 220, LeashRadius: 480,
 	},
 	// the tombs' kings (FS-RSRDG §D R25): HP and damage are never authored
 	// here, a boss point's champion promotion at its level gives them
-	// (FS-THHST §F R25); the mummy's leash. Its one move is the wake call
+	// (FS-THHST §F R25), its damage then × its own multiplier (§Change: Owner
+	// review 2026-12-06 OR2); the mummy's leash. Its one move is the wake call
 	components.MonsterArchetypeMummyKing: {
 		Name:           "Mummy-King",
 		AttackInterval: 1.8, WindUp: 0.7, AttackRange: 70, MoveSpeed: 90 * commonconstants.PaceScale,
 		Defense: 14, MagicResistance: 10,
 		AggroRadius: 300, LeashRadius: 480,
 
-		Ability: wakeCourtAbility,
+		Ability:          wakeCourtAbility,
+		DamageMultiplier: MummyKingDamageMultiplier,
 	},
 	// Sir Corvane the Oathbound (FS-94CK3 §H R38): HP and damage are never
 	// authored here, his boss point's champion promotion at its level gives
@@ -1118,6 +1132,15 @@ func (stats monsterStats) scaled(factor float64) monsterStats {
 		Defense:         scale(stats.Defense),
 		MagicResistance: scale(stats.MagicResistance),
 	}
+}
+
+// hardened is an archetype's damage multiplier applied to its stats: damage ×
+// multiplier, rounded, at least 1; 0 leaves them as they are.
+func (stats monsterStats) hardened(multiplier float64) monsterStats {
+	if multiplier > 0 {
+		stats.Damage = max(int(math.Round(float64(stats.Damage)*multiplier)), 1)
+	}
+	return stats
 }
 
 // eliteChance is the chance a standard monster on this floor is an elite.

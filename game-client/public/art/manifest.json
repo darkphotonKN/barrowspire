@@ -457,7 +457,7 @@
       "image": "ground-0.png",
       "width": 1588,
       "height": 72,
-      "sha256": "4ea5e5353d1aad01287e5c737125248f53ac7baa89fdd2a781f6a2858ebed335"
+      "sha256": "0a8d1a1a9042d9f61f41e57422adaf2bba7e0a4a97b3086e52ef45b8cd328a0c"
     },
     "hall-0": {
       "image": "hall-0.png",
@@ -1527,7 +1527,7 @@
       "image": "tomb_kit-0.png",
       "width": 1976,
       "height": 264,
-      "sha256": "b5532bb72774a62d131b82bd0f324997fba856dfe308f328f5850a2884d2ca83"
+      "sha256": "9f99c51c38405fb1bf31b8d9cf5fb4882dc7848b366817cddfc161557f1dee41"
     },
     "tower-0": {
       "image": "tower-0.png",
@@ -205351,6 +205351,88 @@
         "b": 42
       },
       "source": "authored: tools/bake/page/ground.js#planks",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "ground_tomb_floor": {
+      "atlas": "tomb_kit-0",
+      "frameWidth": 64,
+      "frameHeight": 32,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 854,
+                "y": 181
+              },
+              {
+                "x": 920,
+                "y": 181
+              },
+              {
+                "x": 986,
+                "y": 181
+              },
+              {
+                "x": 1052,
+                "y": 181
+              }
+            ]
+          ]
+        }
+      },
+      "mean": {
+        "r": 104,
+        "g": 95,
+        "b": 74
+      },
+      "source": "authored: tools/bake/page/ground.js#tomb_floor",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "ground_water": {
+      "atlas": "ground-0",
+      "frameWidth": 64,
+      "frameHeight": 32,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 530,
+                "y": 36
+              },
+              {
+                "x": 596,
+                "y": 36
+              },
+              {
+                "x": 662,
+                "y": 36
+              }
+            ]
+          ]
+        }
+      },
+      "mean": {
+        "r": 82,
+        "g": 104,
+        "b": 107
+      },
+      "source": "procedural: tools/bake/page/ground.js#water",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "hall_chair": {
@@ -1234536,11 +1234618,11 @@
           "frames": [
             [
               {
-                "x": 854,
+                "x": 1118,
                 "y": 181
               },
               {
-                "x": 908,
+                "x": 1172,
                 "y": 181
               }
             ]

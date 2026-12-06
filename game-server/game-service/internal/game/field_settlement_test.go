@@ -206,6 +206,40 @@ func TestCrossing_CarriesTheSameBodyToTheGateBack(t *testing.T) {
 	assert.False(t, stillInA)
 }
 
+// Outside a run the book and the roll carry across a gate as the rest of the
+// body does: book cooldowns, once-per-floor and once-per-delve uses and the
+// roll cooldown are as they were, so gate-hopping readies nothing. A cast in
+// progress and a roll in flight end with the world they were in.
+// FS-X2CMM, FS-7P736 §Change: Owner review 2026-12-06 (owner review
+// consequence); FS-JMQ16 §B R8.
+func TestCrossing_CarriesTheBookAndTheRollCooldownEndingACastAndARoll(t *testing.T) {
+	a, b := linkedFields(t)
+	memberID := visitor(t, a, fieldWren)
+	standAtGate(t, a, memberID, FieldGateTo(testFieldB))
+	body := delverEntity(t, a, memberID)
+	book := bookOf(t, body)
+	book.Cooldowns[components.PageHardened] = components.BookCooldown{Remaining: 50, Total: 90}
+	book.Spent[components.PageRecall] = true
+	book.Spent[components.PageTakeAContract] = true
+	book.Casting = &components.BookCasting{Page: components.PageHeave, Total: 2}
+	body.AddComponent(&components.RollCooldownComponent{Remaining: 2, Total: 3})
+	body.AddComponent(&components.RollComponent{})
+
+	carried, err := a.TakeBodyThrough(memberID, FieldGateTo(testFieldB))
+	require.NoError(t, err)
+	b.AdoptBody(carried, testFieldA)
+
+	book = bookOf(t, delverEntity(t, b, memberID))
+	assert.Equal(t, 50.0, book.Cooldowns[components.PageHardened].Remaining, "the book cooldown carried")
+	assert.True(t, book.Spent[components.PageRecall], "a once-per-floor use stays spent")
+	assert.True(t, book.Spent[components.PageTakeAContract], "a once-per-delve use stays spent")
+	cooldown, waiting := systems.RollCooldown(body)
+	require.True(t, waiting, "the roll cooldown carried")
+	assert.Equal(t, 2.0, cooldown.Remaining)
+	assert.Nil(t, book.Casting, "the cast ended with the world")
+	assert.False(t, body.HasComponent(ecs.ComponentTypeRoll), "the roll ended with the world")
+}
+
 // A journey A → B → A sums what its kills earned and its deaths over every
 // world, and ends with the body's gear as it is at the end, items picked up in
 // both worlds included, under the id minted at entry and naming the field it

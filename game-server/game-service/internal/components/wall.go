@@ -40,6 +40,14 @@ const (
 	WallDressingBookcase     WallDressing = "bookcase"
 	WallDressingReadingTable WallDressing = "reading_table"
 	WallDressingThrone       WallDressing = "throne"
+	// The pieces a plain room or corridor stands, a few each, reused from the
+	// castle's baked dressing (FS-94CK3 §Change: Owner review 2026-12-06, OR8).
+	WallDressingBench       WallDressing = "bench"
+	WallDressingArmourStand WallDressing = "armour_stand"
+	WallDressingWeaponRack  WallDressing = "weapon_rack"
+	WallDressingBed         WallDressing = "bed"
+	WallDressingCradle      WallDressing = "cradle"
+	WallDressingMapTable    WallDressing = "map_table"
 	// WallDressingWatchtower is a ruined watchtower (FS-94CK3 §B R9).
 	WallDressingWatchtower WallDressing = "watchtower"
 	// WallDressingStatue is a toppled statue (FS-94CK3 §B R9).

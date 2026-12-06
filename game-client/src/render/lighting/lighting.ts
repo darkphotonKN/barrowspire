@@ -69,8 +69,11 @@ export const PLAYER_TORCH = {
   flicker: 0.3,
 } as const;
 
-/** The torch's reach in a tomb (FS-RSRDG §E R34): a small light round the player, a look value only. */
-export const TOMB_TORCH_RADIUS = 180;
+/**
+ * The torch's reach in a tomb (FS-RSRDG §E R34; §Change: Owner review 2026-12-06 OR9, 180 to 210): a
+ * small light round the player, still short of the 260 elsewhere, a look value only.
+ */
+export const TOMB_TORCH_RADIUS = 210;
 
 /**
  * The sources whose pool reaches the view, written into `out` (cleared first) so the per-frame
@@ -177,11 +180,13 @@ export const TOWER_AMBIENT = mix(
 
 /**
  * A tomb's ambient (FS-RSRDG §E R34): the tower's cold dark warmed a little toward the barrow's
- * brown, a faint sandstone undertone so a tomb never reads as the Spire, then sunk further toward
- * pitch, to at most 60 % of {@link TOWER_AMBIENT}'s light. Never lifted for readability: hostile
- * markers carry it above the light-map (FS-8RBQY §B.7).
+ * brown, a faint sandstone undertone so a tomb never reads as the Spire, then sunk toward pitch, to
+ * 70-90 % of {@link TOWER_AMBIENT}'s light (§Change: Owner review 2026-12-06 OR9, "a little
+ * brighter": the pitch share 0.45 to 0.25, about 77 %). The tower's dark stays its ceiling, so the
+ * dread holds. Never lifted for readability: hostile markers carry it above the light-map
+ * (FS-8RBQY §B.7).
  */
-export const TOMB_AMBIENT = mix(mix(TOWER_AMBIENT, BARROW_HEX.barrowBrown, 0.4), BARROW_HEX.pitch, 0.45);
+export const TOMB_AMBIENT = mix(mix(TOWER_AMBIENT, BARROW_HEX.barrowBrown, 0.4), BARROW_HEX.pitch, 0.25);
 
 /**
  * A fog floor's ambient (FS-SRA9J §Change: Lighter fog and lit regions, F7; ADR-0090 Decision 2):

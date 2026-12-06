@@ -440,3 +440,64 @@ Records only; no behaviour changes and no new decision.
 - New sound effects: bandits play whatever the existing `cutthroat` archetype plays; no new ambience.
 - Weather, day and night, climate mechanics (ADR-0116: theme only).
 - Amending the run's enemy rule for FS-4EC7Z's Cutthroats and contract marks, which are hostile humans in runs today with no guideline clause: noted for the owner, not changed here.
+
+## Change: Owner review 2026-12-06
+
+Status: work-order
+Date: 2026-12-06
+
+> The owner played the areas-development build on 2026-12-06 and ruled that the stream must read
+> as water. Recorded `--from-thread` from the ruling, with no interview. **(owner)** marks the
+> owner's words; **(write-a-spec default)** a gap this promotion filled at acceptance-criteria
+> level, with its reason. Siblings: FS-RSRDG `§Change: Owner review 2026-12-06` (the oasis takes
+> this water ground, a little bluer), FS-X2CMM and FS-7P736 `§Change: Owner review 2026-12-06`
+> (the class book and the roll now work on the Road, ADR-0118). Everything in the original order
+> not named here stands.
+
+### Requirements
+
+OR1. **The stream reads as water (owner).** Each `water` keep-out (R10, R26, R30) is drawn on a
+     **baked textured water ground**: the shared water ground R26 meant, water-coloured (deep
+     greens and blues of moving water, a lighter ripple texture), **not** the pale flat fill the
+     build draws. It replaces R26's "the dressing the Meadows' pond brings ... still water" as the
+     water's surface; R26's reed fringe and rim stones stay along the banks, and the banks stay
+     continuous across rect joins and broken only at the crossings.
+OR2. **One water ground, baked once (write-a-spec default — reason: R26's "no second water look is
+     made", and FS-RSRDG's oasis names "the shared water ground").** The water ground is built in
+     code in the bake tool (ADR-0020, ADR-0021; never sourced) as a seamless tile, baked once and
+     laid under every `water` keep-out in every zone, with a **per-zone tint** from `BARROW_HEX`
+     tokens (ADR-0013) in the zone's look. The Road's tint is its base; FS-RSRDG's oasis takes it a
+     little bluer. The Meadows' pond (FS-X2F2H R86), which R26 shares the water look with, takes the
+     same ground at the Road's tint, so the one-look rule holds.
+OR3. **Laid along the rects.** The ground fills each `water` rect exactly (it never spills onto
+     land nor leaves a gap at a keep-out edge), its tiling continuous across the joins of a stream
+     run so a chain of rects reads as one stream. The crossings' plank bridges and fords' stepping
+     stones (R27, R30) draw over it.
+OR4. **Readability.** The water stays distinct from the green ground and the dirt roads at a
+     glance, and keeps the field's readability floor (players, monsters and their markers read
+     over it as over grass).
+
+### Acceptance Criteria
+
+- [ ] game-client: every `water` keep-out on the Road draws the baked textured water ground at the
+      Road's tint; no pale flat fill remains.
+- [ ] game-client: the water fills each rect exactly and tiles without a seam across a stream run's
+      joins; reeds and rim stones still line the banks; bridges and stepping stones draw over it.
+- [ ] game-client: the water ground is one baked sheet, tinted per zone from tokens; the Meadows'
+      pond draws on it too.
+- [ ] The water ground goes on a contact sheet for the owner after it lands (art never blocks the
+      chain).
+
+### Edge States
+
+- **Water ground not yet baked:** the stream draws the stand-in the art loader gives, never a gap
+  in the keep-out.
+- **A crossing gap:** open ground, no water drawn in it; the ford's stones and the bridge stand on
+  the banks as before.
+- **Reduced motion:** the texture is still; nothing in this change animates.
+
+### Out of Scope
+
+- Animated or flowing water, splashes, or wading.
+- Moving the stream or its crossings.
+- A second water look per zone (tints only).

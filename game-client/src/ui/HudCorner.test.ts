@@ -2160,7 +2160,7 @@ describe("HudCorner (FS-X2CMM R36: the Book icon)", () => {
     expect(press).toHaveBeenCalledOnce();
   });
 
-  it("should name itself \"Book (K)\" in a run and \"Book · runs only\" greyed, which answers its refusal alone", () => {
+  it("should name itself \"Book (K)\" where it stands and \"Book · shut in town\" greyed, which answers its refusal alone", () => {
     const live = setup([{ icon: "book", press: () => {} }]);
     bookZone(live).handlers.pointerover();
     expect(live.liveTexts().map((t) => t.words)).toContain("Book (K)");
@@ -2169,7 +2169,7 @@ describe("HudCorner (FS-X2CMM R36: the Book icon)", () => {
     const refused = vi.fn();
     const env = setup([{ icon: "book", greyed: true, press, refused }]);
     bookZone(env).handlers.pointerover();
-    expect(env.liveTexts().map((t) => t.words)).toContain("Book · runs only");
+    expect(env.liveTexts().map((t) => t.words)).toContain("Book · shut in town");
     bookZone(env).handlers.pointerdown();
     expect(press).not.toHaveBeenCalled();
     expect(refused).toHaveBeenCalledOnce();

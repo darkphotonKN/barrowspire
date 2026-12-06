@@ -5,6 +5,7 @@ import {
   FIXED_LIGHT_CAP,
   FloorLights,
   LevelLights,
+  NearestLights,
   TOMB_FIXED_LIGHT_CAP,
   budgetLights,
   interactablePool,
@@ -349,5 +350,48 @@ describe("LevelLights: a tomb level's fixed lights under its cap (FS-RSRDG §E R
     expect([left("brazier"), left("interactable"), left("gate")]).toEqual([0, 10, 2]);
     add("gate", 14, 200);
     expect([left("brazier"), left("interactable"), left("gate")]).toEqual([0, 0, 14]);
+  });
+});
+
+describe("NearestLights: a castle floor's fixed lights, nearest the player first (FS-94CK3 §Change: Owner review 2026-12-06 OR7, FS-8RBQY §C.6)", () => {
+  const port = () => {
+    const on = new Set<string>();
+    return { on, add: (s: string) => on.add(s), remove: (s: string) => on.delete(s) };
+  };
+
+  it("should put on the light-map only the cap's worth nearest the player, and move them with the player", () => {
+    const map = port();
+    const lights = new NearestLights<string>(map, 2);
+    lights.add("west", { x: 0, y: 0 });
+    lights.add("middle", { x: 500, y: 0 });
+    lights.add("east", { x: 1000, y: 0 });
+    expect(map.on.size, "none before the player is placed").toBe(0);
+    lights.light({ x: 100, y: 0 });
+    expect([...map.on].sort()).toEqual(["middle", "west"]);
+    lights.light({ x: 900, y: 0 });
+    expect([...map.on].sort()).toEqual(["east", "middle"]);
+    expect(lights.lit).toEqual(new Set(["east", "middle"]));
+  });
+
+  it("should take a light off the light-map at once when what holds it goes, and give its place to the next nearest", () => {
+    const map = port();
+    const lights = new NearestLights<string>(map, 2);
+    lights.add("a", { x: 0, y: 0 });
+    lights.add("b", { x: 100, y: 0 });
+    lights.add("c", { x: 900, y: 0 });
+    lights.light({ x: 0, y: 0 });
+    lights.remove("a");
+    expect(map.on.has("a")).toBe(false);
+    lights.light({ x: 0, y: 0 });
+    expect([...map.on].sort()).toEqual(["b", "c"]);
+  });
+
+  it("should hold the interior's fixed-light budget by default, never more on the light-map whatever stands", () => {
+    const map = port();
+    const lights = new NearestLights<string>(map);
+    for (let i = 0; i < FIXED_LIGHT_CAP + 10; i++) lights.add(`l${i}`, { x: i * 40, y: 0 });
+    lights.light({ x: 0, y: 0 });
+    expect(map.on.size).toBe(FIXED_LIGHT_CAP);
+    expect(map.on.has("l0") && !map.on.has(`l${FIXED_LIGHT_CAP}`)).toBe(true);
   });
 });

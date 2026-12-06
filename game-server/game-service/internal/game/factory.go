@@ -569,6 +569,9 @@ func CreateMonsterEntity(em *ecs.EntityManager, config MonsterConfig) *ecs.Entit
 	if config.Elite {
 		stats = stats.elite()
 	}
+	// the archetype's own damage multiplier last (FS-RSRDG §Change: Owner
+	// review 2026-12-06 OR2)
+	stats = stats.hardened(sheet.DamageMultiplier)
 
 	name := config.Name
 	if name == "" {

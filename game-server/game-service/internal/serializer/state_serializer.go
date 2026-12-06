@@ -616,7 +616,7 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			})
 		}
 
-		// -- Book effects (a run's witchlights; FS-X2CMM §F R34) --
+		// -- Book effects (a run's or a field's witchlights; FS-X2CMM §F R34) --
 		if effect, ok := bookEffectState(entity); ok {
 			backendState.BookEffects = append(backendState.BookEffects, effect)
 		}
@@ -1152,11 +1152,13 @@ func cutRunToInterest(state *types.ClientGameState, backendState *types.BackendG
 }
 
 // cutFieldToInterest leaves out of a field's state the monsters, containers,
-// NPCs (residents among them), lore objects and dormant props standing beyond
-// the interest radius of every centre. Players and gates are never cut.
-// FS-JMQ16 §G R27, R29, D14, D23; FS-THHST §E′ R23.
+// NPCs (residents among them), lore objects, dormant props and book effects
+// standing beyond the interest radius of every centre. Players and gates are
+// never cut. FS-JMQ16 §G R27, R29, D14, D23; FS-THHST §E′ R23; a field's book
+// effects as a run's are (ADR-0118).
 func cutFieldToInterest(state *types.ClientGameState, backendState *types.BackendGameState, centres []types.Position) {
 	state.Monsters = nearAny(backendState.Monsters, centres, monsterAt)
+	state.BookEffects = nearAny(backendState.BookEffects, centres, bookEffectAt)
 	state.Containers = nearAny(backendState.Containers, centres, containerAt)
 	state.NPCs = nearAny(backendState.NPCs, centres, npcAt)
 	state.SealPieces = nearAny(backendState.SealPieces, centres, sealPieceAt)

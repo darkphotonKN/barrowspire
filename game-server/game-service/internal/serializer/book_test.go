@@ -90,15 +90,22 @@ func TestFormatStateToClientState_TheLedgerSendsTakeAContract(t *testing.T) {
 	assert.Equal(t, false, contract["spent"])
 }
 
-// The book is absent in the hub and the fields. FS-X2CMM §F R32.
-func TestFormatStateToClientState_NoBookOutsideARun(t *testing.T) {
-	for _, world := range []types.WorldType{types.WorldTypeHub, types.WorldTypeField} {
+// The book is absent in the town alone: a run and a field send it. FS-X2CMM
+// §F R32; ADR-0118.
+func TestFormatStateToClientState_TheBookIsSentEverywhereButTheTown(t *testing.T) {
+	sent := map[types.WorldType]bool{types.WorldTypeHub: false, types.WorldTypeField: true, types.WorldTypeRun: true}
+	for world, wantBook := range sent {
 		t.Run(string(world), func(t *testing.T) {
 			em := ecs.NewEntityManager()
 			warrior := uuid.New()
 			seatBook(seatWithResource(em, warrior, "warrior", stamina(100, 100), components.AttackDash), warriorPages...)
 
-			assert.NotContains(t, ownFrame(t, em, world, warrior), "book")
+			frame := ownFrame(t, em, world, warrior)
+			if wantBook {
+				assert.Contains(t, frame, "book")
+			} else {
+				assert.NotContains(t, frame, "book")
+			}
 		})
 	}
 }
@@ -238,6 +245,21 @@ func TestFormatStateToClientState_BookEffectsAreCutByDistance(t *testing.T) {
 
 	_, nearFrame := wireFor(t, em, types.WorldTypeRun, near)
 	_, farFrame := wireFor(t, em, types.WorldTypeRun, far)
+	assert.Len(t, nearFrame["book_effects"], 1)
+	assert.NotContains(t, farFrame, "book_effects")
+}
+
+// In a field a book effect is cut by distance too, as a field's monster is.
+// ADR-0118.
+func TestFormatStateToClientState_AFieldsBookEffectsAreCutByDistance(t *testing.T) {
+	em := ecs.NewEntityManager()
+	near, far := uuid.New(), uuid.New()
+	addDelver(em, near, 100, 100, 100)
+	addDelver(em, far, 100+2*interestRadius, 100, 100)
+	addBookEffect(em, components.BookEffectWitchlight, 200, 100, 20)
+
+	_, nearFrame := wireFor(t, em, types.WorldTypeField, near)
+	_, farFrame := wireFor(t, em, types.WorldTypeField, far)
 	assert.Len(t, nearFrame["book_effects"], 1)
 	assert.NotContains(t, farFrame, "book_effects")
 }

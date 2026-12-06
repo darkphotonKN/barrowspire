@@ -13,7 +13,12 @@ import type { EffectLook, LookBrush, LookClock } from "@/render/world/bookLook";
 import { presence, wave } from "@/render/world/bookLook";
 import { palette } from "@/utils/canvasPalette";
 
-/** The witchlight's numbers. v1, to tune at the gallery. */
+/**
+ * The witchlight's numbers. Tuned brighter at the owner's review (2026-12-06, FS-X2CMM OR10): its pool as
+ * wide as built (230 px) and stronger (0.95, up from 0.75; a torch's is 0.8), its halo a touch fuller
+ * (0.24 and 0.38, up from 0.18 and 0.3), the colour, drift and falloff kept. What it reveals stays 3 cells
+ * (`WITCHLIGHT_LIT_CELLS`, the server's `witchlightRevealCells`).
+ */
 export const WITCHLIGHT = {
   /** Screen px the globe hangs over its point. */
   lift: 34,
@@ -29,7 +34,7 @@ export const WITCHLIGHT = {
   /** Its halo over the light-map, px. */
   halo: { outer: 18, inner: 9 },
   /** Its pool: wide and soft, steadier than a torch (it is no flame). */
-  pool: { radius: 230, intensity: 0.75, flicker: 0.06 },
+  pool: { radius: 230, intensity: 0.95, flicker: 0.06 },
 } as const;
 
 /** Where the globe hangs this frame, about its point on the floor, screen px. */
@@ -56,9 +61,9 @@ function paintGlobe(g: LookBrush, clock: LookClock): void {
 function paintHalo(g: LookBrush, clock: LookClock): void {
   const { dx, dy } = witchlightDrift(clock);
   const shown = presence(clock, WITCHLIGHT.inMs, WITCHLIGHT.outSeconds);
-  g.fillStyle(palette.bookEffect.witchlight, 0.18 * shown);
+  g.fillStyle(palette.bookEffect.witchlight, 0.24 * shown);
   g.fillCircle(dx, dy, WITCHLIGHT.halo.outer);
-  g.fillStyle(palette.bookEffect.witchlightCore, 0.3 * shown);
+  g.fillStyle(palette.bookEffect.witchlightCore, 0.38 * shown);
   g.fillCircle(dx, dy, WITCHLIGHT.halo.inner);
 }
 

@@ -11,14 +11,15 @@ import (
 
 /**
 * roll applies a queued roll on the tick: the delver rolls along (dirX, dirY).
-* Escape runs only; anywhere else, and whatever StartRoll refuses (out of play,
+* Every world but the town (a run and a field); in the town, and whatever
+* StartRoll refuses (out of play,
 * inside the roll cooldown, already rolling, a charge in flight, a bad
 * heading), it is refused silently, nothing spent and nothing sent back.
 * FS-7P736 §A R1–R2, R6.
 **/
 func (s *Session) roll(playerID uuid.UUID, dirX, dirY float64) {
-	if s.worldType != types.WorldTypeRun {
-		slog.Debug("Refusing a roll outside a run", "session_id", s.ID, "player_id", playerID, "world_type", s.worldType)
+	if s.worldType == types.WorldTypeHub {
+		slog.Debug("Refusing a roll in the town", "session_id", s.ID, "player_id", playerID)
 		return
 	}
 	delver, ok := s.delverBody(playerID)

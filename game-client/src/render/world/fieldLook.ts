@@ -88,7 +88,7 @@ interface FieldLookBase {
    */
   goldenDressing?: GoldenDressingLook;
   /**
-   * How far the player's torch reaches here, in world px (FS-RSRDG §E R34: a tomb's 180); absent,
+   * How far the player's torch reaches here, in world px (FS-RSRDG §E R34, §Change: Owner review 2026-12-06 OR9: a tomb's 210); absent,
    * {@link PLAYER_TORCH}'s 260. A look value, never a rule: what anyone can see or hit is unchanged.
    */
   torch?: number;
@@ -137,9 +137,13 @@ export const MEADOWS_LOOK = {
     trees: ["tree_oak", "tree_oak", "tree_pine"],
     undergrowth: ["bush"],
     rocks: ["rock"],
-    // the pond (FS-X2F2H §Change: A sprawling Meadows R86): still, dark green-grey water under
-    // the daylight; ferns stand in for reeds and rocks for rim stones until those are baked
+    // the pond (FS-X2F2H §Change: A sprawling Meadows R86): the baked clear water, rippled, turned
+    // a little toward teal so the warm daylight leaves it cool, never the pale flat fill it was
+    // (FS-W7RM2 § Change: Owner review 2026-12-06); ferns stand in for reeds and rocks for rim
+    // stones until those are baked
     water: {
+      sheet: "ground_water",
+      tint: atValue(mix(BARROW_HEX.necrotic, BARROW_HEX.slateLight, 0.6), 1),
       surface: atValue(mix(mix(BARROW_HEX.slate, BARROW_HEX.arcaneDeep, 0.45), BARROW_HEX.necrotic, 0.3), 0.85),
       reeds: ["fern", "fern", "decal_grass_tuft"],
       rim: ["rock"],
@@ -349,8 +353,11 @@ export const SANDS_LOOK = {
     clutter: ["desert_outcrop"],
     undergrowth: [],
     rocks: ["desert_outcrop"],
-    // the oasis pool: clear water under the sun, reeds at its edge; the golden strews more round it
+    // the oasis pool: the baked clear water under the sun, a little bluer than the Road's stream
+    // (FS-RSRDG § Change: Owner review 2026-12-06), reeds at its edge; the golden strews more round it
     water: {
+      sheet: "ground_water",
+      tint: atValue(mix(BARROW_HEX.necrotic, BARROW_HEX.umbraLight, 0.35), 1),
       surface: atValue(mix(mix(BARROW_HEX.slate, BARROW_HEX.necrotic, 0.55), BARROW_HEX.arcaneDeep, 0.2), 0.8),
       reeds: ["desert_reeds"],
       rim: [],
@@ -438,16 +445,20 @@ export const CASTLE_FLOOR_LOOKS: Readonly<Record<CastleFloor, FieldLook>> = {
   varnhold_keep: castleFloorLook("varnhold_keep"),
 };
 
+/** A tomb level's floor (FS-RSRDG §Change: Owner review 2026-12-06 OR11): large limestone flags under drifted sand, laid as baked. */
+const TOMB_FLOOR = "ground_tomb_floor";
+
 /**
- * A tomb level (FS-RSRDG §E R33, R34, R38): the interior world's look sunk very dark, at
- * {@link TOMB_AMBIENT}, the player's torch smaller; the tower's flags tinted to warm sandstone; its
- * walls cut from the tomb's sandstone sheets, its keep-outs and golden dressing from the tomb kit; a
- * sack drawn as a burial urn. No roofs, no mist, black past its map.
+ * A tomb level (FS-RSRDG §E R33, R34, R38; §Change: Owner review 2026-12-06 OR9-OR11): the interior
+ * world's look sunk dark, at {@link TOMB_AMBIENT}, the player's torch smaller; its own limestone
+ * floor, untinted; its walls cut from the tomb's plastered and painted sheets, its keep-outs and
+ * golden dressing from the tomb kit; a sack drawn as a burial urn. No roofs, no mist, black past
+ * its map.
  */
 const tombLook = (field: TombField) =>
   ({
     ...INTERIOR_WORLD_LOOK,
-    ground: { ...TOWER_GROUND, tint: atValue(mix(BARROW_HEX.vellum, BARROW_HEX.amber, 0.35), 0.92) },
+    ground: { ...TOWER_GROUND, hall: TOMB_FLOOR, floor: TOMB_FLOOR },
     ambient: TOMB_AMBIENT,
     torch: TOMB_TORCH_RADIUS,
     walls: TOMB_WALLS,
@@ -486,4 +497,19 @@ export const FIELD_LOOKS: Partial<Record<FieldId, FieldLook>> = {
 export function fieldLook(field: string | undefined): FieldLook {
   const known = field !== undefined && Object.prototype.hasOwnProperty.call(FIELD_LOOKS, field);
   return (known && FIELD_LOOKS[field as FieldId]) || MEADOWS_LOOK;
+}
+
+/**
+ * How a field's door gates are marked: "landmark" where the landmark they open into draws the door, so
+ * no stand-in door stands on them: a castle's door is its gatehouse's dark arch (FS-94CK3 §E R23,
+ * R24), a Sands tomb's its mastaba's sunken doorway, entered through the hole and never past a door
+ * floating before it (FS-RSRDG § Change: Owner review 2026-12-06, OR7). Until the landmark is baked a
+ * mastaba's gate is only "ring"ed on the ground, still no door piece (OR7), and a castle's keeps the
+ * "stand-in" door, as every other field's door does.
+ */
+export function doorsInLandmarks(look: FieldLook, has: (sheet: string) => boolean): "landmark" | "ring" | "stand-in" {
+  if (look.castle) return has(look.castle.gatehouse) ? "landmark" : "stand-in";
+  const mastaba = look.dressing?.props?.mastaba;
+  if (mastaba) return has(mastaba.sheet) ? "landmark" : "ring";
+  return "stand-in";
 }

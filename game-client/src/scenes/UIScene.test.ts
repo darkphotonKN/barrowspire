@@ -2241,11 +2241,19 @@ describe("the UI scene's class book (FS-X2CMM R36–R39)", () => {
     expect(bridge.ui.book).toBe(false);
   });
 
-  it.each(["hub", "field"] as const)("should build no book in the %s, and K does nothing there", (world) => {
-    const { keyboard, bridge } = created(world);
+  it("should build no book in the town, and K does nothing there", () => {
+    const { keyboard, bridge } = created("hub");
     keyboard.emit("keydown-K");
     expect(bookMounts).toEqual([]);
     expect(bridge.ui.book).toBeFalsy();
+  });
+
+  // ADR-0118 (owner review 2026-12-06): the book stands in every world but the town
+  it("should open the book on K in a field, reported in the UI's state", () => {
+    const { keyboard, bridge } = created("field");
+    keyboard.emit("keydown-K");
+    expect(bookMounts[0].open).toBe(true);
+    expect(bridge.ui.book).toBe(true);
   });
 
   it("should take no K while the player types in chat", () => {

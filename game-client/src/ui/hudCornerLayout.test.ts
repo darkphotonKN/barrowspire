@@ -77,7 +77,7 @@ describe("corner labels (FS-3EBCA R5)", () => {
       book: "Book (K)",
     });
     expect(CORNER_LABEL_GREYED_MAIL).toBe("Mailbox · town only");
-    expect(CORNER_LABEL_GREYED_BOOK).toBe("Book · runs only");
+    expect(CORNER_LABEL_GREYED_BOOK).toBe("Book · shut in town");
   });
 
   it("should centre a label 6 px over its icon, kept 8 px inside the right edge", () => {

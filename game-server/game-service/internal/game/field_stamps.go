@@ -610,11 +610,15 @@ func MastabaArrival(door FieldPoint) FieldPoint {
 * `mastaba` keep-out behind it, its sunken doorway in the mastaba's south face
 * with the door point just clear of it, and before it, west of the door's
 * range and its arrival point (MastabaArrival), a stele, the lore object key.
-* The door gate is the tomb slice's: it stands on the origin.
+* The door gate is the tomb slice's: it stands on the origin. The keep-out is
+* the baked mastaba's own footprint (3.5 by 2.6 tiles with its plinth,
+* models/desert.js MASTABA; the client stands it on the keep-out's middle), so
+* its dark doorway opens right behind the door point and what blocks is what is
+* drawn (FS-RSRDG § Change: Owner review 2026-12-06).
 **/
 func StampMastaba(key string) FieldStamp {
 	body := FieldStamp{Piece: FieldLayout{
-		Obstacles: []FieldObstacle{{X: -200, Y: -300, W: 400, H: 280, Dressing: components.WallDressingMastaba}},
+		Obstacles: []FieldObstacle{{X: -70, Y: -124, W: 140, H: 104, Dressing: components.WallDressingMastaba}},
 	}}
 	return FieldStamp{Name: "mastaba", Piece: LayStamps([]PlacedStamp{
 		{Stamp: body},
@@ -866,8 +870,8 @@ func EntranceHallArrival(at FieldPoint) FieldPoint {
 
 /**
 * StampEntranceHall is a tomb's way in and out (R11, R12, R17): a 400 × 320
-* hall, a brazier, urns, and the glyph panel on its north wall with the lore
-* object lore read before it. Its door gate and arrival point are the level's
+* hall, a brazier, and the glyph panel on its north wall with the lore object
+* lore read before it; no urns (§Change: Owner review 2026-12-06 OR3). Its door gate and arrival point are the level's
 * (EntranceHallDoor, EntranceHallArrival); the hall keeps them clear.
 **/
 func StampEntranceHall(lore string, openings ...TombOpening) (FieldStamp, error) {
@@ -876,8 +880,6 @@ func StampEntranceHall(lore string, openings ...TombOpening) (FieldStamp, error)
 		LoreObjects: []FieldLoreObject{{Key: lore, At: entranceHallMural}},
 		Dressing: []FieldDressing{
 			{At: entranceHallMural.offset(0, -50), Look: FieldDressingGlyphPanel},
-			{At: FieldPoint{X: 170, Y: 130}, Look: FieldDressingUrn},
-			{At: FieldPoint{X: -170, Y: -130}, Look: FieldDressingUrn},
 		},
 	})
 }
@@ -971,14 +973,11 @@ func StampBurialChamber(c BurialChamber) (FieldStamp, error) {
 }
 
 // StampSideChamber is a 260 × 220 side chamber (R11, R15): one container
-// point, rolled as every field container is, and two urns.
+// point, rolled as every field container is and drawn as a burial urn (R38),
+// and no dressing urns beside it (§Change: Owner review 2026-12-06 OR3).
 func StampSideChamber(openings ...TombOpening) (FieldStamp, error) {
 	return tombRoom("side chamber", 260, 220, openings, FieldLayout{
 		Chests: []FieldPoint{{X: 70, Y: -50}},
-		Dressing: []FieldDressing{
-			{At: FieldPoint{X: -90, Y: 60}, Look: FieldDressingUrn},
-			{At: FieldPoint{X: 90, Y: 60}, Look: FieldDressingUrn},
-		},
 	})
 }
 
@@ -1057,7 +1056,9 @@ type KingsChamber struct {
 * StampKingsChamber is a king's chamber (R11, R14, R16, R17): a 720 × 560
 * floor, the king on its boss point before a dressing sarcophagus with no
 * monster in it, between two braziers, its chamber centred on the stamp's
-* origin at TombKingChamberRadius, and its court of sarcophagi inside it.
+* origin at TombKingChamberRadius, and its court of sarcophagi inside it. One
+* gold heap, so a king's level with three burial chambers stays within
+* TombLevelGoldCap (§Change: Owner review 2026-12-06 OR3).
 * A court outside 4–6 is ErrStampOutOfRange.
 **/
 func StampKingsChamber(c KingsChamber) (FieldStamp, error) {
@@ -1081,9 +1082,6 @@ func StampKingsChamber(c KingsChamber) (FieldStamp, error) {
 		Dormant: court,
 		Dressing: []FieldDressing{
 			{At: FieldPoint{X: -200, Y: -240}, Look: FieldDressingGold},
-			{At: FieldPoint{X: 200, Y: -240}, Look: FieldDressingGold},
-			{At: FieldPoint{X: -300, Y: 240}, Look: FieldDressingGold},
-			{At: FieldPoint{X: 300, Y: 240}, Look: FieldDressingGold},
 			{At: FieldPoint{X: -150, Y: -280}, Look: FieldDressingGlyphPanel},
 			{At: FieldPoint{X: 150, Y: -280}, Look: FieldDressingGlyphPanel},
 		},

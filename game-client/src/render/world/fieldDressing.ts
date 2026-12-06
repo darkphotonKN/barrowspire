@@ -19,7 +19,7 @@ import {
   type Point,
   type Rect,
 } from "@/render/iso/projection";
-import { tileHash } from "./ground";
+import { tileHash, type GroundPiece } from "./ground";
 
 /**
  * The baked sheets a field dresses its keep-outs with, chosen between by hash. A larger keep-out
@@ -31,8 +31,12 @@ export type FieldDressingLook = {
   undergrowth: readonly string[];
   /** A small keep-out's stones. */
   rocks: readonly string[];
-  /** Still water (a `water` keep-out): its surface colour, the reeds at its edge, its rim stones. */
-  water?: { surface: number; reeds: readonly string[]; rim: readonly string[] };
+  /**
+   * Still water (a `water` keep-out): the baked water laid over it and the multiply that colours it
+   * for this field (FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06), the flat surface colour
+   * drawn in its place until that sheet is baked, the reeds at its edge, its rim stones.
+   */
+  water?: { sheet?: string; tint?: number; surface: number; reeds: readonly string[]; rim: readonly string[] };
   /** A hedgerow (a `hedge` keep-out): the dense, low bush and bramble along its run. */
   hedge?: { growth: readonly string[] };
   /**
@@ -450,6 +454,41 @@ export function planStillWater(keepOuts: readonly KeepOut[]): WaterSurface[] {
     const rect = { x: k.x + w, y: k.y + n, width: k.width - w - e, height: k.height - n - s };
     return [waterSurface(rect, joined)];
   });
+}
+
+/** A water tile's opacity on one bank, so the ground shows through where the water meets it. */
+const WATER_TILE_BANK = 0.7;
+/** And at a corner between two banks, softer still, so the water's corner reads rounded. */
+const WATER_TILE_CORNER = 0.4;
+/** How far a tile's hash pushes its bank opacity either way: a ragged bank, not a ruled one. */
+const WATER_TILE_RAG = 0.08;
+
+/**
+ * The baked water laid over each surface (FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06), as
+ * the Fen lays its bog water (FS-T1V3G §C R20): a tile per world tile at most a tile apart, covering
+ * the surface edge to edge, its variant by hash; whole in the open water, softened along each bank,
+ * softest at a corner between two banks. A side that runs on into the next rect of a stream (or the
+ * strip under a crossing) is no bank: its tiles stay whole, so the water carries on across the join.
+ */
+export function planWaterTiles(surfaces: readonly WaterSurface[], sheet: string, seed: number): GroundPiece[] {
+  const pieces: GroundPiece[] = [];
+  for (const surface of surfaces) {
+    const cols = Math.max(1, Math.ceil(surface.width / T));
+    const rows = Math.max(1, Math.ceil(surface.height / T));
+    const banked = (side: Side) => surface.banks.includes(side);
+    for (let i = 0; i < cols; i++)
+      for (let j = 0; j < rows; j++) {
+        const at = { x: surface.x + ((i + 0.5) * surface.width) / cols, y: surface.y + ((j + 0.5) * surface.height) / rows };
+        const h = tileHash(Math.round(at.x), Math.round(at.y), seed + 9);
+        const piece: GroundPiece = { sheet, animation: "variants", index: h >>> 4, at };
+        const across = Number((i === 0 && banked("west")) || (i === cols - 1 && banked("east")));
+        const along = Number((j === 0 && banked("north")) || (j === rows - 1 && banked("south")));
+        const banks = across + along;
+        if (banks > 0) piece.alpha = (banks === 1 ? WATER_TILE_BANK : WATER_TILE_CORNER) + ((h & 0xff) / 0xff - 0.5) * 2 * WATER_TILE_RAG;
+        pieces.push(piece);
+      }
+  }
+  return pieces;
 }
 
 /**

@@ -1,5 +1,6 @@
-// The tombs' kit (FS-RSRDG §F R40): sandstone-block wall pieces cut as the tower's masonry pieces
-// are (tower.js `partitionWall`, `partitionPost`, in a sandstone stone), a glyph-panel wall piece,
+// The tombs' kit (FS-RSRDG §F R40): wall pieces cut as the tower's masonry pieces are (tower.js
+// `partitionWall`, `partitionPost`) but faced as the Sands' people built (§Change: Owner review
+// 2026-12-06 OR10): a dressed limestone dado, lime plaster, and painted bands; a glyph-panel wall piece,
 // the sarcophagus with its opening clip, the canopic jars, the burial urn, the gold heap, a carved
 // glyph slab, and the rubble (the tower's `rubble` under a sand tint). Braziers reuse props.js
 // `brazier` as baked; the stele is the desert kit's (models/desert.js).
@@ -11,10 +12,10 @@
 
 import * as THREE from "three";
 import { fbm, rng, smoothstep, vnoise } from "../noise.js";
-import { mix, shade } from "../palette.js";
+import { cssRgb, mix, shade } from "../palette.js";
 import { canvasTexture, materials, mkCanvas, pixelTexture, plain, textured } from "../materials.js";
 import { part, scaled } from "./util.js";
-import { MASONRY_TONES, masonry, partitionPost, partitionWall, roughBox, rubble, stoneMat } from "./tower.js";
+import { MASONRY_TONES, PX, partitionPost, partitionWall, roughBox, rubble, stoneMat } from "./tower.js";
 import { SANDSTONE, carveGlyphs, retinted } from "./desert.js";
 
 // ── Palette (BARROW blends only) ─────────────────────────────────────────────────
@@ -30,30 +31,39 @@ const HOLLOW = mix("pitch", "barrowDeep", 0.35);
 /** The tower's masonry stone (tower.js), which the sandstone re-tint of its rubble shifts from. */
 const TOWER_STONE = mix(MASONRY_TONES.mid, MASONRY_TONES.hi, 0.4);
 
+/** Dressed limestone (the dado, the copings, the ends) and its shadowed tone, and its fine joint. */
+const LIMESTONE = mix(mix("vellumDark", "vellum", 0.3), "slateLight", 0.06);
+const LIMESTONE_LO = mix(mix("vellumFaint", "barrowBrown", 0.2), "slate", 0.1);
+const LIME_JOINT = mix(mix("barrowBrown", "barrowDeep", 0.4), "vellumFaint", 0.25);
+/** Lime plaster, a pale aged buff, and the coarse render a flake of it shows underneath. */
+const PLASTER = mix(mix("vellum", "vellumDark", 0.4), "brass", 0.06);
+const RENDER = mix(mix("vellumFaint", "vellumDark", 0.5), "barrowBrown", 0.22);
+/** The dust that settles at a wall's foot, and the soot of old lamps under its coping. */
+const DUST = mix(mix("barrowBrown", "vellumDark", 0.3), "barrowDeep", 0.2);
+const SOOT = mix("charcoal", "barrowDeep", 0.5);
+
 // ── Materials ────────────────────────────────────────────────────────────────────
 
 let TOMB = null;
 
 /**
  * The tomb's stone set, keyed as tower.js `towerMaterials` is for the keys a partition piece reads
- * (`block`, `blockLight`, `pier`, `cap`, `core`, `rust`), each in sandstone, so the tower's cutting
- * draws a tomb's walls with no second cutter.
+ * (`block`, `blockLight`, `pier`, `cap`, `core`, `rust`), so the tower's cutting draws a tomb's walls
+ * with no second cutter: dressed limestone for the ends, base course, copings and a pillar's base
+ * and capital, a plastered pier (§Change: Owner review 2026-12-06 OR10). The furniture's carved
+ * and painted sandstone besides.
  */
 export function tombMaterials() {
   if (TOMB) return TOMB;
   const T = SANDSTONE;
-  const cap = (s) =>
-    pixelTexture(128, 128, (x, y) => {
-      const n = fbm(x / 14, y / 14, s, 4);
-      const joint = Math.abs(((x + 64 * Math.floor(y / 64)) % 64) - 32) > 30 || y % 64 < 2;
-      return shade(mix(T.mid, T.hi, n * 0.6), (0.72 + 0.4 * n) * (joint ? 0.6 : 1) * (0.92 + 0.1 * vnoise(x / 2, y / 2, s + 1)));
-    });
-  const tones = { tones: SANDSTONE };
   TOMB = {
-    pier: stoneMat(masonry(64, 512, { key: 6520, course: [34, 46], block: [64, 64], lift: 1.1, grime: 0.3, flaws: 0, ...tones }), { bump: 1.2 }),
-    blockLight: stoneMat(masonry(128, 128, { key: 6550, course: [40, 60], block: [50, 90], lift: 1.12, grime: 0, damp: 0.2, flaws: 2, ...tones }), { bump: 1.4 }),
-    block: stoneMat(masonry(128, 128, { key: 6500, course: [40, 60], block: [50, 90], grime: 0, damp: 0.2, flaws: 2, ...tones }), { bump: 1.4 }),
-    cap: textured(cap(6501), { rough: 0.95, bump: 0.8 }),
+    // a plastered pier, a faded red and blue-green line down each edge (OR10)
+    pier: textured(pixelTexture(64, 512, (x, y) => plasteredPier(x, y, 64)), { rough: 0.9, bump: 0.4 }),
+    // dressed limestone, tooled smooth, no coursing: the ends, the base course, a pillar's base and capital (OR10)
+    blockLight: textured(pixelTexture(128, 128, (x, y) => dressedLimestone(x, y, 6550, 1.08)), { rough: 0.9, bump: 0.5 }),
+    block: textured(pixelTexture(128, 128, (x, y) => dressedLimestone(x, y, 6500, 1)), { rough: 0.92, bump: 0.6 }),
+    // the coping: limestone slabs a tile long, one fine joint each
+    cap: textured(pixelTexture(128, 128, (x, y) => shade(dressedLimestone(x, y, 6501, 1.04), Math.abs(x - 64) < 1.5 ? 0.62 : 1)), { rough: 0.92, bump: 0.6 }),
     core: textured(pixelTexture(128, 128, (x, y) => shade(mix(T.lo, T.mortar, vnoise(x / 9, y / 9, 6503) > 0.6 ? 0.2 : 0.7), 0.55 + 0.7 * fbm(x / 7, y / 7, 6502, 4))), { rough: 1, bump: 1.4 }),
     rust: textured(pixelTexture(64, 64, (x, y) => shade(mix("slate", "charcoal", 0.3), 0.8 + 0.4 * fbm(x / 6, y / 6, 6521))), { metal: 0.55, rough: 0.7 }),
     // carved and painted stone for the furniture of the dead
@@ -69,61 +79,211 @@ export function tombMaterials() {
   return TOMB;
 }
 
-// ── Glyph-carved faces ──────────────────────────────────────────────────────────
+// ── Plaster, paint and dressed limestone (FS-RSRDG §Change: Owner review 2026-12-06 OR10) ───────
+//
+// A tomb's wall is finished as the Sands' people finished theirs: a dado of dressed limestone at
+// the foot, one tall course with at most one joint a tile; a painted block border over it; lime
+// plaster above, aged, mottled and flaking here and there to the render beneath; and under a back
+// piece's coping a painted frieze, a block border and a row of reed-bundle (khekher) finials, then
+// a dark band. Every band runs in one tile, so neighbouring pieces carry on; the seed moves only the
+// wear (flakes, cracks), kept off a piece's ends so neighbours always meet.
+
+/** The bands up a tomb wall's face, in tile edges from the ground. */
+export const TOMB_BANDS = {
+  dado: 0.62,
+  border: [0.62, 0.71],
+  frieze: [2.96, 3.05],
+  kheker: [3.05, 3.44],
+  top: 3.44,
+  /** Faint painted register lines, the ghosts of scenes long faded off the plaster. */
+  registers: [1.62, 2.3],
+};
+/** One painted block or finial of the bands, in px: eight to a tile, so a tile repeats them whole. */
+const MOTIF = PX / 8;
+/** The block border's colours, and the finials', in turn along the wall. */
+const BORDER_PAINT = [PAINT_TEAL, PAINT_RED, PAINT_OCHRE, PAINT_RED];
+const KHEKER_PAINT = [PAINT_TEAL, PAINT_OCHRE, PAINT_RED, PAINT_OCHRE];
+
+/** Dressed limestone at a texel: smooth, a faint diagonal tooling, a soft mottle; `lift` its brightness. */
+function dressedLimestone(x, y, key, lift) {
+  const m = fbm((x * 6) / 128, (y * 6) / 128, key, 4, 6);
+  const tool = 0.97 + 0.03 * Math.sin((x + y) * 0.9 + 3 * vnoise(x / 9, y / 9, key + 1));
+  return shade(mix(LIMESTONE_LO, LIMESTONE, 0.45 + 0.4 * m), lift * tool * (0.9 + 0.12 * m) * (0.97 + 0.05 * vnoise(x / 1.6, y / 1.6, key + 2)));
+}
+
+/** A plastered pier's texel: plaster, a red and a blue-green line painted down each edge. */
+function plasteredPier(x, y, W) {
+  const m = fbm(x / 20, y / 20, 6560, 4);
+  let c = shade(PLASTER, 0.86 + 0.12 * m);
+  const d = Math.min(x, W - 1 - x);
+  if (d >= 4 && d < 7) c = mix(c, PAINT_RED, 0.6 + 0.2 * m);
+  else if (d >= 9 && d < 11) c = mix(c, PAINT_TEAL, 0.55 + 0.2 * m);
+  return c;
+}
+
+/** The block border at (x, depth into the band 0..1): coloured blocks between pale lines, dark-edged. */
+function borderPaint(x, f, bandPx) {
+  const at = (((x + MOTIF / 4) % PX) + PX) % PX;
+  const i = Math.floor(at / MOTIF) % BORDER_PAINT.length;
+  const edge = Math.min(f, 1 - f) * bandPx;
+  if (edge < 1.3) return PAINT_BLACK;
+  if (at % MOTIF < 2) return null; // the pale line between two blocks: the plaster shows
+  return BORDER_PAINT[i];
+}
 
 /**
- * Paints a glyph panel onto a masonry face's texture (tower.js `masonry`'s `{ map, bump }`, its
- * canvases at PX a tile edge, the ground at the bottom): a recessed field with a raised border,
- * between `from` and `to` tile edges up the face, and rows of glyphs carved in low relief inside.
+ * The khekher frieze at (x, height up the band 0..1): a row of reed bundles, each a shaft tied
+ * twice and crowned with a knob and a point, outlined dark, in turn blue-green, ochre and red.
  */
-function paintGlyphPanel(tex, { from, to, seed }) {
+function khekherPaint(x, f) {
+  const at = (((x + MOTIF / 2) % PX) + PX) % PX;
+  const k = Math.floor(at / MOTIF) % KHEKER_PAINT.length;
+  const mx = (at % MOTIF) - MOTIF / 2;
+  const ax = Math.abs(mx);
+  const tie = (f > 0.16 && f < 0.23) || (f > 0.48 && f < 0.55);
+  const shaft = f < 0.64 ? ax - (tie ? 3.8 : 2.8) : Infinity;
+  const knob = (Math.hypot(mx / 4.4, (f - 0.74) / 0.13) - 1) * 4.4;
+  const tip = f > 0.8 && f < 0.97 ? ax - 1.8 * (1 - (f - 0.8) / 0.17) : Infinity;
+  const d = Math.min(shaft, knob, tip);
+  if (d >= 0) return null;
+  if (d > -1.1) return PAINT_BLACK;
+  return tie ? PAINT_BLACK : KHEKER_PAINT[k];
+}
+
+/**
+ * Paints a tomb wall's face over its texture (tower.js `masonry`'s `{ map, bump }`, the ground at
+ * the bottom): the dado, the bands and the plaster, aged by `seed`. The texture is stretched over
+ * its face, so a band is placed by world height: `base` is how high the face's foot stands and
+ * `span` how tall the face is (see {@link wallFace}, {@link postFace}). `back` whether the frieze
+ * is painted (a back piece, or a back post), `wear` whether flakes and cracks are.
+ */
+function paintTombFace(tex, { H, back, seed, base, span, wear = true }) {
   const col = tex.map.image;
   const bmp = tex.bump.image;
   const W = col.width;
   const Hp = col.height;
-  const px = W; // one tile edge
-  const y0 = Math.round(Hp - to * px);
-  const y1 = Math.round(Hp - from * px);
-  const x0 = Math.round(W * 0.1);
+  const ci = col.getContext("2d").createImageData(W, Hp);
+  const bi = bmp.getContext("2d").createImageData(W, Hp);
+  const B = TOMB_BANDS;
+  const bandPx = (b) => (b[1] - b[0]) * PX;
+  // the dado's one joint a tile, where the face is a whole tile wide
+  const jointX = W >= PX ? Math.round(PX * 0.37) : -99;
+  for (let y = 0; y < Hp; y++) {
+    const yb = Hp - 1 - y;
+    // the texel row's world height (OR10: every piece carries its bands at the same heights)
+    const t = base + ((yb + 0.5) / Hp) * span;
+    for (let x = 0; x < W; x++) {
+      const inner = wear ? smoothstep(4, 16, Math.min(x, W - 1 - x)) : 0;
+      // the plaster, mottled in a tile's period so neighbours meet
+      const mottle = fbm((x * 4) / PX, (yb * 4) / PX, 6620, 4, 4);
+      let c = shade(PLASTER, 0.84 + 0.16 * mottle + 0.04 * (vnoise(x / 1.5, yb / 1.5, 6621) - 0.5));
+      let h = 150 + 20 * mottle;
+      const fade = 0.55 + 0.3 * fbm((x * 4) / PX, (yb * 4) / PX, 6622, 3, 4);
+      let paint = null;
+      if (t < B.dado) {
+        // the dado: one tall course of dressed limestone, its joints fine
+        const dx = Math.abs(x - jointX);
+        const dy = Math.min((B.dado - t) * PX, t * PX);
+        const e = Math.min(dx, dy) + (vnoise(x / 3, yb / 3, 6623) - 0.5) * 1.4;
+        const pillow = smoothstep(0, 7, e);
+        c = shade(dressedLimestone(x, yb, 6624, 0.94), 0.86 + 0.14 * pillow);
+        c = mix(c, LIME_JOINT, 1 - smoothstep(0.6, 1.8, e));
+        h = 110 + 90 * pillow;
+      } else if (t < B.border[1]) paint = borderPaint(x, (t - B.border[0]) / (B.border[1] - B.border[0]), bandPx(B.border));
+      else if (back && t >= B.frieze[0] && t < B.frieze[1]) paint = borderPaint(x + MOTIF / 2, (t - B.frieze[0]) / (B.frieze[1] - B.frieze[0]), bandPx(B.frieze));
+      else if (back && t >= B.kheker[0] && t < B.kheker[1]) paint = khekherPaint(x, (t - B.kheker[0]) / (B.kheker[1] - B.kheker[0]));
+      else if (back && t >= B.top) paint = (t - B.top) * PX < 2.5 ? PAINT_RED : mix(PAINT_OCHRE, PAINT_BLACK, 0.55);
+      else if (back && B.registers.some((r) => Math.abs(t - r) * PX < 1)) c = mix(c, PAINT_RED, 0.22 * fade);
+      if (paint) c = mix(c, paint, fade + 0.12);
+      if (t >= B.dado && inner > 0) {
+        // a flake of plaster fallen away to the coarse render, a pale lip round it
+        const f = fbm(x / 14, yb / 14, seed * 31 + 7, 4);
+        const flake = smoothstep(0.72, 0.74, f) * inner;
+        const lip = smoothstep(0.69, 0.72, f) * (1 - flake) * inner;
+        c = mix(c, shade(c, 1.08), lip * 0.6);
+        c = mix(c, shade(RENDER, 0.9 + 0.2 * fbm(x / 4, yb / 4, seed + 11, 3)), flake);
+        h = h * (1 - flake) + 85 * flake + 30 * lip;
+        // a hairline crack, here and there
+        const line = Math.abs(fbm(x / 16, yb / 16, seed * 7 + 3, 3) - 0.5);
+        const crack = (1 - smoothstep(0.004, 0.012, line)) * smoothstep(0.55, 0.65, fbm(x / 40, yb / 40, seed + 13, 2)) * inner;
+        c = mix(c, SOOT, crack * 0.4);
+        h -= 60 * crack;
+      }
+      // dust at the foot, old lamp soot under the coping
+      c = mix(c, DUST, 0.32 * (1 - smoothstep(0, 1.1, t)));
+      if (back) c = mix(c, SOOT, 0.22 * smoothstep(H - 0.6, H, t));
+      const n = (y * W + x) * 4;
+      ci.data.set([Math.min(255, c[0]), Math.min(255, c[1]), Math.min(255, c[2]), 255], n);
+      const g = Math.max(0, Math.min(255, h));
+      bi.data.set([g, g, g, 255], n);
+    }
+  }
+  col.getContext("2d").putImageData(ci, 0, 0);
+  bmp.getContext("2d").putImageData(bi, 0, 0);
+  tex.map.needsUpdate = true;
+  tex.bump.needsUpdate = true;
+}
+
+/**
+ * Paints a glyph panel on a plastered face (after {@link paintTombFace}), between world heights
+ * `from` and `to` on a face standing `base` to `base + span`: a whitewashed field in a painted
+ * ochre frame, its glyphs in columns between fine blue-green rules, cut in sunk relief and picked
+ * out in faded paint.
+ */
+function paintGlyphPanel(tex, { from, to, seed, base, span: tall }) {
+  const col = tex.map.image;
+  const bmp = tex.bump.image;
+  const W = col.width;
+  const Hp = col.height;
+  const row = (t) => Math.round(Hp * (1 - (t - base) / tall));
+  const y0 = row(to);
+  const y1 = row(from);
+  const x0 = Math.round(W * 0.12);
   const x1 = W - x0;
   const c = col.getContext("2d");
   const b = bmp.getContext("2d");
-  // the recessed field: one dressed slab over the courses, smooth, a shade darker, lower in the bump
+  // the field: fresh whitewash over the plaster, smooth
   const field = c.getImageData(x0, y0, x1 - x0, y1 - y0);
   for (let y = 0; y < y1 - y0; y++)
     for (let x = 0; x < x1 - x0; x++) {
       const m = fbm(x / 16, y / 16, seed, 4);
-      const p = shade(mix(SANDSTONE.lo, SANDSTONE.mid, 0.55 + 0.35 * m), 0.82 + 0.16 * m + 0.05 * vnoise(x / 2, y / 2, seed + 1));
-      field.data.set([p[0], p[1], p[2], 255], (y * (x1 - x0) + x) * 4);
+      const p = shade(mix(PLASTER, ALABASTER, 0.3), 0.86 + 0.12 * m + 0.03 * vnoise(x / 2, y / 2, seed + 1));
+      field.data.set([Math.min(255, p[0]), Math.min(255, p[1]), Math.min(255, p[2]), 255], (y * (x1 - x0) + x) * 4);
     }
   c.putImageData(field, x0, y0);
-  b.fillStyle = "rgb(110,110,110)";
+  b.fillStyle = "rgb(150,150,150)";
   b.fillRect(x0, y0, x1 - x0, y1 - y0);
-  // the border: a raised fillet round it, pale on top, dark under
-  for (const [ctx, style, d] of [
-    [c, "rgba(255,240,210,0.3)", -1],
-    [c, "rgba(30,20,10,0.45)", 1],
-    [b, "rgb(220,220,220)", 0],
+  // the frame: a broad ochre band, a red line inside it, a dark line outside
+  for (const [style, inset, width] of [
+    [cssRgb(PAINT_BLACK, 0.7), -1, 1],
+    [cssRgb(PAINT_OCHRE, 0.75), 1.5, 3],
+    [cssRgb(PAINT_RED, 0.7), 4, 1],
   ]) {
-    ctx.strokeStyle = style;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x0 + d, y0 + d, x1 - x0, y1 - y0);
+    c.strokeStyle = style;
+    c.lineWidth = width;
+    c.strokeRect(x0 + inset, y0 + inset, x1 - x0 - 2 * inset, y1 - y0 - 2 * inset);
   }
-  // register lines between the rows, then the glyphs
-  const cell = 26;
-  const rows = Math.floor((y1 - y0 - 8) / cell);
-  for (let r = 1; r < rows; r++) {
-    const y = y0 + 4 + r * cell;
-    c.fillStyle = "rgba(30,20,10,0.35)";
-    c.fillRect(x0 + 4, y, x1 - x0 - 8, 1);
-    b.fillStyle = "rgb(60,60,60)";
-    b.fillRect(x0 + 4, y, x1 - x0 - 8, 1);
+  // the columns: fine rules between them, each column's signs cut and painted in its own colour
+  const cell = 22;
+  const ix0 = x0 + 6;
+  const cols = Math.max(1, Math.floor((x1 - x0 - 12) / cell));
+  const span = (x1 - x0 - 12) / cols;
+  const inks = [PAINT_BLACK, PAINT_TEAL, PAINT_RED];
+  for (let k = 0; k < cols; k++) {
+    const cx = ix0 + k * span;
+    if (k > 0) {
+      c.fillStyle = cssRgb(PAINT_TEAL, 0.5);
+      c.fillRect(Math.round(cx), y0 + 6, 1, y1 - y0 - 12);
+    }
+    const ink = inks[(k + seed) % inks.length];
+    carveGlyphs(c, cx, y0 + 6, span, y1 - y0 - 12, cell, seed + 17 * k, { groove: cssRgb(ink, 0.72), lip: "rgba(255,240,210,0.22)" });
+    carveGlyphs(b, cx, y0 + 6, span, y1 - y0 - 12, cell, seed + 17 * k, { groove: "rgb(60,60,60)", lip: "rgb(190,190,190)" });
   }
-  carveGlyphs(c, x0 + 4, y0 + 4, x1 - x0 - 8, rows * cell, cell, seed, { groove: "rgba(28,18,8,0.8)", lip: "rgba(255,238,200,0.4)" });
-  carveGlyphs(b, x0 + 4, y0 + 4, x1 - x0 - 8, rows * cell, cell, seed, { groove: "rgb(20,20,20)", lip: "rgb(210,210,210)" });
   tex.map.needsUpdate = true;
   tex.bump.needsUpdate = true;
 }
+
+// ── Carved faces of the furniture ───────────────────────────────────────────────
 
 /** A free-standing carved face (the slab, the sarcophagus's sides): dressed sandstone with glyph rows. */
 function glyphFace(w, h, seed, { field = SANDSTONE.mid, rows = true } = {}) {
@@ -151,27 +311,43 @@ function glyphFace(w, h, seed, { field = SANDSTONE.mid, rows = true } = {}) {
   return stoneMat({ map: canvasTexture(col), bump: canvasTexture(bmp) }, { bump: 1.5 });
 }
 
-// ── Walls (FS-RSRDG §E R33, the wall-sheet option) ──────────────────────────────────
+// ── Walls (FS-RSRDG §E R33, the wall-sheet option; §Change: Owner review 2026-12-06 OR10) ────────
 
-/** A tomb wall's stone for the tower's cutter: the sandstone set and blends, and the glyph panel's painter. */
-const tombStone = (variant, back, seed) => ({
+/**
+ * The world heights a partition piece's face texture is stretched over (tower.js `partitionWall`):
+ * the body from the ground to its top, which on a low piece stops 0.14 under its height for the
+ * broken course.
+ */
+const wallFace = (H, back) => ({ base: 0, span: back ? H : H - 0.14 });
+/** The same for a corner post's pier (tower.js `partitionPost`): lifted 0.04, H + 0.08 tall. */
+const postFace = (H) => ({ base: 0.04, span: H + 0.08 });
+
+/**
+ * A tomb wall's stone for the tower's cutter: the tomb's limestone and plaster set, and its face
+ * painter: the dado, bands and aged plaster, and on the glyph piece a painted panel over them.
+ */
+const tombStone = (variant, seed) => ({
   T: tombMaterials(),
-  tones: SANDSTONE,
-  ...(variant === "glyph" ? { face: (tex) => paintGlyphPanel(tex, back ? { from: 0.45, to: 2.75, seed: 6600 + seed } : { from: 0.3, to: 0.92, seed: 6610 + seed }) } : {}),
+  face: (tex, { H, back }) => {
+    const at = wallFace(H, back);
+    paintTombFace(tex, { H, back, seed, ...at });
+    if (variant === "glyph") paintGlyphPanel(tex, { ...at, ...(back ? { from: 0.86, to: 2.82, seed: 6600 + seed } : { from: 0.74, to: 0.94, seed: 6610 + seed }) });
+  },
 });
 
 /**
- * One tile of a tomb's sandstone wall, cut as the tower's partition piece (same heights, span,
- * frame and anchor, so the client cuts a tomb's walls as it cuts the run's, `WallSheets` prefix
- * `tomb_`). `variant` is plain | pillar | glyph: the glyph piece is the plain piece with a carved
- * panel of glyph rows in low relief on its face.
+ * One tile of a tomb's wall, cut as the tower's partition piece (same heights, span, frame and
+ * anchor, so the client cuts a tomb's walls as it cuts the run's, `WallSheets` prefix `tomb_`).
+ * `variant` is plain | pillar | glyph: the glyph piece is the plain piece with a painted panel of
+ * glyph columns in sunk relief on its plaster; the pillar a plastered pier on limestone.
  */
 export function tombWall(H, variant, axis, seed) {
-  return partitionWall(H, variant === "glyph" ? "plain" : variant, axis, seed, tombStone(variant, H > 2, seed));
+  return partitionWall(H, variant === "glyph" ? "plain" : variant, axis, seed, tombStone(variant, seed));
 }
 
-/** A tomb's corner pier, the tower's in sandstone. */
-export const tombPost = (H) => partitionPost(H, { T: tombMaterials(), tones: SANDSTONE });
+/** A tomb's corner pier, the tower's, faced with the walls' own bands at their heights so a run turns its corner unbroken. */
+export const tombPost = (H) =>
+  partitionPost(H, { T: tombMaterials(), face: (tex) => paintTombFace(tex, { H, back: H > 2, seed: 1, ...postFace(H), wear: false }) });
 
 // ── The sarcophagus (FS-RSRDG §E R35, §F R40) ───────────────────────────────────────
 

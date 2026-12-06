@@ -10,6 +10,11 @@
  * out to the Barrens is a lit threshold spilling grey daylight. Each floor is rung by the tower's
  * perimeter wall.
  *
+ * The partitions stand full height round every cell but the player's, whose two camera-facing walls
+ * (south and east) are the low cut-away, so the player sees into the room they are in and only guesses
+ * at the rest (§Change: Owner review 2026-12-06). A wall-hung slot shows only while its wall stands
+ * full height. The cells come from the golden, as the slots do.
+ *
  * The rooms' own floors (planks in the barracks and the bedchamber, dressed stone in the library)
  * are copied from the server's cell table (`varnhold_floors.go`'s `CastleCell`s), which the golden
  * does not carry: a cell that moves there leaves its floor here until it is moved too.
@@ -21,12 +26,13 @@
 import type { FieldId } from "@/assets/types/client";
 import type { ArtLight } from "@/render/art/manifest";
 // by path, not the barrel: the barrel pulls in the Phaser drawing helpers
-import { WORLD_PX_PER_TILE, type Point, type Rect } from "@/render/iso/projection";
+import { PLAYER_RADIUS, WORLD_PX_PER_TILE, type Point, type Rect } from "@/render/iso/projection";
 import golden from "./varnhold.golden.json";
 import type { Furnishing } from "./barrensRoads";
 import type { FieldPiece, KeepOut } from "./fieldDressing";
 import { tileHash, type GroundPiece } from "./ground";
-import { MASONRY_WALLS, type WallSheets } from "./walls";
+import { MASONRY_WALLS, planWalls, type PieceRule, type WallHeight, type WallPiece, type WallPost, type WallSheets } from "./walls";
+import type { WallState } from "@/types/gameState";
 
 const T = WORLD_PX_PER_TILE;
 
@@ -43,6 +49,24 @@ function furnishingsOf(floor: CastleFloor): readonly Furnishing[] {
   return world.furnishings.map(({ kind, x, y }) => ({ kind, at: { x, y } }));
 }
 
+/** A floor's cells, as the golden has them: the castle kit's rooms, halls, corridors and stair halls. */
+function cellsOf(floor: CastleFloor): readonly Rect[] {
+  const world = golden.worlds.find((w) => w.field === floor);
+  if (!world) throw new Error(`varnhold.golden.json has no ${floor} world`);
+  return world.cells.map(({ x, y, w, h }) => ({ x, y, width: w, height: h }));
+}
+
+/**
+ * Each floor's cells (§B R10, §Change: Owner review 2026-12-06): the rooms a player stands in, by which
+ * the partitions stand full height or cut away.
+ */
+export const CASTLE_CELLS: Readonly<Record<CastleFloor, readonly Rect[]>> = {
+  varnhold_hall: cellsOf("varnhold_hall"),
+  varnhold_galleries: cellsOf("varnhold_galleries"),
+  varnhold_quarters: cellsOf("varnhold_quarters"),
+  varnhold_keep: cellsOf("varnhold_keep"),
+};
+
 /** The golden's furnishing slots on each floor (§J R55, §K R60): what stands where, never a rect. */
 export const CASTLE_FURNISHINGS: Readonly<Record<CastleFloor, readonly Furnishing[]>> = {
   varnhold_hall: furnishingsOf("varnhold_hall"),
@@ -53,13 +77,15 @@ export const CASTLE_FURNISHINGS: Readonly<Record<CastleFloor, readonly Furnishin
 
 /**
  * How a colliding furniture kind is drawn on its rect: its sheet on the rect's middle; `turn` names
- * how it picks its animation (`axis`: `x` or `y` the way the rect runs; `facing`: `n` from the
- * floor's south half, toward the far wall, else `s`); `flat` lies under every body.
+ * how it picks its animation (`axis`: the way the rect runs, `x` or `y` unless `axes` names that
+ * axis's animation; `facing`: `n` from the floor's south half, toward the far wall, else `s`);
+ * `flat` lies under every body.
  */
 export interface FurnitureLook {
   sheet: string;
   tall: boolean;
   turn?: "axis" | "facing";
+  axes?: { x: string; y: string };
   flat?: true;
 }
 
@@ -99,20 +125,26 @@ export interface CastleInteriorLook {
   perimeter: true;
 }
 
-/** A piece the castle plans: a baked prop, flat under every body where it lies on the floor. */
-export type InteriorPiece = FieldPiece & { flat?: true };
+/**
+ * A piece the castle plans: a baked prop, flat under every body where it lies on the floor. A wall-hung
+ * piece by a partition names the point of that partition's line it hangs on (`wall`), so it is shown
+ * only while the wall there stands full height, and its slot's kind (`decor`), which the wall's own
+ * decor keeps its distance from; one by the floor's bounds always shows.
+ */
+export type InteriorPiece = FieldPiece & { flat?: true; wall?: Point; decor?: string };
 
 /**
  * The castle's partitions (§J R54): the tower's masonry, its full-height face leaning to banners and
- * sconces over cobwebs (a kept house, not a ruin); the low face the tower's own.
+ * sconces over cobwebs (a kept house, not a ruin); the low face the tower's own. Dressed walls are the
+ * spice, not the rule: most of a run is bare stone (§Change: Owner review 2026-12-06).
  */
 export const CASTLE_WALLS: WallSheets = {
   ...MASONRY_WALLS,
   back: [
-    [35, "plain"],
-    [55, "pillar"],
-    [73, "sconce"],
-    [95, "banner"],
+    [52, "plain"],
+    [72, "pillar"],
+    [83, "sconce"],
+    [94, "banner"],
     [100, "cobweb"],
   ],
 };
@@ -137,12 +169,24 @@ export const CASTLE_INTERIOR: CastleInteriorLook = {
     bookcase: { sheet: "castle_bookcase", tall: true, turn: "axis" },
     reading_table: { sheet: "castle_reading_table", tall: false },
     throne: { sheet: "castle_throne", tall: true, turn: "facing" },
+    // a plain room's few pieces, reused from the baked dressing (§Change: Owner review 2026-12-06, OR8):
+    // a rack stands bare, as every rack but the armoury's one
+    bench: { sheet: "castle_bench", tall: false, turn: "axis" },
+    weapon_rack: { sheet: "castle_weapon_rack", tall: false, turn: "axis", axes: { x: "x_bare", y: "y_bare" } },
+    armour_stand: { sheet: "castle_armour_stand", tall: true },
+    bed: { sheet: "castle_bed", tall: false },
+    cradle: { sheet: "castle_cradle", tall: false },
+    map_table: { sheet: "castle_map_table", tall: false },
   },
   furnishings: {
     banner: { sheet: "castle_wall_banner", tall: false, hang: { north: "s", west: "e" } },
     portrait: { sheet: "castle_portrait", tall: false, hang: { north: "s", west: "e" } },
     keep_window: { sheet: "castle_window", tall: false, hang: { north: "s", west: "e" } },
     wall_plaque: { sheet: "castle_wall_plaque", tall: false, hang: { north: "s", west: "e" } },
+    // the Inn's hall pieces, until the castle bakes its own: a framed painting (three canvases) and a
+    // lit wall lantern, the little torches between the sconces
+    painting: { sheet: "painting", tall: false, hang: { north: "s", west: "e" } },
+    lantern: { sheet: "lantern", tall: false, hang: { north: "wall_s", west: "wall_e" } },
     weapon_rack: { sheet: "castle_weapon_rack", tall: false, hang: { north: "x_full", west: "y_full" } },
     armour_stand: { sheet: "castle_armour_stand", tall: false },
     // the Inn's rug and the hall's candelabrum, its own amber on it, until the castle bakes its own
@@ -205,8 +249,9 @@ export function planCastleKeepOuts(
       continue;
     }
     const at = middle(rect);
+    const axes = furniture.axes ?? { x: "x", y: "y" };
     const animation =
-      furniture.turn === "axis" ? (rect.width >= rect.height ? "x" : "y") : furniture.turn === "facing" ? (at.y > size.height / 2 ? "n" : "s") : undefined;
+      furniture.turn === "axis" ? (rect.width >= rect.height ? axes.x : axes.y) : furniture.turn === "facing" ? (at.y > size.height / 2 ? "n" : "s") : undefined;
     pieces.push({
       sheet: furniture.sheet,
       index: 0,
@@ -223,27 +268,39 @@ export function planCastleKeepOuts(
 const toRect = (p: Point, r: Rect): number =>
   Math.hypot(Math.max(r.x - p.x, 0, p.x - (r.x + r.width)), Math.max(r.y - p.y, 0, p.y - (r.y + r.height)));
 
+const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
+
 /**
- * Whether the wall nearest `at` runs along world x (a north or south wall) rather than along y: of
- * the floor's partitions and its four bounds.
+ * The wall nearest `at`, of the floor's partitions and its four bounds: whether it runs along world x
+ * (a north or south wall) rather than along y, and, for a partition, the point of its line nearest
+ * `at` (none for a bound).
  */
-function nearestRunsAlongX(at: Point, partitions: readonly Rect[], size: { width: number; height: number }): boolean {
+function nearestWall(at: Point, partitions: readonly Rect[], size: { width: number; height: number }): { alongX: boolean; wall?: Point } {
   let best = Math.min(at.y, size.height - at.y);
-  let alongX = true;
+  let nearest: { alongX: boolean; wall?: Point } = { alongX: true };
   const west = Math.min(at.x, size.width - at.x);
-  if (west < best) [best, alongX] = [west, false];
-  for (const wall of partitions) {
-    const d = toRect(at, wall);
-    if (d < best) [best, alongX] = [d, wall.width >= wall.height];
+  if (west < best) [best, nearest] = [west, { alongX: false }];
+  for (const r of partitions) {
+    const d = toRect(at, r);
+    if (d >= best) continue;
+    const alongX = r.width >= r.height;
+    best = d;
+    nearest = {
+      alongX,
+      wall: alongX
+        ? { x: clamp(at.x, r.x, r.x + r.width), y: r.y + r.height / 2 }
+        : { x: r.x + r.width / 2, y: clamp(at.y, r.y, r.y + r.height) },
+    };
   }
-  return alongX;
+  return nearest;
 }
 
 /**
  * The golden's furnishing slots as drawn (§J R55): each its kind's piece on its own point, never a
  * collider; a wall-hung piece shows the face of the wall nearest it (the bake hangs only a north
- * wall's south face and a west wall's east face, so a south or an east wall takes the same). A slot
- * of a kind the castle does not know is skipped.
+ * wall's south face and a west wall's east face, so a south or an east wall takes the same) and, when
+ * that wall is a partition, names the point of it it hangs on. A slot of a kind the castle does not
+ * know is skipped.
  */
 export function planCastleFurnishings(
   slots: readonly Furnishing[],
@@ -254,11 +311,8 @@ export function planCastleFurnishings(
   return slots.flatMap(({ kind, at }) => {
     const furnishing = Object.hasOwn(look.furnishings, kind) ? look.furnishings[kind] : undefined;
     if (!furnishing) return [];
-    const animation = furnishing.hang
-      ? nearestRunsAlongX(at, partitions, size)
-        ? furnishing.hang.north
-        : furnishing.hang.west
-      : furnishing.animation;
+    const by = furnishing.hang && nearestWall(at, partitions, size);
+    const animation = furnishing.hang && by ? (by.alongX ? furnishing.hang.north : furnishing.hang.west) : furnishing.animation;
     return [
       {
         sheet: furnishing.sheet,
@@ -267,9 +321,145 @@ export function planCastleFurnishings(
         tall: furnishing.tall,
         ...(animation ? { animation } : {}),
         ...(furnishing.flat ? { flat: true as const } : {}),
+        ...(by && by.wall ? { wall: by.wall, decor: kind } : {}),
       },
     ];
   });
+}
+
+/** How far inside a cell a body stands before it is in that cell: one in a doorway keeps the cell it came from. */
+const CELL_MARGIN = PLAYER_RADIUS;
+
+const within = (r: Rect, p: Point, margin: number): boolean =>
+  p.x > r.x + margin && p.x < r.x + r.width - margin && p.y > r.y + margin && p.y < r.y + r.height - margin;
+
+/**
+ * The cell a body at `at` stands in (§Change: Owner review 2026-12-06): the one it was in (`current`)
+ * while it is still inside it, else the one it has stepped a body's half-width into; still the one it
+ * was in while it stands in a doorway, between two. Undefined before it is in any.
+ */
+export function castleCellAt(cells: readonly Rect[], at: Point, current?: Rect): Rect | undefined {
+  if (current && within(current, at, 0)) return current;
+  return cells.find((c) => within(c, at, CELL_MARGIN)) ?? current;
+}
+
+/**
+ * How a castle floor's partitions stand round the player's cell (§Change: Owner review 2026-12-06):
+ * its south and east walls, the two between it and the camera, are the low cut-away, so the player sees
+ * into their own room; every other wall stands full height, so the rooms beyond are walled and only
+ * guessed at from the minimap. A piece or post on one of those two lines and along the cell (its
+ * corners too) is low. With no cell, every wall stands full height. Any full-height piece may carry
+ * its sconce.
+ */
+export function castleWallRule(cell: Rect | undefined): PieceRule {
+  return {
+    height: (at) => {
+      if (!cell) return "back";
+      const [east, south] = [cell.x + cell.width, cell.y + cell.height];
+      const onSouth = Math.abs(at.y - south) < 1 && at.x >= cell.x && at.x <= east;
+      const onEast = Math.abs(at.x - east) < 1 && at.y >= cell.y && at.y <= south;
+      return onSouth || onEast ? "front" : "back";
+    },
+    lit: () => true,
+  };
+}
+
+/** The full-height kinds that are bare stone, not decor (§Change: Owner review 2026-12-06, OR5). */
+export const CASTLE_BARE_KINDS: readonly string[] = ["plain", "pillar"];
+
+/** Kinds that read alike on a wall: a sconce and a lantern are both a light, a portrait a painting. */
+const LIKE: Readonly<Record<string, string>> = { sconce: "light", lantern: "light", portrait: "painting" };
+
+/** What a decor kind reads as on a wall, for "never two alike side by side" (OR5). */
+export const decorLike = (kind: string): string => LIKE[kind] ?? kind;
+
+/** At most one decor piece in any this many consecutive wall pieces of a run (OR5). */
+const DECOR_SPACING = 3;
+
+/** A wall run shorter than this many pieces is bare stone throughout, but for a hung slot on it (OR5). */
+const BARE_RUN_BELOW = 6;
+
+/** The share of the longer wall runs, in percent, left bare stone throughout too, hashed from the run (OR5). */
+const BARE_RUN_SHARE = 25;
+
+/** One place a partition's piece or post stands, as each height draws it. */
+export interface CastleWallSlot<T extends WallPiece | WallPost> {
+  at: Point;
+  back: T;
+  front: T;
+}
+
+/**
+ * A castle floor's partitions at both heights (§Change: Owner review 2026-12-06, OR1, OR3): each piece
+ * and post once, as it stands full height and as it is cut away, so a wall rises or lowers piece by
+ * piece as the player's cell changes. `hung` is the floor's wall-hung slots by partitions: each hangs
+ * on the piece its wall point lies on (`hungOn`, -1 when none does), that piece's own face bare stone
+ * and named by the slot's kind (`hung`).
+ *
+ * The full-height decor is sparse (OR5): along each wall run, at most one decor piece (the sheet's
+ * sconces, banners and cobwebs, and the hung slots) in any {@link DECOR_SPACING} consecutive pieces,
+ * and never two that read alike ({@link decorLike}) one after the other; a hashed piece breaking either
+ * is bare stone instead. Some runs carry none of the sheet's decor at all: every short one
+ * ({@link BARE_RUN_BELOW}) and a share of the rest ({@link BARE_RUN_SHARE}). The hung slots are placed
+ * first and always stand. Deterministic from the walls and the seed, as every piece is.
+ */
+export function planCastleWalls(
+  walls: readonly WallState[],
+  seed: number,
+  sheets: WallSheets,
+  hung: readonly Pick<InteriorPiece, "wall" | "decor">[],
+): {
+  pieces: (CastleWallSlot<WallPiece> & { hung?: string })[];
+  posts: CastleWallSlot<WallPost>[];
+  hungOn: number[];
+} {
+  const at = (height: WallHeight) => planWalls(walls, seed, sheets, { rule: { height: () => height, lit: () => true } });
+  const [back, front] = [at("back"), at("front")];
+  const pieces: (CastleWallSlot<WallPiece> & { hung?: string })[] = back.pieces.map((p, i) => ({ at: p.at, back: p, front: front.pieces[i] }));
+  const posts = back.posts.map((p, i) => ({ at: p.at, back: p, front: front.posts[i] }));
+
+  const hungOn = hung.map(({ wall, decor }) => {
+    if (!wall) return -1;
+    let best = -1;
+    let near = WORLD_PX_PER_TILE / 2 + 1e-6;
+    pieces.forEach((p, i) => {
+      const d = Math.hypot(p.at.x - wall.x, p.at.y - wall.y);
+      if (d <= near) [best, near] = [i, d];
+    });
+    if (best >= 0 && decor) pieces[best].hung = decor;
+    return best;
+  });
+
+  const stem = `${sheets.prefix}wall_back_`;
+  const plain = sheets.back[0][1];
+  const kindOf = (p: WallPiece) => p.sheet.slice(stem.length, -`_${p.axis}`.length);
+  const runs = new Map<string, (CastleWallSlot<WallPiece> & { hung?: string })[]>();
+  for (const p of pieces) runs.set(p.back.wallId, [...(runs.get(p.back.wallId) ?? []), p]);
+  for (const run of runs.values()) {
+    const fixed = run.flatMap((p, i) => (p.hung ? [{ i, like: decorLike(p.hung) }] : []));
+    const first = run[0].at;
+    const bare = run.length < BARE_RUN_BELOW || tileHash(Math.round(first.x), Math.round(first.y), seed ^ 0x6261_7265) % 100 < BARE_RUN_SHARE;
+    let last: { i: number; like: string } | undefined;
+    run.forEach((p, i) => {
+      if (p.hung) {
+        p.back = { ...p.back, sheet: `${stem}${plain}_${p.back.axis}` };
+        last = { i, like: decorLike(p.hung) };
+        return;
+      }
+      const kind = kindOf(p.back);
+      if (CASTLE_BARE_KINDS.includes(kind)) return;
+      const like = decorLike(kind);
+      const next = fixed.find((f) => f.i > i);
+      const clear =
+        !bare &&
+        (!last || (i - last.i >= DECOR_SPACING && last.like !== like)) &&
+        !fixed.some((f) => Math.abs(f.i - i) < DECOR_SPACING) &&
+        (!next || next.like !== like);
+      if (clear) last = { i, like };
+      else p.back = { ...p.back, sheet: `${stem}${plain}_${p.back.axis}` };
+    });
+  }
+  return { pieces, posts, hungOn };
 }
 
 /**

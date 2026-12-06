@@ -15,7 +15,7 @@ import {
   type Facing8,
   type Point,
 } from "@/render/iso";
-import { addHeadSprite, cachedArt, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
+import { addHeadSprite, artSprite, cachedArt, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
 import { fieldArt, type SceneGroups } from "@/render/art/sceneArt";
 import { SpecLooks, containedBodies, withOwnLook } from "@/render/art/specLooks";
 import { Auras } from "@/render/effects/aura";
@@ -37,6 +37,7 @@ import {
   addProp,
   addWalls,
   castlePassage,
+  doorsInLandmarks,
   fieldLook,
   forestStatics,
   castleBase,
@@ -62,6 +63,7 @@ import {
   planRoomFloors,
   planStillWater,
   planTombGlints,
+  planWaterTiles,
   planTombKeepOuts,
   planTreeStands,
   planVerges,
@@ -74,6 +76,7 @@ import {
   worldSeed,
   type CastleLook,
   type FenPiece,
+  type FieldDressingLook,
   type InteriorPiece,
   type FieldLook,
   type Figure,
@@ -84,6 +87,8 @@ import {
 } from "@/render/world";
 import { clearOfHuts, hutGround, hutKitOf, planHutKit, planHutStilts, type HutStilts } from "@/render/world/hutKit";
 import { GROUND_DEPTH } from "@/render/world/scene";
+import { CastleWalls } from "@/render/world/castleWalls";
+import { CASTLE_CELLS } from "@/render/world/castleDressing";
 import { addMist, prefersReducedMotion } from "@/render/effects/mist";
 import { DROP_PILE, paintDropPile } from "@/render/world/dropPile";
 import { CHEST, chestFrame, paintChest } from "@/render/world/chest";
@@ -147,6 +152,24 @@ import { minimapPlaceName } from "@/ui/minimapName";
 import { placeCard } from "@/ui/placeCard";
 import { LORE_OBJECT } from "@/ui/fieldLore";
 import { findPointerLook } from "@/render/cursors";
+// the class book and the roll, the run's own pieces wired into the field (ADR-0118)
+import { worldDepth } from "@/render/iso/shapes";
+import { TRAIL_BED_DEPTH } from "@/render/world/trails";
+import { BookEffectSet, type BookEffectLight } from "@/render/world/bookEffects";
+import { HoundSet, phaserHoundStage } from "@/render/creatures";
+import { DUNGEON_CELL } from "@/render/world/dungeon";
+import { BookStateMarks } from "@/render/world/bookStates";
+import { RollPrediction, rollReach } from "@/render/world/rollPrediction";
+import { RollBodies, RollTumble, tumbleMiddle } from "@/render/world/rollDraw";
+import { CastBar } from "@/ui/castBar";
+import { PAGE_ROUNDEL_SIZE, PageRoundel } from "@/ui/pageRoundel";
+import { PAGE_ICONS, type PageId } from "@/ui/pageIcons";
+import { rollPipView } from "@/ui/rollPipView";
+import { encounterReplyNotice } from "@/ui/encounterLines";
+import type { BookTimedState, RollState } from "@/types/gameState";
+import { bindRollKey, rollAllowed, rollDirection } from "./rollKey";
+import type { AimBody, AimScene } from "./pageAim";
+import { AimCandidates } from "./aimInteractables";
 
 /**
  * A field world (FS-X2F2H §H): the ground, the player and the others in this pod's channel, the
@@ -292,6 +315,8 @@ export class FieldScene extends Phaser.Scene {
   private size = FIELD_SIZE.gentle_meadows;
   /** Trees and the signpost, faded while they stand over the player (FS-2325V §C.5). */
   private occluders = new Occluders();
+  /** A castle floor's partitions, standing up or cutting away round the player's cell (FS-94CK3 §Change: Owner review 2026-12-06). */
+  private castleWalls?: CastleWalls;
   private art!: ArtLibrary;
   /**
    * The field's groups and its own player's spec look, decided at preload (FS-1J1CB R20); the
@@ -404,6 +429,52 @@ export class FieldScene extends Phaser.Scene {
    * its own card go at a scene end.
    */
   private readonly arrivalCard = new ArrivalCard(this, cardLeaves(this, () => this.art));
+  /**
+   * The roll this client predicts on its own body (FS-7P736 R14), as the run's: while it stands, the body is
+   * drawn where it says, then eases back to the server (ADR-0118: the roll works in every world but the town).
+   */
+  private readonly rolled = new RollPrediction();
+  /** Who is drawn rolling, by entity id (FS-7P736 R15), and the in-code tumble over a sheet with no baked roll. */
+  private readonly rollDraws = new RollBodies();
+  private readonly tumble = new RollTumble();
+  /**
+   * The class book's world effects, from state (FS-X2CMM §I R47; ADR-0118): a witchlight's globe, halo and
+   * pool on the field's light-map, a rune's ring, a draught's flask, as the run draws them.
+   */
+  private readonly bookEffects = new BookEffectSet<Phaser.GameObjects.Graphics>({
+    layer: (id, kind, at) => {
+      const g = this.add.graphics().setName(`book:${id}:${kind}`);
+      if (kind === "ground") return g.setDepth(TRAIL_BED_DEPTH);
+      if (kind === "body") return g.setDepth(worldDepth(at.x, at.y, 1));
+      return g.setDepth(HALO_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
+    },
+    light: (spec): BookEffectLight => this.lightMap?.addTransient(spec) ?? { ...spec, remove: () => undefined },
+    cell: () => DUNGEON_CELL,
+    reducedMotion: prefersReducedMotion(),
+  });
+  /**
+   * The archers' hounds, from the state's book effects (FS-X2CMM §I R47; ADR-0118), a body that runs, bites and
+   * falls, drawn by its own set as the run draws it. Made with the scene, its art the field's.
+   */
+  private hounds?: HoundSet;
+  /** The class book's states on every body, from state (FS-X2CMM §I R47), each on its body's drawn feet. */
+  private readonly bookStates = new BookStateMarks<Phaser.GameObjects.Graphics>({
+    layer: (body, state, kind) => {
+      const g = this.add.graphics().setName(`book:${body}:${state}:${kind}`);
+      return kind === "ground" ? g.setDepth(TRAIL_BED_DEPTH) : g;
+    },
+    reducedMotion: prefersReducedMotion(),
+  });
+  /** The cast bar under the player's feet while their own `book.casting` is present (FS-X2CMM R43). */
+  private readonly castBar = new CastBar({
+    graphics: () => this.add.graphics().setScrollFactor(0).setDepth(MARKER_DEPTH.bar).setName("cast-bar"),
+    roundel: (page) =>
+      new PageRoundel({ scene: this, depth: MARKER_DEPTH.bar + 1, icon: PAGE_ICONS[page], size: PAGE_ROUNDEL_SIZE.castBar, name: page }),
+  });
+  /** Stops the cast bar hearing the main camera's frames. */
+  private stopCastBar?: () => void;
+  /** The interactables an armed interactable page may snap to, named once per state (`aimScene`). */
+  private readonly aimCandidates = new AimCandidates();
 
   constructor() {
     super({ key: "FieldScene" });
@@ -484,7 +555,10 @@ export class FieldScene extends Phaser.Scene {
       abilityChanged: () => this.showAbilityBar(),
       sounds: this.gameplaySounds,
       say: (line) => this.ui.lore({ world: "field", kind: "say", line }),
+      // the field as an armed class book page reads it (FS-X2CMM R41; ADR-0118)
+      aimScene: (cursor) => this.aimScene(cursor),
     });
+    this.hounds = new HoundSet(phaserHoundStage(this, TRAIL_BED_DEPTH), this.art);
     this.createPiles();
     this.bossFrame = fieldBossFrameOnScene(this);
     this.lore = fieldLoreOnScene(this, this.art, this.lorePort());
@@ -494,6 +568,10 @@ export class FieldScene extends Phaser.Scene {
     this.bindHudKeys();
     this.bindTreeAbilityKey();
     this.bindMinimapKey();
+    // Space rolls, as in a run (FS-7P736 R13; ADR-0118)
+    bindRollKey(this.input.keyboard, () => this.roll());
+    // the cast bar on the player's feet, set each frame once the camera is (FS-X2CMM R43)
+    this.stopCastBar = afterFrameSetUp(this.cameras.main, (scroll) => this.drawCastBar(scroll));
     // the field's minimap, built with its first state (FS-P0HSP §A.1); as the overlay, held
     // against the screen from the main camera's frames (FS-1SEF0 §C.19)
     this.minimapStage = {
@@ -552,6 +630,9 @@ export class FieldScene extends Phaser.Scene {
       heardUi: (ui, was) => {
         // and the destroy confirm opening, which closes nothing (FS-DQ0VV R19)
         if ((ui.menuOpen && !was.menuOpen) || gearOpened(ui, was) || confirmOpened(ui, was)) this.fight?.cancelAim();
+        // an armed page lives while the book is open and nothing opens over it: the book closing or the menu
+        // or a gear panel opening disarms (FS-X2CMM R41)
+        if (!ui.book || (ui.menuOpen && !was.menuOpen) || gearOpened(ui, was)) this.fight?.disarm();
       },
       answer: answering({
         // a resident's card: Esc's step is its dismiss, and a row picked by the pointer or its key (FS-TQZ5J
@@ -572,6 +653,10 @@ export class FieldScene extends Phaser.Scene {
         // the destroy confirm's Destroy on a bag item, as the run sends it: a field destroys too, the owner's
         // override of FS-DQ0VV R36 (2026-12-02); the gear holds it faint until a state without it or the reply
         destroy: (item) => socketManager.sendMessage(ActionType.DestroyItem, { item_entity_id: item }),
+        // the class book asks, the field casts (FS-X2CMM R40, R44a; ADR-0085 Decision 1; ADR-0118): a ready
+        // page arms or casts at once; Esc's first step while one is armed disarms it, nothing else
+        page: (page) => this.pressPage(page),
+        disarm: () => void this.fight?.disarm(),
       }),
     };
   }
@@ -640,6 +725,12 @@ export class FieldScene extends Phaser.Scene {
     socketManager.on(ActionType.Interact, (reply: InteractReply | undefined) => {
       if (reply && this.lore?.replied(reply)) return;
       if (reply?.success === false) this.piles?.refused(reply.reason);
+    });
+    // a page refused by the world it works on is answered on the cast's reply with its reason, in the client's
+    // words, as in a run: a field's Recall by a mage in no party among them (FS-4EC7Z §F R27; ADR-0118)
+    socketManager.on("cast_skill", (reply: InteractReply | undefined) => {
+      const notice = reply ? encounterReplyNotice(reply) : null;
+      if (notice) this.notice(notice.text);
     });
     // a destroy answered (FS-DQ0VV R31): to the gear, for the item the reply names, which draws a refused
     // item as before, with no notice; a reply naming no item answers none (amended 2026-12-02, review S1)
@@ -755,6 +846,12 @@ export class FieldScene extends Phaser.Scene {
     this.input.keyboard?.on("keydown-E", () => {
       // held while a resident's card is open: its own keys answer it (FS-6J5F3 §B R18)
       if (this.uiOwnsScreen || this.ui.ui.inventory || this.talking) return;
+      // a draught on the ground, drunk by interacting with it, as in a run (FS-X2CMM R27; ADR-0118)
+      const draught = this.selfAt && !this.fallen.isDown() ? this.bookEffects.nearbyDraught(this.selfAt) : null;
+      if (draught) {
+        socketManager.sendMessage(ActionType.Interact, { entity_id: draught });
+        return;
+      }
       // the nearest of piles, chests, sacks, lore objects and residents in reach (FS-6J5F3 §A R7, §B R15)
       if (this.selfAt && !this.fallen.isDown())
         reachInField(this.selfAt, { piles: this.piles, lore: this.lore, residents: this.residents });
@@ -815,6 +912,17 @@ export class FieldScene extends Phaser.Scene {
     socketManager.offError(ActionType.LeaveField);
     socketManager.off(ActionType.Interact);
     socketManager.off(ActionType.DestroyItem);
+    socketManager.off("cast_skill");
+    // the roll and the class book's effects, states and cast bar go with the visit (ADR-0118)
+    this.rolled.clear();
+    this.rollDraws.clear();
+    this.bookEffects.forget();
+    this.hounds?.forget();
+    this.hounds = undefined;
+    this.bookStates.forget();
+    this.stopCastBar?.();
+    this.stopCastBar = undefined;
+    this.castBar.forget();
     socketManager.off("world_left");
     socketManager.offError(ActionType.LeaveHub);
     this.leavingHub = false;
@@ -857,6 +965,7 @@ export class FieldScene extends Phaser.Scene {
     this.levelLights = undefined;
     this.gatesDrawn = false;
     this.occluders.clear();
+    this.castleWalls = undefined;
     this.atGate = undefined;
     this.leavingField = false;
     this.fallen.reset();
@@ -885,21 +994,31 @@ export class FieldScene extends Phaser.Scene {
     // the charted ground kept in this browser, as often as its keeper says (FS-P0HSP §D.25)
     this.charting?.save(this.time.now);
     this.fight?.update(delta);
+    this.hounds?.update(delta);
     // an engaged boss's frame, of the monsters shown; the arrival card holds the top centre (FS-THHST §G R32)
     this.bossFrame?.update(delta, this.lastState, this.fight?.monsters.targetable() ?? [], this.arrivalCard.up);
     this.drainFallen(this.time.now);
-    for (const view of this.views.values()) {
-      view.pos.x = Phaser.Math.Linear(view.pos.x, view.target.x, POSITION_LERP);
-      view.pos.y = Phaser.Math.Linear(view.pos.y, view.target.y, POSITION_LERP);
+    for (const [id, view] of this.views) {
+      // a predicted roll draws the own body where it says (FS-7P736 R14), and the ease takes it back after
+      const predicted = id === this.selfEntityID ? this.rolled.at(this.time.now) : null;
+      view.pos.x = predicted ? predicted.x : Phaser.Math.Linear(view.pos.x, view.target.x, POSITION_LERP);
+      view.pos.y = predicted ? predicted.y : Phaser.Math.Linear(view.pos.y, view.target.y, POSITION_LERP);
       standAt(view.sprite, view.pos, 1);
+      // afloat draws the body raised a little over its feet (FS-X2CMM R47)
+      view.sprite.y -= this.bookStates.lift(id, time, view.anim.crown);
       const body = view.sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
       // a layered figure's head on the body's frame (FS-4X983 R19)
       const head = (view.sprite.getByName("head") as Phaser.GameObjects.Sprite | null) ?? undefined;
+      // rolling plays the class's baked roll, else its stride under the in-code tumble (FS-7P736 R15)
+      const rolling = this.rollDraws.at(id, this.time.now);
+      view.anim.roll(rolling?.dir, this.time.now);
       if (view.anim.baked && body) view.anim.show(body, view.anim.step(view.pos, time, delta, view.fallen), head);
+      this.tumbleView(body, head, rolling && !view.anim.rolls && !view.fallen ? rolling : null, view.anim);
       const s = worldToScreen(view.pos.x, view.pos.y);
-      view.name.setPosition(s.x, s.y - (body?.displayHeight ?? 60) - NAME_GAP);
+      view.name.setPosition(s.x, s.y - this.standingHeight(body) - NAME_GAP);
       view.title.stand(view.name);
     }
+    this.followBook(time);
     this.showHuts();
     this.bobWisps(time);
     this.twinkleGlints(time);
@@ -912,6 +1031,7 @@ export class FieldScene extends Phaser.Scene {
     this.lightMap?.update(time);
     this.followMapOverlay();
     const selfBody = self?.sprite.getByName("body") as Phaser.GameObjects.Sprite | null | undefined;
+    this.castleWalls?.follow(self?.pos, delta);
     this.occluders.update(
       self && selfBody ? { bounds: selfBody.getBounds(), depth: self.sprite.depth } : null,
       delta,
@@ -942,19 +1062,172 @@ export class FieldScene extends Phaser.Scene {
     if (!this.cursors || !this.wasd) return;
     // the fallen do not walk; the server would refuse it
     if (this.fallen.isDown()) return;
+    const { vx, vy } = this.heldStride();
+    if (vx === this.lastSent?.vx && vy === this.lastSent?.vy) return;
+    this.lastSent = { vx, vy };
+    socketManager.sendMessage(ActionType.Move, { vx, vy });
+  }
+
+  /**
+   * The stride the movement keys ask for, -1, 0 or 1 on each axis: what `move` sends, and the way a roll goes
+   * (FS-7P736 R13). The keys read released while an archer draws a Shadow Shot (FS-JTNPR req 9), and while the
+   * ESC menu owns them (FS-G4VMQ R5), and while a resident's card is open (FS-6J5F3 §B R18): a stride it
+   * interrupts stops.
+   */
+  private heldStride(): { vx: number; vy: number } {
+    if (!this.cursors || !this.wasd) return { vx: 0, vy: 0 };
+    if (this.fight?.aiming === true || this.uiOwnsScreen || this.talking) return { vx: 0, vy: 0 };
     const left = this.cursors.left.isDown || this.wasd.left.isDown;
     const right = this.cursors.right.isDown || this.wasd.right.isDown;
     const up = this.cursors.up.isDown || this.wasd.up.isDown;
     const down = this.cursors.down.isDown || this.wasd.down.isDown;
-    // the keys read released while an archer draws a Shadow Shot (FS-JTNPR req 9), and while the
-    // ESC menu owns them (FS-G4VMQ R5), and while a resident's card is open (FS-6J5F3 §B R18): a stride
-    // it interrupts stops
-    const aiming = this.fight?.aiming === true || this.uiOwnsScreen || this.talking;
-    const vx = aiming ? 0 : (right ? 1 : 0) - (left ? 1 : 0);
-    const vy = aiming ? 0 : (down ? 1 : 0) - (up ? 1 : 0);
-    if (vx === this.lastSent?.vx && vy === this.lastSent?.vy) return;
-    this.lastSent = { vx, vy };
-    socketManager.sendMessage(ActionType.Move, { vx, vy });
+    return { vx: (right ? 1 : 0) - (left ? 1 : 0), vy: (down ? 1 : 0) - (up ? 1 : 0) };
+  }
+
+  /**
+   * Space (FS-7P736 R13, R14; ADR-0118): a roll the client judges allowed goes up as `roll`, the held keys'
+   * way else the facing, and is started on the own body at once, swept as the server sweeps it against the
+   * field's walls and its edge. The cooldown is the wire's alone. Nothing while an archer draws a Shadow Shot
+   * or a resident's card is open.
+   */
+  private roll(): void {
+    const me = this.lastState?.current_player;
+    const self = this.selfView();
+    const now = this.time.now;
+    const gate = { spectating: false, predicting: this.rolled.inFlight(now), ui: this.ui.ui };
+    if (!self || !this.selfEntityID || this.talking || this.fight?.aiming || !rollAllowed(me, gate)) return;
+    const facing = self.anim.baked ? self.anim.facing : self.facing;
+    const dir = rollDirection(this.heldStride(), facing);
+    socketManager.sendMessage(ActionType.Roll, dir);
+    const length = Math.hypot(dir.dir_x, dir.dir_y);
+    const unit = { x: dir.dir_x / length, y: dir.dir_y / length };
+    // swept from where the server last put the body, the roll's real start; drawn from where it is drawn
+    const end = rollReach(self.target, unit, undefined, this.rollBlockers());
+    const reach = Math.hypot(end.x - self.target.x, end.y - self.target.y);
+    this.rolled.start(self.pos, unit, reach, now);
+    // drawn rolling at once, with the scuff where the drawn body pushes off (R15)
+    if (this.rollDraws.start(this.selfEntityID, unit, now)) this.fight?.rollDust(this.selfEntityID, self.pos, unit);
+  }
+
+  /** What stops a roll in a field (FS-7P736 R4): its walls, and its edge as four walls just outside it. */
+  private rollBlockers(): { x: number; y: number; width: number; height: number }[] {
+    const { width, height } = this.size;
+    const far = 1000;
+    return [
+      ...this.walls.map(rectOfWall),
+      { x: -far, y: -far, width: width + 2 * far, height: far },
+      { x: -far, y: height, width: width + 2 * far, height: far },
+      { x: -far, y: 0, width: far, height },
+      { x: width, y: 0, width: far, height },
+    ];
+  }
+
+  /**
+   * The in-code tumble on a view's body and its layered head this frame, or none (FS-7P736 R15): over a sheet
+   * with no baked roll, the placeholder's too, so the roll never waits on art.
+   */
+  private tumbleView(
+    body: Phaser.GameObjects.Sprite | null,
+    head: Phaser.GameObjects.Sprite | undefined,
+    roll: ReturnType<RollBodies["at"]>,
+    anim: CharacterAnimator,
+  ): void {
+    const middle = tumbleMiddle(anim.baked, anim.crown);
+    if (body) this.tumble.apply(body, roll, middle);
+    if (head) this.tumble.apply(head, roll, middle);
+  }
+
+  /** A body's height as it stands, the tumble taken off: where its name goes, held still over a roll. */
+  private standingHeight(body: Phaser.GameObjects.Sprite | null): number {
+    if (!body) return 60;
+    const stood = this.tumble.standing(body);
+    return stood === body ? body.displayHeight : body.height * Math.abs(stood.scaleY);
+  }
+
+  /**
+   * The class book and the roll from this state (ADR-0118), as the run reads them: the server's answer to a
+   * predicted roll, the own cast bar, the book's world effects and every body's book states and roll.
+   */
+  private syncBookAndRolls(state: ClientGameState): void {
+    const me = state.current_player;
+    const now = this.time.now;
+    this.rolled.hear(me);
+    this.castBar.hear(me?.book?.casting, now);
+    this.bookEffects.sync(state.book_effects, now);
+    // the archers' hounds, which run, bite and fall (FS-X2CMM §I R47)
+    this.hounds?.sync(state.book_effects);
+    const states: (readonly [string, BookTimedState[] | undefined])[] = (state.other_players ?? []).map(
+      (p) => [p.entity_id, p.book_states] as const,
+    );
+    const rolls: (readonly [string, RollState | undefined])[] = (state.other_players ?? []).map(
+      (p) => [p.entity_id, p.roll] as const,
+    );
+    if (me) {
+      states.push([me.entity_id, me.book_states]);
+      rolls.push([me.entity_id, me.roll]);
+    }
+    this.bookStates.sync(states, now);
+    for (const { id, dir } of this.rollDraws.sync(rolls, now)) {
+      const at = this.views.get(id)?.pos;
+      if (at) this.fight?.rollDust(id, at, dir);
+    }
+  }
+
+  /** Each frame: the book's effects breathe and every body's book states ride on its drawn feet (FS-X2CMM R47). */
+  private followBook(time: number): void {
+    this.bookEffects.frame(time);
+    for (const [id, view] of this.views) this.bookStates.follow(id, view.sprite.visible && !view.fallen ? view.pos : null, view.anim.crown, time);
+  }
+
+  /** The cast bar this frame (FS-X2CMM R43), under the player's drawn feet, in logical px. */
+  private drawCastBar(scroll: Point): void {
+    const self = this.selfView();
+    if (!self) return;
+    const feet = worldToScreen(self.pos.x, self.pos.y);
+    this.castBar.frame({ x: feet.x - scroll.x, y: feet.y - scroll.y }, this.time.now);
+  }
+
+  /**
+   * A ready page pressed in the class book (FS-X2CMM R40, R44a; ADR-0118): armed, or cast at once, while this
+   * player stands in the field, no resident's card open and the menu shut; otherwise nothing.
+   */
+  private pressPage(page: PageId): void {
+    if (this.uiOwnsScreen || this.talking || this.fallen.isDown()) return;
+    this.fight?.pressPage(page);
+  }
+
+  /**
+   * The field as an armed page reads it (FS-X2CMM R41): the player's drawn feet, the world point `cursor`, the
+   * dungeon's cell (a field has none), every standing player where they are drawn (the player among them, by
+   * the id the server knows them by, §C R15), the last state's interactables, and the walkable ground: inside
+   * the field and in no wall, as the server judges a ground page's point there.
+   */
+  private aimScene(cursor: Point): AimScene {
+    const state = this.lastState;
+    const self = this.selfView();
+    const me = state?.current_player;
+    const allies: AimBody[] = me && !isFallen(me) ? [{ id: me.id, at: self?.pos ?? me.position, self: true }] : [];
+    for (const other of state?.other_players ?? []) {
+      if (!isFallen(other)) allies.push({ id: other.id, at: this.views.get(other.entity_id)?.pos ?? other.position });
+    }
+    const candidates = this.aimCandidates;
+    const { width, height } = this.size;
+    const walls = this.walls;
+    return {
+      from: self?.pos ?? me?.position ?? cursor,
+      cursor,
+      cell: DUNGEON_CELL,
+      allies,
+      get interactables() {
+        return candidates.of(state, DUNGEON_CELL);
+      },
+      walkable: (p) =>
+        p.x >= 0 &&
+        p.y >= 0 &&
+        p.x < width &&
+        p.y < height &&
+        !walls.some((w) => p.x >= w.position.x && p.x < w.position.x + w.width && p.y >= w.position.y && p.y < w.position.y + w.height),
+    };
   }
 
   private renderState(state: ClientGameState): void {
@@ -998,6 +1271,8 @@ export class FieldScene extends Phaser.Scene {
 
     // the field's monsters, projectiles and struck players, once the bodies stand
     this.fight?.sync(state);
+    // the class book's effects, states and cast bar, and every body's roll (ADR-0118)
+    this.syncBookAndRolls(state);
 
     // the field's piles, each as faint as its reservation for me says (§Requirements 59)
     const me = state.current_player;
@@ -1101,6 +1376,8 @@ export class FieldScene extends Phaser.Scene {
     // the UI scene's, in the field's corner (FS-TQZ5J § Change: Batch 5, R68, R69)
     this.ui.hud({ world: "field", kind: "bars", bars: hudBars(state) });
     this.showAbilityBar();
+    // the roll cooldown pip beside the ability bar, swept from roll_cooldown (FS-7P736 R16; ADR-0118)
+    this.ui.hud({ world: "field", kind: "roll", roll: rollPipView(state) });
   }
 
   /**
@@ -1317,7 +1594,7 @@ export class FieldScene extends Phaser.Scene {
     const keepOuts = interior ? interior.rest : outside;
     // a road golden's crossings: a bridge or a ford, the stream's water run on under it (FS-W7RM2 §F R30)
     const crossings = this.look.roads ? planCrossings(this.look.roads, keepOuts) : { pieces: [], water: [] };
-    if (this.look.dressing?.water) this.drawStillWater(keepOuts, this.look.dressing.water.surface, crossings.water);
+    if (this.look.dressing?.water) this.drawStillWater(keepOuts, this.look.dressing.water, crossings.water);
     if (this.look.dressing?.den) this.drawDenHollows(keepOuts, this.look.dressing.den.hollow);
     const has = (sheet: string) => this.art.has(sheet);
     // a fen dresses its water and ruins by kind and stands its landmarks from its golden; the rest
@@ -1396,11 +1673,15 @@ export class FieldScene extends Phaser.Scene {
 
   /**
    * A castle floor's walls and furnishings (FS-94CK3 §J R54, R55, R58): its `wall`s as the castle's
-   * masonry partitions (their sconces' pools on the light-map, their full-height pieces fading over a
-   * player behind them), its bounds rung by the tower's perimeter wall, and the pieces its furniture
-   * and the golden's furnishing slots stand, for the obstacles to draw with the rest. Hands back the
-   * keep-outs the castle does not know, for the interior's clutter, and whether its walls were drawn
-   * baked: without the tower's art they are left to the placeholder blocks.
+   * masonry partitions, full height round every cell but the player's, whose two camera-facing walls
+   * cut away (their full-height pieces fading over a player behind them, and easing up or down as the
+   * player steps into another cell, §Change: Owner review 2026-12-06), its bounds rung by the tower's
+   * perimeter wall, the golden's wall-hung slots by a partition hung while that wall stands full height,
+   * every fixed light of the floor (sconces, lit slots, arrow slits) on the light-map nearest the
+   * player within the interior's budget (OR7), and the pieces its furniture and the other slots
+   * stand, for the obstacles to draw with the rest. Hands back the keep-outs the castle does not know,
+   * for the interior's clutter, and whether its walls were drawn baked: without the tower's art they
+   * are left to the placeholder blocks, and every slot is drawn with the rest.
    */
   private drawCastleFloor(
     walls: readonly WallState[],
@@ -1409,15 +1690,19 @@ export class FieldScene extends Phaser.Scene {
   ): { pieces: InteriorPiece[]; rest: KeepOut[]; walled: boolean } {
     const { floor, look } = this.look.castleFloor!;
     const { partitions, pieces, rest } = planCastleKeepOuts(keepOuts, look, this.size);
-    const built = addWalls(this, this.art, walls.filter((w) => w.dressing === "wall"), seed, look.walls);
-    if (built) {
-      this.occluders.add(built.tall);
-      for (const { source } of built.lights) this.lightMap?.add(source);
-    }
+    const partitionWalls = walls.filter((w) => w.dressing === "wall");
+    const slots = planCastleFurnishings(CASTLE_FURNISHINGS[floor], look, partitions, this.size);
+    const hung = slots.filter((slot) => slot.wall || this.art.light(slot.sheet));
+    const stage = { occluders: this.occluders, lightMap: this.lightMap };
+    const plan = { walls: partitionWalls, seed, sheets: look.walls, cells: CASTLE_CELLS[floor], hung, still: prefersReducedMotion() };
+    this.castleWalls = CastleWalls.raise(this, this.art, stage, plan) ?? undefined;
     const perimeter = look.perimeter && addPerimeter(this, this.art, this.size.width, this.size.height);
-    if (perimeter) for (const light of perimeter.lights) this.lightMap?.add(light);
-    pieces.push(...planCastleFurnishings(CASTLE_FURNISHINGS[floor], look, partitions, this.size));
-    return { pieces, rest, walled: built !== null };
+    for (const light of perimeter ? perimeter.lights : []) {
+      if (this.castleWalls) this.castleWalls.fix(light);
+      else this.lightMap?.add(light);
+    }
+    pieces.push(...(this.castleWalls ? slots.filter((slot) => !hung.includes(slot)) : slots));
+    return { pieces, rest, walled: this.castleWalls !== undefined };
   }
 
   /**
@@ -1622,12 +1907,14 @@ export class FieldScene extends Phaser.Scene {
   /**
    * Whatever stands in the field besides its huts' walls, for the blackout's mask (FS-9PN7X §D): every
    * player's body from their eased position (their plates stand over the dark), the monsters, the
-   * residents and the lore objects.
+   * archers' hounds, the residents and the lore objects.
    */
   private *occupants(): Iterable<Occupant> {
     for (const view of this.views.values()) yield { parts: [view.sprite], at: view.pos };
     // the roster's sprites are this scene's Phaser objects: its stage made them
     for (const m of this.fight?.monsters.standing() ?? []) yield m as unknown as Occupant;
+    // a hound's sprites are this scene's Phaser objects too: its stage made them
+    for (const h of this.hounds?.standing() ?? []) yield h as unknown as Occupant;
     yield* this.residents?.standing() ?? [];
     yield* this.lore?.standing() ?? [];
   }
@@ -1658,26 +1945,45 @@ export class FieldScene extends Phaser.Scene {
     }
     // the monsters, their shots in flight and the fight's effects, as a run floor hides them
     this.fight?.hideWhere(hidden);
+    this.bookEffects.hideWhere(hidden);
+    // a hound is a body that moves, hidden as a monster is (FS-X2CMM R47)
+    this.hounds?.hideWhere(hidden);
     this.residents?.hideWhere(hidden);
     this.lore?.hideWhere(hidden);
   }
 
   /**
-   * Still water on each `water` keep-out (§Change: A sprawling Meadows R86): its surface laid flat
-   * on the ground plane, over the grass and under every prop, its reeds and rim stones standing
-   * round it from `planKeepOutDressing`. A stream's rects run on into each other, banked and rounded
-   * only where they meet the ground, and its water runs on under each crossing (`extra`; FS-W7RM2 §F
-   * R26, R30). Drawn in code, so it needs no baked sheet.
+   * Still water on each `water` keep-out (§Change: A sprawling Meadows R86), over the grass and under
+   * every prop, its reeds and rim stones standing round it from `planKeepOutDressing`. A stream's
+   * rects run on into each other, banked only where they meet the ground, and its water runs on under
+   * each crossing (`extra`; FS-W7RM2 §F R26, R30). The look's baked water, laid a tile at a time as
+   * the Fen lays its bog, soft at its banks and coloured by the look's multiply (`planWaterTiles`;
+   * FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06); until that sheet is baked, a flat surface
+   * on the ground plane, rounded at its banked corners.
    */
-  private drawStillWater(keepOuts: readonly KeepOut[], surface: number, extra: readonly WaterSurface[] = []): void {
+  private drawStillWater(
+    keepOuts: readonly KeepOut[],
+    look: NonNullable<FieldDressingLook["water"]>,
+    extra: readonly WaterSurface[] = [],
+  ): void {
     const pools = [...planStillWater(keepOuts), ...extra];
     if (pools.length === 0) return;
+    if (look.sheet && this.art.has(look.sheet)) {
+      for (const tile of planWaterTiles(pools, look.sheet, worldSeed("field"))) {
+        const s = worldToScreen(tile.at.x, tile.at.y);
+        // on whole px, as the ground's own tiles are stamped, so no seam opens between two
+        const sprite = artSprite(this, this.art, Math.round(s.x), Math.round(s.y), tile.sheet, { animation: tile.animation, index: tile.index });
+        sprite.setDepth(GROUND_DEPTH + 0.5).setAlpha(tile.alpha ?? 1);
+        if (look.tint !== undefined) sprite.setTint(look.tint);
+      }
+      return;
+    }
     const plane = addWorldPlane(this);
     plane.root.setDepth(GROUND_DEPTH + 0.5);
     const water = this.add.graphics();
     for (const pool of pools) {
       const { x, y, width, height, corners } = pool;
-      water.fillStyle(surface, 1);
+      water.fillStyle(look.surface, 1);
       water.fillRoundedRect(x, y, width, height, corners);
       // a pale line of daylight along its banks
       water.lineStyle(3, BARROW_HEX.vellum, 0.18);
@@ -1722,10 +2028,16 @@ export class FieldScene extends Phaser.Scene {
     this.gatesDrawn = true;
     for (const gate of gates) {
       const kind = gateKind(this.field, gate.destination);
-      if (kind === "road") this.drawGate(gate, gateSign(this.field, gate));
-      // a castle's door is its gatehouse's dark arch, drawn with the castle (FS-94CK3 §E R23, R24)
-      else if (kind === "door" && this.look.castle && this.art.has(this.look.castle.gatehouse)) continue;
-      else this.drawPassage(gate, kind);
+      if (kind === "road") {
+        this.drawGate(gate, gateSign(this.field, gate));
+        continue;
+      }
+      // a castle's door is its gatehouse's dark arch, drawn with the castle (FS-94CK3 §E R23, R24); a
+      // Sands tomb's its mastaba's sunken doorway, only ringed until the mastaba is baked and never a
+      // door piece (FS-RSRDG § Change: Owner review 2026-12-06, OR7)
+      const mark = kind === "door" ? doorsInLandmarks(this.look, (sheet) => this.art.has(sheet)) : "stand-in";
+      if (mark === "ring") this.ringGate(gate);
+      else if (mark === "stand-in") this.drawPassage(gate, kind);
     }
     // a road end with no gate yet keeps its signpost, reading nothing (FS-W7RM2 §B R6, R7)
     if (this.look.roads && this.art.has(SIGNPOST))

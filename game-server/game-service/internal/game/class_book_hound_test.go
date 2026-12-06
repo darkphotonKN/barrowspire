@@ -5,6 +5,7 @@ import (
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -116,6 +117,25 @@ func TestRegenerateFloor_ClearsTheHound(t *testing.T) {
 	require.NoError(t, s.regenerateFloor())
 
 	assert.Empty(t, hounds(s), "the old floor's hound went with it")
+}
+
+// A hound leaves with its archer: an archer taken out of a field (a leave, a
+// drop, a gate crossing) takes their hound from it, and another archer's
+// stays. FS-X2CMM §E R28; §Change: Owner review 2026-12-06 OR4.
+func TestRemovePlayer_TheHoundLeavesWithItsArcher(t *testing.T) {
+	s := unstartedField(t)
+	archer, _ := placeDelverAt(t, s, "archer", 15, 500, 500)
+	other, _ := placeDelverAt(t, s, "archer", 15, 1500, 500)
+	callTheHound(t, s, archer, 500+3*cell, 500)
+	require.NoError(t, castCallTheHound(s, other, 1500+3*cell, 500))
+	ticks(s, castTicks(2))
+	require.Len(t, hounds(s), 2)
+
+	s.RemovePlayer(archer.String())
+
+	left := hounds(s)
+	require.Len(t, left, 1, "the leaver's hound went with them")
+	assert.Equal(t, s.playerIDToEntitiesID[other], systems.ArcherOf(left[0]), "the other archer's hound stays")
 }
 
 // The hound never holds the run open: with its archer, the party's last

@@ -237,9 +237,10 @@ export const CHAPEL_WALLS: WallSheets = {
 };
 
 /**
- * A tomb's walls (FS-RSRDG §E R33, §F R40): sandstone blocks cut as the tower's masonry partitions
- * are, as thick, the full-height face plain or pillared with carved glyph panels among them, the low
- * face plain or pillared. No kind carries a light (a tomb's light is its braziers, §E R34) and there is
+ * A tomb's walls (FS-RSRDG §E R33, §F R40): cut as the tower's masonry partitions are, as thick, but
+ * faced as the Sands' people built (§Change: Owner review 2026-12-06 OR10): a dressed limestone dado,
+ * lime plaster and painted bands; the full-height face plain or pillared with painted glyph panels
+ * among them, the low face plain or pillared. No kind carries a light (a tomb's light is its braziers, §E R34) and there is
  * no stone cap: a tomb has no building in it. The wall-sheet option an interior look names
  * (`FieldLook.walls`).
  */
