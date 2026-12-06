@@ -34,6 +34,17 @@ func (s *Session) FloorMapMessage() (types.Message, bool) {
 	return *message, true
 }
 
+// FieldWalls is a field world's walls, every one, whole and never cut by
+// nearness, for its world_entered: a field's walls are static map geometry and
+// ride the arrival, never a state (FS-JMQ16 §G R30d, D27). Safe to read from
+// any goroutine: walls never move. False in every world that is not a field.
+func (s *Session) FieldWalls() ([]*types.WallState, bool) {
+	if s.worldType != types.WorldTypeField {
+		return nil, false
+	}
+	return wallStatesOf(s.EntityManager.GetAllEntities()), true
+}
+
 // publishFloorMap makes the floor at depth, as it stands now, the one the map
 // describes: after its build, and again when a secret door opens (FS-5FZ4J §F
 // R37). Its walls are fresh values, never the pooled backend state's.
@@ -126,7 +137,8 @@ type shellWall struct {
 }
 
 // wallStatesOf is every wall among entities as a snapshot used to carry it:
-// its house, its id, its top-left corner and its size.
+// its house, its id, its top-left corner, its size and, a field keep-out's
+// only, its dressing kind (FS-X2F2H §Change: A sprawling Meadows R73).
 func wallStatesOf(entities []*ecs.Entity) []*types.WallState {
 	walls := []*types.WallState{}
 	for _, entity := range entities {
@@ -146,6 +158,7 @@ func wallStatesOf(entities []*ecs.Entity) []*types.WallState {
 			Position: &types.Position{X: transform.X, Y: transform.Y},
 			Width:    wall.Width,
 			Height:   wall.Height,
+			Dressing: string(wall.Dressing),
 		})
 	}
 	return walls

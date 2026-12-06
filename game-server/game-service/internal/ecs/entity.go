@@ -165,6 +165,8 @@ const (
 	ComponentTypePortcullis     ComponentType = "Portcullis"
 	// the way out at the top floor's fallen boss (FS-R82P4 §B R7)
 	ComponentTypeWayOut ComponentType = "WayOut"
+	// a field's dormant slot's prop, a sarcophagus (FS-THHST §E R18)
+	ComponentTypeDormantProp ComponentType = "DormantProp"
 )
 
 type Entity struct {

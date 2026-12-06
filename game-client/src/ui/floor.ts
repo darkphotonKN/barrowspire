@@ -83,6 +83,8 @@ export interface InteractReply {
   target?: string;
   /** The unit vector in world axes from a wall clue to its target, on a `wall_clue` reply (R20). */
   toward?: { x: number; y: number };
+  /** A field lore object's key, on a `lore_object` reply (FS-6J5F3 §A R4): its line is the client's. */
+  key?: string;
 }
 
 /**

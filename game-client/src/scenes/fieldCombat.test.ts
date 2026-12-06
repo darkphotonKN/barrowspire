@@ -66,7 +66,9 @@ function fieldOnStage() {
   const sendMessage = vi.fn();
   const cursor = vi.fn();
   const hits = { play: vi.fn(), clearAll: vi.fn() };
-  const projectiles = { sync: vi.fn(), clear: vi.fn() };
+  const projectiles = { sync: vi.fn(), clear: vi.fn(), hideWhere: vi.fn() };
+  /** The effects runtime the fight plays on, as far as the hide rule reaches it. */
+  const effects = { hideWhere: vi.fn() };
   const body = drawn();
   const art = ArtLibrary.empty({ warn: () => {} });
   const clock = { now: 0 };
@@ -112,6 +114,7 @@ function fieldOnStage() {
     button: () => button.pressed,
     claimed: () => claim.now,
     projectiles,
+    effects,
     hits,
     cursor,
     bodyOf: (id) => (id === "e_me" ? (body as never) : undefined),
@@ -123,7 +126,7 @@ function fieldOnStage() {
     monsters = [boar("b1", 1000), boar("b2", 1100, "dead")],
     others: ReturnType<typeof me>[] = [],
   ) => combat.sync({ current_player: player as never, other_players: others as never, monsters: monsters as never, projectiles: [] });
-  return { combat, sprites, sendMessage, cursor, hits, projectiles, body, state, clock, button, claim, kit, look, sounds, stuns };
+  return { combat, sprites, sendMessage, cursor, hits, projectiles, effects, body, state, clock, button, claim, kit, look, sounds, stuns };
 }
 
 describe("FieldCombat (FS-X2F2H §Requirements 56)", () => {
@@ -210,6 +213,22 @@ describe("FieldCombat (FS-X2F2H §Requirements 56)", () => {
     state(me(990));
     sprites[2].handlers.pointerdown();
     expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+});
+
+// FS-6J5F3 §C R22 (FS-9PN7X §C.2): whatever of the fight stands where the hide rule names is hidden,
+// as on a run floor: the monsters, the shots in flight and the effects playing
+describe("FieldCombat the hide rule (FS-6J5F3 §C R22)", () => {
+  it("should hand the one hide rule to the monsters, the projectiles in flight and the effects runtime", () => {
+    const { combat, projectiles, effects } = fieldOnStage();
+    const monsters = vi.spyOn(combat.monsters, "hideWhere");
+    const hidden = (at: { x: number; y: number }) => at.x < 100;
+
+    combat.hideWhere(hidden);
+
+    expect(monsters).toHaveBeenCalledWith(hidden);
+    expect(projectiles.hideWhere).toHaveBeenCalledWith(hidden);
+    expect(effects.hideWhere).toHaveBeenCalledWith(hidden);
   });
 });
 
@@ -313,6 +332,60 @@ describe("FieldCombat the Arrow Rain aim on key 3 (FS-04EEA R38)", () => {
     combat.treeAbility({ x: 260, y: 500 });
     combat.cancelAim();
     combat.releaseTreeAbility({ x: 260, y: 500 });
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+// ADR-0118 (owner review 2026-12-06): the class book works in every world but the town, a field among them
+describe("FieldCombat the class book's pages (FS-X2CMM R40, R41)", () => {
+  /** The field as an armed page reads it: me at (200, 500), the dungeon's 80 px cell, every point walkable. */
+  const aim = (cursor: { x: number; y: number }) => ({
+    from: { x: 200, y: 500 },
+    cursor,
+    cell: 80,
+    allies: [{ id: "me", at: { x: 200, y: 500 }, self: true }],
+  });
+
+  it("should cast a none or self page at once from where the player stands", () => {
+    const { combat, state, sendMessage } = fieldOnStage();
+    state(me(200, 100, "warrior"));
+    expect(combat.pressPage("hardened")).toBe(true);
+    expect(sendMessage).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "hardened", target_x: 200, target_y: 500 });
+    expect(combat.armed).toBe(false);
+  });
+
+  it("should arm a ground page, and cast it at a valid point on the next click, disarming", () => {
+    const { combat, state, sendMessage } = fieldOnStage();
+    state(me(200));
+    combat.pressPage("witchlight");
+    expect(combat.armed).toBe(true);
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    expect(combat.castArmed(aim({ x: 300, y: 500 }))).toBe(true);
+    expect(sendMessage).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "witchlight", target_x: 300, target_y: 500 });
+    expect(combat.armed).toBe(false);
+  });
+
+  it("should disarm with nothing sent on a disarm, and as the player falls", () => {
+    const { combat, state, sendMessage } = fieldOnStage();
+    state(me(200));
+    combat.pressPage("witchlight");
+    expect(combat.disarm()).toBe(true);
+    expect(combat.armed).toBe(false);
+
+    combat.pressPage("witchlight");
+    state(me(200, 0));
+    expect(combat.armed).toBe(false);
+    expect(combat.pressPage("witchlight")).toBe(false);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("should neither attack nor cast the class ability while a page is armed", () => {
+    const { combat, state, sprites, sendMessage } = fieldOnStage();
+    state(me(1000 - STRIKE_RANGE + 10));
+    combat.pressPage("witchlight");
+    sprites[0].handlers.pointerdown();
+    combat.cast("primary", { x: 900, y: 500 });
     expect(sendMessage).not.toHaveBeenCalled();
   });
 });

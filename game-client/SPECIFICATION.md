@@ -208,9 +208,16 @@ server state and sends intents. ✅
 
 - [x] Field world scene → FS-X2F2H
 - [x] Gentle Meadows look and creature → FS-X2F2H
-- [x] Forlorn Forest look and creatures → FS-3QHQZ
+- [ ] ~Forlorn Forest look and creatures~ → superseded by FS-T1V3G
 - [x] Field edges without a horizon → FS-KSD6K
 - [ ] Field minimap → FS-P0HSP
+- [ ] Moving between linked field worlds and interior floors → FS-JMQ16
+- [ ] Reading lore, talking to residents and entering huts in field worlds → FS-6J5F3
+- [ ] Dormant monsters and field bosses drawn in field worlds → FS-THHST
+- [ ] The Wayfarers' Road look and creatures → FS-W7RM2
+- [ ] The Greywold Barrens and Castle Varnhold look and creatures → FS-94CK3
+- [ ] The Ashmar Sands and tomb look and creatures → FS-RSRDG
+- [ ] The Forlorn Fen look and creatures → FS-T1V3G
 
 ### Party
 

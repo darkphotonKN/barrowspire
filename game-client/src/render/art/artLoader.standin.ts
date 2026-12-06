@@ -35,7 +35,9 @@ export function withSpecLooks(manifest: ArtManifest, ...groups: string[]): ArtMa
  * (each class's whole figure, on demand since FS-4X983 E5: `WHOLE_FIGURE_ART`), the 14 small ones,
  * the tome and altar's `summoning` (FS-3103M §I) and the sealed floor's props, `sealed`
  * (FS-5FZ4J §K R57), its second page the encounters' cage and key (FS-4EC7Z §H R36), and each
- * class's layered body sheets and each race's default head (FS-4X983 R24, R25).
+ * class's layered body sheets and each race's default head (FS-4X983 R24, R25), and the zones' kits
+ * no scene table names yet (a field hut's `hut`; the Fen's `fen` and the Road's `road` and `bandits` are
+ * their scenes' since their looks and lore objects stood, FS-T1V3G §C R28, FS-W7RM2 §E R21, §F R32).
  * The tiered roster's variant groups are not here: each is floor-scoped and fetched on demand
  * (FS-C8VM7 §G R41, ADR-0081); nor are the head groups (`head_*`, R26) or the creator's preview
  * groups (`<stem>_preview`, R34), each on demand.
@@ -53,6 +55,7 @@ export const RESIDENT_ART_PAGES = [
   "ground-0",
   "hall-0",
   "hound-0",
+  "hut-0",
   "icons-0",
   "interior-0",
   "knight-1",

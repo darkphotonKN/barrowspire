@@ -4,6 +4,7 @@ import type { FloorRegion, WallState } from "@/types/gameState";
 import { FIXTURE, GOLDEN, fixtureFrom, format } from "../../../tools/fixtures/dungeon-fixture.mjs";
 import * as shadow from "../../../tools/bake/page/shadow.js";
 import {
+  DUNGEON_CELL,
   RegionGrid,
   dressingRooms,
   dungeonWalls,
@@ -857,5 +858,17 @@ describe("a shaped room's walls (FS-KE075 §Change: Room variety R86)", () => {
       [1, false],
       [2, true],
     ]);
+  });
+});
+
+// One cell for every scene (a run floor before its map is in, a field with no grid of its own), read from the
+// server's own source so it cannot drift from what the server measures a page's range in (`bookCellSize`).
+describe("the dungeon's cell (FS-X2CMM §B R12; §Change: Owner review 2026-12-06 OR7)", () => {
+  it("should be the server's first floor's cell size", () => {
+    const go = readFileSync(new URL("../../../../game-server/game-service/internal/levelgen/dungeon.go", import.meta.url), "utf8");
+    const floor1 = go.slice(go.indexOf("var DungeonFloor1Params"));
+    const match = floor1.match(/CellSize:\s*(\d+)/);
+    expect(match).not.toBeNull();
+    expect(DUNGEON_CELL).toBe(Number(match![1]));
   });
 });

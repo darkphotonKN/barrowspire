@@ -41,6 +41,16 @@ export const FUNCTION_NPC_SHEETS: Record<
  */
 export const BESPOKE_FOLK_SHEETS: Readonly<Record<string, string>> = {
   confessor: "folk_confessor",
+  // Old Mosswick, the Meadows' hermit (FS-6J5F3 §E R35)
+  hermit: "folk_hermit",
+  // FS-RSRDG §G R45: Ishra the lantern-bearer, the Ashmar Sands' resident (I-RSRDG-16's bake)
+  lantern_bearer: "folk_lantern_bearer",
+  // Mother Silt, the Forlorn Fen's resident (FS-T1V3G, I-T1V3G-7's appearance `bog_witch`)
+  bog_witch: "folk_bog_witch",
+  // Brother Wend, the Wayfarers' Road's pilgrim (FS-W7RM2 §F R32, I-W7RM2-10's bake)
+  road_pilgrim: "folk_road_pilgrim",
+  // the Gatewarden's shade at the Greywold Barrens' castle door (FS-94CK3 §I R48), on `barrens_kit`
+  gatewarden: "folk_gatewarden",
 };
 
 /** The clips a resident plays: they idle and walk, and never fight or fall. */

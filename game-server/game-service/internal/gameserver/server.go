@@ -472,20 +472,15 @@ func (s *Server) joinHub(conn *websocket.Conn, character types.CharacterInPlay, 
 		return current, nil
 	}
 
-	// From a field: the visit settles and the player is seated home at the
-	// field's gate as the requested character, past the cap, since coming home
-	// is not arriving. A field is never resumed (FS-X2F2H §Requirements 19).
+	// From a field: the journey settles and the player is seated home at the
+	// hub gate they come home to as the requested character, past the cap,
+	// since coming home is not arriving. A field is never resumed (FS-X2F2H
+	// §Requirements 19; FS-JMQ16 §C R17).
+	var leftField uuid.UUID
 	if current, inWorld := s.GetGameSession(player.CurrentGameSessionId); inWorld &&
 		current.WorldType() == types.WorldTypeField {
-		s.endVisit(s.ctx, current, player.ID)
-		if !hub.HasPlayer(player.ID) {
-			place, _ := current.FieldPlace()
-			x, y, ok := hub.GateArrival(place.HubGate)
-			if !ok {
-				x, y = constants.HubSpawnX, constants.HubSpawnY
-			}
-			hub.AddPlayerAt(player.ID, character, s.tokenOf(player), x, y)
-		}
+		s.comeHomeFrom(hub, current, player, character)
+		leftField = current.ID
 	}
 
 	// The world decides whether it has room, under its own lock. Counting from
@@ -499,6 +494,22 @@ func (s *Server) joinHub(conn *websocket.Conn, character types.CharacterInPlay, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	// The record moves to the hub only from a field this call has already
+	// brought them home from. A crossing or an entry that moved it into
+	// another field since it was read left a body and an open journey there:
+	// that journey is ended where the record names now, settled once, and the
+	// move tried again (FS-JMQ16 §C R15, ADR-0114).
+	for {
+		field, inField := s.fieldOfRecordLocked(player)
+		if !inField || field.ID == leftField {
+			break
+		}
+		s.mu.Unlock()
+		s.comeHomeFrom(hub, field, player, character)
+		leftField = field.ID
+		s.mu.Lock()
+	}
+
 	connected := constants.Connected
 
 	for _, record := range s.everyRecordOf(player) {
@@ -508,6 +519,32 @@ func (s *Server) joinHub(conn *websocket.Conn, character types.CharacterInPlay, 
 	}
 
 	return hub, nil
+}
+
+// comeHomeFrom is enter_hub leaving field: the member's journey there ends and
+// settles if it is still open, and they are seated in the hub as character at
+// the hub gate they come home to, past the cap, unless a body of theirs is
+// already there. The record is the caller's to move.
+func (s *Server) comeHomeFrom(hub, field *game.Session, player *types.Player, character types.CharacterInPlay) {
+	journey, _ := s.endVisit(s.ctx, field, player.ID)
+	if hub.HasPlayer(player.ID) {
+		return
+	}
+	x, y, ok := hub.GateArrival(homeGate(field, journey))
+	if !ok {
+		x, y = constants.HubSpawnX, constants.HubSpawnY
+	}
+	hub.AddPlayerAt(player.ID, character, s.tokenOf(player), x, y)
+}
+
+// fieldOfRecordLocked is the field world the member's record names, if it
+// names one. Callers hold the lock.
+func (s *Server) fieldOfRecordLocked(player *types.Player) (*game.Session, bool) {
+	world, exists := s.sessions[player.CurrentGameSessionId]
+	if !exists || world.WorldType() != types.WorldTypeField {
+		return nil, false
+	}
+	return world, true
 }
 
 /**

@@ -13,7 +13,7 @@ import (
 * leave on a delver's book: its book cooldowns and its timed book states.
 *
 * A cast passes every gate in bookGates, in order, then its page's own in
-* pageGates (Recall's someone to pull, Heave's block free to go) and
+* pageGates (Recall's known party and someone to pull, Heave's block free to go) and
 * pageCastGates (Pick the Lock's shut cage), or is
 * refused with no effect, no cost and no cooldown. An instant page then pays
 * its cost, starts its book cooldown (or is spent) and has its effect, through
@@ -38,6 +38,10 @@ var (
 	ErrBadPageTarget   = errors.New("target does not fit the page or is out of range")
 	ErrAlreadyCasting  = errors.New("caster already casting a page")
 	ErrNoOneToPull     = errors.New("no teammate in play to recall")
+	// ErrRecallNoParty refuses a Recall by a caster whose party the world
+	// does not know: outside a run it pulls only the caster's party
+	// (ADR-0118). Unlike the rest, its caster is told (game's refusePage).
+	ErrRecallNoParty = errors.New("recall pulls only your party here")
 )
 
 // BookCast is one page cast as the tick takes it: the page, its caster, and
@@ -104,6 +108,25 @@ type PageEntryPoints struct {
 	// Hires is the world's hire entry point, Strike a Deal's effect
 	// (book_strike_a_deal.go, R56). Nil hires none.
 	Hires GroupHirer
+	// Party is who counts as the caster's party: who a Recall may pull
+	// (book_recall.go, R25) and who an ally page may name (gateTarget, R15).
+	// ADR-0118. Nil counts every player in play, as a run does.
+	Party PartyTest
+}
+
+// PartyTest is whether two players are of one party as the world knows it: in
+// a run every delver in play is (a run's roster is its party), elsewhere only
+// members of one party in the session's party cache, never a stranger
+// (ADR-0118). SameParty(p, p) is whether the world knows p in a party at all.
+// The world's.
+type PartyTest interface {
+	SameParty(a, b *ecs.Entity) bool
+}
+
+// sameParty is whether a and b are of one party as cast's world knows it; a
+// cast with no party test counts everyone in play.
+func sameParty(cast BookCast, a, b *ecs.Entity) bool {
+	return cast.Party == nil || cast.Party.SameParty(a, b)
 }
 
 // pageResolver has a page's effect, once its cast is accepted and paid for.
@@ -187,10 +210,11 @@ var bookGates = []bookGate{
 type pageGate func(world *ecs.EntityManager, cast BookCast) error
 
 // pageGates are the conditions a page adds, judged after bookGates at the
-// cast and again at its completion (R17).
+// cast and again at its completion (R17). A page's own refusal therefore never
+// speaks over the book's: a warrior's Recall is not in their book first.
 var pageGates = map[components.PageID]pageGate{
 	components.PageHeave:  gateHeave,
-	components.PageRecall: gateSomeoneToPull,
+	components.PageRecall: gateRecall,
 }
 
 // pageCastGates are conditions a page's entry point judges as well, which the
@@ -401,8 +425,9 @@ func gateCost(cast BookCast, _ *components.BookComponent) error {
 }
 
 // gateTarget judges the target against the page's target kind and range on
-// the tick the cast is taken, from the caster's centre, never clamped.
-// FS-X2CMM §C R13–R15.
+// the tick the cast is taken, from the caster's centre, never clamped. An ally
+// is a player in play of the caster's party, as the world knows it (ADR-0118).
+// FS-X2CMM §C R13–R15; §Change: Owner review 2026-12-06 OR5.
 func gateTarget(cast BookCast, _ *components.BookComponent) error {
 	switch cast.Page.Target {
 	case TargetSelf, TargetNone:
@@ -422,7 +447,7 @@ func gateTarget(cast BookCast, _ *components.BookComponent) error {
 			}
 			return ErrBadPageTarget
 		}
-		if cast.Target == nil || !InPlay(cast.Target) {
+		if cast.Target == nil || !InPlay(cast.Target) || !sameParty(cast, cast.Caster, cast.Target) {
 			return ErrBadPageTarget
 		}
 	case TargetInteractable:

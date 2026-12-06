@@ -19,13 +19,14 @@ sheet, chases until it is in its shooting range with line of sight, and
 shoots where the others strike (FS-B4SG9 §A R4–R6). A monster with an ability
 on its sheet uses it in place of a swing when it is ready and its target is
 inside its distances (FS-C8VM7 §B R12; monster_ability.go). A stunned monster
-does none of it until its stun runs out (FS-04EEA §C; stun).
+does none of it until its stun runs out (FS-04EEA §C; stun), and a woken
+dormant monster none of it until its rise ends (FS-THHST §E R19; rise).
 
 It only sets a monster's velocity, facing and AI state. MovementSystem moves
 and collides it, exactly as it does a delver, and a strike is an attack intent
 the CombatSystem resolves later in the same tick. The one exception is a
-Ravener's pounce: the leap moves the monster itself, colliding with nothing
-(pounce, monster_ability.go). Runs in a run only, before movement.
+Ravener's pounce, and a charge's rush: the leap moves the monster itself,
+colliding with nothing (pounce, monster_ability.go). Runs in a run only, before movement.
 
 On a dungeon floor it is given the floor's cell grid, and monsters chase,
 wander and walk home by A* paths over it (FS-KE075 §D, ADR-0062). With no grid
@@ -41,6 +42,19 @@ type MonsterAISystem struct {
 	cells []int
 	// nights is this tick's warriors under the Long Night (book_long_night.go)
 	nights []longNight
+	// pulls is this tick's camp pulls' scratch (pullCamps)
+	pulls []campPull
+	// tethers is this tick's tethered groups' tally (monster_tether.go)
+	tethers []tetherGroup
+	// entities is this tick's, read for the walls a charge's rush would cross
+	// only when one is about to rush, and for who is in a king's chamber as
+	// its call lands (monster_ability.go)
+	entities []*ecs.Entity
+
+	// Court wakes a boss's chamber's dormant dead as its call lands (FS-RSRDG
+	// §D R26): a field's population; nil where there is none, and a call then
+	// wakes nothing.
+	Court Court
 }
 
 /*
@@ -82,6 +96,8 @@ type quarry struct {
 func (s *MonsterAISystem) Update(deltaTime float64, entities []*ecs.Entity) {
 	targets := quarries(entities)
 	s.nights = longNights(s.nights[:0], entities)
+	s.entities = entities
+	defer func() { s.entities = nil }()
 
 	for _, entity := range entities {
 		mc, isMonster := entity.GetComponent(ecs.ComponentTypeEnemy)
@@ -98,9 +114,76 @@ func (s *MonsterAISystem) Update(deltaTime float64, entities []*ecs.Entity) {
 		at := tc.(*components.TransformComponent)
 		velocity := vc.(*components.VelocityComponent)
 
+		had := monster.Target
 		s.think(deltaTime, entity, monster, at, velocity, targets)
+		if monster.Camp != uuid.Nil && monster.Target != uuid.Nil && monster.Target != had {
+			s.pulls = append(s.pulls, campPull{camp: monster.Camp, target: monster.Target})
+		}
+		s.tally(entity, monster, at, had)
 	}
+	s.pullCamps(entities, targets)
+	// a tethered group past its tether, or with no one left, resets (FS-THHST §C)
+	s.resetTethers(entities)
 	s.runHounds(deltaTime, entities) // the archers' hounds, after them (book_hound.go)
+}
+
+// campPull is a camp member taking up a target this tick: whom its camp-mates
+// are pulled onto.
+type campPull struct {
+	camp   uuid.UUID
+	target uuid.UUID
+}
+
+/*
+pullCamps pulls each camp a member of which took up a target this tick, by
+aggro, by a hit or by being pulled (FS-THHST §B R8): every other living member
+of it with no target takes up the same one, as if that player had hit it, at
+any distance and exempt from the leash until it has closed inside its leash
+radius of them once (the Retaliating rule, target). A member already hunting
+someone keeps its target. With two pulls on one camp in a tick, the first in
+tick order wins. A monster of no camp is never touched. Runs once the tick's
+targets are settled, so a pulled member hunts from its next tick.
+*/
+func (s *MonsterAISystem) pullCamps(entities []*ecs.Entity, targets []quarry) {
+	if len(s.pulls) == 0 {
+		return
+	}
+	defer func() { s.pulls = s.pulls[:0] }()
+
+	for _, entity := range entities {
+		mc, isMonster := entity.GetComponent(ecs.ComponentTypeEnemy)
+		if !isMonster || !alive(entity) {
+			continue
+		}
+		monster := mc.(*components.MonsterComponent)
+		// a returning member answers no hit, so no pull either (FS-THHST §C R14)
+		if monster.Camp == uuid.Nil || monster.Target != uuid.Nil || monster.Returning {
+			continue
+		}
+		tc, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform)
+		if !hasTransform || !entity.HasComponent(ecs.ComponentTypeVelocity) {
+			continue
+		}
+
+		for _, pull := range s.pulls {
+			if pull.camp != monster.Camp {
+				continue
+			}
+			if target, ok := find(pull.target, targets); ok {
+				takeUp(monster, tc.(*components.TransformComponent), target)
+			}
+			break
+		}
+	}
+}
+
+// takeUp sets a targetless monster on a body as a hit from them would: exempt
+// from the leash while they stand beyond it, walking fresh once the hunt ends.
+func takeUp(monster *components.MonsterComponent, at *components.TransformComponent, target quarry) {
+	monster.Target = target.id
+	monster.Retaliating = distance(at, target.at) > monster.LeashRadius
+	monster.Wander = components.Wandering{}
+	forget(&monster.Route)
 }
 
 // think runs one monster's tick: keep, drop or acquire a target, then stand
@@ -121,6 +204,16 @@ func (s *MonsterAISystem) think(
 	monster.Route.SearchIn = max(monster.Route.SearchIn-deltaTime, 0)
 	// a stun runs out on its own clock, whatever else it does (FS-04EEA §C R15)
 	monster.StunRemaining = max(monster.StunRemaining-deltaTime, 0)
+
+	// a woken dormant monster stands its rise out (FS-THHST §E R19)
+	if monster.RiseRemaining > 0 && rise(deltaTime, monster, velocity) {
+		return
+	}
+
+	// a reset monster walks home deaf to everyone (FS-THHST §C R14)
+	if monster.Returning && s.goHome(deltaTime, monster, at, velocity) {
+		return
+	}
 
 	// a fleeing monster turns on no one and answers no hit until it arrives;
 	// a stun still holds it (FS-4EC7Z §E R18)
@@ -149,6 +242,12 @@ func (s *MonsterAISystem) think(
 	}
 	if monster.WindUpRemaining > 0 {
 		s.windUp(deltaTime, entity, monster, at, velocity, target, hunting)
+		return
+	}
+	// an armed call at half health, in a fight, takes the place of whatever
+	// it would do next (FS-RSRDG §D R26)
+	if hunting && callsCourt(entity, monster) {
+		startCall(monster, at, velocity, target)
 		return
 	}
 	if monster.ClawShowRemaining > 0 {
@@ -206,6 +305,29 @@ func (s *MonsterAISystem) think(
 	monster.Action = components.MonsterActionAttack
 }
 
+/*
+rise is a rising monster's tick (FS-THHST §E R19): while its rise runs it
+stands, without turning, and starts nothing, though it can be hit, and a hit
+is kept for when it is up. On the tick the rise ends it takes up the player
+who last hit it or, with none, its waker, as if hit by them, and reports
+false: it thinks as any monster from that tick, a stun outlasting the rise
+included. A stun lands on it meanwhile but the rise clock runs on.
+*/
+func rise(deltaTime float64, monster *components.MonsterComponent, velocity *components.VelocityComponent) bool {
+	monster.RiseRemaining -= deltaTime
+	if monster.RiseRemaining > stunEpsilon {
+		velocity.VX, velocity.VY = 0, 0
+		monster.Action = components.MonsterActionRise
+		return true
+	}
+	monster.RiseRemaining = 0
+	if monster.LastAttacker == uuid.Nil {
+		monster.LastAttacker = monster.Waker
+	}
+	monster.Waker = uuid.Nil
+	return false
+}
+
 // stunEpsilon absorbs the float drift of summing tick lengths, so a stun
 // ends on the tick its length is used up.
 const stunEpsilon = 1e-9
@@ -216,15 +338,23 @@ longer of the two remaining, never their sum. A wind-up in progress, a strike,
 a slam, a draw or a monster ability still on the ground, ends with nothing
 landing, the cooldowns it started left spent; a claw's show gives way to the
 stun. A leap already in the air is left to land. FS-04EEA §C R14, R16, R17.
+A returning monster takes none (FS-THHST §C R14); a rising one takes it but
+still shows its rise (§E R19, §Edge States "Stun on a rising monster").
 */
 func stun(monster *components.MonsterComponent, seconds float64) {
+	// a returning monster takes no stun (FS-THHST §C R14)
+	if monster.Returning {
+		return
+	}
 	monster.StunRemaining = max(monster.StunRemaining, seconds)
 	monster.WindUpRemaining = 0
 	if !monster.AbilityPending.Leaping {
 		monster.AbilityPending = components.PendingAbility{}
 	}
 	monster.ClawShowRemaining = 0
-	monster.Action = components.MonsterActionStunned
+	if monster.RiseRemaining <= 0 {
+		monster.Action = components.MonsterActionStunned
+	}
 }
 
 // stunned is a stunned monster's tick once its timers have run and its target
@@ -297,6 +427,8 @@ func (s *MonsterAISystem) target(monster *components.MonsterComponent, at *compo
 	if !ok {
 		if monster.Target != uuid.Nil {
 			forget(&monster.Route)
+			// a patrol goes back to its beat (FS-THHST §D R17)
+			rejoin(monster, at)
 		}
 		monster.Target = uuid.Nil
 		return quarry{}, false
@@ -387,7 +519,9 @@ const strikeReach = 1.25
 
 // wander walks a monster with no target to random spots around home: on a
 // dungeon floor to the centres of walkable cells near home, by path, which is
-// also how a leashed monster gets home (FS-KE075 §D R25).
+// also how a leashed monster gets home (FS-KE075 §D R25). A patrol walks its
+// route's points in turn instead, with the same steering (FS-THHST §D R16;
+// monster_patrol.go).
 func (s *MonsterAISystem) wander(deltaTime float64, monster *components.MonsterComponent, at *components.TransformComponent, velocity *components.VelocityComponent) {
 	pick := func() (float64, float64) { return s.nearHome(monster) }
 	var via func(x, y float64) (float64, float64)
@@ -395,7 +529,12 @@ func (s *MonsterAISystem) wander(deltaTime float64, monster *components.MonsterC
 		pick = func() (float64, float64) { return s.cellNearHome(monster) }
 		via = func(x, y float64) (float64, float64) { return s.towards(monster, at, x, y) }
 	}
-	walk(deltaTime, &monster.Wander, monsterPace, at, velocity, pick, via)
+	walkPace := monsterPace
+	if patrols(monster) {
+		pick = func() (float64, float64) { return nextPatrolPoint(monster) }
+		walkPace = patrolPace(monster)
+	}
+	walk(deltaTime, &monster.Wander, walkPace, at, velocity, pick, via)
 
 	if velocity.VX == 0 && velocity.VY == 0 {
 		monster.Action = components.MonsterActionIdle

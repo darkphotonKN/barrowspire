@@ -109,18 +109,34 @@ describe("the book slot's K and its worlds (FS-X2CMM R36)", () => {
     expect(t.bridge.ui.book).toBe(false);
   });
 
-  it("should do nothing on K in the hub or a field, where no book stands", () => {
-    for (const world of ["hub", "field"] as const) {
-      const t = onSlot();
-      t.bridge.report(aWorld(world).report);
-      t.slot.show(t.bridge.world);
+  it("should do nothing on K in the town, where no book stands", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("hub").report);
+    t.slot.show(t.bridge.world);
 
-      t.slot.key();
-      t.slot.toggle();
-      expect(t.slot.isOpen()).toBe(false);
-      expect(t.slot.available()).toBe(false);
-      expect(t.built).toEqual([]);
-    }
+    t.slot.key();
+    t.slot.toggle();
+    expect(t.slot.isOpen()).toBe(false);
+    expect(t.slot.available()).toBe(false);
+    expect(t.built).toEqual([]);
+  });
+
+  // ADR-0118 (owner review 2026-12-06): the book stands in every world but the town
+  it("should open on K in a field, and build the book anew as the field gives way to a run", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("field").report);
+    t.slot.show(t.bridge.world);
+    expect(t.slot.available()).toBe(true);
+
+    t.slot.key();
+    expect(t.slot.isOpen()).toBe(true);
+    expect(t.bridge.ui.book).toBe(true);
+
+    t.slot.show(t.bridge.world);
+    expect(t.built).toHaveLength(1);
+    t.inRun();
+    expect(t.built[0].destroyed).toBe(true);
+    expect(t.built).toHaveLength(2);
   });
 
   it("should be refused while the menu slot is filled, after the run's end, and once the player is out of the delve", () => {
@@ -266,7 +282,7 @@ describe("the book slot's state (FS-X2CMM R37, R38)", () => {
 
   it("should keep the state heard before the run, and draw it as the run's book opens", () => {
     const t = onSlot();
-    t.bridge.report(aWorld("field").report);
+    t.bridge.report(aWorld("hub").report);
     t.slot.show(t.bridge.world);
     t.slot.hear({ kind: "seen", character: mage(7) });
     t.inRun();

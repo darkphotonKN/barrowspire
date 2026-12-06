@@ -1,8 +1,8 @@
 /**
  * The class book on the UI scene (FS-X2CMM §G R36–R39; ADR-0084, ADR-0086): the book's window, built for
- * the run as it is reported and taken down as it leaves, as the passive tree is (`uiSceneTree.ts`). It
- * stands in a run only: the hub and the fields build none, so K and the corner icon do nothing there
- * (the icon greyed, `uiSceneCorner.ts`). It reads the own-player state each world already hands the
+ * a run or a field as it is reported and taken down as it leaves, as the passive tree is (`uiSceneTree.ts`).
+ * It stands in every world but the town (owner review 2026-12-06, ADR-0118): the hub builds none, so K
+ * and the corner icon do nothing there (the icon greyed, `uiSceneCorner.ts`). It reads the own-player state each world already hands the
  * gear every tick (the gear message `seen`, its `character`): the owner's book, level and class
  * resource. No world changes for it.
  *
@@ -14,7 +14,7 @@
  * `gearOpened` ends a world's aim as it opens and the interface sounds' window rule plays for it. The
  * game never pauses: the world goes on under it, and only a press on its own ground is its (R39).
  *
- * A press on a ready page asks the run through the bridge (`{ kind: "page" }`, §H R40, R44a): the run
+ * A press on a ready page asks the world (a run or a field) through the bridge (`{ kind: "page" }`, §H R40, R44a): the run
  * arms a ground, ally or interactable page and draws its reticle, or casts a none or self page at once;
  * the book stays open, and its closing disarms (the run hears `book` go in the UI's state).
  *
@@ -45,7 +45,7 @@ export interface BookPiece {
   destroy(): void;
 }
 
-/** What a run's book is built with. */
+/** What a world's book is built with. */
 export interface BookWiring {
   /** Its own × pressed: it closes through the UI scene's act, its state reported after. */
   dismiss: () => void;
@@ -77,11 +77,13 @@ export type BookBridge = Pick<UiBridge, "world" | "ui" | "act" | "request" | "re
 
 export class UiBookSlot {
   private piece: BookPiece | null = null;
-  /** The owner's state the world last handed, and when: kept across worlds, so the run's book has it at once. */
+  /** The owner's state the world last handed, and when: kept across worlds, so the next world's book has it at once. */
   private last: BookSource | undefined;
   private heardAt = 0;
   /** The other windows as last read: at the last `sync`, or as the book opened. */
   private seen: BookOthers = {};
+  /** The world the standing book was built for. */
+  private builtFor: World | null = null;
 
   constructor(
     private readonly bridge: BookBridge,
@@ -89,20 +91,25 @@ export class UiBookSlot {
     private readonly deps: BookDeps = {},
   ) {}
 
-  /** Heard each world report, and none as the world leaves: a book for the run, kept while it stands; none elsewhere. */
+  /**
+   * Heard each world report, and none as the world leaves: a book for a run or a field, built anew for each
+   * world and kept while it stands; none in the town.
+   */
   show(report: WorldReport | null): void {
-    if (report?.world === "run" && this.piece) return;
+    if (report && report.world === this.builtFor && this.piece) return;
     this.takeDown();
-    if (report?.world !== "run") return;
+    if (!report || !bookStands(report.world)) return;
+    this.builtFor = report.world;
     this.piece = this.build(report.world, {
       dismiss: () => this.bridge.act(() => void this.close()),
       pick: (page) => this.pick(page),
     });
   }
 
-  /** Whether the book can open in the world reported: in a run only (R36). The corner icon greys without it. */
+  /** Whether the book can open in the world reported: anywhere but the town (R36). The corner icon greys without it. */
   available(): boolean {
-    return !!this.piece && this.bridge.world?.world === "run";
+    const world = this.bridge.world?.world;
+    return !!this.piece && world !== undefined && bookStands(world);
   }
 
   isOpen(): boolean {
@@ -110,7 +117,7 @@ export class UiBookSlot {
   }
 
   /**
-   * The corner row's book icon, and K inside the UI scene's act (R36): refused outside a run, while the
+   * The corner row's book icon, and K inside the UI scene's act (R36): refused in the town, while the
    * menu slot is filled, after the run's end and once the player is out of the delve. Opening it closes
    * the gear overlay and the passive tree.
    */
@@ -128,7 +135,7 @@ export class UiBookSlot {
     this.report();
   }
 
-  /** K (R36): the toggle through the UI scene's act; nothing outside a run. */
+  /** K (R36): the toggle through the UI scene's act; nothing in the town. */
   key(): void {
     if (!this.piece || this.refused()) return;
     this.bridge.act(() => this.toggle());
@@ -198,7 +205,7 @@ export class UiBookSlot {
   }
 
   /**
-   * A page pressed in the open book (§H R40, R44a): a ready page asks the run for it, which arms it or
+   * A page pressed in the open book (§H R40, R44a): a ready page asks the world for it, which arms it or
    * casts it by its target kind (the world casts, the book asks: ADR-0085 Decision 1). A locked,
    * recovering, spent or dim page does nothing.
    */
@@ -209,7 +216,7 @@ export class UiBookSlot {
 
   private refused(): boolean {
     const report = this.bridge.world;
-    if (!report || report.world !== "run" || screenOwned(this.bridge.ui)) return true;
+    if (!report || !bookStands(report.world) || screenOwned(this.bridge.ui)) return true;
     const facts = report.facts();
     return facts.ended || facts.resolved;
   }
@@ -233,11 +240,20 @@ export class UiBookSlot {
   private takeDown(): void {
     const piece = this.piece;
     this.piece = null;
+    this.builtFor = null;
     if (!piece) return;
     piece.close();
     piece.destroy();
     this.report();
   }
+}
+
+/**
+ * Whether the class book stands in `world`: every world but the town (ADR-0118). The corner row greys its
+ * icon where it does not.
+ */
+export function bookStands(world: World): boolean {
+  return world !== "hub";
 }
 
 /** What the book reads of the character the world handed (R37, R38). */

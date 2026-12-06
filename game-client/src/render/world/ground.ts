@@ -9,6 +9,7 @@
 // by path, not the barrel: the barrel pulls in the Phaser drawing helpers, and this is pure maths
 import { WORLD_PX_PER_TILE, type Point, type Rect } from "@/render/iso/projection";
 import type { House } from "./houses";
+import { TINT_IDENTITY } from "@/utils/theme";
 
 /** Which kind of world is being dressed. Mirrors `ClientGameState.world_type`. */
 export type WorldKind = "hub" | "run" | "field";
@@ -25,6 +26,11 @@ export interface GroundPiece {
   alpha?: number;
   /** A multiply over this tile alone, 0xRRGGBB: a forest's darker litter. Absent, as baked. */
   shade?: number;
+  /**
+   * Drawn mirrored left to right, which turns a tile's grain from world x to world y: a fen's
+   * planks along a boardwalk that runs along y (FS-T1V3G §C R21). Absent, as baked.
+   */
+  flip?: boolean;
 }
 
 const T = WORLD_PX_PER_TILE;
@@ -41,10 +47,11 @@ export function tileHash(tx: number, ty: number, seed: number): number {
 }
 
 /** A multiply colour eased halfway back to none: each channel halfway to full. */
-function halfway(shade: number): number {
+function halfway(shade: number, other = TINT_IDENTITY): number {
   const up = (shift: number) => {
     const v = (shade >> shift) & 0xff;
-    return Math.round(v + (255 - v) / 2) << shift;
+    const w = (other >> shift) & 0xff;
+    return Math.round(v + (w - v) / 2) << shift;
   };
   return up(16) | up(8) | up(0);
 }
@@ -138,6 +145,13 @@ export interface GroundOptions {
   litter?: readonly Rect[];
   /** A multiply over the litter alone, 0xRRGGBB, so it lies darker than the trail beside it. */
   litterShade?: number;
+  /** A multiply over the trodden open ground alone, 0xRRGGBB: a fen's peat-dark mud (FS-T1V3G §C R21). */
+  trailShade?: number;
+  /**
+   * Tiles laid as given over the ground and its decals, under the houses' floors: a fen's bog water
+   * and boardwalks (FS-T1V3G §C R20, R21). Absent, none.
+   */
+  overlay?: readonly GroundPiece[];
 }
 
 /** How far a tile's own hash pushes its apron fade, either way: a ragged rim, not a line. */
@@ -160,6 +174,7 @@ export function planGround({
   trodden = false,
   litter = [],
   litterShade,
+  trailShade,
 }: GroundOptions): GroundPiece[] {
   const seed = worldSeed(kind);
   const cols = Math.ceil(width / T);
@@ -186,9 +201,11 @@ export function planGround({
       ? { sheet: "ground_grass_dirt", animation: edge, index: 0, at }
       : { sheet: `ground_${m}`, animation: "variants", index, at };
     // under a forest's trees the grass is litter, shaded down from the trail; where it meets the
-    // trail, half shaded, so the blend tile's dirt does not step down from the dirt beside it
-    if (trodden && m === "grass" && litterShade !== undefined)
-      piece.shade = edge ? halfway(litterShade) : litterShade;
+    // trail, half shaded, so the blend tile's dirt does not step down from the dirt beside it.
+    // A fen's trail is shaded too, its peat mud: the blend tile then halfway between the two
+    if (trodden && m === "grass" && (litterShade !== undefined || (edge && trailShade !== undefined)))
+      piece.shade = edge ? halfway(litterShade ?? TINT_IDENTITY, trailShade) : litterShade;
+    if (trodden && m === "dirt" && trailShade !== undefined) piece.shade = trailShade;
     return piece;
   };
 
@@ -460,6 +477,8 @@ export interface GroundLook {
   trodden?: boolean;
   /** A multiply over that covered grass alone, so the litter lies darker than the trail. */
   litterShade?: number;
+  /** A multiply over the trodden open ground alone: a fen's peat-dark mud (FS-T1V3G §C R21). */
+  trailShade?: number;
 }
 
 /** The outdoor ground, as runs and the hub have always had it. */
@@ -499,8 +518,9 @@ export function planGroundLayer({
   const pieces = [
     ...(look.hall
       ? planHalls(world.width, world.height, look.hall, seed, look.patches)
-      : planGround({ ...world, trodden: look.trodden, litterShade: look.litterShade })),
+      : planGround({ ...world, trodden: look.trodden, litterShade: look.litterShade, trailShade: look.trailShade })),
     ...(look.decals ? planDecals({ ...world, houses }) : []),
+    ...(world.overlay ?? []),
     ...planFloors(houses, seed, look.floor, look.floorFor),
   ];
   return where ? pieces.filter((p) => where(p.at)) : pieces;

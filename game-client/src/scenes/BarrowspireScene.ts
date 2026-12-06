@@ -287,7 +287,16 @@ import { SEAL_GROUND_DEPTH, SealSet, type SealBand, type SealStage, type WallFac
 import type { SealLook } from "@/render/world/sealLooks";
 import { TrapSet } from "@/render/world/traps";
 import { CHUNK_MAX, ChunkGrid, ChunkVisibility, DUNGEON_CHUNK } from "@/render/world/chunks";
-import { RegionGrid, dressingRooms, dungeonWalls, isDungeon, sameRegions, wallPlan, type DungeonMap } from "@/render/world/dungeon";
+import {
+  DUNGEON_CELL,
+  RegionGrid,
+  dressingRooms,
+  dungeonWalls,
+  isDungeon,
+  sameRegions,
+  wallPlan,
+  type DungeonMap,
+} from "@/render/world/dungeon";
 import { buildingWallShadows, dungeonShadows } from "@/render/world/wallShadows";
 import { Exploration, partyPositions, regionAt } from "@/render/world/exploration";
 import { BookEffectSet, litPoints, type BookEffectLight } from "@/render/world/bookEffects";
@@ -345,11 +354,6 @@ const CAMERA_MARGIN = 160;
 const STAIRS_POOL_INTENSITY = 0.85;
 /** The own body's key among the run's player bodies' spec looks: never a player id (FS-1J1CB R21). */
 const OWN_BODY = "self";
-/**
- * A dungeon floor's cell, world px, before its map is in or where no dungeon grid stands: the floor map's
- * `cell_size` and the server's own fallback for a page's range (`bookCellSize`, FS-X2CMM §B R12, R24).
- */
-const DEFAULT_CELL = 80;
 /**
  * The resolved player's card (FS-QPDKN req 1–6): over the HUD (1000), under the passing notices
  * (2000), which still have the last word while it is up.
@@ -1047,7 +1051,7 @@ export class BarrowspireScene extends Phaser.Scene {
     },
     light: (spec): BookEffectLight =>
       this.lightMap?.addTransient(spec) ?? { ...spec, remove: () => undefined },
-    cell: () => this.dungeon?.grid.cell ?? DEFAULT_CELL,
+    cell: () => this.dungeon?.grid.cell ?? DUNGEON_CELL,
     reducedMotion: prefersReducedMotion(),
   });
 
@@ -4253,7 +4257,7 @@ export class BarrowspireScene extends Phaser.Scene {
   private aimScene(cursor: Point): AimScene {
     const from = this.playerPos ?? this.lastGameState?.current_player?.position ?? cursor;
     const grid = this.dungeon?.grid;
-    const cell = grid?.cell ?? DEFAULT_CELL;
+    const cell = grid?.cell ?? DUNGEON_CELL;
     const candidates = this.aimCandidates;
     const state = this.lastGameState;
     return {
@@ -4290,7 +4294,7 @@ export class BarrowspireScene extends Phaser.Scene {
       this.reveal.hide();
       return;
     }
-    const cell = this.dungeon?.grid.cell ?? DEFAULT_CELL;
+    const cell = this.dungeon?.grid.cell ?? DUNGEON_CELL;
     const shown = inView(revealTargets(state, cell), this.revealView(), cell);
     this.reveal.show(shown.map((t) => this.revealShape(t, cell)));
   }
@@ -4337,7 +4341,7 @@ export class BarrowspireScene extends Phaser.Scene {
   private askRevealCard(): void {
     const state = this.lastGameState;
     if (!state || this.runEnded || this.arrivalCard.up || !this.present()) return;
-    const cell = this.dungeon?.grid.cell ?? DEFAULT_CELL;
+    const cell = this.dungeon?.grid.cell ?? DUNGEON_CELL;
     if (this.revealCard.due(state, this.revealView(), cell)) this.ui.tutorialDue("reveal_key");
   }
 

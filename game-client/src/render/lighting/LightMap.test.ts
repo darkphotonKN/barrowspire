@@ -363,3 +363,19 @@ describe("LightMap at a render scale (FS-ZAJMH R6: follows the backing store, al
     ]);
   });
 });
+
+// FS-RSRDG §E R34: a tomb's carried torch is smaller, its colour, intensity and flicker unchanged
+describe("LightMap the carried torch's radius", () => {
+  it("should stamp the carried pool at the radius it is given, the default PLAYER_TORCH's", () => {
+    const fake = fakeScene();
+    const map = new LightMap(fake.scene as unknown as Scene, BARROW_HEX.slate);
+    map.carry({ x: 300, y: 300 });
+    map.update(0);
+    const wide = fake.stamps[0];
+    map.setTorchRadius(180);
+    map.update(0);
+    const small = fake.stamps[1];
+    expect(small.scale / wide.scale).toBeCloseTo(180 / 260, 5);
+    expect([small.tint, small.alpha]).toEqual([wide.tint, wide.alpha]);
+  });
+});

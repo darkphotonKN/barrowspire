@@ -1422,7 +1422,7 @@ describe("the baked manifest (public/art/manifest.json)", () => {
     });
   });
 
-  describe("the Forlorn Forest's trees and dressing (FS-3QHQZ §C R24, R28, R30)", () => {
+  describe("the forest group's trees and dressing, which dress the Fen (FS-3QHQZ §C R24, R28, R30, FS-T1V3G §F R38)", () => {
     type Sheet = {
       atlas: string;
       frameHeight: number;
@@ -1483,6 +1483,87 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       expect(sheet("bone_pile").atlas).toMatch(/^tower-\d+$/);
     });
 
+  });
+
+  describe("the Forlorn Fen's kit (FS-T1V3G §C R20, R22, R23, R25, R28)", () => {
+    type Sheet = {
+      atlas: string;
+      frameWidth: number;
+      frameHeight: number;
+      directions: number;
+      animations: Record<string, { frames: unknown[][] }>;
+      light?: { color: string; radius: number; flicker: number };
+      mean?: unknown;
+      source: string;
+      licence: string;
+    };
+    const sheet = (name: string): Sheet => baked.sheets[name];
+
+    // sheet → its authoring file and function in tools/bake/page/, its animation and frame count
+    const FEN: [string, string, string, number][] = [
+      ["ground_bog_water", "ground.js#bog_water", "variants", 3],
+      ["tree_drowned", "models/fen.js#drownedTree", "variants", 2],
+      ["reeds", "models/fen.js#reeds", "variants", 3],
+      ["wisp", "models/fen.js#wisp", "variants", 3],
+      ["fallen_bell", "models/fen.js#fallenBell", "default", 1],
+      ["drowned_saint", "models/fen.js#drownedSaint", "default", 1],
+    ];
+
+    it.each(FEN)(
+      "%s is baked on the fen atlas, authored in tools/bake/page/%s",
+      (name, file, anim, frames) => {
+        const s = sheet(name);
+        expect(s, name).toBeDefined();
+        expect(s.atlas).toMatch(/^fen-\d+$/);
+        expect(s.directions).toBe(1);
+        expect(Object.keys(s.animations)).toEqual([anim]);
+        expect(s.animations[anim].frames[0]).toHaveLength(frames);
+        expect(s.source).toMatch(new RegExp(`^(procedural|authored): tools/bake/page/${file}$`));
+        expect(s.licence).toBe(baked.sheets.brazier.licence);
+      },
+    );
+
+    it("packs nothing else into the fen group, so no existing atlas reflows", () => {
+      const names = FEN.map(([n]) => n);
+      for (const [name, s] of Object.entries(baked.sheets) as [string, Sheet][])
+        if (/^fen-/.test(s.atlas)) expect(names, name).toContain(name);
+    });
+
+    it("lays the bog water as a ground tile, its mean colour measured for the readability floor", () => {
+      const s = sheet("ground_bog_water");
+      expect([s.frameWidth, s.frameHeight]).toEqual([baked.tile.width, baked.tile.height]);
+      expect(s.mean).toBeDefined();
+    });
+
+    it("lights the wisp alone, a cold necrotic pool of radius 150 with a 0.25 flicker", () => {
+      expect(sheet("wisp").light).toMatchObject({ color: "necrotic", radius: 150, flicker: 0.25 });
+      for (const [name] of FEN.filter(([n]) => n !== "wisp"))
+        expect(sheet(name).light, name).toBeUndefined();
+    });
+  });
+
+  describe("the clear water of the Road's stream and the Sands' oasis (FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06)", () => {
+    type Rgb = { r: number; g: number; b: number };
+    const water = () => baked.sheets.ground_water;
+
+    it("is a ground tile on the ground atlas, three variants, authored in tools/bake/page/ground.js", () => {
+      const s = water();
+      expect(s).toBeDefined();
+      expect(s.atlas).toMatch(/^ground-\d+$/);
+      expect([s.frameWidth, s.frameHeight]).toEqual([baked.tile.width, baked.tile.height]);
+      expect(Object.keys(s.animations)).toEqual(["variants"]);
+      expect(s.animations.variants.frames[0]).toHaveLength(3);
+      expect(s.source).toBe("procedural: tools/bake/page/ground.js#water");
+    });
+
+    it("is water-coloured: its blue above its red, cooler than the grass it lies in, lighter than the Fen's bog", () => {
+      const mean: Rgb = water().mean;
+      const grass: Rgb = baked.sheets.ground_grass.mean;
+      const bog: Rgb = baked.sheets.ground_bog_water.mean;
+      expect(mean.b).toBeGreaterThan(mean.r);
+      expect(mean.b - mean.r).toBeGreaterThan(grass.b - grass.r);
+      expect(mean.r + mean.g + mean.b).toBeGreaterThan(bog.r + bog.g + bog.b);
+    });
   });
 
   describe("the town interiors' props (FS-B0H2D §G R30)", () => {
@@ -1957,7 +2038,8 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       const trimmed = Object.entries(baked.sheets as Record<string, { trimmed?: boolean }>)
         .filter(([, sheet]) => sheet.trimmed)
         .map(([name]) => name);
-      const encounterCast = ["npc_pilgrim", "npc_captive", "npc_cutthroat", "npc_hooded_duelist", "npc_debtor_knight"];
+      // and the Road's bandits, cut from the encounter cast's rig (FS-W7RM2 §G R34)
+      const encounterCast = ["npc_pilgrim", "npc_captive", "npc_cutthroat", "npc_hooded_duelist", "npc_debtor_knight", "npc_bandit_cutthroat", "npc_bandit_archer", "npc_bandit_brute"];
       expect(trimmed.sort()).toEqual(
         ["char_archer_base", "char_knight_base", "char_mercenary_base", "char_wizard_base", ...specLooks(), ...layeredSheets(), ...encounterCast].sort(),
       );
@@ -2303,9 +2385,13 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       ["creature_demon_base", "boss", 1.8, Infinity],
       // the blood demon (FS-VHGE7 §E R36, §F R42): the second boss, on the demon rig, in its own group
       ["creature_blood_demon_base", "blood_demon", 1.8, Infinity],
-      // the Forlorn Forest's dead (FS-3QHQZ §C R29): fodder, in their own group
+      // the zombie and the ghost (FS-3QHQZ §C R29, FS-T1V3G §B R16): fodder, in their own group
       ["creature_zombie_base", "fodder", 0.85, 1.05],
       ["creature_ghost_base", "fodder", 0.85, 1.05],
+      // the Fen's own dead (FS-T1V3G §C R28-R30, I-T1V3G-5): the drowned zombie at fodder, the mire
+      // lurker at brute, in a group of their own
+      ["creature_drowned_zombie_base", "fen_dead", 0.85, 1.05],
+      ["creature_mire_lurker_base", "fen_dead", 1.3, 1.5],
     ];
     const atlasGroup = (key: string) => key.replace(/-\d+$/, "");
     // the demons' fire claw (FS-VHGE7 §E R38): a fifth clip, after the four every roster sheet has
@@ -2351,7 +2437,7 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       (name) => {
         const sheet: RosterSheet = baked.sheets[name];
         expect(sheet.source).toMatch(
-          /^authored: tools\/bake\/page\/characters\/[a-z]+\.js#[a-zA-Z]+$/,
+          /^authored: tools\/bake\/page\/characters\/[a-zA-Z]+\.js#[a-zA-Z]+$/,
         );
         expect(sheet.licence).toBe(baked.sheets.brazier.licence);
       },
@@ -2374,7 +2460,9 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       // FS-1J1CB R15, R28), and an encounter sheet over the pages of its own group (the pilgrim's
       // three variants, FS-4EC7Z §H R36)
       const encounter = Object.keys(baked.sheets).filter((n) => atlasGroup(baked.sheets[n].atlas) === "encounter");
-      const spills = [...ROSTER.map(([n]) => n), ...specLooks(), ...encounter];
+      // and the zones' two big bosses over their own groups' pages: Sir Corvane (FS-94CK3 §G, on
+      // `knight_lord`) and the mummy-king (FS-RSRDG §F R43, on `mummy_king`)
+      const spills = [...ROSTER.map(([n]) => n), ...specLooks(), ...encounter, "creature_knight_lord_base", "creature_mummy_king_base"];
       for (const [name, sheet] of Object.entries(baked.sheets) as [
         string,
         RosterSheet,
@@ -2638,6 +2726,8 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       ["creature_boar_base", "boar"],
       ["creature_boar_elite", "eliteBoar"],
     ];
+    /** The field wolf's two sheets (FS-X2F2H §Change: A sprawling Meadows R90), quadrupeds in the wildlife group. */
+    const FIELD_WOLVES = ["creature_wolf_base", "creature_wolf_elite"];
     const PLAYERS = [
       "char_knight_base",
       "char_archer_base",
@@ -2691,13 +2781,15 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       },
     );
 
-    it("packs nothing else into the wildlife group", () => {
+    // the field wolf and its elite share the group (FS-X2F2H §Change: A sprawling Meadows R90), on
+    // a page of their own after the boar's (I-X2F2H-14's bake)
+    it("packs nothing else into the wildlife group but the field wolves", () => {
       for (const [name, sheet] of Object.entries(baked.sheets) as [
         string,
         BoarSheet,
       ][])
         if (/^wildlife-/.test(sheet.atlas))
-          expect(BOARS.map(([n]) => n)).toContain(name);
+          expect([...BOARS.map(([n]) => n), ...FIELD_WOLVES]).toContain(name);
     });
 
     it.each(BOARS)(
@@ -2743,7 +2835,63 @@ describe("the baked manifest (public/art/manifest.json)", () => {
         BoarSheet,
       ][])
         if (sheet.length !== undefined)
-          expect([...BOARS.map(([n]) => n), "creature_hound_base"]).toContain(name);
+          // and the Sands' jackal, the archer's wolf re-proportioned (FS-RSRDG §F R41)
+          expect([...BOARS.map(([n]) => n), "creature_hound_base", ...FIELD_WOLVES, "creature_jackal_base"]).toContain(name);
+    });
+  });
+
+  // FS-X2F2H §Change: A sprawling Meadows R90 (I-X2F2H-14): options on the archer's wolf's build
+  describe("the field wolf and its elite, on the quadruped rig (FS-X2F2H §Change: A sprawling Meadows R90)", () => {
+    type WolfSheet = {
+      atlas: string;
+      directions: number;
+      length?: number;
+      animations: Record<string, { fps: number; loop: boolean; frames: unknown[][] }>;
+      source: string;
+      licence: string;
+    };
+    const WOLVES: [string, string][] = [
+      ["creature_wolf_base", "wolf"],
+      ["creature_wolf_elite", "eliteWolf"],
+    ];
+    const wolf = (name: string): WolfSheet => baked.sheets[name];
+    const playerCrown = ["char_knight_base", "char_archer_base", "char_wizard_base"].reduce((n, name) => n + baked.sheets[name].crown, 0) / 3;
+
+    it.each(WOLVES)("%s has 8-way idle, walk (its gallop), attack (its bite) and death, idle and walk looping", (name) => {
+      const sheet = wolf(name);
+      expect(sheet, name).toBeDefined();
+      expect(sheet.directions).toBe(8);
+      expect(Object.keys(sheet.animations)).toEqual(["idle", "walk", "attack", "death"]);
+      for (const a of Object.values(sheet.animations)) expect(a.frames).toHaveLength(8);
+      const a = sheet.animations;
+      expect([a.idle.loop, a.walk.loop, a.attack.loop, a.death.loop]).toEqual([true, true, false, false]);
+    });
+
+    it.each(WOLVES)("%s is authored in code in characters/hound.js#%s, under the project's licence", (name, fn) => {
+      expect(wolf(name).source).toBe(`authored: tools/bake/page/characters/hound.js#${fn}`);
+      expect(wolf(name).licence).toBe(baked.sheets.brazier.licence);
+    });
+
+    // on a page of their own after the boar's, so wildlife-0 and wildlife-1 keep their bytes
+    it.each(WOLVES)("%s packs into the wildlife group after the boar's pages", (name) => {
+      expect(wolf(name).atlas).toMatch(/^wildlife-\d+$/);
+      expect(["wildlife-0", "wildlife-1"]).not.toContain(wolf(name).atlas);
+    });
+
+    it.each(WOLVES)("%s measures inside the fodder tier by body length, shorter than a player is tall", (name) => {
+      const ratio = ((wolf(name).length as number) * Math.cos(Math.PI / 6)) / playerCrown;
+      expect(ratio, `${name} length ratio`).toBeGreaterThanOrEqual(0.85);
+      expect(ratio, `${name} length ratio`).toBeLessThan(1);
+    });
+
+    it("bakes the elite bigger than the base: the same build, grown", () => {
+      expect(wolf("creature_wolf_elite").length as number).toBeGreaterThan(wolf("creature_wolf_base").length as number);
+    });
+
+    it("holds the bite's crouch through the server's 0.35 s wind-up", () => {
+      const attack = wolf("creature_wolf_base").animations.attack;
+      expect(attack.frames[0].length).toBe(8);
+      expect(4 / attack.fps).toBeGreaterThanOrEqual(0.35);
     });
   });
 
@@ -2988,6 +3136,104 @@ describe("the baked manifest (public/art/manifest.json)", () => {
 
     it.each(SHADOWED)("%s keeps its baked shadow, falling screen-right", (name) => {
       expect(lean(sheet(name))).toBeGreaterThan(RELIEF);
+    });
+  });
+
+  // ── FS-RSRDG §F R39-R45 (I-RSRDG-12..16): the Ashmar Sands' and the tombs' art ──────────────
+  describe("the Ashmar Sands' and the tombs' art (FS-RSRDG §F R39-R45)", () => {
+    type Sheet = {
+      atlas: string;
+      directions: number;
+      frameWidth: number;
+      frameHeight: number;
+      length?: number;
+      light?: unknown;
+      source: string;
+      animations: Record<string, { fps: number; loop: boolean; frames: unknown[][] }>;
+    };
+    const AXES = ["x", "y"];
+    /** Each FS-RSRDG sheet, by its group (§F R44; Ishra on the town's folk group, §G R45). */
+    const GROUPS: Record<string, string[]> = {
+      desert: [
+        "desert_mastaba", "desert_obelisk", "desert_statue", "desert_stele", "desert_well_stone", "desert_palm",
+        "desert_reeds", "desert_scrub", "desert_dune", "desert_dune_ripple", "desert_outcrop", "desert_bones",
+      ],
+      tomb_kit: [
+        ...["plain", "pillar", "glyph"].flatMap((v) => AXES.map((a) => `tomb_wall_back_${v}_${a}`)),
+        ...["plain", "pillar"].flatMap((v) => AXES.map((a) => `tomb_wall_front_${v}_${a}`)),
+        "tomb_post_back", "tomb_post_front", "sarcophagus", "tomb_canopic", "tomb_urn", "tomb_gold", "tomb_glyph_panel", "tomb_rubble",
+        // §Change: Owner review 2026-12-06 OR11: the tombs' own floor
+        "ground_tomb_floor",
+      ],
+      sands: ["creature_sun_husk_base", "creature_jackal_base", "creature_dust_ghost_base"],
+      tomb: ["creature_mummy_base", "creature_mummy_elite"],
+      mummy_king: ["creature_mummy_king_base"],
+      folk: ["folk_lantern_bearer"],
+    };
+    const ALL = Object.values(GROUPS).flat();
+    const sheet = (name: string): Sheet => baked.sheets[name];
+    const groupOf = (s: Sheet) => s.atlas.replace(/-\d+$/, "");
+
+    // baked by the zones' group bake (BAKE_GROUPS, 2026-12-06)
+    describe("as baked", () => {
+      it("has every sheet in the manifest", () => {
+        expect(ALL.filter((name) => !(name in baked.sheets))).toEqual([]);
+      });
+
+      it.each(Object.entries(GROUPS).flatMap(([group, names]) => names.map((n) => [n, group])))(
+        "%s is on group %s, authored in code",
+        (name, group) => {
+          expect(groupOf(sheet(name))).toBe(group);
+          expect(sheet(name).source).toMatch(/^authored: tools\/bake\/page\//);
+        },
+      );
+
+      it("packs nothing else into the desert, tomb_kit, sands, tomb and mummy_king groups, so no existing atlas reflows", () => {
+        for (const group of ["desert", "tomb_kit", "sands", "tomb", "mummy_king"]) {
+          const on = Object.entries(baked.sheets as Record<string, Sheet>).filter(([, s]) => groupOf(s) === group).map(([n]) => n);
+          expect(on.sort(), group).toEqual([...GROUPS[group]].sort());
+        }
+      });
+
+      it("lights none of the kits: braziers reuse the run's", () => {
+        for (const name of [...GROUPS.desert, ...GROUPS.tomb_kit]) expect(sheet(name).light, name).toBeUndefined();
+      });
+
+      it("bakes the sarcophagus's shut and open framed together, and the lid's ~0.6 s slide between them (sarcophagus.ts)", () => {
+        const s = sheet("sarcophagus");
+        expect(Object.keys(s.animations)).toEqual(["shut", "open", "opening"]);
+        expect(s.animations.opening.loop).toBe(false);
+        expect(s.animations.opening.frames[0].length / s.animations.opening.fps).toBeCloseTo(0.6, 1);
+      });
+
+      it("bakes the tombs' floor as a ground tile in four variants, authored in ground.js (OR11)", () => {
+        const s = sheet("ground_tomb_floor") as Sheet & { kind?: string };
+        expect(s.source).toMatch(/ground\.js/);
+        expect(s.animations.variants.frames[0]).toHaveLength(4);
+      });
+
+      it("bakes the burial urn with the sack's states", () => {
+        expect(Object.keys(sheet("tomb_urn").animations)).toEqual(["closed", "open"]);
+      });
+
+      it("bakes every creature and Ishra in eight facings, the mummies with rise and the king with call", () => {
+        for (const name of [...GROUPS.sands, ...GROUPS.tomb, ...GROUPS.mummy_king, ...GROUPS.folk]) expect(sheet(name).directions, name).toBe(8);
+        for (const name of GROUPS.sands) expect(Object.keys(sheet(name).animations), name).toEqual(["idle", "walk", "attack", "death"]);
+        for (const name of GROUPS.tomb) expect(Object.keys(sheet(name).animations), name).toEqual(["idle", "walk", "attack", "death", "rise"]);
+        expect(Object.keys(sheet("creature_mummy_king_base").animations)).toEqual(["idle", "walk", "attack", "death", "rise", "call"]);
+        expect(Object.keys(sheet("folk_lantern_bearer").animations)).toEqual(["idle", "walk"]);
+      });
+
+      it("measures the jackal by its length, a quadruped's", () => {
+        expect(sheet("creature_jackal_base").length).toBeGreaterThan(0);
+      });
+
+      it("frames the tombs' wall pieces and posts on the tower's", () => {
+        for (const name of [...GROUPS.tomb_kit.filter((n) => /^tomb_(wall|post)_/.test(n))]) {
+          const tower = sheet(name.replace(/^tomb_/, "tower_").replace(/_glyph_/, "_plain_"));
+          expect([sheet(name).frameWidth, sheet(name).frameHeight], name).toEqual([tower.frameWidth, tower.frameHeight]);
+        }
+      });
     });
   });
 });

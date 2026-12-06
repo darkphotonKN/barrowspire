@@ -319,3 +319,5 @@ Found in the code:
   for ordinary runs.
 - Any change to `internal/matchmaker`, `internal/match_queue`, items-service, character-service,
   proto, migrations, deploy manifests.
+
+## Change: Placed-enemy yard → FS-THHST

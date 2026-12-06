@@ -149,7 +149,8 @@ func TestDevTestRoom_EveryWayOut_SettlesNothing(t *testing.T) {
 		}},
 		{"entry aborted after seating", func(t *testing.T, rig *fieldRig, wren *types.Player, _ *websocket.Conn, _ *startSoloInbox, room *game.Session) {
 			// the one call EnterField makes once its move is refused
-			assert.True(t, rig.server.endVisit(context.Background(), room, wren.ID))
+			_, ended := rig.server.endVisit(context.Background(), room, wren.ID)
+			assert.True(t, ended)
 		}},
 	}
 
@@ -182,4 +183,112 @@ func recordIfAny(s *Server, id uuid.UUID) (types.Player, bool) {
 		return types.Player{}, false
 	}
 	return *record, true
+}
+
+// FS-JMQ16 §B R13, §C R16, §E R21–R22, D21, D22; Edge States "Dev test room
+// off in production". I-JMQ16-4.
+
+// On, the pod builds both cellars beside the room, and the room's gate index
+// holds its door down to cellar 1; cellar 1 leads back up and on down, and
+// cellar 2 back up. AC "Crossing" (dev cellar bullet).
+func TestDevTestRoom_On_BuildsTheCellarsAndTheDoor(t *testing.T) {
+	rig := newFieldRig(t, &MockItemsClient{}, WithDevTestRoom(true))
+
+	room, ok := rig.server.FieldSession(game.FieldDevTestRoom)
+	require.True(t, ok)
+	_, _, hasDoor := room.GateArrival(game.FieldGateTo(game.FieldDevCellar1))
+	assert.True(t, hasDoor, "the room's door down is indexed")
+
+	wantGates := map[game.FieldID][]game.FieldID{
+		game.FieldDevCellar1: {game.FieldDevTestRoom, game.FieldDevCellar2},
+		game.FieldDevCellar2: {game.FieldDevCellar1},
+	}
+	for id, leadsTo := range wantGates {
+		cellar, built := rig.server.FieldSession(id)
+		require.True(t, built, "%s is built", id)
+		assert.Equal(t, id, cellar.FieldID())
+		for _, to := range leadsTo {
+			_, _, hasGate := cellar.GateArrival(game.FieldGateTo(to))
+			assert.True(t, hasGate, "%s has a gate to %s", id, to)
+		}
+	}
+}
+
+// Off, no cellar is built, and leave_field { to: "dev_cellar_1" } from a
+// field is refused unknown_gate. Edge States "Dev test room off in
+// production".
+func TestDevTestRoom_Off_NoCellarAndNoWayToOne(t *testing.T) {
+	rig := newFieldRig(t, &MockItemsClient{})
+
+	for _, id := range []game.FieldID{game.FieldDevCellar1, game.FieldDevCellar2} {
+		_, built := rig.server.FieldSession(id)
+		assert.False(t, built, "%s is not built", id)
+	}
+
+	wren, conn, inbox := rig.atMeadowsGate(t, "Wren")
+	rig.enterMeadows(t, wren, conn, inbox)
+	_, _, hasGate := rig.meadows.GateArrival(game.FieldGateTo(game.FieldDevCellar1))
+	assert.False(t, hasGate)
+
+	sendLeaveFieldTo(rig.server, conn, string(game.FieldDevCellar1))
+
+	assertRefused(t, inbox, constants.ActionLeaveField, "unknown_gate")
+}
+
+// hub → dev room → cellar 1 → cellar 2 → cellar 1 → dev room → hub, on foot
+// through every gate, settles nothing and leaves the record's level and
+// experience as they were. §C R16, D21; AC "Journey" (dev bullet).
+func TestDevCellar_AJourneyDownAndBack_SettlesNothing(t *testing.T) {
+	rig := newFieldRig(t, &MockItemsClient{}, WithDevTestRoom(true))
+	serverSide, _ := wsPair(t)
+	wren, inbox, room := enterDevRoom(t, rig, serverSide)
+	before := recordOf(t, rig.server, wren.ID).Character
+
+	places := map[game.FieldID]game.FieldPlace{}
+	for _, place := range append([]game.FieldPlace{game.DevTestRoom()}, game.DevCellars()...) {
+		places[place.ID] = place
+	}
+	// each leg: the world walked in, where the body was set down in it, and
+	// the world its gate leads to
+	at := places[game.FieldDevTestRoom].Gates[0].Arrival
+	in := game.FieldDevTestRoom
+	for _, to := range []game.FieldID{game.FieldDevCellar1, game.FieldDevCellar2, game.FieldDevCellar1, game.FieldDevTestRoom} {
+		world, ok := rig.server.FieldSession(in)
+		require.True(t, ok)
+		gate, ok := places[in].GateTo(game.FieldGateTo(to))
+		require.True(t, ok, "%s has a gate to %s", in, to)
+
+		walkOnto(t, rig, serverSide, wren, world, at, gate)
+		crossTo(t, rig.server, serverSide, inbox, string(to))
+
+		back, ok := places[to].GateTo(game.FieldGateTo(in))
+		require.True(t, ok, "%s has a gate back to %s", to, in)
+		at, in = back.Arrival, to
+	}
+	home, _ := places[game.FieldDevTestRoom].GateTo(components.GateDestinationHub)
+	walkOnto(t, rig, serverSide, wren, room, at, home)
+	sendAction(rig.server, serverSide, constants.ActionLeaveField)
+	reply, answered := inbox.await(string(constants.ActionWorldEntered), string(constants.ActionLeaveField))
+	require.True(t, answered)
+	require.Equal(t, string(constants.ActionWorldEntered), reply.Action, "got error %q", startSoloErrorOf(reply))
+	assert.Equal(t, string(types.WorldTypeHub), reply.Payload["world_type"])
+
+	assert.Empty(t, rig.settle.settled(), "no journey is published")
+	after := recordOf(t, rig.server, wren.ID).Character
+	assert.Equal(t, before.Level, after.Level, "the record keeps its level")
+	assert.Equal(t, before.Experience, after.Experience, "and its experience")
+}
+
+// walkOnto walks the member, standing at from in world, straight at the gate
+// until world's tick has them on it.
+func walkOnto(t *testing.T, rig *fieldRig, conn *websocket.Conn, player *types.Player, world *game.Session, from game.FieldPoint, gate game.FieldGate) {
+	t.Helper()
+
+	rig.server.serverChan <- types.ClientPackage{Conn: conn, Message: types.Message{
+		Action:  string(constants.ActionMove),
+		Payload: map[string]interface{}{"player_id": player.ID.String(), "vx": gate.At.X - from.X, "vy": gate.At.Y - from.Y},
+	}}
+	require.Eventually(t, func() bool {
+		return world.AtGate(player.ID, gate.Destination)
+	}, spireGateWalk, 10*time.Millisecond, "never reached %s's gate to %s on foot", world.FieldID(), gate.Destination)
 }

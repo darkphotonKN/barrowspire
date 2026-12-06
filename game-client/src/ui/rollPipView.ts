@@ -24,7 +24,7 @@ export interface RollPipView {
 }
 
 /**
- * The pip, or none (R16): up in a run from the player's first state, unlit and unswept once they are out
+ * The pip, or none (R16): up in a run or a field from the player's first state (never the town, ADR-0118), unlit and unswept once they are out
  * of the delve (as the ability bar is held), swept while `roll_cooldown` runs, lit otherwise.
  */
 export function rollPipView(state: Pick<ClientGameState, "world_type" | "current_player">): RollPipView | null {

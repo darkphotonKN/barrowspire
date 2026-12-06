@@ -788,3 +788,154 @@ W5. **Tests per source (owner):** one test for each delver-side source in W3 sho
 - Monster area abilities hitting the wolf.
 
 ## Change: Challenge rooms → FS-9TR4A
+
+## Change: Owner review 2026-12-06
+
+Status: work-order
+Date: 2026-12-06
+
+> The owner played the areas-development build on 2026-12-06 and ruled on it. Recorded
+> `--from-thread` from the rulings, with no interview. **(owner)** marks the owner's words;
+> **(write-a-spec default)** a gap this promotion filled at acceptance-criteria level, with its
+> reason. Related ADR: [ADR-0118](../adr/0118-the-class-book-and-the-roll-work-in-every-world-but-the-town.md)
+> (the class book and the roll work in every world but the town). Interiors are field worlds
+> (ADR-0113), so "a field" below always includes Castle Varnhold's floors, the tombs and the
+> cellars. Siblings: FS-7P736 `§Change: Owner review 2026-12-06` (the roll, the same rule).
+
+This section replaces the "Runs only" decision and every place the original order writes it:
+Decisions "Runs only", §A R4's "the world is not a run" refusal, §F R32's "in a run only, absent
+in the hub and fields", §G R36's "in a run" and "In the hub and fields the icon is greyed",
+story 29, the wire table's "(new, run only)" and "(new, run)", and Out of Scope "Pages in the hub
+or the fields". Where the original order says "the run" for the world a page acts in, read "the
+caster's world" except where OR5–OR7 say otherwise. Everything else in the original order and its
+later changes stands.
+
+### Requirements
+
+OR1. **Every world but the town (owner).** A page cast is refused, as R4 refuses it, only when the
+     caster's world is the town (world type `hub`). Fields, interiors and escape runs take page
+     casts on R4's other gates. The test is "not the hub", never "is a run" (ADR-0118). The cast
+     time counting (§D), the health marks that break a cast (R18), book effects (R34) and book
+     states are kept in every world that takes casts.
+OR2. **No page is withheld for meaning little outside a run (owner: "more pages will come").**
+     Every page the server can resolve (§K) is offered in a field as in a run. A page whose target
+     does not exist there (Far Hand with no lever in reach, Pick the Lock with no lock, Heave with
+     no stone block, Take a Contract with no mark to place) is refused by its own target or entry
+     point rule, with that rule's reason, exactly as on a Spire floor with none in reach. A reveal
+     with nothing hidden to reveal still lights, still costs and still starts its cooldown.
+OR3. **Recall's guard (owner).** Recall never pulls a player who is not in the caster's party.
+     - In a run, R25 is unchanged: every other living, un-escaped delver of the run on the mage's
+       floor (a run's delvers are its party).
+     - In any other world, Recall pulls every other living player **in the caster's world** who is
+       a member of the caster's party as the session knows it (its party cache), to R25's free
+       walkable spots within 2 cells, nearest first. A party member in another world or on another
+       pod is not pulled.
+     - **Refused at the cast**, as R25's empty Recall is (nothing spent, the once-per-floor use
+       kept), when the session does not know the caster's party membership (no party, or the
+       cache has no entry for the caster), or when no party member is there to pull. A stale cache
+       may refuse a Recall that would have worked; it may never pull a stranger.
+     The pull is judged again at completion (R17's re-check): a member who left the party, left
+     the world or fell during the cast is not pulled; if none is left, the cast ends with nothing.
+OR4. **A world switch outside a run carries the book (owner review consequence — replaces the
+     write-a-spec default "a world switch is a floor change", under which every gate readied the
+     once-per-floor and once-per-delve pages, so hopping between fields readied the book).** Outside a run the book's state, its book cooldowns and its once-per-floor
+     and once-per-delve uses, and the roll cooldown (FS-7P736), carry across a world switch exactly
+     as the body's health, buffs and satchel carry across a gate between field worlds (FS-JMQ16 §B
+     R8, D8: the same body is carried). This change adds no carry mechanism of its own: what that
+     carry does not carry, the book does not either (a journey that ends in the town, and a new one
+     begun from it, seat a fresh body, health and book alike: FS-JMQ16 §C R14, R15). Outside a run
+     no switch is a floor change, so a used once-per-floor or once-per-delve page stays spent while
+     the body is carried. Entering a run and leaving one start a fresh book, as today (R8). On every
+     world switch a cast in progress ends with nothing (R18); the caster's witchlights, runes and
+     draughts stay in the world they were laid in until their own time runs out (they belong to the
+     world, not the caster); the caster's hound goes (it never follows its archer out of a world).
+OR5. **An `ally` target outside a run (write-a-spec default — reason: R15's "the caster's own run"
+     has no meaning in a shared field, and an ally page that could land on a stranger would let
+     Levitate stop any player from attacking for 8 s).** In any world but a run, an `ally` target is
+     a living player in the caster's world who is in the caster's party as the session knows it,
+     or the caster where the page allows self. An `ally` cast on anyone else is refused as a target
+     that does not fit (R4). In a run R15 is unchanged.
+OR6. **Who a book effect serves outside a run.** A draught (R27) is drunk by any living player in
+     its world who interacts with it, as any delver of the run may in a run; a hound (R28) follows
+     its archer and bites monsters only; a rune (R24) catches monsters only; the Long Night (R31)
+     draws monsters only. A hound's kill is the archer's kill for loot and experience (R29) under
+     the world's own rules (a field's killer-first loot). No book effect hurts, stuns or moves
+     another player in any world (Recall excepted, within OR3). *(write-a-spec default — reason:
+     these already name monsters or "the run's delvers"; the field reading follows the run one.)*
+OR7. **Cells and ground outside a run (write-a-spec default — reason: R14 and every range are in
+     "cells of the floor", and a field has no floor grid).** In a field a cell is 80 px (the
+     Spire's cell today), and a `ground` point must lie on open ground, outside every keep-out
+     wall, or the cast is refused (R14's "a walkable cell").
+OR8. **On the wire.** `current_player.book` is sent in every world but the town, absent in the
+     town and on `other_players` (R33 unchanged). `book_effects` and `book_states` are sent in
+     every world but the town, cut per recipient by distance as every entity of that world is
+     (a run's interest radius, a field's nearness). No field is added, renamed or retyped.
+OR9. **The client.** `K` and the corner row's book icon open and close the class book in every
+     world but the town; in the town the icon is greyed and `K` does nothing. Entering the town
+     with the book open closes it and disarms any armed page, as dying does. Reticles, the cast
+     bar, the drawn book effects (R47) and the fog rule (R48, where a world computes fog) work the
+     same in every world that takes casts.
+OR10. **The Witchlight pool is brighter (owner: "a little brighter, keep the vibe").** The
+     witchlight's drawn light pool (R47) is a little brighter than built: the same warm colour,
+     the same soft globe that bobs and drifts, the same falloff shape, only stronger. The lit-cell
+     radius stays **3 cells** (R48 and R41's reticle ring are unchanged). Colours stay `BARROW`
+     tokens (ADR-0013). The brightness is a named tunable, set once in code.
+
+### Acceptance Criteria
+
+- [ ] game-service: a page cast in the town is refused with nothing spent; the same cast in a
+      field, an interior field (a castle floor, a tomb level, a cellar) and a run resolves on R4's
+      other gates.
+- [ ] game-service: in a field, a page with a cast time starts casting, completes, and breaks on
+      moving, on a hit that costs health and on a world switch, with nothing spent on a break.
+- [ ] game-service: a page whose target is absent in a field (Far Hand with nothing in reach) is
+      refused by its own target or entry-point rule, never by a world rule.
+- [ ] game-service: Recall in a field pulls only the caster's party members in the caster's world;
+      a stranger standing beside them is not moved; a party member in another world is not moved.
+- [ ] game-service: Recall in a field is refused, nothing spent and the floor's use kept, when the
+      caster has no party, when the session's party cache has no entry for the caster, and when no
+      party member is in the caster's world.
+- [ ] game-service: a party member who leaves the party or the world during Recall's cast is not
+      pulled; with none left the cast ends with nothing.
+- [ ] game-service: Levitate in a field lands on the caster or a party member; aimed at a stranger
+      it is refused.
+- [ ] game-service: a gate crossing between field worlds ends a cast in progress and removes the
+      caster's hound, and carries the book's cooldowns, its once-per-floor and once-per-delve uses
+      and the roll cooldown as they were (OR4, owner review consequence); witchlights, runes and
+      draughts already laid stay in their world until their time runs out; entering or leaving a
+      run starts a fresh book.
+- [ ] game-service: `current_player.book`, `book_effects` and `book_states` are present in a field
+      and a run and absent in the town; `other_players` never carry `book`.
+- [ ] game-client: `K` and the book icon open the book in a field, an interior and a run; in the
+      town the icon is greyed and `K` is inert.
+- [ ] game-client: entering the town with the book open closes it and disarms an armed page.
+- [ ] game-client: the witchlight's pool draws brighter than before in the same colour; the fog
+      lift and the reticle ring stay 3 cells.
+
+### Edge States
+
+- **Casting at a gate:** stepping into a gate's range sends the crossing; the switch ends the cast
+  with nothing, and the page's cooldown and use are as they were before it began (OR4).
+- **Hopping between fields to ready a page:** nothing is readied; the book crosses as it is (OR4).
+- **Recall with the caster in a party of one:** refused, nothing spent (no one to pull).
+- **Recall while the party cache is being refreshed:** whatever the cache holds at the cast is
+  used; a missing entry refuses (OR3).
+- **A party member fallen in the field:** not living, not pulled; a Recall with only fallen
+  members to pull is refused.
+- **Two parties in one field:** each mage's Recall pulls only its own party.
+- **A draught laid in a field:** a stranger may drink it (OR6); it heals and harms no one.
+- **PvP field (player damage on):** no book effect becomes a weapon against players (OR6); Recall
+  and ally pages stay within the party.
+- **Witchlight in a dark interior:** drawn with its brighter pool as anywhere; the fog rule applies
+  only where the world computes fog.
+- **A page cast in the town by a stale or hand-built client:** refused, nothing spent, no reply.
+
+### Out of Scope
+
+- Pages in the town. (owner)
+- A per-page list of worlds a page may be cast in (ADR-0118).
+- Retuning any page's cost, cooldown, cast time or limit for fields; the run numbers stand until a
+  later tune.
+- New pages (the owner: "more pages will come"; each is its own change).
+- Changing the witchlight's lit radius, colour or drift.
+- Carrying book effects or a hound across a world switch.

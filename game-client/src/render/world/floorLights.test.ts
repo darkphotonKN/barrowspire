@@ -4,6 +4,9 @@ import { BARROW_HEX } from "@/utils/theme";
 import {
   FIXED_LIGHT_CAP,
   FloorLights,
+  LevelLights,
+  NearestLights,
+  TOMB_FIXED_LIGHT_CAP,
   budgetLights,
   interactablePool,
   nearLights,
@@ -309,5 +312,86 @@ describe("budgetLights: the way out's light (FS-R82P4 §E R18, FS-8RBQY §C.6)",
     ];
     const kept = budgetLights(floor, 0);
     expect(kept.map((l) => l.kind)).toEqual(["way_out", "stairs"]);
+  });
+});
+
+// FS-RSRDG §E R34: a tomb level's fixed lights, counted as their walls, containers, lore objects and gates arrive
+describe("LevelLights: a tomb level's fixed lights under its cap (FS-RSRDG §E R34)", () => {
+  type Src = { x: number; y: number; name: string };
+  const level = () => {
+    const onMap = new Set<string>();
+    const lights = new LevelLights<Src>({ add: (s) => onMap.add(s.name), remove: (s) => onMap.delete(s.name) }, TOMB_FIXED_LIGHT_CAP);
+    const add = (kind: FixedLightKind, n: number, y: number) => {
+      for (let i = 0; i < n; i++) lights.add(`${kind}${i}`, kind, { x: 40 + i * 37, y, name: `${kind}${i}` });
+    };
+    const left = (kind: string) => [...onMap].filter((name) => name.startsWith(kind)).length;
+    return { lights, onMap, add, left };
+  };
+
+  it("should cap a tomb level at 12 fixed lights", () => {
+    expect(TOMB_FIXED_LIGHT_CAP).toBe(12);
+  });
+
+  it("should put every light on the light-map while they fit, each key once", () => {
+    const { lights, onMap, add } = level();
+    add("brazier", 6, 0);
+    add("brazier", 6, 0);
+    expect(onMap.size).toBe(6);
+    expect(lights.lit.size).toBe(6);
+  });
+
+  it("should drop braziers first past the cap, then interactable pools, and never a gate's pool, as things arrive", () => {
+    const { add, left } = level();
+    add("brazier", 6, 0);
+    add("gate", 2, 200);
+    add("interactable", 5, 400);
+    expect([left("brazier"), left("interactable"), left("gate")]).toEqual([5, 5, 2]);
+    add("interactable", 10, 400);
+    expect([left("brazier"), left("interactable"), left("gate")]).toEqual([0, 10, 2]);
+    add("gate", 14, 200);
+    expect([left("brazier"), left("interactable"), left("gate")]).toEqual([0, 0, 14]);
+  });
+});
+
+describe("NearestLights: a castle floor's fixed lights, nearest the player first (FS-94CK3 §Change: Owner review 2026-12-06 OR7, FS-8RBQY §C.6)", () => {
+  const port = () => {
+    const on = new Set<string>();
+    return { on, add: (s: string) => on.add(s), remove: (s: string) => on.delete(s) };
+  };
+
+  it("should put on the light-map only the cap's worth nearest the player, and move them with the player", () => {
+    const map = port();
+    const lights = new NearestLights<string>(map, 2);
+    lights.add("west", { x: 0, y: 0 });
+    lights.add("middle", { x: 500, y: 0 });
+    lights.add("east", { x: 1000, y: 0 });
+    expect(map.on.size, "none before the player is placed").toBe(0);
+    lights.light({ x: 100, y: 0 });
+    expect([...map.on].sort()).toEqual(["middle", "west"]);
+    lights.light({ x: 900, y: 0 });
+    expect([...map.on].sort()).toEqual(["east", "middle"]);
+    expect(lights.lit).toEqual(new Set(["east", "middle"]));
+  });
+
+  it("should take a light off the light-map at once when what holds it goes, and give its place to the next nearest", () => {
+    const map = port();
+    const lights = new NearestLights<string>(map, 2);
+    lights.add("a", { x: 0, y: 0 });
+    lights.add("b", { x: 100, y: 0 });
+    lights.add("c", { x: 900, y: 0 });
+    lights.light({ x: 0, y: 0 });
+    lights.remove("a");
+    expect(map.on.has("a")).toBe(false);
+    lights.light({ x: 0, y: 0 });
+    expect([...map.on].sort()).toEqual(["b", "c"]);
+  });
+
+  it("should hold the interior's fixed-light budget by default, never more on the light-map whatever stands", () => {
+    const map = port();
+    const lights = new NearestLights<string>(map);
+    for (let i = 0; i < FIXED_LIGHT_CAP + 10; i++) lights.add(`l${i}`, { x: i * 40, y: 0 });
+    lights.light({ x: 0, y: 0 });
+    expect(map.on.size).toBe(FIXED_LIGHT_CAP);
+    expect(map.on.has("l0") && !map.on.has(`l${FIXED_LIGHT_CAP}`)).toBe(true);
   });
 });

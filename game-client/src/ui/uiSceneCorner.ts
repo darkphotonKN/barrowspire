@@ -31,6 +31,7 @@
 import type { CornerIconSpec } from "./HudCorner";
 import type { CornerIcon } from "./hudCornerLayout";
 import { popupHolds, type UiBridge, type WorldReport } from "./uiBridge";
+import { bookStands } from "./uiSceneBook";
 
 /** The party panel as the row's Party icon reaches it: the UI scene's own (§ Change: Phase 2: the party, R39). */
 export interface CornerParty {
@@ -151,7 +152,8 @@ export class UiCornerRow {
   }
 
   /**
-   * Menu, Inventory, Character, Party, Tree (FS-8RZ51 R32) and Book, greyed outside a run (FS-X2CMM R36);
+   * Menu, Inventory, Character, Party, Tree (FS-8RZ51 R32) and Book, greyed in the town (FS-X2CMM R36, as
+   * changed at the owner's review 2026-12-06: the book stands in every world but the town);
    * outside the town the Mailbox too, greyed, the mailbox being the town's: the town's own envelope stands
    * in its slot there (R13; FS-3EBCA R9).
    */
@@ -167,7 +169,7 @@ export class UiCornerRow {
       })),
       { icon: "party", press: () => this.send("party", () => this.party.toggle()), hovered },
       { icon: "tree", press: () => this.send("tree", () => this.tree.toggle()), hovered },
-      world === "run"
+      bookStands(world)
         ? { icon: "book", press: () => this.send("book", () => this.book.toggle()), hovered }
         : { icon: "book", greyed: true, refused: () => this.bridge.play("menu_error") },
     ];

@@ -10,6 +10,7 @@
 import type Phaser from "phaser";
 import { artSprite, showArt } from "@/render/art/phaser";
 import type { ArtLibrary, ArtLogger } from "@/render/art/library";
+import type { ArtLight } from "@/render/art/manifest";
 import {
   WALL_HEIGHT,
   WORLD_PX_PER_TILE,
@@ -104,6 +105,8 @@ interface GroundWorldBase {
   paths?: readonly Rect[];
   /** Ground under a forest's stands, laid as leaf litter (FS-3QHQZ §Requirements 25). */
   litter?: readonly Rect[];
+  /** Tiles over the ground, under the floors: a fen's bog water and boardwalks (FS-T1V3G §C R20, R21). */
+  overlay?: readonly GroundPiece[];
   look?: GroundLook;
   /**
    * Paint the ground in chunks no larger than this a side, screen px (FS-KE075 §H.44), each its
@@ -432,39 +435,46 @@ export class GroundLayer {
         if (x >= dx + rect.width || y >= dy + rect.height) continue;
         if (x + sheet.frameWidth <= dx || y + sheet.frameHeight <= dy) continue;
         const rt = part.rt ?? this.make(part);
-        // a frame's top-left at (x, y), as Phaser 3's batched frame draw placed it
-        rt.stamp(frame.texture, frame.frame, x - dx, y - dy, {
+        // a frame's top-left at (x, y), as Phaser 3's batched frame draw placed it; a mirrored
+        // tile from its centre, so it covers the same px
+        rt.stamp(frame.texture, frame.frame, x - dx + (p.flip ? sheet.frameWidth / 2 : 0), y - dy, {
           alpha: p.alpha ?? 1,
           tint: p.shade,
-          originX: 0,
+          originX: p.flip ? 0.5 : 0,
           originY: 0,
+          ...(p.flip ? { scaleX: -1 } : {}),
         });
       }
     }
   }
 }
 
-/** A light source for a sprite's sheet, if its manifest entry declares one. */
+/** A light source for a sprite's sheet, if its manifest entry declares one, else `fallback`'s. */
 function lightOf(
   art: ArtLibrary,
   sheet: string,
   anchor: Point,
   seed: number,
+  fallback?: ArtLight,
 ): LightSource | undefined {
-  const light = art.light(sheet);
+  const light = art.light(sheet) ?? fallback;
   return light && sourceFromManifest(light, anchor, seed);
 }
 
-/** A baked prop standing on a world position, sorted by its footprint. */
+/**
+ * A baked prop standing on a world position, sorted by its footprint. `query.light` is a light the
+ * sheet's manifest entry does not declare (a campfire's flame); one the sheet declares wins.
+ */
 export function addProp(
   scene: Phaser.Scene,
   art: ArtLibrary,
   sheet: string,
   at: Point,
-  query: { animation?: string; index?: number; layer?: number } = {},
+  query: { animation?: string; index?: number; layer?: number; light?: ArtLight } = {},
 ): { sprite: Phaser.GameObjects.Sprite; light?: LightSource } {
   const s = worldToScreen(at.x, at.y);
-  const sprite = artSprite(scene, art, s.x, s.y, sheet, query);
+  const { light: own, ...frame } = query;
+  const sprite = artSprite(scene, art, s.x, s.y, sheet, frame);
   sprite.setDepth(worldDepth(at.x, at.y, query.layer ?? 0));
   return {
     sprite,
@@ -473,6 +483,7 @@ export function addProp(
       sheet,
       s,
       tileHash(Math.round(at.x), Math.round(at.y), 17),
+      own,
     ),
   };
 }
@@ -1133,22 +1144,47 @@ export function showState(
 
 /**
  * Trees, tall props, back walls and roofs that fade while they stand over the player (§C.5).
- * Occluders do not move, so their bounds are taken once.
+ * Occluders do not move, so their bounds are taken once. One that something else eases for a while
+ * (a castle wall piece rising or lowering, FS-94CK3 §Change: Owner review 2026-12-06) is held out of
+ * the fade, its holder easing it toward {@link alphaFor}, and let go once it stands.
  */
-export class Occluders {
-  private readonly items: {
-    sprite: Phaser.GameObjects.Sprite;
-    bounds: Rect;
-  }[] = [];
+/** One occluder: its sprite, its bounds as first taken, and whether it is held out of the fade. */
+interface Occluder {
+  sprite: Phaser.GameObjects.Sprite;
+  bounds: Rect;
+  held: boolean;
+}
 
+export class Occluders {
+  private readonly items: Occluder[] = [];
+  private readonly bySprite = new Map<Phaser.GameObjects.Sprite, Occluder>();
+  /** The player as last seen by {@link update}, or null if gone. */
+  private subject: { bounds: Rect; depth: number } | null = null;
+
+  /** Each sprite faded from now on; one already held is left as it is. */
   add(sprites: readonly Phaser.GameObjects.Sprite[]): void {
     for (const sprite of sprites) {
+      if (this.bySprite.has(sprite)) continue;
       const b = sprite.getBounds();
-      this.items.push({
-        sprite,
-        bounds: { x: b.x, y: b.y, width: b.width, height: b.height },
-      });
+      const item = { sprite, bounds: { x: b.x, y: b.y, width: b.width, height: b.height }, held: false };
+      this.items.push(item);
+      this.bySprite.set(sprite, item);
     }
+  }
+
+  /** These occluders held out of the fade (`held`), or let go back into it; a sprite not held here is skipped. */
+  hold(sprites: Iterable<Phaser.GameObjects.Sprite>, held = true): void {
+    for (const sprite of sprites) {
+      const item = this.bySprite.get(sprite);
+      if (item) item.held = held;
+    }
+  }
+
+  /** The alpha the fade wants for `sprite` where the player last stood: faded while it stands over them, else 1. */
+  alphaFor(sprite: Phaser.GameObjects.Sprite): number {
+    const item = this.bySprite.get(sprite);
+    const bounds = item?.bounds ?? sprite.getBounds();
+    return this.subject && occludes({ bounds, depth: sprite.depth }, this.subject) ? FADED_ALPHA : 1;
   }
 
   /** How many occluders are held. */
@@ -1159,17 +1195,23 @@ export class Occluders {
   /** Let go of every occluder: the floor they stood on has been torn down (FS-F6F88 req 33). */
   clear(): void {
     this.items.length = 0;
+    this.bySprite.clear();
   }
 
   /** Let go of the occluders destroyed since: a floor's walls drawn again (FS-5FZ4J §J R56). */
   prune(): void {
-    for (let i = this.items.length - 1; i >= 0; i--) if (!this.items[i].sprite.active) this.items.splice(i, 1);
+    for (let i = this.items.length - 1; i >= 0; i--)
+      if (!this.items[i].sprite.active) {
+        this.bySprite.delete(this.items[i].sprite);
+        this.items.splice(i, 1);
+      }
   }
 
   /** Eases each occluder toward faded or restored; `subject` is the player, or null if gone. */
   update(subject: { bounds: Rect; depth: number } | null, dtMs: number): void {
-    for (const { sprite, bounds } of this.items) {
-      if (!sprite.active) continue;
+    this.subject = subject;
+    for (const { sprite, bounds, held } of this.items) {
+      if (held || !sprite.active) continue;
       const target =
         subject && occludes({ bounds, depth: sprite.depth }, subject)
           ? FADED_ALPHA

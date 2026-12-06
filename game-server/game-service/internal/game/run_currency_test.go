@@ -353,18 +353,18 @@ func TestOpenContainer_AChestHoldsItsCurrencyForATake(t *testing.T) {
 // seam holds no currency outside a run. R12.
 func TestRunCurrency_AFieldNeverChangesIt(t *testing.T) {
 	t.Run("a field chest opened", func(t *testing.T) {
-		forest, _, _ := builtForest(t, forestSeed)
+		fen, _ := builtFen(t)
 		pool := dropSession()
-		forest.itemPool, forest.lootRarities = pool.itemPool, pool.lootRarities
-		forest.chestRand = fixedRand{f: 0}
-		chest, player := firstChest(t, forest)
+		fen.itemPool, fen.lootRarities = pool.itemPool, pool.lootRarities
+		fen.chestRand = fixedRand{f: 0}
+		chest, player := firstChest(t, fen)
 
-		require.NoError(t, forest.handleInteract(player, chest.ID))
+		require.NoError(t, fen.handleInteract(player, chest.ID))
 
 		require.True(t, openable(t, chest).HasBeenOpened)
 		assert.Equal(t, components.RunCurrency{}, containerOf(t, chest).Held)
-		assert.ErrorIs(t, forest.takeCurrency(player, chest.ID, types.CurrencyPartGold), ErrCurrencyNotHeld)
-		assert.Equal(t, components.RunCurrency{}, pouchOf(t, delverEntity(t, forest, player)))
+		assert.ErrorIs(t, fen.takeCurrency(player, chest.ID, types.CurrencyPartGold), ErrCurrencyNotHeld)
+		assert.Equal(t, components.RunCurrency{}, pouchOf(t, delverEntity(t, fen, player)))
 	})
 	for _, bounds := range []WorldBounds{HubBounds(), {Type: types.WorldTypeField, Width: 1000, Height: 1000}} {
 		t.Run("the seam in "+string(bounds.Type), func(t *testing.T) {

@@ -9,8 +9,8 @@ type GateDestination string
 const (
 	// GateDestinationSpire is the Spire's door: the way into a delve.
 	GateDestinationSpire GateDestination = "spire"
-	// GateDestinationForest is the trail west, to the Forlorn Forest.
-	GateDestinationForest GateDestination = "forest"
+	// GateDestinationFen is the trail west, to the Forlorn Fen (FS-T1V3G §F R36).
+	GateDestinationFen GateDestination = "fen"
 	// GateDestinationMeadows is the road east, to Gentle Meadows.
 	GateDestinationMeadows GateDestination = "meadows"
 	// GateDestinationHub is a field's entrance gate: the road back to the hub.
@@ -27,15 +27,16 @@ const (
 	GateDestinationDevRoomTrial GateDestination = "dev_room_trial"
 )
 
-// GateArrival is where a player coming back through a gate is set down: just
-// inside the hub, outside the gate's range, so arriving never sends them
-// straight back out. FS-0XMCP §Requirements 3.
+// GateArrival is where a player coming back through a gate is set down, in the
+// gate's own world (the hub, or a field for a field's gate), outside the gate's
+// range, so arriving never sends them straight back out. FS-0XMCP
+// §Requirements 3; FS-JMQ16 D18.
 type GateArrival struct {
 	X, Y float64
 }
 
-// GateComponent marks a fixed place in the hub a player walks into to go
-// somewhere. Map data, not an NPC: where it stands is its transform, how close
+// GateComponent marks a fixed place in the hub or a field a player walks into
+// to go somewhere. Map data, not an NPC: where it stands is its transform, how close
 // counts is its interactable range. FS-0XMCP §Requirements 1, 5.
 type GateComponent struct {
 	Destination GateDestination

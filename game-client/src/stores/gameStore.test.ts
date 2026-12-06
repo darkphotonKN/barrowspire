@@ -96,6 +96,42 @@ describe("gameStore world (FS-X2F2H §Requirements 55)", () => {
   });
 });
 
+// FS-JMQ16 §H R35b, §G R30d (I-JMQ16-7): a field's walls ride its world_entered and the store keeps
+// them for the field scene, as it keeps a run's floor map.
+describe("gameStore field walls (FS-JMQ16 §H R35b)", () => {
+  const wall = (id: string) => ({ entity_id: id, position: { x: 10, y: 20 }, width: 40, height: 30 });
+  const store = () => {
+    const { api } = fakeApi();
+    const { storage } = memoryStorage();
+    return createGameStore({ api, storage: () => storage });
+  };
+
+  it("keeps each field arrival's walls and lets them go in any other world", () => {
+    const s = store();
+    expect(s.getState().fieldWalls).toEqual([]);
+
+    s.getState().setWorld("a-1", "field", "gentle_meadows", [wall("a")]);
+    expect(s.getState().fieldWalls).toEqual([wall("a")]);
+    s.getState().setWorld("b-1", "field", "forlorn_fen", [wall("b")]);
+    expect(s.getState().fieldWalls).toEqual([wall("b")]);
+
+    s.getState().setWorld("hub-1", "hub");
+    expect(s.getState().fieldWalls).toEqual([]);
+    s.getState().setWorld("a-1", "field", "gentle_meadows", [wall("a")]);
+    s.getState().setWorld("run-1", "run");
+    expect(s.getState().fieldWalls).toEqual([]);
+  });
+
+  it("keeps none from a field world_entered without walls, or with walls that are not a list", () => {
+    const s = store();
+    s.getState().setWorld("a-1", "field", "gentle_meadows", [wall("a")]);
+    s.getState().setWorld("a-1", "field", "gentle_meadows");
+    expect(s.getState().fieldWalls).toEqual([]);
+    s.getState().setWorld("a-1", "field", "gentle_meadows", "nope" as unknown as []);
+    expect(s.getState().fieldWalls).toEqual([]);
+  });
+});
+
 describe("gameStore characters (FS-BDA7X req 39-40)", () => {
   it("should load the server list and pick the oldest when none is active", async () => {
     const a = server("Aldric");

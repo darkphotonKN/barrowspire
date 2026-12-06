@@ -22,7 +22,7 @@ function browser() {
 
 const open = (store = browser(), owner: string | null = "char-a", now = 0) => ({
   store,
-  kept: new FieldChartKeeper(store.reach, owner, "forlorn_forest", FOREST, now),
+  kept: new FieldChartKeeper(store.reach, owner, "forlorn_fen", FOREST, now),
 });
 
 describe("FieldChartKeeper (FS-P0HSP §D.25, §D.28)", () => {
@@ -30,7 +30,7 @@ describe("FieldChartKeeper (FS-P0HSP §D.25, §D.28)", () => {
     const store = browser();
     const before = new FieldChart(FOREST);
     before.chartAround({ x: 600, y: 600 });
-    writeFieldChart(store.reach, "char-a", "forlorn_forest", before);
+    writeFieldChart(store.reach, "char-a", "forlorn_fen", before);
     expect(open(store).kept.chart.charted(15, 15)).toBe(true);
     expect(open(store, "char-b").kept.chart.charted(15, 15)).toBe(false);
   });
@@ -77,7 +77,7 @@ describe("FieldChartKeeper (FS-P0HSP §D.25, §D.28)", () => {
       kept.save(1000 + FIELD_CHART.save - 1);
       expect(store.writes).toEqual([]);
       kept.save(1000 + FIELD_CHART.save);
-      expect(store.writes).toEqual([fieldChartKey("char-a", "forlorn_forest")]);
+      expect(store.writes).toEqual([fieldChartKey("char-a", "forlorn_fen")]);
       kept.chart.chartAround({ x: 2500, y: 1500 });
       kept.save(1000 + FIELD_CHART.save * 2 - 1);
       expect(store.writes).toHaveLength(1);

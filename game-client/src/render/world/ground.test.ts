@@ -110,6 +110,26 @@ describe("planGround in a forest (FS-3QHQZ §Requirements 25)", () => {
     expect(new Set(meadow.map((t) => t.sheet))).toEqual(new Set(["ground_grass"]));
   });
 
+  it("should shade the trodden open ground alone when the look gives a trail shade, the blend between it and the litter evenly (a fen's peat mud, FS-T1V3G §C R21)", () => {
+    const muddy = planGround({
+      width: 6 * T,
+      height: 4 * T,
+      kind: "field",
+      trodden: true,
+      litter: [stand],
+      litterShade: BARROW_HEX.vellumDark,
+      trailShade: BARROW_HEX.slate,
+    });
+    const c = (v: number) => [(v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff];
+    const even = c(BARROW_HEX.vellumDark).map((v, i) => Math.round((v + c(BARROW_HEX.slate)[i]) / 2));
+    for (const t of muddy) {
+      const where = `${t.sheet} at ${t.at.x}`;
+      if (t.sheet === "ground_dirt") expect(t.shade, where).toBe(BARROW_HEX.slate);
+      else if (t.sheet === "ground_grass") expect(t.shade, where).toBe(BARROW_HEX.vellumDark);
+      else expect(c(t.shade!), where).toEqual(even);
+    }
+  });
+
   it("should carry trodden and litter through planGroundLayer from the look and the world", () => {
     const layer = planGroundLayer({
       width: 6 * T,
@@ -383,6 +403,28 @@ describe("transitionEdge", () => {
     ["only the north-west diagonal", [[-1, -1]], "nw"],
   ])("should name the edge for %s", (_, dirs, want) => {
     expect(transitionEdge(only(...dirs))).toBe(want);
+  });
+});
+
+describe("planGroundLayer's overlay (a fen's bog water and boardwalks, FS-T1V3G §C R20, R21)", () => {
+  const house = { id: "hut", x: 80, y: 80, width: 80, height: 80 };
+  const water = { sheet: "ground_bog_water", animation: "variants", index: 3, at: { x: 100, y: 100 }, alpha: 0.6 };
+  const plank = { sheet: "ground_planks", animation: "variants", index: 0, at: { x: 140, y: 100 }, flip: true };
+  const layer = planGroundLayer({
+    width: 2000,
+    height: 1000,
+    kind: "field",
+    houses: [house],
+    look: OUTDOOR_GROUND,
+    overlay: [water, plank],
+  });
+
+  it("should lay the overlay as given, over the ground and its decals, under the houses' floors", () => {
+    const first = layer.indexOf(water);
+    expect(layer[first + 1]).toBe(plank);
+    expect(layer.slice(0, first).some((p) => p.sheet === "ground_flagstone")).toBe(false);
+    expect(layer.slice(0, first).some((p) => p.sheet.startsWith("decal_"))).toBe(true);
+    expect(layer.slice(first + 2).every((p) => p.sheet === "ground_flagstone")).toBe(true);
   });
 });
 

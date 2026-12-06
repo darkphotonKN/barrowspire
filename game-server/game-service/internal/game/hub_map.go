@@ -54,33 +54,41 @@ type hubGate struct {
 }
 
 // The hub's gates: the Spire's door at the back (north), the trail west to the
-// Forlorn Forest, the road east to Gentle Meadows. Each field gate's arrival
+// Forlorn Fen (FS-T1V3G §F R36), the road east to Gentle Meadows. Each field gate's arrival
 // point lies just inside the hub, beyond the gate's range. FS-0XMCP
 // §Requirements 2, 3.
 //
-// The Forest gate stands at y 580, not 400: the Inn's great hall is too deep
+// The Fen gate stands at y 580, not 400: the Inn's great hall is too deep
 // for the old trail's lane to clear it, wherever on the north side it stands,
 // so the trail leaves the town further south, past the Inn's front.
 var hubGates = []hubGate{
 	{Destination: components.GateDestinationSpire, X: 1000, Y: 50},
-	{Destination: components.GateDestinationForest, X: 40, Y: 580, Arrival: &components.GateArrival{X: 180, Y: 580}},
+	{Destination: components.GateDestinationFen, X: 40, Y: 580, Arrival: &components.GateArrival{X: 180, Y: 580}},
 	{Destination: components.GateDestinationMeadows, X: 1960, Y: 360, Arrival: &components.GateArrival{X: 1820, Y: 360}},
 }
 
-// hubBuilding is one town building's footprint in the hub, and which one it is.
+// townBuilding is one walk-in building's footprint, and which one it is: one of
+// the hub's buildings (hubBuildings), or a hut in a field's layout
+// (FieldLayout.Buildings, FS-6J5F3 §C R19). Both are walled by the one cut,
+// addHubBuilding.
 //
-// Every town building can be walked into: a gap in its door face and a room
-// inside, in this same world (FS-B0H2D §Requirements 1, 9; FS-R4MYX
-// §Requirements 6). The name says which room is which for a reader and for the
-// tests; nothing at runtime reads it.
+// Every one can be walked into: a gap in its door face and a room inside, in
+// this same world (FS-B0H2D §Requirements 1, 9; FS-R4MYX §Requirements 6). The
+// name says which room is which for a reader and for the tests; nothing at
+// runtime reads it.
 //
-// What stands inside a building, its furnishings here and its fixed residents in
-// hubFixedResidents, is placed in absolute world coordinates, not relative to
-// the building: moving a building means moving each of them with it. The client
-// mirrors all three by hand, and its door spurs follow each door gap by hand,
-// all held to hubTown.golden.json by hub_town_golden_test.go (rewrite it with
-// -update).
-type hubBuilding struct {
+// What stands inside a building, its furnishings here and its fixed residents
+// beside it, is placed in absolute world coordinates, not relative to the
+// building: moving a building means moving each of them with it.
+//
+// What guards each differs. The hub's: the client mirrors their footprints,
+// furnishings and hubFixedResidents by hand, and its door spurs follow each door
+// gap by hand, all held to hubTown.golden.json by hub_town_golden_test.go
+// (rewrite it with -update). A hut has no mirror: the client finds it from its
+// walls alone (one house id on several walls), and field_layout_test.go holds
+// every field's huts to FS-6J5F3 §D (R26, R28, R29) and to carrying no
+// furnishing (§C R23), which the client could only draw as a placeholder.
+type townBuilding struct {
 	Name       string
 	X, Y, W, H float64
 	// The outer wall its street door is cut in; the zero value is south.
@@ -166,7 +174,7 @@ type hubFurnishing struct {
 // to every gate (tested in hub_map_test.go). Each door faces the town.
 // FS-B0H2D §Requirements 2-6; FS-R4MYX §Requirements 2-5; §Change: The chapel
 // moves to the far left and gains a bell tower, T1.
-var hubBuildings = []hubBuilding{
+var hubBuildings = []townBuilding{
 	// the largest, filling the north-west, west of the walk to the Spire and
 	// above the Forest trail. A partition parts the great hall (west) from the
 	// taproom (east), its door at the middle of the Inn's depth. The street door opens
@@ -269,11 +277,12 @@ var hubResidents = []hubResident{
 	{Name: "Bellringer", Appearance: "flax_skirt", Region: components.WanderRegion{X: 1780, Y: 1240, W: 180, H: 160}},
 }
 
-// hubFixedResident is an NPC who stands at one point: no quarter, no velocity,
+// FixedResident is an NPC who stands at one point: no quarter, no velocity,
 // function "" (FS-B0H2D §Requirements 16), but for the Confessor (FS-8RZ51 §
-// Change: A reset at the Confessor, U30). Indoors, but for the mourners in the
-// graveyard (FS-R4MYX §Requirements 16, 20).
-type hubFixedResident struct {
+// Change: A reset at the Confessor, U30). The town's are indoors, but for the
+// mourners in the graveyard (FS-R4MYX §Requirements 16, 20); a field's are its
+// field residents, laid in its layout (FS-6J5F3 §B R11).
+type FixedResident struct {
 	Name       string
 	Appearance string
 	X, Y       float64
@@ -288,7 +297,7 @@ type hubFixedResident struct {
 // and within talk range of ground a delver can walk to from the door; the
 // Alewife across her counter. FS-B0H2D §Requirements 13, 14, 17, 18; FS-R4MYX
 // §Requirements 16, 17, 19, 20.
-var hubFixedResidents = []hubFixedResident{
+var hubFixedResidents = []FixedResident{
 	// Inn, the taproom: behind the counter, on its far side from the door
 	{Name: "Alewife", Appearance: "flax_skirt", X: 765, Y: 260},
 	// Inn, the great hall: standing at the long table between its chairs, two
@@ -372,20 +381,28 @@ func (s *Session) InitialHubMapObjects() {
 // unless the building's partition takes it, but with nothing hung in it: a
 // town building is a shop, so there is nothing to open, lock or sync, and the hub keeps no Door component at all. Every wall,
 // partition and furnishings included, carries the building's house id, so the
-// client rebuilds the footprint from the walls. FS-B0H2D §Requirements 9, 10, 12;
-// FS-R4MYX §Requirements 6.
-func (s *Session) addHubBuilding(building hubBuilding) {
+// client rebuilds the footprint from the walls. It returns the walls it stood,
+// for a field to record as occupied (FS-6J5F3 §C R20). FS-B0H2D §Requirements
+// 9, 10, 12; FS-R4MYX §Requirements 6.
+func (s *Session) addHubBuilding(building townBuilding) []WallConfig {
 	houseID := uuid.New()
 
+	walls := buildingWalls(building)
+	for _, wall := range walls {
+		CreateWallEntity(s.EntityManager, wall, houseID)
+	}
+	return walls
+}
+
+// buildingWalls is every wall a town building stands: its outer walls round
+// its door gap, its partition and its furnishings.
+func buildingWalls(building townBuilding) []WallConfig {
 	walls := append(outerWalls(building), partitionWalls(building)...)
 
 	for _, furnishing := range building.Furnishings {
 		walls = append(walls, WallConfig{X: furnishing.X, Y: furnishing.Y, Width: furnishing.W, Height: furnishing.H})
 	}
-
-	for _, wall := range walls {
-		CreateWallEntity(s.EntityManager, wall, houseID)
-	}
+	return walls
 }
 
 // addHubSolid stands a solid block in the town: one wall under a house id of
@@ -401,7 +418,7 @@ func (s *Session) addHubSolid(solid hubSolid) {
 // outerWalls is the five walls round a building: the north and west walls
 // whole, and of the south and east walls the one in its door face cut in two
 // either side of the door gap, the other whole.
-func outerWalls(building hubBuilding) []WallConfig {
+func outerWalls(building townBuilding) []WallConfig {
 	gap := streetDoorGap(building)
 	eastX := building.X + building.W - hubWallThickness
 	southY := building.Y + building.H - hubWallThickness
@@ -444,7 +461,7 @@ func outerWalls(building hubBuilding) []WallConfig {
 // The WallConfig it returns is the opening itself, never a wall to create:
 // outerWalls walls either side of it, and the town golden records it as the
 // door.
-func streetDoorGap(building hubBuilding) WallConfig {
+func streetDoorGap(building townBuilding) WallConfig {
 	switch building.DoorFace {
 	case hubDoorSouth:
 		return WallConfig{
@@ -468,7 +485,7 @@ func streetDoorGap(building hubBuilding) WallConfig {
 // doorGapWest is how far a south door gap stands from its building's west edge:
 // centred in the south wall, unless its partition takes the door against its
 // east face.
-func doorGapWest(building hubBuilding) float64 {
+func doorGapWest(building townBuilding) float64 {
 	if p := building.Partition; p != nil && p.DoorOnEastFace {
 		return p.X + hubWallThickness - building.X
 	}
@@ -478,7 +495,7 @@ func doorGapWest(building hubBuilding) float64 {
 // partitionWalls is a building's partition as walled: north edge to south edge,
 // either side of a centred door gap, the same cut addHubBuilding makes in its
 // door face's wall. None for an undivided building.
-func partitionWalls(building hubBuilding) []WallConfig {
+func partitionWalls(building townBuilding) []WallConfig {
 	if building.Partition == nil {
 		return nil
 	}

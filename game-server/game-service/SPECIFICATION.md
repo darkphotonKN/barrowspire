@@ -185,8 +185,22 @@ matchmaking); this service is the engine they feed. ✅
 - [x] Field drop rates derived from the Spire's → FS-X2F2H
 - [x] Gentle Meadows → FS-X2F2H
 - [x] Branching-trail level generation → FS-3QHQZ
-- [x] Forlorn Forest → FS-3QHQZ
-- [x] Roomier Forlorn Forest → FS-KSD6K
+- [ ] ~Forlorn Forest~ → superseded by FS-T1V3G
+- [ ] ~Roomier Forlorn Forest~ → superseded by FS-T1V3G
+- [ ] Field worlds linked by gates → FS-JMQ16
+- [ ] Interior field worlds joined by stairs → FS-JMQ16
+- [ ] Field state sent by nearness → FS-JMQ16
+- [ ] Lore objects in field worlds → FS-6J5F3
+- [ ] Resident NPCs who talk in field worlds → FS-6J5F3
+- [ ] Enterable huts in field worlds → FS-6J5F3
+- [ ] Camps that fight as one → FS-THHST
+- [ ] Patrol routes → FS-THHST
+- [ ] Dormant monsters that wake when approached → FS-THHST
+- [ ] Field bosses → FS-THHST
+- [ ] The Wayfarers' Road → FS-W7RM2
+- [ ] The Greywold Barrens and Castle Varnhold → FS-94CK3
+- [ ] The Ashmar Sands and its tombs → FS-RSRDG
+- [ ] The Forlorn Fen → FS-T1V3G
 - [ ] Dev-only test room → FS-BDRTJ
 
 ### Party

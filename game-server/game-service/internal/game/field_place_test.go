@@ -1,13 +1,17 @@
 package game
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
 
 	pb "github.com/darkphotonKN/barrowspire-server/common/api/proto/items"
+	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/serializer"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
@@ -53,18 +57,58 @@ func fieldGear() *pb.CheckOutRunGearResponse {
 
 var fieldWren = types.CharacterInPlay{ID: uuid.New(), Name: "Wren", Class: "warrior", Level: 3, Experience: 900}
 
-// The Meadows and the Forest are registered, the Forest built from the layout
-// handed in. R4; FS-3QHQZ §Requirements 10.
-func TestFieldPlaces_RegistersTheMeadowsAndTheForest(t *testing.T) {
-	places := FieldPlaces(forestLayoutFor(t, forestSeed))
+// The Meadows, the Fen, the Wayfarers' Road, the Greywold Barrens, the
+// Ashmar Sands, Castle Varnhold's four floors, the Tomb of the Veiled Queen,
+// the Tomb of the Scribe-Priest's two levels and the Tomb of the Nine Kings'
+// two levels are registered, and no Forest. R4;
+// FS-T1V3G §A R1, §F R37; FS-W7RM2 §A R3;
+// FS-94CK3 §A R1; FS-RSRDG §A R1, §B R10.
+func TestFieldPlaces_RegistersEveryHandLaidField(t *testing.T) {
+	places := FieldPlaces()
 
-	require.Len(t, places, 2)
+	require.Len(t, places, 14)
 	assert.Equal(t, FieldGentleMeadows, places[0].ID)
-	assert.Equal(t, FieldForlornForest, places[1].ID)
+	assert.Equal(t, FieldForlornFen, places[1].ID)
+	assert.Equal(t, FieldWayfarersRoad, places[2].ID)
+	assert.Equal(t, FieldGreywoldBarrens, places[3].ID)
+	assert.Equal(t, FieldAshmarSands, places[4].ID)
+	assert.Equal(t, FieldVarnholdHall, places[5].ID)
+	assert.Equal(t, FieldVarnholdGalleries, places[6].ID)
+	assert.Equal(t, FieldVarnholdQuarters, places[7].ID)
+	assert.Equal(t, FieldVarnholdKeep, places[8].ID)
+	assert.Equal(t, FieldTombVeiledQueen, places[9].ID)
+	assert.Equal(t, FieldTombScribePriest1, places[10].ID)
+	assert.Equal(t, FieldTombScribePriest2, places[11].ID)
+	assert.Equal(t, FieldTombNineKings1, places[12].ID)
+	assert.Equal(t, FieldTombNineKings2, places[13].ID)
+	for _, place := range places {
+		assert.NotEqual(t, FieldID("forlorn_forest"), place.ID, "the Forest is retired")
+	}
 }
 
-// A field world is its own kind, the place's size, with the entrance gate back
-// to the hub and the layout's keep-out areas as obstacles. R1, R3.
+// A body is set down at the road home's arrival, else at its first gate's,
+// and at the place's named origin only when it has no gate at all, never at
+// the map's corner: an interior naming an origin away from its door still
+// seats a body by the door. FS-W7RM2 §C R12; FS-JMQ16 §D R18.
+func TestFieldPlace_HomeArrivalIsTheNamedOriginOnlyWithNoGate(t *testing.T) {
+	gateless := WayfarersRoad()
+	gateless.Gates = nil
+	assert.Equal(t, gateless.Origin, gateless.homeArrival(), "no gate: set down at the origin")
+	assert.NotEqual(t, FieldPoint{}, gateless.homeArrival())
+
+	byTheDoor := FieldPoint{X: 300, Y: 100}
+	interior := gateless
+	interior.Gates = []FieldGate{{At: FieldPoint{X: 100, Y: 100}, Range: 60, Destination: FieldGateTo(FieldGentleMeadows), Arrival: byTheDoor}}
+	assert.Equal(t, byTheDoor, interior.homeArrival(), "set down by its door, not at an origin away from it")
+
+	meadows := GentleMeadows()
+	meadows.Origin = FieldPoint{X: 900, Y: 900}
+	assert.Equal(t, homeGate(meadows).Arrival, meadows.homeArrival())
+}
+
+// A field world is its own kind, the place's size, with every gate the place
+// names (the Meadows' road home and its east gate) and the layout's keep-out
+// areas as obstacles. R1, R3; §Change: A sprawling Meadows R84.
 func TestFieldWorld_BuildsThePlace(t *testing.T) {
 	field := builtField(t)
 	place := GentleMeadows()
@@ -79,20 +123,234 @@ func TestFieldWorld_BuildsThePlace(t *testing.T) {
 	for _, entity := range field.EntityManager.GetAllEntities() {
 		if gc, isGate := entity.GetComponent(ecs.ComponentTypeGate); isGate {
 			gates++
-			assert.Equal(t, components.GateDestinationHub, gc.(*components.GateComponent).Destination)
+			want, ok := place.GateTo(gc.(*components.GateComponent).Destination)
+			require.True(t, ok, "a gate the place names")
 			tc, _ := entity.GetComponent(ecs.ComponentTypeTransform)
-			assert.Equal(t, place.Entrance.X, tc.(*components.TransformComponent).X)
-			assert.Equal(t, place.Entrance.Y, tc.(*components.TransformComponent).Y)
+			assert.Equal(t, want.At.X, tc.(*components.TransformComponent).X)
+			assert.Equal(t, want.At.Y, tc.(*components.TransformComponent).Y)
 			ic, _ := entity.GetComponent(ecs.ComponentTypeInteractable)
-			assert.Equal(t, place.EntranceRange, ic.(*components.InteractableComponent).Range)
+			assert.Equal(t, want.Range, ic.(*components.InteractableComponent).Range)
 		}
 		if entity.HasComponent(ecs.ComponentTypeWall) {
 			walls++
 		}
 	}
-	assert.Equal(t, 1, gates, "one entrance gate")
-	assert.Equal(t, len(layout.Obstacles), walls, "one keep-out wall per obstacle")
+	assert.Equal(t, len(place.Gates), gates, "the road home and the east gate to the Road")
+	hutWalls := 0
+	for _, building := range layout.Buildings {
+		hutWalls += len(buildingWalls(building))
+	}
+	assert.Equal(t, len(layout.Obstacles)+hutWalls, walls, "one keep-out wall per obstacle, and each hut's walls")
 	assert.True(t, field.hasMonsters(), "a field ticks the monster systems")
+}
+
+// A place with two gates stands both: each in the state's gates with its
+// destination, indexed with its arrival point, and on occupied ground. FS-JMQ16 §A R1, R2, R5.
+func TestFieldWorld_StandsEveryGate(t *testing.T) {
+	place := linkedPair()[0]
+	field := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, nil, FieldBounds(place))
+	field.InitialFieldMapObjects(place, FieldLayout{})
+
+	state, err := serializer.NewStateSerializer(field.EntityManager, nil).SerializeBackendState(context.Background(), field.ID, field.worldType, field.EntityManager.GetAllEntities())
+	require.NoError(t, err)
+	stood := map[string]FieldPoint{}
+	for _, gate := range state.Gates {
+		stood[gate.Destination] = FieldPoint{X: gate.Position.X, Y: gate.Position.Y}
+	}
+	require.Len(t, state.Gates, 2, "one gate in the state per gate")
+
+	for _, gate := range place.Gates {
+		assert.Equal(t, gate.At, stood[string(gate.Destination)], "the gate to %s is in the state, where the place puts it", gate.Destination)
+		x, y, ok := field.GateArrival(gate.Destination)
+		require.True(t, ok, "the gate to %s is indexed", gate.Destination)
+		assert.Equal(t, gate.Arrival, FieldPoint{X: x, Y: y})
+		assert.True(t, field.IsAreaOccupied(PlaceArea{X: gate.At.X, Y: gate.At.Y, W: 1, H: 1}), "the gate to %s is occupied", gate.Destination)
+	}
+}
+
+// loreField is a channel of the Meadows built from its own layout with lore
+// objects laid in place of its own: the test is the only thing ticking it.
+func loreField(t *testing.T, lore ...FieldLoreObject) *Session {
+	t.Helper()
+
+	place := GentleMeadows()
+	layout, err := place.Layout.Layout()
+	require.NoError(t, err)
+	layout.LoreObjects = lore
+
+	field := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, nil, FieldBounds(place))
+	field.InitialFieldMapObjects(place, layout)
+	return field
+}
+
+// A field channel stands one lore piece of kind lore_object per layout entry,
+// with its key, on occupied ground; each rides seal_pieces with its key, and
+// no other piece carries one. FS-6J5F3 §A R1-R3.
+func TestFieldWorld_StandsEveryLoreObject(t *testing.T) {
+	grave := FieldLoreObject{Key: "test_grave", At: FieldPoint{X: 700, Y: 300}}
+	field := loreField(t, grave)
+	// a Spire lore piece in the same world, to hold that only a lore object carries a key
+	CreateLorePieceEntity(field.EntityManager, LorePieceConfig{Kind: components.LoreShrine, X: 900, Y: 300})
+
+	state, err := serializer.NewStateSerializer(field.EntityManager, nil).SerializeBackendState(context.Background(), field.ID, field.worldType, field.EntityManager.GetAllEntities())
+	require.NoError(t, err)
+
+	var objects []*types.SealPieceState
+	for _, piece := range state.SealPieces {
+		if piece.Kind == string(components.LoreObject) {
+			objects = append(objects, piece)
+			continue
+		}
+		wire, err := json.Marshal(piece)
+		require.NoError(t, err)
+		assert.NotContains(t, string(wire), `"key"`, "a %s carries no key", piece.Kind)
+	}
+	require.Len(t, objects, 1, "one lore object per entry")
+	assert.Equal(t, grave.Key, objects[0].Key)
+	assert.Equal(t, grave.At, FieldPoint{X: objects[0].Position.X, Y: objects[0].Position.Y})
+	assert.True(t, field.IsAreaOccupied(PlaceArea{X: grave.At.X, Y: grave.At.Y, W: 1, H: 1}), "its point is occupied")
+}
+
+// residentField is a channel of the Meadows built from its own layout with
+// residents laid in place of its own, and spawn points laid in place of its own
+// when any are given, then its only monsters (no den's pack): the test is the
+// only thing ticking it.
+func residentField(t *testing.T, residents []FixedResident, spawns ...FieldPoint) *Session {
+	t.Helper()
+
+	place := GentleMeadows()
+	layout, err := place.Layout.Layout()
+	require.NoError(t, err)
+	layout.Residents = residents
+	if len(spawns) > 0 {
+		layout.SpawnPoints, layout.Camps = spawns, nil
+	}
+
+	field := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, nil, FieldBounds(place))
+	field.InitialFieldMapObjects(place, layout)
+	return field
+}
+
+// A field channel creates each layout resident as the town's fixed resident:
+// sent in npcs with its name, appearance and point, function "", no wander
+// region and no velocity, at the NPC talk range. FS-6J5F3 §B R11.
+func TestFieldWorld_StandsEveryResidentAsAFixedResident(t *testing.T) {
+	hermit := FixedResident{Name: "Test Hermit", Appearance: "hermit", X: 700, Y: 300}
+	field := residentField(t, []FixedResident{hermit})
+
+	state, err := serializer.NewStateSerializer(field.EntityManager, nil).SerializeBackendState(context.Background(), field.ID, field.worldType, field.EntityManager.GetAllEntities())
+	require.NoError(t, err)
+	require.Len(t, state.NPCs, 1, "one npc per resident")
+	npc := state.NPCs[0]
+	assert.Equal(t, hermit.Name, npc.Name)
+	assert.Equal(t, hermit.Appearance, npc.Appearance)
+	assert.Equal(t, "", npc.Function)
+	assert.Equal(t, FieldPoint{X: hermit.X, Y: hermit.Y}, FieldPoint{X: npc.Position.X, Y: npc.Position.Y})
+
+	entity, ok := field.EntityManager.GetEntity(npc.EntityID)
+	require.True(t, ok)
+	nc, _ := entity.GetComponent(ecs.ComponentTypeNPC)
+	assert.Nil(t, nc.(*components.NPCComponent).Wander, "no wander region")
+	assert.False(t, entity.HasComponent(ecs.ComponentTypeVelocity), "no velocity")
+	ic, _ := entity.GetComponent(ecs.ComponentTypeInteractable)
+	assert.Equal(t, constants.NPCInteractRange, ic.(*components.InteractableComponent).Range)
+}
+
+// residentEntity is the field's one resident entity.
+func residentEntity(t *testing.T, field *Session) *ecs.Entity {
+	t.Helper()
+	for _, entity := range field.EntityManager.GetAllEntities() {
+		if entity.HasComponent(ecs.ComponentTypeNPC) {
+			return entity
+		}
+	}
+	t.Fatal("the field stands no resident")
+	return nil
+}
+
+// boarIn is the field's one monster entity.
+func boarIn(t *testing.T, field *Session) *ecs.Entity {
+	t.Helper()
+	for _, entity := range field.EntityManager.GetAllEntities() {
+		if entity.HasComponent(ecs.ComponentTypeEnemy) {
+			return entity
+		}
+	}
+	t.Fatal("the field stands no monster")
+	return nil
+}
+
+// A monster standing beside a resident never takes it for a target, however
+// long it stands there. FS-6J5F3 §B R12.
+func TestFieldWorld_AMonsterBesideAResidentNeverTargetsIt(t *testing.T) {
+	hermit := FixedResident{Name: "Test Hermit", Appearance: "hermit", X: 1200, Y: 500}
+	field := residentField(t, []FixedResident{hermit}, FieldPoint{X: 1240, Y: 500})
+	boar := boarIn(t, field)
+
+	for range 30 {
+		tick(field)
+	}
+
+	mc, _ := boar.GetComponent(ecs.ComponentTypeEnemy)
+	assert.Equal(t, uuid.Nil, mc.(*components.MonsterComponent).Target, "the boar takes no target")
+}
+
+// A player's area attack over a resident lands on the monster beside it and
+// leaves the resident as it was: still there, where it stood, with no health to
+// take. FS-6J5F3 §B R12.
+func TestFieldWorld_AnAreaAttackOverAResidentLeavesItAsItWas(t *testing.T) {
+	place := GentleMeadows()
+	arrival := homeGate(place).Arrival
+	hermit := FixedResident{Name: "Test Hermit", Appearance: "hermit", X: arrival.X + 40, Y: arrival.Y}
+	field := residentField(t, []FixedResident{hermit}, FieldPoint{X: arrival.X + 40, Y: arrival.Y + 20})
+	memberID := visitor(t, field, fieldWren)
+	tick(field) // seated: the gear pass brings them to full
+	resident := residentEntity(t, field)
+	boar := boarIn(t, field)
+	boarBefore := currentHealth(boar)
+
+	ic, _ := delverEntity(t, field, memberID).GetComponent(ecs.ComponentTypeAttackIntent)
+	ic.(*components.AttackIntentComponent).Pending = []components.AttackIntent{{Kind: components.AttackSlash, TargetX: hermit.X + 40, TargetY: hermit.Y}}
+	tick(field)
+
+	assert.Less(t, currentHealth(boar), boarBefore, "the slash landed on the boar beside the resident")
+	_, still := field.EntityManager.GetEntity(resident.ID)
+	assert.True(t, still, "the resident is still there")
+	assert.False(t, resident.HasComponent(ecs.ComponentTypeHealth), "with no health to take")
+	tc, _ := resident.GetComponent(ecs.ComponentTypeTransform)
+	assert.Equal(t, FieldPoint{X: hermit.X, Y: hermit.Y}, FieldPoint{X: tc.(*components.TransformComponent).X, Y: tc.(*components.TransformComponent).Y}, "where it stood")
+}
+
+// A field channel walls each layout building with the hub's own cut: five
+// walls round a south door gap a run door wide, under one house id, the very
+// rects addHubBuilding stands for the same building in the hub, each on
+// occupied ground. FS-6J5F3 §C R19, R20.
+func TestFieldWorld_WallsEachBuildingWithTheHubsCut(t *testing.T) {
+	hut := townBuilding{Name: "Test hut", X: 600, Y: 200, W: 240, H: 240}
+	place := GentleMeadows()
+	field := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, nil, FieldBounds(place))
+	field.InitialFieldMapObjects(place, FieldLayout{Buildings: []townBuilding{hut}})
+
+	town := &Session{EntityManager: ecs.NewEntityManager()}
+	town.addHubBuilding(hut)
+	var hubCut []box
+	for _, walls := range wallsByHouse(town.EntityManager) {
+		hubCut = walls
+	}
+
+	houses := wallsByHouse(field.EntityManager)
+	require.Len(t, houses, 1, "one house id on every wall")
+	for _, walls := range houses {
+		assert.Len(t, walls, 5, "four outer walls, the south one cut in two")
+		assert.ElementsMatch(t, hubCut, walls, "the hub's own cut")
+		gap, face, ok := doorGapOf(walls)
+		require.True(t, ok, "a door gap")
+		assert.Equal(t, hubDoorSouth, face)
+		assert.Equal(t, float64(runDoorWidth), gap.W, "a run door wide")
+		for _, w := range walls {
+			assert.True(t, field.IsAreaOccupied(PlaceArea{X: w.X + 1, Y: w.Y + 1, W: 1, H: 1}), "the wall at %+v is occupied", w)
+		}
+	}
 }
 
 // An accepted entry seats a fresh body at the arrival point from the loadout
@@ -115,8 +373,8 @@ func TestSeatVisitor_SeatsAtTheArrivalWearingTheLoadout(t *testing.T) {
 
 	body := delverEntity(t, field, memberID)
 	tc, _ := body.GetComponent(ecs.ComponentTypeTransform)
-	assert.Equal(t, place.Arrival.X, tc.(*components.TransformComponent).X)
-	assert.Equal(t, place.Arrival.Y, tc.(*components.TransformComponent).Y)
+	assert.Equal(t, homeGate(place).Arrival.X, tc.(*components.TransformComponent).X)
+	assert.Equal(t, homeGate(place).Arrival.Y, tc.(*components.TransformComponent).Y)
 
 	equipment := equipmentOf(t, field, body.ID)
 	require.NotNil(t, equipment.WeaponSlot, "the level-3 sword is worn")
@@ -241,10 +499,10 @@ func TestLeaveThroughEntrance(t *testing.T) {
 		fallen  bool
 		wantErr error
 	}{
-		{"at the entrance", place.Entrance.X, place.Entrance.Y, false, nil},
-		{"at the edge of its range", place.Entrance.X + place.EntranceRange, place.Entrance.Y, false, nil},
-		{"away from it", place.Arrival.X + 200, place.Arrival.Y, false, ErrNotAtGate},
-		{"fallen at the entrance", place.Entrance.X, place.Entrance.Y, true, ErrFallen},
+		{"at the entrance", homeGate(place).At.X, homeGate(place).At.Y, false, nil},
+		{"at the edge of its range", homeGate(place).At.X + homeGate(place).Range, homeGate(place).At.Y, false, nil},
+		{"away from it", homeGate(place).Arrival.X + 200, homeGate(place).Arrival.Y, false, ErrNotAtGate},
+		{"fallen at the entrance", homeGate(place).At.X, homeGate(place).At.Y, true, ErrFallen},
 	}
 
 	for _, tt := range tests {
@@ -302,4 +560,56 @@ func TestFieldWorld_TicksEmptyAndNeverEnds(t *testing.T) {
 	default:
 	}
 	assert.False(t, field.Ended())
+}
+
+// homeGate is the place's road home to the hub.
+func homeGate(place FieldPlace) FieldGate {
+	gate, _ := place.GateTo(components.GateDestinationHub)
+	return gate
+}
+
+// fieldWallBudgets is the most walls each field world may stand, counted per
+// world. A new field place declares its own row here (its zone FS names it);
+// one without a row fails TestFieldPlaces_EachWorldKeepsItsWallBudget.
+// FS-JMQ16 §G R30, D15.
+var fieldWallBudgets = map[FieldID]int{
+	FieldGentleMeadows:     80,                      // FS-X2F2H §Change: A sprawling Meadows W10
+	FieldForlornFen:        FenWallBudget,           // FS-T1V3G §A R7
+	FieldWayfarersRoad:     200,                     // FS-W7RM2 §C R13
+	FieldGreywoldBarrens:   BarrensWallBudget,       // FS-94CK3 §B R13
+	FieldAshmarSands:       AshmarSandsWallBudget,   // FS-RSRDG §A R8
+	FieldVarnholdHall:      VarnholdFloorWallBudget, // FS-94CK3 §B R13
+	FieldVarnholdGalleries: VarnholdFloorWallBudget, // FS-94CK3 §B R13
+	FieldVarnholdQuarters:  VarnholdFloorWallBudget, // FS-94CK3 §B R13
+	FieldVarnholdKeep:      VarnholdFloorWallBudget, // FS-94CK3 §B R13
+	FieldTombVeiledQueen:   TombLevelWallBudget,     // FS-RSRDG §B R13
+	FieldTombScribePriest1: TombLevelWallBudget,     // FS-RSRDG §B R13
+	FieldTombScribePriest2: TombLevelWallBudget,     // FS-RSRDG §B R13
+	FieldTombNineKings1:    TombLevelWallBudget,     // FS-RSRDG §B R13
+	FieldTombNineKings2:    TombLevelWallBudget,     // FS-RSRDG §B R13
+}
+
+// Every field place declares a wall budget, and the world built from it stands
+// no more walls than that. FS-JMQ16 §G R30, D15.
+func TestFieldPlaces_EachWorldKeepsItsWallBudget(t *testing.T) {
+	for _, place := range FieldPlaces() {
+		t.Run(string(place.ID), func(t *testing.T) {
+			budget, declared := fieldWallBudgets[place.ID]
+			require.True(t, declared, "field %s declares a wall budget", place.ID)
+
+			layout, err := place.Layout.Layout()
+			require.NoError(t, err)
+			field := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, nil, FieldBounds(place))
+			field.InitialFieldMapObjects(place, layout)
+
+			walls := 0
+			for _, entity := range field.EntityManager.GetAllEntities() {
+				if entity.HasComponent(ecs.ComponentTypeWall) {
+					walls++
+				}
+			}
+			assert.Positive(t, walls, "the world stands its keep-outs")
+			assert.LessOrEqual(t, walls, budget)
+		})
+	}
 }

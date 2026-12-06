@@ -1,7 +1,8 @@
 /**
  * What the player is told when a field will not take them or let them go (FS-X2F2H §Requirements
- * 10, 14, 60). The server sends a stable reason; the words are the client's, in the guideline's
- * voice (grim, terse), and a reason code never reaches the screen.
+ * 10, 14, 60), through any of its gates (FS-JMQ16 §H R36). The server sends a stable reason; the
+ * words are the client's, in the guideline's voice (grim, terse), and a reason code never reaches
+ * the screen.
  */
 
 import { ActionType } from "@/assets/types/client";
@@ -15,15 +16,17 @@ const ENTER: Record<string, string> = {
   loadout_unavailable: "Your gear cannot be fetched. Try again shortly.",
 };
 
+/** Leaving by any gate, home or on to the next field (FS-JMQ16 §H R36). */
 const LEAVE: Record<string, string> = {
   not_in_field: "You are not out in the fields.",
-  not_at_gate: "Walk to the road home first.",
-  fallen: "You have fallen. You will rise at the road home.",
+  not_at_gate: "Walk to the gate first.",
+  fallen: "You have fallen. You will rise where you came in.",
+  unknown_gate: "That way is shut.",
 };
 
 const FALLBACK: Record<string, string> = {
   [ActionType.EnterField]: "The road is shut for now. Try again.",
-  [ActionType.LeaveField]: "The road home is shut for now. Try again.",
+  [ActionType.LeaveField]: "The way out is barred for now. Try again.",
 };
 
 /** A pile still held for the one who made the kill (FS-X2F2H §Requirements 33, 59). */

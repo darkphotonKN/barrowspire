@@ -62,8 +62,12 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   nothing. Its gains settle when the player leaves, through the match-end outbox path as a
   `returned` result, but a field visit is still not a match; do not call it one.
   - **Gentle Meadows** — the easy field, east of the hub: open, hand-laid map, low-level animals.
-  - **Forlorn Forest** — the harder field, west of the hub: a generated branching trail, zombies
-    and the rare ghost (FS-3QHQZ).
+  - **Forlorn Fen** (FS-T1V3G) — the harder field, west of the hub through its west gate
+    (destination `fen`, field id `forlorn_fen`): a hand-laid drowned village of boardwalks, mud
+    banks and black water, its ghosts and drowned zombies, the mire lurker as its elite, Mother
+    Silt its field resident. It replaced the **Forlorn Forest** (the generated branching trail of
+    FS-3QHQZ), which is gone; `forlorn_forest` survives only in old logs. `internal/levelgen` and
+    the *Generated layouts* terms below are kept but no field is generated at boot any more.
   - **Dev test room** — a dev-only field for trying builds (FS-BDRTJ). Built only when
     `ENVIRONMENT` is development. Unlike every other field, its visits never settle.
 - **Channel** — one pod's copy of a field world (ADR-0030). Every pod runs one channel of each
@@ -157,7 +161,11 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 
 ### Town buildings (FS-B0H2D)
 
-- **Town building** — one of the hub's buildings (`hubBuildings`). Since FS-B0H2D every one is an
+- **Town building** — a walk-in building walled by the town's cut (`townBuilding`,
+  `addHubBuilding`): one of the hub's buildings (`hubBuildings`), or a **hut** in a field's layout
+  (`FieldLayout.Buildings`, FS-6J5F3 §C). A hut is a town building standing in a field world, in
+  that world: its inside is an **interior**, never an **interior world**, and it holds no
+  furnishing. Since FS-B0H2D every one is an
   **enterable town building**: walls with a **door gap** in its **door face**, and a room inside a
   player can walk into. Before it they were closed scenery (four walls, FS-29KSH); a closed
   building is no longer a thing the hub has. Server code says **building**; game-client says
@@ -180,7 +188,9 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   Told from the building's own walls by geometry alone: a furnishing touches none of its
   building's four outer edges. It keeps 50 px clear of every wall and furnishing, except the hall
   hearth, built flush into the north wall. Smaller pieces (chairs, stools, shelves, crates, kegs,
-  the anvil) are client dressing, with no collision, and are not furnishings.
+  the anvil) are client dressing, with no collision, and are not furnishings. Also a castle hall's
+  large furniture (long table, high table, altar dais, bookcase, reading table, throne): a keep-out
+  carrying its kind as its dressing, laid only in a `hall` **castle cell** (FS-94CK3 §B R11).
 - **Partition** — a wall of a town building's own running right across it, north edge to south
   edge, cut around a centred door gap (`hubPartition`): it makes one building two halls (the
   Inn's **great hall** and **taproom**) under one `house_id` and one roof. Not "rooms": a Room is
@@ -230,6 +240,67 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   - **Visit id** — minted fresh on every field entry, and sent as the settlement event's
     `session_id`. Never the channel's own id: character-service keys XP grants on it, so two
     visits to one channel must never share one. The one place a `session_id` does not name a run.
+  Once FS-JMQ16 ships, the **journey** (below) replaces the visit as the unit that settles.
+
+### Linked fields, interiors and placed enemies (FS-JMQ16, FS-6J5F3, FS-THHST; ADR-0113, ADR-0114, ADR-0117; locked 2026-12-05, not built)
+
+- **Linked fields** — field worlds joined to each other by gates, so a player walks from one to the
+  next without going back to the hub (Meadows → Wayfarers' Road → Greywold Barrens). A field may
+  have several gates: the one home to the hub and any number to other fields or interior worlds.
+  Every crossing is a world switch on the same pod (ADR-0030), never a handoff.
+- **Interior world** — a dark field world entered by a **door** (a gate) from a parent field: a
+  castle floor, a tomb level (ADR-0113). Its **stairs** are a gate to the next floor's interior
+  world. A field world in every respect (a channel per pod, kill credit, no queue); only its look is
+  indoors. Not an **interior** (FS-B0H2D), which is a town building's inside in the hub's own world
+  with its roof lifted; a small single-room hut in a field may still be that kind.
+- **Way in** — the gate, door or stairs a player last entered a given field world by. Where they
+  respawn when they die there (ADR-0114). Remembered per player per world. Not the Spire's **way
+  out** (what opens where a top-floor boss fell); the two are not opposites.
+- **Journey** — one trip through linked fields, from leaving the hub to coming back (or a
+  disconnect, or leaving for the roster). The unit that settles: once, through the match-end outbox
+  as a `world_type = "field"` result, under a **journey id** minted on leaving the hub (ADR-0114).
+  Crossing between linked fields carries body, satchel and XP tally in memory and settles nothing.
+  Replaces the per-field **visit** for settlement; "visit" survives only as loose talk for being in
+  one field. *Avoid*: "trip", "expedition", "session" for it.
+- **Stamp** — a reusable hand-laid layout piece (a camp, a ruin, a dune cluster, a castle room, a
+  corridor, a tomb chamber) placed into a field layout as data (ADR-0117). A field built from stamps
+  is still hand-laid: not a **generator layout**. Not the verb in "a stamped chat line" (the time a
+  letter carries); the noun is always the layout piece.
+- **Camp** — a group of 2-4 monsters placed round a fire that aggro together and respawn together
+  (FS-THHST). One unit for pulling and respawn, not four spawn points. Also the name of the stamp
+  that lays one out. Its members roll the place's level band unless the camp names its own
+  (`FieldCamp.MinLevel`/`MaxLevel`, zero for none: a Meadows den's wolves roll 2–4, FS-X2F2H W2);
+  a **camp spot** (`FieldCampSpot`) may name its own creature and elite rule, or roll from the
+  camp's or the place's table (FS-W7RM2 §D R16).
+- **Patrol route** — a short fixed loop a placed monster walks before it aggros (FS-THHST). Map
+  data, not wandering: a patrolling monster always walks the same loop. Not a **quarter** (an
+  ambient NPC's wander region).
+- **Dormant monster** — a monster hidden in an object (a sarcophagus, a burial urn) that wakes when
+  a player comes near (FS-THHST). Untargetable and unseen as a monster until it wakes.
+- **Field resident** — a talk-only NPC living in a field world (FS-6J5F3): a lore line or a short
+  talk, no function, no marker. Written **field resident** here, because a bare **resident** in
+  this service is the hub's wandering resident (under *NPCs*). Fixed or wandering like the hub's.
+- **Field boss** — a named boss on a fixed spawn point in a field world, with a long respawn
+  (FS-THHST). A **boss** in the `Boss: true` sense (boss drop row, boss XP), but owned by a field,
+  not rolled onto a Spire floor; kill credit and the killer-first window apply as to any field kill.
+  *Avoid*: "world boss", "mini-boss".
+- **Dressing entry** (`FieldDressing`, FS-RSRDG §A R9) — one piece of a field's ground dressing: a
+  look at a point (a dune, a ripple, a gold glint) that nothing walks round, never an entity and
+  never on the wire; the client draws it from the zone's golden file. Laid by stamps like the rest
+  of a layout. Not a keep-out's **dressing kind** (the `dressing` a wall carries on the wire so the
+  client draws a pond as water, a ruin as a ruin, FS-X2F2H §J).
+- **Castle floor plan** (`CastleFloorPlan`, FS-94CK3 §B R10) — a castle floor's bounds tiled by
+  **castle cells** on the 40 px grid, plus the **castle doors** between them. Its walls are derived
+  from the cells' shared edges less the door gaps, never laid by hand.
+- **Castle cell** (`CastleCell`) — one named axis-aligned rect of a castle floor plan, any size on
+  the 40 px grid, of kind `room`, `hall`, `corridor`, `stair_hall` or `sealed`; its name unique on
+  its floor. Only a `hall` holds pillars and large furniture (furnishings). Not a levelgen **Cell**
+  nor the movement hash cell; its `room` kind is a castle chamber, not a dungeon **Room**.
+- **Castle door** (`CastleDoor`) — a 120 px gap in the wall two castle cells share, named by the two
+  cells and the gap's centre. A gap, not a gate: the castle's doors to other worlds are gates.
+- **Decor** (`CastleDecor`) — a non-colliding dressing piece in a castle cell (banner, rug, candle
+  stand, lectern), carried in the golden file, never on the wire. FS-94CK3 calls it a "furnishing
+  slot". *Avoid*: "furnishing slot" (a **furnishing** collides).
 
 ### Generated layouts (FS-3QHQZ, `internal/levelgen`)
 
@@ -254,8 +325,10 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
     the field place's.
   - **elite spawn point** — at a clearing's centre; always elite.
   - **Elite rule** (`FieldElite`) — how a spawn point's monsters come elite, rolled at each spawn
-    and respawn: **Rolled** (the Spire's floor-1 chance; the Meadows), **Never** (the Forest's
-    trail points), **Always** (every elite spawn point).
+    and respawn: **Rolled** (the Spire's floor-1 chance, the zero value; the Meadows' and the Fen's
+    standard points), **Always** (every elite spawn point; a bandit camp's brute), **Never** (a
+    bandit camp's other members; once the Forest's trail points). A place's `StandardElites` is
+    the rule for its standard points; a camp spot may name its own in place of it (FS-W7RM2 §D R16).
   A spawn point is a point, not a placed object: it is not recorded as an occupied area.
 - **Restock** — a field chest emptying and closing a set delay after it was **first opened**
   (`ChestRestockDelay`; 5 minutes in the Forest), so its next opening rolls afresh. What a player
@@ -886,7 +959,7 @@ FS-NCC9J slices add fan-out across pods, away and removal, and travel.
 
 ### Classes and abilities (FS-8AY7S, FS-MAMHR, FS-JTNPR, FS-04EEA, ADR-0030)
 
-- **Roll** (FS-7P736) — a delver's dodge: on `roll {dir_x, dir_y}`, a fixed 200 px tumble over 20 ticks (2/3 s, 300 px/s), swept against walls, through bodies, untouchable while **rolling**; then a 3 s **roll cooldown** (`current_player.roll_cooldown`). Free, no class resource. Not an ability: it has no attack row and no class.
+- **Roll** (FS-7P736) — a delver's dodge: on `roll {dir_x, dir_y}`, a fixed 200 px tumble over 20 ticks (2/3 s, 300 px/s), swept against walls, through bodies, untouchable while **rolling**; then a 3 s **roll cooldown** (`current_player.roll_cooldown`). Free, no class resource. Refused in the hub, taken in every other world (ADR-0118). Not an ability: it has no attack row and no class.
 
 - **Class** — a character's archetype, by its server id: `warrior`, `mage`, `archer`, `mercenary`
   (FS-MAMHR). The id is the term in code and on the wire. Display names belong to game-client:
@@ -910,8 +983,10 @@ FS-NCC9J slices add fan-out across pods, away and removal, and travel.
 - **Class book** (FS-X2CMM) — a class's set of **pages**, by class id, held in the class config
   beside the class ability and the tree ability: the mage's **Spellbook**, the archer's **Hunter's
   Journal**, the mercenary's **The Ledger**, the warrior's **Scars**. The book names are display
-  (game-client draws them); the server knows a book only as its class's page table. Runs only:
-  a cast of a page in the hub or a field is refused.
+  (game-client draws them); the server knows a book only as its class's page table. Every world but the hub (ADR-0118):
+  a cast of a page in the hub is refused; fields, interiors and runs take it. Outside a run,
+  **Recall** pulls only the caster's party members in the caster's world, and is refused when the
+  session does not know the caster's party.
 - **Page** (FS-X2CMM) — one entry of a class book: a **book ability** with the level it unlocks
   at, its **target kind**, its **cast time**, its cost in the class resource and its cooldown.
   Unlocked by character level alone (no tree points); the level is checked on every cast. The
@@ -923,7 +998,7 @@ FS-NCC9J slices add fan-out across pods, away and removal, and travel.
   saving rule (`LastStandSpentComponent`, FS-E1ZDG), so the page's id and its code are
   `long_night`, never `last_stand`; write "the Long Night" for the page.
 - **Book ability** (FS-X2CMM) — what a page casts. Goes out as `cast_skill` with the page id as
-  the skill id, and resolves like every cast (ADR-0030): refused when locked, outside a run, on
+  the skill id, and resolves like every cast (ADR-0030): refused when locked, in the hub, on
   cooldown, short of cost or out of range, with no effect, no cost and no cooldown. Parallel to
   **tree ability**; never a bare "ability". Does not start the **pin** and is not shortened by
   attack speed.
@@ -938,14 +1013,17 @@ FS-NCC9J slices add fan-out across pods, away and removal, and travel.
   monster's) and not the pin.
 - **Book cooldown** (FS-X2CMM) — a page's own cooldown: per run, reset at run start, kept across
   floors, sent to the owner beside the other cooldowns (FS-Q18Q3). **Once per floor** resets on
-  climbing; **once per delve** never resets inside the run.
+  climbing; **once per delve** never resets inside the run. Outside a run no world switch is a
+  floor change: the book's cooldowns and uses, and the roll cooldown, cross a gate with the carried
+  body (FS-X2CMM `§Change: Owner review 2026-12-06` OR4).
 - **Rune** (FS-X2CMM, Binding Glyph) — the 1.5-cell mark the Binding Glyph page lays on the
   ground for 30 s; the first three monsters to cross it are held as by a **stun**. Write "rune"
   for the thing on the floor, "Binding Glyph" for the page; game-client's *line glyph* is an icon
   term and unrelated.
-- **Book effect** (FS-X2CMM) — a thing a page leaves standing in the run for every delver to see:
+- **Book effect** (FS-X2CMM) — a thing a page leaves standing in its world (a run, a field) for every player there to see:
   a witchlight, a rune, a draught, a hound. Its own entity (`BookEffectComponent`, kind, time
-  left, caster), never a delver or a monster; gone at its time or on a floor change. On the wire,
+  left, caster), never a delver or a monster; gone at its time or on a floor change (in a field
+  it outlasts its caster's world switch, but the hound goes with the switch). On the wire,
   `book_effects`. FS-X2CMM R34 calls them "world effects"; in code and here, *book effect*.
 - **Witchlight** (FS-X2CMM) — the drifting light the page of that name sets down for 20 s; lifts
   fog within 3 cells of it for the party.

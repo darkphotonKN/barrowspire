@@ -30,6 +30,7 @@ var fullPaceMoveSpeed = map[components.MonsterArchetype]float64{
 	components.MonsterArchetypeBloodDemon:   120,
 	components.MonsterArchetypeDaagon:       120,
 	components.MonsterArchetypeBoar:         140,
+	components.MonsterArchetypeWolf:         165,
 	components.MonsterArchetypeZombie:       100,
 	components.MonsterArchetypeGhost:        175,
 	components.MonsterArchetypeBarrowThrall: 100,
@@ -39,6 +40,27 @@ var fullPaceMoveSpeed = map[components.MonsterArchetype]float64{
 	components.MonsterArchetypeDarkWarrior:  120,
 	components.MonsterArchetypeCutthroat:    165,
 	components.MonsterArchetypeContractMark: 150,
+	// FS-W7RM2 §D R15
+	components.MonsterArchetypeBanditCutthroat: 165,
+	components.MonsterArchetypeBanditArcher:    135,
+	components.MonsterArchetypeBanditBrute:     110,
+	// FS-94CK3 §D R21, §G R34
+	components.MonsterArchetypeFallenSoldier: 105,
+	components.MonsterArchetypeFallenGhoul:   150,
+	components.MonsterArchetypeUndeadKnight:  115,
+	// the Ashmar Sands' creatures (FS-RSRDG §C R18–R20)
+	components.MonsterArchetypeSunHusk:   100,
+	components.MonsterArchetypeJackal:    170,
+	components.MonsterArchetypeDustGhost: 175,
+	// the Forlorn Fen's own dead (FS-T1V3G §B R14, R15)
+	components.MonsterArchetypeDrownedZombie: 100,
+	components.MonsterArchetypeMireLurker:    80,
+	// the tombs' mummy (FS-RSRDG §D R22)
+	components.MonsterArchetypeMummy: 85,
+	// and its kings (FS-RSRDG §D R25)
+	components.MonsterArchetypeMummyKing: 90,
+	// Sir Corvane's knight-lord (FS-94CK3 §H R38)
+	components.MonsterArchetypeKnightLord: 125,
 }
 
 // fullPaceShotSpeed is each monster projectile's flight speed at full pace, by

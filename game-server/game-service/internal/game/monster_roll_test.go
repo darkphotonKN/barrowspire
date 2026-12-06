@@ -60,13 +60,17 @@ func TestBoneArcherSheet_CarriesItsNumbers(t *testing.T) {
 	}, sheet)
 }
 
-// Which archetypes shoot is sheet data, and the Bone Archer's family is the
-// only one whose sheets carry a shot: every other one strikes in melee as
-// before. FS-B4SG9 §A R1; its later steps keep its shot (FS-C8VM7 §A R5).
-func TestMonsterSheets_OnlyTheBoneArcherCarriesAShot(t *testing.T) {
+// Which archetypes shoot is sheet data, and the Bone Archer's family and the
+// Road's bandit archer, which shoots as it does, are the only ones whose
+// sheets carry a shot: every other one strikes in melee as before. FS-B4SG9
+// §A R1; its later steps keep its shot (FS-C8VM7 §A R5); FS-W7RM2 §D R15.
+func TestMonsterSheets_OnlyBoneArrowShootersCarryAShot(t *testing.T) {
 	for archetype, sheet := range monsterSheets {
 		if entry, ok := variantOf(archetype); ok && entry.Family.Variants[0].Archetype == components.MonsterArchetypeBoneArcher {
 			assert.Equal(t, boneArrowShot, sheet.Shot, "%s shoots the Bone Archer's arrow", archetype)
+			continue
+		}
+		if archetype == components.MonsterArchetypeBanditArcher {
 			continue
 		}
 		assert.Equal(t, monsterShot{}, sheet.Shot, "%s has no shot", archetype)

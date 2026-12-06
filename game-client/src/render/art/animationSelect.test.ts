@@ -755,7 +755,8 @@ describe("the shipped character sheets", () => {
   // the encounter cast is trimmed too, at 1x, for its on-demand group's memory (FS-4EC7Z §H R36,
   // ADR-0071 Consequences)
   it("should bake the four classes and their spec looks alone at 2x, and trim only them and the encounter cast (FS-3V7GC)", () => {
-    const encounterCast = ["npc_pilgrim", "npc_captive", "npc_cutthroat", "npc_hooded_duelist", "npc_debtor_knight"];
+    // and the Road's bandits, cut from the encounter cast's rig (FS-W7RM2 §G R34)
+    const encounterCast = ["npc_pilgrim", "npc_captive", "npc_cutthroat", "npc_hooded_duelist", "npc_debtor_knight", "npc_bandit_cutthroat", "npc_bandit_archer", "npc_bandit_brute"];
     for (const [name, sheet] of Object.entries(manifest.sheets))
       // a layered player figure keeps its class's scale and trim (FS-4X983 R8)
       if (sheet.layer) expect([sheet.scale, sheet.trimmed], name).toEqual([1.5, true]);

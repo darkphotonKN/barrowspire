@@ -81,6 +81,8 @@ window.bakeSheet = (name) => {
         throw new Error(`bake: ${name} frame is not ${frameWidth}×${frameHeight}`);
       return px;
     });
+    // a drawn light source (the Fen's wisp) declares its light in screen px from the anchor
+    if (sheet.light) light = sheet.light;
   } else if (sheet.kind === "icon") {
     pixels = order.map((f) => baker.bakeIcon(f.build, ICON_SIZE));
     frameWidth = ICON_SIZE;

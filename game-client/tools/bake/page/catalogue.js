@@ -60,6 +60,8 @@ import {
   tripwire,
 } from "./models/sealed.js";
 import { ICONS } from "./models/items.js";
+// a field hut's kit (FS-6J5F3 §C R23)
+import { cot, hangingHerbs, pot } from "./models/hut.js";
 import {
   AWNINGS,
   SACKS,
@@ -81,6 +83,12 @@ import {
   chimney,
 } from "./models/town.js";
 import { FX_TEXTURES } from "./models/fx.js";
+// FS-W7RM2 §F R27, §G R34–R35 (I-W7RM2-7, I-W7RM2-10): the Wayfarers' Road's props, bandits and pilgrim
+import { ROAD_SHEETS } from "./models/road.js";
+import { BANDITS } from "./characters/bandits.js";
+import { ROAD_FOLK } from "./characters/folk.js";
+// FS-X2F2H §Change: A sprawling Meadows R90 (I-X2F2H-14): the field's hostile wolf and its elite
+import { WOLF_ANIMATIONS, wolf, eliteWolf } from "./characters/hound.js";
 import { CURSORS, CURSOR_SIZE } from "./models/cursors.js";
 import { groundTile, transitionTile } from "./ground.js";
 import {
@@ -145,9 +153,40 @@ import {
   chapelWall,
 } from "./models/chapelBuilding.js";
 import { chapelTower } from "./models/chapelTower.js";
+import { WISP, WISP_LIGHT_OFFSET, drownedSaint, drownedTree, fallenBell, reeds, wisp } from "./models/fen.js";
+// FS-RSRDG §F R39, R40 (I-RSRDG-12, I-RSRDG-13): the Ashmar Sands' desert kit and the tombs' kit
+import { bleachedBones, dune, duneRipple, halfBuriedStatue, mastaba, obelisk, outcrop, palm, reeds as desertReeds, scrub, stele } from "./models/desert.js";
+import { SARCOPHAGUS_OPENING, burialUrn, canopicJars, glyphSlab, goldHeap, sarcophagus, tombPost, tombRubble, tombWall } from "./models/tomb.js";
 import { CAST } from "./characters/cast.js";
 import { FOLK, MERCHANT } from "./characters/folk.js";
 import { ENCOUNTER } from "./characters/encounter.js";
+// ── FS-94CK3 (I-94CK3-16..19): the Greywold Barrens and Castle Varnhold ──
+import { ashGrass, bannerPole, bonesLetter, chapelBell, helmCairn, oathStone, ruinPier, ruinWall, toppledStatue, watchtower, wildflowers } from "./models/barrens.js";
+import { GATEWARDEN } from "./characters/gatewarden.js";
+import { GATE_LIGHT, cornerTower, curtainSegment, gatehouse, innerRoof, keepMass } from "./models/castle.js";
+import {
+  GRAND_SCONCE,
+  armourStand,
+  bookcase,
+  castleAltar,
+  castleBed,
+  castleBench,
+  castleLectern,
+  castleLongTable,
+  cradle,
+  grandStairsDown,
+  grandStairsUp,
+  highTable,
+  keepWindow,
+  mapTable,
+  portrait,
+  readingTable,
+  throne,
+  wallBanner,
+  wallPlaque,
+  weaponRack,
+} from "./models/castleDressing.js";
+// ── end FS-94CK3 imports ──
 
 export const LICENCE = "Barrowspire original work (procedural, no third-party assets)";
 const src = (file, fn) => `procedural: tools/bake/page/${file}#${fn}`;
@@ -183,6 +222,15 @@ function groundSheets() {
       source: src("ground.js", `transitionTile(${a}, ${b})`),
     });
   }
+  // the clear water every daylit field lays on its water keep-outs, re-tinted per field: the Road's
+  // stream, the Meadows' pond, the Sands' oasis (FS-W7RM2, FS-RSRDG § Change: Owner review 2026-12-06)
+  sheets.push({
+    name: "ground_water",
+    group: "ground",
+    kind: "tile",
+    animations: { variants: still(...[0, 1, 2].map((v) => () => groundTile("water", v))) },
+    source: src("ground.js", "water"),
+  });
   return sheets;
 }
 
@@ -475,6 +523,8 @@ function folkSheets() {
     kind: "character",
     build: c.build,
     animations: c.animations,
+    // packed after its group's committed page, from a page of its own (Old Mosswick, FS-6J5F3 R35)
+    ...(c.appendPage ? { appendPage: c.appendPage } : {}),
     source: `authored: tools/bake/page/characters/folk.js#${c.fn}`,
   }));
 }
@@ -667,6 +717,45 @@ function forestSheets() {
 }
 
 /**
+ * The Forlorn Fen's kit (FS-T1V3G §C R20, R22, R23, R25, R28), authored in code (ADR-0020,
+ * ADR-0021, models/fen.js and ground.js) and packed on their own atlas, `fen`, so every existing
+ * atlas keeps its bytes. The bog water is a ground tile (its mean colour measured, as every
+ * ground sheet's); the drowned tree, reeds and wisp carry variants the client picks by its seeded
+ * hash. The wisp is the one light: a pale cold mote, necrotic, drawn per pixel as the fx are, its
+ * light at its heart. Nothing else here glows, and nothing is amber.
+ */
+function fenSheets() {
+  const prop = (name, fn, animations, opts = {}) => ({
+    name,
+    group: "fen",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/fen.js#${fn}`,
+    ...opts,
+  });
+  return [
+    {
+      name: "ground_bog_water",
+      group: "fen",
+      kind: "tile",
+      animations: { variants: still(...[0, 1, 2].map((v) => () => groundTile("bog_water", v))) },
+      source: src("ground.js", "bog_water"),
+    },
+    prop("tree_drowned", "drownedTree", { variants: still(...[461, 462].map((s) => () => drownedTree(s))) }),
+    prop("reeds", "reeds", { variants: still(...[471, 472, 473].map((s) => () => reeds(s))) }, { pad: 0.05 }),
+    prop("wisp", "wisp", { variants: still(...[0, 1, 2].map((v) => () => wisp(v))) }, {
+      kind: "texture",
+      width: WISP.width,
+      height: WISP.height,
+      anchor: WISP.anchor,
+      light: { offset: WISP_LIGHT_OFFSET, radius: 150, color: "necrotic", flicker: 0.25 },
+    }),
+    prop("fallen_bell", "fallenBell", { default: still(fallenBell) }, { pad: 0.06 }),
+    prop("drowned_saint", "drownedSaint", { default: still(drownedSaint) }, { pad: 0.06 }),
+  ];
+}
+
+/**
  * The town buildings' furniture and fittings (FS-B0H2D §G R30), authored in code (ADR-0020,
  * ADR-0021) and packed on their own atlas so every existing atlas keeps its bytes. The crates and
  * barrels reuse `crate` and `barrel`; the Inn's tables are their own `inn_table`, sized to the
@@ -750,6 +839,33 @@ function hallSheets() {
     sheet("rug", "rug", faced(["x", "y"], rug, [0, 1]), { shadow: false, pad: 0.04 }),
   ];
 }
+
+// --- a field hut's kit (FS-6J5F3 §C R23) ------------------------------------------------------
+
+/**
+ * A field hut's kit (FS-6J5F3 §C R23; client hutKit.ts `KIT`): the cot, the pot and the hanging
+ * herbs, authored in code (ADR-0020, ADR-0021) and packed on their own atlas, `hut`, so every
+ * existing atlas keeps its bytes (the kit's stool is the interior group's). Resident: no scene
+ * table names the group, so every field with a hut draws it without a load. The cot is cut per
+ * axis like the rug (`x`, `y`: the world axis its length runs along), with two variants.
+ */
+function hutSheets() {
+  const sheet = (name, fn, animations, opts = {}) => ({
+    name,
+    group: "hut",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/hut.js#${fn}`,
+    ...opts,
+  });
+  return [
+    sheet("cot", "cot", Object.fromEntries(["x", "y"].map((axis) => [axis, still(...[0, 1].map((v) => () => cot(axis, v)))]))),
+    sheet("pot", "pot", { default: still(pot) }),
+    sheet("hanging_herbs", "hangingHerbs", { default: still(hangingHerbs) }),
+  ];
+}
+
+// --- end of the hut kit
 
 /**
  * Building exteriors (FS-9PN7X §F, ADR-0036), authored in code (ADR-0020, ADR-0021) and packed on
@@ -1026,6 +1142,317 @@ function sealedSheets() {
   ];
 }
 
+// ── FS-W7RM2 §F R27, §G R34–R35 (I-W7RM2-7, I-W7RM2-10): the Wayfarers' Road ─────────
+/**
+ * The Wayfarers' Road's camp, wrecks, markers, crossings and compass stones, authored in code
+ * (ADR-0020, ADR-0021; models/road.js) and packed on an atlas of their own, `road`, so every
+ * existing atlas keeps its bytes. Named for the client's slices to find (FS-W7RM2 slices 2, 8, 9):
+ * `tent` (`canvas`/`hide`), `campfire` (its flame and light are the client's), `bedroll`;
+ * `milestone` (`worn`/`tally`), `wagon_broken`, `wagons_burned`, `notice_post`, `cairn`;
+ * `bridge_ruined`, `bridge_plank` and `ford_stones`, each `x`/`y` by the way the road runs over
+ * the stream; `wayside_shrine`; `standing_stone` (`frost`/`sun`, ADR-0116). Unlit: nothing amber.
+ */
+function roadSheets() {
+  return ROAD_SHEETS.map(({ name, fn, animations, pad }) => ({
+    name,
+    group: "road",
+    kind: "prop",
+    animations: Object.fromEntries(Object.entries(animations).map(([anim, build]) => [anim, still(build)])),
+    source: `authored: tools/bake/page/models/road.js#${fn}`,
+    ...(pad ? { pad } : {}),
+  }));
+}
+
+/**
+ * The Road's bandits (FS-W7RM2 §G R34; characters/bandits.js): five looks on three whole-figure
+ * sheets, each second look as `<anim>_b`, trimmed at 1x, on group `bandits`, which the Road
+ * preloads (§F R32). And Brother Wend (§G R35), a bespoke folk sheet in the folk group on a page
+ * of its own (`appendPage`), so folk-0 keeps its bytes.
+ */
+function roadCastSheets() {
+  const bandits = BANDITS.map((c) => ({
+    name: c.sheet,
+    group: c.group,
+    kind: "character",
+    build: c.build,
+    animations: c.animations,
+    trim: true,
+    source: `authored: tools/bake/page/characters/bandits.js#${c.fn}`,
+  }));
+  const folk = ROAD_FOLK.map((c) => ({
+    name: c.sheet,
+    group: c.group,
+    kind: "character",
+    build: c.build,
+    animations: c.animations,
+    appendPage: c.appendPage,
+    source: `authored: tools/bake/page/characters/folk.js#${c.fn}`,
+  }));
+  return [...bandits, ...folk];
+}
+// ── end FS-W7RM2 §F R27, §G R34–R35 ───────────────────────────────────────────────
+
+// ── FS-X2F2H §Change: A sprawling Meadows R90 (I-X2F2H-14): the hostile wolf ──────────────────
+/**
+ * The field's hostile wolf and its elite (characters/hound.js: options on the archer's wolf's
+ * build), on the quadruped rig, in `wildlife` beside the boar, so every field that loads wildlife
+ * draws them (the Meadows, the Road). On a page of their own after the boar's (`appendPage`), so
+ * wildlife-0 and wildlife-1 keep their bytes.
+ */
+function wolfSheets() {
+  return [
+    ["creature_wolf_base", "wolf", wolf],
+    ["creature_wolf_elite", "eliteWolf", eliteWolf],
+  ].map(([name, fn, build]) => ({
+    name,
+    group: "wildlife",
+    kind: "character",
+    build,
+    animations: WOLF_ANIMATIONS,
+    appendPage: true,
+    source: `authored: tools/bake/page/characters/hound.js#${fn}`,
+  }));
+}
+// ── end FS-X2F2H R90 ──────────────────────────────────────────────────────────────
+
+// ── FS-RSRDG §F R39 (I-RSRDG-12): the Ashmar Sands' desert kit ─────────────────────
+
+/**
+ * The desert kit (FS-RSRDG §F R39, R44), authored in code (ADR-0020, ADR-0021) and packed on group
+ * `desert` so no existing atlas reflows: the walls' kinds (`statue`, `obelisk`, `stele`, `mastaba`,
+ * `palm`, `outcrop`), the golden's dressing (`dune`, `dune_ripple`, `bones`, `scrub`, `reeds`) and
+ * the lore objects' looks (the stele, the statue, the obelisk, the bones, the squat well-stone),
+ * each a sheet `desert_<look>` whose variants the client picks by its seeded hash. The outcrop and
+ * the bones are re-tints of the baked `rock` and `bone_pile`, not new models (ADR-0117). Nothing
+ * here is lit; the dunes and ripples are low and walk-over, drawn under bodies by the client.
+ */
+function desertSheets() {
+  const prop = (name, fn, builders, opts = {}) => ({
+    name,
+    group: "desert",
+    kind: "prop",
+    animations: { variants: still(...builders) },
+    source: `authored: tools/bake/page/models/desert.js#${fn}`,
+    ...opts,
+  });
+  return [
+    prop("desert_mastaba", "mastaba", [() => mastaba(1)]),
+    prop("desert_obelisk", "obelisk", [() => obelisk(1), () => obelisk(2)]),
+    prop("desert_statue", "halfBuriedStatue", [() => halfBuriedStatue(1), () => halfBuriedStatue(2)]),
+    prop("desert_stele", "stele", [() => stele(1), () => stele(2)]),
+    prop("desert_well_stone", "stele", [() => stele(3, { squat: true })]),
+    prop("desert_palm", "palm", [() => palm(1), () => palm(2), () => palm(3)]),
+    prop("desert_reeds", "reeds", [601, 602, 603].map((s) => () => desertReeds(s)), { pad: 0.06 }),
+    prop("desert_scrub", "scrub", [611, 612, 613].map((s) => () => scrub(s)), { pad: 0.06 }),
+    prop("desert_dune", "dune", [621, 622].map((s) => () => dune(s)), { pad: 0.04 }),
+    prop("desert_dune_ripple", "duneRipple", [631, 632, 633].map((s) => () => duneRipple(s)), { pad: 0.04 }),
+    // re-tints (ADR-0117): the baked rock in sandstone, the run's bone pile sun-bleached
+    prop("desert_outcrop", "outcrop", [1, 5, 11].map((s) => () => outcrop(s))),
+    prop("desert_bones", "bleachedBones", [311, 312].map((s) => () => bleachedBones(s)), { pad: 0.06 }),
+  ];
+}
+
+// ── end FS-RSRDG desert kit ───────────────────────────────────────────────────────
+
+// ── FS-RSRDG §F R40 (I-RSRDG-13): the tombs' kit ──────────────────────────────────
+
+/**
+ * The tomb kit (FS-RSRDG §F R40, R44), authored in code and packed on group `tomb_kit` so no
+ * existing atlas reflows. The wall pieces are the tower's partition pieces cut in sandstone (same
+ * heights, span, frame and anchor), named for a `WallSheets` of prefix `tomb_`: back `plain`,
+ * `pillar` and `glyph` (a carved panel of glyph rows), front `plain` and `pillar`, and the corner
+ * posts; like the tower's, they bake no ground shadow (the client paints a wall's). The
+ * sarcophagus is the one sheet dormant slots and dressing share (src/render/world/sarcophagus.ts
+ * `SARCOPHAGUS`): `shut` and `open`, framed together so the swap never moves it, and `opening`,
+ * the lid sliding aside over ~0.6 s, between them. The urn's `closed` and `open` are the sack's
+ * states, for a sack in a tomb (§E R38). Braziers reuse `brazier`; the stele is the desert kit's.
+ * Nothing here is lit. The walls and posts are faced as the Sands' people built, a limestone dado,
+ * lime plaster and painted bands, and the tombs' floor is its own ground tile, `ground_tomb_floor`,
+ * large limestone flags under drifted sand (§Change: Owner review 2026-12-06 OR10, OR11).
+ */
+function tombKitSheets() {
+  const sheet = (name, fn, animations, opts = {}) => ({
+    name,
+    group: "tomb_kit",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/tomb.js#${fn}`,
+    ...opts,
+  });
+  const sheets = [
+    {
+      name: "ground_tomb_floor",
+      group: "tomb_kit",
+      kind: "tile",
+      animations: { variants: still(...[0, 1, 2, 3].map((v) => () => groundTile("tomb_floor", v))) },
+      source: "authored: tools/bake/page/ground.js#tomb_floor",
+    },
+  ];
+  const pieces = { back: ["plain", "pillar", "glyph"], front: ["plain", "pillar"] };
+  for (const [height, H] of [
+    ["back", WALL_BACK],
+    ["front", WALL_FRONT],
+  ]) {
+    for (const variant of pieces[height])
+      for (const axis of ["x", "y"])
+        sheets.push(
+          sheet(`tomb_wall_${height}_${variant}_${axis}`, "tombWall", { variants: still(...[1, 6].map((seed) => () => tombWall(H, variant, axis, seed + (H > 2 ? 0 : 2)))) }, PAINTED_SHADOW),
+        );
+    sheets.push(sheet(`tomb_post_${height}`, "tombPost", { default: still(() => tombPost(H)) }, PAINTED_SHADOW));
+  }
+  const { frames, fps } = SARCOPHAGUS_OPENING;
+  sheets.push(
+    sheet("sarcophagus", "sarcophagus", {
+      shut: still(() => sarcophagus(0)),
+      open: still(() => sarcophagus(1)),
+      opening: { fps, loop: false, frames: Array.from({ length: frames }, (_, i) => () => sarcophagus((i + 1) / frames)) },
+    }),
+    sheet("tomb_canopic", "canopicJars", { variants: still(() => canopicJars(1), () => canopicJars(2)) }, { pad: 0.06 }),
+    sheet("tomb_urn", "burialUrn", { closed: still(() => burialUrn("closed")), open: still(() => burialUrn("open")) }),
+    sheet("tomb_gold", "goldHeap", { variants: still(() => goldHeap(1), () => goldHeap(2)) }, { pad: 0.06 }),
+    sheet("tomb_glyph_panel", "glyphSlab", { variants: still(() => glyphSlab(1), () => glyphSlab(2)) }),
+    // a re-tint (ADR-0117): the tower's rubble in sandstone
+    sheet("tomb_rubble", "tombRubble", { variants: still(...[301, 302].map((s) => () => tombRubble(s))) }, { pad: 0.06 }),
+  );
+  return sheets;
+}
+
+// ── end FS-RSRDG tomb kit ─────────────────────────────────────────────────────────
+
+// ── FS-94CK3 (I-94CK3-16..19): the Greywold Barrens and Castle Varnhold ─────────────────────
+/**
+ * The Greywold Barrens' outdoor props (FS-94CK3 §J R52), authored in code (ADR-0020, ADR-0021) and
+ * packed on their own atlas, `barrens_kit`, so every existing atlas keeps its bytes. R52 names the
+ * group `barrens`, but `barrens` is the on-demand group of the Barrens' dead (cast.js, sceneArt.ts
+ * VARNHOLD_ART), and an on-demand group is in no scene's preload (ADR-0071); so the dead stay on
+ * `barrens` and the props, which the Barrens' scene preloads, are split onto `barrens_kit`. The
+ * crumbled wall runs one tile per piece (the client lays a ruin rect's length in them, `_x` along
+ * world x, `_y` along world y, its variants picked by the client's hash: tall, mid, low, breach),
+ * a pier at its corners and ends. Lore looks (§I R46) are props by the lore key's look: the
+ * milestone is the Road's (I-W7RM2-7), reused, never baked twice. Unlit, never amber.
+ */
+function barrensSheets() {
+  const sheet = (name, fn, animations, opts = {}) => ({
+    name,
+    group: "barrens_kit",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/barrens.js#${fn}`,
+    ...opts,
+  });
+  const one = (build) => ({ default: still(build) });
+  const ruin = (axis) => ({ variants: still(...["tall", "mid", "low", "breach"].map((v, i) => () => ruinWall(v, axis, 11 + i))) });
+  return [
+    sheet("ruin_wall_x", "ruinWall", ruin("x")),
+    sheet("ruin_wall_y", "ruinWall", ruin("y")),
+    sheet("ruin_pier", "ruinPier", { variants: still(() => ruinPier(3), () => ruinPier(8)) }),
+    sheet("watchtower_ruin", "watchtower", one(watchtower)),
+    sheet("statue_toppled", "toppledStatue", one(toppledStatue)),
+    sheet("helm_cairn", "helmCairn", one(helmCairn)),
+    sheet("banner_pole", "bannerPole", { variants: still(() => bannerPole(false), () => bannerPole(true)) }),
+    sheet("oath_stone", "oathStone", one(oathStone)),
+    sheet("chapel_bell_fallen", "chapelBell", one(chapelBell), { pad: 0.08 }),
+    sheet("bones_letter", "bonesLetter", one(bonesLetter), { pad: 0.06 }),
+    sheet("wildflowers", "wildflowers", { variants: still(...[601, 602, 603].map((s) => () => wildflowers(s))) }, { pad: 0.05 }),
+    sheet("grass_tuft_ash", "ashGrass", { variants: still(...[611, 612, 613].map((s) => () => ashGrass(s))) }, { pad: 0.05 }),
+    // the Gatewarden's shade (§I R48): idle only, in eight facings, the client's resident table
+    // reaching it through BESPOKE_FOLK_SHEETS; on the kit group the Barrens' scene preloads
+    ...GATEWARDEN.map((c) => ({
+      name: c.sheet,
+      group: c.group,
+      kind: "character",
+      build: c.build,
+      animations: c.animations,
+      source: `authored: tools/bake/page/characters/gatewarden.js#${c.fn}`,
+    })),
+  ];
+}
+
+/**
+ * Castle Varnhold's exterior pieces (FS-94CK3 §E R24, §J R57; models/castle.js), packed on their own
+ * atlas, `castle_exterior`, so every existing atlas keeps its bytes. The client lays them on the
+ * castle stamp's rects by kind (R26): `castle_curtain_x`/`_y` along a curtain rect's sides (160 px
+ * each, `plain` and `slit` variants by the client's hash), `castle_tower` on a tower rect,
+ * `castle_gatehouse` on the gatehouse rect, and inside the curtain `castle_keep` and the
+ * `castle_roof` cells (`x`, `y`: the ridge's axis; `flat`: leaded, a chimney). No piece is taller
+ * than the frame (castle.test.mjs). The gatehouse's lanterns are its one light.
+ */
+function castleExteriorSheets() {
+  const sheet = (name, fn, animations, opts = {}) => ({
+    name,
+    group: "castle_exterior",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/castle.js#${fn}`,
+    ...opts,
+  });
+  const curtain = (axis) => ({ variants: still(() => curtainSegment(axis, "plain"), () => curtainSegment(axis, "slit")) });
+  return [
+    sheet("castle_curtain_x", "curtainSegment", curtain("x")),
+    sheet("castle_curtain_y", "curtainSegment", curtain("y")),
+    sheet("castle_tower", "cornerTower", { default: still(cornerTower) }),
+    sheet("castle_gatehouse", "gatehouse", { default: still(gatehouse) }, { light: { at: GATE_LIGHT, radius: 220, color: "amber", flicker: 0.5 } }),
+    sheet("castle_keep", "keepMass", { default: still(keepMass) }),
+    sheet("castle_roof", "innerRoof", { x: still(() => innerRoof("x")), y: still(() => innerRoof("y")), flat: still(() => innerRoof("flat")) }),
+  ];
+}
+
+/**
+ * Castle Varnhold's dressing and grand stairs (FS-94CK3 §J R55, R56; models/castleDressing.js),
+ * packed on their own atlas, `castle`, so every existing atlas keeps its bytes (and no name of the
+ * hall's: its `long_table` is the Inn's, so the castle's are `castle_*`). The colliding pieces
+ * are sized to the server's rects (castleDressing.test.mjs). Axis-turned pieces name their
+ * animations `x`/`y` (the way they run, or for a wall-backed case the way its face looks: `x` to
+ * the south, `y` to the east); wall-hung pieces `s` (on a north wall) and `e` (on a west wall), and
+ * cast no ground shadow. The weapon rack's `full` and `bare` are states of either axis. The up
+ * stair's sconce and the keep window are the two lights; the window's is cold.
+ */
+function castleSheets() {
+  const sheet = (name, fn, animations, opts = {}) => ({
+    name,
+    group: "castle",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/castleDressing.js#${fn}`,
+    ...opts,
+  });
+  const axes = (build) => ({ x: still(() => build("x")), y: still(() => build("y")) });
+  const walls = (build) => ({ s: still(() => build("s")), e: still(() => build("e")) });
+  const HUNG = { shadow: false };
+  return [
+    sheet("castle_long_table", "castleLongTable", axes(castleLongTable)),
+    sheet("castle_high_table", "highTable", { default: still(highTable) }),
+    sheet("castle_bench", "castleBench", axes(castleBench)),
+    sheet("castle_throne", "throne", { n: still(() => throne("n")), s: still(() => throne("s")) }),
+    sheet("castle_altar", "castleAltar", axes(castleAltar)),
+    sheet("castle_bookcase", "bookcase", axes(bookcase)),
+    sheet("castle_reading_table", "readingTable", { default: still(readingTable) }),
+    sheet("castle_armour_stand", "armourStand", { default: still(armourStand) }),
+    sheet("castle_weapon_rack", "weaponRack", {
+      x_full: still(() => weaponRack("x", "full")),
+      x_bare: still(() => weaponRack("x", "bare")),
+      y_full: still(() => weaponRack("y", "full")),
+      y_bare: still(() => weaponRack("y", "bare")),
+    }),
+    sheet("castle_wall_banner", "wallBanner", walls(wallBanner), HUNG),
+    sheet("castle_portrait", "portrait", {
+      s: still(() => portrait("s", "lord")),
+      e: still(() => portrait("e", "lord")),
+      s_cut: still(() => portrait("s", "cut")),
+      e_cut: still(() => portrait("e", "cut")),
+    }, HUNG),
+    sheet("castle_lectern", "castleLectern", { default: still(castleLectern) }),
+    sheet("castle_bed", "castleBed", { default: still(castleBed) }),
+    sheet("castle_cradle", "cradle", { default: still(cradle) }),
+    sheet("castle_map_table", "mapTable", { default: still(mapTable) }),
+    sheet("castle_wall_plaque", "wallPlaque", walls(wallPlaque), HUNG),
+    sheet("castle_window", "keepWindow", walls(keepWindow), { ...HUNG, light: { at: [0, 2.0, 0], radius: 140, color: "slateLight", flicker: 0.05 } }),
+    sheet("stairs_grand_up", "grandStairsUp", { default: still(grandStairsUp) }, { light: { at: GRAND_SCONCE, radius: 200, color: "amber", flicker: 0.4 } }),
+    sheet("stairs_grand_down", "grandStairsDown", { default: still(grandStairsDown) }, { shadow: false }),
+  ];
+}
+// ── end FS-94CK3 sheets ──
+
 export const CATALOGUE = [
   ...groundSheets(),
   ...natureSheets(),
@@ -1044,10 +1471,26 @@ export const CATALOGUE = [
   ...towerSheets(),
   ...spireSheets(),
   ...forestSheets(),
+  ...fenSheets(),
   ...interiorSheets(),
   ...hallSheets(),
+  // a field hut's kit (FS-6J5F3 §C R23)
+  ...hutSheets(),
   ...buildingSheets(),
   ...chapelSheets(),
   ...chapelBuildingSheets(),
   chapelTowerSheet(),
+  // FS-W7RM2 §F R27, §G R34–R35 (I-W7RM2-7, I-W7RM2-10)
+  ...roadSheets(),
+  ...roadCastSheets(),
+  // FS-X2F2H §Change: A sprawling Meadows R90 (I-X2F2H-14)
+  ...wolfSheets(),
+  // FS-RSRDG §F R39 (I-RSRDG-12): the desert kit, on group `desert`
+  ...desertSheets(),
+  // FS-RSRDG §F R40 (I-RSRDG-13): the tomb kit, on group `tomb_kit`
+  ...tombKitSheets(),
+  // FS-94CK3 (I-94CK3-16..19): each in its own groups, after every shipped sheet
+  ...barrensSheets(),
+  ...castleExteriorSheets(),
+  ...castleSheets(),
 ].map((s) => ({ licence: LICENCE, ...s }));

@@ -66,7 +66,7 @@ func TestHub_HoldsItsThreeGates(t *testing.T) {
 
 	assert.Equal(t, map[components.GateDestination]gateAt{
 		components.GateDestinationSpire:   {X: 1000, Y: 50, Range: constants.GateRange},
-		components.GateDestinationForest:  {X: 40, Y: 580, Range: constants.GateRange, Arrival: &components.GateArrival{X: 180, Y: 580}},
+		components.GateDestinationFen:     {X: 40, Y: 580, Range: constants.GateRange, Arrival: &components.GateArrival{X: 180, Y: 580}},
 		components.GateDestinationMeadows: {X: 1960, Y: 360, Range: constants.GateRange, Arrival: &components.GateArrival{X: 1820, Y: 360}},
 	}, gates)
 
@@ -94,7 +94,7 @@ func TestHub_StateCarriesItsGates(t *testing.T) {
 		destinations = append(destinations, gate.Destination)
 		assert.Equal(t, constants.GateRange, gate.Range)
 	}
-	assert.ElementsMatch(t, []string{"spire", "forest", "meadows"}, destinations)
+	assert.ElementsMatch(t, []string{"spire", "fen", "meadows"}, destinations)
 }
 
 // The at-gate query is asked from the server's goroutines while the hub ticks
@@ -132,7 +132,7 @@ func TestAtGate_WhileTheHubTicks(t *testing.T) {
 			for time.Now().Before(deadline) {
 				for _, destination := range []components.GateDestination{
 					components.GateDestinationSpire,
-					components.GateDestinationForest,
+					components.GateDestinationFen,
 					components.GateDestinationMeadows,
 				} {
 					// from the spawn, a third of a second's walk reaches none of them
@@ -201,7 +201,7 @@ func TestHub_GateLayout(t *testing.T) {
 		wantArrival bool
 	}{
 		{"the Spire gate", components.GateDestinationSpire, false},
-		{"the Forest gate", components.GateDestinationForest, true},
+		{"the Fen gate", components.GateDestinationFen, true},
 		{"the Meadows gate", components.GateDestinationMeadows, true},
 	}
 

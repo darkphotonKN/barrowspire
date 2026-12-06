@@ -21,6 +21,7 @@ import {
   BODY_HALF_WIDTH,
   CHIP_BUDGET,
   OVERHEAD_BAR,
+  RISE_MS,
   bodyColumn,
   drawnLook,
   footprintRadius,
@@ -28,6 +29,7 @@ import {
   elitePlate,
   monsterClip,
   monsterScale,
+  monsterSheet,
   monsterTint,
   nameplate,
   type MonsterArtFetch,
@@ -116,6 +118,13 @@ const runArt = () =>
     quiet,
     new Set(sceneAtlases(shippedManifest(), SCENE_ART.BarrowspireScene)),
   );
+
+/**
+ * A zone field's art before its on-demand creature groups land (the tombs' `tomb`): the shipped
+ * manifest, with the resident pages and `fodder` in, the zombie the mummy stands in as.
+ */
+/** The art as a tomb level holds it: the resident art, the kit, the mummy and the kings (FS-RSRDG §E R36). */
+const tombArt = () => new ArtLibrary(shippedManifest(), quiet, new Set(sceneAtlases(shippedManifest(), ["tomb_kit", "tomb", "mummy_king"])));
 
 /** A stand-in for the scene: records every object it hands out. */
 function fakeStage(backing = { scale: 1 }) {
@@ -230,6 +239,11 @@ function fakeSprite() {
     },
     setVisible(v: boolean) {
       sprite.visible = v;
+      return sprite;
+    },
+    alpha: 1,
+    setAlpha(a: number) {
+      sprite.alpha = a;
       return sprite;
     },
     destroy() {
@@ -383,7 +397,7 @@ describe("monsterLook", () => {
   });
 });
 
-describe("the Forlorn Forest's dead (FS-3QHQZ §C R29)", () => {
+describe("the Forlorn Fen's dead (FS-3QHQZ §C R29, FS-T1V3G §B R16)", () => {
   it.each([
     ["zombie", "creature_zombie_base"],
     ["ghost", "creature_ghost_base"],
@@ -599,6 +613,272 @@ describe("the boar and its elite (FS-X2F2H §H R61)", () => {
   });
 });
 
+describe("the Ashmar Sands' creatures (FS-RSRDG §E R36)", () => {
+  const DESERT = [
+    ["sun_husk", "creature_sun_husk_base"],
+    ["jackal", "creature_jackal_base"],
+    ["dust_ghost", "creature_dust_ghost_base"],
+  ] as [MonsterArchetype, string][];
+  const sandsArt = () => new ArtLibrary(shippedManifest(), quiet, new Set(sceneAtlases(shippedManifest(), ["sands"])));
+
+  // the jackal, a quadruped, measured by its length; nothing else on the look
+  it.each(DESERT)("should give a %s its own sheet, %s, at fodder tier", (archetype, sheet) => {
+    expect(monsterLook(archetype)).toEqual({
+      sheet,
+      tier: "fodder",
+      ...(archetype === "jackal" ? { measure: "length" } : {}),
+    });
+  });
+
+  // the Sands loads `sands` with its scene (I-RSRDG-9), as the Fen its dead: nothing on demand
+  it("should draw a husk from its own sheet under its own nameplate, and fetch nothing", () => {
+    const { stage, sprites, texts } = fakeStage();
+    const asked: string[] = [];
+    const roster = new MonsterRoster(stage, sandsArt(), undefined, undefined, { fetch: (group) => asked.push(group) });
+    roster.sync([monster({ archetype: "sun_husk", name: "Husk", level: 1 })]);
+    roster.update(FRAME);
+    expect(sprites[0].anims.currentAnim?.key).toMatch(/^creature_sun_husk_base\//);
+    expect(texts.map((t) => t.content)).toEqual(["Husk · Lv 1"]);
+    expect(asked).toEqual([]);
+  });
+
+  it("should wash an elite jackal in the hostile tint, as any elite without its own sheet", () => {
+    expect(monsterTint(drawnLook("jackal", sandsArt()), { elite: true })).toBe(palette.eliteTint);
+  });
+});
+
+// FS-RSRDG §E R36 (I-RSRDG-4, I-RSRDG-15): the mummy, at the fodder band's top with the gilded elite
+// sheet, both baked on `tomb`, which every tomb level preloads with its scene (I-RSRDG-10)
+describe("the mummy (FS-RSRDG §E R36)", () => {
+  const ownArt = { has: () => true };
+
+  it("should look a mummy up on its own sheet at the fodder band's top, with its elite sheet", () => {
+    expect(monsterLook("mummy")).toEqual({
+      sheet: "creature_mummy_base",
+      tier: "fodder",
+      aim: SIZE_TIERS.fodder.max,
+      elite: "creature_mummy_elite",
+    });
+  });
+
+  // every tomb level preloads `tomb` with its scene (I-RSRDG-10): no stand-in, nothing fetched
+  it("should draw a mummy from its own sheet whatever is in, with no stand-in", () => {
+    expect(baked.has("creature_mummy_base")).toBe(true);
+    expect(drawnLook("mummy", { has: () => false })).toEqual(monsterLook("mummy"));
+  });
+
+  it("should draw a mummy from its own sheet once baked, and an elite mummy from the gilded one as baked", () => {
+    const own = drawnLook("mummy", ownArt);
+    expect(monsterSheet(own, { elite: false })).toBe("creature_mummy_base");
+    expect(monsterSheet(own, { elite: true })).toBe("creature_mummy_elite");
+    expect(monsterTint(own, { elite: true })).toBeUndefined();
+  });
+
+  it("should draw an elite mummy from the gilded sheet under its marker and nameplate, and fetch nothing", () => {
+    const { stage, sprites, texts } = fakeStage();
+    const asked: string[] = [];
+    const roster = new MonsterRoster(stage, tombArt(), undefined, undefined, { fetch: (group) => asked.push(group) });
+    roster.sync([monster({ archetype: "mummy", name: "Sealed Mummy", level: 17, elite: true })]);
+    roster.update(FRAME);
+    expect(sprites[0].anims.currentAnim?.key).toMatch(/^creature_mummy_elite\//);
+    expect(sprites[0].tint).not.toBe(palette.eliteTint);
+    expect(texts.map((t) => [t.content, t.color])).toEqual([
+      ["Mummy · Lv 17", toCss(palette.markerHostile)],
+      ["Sealed", toCss(palette.markerElite)],
+    ]);
+    expect(asked).toEqual([]);
+  });
+
+  // FS-RSRDG §Change: Owner review 2026-12-06 OR13: the server's wind-up is 1.4x what the clip was
+  // baked over (0.6 s to 0.84 s), so the clip plays 1.4x as long, a tell to roll through: 1 / 1.4
+  it("should play a mummy's and a mummy-king's attack clip 1.4x as long, and every other monster's as baked", () => {
+    const facing = { x: -1, y: 0 };
+    for (const archetype of ["mummy", "mummy_king"] as const)
+      expect(monsterClip({ archetype, action: "attack", facing }, "se").timeScale).toBeCloseTo(0.7143, 4);
+    expect(monsterClip({ archetype: "ghoul", action: "attack", facing }, "se").timeScale).toBe(1);
+    // its other clips are the bake's
+    expect(monsterClip({ archetype: "mummy", action: "idle", facing }, "se").timeScale).toBe(1);
+  });
+
+  it("should slow a striking mummy's sprite to the stretched clip", () => {
+    const { stage, sprites } = fakeStage();
+    const roster = new MonsterRoster(stage, tombArt());
+    roster.sync([monster({ archetype: "mummy", action: "attack", facing: { x: -1, y: 0 } })]);
+    roster.update(FRAME);
+    expect(sprites[0].anims.currentAnim?.key).toMatch(/^creature_mummy_base\/attack\//);
+    expect(sprites[0].anims.timeScale).toBeCloseTo(0.7143, 4);
+  });
+});
+
+// FS-RSRDG §E R36 (I-RSRDG-5, I-RSRDG-15): the mummy-king, one baked sheet for the three kings, on
+// `mummy_king`, which each king's level preloads with its scene, so it has no stand-in
+describe("the mummy-king (FS-RSRDG §E R36)", () => {
+  it("should look a mummy-king up on its own sheet at boss tier, and draw it from that sheet", () => {
+    expect(monsterLook("mummy_king")).toEqual({ sheet: "creature_mummy_king_base", tier: "boss" });
+    expect(drawnLook("mummy_king", { has: () => false })).toEqual(monsterLook("mummy_king"));
+  });
+
+  it("should stand a mummy-king inside the boss band, off its baked sheet", () => {
+    const look = monsterLook("mummy_king");
+    const ratio = (baked.sheet(look.sheet)!.crown! * monsterScale(look, baked)) / baked.sheet(PLAYER_REFERENCE_SHEET)!.crown!;
+    expect(ratio).toBeGreaterThanOrEqual(SIZE_TIERS.boss.min);
+    expect(ratio).toBeLessThanOrEqual(SIZE_TIERS.boss.max);
+  });
+});
+
+// FS-RSRDG §E R36 (I-RSRDG-11): the king's wake call, its `call` clip and the cry it lets out
+describe("the mummy-king's wake call (FS-RSRDG §E R36)", () => {
+  const calling = (remaining = 0.9) =>
+    monster({
+      archetype: "mummy_king",
+      name: "Hakar",
+      level: 19,
+      boss: true,
+      action: "ability",
+      ability: { kind: "wake_court", x: 400, y: 300, radius: 0, arc: 0, remaining },
+    });
+
+  it("should play the call clip through the wind-up, and stand idle on a sheet without one", () => {
+    const king = calling();
+    expect(monsterClip(king, "se").animation).toBe("call");
+    expect(monsterClip(king, "se", 0, 1, (c) => c !== "call").animation).toBe("idle");
+  });
+
+  it("should draw a calling king in his sheet's call clip", () => {
+    const { stage, sprites } = fakeStage();
+    const roster = new MonsterRoster(stage, baked);
+    roster.sync([calling()]);
+    roster.update(FRAME);
+    expect(sprites[0].anims.currentAnim?.key).toMatch(/^creature_mummy_king_base\/call\//);
+  });
+
+  it("should cry out once per call seen, however many ticks report it, and again on a later call", () => {
+    const { stage } = fakeStage();
+    const cries: string[] = [];
+    const effects: MonsterEffects = { claw: () => {}, hit: () => {}, call: (m) => cries.push(m.entity_id) };
+    const roster = new MonsterRoster(stage, fixtureArt(), undefined, effects);
+    const king = { ...calling(), action: "attack" as const, ability: undefined };
+    roster.sync([king]);
+    roster.sync([calling(0.9)]);
+    roster.sync([calling(0.5)]);
+    expect(cries).toEqual(["m1"]);
+
+    roster.sync([king]);
+    roster.sync([calling()]);
+    expect(cries).toEqual(["m1", "m1"]);
+  });
+
+  it("should cry out for a king first seen mid-call, a stand-in king included", () => {
+    const { stage } = fakeStage();
+    const cries: string[] = [];
+    const roster = new MonsterRoster(stage, fixtureArt(), undefined, { claw: () => {}, hit: () => {}, call: (m) => cries.push(m.entity_id) });
+    roster.sync([calling()]);
+    expect(cries).toEqual(["m1"]);
+  });
+});
+
+// FS-94CK3 §H R45, §J R53 (I-94CK3-13): Sir Corvane the Oathbound, the knight-lord, on his own baked
+// sheet at boss tier on `knight_lord`, which the Keep preloads with its scene, so it has no stand-in
+describe("Sir Corvane's knight-lord (FS-94CK3 §H R45)", () => {
+  it("should look the knight-lord up on its own sheet at boss tier, and draw it from that sheet", () => {
+    expect(monsterLook("knight_lord")).toEqual({ sheet: "creature_knight_lord_base", tier: "boss" });
+    expect(drawnLook("knight_lord", { has: () => false })).toEqual(monsterLook("knight_lord"));
+  });
+
+  it("should stand the knight-lord inside the boss band, off its baked sheet", () => {
+    const look = monsterLook("knight_lord");
+    const ratio = (baked.sheet(look.sheet)!.crown! * monsterScale(look, baked)) / baked.sheet(PLAYER_REFERENCE_SHEET)!.crown!;
+    expect(ratio).toBeGreaterThanOrEqual(SIZE_TIERS.boss.min);
+    expect(ratio).toBeLessThanOrEqual(SIZE_TIERS.boss.max);
+  });
+
+  // §H R45: a pending charge plays the `charge` clip where the sheet has one, else the attack clip
+  it("should play the charge clip while a charge is pending, and the attack clip on a sheet without one", () => {
+    const facing = { x: -1, y: 0 };
+    const charging = { action: "ability" as const, facing, ability: { kind: "charge" as const, x: 500, y: 420, radius: 130, arc: 140, remaining: 0.9 } };
+    expect(monsterClip(charging, "se").animation).toBe("charge");
+    expect(monsterClip(charging, "se", 0, 1, (c) => c !== "charge").animation).toBe("attack");
+    expect(monsterClip({ ...charging, ability: { ...charging.ability, kind: "cleave" } }, "se").animation).toBe("attack");
+    expect(monsterClip({ ...charging, action: "attack" }, "se").animation).toBe("attack");
+  });
+
+  it("should draw a charging knight-lord in his sheet's charge clip", () => {
+    const { stage, sprites } = fakeStage();
+    const roster = new MonsterRoster(stage, baked);
+    roster.sync([monster({ archetype: "knight_lord", name: "Sir Corvane the Oathbound", level: 20, boss: true, action: "ability", ability: { kind: "charge", x: 500, y: 420, radius: 130, arc: 140, remaining: 0.9 } })]);
+    roster.update(FRAME);
+    expect(sprites[0].anims.currentAnim?.key).toMatch(/^creature_knight_lord_base\/charge\//);
+  });
+});
+
+// FS-W7RM2 §F R31–R32 (I-W7RM2-5): the Road's bandits, each from its own sheet by archetype and look,
+// on the `bandits` group the Road preloads; the mercenary's whole figure meanwhile
+describe("the Road's bandits (FS-W7RM2 §F R31)", () => {
+  const roadPages = (groups: readonly string[]) => new Set(sceneAtlases(shippedManifest(), groups));
+  /** The Road's art: its own groups in, or, its bandits' group missing, the encounters' stand-in's. */
+  const roadArt = (groups: readonly string[] = SCENE_ART.FieldScene.wayfarers_road) =>
+    new ArtLibrary(shippedManifest(), quiet, roadPages(groups));
+  const withoutBandits = () => roadArt(["wildlife", "mercenary_whole"]);
+  const heightOverPlayer = (look: ReturnType<typeof drawnLook>, art: ArtLibrary) =>
+    (art.sheet(look.sheet)!.crown! * monsterScale(look, art)) / art.sheet(PLAYER_REFERENCE_SHEET)!.crown!;
+
+  it("should draw each bandit from its archetype's sheet in its look's clips, a look it does not know as the first", () => {
+    const art = roadArt();
+    expect(drawnLook("bandit_cutthroat", art, false, "bandit_cutthroat_b")).toMatchObject({ sheet: "npc_bandit_cutthroat", variant: "b" });
+    expect(drawnLook("bandit_archer", art, false, "bandit_archer_b")).toMatchObject({ sheet: "npc_bandit_archer", variant: "b" });
+    for (const [archetype, look] of [
+      ["bandit_cutthroat", "bandit_cutthroat_a"],
+      ["bandit_archer", "bandit_archer_c"],
+      ["bandit_brute", undefined],
+    ] as const) {
+      const drawn = drawnLook(archetype, art, false, look);
+      expect(drawn.sheet, archetype).toBe(`npc_${archetype}`);
+      expect(drawn.variant, archetype).toBeUndefined();
+    }
+  });
+
+  it("should stand fodder bandits at 0.92x a player's height and the brute at 1.4x", () => {
+    const art = roadArt();
+    for (const archetype of ["bandit_cutthroat", "bandit_archer"])
+      expect(heightOverPlayer(drawnLook(archetype, art), art), archetype).toBeCloseTo(SIZE_TIERS.fodder.aim);
+    expect(heightOverPlayer(drawnLook("bandit_brute", art), art)).toBeCloseTo(SIZE_TIERS.brute.aim);
+  });
+
+  it("should draw the elite brute as baked, its sheet being its elite look, and wash any other elite bandit", () => {
+    const art = roadArt();
+    const brute = drawnLook("bandit_brute", art, false, "bandit_brute_a");
+    expect(monsterSheet(brute, { elite: true })).toBe("npc_bandit_brute");
+    expect(monsterTint(brute, { elite: true })).toBeUndefined();
+    expect(monsterTint(drawnLook("bandit_cutthroat", art), { elite: true })).toBe(palette.eliteTint);
+    expect(monsterTint(drawnLook("bandit_archer", art), { elite: false })).toBeUndefined();
+  });
+
+  it("should draw a bandit as the encounters' stand-in, at its own size, while its group is absent, and fetch nothing", () => {
+    const art = withoutBandits();
+    const meanwhile = drawnLook("bandit_brute", art, false, "bandit_brute_a");
+    expect(meanwhile).toMatchObject({ sheet: "char_mercenary_base", tier: "brute", tint: palette.encounterStandIn });
+    expect(meanwhile.variant).toBeUndefined();
+    expect(heightOverPlayer(meanwhile, art)).toBeCloseTo(SIZE_TIERS.brute.aim);
+    const { stage, sprites, texts } = fakeStage();
+    const asked: string[] = [];
+    const roster = new MonsterRoster(stage, art, undefined, undefined, { fetch: (group) => asked.push(group) });
+    roster.sync([monster({ archetype: "bandit_archer", look: "bandit_archer_b", name: "Bandit Archer", level: 10 })]);
+    roster.update(FRAME);
+    expect(sprites[0].anims.currentAnim?.key).toMatch(/^char_mercenary_base\/idle\//);
+    expect(sprites[0].tint).toBe(palette.encounterStandIn);
+    expect(texts.map((t) => [t.content, t.color])).toEqual([["Bandit Archer · Lv 10", toCss(palette.markerHostile)]]);
+    expect(asked).toEqual([]);
+  });
+
+  it("should play an archer's own variant clips as it strikes", () => {
+    const { stage, sprites } = fakeStage();
+    const roster = new MonsterRoster(stage, roadArt());
+    roster.sync([monster({ archetype: "bandit_archer", look: "bandit_archer_b", name: "Bandit Archer", action: "attack" })]);
+    roster.update(FRAME);
+    expect(sprites[0].anims.currentAnim?.key).toMatch(/^npc_bandit_archer\/attack_b\//);
+  });
+});
+
 describe("size reads as threat tier (req 35)", () => {
   /** Drawn head height over a player's, both off the baked manifest. */
   const heightOverPlayer = (archetype: string) => {
@@ -737,6 +1017,8 @@ describe("MonsterRoster clips", () => {
     ["dead", "death"],
     // FS-04EEA §H R47: a stunned monster stands in its idle clip, no new baked pose
     ["stunned", "idle"],
+    // FS-THHST §G R31, FS-RSRDG §E R35: a rising monster whose sheet has no rise clip stands in idle
+    ["rise", "idle"],
   ] as const)("should play %s as the %s clip", (action, clipName) => {
     const { stage, sprites } = fakeStage();
     const roster = new MonsterRoster(stage, fixtureArt());
@@ -956,6 +1238,106 @@ describe("MonsterRoster markers (req 37)", () => {
     const roster = new MonsterRoster(stage, fixtureArt());
     roster.sync([monster({ position: { x: 640, y: 200 } })]);
     expect(sprites[0].depth).toBe(worldDepth(640, 200, 1));
+  });
+});
+
+// FS-THHST §G R31: a woken dormant monster drawn rising out of its prop over the rise
+describe("MonsterRoster rise (FS-THHST §G R31)", () => {
+  function riseStage({ reducedMotion = false } = {}) {
+    const { stage, sprites, texts } = fakeStage();
+    const dust: { id: string; at: { x: number; y: number } }[] = [];
+    const effects: MonsterEffects = {
+      claw: () => {},
+      hit: () => {},
+      rise: (m, at) => dust.push({ id: m.entity_id, at: { ...at } }),
+    };
+    const roster = new MonsterRoster({ ...stage, reducedMotion }, fixtureArt(), undefined, effects);
+    return { roster, sprites, texts, dust };
+  }
+  const ghoul = (action: MonsterAction) => monster({ archetype: "ghoul", name: "Ghoul", action });
+  const standingY = worldToScreen(400, 300).y;
+
+  it("should start low and faint, its plate up from the first frame where it will stand, and come up to full over 1.2 s", () => {
+    const { roster, sprites, texts } = riseStage();
+    roster.sync([ghoul("rise")]);
+    roster.update(FRAME);
+    const [body] = sprites;
+    expect(body.alpha).toBeLessThan(0.5);
+    expect(body.y).toBeGreaterThan(standingY);
+    expect(texts[0].visible).toBe(true);
+    const risingPlate = texts[0].y;
+
+    const half = riseStage();
+    half.roster.sync([ghoul("idle")]);
+    half.roster.update(FRAME);
+    expect(risingPlate).toBe(half.texts[0].y);
+
+    roster.update(RISE_MS / 2);
+    expect(body.alpha).toBeGreaterThan(0.5);
+    expect(body.alpha).toBeLessThan(1);
+    roster.update(RISE_MS / 2);
+    roster.update(FRAME);
+    expect(body.alpha).toBe(1);
+    expect(body.y).toBe(standingY);
+  });
+
+  it("should stand at full the moment the server ends the rise, and draw a monster first seen after it as ever", () => {
+    const { roster, sprites, dust } = riseStage();
+    roster.sync([ghoul("rise")]);
+    roster.update(FRAME);
+    roster.sync([ghoul("move")]);
+    roster.update(FRAME);
+    expect(sprites[0].alpha).toBe(1);
+    expect(sprites[0].y).toBe(standingY);
+
+    roster.sync([ghoul("move"), { ...ghoul("idle"), entity_id: "m2" }]);
+    roster.update(FRAME);
+    expect(sprites[1].alpha).toBe(1);
+    expect(dust.map((d) => d.id)).toEqual(["m1"]);
+  });
+
+  it("should puff dust once at the start of the rise, at its point, however many ticks report it", () => {
+    const { roster, dust } = riseStage();
+    roster.sync([ghoul("rise")]);
+    roster.update(FRAME);
+    roster.sync([ghoul("rise")]);
+    roster.update(FRAME);
+    expect(dust).toEqual([{ id: "m1", at: { x: 400, y: 300 } }]);
+  });
+
+  it("should under reduced motion raise no dust and keep it on its feet: the fade only", () => {
+    const { roster, sprites, dust } = riseStage({ reducedMotion: true });
+    roster.sync([ghoul("rise")]);
+    roster.update(FRAME);
+    expect(dust).toEqual([]);
+    expect(sprites[0].alpha).toBeLessThan(0.5);
+    expect(sprites[0].y).toBe(standingY);
+  });
+
+  // R31 "out of": its prop stands on the same point, and the body comes up from behind it
+  it("should sort behind a prop on its point while it rises, and as ever once it stands", () => {
+    const { roster, sprites } = riseStage();
+    roster.sync([ghoul("rise")]);
+    roster.update(FRAME);
+    expect(sprites[0].depth).toBeLessThan(worldDepth(400, 300));
+    roster.sync([ghoul("idle")]);
+    roster.update(FRAME);
+    roster.update(FRAME);
+    expect(sprites[0].depth).toBe(worldDepth(400, 300, 1));
+  });
+
+  // FS-RSRDG §E R35: a sheet with a rise clip plays it in place of the fade, its dust kept
+  it("should play a mummy's baked rise clip at full and on its feet, with its dust", () => {
+    const { stage, sprites } = fakeStage();
+    const dust: string[] = [];
+    const effects: MonsterEffects = { claw: () => {}, hit: () => {}, rise: (m) => dust.push(m.entity_id) };
+    const roster = new MonsterRoster(stage, baked, undefined, effects);
+    roster.sync([monster({ archetype: "mummy", name: "Mummy", level: 17, action: "rise" })]);
+    roster.update(FRAME);
+    expect(sprites[0].anims.currentAnim?.key).toMatch(/^creature_mummy_base\/rise\//);
+    expect(sprites[0].alpha).toBe(1);
+    expect(sprites[0].y).toBe(standingY);
+    expect(dust).toEqual(["m1"]);
   });
 });
 
@@ -2692,10 +3074,12 @@ describe("the tiered roster's looks (FS-C8VM7 §F R34)", () => {
     }
   });
 
-  it("should find every look's sheet among the baked sheets", () => {
+  // a look whose bake is still to come draws its on-demand stand-in meanwhile (FS-C8VM7 §G R44, FS-94CK3 §J R53)
+  it("should find every look's sheet among the baked sheets, or its stand-in's until it is baked", () => {
     for (const [archetype, look] of Object.entries(MONSTER_LOOKS)) {
-      expect(baked.has(look.sheet), archetype).toBe(true);
-      if (look.elite) expect(baked.has(look.elite), archetype).toBe(true);
+      const drawn = drawnLook(archetype, baked);
+      expect(baked.has(drawn.sheet), archetype).toBe(true);
+      if (drawn.sheet === look.sheet && look.elite) expect(baked.has(look.elite), archetype).toBe(true);
     }
   });
 
@@ -2775,6 +3159,89 @@ describe("a variant's stand-in until its art is in (FS-C8VM7 §G R44, ADR-0081 D
     const tints = [palette.goblinStandIn, palette.ogreStandIn, palette.darkWarriorStandIn];
     expect(new Set([...tints, palette.eliteTint, palette.bloodDemonStandIn]).size).toBe(5);
   });
+});
+
+// FS-94CK3 §J R53 (I-94CK3-2, I-94CK3-16, I-94CK3-19): the Barrens' and the castle's dead, on their
+// own baked sheets, the fallen each drawn as its stand-in while their on-demand group is still on its
+// way; the knight's group loads with every place that meets it (I-94CK3-11), so it has no stand-in
+describe("the fallen soldiers and the undead knight (FS-94CK3 §J R53)", () => {
+  const all = { has: () => true };
+  // the art as a field holds it before the on-demand groups land: everything but their sheets
+  const OWN = ["creature_fallen_soldier_base", "creature_fallen_ghoul_base", "creature_undead_knight_base", "creature_undead_knight_elite"];
+  const fetching = { has: (sheet: string) => !OWN.includes(sheet) && baked.has(sheet) };
+
+  it("should look each up on its own sheet at fodder tier, the knight at the band's top with its elite sheet", () => {
+    expect(monsterLook("fallen_soldier")).toEqual({ sheet: "creature_fallen_soldier_base", tier: "fodder" });
+    expect(monsterLook("fallen_ghoul")).toEqual({ sheet: "creature_fallen_ghoul_base", tier: "fodder" });
+    expect(monsterLook("undead_knight")).toEqual({
+      sheet: "creature_undead_knight_base",
+      tier: "fodder",
+      aim: SIZE_TIERS.fodder.max,
+      elite: "creature_undead_knight_elite",
+    });
+  });
+
+  it("should draw the soldier as the zombie and the ghoul as the ghoul until their group is in, at fodder tier, as baked", () => {
+    expect(drawnLook("fallen_soldier", fetching)).toEqual({ sheet: "creature_zombie_base", tier: "fodder" });
+    expect(drawnLook("fallen_ghoul", fetching)).toEqual({ sheet: "creature_ghoul_base", tier: "fodder" });
+    expect(monsterTint(drawnLook("fallen_soldier", fetching), { elite: true })).toBe(palette.eliteTint);
+  });
+
+  it("should find each baked", () => {
+    for (const sheet of OWN) expect(baked.has(sheet), sheet).toBe(true);
+  });
+
+  it("should draw each from its own sheet once in, and an elite knight from its elite sheet", () => {
+    expect(drawnLook("fallen_soldier", all).sheet).toBe("creature_fallen_soldier_base");
+    expect(drawnLook("fallen_ghoul", all).sheet).toBe("creature_fallen_ghoul_base");
+    const knight = drawnLook("undead_knight", all);
+    expect(monsterSheet(knight, { elite: false })).toBe("creature_undead_knight_base");
+    expect(monsterSheet(knight, { elite: true })).toBe("creature_undead_knight_elite");
+    expect(monsterTint(knight, { elite: true })).toBeUndefined();
+  });
+});
+
+// FS-X2F2H §Change: A sprawling Meadows R90 (I-X2F2H-13, I-X2F2H-14): the wolf, on its own sheets
+describe("the wolf (FS-X2F2H §Change: A sprawling Meadows R90)", () => {
+
+  it("should look it up on its own sheet, a fodder quadruped measured by length, with its own elite sheet", () => {
+    expect(monsterLook("wolf")).toEqual({
+      sheet: "creature_wolf_base",
+      tier: "fodder",
+      elite: "creature_wolf_elite",
+      measure: "length",
+    });
+  });
+
+  it("should draw it from its own sheets, an elite wolf from its elite sheet", () => {
+    const wolf = drawnLook("wolf", baked);
+    expect(monsterSheet(wolf, { elite: false })).toBe("creature_wolf_base");
+    expect(monsterSheet(wolf, { elite: true })).toBe("creature_wolf_elite");
+  });
+});
+
+// FS-T1V3G §C R27 (I-T1V3G-2, I-T1V3G-5): the Fen's own dead, on their own sheets on `fen_dead`, which
+// the Fen preloads: no stand-in, no tint
+describe("the Forlorn Fen's own dead (FS-T1V3G §B R14–R15, §C R27)", () => {
+
+  it("should look the drowned zombie up at fodder tier and the mire lurker at brute tier, each on its own sheet", () => {
+    expect(monsterLook("drowned_zombie")).toEqual({ sheet: "creature_drowned_zombie_base", tier: "fodder" });
+    expect(monsterLook("mire_lurker")).toEqual({ sheet: "creature_mire_lurker_base", tier: "brute" });
+  });
+
+  it("should draw each from its own baked sheet, untinted, each at its own tier", () => {
+    expect(drawnLook("drowned_zombie", baked)).toEqual(monsterLook("drowned_zombie"));
+    expect(drawnLook("mire_lurker", baked)).toEqual(monsterLook("mire_lurker"));
+    expect(monsterTint(drawnLook("drowned_zombie", baked), { elite: false })).toBeUndefined();
+  });
+
+  it("should stand the lurker in the brute band, a head and more above a player", () => {
+    const look = drawnLook("mire_lurker", baked);
+    const player = baked.sheet(PLAYER_REFERENCE_SHEET)!.crown!;
+    const crown = baked.sheet(look.sheet)!.crown!;
+    expect((crown * monsterScale(look, baked)) / player).toBeCloseTo(SIZE_TIERS.brute.aim);
+  });
+
 });
 
 describe("a champion (FS-C8VM7 §F R35)", () => {

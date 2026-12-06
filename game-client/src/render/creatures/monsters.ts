@@ -38,10 +38,10 @@ import {
 } from "@/render/markers";
 import { bodyHitArea, footprintHitArea, type BodyColumn } from "@/render/world/footprint";
 import type { MarkerMode } from "./markerMode";
-import { ENCOUNTER_ART, encounterLook, onDemandFor } from "@/render/art/sceneArt";
+import { BANDIT_ART, ENCOUNTER_ART, banditLook, encounterLook, onDemandFor } from "@/render/art/sceneArt";
 import { AbilityTelegraphs, type GroundBrush } from "@/render/effects/monsterAbility";
 import type { StunHead } from "@/render/effects/stun";
-import type { MonsterAction, MonsterState } from "@/types/gameState";
+import type { MonsterAbilityKind, MonsterAction, MonsterState } from "@/types/gameState";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 
 // ── Looks and size ────────────────────────────────────────────────────────
@@ -131,10 +131,16 @@ export const MONSTER_LOOKS: Record<string, MonsterLook> = {
   blood_demon: { sheet: "creature_blood_demon_base", tier: "boss" },
   /** A Master Spire's boss (FS-M8CSE §H R41): the blood demon's own sheet, at boss size. */
   daagon: { sheet: "creature_blood_demon_base", tier: "boss" },
-  /** The Forlorn Forest's dead (FS-3QHQZ §C R29): the shambling zombie, and the rarer ghost. */
+  /** The Forlorn Fen's dead (FS-3QHQZ §C R29, FS-T1V3G §B R16): the shambling zombie, and the ghost. */
   zombie: { sheet: "creature_zombie_base", tier: "fodder" },
   /** Its translucence is baked into the sheet (body alpha ≈ 0.6, eyes opaque): no tint here. */
   ghost: { sheet: "creature_ghost_base", tier: "fodder" },
+  /**
+   * The Forlorn Fen's own dead (FS-T1V3G §C R27): the drowned zombie among the ghosts, and the mire
+   * lurker, each pool's elite, at brute tier, on group `fen_dead`, which the Fen preloads (I-T1V3G-5).
+   */
+  drowned_zombie: { sheet: "creature_drowned_zombie_base", tier: "fodder" },
+  mire_lurker: { sheet: "creature_mire_lurker_base", tier: "brute" },
   /**
    * The Spire's own dead (FS-M8CSE §H R37): baked recolours of the zombie and the ghost, in the
    * `creatures` group. Their colours are in the sheets: a tint would override the elite wash.
@@ -150,6 +156,27 @@ export const MONSTER_LOOKS: Record<string, MonsterLook> = {
     tier: "fodder",
     elite: "creature_boar_elite",
     measure: "length",
+  },
+  /**
+   * The field wolf (FS-X2F2H §Change: A sprawling Meadows R90): a fodder quadruped by body length,
+   * with its own elite sheet, both in `wildlife` (I-X2F2H-14), which every field it roams preloads.
+   */
+  wolf: {
+    sheet: "creature_wolf_base",
+    tier: "fodder",
+    elite: "creature_wolf_elite",
+    measure: "length",
+  },
+  /**
+   * The Greywold Barrens' and Castle Varnhold's dead (FS-94CK3 §J R53): the fallen re-tints, and the
+   * undead knight at the fodder band's top (a man's height in plate) with its own elite sheet. Until
+   * their bakes are in each draws its stand-in (`VARNHOLD_ART`).
+   */
+  fallen_soldier: variant("fallen_soldier", "fodder"),
+  fallen_ghoul: variant("fallen_ghoul", "fodder"),
+  undead_knight: {
+    ...variant("undead_knight", "fodder", SIZE_TIERS.fodder.max),
+    elite: "creature_undead_knight_elite",
   },
   /**
    * The Spire's tiered variants (FS-C8VM7 §A R3, R8; §F R34), each on its own sheet at its
@@ -181,6 +208,42 @@ export const MONSTER_LOOKS: Record<string, MonsterLook> = {
   ogre_tyrant: variant("ogre_tyrant", "brute", OGRE_AIM),
   dark_warrior: variant("dark_warrior", "brute"),
   dark_reaper: variant("dark_reaper", "brute"),
+  /**
+   * The Ashmar Sands' creatures (FS-RSRDG §E R36), each its own sheet (§F R41, I-RSRDG-14), the
+   * jackal a quadruped, measured by its length; on `sands`, which the Sands loads with its scene.
+   */
+  sun_husk: { sheet: "creature_sun_husk_base", tier: "fodder" },
+  jackal: { sheet: "creature_jackal_base", tier: "fodder", measure: "length" },
+  dust_ghost: { sheet: "creature_dust_ghost_base", tier: "fodder" },
+  /**
+   * The tombs' mummy (FS-RSRDG §E R36): at the fodder band's top, with the gilded mummy as its elite
+   * sheet (§F R42, I-RSRDG-15), on `tomb`, which every tomb level preloads with its scene.
+   */
+  mummy: {
+    ...variant("mummy", "fodder", SIZE_TIERS.fodder.max),
+    elite: "creature_mummy_elite",
+  },
+  /**
+   * The tombs' kings (FS-RSRDG §E R36): one sheet for all three, on the mummy build at boss size
+   * (§F R43, I-RSRDG-15), on `mummy_king`, which each king's level preloads with its scene.
+   */
+  mummy_king: variant("mummy_king", "boss"),
+  /**
+   * Sir Corvane the Oathbound (FS-94CK3 §H R45, §J R53): the knight's build at boss size, crown-helm,
+   * tattered cape and broadsword, with a `charge` clip ({@link monsterClip}), on `knight_lord`, which
+   * the Keep preloads with its scene (`AWAITING_WORLD_ART` until the Keep's scene row lands).
+   */
+  knight_lord: variant("knight_lord", "boss"),
+  /**
+   * The Road's bandits (FS-W7RM2 §F R31), field outlaws: each archetype one sheet holding its looks
+   * (`banditLook`) on `bandits`, measured by its crown as any creature is, so fodder stands at 0.92x
+   * a player and the brute at 1.4x. The brute is always elite and its sheet is that look: it names
+   * itself as its elite sheet, drawn as baked, never under the wash. Until the group is in, each
+   * draws the encounters' stand-in (`BANDIT_ART`).
+   */
+  bandit_cutthroat: { sheet: "npc_bandit_cutthroat", tier: "fodder" },
+  bandit_archer: { sheet: "npc_bandit_archer", tier: "fodder" },
+  bandit_brute: { sheet: "npc_bandit_brute", tier: "brute", elite: "npc_bandit_brute" },
 };
 
 /**
@@ -213,6 +276,21 @@ function humanLook(archetype: string, look?: string, boss = false): MonsterLook 
   return { sheet, ...size, human: true, ...(variant ? { variant } : {}) };
 }
 
+/** Whether an archetype is one of the Road's bandits, drawn from the `bandits` group by its look (FS-W7RM2 §F R31). */
+const isBandit = (archetype: string): boolean => (BANDIT_ART.archetypes as readonly string[]).includes(archetype);
+
+/**
+ * A bandit's own look (FS-W7RM2 §F R31): its archetype's, in the clips of its `look`'s variant
+ * (`banditLook`), or its first look's for one absent, unknown or of another archetype's sheet.
+ * Undefined for any other archetype.
+ */
+function banditOwnLook(archetype: string, wire?: string): MonsterLook | undefined {
+  if (!isBandit(archetype)) return undefined;
+  const look = monsterLook(archetype);
+  const own = wire !== undefined ? banditLook(wire) : undefined;
+  return own?.sheet === look.sheet && own.suffix ? { ...look, variant: own.suffix.slice(1) } : look;
+}
+
 /** The sheet and size tier an archetype is drawn with. */
 export function monsterLook(archetype: string): MonsterLook {
   return Object.hasOwn(MONSTER_LOOKS, archetype)
@@ -228,7 +306,7 @@ export function monsterLook(archetype: string): MonsterLook {
 function ownLook(archetype: string, boss = false, wire?: string): MonsterLook {
   const human = humanLook(archetype, wire, boss);
   if (human) return human;
-  const look = monsterLook(archetype);
+  const look = banditOwnLook(archetype, wire) ?? monsterLook(archetype);
   if (!boss || look.tier === "boss") return look;
   const { aim: _bandAim, ...rest } = look;
   return { ...rest, tier: "boss" };
@@ -257,9 +335,13 @@ export function drawnLook(
       ...(tint === undefined ? {} : { tint }),
     };
   }
-  const standIn = onDemandFor(archetype)?.standIn;
+  const standIn = onDemandFor(archetype)?.standIn ?? (isBandit(archetype) ? BANDIT_ART.standIn : undefined);
   if (!standIn || art.has(look.sheet)) return look;
-  const { aim: _standInAim, ...stand } = monsterLook(standIn.archetype);
+  // a sheet no archetype is drawn from has no look of its own: it takes the waiting look's measure
+  const { aim: _standInAim, ...stand }: MonsterLook =
+    "archetype" in standIn
+      ? monsterLook(standIn.archetype)
+      : { sheet: standIn.sheet, tier: look.tier, ...(look.measure === undefined ? {} : { measure: look.measure }) };
   return {
     ...stand,
     tier: look.tier,
@@ -362,8 +444,9 @@ export function bodyColumn(
 /**
  * The clip each server action plays (req 34; a demon's fire claw, FS-VHGE7 §D R31). An ability's
  * wind-up, and a pounce's leap, is the attack clip (FS-C8VM7 §F R37): its effect, not the body,
- * tells the ability apart, and the leap is the sprite following the server's position. A stunned
- * monster stands in its idle clip (FS-04EEA §H R47), its stun tell over its head; stunned mid-leap,
+ * tells the ability apart, and the leap is the sprite following the server's position; Sir
+ * Corvane's charge and a mummy-king's wake call have bodies of their own ({@link abilityClip}). A
+ * stunned monster stands in its idle clip (FS-04EEA §H R47), its stun tell over its head; stunned mid-leap,
  * it still flies to where the leap lands, since the leap is the position and the ground mark, not
  * the clip. An action the client does not know plays idle, as before.
  */
@@ -374,6 +457,9 @@ export const ACTION_CLIPS: Record<MonsterAction, CharacterAnimation> = {
   claw: "claw",
   ability: "attack",
   stunned: "idle",
+  // a woken dormant monster climbs out of its prop in its baked rise clip (FS-RSRDG §E R35); on a sheet
+  // without one it stands in idle, the rise drawn by fade and lift (FS-THHST §G R31)
+  rise: "rise",
   dead: "death",
 };
 
@@ -383,28 +469,66 @@ export const ACTION_CLIPS: Record<MonsterAction, CharacterAnimation> = {
  */
 const CLIP_FALLBACKS: Partial<Record<CharacterAnimation, CharacterAnimation>> = {
   claw: "attack",
+  charge: "attack",
+  rise: "idle",
+  // a stand-in king holds still through the wind-up, as the server holds him (FS-RSRDG §D R26)
+  call: "idle",
 };
+
+/**
+ * The clip a pending ability plays in place of its action's, by kind: Sir Corvane's charge, its
+ * wind-up and its rush, is his `charge` clip (FS-94CK3 §H R45), the attack clip on a sheet without it;
+ * a mummy-king's wake call, its 1.0 s wind-up, is his `call` clip (FS-RSRDG §E R36), idle without it.
+ */
+const ABILITY_CLIPS: Partial<Record<MonsterAbilityKind, CharacterAnimation>> = {
+  charge: "charge",
+  wake_court: "call",
+};
+
+/**
+ * How many times its baked length an archetype's attack clip plays, where the server's strike
+ * wind-up is longer than the clip was baked over: the mummy's and the king's are R22's and R25's ×
+ * 1.4 (FS-RSRDG §Change: Owner review 2026-12-06 OR13), so the grasp is drawn out into a tell to
+ * roll through. Every other archetype's plays as baked.
+ */
+export const ATTACK_STRETCH: Partial<Record<string, number>> = {
+  mummy: 1.4,
+  mummy_king: 1.4,
+};
+
+/** Whether a monster is winding up a wake call (FS-RSRDG §D R26): the king's cry, for as long as it lasts. */
+const calling = (monster: Pick<MonsterState, "action" | "ability">): boolean =>
+  monster.action === "ability" && monster.ability?.kind === "wake_court";
+
+/** The clip a monster's action names: a pending ability's own where its kind has one. */
+function abilityClip(monster: Pick<MonsterState, "action" | "ability">): CharacterAnimation {
+  const own = monster.action === "ability" && monster.ability ? ABILITY_CLIPS[monster.ability.kind] : undefined;
+  return own ?? ACTION_CLIPS[monster.action] ?? "idle";
+}
 
 /**
  * The clip a monster plays: its action's clip, in the 8-way facing the server sent. A zero
  * facing keeps `current`. The walk follows the pace the body is drawn covering (`speed`, world
- * px/s), scaled up with the sprite, whose stride is longer. `has` says whether the monster's sheet
- * carries a clip; one it lacks plays its fallback ({@link CLIP_FALLBACKS}).
+ * px/s), scaled up with the sprite, whose stride is longer; the attack plays at its archetype's
+ * stretch ({@link ATTACK_STRETCH}). `has` says whether the monster's sheet carries a clip; one it
+ * lacks plays its fallback ({@link CLIP_FALLBACKS}).
  */
 export function monsterClip(
-  monster: Pick<MonsterState, "action" | "facing">,
+  monster: Pick<MonsterState, "action" | "facing" | "ability"> & Partial<Pick<MonsterState, "archetype">>,
   current: Facing8,
   speed = 0,
   scale = 1,
   has: (clip: CharacterAnimation) => boolean = () => true,
 ): AnimationChoice {
-  const named = ACTION_CLIPS[monster.action] ?? "idle";
+  const named = abilityClip(monster);
   const animation = has(named) ? named : (CLIP_FALLBACKS[named] ?? named);
   const facing = facingFrom(monster.facing.x, monster.facing.y, current);
   const timeScale =
     animation === "walk" && speed >= MOVING_SPEED
       ? Math.min(speed / (WALK_PACE * scale), MAX_WALK_SCALE)
-      : 1;
+      : animation === "attack"
+        ? 1 / (ATTACK_STRETCH[monster.archetype ?? ""] ?? 1)
+        : 1;
   return { animation, facing, direction: directionIndex(facing), timeScale };
 }
 
@@ -493,6 +617,18 @@ export const FLASH_MS = 200;
 /** No facing: the clip keeps the one it has. */
 const STILL = { x: 0, y: 0 };
 
+/** How long a woken dormant monster's rise is drawn, in ms: the server's rise (FS-THHST §E R19, §G R31). */
+export const RISE_MS = 1200;
+/** How faint a rising monster starts, coming up to full over {@link RISE_MS}. *Placeholder value.* */
+const RISE_FROM_ALPHA = 0.15;
+/** How far below its feet, in screen px, a rising monster starts, coming up to stand on them. *Placeholder value.* */
+const RISE_SINK = 24;
+/**
+ * World px a rising monster sorts behind its point (FS-THHST §G R31 "out of"): its prop stands on
+ * the same point, so the body comes up behind the box's front, not over it.
+ */
+const RISE_BEHIND = 1;
+
 export interface MonsterSprite extends AnimatedSprite {
   /** Whether it is drawn: the hide rule's and the fog's say (FS-48CTQ §C.7 reads it). */
   readonly visible: boolean;
@@ -506,6 +642,8 @@ export interface MonsterSprite extends AnimatedSprite {
   setTint(tint: number): unknown;
   clearTint(): unknown;
   setVisible(visible: boolean): unknown;
+  /** How opaque it is drawn: a rising monster comes up from faint (FS-THHST §G R31). */
+  setAlpha(alpha: number): unknown;
   setInteractive(config: {
     hitArea: object;
     hitAreaCallback: ReturnType<typeof footprintHitArea>;
@@ -530,6 +668,17 @@ export interface MonsterEffects {
    * flash shows. Never for one first seen, one back in the broadcast, or one hidden.
    */
   hit(monster: MonsterState): void;
+  /**
+   * A shown monster's rise began (FS-THHST §G R31): once, at its point, when it is first seen
+   * rising or turns to `rise`. Never under reduced motion.
+   */
+  rise?(monster: MonsterState, at: Point): void;
+  /**
+   * A monster's wake call began (FS-RSRDG §E R36): once per wind-up, when it turns to one or is
+   * first seen in one, never again while it lasts; shown or not, since its cry is a line, not a
+   * body. A later call is another.
+   */
+  call?(monster: MonsterState): void;
 }
 
 /**
@@ -592,6 +741,8 @@ export interface MonsterStage {
   renderScale?(): number;
   /** A ground mark for an ability's telegraph or impact (FS-C8VM7 §F R36); none drawn if absent. */
   ground?(): GroundBrush;
+  /** The player asked for reduced motion: a rise is the fade only, no lift and no dust (FS-THHST §G R31). */
+  reducedMotion?: boolean;
 }
 
 /**
@@ -634,6 +785,8 @@ interface MonsterView {
   flashMs: number;
   /** Whether its sheet carries each clip, for the clips one may lack (FS-VHGE7 §D R31). */
   has: (clip: CharacterAnimation) => boolean;
+  /** How long its rise has been drawn, in ms, while it rises (FS-THHST §G R31); none once it stands. */
+  risenMs?: number;
   state: MonsterState;
 }
 
@@ -744,6 +897,8 @@ export class MonsterRoster {
       }
       if (shown && monster.action === "claw" && view.state.action !== "claw")
         this.effects?.claw(monster, view.pos);
+      if (monster.action === "rise" && view.state.action !== "rise") this.beginRise(view, monster);
+      if (calling(monster) && !calling(view.state)) this.effects?.call?.(monster);
       view.state = monster;
       view.chip.set(healthFraction(monster), hit && alive(monster) && this.chipRoom(view));
     }
@@ -785,6 +940,7 @@ export class MonsterRoster {
       view.chip.step(deltaMs);
 
       this.mark(view);
+      this.risePose(view, deltaMs);
     }
   }
 
@@ -843,7 +999,7 @@ export class MonsterRoster {
     // a corpse lies the way it fell: a later facing never rolls it over to replay the fall
     const facing = view.fallen ? STILL : state.facing;
     return monsterClip(
-      { action: state.action, facing },
+      { archetype: state.archetype, action: state.action, facing, ability: state.ability },
       view.facing,
       view.speed,
       view.scale,
@@ -965,7 +1121,46 @@ export class MonsterRoster {
     this.target(view, look, sheet);
     this.stand(view);
     if (state.action === "dead") this.layCorpse(view, sheet, look.variant);
+    if (state.action === "rise") this.beginRise(view, state);
+    if (calling(state)) this.effects?.call?.(state);
     return view;
+  }
+
+  /**
+   * A rise begins (FS-THHST §G R31): drawn from its first frame, its dust puffed once at its point
+   * while it is shown, none under reduced motion.
+   */
+  private beginRise(view: MonsterView, state: MonsterState): void {
+    view.risenMs = 0;
+    if (view.sprite.visible && !this.stage.reducedMotion) this.effects?.rise?.(state, view.pos);
+  }
+
+  /**
+   * A rising monster as drawn this frame (FS-THHST §G R31): faint and below its feet at first,
+   * coming up to full and onto them over {@link RISE_MS}, eased out; under reduced motion it fades
+   * up where it stands. A sheet with a baked rise clip draws the climb itself, so it is drawn whole
+   * from the first frame (FS-RSRDG §E R35). Applied after its markers are seated, so its plate
+   * stands where it will stand from the first frame. Once the rise is over, or the server ends it
+   * sooner, it is drawn whole.
+   */
+  private risePose(view: MonsterView, deltaMs: number): void {
+    if (view.risenMs === undefined) return;
+    view.risenMs += deltaMs;
+    const done = view.state.action !== "rise" || view.risenMs >= RISE_MS;
+    if (done) {
+      view.risenMs = undefined;
+      view.sprite.setAlpha(1);
+      return;
+    }
+    // a baked rise clip draws the climb itself (whole, even if a stand-in faded before its sheet came)
+    if (view.has("rise")) {
+      view.sprite.setAlpha(1);
+      return;
+    }
+    const t = view.risenMs / RISE_MS;
+    const up = 1 - (1 - t) * (1 - t);
+    view.sprite.setAlpha(RISE_FROM_ALPHA + (1 - RISE_FROM_ALPHA) * up);
+    if (!this.stage.reducedMotion) view.sprite.setPosition(view.sprite.x, view.sprite.y + RISE_SINK * (1 - up));
   }
 
   /**
@@ -1036,7 +1231,8 @@ export class MonsterRoster {
   private stand(view: MonsterView): void {
     const at = worldToScreen(view.pos.x, view.pos.y);
     view.sprite.setPosition(at.x, at.y);
-    view.sprite.setDepth(worldDepth(view.pos.x, view.pos.y, 1));
+    const behind = view.risenMs === undefined ? 0 : RISE_BEHIND;
+    view.sprite.setDepth(worldDepth(view.pos.x, view.pos.y - behind, 1));
   }
 
   /** Room for one more draining chip (§F.23): `view`'s own, or one under {@link CHIP_BUDGET}. */

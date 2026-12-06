@@ -8,6 +8,9 @@
 //                             and each baked spec look beside its class with its dark-room strip
 //                             (FS-1J1CB R12) and its outline strip (FS-1J1CB §Change: Looks v2 R70)
 //   npm run bake -- --check   bake, write nothing, exit 1 if the output would change
+//   BAKE_GROUPS=fen,hut npm run bake
+//                             bake those atlas groups alone, write their pages and merge them into
+//                             manifest.json; every other page and entry stays byte for byte (lib/groups.mjs)
 //
 // Characters and creatures (FS-2325V §E, ADR-0021) are authored in page/characters/: one
 // skinned rig, hand-keyed clips, baked in the 8 facings of page/facing.js, whose order the
@@ -32,7 +35,8 @@
 // first, in catalogue order as one page baked them before; each layered family whole on one), so
 // a --check bakes exactly what the bake did. A head layer's page is quantized to 256 colours
 // (lib/quantize.mjs) and written as an indexed PNG. Before anything is written, the size of
-// public/art is projected (du's 4 KiB blocks); past ART_CAP_MIB (Kranti's ~300 MiB, E5) the bake
+// public/art is projected (du's 4 KiB blocks); past ART_CAP_MIB (Kranti's E5 call, ~300 MiB, raised
+// to 400 MiB by the owner on 2026-12-06 for the zones' art) the bake
 // stops and writes nothing.
 //
 // Determinism. A re-bake with unchanged inputs must produce no git diff (FS-2325V §B.3):
@@ -70,14 +74,24 @@ import { layeredReviewTexts, writeLayeredReview } from "./lib/layeredReview.mjs"
 import { darkRoom, darkestGround, framesLuminance } from "./lib/darkRoom.mjs";
 import { composite, holdToWhole } from "./lib/layers.mjs";
 import { buildingReviewTexts, writeBuildingReview } from "./lib/building.mjs";
+import { groupRows, mergeManifest, parseGroups } from "./lib/groups.mjs";
 
 const OUT_DIR = join(CLIENT_ROOT, "public", "art");
 const MANIFEST = join(OUT_DIR, "manifest.json");
 /**
  * BAKE_ONLY=<regex>: a trial bake of the matching sheets alone (a new build's first look): writes
- * nothing, and judges no drift.
+ * nothing, and judges no drift and no dark-room floor.
  */
 const ONLY = process.env.BAKE_ONLY ? new RegExp(process.env.BAKE_ONLY) : null;
+/**
+ * BAKE_GROUPS=<group>,<group>: a group-scoped bake (lib/groups.mjs): the named atlas groups alone are
+ * baked, their pages written and their sheets and pages merged into the manifest.json on disk; every
+ * other page and manifest entry is left as it stands. With --check it writes nothing and exits 1 if
+ * those groups' output would change. It judges no dark-room floor (the class backs are not baked)
+ * and writes no layered review; a layered figure's group bakes with the whole catalogue only.
+ */
+const GROUPS = parseGroups(process.env.BAKE_GROUPS);
+if (GROUPS && ONLY) throw new Error("bake: BAKE_ONLY and BAKE_GROUPS are two different bakes: set one");
 const CHECK = process.argv.includes("--check") || Boolean(ONLY);
 /** Only the layered review, from the atlases on disk: no bake (a quick re-read after one). */
 const REVIEW_ONLY = process.argv.includes("--layered-review");
@@ -85,7 +99,7 @@ const GL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-s
 /** How many browsers bake at once. */
 const WORKERS = Math.max(1, Number(process.env.BAKE_WORKERS ?? 3));
 /** The most public/art may take, in MiB as du measures it (4 KiB blocks): Kranti's E5 call. */
-const ART_CAP_MIB = 300;
+const ART_CAP_MIB = 400;
 /** What one non-layered sheet weighs against a layered one when the families are dealt out. */
 const SOLO_LOAD = 0.22;
 
@@ -109,9 +123,10 @@ async function launch() {
 /**
  * What the review contact sheets show: the cast, then the tower interior (FS-8RBQY §D.7), then the
  * Spire's facade (FS-0XMCP §R15), then the Forlorn Forest's trees and dressing (FS-3QHQZ §C R30),
- * then the town buildings' furniture and fittings (FS-B0H2D §G R30), then the building exteriors
+ * then the Forlorn Fen's kit (FS-T1V3G §C R28), then the town buildings' furniture and fittings (FS-B0H2D §G R30), then the building exteriors
  * (FS-9PN7X §F.1), then the enlarged Inn's great hall and taproom, then the chapel and its graveyard
- * (FS-R4MYX §H R36), then the sealed floor's props (FS-5FZ4J §K R57), then the icons of the
+ * (FS-R4MYX §H R36), then the sealed floor's props (FS-5FZ4J §K R57), then the Greywold Barrens' props
+ * and Castle Varnhold's pieces (FS-94CK3 §J R52, R55–R57), then the icons of the
  * wandering merchant's wares (FS-9JV5K §G R26; he is in the cast, in eight facings).
  */
 const reviewSheets = (sheets) => [
@@ -120,11 +135,20 @@ const reviewSheets = (sheets) => [
   ...sheets.filter((x) => x.group === "tower"),
   ...sheets.filter((x) => x.group === "spire"),
   ...sheets.filter((x) => x.group === "forest"),
+  ...sheets.filter((x) => x.group === "fen"),
   ...sheets.filter((x) => x.group === "interior"),
+  // a field hut's kit (FS-6J5F3 §C R23)
+  ...sheets.filter((x) => x.group === "hut"),
   ...sheets.filter((x) => x.group === "building"),
   ...sheets.filter((x) => x.group === "hall"),
   ...sheets.filter((x) => x.group === "chapel"),
   ...sheets.filter((x) => x.group === "sealed"),
+  // the Ashmar Sands' desert kit and the tombs' kit (FS-RSRDG §F R39, R40)
+  ...sheets.filter((x) => x.group === "desert"),
+  ...sheets.filter((x) => x.group === "tomb_kit"),
+  // FS-94CK3: the Greywold Barrens' props and Castle Varnhold's exterior and dressing (the
+  // Gatewarden and the knights, in eight facings, are in the cast above)
+  ...sheets.filter((x) => ["barrens_kit", "castle_exterior", "castle"].includes(x.group) && x.directions !== 8),
   ...sheets.filter((x) => WARE_ICONS.includes(x.name)),
 ];
 
@@ -196,6 +220,7 @@ async function bakeAll(onSheet, finish, start) {
     workers.push(await openWorker(server));
     const { init } = workers[0];
     if (ONLY) init.sheets = init.sheets.filter((s) => ONLY.test(s.name));
+    if (GROUPS) init.sheets = groupRows(init.sheets, GROUPS);
     start(init);
     console.log(`bake: ${workers[0].browser.version()} · ${init.renderer} · ${WORKERS} browsers`);
     const lists = assign(init.sheets, WORKERS);
@@ -578,7 +603,8 @@ async function main() {
             ...labelTexts([...review, ...lineupSets(result.sheets).flatMap((l) => l.sheets)], init.facings),
             ...lookSets(result.sheets).flatMap((set) => outlineTexts(set, init.facings)),
             ...buildingReviewTexts(),
-            ...layeredReviewTexts(result.manifest, init.sheets, table, init.facings),
+            // a group bake writes no layered review (its figures are not baked)
+            ...(GROUPS ? [] : layeredReviewTexts(result.manifest, init.sheets, table, init.facings)),
           ],
         ))
           labels.set(l.text, { w: l.w, h: l.h, px: Buffer.from(l.rgba, "base64") });
@@ -587,7 +613,14 @@ async function main() {
     },
     (init) => (stream = createStream({ init, facings: init.facings, tile: init.tile, maskEncoding: MASK_ENCODING })),
   );
-  const { manifest } = result;
+  // a group bake's manifest holds its groups alone: merged into the one on disk, every other entry kept
+  let { manifest } = result;
+  let groupStale = [];
+  if (GROUPS) {
+    if (!existsSync(MANIFEST)) throw new Error("bake: BAKE_GROUPS merges into public/art/manifest.json, and there is none: bake the whole catalogue");
+    ({ manifest, stale: groupStale } = mergeManifest(JSON.parse(readFileSync(MANIFEST, "utf8")), result.manifest, GROUPS));
+    console.log(`bake: groups ${[...GROUPS].join(", ")}: ${Object.keys(result.manifest.sheets).length} sheets on ${Object.keys(result.manifest.atlases).length} pages, merged into manifest.json`);
+  }
 
   const validated = validateManifest(manifest);
   if (!validated.ok) throw new Error(`bake: the manifest fails the client's validator\n  ${validated.errors.join("\n  ")}`);
@@ -595,28 +628,40 @@ async function main() {
   // the dark-room floor (FS-1J1CB R10): each spec look's back against the darkest class back, as
   // the bake test (lib/darkRoom.test.mjs) holds it on the committed sheets; and each layered body's
   // composite with every race's default head (FS-4X983 R12)
-  const room = darkRoom(manifest, (k) => ({ width: manifest.atlases[k].width, height: manifest.atlases[k].height, rgba: result.darkImages[k] }));
-  console.log(`bake: dark-room floor ${room.floor.toFixed(4)} (${room.darkest})`);
-  for (const l of room.looks) console.log(`  ${l.sheet.padEnd(28)} back ${l.luminance.toFixed(4)}${l.luminance < room.floor ? "  DARKER THAN THE FLOOR" : ""}`);
-  const composites = compositeBacks(result.backs, manifest, table, MASK_ENCODING.values);
-  const under = composites.filter((c) => c.luminance < room.floor);
-  console.log(`bake: layered composites' backs: ${composites.length}, darkest ${composites[0]?.sheet} ${composites[0]?.luminance.toFixed(4)}${under.length ? `; DARKER THAN THE FLOOR: ${under.map((c) => c.sheet).join(", ")}` : "; none under the floor"}`);
+  // a trial bake (BAKE_ONLY) holds only its own sheets, rarely the four class backs the floor is
+  // taken from, so it judges no floor, as it judges no drift; nor does a group bake (BAKE_GROUPS)
+  let room = null;
+  if (!ONLY && !GROUPS) {
+    room = darkRoom(manifest, (k) => ({ width: manifest.atlases[k].width, height: manifest.atlases[k].height, rgba: result.darkImages[k] }));
+    console.log(`bake: dark-room floor ${room.floor.toFixed(4)} (${room.darkest})`);
+    for (const l of room.looks) console.log(`  ${l.sheet.padEnd(28)} back ${l.luminance.toFixed(4)}${l.luminance < room.floor ? "  DARKER THAN THE FLOOR" : ""}`);
+    const composites = compositeBacks(result.backs, manifest, table, MASK_ENCODING.values);
+    const under = composites.filter((c) => c.luminance < room.floor);
+    console.log(`bake: layered composites' backs: ${composites.length}, darkest ${composites[0]?.sheet} ${composites[0]?.luminance.toFixed(4)}${under.length ? `; DARKER THAN THE FLOOR: ${under.map((c) => c.sheet).join(", ")}` : "; none under the floor"}`);
+  }
   // each look's outline against its base and its sibling (FS-1J1CB §Change: Looks v2 R51): logged, not gated
   console.log("bake: outline figures (XOR over union of the n, e, s, w idles at 1x)");
   for (const set of lookSets(result.sheets)) for (const t of outlineTexts(set, manifest.facings)) console.log(`  ${t}`);
 
   const json = `${JSON.stringify(manifest, null, 2)}\n`;
   const keep = new Set(["manifest.json", ...Object.values(manifest.atlases).flatMap((a) => [a.image, ...(a.mask ? [a.mask.image] : [])])]);
-  const stale = existsSync(OUT_DIR) ? readdirSync(OUT_DIR).filter((f) => f.endsWith(".png") && !keep.has(f)) : [];
+  // a group bake deletes only its own groups' pages it no longer has, never another group's file
+  const stale = GROUPS
+    ? groupStale.filter((f) => existsSync(join(OUT_DIR, f)) && !keep.has(f))
+    : existsSync(OUT_DIR)
+      ? readdirSync(OUT_DIR).filter((f) => f.endsWith(".png") && !keep.has(f))
+      : [];
   const manifestChanged = !existsSync(MANIFEST) || readFileSync(MANIFEST, "utf8") !== json;
 
   // the size public/art will take, projected before anything is written (R45, E5: ~300 MiB)
+  // (a group bake's other pages at their size on disk)
+  const sizeOf = (f) => result.sizes.get(f) ?? (existsSync(join(OUT_DIR, f)) ? statSync(join(OUT_DIR, f)).size : 0);
   let projected = blocks(Buffer.byteLength(json));
-  for (const size of result.sizes.values()) projected += blocks(size);
+  for (const a of Object.values(manifest.atlases)) projected += blocks(sizeOf(a.image)) + (a.mask ? blocks(sizeOf(a.mask.image)) : 0);
   const heads = Object.values(manifest.sheets).filter((s) => s.layer === "head").length;
   const headKeys = new Set(Object.values(manifest.sheets).filter((s) => s.layer === "head").flatMap((s) => [s.atlas, ...Object.values(s.animations).flatMap((a) => (a.atlas ? [a.atlas] : []))]));
   const headPages = [...headKeys].map((k) => manifest.atlases[k]);
-  const headBytes = headPages.reduce((n, a) => n + blocks(result.sizes.get(a.image)) + (a.mask ? blocks(result.sizes.get(a.mask.image)) : 0), 0);
+  const headBytes = headPages.reduce((n, a) => n + blocks(sizeOf(a.image)) + (a.mask ? blocks(sizeOf(a.mask.image)) : 0), 0);
   const mib = (b) => (b / 2 ** 20).toFixed(1);
   console.log(`bake: public/art projected ${mib(projected)} MiB (du, 4 KiB blocks; cap ${ART_CAP_MIB} MiB) · ${heads} head layers on ${headPages.length} pages, ${mib(headBytes)} MiB with their masks`);
   if (projected > ART_CAP_MIB * 2 ** 20) {
@@ -652,15 +697,15 @@ async function main() {
       // each spec look beside its class, and the backs on the run's darkest floor under its ambient
       const looks = lookSets(result.sheets);
       const lit = looks.length ? (await loadLighting()).AMBIENT.run : 0;
-      const dark = looks.length
+      const dark = looks.length && room
         ? { sheet: result.sheets.find((x) => x.name === room.darkest), floor: darkestGround(manifest).rgb, ambient: [(lit >> 16) & 255, (lit >> 8) & 255, lit & 255] }
         : null;
       files.push(...writeReview({ sheets: review, facings: manifest.facings, labels, manifest, theme, lineups, looks, darkRoom: dark, layered: [], ambient: null }));
       // the building exteriors laid as a mock building beside today's pieces (FS-9PN7X §F.1)
       if (review.some((s) => s.group === "building")) files.push(...writeBuildingReview({ sheets: result.sheets, labels, theme }));
-      // the layered figures, from the atlases just written (FS-4X983 R13)
+      // the layered figures, from the atlases just written (FS-4X983 R13); a group bake bakes none
       const run = (await loadLighting()).AMBIENT.run;
-      files.push(...writeLayeredReview({ manifest, meta: result.meta, dir: OUT_DIR, table, facings: manifest.facings, labels, theme, ambient: [(run >> 16) & 255, (run >> 8) & 255, run & 255] }));
+      if (!GROUPS) files.push(...writeLayeredReview({ manifest, meta: result.meta, dir: OUT_DIR, table, facings: manifest.facings, labels, theme, ambient: [(run >> 16) & 255, (run >> 8) & 255, run & 255] }));
       console.log(`bake: ${files.length} review contact sheets (not committed) in tools/bake/review/`);
     }
   }

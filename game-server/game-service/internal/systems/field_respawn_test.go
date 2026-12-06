@@ -5,18 +5,26 @@ import (
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // FS-X2F2H §Requirements 22–23, D10, D11. I-X2F2H-4.
+// FS-JMQ16 §D R18, R19. I-JMQ16-3.
 
 var fieldArrival = struct{ X, Y float64 }{180, 500}
 
 const riseAfter = 3.0
 
+// everyoneCameInAtTheArrival is a field where every body's way in is the one
+// arrival point.
+func everyoneCameInAtTheArrival(uuid.UUID) (float64, float64, bool) {
+	return fieldArrival.X, fieldArrival.Y, true
+}
+
 func respawnSystem() *FieldRespawnSystem {
-	return NewFieldRespawnSystem(fieldArrival.X, fieldArrival.Y, riseAfter)
+	return NewFieldRespawnSystem(everyoneCameInAtTheArrival, riseAfter)
 }
 
 // fall kills the body and runs the tick it falls on: its wait starts there.
@@ -114,4 +122,40 @@ func TestFieldRespawnSystem_ParryChargesStayLost(t *testing.T) {
 	fallFor(sys, entities, riseAfter)
 	require.True(t, InPlay(body))
 	assert.Equal(t, 0, resourceOf(body).Current, "no parry charges for rising")
+}
+
+// Each fallen body rises at its own way in, and a body with none rises where it
+// fell rather than lying fallen for good. FS-JMQ16 §D R18, R19.
+func TestFieldRespawnSystem_EachRisesAtTheirOwnWayIn(t *testing.T) {
+	em := ecs.NewEntityManager()
+	fromTheHub := delver(em, 900, 420)
+	fromTheWoods := delver(em, 300, 80)
+	strayed := delver(em, 640, 200)
+	wayIns := map[uuid.UUID][2]float64{fromTheHub.ID: {180, 500}, fromTheWoods.ID: {820, 300}}
+	sys := NewFieldRespawnSystem(func(entityID uuid.UUID) (float64, float64, bool) {
+		at, ok := wayIns[entityID]
+		return at[0], at[1], ok
+	}, riseAfter)
+	entities := em.GetAllEntities()
+
+	for _, body := range entities {
+		killDelver(body)
+	}
+	sys.Update(tickSeconds, entities)
+	fallFor(sys, entities, riseAfter)
+
+	for _, tt := range []struct {
+		name string
+		body *ecs.Entity
+		x, y float64
+	}{
+		{"came in from the hub", fromTheHub, 180, 500},
+		{"came in from the woods", fromTheWoods, 820, 300},
+		{"no way in", strayed, 640, 200},
+	} {
+		require.True(t, InPlay(tt.body), "%s: in play again", tt.name)
+		x, y := positionOf(tt.body)
+		assert.Equal(t, tt.x, x, tt.name)
+		assert.Equal(t, tt.y, y, tt.name)
+	}
 }

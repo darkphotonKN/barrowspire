@@ -32,7 +32,7 @@ func TestFormatStateToClientState_CarriesGatesOnlyInTheHub(t *testing.T) {
 			var gateID uuid.UUID
 			if tt.wantKey {
 				gate := em.CreateEntity()
-				gate.AddComponent(components.NewGateComponent(components.GateDestinationForest, &components.GateArrival{X: 180, Y: 400}))
+				gate.AddComponent(components.NewGateComponent(components.GateDestinationFen, &components.GateArrival{X: 180, Y: 400}))
 				gate.AddComponent(components.NewTransformComponent(40, 400))
 				gate.AddComponent(components.NewInteractableComponent(80))
 				gateID = gate.ID
@@ -59,7 +59,7 @@ func TestFormatStateToClientState_CarriesGatesOnlyInTheHub(t *testing.T) {
 			require.Len(t, list, 1)
 			assert.Equal(t, map[string]any{
 				"entity_id":   gateID.String(),
-				"destination": "forest",
+				"destination": "fen",
 				"position":    map[string]any{"x": 40.0, "y": 400.0},
 				"range":       80.0,
 			}, list[0], "exactly the four fields; the arrival point never leaves the server")

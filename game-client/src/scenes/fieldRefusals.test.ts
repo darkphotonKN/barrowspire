@@ -24,7 +24,7 @@ describe("fieldRefusalCopy (FS-X2F2H §Requirements 10, 14, 60)", () => {
     "queued",
     "loadout_unavailable",
   ];
-  const leaveReasons = ["not_in_field", "not_at_gate", "fallen"];
+  const leaveReasons = ["not_in_field", "not_at_gate", "fallen", "unknown_gate"];
 
   it.each(enterReasons)("should give enter_field's %s its own words, never the code", (reason) => {
     const copy = fieldRefusalCopy(ActionType.EnterField, reason);
@@ -44,10 +44,17 @@ describe("fieldRefusalCopy (FS-X2F2H §Requirements 10, 14, 60)", () => {
     expect(new Set(copies).size).toBe(enterReasons.length);
   });
 
-  it("should send a player at the wrong spot to the gate going in, and to the road home coming out", () => {
-    expect(fieldRefusalCopy(ActionType.EnterField, "not_at_gate")).not.toBe(
-      fieldRefusalCopy(ActionType.LeaveField, "not_at_gate"),
+  // every gate out of a field is a way out, not only the road home (FS-JMQ16 §H R36)
+  it("should send a player at the wrong spot to the gate, going in and coming out alike", () => {
+    expect(fieldRefusalCopy(ActionType.LeaveField, "not_at_gate")).toBe(
+      fieldRefusalCopy(ActionType.EnterField, "not_at_gate"),
     );
+  });
+
+  it("should say every leave reason differently, the fallback too", () => {
+    const copies = [...leaveReasons, undefined].map((r) => fieldRefusalCopy(ActionType.LeaveField, r));
+    expect(new Set(copies).size).toBe(leaveReasons.length + 1);
+    for (const copy of copies) expect(copy).not.toMatch(/road home/);
   });
 
   it("should fall back to its own words for a reason it does not know, or none", () => {

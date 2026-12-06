@@ -14,6 +14,7 @@ import type { LoreLine } from "./loreLine";
 import { ENCOUNTER_REPLY_REASONS, encounterReplyLine } from "./encounterLines";
 import { SEAL_REPLY_REASONS, sealReplyLine, type SealReplies } from "./sealLines";
 import { WALL_CLUE_REPLY, clueLine } from "./clueLines";
+import { LORE_OBJECT, fieldLoreOf } from "./fieldLore";
 
 /** The reason the server gives when the stairs refuse a party that has not gathered (FS-F6F88 req 22). */
 export const PARTY_NOT_GATHERED = "party_not_gathered";
@@ -71,6 +72,8 @@ const REPLY_LINES: Record<string, ((reply: InteractReply, context: ReplyContext)
   // (charter default A5: the server's text never reaches the screen on these)
   door_locked: () => ({ text: "The door will not give. Its lock holds fast.", tone: "lore" }),
   too_far: () => ({ text: "Out of reach. Come closer.", tone: "lore" }),
+  // FS-6J5F3 §A R5: a field's lore object read, its key's line from the field's table (`fieldLore.ts`)
+  [LORE_OBJECT]: (reply) => fieldLoreOf(reply.key).line,
 };
 
 /**
@@ -93,8 +96,9 @@ export function loreForFall(message: string | undefined): LoreLine {
 /**
  * What happens in the world that a line is said for (R16): the switch thrown, the server's
  * `exit_door_unlocked` one-shot, the escape door opening, a player escaping (`self` when it is the
- * player themself), the altar's burn heard (FS-3103M R26), and the way out opening where the top
- * boss fell (FS-R82P4 §E R21).
+ * player themself), the altar's burn heard (FS-3103M R26), the way out opening where the top
+ * boss fell (FS-R82P4 §E R21), and a mummy-king calling its court, once per wind-up seen (FS-RSRDG
+ * §E R36).
  */
 export type LoreEvent =
   | { kind: "switch_thrown" }
@@ -102,7 +106,8 @@ export type LoreEvent =
   | { kind: "door_opened" }
   | { kind: "escaped"; name: string; self: boolean }
   | { kind: "burn_heard" }
-  | { kind: "way_out_opened" };
+  | { kind: "way_out_opened" }
+  | { kind: "court_called" };
 
 /** The lore line an event raises (R16). The switch and the one-shot name one event: one line. */
 export function loreForEvent(event: LoreEvent): LoreLine {
@@ -118,6 +123,8 @@ export function loreForEvent(event: LoreEvent): LoreLine {
       return { text: "You hear a sound from hell", tone: "dread" };
     case "way_out_opened":
       return { text: "It falls. A way out opens where it lay.", tone: "hope" };
+    case "court_called":
+      return { text: "The king cries out, and its court stirs.", tone: "dread" };
   }
 }
 

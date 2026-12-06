@@ -19,7 +19,7 @@ export const TOWN_LINES: Readonly<Record<string, TownLines>> = {
     passages: [
       "Come in off the road. The fire's the one thing\nin this town that keeps its word.",
       "Since the Spire rose I pour for two kinds:\nthose bound for its door, and the few who came back.",
-      "West, the Forest has turned. What lay buried there\nwalks the trail now, and some nights something paler.",
+      "West, the Fen took Hollowmere. Its dead walk\nthe planks at night, pale as the mist they come in.",
       "East, the Meadows are kinder. Rest here first.\nThe barrow is patient. It will keep.",
     ],
   },
@@ -28,13 +28,13 @@ export const TOWN_LINES: Readonly<Record<string, TownLines>> = {
     passages: [
       "Steel I can work. What comes down out of the Spire\nwon't take my hammer, so don't ask.",
       "The forge stays lit. Someone always comes back\nwith a notched blade and a story.",
-      "Mind the Forest damp. Iron rusts there overnight.",
+      "Mind the Fen damp. Iron rusts there overnight.",
     ],
   },
   Gravedigger: {
     passages: [
       "Forty years I dug on the barrow field.\nNot one of them stayed down once the tower came.",
-      "The dead in the Forest are mine.\nI buried them proper. Tell them that.",
+      "The dead in the Fen were mine.\nI buried them proper. The water dug them up.",
       "I drink here now. Nobody needs a grave dug twice.",
     ],
   },

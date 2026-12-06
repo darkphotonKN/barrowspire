@@ -90,7 +90,7 @@ describe("the UI scene's HUD slot (FS-TQZ5J § Change: Batch 5, R67–R69)", () 
   // and a field, placing itself, never in the hub; no card and no potion cell anywhere
   it("should stand each piece where its world stands it (R69; FS-77DVN; FS-Q18Q3 R29)", () => {
     expect(HUD_PLACES.hub).toEqual({ progress: true });
-    expect(HUD_PLACES.field).toEqual({ progress: true, bars: RESOURCE_HUD_AT.field, bar: true });
+    expect(HUD_PLACES.field).toEqual({ progress: true, bars: RESOURCE_HUD_AT.field, bar: true, roll: true });
     expect(RESOURCE_HUD_AT.run).toEqual(RESOURCE_HUD_AT.field);
     // FS-5FZ4J §J R53: a sealed floor's Braziers window counts down in a run alone
     // FS-5FZ4J §J R55: the status marks beside the run's own health bar, a run's alone
@@ -186,7 +186,7 @@ describe("the UI scene's HUD slot (FS-TQZ5J § Change: Batch 5, R67–R69)", () 
   });
 
   // FS-7P736 R16 (I-7P736-2): the roll pip beside the ability bar, a run's alone
-  it("should build the roll pip in a run on its first pip, hand it each one after, and never in a field or the hub", () => {
+  it("should build the roll pip in a run on its first pip, hand it each one after, in a field too, and never in the hub", () => {
     const { slot, built, report } = onHud();
     report("run");
     slot.hear({ world: "run", kind: "roll", roll: null });
@@ -197,12 +197,14 @@ describe("the UI scene's HUD slot (FS-TQZ5J § Change: Batch 5, R67–R69)", () 
     slot.hear({ world: "run", kind: "roll", roll: cooling });
     expect(built).toHaveLength(1);
     expect(built[0]).toMatchObject({ kind: "roll", shown: [ready, cooling] });
-    for (const world of ["field", "hub"] as const) {
-      const other = onHud();
-      other.report(world);
-      other.slot.hear({ world, kind: "roll", roll: ready });
-      expect(other.built).toEqual([]);
-    }
+    const field = onHud();
+    field.report("field");
+    field.slot.hear({ world: "field", kind: "roll", roll: ready });
+    expect(field.built).toHaveLength(1);
+    const hub = onHud();
+    hub.report("hub");
+    hub.slot.hear({ world: "hub", kind: "roll", roll: ready });
+    expect(hub.built).toEqual([]);
   });
 
   it("should draw nothing with no world reported", () => {

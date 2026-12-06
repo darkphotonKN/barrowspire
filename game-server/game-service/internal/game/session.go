@@ -62,6 +62,9 @@ type Session struct {
 	// and a run. The pointer is guarded by mu, its contents are the tick's alone.
 	// FS-X2F2H §Requirements 26–27.
 	fieldPopulation *fieldPopulation
+	// a field world's sleep while empty; nil for the hub and a run, which never
+	// sleep. The tick's alone. FS-JMQ16 §F R23–R26.
+	sleep *fieldSleep
 	// the dev test room's chests and enemies; nil in every other world (FS-BDRTJ)
 	devTestRoom *devTestRoomState
 	// the endgame test run's fixed plan; nil in every other world. Set at
@@ -74,9 +77,11 @@ type Session struct {
 	// so the tick reads one number rather than the place; 0 never restocks.
 	// Guarded by mu. FS-3QHQZ §Requirements 19.
 	chestRestockDelay float64
-	// a field's open visits, by member: minted on entry, ended exactly once by
-	// whichever way out removes the body first. Guarded by mu. FS-X2F2H R13, R49.
-	visits map[uuid.UUID]FieldVisit
+	// the journeys of the bodies in a field, by member: minted on entry from the
+	// hub, carried in and out with the body across gates, ended exactly once by
+	// whichever way out of the linked fields removes the body first. Guarded by
+	// mu. FS-X2F2H R13, R49; FS-JMQ16 §C R14, R15.
+	journeys map[uuid.UUID]FieldJourney
 
 	// caching
 
@@ -407,7 +412,7 @@ func newSession(sessionCloser SessionCloser, sender *messaging.MessageSender, se
 		playerEntityIDToPlayerID: make(map[uuid.UUID]uuid.UUID, constants.DefautMaxSessionPlayers),
 		departed:                 make(map[uuid.UUID]struct{}),
 		settled:                  make(map[uuid.UUID]struct{}),
-		visits:                   make(map[uuid.UUID]FieldVisit),
+		journeys:                 make(map[uuid.UUID]FieldJourney),
 		MessageCh:                make(chan types.ClientPackage, 100),
 
 		playerDamage:         playerDamage,
@@ -473,6 +478,8 @@ func newSession(sessionCloser SessionCloser, sender *messaging.MessageSender, se
 	if bounds.Type == types.WorldTypeField {
 		s.SubscribeKills(newFieldKillCredit(s))
 		s.SubscribeKills(newFieldDrops(s, sharedLootRand{}))
+		// and a field sleeps while empty (FS-JMQ16 §F R23)
+		s.sleep = newFieldSleep(time.Now)
 	} else {
 		s.SubscribeKills(NewKillExperience(em, runExperience))
 		s.SubscribeKills(newMonsterDrops(s, sharedLootRand{}))
@@ -939,8 +946,16 @@ func (s *Session) manageGameLoop() {
 * taken, a block's seal laid over) is not sent once more and what it created
 * (an ambush, a chained seal's pieces) is sent on its own tick. It returns
 * the entities it sent.
+*
+* An empty field sleeps through the tick, stepping and sending nothing; the
+* tick a body is back in it, it wakes with its timers caught up before the
+* step, so the first state sent is the caught-up world (FS-JMQ16 §F R23–R25).
 **/
 func (s *Session) advanceTick(deltaTime float64) ([]*ecs.Entity, error) {
+	if s.sleepsThisTick() {
+		return nil, nil
+	}
+
 	// between ticks: a floor change lands before the tick reads the world
 	s.applyRequestedFloorChange()
 
@@ -1040,6 +1055,12 @@ func (s *Session) step(deltaTime float64, entities []*ecs.Entity) {
 		// hound bays at a shut secret door or a waiting ambush (FS-X2CMM §J R49)
 		systems.NewBookRevealSystem(s.bookCellSize()).Update(deltaTime, entities)
 	}
+	// a field's book works too: a witchlight reveals what it reaches there and
+	// a hound's bay clock runs, measured in the dungeon's cell, a field having
+	// none of its own (ADR-0118)
+	if s.worldType == types.WorldTypeField {
+		systems.NewBookRevealSystem(s.bookCellSize()).Update(deltaTime, entities)
+	}
 
 	// projectile
 	projectileSys := systems.NewProjectileSystem(s.EntityManager, s.playerDamage)
@@ -1088,14 +1109,10 @@ func (s *Session) step(deltaTime float64, entities []*ecs.Entity) {
 	if s.hasMonsters() {
 		s.monsterDeathSystem.Update(deltaTime, entities)
 		s.publishKills(kills)
-		// a field's spawn points see their monsters fall and refill
-		s.refillSpawnPoints(deltaTime, entities)
-		// a field's piles open to anyone, then go (FS-X2F2H §Requirements 33–34)
-		s.ageFieldDropPiles(deltaTime, entities)
-		// a field's opened chests fill again (FS-3QHQZ §Requirements 19)
-		s.restockFieldChests(deltaTime, entities)
-		// the dev test room's chests and enemies come back (FS-BDRTJ R13, R16)
-		s.tickDevTestRoom(deltaTime)
+		// a field's spawn points, piles, chests and the dev test room's
+		// comebacks count the tick, as a waking field counts its sleep
+		// (FS-JMQ16 §F R24)
+		s.advanceFieldClocks(deltaTime, entities)
 	}
 
 	// interaction
@@ -1676,6 +1693,9 @@ func (s *Session) removePlayerLocked(playerID uuid.UUID) {
 		return
 	}
 	s.EntityManager.RemoveEntity(entityID)
+	// their hound goes with them: it never follows a body out of its world
+	// (FS-X2CMM §Change: Owner review 2026-12-06 OR4)
+	systems.SendAwayHoundOf(s.EntityManager, entityID)
 
 	delete(s.playerIDToEntitiesID, playerID)
 	delete(s.playerEntityIDToPlayerID, entityID)

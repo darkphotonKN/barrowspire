@@ -430,19 +430,47 @@ const NPCStallSeconds float64 = 1.2
 // How close a delver must stand to talk to an NPC.
 const NPCInteractRange float64 = 80
 
+// How far every monster spawn in a field keeps from its field resident, in
+// px: no less than the largest aggro radius among its creatures plus
+// NPCInteractRange (the bandit archer's 360 + 80 on the Road today), so
+// talking is safe; a layout test holds both. FS-6J5F3 §D R27, tuned by
+// FS-W7RM2 §D R19.
+const ResidentSpawnClearance float64 = 450
+
 // How close a player must stand to a hub gate to be at it: the distance the
 // Warden is spoken to from. FS-0XMCP §Requirements 4.
 const GateRange float64 = 80
 
-// Gentle Meadows is about the hub's size, larger than the viewport, so it
-// scrolls. FS-X2F2H §Requirements 51.
-const MeadowsMapWidth float64 = 2000
-const MeadowsMapHeight float64 = 1000
+// Gentle Meadows is a sprawling open meadow, about twice the old map per axis,
+// so it scrolls a good while before any edge. FS-X2F2H §Change: A sprawling
+// Meadows R63.
+const MeadowsMapWidth float64 = 4000
+const MeadowsMapHeight float64 = 2600
 
-// The Forlorn Forest is roomy enough that walking on reveals more of it: 39 x 25
-// cells of 80 px, the generator's Forest parameters. FS-KSD6K §Requirements 1.
-const ForestMapWidth float64 = 3120
-const ForestMapHeight float64 = 2000
+// The Forlorn Fen, the hand-laid swamp west of the hub, about twice the roomier
+// Forest's area. FS-T1V3G §A R3.
+const FenMapWidth float64 = 4000
+const FenMapHeight float64 = 3200
+
+// The Wayfarers' Road is a large open country east of the Meadows, its roads
+// forking north and south. FS-W7RM2 §A R2.
+const WayfarersRoadMapWidth float64 = 6400
+const WayfarersRoadMapHeight float64 = 4000
+
+// The Greywold Barrens, the bleak north round Castle Varnhold, reached from the
+// Wayfarers' Road. FS-94CK3 §C R15.
+const GreywoldBarrensMapWidth float64 = 5600
+const GreywoldBarrensMapHeight float64 = 4800
+
+// The Ashmar Sands is a wide, roadless desert south of the Wayfarers' Road.
+// FS-RSRDG §A R1.
+const AshmarSandsMapWidth float64 = 6000
+const AshmarSandsMapHeight float64 = 4800
+
+// Every level of the Ashmar Sands' three tombs is an interior world of one
+// size. FS-RSRDG §B R10.
+const TombMapWidth float64 = 1800
+const TombMapHeight float64 = 1400
 
 // How close a player must stand to a field's entrance gate to walk back to the
 // hub through it: the hub gates' own range. FS-X2F2H §Requirements 14.
@@ -454,6 +482,11 @@ const FieldEntranceRange float64 = GateRange
 const MonsterHomeRadius float64 = 150
 const MonsterPauseSeconds float64 = 1.6
 const MonsterStallSeconds float64 = 1.2
+
+// How long a tethered monster's walk home after a reset lasts at most, in
+// seconds, before it is an ordinary monster again wherever it stands.
+// Starting value. FS-THHST §C R14.
+const MonsterReturnSeconds float64 = 8
 
 const MapWidth float64 = 1440
 const MapHeight float64 = 960

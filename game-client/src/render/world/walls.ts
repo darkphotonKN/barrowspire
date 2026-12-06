@@ -236,6 +236,33 @@ export const CHAPEL_WALLS: WallSheets = {
   lit: [],
 };
 
+/**
+ * A tomb's walls (FS-RSRDG §E R33, §F R40): cut as the tower's masonry partitions are, as thick, but
+ * faced as the Sands' people built (§Change: Owner review 2026-12-06 OR10): a dressed limestone dado,
+ * lime plaster and painted bands; the full-height face plain or pillared with painted glyph panels
+ * among them, the low face plain or pillared. No kind carries a light (a tomb's light is its braziers, §E R34) and there is
+ * no stone cap: a tomb has no building in it. The wall-sheet option an interior look names
+ * (`FieldLook.walls`).
+ */
+export const TOMB_WALLS: WallSheets = {
+  prefix: "tomb_",
+  thickness: BAKE.WALL_FOOT.masonry,
+  back: [
+    [55, "plain"],
+    [80, "pillar"],
+    [100, "glyph"],
+  ],
+  front: [
+    [70, "plain"],
+    [100, "pillar"],
+  ],
+  outward: [
+    [70, "plain"],
+    [100, "pillar"],
+  ],
+  lit: [],
+};
+
 /** A material's wall thickness in world px: 9.6 for the tower's masonry, 7.2 for timber. */
 export const thicknessPx = (sheets: WallSheets): number => sheets.thickness * T;
 

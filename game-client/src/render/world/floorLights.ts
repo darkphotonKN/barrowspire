@@ -20,10 +20,12 @@ import { tileHash } from "./ground";
  * a chest or switch stands in under the tower's dark ambient (§B.7's readability floor);
  * `hallowed_altar` the hallowed altar's candles while it is dormant (FS-5FZ4J §J R51);
  * `merchant_lantern` the wandering merchant's lantern (FS-9JV5K §F R21); `way_out` the pool the way out
- * at the fallen top boss stands in (FS-R82P4 §E R18).
+ * at the fallen top boss stands in (FS-R82P4 §E R18); `gate` the pool a field interior's door or stairs
+ * stands in (FS-RSRDG §E R34).
  */
 export type FixedLightKind =
   | "stairs"
+  | "gate"
   | "interactable"
   | "sconce"
   | "brazier"
@@ -35,11 +37,14 @@ export type FixedLightKind =
 /** The most fixed lights one floor stamps. */
 export const FIXED_LIGHT_CAP = 24;
 
+/** The most fixed lights one tomb level stamps (FS-RSRDG §E R34): {@link FIXED_LIGHT_CAP}'s rule at a tomb value. */
+export const TOMB_FIXED_LIGHT_CAP = 12;
+
 /**
  * Past the cap, lights go in this order (§C.6), an interactable's pool last of all: it is what
  * keeps a chest reading as one. Just before it go the hallowed altar's candles, then the merchant's
  * lantern: they mark a Pray still to be had and a trader to reach, as the pool marks a chest. The
- * stairs pool and the way out's pool are not on it: they are never dropped.
+ * stairs pool, a gate's and the way out's pool are not on it: they are never dropped.
  */
 const DROP_ORDER: readonly FixedLightKind[] = [
   "slit",
@@ -211,5 +216,100 @@ export class FloorLights<S extends { readonly x: number; readonly y: number }> {
 
   private regionOf(screen: Point, at: Point | undefined): number {
     return this.regionAt(at ?? screenToWorld(screen.x, screen.y));
+  }
+}
+
+/**
+ * A field level's fixed lights, counted over the level as what casts them arrives (FS-RSRDG §E R34;
+ * FS-JMQ16 R35: a light is stamped with the thing that casts it): each held once under its key,
+ * and on every arrival the light-map made to match {@link budgetLights} at `cap`, so past it the
+ * braziers go first, then the interactable pools, and a gate's pool never. A light once stamped
+ * stays held; only the cap takes it off the light-map. Pure: the light-map is handed in.
+ */
+export class LevelLights<S extends { readonly x: number; readonly y: number }> {
+  private readonly held = new Map<string, FixedLight<S>>();
+  private readonly on = new Set<S>();
+
+  constructor(
+    private readonly map: LightMapPort<S>,
+    private readonly cap: number,
+  ) {}
+
+  /** The lights on the light-map now. */
+  get lit(): ReadonlySet<S> {
+    return this.on;
+  }
+
+  /** A light arrived with what casts it, held under `key`; a key already held is left as it is. */
+  add(key: string, kind: FixedLightKind, source: S): void {
+    if (this.held.has(key)) return;
+    this.held.set(key, { kind, at: { x: source.x, y: source.y }, light: source });
+    const kept = new Set(budgetLights([...this.held.values()], this.cap).map((l) => l.light));
+    for (const s of [...this.on])
+      if (!kept.has(s)) {
+        this.map.remove(s);
+        this.on.delete(s);
+      }
+    for (const s of kept)
+      if (!this.on.has(s)) {
+        this.map.add(s);
+        this.on.add(s);
+      }
+  }
+}
+
+/**
+ * A castle floor's fixed lights (FS-94CK3 §Change: Owner review 2026-12-06, OR7): its sconces, wall
+ * lanterns, candle stands and arrow slits within the interior look's fixed-light budget (FS-8RBQY
+ * §C.6), nearest the player first. A light stands while what holds it does (a sconce while its wall
+ * piece stands full height); {@link light} puts the `cap` standing nearest the player on the light-map
+ * and takes the rest off. Ties go by place, as {@link budgetLights} drops, so every client lights the
+ * same pools. Pure: the light-map is handed in.
+ */
+export class NearestLights<S> {
+  private readonly held = new Map<S, Point>();
+  private readonly on = new Set<S>();
+
+  constructor(
+    private readonly map: LightMapPort<S>,
+    private readonly cap: number = FIXED_LIGHT_CAP,
+  ) {}
+
+  /** The lights on the light-map now. */
+  get lit(): ReadonlySet<S> {
+    return this.on;
+  }
+
+  /** A light standing at world point `at`, off the light-map until the next {@link light}. */
+  add(source: S, at: Point): void {
+    this.held.set(source, at);
+  }
+
+  /** A light gone with what held it: off the light-map now, if it was on it. */
+  remove(source: S): void {
+    this.held.delete(source);
+    if (this.on.delete(source)) this.map.remove(source);
+  }
+
+  /** The light-map made to match: the `cap` standing lights nearest `near` on it, the rest off. */
+  light(near: Point): void {
+    const rank = (at: Point) => Math.hypot(at.x - near.x, at.y - near.y);
+    const kept = new Set(
+      [...this.held]
+        .map(([source, at]) => ({ source, d: rank(at), tie: dropRank({ kind: "sconce", at, light: source }) }))
+        .sort((a, b) => a.d - b.d || a.tie - b.tie)
+        .slice(0, Math.max(this.cap, 0))
+        .map((l) => l.source),
+    );
+    for (const source of [...this.on])
+      if (!kept.has(source)) {
+        this.map.remove(source);
+        this.on.delete(source);
+      }
+    for (const source of kept)
+      if (!this.on.has(source)) {
+        this.map.add(source);
+        this.on.add(source);
+      }
   }
 }

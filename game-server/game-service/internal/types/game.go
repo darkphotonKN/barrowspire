@@ -436,6 +436,10 @@ type WallState struct {
 	Position *Position `json:"position"`
 	Width    float64   `json:"width"`
 	Height   float64   `json:"height"`
+	// Dressing is a field keep-out's dressing kind (water, hedge, den), sent
+	// only when it names one: every other wall is sent as it always was.
+	// FS-X2F2H §Change: A sprawling Meadows R73.
+	Dressing string `json:"dressing,omitempty"`
 }
 
 type EscapeDoorState struct {
@@ -491,9 +495,11 @@ type MonsterState struct {
 // so the client draws its telegraph from the server's numbers. A shot ability
 // sets only Kind and Remaining. FS-C8VM7 §B R17.
 type MonsterAbilityState struct {
-	// pounce | ground_slam | burst | wail | cleave | volley | dagger | rock
+	// pounce | ground_slam | burst | wail | cleave | volley | dagger | rock |
+	// charge (FS-94CK3 §H R41)
 	Kind string `json:"kind"`
-	// the area's centre, or the cone's apex, in world px
+	// the area's centre, or the cone's apex (a charge's landing point), in
+	// world px
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
 	// the area's radius or the cone's reach, in px; 0 for a shot
@@ -647,6 +653,9 @@ type SealPieceState struct {
 	Cell     CellState `json:"cell"`
 	Glyph    string    `json:"glyph,omitempty"`
 	Active   bool      `json:"active"`
+	// Key is a field lore object's key (FS-6J5F3 §A R3), what the client draws
+	// and reads it by; absent on every other piece.
+	Key string `json:"key,omitempty"`
 }
 
 // BarrierState is one barrier, a gate, a secret door, a pit or a vault's
@@ -683,7 +692,7 @@ type TrapState struct {
 // §Requirements 6.
 type GateState struct {
 	EntityID uuid.UUID `json:"entity_id"`
-	// spire | forest | meadows
+	// spire | fen | meadows
 	Destination string    `json:"destination"`
 	Position    *Position `json:"position"`
 	Range       float64   `json:"range"`

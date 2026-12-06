@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { BARROW } from "../../../../src/utils/theme";
-import { FAMILY_BASE, VARIANT_TONES, toneOf, variantTones } from "./variantTones.js";
+import { FAMILY_BASE, RETONES, VARIANT_TONES, toneOf, variantTones } from "./variantTones.js";
 
 // palette.js's mix and shade, over BARROW, without the browser-only "/theme.js" import
 const rgb = (c) => {
@@ -42,6 +42,7 @@ const VARIANTS = Object.keys(VARIANT_TONES);
 const recipes = [
   ...Object.values(FAMILY_BASE).flatMap((f) => Object.values(f)),
   ...Object.values(VARIANT_TONES).flatMap((v) => Object.values(v.tones)),
+  ...Object.values(RETONES).flatMap((v) => Object.values(v.tones)),
 ];
 
 describe("the old families' recolours (FS-C8VM7 §H R45)", () => {
@@ -88,5 +89,51 @@ describe("the old families' recolours (FS-C8VM7 §H R45)", () => {
   it("resolves every variant's tones to colours, and refuses an unknown one", () => {
     for (const id of VARIANTS) for (const c of Object.values(variantTones(mix, shade, id))) expect(c).toHaveLength(3);
     expect(() => variantTones(mix, shade, "goblin_king")).toThrow(/no variant/);
+  });
+});
+
+/** A re-tone's body tone, or its source's: the family's first key. */
+const retoneBody = (id) => {
+  const family = RETONES[id]?.family ?? id;
+  const key = Object.keys(FAMILY_BASE[family])[0];
+  return toneOf(mix, shade, (RETONES[id]?.tones ?? FAMILY_BASE[id])[key]);
+};
+
+describe("the Ashmar Sands' and the tombs' re-tones (FS-RSRDG §F R41, R42; ADR-0117)", () => {
+  const RETONED = Object.keys(RETONES);
+
+  it("are the husk, the dust ghost and the gilded mummy, none of them a tier of the Spire's roster", () => {
+    expect(RETONED.sort()).toEqual(["dust_ghost", "mummy_elite", "sun_husk"]);
+    for (const id of RETONED) expect(VARIANT_TONES).not.toHaveProperty(id);
+  });
+
+  it.each([
+    ["sun_husk", "zombie"],
+    ["dust_ghost", "ghost"],
+    ["mummy_elite", "mummy"],
+  ])("%s re-tones %s and re-paints its body's own tone", (id, source) => {
+    expect(RETONES[id].family).toBe(source);
+    expect(RETONES[id].below).toBe(source);
+    expect(RETONES[id].tones).toHaveProperty(Object.keys(FAMILY_BASE[source])[0]);
+  });
+
+  // the variant rule, against its source (FS-RSRDG Acceptance Criteria (art))
+  it.each(RETONED)("%s passes the variant rule against its source: deeper, and set apart from it", (id) => {
+    const source = RETONES[id].below;
+    expect(luminance(retoneBody(id))).toBeLessThan(luminance(retoneBody(source)));
+    expect(distance(retoneBody(id), retoneBody(source))).toBeGreaterThan(25);
+  });
+
+  it("keeps the husk and the dust ghost in the desert's browns and sands, off the Fen's cold grey-green", () => {
+    // red over blue by more than a nudge: sand and leather, never the Fen's grey-green or teal
+    const warm = (c) => rgb(c)[0] - rgb(c)[2] > 25;
+    expect(warm(retoneBody("sun_husk"))).toBe(true);
+    expect(warm(retoneBody("dust_ghost"))).toBe(true);
+    expect(warm(retoneBody("zombie"))).toBe(false);
+    expect(warm(retoneBody("ghost"))).toBe(false);
+  });
+
+  it("resolves each re-tone's tones through variantTones, as a variant's", () => {
+    for (const id of RETONED) for (const c of Object.values(variantTones(mix, shade, id))) expect(c).toHaveLength(3);
   });
 });

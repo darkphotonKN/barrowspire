@@ -273,7 +273,7 @@ func TestComingHome_TheHubShowsTheNewLevel(t *testing.T) {
 	require.True(t, ended)
 	visit.Level, visit.Experience = 6, 2600
 
-	_, err := rig.server.comeHome(context.Background(), rig.meadows, visit)
+	_, err := rig.server.comeHome(context.Background(), rig.meadows.ID, rig.meadows, visit)
 	require.NoError(t, err)
 
 	body := bodyIn(rig.hub, wren.ID)
@@ -326,7 +326,7 @@ func TestComingHome_NoHomeToComeTo_RefusedNotInField(t *testing.T) {
 			require.True(t, ended)
 			tt.noHome(rig, wren)
 
-			_, err := rig.server.comeHome(context.Background(), rig.meadows, visit)
+			_, err := rig.server.comeHome(context.Background(), rig.meadows.ID, rig.meadows, visit)
 
 			require.Error(t, err)
 			reason, _ := fieldRefusal(err)
@@ -338,7 +338,7 @@ func TestComingHome_NoHomeToComeTo_RefusedNotInField(t *testing.T) {
 // failingSettler is a settlement whose outbox write always fails.
 type failingSettler struct{}
 
-func (failingSettler) PublishFieldVisit(context.Context, game.FieldVisit) error {
+func (failingSettler) PublishFieldVisit(context.Context, game.FieldJourney) error {
 	return errors.New("outbox unreachable")
 }
 
@@ -354,7 +354,7 @@ func TestComingHome_ASettlementThatFailed_KeepsThePreVisitLevel(t *testing.T) {
 	require.True(t, ended)
 	visit.Level, visit.Experience = 6, 2600
 
-	_, err := rig.server.comeHome(context.Background(), rig.meadows, visit)
+	_, err := rig.server.comeHome(context.Background(), rig.meadows.ID, rig.meadows, visit)
 	require.NoError(t, err, "a failed write still brings them home")
 
 	record := recordOf(t, rig.server, wren.ID)
@@ -370,3 +370,259 @@ func TestComingHome_ASettlementThatFailed_KeepsThePreVisitLevel(t *testing.T) {
 type noWake struct{}
 
 func (noWake) Wake() {}
+
+// FS-JMQ16 §B R10; §C R14–R17; D9, D10, D20, D21; Acceptance Criteria
+// "Journey", "Crossing" (races); Edge States "Disconnect mid-crossing",
+// "`leave_hub` mid-crossing". I-JMQ16-2.
+
+// A journey hub → A → B → A → hub settles once, on the road home, under the id
+// the gear was checked out under at enter_field, naming the field it ended in;
+// no crossing reads items-service or settles. R15; D10.
+func TestJourney_ThroughTwoFieldsAndHome_SettlesOnce(t *testing.T) {
+	rig := newLinkedRig(t)
+	wren, conn, inbox := rig.atMeadowsGate(t, "Wren")
+	rig.enterA(t, wren, conn, inbox)
+	callsAtEntry := rig.items.count()
+
+	crossTo(t, rig.server, conn, inbox, testFieldB)
+	rig.stepUpToGateBack(t, wren, conn)
+	crossTo(t, rig.server, conn, inbox, testFieldA)
+	require.Empty(t, rig.settle.settled(), "no crossing settles")
+	assert.Equal(t, callsAtEntry, rig.items.count(), "no crossing reads items-service")
+
+	awaitAtGate(t, rig.a, wren.ID, components.GateDestinationHub)
+	sendAction(rig.server, conn, constants.ActionLeaveField)
+	reply, answered := inbox.await(string(constants.ActionWorldEntered), string(constants.ActionLeaveField))
+	require.True(t, answered)
+	require.Equal(t, string(types.WorldTypeHub), reply.Payload["world_type"], "got error %q", startSoloErrorOf(reply))
+
+	settled := rig.settle.settled()
+	require.Len(t, settled, 1, "the journey settles once")
+	assert.Equal(t, rig.items.lastCheckout(t), settled[0].ID.String(), "under the id minted at enter_field")
+	assert.Equal(t, game.FieldID(testFieldA), settled[0].Field, "naming the field it ended in")
+	x, y := positionOf(t, rig.hub.EntityManager.GetAllEntities(), wren.ID)
+	assert.Equal(t, 1820.0, x, "home at the Meadows gate A hangs off")
+	assert.Equal(t, 360.0, y)
+}
+
+// A disconnect in a field with no road home settles once and seats the player
+// at the arrival point of the hub gate the journey left the hub by. R17; D20.
+func TestJourney_DisconnectWhereThereIsNoRoadHome_ComesHomeByTheGateItLeftBy(t *testing.T) {
+	rig := newLinkedRig(t)
+	serverSide, _ := wsPair(t)
+	wren, _, inbox := rig.inHubAt(t, "Wren", serverSide, 1960, 360)
+	rig.enterA(t, wren, serverSide, inbox)
+	crossTo(t, rig.server, serverSide, inbox, testFieldB)
+
+	rig.server.handleReadError(serverSide, &websocket.CloseError{Code: websocket.CloseAbnormalClosure})
+
+	settled := rig.settle.settled()
+	require.Len(t, settled, 1, "settled once")
+	assert.Equal(t, game.FieldID(testFieldB), settled[0].Field)
+	assert.Nil(t, bodyIn(rig.b, wren.ID))
+	require.True(t, rig.hub.HasPlayer(wren.ID))
+	x, y := positionOf(t, rig.hub.EntityManager.GetAllEntities(), wren.ID)
+	assert.Equal(t, 1820.0, x, "at the Meadows gate's arrival point")
+	assert.Equal(t, 360.0, y)
+	assert.Equal(t, rig.hub.ID, recordOf(t, rig.server, wren.ID).CurrentGameSessionId)
+}
+
+/**
+* Every way out of the linked fields racing a crossing, while the body is
+* between worlds (taken from A, not yet set down in B, the record still naming
+* A), settles the journey exactly once and leaves no body seated for nobody:
+* the way out finds no body in A and does nothing, and the crossing, finding
+* the record cannot move, ends the journey in B and settles it. R10.
+**/
+func TestCrossing_AWayOutMidCrossing_SettlesOnce(t *testing.T) {
+	tests := []struct {
+		name string
+		// the way out, taken while the body is between worlds
+		wayOut func(t *testing.T, rig *linkedRig, wren *types.Player, conn *websocket.Conn, inbox *startSoloInbox)
+		// where the record ends, and whether the member has a hub body
+		home bool
+		gone bool
+	}{
+		{
+			name: "a disconnect",
+			wayOut: func(t *testing.T, rig *linkedRig, _ *types.Player, conn *websocket.Conn, _ *startSoloInbox) {
+				rig.server.handleReadError(conn, &websocket.CloseError{Code: websocket.CloseAbnormalClosure})
+			},
+			home: true,
+		},
+		{
+			name: "leave_hub",
+			wayOut: func(t *testing.T, rig *linkedRig, wren *types.Player, _ *websocket.Conn, _ *startSoloInbox) {
+				require.NoError(t, rig.server.LeaveHub(context.Background(), wren))
+			},
+			gone: true,
+		},
+		{
+			name: "enter_hub",
+			wayOut: func(t *testing.T, rig *linkedRig, wren *types.Player, conn *websocket.Conn, inbox *startSoloInbox) {
+				sendEnterHub(rig.server, conn, map[string]interface{}{"characterId": wren.Character.ID.String()})
+				reply, answered := inbox.await(string(constants.ActionWorldEntered), string(constants.ActionEnterHub))
+				require.True(t, answered)
+				require.Equal(t, string(constants.ActionWorldEntered), reply.Action, "got error %q", startSoloErrorOf(reply))
+			},
+			home: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rig := newLinkedRig(t)
+			serverSide, _ := wsPair(t)
+			wren, _, inbox := rig.inHubAt(t, "Wren", serverSide, 1960, 360)
+			rig.enterA(t, wren, serverSide, inbox)
+
+			c, err := rig.server.takeAcross(wren, testFieldB)
+			require.NoError(t, err)
+			tt.wayOut(t, rig, wren, serverSide, inbox)
+			_, err = rig.server.setDownAcross(context.Background(), serverSide, c)
+
+			require.ErrorIs(t, err, errLeaveFieldNotInField, "the crossing did not land")
+			settled := rig.settle.settled()
+			require.Len(t, settled, 1, "settled exactly once")
+			assert.Equal(t, game.FieldID(testFieldB), settled[0].Field, "ended in B, where the body was")
+			assert.Nil(t, bodyIn(rig.a, wren.ID), "no body left in A")
+			assert.Nil(t, bodyIn(rig.b, wren.ID), "no body left in B")
+
+			record := recordOf(t, rig.server, wren.ID)
+			if tt.home {
+				assert.Equal(t, rig.hub.ID, record.CurrentGameSessionId)
+				assert.Equal(t, 1, entityCountFor(rig.hub.EntityManager.GetAllEntities(), wren.ID), "one hub body")
+			}
+			if tt.gone {
+				assert.Equal(t, uuid.Nil, record.CurrentGameSessionId)
+				assert.Zero(t, entityCountFor(rig.hub.EntityManager.GetAllEntities(), wren.ID), "nobody seated in the hub")
+			}
+		})
+	}
+}
+
+/**
+* enter_hub whose record write lands after a crossing's record move: it read the
+* record as A and found no body there (the crossing had taken it), and while it
+* seated the hub body the crossing set the body down in B and moved the record
+* to B. enter_hub then ends the journey in B, where the record names, and
+* settles it once: no body or open journey is left in B for nobody. R10, R15.
+**/
+func TestCrossing_EnterHubWritingAfterTheCrossingMoved_SettlesOnceInB(t *testing.T) {
+	rig := newLinkedRig(t)
+	serverSide, _ := wsPair(t)
+	wren, _, inbox := rig.inHubAt(t, "Wren", serverSide, 1960, 360)
+	rig.enterA(t, wren, serverSide, inbox)
+	character := recordOf(t, rig.server, wren.ID).Character
+
+	c, err := rig.server.takeAcross(wren, testFieldB)
+	require.NoError(t, err)
+	var crossed *game.Session
+	var crossErr error
+	rig.items.duringLoadout(func() {
+		crossed, crossErr = rig.server.setDownAcross(context.Background(), serverSide, c)
+	})
+	_, err = rig.server.JoinHub(serverSide, character)
+	require.NoError(t, err)
+	require.NoError(t, crossErr, "the crossing landed while enter_hub seated the hub body")
+	require.Same(t, rig.b, crossed)
+
+	settled := rig.settle.settled()
+	require.Len(t, settled, 1, "settled exactly once")
+	assert.Equal(t, game.FieldID(testFieldB), settled[0].Field, "ended in B, where the record named")
+	assert.Nil(t, bodyIn(rig.a, wren.ID), "no body left in A")
+	assert.Nil(t, bodyIn(rig.b, wren.ID), "no body left in B")
+	assert.Equal(t, rig.hub.ID, recordOf(t, rig.server, wren.ID).CurrentGameSessionId)
+	assert.Equal(t, 1, entityCountFor(rig.hub.EntityManager.GetAllEntities(), wren.ID), "one hub body")
+}
+
+/**
+* enter_hub from the hub whose record write lands after an enter_field moved the
+* record into a field: it read the record as the hub, and while it re-seated
+* the hub body as another character, the entry seated a body and opened a
+* journey in A and moved the record from the hub to A (the entry's own steps,
+* through the seams it takes them by; its removal of the hub body cannot run
+* while the hub seats one). enter_hub then ends that journey and settles it
+* once: no body or open journey is left in A for nobody. R15.
+**/
+func TestEnterHub_WritingAfterAnEntryMovedTheRecord_SettlesTheEntryOnce(t *testing.T) {
+	rig := newLinkedRig(t)
+	wren, conn, _ := rig.atMeadowsGate(t, "Wren")
+	other := recordOf(t, rig.server, wren.ID).Character
+	other.ID, other.Name = uuid.New(), "Other"
+
+	var seatErr error
+	var moved bool
+	rig.items.duringLoadout(func() {
+		gear, err := rig.items.CheckOutRunGear(context.Background(), &itemspb.CheckOutRunGearRequest{MemberId: wren.ID.String()})
+		if err != nil {
+			seatErr = err
+			return
+		}
+		_, seatErr = rig.a.SeatVisitor(wren.ID, wren.Character, uuid.New(), gear)
+		moved, _ = rig.server.moveRecord(wren.ID, rig.hub.ID, rig.a.ID)
+	})
+	_, err := rig.server.JoinHub(conn, other)
+	require.NoError(t, err)
+	require.NoError(t, seatErr)
+	require.True(t, moved, "the entry moved the record while enter_hub seated the hub body")
+
+	settled := rig.settle.settled()
+	require.Len(t, settled, 1, "settled exactly once")
+	assert.Equal(t, game.FieldID(testFieldA), settled[0].Field)
+	assert.Nil(t, bodyIn(rig.a, wren.ID), "no body left in A")
+	record := recordOf(t, rig.server, wren.ID)
+	assert.Equal(t, rig.hub.ID, record.CurrentGameSessionId)
+	assert.Equal(t, other.ID, record.Character.ID, "as the character asked for")
+	assert.Equal(t, 1, entityCountFor(rig.hub.EntityManager.GetAllEntities(), wren.ID), "one hub body")
+}
+
+// A crossing racing a disconnect, either way round, settles exactly once and
+// leaves one hub body (run under -race). R10.
+func TestCrossing_RacingADisconnect_SettlesOnce(t *testing.T) {
+	for range 5 {
+		rig := newLinkedRig(t)
+		serverSide, _ := wsPair(t)
+		wren, _, inbox := rig.inHubAt(t, "Wren", serverSide, 1960, 360)
+		rig.enterA(t, wren, serverSide, inbox)
+
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			sendLeaveFieldTo(rig.server, serverSide, testFieldB)
+		}()
+		go func() {
+			defer wg.Done()
+			rig.server.handleReadError(serverSide, &websocket.CloseError{Code: websocket.CloseAbnormalClosure})
+		}()
+		wg.Wait()
+
+		require.Eventually(t, func() bool {
+			return len(rig.settle.settled()) == 1 && rig.hub.HasPlayer(wren.ID)
+		}, startSoloSettle, 10*time.Millisecond, "the journey never settled home")
+		// the message hub may still be finishing the crossing
+		time.Sleep(50 * time.Millisecond)
+
+		assert.Len(t, rig.settle.settled(), 1, "settled exactly once")
+		assert.Nil(t, bodyIn(rig.a, wren.ID))
+		assert.Nil(t, bodyIn(rig.b, wren.ID))
+		assert.Equal(t, 1, entityCountFor(rig.hub.EntityManager.GetAllEntities(), wren.ID), "one hub body")
+		assert.Equal(t, rig.hub.ID, recordOf(t, rig.server, wren.ID).CurrentGameSessionId)
+	}
+}
+
+// A journey begun in the dev test room settles nothing wherever it ends: no
+// outbox write, and the record keeps its level. R16; D21.
+func TestSettleVisit_AJourneyBegunInTheDevRoom_SettlesNothingWhereverItEnds(t *testing.T) {
+	rig := newLinkedRig(t)
+	wren, _, _ := rig.atMeadowsGate(t, "Wren")
+
+	rig.server.settleVisit(context.Background(), game.FieldJourney{
+		FieldVisit:     game.FieldVisit{ID: uuid.New(), Field: testFieldB, MemberID: wren.ID, CharacterID: wren.Character.ID, Level: 20},
+		BeganInDevRoom: true,
+	})
+
+	assert.Empty(t, rig.settle.settled())
+	assert.Equal(t, 3, recordOf(t, rig.server, wren.ID).Character.Level, "the record keeps its level")
+}
