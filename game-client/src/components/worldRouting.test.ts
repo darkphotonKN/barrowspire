@@ -107,13 +107,28 @@ describe("switchWorld hands the scene its arrival (FS-PQ2TW R5–R8)", () => {
 
   it.each([true, false])("should start the world with arrival %s, beside its session and field, asking once", (verdict) => {
     const scenes = stopped();
-    const payload: WorldEnteredPayload = { world_type: "field", session_id: "field-a", field: "forlorn_forest" };
+    const payload: WorldEnteredPayload = { world_type: "field", session_id: "field-a", field: "forlorn_fen" };
     const asked: WorldEnteredPayload[] = [];
 
     switchWorld(scenes, payload, { isArrival: (p) => (asked.push(p), verdict) });
 
     expect(asked).toEqual([payload]);
-    expect(scenes.data.FieldScene).toEqual({ sessionID: "field-a", field: "forlorn_forest", arrival: verdict });
+    expect(scenes.data.FieldScene).toEqual({ sessionID: "field-a", field: "forlorn_fen", arrival: verdict });
+  });
+
+  // a crossing between linked fields (FS-JMQ16 §H R32, D25): the running field scene starts again
+  // for the next field, and its card plays
+  it("should restart the running field for the next field, as an arrival", () => {
+    const scenes = sceneManager({ MainMenuScene: SHUTDOWN, HubScene: SHUTDOWN, BarrowspireScene: SHUTDOWN, FieldScene: SHUTDOWN });
+    const places = keptPlaces(() => undefined);
+    switchWorld(scenes, { world_type: "field", session_id: "room-1", field: "dev_test_room" }, places);
+    scenes.statuses.FieldScene = RUNNING;
+    scenes.log.length = 0;
+
+    switchWorld(scenes, { world_type: "field", session_id: "cellar-1", field: "dev_cellar_1" }, places);
+
+    expect(scenes.log).toEqual(["restart FieldScene"]);
+    expect(scenes.data.FieldScene).toEqual({ sessionID: "cellar-1", field: "dev_cellar_1", arrival: true });
   });
 
   it("should start the same town again as a return, and the town after a run as an arrival", () => {

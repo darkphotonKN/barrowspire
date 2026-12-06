@@ -33,7 +33,8 @@ vi.mock("./fabrics.js", async () => {
 });
 
 const THREE = await import("three");
-const { HOUND_ANIMATIONS, hound } = await import("./hound.js");
+const { HOUND_ANIMATIONS, WOLF_ANIMATIONS, hound, wolf, eliteWolf, jackal } = await import("./hound.js");
+const { materials } = await import("../materials.js");
 
 /** Every skinned part of the built wolf, its vertices in world space in the bind pose, in H. */
 function skinnedParts(rig) {
@@ -133,5 +134,131 @@ describe("the archer's wolf (FS-X2CMM §Change: The archer's wolf W1)", () => {
     expect(warmth(leg)).toBeLessThan(warmth(rgb("barrowBrown")));
     const ember = rgb("ember");
     for (const t of [coat, leg]) expect(Math.hypot(...t.map((v, i) => v - ember[i]))).toBeGreaterThan(80);
+  });
+});
+
+// FS-X2F2H §Change: A sprawling Meadows R90 (W8): the field's hostile wolf and its elite are options
+// on the archer's wolf's build, never a copy; the hound above stays exactly as it was
+describe("the field's hostile wolf and its elite (FS-X2F2H §Change: A sprawling Meadows R90)", () => {
+  const field = wolf();
+  const elite = eliteWolf();
+  const barrelOf = (b) => skinnedParts(b.rig)[0];
+  const tone = (part) => part.mesh.material.userData.tone;
+  const warmth = ([r, , b]) => r - b;
+  const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const eyes = (b) => {
+    const out = [];
+    b.rig.root.traverse((o) => o.isMesh && o.geometry.type === "SphereGeometry" && o.userData.noShadow && out.push(o));
+    return out;
+  };
+
+  it("builds on the ally's rig and clips, the bite's crouch held a key longer so the lunge comes after the 0.35 s wind-up", () => {
+    expect(Object.keys(field.style.clips)).toEqual(Object.keys(built.style.clips));
+    expect(Object.keys(field.rig.bones)).toEqual(Object.keys(rig.bones));
+    const keys = field.style.clips.attack();
+    expect(keys).toHaveLength(WOLF_ANIMATIONS.attack.frames);
+    const lunge = keys.findIndex((k) => k.fx.jaw > 1);
+    expect(lunge / WOLF_ANIMATIONS.attack.fps).toBeGreaterThanOrEqual(0.35);
+    expect(Object.keys(WOLF_ANIMATIONS)).toEqual(Object.keys(HOUND_ANIMATIONS));
+  });
+
+  // reads apart from the ally at game scale: warm brown against grey-brown, ember eyes against dark
+  it("wears the field-wildlife clause's warm brown, warmer than the ally's grey-brown, and the ember eyes", () => {
+    expect(warmth(tone(barrelOf(field)))).toBeGreaterThan(warmth(tone(barrelOf(built))) + 8);
+    const black = materials().black;
+    expect(eyes(built).every((m) => m.material === black)).toBe(true);
+    for (const b of [field, elite]) expect(eyes(b).every((m) => m.material !== black && m.material.isMaterial)).toBe(true);
+  });
+
+  it("is leaner than the ally: a slighter barrel for its length", () => {
+    const slight = (b) => Math.max(...barrelOf(b).at.map((p) => Math.abs(p.x)));
+    expect(slight(field)).toBeLessThan(0.9 * slight(built));
+  });
+
+  it("goes dark-eyed as it dies, the ally keeping no eye fade", () => {
+    const fall = field.style.clips.death();
+    expect(fall[0].fx.eyes).toBe(1);
+    expect(fall.at(-1).fx.eyes).toBe(0);
+    expect(built.style.clips.death().every((k) => k.fx.eyes === undefined)).toBe(true);
+  });
+
+  it("makes the elite bigger, its cape darker, its muzzle scarred and an ear torn", () => {
+    expect(elite.rig.H).toBeGreaterThan(field.rig.H);
+    const ear = (b) => {
+      const out = [];
+      b.rig.root.traverse((o) => o.isMesh && o.geometry.type === "ConeGeometry" && o.geometry.parameters.radialSegments === 4 && out.push(o.geometry.parameters.height / b.rig.H));
+      return out.sort();
+    };
+    expect(ear(field)[0]).toBeCloseTo(ear(field)[1], 6);
+    expect(ear(elite)[0]).toBeLessThan(0.7 * ear(elite)[1]);
+    const capeOf = (b) => {
+      let t;
+      b.rig.root.traverse((o) => o.isMesh && o.geometry.type === "ConeGeometry" && o.geometry.parameters.radialSegments === 4 && (t = o.material.userData.tone));
+      return t;
+    };
+    expect(lum(capeOf(elite))).toBeLessThan(lum(capeOf(field)));
+    // the scars: three weals the field wolf lacks
+    const meshes = (b) => {
+      let n = 0;
+      b.rig.root.traverse((o) => o.isMesh && n++);
+      return n;
+    };
+    expect(meshes(elite) - meshes(field)).toBe(3);
+  });
+});
+
+// FS-RSRDG §F R41: the Ashmar Sands' jackal is the archer's wolf re-proportioned (hound.js `jackal`),
+// measured here against the wolf in the same bind pose
+describe("the jackal (FS-RSRDG §F R41)", () => {
+  const wolf = rig;
+  const jk = jackal().rig;
+  const jointOf = (r, name) => new THREE.Vector3().setFromMatrixPosition(r.bones[name].matrixWorld).divideScalar(r.H);
+  const barrelOf = (r) => skinnedParts(r).reduce((a, b) => (span(b) > span(a) ? b : a));
+  const at = (r, z) => barrelOf(r).at.filter((p) => Math.abs(p.z - z) <= 0.05);
+  const earTip = (r) => allVertices(r).reduce((t, v) => (v.p.y > t.p.y ? v : t));
+  const weighted = (r, name) =>
+    skinnedParts(r).find(({ mesh }) => {
+      const k = mesh.skeleton.bones.indexOf(r.bones[name]);
+      const idx = mesh.geometry.attributes.skinIndex;
+      const w = mesh.geometry.attributes.skinWeight;
+      for (let i = 0; i < idx.count; i++) for (let c = 0; c < 4; c++) if (idx.getComponent(i, c) === k && w.getComponent(i, c) > 0.5) return true;
+      return false;
+    });
+
+  it("is the wolf's rig, clips and timing, on a body shorter than a player is tall (quadruped fodder)", () => {
+    expect(Object.keys(jackal().style.clips)).toEqual(Object.keys(built.style.clips));
+    expect(jk.p.quadruped).toBeTruthy();
+    expect(jk.H).toBeLessThan(wolf.H);
+    expect(jk.H).toBeLessThan(2);
+  });
+
+  it("is leaner: narrower across the brisket and the loin than the wolf, for its length", () => {
+    for (const bone of ["chest", "hips"]) expect(breadth(at(jk, jointOf(jk, bone).z))).toBeLessThan(0.85 * breadth(at(wolf, jointOf(wolf, bone).z)));
+  });
+
+  it("stands longer ears over its crown than the wolf's", () => {
+    const tip = earTip(jk);
+    expect(tip.mesh.geometry.type).toBe("ConeGeometry");
+    expect(tip.p.y - jointOf(jk, "head").y).toBeGreaterThan(earTip(wolf).p.y - jointOf(wolf, "head").y + 0.02);
+  });
+
+  it("carries a thin tail, never the wolf's full brush", () => {
+    expect(breadth(weighted(jk, "tail2").at)).toBeLessThan(0.6 * breadth(weighted(wolf, "tail2").at));
+  });
+
+  it("is toned sand and tawny: warmer and paler than the wolf's grey-brown coat, never the hostile ember", () => {
+    const tone = (r) => barrelOf(r).mesh.material.userData.tone;
+    const warmth = ([r, , b]) => r - b;
+    const coat = tone(jk);
+    expect(warmth(coat)).toBeGreaterThan(warmth(tone(wolf)) + 15);
+    expect(coat.reduce((a, b) => a + b)).toBeGreaterThan(tone(wolf).reduce((a, b) => a + b));
+    const ember = rgb("ember");
+    expect(Math.hypot(...coat.map((v, i) => v - ember[i]))).toBeGreaterThan(60);
+  });
+
+  it("has the hostile ember eyes, which go dark as it falls, where the archer's wolf has dark ones", () => {
+    // the eyes are the one part with a hook-driven glow (forlorn.js fadingEyes); the wolf has none
+    expect(jk.hooks.length).toBe(1);
+    expect(wolf.hooks.length).toBe(0);
   });
 });

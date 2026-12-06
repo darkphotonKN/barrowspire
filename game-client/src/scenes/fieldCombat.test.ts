@@ -66,7 +66,9 @@ function fieldOnStage() {
   const sendMessage = vi.fn();
   const cursor = vi.fn();
   const hits = { play: vi.fn(), clearAll: vi.fn() };
-  const projectiles = { sync: vi.fn(), clear: vi.fn() };
+  const projectiles = { sync: vi.fn(), clear: vi.fn(), hideWhere: vi.fn() };
+  /** The effects runtime the fight plays on, as far as the hide rule reaches it. */
+  const effects = { hideWhere: vi.fn() };
   const body = drawn();
   const art = ArtLibrary.empty({ warn: () => {} });
   const clock = { now: 0 };
@@ -112,6 +114,7 @@ function fieldOnStage() {
     button: () => button.pressed,
     claimed: () => claim.now,
     projectiles,
+    effects,
     hits,
     cursor,
     bodyOf: (id) => (id === "e_me" ? (body as never) : undefined),
@@ -123,7 +126,7 @@ function fieldOnStage() {
     monsters = [boar("b1", 1000), boar("b2", 1100, "dead")],
     others: ReturnType<typeof me>[] = [],
   ) => combat.sync({ current_player: player as never, other_players: others as never, monsters: monsters as never, projectiles: [] });
-  return { combat, sprites, sendMessage, cursor, hits, projectiles, body, state, clock, button, claim, kit, look, sounds, stuns };
+  return { combat, sprites, sendMessage, cursor, hits, projectiles, effects, body, state, clock, button, claim, kit, look, sounds, stuns };
 }
 
 describe("FieldCombat (FS-X2F2H §Requirements 56)", () => {
@@ -210,6 +213,22 @@ describe("FieldCombat (FS-X2F2H §Requirements 56)", () => {
     state(me(990));
     sprites[2].handlers.pointerdown();
     expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+});
+
+// FS-6J5F3 §C R22 (FS-9PN7X §C.2): whatever of the fight stands where the hide rule names is hidden,
+// as on a run floor: the monsters, the shots in flight and the effects playing
+describe("FieldCombat the hide rule (FS-6J5F3 §C R22)", () => {
+  it("should hand the one hide rule to the monsters, the projectiles in flight and the effects runtime", () => {
+    const { combat, projectiles, effects } = fieldOnStage();
+    const monsters = vi.spyOn(combat.monsters, "hideWhere");
+    const hidden = (at: { x: number; y: number }) => at.x < 100;
+
+    combat.hideWhere(hidden);
+
+    expect(monsters).toHaveBeenCalledWith(hidden);
+    expect(projectiles.hideWhere).toHaveBeenCalledWith(hidden);
+    expect(effects.hideWhere).toHaveBeenCalledWith(hidden);
   });
 });
 

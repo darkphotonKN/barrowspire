@@ -18,11 +18,14 @@ import { playArrowRelease } from "@/render/effects/arrow";
 import { playFireballCast } from "@/render/effects/fireball";
 import { playArcherShotRelease } from "@/render/effects/heavyShot";
 import { playDemonClaw } from "@/render/effects/demonClaw";
+import { playDeathDust } from "@/render/effects/death";
 import { StunTells } from "@/render/effects/stun";
 import { ensurePointerLook } from "@/render/cursors";
 import { socketManager } from "@/utils/class/SocketManager";
 import { viewport } from "@/render/viewport";
 import type { GameplaySoundPlayer } from "@/audio/gameplaySounds";
+import { loreForEvent } from "@/ui/loreCopy";
+import type { LoreLine } from "@/ui/loreLine";
 
 /**
  * A field's fighting (FS-X2F2H §Requirements 56), composed from the pieces the run scene draws
@@ -48,7 +51,9 @@ export interface FieldCombatParts {
   look: CombatLook;
   /** How the player's own class kit is drawn, fed each state (FS-MAMHR §G.33–§G.36). */
   kit?: Pick<ClassKitFx, "sync" | "forget" | "landed">;
-  projectiles?: Pick<ProjectileFlights, "sync" | "clear">;
+  projectiles?: Pick<ProjectileFlights, "sync" | "clear" | "hideWhere">;
+  /** The effects runtime the fight plays on, as far as the hide rule reaches it (FS-9PN7X §C.2). */
+  effects?: Pick<EffectsRuntime, "hideWhere">;
   hits?: Pick<HitFeedback, "play" | "clearAll">;
   /** The strike-mark over a living monster, the hand otherwise. */
   cursor(overMonster: boolean): void;
@@ -201,6 +206,17 @@ export class FieldCombat {
     this.parts.kit?.landed(at, this.parts.port.now());
   }
 
+  /**
+   * The one hide rule (FS-6J5F3 §C R22, FS-9PN7X §C.2): every monster, shot in flight and effect
+   * standing where `hidden` names is hidden, and shown again once it is not, as on a run floor. Once
+   * a frame, after the frame knows which hut is the player's.
+   */
+  hideWhere(hidden: (at: Point) => boolean): void {
+    this.monsters.hideWhere(hidden);
+    this.parts.projectiles?.hideWhere(hidden);
+    this.parts.effects?.hideWhere(hidden);
+  }
+
   /** Everything one visit drew is let go: the next visit starts ready and empty. */
   release(): void {
     this.monsters.clear();
@@ -259,6 +275,8 @@ export function fieldCombatOnScene(
     abilityChanged?(): void;
     /** The scene's gameplay sound effects: hits, the player's wound and abilities (FS-AND39 R2–R4). */
     sounds?: GameplaySoundPlayer;
+    /** A line said through the field's lore slot (FS-6J5F3 R8): a mummy-king's cry (FS-RSRDG §E R36). */
+    say?(line: LoreLine): void;
   },
 ): FieldCombat {
   const fx = new EffectsRuntime(scene, art, lightMap);
@@ -278,6 +296,11 @@ export function fieldCombatOnScene(
   const monsterEffects: MonsterEffects = {
     claw: (monster, at) => playDemonClaw(fx, monster.entity_id, at, monster.facing),
     hit: () => hooks.sounds?.play("hit_monster"),
+    // a woken dormant monster's dust as it rises (FS-THHST §G R31): the death's dust settle stands
+    // in until a zone's presentation slice brings its own
+    rise: (monster, at) => playDeathDust(fx, monster.entity_id, at),
+    // a mummy-king's wake call: its cry, a dread line, once per wind-up seen (FS-RSRDG §E R36)
+    call: () => hooks.say?.(loreForEvent({ kind: "court_called" })),
   };
 
   const combat = new FieldCombat({
@@ -329,6 +352,7 @@ export function fieldCombatOnScene(
     },
     kit,
     projectiles: new ProjectileFlights(scene, art, fx, projectileFlightOf),
+    effects: fx,
     hits: new HitFeedback(scene),
     stuns: new StunTells(fx),
     cursor: (over) => pointer?.base(over ? "strike" : "hand"),

@@ -1,6 +1,6 @@
 /** The dressed world: ground, walls, roofs, interactables, occlusion (FS-2325V §C.1–§C.6). */
 export { BAKE } from "./bake";
-export { housesFrom, insideHouse, type House } from "./houses";
+export { housesFrom, insideHouse, splitBuildings, type House } from "./houses";
 export { buildingAt, hidden, markerShown } from "./indoors";
 export { coveredBy, covering } from "./occlusion";
 export {
@@ -73,6 +73,8 @@ export {
 } from "./runDressing";
 export {
   FIXED_LIGHT_CAP,
+  LevelLights,
+  TOMB_FIXED_LIGHT_CAP,
   budgetLights,
   interactablePool,
   type FixedLight,
@@ -83,12 +85,80 @@ export { INTERACT_RANGE, StairsSet, type StairsStage } from "./stairs";
 export { DROP_PILE, paintDropPile, type PileBrush } from "./dropPile";
 export { TRAIL_BED_DEPTH, TrailSet, type TrailBrush, type TrailStage } from "./trails";
 export {
+  FEN_LOOK,
   FIELD_LOOKS,
-  FOREST_LOOK,
   MEADOWS_LOOK,
+  SANDS_LOOK,
+  TOMB_LOOKS,
+  WAYFARERS_LOOK,
   fieldLook,
+  torchRadius,
   type FieldLook,
 } from "./fieldLook";
+export {
+  TOMB_DRESSING,
+  TOMB_FIELDS,
+  TOMB_KIT,
+  isTombMasonry,
+  planTombGlints,
+  planTombKeepOuts,
+  type TombField,
+  type TombKit,
+  type TombPiece,
+} from "./tombDressing";
+export {
+  SANDS_DRESSING,
+  UNDERFOOT_DEPTH,
+  planGoldenDressing,
+  type GoldenDressing,
+  type GoldenDressingLook,
+  type StrewnPiece,
+} from "./sandsDressing";
+export {
+  WAYFARERS_ROADS,
+  planBareSignposts,
+  planCrossings,
+  planRoadPaths,
+  type CrossingPiece,
+  type RoadLook,
+  type RoadPlan,
+} from "./wayfarersRoad";
+export {
+  FEN_DRESSING,
+  planFenGround,
+  planFenKeepOuts,
+  planFenLandmarks,
+  type FenLook,
+  type FenPiece,
+} from "./fenDressing";
+export {
+  BARRENS_CASTLE,
+  BARRENS_ROADS,
+  planBarrensGround,
+  planBattlefield,
+  planBrokenPaving,
+  planPatchGrowth,
+  type BarrensLook,
+} from "./barrensRoads";
+export {
+  CASTLE_FLOORS,
+  CASTLE_FURNISHINGS,
+  CASTLE_INTERIOR,
+  castlePassage,
+  planCastleFurnishings,
+  planCastleKeepOuts,
+  planRoomFloors,
+  type CastleFloor,
+  type CastleInteriorLook,
+  type InteriorPiece,
+} from "./castleDressing";
+export {
+  castleBase,
+  planCastleExterior,
+  splitCastle,
+  type CastleLook,
+  type CastlePiece,
+} from "./castleExterior";
 export { forestStatics, planVerges, type VergeLean, type VergePiece } from "./forestDressing";
 export {
   STAND_CELL,
@@ -99,11 +169,16 @@ export {
   type TreeStandLook,
 } from "./treeStands";
 export {
+  planDenHollows,
   planKeepOutDressing,
   planRoadHome,
+  planStillWater,
+  type DenHollow,
   type FieldDressingLook,
   type FieldPiece,
+  type KeepOut,
   type RoadHome,
+  type WaterSurface,
 } from "./fieldDressing";
 export {
   GroundLayer,

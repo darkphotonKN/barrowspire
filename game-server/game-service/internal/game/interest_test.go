@@ -1,6 +1,7 @@
 package game
 
 import (
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -120,4 +121,118 @@ func hasContainer(state *types.ClientGameState, id uuid.UUID) bool {
 		}
 	}
 	return false
+}
+
+// FS-JMQ16 §G R30d, R30e, D27; Acceptance Criteria "Nearness" (no field state
+// carries walls; hub unchanged); Edge States "A respawn at the way in", "Two
+// arrivals by one player in a row". A field's walls ride its world_entered
+// (the gameserver package's tests); its states never carry them. I-JMQ16-7.
+
+// broadcastTo broadcasts the world's state and hands back what recipient was
+// sent, once the send has run.
+func broadcastTo(t *testing.T, s *Session, sender *stateSender, recipient uuid.UUID) *types.ClientGameState {
+	t.Helper()
+
+	sender.mu.Lock()
+	delete(sender.states, recipient)
+	sender.mu.Unlock()
+
+	require.NoError(t, s.broadcastFullState(s.EntityManager.GetAllEntities()))
+	require.Eventually(t, func() bool { return sender.latest(recipient) != nil }, time.Second, time.Millisecond)
+	return sender.latest(recipient)
+}
+
+// sending puts a recording sender and the real serializer on the world.
+func sending(s *Session) *stateSender {
+	sender := &stateSender{}
+	s.sender = sender
+	s.stateSerializer = serializer.NewStateSerializer(s.EntityManager, nil)
+	return sender
+}
+
+// assertNoWallsKey checks the state leaves the walls out, on the wire too.
+func assertNoWallsKey(t *testing.T, state *types.ClientGameState) {
+	t.Helper()
+	require.NotNil(t, state, "the state was sent")
+	assert.Nil(t, state.Walls)
+	raw, err := json.Marshal(state)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"walls"`)
+}
+
+// No field state carries the walls, for any recipient: not the first after an
+// arrival from the hub or across a gate (either way, and back), nor any after
+// a respawn at the way in. R30d, R30e.
+func TestFieldBroadcast_NoStateCarriesTheWalls(t *testing.T) {
+	tests := []struct {
+		name   string
+		arrive func(t *testing.T, a, b *Session, memberID uuid.UUID) *Session
+	}{
+		{
+			name:   "entered from the hub",
+			arrive: func(_ *testing.T, a, _ *Session, _ uuid.UUID) *Session { return a },
+		},
+		{
+			name: "back from the hub",
+			arrive: func(t *testing.T, a, _ *Session, memberID uuid.UUID) *Session {
+				_, ended := a.EndVisit(memberID)
+				require.True(t, ended)
+				_, err := a.SeatVisitor(memberID, fieldWren, uuid.New(), fieldGear())
+				require.NoError(t, err)
+				return a
+			},
+		},
+		{
+			name: "across a gate",
+			arrive: func(t *testing.T, a, b *Session, memberID uuid.UUID) *Session {
+				cross(t, a, b, memberID)
+				return b
+			},
+		},
+		{
+			name: "back across a gate",
+			arrive: func(t *testing.T, a, b *Session, memberID uuid.UUID) *Session {
+				cross(t, a, b, memberID)
+				cross(t, b, a, memberID)
+				return a
+			},
+		},
+		{
+			name: "risen at the way in",
+			arrive: func(t *testing.T, a, _ *Session, memberID uuid.UUID) *Session {
+				fallInField(t, a, memberID)
+				tickFor(a, FieldPlayerRespawnDelay)
+				require.False(t, a.Resolved(memberID), "risen at the way in")
+				return a
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, b := linkedFields(t)
+			senders := map[*Session]*stateSender{a: sending(a), b: sending(b)}
+			memberID := visitor(t, a, fieldWren)
+
+			in := tt.arrive(t, a, b, memberID)
+
+			for i := 0; i < 2; i++ {
+				assertNoWallsKey(t, broadcastTo(t, in, senders[in], memberID))
+			}
+		})
+	}
+}
+
+// The hub is unchanged: every hub state carries the hub's walls. R30e.
+func TestHubBroadcast_EveryStateCarriesTheWalls(t *testing.T) {
+	hub := newHubWorld()
+	sender := sending(hub)
+	memberID := uuid.New()
+	hub.AddPlayer(memberID, types.CharacterInPlay{Name: "Wren", Class: "warrior"}, "")
+
+	for i := 0; i < 3; i++ {
+		state := broadcastTo(t, hub, sender, memberID)
+		require.NotNil(t, state)
+		assert.NotNil(t, state.Walls, "hub state %d carries its walls", i)
+	}
 }

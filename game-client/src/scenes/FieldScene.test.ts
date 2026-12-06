@@ -1,6 +1,13 @@
+import type { FieldId } from "@/assets/types/client";
 import { classDefaults } from "@/data/classDefaults";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetHeldForTests } from "@/audio/sfxSetting";
+import ashmarSandsGolden from "@/render/world/ashmarSands.golden.json";
+import tombsGolden from "@/render/world/tombs.golden.json";
+import varnholdGolden from "@/render/world/varnhold.golden.json";
+import wayfarersRoadGolden from "@/render/world/wayfarersRoad.golden.json";
+import type { FieldLoreObjects as LoreObjects, LorePort } from "./fieldLoreObjects";
+import type { FieldResidentViews as ResidentViews } from "./fieldResidentViews";
 
 // node has no window, so an effects level a test sets is held for the module's life: each test starts a new visit
 afterEach(() => resetHeldForTests());
@@ -45,6 +52,25 @@ vi.mock("@/render/viewport", async (importOriginal) => ({
 // A Phaser stand-in: the scene base class on Phaser's event emitter, its key poll, math and geometry.
 vi.mock("phaser", async () => (await import("./phaser.standin")).phaserStandIn());
 
+// A hut's drawing is watched through these, called through to the real helpers, as the town's is
+// (HubScene.test.ts): which walls go to the building pieces, which footprints get a placeholder
+// block, and what the verges drew (FS-6J5F3 §C).
+vi.mock("@/render/world", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/render/world")>();
+  return {
+    ...real,
+    addBuildings: vi.fn(real.addBuildings),
+    addProp: vi.fn(real.addProp),
+    addDressing: vi.fn(real.addDressing),
+    addWalls: vi.fn(real.addWalls),
+    showState: vi.fn(real.showState),
+  };
+});
+vi.mock("@/render/iso", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/render/iso")>();
+  return { ...real, addUprightBlock: vi.fn(real.addUprightBlock) };
+});
+
 const { FieldScene } = await import("./FieldScene");
 const { RUN_ACTIONS } = await import("./runActions");
 const { screenToWorld } = await import("@/render/iso");
@@ -57,6 +83,9 @@ const hudCorner = await import("@/ui/hudCornerLayout");
 const { cornerRowOn } = await import("@/ui/uiSceneCorner.standin");
 const { gearOver, menuOver, partyPanelOver, uiSceneOn } = await import("@/ui/uiSceneMenu.standin");
 const { chatWiring } = await import("@/ui/uiSceneChat");
+const { FieldLoreObjects } = await import("./fieldLoreObjects");
+const { FieldResidentViews } = await import("./fieldResidentViews");
+const { fieldLoreOf } = await import("@/ui/fieldLore");
 /** Whether the UI scene's chat may take the keys over the field (FS-TQZ5J § Change: Batch 6, R126). */
 const chatMayOpen = (field: object) => chatWiring(uiSceneOn(field, "field", { row: false }).bridge).mayOpen();
 /** The player typing in the UI scene's chat over the field, or not (FS-TQZ5J § Change: Batch 6, R127). */
@@ -144,19 +173,21 @@ const { recordingStage } = await import("./recordingStage.standin");
 const { lookGame } = await import("@/render/cursors/pointerLook.standin");
 const { EventEmitter } = await import("eventemitter3");
 const { projectedBounds } = await import("@/render/iso/projection");
-const { MEADOWS_LOOK } = await import("@/render/world/fieldLook");
+const { INTERIOR_WORLD_LOOK, MEADOWS_LOOK } = await import("@/render/world/fieldLook");
+const { LightMap } = await import("@/render/lighting");
 const { FOREST_SIZE } = await import("@/render/world/forest.fixture");
 const { GAMEPLAY_EFFECTS } = await import("@/audio/gameplaySounds");
+const { GROUND_DEPTH } = await import("@/render/world/scene");
 
 /** The road home as the Meadows' state carries it. */
 const ROAD_HOME = {
   entity_id: "road-home",
   destination: "hub",
-  position: { x: 40, y: 500 },
+  position: { x: 40, y: 1300 },
   range: 80,
 };
 /** Where a player arrives: just inside the road, beyond its reach. */
-const ARRIVAL = { x: 180, y: 500 };
+const ARRIVAL = { x: 180, y: 1300 };
 
 interface FieldUnderTest {
   add: unknown;
@@ -170,7 +201,7 @@ interface FieldUnderTest {
   placePlayer(...args: unknown[]): void;
   drawGround(...args: unknown[]): void;
   drawObstacles(...args: unknown[]): void;
-  drawEntrance(...args: unknown[]): void;
+  drawGates(...args: unknown[]): void;
   views: Map<string, unknown>;
 }
 
@@ -198,7 +229,7 @@ function fieldOnStage() {
     placePlayer: vi.fn(),
     drawGround: vi.fn(),
     drawObstacles: vi.fn(),
-    drawEntrance: vi.fn(),
+    drawGates: vi.fn(),
   });
 
   const errors = new Map<string, (info: unknown) => void>();
@@ -278,7 +309,7 @@ describe("FieldScene the road home (FS-X2F2H §Requirements 14, 57, 60)", () => 
     standAt(ROAD_HOME.position);
     standAt({ x: 30, y: 510 });
 
-    expect(send.mock.calls).toEqual([[ActionType.LeaveField, {}]]);
+    expect(send.mock.calls).toEqual([[ActionType.LeaveField, { to: "hub" }]]);
   });
 
   it("should send nothing more while the first is unanswered", () => {
@@ -303,7 +334,7 @@ describe("FieldScene the road home (FS-X2F2H §Requirements 14, 57, 60)", () => 
     refuse("fallen");
     (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
 
-    expect(told).toEqual([{ text: "You have fallen. You will rise at the road home.", look: { world: "field" } }]);
+    expect(told).toEqual([{ text: "You have fallen. You will rise where you came in.", look: { world: "field" } }]);
     expect(ui.bridge.world).toBeNull();
   });
 
@@ -314,7 +345,7 @@ describe("FieldScene the road home (FS-X2F2H §Requirements 14, 57, 60)", () => 
 
     refuse("fallen");
 
-    expect(texts).toContain("You have fallen. You will rise at the road home.");
+    expect(texts).toContain("You have fallen. You will rise where you came in.");
     expect(texts).not.toContain("fallen");
 
     standAt(ARRIVAL);
@@ -377,6 +408,47 @@ describe("FieldScene the road home (FS-X2F2H §Requirements 14, 57, 60)", () => 
     field.renderState(state("field"));
     // and the walls, for a forest's litter under its stands (FS-3QHQZ §Requirements 25)
     expect(field.drawGround).toHaveBeenCalledWith([ROAD_HOME], []);
+  });
+});
+
+// FS-JMQ16 §H R31, R36: every gate in a field's state is a way out, the road home one of them.
+describe("FieldScene any gate is a way out (FS-JMQ16 §H R31, R36)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A road east to the Meadows, far from the road home. */
+  const ROAD_EAST = { entity_id: "road-east", destination: "gentle_meadows", position: { x: 1900, y: 500 }, range: 80 };
+
+  it("should send the destination of the gate walked into as to, once until answered", () => {
+    const { field, send } = fieldOnStage();
+    const gates = [ROAD_HOME, ROAD_EAST];
+
+    field.followEntrance(ARRIVAL, gates);
+    field.followEntrance(ROAD_EAST.position, gates);
+    field.followEntrance({ x: 1890, y: 505 }, gates);
+    field.followEntrance(ARRIVAL, gates);
+    field.followEntrance(ROAD_HOME.position, gates);
+
+    expect(send.mock.calls).toEqual([[ActionType.LeaveField, { to: "gentle_meadows" }]]);
+  });
+
+  it.each([
+    ["unknown_gate", "That way is shut."],
+    ["not_at_gate", "Walk to the gate first."],
+    ["fallen", "You have fallen. You will rise where you came in."],
+  ])("should say %s in the client's words, and let the next step in ask again", (reason, words) => {
+    const { field, texts, send, refuse } = fieldOnStage();
+    const gates = [ROAD_HOME, ROAD_EAST];
+    field.followEntrance(ARRIVAL, gates);
+    field.followEntrance(ROAD_EAST.position, gates);
+
+    refuse(reason);
+
+    expect(texts).toContain(words);
+    field.followEntrance(ARRIVAL, gates);
+    field.followEntrance(ROAD_EAST.position, gates);
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -893,6 +965,8 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
       refused: vi.fn(),
       release: vi.fn(),
       interact: vi.fn(),
+      // a pile in reach where the player stands, unless a test takes it away
+      nearest: vi.fn((): { position: { x: number; y: number } } | undefined => ({ position: ARRIVAL })),
       loot: vi.fn(() => true),
     };
     field.piles = piles;
@@ -956,6 +1030,75 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
     press("E");
 
     expect(piles.interact).toHaveBeenCalledWith(ARRIVAL);
+  });
+
+  // FS-6J5F3 §A R7, R8 (I-6J5F3-1): E reads the nearest lore object, and its reply is a lore line
+  it("should read a lore object on E, and say its reading through the UI scene's lore slot, never a notice", () => {
+    const { field, send, piles, press, reply, notices } = hudOnStage();
+    piles.nearest.mockReturnValue(undefined);
+    const scene = field as unknown as { lore?: LoreObjects; lorePort(): LorePort };
+    scene.lore = new FieldLoreObjects({ place: () => ({ parts: [], setVisible: () => {}, destroy: () => {} }) }, scene.lorePort());
+    const told: unknown[] = [];
+    uiSceneOn(field, "field", { row: false }).bridge.onScreen({ lore: (message) => void told.push(message) });
+    const grave = { entity_id: "grave", kind: "lore_object", key: "meadows_shepherd_grave", position: { x: ARRIVAL.x + 20, y: ARRIVAL.y }, cell: { x: 0, y: 0 }, active: false };
+    field.renderState({ ...carrying, seal_pieces: [grave] } as never);
+
+    press("E");
+    expect(send).toHaveBeenCalledWith(ActionType.Interact, { entity_id: "grave" });
+    expect(piles.interact).not.toHaveBeenCalled();
+
+    reply(ActionType.Interact, { success: true, message: "", reason: "lore_object", key: "meadows_shepherd_grave" });
+    expect(told).toEqual([{ world: "field", kind: "say", line: fieldLoreOf("meadows_shepherd_grave").line }]);
+    expect(notices).toEqual([]);
+    expect(piles.refused).not.toHaveBeenCalled();
+  });
+
+  // FS-6J5F3 §B R15, R18 (I-6J5F3-2): E talks to the nearest resident on the UI scene's card, sending nothing;
+  // movement, attacks and E are held while it is open, and Esc closes it
+  it("should open a resident's telling on E through the UI scene's card, send nothing, hold the field and close on Esc", () => {
+    const { field, send, piles, press } = hudOnStage();
+    piles.nearest.mockReturnValue(undefined);
+    const scene = field as unknown as {
+      residents?: ResidentViews;
+      ui: ConstructorParameters<typeof FieldResidentViews>[1] extends () => infer U ? U : never;
+      cursors: unknown;
+      wasd: unknown;
+      sendMovementIntent(): void;
+    };
+    scene.residents = new FieldResidentViews({ place: () => ({ parts: [], body: () => undefined, show: () => {}, setVisible: () => {}, destroy: () => {} }) }, () => scene.ui);
+    // the UI scene's card drawn on the field's stage
+    Object.assign(field, { add: absorbing() });
+    const shown: unknown[] = [];
+    uiSceneOn(field, "field", { row: false }).bridge.onScreen({ dialogue: (d) => void shown.push(d) });
+    const mosswick = { entity_id: "npc-1", name: "Old Mosswick", function: "", appearance: "hermit", position: { x: ARRIVAL.x + 30, y: ARRIVAL.y } };
+    field.renderState({ ...carrying, npcs: [mosswick] } as never);
+    send.mockClear();
+    // an aim already held (a Shadow Shot hold, an Arrow Rain aim) ends as the card opens: no cast behind it
+    const fight = { cancelAim: vi.fn() };
+    Object.assign(field, { fight });
+
+    press("E");
+    expect(fight.cancelAim).toHaveBeenCalledTimes(1);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ speaker: { name: "Old Mosswick", role: "Hermit of the Meadows" } });
+    expect(send).not.toHaveBeenCalled();
+
+    // E held: no second card, no reach
+    press("E");
+    expect(shown).toHaveLength(1);
+    expect(piles.interact).not.toHaveBeenCalled();
+    // movement and attacks held
+    const key = (isDown: boolean) => ({ isDown });
+    scene.cursors = { left: key(false), right: key(true), up: key(false), down: key(false) };
+    scene.wasd = { left: key(false), right: key(false), up: key(false), down: key(false) };
+    scene.sendMovementIntent();
+    expect(send).toHaveBeenLastCalledWith(ActionType.Move, { vx: 0, vy: 0 });
+    expect(field.takesPointer(100, 100, true)).toBe(true);
+
+    press("ESC");
+    expect(shown.at(-1)).toBeNull();
+    expect(scene.residents.talking).toBe(false);
+    expect(field.takesPointer(100, 100, true)).toBe(false);
   });
 
   // a press over the overlay's panels is its ground's in the UI scene and never reaches the field
@@ -1256,6 +1399,18 @@ describe("FieldScene key 3, the tree ability (FS-04EEA §G R35, R36)", () => {
     expect(treeAbility).toHaveBeenCalledTimes(1);
   });
 
+  // FS-6J5F3 §B R18: while a resident's card is open 3 is held, pressed or let go; a let-go only cancels, so an
+  // Arrow Rain aim never casts behind the card
+  it("should hold 3 while a resident's card is open: a press hands the fight nothing, and a let-go only cancels", () => {
+    const { field, treeAbility, releaseTreeAbility, cancelAim, pressThree, letGoThree } = keyedField();
+    Object.assign(field, { residents: { talking: true, release: vi.fn() } });
+    pressThree();
+    letGoThree();
+    expect(treeAbility).not.toHaveBeenCalled();
+    expect(releaseTreeAbility).not.toHaveBeenCalled();
+    expect(cancelAim).toHaveBeenCalledTimes(1);
+  });
+
   it("should send one stop as the destroy confirm opens over a stride, and walk on with the key held as it closes", () => {
     const { field } = keyedField();
     const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
@@ -1363,41 +1518,90 @@ describe("FieldScene ending (game destroy on leaving /game)", () => {
   });
 });
 
-describe("FieldScene the Forest's bounds (FS-KSD6K §Requirements 17)", () => {
+// The server's map constants, read from its source so the client's sizes cannot drift from them
+// unseen again (the Meadows grew to 4000 x 2600 server-side while the client framed 2000 x 1000).
+const SERVER_CONSTANTS = await (async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  return readFileSync(join(__dirname, "../../../game-server/game-service/common/constants/game.go"), "utf8");
+})();
+function serverConstant(name: string): number {
+  const match = SERVER_CONSTANTS.match(new RegExp(`const ${name} float64 = (\\d+)`));
+  if (!match) throw new Error(`constants.${name} is not in game.go`);
+  return Number(match[1]);
+}
+
+/** The Barrens' world in varnhold.golden.json (FS-94CK3 §K R60). */
+const barrensGolden = varnholdGolden.worlds.find((w) => w.field === "greywold_barrens")!;
+
+describe("FieldScene the fields' sizes, as the server builds them (FS-X2F2H §Change: A sprawling Meadows R63, R64)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("should frame the whole 3120 x 2000 Forest the server builds, so no player walks out of view", () => {
+  it.each([
+    ["gentle_meadows", "MeadowsMapWidth", "MeadowsMapHeight"],
+    ["forlorn_fen", "FenMapWidth", "FenMapHeight"],
+    ["wayfarers_road", "WayfarersRoadMapWidth", "WayfarersRoadMapHeight"],
+    ["ashmar_sands", "AshmarSandsMapWidth", "AshmarSandsMapHeight"],
+    ["greywold_barrens", "GreywoldBarrensMapWidth", "GreywoldBarrensMapHeight"],
+  ])("should frame the whole of %s at the server's constants.%s x %s", (id, w, h) => {
     const setBounds = vi.fn();
     const { field, stub } = fieldToCreate<{ cameras: unknown }>();
-    field.cameras = {
-      main: new Proxy(
-        {},
-        { get: (_target, key) => (key === "setBounds" ? setBounds : stub) },
-      ),
-    };
+    field.cameras = { main: new Proxy({}, { get: (_t, key) => (key === "setBounds" ? setBounds : stub) }) };
 
-    field.init({ field: "forlorn_forest" });
-    field.create({ field: "forlorn_forest" });
+    field.init({ field: id });
+    field.create({ field: id });
 
-    // constants.ForestMapWidth/Height, and the golden layout the fixture copies
-    expect(FOREST_SIZE).toEqual({ width: 3120, height: 2000 });
-    const [x, y, width, height] = setBounds.mock.calls[0];
-    const bare = projectedBounds(FOREST_SIZE.width, FOREST_SIZE.height);
-    const margin = bare.x - x;
-    expect({ x, y, width, height }).toEqual(
-      projectedBounds(FOREST_SIZE.width, FOREST_SIZE.height, margin),
-    );
+    const [width, height] = [serverConstant(w), serverConstant(h)];
+    const [x, y, bw, bh] = setBounds.mock.calls[0];
+    const margin = projectedBounds(width, height).x - x;
+    expect({ x, y, width: bw, height: bh }).toEqual(projectedBounds(width, height, margin));
+  });
+
+  it.each<[string, FieldId, { mapSize: { w: number; h: number } }]>([
+    ["the Ashmar Sands", "ashmar_sands", ashmarSandsGolden], // FS-RSRDG §A R9, §E R37
+    ["the Wayfarers' Road", "wayfarers_road", wayfarersRoadGolden], // FS-W7RM2 §C R14, §F R23
+    ["the Greywold Barrens", "greywold_barrens", barrensGolden], // FS-94CK3 §C R15, §K R60
+    // FS-94CK3 §F R27, §K R60: each castle floor 2 400 x 1 800
+    ...(["varnhold_hall", "varnhold_galleries", "varnhold_quarters", "varnhold_keep"] as const).map(
+      (id): [string, FieldId, { mapSize: { w: number; h: number } }] => [`Castle Varnhold's ${id}`, id, varnholdGolden.worlds.find((w) => w.field === id)!],
+    ),
+    // FS-RSRDG §B R10, §E R37: each tomb level 1 800 x 1 400, tombs.golden.json keyed by field id
+    ...(["tomb_veiled_queen", "tomb_scribe_priest_1", "tomb_scribe_priest_2", "tomb_nine_kings_1", "tomb_nine_kings_2"] as const).map(
+      (id): [string, FieldId, { mapSize: { w: number; h: number } }] => [`the tomb level ${id}`, id, tombsGolden[id]],
+    ),
+  ])("should size %s as its golden does, the server's layout", (_, id, golden) => {
+    const { field, stub } = fieldToCreate<{ cameras: unknown; size: { width: number; height: number } }>();
+    field.cameras = { main: new Proxy({}, { get: () => stub }) };
+
+    field.init({ field: id });
+    field.create({ field: id });
+
+    expect(field.size).toEqual({ width: golden.mapSize.w, height: golden.mapSize.h });
+  });
+
+  it("should frame the 4000 x 2600 Meadows, its west entrance at (40, 1300) and the arrival beside it on the ground", () => {
+    const setBounds = vi.fn();
+    const { field, stub } = fieldToCreate<{ cameras: unknown; size: { width: number; height: number } }>();
+    field.cameras = { main: new Proxy({}, { get: (_t, key) => (key === "setBounds" ? setBounds : stub) }) };
+
+    field.init({ field: "gentle_meadows" });
+    field.create({ field: "gentle_meadows" });
+
+    expect(field.size).toEqual({ width: 4000, height: 2600 });
+    // the server's meadowsWestGate and meadowsWestArrival: the middle of the west edge
+    expect(ROAD_HOME.position).toEqual({ x: 40, y: field.size.height / 2 });
+    expect(ARRIVAL).toEqual({ x: 180, y: field.size.height / 2 });
   });
 });
 
-describe("FieldScene the dev test room (FS-BDRTJ §Requirements 6)", () => {
+describe("FieldScene the dev test room (FS-BDRTJ §Requirements 6; FS-THHST §H R34)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("should frame the 900 x 600 room the server builds, in the Meadows' look", () => {
+  it("should frame the 1800 x 600 room and yard the server builds, in the Meadows' look", () => {
     const setBounds = vi.fn();
     const { field, stub } = fieldToCreate<{ cameras: unknown; look: unknown }>();
     field.cameras = {
@@ -1411,9 +1615,241 @@ describe("FieldScene the dev test room (FS-BDRTJ §Requirements 6)", () => {
     field.create({ field: "dev_test_room" });
 
     const [x, y, width, height] = setBounds.mock.calls[0];
+    const margin = projectedBounds(1800, 600).x - x;
+    expect({ x, y, width, height }).toEqual(projectedBounds(1800, 600, margin));
+    expect(field.look).toBe(MEADOWS_LOOK);
+  });
+});
+
+// FS-JMQ16 §H R32, R37: a crossing's world_entered starts the scene again (switchWorld restarts a
+// running target, worldRouting.test.ts) for the next field: nothing of the old one left, its own size.
+describe("FieldScene a crossing to the next field (FS-JMQ16 §H R32, R37)", () => {
+  // the store's, imported further down; read only inside the tests
+  const store = { getState: () => useGameStore.getState() };
+  const CELLAR_WALL = { entity_id: "c1", house_id: "c1", position: { x: 300, y: 200 }, width: 80, height: 80 };
+  const DOOR_DOWN = { entity_id: "door-down", destination: "dev_cellar_1", position: { x: 1700, y: 300 }, range: 80 };
+  const DOOR_UP = { entity_id: "door-up", destination: "dev_test_room", position: { x: 60, y: 300 }, range: 80 };
+
+  afterEach(() => {
+    store.getState().setWorld("hub-1", "hub");
+    vi.restoreAllMocks();
+  });
+
+  it("should start the cellar at its 900 x 600 with nothing of the room left: views, walls, gates, the fallen panel", () => {
+    const setBounds = vi.fn();
+    const { field, stub } = fieldToCreate<Pick<FieldUnderTest, "renderState" | "views"> & { cameras: unknown }>();
+    field.cameras = { main: new Proxy({}, { get: (_t, key) => (key === "setBounds" ? setBounds : stub) }) };
+    const drawGate = vi.fn();
+    const drawPassage = vi.fn();
+    Object.assign(field, { drawGate, drawPassage, drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
+    const fallen = { id: "self", entity_id: "me", position: DOOR_DOWN.position, current_health: 0 };
+    const other = { id: "o", entity_id: "them", position: ARRIVAL };
+
+    store.getState().setWorld("room-1", "field", "dev_test_room", [CELLAR_WALL, CELLAR_WALL]);
+    field.init({ field: "dev_test_room" });
+    field.create({ field: "dev_test_room" });
+    field.renderState({ world_type: "field", current_player: fallen, other_players: [other], gates: [ROAD_HOME, DOOR_DOWN] });
+    expect(field.views.size).toBe(2);
+
+    // the crossing: the store takes the cellar's world_entered, then the switch starts the scene again
+    (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
+    store.getState().setWorld("cellar-1", "field", "dev_cellar_1", [CELLAR_WALL]);
+    drawGate.mockClear();
+    drawPassage.mockClear();
+    field.init({ field: "dev_cellar_1" });
+    field.create({ field: "dev_cellar_1" });
+
+    const [x, y, width, height] = setBounds.mock.calls[1];
     const margin = projectedBounds(900, 600).x - x;
     expect({ x, y, width, height }).toEqual(projectedBounds(900, 600, margin));
-    expect(field.look).toBe(MEADOWS_LOOK);
+    expect(field.views.size).toBe(0);
+    const scene = field as unknown as { walls: unknown; fallenView: unknown };
+    expect(scene.walls).toEqual([CELLAR_WALL]);
+    expect(scene.fallenView).toBeUndefined();
+
+    const standing = { ...fallen, position: { x: 200, y: 300 }, current_health: 50 };
+    field.renderState({ world_type: "field", current_player: standing, other_players: [], gates: [DOOR_UP] });
+    expect(drawGate).not.toHaveBeenCalled();
+    expect(drawPassage.mock.calls).toEqual([[DOOR_UP, "door"]]);
+  });
+
+  // FS-JMQ16 §H R33, D16: a door where one end is an interior, stairs where both are; neither signed
+  it("should draw the room's door down as a door and its road home as a signed road, the cellar's stairs as stairs", () => {
+    const STAIRS_DOWN = { entity_id: "stairs-down", destination: "dev_cellar_2", position: { x: 840, y: 300 }, range: 80 };
+    const { field } = fieldToCreate<Pick<FieldUnderTest, "renderState">>();
+    const drawGate = vi.fn();
+    const drawPassage = vi.fn();
+    Object.assign(field, { drawGate, drawPassage, drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
+    const me = { id: "self", entity_id: "me", position: { x: 450, y: 300 }, current_health: 50 };
+
+    store.getState().setWorld("room-1", "field", "dev_test_room", []);
+    field.init({ field: "dev_test_room" });
+    field.create({ field: "dev_test_room" });
+    field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [ROAD_HOME, DOOR_DOWN] });
+    expect(drawGate.mock.calls).toEqual([[ROAD_HOME, "The road home"]]);
+    expect(drawPassage.mock.calls).toEqual([[DOOR_DOWN, "door"]]);
+
+    (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
+    drawGate.mockClear();
+    drawPassage.mockClear();
+    store.getState().setWorld("cellar-1", "field", "dev_cellar_1", []);
+    field.init({ field: "dev_cellar_1" });
+    field.create({ field: "dev_cellar_1" });
+    field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [DOOR_UP, STAIRS_DOWN] });
+    expect(drawGate).not.toHaveBeenCalled();
+    expect(drawPassage.mock.calls).toEqual([
+      [DOOR_UP, "door"],
+      [STAIRS_DOWN, "stairs"],
+    ]);
+  });
+
+  // FS-JMQ16 §H R34: the tower's dark, and the player's own torch as a run lights its player
+  it("should draw a cellar in the interior world's look with a light carried at the player", () => {
+    const carry = vi.spyOn(LightMap.prototype, "carry");
+    vi.spyOn(LightMap.prototype, "update").mockImplementation(() => {});
+    const { field } = fieldToCreate<
+      Pick<FieldUnderTest, "renderState"> & {
+        look: unknown;
+        views: Map<string, { sprite: { x: unknown; y: unknown } }>;
+        update(t: number, d: number): void;
+      }
+    >();
+    Object.assign(field, { drawGate: vi.fn(), drawPassage: vi.fn(), drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
+    const me = { id: "self", entity_id: "me", position: { x: 450, y: 300 }, current_health: 50 };
+
+    store.getState().setWorld("cellar-1", "field", "dev_cellar_1", []);
+    field.init({ field: "dev_cellar_1" });
+    field.create({ field: "dev_cellar_1" });
+    field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [DOOR_UP] });
+    field.update(16, 16);
+
+    expect(field.look).toBe(INTERIOR_WORLD_LOOK);
+    const { sprite } = field.views.get("me")!;
+    expect(carry).toHaveBeenLastCalledWith({ x: sprite.x, y: sprite.y });
+  });
+
+  // FS-JMQ16 §H R33, Edge States "Interior with no art yet": the run's door and stairs where baked,
+  // the reach ringed on the ground where not; never a word over either
+  it("should ring a door's and the stairs' reach without their art, and stand the baked door and stairs once there", () => {
+    const STAIRS_DOWN = { entity_id: "stairs-down", destination: "dev_cellar_2", position: { x: 840, y: 300 }, range: 80 };
+    const { field, stub } = fieldToCreate<Pick<FieldUnderTest, "renderState"> & { add: unknown; art: unknown }>();
+    Object.assign(field, { drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
+    const me = { id: "self", entity_id: "me", username: "Wren", position: { x: 450, y: 300 }, current_health: 50 };
+
+    /** The cellar drawn with only `baked` in its art: the rings, props and words it puts down. */
+    const drawCellar = (baked: ReadonlySet<string>) => {
+      const rings: number[][] = [];
+      const props: unknown[] = [];
+      const words: string[] = [];
+      const ring: unknown = new Proxy(
+        {},
+        {
+          get: (_t, k) =>
+            k === "strokeCircle"
+              ? (x: number, y: number, r: number) => {
+                  rings.push([x, y, r]);
+                  return ring;
+                }
+              : () => ring,
+        },
+      );
+      store.getState().setWorld("cellar-1", "field", "dev_cellar_1", []);
+      field.init({ field: "dev_cellar_1" });
+      field.create({ field: "dev_cellar_1" });
+      field.add = new Proxy(stub as object, {
+        get: (target, k, receiver) => {
+          if (k === "graphics") return () => ring;
+          if (k === "sprite")
+            return (_x: number, _y: number, texture: unknown) => {
+              props.push(texture);
+              return stub;
+            };
+          if (k === "text")
+            return (_x: number, _y: number, content: string) => {
+              words.push(content);
+              return stub;
+            };
+          return Reflect.get(target, k, receiver);
+        },
+      });
+      field.art = {
+        has: (sheet: string) => baked.has(sheet),
+        resolve: (sheet: string) => ({ placeholder: false, texture: sheet, frame: 0, anchor: { x: 0.5, y: 1 } }),
+        light: () => undefined,
+        sheet: () => undefined,
+        animationKey: () => undefined,
+      };
+      field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [DOOR_UP, STAIRS_DOWN] });
+      (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
+      return { rings, props, words };
+    };
+
+    // the run's door and stairs sheets; the player's own sprites are drawn alongside
+    const PASSAGES = new Set<unknown>(["door_x", "stairs_spiral"]);
+    const passages = (props: unknown[]) => props.filter((texture) => PASSAGES.has(texture));
+
+    const bare = drawCellar(new Set());
+    expect(bare.rings).toEqual([
+      [DOOR_UP.position.x, DOOR_UP.position.y, DOOR_UP.range],
+      [STAIRS_DOWN.position.x, STAIRS_DOWN.position.y, STAIRS_DOWN.range],
+    ]);
+    expect(passages(bare.props)).toEqual([]);
+    // the player's own name, and nothing over a door or the stairs
+    expect(bare.words).toEqual(["Wren"]);
+
+    const baked = drawCellar(new Set(["door_x", "stairs_spiral"]));
+    expect(baked.rings).toEqual([]);
+    expect(passages(baked.props)).toEqual(["door_x", "stairs_spiral"]);
+    expect(baked.words).toEqual(["Wren"]);
+  });
+
+  // FS-94CK3 §J R56: the grand stairs at a castle floor's stair gates by which way each leads, the
+  // run's spiral stair standing in until they are baked; F1's door out a lit threshold of grey daylight
+  it("should stand the grand stair up and down at a castle floor's stair gates, and spill daylight through the great hall's door", () => {
+    const { field, stub } = fieldToCreate<Pick<FieldUnderTest, "renderState"> & { add: unknown; art: unknown }>();
+    Object.assign(field, { drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
+    const me = { id: "self", entity_id: "me", username: "Wren", position: { x: 1200, y: 900 }, current_health: 50 };
+    const gate = (destination: string, x: number, y: number) => ({ entity_id: `to-${destination}`, destination, position: { x, y }, range: 80 });
+    const lit = vi.spyOn(LightMap.prototype, "add");
+
+    /** The floor drawn with only `baked` in its art: the passage sheets it stands. */
+    const drawFloor = (floor: FieldId, gates: ReturnType<typeof gate>[], baked: ReadonlySet<string>) => {
+      const props: unknown[] = [];
+      store.getState().setWorld(`${floor}-1`, "field", floor, []);
+      field.init({ field: floor });
+      field.create({ field: floor });
+      field.add = new Proxy(stub as object, {
+        get: (target, k, receiver) =>
+          k === "sprite"
+            ? (_x: number, _y: number, texture: unknown) => {
+                props.push(texture);
+                return stub;
+              }
+            : Reflect.get(target, k, receiver),
+      });
+      field.art = {
+        has: (sheet: string) => baked.has(sheet),
+        resolve: (sheet: string) => ({ placeholder: false, texture: sheet, frame: 0, anchor: { x: 0.5, y: 1 } }),
+        light: () => undefined,
+        sheet: () => undefined,
+        animationKey: () => undefined,
+      };
+      field.renderState({ world_type: "field", current_player: me, other_players: [], gates });
+      (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
+      return props.filter((texture) => typeof texture === "string" && /^(stairs_|door_)/.test(texture));
+    };
+
+    const galleries = [gate("varnhold_hall", 2200, 100), gate("varnhold_quarters", 200, 1320)];
+    const grand = new Set(["stairs_grand_up", "stairs_grand_down", "stairs_spiral", "door_x"]);
+    expect(drawFloor("varnhold_galleries", galleries, grand)).toEqual(["stairs_grand_down", "stairs_grand_up"]);
+    expect(drawFloor("varnhold_galleries", galleries, new Set(["stairs_spiral"]))).toEqual(["stairs_spiral", "stairs_spiral"]);
+
+    lit.mockClear();
+    expect(drawFloor("varnhold_hall", [gate("greywold_barrens", 1200, 1760), gate("varnhold_galleries", 2200, 100)], grand)).toEqual([
+      "door_x",
+      "stairs_grand_up",
+    ]);
+    expect(lit.mock.calls.map(([source]) => source.color)).toContain(BARROW_HEX.silver);
   });
 });
 
@@ -1795,8 +2231,9 @@ describe("FieldScene spec looks (FS-1J1CB R20)", () => {
   it.each([
     // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
     // and the player's own head's group: the archer's backfilled hairstyle is not Human's default (R28)
-    ["hunter", ["wildlife-0", "wildlife-1", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"]],
-    [undefined, ["wildlife-0", "wildlife-1"]],
+    // the Meadows' own groups: its wildlife, and the folk its resident is drawn from (FS-6J5F3 §B R14)
+    ["hunter", ["wildlife-0", "wildlife-1", "wildlife-2", "folk-0", "folk-1", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"]],
+    [undefined, ["wildlife-0", "wildlife-1", "wildlife-2", "folk-0", "folk-1"]],
   ])("should queue a character's own look (%s) with the field's own group, and no other look", (spec, queued) => {
     enterAs(spec);
     const art = artLoaderStandin({
@@ -1820,9 +2257,31 @@ describe("FieldScene spec looks (FS-1J1CB R20)", () => {
 describe("FieldScene art loading (FS-C4JWH §B R7–R8)", () => {
 
   it.each([
-    ["gentle_meadows", ["wildlife-0", "wildlife-1"]],
-    ["forlorn_forest", ["fodder-0", "fodder-1"]],
-    ["a field the client does not know", ["wildlife-0", "wildlife-1"]],
+    // the Meadows' resident drawn as the town's folk (FS-6J5F3 §B R14)
+    ["gentle_meadows", ["folk-0", "folk-1", "wildlife-0", "wildlife-1", "wildlife-2"]],
+    // and Mother Silt, the Fen's resident, as the town's folk (FS-T1V3G §C R26)
+    ["forlorn_fen", ["fen-0", "fen_dead-0", "fen_dead-1", "fodder-0", "fodder-1", "folk-0", "folk-1"]],
+    // and its desert kit, taken over from the zone art baked ahead of it (FS-RSRDG §F R39), and its own creatures
+    ["ashmar_sands", ["desert-0", "folk-0", "folk-1", "sands-0", "sands-1"]],
+    // the fallen's stand-ins, its props, the castle's exterior and the undead knight (FS-94CK3 §J R52, R53, R57),
+    // the Gatewarden's fallback as the town's folk and the Road's milestone, one of its lore objects (§I R46–R48)
+    [
+      "greywold_barrens",
+      [
+        "barrens_kit-0", "castle_exterior-0", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "fodder-0", "fodder-1",
+        "folk-0", "folk-1", "road-0", "undead_knight-0", "undead_knight-1",
+      ],
+    ],
+    // the castle's dressing and grand stairs and its knight, the keep Sir Corvane too (FS-94CK3 §J R53–R56)
+    ["varnhold_hall", ["castle-0", "undead_knight-0", "undead_knight-1"]],
+    [
+      "varnhold_keep",
+      ["castle-0", "knight_lord-0", "knight_lord-1", "knight_lord-2", "knight_lord-3", "knight_lord-4", "undead_knight-0", "undead_knight-1"],
+    ],
+    // the tomb kit and the mummy, each king's level its king too (FS-RSRDG §E R33, R36, §F R40–R44)
+    ["tomb_scribe_priest_1", ["tomb-0", "tomb-1", "tomb_kit-0"]],
+    ["tomb_nine_kings_2", ["mummy_king-0", "mummy_king-1", "mummy_king-2", "mummy_king-3", "tomb-0", "tomb-1", "tomb_kit-0"]],
+    ["a field the client does not know", ["folk-0", "folk-1", "wildlife-0", "wildlife-1", "wildlife-2"]],
   ])("should queue %s's own group and nothing else, the resident art being loaded", (id, own) => {
     const art = artLoaderStandin({
       manifest: shippedManifest(),
@@ -1852,7 +2311,7 @@ describe("FieldScene art loading (FS-C4JWH §B R7–R8)", () => {
       preload(): void;
     };
 
-    art.boot({ init: (d) => field.init(d as { field?: string }), preload: () => field.preload() }, { field: "forlorn_forest" }, { hold: true });
+    art.boot({ init: (d) => field.init(d as { field?: string }), preload: () => field.preload() }, { field: "forlorn_fen" }, { hold: true });
     vi.advanceTimersByTime(300);
     art.finish();
     vi.runAllTimers();
@@ -1861,7 +2320,7 @@ describe("FieldScene art loading (FS-C4JWH §B R7–R8)", () => {
     expect(art.drawn.every((d) => d.destroyed)).toBe(true);
     art.camera.fades.length = 0;
 
-    art.boot({ init: (d) => field.init(d as { field?: string }), preload: () => field.preload() }, { field: "forlorn_forest" });
+    art.boot({ init: (d) => field.init(d as { field?: string }), preload: () => field.preload() }, { field: "forlorn_fen" });
     vi.runAllTimers();
     vi.useRealTimers();
 
@@ -1925,7 +2384,7 @@ describe("FieldScene arrival card (FS-PQ2TW; I-PQ2TW-4)", () => {
     );
     const tweens = { add: vi.fn((_tween: { targets?: unknown; alpha?: number }) => stub) };
     field.tweens = tweens;
-    Object.assign(field, { placePlayer: vi.fn(), drawGround: vi.fn(), drawObstacles: vi.fn(), drawEntrance: vi.fn() });
+    Object.assign(field, { placePlayer: vi.fn(), drawGround: vi.fn(), drawObstacles: vi.fn(), drawGates: vi.fn() });
 
     (field.init as (data?: { field?: string; arrival?: boolean }) => void)({ field: fieldId, arrival });
     field.create({ field: fieldId });
@@ -1942,7 +2401,7 @@ describe("FieldScene arrival card (FS-PQ2TW; I-PQ2TW-4)", () => {
 
   it.each([
     ["gentle_meadows", "Gentle Meadows", "The grass is soft, and the Spire is far."],
-    ["forlorn_forest", "The Forlorn Forest", "The dead have not left these trees."],
+    ["forlorn_fen", "The Forlorn Fen", "The fen took the village. Its dead walk the planks."],
     ["dev_test_room", "Dev Test Room", "Nothing here is kept."],
   ])("should put the dark up first thing at create on an arrival into %s, with its card (R11, R19)", (id, title, line) => {
     const { made, words } = createdAs(true, id);
@@ -1954,10 +2413,10 @@ describe("FieldScene arrival card (FS-PQ2TW; I-PQ2TW-4)", () => {
   });
 
   it("should put nothing up at create on a return (R5)", () => {
-    const { veil, words } = createdAs(false, "forlorn_forest");
+    const { veil, words } = createdAs(false, "forlorn_fen");
 
     expect(veil).toBeUndefined();
-    expect(words()).not.toContain("The Forlorn Forest");
+    expect(words()).not.toContain("The Forlorn Fen");
   });
 
   it("should hold the dark until the field's first state is drawn, then lift it once (R12)", () => {
@@ -2010,10 +2469,13 @@ describe("FieldScene the field's minimap (FS-P0HSP; I-P0HSP-4)", () => {
   function forestWithMap() {
     const stage = fieldOnStage();
     const field = stage.field as unknown as FieldUnderTest & Record<string, unknown>;
+    // the Forest's walls ride its world_entered, never a state (FS-JMQ16 §H R35b)
+    gameStoreForLooks.getState().setWorld("forest-1", "field", "forlorn_fen", WALLS);
+    (field as unknown as { init(data: { field: string }): void }).init({ field: "forlorn_fen" });
     const layers: Layer[] = [];
     const clock = { now: 0 };
     Object.assign(field, {
-      field: "forlorn_forest",
+      field: "forlorn_fen",
       size: FOREST_SIZE,
       time: { delayedCall: vi.fn(), get now() { return clock.now; } },
       minimapStage: { graphics: () => layer(layers), canvasImage: () => layer(layers) },
@@ -2036,7 +2498,6 @@ describe("FieldScene the field's minimap (FS-P0HSP; I-P0HSP-4)", () => {
         world_type: "field",
         current_player: { id: "self", entity_id: "me", position },
         other_players: others,
-        walls: WALLS,
         gates: [GATE],
       });
     const map = () => (field.minimap as { map: InstanceType<typeof WorldMinimap> } | undefined)?.map;
@@ -2058,6 +2519,7 @@ describe("FieldScene the field's minimap (FS-P0HSP; I-P0HSP-4)", () => {
   afterEach(() => {
     viewport.set({ width: 800, height: 600, renderScale: 1 });
     usePartyStore.setState({ party: null });
+    gameStoreForLooks.getState().setWorld("hub-1", "hub");
     vi.restoreAllMocks();
   });
 
@@ -2123,7 +2585,7 @@ describe("FieldScene the field's minimap (FS-P0HSP; I-P0HSP-4)", () => {
     const name = () => (field.minimap as { mapName?: { words: string; shown: boolean } } | undefined)?.mapName;
     expect(name()).toBeUndefined();
     render({ x: 2900, y: 1480 });
-    expect(name()?.words).toBe("The Forlorn Forest");
+    expect(name()?.words).toBe("The Forlorn Fen");
     expect(name()?.shown).toBe(true);
   });
 
@@ -2279,9 +2741,12 @@ describe("FieldScene charted ground kept (FS-P0HSP §D.25–§D.27; I-P0HSP-5)",
     useGameStore.setState({ activeCharacterId: character });
     const stage = fieldOnStage();
     const field = stage.field as unknown as FieldUnderTest & Record<string, unknown>;
+    // the Forest's walls ride its world_entered, never a state (FS-JMQ16 §H R35b)
+    useGameStore.getState().setWorld("forest-1", "field", "forlorn_fen", WALLS);
+    (field as unknown as { init(data: { field: string }): void }).init({ field: "forlorn_fen" });
     const clock = { now: 0 };
     Object.assign(field, {
-      field: "forlorn_forest",
+      field: "forlorn_fen",
       size: FOREST_SIZE,
       time: { delayedCall: vi.fn(), get now() { return clock.now; } },
       minimapStage: { graphics: () => any, canvasImage: () => any },
@@ -2290,7 +2755,7 @@ describe("FieldScene charted ground kept (FS-P0HSP §D.25–§D.27; I-P0HSP-5)",
       minimapStore: () => null,
     });
     const render = (position: { x: number; y: number }) =>
-      field.renderState({ world_type: "field", current_player: { id: "self", entity_id: "me", position }, other_players: [], walls: WALLS, gates: [GATE] });
+      field.renderState({ world_type: "field", current_player: { id: "self", entity_id: "me", position }, other_players: [], gates: [GATE] });
     const chart = () => (field.charting as { chart: { charted(cx: number, cy: number): boolean } } | undefined)?.chart;
     const cellAt = (p: { x: number; y: number }) => chart()!.charted(Math.floor(p.x / FIELD_CHART.cell), Math.floor(p.y / FIELD_CHART.cell));
     const frame = (ms: number) => {
@@ -2302,6 +2767,7 @@ describe("FieldScene charted ground kept (FS-P0HSP §D.25–§D.27; I-P0HSP-5)",
 
   afterEach(() => {
     useGameStore.setState({ activeCharacterId: null });
+    useGameStore.getState().setWorld("hub-1", "hub");
     vi.restoreAllMocks();
   });
 
@@ -2364,6 +2830,136 @@ describe("FieldScene charted ground kept (FS-P0HSP §D.25–§D.27; I-P0HSP-5)",
     expect(v.cellAt({ x: 600, y: 600 })).toBe(true);
     v.field.release("shutdown");
     expect(store.writes).toEqual([]);
+  });
+});
+
+// FS-JMQ16 §H R35b, §G R30d–R30e (I-JMQ16-7): a field's walls ride its world_entered, never a state;
+// the store keeps them, and the field draws its keep-outs from the store, once, with its first state.
+// Every arrival restarts the scene after the store has that arrival's walls, so it draws them again.
+describe("FieldScene still water over the ground (FS-X2F2H §Change: A sprawling Meadows R86)", () => {
+  const POND = { x: 1700, y: 1800, width: 360, height: 220, dressing: "water" as const };
+
+  /** The depths the placeholder floor (no ground art baked) and the water's plane are set to. */
+  function planesDrawn() {
+    const field = new FieldScene() as unknown as Record<string, unknown> & {
+      drawGround(gates: unknown[], walls: unknown[]): void;
+      drawStillWater(keepOuts: unknown[], surface: number): void;
+    };
+    const { made, add } = recordingStage({ records: true });
+    Object.assign(field, { add, art: { has: () => false } });
+    field.drawGround([ROAD_HOME], []);
+    const ground = made.filter((m) => m.depth !== undefined).map((m) => m.depth!);
+    field.drawStillWater([POND], 0x203040);
+    const water = made.filter((m) => m.depth !== undefined).map((m) => m.depth!).slice(ground.length);
+    return { ground, water };
+  }
+
+  it("should lay the pond over the placeholder floor, so it shows with no ground art baked", () => {
+    const { ground, water } = planesDrawn();
+    expect(ground.length).toBeGreaterThan(0);
+    expect(water).toHaveLength(1);
+    expect(water[0]).toBeGreaterThan(Math.max(...ground));
+  });
+
+  it("should lay the pond over the baked ground too, which stands at GROUND_DEPTH", () => {
+    const { water } = planesDrawn();
+    expect(water[0]).toBeGreaterThan(GROUND_DEPTH);
+  });
+});
+
+describe("FieldScene keep-outs drawn from the store (FS-JMQ16 §H R35b)", () => {
+  const WALLS = [
+    { entity_id: "w1", house_id: "w1", position: { x: 400, y: 300 }, width: 120, height: 80 },
+    { entity_id: "w2", house_id: "w2", position: { x: 2400, y: 1600 }, width: 60, height: 200 },
+  ];
+  const rectKey = (x: number, y: number, w: number, h: number) => `${x},${y},${w},${h}`;
+  const WALL_KEYS = new Set(WALLS.map((w) => rectKey(w.position.x, w.position.y, w.width, w.height)));
+  const any = absorbing();
+  const arrive = (walls: typeof WALLS) =>
+    useGameStore.getState().setWorld("meadows-1", "field", "gentle_meadows", walls);
+
+  /**
+   * A Meadows field started on an arrival with `walls`, its real keep-out drawing, no art baked, each
+   * placeholder block recorded. States never carry walls.
+   */
+  function keepOutsOnStage(walls: typeof WALLS) {
+    arrive(walls);
+    const { field: staged } = fieldOnStage();
+    const field = staged as unknown as FieldUnderTest & Record<string, unknown>;
+    const blocks: string[] = [];
+    const shapes: unknown = new Proxy(
+      {},
+      {
+        get: (_t, k) =>
+          k === "fillRect"
+            ? (x: number, y: number, w: number, h: number) => {
+                if (WALL_KEYS.has(rectKey(x, y, w, h))) blocks.push(rectKey(x, y, w, h));
+                return shapes;
+              }
+            : () => shapes,
+      },
+    );
+    const start = () => {
+      (field as unknown as { init(data: { field: string }): void }).init({ field: "gentle_meadows" });
+      Object.assign(field, { minimapStage: { graphics: () => any, canvasImage: () => any } });
+    };
+    field.add = { ...(field.add as object), container: () => any, graphics: () => shapes };
+    Object.assign(field, {
+      art: { has: () => false },
+      time: { delayedCall: vi.fn(), now: 0 },
+      showClassHud: vi.fn(),
+      chartStore: () => null,
+      minimapStore: () => null,
+      drawObstacles: (FieldScene.prototype as unknown as { drawObstacles: (...a: unknown[]) => void }).drawObstacles,
+    });
+    start();
+    const render = () =>
+      field.renderState({
+        world_type: "field",
+        current_player: { id: "self", entity_id: "me", position: ARRIVAL },
+        other_players: [],
+        gates: [ROAD_HOME],
+      });
+    const mapWalls = () => (field.mapField as { walls: readonly unknown[] }).walls;
+    /** The scene shut down and started again for the same field, as on any `world_entered`. */
+    const arriveAgain = (again: typeof WALLS) => {
+      field.release("shutdown");
+      arrive(again);
+      start();
+    };
+    return { blocks, render, mapWalls, arriveAgain };
+  }
+
+  afterEach(() => {
+    useGameStore.getState().setWorld("hub-1", "hub");
+    vi.restoreAllMocks();
+  });
+
+  it("should draw the arrival's walls once with the first state, though no state carries them, and map the same walls", () => {
+    const { blocks, render, mapWalls } = keepOutsOnStage(WALLS);
+    render();
+    render();
+    render();
+
+    expect(blocks).toHaveLength(WALLS.length);
+    expect(new Set(blocks)).toEqual(WALL_KEYS);
+    expect(mapWalls()).toEqual(WALLS);
+  });
+
+  it("should draw no keep-outs for a field with no walls", () => {
+    const { blocks, render, mapWalls } = keepOutsOnStage([]);
+    render();
+    expect(blocks).toEqual([]);
+    expect(mapWalls()).toEqual([]);
+  });
+
+  it("should draw the walls again after a re-arrival", () => {
+    const { blocks, render, arriveAgain } = keepOutsOnStage(WALLS);
+    render();
+    arriveAgain(WALLS);
+    render();
+    render();
+    expect(blocks).toHaveLength(2 * WALLS.length);
   });
 });
 
@@ -3394,5 +3990,508 @@ describe("FieldScene auras (FS-1J1CB R35)", () => {
     field.placePlayer(player, false);
 
     expect(field.auras.see).toHaveBeenCalledWith("r", player);
+  });
+});
+
+const { FieldBossFrame } = await import("./fieldBossFrame");
+type MonsterForFrame = import("@/types/gameState").MonsterState;
+
+// FS-THHST §G R32 (I-THHST-7): the rule is fieldBossFrame.test.ts's; here, that the field feeds it
+// each frame its latest state and the monsters it shows, and that the arrival card covers it
+describe("FieldScene the boss frame (FS-THHST §G R32)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const demon = {
+    entity_id: "demon",
+    archetype: "demon",
+    name: "Demon",
+    level: 5,
+    elite: false,
+    boss: true,
+    position: { x: ARRIVAL.x + 60, y: ARRIVAL.y },
+    facing: { x: 1, y: 0 },
+    action: "idle",
+    current_health: 300,
+    max_health: 400,
+  } as MonsterForFrame;
+
+  function framedField() {
+    const { field } = fieldOnStage();
+    const named: (string | null)[] = [];
+    const covers: boolean[] = [];
+    const frame = new FieldBossFrame({
+      update: (_delta, target, covered) => {
+        named.push(target?.entity_id ?? null);
+        covers.push(covered);
+      },
+      relayout: () => {},
+      texts: () => [],
+    });
+    const idle = { isDown: false };
+    Object.assign(field, {
+      time: { delayedCall: vi.fn(), now: 0 },
+      cameras: { main: { width: 800, height: 600, startFollow: vi.fn() } },
+      fight: { sync: vi.fn(), update: vi.fn(), release: vi.fn(), monsters: { targetable: () => [demon] } },
+      cursors: { left: idle, right: idle, up: idle, down: idle },
+      wasd: { left: idle, right: idle, up: idle, down: idle },
+      bossFrame: frame,
+    });
+    const tick = () => (field as unknown as { update(t: number, d: number): void }).update(16, 16);
+    return { field, named, covers, tick };
+  }
+
+  it("should name a hurt boss by the player in the frame each frame, from the field's latest state", () => {
+    const { field, named, tick } = framedField();
+    tick();
+    expect(named.at(-1)).toBeNull();
+
+    field.renderState({
+      world_type: "field",
+      current_player: { entity_id: "me", position: ARRIVAL, current_health: 100 },
+      other_players: [],
+      walls: [],
+      gates: [ROAD_HOME],
+      monsters: [demon],
+      projectiles: [],
+    });
+    tick();
+    expect(named.at(-1)).toBe("demon");
+  });
+
+  it("should cover the frame while the arrival card holds the top centre", () => {
+    const { field, covers, tick } = framedField();
+    Object.assign(field, { arrivalCard: { up: true, relayout: vi.fn() } });
+    tick();
+    expect(covers.at(-1)).toBe(true);
+  });
+});
+
+const { readFileSync: readManifest } = await import("node:fs");
+const { ArtLibrary: HutArtLibrary } = await import("@/render/art/library");
+const renderWorld = await import("@/render/world");
+const renderIso = await import("@/render/iso");
+const { hutGround, planHutStilts } = await import("@/render/world/hutKit");
+const { FEN_LOOK } = await import("@/render/world/fieldLook");
+const { FEN_DRESSING } = await import("@/render/world/fenDressing");
+const { SANDS_LOOK } = await import("@/render/world/fieldLook");
+const { SANDS_DRESSING, UNDERFOOT_DEPTH } = await import("@/render/world/sandsDressing");
+const { TOMB_LOOKS } = await import("@/render/world/fieldLook");
+const { TOMB_DRESSING } = await import("@/render/world/tombDressing");
+const { TOMB_WALLS } = await import("@/render/world/walls");
+const { LevelLights, TOMB_FIXED_LIGHT_CAP } = await import("@/render/world/floorLights");
+const { HALO_DEPTH } = await import("@/render/lighting");
+const { BARROW_HEX } = await import("@/utils/theme");
+const { TIMBER_PLACEHOLDER } = await import("./townBuildings");
+const { fieldResidentsOnScene } = await import("./fieldResidentViews");
+type HutMade = import("./recordingStage.standin").Made;
+
+// FS-6J5F3 §C R19–R24 (I-6J5F3-3): a hut is the town's building placed in a field, drawn and seen as
+// the town's are; the field's keep-out dressing keeps off its ground
+describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
+  const quiet = { warn: () => {} };
+  const BAKED = new HutArtLibrary(JSON.parse(readManifest(new URL("../../public/art/manifest.json", import.meta.url), "utf8")), quiet);
+  const BARE = HutArtLibrary.empty(quiet);
+  const { WALL_HEIGHT } = renderIso;
+
+  const wall = (id: string, x: number, y: number, width: number, height: number, house_id = "hut") => ({
+    entity_id: id,
+    house_id,
+    position: { x, y },
+    width,
+    height,
+  });
+  /**
+   * Old Mosswick's hut as the server cuts it (hub_map.go addHubBuilding): 240 × 240 at (140, 40), walls
+   * 20 thick, an 80-wide door gap centred in its south face, at x 220–300.
+   */
+  const HUT = [
+    wall("n", 140, 40, 240, 20),
+    wall("w", 140, 40, 20, 240),
+    wall("e", 360, 40, 20, 240),
+    wall("s1", 140, 260, 80, 20),
+    wall("s2", 300, 260, 80, 20),
+  ];
+  /** A furnishing standing in it: a wall of its house off its outline, drawn as furniture (FS-B0H2D R19). */
+  const FURNISHING = wall("f", 300, 80, 40, 40);
+  /** A keep-out (a house id of its own) standing on the ground before the hut's door, whose dressing would stand there too. */
+  const ROCK = wall("rock", 230, 300, 80, 80, "rock");
+  /** A second keep-out south of it, a trail's width off, so a forest strews its verges between them. */
+  const ROCK2 = wall("rock2", 290, 560, 120, 200, "rock2");
+  const IN_HUT = { x: 260, y: 160 };
+  const OUTSIDE = { x: 700, y: 700 };
+  const GROUND = hutGround(HUT);
+  const onHutGround = (at: { x: number; y: number }) =>
+    GROUND.some((r) => at.x >= r.x && at.x <= r.x + r.width && at.y >= r.y && at.y <= r.y + r.height);
+
+  interface HutField {
+    art: unknown;
+    look: unknown;
+    walls: readonly unknown[];
+    groundLayer?: unknown;
+    selfEntityID: string | null;
+    views: Map<string, unknown>;
+    field?: string;
+    lightMap?: unknown;
+    residents?: ResidentViews;
+    lore?: LoreObjects;
+    fight?: unknown;
+    drawObstacles(state: unknown): void;
+    drawHuts(): void;
+    showHuts(): void;
+  }
+
+  /** A light as the field's light map was handed it: the source, and when its halo shows. */
+  interface Lit {
+    source: { intensity: number };
+    haloWhen?: () => boolean;
+  }
+
+  /**
+   * A field on the recording stage, its obstacles and huts drawn from `walls` in `look`, the player
+   * outside; `fieldId` the field it is (the Meadows unless given), its light map recording each light.
+   */
+  function hutOnStage(
+    art: InstanceType<typeof HutArtLibrary>,
+    walls: readonly unknown[] = [...HUT, ROCK],
+    look: unknown = MEADOWS_LOOK,
+    fieldId = "gentle_meadows",
+  ) {
+    for (const fn of [renderWorld.addBuildings, renderWorld.addProp, renderWorld.addDressing, renderIso.addUprightBlock]) vi.mocked(fn).mockClear();
+    const field = new FieldScene() as unknown as HutField & Record<string, unknown>;
+    const stage = recordingStage();
+    const add = stage.add as Record<string, (...args: unknown[]) => HutMade>;
+    Object.assign(field, { add: stage.add, make: stage.add, textures: { exists: () => true, get: (key: string) => ({ key }) } });
+    field.art = art;
+    field.look = look;
+    field.walls = walls;
+    field.field = fieldId;
+    const lights: Lit[] = [];
+    field.lightMap = { add: (source: Lit["source"], haloWhen?: () => boolean) => void lights.push({ source, haloWhen }) };
+    const ground = { paint: vi.fn(), shade: vi.fn() };
+    field.groundLayer = ground;
+    field.drawObstacles({ gates: [ROAD_HOME], containers: [] });
+    const dressed = vi.mocked(renderWorld.addProp).mock.calls.map(([, , sheet, at]) => ({ sheet, at }));
+    field.drawHuts();
+    const player = (pos: { x: number; y: number }) => ({
+      pos: { ...pos },
+      sprite: add.container(0, 0, []),
+      name: add.text(0, 0, ""),
+      title: { setVisible: vi.fn(), stand: vi.fn(), show: vi.fn(), destroy: vi.fn() },
+    });
+    const self = player(OUTSIDE);
+    const mate = player(IN_HUT);
+    field.selfEntityID = "me";
+    field.views = new Map<string, unknown>([
+      ["me", self],
+      ["mate", mate],
+    ]);
+    /** Puts the player at `at` and runs the frame's huts. */
+    const standAt = (at: { x: number; y: number }) => {
+      self.pos.x = at.x;
+      self.pos.y = at.y;
+      field.showHuts();
+    };
+    return { field, stage, ground, dressed, mate, standAt, lights };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("should draw a house id on several walls as a building through the town's building pieces, its walls only, in the town's dark timber, and leave a house id of one wall a keep-out", () => {
+    hutOnStage(BARE, [...HUT, FURNISHING, ROCK]);
+    const calls = vi.mocked(renderWorld.addBuildings).mock.calls;
+    const drawn = calls.flatMap((call) => call[2] as readonly { entity_id: string }[]);
+    expect(drawn.map((w) => w.entity_id).sort()).toEqual(HUT.map((w) => w.entity_id).sort());
+    // the town's door in its door gap, and its pre-art dark timber block, never the stone one
+    for (const call of calls) expect(call[4]).toMatchObject({ doors: renderWorld.doorGaps, style: TIMBER_PLACEHOLDER });
+  });
+
+  it("should stand a hut's furnishing as furniture, a low block without art, shown only under its lifted roof", () => {
+    const { standAt } = hutOnStage(BARE, [...HUT, FURNISHING, ROCK]);
+    const { calls, results } = vi.mocked(renderIso.addUprightBlock).mock;
+    const onRect = calls.flatMap(([, x, y, w, h], i) => (x === 300 && y === 80 && w === 40 && h === 40 ? [i] : []));
+    expect(onRect).toHaveLength(1);
+    expect(calls[onRect[0]][6]).toBeLessThan(WALL_HEIGHT);
+    const parts = results[onRect[0]].value as HutMade[];
+    standAt(IN_HUT);
+    expect(parts.every((p) => p.visible)).toBe(true);
+    standAt(OUTSIDE);
+    expect(parts.some((p) => p.visible)).toBe(false);
+  });
+
+  it("should paint the hut's floor and lay its walls' shadows on the field's ground, as the town's are", () => {
+    const { ground } = hutOnStage(BAKED);
+    expect(ground.paint).toHaveBeenCalledWith([expect.objectContaining({ id: "hut", x: 140, y: 40, width: 240, height: 240 })]);
+    expect(ground.shade).toHaveBeenCalledTimes(1);
+    expect((ground.shade.mock.calls[0][0] as { shapes: unknown[] }).shapes.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["open country's rocks and clusters", MEADOWS_LOOK],
+    ["the Fen's dead stands, landmarks and verges", FEN_LOOK],
+  ])("should stand none of %s on a hut's footprint under its eave or the ground before its door", (_name, look) => {
+    const { dressed } = hutOnStage(BAKED, [...HUT, ROCK, ROCK2], look);
+    const verges = vi.mocked(renderWorld.addDressing).mock.calls.flatMap(([, , pieces]) => pieces.map((p) => ({ sheet: p.sheet, at: p.at })));
+    const pieces = [...dressed, ...verges];
+    // the keep-out is dressed, all but where the hut keeps its ground
+    expect(dressed.length).toBeGreaterThan(0);
+    expect(pieces.filter((p) => onHutGround(p.at))).toEqual([]);
+  });
+
+  it("should hide the field's verges and keep-out dressing by footprint while the player is in a hut, as the town hides its street", () => {
+    const { standAt } = hutOnStage(BAKED, [...HUT, ROCK, ROCK2], FEN_LOOK);
+    const verges = vi.mocked(renderWorld.addDressing).mock.results.flatMap((r) => (r.value as { sprites: HutMade[] }).sprites);
+    expect(verges.length).toBeGreaterThan(0);
+    standAt(IN_HUT);
+    expect(verges.filter((s) => s.visible)).toEqual([]);
+    standAt(OUTSIDE);
+    expect(verges.every((s) => s.visible)).toBe(true);
+  });
+
+  /**
+   * Mother Silt's hut as fen_map.go lays it: 240 × 240 at (1160, 2160), walls 20 thick, its 80-wide
+   * door gap centred in its east face; and the bog pools round it, 10 px off its west and north faces.
+   */
+  const FEN_HUT = [
+    wall("fn", 1160, 2160, 240, 20, "silt"),
+    wall("fw", 1160, 2160, 20, 240, "silt"),
+    wall("fs", 1160, 2380, 240, 20, "silt"),
+    wall("fe1", 1380, 2160, 20, 80, "silt"),
+    wall("fe2", 1380, 2320, 20, 80, "silt"),
+  ];
+  const pool = (id: string, x: number, y: number, width: number, height: number) => ({ ...wall(id, x, y, width, height, id), dressing: "water" });
+  const FEN_WATER = [pool("p1", 680, 1950, 640, 200), pool("p2", 1320, 1950, 120, 200), pool("p3", 680, 2150, 470, 300), pool("p4", 850, 2450, 300, 150)];
+  const IN_SILT = { x: 1280, y: 2280 };
+  const inSilt = (at: { x: number; y: number }) => at.x > 1160 && at.x < 1400 && at.y > 2160 && at.y < 2400;
+
+  // FS-T1V3G §C R26 (I-T1V3G-7)
+  it("should furnish the Fen's hut with its own kit, its hearth's brazier lit, halo and all, only while the player stands inside", () => {
+    const { standAt, lights } = hutOnStage(BAKED, [...FEN_HUT, ...FEN_WATER], MEADOWS_LOOK, "forlorn_fen");
+    const { calls, results } = vi.mocked(renderWorld.addProp).mock;
+    const inside = calls.flatMap(([, , sheet, at], i) => (inSilt(at) ? [{ sheet, i }] : []));
+    expect(inside.map((p) => p.sheet).sort()).toEqual(["barrel", "brazier", "shelf", "stool"]);
+    const brazier = (results[inside.find((p) => p.sheet === "brazier")!.i].value as { light?: Lit["source"] }).light;
+    const lit = lights.find((l) => l.source === brazier);
+    expect(lit, "the brazier's flame is on the light map").toBeDefined();
+
+    standAt(IN_SILT);
+    expect(lit!.source.intensity).toBeGreaterThan(0);
+    expect(lit!.haloWhen?.()).toBe(true);
+    standAt(OUTSIDE);
+    expect(lit!.source.intensity).toBe(0);
+    expect(lit!.haloWhen?.()).toBe(false);
+  });
+
+  /** The world planes drawn over the bog water's (GROUND_DEPTH + 0.5) and under everything standing: a stilt deck's. */
+  const decksOn = (stage: ReturnType<typeof recordingStage>) =>
+    stage.made.filter((m) => m.kind === "container" && m.depth !== undefined && m.depth > GROUND_DEPTH + 0.5 && m.depth < GROUND_DEPTH + 1);
+
+  it("should raise the Fen's hut on a plank platform with its posts at its water edges, drawn over the water and shown from outside, the keep-outs' dressing off its deck", () => {
+    const { stage, dressed, standAt } = hutOnStage(BAKED, [...FEN_HUT, ...FEN_WATER], MEADOWS_LOOK, "forlorn_fen");
+    const [stilts] = planHutStilts("forlorn_fen", [...FEN_HUT, ...FEN_WATER] as never);
+
+    const decks = decksOn(stage);
+    expect(decks).toHaveLength(1);
+    standAt(OUTSIDE);
+    expect(decks[0].visible).toBe(true);
+    const onDeck = (at: { x: number; y: number }) => stilts.deck.some((r) => at.x >= r.x && at.x <= r.x + r.width && at.y >= r.y && at.y <= r.y + r.height);
+    expect(dressed.filter((p) => onDeck(p.at))).toEqual([]);
+  });
+
+  // FS-T1V3G §C R20, R22–R25 (I-T1V3G-4): the Fen's keep-outs by kind and its golden's landmarks on the scene
+  it("should dress the Fen's water with reeds and no wall, its ruin with chapel walls, its other keep-outs with dead and drowned trees, and light a wisp on every golden point", () => {
+    const RUIN = { ...wall("r1", 300, 1200, 300, 30, "r1"), dressing: "ruin" };
+    const DEAD = wall("d1", 3000, 2600, 400, 240, "d1");
+    const { dressed, lights } = hutOnStage(BAKED, [...FEN_WATER, RUIN, DEAD], FEN_LOOK, "forlorn_fen");
+    const within = (at: { x: number; y: number }, w: { position: { x: number; y: number }; width: number; height: number }) =>
+      at.x >= w.position.x && at.x <= w.position.x + w.width && at.y >= w.position.y && at.y <= w.position.y + w.height;
+    const on = (w: (typeof FEN_WATER)[number] | typeof RUIN | typeof DEAD) => new Set(dressed.filter((p) => within(p.at, w)).map((p) => p.sheet));
+
+    expect(on(FEN_WATER[0])).toEqual(new Set(["reeds"]));
+    expect([...on(RUIN)].some((sheet) => sheet.startsWith("chapel_wall_"))).toBe(true);
+    expect([...on(RUIN)].every((sheet) => sheet.startsWith("chapel_wall_") || sheet === "rubble")).toBe(true);
+    expect([...on(DEAD)].length).toBeGreaterThan(0);
+    expect([...on(DEAD)].every((sheet) => ["tree_drowned", "tree_dead", "tree_dead_snag"].includes(sheet))).toBe(true);
+
+    const wisps = dressed.filter((p) => p.sheet === "wisp");
+    expect(wisps.map((p) => p.at)).toEqual(FEN_DRESSING.wisps);
+    // each wisp's necrotic pool, from its manifest entry, on the light map
+    const pools = lights.filter((l) => (l.source as { color?: number }).color === BARROW_HEX.necrotic);
+    expect(pools).toHaveLength(FEN_DRESSING.wisps.length);
+  });
+
+  // FS-RSRDG §E R32 (I-RSRDG-9): the Sands' keep-outs by kind and its golden's dressing on the scene
+  it("should dress the Sands' statue as its desert-kit prop and every golden entry at its point, the dunes lying flat under every body", () => {
+    const STATUE = { ...wall("s1", 1960, 1110, 80, 70, "s1"), dressing: "statue" };
+    hutOnStage(BAKED, [STATUE], SANDS_LOOK, "ashmar_sands");
+    const { calls, results } = vi.mocked(renderWorld.addProp).mock;
+    const drawn = calls.map(([, , sheet, at], i) => ({ sheet, at, depth: (results[i].value as { sprite: { depth: number } }).sprite.depth }));
+    expect(drawn.filter((p) => p.sheet === "desert_statue")).toHaveLength(1);
+    const strewn = drawn.filter((p) => ["desert_dune", "desert_dune_ripple", "desert_bones", "desert_scrub", "desert_reeds"].includes(p.sheet as string));
+    expect(strewn.map((p) => p.at)).toEqual(SANDS_DRESSING.map((d) => d.at));
+    for (const p of strewn) {
+      if ((p.sheet as string).startsWith("desert_dune")) expect(p.depth, p.sheet as string).toBe(UNDERFOOT_DEPTH);
+      else expect(p.depth, p.sheet as string).toBeGreaterThanOrEqual(renderIso.WORLD_DEPTH);
+    }
+  });
+
+  // FS-RSRDG §E R33, R34, R38 (I-RSRDG-10): a tomb level's walls, kit, golden, lights and urns on the scene
+  describe("a tomb level", () => {
+    /** A tomb keep-out as the server sends it: no house, its kind in `dressing`. */
+    const tomb = (id: string, x: number, y: number, width: number, height: number, dressing?: string) => ({
+      entity_id: id,
+      position: { x, y },
+      width,
+      height,
+      ...(dressing ? { dressing } : {}),
+    });
+    const MASONRY = [tomb("w1", 200, 200, 600, 40, "wall"), tomb("w2", 200, 240, 40, 400)];
+    const BRAZIER = tomb("b1", 400, 400, 40, 40, "brazier");
+    const SARCOPHAGUS = tomb("c1", 600, 500, 120, 50, "sarcophagus");
+    const ODD = tomb("o1", 900, 900, 60, 60, "statue");
+
+    type TombField = HutField &
+      Record<string, unknown> & {
+        levelLights?: unknown;
+        poolInteractables(state: unknown): void;
+        drawPassage(gate: unknown, kind: "door" | "stairs"): void;
+      };
+
+    /** A tomb level on the recording stage, `look` its look, its level lights recording what they put on the light-map. */
+    function tombOnStage(walls: readonly unknown[], look: unknown = TOMB_LOOKS.tomb_veiled_queen, art = BAKED) {
+      for (const fn of [renderWorld.addProp, renderWorld.addWalls]) vi.mocked(fn).mockClear();
+      const field = new FieldScene() as unknown as TombField;
+      const stage = recordingStage();
+      Object.assign(field, { add: stage.add, make: stage.add, textures: { exists: () => true, get: (key: string) => ({ key }) } });
+      Object.assign(field, { art, look, walls, field: "tomb_veiled_queen" });
+      const onMap: { radius: number; intensity: number }[] = [];
+      const direct = vi.fn();
+      field.lightMap = { add: direct };
+      if ((look as { tomb?: unknown }).tomb)
+        field.levelLights = new LevelLights<{ x: number; y: number; radius: number; intensity: number }>(
+          { add: (source) => void onMap.push(source), remove: (source) => void onMap.splice(onMap.indexOf(source), 1) },
+          TOMB_FIXED_LIGHT_CAP,
+        );
+      return { field, stage, onMap, direct };
+    }
+
+    it("should cut its masonry from the tomb's sandstone sheets, stand its kinds' props and its golden, and light its brazier through the level's cap", () => {
+      const { field, onMap, direct } = tombOnStage([...MASONRY, BRAZIER, SARCOPHAGUS, ODD]);
+      field.drawObstacles({ gates: [], containers: [] });
+
+      const [cut] = vi.mocked(renderWorld.addWalls).mock.calls;
+      expect((cut[2] as readonly { entity_id: string }[]).map((w) => w.entity_id)).toEqual(["w1", "w2"]);
+      expect(cut[4]).toBe(TOMB_WALLS);
+      const drawn = vi.mocked(renderWorld.addProp).mock.calls.map(([, , sheet, at, query]) => ({ sheet, at, animation: query?.animation }));
+      expect(drawn.filter((p) => p.sheet === "brazier").map((p) => p.at)).toEqual([{ x: 420, y: 420 }]);
+      expect(drawn.filter((p) => p.sheet === "sarcophagus" && p.animation === "shut").map((p) => p.at)).toEqual([{ x: 660, y: 525 }]);
+      const golden = TOMB_DRESSING.tomb_veiled_queen;
+      expect(drawn.filter((p) => ["tomb_gold", "tomb_urn", "tomb_glyph_panel"].includes(p.sheet as string) || p.animation === "open").map((p) => p.at)).toEqual(
+        golden.map((d) => d.at),
+      );
+      // the brazier's flame at the tomb's radius, counted under the cap, never straight onto the light-map
+      expect(onMap.map((l) => l.radius)).toEqual([200]);
+      expect(direct).not.toHaveBeenCalled();
+    });
+
+    // Edge States "Unbaked art": a keep-out with no art its placeholder block, golden dressing nothing
+    it("should draw every keep-out as a placeholder block with no art, and throw nothing", () => {
+      const { field, stage, onMap } = tombOnStage([...MASONRY, BRAZIER, SARCOPHAGUS, ODD], TOMB_LOOKS.tomb_veiled_queen, BARE);
+      expect(() => field.drawObstacles({ gates: [], containers: [] })).not.toThrow();
+      const blocks = stage.made.filter((m) => m.kind === "graphics").flatMap((m) => (m.calls.includes("fillRect") ? [m] : []));
+      expect(blocks.length).toBeGreaterThan(0);
+      expect(vi.mocked(renderWorld.addProp)).not.toHaveBeenCalled();
+      expect(stage.made.filter((m) => m.depth === HALO_DEPTH)).toEqual([]);
+      expect(onMap).toEqual([]);
+    });
+
+    it("should glint each gold heap above the light-map and light nothing for it", () => {
+      const { field, stage, onMap } = tombOnStage([]);
+      field.walls = [tomb("w1", 200, 200, 600, 40, "wall")];
+      field.drawObstacles({ gates: [], containers: [] });
+      const glints = stage.made.filter((m) => m.kind === "graphics" && m.depth === HALO_DEPTH);
+      expect(glints).toHaveLength(TOMB_DRESSING.tomb_veiled_queen.filter((d) => d.look === "gold").length);
+      expect(onMap).toEqual([]);
+    });
+
+    it("should stand each coffer, lore object and gate in its pool as it arrives, never a drop pile, braziers dropping first past the cap and gates never", () => {
+      const { field, onMap } = tombOnStage([BRAZIER]);
+      field.drawObstacles({ gates: [], containers: [] });
+      const container = (id: string, kind: string, x: number) => ({ container_id: id, kind, position: { x, y: 700 } });
+      const lore = { entity_id: "l1", kind: "lore_object", key: "tomb_queen_mural", position: { x: 300, y: 300 } };
+      field.poolInteractables({ containers: [container("c1", "sack", 500), container("p1", "drop_pile", 600)], seal_pieces: [lore] });
+      field.poolInteractables({ containers: [container("c1", "sack", 500)], seal_pieces: [lore] });
+      field.drawPassage({ entity_id: "g1", destination: "ashmar_sands", position: { x: 900, y: 1300 }, range: 80 }, "door");
+      expect(onMap).toHaveLength(4);
+      // ten more coffers: past twelve the brazier goes first, then coffers, and the door's pool stays
+      field.poolInteractables({ containers: [...Array(10).keys()].map((i) => container(`more${i}`, "chest", 40 + 120 * i)) });
+      expect(onMap).toHaveLength(TOMB_FIXED_LIGHT_CAP);
+      expect(onMap.some((l) => l.radius === 200)).toBe(false);
+      field.drawPassage({ entity_id: "g2", destination: "tomb_scribe_priest_2", position: { x: 100, y: 100 }, range: 80 }, "stairs");
+      expect(onMap).toHaveLength(TOMB_FIXED_LIGHT_CAP);
+    });
+
+    it("should stamp no level light outside a tomb, and draw a sack in a tomb as a burial urn, elsewhere as a sack", () => {
+      const urnOf = (look: unknown) => {
+        const { field } = tombOnStage([], look);
+        vi.mocked(renderWorld.showState).mockClear();
+        (field as unknown as { createPiles(): void }).createPiles();
+        const piles = field.piles as { sync(containers: unknown[], me?: string): void };
+        piles.sync([{ container_id: "s1", entity_id: "s1", kind: "sack", position: { x: 300, y: 300 }, is_open: false, items: [] }]);
+        piles.sync([{ container_id: "s1", entity_id: "s1", kind: "sack", position: { x: 300, y: 300 }, is_open: true, items: [] }]);
+        return vi.mocked(renderWorld.showState).mock.calls.map(([, , sheet, frame]) => `${sheet} ${frame}`);
+      };
+      expect(urnOf(TOMB_LOOKS.tomb_veiled_queen)).toEqual(["tomb_urn closed", "tomb_urn open"]);
+      expect(urnOf(MEADOWS_LOOK)).toEqual(["sack closed", "sack open"]);
+
+      const { field, direct } = tombOnStage([], MEADOWS_LOOK);
+      expect(field.levelLights).toBeUndefined();
+      field.poolInteractables({ containers: [{ container_id: "c1", kind: "sack", position: { x: 1, y: 1 } }] });
+      expect(direct).not.toHaveBeenCalled();
+    });
+  });
+
+  it("should stand a Meadows hut by water on the ground, with no platform", () => {
+    const { stage } = hutOnStage(BAKED, [...FEN_HUT, ...FEN_WATER], MEADOWS_LOOK);
+    expect(decksOn(stage)).toEqual([]);
+  });
+
+  it("should hide from the player outside whoever stands in the hut, plate and all: a teammate, its resident, its lore objects, its monsters with their shots and effects", () => {
+    const { field, stage, mate, standAt } = hutOnStage(BARE);
+    field.residents = fieldResidentsOnScene(field as never, BARE, () => ({}) as never);
+    const mosswick = { entity_id: "npc-1", name: "Old Mosswick", function: "", appearance: "hermit", position: { ...IN_HUT } };
+    field.residents.sync([mosswick] as never);
+    const shown = new Map<string, boolean>();
+    field.lore = new FieldLoreObjects(
+      { place: (_look, at) => ({ parts: [], setVisible: (v: boolean) => void shown.set(`${at.x},${at.y}`, v), destroy: () => {} }) },
+      { send: () => {}, say: () => {} },
+    );
+    const lore = (id: string, at: { x: number; y: number }) => ({ entity_id: id, kind: "lore_object", key: "meadows_shepherds_grave", position: at, cell: { x: 0, y: 0 }, active: false });
+    field.lore.sync([lore("in", { x: 200, y: 100 }), lore("out", { x: 600, y: 600 })] as never);
+    let rule: ((at: { x: number; y: number }) => boolean) | undefined;
+    field.fight = { monsters: { standing: () => [], hideWhere: () => {} }, hideWhere: (hidden: typeof rule) => void (rule = hidden) };
+
+    standAt(OUTSIDE);
+    expect(mate.sprite.visible).toBe(false);
+    expect((mate.name as HutMade).visible).toBe(false);
+    const [figure] = [...field.residents.standing()];
+    const plate = stage.made.find((m) => m.kind === "text" && m.args[2] === "Old Mosswick")!;
+    expect(plate).toBeDefined();
+    expect((figure.parts as unknown as HutMade[]).every((p) => !p.visible)).toBe(true);
+    expect(plate.visible).toBe(false);
+    expect(shown.get("200,100")).toBe(false);
+    expect(shown.get("600,600")).toBe(true);
+    expect(rule?.(IN_HUT)).toBe(true);
+    expect(rule?.(OUTSIDE)).toBe(false);
+
+    standAt(IN_HUT);
+    expect((figure.parts as unknown as HutMade[]).every((p) => p.visible)).toBe(true);
+    expect(plate.visible).toBe(true);
+    expect(shown.get("200,100")).toBe(true);
+    expect(rule?.(IN_HUT)).toBe(false);
+    expect(rule?.(OUTSIDE)).toBe(true);
   });
 });

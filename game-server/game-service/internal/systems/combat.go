@@ -1258,10 +1258,11 @@ func distanceToSegment(px, py, ax, ay, bx, by float64) float64 {
 // strike or shot an archer sidesteps (FS-8RZ51 R29). A hit on a
 // monster records its attacker, and the killing blow records the kill. A
 // Spellwarden's Arcane Ward takes its share from mana before HP. A monster's
-// strike on a Gravewarden wearer is reflected, on the whole hit. It reports
-// whether the hit landed.
+// strike on a Gravewarden wearer is reflected, on the whole hit. A hit on a
+// monster returning home after a tethered reset lands for nothing: no damage,
+// no attacker, no stun (FS-THHST §C R14). It reports whether the hit landed.
 func (s *CombatSystem) applyHit(attack components.AttackSnapshot, target *ecs.Entity) bool {
-	if !CanHit(attack, target, s.playerDamage) || s.sidestepped(attack, target) {
+	if !CanHit(attack, target, s.playerDamage) || s.sidestepped(attack, target) || returning(target) {
 		return false
 	}
 	hc, _ := target.GetComponent(ecs.ComponentTypeHealth)
@@ -1318,6 +1319,13 @@ func (s *CombatSystem) applyHit(attack components.AttackSnapshot, target *ecs.En
 	s.split(attack, target, crit)
 	s.shadowRefund(attack, target)
 	return true
+}
+
+// returning reports whether the target is a monster walking home after a
+// tethered reset (FS-THHST §C R14).
+func returning(target *ecs.Entity) bool {
+	mc, ok := target.GetComponent(ecs.ComponentTypeEnemy)
+	return ok && mc.(*components.MonsterComponent).Returning
 }
 
 // stunFor is how long Earthbreaker stuns the monster: bossStun on a boss,

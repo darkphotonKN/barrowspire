@@ -34,7 +34,7 @@ const gate = (destination: string, x: number, y: number) => ({
   position: { x, y },
   range: 80,
 });
-const GATES = [gate("spire", 1000, 50), gate("forest", 40, 580), gate("meadows", 1960, 360), gate("dev_test_room", 120, 900)];
+const GATES = [gate("spire", 1000, 50), gate("fen", 40, 580), gate("meadows", 1960, 360), gate("dev_test_room", 120, 900)];
 const NORMAL = 1 / 12;
 
 describe("townMap (FS-P0HSP §B, I-P0HSP-1)", () => {

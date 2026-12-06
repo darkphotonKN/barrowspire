@@ -265,18 +265,104 @@ const (
 	// how long a due respawn waits, in seconds, before trying again while a
 	// player in play stands within MonsterDelverExclusion of the point
 	FieldRespawnRetry = 1.0
+	// a camp stands all its members again this long after its last one died,
+	// in seconds, unless it names its own (FS-THHST §B R9)
+	FieldCampRespawnDelay = 180.0
+	// a camp member drawn farther than this from its camp's centre, in px,
+	// resets the camp, unless it names its own (FS-THHST §B R10, §C R12)
+	FieldCampTetherRadius = 600.0
+	// a patrol stands this long at each point of its route, in seconds,
+	// unless it names its own (FS-THHST §D R16)
+	FieldPatrolPause = 2.0
+	// a field boss stands again on its point this long after it died, in
+	// seconds, unless its point names its own (FS-THHST §F R24)
+	FieldBossRespawnDelay = 900.0
+	// a field boss drawn farther than this from its chamber's centre, in px,
+	// resets, unless its point names its own (FS-THHST §F R24, R27)
+	FieldBossChamberRadius = 600.0
+	// a dormant slot wakes when a player in play comes this close to its
+	// prop, in px, unless it names its own (FS-THHST §E R18)
+	FieldDormantWakeRadius = 180.0
+	// a woken dormant monster rises this long, in seconds, before it can
+	// move or strike (FS-THHST §E R19)
+	FieldRiseDuration = 1.2
 
 	// the Gentle Meadows' level band, inclusive
 	MeadowsMinLevel = 1
 	MeadowsMaxLevel = 2
+	// the Gentle Meadows' dens' band, inclusive: a den's, never the place's,
+	// so the boars keep theirs (FS-X2F2H §Change: A sprawling Meadows R76, W2)
+	MeadowsWolfMinLevel = 2
+	MeadowsWolfMaxLevel = 4
 	// the Gentle Meadows' drop chance over the Spire's row (fieldDrops)
 	MeadowsDropFactor = 0.35
 
-	// the Forlorn Forest's level band, inclusive, and its drop chance over
-	// the Spire's (FS-X2F2H D15, D17)
-	ForestMinLevel   = 8
-	ForestMaxLevel   = 12
-	ForestDropFactor = 0.5
+	// the Forlorn Fen's level band, inclusive, and its drop chance over the
+	// Spire's: the Forest's band and factor, unchanged (FS-T1V3G §B R17)
+	FenMinLevel   = 8
+	FenMaxLevel   = 12
+	FenDropFactor = 0.5
+
+	// the Wayfarers' Road's level band, inclusive, its drop chance over the
+	// Spire's and its loose monsters' respawn delay, in seconds (FS-W7RM2 §A
+	// R4)
+	WayfarersRoadMinLevel     = 8
+	WayfarersRoadMaxLevel     = 12
+	WayfarersRoadDropFactor   = 0.6
+	WayfarersRoadRespawnDelay = 90.0
+)
+
+// The Greywold Barrens. FS-94CK3 §C R18–R20, §B R13 (D2, D15).
+const (
+	// its level band, inclusive, its drop chance over the Spire's and its
+	// points' respawn delay, in seconds
+	BarrensMinLevel     = 12
+	BarrensMaxLevel     = 16
+	BarrensDropFactor   = 0.65
+	BarrensRespawnDelay = 90.0
+	// each standard spawn and respawn is a fallen soldier with this
+	// probability; the rest are fallen ghouls
+	BarrensFallenSoldierShare = 0.6
+	// a Barrens chest restocks this long after it was first opened, in
+	// seconds: the Forest's value, under its own name
+	BarrensChestRestockDelay = 300.0
+	// minimum centre-to-centre gap between two of its spawn points, in px
+	BarrensSpawnSpacing = 260.0
+	// no spawn point stands closer than this to the south arrival, in px,
+	// nor than BarrensArrivalExclusion to any other arrival
+	BarrensSouthArrivalExclusion = 500.0
+	BarrensArrivalExclusion      = 400.0
+	// the most keep-outs its layout lays, the castle's included
+	BarrensWallBudget = 160
+)
+
+// Castle Varnhold's floors. FS-94CK3 §F R32, §B R13 (D7, D15).
+const (
+	// the Great Hall's level band, inclusive (F1)
+	VarnholdHallMinLevel = 15
+	VarnholdHallMaxLevel = 16
+	// the Galleries' level band, inclusive (F2)
+	VarnholdGalleriesMinLevel = 16
+	VarnholdGalleriesMaxLevel = 17
+	// the Royal Quarters' level band, inclusive (F3)
+	VarnholdQuartersMinLevel = 17
+	VarnholdQuartersMaxLevel = 18
+	// the Keep's level band, inclusive (F4)
+	VarnholdKeepMinLevel = 18
+	VarnholdKeepMaxLevel = 19
+	// every floor's drop chance over the Spire's and its posts' respawn
+	// delay, in seconds
+	VarnholdDropFactor   = 0.75
+	VarnholdRespawnDelay = 240.0
+	// a floor's chest restocks this long after it was first opened, in seconds
+	VarnholdChestRestockDelay = 600.0
+	// the most keep-outs a floor's plan derives, its furniture included
+	VarnholdFloorWallBudget = 120
+	// Sir Corvane's level on the Keep's boss point, and his chamber's radius
+	// round the throne room's centre, in px: the room, the great doors outside
+	// it. He stands again FieldBossRespawnDelay after he falls (§H R39)
+	VarnholdBossLevel         = 20
+	VarnholdBossChamberRadius = 650.0
 )
 
 // Field loot. FS-X2F2H §Requirements 33–34 (D13, D25).
@@ -294,42 +380,134 @@ const (
 // drops as EliteMonsterDrop. A creature with no entry drops nothing.
 // FS-X2F2H §Requirements 31 (D17, D23).
 var FieldDropsAs = map[components.MonsterArchetype]components.MonsterArchetype{
+	// the Greywold Barrens' and Castle Varnhold's dead (FS-94CK3 §D R21, §G
+	// R34): the fallen as the ghoul, the knight as the troll
+	components.MonsterArchetypeFallenSoldier: components.MonsterArchetypeGhoul,
+	components.MonsterArchetypeFallenGhoul:   components.MonsterArchetypeGhoul,
+	components.MonsterArchetypeUndeadKnight:  components.MonsterArchetypeTroll,
+
 	// fodder drops as Spire fodder (D23)
 	components.MonsterArchetypeBoar: components.MonsterArchetypeGhoul,
-	// the Forest's dead: FS-3QHQZ names no row, so they drop as the boar does
+
+	// the Ashmar Sands' creatures, fodder all (FS-RSRDG §C R21)
+	components.MonsterArchetypeSunHusk:   components.MonsterArchetypeGhoul,
+	components.MonsterArchetypeJackal:    components.MonsterArchetypeGhoul,
+	components.MonsterArchetypeDustGhost: components.MonsterArchetypeGhoul,
+
+	// the tombs' mummy: its sheet sits in the brute band, so it drops as the
+	// troll (FS-RSRDG §D R22)
+	components.MonsterArchetypeMummy: components.MonsterArchetypeTroll,
+
+	components.MonsterArchetypeWolf: components.MonsterArchetypeGhoul,
+	// the Forest's dead: FS-3QHQZ named no row, so they drop as the boar does
 	components.MonsterArchetypeZombie: components.MonsterArchetypeGhoul,
 	components.MonsterArchetypeGhost:  components.MonsterArchetypeGhoul,
+	// the Fen's own dead (FS-T1V3G §B R14, R15): the drowned zombie as
+	// fodder, the mire lurker as the troll
+	components.MonsterArchetypeDrownedZombie: components.MonsterArchetypeGhoul,
+	components.MonsterArchetypeMireLurker:    components.MonsterArchetypeTroll,
+	// the Road's bandits as fodder; the always-elite brute drops as any elite
+	// (FS-W7RM2 §D R15)
+	components.MonsterArchetypeBanditCutthroat: components.MonsterArchetypeGhoul,
+	components.MonsterArchetypeBanditArcher:    components.MonsterArchetypeGhoul,
+	components.MonsterArchetypeBanditBrute:     components.MonsterArchetypeGhoul,
 }
 
-// The Forlorn Forest's population. FS-3QHQZ §Requirements 15–17, thinned by
-// FS-KSD6K §Requirements 8–10.
+// The Forlorn Fen's population. FS-T1V3G §A R7, R9, R10, §B R11, R17.
 const (
-	// standard (trail) spawn points, a uniform integer in [min, max]
-	ForestSpawnPointsMin = 12
-	ForestSpawnPointsMax = 16
-	// minimum centre-to-centre gap between two standard spawn points, in px,
-	// so the Forest's monsters spread out (FS-KSD6K R9). Its own value, not
-	// MonsterSpacing: that one holds every Spire spawn apart (spawnArea.open)
-	// and is set by the movement spatial hash, so raising it would move the
-	// Spire. Started at one trail width (240) and lowered until every seed of
-	// TestForestLayout_SpawnPoints places ForestSpawnPointsMin; never below
-	// 2 × MonsterSpacing.
-	ForestSpawnSpacing = 220.0
-	// no standard spawn point stands closer than this to the entrance, in px
-	ForestEntranceExclusion = 400.0
-	// each spawn and respawn is a ghost with this probability, else a zombie
-	ForestGhostShare = 1.0 / 12
-	// a side dead end's clearing holds a chest with this probability, else an
-	// elite; the main trail's always holds an elite
-	ForestChestShare = 0.5
-	// a clearing chest restocks this long after it was first opened, in
-	// seconds (FS-3QHQZ §Requirements 19, D20)
-	ForestChestRestockDelay = 300.0
+	// minimum centre-to-centre gap between two of the Fen's spawn points, in
+	// px: the roomier Forest's, so its dead spread out as the Forest's did
+	FenSpawnSpacing = 220.0
+	// no spawn point stands closer than this to the arrival point, in px
+	FenEntranceExclusion = 400.0
+	// each standard spawn and respawn is a ghost with this probability; the
+	// rest are the Fen's other dead
+	FenGhostShare = 0.6
+	// a Fen chest restocks this long after it was first opened, in seconds
+	FenChestRestockDelay = 300.0
+	// a dead Fen monster's point refills this long after its death, in
+	// seconds: the place's own, not the shared FieldRespawnDelay
+	FenRespawnDelay = 60.0
+	// the most keep-outs the Fen's layout lays (water, stands, ruin and the
+	// hut's walls together)
+	FenWallBudget = 200
 )
+
+// The Ashmar Sands. FS-RSRDG §A R1, R5, R7–R9.
+const (
+	// its level band, inclusive, its drop chance over the Spire's and its
+	// monsters' respawn delay, in seconds (R1)
+	AshmarSandsMinLevel     = 12
+	AshmarSandsMaxLevel     = 16
+	AshmarSandsDropFactor   = 0.65
+	AshmarSandsRespawnDelay = 90.0
+	// the least gap between two of its spawn points, in px: few, spread out
+	// (R7)
+	AshmarSandsSpawnSpacing = 350.0
+	// no spawn point stands closer than this to an arrival point, in px (R7)
+	AshmarSandsArrivalExclusion = 450.0
+	// no spawn point stands closer than this to the oasis' centre, in px:
+	// above ResidentSpawnClearance (R5)
+	AshmarSandsOasisClearance = 500.0
+	// the most keep-outs and dressing entries its layout lays (R8, R9)
+	AshmarSandsWallBudget     = 150
+	AshmarSandsDressingBudget = 160
+)
+
+// The Ashmar Sands' tombs, every level of each (FS-RSRDG §B R10, R13–R17).
+const (
+	// the Veiled Queen's one level's band, inclusive (R10)
+	TombVeiledQueenMinLevel = 16
+	TombVeiledQueenMaxLevel = 17
+	// the Scribe-Priest's upper and lower levels' bands, inclusive (R10)
+	TombScribePriest1MinLevel = 16
+	TombScribePriest1MaxLevel = 17
+	TombScribePriest2MinLevel = 17
+	TombScribePriest2MaxLevel = 18
+	// the Nine Kings' upper and lower levels' bands, inclusive (R10)
+	TombNineKings1MinLevel = 18
+	TombNineKings1MaxLevel = 19
+	TombNineKings2MinLevel = 18
+	TombNineKings2MaxLevel = 19
+	// a tomb level's drop chance over the Spire's and its monsters' respawn
+	// delay, in seconds, a woken sarcophagus's re-arm among them (R10, §D R24)
+	TombDropFactor   = 0.75
+	TombRespawnDelay = 240.0
+	// a tomb container restocks this long after it was first opened, in
+	// seconds: the Forest's 300 doubled (R15)
+	TombChestRestockDelay = 600.0
+	// the most keep-outs, dressing entries and braziers a level lays (R13,
+	// R17)
+	TombLevelWallBudget     = 120
+	TombLevelDressingBudget = 60
+	TombLevelBrazierBudget  = 6
+	// no spawn point or dormant slot stands closer than this to a level's way
+	// in, in px (R14)
+	TombArrivalExclusion = 400.0
+	// a king's level, its respawn delay in seconds (15 min) and its chamber's
+	// radius round its chamber stamp, in px: the room, not through its walls
+	// (R16, §D R25)
+	TombKingLevel         = 20
+	TombKingRespawnDelay  = 900.0
+	TombKingChamberRadius = 420.0
+)
+
+// TombElitePrefixes names every tomb level's elites, as in "Gilded Mummy"
+// (FS-RSRDG §B R10).
+var TombElitePrefixes = []string{"Gilded", "Ancient", "Hollow-eyed"}
+
+// AshmarSandsElitePrefixes names the Sands' elites, as in "Sunbaked Jackal":
+// the field list with a desert word for "Scarred" (FS-RSRDG §A R1).
+var AshmarSandsElitePrefixes = []string{"Sunbaked", "Old", "Great"}
 
 // FieldElitePrefixes is the authored list a field elite's name prefix is drawn
 // from, as in "Scarred Boar", in place of the barrow ElitePrefixes.
 var FieldElitePrefixes = []string{"Old", "Scarred", "Great"}
+
+// VarnholdElitePrefixes is the list every Greywold Barrens and Castle Varnhold
+// world names its elites from, as in "Oathbroken Undead Knight" (FS-94CK3 §C
+// R19, §G R36).
+var VarnholdElitePrefixes = []string{"Oathbroken", "Rusted", "Forsworn"}
 
 // The demon boss, Vorsk: no floor rolls it (FS-3103M §A R2). FS-77AB6
 // §Requirements 21, 24.
@@ -530,6 +708,28 @@ var (
 	}
 )
 
+// I-94CK3-3: the charge, Sir Corvane's signature move (FS-94CK3 §H R40,
+// D13). A rooted wind-up on the point its target stood on, a rush there (the
+// leap's travel, LeapTime) and a wide cone from where it lands, facing the
+// rush. Starting values; the knight-lord's sheet holds it.
+var chargeAbility = components.MonsterAbility{
+	Kind: components.MonsterAbilityCharge, Shape: components.AbilityCharge,
+	MinRange: 160, MaxRange: 420, WindUp: 0.9, LeapTime: 0.45, Cooldown: 9, Multiplier: 1.8,
+	Radius: 130, Arc: 140,
+}
+
+// I-RSRDG-5: the wake call, the mummy-king's signature move (FS-RSRDG §D
+// R26, §D′ R31). It lands no hit and is never chosen by range: the first time
+// in an engagement the king's health falls to components.CallThreshold, it
+// stands rooted for its wind-up, then calls up its chamber's dormant dead.
+var wakeCourtAbility = components.MonsterAbility{
+	Kind: components.MonsterAbilityWakeCourt, Shape: components.AbilityCall, WindUp: WakeCallWindUp,
+}
+
+// WakeCallWindUp is the seconds the mummy-king stands rooted from starting its
+// wake call to its landing (FS-RSRDG §D R26).
+const WakeCallWindUp = 1.0
+
 var monsterSheets = map[components.MonsterArchetype]monsterSheet{
 	components.MonsterArchetypeGhoul: {
 		Name: "Ghoul", HP: 40, Damage: 6,
@@ -586,7 +786,16 @@ var monsterSheets = map[components.MonsterArchetype]monsterSheet{
 		Defense: 2, MagicResistance: 0,
 		AggroRadius: 200, LeashRadius: 450,
 	},
-	// the Forest's shambling default (FS-3QHQZ §Requirements 18)
+	// field wildlife in packs: a crouch before the lunge (FS-X2F2H §Change: A
+	// sprawling Meadows R75, W4). Its sight stays within a resident's
+	// clearance less the talk range (ResidentSpawnClearance)
+	components.MonsterArchetypeWolf: {
+		Name: "Wolf", HP: 30, Damage: 6,
+		AttackInterval: 1.0, WindUp: 0.35, AttackRange: 45, MoveSpeed: 165 * commonconstants.PaceScale,
+		Defense: 1, MagicResistance: 0,
+		AggroRadius: 240, LeashRadius: 500,
+	},
+	// the shambling zombie, kept as an archetype (FS-T1V3G §F R37)
 	components.MonsterArchetypeZombie: {
 		Name: "Zombie", HP: 70, Damage: 9,
 		AttackInterval: 1.4, WindUp: 0.5, AttackRange: 45, MoveSpeed: 100 * commonconstants.PaceScale,
@@ -600,6 +809,102 @@ var monsterSheets = map[components.MonsterArchetype]monsterSheet{
 		Defense: 0, MagicResistance: 8,
 		AggroRadius: 300, LeashRadius: 560,
 	},
+
+	// the Forlorn Fen's own dead, field-only (FS-T1V3G §B R14, R15). The
+	// drowned zombie: the zombie's sheet under its own name
+	components.MonsterArchetypeDrownedZombie: {
+		Name: "Drowned Zombie", HP: 70, Damage: 9,
+		AttackInterval: 1.4, WindUp: 0.5, AttackRange: 45, MoveSpeed: 100 * commonconstants.PaceScale,
+		Defense: 5, MagicResistance: 1,
+		AggroRadius: 240, LeashRadius: 480,
+	},
+	// the mire lurker, each pool's elite: slow and hard-hitting, its slam on
+	// a long, readable wind-up. Held light for the elite multipliers
+	components.MonsterArchetypeMireLurker: {
+		Name: "Mire Lurker", HP: 150, Damage: 18,
+		AttackInterval: 2.2, WindUp: 0.8, AttackRange: 60, MoveSpeed: 80 * commonconstants.PaceScale,
+		Defense: 8, MagicResistance: 3,
+		AggroRadius: 200, LeashRadius: 420,
+	},
+
+	// the Greywold Barrens' and Castle Varnhold's dead, field-only (FS-94CK3
+	// §D R21, §G R34). The Fallen Soldier: the zombie, sturdier and armoured
+	components.MonsterArchetypeFallenSoldier: {
+		Name: "Fallen Soldier", HP: 80, Damage: 10,
+		AttackInterval: 1.4, WindUp: 0.5, AttackRange: 48, MoveSpeed: 105 * commonconstants.PaceScale,
+		Defense: 7, MagicResistance: 1,
+		AggroRadius: 230, LeashRadius: 480,
+	},
+	// the Fallen Ghoul: the ghoul, a little harder
+	components.MonsterArchetypeFallenGhoul: {
+		Name: "Fallen Ghoul", HP: 48, Damage: 7,
+		AttackInterval: 1.0, WindUp: 0.35, AttackRange: 45, MoveSpeed: 150 * commonconstants.PaceScale,
+		Defense: 3, MagicResistance: 0,
+		AggroRadius: 260, LeashRadius: 520,
+	},
+	// the Undead Knight: short of the troll, its aggro small so posts are
+	// pulled one at a time
+	components.MonsterArchetypeUndeadKnight: {
+		Name: "Undead Knight", HP: 110, Damage: 13,
+		AttackInterval: 1.5, WindUp: 0.55, AttackRange: 55, MoveSpeed: 115 * commonconstants.PaceScale,
+		Defense: 12, MagicResistance: 4,
+		AggroRadius: 220, LeashRadius: 520,
+	},
+	// the Ashmar Sands' creatures (FS-RSRDG §C R18–R20). The husk is the
+	// zombie's sheet under its own name, as the Barrow Thrall is
+	components.MonsterArchetypeSunHusk: {
+		Name: "Husk", HP: 70, Damage: 9,
+		AttackInterval: 1.4, WindUp: 0.5, AttackRange: 45, MoveSpeed: 100 * commonconstants.PaceScale,
+		Defense: 5, MagicResistance: 1,
+		AggroRadius: 240, LeashRadius: 480,
+	},
+	// the jackal: a quick, frail beast with no sheet to copy
+	components.MonsterArchetypeJackal: {
+		Name: "Jackal", HP: 34, Damage: 7,
+		AttackInterval: 0.9, WindUp: 0.3, AttackRange: 45, MoveSpeed: 170 * commonconstants.PaceScale,
+		Defense: 1, MagicResistance: 0,
+		AggroRadius: 260, LeashRadius: 520,
+	},
+	// and the dust ghost the ghost's
+	components.MonsterArchetypeDustGhost: {
+		Name: "Dust Ghost", HP: 30, Damage: 8,
+		AttackInterval: 0.9, WindUp: 0.3, AttackRange: 50, MoveSpeed: 175 * commonconstants.PaceScale,
+		Defense: 0, MagicResistance: 8,
+		AggroRadius: 300, LeashRadius: 560,
+	},
+
+	// the tombs' mummy (FS-RSRDG §D R22): slow and sturdy, a grasping two-hand
+	// attack on a long wind-up, no ability
+	components.MonsterArchetypeMummy: {
+		Name: "Mummy", HP: 110, Damage: 13,
+		AttackInterval: 1.6, WindUp: 0.6, AttackRange: 50, MoveSpeed: 85 * commonconstants.PaceScale,
+		Defense: 8, MagicResistance: 3,
+		AggroRadius: 220, LeashRadius: 480,
+	},
+	// the tombs' kings (FS-RSRDG §D R25): HP and damage are never authored
+	// here, a boss point's champion promotion at its level gives them
+	// (FS-THHST §F R25); the mummy's leash. Its one move is the wake call
+	components.MonsterArchetypeMummyKing: {
+		Name:           "Mummy-King",
+		AttackInterval: 1.8, WindUp: 0.7, AttackRange: 70, MoveSpeed: 90 * commonconstants.PaceScale,
+		Defense: 14, MagicResistance: 10,
+		AggroRadius: 300, LeashRadius: 480,
+
+		Ability: wakeCourtAbility,
+	},
+	// Sir Corvane the Oathbound (FS-94CK3 §H R38): HP and damage are never
+	// authored here, his boss point's champion promotion at its level gives
+	// them, the Demon's (FS-THHST §F R25). The dark warrior's rhythm, a touch
+	// quicker and heavier-armoured; his one move the charge (R40, R42)
+	components.MonsterArchetypeKnightLord: {
+		Name:           "Knight-Lord",
+		AttackInterval: 1.6, WindUp: 0.7, AttackRange: 70, MoveSpeed: 125 * commonconstants.PaceScale,
+		Defense: 18, MagicResistance: 10,
+		AggroRadius: 320, LeashRadius: 700,
+
+		Ability: chargeAbility,
+	},
+
 	// the tower's own dead: the Forest's sheets under their own names, with no
 	// field factor (FS-M8CSE §D R19). The Barrow Thrall is the zombie's
 	components.MonsterArchetypeBarrowThrall: {
@@ -661,6 +966,32 @@ var monsterSheets = map[components.MonsterArchetype]monsterSheet{
 
 		PoisonSeconds: PoisonDuration,
 	},
+	// the Road's bandits, field outlaws (FS-W7RM2 §D R15). The cutthroat is
+	// the turned Cutthroat's blade, a touch shorter in aggro so the road stays
+	// walkable
+	components.MonsterArchetypeBanditCutthroat: {
+		Name: "Bandit Cutthroat", HP: 60, Damage: 10,
+		AttackInterval: 1.0, WindUp: 0.35, AttackRange: 50, MoveSpeed: 165 * commonconstants.PaceScale,
+		Defense: 4, MagicResistance: 1,
+		AggroRadius: 280, LeashRadius: 560,
+	},
+	// the archer shoots as the Bone Archer does, its arrow and all
+	components.MonsterArchetypeBanditArcher: {
+		Name: "Bandit Archer", HP: 34, Damage: 8,
+		AttackInterval: 2.0, WindUp: 0.6, AttackRange: 320, MoveSpeed: 135 * commonconstants.PaceScale,
+		Defense: 3, MagicResistance: 1,
+		AggroRadius: 360, LeashRadius: 560,
+
+		Shot: boneArrowShot,
+	},
+	// the brute, its camp's elite: always spawned elite, so held light for
+	// the elite multipliers. An axe overhead on a long wind-up, no ability
+	components.MonsterArchetypeBanditBrute: {
+		Name: "Bandit Brute", HP: 80, Damage: 11,
+		AttackInterval: 1.8, WindUp: 0.7, AttackRange: 60, MoveSpeed: 110 * commonconstants.PaceScale,
+		Defense: 8, MagicResistance: 2,
+		AggroRadius: 260, LeashRadius: 520,
+	},
 }
 
 // killExperienceBase is what killing a level-1 monster of an archetype is worth,
@@ -673,8 +1004,34 @@ var killExperienceBase = map[components.MonsterArchetype]int{
 	components.MonsterArchetypeBloodDemon: 35, // FS-VHGE7 §A R13
 	components.MonsterArchetypeDaagon:     50, // FS-M8CSE §E R26: scaled by HP over the Blood Demon's
 	components.MonsterArchetypeBoar:       8,
+	components.MonsterArchetypeWolf:       10, // FS-X2F2H W4
 	components.MonsterArchetypeZombie:     15,
 	components.MonsterArchetypeGhost:      20,
+
+	// FS-T1V3G §B R14, R15: the drowned zombie the zombie's, the lurker its own
+	components.MonsterArchetypeDrownedZombie: 15,
+	components.MonsterArchetypeMireLurker:    30,
+
+	// FS-94CK3 §D R21, §G R34: the roster's HP rule against the family each
+	// re-tints (the zombie's 15 × 80/70, the ghoul's 10 × 48/40, the troll's
+	// 25 × 110/140)
+	components.MonsterArchetypeFallenSoldier: 17,
+	components.MonsterArchetypeFallenGhoul:   12,
+	components.MonsterArchetypeUndeadKnight:  20,
+	// FS-RSRDG §C R21, by the C8VM7 §E R33 rule: the husk the zombie's, the
+	// dust ghost the ghost's, the jackal the ghoul's 10 × 34/40
+	components.MonsterArchetypeSunHusk:   15,
+	components.MonsterArchetypeJackal:    9,
+	components.MonsterArchetypeDustGhost: 20,
+	// FS-RSRDG §D R22: the ghoul's 10 × 110/40, rounded
+	components.MonsterArchetypeMummy: 28,
+	// FS-RSRDG §D R25: the mummy's; a king on a boss point is a champion,
+	// whose kill pays the Demon's base at the boss multiplier (FS-THHST R26)
+	components.MonsterArchetypeMummyKing: 28,
+	// FS-94CK3 §H R38: the Demon's, whose HP it takes; on its boss point it is
+	// a champion, paid the Demon's base at the boss multiplier (FS-THHST R26)
+	components.MonsterArchetypeKnightLord: 25,
+
 	// FS-M8CSE §D R20: matching the Forest
 	components.MonsterArchetypeBarrowThrall: 15,
 	components.MonsterArchetypeSpireWraith:  20,
@@ -706,6 +1063,11 @@ var killExperienceBase = map[components.MonsterArchetype]int{
 	// FS-4EC7Z §D R14: standard experience, the ghoul's base × its HP over
 	// the ghoul's
 	components.MonsterArchetypeCutthroat: 15,
+	// FS-W7RM2 §D R15: the ghoul's base × HP over the ghoul's, the
+	// cutthroat's row kept
+	components.MonsterArchetypeBanditCutthroat: 15,
+	components.MonsterArchetypeBanditArcher:    11,
+	components.MonsterArchetypeBanditBrute:     20,
 }
 
 // Kill experience scaling. FS-BDA7X §Requirements 10.

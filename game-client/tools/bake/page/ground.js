@@ -242,6 +242,46 @@ Object.assign(MATERIALS, {
   },
 });
 
+// ── The Forlorn Fen's bog water (FS-T1V3G §C R20) ─────────────────────────────────────
+//
+// Still black-green water, dark but never black, all but flat: a slow murk under the surface and
+// the faintest ripple. Variant 0 is the open water every variant's edges return to; variant 1
+// carries drifts of duckweed, dull olive specks in clusters; variant 2 a faint pale sheen, a cold
+// skim of light lying across it. Nothing arcane-green: the weed is olive toward slate and brown.
+
+const BOG_DEEP = mix(mix("pitch", "arcaneDeep", 0.24), "necrotic", 0.07);
+const BOG_MURK = mix(mix("charcoal", "arcaneDeep", 0.3), "slate", 0.18);
+const DUCKWEED = mix(mix("arcaneDeep", "barrowBrown", 0.32), "slate", 0.22);
+const DUCKWEED_LIT = mix(DUCKWEED, "vellumDark", 0.3);
+const SHEEN = mix(mix("necrotic", "slateLight", 0.4), "vellumFaint", 0.2);
+
+Object.assign(MATERIALS, {
+  bog_water(u, v, s) {
+    const variant = Math.round((s - BASE_SEED) / 101);
+    const murk = fbm(u * 2, v * 2, 4480, 3, 2);
+    const swirl = fbm(u * 5, v * 5, s + 71, 2, 5);
+    const ripple = vnoise(u * 16, v * 16, s + 72, 16);
+    let c = mix(BOG_DEEP, BOG_MURK, 0.55 * smoothstep(0.3, 0.85, murk * 0.7 + swirl * 0.3));
+    c = shade(c, 0.94 + 0.1 * ripple);
+    let h = 0.03 * ripple;
+    if (variant === 1) {
+      // duckweed: specks gathered in drifts, each a tiny round leaf a touch lighter on top
+      const drift = smoothstep(0.42, 0.62, fbm(u * 3, v * 3, s + 73, 3, 3));
+      const leaf = voronoi(u * 22, v * 22, s + 74, 22);
+      if (leaf.f1 < 0.2 + 0.18 * drift && leaf.id < drift * 0.95) {
+        const t = 1 - leaf.f1 / (0.2 + 0.18 * drift);
+        c = mix(c, mix(DUCKWEED, DUCKWEED_LIT, smoothstep(0.4, 1, t) * leaf.id), smoothstep(0, 0.3, t));
+        h += 0.12 * t;
+      }
+    } else if (variant === 2) {
+      // a cold skim of light lying across the water, broken by the ripple
+      const band = 0.5 + 0.5 * Math.sin(2 * Math.PI * (u + 2 * v) + 4 * fbm(u * 2, v * 2, s + 75, 2, 2));
+      c = mix(c, SHEEN, 0.32 * smoothstep(0.78, 0.98, band) * (0.6 + 0.4 * ripple));
+    }
+    return { c, h };
+  },
+});
+
 const BASE_SEED = 1000;
 /** Key light, (world x, world y, up), toward the light: screen-left and high. */
 const L = (() => {

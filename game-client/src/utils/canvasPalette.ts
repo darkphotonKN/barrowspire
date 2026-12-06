@@ -206,6 +206,12 @@ export const palette = {
   dropPileBoneShade: shade(BARROW_HEX.vellumDark, 0.4),
   dropPileGlint: BARROW_HEX.amber,
   /**
+   * A tomb's grave gold (FS-RSRDG §E R34): the sparkle twinkling over a gold heap above the light-map,
+   * the purse's bright brass lifted pale, as the gold icon's glint. Never amber: gold heaps are
+   * dressing, nothing to act on.
+   */
+  graveGoldGlint: tint(BARROW_HEX.brassBright, 0.5),
+  /**
    * The run currencies' code-built icons (FS-T60CR §F R30, `src/render/art/currencyIcons.ts`):
    * gold is the purse's brass; a diamond is a cold bone-white stone, vellum drawn toward the pale
    * stone, with a vellum crown and glint and an ash-grey shaded side; fulgurite is lightning-fused
@@ -632,6 +638,13 @@ export const palette = {
   goblinStandIn: tint(BARROW_HEX.arcane, 0.35),
   ogreStandIn: tint(mix(BARROW_HEX.barrowBrown, BARROW_HEX.brass, 0.4), 0.4),
   darkWarriorStandIn: tint(BARROW_HEX.umbra, 0.3),
+  /**
+   * FS-T1V3G §C R27: the Fen's own dead until their bake lands, a multiply wash over the zombie's
+   * sheet, which the Fen holds. The drowned zombie in the cold slate of bog water; the mire lurker
+   * in the barrow's deep peat-brown, a darker hide than the ogre's earthen one.
+   */
+  drownedZombieStandIn: tint(BARROW_HEX.slate, 0.45),
+  mireLurkerStandIn: tint(BARROW_HEX.barrowDeep, 0.35),
   /**
    * FS-9JV5K §G R26: the wandering merchant's stand-in until his own art lands, the mercenary's
    * resident base sheet under a road-dust wash (the barrow's brown paled toward vellum), so his

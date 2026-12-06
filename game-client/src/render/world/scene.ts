@@ -10,6 +10,7 @@
 import type Phaser from "phaser";
 import { artSprite, showArt } from "@/render/art/phaser";
 import type { ArtLibrary, ArtLogger } from "@/render/art/library";
+import type { ArtLight } from "@/render/art/manifest";
 import {
   WALL_HEIGHT,
   WORLD_PX_PER_TILE,
@@ -104,6 +105,8 @@ interface GroundWorldBase {
   paths?: readonly Rect[];
   /** Ground under a forest's stands, laid as leaf litter (FS-3QHQZ §Requirements 25). */
   litter?: readonly Rect[];
+  /** Tiles over the ground, under the floors: a fen's bog water and boardwalks (FS-T1V3G §C R20, R21). */
+  overlay?: readonly GroundPiece[];
   look?: GroundLook;
   /**
    * Paint the ground in chunks no larger than this a side, screen px (FS-KE075 §H.44), each its
@@ -432,39 +435,46 @@ export class GroundLayer {
         if (x >= dx + rect.width || y >= dy + rect.height) continue;
         if (x + sheet.frameWidth <= dx || y + sheet.frameHeight <= dy) continue;
         const rt = part.rt ?? this.make(part);
-        // a frame's top-left at (x, y), as Phaser 3's batched frame draw placed it
-        rt.stamp(frame.texture, frame.frame, x - dx, y - dy, {
+        // a frame's top-left at (x, y), as Phaser 3's batched frame draw placed it; a mirrored
+        // tile from its centre, so it covers the same px
+        rt.stamp(frame.texture, frame.frame, x - dx + (p.flip ? sheet.frameWidth / 2 : 0), y - dy, {
           alpha: p.alpha ?? 1,
           tint: p.shade,
-          originX: 0,
+          originX: p.flip ? 0.5 : 0,
           originY: 0,
+          ...(p.flip ? { scaleX: -1 } : {}),
         });
       }
     }
   }
 }
 
-/** A light source for a sprite's sheet, if its manifest entry declares one. */
+/** A light source for a sprite's sheet, if its manifest entry declares one, else `fallback`'s. */
 function lightOf(
   art: ArtLibrary,
   sheet: string,
   anchor: Point,
   seed: number,
+  fallback?: ArtLight,
 ): LightSource | undefined {
-  const light = art.light(sheet);
+  const light = art.light(sheet) ?? fallback;
   return light && sourceFromManifest(light, anchor, seed);
 }
 
-/** A baked prop standing on a world position, sorted by its footprint. */
+/**
+ * A baked prop standing on a world position, sorted by its footprint. `query.light` is a light the
+ * sheet's manifest entry does not declare (a campfire's flame); one the sheet declares wins.
+ */
 export function addProp(
   scene: Phaser.Scene,
   art: ArtLibrary,
   sheet: string,
   at: Point,
-  query: { animation?: string; index?: number; layer?: number } = {},
+  query: { animation?: string; index?: number; layer?: number; light?: ArtLight } = {},
 ): { sprite: Phaser.GameObjects.Sprite; light?: LightSource } {
   const s = worldToScreen(at.x, at.y);
-  const sprite = artSprite(scene, art, s.x, s.y, sheet, query);
+  const { light: own, ...frame } = query;
+  const sprite = artSprite(scene, art, s.x, s.y, sheet, frame);
   sprite.setDepth(worldDepth(at.x, at.y, query.layer ?? 0));
   return {
     sprite,
@@ -473,6 +483,7 @@ export function addProp(
       sheet,
       s,
       tileHash(Math.round(at.x), Math.round(at.y), 17),
+      own,
     ),
   };
 }

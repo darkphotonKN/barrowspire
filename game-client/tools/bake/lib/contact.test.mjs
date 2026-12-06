@@ -175,6 +175,30 @@ describe("the sealed floor's contact sheet (FS-5FZ4J §K R57, lib/contact.mjs)",
   });
 });
 
+describe("the Forlorn Fen's contact sheet (FS-T1V3G §C R28, lib/contact.mjs)", () => {
+  const frame = Buffer.from(Array.from({ length: 16 }, () => [200, 200, 200, 255]).flat()).toString("base64");
+  const prop = (name, group, frames) => ({
+    name,
+    group,
+    frameWidth: 4,
+    frameHeight: 4,
+    directions: 1,
+    animations: { variants: { fps: 0, loop: false, frames: [Array(frames).fill(frame)] } },
+  });
+
+  it("writes the fen group's sheets, every variant, at game scale and at x3 on one sheet", () => {
+    const dir = mkdtempSync(join(tmpdir(), "fen-review-"));
+    const sheets = [prop("reeds", "fen", 3), prop("wisp", "fen", 2), prop("fern", "forest", 3)];
+    const files = writeReview({ sheets, facings: FACINGS, labels: new Map(), manifest: { sheets: {} }, theme: THEME, dir });
+    expect(files.map((f) => f.slice(dir.length + 1))).toContain("contact-fen.png");
+    const png = decodePng(readFileSync(join(dir, "contact-fen.png")));
+    // the five fen frames once at 1x (4 x 4) and once at 3x (12 x 12), and nothing of the fern
+    let lit = 0;
+    for (let i = 0; i < png.rgba.length; i += 4) if (png.rgba[i] === 200) lit++;
+    expect(lit).toBe(5 * 16 + 5 * 144);
+  });
+});
+
 describe("the wandering merchant's contact sheet (FS-9JV5K §G R26, lib/contact.mjs)", () => {
   // solid, opaque 4 x 4 frames, one grey per sheet, so each sheet's pixels can be counted apart
   const frame = (v) => Buffer.from(Array.from({ length: 16 }, () => [v, v, v, 255]).flat()).toString("base64");

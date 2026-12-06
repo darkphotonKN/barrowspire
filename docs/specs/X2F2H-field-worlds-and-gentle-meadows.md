@@ -483,3 +483,295 @@ the cost of the stats and notification side effects above.
 ## Change: Arrival card → FS-PQ2TW
 
 ## Change: The ESC menu in a field world → FS-G4VMQ
+
+## Change: Linked fields, one journey, respawn at the way in, empty fields sleep → FS-JMQ16
+
+## Change: A sprawling Meadows
+Status: work-order
+Date: 2026-12-05
+
+Scoped 2026-12-05 under the areas-development charter and promoted the same day `--from-thread`
+(no interview: the charter defaults every open question). Provenance tags as FS-JMQ16's:
+**[user]** the owner's call; **[agent, accepted]** proposed in the session and accepted;
+**[charter default]** decided by the agent under the charter ("make all decisions from here on
+yourself, build it, only escalate for big problems"); **[write-a-spec default]** a gap the notes
+left open at the acceptance-criteria level, filled at promotion. **All agent lane, game-server
+included [user].** Names are working titles; the owner picks final names later.
+
+> **Amended 2026-12-06 [charter cleanup, records only]:** the nearness edge state no longer says
+> walls arrive as the player nears them (FS-JMQ16's walls rulings). See "Amendment 2026-12-06" at
+> the end of this section's Requirements.
+
+The owner wants the existing fields "greatly improved: larger, more sprawling", with "things to
+click on for lore and depth", "like a simple hut in the boar meadows with a hermit" [user]. This
+change grows Gentle Meadows and fills it. It builds no new mechanism of its own beyond a wolf
+and a keep-out's dressing kind: it is the first consumer of [FS-JMQ16](JMQ16-linked-field-worlds-and-interiors.md)
+(gates between fields, nearness culling, sleep, the journey), [FS-6J5F3](6J5F3-field-lore-and-residents.md)
+(lore objects, residents, huts) and [FS-THHST](THHST-placed-enemy-behaviours.md) (camps), under
+ADR-0117 (hand-laid from stamps) and ADR-0116 (the Meadows sit on the hub's east-west line: no
+climate tint). Its east gate leads to [FS-W7RM2](W7RM2-the-wayfarers-road.md)'s Wayfarers' Road,
+which builds the wolf's second home.
+
+Decided:
+
+- **M1.** The Meadows grows to about 4000 × 2600 px, about 2× per axis, still a hand-laid open
+  meadow, now laid from stamps (ADR-0117): more tree clusters and rocks, a pond, hedgerows, a
+  toppled shrine, old boundary stones and a shepherd's grave. Its spawn count grows with area,
+  its density stays low. **[charter default]**
+- **M2.** Old Mosswick, a talk-only field resident (FS-6J5F3), lives in a simple walk-in hut
+  (the town's roof-lift building, FS-6J5F3) on a quiet rise away from the boars. **[user]**
+- **M3.** A second beast: the wolf, a re-proportioned quadruped under the field-wildlife clause,
+  in packs of 2–3 round a den, each pack an FS-THHST camp. Wolves are levels 2–4. **[user]**
+  (beast and packs), **[charter default]** (levels, camps)
+- **M4.** A new gate on the east edge leads to the Wayfarers' Road (FS-JMQ16 gates, FS-W7RM2).
+  The west entrance to the hub stays. **[user]**
+- **M5.** Boars keep their 45 s respawn and their level band; a wolf pack respawns as a group
+  180 s after its last member dies. **[charter default]**
+
+Defaults filled at promotion:
+
+- **W1. Boars keep the band they have in code, 1–2** (`MeadowsMinLevel` / `MeadowsMaxLevel`,
+  tuned by I-X2F2H-11), not the 1–4 of R53 that the notes' "boars keep 1–4" quoted. The notes
+  meant "unchanged". **[write-a-spec default]**
+- **W2. A wolf's band belongs to its pack, not the place.** The place's creature table and band
+  stay the boars'; a den names its creature (the wolf) and its own band (2–4). No wolf ever rolls
+  at a standard spawn point. **[write-a-spec default]**
+- **W3. Spawn numbers:** 28–32 boar spawn points and 3 wolf dens (packs of 3, 2 and 3, fixed per
+  den, hand-laid), about 37 beasts at full strength: no more beasts per px² than today's 12 over
+  2000 × 1000. **[write-a-spec default]**
+- **W4. The wolf's sheet** (starting values, to move in play): HP 30, damage 6, attack interval
+  1.0 s, wind-up 0.35 s (a crouch before the lunge), attack range 45 px, move speed 165 px/s
+  (× the shared pace scale, as every sheet), defense 1, magic resistance 0, aggro radius 240 px,
+  leash radius 500 px. Kill-XP base 10. It drops as the ghoul's row (fodder, as the boar, D23);
+  an elite wolf as the elite row. Elites roll at the place's rule (the Spire's floor-1 chance,
+  R28) and take the field prefixes (`Old`, `Scarred`, `Great`). **[write-a-spec default]**
+- **W5. Clearances:** no boar spawn point within 400 px of either arrival point (R52's rule, now
+  for two); no den within 600 px of either arrival point (FS-W7RM2's camp rule); dens at least
+  900 px apart, so two packs never chain-aggro; no spawn point within 500 px of the hut and no
+  den within 800 px of it (FS-6J5F3's resident clearance, sized for the "quiet rise").
+  **[write-a-spec default]**
+- **W6. The west entrance moves to the middle of the west edge** (the map is taller), and the
+  east gate sits at the middle of the east edge, each with its arrival point just inside it,
+  outside its range (FS-JMQ16's re-trigger rule). **[write-a-spec default]**
+- **W7. A keep-out names its dressing.** The client cannot tell a pond, a hedgerow or a den from
+  a grove by its size, so a field keep-out may carry a dressing kind on the wire; absent, the
+  client keeps today's size rule (grove or rock). FS-W7RM2's stream needs the same `water` kind.
+  **[write-a-spec default]**
+- **W8. The wolf is built from the archer's wolf** (`hound.js`, FS-X2CMM), re-proportioned and
+  re-toned under the field-wildlife clause, never a second copy of its build, and never sourced.
+  **[write-a-spec default]**
+- **W9. Lore text and Mosswick's lines are written here** (R79, R82), in the game's voice; each is
+  content the owner may rewrite in its one table. **[write-a-spec default]**
+- **W10. Keep-out budget:** the Meadows lays at most 80 keep-outs, asserted by a test, as the
+  Forest's wall budget is (FS-JMQ16). **[write-a-spec default]**
+
+### Requirements
+
+#### §I The place grows (supersedes R51's size and R52's counts)
+
+63. **Size** (M1). Gentle Meadows is 4000 × 2600 px (`MeadowsMapWidth`, `MeadowsMapHeight`).
+    R51's "about the hub's size" no longer holds; it still scrolls, still sits east of the hub.
+64. **The way in from the hub** (W6). The entrance gate back to the hub is on the west edge at
+    its vertical middle; the arrival point is just inside it, outside the gate's range. It still
+    hangs off the hub's east gate (`GateDestinationMeadows`); the hub side is unchanged.
+65. **Laid from stamps** (ADR-0117). The Meadows' layout is composed of placed stamps: a stamp is
+    a named, reusable layout piece (its keep-outs, and where it has them its spawn points, lore
+    objects, den or hut) given relative to its own origin; placing it at a point offsets every
+    entry. The Meadows uses at least these stamps: a grove (a tree cluster), a rock outcrop, a
+    hedgerow run, a pond, a wolf den, the hermit's rise and the shrine ruin. A stamp is data,
+    shared with every zone that lays from stamps (FS-W7RM2 first); the Meadows owns only its
+    own placements, in `meadows_map.go`.
+66. **Still fixed and open** (D19). The layout is the same on every pod and every call, handed
+    out as copies (as today). The middle stays open meadow; the dressing is sparse: more groves
+    and rocks than today in proportion to the area, never a forest.
+67. **The pond** is one water keep-out, about 360 × 220 px, in the southern half, away from both
+    gates. Nothing walks or shoots through it.
+68. **Hedgerows** are long, thin keep-outs along old field lines, broken by gaps at least
+    120 px wide. No hedgerow, alone or with other keep-outs, closes off any part of the open
+    ground.
+69. **Everything reachable.** Every spawn point, each den's camp points, the hut's door, every
+    lore object's interaction range and both gates' ranges are reachable on foot from the west
+    arrival point.
+70. **Keep-out budget** (W10). At most 80 keep-outs in all, counted by a test.
+71. **Spawn points** (W3, W5). 28–32 boar spawn points spread over the open ground; none inside a
+    keep-out, none within 400 px of either arrival point, none within 500 px of the hut. The
+    place's creature table stays the boar alone; band, stat and drop factors unchanged (W1).
+72. **Respawn unchanged** (M5). A boar spawn point respawns after `FieldRespawnDelay` (45 s), with
+    R27's exclusion wait, as today.
+
+#### §J A keep-out's dressing kind (W7)
+
+73. **A field keep-out may name its dressing**: `water` (the pond), `hedge` (a hedgerow) or `den`
+    (a wolf den's rock overhang). It is carried on that keep-out's wall in the state broadcast as
+    an optional `dressing` string. A keep-out with none (every keep-out in every world today) is
+    sent exactly as now; runs and the hub never send it.
+74. **The client dresses by kind first, then by size.** A keep-out with a kind takes that kind's
+    dressing; one without keeps today's size rule (a rock outcrop if narrow, else a grove). An
+    unknown kind is dressed by the size rule, never an error.
+
+#### §K The wolf and its dens
+
+75. **A new archetype, `wolf`** (M3), field wildlife, with W4's sheet in game-service's tuning
+    beside the boar's, a kill-XP row, and a drop row by reference (`FieldDropsAs`: the ghoul's).
+    The field stat factor (0.75) and the elite multipliers apply to it as to any field creature
+    (R29). It never appears in a run.
+76. **Three dens, each an FS-THHST camp** (M3, W3). Each den is a `den` keep-out with the pack's
+    camp points round its mouth: packs of 3, 2 and 3. A den's camp names its creature (the
+    wolf) and its band, levels 2–4 (W2); each member rolls its level in that band and its elite
+    at the place's rule (W4). Aggro, group reset and the group respawn are FS-THHST's camp rules,
+    unchanged here.
+77. **A pack respawns together** 180 s after its last member dies (M5; FS-THHST's camp timer).
+78. **Den placement** (W5): no den within 600 px of either arrival point or within 800 px of the
+    hut, and dens at least 900 px apart.
+
+#### §L Lore objects (FS-6J5F3)
+
+79. **Five lore objects** (M1, W9), each a placed FS-6J5F3 lore object with its key, a prop look
+    and its line, read in range as a lore line (FS-310T5):
+
+    | Key | Prop | Tone | Line |
+    |---|---|---|---|
+    | `meadows_toppled_shrine` | a wayside harvest shrine thrown on its face, its offering bowl cracked | lore | "A harvest shrine, face down in the grass. No one has set it up again. No harvest has been worth it." |
+    | `meadows_boundary_stone_west` | a squat boundary stone, lichened | lore | "A boundary stone. The farm's name is worn away. The line it marked has outlasted the farm." |
+    | `meadows_boundary_stone_north` | a taller stone cut with letters, leaning | dread | "Cut deep: THUS FAR AND NO FARTHER. Under it, scratched later: the tower could not read." |
+    | `meadows_boundary_stone_east` | a stone at a wheel-rutted track | lore | "The last stone of the meadow. Past it the grass gives way to cart ruts, and the ruts go east." |
+    | `meadows_shepherd_grave` | a low grave mound, a shepherd's crook laid across it | hope | "A shepherd's grave, his crook laid over it. The only grave for miles that has stayed shut." |
+
+80. The shrine ruin stands as its own stamp (R65) with a few fallen stones round it as small rock
+    keep-outs; the grave stands on a slight hill north of the pond; the three boundary stones
+    stand near the west, north and east edges respectively, the east one beside the track to
+    the east gate. None stands within 200 px of a spawn point, so reading never means a fight.
+
+#### §M Old Mosswick and his hut (FS-6J5F3)
+
+81. **The hut** (M2) is a placed FS-6J5F3 hut: one room, walls with a door gap, a roof that lifts
+    when a player steps inside, furnished with a cot, a stool, a cold hearth and herbs hanging
+    from the beams. It stands on the hermit's rise in the northern part of the map, well away
+    from the boars (R71, R78); its door faces open ground, never a keep-out.
+82. **Old Mosswick** is the Meadows' one resident: talk-only, never attacked or targeted,
+    standing inside the hut. Talking in range gives his telling, the town folk's way (*Go on*
+    turns the page, *Farewell* ends it, every telling starts at the first). His role reads
+    "Hermit of the Meadows". His passages (W9):
+    1. "You've the town on your boots. Sit if you like.\nI've the one stool, and I'm on it."
+    2. "I came out here before the tower. The boars were here first.\nWe've an understanding. I don't eat them, they don't eat me."
+    3. "Wolves came down out of the north this year. They never used to.\nSomething up there is pushing them south."
+    4. "East is the old road. Carts used to come with salt and news.\nNow it's only the ones who don't know better. Like you."
+    5. "That shepherd under the crook on the hill, I buried him.\nHe stays put. Ask me why and I'll tell you I don't know."
+83. **Mosswick's look**: the town's human figure (layered figure, ADR-0105) in his own outfit, an
+    old man with a long grey beard, a patched moss-green hooded cloak over undyed wool, a walking
+    staff. Built in code in the bake tool.
+
+#### §N The east gate to the Wayfarers' Road (M4)
+
+84. **An FS-JMQ16 field gate** on the east edge at its vertical middle (W6) leads to the
+    Wayfarers' Road (FS-W7RM2's field id) and names the Road's arrival point by its west gate.
+    Its own arrival point, where a player coming back from the Road stands, is just inside it,
+    outside its range. Taking it, being refused at it, carrying the body across, respawn at the
+    way in and settling the journey are FS-JMQ16's, unchanged here.
+85. **The hub's way stays.** The west entrance (R64) is the only way to the hub; the east gate is
+    the only way to the Road.
+
+#### §O The look (client)
+
+86. **The Meadows look grows, it does not change**: the same daylit greens, ambient and edge
+    tint (`MEADOWS_LOOK`), with dressing for the new kinds (R73): the pond as still water with a
+    reed fringe and rim stones; a hedgerow as a dense, low line of bush and bramble, broken
+    where its keep-outs break; a den as a rock overhang with a dark hollow and old bones at its
+    mouth. Groves and rocks keep today's dressing. Every piece is placed from the server's
+    walls, deterministic per position, as today (R54).
+87. **The lore props** (R79) are built in code in the bake tool, re-using and re-tinting
+    FS-6J5F3's or the town's props where one fits (gravestone, stele, statue), new only where
+    none does.
+88. **The hut** draws as a field hut on FS-6J5F3's building: wattle-and-daub walls, a low,
+    weathered thatch, one small window.
+89. **The east gate** reads as the road leaving the east edge with a signpost naming the
+    Wayfarers' Road (FS-JMQ16's gate label); the west gate keeps its road home.
+90. **The wolf** (M3, W8) is baked in the bake tool from the archer's wolf build, re-proportioned
+    leaner and rangier, its ruff ragged, its coat the field-wildlife clause's warm, desaturated
+    hide (barrowBrown, barrowDeep, umber, charcoal; a paler throat from the vellum mix), its eyes
+    the ember-red hostile accent as its one emissive. 8 directions; idle, walk (its gallop),
+    attack (a crouch held through the wind-up, the lunge and snap, recovery) and death (it falls
+    on its side and lies still: no gore). An elite sheet: bigger, a darker cape, a scarred
+    muzzle, a torn ear. Fodder by the quadruped size rule. It must read apart from the archer's
+    ally wolf at game scale: ember eyes against dark ones, warm brown against grey-brown, the
+    hostile plate, and no ally ring.
+91. **Art never blocks** (charter): the wolf, the props, the hut and Mosswick go to the owner on
+    a contact sheet after they are built. Until the wolf's sheet is baked the client draws a
+    wolf with the fallback monster look, as it draws any archetype it lacks.
+
+#### Amendment 2026-12-06: records catch up with the run [charter cleanup]
+
+Records only; no behaviour changes and no new decision. The nearness edge state said walls, dens
+and the hut arrive as the player nears them; FS-JMQ16's walls rulings of 2026-12-05 (D26, D27,
+R30d, R35b) send a field's walls whole in its `world_entered`, so only lore objects, residents and
+monsters are cut by nearness. The edge state is corrected, its struck text kept.
+
+### Acceptance Criteria
+
+Server (`make test` in `game-server/game-service`):
+
+- [ ] The Meadows is 4000 × 2600; its entrance gate is on the west edge at the vertical middle and its arrival point is inside the map and outside the entrance range.
+- [ ] The Meadows' layout is built from placed stamps; two calls return equal layouts, and mutating one does not change the next.
+- [ ] Every keep-out lies inside the map; there are at most 80; exactly one is `water` (about 360 × 220, in the southern half) and at least three are `hedge`.
+- [ ] From the west arrival point, every spawn point, every den camp point, the hut's door, every lore object and both gates are reachable on foot (a flood fill over the walkable grid).
+- [ ] There are 28–32 boar spawn points; none inside a keep-out, none within 400 px of either arrival point, none within 500 px of the hut; beasts per px² at full strength do not exceed today's.
+- [ ] The creature table is the boar alone, the band is unchanged (1–2), and the boar respawn is still 45 s.
+- [ ] There are three dens of 3, 2 and 3 wolves; every wolf rolls a level in 2–4; no wolf ever stands at a standard spawn point; no den is within 600 px of an arrival point or 800 px of the hut; dens are at least 900 px apart.
+- [ ] The wolf's sheet, kill-XP base and drop reference are W4's; a field wolf's stats are the sheet × 0.75 at its level (elite multipliers on top for an elite); an elite wolf is named with a field prefix.
+- [ ] A den's pack respawns as a group 180 s after its last member dies (FS-THHST's camp rule, exercised on the Meadows' place).
+- [ ] The five lore objects stand with their keys, none within 200 px of a spawn point.
+- [ ] The hut stands with its door facing open ground and Old Mosswick inside it, untargetable by monsters and players.
+- [ ] The east gate is on the east edge at the vertical middle, leads to the Wayfarers' Road, and its arrival point is inside the map and outside its range.
+- [ ] A wall with a dressing kind carries `dressing` in the state broadcast; a wall without one (every hub, run and Forest wall) is serialized exactly as before.
+- [ ] No HTTP endpoint, RPC or migration is added; `internal/matchmaker` and `internal/match_queue` are untouched.
+
+Client (`npm test`, lint, `npx tsc --noEmit` in `game-client`):
+
+- [ ] A keep-out with `water`, `hedge` or `den` takes that dressing; one with none, or an unknown kind, keeps the size rule; two clients plant identical dressing.
+- [ ] Each lore key has its line and tone from R79 in its one content table; reading a Meadows lore object in range raises that lore line.
+- [ ] Talking to Old Mosswick shows his role and R82's five passages in order with *Go on* / *Farewell*, the last offering only *Farewell*.
+- [ ] The east gate's signpost names the Wayfarers' Road.
+- [ ] `wolf` has a monster look with its own elite sheet; an elite wolf draws the elite sheet; before the sheets exist, a wolf draws the fallback look without an error.
+- [ ] `creature_wolf_base` and `creature_wolf_elite` are in the manifest with an `authored:` source, 8 directions and the 4 clips, in the wildlife group, and measure inside the fodder tier by the quadruped rule; `creature_hound_base` is byte-identical after the rebake.
+- [ ] The owner has the contact sheets for the wolf, the lore props, the hut and Mosswick (after the fact; not a gate).
+
+Live check (the owner's, one browser): walk in from the hub; the Meadows scrolls a good while
+before any edge; the pond, hedgerows, groves and the shrine ruin read; the hut stands on its rise
+with Mosswick inside; a pack at a den rises together when one wolf is struck; the east road's
+signpost names the Wayfarers' Road and walking into it crosses there.
+
+### Edge States
+
+- **The Road is not built yet.** The east gate slice lands only after FS-W7RM2's Road place is
+  registered (its issue is blocked on it); the rest of this change ships without it, with no
+  gate on the east edge.
+- **Coming back from the Road and falling.** The player respawns at the east gate's arrival
+  point, their way in (FS-JMQ16), not at the west entrance.
+- **A pack chases a player into the hut.** Walls and the door gap block monsters as any wall
+  does; a wolf that cannot reach its target leashes home as today. Mosswick is never a target.
+- **A pack pulled away from its den past its leash** resets as a whole (FS-THHST).
+- **A player stands by a den when the pack is due.** The group respawn waits as a spawn does
+  (R27, FS-THHST's camp rule).
+- **An empty Meadows** sleeps and wakes with its due respawns filled (FS-JMQ16), dens included.
+- **Two players talk to Mosswick at once.** Each sees their own telling from the first passage;
+  he keeps no state.
+- **A lore object read from out of range** gives FS-310T5's `too_far` line.
+- **An old client during the deploy** draws a wolf with the fallback look and dresses a kinded
+  keep-out by the size rule; nothing errors.
+- **Nearness culling** (FS-JMQ16): ~~on a map this size most walls, dens, lore objects and the hut
+  are out of a player's radius at any time; they arrive as the player nears them.~~ The walls (the
+  dens' and the hut's included) arrive whole on entry; lore objects, Mosswick and the monsters
+  beyond the radius arrive as the player nears them (corrected 2026-12-06: FS-JMQ16 D26, R30d).
+
+### Out of Scope
+
+- Farmsteads, more residents, a meadow boss (owner).
+- A worn road across the meadow between the gates; swimming or fishing in the pond; a raised
+  terrain height for the "rise" (it reads by the hut and its clearing, not by elevation).
+- Changes to the boar's sheet, look, band or respawn; changes to the hub's east gate.
+- The field minimap (FS-P0HSP), the loading bar (FS-C4JWH), quests, shops, headcount-scaled
+  respawn, wolf howls or any audio.
+- The gate, lore, resident, hut and camp mechanisms themselves (FS-JMQ16, FS-6J5F3, FS-THHST);
+  the Road's own map (FS-W7RM2).
+- Any HTTP endpoint, RPC, DB migration, or change to `internal/matchmaker`, `internal/match_queue`
+  or `.claude/skills`.

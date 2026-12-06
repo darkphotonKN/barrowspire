@@ -9,6 +9,7 @@ import (
 
 	commonconstants "github.com/darkphotonKN/barrowspire-server/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/matchmaker"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/messaging"
@@ -164,6 +165,9 @@ type SessionManager interface {
 	CheckLoadout(ctx context.Context, player *types.Player) error
 	EnterField(ctx context.Context, conn *websocket.Conn, fieldID string) (*game.Session, error)
 	LeaveField(ctx context.Context, player *types.Player) (*game.Session, error)
+	// CrossGate walks the member on conn through their field's gate to another
+	// field, carrying their body. FS-JMQ16 §B R6–R10.
+	CrossGate(ctx context.Context, conn *websocket.Conn, player *types.Player, to string) (*game.Session, error)
 	RenewToken(ctx context.Context, conn *websocket.Conn, token string) error
 	// spend_passive_point, as the connection's player (FS-8RZ51 R16–R20)
 	SpendPassivePoint(ctx context.Context, conn *websocket.Conn, nodeID string, rank int) error
@@ -394,15 +398,18 @@ func (c characterSwitch) to(character types.CharacterInPlay) switchVerdict {
 // worldEnteredMessage tells a client which world it is now in. Every transition
 // uses this one message, so the client has a single place to switch scenes.
 // FS-29KSH §Requirements 15. A field's also names the field, so the client
-// picks its look without inferring it; hub and run messages are unchanged
-// (FS-X2F2H §Requirements 2).
+// picks its look without inferring it, and carries every wall of it: a
+// field's walls ride each arrival, never a state, so they reach the scene the
+// switch starts (FS-X2F2H §Requirements 2; FS-JMQ16 §G R30d, D27). Hub and run
+// messages are unchanged.
 func worldEnteredMessage(session *game.Session) types.Message {
 	payload := map[string]interface{}{
 		"session_id": session.ID.String(),
 		"world_type": string(session.WorldType()),
 	}
-	if session.WorldType() == types.WorldTypeField {
+	if walls, ok := session.FieldWalls(); ok {
 		payload["field"] = string(session.FieldID())
+		payload["walls"] = walls
 	}
 
 	return types.Message{
@@ -414,7 +421,7 @@ func worldEnteredMessage(session *game.Session) types.Message {
 // worldEntryMessages is what a client is sent on entering session, in order:
 // world_entered, then, for a run, its current floor's map, so the map always
 // follows the world it belongs to on the one queue (FS-KE075 §F R32). The hub
-// and the fields send their walls per tick and have no map.
+// sends its walls per tick and a field in its world_entered; neither has a map.
 func worldEntryMessages(session *game.Session) []types.Message {
 	messages := []types.Message{worldEnteredMessage(session)}
 	if floorMap, ok := session.FloorMapMessage(); ok {
@@ -879,12 +886,27 @@ func (h *messageHub) Run(ctx context.Context) {
 			case constants.ActionRequestFloorMap:
 				h.answerFloorMap(clientPackage.Conn, time.Now())
 
-			// A player at a field's entrance walking home to the hub, beside
-			// leave_run. FS-X2F2H §Requirements 14–16.
+			// A player at a field's gate taking it: with no to, or to the hub,
+			// walking home beside leave_run (FS-X2F2H §Requirements 14–16);
+			// to another field, crossing into it carrying their body, which
+			// reads nothing and settles nothing (FS-JMQ16 §B R6–R9, ADR-0114).
 			case constants.ActionLeaveField:
 				player, exists := h.sessionManager.GetPlayerFromConn(clientPackage.Conn)
 				if !exists {
 					slog.Debug("leave_field from a connection with no player")
+					continue
+				}
+
+				if to, _ := clientPackage.Message.Payload["to"].(string); to != "" && to != string(components.GateDestinationHub) {
+					field, err := h.sessionManager.CrossGate(ctx, clientPackage.Conn, player, to)
+					if err != nil {
+						slog.Warn("Refusing leave_field", "player_id", player.ID, "to", to, "error", err)
+						h.refuseField(clientPackage.Conn, clientPackage.Message.Action, err)
+						continue
+					}
+					if err := h.sender.SendMessageToConn(clientPackage.Conn, worldEnteredMessage(field)); err != nil {
+						slog.Warn("Could not tell a player they crossed into a field", "player_id", player.ID, "error", err)
+					}
 					continue
 				}
 

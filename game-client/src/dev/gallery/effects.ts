@@ -51,7 +51,7 @@ import { ANTIDOTE_LOOK, HEAL_LOOK, restoreLook, ShimmerFx } from "@/render/effec
 import { playSlash } from "@/render/effects/slash";
 import { ChimneySmoke } from "@/render/effects/smoke";
 import { StunTells } from "@/render/effects/stun";
-import { FOREST_LOOK } from "@/render/world/fieldLook";
+import { FEN_LOOK } from "@/render/world/fieldLook";
 import { worldDepth } from "@/render/iso/shapes";
 import { HALO_DEPTH } from "@/render/lighting/lighting";
 import { BookEffectSet } from "@/render/world/bookEffects";
@@ -574,9 +574,9 @@ export const EFFECT_CARDS: EffectCard[] = [
   },
   {
     module: "mist",
-    name: "Forest mist",
+    name: "Fen mist",
     demo: (s) => {
-      const layer = addMist(s.scene, FOREST_LOOK.mist, 1);
+      const layer = addMist(s.scene, FEN_LOOK.mist, 1);
       s.later(HOLD_MS, () => layer.destroy());
     },
   },

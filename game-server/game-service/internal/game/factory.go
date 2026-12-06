@@ -208,12 +208,16 @@ func CreateFieldDropPileEntity(em *ecs.EntityManager, x, y float64, itemIDs []uu
 
 type WallConfig struct {
 	X, Y, Width, Height float64
+	// Dressing is a field keep-out's dressing kind; none for every other wall.
+	Dressing components.WallDressing
 }
 
 func CreateWallEntity(em *ecs.EntityManager, wallConfig WallConfig, houseID uuid.UUID) *ecs.Entity {
 	entity := em.CreateEntity()
 	wallID := uuid.New()
-	entity.AddComponent(components.NewWallComponent(houseID, wallID, wallConfig.Width, wallConfig.Height))
+	wall := components.NewWallComponent(houseID, wallID, wallConfig.Width, wallConfig.Height)
+	wall.Dressing = wallConfig.Dressing
+	entity.AddComponent(wall)
 	entity.AddComponent(components.NewTransformComponent(wallConfig.X, wallConfig.Y))
 	return entity
 }
@@ -372,7 +376,8 @@ func CreateSealPieceEntity(em *ecs.EntityManager, config SealPieceConfig) *ecs.E
 }
 
 // LorePieceConfig is one lore piece: its kind, the seal a mural tells, where
-// it stands and the cell that holds it; a wall clue's target kind and point.
+// it stands and the cell that holds it; a wall clue's target kind and point;
+// a lore object's key.
 type LorePieceConfig struct {
 	Kind   components.LoreKind
 	Tells  uuid.UUID
@@ -380,19 +385,31 @@ type LorePieceConfig struct {
 	Cell   components.Cell
 	Points components.ClueTarget
 	Target components.Spot
+	Key    string
 }
 
-// CreateLorePieceEntity stands a mural, a lore shrine or a wall clue, read by
-// interact; a piece of no seal, it wakes nothing (FS-5FZ4J §C R15, §F R39,
-// FS-0CQS4 §D R19). It has no Openable, so the interaction system never flips
-// it.
+// CreateLorePieceEntity stands a mural, a lore shrine, a wall clue or a field's
+// lore object, read by interact; a piece of no seal, it wakes nothing
+// (FS-5FZ4J §C R15, §F R39, FS-0CQS4 §D R19, FS-6J5F3 §A R2). It has no
+// Openable, so the interaction system never flips it.
 func CreateLorePieceEntity(em *ecs.EntityManager, config LorePieceConfig) *ecs.Entity {
 	entity := em.CreateEntity()
 	entity.AddComponent(&components.LorePieceComponent{
 		Kind: config.Kind, Tells: config.Tells, Cell: config.Cell, Points: config.Points, Target: config.Target,
+		Key: config.Key,
 	})
 	entity.AddComponent(components.NewTransformComponent(config.X, config.Y))
 	entity.AddComponent(components.NewInteractableComponent(commonconstants.DefaultInteractableRange))
+	return entity
+}
+
+// CreateDormantPropEntity stands a dormant slot's prop, occupied (FS-THHST §E
+// R18): no Wall, no Interactable and no Health, so it blocks nothing, is
+// read by no interaction and is hit by nothing.
+func CreateDormantPropEntity(em *ecs.EntityManager, prop components.DormantPropKind, x, y float64) *ecs.Entity {
+	entity := em.CreateEntity()
+	entity.AddComponent(&components.DormantPropComponent{Prop: prop, Occupied: true})
+	entity.AddComponent(components.NewTransformComponent(x, y))
 	return entity
 }
 
@@ -448,14 +465,14 @@ func CreateGateEntity(em *ecs.EntityManager, gate hubGate) *ecs.Entity {
 	return entity
 }
 
-// CreateFieldEntranceEntity places a field's entrance gate: the road back to
-// the hub, a gate like the hub's, with the place's own range and no arrival
-// point (the arrival is the place's). FS-X2F2H §Requirements 3, 14.
-func CreateFieldEntranceEntity(em *ecs.EntityManager, x, y, gateRange float64) *ecs.Entity {
+// CreateFieldGateEntity places one of a field's gates: a gate like the hub's,
+// with its own range, its destination and its arrival point in this world.
+// FS-X2F2H §Requirements 3, 14; FS-JMQ16 §A R1.
+func CreateFieldGateEntity(em *ecs.EntityManager, gate FieldGate) *ecs.Entity {
 	entity := em.CreateEntity()
-	entity.AddComponent(components.NewGateComponent(components.GateDestinationHub, nil))
-	entity.AddComponent(components.NewTransformComponent(x, y))
-	entity.AddComponent(components.NewInteractableComponent(gateRange))
+	entity.AddComponent(components.NewGateComponent(gate.Destination, &components.GateArrival{X: gate.Arrival.X, Y: gate.Arrival.Y}))
+	entity.AddComponent(components.NewTransformComponent(gate.At.X, gate.At.Y))
+	entity.AddComponent(components.NewInteractableComponent(gate.Range))
 	return entity
 }
 
@@ -490,8 +507,9 @@ func CreateResidentEntity(em *ecs.EntityManager, resident hubResident) *ecs.Enti
 // but for the Confessor (FS-8RZ51 § Change: A reset at the Confessor, U30), so
 // the wire carries them exactly as it does a wandering resident, but no wander
 // region and no velocity, so WanderSystem skips them and MovementSystem never
-// moves them. The innkeeper, the patrons and the smith. FS-B0H2D §Requirements 16.
-func CreateFixedResidentEntity(em *ecs.EntityManager, resident hubFixedResident) *ecs.Entity {
+// moves them. The innkeeper, the patrons and the smith (FS-B0H2D §Requirements
+// 16), and a field's residents (FS-6J5F3 §B R11).
+func CreateFixedResidentEntity(em *ecs.EntityManager, resident FixedResident) *ecs.Entity {
 	entity := em.CreateEntity()
 	npc := components.NewNPCComponent(resident.Name, resident.Function)
 	npc.Appearance = resident.Appearance
@@ -515,12 +533,14 @@ type MonsterConfig struct {
 	// is the archetype (FS-4EC7Z §F R24).
 	Look string
 	X, Y float64
-	// StatFactor scales a field monster's level stats before any promotion
-	// (FS-X2F2H §Requirements 29); 0 is a Spire monster's own, unscaled.
+	// StatFactor scales a field monster's level stats, after a field boss's
+	// champion promotion and before an elite's (FS-X2F2H §Requirements 29,
+	// FS-THHST §F R25); 0 is a Spire monster's own, unscaled.
 	StatFactor float64
-	// Champion is a top floor's champion boss: its HP and damage the Demon
-	// sheet's at its level, its mitigation its variant's × the champion
-	// multiplier (FS-C8VM7 §D R28). Boss is set with it.
+	// Champion is a top floor's champion boss, or a field boss: its HP and
+	// damage the Demon sheet's at its level, its mitigation its variant's ×
+	// the champion multiplier (FS-C8VM7 §D R28, FS-THHST §F R25). Boss is set
+	// with it.
 	Champion bool
 	// TopBoss is the boss the run's top floor places in the demon's stead,
 	// whose fall opens the way out (FS-R82P4 §A R2).
@@ -538,11 +558,13 @@ type MonsterConfig struct {
 func CreateMonsterEntity(em *ecs.EntityManager, config MonsterConfig) *ecs.Entity {
 	sheet := monsterSheets[config.Archetype]
 	stats := sheet.statsAt(config.Level)
-	if config.StatFactor > 0 {
-		stats = stats.scaled(config.StatFactor)
-	}
+	// the champion promotion first, so a field boss takes its place's factor
+	// on top of it (FS-THHST §F R25); a Spire champion has no factor
 	if config.Champion {
 		stats = stats.champion(config.Level)
+	}
+	if config.StatFactor > 0 {
+		stats = stats.scaled(config.StatFactor)
 	}
 	if config.Elite {
 		stats = stats.elite()

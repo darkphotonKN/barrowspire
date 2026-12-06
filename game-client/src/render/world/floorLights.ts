@@ -20,10 +20,12 @@ import { tileHash } from "./ground";
  * a chest or switch stands in under the tower's dark ambient (§B.7's readability floor);
  * `hallowed_altar` the hallowed altar's candles while it is dormant (FS-5FZ4J §J R51);
  * `merchant_lantern` the wandering merchant's lantern (FS-9JV5K §F R21); `way_out` the pool the way out
- * at the fallen top boss stands in (FS-R82P4 §E R18).
+ * at the fallen top boss stands in (FS-R82P4 §E R18); `gate` the pool a field interior's door or stairs
+ * stands in (FS-RSRDG §E R34).
  */
 export type FixedLightKind =
   | "stairs"
+  | "gate"
   | "interactable"
   | "sconce"
   | "brazier"
@@ -35,11 +37,14 @@ export type FixedLightKind =
 /** The most fixed lights one floor stamps. */
 export const FIXED_LIGHT_CAP = 24;
 
+/** The most fixed lights one tomb level stamps (FS-RSRDG §E R34): {@link FIXED_LIGHT_CAP}'s rule at a tomb value. */
+export const TOMB_FIXED_LIGHT_CAP = 12;
+
 /**
  * Past the cap, lights go in this order (§C.6), an interactable's pool last of all: it is what
  * keeps a chest reading as one. Just before it go the hallowed altar's candles, then the merchant's
  * lantern: they mark a Pray still to be had and a trader to reach, as the pool marks a chest. The
- * stairs pool and the way out's pool are not on it: they are never dropped.
+ * stairs pool, a gate's and the way out's pool are not on it: they are never dropped.
  */
 const DROP_ORDER: readonly FixedLightKind[] = [
   "slit",
@@ -211,5 +216,44 @@ export class FloorLights<S extends { readonly x: number; readonly y: number }> {
 
   private regionOf(screen: Point, at: Point | undefined): number {
     return this.regionAt(at ?? screenToWorld(screen.x, screen.y));
+  }
+}
+
+/**
+ * A field level's fixed lights, counted over the level as what casts them arrives (FS-RSRDG §E R34;
+ * FS-JMQ16 R35: a light is stamped with the thing that casts it): each held once under its key,
+ * and on every arrival the light-map made to match {@link budgetLights} at `cap`, so past it the
+ * braziers go first, then the interactable pools, and a gate's pool never. A light once stamped
+ * stays held; only the cap takes it off the light-map. Pure: the light-map is handed in.
+ */
+export class LevelLights<S extends { readonly x: number; readonly y: number }> {
+  private readonly held = new Map<string, FixedLight<S>>();
+  private readonly on = new Set<S>();
+
+  constructor(
+    private readonly map: LightMapPort<S>,
+    private readonly cap: number,
+  ) {}
+
+  /** The lights on the light-map now. */
+  get lit(): ReadonlySet<S> {
+    return this.on;
+  }
+
+  /** A light arrived with what casts it, held under `key`; a key already held is left as it is. */
+  add(key: string, kind: FixedLightKind, source: S): void {
+    if (this.held.has(key)) return;
+    this.held.set(key, { kind, at: { x: source.x, y: source.y }, light: source });
+    const kept = new Set(budgetLights([...this.held.values()], this.cap).map((l) => l.light));
+    for (const s of [...this.on])
+      if (!kept.has(s)) {
+        this.map.remove(s);
+        this.on.delete(s);
+      }
+    for (const s of kept)
+      if (!this.on.has(s)) {
+        this.map.add(s);
+        this.on.add(s);
+      }
   }
 }

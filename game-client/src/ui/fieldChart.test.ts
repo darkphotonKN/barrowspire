@@ -128,10 +128,10 @@ describe("the stored chart (FS-P0HSP §D.25–§D.27)", () => {
     };
     return { held, writes, reach: () => store };
   }
-  const MEADOWS = { width: 2000, height: 1000 };
+  const MEADOWS = { width: 4000, height: 2600 };
 
   it("should key a chart by character and field (§D.25)", () => {
-    expect(fieldChartKey("char-a", "forlorn_forest")).toBe("barrowspire_field_chart:char-a:forlorn_forest");
+    expect(fieldChartKey("char-a", "forlorn_fen")).toBe("barrowspire_field_chart:char-a:forlorn_fen");
   });
 
   it("should write {v, cell, cols, rows, bits} with the bits base64, row by row, lowest bit first (§D.25)", () => {
@@ -149,9 +149,9 @@ describe("the stored chart (FS-P0HSP §D.25–§D.27)", () => {
     const { reach } = fakeStore();
     const chart = new FieldChart(FOREST);
     chart.chartAround({ x: 600, y: 600 });
-    writeFieldChart(reach, "a", "forlorn_forest", chart);
-    expect(chartedOf(readFieldChart(reach, "a", "forlorn_forest", FOREST))).toEqual(chartedOf(chart));
-    expect(chartedOf(readFieldChart(reach, "b", "forlorn_forest", FOREST)).size).toBe(0);
+    writeFieldChart(reach, "a", "forlorn_fen", chart);
+    expect(chartedOf(readFieldChart(reach, "a", "forlorn_fen", FOREST))).toEqual(chartedOf(chart));
+    expect(chartedOf(readFieldChart(reach, "b", "forlorn_fen", FOREST)).size).toBe(0);
     expect(chartedOf(readFieldChart(reach, "a", "gentle_meadows", MEADOWS)).size).toBe(0);
   });
 
@@ -159,12 +159,12 @@ describe("the stored chart (FS-P0HSP §D.25–§D.27)", () => {
     const { reach } = fakeStore();
     const one = new FieldChart(FOREST);
     one.chartAround({ x: 600, y: 600 });
-    writeFieldChart(reach, "a", "forlorn_forest", one);
+    writeFieldChart(reach, "a", "forlorn_fen", one);
     const two = new FieldChart(FOREST);
     two.chartAround({ x: 2500, y: 1500 });
-    writeFieldChart(reach, "a", "forlorn_forest", two);
+    writeFieldChart(reach, "a", "forlorn_fen", two);
     const both = new Set([...within({ x: 600, y: 600 }), ...within({ x: 2500, y: 1500 })]);
-    expect(chartedOf(readFieldChart(reach, "a", "forlorn_forest", FOREST))).toEqual(both);
+    expect(chartedOf(readFieldChart(reach, "a", "forlorn_fen", FOREST))).toEqual(both);
     // and the writer's own chart takes the other tab's ground in
     expect(chartedOf(two)).toEqual(both);
   });
@@ -197,7 +197,7 @@ describe("the stored chart (FS-P0HSP §D.25–§D.27)", () => {
     const chart = new FieldChart(FOREST);
     chart.chartAround({ x: 600, y: 600 });
     const before = chartedOf(chart);
-    expect(() => writeFieldChart(reach, "a", "forlorn_forest", chart)).not.toThrow();
+    expect(() => writeFieldChart(reach, "a", "forlorn_fen", chart)).not.toThrow();
     expect(chartedOf(chart)).toEqual(before);
   });
 
@@ -205,8 +205,8 @@ describe("the stored chart (FS-P0HSP §D.25–§D.27)", () => {
     const { writes, reach } = fakeStore();
     const chart = new FieldChart(FOREST);
     chart.chartAround({ x: 600, y: 600 });
-    writeFieldChart(reach, null, "forlorn_forest", chart);
+    writeFieldChart(reach, null, "forlorn_fen", chart);
     expect(writes).toEqual([]);
-    expect(chartedOf(readFieldChart(reach, null, "forlorn_forest", FOREST)).size).toBe(0);
+    expect(chartedOf(readFieldChart(reach, null, "forlorn_fen", FOREST)).size).toBe(0);
   });
 });

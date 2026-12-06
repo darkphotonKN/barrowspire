@@ -4,6 +4,7 @@ import { CONTAINER_GUARDED } from "./floor";
 import { ENCOUNTER_REPLY_REASONS, encounterReplyNotice } from "./encounterLines";
 import { burnHeard, loreForEvent, loreForFall, loreForReply, newlyEscaped, turnedOn } from "./loreCopy";
 import { SHRINE_LINES, SealReplies } from "./sealLines";
+import { fieldLoreOf } from "./fieldLore";
 
 // the field's refusal words, real unless a test takes them away
 vi.mock("@/scenes/fieldRefusals", async (actual) => {
@@ -143,6 +144,14 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
       expect(loreForReply({ success: false, message, reason })).toEqual({ text, tone: "lore" });
     });
   });
+
+  // FS-6J5F3 §A R5, R8: a field's lore object read says its key's line from the field's table
+  it("should say a lore object's line by its key, and a key it does not know as weathered", () => {
+    const read = (key?: string) => loreForReply({ success: true, message: "", reason: "lore_object", key });
+    expect(read("meadows_shepherd_grave")).toEqual(fieldLoreOf("meadows_shepherd_grave").line);
+    expect(read("some_new_key")).toEqual({ text: "Weathered past reading.", tone: "lore" });
+    expect(read()).toEqual({ text: "Weathered past reading.", tone: "lore" });
+  });
 });
 
 describe("loreForFall (FS-XWHZP R16; FS-9K8EZ req 4)", () => {
@@ -187,6 +196,10 @@ describe("loreForEvent (FS-XWHZP R16)", () => {
 
   it("should hear the burn from hell in dread (FS-3103M R26, as amended)", () => {
     expect(loreForEvent({ kind: "burn_heard" })).toEqual({ text: "You hear a sound from hell", tone: "dread" });
+  });
+
+  it("should hear a mummy-king call its court in dread (FS-RSRDG §E R36)", () => {
+    expect(loreForEvent({ kind: "court_called" })).toEqual({ text: "The king cries out, and its court stirs.", tone: "dread" });
   });
 });
 

@@ -10,8 +10,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// r11 is FS-C8VM7 §B R11's table, as the sheets must carry it.
+// r11 is FS-C8VM7 §B R11's table, as the sheets must carry it, the
+// mummy-king's wake call (FS-RSRDG §D R26, §D′ R31) and Sir Corvane's charge
+// (FS-94CK3 §H R40): chosen between 160 and 420 px, a 0.9 s wind-up, a 0.45 s
+// rush, a 140°/130 px cone at 1.8 × damage and a 9 s cooldown.
 var r11 = map[components.MonsterAbilityKind]components.MonsterAbility{
+	components.MonsterAbilityCharge: {
+		Kind: components.MonsterAbilityCharge, Shape: components.AbilityCharge,
+		MinRange: 160, MaxRange: 420, WindUp: 0.9, LeapTime: 0.45, Cooldown: 9, Multiplier: 1.8,
+		Radius: 130, Arc: 140,
+	},
+	components.MonsterAbilityWakeCourt: {
+		Kind: components.MonsterAbilityWakeCourt, Shape: components.AbilityCall, WindUp: 1.0,
+	},
 	components.MonsterAbilityPounce: {
 		Kind: components.MonsterAbilityPounce, Shape: components.AbilityLeap,
 		MinRange: 120, MaxRange: 300, WindUp: 0.5, Cooldown: 6, Multiplier: 1.5, Radius: 60, LeapTime: 0.3,
@@ -73,6 +84,10 @@ var abilityHolders = map[components.MonsterArchetype]components.MonsterAbilityKi
 
 	components.MonsterArchetypeDarkWarrior: components.MonsterAbilityCleave,
 	components.MonsterArchetypeDarkReaper:  components.MonsterAbilityCleave,
+
+	components.MonsterArchetypeMummyKing: components.MonsterAbilityWakeCourt,
+
+	components.MonsterArchetypeKnightLord: components.MonsterAbilityCharge,
 }
 
 // Each R11 ability is on exactly the archetypes it names, with R11's numbers;

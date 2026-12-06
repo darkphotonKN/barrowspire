@@ -37,6 +37,23 @@ export const FAMILY_BASE = {
     rot: { base: "slateLight", steps: [["vellum", 0.42]] },
     shroud: { base: "charcoal", steps: [["slate", 0.4]] },
   },
+  // FS-RSRDG §F R41, R42: the bodies the Sands' and the tombs' re-tones are measured against
+  // forlorn.js TONE (the Forlorn Fen's zombie and ghost, as baked)
+  zombie: {
+    rot: { base: "necrotic", steps: [["vellumDark", 0.5], ["slate", 0.35]] },
+    shroud: { base: "vellumDark", steps: [["slate", 0.55], ["charcoal", 0.22]] },
+  },
+  ghost: {
+    pale: { base: "vellum", steps: [["necrotic", 0.7], ["slateLight", 0.1]] },
+    gown: { base: "vellum", steps: [["necrotic", 0.62], ["slateLight", 0.18]] },
+    wisp: { base: "vellumDark", steps: [["necrotic", 0.5], ["slateLight", 0.2]] },
+  },
+  // mummy.js: linen the colour of old bone, the bands dark where they overlap, stained with resin
+  mummy: {
+    linen: { base: "vellumDark", steps: [["vellum", 0.35]], shade: 0.95 },
+    wrapDark: { base: "vellumDark", steps: [["barrowBrown", 0.35]] },
+    resin: { base: "barrowBrown", steps: [["barrowDeep", 0.4]] },
+  },
   // forlorn.js BONE_TONE
   spire_wraith: {
     pale: { base: "vellum", steps: [["slateLight", 0.08]] },
@@ -163,6 +180,50 @@ export const VARIANT_TONES = {
   },
 };
 
+/**
+ * FS-RSRDG §F R41, R42 (ADR-0117's re-toned kits): the Ashmar Sands' creatures and the tombs' elite,
+ * each a body we have baked again in another place's colour, on the same rig and clips. Shaped as a
+ * variant (`family`, `below`, `tones`) and held to the variant rule against its source
+ * (variantTones.test.mjs), but no tier of the Spire's roster (FS-C8VM7 §H), so kept apart from it.
+ */
+export const RETONES = {
+  // the zombie sun-dried: its grave-rot skin gone to cured leather, its shroud bleached by sand, its
+  // moss and earth only dust (forlorn.js `sunHusk`)
+  sun_husk: {
+    family: "zombie",
+    below: "zombie",
+    tones: {
+      rot: { base: "barrowBrown", steps: [["vellumDark", 0.35]] },
+      bruise: { base: "barrowDeep", steps: [["barrowBrown", 0.4]] },
+      moss: { base: "vellumDark", steps: [["barrowBrown", 0.25]] },
+      earth: { base: "vellumDark", steps: [["brass", 0.2], ["barrowBrown", 0.2]] },
+      shroud: { base: "vellumDark", steps: [["barrowBrown", 0.15], ["slate", 0.12]], shade: 0.95 },
+      hairDead: { base: "barrowDeep", steps: [["vellumDark", 0.3]] },
+    },
+  },
+  // the ghost gone the colour of blown dust: a sand-pale body, a dust-brown wisp, its baked
+  // translucence kept (forlorn.js `dustGhost`)
+  dust_ghost: {
+    family: "ghost",
+    below: "ghost",
+    tones: {
+      pale: { base: "vellumDark", steps: [["barrowBrown", 0.1]] },
+      gown: { base: "vellumDark", steps: [["vellum", 0.15], ["slate", 0.1]] },
+      wisp: { base: "barrowBrown", steps: [["vellumDark", 0.4]] },
+    },
+  },
+  // the mummy's elite: gilded wrappings, tarnished gold over the linen (mummy.js `eliteMummy`)
+  mummy_elite: {
+    family: "mummy",
+    below: "mummy",
+    tones: {
+      linen: { base: "brass", steps: [["vellumDark", 0.3]] },
+      wrapDark: { base: "brass", steps: [["barrowBrown", 0.45]] },
+      resin: { base: "barrowDeep", steps: [["brass", 0.25]] },
+    },
+  },
+};
+
 /** A recipe's colour, through palette.js's `mix` and `shade`. */
 export function toneOf(mix, shade, recipe) {
   let c = recipe.base;
@@ -170,9 +231,9 @@ export function toneOf(mix, shade, recipe) {
   return shade(c, recipe.shade ?? 1);
 }
 
-/** A variant's tones, each key's colour, through palette.js's `mix` and `shade`. */
+/** A variant's (or a re-tone's, {@link RETONES}) tones, each key's colour, through palette.js's `mix` and `shade`. */
 export function variantTones(mix, shade, id) {
-  const v = VARIANT_TONES[id];
+  const v = VARIANT_TONES[id] ?? RETONES[id];
   if (!v) throw new Error(`variantTones: no variant "${id}"`);
   return Object.fromEntries(Object.entries(v.tones).map(([k, r]) => [k, toneOf(mix, shade, r)]));
 }

@@ -1111,9 +1111,9 @@ func TestBloodDemon_NeverInAFieldOrTheHub(t *testing.T) {
 	hub.populateMonsters(testSpireHeight, true, nil)
 
 	meadows := builtField(t)
-	forest, _, _ := builtForest(t, 7)
+	fen, _ := builtFen(t)
 
-	for name, s := range map[string]*Session{"hub": hub, "meadows": meadows, "forest": forest} {
+	for name, s := range map[string]*Session{"hub": hub, "meadows": meadows, "fen": fen} {
 		for _, m := range monstersIn(s) {
 			assert.NotEqual(t, components.MonsterArchetypeBloodDemon, monsterOf(m).Archetype, name)
 		}

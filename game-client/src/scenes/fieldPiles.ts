@@ -282,7 +282,11 @@ export class FieldPiles {
     else this.satchel.close();
   }
 
-  private nearest(at: Point): ContainerState | undefined {
+  /**
+   * The nearest pile, chest or sack within {@link PILE_REACH} of `at`, as last synced; none in reach,
+   * nothing. The field's E weighs it against its other reachables (`fieldReach.ts`, FS-6J5F3 §A R7).
+   */
+  nearest(at: Point): ContainerState | undefined {
     let best: ContainerState | undefined;
     let bestDistance = PILE_REACH;
     for (const { pile } of this.drawn.values()) {

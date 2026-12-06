@@ -3,7 +3,8 @@
  * fallen logs and a few bone piles strewn along the trails' verges, where the trodden ground
  * meets the stands. Decoration only: never interactable, never in physics, never in a message.
  *
- * The keep-out is the run dressing's own (`runDressing.ts`), computed from the Forest's broadcast:
+ * The Forest is gone (FS-T1V3G §F R38); the Fen strews its verges with this planner (§C R31). The
+ * keep-out is the run dressing's own (`runDressing.ts`), computed from the field's broadcast:
  * its walls, its road home's reach, its chests, and the map's edge. Every piece is drawn to a
  * verge, just outside a wall's keep-out off a stand's side, with the far side's stand across the
  * trail from it, so the walking line down a trail and the middle of a clearing stay clear. A candidate that breaks a rule is dropped, never nudged; every choice is a
@@ -84,7 +85,7 @@ const rectOf = (e: {
 });
 
 /**
- * The keep-out the Forest's broadcast sets: its walls, its road home's reach (as a door, with
+ * The keep-out a field's broadcast sets (the Fen's, as the Forest's was): its walls, its road home's reach (as a door, with
  * its approach), its chests and sacks (FS-1D6BX R14), and the map edge. A drop pile is not in
  * it: dressing never blocks.
  */

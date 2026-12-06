@@ -8,7 +8,7 @@ import { keptPlaces, type PlaceStore } from "./arrival";
 
 const hub = (session = "hub-a"): WorldEnteredPayload => ({ world_type: "hub", session_id: session });
 const run = (session = "run-a"): WorldEnteredPayload => ({ world_type: "run", session_id: session });
-const field = (id: "gentle_meadows" | "forlorn_forest", session = "field-a"): WorldEnteredPayload => ({
+const field = (id: "gentle_meadows" | "forlorn_fen", session = "field-a"): WorldEnteredPayload => ({
   world_type: "field",
   session_id: session,
   field: id,
@@ -45,7 +45,7 @@ describe("an arrival told from a return (FS-PQ2TW R5, R6)", () => {
     },
     {
       name: "another field on the same session",
-      seq: [field("gentle_meadows", "field-a"), field("forlorn_forest", "field-a")],
+      seq: [field("gentle_meadows", "field-a"), field("forlorn_fen", "field-a")],
       want: [true, true],
     },
     { name: "another world type on the same session", seq: [hub("s"), run("s")], want: [true, true] },

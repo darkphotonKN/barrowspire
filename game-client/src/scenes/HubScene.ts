@@ -38,12 +38,10 @@ import { hudLine } from "@/ui/uiSceneNotices";
 import { progressOf } from "@/ui/progress";
 import {
   ensureCharacterTextures,
-  ensureVillagerTexture,
   placeholderTexture,
   drawPlayerLegs,
 } from "@/utils/characterTextures";
 import {
-  WALL_HEIGHT,
   addUprightBlock,
   addWorldPlane,
   facingFrom,
@@ -64,13 +62,21 @@ import { prefersReducedMotion } from "@/render/effects/mist";
 import { drawTorchBar } from "@/ui/torchBar";
 import type { ArtLibrary } from "@/render/art/library";
 import { CharacterAnimator } from "@/render/art/character";
-import { folkLook } from "@/render/art/hubFolk";
 import { AMBIENT, LightMap, type LightSource } from "@/render/lighting";
 import { ensurePointerLook } from "@/render/cursors";
 // the effects module has no barrel: its runtime and smoke are imported by path
 import { EffectsRuntime } from "@/render/effects/runtime";
 import { ChimneySmoke } from "@/render/effects/smoke";
-import { townLines, type TownLines } from "./townLines";
+import { townLines } from "./townLines";
+import {
+  DialogueCard,
+  telling,
+  type Dialogue as TellingDialogue,
+  type DialogueChoice as TellingChoice,
+  type OpenDialogue,
+  type Speaker,
+} from "./telling";
+import { buildFolkFigure } from "./folkFigure";
 import { POINTS_RETURNED, confessorCard, confessorPriceCard, type OwnPassives } from "./confessorCards";
 import { RESET_PASSIVE_TREE, passiveResetCommands, type ResetHeard } from "@/ui/passiveResetCommands";
 import { v4 as uuid } from "uuid";
@@ -84,26 +90,18 @@ import {
   sigilPoints,
 } from "@/render/markers";
 import {
-  BAKE,
   BuildingView,
   GroundLayer,
   Occluders,
   PLACEHOLDER_STONE,
-  addBuildings,
-  addGables,
   addProp,
-  addRoof,
   addWalls,
   coverOf,
-  doorGaps,
-  hasWallArt,
   showState,
   housesFrom,
   insideHouse,
-  slabCover,
   tileHash,
   worldSeed,
-  type BuiltBuilding,
   type BuiltWalls,
   type Cover,
   type Figure,
@@ -141,19 +139,15 @@ import {
 } from "@/render/world/hubGraveyard";
 import {
   HUB_INDOOR_DRESSING,
-  furnishingOf,
   isChapel,
   isInn,
-  partitionInside,
   placeholderWarning,
   residentFacing,
   splitBellTower,
   BELL_TOWER_SHEET,
   HUB_BELL_TOWER_AT,
   HUB_BELL_TOWER_SORT,
-  splitFurnishings,
   townHouseLook,
-  type RoofSet,
 } from "@/render/world/hubInteriors";
 import { OUTDOOR_GROUND, type GroundLook } from "@/render/world/ground";
 import { planChimney } from "@/render/world/roofs";
@@ -173,8 +167,6 @@ import {
   answering,
   reportWorld,
   screenOwned,
-  type DialogueSound,
-  type DialogueSpeaker,
   type WorldBlockers,
   type WorldFacts,
   type WorldSide,
@@ -182,6 +174,7 @@ import {
   type WorldWindows,
 } from "@/ui/uiBridge";
 import { holdOneShots, type HeldMessages, type OneShotHandlers } from "./heldMessages";
+import { FLOOR_DECAL_DEPTH, TIMBER_PLACEHOLDER, townBuildingsOnScene, type DrawnRoof, type Interior } from "./townBuildings";
 
 /**
  * What the server sends the hub once, unasked: the queue's progress and handoff, the ready check
@@ -190,12 +183,8 @@ import { holdOneShots, type HeldMessages, type OneShotHandlers } from "./heldMes
  */
 const HUB_ONE_SHOTS = ["queue_status", "world_handoff", "world_handoff_failed", "party_ready_check", "party_notice"];
 import {
-  INTERIOR_PARTITION,
-  MASONRY_WALLS,
   trimCrop,
-  type WallSheets,
 } from "@/render/world/walls";
-import { buildingWallShadows, shadowsWithin, type GroundShadows } from "@/render/world/wallShadows";
 import { afterFrameSetUp, boundCamera, crispen, followWith, relayoutOn, viewport, zoomWorldView } from "@/render/viewport";
 import type { MinimapStage } from "@/ui/minimap";
 import { browserMinimapStore, type MinimapModeStore } from "@/ui/minimapMode";
@@ -231,20 +220,8 @@ const SIGIL_GAP = 3;
  * chest's lid (FS-VPD8Y R33).
  */
 const STASH_NAME_LIFT = 58;
-/**
- * What lies flat on a floor (a rug, the stash chest's plate): over the ground and its trails, under
- * the world band, so nothing standing on it is drawn under it.
- */
-const FLOOR_DECAL_DEPTH = 1;
-/** The stash chest's plate sits on the floor. */
+/** The stash chest's plate sits on the floor, as a rug does. */
 const STASH_PLATE_DEPTH = FLOOR_DECAL_DEPTH;
-/** World px tall: a furnishing's placeholder block, low enough to read as furniture, not a wall. */
-const FURNISHING_PLACEHOLDER_HEIGHT = 8;
-/**
- * World px tall: the Inn's partition's placeholder block without art, low like the baked masonry
- * it stands for, so the camera sees over it into either hall; taller than furniture.
- */
-const PARTITION_PLACEHOLDER_HEIGHT = 12;
 /**
  * World px tall: the bell tower's placeholder block on a client without its sheet, well over a
  * wall's so it reads as a tower (FS-R4MYX T10).
@@ -263,13 +240,6 @@ const HEARTH = HUB_HEARTH;
 const ROOF_EAVE = 10;
 /** A chimney over the roof piece it stands on (layer 2), on the same footprint. */
 const CHIMNEY_LAYER = 3;
-/** A town wall's placeholder block without art: dark timber, as the pre-art town was drawn. */
-const TIMBER_PLACEHOLDER = {
-  top: BARROW_HEX.barrowDeep,
-  south: shade(BARROW_HEX.barrowDeep, 0.3),
-  east: shade(BARROW_HEX.barrowDeep, 0.5),
-  edge: { width: 2, color: BARROW_HEX.barrowBrown, alpha: 0.8 },
-};
 /*
  * The well, market stalls, carts, crates, fences and the new dressing stand at the fixed spots in
  * render/world/hubKeepOut.ts, every one clear of the walking ground (FS-KYPQ9 §A.3–§A.5).
@@ -373,31 +343,11 @@ interface Pending {
   resetHeld: boolean;
 }
 
-/** One choice in an NPC's dialogue (FS-NSV3D §Requirements 3). */
-export interface DialogueChoice {
-  id: string;
-  label: string;
-  /** Amber for a thing the player can do, the cancel register for closing the box. */
-  register: "actionable" | "cancel";
-  /** What picking it does; without one, picking it only closes the dialogue. */
-  act?: (scene: HubScene) => void;
-  /** The dialogue stays up after the pick: a reply is being waited for. */
-  stays?: boolean;
-  /** Whether it can be picked now, read each time the dialogue is shown or a choice picked; omitted means always. */
-  enabled?: (pending: Pending) => boolean;
-  /** Picking it turns the page: the same speaker goes on with this, instead of the box closing. */
-  next?: (scene: HubScene) => Dialogue;
-  /** How it sounds as it is picked, where not its register's (FS-WDM0X § Change: Menu, dialog and notice sounds, M15). */
-  sound?: DialogueSound;
-}
+/** One choice in an NPC's dialogue (FS-NSV3D §Requirements 3): the shared telling's, acting on the town. */
+export type DialogueChoice = TellingChoice<HubScene, Pending>;
 
 /** What an NPC says and offers: a line and its choices, any number of them. */
-export interface Dialogue {
-  /** Who they are, under their name on the card. Residents have none. */
-  role?: string;
-  line: string;
-  choices: DialogueChoice[];
-}
+export type Dialogue = TellingDialogue<HubScene, Pending>;
 
 /** Who speaks when the player steps up to the Spire gate: the place, not a keeper. */
 const SPIRE_DOOR = "The Spire's door";
@@ -499,30 +449,6 @@ export const ELDER_TALE = [
 ];
 
 /**
- * One passage of a telling, the Elder's way: *Go on* turns to the next, *Farewell* ends it, and
- * the last offers only *Farewell*. No memory: every telling starts at the first passage. The
- * Elder and the town folk (FS-B0H2D R27) tell theirs alike; none of them offers the queue, queued
- * or not; the Spire's door does that. A teller with an offer (`TOWN_OFFERS`) makes it first on
- * every passage, so E and Enter pick it and *Go on* turns the page by its press (FS-3R0CV R1, R3).
- */
-function telling(lines: TownLines, passage = 0, offer?: DialogueChoice): Dialogue {
-  const { role, passages } = lines;
-  const farewell: DialogueChoice = { id: "farewell", label: "Farewell", register: "cancel" };
-  const last = passage >= passages.length - 1;
-  const ends: DialogueChoice[] = last
-    ? [farewell]
-    : [
-        { id: "on", label: "Go on", register: "actionable", next: () => telling(lines, passage + 1, offer) },
-        farewell,
-      ];
-  return {
-    role,
-    line: passages[Math.min(passage, passages.length - 1)],
-    choices: offer ? [offer, ...ends] : ends,
-  };
-}
-
-/**
  * What a fixed resident offers beside their telling, keyed by the exact name the server gives them,
  * as their lines are (`TOWN_LINES`): nothing is added to `NPCState` (FS-3R0CV R2). A resident with
  * no entry keeps their card as it was. Adding an offer is adding to this table.
@@ -551,29 +477,6 @@ const NPC_DIALOGUE: Record<string, (state: HubState) => Dialogue> = {
   // his reset, in place of his telling (FS-8RZ51 § Change: A reset at the Confessor, U31)
   confessor: ({ passives }) => confessorCard(passives),
 };
-
-/**
- * The dialogue the town has open (FS-TQZ5J A2 R29): who speaks, cut once as it opens, and what they
- * say and offer. The UI scene draws it from the data the town shows of it; the choices' doings stay here.
- */
-interface OpenDialogue {
-  /** Who was spoken to: a turned page cuts their bust again, as a fresh card always has. */
-  who: Speaker;
-  speaker: DialogueSpeaker;
-  dialogue: Dialogue;
-}
-
-/**
- * Who speaks: their name, the figure the player walked up to, if they are one, and whether it is the
- * Spire's door, whose panel walking out of the gate closes and which holds no movement (FS-0XMCP R8–R10;
- * FS-TQZ5J § Change: A conversation holds the player still, R143). Kept with the card, so every redraw
- * and turned page of it says so itself.
- */
-interface Speaker {
-  name: string;
-  entityId?: NPCState["entity_id"];
-  door?: true;
-}
 
 /**
  * One player as the scene sees them.
@@ -635,12 +538,6 @@ interface NPCView {
  * furnishings and indoor dressing, and its hearth's or forge's light with the light's own
  * intensity, restored when the roof lifts.
  */
-interface Interior {
-  house: House;
-  parts: (Stamp & Visible)[];
-  lights: { source: LightSource; intensity: number }[];
-}
-
 /**
  * The hub: the shared world players occupy between runs.
  *
@@ -675,11 +572,33 @@ export class HubScene extends Phaser.Scene {
    */
   private npcs = new Map<string, NPCView>();
   /**
-   * Whose dialogue is open, if any: the UI scene draws its card and hands back the choice picked
-   * (FS-TQZ5J A2 R29, R30); the town shows it again whenever what can be picked changes under it (a
-   * solo start sent, or refused).
+   * The town's dialogue card, the shared telling's (FS-6J5F3 R16): the UI scene draws it and hands back
+   * the choice picked (FS-TQZ5J A2 R29, R30); the town shows it again whenever what can be picked changes
+   * under it (a solo start sent, or refused). The bust is cut from the NPC spoken to; the Confessor's
+   * price card takes its reset id with it as it closes (FS-8RZ51 § Change: A reset at the Confessor, U33).
    */
-  private dialogue?: OpenDialogue;
+  private readonly card: DialogueCard<HubScene, Pending> = new DialogueCard<HubScene, Pending>(this, {
+    ui: () => this.ui,
+    bodyOf: (entityId) => this.npcs.get(entityId)?.sprite?.getByName("body") as Phaser.GameObjects.Sprite | null | undefined,
+    pending: () => ({
+      soloPending: this.soloPending,
+      enterPending: this.enterPending,
+      queuePending: this.queuePending,
+      resetHeld: !this.reset.canConfirm(),
+    }),
+    dropKeys: () => this.dropDialogueKeys(),
+    closed: () => this.reset.withdraw(),
+  });
+
+  /** Whose dialogue is open, if any: the card's. */
+  private get dialogue(): OpenDialogue<HubScene, Pending> | undefined {
+    return this.card.open;
+  }
+
+  /** None is the card's close: the UI scene's card taken down and the Confessor's reset let go with it. */
+  private set dialogue(open: OpenDialogue<HubScene, Pending> | undefined) {
+    this.card.stand(open);
+  }
   /**
    * The gate the player stands in, by their last server-reported position and the state's gates
    * (FS-0XMCP §Requirements 10, 22): the enter and leave edges are read against it.
@@ -786,20 +705,19 @@ export class HubScene extends Phaser.Scene {
    * its look names (`set`). `baked` is false for the placeholder roof drawn without roof art,
    * which carries no chimney.
    */
-  private roofs: {
-    house: House;
-    set: RoofSet;
-    baked: boolean;
-    parts: { setVisible(visible: boolean): unknown }[];
-  }[] = [];
+  private roofs: DrawnRoof[] = [];
   /**
    * The town's buildings as the player sees them from where they stand (ADR-0036, FS-9PN7X): each
    * in both its looks, what covers the player, their silhouette and the indoor blackout. Made with
    * the houses, once per visit.
    */
   private view?: BuildingView;
-  /** A building's own wall flames, lit only while the player is inside it (§D.6). */
-  private buildingLights: { house: House; source: LightSource; intensity: number }[] = [];
+  /**
+   * A building's own wall flames, lit only while the player is inside it (§D.6): the town's
+   * assembly shows them (`townBuildings.ts`). Not private: nothing in the scene reads them again,
+   * but its suite does.
+   */
+  buildingLights: { house: House; source: LightSource; intensity: number }[] = [];
   /** Walls of no building: drawn and faded as they always were (§E.4), hidden by footprint. */
   private looseWalls: Scenery[] = [];
   /**
@@ -1447,25 +1365,22 @@ export class HubScene extends Phaser.Scene {
   }
 
   /**
-   * What hides by footprint with the player's house (§C.1): the roofs, only ever seen from the
-   * street (their own house's is lifted, every other is outside it); walls of no house; and the
-   * street's scenery, so nothing tall just outside (a lamp, a barrel, a tree) stands in front of
-   * the room or above it.
+   * What hides by footprint with the player's house (§C.1), besides the roofs (`townBuildings.ts`):
+   * walls of no house, and the street's scenery, so nothing tall just outside (a lamp, a barrel, a
+   * tree) stands in front of the room or above it.
    */
   private sceneryByFootprint(): Scenery[] {
-    return [...this.roofs.map(({ parts }) => ({ parts })), ...this.looseWalls, ...this.outdoors];
+    return [...this.looseWalls, ...this.outdoors];
   }
 
   /**
    * Whatever stands in the town besides the walls, for the blackout's mask (FS-9PN7X §D): every
-   * player and NPC, body and legs, from their eased position (their plates stand over the dark),
-   * and each house's furnishings, dressing and stash chest, standing in that house.
+   * player and NPC, body and legs, from their eased position (their plates stand over the dark).
+   * Each house's room, the stash chest with the store's, joins them in `townBuildings.ts`.
    */
   private *occupants(): Iterable<Occupant> {
     for (const view of this.views.values()) yield { parts: [view.sprite, view.legs], at: view.pos };
     for (const npc of this.npcs.values()) yield { parts: [npc.sprite], at: npc.pos };
-    for (const { house, parts } of this.interiors)
-      yield { parts, at: { x: house.x + house.width / 2, y: house.y + house.height / 2 } };
   }
 
   /**
@@ -1475,22 +1390,6 @@ export class HubScene extends Phaser.Scene {
   private showOutdoorLights(): void {
     for (const light of this.outdoorLights)
       light.source.intensity = this.view?.hidden(light.at) ? 0 : light.intensity;
-  }
-
-  /**
-   * Each house's furnishings and indoor dressing show only while its roof is lifted, and its
-   * hearth or forge lights only then (FS-B0H2D R20, R22): the pool goes dark under the roof, and
-   * the flame's halo is gated by the light-map's under-roof test besides.
-   */
-  private showInteriors(): void {
-    for (const { house, parts, lights } of this.interiors) {
-      const open = house.id === this.playerBuilding?.id;
-      parts.forEach((p) => p.setVisible(open));
-      lights.forEach((l) => (l.source.intensity = open ? l.intensity : 0));
-    }
-    // the house's own wall flames too (FS-9PN7X §D.6): from outside the room is closed
-    for (const l of this.buildingLights)
-      l.source.intensity = l.house.id === this.playerBuilding?.id ? l.intensity : 0;
   }
 
   /**
@@ -2694,8 +2593,11 @@ export class HubScene extends Phaser.Scene {
    * Each house is drawn in both its looks and shows its exterior (ADR-0036, FS-9PN7X §B): four
    * full-height timber walls, a drawn door in its door gap, shut from outside and open from inside
    * (the hub sends no DoorState: the door is only drawn, §B.5 amended 2026-11-03),
-   * a roof and gables that never fade (§E.4); placeholder blocks without art (§B.7). A wall of no
-   * house is drawn and faded as it always was.
+   * a roof and gables that never fade (§E.4); placeholder blocks without art (§B.7). The houses,
+   * their rooms and their building view are the town's one assembly (`townBuildings.ts`), which a
+   * field's huts are drawn through too (FS-6J5F3 §C R22); the town hands it its indoor dressing and
+   * stands the stash chest in the store's room. A wall of no house is drawn and faded as it always
+   * was.
    *
    * The chapel's bell tower is one wall under a house id of its own, and no house (FS-R4MYX T10):
    * its wall is taken out before the houses are built, so it gets no roof, floor, door, exterior,
@@ -2706,85 +2608,35 @@ export class HubScene extends Phaser.Scene {
 
     const { tower, rest: all } = splitBellTower(broadcast);
     if (tower) this.drawBellTower(tower);
-    const houses = housesFrom(all);
-    const { building: walls, partitions, furnishings } = splitFurnishings(all);
     const seed = worldSeed("hub");
-    const loose = this.drawLooseWalls(walls.filter((w) => !w.house_id), seed);
-
-    // each house's look, read once: its walls' sheets and its roof set (a drawn building's house is
-    // one of these, by id)
-    const looks = new Map(houses.map((house) => [house.id, townHouseLook(house)]));
-    const lookOf = (house: House) => looks.get(house.id)!;
-    // each house's walls in the sheets its look names (the Inn's and the chapel's carry no light of their own),
-    // and with the kinds it fixes, if any (the chapel's windows, FS-R4MYX W1)
-    const bySheets = new Map<WallSheets, WallState[]>();
-    for (const house of houses) {
-      const { sheets } = lookOf(house);
-      bySheets.set(sheets, [...(bySheets.get(sheets) ?? []), ...walls.filter((w) => w.house_id === house.id)]);
-    }
-    const fixedOf = (house: House) => lookOf(house).fixed;
-    const drawn = [...bySheets].map(([sheets, own]) => ({
-      sheets,
-      buildings: addBuildings(this, this.art, own, seed, { doors: doorGaps, style: TIMBER_PLACEHOLDER, sheets, fixedOf }),
-    }));
-    const buildings = drawn.flatMap((d) => d.buildings);
-    for (const { house, lights } of buildings)
-      for (const { source } of lights) {
-        // a house's wall flames are its own: lit, halo and all, only from inside (§D.6)
-        this.buildingLights.push({ house, source, intensity: source.intensity });
-        this.lightMap?.add(source, () => this.playerBuilding?.id === house.id);
-      }
-
-    // Walls carry the building they belong to, so the footprints can be
-    // reassembled here rather than being a second list to keep in step with the
-    // server's. Flagstone goes under each, and a roof on top: baked slope and
-    // ridge pieces sorted by their own footprints (FS-2325V §C.3) closed at both
-    // ends by gables (ADR-0036), or without art a placeholder roof on a plane
-    // lifted to the wall tops. Either covers the player from outside (§E.1).
-    for (const house of houses) {
-      // in the roof set its look names: the chapel's slate, or the town's (FS-R4MYX R23)
-      const set = lookOf(house).roof;
-      const { prefix } = set;
-      const roof = addRoof(this, this.art, house, prefix);
-      const own = walls.find((w) => w.house_id === house.id);
-      const gables = own ? addGables(this, this.art, house, Math.min(own.width, own.height), prefix, set.plainGables) : [];
-      const top = [...(roof ?? []), ...gables];
-      this.roofCover.push(...top.map(coverOf));
-      if (roof) {
-        this.roofs.push({ house, set, baked: true, parts: top });
-        continue;
-      }
-      const slab = this.placeholderRoof(house);
-      const eave = { x: house.x - ROOF_EAVE, y: house.y - ROOF_EAVE, width: house.width + ROOF_EAVE * 2, height: house.height + ROOF_EAVE * 2 };
-      this.roofCover.push(slabCover(slab, eave, WALL_HEIGHT));
-      this.roofs.push({ house, set, baked: false, parts: [slab, ...gables] });
-    }
-    const interiors = new Map<House, Interior>(houses.map((house) => [house, { house, parts: [], lights: [] }]));
-    const trimmed = partitions.flatMap((wall) => {
-      const house = houses.find((h) => h.id === wall.house_id);
-      return house ? [{ house, wall: partitionInside(wall, house) }] : [];
-    });
-    const partition = this.partition(trimmed, seed, interiors);
-    // the houses' floors, and the walls' shadows over them in the same step, from the walls as
-    // they were just drawn (FS-V8FT3 §F)
-    this.groundLayer?.paint(houses);
-    this.groundLayer?.shade(this.wallShadows(loose, drawn, partition, trimmed));
-    this.furnish(houses, furnishings, interiors);
-    // the dark outside whichever house the player stands in, as tall as the walls drawn (FS-9PN7X §D.2)
-    const baked = this.art.available && this.art.has("wall_back_plain_x");
-    const wallTop = baked ? BAKE.WALL_BACK * BAKE.VPX : WALL_HEIGHT;
-    this.view = new BuildingView(this, {
-      blackout: { wallTop: () => wallTop, reach: (HUB_SIZE.width + HUB_SIZE.height) * 2 },
-      cover: () => this.roofCover,
+    const loose = this.drawLooseWalls(all.filter((w) => !w.house_id), seed);
+    const town = townBuildingsOnScene(this, this.art, all, {
+      name: "hub",
+      size: HUB_SIZE,
+      seed,
+      cover: this.roofCover,
+      ground: this.groundLayer,
+      loose,
+      lightMap: this.lightMap,
+      occluders: this.occluders,
+      // the town's indoor dressing, each spot in the house it stands in
+      dressing: ({ house }) => HUB_INDOOR_DRESSING.filter((spot) => insideHouse(spot.at, house)),
+      warnUnmirrored: (wall) => this.warnUnmirrored(wall),
       scenery: () => this.sceneryByFootprint(),
       occupants: () => this.occupants(),
-      // the rooms under the roofs, their lights and the street's lamps follow the player's house
-      onShow: () => {
-        this.showInteriors();
-        this.showOutdoorLights();
-      },
+      // the street's lamps follow the player's house, after the rooms
+      onShow: () => this.showOutdoorLights(),
     });
-    for (const building of buildings) this.view.set(building);
+    if (town) {
+      this.view = town.view;
+      this.roofs = town.roofs;
+      this.interiors = town.interiors;
+      this.buildingLights = town.lights;
+      // the stash chest stands in the Quartermaster's store, its room's
+      const store = town.houses.find((h) => insideHouse(HUB_STASH_CHEST.at, h));
+      if (store) this.interiors.find((r) => r.house === store)!.parts.push(...this.placeStashChest());
+      town.showInteriors();
+    }
     // what the player's house changes, should they stand in one already
     this.updateBuildings();
 
@@ -2839,136 +2691,6 @@ export class HubScene extends Phaser.Scene {
   }
 
   /**
-   * The rooms under the roofs (FS-B0H2D R19–R22): each furnishing as its baked prop on its rect,
-   * or a low placeholder block on that rect when the mirror has no entry for it or its sheet is
-   * missing (never invisible), then the indoor dressing, skipped where its sheet is missing. Each
-   * piece joins its house's interior (a partition's already stands in it), which shows only while
-   * that roof is lifted; a hearth's, candelabra's, lantern's or forge's light joins it too.
-   * Decoration only: collision is the server's.
-   */
-  private furnish(houses: House[], furnishings: WallState[], interiors: Map<House, Interior>): void {
-    const prop = (
-      house: House,
-      spot: { sheet: string; at: Point; index?: number; animation?: string; tall?: boolean; flat?: boolean },
-    ) => {
-      const room = interiors.get(house)!;
-      const { sprite, light } = addProp(this, this.art, spot.sheet, spot.at, {
-        index: spot.index,
-        animation: spot.animation,
-      });
-      // a rug lies on the boards, under everyone and everything standing on it
-      if (spot.flat) sprite.setDepth(FLOOR_DECAL_DEPTH);
-      room.parts.push(sprite);
-      if (spot.tall) this.occluders.add([sprite]);
-      if (light) {
-        room.lights.push({ source: light, intensity: light.intensity });
-        // the flame's halo, like a back wall's flame, is in sight only under a lifted roof
-        this.lightMap?.add(light, () => this.playerBuilding?.id === house.id);
-      }
-    };
-
-    for (const wall of furnishings) {
-      const house = houses.find((h) => h.id === wall.house_id);
-      if (!house) continue;
-      const look = furnishingOf(wall);
-      if (look && this.art.has(look.sheet)) {
-        const { x, y, width, height } = look.rect;
-        prop(house, { ...look, at: { x: x + width / 2, y: y + height / 2 } });
-        continue;
-      }
-      if (!look) this.warnUnmirrored(wall);
-      const block = addUprightBlock(
-        this,
-        wall.position.x,
-        wall.position.y,
-        wall.width,
-        wall.height,
-        {
-          top: BARROW_HEX.barrowBrown,
-          south: shade(BARROW_HEX.barrowBrown, 0.3),
-          east: shade(BARROW_HEX.barrowBrown, 0.5),
-          edge: { width: 1, color: BARROW_HEX.barrowDeep, alpha: 0.8 },
-        },
-        FURNISHING_PLACEHOLDER_HEIGHT,
-      );
-      interiors.get(house)!.parts.push(...block);
-    }
-
-    const unbaked: string[] = [];
-    for (const spot of HUB_INDOOR_DRESSING) {
-      const house = houses.find((h) => insideHouse(spot.at, h));
-      if (!house) continue;
-      if (!this.art.has(spot.sheet)) {
-        if (!unbaked.includes(spot.sheet)) unbaked.push(spot.sheet);
-        continue;
-      }
-      prop(house, spot);
-    }
-    if (unbaked.length > 0 && this.art.available)
-      console.warn(
-        `hub: no art for ${unbaked.map((s) => `"${s}"`).join(", ")}; that indoor dressing is not drawn`,
-      );
-
-    const store = houses.find((h) => insideHouse(HUB_STASH_CHEST.at, h));
-    if (store) interiors.get(store)!.parts.push(...this.placeStashChest());
-
-    this.interiors = [...interiors.values()];
-    this.showInteriors();
-  }
-
-  /**
-   * The walls' shadows the hub's ground carries (FS-V8FT3 §F), cast from the walls as they were
-   * drawn, of those drawn baked only: placeholder walls never had one. A wall of no house as drawn,
-   * full height (R28); each house by the look each side of its outline is seen in, in its look's
-   * sheets (R26, R27); a partition as drawn, low, inside its house (R25). The hub's ground lies
-   * everywhere, so nothing is cut from them.
-   */
-  private wallShadows(
-    loose: BuiltWalls | null,
-    drawn: readonly { sheets: WallSheets; buildings: readonly BuiltBuilding[] }[],
-    partition: BuiltWalls | null,
-    partitions: readonly { house: House; wall: WallState }[],
-  ): GroundShadows {
-    const baked = drawn.filter(({ sheets }) => hasWallArt(this.art, sheets)).flatMap((d) => d.buildings);
-    const shapes = buildingWallShadows(baked, loose);
-    if (partition)
-      for (const house of new Set(partitions.map((p) => p.house))) {
-        const own = new Set(partitions.filter((p) => p.house === house).map((p) => p.wall.entity_id));
-        const { pieces, posts } = partition.plan;
-        const plan = { pieces: pieces.filter((p) => own.has(p.wallId)), posts: posts.filter((p) => own.has(p.wallId)) };
-        shapes.push(...shadowsWithin(plan, partition.thickness, house));
-      }
-    return { shapes, cuts: [] };
-  }
-
-  /**
-   * A house's partition (the Inn's, between its great hall and taproom) as interior masonry: each
-   * segment trimmed to inside the walls (`partitionInside`), cut in the tower's low masonry pieces
-   * with posts at both jambs of its door gap and no light, or without that art a low stone
-   * placeholder block. Never a building wall: it has no exterior look, and joins its house's
-   * interior, hidden under the roof. The baked pieces as drawn, or null for none or for
-   * placeholders.
-   */
-  private partition(
-    inside: readonly { house: House; wall: WallState }[],
-    seed: number,
-    interiors: Map<House, Interior>,
-  ): BuiltWalls | null {
-    if (inside.length === 0) return null;
-    const baked = addWalls(this, this.art, inside.map((p) => p.wall), seed, MASONRY_WALLS, INTERIOR_PARTITION);
-    for (const { house, wall } of inside) {
-      const interior = interiors.get(house)!;
-      if (baked) {
-        interior.parts.push(...(baked.byWall.get(wall.entity_id) ?? []));
-        continue;
-      }
-      const { x, y } = wall.position;
-      interior.parts.push(...addUprightBlock(this, x, y, wall.width, wall.height, PLACEHOLDER_STONE, PARTITION_PLACEHOLDER_HEIGHT));
-    }
-    return baked;
-  }
-
-  /**
    * The stash chest in the Quartermaster's store (FS-VPD8Y R31–33): the run chest's sheet (its
    * placeholder without art) under a slight tint, on a trimmed plate, both shown only under the
    * store's lifted roof; and an amber "Stash" function marker, which, like the Quartermaster's
@@ -3019,73 +2741,6 @@ export class HubScene extends Phaser.Scene {
   }
 
   /** The pre-art roof: two shaded slopes on a plane lifted to the wall tops. */
-  private placeholderRoof(house: House): Phaser.GameObjects.Container {
-    const roofPlane = addWorldPlane(this, WALL_HEIGHT);
-    // sorted by the centre of its footprint: over a player behind the house, under one in front
-    roofPlane.root.setDepth(worldDepth(house.x + house.width / 2, house.y + house.height / 2));
-    const roof = this.add.graphics();
-    roofPlane.surface.add(roof);
-    this.roofOver(roof, { x: house.x, y: house.y, w: house.width, h: house.height });
-    return roofPlane.root;
-  }
-
-  /**
-   * Puts a roof on a footprint.
-   *
-   * Seen from above, a pitched roof is two slopes meeting at a ridge, so it is
-   * drawn as two shaded halves either side of a line — lit on the side the torch
-   * pool falls from — with the eaves overhanging the walls they sit on.
-   */
-  private roofOver(
-    g: Phaser.GameObjects.Graphics,
-    { x, y, w, h }: { x: number; y: number; w: number; h: number },
-  ): void {
-    const eave = ROOF_EAVE;
-    const left = x - eave;
-    const top = y - eave;
-    const width = w + eave * 2;
-    const height = h + eave * 2;
-
-    // the ridge runs along the longer side
-    const alongX = width >= height;
-    const ridge = alongX ? top + height / 2 : left + width / 2;
-
-    g.fillStyle(BARROW_HEX.barrowBrown, 1);
-    g.fillRect(left, top, width, height);
-
-    // the far slope, in shadow
-    g.fillStyle(BARROW_HEX.pitch, 0.28);
-    if (alongX) {
-      g.fillRect(left, ridge, width, height / 2);
-    } else {
-      g.fillRect(ridge, top, width / 2, height);
-    }
-
-    // thatch: courses running with the pitch, not across it
-    g.lineStyle(1, BARROW_HEX.pitch, 0.2);
-    const step = 7;
-    if (alongX) {
-      for (let ly = top + step; ly < top + height; ly += step) {
-        g.lineBetween(left, ly, left + width, ly);
-      }
-    } else {
-      for (let lx = left + step; lx < left + width; lx += step) {
-        g.lineBetween(lx, top, lx, top + height);
-      }
-    }
-
-    // the ridge beam, and the eave line all round
-    g.lineStyle(3, BARROW_HEX.barrowDeep, 1);
-    if (alongX) {
-      g.lineBetween(left, ridge, left + width, ridge);
-    } else {
-      g.lineBetween(ridge, top, ridge, top + height);
-    }
-
-    g.lineStyle(2, BARROW_HEX.barrowDeep, 0.9);
-    g.strokeRect(left, top, width, height);
-  }
-
   /** Draws the hub's residents and function NPCs, once each; update() moves them after. */
   private renderNPCs(npcs: NPCState[]): void {
     for (const npc of npcs) {
@@ -3097,38 +2752,15 @@ export class HubScene extends Phaser.Scene {
         continue;
       }
 
-      // Everyone is a baked character on the players' rig (FS-2325V §G): residents in their
-      // build and palette, function NPCs as themselves, whose role reads from the silhouette.
-      // Only with no sheet at all do the placeholders stand in: a villager texture, or the
-      // player silhouette tinted brass.
+      // Everyone is a baked character on the players' rig, placeholders standing in only with no
+      // sheet at all (FS-2325V §G; `folkFigure.ts`).
       const isFunction = isFunctionNPC(npc);
       // a fixed resident never moves, so they face their work by name (FS-B0H2D R25); everyone
       // else starts facing the viewer and turns as they walk
       const facing = residentFacing(npc.name) ?? "se";
-      const anim = new CharacterAnimator(this.art, folkLook(npc, this.art), facing);
-      const texture =
-        anim.baked || isFunction
-          ? undefined
-          : ensureVillagerTexture(this, npc.appearance ?? "green_trousers");
-
-      const body = texture
-        ? this.add.sprite(0, 0, `${texture}_${nearestScreenFacing(facing)}`)
-        : this.add.sprite(0, 0, placeholderTexture("warrior", "down"));
-      if (anim.baked) anim.dress(body);
-      // the placeholder's brass tint is the body, not a marker, so it stays (FS-MRZH7 req 6)
-      else if (isFunction) body.setTint(BARROW_HEX.brassBright);
-      body.setName("body");
-
-      // amber, a step larger and under a sigil for those the player deals with for real;
-      // vellum for the folk (FS-MRZH7 req 2, 5, 7)
-      const name = this.add
-        .text(0, 0, npc.name, {
-          fontFamily: CANVAS_FONT.body,
-          fontSize: `${isFunction ? NPC_NAME_PX.function : NPC_NAME_PX.ambient}px`,
-          color: toCss(isFunction ? palette.markerFunction : palette.markerHub),
-        })
-        .setOrigin(0.5)
-        .setDepth(MARKER_DEPTH.name);
+      // the folk's figure, the field's residents' too (FS-6J5F3 §B R14); a sigil over those the player
+      // deals with for real (FS-MRZH7 req 2, 5, 7)
+      const { anim, villager: texture, body, name } = buildFolkFigure(this, this.art, npc, facing);
       const sigil = isFunction ? this.drawSigil() : undefined;
 
       const pos = { x: npc.position.x, y: npc.position.y };
@@ -3182,110 +2814,33 @@ export class HubScene extends Phaser.Scene {
     const dialogue =
       NPC_DIALOGUE[npc.function]?.(this.hubState()) ??
       (lines ? telling(lines, 0, TOWN_OFFERS[npc.name]) : residentLine(npc));
-    this.showDialogue({ name: npc.name, entityId: npc.entity_id }, dialogue);
-    // the player's E opened it (FS-WDM0X § Change M11)
-    this.ui.play("dialog_open");
+    // the player's E opened it, with `dialog_open` (FS-WDM0X § Change M11)
+    this.card.talk({ name: npc.name, entityId: npc.entity_id }, dialogue);
   }
 
-  /**
-   * Opens a dialogue: who speaks (with their bust when they are a figure; the Spire's door is not),
-   * their line, and a row of choices, shown to the UI scene as data (FS-TQZ5J A2 R29), which draws the
-   * card and hands back the choice picked (`pickDialogue`). A choice with `next` turns the page: the
-   * same speaker goes on in a fresh card.
-   */
+  /** Opens a dialogue on the town's card (FS-TQZ5J A2 R29): the shared telling's `show`. */
   private showDialogue(speaker: Speaker, dialogue: Dialogue): void {
-    // The bust is cut from whatever frame they are showing, so it is the same figure the
-    // player just walked up to, baked or placeholder; read once, as the card opens.
-    const body = (speaker.entityId ? this.npcs.get(speaker.entityId)?.sprite?.getByName("body") : undefined) as
-      | Phaser.GameObjects.Sprite
-      | null
-      | undefined;
-    this.dialogue = {
-      who: speaker,
-      speaker: {
-        name: speaker.name,
-        ...(dialogue.role ? { role: dialogue.role } : {}),
-        ...(body ? { portrait: { texture: body.texture.key, frame: body.frame.name } } : {}),
-      },
-      dialogue,
-    };
-    this.sendDialogue();
+    this.card.show(speaker, dialogue);
   }
 
-  /**
-   * The open dialogue to the UI scene, whole, as plain data (FS-TQZ5J A2 R29): sent as it opens and
-   * again whenever what can be picked changes under it, each choice's `enabled` read now.
-   */
+  /** The open dialogue to the UI scene again, each choice's `enabled` read now (FS-TQZ5J A2 R29). */
   private sendDialogue(): void {
-    const open = this.dialogue;
-    if (!open) return;
-    this.ui.showDialogue({
-      speaker: open.speaker,
-      text: open.dialogue.line,
-      options: open.dialogue.choices.map((choice) => ({
-        id: choice.id,
-        label: choice.label,
-        register: choice.register,
-        enabled: this.canPick(choice),
-        ...(choice.sound ? { sound: choice.sound } : {}),
-      })),
-    });
+    this.card.send();
   }
 
-  /** Whether a choice can be picked now: its replies awaited, read live (FS-NSV3D, FS-BJNYC R21). */
-  private canPick(choice: DialogueChoice): boolean {
-    return (
-      choice.enabled?.({
-        soloPending: this.soloPending,
-        enterPending: this.enterPending,
-        queuePending: this.queuePending,
-        resetHeld: !this.reset.canConfirm(),
-      }) ?? true
-    );
-  }
-
-  /**
-   * The UI scene's word that a choice was picked, by the pointer or its key (FS-TQZ5J A2 R30), acted
-   * on as the pick always was: nothing while it cannot be picked; a page turned; or done, the card
-   * closing first unless it stays up for a reply, then shown again with what can be picked now. An id
-   * not on the dialogue open now is ignored. The keys that picked it are spent here too, so the town's
-   * own E, read after the UI scene's this frame, does not talk again.
-   */
+  /** A row of the card picked, by the pointer or its key (FS-TQZ5J A2 R30): the shared telling's `pick`. */
   private pickDialogue(id: string): void {
-    const open = this.dialogue;
-    const choice = open?.dialogue.choices.find((c) => c.id === id);
-    this.dropDialogueKeys();
-    if (!open || !choice || !this.canPick(choice)) return;
-    if (choice.next) {
-      this.closeDialogue();
-      this.showDialogue(open.who, choice.next(this));
-      return;
-    }
-    if (!choice.stays) this.closeDialogue();
-    choice.act?.(this);
-    // what was picked may have changed what can be picked
-    if (choice.stays) this.sendDialogue();
+    this.card.pick(id);
   }
 
-  /**
-   * The UI scene's close of the dialogue: Esc's step (FS-TQZ5J R17), or E or Enter on a card with
-   * nothing to confirm (A2 R31). Its keys are spent with it, so the town's own E, read after the UI
-   * scene's this frame, does not talk again.
-   */
+  /** The UI scene's close of the dialogue (FS-TQZ5J R17, A2 R31): its keys spent with it. */
   private dismissDialogue(): void {
-    this.dropDialogueKeys();
-    this.closeDialogue();
+    this.card.dismiss();
   }
 
-  /**
-   * Takes the open dialogue down, its card with it (FS-TQZ5J A2 R29); nothing open, nothing sent. The
-   * Confessor's price card takes its reset id with it (FS-8RZ51 § Change: A reset at the Confessor, U33).
-   */
+  /** Takes the open dialogue down, its card with it (FS-TQZ5J A2 R29); nothing open, nothing sent. */
   private closeDialogue(): void {
-    const open = this.dialogue;
-    this.dialogue = undefined;
-    this.reset.withdraw();
-    if (open) this.ui.closeDialogue();
+    this.card.close();
   }
 
   /** E, Enter and 1–3, its card's while a dialogue is open (FS-TQZ5J A2 R31): read and dropped, so none answers the town too. */

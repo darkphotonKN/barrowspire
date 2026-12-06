@@ -30,11 +30,41 @@ export const PLACE_CARDS: { hub: CardWords; field: Record<FieldId, CardWords>; f
   hub: { title: "The Town", line: "The Spire's shadow lies on every roof." },
   field: {
     gentle_meadows: { title: "Gentle Meadows", line: "The grass is soft, and the Spire is far." },
-    forlorn_forest: { title: "The Forlorn Forest", line: "The dead have not left these trees." },
+    forlorn_fen: { title: "The Forlorn Fen", line: "The fen took the village. Its dead walk the planks." },
+    // FS-W7RM2 §F R33
+    wayfarers_road: { title: "The Wayfarers' Road", line: "Many walked this road. Fewer walk it now." },
+    // FS-RSRDG §E R37's name
+    ashmar_sands: { title: "The Ashmar Sands", line: "Sand to every edge of the sky, and old kings asleep under it." },
+    // FS-94CK3 §J R49's name
+    greywold_barrens: { title: "The Greywold Barrens", line: "Ash on the wind, and a castle whose dead still keep their oath." },
+    // FS-94CK3 §J R49's names, tuned (its copy is a starting value): "Castle Varnhold: the …" overflows
+    // the minimap's map-name plate (FS-56CKV §Change: Map name, E3), which wears this title too
+    varnhold_hall: { title: "Varnhold's Great Hall", line: "The feast is laid, and the guests have stood at their posts a long time." },
+    varnhold_galleries: { title: "Varnhold's Galleries", line: "Lord after lord looks down, and every one of them is waiting." },
+    varnhold_quarters: { title: "Varnhold's Royal Quarters", line: "The beds are made. No one has slept in them since oath-day." },
+    varnhold_keep: { title: "Varnhold's Keep", line: "At the top of the stair, the oath is still being kept." },
+    // FS-RSRDG §E R37's names, the lower halls' tuned as Castle Varnhold's floors' are: "Tomb of the …, Lower
+    // Hall" overflows the minimap's map-name plate (FS-56CKV §Change: Map name, E3), which wears this title too
+    tomb_veiled_queen: { title: "Tomb of the Veiled Queen", line: "She would not be seen in life. The dark keeps her wish." },
+    tomb_scribe_priest_1: { title: "Tomb of the Scribe-Priest", line: "Every name on these walls was written by one hand." },
+    tomb_scribe_priest_2: { title: "Scribe-Priest, Lower Hall", line: "Deeper down the ink is fresher. Someone is still writing." },
+    tomb_nine_kings_1: { title: "Tomb of the Nine Kings", line: "Nine kings swore to share one dark. The dark remembers." },
+    tomb_nine_kings_2: { title: "Nine Kings, Lower Hall", line: "The deepest dark under the sand, and the First of the Nine awake in it." },
     dev_test_room: { title: "Dev Test Room", line: "Nothing here is kept." },
+    // the dev cellar under the dev test room (FS-JMQ16 §H R37)
+    dev_cellar_1: { title: "The Cellar", line: "Damp stone, and the dark close about you." },
+    dev_cellar_2: { title: "The Deep Cellar", line: "The stairs went down further than they should." },
   },
   firstFloor: { title: "The First Floor", line: "The barrow takes you in." },
 };
+
+/**
+ * What the screen calls a field (FS-JMQ16 D2, §H R33): its card's title, so the card, the map
+ * name and a signpost naming the field never disagree. Field ids themselves never reach the screen.
+ */
+export function fieldName(field: FieldId): string {
+  return PLACE_CARDS.field[field].title;
+}
 
 /** The words of the card an arrival in `place` plays. */
 export function placeCard(place: Place): CardWords {

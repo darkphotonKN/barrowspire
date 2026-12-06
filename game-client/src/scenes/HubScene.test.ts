@@ -319,7 +319,7 @@ interface MenuHub {
   update(time: number, delta: number): void;
   offerConversation(): void;
   followGates(pos: { x: number; y: number }, gates: unknown[]): void;
-  onFieldGate(destination: "forest" | "meadows" | "dev_test_room"): void;
+  onFieldGate(destination: "fen" | "meadows" | "dev_test_room"): void;
   renderState(state: unknown): void;
   listenForQueue(): void;
   release(end: "shutdown" | "destroy"): void;
@@ -744,9 +744,9 @@ const SPIRE_GATE = {
   position: { x: 1000, y: 50 },
   range: 80,
 };
-const FOREST_GATE = {
+const FEN_GATE = {
   entity_id: "forest-gate",
-  destination: "forest" as const,
+  destination: "fen" as const,
   position: { x: 40, y: 580 },
   range: 80,
 };
@@ -756,7 +756,7 @@ const MEADOWS_GATE = {
   position: { x: 1960, y: 360 },
   range: 80,
 };
-const HUB_GATES = [SPIRE_GATE, FOREST_GATE, MEADOWS_GATE];
+const HUB_GATES = [SPIRE_GATE, FEN_GATE, MEADOWS_GATE];
 /** The middle of the hub: at no gate. */
 const AWAY = { x: 1000, y: 500 };
 
@@ -2296,7 +2296,7 @@ describe("HubScene the Spire gate trigger (FS-0XMCP §Requirements 10, 22)", () 
     const { hub, standAt } = hubOnStage();
     standAt(AWAY);
 
-    standAt(FOREST_GATE.position);
+    standAt(FEN_GATE.position);
 
     expect(hub.dialogue).toBeUndefined();
   });
@@ -2564,11 +2564,11 @@ describe("HubScene field gates (FS-0XMCP §Requirements 21, 22)", () => {
   /** The destination's name hanging over a signpost, while it is up. */
   const marker = (stage: { made: Made[] }) =>
     stage.made.filter(
-      (m) => m.kind === "text" && !m.destroyed && /Forlorn Forest|Gentle Meadows/.test(String(m.args[2])),
+      (m) => m.kind === "text" && !m.destroyed && /Forlorn Fen|Gentle Meadows/.test(String(m.args[2])),
     );
 
   it.each([
-    { gate: FOREST_GATE, name: "The Forlorn Forest" },
+    { gate: FEN_GATE, name: "The Forlorn Fen" },
     { gate: MEADOWS_GATE, name: "Gentle Meadows" },
   ])("should name $name over its signpost on stepping in, and drop it on stepping out", ({ gate, name }) => {
     const { stage, standAt } = hubOnStage();
@@ -2594,27 +2594,27 @@ describe("HubScene field gates (FS-0XMCP §Requirements 21, 22)", () => {
     hub.onFieldGate = onFieldGate;
 
     standAt(AWAY);
-    standAt(FOREST_GATE.position);
+    standAt(FEN_GATE.position);
     standAt({ x: 50, y: 410 });
-    expect(onFieldGate.mock.calls).toEqual([["forest"]]);
+    expect(onFieldGate.mock.calls).toEqual([["fen"]]);
 
     standAt(AWAY);
     standAt(MEADOWS_GATE.position);
     standAt(AWAY);
-    standAt(FOREST_GATE.position);
-    expect(onFieldGate.mock.calls).toEqual([["forest"], ["meadows"], ["forest"]]);
+    standAt(FEN_GATE.position);
+    expect(onFieldGate.mock.calls).toEqual([["fen"], ["meadows"], ["fen"]]);
 
     atTheDoor();
     expect(onFieldGate).toHaveBeenCalledTimes(3);
   });
 
-  it("should send enter_field for the Forest on stepping into its gate, and leave the switch to world_entered (FS-3QHQZ)", () => {
+  it("should send enter_field for the Fen on stepping into its gate, and leave the switch to world_entered (FS-T1V3G §F R36)", () => {
     const { hub, standAt, send } = queuedHubOnStage();
 
     standAt(AWAY);
-    standAt(FOREST_GATE.position);
+    standAt(FEN_GATE.position);
 
-    expect(send.mock.calls).toEqual([[ActionType.EnterField, { field: "forlorn_forest" }]]);
+    expect(send.mock.calls).toEqual([[ActionType.EnterField, { field: "forlorn_fen" }]]);
     expect(hub.scene.start).not.toHaveBeenCalled();
     expect(hub.dialogue).toBeUndefined();
   });
@@ -2622,7 +2622,7 @@ describe("HubScene field gates (FS-0XMCP §Requirements 21, 22)", () => {
   it("should drop the name on release, so a fresh visit starts without it", () => {
     const { hub, stage, standAt } = hubOnStage();
     standAt(AWAY);
-    standAt(FOREST_GATE.position);
+    standAt(FEN_GATE.position);
 
     hub.release("shutdown");
 
@@ -5266,7 +5266,7 @@ describe("HubScene art loading (FS-C4JWH §B R7)", () => {
 
     hub.preload();
 
-    expect(art.queued).toEqual([atlasTextureKey("folk-0")]);
+    expect(art.queued).toEqual([atlasTextureKey("folk-0"), atlasTextureKey("folk-1")]);
   });
 
   it("should evict the run's creatures and boss once its load completes (FS-C4JWH §C R11)", () => {
@@ -5601,6 +5601,21 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
     expect(t.waits()).toHaveLength(2);
   });
 
+  // the review of I-6J5F3-2 (finding 4): the town's dialogue set to none goes through the card's close, so the
+  // UI scene's card is taken down and his reset id let go with it, never left drawn
+  it("should take his card down, its reset let go, as the town's dialogue is set to none", () => {
+    const t = atThePrice();
+    const shown: unknown[] = [];
+    t.ui().bridge.onScreen({ dialogue: (d) => void shown.push(d) });
+    t.pick("yes");
+
+    (t.hub as unknown as { dialogue?: unknown }).dialogue = undefined;
+
+    expect(shown.at(-1)).toBeNull();
+    t.refuseReset("Leave the queue to reset.", "queued");
+    expect(passing(t.stage, "Leave the queue to reset.")).toBe(true);
+  });
+
   it("should say a refusal in passing once his card has closed (U34)", () => {
     const t = atThePrice();
     t.pick("yes");
@@ -5696,7 +5711,7 @@ describe("HubScene spec looks (FS-1J1CB R20, R23)", () => {
     // the set, not the order: pages queue in the manifest's order, which a baked look joins
     // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
     // and the player's own head's group: the archer's backfilled hairstyle is not Human's default (R28)
-    expect(art.queued.sort()).toEqual(["folk-0", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"].map(atlasTextureKey).sort());
+    expect(art.queued.sort()).toEqual(["folk-0", "folk-1", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"].map(atlasTextureKey).sort());
   });
 
   it("should queue no look for a character with no specialization (R18)", () => {
@@ -5706,7 +5721,7 @@ describe("HubScene spec looks (FS-1J1CB R20, R23)", () => {
 
     hub.preload();
 
-    expect(art.queued).toEqual([atlasTextureKey("folk-0")]);
+    expect(art.queued).toEqual([atlasTextureKey("folk-0"), atlasTextureKey("folk-1")]);
   });
 
   it("should keep the own look across the switch and evict another's, animations first (R23)", () => {
@@ -5751,7 +5766,7 @@ describe("HubScene music loading (FS-28DDG R12–R14)", () => {
       { key: CHAPEL_TRACK.key, url: ["/audio/music/chapel.m4a"] },
       { key: INN_TRACK.key, url: ["/audio/music/inn.m4a"] },
     ]);
-    expect(art.queued).toEqual([atlasTextureKey("folk-0")]);
+    expect(art.queued).toEqual([atlasTextureKey("folk-0"), atlasTextureKey("folk-1")]);
   });
 
   it("should skip the download while the tracks are still cached", () => {

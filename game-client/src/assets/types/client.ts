@@ -1,5 +1,5 @@
 import type { ChatChannel } from "@/stores/chatStore";
-import type { ItemState } from "@/types/gameState";
+import type { ItemState, WallState } from "@/types/gameState";
 import type { ItemSnapshot } from "@/chat/itemLinks";
 /**
  * Outgoing payloads carry only their own fields. None names its sender or its world: the server
@@ -161,8 +161,11 @@ export interface ActionMap {
   request_floor_map: Record<string, never>;
   /** A hub player walking into a field gate (FS-X2F2H req 9). */
   enter_field: { field: FieldId };
-  /** A field player walking into the entrance gate, home to the hub (FS-X2F2H req 14): no payload. */
-  leave_field: Record<string, never>;
+  /**
+   * A field player walking into a gate (FS-X2F2H req 14; FS-JMQ16 D5, §H R31): `to` is the gate's
+   * destination, a field id for a crossing; absent or `hub` is the road home.
+   */
+  leave_field: { to?: string };
   /** A player in the delve drinking a health potion (FS-P9G8R R27): no payload; the server picks the slot. */
   drink_potion: Record<string, never>;
   /** The renewed access token, for the server to hold in place of the one it connected with (FS-ZPX58 R27). */
@@ -298,7 +301,30 @@ export const WorldType = {
 export type WorldType = (typeof WorldType)[keyof typeof WorldType];
 
 /** A field world's stable id, sent as `field` in its world_entered (FS-X2F2H §Requirements 2). */
-export type FieldId = "gentle_meadows" | "forlorn_forest" | "dev_test_room";
+export type FieldId =
+  | "gentle_meadows"
+  | "forlorn_fen"
+  // the open country east of the Meadows (FS-W7RM2 §A R1)
+  | "wayfarers_road"
+  // the roadless desert south of the Road (FS-RSRDG §A R1)
+  | "ashmar_sands"
+  // the bleak north round Castle Varnhold, north of the Road (FS-94CK3 §A)
+  | "greywold_barrens"
+  // Castle Varnhold's four floors, interiors entered from the Barrens (FS-94CK3 §A, §F)
+  | "varnhold_hall"
+  | "varnhold_galleries"
+  | "varnhold_quarters"
+  | "varnhold_keep"
+  // the Ashmar Sands' three tombs, five interior levels entered from the Sands (FS-RSRDG §B R10)
+  | "tomb_veiled_queen"
+  | "tomb_scribe_priest_1"
+  | "tomb_scribe_priest_2"
+  | "tomb_nine_kings_1"
+  | "tomb_nine_kings_2"
+  | "dev_test_room"
+  // the dev cellar under the dev test room, two interiors a production build never receives (FS-JMQ16 §H R37)
+  | "dev_cellar_1"
+  | "dev_cellar_2";
 
 /**
  * The one message that tells the client which world it is now in. It arrives on
@@ -311,6 +337,11 @@ export interface WorldEnteredPayload {
   world_type: WorldType;
   /** Which field, for a field world only (FS-X2F2H §Requirements 2). */
   field?: FieldId;
+  /**
+   * Every wall of the field, whole, for a field world only: a field's walls ride each arrival, never
+   * a state (FS-JMQ16 §G R30d, R30f). The store keeps them for the field scene (§H R35b).
+   */
+  walls?: WallState[];
 }
 
 /**

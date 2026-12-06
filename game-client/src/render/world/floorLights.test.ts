@@ -4,6 +4,8 @@ import { BARROW_HEX } from "@/utils/theme";
 import {
   FIXED_LIGHT_CAP,
   FloorLights,
+  LevelLights,
+  TOMB_FIXED_LIGHT_CAP,
   budgetLights,
   interactablePool,
   nearLights,
@@ -309,5 +311,43 @@ describe("budgetLights: the way out's light (FS-R82P4 §E R18, FS-8RBQY §C.6)",
     ];
     const kept = budgetLights(floor, 0);
     expect(kept.map((l) => l.kind)).toEqual(["way_out", "stairs"]);
+  });
+});
+
+// FS-RSRDG §E R34: a tomb level's fixed lights, counted as their walls, containers, lore objects and gates arrive
+describe("LevelLights: a tomb level's fixed lights under its cap (FS-RSRDG §E R34)", () => {
+  type Src = { x: number; y: number; name: string };
+  const level = () => {
+    const onMap = new Set<string>();
+    const lights = new LevelLights<Src>({ add: (s) => onMap.add(s.name), remove: (s) => onMap.delete(s.name) }, TOMB_FIXED_LIGHT_CAP);
+    const add = (kind: FixedLightKind, n: number, y: number) => {
+      for (let i = 0; i < n; i++) lights.add(`${kind}${i}`, kind, { x: 40 + i * 37, y, name: `${kind}${i}` });
+    };
+    const left = (kind: string) => [...onMap].filter((name) => name.startsWith(kind)).length;
+    return { lights, onMap, add, left };
+  };
+
+  it("should cap a tomb level at 12 fixed lights", () => {
+    expect(TOMB_FIXED_LIGHT_CAP).toBe(12);
+  });
+
+  it("should put every light on the light-map while they fit, each key once", () => {
+    const { lights, onMap, add } = level();
+    add("brazier", 6, 0);
+    add("brazier", 6, 0);
+    expect(onMap.size).toBe(6);
+    expect(lights.lit.size).toBe(6);
+  });
+
+  it("should drop braziers first past the cap, then interactable pools, and never a gate's pool, as things arrive", () => {
+    const { add, left } = level();
+    add("brazier", 6, 0);
+    add("gate", 2, 200);
+    add("interactable", 5, 400);
+    expect([left("brazier"), left("interactable"), left("gate")]).toEqual([5, 5, 2]);
+    add("interactable", 10, 400);
+    expect([left("brazier"), left("interactable"), left("gate")]).toEqual([0, 10, 2]);
+    add("gate", 14, 200);
+    expect([left("brazier"), left("interactable"), left("gate")]).toEqual([0, 0, 14]);
   });
 });

@@ -9,15 +9,24 @@
 
 import { ActionType, type FieldId } from "@/assets/types/client";
 import type { GateState, Position } from "@/types/gameState";
+import { fieldName } from "@/ui/placeCard";
 
 /**
  * The gate the player is at, if any: the server's rule, distance from the gate's position at most
- * its range. Gates never overlap, so the first match is the only one.
+ * its range. The hub's gates never overlap; a field's may (a door beside stairs), and then the
+ * nearest is the one (FS-JMQ16 §H R31).
  */
 export function gateAt(pos: Position, gates: readonly GateState[]): GateState | undefined {
-  return gates.find(
-    (gate) => Math.hypot(pos.x - gate.position.x, pos.y - gate.position.y) <= gate.range,
-  );
+  let nearest: GateState | undefined;
+  let nearestAway = Infinity;
+  for (const gate of gates) {
+    const away = Math.hypot(pos.x - gate.position.x, pos.y - gate.position.y);
+    if (away <= gate.range && away < nearestAway) {
+      nearest = gate;
+      nearestAway = away;
+    }
+  }
+  return nearest;
 }
 
 /** What changed between two frames: the gate stepped into and the gate stepped out of. */
@@ -37,12 +46,13 @@ export function gateEdges(before: GateState | undefined, now: GateState | undefi
 }
 
 /**
- * Where a field gate leads: every hub gate but the Spire's (FS-0XMCP §Requirements 21). A field's
- * own entrance gate (`hub`, the road home, FS-X2F2H §Requirements 3) leads to no field, nor do
- * the dev gates that start a run: the endgame test run's (FS-BDRTJ §Change: Endgame test run,
- * R21) and the room trial's (FS-JKGJF §A R6).
+ * Where a hub field gate leads: every hub gate but the Spire's (FS-0XMCP §Requirements 21). A
+ * field's own gates lead elsewhere: the road home (`hub`, FS-X2F2H §Requirements 3) and a field's
+ * gates on to other fields, which name field ids (FS-JMQ16 §H R31); nor do the dev gates that
+ * start a run lead to a field: the endgame test run's (FS-BDRTJ §Change: Endgame test run, R21)
+ * and the room trial's (FS-JKGJF §A R6).
  */
-export type FieldDestination = Exclude<GateState["destination"], "spire" | "hub" | DevRunDestination>;
+export type FieldDestination = Extract<GateState["destination"], "fen" | "meadows" | "dev_test_room">;
 
 /** The dev gates that start a run, not a field visit. */
 export type DevRunDestination = "dev_endgame_run" | "dev_room_trial";
@@ -70,12 +80,18 @@ export function devRunOf(gate: GateState | undefined): DevRunAction | undefined 
   return gate && isDevRun(gate.destination) ? DEV_RUN_ACTIONS[gate.destination] : undefined;
 }
 
-/** What the screen calls each field, over its gate's signpost (CONTEXT.md, *Field world*). */
+/**
+ * What the screen calls each field, over its gate's signpost (CONTEXT.md, *Field world*): the
+ * field's own name, from the one table by field id (`fieldName`).
+ */
 export const FIELD_NAMES: Record<FieldDestination, string> = {
-  forest: "The Forlorn Forest",
-  meadows: "Gentle Meadows",
-  dev_test_room: "Dev Test Room",
+  fen: fieldName("forlorn_fen"),
+  meadows: fieldName("gentle_meadows"),
+  dev_test_room: fieldName("dev_test_room"),
 };
+
+const isFieldGate = (destination: GateState["destination"]): destination is FieldDestination =>
+  Object.hasOwn(FIELD_NAMES, destination);
 
 /** The dev-only gates, which a production build ignores (FS-BDRTJ §Requirements 2, 3; R23; FS-JKGJF §A R6). */
 export type DevDestination = Extract<GateState["destination"], "dev_test_room" | DevRunDestination>;
@@ -90,11 +106,11 @@ export const DEV_GATE_LABELS: Record<DevDestination, string> = {
 const isDevGate = (gate: GateState): boolean => Object.hasOwn(DEV_GATE_LABELS, gate.destination);
 
 /**
- * The field id `enter_field` names for each field gate (FS-X2F2H §Requirements 2, 11; FS-3QHQZ).
+ * The field id `enter_field` names for each field gate (FS-X2F2H §Requirements 2, 11; FS-T1V3G §F R36).
  * A gate with no id here sends nothing.
  */
 export const FIELD_IDS: Partial<Record<FieldDestination, FieldId>> = {
-  forest: "forlorn_forest",
+  fen: "forlorn_fen",
   meadows: "gentle_meadows",
   dev_test_room: "dev_test_room",
 };
@@ -116,10 +132,7 @@ export function gatesInThisBuild(
  * starts a run, and no gate at all.
  */
 export function fieldOf(gate: GateState | undefined): FieldDestination | undefined {
-  if (!gate) return undefined;
-  const { destination } = gate;
-  if (destination === "spire" || destination === "hub" || isDevRun(destination)) return undefined;
-  return destination;
+  return gate && isFieldGate(gate.destination) ? gate.destination : undefined;
 }
 
 /**

@@ -43,6 +43,19 @@ export function housesFrom(walls: readonly WallState[]): House[] {
   }));
 }
 
+/**
+ * A field's walls, split into its buildings' and its keep-outs' (FS-6J5F3 §C R21): a house id
+ * carried by more than one wall is a building's, every wall of it; a wall alone under its house id
+ * (a field obstacle carries an id of its own) or under none is a keep-out. Each list keeps the
+ * walls' order.
+ */
+export function splitBuildings(walls: readonly WallState[]): { buildings: WallState[]; keepOuts: WallState[] } {
+  const count = new Map<string, number>();
+  for (const w of walls) if (w.house_id) count.set(w.house_id, (count.get(w.house_id) ?? 0) + 1);
+  const isBuilding = (w: WallState) => !!w.house_id && (count.get(w.house_id) ?? 0) > 1;
+  return { buildings: walls.filter(isBuilding), keepOuts: walls.filter((w) => !isBuilding(w)) };
+}
+
 /** A wall runs along its longer side; a square wall runs along x. */
 export const axisOf = (w: { width: number; height: number }): "x" | "y" => (w.width >= w.height ? "x" : "y");
 

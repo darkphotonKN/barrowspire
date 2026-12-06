@@ -21,7 +21,7 @@ const spire: GateState = {
 };
 const forest: GateState = {
   entity_id: "forest-gate",
-  destination: "forest",
+  destination: "fen",
   position: { x: 40, y: 580 },
   range: 80,
 };
@@ -33,10 +33,19 @@ describe("gateAt (FS-0XMCP §Requirements 7, 10, 22)", () => {
     { where: "at exactly its range", pos: { x: 1000, y: 130 }, want: "spire" },
     { where: "at its range on a diagonal", pos: { x: 1000 + 48, y: 50 + 64 }, want: "spire" },
     { where: "just beyond its range", pos: { x: 1000, y: 130.01 }, want: undefined },
-    { where: "at another gate", pos: { x: 100, y: 580 }, want: "forest" },
+    { where: "at another gate", pos: { x: 100, y: 580 }, want: "fen" },
     { where: "far from every gate", pos: { x: 1000, y: 500 }, want: undefined },
   ])("should answer $want $where", ({ pos, want }) => {
     expect(gateAt(pos, gates)?.destination).toBe(want);
+  });
+
+  // a field's gates may reach one spot, a door beside stairs (FS-JMQ16 §H R31)
+  it("should answer the nearest of two gates that both reach the player", () => {
+    const door: GateState = { entity_id: "door", destination: "dev_cellar_1", position: { x: 300, y: 500 }, range: 120 };
+    const stairs: GateState = { entity_id: "stairs", destination: "dev_cellar_2", position: { x: 460, y: 500 }, range: 120 };
+
+    expect(gateAt({ x: 400, y: 500 }, [door, stairs])).toBe(stairs);
+    expect(gateAt({ x: 370, y: 500 }, [door, stairs])).toBe(door);
   });
 
   it("should use each gate's own range, as the server sends it", () => {
@@ -89,7 +98,7 @@ describe("fieldOf (FS-0XMCP §Requirements 21)", () => {
   });
 
   it.each([
-    { gate: forest, want: "forest" },
+    { gate: forest, want: "fen" },
     { gate: meadows, want: "meadows" },
     { gate: spire, want: undefined },
     { gate: undefined, want: undefined },
@@ -99,7 +108,7 @@ describe("fieldOf (FS-0XMCP §Requirements 21)", () => {
 
   it("should name each field as the screen says it", () => {
     expect(FIELD_NAMES).toEqual({
-      forest: "The Forlorn Forest",
+      fen: "The Forlorn Fen",
       meadows: "Gentle Meadows",
       dev_test_room: "Dev Test Room",
     });
@@ -122,8 +131,8 @@ describe("field ids (FS-X2F2H §Requirements 2, 11)", () => {
     expect(FIELD_IDS.meadows).toBe("gentle_meadows");
   });
 
-  it("should name the Forest gate's field by the id the server knows it by (FS-3QHQZ)", () => {
-    expect(FIELD_IDS.forest).toBe("forlorn_forest");
+  it("should name the Fen gate's field by the id the server knows it by (FS-T1V3G §F R36)", () => {
+    expect(FIELD_IDS.fen).toBe("forlorn_fen");
   });
 });
 
@@ -225,7 +234,7 @@ describe("devRunOf (FS-BDRTJ R21; FS-JKGJF §A R4)", () => {
     { destination: "dev_room_trial", want: ActionType.StartDevRoomTrial },
     { destination: "dev_test_room", want: undefined },
     { destination: "spire", want: undefined },
-    { destination: "forest", want: undefined },
+    { destination: "fen", want: undefined },
   ] as const)("should start $want from the $destination gate", ({ destination, want }) => {
     expect(devRunOf({ entity_id: "g", destination, position: { x: 0, y: 0 }, range: 80 })).toBe(want);
   });

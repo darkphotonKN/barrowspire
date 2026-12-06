@@ -37,7 +37,7 @@ export const RESIDENT_ART: SceneGroups = [];
 
 /**
  * FS-C4JWH §A R4 (D3: what each scene draws today). The menus draw only class sheets; the hub
- * its townsfolk (`folkLook`); a field its wildlife or its dead, the run its creatures and the boss
+ * its townsfolk (`folkLook`); a field its wildlife or its dead, and its resident as folk, the run its creatures and the boss
  * on every floor (`MONSTER_LOOKS`, §B R9). The coverage test (`sceneArt.test.ts`) walks every
  * scene's sheets against it.
  */
@@ -46,9 +46,51 @@ export const SCENE_ART = {
   CharacterCreationScene: [],
   HubScene: ["folk"],
   FieldScene: {
-    gentle_meadows: ["wildlife"],
-    forlorn_forest: ["fodder"],
+    // and its field resident, drawn as the town's folk (FS-6J5F3 §B R14)
+    gentle_meadows: ["wildlife", "folk"],
+    // the ghost on `fodder`; its own kit, the bog water, drowned trees, reeds, wisps and its lore
+    // props (FS-T1V3G §C R28); its own dead, the drowned zombie and the mire lurker (R27); its dead
+    // trees and verge props are the resident forest group's (the hub's graveyard and the Meadows'
+    // ferns draw them too); and Mother Silt drawn as the town's folk, her own bog-witch sheet on it (R26)
+    forlorn_fen: ["fodder", "fen", "fen_dead", "folk"],
+    // its boars and wolves; Brother Wend drawn as the town's folk, his own pilgrim's sheet on it (§F R32);
+    // its props, its lore objects among them (§E R21, I-W7RM2-7's bake); and its bandits on a group of
+    // their own (FS-W7RM2 §F R32, {@link BANDIT_ART})
+    wayfarers_road: ["wildlife", "folk", "road", "bandits"],
+    // Ishra drawn as the town's folk (FS-RSRDG §G R45), its desert kit (§F R39), taken over from the
+    // zone art baked ahead of it ({@link AWAITING_WORLD_ART}), and its own creatures, the husk, the
+    // jackal and the dust ghost (§F R41, R44), met wherever the Sands is walked, so loaded with it as
+    // the Fen's dead are rather than fetched on demand
+    ashmar_sands: ["folk", "desert", "sands"],
+    // the zombie and the ghoul its fallen stand in as while `barrens` lands (VARNHOLD_ART); its
+    // outdoor props and the castle's exterior pieces (FS-94CK3 §J R52, R57), baked ahead of it
+    // ({@link AWAITING_WORLD_ART}), the Gatewarden's shade's sheet among them; the town's folk for his
+    // fallback (§I R47, R48); the Road's milestone, reused as one of its lore objects (§I R46, §J R52);
+    // and the undead knight on its road patrols, the castle's own creature, loaded with every place
+    // that meets it rather than fetched on demand (FS-94CK3 §G R37)
+    greywold_barrens: ["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight"],
+    // Castle Varnhold's floors (FS-94CK3 §J R54–R56): the castle's dressing and grand stairs, and the
+    // undead knight, the one creature of every floor (§F R32), taken over from the zone art baked ahead
+    // of them ({@link AWAITING_WORLD_ART}); the keep holds Sir Corvane's sheet too, the boss it always
+    // holds (§H)
+    varnhold_hall: ["castle", "undead_knight"],
+    varnhold_galleries: ["castle", "undead_knight"],
+    varnhold_quarters: ["castle", "undead_knight"],
+    varnhold_keep: ["castle", "undead_knight", "knight_lord"],
+    // the Sands' tomb levels (FS-RSRDG §E R33, R36, §F R40, R42–R44): the tomb kit, the sarcophagus among
+    // it, and the mummy and its gilded elite on `tomb`, the one creature of every level, loaded with the
+    // scene as the castle floors' knight is rather than fetched on demand, all taken over from the zone art
+    // baked ahead of them ({@link AWAITING_WORLD_ART}); each king's level holds the kings' one sheet too,
+    // the boss it always holds (§D R25)
+    tomb_veiled_queen: ["tomb_kit", "tomb", "mummy_king"],
+    tomb_scribe_priest_1: ["tomb_kit", "tomb"],
+    tomb_scribe_priest_2: ["tomb_kit", "tomb", "mummy_king"],
+    tomb_nine_kings_1: ["tomb_kit", "tomb"],
+    tomb_nine_kings_2: ["tomb_kit", "tomb", "mummy_king"],
     dev_test_room: ["creatures", "boss"],
+    // the dev cellar holds no creatures (FS-JMQ16 D22): nothing of its own to load
+    dev_cellar_1: [],
+    dev_cellar_2: [],
   },
   // the mercenary's whole figure: the merchant's and the encounters' stand-in ({@link NPC_ART}, {@link ENCOUNTER_ART})
   BarrowspireScene: ["creatures", "boss", "mercenary_whole"],
@@ -70,10 +112,11 @@ export interface OnDemandGroup {
   /** A monster archetype whose first listing in a snapshot fetches the group. */
   archetype: MonsterArchetype;
   /**
-   * What that archetype draws until the group is in: another archetype's sheet, on a group its
-   * scenes hold, under a multiply `tint`.
+   * What that archetype draws until the group is in, on a group its scenes hold, under a multiply
+   * `tint`: another archetype's look, or a sheet no archetype is drawn from (the archer's resident
+   * wolf), at the waiting look's own measure.
    */
-  standIn: { archetype: MonsterArchetype; tint?: number };
+  standIn: { archetype: MonsterArchetype; tint?: number } | { sheet: string; tint?: number };
 }
 
 /** The blood demon's group and what its archetypes draw until it is in. */
@@ -125,6 +168,20 @@ export const VARIANT_ART: readonly OnDemandGroup[] = [
 ];
 
 /**
+ * FS-94CK3 §D R21, §J R53: the Barrens' dead, the fallen re-tints on group `barrens`, each drawn
+ * meanwhile as its stand-in (the zombie, the ghoul). `barrens` holds the dead only: §J R52 puts the
+ * Barrens' props in it too, but an on-demand group is in no scene's preload (ADR-0071), so the props
+ * are on `barrens_kit` ({@link AWAITING_WORLD_ART}). The undead knight was here, on its own
+ * `undead_knight` (§G R37's `knight` is the player knight's resident group), until the castle's
+ * floors, where it is the only creature, took it into their rows and the Barrens' with them
+ * (I-94CK3-11).
+ */
+export const VARNHOLD_ART: readonly OnDemandGroup[] = [
+  { group: "barrens", archetype: "fallen_soldier", standIn: { archetype: "zombie" } },
+  { group: "barrens", archetype: "fallen_ghoul", standIn: { archetype: "ghoul" } },
+];
+
+/**
  * ADR-0071 Decision 2: the groups fetched on demand. A group here is scene-scoped, so boot skips
  * it and eviction frees it, and in no row of {@link SCENE_ART}; the coverage test
  * (`sceneArt.test.ts`) holds each to a stand-in its scenes hold.
@@ -135,7 +192,25 @@ export const ON_DEMAND_ART: readonly OnDemandGroup[] = [
   { ...BLOOD_DEMON_ART, archetype: "daagon" },
   // ADR-0081: the Spire's variants, by the same table (ADR-0071 Decision 6)
   ...VARIANT_ART,
+  // FS-94CK3 §J R53: the Barrens' dead, by the same table (the tombs' mummy was here, on `tomb`, until
+  // the tomb levels' rows took it, I-RSRDG-10)
+  ...VARNHOLD_ART,
 ];
+
+/**
+ * Zone art baked ahead of its world (FS-94CK3 §J R45, R48, R52, R55–R57): each place's groups,
+ * by the field id the world will have (FS-94CK3 D19), for a world not yet in {@link FieldId}. Each
+ * group is scene-scoped, so neither the boot download nor any scene holds it until its world does;
+ * when a world's {@link SCENE_ART} row lands it takes its scene-preloaded groups over and its entry
+ * here is struck (the coverage test fails until it is). None today. (The Sands' `desert` kit was here until its row took it over, and the Barrens'
+ * `barrens_kit`, its props and the Gatewarden's shade, and `castle_exterior`, the castle's walls,
+ * towers, gatehouse, keep and roofs, until the Barrens' row took them; and the castle's `castle`, its
+ * dressing and grand stairs, and `knight_lord`, Sir Corvane's sheet, until the castle floors' rows
+ * took them, the keep's the knight-lord with it; and the tombs' `tomb_kit`, their kit, and
+ * `mummy_king`, the kings' one sheet, until the tomb levels' rows took them, each king's level the
+ * mummy-king with it (I-RSRDG-10); the Sands' creatures' `sands` is the Sands' row's.)
+ */
+export const AWAITING_WORLD_ART: Readonly<Record<string, SceneGroups>> = {};
 
 /**
  * An NPC drawn from a group of his own, fetched on demand (ADR-0071 Decision 6, a table change):
@@ -224,17 +299,38 @@ export const ENCOUNTER_ART: EncounterArtGroup = {
 };
 
 /**
- * What encounter look `look` is drawn from: its own row, or for a variant the bake does not carry
- * (`cutthroat_c`) its kind's first variant, so a look the server adds draws as its kind; undefined
- * for a kind the group does not hold.
+ * FS-W7RM2 §F R31–R32: the Road's bandits, each archetype one sheet holding its looks (game-service
+ * `BanditLooks`), on the scene-scoped group `bandits`, which the Road preloads. Until it is in, or if
+ * it fails, every bandit draws the encounters' stand-in, the mercenary's whole figure.
  */
-export function encounterLook(look: string): EncounterLook | undefined {
-  const { looks } = ENCOUNTER_ART;
+export const BANDIT_ART = {
+  group: "bandits",
+  archetypes: ["bandit_cutthroat", "bandit_archer", "bandit_brute"],
+  looks: {
+    ...variantLooks("bandit_cutthroat", ["a", "b"]),
+    ...variantLooks("bandit_archer", ["a", "b"]),
+    ...variantLooks("bandit_brute", ["a"]),
+  },
+  standIn: ENCOUNTER_ART.standIn,
+} as const satisfies Pick<EncounterArtGroup, "group" | "archetypes" | "looks" | "standIn">;
+
+/**
+ * What `look` is drawn from in `looks`: its own row, or for a variant the bake does not carry
+ * (`cutthroat_c`) its kind's first variant, so a look the server adds draws as its kind; undefined
+ * for a kind the table does not hold.
+ */
+function lookIn(looks: Readonly<Record<string, EncounterLook>>, look: string): EncounterLook | undefined {
   if (Object.hasOwn(looks, look)) return looks[look];
   const kind = /^(.+)_[a-z]$/.exec(look)?.[1];
   const first = `${kind}_a`;
   return kind !== undefined && Object.hasOwn(looks, first) ? looks[first] : undefined;
 }
+
+/** What encounter look `look` is drawn from ({@link lookIn}). */
+export const encounterLook = (look: string): EncounterLook | undefined => lookIn(ENCOUNTER_ART.looks, look);
+
+/** What bandit look `look` is drawn from ({@link lookIn}): `bandit_archer_c` as the archer's `a`. */
+export const banditLook = (look: string): EncounterLook | undefined => lookIn(BANDIT_ART.looks, look);
 
 /** The on-demand NPC group a game-state key fetches, if any. */
 export const npcArtFor = (stateKey: string): NpcArtGroup | undefined =>
@@ -433,6 +529,7 @@ export const SCENE_SCOPED_GROUPS: ReadonlySet<string> = new Set([
     SCENE_ART.BarrowspireScene,
   ].flat(),
   ...ON_DEMAND_ART.map((entry) => entry.group),
+  ...Object.values(AWAITING_WORLD_ART).flat(),
   ...NPC_ART.map((entry) => entry.group),
   ENCOUNTER_ART.group,
   ...FIGURE_GROUPS,

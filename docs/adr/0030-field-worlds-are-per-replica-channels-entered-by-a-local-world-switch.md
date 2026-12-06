@@ -12,6 +12,8 @@ Amended by: [ADR-0034](0034-a-party-lives-on-one-pod-joining-is-a-hub-handoff.md
 on different pods see different fields" consequence and the parked "join a friend's channel":
 party members now share a pod, so they share fields. Fields stay per-replica channels entered by
 a local world switch.
+Amended by: [ADR-0115](0115-an-empty-field-channel-stays-built-but-does-not-tick.md) — "always
+on": a field channel is always built, but sleeps (does not tick) while no player is in it.
 
 ## Context
 

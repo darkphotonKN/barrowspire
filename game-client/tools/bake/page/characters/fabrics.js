@@ -90,7 +90,7 @@ const grime = (c, amount, x, y, s) => shade(c, 1 - 0.45 * amount * smoothstep(0.
 
 // --- patterns ------------------------------------------------------------------------------
 
-function mail(tone, { rust = 0.15, dirt = 0.4, seed = 1 } = {}) {
+export function mail(tone, { rust = 0.15, dirt = 0.4, seed = 1 } = {}) {
   const cw = 8;
   const rh = 6.4;
   const R = 3.3;
@@ -120,7 +120,7 @@ function mail(tone, { rust = 0.15, dirt = 0.4, seed = 1 } = {}) {
   );
 }
 
-function plate(tone, { dents = 0.5, rust = 0.1, dirt = 0.3, seed = 3 } = {}) {
+export function plate(tone, { dents = 0.5, rust = 0.1, dirt = 0.3, seed = 3 } = {}) {
   return paint(
     (x, y) => {
       const brushed = pn(x, y, 1, 32, seed) * 0.12;
@@ -135,7 +135,7 @@ function plate(tone, { dents = 0.5, rust = 0.1, dirt = 0.3, seed = 3 } = {}) {
   );
 }
 
-function leather(tone, { dirt = 0.35, seed = 5 } = {}) {
+export function leather(tone, { dirt = 0.35, seed = 5 } = {}) {
   return paint(
     (x, y) => {
       const v = voronoi(x / 4, y / 4, seed, S / 4);
@@ -151,7 +151,7 @@ function leather(tone, { dirt = 0.35, seed = 5 } = {}) {
   );
 }
 
-function wool(tone, { dirt = 0.35, seed = 7 } = {}) {
+export function wool(tone, { dirt = 0.35, seed = 7 } = {}) {
   return paint(
     (x, y) => {
       // 2/2 twill: diagonal ribs, plus loose fibre
@@ -163,6 +163,35 @@ function wool(tone, { dirt = 0.35, seed = 7 } = {}) {
       return { c: grime(c, dirt, x, y, seed + 3), h };
     },
     { strength: 0.7 },
+  );
+}
+
+/**
+ * Old Mosswick's robe (FS-6J5F3 §E R35): `wool` in `tone`, sewn over with square patches in the
+ * `patches` tones, each ringed by a dark stitched seam.
+ */
+function patchedWool(tone, patches, { dirt = 0.5, seed = 31 } = {}) {
+  const cell = 64;
+  return paint(
+    (x, y) => {
+      const rib = 0.5 + 0.5 * Math.sin(((x + y) * Math.PI) / 2);
+      const fibre = pn(x, y, 2, 2, seed);
+      const ci = Math.floor(x / cell);
+      const cj = Math.floor(y / cell);
+      // one patch in some cells, inset from the cell's edge by a hashed margin
+      const pick = hash2(ci, cj, seed);
+      const inset = 6 + Math.floor(hash2(ci, cj, seed + 1) * 14);
+      const u = x - ci * cell;
+      const v = y - cj * cell;
+      const inPatch = pick > 0.5 && u >= inset && v >= inset && u < cell - inset && v < cell - inset;
+      const seam = inPatch && (u - inset < 1.5 || v - inset < 1.5 || cell - inset - u <= 1.5 || cell - inset - v <= 1.5);
+      const base = inPatch ? patches[pick > 0.78 ? 1 : 0] : tone;
+      let c = shade(base, (0.9 + 0.1 * pf(x, y, 16, seed + 2) + 0.05 * fibre) * (0.94 + 0.08 * rib));
+      if (seam) c = shade(c, 0.55);
+      const h = 0.35 * rib + 0.4 * fibre + (inPatch ? 0.15 : 0) - (seam ? 0.3 : 0);
+      return { c: grime(c, dirt, x, y, seed + 3), h };
+    },
+    { strength: 0.8 },
   );
 }
 
@@ -219,7 +248,7 @@ function hide(tone, { seed = 15 } = {}) {
   );
 }
 
-function hair(tone, { seed = 17 } = {}) {
+export function hair(tone, { seed = 17 } = {}) {
   return paint(
     (x, y) => {
       const strand = pn(x, y, 1, 32, seed);
@@ -403,6 +432,21 @@ export const GEAR = {
   merchantJerkin: mix(mix("brass", "barrowBrown", 0.55), "barrowDeep", 0.2),
   merchantCanvas: mix(mix("vellumDark", "barrowBrown", 0.45), "vellumFaint", 0.2),
   merchantBlanket: mix(mix("ember", "oxblood", 0.5), "barrowDeep", 0.45),
+  // --- Old Mosswick, the Meadows' hermit (FS-6J5F3 §E R35; folk.js `hermit`): a robe of moss-dyed
+  // wool gone brown with years, patched in earth and in a faded moss, and a staff of dark wood
+  hermitRobe: mix(mix("barrowBrown", "arcaneDeep", 0.35), "barrowDeep", 0.2),
+  hermitPatchEarth: mix(mix("barrowBrown", "vellumDark", 0.2), "barrowDeep", 0.15),
+  hermitPatchMoss: mix(mix("arcaneDeep", "vellumDark", 0.25), "barrowDeep", 0.25),
+  hermitHerbs: mix(mix("arcaneDeep", "vellumDark", 0.3), "barrowBrown", 0.25),
+  // --- end of the hermit
+  // --- Mother Silt, the Fen's bog-witch (FS-T1V3G; folk.js `bogWitch`): a shawl the dark of cut
+  // peat, a skirt of fen-grey wool patched in peat and old reed-green, a basket of pale reed
+  bogShawl: mix(mix("barrowDeep", "barrowBrown", 0.35), "arcaneDeep", 0.12),
+  bogSkirt: mix(mix("slate", "barrowBrown", 0.45), "barrowDeep", 0.25),
+  bogPatchPeat: mix(mix("barrowBrown", "barrowDeep", 0.5), "vellumDark", 0.08),
+  bogPatchReed: mix(mix("arcaneDeep", "vellumDark", 0.4), "barrowBrown", 0.2),
+  bogReed: mix(mix("vellumDark", "barrowBrown", 0.35), "arcaneDeep", 0.1),
+  // --- end of the bog-witch
 };
 
 /**
@@ -619,6 +663,15 @@ export function fabrics() {
   // the Pyromancer's gown (FS-1J1CB R4, §Change: Looks v2 R57, R63): embers in its hem, in a gown
   // of her own, sooted
   SET.pyroGown = withEmbers(mat(wool(GEAR.robe, { seed: 347, dirt: 0.75 }), { side: D }));
+  // --- Old Mosswick's patched robe (FS-6J5F3 §E R35), painted last so nothing above changes
+  SET.hermitRobe = mat(patchedWool(GEAR.hermitRobe, [GEAR.hermitPatchEarth, GEAR.hermitPatchMoss], { seed: 431, dirt: 0.7 }), { side: D });
+  SET.hermitHerbs = mat(linen(GEAR.hermitHerbs, { seed: 433, dirt: 0.3 }), { rough: 0.95 });
+  // --- end of the hermit
+  // --- Mother Silt's shawl, patched skirt and reed basket (FS-T1V3G), painted after the hermit's
+  SET.bogShawl = mat(wool(GEAR.bogShawl, { seed: 461, dirt: 0.75 }), { side: D });
+  SET.bogSkirt = mat(patchedWool(GEAR.bogSkirt, [GEAR.bogPatchPeat, GEAR.bogPatchReed], { seed: 463, dirt: 0.8 }), { side: D });
+  SET.bogReed = mat(linen(GEAR.bogReed, { seed: 467, dirt: 0.35 }), { rough: 0.95, side: D });
+  // --- end of the bog-witch
   return SET;
 }
 

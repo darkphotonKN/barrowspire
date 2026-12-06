@@ -54,9 +54,13 @@ func (f *fieldDrops) ConsumeKill(record systems.KillRecord) {
 	CreateFieldDropPileEntity(f.s.EntityManager, record.X, record.Y, plunder.Items, record.KillerMemberID)
 }
 
-// fieldDropFor is the Spire row a field kill rolls, read now: the elite row
-// for any elite, else the row of the archetype the creature drops as.
+// fieldDropFor is the Spire row a field kill rolls, read now: the boss row for
+// a field boss (FS-THHST §F R26), the elite row for any elite, else the row of
+// the archetype the creature drops as.
 func fieldDropFor(record systems.KillRecord) (MonsterDrop, bool) {
+	if record.Boss {
+		return BossMonsterDrop, true
+	}
 	if record.Elite {
 		return EliteMonsterDrop, true
 	}

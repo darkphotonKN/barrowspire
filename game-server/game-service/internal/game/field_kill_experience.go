@@ -37,12 +37,13 @@ func (c *fieldKillCredit) ConsumeKill(record systems.KillRecord) {
 
 /**
 * creditKill gives the member's body here the experience, alive or fallen, and
-* levels it on the spot, and tallies it on their open visit. A member with no
+* levels it on the spot, and tallies it on their open journey. A member with no
 * body here (they left, and a projectile of theirs landed after) earns nothing.
 *
-* Under the world's lock: whichever way out ends the visit takes the body and
-* the visit together (endVisitLocked), so a kill either lands in the visit it
-* was made in or finds nobody, never a later visit.
+* Under the world's lock: whichever way out ends the journey, or carries it
+* across a gate, takes the body and the journey together (endVisitLocked,
+* TakeBodyThrough), so a kill either lands in the journey it was made in or
+* finds nobody here, never a later journey.
 **/
 func (s *Session) creditKill(memberID uuid.UUID, amount int) {
 	s.mu.Lock()
@@ -63,8 +64,8 @@ func (s *Session) creditKill(memberID uuid.UUID, amount int) {
 
 	gainExperience(body, Classes[pc.(*components.PlayerComponent).Class], amount)
 
-	if visit, open := s.visits[memberID]; open {
-		visit.ExperienceGained += amount
-		s.visits[memberID] = visit
+	if journey, open := s.journeys[memberID]; open {
+		journey.ExperienceGained += amount
+		s.journeys[memberID] = journey
 	}
 }

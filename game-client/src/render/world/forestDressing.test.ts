@@ -13,7 +13,6 @@ import {
   planVerges,
   type VergeLean,
 } from "./forestDressing";
-import { FOREST_LOOK } from "./fieldLook";
 import { worldSeed } from "./ground";
 import { dressingBreaches } from "./runDressing";
 
@@ -109,10 +108,9 @@ describe("planVerges (FS-3QHQZ §Requirements 28)", () => {
     }
   });
 
-  it("should strew the Forest look's whole verge count along its 3-cell trails (FS-KSD6K §Requirements 17)", () => {
-    const lean = FOREST_LOOK.verges;
-    // today's density held: twice the trail of the 2 080 x 1 360 Forest, which strewed 37
-    expect(lean.count).toBeGreaterThanOrEqual(70);
+  it("should strew the old Forest's whole verge count along its 3-cell trails (FS-KSD6K §Requirements 17; the Fen holds its density, FS-T1V3G §C R31)", () => {
+    // twice the trail of the 2 080 x 1 360 Forest, which strewed 37
+    const lean: VergeLean = { ...LEAN, count: 74 };
     for (const seed of [SEED, worldSeed("field")])
       expect(planVerges(lean, seed, statics), `seed ${seed}`).toHaveLength(
         lean.count,

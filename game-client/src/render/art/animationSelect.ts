@@ -25,7 +25,10 @@ export const CHARACTER_ANIMATIONS = ["idle", "walk", "attack", "death"] as const
  * standalone `backpedal` is ever chosen (FS-JS7C8 R45), and no class attacks on the move: the
  * `walk_attack` and `backpedal_attack` clips were retired (FS-JS7C8 § Change: The knight's
  * sprint, and the attack-on-the-move clips retired, R155). A class's `roll` (FS-7P736 R15) plays
- * once while the body rolls, on a sheet whose bake carries it.
+ * once while the body rolls, on a sheet whose bake carries it. Sir Corvane's `charge` (FS-94CK3 §H
+ * R45), shield lowered in a driving rush, plays while his charge is pending, on his sheet alone.
+ * A woken dormant creature's `rise` (FS-RSRDG §E R35) plays while it climbs out of its prop, and a
+ * mummy-king's `call` (§E R36) through its wake call's wind-up, on the sheets baked with them.
  */
 export type CharacterAnimation =
   | (typeof CHARACTER_ANIMATIONS)[number]
@@ -33,7 +36,10 @@ export type CharacterAnimation =
   | "claw"
   | "run"
   | "attack_offhand"
-  | "roll";
+  | "roll"
+  | "charge"
+  | "rise"
+  | "call";
 
 /**
  * World px per second the walk clip covers at 1x: the stride the bake keyed, over one cycle at

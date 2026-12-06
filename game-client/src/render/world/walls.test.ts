@@ -9,6 +9,7 @@ import {
   INTERIOR_PARTITION,
   MASONRY_WALLS,
   TIMBER_WALLS,
+  TOMB_WALLS,
   cutExterior,
   cutWall,
   heightOf,
@@ -659,5 +660,27 @@ describe("planEdgeWalls: walls on their edges (a dungeon floor, FS-XK2B6 §A–�
     expect(piecesOf(run("north"))).toEqual(piecesOf(run("north")));
     const other = planEdgeWalls({ runs: [run("north")], posts: [] }, 8, MASONRY_WALLS, dark).pieces;
     expect(other.map((p) => p.index)).not.toEqual(piecesOf(run("north")).map((p) => p.index));
+  });
+});
+
+// FS-RSRDG §E R33: a tomb's `wall` keep-outs cut into sandstone-block pieces, glyph panels among them
+describe("planWalls with the tomb's sandstone sheets (FS-RSRDG §E R33)", () => {
+  const corridor = [wall(400, 200, 30 * T, 40), wall(400, 200, 40, 12 * T)];
+  const { pieces, posts } = planWalls(corridor, 7, TOMB_WALLS);
+
+  it("should cut each wall rect into sandstone pieces along it, end to end over its length", () => {
+    expect(pieces.every((p) => /^tomb_wall_back_(plain|pillar|glyph)_[xy]$/.test(p.sheet))).toBe(true);
+    const along = pieces.filter((p) => p.axis === "x");
+    expect(along).toHaveLength(30);
+    expect(along.every((p) => p.at.y === 220 && p.at.x > 400 && p.at.x < 400 + 30 * T)).toBe(true);
+    expect(posts.every((p) => p.sheet === "tomb_post_back")).toBe(true);
+  });
+
+  it("should carve glyph panels among the plain and pillared blocks, never on the low face, and carry no light", () => {
+    const kinds = new Set(pieces.map((p) => p.sheet.split("_")[3]));
+    expect(kinds).toEqual(new Set(["plain", "pillar", "glyph"]));
+    expect(TOMB_WALLS.front.map(([, kind]) => kind)).not.toContain("glyph");
+    expect(TOMB_WALLS.lit).toEqual([]);
+    expect(TOMB_WALLS.thickness).toBe(BAKE.WALL_FOOT.masonry);
   });
 });

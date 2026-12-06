@@ -299,9 +299,9 @@ func TestBuildFloor_ChestPointHoldsASackAtTheShare(t *testing.T) {
 	}
 }
 
-// Every Forest clearing chest point, the guaranteed one included, holds a sack
-// on a share hit and a chest otherwise, at the chest's spot. R3, D6.
-func TestForlornForest_EachChestPointHoldsASackAtTheShare(t *testing.T) {
+// Every Fen chest point holds a sack on a share hit and a chest otherwise, at
+// the chest's spot. R3, D6.
+func TestForlornFen_EachChestPointHoldsASackAtTheShare(t *testing.T) {
 	tests := []struct {
 		name string
 		f    float64
@@ -312,57 +312,52 @@ func TestForlornForest_EachChestPointHoldsASackAtTheShare(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, seed := range []uint64{forestSeed, 1, 7} {
-				forest, _, generated := builtForestWith(t, seed, fixedRand{f: tt.f})
-				var want, got []FieldPoint
-				for _, deadEnd := range assignForestClearings(generated).Chests {
-					want = append(want, FieldPoint{X: deadEnd.Center.X, Y: deadEnd.Center.Y})
-				}
-				for _, container := range containers(forest) {
-					assert.Equal(t, tt.want, kindOf(t, container))
-					at := transformOf(t, container)
-					got = append(got, FieldPoint{X: at.X, Y: at.Y})
-				}
-				assert.ElementsMatch(t, want, got, "seed %d: one container per chest clearing", seed)
+			fen, _ := builtFenWith(t, fixedRand{f: tt.f})
+			var got []FieldPoint
+			for _, container := range containers(fen) {
+				assert.Equal(t, tt.want, kindOf(t, container))
+				at := transformOf(t, container)
+				got = append(got, FieldPoint{X: at.X, Y: at.Y})
 			}
+			assert.ElementsMatch(t, fenLayoutOf(t).Chests, got, "one container per chest point")
 		})
 	}
 }
 
-// sackForest is a built Forest whose every chest point holds a sack, with a
+// sackFen is a built Fen whose every chest point holds a sack, with a
 // tier I pool to drop from and its container rolls drawn from r.
-func sackForest(t *testing.T, r lootRand) *Session {
+func sackFen(t *testing.T, r lootRand) *Session {
 	t.Helper()
-	forest, _, _ := builtForestWith(t, forestSeed, fixedRand{f: 0})
+	fen, _ := builtFenWith(t, fixedRand{f: 0})
 	pool := dropSession()
-	forest.itemPool, forest.lootRarities = pool.itemPool, pool.lootRarities
-	forest.chestRand = r
-	return forest
+	fen.itemPool, fen.lootRarities = pool.itemPool, pool.lootRarities
+	fen.chestRand = r
+	return fen
 }
 
 // A field sack's one item is kept at the place's drop factor: a keep roll
 // under it keeps the item, one at it leaves the world. R7.
-func TestForestSack_KeepsItsItemAtTheDropFactor(t *testing.T) {
+func TestFieldSack_KeepsItsItemAtTheDropFactor(t *testing.T) {
 	tests := []struct {
 		name string
 		keep float64
 		want int
 	}{
-		{"a keep roll under the factor keeps it", ForestDropFactor - 1e-9, 1},
-		{"a keep roll at the factor drops it", ForestDropFactor, 0},
+		{"a keep roll under the factor keeps it", FenDropFactor - 1e-9, 1},
+		{"a keep roll at the factor drops it", FenDropFactor, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// draws: the level, the count (one item), the potion chance (a
 			// miss), the keep roll
-			forest := sackForest(t, &drawQueue{floats: []float64{sackRollsOne, 0.99, tt.keep}})
-			sack, player := firstChest(t, forest)
+			fen := sackFen(t, &drawQueue{floats: []float64{sackRollsOne, 0.99, tt.keep}})
+			sack, player := firstChest(t, fen)
 			require.Equal(t, components.ContainerKindSack, kindOf(t, sack))
 
-			require.NoError(t, forest.handleInteract(player, sack.ID))
+			require.NoError(t, fen.handleInteract(player, sack.ID))
 
 			assert.Len(t, chestHolds(t, sack), tt.want)
-			assert.Equal(t, tt.want, itemCount(forest), "what is not kept leaves the world")
+			assert.Equal(t, tt.want, itemCount(fen), "what is not kept leaves the world")
 		})
 	}
 }
@@ -384,10 +379,10 @@ func TestOpenSack_EmptyRollLeavesItOpenedAndEmpty(t *testing.T) {
 		assert.Zero(t, itemCount(s))
 	})
 	t.Run("field", func(t *testing.T) {
-		forest := sackForest(t, &drawQueue{floats: []float64{0, 0.99}}) // no item, no potion
-		sack, player := firstChest(t, forest)
+		fen := sackFen(t, &drawQueue{floats: []float64{0, 0.99}}) // no item, no potion
+		sack, player := firstChest(t, fen)
 
-		require.NoError(t, forest.handleInteract(player, sack.ID))
+		require.NoError(t, fen.handleInteract(player, sack.ID))
 
 		assert.True(t, openable(t, sack).IsOpen)
 		assert.True(t, openable(t, sack).HasBeenOpened)
@@ -430,15 +425,15 @@ func TestOpenSack_RunRollsOneItemOnce(t *testing.T) {
 }
 
 // A field sack restocks on the field chest's delay, as a chest does. R10, D5.
-func TestForestSack_RestocksAfterTheDelay(t *testing.T) {
-	forest := sackForest(t, fixedRand{f: sackRollsOne})
-	sack, player := firstChest(t, forest)
-	require.NoError(t, forest.handleInteract(player, sack.ID))
+func TestFieldSack_RestocksAfterTheDelay(t *testing.T) {
+	fen := sackFen(t, fixedRand{f: sackRollsOne})
+	sack, player := firstChest(t, fen)
+	require.NoError(t, fen.handleInteract(player, sack.ID))
 
-	ageChests(forest, ForestChestRestockDelay-0.1)
+	ageChests(fen, FenChestRestockDelay-0.1)
 	assert.True(t, openable(t, sack).IsOpen, "still open just before the mark")
 
-	ageChests(forest, 0.1)
+	ageChests(fen, 0.1)
 	assert.False(t, openable(t, sack).IsOpen, "closed at the mark")
 	assert.False(t, openable(t, sack).HasBeenOpened, "the next open rolls again")
 	assert.Empty(t, chestHolds(t, sack))
@@ -451,7 +446,7 @@ func TestRunSack_NeverRestocks(t *testing.T) {
 	open := openable(t, sack)
 	open.IsOpen, open.HasBeenOpened = true, true
 
-	ageChests(run, 10*ForestChestRestockDelay)
+	ageChests(run, 10*FenChestRestockDelay)
 	assert.True(t, open.IsOpen)
 	assert.True(t, open.HasBeenOpened)
 	assert.Len(t, chestHolds(t, sack), 1)

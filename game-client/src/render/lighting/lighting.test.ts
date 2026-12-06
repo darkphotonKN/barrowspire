@@ -6,7 +6,8 @@ import {
   cullInto,
   flickerAt,
   TOWER_AMBIENT,
-  FOREST_AMBIENT,
+  TOMB_AMBIENT,
+  FEN_AMBIENT,
   FOG_FLOOR_AMBIENT,
   litEdgeGround,
   relativeLuminance,
@@ -126,9 +127,11 @@ describe("ambient per world (FS-2325V §C.8, §C.9)", () => {
     );
   });
 
-  it("should light the Forest dim, not dark: strictly between the hub's dusk and a run's barrow cold (FS-3QHQZ §Requirements 26)", () => {
-    expect(relativeLuminance(FOREST_AMBIENT)).toBeLessThan(relativeLuminance(AMBIENT.hub));
-    expect(relativeLuminance(FOREST_AMBIENT)).toBeGreaterThan(relativeLuminance(AMBIENT.run));
+  it("should light the Fen gloomy, not dark: below the hub's dusk and the old Forest's overcast, above a run's barrow cold (FS-T1V3G §C R19)", () => {
+    const oldForest = mix(BARROW_HEX.vellumDark, BARROW_HEX.necrotic, 0.3);
+    expect(relativeLuminance(FEN_AMBIENT)).toBeLessThan(relativeLuminance(oldForest));
+    expect(relativeLuminance(FEN_AMBIENT)).toBeLessThan(relativeLuminance(AMBIENT.hub));
+    expect(relativeLuminance(FEN_AMBIENT)).toBeGreaterThan(relativeLuminance(AMBIENT.run));
   });
 
   it("should light a fog floor with the run's own ambient, the tower's still darker (FS-SRA9J §Change: Lighter fog and lit regions, F7)", () => {
@@ -136,10 +139,15 @@ describe("ambient per world (FS-2325V §C.8, §C.9)", () => {
     expect(relativeLuminance(TOWER_AMBIENT)).toBeLessThan(relativeLuminance(FOG_FLOOR_AMBIENT));
   });
 
-  it("should mix the forest ambient from tokens: an overcast grey-green, cooler than the hub", () => {
-    expect(FOREST_AMBIENT).toBe(mix(BARROW_HEX.vellumDark, BARROW_HEX.necrotic, 0.3));
+  it("should mix the Fen's ambient from tokens: green-led, greener than the old Forest's, cooler than the hub", () => {
+    const [r, g, b] = [(FEN_AMBIENT >> 16) & 0xff, (FEN_AMBIENT >> 8) & 0xff, FEN_AMBIENT & 0xff];
+    const oldForest = mix(BARROW_HEX.vellumDark, BARROW_HEX.necrotic, 0.3);
+    const greenLead = (c: number) => ((c >> 8) & 0xff) - ((c >> 16) & 0xff);
+    expect(g).toBeGreaterThan(r);
+    expect(g).toBeGreaterThan(b);
+    expect(greenLead(FEN_AMBIENT)).toBeGreaterThan(greenLead(oldForest));
     const warmth = (c: number) => ((c >> 16) & 0xff) - (c & 0xff);
-    expect(warmth(FOREST_AMBIENT)).toBeLessThan(warmth(AMBIENT.hub));
+    expect(warmth(FEN_AMBIENT)).toBeLessThan(warmth(AMBIENT.hub));
   });
 
   it("should mix the tower ambient from tokens: the run's cold slate sunk toward pitch", () => {
@@ -150,6 +158,15 @@ describe("ambient per world (FS-2325V §C.8, §C.9)", () => {
         0.33,
       ),
     );
+  });
+
+  // FS-RSRDG §E R34: the tower's dark sunk toward pitch, a faint warm sandstone undertone, never lifted
+  it("should light a tomb at most 60 % of the tower's dark, warm where the tower is cold", () => {
+    expect(relativeLuminance(TOMB_AMBIENT)).toBeLessThanOrEqual(0.6 * relativeLuminance(TOWER_AMBIENT));
+    expect(relativeLuminance(TOMB_AMBIENT)).toBeGreaterThan(0);
+    const warmth = (c: number) => ((c >> 16) & 0xff) - (c & 0xff);
+    expect(warmth(TOMB_AMBIENT)).toBeGreaterThan(0);
+    expect(warmth(TOWER_AMBIENT)).toBeLessThan(0);
   });
 
   it("should leave the hub at its warm-dusk base", () => {

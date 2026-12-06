@@ -30,6 +30,7 @@ import {
   bareFeet,
   belt,
   boots,
+  capelet,
   cowl,
   face,
   hair,
@@ -76,7 +77,7 @@ export const CAPTIVE_ANIMATIONS = { ...ENCOUNTER_ANIMATIONS, bound: { frames: 4,
  * the pieces `only` keeps for it (a beard, a scarf, a hair cut). The first restores the figure as
  * built, since the bake dresses every pose before posing it (poses.js).
  */
-function variantsOf(rig, kind, letters, base, only = {}) {
+export function variantsOf(rig, kind, letters, base, only = {}) {
   const slots = Object.keys(base);
   const worn = Object.fromEntries(slots.map((s) => [s, []]));
   rig.root.traverse((o) => {
@@ -96,7 +97,7 @@ function variantsOf(rig, kind, letters, base, only = {}) {
 // --- gear ----------------------------------------------------------------------------------------
 
 /** A curve through model-space points (H) as a tube of radius `r` (H), rigid on `bone`. */
-function strap(rig, bone, points, r, mat) {
+export function strap(rig, bone, points, r, mat) {
   const H = rig.H;
   const g = mount(rig, bone, [0, 0, 0]);
   const pts = points.map(([x, y, z]) => new THREE.Vector3(x * H, y * H, z * H));
@@ -163,7 +164,7 @@ function satchel(rig, mat, M) {
 }
 
 /** A long knife in the grip frame: a clip-pointed blade, an iron cross, a cord-wound grip. */
-function longKnife(rig, blade, F) {
+export function longKnife(rig, blade, F) {
   const H = rig.H;
   const g = new THREE.Group();
   const L = 0.2 * H;
@@ -236,7 +237,7 @@ function manacle(rig, F) {
 }
 
 /** A scarf over the mouth and nose, up under the hood (the cutthroat's second variant). */
-function scarf(rig, mat) {
+export function scarf(rig, mat) {
   const H = rig.H;
   const [, hy, hz] = J(rig, "head");
   const r = rig.p.headR;
@@ -288,17 +289,22 @@ function cowerClip(spec) {
  * The pilgrim (FS-4EC7Z §B, §H R36): a stooped traveller in a hooded habit to the ground, a rope
  * girdle, a satchel on its strap, the staff in his right hand. Variants: the habit, the hood and
  * the hair (ENCOUNTER_TONES.pilgrim); `a` grey-bearded, `b` clean-shaven, `c` black-bearded.
+ *
+ * `road` re-dresses the one build as a single figure (Brother Wend, FS-W7RM2 §G R35; folk.js
+ * `roadPilgrim`): `dress` its slot materials (robe, hood, hair, brow) in place of the variants,
+ * the habit's hem frayed (`ragged`), the hood fallen back on his shoulders over his bare head, and
+ * a bundle tied on his back.
  */
-export function pilgrim() {
+export function pilgrim(road = null) {
   const M = materials();
   const F = fabrics();
   const E = encounterFabrics();
-  const V = encounterVariant("pilgrim", "a");
+  const V = road ? road.dress : encounterVariant("pilgrim", "a");
   const rig = createRig(1.9, { shoulderW: 0.96, torsoW: 0.96, hipW: 1.0, limbR: 0.95, armR: 0.95 });
   rig.hooks = [];
   skirtBones(rig, { stiffness: 45, drag: 0.26 });
   const [, hy] = J(rig, "hips");
-  const robe = { top: hy - 0.005, bottom: 0.016, rTop: [0.102, 0.078], rBottom: [0.15, 0.134], legFollow: 0.5, panels: true, panelWeight: 0.35, segs: 64, trail: 0.02, kneeCover: 0.05 };
+  const robe = { top: hy - 0.005, bottom: 0.016, rTop: [0.102, 0.078], rBottom: [0.15, 0.134], legFollow: 0.5, panels: true, panelWeight: 0.35, segs: 64, trail: 0.02, kneeCover: 0.05, ...(road?.ragged ? { ragged: road.ragged } : {}) };
 
   torso(rig, V.robe);
   neck(rig, F.skin);
@@ -309,11 +315,18 @@ export function pilgrim() {
   head(rig, F.skin);
   face(rig, F.face, V.brow);
   const beard = shortBeardMeshes(rig, V.hair, 1.3);
+  if (road) {
+    // the hood fallen back: its cape on his shoulders, its cowl bunched at his nape, his head bare
+    hair(rig, V.hair);
+    capelet(rig, V.hood);
+    hoodBack(rig, V.hood);
+  }
   // the Confessor's cowl, its point drooping down his back, the face left open
-  cowl(rig, V.hood, { shade: 0, brow: 0.4, gap: 1.05, reach: 0.012, point: { dir: [0, 0.45, -0.9], length: 0.06, droop: 0.5, pinch: 0.75, girth: 2.6 } });
+  else cowl(rig, V.hood, { shade: 0, brow: 0.4, gap: 1.05, reach: 0.012, point: { dir: [0, 0.45, -0.9], length: 0.06, droop: 0.5, pinch: 0.75, girth: 2.6 } });
   skirt(rig, V.robe, robe);
   belt(rig, E.rope, E.rope, { r: [0.106, 0.092], dy: 0.0 });
   satchel(rig, E.satchel, M);
+  if (road) backBundle(rig, road.bundle, E.rope);
   inHand(rig, "R").add(pilgrimStaff(rig, M, E));
 
   const style = {
@@ -326,12 +339,34 @@ export function pilgrim() {
     deathExtra: (i) => WARD_DEATH[i] && pose({ handR: WARD_DEATH[i] }),
     clips: { cower: cowerClip },
   };
+  if (road) return { rig, style };
   const variants = variantsOf(rig, "pilgrim", ["a", "b", "c"], V, { beard: { meshes: beard, letters: ["a", "c"] } });
   return { rig, style, variants };
 }
 
+/** A hood fallen back: the cowl's folds bunched behind the neck, over the capelet. */
+function hoodBack(rig, mat) {
+  const H = rig.H;
+  const [, ny] = J(rig, "neck");
+  const td = rig.p.torsoD;
+  const g = new THREE.SphereGeometry(0.05 * H, 14, 10);
+  g.scale(1.25, 0.8, 0.85);
+  attach(rig, "chest", g, mat, [0, ny - 0.03, -0.085 * td]);
+  attach(rig, "chest", new THREE.TorusGeometry(0.055 * H, 0.016 * H, 6, 16, Math.PI), mat, [0, ny - 0.005, -0.03 * td], { rx: -1.3 });
+}
+
+/** A bundle rolled in cloth and tied with rope, slung across his back on a cord. */
+function backBundle(rig, mat, rope) {
+  const H = rig.H;
+  const [, cy] = J(rig, "chest");
+  const td = rig.p.torsoD;
+  attach(rig, "chest", new THREE.CylinderGeometry(0.042 * H, 0.04 * H, 0.17 * H, 12), mat, [0, cy - 0.01, -0.13 * td], { rz: Math.PI / 2 + 0.25 });
+  for (const dx of [-0.05, 0.05])
+    attach(rig, "chest", new THREE.TorusGeometry(0.043 * H, 0.005 * H, 4, 12), rope, [dx, cy - 0.01 + dx * 0.25, -0.13 * td], { ry: Math.PI / 2, rz: 0.25 });
+}
+
 /** A short beard's meshes (anatomy.js `shortBeard` returns none): its jaw and its lip. */
-function shortBeardMeshes(rig, mat, full = 1) {
+export function shortBeardMeshes(rig, mat, full = 1) {
   const before = rig.bones.head.children.length;
   shortBeard(rig, mat, { full });
   return rig.bones.head.children.slice(before);

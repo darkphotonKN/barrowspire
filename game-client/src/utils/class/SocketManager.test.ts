@@ -218,14 +218,18 @@ describe("DEFAULT_SERVER_ADDR", () => {
 });
 
 describe("SocketManager field worlds (FS-X2F2H §Requirements 10, 14, 55, 60)", () => {
-  it("records the field a field's world_entered names", () => {
+  // and its walls, kept before the scene switch hears it, so the field scene it starts has them
+  // (FS-JMQ16 §H R35b, §G R30d; I-JMQ16-7)
+  it("records the field a field's world_entered names, and its walls, before the switch hears it", () => {
     const { manager, old } = setup();
-    const entered = vi.fn();
+    const walls = [{ entity_id: "w1", position: { x: 10, y: 20 }, width: 40, height: 30 }];
+    let wallsWhenHeard: unknown;
+    const entered = vi.fn(() => (wallsWhenHeard = useGameStore.getState().fieldWalls));
     manager.on("world_entered", entered);
 
     old.receive({
       action: "world_entered",
-      payload: { session_id: "meadows-1", world_type: "field", field: "gentle_meadows" },
+      payload: { session_id: "meadows-1", world_type: "field", field: "gentle_meadows", walls },
     });
 
     expect(useGameStore.getState()).toMatchObject({
@@ -234,6 +238,7 @@ describe("SocketManager field worlds (FS-X2F2H §Requirements 10, 14, 55, 60)", 
       fieldId: "gentle_meadows",
     });
     expect(entered).toHaveBeenCalledOnce();
+    expect(wallsWhenHeard).toEqual(walls);
   });
 
   it("hands a refusal's stable reason to the action's listener", () => {

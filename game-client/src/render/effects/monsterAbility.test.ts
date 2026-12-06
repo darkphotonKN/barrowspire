@@ -86,6 +86,11 @@ describe("an ability's shape (FS-C8VM7 §F R36)", () => {
     expect(shape).toEqual({ kind: "cone", centre: { x: 400, y: 300 }, radius: 120, facing: Math.PI / 2, arc: (2 * Math.PI) / 3 });
   });
 
+  it("should draw a charge as a cone from its landing point along the facing (FS-94CK3 §H R41)", () => {
+    const shape = abilityShape({ kind: "charge", x: 500, y: 420, radius: 130, arc: 140, remaining: 1.2 }, { x: 1, y: 0 });
+    expect(shape).toEqual({ kind: "cone", centre: { x: 500, y: 420 }, radius: 130, facing: 0, arc: (140 * Math.PI) / 180 });
+  });
+
   it.each(["volley", "dagger", "rock"] as const)("should draw nothing for a %s, a shot with no area", (kind) => {
     expect(abilityShape({ ...slam, kind, radius: 0 }, { x: 1, y: 0 })).toBeNull();
   });

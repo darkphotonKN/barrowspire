@@ -499,8 +499,9 @@ func (s *Session) workSealPiece(playerID uuid.UUID, delver *ecs.Entity, body *co
 /**
 * readLore answers a delver's interact on a lore piece, on the tick: in reach,
 * a mural answers with its seal's glyphs in order, a shrine with its lore, a
-* wall clue with the way to its target. A lore piece belongs to no seal's
-* working: it wakes nothing. FS-5FZ4J §C R15, §F R39, §I R49; FS-0CQS4 §D R20.
+* wall clue with the way to its target, a field's lore object with its key. A
+* lore piece belongs to no seal's working: it wakes nothing. FS-5FZ4J §C R15,
+* §F R39, §I R49; FS-0CQS4 §D R20; FS-6J5F3 §A R4.
 **/
 func (s *Session) readLore(playerID uuid.UUID, body *components.TransformComponent, piece *ecs.Entity) error {
 	if err := s.inReachOf(playerID, body, piece); err != nil {
@@ -515,6 +516,8 @@ func (s *Session) readLore(playerID uuid.UUID, body *components.TransformCompone
 		s.readShrine(playerID)
 	case components.LoreWallClue:
 		s.readWallClue(playerID, piece, lore)
+	case components.LoreObject:
+		s.readLoreObject(playerID, lore.Key)
 	}
 	return nil
 }

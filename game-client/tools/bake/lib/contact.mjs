@@ -36,6 +36,10 @@
 //   contact-building-2x.png    the building exteriors and stone cap at ×2 (FS-9PN7X §F)
 //   contact-hall-2x.png        the enlarged Inn's great hall and taproom at ×2
 //   contact-sealed-2x.png      the sealed floor's props, every state, at ×2 (FS-5FZ4J §K R57)
+//   contact-fen.png            the Forlorn Fen's kit, every variant, at game scale over the same at
+//                              ×3 (FS-T1V3G §C R28)
+//   contact-desert-2x.png      the Ashmar Sands' desert kit at ×2 (FS-RSRDG §F R39)
+//   contact-tomb_kit-2x.png    the tombs' kit, the sarcophagus's every state and frame, at ×2 (FS-RSRDG §F R40)
 //   contact-merchant-2x.png    the wandering merchant's idle in every facing and the icons of his
 //                              wares, the antidote beside the potions, at ×2 (FS-9JV5K §G R26)
 //   contact-encounter-2x.png   (a lineup) the dungeon encounters' cast beside a townsman, each
@@ -155,6 +159,58 @@ export const LINEUPS = [
     // every state and layer and its key (FS-4EC7Z §H R36)
     file: "contact-encounter-2x.png",
     sheets: ["folk_resident_trousers", "npc_pilgrim", "npc_captive", "npc_cutthroat", "npc_hooded_duelist", "npc_debtor_knight", "cage", "cage_key"],
+  },
+  // ── FS-W7RM2 §G R37, FS-X2F2H §Change: A sprawling Meadows R90 (I-W7RM2-7, -10, I-X2F2H-14) ──
+  {
+    // the Wayfarers' Road's props beside the knight for scale, every state (FS-W7RM2 §G R37's second sheet)
+    file: "contact-road-props-2x.png",
+    sheets: [
+      "char_knight_base",
+      "tent",
+      "campfire",
+      "bedroll",
+      "milestone",
+      "wagon_broken",
+      "wagons_burned",
+      "notice_post",
+      "cairn",
+      "bridge_ruined",
+      "bridge_plank",
+      "ford_stones",
+      "wayside_shrine",
+      "standing_stone",
+    ],
+  },
+  {
+    // the five bandit looks and Brother Wend beside the knight for scale, each look's idle in every
+    // facing and its key frames (FS-W7RM2 §G R37); each sheet also has its contact-<sheet>-2x.png,
+    // every clip of every look in 8 facings
+    file: "contact-bandits-2x.png",
+    sheets: ["char_knight_base", "npc_bandit_cutthroat", "npc_bandit_archer", "npc_bandit_brute", "folk_road_pilgrim"],
+  },
+  {
+    // the field's hostile wolf and its elite beside the archer's wolf it is built from and the boar
+    // (FS-X2F2H §Change: A sprawling Meadows R90): ember eyes and warm brown against dark eyes and
+    // grey-brown; each sheet also has its contact-<sheet>-2x.png, every clip in 8 facings
+    file: "contact-wolf-2x.png",
+    sheets: ["creature_hound_base", "creature_wolf_base", "creature_wolf_elite", "creature_boar_base"],
+  },
+  // ── end FS-W7RM2 / FS-X2F2H lineups ──
+  // ── FS-RSRDG §F R41-R45 (I-RSRDG-14, -15, -16) ──
+  {
+    // the Ashmar Sands' re-tones, each beside the body it is re-toned from (§F R41)
+    file: "contact-sands-creatures-2x.png",
+    sheets: ["creature_zombie_base", "creature_sun_husk_base", "creature_ghost_base", "creature_dust_ghost_base", "creature_hound_base", "creature_jackal_base"],
+  },
+  {
+    // the mummy, its gilded elite and the mummy-king, beside the zombie at the fodder band (§F R42, R43)
+    file: "contact-mummies-2x.png",
+    sheets: ["creature_zombie_base", "creature_mummy_base", "creature_mummy_elite", "creature_mummy_king_base"],
+  },
+  {
+    // Ishra the lantern-bearer beside a goodwife of the town (§G R45)
+    file: "contact-ishra-2x.png",
+    sheets: ["folk_resident_skirt", "folk_lantern_bearer"],
   },
 ];
 
@@ -821,6 +877,18 @@ export function composeContact(sheets, facings, labels, theme, z = 1) {
   return c;
 }
 
+/** Contact images one under another, left-aligned, on the contact sheet's ground. */
+function stack(images, theme) {
+  const bg = mixRgb(hexRgb(theme.barrowDeep), hexRgb(theme.charcoal), 0.35);
+  const c = canvas(Math.max(...images.map((i) => i.width)), images.reduce((n, i) => n + i.height, 0), bg);
+  let y = 0;
+  for (const img of images) {
+    for (let row = 0; row < img.height; row++) img.rgba.copy(c.rgba, ((y + row) * c.width) * 4, row * img.width * 4, (row + 1) * img.width * 4);
+    y += img.height;
+  }
+  return c;
+}
+
 /** The HTML review page: the committed atlases, framed by the manifest, animated. */
 export function reviewHtml(manifest, names, theme) {
   const sheets = Object.fromEntries(names.map((n) => [n, manifest.sheets[n]]));
@@ -966,13 +1034,21 @@ export function writeReview({ sheets, facings, labels, manifest, theme, lineups 
     writeFileSync(join(dir, "contact-tower-2x.png"), encodePng(two.width, two.height, two.rgba, { fast: true }));
     files.push("contact-tower-2x.png");
   }
-  for (const group of ["spire", "forest", "interior", "building", "hall", "sealed"]) {
+  // and the Ashmar Sands' desert kit and the tombs' kit (FS-RSRDG §F R39, R40)
+  for (const group of ["spire", "forest", "interior", "building", "hall", "sealed", "desert", "tomb_kit"]) {
     const set = sheets.filter((s) => s.group === group);
     if (!set.length) continue;
     const two = composeContact(set, facings, labels, theme, 2);
     const file = `contact-${group}-2x.png`;
     writeFileSync(join(dir, file), encodePng(two.width, two.height, two.rgba, { fast: true }));
     files.push(file);
+  }
+  // the Forlorn Fen's kit (FS-T1V3G §C R28): every variant at game scale, then the same at x3, on one sheet
+  const fen = sheets.filter((s) => s.group === "fen");
+  if (fen.length) {
+    const img = stack([composeContact(fen, facings, labels, theme, 1), composeContact(fen, facings, labels, theme, 3)], theme);
+    writeFileSync(join(dir, "contact-fen.png"), encodePng(img.width, img.height, img.rgba, { fast: true }));
+    files.push("contact-fen.png");
   }
   const merchant = sheets.filter((s) => s.group === "merchant" || WARE_ICONS.includes(s.name));
   if (merchant.some((s) => s.group === "merchant")) {

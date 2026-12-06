@@ -892,6 +892,68 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       expect(bridge.ui.menuOpen).toBe(false);
     });
 
+    // FS-6J5F3 §B R15, R16: a field's resident card answers E as the town's does. A field's E is heard on
+    // its key event, which Phaser hands every scene's keyboard before any scene's update, in an order a
+    // world switch turns round; so the press that opened the card (shown before or after the UI scene
+    // heard it) is never the card's, and a held E's auto-repeat turns no page, as the town's polled E.
+    const telling = {
+      speaker: { name: "Old Mosswick" },
+      text: "The meadow keeps its own counsel.",
+      options: [
+        { id: "on", label: "Go on", register: "actionable" as const, enabled: true },
+        { id: "farewell", label: "Farewell", register: "cancel" as const, enabled: true },
+      ],
+    };
+    const lastPassage = { ...telling, options: [telling.options[1]] };
+
+    it.each(["before", "after"] as const)(
+      "should turn a field's card on an E key event heard after it stood, and not on the press that opened it, shown %s the UI scene heard it",
+      (order) => {
+        const { bridge, blockers, asked, keyboard, scene } = created("field");
+        const open = () => {
+          bridge.showDialogue(telling);
+          blockers.dialogue = true;
+        };
+        if (order === "before") open();
+        keyboard.emit("keydown-E", { repeat: false });
+        if (order === "after") open();
+        scene.update();
+        expect(asked).toEqual([]);
+
+        keyboard.emit("keydown-E", { repeat: false });
+        scene.update();
+        keyboard.emit("keydown-E", { repeat: true });
+        scene.update();
+
+        expect(asked).toEqual(["pickDialogue on"]);
+      },
+    );
+
+    it("should close a field's last passage on E, its only row Farewell, as the town's", () => {
+      const { bridge, blockers, asked, keyboard, scene } = created("field");
+      bridge.showDialogue(lastPassage);
+      blockers.dialogue = true;
+      scene.update();
+
+      keyboard.emit("keydown-E", { repeat: false });
+      scene.update();
+
+      expect(asked).toEqual(["close"]);
+    });
+
+    it("should take a field's E for its card no more once the card is taken down: the next press opening one is never the card's", () => {
+      const { bridge, asked, keyboard, scene } = created("field");
+      bridge.showDialogue(telling);
+      scene.update();
+      bridge.closeDialogue();
+
+      keyboard.emit("keydown-E", { repeat: false });
+      bridge.showDialogue(telling);
+      scene.update();
+
+      expect(asked).toEqual([]);
+    });
+
     it("should take the card down as the town closes it, and as the town leaves: its keys then answer nothing", () => {
       const { bridge, report, asked, press } = created("hub");
       bridge.showDialogue(door);

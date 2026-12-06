@@ -1185,3 +1185,552 @@ func TestMonsterAISystem_StunMidClawShow_ReportsStunned(t *testing.T) {
 	brawl(em, 1)
 	assert.Equal(t, components.MonsterActionIdle, m.Action, "the show is over")
 }
+
+// FS-THHST §B R8. I-THHST-1.
+
+// camped tags each monster with one camp.
+func camped(members ...*ecs.Entity) uuid.UUID {
+	camp := uuid.New()
+	for _, m := range members {
+		monster(m).Camp = camp
+	}
+	return camp
+}
+
+// A camp pulls as one: one member hit from beyond its aggro radius sets every
+// other living, targetless member on the hitter that same tick, as if hit by
+// them, so a mate beyond its leash chases under the retaliation exemption. A
+// mate already hunting someone keeps its target, a dead mate and a monster of
+// no camp are untouched. FS-THHST §B R8; AC "hitting one camp member";
+// Edge States "Two players, one camp", "Pulled while mates are dead".
+func TestMonsterAISystem_CampPullsAsOne(t *testing.T) {
+	em := ecs.NewEntityManager()
+	hit := hunter(em, 500, 500)
+	near := hunter(em, 540, 540)
+	far := hunter(em, 300, 500) // 600 from the archer, beyond its 520 leash
+	busy := hunter(em, 500, 900)
+	dead := hunter(em, 460, 540)
+	loner := hunter(em, 520, 460) // no camp
+	camped(hit, near, far, busy, dead)
+	healthOf(dead).CurrentHealth = 0
+
+	archer := delver(em, 900, 500)  // 400 from the hit member, beyond its 260 aggro
+	other := delver(em, 500, 1000)  // inside the busy mate's aggro
+	monster(busy).Target = other.ID // already hunting them
+	monster(hit).LastAttacker = archer.ID
+
+	think(em)
+
+	assert.Equal(t, archer.ID, monster(hit).Target)
+	assert.Equal(t, archer.ID, monster(near).Target, "pulled on the same tick")
+	assert.Equal(t, archer.ID, monster(far).Target, "at any distance")
+	assert.True(t, monster(far).Retaliating, "exempt from the leash until it closes")
+	assert.Equal(t, other.ID, monster(busy).Target, "keeps the target it has")
+	assert.Equal(t, uuid.Nil, monster(dead).Target, "the dead stay out of it")
+	assert.Equal(t, uuid.Nil, monster(loner).Target, "a monster of no camp is untouched")
+
+	think(em)
+	assert.Equal(t, archer.ID, monster(far).Target, "the leash does not drop a pulled mate")
+}
+
+// FS-THHST §C R11–R15. I-THHST-2.
+
+// tethered tags each monster with one camp, tethered at (x, y) by radius.
+func tethered(x, y, radius float64, members ...*ecs.Entity) {
+	camped(members...)
+	for _, m := range members {
+		monster(m).Tether = components.Tether{X: x, Y: y, Radius: radius}
+	}
+}
+
+// homeAt moves a monster's home, leaving it where it stands.
+func homeAt(e *ecs.Entity, x, y float64) {
+	monster(e).HomeX, monster(e).HomeY = x, y
+}
+
+// assertReset checks a monster was reset: full health, targetless, nothing
+// held over, and returning for the whole return window.
+func assertReset(t *testing.T, e *ecs.Entity, name string) {
+	t.Helper()
+	m := monster(e)
+	assert.Equal(t, healthOf(e).MaxHealth, healthOf(e).CurrentHealth, name+": full health")
+	assert.Equal(t, uuid.Nil, m.Target, name+": targetless")
+	assert.False(t, m.Retaliating, name+": no retaliation")
+	assert.Zero(t, m.WindUpRemaining, name+": no wind-up")
+	assert.Equal(t, components.PendingAbility{}, m.AbilityPending, name+": no pending ability")
+	assert.Zero(t, m.StunRemaining, name+": no stun")
+	assert.True(t, m.Returning, name+": returning")
+	assert.Equal(t, constants.MonsterReturnSeconds, m.ReturnRemaining, name+": for the whole window")
+}
+
+// A camp member dragged past its tether resets the whole camp on that tick:
+// every living member at full health, targetless, its wind-up, ability and
+// stun dropped, returning. One chasing under the retaliation exemption is
+// dragged no further than the tether. A dead mate and an untethered monster
+// are untouched; just inside the tether nothing resets. FS-THHST §C R11–R13;
+// AC "dragged past 600 px", "hit from beyond its leash"; Edge States
+// "Retaliation vs tether".
+func TestMonsterAISystem_TetherBreak_ResetsTheWholeCamp(t *testing.T) {
+	em := ecs.NewEntityManager()
+	dragged := hunter(em, 1090, 500) // 590 from the centre
+	homeAt(dragged, 520, 500)
+	windingUp := hunter(em, 540, 540)
+	stunned := hunter(em, 460, 500)
+	dead := hunter(em, 500, 460)
+	loner := hunter(em, 1200, 500) // no tether
+	homeAt(loner, 500, 600)
+	tethered(500, 500, 600, dragged, windingUp, stunned, dead)
+	healthOf(dead).CurrentHealth = 0
+
+	archer := delver(em, 1700, 500) // beyond every leash: chased under the exemption
+	for _, m := range []*ecs.Entity{dragged, windingUp, loner} {
+		monster(m).Target, monster(m).Retaliating = archer.ID, true
+		healthOf(m).CurrentHealth = 10
+	}
+	monster(windingUp).WindUpRemaining = 0.3
+	monster(windingUp).AbilityPending = components.PendingAbility{Remaining: 0.5}
+	monster(stunned).StunRemaining = 1
+
+	think(em)
+	require.Equal(t, archer.ID, monster(dragged).Target, "inside the tether it keeps chasing")
+	require.False(t, monster(dragged).Returning)
+
+	transformOf(t, dragged).X = 1150 // 650 from the centre
+	think(em)
+
+	assertReset(t, dragged, "the dragged member")
+	assertReset(t, windingUp, "a mate winding up")
+	assertReset(t, stunned, "a stunned mate")
+	assert.Zero(t, healthOf(dead).CurrentHealth, "the dead stay dead")
+	assert.False(t, monster(dead).Returning)
+	assert.Equal(t, archer.ID, monster(loner).Target, "an untethered monster is untouched")
+	assert.Equal(t, 10, healthOf(loner).CurrentHealth)
+}
+
+// A tethered group whose every target fell resets when any member stands away
+// from home, and not when all stand at home. An untethered monster losing its
+// target away from home only leashes, unhealed. FS-THHST §C R12, R15; AC "a
+// camp whose only target fell".
+func TestMonsterAISystem_TetheredGroupWithNoTargetLeft_ResetsAwayFromHome(t *testing.T) {
+	tests := []struct {
+		name      string
+		chaserX   float64
+		wantReset bool
+	}{
+		{"a member away from home", 700, true}, // 200 from home, beyond the 150 home radius
+		{"every member at home", 560, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			chaser := hunter(em, tt.chaserX, 500)
+			homeAt(chaser, 500, 500)
+			mate := hunter(em, 520, 520)
+			tethered(500, 500, 600, chaser, mate)
+			loner := hunter(em, 700, 700)
+			homeAt(loner, 500, 700)
+			d := delver(em, tt.chaserX+40, 500)
+			for _, m := range []*ecs.Entity{chaser, mate, loner} {
+				monster(m).Target = d.ID
+				healthOf(m).CurrentHealth = 10
+			}
+
+			killDelver(d)
+			think(em)
+
+			if tt.wantReset {
+				assertReset(t, chaser, "the chaser")
+				assertReset(t, mate, "its mate")
+			} else {
+				assert.False(t, monster(chaser).Returning)
+				assert.False(t, monster(mate).Returning)
+				assert.Equal(t, 10, healthOf(chaser).CurrentHealth)
+			}
+			assert.Equal(t, uuid.Nil, monster(loner).Target)
+			assert.False(t, monster(loner).Returning, "an untethered monster only leashes")
+			assert.Equal(t, 10, healthOf(loner).CurrentHealth)
+		})
+	}
+}
+
+// A reset monster whose return window runs out short of home, with no one
+// near, is an ordinary monster: having hunted no one since its reset, it does
+// not reset again for being away from home, so it never loops reset after
+// reset every window. FS-THHST §C R12, R14.
+func TestMonsterAISystem_ReturnWindowRunsOutAwayFromHome_DoesNotResetAgain(t *testing.T) {
+	em := ecs.NewEntityManager()
+	g := hunter(em, 900, 500) // 400 from home; no movement, so it stays there
+	homeAt(g, 500, 500)
+	tethered(500, 500, 600, g)
+	monster(g).Returning, monster(g).ReturnRemaining = true, constants.MonsterReturnSeconds
+	ai := NewMonsterAISystem(firstRoll, nil)
+
+	for range ticks(constants.MonsterReturnSeconds) {
+		ai.Update(tickSeconds, em.GetAllEntities())
+	}
+	require.False(t, monster(g).Returning, "the window ran out")
+
+	for range ticks(constants.MonsterReturnSeconds) {
+		ai.Update(tickSeconds, em.GetAllEntities())
+		require.False(t, monster(g).Returning, "reset again away from home with no one hunted")
+	}
+}
+
+// A mate that lost its target earlier, while another member kept hunting, is
+// still engaged: when the last hunter falls with that mate away from home,
+// the group has no one left to hunt and resets. FS-THHST §C R12; AC "a camp
+// whose only target fell".
+func TestMonsterAISystem_MateLostItsTargetEarlier_ResetsWhenTheLastHunterFalls(t *testing.T) {
+	em := ecs.NewEntityManager()
+	a := hunter(em, 300, 500) // at home
+	b := hunter(em, 800, 500) // 300 from home, inside the tether
+	homeAt(b, 500, 500)
+	tethered(500, 500, 600, a, b)
+	d1 := delver(em, 260, 500) // 540 from b, beyond its aggro
+	d2 := delver(em, 840, 500)
+	monster(a).Target, monster(b).Target = d1.ID, d2.ID
+	healthOf(b).CurrentHealth = 10
+
+	killDelver(d2)
+	for range ticks(1) {
+		think(em)
+		require.Equal(t, d1.ID, monster(a).Target, "a keeps hunting")
+		require.Equal(t, uuid.Nil, monster(b).Target)
+		require.False(t, monster(b).Returning, "no reset while a mate hunts")
+	}
+
+	healthOf(a).CurrentHealth = 0
+	think(em)
+
+	assertReset(t, b, "the mate away from home")
+}
+
+// A returning monster walks straight home, acquires nobody inside its aggro
+// radius and answers no hit; it is an ordinary monster again once within the
+// home radius of home, or once the return window runs out wherever it
+// stands. FS-THHST §C R14; AC "a returning monster".
+func TestMonsterAISystem_Returning_WalksHomeDeafUntilHomeOrTimeRunsOut(t *testing.T) {
+	returning := func(em *ecs.EntityManager) (*ecs.Entity, *ecs.Entity) {
+		g := hunter(em, 900, 500) // 400 from home
+		homeAt(g, 500, 500)
+		tethered(500, 500, 600, g)
+		monster(g).Returning, monster(g).ReturnRemaining = true, constants.MonsterReturnSeconds
+		d := delver(em, 950, 500) // inside its aggro
+		monster(g).LastAttacker = d.ID
+		return g, d
+	}
+
+	t.Run("walks home, deaf to aggro and a hit", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		g, _ := returning(em)
+
+		think(em)
+
+		assert.Equal(t, uuid.Nil, monster(g).Target)
+		assert.Equal(t, uuid.Nil, monster(g).LastAttacker, "the hit is not answered later either")
+		assert.InDelta(t, -1.0, velocityOf(t, g).VX, 1e-9, "straight home at its move speed")
+		assert.Equal(t, components.MonsterActionMove, monster(g).Action)
+		assert.True(t, monster(g).Returning)
+	})
+
+	t.Run("ordinary again at home", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		g, _ := returning(em)
+		transformOf(t, g).X = 640 // 140 from home
+
+		think(em)
+
+		assert.False(t, monster(g).Returning)
+	})
+
+	t.Run("ordinary again when the window runs out", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		g, d := returning(em)
+		ai := NewMonsterAISystem(firstRoll, nil)
+		window := int(math.Round(constants.MonsterReturnSeconds / tickSeconds))
+
+		for range window - 1 {
+			ai.Update(tickSeconds, em.GetAllEntities())
+		}
+		require.True(t, monster(g).Returning, "still returning just before the window ends")
+		require.Equal(t, uuid.Nil, monster(g).Target)
+
+		ai.Update(tickSeconds, em.GetAllEntities())
+		ai.Update(tickSeconds, em.GetAllEntities())
+
+		assert.False(t, monster(g).Returning)
+		assert.Equal(t, d.ID, monster(g).Target, "it takes up a player in its aggro again")
+	})
+}
+
+// A returning monster takes no stun, whatever brings it (a rune catches it as
+// Earthbreaker would). FS-THHST §C R14; AC "a stun on a returning monster";
+// Edge States "Stun on a returning monster".
+func TestStun_OnAReturningMonster_IsNotApplied(t *testing.T) {
+	em := ecs.NewEntityManager()
+	g := hunter(em, 500, 500)
+	monster(g).Returning, monster(g).ReturnRemaining = true, 4
+	monster(g).Action = components.MonsterActionMove
+
+	stun(monster(g), 1)
+
+	assert.Zero(t, monster(g).StunRemaining)
+	assert.Equal(t, components.MonsterActionMove, monster(g).Action)
+}
+
+// FS-THHST §F R27. I-THHST-6.
+
+// A field boss is a tether of one: in no camp, its chamber its tether. Pulled
+// past its chamber it resets alone, while a second chambered boss hunting the
+// same player inside its own chamber is untouched; with its target fallen
+// while it stands away from home it resets too. AC "a boss pulled past its
+// chamber radius, or left with no living target away from home".
+func TestMonsterAISystem_LoneTetheredBoss_ResetsInItsChamber(t *testing.T) {
+	chambered := func(e *ecs.Entity, x, y, radius float64) {
+		homeAt(e, x, y)
+		monster(e).Tether = components.Tether{X: x, Y: y, Radius: radius}
+	}
+
+	t.Run("pulled past its chamber", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		boss := hunter(em, 950, 500) // 450 from its chamber's centre
+		chambered(boss, 500, 500, 400)
+		other := hunter(em, 1000, 900) // 100 from its own
+		chambered(other, 900, 900, 400)
+		archer := delver(em, 1700, 500) // beyond every leash: chased under the exemption
+		for _, m := range []*ecs.Entity{boss, other} {
+			monster(m).Target, monster(m).Retaliating = archer.ID, true
+			healthOf(m).CurrentHealth = 10
+		}
+
+		think(em)
+
+		assertReset(t, boss, "the boss past its chamber")
+		assert.Equal(t, archer.ID, monster(other).Target, "another boss is its own group")
+		assert.False(t, monster(other).Returning)
+		assert.Equal(t, 10, healthOf(other).CurrentHealth)
+	})
+
+	t.Run("its target fell while it stood away from home", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		boss := hunter(em, 700, 500) // 200 from home, inside its chamber
+		chambered(boss, 500, 500, 400)
+		d := delver(em, 740, 500)
+		monster(boss).Target = d.ID
+		healthOf(boss).CurrentHealth = 10
+
+		killDelver(d)
+		think(em)
+
+		assertReset(t, boss, "the boss away from home")
+	})
+
+	// FS-94CK3 §H R43 (I-94CK3-13): a charge is a pending ability like any
+	t.Run("its charge rushing it past its chamber", func(t *testing.T) {
+		em := ecs.NewEntityManager()
+		boss := charger(t, em, 800, 500)
+		chambered(boss, 800, 500, 250)
+		onPoint := sturdy(delver(em, 500, 500)) // 300 px west: the landing point, 50 past the chamber
+
+		brawl(em, ticks(0.9))
+		require.Equal(t, components.MonsterActionAbility, monster(boss).Action, "wound up inside its chamber")
+		for range ticks(0.45) {
+			if monster(boss).Returning {
+				break
+			}
+			brawl(em, 1)
+		}
+
+		assertReset(t, boss, "the boss mid-rush")
+		x := transformOf(t, boss).X
+		assert.Less(t, x, 550.0, "it reset past its chamber's edge")
+		assert.Greater(t, x, 500.0, "short of the point")
+		brawl(em, ticks(0.45))
+		assert.Equal(t, x, transformOf(t, boss).X, "the rush dropped: it carries it no further")
+		assert.Positive(t, velocityOf(t, boss).VX, "it heads home")
+		assert.Equal(t, 100000, health(onPoint), "the charge never lands")
+	})
+}
+
+// FS-THHST §D R16–R17. I-THHST-3.
+
+// patroller stands a ghoul on the first point of its route, home there,
+// standing pause seconds at each point.
+func patroller(em *ecs.EntityManager, pause float64, route ...components.PatrolPoint) *ecs.Entity {
+	e := hunter(em, route[0].X, route[0].Y)
+	monster(e).Patrol = components.Patrol{Points: route, Pause: pause}
+	return e
+}
+
+// patrolWalk ticks the AI and movement for the seconds given and reports the
+// route points the walker came to, in order, each once per visit, and how
+// long it stood still at each in all.
+func patrolWalk(t *testing.T, em *ecs.EntityManager, e *ecs.Entity, seconds float64) ([]int, map[int]float64) {
+	t.Helper()
+	var visits []int
+	stood := map[int]float64{}
+	route := monster(e).Patrol.Points
+	for range int(math.Round(seconds / tickSeconds)) {
+		hunt(em, 1)
+		at, v := transformOf(t, e), velocityOf(t, e)
+		for i, p := range route {
+			if math.Hypot(at.X-p.X, at.Y-p.Y) > arrivalRadius {
+				continue
+			}
+			if len(visits) == 0 || visits[len(visits)-1] != i {
+				visits = append(visits, i)
+			}
+			if v.VX == 0 && v.VY == 0 {
+				stood[i] += tickSeconds
+			}
+		}
+	}
+	return visits, stood
+}
+
+// With no target a patrol walks its route in order as a closed loop, last
+// back to first, standing its pause at each point, in place of wandering
+// round home. FS-THHST §D R16; AC "a patrol spawns at its first point".
+func TestMonsterAISystem_Patrol_WalksItsLoopStandingItsPauseAtEach(t *testing.T) {
+	em := ecs.NewEntityManager()
+	g := patroller(em, 2, components.PatrolPoint{X: 500, Y: 500}, components.PatrolPoint{X: 700, Y: 500}, components.PatrolPoint{X: 700, Y: 700})
+
+	// 2 s on the first point, then 200, 200 and 283 px at 150 px/s with 2 s at each
+	visits, stood := patrolWalk(t, em, g, 13)
+
+	require.GreaterOrEqual(t, len(visits), 4)
+	assert.Equal(t, []int{0, 1, 2, 0}, visits[:4], "in order, and round again")
+	assert.InDelta(t, 2, stood[1], 2*tickSeconds, "stands its pause at a point")
+	assert.InDelta(t, 2, stood[2], 2*tickSeconds)
+}
+
+// A patrol with no target again walks to the route point nearest where it
+// stands and resumes the loop from there. FS-THHST §D R17; AC "chased off and
+// leashed"; Edge States "Patrol leashed far from its route".
+func TestMonsterAISystem_Patrol_WithNoTargetAgain_ResumesFromTheNearestPoint(t *testing.T) {
+	em := ecs.NewEntityManager()
+	g := patroller(em, 2,
+		components.PatrolPoint{X: 500, Y: 500}, components.PatrolPoint{X: 900, Y: 500},
+		components.PatrolPoint{X: 900, Y: 900}, components.PatrolPoint{X: 500, Y: 900})
+	moveTo(t, g, 1200, 600) // 316 px from point 1, the nearest
+	d := delver(em, 1240, 600)
+	monster(g).Target = d.ID
+
+	killDelver(d)
+	think(em)
+	require.Equal(t, uuid.Nil, monster(g).Target)
+	v := velocityOf(t, g)
+	assert.InDelta(t, -300/math.Hypot(300, 100), v.VX, 1e-9, "straight for the nearest point")
+	assert.InDelta(t, -100/math.Hypot(300, 100), v.VY, 1e-9)
+
+	visits, _ := patrolWalk(t, em, g, 8)
+	require.GreaterOrEqual(t, len(visits), 2)
+	assert.Equal(t, []int{1, 2}, visits[:2], "and on round the loop from there")
+}
+
+// FS-THHST §E R19. I-THHST-4.
+
+// rising sets a monster rising for seconds, woken by waker.
+func rising(e *ecs.Entity, seconds float64, waker uuid.UUID) {
+	m := monster(e)
+	m.Action, m.RiseRemaining, m.Waker = components.MonsterActionRise, seconds, waker
+}
+
+// A rising monster stands its 1.2 s rise out: it neither moves, turns nor
+// strikes, a player in its reach and aggro notwithstanding, and it can be hit
+// and hurt. When the rise ends it hunts the player who hit it during the
+// rise, or else its waker, as if hit by them, at any distance. AC "a monster
+// stands on the prop with action rise for 1.2 s ... after it, it targets the
+// waker (or its last attacker)".
+func TestMonsterAISystem_Rising_StandsItsRiseOutThenHuntsItsWakerOrAttacker(t *testing.T) {
+	tests := []struct {
+		name string
+		hit  bool
+	}{
+		{"its waker, far off", false},
+		{"the player who hit it while it rose", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			g := hunter(em, 500, 500)
+			bystander := delver(em, 540, 500) // in its reach and aggro
+			waker := delver(em, 1200, 500)    // beyond its leash
+			rising(g, 1.2, waker.ID)
+			facingX, facingY := monster(g).FacingX, monster(g).FacingY
+			ai, combat := NewMonsterAISystem(firstRoll, nil), NewCombatSystem(em, neverCrit, PlayerDamageOff, testUniqueEffects)
+			rise := int(math.Round(1.2 / tickSeconds))
+
+			for i := range rise - 1 {
+				ai.Update(tickSeconds, em.GetAllEntities())
+				require.Equal(t, components.MonsterActionRise, monster(g).Action, "tick %d", i)
+				require.Zero(t, velocityOf(t, g).VX)
+				require.Zero(t, velocityOf(t, g).VY)
+				require.Empty(t, handed(g), "it strikes nothing while it rises")
+				require.Equal(t, uuid.Nil, monster(g).Target)
+				if tt.hit && i == 10 {
+					combat.Update(tickSeconds, em.GetAllEntities(), []Impact{{
+						Attack:         components.AttackSnapshot{AttackerEntityID: bystander.ID, DamageType: components.DamagePhysical, Power: 5, Coefficient: 1},
+						TargetEntityID: g.ID,
+					}})
+					require.Less(t, health(g), 40, "it can be hurt while it rises")
+				}
+			}
+			assert.Equal(t, facingX, monster(g).FacingX, "it does not turn while it rises")
+			assert.Equal(t, facingY, monster(g).FacingY)
+
+			ai.Update(tickSeconds, em.GetAllEntities())
+
+			assert.Zero(t, monster(g).RiseRemaining)
+			if tt.hit {
+				assert.Equal(t, bystander.ID, monster(g).Target)
+				return
+			}
+			assert.Equal(t, waker.ID, monster(g).Target, "the waker, though another stands in its aggro")
+			assert.True(t, monster(g).Retaliating, "as if hit by them: exempt from the leash")
+		})
+	}
+}
+
+// A stun landing on a rising monster is applied, but the rise is still what
+// it shows and the rise clock keeps running: the rise ends on time, and the
+// monster stands stunned after it if the stun outlasts the rise. AC "a stun
+// during the rise"; Edge State "Stun on a rising monster".
+func TestMonsterAISystem_StunDuringTheRise_TheRiseClockKeepsRunning(t *testing.T) {
+	tests := []struct {
+		name        string
+		stun        float64
+		wantStunned bool
+	}{
+		{"a stun outlasting the rise", 2.0, true},
+		{"a stun shorter than the rise", 0.5, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			em := ecs.NewEntityManager()
+			g := hunter(em, 500, 500)
+			waker := delver(em, 600, 500)
+			rising(g, 1.2, waker.ID)
+			ai := NewMonsterAISystem(firstRoll, nil)
+
+			stun(monster(g), tt.stun)
+			assert.Equal(t, tt.stun, monster(g).StunRemaining, "applied")
+			assert.Equal(t, components.MonsterActionRise, monster(g).Action, "it still shows rising")
+
+			for range int(math.Round(1.2/tickSeconds)) - 1 {
+				ai.Update(tickSeconds, em.GetAllEntities())
+				require.Equal(t, components.MonsterActionRise, monster(g).Action)
+			}
+			ai.Update(tickSeconds, em.GetAllEntities())
+
+			assert.Zero(t, monster(g).RiseRemaining, "the rise ended on time")
+			assert.Equal(t, waker.ID, monster(g).Target)
+			if tt.wantStunned {
+				assert.Equal(t, components.MonsterActionStunned, monster(g).Action)
+				return
+			}
+			assert.NotEqual(t, components.MonsterActionStunned, monster(g).Action)
+			assert.NotEqual(t, components.MonsterActionRise, monster(g).Action)
+		})
+	}
+}

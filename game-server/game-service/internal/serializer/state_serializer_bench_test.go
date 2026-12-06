@@ -389,8 +389,9 @@ func aDelveFloor(cellSize, w, h, partyX, partyY float64, monsters, containers in
 // recipient is sent per tick, in JSON bytes as the writer encodes it: on a
 // 5760×3840 dungeon floor with 70 monsters, cut and as it would be uncut, the
 // party in its middle (the worst case) and in a corner; on today's floor 2;
-// and in a hub at its occupancy cap. FS-KE075 Verification; Acceptance
-// Criteria: floor 1 at most 16 KB; §I (other players carry no kit).
+// in a field as large, cut by nearness; and in a hub at its occupancy cap.
+// FS-KE075 Verification; Acceptance Criteria: floor 1 at most 16 KB; §I
+// (other players carry no kit); FS-JMQ16 §G (a field is cut).
 func BenchmarkFormatStateToClientState_BytesPerRecipient(b *testing.B) {
 	delveFloor := func(cellSize, w, h, partyX, partyY float64, monsters, containers int) func() (*ecs.EntityManager, []uuid.UUID) {
 		return func() (*ecs.EntityManager, []uuid.UUID) {
@@ -406,6 +407,7 @@ func BenchmarkFormatStateToClientState_BytesPerRecipient(b *testing.B) {
 		{"floor1_dungeon_cut_party_corner", types.WorldTypeRun, delveFloor(80, 5760, 3840, 400, 400, 70, 14)},
 		{"floor1_dungeon_uncut_party_mid", types.WorldTypeRun, delveFloor(0, 5760, 3840, 2880, 1920, 70, 14)},
 		{"floor2_buildings", types.WorldTypeRun, delveFloor(0, 1440, 960, 720, 480, 14, 5)},
+		{"field_cut_party_mid", types.WorldTypeField, delveFloor(0, 5760, 3840, 2880, 1920, 70, 14)},
 		{"hub_at_cap", types.WorldTypeHub, func() (*ecs.EntityManager, []uuid.UUID) { return aFullHub(constants.HubOccupancyCap) }},
 	}
 	for _, c := range cases {

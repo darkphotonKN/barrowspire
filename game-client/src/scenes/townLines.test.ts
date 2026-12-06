@@ -43,6 +43,20 @@ describe("townLines (FS-B0H2D R27)", () => {
     ]);
   });
 
+  it.each([
+    ["Alewife", 2, "West, the Fen took Hollowmere. Its dead walk\nthe planks at night, pale as the mist they come in."],
+    ["Smith", 2, "Mind the Fen damp. Iron rusts there overnight."],
+    ["Gravedigger", 1, "The dead in the Fen were mine.\nI buried them proper. The water dug them up."],
+  ])("should have the %s speak of the Fen word for word as FS-T1V3G R39 gives it", (name, index, line) => {
+    expect(townLines(name)?.passages[index]).toBe(line);
+  });
+
+  it("should name the Fen, never the Forest that is gone (FS-T1V3G R39)", () => {
+    for (const { passages } of Object.values(TOWN_LINES)) {
+      for (const passage of passages) expect(passage).not.toMatch(/forest/i);
+    }
+  });
+
   it("should give the innkeeper the longest talk, tied at most", () => {
     const longest = Math.max(...Object.values(TOWN_LINES).map((l) => l.passages.length));
     expect(townLines("Alewife")?.passages.length).toBe(longest);

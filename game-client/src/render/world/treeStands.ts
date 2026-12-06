@@ -38,6 +38,8 @@ export interface TreeStandLook {
   live: readonly string[];
   /** Bare, gnarled trees and broken snags: about one tree in three. */
   dead: readonly string[];
+  /** A multiply over a sheet's trees, by sheet: the Fen's dead trees wet-dark (FS-T1V3G §C R22). Absent, as baked. */
+  tint?: Readonly<Partial<Record<string, number>>>;
 }
 
 /** One tree on its stand. */

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,9 +19,12 @@ func TestNewServer_BuildsTheHubWorld(t *testing.T) {
 		server.mu.RLock()
 		defer server.mu.RUnlock()
 
-		// the Meadows and the Forest are built beside the hub at boot
-		// (FS-X2F2H §Requirements 4, FS-3QHQZ §Requirements 10)
-		assert.Len(t, server.sessions, 3, "the hub and two fields, and no runs")
+		// every hand-laid field (the Meadows, the Fen, the Road, the Barrens,
+		// the Sands and the castle's floors) is built beside the hub at boot
+		// (FS-X2F2H §Requirements 4, FS-T1V3G §A R1, FS-W7RM2 §A R3, FS-94CK3
+		// §A R1, FS-RSRDG §A R1)
+		assert.Len(t, server.sessions, 1+len(server.fields), "the hub and the fields, and no runs")
+		assert.Len(t, server.fields, len(game.FieldPlaces()), "one channel of each field place")
 	})
 
 	t.Run("it is reachable as the hub", func(t *testing.T) {

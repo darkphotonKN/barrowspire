@@ -1,8 +1,9 @@
 /**
  * A field's fallen state (FS-X2F2H §Requirements 22, 23, 58): death in a field costs nothing, so
  * the player is shown a short wait and where they will rise, never a result card or loss copy.
- * The server stands them at the entrance 3 s after the fall; the count here is the client's own,
- * started from the state that first reported them fallen, and only ever a picture of that wait.
+ * The server stands them at their way in, the gate they came into this field by, 3 s after the fall
+ * (FS-JMQ16 §D R18); the count here is the client's own, started from the state that first reported
+ * them fallen, and only ever a picture of that wait.
  * The wait wears the shared countdown (FS-B3NDZ R12): a centred panel with the line, the whole
  * seconds under it, and the bar along its foot draining over the rise's own wait.
  */
@@ -19,8 +20,11 @@ export function isFallen(player?: { current_health?: number } | null): boolean {
   return player?.current_health !== undefined && player.current_health <= 0;
 }
 
-/** The fallen state's line: where they rise. How long is the shared countdown's number (FS-B3NDZ R12). */
-export const FALLEN_LINE = "You have fallen. You rise at the road home.";
+/**
+ * The fallen state's line: where they rise, the way they came in (FS-JMQ16 §D R18, §H R36). How long
+ * is the shared countdown's number (FS-B3NDZ R12).
+ */
+export const FALLEN_LINE = "You have fallen. You rise where you came in.";
 
 const FALLEN_W = 420;
 const TOP = 12;

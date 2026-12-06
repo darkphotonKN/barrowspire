@@ -29,10 +29,22 @@ const (
 	// field wildlife: the Gentle Meadows' creature, never rolled in the Spire
 	// (FS-X2F2H §Requirements 37)
 	MonsterArchetypeBoar MonsterArchetype = "boar"
-	// the Forlorn Forest's creatures: the zombie by default and the rare ghost,
-	// never rolled in the Spire (FS-3QHQZ §Requirements 18)
+	// field wildlife: the Meadows' dens' packs first, and other fields' after
+	// (FS-X2F2H §Change: A sprawling Meadows R75), never rolled in the Spire
+	MonsterArchetypeWolf MonsterArchetype = "wolf"
+	// the Forest's dead: the zombie, kept as an archetype in no field's table
+	// (FS-T1V3G §B R11, §F R37), and the ghost, the Forlorn Fen's main enemy
+	// (§B R16); never rolled in the Spire
 	MonsterArchetypeZombie MonsterArchetype = "zombie"
 	MonsterArchetypeGhost  MonsterArchetype = "ghost"
+)
+
+// The Forlorn Fen's own dead, never rolled in the Spire (FS-T1V3G §B R14,
+// R15): the drowned zombie among its ghosts, on the zombie's numbers under its
+// own id, and the mire lurker, the elite in each of its pools.
+const (
+	MonsterArchetypeDrownedZombie MonsterArchetype = "drowned_zombie"
+	MonsterArchetypeMireLurker    MonsterArchetype = "mire_lurker"
 )
 
 // The Spire's variants past each family's first (FS-C8VM7 §A R3): each its own
@@ -74,14 +86,55 @@ const (
 	MonsterArchetypeDarkReaper  MonsterArchetype = "dark_reaper"
 )
 
+// The Ashmar Sands' creatures, never rolled in the Spire (FS-RSRDG §C R18–R20):
+// the husk on the zombie's numbers, the dust ghost on the ghost's, each its own
+// id so a retune never moves the Forest, and the jackal its own quick beast.
+const (
+	MonsterArchetypeSunHusk   MonsterArchetype = "sun_husk"
+	MonsterArchetypeJackal    MonsterArchetype = "jackal"
+	MonsterArchetypeDustGhost MonsterArchetype = "dust_ghost"
+)
+
+// The tombs' dead (FS-RSRDG §D R22–R23): slow and sturdy, awake at its post or
+// risen from a dormant slot, never rolled in the Spire. Its elite is the
+// Spire's elite rule under the place's prefix, no archetype of its own.
+const MonsterArchetypeMummy MonsterArchetype = "mummy"
+
+// The tombs' kings (FS-RSRDG §D R25): one archetype on three boss points, each
+// naming its king, its stats a champion's at the point's level and its one
+// move the wake call (§D R26).
+const MonsterArchetypeMummyKing MonsterArchetype = "mummy_king"
+
 // The hostile humans (FS-4EC7Z §F R24): a Cutthroat turned in the parley
 // (§D R14), never rolled in a floor's pool. Its look on the wire is the
 // Cutthroat it was.
 const MonsterArchetypeCutthroat MonsterArchetype = "cutthroat"
 
+// The field outlaws: the Wayfarers' Road's living hostile humans, stood in its
+// camps, never in a floor's pool or another field's table. Each wears a look
+// drawn at its spawn (FS-W7RM2 §D R15).
+const (
+	MonsterArchetypeBanditCutthroat MonsterArchetype = "bandit_cutthroat"
+	MonsterArchetypeBanditArcher    MonsterArchetype = "bandit_archer"
+	MonsterArchetypeBanditBrute     MonsterArchetype = "bandit_brute"
+)
+
 // The contract's mark (FS-4EC7Z §E R17, §F R24): a champion-scaled human
 // duelist in one of two looks, spawned by a contract, never rolled.
 const MonsterArchetypeContractMark MonsterArchetype = "contract_mark"
+
+// The Greywold Barrens' and Castle Varnhold's dead, field-only: never on the
+// Spire's roster or in a floor's pool (FS-94CK3 §D R21, §G R34).
+const (
+	MonsterArchetypeFallenSoldier MonsterArchetype = "fallen_soldier"
+	MonsterArchetypeFallenGhoul   MonsterArchetype = "fallen_ghoul"
+	MonsterArchetypeUndeadKnight  MonsterArchetype = "undead_knight"
+)
+
+// Sir Corvane the Oathbound's archetype (FS-94CK3 §H R38): field-only, on the
+// Keep's boss point alone, its stats a champion's at the point's level and its
+// one move the charge.
+const MonsterArchetypeKnightLord MonsterArchetype = "knight_lord"
 
 // MonsterAction is what a monster is doing, as the state broadcast names it.
 // `attack` covers the wind-up and the strike, a demon's slam included.
@@ -99,6 +152,9 @@ const (
 	MonsterActionAbility MonsterAction = "ability"
 	MonsterActionStunned MonsterAction = "stunned"
 	MonsterActionDead    MonsterAction = "dead"
+	// MonsterActionRise is a woken dormant monster's rise out of its prop
+	// (FS-THHST §E R19, §E′ R22)
+	MonsterActionRise MonsterAction = "rise"
 )
 
 // MonsterComponent marks a run entity as a monster. It rides the declared
@@ -123,6 +179,31 @@ type MonsterComponent struct {
 	// R1-R2). Set where it is made, never inferred from Champion, which a
 	// contract mark carries too. In-process only.
 	TopBoss bool
+	// Camp is the field camp it belongs to (FS-THHST §B R8): its camp-mates
+	// take up the target any of them takes. uuid.Nil for a monster in no
+	// camp. In-process only, never on the wire.
+	Camp uuid.UUID
+	// Tether is what it resets to (FS-THHST §C R11): a camp member's is its
+	// camp's centre at the camp's radius. The zero value for an untethered
+	// monster. Its group is its camp, or itself alone with no camp.
+	// In-process only.
+	Tether Tether
+	// Returning is set from a tethered reset until it stands within the home
+	// radius of home or ReturnRemaining runs out (FS-THHST §C R13–R14): it
+	// walks home, takes no damage, acquires nobody and takes no stun.
+	Returning       bool
+	ReturnRemaining float64 // s
+	// Engaged is set on a tethered monster from the tick it hunts anyone
+	// until its group resets or stands at its post with no one to hunt: a
+	// group none of whose members is engaged never resets for being away
+	// from home (FS-THHST §C R12).
+	Engaged bool
+	// RiseRemaining is how long a woken dormant monster still rises
+	// (FS-THHST §E R19): it neither moves, turns nor strikes, and can be hit.
+	// When it runs out it hunts its last attacker, else Waker, as if hit by
+	// them. 0 for a monster not rising. In-process only.
+	RiseRemaining float64 // s
+	Waker         uuid.UUID
 	// Name is server-authored, elite prefix included and level excluded: every
 	// client shows the same one and adds the level itself.
 	Name string
@@ -155,8 +236,12 @@ type MonsterComponent struct {
 	// sets and clears it each tick (MonsterAISystem.taunt).
 	Taunted bool
 
-	// Wander is its walk around home while it has no target.
+	// Wander is its walk around home while it has no target, or along its
+	// patrol's route when it has one.
 	Wander Wandering
+	// Patrol is its beat in a field (FS-THHST §D R16): the zero value for a
+	// monster that wanders round home instead. In-process only.
+	Patrol Patrol
 
 	// Route is the path it follows on a dungeon floor; unused on any other.
 	Route Route
@@ -194,6 +279,11 @@ type MonsterComponent struct {
 	// AbilityPending is the ability it is winding up, fixed where it will land;
 	// the zero value while none is (R13).
 	AbilityPending PendingAbility
+	// CallSpent is set on a monster with a call (AbilityCall) from the tick
+	// it starts it until it is armed again: by a reset, or by a call that
+	// found no one to wake on as it landed. A respawn is a fresh monster,
+	// armed (FS-RSRDG §D R28-R29). In-process only.
+	CallSpent bool
 
 	// Timers, counting down in seconds.
 	AttackCooldown        float64
@@ -213,6 +303,32 @@ type MonsterComponent struct {
 	// Flight is its flight to a far room, a contract mark's at a quarter of
 	// its health (FS-4EC7Z §E R18); the zero value while it does not flee.
 	Flight Flight
+}
+
+// Tether is an anchor and a radius on a monster (FS-THHST §C R11): the group
+// it belongs to resets when any living member stands beyond Radius of (X, Y).
+// A zero Radius is no tether.
+type Tether struct {
+	X, Y   float64
+	Radius float64 // px
+}
+
+/*
+Patrol is a field patrol's beat (FS-THHST §D R16–R17): a route of 2–4 points
+walked in order as a closed loop, last back to first, standing Pause seconds
+at each. Next is the point it heads for once it next sets off; a patrol that
+loses its target rejoins at the point nearest where it stands. No points is
+no patrol.
+*/
+type Patrol struct {
+	Points []PatrolPoint
+	Pause  float64 // s
+	Next   int
+}
+
+// PatrolPoint is one point of a patrol's route.
+type PatrolPoint struct {
+	X, Y float64
 }
 
 /*

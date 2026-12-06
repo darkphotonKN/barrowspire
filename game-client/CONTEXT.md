@@ -43,13 +43,43 @@ translation belongs to the surface that renders words.
 - **Field world** — a shared, always-open place outside the Spire where players farm XP and
   plunder with nothing at risk: no queue, and death costs nothing (FS-X2F2H). Two are scoped:
   - **Gentle Meadows** — east of the hub: cozy greens, sparse trees, a horizon; low-level animals.
-  - **Forlorn Forest** — west of the hub: a gloomy branching trail; zombies, and rarely a ghost
-    (FS-3QHQZ).
+  - **Forlorn Fen** (FS-T1V3G) — west of the hub (field id `forlorn_fen`, gate destination
+    `fen`): a drowned village of boardwalks, mud banks and black water under a low green-grey
+    mist; ghosts and drowned zombies, the mire lurker as its elite, Mother Silt in her stilt hut.
+    Drawn by `FEN_LOOK`. It replaced the **Forlorn Forest** (FS-3QHQZ's generated trail), which is
+    gone; the `forest` art group stays, resident, and its dead trees dress the Fen.
   - **Dev test room** — not one of the two: a dev-only field for trying builds, drawn as the
     Meadows, whose gate a production build ignores (FS-BDRTJ).
+- **Linked fields** (FS-JMQ16, locked 2026-12-05, not built) — field worlds joined to each other by
+  gates, so a player walks from one into the next without the town in between. A field may have
+  several gates. Each crossing is a world switch the client is told about (`world_entered`), the
+  same as entering from the town. Server words: [`game-service/CONTEXT.md`](../game-server/game-service/CONTEXT.md)
+  "Linked fields, interiors and placed enemies".
+  - **Interior world** — a dark field world entered by a **door** from a parent field: a castle
+    floor, a tomb level; its **stairs** lead to the next floor's world (ADR-0113). Drawn by
+    `FieldScene` with an indoor look; outside it is simply black. Not an **interior** (below), which
+    is a town building's inside in the same world and scene. Write "interior world" in full: a bare
+    "interior" is always the town building's inside.
+  - **Hut** (FS-6J5F3 §C) — a walk-in building standing in a field world (Old Mosswick's in the
+    Meadows, Mother Silt's in the Fen): the server's town building, drawn as a **house** by the
+    same code as the hub's (`townBuildingsOnScene`), roof lifting while a player is inside, with
+    its own field dressing kit and no furnishing. Same world, same scene: entering it is an
+    **interior**, never an **interior world**.
+  - **Way in** — the gate, door or stairs the player last came into a field world by; where they
+    reappear after dying there (ADR-0114).
+  - **Journey** — one trip through linked fields, from leaving the town to coming back; what the
+    server settles, once (ADR-0114). Crossing a gate inside a journey is not a settlement.
+  - **Field resident** (FS-6J5F3) — a talk-only NPC living in a field. Always "field resident":
+    the client's bare "resident" is the art word (*resident group*).
+  - **Field boss** (FS-THHST) — a named boss on a fixed spawn point in a field, long respawn;
+    drawn and plated as a boss.
+  - **Camp**, **patrol route**, **dormant monster** (FS-THHST) — placed-enemy behaviours, server
+    rules: 2-4 monsters round a fire that pull and respawn together; a fixed loop walked before
+    aggro; a monster hidden in an object (a sarcophagus) until a player comes near. The client draws
+    what the state says; it decides none of them.
 - **Gate** — a place in the hub a player walks into to go somewhere (FS-0XMCP). The **Spire
   gate** (north, the tower's entrance) opens the gather / go-alone panel; a **field gate** (west
-  trail to the Forlorn Forest, east road to Gentle Meadows) takes the player into that field. Once
+  trail to the Forlorn Fen, once the Forlorn Forest; east road to Gentle Meadows) takes the player into that field. Once
   FS-0XMCP ships, the storyteller no longer opens the queue: he only tells the story. He is the **Elder** (once the Spirewarden), an ordinary townsman by the spawn.
 - **Town** — the hub, as the owner and the lore say it (the Elder: "the town needs heroes now").
   The screen may say town; code keeps **hub** (`HubScene`, `HUB_KEEP_OUT`). One world, not a
@@ -973,7 +1003,7 @@ The server owns every rule ([`game-service/CONTEXT.md`](../game-server/game-serv
 | player | `Member`, `member_id` | `player`, `player_id`, `current_player` | "player" |
 | a delve | — | `game`, `session_id`, `find_game`, `end_game` | "escape run" |
 | the Spire | — | the instance world | "escape run" (the instance) |
-| Gentle Meadows, the Forlorn Forest | — | `world_type` `field` | "field world" |
+| Gentle Meadows, the Forlorn Fen (once the Forlorn Forest) | — | `world_type` `field` | "field world" |
 | the town | — | `world_type` `hub` | "hub" |
 | the Inn, the store, the smithy, the chapel | — | walls sharing a `house_id` | "enterable town building" |
 | relic, plunder | `/api/items/*` | `items[]` | "loadout", "items" |

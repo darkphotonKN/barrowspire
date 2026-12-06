@@ -420,3 +420,43 @@ describe('PublicPlayerState (FS-JS7C8 §E R47)', () => {
     expect(facing).toBeUndefined();
   });
 });
+
+describe('dormant monsters on the wire (FS-THHST §E′ R22, R23)', () => {
+  const base = {
+    session_id: 'session-1',
+    current_player: null,
+    other_players: [],
+    items: [],
+    doors: [],
+    containers: [],
+    escape_doors: [],
+    switches: [],
+    escaped_count: 0,
+  };
+
+  it('should keep a field\'s dormant_props and a rising monster as the server sends them', () => {
+    const wire = JSON.parse(
+      JSON.stringify({
+        ...base,
+        world_type: 'field',
+        dormant_props: [{ entity_id: 'sarc-1', prop: 'sarcophagus', position: { x: 1300, y: 200 }, occupied: false }],
+        monsters: [
+          {
+            entity_id: 'm1', archetype: 'ghoul', name: 'Ghoul', level: 20, elite: false, boss: false,
+            position: { x: 1300, y: 200 }, facing: { x: 0, y: 1 }, action: 'rise', current_health: 90, max_health: 90,
+          },
+        ],
+      }),
+    );
+    expect(isGameState(wire)).toBe(true);
+    const state = wire as ClientGameState;
+    expect(state.dormant_props).toEqual([{ entity_id: 'sarc-1', prop: 'sarcophagus', position: { x: 1300, y: 200 }, occupied: false }]);
+    expect(state.monsters?.[0].action).toBe('rise');
+  });
+
+  it('should read a state with none as before: no dormant_props', () => {
+    const state: ClientGameState = { ...base, world_type: 'hub' };
+    expect(isGameState(state)).toBe(true);
+    expect(state.dormant_props).toBeUndefined();
+  });
+});

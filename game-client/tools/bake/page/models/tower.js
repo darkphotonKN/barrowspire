@@ -54,6 +54,9 @@ const BONE_OLD = mix("vellumDark", "barrowBrown", 0.2);
 const OLD_WOOD = mix("barrowBrown", "slate", 0.35);
 const ROOT = mix("barrowBrown", "vellumDark", 0.12);
 
+/** The tower's masonry blends, which a face may replace by key (`masonry`'s `tones`). */
+export const MASONRY_TONES = { lo: STONE_LO, mid: STONE_MID, hi: STONE_HI, mortar: MORTAR, grime: GRIME, damp: DAMP, moss: MOSS };
+
 // ── Masonry texture ──────────────────────────────────────────────────────────────
 
 /** Course heights from the ground up, fixed by `key` (never the seed), so pieces line up. */
@@ -93,9 +96,11 @@ function jointsOf(W, [lo, hi], k, key) {
  * The joints are periodic in `width`, so neighbouring pieces carry on each other's courses.
  * Options: course/block px ranges, `key` (layout), `seed` (wear only), `fade` [from, to] in
  * tile edges (darkens toward the top), `soot` [{ x, y, r }] px from the ground, `moss` 0..1,
- * `damp` 0..1, `grime` 0..1 (at the foot).
+ * `damp` 0..1, `grime` 0..1 (at the foot), `tones` the stone's own blends in place of the tower's
+ * ({@link MASONRY_TONES}' keys; a tomb's sandstone, FS-RSRDG §F R40).
  */
 export function masonry(width, height, o = {}) {
+  const { lo: STONE_LO, mid: STONE_MID, hi: STONE_HI, mortar: MORTAR, grime: GRIME, damp: DAMP, moss: MOSS } = { ...MASONRY_TONES, ...o.tones };
   const W = width;
   const Hp = height;
   const key = o.key ?? 5100;
@@ -422,10 +427,13 @@ export function brokenTop(g, L, T, y, maxY, seed, M, o = {}) {
 
 /**
  * One tile of masonry partition wall. `variant` is plain | pillar | sconce | banner | cobweb
- * (back) or plain | pillar (front); `axis` x runs along world x, y along world y.
+ * (back) or plain | pillar (front); `axis` x runs along world x, y along world y. `stone` cuts the
+ * same piece in another stone (FS-RSRDG §F R40, the tombs' sandstone): `T` its material set in
+ * place of the tower's (the keys this piece reads), `tones` its face's blends (`masonry`), and
+ * `face(tex)` paints over the face's texture before it is used (a glyph panel).
  */
-export function partitionWall(H, variant, axis, seed) {
-  const T = towerMaterials();
+export function partitionWall(H, variant, axis, seed, stone = {}) {
+  const T = stone.T ?? towerMaterials();
   const back = H > 2;
   const soot = variant === "sconce" ? [{ x: 64, y: Math.round(SCONCE_FLAME[1] * PX) - 4, r: 30 }] : [];
   const tex = masonry(PX, Math.round(PX * H), {
@@ -435,7 +443,9 @@ export function partitionWall(H, variant, axis, seed) {
     damp: variant === "cobweb" ? 0.8 : 0.4,
     grime: back ? 0.65 : 0.5,
     flaws: back ? 3 : 1,
+    ...(stone.tones ? { tones: stone.tones } : {}),
   });
+  stone.face?.(tex, { H, back });
   const face = stoneMat(tex);
   const g = new THREE.Group();
   const top = back ? H : H - 0.14;
@@ -506,11 +516,11 @@ export function partitionWall(H, variant, axis, seed) {
   return g;
 }
 
-/** A masonry corner pier where two partition runs meet, framed as the timber post. */
-export function partitionPost(H) {
-  const T = towerMaterials();
+/** A masonry corner pier where two partition runs meet, framed as the timber post; `stone` as a wall's. */
+export function partitionPost(H, stone = {}) {
+  const T = stone.T ?? towerMaterials();
   const g = new THREE.Group();
-  const face = stoneMat(masonry(36, Math.round(PX * (H + 0.12)), { key: 5400, block: [36, 36], course: [24, 34], flaws: 0 }));
+  const face = stoneMat(masonry(36, Math.round(PX * (H + 0.12)), { key: 5400, block: [36, 36], course: [24, 34], flaws: 0, ...(stone.tones ? { tones: stone.tones } : {}) }));
   // a 0.24 core to the ground (the timber post's footprint), the pier proper lifted a hair
   g.add(part(new THREE.BoxGeometry(POST_FOOT, 0.05, POST_FOOT), T.block, { y: 0.025 }));
   g.add(part(new THREE.BoxGeometry(0.28, H + 0.08, 0.28), [face, face, T.cap, T.cap, face, face], { y: 0.04 + (H + 0.08) / 2 }));

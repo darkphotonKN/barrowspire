@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WallState } from "@/types/gameState";
-import { housesFrom, insideHouse, axisOf, onOutline } from "./houses";
+import { housesFrom, insideHouse, axisOf, onOutline, splitBuildings } from "./houses";
 
 const wall = (
   x: number,
@@ -41,6 +41,16 @@ describe("housesFrom", () => {
 
   it("should leave out walls that belong to no house", () => {
     expect(housesFrom([wall(0, 0, 400, 20)])).toEqual([]);
+  });
+});
+
+describe("splitBuildings (FS-6J5F3 §C R21)", () => {
+  it("should take a house id carried by more than one wall for a building, and a wall alone under its id for a keep-out", () => {
+    const hut = runHouse(600, 400, "hut");
+    const grove = wall(100, 100, 180, 120, "grove");
+    const rock = wall(300, 100, 60, 50, "rock");
+    const bare = wall(500, 100, 40, 40);
+    expect(splitBuildings([grove, ...hut, rock, bare])).toEqual({ buildings: hut, keepOuts: [grove, rock, bare] });
   });
 });
 

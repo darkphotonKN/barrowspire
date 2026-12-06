@@ -20,12 +20,19 @@ import (
 	reaching a character or an inventory.
 */
 
-// The room's map, and how long a taken item or a dead enemy stays gone. R6, R13, R16.
+// The room's map, and how long a taken item or a dead enemy stays gone. R6,
+// R13, R16. The west half is the room as first built; the east half is the
+// placed-enemy yard (FS-THHST §H R34).
 const (
-	devTestRoomWidth  = 900
-	devTestRoomHeight = 600
+	devTestRoomWidth     = 1800
+	devTestRoomHeight    = 600
+	devTestRoomWestWidth = 900
 
 	devTestRoomComeBack = 2.0 // s
+
+	// the yard's monsters' level, the room's max-level body's own, so the
+	// fight is a fair one (FS-THHST §H R35)
+	devTestRoomYardLevel = int(progression.MaxLevel)
 )
 
 // devTestRoomHubGate is deliberately not in hubGates: that table feeds the
@@ -37,23 +44,83 @@ var devTestRoomHubGate = hubGate{
 	Arrival:     &components.GateArrival{X: 260, Y: 900},
 }
 
-// devTestRoomLayout is an empty layout: the room's chests and enemies are its
-// own, so the field population holds nothing and the restock never runs. R7.
+/**
+* devTestRoomLayout is the yard's placements alone (FS-THHST §H R34–R35): the
+* west half's chests and enemies are the room's own, so the field population
+* holds only the yard, through the same code path as any zone, and the
+* restock never runs. R7. The yard, at level 20 with short dev delays:
+*
+*   - a camp of 3 ghouls round a centre, standing again 10 s after the last
+*     dies;
+*   - a troll patrol on a 4-point loop south-east of it, at the default pause,
+*     standing again on its first point the place's 10 s delay after it dies;
+*   - a troll boss, Gorrath the Unburied, in the yard's north-east corner, in a
+*     400 px chamber round its point, standing again 20 s after it dies;
+*   - two sarcophagi on the yard's south edge, a zombie's in its south-west
+*     corner and a ghoul's in its south-east one, outside the boss's chamber,
+*     each shut again the place's 10 s delay after its monster dies. Each
+*     wakes only from ground in the yard, never the west half, and never from
+*     the camp's spots, the patrol's points or the boss's.
+**/
 type devTestRoomLayout struct{}
 
-func (devTestRoomLayout) Layout() (FieldLayout, error) { return FieldLayout{}, nil }
+func (devTestRoomLayout) Layout() (FieldLayout, error) {
+	return FieldLayout{
+		Camps: []FieldCamp{{
+			Centre: FieldPoint{X: 1150, Y: 150},
+			Spots: []FieldCampSpot{
+				{At: FieldPoint{X: 1100, Y: 120}},
+				{At: FieldPoint{X: 1200, Y: 120}},
+				{At: FieldPoint{X: 1150, Y: 210}},
+			},
+			Creatures:    []FieldCreature{{Archetype: components.MonsterArchetypeGhoul}},
+			RespawnDelay: 10,
+		}},
+		Patrols: []FieldPatrol{{
+			Route: []FieldPoint{
+				{X: 1250, Y: 400},
+				{X: 1450, Y: 400},
+				{X: 1450, Y: 520},
+				{X: 1250, Y: 520},
+			},
+			Creatures: []FieldCreature{{Archetype: components.MonsterArchetypeTroll}},
+		}},
+		Bosses: []FieldBoss{{
+			At:           FieldPoint{X: 1650, Y: 180},
+			Creature:     components.MonsterArchetypeTroll,
+			Name:         "Gorrath the Unburied",
+			Level:        devTestRoomYardLevel,
+			Chamber:      FieldChamber{Radius: 400},
+			RespawnDelay: 20,
+		}},
+		Dormant: []FieldDormant{
+			{Name: "ghoul_sarcophagus", Prop: components.DormantPropSarcophagus, At: FieldPoint{X: 1760, Y: 580}, Creatures: []FieldCreature{{Archetype: components.MonsterArchetypeGhoul}}},
+			{Name: "zombie_sarcophagus", Prop: components.DormantPropSarcophagus, At: FieldPoint{X: 1080, Y: 580}, Creatures: []FieldCreature{{Archetype: components.MonsterArchetypeZombie}}},
+		},
+	}, nil
+}
 
-// DevTestRoom is the room as a place. R6, R7.
+// DevTestRoom is the room as a place. Its band is the yard's level; it names
+// no creature, since every yard placement names its own, and no drop factor,
+// so nothing drops. R6, R7; FS-THHST §H R35.
 func DevTestRoom() FieldPlace {
 	return FieldPlace{
-		ID:            FieldDevTestRoom,
-		Width:         devTestRoomWidth,
-		Height:        devTestRoomHeight,
-		Layout:        devTestRoomLayout{},
-		Entrance:      FieldPoint{X: 40, Y: 300},
-		EntranceRange: constants.FieldEntranceRange,
-		Arrival:       FieldPoint{X: 180, Y: 300},
-		HubGate:       components.GateDestinationDevTestRoom,
+		ID:       FieldDevTestRoom,
+		Width:    devTestRoomWidth,
+		Height:   devTestRoomHeight,
+		Layout:   devTestRoomLayout{},
+		MinLevel: devTestRoomYardLevel,
+		MaxLevel: devTestRoomYardLevel,
+		// the yard patrol's and sarcophagi's short dev delay; the room has
+		// no spawn points
+		RespawnDelay: 10,
+		Gates: []FieldGate{
+			{At: FieldPoint{X: 40, Y: 300}, Range: constants.FieldEntranceRange, Destination: components.GateDestinationHub, Arrival: FieldPoint{X: 180, Y: 300}},
+			// the door down to the dev cellar, south of the arrival point and
+			// clear of the chests (FS-JMQ16 §B R13)
+			devTestRoomCellarDoor,
+		},
+		HubGate: components.GateDestinationDevTestRoom,
 	}
 }
 

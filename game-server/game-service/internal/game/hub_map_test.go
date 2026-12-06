@@ -167,9 +167,13 @@ func everyHubWall(t *testing.T) []box {
 // wallsByHouseID is every wall the built hub holds, grouped by its house id.
 func wallsByHouseID(t *testing.T) map[uuid.UUID][]box {
 	t.Helper()
+	return wallsByHouse(builtHub().EntityManager)
+}
 
+// wallsByHouse is every wall a world holds, grouped by its house id.
+func wallsByHouse(em *ecs.EntityManager) map[uuid.UUID][]box {
 	houses := map[uuid.UUID][]box{}
-	for _, entity := range builtHub().EntityManager.GetAllEntities() {
+	for _, entity := range em.GetAllEntities() {
 		wallComp, isWall := entity.GetComponent(ecs.ComponentTypeWall)
 		transformComp, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform)
 		if !isWall || !hasTransform {
@@ -357,7 +361,7 @@ func TestHubLayout_EveryBuilding_HasADoorGapARunDoorWideInItsDoorFace(t *testing
 // all panic. FS-R4MYX §Requirements 6.
 func TestHubDoorFace_Unknown_Panics(t *testing.T) {
 	unknown := hubDoorFace(99)
-	building := hubBuilding{Name: "Nowhere", X: 0, Y: 0, W: 300, H: 240, DoorFace: unknown}
+	building := townBuilding{Name: "Nowhere", X: 0, Y: 0, W: 300, H: 240, DoorFace: unknown}
 
 	tests := []struct {
 		name string
@@ -447,7 +451,7 @@ func TestHubLayout_FourTownBuildings_SizedByWhatTheyHold(t *testing.T) {
 	assert.Len(t, hubWalls(t), 4, "the hub's buildings, as walled")
 	assert.Len(t, wallsByHouseID(t), 5, "the four buildings' wall groups and the bell tower's")
 
-	byName := map[string]hubBuilding{}
+	byName := map[string]townBuilding{}
 	for _, b := range hubBuildings {
 		byName[b.Name] = b
 	}
@@ -456,7 +460,7 @@ func TestHubLayout_FourTownBuildings_SizedByWhatTheyHold(t *testing.T) {
 	chapel, ok := byName["Chapel"]
 	require.True(t, ok, "the town has no chapel")
 	assert.Equal(t, [2]float64{620, 440}, [2]float64{chapel.W, chapel.H}, "the chapel's size")
-	screenX := func(b hubBuilding) float64 { return b.X + b.W/2 - (b.Y + b.H/2) }
+	screenX := func(b townBuilding) float64 { return b.X + b.W/2 - (b.Y + b.H/2) }
 	for _, b := range hubBuildings {
 		if b.Name != "Chapel" {
 			assert.Less(t, screenX(chapel), screenX(b), "the chapel's centre is not screen-left of the %s's", b.Name)
@@ -569,7 +573,7 @@ func partitionsOf(walls []box) []box {
 // The Quartermaster keeps his store: he stands inside it, and is still who he
 // was. FS-B0H2D §Requirements 8.
 func TestHubLayout_Quartermaster_StandsInHisStore(t *testing.T) {
-	var store *hubBuilding
+	var store *townBuilding
 	for i := range hubBuildings {
 		if hubBuildings[i].Name == "Quartermaster's store" {
 			store = &hubBuildings[i]
@@ -641,7 +645,7 @@ func TestHubFixedResidents_Outdoors_StandClearOfWallsNPCsAndLanes(t *testing.T) 
 	require.Contains(t, walls, bellTowerBox(), "every wall, the bell tower's included (T7, T21)")
 	gates := append(append([]hubGate{}, hubGates...), devTestRoomHubGate)
 
-	at := map[string]hubFixedResident{}
+	at := map[string]FixedResident{}
 	for _, r := range hubFixedResidents {
 		at[r.Name] = r
 	}
@@ -876,7 +880,7 @@ func TestHubFurnishings_StandInsideTheirBuilding_WithRoomAround(t *testing.T) {
 // ----- The Inn's two rooms -----
 
 // innOf is the Inn as hub_map.go lays it out.
-func innOf(t *testing.T) hubBuilding {
+func innOf(t *testing.T) townBuilding {
 	t.Helper()
 
 	for _, b := range hubBuildings {
@@ -885,7 +889,7 @@ func innOf(t *testing.T) hubBuilding {
 		}
 	}
 	require.Fail(t, "the town has no Inn")
-	return hubBuilding{}
+	return townBuilding{}
 }
 
 // The Inn is one building of two halls: a wall of its own runs north to south
@@ -1005,13 +1009,13 @@ func walkerFits(p point, walls []box) bool {
 // reachableFrom is every grid point inside a building's footprint a player can
 // walk to from start without crossing a wall or a furnishing.
 func reachableFrom(start point, walls []box) []point {
-	return reachableWithin(start, footprintOf(walls), walls)
+	return reachableWithin(start, footprintOf(walls), walls, reachCell)
 }
 
-// reachableWithin is every grid point of foot a player can walk to from start
-// without crossing a wall: a building's footprint, or the whole hub inside its
-// movement clamp.
-func reachableWithin(start point, foot box, walls []box) []point {
+// reachableWithin is every point of a cell-px grid from start, inside foot, a
+// player can walk to without crossing a wall: a building's footprint, the
+// whole hub inside its movement clamp, or a field inside its own.
+func reachableWithin(start point, foot box, walls []box, cell float64) []point {
 	if !walkerFits(start, walls) {
 		return nil
 	}
@@ -1021,7 +1025,7 @@ func reachableWithin(start point, foot box, walls []box) []point {
 	for len(queue) > 0 {
 		p := queue[0]
 		queue = queue[1:]
-		for _, step := range [4]point{{x: reachCell}, {x: -reachCell}, {y: reachCell}, {y: -reachCell}} {
+		for _, step := range [4]point{{x: cell}, {x: -cell}, {y: cell}, {y: -cell}} {
 			next := point{x: p.x + step.x, y: p.y + step.y}
 			if seen[next] || !foot.contains(next.x, next.y) || !walkerFits(next, walls) {
 				continue
@@ -1188,7 +1192,7 @@ func TestHubLayout_Chapel_AisleLeadsFromTheEastDoorToTheConfessor(t *testing.T) 
 		assert.True(t, reached[point{x: x, y: door.y}], "the aisle at (%.0f, %.0f) cannot be walked to from the door", x, door.y)
 	}
 
-	var confessor *hubFixedResident
+	var confessor *FixedResident
 	for i := range hubFixedResidents {
 		if hubFixedResidents[i].Name == "Confessor" {
 			confessor = &hubFixedResidents[i]
@@ -1225,7 +1229,7 @@ func TestHubLayout_Alewife_IsTalkedToAcrossHerCounter(t *testing.T) {
 	}
 	require.NotNil(t, counter, "the Inn has no counter")
 
-	var alewife *hubFixedResident
+	var alewife *FixedResident
 	for i := range hubFixedResidents {
 		if hubFixedResidents[i].Name == "Alewife" {
 			alewife = &hubFixedResidents[i]
@@ -1250,7 +1254,7 @@ func TestHubLayout_Alewife_IsTalkedToAcrossHerCounter(t *testing.T) {
 // ----- The chapel moved, and its bell tower (FS-R4MYX §Change: The chapel moves to the far left and gains a bell tower) -----
 
 // chapelOf is the chapel as hub_map.go lays it out.
-func chapelOf(t *testing.T) hubBuilding {
+func chapelOf(t *testing.T) townBuilding {
 	t.Helper()
 
 	for _, b := range hubBuildings {
@@ -1259,7 +1263,7 @@ func chapelOf(t *testing.T) hubBuilding {
 		}
 	}
 	require.Fail(t, "the town has no chapel")
-	return hubBuilding{}
+	return townBuilding{}
 }
 
 // The chapel moved whole: every furnishing and everyone indoors keeps the place
@@ -1317,18 +1321,18 @@ func TestHubLayout_NothingButTheChapelAndItsPeople_Moved(t *testing.T) {
 	}
 	assert.Equal(t, []gateAt{
 		{Destination: components.GateDestinationSpire, X: 1000, Y: 50},
-		{Destination: components.GateDestinationForest, X: 40, Y: 580, Arrival: &[2]float64{180, 580}},
+		{Destination: components.GateDestinationFen, X: 40, Y: 580, Arrival: &[2]float64{180, 580}},
 		{Destination: components.GateDestinationMeadows, X: 1960, Y: 360, Arrival: &[2]float64{1820, 360}},
 		{Destination: components.GateDestinationDevTestRoom, X: 120, Y: 900, Arrival: &[2]float64{260, 900}},
 	}, gates, "the gates and their arrivals")
 
-	others := []hubBuilding{}
+	others := []townBuilding{}
 	for _, b := range hubBuildings {
 		if b.Name != "Chapel" {
 			others = append(others, b)
 		}
 	}
-	assert.Equal(t, []hubBuilding{
+	assert.Equal(t, []townBuilding{
 		{Name: "Inn", X: 230, Y: 50, W: 640, H: 440, Partition: &hubPartition{X: 505, DoorOnEastFace: true}, Furnishings: []hubFurnishing{
 			{Kind: "long_table", X: 352, Y: 175, W: 50, H: 240},
 			{Kind: "hall_hearth", X: 300, Y: 70, W: 144, H: 48},
@@ -1423,7 +1427,7 @@ func TestHubBellTower_LeavesAWalkRoundIt_ReachedFromTheSpawn(t *testing.T) {
 	r := constants.PlayerRadius
 	clamp := box{X: r, Y: r, W: constants.HubMapWidth - 2*r, H: constants.HubMapHeight - 2*r}
 	reached := map[point]bool{}
-	for _, p := range reachableWithin(point{x: constants.HubSpawnX, y: constants.HubSpawnY}, clamp, everyHubWall(t)) {
+	for _, p := range reachableWithin(point{x: constants.HubSpawnX, y: constants.HubSpawnY}, clamp, everyHubWall(t), reachCell) {
 		reached[p] = true
 	}
 	require.NotEmpty(t, reached, "a player cannot stand on the spawn")

@@ -50,7 +50,7 @@ describe("the map name's words (FS-56CKV §Change: Map name, E1)", () => {
   it.each<[Place, string]>([
     [{ world: "hub" }, "The Town"],
     [{ world: "field", field: "gentle_meadows" }, "Gentle Meadows"],
-    [{ world: "field", field: "forlorn_forest" }, "The Forlorn Forest"],
+    [{ world: "field", field: "forlorn_fen" }, "The Forlorn Fen"],
     [{ world: "field", field: "dev_test_room" }, "Dev Test Room"],
     [{ world: "run", floor: 1, top: false }, "The First Floor"],
     [{ world: "run", floor: 2, top: false }, "The Second Floor"],

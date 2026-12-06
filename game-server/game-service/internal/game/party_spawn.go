@@ -10,6 +10,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
+	"github.com/google/uuid"
 )
 
 // partySpacing is the distance between neighbouring delvers in the party's
@@ -147,20 +148,37 @@ func (s *Session) partyArea(w, h float64) PlaceArea {
 	return PlaceArea{X: (s.mapWidth - w) / 2, Y: (s.mapHeight - h) / 2, W: w, H: h}
 }
 
-// livingParty is where every delver who stands on this floor is: not escaped,
-// not left behind, not fallen. It is the one rule for who is on the floor, for
-// the party's formation and the monsters' keep-clear alike.
-func livingParty(entities []*ecs.Entity) []*components.TransformComponent {
-	var party []*components.TransformComponent
+// inPlayBody is a body in play: whose it is and where it stands.
+type inPlayBody struct {
+	id        uuid.UUID
+	transform *components.TransformComponent
+}
 
+/**
+* inPlayBodies is every body that stands in this world: not escaped, not left
+* behind, not fallen. It is the one rule for who is in play, for a run's
+* party formation and its monsters' keep-clear (livingParty, inPlayPositions)
+* and a field's spawn points, camps and dormant slots alike.
+**/
+func inPlayBodies(entities []*ecs.Entity) []inPlayBody {
+	var bodies []inPlayBody
 	for _, entity := range entities {
 		if !systems.InPlay(entity) {
 			continue
 		}
 		if tc, ok := entity.GetComponent(ecs.ComponentTypeTransform); ok {
-			party = append(party, tc.(*components.TransformComponent))
+			bodies = append(bodies, inPlayBody{id: entity.ID, transform: tc.(*components.TransformComponent)})
 		}
 	}
+	return bodies
+}
 
+// livingParty is where every delver who stands on this floor is, by the one
+// rule for who is in play (inPlayBodies).
+func livingParty(entities []*ecs.Entity) []*components.TransformComponent {
+	var party []*components.TransformComponent
+	for _, body := range inPlayBodies(entities) {
+		party = append(party, body.transform)
+	}
 	return party
 }

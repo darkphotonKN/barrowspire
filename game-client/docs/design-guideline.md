@@ -566,8 +566,11 @@ lit) while the player stands inside.
   eyes stay the hostile channel. *(Amended at the owner's pick, 2026-11-29, FS-4X983.)*
 - **Enemies:** barrow/undead themes — skeletons, wraiths, revenants — for fodder and brutes;
   a boss may also be an infernal demon the Spire summons. In field worlds only, fodder and
-  brutes may also be living animals (the boar first). Dark palette; **glowing eyes as the
-  readable accent.** Full rules under *Enemy design language* below.
+  brutes may also be living animals (the boar first) under the field-wildlife clause, or living
+  hostile humans (outlaws: bandits first) under the outlaw clause. Dark palette; **glowing eyes as
+  the readable accent**, but for an outlaw, who reads by a blood-red cloth accent and the hostile
+  plate instead. Full rules under *Enemy design language* below. *(Outlaws amended at the owner's
+  approval of FS-W7RM2, 2026-12-06.)*
 - **Hub folk and menus use the same cast.** Villagers, function NPCs, and every character shown
   in a menu (the roster, character creation) come from baked sheets on the same
   rig as the players, never from a separate illustration or the old pixel generators. What a
@@ -653,6 +656,28 @@ troll already baked are the reference pair.
   death, and still goes through the same contact-sheet approval. Four legs break the human line
   by build; the 1x colourless outline test below still applies.
   *(Amended at the owner's approval of FS-X2F2H, 2026-10-29.)*
+- **Outlaw clause (field worlds only).** Where this clause and a rule below disagree, this clause
+  holds for outlaws, and only for them.
+  - In a field world, fodder and brutes may be **living hostile humans** (outlaws: bandits
+    first). They are never in a run under this clause. *(Amended at the owner's approval of
+    FS-W7RM2, 2026-12-06.)*
+  - They wear **the shared human face** (the faces rule above) and its eyes are **never
+    emissive**: a living human has no glowing eyes. *(Amended at the owner's approval of
+    FS-W7RM2, 2026-12-06.)*
+  - Hostility reads by **a blood-red cloth accent** (a sash, hood or bandana) and **the hostile
+    nameplate and HP bar**, which in a field always show over a hostile. The red is a cloth dyed
+    dark: mixed from `oxblood` toward `umber` and `charcoal`, always darker than a player's
+    heraldic `oxblood`, so an outlaw is never read as a player in red. It is the one red an
+    outlaw wears. *(Amended at the owner's approval of FS-W7RM2, 2026-12-06.)*
+  - **The silhouette rule is relaxed for outlaws only:** they stand upright as humans do, and the
+    1x colourless test is replaced by the accent-plus-plate test. Each still breaks the player
+    line by gear: a hood, a scarf over the face, a helm, a weapon held ready. *(Amended at the
+    owner's approval of FS-W7RM2, 2026-12-06.)*
+  - **Materials** are worn leather, wool, hide and rusted iron from the warm, desaturated end of
+    `BARROW`; never clean metal, never bright, never amber. *(Amended at the owner's approval of
+    FS-W7RM2, 2026-12-06.)*
+  - **Deaths** stay restrained: an outlaw falls and goes still, no blood and no gore, as a living
+    animal does. *(Amended at the owner's approval of FS-W7RM2, 2026-12-06.)*
 - **Silhouette breaks the human line.** A player stands upright and symmetrical. A hostile never
   does: it is hunched, too thin, too long in the arm, asymmetric (one arm heavier, a broken
   jaw), or wears rags that trail. Test at 1x: with the colour removed, the outline alone must say

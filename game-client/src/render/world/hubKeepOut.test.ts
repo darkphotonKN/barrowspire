@@ -154,7 +154,7 @@ describe("the hub keep-out constants (FS-KYPQ9 §A.3)", () => {
   it("holds K8's gates as the server places them, with GateRange (FS-0XMCP R2, R4)", () => {
     expect(HUB_KEEP_OUT.gates.at).toEqual([
       { destination: "spire", x: 1000, y: 50 },
-      { destination: "forest", x: 40, y: 580 },
+      { destination: "fen", x: 40, y: 580 },
       { destination: "meadows", x: 1960, y: 360 },
     ]);
     expect(HUB_KEEP_OUT.gates.range).toBe(80);
@@ -347,7 +347,7 @@ describe("the gates' approaches and dressing (FS-0XMCP R18–R20)", () => {
   /** Where each gate's trodden ground leaves the map: the edge it stands on. */
   const EXIT = {
     spire: { x: 1000, y: 0 },
-    forest: { x: 0, y: 580 },
+    fen: { x: 0, y: 580 },
     meadows: { x: HUB_SIZE.width, y: 360 },
   } as const;
 
@@ -371,7 +371,7 @@ describe("the gates' approaches and dressing (FS-0XMCP R18–R20)", () => {
 
   it("stands a signpost beside each field gate, outside its range", () => {
     const signposts = HUB_GATE_DRESSING.filter((s) => s.sheet === "signpost");
-    for (const destination of ["forest", "meadows"] as const) {
+    for (const destination of ["fen", "meadows"] as const) {
       const gate = HUB_KEEP_OUT.gates.at.find((g) => g.destination === destination)!;
       const near = signposts.filter(
         (s) => Math.hypot(s.at.x - gate.x, s.at.y - gate.y) <= 2 * HUB_KEEP_OUT.gates.range,
@@ -557,10 +557,10 @@ describe("the town buildings' doors and the trodden ground (FS-B0H2D R24; FS-R4M
     },
   );
 
-  it("runs the Forest trail along the Inn's front, clear of its eave, and no further south than the hearth's west arm", () => {
+  it("runs the Fen trail along the Inn's front, clear of its eave, and no further south than the hearth's west arm", () => {
     const inn = HUB_TOWN_GOLDEN.buildings.find((b) => b.name === "Inn")!;
     const westArm = HUB_PATHS[1];
-    for (const [, y, , h] of HUB_APPROACHES.forest) {
+    for (const [, y, , h] of HUB_APPROACHES.fen) {
       expect(y).toBeGreaterThan(inn.y + inn.h + EAVE);
       expect(y + h).toBeLessThanOrEqual(westArm[1]);
     }
