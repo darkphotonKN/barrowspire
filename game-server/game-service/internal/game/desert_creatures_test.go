@@ -109,16 +109,18 @@ func TestDesertCreatures_DropAsTheGhoulAtThePlacesFactor(t *testing.T) {
 // FS-RSRDG §D R22–R23; Acceptance Criteria (server) "five new archetypes" (the
 // mummy). I-RSRDG-4.
 
-// The mummy's level-1 sheet and kill-XP base, as R22 sets them: slow and
-// sturdy, no ability, dropping as the troll. Its damage is OR1's 26 (FS-RSRDG
-// §Change: Owner review 2026-12-06), its pace and rhythm R22's.
+// The mummy's level-1 sheet and kill-XP base, as R22 sets them: slow, no
+// ability, dropping as the troll. Its damage is OR1's 26 (FS-RSRDG §Change:
+// Owner review 2026-12-06), its pace R22's; its HP 30 % under R22's 110 and
+// its wind-up and interval R22's × 1.4, so each strike is a tell to dodge
+// (OR13).
 func TestMummySheet_StartingValues(t *testing.T) {
 	assert.Equal(t, "mummy", string(components.MonsterArchetypeMummy), "the client's MONSTER_LOOKS key")
 	sheet, ok := monsterSheets[components.MonsterArchetypeMummy]
 	require.True(t, ok)
 	assert.Equal(t, monsterSheet{
-		Name: "Mummy", HP: 110, Damage: 26,
-		AttackInterval: 1.6, WindUp: 0.6, AttackRange: 50, MoveSpeed: 85 * constants.PaceScale,
+		Name: "Mummy", HP: 77, Damage: 26,
+		AttackInterval: 2.24, WindUp: 0.84, AttackRange: 50, MoveSpeed: 85 * constants.PaceScale,
 		Defense: 8, MagicResistance: 3,
 		AggroRadius: 220, LeashRadius: 480,
 	}, sheet)
@@ -127,13 +129,13 @@ func TestMummySheet_StartingValues(t *testing.T) {
 
 // Spawned at level 1 in a field it carries R22's numbers × the field stat
 // factor; elite-rolled, the Spire's elite multipliers over them under the
-// place's prefix (R23, OR1). Worked by hand: 110 × .75 = 82.5, 26 × .75 =
-// 19.5, 8 × .75, 3 × .75 = 2.25; elite 83 × 2.5 = 207.5, 20 × 1.5.
+// place's prefix (R23, OR1, OR13). Worked by hand: 77 × .75 = 57.75, 26 ×
+// .75 = 19.5, 8 × .75, 3 × .75 = 2.25; elite 58 × 2.5 = 145, 20 × 1.5.
 func TestMummy_FieldSpawnIsTheSheetTimesTheFactorAndAnEliteTheEliteMultipliers(t *testing.T) {
 	m := CreateMonsterEntity(ecs.NewEntityManager(), MonsterConfig{
 		Archetype: components.MonsterArchetypeMummy, Level: 1, StatFactor: FieldStatFactor, X: 600, Y: 420,
 	})
-	assert.Equal(t, monsterStats{HP: 83, Damage: 20, Defense: 6, MagicResistance: 2}, statsOf(t, m))
+	assert.Equal(t, monsterStats{HP: 58, Damage: 20, Defense: 6, MagicResistance: 2}, statsOf(t, m))
 	assert.Equal(t, "Mummy", monsterOf(m).Name)
 
 	place := GentleMeadows()
@@ -145,7 +147,7 @@ func TestMummy_FieldSpawnIsTheSheetTimesTheFactorAndAnEliteTheEliteMultipliers(t
 	elite := rollFieldSpawn(&drawQueue{floats: []float64{0}, ints: []int{0, 1}}, place, FieldEliteAlways)
 	assert.True(t, elite.Elite)
 	assert.Equal(t, "Sealed Mummy", elite.Name)
-	assert.Equal(t, monsterStats{HP: 208, Damage: 30, Defense: 6, MagicResistance: 2}, statsOf(t, CreateMonsterEntity(ecs.NewEntityManager(), elite)))
+	assert.Equal(t, monsterStats{HP: 145, Damage: 30, Defense: 6, MagicResistance: 2}, statsOf(t, CreateMonsterEntity(ecs.NewEntityManager(), elite)))
 }
 
 // It drops through the troll's row at the place's drop factor, and pays 28 ×
@@ -175,6 +177,8 @@ func TestMummy_DropsAsTheTrollAtThePlacesFactorAndPaysTwentyEight(t *testing.T) 
 // one move the wake call: no hit, no range, a 1.0 s wind-up. Its damage
 // takes the mummy-king damage multiplier over the promotion and the place's
 // factor; its HP does not (FS-RSRDG §Change: Owner review 2026-12-06 OR2).
+// Its strike timing is R25's × 1.4, the mummy's slowdown (OR13): its HP and
+// damage are the promotion's and OR2's, untouched.
 func TestMummyKing_BossPointBuildsAChampionWithR25sSheet(t *testing.T) {
 	assert.Equal(t, "mummy_king", string(components.MonsterArchetypeMummyKing), "the client's MONSTER_LOOKS key")
 	sheet, ok := monsterSheets[components.MonsterArchetypeMummyKing]
@@ -196,8 +200,8 @@ func TestMummyKing_BossPointBuildsAChampionWithR25sSheet(t *testing.T) {
 	assert.False(t, monster.Elite)
 	assert.Equal(t, "Sethra the Veiled", monster.Name)
 	assert.Equal(t, 20, monster.Level)
-	assert.Equal(t, 1.8, monster.AttackInterval)
-	assert.Equal(t, 0.7, monster.WindUp)
+	assert.Equal(t, 2.52, monster.AttackInterval)
+	assert.Equal(t, 0.98, monster.WindUp)
 	assert.Equal(t, 70.0, monster.AttackRange)
 	assert.Equal(t, 300.0, monster.AggroRadius)
 	assert.Equal(t, components.MonsterAbilityWakeCourt, monster.Ability.Kind)

@@ -1,9 +1,9 @@
 ---
 id: I-94CK3-20
-status: open
+status: done
 implements: FS-94CK3
 blocked_by: [I-94CK3-5, I-94CK3-6, I-94CK3-11, I-94CK3-12, I-94CK3-13, I-94CK3-14, I-94CK3-15, I-94CK3-16, I-94CK3-17, I-94CK3-18, I-94CK3-19]
-labels: [blocked]
+labels: []
 title: "FS-94CK3 slice 20: owner gate: contact sheets, then a browser walk from the Road's north gate to Sir Corvane (owner, HITL)"
 ---
 Implements FS-94CK3 §Acceptance Criteria (Look), §J R59

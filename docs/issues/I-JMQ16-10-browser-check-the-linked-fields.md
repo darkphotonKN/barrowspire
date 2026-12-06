@@ -1,9 +1,9 @@
 ---
 id: I-JMQ16-10
-status: open
+status: done
 implements: FS-JMQ16
 blocked_by: [I-JMQ16-3, I-JMQ16-4, I-JMQ16-5, I-JMQ16-7, I-JMQ16-8, I-JMQ16-9]
-labels: [blocked]
+labels: []
 title: "FS-JMQ16 slice 10: browser check of the linked fields through the dev cellar (owner)"
 ---
 Implements FS-JMQ16 §Acceptance Criteria (By eye)

@@ -688,6 +688,26 @@ describe("the mummy (FS-RSRDG §E R36)", () => {
     ]);
     expect(asked).toEqual([]);
   });
+
+  // FS-RSRDG §Change: Owner review 2026-12-06 OR13: the server's wind-up is 1.4x what the clip was
+  // baked over (0.6 s to 0.84 s), so the clip plays 1.4x as long, a tell to roll through: 1 / 1.4
+  it("should play a mummy's and a mummy-king's attack clip 1.4x as long, and every other monster's as baked", () => {
+    const facing = { x: -1, y: 0 };
+    for (const archetype of ["mummy", "mummy_king"] as const)
+      expect(monsterClip({ archetype, action: "attack", facing }, "se").timeScale).toBeCloseTo(0.7143, 4);
+    expect(monsterClip({ archetype: "ghoul", action: "attack", facing }, "se").timeScale).toBe(1);
+    // its other clips are the bake's
+    expect(monsterClip({ archetype: "mummy", action: "idle", facing }, "se").timeScale).toBe(1);
+  });
+
+  it("should slow a striking mummy's sprite to the stretched clip", () => {
+    const { stage, sprites } = fakeStage();
+    const roster = new MonsterRoster(stage, tombArt());
+    roster.sync([monster({ archetype: "mummy", action: "attack", facing: { x: -1, y: 0 } })]);
+    roster.update(FRAME);
+    expect(sprites[0].anims.currentAnim?.key).toMatch(/^creature_mummy_base\/attack\//);
+    expect(sprites[0].anims.timeScale).toBeCloseTo(0.7143, 4);
+  });
 });
 
 // FS-RSRDG §E R36 (I-RSRDG-5, I-RSRDG-15): the mummy-king, one baked sheet for the three kings, on

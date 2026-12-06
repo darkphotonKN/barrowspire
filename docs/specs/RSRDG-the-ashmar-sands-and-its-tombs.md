@@ -815,10 +815,32 @@ OR12. **What stays (owner: the structure, layout and props).** The prop sheets (
       group-scoped mode), so no other atlas reflows; the manifest test's `tomb_kit` list gains
       `ground_tomb_floor`.
 
+#### (f) Mummies: weaker and slower, each move a tell to dodge
+
+> The owner's third ruling on the same review, owner tuning with no interview: the mummies hit
+> hard, which is fine, but they are too strong; the stress should be on dodging each move.
+
+OR13. **Less health, slower strikes, the same hit (owner).** The mummy (R22) has **30 % less
+      health**, HP **110 to 77**, and its strikes come **40 % slower**: wind-up **0.6 to 0.84 s**
+      and interval **1.6 to 2.24 s** (each × 1.4). Its damage (OR1's 26), speed (85), range,
+      defence, MR, aggro, leash, drops and kill experience are unchanged; the elite (R23) takes the
+      Spire's elite multipliers on the new base, as before. The mummy-king's strike timing takes the
+      same × 1.4: interval **1.8 to 2.52 s**, wind-up **0.7 to 0.98 s**; its HP stays the champion
+      promotion's (FS-THHST R25, never authored on its sheet) and its damage OR2's, unchanged, as do
+      its wake call (R26–R29, its own 1.0 s wind-up) and everything else OR2 names. On the client,
+      the mummy's and the king's **attack clip plays 1.4 × its baked length** (a playback rate, not a
+      re-bake), so the longer wind-up reads as a longer tell to roll through. Supersedes OR1's
+      interval, wind-up and HP, and OR2's interval and wind-up.
+
 ### Acceptance Criteria
 
-- [ ] game-service: a mummy's strike deals 26 base damage at the same 1.6 s interval and 85 speed;
-      an elite mummy takes the elite multipliers on 26.
+- [ ] game-service: a mummy's strike deals 26 base damage at 85 speed (its interval and wind-up
+      OR13's); an elite mummy takes the elite multipliers on 26.
+- [ ] game-service: a mummy's sheet is HP 77, wind-up 0.84 s, interval 2.24 s, damage 26; a
+      mummy-king's interval is 2.52 s and wind-up 0.98 s, its HP and damage as OR2 makes them
+      (OR13).
+- [ ] game-client: a mummy's and a mummy-king's attack clip plays at 1 / 1.4 of its baked rate;
+      every other monster's attack clip plays as baked (OR13).
 - [ ] game-service: a mummy-king's damage equals the champion promotion's at level 20 × the place
       factor × 1.5; its HP equals the champion promotion's × the place factor, unchanged; no other
       field boss's damage changes.
@@ -860,7 +882,8 @@ OR12. **What stays (owner: the structure, layout and props).** The prop sheets (
 
 ### Out of Scope
 
-- The mummy's or the king's HP, speed or experience; any other creature's numbers.
+- The king's HP; the mummy's or the king's speed or experience; any other creature's numbers
+  (the mummy's HP and both strike timings are OR13's).
 - New dressing kinds or new tomb stamps.
 - Moving the tombs, the oasis or the gate points across the map.
 - Animated water (flow, shimmer) beyond what the baked texture gives.

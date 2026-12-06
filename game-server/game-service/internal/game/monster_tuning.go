@@ -884,22 +884,24 @@ var monsterSheets = map[components.MonsterArchetype]monsterSheet{
 		AggroRadius: 300, LeashRadius: 560,
 	},
 
-	// the tombs' mummy (FS-RSRDG §D R22): slow and sturdy, a grasping two-hand
-	// attack on a long wind-up, no ability; it hits hard (§Change: Owner review
-	// 2026-12-06 OR1)
+	// the tombs' mummy (FS-RSRDG §D R22): slow, a grasping two-hand attack on
+	// a long wind-up, no ability; it hits hard (§Change: Owner review
+	// 2026-12-06 OR1) but falls sooner and strikes slower, R22's HP × 0.7 and
+	// its wind-up and interval × 1.4, so each strike is a tell to dodge (OR13)
 	components.MonsterArchetypeMummy: {
-		Name: "Mummy", HP: 110, Damage: 26,
-		AttackInterval: 1.6, WindUp: 0.6, AttackRange: 50, MoveSpeed: 85 * commonconstants.PaceScale,
+		Name: "Mummy", HP: 77, Damage: 26,
+		AttackInterval: 2.24, WindUp: 0.84, AttackRange: 50, MoveSpeed: 85 * commonconstants.PaceScale,
 		Defense: 8, MagicResistance: 3,
 		AggroRadius: 220, LeashRadius: 480,
 	},
 	// the tombs' kings (FS-RSRDG §D R25): HP and damage are never authored
 	// here, a boss point's champion promotion at its level gives them
 	// (FS-THHST §F R25), its damage then × its own multiplier (§Change: Owner
-	// review 2026-12-06 OR2); the mummy's leash. Its one move is the wake call
+	// review 2026-12-06 OR2); the mummy's leash. Its strike timing is R25's ×
+	// 1.4, the mummy's slowdown (OR13). Its one move is the wake call
 	components.MonsterArchetypeMummyKing: {
 		Name:           "Mummy-King",
-		AttackInterval: 1.8, WindUp: 0.7, AttackRange: 70, MoveSpeed: 90 * commonconstants.PaceScale,
+		AttackInterval: 2.52, WindUp: 0.98, AttackRange: 70, MoveSpeed: 90 * commonconstants.PaceScale,
 		Defense: 14, MagicResistance: 10,
 		AggroRadius: 300, LeashRadius: 480,
 

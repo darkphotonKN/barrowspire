@@ -485,6 +485,17 @@ const ABILITY_CLIPS: Partial<Record<MonsterAbilityKind, CharacterAnimation>> = {
   wake_court: "call",
 };
 
+/**
+ * How many times its baked length an archetype's attack clip plays, where the server's strike
+ * wind-up is longer than the clip was baked over: the mummy's and the king's are R22's and R25's ×
+ * 1.4 (FS-RSRDG §Change: Owner review 2026-12-06 OR13), so the grasp is drawn out into a tell to
+ * roll through. Every other archetype's plays as baked.
+ */
+export const ATTACK_STRETCH: Partial<Record<string, number>> = {
+  mummy: 1.4,
+  mummy_king: 1.4,
+};
+
 /** Whether a monster is winding up a wake call (FS-RSRDG §D R26): the king's cry, for as long as it lasts. */
 const calling = (monster: Pick<MonsterState, "action" | "ability">): boolean =>
   monster.action === "ability" && monster.ability?.kind === "wake_court";
@@ -498,11 +509,12 @@ function abilityClip(monster: Pick<MonsterState, "action" | "ability">): Charact
 /**
  * The clip a monster plays: its action's clip, in the 8-way facing the server sent. A zero
  * facing keeps `current`. The walk follows the pace the body is drawn covering (`speed`, world
- * px/s), scaled up with the sprite, whose stride is longer. `has` says whether the monster's sheet
- * carries a clip; one it lacks plays its fallback ({@link CLIP_FALLBACKS}).
+ * px/s), scaled up with the sprite, whose stride is longer; the attack plays at its archetype's
+ * stretch ({@link ATTACK_STRETCH}). `has` says whether the monster's sheet carries a clip; one it
+ * lacks plays its fallback ({@link CLIP_FALLBACKS}).
  */
 export function monsterClip(
-  monster: Pick<MonsterState, "action" | "facing" | "ability">,
+  monster: Pick<MonsterState, "action" | "facing" | "ability"> & Partial<Pick<MonsterState, "archetype">>,
   current: Facing8,
   speed = 0,
   scale = 1,
@@ -514,7 +526,9 @@ export function monsterClip(
   const timeScale =
     animation === "walk" && speed >= MOVING_SPEED
       ? Math.min(speed / (WALK_PACE * scale), MAX_WALK_SCALE)
-      : 1;
+      : animation === "attack"
+        ? 1 / (ATTACK_STRETCH[monster.archetype ?? ""] ?? 1)
+        : 1;
   return { animation, facing, direction: directionIndex(facing), timeScale };
 }
 
@@ -985,7 +999,7 @@ export class MonsterRoster {
     // a corpse lies the way it fell: a later facing never rolls it over to replay the fall
     const facing = view.fallen ? STILL : state.facing;
     return monsterClip(
-      { action: state.action, facing, ability: state.ability },
+      { archetype: state.archetype, action: state.action, facing, ability: state.ability },
       view.facing,
       view.speed,
       view.scale,
