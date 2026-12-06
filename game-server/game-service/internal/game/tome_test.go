@@ -107,7 +107,7 @@ func TestSetTomePlan_SurvivesTheFloorChange(t *testing.T) {
 	s, _ := dungeonRun(t, 3, 1, 0)
 	s.setTomePlan(1, 2)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	plan, ok := s.tomePlan()
 	require.True(t, ok)
@@ -217,7 +217,7 @@ func TestBuildFloor_TomeRunPlacesTheTomeAndTheAltarOnTheirFloors(t *testing.T) {
 		s, _ := tomeRun(t, seed, 4, 1, 3)
 		for depth := 1; depth <= 4; depth++ {
 			if depth > 1 {
-				require.NoError(t, s.regenerateFloor(), "seed %d floor %d", seed, depth)
+				require.NoError(t, s.stepFloor(components.StairsUp), "seed %d floor %d", seed, depth)
 			}
 			require.NotNil(t, s.dungeon, "seed %d floor %d: a dungeon floor", seed, depth)
 
@@ -341,7 +341,7 @@ func TestTakeTome_StaysCarriedAfterTheTakerDiesOrEscapesAndOnLaterFloors(t *test
 			require.NoError(t, s.handleInteract(ids[0], tome.ID))
 
 			tt.leave(t, s, ids[0])
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 
 			assert.True(t, planOf(t, s).Carried, "the party still carries it on floor 2")
 			state := runState(t, s, ids[1])
@@ -370,7 +370,7 @@ func TestRunState_NoTomeCarriedBeforeTheTake(t *testing.T) {
 // FS-3103M §F R16.
 func TestHandleInteract_AltarWithoutTheTomeIsRefused(t *testing.T) {
 	s, id := tomeRun(t, 5, 3, 1, 2)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	altar := onlyEntity(t, s, ecs.ComponentTypeAltar)
 	standBy(t, s, id, altar)
 	monsters := len(monstersIn(s))
@@ -399,7 +399,7 @@ func burnRun(t *testing.T, seed uint64) (*Session, []uuid.UUID, *ecs.Entity) {
 	tome := onlyEntity(t, s, ecs.ComponentTypeTome)
 	standBy(t, s, ids[0], tome)
 	require.NoError(t, s.handleInteract(ids[0], tome.ID))
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	altar := onlyEntity(t, s, ecs.ComponentTypeAltar)
 	standFar(t, s, ids[0], altar)
 	return s, ids, altar

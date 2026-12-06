@@ -219,12 +219,16 @@ func (s *Session) trapGround(d *dungeonFloor) (off, on []components.Cell) {
 		hold(h.Barrier)
 		shutRegion[d.roomRegion(h.Room)] = true
 	}
-	if d.encounter != nil {
-		shutRegion[d.roomRegion(d.encounter.room)] = true
+	for _, e := range d.encounters {
+		shutRegion[d.roomRegion(e.room)] = true
 	}
 	// a secret shortcut's passage, under its barrier (FS-0CQS4 §E R27)
 	if sc := d.layout.Shortcut; sc != nil {
 		shutRegion[sc.Region] = true
+	}
+	// a mystery chamber, behind its wall (FS-36KZS §C R24)
+	for _, ch := range d.layout.Chambers {
+		shutRegion[ch.Region] = true
 	}
 	for _, e := range s.EntityManager.GetAllEntities() {
 		// every barrier laid so far, a vault's portcullis among them

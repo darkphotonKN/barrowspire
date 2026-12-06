@@ -580,6 +580,8 @@ Decided at escalation (Kranti, 2026-11-29; the code cites this as "FS-4X983 E5")
     decoded, from 42 pages, 56.0 MiB and 477 MiB at the merge before the whole figures were
     demoted. Masks as R8 come to 269.5 MiB on the GPU if every page were loaded at once (no scene
     does) *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.
+    The bake's hard stop (`ART_CAP_MIB`) is **400 MiB**, raised from 300 by the owner on 2026-12-06
+    for the zones' art *(integrator correction 2026-12-07 — reason: the owner raised the cap)*.
 46. **Bake time is recorded** by every bake slice. No budget was set; a slice that finds the full
     bake past an hour reports it. **As built:** the streaming bake (I-4X983-6) runs **62 minutes**
     with 3 browsers, peak heap 3.7 GB, so past the hour, reported here *(integrator correction 2026-11-29 — reason: escalation E5, Kranti: the whole figures are kept as a fallback)*.

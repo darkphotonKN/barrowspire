@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"slices"
 	"testing"
 	"time"
 
@@ -96,17 +95,13 @@ func onlyEntity(t *testing.T, s *Session, componentType ecs.ComponentType) *ecs.
 	return e
 }
 
-// Every Spire floor is built from floor 1's parameter set, floors 2+ with an
-// escape door and switch and floor 1 without. FS-M8CSE §C Requirements 12-13,
-// FS-5FZ4J §A R6.
+// Every Spire floor is built from floor 1's parameter set: no floor differs by
+// an escape door, which stands in an owed chamber (FS-36KZS §B R17).
+// FS-M8CSE §C Requirements 12-13.
 func TestDungeonParams_EveryFloorIsFloor1s(t *testing.T) {
-	for depth := firstFloor; depth <= 10; depth++ {
-		params, isDungeon := dungeonParams(depth)
-		assert.True(t, isDungeon, "floor %d is a dungeon", depth)
-		want := levelgen.DungeonFloor1Params
-		want.EscapeDoor = depth > firstFloor
-		assert.Equal(t, want, params, "floor %d", depth)
-	}
+	params, isDungeon := dungeonParams()
+	assert.True(t, isDungeon, "every floor is a dungeon")
+	assert.Equal(t, levelgen.DungeonFloor1Params, params)
 }
 
 // Every floor of the climb is the dungeon's 5 760 x 3 840 with its 80 px cell
@@ -114,7 +109,7 @@ func TestDungeonParams_EveryFloorIsFloor1s(t *testing.T) {
 func TestDungeonFloors_SizeAndCellSizeOnEveryFloor(t *testing.T) {
 	s, _ := dungeonRun(t, 3, 2, 0)
 
-	width, height := floorSize(firstFloor)
+	width, height := floorSize()
 	assert.Equal(t, [2]float64{4800, 3200}, [2]float64{width, height})
 	assert.Equal(t, RunBounds().Width, width, "a run is created at its first floor's normal size")
 	assert.Equal(t, RunBounds().Height, height)
@@ -124,7 +119,7 @@ func TestDungeonFloors_SizeAndCellSizeOnEveryFloor(t *testing.T) {
 
 	for depth := 2; depth <= testSpireHeight; depth++ {
 		previous := s.dungeon.layout.Seed
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 		require.NotNil(t, s.dungeon, "floor %d is a dungeon", depth)
 		assert.NotEqual(t, previous, s.dungeon.layout.Seed, "floor %d has a layout of its own", depth)
 		assert.Equal(t, [2]float64{4800, 3200}, [2]float64{s.mapWidth, s.mapHeight}, "floor %d", depth)
@@ -140,7 +135,7 @@ func TestDungeonFloors_AboveTheFirstHoldTheFullPopulation(t *testing.T) {
 		s, _ := dungeonRun(t, seed, 4, 0)
 
 		for depth := 2; depth <= testSpireHeight; depth++ {
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 			require.NotNil(t, s.dungeon, "seed %d floor %d is a dungeon", seed, depth)
 
 			standard := standardMonstersIn(s)
@@ -167,7 +162,7 @@ func TestDungeonFloors_GenerationFailureOnAClimbBuildsAFloorOfBuildings(t *testi
 	failGeneration(s)
 
 	for depth := 2; depth <= testSpireHeight; depth++ {
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 
 		assert.Nil(t, s.dungeon, "floor %d", depth)
 		assert.Equal(t, [2]float64{constants.MapWidth, constants.MapHeight}, [2]float64{s.mapWidth, s.mapHeight}, "floor %d", depth)
@@ -178,10 +173,10 @@ func TestDungeonFloors_GenerationFailureOnAClimbBuildsAFloorOfBuildings(t *testi
 		assert.NotContains(t, message.Payload, "regions", "floor %d", depth)
 
 		if depth < testSpireHeight {
-			assert.Len(t, entityIDsWith(s, ecs.ComponentTypeStairs), 1, "floor %d has its stairs", depth)
+			assert.Len(t, stairsUpIDs(s), 1, "floor %d has its stairs", depth)
 			continue
 		}
-		assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeStairs), "the top floor has none")
+		assert.Empty(t, stairsUpIDs(s), "the top floor has none")
 		// FS-C8VM7 §D R26: a champion stands where the demon stood
 		assert.Len(t, bossesIn(s)[championKey], 1, "the top floor keeps its boss")
 	}
@@ -210,7 +205,7 @@ func assertFixturesPlaced(t *testing.T, s *Session, seed uint64, fixtures []fixt
 	d := s.dungeon
 	rooms := map[int]bool{}
 	for _, f := range fixtures {
-		at := transformOf(t, onlyEntity(t, s, f.kind))
+		at := transformOf(t, onlyFixture(t, s, f.kind))
 		assert.Equal(t, f.room, roomOf(d, at.X, at.Y), "seed %d: the %s stands in its room", seed, f.what)
 		assert.True(t, d.stands(centredArea(at.X, at.Y, f.rw, f.rh), d.roomRegion(f.room), offDoorways),
 			"seed %d: the %s is on walkable cells off the doorways", seed, f.what)
@@ -220,9 +215,9 @@ func assertFixturesPlaced(t *testing.T, s *Session, seed uint64, fixtures []fixt
 	assert.NotContains(t, rooms, d.layout.Roles.Start, "seed %d", seed)
 }
 
-// Floor 1 has its stairs in their room and no escape door or switch; each
-// treasure room holds a chest. FS-KE075 §B Requirements 12, 14, 15, FS-5FZ4J
-// §A R6.
+// Floor 1 has its stairs in their room and each treasure room holds a chest.
+// FS-KE075 §B Requirements 12, 14, 15. Where the escape door and switch stand
+// is the escape plan's (escape_plan_test.go).
 func TestDungeonFloor1_RolesPlaced(t *testing.T) {
 	for seed := uint64(1); seed <= 40; seed++ {
 		s, _ := dungeonRun(t, seed, 2, 0)
@@ -233,11 +228,6 @@ func TestDungeonFloor1_RolesPlaced(t *testing.T) {
 			{"stairs", ecs.ComponentTypeStairs, roles.Stairs, constants.StairsWidthRadius, constants.StairsHeightRadius},
 		})
 		assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeEscapeDoor), "seed %d: no escape door on floor 1", seed)
-		assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeSwitch), "seed %d: no switch on floor 1", seed)
-		s.mu.RLock()
-		assert.Equal(t, uuid.Nil, s.exitDoorEntityID, "seed %d: no escape door for the switch handler", seed)
-		assert.Empty(t, s.switchEntityIDs, "seed %d", seed)
-		s.mu.RUnlock()
 
 		assert.Len(t, roles.Treasure, 1, "seed %d: one treasure room a floor", seed)
 		chestsIn := map[int]components.ContainerKind{}
@@ -250,86 +240,6 @@ func TestDungeonFloor1_RolesPlaced(t *testing.T) {
 			assert.Equal(t, components.ContainerKindChest, chestsIn[room], "seed %d: treasure room %d holds a chest", seed, room)
 		}
 	}
-}
-
-// Floors 2+ have their escape door, switch and stairs each in their own role
-// room, the escape door's the far room farthest by walk from the stairs room.
-// FS-KE075 §B Requirements 12, 14, FS-5FZ4J §A R7.
-func TestDungeonFloor2_EscapeDoorFarFromTheStairs(t *testing.T) {
-	for seed := uint64(1); seed <= 20; seed++ {
-		s, _ := dungeonRun(t, seed, 2, 0)
-		require.NoError(t, s.regenerateFloor())
-		require.Equal(t, 2, currentFloor(t, s).Depth)
-		d := s.dungeon
-		roles := d.layout.Roles
-
-		assertFixturesPlaced(t, s, seed, []fixtureCase{
-			{"escape door", ecs.ComponentTypeEscapeDoor, roles.EscapeDoor, constants.ContainerWidthRadius, constants.ContainerHeightRadius},
-			{"switch", ecs.ComponentTypeSwitch, roles.Switch, constants.ContainerWidthRadius, constants.ContainerHeightRadius},
-			{"stairs", ecs.ComponentTypeStairs, roles.Stairs, constants.StairsWidthRadius, constants.StairsHeightRadius},
-		})
-
-		// of the far rooms, none is a longer walk from the stairs room's centre;
-		// a hidden room is never the escape door's (FS-5FZ4J §A R7)
-		fromStairs := cellWalk(d, roomCentreCell(d, roles.Stairs))
-		median := medianRoomDistance(d)
-		for i, room := range d.layout.Rooms {
-			if i == roles.Start || i == roles.Stairs || d.isHidden(i) || room.Distance < median {
-				continue
-			}
-			assert.LessOrEqual(t, fromStairs[roomCentreCell(d, i)], fromStairs[roomCentreCell(d, roles.EscapeDoor)],
-				"seed %d: far room %d is farther from the stairs than the escape door's room %d", seed, i, roles.EscapeDoor)
-		}
-		s.mu.RLock()
-		assert.Equal(t, onlyEntity(t, s, ecs.ComponentTypeEscapeDoor).ID, s.exitDoorEntityID, "seed %d", seed)
-		assert.Equal(t, []uuid.UUID{onlyEntity(t, s, ecs.ComponentTypeSwitch).ID}, s.switchEntityIDs, "seed %d", seed)
-		s.mu.RUnlock()
-	}
-}
-
-// roomCentreCell is the index of room's centre cell on d.
-func roomCentreCell(d *dungeonFloor, room int) int {
-	r := d.layout.Rooms[room].Rect
-	return (r.Y+r.H/2)*d.layout.Cols + r.X + r.W/2
-}
-
-// medianRoomDistance is the upper median of the rooms' walks from the start,
-// the start room left out.
-func medianRoomDistance(d *dungeonFloor) int {
-	var ds []int
-	for i, room := range d.layout.Rooms {
-		if i != d.layout.Roles.Start {
-			ds = append(ds, room.Distance)
-		}
-	}
-	slices.Sort(ds)
-	return ds[len(ds)/2]
-}
-
-// cellWalk is the 4-neighbour walk in cells from cell from over d's walkable
-// cells, -1 where unreachable.
-func cellWalk(d *dungeonFloor, from int) []int {
-	cols, rows := d.layout.Cols, d.layout.Rows
-	dist := make([]int, len(d.region))
-	for i := range dist {
-		dist[i] = -1
-	}
-	dist[from] = 0
-	queue := []int{from}
-	for i := 0; i < len(queue); i++ {
-		c := queue[i]
-		x, y := c%cols, c/cols
-		for _, n := range [4][2]int{{x, y - 1}, {x + 1, y}, {x, y + 1}, {x - 1, y}} {
-			if n[0] < 0 || n[1] < 0 || n[0] >= cols || n[1] >= rows {
-				continue
-			}
-			if next := n[1]*cols + n[0]; d.region[next] != 0 && dist[next] < 0 {
-				dist[next] = dist[c] + 1
-				queue = append(queue, next)
-			}
-		}
-	}
-	return dist
 }
 
 // rolledContainerTotal is how many containers d's rooms hold as their
@@ -388,9 +298,13 @@ func TestDungeonFloor1_ContainersPerRoom(t *testing.T) {
 			s.InitialSystems()
 			s.InitialMapObjects(nil)
 
+			// a treasure room's chest, and a challenge room's (FS-9TR4A §A R10)
 			treasure := map[int]bool{}
 			for _, room := range s.dungeon.layout.Roles.Treasure {
 				treasure[room] = true
+			}
+			for _, c := range s.dungeon.challenges {
+				treasure[c.room] = true
 			}
 			ordinary := 0
 			for _, c := range rolledContainers(s) {
@@ -470,7 +384,7 @@ func dist(ax, ay, bx, by float64) float64 { return math.Hypot(ax-bx, ay-by) }
 // not the floor below's. FS-M8CSE §C Requirement 14.
 func TestDungeonFloors_ClimbedFloorMapCarriesItsOwnRegions(t *testing.T) {
 	s, _ := dungeonRun(t, 9, 2, 0, forcedSeal(components.SealLeverOrder))
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.NotNil(t, s.dungeon)
 
 	message, ok := s.FloorMapMessage()
@@ -489,9 +403,14 @@ func TestDungeonFloors_ClimbedFloorMapCarriesItsOwnRegions(t *testing.T) {
 
 // Floor 1's map carries its cell size and regions from the one layout it was
 // built from, and its shell walls, top-left as WallState's, with no house id
-// and nothing else: no room roles. FS-KE075 §F Requirement 31.
+// and nothing else: no room roles. FS-KE075 §F Requirement 31. Seed 3's
+// floor 1 holds no hidden room, secret shortcut or mystery chamber, which the
+// map leaves out while shut.
 func TestDungeonFloor1_FloorMapCarriesCellSizeAndRegions(t *testing.T) {
-	s, _ := dungeonRun(t, 9, 2, 0)
+	s, _ := dungeonRun(t, 3, 2, 0)
+	require.Empty(t, s.dungeon.layout.Hidden)
+	require.Nil(t, s.dungeon.layout.Shortcut)
+	require.Empty(t, s.dungeon.layout.Chambers)
 	message, ok := s.FloorMapMessage()
 	require.True(t, ok)
 
@@ -501,7 +420,7 @@ func TestDungeonFloor1_FloorMapCarriesCellSizeAndRegions(t *testing.T) {
 	for k := range payload {
 		keys = append(keys, k)
 	}
-	assert.ElementsMatch(t, []string{"session_id", "floor", "width", "height", "cell_size", "regions", "walls", "enemy_pool", "quiet_rooms"}, keys,
+	assert.ElementsMatch(t, []string{"session_id", "floor", "floor_change", "width", "height", "cell_size", "regions", "walls", "enemy_pool", "quiet_rooms"}, keys,
 		"no room roles on the wire; the floor's enemy pool (FS-C8VM7 §G R40); its quiet rooms (FS-KE075 §Change: Room variety R84)")
 	assert.Equal(t, 80.0, payload["cell_size"])
 	assert.Equal(t, 4800.0, payload["width"])

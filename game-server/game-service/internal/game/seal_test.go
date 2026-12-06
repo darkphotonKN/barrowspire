@@ -29,7 +29,7 @@ func TestSealedStairs_RefusesStairsSealed(t *testing.T) {
 	reply := c.lastMessage(t, c.delvers[0])
 	assert.Equal(t, false, reply.Payload["success"])
 	assert.Equal(t, RefusalStairsSealed, reply.Payload["reason"])
-	assert.Empty(t, c.s.ascentRequests, "no climb is asked for")
+	assert.Empty(t, c.s.floorChangeRequests, "no climb is asked for")
 }
 
 // sealsOf is every seal of the floor.
@@ -279,7 +279,7 @@ func TestSeal_OnlyOnASealedDungeonFloor(t *testing.T) {
 	assert.Equal(t, "gate", sealed.Barriers[0].Kind)
 
 	failGeneration(s)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.Nil(t, s.dungeon, "floor 2 is a floor of buildings")
 	assert.Empty(t, sealsOf(t, s), "a floor of buildings has no seal")
 	assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeBarrier))
@@ -309,7 +309,7 @@ func TestSeal_DungeonTopFloorHasNone(t *testing.T) {
 		require.NotNil(t, s.dungeon)
 		assert.Len(t, sealsOf(t, s), 1, "floor %d is sealed", depth)
 		assert.Len(t, barriersOfKind(s, components.BarrierGate), 1, "floor %d has its gate", depth)
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 	}
 	require.NotNil(t, s.dungeon, "the top floor is a dungeon")
 	assert.Empty(t, sealsOf(t, s), "the top floor has no seal")

@@ -70,7 +70,7 @@ type Session struct {
 	// the endgame test run's fixed plan; nil in every other world. Set at
 	// build, read-only after (FS-BDRTJ §Change: Endgame test run)
 	endgame *endgamePlan
-	// whether this run is a room trial: one fixed floor that never settles.
+	// whether this run is a room trial: two fixed floors that never settle.
 	// Set at build, read-only after (FS-JKGJF)
 	roomTrial bool
 	// a field channel's chest restock delay, its place's, cached as it is built
@@ -176,12 +176,16 @@ type Session struct {
 	runExperience *RunExperience
 
 	// escape
-	switchEntityIDs  []uuid.UUID
-	exitDoorEntityID uuid.UUID
-	escapeSuccess    bool
+	escapeSuccess bool
 
 	// objects occpied areas, check if placing objects at the same position
 	objectOccupiedPlaceAreas []PlaceArea
+
+	// keptFloors are the floors the party has left this run, frozen until it
+	// returns (FS-2A6D8 §A). The tick's alone: only the floor change, between
+	// ticks under buildMu, writes it; only the tick and the floor change read
+	// it (a purchase's release finds its merchant there, §E R27).
+	keptFloors keptFloors
 
 	// client actions waiting for the tick: the message goroutine queues them and
 	// the tick applies them, in arrival order, at the start of step. Nothing a
@@ -191,7 +195,7 @@ type Session struct {
 
 	// floor changes asked for and not yet applied, by the stairs each was
 	// climbed from; the loop applies them between ticks (FS-F6F88 §Requirements 16)
-	ascentRequests map[uuid.UUID]bool
+	floorChangeRequests map[uuid.UUID]bool
 
 	// what each floor's monsters are rolled from (FS-77AB6 §Requirements 22)
 	spawnRand populationRand
@@ -331,16 +335,16 @@ type WorldBounds struct {
 
 // RunBounds is the map an escape run is built on: its first floor's.
 func RunBounds() WorldBounds {
-	width, height := floorSize(firstFloor)
+	width, height := floorSize()
 	return WorldBounds{Type: types.WorldTypeRun, Width: width, Height: height}
 }
 
-// floorSize is a run floor's map size: a dungeon floor's grid (5 760 x 3 840
-// on floor 1), today's map on a floor of buildings (FS-KE075 §B Requirement
+// floorSize is a run floor's map size, every floor's alike: a dungeon floor's
+// grid (5 760 x 3 840), today's map on a floor of buildings (FS-KE075 §B Requirement
 // 11). A dungeon floor that falls back to buildings is today's size instead
 // (§B R17); the build sets that, not this.
-func floorSize(depth int) (width, height float64) {
-	if params, isDungeon := dungeonParams(depth); isDungeon {
+func floorSize() (width, height float64) {
+	if params, isDungeon := dungeonParams(); isDungeon {
 		return float64(params.Cols) * params.CellSize, float64(params.Rows) * params.CellSize
 	}
 	return constants.MapWidth, constants.MapHeight
@@ -665,7 +669,7 @@ func (s *Session) manageClientMessages() {
 				}
 
 				s.queueIntent(func() {
-					if err := s.interactOrTake(playerID, entityIDUUID, interactPayload.Currency); err != nil {
+					if err := s.interactOrTake(playerID, entityIDUUID, interactPayload.Currency, interactPayload.ItemID); err != nil {
 						if interactRefusedQuietly(err) {
 							slog.Debug("Interact refused.",
 								"player_id", playerID,
@@ -2242,23 +2246,31 @@ func interactRefusedQuietly(err error) bool {
 
 // interactOrTake is an interact on the target: a take of the currency part it
 // names from the container (FS-T60CR §B R8), or, naming none, the interact
-// it always was.
-func (s *Session) interactOrTake(playerID, targetEntityID uuid.UUID, currency types.CurrencyPart) error {
+// it always was, carrying the bag item it names for an offering at the Altar
+// of Transferring Light (FS-544VP §B R10; uuid.Nil names none).
+func (s *Session) interactOrTake(playerID, targetEntityID uuid.UUID, currency types.CurrencyPart, itemID uuid.UUID) error {
 	if currency != "" {
 		return s.takeCurrency(playerID, targetEntityID, currency)
 	}
-	return s.handleInteract(playerID, targetEntityID)
+	return s.handleInteractNaming(playerID, targetEntityID, itemID)
 }
 
 /**
 * handles player interacting with x object with target entity id.
 **/
 func (s *Session) handleInteract(playerID uuid.UUID, targetEntityID uuid.UUID) error {
+	return s.handleInteractNaming(playerID, targetEntityID, uuid.Nil)
+}
+
+// handleInteractNaming is the delver's interact on the target, naming the bag
+// item itemID an offering sends home (FS-544VP §B R10); every other target
+// reads no item.
+func (s *Session) handleInteractNaming(playerID, targetEntityID, itemID uuid.UUID) error {
 	// a rolling delver's interact is dropped, unanswered (FS-7P736 §A R8)
 	if s.rolling(playerID) {
 		return nil
 	}
-	return s.interactFrom(playerID, targetEntityID, nil)
+	return s.interactFrom(playerID, targetEntityID, nil, itemID)
 }
 
 /**
@@ -2267,9 +2279,10 @@ func (s *Session) handleInteract(playerID uuid.UUID, targetEntityID uuid.UUID) e
 * target (FS-X2CMM §J R50, class_book_far_hand.go). With from nil it is the
 * delver's own interact, reached from where they stand. Everything else (the
 * holds, the branch the target takes, a timed open's staying put) is the
-* delver's as ever.
+* delver's as ever. itemID is the bag item an offering at the Altar of
+* Transferring Light names (FS-544VP §B R10), uuid.Nil for none.
 **/
-func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, from *components.TransformComponent) error {
+func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, from *components.TransformComponent, itemID uuid.UUID) error {
 	if err := s.delverInPlay(playerID); err != nil {
 		return fmt.Errorf("interact: %w", err)
 	}
@@ -2286,8 +2299,9 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 	}
 	// what the party has not detected is no target, an E press's or Far
 	// Hand's: the client has no id for it, and one sent anyway is not found
-	// (FS-5FZ4J §F R38, FS-0CQS4 §B R10)
-	if !detected(targetEntity) {
+	// (FS-5FZ4J §F R38, FS-0CQS4 §B R10); nor is what a shut barrier
+	// conceals (FS-36KZS §C R21)
+	if !detected(targetEntity) || targetEntity.HasComponent(ecs.ComponentTypeConcealed) {
 		return ErrUndetected
 	}
 
@@ -2355,6 +2369,8 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 	isAltar := targetEntity.HasComponent(ecs.ComponentTypeAltar)
 	// the hallowed altar, never the Altar of Consecration (FS-5FZ4J §G R43)
 	isHallowedAltar := targetEntity.HasComponent(ecs.ComponentTypeHallowedAltar)
+	// the Altar of Transferring Light, where a find is sent home (FS-544VP §B)
+	isTransferAltar := targetEntity.HasComponent(ecs.ComponentTypeTransferAltar)
 	// a sealed floor's barriers and seal pieces (FS-5FZ4J §B, §C); a barrier
 	// is a door to the walk, never one a delver toggles
 	isBarrier := targetEntity.HasComponent(ecs.ComponentTypeBarrier)
@@ -2370,7 +2386,7 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 	// (FS-9TR4A §B R14, §C R22)
 	isChallengePiece := targetEntity.HasComponent(ecs.ComponentTypeChallengePiece)
 
-	if !isDoorEntity && !isContainerEntity && !isSwitch && !isEscapeDoor && !isItemEntity && !isStairs && !isTome && !isAltar && !isHallowedAltar && !isBarrier && !isSealPiece && !isLorePiece && !isEncounterNPC && !isCage && !isCageKey && !isChallengePiece {
+	if !isDoorEntity && !isContainerEntity && !isSwitch && !isEscapeDoor && !isItemEntity && !isStairs && !isTome && !isAltar && !isHallowedAltar && !isTransferAltar && !isBarrier && !isSealPiece && !isLorePiece && !isEncounterNPC && !isCage && !isCageKey && !isChallengePiece {
 		slog.Debug("Entity type did not match any interactable entity", "targetEntityID", targetEntityID)
 		return fmt.Errorf("entity type did not match any interactable entity")
 	}
@@ -2414,7 +2430,7 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 	// --- stairs entity ---
 
 	if isStairs {
-		return s.climbStairs(playerID, reach, targetEntity)
+		return s.takeStairs(playerID, reach, targetEntity)
 	}
 
 	// --- the tome and the altar (FS-3103M §D, §F) ---
@@ -2427,6 +2443,9 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 	}
 	if isHallowedAltar {
 		return s.reachHallowedAltar(playerID, playerEntity, reach, targetEntity)
+	}
+	if isTransferAltar {
+		return s.reachTransferAltar(playerID, playerEntity, reach, targetEntity, itemID)
 	}
 
 	// --- a sealed floor's barriers and seal pieces (FS-5FZ4J §B-C) ---
@@ -2667,27 +2686,14 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 			return ErrOutOfRange
 		}
 
+		// the pull marks the run's escape plan and unlocks the escape door
+		// in play, if one stands here (FS-36KZS §A R5)
 		switchComponent := switchComp.(*components.SwitchComponent)
-		if switchComponent.IsActivated {
+		if switchComponent.IsActivated || !s.pullEscapeSwitch() {
 			return fmt.Errorf("switch already activated")
 		}
 		switchComponent.IsActivated = true
 		slog.Info("Switch activated!", "playerID", playerID)
-
-		s.mu.RLock()
-		exitDoorEntityID := s.exitDoorEntityID
-		s.mu.RUnlock()
-
-		exitDoor, exists := s.EntityManager.GetEntity(exitDoorEntityID)
-		if exists {
-			lockableComp, hasLockable := exitDoor.GetComponent(ecs.ComponentTypeLockable)
-			if hasLockable {
-				lockable := lockableComp.(*components.LockableComponents)
-				lockable.IsLocked = false
-
-				slog.Info("Exit door unlocked!")
-			}
-		}
 		// release container cache so other players can use this escape door
 		releaseHandedOff = true
 		go func() {
@@ -2785,20 +2791,23 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 }
 
 /**
-* climbStairs takes the party up a floor when every living, non-escaped delver
-* stands within the stairs' interact range (FS-F6F88 §Requirements 17–22).
+* takeStairs takes the party a floor up or down, the way the stairs lead, when
+* every living, non-escaped delver stands within the stairs' interact range
+* (FS-F6F88 §Requirements 17–22, FS-2A6D8 §D R23): one rule both ways.
 *
 * The gather check is made at the moment of interaction: the dead and the
 * escaped never count, and a delver mid-reconnect still has an entity, so still
 * counts until the reconnection timeout removes it. A gathered party asks for
-* the climb; the loop applies it between ticks.
+* the floor change; the loop applies it between ticks.
 **/
-func (s *Session) climbStairs(playerID uuid.UUID, playerTransform *components.TransformComponent, stairs *ecs.Entity) error {
+func (s *Session) takeStairs(playerID uuid.UUID, playerTransform *components.TransformComponent, stairs *ecs.Entity) error {
 	tc, hasTransform := stairs.GetComponent(ecs.ComponentTypeTransform)
 	if !hasTransform {
 		return fmt.Errorf("stairs %s have no transform: %w", stairs.ID, ErrComponentNotFound)
 	}
 	at := tc.(*components.TransformComponent)
+	sc, _ := stairs.GetComponent(ecs.ComponentTypeStairs)
+	down := sc.(*components.StairsComponent).Direction == components.StairsDown
 
 	if !s.calcWithinDistance(playerTransform.X, playerTransform.Y, at.X, at.Y) {
 		slog.Debug("Stairs out of range for interaction", "targetID", stairs.ID, "playerID", playerID)
@@ -2806,8 +2815,9 @@ func (s *Session) climbStairs(playerID uuid.UUID, playerTransform *components.Tr
 		return ErrOutOfRange
 	}
 
-	// a sealed floor's stairs refuse, and nothing else happens (FS-5FZ4J §B R12)
-	if s.sealHolds() {
+	// a sealed floor's stairs up refuse, and nothing else happens (FS-5FZ4J
+	// §B R12); a seal never holds the stairs down (FS-2A6D8 §D R24)
+	if !down && s.sealHolds() {
 		s.sendRefusalToPlayer(playerID, string(constants.ActionInteract), "the stairs are sealed",
 			RefusalStairsSealed, nil)
 		return nil
@@ -2815,13 +2825,13 @@ func (s *Session) climbStairs(playerID uuid.UUID, playerTransform *components.Tr
 
 	missing := s.delversAwayFrom(at.X, at.Y)
 	if missing > 0 {
-		slog.Debug("Climb refused: party not gathered", "playerID", playerID, "missing", missing)
+		slog.Debug("Stairs refused: party not gathered", "playerID", playerID, "missing", missing, "down", down)
 		s.sendRefusalToPlayer(playerID, string(constants.ActionInteract), "the party has not gathered at the stairs",
 			"party_not_gathered", map[string]interface{}{"missing": missing})
-		return fmt.Errorf("climb stairs %s, %d delvers missing: %w", stairs.ID, missing, ErrPartyNotGathered)
+		return fmt.Errorf("take stairs %s, %d delvers missing: %w", stairs.ID, missing, ErrPartyNotGathered)
 	}
 
-	slog.Info("Party gathered at the stairs, climbing", "sessionID", s.ID, "playerID", playerID)
+	slog.Info("Party gathered at the stairs, taking them", "sessionID", s.ID, "playerID", playerID, "down", down)
 	s.requestFloorChange(stairs.ID)
 
 	return nil
@@ -3670,6 +3680,9 @@ func (s *Session) rawPlayerStateOf(entity *ecs.Entity, held map[uuid.UUID]*compo
 		Inventory:       inventory,
 		LoadoutUnknown:  playerState.LoadoutUnknown,
 		ConsumedItemIDs: consumedItemIDsOf(entity),
+		// off the body, not out of held: what was sent is no longer carried
+		// (FS-544VP §C R16)
+		SentHome: sentHomeItemsOf(entity),
 	}, true
 }
 
@@ -3704,12 +3717,18 @@ func (s *Session) InitialSystems() {
 	if s.endgame != nil {
 		CreateMatchProgressEntity(s.EntityManager, s.endgame.FirstFloor, s.endgame.Height)
 		s.setTomePlan(s.endgame.TomeFloor, s.endgame.AltarFloor)
+		// its escape plan drawn from its first floor up (FS-36KZS §A R4)
+		if door, sw, ok := rollEscapePlan(s.spawnRand, s.endgame.FirstFloor, s.endgame.Height); ok {
+			s.setEscapePlan(door, sw)
+		}
 		return
 	}
-	// a room trial is one floor, floor 1, with no tome or hallowed-altar plan
-	// (FS-JKGJF §B R9)
+	// a room trial is two floors, with no tome or hallowed-altar plan, and its
+	// escape plan fixed, with no draw (FS-JKGJF §B R9, §Change: Every variant
+	// in the trial, R27, R40)
 	if s.roomTrial {
 		CreateMatchProgressEntity(s.EntityManager, firstFloor, roomTrialHeight)
+		s.setEscapePlan(roomTrialDoorFloor, roomTrialSwitchFloor)
 		return
 	}
 
@@ -3725,6 +3744,11 @@ func (s *Session) InitialSystems() {
 	// and the hallowed altar's beside it (FS-5FZ4J §G R42)
 	if floor, hidden, ok := rollHallowedAltarPlan(s.spawnRand, height, s.tuning.hallowedAltarRunChance, s.tuning.hallowedAltarHiddenShare); ok {
 		s.setHallowedAltarPlan(floor, hidden)
+	}
+	// and the escape plan: one escape door and one switch for the run, on two
+	// floors (FS-36KZS §A R1-R3)
+	if door, sw, ok := rollEscapePlan(s.spawnRand, firstFloor, height); ok {
+		s.setEscapePlan(door, sw)
 	}
 }
 
@@ -3791,7 +3815,7 @@ func (s *Session) buildFloor(depth int, expected []types.CharacterInPlay) {
 	// a floor is placed on empty ground: nothing from an earlier floor occupies it
 	s.objectOccupiedPlaceAreas = nil
 
-	// a room trial builds its own fixed floor (FS-JKGJF §B R11)
+	// a room trial builds each of its two fixed floors itself (FS-JKGJF §B R11)
 	if s.roomTrial {
 		s.buildRoomTrialFloor(depth, expected)
 		return
@@ -3815,7 +3839,12 @@ func (s *Session) buildFloor(depth int, expected []types.CharacterInPlay) {
 	// the party stands somewhere open before the monsters come, so they keep
 	// clear of it. FS-K2HKP R18: the formation also keeps a spot for each
 	// expected player still connecting
-	s.gatherParty(len(expected))
+	formation, gathered := s.gatherParty(len(expected))
+	// a floor of buildings stands its stairs down beside the formation
+	// (FS-2A6D8 §D R20); a dungeon floor's stand with its fixtures
+	if dungeon == nil && s.hasStairsDown(depth) {
+		s.placeStairsDownBeside(formation, gathered)
+	}
 
 	// FS-K2HKP R18: monsters are levelled to the whole matched party, the
 	// expected included, not only who is seated now
@@ -3837,26 +3866,30 @@ func (s *Session) buildFloor(depth int, expected []types.CharacterInPlay) {
 * 2 would be cut by distance (FS-KE075 §G R39).
 **/
 func (s *Session) setFloorLayout(depth int, dungeon *dungeonFloor) {
-	width, height := constants.MapWidth, constants.MapHeight
-	cellSize := 0.0
+	layout := floorLayout{dungeon: dungeon, width: constants.MapWidth, height: constants.MapHeight}
 	if dungeon != nil {
-		width, height = dungeon.layout.Bounds.W, dungeon.layout.Bounds.H
-		cellSize = dungeon.layout.CellSize
+		layout.width, layout.height = dungeon.layout.Bounds.W, dungeon.layout.Bounds.H
+		layout.cellSize = dungeon.layout.CellSize
+		layout.navGrid = dungeon.navGrid()
 	}
-	s.setFloorSize(width, height)
+	s.standFloorLayout(layout)
+}
+
+// standFloorLayout makes layout the session's floor: a fresh build's, or a kept
+// floor's as it was left, its grid with every barrier as it stood (FS-2A6D8 §C
+// R13).
+func (s *Session) standFloorLayout(layout floorLayout) {
+	s.setFloorSize(layout.width, layout.height)
 
 	s.mu.Lock()
-	s.dungeon = dungeon
+	s.dungeon = layout.dungeon
 	s.mu.Unlock()
 
 	// only the tick reads the AI, and a floor build holds buildMu as a tick
 	// does. The AI and a straight move read one grid, so a barrier opening
 	// opens it to both on the same tick (FS-5FZ4J §D R22); a floor of
 	// buildings has none
-	s.navGrid = nil
-	if dungeon != nil {
-		s.navGrid = dungeon.navGrid()
-	}
+	s.navGrid = layout.navGrid
 	s.monsterAISystem = newMonsterAI(s.monsterRoll, s.navGrid)
 	s.movementSystem.Grid = nil
 	if s.navGrid != nil {
@@ -3864,7 +3897,7 @@ func (s *Session) setFloorLayout(depth int, dungeon *dungeonFloor) {
 	}
 
 	if floor, ok := systems.CurrentFloor(s.EntityManager.GetAllEntities()); ok {
-		floor.CellSize = cellSize
+		floor.CellSize = layout.cellSize
 	}
 }
 
@@ -3881,8 +3914,8 @@ func newMonsterAI(roll func() float64, grid *navigation.Grid) *systems.MonsterAI
 
 /**
 * layBuildings lays out today's run floor (FS-F6F88 §5): a chest, three
-* buildings, a locked escape door and the switch that unlocks it on empty
-* ground, then stairs below the top floor. A floor is built by it only when
+* buildings, the escape door or the switch the floor owes on empty ground,
+* then stairs below the top floor. A floor is built by it only when
 * its dungeon cannot be generated (FS-KE075 §B R17, FS-M8CSE §C R15).
 **/
 func (s *Session) layBuildings(depth int) {
@@ -3897,35 +3930,16 @@ func (s *Session) layBuildings(depth int) {
 	for _, buildConfig := range buildingConfigs {
 		s.CreateBuilding(buildConfig)
 	}
-	// add EscapeDoor
-	exitDoorX := constants.ContainerWidthRadius + rand.Float64()*(s.mapWidth-2*constants.ContainerWidthRadius)
-	exitDoorY := constants.ContainerHeightRadius + rand.Float64()*(s.mapHeight-2*constants.ContainerHeightRadius)
-	exitDoor := CreateEscapeDoorEntity(s.EntityManager, EscapeConfig{
-		X: exitDoorX,
-		Y: exitDoorY,
-	})
-
-	// add Switch
-	switchX := constants.ContainerWidthRadius + rand.Float64()*(s.mapWidth-2*constants.ContainerWidthRadius)
-	switchY := constants.ContainerHeightRadius + rand.Float64()*(s.mapHeight-2*constants.ContainerHeightRadius)
-	switchEntity := CreateSwitchEntity(s.EntityManager, SwitchConfig{
-		X:        switchX,
-		Y:        switchY,
-		SwitchID: 1,
-	})
-
-	// the switch handler reads these from the message goroutine
-	s.mu.Lock()
-	s.exitDoorEntityID = exitDoor.ID
-	s.switchEntityIDs = []uuid.UUID{switchEntity.ID}
-	s.mu.Unlock()
-
-	// the escape door and switch are not placed through the occupied-area
-	// check, but what comes after them must keep clear of them
-	s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas,
-		centredArea(exitDoorX, exitDoorY, constants.ContainerWidthRadius, constants.ContainerHeightRadius),
-		centredArea(switchX, switchY, constants.ContainerWidthRadius, constants.ContainerHeightRadius),
-	)
+	// the escape door on the plan's door floor, locked by the plan, or the
+	// switch on its switch floor, in the open; neither elsewhere (FS-36KZS §A
+	// R8). Not placed through the occupied-area check, but what comes after
+	// keeps clear of it
+	if owed := s.owedAt(depth); owed != owedNone {
+		at := s.openGroundSpot()
+		s.layOwed(owed, at)
+		s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas,
+			centredArea(at.x, at.y, constants.ContainerWidthRadius, constants.ContainerHeightRadius))
+	}
 
 	// every floor but the top has a way up; placed before the monsters, so they
 	// keep clear of it
@@ -3939,40 +3953,49 @@ func centredArea(x, y, rw, rh float64) PlaceArea {
 	return PlaceArea{X: x - rw, Y: y - rh, W: 2 * rw, H: 2 * rh}
 }
 
-// requestFloorChange asks for the run to move up a floor by the stairs given. It
-// is safe from any goroutine; the change itself waits for the loop, between
-// ticks. Asking again before the loop applies it is still one floor change.
+// requestFloorChange asks for the run to move a floor by the stairs given, the
+// way they lead. It is safe from any goroutine; the change itself waits for the
+// loop, between ticks. Asking again before the loop applies it is still one
+// floor change.
 func (s *Session) requestFloorChange(viaStairs uuid.UUID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.ascentRequests == nil {
-		s.ascentRequests = make(map[uuid.UUID]bool)
+	if s.floorChangeRequests == nil {
+		s.floorChangeRequests = make(map[uuid.UUID]bool)
 	}
-	s.ascentRequests[viaStairs] = true
+	s.floorChangeRequests[viaStairs] = true
 }
 
-// applyRequestedFloorChange regenerates the floor if a change was asked for by
-// stairs that still stand. Called by the loop between ticks, never during one.
+// applyRequestedFloorChange moves the run a floor the way the stairs lead if a
+// change was asked for by stairs that still stand. Called by the loop between
+// ticks, never during one.
 //
 // A request names its stairs so that one made against a floor the party has
-// already left (a delver who passed the gather check just before a climb and
-// asked just after it) finds its stairs cleared, and is dropped rather than
-// becoming a second climb (FS-F6F88 §Requirements 21).
+// already left (a delver who passed the gather check just before a change and
+// asked just after it, or took the other stairs on the same tick) finds its
+// stairs gone from the live world, kept with their floor, and is dropped
+// rather than becoming a second change (FS-F6F88 §Requirements 21, FS-2A6D8
+// §B R9).
 func (s *Session) applyRequestedFloorChange() {
 	s.mu.Lock()
-	requests := s.ascentRequests
-	s.ascentRequests = nil
+	requests := s.floorChangeRequests
+	s.floorChangeRequests = nil
 	s.mu.Unlock()
 
 	for stairsID := range requests {
 		stairs, stands := s.EntityManager.GetEntity(stairsID)
-		if !stands || !stairs.HasComponent(ecs.ComponentTypeStairs) {
+		if !stands {
+			slog.Debug("Floor change dropped: its stairs are gone", "sessionID", s.ID, "stairsID", stairsID)
+			continue
+		}
+		sc, isStairs := stairs.GetComponent(ecs.ComponentTypeStairs)
+		if !isStairs {
 			slog.Debug("Floor change dropped: its stairs are gone", "sessionID", s.ID, "stairsID", stairsID)
 			continue
 		}
 
-		if err := s.regenerateFloor(); err != nil {
+		if err := s.stepFloor(sc.(*components.StairsComponent).Direction); err != nil {
 			slog.Error("Floor change refused", "sessionID", s.ID, "error", err)
 			return
 		}
@@ -3983,34 +4006,51 @@ func (s *Session) applyRequestedFloorChange() {
 }
 
 /**
-* regenerateFloor moves the run up one floor, in place: same session, same ECS
-* world (FS-F6F88 §Requirements 9–16).
+* stepFloor moves the run one floor up or down from the floor it stands on, in
+* place: same session, same ECS world (FS-F6F88 §Requirements 9–16), by
+* changeFloor. The floor arrived on is restored if the party has stood on it
+* before, as every floor below has, and built otherwise (FS-2A6D8 §C R13).
+**/
+func (s *Session) stepFloor(direction components.StairsDirection) error {
+	floor, ok := systems.CurrentFloor(s.EntityManager.GetAllEntities())
+	if !ok {
+		return fmt.Errorf("step floor in session %s: %w", s.ID, ErrNoFloors)
+	}
+	if direction == components.StairsDown {
+		return s.changeFloor(floor.Depth - 1)
+	}
+	if floor.Depth >= floor.Count {
+		return fmt.Errorf("step up from floor %d of %d in session %s: %w", floor.Depth, floor.Count, s.ID, ErrTopFloor)
+	}
+	return s.changeFloor(floor.Depth + 1)
+}
+
+/**
+* changeFloor moves the run to the floor at target, up or down, in place
+* (FS-2A6D8 §B R10). In this order: the floor left goes into the kept-floor
+* store with its delver-set effects removed (keepFloor); the interaction rate
+* caches reset; the party is readied; then the floor at target is restored
+* from the store, or built if the party has never stood on it (§C R13).
 *
-* It clears every floor entity, raises the floor depth and runs the floor build
-* step again for the new depth. A floor entity is defined by exclusion: anything
-* that is not a delver, not an item a delver wears or carries, and not the
-* run-level entity.
+* A floor entity is defined by exclusion (persistentEntityIDs): anything that
+* is not a delver, not an item a delver wears or carries, and not the run-level
+* entity.
 *
 * It must run between ticks, on the goroutine that ticks the world, so that no
-* broadcast ever holds entities from two floors (§16).
+* broadcast ever holds entities from two floors (FS-F6F88 §16).
 **/
-func (s *Session) regenerateFloor() error {
+func (s *Session) changeFloor(target int) error {
 	entities := s.EntityManager.GetAllEntities()
 
 	floor, ok := systems.CurrentFloor(entities)
 	if !ok {
-		return fmt.Errorf("regenerate floor in session %s: %w", s.ID, ErrNoFloors)
+		return fmt.Errorf("change floor in session %s: %w", s.ID, ErrNoFloors)
 	}
-	if floor.Depth >= floor.Count {
-		return fmt.Errorf("regenerate floor %d of %d in session %s: %w", floor.Depth, floor.Count, s.ID, ErrTopFloor)
+	if target < 1 || target > floor.Count || target == floor.Depth {
+		return fmt.Errorf("change floor %d to %d of %d in session %s: %w", floor.Depth, target, floor.Count, s.ID, ErrNoSuchFloor)
 	}
 
-	keep := persistentEntityIDs(entities)
-	for _, entity := range entities {
-		if !keep[entity.ID] {
-			s.EntityManager.RemoveEntity(entity.ID)
-		}
-	}
+	s.keepFloor(floor, entities)
 
 	// the interaction rate limits were about the old floor's objects. A pending
 	// release goroutine deleting from the fresh map is harmless.
@@ -4019,26 +4059,44 @@ func (s *Session) regenerateFloor() error {
 	s.containerInteractedCache = make(map[uuid.UUID]bool)
 	s.mu.Unlock()
 
-	floor.Depth++
+	// back on a kept floor the party stands beside the stairs that lead the
+	// way it came: its stairs up coming down, its stairs down coming up
+	// (FS-2A6D8 §C R16)
+	beside := components.StairsUp
+	if target > floor.Depth {
+		beside = components.StairsDown
+	}
 
-	// the party is readied before the floor is built, which sets the living
-	// down together and then spawns its monsters clear of them
-	s.settlePartyOnNewFloor(entities)
+	floor.Depth = target
+	floor.FloorChange++
 
+	// the party is readied before the floor stands, which sets the living
+	// down together; a new floor then spawns its monsters clear of them
+	kept, visited := s.keptFloors[target]
+	s.settlePartyOnNewFloor(entities, target, !visited)
+
+	if visited {
+		s.restoreFloor(target, kept, beside)
+		return nil
+	}
 	// FS-K2HKP R18: arrivals only ever wait on the first floor
-	s.buildFloor(floor.Depth, nil)
+	s.buildFloor(target, nil)
 
 	return nil
 }
 
 /**
-* settlePartyOnNewFloor readies delvers for the new floor: the living stand
-* still, and the floor build sets them down together (gatherParty). The dead
-* stay on the floor they fell on: their record persists, their body is no longer
-* present. The escaped are already gone. No delver keeps an attack aimed at the
-* old floor (FS-F6F88 §13, §15).
+* settlePartyOnNewFloor readies delvers for the floor at depth: the living
+* stand still, and the floor build sets them down together (gatherParty), or a
+* restore beside the stairs they came by (standPartyBeside). The
+* dead stay on the floor they fell on: their record persists, and their body is
+* present only on that floor (FS-2A6D8 §E R29). The escaped are already gone.
+* On every arrival no delver keeps an attack, a charge, a roll, a timed
+* interact or a cast from the old floor (FS-F6F88 §13, §15). Once-per-floor
+* readiness comes back only on a firstArrival, a floor never visited this run
+* (FS-2A6D8 §E R26).
 **/
-func (s *Session) settlePartyOnNewFloor(entities []*ecs.Entity) {
+func (s *Session) settlePartyOnNewFloor(entities []*ecs.Entity, depth int, firstArrival bool) {
 	for _, entity := range entities {
 		pc, isPlayer := entity.GetComponent(ecs.ComponentTypePlayer)
 		if !isPlayer {
@@ -4053,23 +4111,34 @@ func (s *Session) settlePartyOnNewFloor(entities []*ecs.Entity) {
 		// cooldown runs on (FS-7P736 §A R11)
 		entity.RemoveComponent(ecs.ComponentTypeDash)
 		entity.RemoveComponent(ecs.ComponentTypeRoll)
+		// nor a timed interact: it ends with nothing, its target left with
+		// the floor, and back on that floor a new reach starts from zero
+		// (FS-2A6D8 §B R11, FS-MQYEX)
+		entity.RemoveComponent(ecs.ComponentTypeTimedOpen)
+		// nor a cast: every floor change ends it, a return too (FS-X2CMM §D R18)
+		systems.EndCastOnFloorChange(entity)
 
 		if player.Escape {
 			continue
 		}
 
-		// a Guardian's Last Stand is ready again on every new floor (FS-E1ZDG R12)
-		entity.RemoveComponent(ecs.ComponentTypeLastStandSpent)
-		// and a once-per-floor page (FS-X2CMM §A R8)
-		systems.ReadyBookForNewFloor(entity)
+		// a Guardian's Last Stand is ready again on every new floor (FS-E1ZDG
+		// R12), and a once-per-floor page (FS-X2CMM §A R8); never on a return,
+		// so backtracking farms nothing (FS-2A6D8 §E R26)
+		if firstArrival {
+			entity.RemoveComponent(ecs.ComponentTypeLastStandSpent)
+			systems.ReadyBookForNewFloor(entity)
+		}
 
 		if vc, ok := entity.GetComponent(ecs.ComponentTypeVelocity); ok {
 			velocity := vc.(*components.VelocityComponent)
 			velocity.VX, velocity.VY = 0, 0
 		}
 
+		// the formation reads only the living, so a body back on its floor
+		// lies where it fell
 		if hc, ok := entity.GetComponent(ecs.ComponentTypeHealth); ok && hc.(*components.HealthComponent).IsEliminated {
-			player.LeftBehind = true
+			player.LeftBehind = player.FellOnFloor != depth
 		}
 	}
 }

@@ -63,6 +63,11 @@ message PlayerItems {
   // Whose finds: the character in play (FS-50MTX R30). Empty on an event
   // written before FS-50MTX shipped (R32).
   string character_id = 6;
+  // Items this member sent home from inside the run at an Altar of
+  // Transferring Light, each a find (no instance_id). The consumer stores each
+  // as a new instance in the member's stash, whatever else the event says
+  // (FS-544VP R17, R18). Empty means nothing sent.
+  repeated Item sent_home = 7;
 }
 
 // FS-T60CR §C R13-R15, ADR-0106: one escaped delver's run currency, banked to

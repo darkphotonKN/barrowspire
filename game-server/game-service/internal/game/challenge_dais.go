@@ -84,12 +84,13 @@ func farHandReachCells() float64 {
 }
 
 // daisFits picks the dais's room (R4): the first spare dead end, in room
-// order, that is an ordinary room the dais's shape fits. It draws nothing.
-// False when none does.
+// order, that is an ordinary room the dais's shape fits and that hosts no
+// mystery chamber, whose wall the pits would cut off (FS-36KZS §C R24). It
+// draws nothing. False when none does.
 func (d *dungeonFloor) daisFits() (levelgen.BarredRoom, bool) {
 	ordinary := d.ordinaryRooms()
 	for _, spare := range d.layout.Spare {
-		if !slices.Contains(ordinary, spare.Room) {
+		if !slices.Contains(ordinary, spare.Room) || d.hostsChamber(spare.Room) {
 			continue
 		}
 		if _, err := d.daisShape(spare); err == nil {

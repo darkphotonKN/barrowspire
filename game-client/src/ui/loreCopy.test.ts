@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { lootRefusalCopy } from "@/scenes/fieldRefusals";
 import { CONTAINER_GUARDED } from "./floor";
 import { ENCOUNTER_REPLY_REASONS, encounterReplyNotice } from "./encounterLines";
-import { burnHeard, loreForEvent, loreForFall, loreForReply, newlyEscaped, turnedOn } from "./loreCopy";
+import { burnHeard, loreForEvent, loreForFall, loreForPick, loreForReply, newlyEscaped, shutWalls, turnedOn, wallShifted } from "./loreCopy";
 import { SHRINE_LINES, SealReplies } from "./sealLines";
 import { fieldLoreOf } from "./fieldLore";
 
@@ -152,6 +152,24 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
     expect(read("some_new_key")).toEqual({ text: "Weathered past reading.", tone: "lore" });
     expect(read()).toEqual({ text: "Weathered past reading.", tone: "lore" });
   });
+
+  // FS-544VP §E R31 (I-544VP-7): the Altar of Transferring Light's refusals, in the client's words
+  describe("the Altar of Transferring Light (FS-544VP §E R31)", () => {
+    it.each([
+      ["already_sent", "the light has carried something of yours already", "The light has carried something of yours already."],
+      ["not_sendable", "the light will not carry that", "The light will not carry that."],
+    ])("should say %s as a lore line in the client's words", (reason, message, text) => {
+      expect(loreForReply({ success: false, message, reason })).toEqual({ text, tone: "lore" });
+    });
+  });
+});
+
+// FS-544VP §E R28, R31 (I-544VP-7): E on the altar that opens no pick says why
+describe("loreForPick (FS-544VP §E R28, R31)", () => {
+  it("should say a spent sending in the already_sent reply's words, and the client's own nothing_to_send", () => {
+    expect(loreForPick("already_sent")).toEqual(loreForReply({ success: false, message: "", reason: "already_sent" }));
+    expect(loreForPick("nothing_to_send")).toEqual({ text: "The light carries only what this barrow gave you.", tone: "lore" });
+  });
 });
 
 describe("loreForFall (FS-XWHZP R16; FS-9K8EZ req 4)", () => {
@@ -169,8 +187,9 @@ describe("loreForFall (FS-XWHZP R16; FS-9K8EZ req 4)", () => {
 });
 
 describe("loreForEvent (FS-XWHZP R16)", () => {
-  it("should break the seal in hope, the same line for the switch and the server's one-shot (R14)", () => {
-    const line = { text: "The seal breaks. Somewhere, a door gives.", tone: "hope" };
+  // FS-36KZS §A R7, §F R36 (I-36KZS-5): the pull wakes the run's one hidden door, wherever it stands
+  it("should wake a way out far off in hope, the same line for the switch and the server's one-shot (R14)", () => {
+    const line = { text: "Far off, stone grinds on stone. A way out has woken.", tone: "hope" };
     expect(loreForEvent({ kind: "switch_thrown" })).toEqual(line);
     expect(loreForEvent({ kind: "exit_door_unlocked" })).toEqual(line);
   });
@@ -192,6 +211,14 @@ describe("loreForEvent (FS-XWHZP R16)", () => {
       text: "You walk out of the dark.",
       tone: "hope",
     });
+  });
+
+  it("should shift the balance of magick as a lore line when a mystery wall opens (FS-36KZS §F R35)", () => {
+    expect(loreForEvent({ kind: "wall_shifted" })).toEqual({ text: "You have shifted the balance of magick in the air.", tone: "lore" });
+  });
+
+  it("should take a sent find home in hope (FS-544VP §E R31)", () => {
+    expect(loreForEvent({ kind: "sent_home" })).toEqual({ text: "The light takes it home. It waits in your stash.", tone: "hope" });
   });
 
   it("should hear the burn from hell in dread (FS-3103M R26, as amended)", () => {
@@ -238,6 +265,33 @@ describe("burnHeard (FS-3103M R26 as amended by A1)", () => {
     expect(burnHeard({ burned: false }, { burned: false })).toBe(false);
     expect(burnHeard({ burned: false }, undefined)).toBe(false);
     expect(burnHeard(undefined, undefined)).toBe(false);
+  });
+});
+
+// FS-36KZS §F R35 (I-36KZS-5): one line when a mystery wall the last broadcast listed shut is listed open
+describe("wallShifted (FS-36KZS §F R35)", () => {
+  const wall = (entity_id: string, open: boolean, kind = "mystery_wall") => ({ entity_id, kind, cells: [{ x: 1, y: 2 }], open });
+
+  it("should see a mystery wall listed shut turn open, once", () => {
+    const before = shutWalls([wall("w1", false)]);
+    expect(wallShifted(before, [wall("w1", true)])).toBe(true);
+    expect(wallShifted(shutWalls([wall("w1", true)]), [wall("w1", true)])).toBe(false);
+  });
+
+  it("should give one answer however many walls open together, and none while every wall stays shut", () => {
+    const before = shutWalls([wall("w1", false), wall("w2", false)]);
+    expect(wallShifted(before, [wall("w1", true), wall("w2", true)])).toBe(true);
+    expect(wallShifted(before, [wall("w1", false), wall("w2", false)])).toBe(false);
+  });
+
+  it("should take a first state as the baseline, and a wall first sent open as no shift: a reconnect, a new floor", () => {
+    expect(wallShifted(undefined, [wall("w1", true)])).toBe(false);
+    expect(wallShifted(shutWalls([]), [wall("w1", true)])).toBe(false);
+    expect(wallShifted(shutWalls(undefined), undefined)).toBe(false);
+  });
+
+  it("should count only a mystery wall: a secret door found open is the floor map's doorway", () => {
+    expect(wallShifted(shutWalls([wall("d1", false, "secret_door")]), [wall("d1", true, "secret_door")])).toBe(false);
   });
 });
 

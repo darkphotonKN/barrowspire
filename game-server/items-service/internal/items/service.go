@@ -487,6 +487,7 @@ func (s *service) lockAccounts(ctx context.Context, tx *sqlx.Tx, accounts []uuid
 // brought-in item: a later checkout owns the member's gear, so this loadout is
 // stale. An event with no character (uuid.Nil) has nowhere to hold anything: its
 // finds and applied items go to the stash and no loadout is written (R32).
+// Items sent home from inside the run always go to the stash (FS-544VP R18).
 func (s *service) storeExtractedPlayerItems(ctx context.Context, tx *sqlx.Tx, runID, memberID, character uuid.UUID, playerItems *pb.PlayerItems) error {
 	slog.Debug("single player iterated from req.PlayerItems",
 		"member_id", memberID,
@@ -514,6 +515,9 @@ func (s *service) storeExtractedPlayerItems(ctx context.Context, tx *sqlx.Tx, ru
 
 	if err := s.repo.InsertItemInstancesAtTx(ctx, tx, finds, location); err != nil {
 		return fmt.Errorf("insert finds of member %s: %w", memberID, err)
+	}
+	if err := s.storeSentHome(ctx, tx, memberID, playerItems.GetSentHome()); err != nil {
+		return err
 	}
 
 	applied, err := s.repo.ApplyRunItemsTx(ctx, tx, memberID, runID, carried)
@@ -557,6 +561,43 @@ func (s *service) storeExtractedPlayerItems(ctx context.Context, tx *sqlx.Tx, ru
 	if err := s.repo.UpsertPlayerLoadoutTx(ctx, tx, upsertParams); err != nil {
 		return fmt.Errorf("upsert loadout of member %s: %w", memberID, err)
 	}
+	return nil
+}
+
+// storeSentHome inserts each item the member sent home from inside the run as
+// a new instance in their stash, with no holder (FS-544VP R18). It runs before
+// any of the settlement's early returns, so the item lands whatever else the
+// event says, and is never refused for a full stash: a settlement grows a
+// stash past its cap (R19, FS-VPD8Y R5). An entry carrying an instance id names
+// an owned item and is skipped, so no second copy of it is inserted (R20).
+// Nothing sent makes no call.
+func (s *service) storeSentHome(ctx context.Context, tx *sqlx.Tx, memberID uuid.UUID, sentHome []*pb.Item) error {
+	protos := make([]*pb.Item, 0, len(sentHome))
+	for _, protoItem := range sentHome {
+		if protoItem.GetInstanceId() != "" {
+			slog.Warn("sent-home item carries an instance id, skipped",
+				"member_id", memberID,
+				"instance_id", protoItem.GetInstanceId(),
+			)
+			continue
+		}
+		protos = append(protos, protoItem)
+	}
+	if len(protos) == 0 {
+		return nil
+	}
+
+	sent, err := s.MapProtoItemToItemInstances(memberID, protos)
+	if err != nil {
+		return fmt.Errorf("map sent-home items of member %s: %w", memberID, err)
+	}
+	for _, item := range sent {
+		item.Location, item.CharacterID = LocationStash, nil
+	}
+	if err := s.repo.InsertItemInstancesAtTx(ctx, tx, sent, LocationStash); err != nil {
+		return fmt.Errorf("insert sent-home items of member %s: %w", memberID, err)
+	}
+	slog.Debug("stored sent-home items in the stash", "member_id", memberID, "sent_home", len(sent))
 	return nil
 }
 

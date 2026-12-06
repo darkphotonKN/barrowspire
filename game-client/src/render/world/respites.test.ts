@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FountainState, HallowedAltarState } from "@/types/gameState";
+import type { FountainState, HallowedAltarState, TransferAltarState } from "@/types/gameState";
+import { palette } from "@/utils/canvasPalette";
 import { RespiteSet } from "./respites";
 import type { SealBand } from "./seal";
 import type { SealLook } from "./sealLooks";
@@ -8,7 +9,7 @@ import { INTERACT_RANGE } from "./stairs";
 type Point = { x: number; y: number };
 
 /** A stand-in for the scene: each sprite drawn and every call made on it. */
-function recording() {
+function recording(baked?: (sheet: string) => boolean) {
   type Piece = { look: SealLook; at: Point; band: SealBand; calls: string[]; lit: boolean; lightKind?: string; destroyed: boolean; destroy(): void };
   const made: Piece[] = [];
   const set = new RespiteSet<Piece>({
@@ -30,7 +31,7 @@ function recording() {
       piece.lightKind = kind;
       piece.calls.push(on ? "light" : "dark");
     },
-  });
+  }, baked);
   const live = () => made.filter((p) => !p.destroyed);
   return { set, made, live };
 }
@@ -149,5 +150,74 @@ describe("RespiteSet: the healing fountain and the hallowed altar (FS-5FZ4J §J 
     forgot.set.forget();
     expect(forgot.made[0].destroyed).toBe(false);
     expect(forgot.set.placed()).toEqual([]);
+  });
+});
+
+const transfer = (over: Partial<TransferAltarState> = {}): TransferAltarState => ({
+  entity_id: "transfer-1",
+  position: { x: 640, y: 320 },
+  ...over,
+});
+
+// FS-544VP §E R26 (I-544VP-6)
+describe("RespiteSet: the Altar of Transferring Light (FS-544VP §E R26)", () => {
+  it("should draw it at its position, standing among the bodies, from its own sheet once baked, its held light lit as its own kind", () => {
+    const { set, made } = recording((sheet) => sheet === "transfer_altar");
+    set.sync({ transfer_altar: transfer() });
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({
+      look: { sheet: "transfer_altar", frame: "lit" },
+      at: { x: 640, y: 320 },
+      band: "standing",
+      lit: true,
+      lightKind: "transfer_altar",
+    });
+  });
+
+  it("should draw a stand-in while its sheet is not baked, lit all the same", () => {
+    const { set, made } = recording();
+    set.sync({ transfer_altar: transfer() });
+    expect(made[0].look).toMatchObject({ sheet: "hallowed_altar", frame: "prayed", tint: palette.transferAltarLight });
+    expect(made[0]).toMatchObject({ lit: true, lightKind: "transfer_altar" });
+  });
+
+  it("should stand beside the hallowed altar on one floor, each with its own light, each drawn once", () => {
+    const { set, made } = recording();
+    set.sync({ hallowed_altar: altar(), transfer_altar: transfer() });
+    set.sync({ hallowed_altar: altar(), transfer_altar: transfer() });
+    expect(made.map((p) => p.lightKind)).toEqual(["hallowed_altar", "transfer_altar"]);
+    expect(set.placed().map((p) => p.pos)).toEqual([{ x: 880, y: 240 }, { x: 640, y: 320 }]);
+    expect(set.drawnFor("transfer-1")).toEqual([made[1]]);
+  });
+
+  it("should go with its floor: taken down, its light out, once no longer listed, and on clear", () => {
+    const climbed = recording();
+    climbed.set.sync({ transfer_altar: transfer() });
+    climbed.set.sync({});
+    expect(climbed.live()).toEqual([]);
+    expect(climbed.made[0].calls).toContain("dark");
+    const cleared = recording();
+    cleared.set.sync({ transfer_altar: transfer() });
+    cleared.set.clear();
+    expect(cleared.live()).toEqual([]);
+    expect(cleared.made[0].lit).toBe(false);
+  });
+
+  // FS-544VP §E R28 (I-544VP-7): its E target, Send home, never spent
+  it("should be the Send home target in reach, never the Pray, and the nearer altar win where both are", () => {
+    const { set } = recording();
+    set.sync({ transfer_altar: transfer() });
+    expect(set.reach({ x: 640, y: 320 + INTERACT_RANGE - 1 })).toEqual({ target: { kind: "transfer_altar", entityId: "transfer-1" }, distance: INTERACT_RANGE - 1 });
+    expect(set.nearby({ x: 640, y: 320 + INTERACT_RANGE + 1 })).toBeNull();
+    // the hallowed altar at (880, 240), prayed or not, beside it
+    set.sync({ hallowed_altar: altar(), transfer_altar: transfer({ position: { x: 880, y: 240 + 20 } }) });
+    expect(set.nearby({ x: 880, y: 240 + 15 })).toEqual({ kind: "transfer_altar", entityId: "transfer-1" });
+    expect(set.nearby({ x: 880, y: 240 + 4 })).toEqual({ kind: "hallowed_altar", entityId: "altar-1" });
+    set.sync({ hallowed_altar: altar(true), transfer_altar: transfer({ position: { x: 880, y: 240 + 20 } }) });
+    expect(set.nearby({ x: 880, y: 240 })).toEqual({ kind: "transfer_altar", entityId: "transfer-1" });
+    // in reach though the hallowed altar stands nearer: what keeps its pick open (R29)
+    expect(set.inReach("transfer-1", { x: 880, y: 240 })).toBe(true);
+    expect(set.inReach("transfer-1", { x: 880, y: 260 + INTERACT_RANGE })).toBe(false);
+    expect(set.inReach("transfer-2", { x: 880, y: 260 })).toBe(false);
   });
 });

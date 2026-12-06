@@ -14,8 +14,10 @@ import (
 * the floor, each an entity of its own with a place and a time left, sent to
 * every recipient of the run. A page sets one down with SetDownBookEffect from
 * its resolver; the BookSystem's Update runs every one down (ageBookEffects)
-* and takes it from the world once its time is up. None climbs: a floor change removes every
-* entity but the party's (persistentEntityIDs), and these with them.
+* and takes it from the world once its time is up. None outlives a floor
+* change, up or down: the floor left is kept for the run with every one of its
+* entities but these, which the change removes as delver-set effects
+* (delverSetEffect, FS-2A6D8 §A R5), so a return finds none.
 *
 * A new kind is a BookEffectKind, a resolver that sets it down, and, when it
 * does more than stand there (a rune's catch, a hound's bite and heel), its own

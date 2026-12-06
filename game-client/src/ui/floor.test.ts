@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   CONTAINER_GUARDED,
-  climbed,
   floorCard,
+  floorChanged,
   floorLabel,
   isTopFloor,
+  lateFrame,
+  sameFloorChange,
   refusesContainer,
   showsFloorLine,
 } from "./floor";
@@ -44,28 +46,56 @@ describe("a guarded chest's refusal (FS-KE075 §J R60)", () => {
   });
 });
 
-describe("climbed (FS-F6F88 req 28, 32)", () => {
-  it("should see a climb when the floor goes up between broadcasts", () => {
-    expect(climbed(1, 2)).toBe(true);
-    expect(climbed(2, 3)).toBe(true);
+// FS-2A6D8 §G R38 (I-2A6D8-4): a floor change is a later `floor_change` count, either way; an older server's,
+// which sends no floor_change, is a higher floor (FS-F6F88 req 28)
+describe("floorChanged (FS-2A6D8 §G R38, FS-F6F88 req 28, 32)", () => {
+  it.each([
+    ["a later floor change on a higher floor", { floor: 2, floor_change: 1 }, { floor: 3, floor_change: 2 }, true],
+    ["a later floor change on a lower floor (the stairs down)", { floor: 3, floor_change: 2 }, { floor: 2, floor_change: 3 }, true],
+    ["the same floor change", { floor: 2, floor_change: 3 }, { floor: 2, floor_change: 3 }, false],
+    ["an earlier floor change, whatever its floor", { floor: 2, floor_change: 3 }, { floor: 3, floor_change: 2 }, false],
+    ["an older server's higher floor", { floor: 1 }, { floor: 2 }, true],
+    ["an older server's same floor", { floor: 2 }, { floor: 2 }, false],
+    ["an older server's lower floor", { floor: 3 }, { floor: 1 }, false],
+    ["a broadcast with no floor (the hub)", { floor: 2, floor_change: 1 }, {}, false],
+  ])("should answer %s", (_what, held, incoming, changed) => {
+    expect(floorChanged(held, incoming)).toBe(changed);
   });
 
-  it("should see nothing while the party stays on its floor", () => {
-    expect(climbed(2, 2)).toBe(false);
+  it("should take the first broadcast after a (re)connect as the baseline, not a change", () => {
+    expect(floorChanged(undefined, { floor: 2, floor_change: 4 })).toBe(false);
+    expect(floorChanged(undefined, { floor: 3 })).toBe(false);
+  });
+});
+
+describe("lateFrame (FS-2A6D8 §G R38, FS-KE075 §H.40–§H.41)", () => {
+  it.each([
+    ["an earlier floor change on a lower floor", { floor: 3, floor_change: 2 }, { floor: 2, floor_change: 1 }, true],
+    ["an earlier floor change on a higher floor (from before the stairs down)", { floor: 2, floor_change: 3 }, { floor: 3, floor_change: 2 }, true],
+    ["the same floor change", { floor: 2, floor_change: 3 }, { floor: 2, floor_change: 3 }, false],
+    ["a later floor change on a lower floor", { floor: 3, floor_change: 2 }, { floor: 2, floor_change: 3 }, false],
+    ["an older server's lower floor", { floor: 2 }, { floor: 1 }, true],
+    ["an older server's higher floor", { floor: 2 }, { floor: 3 }, false],
+    ["a broadcast with no floor (the hub)", { floor: 2 }, {}, false],
+  ])("should answer %s", (_what, held, incoming, late) => {
+    expect(lateFrame(held, incoming)).toBe(late);
   });
 
-  it("should take the first broadcast after a (re)connect as the baseline, not a climb", () => {
-    expect(climbed(undefined, 2)).toBe(false);
-    expect(climbed(undefined, 3)).toBe(false);
+  it("should hold nothing late before anything is held", () => {
+    expect(lateFrame(undefined, { floor: 1, floor_change: 1 })).toBe(false);
+  });
+});
+
+describe("sameFloorChange (FS-2A6D8 §F R35)", () => {
+  it("should fit a map to a state of its own floor change, and not to an earlier visit's on the same floor", () => {
+    expect(sameFloorChange({ floor: 2, floor_change: 3 }, { floor: 2, floor_change: 3 })).toBe(true);
+    expect(sameFloorChange({ floor: 2, floor_change: 1 }, { floor: 2, floor_change: 3 })).toBe(false);
   });
 
-  it("should see nothing where the broadcast carries no floor (the hub)", () => {
-    expect(climbed(2, undefined)).toBe(false);
-    expect(climbed(undefined, undefined)).toBe(false);
-  });
-
-  it("should not call a lower floor a climb", () => {
-    expect(climbed(3, 1)).toBe(false);
+  it("should fit by the floor alone where either side has no floor_change (an older server)", () => {
+    expect(sameFloorChange({ floor: 2 }, { floor: 2, floor_change: 3 })).toBe(true);
+    expect(sameFloorChange({ floor: 2 }, { floor: 3 })).toBe(false);
+    expect(sameFloorChange({ floor: 2 }, {})).toBe(false);
   });
 });
 

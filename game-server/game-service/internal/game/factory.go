@@ -300,15 +300,19 @@ func CreateSwitchEntity(em *ecs.EntityManager, config SwitchConfig) *ecs.Entity 
 
 }
 
+// StairsConfig places a floor's stairs: where they stand and which way they
+// lead, up when unset (FS-2A6D8 §D R22).
 type StairsConfig struct {
-	X, Y float64
+	X, Y      float64
+	Direction components.StairsDirection
 }
 
-// CreateStairsEntity places the way up. It is a floor entity: it carries no
-// Player component, so a floor change clears it with the rest of the floor.
+// CreateStairsEntity places a floor's stairs, up or down. It is a floor
+// entity: it carries no Player component, so a floor change keeps it with the
+// rest of its floor.
 func CreateStairsEntity(em *ecs.EntityManager, config StairsConfig) *ecs.Entity {
 	entity := em.CreateEntity()
-	entity.AddComponent(components.NewStairsComponent())
+	entity.AddComponent(components.NewStairsComponent(config.Direction))
 	entity.AddComponent(components.NewTransformComponent(config.X, config.Y))
 	entity.AddComponent(components.NewInteractableComponent(commonconstants.DefaultInteractableRange))
 	return entity

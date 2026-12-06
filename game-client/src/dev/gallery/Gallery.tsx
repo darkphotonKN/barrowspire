@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import dynamic from "next/dynamic";
 import { FAMILIES, type Family } from "./families";
 import ItemIconGrid from "./ItemIconGrid";
+import AltarLooksPanel from "./AltarLooksPanel";
 
 // Phaser loads with SSR off and in its own chunk, never the gallery route's (FS-1819Q R5).
 const EffectsPanel = dynamic(() => import("./EffectsPanel"), {
@@ -48,6 +49,18 @@ const MapMarksPanel = dynamic(() => import("./MapMarksPanel"), {
   loading: () => <p className="text-sm text-text-muted">Loading map marks...</p>,
 });
 
+// The mystery wall shut, detected, worked and opening, by the run's own look (FS-36KZS R37).
+const MysteryWallPanel = dynamic(() => import("./MysteryWallPanel"), {
+  ssr: false,
+  loading: () => <p className="text-sm text-text-muted">Loading the mystery wall...</p>,
+});
+
+// The escape door set into its chamber's back wall, every look and facing, by the run's own look (FS-36KZS R38, R39).
+const EscapeDoorPanel = dynamic(() => import("./EscapeDoorPanel"), {
+  ssr: false,
+  loading: () => <p className="text-sm text-text-muted">Loading the escape door...</p>,
+});
+
 // One section per tracked family. Keyed by Family, so a family listed in families.ts with no
 // section here fails the typecheck.
 const SECTIONS: Record<Family, { title: string; Body: ComponentType }> = {
@@ -59,6 +72,9 @@ const SECTIONS: Record<Family, { title: string; Body: ComponentType }> = {
   "resource-bars": { title: "Resource bars", Body: ResourceBarsPanel },
   "tutorial-cards": { title: "Tutorial cards", Body: TutorialCardsPanel },
   "map-marks": { title: "Map marks", Body: MapMarksPanel },
+  "altar-looks": { title: "Altar looks", Body: AltarLooksPanel },
+  "mystery-wall": { title: "Mystery wall", Body: MysteryWallPanel },
+  "escape-door": { title: "Escape door", Body: EscapeDoorPanel },
 };
 
 export default function Gallery() {

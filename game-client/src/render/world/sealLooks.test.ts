@@ -12,7 +12,9 @@ import {
   pieceLooks,
   pitLook,
   trapLook,
+  transferAltarLook,
 } from "./sealLooks";
+import { palette } from "@/utils/canvasPalette";
 
 describe("the sealed floor's looks (FS-5FZ4J §J R51, §K R57)", () => {
   it("should name sheets and frames the shipped manifest bakes, on the resident sealed group", () => {
@@ -111,6 +113,12 @@ describe("the sealed floor's looks (FS-5FZ4J §J R51, §K R57)", () => {
     expect(hallowedAltarLook(false)).toMatchObject({ sheet: "hallowed_altar", frame: "dormant" });
     expect(hallowedAltarLook(true)).toMatchObject({ sheet: "hallowed_altar", frame: "prayed" });
     expect(SEALED_SHEETS.hallowed_altar).toEqual(["dormant", "prayed"]);
+  });
+
+  // FS-544VP §E R26 (I-544VP-6): its own sheet once baked; until then the hallowed altar's, candles cold, under its own cast
+  it("should draw the Altar of Transferring Light lit from its own sheet once baked, and a stand-in under its cast until then", () => {
+    expect(transferAltarLook(true)).toEqual({ sheet: "transfer_altar", frame: "lit", occludes: false });
+    expect(transferAltarLook(false)).toEqual({ sheet: "hallowed_altar", frame: "prayed", occludes: false, tint: palette.transferAltarLight });
   });
 
   it("should bake the hallowed altar's candlelight and no light for the fountain (I-5FZ4J-8)", () => {

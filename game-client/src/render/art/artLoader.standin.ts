@@ -34,7 +34,9 @@ export function withSpecLooks(manifest: ArtManifest, ...groups: string[]): ArtMa
  * test that compares against them checks the table: the four class groups but their first pages
  * (each class's whole figure, on demand since FS-4X983 E5: `WHOLE_FIGURE_ART`), the 14 small ones,
  * the tome and altar's `summoning` (FS-3103M §I) and the sealed floor's props, `sealed`
- * (FS-5FZ4J §K R57), its second page the encounters' cage and key (FS-4EC7Z §H R36), and each
+ * (FS-5FZ4J §K R57), its second page the encounters' cage and key (FS-4EC7Z §H R36), its third the
+ * Altar of Transferring Light (FS-544VP §F R34), the escape door set into its wall on a group of its
+ * own, `escape_door` (FS-36KZS §G R40), and each
  * class's layered body sheets and each race's default head (FS-4X983 R24, R25), and the zones' kits
  * no scene table names yet (a field hut's `hut`; the Fen's `fen` and the Road's `road` and `bandits` are
  * their scenes' since their looks and lore objects stood, FS-T1V3G §C R28, FS-W7RM2 §E R21, §F R32).
@@ -50,6 +52,7 @@ export const RESIDENT_ART_PAGES = [
   "building-0",
   "chapel-0",
   "containers-0",
+  "escape_door-0",
   "forest-0",
   "fx-0",
   "ground-0",
@@ -68,9 +71,11 @@ export const RESIDENT_ART_PAGES = [
   "props-0",
   "sealed-0",
   "sealed-1",
+  "sealed-2",
   "spire-0",
   "summoning-0",
   "tower-0",
+  "tower-1",
   "town-0",
   "wizard-1",
   "wizard-2",

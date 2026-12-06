@@ -279,7 +279,7 @@ func sortedKeys(m map[int]int) []int {
 func TestBuildFloor_AFloorOfBuildingsLaysNoHiddenCache(t *testing.T) {
 	s, _ := dungeonRun(t, 1, 1, 0)
 	failGeneration(s)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.Nil(t, s.dungeon)
 	assert.Empty(t, hiddenCaches(s))
 }

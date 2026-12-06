@@ -85,12 +85,14 @@ func (s *Session) openContainer(container *ecs.Entity, openable *components.Open
 * movement and combat: one its delver moved, was hit, attacked or left reach
 * of is cancelled, the rest count the tick, and one whose time has passed does
 * what its target kind says: opens its container, opens the secret door it
-* searched, ends a prayer at the hallowed altar, or forces a locked reliquary
-* open (FS-MQYEX §Requirements 4–10, 28; FS-5FZ4J §F R38, §G R43; FS-9TR4A §B
-* R17). attackers is
-* the bodies whose attack or cast went off in the tick's combat. The first to
-* finish on a target completes it, once, for every delver who was working it:
-* the others' timed opens end on the same tick (§Requirements 16–17). Nothing
+* searched, ends a prayer at the hallowed altar, forces a locked reliquary
+* open, opens the mystery wall it shifted, or sends an offering's find home
+* (FS-MQYEX §Requirements 4–10, 28; FS-5FZ4J §F R38, §G R43; FS-9TR4A §B
+* R17; FS-36KZS §C R20; FS-544VP §B R14). attackers is the bodies whose
+* attack or cast went off in the tick's combat. The first to finish on a
+* target completes it, once, for every delver who was working it: the
+* others' timed opens end on the same tick (§Requirements 16–17); an offering
+* is each delver's own and ends no other (FS-544VP §B R13). Nothing
 * is sent, for a cancel either: the next state shows the target open, or no
 * timed open.
 **/
@@ -103,10 +105,14 @@ func (s *Session) advanceTimedOpens(deltaTime float64, entities []*ecs.Entity, a
 		switch done.TargetKind {
 		case components.TimedTargetSearch:
 			s.openSecretDoor(target)
+		case components.TimedTargetShift:
+			s.openMysteryWall(target)
 		case components.TimedTargetPray:
 			s.completePrayer(target)
 		case components.TimedTargetForce:
 			s.completeForce(target, done.DelverEntityID)
+		case components.TimedTargetOffer:
+			s.completeOffering(done.DelverEntityID, target, done.ItemID)
 		default:
 			s.completeTimedContainerOpen(target, done.DelverEntityID)
 		}

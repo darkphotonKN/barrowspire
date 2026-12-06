@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
@@ -213,7 +214,7 @@ func TestPoison_CarriesAcrossAFloorChange(t *testing.T) {
 	ticks(s, 30)
 	left := poisonedFor(delver)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.Equal(t, 2, currentFloor(t, s).Depth)
 	assert.Equal(t, left, poisonedFor(delver), "kept to the tick")
@@ -365,7 +366,7 @@ func TestTraps_Floor10_EightByTheRules(t *testing.T) {
 		floor.Count = 12
 		old := trapsOf(s)
 		floor.Depth = 9
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 		require.NotNil(t, s.dungeon, "seed %d", seed)
 		require.Equal(t, 10, floor.Depth)
 		for _, e := range old {
@@ -395,7 +396,7 @@ func TestTraps_NeverOnABarriersCell(t *testing.T) {
 				s, _ := dungeonRun(t, seed, 4, 0, tt.opts...)
 				for depth := 1; depth <= 2; depth++ {
 					if depth == 2 {
-						require.NoError(t, s.regenerateFloor(), "seed %d", seed)
+						require.NoError(t, s.stepFloor(components.StairsUp), "seed %d", seed)
 					}
 					if s.dungeon == nil {
 						continue
@@ -432,9 +433,7 @@ func trapsIn(state *types.ClientGameState) map[uuid.UUID]*types.TrapState {
 // unseen is detected by firing, and is listed unarmed.
 func TestTraps_Wire_DetectedOnlyAndToEveryMember(t *testing.T) {
 	s, ids := trapsRun(t, 7, 2)
-	traps := trapsOf(s)
-	require.GreaterOrEqual(t, len(traps), 2)
-	seen, fired := traps[0], traps[1]
+	seen, fired, off := trapPairApproachable(t, s)
 	trapOf(seen).Kind = components.TrapSpikePlate
 	trapOf(fired).Kind = components.TrapSpikePlate
 	for _, id := range ids {
@@ -444,10 +443,10 @@ func TestTraps_Wire_DetectedOnlyAndToEveryMember(t *testing.T) {
 
 	walker := delverEntity(t, s, ids[0])
 	c := trapOf(seen).Cell
-	standOn(t, s, walker, components.Cell{X: c.X + 3, Y: c.Y})
+	standOn(t, s, walker, components.Cell{X: c.X + 3*off.X, Y: c.Y + 3*off.Y})
 	tick(s)
 	assert.NotContains(t, trapsIn(runState(t, s, ids[1])), seen.ID, "3 cells off: unseen")
-	standOn(t, s, walker, components.Cell{X: c.X + 2, Y: c.Y})
+	standOn(t, s, walker, components.Cell{X: c.X + 2*off.X, Y: c.Y + 2*off.Y})
 	tick(s)
 	for _, id := range ids {
 		listed := trapsIn(runState(t, s, id))
@@ -468,6 +467,57 @@ func TestTraps_Wire_DetectedOnlyAndToEveryMember(t *testing.T) {
 	require.Contains(t, listed, fired.ID, "a fired trap is detected")
 	assert.False(t, listed[fired.ID].Armed, "fired: unarmed while it waits to re-arm")
 	assert.Contains(t, listed, seen.ID, "detected for the floor's life")
+}
+
+// trapPairApproachable picks, in a fixed order whatever the entity map's, a
+// trap to walk up to and one to fire. The first has open ground 2 and 3 cells
+// off it in the direction off, so a delver stood there is not pushed out of
+// rock to another distance; the second lies more than 2 cells from both
+// spots, so walking up to the first does not see it.
+func trapPairApproachable(t *testing.T, s *Session) (seen, fired *ecs.Entity, off components.Cell) {
+	t.Helper()
+	d := s.dungeon
+	traps := trapsOf(s)
+	slices.SortFunc(traps, func(a, b *ecs.Entity) int {
+		ca, cb := trapOf(a).Cell, trapOf(b).Cell
+		if ca.Y != cb.Y {
+			return ca.Y - cb.Y
+		}
+		return ca.X - cb.X
+	})
+	trapAt := map[components.Cell]bool{}
+	for _, e := range traps {
+		trapAt[trapOf(e).Cell] = true
+	}
+	open := func(c components.Cell) bool {
+		if c.X < 0 || c.Y < 0 || c.X >= d.layout.Cols || c.Y >= d.layout.Rows || trapAt[c] {
+			return false
+		}
+		region := d.region[c.Y*d.layout.Cols+c.X]
+		p, r := d.cellCentre(c), constants.PlayerRadius
+		return region != 0 && d.stands(centredArea(p.x, p.y, r, r), region, onDoorways)
+	}
+	far := func(a, b components.Cell) bool {
+		return (a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y) > 4
+	}
+	for _, a := range traps {
+		c := trapOf(a).Cell
+		for _, dir := range []components.Cell{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}} {
+			two := components.Cell{X: c.X + 2*dir.X, Y: c.Y + 2*dir.Y}
+			three := components.Cell{X: c.X + 3*dir.X, Y: c.Y + 3*dir.Y}
+			if !open(two) || !open(three) {
+				continue
+			}
+			for _, b := range traps {
+				bc := trapOf(b).Cell
+				if b != a && far(bc, two) && far(bc, three) {
+					return a, b, dir
+				}
+			}
+		}
+	}
+	t.Fatal("no trap with open ground 2 and 3 cells off it and another trap clear of both")
+	return nil, nil, components.Cell{}
 }
 
 // FS-5FZ4J §I R46, R48: a gas vent is listed armed, with puffed_at its last

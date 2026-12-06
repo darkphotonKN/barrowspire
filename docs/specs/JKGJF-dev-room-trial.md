@@ -1,6 +1,6 @@
 # FS-JKGJF: Dev room trial
 
-> Status: work-order · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Delve layout" (dev-only room trial); `game-client/SPECIFICATION.md` "### Dev tooling" (dev-only room trial entry) → this FS · Related: [FS-BDRTJ](BDRTJ-dev-test-room.md) (the dev test room, the endgame test run and their gating), [FS-9TR4A](9TR4A-challenge-rooms.md) and [FS-0CQS4](0CQS4-hidden-finds-and-the-reveal-key.md) (the kinds it lays out), [FS-T60CR](T60CR-run-currencies.md) (banking, which it never does), [FS-KX24C](KX24C-scarce-plunder.md) (its chests' rolls), [FS-R82P4](R82P4-top-boss-way-out.md) (no way out here), [FS-NSV3D](NSV3D-solo-delve-entry.md) (the run-of-one guards), [FS-GV8WN](GV8WN-settle-on-resolve.md) (settlement) · Related ADRs: none · Vocabulary: [`game-service/CONTEXT.md`](../../game-server/game-service/CONTEXT.md) "Room trial"
+> Status: shipped · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Delve layout" (dev-only room trial); `game-client/SPECIFICATION.md` "### Dev tooling" (dev-only room trial entry) → this FS · Related: [FS-BDRTJ](BDRTJ-dev-test-room.md) (the dev test room, the endgame test run and their gating), [FS-9TR4A](9TR4A-challenge-rooms.md) and [FS-0CQS4](0CQS4-hidden-finds-and-the-reveal-key.md) (the kinds it lays out), [FS-T60CR](T60CR-run-currencies.md) (banking, which it never does), [FS-KX24C](KX24C-scarce-plunder.md) (its chests' rolls), [FS-R82P4](R82P4-top-boss-way-out.md) (no way out here), [FS-NSV3D](NSV3D-solo-delve-entry.md) (the run-of-one guards), [FS-GV8WN](GV8WN-settle-on-resolve.md) (settlement) · Related ADRs: none · Vocabulary: [`game-service/CONTEXT.md`](../../game-server/game-service/CONTEXT.md) "Room trial"
 
 > Promoted `--from-thread` on 2026-11-29 from the 2026-11-29 scope-it session's raw notes and the
 > approved slow-crawl-rewards charter. **(owner)** marks Kranti's words or approval in the notes;
@@ -297,3 +297,269 @@ made. Just copy paste it there. It doesn't have to be complex."**)**
 - Changing the dev test room or the endgame test run.
 - Any change to `internal/matchmaker`, `internal/match_queue`, items-service, character-service,
   wallet-service, proto, migrations, the HTTP contract or deploy manifests.
+
+## Change: Every variant in the trial
+Status: shipped
+Date: 2026-12-05
+
+> Promoted `--from-thread` on 2026-12-05 from this section's own scoping notes (the 2026-12-05
+> scope-it session that also scoped FS-36KZS, FS-2A6D8 and FS-544VP) and the approved
+> hidden-escape charter. **(owner)** marks Kranti's words; **(charter default)** a default carried
+> by that charter's approval, with its reason; **(promotion default)** what neither settled and
+> this promotion picked, as the smaller v1; *(from code)* what reading the code at `53bb467b`
+> showed. Requirements number on from R22. Where one amends an earlier requirement it says so; the
+> rest of §A-§D stands.
+>
+> **Why (owner):** "some multiplayer mechanics are missing in the dev test room puzzles... and NPC
+> encounters and stuff should be there too, basically all the variants copy pasted once should be
+> there", and the new mystery wall kinds go "in the dev test room too".
+
+### Found in the code
+
+- **C8** *(from code)*. Party entry (FS-BJNYC) lives in `internal/gameserver/party_entry.go`: the
+  press is checked against the Spire's door (`AtSpireGate`) and the run is built with
+  `CreateGameSession`; nothing else in it names the Spire. `startRunOfOne` already routes on the
+  pod's party cache (`inParty`) before the gate check, refusing a party member
+  `Your party enters together.`
+- **C9** *(from code)*. A floor's encounter is one record (`dungeonFloor.encounter`, read by
+  `handCageKey`, `floorEncounter`, room contents, traps and the plates' quiet rooms), as the
+  challenge record was before this FS's §B R13 made it a list.
+- **C10** *(from code)*. Two seal kinds are bound to a floor's stairs room: the Chasm is dug only
+  across it (`chasmFrameOf` on `layout.Stairs`), and the Hidden Key's key is used only on its gate
+  (`layout.Stairs.Barrier`). Any unbroken seal on a floor refuses that floor's climb
+  (`sealHolds`). Every layout has a stairs room, the top floor's included, where it stands empty.
+- **C11** *(from code)*. A run's merchant buy is paid from the pouch first, then by a wallet debit;
+  a run built without a wallet refuses what the pouch does not cover `wallet_unavailable`
+  (`purchase.go`, `UseWallet`). `createRun` gives every run the pod's wallet today.
+- **C12** *(from code)*. A kind's ambush, wave or call draws from the floor's monster pool, which
+  the Spire's population sets; the trial sets it only in its reliquary row today.
+- **C13** *(from code)*. A contract (FS-4EC7Z §E) is placed by the Mercenary's Take a Contract on a
+  floor with stairs; its mark spawns then, in a far room. Nothing is laid for it at the build.
+
+### Requirements
+
+#### E. A party in the trial (game-service, game-client)
+
+23. **A party enters the trial as it enters the Spire.** `start_dev_room_trial` from a member of a
+    party (the pod's party cache, a party of one included) is answered by FS-BJNYC's party entry
+    in place of R5's refusal: its refusals in its order, sent as its `party_notice` codes; its
+    ready check (30 s, the leader accepted, every member shown it); its gear read and party
+    re-read; one run for the whole roster built at once and remembered as the party's run, so the
+    party is locked inside it and the lead passes on a drop as in any party run. Only two things
+    differ: the leader must stand at the trial's gate, not the Spire's door, and the run built is
+    a trial. A member who is not the leader is refused `not_leader`; a party of one `too_few`.
+    Ahead of it nothing changes: server off is `Unknown action` (R6), no character and already in a
+    run are answered as R5 answers them. **(charter default: "a party can enter the trial";
+    reason: the multiplayer mechanics, plates held by two, allies, guarding a channel, can only be
+    tried with a party. Promotion default: the server routes the trial's one action, as
+    `startRunOfOne` already routes on the party cache (C8), rather than the client sending
+    `party_enter` from the trial gate: the gate has no dialogue (R4), and no new action, message
+    or payload is needed.)**
+24. **One ready check, its gate remembered.** A ready check carries the gate it was opened from
+    and, once everyone accepts, builds by it: the Spire's run or the trial. A party holds at most
+    one open check, from either gate (`checking`). `party_enter` at the Spire's door, its checks
+    and its runs are unchanged.
+25. **Every member is seated as one delver is.** Each member of a party trial is seated as R17 and
+    R18 seat one: their own character and class, at level 20 on a copy, worn gear read, nothing
+    checked out. Nothing settles for any of them (R16).
+26. **Client: the gate's wait ends on any answer.** Stepping into the trial gate still sends one
+    `start_dev_room_trial` and nothing more until it is answered (R4). Besides `world_entered` and
+    a refusal of that action, a `party_ready_check` opening and a `party_notice` with one of party
+    entry's refusal codes now answer it. The ready-check popup and the notice's chat line are
+    FS-BJNYC's, unchanged; the popup's question still names the Spire. **(promotion default: the
+    trial is a run of the Spire, and a dev tool takes no words of its own.)**
+
+#### F. Two floors (game-service)
+
+27. **Height 2** *(amends R9)*. The trial is floor 1 and floor 2, floor 2 its top. Floor 1 has
+    stairs, laid in its layout's stairs room as a Spire floor's are, with no gate and no seal, so
+    they climb once the party is gathered (FS-F6F88). Floor 2 has none. Still no tome plan and no
+    hallowed-altar plan. **(charter default: "two floors"; reason: the split escape door and
+    switch, and kept floors with stairs down, can only be tried across two.)**
+28. **Two fixed layouts** *(amends R10)*. One seed and one parameter set per floor, in one
+    per-floor table in `dev_room_trial.go`; each set holds enough rooms and grid for every row of
+    its floor. These are the tunables: changing a floor's seed or set is `Tunes FS-JKGJF`. The same
+    build makes the same two floors every time. **(scoping note: "a larger fixed layout chosen so
+    every row fits".)**
+29. **Each floor its own rows** *(amends R13)*. The kinds table is per floor: each floor names its
+    rows (§G), laid in the order a Spire floor lays them (FS-5FZ4J §H R45; the wall clue still last;
+    R45's order names neither the encounters nor the challenges, so the trial lays its encounter
+    rows after its challenge rows and before the traps: the challenges pick their rooms in room
+    order and the encounters draw theirs, so a draw ahead of them could move the portcullis vault
+    onto the pit-ringed dais's dead end).
+    Climbing builds floor 2 by the trial's own build (R11) from its row of the table. Every rule of
+    R11 and R13 holds on each floor: each kind through its own builder, forced on, with no roll and
+    no per-floor gating or count; each in a quarter of its own, never the start room; a kind that
+    fits nowhere skipped with a warning.
+30. **A door home on every floor** *(amends R12)*. Each floor's start room holds an unlocked escape
+    door with no switch, the developer's own exit, apart from the run's hidden escape (R40): no
+    switch locks or unlocks it, and stepping through it is the run's escape path minus the
+    settlement. **(charter default: "keeps its unlocked escape door in the start room as the
+    developer's exit"; promotion default: on floor 2's start room too, so leaving floor 2 needs
+    neither the stairs down nor the hidden escape.)**
+31. **Each floor sets its pool** *(C12)*. At its build each trial floor sets its monster pool at the
+    seated level (R17) and its depth, as the Spire's population would, so every kind's own
+    ambushes, waves, calls and spawns draw from it. The trial still populates no monsters (R11).
+32. **No wallet** *(C11)*. A trial run is built without the pod's wallet. A buy from any merchant in
+    the trial is paid from the buyer's pouch (run currency found in the trial, never banked, R16);
+    one the pouch does not cover is refused `wallet_unavailable` (FS-9JV5K). **(promotion default:
+    the trial must never reach a record (R16) and a merchant's debit is a wallet write; no purchase
+    code changes.)**
+
+#### G. One working copy of every kind (game-service)
+
+33. **What stands on each floor.** **(owner: "copy pasted once")**
+
+    | Floor 1 (stairs up) | Floor 2 (top) |
+    |---|---|
+    | the six rows of §B R13 (secret shortcut, locked reliquary, portcullis vault, pit-ringed dais, hidden cache, wall clue) | the five seals (R35) |
+    | the three encounters (R37) | the corridor secret door and its hidden room (R36) |
+    | the contract mark (R38) | the healing fountain (R36) |
+    | a trap quarter (R34) | the hallowed altar (R36) |
+    | the wandering merchant (R34) | the escape door's mystery chamber (R40) |
+    | the switch's mystery chamber (R40) | a reward chamber holding the merchant (R40) |
+    | a reward chamber holding the better chest (R40) | the altar of transferring light (R41) |
+    | | the stairs down (R42) |
+
+    **(promotion default, the split: the seals on the top floor, which has no stairs for them to
+    gate (R35); the switch below the door, as FS-36KZS requires; the chamber merchant on floor 2,
+    since floor 1's own merchant would turn a chamber merchant into the chest (FS-36KZS); the
+    contract on floor 1, the floor with stairs (C13); the stairs down on the floor above the
+    first (FS-2A6D8); the transferring altar on floor 2, inside FS-544VP's floors.)**
+34. **Floor 1's traps and merchant.** One trap quarter: a room whose content is traps, its traps
+    laid by the traps' builder on that room's trap ground only, their kinds and spacing as shipped
+    (FS-KE075 §Change: Room variety R80; FS-5FZ4J). The wandering merchant (FS-9JV5K) in a room of
+    its own, with floor 1's stock, paid as R32 says.
+35. **Five standalone seals on floor 2.** Lever Order, Weighted Plates, Hidden Key, Chasm and
+    Braziers, one seal each, each through its own kind's plan and work, forced on. None is
+    chained: every seal's pieces stand from the build, and breaking one lays nothing and wakes only
+    its own ambush. They stand where their kinds put them on a Spire floor: the levers and their
+    mural, the plates' room, the three braziers, each in quarters of their own; the stair key in a
+    hidden room of its own behind its secret door; the Chasm across floor 2's stairs room, with the
+    gate at that room's doorway shut while a gate-holding seal stands and opened on the tick the
+    last one breaks (FS-5FZ4J §B R13). Floor 2 is the top, so its stairs room holds no stairs and
+    neither the gate nor the Chasm gates anything. **(charter default: "each a standalone working
+    instance; the trial's stairs are not gated by them"; reason: five seals cannot all gate one
+    stair. Honoured by laying them on the top floor: the Chasm and the Hidden Key are bound to a
+    stairs room (C10), and floor 1's, whose stairs climb, could not hold them without gating its
+    climb.)**
+36. **Floor 2's secret door, fountain and altar.** The corridor secret door and its hidden room,
+    holding the hidden room's chest (FS-5FZ4J §F R35-R39), laid by the hidden rooms' own lay;
+    floor 2's set asks for two hidden rooms, this one and the stair key's (R35). The healing
+    fountain (§G R40) in a room of its own. The hallowed altar (§G R42) in the open, in a quarter
+    of its own, laid with no run plan.
+37. **Three encounters on floor 1.** Lost Pilgrims, Captives and Cutthroats (FS-4EC7Z), each
+    through its kind's plan and lay, forced on, each in a room of its own. The Captives' key lies
+    on its planned spot: no elite stands in the trial to carry it, which is the shipped fallback.
+    The floor's encounter record holds a list (C9), as the challenge record does (§B R13): a second,
+    different kind is added to it, every encounter lookup checks every encounter, and a Spire floor
+    is unchanged, at most one. **(promotion default: as the challenges'; reason: two floors hold
+    three encounters only if one holds two, and a list is the change the owner approved for the
+    challenges on 2026-11-29.)**
+38. **The contract mark.** Floor 1 has stairs, so a Mercenary's Take a Contract (FS-X2CMM) places the
+    trial's one contract there and its mark spawns as FS-4EC7Z §E has it (C13); nothing is laid
+    for it. On floor 2, the top, it is refused as on any top floor.
+39. **Out: bosses and the population.** No champion, Daa'gon, Vorsk, tome or summoning, and no
+    ambient monster population: the only monsters are what a kind raises itself (an ambush, a
+    wave, the mark and its cutthroats). **(charter default; reason: the endgame test run covers the
+    bosses.)**
+40. **FS-36KZS's rows.** The switch's mystery chamber on floor 1 and the escape door's on floor 2,
+    each laid through FS-36KZS's builders forced on: the trial sets its escape plan (FS-36KZS §A
+    R1) to the door on floor 2 and the switch on floor 1, with no draw; and one reward chamber of
+    each content, with no roll, the better chest on floor 1 and the merchant on
+    floor 2. Each mystery wall stands where FS-36KZS allows one (a room's wall, never the start or
+    stairs room), and is found, opened and shown as FS-36KZS has it. Pulling the switch unlocks the
+    run's escape door and says its lore line as on a Spire run; stepping through that door is an
+    escape, unsettled (R16). The two floors' sets ask for whatever chamber room FS-36KZS's
+    generator reserves; a seed that no longer fits every row is retuned (R28).
+41. **FS-544VP's altar.** The altar of transferring light on floor 2, laid through FS-544VP's
+    builder forced on. It stands in no room that comes within two interact reaches of a merchant,
+    so the wares panel and the altar's pick are never both in reach (floor 2 holds the reward
+    chamber's merchant, R40). An offering works as shipped (the item leaves the bag, the delver's
+    use is spent), and nothing settles: no stash write (R16). **(scoping note: "a transfer in the
+    trial never settles: it only proves the flow".)**
+42. **FS-2A6D8's stairs down and kept floors.** Floor 2's stairs down stand at its arrival point,
+    laid through FS-2A6D8's builder. The trial's floors are kept as any run's are: going down
+    restores floor 1 as it was left, never rebuilt or rerolled, and climbing again restores floor 2.
+    Entering the trial again still builds a fresh trial (R15).
+
+#### H. Bounds
+
+43. *(amends R20, R21)* Besides R21's sites: `party_entry.go`, `hub.go` and `server.go` in
+    `internal/gameserver` change for §E and R32, and the encounter record's readers (C9) for R37,
+    each branching on the trial or reading the list so a Spire run, a Spire party entry and the
+    endgame test run behave exactly as today. No change to `internal/matchmaker`,
+    `internal/match_queue`, the party store or its Redis structure, items-service,
+    character-service, wallet-service, proto, migrations, the HTTP contract or deploy manifests,
+    and no new env var or wire action.
+44. *(amends R22)* Every kind is called through its own builder, never copied. A sibling FS's row
+    lands with that FS's builder; until then the trial plays without it.
+
+### Acceptance Criteria
+
+- [ ] Off: `start_dev_room_trial` from a party leader is `Unknown action`, with no ready check and no
+  session.
+- [ ] On, a leader of a party of two or more, all in the town, at the trial's gate: the ready check
+  opens for every member; when all accept, one trial session holds the whole roster, each member
+  told `world_entered`; no matchmaker or queue write happens.
+- [ ] On, party entry's refusals at the trial gate, each as its `party_notice` code: not the leader
+  (`not_leader`), a party of one (`too_few`), locked (`locked`), a check already open
+  (`checking`), a member away (`not_in_town`), the party unreadable (`unavailable`).
+- [ ] A Spire party entry at the Spire's door, a solo Spire run and a solo trial behave exactly as
+  before.
+- [ ] Every member of a party trial is their own class at level 20 in their worn gear, no
+  `CheckOutRunGear` call was made, and every way out settles nothing for any of them.
+- [ ] Client: after a party member steps into the trial gate, a `party_ready_check` or a party-entry
+  refusal ends the wait, and the next step asks again.
+- [ ] The trial's height is 2; floor 1 has stairs with no gate and no seal and climbs at once; floor
+  2 has no stairs; two trials build the same two floors.
+- [ ] Each floor's start room holds an unlocked escape door that no switch changes.
+- [ ] Each floor's monster pool is set at the build; no monster stands at either build.
+- [ ] A trial run has no wallet: a buy the pouch covers is granted; one it does not is refused
+  `wallet_unavailable`, with no wallet call.
+- [ ] Floor 1 holds every floor-1 row of R33 that has landed, floor 2 every floor-2 row, each in
+  quarters of its own and none in the start room (checked per row as each lands).
+- [ ] Floor 2's five seals stand at once, none chained; each breaks by its own working; breaking one
+  lays no other's pieces; the gate opens when the last gate-holding seal breaks.
+- [ ] Floor 1's three encounters stand at once, each found by the encounter lookups; a Spire floor
+  still holds at most one.
+- [ ] A Mercenary's Take a Contract on floor 1 spawns a mark; on floor 2 it is refused as on any top
+  floor.
+- [ ] With FS-36KZS in: both mystery chambers and both reward chambers stand on their floors;
+  pulling floor 1's switch unlocks floor 2's escape door; stepping through it settles nothing.
+- [ ] With FS-544VP in: an offering at floor 2's altar takes the item and spends the use; nothing
+  settles and no stash write is made.
+- [ ] With FS-2A6D8 in: floor 2's stairs down take the gathered party to floor 1 as it was left, and
+  climbing again finds floor 2 as it was left.
+- [ ] No change to `internal/matchmaker`, `internal/match_queue`, the party store, items-service,
+  character-service, wallet-service, proto, migrations, the HTTP contract or deploy manifests.
+
+### Edge States
+
+- **A party member's client is in production:** their client ignores the gate but still shows the
+  ready check; accepting seats them in the trial. The server's guard is what gates the trial.
+- **The ready check fails** (a decline, the 30 s window, a member leaving the town or
+  disconnecting): cancelled as FS-BJNYC has it; no trial is built.
+- **A lone leader:** refused `too_few`; they leave the party and enter alone (R5).
+- **The leader drops inside the trial:** the lead passes to the earliest-joined member, as in any
+  party run; the trial goes on.
+- **Climbing with a delver dead or away:** the party moves together as FS-F6F88 has it.
+- **A buy the pouch does not cover:** refused `wallet_unavailable`; nothing debited.
+- **Every seal on floor 2 broken:** the gate opens on an empty stairs room; nothing else changes.
+- **The Captives freed or the Cutthroats hired on floor 1, then the party climbs:** the allies stay
+  behind (FS-4EC7Z) and, with FS-2A6D8 in, are there on return.
+- **A sibling FS not yet built:** its rows are not in the table; the trial plays with the rest
+  (R44).
+- **A sibling's generator change moves a floor's layout:** the rows move with it; a row that no
+  longer fits is skipped with a warning until the seed or set is retuned (R28).
+- **A two-body seal with one delver:** laid anyway, forced; every seal kind is solvable by one
+  (FS-5FZ4J R10).
+
+### Out of Scope
+
+- Bosses and the ambient population (R39); a third floor; a floor or kind picker.
+- Any mechanic, piece, roll, reward or look of any kind laid here, the sibling FSs' included.
+- Party entry at the Spire's door, the party store, random-match parties, the queue and the
+  matchmaker.
+- Words of the trial's own on the ready check or the party notices.
+- Settling anything from a trial, a transfer at the altar included.

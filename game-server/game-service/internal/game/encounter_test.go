@@ -29,7 +29,7 @@ func encounterRun(t *testing.T, seed uint64, delvers, height int, kind component
 	}))
 	s.sender = &recordingSender{}
 	currentFloor(t, s).Count = height
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	return s, ids
 }
 
@@ -141,7 +141,7 @@ func TestEncounter_RoomRulesOverASeedSweep(t *testing.T) {
 		s, _ := encounterRun(t, seed, 2, 4, components.EncounterLostPilgrims)
 		for depth := 2; depth <= 4; depth++ {
 			if depth > 2 {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 			}
 			_, enc, has := theEncounter(s)
 			if depth == 4 {
@@ -162,8 +162,6 @@ func TestEncounter_RoomRulesOverASeedSweep(t *testing.T) {
 			assert.Equal(t, components.EncounterLostPilgrims, enc.Kind)
 			assert.NotEqual(t, roles.Start, room)
 			assert.NotEqual(t, roles.Stairs, room)
-			assert.NotEqual(t, roles.Switch, room)
-			assert.NotEqual(t, roles.EscapeDoor, room)
 			assert.False(t, d.isHidden(room))
 			assert.False(t, d.isRespite(room))
 			assert.False(t, d.sealPieceRooms()[room])
@@ -171,7 +169,7 @@ func TestEncounter_RoomRulesOverASeedSweep(t *testing.T) {
 			pieces := d.sealPieceRooms()
 			farOpen := false
 			for r := range d.layout.Rooms {
-				if r != room && d.respiteRoomOpen(r, pieces) && d.merchantRoomOpen(r) && float64(d.layout.Rooms[r].Distance) >= medianDistance(d) {
+				if r != room && d.respiteRoomOpen(r, pieces) && float64(d.layout.Rooms[r].Distance) >= medianDistance(d) {
 					farOpen = true
 				}
 			}
@@ -224,9 +222,55 @@ func TestEncounter_GoneWithTheFloor(t *testing.T) {
 	s, _ := encounterRun(t, 3, 1, 5, components.EncounterLostPilgrims)
 	require.NotEmpty(t, npcsOf(s))
 	old := npcsOf(s)[0].ID
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	_, still := s.EntityManager.GetEntity(old)
 	assert.False(t, still)
+}
+
+// npcsOfKind is the floor's encounter NPCs of kind.
+func npcsOfKind(t *testing.T, s *Session, kind components.EncounterNPCKind) []*ecs.Entity {
+	t.Helper()
+	return slices.DeleteFunc(npcsOf(s), func(e *ecs.Entity) bool { return npcOf(t, e).Kind != kind })
+}
+
+// FS-JKGJF §Change: Every variant in the trial R37: the floor's encounter
+// record holds a list. A second, different kind planned on a floor that holds
+// one stands in a room of its own, each room claimed and quiet, and a talk to
+// each is answered by its own kind; the same kind again is refused.
+func TestEncounter_ASecondKind_InARoomOfItsOwn_EachTalkAnsweredByItsKind(t *testing.T) {
+	s, ids := encounterRun(t, 5, 1, 5, components.EncounterLostPilgrims)
+	d := s.dungeon
+	require.NotNil(t, d)
+	require.Len(t, d.encounters, 1, "the Spire floor holds one")
+	s.tuning.cutthroatHostileChance = 0
+
+	require.True(t, s.planEncounter(d, components.EncounterCutthroats, nil), "a second kind is planned")
+	require.Len(t, d.encounters, 2)
+	s.layEncounterPlan(d.encounters[1])
+	assert.False(t, s.planEncounter(d, components.EncounterLostPilgrims, nil), "the same kind again is refused")
+	require.Len(t, d.encounters, 2)
+
+	pilgrims, cutthroats := d.encounters[0].room, d.encounters[1].room
+	assert.NotEqual(t, pilgrims, cutthroats, "each in a room of its own")
+	assert.Len(t, entityIDsWith(s, ecs.ComponentTypeEncounter), 2, "both stand")
+	quiet := s.quietRooms(d)
+	for _, room := range []int{pilgrims, cutthroats} {
+		assert.True(t, d.isClaimed(room), "room %d is claimed", room)
+		assert.True(t, quiet[room], "room %d is quiet", room)
+	}
+
+	body := delverEntity(t, s, ids[0])
+	pilgrim := npcsOfKind(t, s, components.EncounterNPCPilgrim)[0]
+	talkTo(t, s, ids[0], body, pilgrim)
+	assert.Equal(t, components.LinePilgrimPlea, npcOf(t, pilgrim).Line, "the pilgrim pleads")
+	wave, _ := onlyEntity(t, s, ecs.ComponentTypePilgrimWave).GetComponent(ecs.ComponentTypePilgrimWave)
+	assert.True(t, wave.(*components.PilgrimWaveComponent).Pleaded, "its plea starts")
+
+	cutthroat := npcsOfKind(t, s, components.EncounterNPCCutthroat)[0]
+	talkTo(t, s, ids[0], body, cutthroat)
+	assert.Equal(t, components.LineCutthroatGreet, npcOf(t, cutthroat).Line, "the cutthroat greets")
+	parleyed, _ := onlyEntity(t, s, ecs.ComponentTypeCutthroats).GetComponent(ecs.ComponentTypeCutthroats)
+	assert.True(t, parleyed.(*components.CutthroatsComponent).Parleyed, "its parley starts")
 }
 
 // standBeside puts the delver on open ground about dist px from e (within
@@ -646,6 +690,36 @@ func TestPilgrims_ADelversSwingLeavesThemWhole(t *testing.T) {
 	assert.False(t, systems.InPlay(p))
 }
 
+// corridorCellsBeyond is how many corridor cells the ground beyond mouth
+// holds, over walkable cells off barriers and outside room: a corridor that
+// ends in a dead-end room leads the walk nowhere further.
+func corridorCellsBeyond(d *dungeonFloor, room int, mouth []components.Cell, barred map[int]bool) int {
+	cols := d.layout.Cols
+	seen, queue := map[int]bool{}, []int{}
+	for _, c := range mouth {
+		i := c.Y*cols + c.X
+		seen[i], queue = true, append(queue, i)
+	}
+	n := 0
+	for q := 0; q < len(queue); q++ {
+		x, y := queue[q]%cols, queue[q]/cols
+		if _, ok := d.corridorCell(x, y, barred); ok {
+			n++
+		}
+		for _, nb := range [4][2]int{{x + 1, y}, {x - 1, y}, {x, y + 1}, {x, y - 1}} {
+			if nb[0] < 0 || nb[1] < 0 || nb[0] >= cols || nb[1] >= d.layout.Rows {
+				continue
+			}
+			i := nb[1]*cols + nb[0]
+			if seen[i] || d.region[i] == 0 || barred[i] || d.region[i] == d.roomRegion(room) {
+				continue
+			}
+			seen[i], queue = true, append(queue, i)
+		}
+	}
+	return n
+}
+
 // FS-KE075 §Change: Room variety, Edge States: a corridor too short for the
 // wave leads its walk on through the ground beyond to the next corridor; it
 // still takes only corridor cells, none in the encounter's room.
@@ -672,7 +746,7 @@ func TestPilgrims_TheWaveWalksOnPastAShortCorridor(t *testing.T) {
 					}
 				}
 			}
-			if len(seen) >= k {
+			if len(seen) >= k || corridorCellsBeyond(d, enc.Room, mouth, barred) < k {
 				continue
 			}
 			found++

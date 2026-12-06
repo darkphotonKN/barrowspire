@@ -55,6 +55,16 @@ func (s *Session) UseWallet(ctx context.Context, wallet WalletDebiter) {
 	s.walletCtx = context.WithoutCancel(ctx)
 }
 
+// PaysFromWallet reports whether the run pays a buy the pouch does not cover
+// from a wallet (UseWallet), for the host to show a room trial is built
+// without one: the trial never reaches a record (FS-JKGJF §Change: Every
+// variant in the trial, R32).
+func (s *Session) PaysFromWallet() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.wallet != nil
+}
+
 // The buy replies' refusal reasons, from which the client writes its own
 // lines. FS-9JV5K §B R6, R10.
 const (
@@ -108,9 +118,8 @@ type purchase struct {
 	share, remainder int64
 	// item is what a bag ware's sale creates; nil for the tome
 	item *types.ItemConfig
-	// floor and merchant are where it was reserved: the reserve is released
-	// only while that floor still stands (R12)
-	floor    int
+	// merchant is who the ware was reserved from: the reserve goes back to
+	// his stock, live or on his kept floor (R12, FS-2A6D8 §E R27)
 	merchant uuid.UUID
 	// err is the debit's answer, nil when it was paid; set once, before the
 	// answer is queued
@@ -298,12 +307,8 @@ func (s *Session) buy(playerID, merchantID uuid.UUID, kind components.WareKind) 
 		return
 	}
 
-	floor, _ := systems.CurrentFloor(s.EntityManager.GetAllEntities())
 	ware.Left--
 	p := &purchase{buyer: playerID, ware: kind, price: ware.Price, item: ware.Item, merchant: merchantID}
-	if floor != nil {
-		p.floor = floor.Depth
-	}
 	if hasPouch {
 		p.share = int64(pouch.TakeGold(int(p.price)))
 	}
@@ -446,7 +451,7 @@ func (s *Session) pay(parent context.Context, wallet WalletDebiter, p *purchase,
 * settlePurchase applies a debit's answer on the tick (R10-R12, P8-P9). Paid:
 * the reserve is a sale and the buyer is granted the ware, if still in play; a
 * buyer gone is logged, the gold spent. Refused or unknown: the reserve is
-* released while its floor stands, and the buyer, if still in play (a
+* released to the merchant's stock, and the buyer, if still in play (a
 * disconnect grace counts), has their pouch share added back to the pouch as
 * it now stands and is told why; a buyer gone has lost it, logged.
 **/
@@ -544,14 +549,15 @@ func (s *Session) delverInPlayByMember(member uuid.UUID) (*ecs.Entity, bool) {
 	return body, true
 }
 
-// releaseReserve puts the reserved ware back in stock, while its floor and
-// merchant still stand; after a floor change there is no stock to release.
+// releaseReserve puts the reserved ware back in the merchant's stock: on the
+// live floor, or, after a floor change, on his floor in the kept-floor store,
+// so the stock is right on return (FS-2A6D8 §E R27). On the tick, as the store
+// is the tick's.
 func (s *Session) releaseReserve(p *purchase) {
-	floor, ok := systems.CurrentFloor(s.EntityManager.GetAllEntities())
-	if !ok || floor.Depth != p.floor {
-		return
-	}
 	merchant, ok := s.EntityManager.GetEntity(p.merchant)
+	if !ok {
+		merchant, _, ok = s.keptFloors.entity(p.merchant)
+	}
 	if !ok {
 		return
 	}

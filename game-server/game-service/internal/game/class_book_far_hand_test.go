@@ -410,6 +410,9 @@ func TestCastSkill_FarHand_TheDaisChestEmptiesAtTheMagesFeet(t *testing.T) {
 		path := ledgePath(f, walk)
 		standOn(t, s, delver, path[len(path)-1])
 		besideChest(t, delver, chest)
+		// a spike plate on the spur fires under them once, as the walk there
+		// would have, before the reach: its hit would cancel the open
+		tick(s)
 		piles := len(allDropPiles(s))
 
 		reach(t, s, ids[0], chest.ID)

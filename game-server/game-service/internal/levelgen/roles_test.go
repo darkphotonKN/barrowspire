@@ -64,52 +64,36 @@ func TestAssignRoles_FarRoomsAndTreasure(t *testing.T) {
 	p, rooms, open := rowOfRooms(12)
 	barrable := []BarredRoom{barredAt(rooms, 9), barredAt(rooms, 11)}
 
-	for _, escape := range []bool{false, true} {
-		p.EscapeDoor = escape
-		for seed := uint64(0); seed < 50; seed++ {
-			got, err := assignRoles(p, rand.New(rand.NewPCG(seed, seed)), rooms, open, 0, barrable)
-			if err != nil {
-				t.Fatalf("escape %v seed %d: assignRoles() error = %v", escape, seed, err)
-			}
-			roles, dist := got.Roles, got.dist
+	for seed := uint64(0); seed < 50; seed++ {
+		got, err := assignRoles(p, rand.New(rand.NewPCG(seed, seed)), rooms, open, 0, barrable)
+		if err != nil {
+			t.Fatalf("seed %d: assignRoles() error = %v", seed, err)
+		}
+		roles, dist := got.Roles, got.dist
 
-			if roles.Stairs != 11 || got.stairs.Room != 11 {
-				t.Fatalf("escape %v seed %d: stairs = %d, want room 11, the farthest dead end", escape, seed, roles.Stairs)
-			}
-			used := []int{roles.Start, roles.Stairs}
-			if escape {
-				// Rooms 1..11 by distance: the median (upper, index 5 of 11) is
-				// room 6, and room 6 is the free far room farthest from room 11.
-				if roles.EscapeDoor != 6 {
-					t.Fatalf("seed %d: escape door = %d, want room 6, the far room farthest from the stairs", seed, roles.EscapeDoor)
-				}
-				if roles.Switch < 7 || roles.Switch > 10 {
-					t.Fatalf("seed %d: switch = %d, want a far room 7..10", seed, roles.Switch)
-				}
-				used = append(used, roles.Switch, roles.EscapeDoor)
-			} else if roles.Switch != noRoom || roles.EscapeDoor != noRoom {
-				t.Fatalf("seed %d: floor 1 has switch %d and escape door %d, want none", seed, roles.Switch, roles.EscapeDoor)
-			}
-			used = append(used, roles.Treasure...)
-			sorted := slices.Clone(used)
-			sort.Ints(sorted)
-			if len(slices.Compact(sorted)) != len(used) {
-				t.Fatalf("escape %v seed %d: roles share a room: %+v", escape, seed, roles)
-			}
-			if n := len(roles.Treasure); n != 1 {
-				t.Fatalf("escape %v seed %d: %d treasure rooms, want 1", escape, seed, n)
-			}
-			// The farther half first: the one treasure room is a far room.
-			if dist[roles.Treasure[0]] < dist[6] {
-				t.Fatalf("escape %v seed %d: the treasure room is near, want a far room left first: %+v", escape, seed, roles)
-			}
+		if roles.Stairs != 11 || got.stairs.Room != 11 {
+			t.Fatalf("seed %d: stairs = %d, want room 11, the farthest dead end", seed, roles.Stairs)
+		}
+		used := append([]int{roles.Start, roles.Stairs}, roles.Treasure...)
+		sorted := slices.Clone(used)
+		sort.Ints(sorted)
+		if len(slices.Compact(sorted)) != len(used) {
+			t.Fatalf("seed %d: roles share a room: %+v", seed, roles)
+		}
+		if n := len(roles.Treasure); n != 1 {
+			t.Fatalf("seed %d: %d treasure rooms, want 1", seed, n)
+		}
+		// The farther half first: the one treasure room is a far room. Rooms
+		// 1..11 by distance: the median (upper, index 5 of 11) is room 6.
+		if dist[roles.Treasure[0]] < dist[6] {
+			t.Fatalf("seed %d: the treasure room is near, want a far room left first: %+v", seed, roles)
 		}
 	}
 }
 
 func TestAssignRoles_HiddenRooms_DrawnFromTheOtherDeadEnds(t *testing.T) {
 	p, rooms, open := rowOfRooms(12)
-	p.EscapeDoor, p.HiddenRooms = true, 1
+	p.HiddenRooms = 1
 	barrable := []BarredRoom{barredAt(rooms, 3), barredAt(rooms, 11)}
 
 	got, err := assignRoles(p, rand.New(rand.NewPCG(1, 1)), rooms, open, 0, barrable)
@@ -120,7 +104,7 @@ func TestAssignRoles_HiddenRooms_DrawnFromTheOtherDeadEnds(t *testing.T) {
 	if len(got.hidden) != 1 || got.hidden[0].Room != 3 {
 		t.Fatalf("hidden = %+v, want room 3", got.hidden)
 	}
-	if slices.Contains(got.Treasure, 3) || got.Switch == 3 || got.EscapeDoor == 3 {
+	if slices.Contains(got.Treasure, 3) {
 		t.Fatalf("the hidden room holds a role: %+v", got.Roles)
 	}
 }
@@ -140,21 +124,18 @@ func TestAssignRoles_Unplaceable_ReturnsInvalid(t *testing.T) {
 	tests := []struct {
 		name     string
 		rooms    int
-		escape   bool
 		hidden   int
 		barrable []int
 	}{
-		// Start plus four: the far half is rooms 3 and 4, the stairs take 4.
-		{"too few far rooms for the escape door and switch", 5, true, 0, []int{4}},
-		{"no dead end for the stairs", 12, true, 0, nil},
-		{"the farthest dead end is near", 12, true, 0, []int{2}},
-		{"too few dead ends for the hidden rooms", 12, true, 2, []int{9, 11}},
+		{"no dead end for the stairs", 12, 0, nil},
+		{"the farthest dead end is near", 12, 0, []int{2}},
+		{"too few dead ends for the hidden rooms", 12, 2, []int{9, 11}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, rooms, open := rowOfRooms(tt.rooms)
 			p.TreasureRooms = IntRange{Min: 0, Max: 0}
-			p.EscapeDoor, p.HiddenRooms = tt.escape, tt.hidden
+			p.HiddenRooms = tt.hidden
 			var barrable []BarredRoom
 			for _, i := range tt.barrable {
 				barrable = append(barrable, barredAt(rooms, i))

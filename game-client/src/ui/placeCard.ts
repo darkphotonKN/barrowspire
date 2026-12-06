@@ -74,7 +74,8 @@ export function placeCard(place: Place): CardWords {
     case "field":
       return PLACE_CARDS.field[place.field];
     case "run":
-      // floor 1 is only ever arrived on, never climbed to, whatever the run's height (R21)
+      // floor 1 is never climbed to, whatever the run's height (R21): arrived on, or come back down to
+      // by the stairs down (FS-2A6D8 §G R38), it keeps its own words
       return place.floor === 1 ? PLACE_CARDS.firstFloor : floorCard(place);
   }
 }

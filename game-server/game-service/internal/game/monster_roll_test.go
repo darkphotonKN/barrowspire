@@ -33,7 +33,7 @@ func TestFloorChange_MonsterAIKeepsTheInjectedRoll(t *testing.T) {
 	for floor := firstFloor; floor <= firstFloor+1; floor++ {
 		if floor > firstFloor {
 			failGeneration(s)
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 		}
 		require.Equal(t, floor == firstFloor, s.dungeon != nil, "floor %d", floor)
 		before := rolls

@@ -54,6 +54,15 @@ func (m *EntityManager) GetEntity(id uuid.UUID) (*Entity, bool) {
 	return entity, exists
 }
 
+// AddEntity puts an existing entity back into the manager under its own id,
+// components as they stand: the way back in for an entity RemoveEntity took
+// out, such as a kept floor's on its return (FS-2A6D8 §A R2).
+func (m *EntityManager) AddEntity(entity *Entity) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.entities[entity.ID] = entity
+}
+
 func (m *EntityManager) RemoveEntity(id uuid.UUID) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

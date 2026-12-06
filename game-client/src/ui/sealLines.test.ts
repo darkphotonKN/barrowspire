@@ -122,6 +122,11 @@ describe("SealWatch: the seal's events off the state (FS-5FZ4J §I R48, §J R53)
     expect(watched({ floor: 2, seal: seal() }, { floor: 3 })).toEqual([[], []]);
   });
 
+  // FS-2A6D8 §G R40 (I-2A6D8-4): a kept floor comes back as it stands, its seal broken before
+  it("should say nothing coming back down to a floor whose seal was broken", () => {
+    expect(watched({ floor: 3 }, { floor: 2, seal: seal({ broken: true }) })).toEqual([[], []]);
+  });
+
   it("should say the first seal breaks when the stage rises, and the seal breaks when all are", () => {
     expect(
       watched(

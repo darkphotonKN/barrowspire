@@ -28,6 +28,10 @@ import (
 * each such run was built from (R14); the party's Redis structure is untouched. A leader whose
 * connection drops inside that run hands the lead at once to the earliest-joined other member (R17).
 *
+* With the dev test room on, a party member's start_dev_room_trial at the room trial's gate is the
+* same entry with that gate in place of the Spire's door, and builds the trial; a check remembers
+* the gate it was opened from (FS-JKGJF §Change: Every variant in the trial, R23, R24).
+*
 * Who left the town or disconnected is seen on the registry's tick and again just before the run is
 * built; a membership or leader change is seen as the party cache takes it. Only the hub's loop
 * touches what is here.
@@ -38,6 +42,8 @@ import (
 type partyEntryWorlds interface {
 	// whether the player stands at the Spire's door in the hub (FS-0XMCP R12)
 	AtSpireGate(playerID uuid.UUID) bool
+	// whether the player stands at the room trial's gate in the hub (FS-JKGJF §A R5)
+	AtRoomTrialGate(playerID uuid.UUID) bool
 	// every player connected here and seated in the hub, the town, with their connection (R4)
 	TownConns() map[uuid.UUID]*websocket.Conn
 	// whether the player is connected here at all, in any world or none
@@ -46,7 +52,45 @@ type partyEntryWorlds interface {
 	// the gear read start_solo makes off the loop (checkGear); blocks
 	CheckLoadout(ctx context.Context, player *types.Player) error
 	CreateGameSession(players *types.ResolvedMatchedPlayers) *game.Session
+	// the room trial for the roster, each seated on a copy at the level cap (FS-JKGJF R25)
+	CreateRoomTrial(players []*types.Player) *game.Session
 	GetGameSession(id uuid.UUID) (*game.Session, bool)
+}
+
+// entryGate is the gate a party enters from, and so the run built for it once everyone accepts:
+// the Spire's door and an ordinary run, or the room trial's gate and the trial. Nothing else about
+// party entry differs between them (FS-JKGJF §Change: Every variant in the trial, R23, R24).
+type entryGate int
+
+const (
+	// party_enter at the Spire's door (FS-BJNYC)
+	spireEntry entryGate = iota
+	// start_dev_room_trial from a party member at the trial's gate, only with the dev test room on
+	roomTrialEntry
+)
+
+// action is the press that enters from the gate, as logs name it.
+func (g entryGate) action() constants.Action {
+	if g == roomTrialEntry {
+		return constants.ActionStartDevRoomTrial
+	}
+	return constants.ActionPartyEnter
+}
+
+// at reports whether the player stands at the gate.
+func (g entryGate) at(worlds partyEntryWorlds, playerID uuid.UUID) bool {
+	if g == roomTrialEntry {
+		return worlds.AtRoomTrialGate(playerID)
+	}
+	return worlds.AtSpireGate(playerID)
+}
+
+// build builds the gate's run for the roster, seated together.
+func (g entryGate) build(worlds partyEntryWorlds, players []*types.Player) *game.Session {
+	if g == roomTrialEntry {
+		return worlds.CreateRoomTrial(players)
+	}
+	return worlds.CreateGameSession(&types.ResolvedMatchedPlayers{LocalPlayers: players})
 }
 
 // readyCheckWindow is how long members have to answer. FS-BJNYC R7.
@@ -70,6 +114,8 @@ type readyCheck struct {
 	id      uuid.UUID
 	partyID uuid.UUID
 	leader  uuid.UUID
+	// where it was opened from, and so what it builds (FS-JKGJF R24)
+	gate entryGate
 	// the party's version as read at the press: a cached copy no newer is no change
 	version int64
 	// the roster as read at the press, in join order
@@ -139,16 +185,16 @@ func (r *partyRegistry) inParty(playerID uuid.UUID) bool {
 	return r.cache.grouped(playerID)
 }
 
-// enter handles party_enter from the leader on conn: the party is read off the loop, then
-// answered by entered. A press while the last one is still being read
-// is ignored. The hub has already answered a leader with no character or already in a run, as
-// start_solo answers them (R5).
-func (r *partyRegistry) enter(ctx context.Context, leader *types.Player, conn *websocket.Conn) {
+// enter handles a press at gate from the leader on conn, party_enter at the Spire's door or
+// start_dev_room_trial at the trial's: the party is read off the loop, then answered by entered. A
+// press while the last one is still being read is ignored. The hub has already answered a leader
+// with no character or already in a run, as start_solo answers them (R5).
+func (r *partyRegistry) enter(ctx context.Context, leader *types.Player, conn *websocket.Conn, gate entryGate) {
 	if r.closed {
 		return
 	}
 	if _, reading := r.entryReads[leader.ID]; reading {
-		slog.Debug("party_enter pressed again while being read, ignored", "player_id", leader.ID)
+		slog.Debug("party entry pressed again while being read, ignored", "action", gate.action(), "player_id", leader.ID)
 		return
 	}
 	if r.cfg.store == nil || r.cfg.worlds == nil {
@@ -163,19 +209,20 @@ func (r *partyRegistry) enter(ctx context.Context, leader *types.Player, conn *w
 		},
 		func(res partystore.Arrival, err error) {
 			delete(r.entryReads, leader.ID)
-			r.entered(ctx, leader, conn, res, err)
+			r.entered(ctx, leader, conn, gate, res, err)
 		},
 	)
 }
 
-// entered answers a press with the party as Redis holds it: R5's refusals in order, or the ready
-// check opened. The cache never decides who enters (R6).
-func (r *partyRegistry) entered(ctx context.Context, leader *types.Player, conn *websocket.Conn, res partystore.Arrival, err error) {
+// entered answers a press at gate with the party as Redis holds it: R5's refusals in order, or the
+// ready check opened. The cache never decides who enters (R6). A party's one open check, from
+// either gate, refuses a press at both (FS-JKGJF R24).
+func (r *partyRegistry) entered(ctx context.Context, leader *types.Player, conn *websocket.Conn, gate entryGate, res partystore.Arrival, err error) {
 	if r.closed {
 		return
 	}
 	if err != nil {
-		slog.Warn("party_enter: party not read", "player_id", leader.ID, "error", err)
+		slog.Warn("party entry: party not read", "action", gate.action(), "player_id", leader.ID, "error", err)
 		r.refuse(conn, leader.ID, constants.PartyNoticeUnavailable)
 		return
 	}
@@ -192,7 +239,7 @@ func (r *partyRegistry) entered(ctx context.Context, leader *types.Player, conn 
 		r.refuse(conn, leader.ID, constants.PartyNoticeTooFew)
 	case r.checks[p.ID] != nil:
 		r.refuse(conn, leader.ID, constants.PartyNoticeChecking)
-	case !r.cfg.worlds.AtSpireGate(leader.ID):
+	case !gate.at(r.cfg.worlds, leader.ID):
 		r.refuse(conn, leader.ID, constants.PartyNoticeNotAtGate)
 	default:
 		town := r.cfg.worlds.TownConns()
@@ -201,7 +248,7 @@ func (r *partyRegistry) entered(ctx context.Context, leader *types.Player, conn 
 			r.noticeNames(conn, constants.PartyNoticeNotInTown, absent)
 			return
 		}
-		r.openCheck(p, town)
+		r.openCheck(p, town, gate)
 	}
 }
 
@@ -219,13 +266,14 @@ func (r *partyRegistry) absentFromTown(p partystore.Party, town map[uuid.UUID]*w
 	return absent
 }
 
-// openCheck opens p's ready check: the leader accepted, everyone else waiting, 30 s on the clock,
-// every member shown it. Only a party of two or more gets here (R3, R5).
-func (r *partyRegistry) openCheck(p partystore.Party, town map[uuid.UUID]*websocket.Conn) {
+// openCheck opens p's ready check at gate: the leader accepted, everyone else waiting, 30 s on the
+// clock, every member shown it. Only a party of two or more gets here (R3, R5).
+func (r *partyRegistry) openCheck(p partystore.Party, town map[uuid.UUID]*websocket.Conn, gate entryGate) {
 	check := &readyCheck{
 		id:       r.cfg.newID(),
 		partyID:  p.ID,
 		leader:   p.Leader,
+		gate:     gate,
 		version:  p.Version,
 		deadline: r.cfg.now().Add(readyCheckWindow),
 	}
@@ -413,8 +461,9 @@ func (r *partyRegistry) partyReread(ctx context.Context, checkID, partyID uuid.U
 	r.buildRun(check)
 }
 
-// buildRun builds one run for every member of check, seated together, and sends each in: started,
-// then world_entered, as start_solo sends it (R13). The pod remembers the run's party (R14).
+// buildRun builds check's gate's run for every member of it, seated together, and sends each in:
+// started, then world_entered, as start_solo sends it (R13). The pod remembers the run's party
+// (R14), whichever gate built it, so the lock and succession hold in a trial too (FS-JKGJF R23).
 func (r *partyRegistry) buildRun(check *readyCheck) {
 	players, ok := r.entrants(check)
 	if !ok {
@@ -424,7 +473,7 @@ func (r *partyRegistry) buildRun(check *readyCheck) {
 	for _, p := range players {
 		roster = append(roster, p.ID)
 	}
-	run := r.cfg.worlds.CreateGameSession(&types.ResolvedMatchedPlayers{LocalPlayers: players})
+	run := check.gate.build(r.cfg.worlds, players)
 	if run == nil {
 		r.cancelCheck(check, constants.ReadyCheckReasonFailed, nil)
 		return

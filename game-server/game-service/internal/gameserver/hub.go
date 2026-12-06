@@ -105,8 +105,9 @@ type partyKeeper interface {
 	formMatched(ctx context.Context, locals, remotes []*types.Player, formed func(matchedOutcome) matchedRun)
 	// a letter to a player on podID whose match, hosted here, was cancelled (FS-988SM R8a)
 	sendMatchFailed(podID string, playerID uuid.UUID)
-	// the leader taking the party down, and a member's answer to its ready check (FS-BJNYC R3–R13)
-	enter(ctx context.Context, leader *types.Player, conn *websocket.Conn)
+	// the leader taking the party down from gate, and a member's answer to its ready check
+	// (FS-BJNYC R3–R13; FS-JKGJF R23, R24)
+	enter(ctx context.Context, leader *types.Player, conn *websocket.Conn, gate entryGate)
 	ready(ctx context.Context, member *types.Player, conn *websocket.Conn, payload map[string]interface{})
 	// the registry's clock ticks, swept on this loop like everything else it holds
 	ticks() <-chan time.Time
@@ -159,7 +160,7 @@ type SessionManager interface {
 	// entered at its own gate
 	RoomTrialOn() bool
 	AtRoomTrialGate(playerID uuid.UUID) bool
-	CreateRoomTrial(player *types.Player) *game.Session
+	CreateRoomTrial(players []*types.Player) *game.Session
 	InTown(playerID uuid.UUID) bool
 	GetConnFromPlayer(playerID uuid.UUID) (*websocket.Conn, bool)
 	CheckLoadout(ctx context.Context, player *types.Player) error
@@ -480,11 +481,15 @@ func (h *messageHub) enterField(ctx context.Context, clientPackage types.ClientP
 }
 
 // runDoor is a way into a run of one from the hub: where it stands, what a
-// member away from it is told, and how its run is built.
+// member away from it is told, how its run is built, and what a party member's
+// press there is.
 type runDoor struct {
 	at    func(playerID uuid.UUID) bool
 	away  string
 	build func(player *types.Player) *game.Session
+	// a party member's press at the door, handed to party entry; nil refuses
+	// them partyEntersTogether (FS-BJNYC R2; FS-JKGJF R23)
+	party func(ctx context.Context, player *types.Player, conn *websocket.Conn)
 }
 
 // spireDoor is start_solo's: the Spire's door and an ordinary run.
@@ -509,22 +514,29 @@ func (h *messageHub) endgameRunDoor() runDoor {
 	}
 }
 
-// roomTrialDoor is start_dev_room_trial's: its dev gate and the room trial.
-// FS-JKGJF §A R5.
+// roomTrialDoor is start_dev_room_trial's: its dev gate and the room trial,
+// a party member's press there party entry's with the trial's gate in place of
+// the Spire's door. FS-JKGJF §A R5; §Change: Every variant in the trial, R23.
 func (h *messageHub) roomTrialDoor() runDoor {
 	return runDoor{
-		at:    h.sessionManager.AtRoomTrialGate,
-		away:  awayFromGate,
-		build: h.sessionManager.CreateRoomTrial,
+		at:   h.sessionManager.AtRoomTrialGate,
+		away: awayFromGate,
+		build: func(player *types.Player) *game.Session {
+			return h.sessionManager.CreateRoomTrial([]*types.Player{player})
+		},
+		party: func(ctx context.Context, player *types.Player, conn *websocket.Conn) {
+			h.party.enter(ctx, player, conn, roomTrialEntry)
+		},
 	}
 }
 
 /**
 * startRunOfOne runs start_solo's guards, in its order, for a run of one
-* through door: no character, already in a run (resumed), in a party, away
-* from the door, unreadable gear (read off the loop), queued (read through the
-* queue, never written). Then the run is built and the member told
-* world_entered. FS-NSV3D §Requirements 8–12; FS-BDRTJ R22.
+* through door: no character, already in a run (resumed), in a party (refused,
+* or party entry's at a door that takes a party), away from the door,
+* unreadable gear (read off the loop), queued (read through the queue, never
+* written). Then the run is built and the member told world_entered.
+* FS-NSV3D §Requirements 8–12; FS-BDRTJ R22; FS-JKGJF R23.
 **/
 func (h *messageHub) startRunOfOne(ctx context.Context, clientPackage types.ClientPackage, door runDoor) {
 	action := clientPackage.Message.Action
@@ -545,10 +557,16 @@ func (h *messageHub) startRunOfOne(ctx context.Context, clientPackage types.Clie
 		return
 	}
 
-	// a party member, a party of one included, is refused: a party enters
-	// by party_enter, two or more strong (a lone leader leaves first);
-	// find_game's place, on the party cache. FS-BJNYC §Requirements 2.
+	// a party member, a party of one included, enters with the party: where
+	// the door takes a party, party entry answers the press (FS-JKGJF R23);
+	// elsewhere they are refused, a party entering by party_enter, two or more
+	// strong (a lone leader leaves first). find_game's place, on the party
+	// cache. FS-BJNYC §Requirements 2.
 	if h.party.inParty(player.ID) {
+		if door.party != nil {
+			door.party(ctx, player, clientPackage.Conn)
+			return
+		}
 		slog.Debug("Refusing a run of one: in a party", "action", action, "player_id", player.ID)
 		h.refuse(clientPackage.Conn, action, partyEntersTogether)
 		return
@@ -1102,7 +1120,7 @@ func (h *messageHub) Run(ctx context.Context) {
 				if err := h.handlePlayerExistingGame(player, clientPackage); err == nil {
 					continue
 				}
-				h.party.enter(ctx, player, clientPackage.Conn)
+				h.party.enter(ctx, player, clientPackage.Conn, spireEntry)
 
 			// A member answering their party's ready check. FS-BJNYC §Requirements 9.
 			case constants.ActionPartyReady:

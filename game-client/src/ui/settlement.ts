@@ -87,9 +87,14 @@ export function settlementRecord(settlement: SettlementPayload): RecordView {
   };
 }
 
+/**
+ * A carried row, marked if it is a find. The find sent home at an altar (FS-544VP §E R32) is
+ * tagged "Sent home" in the row's one mark, where "Found" would stand: only finds can be sent.
+ */
 function carriedRow(item: SettlementCarriedItem): RecordRow {
   const row: RecordRow = { name: itemName(item) };
-  if (item.found) row.mark = { text: "Found", tone: "found" };
+  if (item.sent_home) row.mark = { text: "Sent home", tone: "found" };
+  else if (item.found) row.mark = { text: "Found", tone: "found" };
   return row;
 }
 

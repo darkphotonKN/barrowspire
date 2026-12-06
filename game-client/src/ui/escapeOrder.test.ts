@@ -25,6 +25,9 @@ describe("escapeStep (FS-R82NV § Change C2: one press closes one thing)", () =>
     // FS-9JV5K §F R22: the run's wares panel, opened over the world's windows, before the UI scene's own
     ["the wares panel, over the gear overlay and the party panel", { ...none, wares: true, gear: true, party: true, tree: true }, "wares"],
     ["the controls panel, before the wares panel", { ...none, wares: true, controls: true }, "controls"],
+    // FS-544VP §E R29: the run's pick at the Altar of Transferring Light, the wares panel's twin
+    ["the pick, over the gear overlay and the party panel", { ...none, pick: true, gear: true, party: true }, "pick"],
+    ["the controls panel, before the pick", { ...none, pick: true, controls: true }, "controls"],
     ["the controls panel, before every other step", { letter: true, menu: true, gear: true, party: true, controls: true }, "controls"],
     // FS-X2CMM R36: the class book stands over the party panel, the tree and the gear overlay, under the menu
     ["the book, over the party panel, the tree and the gear overlay", { ...none, book: true, party: true, tree: true, gear: true }, "book"],

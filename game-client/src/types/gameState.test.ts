@@ -246,7 +246,9 @@ describe('a sealed floor on the wire (FS-5FZ4J §I R46)', () => {
     (kind) => expect(knownSealPiece(kind)).toBe(kind),
   );
 
-  it.each(['gate', 'secret_door', 'secret_shortcut', 'pit', 'portcullis'])('should know the barrier kind %s', (kind) => expect(knownBarrier(kind)).toBe(kind));
+  it.each(['gate', 'secret_door', 'secret_shortcut', 'pit', 'portcullis', 'mystery_wall'])('should know the barrier kind %s', (kind) =>
+    expect(knownBarrier(kind)).toBe(kind),
+  );
 
   it.each(['statue', '', 'Lever'])('should read an unknown piece or barrier kind %j as none, drawing nothing', (kind) => {
     expect(knownSealPiece(kind)).toBeNull();
@@ -294,6 +296,23 @@ describe('traps, poison and a search on the wire (FS-5FZ4J §I R46, R47, R49)', 
     expect(state.current_player?.timed_open?.target_kind).toBe('search');
   });
 
+  // FS-36KZS §F R33 (I-36KZS-5): a detected mystery wall and the shift that opens it, in existing fields
+  it('should keep a mystery wall and a shift timed interact as the server sends them, and a timed interact of an unknown kind', () => {
+    const wire = (target_kind: string) =>
+      JSON.parse(
+        JSON.stringify({
+          ...base,
+          current_player: { ...me, timed_open: { entity_id: 'wall-1', target_kind, elapsed: 2.5, duration: 5 } },
+          barriers: [{ entity_id: 'wall-1', kind: 'mystery_wall', cells: [{ x: 9, y: 2 }, { x: 10, y: 2 }], open: false }],
+        }),
+      );
+    const state = wire('shift') as ClientGameState;
+    expect(isGameState(state)).toBe(true);
+    expect(state.barriers?.[0]).toMatchObject({ kind: 'mystery_wall', open: false });
+    expect(state.current_player?.timed_open).toEqual({ entity_id: 'wall-1', target_kind: 'shift', elapsed: 2.5, duration: 5 });
+    expect(isGameState(wire('unbind'))).toBe(true);
+  });
+
   it.each(['spike_plate', 'dart_wall', 'fire_jet', 'tripwire', 'gas_vent'])('should know the trap kind %s', (kind) =>
     expect(knownTrap(kind)).toBe(kind),
   );
@@ -321,6 +340,24 @@ describe('traps, poison and a search on the wire (FS-5FZ4J §I R46, R47, R49)', 
     expect(state.current_player?.blessed).toBe(true);
     expect(state.other_players[0].blessed).toBe(true);
     expect(state.current_player?.timed_open?.target_kind).toBe('pray');
+  });
+
+  // FS-544VP §D R22, §E R33 (I-544VP-6): the Altar of Transferring Light and sent_home, as game-service's
+  // types.TransferAltarState and PublicPlayerState.SentHome send them
+  it('should keep the Altar of Transferring Light and sent_home as the server sends them, and no sent_home before a sending', () => {
+    const wire = JSON.parse(
+      JSON.stringify({
+        ...base,
+        current_player: { ...me, sent_home: true },
+        other_players: [{ ...me, id: 'p2', entity_id: 'e2' }],
+        transfer_altar: { entity_id: 'transfer-1', position: { x: 640, y: 320 } },
+      }),
+    );
+    expect(isGameState(wire)).toBe(true);
+    const state = wire as ClientGameState;
+    expect(state.transfer_altar).toEqual({ entity_id: 'transfer-1', position: { x: 640, y: 320 } });
+    expect(state.current_player?.sent_home).toBe(true);
+    expect(state.other_players[0].sent_home).toBeUndefined();
   });
 
   // FS-9JV5K §A R4 (I-9JV5K-5): the wandering merchant, as game-service's types.MerchantState sends him

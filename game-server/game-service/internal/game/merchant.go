@@ -27,16 +27,6 @@ func merchantFor(rng populationRand, depth int, top bool, chance float64) bool {
 	return rng.Float64() < chance
 }
 
-// merchantRoomOpen is the merchant's own rule on top of the respite room's:
-// not the switch's or the escape door's room either. FS-9JV5K §A R1.
-func (d *dungeonFloor) merchantRoomOpen(room int) bool {
-	roles := d.layout.Roles
-	if !roles.HasEscapeDoor() {
-		return true
-	}
-	return room != roles.Switch && room != roles.EscapeDoor
-}
-
 /**
 * layMerchant stands the floor's merchant where he was planned, his wares
 * rolled now, the tome among them when he offers it (FS-9JV5K §A R3, §E R18).
@@ -47,11 +37,18 @@ func (s *Session) layMerchant(depth int, d *dungeonFloor) {
 	if !ok {
 		return
 	}
+	s.standMerchant(depth, r.at)
+}
+
+// standMerchant stands a merchant of the floor at depth at at, his wares
+// rolled now, the tome among them when he offers it: his respite room's, or a
+// reward chamber's (FS-36KZS §E R30).
+func (s *Session) standMerchant(depth int, at point) {
 	wares := s.merchantWares()
 	if s.offerTome(depth) {
 		wares = append(wares, components.Ware{Kind: components.WareTomeOfFilth, Price: MerchantTomePrice, Left: MerchantTomeStock})
 	}
-	CreateMerchantEntity(s.EntityManager, r.at.x, r.at.y, wares)
+	CreateMerchantEntity(s.EntityManager, at.x, at.y, wares)
 }
 
 // merchantPotionLine is one of the merchant's health potion lines: the heal

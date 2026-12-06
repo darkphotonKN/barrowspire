@@ -90,6 +90,10 @@ server state and sends intents. ✅
 - [ ] Challenge rooms → FS-9TR4A
 - [ ] Hold to outline interactables → FS-0CQS4
 - [ ] Hidden caches, wall clues and shortcuts → FS-0CQS4
+- [x] Mystery walls found, outlined and opened → FS-36KZS
+- [x] The escape door's locked and unlocked looks → FS-36KZS
+- [x] Stairs down to a kept floor → FS-2A6D8
+- [x] Send a run find to the stash at an altar → FS-544VP
 
 ### Character
 
@@ -271,7 +275,7 @@ server state and sends intents. ✅
 
 - [ ] Dev gallery of reusable visual pieces → FS-1819Q
 - [ ] Dev-only test room entry and view → FS-BDRTJ
-- [ ] Dev-only room trial entry → FS-JKGJF
+- [x] Dev-only room trial entry → FS-JKGJF
 
 ### Transport
 

@@ -18,10 +18,11 @@ import (
 * A dungeon floor is a run floor built from the dungeon generator: rooms joined
 * by corridors on a grid of cells (FS-KE075 §B, ADR-0061). Its shell walls are
 * entities from the generator's rects, its party stands in the start room, its
-* switch, escape door and stairs in their own far rooms, its containers one per
-* room, and every body on it is placed by drawing walkable cells of the region
-* it belongs in (ADR-0061 Decision 8), never by testing "outside every
-* keep-out rect", which fails where almost every point is rock.
+* stairs in their own far room, the escape door or switch it owes in its owed
+* mystery chamber (FS-36KZS §D), its containers one per room, and every body
+* on it is placed by drawing walkable cells of the region it belongs in
+* (ADR-0061 Decision 8), never by testing "outside every keep-out rect",
+* which fails where almost every point is rock.
 *
 * Room roles stay on the server: the floor map carries the regions, never which
 * room is which (FS-KE075 §B R12).
@@ -29,14 +30,13 @@ import (
 
 // dungeonParams is the generator's parameter set for a run floor built as a
 // dungeon. Every Spire floor is one, on floor 1's set (FS-M8CSE §C R12-13), and
-// a sealed one: its stairs in a dead end (FS-5FZ4J §A). Floor 1 has no escape
-// door and no switch, floors 2+ have both (§A R6-R7). A floor that needs its
-// own set is a new parameter set here (ADR-0061 Decision 2). A floor of
-// buildings is now only what a failed generation leaves.
-func dungeonParams(depth int) (levelgen.DungeonParams, bool) {
-	p := levelgen.DungeonFloor1Params
-	p.EscapeDoor = depth > firstFloor
-	return p, true
+// a sealed one: its stairs in a dead end (FS-5FZ4J §A). The escape door and
+// switch hold no room: the floor build asks for an owed chamber on the escape
+// plan's floors (FS-36KZS §B R13, R17). A floor that needs its own set is a
+// new parameter set here (ADR-0061 Decision 2). A floor of buildings is now
+// only what a failed generation leaves.
+func dungeonParams() (levelgen.DungeonParams, bool) {
+	return levelgen.DungeonFloor1Params, true
 }
 
 // dungeonGenerator is the dungeon generator the floor build calls. A session
@@ -75,8 +75,9 @@ type dungeonFloor struct {
 	layout levelgen.DungeonLayout
 	// region is each cell's region id, row by row; 0 is rock.
 	region []int
-	// doorway marks a room's cells 4-adjacent to a corridor, and a secret
-	// shortcut's mouths (FS-0CQS4 §E R24).
+	// doorway marks a room's cells 4-adjacent to a corridor, a secret
+	// shortcut's mouths (FS-0CQS4 §E R24) and the cells before a mystery
+	// chamber's wall row (FS-36KZS §C R24).
 	doorway []bool
 	// hidden is what each of the layout's hidden rooms holds, by its place
 	// in layout.Hidden, as the floor drew it (FS-5FZ4J §F R35, R39)
@@ -90,9 +91,11 @@ type dungeonFloor struct {
 	// respites are the floor's respite rooms and where their fixtures stand,
 	// held while it is planned (§G R40)
 	respites []respite
-	// encounter is the floor's encounter, its room and its NPCs' spots, nil
-	// with none (FS-4EC7Z §A R1-R2)
-	encounter *encounterPlan
+	// encounters are the floor's encounters, each its kind, its room and its
+	// NPCs' spots: one at most on a Spire floor, one of each of three kinds on
+	// the room trial's floor 1 (FS-4EC7Z §A R1-R2; FS-JKGJF §Change: Every
+	// variant in the trial, R37)
+	encounters []*encounterPlan
 	// challenges are the floor's challenge rooms, each its kind and rooms: one
 	// at most on a Spire floor, one of each kind in the room trial (FS-9TR4A
 	// §A R1-R3, R11)
@@ -100,6 +103,10 @@ type dungeonFloor struct {
 	// contents is what each room holds, by room index, given once the seals,
 	// respites and encounter are planned (FS-KE075 §Change: Room variety R77)
 	contents []roomContent
+	// reward is what the floor's reward chamber holds, by its roll; none
+	// when the floor rolled none or its generator found no room for one
+	// (FS-36KZS §E R30-R31)
+	reward rewardUse
 }
 
 func newDungeonFloor(layout levelgen.DungeonLayout) *dungeonFloor {
@@ -120,19 +127,26 @@ func newDungeonFloor(layout levelgen.DungeonLayout) *dungeonFloor {
 			d.doorway[c.Y*layout.Cols+c.X] = true
 		}
 	}
+	// so are the host room's cells before a mystery chamber's wall row, so
+	// nothing laid blocks the wall (FS-36KZS §C R24)
+	for _, ch := range layout.Chambers {
+		for _, c := range chamberFront(ch) {
+			d.doorway[c.Y*layout.Cols+c.X] = true
+		}
+	}
 	return d
 }
 
 /**
 * generateDungeonFloor draws the floor's seed, generates its layout and finds
-* where its switch, escape door and stairs stand, trying a fresh seed if the
+* where what it owes (FS-36KZS §D R26), its stairs and seals stand, trying a fresh seed if the
 * first is exhausted or leaves a fixture no spot (FS-KE075 §B R14, R17). nil
 * when both seeds fail: the floor is then built of buildings so the run still
 * plays (ADR-0061 Decision 13, FS-M8CSE §C R15). Nothing is laid yet; a seed
 * that fails leaves nothing behind.
 **/
 func (s *Session) generateDungeonFloor(depth, arriving int) (*dungeonFloor, dungeonFixtures) {
-	params, isDungeon := dungeonParams(depth)
+	params, isDungeon := dungeonParams()
 	if !isDungeon {
 		return nil, dungeonFixtures{}
 	}
@@ -146,6 +160,9 @@ func (s *Session) generateDungeonFloor(depth, arriving int) (*dungeonFloor, dung
 	draw := s.drawFloor(depth, alive, s.hiddenAltarUses(depth)...)
 	params.HiddenRooms = len(draw.hidden)
 	params.SecretShortcut = draw.shortcut
+	// the escape plan's floors ask for the chamber the escape door or switch
+	// stands in (FS-36KZS §B R13)
+	params.OwedChamber = s.owedAt(depth) != owedNone
 
 	for try := range dungeonGenerations {
 		// drawn from the session's spawn source, so a seeded run builds the
@@ -192,12 +209,12 @@ func (s *Session) generateDungeonFloor(depth, arriving int) (*dungeonFloor, dung
 		}
 		// the merchant's after the fountain's, in a room of its own (FS-9JV5K §A R1)
 		if draw.merchant {
-			s.planRespite(d, respiteMerchant, constants.ContainerWidthRadius, constants.ContainerHeightRadius, d.merchantRoomOpen)
+			s.planRespite(d, respiteMerchant, constants.ContainerWidthRadius, constants.ContainerHeightRadius, nil)
 		}
 		// the encounter's after the respites', in a room none of theirs
 		// (FS-4EC7Z §A R1-R2)
 		if kind, ok := encounterFor(s.spawnRand, depth, s.isTopFloor(depth), s.tuning); ok {
-			s.planEncounter(d, kind)
+			s.planEncounter(d, kind, nil)
 		}
 		// the challenge room's after the encounter's, in rooms none of the
 		// above hold (FS-9TR4A §A R3)
@@ -205,6 +222,10 @@ func (s *Session) generateDungeonFloor(depth, arriving int) (*dungeonFloor, dung
 		// what every other room holds, the claims above made (FS-KE075
 		// §Change: Room variety R77)
 		d.planContents(depth)
+		// the reward chamber last, onto the floor as planned, its roll the
+		// seed's and the depth's, no draw of the spawn source: nothing
+		// planned above moves (FS-36KZS §E R31-R32)
+		s.addRewardChamber(d, params, depth, rewardChamberFor(seed, depth, s.isTopFloor(depth), draw.merchant, s.tuning))
 		slog.Debug("Dungeon floor generated",
 			"sessionID", s.ID, "floor", depth, "seed", seed, "attempt", layout.Attempt, "rooms", len(layout.Rooms))
 		return d, fixtures
@@ -215,12 +236,19 @@ func (s *Session) generateDungeonFloor(depth, arriving int) (*dungeonFloor, dung
 	return nil, dungeonFixtures{}
 }
 
-// dungeonFixtures is where a dungeon floor's escape door, switch, stairs and
-// seals stand, found before anything is laid. stairs and seals are unset on
-// the top floor, the escape door and switch on floor 1 (hasEscapeDoor false).
+// dungeonFixtures is where a dungeon floor's owed escape door or switch,
+// stairs and seals stand, found before anything is laid. stairs and seals are
+// unset on the top floor, owedAt where the floor owes nothing (owedNone).
 type dungeonFixtures struct {
-	exitDoor, exitSwitch, stairs point
-	hasEscapeDoor                bool
+	stairs point
+	// owed is what the floor owes by the escape plan, standing at owedAt in
+	// its owed chamber (FS-36KZS §D R26-R27)
+	owed   owedUse
+	owedAt point
+	// stairsDown is the way down, in the start room, set only on a floor
+	// above the run's first (hasStairsDown, FS-2A6D8 §D R20)
+	stairsDown    point
+	hasStairsDown bool
 	// seals are the floor's seals, in chain order (FS-5FZ4J §B R9)
 	seals []sealPlan
 }
@@ -236,23 +264,24 @@ func (s *Session) isTopFloor(depth int) bool {
 // top, and floor 1 is never the top (FS-F6F88 §Requirements 7).
 func (s *Session) hasStairs(depth int) bool { return !s.isTopFloor(depth) }
 
-// placeFixtures finds the escape door's, the switch's and the stairs' spots in
-// their rooms, each through the occupied-area check; a floor whose roles have
-// no escape door (floor 1, FS-5FZ4J §A R6) places neither it nor the switch. A
-// floor with stairs is sealed by seals, its drawn kinds: their pieces are found
-// last (FS-5FZ4J §A R1, §H R45). An error when a room has none: the layout
+// placeFixtures finds the spot of what the floor owes, the escape door or the
+// switch, on its owed chamber's back-row middle cell (FS-36KZS §D R27), and
+// the stairs' in their room, each through the occupied-area check; a floor
+// that owes nothing places neither. A floor with stairs is sealed by seals,
+// its drawn kinds: their pieces are found last (FS-5FZ4J §A R1, §H R45). An error when a room has none: the layout
 // cannot be laid (FS-KE075 §B R14).
 func (s *Session) placeFixtures(depth int, d *dungeonFloor, seals []components.SealKind) (dungeonFixtures, error) {
-	roles := d.layout.Roles
-	f := dungeonFixtures{hasEscapeDoor: roles.HasEscapeDoor()}
-	var ok bool
-	if f.hasEscapeDoor {
-		if f.exitDoor, ok = s.placeFixture(d, roles.EscapeDoor, constants.ContainerWidthRadius, constants.ContainerHeightRadius); !ok {
-			return f, fmt.Errorf("the escape door's room %d has no spot off its doorways", roles.EscapeDoor)
+	f := dungeonFixtures{owed: s.owedAt(depth)}
+	if f.owed != owedNone {
+		ch, ok := owedChamberIn(d.layout)
+		if !ok {
+			return f, fmt.Errorf("the floor owes the escape door or switch but has no owed chamber")
 		}
-		if f.exitSwitch, ok = s.placeFixture(d, roles.Switch, constants.ContainerWidthRadius, constants.ContainerHeightRadius); !ok {
-			return f, fmt.Errorf("the switch's room %d has no spot off its doorways", roles.Switch)
+		rw, rh := constants.ContainerWidthRadius, constants.ContainerHeightRadius
+		if f.owedAt, ok = s.chamberSpot(d, ch, rw, rh); !ok {
+			return f, fmt.Errorf("the owed chamber off room %d has no spot", ch.Host)
 		}
+		s.holdFixture(f.owedAt, rw, rh)
 	}
 	if s.hasStairs(depth) {
 		var err error
@@ -263,6 +292,11 @@ func (s *Session) placeFixtures(depth int, d *dungeonFloor, seals []components.S
 			return f, err
 		}
 		d.seals = f.seals
+	}
+	// the stairs down, in the start room, before the party's formation
+	// (FS-2A6D8 §D R20); never a reason to drop the seed
+	if f.hasStairsDown = s.hasStairsDown(depth); f.hasStairsDown {
+		f.stairsDown = s.placeStairsDown(d, depth)
 	}
 	return f, nil
 }
@@ -289,11 +323,13 @@ func (s *Session) placeStairs(d *dungeonFloor, seals []components.SealKind) (poi
 	return at, nil
 }
 
-// layDungeon lays a dungeon floor out: its shell walls, then the switch and
-// escape door (floors 2+), the stairs, and the gate and seal pieces of a
+// layDungeon lays a dungeon floor out: its shell walls, then the escape door
+// or switch it owes (FS-36KZS §D R27), the stairs up, the stairs down (above
+// the run's first floor, FS-2A6D8 §D R20), and the gate and seal pieces of a
 // sealed floor where they were found, its secret doors and hidden rooms'
 // contents, its secret shortcut, its fountain, its challenge room (FS-9TR4A),
-// then its containers, the tome and altars, its traps, its hidden caches and,
+// its reward chamber's contents (FS-36KZS §E R30), its mystery walls (§C
+// R18), then its containers, the tome and altars, its traps, its hidden caches and,
 // last, its wall clues. The party and the monsters come after, as on every
 // floor (FS-5FZ4J §H R45, FS-0CQS4 §A R3, §D R22).
 func (s *Session) layDungeon(depth int, d *dungeonFloor, fixtures dungeonFixtures) {
@@ -303,22 +339,15 @@ func (s *Session) layDungeon(depth int, d *dungeonFloor, fixtures dungeonFixture
 		CreateWallEntity(s.EntityManager, WallConfig{X: wall.X, Y: wall.Y, Width: wall.W, Height: wall.H}, uuid.Nil)
 	}
 
-	// floor 1 has neither (FS-5FZ4J §A R6): the switch handler then finds no
-	// door to unlock, and no floor's ids outlive it
-	exitDoorID, switchIDs := uuid.Nil, []uuid.UUID(nil)
-	if fixtures.hasEscapeDoor {
-		exitDoorID = CreateEscapeDoorEntity(s.EntityManager, EscapeConfig{X: fixtures.exitDoor.x, Y: fixtures.exitDoor.y}).ID
-		switchIDs = []uuid.UUID{CreateSwitchEntity(s.EntityManager, SwitchConfig{X: fixtures.exitSwitch.x, Y: fixtures.exitSwitch.y, SwitchID: 1}).ID}
-	}
-
-	// the switch handler reads these from the message goroutine
-	s.mu.Lock()
-	s.exitDoorEntityID = exitDoorID
-	s.switchEntityIDs = switchIDs
-	s.mu.Unlock()
+	// the escape door, its lock the plan's, or the switch, in the owed
+	// chamber, for the mystery wall laid below to conceal (FS-36KZS §D R27)
+	s.layOwed(fixtures.owed, fixtures.owedAt)
 
 	if s.hasStairs(depth) {
 		CreateStairsEntity(s.EntityManager, StairsConfig{X: fixtures.stairs.x, Y: fixtures.stairs.y})
+	}
+	if fixtures.hasStairsDown {
+		CreateStairsEntity(s.EntityManager, StairsConfig{X: fixtures.stairsDown.x, Y: fixtures.stairsDown.y, Direction: components.StairsDown})
 	}
 	s.laySeals(d, fixtures.seals)
 	s.layHiddenRooms(d)
@@ -334,6 +363,12 @@ func (s *Session) layDungeon(depth int, d *dungeonFloor, fixtures dungeonFixture
 	// the challenge room's chest and pieces, in rooms the containers keep out
 	// of (FS-9TR4A §A R3)
 	s.layChallenge(d)
+	// the reward chamber's merchant or better chest, in its chamber, for the
+	// mystery wall laid next to conceal (FS-36KZS §E R30)
+	s.layRewardChamber(depth, d)
+	// the mystery walls over their chambers, after anything laid in a chamber
+	// and before the containers (FS-36KZS §C R18, R21)
+	s.layMysteryWalls(d)
 
 	s.layDungeonContainers(d)
 
@@ -341,6 +376,8 @@ func (s *Session) layDungeon(depth int, d *dungeonFloor, fixtures dungeonFixture
 	// the open, after the containers (FS-3103M §C R8-R9, FS-5FZ4J §G R42)
 	s.layTomeAndAltar(depth, d)
 	s.layHallowedAltar(depth, d)
+	// the Altar of Transferring Light, on its own stream (FS-544VP §A R6)
+	s.layTransferAltar(depth, d)
 
 	// the traps, last of the ground (FS-5FZ4J §H R45), then the hidden
 	// caches in the rooms' walls (FS-0CQS4 §A R3)

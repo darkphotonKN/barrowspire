@@ -12,6 +12,7 @@
 
 import { screenToWorld, type Point } from "@/render/iso";
 import type { LightSource } from "@/render/lighting/lighting";
+import { palette } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
 import { tileHash } from "./ground";
 
@@ -19,9 +20,11 @@ import { tileHash } from "./ground";
  * What kind of fixed light a pool is: the budget drops by kind. `interactable` is the faint pool
  * a chest or switch stands in under the tower's dark ambient (§B.7's readability floor);
  * `hallowed_altar` the hallowed altar's candles while it is dormant (FS-5FZ4J §J R51);
+ * `transfer_altar` the Altar of Transferring Light's held light (FS-544VP §E R26);
  * `merchant_lantern` the wandering merchant's lantern (FS-9JV5K §F R21); `way_out` the pool the way out
  * at the fallen top boss stands in (FS-R82P4 §E R18); `gate` the pool a field interior's door or stairs
- * stands in (FS-RSRDG §E R34).
+ * stands in (FS-RSRDG §E R34); `escape_door` the cold pool an unlocked or open escape door stands in
+ * (FS-36KZS §G R38).
  */
 export type FixedLightKind =
   | "stairs"
@@ -31,8 +34,10 @@ export type FixedLightKind =
   | "brazier"
   | "slit"
   | "hallowed_altar"
+  | "transfer_altar"
   | "merchant_lantern"
-  | "way_out";
+  | "way_out"
+  | "escape_door";
 
 /** The most fixed lights one floor stamps. */
 export const FIXED_LIGHT_CAP = 24;
@@ -42,15 +47,18 @@ export const TOMB_FIXED_LIGHT_CAP = 12;
 
 /**
  * Past the cap, lights go in this order (§C.6), an interactable's pool last of all: it is what
- * keeps a chest reading as one. Just before it go the hallowed altar's candles, then the merchant's
- * lantern: they mark a Pray still to be had and a trader to reach, as the pool marks a chest. The
- * stairs pool, a gate's and the way out's pool are not on it: they are never dropped.
+ * keeps a chest reading as one. Just before it go the hallowed altar's candles, then the Altar of
+ * Transferring Light's light in their place beside them (FS-544VP §E R26), then the merchant's
+ * lantern: they mark a Pray still to be had, a find to send home and a trader to reach, as the pool
+ * marks a chest. The stairs pool, a gate's, the way out's pool and an unlocked escape door's are not
+ * on it: they are never dropped.
  */
 const DROP_ORDER: readonly FixedLightKind[] = [
   "slit",
   "brazier",
   "sconce",
   "hallowed_altar",
+  "transfer_altar",
   "merchant_lantern",
   "interactable",
 ];
@@ -72,6 +80,25 @@ export function interactablePool(at: Point, seed: number): LightSource {
   };
 }
 
+/**
+ * The Altar of Transferring Light's held light (FS-544VP §E R26, §F R35): a soft, still pool over the
+ * altar at `at` (screen px) in its own transferLight, the one cool light in the barrow. Held, not a
+ * flame, so it never flickers; softer than a sconce, brighter than an interactable's glint. The same
+ * whether its baked sheet stands or its stand-in does. One of the floor's fixed lights, kind
+ * `transfer_altar`.
+ */
+export function transferAltarLight(at: Point, seed: number): LightSource {
+  return {
+    x: at.x,
+    y: at.y,
+    radius: 120,
+    color: palette.transferAltarLight,
+    intensity: 0.45,
+    flicker: 0,
+    seed,
+  };
+}
+
 /** One fixed light: its kind, where it stands (any fixed frame), and what the scene stamps. */
 export interface FixedLight<T> {
   kind: FixedLightKind;
@@ -85,7 +112,8 @@ const dropRank = (l: FixedLight<unknown>) =>
 
 /**
  * The lights to stamp, in the order given: all of them while they fit under `cap`, else less the
- * slits, then braziers, then sconces needed to fit. The stairs pool and the way out's always survive.
+ * slits, then braziers, then sconces needed to fit. The stairs pool, the way out's and an unlocked
+ * escape door's always survive.
  */
 export function budgetLights<L extends FixedLight<unknown>>(
   lights: readonly L[],

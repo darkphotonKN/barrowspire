@@ -22,7 +22,7 @@ func chainedRun(t *testing.T, first, second components.SealKind) (*Session, uuid
 		s, ids := dungeonRun(t, seed, 1, 0)
 		floor := currentFloor(t, s)
 		floor.Count, floor.Depth = 12, 8
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 		if s.dungeon == nil {
 			continue
 		}

@@ -311,7 +311,12 @@ type PlayerItems struct {
 	ConsumedItemIds []string `protobuf:"bytes,5,rep,name=consumed_item_ids,json=consumedItemIds,proto3" json:"consumed_item_ids,omitempty"`
 	// Whose finds: the character in play (FS-50MTX R30). Empty on an event
 	// written before FS-50MTX shipped (R32).
-	CharacterId   string `protobuf:"bytes,6,opt,name=character_id,json=characterId,proto3" json:"character_id,omitempty"`
+	CharacterId string `protobuf:"bytes,6,opt,name=character_id,json=characterId,proto3" json:"character_id,omitempty"`
+	// Items this member sent home from inside the run at an Altar of
+	// Transferring Light, each a find (no instance_id). The consumer stores each
+	// as a new instance in the member's stash, whatever else the event says
+	// (FS-544VP R17, R18). Empty means nothing sent.
+	SentHome      []*Item `protobuf:"bytes,7,rep,name=sent_home,json=sentHome,proto3" json:"sent_home,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -386,6 +391,13 @@ func (x *PlayerItems) GetCharacterId() string {
 		return x.CharacterId
 	}
 	return ""
+}
+
+func (x *PlayerItems) GetSentHome() []*Item {
+	if x != nil {
+		return x.SentHome
+	}
+	return nil
 }
 
 // FS-T60CR §C R13-R15, ADR-0106: one escaped delver's run currency, banked to
@@ -904,14 +916,15 @@ const file_api_proto_events_game_proto_rawDesc = "" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x125\n" +
 	"\vplayerItems\x18\x04 \x03(\v2\x13.events.PlayerItemsR\vplayerItems\x12\x18\n" +
 	"\apartial\x18\x05 \x01(\bR\apartial\x12,\n" +
-	"\x12settled_member_ids\x18\x06 \x03(\tR\x10settledMemberIds\"\xff\x01\n" +
+	"\x12settled_member_ids\x18\x06 \x03(\tR\x10settledMemberIds\"\xaa\x02\n" +
 	"\vPlayerItems\x12\x1b\n" +
 	"\tmember_id\x18\x01 \x01(\tR\bmemberId\x12/\n" +
 	"\tequipment\x18\x02 \x01(\v2\x11.events.EquipmentR\tequipment\x12*\n" +
 	"\tinventory\x18\x03 \x03(\v2\f.events.ItemR\tinventory\x12'\n" +
 	"\x0floadout_unknown\x18\x04 \x01(\bR\x0eloadoutUnknown\x12*\n" +
 	"\x11consumed_item_ids\x18\x05 \x03(\tR\x0fconsumedItemIds\x12!\n" +
-	"\fcharacter_id\x18\x06 \x01(\tR\vcharacterId\"\xdd\x01\n" +
+	"\fcharacter_id\x18\x06 \x01(\tR\vcharacterId\x12)\n" +
+	"\tsent_home\x18\a \x03(\v2\f.events.ItemR\bsentHome\"\xdd\x01\n" +
 	"\x13CurrencyBankedEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x1d\n" +
 	"\n" +
@@ -998,22 +1011,23 @@ var file_api_proto_events_game_proto_depIdxs = []int32{
 	3,  // 3: events.ItemsExtractedEvent.playerItems:type_name -> events.PlayerItems
 	5,  // 4: events.PlayerItems.equipment:type_name -> events.Equipment
 	6,  // 5: events.PlayerItems.inventory:type_name -> events.Item
-	6,  // 6: events.Equipment.weapon:type_name -> events.Item
-	6,  // 7: events.Equipment.head:type_name -> events.Item
-	6,  // 8: events.Equipment.chest:type_name -> events.Item
-	6,  // 9: events.Equipment.gloves:type_name -> events.Item
-	6,  // 10: events.Equipment.legs:type_name -> events.Item
-	6,  // 11: events.Equipment.ring_1:type_name -> events.Item
-	6,  // 12: events.Equipment.ring_2:type_name -> events.Item
-	6,  // 13: events.Equipment.consumable_1:type_name -> events.Item
-	6,  // 14: events.Equipment.consumable_2:type_name -> events.Item
-	6,  // 15: events.Equipment.consumable_3:type_name -> events.Item
-	7,  // 16: events.Item.affixes:type_name -> events.ItemAffix
-	17, // [17:17] is the sub-list for method output_type
-	17, // [17:17] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	6,  // 6: events.PlayerItems.sent_home:type_name -> events.Item
+	6,  // 7: events.Equipment.weapon:type_name -> events.Item
+	6,  // 8: events.Equipment.head:type_name -> events.Item
+	6,  // 9: events.Equipment.chest:type_name -> events.Item
+	6,  // 10: events.Equipment.gloves:type_name -> events.Item
+	6,  // 11: events.Equipment.legs:type_name -> events.Item
+	6,  // 12: events.Equipment.ring_1:type_name -> events.Item
+	6,  // 13: events.Equipment.ring_2:type_name -> events.Item
+	6,  // 14: events.Equipment.consumable_1:type_name -> events.Item
+	6,  // 15: events.Equipment.consumable_2:type_name -> events.Item
+	6,  // 16: events.Equipment.consumable_3:type_name -> events.Item
+	7,  // 17: events.Item.affixes:type_name -> events.ItemAffix
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_api_proto_events_game_proto_init() }

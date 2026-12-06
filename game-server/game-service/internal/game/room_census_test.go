@@ -34,7 +34,7 @@ func TestRoomCensus(t *testing.T) {
 		s, _ := dungeonRun(t, seed, 1, 0)
 		for depth := 1; depth <= 2; depth++ {
 			if depth == 2 {
-				s.regenerateFloor()
+				s.stepFloor(components.StairsUp)
 			}
 			d := s.dungeon
 			if d == nil {
@@ -86,9 +86,6 @@ func TestRoomCensus(t *testing.T) {
 func censusOf(s *Session, d *dungeonFloor) (kinds []string, monsters, containers, traps int) {
 	roles := d.layout.Roles
 	role := map[int]string{roles.Start: "role: start", roles.Stairs: "role: stairs"}
-	if roles.HasEscapeDoor() {
-		role[roles.Switch], role[roles.EscapeDoor] = "role: switch", "role: escape door"
-	}
 	for _, r := range roles.Treasure {
 		role[r] = "role: treasure"
 	}

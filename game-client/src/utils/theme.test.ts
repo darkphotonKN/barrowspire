@@ -187,3 +187,26 @@ describe("the class book's pigments (FS-X2CMM R45, ADR-0094)", () => {
     for (const key of mains) expect(lum(rgb(BARROW_HEX.pigmentBone)), key).toBeGreaterThan(lum(rgb(BARROW_HEX[key])) + 60);
   });
 });
+
+// FS-544VP §F R35 (charter default, ADR-0013): the Altar of Transferring Light's own colour, a pale
+// moonlit silver-blue, a hue no other token holds; its light and glow wear it and nothing else does.
+describe("the Altar of Transferring Light's colour (FS-544VP R35)", () => {
+  it("should be one colour in BARROW and BARROW_HEX", () => {
+    expect(Number.parseInt(BARROW.transferLight.slice(1), 16)).toBe(BARROW_HEX.transferLight);
+  });
+
+  it("should be a pale blue, cooler than the tree's silver it sits beside", () => {
+    const [r, g, b] = rgb(BARROW_HEX.transferLight);
+    expect(lum([r, g, b])).toBeGreaterThan(190);
+    expect(b).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(r);
+    const [sr, , sb] = rgb(BARROW_HEX.silver);
+    expect(b - r).toBeGreaterThan(sb - sr + 20);
+  });
+
+  it("should keep apart from every other token", () => {
+    const self = rgb(BARROW_HEX.transferLight);
+    for (const [key, value] of Object.entries(BARROW_HEX))
+      if (key !== "transferLight") expect(dist(self, rgb(value)), key).toBeGreaterThan(30);
+  });
+});

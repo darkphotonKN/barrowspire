@@ -292,3 +292,7 @@ fields are the contract between the two halves:
 ## Change: Minimap modes: enlarged and overlay → FS-1SEF0
 
 ## Change: Sealed floors → FS-5FZ4J
+
+## Change: The hidden escape → FS-36KZS
+
+## Change: Kept floors and stairs down → FS-2A6D8

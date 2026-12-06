@@ -47,6 +47,13 @@ func TestFormatStateToClientState_CarriesFloorOnlyInARun(t *testing.T) {
 			_, hasStairs := wire["stairs"]
 			assert.Equal(t, tt.withFloor, hasFloor, "floor on the wire")
 			assert.Equal(t, tt.withFloor, hasStairs, "stairs on the wire")
+			// the run's floor-change count, by which the client tells a floor
+			// change from a late frame (FS-2A6D8 §F R35)
+			floorChange, hasFloorChange := wire["floor_change"]
+			assert.Equal(t, tt.withFloor, hasFloorChange, "floor_change on the wire")
+			if tt.withFloor {
+				assert.Equal(t, 1.0, floorChange)
+			}
 			assert.NotContains(t, wire, "floor_count", "the height never leaves the server")
 		})
 	}

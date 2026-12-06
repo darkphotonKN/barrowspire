@@ -114,7 +114,7 @@ func TestRegenerateFloor_ClearsTheHound(t *testing.T) {
 	gx, gy := groundNear(t, s, at.X, at.Y, 2)
 	callTheHound(t, s, archer, gx, gy)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.Empty(t, hounds(s), "the old floor's hound went with it")
 }

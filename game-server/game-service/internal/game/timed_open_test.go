@@ -556,14 +556,12 @@ func TestTimedOpen_AFloorChangeLeavesNone(t *testing.T) {
 	reach(t, s, player, chestID)
 	require.NotNil(t, timedOpenOf(delver))
 
-	require.NoError(t, s.regenerateFloor())
-	// where the body stood is not what ends it here: the container is gone
-	open := timedOpenOf(delver)
-	open.FromX, open.FromY = transformOf(t, delver).X, transformOf(t, delver).Y
-	tick(s)
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	_, stands := s.EntityManager.GetEntity(chestID)
 	require.False(t, stands, "the container went with the floor")
+	// the change itself ends it: the container is kept with its floor, and
+	// would stand again on a return (FS-2A6D8 §B R11)
 	assert.Nil(t, timedOpenOf(delverEntity(t, s, player)), "a floor change leaves no timed open")
 }
 

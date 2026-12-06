@@ -85,7 +85,7 @@ func TestCastSkill_RecallPullsTwoTeammatesFromOtherRooms(t *testing.T) {
 	assert.Equal(t, manaBefore-75, currentResource(mageBody), "75 mana")
 	assert.Equal(t, true, pageOnWire(t, s, mage, components.PageRecall)["spent"], "spent on the wire")
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	assert.Equal(t, false, pageOnWire(t, s, mage, components.PageRecall)["spent"], "ready on the next floor")
 }
 

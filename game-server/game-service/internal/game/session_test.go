@@ -1198,12 +1198,11 @@ func TestHandleInteract_OutOfReach_RepliesTooFar(t *testing.T) {
 		"door":      func(s *Session) uuid.UUID { return s.AddDoor(490, 490, 20, 20) },
 		"container": func(s *Session) uuid.UUID { return s.AddContainer(500, 500, components.ContainerKindChest) },
 		"switch": func(s *Session) uuid.UUID {
-			s.exitDoorEntityID = s.AddEscape(900, 900)
+			s.AddEscape(900, 900)
 			return CreateSwitchEntity(s.EntityManager, SwitchConfig{X: 500, Y: 500}).ID
 		},
 		"escape door": func(s *Session) uuid.UUID {
-			s.exitDoorEntityID = s.AddEscape(500, 500)
-			return s.exitDoorEntityID
+			return s.AddEscape(500, 500)
 		},
 		"item": func(s *Session) uuid.UUID {
 			itemID := s.AddItem(pickupBread)
@@ -1233,10 +1232,10 @@ func TestHandleInteract_OutOfReach_RepliesTooFar(t *testing.T) {
 // the unchanged message. FS-310T5 §F R28.
 func TestHandleInteract_LockedEscapeDoor_RepliesDoorLocked(t *testing.T) {
 	s, sent := equipRun(t, nil)
-	s.exitDoorEntityID = s.AddEscape(500, 500)
+	door := s.AddEscape(500, 500)
 	delver, _ := placeDelver(t, s, "warrior", 500, 510)
 
-	require.Error(t, s.handleInteract(delver, s.exitDoorEntityID))
+	require.Error(t, s.handleInteract(delver, door))
 
 	reply := lastFrameTo(t, sent, delver)
 	assert.Equal(t, string(constants.ActionInteract), reply.Action)

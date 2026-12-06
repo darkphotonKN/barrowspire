@@ -397,9 +397,9 @@ func mapKeepOut(entities []*ecs.Entity) []PlaceArea {
 			continue
 		}
 
-		// containers, switches, escape doors, the tome, both altars, the
-		// fountain, the merchant, seal pieces, lore pieces, the cage key and
-		// a challenge's pieces stand centred on their position, a
+		// containers, switches, escape doors, the tome, the three altars,
+		// the fountain, the merchant, seal pieces, lore pieces, the cage key
+		// and a challenge's pieces stand centred on their position, a
 		// container's size
 		if entity.HasComponent(ecs.ComponentTypeContainer) ||
 			entity.HasComponent(ecs.ComponentTypeSwitch) ||
@@ -407,6 +407,7 @@ func mapKeepOut(entities []*ecs.Entity) []PlaceArea {
 			entity.HasComponent(ecs.ComponentTypeTome) ||
 			entity.HasComponent(ecs.ComponentTypeAltar) ||
 			entity.HasComponent(ecs.ComponentTypeHallowedAltar) ||
+			entity.HasComponent(ecs.ComponentTypeTransferAltar) ||
 			entity.HasComponent(ecs.ComponentTypeFountain) ||
 			entity.HasComponent(ecs.ComponentTypeMerchant) ||
 			entity.HasComponent(ecs.ComponentTypeSealPiece) ||

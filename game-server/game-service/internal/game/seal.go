@@ -526,19 +526,22 @@ func (s *Session) readLore(playerID uuid.UUID, body *components.TransformCompone
 * reachBarrier answers a delver's interact on a barrier, on the tick. A shut
 * gate is refused gate_sealed (FS-5FZ4J §B R13); it opens only with its seals,
 * or breaks a Hidden Key seal whose key the party carries (§E R32). A secret
-* door or a secret shortcut is searched (§F R38, FS-0CQS4 §E R28). An open
-* gate answers nothing. Reach is measured to the barrier's nearest point: a
+* door or a secret shortcut is searched (§F R38, FS-0CQS4 §E R28), a mystery
+* wall shifted (FS-36KZS §C R20). An open gate answers nothing. Reach is measured to the barrier's nearest point: a
 * gate is as wide as its corridor.
 **/
 func (s *Session) reachBarrier(playerID uuid.UUID, delver *ecs.Entity, body *components.TransformComponent, barrier *ecs.Entity) error {
-	// an undetected secret door or shortcut never gets here: interactFrom
-	// refuses it not found (FS-5FZ4J §F R38)
+	// an undetected secret door, shortcut or mystery wall never gets here:
+	// interactFrom refuses it not found (FS-5FZ4J §F R38, FS-36KZS §C R19)
 	if nx, ny := nearestOnRect(barrier, body.X, body.Y); !s.calcWithinDistance(body.X, body.Y, nx, ny) {
 		s.refuseTooFar(playerID)
 		return ErrOutOfRange
 	}
 	if isSearched(barrier) {
 		return s.reachSecretDoor(playerID, delver, barrier)
+	}
+	if systems.IsMysteryWall(barrier) {
+		return s.reachMysteryWall(playerID, delver, barrier)
 	}
 	if barrier.HasComponent(ecs.ComponentTypePortcullis) {
 		return s.reachPortcullis(playerID, barrier)

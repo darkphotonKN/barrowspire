@@ -48,3 +48,4 @@
 - [x] Consumed items removed at extraction → FS-P9G8R
 - [ ] Settle one player of a run without releasing the rest → FS-GV8WN
 - [ ] Apply a run settlement on request → FS-GV8WN
+- [x] Store a settled player's sent-home finds in the stash → FS-544VP

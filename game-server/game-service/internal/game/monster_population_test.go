@@ -488,7 +488,7 @@ func TestRegenerateFloor_RepopulatesTheNewFloor(t *testing.T) {
 	}
 	require.NotEmpty(t, floorOne)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	monsters := monstersIn(s)
 	require.NotEmpty(t, monsters, "the new floor has monsters of its own")
@@ -517,7 +517,7 @@ func TestRunBroadcast_CarriesTheFloorsMonsters(t *testing.T) {
 	s := rosterOnRun(t, 5, delverAt{level: 1, x: 100, y: 100})
 	s.InitialMapObjects(nil)
 	failGeneration(s)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.NotEmpty(t, monstersIn(s))
 
 	stateSerializer := serializer.NewStateSerializer(s.EntityManager, nil)

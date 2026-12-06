@@ -125,7 +125,7 @@ func TestRegenerateFloor_ClearsTheDraughts(t *testing.T) {
 	require.True(t, ok)
 	brew(t, s, archer)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.Empty(t, draughts(s), "the old floor's draught went with it")
 }

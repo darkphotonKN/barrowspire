@@ -76,19 +76,6 @@ func shapedAsDrawn(l DungeonLayout, shapes map[RoomShape]int) error {
 	return nil
 }
 
-// wholeMask is the floor as the roles read it, before any room was shaped
-// (FS-KE075 §Change: Room variety R73): the walkable cells and every room's
-// whole rect, since every cut cell lies in a rect.
-func wholeMask(l DungeonLayout) []bool {
-	open := openMask(l)
-	for _, room := range l.Rooms {
-		for _, c := range rectCells(l.Cols, room.Rect) {
-			open[c] = true
-		}
-	}
-	return open
-}
-
 // shellMask marks every non-walkable cell 8-adjacent to a walkable one,
 // worked out here independently of the generator.
 func shellMask(l DungeonLayout, open []bool) []bool {
@@ -201,8 +188,6 @@ func renderDungeonASCII(l DungeonLayout) string {
 		mark(t, 'T')
 	}
 	mark(l.Roles.Start, 'S')
-	mark(l.Roles.Switch, 'W')
-	mark(l.Roles.EscapeDoor, 'D')
 	mark(l.Roles.Stairs, 'U')
 
 	var sb strings.Builder
@@ -600,7 +585,6 @@ func TestDungeonFloor1Params_ApprovedNumbers(t *testing.T) {
 		{"segment max", p.SegmentMax, 12},
 		{"start min", p.StartMin, 5},
 		{"treasure rooms", p.TreasureRooms, IntRange{Min: 1, Max: 1}},
-		{"escape door", p.EscapeDoor, false},
 		{"hidden rooms", p.HiddenRooms, 0},
 		{"plain rooms", [2]any{p.PlainRooms, p.PlainMin}, [2]any{2, Span{W: 6, H: 5}}},
 	}
@@ -708,19 +692,7 @@ func TestValidateDungeon_BrokenLayout_ReturnsError(t *testing.T) {
 		{"room linked to the wrong region", func(_ *DungeonParams, l *DungeonLayout) { l.Rooms[0].Region = 2 }},
 		{"distance wrong", func(_ *DungeonParams, l *DungeonLayout) { l.Rooms[1].Distance++ }},
 		{"start room too small", func(p *DungeonParams, _ *DungeonLayout) { p.StartMin = 11 }},
-		{"switch and escape door share a room", func(_ *DungeonParams, l *DungeonLayout) {
-			l.Roles.EscapeDoor = l.Roles.Switch
-		}},
-		{"escape door not the far room farthest from the stairs", func(_ *DungeonParams, l *DungeonLayout) {
-			l.Roles.EscapeDoor, l.Roles.Switch = l.Roles.Switch, l.Roles.EscapeDoor
-		}},
-		{"a switch on floor 1", func(p *DungeonParams, l *DungeonLayout) {
-			p.EscapeDoor = false
-			l.Roles.EscapeDoor = noRoom
-		}},
-		{"no switch on floor 2+", func(_ *DungeonParams, l *DungeonLayout) {
-			l.Roles.Switch, l.Roles.EscapeDoor = noRoom, noRoom
-		}},
+		{"treasure in the start room", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Treasure[0] = l.Roles.Start }},
 		{"stairs barred in another room", func(_ *DungeonParams, l *DungeonLayout) { l.Stairs.Room = l.Hidden[0].Room }},
 		{"stairs not the farthest dead end", func(_ *DungeonParams, l *DungeonLayout) {
 			l.Roles.Stairs, l.Stairs = l.Hidden[0].Room, l.Hidden[0]
@@ -740,7 +712,6 @@ func TestValidateDungeon_BrokenLayout_ReturnsError(t *testing.T) {
 		{"chasm flag wrong", func(_ *DungeonParams, l *DungeonLayout) { l.ChasmCapable = !l.ChasmCapable }},
 		{"the stairs room listed spare", func(_ *DungeonParams, l *DungeonLayout) { l.Spare = append(l.Spare, l.Stairs) }},
 		{"stairs in a near room", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Stairs = nearestOther(*l) }},
-		{"switch in the start room", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Switch = l.Roles.Start }},
 		{"no treasure room", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Treasure = nil }},
 		{"treasure in the stairs room", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Treasure[0] = l.Roles.Stairs }},
 		{"role room out of range", func(_ *DungeonParams, l *DungeonLayout) { l.Roles.Start = len(l.Rooms) }},
@@ -748,7 +719,7 @@ func TestValidateDungeon_BrokenLayout_ReturnsError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := DungeonFloor1Params
-			p.EscapeDoor, p.HiddenRooms = true, 1
+			p.HiddenRooms = 1
 			l, err := GenerateDungeon(p, 42)
 			if err != nil {
 				t.Fatalf("GenerateDungeon() error = %v", err)
@@ -770,7 +741,7 @@ func TestValidateDungeon_BrokenLayout_ReturnsError(t *testing.T) {
 // first seed whose floor 2+ with a hidden room has one.
 func TestValidateDungeon_BrokenShortcut_ReturnsError(t *testing.T) {
 	p := DungeonFloor1Params
-	p.EscapeDoor, p.HiddenRooms, p.SecretShortcut = true, 1, true
+	p.HiddenRooms, p.SecretShortcut = 1, true
 	seed := uint64(0)
 	for ; ; seed++ {
 		l, err := GenerateDungeon(p, seed)

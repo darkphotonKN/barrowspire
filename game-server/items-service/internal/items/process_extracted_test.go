@@ -35,6 +35,8 @@ type extractionRepo struct {
 
 	inserted   []*ItemInstance
 	insertedAt []string
+	// insertedTo is the location each inserted instance went to, by id
+	insertedTo map[uuid.UUID]string
 	applied    []*ItemInstance
 	loadouts   []*UpsertPlayerLoadoutRequest
 	locked     []uuid.UUID
@@ -62,6 +64,12 @@ func (r *extractionRepo) InsertItemInstancesAtTx(_ context.Context, _ *sqlx.Tx, 
 	r.calls = append(r.calls, "insert")
 	r.insertedAt = append(r.insertedAt, location)
 	r.inserted = append(r.inserted, items...)
+	if r.insertedTo == nil {
+		r.insertedTo = map[uuid.UUID]string{}
+	}
+	for _, item := range items {
+		r.insertedTo[item.ID] = location
+	}
 	return r.insertErr
 }
 
@@ -486,6 +494,85 @@ func TestProcessItemsExtracted_FenceSkip_KeepsTheStoredLoadout(t *testing.T) {
 	}
 }
 
+// FS-544VP R18-R20: an item sent home from inside the run is inserted as a new
+// instance in the member's stash, with no holder and its roll, whatever else
+// the event says: a dead member's partial event, an unknown loadout, a fence
+// skip or no character. One carrying an instance id is skipped and logged.
+func TestProcessItemsExtracted_SentHome_StoredInTheStash(t *testing.T) {
+	rarity := uuid.NewString()
+	sent := func() *pb.Item {
+		return &pb.Item{
+			TemplateId: uuid.NewString(), ItemType: "weapon", Name: "Sent Blade", AttackPower: 9, WeaponType: "sword",
+			RarityId: rarity, ItemLevel: 7, RequiredLevel: 5,
+			Affixes: []*pb.ItemAffix{{Stat: "strength", Tier: 2, Value: 3}},
+		}
+	}
+	tests := []struct {
+		name  string
+		shape func(event *pb.ItemsExtractedEvent, repo *extractionRepo)
+	}{
+		{"loadout unknown", func(e *pb.ItemsExtractedEvent, _ *extractionRepo) { e.PlayerItems[0].LoadoutUnknown = true }},
+		{"no character", func(e *pb.ItemsExtractedEvent, _ *extractionRepo) { e.PlayerItems[0].CharacterId = "" }},
+		{"a dead member's partial event", func(e *pb.ItemsExtractedEvent, _ *extractionRepo) {
+			e.Partial = true
+			e.PlayerItems[0].Inventory = nil // the unsafe finds are lost with the body
+		}},
+		{"beside a fence-skipped brought-in item", func(e *pb.ItemsExtractedEvent, repo *extractionRepo) {
+			sword := broughtIn("Barrow Blade", "weapon")
+			e.PlayerItems[0].Equipment = &pb.Equipment{Weapon: sword}
+			repo.stale = map[uuid.UUID]bool{instanceID(sword): true}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+
+			owned := sent()
+			owned.InstanceId = uuid.NewString()
+			event := extractedEvent(potion())
+			event.PlayerItems[0].SentHome = []*pb.Item{sent(), owned}
+			repo := &extractionRepo{}
+			tt.shape(event, repo)
+			svc := &service{repo: repo, withTx: runInline, inbox: &fakeInbox{}}
+
+			if err := svc.ProcessItemsExtracted(context.Background(), uuid.New(), commonconstants.ItemsExtracted, event); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			var stored []*ItemInstance
+			for _, item := range repo.inserted {
+				if item.Name == "Sent Blade" {
+					stored = append(stored, item)
+				}
+			}
+			if len(stored) != 1 {
+				t.Fatalf("stored %d sent items, want the find only, the owned one skipped", len(stored))
+			}
+			got := stored[0]
+			if got.ID == uuid.MustParse(owned.InstanceId) {
+				t.Fatalf("stored the entry carrying an instance id")
+			}
+			if at := repo.insertedTo[got.ID]; at != LocationStash || got.CharacterID != nil {
+				t.Errorf("sent item inserted at %q held by %v, want the stash with no holder", at, got.CharacterID)
+			}
+			member := uuid.MustParse(event.PlayerItems[0].MemberId)
+			if got.OwnerMemberID != member || got.Status != itemStatusAvailable || got.Source != "extracted" {
+				t.Errorf("sent item = owner %v, %s, %s; want owner %v, AVAILABLE, extracted", got.OwnerMemberID, got.Status, got.Source, member)
+			}
+			if got.RarityID == nil || got.RarityID.String() != rarity || got.ItemLevel != 7 || got.RequiredLevel != 5 ||
+				got.AttackPower == nil || *got.AttackPower != 9 || len(got.Affixes) != 1 || got.Affixes[0].Stat != "strength" {
+				t.Errorf("sent item lost its roll: %+v", got)
+			}
+			if !strings.Contains(logs.String(), "sent-home item carries an instance id") {
+				t.Errorf("no warning for the entry carrying an instance id:\n%s", logs.String())
+			}
+		})
+	}
+}
+
 // Settlement takes the account lock of every member it may write, the event's
 // members and the owners of instances still IN_RUN under the run, once each,
 // in member-id order, before any write: checkouts and loadout writes take the
@@ -848,6 +935,63 @@ func TestProcessItemsExtracted_AgainstTheSchema(t *testing.T) {
 		f.settle(t, visit, &pb.PlayerItems{MemberId: member.String(), Equipment: &pb.Equipment{}, Inventory: []*pb.Item{f.carried(t, potion)}})
 
 		expectHome(t, ctx, db, potion, LocationBag)
+	})
+
+	t.Run("a sent-home item lands in a full stash, for a dead member with an unknown loadout", func(t *testing.T) {
+		member, runA := uuid.New(), uuid.New()
+		var stashed []uuid.UUID
+		for range StashCapacity {
+			stashed = append(stashed, seedAt(t, ctx, db, member, itemStatusAvailable, LocationStash))
+		}
+		lost := seedInRun(t, ctx, db, member, LocationBag, runA) // brought in, not carried out
+		f.cleanUpAfter(t, member)
+		sent := f.find(t, lost)
+		sent.ItemLevel, sent.RequiredLevel = 6, 4
+		sent.Affixes = []*pb.ItemAffix{{Stat: "strength", Tier: 2, Value: 3}}
+		owned := f.carried(t, lost) // an entry naming an owned item: never a second copy
+
+		// a death: the partial event carries nothing found, only the sent item
+		f.settlePartial(t, runA, &pb.PlayerItems{
+			MemberId:       member.String(),
+			Equipment:      &pb.Equipment{},
+			LoadoutUnknown: true,
+			SentHome:       []*pb.Item{sent, owned},
+		})
+
+		if got := f.owned(t, member); got != StashCapacity+2 {
+			t.Fatalf("member owns %d instances, want the %d stashed, the brought-in item and the sent one", got, StashCapacity)
+		}
+		var row struct {
+			Status        string     `db:"status"`
+			Location      string     `db:"location"`
+			CharacterID   *uuid.UUID `db:"character_id"`
+			RunID         *uuid.UUID `db:"run_id"`
+			TemplateID    uuid.UUID  `db:"template_id"`
+			ItemLevel     int        `db:"item_level"`
+			RequiredLevel *int       `db:"required_level"`
+			Affixes       Affixes    `db:"affixes"`
+		}
+		if err := db.GetContext(ctx, &row,
+			`SELECT status, location, character_id, run_id, template_id, item_level, required_level, affixes
+			 FROM item_instances WHERE owner_member_id = $1 AND id <> ALL($2)`,
+			member, pq.Array(append(stashed, lost))); err != nil {
+			t.Fatalf("read sent item: %v", err)
+		}
+		if row.Status != itemStatusAvailable || row.Location != LocationStash || row.CharacterID != nil || row.RunID != nil {
+			t.Errorf("sent item = %+v, want AVAILABLE in the stash, no holder, no run id", row)
+		}
+		if row.TemplateID.String() != sent.TemplateId || row.ItemLevel != 6 || row.RequiredLevel == nil || *row.RequiredLevel != 4 ||
+			len(row.Affixes) != 1 || row.Affixes[0] != (Affix{Stat: "strength", Tier: 2, Value: 3}) {
+			t.Errorf("sent item = %+v, want its template and roll", row)
+		}
+		var stash int
+		if err := db.GetContext(ctx, &stash,
+			`SELECT COUNT(*) FROM item_instances WHERE owner_member_id = $1 AND location = $2`, member, LocationStash); err != nil {
+			t.Fatalf("count stash: %v", err)
+		}
+		if stash != StashCapacity+1 {
+			t.Errorf("stash holds %d, want %d: a settlement is never refused for a full stash", stash, StashCapacity+1)
+		}
 	})
 
 	t.Run("re-settling a settled run writes nothing", func(t *testing.T) {

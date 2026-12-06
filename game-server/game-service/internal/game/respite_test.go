@@ -23,7 +23,7 @@ func respiteRun(t *testing.T, seed uint64, delvers, height int) (*Session, []uui
 	}))
 	s.sender = &recordingSender{}
 	currentFloor(t, s).Count = height
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.NotNil(t, s.dungeon, "seed %d: floor 2 is a dungeon floor", seed)
 	return s, ids
 }
@@ -89,7 +89,7 @@ func TestFountain_RoomRulesOverASeedSweep(t *testing.T) {
 				most = max(most, healthComponentOf(delverEntity(t, s, id)).MaxHealth)
 			}
 			assert.Equal(t, int(math.Round(float64(most)*FountainPoolPercent/100)), fountain.Pool)
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 		}
 		_, _, ok := fountainOf(s)
 		assert.False(t, ok, "seed %d: none on the top floor", seed)
@@ -195,7 +195,7 @@ func hallowedRun(t *testing.T, seed uint64, delvers, height int, hidden bool) (*
 	s.sender = &recordingSender{}
 	currentFloor(t, s).Count = height
 	s.setHallowedAltarPlan(2, hidden)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.NotNil(t, s.dungeon)
 	for _, m := range monstersInWorld(s.EntityManager) {
 		s.EntityManager.RemoveEntity(m.ID)
@@ -220,7 +220,7 @@ func TestHallowedAltar_PlacedOnItsFloor(t *testing.T) {
 		assert.False(t, altar.HasComponent(ecs.ComponentTypeAltar), "never the Altar of Consecration")
 		assert.NotNil(t, runState(t, s, ids[0]).HallowedAltar)
 
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 		assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeHallowedAltar), "seed %d: only on its floor", seed)
 	}
 
@@ -313,7 +313,7 @@ func TestBlessing_KeptAcrossFloors_OnTheWire_LostOnDeath(t *testing.T) {
 	assert.True(t, others[0].Blessed, "a teammate sees it")
 	assert.True(t, runState(t, s, ids[0]).CurrentPlayer.Blessed)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	assert.True(t, systems.Blessed(blessed), "kept across the floor change")
 
 	healthComponentOf(blessed).CurrentHealth = 0

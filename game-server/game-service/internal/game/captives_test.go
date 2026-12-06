@@ -265,6 +265,12 @@ func TestMakeAllies_TheCapOfThree(t *testing.T) {
 // ally, its acknowledgement; neither starts anything.
 func TestCaptives_TalkingToThem(t *testing.T) {
 	s, ids, bodies := captivesRun(t, 10, 1)
+	// the floor cleared of monsters: a freed ally walks off to fight one in
+	// its engage reach, out of talking range, and a monster's wander, its
+	// draws taken in the entity map's order, may bring one into that reach
+	for _, m := range entitiesWith(s, ecs.ComponentTypeEnemy) {
+		s.EntityManager.RemoveEntity(m.ID)
+	}
 	npc := npcsOf(s)[0]
 	standBeside(t, s, bodies[0], npc, 45)
 	tick(s)
@@ -300,7 +306,7 @@ func TestAllies_FollowOnTheTick_StayBehindOnAClimb(t *testing.T) {
 		assert.LessOrEqual(t, math.Hypot(at.X-hirer.X, at.Y-hirer.Y), AllyFollowFarCells*cell+constants.PlayerRadius, "it came to its hirer")
 	}
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	for _, a := range allies {
 		_, still := s.EntityManager.GetEntity(a.ID)
 		assert.False(t, still, "it never climbs")

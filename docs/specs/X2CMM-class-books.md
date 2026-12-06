@@ -789,6 +789,8 @@ W5. **Tests per source (owner):** one test for each delver-side source in W3 sho
 
 ## Change: Challenge rooms → FS-9TR4A
 
+## Change: Kept floors and stairs down → FS-2A6D8
+
 ## Change: Owner review 2026-12-06
 
 Status: shipped

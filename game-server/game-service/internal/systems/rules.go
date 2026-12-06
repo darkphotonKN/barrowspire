@@ -66,7 +66,7 @@ func (s *RulesSystem) Update(deltaTime float64, entities []*ecs.Entity, endSessi
 }
 
 // InPlay reports whether a delver is still in the run's play: alive, not escaped
-// and not left behind on a floor below. A resolved delver stays in the world,
+// and not left behind on a floor the party is not on. A resolved delver stays in the world,
 // receiving state, but cannot act, be targeted or be damaged (FS-77AB6
 // §Requirements 17). Anything that is not a delver is never in play.
 func InPlay(entity *ecs.Entity) bool {

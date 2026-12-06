@@ -66,15 +66,38 @@ func TestDungeonPopulation_OneTreasureRoomStillReachesTheMinimum(t *testing.T) {
 // held monsters without it; its winch room stays ordinary, and the widened
 // top-up reaches past the monsters and quiet rooms, so the floor still
 // reaches its minimum. Seed 52's floor 1 ended at 6 with one monsters room
-// and no quiet room to turn. FS-9TR4A §A R3, R12; FS-KE075 §Change: The
+// and no quiet room to turn; seed 655's floor 1 is such a vault floor since
+// the run's escape plan (FS-36KZS §A) took its draw ahead of every floor's,
+// the only one in seeds 1-3000. FS-9TR4A §A R3, R12; FS-KE075 §Change: The
 // top-up reaches the minimum on any room mix R1-R2.
 func TestDungeonPopulation_AVaultFloorStillReachesTheMinimum(t *testing.T) {
-	s, _ := dungeonRun(t, 52, 4, 0)
+	s, _ := dungeonRun(t, 655, 4, 0)
 	require.NotNil(t, s.dungeon)
-	require.NotNil(t, soleChallenge(s.dungeon), "seed 52's floor 1 draws a challenge room")
+	require.NotNil(t, soleChallenge(s.dungeon), "seed 655's floor 1 draws a challenge room")
 	require.Equal(t, components.ChallengeVault, soleChallenge(s.dungeon).kind)
+	monstersRooms, quietToTurn := plannedMonstersAndQuietRooms(s, s.dungeon)
+	require.Equal(t, 1, monstersRooms, "seed 655's floor 1 has one monsters room")
+	require.Zero(t, quietToTurn, "seed 655's floor 1 has no quiet room to turn")
 
 	assert.GreaterOrEqual(t, len(standardMonstersIn(s)), DungeonMonstersMin)
+}
+
+// plannedMonstersAndQuietRooms is, on floor 1's contents as planned, before
+// the population turned any room, how many ordinary monsters rooms the
+// population fills (no hall, the start, a treasure room or a quiet one) and
+// how many rolled quiet rooms the top-up may turn after them.
+func plannedMonstersAndQuietRooms(s *Session, d *dungeonFloor) (monsters, quiet int) {
+	p := *d
+	p.contents = nil
+	p.planContents(firstFloor)
+	quietRooms := s.quietRooms(&p)
+	for room := range p.layout.Rooms {
+		if room != p.layout.Roles.Start && !quietRooms[room] && !slices.Contains(p.layout.Roles.Treasure, room) &&
+			p.content(room) == contentMonsters && !p.isHall(room) {
+			monsters++
+		}
+	}
+	return monsters, len(p.topUpRooms(topUpTier{contentQuiet, false}))
 }
 
 // floor2Builds is how many seeds the floor-2 total sweeps: the sweep that
@@ -94,7 +117,7 @@ func TestDungeonPopulation_EveryFloor2ReachesTheMinimum(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			for seed := uint64(1); seed <= floor2Builds; seed++ {
 				s, _ := dungeonRun(t, seed, 4, 0, tt.opts...)
-				require.NoError(t, s.regenerateFloor(), "seed %d", seed)
+				require.NoError(t, s.stepFloor(components.StairsUp), "seed %d", seed)
 				if s.dungeon == nil {
 					continue
 				}
@@ -129,7 +152,7 @@ func TestDungeonPopulation_EveryFloor2TopUpStandsOffItsTraps(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			for seed := uint64(1); seed <= floor2Builds; seed++ {
 				s, _ := dungeonRun(t, seed, 4, 0, tt.opts...)
-				require.NoError(t, s.regenerateFloor(), "seed %d", seed)
+				require.NoError(t, s.stepFloor(components.StairsUp), "seed %d", seed)
 				d := s.dungeon
 				if d == nil {
 					continue
@@ -704,11 +727,11 @@ func TestPlaceDungeonDemon_TheFarthestRoom(t *testing.T) {
 
 // A floor's demon is never placed in a challenge room: on a floor whose
 // farthest room is one, it takes the farthest room that is not. With a
-// reliquary forced, floor 1 of seeds 120, 176, 242, 253 and 295 has its
-// challenge room the farthest from the start. FS-9TR4A §A R12, Edge States
+// reliquary forced, floor 1 of seeds 59, 157, 347 and 388 has its challenge
+// room the farthest from the start. FS-9TR4A §A R12, Edge States
 // "The farthest room is a challenge room".
 func TestPlaceDungeonDemon_NeverTheChallengeRoom(t *testing.T) {
-	for _, seed := range []uint64{120, 176, 242, 253, 295} {
+	for _, seed := range []uint64{59, 157, 347, 388} {
 		s, _ := dungeonRun(t, seed, 4, 0, forcedChallenge(components.ChallengeReliquary))
 		d := s.dungeon
 		require.NotNil(t, soleChallenge(d), "seed %d: a reliquary is laid", seed)

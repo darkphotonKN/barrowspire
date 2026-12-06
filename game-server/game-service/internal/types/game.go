@@ -70,6 +70,10 @@ type PublicPlayerState struct {
 	// Blessed is true while the delver carries the hallowed altar's Blessing,
 	// absent when not: public, as poison is. FS-5FZ4J §I R47.
 	Blessed bool `json:"blessed,omitempty"`
+	// SentHome is true once the delver has sent a find home at the Altar of
+	// Transferring Light, absent before: read from the body's sent-home
+	// record, so a reconnect shows it. FS-544VP §D R22.
+	SentHome bool `json:"sent_home,omitempty"`
 	// ContractSettled is true while the delver holds Contract Settled,
 	// absent when not: public, as the Blessing is. FS-4EC7Z §F R25.
 	ContractSettled bool `json:"contract_settled,omitempty"`
@@ -269,10 +273,13 @@ type RawMatchState struct {
 }
 
 // SettlementCarriedItem is an item a settled player carried out, in the WS
-// item shape; Found marks a find from this run (FS-GV8WN §G R19).
+// item shape; Found marks a find from this run (FS-GV8WN §G R19), SentHome a
+// find sent home at the Altar of Transferring Light, bound for the stash on
+// either outcome (FS-544VP §D R24).
 type SettlementCarriedItem struct {
 	ItemState
-	Found bool `json:"found,omitempty"`
+	Found    bool `json:"found,omitempty"`
+	SentHome bool `json:"sent_home,omitempty"`
 }
 
 // SettlementLostItem is an item a settled player lost, in the WS item shape,
@@ -329,6 +336,10 @@ type RawPlayerState struct {
 	// settlement. Set only when they are settled as escaped; zero otherwise
 	// (FS-T60CR §C R13, R15)
 	RunCurrency RunCurrency
+	// SentHome: the finds the delver sent home at the Altar of Transferring
+	// Light, carried on every settlement whatever its outcome, bound for the
+	// stash (FS-544VP §C R16); nil when they sent nothing
+	SentHome []*ExtractedItem
 }
 
 type RankedPlayerState struct {
@@ -349,6 +360,8 @@ type RankedPlayerState struct {
 	CharacterID uuid.UUID
 	// RunCurrency: carried from RawPlayerState; a field visit has none
 	RunCurrency RunCurrency
+	// SentHome: carried from RawPlayerState; a field visit has none
+	SentHome []*ExtractedItem
 }
 
 // RunCurrency is a delver's run currency as counts: pouch gold and the gems
@@ -517,7 +530,8 @@ type MonsterAbilityState struct {
 	Remaining float64 `json:"remaining"`
 }
 
-// StairsState is the floor's way up. FS-F6F88 §Requirements 27.
+// StairsState is one of the floor's stairs, up or down: where it stands.
+// FS-F6F88 §Requirements 27, FS-2A6D8 §F R34.
 type StairsState struct {
 	EntityID uuid.UUID `json:"entity_id"`
 	Position *Position `json:"position"`
@@ -560,6 +574,14 @@ type HallowedAltarState struct {
 	EntityID uuid.UUID `json:"entity_id"`
 	Position *Position `json:"position"`
 	Prayed   bool      `json:"prayed"`
+}
+
+// TransferAltarState is the Altar of Transferring Light on its floor: where it
+// stands. It is never spent, so it carries nothing more. Never the hallowed
+// altar's HallowedAltarState. FS-544VP §D R22.
+type TransferAltarState struct {
+	EntityID uuid.UUID `json:"entity_id"`
+	Position *Position `json:"position"`
 }
 
 // EncounterNPCState is one encounter NPC on the wire. Kind is pilgrim,

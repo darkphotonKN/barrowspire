@@ -129,7 +129,7 @@ func TestFloorMapMessage_FloorsOfBuildingsCarrySizeAndWalls(t *testing.T) {
 	failGeneration(s)
 
 	for depth := 2; depth <= testSpireHeight; depth++ {
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 		message, ok := s.FloorMapMessage()
 		require.True(t, ok, "floor %d has a map", depth)
 		assert.Equal(t, string(constants.ActionFloorMap), message.Action)
@@ -140,7 +140,7 @@ func TestFloorMapMessage_FloorsOfBuildingsCarrySizeAndWalls(t *testing.T) {
 		for k := range payload {
 			keys = append(keys, k)
 		}
-		assert.ElementsMatch(t, []string{"session_id", "floor", "width", "height", "walls"}, keys,
+		assert.ElementsMatch(t, []string{"session_id", "floor", "floor_change", "width", "height", "walls"}, keys,
 			"no cell_size and no regions on a floor of buildings")
 		assert.Equal(t, s.ID.String(), payload["session_id"])
 		assert.Equal(t, float64(depth), payload["floor"])
@@ -176,13 +176,35 @@ func TestFloorMapMessage_HandedOutMapOutlivesTheNextFloor(t *testing.T) {
 			_ = wireOf(t, first)
 		}
 	}()
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	<-done
 
 	assert.Equal(t, 1, first.Payload["floor"])
 	assert.Equal(t, walls, first.Payload["walls"])
 	next, _ := s.FloorMapMessage()
 	assert.Equal(t, 2, next.Payload["floor"])
+}
+
+// Every floor_map carries the run's floor-change count, a kept floor's
+// restored map too, so the client tells it from an older map of the same
+// floor. FS-2A6D8 §F R35.
+func TestFloorMapMessage_CarriesTheFloorChange(t *testing.T) {
+	// built in the server's order: the run-level entity stands before floor 1
+	s, _ := seatedRun(t, 2)
+	fixSpireHeight(t, s)
+	floorChange := func() any {
+		t.Helper()
+		message, ok := s.FloorMapMessage()
+		require.True(t, ok)
+		return wireOf(t, message)["payload"].(map[string]any)["floor_change"]
+	}
+	assert.Equal(t, 1.0, floorChange(), "the first floor")
+
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	assert.Equal(t, 2.0, floorChange(), "a new floor")
+
+	require.NoError(t, s.changeFloor(1))
+	assert.Equal(t, 3.0, floorChange(), "a kept floor, restored")
 }
 
 // Worlds that are not runs have no floor map: the hub's walls ride its

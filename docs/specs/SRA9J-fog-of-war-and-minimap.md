@@ -510,3 +510,5 @@ Check
 ## Change: Sealed floors → FS-5FZ4J
 
 ## Change: The Spire's objects speak → FS-310T5
+
+## Change: Kept floors and stairs down → FS-2A6D8

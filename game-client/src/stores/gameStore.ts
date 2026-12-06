@@ -3,6 +3,7 @@ import { classDefaults, type CharacterChoices } from "@/data/classDefaults";
 import { ClassKey } from "@/data/classLore";
 import { WorldType, type FieldId } from "@/assets/types/client";
 import type { FloorMap, WallState } from "@/types/gameState";
+import { lateFrame } from "@/ui/floor";
 import { apiClient } from "@/utils/api";
 import { ApiError } from "@/utils/apiError";
 import {
@@ -68,8 +69,9 @@ interface GameState {
    */
   setWorld: (id: string, worldType: WorldType, fieldId?: FieldId, walls?: readonly WallState[]) => void;
   /**
-   * Keeps a floor map: the latest, unless it is for another session than the world entered, or for
-   * a lower floor of the run than the one held.
+   * Keeps a floor map: the latest, unless it is for another session than the world entered, or
+   * late: from an earlier floor change than the one held, whatever its floor (FS-2A6D8 §G R38); from an
+   * older server, which sends no floor_change, a lower floor.
    */
   receiveFloorMap: (map: FloorMap) => void;
   /** Reads the roster from the server, importing any local-only characters first (req 40). */
@@ -164,8 +166,8 @@ export function createGameStore({
         const session = get().sessionId;
         if (session !== null && map.session_id !== session) return;
         const held = get().floorMap;
-        // a late map from below the floor the party climbed to (§H.40)
-        if (held && held.session_id === map.session_id && map.floor < held.floor) return;
+        // a late map, from before the floor change the held one came with (§H.40, FS-2A6D8 §G R38)
+        if (held && held.session_id === map.session_id && lateFrame(held, map)) return;
         set({ floorMap: map });
       },
 

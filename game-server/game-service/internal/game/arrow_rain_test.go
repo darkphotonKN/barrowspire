@@ -81,7 +81,7 @@ func TestRun_FloorChangeClearsAnArrowRain(t *testing.T) {
 	tick(s)
 	require.Len(t, entityIDsWith(s, ecs.ComponentTypeArrowRain), 1)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeArrowRain))
 }

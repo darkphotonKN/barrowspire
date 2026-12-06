@@ -241,9 +241,11 @@ func TestBuildFloor_AReliquaryFloorsCluePointsAtItsKey(t *testing.T) {
 // A dungeon floor with neither a hidden room nor a hidden cache lays no wall
 // clue; neither does a floor of buildings. R17.
 func TestBuildFloor_NoTargetLaysNoWallClue(t *testing.T) {
-	s, _ := dungeonRun(t, 1, 1, 0)
+	s, _ := dungeonRun(t, 4, 1, 0)
 	d := s.dungeon
 	require.NotNil(t, d)
+	_, _, reliquary := d.reliquaryKey()
+	require.False(t, reliquary, "seed 4's floor 1 holds no reliquary key")
 	for _, e := range append(hiddenCaches(s), loreOfKind(s, components.LoreWallClue)...) {
 		s.EntityManager.RemoveEntity(e.ID)
 	}
@@ -252,7 +254,7 @@ func TestBuildFloor_NoTargetLaysNoWallClue(t *testing.T) {
 	assert.Empty(t, loreOfKind(s, components.LoreWallClue), "no target, no clue")
 
 	failGeneration(s)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.Nil(t, s.dungeon)
 	assert.Empty(t, loreOfKind(s, components.LoreWallClue), "a floor of buildings")
 }

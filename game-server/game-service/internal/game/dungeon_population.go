@@ -306,11 +306,12 @@ func (p *dungeonPopulation) offTraps(x, y float64) bool {
 // corridors places the corridors' rolled monsters, one per segment at most,
 // in segments drawn at random until the count is placed or none are left. A
 // secret shortcut's passage is no segment of theirs: it stands shut under its
-// barrier (FS-0CQS4 §E R27).
+// barrier (FS-0CQS4 §E R27); nor is a mystery chamber, behind its wall
+// (FS-36KZS §C R24).
 func (p *dungeonPopulation) corridors() {
 	var segments []int
 	for _, region := range p.floor.layout.Regions {
-		if region.Kind == levelgen.RegionCorridor && !p.floor.isPassageRegion(region.ID) {
+		if region.Kind == levelgen.RegionCorridor && !p.floor.isPassageRegion(region.ID) && !p.floor.isChamberRegion(region.ID) {
 			segments = append(segments, region.ID)
 		}
 	}
@@ -341,10 +342,10 @@ func (p *dungeonPopulation) corridors() {
 * filled the same way before the next is drawn (§Change: Room variety R83,
 * §Change: The top-up reaches the minimum on any room mix R1-R4). A hall that
 * rolled a pack takes none. A quiet room a monster stands in is named quiet no
-* more; a trap or container room keeps its name. Above, monsters are removed from ordinary rooms holding two,
-* down to one each (R79), then corridors, then hall packs'
-* fodder, then treasure-guard packs, the last two room by room from the one
-* farthest from the start. A hall keeps its pack's leader and a treasure room
+* more; a trap or container room keeps its name. Above, monsters are removed
+* from ordinary rooms holding two, down to one each (R79), then corridors,
+* then hall packs' fodder, then treasure-guard packs, the last two room by
+* room from the one farthest from the start. A hall keeps its pack's leader and a treasure room
 * one guard, so every guarded chest keeps a guard.
 **/
 func (p *dungeonPopulation) holdTotal(ordinary []int) {

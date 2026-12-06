@@ -226,6 +226,10 @@ func TestSecretShortcut_FloorMapHasThePassageOnceOpen(t *testing.T) {
 	for _, h := range d.shutHiddenRooms(s.EntityManager.GetAllEntities()) {
 		hiddenCells += roomCells(d, h.Room) + h.Barrier.W*h.Barrier.H
 	}
+	// a shut mystery chamber reads as rock too (FS-36KZS §C R22)
+	for _, ch := range d.shutChambers(s.EntityManager.GetAllEntities()) {
+		hiddenCells += ch.Cells.W * ch.Cells.H
+	}
 	assert.Equal(t, walkableCells(d)-hiddenCells-len(passage), shownCells(before), "every other walkable cell is shown, once")
 
 	shortcut := barriersOfKind(s, components.BarrierSecretShortcut)[0]

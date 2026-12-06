@@ -47,7 +47,7 @@ func populatedRun(b *testing.B, depth int, classes []string, count int, clear fl
 
 	s.InitialMapObjects(nil)
 	for range depth - firstFloor {
-		if err := s.regenerateFloor(); err != nil {
+		if err := s.stepFloor(components.StairsUp); err != nil {
 			b.Fatal(err)
 		}
 	}

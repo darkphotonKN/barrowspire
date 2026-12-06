@@ -24,7 +24,9 @@ floorTuning is a world's own copy of the floor build's overridable tunables:
 the forced seal kind, the two-body kinds, the respites' and merchant's odds,
 the encounters' odds and forced kind, the Cutthroats' hostile chance
 (FS-4EC7Z §Requirements), the secret shortcut's odds (FS-0CQS4 §E R23) and
-the challenge rooms' odds and forced kind (FS-9TR4A §A R8).
+the challenge rooms' odds and forced kind (FS-9TR4A §A R8), the reward
+chambers' odds (FS-36KZS §E R31) and the Altar of Transferring Light's odds
+(FS-544VP §A R3).
 newSession starts every world from defaultFloorTuning, the constants here, and
 a test overrides them on its own world (withTuning), so no tunable is mutable
 state shared by every world (game-service CLAUDE.md).
@@ -52,6 +54,14 @@ type floorTuning struct {
 	// fits (FS-9TR4A §A R1, R8)
 	challengeFloorChance float64
 	forcedChallengeKind  components.ChallengeKind
+	// rewardChamberFloorChance is the share of floors 2..top-1 asking for a
+	// reward chamber, and rewardChamberMerchantShare the share of those
+	// holding the merchant (FS-36KZS §E R31)
+	rewardChamberFloorChance   float64
+	rewardChamberMerchantShare float64
+	// transferAltarFloorChance is the share of dungeon floors 2..top holding
+	// the Altar of Transferring Light (FS-544VP §A R3)
+	transferAltarFloorChance float64
 }
 
 // defaultFloorTuning is the floor build's tunables as this file sets them.
@@ -71,6 +81,11 @@ func defaultFloorTuning() floorTuning {
 		secretShortcutFloorChance: SecretShortcutFloorChance,
 		challengeFloorChance:      ChallengeFloorChance,
 		forcedChallengeKind:       ForcedChallengeKind,
+
+		rewardChamberFloorChance:   RewardChamberFloorChance,
+		rewardChamberMerchantShare: RewardChamberMerchantShare,
+
+		transferAltarFloorChance: TransferAltarFloorChance,
 	}
 }
 
@@ -280,6 +295,11 @@ const (
 	HallowedAltarRunChance   = 0.3
 	HallowedAltarHiddenShare = 0.5
 )
+
+// TransferAltarFloorChance is the chance a dungeon floor from 2 to the top
+// holds the Altar of Transferring Light, at most one a floor; 1 forces one
+// onto every such floor (a test, the room trial). FS-544VP §A R3.
+const TransferAltarFloorChance = 0.20
 
 // PrayDuration is the seconds a prayer at the hallowed altar takes, on the
 // FS-MQYEX timed-open rules. FS-5FZ4J §G R43.

@@ -12,6 +12,7 @@
  */
 
 import type { SealPieceKind, TrapKind } from "@/types/gameState";
+import { palette } from "@/utils/canvasPalette";
 import { RELIQUARY_KEY, WINCH } from "./challengeLooks";
 import { WALL_CLUE } from "./clueLooks";
 import type { WallAxis, WallHeight } from "./walls";
@@ -162,4 +163,17 @@ export function fountainLook(dry: boolean): SealLook {
  */
 export function hallowedAltarLook(prayed: boolean): SealLook {
   return flat("hallowed_altar", prayed ? "prayed" : "dormant");
+}
+
+/** The Altar of Transferring Light's baked sheet (FS-544VP §F R34): one state, `lit`. */
+export const TRANSFER_ALTAR_SHEET = "transfer_altar";
+
+/**
+ * The Altar of Transferring Light (FS-544VP §E R26): its own sheet, `lit`, once `baked` (the art
+ * manifest holds it); until then a stand-in (art never blocks), the hallowed altar's sheet with its
+ * candles cold, under the altar's own cast. Its light is never its sheet's: the scene holds its
+ * pool in transferLight either way (`transferAltarLight`).
+ */
+export function transferAltarLook(baked: boolean): SealLook {
+  return baked ? flat(TRANSFER_ALTAR_SHEET, "lit") : flat("hallowed_altar", "prayed", palette.transferAltarLight);
 }

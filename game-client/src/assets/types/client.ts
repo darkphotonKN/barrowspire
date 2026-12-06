@@ -75,6 +75,11 @@ export interface InteractPayload {
   entity_id: string;
   /** A take of that part of the container's held currency, in place of its interact (FS-T60CR §B R8). */
   currency?: "gold" | "gem";
+  /**
+   * The bag item, by its entity id, offered to send home at the Altar of Transferring Light
+   * (FS-544VP §B R10, §D R23); absent on every other interact.
+   */
+  item_id?: string;
 }
 
 export interface EquipPayload {
@@ -364,9 +369,14 @@ export type SettlementOutcome = "escaped" | "died";
 /** `pending` once written, `confirmed` once items-service has applied it (FS-GV8WN R19, R20). */
 export type SettlementStatus = "pending" | "confirmed";
 
-/** An item the player carried out: the WS item shape, `found` when it is a find from this run. */
+/**
+ * An item the player carried out: the WS item shape, `found` when it is a find from this run,
+ * `sent_home` when it is the find they sent to the stash at an altar (FS-544VP §D R24), on any
+ * outcome, a death included. Both omitted when false.
+ */
 export interface SettlementCarriedItem extends ItemState {
   found?: boolean;
+  sent_home?: boolean;
 }
 
 /**

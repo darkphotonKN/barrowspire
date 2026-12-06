@@ -69,7 +69,8 @@ type revealer struct {
 	x, y, reach float64
 }
 
-// reveal detects and reveals every detectable thing a revealer reaches.
+// reveal detects and reveals every detectable thing a revealer reaches, a
+// mystery wall aside: only walking near finds one (FS-36KZS §C R25).
 func (s *BookRevealSystem) reveal(entities []*ecs.Entity) {
 	revealers := s.revealers(entities)
 	if len(revealers) == 0 {
@@ -77,7 +78,7 @@ func (s *BookRevealSystem) reveal(entities []*ecs.Entity) {
 	}
 	for _, e := range entities {
 		dc, ok := e.GetComponent(ecs.ComponentTypeDetectable)
-		if !ok {
+		if !ok || IsMysteryWall(e) {
 			continue
 		}
 		d := dc.(*components.DetectableComponent)
@@ -141,6 +142,12 @@ type bayCall func(e *ecs.Entity) ([]components.Spot, bool)
 
 // bayCalls is everything a hound bays at.
 var bayCalls = []bayCall{shutSecretDoor, waitingAmbush, unopenedHiddenCache}
+
+// IsMysteryWall is whether e is a mystery wall (FS-36KZS §C R18).
+func IsMysteryWall(e *ecs.Entity) bool {
+	bc, ok := e.GetComponent(ecs.ComponentTypeBarrier)
+	return ok && bc.(*components.BarrierComponent).Kind == components.BarrierMysteryWall
+}
 
 // shutSecretDoor bays at a secret door while it is shut, detected or not, at
 // its cells.

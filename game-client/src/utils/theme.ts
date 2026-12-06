@@ -92,6 +92,10 @@ export const BARROW = {
   amethyst: "#a088cc", //   crit
   silver: "#c2c8d0", //     the duel
 
+  // The Altar of Transferring Light's own colour (FS-544VP §F R35, charter default): a pale moonlit
+  // silver-blue, bluer than the tree's silver. Its light and glow only; nothing else wears it.
+  transferLight: "#c0d0f4",
+
   // The class book's pigments (FS-X2CMM R45, ADR-0094): a page's picture is painted in one main
   // pigment by what the page does, with bone for its highlights. Muted mineral tones, none past
   // verdigris's chroma; ochre kept off amber (interactable), madder off oxblood (damage). Read only
@@ -190,6 +194,7 @@ export const BARROW_HEX = {
   verdigris: 0x5fa88a,
   amethyst: 0xa088cc,
   silver: 0xc2c8d0,
+  transferLight: 0xc0d0f4,
   pigmentVerdigris: 0x5b9a80,
   pigmentOchre: 0xa88b52,
   pigmentMadder: 0x8f5048,

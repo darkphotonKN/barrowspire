@@ -2556,6 +2556,50 @@ describe.each([
   });
 });
 
+// FS-JKGJF §Change: Every variant in the trial, R26: a party member's press at the trial's gate is
+// answered by party entry, so its ready check or one of its refusals ends the gate's wait too
+describe("HubScene the room trial's gate, pressed by a party member", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  const pressed = () => {
+    const stage = hubWithGate(TRIAL_GATE, "Room Trial");
+    stage.render(AWAY);
+    stage.render(TRIAL_GATE.position);
+    return stage;
+  };
+  const askAgain = ({ render }: ReturnType<typeof pressed>) => {
+    render(AWAY);
+    render(TRIAL_GATE.position);
+  };
+  const trialSends = (send: ReturnType<typeof pressed>["send"]) =>
+    send.mock.calls.filter(([action]) => action === ActionType.StartDevRoomTrial);
+
+  it.each([
+    { name: "the ready check opening", action: "party_ready_check", payload: { check_id: "c1", outcome: "open", expires_in_ms: 30000, members: [] } },
+    { name: "a party-entry refusal", action: "party_notice", payload: { code: "too_few" } },
+    { name: "a refusal of a member away", action: "party_notice", payload: { code: "not_in_town", names: ["Kaelen"] } },
+  ])("should end the wait on $name, and the next step in asks again", ({ action, payload }) => {
+    const stage = pressed();
+
+    stage.reply(action, payload);
+    askAgain(stage);
+
+    expect(trialSends(stage.send)).toHaveLength(2);
+  });
+
+  it("should keep waiting through a party notice that is no answer to an entry", () => {
+    const stage = pressed();
+
+    stage.reply("party_notice", { code: "accepted", name: "Mira" });
+    askAgain(stage);
+
+    expect(trialSends(stage.send)).toHaveLength(1);
+  });
+});
+
 describe("HubScene field gates (FS-0XMCP §Requirements 21, 22)", () => {
   afterEach(() => {
     vi.restoreAllMocks();

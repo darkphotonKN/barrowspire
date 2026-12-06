@@ -47,6 +47,25 @@ describe("settlementRecord (FS-GV8WN R19, R21)", () => {
     ]);
   });
 
+  // FS-544VP §E R32–R33, §D R24: the item sent home at the altar, on any outcome, a death included
+  it("should tag a find sent home Sent home in place of Found, even in a dead delver's record", () => {
+    const record = settlementRecord(
+      settled({
+        outcome: "died",
+        carried: [
+          item("Iron Blade"),
+          { ...item("Bone Ring"), found: true },
+          { ...item("Gilt Chalice"), found: true, sent_home: true },
+        ],
+      }),
+    );
+    expect(record.carried).toEqual([
+      { name: "Iron Blade" },
+      { name: "Bone Ring", mark: { text: "Found", tone: "found" } },
+      { name: "Gilt Chalice", mark: { text: "Sent home", tone: "found" } },
+    ]);
+  });
+
   it("should show a stack's count beside its name", () => {
     const record = settlementRecord(
       settled({ carried: [item("Health Potion", 3)] }),

@@ -8,7 +8,9 @@ import (
 // TimedTargetKind is what a timed interact does to its target when it
 // completes: opens a shut run container (FS-MQYEX), searches a secret door
 // open (FS-5FZ4J §F R38), prays at the hallowed altar (§G R43) or forces a
-// locked reliquary open (FS-9TR4A §B R17). On the wire as
+// locked reliquary open (FS-9TR4A §B R17), shifts a mystery wall open
+// (FS-36KZS §C R20) or sends a find home at the Altar of Transferring Light,
+// the offering (FS-544VP §B R12). On the wire as
 // current_player.timed_open.target_kind (§I R49, FS-9TR4A §E R35).
 type TimedTargetKind string
 
@@ -17,6 +19,8 @@ const (
 	TimedTargetSearch TimedTargetKind = "search"
 	TimedTargetPray   TimedTargetKind = "pray"
 	TimedTargetForce  TimedTargetKind = "force"
+	TimedTargetShift  TimedTargetKind = "shift"
+	TimedTargetOffer  TimedTargetKind = "offer"
 )
 
 // TimedOpenComponent is a delver's timed interact: the target they are
@@ -29,6 +33,9 @@ type TimedOpenComponent struct {
 	TargetID uuid.UUID
 	// TargetKind is what completing it does to the target.
 	TargetKind TimedTargetKind
+	// ItemID is the entity id of the bag item an offering sends home
+	// (FS-544VP §B R12); uuid.Nil for every other kind.
+	ItemID uuid.UUID
 	// Elapsed is the seconds of simulation time counted so far, 0 at the reach.
 	Elapsed float64
 	// Duration is the seconds it takes, fixed at the reach.

@@ -60,12 +60,12 @@ func TestMonsterNavigation_DungeonFloorsPathFallbackFloorChasesStraight(t *testi
 		assert.Equal(t, delverCell, monster.Route.Cells[len(monster.Route.Cells)-1], "floor %d", depth)
 
 		if depth == firstFloor {
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 		}
 	}
 
 	failGeneration(s)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.Nil(t, s.dungeon)
 
 	monster := provokeFarthest(t, s, ids[0])

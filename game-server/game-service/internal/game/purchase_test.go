@@ -711,31 +711,39 @@ func TestBuy_RunEndsBeforeAnUnknownOutcome_Logged(t *testing.T) {
 }
 
 // FS-9JV5K §B R12: after a floor change a paid bag ware is still granted on
-// the new floor; a refusal releases nothing, the new merchant's stock is his
-// own.
+// the new floor; a refusal puts the ware back in the kept merchant's stock,
+// right on return, and the new merchant's stock is his own (FS-2A6D8 §E R27,
+// AC 15).
 func TestBuy_FloorChangeBeforeTheResult(t *testing.T) {
 	t.Run("paid: granted on the new floor", func(t *testing.T) {
 		sh := newShop(t, 1)
 		sh.wallet.gate = make(chan struct{})
 		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
-		require.NoError(t, sh.s.regenerateFloor())
+		require.NoError(t, sh.s.stepFloor(components.StairsUp))
 		bagBefore := len(sh.bag(t, sh.buyer))
 
 		close(sh.wallet.gate)
 		assert.Equal(t, true, sh.replied(t, sh.buyer, 1)["success"])
 		assert.Len(t, sh.bag(t, sh.buyer), bagBefore+1)
 	})
-	t.Run("refused: nothing released", func(t *testing.T) {
+	t.Run("refused: released to the kept merchant", func(t *testing.T) {
 		sh := newShop(t, 1)
 		sh.wallet.gate = make(chan struct{})
 		sh.wallet.answer = func(int) error { return fmt.Errorf("%w: short", types.ErrNotEnoughGold) }
 		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
-		require.NoError(t, sh.s.regenerateFloor())
+		require.Equal(t, MerchantGreaterPotionStock-1, sh.wares.Ware(components.WareGreaterHealthPotion).Left, "reserved")
+		require.NoError(t, sh.s.stepFloor(components.StairsUp))
 		_, next := theMerchant(t, sh.s)
 
 		close(sh.wallet.gate)
 		assert.Equal(t, RefusalNotEnoughGold, sh.replied(t, sh.buyer, 1)["reason"])
-		assert.Equal(t, MerchantGreaterPotionStock, next.Ware(components.WareGreaterHealthPotion).Left)
+		assert.Equal(t, MerchantGreaterPotionStock, next.Ware(components.WareGreaterHealthPotion).Left, "the new merchant's stock is his own")
+		assert.Equal(t, MerchantGreaterPotionStock, sh.wares.Ware(components.WareGreaterHealthPotion).Left, "back in the kept merchant's stock")
+
+		require.NoError(t, sh.s.changeFloor(currentFloor(t, sh.s).Depth-1))
+		_, restored := theMerchant(t, sh.s)
+		assert.Same(t, sh.wares, restored, "the kept merchant, restored")
+		assert.Equal(t, MerchantGreaterPotionStock, restored.Ware(components.WareGreaterHealthPotion).Left, "the stock right on return")
 	})
 }
 
@@ -1062,7 +1070,7 @@ func TestBuy_RefusedRemainder_ShareAddedBackToThePouchAsItStands(t *testing.T) {
 		sh.wallet.answer = refuse
 		sh.fillPouchOf(t, sh.buyer, 50)
 		sh.s.buy(sh.buyer, sh.merchant.ID, components.WareGreaterHealthPotion)
-		require.NoError(t, sh.s.regenerateFloor())
+		require.NoError(t, sh.s.stepFloor(components.StairsUp))
 		_, next := theMerchant(t, sh.s)
 		next.Ware(components.WareGreaterHealthPotion).Left = 1
 

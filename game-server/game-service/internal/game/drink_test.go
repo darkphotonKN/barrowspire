@@ -350,7 +350,7 @@ func TestRun_Drink_RecordAndCooldownSurviveAFloorChange(t *testing.T) {
 	s.Drink(playerID)
 	tick(s)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	body := delverEntity(t, s, playerID)
 	assert.Equal(t, []uuid.UUID{*stored.InstanceID}, consumedIDsOf(potionOf(t, body)))

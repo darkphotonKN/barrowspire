@@ -58,6 +58,7 @@ function recording(): UiBridge & { heard: string[] } {
     hud: (message) => void heard.push(`hud ${message.kind}`),
     confirmBurn: (altar) => void heard.push(`confirmBurn ${altar}`),
     wares: (message) => void heard.push(`wares ${message.kind}`),
+    pick: (message) => void heard.push(`pick ${message.kind}`),
     lore: (message) => void heard.push(`lore ${message.kind}`),
     tutorialDue: (id) => void heard.push(`tutorialDue ${id}`),
     onScreen: () => () => {},
@@ -788,6 +789,27 @@ describe("the gear's, the container's and the record's requests (FS-TQZ5J § Cha
     bridge.wares({ kind: "close" });
     NO_UI.wares({ kind: "close" });
     expect(heard).toEqual(["show", "answered", "close"]);
+  });
+
+  // FS-544VP §E R29 (I-544VP-7): the pick at the Altar of Transferring Light
+  it("should hand the pick's send and close: pick to the world's answers, and tell every screen the pick", () => {
+    const done: string[] = [];
+    const answer = answering({
+      send: (item) => void done.push(`send ${item}`),
+      close: { pick: () => void done.push("close pick") },
+    });
+    answer({ kind: "send", item: "ring-1" });
+    answer({ kind: "close", window: "pick" });
+    answering({})({ kind: "send", item: "ring-1" });
+    expect(done).toEqual(["send ring-1", "close pick"]);
+
+    const bridge = new GameUiBridge();
+    const heard: string[] = [];
+    bridge.onScreen({ pick: (message) => void heard.push(message.kind) });
+    bridge.pick({ kind: "show", pick: { altarId: "transfer-1", rows: [] } });
+    bridge.pick({ kind: "close" });
+    NO_UI.pick({ kind: "close" });
+    expect(heard).toEqual(["show", "close"]);
   });
 
   it("should carry the world's part of the gear's refusal in its blockers, false where left out", () => {

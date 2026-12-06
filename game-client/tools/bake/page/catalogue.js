@@ -35,7 +35,7 @@ import {
   WINDOW_GLASS,
 } from "./models/architecture.js";
 import { brazier, lampPost, table, chair, barrel, BRAZIER_FLAME, LAMP_GLASS } from "./models/props.js";
-import { door, escapeDoor, lever, chest, sack, tome, altar, HALLOWED_CANDLES } from "./models/interactables.js";
+import { door, escapeDoor, lever, chest, sack, tome, altar, HALLOWED_CANDLES, TRANSFER_LIGHT } from "./models/interactables.js";
 import {
   GAS_PUFF,
   GLYPHS,
@@ -107,6 +107,8 @@ import {
   SLIT_LIGHT,
   STAIRS_LIGHT,
 } from "./models/tower.js";
+import { stairsDown, STAIRS_DOWN_LIGHT } from "./models/stairwell.js";
+import { escapeDoorArch, UNLOCK_FRAMES } from "./models/escapeDoor.js";
 import { spireFacade, DOOR_LIGHT } from "./models/spire.js";
 import { counter, innTable, stool, innHearth, shelf, forge, anvil, HEARTH_FLAME, FORGE_COALS } from "./models/interior.js";
 import { timberExterior, masonryExterior, towerCap, timberGable, doorHead } from "./models/building.js";
@@ -665,6 +667,12 @@ function towerSheets() {
   tower("stairs_spiral", "models/tower.js", "spiralStairs", { default: still(spiralStairs) }, {
     light: { at: STAIRS_LIGHT, radius: 210, color: "amber", flicker: 0.35 },
   });
+  // the stairs down (FS-2A6D8 §H R43), the spiral's opposite: a stairwell sinking into the floor,
+  // in a smaller pool; on a page of its own after the others, so the committed tower-0 keeps its bytes
+  tower("stairs_down", "models/stairwell.js", "stairsDown", { default: still(stairsDown) }, {
+    light: { at: STAIRS_DOWN_LIGHT, radius: 160, color: "amber", flicker: 0.35 },
+    appendPage: true,
+  });
   return sheets;
 }
 
@@ -1065,8 +1073,8 @@ function chapelTowerSheet() {
  * SCENE_ART names it, so the run draws it on any floor without a fetch. Each prop's states are
  * framed together (a swap never moves the sprite) and named as the client plays them. Reused, not
  * copied: the seal's brazier is the run's `brazier` with a `cold` state (models/props.js), and the
- * hallowed altar is the Altar of Consecration's `altar` in its `hallowed` look
- * (models/interactables.js). How the client lays the cell pieces:
+ * hallowed altar and the Altar of Transferring Light are the Altar of Consecration's `altar` in its
+ * `hallowed` and `transferring` looks (models/interactables.js). How the client lays the cell pieces:
  *  - `seal_lever`: `up`/`down`, and a `glyph_<glyph>` frame per GLYPHS (only the brass glyph in the
  *    lever's panels), drawn over the lever at the same spot: the lever's glyph is on the wire.
  *  - `gate_x`/`gate_y`: one piece per gate cell, at each cell's centre, `_x` for a gate running
@@ -1139,7 +1147,47 @@ function sealedSheets() {
     // above, so the committed sealed-0 keeps its bytes (lib/pack.mjs `appendPage`)
     sheet("cage", S, "cage", CAGE_STATES, { appendPage: true }),
     sheet("cage_key", S, "cageKey", { default: still(cageKey) }, { appendPage: true }),
+    // the Altar of Transferring Light (FS-544VP §F R34–R35): the altar in its `transferring` look,
+    // its held light in its own token, steady; on a third page so sealed-0 and sealed-1 keep their bytes.
+    // The declared light is not read at runtime: the floor light comes from code (floorLights.ts
+    // transferAltarLight, FS-544VP R26), so tuning it here changes nothing in the game.
+    sheet("transfer_altar", "models/interactables.js", "altar", { lit: still(() => altar("lit", "transferring")) }, {
+      light: { at: TRANSFER_LIGHT, radius: 150, color: "transferLight", flicker: 0.08 },
+      appendPage: 2,
+    }),
   ];
+}
+
+/**
+ * The escape door set into its chamber's back wall (FS-36KZS §G R38–R40): per facing (`s`, `e`,
+ * `n`, `w`, away from the back wall), its `locked`, `unlocked` and `open` looks as still frames and
+ * its `unlock` (bar drops, slab sinks, runes light) as UNLOCK_FRAMES frames from the locked look to
+ * the unlocked, every frame framed together so a swap never moves the sprite. Facing `n` and `w` it
+ * stands in a cut-away south or east wall and is cut away at WALL_FRONT with it, built over that
+ * wall's outer face and top (the client sorts it just over the wall's pieces), with no light on the
+ * floor (the client's own pool lights the chamber). The client steps the
+ * unlock itself (src/render/world/escapeDoor.ts), once a run. Resident, on a group of its own so no
+ * committed atlas reflows; no ground shadow, as it is part of the wall. The old free-standing door
+ * (`escape_door_{x,y}`) stays: the way out's look, and a door standing in the open.
+ */
+function escapeDoorArchSheet() {
+  const animations = {};
+  for (const facing of ["s", "e", "n", "w"]) {
+    for (const state of ["locked", "unlocked", "open"]) animations[`${state}_${facing}`] = still(() => escapeDoorArch(state, facing));
+    animations[`unlock_${facing}`] = {
+      fps: UNLOCK_FRAMES,
+      loop: false,
+      frames: Array.from({ length: UNLOCK_FRAMES }, (_, k) => () => escapeDoorArch("unlock", facing, k / (UNLOCK_FRAMES - 1))),
+    };
+  }
+  return {
+    name: "escape_door_arch",
+    group: "escape_door",
+    kind: "prop",
+    shadow: false,
+    animations,
+    source: src("models/escapeDoor.js", "escapeDoorArch"),
+  };
 }
 
 // ── FS-W7RM2 §F R27, §G R34–R35 (I-W7RM2-7, I-W7RM2-10): the Wayfarers' Road ─────────
@@ -1458,6 +1506,7 @@ export const CATALOGUE = [
   ...natureSheets(),
   ...architectureSheets(),
   ...propSheets(),
+  escapeDoorArchSheet(),
   ...containerSheets(),
   ...summoningSheets(),
   ...sealedSheets(),

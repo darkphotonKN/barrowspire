@@ -62,7 +62,7 @@ func TestBroadcastFullState_DungeonFloorCutsEachRecipientToItsOwnInterest(t *tes
 			s.AddPlayer(west, types.CharacterInPlay{Name: "Wren", Class: "warrior"}, "")
 			s.AddPlayer(east, types.CharacterInPlay{Name: "Kaelen", Class: "mage"}, "")
 			if tt.climb {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 				require.Equal(t, 80.0, currentFloor(t, s).CellSize, "the climb's own build sets the cut")
 			}
 			westBody := bodyAt(t, s, delverEntity(t, s, west).ID)

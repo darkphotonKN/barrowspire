@@ -446,7 +446,7 @@ func TestRegenerateFloor_ClearsDropPilesAndTheirItems(t *testing.T) {
 	carried := ids[0]
 	require.NoError(t, s.handleInteract(playerID, carried))
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.Empty(t, dropPiles(s))
 	_, stands := s.EntityManager.GetEntity(piles[0].ID)

@@ -213,6 +213,13 @@ func TestSettlementItems_JSON_FoundAndReasonInline(t *testing.T) {
 	assert.Equal(t, true, c["found"])
 	assert.Equal(t, "Heal Potion", l["name"])
 	assert.Equal(t, "consumed", l["reason"])
+	assert.NotContains(t, c, "sent_home", "omitted unless sent home (FS-544VP §D R24)")
+
+	sent, err := json.Marshal(types.SettlementCarriedItem{ItemState: types.ItemState{Name: "Barrow Blade"}, Found: true, SentHome: true})
+	require.NoError(t, err)
+	var h map[string]any
+	require.NoError(t, json.Unmarshal(sent, &h))
+	assert.Equal(t, true, h["sent_home"])
 }
 
 // bankedRow is one currency.banked row as written: its id and its event.

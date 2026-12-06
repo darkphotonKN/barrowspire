@@ -4,6 +4,7 @@ import { MIST_DEPTH } from "@/render/effects/mist";
 import { WORLD_DEPTH } from "@/render/iso/shapes";
 import pace from "@/data/pace.golden.json";
 import { BLOCK_SLIDE_SPEED, SEAL_GROUND_DEPTH, SealSet, type SealBand, type SealGrid, type WallFace } from "./seal";
+import { MysteryWallSet } from "./mysteryWall";
 import type { SealLook } from "./sealLooks";
 import { INTERACT_RANGE } from "./stairs";
 import { palette } from "@/utils/canvasPalette";
@@ -555,5 +556,102 @@ describe("SealSet: a detected secret shortcut (FS-0CQS4 §G R41)", () => {
     const { set } = recording();
     set.sync({ barriers: [{ ...shortcut(), revealed: true }] }, floor, faces);
     expect(set.revealedDoors()).toEqual([]);
+  });
+});
+
+// FS-36KZS §F R34, R35, R37 (I-36KZS-5): a detected mystery wall over a chamber's wall row, worked with E
+describe("SealSet: a detected mystery wall (FS-36KZS §F)", () => {
+  // the wall row (6, 3) to (7, 3) is rock while it is shut, the chamber north of it left out of the map:
+  // the host room's floor runs south of it, so each of its cells shows a front piece on its south edge
+  const row = [{ x: 6, y: 3 }, { x: 7, y: 3 }];
+  const wall = (open = false) => barrier({ kind: "mystery_wall", cells: row, open });
+  const floor = grid(["6,3", "7,3"]);
+  const faces: WallFace[] = [
+    { at: { x: 500, y: 315 }, depthAt: { x: 500, y: 320 }, axis: "x", height: "front" },
+    { at: { x: 580, y: 315 }, depthAt: { x: 580, y: 320 }, axis: "x", height: "front" },
+    // a wall piece of the room's wall beyond the row: no seam
+    { at: { x: 660, y: 315 }, depthAt: { x: 660, y: 320 }, axis: "x", height: "front" },
+  ];
+
+  // FS-36KZS §F R37 (I-36KZS-6): its own look draws it, never the secret door's cracks
+  /** A seal set handed the mystery walls' look, over a stage that records each section it lays and each shift it is told of. */
+  function withLook() {
+    type Copy = { at: Point; destroyed: boolean; destroy(): void };
+    const sections: Copy[] = [];
+    const painter = { clear() {}, lineStyle() {}, lineBetween() {}, fillStyle() {}, fillRect() {}, setVisible() {}, destroy() {} };
+    const look = new MysteryWallSet<Copy>(
+      {
+        section: (face) => {
+          const copy: Copy = { at: face.at, destroyed: false, destroy: () => void (copy.destroyed = true) };
+          sections.push(copy);
+          return copy;
+        },
+        sink: () => {},
+        overlay: () => painter,
+        shown: () => true,
+      },
+      { reducedMotion: true },
+    );
+    const decals: Copy[] = [];
+    const stage = { add: () => ({ at: { x: 0, y: 0 }, destroyed: false, destroy() {} }), show() {}, stand() {}, glow() {} };
+    const set = new SealSet<Copy>(
+      {
+        ...stage,
+        decal: (_l, at) => {
+          const copy: Copy = { at, destroyed: false, destroy: () => void (copy.destroyed = true) };
+          decals.push(copy);
+          return copy;
+        },
+      },
+      look,
+    );
+    return { set, look, sections, decals, live: () => sections.filter((c) => !c.destroyed) };
+  }
+
+  it("should hand its row's wall pieces to its own look, name its section for the open bar, and draw nothing once open", () => {
+    const { set, look, live, decals } = withLook();
+    set.sync({ barriers: [wall()] }, floor, faces);
+    expect(decals).toHaveLength(0);
+    expect(look.look("mystery_wall-1")).toBe("seam");
+    expect(live().map((p) => p.at)).toEqual([faces[0].at, faces[1].at]);
+    expect(set.drawnFor("mystery_wall-1")).toEqual(live());
+    expect(set.placed().map(({ pos }) => pos)).toEqual([faces[0].at, faces[1].at]);
+    set.sync({ barriers: [wall(true)] }, floor, faces);
+    expect(live()).toHaveLength(0);
+    expect(set.drawnFor("mystery_wall-1")).toEqual([]);
+  });
+
+  it("should tell its look the player's own shift on it, and nothing for a search or another wall", () => {
+    const { set, look } = withLook();
+    const shift = { entity_id: "mystery_wall-1", target_kind: "shift", elapsed: 1, duration: 5 };
+    set.sync({ barriers: [wall()], current_player: { timed_open: shift } }, floor, faces);
+    expect(look.look("mystery_wall-1")).toBe("worked");
+    set.sync({ barriers: [wall()], current_player: { timed_open: { ...shift, target_kind: "search" } } }, floor, faces);
+    expect(look.look("mystery_wall-1")).toBe("seam");
+    set.sync({ barriers: [wall()], current_player: null }, floor, faces);
+    expect(look.look("mystery_wall-1")).toBe("seam");
+  });
+
+  it("should clear its look with everything else", () => {
+    const { set, sections } = withLook();
+    set.sync({ barriers: [wall()] }, floor, faces);
+    set.clear();
+    expect(sections.every((c) => c.destroyed)).toBe(true);
+  });
+
+  it("should be the E target while shut and in reach from the room, and none once open", () => {
+    const { set } = recording();
+    set.sync({ barriers: [wall()] }, floor, faces);
+    const inRoom = { x: centre(7, 4).x, y: 4 * CELL + INTERACT_RANGE - 1 };
+    expect(set.nearby(inRoom)).toEqual({ kind: "mystery_wall", entityId: "mystery_wall-1" });
+    set.sync({ barriers: [wall(true)] }, floor, faces);
+    expect(set.nearby(inRoom)).toBeNull();
+  });
+
+  it("should never name it for the minimap's revealed doors nor stroke it as a gate: the marks name it", () => {
+    const { set } = recording();
+    set.sync({ barriers: [{ ...wall(), revealed: true }] }, floor, faces);
+    expect(set.revealedDoors()).toEqual([]);
+    expect(set.shutGates()).toEqual([]);
   });
 });

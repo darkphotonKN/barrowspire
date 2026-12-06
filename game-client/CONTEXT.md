@@ -607,12 +607,13 @@ layer they **stop at the pixel**: none of them appears on the wire or in game ru
   Spire this gives a room an inside, so "indoor" means *inside a room* there once FS-9PN7X ships,
   while the tower theme's "the whole floor is indoors" still describes the floor as a whole. A
   view rule, never a visibility rule: the server sends what it always did.
-- **Fog of war** (FS-SRA9J, ADR-0063, ADR-0068, ADR-0090): on a dungeon floor, how much of each
+- **Fog of war** (FS-SRA9J, FS-2A6D8, ADR-0063, ADR-0068, ADR-0090): on a dungeon floor, how much of each
   **region** the player is shown, by its **exploration state**: **unexplored** (never visible to
   the party: its ground and walls under a dense **veil**, nothing else in it drawn), **explored**
   (visible before: terrain under a lighter veil, no monsters), **visible** (a living party member
-  stands in it now, or within two steps of one of its cells over walkable cells: drawn in full). Its edges are feathered and a change of state eases in. Shared by the party, reset on reconnect and
-  on a floor change. Presentation only, never a visibility rule: the server sends what interest
+  stands in it now, or within two steps of one of its cells over walkable cells: drawn in full). Its edges are feathered and a change of state eases in. Shared by the party, and kept per floor for
+  the run: a floor come back to shows what was explored of it. Reset on reconnect (and a fresh
+  scene) only. Presentation only, never a visibility rule: the server sends what interest
   allows (ADR-0060). On a dungeon floor it takes the place of the indoor blackout.
 - **Minimap**: the top-right HUD map of the world the player stands in. On a dungeon floor:
   explored regions, the party, and the switch, escape door and stairs once their region is
@@ -989,6 +990,58 @@ The server owns every rule ([`game-service/CONTEXT.md`](../game-server/game-serv
   barrow. Not the escape door.
 - **Enchanting panel** — the smith's panel in the smithy: one item slot, and an enchant action not
   yet usable.
+
+### Mystery walls, the hidden escape and kept floors (FS-36KZS, FS-2A6D8, FS-544VP, ADR-0120; locked 2026-12-05)
+
+The server owns every rule ([`game-service/CONTEXT.md`](../game-server/game-service/CONTEXT.md)
+"Mystery walls, the hidden escape and kept floors"); these are the words for the screen.
+
+- **Mystery wall** — a section of a room's wall, drawn as plain wall in the floor's wall theme until
+  the server sends it (once the party has detected it), then with a **hairline seam**; the reveal
+  key outlines it like a coffer or a switch. Opening it is a 5 s timed interact shown on a bar, with
+  dust and spreading cracks while it runs; on completion the section sinks into the floor and the
+  lore line "You have shifted the balance of magick in the air." shows. **Not the secret door**,
+  which stands in a corridor and shows faint cracks. *Avoid*: "channel" (chat's word on screen).
+- **Mystery chamber** — the small alcove an opened mystery wall shows, arriving with the re-sent
+  floor map. It holds the switch, the escape door, the wandering merchant or a better coffer. Not a
+  room and not a hidden room.
+- **The hidden escape** — the run's one escape door and its switch, each behind a mystery wall on a
+  different floor. The **escape door** is an arched barrow doorway set into its chamber's back wall,
+  in two looks: **locked** (a stone slab, dim runes, an iron bar) and **unlocked** (the slab sunk,
+  runes lit, cold light spilling out), with a short opening animation when it unlocks in view.
+  Pulling the switch raises a run-wide lore line. Not the **way out**.
+- **Altar of Transferring Light** (FS-544VP) — the Altar of Consecration's model in its
+  `transferring` look (cool pale stone, a silvered top, a soft pale light over it), from the
+  `transfer_altar` sheet, with its own held light; marked on the minimap once seen. E on it in
+  reach opens the **pick** (E targets carry no label on screen).
+  Never "the altar" bare where the hallowed altar or the Altar of Consecration could be meant.
+- **Send home** (FS-544VP) — the player giving one find from this run to the Altar of Transferring
+  Light, once per run: it leaves the bag at once and waits in the stash. E on the altar opens the
+  **pick** (or, with `sent_home` already set or no `unsafe` bag item, shows the `already_sent` or
+  `nothing_to_send` line and opens nothing). When `sent_home` turns true: "The light takes it home.
+  It waits in your stash."
+- **Pick** (FS-544VP) — the small UI-scene panel titled "Altar of Transferring Light", one row per
+  eligible bag item in bag order (icon, name in its rarity colour, item tip on hover, a **Send**
+  button). Send sends the `interact` with `item_id` and closes it; ×, Esc or walking out of reach
+  closes it and sends nothing. Opened by the client, as the wares panel is. Not a bag mode, and
+  nothing to do with the class page Pick the Lock.
+- **Offering** (FS-544VP) — the 2 s wait after Send, drawn as the timed-open bar labelled
+  "Offering…" while `timed_open.target_kind` is `offer`. Interrupted, it costs nothing. *Avoid*:
+  "channel".
+- **Sent home** (FS-544VP) — the small tag beside a carried item in the **settlement record** whose
+  `sent_home` is true: the item that still came home, on any outcome, a death included. The
+  player state's `sent_home` is the same flag for the player's one use. The server's
+  **sent-home record** is what carries it; the screen never names that.
+- **Kept floor** — a floor the party has already visited in this run, which the server restores as
+  it was left. The **stairs down** stand where the party arrived on every floor above the run's
+  first and take it back to the floor below. The client keeps each kept floor's explored fog for the
+  run, so a return shows what was already seen.
+- **Floor change** — the run's count of floor changes, sent as `floor_change` on the run state and
+  every `floor_map`: one more at every floor change, up or down. A frame or map with a higher
+  `floor_change` than the one held is a new floor; a lower one is a late frame and is dropped,
+  whatever its floor number (FS-2A6D8 §F R35, §G R38). *Avoid*: "arrival" for it (on the server,
+  **Arrival** is a handoff's connection reaching the host; here it is coming into a place, the
+  arrival card's word).
 
 ## Dev gallery terms (FS-1819Q)
 

@@ -63,7 +63,7 @@ func addFixedInteractables(em *ecs.EntityManager, x, y float64) {
 	exit.AddComponent(components.NewTransformComponent(x, y))
 
 	stairs := em.CreateEntity()
-	stairs.AddComponent(components.NewStairsComponent())
+	stairs.AddComponent(components.NewStairsComponent(components.StairsUp))
 	stairs.AddComponent(components.NewTransformComponent(x, y))
 }
 

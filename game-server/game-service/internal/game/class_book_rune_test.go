@@ -90,7 +90,7 @@ func TestRegenerateFloor_ClearsTheRunes(t *testing.T) {
 	ticks(s, castTicks(2.5))
 	require.Len(t, runes(s), 1, "the rune is laid")
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.Empty(t, runes(s), "the old floor's rune went with it")
 }

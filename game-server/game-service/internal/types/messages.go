@@ -95,6 +95,15 @@ type ClientGameState struct {
 	// Stairs are a run's, every tick, an empty list on the top floor; the hub
 	// has none and omits the key, hence the pointer. FS-F6F88 §Requirements 27.
 	Stairs *[]*StairsState `json:"stairs,omitempty"`
+	// StairsDown are a run's, every tick: the way down to the kept floor
+	// below, an empty list on a floor with none (the run's first); the hub
+	// and a field omit the key, hence the pointer. Stairs stays the way up
+	// only, so its empty list still marks the top floor. FS-2A6D8 §F R34.
+	StairsDown *[]*StairsState `json:"stairs_down,omitempty"`
+	// FloorChange is a run's floor-change count, one more at every floor
+	// change up or down, by which the client tells a floor change from a late
+	// frame; the hub has no floors and omits it. FS-2A6D8 §F R35.
+	FloorChange int `json:"floor_change,omitempty"`
 	// WayOut is the top floor's way out once its boss has fallen, sent whole
 	// to every recipient, the dead and escaped included; absent before it
 	// opens and anywhere else. Never folded into escape_doors. FS-R82P4 §D R17.
@@ -132,6 +141,9 @@ type ClientGameState struct {
 	// is none. FS-5FZ4J §I R46.
 	Fountain      *FountainState      `json:"fountain,omitempty"`
 	HallowedAltar *HallowedAltarState `json:"hallowed_altar,omitempty"`
+	// TransferAltar is the floor's Altar of Transferring Light, sent whole;
+	// absent where there is none. FS-544VP §D R22.
+	TransferAltar *TransferAltarState `json:"transfer_altar,omitempty"`
 	// Merchant is the floor's wandering merchant and his wares, sent whole;
 	// absent where there is none. FS-9JV5K §A R4.
 	Merchant *MerchantState `json:"merchant,omitempty"`
@@ -309,9 +321,12 @@ type BackendGameState struct {
 	EscapedCount int
 	Floor        int
 	Stairs       []*StairsState
-	Monsters     []*MonsterState
-	Trails       []*TrailState
-	Gates        []*GateState
+	// StairsDown and FloorChange are a run's (FS-2A6D8 §F R34-R35)
+	StairsDown  []*StairsState
+	FloorChange int
+	Monsters    []*MonsterState
+	Trails      []*TrailState
+	Gates       []*GateState
 	// WayOut is the top floor's way out once open (FS-R82P4 §D R17)
 	WayOut *WayOutState
 	// Tome, Altar and TomeCarried are a tome run's (FS-3103M §E R14)
@@ -329,6 +344,8 @@ type BackendGameState struct {
 	// Fountain and HallowedAltar are a floor's respites (FS-5FZ4J §I R46)
 	Fountain      *FountainState
 	HallowedAltar *HallowedAltarState
+	// TransferAltar is the floor's Altar of Transferring Light (FS-544VP §D R22)
+	TransferAltar *TransferAltarState
 	// Merchant is the floor's wandering merchant (FS-9JV5K §A R4)
 	Merchant *MerchantState
 	// EncounterNPCs are the floor's encounter NPCs (FS-4EC7Z §F R22)
@@ -386,6 +403,21 @@ func (m *Message) optionalCurrencyPart() (CurrencyPart, error) {
 	return CurrencyPart(part), nil
 }
 
+// optionalUUID reads an optional id field: absent is uuid.Nil, and anything
+// but an id is refused.
+func (m *Message) optionalUUID(key string) (uuid.UUID, error) {
+	raw, sent := m.Payload[key]
+	if !sent {
+		return uuid.Nil, nil
+	}
+	text, _ := raw.(string)
+	id, err := uuid.Parse(text)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("field %q is %v, not an id: %w", key, raw, ErrInvalidPayload)
+	}
+	return id, nil
+}
+
 // requireFloat reads a required number field. JSON numbers decode to float64.
 func (m *Message) requireFloat(key string) (float64, error) {
 	value, ok := m.Payload[key].(float64)
@@ -435,9 +467,17 @@ func (m *Message) ParsePayload() (interface{}, error) {
 			return nil, fmt.Errorf("parsing interact payload: %w", err)
 		}
 
+		// an offering at the Altar of Transferring Light names the item sent
+		// home (FS-544VP §B R10)
+		itemID, err := m.optionalUUID("item_id")
+		if err != nil {
+			return nil, fmt.Errorf("parsing interact payload: %w", err)
+		}
+
 		parsedPayload := PlayerSessionInteractPayload{
 			EntityID: entityID,
 			Currency: currency,
+			ItemID:   itemID,
 		}
 
 		slog.Debug("payload of action interact", "payload", parsedPayload)
@@ -560,6 +600,10 @@ type PlayerSessionInteractPayload struct {
 	// Currency, when set, makes the interact a take of that part of the
 	// container's held currency in place of its open (FS-T60CR §B R8).
 	Currency CurrencyPart `json:"currency,omitempty"`
+	// ItemID, when set, is the bag item an interact on the Altar of
+	// Transferring Light offers to send home (FS-544VP §B R10); uuid.Nil
+	// names none.
+	ItemID uuid.UUID `json:"item_id,omitzero"`
 }
 
 // CurrencyPart is which of a container's held currency a take takes: its gold

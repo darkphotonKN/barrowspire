@@ -3,8 +3,9 @@
  * region's state, unexplored, explored or visible, from the party's living positions and the
  * regions within two walkable steps of them (FS-SRA9J §Change: Lighter fog and lit regions, F3–F6;
  * ADR-0090 Decision 1). Shared by the party because every client reads every member's position
- * from the same snapshot; nothing is sent or stored for it, so a new floor map or a fresh scene
- * starts over.
+ * from the same snapshot; nothing is sent for it. Each floor's is kept in this client for the run
+ * being played, so a floor come back to is shown as it was explored (FS-2A6D8 §G R39); a floor
+ * never visited, another run and a fresh scene (a reconnect) start over.
  *
  * Pure: no Phaser. The fog layer, the fixed objects and the lights read it.
  */
@@ -292,5 +293,44 @@ export class Exploration {
 
   private root(region: number): number {
     return this.group.get(region) ?? region;
+  }
+}
+
+/**
+ * Each floor's exploration kept for the run being played, by floor number (FS-2A6D8 §G R39): a floor
+ * left keeps its own, and a floor come back to is entered with it carried onto its map as re-sent, so
+ * every region explored before is explored at once (a room opened before the party left, as it was
+ * seen). A floor never visited starts unexplored, and so does every floor of another run.
+ */
+export class KeptFloors {
+  /** The run the kept floors are of: the session id of the last floor entered. */
+  private run: string | undefined;
+  private readonly floors = new Map<number, Exploration>();
+
+  /**
+   * The exploration floor `floor` of run `run` is entered with, on its map's grid: the kept one
+   * carried over, with the party read afresh (no region visible, nothing shown until the next see),
+   * or a new one. Entering another run's floor forgets this one's.
+   */
+  enter(run: string, floor: number, grid: RegionGrid): Exploration {
+    if (run !== this.run) this.forget();
+    this.run = run;
+    const kept = this.floors.get(floor);
+    if (!kept) return new Exploration(grid);
+    const seen = Exploration.carried(grid, kept);
+    // the party left this floor: what it saw then is only explored now
+    seen.see([]);
+    return seen;
+  }
+
+  /** The floor the party leaves, as it explored it. */
+  keep(floor: number, seen: Exploration): void {
+    this.floors.set(floor, seen);
+  }
+
+  /** Every floor's, at a run's end. */
+  forget(): void {
+    this.run = undefined;
+    this.floors.clear();
   }
 }

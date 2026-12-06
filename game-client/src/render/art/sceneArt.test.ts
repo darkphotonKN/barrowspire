@@ -183,8 +183,8 @@ describe("a scene's atlas pages (FS-C4JWH §A R3, §B R6–R7)", () => {
   // and the mercenary's and the wizard's layered figures on their groups' later pages, their
   // default heads with them (FS-4X983 R24, R25); their other hairstyles are on demand (R26)
   // and the zones' kits no table names yet: a field hut's
-  it("should hold the 32 resident pages and no scene-scoped one at boot", () => {
-    expect(RESIDENT_ART_PAGES).toHaveLength(32);
+  it("should hold the 35 resident pages and no scene-scoped one at boot", () => {
+    expect(RESIDENT_ART_PAGES).toHaveLength(35);
     expect(sorted(sceneAtlases(manifest, RESIDENT_ART))).toEqual([...RESIDENT_ART_PAGES]);
   });
 
