@@ -69,7 +69,7 @@ func TestRegenerateFloor_KeepsTheUnsafeFlag(t *testing.T) {
 	eq, _ := delverEntity(t, s, p.carrier).GetComponent(ecs.ComponentTypeEquipment)
 	seatedID := *eq.(*components.EquipmentComponent).WeaponSlot
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.True(t, itemComponent(t, s, p.pickedUpItemID).Unsafe, "the carried find is still unsafe")
 	assert.False(t, itemComponent(t, s, seatedID).Unsafe, "the seated weapon is still safe")

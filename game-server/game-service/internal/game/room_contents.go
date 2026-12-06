@@ -20,8 +20,8 @@ import (
 type roomContent int
 
 const (
-	// contentRole: the start, stairs, switch, escape door, treasure, respite
-	// and hidden rooms, each holding what its role puts there
+	// contentRole: the start, stairs, treasure, respite and hidden rooms,
+	// each holding what its role puts there
 	contentRole roomContent = iota
 	// contentClaimed: a room a seal's piece, the encounter or the encounter's
 	// key on the ground stands in, holding that and nothing rolled
@@ -92,15 +92,13 @@ func rollRoomContent(rng *rand.Rand) roomContent {
 	}
 }
 
-// isRoleRoom is whether room holds a role: the start, stairs, switch, escape
-// door, a treasure room, a respite's, a hidden room or a challenge room
-// (FS-9TR4A §A R3).
+// isRoleRoom is whether room holds a role: the start, stairs, a treasure room,
+// a respite's, a hidden room or a challenge room (FS-9TR4A §A R3). The escape
+// door and switch stand in mystery chambers, no room (FS-36KZS §D R29).
 func (d *dungeonFloor) isRoleRoom(room int) bool {
 	roles := d.layout.Roles
 	switch {
 	case room == roles.Start, room == roles.Stairs, slices.Contains(roles.Treasure, room):
-		return true
-	case roles.HasEscapeDoor() && (room == roles.Switch || room == roles.EscapeDoor):
 		return true
 	case d.isRespite(room), d.isChallengeRoom(room):
 		return true
@@ -108,17 +106,15 @@ func (d *dungeonFloor) isRoleRoom(room int) bool {
 	return slices.ContainsFunc(d.layout.Hidden, func(h levelgen.BarredRoom) bool { return h.Room == room })
 }
 
-// isClaimed is whether a seal's piece, the encounter, a cage key lying on
+// isClaimed is whether a seal's piece, an encounter, a cage key lying on
 // the ground or a challenge's claimed helper piece, the reliquary's key, was
 // planned in room (FS-9TR4A §A R3). The vault's winch room is not one.
 func (d *dungeonFloor) isClaimed(room int) bool {
 	if d.challengeClaims(room) && !d.isChallengeRoom(room) {
 		return true
 	}
-	if e := d.encounter; e != nil {
-		if e.room == room || (!e.key.onElite && e.key.at != (point{}) && d.roomAt(e.key.at.x, e.key.at.y) == room) {
-			return true
-		}
+	if d.holdsEncounter(room) {
+		return true
 	}
 	for _, plan := range d.seals {
 		for _, piece := range plan.pieces {

@@ -97,6 +97,10 @@ describe("openBarLabel (FS-5FZ4J §I R49, §J R54; FS-9TR4A §F R41)", () => {
     ["search", "Searching…"],
     ["pray", "Praying…"],
     ["force", "Forcing…"],
+    // FS-36KZS §F R35 (I-36KZS-5): a mystery wall's shift
+    ["shift", "Shifting…"],
+    // FS-544VP §E R30 (I-544VP-7): an offering at the Altar of Transferring Light
+    ["offer", "Offering…"],
   ])("should label a %s's bar %s", (kind, label) => expect(openBarLabel(kind)).toBe(label));
 
   it.each([["open"], [undefined], ["dig"]])("should leave a container's open bar, and a kind it does not know (%s), unlabelled as before", (kind) =>

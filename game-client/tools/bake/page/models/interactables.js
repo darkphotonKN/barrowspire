@@ -340,6 +340,12 @@ const WAX = mix("vellum", "vellumDark", 0.4);
 const HALLOWED_STONE = mix(mix("vellumDark", "vellum", 0.4), "brass", 0.14);
 const HALLOWED_WAX = mix("vellum", "amberBright", 0.15);
 
+// the Altar of Transferring Light's (FS-544VP §F R34, R35): the same altar gone cool and pale, as if
+// moonlit, its slab silvered, and its own light (`transferLight`) held over the top where the
+// candles stood. The light's token tints the stone and silver a little and is the glow outright.
+const TRANSFER_STONE = mix(mix("slateLight", "vellumDark", 0.45), "transferLight", 0.24);
+const TRANSFER_SILVER = mix(mix("slateLight", "vellum", 0.5), "transferLight", 0.45);
+
 let RITES = null;
 function riteMaterials() {
   if (RITES) return RITES;
@@ -391,11 +397,43 @@ function hallowedMaterials() {
   return HALLOWS;
 }
 
-/** The altar's looks: the Altar of Consecration's (FS-3103M), and the hallowed altar's (FS-5FZ4J). */
-export const ALTAR_LOOKS = ["consecration", "hallowed"];
+let TRANSFERS = null;
+/** The transferring look's materials: the rites' set with its stone cooled, silver, and the held light. */
+function transferMaterials() {
+  if (TRANSFERS) return TRANSFERS;
+  const R = riteMaterials();
+  TRANSFERS = {
+    ...R,
+    stone: textured(
+      pixelTexture(128, 128, (x, y) =>
+        shade(TRANSFER_STONE, (0.76 + 0.3 * fbm(x / 16, y / 16, 87)) * (0.94 + 0.1 * fbm(x / 4, y / 4, 88)) * (Math.abs(vnoise(x / 14, y / 14, 89) - 0.5) < 0.016 ? 0.72 : 1)),
+      ),
+      { bump: 0.55, rough: 0.8 },
+    ),
+    silver: textured(
+      pixelTexture(64, 64, (x, y) => shade(TRANSFER_SILVER, (0.82 + 0.28 * fbm(x / 8, y / 8, 91)) * (vnoise(x / 1.5, y / 24, 92) > 0.86 ? 1.12 : 1))),
+      { metal: 0.75, rough: 0.35, bump: 0.2 },
+    ),
+    // the held light: a bright core, and the motes drifting round it dimmer
+    light: glow("transferLight", 2.8),
+    mote: glow("transferLight", 1.3),
+    // still water in the basin, the light caught in it
+    water: plain(mix("slate", "pitch", 0.35), { rough: 0.1, emissive: "transferLight", ei: 0.42 }),
+  };
+  return TRANSFERS;
+}
+
+/**
+ * The altar's looks: the Altar of Consecration's (FS-3103M), the hallowed altar's (FS-5FZ4J), and
+ * the Altar of Transferring Light's (FS-544VP).
+ */
+export const ALTAR_LOOKS = ["consecration", "hallowed", "transferring"];
 
 /** The hallowed altar's candle flames, model space (for the manifest light). */
 export const HALLOWED_CANDLES = [0, 0.66, 0.21];
+
+/** The Altar of Transferring Light's held light, over the basin, model space (for the manifest light). */
+export const TRANSFER_LIGHT = [0, 0.64, 0];
 
 /**
  * The Tome of Filth (R23): a small, thick, grimy book lying shut on the floor, a little askew, its
@@ -432,10 +470,16 @@ export function tome() {
  * stone, gold banding its slab and gold in its cross, holy water in its basin. `dormant`: its
  * candles burn and the water holds their light; `prayed`: spent, the candles burned down to cold
  * stubs in pools of wax, the water dark.
+ *
+ * `look` `transferring` is the Altar of Transferring Light (FS-544VP §F R34): the same altar in cool
+ * pale stone, silver banding its slab and silver in its cross, still water in its basin, and no
+ * candles: a soft pale light held in the air over the basin, a few motes about it, two low silver
+ * bosses where the candles stood. One state, `lit`.
  */
 export function altar(state, look = "consecration") {
   const hallowed = look === "hallowed";
-  const T = hallowed ? hallowedMaterials() : riteMaterials();
+  const transferring = look === "transferring";
+  const T = hallowed ? hallowedMaterials() : transferring ? transferMaterials() : riteMaterials();
   const burned = state === "burned";
   const spent = burned || state === "prayed";
   const g = new THREE.Group();
@@ -452,6 +496,29 @@ export function altar(state, look = "consecration") {
   g.add(part(new THREE.BoxGeometry(W * 0.6, 0.18, 0.02), T.dark, { y: 0.23, z: D / 2 - 0.004 }));
   g.add(part(new THREE.BoxGeometry(0.04, 0.14, 0.024), burned ? T.scorched : T.stone, { y: 0.23, z: D / 2 }));
   g.add(part(new THREE.BoxGeometry(0.12, 0.035, 0.024), burned ? T.scorched : T.stone, { y: 0.26, z: D / 2 }));
+  if (transferring) {
+    // silver banding the slab's edge and inlaid in the cross, the basin's still water
+    g.add(part(new THREE.BoxGeometry(W + 0.13, 0.018, D + 0.11), T.silver, { y: top - 0.022 }));
+    g.add(part(new THREE.BoxGeometry(0.03, 0.12, 0.012), T.silver, { y: 0.23, z: D / 2 + 0.013 }));
+    g.add(part(new THREE.BoxGeometry(0.1, 0.022, 0.012), T.silver, { y: 0.26, z: D / 2 + 0.013 }));
+    g.add(part(new THREE.CylinderGeometry(0.135, 0.135, 0.01, 20), T.water, { y: top + 0.034 }));
+    // two low silver bosses where the candles stood
+    for (const sx of [-1, 1])
+      g.add(part(new THREE.SphereGeometry(0.04, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), T.silver, { x: sx * (W / 2 - 0.02), y: top + 0.035, z: D / 2 - 0.04, sy: 0.7 }));
+    // the held light over the basin, and its motes: self-lit, casting no shadow
+    const held = [
+      [new THREE.SphereGeometry(0.05, 16, 10), T.light, TRANSFER_LIGHT],
+      [new THREE.SphereGeometry(0.014, 8, 6), T.mote, [0.1, 0.57, 0.05]],
+      [new THREE.SphereGeometry(0.011, 8, 6), T.mote, [-0.09, 0.7, -0.04]],
+      [new THREE.SphereGeometry(0.012, 8, 6), T.mote, [-0.04, 0.53, 0.09]],
+    ];
+    for (const [geo, mat, [x, y, z]] of held) {
+      const p = part(geo, mat, { x, y, z });
+      p.userData.noShadow = true;
+      g.add(p);
+    }
+    return scaled(g, 1.0);
+  }
   // the candle stubs at the slab's two front corners
   for (const sx of [-1, 1]) {
     const hgt = spent ? 0.035 : hallowed ? 0.17 : 0.11;

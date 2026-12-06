@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -152,7 +153,7 @@ func TestRegenerateFloor_DropsUnusedArrivalSlots(t *testing.T) {
 	s.InitialMapObjects(expectedParty(2, 1))
 	require.Len(t, s.arrivalSlots, 2)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

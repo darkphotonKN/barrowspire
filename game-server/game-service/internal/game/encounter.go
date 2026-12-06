@@ -37,14 +37,15 @@ var ErrEncounterNPCDead = errors.New("encounter NPC is dead")
 encounterKind is what an encounter of one kind is to the floor (FS-4EC7Z §A):
 spots, how many spots it holds in its room, each of half-size half (a body's
 each, or the Captives' one cage); plan, when set, what else it plans with its
-room, false when the floor cannot hold it; lay, how it stands where it was
-planned; advance, its tick after the combat; talk, when set, what a talk to
-one of its peaceful NPCs starts. A new kind adds an entry.
+room, in rooms allowed lets (nil: any), false when the floor cannot hold it;
+lay, how it stands where it was planned; advance, its tick after the combat;
+talk, when set, what a talk to one of its peaceful NPCs starts. A new kind
+adds an entry.
 */
 type encounterKind struct {
 	spots   int
 	half    float64
-	plan    func(s *Session, d *dungeonFloor, plan *encounterPlan) bool
+	plan    func(s *Session, d *dungeonFloor, plan *encounterPlan, allowed func(room int) bool) bool
 	lay     func(s *Session, encounter *ecs.Entity, ec *components.EncounterComponent, plan *encounterPlan)
 	advance func(s *Session, dt float64, encounter *ecs.Entity, ec *components.EncounterComponent)
 	talk    func(s *Session, encounter *ecs.Entity, ec *components.EncounterComponent, playerID uuid.UUID, target *ecs.Entity, npc *components.EncounterNPCComponent)
@@ -85,27 +86,35 @@ func encounterFor(rng populationRand, depth int, top bool, tuning floorTuning) (
 }
 
 /**
-* planEncounter holds the floor's encounter room for kind and its NPCs'
-* spots: a room the respites' rule and the merchant's both leave open (not
-* the start, stairs, switch, escape door, a treasure room, a seal piece's, a
-* hidden room or a respite's), drawn first from those at or past the median
-* walk distance from the start, then from the rest; a room with too few free
-* spots is passed over. What else a kind plans (the Captives' key, §D R13) is
-* planned with it, the floor holding none when that fails. Run
-* while the floor is planned, after its respites. False, loudly, when no room
-* fits: the floor then holds none. FS-4EC7Z §A R2.
+* planEncounter adds an encounter of kind to the floor's encounters, its room
+* and its NPCs' spots: a room the respites' rule leaves open (not the start,
+* stairs, a treasure room, a seal piece's, a hidden room or a respite's), held
+* by no other encounter, nor its key, and that allowed lets (nil: any), drawn
+* first from those at or past the median walk distance from the start, then
+* from the rest; a room with too few free spots is passed over. What else a
+* kind plans (the Captives' key, §D R13) is planned with it, in rooms allowed
+* lets too, the floor holding none of the kind when that fails. Run while the
+* floor is planned, after its respites. A Spire floor plans at most one; the
+* room trial plans one of each kind, the Lost Pilgrims, the Captives and the
+* Cutthroats, side by side (FS-JKGJF §Change: Every variant in the trial,
+* R37). False, loudly, when the floor holds kind already or no room fits.
+* FS-4EC7Z §A R2.
 **/
-func (s *Session) planEncounter(d *dungeonFloor, kind components.EncounterKind) bool {
+func (s *Session) planEncounter(d *dungeonFloor, kind components.EncounterKind, allowed func(room int) bool) bool {
 	built, ok := encounterKinds[kind]
 	if !ok {
 		slog.Warn("Encounter skipped: its kind is not built", "sessionID", s.ID, "kind", kind)
+		return false
+	}
+	if d.encounterOf(kind) != nil {
+		slog.Warn("Encounter skipped: the floor holds its kind already", "sessionID", s.ID, "kind", kind)
 		return false
 	}
 	pieces := d.sealPieceRooms()
 	median := d.medianRoomDistance()
 	var far, near []int
 	for room := range d.layout.Rooms {
-		if !d.respiteRoomOpen(room, pieces) || !d.merchantRoomOpen(room) {
+		if !d.respiteRoomOpen(room, pieces) || d.holdsEncounter(room) || (allowed != nil && !allowed(room)) {
 			continue
 		}
 		if float64(d.layout.Rooms[room].Distance) >= median {
@@ -122,14 +131,32 @@ func (s *Session) planEncounter(d *dungeonFloor, kind components.EncounterKind) 
 			continue
 		}
 		plan := &encounterPlan{kind: kind, room: room, spots: spots}
-		if built.plan != nil && !built.plan(s, d, plan) {
+		if built.plan != nil && !built.plan(s, d, plan, allowed) {
 			return false
 		}
-		d.encounter = plan
+		d.encounters = append(d.encounters, plan)
 		return true
 	}
 	slog.Warn("Encounter skipped: no open room has free spots", "sessionID", s.ID, "kind", kind)
 	return false
+}
+
+// encounterOf is the floor's encounter of kind; nil with none.
+func (d *dungeonFloor) encounterOf(kind components.EncounterKind) *encounterPlan {
+	for _, e := range d.encounters {
+		if e.kind == kind {
+			return e
+		}
+	}
+	return nil
+}
+
+// holdsEncounter is whether room is an encounter's room or holds a cage key
+// planned on the ground.
+func (d *dungeonFloor) holdsEncounter(room int) bool {
+	return slices.ContainsFunc(d.encounters, func(e *encounterPlan) bool {
+		return e.room == room || (!e.key.onElite && e.key.at != (point{}) && d.roomAt(e.key.at.x, e.key.at.y) == room)
+	})
 }
 
 // medianRoomDistance is the median of the floor's rooms' walk distances from
@@ -173,15 +200,19 @@ func (s *Session) encounterSpots(d *dungeonFloor, room, n int, half float64) ([]
 }
 
 /**
-* layEncounter stands the floor's encounter where it was planned: its floor
-* entity, then its NPCs as its kind stands them. A floor with none planned
-* lays none. FS-4EC7Z §A R2-R3.
+* layEncounter stands each of the floor's encounters where it was planned
+* (layEncounterPlan). A floor with none planned lays none. FS-4EC7Z §A
+* R2-R3.
 **/
 func (s *Session) layEncounter(d *dungeonFloor) {
-	plan := d.encounter
-	if plan == nil {
-		return
+	for _, plan := range d.encounters {
+		s.layEncounterPlan(plan)
 	}
+}
+
+// layEncounterPlan stands one planned encounter: its floor entity, then its
+// NPCs as its kind stands them. FS-4EC7Z §A R2-R3.
+func (s *Session) layEncounterPlan(plan *encounterPlan) {
 	encounter := s.EntityManager.CreateEntity()
 	ec := &components.EncounterComponent{Kind: plan.kind, Room: plan.room}
 	encounter.AddComponent(ec)

@@ -116,6 +116,15 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
       wares.open = false;
     },
   };
+  // the run's pick at the Altar of Transferring Light (FS-544VP §E R29), likewise
+  const pick = { open: false, closes: 0 };
+  const pickSlot = {
+    isOpen: () => pick.open,
+    close: () => {
+      pick.closes++;
+      pick.open = false;
+    },
+  };
   const { bridge, heard } = heardInterfaceSounds(undefined, {
     party: () => party.open,
     inventory: () => gear.inventory,
@@ -161,6 +170,7 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
     tree: treeSlot,
     book: bookSlot,
     wares: waresSlot,
+    pick: pickSlot,
   });
   const live = () => drawn.filter((d) => !d.destroyed);
   const shown = () => live()[0];
@@ -173,7 +183,7 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
     const action = (spec.actions as Record<string, (() => void) | undefined>)[id] ?? spec.close;
     action();
   };
-  return { bridge, heard, slot, drawn, live, shown, rows, press, esc, row, stored, party, gear, tree, book, wares };
+  return { bridge, heard, slot, drawn, live, shown, rows, press, esc, row, stored, party, gear, tree, book, wares, pick };
 }
 
 describe("Esc's one step, the UI scene's (FS-TQZ5J R17; FS-R82NV § Change C2)", () => {
@@ -294,6 +304,17 @@ describe("Esc's one step, the UI scene's (FS-TQZ5J R17; FS-R82NV § Change C2)",
     t.esc();
     expect(t.slot.isOpen()).toBe(true);
     expect(t.wares.closes).toBe(1);
+  });
+
+  // FS-544VP §E R29 (I-544VP-7)
+  it("should close the run's pick at the Altar of Transferring Light before the UI scene's own windows", () => {
+    const t = onBridge();
+    t.bridge.report(aWorld("run").report);
+    t.pick.open = true;
+    t.gear.inventory = true;
+
+    t.esc();
+    expect([t.pick.closes, t.gear.inventory]).toEqual([1, true]);
   });
 
   it("should shut the tree as the menu opens over it, with only the menu's sound (FS-8RZ51 R36; FS-3EBCA R17)", () => {

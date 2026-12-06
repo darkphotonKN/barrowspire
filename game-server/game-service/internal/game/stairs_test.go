@@ -1,6 +1,8 @@
 package game
 
 import (
+	"math"
+	"slices"
 	"sync"
 	"testing"
 
@@ -31,42 +33,61 @@ func overlaps(a, b PlaceArea) bool {
 	return a.X < b.X+b.W && a.X+a.W > b.X && a.Y < b.Y+b.H && a.Y+a.H > b.Y
 }
 
-// assertStairsClearOfTheFloor checks the stairs overlap no building, chest,
-// escape door or switch.
-func assertStairsClearOfTheFloor(t *testing.T, s *Session) {
-	t.Helper()
-	var others []*ecs.Entity
+// stairsOf is every one of the floor's stairs that lead direction.
+func stairsOf(s *Session, direction components.StairsDirection) []*ecs.Entity {
 	var stairs []*ecs.Entity
 	for _, e := range s.EntityManager.GetAllEntities() {
-		if e.HasComponent(ecs.ComponentTypeStairs) {
+		if sc, ok := e.GetComponent(ecs.ComponentTypeStairs); ok && sc.(*components.StairsComponent).Direction == direction {
 			stairs = append(stairs, e)
+		}
+	}
+	return stairs
+}
+
+// assertStairsClearOfTheFloor checks each of the floor's stairs overlaps no
+// building, chest, escape door, switch or the other stairs.
+func assertStairsClearOfTheFloor(t *testing.T, s *Session) {
+	t.Helper()
+	all := s.EntityManager.GetAllEntities()
+	for _, stairs := range all {
+		if !stairs.HasComponent(ecs.ComponentTypeStairs) {
 			continue
 		}
-		others = append(others, e)
-	}
-	require.Len(t, stairs, 1)
-	footprint := stairsFootprint(t, stairs[0])
-	for _, area := range mapKeepOut(others) {
-		assert.False(t, overlaps(footprint, area), "stairs %+v overlap %+v", footprint, area)
+		others := slices.DeleteFunc(slices.Clone(all), func(e *ecs.Entity) bool { return e == stairs })
+		footprint := stairsFootprint(t, stairs)
+		for _, area := range mapKeepOut(others) {
+			assert.False(t, overlaps(footprint, area), "stairs %+v overlap %+v", footprint, area)
+		}
 	}
 }
 
-// Floors 1 and 2 have one stairs entity each, clear of everything else on the
-// floor; the top floor has none. FS-F6F88 §Requirements 6, 7.
-func TestBuildFloor_StairsOnEveryFloorButTheTop(t *testing.T) {
+// Every floor but the top has one stairs up and every floor above the first
+// one stairs down, each clear of everything else on the floor; on a dungeon
+// floor the stairs down stand in the start room. FS-F6F88 §Requirements 6, 7;
+// FS-2A6D8 §D R20-R21.
+func TestBuildFloor_StairsUpBelowTheTopAndDownAboveTheFirst(t *testing.T) {
 	for run := 0; run < 30; run++ {
 		p := newParty(t, &countingItemsClient{})
 		s := p.s
 
-		require.Len(t, entityIDsWith(s, ecs.ComponentTypeStairs), 1, "floor 1 has stairs")
-		assertStairsClearOfTheFloor(t, s)
-
-		require.NoError(t, s.regenerateFloor())
-		require.Len(t, entityIDsWith(s, ecs.ComponentTypeStairs), 1, "floor 2 has stairs")
-		assertStairsClearOfTheFloor(t, s)
-
-		require.NoError(t, s.regenerateFloor())
-		assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeStairs), "the top floor has none")
+		for depth := 1; depth <= testSpireHeight; depth++ {
+			if depth > 1 {
+				require.NoError(t, s.stepFloor(components.StairsUp))
+			}
+			up, down := stairsOf(s, components.StairsUp), stairsOf(s, components.StairsDown)
+			if depth < testSpireHeight {
+				assert.Len(t, up, 1, "floor %d has its way up", depth)
+			} else {
+				assert.Empty(t, up, "the top floor has no way up")
+			}
+			if depth == firstFloor {
+				assert.Empty(t, down, "the first floor has no way down")
+			} else if assert.Len(t, down, 1, "floor %d has its way down", depth) && s.dungeon != nil {
+				at := transformOf(t, down[0])
+				assert.Equal(t, s.dungeon.layout.Roles.Start, s.dungeon.roomAt(at.X, at.Y), "floor %d: in the start room", depth)
+			}
+			assertStairsClearOfTheFloor(t, s)
+		}
 	}
 }
 
@@ -103,7 +124,7 @@ func TestCreateStairs_PlacementExhausted_StillPlaces(t *testing.T) {
 			// occupied-area scan (a dungeon floor's go in their room, FS-KE075 §B R14)
 			s := newRun(t, &countingItemsClient{})
 			failGeneration(s)
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 			for _, id := range entityIDsWith(s, ecs.ComponentTypeStairs) {
 				s.EntityManager.RemoveEntity(id)
 			}
@@ -191,12 +212,49 @@ func newSealedClimb(t *testing.T, opts ...sessionOption) *climb {
 	return c
 }
 
+// stairs is the floor's way up.
 func (c *climb) stairs(t *testing.T) *ecs.Entity {
 	t.Helper()
-	ids := entityIDsWith(c.s, ecs.ComponentTypeStairs)
-	require.Len(t, ids, 1, "this floor has stairs")
-	stairs, _ := c.s.EntityManager.GetEntity(ids[0])
-	return stairs
+	up := stairsOf(c.s, components.StairsUp)
+	require.Len(t, up, 1, "this floor has stairs up")
+	return up[0]
+}
+
+// stairsDown is the floor's way down.
+func (c *climb) stairsDown(t *testing.T) *ecs.Entity {
+	t.Helper()
+	down := stairsOf(c.s, components.StairsDown)
+	require.Len(t, down, 1, "this floor has stairs down")
+	return down[0]
+}
+
+// standBeside puts a delver well inside the given stairs' interact range.
+func (c *climb) standBeside(t *testing.T, playerID uuid.UUID, stairs *ecs.Entity) {
+	t.Helper()
+	at := transformOf(t, stairs)
+	c.moveTo(t, playerID, at.X+constants.DefaultInteractableRange/2, at.Y)
+}
+
+// take gathers the whole party at the given stairs and takes them: the floor
+// change the loop then applies.
+func (c *climb) take(t *testing.T, stairs *ecs.Entity) {
+	t.Helper()
+	for _, playerID := range c.delvers {
+		c.standBeside(t, playerID, stairs)
+	}
+	require.NoError(t, c.s.handleInteract(c.delvers[0], stairs.ID))
+	c.s.applyRequestedFloorChange()
+}
+
+// climbTo climbs from floor 1 to depth by the stairs up, breaking each
+// floor's seals on the way.
+func (c *climb) climbTo(t *testing.T, depth int) {
+	t.Helper()
+	for currentFloor(t, c.s).Depth < depth {
+		breakSeals(t, c.s)
+		c.take(t, c.stairs(t))
+	}
+	require.Equal(t, depth, currentFloor(t, c.s).Depth)
 }
 
 func (c *climb) moveTo(t *testing.T, playerID uuid.UUID, x, y float64) {
@@ -388,63 +446,27 @@ func TestStairs_RefusalDoesNotLockTheStairs(t *testing.T) {
 	assert.Equal(t, 2, currentFloor(t, c.s).Depth)
 }
 
-// The party climbs to the top without the run ending, and on every floor but
-// floor 1, which has neither (FS-5FZ4J §A R6), the switch unlocks that floor's
-// escape door and the door lets a delver out. FS-F6F88 §Requirements 23, 24;
-// AC "Escape and run end".
-func TestStairs_ClimbingNeverEndsTheRun_AndEscapeWorksOnEveryFloor(t *testing.T) {
-	for escapeFloor := 1; escapeFloor <= testSpireHeight; escapeFloor++ {
-		c := newClimb(t)
-		s := c.s
-		s.endSessionCh = make(chan bool, 1)
+// The party climbs to the top without the run ending. FS-F6F88 §Requirements
+// 24; escaping on the run's one door floor is escape_plan_test.go's (FS-36KZS
+// §H R41).
+func TestStairs_ClimbingNeverEndsTheRun(t *testing.T) {
+	c := newClimb(t)
+	s := c.s
+	s.endSessionCh = make(chan bool, 1)
 
-		for depth := 1; depth < escapeFloor; depth++ {
-			breakSeals(t, s)
-			for _, playerID := range c.delvers {
-				c.standAtStairs(t, playerID)
-			}
-			require.NoError(t, c.interactWithStairs(t, c.delvers[0]))
-			s.applyRequestedFloorChange()
-			s.step(1.0/float64(constants.GameFrameRate), s.EntityManager.GetAllEntities())
-
-			require.Equal(t, depth+1, currentFloor(t, s).Depth)
-			assert.Empty(t, s.endSessionCh, "a climb never ends the run")
+	for depth := 1; depth < testSpireHeight; depth++ {
+		breakSeals(t, s)
+		for _, playerID := range c.delvers {
+			c.standAtStairs(t, playerID)
 		}
-		if escapeFloor == testSpireHeight {
-			assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeStairs), "no way up from the top")
-		}
+		require.NoError(t, c.interactWithStairs(t, c.delvers[0]))
+		s.applyRequestedFloorChange()
+		s.step(1.0/float64(constants.GameFrameRate), s.EntityManager.GetAllEntities())
 
-		if escapeFloor == firstFloor {
-			assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeSwitch), "no switch on floor 1")
-			assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeEscapeDoor), "no escape door on floor 1")
-			continue
-		}
-
-		wren := c.delvers[0]
-		at := func(id uuid.UUID) (float64, float64) {
-			e, ok := s.EntityManager.GetEntity(id)
-			require.True(t, ok)
-			tc, _ := e.GetComponent(ecs.ComponentTypeTransform)
-			return tc.(*components.TransformComponent).X, tc.(*components.TransformComponent).Y
-		}
-
-		switchID := s.switchEntityIDs[0]
-		x, y := at(switchID)
-		c.moveTo(t, wren, x, y)
-		require.NoError(t, s.handleInteract(wren, switchID), "floor %d switch", escapeFloor)
-
-		// the player's own interaction cooldown is released after a moment
-		s.mu.Lock()
-		s.playerInteractedCache = map[uuid.UUID]bool{}
-		s.mu.Unlock()
-
-		x, y = at(s.exitDoorEntityID)
-		c.moveTo(t, wren, x, y)
-		require.NoError(t, s.handleInteract(wren, s.exitDoorEntityID), "floor %d escape door", escapeFloor)
-
-		pc, _ := delverEntity(t, s, wren).GetComponent(ecs.ComponentTypePlayer)
-		assert.True(t, pc.(*components.PlayerComponent).Escape, "escaped from floor %d", escapeFloor)
+		require.Equal(t, depth+1, currentFloor(t, s).Depth)
+		assert.Empty(t, s.endSessionCh, "a climb never ends the run")
 	}
+	assert.Empty(t, stairsUpIDs(s), "no way up from the top")
 }
 
 // Monsters keep off the stairs: the stairs are part of what a monster may not
@@ -460,4 +482,147 @@ func TestMapKeepOut_CoversTheStairs(t *testing.T) {
 		}
 	}
 	assert.True(t, covered, "a monster may not start on the stairs")
+}
+
+// besideStairs is how far from the stairs it came by an arrived delver may
+// stand: the formation next to the stairs' footprint, not across the room.
+const besideStairs = 4 * partySpacing
+
+// assertStandsBeside checks the living party stands beside stairs: each
+// delver near them, clear of their footprint, and on a dungeon floor on
+// walkable cells of the stairs' own room, no body in a wall. FS-2A6D8 §C R16.
+func assertStandsBeside(t *testing.T, c *climb, stairs *ecs.Entity) {
+	t.Helper()
+	at := transformOf(t, stairs)
+	footprint := stairsFootprint(t, stairs)
+	for _, playerID := range c.delvers {
+		body := transformOf(t, delverEntity(t, c.s, playerID))
+		assert.LessOrEqual(t, math.Hypot(body.X-at.X, body.Y-at.Y), besideStairs, "a delver stands beside the stairs")
+		assert.False(t, footprint.overlapsBody(body.X, body.Y, constants.PlayerRadius), "a delver stands on the stairs")
+		if d := c.s.dungeon; d != nil {
+			area := centredArea(body.X, body.Y, constants.PlayerRadius, constants.PlayerRadius)
+			assert.True(t, d.stands(area, d.regionAt(at.X, at.Y), onDoorways), "a delver stands in the stairs' room, clear of its walls")
+			assert.True(t, c.s.navGrid.Walkable(int(body.X/d.layout.CellSize), int(body.Y/d.layout.CellSize)), "on walkable ground")
+		}
+	}
+}
+
+// From floor 3 the gathered party takes the stairs down and stands on floor 2
+// beside its stairs up. FS-2A6D8 §C R16, §D R23; AC "gathered, the party
+// stands in formation beside the floor below's stairs up".
+func TestStairsDown_TakesTheGatheredPartyDownBesideTheStairsUp(t *testing.T) {
+	c := newClimb(t)
+	c.climbTo(t, 3)
+
+	c.take(t, c.stairsDown(t))
+
+	assert.Equal(t, 2, currentFloor(t, c.s).Depth)
+	assertStandsBeside(t, c, c.stairs(t))
+}
+
+// The stairs down keep the stairs up's rules: a delver away from them refuses
+// the party with how many are missing, and an interactor out of their range
+// is too far away. FS-2A6D8 §D R23; FS-F6F88 §Requirements 17-22.
+func TestStairsDown_RefusesAnUngatheredPartyAndAnInteractorOutOfRange(t *testing.T) {
+	c := newClimb(t)
+	c.climbTo(t, 2)
+	wren, kaelen, odo := c.delvers[0], c.delvers[1], c.delvers[2]
+	down := c.stairsDown(t)
+	c.standBeside(t, wren, down)
+	c.standBeside(t, kaelen, down)
+	c.standBeside(t, odo, c.stairs(t))
+
+	assert.ErrorIs(t, c.s.handleInteract(wren, down.ID), ErrPartyNotGathered)
+	assert.Equal(t, "party_not_gathered", c.lastMessage(t, wren).Payload["reason"])
+	assert.Equal(t, 1, c.lastMessage(t, wren).Payload["missing"])
+
+	assert.ErrorIs(t, c.s.handleInteract(odo, down.ID), ErrOutOfRange)
+	assert.Equal(t, RefusalTooFar, c.lastMessage(t, odo).Payload["reason"])
+
+	c.s.applyRequestedFloorChange()
+	assert.Equal(t, 2, currentFloor(t, c.s).Depth, "nothing changes")
+}
+
+// A floor's unbroken seal holds only its way up: the stairs down still take
+// the gathered party down. FS-2A6D8 §D R24; FS-5FZ4J §B R12.
+func TestStairsDown_TheSealNeverHoldsThem(t *testing.T) {
+	c := newSealedClimb(t)
+	breakSeals(t, c.s)
+	c.take(t, c.stairs(t))
+	require.Equal(t, 2, currentFloor(t, c.s).Depth)
+	require.True(t, c.s.sealHolds(), "floor 2's seal holds")
+
+	c.take(t, c.stairsDown(t))
+
+	assert.Equal(t, 1, currentFloor(t, c.s).Depth)
+}
+
+// Two delvers taking the stairs up and the stairs down on the same tick move
+// the party once: the first change applied leaves the other's stairs on a
+// kept floor, and its request is dropped. FS-2A6D8 §B R9; Edge States "Two
+// delvers press the stairs down and the stairs up on the same tick".
+func TestStairs_UpAndDownOnTheSameTick_MoveThePartyOnce(t *testing.T) {
+	c := newClimb(t)
+	c.climbTo(t, 2)
+	up, down := c.stairs(t), c.stairsDown(t)
+	changes := currentFloor(t, c.s).FloorChange
+
+	c.s.requestFloorChange(up.ID)
+	c.s.requestFloorChange(down.ID)
+	c.s.applyRequestedFloorChange()
+
+	assert.Equal(t, changes+1, currentFloor(t, c.s).FloorChange, "one floor change")
+	assert.Contains(t, []int{1, 3}, currentFloor(t, c.s).Depth)
+
+	// whichever was second, asked again, names stairs on the kept floor 2
+	c.s.requestFloorChange(up.ID)
+	c.s.requestFloorChange(down.ID)
+	c.s.applyRequestedFloorChange()
+	assert.Equal(t, changes+1, currentFloor(t, c.s).FloorChange, "no second change")
+}
+
+// On a floor of buildings the stairs down stand beside the party's formation,
+// clear of the floor, and the party comes back to the floor beside the stairs
+// it came by either way. FS-2A6D8 §C R16, §D R20; Edge States "A floor of
+// buildings (generation failed)".
+func TestStairsDown_OnAFloorOfBuildings(t *testing.T) {
+	c := newClimb(t)
+	failGeneration(c.s)
+	c.climbTo(t, 2)
+	require.Nil(t, c.s.dungeon, "a floor of buildings")
+
+	assertStandsBeside(t, c, c.stairsDown(t))
+	assertStairsClearOfTheFloor(t, c.s)
+
+	c.take(t, c.stairs(t))
+	c.take(t, c.stairsDown(t))
+	require.Equal(t, 2, currentFloor(t, c.s).Depth)
+	assertStandsBeside(t, c, c.stairs(t))
+
+	c.take(t, c.stairsDown(t))
+	c.take(t, c.stairs(t))
+	require.Equal(t, 2, currentFloor(t, c.s).Depth)
+	assertStandsBeside(t, c, c.stairsDown(t))
+}
+
+// stairsUpIDs lists the floor's way up: one below the top floor, none on it.
+func stairsUpIDs(s *Session) []uuid.UUID {
+	ids := []uuid.UUID{}
+	for _, e := range stairsOf(s, components.StairsUp) {
+		ids = append(ids, e.ID)
+	}
+	return ids
+}
+
+// onlyFixture is the one fixture of componentType on the floor; for stairs,
+// the way up, which the fixtures' room roles place (the stairs down stand in
+// the start room).
+func onlyFixture(t *testing.T, s *Session, componentType ecs.ComponentType) *ecs.Entity {
+	t.Helper()
+	if componentType != ecs.ComponentTypeStairs {
+		return onlyEntity(t, s, componentType)
+	}
+	up := stairsOf(s, components.StairsUp)
+	require.Len(t, up, 1)
+	return up[0]
 }

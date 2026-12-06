@@ -90,7 +90,8 @@ export function sealReplyLine(reply: InteractReply, seal: SealState | undefined,
 
 /** Arriving on a floor: its seal named, or nothing on a floor with none. */
 function arrived(seal: SealState | undefined): LoreLine[] {
-  return seal ? [{ text: `The stairs are sealed: ${sealKindName(seal.kind)}.`, tone: "lore" }] : [];
+  // a kept floor's seal broken before the party left it holds nothing on return (FS-2A6D8 §G R40)
+  return seal && !seal.broken ? [{ text: `The stairs are sealed: ${sealKindName(seal.kind)}.`, tone: "lore" }] : [];
 }
 
 /**

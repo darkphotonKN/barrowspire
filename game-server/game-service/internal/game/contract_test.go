@@ -22,7 +22,7 @@ func contractRun(t *testing.T, seed uint64, delvers int) (*Session, []uuid.UUID,
 	}))
 	s.sender = &recordingSender{}
 	currentFloor(t, s).Count = 5
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.NotNil(t, s.dungeon, "seed %d: floor 2 is a dungeon floor", seed)
 	// the floor's own monsters kept off, so only the mark and its call fight
 	clearMonsters(s)
@@ -406,7 +406,7 @@ func TestContract_Settled_KeptAcrossFloorsLostOnDeath(t *testing.T) {
 	slayMark(t, s, ids[0], bodies[0], mark)
 	require.True(t, systems.ContractSettled(bodies[0]))
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	tick(s)
 	assert.True(t, systems.ContractSettled(bodies[0]), "kept on the next floor")
 	assert.Equal(t, components.ContractSettled, contractOf(t, s).State)
@@ -423,7 +423,7 @@ func TestContract_Settled_KeptAcrossFloorsLostOnDeath(t *testing.T) {
 // refused.
 func TestContract_LostOnAClimbOrTheTakersDeath(t *testing.T) {
 	s, ids, _, _ := markedRun(t, 11, 1)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	tick(s)
 	assert.Equal(t, components.ContractLost, contractOf(t, s).State, "lost on a climb")
 	assert.Empty(t, contractOf(t, s).Heading)
@@ -439,6 +439,26 @@ func TestContract_LostOnAClimbOrTheTakersDeath(t *testing.T) {
 	slayMark(t, s, ids[1], bodies[1], mark)
 	assert.Equal(t, components.ContractLost, contractOf(t, s).State, "a lost contract stays lost")
 	assert.False(t, systems.ContractSettled(bodies[1]))
+}
+
+// FS-2A6D8 §E R28 (AC 13): the mark stays on its kept floor as left, and back
+// on that floor the contract lost by leaving it stays lost: killing the mark
+// settles nothing and grants no Contract Settled.
+func TestContract_LostByLeaving_StaysLostOnReturn(t *testing.T) {
+	s, ids, bodies, mark := markedRun(t, 11, 1)
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	tick(s)
+	require.Equal(t, components.ContractLost, contractOf(t, s).State, "lost by leaving")
+
+	require.NoError(t, s.changeFloor(2))
+	tick(s)
+	assert.Equal(t, components.ContractLost, contractOf(t, s).State, "still lost on return")
+	require.Len(t, contractMarks(s), 1, "the mark kept on its floor")
+	assert.Equal(t, mark.ID, theMark(t, s).ID)
+
+	slayMark(t, s, ids[0], bodies[0], mark)
+	assert.Equal(t, components.ContractLost, contractOf(t, s).State, "the kill settles nothing")
+	assert.False(t, systems.ContractSettled(bodies[0]), "no Contract Settled")
 }
 
 // FS-4EC7Z §E R18, R20: a lost contract's mark is still the mark while it

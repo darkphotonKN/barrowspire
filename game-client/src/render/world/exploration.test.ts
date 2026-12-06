@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { FloorRegion } from "@/types/gameState";
 import { RegionGrid, type DungeonMap } from "./dungeon";
 import fixture from "./dungeon.fixture.json";
-import { Exploration, SHOWN_WITHIN, TINY_SEGMENT, partyPositions } from "./exploration";
+import { Exploration, KeptFloors, SHOWN_WITHIN, TINY_SEGMENT, partyPositions } from "./exploration";
 
 const CELL = 80;
 
@@ -433,5 +433,36 @@ describe("exploration carried onto a floor map re-sent for the same floor (FS-5F
     before.see([mid(2, 2)]);
     const after = Exploration.carried(walk(), before);
     expect(after.shows({ x: mid(2, 2).x + SHOWN_WITHIN - 1, y: mid(2, 2).y })).toBe(true);
+  });
+});
+
+// FS-2A6D8 §G R39 (I-2A6D8-5): each floor's explored fog is kept for the run being played
+describe("each floor's exploration kept for the run (FS-2A6D8 §G R39)", () => {
+  /** A run's floors with floor 2 explored as far as the corridor and left. */
+  const left = () => {
+    const kept = new KeptFloors();
+    const seen = kept.enter("run", 2, walk());
+    seen.see([mid(2, 2)]);
+    seen.see([mid(7, 2)]);
+    kept.keep(2, seen);
+    return kept;
+  };
+
+  it("enters a floor never visited unexplored", () => {
+    const seen = left().enter("run", 3, walk());
+    expect([seen.state(A), seen.state(C), seen.state(B)]).toEqual(["unexplored", "unexplored", "unexplored"]);
+  });
+
+  it("enters a floor left with every region explored before explored, none visible and nothing shown until the party is read", () => {
+    const seen = left().enter("run", 2, walk());
+    expect([seen.state(A), seen.state(C), seen.state(B)]).toEqual(["explored", "explored", "unexplored"]);
+    expect(seen.shows(mid(7, 2))).toBe(false);
+  });
+
+  it("starts every floor over for another run, and after it is forgotten", () => {
+    expect(left().enter("another", 2, walk()).state(A)).toBe("unexplored");
+    const kept = left();
+    kept.forget();
+    expect(kept.enter("run", 2, walk()).state(A)).toBe("unexplored");
   });
 });

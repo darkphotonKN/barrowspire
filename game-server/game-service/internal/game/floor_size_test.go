@@ -32,19 +32,11 @@ func runOfSize(t *testing.T, bounds WorldBounds) *Session {
 	return s
 }
 
-// tallestSpire is the last row of the height odds (FS-M8CSE §A Requirement 1).
-const tallestSpire = 10
-
 // A run is built at its first floor's size, and every floor of the climb is
 // that size (FS-M8CSE §C R13).
 func TestFloorSize_RunBoundsAreEveryFloors(t *testing.T) {
-	w, h := floorSize(firstFloor)
+	w, h := floorSize()
 	assert.Equal(t, WorldBounds{Type: types.WorldTypeRun, Width: w, Height: h}, RunBounds())
-
-	for depth := firstFloor + 1; depth <= tallestSpire; depth++ {
-		dw, dh := floorSize(depth)
-		assert.Equal(t, [2]float64{w, h}, [2]float64{dw, dh}, "floor %d", depth)
-	}
 }
 
 // The chest is placed anywhere on the session's own map, not on the constants'.
@@ -121,10 +113,8 @@ func TestBuildFloor_SetsTheFloorsSize(t *testing.T) {
 func TestFloorSize_FitsTheSpatialHash(t *testing.T) {
 	assert.Equal(t, 80, systems.SpatialHashRows(dungeonSize.Height))
 	assert.Less(t, systems.SpatialHashRows(dungeonSize.Height), systems.SpatialHashMaxRows)
-	for depth := firstFloor; depth <= tallestSpire; depth++ {
-		_, h := floorSize(depth)
-		assert.Less(t, systems.SpatialHashRows(h), systems.SpatialHashMaxRows, "floor %d", depth)
-	}
+	_, h := floorSize()
+	assert.Less(t, systems.SpatialHashRows(h), systems.SpatialHashMaxRows)
 }
 
 // The wall index a tick built on one floor is gone after the climb: a delver
@@ -144,7 +134,7 @@ func TestRegenerateFloor_RebuildsTheWallIndex(t *testing.T) {
 	tick(s)
 
 	oldFloor := p.floorIDs(t)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	*transformOf(t, delverEntity(t, s, p.fallen)) = components.TransformComponent{X: 5, Y: 5}
 
 	x, y, found := 0.0, 0.0, false

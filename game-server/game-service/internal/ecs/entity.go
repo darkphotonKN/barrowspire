@@ -101,6 +101,9 @@ const (
 	ComponentTypeTomePlan ComponentType = "TomePlan"
 	ComponentTypeTome     ComponentType = "Tome"
 	ComponentTypeAltar    ComponentType = "Altar"
+	// a run's escape plan on the run-level entity: the escape door's floor,
+	// the switch's and whether it was pulled (FS-36KZS §A R1)
+	ComponentTypeEscapePlan ComponentType = "EscapePlan"
 
 	// a delver's class book: its cooldowns, spent pages and states (FS-X2CMM §A)
 	ComponentTypeBook ComponentType = "Book"
@@ -138,6 +141,12 @@ const (
 	ComponentTypeHallowedAltarPlan ComponentType = "HallowedAltarPlan"
 	ComponentTypeHallowedAltar     ComponentType = "HallowedAltar"
 	ComponentTypeBlessed           ComponentType = "Blessed"
+	// the Altar of Transferring Light, where a delver sends a find home
+	// (FS-544VP §A R1)
+	ComponentTypeTransferAltar ComponentType = "TransferAltar"
+	// a delver's sent-home record, the find they sent home there (FS-544VP
+	// §B R14)
+	ComponentTypeSentHome ComponentType = "SentHome"
 	// the wandering merchant and his wares (FS-9JV5K §A R1-R4)
 	ComponentTypeMerchant ComponentType = "Merchant"
 	// a floor's encounter, its humanoid NPCs and the Lost Pilgrims' plea and

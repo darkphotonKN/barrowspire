@@ -852,8 +852,8 @@ export const coverOf = (sprite: Phaser.GameObjects.Sprite): Cover => {
   };
 };
 
-/** A wall piece as its baked sprite, trimmed and sorted as `addWalls` draws it. */
-function pieceSprite(
+/** A wall piece as its baked sprite, trimmed and sorted as `addWalls` draws it; also a mystery wall's section copy (`mysteryWallStage.ts`). */
+export function pieceSprite(
   scene: Phaser.Scene,
   art: ArtLibrary,
   p: WallPiece,
@@ -1149,6 +1149,17 @@ export class Occluders {
         bounds: { x: b.x, y: b.y, width: b.width, height: b.height },
       });
     }
+  }
+
+  /**
+   * Takes a held occluder's bounds again: its frame changed size (an escape door set into its wall
+   * once the floor's cells place it, FS-36KZS §G R38). One not held is left be.
+   */
+  retake(sprite: Phaser.GameObjects.Sprite): void {
+    const item = this.items.find((i) => i.sprite === sprite);
+    if (!item) return;
+    const b = sprite.getBounds();
+    item.bounds = { x: b.x, y: b.y, width: b.width, height: b.height };
   }
 
   /** How many occluders are held. */

@@ -667,6 +667,19 @@ export function showArt(
     sprite.play(key, true);
     return;
   }
+  showArtFrame(sprite, art, name, query);
+}
+
+/**
+ * Shows one frame on an existing sprite, never playing its animation: a frame its caller steps by
+ * its own clock (the escape door's unlock, FS-36KZS §G R39), or the placeholder.
+ */
+export function showArtFrame(
+  sprite: Phaser.GameObjects.Sprite,
+  art: Pick<ArtLibrary, "resolve">,
+  name: string,
+  query: FrameQuery = {},
+): void {
   const resolved = art.resolve(name, query);
   if (resolved.placeholder) sprite.setTexture(resolved.texture);
   else sprite.setTexture(resolved.texture, resolved.frame);

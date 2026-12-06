@@ -1330,27 +1330,35 @@ func (s *Server) GetPlayerFromConn(conn *websocket.Conn) (*types.Player, bool) {
 * allows the creation of a new game session.
 **/
 func (s *Server) CreateGameSession(players *types.ResolvedMatchedPlayers) *game.Session {
-	return s.createRun(players, game.NewSession)
+	return s.createRun(players, game.NewSession, s.wallet)
 }
 
 // CreateEndgameRun builds the endgame test run for one player, as
 // CreateGameSession builds a solo run, on the run's fixed plan. It settles as
 // any run does (FS-BDRTJ §Change: Endgame test run, R25, R31, R32).
 func (s *Server) CreateEndgameRun(player *types.Player) *game.Session {
-	return s.createRun(&types.ResolvedMatchedPlayers{LocalPlayers: []*types.Player{player}}, game.NewEndgameRun)
+	return s.createRun(&types.ResolvedMatchedPlayers{LocalPlayers: []*types.Player{player}}, game.NewEndgameRun, s.wallet)
 }
 
-// CreateRoomTrial builds the room trial for one player, as CreateGameSession
-// builds a solo run, seated on a copy of the player whose character stands at
-// the level cap: the record and its character are never written. It never
-// settles (FS-JKGJF §B R8, §C R16, R17).
-func (s *Server) CreateRoomTrial(player *types.Player) *game.Session {
-	// the record is written under the server's lock: copied under it too
+// CreateRoomTrial builds the room trial for the roster, one player or a
+// party's, as CreateGameSession builds a run, each seated on a copy of the
+// player whose character stands at the level cap: the records and their
+// characters are never written. It never settles, and is built without the
+// pod's wallet: a buy is paid from the pouch or refused (FS-JKGJF §B R8, §C
+// R16, R17; §Change: Every variant in the trial, R25, R32).
+func (s *Server) CreateRoomTrial(players []*types.Player) *game.Session {
+	seats := make([]*types.Player, len(players))
+	// the records are written under the server's lock: copied under it too
 	s.mu.RLock()
-	seat := *player
+	for i, player := range players {
+		seat := *player
+		seats[i] = &seat
+	}
 	s.mu.RUnlock()
-	seat.Character.Level = int(progression.MaxLevel)
-	return s.createRun(&types.ResolvedMatchedPlayers{LocalPlayers: []*types.Player{&seat}}, game.NewRoomTrial)
+	for _, seat := range seats {
+		seat.Character.Level = int(progression.MaxLevel)
+	}
+	return s.createRun(&types.ResolvedMatchedPlayers{LocalPlayers: seats}, game.NewRoomTrial, nil)
 }
 
 // newRunWorld builds a run world; game.NewSession, or game.NewEndgameRun for
@@ -1358,8 +1366,9 @@ func (s *Server) CreateRoomTrial(player *types.Player) *game.Session {
 type newRunWorld func(game.SessionCloser, *messaging.MessageSender, game.StateSerializer, *ecs.EntityManager, game.EventEmitter, grpcitems.ItemsClient, game.WorldBounds) *game.Session
 
 // createRun builds, seats and registers a run from the players, the world
-// made by newWorld.
-func (s *Server) createRun(players *types.ResolvedMatchedPlayers, newWorld newRunWorld) *game.Session {
+// made by newWorld, its purchases paid from wallet, or from the pouch alone
+// when wallet is nil.
+func (s *Server) createRun(players *types.ResolvedMatchedPlayers, newWorld newRunWorld, wallet game.WalletDebiter) *game.Session {
 	// create entity manager first so it can be shared
 	entityManager := ecs.NewEntityManager()
 	stateSerializer := s.newStateSerializer(entityManager)
@@ -1368,8 +1377,8 @@ func (s *Server) createRun(players *types.ResolvedMatchedPlayers, newWorld newRu
 	newGameSession := newWorld(s, messaging.NewMessageSender(s), stateSerializer, entityManager, s.eventEmitter, s.itemsClient, game.RunBounds())
 
 	// a run's purchases are paid from the pod's wallet (FS-9JV5K §B R7)
-	if s.wallet != nil {
-		newGameSession.UseWallet(s.ctx, s.wallet)
+	if wallet != nil {
+		newGameSession.UseWallet(s.ctx, wallet)
 	}
 	// a run splits its gold by the pod's parties (FS-T60CR §B R9)
 	newGameSession.UseParties(s.partyMembership)

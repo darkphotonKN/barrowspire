@@ -200,7 +200,43 @@ func (s *Session) settlementRecordOf(body *ecs.Entity, all, takenOut map[uuid.UU
 			record.lost = append(record.lost, types.SettlementLostItem{ItemState: state, Reason: reason})
 		}
 	}
+	// what was sent home comes home on either outcome (FS-544VP §D R24)
+	for _, sent := range settlement.Player.SentHome {
+		record.carried = append(record.carried, types.SettlementCarriedItem{ItemState: sentItemState(sent, s.lootRarities), Found: true, SentHome: true})
+	}
 	return record
+}
+
+// sentItemState is a sent-home find in the WS item shape, its entity long
+// gone. Its rarity code is looked up among the session's rarities by the id
+// the record keeps, as a brought-in item's is (loadoutItemConfig); unknown, it
+// is left empty. A unique's effect text is not on the record, so it is absent.
+func sentItemState(item *types.ExtractedItem, rarities []lootRarity) types.ItemState {
+	state := types.ItemState{
+		ItemID:          item.TemplateID,
+		Name:            item.Name,
+		ItemType:        types.ItemType(item.ItemType),
+		AttackPower:     int32(item.AttackPower),
+		CriticalRate:    float32(item.CriticalRate),
+		WeaponType:      item.WeaponType,
+		DefenseRating:   int32(item.DefenseRating),
+		MagicResistance: int32(item.MagicResistance),
+		ArmorSlot:       types.ArmorSlot(item.ArmorSlot),
+		HealingAmount:   int32(item.HealingAmount),
+		ManaAmount:      int32(item.ManaAmount),
+		Description:     item.Description,
+		RequiredLevel:   item.RequiredLevel,
+		ItemLevel:       item.ItemLevel,
+		Affixes:         item.Affixes,
+		Unsafe:          true,
+	}
+	for _, r := range rarities {
+		if r.ID == item.RarityID {
+			state.Rarity = r.Code
+			break
+		}
+	}
+	return state
 }
 
 // bodyItemIDs is every item entity a body wears, slot by slot, then carries.
@@ -218,6 +254,27 @@ func bodyItemIDs(body *ecs.Entity) []uuid.UUID {
 		ids = append(ids, lc.(*components.ItemIDListComponent).ItemIDs...)
 	}
 	return ids
+}
+
+// sentHomeItemsOf is a copy of the finds the delver sent home, nil when they
+// sent none. The body's sent-home record is written under the world's lock
+// (completeOffering) and every settlement reads it under that lock or with no
+// tick running, as it reads the consumed record. Each item is copied so the
+// published snapshot owns it. FS-544VP §B R15, §C R16.
+func sentHomeItemsOf(delver *ecs.Entity) []*types.ExtractedItem {
+	sc, sent := delver.GetComponent(ecs.ComponentTypeSentHome)
+	if !sent {
+		return nil
+	}
+	record, ok := sc.(*components.SentHomeComponent)
+	if !ok || len(record.Items) == 0 {
+		return nil
+	}
+	items := make([]*types.ExtractedItem, 0, len(record.Items))
+	for _, item := range record.Items {
+		items = append(items, &item)
+	}
+	return items
 }
 
 // sendSettlementRecord sends a settled player their record with status. It

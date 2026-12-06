@@ -157,7 +157,7 @@ func TestWeightedPlates_PlacementSearch_PassesOnEverySeed(t *testing.T) {
 	}
 	s := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, &countingItemsClient{}, RunBounds(), forcedSeal(components.SealWeightedPlates))
 	for _, depth := range []int{1, 5} {
-		params, _ := dungeonParams(depth)
+		params, _ := dungeonParams()
 		for seed := uint64(1); seed <= 500; seed++ {
 			layout, err := levelgen.GenerateDungeon(params, seed)
 			require.NoError(t, err, "seed %d", seed)

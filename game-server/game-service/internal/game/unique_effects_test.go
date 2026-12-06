@@ -254,6 +254,26 @@ func TestRun_RingOfTheLastKing_AddsFloorsClimbedToEachAttribute(t *testing.T) {
 	}
 }
 
+// The ring reads the floor stood on: going down to a kept floor lowers it,
+// climbing back raises it again. FS-2A6D8 §E R32.
+func TestRun_RingOfTheLastKing_FollowsTheFloorStoodOn(t *testing.T) {
+	s := newRun(t, &countingItemsClient{})
+	_, delver := placeDelver(t, s, "warrior", 500, 500)
+	wearing(t, s, delver, inRing1Slot, lastKing())
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	tick(s)
+	require.Equal(t, 2, gearOf(t, delver).Strength, "floor 3")
+
+	require.NoError(t, s.changeFloor(2))
+	tick(s)
+	assert.Equal(t, 1, gearOf(t, delver).Strength, "down to floor 2")
+
+	require.NoError(t, s.changeFloor(3))
+	tick(s)
+	assert.Equal(t, 2, gearOf(t, delver).Strength, "back up to floor 3")
+}
+
 // On the first floor nothing has been climbed; in the HUB there are no floors.
 func TestStep_RingOfTheLastKing_NothingOnFloorOneOrInTheHub(t *testing.T) {
 	s := coopRun(t)

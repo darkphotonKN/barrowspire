@@ -276,6 +276,14 @@ func (s *Session) openSecretDoor(door *ecs.Entity) {
 	if !isSearched(door) || barrierOpen(door) {
 		return
 	}
+	s.openHiding(door)
+}
+
+// openHiding opens a barrier that hides what stands behind it, a secret door,
+// a secret shortcut or a mystery wall: bodies and monster paths pass it, what
+// it concealed is sent from this tick, and every member is sent the floor map
+// again, as it now stands (FS-5FZ4J §F R37, FS-36KZS §C R23).
+func (s *Session) openHiding(door *ecs.Entity) {
 	s.openBarrier(door)
 	entities := s.EntityManager.GetAllEntities()
 	for _, e := range entities {
@@ -303,18 +311,23 @@ func (s *Session) readShrine(playerID uuid.UUID) {
 * door is shut left out: the room's region, and the door's cells cut from the
 * corridor segments holding them, so the door reads as rock (FS-5FZ4J §F R37,
 * §I R50); and a shut secret shortcut's passage region, so it reads as rock
-* and is off the minimap (FS-0CQS4 §E R29). Region ids are kept; an opened
-* room or passage is shown whole.
+* and is off the minimap (FS-0CQS4 §E R29); and a mystery chamber whose wall
+* is shut, its wall row with it (FS-36KZS §C R22). Region ids are kept; an
+* opened room, passage or chamber is shown whole.
 **/
 func (d *dungeonFloor) shownRegions(entities []*ecs.Entity) []levelgen.Region {
 	shut := d.shutHiddenRooms(entities)
 	passageShut := d.shortcutShut(entities)
-	if len(shut) == 0 && !passageShut {
+	chambers := d.shutChambers(entities)
+	if len(shut) == 0 && !passageShut && len(chambers) == 0 {
 		return d.layout.Regions
 	}
 	hidden := map[int]bool{}
 	if passageShut {
 		hidden[d.layout.Shortcut.Region] = true
+	}
+	for _, ch := range chambers {
+		hidden[ch.Region] = true
 	}
 	cut := map[int][]levelgen.Cell{}
 	for _, h := range shut {

@@ -83,6 +83,7 @@ func NewStateSerializer(em *ecs.EntityManager, parties PartyMembership) *StateSe
 				EscapeDoor:           make([]*types.EscapeDoorState, 0),
 				Switch:               make([]*types.SwitchState, 0),
 				Stairs:               make([]*types.StairsState, 0),
+				StairsDown:           make([]*types.StairsState, 0),
 				Monsters:             make([]*types.MonsterState, 0),
 			}
 		},
@@ -115,6 +116,7 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 		if fc, hasFloor := entity.GetComponent(ecs.ComponentTypeFloor); hasFloor {
 			floor := fc.(*components.FloorComponent)
 			backendState.Floor = floor.Depth
+			backendState.FloorChange = floor.FloorChange
 			backendState.CellSize = floor.CellSize
 		}
 		if pc, hasPlan := entity.GetComponent(ecs.ComponentTypeTomePlan); hasPlan {
@@ -189,6 +191,17 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 					EntityID: entity.ID,
 					Position: &types.Position{X: at.X, Y: at.Y},
 					Prayed:   hc.(*components.HallowedAltarComponent).Prayed,
+				}
+			}
+			continue
+		}
+		// --- The Altar of Transferring Light (FS-544VP §D R22) ---
+		if entity.HasComponent(ecs.ComponentTypeTransferAltar) {
+			if tc, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform); hasTransform {
+				at := tc.(*components.TransformComponent)
+				backendState.TransferAltar = &types.TransferAltarState{
+					EntityID: entity.ID,
+					Position: &types.Position{X: at.X, Y: at.Y},
 				}
 			}
 			continue
@@ -389,6 +402,8 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			}
 			// and their Blessing (FS-5FZ4J §I R47)
 			playerState.Blessed = systems.Blessed(entity)
+			// and whether they have sent a find home (FS-544VP §D R22)
+			playerState.SentHome = entity.HasComponent(ecs.ComponentTypeSentHome)
 			// and their Contract Settled (FS-4EC7Z §F R25)
 			playerState.ContractSettled = systems.ContractSettled(entity)
 			// and their roll in flight, public (FS-7P736 §A R12)
@@ -413,7 +428,7 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			case player.Escape:
 				backendState.EscapedCount++
 				backendState.Escaped[player.MemberID] = playerState
-			// a dead delver left on an earlier floor is not on this one, so only
+			// a dead delver left on another floor is not on this one, so only
 			// they see themselves (FS-F6F88 §Requirements 15)
 			case player.LeftBehind:
 				backendState.LeftBehind[player.MemberID] = playerState
@@ -510,14 +525,19 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			backendState.Switch = append(backendState.Switch, switchState)
 		}
 
-		// -- Stairs (a run's, below the top floor) --
-		if entity.HasComponent(ecs.ComponentTypeStairs) {
+		// -- Stairs (a run's: up below the top floor, down above the first) --
+		if sc, isStairs := entity.GetComponent(ecs.ComponentTypeStairs); isStairs {
 			if tc, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform); hasTransform {
 				transform := tc.(*components.TransformComponent)
-				backendState.Stairs = append(backendState.Stairs, &types.StairsState{
+				stairs := &types.StairsState{
 					EntityID: entity.ID,
 					Position: &types.Position{X: transform.X, Y: transform.Y},
-				})
+				}
+				if sc.(*components.StairsComponent).Direction == components.StairsDown {
+					backendState.StairsDown = append(backendState.StairsDown, stairs)
+				} else {
+					backendState.Stairs = append(backendState.Stairs, stairs)
+				}
 			}
 			continue
 		}
@@ -944,6 +964,7 @@ func (s *StateSerializer) FormatStateToClientState(backendState *types.BackendGa
 		Projectiles:   backendState.Projectiles,
 		EscapedCount:  backendState.EscapedCount,
 		Floor:         backendState.Floor,
+		FloorChange:   backendState.FloorChange,
 		Monsters:      backendState.Monsters,
 		Trails:        backendState.Trails,
 		Gates:         backendState.Gates,
@@ -959,6 +980,8 @@ func (s *StateSerializer) FormatStateToClientState(backendState *types.BackendGa
 		// a floor's respites, sent whole (FS-5FZ4J §I R46)
 		Fountain:      backendState.Fountain,
 		HallowedAltar: backendState.HallowedAltar,
+		// the Altar of Transferring Light, sent whole (FS-544VP §D R22)
+		TransferAltar: backendState.TransferAltar,
 		// the floor's merchant, sent whole (FS-9JV5K §A R4)
 		Merchant: backendState.Merchant,
 		// the floor's encounter NPCs, cut below as monsters are (FS-4EC7Z §F R22)
@@ -993,16 +1016,23 @@ func (s *StateSerializer) FormatStateToClientState(backendState *types.BackendGa
 		state.Walls = &walls
 	}
 
-	// a run always says where its stairs are, even when there are none
+	// a run always says where its stairs are, up and down, even when there
+	// are none
 	if backendState.WorldType == types.WorldTypeRun {
-		stairs := backendState.Stairs
-		if stairs == nil {
-			stairs = []*types.StairsState{}
-		}
-		state.Stairs = &stairs
+		state.Stairs = stairsList(backendState.Stairs)
+		state.StairsDown = stairsList(backendState.StairsDown)
 	}
 
 	return state
+}
+
+// stairsList is a run's stairs for the wire: never nil, so the key is sent as
+// an empty list when the floor has none. The slice header is copied.
+func stairsList(stairs []*types.StairsState) *[]*types.StairsState {
+	if stairs == nil {
+		stairs = []*types.StairsState{}
+	}
+	return &stairs
 }
 
 func (s *StateSerializer) RestBackendStatePool(state *types.BackendGameState) {
@@ -1060,6 +1090,8 @@ func (s *StateSerializer) RestBackendStatePool(state *types.BackendGameState) {
 	state.Floor = 0
 	state.CellSize = 0
 	state.Stairs = fresh(state.Stairs)
+	state.StairsDown = fresh(state.StairsDown)
+	state.FloorChange = 0
 	state.WayOut = nil
 	state.Monsters = fresh(state.Monsters)
 	state.Trails = fresh(state.Trails)
@@ -1075,6 +1107,7 @@ func (s *StateSerializer) RestBackendStatePool(state *types.BackendGameState) {
 	state.Traps = fresh(state.Traps)
 	state.Fountain = nil
 	state.HallowedAltar = nil
+	state.TransferAltar = nil
 	state.Merchant = nil
 	state.EncounterNPCs = fresh(state.EncounterNPCs)
 	state.Cages = fresh(state.Cages)

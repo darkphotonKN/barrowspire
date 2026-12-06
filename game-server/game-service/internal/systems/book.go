@@ -325,15 +325,23 @@ func runDownBooks(deltaTime float64, entities []*ecs.Entity, ground BookGround) 
 	}
 }
 
-// ReadyBookForNewFloor makes the delver's once-per-floor pages ready again as
-// the party climbs, and ends a cast in progress with nothing (§D R18). Book
-// cooldowns run on and once-per-delve pages stay spent. FS-X2CMM §A R8.
+// EndCastOnFloorChange ends the delver's cast in progress with nothing, no
+// cost and no cooldown. Every floor change ends it, up or down, to a new floor
+// or a kept one. FS-X2CMM §D R18.
+func EndCastOnFloorChange(entity *ecs.Entity) {
+	if book, ok := bookOf(entity); ok {
+		book.Casting = nil
+	}
+}
+
+// ReadyBookForNewFloor makes the delver's once-per-floor pages ready again on
+// a floor the party has never stood on. Book cooldowns run on and
+// once-per-delve pages stay spent. FS-X2CMM §A R8, FS-2A6D8 §E R26.
 func ReadyBookForNewFloor(entity *ecs.Entity) {
 	book, ok := bookOf(entity)
 	if !ok {
 		return
 	}
-	book.Casting = nil
 	for id := range book.Spent {
 		if page, ok := classBooks[id]; ok && page.Limit == PageLimitPerFloor {
 			delete(book.Spent, id)

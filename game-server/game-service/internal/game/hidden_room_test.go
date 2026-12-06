@@ -266,9 +266,12 @@ func cellShown(regions []levelgen.Region, c components.Cell) bool {
 // FS-5FZ4J §F R37, §I R50: until the door opens the floor map leaves out the
 // hidden room's region and the door's cells, and every other cell is there
 // once; on the tick the search opens it, the map is published with both and
-// sent to every member.
+// sent to every member. Seed 3's floor 1 holds no secret shortcut and no
+// mystery chamber, which the map also leaves out while shut.
 func TestFloorMap_LeavesOutTheHiddenRoomUntilItsDoorOpens(t *testing.T) {
-	k := newKeyRun(t, 7, 2)
+	k := newKeyRun(t, 3, 2)
+	require.Nil(t, k.s.dungeon.layout.Shortcut)
+	require.Empty(t, k.s.dungeon.layout.Chambers)
 	d := k.s.dungeon
 	roomRegion := d.roomRegion(k.hidden.Room)
 
@@ -521,7 +524,7 @@ func TestHiddenRooms_PerFloor_DoorsAndContents(t *testing.T) {
 				assert.False(t, barrierOpen(door), "seed %d floor %d: shut", seed, depth)
 			}
 			if depth < testSpireHeight {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 			}
 		}
 	}

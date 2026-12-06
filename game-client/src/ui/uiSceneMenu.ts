@@ -81,6 +81,11 @@ export interface MenuSlotDeps {
    * down). The menu opening over it is the run's to hear. None, and there is none to shut.
    */
   wares?: { isOpen(): boolean; close(): void };
+  /**
+   * The run's pick at the Altar of Transferring Light (FS-544VP §E R29): Esc's pick step, the player's
+   * close (the run takes it down), as the wares panel's. None, and there is none to shut.
+   */
+  pick?: { isOpen(): boolean; close(): void };
 }
 
 /** A menu's look in a world: its tokens and its rows' pressable area (ADR-0013). */
@@ -213,12 +218,14 @@ export class UiMenuSlot {
       tree: this.deps.tree?.isOpen() ?? false,
       book: this.deps.book?.isOpen() ?? false,
       wares: this.deps.wares?.isOpen() ?? false,
+      pick: this.deps.pick?.isOpen() ?? false,
     });
     // an armed page disarms, silently, and nothing else happens (FS-X2CMM R41, R44a)
     if (step === "disarm") this.ask({ kind: "disarm" });
     else if (step === "controls") this.deps.controls?.dismiss();
     else if (step === "letter") this.ask({ kind: "close", window: "letter" });
     else if (step === "wares") this.deps.wares?.close();
+    else if (step === "pick") this.deps.pick?.close();
     else if (step === "close-menu") this.filled?.panel.keys.dismiss();
     else if (step === "book") this.closeBook();
     else if (step === "party") this.closeParty();
@@ -440,7 +447,7 @@ export class UiMenuSlot {
     this.deps.tree?.close();
     this.deps.book?.close();
     this.deps.gear?.close();
-    // the run's wares panel is the run's: it takes it down as it hears the menu open, silently
+    // the run's wares panel and its pick are the run's: it takes them down as it hears the menu open, silently
     this.deps.bridge.reportUi({ menuOpen: true });
   }
 

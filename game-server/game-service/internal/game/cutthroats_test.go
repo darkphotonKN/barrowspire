@@ -214,8 +214,8 @@ func TestCutthroats_PeacefulDraw_PassesAnOpenedDoor(t *testing.T) {
 // lore again on a later talk. A secret shortcut or a hidden cache is never
 // the tip's (FS-0CQS4 §E R28, §B R9).
 func TestCutthroats_PeacefulDraw_NoDoor_TheTipIsLore(t *testing.T) {
-	s, ids, bodies := cutthroatsRun(t, 6, 1, 0)
-	require.Empty(t, secretDoors(s), "seed 6's floor 2 holds no secret door")
+	s, ids, bodies := cutthroatsRun(t, 2, 1, 0)
+	require.Empty(t, secretDoors(s), "seed 2's floor 2 holds no secret door")
 	shortcut := s.laySecretShortcut([]components.Cell{{X: 0, Y: 0}}, cell)
 	cache := s.layHiddenCache(point{cell / 2, 3 * cell / 2})
 

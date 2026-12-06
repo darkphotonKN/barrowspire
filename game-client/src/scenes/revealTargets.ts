@@ -30,6 +30,7 @@ export type RevealKind =
   | "tome"
   | "altar"
   | "hallowed_altar"
+  | "transfer_altar"
   | "merchant"
   | "encounter_npc"
   | "cage"
@@ -55,11 +56,13 @@ export type RevealState = Partial<
     | "switches"
     | "escape_doors"
     | "stairs"
+    | "stairs_down"
     | "barriers"
     | "seal_pieces"
     | "tome"
     | "altar"
     | "hallowed_altar"
+    | "transfer_altar"
     | "merchant"
     | "encounter_npcs"
     | "cages"
@@ -97,6 +100,8 @@ export function revealTargets(state: RevealState, cell: number): RevealTarget[] 
   for (const s of state.switches ?? []) if (!s.is_activated) add(s.entity_id, "switch", s.position);
   for (const e of state.escape_doors ?? []) add(e.entity_id, "escape_door", e.position);
   for (const s of state.stairs ?? []) add(s.entity_id, "stairs", s.position);
+  // the stairs down are stairs too, gathered or not (FS-2A6D8 §D R22)
+  for (const s of state.stairs_down ?? []) add(s.entity_id, "stairs", s.position);
   // the shut gate, key carried or not (else `gate_sealed`), and every detected shut secret door or passage:
   // a secret barrier is sent once detected
   for (const b of state.barriers ?? []) {
@@ -112,6 +117,8 @@ export function revealTargets(state: RevealState, cell: number): RevealTarget[] 
   // the altar until the tome burns on it, tome carried or not (else its lore line); the hallowed altar while it can be prayed at
   if (state.altar && !state.altar.burned) add(state.altar.entity_id, "altar", state.altar.position);
   if (state.hallowed_altar && !state.hallowed_altar.prayed) add(state.hallowed_altar.entity_id, "hallowed_altar", state.hallowed_altar.position);
+  // the Altar of Transferring Light is never spent: a spent sending is said by its line (FS-544VP §E R28)
+  if (state.transfer_altar) add(state.transfer_altar.entity_id, "transfer_altar", state.transfer_altar.position);
   if (state.merchant) add(state.merchant.entity_id, "merchant", state.merchant.position);
   // a living peaceful encounter NPC: never a caged one (its cage is the interactable), an ally or the dead
   for (const n of state.encounter_npcs ?? [])

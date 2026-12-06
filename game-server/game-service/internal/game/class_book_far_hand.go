@@ -62,7 +62,7 @@ func (s *Session) ReachFar(worker uuid.UUID, target *ecs.Entity) error {
 	if !ok {
 		return ErrEntityNotFound
 	}
-	return s.interactFrom(worker, target.ID, components.NewTransformComponent(x, y))
+	return s.interactFrom(worker, target.ID, components.NewTransformComponent(x, y), uuid.Nil)
 }
 
 // farHandWorks is whether target takes one of the interact branches Far Hand

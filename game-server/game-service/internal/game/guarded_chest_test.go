@@ -231,7 +231,7 @@ func TestGuardedChests_EveryFloorOfTheClimb(t *testing.T) {
 		s.sender = &recordingSender{}
 
 		for depth := 2; depth <= testSpireHeight; depth++ {
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 			g, _ := assertChestsWaitOnTheirRoomsGuards(t, s, seed)
 			guarded += g
 
@@ -254,7 +254,7 @@ func TestGuardedChests_NoneOnAFallbackFloor(t *testing.T) {
 	s, _ := dungeonRun(t, 5, 2, 0)
 	failGeneration(s)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	require.Nil(t, s.dungeon)
 	found := containers(s)
@@ -276,7 +276,7 @@ func TestGuardChests_OnlyATreasureRoomChestWithGuardsRollsAsOne(t *testing.T) {
 		s, _ := dungeonRun(t, seed, 4, 0)
 		for depth := 1; depth <= testSpireHeight; depth++ {
 			if depth > 1 {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 			}
 			d := s.dungeon
 			require.NotNil(t, d)
@@ -297,9 +297,10 @@ func TestGuardChests_OnlyATreasureRoomChestWithGuardsRollsAsOne(t *testing.T) {
 					hall++
 					assert.True(t, packs[room], "seed %d room %d", seed, room)
 					assert.Equal(t, components.ContainerKindChest, containerKindOf(c), "seed %d room %d: a hall chest rolls as a chest", seed, room)
-				case d.isHidden(room), d.isChallengeRoom(room):
+				case d.isHidden(room), d.isChallengeRoom(room), d.isChamberRegion(d.regionAt(at.X, at.Y)):
 					// a hidden room's better chest rolls a step up (FS-5FZ4J §F
-					// R39), as a challenge room's does (FS-9TR4A §A R10)
+					// R39), as a challenge room's does (FS-9TR4A §A R10) and a
+					// reward chamber's (FS-36KZS §E R30)
 					assert.Equal(t, containerKindBetterChest, containerKindOf(c), "seed %d room %d", seed, room)
 					assert.Equal(t, components.ContainerKindChest, stored)
 				default:

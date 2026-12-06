@@ -22,12 +22,49 @@ export function showsFloorLine(floor: number | undefined, named: number | undefi
 }
 
 /**
- * Whether the party climbed between two broadcasts (FS-F6F88 req 28): the floor went up. With no
- * previous floor (the first broadcast after a connect or reconnect) the incoming floor is the
- * baseline, built directly with no transition (req 32).
+ * Where a broadcast or a floor map stands (FS-2A6D8 §F R35): its floor, and the run's floor-change count
+ * it was sent for (`floor_change`), which an older server does not send.
  */
-export function climbed(previous: number | undefined, incoming: number | undefined): boolean {
-  return previous !== undefined && incoming !== undefined && incoming > previous;
+export interface FloorStamp {
+  floor?: number;
+  floor_change?: number;
+}
+
+/**
+ * Which way `incoming` lies from `held`: later, the same or earlier (FS-2A6D8 §G R38). By the `floor_change`
+ * count when both carry one, since a floor change may go down; by the floor number otherwise, as an
+ * older server's floors only ever go up (FS-F6F88 req 28). `undefined` with nothing to compare.
+ */
+function order(held: FloorStamp | undefined, incoming: FloorStamp): number | undefined {
+  if (held?.floor === undefined || incoming.floor === undefined) return undefined;
+  if (held.floor_change !== undefined && incoming.floor_change !== undefined)
+    return Math.sign(incoming.floor_change - held.floor_change);
+  return Math.sign(incoming.floor - held.floor);
+}
+
+/**
+ * Whether the party changed floor between two broadcasts (FS-2A6D8 §G R38): a later `floor_change`, up or
+ * down. With nothing held (the first broadcast after a connect or reconnect) the incoming floor is
+ * the baseline, built directly with no transition (FS-F6F88 req 32).
+ */
+export function floorChanged(held: FloorStamp | undefined, incoming: FloorStamp): boolean {
+  return order(held, incoming) === 1;
+}
+
+/**
+ * Whether a broadcast or a map is late (FS-2A6D8 §G R38, FS-KE075 §H.40–§H.41): from an earlier
+ * `floor_change` than the one held, whatever its floor number, and so dropped.
+ */
+export function lateFrame(held: FloorStamp | undefined, incoming: FloorStamp): boolean {
+  return order(held, incoming) === -1;
+}
+
+/**
+ * Whether a floor map is the one for a state's floor (FS-2A6D8 §F R35): the same floor and, where
+ * both carry it, the same `floor_change`, so a map held from an earlier visit never stands for this one.
+ */
+export function sameFloorChange(map: FloorStamp, state: FloorStamp): boolean {
+  return map.floor !== undefined && map.floor === state.floor && order(map, state) === 0;
 }
 
 /**

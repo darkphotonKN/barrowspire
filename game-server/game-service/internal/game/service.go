@@ -103,6 +103,7 @@ func (s *service) PublishSettlement(ctx context.Context, settlement *types.RawSe
 		LoadoutUnknown:  player.LoadoutUnknown,
 		ConsumedItemIDs: player.ConsumedItemIDs,
 		RunCurrency:     player.RunCurrency,
+		SentHome:        player.SentHome,
 	}
 
 	var progress []types.RunProgress
@@ -331,6 +332,10 @@ func (s *service) formatMatchData(sessionID uuid.UUID, startedAt time.Time, ende
 			// an unread loadout must never be settled as an empty one
 			LoadoutUnknown:  player.LoadoutUnknown,
 			ConsumedItemIds: uuidStrings(player.ConsumedItemIDs),
+			// bound for the stash, whatever the outcome; an items-service
+			// that predates the field drops them, so it deploys first
+			// (FS-544VP §C R16–R18, Edge States: Rollout)
+			SentHome: extractedInventoryToPb(player.SentHome),
 		}
 	}
 
@@ -479,6 +484,7 @@ func (s *service) rankPlayers(players []types.RawPlayerState, eliminationOrder m
 			LoadoutUnknown:  player.LoadoutUnknown,
 			ConsumedItemIDs: player.ConsumedItemIDs,
 			RunCurrency:     player.RunCurrency,
+			SentHome:        player.SentHome,
 		}
 
 		// determining final positions

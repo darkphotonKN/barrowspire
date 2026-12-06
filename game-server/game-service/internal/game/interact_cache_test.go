@@ -26,7 +26,7 @@ func targetReserved(s *Session, targetID uuid.UUID) bool {
 // must not lock a door, chest or switch for every delver for the rest of the run.
 func TestHandleInteract_RefusedForRange_DoesNotLockTheTarget(t *testing.T) {
 	cases := map[string]func(s *Session) uuid.UUID{
-		"door":      func(s *Session) uuid.UUID { return s.AddDoor(490, 490, 20, 20) },
+		"door": func(s *Session) uuid.UUID { return s.AddDoor(490, 490, 20, 20) },
 		"container": func(s *Session) uuid.UUID {
 			// already looted once, so the open draws nothing from the item pool
 			chestID := s.AddContainer(500, 500, components.ContainerKindChest)
@@ -36,7 +36,7 @@ func TestHandleInteract_RefusedForRange_DoesNotLockTheTarget(t *testing.T) {
 			return chestID
 		},
 		"switch": func(s *Session) uuid.UUID {
-			s.exitDoorEntityID = s.AddEscape(900, 900)
+			s.AddEscape(900, 900)
 			return CreateSwitchEntity(s.EntityManager, SwitchConfig{X: 500, Y: 500}).ID
 		},
 	}
@@ -92,7 +92,6 @@ func TestHandleInteract_LockedEscapeDoor_DoesNotLockTheExit(t *testing.T) {
 	s, _ := equipRun(t, nil)
 	s.endSessionCh = make(chan bool, 1)
 	escapeID := s.AddEscape(500, 500)
-	s.exitDoorEntityID = escapeID
 	switchID := CreateSwitchEntity(s.EntityManager, SwitchConfig{X: 500, Y: 500}).ID
 	early, _ := placeDelver(t, s, "warrior", 500, 510)
 	thrower, _ := placeDelver(t, s, "mage", 505, 510)

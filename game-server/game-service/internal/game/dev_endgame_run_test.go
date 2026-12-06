@@ -82,7 +82,7 @@ func TestEndgameRun_ClimbsSixToTen_EachFloorOnItsPlan(t *testing.T) {
 
 		for depth := 6; depth <= 10; depth++ {
 			if depth > 6 {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 			}
 			floor := currentFloor(t, s)
 			require.Equal(t, depth, floor.Depth)
@@ -105,7 +105,14 @@ func TestEndgameRun_ClimbsSixToTen_EachFloorOnItsPlan(t *testing.T) {
 			bosses := bossesIn(s)
 			assert.Empty(t, bosses[components.MonsterArchetypeBloodDemon], "floor %d: no Blood Demon", depth)
 			assert.Empty(t, bosses[components.MonsterArchetypeDemon], "floor %d: Vorsk is never rolled", depth)
-			stairs := len(entityIDsWith(s, ecs.ComponentTypeStairs))
+			stairs := len(stairsUpIDs(s))
+			// no way down from the run's first floor, so it never reaches
+			// floors 1-5 (FS-2A6D8 §D R21)
+			if depth == 6 {
+				assert.Empty(t, stairsOf(s, components.StairsDown), "floor 6 has no way down")
+			} else {
+				assert.Len(t, stairsOf(s, components.StairsDown), 1, "floor %d has its way down", depth)
+			}
 			if depth < 10 {
 				assert.Empty(t, bosses[championKey], "floor %d: no champion below the top", depth)
 				assert.Empty(t, bosses[components.MonsterArchetypeDaagon], "floor %d", depth)
@@ -319,7 +326,7 @@ func TestEndgameRun_TomeOnSixAltarOnEight_OnEverySeed(t *testing.T) {
 
 		for depth := 6; depth <= 10; depth++ {
 			if depth > 6 {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 			}
 			tomes := len(entityIDsWith(s, ecs.ComponentTypeTome))
 			altars := len(entityIDsWith(s, ecs.ComponentTypeAltar))
@@ -356,8 +363,8 @@ func TestEndgameRun_BurningTheTomeSummonsVorskAtThirty(t *testing.T) {
 	tome := onlyEntity(t, s, ecs.ComponentTypeTome)
 	standBy(t, s, id, tome)
 	require.NoError(t, s.handleInteract(id, tome.ID))
-	require.NoError(t, s.regenerateFloor())
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	require.Equal(t, 8, currentFloor(t, s).Depth)
 
 	altar := onlyEntity(t, s, ecs.ComponentTypeAltar)
@@ -374,8 +381,8 @@ func TestEndgameRun_BurningTheTomeSummonsVorskAtThirty(t *testing.T) {
 // line. FS-BDRTJ Edge States "Tome not picked up".
 func TestEndgameRun_TomeNotTaken_TheAltarStillGivesItsLine(t *testing.T) {
 	s, id := endgameTomeRun(t, 4)
-	require.NoError(t, s.regenerateFloor())
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	altar := onlyEntity(t, s, ecs.ComponentTypeAltar)
 	standBy(t, s, id, altar)

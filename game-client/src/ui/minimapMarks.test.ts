@@ -74,6 +74,15 @@ describe("minimapMarks (FS-310T5 §C R16)", () => {
     expect(minimapMarks({ barriers: [b] }, CELL)).toEqual([{ kind: family, object: kind, at: at(11 * CELL, 2.5 * CELL), cells: b.cells }]);
   });
 
+  // FS-36KZS §F R34 (I-36KZS-5): a detected shut mystery wall, in the secret-door family; open, its chamber is on the map
+  it("should mark a detected shut mystery wall in the secret-door family, named a shifting wall, and none once open", () => {
+    const wall = barrier("mystery_wall");
+    const marks = minimapMarks({ barriers: [wall] }, CELL);
+    expect(marks).toEqual([{ kind: "secret-door", object: "mystery_wall", at: at(11 * CELL, 2.5 * CELL), cells: wall.cells }]);
+    expect(markName(marks[0])).toBe("Shifting Wall");
+    expect(minimapMarks({ barriers: [barrier("mystery_wall", { open: true })] }, CELL)).toEqual([]);
+  });
+
   it("should mark the fountain, the hallowed altar, the tome lying, the altar, a cage, the cage key lying and a sensed hidden cache", () => {
     const marks = minimapMarks(
       {
@@ -96,6 +105,13 @@ describe("minimapMarks (FS-310T5 §C R16)", () => {
       { kind: "key", object: "cage_key", at: at(11, 12) },
       { kind: "cache", object: "hidden_cache", at: at(900, 100) },
     ]);
+  });
+
+  // FS-544VP §E R27 (I-544VP-6): marked as the hallowed altar is, with its own name on hover
+  it("should mark the Altar of Transferring Light at its position as a font, named on hover", () => {
+    const marks = minimapMarks({ transfer_altar: { entity_id: "x", position: at(13, 14) } }, CELL);
+    expect(marks).toEqual([{ kind: "font", object: "transfer_altar", at: at(13, 14) }]);
+    expect(markName(marks[0])).toBe("Altar of Transferring Light");
   });
 
   it("should mark no chest (a locked reliquary included), sack, drop pile or container of a kind this client does not know", () => {
@@ -170,6 +186,8 @@ describe("markName (FS-310T5 §D R25)", () => {
     [{ kind: "escape-door" }, "Escape Door"],
     [{ kind: "escape-door", object: "way_out" }, "Way Out"],
     [{ kind: "stairs" }, "Stairs Up"],
+    // FS-2A6D8 §G R37 (I-2A6D8-4)
+    [{ kind: "stairs-down" }, "Stairs Down"],
     [{ kind: "secret-door", object: "secret_door" }, "Secret Door"],
     [{ kind: "secret-door", object: "secret_shortcut" }, "Hidden Passage"],
     [{ kind: "trap", object: "spike_plate" }, "Spike Plate"],

@@ -232,7 +232,7 @@ func TestRun_Roll_AFloorChangeEndsItTheCooldownCarries(t *testing.T) {
 	cooldown, _ := systems.RollCooldown(delver)
 	left := cooldown.Remaining
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.False(t, systems.Rolling(delver), "the roll ended with the floor")
 	carried, waiting := systems.RollCooldown(delver)

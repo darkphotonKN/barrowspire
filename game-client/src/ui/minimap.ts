@@ -212,6 +212,7 @@ export const RUN_MARKS = [
   "switch",
   "escape-door",
   "stairs",
+  "stairs-down",
   "secret-door",
   "trap",
   "barrier",
@@ -520,6 +521,8 @@ const GLYPH_ART: Record<MapMarkKind, readonly string[]> = {
   "escape-door": ["..###..", ".#####.", "##ooo##", "##ooo##", "##ooo##", "##ooo##", "##ooo##"],
   // a flight of three steps rising to the right
   stairs: [".....##", ".....##", "...####", "...####", ".######", ".######", "#######"],
+  // the stairs down (FS-2A6D8 §G R37), beside the way up: a flight falling to the right into a dark well
+  "stairs-down": ["##.....", "##.....", "####...", "####...", "######.", "##oooo#", "#######"],
   // a revealed secret door (FS-4EC7Z §G R35): a shut, planked door, its boards' seams dark
   "secret-door": ["#######", "#o#o#o#", "#o#o#o#", "#######", "#o#o#o#", "#o#o#o#", "#######"],
   // the floor's found objects (FS-310T5 §C R18), a starting draft for the owner's eye on the

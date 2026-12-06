@@ -1,12 +1,14 @@
 package game
 
 import (
+	"fmt"
 	"log/slog"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/levelgen"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 )
@@ -35,8 +37,9 @@ func (s *Session) FloorMapMessage() (types.Message, bool) {
 }
 
 // publishFloorMap makes the floor at depth, as it stands now, the one the map
-// describes: after its build, and again when a secret door opens (FS-5FZ4J §F
-// R37). Its walls are fresh values, never the pooled backend state's.
+// describes: after its build, and again when a secret door or a mystery wall
+// opens (FS-5FZ4J §F R37, FS-36KZS §C R23). Its walls are fresh values, never
+// the pooled backend state's.
 func (s *Session) publishFloorMap(depth int) {
 	if s.worldType != types.WorldTypeRun {
 		return
@@ -45,12 +48,28 @@ func (s *Session) publishFloorMap(depth int) {
 	width, height, dungeon, pool := s.mapWidth, s.mapHeight, s.dungeon, s.floorPool
 	s.mu.RUnlock()
 
-	walls := wallStatesOf(s.EntityManager.GetAllEntities())
-	message := floorMapMessage(s.ID, depth, width, height, walls)
+	entities := s.EntityManager.GetAllEntities()
+	// the run's floor-change count, so the client tells this map from an older
+	// one of the same floor (FS-2A6D8 §F R35)
+	floorChange := 0
+	if floor, ok := systems.CurrentFloor(entities); ok {
+		floorChange = floor.FloorChange
+	}
+	walls := wallStatesOf(entities)
+	message := floorMapMessage(s.ID, depth, floorChange, width, height, walls)
 	if dungeon != nil {
-		message = dungeonFloorMapMessage(s.ID, depth, dungeon, dungeon.shownRegions(s.EntityManager.GetAllEntities()), walls, pool)
+		// a shut mystery chamber reads as rock: its region left out, the shell
+		// sent with it left rock (FS-36KZS §C R22)
+		walls = dungeon.shownWalls(s.floorNamespace(depth), walls, dungeon.shutChambers(entities))
+		message = dungeonFloorMapMessage(s.ID, depth, floorChange, dungeon, dungeon.shownRegions(entities), walls, pool)
 	}
 	s.floorMap.Store(&message)
+}
+
+// floorNamespace is the namespace the floor at depth's sent-only walls are
+// named in: one per run and floor, so no two floors' walls share an id.
+func (s *Session) floorNamespace(depth int) uuid.UUID {
+	return uuid.NewSHA1(s.ID, fmt.Appendf(nil, "floor %d", depth))
 }
 
 // sendFloorMap hands the current floor's map to everyone the run's broadcast
@@ -74,15 +93,16 @@ func (s *Session) sendFloorMap() {
 }
 
 // floorMapMessage is the floor_map for one floor of buildings: no cell grid.
-func floorMapMessage(sessionID uuid.UUID, depth int, width, height float64, walls []*types.WallState) types.Message {
+func floorMapMessage(sessionID uuid.UUID, depth, floorChange int, width, height float64, walls []*types.WallState) types.Message {
 	return types.Message{
 		Action: string(constants.ActionFloorMap),
 		Payload: map[string]interface{}{
-			"session_id": sessionID.String(),
-			"floor":      depth,
-			"width":      width,
-			"height":     height,
-			"walls":      walls,
+			"session_id":   sessionID.String(),
+			"floor":        depth,
+			"floor_change": floorChange,
+			"width":        width,
+			"height":       height,
+			"walls":        walls,
 		},
 	}
 }
@@ -93,7 +113,7 @@ func floorMapMessage(sessionID uuid.UUID, depth int, width, height float64, wall
 // walls with no house id. Its enemy_pool is every archetype the floor's
 // pool can spawn, never a boss, so it says nothing of the top floor
 // (FS-C8VM7 §G R40).
-func dungeonFloorMapMessage(sessionID uuid.UUID, depth int, d *dungeonFloor, regions []levelgen.Region, walls []*types.WallState, pool floorPool) types.Message {
+func dungeonFloorMapMessage(sessionID uuid.UUID, depth, floorChange int, d *dungeonFloor, regions []levelgen.Region, walls []*types.WallState, pool floorPool) types.Message {
 	shell := make([]shellWall, len(walls))
 	for i, wall := range walls {
 		shell[i] = shellWall{EntityID: wall.EntityID, Position: wall.Position, Width: wall.Width, Height: wall.Height}
@@ -101,14 +121,15 @@ func dungeonFloorMapMessage(sessionID uuid.UUID, depth int, d *dungeonFloor, reg
 	return types.Message{
 		Action: string(constants.ActionFloorMap),
 		Payload: map[string]interface{}{
-			"session_id": sessionID.String(),
-			"floor":      depth,
-			"width":      d.layout.Bounds.W,
-			"height":     d.layout.Bounds.H,
-			"cell_size":  d.layout.CellSize,
-			"regions":    regions,
-			"walls":      shell,
-			"enemy_pool": pool.archetypes(),
+			"session_id":   sessionID.String(),
+			"floor":        depth,
+			"floor_change": floorChange,
+			"width":        d.layout.Bounds.W,
+			"height":       d.layout.Bounds.H,
+			"cell_size":    d.layout.CellSize,
+			"regions":      regions,
+			"walls":        shell,
+			"enemy_pool":   pool.archetypes(),
 			// the rooms that rolled quiet, by region, for their dressing
 			// (FS-KE075 §Change: Room variety R84)
 			"quiet_rooms": d.quietRegions(),

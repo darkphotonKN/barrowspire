@@ -89,6 +89,12 @@ export interface PublicPlayerState {
    */
   blessed?: boolean;
   /**
+   * True once the player has sent a find home at the Altar of Transferring Light (FS-544VP §D R22):
+   * on every player's entry, beside the Blessing; absent before, and always in the hub. Survives a
+   * reconnect, as the body holds it.
+   */
+  sent_home?: boolean;
+  /**
    * True while the player holds Contract Settled (FS-4EC7Z §F R25): on every player's entry, as the
    * Blessing is; absent when not, and always in the hub.
    */
@@ -298,12 +304,13 @@ export interface CooldownState {
  * and how far along the server's own timer is. The client draws it and never times it.
  */
 export interface TimedOpenState {
-  /** The target being worked: a shut container, or a detected secret door (FS-5FZ4J §I R49). */
+  /** The target being worked: a shut container, a detected secret door (FS-5FZ4J §I R49), a mystery wall (FS-36KZS §F R33) or the Altar of Transferring Light (FS-544VP §D R22). */
   entity_id: UUID;
   /**
    * What the timed interact is for (FS-5FZ4J §I R49): `open` a container, `search` a secret door,
-   * `pray` at the hallowed altar, `force` a locked reliquary (FS-9TR4A §E R35). Absent from a server
-   * before FS-5FZ4J, which only opened.
+   * `pray` at the hallowed altar, `force` a locked reliquary (FS-9TR4A §E R35), `shift` a mystery wall
+   * (FS-36KZS §F R33), `offer` a find at the Altar of Transferring Light (FS-544VP §D R22). Absent from
+   * a server before FS-5FZ4J, which only opened.
    */
   target_kind?: TimedTargetKind | (string & {});
   /** Simulation time counted so far, in seconds. */
@@ -312,8 +319,12 @@ export interface TimedOpenState {
   duration: number;
 }
 
-/** What a timed interact does to its target (FS-5FZ4J §I R49, FS-9TR4A §E R35). */
-export type TimedTargetKind = "open" | "search" | "pray" | "force";
+/**
+ * What a timed interact does to its target (FS-5FZ4J §I R49, FS-9TR4A §E R35), and `shift` a
+ * detected shut mystery wall (FS-36KZS §F R33), and `offer` a find at the Altar of Transferring Light
+ * (FS-544VP §D R22).
+ */
+export type TimedTargetKind = "open" | "search" | "pray" | "force" | "shift" | "offer";
 
 /** What a class resource is (FS-8AY7S req 17): mage mana, warrior/archer stamina, mercenary parry charges. */
 export type ResourceKind = "mana" | "stamina" | "parry_charges";
@@ -490,7 +501,10 @@ export interface SwitchState {
   is_activated: boolean;
 }
 
-/** Stairs up to the next floor (FS-F6F88 req 27). Every floor below the top has one. */
+/**
+ * A stairs entity (FS-F6F88 req 27): up to the next floor, which every floor below the top has, or
+ * down to the kept floor below (FS-2A6D8 §D, §F R34), which every floor above the run's first has.
+ */
 export interface StairsState {
   entity_id: UUID;
   position: Position;
@@ -537,6 +551,16 @@ export interface HallowedAltarState {
   entity_id: UUID;
   position: Position;
   prayed: boolean;
+}
+
+/**
+ * The Altar of Transferring Light on its floor, sent whole with no interest cut, as the hallowed altar
+ * is (FS-544VP §D R22). Never spent, so it carries nothing but where it stands. Never the hallowed
+ * altar's {@link HallowedAltarState}.
+ */
+export interface TransferAltarState {
+  entity_id: UUID;
+  position: Position;
 }
 
 /**
@@ -645,17 +669,25 @@ export interface SealPieceState {
 }
 
 /**
- * What a barrier is (FS-5FZ4J §I R46): a secret shortcut's passage too (FS-0CQS4 §E R27, R30), and a
- * challenge vault's portcullis (FS-9TR4A §E R33).
+ * What a barrier is (FS-5FZ4J §I R46): a secret shortcut's passage too (FS-0CQS4 §E R27, R30), a
+ * challenge vault's portcullis (FS-9TR4A §E R33), and a mystery wall over a chamber's wall row
+ * (FS-36KZS §F R33).
  */
-export type BarrierKind = "gate" | "secret_door" | "secret_shortcut" | "pit" | "portcullis";
+export type BarrierKind = "gate" | "secret_door" | "secret_shortcut" | "pit" | "portcullis" | "mystery_wall";
 
-const BARRIER_KINDS: readonly string[] = ["gate", "secret_door", "secret_shortcut", "pit", "portcullis"] satisfies BarrierKind[];
+const BARRIER_KINDS: readonly string[] = [
+  "gate",
+  "secret_door",
+  "secret_shortcut",
+  "pit",
+  "portcullis",
+  "mystery_wall",
+] satisfies BarrierKind[];
 
 /**
  * One barrier and the cells it covers (FS-5FZ4J §I R46): a gate and the pits always listed, a
- * secret door or shortcut only once detected. `open` a gate raised, a pit's lane bridged, a door or
- * shortcut found open.
+ * secret door, shortcut or mystery wall only once detected. `open` a gate raised, a pit's lane bridged,
+ * a door or shortcut found open, a mystery wall shifted (FS-36KZS §F R33).
  */
 export interface BarrierState {
   entity_id: UUID;
@@ -917,6 +949,17 @@ export interface ClientGameState {
   floor?: number;
   /** Stairs up: empty on the top floor, absent in the hub (FS-F6F88 req 27). */
   stairs?: StairsState[];
+  /**
+   * Stairs down to the kept floor below (FS-2A6D8 §F R34): empty on the run's first floor, absent in
+   * the hub, the fields and from an older server.
+   */
+  stairs_down?: StairsState[];
+  /**
+   * The run's floor-change count (FS-2A6D8 §F R35): one more on every floor change, either way. A
+   * floor change is a later count than the one held, a late frame an earlier one. Absent in the hub,
+   * the fields and from an older server, which tell the two apart by the floor number.
+   */
+  floor_change?: number;
   /** Live burning trails, a full snapshot each tick; absent when none, always absent in the hub (FS-4R9M9 R56). */
   trails?: TrailState[];
   /** A tome run's tome while it lies on this floor; absent otherwise (FS-3103M §E R14). */
@@ -939,6 +982,8 @@ export interface ClientGameState {
   fountain?: FountainState;
   /** The hallowed altar on its floor once reachable; absent anywhere else (R46). */
   hallowed_altar?: HallowedAltarState;
+  /** The Altar of Transferring Light on its floor; absent anywhere else (FS-544VP §D R22). */
+  transfer_altar?: TransferAltarState;
   /** The floor's wandering merchant and his wares, sent whole; absent with none and anywhere else (FS-9JV5K §A R4). */
   merchant?: MerchantState;
   /** A run floor's encounter NPCs, cut by interest as monsters are; absent with none and anywhere else (FS-4EC7Z §F R22). */
@@ -1035,6 +1080,11 @@ export interface FloorMap {
    * §Change: Room variety R84). Absent from an older server and from a floor of buildings.
    */
   quiet_rooms?: number[];
+  /**
+   * The run's floor-change count this map was sent for (FS-2A6D8 §F R35), as the run's state
+   * carries it: a map from an earlier count is late, whatever its floor. Absent from an older server.
+   */
+  floor_change?: number;
 }
 
 /** Whether a `floor_map` payload is one: a run's floor with a size and its walls. */

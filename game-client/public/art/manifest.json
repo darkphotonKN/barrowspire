@@ -297,6 +297,12 @@
       "height": 2392,
       "sha256": "0c5da88537404bc2c8a2f192f87e246ee4040430e51b7b9ccdd4b2e8290fff56"
     },
+    "escape_door-0": {
+      "image": "escape_door-0.png",
+      "width": 2044,
+      "height": 720,
+      "sha256": "004b869958ca58adfef1566ce58086c92c585960be94fd49184c31e786876aa4"
+    },
     "fodder-0": {
       "image": "fodder-0.png",
       "width": 1944,
@@ -1343,6 +1349,12 @@
       "height": 168,
       "sha256": "5717f360577354bc714ca7a16ec678890a5c10d1329879dce282606e9bc67bff"
     },
+    "sealed-2": {
+      "image": "sealed-2.png",
+      "width": 76,
+      "height": 60,
+      "sha256": "0aeb8cc80428fa349f6db76c05da093553b70343c8a603f3f90705d90c91092e"
+    },
     "shade-0": {
       "image": "shade-0.png",
       "width": 2036,
@@ -1366,6 +1378,12 @@
       "width": 1980,
       "height": 460,
       "sha256": "674f011e8942c397da6d3a3093621ca24dfb06c7e97fa35b375d9958e633bfce"
+    },
+    "tower-1": {
+      "image": "tower-1.png",
+      "width": 204,
+      "height": 116,
+      "sha256": "1e00e3261e91aaf44a0f5243657dd68cc0025172aab6dd485d64d9c7d3eb208a"
     },
     "town-0": {
       "image": "town-0.png",
@@ -180324,6 +180342,324 @@
         }
       },
       "source": "procedural: tools/bake/page/models/interactables.js#door",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "escape_door_arch": {
+      "atlas": "escape_door-0",
+      "frameWidth": 168,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7457627118644068
+      },
+      "directions": 1,
+      "animations": {
+        "locked_s": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              }
+            ]
+          ]
+        },
+        "unlocked_s": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 172,
+                "y": 2
+              }
+            ]
+          ]
+        },
+        "open_s": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 342,
+                "y": 2
+              }
+            ]
+          ]
+        },
+        "unlock_s": {
+          "fps": 8,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 512,
+                "y": 2
+              },
+              {
+                "x": 682,
+                "y": 2
+              },
+              {
+                "x": 852,
+                "y": 2
+              },
+              {
+                "x": 1022,
+                "y": 2
+              },
+              {
+                "x": 1192,
+                "y": 2
+              },
+              {
+                "x": 1362,
+                "y": 2
+              },
+              {
+                "x": 1532,
+                "y": 2
+              },
+              {
+                "x": 1702,
+                "y": 2
+              }
+            ]
+          ]
+        },
+        "locked_e": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1872,
+                "y": 2
+              }
+            ]
+          ]
+        },
+        "unlocked_e": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 181
+              }
+            ]
+          ]
+        },
+        "open_e": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 172,
+                "y": 181
+              }
+            ]
+          ]
+        },
+        "unlock_e": {
+          "fps": 8,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 342,
+                "y": 181
+              },
+              {
+                "x": 512,
+                "y": 181
+              },
+              {
+                "x": 682,
+                "y": 181
+              },
+              {
+                "x": 852,
+                "y": 181
+              },
+              {
+                "x": 1022,
+                "y": 181
+              },
+              {
+                "x": 1192,
+                "y": 181
+              },
+              {
+                "x": 1362,
+                "y": 181
+              },
+              {
+                "x": 1532,
+                "y": 181
+              }
+            ]
+          ]
+        },
+        "locked_n": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1702,
+                "y": 181
+              }
+            ]
+          ]
+        },
+        "unlocked_n": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1872,
+                "y": 181
+              }
+            ]
+          ]
+        },
+        "open_n": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 360
+              }
+            ]
+          ]
+        },
+        "unlock_n": {
+          "fps": 8,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 172,
+                "y": 360
+              },
+              {
+                "x": 342,
+                "y": 360
+              },
+              {
+                "x": 512,
+                "y": 360
+              },
+              {
+                "x": 682,
+                "y": 360
+              },
+              {
+                "x": 852,
+                "y": 360
+              },
+              {
+                "x": 1022,
+                "y": 360
+              },
+              {
+                "x": 1192,
+                "y": 360
+              },
+              {
+                "x": 1362,
+                "y": 360
+              }
+            ]
+          ]
+        },
+        "locked_w": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1532,
+                "y": 360
+              }
+            ]
+          ]
+        },
+        "unlocked_w": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1702,
+                "y": 360
+              }
+            ]
+          ]
+        },
+        "open_w": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1872,
+                "y": 360
+              }
+            ]
+          ]
+        },
+        "unlock_w": {
+          "fps": 8,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 539
+              },
+              {
+                "x": 172,
+                "y": 539
+              },
+              {
+                "x": 342,
+                "y": 539
+              },
+              {
+                "x": 512,
+                "y": 539
+              },
+              {
+                "x": 682,
+                "y": 539
+              },
+              {
+                "x": 852,
+                "y": 539
+              },
+              {
+                "x": 1022,
+                "y": 539
+              },
+              {
+                "x": 1192,
+                "y": 539
+              }
+            ]
+          ]
+        }
+      },
+      "source": "procedural: tools/bake/page/models/escapeDoor.js#escapeDoorArch",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "escape_door_x": {
@@ -1202356,6 +1202692,41 @@
       "source": "procedural: tools/bake/page/models/sealed.js#stairKey",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
+    "stairs_down": {
+      "atlas": "tower-1",
+      "frameWidth": 198,
+      "frameHeight": 110,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.36363636363636365
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": -27,
+          "y": -2
+        },
+        "radius": 160,
+        "color": "amber",
+        "flicker": 0.35
+      },
+      "source": "authored: tools/bake/page/models/stairwell.js#stairsDown",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
     "stairs_spiral": {
       "atlas": "tower-0",
       "frameWidth": 198,
@@ -1203575,6 +1203946,41 @@
         }
       },
       "source": "authored: tools/bake/page/models/tower.js#partitionWall",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "transfer_altar": {
+      "atlas": "sealed-2",
+      "frameWidth": 70,
+      "frameHeight": 54,
+      "anchor": {
+        "x": 0.42857142857142855,
+        "y": 0.6666666666666666
+      },
+      "directions": 1,
+      "animations": {
+        "lit": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 0,
+          "y": -25
+        },
+        "radius": 150,
+        "color": "transferLight",
+        "flicker": 0.08
+      },
+      "source": "procedural: tools/bake/page/models/interactables.js#altar",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "trap_dart_wall": {

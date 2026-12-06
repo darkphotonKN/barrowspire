@@ -15,9 +15,13 @@ type PlayerComponent struct {
 	Username    string
 	Escape      bool
 	// LeftBehind marks a dead delver whose body stayed on a floor the party has
-	// since climbed away from. Their record persists for run-end accounting, but
-	// they are no longer present on the current floor. FS-F6F88 §Requirements 15.
+	// since left. Their record persists for run-end accounting, but they are no
+	// longer present on the current floor; back on the floor they fell on, they
+	// are again. FS-F6F88 §Requirements 15, FS-2A6D8 §E R29.
 	LeftBehind bool
+	// FellOnFloor is the depth of the floor the delver fell on, set at their
+	// elimination; 0 while they live (FS-2A6D8 §E R29).
+	FellOnFloor int
 	// LoadoutUnknown marks a delver seated without their stored loadout because
 	// it could not be read. What they wear says nothing about what is stored,
 	// so the run's extraction tells the settlement to leave the stored loadout

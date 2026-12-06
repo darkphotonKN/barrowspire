@@ -38,7 +38,7 @@ func TestRoomContactSheet(t *testing.T) {
 	for row := range 2 {
 		for i, s := range floors {
 			if row == 1 {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 			}
 			require.NotNil(t, s.dungeon)
 			drawFloor(img, s, gap+i*(w+gap), gap+row*(h+gap), sheetCell)

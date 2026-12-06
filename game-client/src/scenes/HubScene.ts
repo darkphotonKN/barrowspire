@@ -699,7 +699,8 @@ export class HubScene extends Phaser.Scene {
   private enteringField = false;
   /**
    * The dev runs asked for whose reply has not come: start_dev_endgame_run (FS-BDRTJ R21),
-   * start_dev_room_trial (FS-JKGJF §A R4).
+   * start_dev_room_trial (FS-JKGJF §A R4; from a party member, party entry's ready check or refusal
+   * answers it too, R26).
    */
   private devRunsPending = new Set<DevRunAction>();
   /** 1, 2, 3: the UI scene's menu's while it is open and its dialogue card's while one is shown; read and dropped here then. */
@@ -1255,10 +1256,18 @@ export class HubScene extends Phaser.Scene {
     // world_entered switching the scene, or by a refusal: the choice comes back on any of them.
     // A refusal is also said by the open door in its own words (FS-BJNYC R21, R22); the chat's line
     // for it is the party store's, as for every party notice, and is not this listener's.
-    const readyCheck = () => this.enterAnswered();
+    // A party member's start_dev_room_trial is answered by party entry too, so the same two end the
+    // trial gate's wait, and the next step in asks again (FS-JKGJF §Change: Every variant in the
+    // trial, R26).
+    const readyCheck = () => {
+      this.devRunsPending.delete(ActionType.StartDevRoomTrial);
+      this.enterAnswered();
+    };
     socketManager.on("party_ready_check", readyCheck);
     const partyNotice = (notice: PartyNoticePayload) => {
-      if (!this.enterPending || !PARTY_ENTER_REFUSALS.has(notice?.code)) return;
+      if (!PARTY_ENTER_REFUSALS.has(notice?.code)) return;
+      this.devRunsPending.delete(ActionType.StartDevRoomTrial);
+      if (!this.enterPending) return;
       this.enterAnswered();
       const words = partyEnterDoorText(notice);
       if (words !== null && this.doorOpen) this.openDoor(words);

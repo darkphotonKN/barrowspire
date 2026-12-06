@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	pb "github.com/darkphotonKN/barrowspire-server/common/api/proto/events"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
@@ -310,4 +311,89 @@ func TestSettleOnResolve_EachMemberInExactlyOnePair(t *testing.T) {
 		}
 	}
 	assert.Equal(t, map[string]int{escapee.String(): 1, fallenID.String(): 1}, extracted, "one items.extracted entry each")
+}
+
+// sendHome gives the geared delver's body a sent-home record of one find, as
+// a completed offering leaves it (FS-544VP §B R14), and returns its template.
+func (g geared) sendHome(t *testing.T) uuid.UUID {
+	t.Helper()
+	body, ok := g.s.EntityManager.GetEntity(g.entityID)
+	require.True(t, ok)
+	template := uuid.New()
+	body.AddComponent(&components.SentHomeComponent{Items: []types.ExtractedItem{{
+		TemplateID: template, ItemType: string(types.ItemTypeWeapon), Name: "Barrow Blade", AttackPower: 9, ItemLevel: 3, RarityID: "rarity-rare",
+	}}})
+	return template
+}
+
+// Through the real publisher, every way a delver is settled carries the find
+// they sent home in their sent_home, once, whatever the outcome; a death still
+// loses their other unsafe finds. FS-544VP §C R16, Edge States.
+func TestSettleOnResolve_SentHome_CarriedOnceOnEveryOutcome(t *testing.T) {
+	tests := []struct {
+		name     string
+		settle   func(t *testing.T, g geared)
+		carrying []string
+	}{
+		{"escape", func(t *testing.T, g geared) {
+			g.escape(t)
+			g.s.settleEscape(g.playerID)
+		}, []string{"Lesser Heal Potion", "Barrow Helm"}},
+		{"death", func(t *testing.T, g geared) {
+			g.die(t)
+			tick(g.s)
+		}, []string{"Barrow Helm"}},
+		{"removal after a disconnect", func(t *testing.T, g geared) {
+			g.s.RemovePlayer(g.playerID.String())
+		}, []string{"Barrow Helm"}},
+		{"the run's end", func(t *testing.T, g geared) {}, []string{"Lesser Heal Potion", "Barrow Helm"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := coopRun(t)
+			outbox := &capturingOutbox{}
+			s.eventEmitter = NewService(committingTxDB(t), outbox, noWake{}, testRetry(t), nil)
+			s.sessionCloser = &homeReturner{run: s}
+			s.sender = &recordingSender{}
+			g := gearedDelver(t, s)
+			template := g.sendHome(t)
+
+			tt.settle(t, g)
+			s.endSession()
+			drainSettlements(t, s)
+
+			var mine []*pb.PlayerItems
+			for _, event := range outbox.everyItemsExtracted(t) {
+				for _, items := range event.GetPlayerItems() {
+					if items.GetMemberId() == g.playerID.String() {
+						mine = append(mine, items)
+					}
+				}
+			}
+			require.Len(t, mine, 1, "settled once")
+			require.Len(t, mine[0].GetSentHome(), 1, "the sent item, once")
+			sent := mine[0].GetSentHome()[0]
+			assert.Equal(t, template.String(), sent.GetTemplateId())
+			assert.Equal(t, "Barrow Blade", sent.GetName())
+			assert.EqualValues(t, 3, sent.GetItemLevel())
+			assert.Empty(t, sent.GetInstanceId(), "a find: no instance")
+			var carrying []string
+			for _, item := range mine[0].GetInventory() {
+				carrying = append(carrying, item.GetName())
+			}
+			assert.Equal(t, tt.carrying, carrying)
+		})
+	}
+}
+
+// A delver who sent nothing settles with an empty sent_home. FS-544VP §C R16.
+func TestSettleOnResolve_NothingSent_EmptySentHome(t *testing.T) {
+	g, emitter := gearedSettling(t)
+	g.escape(t)
+
+	g.s.settleEscape(g.playerID)
+
+	require.Len(t, emitter.settlements, 1)
+	assert.Empty(t, emitter.settlements[0].Player.SentHome)
 }

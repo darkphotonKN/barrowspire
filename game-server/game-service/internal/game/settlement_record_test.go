@@ -98,6 +98,57 @@ func TestSettlementRecord_Death_ListsLostFindsAndWhatTheyDrank(t *testing.T) {
 	}, lostReasons(t, messages[0]))
 }
 
+// The record lists the find sent home as carried, found and sent home, on
+// either outcome, with its roll's rarity; a death's record still loses the
+// other unsafe finds. FS-544VP §D R24.
+func TestSettlementRecord_SentHome_CarriedOnEitherOutcome(t *testing.T) {
+	tests := []struct {
+		name   string
+		settle func(t *testing.T, g geared)
+		lost   map[string]string
+	}{
+		{"escaped", func(t *testing.T, g geared) {
+			g.escape(t)
+			g.s.settleEscape(g.playerID)
+		}, map[string]string{}},
+		{"died", func(t *testing.T, g geared) {
+			g.die(t)
+			g.s.settleDeath(g.playerID)
+		}, map[string]string{"Iron Band": "unsafe", "Lesser Heal Potion": "unsafe"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g, _, sender := recordedSettlement(t)
+			g.s.lootRarities = []lootRarity{{ID: "rarity-rare", Code: "rare"}}
+			template := g.sendHome(t)
+
+			tt.settle(t, g)
+
+			messages := settlementMessages(sender, g.playerID)
+			require.Len(t, messages, 1)
+			assert.Equal(t, tt.name, messages[0].Payload["outcome"])
+			carried, ok := messages[0].Payload["carried"].([]types.SettlementCarriedItem)
+			require.True(t, ok)
+			var sent []types.SettlementCarriedItem
+			for _, item := range carried {
+				if item.SentHome {
+					sent = append(sent, item)
+				}
+			}
+			require.Len(t, sent, 1, "the sent item, once")
+			assert.Equal(t, "Barrow Blade", sent[0].Name)
+			assert.Equal(t, template, sent[0].ItemID)
+			assert.Equal(t, types.ItemTypeWeapon, sent[0].ItemType)
+			assert.EqualValues(t, 9, sent[0].AttackPower)
+			assert.Equal(t, 3, sent[0].ItemLevel)
+			assert.Equal(t, "rare", sent[0].Rarity)
+			assert.True(t, sent[0].Found, "a find")
+			assert.Equal(t, tt.lost, lostReasons(t, messages[0]))
+		})
+	}
+}
+
 // The record carries the level seated at and reached, the experience earned,
 // the kills and the time in the run. FS-GV8WN §G R19.
 func TestSettlementRecord_CarriesLevelsExperienceKillsAndTime(t *testing.T) {

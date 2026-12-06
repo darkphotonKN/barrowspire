@@ -96,6 +96,13 @@ describe("dressingStatics (FS-8RBQY §C.5, R3)", () => {
     expect(statics.interactables).toHaveLength(5);
   });
 
+  // FS-2A6D8 §D R20 (I-2A6D8-4): the stairs down are kept clear as the stairs up are
+  it("should keep out from the stairs down too", () => {
+    const below = dressingStatics({ ...broadcast, stairs_down: [{ entity_id: "sd1", position: at(200, 200) }] }, 1440, 960);
+    expect(below.interactables).toContainEqual(at(200, 200));
+    expect(below.interactables).toHaveLength(6);
+  });
+
   it("should take every wall and door rect from the broadcast", () => {
     expect(statics.walls).toHaveLength(15);
     expect(statics.doors).toEqual(rooms.map((r) => rectOf(r.door)));

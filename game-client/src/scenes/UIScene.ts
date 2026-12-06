@@ -54,6 +54,8 @@ import { LoreLines } from "@/ui/loreLine";
 import { mountLore } from "@/ui/uiSceneLore";
 import { LoreDust } from "@/render/effects/loreDust";
 import { UiWaresSlot } from "@/ui/uiSceneWares";
+import { UiPickSlot } from "@/ui/uiSceneOffering";
+import { PickPanel } from "@/ui/PickPanel";
 import { UiTutorialSlot } from "@/ui/uiSceneTutorial";
 import { showTutorialCard } from "@/ui/TutorialCard";
 import { useTutorialStore } from "@/stores/tutorialStore";
@@ -145,6 +147,8 @@ export class UIScene extends Phaser.Scene {
   private chat?: UiChatSlot;
   /** The run's wares panel, drawn from the run's data (FS-9JV5K §F R22). */
   private wares?: UiWaresSlot;
+  /** The run's pick at the Altar of Transferring Light, drawn from the run's data (FS-544VP §E R29). */
+  private pick?: UiPickSlot;
   /** The tutorial card, over every piece; it owns the screen while it stands (FS-PG5A4 §A–§C). */
   private tutorial?: UiTutorialSlot;
   /** The resident art the party frames cut their busts from, registered as a bust is first cut. */
@@ -174,6 +178,7 @@ export class UIScene extends Phaser.Scene {
     });
     this.mountInterface(bridge);
     this.mountWaresSlot(bridge);
+    this.mountPickSlot(bridge);
     this.mountMailboxSlot(bridge);
     this.mountChatSlot(bridge);
     // the ability bar, the bars and the level bar, drawn from what each world hands (§ Change: Batch 5, R67;
@@ -224,6 +229,7 @@ export class UIScene extends Phaser.Scene {
       letter: bridge?.world?.windows().letter ?? false,
       book: this.book?.isOpen() ?? false,
       wares: this.wares?.isOpen() ?? false,
+      pick: this.pick?.isOpen() ?? false,
     };
   }
 
@@ -445,6 +451,8 @@ export class UIScene extends Phaser.Scene {
       controls: { isOpen: () => this.controls?.isOpen() ?? false, dismiss: () => this.controls?.dismiss() },
       // the run's wares panel, after the letter panel (FS-9JV5K §F R22)
       wares: { isOpen: () => this.wares?.isOpen() ?? false, close: () => this.wares?.close() },
+      // the run's pick at the Altar of Transferring Light, beside it (FS-544VP §E R29)
+      pick: { isOpen: () => this.pick?.isOpen() ?? false, close: () => this.pick?.close() },
     });
     const party = new UiPartySlot((world) => this.partyPieces(bridge, world));
     // the gear overlay and its source, and the container view, for each world (§ Change: Phase 3, R50)
@@ -623,6 +631,26 @@ export class UIScene extends Phaser.Scene {
       stopScreen();
       wares.destroy();
       this.wares = undefined;
+    });
+  }
+
+  /**
+   * The run's pick at the Altar of Transferring Light (FS-544VP §E R29): drawn here from the run's data,
+   * its icons cut from the resident art, its tips reading the gear's last level, its Send and its close
+   * asked of the run; taken down as the run leaves and with the game.
+   */
+  private mountPickSlot(bridge: UiBridge): void {
+    const pick = new UiPickSlot(bridge, (wiring) => new PickPanel(this, () => this.residentArt(), wiring, () => this.gear?.level()));
+    this.pick = pick;
+    pick.world(bridge.world);
+    const stop = bridge.onWorld((report) => pick.world(report));
+    const stopScreen = bridge.onScreen({ pick: (message) => pick.hear(message) });
+    relayoutOn(this, () => pick.relayout());
+    onSceneEnd(this, () => {
+      stop();
+      stopScreen();
+      pick.destroy();
+      this.pick = undefined;
     });
   }
 

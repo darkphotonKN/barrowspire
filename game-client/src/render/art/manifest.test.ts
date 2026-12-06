@@ -11,6 +11,7 @@ import {
 } from "@/render/world/hubKeepOut";
 import { BAKE } from "@/render/world/bake";
 import { castOffset } from "@/render/world/wallShadows";
+import { ARCH_SHEET, UNLOCK_FRAMES } from "@/render/world/escapeDoor";
 import { DIRECTION_ORDER, MASK_ENCODING, directionIndex, validateManifest } from "./manifest";
 import { SCENE_SCOPED_GROUPS } from "./sceneArt";
 import { RACE_APPEARANCE, RACE_IDS, type RaceId } from "@/data/raceAppearance";
@@ -656,6 +657,54 @@ describe("the baked manifest (public/art/manifest.json)", () => {
     expect(states("chest")).toEqual(["closed", "open"]);
   });
 
+  // FS-36KZS §G R38–R40 (I-36KZS-7): stays red until the bake that carries tools/bake/page/models/escapeDoor.js
+  describe("the escape door set into its chamber's back wall (FS-36KZS §G R38–R40)", () => {
+    type ArchSheet = {
+      atlas: string;
+      directions: number;
+      animations: Record<string, { fps: number; loop: boolean; frames: unknown[][] }>;
+      source: string;
+      frameWidth: number;
+      frameHeight: number;
+    };
+    const arch = (): ArchSheet => baked.sheets[ARCH_SHEET];
+    const FACINGS = ["s", "e", "n", "w"];
+
+    it("bakes per facing its locked, unlocked and open looks and its unlock, in the order the client names them", () => {
+      expect(arch(), ARCH_SHEET).toBeDefined();
+      expect(arch().directions).toBe(1);
+      expect(Object.keys(arch().animations)).toEqual(FACINGS.flatMap((f) => [`locked_${f}`, `unlocked_${f}`, `open_${f}`, `unlock_${f}`]));
+      expect(arch().source).toBe("procedural: tools/bake/page/models/escapeDoor.js#escapeDoorArch");
+    });
+
+    it("bakes each look as one still frame and the unlock as the frames the client steps, played once", () => {
+      for (const f of FACINGS) {
+        for (const s of ["locked", "unlocked", "open"]) {
+          expect(arch().animations[`${s}_${f}`].frames[0], `${s}_${f}`).toHaveLength(1);
+          expect(arch().animations[`${s}_${f}`].fps).toBe(0);
+        }
+        expect(arch().animations[`unlock_${f}`].frames[0], `unlock_${f}`).toHaveLength(UNLOCK_FRAMES);
+        expect(arch().animations[`unlock_${f}`].loop).toBe(false);
+      }
+    });
+
+    it("packs it alone on a resident group of its own, so no committed atlas reflows", () => {
+      const onGroup = Object.entries(baked.sheets as Record<string, { atlas: string }>).filter(([, s]) => s.atlas.replace(/-\d+$/, "") === "escape_door");
+      expect(onGroup.map(([name]) => name)).toEqual([ARCH_SHEET]);
+      expect(arch().atlas).toBe("escape_door-0");
+      expect(SCENE_SCOPED_GROUPS.has("escape_door")).toBe(false);
+    });
+
+    it("stands no taller than a back wall and no wider than its chamber's three cells", () => {
+      expect(arch().frameHeight).toBeLessThanOrEqual(Math.ceil(BAKE.WALL_BACK * BAKE.VPX) + 4 * baked.tile.height);
+      expect(arch().frameWidth).toBeLessThanOrEqual(3 * 2 * baked.tile.width);
+    });
+
+    it("keeps the free-standing door, the way out's look, as it was", () => {
+      for (const axis of ["x", "y"]) expect(Object.keys(baked.sheets[`escape_door_${axis}`].animations)).toEqual(["locked", "unlocked", "open"]);
+    });
+  });
+
   describe("the Tome of Filth and the Altar of Consecration (FS-3103M §H R23)", () => {
     type PropSheet = {
       atlas: string;
@@ -849,7 +898,7 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       anchor: { x: number; y: number };
       directions: number;
       animations: Record<string, { fps: number; loop: boolean; frames: unknown[][] }>;
-      light?: { color: string };
+      light?: { color: string; offset: { x: number; y: number } };
       source: string;
       licence: string;
     };
@@ -881,6 +930,8 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       // the encounters' cage and its key (FS-4EC7Z §H R36), on the group's second page
       ["cage", ["shut", "shut_back", "shut_front", "open", "open_back", "open_front"]],
       ["cage_key", ["default"]],
+      // the Altar of Transferring Light (FS-544VP §F R34), on the group's third page
+      ["transfer_altar", ["lit"]],
     ];
 
     it("bakes every prop with the states the client plays, framed together on one sheet", () => {
@@ -922,11 +973,22 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       expect(prop("hallowed_altar").light?.color).toBe("amberBright");
     });
 
-    it("draws the hallowed altar on the Altar of Consecration's frame: recoloured, not resized", () => {
+    it("draws the hallowed altar and the Altar of Transferring Light on the Altar of Consecration's frame: recoloured, not resized", () => {
       const altar = prop("altar");
-      const hallowed = prop("hallowed_altar");
-      expect(Math.abs(hallowed.frameWidth - altar.frameWidth)).toBeLessThanOrEqual(4);
-      expect(Math.abs(hallowed.frameHeight - altar.frameHeight)).toBeLessThanOrEqual(4);
+      for (const name of ["hallowed_altar", "transfer_altar"]) {
+        expect(Math.abs(prop(name).frameWidth - altar.frameWidth), name).toBeLessThanOrEqual(4);
+        expect(Math.abs(prop(name).frameHeight - altar.frameHeight), name).toBeLessThanOrEqual(4);
+      }
+    });
+
+    // FS-544VP §F R34, R35: the same altar model in its `transferring` look, its held light in the
+    // altar's own token, over the altar's top
+    it("bakes the Altar of Transferring Light from the altar model, its light its own token over the altar", () => {
+      const sent = prop("transfer_altar");
+      expect(sent.source).toBe(baked.sheets.altar.source);
+      expect(sent.light?.color).toBe("transferLight");
+      expect(sent.light!.offset.y).toBeLessThan(0);
+      expect(Math.abs(sent.light!.offset.x)).toBeLessThanOrEqual(2);
     });
 
     it("lays a gate piece, a pit cell and a bridge cell one floor cell (80 world px) wide", () => {
@@ -1241,11 +1303,13 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       ...PERIMETER,
       ...DRESSING,
       "stairs_spiral",
+      "stairs_down",
     ];
     const LIT = [
       ...AXES.map((a) => `tower_wall_back_sconce_${a}`),
       ...AXES.map((a) => `tower_perimeter_back_slit_${a}`),
       "stairs_spiral",
+      "stairs_down",
     ];
 
     it.each(TOWER)(
@@ -1262,13 +1326,19 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       },
     );
 
-    it("fits every tower sheet on one 4096² page", () => {
+    // FS-2A6D8 §H R43: the stairs down came after, on a page of their own (catalogue `appendPage`),
+    // so tower-0 kept its bytes
+    it("fits every tower sheet on one 4096² page, and the stairs down on one after it", () => {
       const pages = Object.keys(baked.atlases).filter((k) =>
         k.startsWith("tower-"),
       );
-      expect(pages).toEqual(["tower-0"]);
-      expect(baked.atlases["tower-0"].width).toBeLessThanOrEqual(4096);
-      expect(baked.atlases["tower-0"].height).toBeLessThanOrEqual(4096);
+      expect(pages.sort()).toEqual(["tower-0", "tower-1"]);
+      for (const page of pages) {
+        expect(baked.atlases[page].width).toBeLessThanOrEqual(4096);
+        expect(baked.atlases[page].height).toBeLessThanOrEqual(4096);
+      }
+      for (const name of TOWER)
+        expect(sheet(name).atlas, name).toBe(name === "stairs_down" ? "tower-1" : "tower-0");
     });
 
     it.each(GROUND)(
@@ -1352,6 +1422,20 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       expect(stairs.radius).toBeLessThan(
         sheet("tower_wall_back_sconce_x").light!.radius,
       );
+    });
+
+    // FS-2A6D8 §H R43: a way down, the spiral's opposite: it sinks into the floor where the spiral
+    // rises out of it, in its own warm pool, no wider than the spiral's
+    it("bakes the stairs down low, the spiral's opposite, in a warm pool no wider than the spiral's", () => {
+      const down = sheet("stairs_down");
+      const spiral = sheet("stairs_spiral");
+      expect(frameCounts(down)).toEqual({ default: 1 });
+      expect(down.source).toBe("authored: tools/bake/page/models/stairwell.js#stairsDown");
+      // px above the anchor: a knee-high parapet against the spiral's drum
+      const above = (s: Sheet) => s.anchor.y * s.frameHeight;
+      expect(above(down)).toBeLessThan(above(spiral) / 3);
+      expect(["amber", "amberBright", "ember"]).toContain(down.light!.color);
+      expect(down.light!.radius).toBeLessThanOrEqual(spiral.light!.radius);
     });
 
     it("mirrors a y-axis light across the anchor, as the wall torches do", () => {

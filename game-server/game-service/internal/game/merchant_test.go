@@ -30,13 +30,20 @@ func merchantRun(t *testing.T, seed uint64, delvers, height int, tomeChance floa
 		runLevel.RemoveComponent(ecs.ComponentTypeTomePlan)
 	}
 	s.sender = &recordingSender{}
+	stockMerchantCatalogue(s)
+	currentFloor(t, s).Count = height
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	require.NotNil(t, s.dungeon, "seed %d: floor 2 is a dungeon floor", seed)
+	return s, ids
+}
+
+// stockMerchantCatalogue adds the Greater and Superior potions, the antidote
+// and the Restoring Draught to s's catalogue, beside the test catalogue's
+// Lesser potion, so a merchant laid after it sells his full stock.
+func stockMerchantCatalogue(s *Session) {
 	s.itemPool.Consumables = append(s.itemPool.Consumables, healPotion("Greater Heal Potion", 30), healPotion("Superior Heal Potion", 50))
 	s.itemPool.Antidote = &lootTemplate{Config: types.ItemConfig{TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: types.AntidoteName}}
 	s.itemPool.RestoringDraught = &lootTemplate{Config: types.ItemConfig{TemplateID: uuid.New(), ItemType: types.ItemTypeConsumable, Name: types.RestoringDraughtName}}
-	currentFloor(t, s).Count = height
-	require.NoError(t, s.regenerateFloor())
-	require.NotNil(t, s.dungeon, "seed %d: floor 2 is a dungeon floor", seed)
-	return s, ids
 }
 
 // healPotion is a health potion template of percent, its healing amount the
@@ -93,7 +100,7 @@ func TestMerchant_RoomRulesAndWaresOverASeedSweep(t *testing.T) {
 		s, _ := merchantRun(t, seed, 2, 5, 0)
 		for depth := 2; depth <= 4; depth++ {
 			if s.dungeon == nil {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 				continue
 			}
 			e, mc := theMerchant(t, s)
@@ -106,8 +113,6 @@ func TestMerchant_RoomRulesAndWaresOverASeedSweep(t *testing.T) {
 			roles := d.layout.Roles
 			assert.NotEqual(t, roles.Start, room)
 			assert.NotEqual(t, roles.Stairs, room)
-			assert.NotEqual(t, roles.Switch, room)
-			assert.NotEqual(t, roles.EscapeDoor, room)
 			assert.NotContains(t, roles.Treasure, room)
 			assert.False(t, d.isHidden(room))
 			assert.False(t, d.sealPieceRooms()[room])
@@ -144,7 +149,7 @@ func TestMerchant_RoomRulesAndWaresOverASeedSweep(t *testing.T) {
 			assert.Equal(t, 3, draught.Left)
 			assert.Equal(t, types.RestoringDraughtName, draught.Item.Name)
 			assert.Nil(t, mc.Ware(components.WareTomeOfFilth), "no tome offer at chance 0")
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 		}
 		_, _, ok := merchantOf(s.EntityManager.GetAllEntities())
 		assert.False(t, ok, "seed %d: none on the top floor", seed)
@@ -345,7 +350,7 @@ func TestOfferTome_CommitsTheAltar(t *testing.T) {
 		assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeTome), "no tome lies on the floor")
 
 		for currentFloor(t, s).Depth < plan.AltarFloor {
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 			assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeTome))
 		}
 		if s.dungeon != nil {

@@ -139,7 +139,8 @@ func (a *AmbushComponent) Type() ecs.ComponentType {
 }
 
 // BarrierKind is what a barrier is. FS-5FZ4J §I R46; a secret shortcut's
-// passage, FS-0CQS4 §E R27; a challenge vault's portcullis, FS-9TR4A §C R21.
+// passage, FS-0CQS4 §E R27; a challenge vault's portcullis, FS-9TR4A §C R21;
+// a mystery wall over a mystery chamber's wall row, FS-36KZS §C R18.
 type BarrierKind string
 
 const (
@@ -148,6 +149,7 @@ const (
 	BarrierPit            BarrierKind = "pit"
 	BarrierSecretShortcut BarrierKind = "secret_shortcut"
 	BarrierPortcullis     BarrierKind = "portcullis"
+	BarrierMysteryWall    BarrierKind = "mystery_wall"
 )
 
 // BarrierComponent marks a floor barrier and the cells it covers, row by row.

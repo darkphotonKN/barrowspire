@@ -40,8 +40,8 @@ type cageKeyPlan struct {
 var captivesKind = encounterKind{
 	spots: 1,
 	half:  CageHalfSize,
-	plan: func(s *Session, d *dungeonFloor, plan *encounterPlan) bool {
-		key, ok := s.planCageKey(d, plan.room)
+	plan: func(s *Session, d *dungeonFloor, plan *encounterPlan, allowed func(room int) bool) bool {
+		key, ok := s.planCageKey(d, plan.room, allowed)
 		if !ok {
 			slog.Warn("Encounter skipped: no room holds the cage key", "sessionID", s.ID, "kind", plan.kind)
 			return false
@@ -59,15 +59,19 @@ var captivesKind = encounterKind{
 
 /**
 * planCageKey holds the cage key's spot in a room other than the encounter
-* room, the start, the stairs, a hidden room and a respite's, drawn, and
-* draws whether an elite carries it instead (CageKeyOnEliteShare). False when
-* no such room has a free spot. FS-4EC7Z §D R13.
+* room, another encounter's, the start, the stairs, a hidden room and a
+* respite's, that allowed lets (nil: any), drawn, and draws whether an elite
+* carries it instead (CageKeyOnEliteShare). False when no such room has a
+* free spot. FS-4EC7Z §D R13.
 **/
-func (s *Session) planCageKey(d *dungeonFloor, encounterRoom int) (cageKeyPlan, bool) {
+func (s *Session) planCageKey(d *dungeonFloor, encounterRoom int, allowed func(room int) bool) (cageKeyPlan, bool) {
 	roles := d.layout.Roles
 	var rooms []int
 	for room := range d.layout.Rooms {
 		if room == encounterRoom || room == roles.Start || room == roles.Stairs || d.isHidden(room) || d.isRespite(room) {
+			continue
+		}
+		if d.holdsEncounter(room) || (allowed != nil && !allowed(room)) {
 			continue
 		}
 		rooms = append(rooms, room)
@@ -133,10 +137,14 @@ func (s *Session) layCageKey(encounter uuid.UUID, at point) *ecs.Entity {
 **/
 func (s *Session) handCageKey() {
 	d := s.dungeon
-	if d == nil || d.encounter == nil || d.encounter.kind != components.EncounterCaptives || !d.encounter.key.onElite {
+	if d == nil {
 		return
 	}
-	encounter, ec, ok := s.floorEncounter()
+	plan := d.encounterOf(components.EncounterCaptives)
+	if plan == nil || !plan.key.onElite {
+		return
+	}
+	encounter, ec, ok := s.floorEncounterOf(components.EncounterCaptives)
 	if !ok {
 		return
 	}
@@ -157,18 +165,20 @@ func (s *Session) handCageKey() {
 	}
 	if len(elites) == 0 {
 		slog.Warn("Cage key laid in a room: the floor rolled no elite to carry it", "sessionID", s.ID, "room", ec.Room)
-		captives.Key = s.layCageKey(encounter.ID, d.encounter.key.at).ID
+		captives.Key = s.layCageKey(encounter.ID, plan.key.at).ID
 		return
 	}
 	captives.Carrier = elites[s.spawnRand.IntN(len(elites))]
 }
 
-// floorEncounter is the floor's encounter entity and component; false with
-// none.
-func (s *Session) floorEncounter() (*ecs.Entity, *components.EncounterComponent, bool) {
+// floorEncounterOf is the floor's encounter entity of kind and its
+// component; false with none.
+func (s *Session) floorEncounterOf(kind components.EncounterKind) (*ecs.Entity, *components.EncounterComponent, bool) {
 	for _, e := range s.EntityManager.GetAllEntities() {
-		if ec, ok := e.GetComponent(ecs.ComponentTypeEncounter); ok {
-			return e, ec.(*components.EncounterComponent), true
+		if c, ok := e.GetComponent(ecs.ComponentTypeEncounter); ok {
+			if ec := c.(*components.EncounterComponent); ec.Kind == kind {
+				return e, ec, true
+			}
 		}
 	}
 	return nil, nil, false
@@ -197,9 +207,11 @@ func (s *Session) advanceCaptives(encounter *ecs.Entity, captives *components.Ca
 			return
 		}
 	}
-	if d := s.dungeon; d != nil && d.encounter != nil {
-		slog.Warn("Cage key's elite gone without a body: the key lies on its planned spot", "sessionID", s.ID)
-		captives.Key = s.layCageKey(encounter.ID, d.encounter.key.at).ID
+	if d := s.dungeon; d != nil {
+		if plan := d.encounterOf(components.EncounterCaptives); plan != nil {
+			slog.Warn("Cage key's elite gone without a body: the key lies on its planned spot", "sessionID", s.ID)
+			captives.Key = s.layCageKey(encounter.ID, plan.key.at).ID
+		}
 	}
 }
 

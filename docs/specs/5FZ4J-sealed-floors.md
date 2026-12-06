@@ -525,3 +525,5 @@ ambushes (§B R14, §D R21); FS-SRA9J's minimap omits unopened hidden rooms (§F
 ## Change: Scarce plunder → FS-KX24C
 
 ## Change: The Spire's objects speak → FS-310T5
+
+## Change: The hidden escape → FS-36KZS

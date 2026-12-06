@@ -253,7 +253,7 @@ func TestRegenerateFloor_BreaksTheCastAndClearsTheWitchlights(t *testing.T) {
 	require.NoError(t, castWitchlight(s, mage, gx, gy))
 	require.NotNil(t, bookOf(t, body).Casting)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.Empty(t, witchlights(s), "the old floor's light went with it")
 	assert.Nil(t, bookOf(t, body).Casting, "the floor change broke the cast")

@@ -109,7 +109,7 @@ const rectOf = (e: {
 export function dressingStatics(
   state: Pick<
     ClientGameState,
-    "walls" | "doors" | "containers" | "escape_doors" | "switches" | "stairs"
+    "walls" | "doors" | "containers" | "escape_doors" | "switches" | "stairs" | "stairs_down"
   >,
   width: number,
   height: number,
@@ -121,6 +121,8 @@ export function dressingStatics(
     doors: (state.doors ?? []).map(rectOf),
     interactables: [
       ...(state.stairs ?? []),
+      // the stairs down, on every floor above the run's first (FS-2A6D8 §D R20)
+      ...(state.stairs_down ?? []),
       ...(state.containers ?? []).filter((c) => placedKind(c) !== "drop_pile"),
       ...(state.escape_doors ?? []),
       ...(state.switches ?? []),

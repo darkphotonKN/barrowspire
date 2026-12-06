@@ -74,6 +74,24 @@ func TestBookReveal_WitchlightRevealsWithinThreeCells(t *testing.T) {
 	assert.False(t, detectableT(t, far).Revealed)
 }
 
+// No page reveals a mystery wall, nor does the hound bay at one: the pages
+// that find secret doors leave it to walking near (FS-36KZS §C R25).
+func TestBookReveal_NeverAMysteryWall(t *testing.T) {
+	em := ecs.NewEntityManager()
+	mage := bookDelver(em, "mage", 2, 5000, 5000)
+	SetDownBookEffect(em, components.BookEffectWitchlight, 0, 0, witchlightSeconds, mage)
+	archer := houndArcher(em)
+	hound := houndAt(em, archer, 0, 0)
+	wall := secretDoorAt(em, testCell, 0)
+	wall.AddComponent(&components.BarrierComponent{Kind: components.BarrierMysteryWall})
+
+	revealTick(em, 0.05)
+
+	assert.False(t, detectableT(t, wall).Detected, "the witchlight does not find it")
+	assert.False(t, detectableT(t, wall).Revealed)
+	assert.Zero(t, houndT(t, hound).BayShow, "the hound does not bay at it")
+}
+
 // A witchlight whose time is up reveals nothing; a reveal stays once it goes.
 func TestBookReveal_OnlyWhileTheWitchlightBurns(t *testing.T) {
 	em := ecs.NewEntityManager()

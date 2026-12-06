@@ -62,6 +62,9 @@ var (
 	// Floors
 	ErrNoFloors = errors.New("this world has no floors")
 	ErrTopFloor = errors.New("already on the top floor")
+	// ErrNoSuchFloor refuses a floor change to a depth outside the run's
+	// Spire, or to the floor the party already stands on. FS-2A6D8 §B.
+	ErrNoSuchFloor = errors.New("no such floor to change to")
 	// ErrPartyNotGathered refuses a climb while a living, non-escaped delver is
 	// still away from the stairs. FS-F6F88 §Requirements 18.
 	ErrPartyNotGathered = errors.New("party not gathered at the stairs")

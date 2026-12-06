@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/levelgen"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
@@ -88,12 +90,13 @@ func TestRoomTrial_SeatReadsTheWornGear_NeverChecksOut(t *testing.T) {
 	assert.Len(t, wornIDs(t, s, entityID), 1, "the delver wears its weapon")
 }
 
-// The trial is one floor, floor 1 of a height-1 run, on the real generator's
-// layout: a run world with a nav grid holding only its shell walls, the
-// delver and their gear, the escape door, in the start room, unlocked,
-// with no switch, and the kinds. No stairs, no monsters, no seals, traps, fountain,
-// merchant, encounter, containers, tome or altar plan. R8, R9, R11, R12.
-func TestRoomTrial_OneFloorOfWallsAndAnUnlockedDoorInTheStartRoom(t *testing.T) {
+// The trial's floor 1, of a height-2 run, is the real generator's layout: a
+// run world with a nav grid holding only its shell walls, the delver and their
+// gear, its stairs, the escape door, in the start room, unlocked, its mystery
+// chambers and what they hold, and the kinds. No monsters, no seal or gate,
+// no traps, fountain, merchant, encounter, containers, tome or altar plan.
+// R8, R11, R12; §Change: Every variant in the trial, R27, R30, R40.
+func TestRoomTrial_FloorOneOfWallsStairsAndAnUnlockedDoorInTheStartRoom(t *testing.T) {
 	s, _, _, _ := roomTrial(t)
 
 	assert.Equal(t, types.WorldTypeRun, s.WorldType())
@@ -102,38 +105,108 @@ func TestRoomTrial_OneFloorOfWallsAndAnUnlockedDoorInTheStartRoom(t *testing.T) 
 	floor, ok := systems.CurrentFloor(s.EntityManager.GetAllEntities())
 	require.True(t, ok)
 	assert.Equal(t, 1, floor.Depth)
-	assert.Equal(t, 1, floor.Count, "height 1")
+	assert.Equal(t, 2, floor.Count, "height 2")
 	_, tomeRun := s.tomePlan()
 	assert.False(t, tomeRun, "no tome plan")
 
+	// the stairs are pinned by climbTrial; a gate would be a barrier
 	none := []ecs.ComponentType{
-		ecs.ComponentTypeStairs, ecs.ComponentTypeEnemy, ecs.ComponentTypeSeal, ecs.ComponentTypeSealPiece,
+		ecs.ComponentTypeEnemy, ecs.ComponentTypeSeal, ecs.ComponentTypeSealPiece,
 		ecs.ComponentTypeTrap, ecs.ComponentTypeFountain, ecs.ComponentTypeMerchant, ecs.ComponentTypeEncounterNPC,
 		ecs.ComponentTypeContainer, ecs.ComponentTypeTome, ecs.ComponentTypeAltar, ecs.ComponentTypeHallowedAltar,
 		ecs.ComponentTypeSwitch, ecs.ComponentTypeBarrier, ecs.ComponentTypeDoor, ecs.ComponentTypeCage,
 	}
-	var doors []*ecs.Entity
 	for _, entity := range s.EntityManager.GetAllEntities() {
-		if isSecretShortcut(entity) || isTrialChallenge(s, entity) || isDaisPiece(s, entity) || slices.Contains(hiddenCaches(s), entity) {
+		if isSecretShortcut(entity) || isTrialChallenge(s, entity) || isDaisPiece(s, entity) || slices.Contains(hiddenCaches(s), entity) ||
+			isTrialChamberPiece(s, entity) ||
+			isTrapQuartersTrap(s, entity) || entity.HasComponent(ecs.ComponentTypeMerchant) ||
+			entity.HasComponent(ecs.ComponentTypeEncounterNPC) || entity.HasComponent(ecs.ComponentTypeCage) {
 			continue // a kind's, pinned by its own test
 		}
 		for _, kind := range none {
 			assert.False(t, entity.HasComponent(kind), "the trial lays no %s", kind)
 		}
-		if entity.HasComponent(ecs.ComponentTypeEscapeDoor) {
-			doors = append(doors, entity)
+	}
+	assertTrialDoorInTheStartRoom(t, s)
+}
+
+// isTrialChamberPiece is whether e is a mystery wall or stands in one of the
+// floor's mystery chambers (R40).
+func isTrialChamberPiece(s *Session, e *ecs.Entity) bool {
+	if systems.IsMysteryWall(e) {
+		return true
+	}
+	tc, ok := e.GetComponent(ecs.ComponentTypeTransform)
+	if !ok {
+		return false
+	}
+	at := tc.(*components.TransformComponent)
+	return s.dungeon.isChamberRegion(s.dungeon.regionAt(at.X, at.Y))
+}
+
+// assertTrialDoorInTheStartRoom is that the floor standing holds one escape
+// door in its start room, the trial's door home, unlocked; any other stands
+// in the floor's owed chamber (the run's escape door, R40). It returns the
+// door home.
+func assertTrialDoorInTheStartRoom(t *testing.T, s *Session) *ecs.Entity {
+	t.Helper()
+	d := s.dungeon
+	owed, owes := owedChamberIn(d.layout)
+	var home []*ecs.Entity
+	for _, door := range entitiesWith(s, ecs.ComponentTypeEscapeDoor) {
+		at := transformOf(t, door)
+		switch region := d.regionAt(at.X, at.Y); {
+		case region == d.roomRegion(d.layout.Roles.Start):
+			home = append(home, door)
+		default:
+			assert.True(t, owes && region == owed.Region, "any other escape door is the run's, in the owed chamber")
 		}
 	}
+	require.Len(t, home, 1, "one escape door in the start room")
+	lc, _ := home[0].GetComponent(ecs.ComponentTypeLockable)
+	assert.False(t, lc.(*components.LockableComponents).IsLocked, "the door home is unlocked")
+	return home[0]
+}
 
-	require.Len(t, doors, 1, "one escape door")
-	door := doors[0]
-	lc, _ := door.GetComponent(ecs.ComponentTypeLockable)
-	assert.False(t, lc.(*components.LockableComponents).IsLocked, "unlocked from the start")
-	tc, _ := door.GetComponent(ecs.ComponentTypeTransform)
-	at := tc.(*components.TransformComponent)
-	assert.Equal(t, s.dungeon.roomRegion(s.dungeon.layout.Roles.Start), s.dungeon.regionAt(at.X, at.Y), "in the start room")
-	assert.Equal(t, door.ID, s.exitDoorEntityID)
-	assert.Empty(t, s.switchEntityIDs, "no switch")
+// climbTrial stands the delver at floor 1's one stairs, in its layout's
+// stairs room, and climbs: no seal holds them, so the gathered party climbs at
+// once, and the loop builds floor 2. R27, R29; Edge States: climbing.
+func climbTrial(t *testing.T, s *Session, playerID uuid.UUID) {
+	t.Helper()
+	stairs := entityIDsWith(s, ecs.ComponentTypeStairs)
+	require.Len(t, stairs, 1, "floor 1 has stairs")
+	e, _ := s.EntityManager.GetEntity(stairs[0])
+	at := transformOf(t, e)
+	assert.Equal(t, s.dungeon.layout.Roles.Stairs, s.dungeon.roomAt(at.X, at.Y), "in the layout's stairs room")
+	assert.False(t, s.sealHolds(), "no seal holds the climb")
+
+	require.NoError(t, interactWith(t, s, playerID, e))
+	s.applyRequestedFloorChange()
+	require.Equal(t, 2, currentFloor(t, s).Depth, "the party climbed at once")
+}
+
+// Floor 2 is the trial's top, built by the trial's own build from its row:
+// no stairs up, its stairs down at its arrival point, the start room, through
+// FS-2A6D8's builder, no monsters, and its own unlocked door in its start
+// room. Floor 1 has no way down. R27, R29, R30, R42.
+func TestRoomTrial_ClimbsToFloorTwo_TheTopWithItsOwnDoorHome(t *testing.T) {
+	s, playerID, _, _ := roomTrial(t)
+	first := s.dungeon
+	assert.Empty(t, stairsOf(s, components.StairsDown), "floor 1 has no way down")
+
+	climbTrial(t, s, playerID)
+
+	require.NotNil(t, s.dungeon, "floor 2 is a dungeon floor")
+	assert.NotSame(t, first, s.dungeon, "a floor of its own")
+	assert.True(t, s.isTopFloor(2), "floor 2 is the top")
+	assert.Empty(t, stairsOf(s, components.StairsUp), "no stairs up")
+	down := stairsOf(s, components.StairsDown)
+	require.Len(t, down, 1, "floor 2 has its way down")
+	at := transformOf(t, down[0])
+	assert.Equal(t, s.dungeon.layout.Roles.Start, s.dungeon.roomAt(at.X, at.Y), "at its arrival point, the start room")
+	assertStairsClearOfTheFloor(t, s)
+	assert.Empty(t, monstersInWorld(s.EntityManager), "no monsters")
+	assertTrialDoorInTheStartRoom(t, s)
 }
 
 // isTrialChallenge is whether e is a chest or a portcullis of one of the
@@ -144,32 +217,97 @@ func isTrialChallenge(s *Session, e *ecs.Entity) bool {
 	})
 }
 
-// Two trials built from the real generator stand on the same floor: the same
-// rooms, walls and start room. R10, R15.
-func TestRoomTrial_EveryTrialIsTheSameFloor(t *testing.T) {
-	first, _, _, _ := roomTrial(t)
-	second, _, _, _ := roomTrial(t)
+// Two trials built from the real generator stand on the same two floors: the
+// same rooms, walls and roles on each. R10, R15; §Change: Every variant in the
+// trial, R28.
+func TestRoomTrial_EveryTrialIsTheSameTwoFloors(t *testing.T) {
+	first, firstID, _, _ := roomTrial(t)
+	second, secondID, _, _ := roomTrial(t)
+	sameFloor := func(depth int) {
+		require.NotNil(t, first.dungeon)
+		require.NotNil(t, second.dungeon)
+		assert.Equal(t, first.dungeon.layout.Rooms, second.dungeon.layout.Rooms, "floor %d's rooms", depth)
+		assert.Equal(t, first.dungeon.layout.Walls, second.dungeon.layout.Walls, "floor %d's walls", depth)
+		assert.Equal(t, first.dungeon.layout.Roles, second.dungeon.layout.Roles, "floor %d's roles", depth)
+	}
 
-	require.NotNil(t, first.dungeon)
-	require.NotNil(t, second.dungeon)
-	assert.Equal(t, first.dungeon.layout.Rooms, second.dungeon.layout.Rooms)
-	assert.Equal(t, first.dungeon.layout.Walls, second.dungeon.layout.Walls)
-	assert.Equal(t, first.dungeon.layout.Roles, second.dungeon.layout.Roles)
+	sameFloor(1)
+	climbTrial(t, first, firstID)
+	climbTrial(t, second, secondID)
+	sameFloor(2)
+}
+
+// Stepping through either floor's door home is an escape that settles
+// nothing: the trial resolves with no settlement, no match.ended and no
+// progress, and the delver goes home. R16, R30.
+func TestRoomTrial_ThroughEitherFloorsDoor_SettlesNothing(t *testing.T) {
+	for _, depth := range []int{1, 2} {
+		t.Run(fmt.Sprintf("floor %d", depth), func(t *testing.T) {
+			s, playerID, emitter, closer := roomTrial(t)
+			if depth == 2 {
+				climbTrial(t, s, playerID)
+			}
+			door := assertTrialDoorInTheStartRoom(t, s)
+
+			standAtFixture(t, delverEntity(t, s, playerID), door)
+			require.NoError(t, s.handleInteract(playerID, door.ID))
+			tick(s)
+			require.Len(t, s.endSessionCh, 1, "the trial has resolved")
+			<-s.endSessionCh
+			s.endSession()
+
+			assert.Empty(t, emitter.settlements, "no settlement")
+			assert.Empty(t, emitter.ends, "no match.ended")
+			assert.Empty(t, closer.applied, "no progress applied")
+			assert.Empty(t, s.GetPlayerIDs(), "the delver went home")
+		})
+	}
+}
+
+// Each floor's build sets its monster pool at the seated level and its depth,
+// as the Spire's population would, for what its kinds raise; no monster
+// stands after either build. §Change: Every variant in the trial, R31.
+func TestRoomTrial_EachFloorsBuildSetsItsPool_NoMonsterStands(t *testing.T) {
+	s, playerID, _, _ := roomTrial(t)
+	assertPool := func(depth int) {
+		s.mu.RLock()
+		pool := s.floorPool
+		s.mu.RUnlock()
+		assert.NotEmpty(t, pool.Members, "floor %d's pool is set", depth)
+		assert.Equal(t, tierOf(floorBaseLevel(roomTrialLevel, depth)), pool.LevelTier, "at the seated level and floor %d", depth)
+		assert.Empty(t, monstersInWorld(s.EntityManager), "no monster stands on floor %d", depth)
+	}
+
+	assertPool(1)
+	s.setFloorPool(floorPool{}) // floor 2's must come from its own build
+	climbTrial(t, s, playerID)
+	assertPool(2)
 }
 
 // A generator that fails leaves a floor of buildings with no monsters, so the
-// developer can still walk out. FS-JKGJF Edge States.
+// developer can still walk out: its door home, unlocked, and the switch the
+// trial's escape plan owes floor 1, both in the open. FS-JKGJF Edge States;
+// FS-36KZS §A R8.
 func TestRoomTrial_GeneratorFails_AFloorOfBuildingsWithNoMonsters(t *testing.T) {
 	gen := &scriptedGenerator{}
 	s, _, _, _ := roomTrial(t, func(s *Session) { s.generateDungeon = gen.generate })
 
 	assert.Equal(t, 1, gen.calls, "the fixed seed is tried once")
 	assert.Nil(t, s.dungeon, "a floor of buildings")
-	for _, entity := range s.EntityManager.GetAllEntities() {
-		assert.False(t, entity.HasComponent(ecs.ComponentTypeEnemy), "no monsters")
-		assert.False(t, entity.HasComponent(ecs.ComponentTypeStairs), "no stairs")
-	}
-	assert.NotEqual(t, uuid.Nil, s.exitDoorEntityID, "a way out")
+	assert.Empty(t, monstersInWorld(s.EntityManager), "no monsters")
+	doors := entityIDsWith(s, ecs.ComponentTypeEscapeDoor)
+	require.Len(t, doors, 1, "a way out")
+	door, _ := s.EntityManager.GetEntity(doors[0])
+	lc, _ := door.GetComponent(ecs.ComponentTypeLockable)
+	assert.False(t, lc.(*components.LockableComponents).IsLocked, "the door home, unlocked")
+	assert.Len(t, entityIDsWith(s, ecs.ComponentTypeSwitch), 1, "the switch floor 1 owes")
+	assert.Empty(t, barriersOfKind(s, components.BarrierMysteryWall), "no mystery wall")
+
+	// floor 2 of buildings still has its way down, beside the party (R42;
+	// FS-2A6D8 §D R20)
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	require.Nil(t, s.dungeon, "floor 2 is a floor of buildings too")
+	assert.Len(t, stairsOf(s, components.StairsDown), 1, "floor 2 has its way down")
 }
 
 // The trial's hub gate stands at (400, 720), its arrival at (400, 620), and
@@ -679,4 +817,1096 @@ func TestRoomTrial_WallClueKeepsOffARoomAnEarlierKindTook(t *testing.T) {
 	assert.NotEqual(t, taken, room, "not the taken room")
 	assert.NotEqual(t, d.layout.Roles.Start, room, "not the start room")
 	assert.Equal(t, contentClaimed, d.contents[room], "the clue's room is claimed")
+}
+
+// FS-JKGJF §Change: Every variant in the trial, R29, R33, R34, R44. I-JKGJF-11.
+
+// trialTrapQuarter is floor 1's one trap quarter: the one room planned to hold
+// traps.
+func trialTrapQuarter(t *testing.T, d *dungeonFloor) int {
+	t.Helper()
+	rooms := d.roomsHolding(contentTrap)
+	require.Len(t, rooms, 1, "exactly one trap quarter")
+	return rooms[0]
+}
+
+// isTrapQuartersTrap is whether e is a trap standing in floor 1's trap
+// quarter.
+func isTrapQuartersTrap(s *Session, e *ecs.Entity) bool {
+	tc, ok := e.GetComponent(ecs.ComponentTypeTrap)
+	if !ok {
+		return false
+	}
+	at := s.dungeon.cellCentre(tc.(*components.TrapComponent).Cell)
+	room := s.dungeon.roomAt(at.x, at.y)
+	return room >= 0 && s.dungeon.content(room) == contentTrap
+}
+
+// Floor 1 holds one trap quarter: a room, not the start room, whose content is
+// traps, laid by the traps' builder on that room's ground only, so every trap
+// of the floor stands in it, as many as floor 1 holds, at the shipped spacing
+// and of the shipped kinds. The dais's ledge plates are the dais's own
+// pieces, as the Chasm's are a seal's, pinned by its own test. R34.
+func TestRoomTrial_LaysOneTrapQuarter_EveryTrapInsideIt(t *testing.T) {
+	s, _, _, _ := roomTrial(t)
+	d := s.dungeon
+	require.NotNil(t, d)
+	room := trialTrapQuarter(t, d)
+	assert.NotEqual(t, d.layout.Roles.Start, room, "not the start room")
+
+	traps := slices.DeleteFunc(entitiesWith(s, ecs.ComponentTypeTrap), func(e *ecs.Entity) bool { return isDaisPiece(s, e) })
+	require.Len(t, traps, trapCount(firstFloor), "floor 1's count of traps")
+	var cells []components.Cell
+	for _, trap := range traps {
+		tc, _ := trap.GetComponent(ecs.ComponentTypeTrap)
+		c := tc.(*components.TrapComponent)
+		at := transformOf(t, trap)
+		assert.Equal(t, room, d.roomAt(at.X, at.Y), "every trap inside the trap quarter")
+		assert.Contains(t, components.TrapKinds, c.Kind, "a shipped kind")
+		assert.True(t, trapSpaced(c.Cell, cells), "the shipped spacing")
+		cells = append(cells, c.Cell)
+	}
+}
+
+// The trap quarter's row reads the floor through its own view: laid again on
+// a floor with the quarter freed and its traps taken up, it leaves the real
+// floor's doorways as they were and every room's content but the quarter's
+// own mark. R34, R44.
+func TestRoomTrial_TrapQuarter_LeavesTheFloorsDoorwaysAndContents(t *testing.T) {
+	s, _, _, _ := roomTrial(t)
+	d := s.dungeon
+	require.NotNil(t, d)
+	quarter := trialTrapQuarter(t, d)
+	for _, trap := range entitiesWith(s, ecs.ComponentTypeTrap) {
+		if isTrapQuartersTrap(s, trap) {
+			s.EntityManager.RemoveEntity(trap.ID)
+		}
+	}
+	d.contents[quarter] = contentQuiet
+	doorway, contents := slices.Clone(d.doorway), slices.Clone(d.contents)
+
+	require.True(t, s.layRoomTrialTraps(d), "the quarter is laid again")
+
+	assert.Equal(t, doorway, d.doorway, "the floor's doorways are unchanged")
+	room := trialTrapQuarter(t, d)
+	contents[room] = contentTrap
+	assert.Equal(t, contents, d.contents, "only the quarter's own content mark changed")
+}
+
+// Floor 1 holds the wandering merchant in a room of his own, through his own
+// builder: a respite room no other row holds, neither the start room nor the
+// stairs room, with floor 1's stock, which holds no tome (the trial has no
+// floor above floor 2 for an altar). Every earlier row still stands. R34.
+func TestRoomTrial_LaysTheMerchantInARoomOfHisOwn(t *testing.T) {
+	s, _, _, _ := roomTrial(t)
+	d := s.dungeon
+	require.NotNil(t, d)
+	merchant, wares := theMerchant(t, s)
+	require.Len(t, entitiesWith(s, ecs.ComponentTypeMerchant), 1, "one merchant")
+	r, ok := d.respiteAt(respiteMerchant)
+	require.True(t, ok, "his respite room is planned")
+
+	at := transformOf(t, merchant)
+	room := d.roomAt(at.X, at.Y)
+	assert.Equal(t, r.room, room, "in his respite room")
+	assert.NotEqual(t, d.layout.Roles.Start, room, "not the start room")
+	assert.NotEqual(t, d.layout.Roles.Stairs, room, "not the stairs room")
+	assert.Equal(t, contentRole, d.contents[room], "a room of his own")
+	assert.NotContains(t, d.shortcutRooms(), room, "not a room of the shortcut's")
+	for _, c := range d.challenges {
+		assert.NotContains(t, []int{c.room, c.helper}, room, "not a room of the %s's", c.kind)
+	}
+	assert.NotEqual(t, trialTrapQuarter(t, d), room, "not the trap quarter")
+
+	assert.Nil(t, wares.Ware(components.WareTomeOfFilth), "no tome on floor 1 of two")
+	for _, kind := range []components.ChallengeKind{components.ChallengeReliquary, components.ChallengeVault, components.ChallengeDais} {
+		assert.NotNil(t, d.challengePlanOf(kind), "the %s still stands", kind)
+	}
+	assert.Len(t, barriersOfKind(s, components.BarrierSecretShortcut), 1, "the shortcut still stands")
+	assert.Len(t, hiddenCaches(s), 1, "the hidden cache still stands")
+	assert.Len(t, loreOfKind(s, components.LoreWallClue), 1, "the wall clue still stands")
+}
+
+// The merchant's row passes over a room with no spot for him: with the room
+// he took held whole, the row is laid again and stands him in the next room
+// that fits, in a room of his own; the held room stays free. R34.
+func TestRoomTrial_MerchantRoomWithNoSpot_TheNextRoomHoldsHim(t *testing.T) {
+	s, _, _, _ := roomTrial(t)
+	d := s.dungeon
+	require.NotNil(t, d)
+	first, _ := theMerchant(t, s)
+	r, _ := d.respiteAt(respiteMerchant)
+	held := r.room
+	s.EntityManager.RemoveEntity(first.ID)
+	d.respites = slices.DeleteFunc(d.respites, func(r respite) bool { return r.kind == respiteMerchant })
+	d.contents[held] = contentQuiet
+	s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas, d.rectArea(d.layout.Rooms[held].Rect))
+
+	require.True(t, s.layRoomTrialMerchant(d), "another room fits him")
+
+	merchant, _ := theMerchant(t, s)
+	at := transformOf(t, merchant)
+	room := d.roomAt(at.X, at.Y)
+	assert.NotEqual(t, held, room, "not the room with no spot")
+	r, _ = d.respiteAt(respiteMerchant)
+	assert.Equal(t, r.room, room, "in his respite room")
+	assert.Equal(t, contentRole, d.contents[room], "a room of his own")
+	assert.Equal(t, contentQuiet, d.contents[held], "the held room stays free")
+}
+
+// trialMerchantStocked is floor 1's merchant stood again where he was
+// planned, after his full catalogue is stocked, and the delver beside him.
+func trialMerchantStocked(t *testing.T, s *Session, playerID uuid.UUID) (*ecs.Entity, *components.MerchantComponent) {
+	t.Helper()
+	first, _ := theMerchant(t, s)
+	s.EntityManager.RemoveEntity(first.ID)
+	stockMerchantCatalogue(s)
+	s.layMerchant(firstFloor, s.dungeon)
+	merchant, wares := theMerchant(t, s)
+	standAtFixture(t, delverEntity(t, s, playerID), merchant)
+	return merchant, wares
+}
+
+// The trial has no wallet, so its merchant's buys are paid from the pouch
+// alone: a buy the pouch covers is granted on the tick, one it does not is
+// refused wallet_unavailable with nothing taken; neither reaches a wallet.
+// R32, R34; Edge States "A buy the pouch does not cover".
+func TestRoomTrial_MerchantBuy_PaidFromThePouchOrRefusedWalletUnavailable(t *testing.T) {
+	cases := []struct {
+		name  string
+		pouch int
+		reply map[string]interface{}
+		left  int
+		stock int
+	}{
+		{"the pouch covers it", 100, map[string]interface{}{"success": true, "ware": "greater_health_potion"}, 100 - int(MerchantGreaterPotionPrice), MerchantGreaterPotionStock - 1},
+		{"the pouch falls short", 50, map[string]interface{}{"reason": RefusalWalletUnavailable}, 50, MerchantGreaterPotionStock},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, playerID, _, _ := roomTrial(t)
+			require.False(t, s.PaysFromWallet(), "a trial run has no wallet")
+			merchant, wares := trialMerchantStocked(t, s, playerID)
+			body := delverEntity(t, s, playerID)
+			fillPouch(body, components.RunCurrency{Gold: tc.pouch})
+
+			s.buy(playerID, merchant.ID, components.WareGreaterHealthPotion)
+
+			var replies []map[string]interface{}
+			for _, m := range s.sender.(*recordingSender).to(playerID) {
+				if m.Action == string(constants.ActionBuy) {
+					replies = append(replies, m.Payload)
+				}
+			}
+			require.Len(t, replies, 1, "answered on the tick")
+			for k, v := range tc.reply {
+				assert.Equal(t, v, replies[0][k], k)
+			}
+			assert.Equal(t, tc.left, pouchOf(t, body).Gold)
+			assert.Equal(t, tc.stock, wares.Ware(components.WareGreaterHealthPotion).Left)
+			assert.False(t, s.purchases.pending(playerID), "nothing in flight to a wallet")
+		})
+	}
+}
+
+// FS-JKGJF §Change: Every variant in the trial, R37, R38, R44. I-JKGJF-12.
+
+// trialEncounterKinds is the three encounter kinds floor 1 holds (R37).
+var trialEncounterKinds = []components.EncounterKind{
+	components.EncounterLostPilgrims, components.EncounterCaptives, components.EncounterCutthroats,
+}
+
+// trialEncounter is floor 1's encounter entity of kind and its component.
+func trialEncounter(t *testing.T, s *Session, kind components.EncounterKind) (*ecs.Entity, *components.EncounterComponent) {
+	t.Helper()
+	e, ec, ok := s.floorEncounterOf(kind)
+	require.True(t, ok, "the %s stand", kind)
+	return e, ec
+}
+
+// Floor 1 holds the three encounters at once, each through its own kind's
+// plan and lay, each in a room of its own: neither the start room nor a room
+// any other row holds, which the encounter claims. Every earlier row still
+// stands. R33, R37, R44.
+func TestRoomTrial_FloorOneHoldsTheThreeEncounters_EachInARoomOfItsOwn(t *testing.T) {
+	s, _, _, _ := roomTrial(t)
+	d := s.dungeon
+	require.NotNil(t, d)
+	require.Len(t, d.encounters, len(trialEncounterKinds), "three encounters")
+	require.Len(t, entityIDsWith(s, ecs.ComponentTypeEncounter), len(trialEncounterKinds), "all three stand")
+
+	others := slices.Clone(d.shortcutRooms())
+	for _, c := range d.challenges {
+		others = append(others, c.room, c.helper)
+	}
+	merchant, _ := d.respiteAt(respiteMerchant)
+	others = append(others, merchant.room, trialTrapQuarter(t, d))
+	var rooms []int
+	for _, kind := range trialEncounterKinds {
+		plan := d.encounterOf(kind)
+		require.NotNil(t, plan, "the %s are planned", kind)
+		_, ec := trialEncounter(t, s, kind)
+		assert.Equal(t, plan.room, ec.Room, "the %s stand where planned", kind)
+		assert.NotEqual(t, d.layout.Roles.Start, plan.room, "the %s: not the start room", kind)
+		assert.Equal(t, contentClaimed, d.contents[plan.room], "the %s: a room of their own", kind)
+		assert.NotContains(t, others, plan.room, "the %s: no other row's room", kind)
+		for _, id := range ec.NPCs {
+			npc, _ := s.EntityManager.GetEntity(id)
+			at := transformOf(t, npc)
+			assert.Equal(t, plan.room, d.roomAt(at.X, at.Y), "the %s: each NPC in their room", kind)
+		}
+		rooms = append(rooms, plan.room)
+	}
+	assert.Len(t, uniqueRooms(rooms), len(trialEncounterKinds), "each in a room of its own")
+
+	for _, kind := range []components.ChallengeKind{components.ChallengeReliquary, components.ChallengeVault, components.ChallengeDais} {
+		assert.NotNil(t, d.challengePlanOf(kind), "the %s still stands", kind)
+	}
+	assert.Len(t, barriersOfKind(s, components.BarrierSecretShortcut), 1, "the shortcut still stands")
+	assert.Len(t, entityIDsWith(s, ecs.ComponentTypeMerchant), 1, "the merchant still stands")
+	assert.Len(t, hiddenCaches(s), 1, "the hidden cache still stands")
+	assert.Len(t, loreOfKind(s, components.LoreWallClue), 1, "the wall clue still stands")
+}
+
+// Each of floor 1's encounters is found by its own lookups, the others
+// standing beside it: a talk to a pilgrim starts their plea and its wave
+// comes from the floor's pool; the Captives' key lies on its planned spot,
+// no elite standing to carry it, and taken it opens their cage, freeing them;
+// a talk to a cutthroat starts their parley and they can be hired. R31, R37.
+func TestRoomTrial_FloorOnesEncounters_EachFoundByItsLookups(t *testing.T) {
+	t.Run("lost pilgrims", func(t *testing.T) {
+		s, playerID, _, _ := roomTrial(t)
+		body := delverEntity(t, s, playerID)
+		encounter, ec := trialEncounter(t, s, components.EncounterLostPilgrims)
+		pilgrim, _ := s.EntityManager.GetEntity(ec.NPCs[0])
+
+		talkTo(t, s, playerID, body, pilgrim)
+		assert.Equal(t, components.LinePilgrimPlea, npcOf(t, pilgrim).Line, "the pilgrim pleads")
+		farFrom(t, s, body)
+		ticks(s, seconds(PilgrimWaveDelay)+1)
+		wc, _ := encounter.GetComponent(ecs.ComponentTypePilgrimWave)
+		wave := wc.(*components.PilgrimWaveComponent)
+		require.True(t, wave.Pleaded, "their plea started")
+		require.NotEmpty(t, wave.Wave, "their wave came")
+		s.mu.RLock()
+		pool := s.floorPool.archetypes()
+		s.mu.RUnlock()
+		for _, id := range wave.Wave {
+			m, ok := s.EntityManager.GetEntity(id)
+			require.True(t, ok)
+			assert.Contains(t, pool, monsterOf(m).Archetype, "of the floor's pool")
+		}
+	})
+	t.Run("captives", func(t *testing.T) {
+		s, playerID, _, _ := roomTrial(t)
+		body := delverEntity(t, s, playerID)
+		encounter, _ := trialEncounter(t, s, components.EncounterCaptives)
+		cc, _ := encounter.GetComponent(ecs.ComponentTypeCaptives)
+		captives := cc.(*components.CaptivesComponent)
+		assert.Equal(t, uuid.Nil, captives.Carrier, "no elite carries the key")
+		key := onlyEntity(t, s, ecs.ComponentTypeCageKey)
+		at := transformOf(t, key)
+		assert.Equal(t, s.dungeon.encounterOf(components.EncounterCaptives).key.at, point{at.X, at.Y}, "on its planned spot")
+
+		standAtFixture(t, body, key)
+		require.NoError(t, s.handleInteract(playerID, key.ID))
+		require.True(t, captives.KeyCarried, "the key is carried")
+		cage := onlyEntity(t, s, ecs.ComponentTypeCage)
+		standAtFixture(t, body, cage)
+		require.NoError(t, s.handleInteract(playerID, cage.ID))
+		cg, _ := cage.GetComponent(ecs.ComponentTypeCage)
+		assert.True(t, cg.(*components.CageComponent).Open, "the key opens their cage")
+		assert.Equal(t, CaptiveCount, s.livingAllies(), "the captives are freed")
+	})
+	t.Run("cutthroats", func(t *testing.T) {
+		s, playerID, _, _ := roomTrial(t)
+		body := delverEntity(t, s, playerID)
+		encounter, ec := trialEncounter(t, s, components.EncounterCutthroats)
+		speaker, _ := s.EntityManager.GetEntity(ec.NPCs[0])
+		cc, _ := encounter.GetComponent(ecs.ComponentTypeCutthroats)
+		cutthroats := cc.(*components.CutthroatsComponent)
+
+		talkTo(t, s, playerID, body, speaker)
+		assert.Equal(t, components.LineCutthroatGreet, npcOf(t, speaker).Line, "the cutthroat greets")
+		assert.True(t, cutthroats.Parleyed, "their parley started")
+		require.NoError(t, s.Hire(speaker.ID, playerID))
+		assert.True(t, cutthroats.Hired, "they are hired")
+		assert.Equal(t, CutthroatCount, s.livingAllies())
+	})
+}
+
+// A Mercenary's Take a Contract places the trial's one contract on floor 1,
+// the floor with stairs, its mark spawning in a far room; on floor 2, the
+// top, it is refused as on any top floor, nothing taken. R38.
+func TestRoomTrial_TakeAContract_AMarkOnFloorOne_RefusedOnFloorTwo(t *testing.T) {
+	t.Run("floor 1", func(t *testing.T) {
+		s, playerID, _, _ := roomTrial(t)
+		require.NoError(t, s.TakeContract(playerID))
+		mark := theMark(t, s)
+		at := transformOf(t, mark)
+		room := s.dungeon.roomAt(at.X, at.Y)
+		require.GreaterOrEqual(t, room, 0, "in a room")
+		assert.True(t, s.dungeon.markRoomOpen(room), "not the start, stairs, a hidden or a respite room")
+	})
+	t.Run("floor 2", func(t *testing.T) {
+		s, playerID, _ := trialFloorTwo(t)
+		assert.ErrorIs(t, s.TakeContract(playerID), ErrContractNoStairs)
+		assert.Empty(t, contractMarks(s), "no mark")
+		_, taken := s.contract()
+		assert.False(t, taken, "nothing taken")
+	})
+}
+
+// FS-JKGJF §Change: Every variant in the trial, R29, R33, R36, R44. I-JKGJF-13.
+
+// trialFloorTwo is a room trial climbed to floor 2, its top.
+func trialFloorTwo(t *testing.T) (*Session, uuid.UUID, *dungeonFloor) {
+	t.Helper()
+	s, playerID, _, _ := roomTrial(t)
+	climbTrial(t, s, playerID)
+	require.NotNil(t, s.dungeon, "floor 2 is a dungeon floor")
+	return s, playerID, s.dungeon
+}
+
+// trialSecretDoor is the secret door over floor 2's hidden room that holds
+// use, and that room.
+func trialSecretDoor(t *testing.T, s *Session, use hiddenUse) (*ecs.Entity, levelgen.BarredRoom) {
+	t.Helper()
+	h, ok := s.dungeon.hiddenRoomOf(use)
+	require.True(t, ok, "a hidden room holds the %s", use)
+	corner := components.Cell{X: h.Barrier.X, Y: h.Barrier.Y}
+	for _, door := range barriersOfKind(s, components.BarrierSecretDoor) {
+		if slices.Contains(doorCellsOf(door), corner) {
+			return door, h
+		}
+	}
+	require.Fail(t, "no secret door over the hidden room", "use %s", use)
+	return nil, h
+}
+
+// trialHiddenChest is the better chest standing in room.
+func trialHiddenChest(t *testing.T, s *Session, room int) *ecs.Entity {
+	t.Helper()
+	var chests []*ecs.Entity
+	for _, e := range entitiesWith(s, ecs.ComponentTypeContainer) {
+		at := transformOf(t, e)
+		if s.dungeon.roomAt(at.X, at.Y) == room {
+			chests = append(chests, e)
+		}
+	}
+	require.Len(t, chests, 1, "one chest in the hidden room")
+	cc, _ := chests[0].GetComponent(ecs.ComponentTypeContainer)
+	require.True(t, cc.(*components.ContainerComponent).Better, "the hidden room's better chest")
+	return chests[0]
+}
+
+// Floor 2 asks for two hidden rooms, the chest's and the stair key's, and
+// lays both through the hidden rooms' own lay: two secret doors, shut and
+// undetected; behind the chest's, a better chest concealed by it; the stair
+// key's room left for the seals' row. Neither is the start room, and each is
+// a role room no later row takes. R33, R36.
+func TestRoomTrial_FloorTwoLaysTheSecretDoorAndItsHiddenRoom_TheChestBehindIt(t *testing.T) {
+	s, _, d := trialFloorTwo(t)
+
+	require.Len(t, d.layout.Hidden, 2, "two hidden rooms")
+	assert.Equal(t, []hiddenUse{hiddenChest, hiddenStairKey}, d.hidden, "the chest's and the stair key's")
+	doors := barriersOfKind(s, components.BarrierSecretDoor)
+	require.Len(t, doors, 2, "a secret door over each")
+	for _, door := range doors {
+		assert.False(t, barrierOpen(door), "shut")
+		assert.False(t, detected(door), "laid undetected")
+	}
+	for _, h := range d.layout.Hidden {
+		assert.NotEqual(t, d.layout.Roles.Start, h.Room, "not the start room")
+		assert.Equal(t, contentRole, d.contents[h.Room], "room %d is the hidden room's own", h.Room)
+	}
+
+	door, h := trialSecretDoor(t, s, hiddenChest)
+	chest := trialHiddenChest(t, s, h.Room)
+	assert.Equal(t, door.ID, concealedBy(chest), "concealed by its door")
+}
+
+// Floor 2's secret door works as on a Spire floor: a delver beside it finds
+// it, searches it, and the search opens it on its hidden room, whose chest is
+// sent from then. R36.
+func TestRoomTrial_FloorTwosSecretDoorSearched_OpensOnItsChest(t *testing.T) {
+	s, playerID, _ := trialFloorTwo(t)
+	door, h := trialSecretDoor(t, s, hiddenChest)
+	chest := trialHiddenChest(t, s, h.Room)
+	listed := func() bool {
+		return slices.ContainsFunc(runState(t, s, playerID).Containers, func(c *types.ContainerState) bool { return c.EntityID == chest.ID })
+	}
+	require.False(t, listed(), "nothing on the wire names the room")
+
+	k := &keyRun{s: s, sender: s.sender.(*recordingSender), delvers: []uuid.UUID{playerID}, hidden: h, door: door}
+	k.search(t, playerID)
+	ticks(s, searchTicks)
+
+	assert.True(t, barrierOpen(door), "the search opens it")
+	assert.True(t, listed(), "its chest is sent once it opens")
+}
+
+// Floor 2 holds the healing fountain in a room of its own, through its own
+// builder: its respite room, neither the start room, the stairs room nor a
+// hidden room, its pool fixed from the delver at the build; and it heals as
+// shipped, a delver at half health beside it gaining 4% of their max over a
+// second. R36.
+func TestRoomTrial_FloorTwoLaysTheFountainInARoomOfItsOwn_ItHeals(t *testing.T) {
+	s, playerID, d := trialFloorTwo(t)
+	fountain, fc, ok := fountainOf(s)
+	require.True(t, ok, "floor 2 holds a fountain")
+	require.Len(t, entitiesWith(s, ecs.ComponentTypeFountain), 1, "one fountain")
+	r, ok := d.respiteAt(respiteFountain)
+	require.True(t, ok, "its respite room is planned")
+	assert.Positive(t, fc.Pool, "its pool is set from the delver")
+
+	at := transformOf(t, fountain)
+	room := d.roomAt(at.X, at.Y)
+	assert.Equal(t, r.room, room, "in its respite room")
+	assert.NotEqual(t, d.layout.Roles.Start, room, "not the start room")
+	assert.NotEqual(t, d.layout.Roles.Stairs, room, "not the stairs room")
+	assert.False(t, d.isHidden(room), "not a hidden room")
+	assert.Equal(t, contentRole, d.contents[room], "a room of its own")
+
+	// one tick, so the delver's gear counts toward their max
+	tick(s)
+	delver := delverEntity(t, s, playerID)
+	body := transformOf(t, delver)
+	body.X, body.Y = at.X+constants.PlayerRadius+5, at.Y
+	health := healthComponentOf(delver)
+	health.CurrentHealth = health.MaxHealth / 2
+	before := health.CurrentHealth
+	ticks(s, 30)
+	assert.InDelta(t, before+health.MaxHealth*4/100, health.CurrentHealth, 1, "it heals as shipped")
+}
+
+// Floor 2 holds the hallowed altar in the open, through its own builder,
+// with no run plan: in a quarter of its own, neither the start room, the
+// stairs room, a hidden room nor the fountain's; and praying at it blesses
+// as shipped, the altar spent after. R36.
+func TestRoomTrial_FloorTwoLaysTheHallowedAltarInTheOpen_PrayingBlesses(t *testing.T) {
+	s, playerID, d := trialFloorTwo(t)
+	_, planned := s.hallowedAltarPlan()
+	assert.False(t, planned, "no hallowed altar plan")
+	altar := onlyEntity(t, s, ecs.ComponentTypeHallowedAltar)
+	assert.False(t, altar.HasComponent(ecs.ComponentTypeConcealed), "in the open")
+
+	at := transformOf(t, altar)
+	room := d.roomAt(at.X, at.Y)
+	require.GreaterOrEqual(t, room, 0, "in a room")
+	assert.NotEqual(t, d.layout.Roles.Start, room, "not the start room")
+	assert.NotEqual(t, d.layout.Roles.Stairs, room, "not the stairs room")
+	assert.False(t, d.isHidden(room), "not a hidden room")
+	assert.False(t, d.isRespite(room), "not the fountain's room")
+	assert.Equal(t, contentClaimed, d.contents[room], "a quarter of its own")
+
+	tick(s)
+	// on open ground: beside a wall, the push out of it would cancel the prayer
+	standBeside(t, s, delverEntity(t, s, playerID), altar, constants.DefaultInteractableRange/2)
+	require.NoError(t, s.handleInteract(playerID, altar.ID))
+	ticks(s, int(PrayDuration*30)+2)
+	assert.True(t, systems.Blessed(delverEntity(t, s, playerID)), "the prayer blesses")
+	assert.True(t, hallowedAltarPrayed(altar), "the altar is spent")
+}
+
+// The hallowed altar's row passes over a room with no spot for it: with the
+// room it took held whole, the row is laid again and stands it in the next
+// room that fits, which it claims; the held room stays free. R36.
+func TestRoomTrial_HallowedAltarRoomWithNoSpot_TheNextRoomHoldsIt(t *testing.T) {
+	s, _, d := trialFloorTwo(t)
+	first := onlyEntity(t, s, ecs.ComponentTypeHallowedAltar)
+	at := transformOf(t, first)
+	held := d.roomAt(at.X, at.Y)
+	require.GreaterOrEqual(t, held, 0, "the first altar is in a room")
+	s.EntityManager.RemoveEntity(first.ID)
+	d.contents[held] = contentQuiet
+	s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas, d.rectArea(d.layout.Rooms[held].Rect))
+
+	require.True(t, s.layRoomTrialHallowedAltar(d), "another room fits it")
+
+	altar := onlyEntity(t, s, ecs.ComponentTypeHallowedAltar)
+	at = transformOf(t, altar)
+	room := d.roomAt(at.X, at.Y)
+	require.GreaterOrEqual(t, room, 0, "in a room")
+	assert.NotEqual(t, held, room, "not the room with no spot")
+	assert.NotEqual(t, d.layout.Roles.Start, room, "not the start room")
+	assert.NotEqual(t, d.layout.Roles.Stairs, room, "not the stairs room")
+	assert.False(t, d.isHidden(room), "not a hidden room")
+	assert.False(t, d.isRespite(room), "not the fountain's room")
+	assert.Equal(t, contentClaimed, d.contents[room], "a quarter of its own")
+	assert.Equal(t, contentQuiet, d.contents[held], "the held room stays free")
+}
+
+// trialSealKinds is the five seal kinds floor 2 holds, one seal each (R35).
+var trialSealKinds = []components.SealKind{
+	components.SealLeverOrder, components.SealWeightedPlates, components.SealHiddenKey,
+	components.SealChasm, components.SealBraziers,
+}
+
+// trialSeals is floor 2's seals, by kind.
+func trialSeals(t *testing.T, s *Session) map[components.SealKind]*ecs.Entity {
+	t.Helper()
+	seals := map[components.SealKind]*ecs.Entity{}
+	for _, e := range entitiesWith(s, ecs.ComponentTypeSeal) {
+		seals[sealComponentOf(e).Kind] = e
+	}
+	return seals
+}
+
+// trialSealRooms is the rooms seal's pieces, and the lore pieces telling it,
+// stand in, each once.
+func trialSealRooms(t *testing.T, s *Session, seal *ecs.Entity) []int {
+	t.Helper()
+	var rooms []int
+	for _, e := range s.EntityManager.GetAllEntities() {
+		pc, piece := e.GetComponent(ecs.ComponentTypeSealPiece)
+		lc, lore := e.GetComponent(ecs.ComponentTypeLorePiece)
+		if (piece && pc.(*components.SealPieceComponent).Seal == seal.ID) || (lore && lc.(*components.LorePieceComponent).Tells == seal.ID) {
+			at := transformOf(t, e)
+			rooms = append(rooms, s.dungeon.roomAt(at.X, at.Y))
+		}
+	}
+	return uniqueRooms(rooms)
+}
+
+// Floor 2 holds the five seals at once, one of each kind, none chained: each
+// a chain of one with every piece standing from the build. They stand where
+// their kinds put them, each in quarters of its own and none in the start
+// room: the levers and their mural, the plates' room and the three braziers
+// in rooms no other seal shares and no later row takes; the stair key in its
+// hidden room, concealed by its secret door; the Chasm dug across the stairs
+// room with its bridge lever there; the gate at that room's doorway, shut.
+// R33, R35.
+func TestRoomTrial_FloorTwoHoldsTheFiveSealsAtOnce_NoneChained(t *testing.T) {
+	s, _, d := trialFloorTwo(t)
+	seals := trialSeals(t, s)
+	require.Len(t, entitiesWith(s, ecs.ComponentTypeSeal), len(trialSealKinds), "five seals")
+
+	taken := map[int]components.SealKind{}
+	for _, kind := range trialSealKinds {
+		seal, ok := seals[kind]
+		require.True(t, ok, "a %s seal", kind)
+		sc := sealComponentOf(seal)
+		assert.Equal(t, 1, sc.Stage, "%s: a chain of one, no later stage waiting", kind)
+		assert.False(t, sc.Broken, "%s stands", kind)
+		rooms := trialSealRooms(t, s, seal)
+		require.NotEmpty(t, rooms, "%s's pieces stand from the build", kind)
+		for _, room := range rooms {
+			require.GreaterOrEqual(t, room, 0, "%s's pieces stand in rooms", kind)
+			assert.NotEqual(t, d.layout.Roles.Start, room, "%s: not the start room", kind)
+			if other, held := taken[room]; held {
+				assert.Failf(t, "two seals share a room", "room %d holds %s and %s", room, other, kind)
+			}
+			taken[room] = kind
+			assert.NotEqual(t, contentQuiet, d.contents[room], "%s's room %d is no later row's", kind, room)
+		}
+	}
+	assert.Len(t, piecesOfKind(s, components.SealPieceLever), LeverCountLow, "the levers")
+	assert.Len(t, entitiesWith(s, ecs.ComponentTypeLorePiece), 1, "their mural")
+	assert.Len(t, piecesOfKind(s, components.SealPiecePlate), PlateCountLow, "the plates")
+	assert.Len(t, piecesOfKind(s, components.SealPieceBlock), PlateCountLow, "a block each")
+	assert.Len(t, piecesOfKind(s, components.SealPieceBrazier), BrazierCount, "the braziers")
+
+	key, ok := stairKeyOf(s)
+	require.True(t, ok, "the stair key lies")
+	door, h := trialSecretDoor(t, s, hiddenStairKey)
+	keyAt := transformOf(t, key)
+	assert.Equal(t, h.Room, d.roomAt(keyAt.X, keyAt.Y), "in the stair key's hidden room")
+	assert.Equal(t, door.ID, concealedBy(key), "concealed by its secret door")
+
+	require.NotNil(t, d.chasm, "the Chasm is dug")
+	assert.NotEmpty(t, barriersOfKind(s, components.BarrierPit), "its pits laid")
+	bridge := piecesOfKind(s, components.SealPieceBridgeLever)
+	require.Len(t, bridge, 1, "its bridge lever")
+	bridgeAt := transformOf(t, bridge[0])
+	assert.Equal(t, d.layout.Roles.Stairs, d.roomAt(bridgeAt.X, bridgeAt.Y), "across the stairs room")
+
+	gate := gateOf(t, s)
+	assert.Equal(t, cellsOf(d.layout.Stairs.Barrier), doorCellsOf(gate), "at the stairs room's doorway")
+	assert.False(t, barrierOpen(gate), "shut while its seals stand")
+	assert.Empty(t, stairsOf(s, components.StairsUp), "gating no stairs")
+}
+
+// sealPieceIDs is every seal piece of the floor, by entity id.
+func sealPieceIDs(s *Session) []uuid.UUID {
+	return entityIDsWith(s, ecs.ComponentTypeSealPiece)
+}
+
+// A seal's rooms are each held once, however many of its pieces stand in
+// one: the levers and their mural in one room hold that room's area once,
+// and the room is claimed. R35.
+func TestRoomTrial_SealRoomsHeldOnceEach(t *testing.T) {
+	s, _, d := trialFloorTwo(t)
+	room := -1
+	for r := range d.layout.Rooms {
+		if d.contents[r] == contentQuiet {
+			room = r
+			break
+		}
+	}
+	require.GreaterOrEqual(t, room, 0, "a quiet room on floor 2")
+	c := d.roomCentre(room)
+	plan := sealPlan{kind: components.SealLeverOrder, pieces: []plannedPiece{
+		{kind: components.SealPieceLever, at: c},
+		{kind: components.SealPieceLever, at: point{c.x + 1, c.y}},
+		{lore: components.LoreMural, at: point{c.x, c.y + 1}},
+	}}
+	held := len(s.objectOccupiedPlaceAreas)
+
+	s.claimRoomTrialSealRooms(d, plan)
+
+	assert.Len(t, s.objectOccupiedPlaceAreas, held+1, "the room's area held once")
+	assert.Equal(t, contentClaimed, d.contents[room], "the room is claimed")
+}
+
+// Each of floor 2's seals breaks by its own working, through the interact
+// path and the tick as on a Spire floor, with one delver but for the
+// plates, held by two bodies; breaking it breaks no other seal and lays no
+// piece of any seal: none waits on another. R35; Edge States: a two-body seal
+// with one delver is laid anyway.
+func TestRoomTrial_FloorTwosSealsEachBreakByTheirOwnWorking_LayingNoOther(t *testing.T) {
+	work := map[components.SealKind]func(t *testing.T, s *Session, playerID uuid.UUID){
+		components.SealLeverOrder: func(t *testing.T, s *Session, playerID uuid.UUID) {
+			for _, lever := range leversInTurn(t, s) {
+				pull(t, s, playerID, lever)
+			}
+		},
+		components.SealWeightedPlates: func(t *testing.T, s *Session, playerID uuid.UUID) {
+			plates := piecesOfKind(s, components.SealPiecePlate)
+			secondID := uuid.New()
+			s.AddPlayer(secondID, types.CharacterInPlay{Name: "Second", Class: "warrior"}, "")
+			standOn(t, s, delverEntity(t, s, playerID), pieceOf(plates[0]).Cell)
+			standOn(t, s, delverEntity(t, s, secondID), pieceOf(plates[1]).Cell)
+			tick(s)
+		},
+		components.SealHiddenKey: func(t *testing.T, s *Session, playerID uuid.UUID) {
+			door, h := trialSecretDoor(t, s, hiddenStairKey)
+			k := &keyRun{s: s, sender: s.sender.(*recordingSender), delvers: []uuid.UUID{playerID}, hidden: h, door: door}
+			k.search(t, playerID)
+			ticks(s, searchTicks)
+			key, ok := stairKeyOf(s)
+			require.True(t, ok, "the key lies")
+			keyAt := transformOf(t, key)
+			body := transformOf(t, delverEntity(t, s, playerID))
+			body.X, body.Y = keyAt.X+20, keyAt.Y
+			require.NoError(t, s.handleInteract(playerID, key.ID))
+			body.X, body.Y, _, _ = gateApproach(s)
+			require.NoError(t, s.handleInteract(playerID, gateOf(t, s).ID))
+		},
+		components.SealChasm: func(t *testing.T, s *Session, playerID uuid.UUID) {
+			pull(t, s, playerID, piecesOfKind(s, components.SealPieceBridgeLever)[0])
+		},
+		components.SealBraziers: func(t *testing.T, s *Session, playerID uuid.UUID) {
+			for _, brazier := range piecesOfKind(s, components.SealPieceBrazier) {
+				pull(t, s, playerID, brazier)
+			}
+		},
+	}
+	for _, kind := range trialSealKinds {
+		t.Run(string(kind), func(t *testing.T) {
+			s, playerID, _ := trialFloorTwo(t)
+			seals := trialSeals(t, s)
+			others := slices.DeleteFunc(sealPieceIDs(s), func(id uuid.UUID) bool {
+				piece, _ := s.EntityManager.GetEntity(id)
+				return pieceOf(piece).Seal == seals[kind].ID
+			})
+
+			work[kind](t, s, playerID)
+
+			assert.True(t, sealComponentOf(seals[kind]).Broken, "%s breaks by its own working", kind)
+			for other, seal := range seals {
+				if other != kind {
+					assert.False(t, sealComponentOf(seal).Broken, "%s still stands", other)
+				}
+			}
+			for _, id := range sealPieceIDs(s) {
+				piece, _ := s.EntityManager.GetEntity(id)
+				if pieceOf(piece).Seal != seals[kind].ID {
+					assert.Contains(t, others, id, "no other seal's piece is laid")
+				}
+			}
+			assert.False(t, barrierOpen(gateOf(t, s)), "the other gate-holding seals keep the gate shut")
+		})
+	}
+}
+
+// The gate stays shut while any gate-holding seal stands and opens on the
+// tick the last one breaks, on an empty stairs room; the Chasm, holding no
+// gate, stands until its bridge lever lowers its lane. R35; FS-5FZ4J §B R13;
+// Edge States: every seal on floor 2 broken.
+func TestRoomTrial_FloorTwosGateOpensWithItsLastGateHolder_TheBridgeLowersItsLane(t *testing.T) {
+	s, playerID, _ := trialFloorTwo(t)
+	seals := trialSeals(t, s)
+	gate := gateOf(t, s)
+
+	for _, kind := range []components.SealKind{components.SealLeverOrder, components.SealWeightedPlates, components.SealHiddenKey, components.SealBraziers} {
+		require.False(t, barrierOpen(gate), "shut while %s stands", kind)
+		s.breakSeal(seals[kind])
+	}
+	assert.True(t, barrierOpen(gate), "open on the tick the last gate-holding seal breaks")
+	for _, c := range doorCellsOf(gate) {
+		assert.True(t, s.navGrid.Walkable(c.X, c.Y), "monster paths pass it")
+	}
+
+	lane := s.chasmLane()
+	require.NotNil(t, lane, "the bridge's lane")
+	assert.False(t, sealComponentOf(seals[components.SealChasm]).Broken, "the Chasm stands")
+	assert.False(t, barrierOpen(lane), "its lane is pit")
+	pull(t, s, playerID, piecesOfKind(s, components.SealPieceBridgeLever)[0])
+	assert.True(t, sealComponentOf(seals[components.SealChasm]).Broken, "the bridge breaks it")
+	assert.True(t, barrierOpen(lane), "the bridge lowers its lane")
+	assert.False(t, s.sealHolds(), "every seal broken")
+	assert.Empty(t, stairsOf(s, components.StairsUp), "the stairs room holds no stairs")
+}
+
+// FS-JKGJF §Change: Every variant in the trial, R30, R33, R40, R44. I-JKGJF-15.
+
+// The trial's escape plan is fixed, with no draw: the escape door on floor 2,
+// the switch on floor 1, unpulled. R40; FS-36KZS §A R1.
+func TestRoomTrial_EscapePlanIsTheDoorOnFloorTwoTheSwitchOnFloorOne(t *testing.T) {
+	s, _, _, _ := roomTrial(t)
+
+	plan, ok := s.escapePlan()
+	require.True(t, ok, "the trial sets its escape plan")
+	assert.Equal(t, components.EscapePlanComponent{DoorFloor: 2, SwitchFloor: 1}, *plan)
+}
+
+// Each floor holds its owed mystery chamber and a reward chamber, through
+// FS-36KZS's builders forced on, each behind a shut mystery wall that
+// conceals what stands in it, on its back-row middle cell, hosted by a room
+// that is neither the start room nor the stairs room: floor 1 the switch and
+// a better chest, floor 2 the escape door, locked until the pull, and the
+// merchant. Each earlier row is pinned by its own test. R33, R40.
+func TestRoomTrial_EachFloorHoldsItsOwedAndRewardChambers_BehindMysteryWalls(t *testing.T) {
+	floors := []struct {
+		depth        int
+		owed, reward ecs.ComponentType
+	}{
+		{1, ecs.ComponentTypeSwitch, ecs.ComponentTypeContainer},
+		{2, ecs.ComponentTypeEscapeDoor, ecs.ComponentTypeMerchant},
+	}
+	s, playerID, _, _ := roomTrial(t)
+	for _, floor := range floors {
+		if floor.depth == 2 {
+			climbTrial(t, s, playerID)
+		}
+		d := s.dungeon
+		require.NotNil(t, d, "floor %d is a dungeon floor", floor.depth)
+		owed, ok := owedChamberIn(d.layout)
+		require.True(t, ok, "floor %d: its owed chamber", floor.depth)
+		reward, ok := rewardChamberIn(d.layout)
+		require.True(t, ok, "floor %d: its reward chamber", floor.depth)
+		assert.Len(t, barriersOfKind(s, components.BarrierMysteryWall), 2, "floor %d: a mystery wall each", floor.depth)
+
+		for _, c := range []struct {
+			ch   levelgen.Chamber
+			kind ecs.ComponentType
+		}{{owed, floor.owed}, {reward, floor.reward}} {
+			assert.NotContains(t, []int{d.layout.Roles.Start, d.layout.Roles.Stairs}, c.ch.Host,
+				"floor %d: the %s's chamber is off neither the start nor the stairs room", floor.depth, c.kind)
+			inside := standingIn(s, d, c.ch.Region)
+			require.Len(t, inside, 1, "floor %d: the %s alone in its chamber", floor.depth, c.kind)
+			e := inside[0]
+			assert.True(t, e.HasComponent(c.kind), "floor %d: the chamber holds the %s", floor.depth, c.kind)
+			at := transformOf(t, e)
+			assert.True(t, onBackRowMiddle(d, c.ch, point{at.X, at.Y}), "floor %d: the %s on the back-row middle cell", floor.depth, c.kind)
+			wall := mysteryWallOver(t, s, c.ch)
+			assert.False(t, barrierOpen(wall), "floor %d: the %s's wall stands shut", floor.depth, c.kind)
+			assert.Equal(t, wall.ID, concealedBy(e), "floor %d: the %s concealed by its wall", floor.depth, c.kind)
+		}
+		if floor.depth == 1 {
+			chest := standingIn(s, d, reward.Region)[0]
+			assert.True(t, containerOf(t, chest).Better, "the reward chest is a better chest")
+		} else {
+			door := standingIn(s, d, owed.Region)[0]
+			assert.True(t, escapeDoorLocked(t, door), "the run's escape door is locked until the pull")
+		}
+	}
+}
+
+// trialEscapeDoor is the run's escape door on the trial's floor 2, in its
+// owed chamber.
+func trialEscapeDoor(t *testing.T, s *Session) *ecs.Entity {
+	t.Helper()
+	owed, ok := owedChamberIn(s.dungeon.layout)
+	require.True(t, ok, "floor 2's owed chamber")
+	inside := standingIn(s, s.dungeon, owed.Region)
+	require.Len(t, inside, 1, "the escape door alone in its chamber")
+	return inside[0]
+}
+
+// Pulling floor 1's switch, behind its opened wall, then climbing: floor 2's
+// escape door is unlocked, and stepping through it is an escape that settles
+// nothing. Without the pull it stays locked. Either floor's door home stays
+// unlocked before and after the pull, and no switch changes it. R30, R40;
+// FS-36KZS §A R5-R6.
+func TestRoomTrial_PullFloorOnesSwitch_FloorTwosDoorUnlocked_ThroughItSettlesNothing(t *testing.T) {
+	t.Run("pulled", func(t *testing.T) {
+		s, playerID, emitter, closer := roomTrial(t)
+		home := assertTrialDoorInTheStartRoom(t, s)
+		openMysteryWalls(s)
+		require.NoError(t, interactWith(t, s, playerID, onlyEntity(t, s, ecs.ComponentTypeSwitch)))
+		plan, _ := s.escapePlan()
+		assert.True(t, plan.Pulled, "the plan is pulled")
+		assert.False(t, escapeDoorLocked(t, home), "floor 1's door home stays unlocked after the pull")
+
+		climbTrial(t, s, playerID)
+		assertTrialDoorInTheStartRoom(t, s)
+		door := trialEscapeDoor(t, s)
+		assert.False(t, escapeDoorLocked(t, door), "floor 2's escape door, built after the pull, is unlocked")
+
+		openMysteryWalls(s)
+		require.NoError(t, interactWith(t, s, playerID, door))
+		tick(s)
+		require.Len(t, s.endSessionCh, 1, "the trial has resolved")
+		<-s.endSessionCh
+		s.endSession()
+		assert.Empty(t, emitter.settlements, "no settlement")
+		assert.Empty(t, emitter.ends, "no match.ended")
+		assert.Empty(t, closer.applied, "no progress applied")
+	})
+
+	t.Run("not pulled", func(t *testing.T) {
+		s, playerID, _, _ := roomTrial(t)
+		climbTrial(t, s, playerID)
+		assertTrialDoorInTheStartRoom(t, s)
+		door := trialEscapeDoor(t, s)
+		openMysteryWalls(s)
+		assert.Error(t, interactWith(t, s, playerID, door), "locked: the switch below is unpulled")
+	})
+}
+
+// FS-JKGJF §Change: Every variant in the trial, R33, R41, R44. I-JKGJF-16.
+
+// Floor 2 holds one Altar of Transferring Light, through FS-544VP's builder
+// forced on: in an ordinary room of its own, neither the start room, the
+// stairs room, a hidden room nor a respite's, off a mystery chamber, and so
+// far from every merchant that no delver stands in reach of both (the wares
+// and the altar's pick would open at once). Floor 1 holds none. R33, R41.
+func TestRoomTrial_FloorTwoHoldsTheAltarOfTransferringLight_OutOfAMerchantsReach(t *testing.T) {
+	s, playerID, _, _ := roomTrial(t)
+	assert.Empty(t, entitiesWith(s, ecs.ComponentTypeTransferAltar), "floor 1 holds none")
+
+	climbTrial(t, s, playerID)
+	d := s.dungeon
+	altar := onlyEntity(t, s, ecs.ComponentTypeTransferAltar)
+	at := transformOf(t, altar)
+	room := d.roomAt(at.X, at.Y)
+	require.GreaterOrEqual(t, room, 0, "in a room, so off every mystery chamber")
+	assert.NotEqual(t, d.layout.Roles.Start, room, "not the start room")
+	assert.NotEqual(t, d.layout.Roles.Stairs, room, "not the stairs room")
+	assert.False(t, d.isHidden(room), "not a hidden room")
+	assert.False(t, d.isRespite(room), "not a respite's room")
+	assert.Equal(t, contentClaimed, d.contents[room], "a quarter of its own")
+
+	merchants := entitiesWith(s, ecs.ComponentTypeMerchant)
+	require.NotEmpty(t, merchants, "floor 2's reward chamber holds the merchant")
+	for _, m := range merchants {
+		mat := transformOf(t, m)
+		assert.Greater(t, math.Hypot(at.X-mat.X, at.Y-mat.Y), 2*constants.DefaultInteractableRange,
+			"no spot is in reach of both the altar and a merchant")
+	}
+}
+
+// The altar's row passes over a room a merchant stands near: with a merchant
+// stood in the room it took, the row is laid again and stands it in another
+// room, out of every merchant's reach, which it claims. R41.
+func TestRoomTrial_TransferAltarRoomBesideAMerchant_AnotherRoomHoldsIt(t *testing.T) {
+	s, _, d := trialFloorTwo(t)
+	first := onlyEntity(t, s, ecs.ComponentTypeTransferAltar)
+	at := transformOf(t, first)
+	held := d.roomAt(at.X, at.Y)
+	require.GreaterOrEqual(t, held, 0, "the first altar is in a room")
+	s.EntityManager.RemoveEntity(first.ID)
+	d.contents[held] = contentQuiet
+	CreateMerchantEntity(s.EntityManager, at.X, at.Y, nil)
+
+	require.True(t, s.layRoomTrialTransferAltar(d), "another room fits it")
+
+	altar := onlyEntity(t, s, ecs.ComponentTypeTransferAltar)
+	at = transformOf(t, altar)
+	room := d.roomAt(at.X, at.Y)
+	require.GreaterOrEqual(t, room, 0, "in a room")
+	assert.NotEqual(t, held, room, "not the merchant's room")
+	assert.Equal(t, contentClaimed, d.contents[room], "a quarter of its own")
+	for _, m := range entitiesWith(s, ecs.ComponentTypeMerchant) {
+		mat := transformOf(t, m)
+		assert.Greater(t, math.Hypot(at.X-mat.X, at.Y-mat.Y), 2*constants.DefaultInteractableRange,
+			"out of every merchant's reach")
+	}
+}
+
+// A room is near a merchant when he stands within two interact reaches of
+// its rectangle, measured to its nearest edge or corner, the boundary
+// included: a merchant outside the room still makes it near. R41.
+func TestNearAMerchant_WithinTwoReachesOfTheRoomsRect(t *testing.T) {
+	room := PlaceArea{X: 100, Y: 100, W: 200, H: 100}
+	reach := 2 * constants.DefaultInteractableRange
+	corner := reach / math.Sqrt2
+	tests := []struct {
+		name string
+		at   point
+		want bool
+	}{
+		{"inside the room", point{200, 150}, true},
+		{"just inside two reaches of the east edge", point{300 + reach - 1, 150}, true},
+		{"at two reaches of the west edge", point{100 - reach, 150}, true},
+		{"just past two reaches of the east edge", point{300 + reach + 1, 150}, false},
+		{"just past two reaches of the north edge", point{200, 100 - reach - 1}, false},
+		{"just inside two reaches of the south-east corner", point{300 + corner - 1, 200 + corner - 1}, true},
+		{"just past two reaches of the south-east corner", point{300 + corner + 1, 200 + corner + 1}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, nearAMerchant(room, []point{tt.at}))
+		})
+	}
+	assert.False(t, nearAMerchant(room, nil), "no merchant, no room near one")
+}
+
+// An offering at floor 2's altar works as shipped: the find leaves the bag,
+// the body holds the sent-home record and a second offering is refused
+// already_sent. Then every way out of the trial, an escape through the door
+// home, a death or a removal in play (a forfeit), settles nothing: no
+// settlement, so no sent-home item reaches the stash, no match.ended and no
+// progress. R16, R41.
+func TestRoomTrial_OfferingAtFloorTwosAltar_SentHome_NothingSettles(t *testing.T) {
+	ends := map[string]func(t *testing.T, s *Session, playerID uuid.UUID){
+		"escape": func(_ *testing.T, s *Session, playerID uuid.UUID) { s.handlePlayerEscape(playerID) },
+		"death":  func(t *testing.T, s *Session, playerID uuid.UUID) { kill(t, delverEntity(t, s, playerID)) },
+		"forfeit": func(_ *testing.T, s *Session, playerID uuid.UUID) {
+			s.RemovePlayer(playerID.String())
+		},
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			s, playerID, emitter, closer := roomTrial(t)
+			climbTrial(t, s, playerID)
+			sender := s.sender.(*recordingSender)
+			altar := onlyEntity(t, s, ecs.ComponentTypeTransferAltar)
+			tick(s)
+			body := delverEntity(t, s, playerID)
+			standBeside(t, s, body, altar, constants.DefaultInteractableRange/2)
+			sent := carried(t, s, body.ID, runFind("Barrow Blade"))
+			kept := carried(t, s, body.ID, runFind("Barrow Dagger"))
+
+			require.NoError(t, offer(s, playerID, altar, sent))
+			ticks(s, int(OfferingDuration*30)+2)
+			assert.NotContains(t, inventory(t, s, body.ID).ItemIDs, sent, "the find left the bag")
+			record := sentHomeOf(body)
+			require.NotNil(t, record, "the use is spent")
+			require.Len(t, record.Items, 1)
+			assert.Equal(t, "Barrow Blade", record.Items[0].Name)
+
+			require.NoError(t, offer(s, playerID, altar, kept))
+			assert.Equal(t, RefusalAlreadySent, lastReply(t, sender, playerID)["reason"], "a second is refused")
+			assert.Contains(t, inventory(t, s, body.ID).ItemIDs, kept, "the second find stays")
+
+			end(t, s, playerID)
+			if name != "forfeit" {
+				tick(s)
+				require.Len(t, s.endSessionCh, 1, "the trial has resolved")
+				<-s.endSessionCh
+				s.endSession()
+			}
+			assert.Empty(t, emitter.settlements, "no settlement, so no stash write")
+			assert.Empty(t, emitter.ends, "no match.ended")
+			assert.Empty(t, closer.applied, "no progress applied")
+		})
+	}
+}
+
+// FS-JKGJF §Change: Every variant in the trial, R30, R42; FS-2A6D8 R25.
+// I-JKGJF-17.
+
+// descendTrial stands the delver at floor 2's stairs down and takes them: the
+// gathered party goes down to floor 1, kept. R42.
+func descendTrial(t *testing.T, s *Session, playerID uuid.UUID) {
+	t.Helper()
+	down := stairsOf(s, components.StairsDown)
+	require.Len(t, down, 1, "floor 2's stairs down")
+	require.NoError(t, interactWith(t, s, playerID, down[0]))
+	s.applyRequestedFloorChange()
+	require.Equal(t, 1, currentFloor(t, s).Depth, "the party went down")
+}
+
+// floorEntityIDs is the floor's own entities, the delvers, what they carry
+// and the run-level entity left out.
+func floorEntityIDs(s *Session) []uuid.UUID {
+	entities := s.EntityManager.GetAllEntities()
+	persistent := persistentEntityIDs(entities)
+	var ids []uuid.UUID
+	for _, e := range entities {
+		if !persistent[e.ID] {
+			ids = append(ids, e.ID)
+		}
+	}
+	return ids
+}
+
+// trialRewardChest is floor 1's reward chamber chest, its wall opened.
+func trialRewardChest(t *testing.T, s *Session) *ecs.Entity {
+	t.Helper()
+	reward, ok := rewardChamberIn(s.dungeon.layout)
+	require.True(t, ok, "floor 1's reward chamber")
+	openMysteryWalls(s)
+	inside := standingIn(s, s.dungeon, reward.Region)
+	require.Len(t, inside, 1, "the chest alone in its chamber")
+	return inside[0]
+}
+
+// The trial's floors are kept as any run's: a chest opened on floor 1 is
+// still open after a climb and the stairs down, the same floor with nothing
+// new standing, never rebuilt or rerolled; climbing again finds floor 2 as
+// left. A new trial is fresh on both floors. R15, R42. The trial hires no
+// ally here: allies staying behind and being there on return (Edge States)
+// is FS-2A6D8's, covered by its floor store tests.
+func TestRoomTrial_StairsDownRestoreFloorOneAsLeft_ClimbingAgainFloorTwo(t *testing.T) {
+	s, playerID, _, _ := roomTrial(t)
+	firstDungeon := s.dungeon
+	chest := trialRewardChest(t, s)
+	standAtFixture(t, delverEntity(t, s, playerID), chest)
+	require.NoError(t, openThrough(t, s, playerID, chest.ID))
+	require.True(t, openable(t, chest).HasBeenOpened, "the chest is opened")
+	floorOne := floorEntityIDs(s)
+
+	climbTrial(t, s, playerID)
+	secondDungeon := s.dungeon
+	floorTwo := floorEntityIDs(s)
+
+	descendTrial(t, s, playerID)
+	assert.Same(t, firstDungeon, s.dungeon, "floor 1 restored, not rebuilt")
+	assert.ElementsMatch(t, floorOne, floorEntityIDs(s), "floor 1 as left: nothing new stands")
+	back, ok := s.EntityManager.GetEntity(chest.ID)
+	require.True(t, ok, "the same chest")
+	assert.True(t, openable(t, back).HasBeenOpened, "still opened")
+
+	climbTrial(t, s, playerID)
+	assert.Same(t, secondDungeon, s.dungeon, "floor 2 restored, not rebuilt")
+	assert.ElementsMatch(t, floorTwo, floorEntityIDs(s), "floor 2 as left")
+
+	t.Run("a new trial is fresh on both floors", func(t *testing.T) {
+		fresh, freshID, _, _ := roomTrial(t)
+		assert.Empty(t, fresh.keptFloors, "nothing kept")
+		assert.False(t, openable(t, trialRewardChest(t, fresh)).HasBeenOpened, "floor 1's chest shut")
+		climbTrial(t, fresh, freshID)
+		assert.NotSame(t, secondDungeon, fresh.dungeon, "floor 2 built afresh")
+		assert.NotContains(t, floorEntityIDs(fresh), floorTwo[0], "none of the last trial's floor 2")
+	})
+}
+
+// Before the pull, down to floor 1 and back up: each floor's restore sets the
+// run's escape door's lock from the plan, but neither floor's door home,
+// which no plan or switch locks; floor 2's run escape door is still locked.
+// R30, R40, R42; FS-36KZS §A R6.
+func TestRoomTrial_DownAndBackBeforeThePull_DoorsHomeUnlocked_TheRunsDoorLocked(t *testing.T) {
+	s, playerID, _, _ := roomTrial(t)
+	climbTrial(t, s, playerID)
+
+	descendTrial(t, s, playerID)
+	assertTrialDoorInTheStartRoom(t, s)
+
+	climbTrial(t, s, playerID)
+	assertTrialDoorInTheStartRoom(t, s)
+	assert.True(t, escapeDoorLocked(t, trialEscapeDoor(t, s)), "the run's escape door is locked until the pull")
 }

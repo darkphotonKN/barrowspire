@@ -10,17 +10,18 @@ import (
 // The sealed-floor checks below re-derive FS-5FZ4J §A R2-R7 and §F R36 from a
 // layout with the test's own walk (walkFrom), not the generator's.
 
-// sealedFloor is one parameter set the property test sweeps: floor 1 has no
-// escape door, floors 2+ do, with 0..2 hidden rooms asked for.
+// sealedFloor is one parameter set the property test sweeps: 0..4 hidden
+// rooms asked for, with and without a secret shortcut. No floor differs by an
+// escape door any more: it stands in a mystery chamber (FS-36KZS §B R17).
 type sealedFloor struct {
 	name string
 	p    DungeonParams
 }
 
 func sealedFloors() []sealedFloor {
-	floor := func(escape bool, hidden int) DungeonParams {
+	floor := func(hidden int) DungeonParams {
 		p := DungeonFloor1Params
-		p.EscapeDoor, p.HiddenRooms = escape, hidden
+		p.HiddenRooms = hidden
 		return p
 	}
 	shortcut := func(p DungeonParams) DungeonParams {
@@ -28,18 +29,16 @@ func sealedFloors() []sealedFloor {
 		return p
 	}
 	return []sealedFloor{
-		{"floor 1", floor(false, 0)},
-		{"floor 2+, no hidden room", floor(true, 0)},
-		{"floor 2+, one hidden room", floor(true, 1)},
-		{"floor 2+, two hidden rooms", floor(true, 2)},
+		{"no hidden room", floor(0)},
+		{"one hidden room", floor(1)},
+		{"two hidden rooms", floor(2)},
 		// the Hidden Key's room on top of a band's count, and the hallowed
 		// altar's on top of that (FS-5FZ4J §F R35, §E R32, §G R42)
-		{"floor 1, the Hidden Key's room", floor(false, 1)},
-		{"floor 6+, two hidden rooms and the key's", floor(true, 3)},
-		{"floor 6+, two hidden rooms, the key's and the altar's", floor(true, 4)},
+		{"two hidden rooms and the key's", floor(3)},
+		{"two hidden rooms, the key's and the altar's", floor(4)},
 		// a secret shortcut asked for (FS-0CQS4 §E R23-R26)
-		{"floor 1, a secret shortcut", shortcut(floor(false, 0))},
-		{"floor 6+, two hidden rooms, the key's and a secret shortcut", shortcut(floor(true, 3))},
+		{"a secret shortcut", shortcut(floor(0))},
+		{"two hidden rooms, the key's and a secret shortcut", shortcut(floor(3))},
 	}
 }
 
@@ -179,7 +178,8 @@ func isBarrable(l DungeonLayout, open []bool, room int) bool {
 	return true
 }
 
-// checkSealed asserts FS-5FZ4J §A R2-R7 and §F R36 on one layout for p.
+// checkSealed asserts FS-5FZ4J §A R2-R5 and §F R36 on one layout for p (R6
+// and R7 moved to the escape plan and its chambers, FS-36KZS §H R42).
 func checkSealed(p DungeonParams, l DungeonLayout) error {
 	open := openMask(l)
 	r := l.Roles
@@ -211,7 +211,7 @@ func checkSealed(p DungeonParams, l DungeonLayout) error {
 		}
 	}
 	// R2, R8, R36: every barrier shut, the barred rooms are cut off and the rest
-	// (the escape door's and switch's rooms among it) is reachable.
+	// is reachable.
 	if err := cutOff(l, open, barred); err != nil {
 		return err
 	}
@@ -232,7 +232,7 @@ func checkSealed(p DungeonParams, l DungeonLayout) error {
 		return fmt.Errorf("%d extra edges for %d rooms, want %d", extra, len(l.Rooms), want)
 	}
 	// R5: no role but the stairs in the stairs room; no role in a hidden room.
-	others := append([]int{r.Start, r.Switch, r.EscapeDoor}, r.Treasure...)
+	others := append([]int{r.Start}, r.Treasure...)
 	for _, b := range barred {
 		if slices.Contains(others, b.Room) {
 			return fmt.Errorf("barred room %d holds another role: %+v", b.Room, r)
@@ -242,50 +242,6 @@ func checkSealed(p DungeonParams, l DungeonLayout) error {
 				return fmt.Errorf("room %d is both the stairs and hidden", b.Room)
 			}
 		}
-	}
-	// R6 and R7.
-	if !p.EscapeDoor {
-		if r.Switch != noRoom || r.EscapeDoor != noRoom {
-			return fmt.Errorf("floor 1 has switch %d and escape door %d, want none", r.Switch, r.EscapeDoor)
-		}
-		return nil
-	}
-	return escapeFarFromStairs(l, barred)
-}
-
-// escapeFarFromStairs asserts R7: the escape door's room is, of the rooms at
-// or past the median distance that are neither the start nor barred, the one
-// farthest by walk from the stairs room; the switch is another such room.
-func escapeFarFromStairs(l DungeonLayout, barred []BarredRoom) error {
-	r := l.Roles
-	var ds []int
-	for i, room := range l.Rooms {
-		if i != r.Start {
-			ds = append(ds, room.Distance)
-		}
-	}
-	slices.Sort(ds)
-	median := ds[len(ds)/2]
-	isBarred := func(i int) bool {
-		return slices.ContainsFunc(barred, func(b BarredRoom) bool { return b.Room == i })
-	}
-	// the roles read the rooms whole, before they were shaped
-	fromStairs := walkFrom(l, wholeMask(l), roomCentre(l, r.Stairs))
-	best := -1
-	for i, room := range l.Rooms {
-		if i == r.Start || isBarred(i) || room.Distance < median {
-			continue
-		}
-		if best < 0 || fromStairs[roomCentre(l, i)] > fromStairs[roomCentre(l, best)] {
-			best = i
-		}
-	}
-	if r.EscapeDoor < 0 || fromStairs[roomCentre(l, r.EscapeDoor)] != fromStairs[roomCentre(l, best)] {
-		return fmt.Errorf("escape door room %d is not the far room farthest from the stairs (%d)", r.EscapeDoor, best)
-	}
-	if r.Switch < 0 || r.Switch == r.EscapeDoor || r.Switch == r.Start || isBarred(r.Switch) ||
-		l.Rooms[r.Switch].Distance < median {
-		return fmt.Errorf("switch room %d is not another far room", r.Switch)
 	}
 	return nil
 }
@@ -343,7 +299,7 @@ func TestGenerateDungeon_ChasmCapable_SaysWhetherTheStairsRoomFits(t *testing.T)
 func checkSpare(l, base DungeonLayout) error {
 	open := openMask(base)
 	r := l.Roles
-	roles := append([]int{r.Start, r.Stairs, r.Switch, r.EscapeDoor}, r.Treasure...)
+	roles := append([]int{r.Start, r.Stairs}, r.Treasure...)
 	for _, h := range l.Hidden {
 		roles = append(roles, h.Room)
 	}

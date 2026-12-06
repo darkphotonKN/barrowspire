@@ -243,7 +243,7 @@ func climbFloors(t *testing.T, n int, f func(seed uint64, depth int, s *Session,
 		s, _ := dungeonRun(t, seed, 1, 0, opts...)
 		for depth := 1; depth <= testSpireHeight; depth++ {
 			if depth > 1 {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 			}
 			if s.dungeon != nil {
 				f(seed, depth, s, s.dungeon)
@@ -362,7 +362,9 @@ func soleChallenge(d *dungeonFloor) *challengePlan {
 // plans, and a Spire floor's draw is unchanged by it. Over a seed sweep, with
 // the draw as tuned and with each kind forced, every floor holds the challenge
 // the one-plan record held: the same kind, rooms, key spot, chest and piece,
-// fingerprinted on the one-plan code (I-JKGJF-4).
+// fingerprinted on the one-plan code (I-JKGJF-4). Re-cut when the run's
+// escape plan (FS-36KZS §A, I-36KZS-3) took its draw ahead of every floor's
+// and its floors' owed chambers moved their layouts.
 func TestChallengeDraw_APlanList_EverySpireFloorHoldsWhatOnePlanHeld(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -370,10 +372,10 @@ func TestChallengeDraw_APlanList_EverySpireFloorHoldsWhatOnePlanHeld(t *testing.
 		opts  []sessionOption
 		want  string
 	}{
-		{"drawn", 200, nil, "e71e2e3edd065a20"},
-		{"forced reliquary", 60, []sessionOption{forcedChallenge(components.ChallengeReliquary)}, "65047dd745804011"},
-		{"forced vault", 60, []sessionOption{forcedChallenge(components.ChallengeVault)}, "5d2cb8f79a848754"},
-		{"forced dais", 60, []sessionOption{forcedChallenge(components.ChallengeDais)}, "fc989e5e47f9c645"},
+		{"drawn", 200, nil, "ae1af0acac329326"},
+		{"forced reliquary", 60, []sessionOption{forcedChallenge(components.ChallengeReliquary)}, "2a56b513b3a768d6"},
+		{"forced vault", 60, []sessionOption{forcedChallenge(components.ChallengeVault)}, "cac0e59bc03fb720"},
+		{"forced dais", 60, []sessionOption{forcedChallenge(components.ChallengeDais)}, "48edb0a29683f5f0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := fnv.New64a()
@@ -443,25 +445,30 @@ func TestChallengeCensus_HowOftenEachKindFits(t *testing.T) {
 }
 
 // R12, amended 2026-11-29: a floor's demon and blood demon never stand in its
-// challenge room; each takes the farthest room that is none. On seed 142's
-// floor 2 the drawn vault is the blood demon's first pick, and so is the
-// reliquary forced on seed 183's: it stood behind the portcullis and by the
-// chest before the skip.
+// challenge room; each takes the farthest room that is none. No demon stands
+// below the top, so on seed 298's floor 2 the drawn vault is the blood
+// demon's first pick, and so is the reliquary forced on seed 1381's: it stood
+// behind the portcullis and by the chest before the skip. (Seeds re-picked
+// when the run's escape plan, FS-36KZS §A, took its draw ahead of every
+// floor's; 1381 is the first of seeds 1-3000 whose forced reliquary is a
+// blood demon's first pick.)
 func TestDungeonDemons_NeverInTheChallengeRoom(t *testing.T) {
 	for _, tc := range []struct {
 		seed uint64
 		kind components.ChallengeKind
 		opts []sessionOption
 	}{
-		{142, components.ChallengeVault, nil},
-		{183, components.ChallengeReliquary, []sessionOption{forcedChallenge(components.ChallengeReliquary)}},
+		{298, components.ChallengeVault, nil},
+		{1381, components.ChallengeReliquary, []sessionOption{forcedChallenge(components.ChallengeReliquary)}},
 	} {
 		s, _ := dungeonRun(t, tc.seed, 1, 0, tc.opts...)
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 		d := s.dungeon
 		require.NotNil(t, d, "seed %d: floor 2 is a dungeon floor", tc.seed)
 		require.NotNil(t, soleChallenge(d), "seed %d: floor 2 holds a challenge room", tc.seed)
 		require.Equal(t, tc.kind, soleChallenge(d).kind, "seed %d", tc.seed)
+		require.True(t, challengeIsADemonsFirstPick(s, d),
+			"seed %d: the challenge room is the demon's or the blood demon's first pick", tc.seed)
 
 		bosses := 0
 		for _, m := range monstersIn(s) {
@@ -475,6 +482,48 @@ func TestDungeonDemons_NeverInTheChallengeRoom(t *testing.T) {
 		}
 		assert.Positive(t, bosses, "seed %d: the floor has a demon to place", tc.seed)
 	}
+}
+
+// challengeIsADemonsFirstPick is whether floor d's challenge room is the room
+// a demon or blood demon standing on the floor would search first were the
+// challenge room not skipped: the demon's farthest room that is neither the
+// start nor hidden, or the blood demon's first from the second-farthest on
+// that is neither the start, that demon's pick nor quiet. A branch counts
+// only when its monster stands on the floor: below the top, no demon does.
+func challengeIsADemonsFirstPick(s *Session, d *dungeonFloor) bool {
+	hasDemon, hasBlood := false, false
+	for _, m := range monstersIn(s) {
+		switch mc := monsterOf(m); {
+		case mc.Archetype == components.MonsterArchetypeBloodDemon:
+			hasBlood = true
+		case mc.Boss:
+			hasDemon = true
+		}
+	}
+	challenge := soleChallenge(d).room
+	order := d.roomsFarthestFirst()
+	demonPick := -1
+	if hasDemon {
+		for _, room := range order {
+			if room != d.layout.Roles.Start && !d.isHidden(room) {
+				demonPick = room
+				break
+			}
+		}
+		if demonPick == challenge {
+			return true
+		}
+	}
+	if !hasBlood || len(order) < 2 {
+		return false
+	}
+	quiet := s.quietRooms(d)
+	for _, room := range order[1:] {
+		if room != d.layout.Roles.Start && room != demonPick && !quiet[room] {
+			return room == challenge
+		}
+	}
+	return false
 }
 
 // R2: the draw is on its own stream. The same seed with the draw on or off

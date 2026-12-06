@@ -81,16 +81,12 @@ func drawStart(p DungeonParams, rng *rand.Rand, rooms []CellRect) (int, error) {
 
 /**
 * assignRoles gives the rooms their roles (FS-KE075 §B.12, ADR-0061 Decision
-* 6, FS-5FZ4J §A R2, R6-R7, §F R36), start drawn already, barrable the rooms
+* 6, FS-5FZ4J §A R2, §F R36), start drawn already, barrable the rooms
 * that could stand behind a barrier:
 *
 *   - stairs: the barrable room farthest from the start, which must be at
 *     least as far as the median room;
 *   - hidden: HiddenRooms drawn from the other barrable rooms;
-*   - escape door (floors 2+): of the rooms at least as far from the start as
-*     the median that are neither the start, the stairs nor hidden, the one
-*     farthest by walk from the stairs room; the switch is drawn from the rest
-*     of them; on floor 1 neither exists;
 *   - treasure: TreasureRooms drawn from the rooms left, the farther half first.
 *
 * Ties go to the lower room index. A layout that cannot take them is invalid,
@@ -108,7 +104,7 @@ func assignRoles(p DungeonParams, rng *rand.Rand, rooms []CellRect, open []bool,
 		return roomRoles{}, fmt.Errorf("%w: no room is a dead end for the stairs", errInvalidLayout)
 	}
 	out := roomRoles{
-		Roles:  Roles{Start: start, Switch: noRoom, EscapeDoor: noRoom, Stairs: barrable[stairsAt].Room},
+		Roles:  Roles{Start: start, Stairs: barrable[stairsAt].Room},
 		dist:   dist,
 		stairs: barrable[stairsAt],
 	}
@@ -138,18 +134,7 @@ func assignRoles(p DungeonParams, rng *rand.Rand, rooms []CellRect, open []bool,
 			near = append(near, i)
 		}
 	}
-	if p.EscapeDoor {
-		if len(far) < 2 {
-			return roomRoles{}, fmt.Errorf("%w: %d free rooms at or past the median distance, need 2", errInvalidLayout, len(far))
-		}
-		at := farthestFrom(p.Cols, p.Rows, open, rooms, out.Stairs, far)
-		out.EscapeDoor = far[at]
-		far = slices.Delete(far, at, at+1)
-		shuffle(rng, far)
-		out.Switch, far = far[0], far[1:]
-	} else {
-		shuffle(rng, far)
-	}
+	shuffle(rng, far)
 
 	want := pickIn(rng, p.TreasureRooms)
 	shuffle(rng, near)
@@ -168,19 +153,6 @@ func farthestBarred(barrable []BarredRoom, dist []int) int {
 	best := -1
 	for i, b := range barrable {
 		if best < 0 || dist[b.Room] > dist[barrable[best].Room] {
-			best = i
-		}
-	}
-	return best
-}
-
-// farthestFrom is the index into candidates of the room whose centre is the
-// longest walk from room from's centre, the first on a tie.
-func farthestFrom(cols, rows int, open []bool, rooms []CellRect, from int, candidates []int) int {
-	field := walkDistances(cols, rows, open, centreIndex(cols, rooms[from]))
-	best := 0
-	for i, c := range candidates {
-		if field[centreIndex(cols, rooms[c])] > field[centreIndex(cols, rooms[candidates[best]])] {
 			best = i
 		}
 	}

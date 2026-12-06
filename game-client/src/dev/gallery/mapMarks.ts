@@ -13,6 +13,7 @@ const NAMES: Record<RunMark, string> = {
   switch: "Escape switch",
   "escape-door": "Escape door, way out",
   stairs: "Stairs up",
+  "stairs-down": "Stairs down",
   "secret-door": "Secret door, passage",
   trap: "Trap",
   barrier: "Gate, portcullis, cage",

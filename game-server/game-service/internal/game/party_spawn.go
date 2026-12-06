@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"log/slog"
 	"math"
 	"slices"
@@ -41,17 +42,18 @@ const partyPlacementAttempts = 100
 * take as they are seated (takeArrivalSlotLocked). Only the first floor has
 * any expected; on every other floor this is 0 and the formation is exactly
 * the seated party's.
+*
+* It returns the area the formation stands in, false when there is no one to
+* set down.
 **/
-func (s *Session) gatherParty(expected int) {
+func (s *Session) gatherParty(expected int) (PlaceArea, bool) {
 	if s.worldType != types.WorldTypeRun {
-		return
+		return PlaceArea{}, false
 	}
 
 	// FS-K2HKP R18: spots an earlier floor kept for arrivals are on ground that
 	// is gone; this floor keeps its own, or none
-	s.mu.Lock()
-	s.arrivalSlots = nil
-	s.mu.Unlock()
+	s.clearArrivalSlots()
 
 	party := livingParty(s.EntityManager.GetAllEntities())
 
@@ -59,24 +61,12 @@ func (s *Session) gatherParty(expected int) {
 	// handoff player arriving later stands with the rest, not at a random spot
 	size := len(party) + expected
 	if size == 0 {
-		return
+		return PlaceArea{}, false
 	}
 
-	cols := int(math.Ceil(math.Sqrt(float64(size))))
-	rows := (size + cols - 1) / cols
-	area := s.partyArea(float64(cols)*partySpacing, float64(rows)*partySpacing)
-
-	slots := make([]point, size)
-	for i := range slots {
-		slots[i] = point{
-			x: area.X + partySpacing/2 + float64(i%cols)*partySpacing,
-			y: area.Y + partySpacing/2 + float64(i/cols)*partySpacing,
-		}
-	}
-
-	for i, transform := range party {
-		transform.X, transform.Y = slots[i].x, slots[i].y
-	}
+	w, h := formationSize(size)
+	area := s.partyArea(w, h)
+	slots := standInFormation(party, area, size)
 
 	s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas, area)
 
@@ -86,6 +76,174 @@ func (s *Session) gatherParty(expected int) {
 		s.arrivalSlots = slots[len(party):]
 		s.mu.Unlock()
 	}
+	return area, true
+}
+
+/**
+* standPartyBeside sets the living party down on a kept floor coming back to
+* it, beside the stairs it came by: the floor's stairs leading direction, its
+* stairs up coming down and its stairs down coming up (FS-2A6D8 §C R16). The
+* formation stands as near them as free walkable ground allows, clear of the
+* walls, of the stairs' footprint and of everything else standing on the floor;
+* on a dungeon floor in the stairs' own room. A kept monster is never moved to
+* make room (§C R17).
+*
+* Unlike gatherParty it holds no ground: the floor was placed once, at its
+* build, and a return adds no occupied area, however many round trips there are.
+**/
+func (s *Session) standPartyBeside(direction components.StairsDirection) {
+	// FS-K2HKP R18: arrivals only ever wait on the first floor's first build
+	s.clearArrivalSlots()
+
+	entities := s.EntityManager.GetAllEntities()
+	party := livingParty(entities)
+	if len(party) == 0 {
+		return
+	}
+	w, h := formationSize(len(party))
+
+	stairs, ok := stairsLeading(entities, direction)
+	if !ok {
+		// a floor always has the stairs it was left by
+		slog.Error("Party set down off its stairs: the kept floor has none that way",
+			"sessionID", s.ID, "direction", direction)
+		standInFormation(party, s.partyArea(w, h), len(party))
+		return
+	}
+	tc, _ := stairs.GetComponent(ecs.ComponentTypeTransform)
+	at := tc.(*components.TransformComponent)
+	standInFormation(party, s.arrivalArea(entities, point{at.X, at.Y}, w, h), len(party))
+}
+
+/**
+* arrivalArea is the w by h area nearest to the stairs at at that the party's
+* formation may stand in on the floor as it stands: clear of everything a
+* monster keeps off (the stairs, fixtures, walls, buildings) and of the
+* floor's traps. On a dungeon floor it lies wholly on walkable cells of the
+* stairs' room, so every slot in it is a body's radius clear of the walls.
+* A room with no free spot gets the formation on its centre, loudly, as a
+* full floor of buildings gets it on its middle.
+**/
+func (s *Session) arrivalArea(entities []*ecs.Entity, at point, w, h float64) PlaceArea {
+	keepOut := mapKeepOut(entities)
+	if s.dungeon != nil {
+		keepOut = append(keepOut, trapAreas(entities, s.dungeon.layout.CellSize)...)
+	}
+	free := func(area PlaceArea) bool {
+		return !slices.ContainsFunc(keepOut, func(taken PlaceArea) bool { return overlapping(area, taken) })
+	}
+
+	if d := s.dungeon; d != nil {
+		if room := d.roomAt(at.x, at.y); room >= 0 {
+			region := d.roomRegion(room)
+			fits := func(area PlaceArea) bool {
+				return d.stands(area, region, onDoorways) && s.groundOpen(d, area) && free(area)
+			}
+			if area, ok := nearestFit(at, w, h, d.rectArea(d.layout.Rooms[room].Rect), fits); ok {
+				return area
+			}
+			slog.Error("Party forced onto its arrival room's centre: no free spot", "sessionID", s.ID)
+			centre := d.roomCentre(room)
+			return centredArea(centre.x, centre.y, w/2, h/2)
+		}
+	}
+
+	if area, ok := nearestFit(at, w, h, PlaceArea{W: s.mapWidth, H: s.mapHeight}, free); ok {
+		return area
+	}
+	slog.Error("Party forced into the middle of the floor: no free spot by its stairs", "sessionID", s.ID)
+	return PlaceArea{X: (s.mapWidth - w) / 2, Y: (s.mapHeight - h) / 2, W: w, H: h}
+}
+
+// groundOpen is whether every cell area overlaps is walkable on the floor's
+// grid as it stands: no pit, shut barrier or rock under it.
+func (s *Session) groundOpen(d *dungeonFloor, area PlaceArea) bool {
+	if s.navGrid == nil {
+		return true
+	}
+	cell := d.layout.CellSize
+	c0, r0 := int(math.Floor(area.X/cell)), int(math.Floor(area.Y/cell))
+	c1, r1 := int(math.Ceil((area.X+area.W)/cell))-1, int(math.Ceil((area.Y+area.H)/cell))-1
+	for y := r0; y <= r1; y++ {
+		for x := c0; x <= c1; x++ {
+			if !s.navGrid.Walkable(x, y) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+/**
+* nearestFit is the w by h area nearest to from that fits accepts, lying
+* wholly within bounds: its centre on a lattice of half a party spacing laid
+* from from, tried nearest first, so the area stands as close as the ground
+* allows. False when none fits.
+**/
+func nearestFit(from point, w, h float64, bounds PlaceArea, fits func(PlaceArea) bool) (PlaceArea, bool) {
+	const step = partySpacing / 2
+	type candidate struct {
+		area     PlaceArea
+		distance float64
+	}
+
+	var candidates []candidate
+	i0, i1 := math.Ceil((bounds.X+w/2-from.x)/step), math.Floor((bounds.X+bounds.W-w/2-from.x)/step)
+	j0, j1 := math.Ceil((bounds.Y+h/2-from.y)/step), math.Floor((bounds.Y+bounds.H-h/2-from.y)/step)
+	for j := j0; j <= j1; j++ {
+		for i := i0; i <= i1; i++ {
+			x, y := from.x+i*step, from.y+j*step
+			candidates = append(candidates, candidate{centredArea(x, y, w/2, h/2), math.Hypot(x-from.x, y-from.y)})
+		}
+	}
+	slices.SortStableFunc(candidates, func(a, b candidate) int { return cmp.Compare(a.distance, b.distance) })
+
+	for _, c := range candidates {
+		if fits(c.area) {
+			return c.area, true
+		}
+	}
+	return PlaceArea{}, false
+}
+
+// overlapping is whether two areas share any ground.
+func overlapping(a, b PlaceArea) bool {
+	return a.X < b.X+b.W && a.X+a.W > b.X && a.Y < b.Y+b.H && a.Y+a.H > b.Y
+}
+
+// formationSize is the w by h a formation of size delvers takes up: as square
+// as it goes, a party spacing a delver.
+func formationSize(size int) (w, h float64) {
+	cols := formationCols(size)
+	rows := (size + cols - 1) / cols
+	return float64(cols) * partySpacing, float64(rows) * partySpacing
+}
+
+func formationCols(size int) int { return int(math.Ceil(math.Sqrt(float64(size)))) }
+
+// standInFormation is the formation's size slots in area, row by row, each
+// inset half a spacing; the party stands on the first of them.
+func standInFormation(party []*components.TransformComponent, area PlaceArea, size int) []point {
+	cols := formationCols(size)
+	slots := make([]point, size)
+	for i := range slots {
+		slots[i] = point{
+			x: area.X + partySpacing/2 + float64(i%cols)*partySpacing,
+			y: area.Y + partySpacing/2 + float64(i/cols)*partySpacing,
+		}
+	}
+	for i, transform := range party {
+		transform.X, transform.Y = slots[i].x, slots[i].y
+	}
+	return slots
+}
+
+// clearArrivalSlots drops the spots kept for arrivals: they lie on ground of
+// the floor the party left (FS-K2HKP R18).
+func (s *Session) clearArrivalSlots() {
+	s.mu.Lock()
+	s.arrivalSlots = nil
+	s.mu.Unlock()
 }
 
 /**

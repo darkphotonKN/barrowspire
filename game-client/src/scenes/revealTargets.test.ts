@@ -151,6 +151,15 @@ describe("revealTargets (FS-0CQS4 §F R33)", () => {
     expect(ids(state)).toEqual([]);
   });
 
+  // FS-36KZS §F R34 (I-36KZS-5): a detected shut mystery wall is outlined round its cells with no new rule; open, it is spent
+  it("should outline a detected shut mystery wall round its cells, and leave out an open one", () => {
+    const wall = (open: boolean) => ({ entity_id: "wall", kind: "mystery_wall", cells: [{ x: 7, y: 4 }, { x: 8, y: 4 }], open });
+    expect(revealTargets({ barriers: [wall(false)] }, CELL)).toEqual([
+      { id: "wall", kind: "barrier", at: at(600, 360), cells: [{ x: 7, y: 4 }, { x: 8, y: 4 }] },
+    ]);
+    expect(ids({ barriers: [wall(true)] })).toEqual([]);
+  });
+
   // R33: a switch thrown is spent, and a portcullis is raised by its winch, never by E (FS-9TR4A R25)
   it("should leave out a switch thrown and a shut portcullis", () => {
     expect(
@@ -180,6 +189,23 @@ describe("revealTargets (FS-0CQS4 §F R33)", () => {
     it("a shut cage, with no key carried (`cage_locked`)", () => {
       expect(ids({ cage_key_carried: false, cages: [{ entity_id: "cage", position: at(9, 9), open: false }] } as RevealState)).toEqual(["cage"]);
     });
+    // FS-544VP §E R28 (I-544VP-7): never spent; with the sending spent, E says `already_sent`
+    it("the Altar of Transferring Light, the player's sending spent or not", () => {
+      const transfer_altar = { entity_id: "transfer", position: at(6, 6) };
+      expect(revealTargets({ transfer_altar }, CELL)).toEqual([{ id: "transfer", kind: "transfer_altar", at: at(6, 6) }]);
+    });
+  });
+
+  // FS-2A6D8 §D R22, §G R37 (I-2A6D8-4): stairs whichever way they go
+  it("should outline the stairs down as stairs, beside the stairs up", () => {
+    const state: RevealState = {
+      stairs: [{ entity_id: "up", position: at(3, 3) }],
+      stairs_down: [{ entity_id: "down", position: at(7, 7) }],
+    };
+    expect(revealTargets(state, CELL).map((t) => [t.id, t.kind])).toEqual([
+      ["up", "stairs"],
+      ["down", "stairs"],
+    ]);
   });
 
   it("should list today's interactables from a server that sends none of the new kinds", () => {

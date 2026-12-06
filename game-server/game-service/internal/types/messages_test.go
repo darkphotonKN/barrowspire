@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,6 +27,9 @@ func TestParsePayload_MalformedPayload_ErrorsWithoutPanicking(t *testing.T) {
 		// (FS-T60CR §B R8)
 		{"interact, currency as number", constants.ActionInteract, map[string]interface{}{"entity_id": "pile-1", "currency": 7.0}},
 		{"interact, currency neither gold nor gem", constants.ActionInteract, map[string]interface{}{"entity_id": "pile-1", "currency": "silver"}},
+		// an offering names the item sent home by its entity id (FS-544VP §B R10)
+		{"interact, item_id as number", constants.ActionInteract, map[string]interface{}{"entity_id": "altar-1", "item_id": 7.0}},
+		{"interact, item_id not an id", constants.ActionInteract, map[string]interface{}{"entity_id": "altar-1", "item_id": "the sword"}},
 		{"attack, empty payload", constants.ActionAttack, map[string]interface{}{}},
 		{"attack, enemy_entity_id as number", constants.ActionAttack, map[string]interface{}{"enemy_entity_id": 7.0}},
 		{"equip, empty payload", constants.ActionEquip, map[string]interface{}{}},
@@ -81,6 +85,7 @@ func TestParsePayload_ValidPayload_Parses(t *testing.T) {
 				p := parsed.(PlayerSessionInteractPayload)
 				assert.Equal(t, "door-1", p.EntityID)
 				assert.Empty(t, p.Currency, "a plain interact takes no currency")
+				assert.Equal(t, uuid.Nil, p.ItemID, "and names no item")
 			},
 		},
 		{
@@ -97,6 +102,15 @@ func TestParsePayload_ValidPayload_Parses(t *testing.T) {
 			payload: map[string]interface{}{"entity_id": "pile-1", "currency": "gem"},
 			assert: func(t *testing.T, parsed interface{}) {
 				assert.Equal(t, PlayerSessionInteractPayload{EntityID: "pile-1", Currency: CurrencyPartGem}, parsed)
+			},
+		},
+		{
+			// FS-544VP §B R10
+			name:    "interact, an offering names the item",
+			action:  constants.ActionInteract,
+			payload: map[string]interface{}{"entity_id": "altar-1", "item_id": "6f1c2a52-3d0e-4c39-9d1e-2b8f4a7c9e10"},
+			assert: func(t *testing.T, parsed interface{}) {
+				assert.Equal(t, PlayerSessionInteractPayload{EntityID: "altar-1", ItemID: uuid.MustParse("6f1c2a52-3d0e-4c39-9d1e-2b8f4a7c9e10")}, parsed)
 			},
 		},
 		{

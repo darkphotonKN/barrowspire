@@ -15,11 +15,13 @@ import (
 const timedOpenEpsilon = 1e-9
 
 // CompletedTimedOpen is one timed open whose time has passed: the delver's
-// body, the target it was working and what completing it does.
+// body, the target it was working, what completing it does and, for an
+// offering, the item it sends home.
 type CompletedTimedOpen struct {
 	DelverEntityID uuid.UUID
 	TargetID       uuid.UUID
 	TargetKind     components.TimedTargetKind
+	ItemID         uuid.UUID
 }
 
 /*
@@ -47,7 +49,9 @@ the reach still does.
 
 Any number of delvers may have a timed open on one container, each counted
 and cancelled on its own. The first to complete is the one reported, and every
-other timed open on that container ends on the same tick.
+other timed open on that container ends on the same tick. An offering is the
+exception: each is the delver's own, so every one that completes is reported
+and none ends another (FS-544VP §B R13).
 */
 type TimedOpenSystem struct {
 	em *ecs.EntityManager
@@ -75,6 +79,20 @@ func (s *TimedOpenSystem) Start(delver *ecs.Entity, targetID uuid.UUID, kind com
 		open.HealthBeforeCombat = hc.(*components.HealthComponent).CurrentHealth
 	}
 	delver.AddComponent(open)
+}
+
+// StartOffering begins the delver's offering of the bag item itemID at the
+// Altar of Transferring Light, a timed open of kind offer started as Start
+// starts one. A second request while their offering at that altar runs
+// changes nothing, the item it names included. FS-544VP §B R12-R13.
+func (s *TimedOpenSystem) StartOffering(delver *ecs.Entity, altarID, itemID uuid.UUID, duration float64) {
+	if oc, ok := delver.GetComponent(ecs.ComponentTypeTimedOpen); ok && oc.(*components.TimedOpenComponent).TargetID == altarID {
+		return
+	}
+	s.Start(delver, altarID, components.TimedTargetOffer, duration)
+	if oc, ok := delver.GetComponent(ecs.ComponentTypeTimedOpen); ok {
+		oc.(*components.TimedOpenComponent).ItemID = itemID
+	}
 }
 
 // StartAfar begins the delver's timed open of kind on the target as Start
@@ -129,9 +147,11 @@ func (s *TimedOpenSystem) Update(deltaTime float64, entities []*ecs.Entity, atta
 		if open.Elapsed >= open.Duration-timedOpenEpsilon {
 			entity.RemoveComponent(ecs.ComponentTypeTimedOpen)
 			// two that complete on one tick open the container once: the
-			// first in the tick's order is the one reported (§Requirements 16)
-			if !completedOn(completed, open.TargetID) {
-				completed = append(completed, CompletedTimedOpen{DelverEntityID: entity.ID, TargetID: open.TargetID, TargetKind: open.TargetKind})
+			// first in the tick's order is the one reported (§Requirements
+			// 16); every offering is reported, each the delver's own
+			// (FS-544VP §B R13)
+			if open.TargetKind == components.TimedTargetOffer || !completedOn(completed, open.TargetID) {
+				completed = append(completed, CompletedTimedOpen{DelverEntityID: entity.ID, TargetID: open.TargetID, TargetKind: open.TargetKind, ItemID: open.ItemID})
 			}
 			continue
 		}
@@ -151,10 +171,12 @@ func (s *TimedOpenSystem) Update(deltaTime float64, entities []*ecs.Entity, atta
 	return completed
 }
 
-// completedOn is whether one of the completed timed opens was on the target.
+// completedOn is whether one of the completed timed opens was on the target
+// and ends the others on it: every kind but an offering, which ends no other
+// (FS-544VP §B R13).
 func completedOn(completed []CompletedTimedOpen, targetID uuid.UUID) bool {
 	for _, done := range completed {
-		if done.TargetID == targetID {
+		if done.TargetKind != components.TimedTargetOffer && done.TargetID == targetID {
 			return true
 		}
 	}

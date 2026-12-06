@@ -505,3 +505,5 @@ P14. **One line of copy under the rows:** *"Your pouch pays first. Your purse pa
 - Any items-service migration (the sizes come from 000034, FS-P9G8R).
 
 ## Change: Whole figures on demand → FS-4X983
+
+## Change: Kept floors and stairs down → FS-2A6D8

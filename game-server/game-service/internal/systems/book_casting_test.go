@@ -262,14 +262,16 @@ func TestBookSystemAdvanceCasts_AnAllyWithinRangePlusOneCellStillCounts(t *testi
 	}
 }
 
-// A floor change ends a cast in progress with nothing. R18.
-func TestReadyBookForNewFloor_EndsACastInProgress(t *testing.T) {
+// A floor change ends a cast in progress with nothing, the caster unmoved, so
+// only the change can have ended it. R18.
+func TestEndCastOnFloorChange_EndsACastInProgress(t *testing.T) {
 	em := ecs.NewEntityManager()
 	mage, cast := witchlightCast(em, 5*testCell)
 	books := NewBookSystem(em)
 	require.NoError(t, books.Cast(cast))
 
-	ReadyBookForNewFloor(mage)
+	EndCastOnFloorChange(mage)
+	require.Nil(t, bookOfT(t, mage).Casting, "ended at the change, before any tick")
 	castTicks(books, em, 31)
 
 	assert.Nil(t, bookOfT(t, mage).Casting)

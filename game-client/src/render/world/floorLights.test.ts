@@ -7,6 +7,7 @@ import {
   budgetLights,
   interactablePool,
   nearLights,
+  transferAltarLight,
   type FixedLight,
   type FixedLightKind,
 } from "./floorLights";
@@ -202,6 +203,31 @@ describe("budgetLights: the merchant's lantern (FS-9JV5K §F R21, FS-8RBQY §C.6
   });
 });
 
+// FS-544VP §E R26 (I-544VP-6): the Altar of Transferring Light's light stands in the hallowed altar candles' place
+describe("budgetLights: the Altar of Transferring Light (FS-544VP §E R26, FS-8RBQY §C.6)", () => {
+  it("should drop its light after the hallowed altar's candles and before the merchant's lantern and the interactable pools; never the stairs", () => {
+    const floor = [
+      ...row("interactable", 1, 400),
+      ...row("merchant_lantern", 1, 600),
+      ...row("transfer_altar", 1, 700),
+      ...row("hallowed_altar", 1, 500),
+      ...row("sconce", 1, 100),
+      ...row("stairs", 1, 200),
+    ];
+    const left = (cap: number) =>
+      (["sconce", "hallowed_altar", "transfer_altar", "merchant_lantern", "interactable", "stairs"] as const).map((k) => count(budgetLights(floor, cap), k));
+    expect(left(5)).toEqual([0, 1, 1, 1, 1, 1]);
+    expect(left(4)).toEqual([0, 0, 1, 1, 1, 1]);
+    expect(left(3)).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+
+  it("should light the altar with a still pool in transferLight, its own colour, never a flame's flicker", () => {
+    const pool = transferAltarLight({ x: 10, y: 20 }, 3);
+    expect(pool.color).toBe(BARROW_HEX.transferLight);
+    expect(pool).toMatchObject({ x: 10, y: 20, seed: 3, flicker: 0 });
+  });
+});
+
 describe("FloorLights: a dungeon floor's fixed lights, by chunk and region, under the cap (FS-KE075 §H.45, FS-SRA9J §C.12)", () => {
   type Src = { x: number; y: number; name: string };
   const src = (name: string, x: number, y = 0): Src => ({ x, y, name });
@@ -309,5 +335,18 @@ describe("budgetLights: the way out's light (FS-R82P4 §E R18, FS-8RBQY §C.6)",
     ];
     const kept = budgetLights(floor, 0);
     expect(kept.map((l) => l.kind)).toEqual(["way_out", "stairs"]);
+  });
+});
+
+describe("budgetLights: the escape door's cold light (FS-36KZS §G R38, FS-8RBQY §C.6)", () => {
+  it("should never drop an unlocked escape door's pool before the minor lights: never at all, as the stairs pool", () => {
+    const floor = [
+      ...row("slit", 6, 0),
+      ...row("sconce", 6, 300),
+      ...row("interactable", 3, 400),
+      ...row("escape_door", 1, 800),
+      ...row("stairs", 1, 200),
+    ];
+    expect(budgetLights(floor, 0).map((l) => l.kind)).toEqual(["escape_door", "stairs"]);
   });
 });

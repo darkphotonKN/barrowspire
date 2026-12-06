@@ -69,6 +69,7 @@ const { HoundSet, MonsterRoster, phaserHoundStage } = await import("@/render/cre
 const { TRAIL_BED_DEPTH } = await import("@/render/world");
 const { MARKER_BAR, MARKER_DEPTH, markerBase } = await import("@/render/markers");
 const { CANVAS_FONT, multiply, palette, rgba, toCss } = await import("@/utils/canvasPalette");
+const { BARROW_HEX } = await import("@/utils/theme");
 const { RESOURCE_HUD_AT } = await import("@/ui/ResourceHud");
 const { ARRIVAL_CARD } = await import("@/ui/arrivalCard");
 const { ActionType } = await import("@/assets/types/client");
@@ -212,7 +213,7 @@ interface RunState {
   resolvedCard?: unknown;
   floorText?: unknown;
   shownFloor: number | undefined;
-  lastFloor?: number;
+  lastStamp?: { floor?: number; floor_change?: number };
   stairs: {
     sync(stairs: { entity_id: string; position: { x: number; y: number } }[]): void;
     nearby(me: { x: number; y: number }): string | null;
@@ -267,7 +268,7 @@ describe("BarrowspireScene restart (reconnect mid-run)", () => {
     run.stairs.sync([{ entity_id: "s1", position: { x: 100, y: 100 } }]);
     run.floorText = {};
     run.shownFloor = 2;
-    run.lastFloor = 2;
+    run.lastStamp = { floor: 2 };
     expect(run.stairs.nearby({ x: 100, y: 100 })).toBe("s1");
 
     run.events.emit("shutdown");
@@ -278,7 +279,7 @@ describe("BarrowspireScene restart (reconnect mid-run)", () => {
     expect(run.floorText).toBeUndefined();
     expect(run.shownFloor).toBeUndefined();
     // the next start's first broadcast is the baseline: its floor is built with no transition
-    expect(run.lastFloor).toBeUndefined();
+    expect(run.lastStamp).toBeUndefined();
   });
 
   it("should reset again on every stop, not just the first", () => {
@@ -704,6 +705,9 @@ function finishAtOnce(config: { onUpdate?: (t: { getValue(): number }) => void; 
   return { stop: vi.fn() };
 }
 
+/** The walls a run scene has built of its floor, by entity id. */
+const wallsOf = (run: object) => (run as { walls: Map<string, unknown> }).walls;
+
 function sceneOnStage() {
   const scene = new BarrowspireScene();
   const run = scene as unknown as FloorRun;
@@ -723,8 +727,11 @@ function sceneOnStage() {
   run.handleGameStateUpdate = (state: GameState) => {
     const { walls, ...frame } = state;
     const held = useGameStore.getState().floorMap;
-    if (walls && state.floor !== undefined && (held?.floor !== state.floor || held.session_id !== state.session_id))
-      useGameStore.getState().receiveFloorMap({ session_id: state.session_id, floor: state.floor, width: 1440, height: 960, walls });
+    const fresh = held?.floor !== state.floor || held?.floor_change !== state.floor_change || held?.session_id !== state.session_id;
+    // the map carries the state's floor change, as the server's does (FS-2A6D8 §F R35)
+    const change = state.floor_change === undefined ? {} : { floor_change: state.floor_change };
+    if (walls && state.floor !== undefined && fresh)
+      useGameStore.getState().receiveFloorMap({ session_id: state.session_id, floor: state.floor, width: 1440, height: 960, walls, ...change });
     apply(frame as GameState);
   };
   run.physics = {
@@ -899,6 +906,33 @@ describe("BarrowspireScene floor change (FS-F6F88 req 32, 33)", () => {
     expect(card?.style.fontFamily).toBe(CANVAS_FONT.body);
   });
 
+  // FS-2A6D8 §G R38 (I-2A6D8-4): a floor change is a later floor_change, down included
+  it("should go down on a later floor change: the old floor left, the one arrived on built, under the climb's card naming it", () => {
+    const { run, painted, texts } = sceneOnStage();
+    run.handleGameStateUpdate({ ...floorState(3), floor_change: 2 });
+    run.handleGameStateUpdate({ ...floorState(2), floor_change: 3 });
+
+    expect(painted.at(-1)?.map((h) => h.id)).toEqual(["h2"]);
+    expect(wallsOf(run).has("w3_2")).toBe(true);
+    expect(wallsOf(run).has("w3_3")).toBe(false);
+    expect(texts().some((t) => t.content === "The Second Floor")).toBe(true);
+  });
+
+  it("should drop a frame from an earlier floor change, though its floor is higher", () => {
+    const { run, painted, texts } = sceneOnStage();
+    run.handleGameStateUpdate({ ...floorState(3), floor_change: 2 });
+    run.handleGameStateUpdate({ ...floorState(2), floor_change: 3 });
+    const paints = painted.length;
+
+    run.handleGameStateUpdate({ ...floorState(3), floor_change: 2 });
+    run.handleGameStateUpdate({ ...floorState(2), floor_change: 3 });
+
+    expect(painted).toHaveLength(paints);
+    expect(wallsOf(run).has("w3_2")).toBe(true);
+    expect(texts().filter((t) => t.content === "The Second Floor")).toHaveLength(1);
+    expect(texts().some((t) => t.content === "The Third Floor")).toBe(false);
+  });
+
   it("should take the card's line from the stairs, not the floor number (FS-M8CSE R9)", () => {
     const stair = [{ entity_id: "st4", position: { x: 1000, y: 700 } }];
     const shows = (line: string, climb: GameState) => {
@@ -918,7 +952,7 @@ describe("BarrowspireScene floor change (FS-F6F88 req 32, 33)", () => {
     const { run } = sceneOnStage();
     const said = loreOf(run).said;
     const lines = () => said.mock.calls.map(([line]) => line);
-    const seal = { text: "The seal breaks. Somewhere, a door gives.", tone: "hope" };
+    const seal = { text: "Far off, stone grinds on stone. A way out has woken.", tone: "hope" };
     const open = { text: "The way out stands open.", tone: "hope" };
 
     run.handleGameStateUpdate(floorState(1, { switchOn: true, doorOpen: true }));
@@ -932,6 +966,17 @@ describe("BarrowspireScene floor change (FS-F6F88 req 32, 33)", () => {
     expect(lines()).toEqual([seal, open]);
   });
 
+  // FS-36KZS §A R1, §F R36 (I-36KZS-5): the switch stands on a floor below the run's one escape door
+  it("should say the switch's run-wide line on its flip on a floor with no escape door", () => {
+    const { run } = sceneOnStage();
+    const said = loreOf(run).said;
+    const noDoor = (switchOn: boolean): GameState => ({ ...floorState(1, { switchOn }), escape_doors: [] });
+    run.handleGameStateUpdate(noDoor(false));
+    run.handleGameStateUpdate(noDoor(true));
+    run.handleGameStateUpdate(noDoor(true));
+    expect(said.mock.calls.map(([line]) => line)).toEqual([{ text: "Far off, stone grinds on stone. A way out has woken.", tone: "hope" }]);
+  });
+
   it("should raise no HUD notice for the switch or the door (FS-XWHZP R16)", () => {
     const { run, texts } = sceneOnStage();
     const { said } = loreOf(run);
@@ -939,7 +984,7 @@ describe("BarrowspireScene floor change (FS-F6F88 req 32, 33)", () => {
     run.handleGameStateUpdate(floorState(1, { switchOn: true, doorOpen: true }));
     expect(texts().filter((t) => /unlocked|opened/i.test(String(t.content)))).toHaveLength(0);
     // the seal's lore line, said to the UI scene, which draws it (FS-TQZ5J § Change: Merge with main, 2026-11-14)
-    expect(said.mock.calls.filter(([line]) => line.text === "The seal breaks. Somewhere, a door gives.")).toHaveLength(1);
+    expect(said.mock.calls.filter(([line]) => line.text === "Far off, stone grinds on stone. A way out has woken.")).toHaveLength(1);
   });
 
   it("should build a floor joined mid-run directly, with no transition", () => {
@@ -967,7 +1012,7 @@ interface MapRun extends FloorRun {
   walls: Map<string, unknown>;
   perimeter?: unknown[];
   dressing?: unknown[];
-  lastFloor?: number;
+  lastStamp?: { floor?: number; floor_change?: number };
   /** The shared arrival card (FS-PQ2TW R37): the dark first, then the card, while one is up. */
   arrivalCard: { parts: unknown[] };
   mapWidth: number;
@@ -988,6 +1033,42 @@ const mapOf = (state: GameState, size = { width: 1440, height: 960 }) => ({
   floor: state.floor!,
   ...size,
   walls: state.walls!,
+});
+
+// FS-2A6D8 §G R36, R37, §H R42 (I-2A6D8-4): the stairs down, drawn and reached as the stairs up are
+describe("BarrowspireScene stairs down (FS-2A6D8 §G R36, R37)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useGameStore.setState({ floorMap: null });
+  });
+
+  /** Floor 2 with its stairs down beside this client's player, and the run's keys bound. */
+  function downStage() {
+    const stage = onStage();
+    const keys: Record<string, () => void> = {};
+    Object.assign(stage.run, {
+      input: { setDefaultCursor: vi.fn(), keyboard: { on: (event: string, fn: () => void) => (keys[event] = fn) }, on: vi.fn() },
+    });
+    const floorTwo = { ...partyState(), floor: 2, floor_change: 2, stairs_down: [{ entity_id: "sd2", position: at(140, 300) }] } as GameState;
+    stage.run.handleGameStateUpdate(floorTwo);
+    (stage.run as unknown as { bindRunInput(): void }).bindRunInput();
+    const drawn = () => stage.stage.made.filter((m) => m.kind === "sprite" && m.args[2] === "stairs_down" && !m.destroyed);
+    const interacts = () => stage.sent.mock.calls.filter(([action]) => action === ActionType.Interact);
+    return { ...stage, keys, floorTwo, drawn, interacts };
+  }
+
+  it("should draw the placeholder for a stairs_down entry, and send interact with its entity_id on E in reach", () => {
+    const { keys, drawn, interacts } = downStage();
+    expect(drawn()).toHaveLength(1);
+    keys["keydown-E"]();
+    expect(interacts()).toEqual([[ActionType.Interact, { entity_id: "sd2" }]]);
+  });
+
+  it("should take the stairs down away with their floor, and draw none where the list is empty", () => {
+    const { run, drawn, floorTwo } = downStage();
+    run.handleGameStateUpdate({ ...floorTwo, ...floorState(3), current_player: floorTwo.current_player, floor_change: 3, stairs_down: [] });
+    expect(drawn()).toHaveLength(0);
+  });
 });
 
 describe("BarrowspireScene floor map (FS-KE075 §H.40–§H.43)", () => {
@@ -1066,11 +1147,29 @@ describe("BarrowspireScene floor map (FS-KE075 §H.40–§H.43)", () => {
     useGameStore.getState().receiveFloorMap(mapOf(floorState(2)));
 
     handle(bare(floorState(1)));
-    expect(run.lastFloor).toBe(1);
+    expect(run.lastStamp?.floor).toBe(1);
     expect(run.arrivalCard.parts).toHaveLength(0);
 
     handle(bare(floorState(2)));
-    expect(run.lastFloor).toBe(2);
+    expect(run.lastStamp?.floor).toBe(2);
+    expect(run.walls.has("w3_2")).toBe(true);
+  });
+
+  // FS-2A6D8 §G R38 (I-2A6D8-4): late against the last frame too, while the new floor's map is not in
+  it("drops a late snapshot from before the stairs down that comes ahead of the new floor's map", () => {
+    const { run, handle } = mapStage();
+    useGameStore.getState().receiveFloorMap({ ...mapOf(floorState(3)), floor_change: 2 });
+    handle({ ...bare(floorState(3)), floor_change: 2 });
+    handle({ ...bare(floorState(2)), floor_change: 3 });
+    expect(run.walls.size).toBe(0);
+
+    // the held map is still the floor left's: the frame is late against the one before it
+    handle({ ...bare(floorState(3)), floor_change: 2 });
+    expect(run.walls.size).toBe(0);
+    expect(run.lastStamp).toEqual({ floor: 2, floor_change: 3 });
+
+    useGameStore.getState().receiveFloorMap({ ...mapOf(floorState(2)), floor_change: 3 });
+    handle({ ...bare(floorState(2)), floor_change: 3 });
     expect(run.walls.has("w3_2")).toBe(true);
   });
 
@@ -4693,6 +4792,43 @@ describe("BarrowspireScene floor bands, run dressing, light budget and stairs (F
     top.run.handleGameStateUpdate(floorState(3));
     expect(drawnFrom(top.stage.made, "stairs_spiral")).toHaveLength(0);
     expect(stairsPool(top.lights)).toHaveLength(0);
+  });
+
+  // FS-2A6D8 §H R43 (I-2A6D8-6): the baked stairs down, on a stand-in sheet (the spiral's frame,
+  // its own pool radius) so the scene's choice is pinned whether or not the bake has run
+  it("should draw the stairs down as the baked prop at the server position in its own pool, and the placeholder without it", () => {
+    const POOL = 160;
+    const withDown = {
+      ...manifest,
+      sheets: { ...manifest.sheets, stairs_down: { ...manifest.sheets.stairs_spiral, light: { ...manifest.sheets.stairs_spiral.light, radius: POOL } } },
+    };
+    const downPool = (lights: unknown[]) =>
+      lights.filter((l) => {
+        const { radius, intensity } = l as { radius: number; intensity: number };
+        return radius === POOL && intensity > 0.7;
+      });
+    const down = { ...floorState(3), stairs_down: [{ entity_id: "sd3", position: at(300, 500) }] };
+
+    const baked = banded("tower");
+    baked.run.art = new ArtLibrary(withDown, { warn: () => {} });
+    baked.run.handleGameStateUpdate(down);
+    const prop = drawnFrom(baked.stage.made, "stairs_down");
+    expect(prop).toHaveLength(1);
+    const s = worldToScreen(300, 500);
+    expect(prop[0].args.slice(0, 2)).toEqual([s.x, s.y]);
+    expect(baked.stage.made.filter((m) => m.kind === "sprite" && m.args[2] === "stairs_down")).toHaveLength(0);
+    expect(downPool(baked.lights)).toHaveLength(1);
+    // low, so never faded over a player as the spiral is
+    const sprite = (baked.run as unknown as { stairsDown: { drawn: Map<string, { sprite: unknown }> } }).stairsDown.drawn.get("sd3")!.sprite;
+    expect(baked.run.occluders.items.some((o) => o.sprite === sprite)).toBe(false);
+
+    const { stairs_down: _baked, ...others } = manifest.sheets;
+    const bare = banded("tower");
+    bare.run.art = new ArtLibrary({ ...manifest, sheets: others }, { warn: () => {} });
+    bare.run.handleGameStateUpdate(down);
+    expect(drawnFrom(bare.stage.made, "stairs_down")).toHaveLength(0);
+    expect(bare.stage.made.filter((m) => m.kind === "sprite" && m.args[2] === "stairs_down")).toHaveLength(1);
+    expect(downPool(bare.lights)).toHaveLength(0);
   });
 
   it("should stamp no more than 24 fixed lights on a crowded floor, dropping slits first and keeping the stairs pool (§C.6)", () => {
@@ -9775,7 +9911,7 @@ describe("BarrowspireScene escapes and the exit door's one-shot as lore lines (F
 
     listeners.get("exit_door_unlocked")?.({ message: "Exit door unlocked! Run to escape!" });
 
-    expect(said).toHaveBeenCalledWith({ text: "The seal breaks. Somewhere, a door gives.", tone: "hope" });
+    expect(said).toHaveBeenCalledWith({ text: "Far off, stone grinds on stone. A way out has woken.", tone: "hope" });
     expect(notified).not.toHaveBeenCalled();
   });
 });
@@ -11772,6 +11908,180 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(shownNow(run.switches.get("s1")!.sprite)).toBe(false);
     });
 
+    // FS-36KZS §G R38, R39 (I-36KZS-7): the door set into its back wall, its unlock played the first frame this client sees it unlocked
+    describe("the escape door set into its wall, and its unlock (FS-36KZS §G R38, R39)", () => {
+      const { worldToScreen, worldDepth } = await_iso;
+      type Point = { x: number; y: number };
+      type Ally = GameState["other_players"][number];
+      const ally = (p: Point): Ally => ({ ...player("a", "a", 0), position: p }) as Ally;
+      /** The door gone from the broadcast. */
+      const handle_gone = (run: unknown) =>
+        (Object.getPrototypeOf(run) as FloorRun).handleGameStateUpdate.call(run, { ...dungeonState(inRoom), escape_doors: [] });
+      /** A cell of room 1 with one rock cell beside it: a back wall. */
+      async function roomWallCell() {
+        const { escapeDoorFacing } = await import("@/render/world/escapeDoor");
+        const cells = grid.regions.find((r) => r.id === ROOM)!.cells.flatMap((c) =>
+          Array.from({ length: c.w * c.h }, (_, i) => ({ x: (c.x + (i % c.w) + 0.5) * 80, y: (c.y + Math.floor(i / c.w) + 0.5) * 80 })),
+        );
+        return cells.find((p) => escapeDoorFacing(grid, p) !== undefined)!;
+      }
+      /** The fixture floor with the arch as the bake will carry it, on the free-standing door's frame. */
+      async function archStage(door: Point) {
+        const { escapeDoorFacing, ARCH_SHEET, UNLOCK_MS } = await import("@/render/world/escapeDoor");
+        const facing = escapeDoorFacing(grid, door)!;
+        const { run, handle } = stageIn(inRoom);
+        const free = manifest.sheets.escape_door_x;
+        const still = free.animations.locked;
+        const animations = Object.fromEntries(
+          ["n", "e", "s", "w"].flatMap((f) => [
+            ...["locked", "unlocked", "open"].map((st) => [`${st}_${f}`, still]),
+            [`unlock_${f}`, { fps: 8, loop: false, frames: [Array.from({ length: 8 }, () => still.frames[0][0])] }],
+          ]),
+        );
+        run.art = new ArtLibrary({ ...manifest, sheets: { ...manifest.sheets, [ARCH_SHEET]: { ...free, animations } } }, { warn: () => {} });
+        const scene = run as unknown as { frameNow: number; cameras: { main: Record<string, unknown> } };
+        const shows = () => String((run.escapeDoors.get("e1")!.sprite as Made).last.setTexture?.[1]);
+        /** The broadcast: the door locked or not, and who else stands where. */
+        const broadcast = (locked: boolean, others: Ally[] = []) =>
+          handle({
+            ...dungeonState({ ...inRoom, other_players: others as GameState["other_players"] }),
+            escape_doors: [{ entity_id: "e1", position: door, is_open: false, is_locked: locked }],
+          } as GameState);
+        /** One frame at `ms`: its hide rule, then the doors. */
+        const frame = (ms: number) => {
+          scene.frameNow = ms;
+          run.checkBuildingStatus();
+        };
+        /** The camera centred on world point `p`. */
+        const lookAt = (p: Point) => {
+          const at = worldToScreen(p.x, p.y);
+          Object.assign(scene.cameras.main, { scrollX: at.x - 640, scrollY: at.y - 360 });
+        };
+        const stillOf = (look: string) => `${ARCH_SHEET}/${look}_${facing}/0/0`;
+        const unlockAt = (i: number) => `${ARCH_SHEET}/unlock_${facing}/0/${i}`;
+        return { run, broadcast, frame, lookAt, shows, still: stillOf, unlockAt, UNLOCK_MS };
+      }
+
+      it("should draw the arch for its facing, and play its unlock the first frame it is seen unlocked, once", async () => {
+        const door = await roomWallCell();
+        const { run, broadcast, frame, lookAt, shows, still, unlockAt, UNLOCK_MS } = await archStage(door);
+        lookAt(door);
+        broadcast(false);
+        // drawn from the broadcast before the frame's hide rule: its unlock owed, it still looks locked
+        expect(shows()).toBe(still("locked"));
+
+        frame(1000);
+        expect(shownNow(run.escapeDoors.get("e1")!.sprite)).toBe(true);
+        expect(shows()).toBe(unlockAt(0));
+        frame(1000 + UNLOCK_MS / 2);
+        expect(shows()).toBe(unlockAt(4));
+        frame(1000 + UNLOCK_MS);
+        expect(shows()).toBe(still("unlocked"));
+        // seen again: still
+        frame(5000);
+        expect(shows()).toBe(still("unlocked"));
+      });
+
+      it("should draw a free-standing door (no back wall) unlocked as broadcast, owing no unlock", async () => {
+        const { escapeDoorFacing } = await import("@/render/world/escapeDoor");
+        const room = grid.regions.find((r) => r.id === ROOM)!;
+        const open = room.cells
+          .flatMap((c) => Array.from({ length: c.w * c.h }, (_, i) => ({ x: (c.x + (i % c.w) + 0.5) * 80, y: (c.y + Math.floor(i / c.w) + 0.5) * 80 })))
+          .find((p) => escapeDoorFacing(grid, p) === undefined)!;
+        const { run, broadcast, frame, lookAt, shows } = await archStage(open);
+        lookAt(open);
+        broadcast(false);
+        expect(shows()).toBe("escape_door_x/unlocked/0/0");
+        frame(1000);
+        expect(shownNow(run.escapeDoors.get("e1")!.sprite)).toBe(true);
+        expect(shows()).toBe("escape_door_x/unlocked/0/0");
+      });
+
+      it("should keep the unlock owed while the door is off the camera, though its region shows, and play it once it is on", async () => {
+        const door = await roomWallCell();
+        const { run, broadcast, frame, lookAt, shows, still, unlockAt } = await archStage(door);
+        lookAt({ x: door.x - 1600, y: door.y + 1600 });
+        broadcast(false);
+        frame(1000);
+        expect(shownNow(run.escapeDoors.get("e1")!.sprite)).toBe(true);
+        // owed and unseen: still locked, so the unlock's first frame does not jump back
+        expect(shows()).toBe(still("locked"));
+
+        lookAt(door);
+        frame(2000);
+        expect(shows()).toBe(unlockAt(0));
+      });
+
+      it("should keep the unlock owed while the door stands in remembered fog, explored by a teammate, and play it once it is seen", async () => {
+        // the fixture's door: its region out of sight of room 1, explored only by a teammate standing at it
+        const door = placedAt.door;
+        const { run, broadcast, frame, lookAt, shows, still, unlockAt } = await archStage(door);
+        const region = regionAt(grid, door);
+        lookAt(door);
+        broadcast(true, [ally(door)]);
+        frame(500);
+        expect(shows()).toBe(still("locked"));
+        // facing north, in its chamber's cut-away south wall: sorted just over that wall's pieces
+        const { escapeDoorDepth, escapeDoorFacing } = await import("@/render/world/escapeDoor");
+        const { MASONRY_WALLS, thicknessPx } = await_walls;
+        expect(escapeDoorFacing(grid, door)).toBe("n");
+        const sorted = escapeDoorDepth(door, "n", grid.cell, thicknessPx(MASONRY_WALLS));
+        expect((run.escapeDoors.get("e1")!.sprite as Made).depth).toBe(worldDepth(sorted.at.x, sorted.at.y, sorted.layer));
+
+        // the teammate gone back to room 1, the switch pulled elsewhere: explored, not seen
+        broadcast(false, [ally(inRoom.current_player!.position)]);
+        frame(1000);
+        expect(run.dungeon!.seen.state(region)).toBe("explored");
+        expect(shownNow(run.escapeDoors.get("e1")!.sprite)).toBe(true);
+        // owed and unseen: still locked, as it was last seen
+        expect(shows()).toBe(still("locked"));
+
+        broadcast(false, [ally(door)]);
+        frame(2000);
+        expect(shows()).toBe(unlockAt(0));
+      });
+
+      it("should stand an unlocked door in its cold pool among the floor's fixed lights, none while locked, and take it with the door", async () => {
+        const door = await roomWallCell();
+        const { run, broadcast } = await archStage(door);
+        const pools = () =>
+          (run.dungeon!.lights.all as unknown as { kind: string; light: { source: { color: number } } }[]).filter((l) => l.kind === "escape_door");
+        broadcast(true);
+        expect(pools()).toEqual([]);
+
+        broadcast(false);
+        expect(pools()).toHaveLength(1);
+        expect(pools()[0].light.source.color).toBe(palette.escapeDoorLight);
+        // the same look again: the same one pool
+        broadcast(false);
+        expect(pools()).toHaveLength(1);
+
+        handle_gone(run);
+        expect(pools()).toEqual([]);
+      });
+
+      it("should take the pool off when the door locks again, and swap it for exactly one brighter pool when it opens", async () => {
+        const door = await roomWallCell();
+        const { run, broadcast } = await archStage(door);
+        type Pool = { kind: string; light: { source: { intensity: number } } };
+        const pools = () => (run.dungeon!.lights.all as unknown as Pool[]).filter((l) => l.kind === "escape_door");
+        broadcast(false);
+        expect(pools()).toHaveLength(1);
+        broadcast(true);
+        expect(pools()).toEqual([]);
+
+        broadcast(false);
+        const unlocked = pools()[0].light.source;
+        (Object.getPrototypeOf(run) as FloorRun).handleGameStateUpdate.call(run, {
+          ...dungeonState(inRoom),
+          escape_doors: [{ entity_id: "e1", position: door, is_open: true, is_locked: false }],
+        });
+        expect(pools()).toHaveLength(1);
+        expect(pools()[0].light.source).not.toBe(unlocked);
+        expect(pools()[0].light.source.intensity).toBeGreaterThan(unlocked.intensity);
+      });
+    });
+
     // FS-0CQS4 §F R34 (I-0CQS4-5): a shut secret door's or shortcut's cells are cut out of the map's regions
     it("should outline, while Left Alt is held, a cut-out barrier by the regions it borders and nothing in an unexplored region", () => {
       const { run, handle } = stageIn(inRoom);
@@ -11851,6 +12161,41 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const all = stageIn({ ...inRoom, ...everyRegion() });
       all.look(x, y);
       expect(all.run.dungeon!.lights.lit.size).toBeGreaterThan(dungeon.lights.lit.size);
+    });
+
+    // FS-2A6D8 §G R39 (I-2A6D8-5): each floor's explored fog is kept for the run
+    describe("a floor left and come back to (FS-2A6D8 §G R39)", () => {
+      const elsewhere = { current_player: { ...player("me", "Aldric", 0), position: placedAt.door } } as Partial<Party>;
+      /** The party changes floor to `floor` (the fixture's cells on every floor), standing away from room 1. */
+      const changeTo = (handle: (state: GameState) => void, floor: number, floor_change: number) => {
+        useGameStore.getState().receiveFloorMap({ ...dungeonMap, floor, floor_change } as never);
+        handle({ ...dungeonState(elsewhere), floor, floor_change });
+      };
+      /** Floor 1 on stage at the run's first floor change, this client's player in room 1. */
+      const first = () => {
+        const staged = dungeonStage(inRoom, { floor_change: 1 }, { map: { ...dungeonMap, floor_change: 1 } as typeof dungeonMap });
+        return { ...staged, run: staged.run as unknown as FoggedRun };
+      };
+
+      it("should start a floor never visited unexplored, and show a floor come back to as it was explored, at once", () => {
+        const { run, handle } = first();
+        expect(run.dungeon!.seen.state(ROOM)).toBe("visible");
+        changeTo(handle, 2, 2);
+        expect(run.dungeon!.seen.state(ROOM)).toBe("unexplored");
+        changeTo(handle, 1, 3);
+        expect(run.dungeon!.seen.state(ROOM)).toBe("explored");
+        expect(run.dungeon!.seen.state(regionAt(grid, placedAt.door))).toBe("visible");
+        // the fog over floor 1 again, drawn from what was kept
+        expect(run.dungeon!.fog).toBeDefined();
+      });
+
+      it("should start a floor over in a fresh scene (a reconnect), whatever the run kept of it before", () => {
+        const { run, handle } = first();
+        changeTo(handle, 2, 2);
+        (run as unknown as { resetRun(end: "shutdown"): void }).resetRun("shutdown");
+        changeTo(handle, 1, 3);
+        expect(run.dungeon!.seen.state(ROOM)).toBe("unexplored");
+      });
     });
 
     it("should draw the fog at the blackout's depth, redraw it only when a region's state changes, and take it down with the floor", () => {
@@ -13785,6 +14130,27 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(drawn(stage.made, "secret_cracks/")).toEqual([]);
     });
 
+    // FS-36KZS §F R35 (I-36KZS-5): the hidden room's door cells stand in for a chamber's wall row, its room for the chamber
+    it("should show a mystery wall's shift on the open bar over it, labelled Shifting…, and say its lore line once when it opens", () => {
+      const wall = (open = false) => ({ entity_id: "wall-1", kind: "mystery_wall", cells: doorCells, open });
+      const working = { current_player: { ...player("me", "Aldric", 0), position: ME, timed_open: { entity_id: "wall-1", target_kind: "shift", elapsed: 2, duration: 5 } } };
+      const staged = dungeonStage(inRoom(), { barriers: [wall()] }, { map: shutMap });
+      const { stage, handle } = staged;
+      const run = staged.run as unknown as HiddenRun;
+      const { said } = loreOf(run);
+      handle({ ...dungeonState(working as Partial<Party>), barriers: [wall()] } as GameState);
+      const bar = stage.made.find((m) => m.name === "open-bar" && !m.destroyed);
+      expect(bar).toBeDefined();
+      expect(run.timedOpen?.label?.args[2]).toBe("Shifting…");
+      expect(said).not.toHaveBeenCalled();
+      // the first to complete opens it for everyone: the bar goes, the line is said, and only once
+      useGameStore.getState().receiveFloorMap({ ...dungeonMap } as never);
+      handle({ ...dungeonState(inRoom()), barriers: [wall(true)] } as GameState);
+      handle({ ...dungeonState(inRoom()), barriers: [wall(true)] } as GameState);
+      expect(bar!.destroyed).toBe(true);
+      expect(said.mock.calls.map(([line]) => line)).toEqual([{ text: "You have shifted the balance of magick in the air.", tone: "lore" }]);
+    });
+
     it("should say the poison once, a dread lore line, when the player is first poisoned, and not on a first broadcast", () => {
       const poisoned = (s: number) => ({ current_player: { ...player("me", "Aldric", 0), position: ME, poisoned_for: s } }) as Partial<Party>;
       const { notified, said, handle } = hiddenStage(poisoned(5));
@@ -13908,6 +14274,192 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       next({}, mine());
       const marks = hud.mock.calls.map(([m]) => m as { kind: string; marks?: unknown }).filter((m) => m.kind === "statusMarks");
       expect(marks.map((m) => m.marks)).toEqual([["blessed"], []]);
+    });
+
+    // FS-544VP §E R26 (I-544VP-6): the Altar of Transferring Light's held light, never its stand-in's borrowed candles
+    describe("the Altar of Transferring Light's light (FS-544VP §E R26)", () => {
+      type LitRun = Omit<RespiteRun, "dungeon"> & {
+        dungeon: { lights: { all: readonly { kind: string; light: { source: { color: number }; at?: { x: number; y: number } } }[] } };
+        sealLights: Map<unknown, unknown>;
+      };
+      const transfer = { entity_id: "transfer-1", position: ME };
+      /** The altar where the player stands, alone on the floor, drawn as its stand-in (its sheet not baked). */
+      const transferStage = () => {
+        const staged = dungeonStage(mine(), { transfer_altar: transfer }, { without: "transfer_altar" });
+        const run = staged.run as unknown as LitRun;
+        const next = (over: Partial<GameState> = {}) => staged.handle({ ...dungeonState(mine()), ...over } as GameState);
+        const here = () => run.dungeon.lights.all.filter((l) => l.light.at?.x === ME.x && l.light.at?.y === ME.y);
+        return { ...staged, run, next, here };
+      };
+
+      it("should light one held light of its own kind in transferLight, and never the stand-in's borrowed candles", () => {
+        const { stage, here } = transferStage();
+        // the stand-in borrows the hallowed altar's sheet, whose candlelight it never burns
+        expect(drawn(stage.made, "hallowed_altar/prayed/")).toHaveLength(1);
+        expect(here().map((l) => l.kind)).toEqual(["transfer_altar"]);
+        expect(here()[0].light.source.color).toBe(BARROW_HEX.transferLight);
+      });
+
+      it("should put its light out and forget it once it is no longer listed", () => {
+        const { run, next, here } = transferStage();
+        next({ transfer_altar: transfer });
+        expect(run.sealLights.size).toBe(1);
+        next();
+        expect(here()).toEqual([]);
+        expect(run.sealLights.size).toBe(0);
+      });
+
+      it("should go with its floor, its light forgotten, on a floor change", () => {
+        const { run, handle, here } = transferStage();
+        useGameStore.getState().receiveFloorMap({ ...dungeonMap, floor: 2 } as never);
+        handle({ ...dungeonState(mine()), floor: 2 } as GameState);
+        expect(here().filter((l) => l.kind === "transfer_altar")).toEqual([]);
+        expect(run.sealLights.size).toBe(0);
+      });
+    });
+  });
+
+  // FS-544VP §E R28–R31 (I-544VP-7): E opens the pick, Send offers the find, the offering's bar and its lines
+  describe("the Altar of Transferring Light's pick and offering (FS-544VP §E R28–R31)", () => {
+    interface PickRun {
+      bindRunInput(): void;
+      worldSide(): import("@/ui/uiBridge").WorldSide;
+      timedOpen?: { label?: Made };
+      ui: WorldUi;
+      endRun(): void;
+    }
+    type Told = import("@/ui/offering").PickMessage;
+    /** This client's player in room 1, at (4280, 1880), the altar beside them. */
+    const ME = at(4280, 1880);
+    /** A sword brought in, then two finds: a Runed ring and an axe. */
+    const bag = [
+      { item_id: "d-sword", entity_id: "sword-1", name: "Iron Sword", quantity: 1, attack_power: 9 },
+      { item_id: "d-ring", entity_id: "ring-1", name: "Bone Ring", quantity: 1, item_type: "ring", rarity: "runed", unsafe: true },
+      { item_id: "d-axe", entity_id: "axe-1", name: "Notched Axe", quantity: 1, weapon_type: "axe", attack_power: 7, unsafe: true },
+    ];
+    const mine = (over: Record<string, unknown> = {}) =>
+      ({ current_player: { ...player("me", "Aldric", 0), position: ME, inventory: bag, ...over } }) as Partial<Party>;
+    const transfer = { entity_id: "transfer-1", position: at(ME.x + 20, ME.y) };
+    const pickStage = (party = mine()) => {
+      const staged = dungeonStage(party, { transfer_altar: transfer });
+      const run = staged.run as unknown as PickRun;
+      const told: Told[] = [];
+      run.ui = { ...NO_UI, pick: (message) => void told.push(message) };
+      const { said } = loreOf(run);
+      const next = (me = mine(), over: Partial<GameState> = { transfer_altar: transfer }) => staged.handle({ ...dungeonState(me), ...over } as GameState);
+      const answer = (request: import("@/ui/uiBridge").UiRequest) => run.worldSide().answer(request);
+      return { ...staged, run, told, said, next, answer };
+    };
+    const pressE = (run: PickRun, playerPos = ME) => {
+      const sent = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+      const keyHandlers: Record<string, () => void> = {};
+      Object.assign(run, {
+        input: { setDefaultCursor: vi.fn(), keyboard: { on: (event: string, fn: () => void) => (keyHandlers[event] = fn) }, on: vi.fn() },
+        playerPos,
+      });
+      run.bindRunInput();
+      keyHandlers["keydown-E"]();
+      const calls = [...sent.mock.calls];
+      sent.mockRestore();
+      return calls;
+    };
+    const sending = () => vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const shownRows = (told: Told[]) => {
+      const last = told.at(-1);
+      return last?.kind === "show" ? last.pick.rows.map((r) => r.item) : null;
+    };
+
+    it("should open the pick on E, listing exactly the bag's unsafe items in bag order, and send nothing (R28, R29)", () => {
+      const { run, told } = pickStage();
+      expect(pressE(run)).toEqual([]);
+      expect(told.map((m) => m.kind)).toEqual(["show"]);
+      expect(shownRows(told)).toEqual(["ring-1", "axe-1"]);
+    });
+
+    it.each([
+      ["already sent", { sent_home: true }, "The light has carried something of yours already."],
+      ["holding no find", { inventory: [bag[0]] }, "The light carries only what this barrow gave you."],
+    ])("should say why and open nothing, sending nothing, for a player %s (R28, R31)", (_, over, text) => {
+      const { run, told, said } = pickStage(mine(over));
+      expect(pressE(run)).toEqual([]);
+      expect(told).toEqual([]);
+      expect(said.mock.calls).toEqual([[{ text, tone: "lore" }]]);
+    });
+
+    it("should open nothing for a player out of the delve (Edge States)", () => {
+      const { run, told, said } = pickStage(mine({ current_health: 0 }));
+      pressE(run);
+      expect(told).toEqual([]);
+      expect(said).not.toHaveBeenCalled();
+    });
+
+    it("should send one interact naming the altar and the item on Send, and close (R29)", () => {
+      const { run, told, answer } = pickStage();
+      pressE(run);
+      const sent = sending();
+      answer({ kind: "send", item: "axe-1" });
+      answer({ kind: "send", item: "ring-1" });
+      expect(sent.mock.calls).toEqual([[ActionType.Interact, { entity_id: "transfer-1", item_id: "axe-1" }]]);
+      expect(told.map((m) => m.kind)).toEqual(["show", "close"]);
+    });
+
+    it("should close, sending nothing, on its × or Esc, as the menu opens, and as the player walks out of reach (R29)", () => {
+      const closed = pickStage();
+      pressE(closed.run);
+      const sent = sending();
+      closed.answer({ kind: "close", window: "pick" });
+      expect(closed.told.map((m) => m.kind)).toEqual(["show", "close"]);
+      const menu = pickStage();
+      pressE(menu.run);
+      menu.run.worldSide().heardUi?.({ menuOpen: true }, { menuOpen: false });
+      expect(menu.told.at(-1)!.kind).toBe("close");
+      const walked = pickStage();
+      pressE(walked.run);
+      walked.next();
+      expect(walked.told.at(-1)!.kind).toBe("show");
+      Object.assign(walked.run, { playerPos: at(ME.x + 300, ME.y) });
+      walked.next();
+      expect(walked.told.at(-1)!.kind).toBe("close");
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    it("should show the offering's bar over the altar, labelled Offering…, gone when it ends (R30)", () => {
+      const { run, stage, next } = pickStage();
+      next(mine({ timed_open: { entity_id: "transfer-1", target_kind: "offer", elapsed: 1, duration: 2 } }));
+      const bar = stage.made.find((m) => m.name === "open-bar" && !m.destroyed);
+      expect(bar).toBeDefined();
+      expect(run.timedOpen?.label?.args[2]).toBe("Offering…");
+      next(mine({ sent_home: true, inventory: [bag[0], bag[2]] }));
+      expect(bar!.destroyed).toBe(true);
+    });
+
+    it("should close the pick, sending nothing, as its floor goes, though the next floor lists an altar of the same id (a kept floor) (R29)", () => {
+      const { run, told, handle } = pickStage();
+      pressE(run);
+      const sent = sending();
+      useGameStore.getState().receiveFloorMap({ ...dungeonMap, floor: 2 } as never);
+      handle({ ...dungeonState(mine()), floor: 2, transfer_altar: transfer } as GameState);
+      expect(told.map((m) => m.kind)).toEqual(["show", "close"]);
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    it("should close the pick, sending nothing, at the run's end (R29)", () => {
+      const { run, told } = pickStage();
+      pressE(run);
+      const sent = sending();
+      run.endRun();
+      expect(told.map((m) => m.kind)).toEqual(["show", "close"]);
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    it("should say the hope line once as sent_home turns true, and nothing on a first broadcast that finds it so (R31)", () => {
+      const first = pickStage(mine({ sent_home: true }));
+      first.next(mine({ sent_home: true }));
+      expect(first.said).not.toHaveBeenCalled();
+      const { said, next } = pickStage();
+      next(mine({ sent_home: true }));
+      next(mine({ sent_home: true }));
+      expect(said.mock.calls).toEqual([[{ text: "The light takes it home. It waits in your stash.", tone: "hope" }]]);
     });
   });
 

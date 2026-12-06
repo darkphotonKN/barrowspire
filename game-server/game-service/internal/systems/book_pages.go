@@ -29,7 +29,9 @@ type PageLimit string
 const (
 	// PageLimitNone: the page has a book cooldown instead.
 	PageLimitNone PageLimit = ""
-	// PageLimitPerFloor is spent until the party climbs. FS-X2CMM §A R8.
+	// PageLimitPerFloor is spent until the party reaches a floor it has never
+	// stood on; a return to a kept floor leaves it spent. FS-X2CMM §A R8,
+	// FS-2A6D8 §E R26.
 	PageLimitPerFloor PageLimit = "per_floor"
 	// PageLimitPerDelve is spent for the rest of the run. FS-X2CMM §A R8.
 	PageLimitPerDelve PageLimit = "per_delve"

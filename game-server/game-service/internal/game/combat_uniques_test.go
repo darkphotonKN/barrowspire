@@ -195,7 +195,7 @@ func TestRun_AshwalkGreaves_FloorChangeClearsTheTrail(t *testing.T) {
 	chargeThrough(t, s, wearer)
 	require.Len(t, entityIDsWith(s, ecs.ComponentTypeBurningTrail), 1)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeBurningTrail))
 	assert.Empty(t, trailsInState(t, s, p.carrier))
@@ -212,7 +212,7 @@ func TestRun_FloorChangeEndsAChargeInFlight(t *testing.T) {
 	tick(s) // the cast: the charge is set going and carries them from the next tick
 	require.True(t, charger.HasComponent(ecs.ComponentTypeDash), "mid-charge")
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	assert.False(t, charger.HasComponent(ecs.ComponentTypeDash))
 
 	tc, _ := charger.GetComponent(ecs.ComponentTypeTransform)

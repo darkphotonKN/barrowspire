@@ -142,7 +142,7 @@ func TestRun_FloorChange_RemovesAPendingDeathBurst(t *testing.T) {
 	tick(s)
 	require.Positive(t, monsterOf(b).AbilityPending.Remaining, "the fuse is lit")
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	_, stays := s.EntityManager.GetEntity(b.ID)
 	assert.False(t, stays, "the corpse, and its burst, went with the floor")

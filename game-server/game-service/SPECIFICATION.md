@@ -159,7 +159,13 @@ matchmaking); this service is the engine they feed. ✅
 - [ ] Hidden caches → FS-0CQS4
 - [ ] Wall clues → FS-0CQS4
 - [ ] Secret shortcuts between rooms → FS-0CQS4
-- [ ] Dev-only room trial → FS-JKGJF
+- [x] Dev-only room trial → FS-JKGJF
+- [x] Mystery walls hiding chambers in rooms → FS-36KZS
+- [x] A run's escape door and switch hidden on separate floors → FS-36KZS
+- [x] Reward chambers behind mystery walls → FS-36KZS
+- [x] Floors kept for the run's life → FS-2A6D8
+- [x] Climb back down to a kept floor → FS-2A6D8
+- [x] Send one run find to the stash from inside a run → FS-544VP
 
 ### Hub world
 

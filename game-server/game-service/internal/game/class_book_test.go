@@ -189,11 +189,29 @@ func TestSettlePartyOnNewFloor_ResetsOncePerFloorPagesOnly(t *testing.T) {
 	book.Spent[components.PageTakeAContract] = true
 	book.Cooldowns[components.PageWitchlight] = components.BookCooldown{Remaining: 30, Total: 45}
 
-	s.settlePartyOnNewFloor(s.EntityManager.GetAllEntities())
+	s.settlePartyOnNewFloor(s.EntityManager.GetAllEntities(), 2, true)
 
 	assert.False(t, book.Spent[components.PageRecall], "once per floor is ready again")
 	assert.True(t, book.Spent[components.PageTakeAContract], "once per delve stays spent")
 	assert.Equal(t, 30.0, book.Cooldowns[components.PageWitchlight].Remaining, "book cooldowns run across floors")
+}
+
+// A return to a kept floor ends a cast in progress, as a new floor does, with
+// the body where it stood: no move, so no cast break can have ended it.
+// FS-X2CMM §D R18, FS-2A6D8 §E R26.
+func TestSettlePartyOnNewFloor_EndsACastOnEveryArrival(t *testing.T) {
+	for _, firstArrival := range []bool{true, false} {
+		s := unstartedRun(t)
+		_, delver := placeDelverAt(t, s, "mage", 20, 500, 500)
+		book := bookOf(t, delver)
+		book.Casting = &components.BookCasting{Page: components.PageWitchlight, Total: 1, FromX: 500, FromY: 500, HealthBeforeCombat: 100}
+
+		s.settlePartyOnNewFloor(s.EntityManager.GetAllEntities(), 2, firstArrival)
+
+		assert.Nil(t, book.Casting, "first arrival %v: the cast ended", firstArrival)
+		at := transformOf(t, delver)
+		assert.Equal(t, [2]float64{500, 500}, [2]float64{at.X, at.Y}, "first arrival %v: the body unmoved", firstArrival)
+	}
 }
 
 func setResource(delver *ecs.Entity, current int) {

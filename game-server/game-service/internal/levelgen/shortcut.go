@@ -30,7 +30,7 @@ type Shortcut struct {
 	// Mouths are the room floor cells the passage opens into, Rooms[0]'s
 	// beside Cells' first and Rooms[1]'s beside its last. Neither is a doorway.
 	Mouths [2]Cell `json:"mouths"`
-	// Region is the passage's corridor region id, the layout's last.
+	// Region is the passage's corridor region id, the last before any chamber.
 	Region int `json:"region"`
 	// Segments are its cells by the corridor segment holding them: one, its
 	// own region, as a barrier's BarrierSegments name them.

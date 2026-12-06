@@ -41,9 +41,6 @@ type DungeonParams struct {
 	TreasureRooms IntRange
 	// RetryLimit is how many retries follow a failed first attempt.
 	RetryLimit int
-	// EscapeDoor says the floor has an escape door and its switch: every floor
-	// but floor 1 (FS-5FZ4J §A R6). Without one their roles are -1.
-	EscapeDoor bool
 	// HiddenRooms is how many hidden rooms the floor has, each a dead end behind
 	// a secret door (FS-5FZ4J §F R35-R36). The game draws the count.
 	HiddenRooms int
@@ -56,6 +53,12 @@ type DungeonParams struct {
 	// candidate, none when it has not (FS-0CQS4 §E R23-R25). The game draws
 	// whether to ask.
 	SecretShortcut bool
+	// OwedChamber asks for the floor's owed mystery chamber, the escape
+	// door's or the switch's: an attempt where no room can take it fails
+	// (FS-36KZS §B R13). RewardChamber asks for a reward chamber: carved
+	// when a room can take one after the owed one, none when none can. The
+	// game decides whether to ask.
+	OwedChamber, RewardChamber bool
 }
 
 // Span is a size in cells.
@@ -71,11 +74,10 @@ func (s Span) holds(r CellRect) bool {
 // Room variety R62–R65), sealed (FS-5FZ4J §A): 60 x 40 cells of 80 px
 // (4 800 x 3 200 px), 16–22 rooms from 4x4 to 8x7, corridors 2–3 wide in
 // segments of at most 12 cells, round(0.1 x rooms) extra connections, a start
-// room of at least 5x5, one treasure room (FS-KX24C §D R16), no escape door
-// and no hidden room, and two rooms of at least 6x5 besides the roles kept
-// plain (R72).
-// Floors 2+ set EscapeDoor and their hidden-room count on a copy. The 1 000-seed
-// property test is the gate for any change.
+// room of at least 5x5, one treasure room (FS-KX24C §D R16), no hidden room,
+// and two rooms of at least 6x5 besides the roles kept plain (R72).
+// A floor sets its hidden-room count and its chamber asks on a copy. The
+// 1 000-seed property test is the gate for any change.
 var DungeonFloor1Params = DungeonParams{
 	CellSize:       80,
 	Cols:           60,
@@ -96,8 +98,9 @@ var DungeonFloor1Params = DungeonParams{
 	PlainMin:       Span{W: 6, H: 5},
 }
 
-// fixedRoles is how many rooms the start, switch, escape door and stairs take.
-const fixedRoles = 4
+// fixedRoles is how many rooms the start and the stairs take: the escape door
+// and switch stand in mystery chambers, not rooms (FS-36KZS §B R17).
+const fixedRoles = 2
 
 // Validate reports whether p is in range, wrapping ErrInvalidParams if not.
 func (p DungeonParams) Validate() error {
@@ -187,8 +190,8 @@ type Region struct {
 	Cells []CellRect `json:"cells"`
 }
 
-// Room is one chamber: its rect, less the cells its shape cuts (FS-KE075
-// §Change: Room variety R68).
+// Room is one room of the floor: its rect, less the cells its shape cuts
+// (FS-KE075 §Change: Room variety R68).
 type Room struct {
 	Rect CellRect `json:"rect"`
 	// Shape is the room's shape; its floor, the room's region, is Rect less
@@ -218,14 +221,12 @@ type Edge struct {
 }
 
 // Roles are the rooms each room role is given, as indices into Rooms.
-// Server-only: never on the wire (FS-KE075 §B.12). Switch and EscapeDoor are
-// noRoom on a floor with no escape door (floor 1, FS-5FZ4J §A R6).
+// Server-only: never on the wire (FS-KE075 §B.12). The escape door and switch
+// hold no room: each stands in a mystery chamber (FS-36KZS §B R17).
 type Roles struct {
-	Start      int   `json:"start"`
-	Switch     int   `json:"switch"`
-	EscapeDoor int   `json:"escape_door"`
-	Stairs     int   `json:"stairs"`
-	Treasure   []int `json:"treasure"`
+	Start    int   `json:"start"`
+	Stairs   int   `json:"stairs"`
+	Treasure []int `json:"treasure"`
 }
 
 // DungeonLayout is the dungeon generator's output. Rooms are in placement
@@ -267,17 +268,23 @@ type DungeonLayout struct {
 	// roles are.
 	Spare []BarredRoom `json:"spare"`
 	// Shortcut is the floor's secret shortcut, nil with none (FS-0CQS4 §E
-	// R24). Its passage is the last region and is walled as carved; the
-	// doorways, distances and barred rooms are the floor's without it.
-	// Server-only, as the roles are.
+	// R24). Its passage is the last region before any chamber and is walled
+	// as carved; the doorways, distances and barred rooms are the floor's
+	// without it. Server-only, as the roles are.
 	Shortcut *Shortcut `json:"shortcut,omitempty"`
+	// Chambers are the floor's mystery chambers, the owed one first, each
+	// region after every other (FS-36KZS §B R14); none unless asked for.
+	// Walls are the shell with every chamber carved. Server-only, as the
+	// roles are.
+	Chambers []Chamber `json:"chambers,omitempty"`
+	// ShutWalls are the shell walls with every chamber left rock (R15), as
+	// the floor reads while its mystery walls are shut; Walls itself on a
+	// floor with no chamber. Not in the layout's JSON.
+	ShutWalls []Rect `json:"-"`
 }
 
 // noRoom is a role no room takes.
 const noRoom = -1
-
-// HasEscapeDoor reports whether the floor has an escape door and its switch.
-func (r Roles) HasEscapeDoor() bool { return r.EscapeDoor != noRoom }
 
 // Grid returns the region id of every cell, row by row: 0 where the cell is
 // not walkable (shell wall or void).
@@ -338,8 +345,10 @@ func roomCount(p DungeonParams, seed uint64) int {
 * that could stand behind a barrier, add the extra connections that leave
 * those rooms alone, cut regions, derive doorways and shell walls, assign
 * roles and bar the stairs and hidden rooms (FS-5FZ4J §A R2-R4, §F R36);
-* last, when asked, carve the secret shortcut (FS-0CQS4 §E R24), which no draw
-* decides, so the rest of a seeded layout stands as it would without it.
+* when asked, carve the secret shortcut (FS-0CQS4 §E R24), which no draw
+* decides, and last the mystery chambers (FS-36KZS §B R14), drawn on a source
+* of their own, so the rest of a seeded layout stands as it would without
+* either.
 **/
 func buildDungeon(p DungeonParams, rooms int, seed uint64) (DungeonLayout, error) {
 	rng := rand.New(rand.NewPCG(seed, splitmix64(seed)))
@@ -414,7 +423,7 @@ func buildDungeon(p DungeonParams, rooms int, seed uint64) (DungeonLayout, error
 		}
 	}
 	l.Spare = spareRooms(l, grid, barrable)
-	return l, nil
+	return carveChambers(l, p.OwedChamber, p.RewardChamber, seed)
 }
 
 // spareRooms is l's spare dead ends (FS-9TR4A §A R5): of barrable, the rooms
@@ -423,7 +432,7 @@ func buildDungeon(p DungeonParams, rooms int, seed uint64) (DungeonLayout, error
 // with its barrier's segments from grid, in room order. It draws nothing.
 func spareRooms(l DungeonLayout, grid []int, barrable []BarredRoom) []BarredRoom {
 	r := l.Roles
-	taken := append([]int{r.Start, r.Stairs, r.Switch, r.EscapeDoor}, r.Treasure...)
+	taken := append([]int{r.Start, r.Stairs}, r.Treasure...)
 	for _, h := range l.Hidden {
 		taken = append(taken, h.Room)
 	}
@@ -501,16 +510,13 @@ func corridorCarved(cols, n int, rects []CellRect, edges []Edge) []bool {
 	return carved
 }
 
-// rectangularRooms is the rooms that keep the rectangle (R72): the start,
-// stairs, switch and escape door rooms, every hidden room, and PlainRooms
+// rectangularRooms is the rooms that keep the rectangle (R72): the start and
+// stairs rooms, every hidden room, and PlainRooms
 // drawn from the rest at least PlainMin either way round that are not
 // treasure rooms, so a puzzle that walks a rect finds one (a Weighted Plates
 // seal, FS-5FZ4J §C R17).
 func rectangularRooms(p DungeonParams, rng *rand.Rand, rects []CellRect, r roomRoles) map[int]bool {
 	keep := map[int]bool{r.Start: true, r.Stairs: true}
-	if r.HasEscapeDoor() {
-		keep[r.Switch], keep[r.EscapeDoor] = true, true
-	}
 	for _, h := range r.hidden {
 		keep[h.Room] = true
 	}

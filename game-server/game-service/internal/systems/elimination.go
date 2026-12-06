@@ -52,6 +52,10 @@ func (s *EliminationSystem) Update(deltaTime float64, entities []*ecs.Entity, se
 
 			// eliminate player
 			health.IsEliminated = true
+			// their body lies on this floor (FS-2A6D8 §E R29)
+			if floor, ok := CurrentFloor(entities); ok {
+				player.FellOnFloor = floor.Depth
+			}
 
 			// the dead stop where they fell: their moves are refused from now on,
 			// so nothing else would stop them (FS-77AB6 §Requirements 17)

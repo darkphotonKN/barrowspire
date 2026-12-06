@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -97,9 +98,16 @@ func (c *countingItemsClient) ListItemInstances(_ context.Context, _ *pb.ListIte
 const testSpireHeight = 3
 
 // fixSpireHeight stands in for the roll on an already built run-level entity.
+// The escape plan drawn for the rolled height is brought inside the fixed one
+// with no draw, the door to the top at most and the switch below it, so every
+// test run still has its one door and switch (FS-36KZS §A R2-R3).
 func fixSpireHeight(t *testing.T, s *Session) {
 	t.Helper()
 	currentFloor(t, s).Count = testSpireHeight
+	if plan, ok := s.escapePlan(); ok {
+		plan.DoorFloor = min(plan.DoorFloor, testSpireHeight)
+		plan.SwitchFloor = min(plan.SwitchFloor, plan.DoorFloor-1)
+	}
 }
 
 // newRun builds a run the way the server does, without starting its loops, so
@@ -204,20 +212,20 @@ func TestClimb_TheRollsHeightPlacesTheTopFloor(t *testing.T) {
 			}
 
 			for depth := 2; depth <= height; depth++ {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 				assert.Equal(t, height, currentFloor(t, s).Count, "the height is fixed for the run")
 
 				if depth < height {
-					assert.Len(t, entityIDsWith(s, ecs.ComponentTypeStairs), 1, "floor %d has stairs", depth)
+					assert.Len(t, stairsUpIDs(s), 1, "floor %d has stairs", depth)
 					continue
 				}
-				assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeStairs), "the top floor has none")
+				assert.Empty(t, stairsUpIDs(s), "the top floor has none")
 				// FS-C8VM7 §D R26: a champion stands where the demon stood
 				assert.Len(t, bossesIn(s)[championKey], 1, "the top floor holds its boss")
 			}
 
 			before := len(s.EntityManager.GetAllEntities())
-			assert.ErrorIs(t, s.regenerateFloor(), ErrTopFloor)
+			assert.ErrorIs(t, s.stepFloor(components.StairsUp), ErrTopFloor)
 			assert.Equal(t, height, currentFloor(t, s).Depth)
 			assert.Len(t, s.EntityManager.GetAllEntities(), before, "nothing was cleared")
 		})
@@ -379,8 +387,20 @@ func assertOnlyNewFloorAndPersistent(t *testing.T, p *party, previousFloor map[u
 	assert.Len(t, entityIDsWith(s, ecs.ComponentTypePlayer), 2, "delvers")
 	assert.Len(t, entityIDsWith(s, ecs.ComponentTypeItem), len(p.carriedItemIDs), "only carried items")
 	assert.Len(t, entityIDsWith(s, ecs.ComponentTypeMatchProgress), 1, "run-level entity")
-	assert.Len(t, entityIDsWith(s, ecs.ComponentTypeEscapeDoor), 1, "escape door")
-	assert.Len(t, entityIDsWith(s, ecs.ComponentTypeSwitch), 1, "switch")
+	// the escape door or switch only on the floor the escape plan names
+	// (FS-36KZS §A R8, §D R26)
+	escapeDoors, switches := entityIDsWith(s, ecs.ComponentTypeEscapeDoor), entityIDsWith(s, ecs.ComponentTypeSwitch)
+	switch s.owedAt(currentFloor(t, s).Depth) {
+	case owedEscapeDoor:
+		assert.Len(t, escapeDoors, 1, "escape door")
+		assert.Empty(t, switches, "switch")
+	case owedSwitch:
+		assert.Empty(t, escapeDoors, "escape door")
+		assert.Len(t, switches, 1, "switch")
+	default:
+		assert.Empty(t, escapeDoors, "escape door")
+		assert.Empty(t, switches, "switch")
+	}
 	assert.Empty(t, entityIDsWith(s, ecs.ComponentTypeProjectile), "projectiles")
 
 	// the new floor is populated afresh; every monster is a floor entity
@@ -399,30 +419,37 @@ func assertOnlyNewFloorAndPersistent(t *testing.T, p *party, previousFloor map[u
 	}
 
 	// the way up, below the top floor only
-	stairs := len(entityIDsWith(s, ecs.ComponentTypeStairs))
+	stairs := len(stairsUpIDs(s))
 	wantStairs := 0
 	if currentFloor(t, s).Depth < testSpireHeight {
 		wantStairs = 1
 	}
 	assert.Equal(t, wantStairs, stairs, "stairs")
+	// and the way down, above the first floor (FS-2A6D8 §D R20)
+	stairsDown := len(stairsOf(s, components.StairsDown))
+	assert.Equal(t, 1, stairsDown, "stairs down")
+	stairs += stairsDown
 
 	// a tome run (FS-3103M, 2% of runs) also lays its tome or altar on the floor
 	tomeAndAltar := len(entityIDsWith(s, ecs.ComponentTypeTome)) + len(entityIDsWith(s, ecs.ComponentTypeAltar))
 	// and a floor's respites: a fountain on half of floors 2+, the hallowed
 	// altar in 30% of runs (FS-5FZ4J §G R40, R42), the wandering merchant on
-	// a third of floors 2+ (FS-9JV5K §A R1)
+	// a third of floors 2+ (FS-9JV5K §A R1), the Altar of Transferring Light
+	// on a fifth of floors 2+ (FS-544VP §A R6)
 	respites := len(entityIDsWith(s, ecs.ComponentTypeFountain)) + len(entityIDsWith(s, ecs.ComponentTypeHallowedAltar)) +
-		len(entityIDsWith(s, ecs.ComponentTypeMerchant))
+		len(entityIDsWith(s, ecs.ComponentTypeMerchant)) + len(entityIDsWith(s, ecs.ComponentTypeTransferAltar))
 
 	total := len(s.EntityManager.GetAllEntities())
 	// a sealed floor's gate, seals, their pieces and its lore pieces, a mural
 	// or a shrine (FS-5FZ4J §B, §C R15, §F R39)
 	sealed := len(entityIDsWith(s, ecs.ComponentTypeBarrier)) + len(entityIDsWith(s, ecs.ComponentTypeSeal)) +
 		len(entityIDsWith(s, ecs.ComponentTypeSealPiece)) + len(entityIDsWith(s, ecs.ComponentTypeLorePiece))
-	// a dungeon floor's traps (FS-5FZ4J §D R23); a floor of buildings has none
+	// a dungeon floor's traps (FS-5FZ4J §D R23), with a chasm's or a dais's
+	// ledge spike plates on top of its count (FS-5FZ4J §E R33, FS-9TR4A §B);
+	// a floor of buildings has none
 	traps := len(entityIDsWith(s, ecs.ComponentTypeTrap))
 	if s.dungeon != nil {
-		assert.Equal(t, trapCount(currentFloor(t, s).Depth), traps, "the new floor's own traps")
+		assert.Equal(t, trapCount(currentFloor(t, s).Depth), traps-ledgeSpikes(s, s.dungeon), "the new floor's own traps")
 	} else {
 		assert.Zero(t, traps, "a floor of buildings has no traps")
 	}
@@ -433,8 +460,33 @@ func assertOnlyNewFloorAndPersistent(t *testing.T, p *party, previousFloor map[u
 	// a floor's challenge room and its pieces, its chest a container
 	// (FS-9TR4A §A R11, §B R14)
 	challenges := len(entityIDsWith(s, ecs.ComponentTypeChallenge)) + len(entityIDsWith(s, ecs.ComponentTypeChallengePiece))
-	floorKinds := doors + walls + 2 + len(entityIDsWith(s, ecs.ComponentTypeContainer)) + monsters + stairs + tomeAndAltar + respites + sealed + traps + encounters + challenges
+	floorKinds := doors + walls + len(escapeDoors) + len(switches) + len(entityIDsWith(s, ecs.ComponentTypeContainer)) + monsters + stairs + tomeAndAltar + respites + sealed + traps + encounters + challenges
 	assert.Equal(t, len(keep)+floorKinds, total, "nothing else is in the world")
+}
+
+// ledgeSpikes is the spike plates a floor's chasm or dais lays along its ledge,
+// on top of the floor's trap count: a chasm's on its spike cells, a dais's in
+// its room, which the floor's own traps keep out of.
+func ledgeSpikes(s *Session, d *dungeonFloor) int {
+	var chasmSpikes []components.Cell
+	if d.chasm != nil {
+		chasmSpikes = d.chasm.spikes
+	}
+	daisRooms := map[int]bool{}
+	for _, c := range d.challenges {
+		if c.kind == components.ChallengeDais && c.state != nil {
+			daisRooms[c.room] = true
+		}
+	}
+	n := 0
+	for _, e := range trapsOf(s) {
+		trap := trapOf(e)
+		at := d.cellCentre(trap.Cell)
+		if slices.Contains(chasmSpikes, trap.Cell) || daisRooms[d.roomAt(at.x, at.y)] {
+			n++
+		}
+	}
+	return n
 }
 
 // A floor change clears the floor and nothing else, and does it again on the
@@ -458,7 +510,7 @@ func TestRegenerateFloor_KeepsOnlyTheNewFloorAndWhatThePartyCarries(t *testing.T
 			for wantDepth := 2; wantDepth <= 3; wantDepth++ {
 				previousFloor := p.floorIDs(t)
 
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 
 				assert.Equal(t, wantDepth, currentFloor(t, s).Depth)
 				assertOnlyNewFloorAndPersistent(t, p, previousFloor)
@@ -473,31 +525,26 @@ func TestRegenerateFloor_KeepsOnlyTheNewFloorAndWhatThePartyCarries(t *testing.T
 func TestRegenerateFloor_ResetsPerFloorBookkeeping(t *testing.T) {
 	p := newParty(t, &countingItemsClient{})
 	s := p.s
-	oldExitDoor, oldSwitches := s.exitDoorEntityID, s.switchEntityIDs
 
 	// the old floor's areas cover the whole map: left in place, nothing could place
 	s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas, PlaceArea{X: 0, Y: 0, W: constants.MapWidth, H: constants.MapHeight})
-	s.containerInteractedCache[oldExitDoor] = true
+	s.containerInteractedCache[uuid.New()] = true
 	s.playerInteractedCache[delverEntity(t, s, p.carrier).ID] = true
 
 	// on a floor of buildings, where every object holds an occupied area
 	failGeneration(s)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	doors := entityIDsWith(s, ecs.ComponentTypeDoor)
 	containers := entityIDsWith(s, ecs.ComponentTypeContainer)
 	assert.NotEmpty(t, doors, "the new floor's buildings place")
 	stairs := entityIDsWith(s, ecs.ComponentTypeStairs)
+	// the escape door or switch only on the floor the run's escape plan names
+	// (FS-36KZS §A R8)
+	owed := len(entityIDsWith(s, ecs.ComponentTypeEscapeDoor)) + len(entityIDsWith(s, ecs.ComponentTypeSwitch))
 	// +1: the party's formation, reserved once it stands
-	assert.Len(t, s.objectOccupiedPlaceAreas, len(doors)+len(containers)+2+len(stairs)+1,
-		"the occupied areas are the new floor's buildings, chest, escape door, switch, stairs and party, and nothing else")
-
-	assert.NotEqual(t, oldExitDoor, s.exitDoorEntityID)
-	assert.Equal(t, entityIDsWith(s, ecs.ComponentTypeEscapeDoor), []uuid.UUID{s.exitDoorEntityID},
-		"the escape door id points at the new floor's door")
-	assert.NotEqual(t, oldSwitches, s.switchEntityIDs)
-	assert.Equal(t, entityIDsWith(s, ecs.ComponentTypeSwitch), s.switchEntityIDs,
-		"the switch ids point at the new floor's switch")
+	assert.Len(t, s.objectOccupiedPlaceAreas, len(doors)+len(containers)+owed+len(stairs)+1,
+		"the occupied areas are the new floor's buildings, chest, what the floor owes, stairs and party, and nothing else")
 
 	assert.Empty(t, s.containerInteractedCache, "interaction caches start fresh")
 	assert.Empty(t, s.playerInteractedCache, "interaction caches start fresh")
@@ -532,7 +579,7 @@ func TestRegenerateFloor_MovesTheLivingAndLeavesTheDeadBehind(t *testing.T) {
 	}
 	eliminationsBefore := map[uuid.UUID]int{p.fallen: 0}
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	// the living
 	at := transformOf(t, carrier)
@@ -586,7 +633,7 @@ func TestRegenerateFloor_ReadiesTheGuardiansLastStand(t *testing.T) {
 
 	killingBlow()
 	require.Equal(t, 1, health.CurrentHealth, "saved on floor 1")
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	killingBlow()
 	assert.Equal(t, 1, health.CurrentHealth, "saved again on floor 2")
@@ -616,7 +663,7 @@ func TestRegenerateFloor_OldWallsNoLongerBlock(t *testing.T) {
 	}
 
 	oldFloor := p.floorIDs(t)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	// keep the fallen body out of the way of the spatial hash
 	*transformOf(t, delverEntity(t, s, p.fallen)) = components.TransformComponent{X: 5, Y: 5}
@@ -688,8 +735,8 @@ func TestRegenerateFloor_MakesNoItemsServiceCall(t *testing.T) {
 	poolBefore := p.s.itemPool.count()
 	callsBefore := client.calls.Load()
 
-	require.NoError(t, p.s.regenerateFloor())
-	require.NoError(t, p.s.regenerateFloor())
+	require.NoError(t, p.s.stepFloor(components.StairsUp))
+	require.NoError(t, p.s.stepFloor(components.StairsUp))
 
 	assert.Equal(t, callsBefore, client.calls.Load())
 	assert.Equal(t, poolBefore, p.s.itemPool.count(), "the loot pool is not loaded twice")
@@ -706,7 +753,7 @@ func TestRegenerateFloor_CarriedItemsKeepIDAndStats(t *testing.T) {
 		before[id] = *ic.(*components.ItemComponent)
 	}
 
-	require.NoError(t, p.s.regenerateFloor())
+	require.NoError(t, p.s.stepFloor(components.StairsUp))
 
 	for id, want := range before {
 		e, ok := p.s.EntityManager.GetEntity(id)
@@ -725,7 +772,7 @@ func TestRegenerateFloor_NextBroadcastHoldsOnlyTheNewFloor(t *testing.T) {
 
 	// a floor of buildings: its walls are entities, named on the map by id
 	failGeneration(s)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	state, err := serializer.NewStateSerializer(s.EntityManager, nil).SerializeBackendState(
 		context.Background(), s.ID, s.worldType, s.EntityManager.GetAllEntities())
@@ -771,8 +818,8 @@ func TestRegenerateFloor_NeverSignalsRunEnd(t *testing.T) {
 	p := newParty(t, &countingItemsClient{})
 	p.s.endSessionCh = make(chan bool, 1)
 
-	require.NoError(t, p.s.regenerateFloor())
-	require.NoError(t, p.s.regenerateFloor())
+	require.NoError(t, p.s.stepFloor(components.StairsUp))
+	require.NoError(t, p.s.stepFloor(components.StairsUp))
 
 	assert.Equal(t, 3, currentFloor(t, p.s).Depth, "on the top floor")
 	assert.Empty(t, p.s.endSessionCh)
@@ -781,11 +828,11 @@ func TestRegenerateFloor_NeverSignalsRunEnd(t *testing.T) {
 // The top floor has nothing above it. FS-F6F88 §Requirements 1–2.
 func TestRegenerateFloor_RefusesAboveTheTop(t *testing.T) {
 	p := newParty(t, &countingItemsClient{})
-	require.NoError(t, p.s.regenerateFloor())
-	require.NoError(t, p.s.regenerateFloor())
+	require.NoError(t, p.s.stepFloor(components.StairsUp))
+	require.NoError(t, p.s.stepFloor(components.StairsUp))
 	before := len(p.s.EntityManager.GetAllEntities())
 
-	err := p.s.regenerateFloor()
+	err := p.s.stepFloor(components.StairsUp)
 
 	assert.ErrorIs(t, err, ErrTopFloor)
 	assert.Equal(t, 3, currentFloor(t, p.s).Depth)
@@ -801,7 +848,7 @@ func TestRegenerateFloor_EndOfMatchStateListsItemsFromEarlierFloors(t *testing.T
 	ic, _ := pickedUp.GetComponent(ecs.ComponentTypeItem)
 	pickedUpName := ic.(*components.ItemComponent).Name
 
-	require.NoError(t, p.s.regenerateFloor())
+	require.NoError(t, p.s.stepFloor(components.StairsUp))
 
 	raw := p.s.getRawMatchState(nil)
 

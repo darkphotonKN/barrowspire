@@ -6,8 +6,12 @@ import "github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 // run-level entity, beside match progress, so it survives every floor change and
 // any system can read it from the entity list. FS-F6F88 §Requirements 1–3.
 type FloorComponent struct {
-	// Depth is the current floor, 1-based. It only ever goes up.
+	// Depth is the current floor, 1-based. It goes up by the stairs and down
+	// by the stairs down, to a kept floor (FS-2A6D8 §A R8).
 	Depth int
+	// FloorChange counts the run's floor changes: 1 on the floor the run
+	// begins on, one more at every floor change either way (FS-2A6D8 §A R8).
+	FloorChange int
 	// Count is how many floors the run has; Depth == Count is the top.
 	Count int
 	// CellSize is the edge, in world px, of the cell grid the current floor
@@ -23,5 +27,6 @@ func (f *FloorComponent) Type() ecs.ComponentType {
 }
 
 func NewFloorComponent(depth, count int) *FloorComponent {
-	return &FloorComponent{Depth: depth, Count: count}
+	// the floor the run begins on counts as its first floor change
+	return &FloorComponent{Depth: depth, Count: count, FloorChange: 1}
 }

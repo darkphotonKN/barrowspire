@@ -64,6 +64,13 @@ func validateDungeon(p DungeonParams, l DungeonLayout) error {
 	if err != nil {
 		return bad("secret shortcut: %v", err)
 	}
+	// the mystery chambers are carved last, each its own region after every
+	// other; the rules below that read the floor without them say so
+	// (FS-36KZS §B R14)
+	chamber, err := chamberCells(l)
+	if err != nil {
+		return bad("chambers: %v", err)
+	}
 
 	grid, err := regionGrid(p, l, floor)
 	if err != nil {
@@ -72,8 +79,8 @@ func validateDungeon(p DungeonParams, l DungeonLayout) error {
 	open := make([]bool, len(grid))
 	for c, id := range grid {
 		open[c] = id > 0
-		if want := (whole[c] && !cut[c]) || passage[c]; open[c] != want {
-			return bad("cell (%d, %d) walkable %v, want %v: the regions do not cover exactly the rooms' floors, the carved corridors and the secret shortcut",
+		if want := (whole[c] && !cut[c]) || passage[c] || chamber[c]; open[c] != want {
+			return bad("cell (%d, %d) walkable %v, want %v: the regions do not cover exactly the rooms' floors, the carved corridors, the secret shortcut and the chambers",
 				c%cols, c/cols, open[c], want)
 		}
 	}
@@ -84,10 +91,17 @@ func validateDungeon(p DungeonParams, l DungeonLayout) error {
 	if err := checkShell(p, l.Walls, open); err != nil {
 		return bad("walls: %v", err)
 	}
+	shut := make([]bool, len(open))
+	for c := range open {
+		shut[c] = open[c] && !chamber[c]
+	}
+	if err := checkShell(p, l.ShutWalls, shut); err != nil {
+		return bad("shut walls, the chambers left rock: %v", err)
+	}
 
 	corridor := make([]bool, len(grid))
 	for c, id := range grid {
-		corridor[c] = id > len(rects) && !passage[c]
+		corridor[c] = id > len(rects) && !passage[c] && !chamber[c]
 	}
 	for i, room := range l.Rooms {
 		want := roomDoorways(cols, rows, room.Rect, grid, corridor)
@@ -121,8 +135,103 @@ func validateDungeon(p DungeonParams, l DungeonLayout) error {
 	if n := reachable(cols, rows, []int{start.Y*cols + start.X}, open); n != walkable {
 		return bad("%d of %d walkable cells are unreachable from the start room", walkable-n, walkable)
 	}
-	if err := checkShortcut(p, l); err != nil {
+	if err := checkChambers(p, l); err != nil {
+		return bad("chambers: %v", err)
+	}
+	// R16: the chambers open no way past a barrier
+	carved := slices.Clone(whole)
+	for c := range carved {
+		carved[c] = carved[c] || chamber[c]
+	}
+	barred := append([]BarredRoom{l.Stairs}, l.Hidden...)
+	if !barredOff(cols, rows, carved, centreIndex(cols, rects[l.Roles.Start]), rects, barred) {
+		return bad("chambers: with every barrier shut and the chambers carved, a barred room is reachable or another cell is cut off")
+	}
+	if err := checkShortcut(p, l.withoutChambers()); err != nil {
 		return bad("secret shortcut: %v", err)
+	}
+	return nil
+}
+
+// chamberCells marks l's mystery chambers' cells; an error when a cell is
+// off the grid.
+func chamberCells(l DungeonLayout) ([]bool, error) {
+	cells := make([]bool, l.Cols*l.Rows)
+	for _, ch := range l.Chambers {
+		r := ch.Cells
+		if r.W <= 0 || r.H <= 0 || r.X < 0 || r.Y < 0 || r.X+r.W > l.Cols || r.Y+r.H > l.Rows {
+			return nil, fmt.Errorf("chamber %+v is empty or off the grid", r)
+		}
+		for _, c := range rectCells(l.Cols, r) {
+			cells[c] = true
+		}
+	}
+	return cells, nil
+}
+
+// withoutChambers is l as it stood before its first chamber was carved: the
+// regions before them, the shell walls with every chamber left rock. It
+// trusts the chambers to be the last regions, which checkChambers asserts.
+func (l DungeonLayout) withoutChambers() DungeonLayout {
+	if len(l.Chambers) == 0 {
+		return l
+	}
+	l.Regions = l.Regions[:len(l.Regions)-len(l.Chambers)]
+	l.Walls, l.Chambers = l.ShutWalls, nil
+	return l
+}
+
+/**
+* checkChambers requires the chambers p asks for and no other (FS-36KZS §B
+* R9-R14): an owed one, first, exactly when asked; a reward one only when
+* asked, never more than one, and then whenever a room can take one after the
+* owed one. Each
+* chamber's region follows the layout's other regions in order, a corridor
+* of exactly its cells, and its spot is one its host fits (chamberSpots) on
+* the floor as it stood before it was carved, so no host is the start, the
+* stairs or a hidden room and no room holds two.
+**/
+func checkChambers(p DungeonParams, l DungeonLayout) error {
+	n := len(l.Regions) - len(l.Chambers)
+	if n < len(l.Rooms) {
+		return fmt.Errorf("%d chambers but %d regions after the rooms", len(l.Chambers), len(l.Regions)-len(l.Rooms))
+	}
+	owed, reward := 0, 0
+	for k, ch := range l.Chambers {
+		switch {
+		case ch.Owed && k > 0:
+			return fmt.Errorf("owed chamber %d is not the first", k)
+		case ch.Owed:
+			owed++
+		default:
+			reward++
+		}
+		reg := l.Regions[n+k]
+		if ch.Region != reg.ID || reg.Kind != RegionCorridor || !reflect.DeepEqual(reg.Cells, []CellRect{ch.Cells}) {
+			return fmt.Errorf("chamber %d names region %d, but region %d is not a corridor of exactly its cells", k, ch.Region, reg.ID)
+		}
+		if ch.Host < 0 || ch.Host >= len(l.Rooms) {
+			return fmt.Errorf("chamber %d's host %d is not a room", k, ch.Host)
+		}
+		before := l
+		before.Regions, before.Chambers = l.Regions[:n+k], l.Chambers[:k]
+		if !slices.Contains(chamberSpots(before, ch.Host), chamberSpot{cells: ch.Cells, wallRow: ch.WallRow}) {
+			return fmt.Errorf("chamber %d at %+v, wall row %+v, is no spot room %d may take", k, ch.Cells, ch.WallRow, ch.Host)
+		}
+	}
+	switch {
+	case p.OwedChamber && owed != 1, !p.OwedChamber && owed != 0:
+		return fmt.Errorf("%d owed chambers, asked for %v", owed, p.OwedChamber)
+	case !p.RewardChamber && reward != 0:
+		return fmt.Errorf("%d reward chambers, none asked for", reward)
+	case reward > 1:
+		return fmt.Errorf("%d reward chambers, asked for one", reward)
+	case p.RewardChamber && reward == 0:
+		for i := range l.Rooms {
+			if len(chamberSpots(l, i)) > 0 {
+				return fmt.Errorf("no reward chamber where room %d can take one", i)
+			}
+		}
 	}
 	return nil
 }
@@ -313,15 +422,12 @@ func floorRects(cols, rows int, floor []int, region int) []CellRect {
 }
 
 // checkShapes checks every room's shape (FS-KE075 §Change: Room variety
-// R70-R72): one its size fits, the rectangle for the start, stairs, switch,
-// escape door and hidden rooms, and for at least PlainRooms of the rest at
-// least PlainMin either way round that are not treasure rooms.
+// R70-R72): one its size fits, the rectangle for the start, stairs and
+// hidden rooms, and for at least PlainRooms of the rest at least PlainMin
+// either way round that are not treasure rooms.
 func checkShapes(p DungeonParams, l DungeonLayout) error {
 	r := l.Roles
 	plain := []int{r.Start, r.Stairs}
-	if r.HasEscapeDoor() {
-		plain = append(plain, r.Switch, r.EscapeDoor)
-	}
 	for _, h := range l.Hidden {
 		plain = append(plain, h.Room)
 	}
@@ -398,19 +504,12 @@ func checkShell(p DungeonParams, walls []Rect, open []bool) error {
 }
 
 // checkRoles requires every role room to exist, the start room at least
-// StartMin a side, the stairs, switch and escape door at or past the median
-// distance, the treasure count in range, no room with two roles or a role and
-// a barrier, and every room's distance to be the walk from the start; on a
-// floor with an escape door, its room the far free room farthest by walk from
-// the stairs (FS-5FZ4J §A R7), and on one without, no switch or escape door.
+// StartMin a side, the stairs at or past the median distance, the treasure
+// count in range, no room with two roles or a role and a barrier, and every
+// room's distance to be the walk from the start.
 func checkRoles(p DungeonParams, l DungeonLayout, rooms []CellRect, open []bool) error {
 	r := l.Roles
 	all := append([]int{r.Start, r.Stairs}, r.Treasure...)
-	if p.EscapeDoor {
-		all = append(all, r.Switch, r.EscapeDoor)
-	} else if r.Switch != noRoom || r.EscapeDoor != noRoom {
-		return fmt.Errorf("switch %d and escape door %d on a floor with no escape door", r.Switch, r.EscapeDoor)
-	}
 	for _, h := range l.Hidden {
 		all = append(all, h.Room)
 	}
@@ -439,27 +538,8 @@ func checkRoles(p DungeonParams, l DungeonLayout, rooms []CellRect, open []bool)
 			return fmt.Errorf("room %d distance %d, want %d", i, room.Distance, dist[i])
 		}
 	}
-	median := medianDistance(dist, r.Start)
-	fixed := []int{r.Stairs}
-	if p.EscapeDoor {
-		fixed = append(fixed, r.Switch, r.EscapeDoor)
-	}
-	for _, i := range fixed {
-		if dist[i] < median {
-			return fmt.Errorf("role room %d is %d cells from the start, under the median %d", i, dist[i], median)
-		}
-	}
-	if !p.EscapeDoor {
-		return nil
-	}
-	var free []int
-	for i, d := range dist {
-		if d >= median && i != r.Start && i != r.Stairs && !slices.ContainsFunc(l.Hidden, func(h BarredRoom) bool { return h.Room == i }) {
-			free = append(free, i)
-		}
-	}
-	if want := free[farthestFrom(p.Cols, p.Rows, open, rooms, r.Stairs, free)]; r.EscapeDoor != want {
-		return fmt.Errorf("escape door in room %d, want room %d, the far room farthest from the stairs", r.EscapeDoor, want)
+	if median := medianDistance(dist, r.Start); dist[r.Stairs] < median {
+		return fmt.Errorf("the stairs room %d is %d cells from the start, under the median %d", r.Stairs, dist[r.Stairs], median)
 	}
 	return nil
 }

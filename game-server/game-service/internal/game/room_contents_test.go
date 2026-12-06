@@ -20,7 +20,7 @@ func contentFloors(t *testing.T, n int, f func(seed uint64, s *Session, d *dunge
 		s, _ := dungeonRun(t, seed, 1, 0)
 		for depth := 1; depth <= 2; depth++ {
 			if depth == 2 {
-				require.NoError(t, s.regenerateFloor())
+				require.NoError(t, s.stepFloor(components.StairsUp))
 			}
 			if s.dungeon != nil {
 				f(seed, s, s.dungeon)
@@ -41,13 +41,12 @@ func TestRoomContents_RolesClaimsAndTheRoll(t *testing.T) {
 			c := d.content(room)
 			counts[c]++
 			isRole := room == roles.Start || room == roles.Stairs || slices.Contains(roles.Treasure, room) ||
-				d.isRespite(room) || slices.ContainsFunc(d.layout.Hidden, func(h levelgen.BarredRoom) bool { return h.Room == room }) ||
-				(roles.HasEscapeDoor() && (room == roles.Switch || room == roles.EscapeDoor))
+				d.isRespite(room) || slices.ContainsFunc(d.layout.Hidden, func(h levelgen.BarredRoom) bool { return h.Room == room })
 			if isRole {
 				assert.Equal(t, contentRole, c, "seed %d room %d: a role room", seed, room)
 				continue
 			}
-			if d.encounter != nil && d.encounter.room == room {
+			if slices.ContainsFunc(d.encounters, func(e *encounterPlan) bool { return e.room == room }) {
 				assert.Equal(t, contentClaimed, c, "seed %d room %d: the encounter's", seed, room)
 			}
 		}

@@ -600,3 +600,5 @@ N7. **The party panel keeps its class word** ("Warrior · village" under a membe
 - Character creation and the landing page's class showcase: no character there holds a spec.
 
 ## Change: A reset at the Confessor → FS-8RZ51
+
+## Change: Kept floors and stairs down → FS-2A6D8

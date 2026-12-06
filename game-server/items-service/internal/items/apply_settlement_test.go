@@ -43,6 +43,7 @@ func TestHandler_ApplySettlement_AppliesOnceAcrossBothPaths(t *testing.T) {
 	drunk := uuid.New()
 	event := extractedEvent(potion())
 	event.PlayerItems[0].ConsumedItemIds = []string{drunk.String()}
+	event.PlayerItems[0].SentHome = []*pbevents.Item{potion()} // FS-544VP R21
 	runID := uuid.MustParse(event.SessionId)
 	eventID := uuid.New()
 	req := &pb.ApplySettlementRequest{EventId: eventID.String(), Event: event}
@@ -50,8 +51,8 @@ func TestHandler_ApplySettlement_AppliesOnceAcrossBothPaths(t *testing.T) {
 	if _, err := h.ApplySettlement(context.Background(), req); err != nil {
 		t.Fatalf("first call: %v", err)
 	}
-	if repo.stored() != 1 || len(repo.deleted) != 1 || repo.deleted[0].ids[0] != drunk || len(repo.released) != 1 || repo.released[0] != runID {
-		t.Fatalf("stored %d, deleted %v, released %v; want the find stored, the potion deleted, run %s released", repo.stored(), repo.deleted, repo.released, runID)
+	if repo.stored() != 2 || len(repo.deleted) != 1 || repo.deleted[0].ids[0] != drunk || len(repo.released) != 1 || repo.released[0] != runID {
+		t.Fatalf("stored %d, deleted %v, released %v; want the find and the sent item stored, the potion deleted, run %s released", repo.stored(), repo.deleted, repo.released, runID)
 	}
 	calls := len(repo.calls)
 

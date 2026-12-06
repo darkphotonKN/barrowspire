@@ -2303,8 +2303,6 @@
   ],
   "roles": {
     "start": 4,
-    "switch": -1,
-    "escape_door": -1,
     "stairs": 5,
     "treasure": [
       19

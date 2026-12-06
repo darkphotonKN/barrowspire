@@ -123,7 +123,7 @@ func TestChasm_PitsLedgeAndLever_NoGate(t *testing.T) {
 			}
 		}
 		far := nearestDeep(s, g.band) + ChasmBandCells - 1
-		stairs := onlyEntity(t, s, ecs.ComponentTypeStairs)
+		stairs := onlyFixture(t, s, ecs.ComponentTypeStairs)
 		levers := piecesOfKind(s, components.SealPieceBridgeLever)
 		require.Len(t, levers, 1, "one bridge lever")
 		for _, e := range []*ecs.Entity{stairs, levers[0]} {

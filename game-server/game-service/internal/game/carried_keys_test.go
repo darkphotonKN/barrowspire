@@ -7,6 +7,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // FS-310T5 §F R30: the keys a floor's party carries, as the takes leave them:
@@ -77,4 +78,20 @@ func TestCarriedKeys_CountsWhatTheStateSends(t *testing.T) {
 			assert.Equal(t, keysSent(runState(t, s, uuid.New())), s.carriedKeys(), "the count and the flags agree")
 		})
 	}
+}
+
+// A floor's key belongs to its floor: carried on floor 2, it counts toward
+// the bag on floor 2, not on floor 3, and again back on floor 2. FS-2A6D8 §E
+// R31; AC 16.
+func TestCarriedKeys_CountOnlyOnTheirOwnFloor(t *testing.T) {
+	s := newRun(t, &countingItemsClient{})
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	carryReliquaryKey(s)
+	require.Equal(t, 1, s.carriedKeys(), "carried on floor 2")
+
+	require.NoError(t, s.stepFloor(components.StairsUp))
+	assert.Equal(t, 0, s.carriedKeys(), "floor 2's key stays with floor 2")
+
+	require.NoError(t, s.changeFloor(2))
+	assert.Equal(t, 1, s.carriedKeys(), "carried again on return")
 }

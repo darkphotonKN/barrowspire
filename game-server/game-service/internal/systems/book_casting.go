@@ -19,8 +19,9 @@ import (
 * A cast breaks, with no effect, no cost and no cooldown, on the tick that
 * finds its caster out of play or gone from the world, their body not where it
 * stood when the cast was taken (whatever moved it), health lost to the tick's
-* combat, or an attack or cast of theirs gone off in it (R18). A floor change
-* ends it too (ReadyBookForNewFloor). A break is judged before the cast time's
+* combat, or an attack or cast of theirs gone off in it (R18). Every floor
+* change ends it too, a return to a kept floor as well (EndCastOnFloorChange).
+* A break is judged before the cast time's
 * end: one on the last tick has no effect. Casting does not root (R20): walking
 * is never refused, it breaks the cast.
 **/

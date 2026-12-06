@@ -32,7 +32,7 @@
 // first, in catalogue order as one page baked them before; each layered family whole on one), so
 // a --check bakes exactly what the bake did. A head layer's page is quantized to 256 colours
 // (lib/quantize.mjs) and written as an indexed PNG. Before anything is written, the size of
-// public/art is projected (du's 4 KiB blocks); past ART_CAP_MIB (Kranti's ~300 MiB, E5) the bake
+// public/art is projected (du's 4 KiB blocks); past ART_CAP_MIB (Kranti's 305 MiB: E5, raised from 300 for FS-36KZS/FS-2A6D8) the bake
 // stops and writes nothing.
 //
 // Determinism. A re-bake with unchanged inputs must produce no git diff (FS-2325V §B.3):
@@ -84,8 +84,9 @@ const REVIEW_ONLY = process.argv.includes("--layered-review");
 const GL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 /** How many browsers bake at once. */
 const WORKERS = Math.max(1, Number(process.env.BAKE_WORKERS ?? 3));
-/** The most public/art may take, in MiB as du measures it (4 KiB blocks): Kranti's E5 call. */
-const ART_CAP_MIB = 300;
+/** The most public/art may take, in MiB as du measures it (4 KiB blocks): Kranti's E5 call, raised
+ * from 300 to 305 on 2026-12-07 for the escape door arch and the stairs down. */
+const ART_CAP_MIB = 305;
 /** What one non-layered sheet weighs against a layered one when the families are dealt out. */
 const SOLO_LOAD = 0.22;
 
@@ -610,7 +611,7 @@ async function main() {
   const stale = existsSync(OUT_DIR) ? readdirSync(OUT_DIR).filter((f) => f.endsWith(".png") && !keep.has(f)) : [];
   const manifestChanged = !existsSync(MANIFEST) || readFileSync(MANIFEST, "utf8") !== json;
 
-  // the size public/art will take, projected before anything is written (R45, E5: ~300 MiB)
+  // the size public/art will take, projected before anything is written (R45, E5: 305 MiB)
   let projected = blocks(Buffer.byteLength(json));
   for (const size of result.sizes.values()) projected += blocks(size);
   const heads = Object.values(manifest.sheets).filter((s) => s.layer === "head").length;

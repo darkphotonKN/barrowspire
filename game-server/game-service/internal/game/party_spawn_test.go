@@ -110,13 +110,13 @@ func TestClimb_RegroupsTheLivingParty(t *testing.T) {
 			*transformOf(t, delverEntity(t, s, id)) = components.TransformComponent{X: 100 + float64(i)*600, Y: 100 + float64(i)*300}
 		}
 
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 		assertGrouped(t, s, living)
 		assert.Equal(t, escapedAt, *transformOf(t, delverEntity(t, s, escaped)), "the escaped are not placed")
 		firstRegroup := sortedPoints(transformsOf(t, s, living))
 
 		// and again on the top floor, at a fresh point
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 		assertGrouped(t, s, living)
 		assert.NotEqual(t, firstRegroup, sortedPoints(transformsOf(t, s, living)), "seed %d: the party regrouped where it last stood", seed)
 	}
@@ -154,7 +154,7 @@ func TestGatherParty_PlacementExhausted_StillPlaces(t *testing.T) {
 			// occupied-area scan (a dungeon floor's is in its start room, FS-KE075 §B R13)
 			s, ids := seatedRun(t, 4)
 			failGeneration(s)
-			require.NoError(t, s.regenerateFloor())
+			require.NoError(t, s.stepFloor(components.StairsUp))
 			s.objectOccupiedPlaceAreas = tt.occupied
 
 			s.gatherParty(0)

@@ -112,7 +112,7 @@ func TestRegenerateFloor_MercKeepsParryCharges(t *testing.T) {
 	parryChargesOf(t, entity).Current = 2
 	stanceOf(t, entity).Parries = 2
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	assert.Equal(t, 2, parryChargesOf(t, delverEntity(t, s, merc)).Current)
 	assert.Equal(t, 2, stanceOf(t, delverEntity(t, s, merc)).Parries)
@@ -142,7 +142,7 @@ func TestRegenerateFloor_StanceAndLockoutRunOnTheirOwnClocks(t *testing.T) {
 	midWindow := stance()
 	require.True(t, midWindow.Open)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	assert.Equal(t, midWindow, stance(), "the floor change leaves the open window as it was")
 
 	ticks(5) // 7 ticks after the opening
@@ -156,7 +156,7 @@ func TestRegenerateFloor_StanceAndLockoutRunOnTheirOwnClocks(t *testing.T) {
 	midLockout := stance()
 	require.Positive(t, midLockout.LockoutRemaining)
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	assert.Equal(t, midLockout, stance(), "the floor change leaves the lockout as it was")
 
 	ticks(19) // 29 ticks after the close

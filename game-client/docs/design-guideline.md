@@ -140,6 +140,7 @@ and the two are not required to agree (ADR-0025).
 | **Passive tree hues** (a lit tree picture only) | copper `#d49274`, steelBlue `#5f82b8`, teal `#3aa0b0`, frost `#8ac2e6`, verdigris `#5fa88a`, amethyst `#a088cc`, silver `#c2c8d0` |
 | **Book pigments** (a class book page roundel and the book's own world effects only) | pigmentVerdigris `#5b9a80`, pigmentOchre `#a88b52`, pigmentMadder `#8f5048`, pigmentLapis `#52699a`, pigmentBone `#ddd3bb` |
 | **Open tome** (the class book's panel only) | tomeLeather `#3b2a1d`, tomeVellumEdge `#c9b98f`, tomeVellumMiddle `#d8caa3`, tomeGutter `#a89772`, tomeInk `#2c2118`, tomeInkMuted `#5e4c34`, tomeInkMadder `#74392a` |
+| **Altar of Transferring Light** (its light and glow only) | transferLight `#c0d0f4` |
 
 **Umbra is narrow on purpose:** it is the archer's Shadow Shot (the bolt, its wake and gloom,
 and its aim arrow) and the Shadow Ranger's gloom (*Auras*), and nothing else. *(Amended at the
@@ -178,6 +179,18 @@ trap's wash), each in the pigment of the page that made it and always through `p
 from the tokens. Nothing else reads them: no other HUD element, creature, fixture or effect, and a world
 effect of the book that is not a page's own colour (the draught, afloat, hardened, the Long Night) keeps
 the barrow ramp.
+
+**The altar's looks each keep their own light** (the Altar of Consecration's `altar` model,
+FS-3103M, FS-5FZ4J §K R57, FS-544VP §F R34–R35). The Altar of Consecration is cold and unlit. The
+hallowed altar is warm limestone banded in gold, its two candles burning in amberBright, the
+torchlight's own colour. The **Altar of Transferring Light** is the one silver-blue light in the barrow:
+pale stone, a silvered slab, and a soft light held over its basin in **transferLight**, a pale
+moonlit silver-blue, bluer than the tree's silver and of low chroma (never the cyan the rules below
+forbid). transferLight is that altar's alone: its held light and motes, the water that catches
+them, a touch in its stone and silver, and its fixed light on the floor. Nothing else wears it, so
+a silver-blue glow across a dark room always means "something can be sent home here". The
+unlocked escape door's cold light (FS-36KZS R38) is a different cold: a pale necrotic sage, never
+silver-blue, and it means "the way out stands open".
 
 **Fire's ramp is for fire effects only** (a burn, an ember, a spark; FS-PQ2TW): it never marks an
 interactable, which stays amber, and never stands in for a light source's colour. It may also be

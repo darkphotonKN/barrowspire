@@ -35,6 +35,7 @@ import type { TutorialCardId } from "./tutorialCards";
 import type { HudMessage } from "./uiSceneHud";
 import type { LoreMessage } from "./uiSceneLore";
 import type { WaresMessage } from "./wares";
+import type { PickMessage } from "./offering";
 import { hearMove, type InputCamera, type ScenePointer, type WorldInput } from "./uiScenePointer";
 import { typingGuard, type SceneKeyboard } from "./worldKeyboard";
 
@@ -173,10 +174,11 @@ export const NO_FACTS: WorldFacts = {
 
 /**
  * What the UI scene asks the world to close (R11, R17): the letter panel, the dialogue; the run's
- * settlement record, its Close (§ Change: Phase 3, R57); the run's wares panel, its × or Esc (FS-9JV5K §F R22). The party panel and the gear overlay are the
+ * settlement record, its Close (§ Change: Phase 3, R57); the run's wares panel, its × or Esc (FS-9JV5K §F R22); the run's pick at the
+ * Altar of Transferring Light, its × or Esc (FS-544VP §E R29). The party panel and the gear overlay are the
  * UI scene's own (§ Change: Phase 2, R39; § Change: Phase 3, R55).
  */
-export type UiClose = "letter" | "dialogue" | "record" | "wares";
+export type UiClose = "letter" | "dialogue" | "record" | "wares" | "pick";
 
 /**
  * UI → world: what the UI scene asks of the world (R11). An Esc step's `close`; the ESC menu's rows that only the world can do (the town's and the field's
@@ -202,6 +204,11 @@ export type UiRequest =
   | { readonly kind: "burn"; readonly altar: string }
   /** The wares panel's Buy on a ware of the merchant it is open for: the run sends the `buy` (FS-9JV5K §F R23). */
   | { readonly kind: "buy"; readonly ware: string }
+  /**
+   * The pick's Send on a bag item, by its entity id: the run sends the one `interact` on the altar the pick
+   * is open at, naming it, and takes the pick down (FS-544VP §E R29).
+   */
+  | { readonly kind: "send"; readonly item: string }
   /** The gear overlay's Drink on a bag item, by its entity id: the run sends the `use_item` (FS-9JV5K §F R24). */
   | { readonly kind: "drink"; readonly item: string }
   /**
@@ -274,6 +281,7 @@ export type WorldAnswers = {
   readonly takeCurrency?: (entityId: string, part: CurrencyPart) => void;
   readonly burn?: (altar: string) => void;
   readonly buy?: (ware: string) => void;
+  readonly send?: (item: string) => void;
   readonly drink?: (item: string) => void;
   readonly destroy?: (item: string) => void;
   readonly tremor?: (durationMs: number, intensity: number) => void;
@@ -302,6 +310,8 @@ export function answering(answers: WorldAnswers): (request: UiRequest) => void {
         return answers.burn?.(request.altar);
       case "buy":
         return answers.buy?.(request.ware);
+      case "send":
+        return answers.send?.(request.item);
       case "drink":
         return answers.drink?.(request.item);
       case "destroy":
@@ -450,6 +460,8 @@ export interface UiScreen {
   lore?(message: LoreMessage): void;
   /** The run's wares panel shown, a purchase answered, or the panel down (FS-9JV5K §F R22, R23). */
   wares?(message: WaresMessage): void;
+  /** The run's pick at the Altar of Transferring Light shown, or taken down (FS-544VP §E R29). */
+  pick?(message: PickMessage): void;
   /** A tutorial card is due (FS-PG5A4 R18): the UI scene queues it, never stacked. */
   tutorialDue?(id: TutorialCardId): void;
 }
@@ -577,6 +589,12 @@ export interface UiBridge extends UiActWrapper {
    */
   wares(message: WaresMessage): void;
   /**
+   * The run's pick at the Altar of Transferring Light (FS-544VP §E R29): shown whole as plain data, again
+   * on any change, or taken down. The run owns its open state; the UI scene draws it and asks back
+   * (`send`, `close: pick`).
+   */
+  pick(message: PickMessage): void;
+  /**
    * A tutorial card is due (FS-PG5A4 R16, R18): the UI scene queues it, first come first shown, and raises
    * it when the screen is free (R19), if the account still owes it (its seen set, §D). The trigger is the
    * caller's, which asks again while it holds (R17).
@@ -609,6 +627,7 @@ export type WorldUi = Pick<
   | "confirmBurn"
   | "lore"
   | "wares"
+  | "pick"
   | "tutorialDue"
 > & {
   /** An interface effect a world's input plays (FS-WDM0X S7); its gameplay effects are its own player's. */
@@ -636,6 +655,7 @@ export const NO_UI: WorldUi = {
   confirmBurn: () => {},
   lore: () => {},
   wares: () => {},
+  pick: () => {},
   tutorialDue: () => {},
 };
 
@@ -780,6 +800,10 @@ export class GameUiBridge implements UiBridge {
 
   wares(message: WaresMessage): void {
     for (const screen of [...this.screens]) screen.wares?.(message);
+  }
+
+  pick(message: PickMessage): void {
+    for (const screen of [...this.screens]) screen.pick?.(message);
   }
 
   tutorialDue(id: TutorialCardId): void {

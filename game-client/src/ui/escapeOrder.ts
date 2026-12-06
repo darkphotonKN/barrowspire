@@ -11,7 +11,8 @@
  * closes it (R16), so nothing it covers opened after it. An armed page's disarm stands before the
  * whole order while a page is armed (FS-X2CMM R44a): the run's to answer, it closes nothing.
  * The run's wares panel comes after the letter panel, over the UI scene's own windows: the world
- * opened it last (FS-9JV5K §F R22).
+ * opened it last (FS-9JV5K §F R22). The run's pick at the Altar of Transferring Light stands where it
+ * does, for the same reason (FS-544VP §E R29).
  */
 
 export interface EscapeOpen {
@@ -30,15 +31,18 @@ export interface EscapeOpen {
   armed?: boolean;
   /** The run's wares panel (FS-9JV5K §F R22), opened by E on the merchant; absent elsewhere. */
   wares?: boolean;
+  /** The run's pick at the Altar of Transferring Light (FS-544VP §E R29), opened by E on it; absent elsewhere. */
+  pick?: boolean;
 }
 
-export type EscapeStep = "disarm" | "controls" | "letter" | "wares" | "close-menu" | "book" | "gear" | "party" | "tree" | "open-menu";
+export type EscapeStep = "disarm" | "controls" | "letter" | "wares" | "pick" | "close-menu" | "book" | "gear" | "party" | "tree" | "open-menu";
 
 export function escapeStep(open: EscapeOpen): EscapeStep {
   if (open.armed) return "disarm";
   if (open.controls) return "controls";
   if (open.letter) return "letter";
   if (open.wares) return "wares";
+  if (open.pick) return "pick";
   if (open.menu) return "close-menu";
   if (open.book) return "book";
   if (open.party) return "party";

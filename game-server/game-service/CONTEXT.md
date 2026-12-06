@@ -299,9 +299,9 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Shell wall** — a dungeon floor's wall: the non-walkable cells next to a walkable one (diagonals
   included), merged into axis-aligned rects. Rock deeper than the shell is **void**: no entity, no
   collision, never reached.
-- **Room role** — what a room is for on its floor: **start** (the party's spawn), **switch**,
-  **escape door**, **stairs**, **treasure** (a chest and an elite guard), or none. Server-only:
-  never on the wire.
+- **Room role** — what a room is for on its floor: **start** (the party's spawn), **stairs**,
+  **treasure** (a chest and an elite guard), or none. Server-only: never on the wire. The switch
+  and escape door are no room's role: they stand in mystery chambers (FS-36KZS).
 - **Floor map** — the static description of the current floor sent to a client once (`floor_map`):
   size, cell size, regions (dungeon floors only) and wall rects. Sent on run entry, floor change,
   reconnect and on request. Never per tick.
@@ -414,9 +414,88 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Way out** — what opens where the top floor's boss fell (the champion, or Daa'gon): stepping
   through is an escape in every respect, without the switch or the escape door. Only the top
   floor's boss opens one. Not the escape door, which stays.
-- **Room trial** — the dev-only one-floor solo run on a fixed layout, one room of each challenge
-  and hidden-find kind, behind its own dev gate. Not the Dev Test Room (a field world) and not the
-  Endgame test run (random layouts).
+- **Room trial** — the dev-only run of two fixed floors behind its own dev gate, one working copy
+  of every kind laid across them (challenges, hidden finds, seals, encounters, mystery chambers,
+  the merchant and the altars), entered alone or by a party through party entry (FS-JKGJF §Change:
+  Every variant in the trial). Its floors are kept for the run, and floor 2 has stairs down to
+  floor 1. It settles nothing. Not the Dev Test Room (a field world) and not the Endgame test run
+  (random layouts).
+
+### Mystery walls, the hidden escape and kept floors (FS-36KZS, FS-2A6D8, FS-544VP, ADR-0113; locked 2026-12-05)
+
+- **Mystery wall** — a section of a **room's** wall, never a corridor's, that hides a **mystery
+  chamber**. Never in the start room or the stairs room; any other room may hold one whatever it
+  rolled, drawn uniformly, so no room kind gives it away. **Detected** like a trap or a secret door:
+  undetected until an in-play delver's body centre is within 2 cells, then detected for the run, and
+  nothing of it is on the wire before. Opened by a **5 s timed interact** on the FS-MQYEX rules
+  (moving, a hit, leaving reach, going out of play or a floor change cancels it); on completion it
+  opens for everyone for the floor's life and the floor map is re-sent with the chamber. **Not the
+  secret door**: a secret door spans a corridor and opens a hidden room with a 2 s search; a mystery
+  wall stands in a room and opens a mystery chamber. Pages that reveal secret doors do not touch
+  it (v1). *Avoid*: "channel" for its opening (see **Timed open**), "secret wall".
+- **Mystery chamber** — the small fixed-shape alcove carved into the rock behind a mystery wall,
+  outside its room's footprint; the generator reserves the rock and proves the shape (FS-5FZ4J R8),
+  and it never blocks its room's pieces, doorways or paths. Holds one thing: the switch, the escape
+  door, or a reward chamber's content. **Not a room** (it has no role and rolls no contents) and
+  not a **hidden room** (which a secret door opens).
+- **Reward chamber** — a mystery chamber holding the wandering merchant or a better chest (a
+  **reward chest**), half and half, the chest when the floor's own merchant roll already placed
+  one. Floors 2 to the top minus 1, 25% a floor. **Additive**: rolled on its own stream inside a room
+  that already rolled its contents; it takes no room's roll and no encounter, challenge or merchant
+  slot, so a floor's expected encounters go up by its chance. Not a **challenge room** and not the
+  reward chest itself (that is what it may hold).
+- **The hidden escape** — the run's one **escape door** and its one **switch**, each in a mystery
+  chamber, on two different floors: the door's floor drawn from 2 to the top, the switch's always
+  lower. Where they stand is the run's **escape plan** (door floor, switch floor, pulled), rolled
+  with the run's height and kept on the run-level entity. Pulling the switch unlocks the door for
+  the run and raises a run-wide lore line. Replaces
+  every floor 2+ having its own pair standing in plain rooms (FS-F6F88, FS-5FZ4J R6-R7); a floor
+  that falls back to buildings places what it owes in the open. The escape door's chamber has a
+  fixed shape, so the door is drawn set into its back wall. Not the **way out**, the other escape.
+- **Altar of Transferring Light** (FS-544VP) — the Altar of Consecration's model, recoloured and
+  renamed, on 20% of dungeon floors 2 to the top, at most one a floor, standing in a **quiet
+  room** or a container room (additive, as a reward chamber is; never a role, claimed, hidden or mystery-chamber spot),
+  drawn on its own stream. Where a delver can **send home** one find. The altar is never spent:
+  every delver may use it. On the wire `transfer_altar`. Never the **hallowed altar** or the
+  **Altar of Consecration**: they share a model, not a name, a rule or a wire kind. *Avoid*: "the
+  altar" bare, "transfer altar" in prose (it is the wire and code key only).
+- **Send home** (FS-544VP) — a delver giving one **unsafe find** from their own bag (never worn,
+  never run currency, a carried key or a safe item) to the Altar of Transferring Light: an
+  `interact` on the altar carrying `item_id`, then the **offering**. On completion the item is taken
+  out of the bag and its entity removed, so it is gone for the rest of the run, and a copy rides the
+  body in the **sent-home record** until the delver settles, when it lands in their **stash**,
+  whatever the outcome. **One sending per delver per run**, across every altar; refused
+  `already_sent` after it, `not_sendable` for an item that does not qualify. Design talk says "run
+  find"; here it is always an unsafe find.
+- **Offering** (FS-544VP) — the 2 s timed interact (FS-MQYEX rules, target kind `offer`) at the
+  Altar of Transferring Light, recording the offered item's entity id. Each delver's offering is
+  their own: two at one altar each complete, and FS-MQYEX's "first to finish completes it for every
+  delver" does not apply. Cancelled like any timed interact (moving, a hit, attacking, leaving
+  reach); a cancelled one, or one whose item no longer qualifies at completion, sends nothing and
+  spends nothing. Not a **prayer** at the hallowed altar. *Avoid*: "channel" (see **Timed open**).
+- **Sent-home record** (FS-544VP) — the component on the delver's body holding the copy of each
+  item they sent home (as it would extract: template, stats, rarity, levels, affixes) and marking
+  their one use spent. It rides the body like the **consumed record**, across floor changes, kept
+  floors and reconnects, and nothing in the world clears it. Every settlement of the delver
+  (escape, death, removal, the run's end) carries it, apart from the `held` filter, as the raw
+  player state's `SentHome` and the event's `PlayerItems.sent_home`; items-service stores each one
+  as a new AVAILABLE stash instance, never refused by the stash cap. On the wire the player state's
+  `sent_home: true` says it is set.
+- **Kept floor** — a floor the party has visited in this run, whose state the run keeps for its
+  life (ADR-0113). It keeps its built layout (the dungeon, the nav grid as it stands, the floor
+  pool, the occupied areas, the size) and its live entities, moved out of the run's entity manager
+  and back in with the same ids (monsters alive with their health or dead, containers and what is
+  left in them, ground items, seals and gates, traps, opened secret doors and mystery walls, the
+  fountain's pool, the encounter's progress, the switch, altars spent, allies left behind). Nothing
+  of it is regenerated. Returning restores it exactly: nothing respawns, nothing rerolls. Frozen,
+  not simulated, while the party is elsewhere. The **stairs down**, standing at the arrival point
+  of every floor above the run's first, take the gathered party to the stairs up of the kept floor
+  below; climbing back up to a visited floor restores it too. Only a floor never visited is generated. Not a **kept member**.
+- **Floor change** — the run's count of floor changes, kept on the floor component
+  (`FloorChange`): 1 once the first floor stands, one more at every floor change, up or down. Sent
+  as `floor_change` on the run state and every `floor_map`, so the client tells a new floor from a
+  late frame by it rather than by the floor number, which may now go down (FS-2A6D8 §A R8, §F
+  R35). *Avoid*: "arrival" for it (**Arrival** is a handoff player's connection reaching the host).
 
 ### The wandering merchant (FS-9JV5K, ADR-0093)
 
@@ -439,10 +518,11 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 ### Encounters (FS-4EC7Z)
 
 - **Encounter** — a group of humanoid NPCs met on a Spire floor (at most one a floor, about 40% of
-  floors 2+, never floor 1 or the top), of one **encounter kind**: **Lost Pilgrims** (defend them
-  from a wave; a better chest if one lives), **Captives** (caged; freed, they fight beside the
-  party), **Cutthroats** (talk first; half turn hostile, the rest reveal the hidden room). An
-  encounter NPC is not a monster until it turns, and never a hub NPC.
+  floors 2+, never floor 1 or the top; the room trial's floor 1 holds one of each kind), of one
+  **encounter kind**: **Lost Pilgrims** (defend them from a wave; a better chest if one lives),
+  **Captives** (caged; freed, they fight beside the party), **Cutthroats** (talk first; half turn
+  hostile, the rest reveal the hidden room). An encounter NPC is not a monster until it turns, and
+  never a hub NPC.
 - **Hired ally** — an encounter NPC fighting on the party's side: hired (FS-X2CMM's Strike a
   Deal) or freed. Follows its **hirer** (the delver who hired it, or who opened the cage for freed captives), fights monsters, holds a
   pressure plate, triggers traps, is targeted by monsters, never climbs. At most 3 a party. Its

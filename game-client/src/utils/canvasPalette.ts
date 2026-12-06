@@ -165,6 +165,11 @@ export const palette = {
    */
   wayOutLight: BARROW_HEX.vellum,
   /**
+   * The pool an unlocked or open escape door stands in (FS-36KZS §G R38): cold light, necrotic's teal
+   * paled toward vellum, as the baked arch's spill is; never amber, which means interactable.
+   */
+  escapeDoorLight: mix(BARROW_HEX.necrotic, BARROW_HEX.vellum, 0.4),
+  /**
    * The hub's stash chest (FS-VPD8Y R32): the run's chest under a slight brass cast, stood on a
    * dark plate with a brass trim, so it reads as the town's and not a run's coffer. Not amber:
    * its "Stash" marker carries the interactable channel.
@@ -192,6 +197,16 @@ export const palette = {
    * wall reads as the mural's kin and not the mural. Only open rows: never a tree hue (canvasPalette.test.ts).
    */
   wallClueVellum: BARROW_HEX.vellum,
+  /**
+   * A mystery wall's code-drawn look (FS-36KZS §F R37, `mysteryWall.ts`), all stone and none of it
+   * amber (the reveal key's outline says it can be worked): its hairline seam a pitch-dark joint with
+   * a lip lit from screen-left beside it, as the bake's key light falls; its cracks the same dark
+   * opening wider; and the grit sifting from them pale stone dust.
+   */
+  mysteryWallSeam: mix(BARROW_HEX.pitch, BARROW_HEX.slate, 0.25),
+  mysteryWallSeamLit: tint(BARROW_HEX.slateLight, 0.25),
+  mysteryWallCrack: BARROW_HEX.pitch,
+  mysteryWallDust: mix(BARROW_HEX.slateLight, BARROW_HEX.vellumDark, 0.5),
   /** Stairs up (FS-F6F88 req 30): cold stone treads, amber nosing so they read as climbable. */
   stairsTread: BARROW_HEX.slate,
   stairsRiser: shade(BARROW_HEX.slate),
@@ -649,6 +664,12 @@ export const palette = {
    * guideline "Gameplay accent"): the player can act on him.
    */
   merchantLantern: BARROW_HEX.amberBright,
+  /**
+   * FS-544VP §E R26, §F R35: the Altar of Transferring Light's held light on the floor, in its own
+   * transferLight (the one cool light in the barrow), worn by nothing else; and the cast its stand-in
+   * wears over the hallowed altar's sheet until its own sheet is baked.
+   */
+  transferAltarLight: BARROW_HEX.transferLight,
   /**
    * FS-9JV5K §F R22, R23: the wares panel's price in gold (the purse's brass, as gold reads in the
    * gear overlay) and its refusal line (error copy's lifted oxblood: money clarity, never lore).

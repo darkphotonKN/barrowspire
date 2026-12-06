@@ -398,6 +398,18 @@ describe("gameStore floor map (FS-KE075 §H.40)", () => {
     expect(s.getState().floorMap?.floor).toBe(2);
   });
 
+  // FS-2A6D8 §G R38 (I-2A6D8-4): by the floor change, either way, once the server sends it
+  it("keeps a lower floor's map from a later floor change (the stairs down), and drops one from an earlier floor change", () => {
+    const s = store();
+    s.getState().receiveFloorMap({ ...map("run-1", 3), floor_change: 2 });
+    const below = { ...map("run-1", 2), floor_change: 3 };
+    s.getState().receiveFloorMap(below);
+    expect(s.getState().floorMap).toBe(below);
+
+    s.getState().receiveFloorMap({ ...map("run-1", 3), floor_change: 2 });
+    expect(s.getState().floorMap).toBe(below);
+  });
+
   it("takes the same floor's map again (an answer to request_floor_map)", () => {
     const s = store();
     const first = map("run-1", 2);

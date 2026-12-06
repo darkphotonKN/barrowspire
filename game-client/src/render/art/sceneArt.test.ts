@@ -110,8 +110,8 @@ describe("a scene's atlas pages (FS-C4JWH §A R3, §B R6–R7)", () => {
   // the archer's hound (FS-X2CMM R47) is a group no table names, so resident (§A R3)
   // and the mercenary's and the wizard's layered figures on their groups' later pages, their
   // default heads with them (FS-4X983 R24, R25); their other hairstyles are on demand (R26)
-  it("should hold the 31 resident pages and no scene-scoped one at boot", () => {
-    expect(RESIDENT_ART_PAGES).toHaveLength(31);
+  it("should hold the 34 resident pages and no scene-scoped one at boot", () => {
+    expect(RESIDENT_ART_PAGES).toHaveLength(34);
     expect(sorted(sceneAtlases(manifest, RESIDENT_ART))).toEqual([...RESIDENT_ART_PAGES]);
   });
 

@@ -31,7 +31,7 @@ func TestMonsterNavigation_Floor1_FarthestMonstersReachTheDelver(t *testing.T) {
 func TestMonsterNavigation_Floor2_FarthestMonstersReachTheDelver(t *testing.T) {
 	for _, seed := range []uint64{1, 2, 3, 4} {
 		s, ids := dungeonRun(t, seed, 1, 0)
-		require.NoError(t, s.regenerateFloor())
+		require.NoError(t, s.stepFloor(components.StairsUp))
 		require.NotNil(t, s.dungeon, "seed %d: floor 2 is a dungeon", seed)
 		assertFarthestMonstersReach(t, s, ids[0], seed)
 	}

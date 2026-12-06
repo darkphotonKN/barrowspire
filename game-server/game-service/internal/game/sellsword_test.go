@@ -116,7 +116,7 @@ func TestRegenerateFloor_KeepsTheSellswordsCharges(t *testing.T) {
 	body := delverEntity(t, s, memberID)
 	parryPoolOf(t, body).Current = 4
 
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 
 	pool := parryPoolOf(t, body)
 	assert.Equal(t, 4, pool.Current)

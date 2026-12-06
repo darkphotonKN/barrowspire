@@ -272,7 +272,7 @@ func runWithKindRand(t *testing.T, r lootRand) *Session {
 	s.InitialSystems()
 	s.InitialMapObjects(nil)
 	failGeneration(s)
-	require.NoError(t, s.regenerateFloor())
+	require.NoError(t, s.stepFloor(components.StairsUp))
 	return s
 }
 

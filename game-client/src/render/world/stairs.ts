@@ -1,7 +1,8 @@
 /**
- * Stairs up on the canvas (FS-F6F88 req 27, 30): one interactable per stairs entity in the run's
+ * Stairs on the canvas (FS-F6F88 req 27, 30): one interactable per stairs entity in the run's
  * state broadcast, diffed by `entity_id` like the switch and the escape door, and none on the top
- * floor, where the list is empty.
+ * floor, where the list is empty. The scene keeps one set for `stairs`, the way up, and one for
+ * `stairs_down`, empty on the run's first floor (FS-2A6D8 §G R36), each with its own look.
  *
  * The set drives the scene's objects through {@link StairsStage}, the narrow slice of Phaser it
  * needs, so it is tested without a canvas.

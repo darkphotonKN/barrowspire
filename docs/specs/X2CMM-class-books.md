@@ -788,3 +788,5 @@ W5. **Tests per source (owner):** one test for each delver-side source in W3 sho
 - Monster area abilities hitting the wolf.
 
 ## Change: Challenge rooms → FS-9TR4A
+
+## Change: Kept floors and stairs down → FS-2A6D8
