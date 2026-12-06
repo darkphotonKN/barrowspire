@@ -52,12 +52,11 @@ func (m *EntityManager) RemoveEntity(id uuid.UUID) {
 
 /**
 * GetAllEntities returns a slice copy to prevent direct access to the map
-* which would allow the caller to use update or delete without locks
+* which would allow the caller to add / remove from the state map
 **/
 func (m *EntityManager) GetAllEntities() []*Entity {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	// TODO: determine if necessary
 	entityList := make([]*Entity, len(m.entities))
 
 	index := 0

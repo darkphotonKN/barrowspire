@@ -605,11 +605,11 @@ func (s *Session) manageClientMessages() {
 				continue
 			}
 
+			// parse payload based on message action
+			parsedPayload, err := msg.Message.ParsePayload()
+
 			switch constants.Action(msg.Message.Action) {
 			case constants.ActionMove:
-				// parse payload based on message action
-				parsedPayload, err := msg.Message.ParsePayload()
-
 				if err != nil {
 					slog.Error("Failed to parse payload - types don't match", "player_id", playerID, "error", err)
 					s.sendErrorToPlayer(playerID, msg.Message.Action, "failed to parse move request")
@@ -627,7 +627,6 @@ func (s *Session) manageClientMessages() {
 				})
 
 			case constants.ActionInteract:
-				parsedPayload, err := msg.Message.ParsePayload()
 
 				if err != nil {
 					slog.Error("Failed to parse interact payload", "player_id", playerID, "error", err)
@@ -667,7 +666,6 @@ func (s *Session) manageClientMessages() {
 				})
 
 			case constants.ActionAttack:
-				parsedPayload, err := msg.Message.ParsePayload()
 
 				if err != nil {
 					slog.Error("Failed to parse loot payload", "player_id", playerID, "error", err)
@@ -699,7 +697,6 @@ func (s *Session) manageClientMessages() {
 
 			case constants.ActionCastSkill:
 				slog.Debug("Action from client was cast_skill")
-				parsedPayload, err := msg.Message.ParsePayload()
 
 				if err != nil {
 					slog.Error("Failed to parse cast_skill payload", "player_id", playerID, "error", err)
@@ -716,7 +713,6 @@ func (s *Session) manageClientMessages() {
 
 			case constants.ActionRoll:
 				// A roll, judged on the tick and never answered. FS-7P736 §A R1–R2, R6.
-				parsedPayload, err := msg.Message.ParsePayload()
 				if err != nil {
 					slog.Debug("Failed to parse roll payload", "player_id", playerID, "error", err)
 					continue
@@ -727,7 +723,6 @@ func (s *Session) manageClientMessages() {
 
 			case constants.ActionUseItem:
 				// A bag item used on the tick (an antidote). FS-9JV5K §D R17.
-				parsedPayload, err := msg.Message.ParsePayload()
 				if err != nil {
 					slog.Debug("Failed to parse use_item payload", "player_id", playerID, "error", err)
 					s.sendErrorToPlayer(playerID, msg.Message.Action, "failed to parse use_item request")
@@ -748,7 +743,6 @@ func (s *Session) manageClientMessages() {
 
 			case constants.ActionDestroyItem:
 				// A bag item destroyed on the tick. FS-DQ0VV §E R32.
-				parsedPayload, err := msg.Message.ParsePayload()
 				if err != nil {
 					slog.Debug("Failed to parse destroy_item payload", "player_id", playerID, "error", err)
 					s.sendErrorToPlayer(playerID, msg.Message.Action, "failed to parse destroy_item request")
@@ -769,7 +763,6 @@ func (s *Session) manageClientMessages() {
 			case constants.ActionBuy:
 				// A buy from the wandering merchant, judged on the tick.
 				// FS-9JV5K §B R5.
-				parsedPayload, err := msg.Message.ParsePayload()
 				if err != nil {
 					slog.Debug("Failed to parse buy payload", "player_id", playerID, "error", err)
 					s.sendErrorToPlayer(playerID, msg.Message.Action, "failed to parse buy request")
@@ -794,8 +787,6 @@ func (s *Session) manageClientMessages() {
 					"message_action", msg.Message.Action,
 					"message_payload_raw", msg.Message.Payload,
 				)
-
-				parsedPayload, err := msg.Message.ParsePayload()
 
 				if err != nil {
 					slog.Error("Failed to parse payload - types don't match", "player_id", playerID, "error", err)
@@ -906,7 +897,6 @@ func (s *Session) manageGameLoop() {
 			// a run's first floor is built on the server's goroutine while this
 			// loop runs: the build and a tick hold this in turn, never together
 			s.buildMu.Lock()
-
 			entities, err := s.advanceTick(1.0 / float64(constants.GameFrameRate))
 			s.buildMu.Unlock()
 			if err != nil {
@@ -944,6 +934,7 @@ func (s *Session) advanceTick(deltaTime float64) ([]*ecs.Entity, error) {
 	// between ticks: a floor change lands before the tick reads the world
 	s.applyRequestedFloorChange()
 
+	// system update steps
 	s.step(deltaTime, s.EntityManager.GetAllEntities())
 
 	// broadcast state update to all players
@@ -1165,6 +1156,7 @@ func (s *Session) applyIntents() {
 		return
 	}
 
+	// run the state updates, serialized
 	for _, apply := range intents {
 		apply()
 	}
