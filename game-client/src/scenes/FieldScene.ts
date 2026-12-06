@@ -104,6 +104,7 @@ import { cursorWorldOf, fieldCombatOnScene, type FieldCombat } from "./fieldComb
 import { bindTreeAbilityKey } from "./treeAbilityKey";
 import { placeOnJump } from "@/render/jump";
 import { FieldPiles } from "./fieldPiles";
+import { personalLook } from "@/render/world/personalContainer";
 import { fieldBossFrameOnScene, type FieldBossFrame } from "./fieldBossFrame";
 import { fieldLoreOnScene, type FieldLoreObjects, type LorePort } from "./fieldLoreObjects";
 import { fieldDormantPropsOnScene, type FieldDormantProps } from "./fieldDormantProps";
@@ -801,6 +802,21 @@ export class FieldScene extends Phaser.Scene {
             show: (isOpen) => {
               const frame = sackFrame(isOpen);
               showState(sprite, this.art, sheet, frame, SACK.placeholder[frame]);
+              standAt(sprite, at);
+            },
+            destroy: () => sprite.destroy(),
+          };
+        },
+        // a tomb's personal container drawn as the dressing it stands in place of: the burial urn,
+        // closed until opened, or the open sarcophagus; dimmed while spent (FS-RSRDG §Change: Tomb loot
+        // 2026-12-06 TL9)
+        placePersonal: (at, kind) => {
+          const sprite = this.add.sprite(0, 0, personalLook(kind, false, false).fallback);
+          return {
+            show: (isOpen, spent) => {
+              const look = personalLook(kind, isOpen, spent ?? false);
+              showState(sprite, this.art, look.sheet, look.frame, look.fallback);
+              sprite.setAlpha(look.alpha);
               standAt(sprite, at);
             },
             destroy: () => sprite.destroy(),

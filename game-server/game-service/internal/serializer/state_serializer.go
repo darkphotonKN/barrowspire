@@ -693,10 +693,12 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 					X: transform.X,
 					Y: transform.Y,
 				},
-				IsOpen:   isOpen,
-				Items:    items,
-				Locked:   container.Locked,
-				Currency: heldCurrency(isOpen, container.Held),
+				IsOpen:    isOpen,
+				Items:     items,
+				Locked:    container.Locked,
+				Currency:  heldCurrency(isOpen, container.Held),
+				Personal:  container.Personal,
+				OwnCopyOf: container.OwnCopyOf,
 			}
 			if container.ReservedFor != uuid.Nil {
 				containerState.ReservedFor = container.ReservedFor.String()
@@ -1007,6 +1009,10 @@ func (s *StateSerializer) FormatStateToClientState(backendState *types.BackendGa
 		}
 	}
 
+	// a personal container is the recipient's own: their copy in its place,
+	// nobody else's copy ever (FS-RSRDG §Change: Tomb loot 2026-12-06 TL3)
+	state.Containers = ownView(state.Containers, playerID)
+
 	// the hub says where its walls are, an empty list when none; a run and a
 	// field leave the key out (FS-JMQ16 §G R30e). The slice header is copied,
 	// as the stairs' is.
@@ -1106,6 +1112,44 @@ func (s *StateSerializer) RestBackendStatePool(state *types.BackendGameState) {
 	state.DormantProps = fresh(state.DormantProps)
 	state.Contract = nil
 	state.ContractTaker = uuid.Nil
+}
+
+/**
+* ownView is the containers as the recipient is sent them: every other
+* member's own copy of a personal container left out, and the shut personal
+* container left out where the recipient has their own copy of it. A list
+* holding no copy is handed back as it is; otherwise a new list, never sharing
+* memory with containers. FS-RSRDG §Change: Tomb loot 2026-12-06 TL3, TL5.
+**/
+func ownView(containers []*types.ContainerState, playerID uuid.UUID) []*types.ContainerState {
+	var mine map[string]bool
+	copies := false
+	for _, c := range containers {
+		if c.OwnCopyOf == uuid.Nil {
+			continue
+		}
+		copies = true
+		if c.OwnCopyOf == playerID {
+			if mine == nil {
+				mine = map[string]bool{}
+			}
+			mine[c.Personal] = true
+		}
+	}
+	if !copies {
+		return containers
+	}
+	kept := make([]*types.ContainerState, 0, len(containers))
+	for _, c := range containers {
+		if c.OwnCopyOf != uuid.Nil && c.OwnCopyOf != playerID {
+			continue
+		}
+		if c.OwnCopyOf == uuid.Nil && c.Personal != "" && mine[c.Personal] {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept
 }
 
 // fresh is an empty list on new memory as large as the old, or nil if it was

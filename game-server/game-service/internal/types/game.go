@@ -219,7 +219,9 @@ type ItemState struct {
 type ContainerState struct {
 	ContainerID uuid.UUID `json:"container_id"`
 	EntityID    uuid.UUID `json:"entity_id"`
-	// Kind is "chest" or "drop_pile". FS-4R9M9 §Requirements 55.
+	// Kind is "chest", "sack", "drop_pile", "hidden_cache", or a tomb's
+	// personal "urn" or "sarcophagus". FS-4R9M9 §Requirements 55; FS-RSRDG
+	// §Change: Tomb loot 2026-12-06 TL2.
 	Kind     string       `json:"kind"`
 	Position *Position    `json:"position"`
 	IsOpen   bool         `json:"is_open"`
@@ -235,6 +237,11 @@ type ContainerState struct {
 	// take by a click; absent when it holds none, and on every shut
 	// container. FS-T60CR §F R29a.
 	Currency *ContainerCurrency `json:"currency,omitempty"`
+	// Personal is a personal container's name and OwnCopyOf, on a member's
+	// own copy of one, that member: what each recipient's state is cut by,
+	// never sent. FS-RSRDG §Change: Tomb loot 2026-12-06 TL3.
+	Personal  string    `json:"-"`
+	OwnCopyOf uuid.UUID `json:"-"`
 }
 
 // ContainerCurrency is a container's held run currency on the wire: its gold

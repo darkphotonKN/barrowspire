@@ -145,6 +145,9 @@ type bootOptions struct {
 	// reset with a price is refused (FS-8RZ51 §Change: A reset at the
 	// Confessor U13, U18)
 	resetPurse ResetPurse
+	// where every field's personal containers claim their lockouts; nil, and
+	// every open of one is refused loot_unavailable (ADR-0119)
+	lootLockouts game.LootLockouts
 }
 
 // newBootOptions are the defaults with opts applied: visits settled to the log
@@ -167,6 +170,13 @@ func WithVisitSettler(settler VisitSettler) Option {
 // debit in production. FS-9JV5K §B R7, ADR-0093.
 func WithWallet(wallet game.WalletDebiter) Option {
 	return func(o *bootOptions) { o.wallet = wallet }
+}
+
+// WithLootLockouts has every field claim and read its personal containers'
+// lockouts in locks, the pod's Redis in production. ADR-0119; FS-RSRDG
+// §Change: Tomb loot 2026-12-06 TL5–TL7.
+func WithLootLockouts(locks game.LootLockouts) Option {
+	return func(o *bootOptions) { o.lootLockouts = locks }
 }
 
 // WithResetPurse has a passive reset with a price charged from purse and
@@ -238,6 +248,10 @@ func (s *Server) createFieldSessions(fields []laidOutField) {
 		field.InitialFieldMapObjects(place, laidOut.layout)
 		// a field's Recall pulls only the caster's party, as the pod names it (ADR-0118)
 		field.UseParties(s.partyMembership)
+		// its personal containers' lockouts live in the pod's store (ADR-0119)
+		if s.lootLockouts != nil {
+			field.UseLootLockouts(s.ctx, s.lootLockouts)
+		}
 
 		s.mu.Lock()
 		s.sessions[field.ID] = field

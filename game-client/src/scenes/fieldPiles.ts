@@ -1,5 +1,13 @@
 import { ActionType, type InteractPayload } from "@/assets/types/client";
-import { placedKind, type ContainerKind, type ContainerState, type ItemState } from "@/types/gameState";
+import {
+  holdsPlunder,
+  isPersonal,
+  placedKind,
+  type ContainerKind,
+  type ContainerState,
+  type ItemState,
+  type PersonalKind,
+} from "@/types/gameState";
 import type { Point } from "@/render/iso";
 import { pileAlpha, reservedForOther } from "@/render/world/dropPile";
 import { lootMessage } from "@/ui/ContainerView";
@@ -17,8 +25,15 @@ import { ViewBaseline } from "./viewMove";
  * open after the player reached for it, never on the key press, so an open the server refuses
  * leaves nothing open and empty. A sack (FS-1D6BX §Requirements 13, D5) is a chest in all of this
  * but its look: drawn as a sack, and reached, opened, restocked and never reserved as a chest is.
- * A kind this client does not know is a chest (D2). Phaser-free: the scene hands it a stage to
- * draw on, the satchel, a port for words and sends, and a clock.
+ * A kind this client does not know is a chest (D2). A tomb's burial urn or open sarcophagus is a
+ * personal container (FS-RSRDG §Change: Tomb loot 2026-12-06 TL9): drawn as itself, opened as a chest
+ * is, but the server answers the open with my own copy of it, a new entity on the same container id,
+ * sent to me alone in the shut one's place, so a reach follows the container id and waits longer
+ * ({@link PERSONAL_OPEN_WINDOW_MS}); drawn dimmed while spent (open with nothing in it), when a reach
+ * still asks the server, whose lockout store alone says whether it opens again; and a refused open
+ * (`loot_spent`) gives up the reach and closes a view it opened on that container, whichever of the
+ * refusal and the empty copy arrives first. Phaser-free: the scene hands it a stage to draw on, the
+ * satchel, a port for words and sends, and a clock.
  */
 
 /** How near, in world px, the player stands to reach a pile or chest: the run's coffer reach. */
@@ -32,15 +47,21 @@ export const PILE_REACH = 60;
  */
 export const CHEST_OPEN_WINDOW_MS = 1000;
 
+/**
+ * How long, in ms, a personal container's open is waited for: the server claims my loot lockout off
+ * its tick, in up to 2 s, before my own copy arrives (FS-RSRDG §Change: Tomb loot 2026-12-06 TL6).
+ */
+export const PERSONAL_OPEN_WINDOW_MS = 3000;
+
 /** A pile as drawn. */
 export interface PileSprite {
   setAlpha(alpha: number): unknown;
   destroy(): void;
 }
 
-/** A chest as drawn: the scene shows its closed or open frame. */
+/** A chest as drawn: the scene shows its closed or open frame; a personal container also whether it is spent. */
 export interface ChestSprite {
-  show(isOpen: boolean): unknown;
+  show(isOpen: boolean, spent?: boolean): unknown;
   destroy(): void;
 }
 
@@ -50,6 +71,8 @@ export interface PileStage {
   placeChest(at: Point): ChestSprite;
   /** A sack, drawn and shown closed or open as a chest is. */
   placeSack(at: Point): ChestSprite;
+  /** A tomb's personal container of its kind, shown closed or open, and dimmed while spent. */
+  placePersonal(at: Point, kind: PersonalKind): ChestSprite;
 }
 
 /** What the piles ask of the run's satchel. */
@@ -84,8 +107,11 @@ export class FieldPiles {
   private me: string | undefined;
   /** The open satchel's chest was seen open since the satchel opened: shut again, it restocked. */
   private chestSeenOpen = false;
-  /** A chest reached for, and until when its open is waited for ({@link CHEST_OPEN_WINDOW_MS}). */
-  private reach: { id: string; until: number } | undefined;
+  /**
+   * A chest reached for, its container id (a personal container's open arrives as my own copy, a new
+   * entity on it), and until when its open is waited for ({@link CHEST_OPEN_WINDOW_MS}).
+   */
+  private reach: { id: string; containerId: string; until: number } | undefined;
   /** Where the player stood as the open satchel opened: a pile's at the press, a chest's on its open state (M2). */
   private readonly baseline = new ViewBaseline();
 
@@ -140,7 +166,8 @@ export class FieldPiles {
     if (!isPile(near)) {
       this.port.send(ActionType.Interact, { entity_id: near.entity_id });
       this.shut();
-      this.reach = { id: near.entity_id, until: this.now() + CHEST_OPEN_WINDOW_MS };
+      const window = isPersonal(placedKind(near)) ? PERSONAL_OPEN_WINDOW_MS : CHEST_OPEN_WINDOW_MS;
+      this.reach = { id: near.entity_id, containerId: near.container_id, until: this.now() + window };
       return true;
     }
     this.reach = undefined;
@@ -166,8 +193,17 @@ export class FieldPiles {
     return true;
   }
 
-  /** The server refused a pickup: its words, if it was a reserved pile's. */
+  /**
+   * The server refused a pickup or an open: its words, if it was a reserved pile's or a personal
+   * container's. A personal container refused as spent gives up the reach, so its empty copy opens no view.
+   */
   refused(reason: string | undefined): void {
+    if (reason === "loot_spent") {
+      const reached = this.reach?.containerId;
+      const open = this.satchel.entityId === undefined ? undefined : this.drawn.get(this.satchel.entityId)?.pile;
+      if (reached !== undefined && open?.container_id === reached) this.shut();
+      this.reach = undefined;
+    }
     this.say(reason);
   }
 
@@ -220,10 +256,13 @@ export class FieldPiles {
     const sprite =
       drawn && drawn.kind !== "drop_pile"
         ? drawn.sprite
-        : kind === "sack"
-          ? this.stage.placeSack(at)
-          : this.stage.placeChest(at);
-    sprite.show(container.is_open);
+        : isPersonal(kind)
+          ? this.stage.placePersonal(at, kind)
+          : kind === "sack"
+            ? this.stage.placeSack(at)
+            : this.stage.placeChest(at);
+    if (isPersonal(kind)) sprite.show(container.is_open, isSpent(container));
+    else sprite.show(container.is_open);
     this.drawn.set(container.entity_id, { kind, sprite, pile: container });
   }
 
@@ -261,13 +300,14 @@ export class FieldPiles {
   private followReach(at: Point | undefined): void {
     const reach = this.reach;
     if (!reach) return;
-    const chest = this.drawn.get(reach.id)?.pile;
+    const chest = this.drawn.get(reach.id)?.pile ?? this.onContainer(reach.containerId);
     if (!chest || this.now() > reach.until) {
       this.reach = undefined;
       return;
     }
-    if (chest.is_open && this.satchel.entityId !== reach.id) {
-      this.satchel.open(reach.id, placedKind(chest));
+    if (chest.is_open && this.satchel.entityId !== chest.entity_id) {
+      reach.id = chest.entity_id;
+      this.satchel.open(chest.entity_id, placedKind(chest));
       this.chestSeenOpen = false;
       this.baseline.open(at);
     }
@@ -299,6 +339,12 @@ export class FieldPiles {
     return best;
   }
 
+  /** The container drawn on the container id given, whatever its entity; none drawn, nothing. */
+  private onContainer(containerId: string): ContainerState | undefined {
+    for (const { pile } of this.drawn.values()) if (pile.container_id === containerId) return pile;
+    return undefined;
+  }
+
   /** A pile held for someone else's kill; a chest or sack never is. */
   private heldForOther(container: ContainerState): boolean {
     return isPile(container) && reservedForOther(container, this.me);
@@ -313,6 +359,11 @@ export class FieldPiles {
 /** A drop pile, which vanishes once emptied; everything else is placed and behaves as a chest. */
 function isPile(container: ContainerState): boolean {
   return placedKind(container) === "drop_pile";
+}
+
+/** A personal container open with nothing left in it: emptied, or refused, until its lockout ends. */
+function isSpent(container: ContainerState): boolean {
+  return isPersonal(placedKind(container)) && container.is_open && !holdsPlunder(container);
 }
 
 function distance(a: Point, b: Point): number {

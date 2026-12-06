@@ -295,6 +295,45 @@ func TestTombLevels_LayAtMostThreeUrnsAndFourGoldHeaps(t *testing.T) {
 	})
 }
 
+// Each level makes two burial urns and one open sarcophagus personal, taken
+// from its burial chambers' dressing and never added beside it: each laid in
+// a burial chamber as a container of its kind, named from its chamber and
+// apart from the rest, its dressing urns and urn containers together one per
+// chamber as before, and the same for open sarcophagi. No dormant slot is one.
+// FS-RSRDG §Change: Tomb loot 2026-12-06 TL1, TL2.
+func TestTombLevels_MakeTwoUrnsAndASarcophagusPersonal(t *testing.T) {
+	forEachTombLevel(t, func(t *testing.T, level tombLevelCase) {
+		layout := mustLayout(t, level.place())
+		kinds := map[components.ContainerKind]int{}
+		names := map[string]bool{}
+		for _, c := range layout.PersonalContainers {
+			kinds[c.Kind]++
+			assert.False(t, names[c.Name], "%s named once", c.Name)
+			names[c.Name] = true
+			suffix := "_" + string(c.Kind)
+			require.True(t, strings.HasSuffix(c.Name, suffix), "%s is named for its kind", c.Name)
+			chamber := strings.TrimSuffix(c.Name, suffix)
+			i := slices.IndexFunc(level.burials, func(b placedBurial) bool { return b.Chamber.Name == chamber })
+			require.GreaterOrEqual(t, i, 0, "%s stands in a burial chamber", c.Name)
+			floor := burialChamberShape[level.burials[i].Chamber.Size].Floor
+			at := level.burials[i].At
+			assert.LessOrEqual(t, math.Abs(c.At.X-at.X), floor.X/2, "%s inside its chamber", c.Name)
+			assert.LessOrEqual(t, math.Abs(c.At.Y-at.Y), floor.Y/2, "%s inside its chamber", c.Name)
+			for _, slot := range layout.Dormant {
+				assert.NotEqual(t, slot.At, c.At, "%s is no dormant slot", c.Name)
+			}
+		}
+		assert.Equal(t, map[components.ContainerKind]int{components.ContainerKindUrn: 2, components.ContainerKindSarcophagus: 1}, kinds)
+
+		looks := map[FieldDressingLook]int{}
+		for _, d := range layout.Dressing {
+			looks[d.Look]++
+		}
+		assert.Equal(t, len(level.burials), looks[FieldDressingUrn]+kinds[components.ContainerKindUrn], "urns, dressing or personal")
+		assert.Equal(t, len(level.burials), looks[FieldDressingSarcophagusOpen]+kinds[components.ContainerKindSarcophagus], "open sarcophagi, dressing or personal")
+	})
+}
+
 // inKingsChamber is whether at lies within the level's boss chamber.
 func inKingsChamber(boss FieldBoss, at FieldPoint) bool {
 	return math.Hypot(at.X-boss.Chamber.Centre.X, at.Y-boss.Chamber.Centre.Y) <= boss.Chamber.Radius
@@ -414,6 +453,9 @@ func TestTombLevels_EverythingReachableFromTheWayIn(t *testing.T) {
 			assert.True(t, near(gate.Arrival, floodCell), "its arrival")
 		}
 		points := slices.Clone(layout.Chests)
+		for _, c := range layout.PersonalContainers {
+			points = append(points, c.At)
+		}
 		for _, boss := range layout.Bosses {
 			points = append(points, boss.At)
 		}

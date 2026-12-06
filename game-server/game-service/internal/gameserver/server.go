@@ -128,6 +128,9 @@ type Server struct {
 	// without one, which refuses a priced reset (FS-8RZ51 §Change: A reset at
 	// the Confessor U13, U18)
 	purse ResetPurse
+	// where every field's personal containers claim their lockouts; nil on a
+	// pod built without one (ADR-0119)
+	lootLockouts game.LootLockouts
 
 	// a member's passive writes, a spend and a reset, one at a time
 	// (FS-8RZ51 §Change: A reset at the Confessor U28)
@@ -220,6 +223,7 @@ func NewServer(ctx context.Context, authClient grpcauth.AuthClient, queueService
 		endgameRun:      boot.devTestRoom,
 		wallet:          boot.wallet,
 		purse:           boot.resetPurse,
+		lootLockouts:    boot.lootLockouts,
 		resetPrice:      newResetPricing(passivetree.ResetPrice),
 	}
 	if boot.partyStore != nil {

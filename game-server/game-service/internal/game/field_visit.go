@@ -100,6 +100,9 @@ func (s *Session) SeatVisitor(memberID uuid.UUID, character types.CharacterInPla
 		wayIn:          arrival,
 	}
 	s.journeys[memberID] = journey
+	// the character's running lockouts here draw their containers spent
+	// (FS-RSRDG §Change: Tomb loot 2026-12-06 TL7)
+	s.readLootLockoutsLocked(memberID, character.ID)
 
 	slog.Info("Journey opened", "field", s.place.ID, "journey_id", journey.ID, "member_id", memberID)
 
@@ -260,6 +263,9 @@ func (s *Session) AdoptBody(carried CarriedBody, from FieldID) FieldJourney {
 	}
 	journey.wayIn = arrival
 	s.journeys[memberID] = journey
+	// the character's running lockouts here draw their containers spent
+	// (FS-RSRDG §Change: Tomb loot 2026-12-06 TL7)
+	s.readLootLockoutsLocked(memberID, journey.CharacterID)
 
 	slog.Info("Body set down across a gate", "field", journey.Field, "from", from, "journey_id", journey.ID, "member_id", memberID)
 

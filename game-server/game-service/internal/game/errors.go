@@ -93,6 +93,9 @@ var (
 	// ErrLootReserved refuses taking from a field drop pile still reserved for
 	// someone else's kill. FS-X2F2H §Requirements 33.
 	ErrLootReserved = errors.New("loot is reserved for its killer")
+	// ErrNotYourLoot is a take from someone else's own copy of a personal
+	// container (FS-RSRDG §Change: Tomb loot 2026-12-06 TL3).
+	ErrNotYourLoot = errors.New("loot is another's own")
 	// ErrUnknownDormantSlot refuses waking a dormant slot by a name its
 	// field's layout does not lay. FS-THHST §E R20.
 	ErrUnknownDormantSlot = errors.New("no dormant slot by that name")

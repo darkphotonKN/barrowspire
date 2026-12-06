@@ -479,3 +479,46 @@ func TestFormatStateToClientState_DormantPropsAndTheRise(t *testing.T) {
 		})
 	}
 }
+
+// A personal container is the recipient's own (FS-RSRDG §Change: Tomb loot
+// 2026-12-06 TL3, TL5): a member with their own copy of one is sent the copy
+// in place of the shut container; every other recipient is sent the shut
+// container and never anyone's copy. Neither the copy's owner nor its
+// container's name rides the wire.
+func TestFormatStateToClientState_PersonalContainersAreTheRecipientsOwn(t *testing.T) {
+	em := ecs.NewEntityManager()
+	owner, other := uuid.New(), uuid.New()
+	containerID := uuid.New()
+	place := func(c *components.ContainerComponent, open bool) *ecs.Entity {
+		e := em.CreateEntity()
+		e.AddComponent(c)
+		e.AddComponent(components.NewTransformComponent(300, 300))
+		e.AddComponent(&components.OpenableComponent{IsOpen: open, HasBeenOpened: open})
+		e.AddComponent(components.NewItemIDListComponent(nil))
+		return e
+	}
+	shared := place(&components.ContainerComponent{ContainerID: containerID, Kind: components.ContainerKindUrn, Personal: "west_chamber_urn"}, false)
+	own := place(&components.ContainerComponent{ContainerID: containerID, Kind: components.ContainerKindUrn, Personal: "west_chamber_urn", OwnCopyOf: owner, LockedFor: 60}, true)
+	chest := place(components.NewContainerComponent(uuid.New()), false)
+
+	serializer := NewStateSerializer(em, nil)
+	backend, err := serializer.SerializeBackendState(context.Background(), uuid.New(), types.WorldTypeField, em.GetAllEntities())
+	require.NoError(t, err)
+
+	sent := func(player uuid.UUID) map[uuid.UUID]bool {
+		ids := map[uuid.UUID]bool{}
+		for _, c := range serializer.FormatStateToClientState(backend, player).Containers {
+			ids[c.EntityID] = true
+		}
+		return ids
+	}
+	assert.Equal(t, map[uuid.UUID]bool{own.ID: true, chest.ID: true}, sent(owner))
+	assert.Equal(t, map[uuid.UUID]bool{shared.ID: true, chest.ID: true}, sent(other))
+	assert.Len(t, backend.Containers, 3, "the shared state is left whole")
+
+	raw, err := json.Marshal(serializer.FormatStateToClientState(backend, owner).Containers)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), owner.String())
+	assert.NotContains(t, string(raw), "west_chamber_urn")
+	assert.Contains(t, string(raw), `"kind":"urn"`)
+}

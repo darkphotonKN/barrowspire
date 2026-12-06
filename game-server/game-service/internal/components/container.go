@@ -16,6 +16,11 @@ const (
 	ContainerKindSack        ContainerKind = "sack"
 	ContainerKindDropPile    ContainerKind = "drop_pile"
 	ContainerKindHiddenCache ContainerKind = "hidden_cache"
+	// ContainerKindUrn and ContainerKindSarcophagus are a tomb's personal
+	// containers: a burial urn and an open sarcophagus each character loots
+	// for themselves (FS-RSRDG §Change: Tomb loot 2026-12-06 TL2).
+	ContainerKindUrn         ContainerKind = "urn"
+	ContainerKindSarcophagus ContainerKind = "sarcophagus"
 )
 
 type ContainerComponent struct {
@@ -49,6 +54,20 @@ type ContainerComponent struct {
 	// first open, a drop pile's from the kill that laid it. Always empty in a
 	// field and the hub. Only the tick touches it.
 	Held RunCurrency
+	// Personal is a personal container's stable name in its field's layout,
+	// the name its lockouts are keyed by (ADR-0119): set on the one shut
+	// container every player sees and on each member's own copy of it, empty
+	// on every other container. FS-RSRDG §Change: Tomb loot 2026-12-06 TL2.
+	Personal string
+	// OwnCopyOf is, on a member's own copy of a personal container, the
+	// member: only they are sent it and may take from it, and the shut
+	// container it copies is not sent to them while it stands. uuid.Nil on
+	// every other container (TL3, TL5).
+	OwnCopyOf uuid.UUID
+	// LockedFor is how long, in seconds, a member's own copy still stands:
+	// the time left on their lockout. The field's tick counts it down and
+	// removes the copy, with what it still holds, at zero (TL5, TL8).
+	LockedFor float64
 }
 
 func (d *ContainerComponent) Type() ecs.ComponentType {
