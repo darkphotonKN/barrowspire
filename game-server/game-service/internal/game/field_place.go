@@ -82,11 +82,26 @@ type FieldLayout struct {
 	Bosses           []FieldBoss
 	Dormant          []FieldDormant
 	Chests           []FieldPoint
-	LoreObjects      []FieldLoreObject
-	Residents        []FixedResident
-	Buildings        []townBuilding
-	Roads            []FieldRoad
-	Dressing         []FieldDressing
+	// PersonalContainers are the containers each character loots for
+	// themselves (FS-RSRDG §Change: Tomb loot 2026-12-06 TL1–TL3).
+	PersonalContainers []FieldPersonalContainer
+	LoreObjects        []FieldLoreObject
+	Residents          []FixedResident
+	Buildings          []townBuilding
+	Roads              []FieldRoad
+	Dressing           []FieldDressing
+}
+
+/**
+* FieldPersonalContainer is a container laid in a field that each character
+* loots for themselves (FS-RSRDG §Change: Tomb loot 2026-12-06 TL1–TL3): its
+* Name, stable across boots and unique in its field, keys every lockout on it
+* (ADR-0119); At where it stands; Kind its look and its roll's row.
+**/
+type FieldPersonalContainer struct {
+	Name string
+	At   FieldPoint
+	Kind components.ContainerKind
 }
 
 // FieldRoadWidth is a field road's width across: two of the client's road
@@ -446,6 +461,10 @@ func (s *Session) InitialFieldMapObjects(place FieldPlace, layout FieldLayout) {
 		s.objectOccupiedPlaceAreas = append(s.objectOccupiedPlaceAreas,
 			centredArea(at.X, at.Y, constants.ContainerWidthRadius, constants.ContainerHeightRadius))
 	}
+
+	// each personal container shut, looted by each character for themselves
+	// (FS-RSRDG §Change: Tomb loot 2026-12-06 TL2, TL3)
+	s.standPersonalContainers(layout.PersonalContainers)
 
 	s.standLoreObjects(layout.LoreObjects)
 	s.standResidents(layout.Residents)

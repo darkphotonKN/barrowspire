@@ -888,3 +888,110 @@ OR13. **Less health, slower strikes, the same hit (owner).** The mummy (R22) has
 - Moving the tombs, the oasis or the gate points across the map.
 - Animated water (flow, shimmer) beyond what the baked texture gives.
 - New tomb props, a new tomb layout, or a new look for any tomb prop (OR12).
+
+## Change: Tomb loot 2026-12-06
+
+Status: work-order
+Date: 2026-12-06
+
+> The owner asked directly for a few tomb urns and the open sarcophagus to be lootable, with the
+> loot popup the chests and coffers use and per-character lockouts. Recorded `--from-thread` from
+> the owner's brief, with no interview. **(owner)** marks the brief; **(write-a-spec default)** a
+> gap filled here, with its reason. Every number is a starting value (tuning), named once in code.
+> The lockout store is [ADR-0119](../adr/0119-personal-loot-lockouts-live-in-redis-per-character-field-and-container.md).
+> The game-service part is in scope: the owner asked for it. Everything in the original order and
+> in `§Change: Owner review 2026-12-06` not named here stands.
+
+### Requirements
+
+TL1. **Which pieces (owner: "a couple per tomb level", "not the dormant ones").** On each tomb
+     level, **two burial urns and one open sarcophagus** become **personal containers**: each
+     character loots their own. They are taken from that level's existing burial-chamber dressing (§B R17,
+     §Change: Owner review OR3), never added beside it: a chamber whose urn or open sarcophagus is
+     made personal lays it as a container and no longer as dressing, so OR3's caps (at most 3 urns, 4 gold
+     heaps) still hold and the level is no fuller. Each level picks its own chambers, by hand (ADR-
+     0117). The dormant sarcophagi that wake mummies (§B R14) and the king's chamber's dressing
+     sarcophagus are never personal containers. *(write-a-spec default — reason: two urns and one sarcophagus is
+     the brief's example; three burial chambers per level is the most the levels lay.)*
+TL2. **Two new container kinds:** `urn` and `sarcophagus`, carried on the wire's existing
+     container `kind` (no new field). Each personal container is named, stable across boots, from its chamber's
+     name (`<chamber>_urn`, `<chamber>_sarcophagus`), unique on its level. A personal container stands shut and
+     never rolls shared plunder, never restocks and is never reserved.
+TL3. **Personal loot (owner).** A character who opens a personal container rolls their own loot from the
+     personal container's kind's row, at an item level uniform in the level's band, kept at the place's drop
+     factor, as a field chest rolls (FS-3QHQZ §Requirements 19). Nobody else sees it opened,
+     emptied or taken; to every other player the personal container still stands shut. What they rolled is
+     theirs alone to take.
+TL4. **The rows (owner: an urn "gold, consumables", a sarcophagus "better").** A field rolls no
+     currency (FS-T60CR §B R12, FS-KX24C §F R22), so an urn's "gold" is not rolled and its row
+     leans on consumables. *(write-a-spec default — reason: the no-currency-outside-a-run rule is a
+     standing decision; reversing it is not in this brief.)*
+     - **urn:** items 0 / 1 at 70 / 30 %, the containers' split, potion chance **0.50**.
+     - **sarcophagus:** items 1 / 2 at 70 / 30 %, the containers' split, **one rarity step up**
+       (the better chest's step, FS-5FZ4J §F R39), potion chance **0.25**.
+TL5. **Per-character lockout (owner).** Opening a personal container claims a lockout keyed by **(character,
+     field, container)** for **15 min (urn)** or **30 min (sarcophagus)**, named tunables (ADR-0119).
+     While it runs, that character's open of that personal container is refused, nothing rolled, reason
+     **`loot_spent`**, and the personal container draws spent (open, empty) to that player alone. It holds
+     across pods, field channels, gates, party travel and the channel's sleep. When it ends the
+     personal container draws shut to them again and opens afresh. A reach for their spent copy
+     asks the store again, so the copy's own countdown never decides (ADR-0119 Decision 3).
+TL6. **Redis decides, fail closed (ADR-0119).** The claim is atomic and off the tick; a click
+     while a claim is in flight does nothing more. When the store cannot answer, the open is
+     refused, nothing rolled, reason **`loot_unavailable`**. No pod, channel or party memory
+     decides an outcome.
+TL7. **Arrival shows the lockouts (owner: "the per-recipient state tells the client which look
+     opened").** As a body arrives in a tomb level (from the Sands, the hub or a gate), its
+     character's running lockouts on that level's personal containers are read, and those personal containers draw spent to
+     that player for the time left. A read that fails draws nothing: the personal container draws shut and an
+     open asks the store (TL6).
+TL8. **Untaken loot lets go.** A character's rolled items still in a personal container go when the lockout
+     ends, or when their body leaves the channel (any way out, a gate, a disconnect). The lockout
+     stands regardless. *(write-a-spec default — reason: keeping personal loot across a handoff
+     would need a store for items; the lockout is the promise, the items are a convenience.)*
+TL9. **The client (owner: "the same loot popup").** A personal container is drawn as its look (a burial urn,
+     the open sarcophagus) at its point, reached with E as a chest is, and opens the run's
+     container view (the satchel the chests and coffers use), wearing its nearest kin's face: an
+     urn the sack's satchel (a tomb's sack is already drawn as an urn, §E R38), a sarcophagus the
+     chest's coffer. *(write-a-spec default — reason: the faces are an art swap only, FS-1D6BX D8,
+     and no new art is in this change; an urn or sarcophagus face of its own is a later art pass.)*
+     Spent (open with nothing in it) draws dimmed. `loot_spent` says the personal container is empty for
+     now; `loot_unavailable` says to try again. A kind an older client does not know draws as a
+     chest (FS-1D6BX D2).
+
+### Acceptance Criteria
+
+- [ ] game-service: each tomb level lays exactly two urn containers and one sarcophagus container, each
+      from a burial chamber, named uniquely; its dressing urns plus urn containers are what the level
+      laid before; OR3's caps hold; no dormant slot or king's chamber prop is a personal container; the tombs
+      golden is regenerated.
+- [ ] game-service: opening a personal container with no lockout claims one at the kind's duration and gives
+      the opener their own copy of it holding their own roll; another player's state still shows
+      the personal container shut and holds no trace of the roll; another player cannot take from it.
+- [ ] game-service: a second open by the same character inside the lockout is refused
+      `loot_spent`, rolls nothing, and the personal container draws spent to them for the time left.
+- [ ] game-service: a claim the store fails is refused `loot_unavailable`, rolls nothing; a click
+      while a claim is in flight sends no second claim.
+- [ ] game-service: a body arriving with running lockouts sees those personal containers spent; leaving the
+      channel, or the lockout ending, removes its personal container and any untaken items.
+- [ ] game-service: the Redis store claims with `SET NX PX` and answers the time left when held;
+      keys are `loot:lock:<character>:<field>:<container>`.
+- [ ] game-client: `urn` and `sarcophagus` containers draw as the burial urn and the open
+      sarcophagus, open the container view with their nearest kin's face (satchel, coffer), draw dimmed when spent, and the two
+      refusals have their words.
+
+### Edge States
+
+- **Two characters of one player:** each has its own lockouts (keyed by character).
+- **A party opening the same urn:** each member rolls their own; nobody sees another's.
+- **Opening, then crossing a gate before the claim answers:** the lockout stands, nothing is
+  rolled into a world the body has left.
+- **Lockout ends while the container view is open:** the personal container goes; the view closes
+  as a chest's does when its container is gone, and the personal container draws shut.
+- **Redis restarted and keys lost:** personal containers open early once (ADR-0119, accepted).
+
+### Out of Scope
+
+- Personal loot for any other container (field chests, sacks, drop piles stay shared).
+- Currency in a field; mailing or banking untaken personal loot.
+- New prop art: the burial urn and open sarcophagus sheets are reused.

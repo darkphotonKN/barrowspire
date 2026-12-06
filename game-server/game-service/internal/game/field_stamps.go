@@ -51,6 +51,10 @@ func LayStamps(placed []PlacedStamp) FieldLayout {
 		layout.SpawnPoints = append(layout.SpawnPoints, offsetPoints(piece.SpawnPoints, dx, dy)...)
 		layout.EliteSpawnPoints = append(layout.EliteSpawnPoints, offsetPoints(piece.EliteSpawnPoints, dx, dy)...)
 		layout.Chests = append(layout.Chests, offsetPoints(piece.Chests, dx, dy)...)
+		for _, c := range piece.PersonalContainers {
+			c.At = c.At.offset(dx, dy)
+			layout.PersonalContainers = append(layout.PersonalContainers, c)
+		}
 		for _, slot := range piece.Dormant {
 			slot.At = slot.At.offset(dx, dy)
 			slot.Creatures = slices.Clone(slot.Creatures)
@@ -918,14 +922,19 @@ var burialChamberShape = map[TombChamberSize]struct {
 * BurialChamber is a burial chamber as a level lays it: Name, unique on its
 * level, names its sarcophagi; Sarcophagi is how many dormant slots it lays,
 * up to what its Size holds; JarsLore, where given, the lore key of the
-* canopic jars on its east wall; Openings its ways in and out.
+* canopic jars on its east wall; Openings its ways in and out; PersonalUrn
+* and PersonalSarcophagus lay its urn and its open sarcophagus as personal
+* containers in place of their dressing (FS-RSRDG §Change: Tomb loot
+* 2026-12-06 TL1).
 **/
 type BurialChamber struct {
-	Name       string
-	Size       TombChamberSize
-	Sarcophagi int
-	JarsLore   string
-	Openings   []TombOpening
+	Name                string
+	Size                TombChamberSize
+	Sarcophagi          int
+	JarsLore            string
+	Openings            []TombOpening
+	PersonalUrn         bool
+	PersonalSarcophagus bool
 }
 
 // tombSarcophagi is name's dormant slots at the first n of spots, each a
@@ -947,7 +956,10 @@ func tombSarcophagi(name string, spots []FieldPoint, n int) ([]FieldDormant, err
 * StampBurialChamber is a burial chamber (R11, R14, R17): its floor, a
 * brazier at its centre, its sarcophagi as dormant slots, grave gold, an urn
 * and an open sarcophagus, and, given its jars' key, a `canopic` keep-out on
-* its east wall with the lore object before it.
+* its east wall with the lore object before it. An urn or open sarcophagus
+* made personal is laid as a personal container named for the chamber, on the
+* same spot, and not as dressing (FS-RSRDG §Change: Tomb loot 2026-12-06 TL1,
+* TL2).
 **/
 func StampBurialChamber(c BurialChamber) (FieldStamp, error) {
 	shape := burialChamberShape[c.Size]
@@ -959,11 +971,18 @@ func StampBurialChamber(c BurialChamber) (FieldStamp, error) {
 	floor := FieldLayout{
 		Obstacles: []FieldObstacle{tombBrazier(FieldPoint{})},
 		Dormant:   slots,
-		Dressing: []FieldDressing{
-			{At: FieldPoint{X: -60, Y: hh - 50}, Look: FieldDressingGold},
-			{At: FieldPoint{X: 60, Y: -hh + 50}, Look: FieldDressingUrn},
-			{At: FieldPoint{X: -hw + 50, Y: 0}, Look: FieldDressingSarcophagusOpen},
-		},
+		Dressing:  []FieldDressing{{At: FieldPoint{X: -60, Y: hh - 50}, Look: FieldDressingGold}},
+	}
+	urn, sarcophagus := FieldPoint{X: 60, Y: -hh + 50}, FieldPoint{X: -hw + 50, Y: 0}
+	if c.PersonalUrn {
+		floor.PersonalContainers = append(floor.PersonalContainers, FieldPersonalContainer{Name: c.Name + "_urn", At: urn, Kind: components.ContainerKindUrn})
+	} else {
+		floor.Dressing = append(floor.Dressing, FieldDressing{At: urn, Look: FieldDressingUrn})
+	}
+	if c.PersonalSarcophagus {
+		floor.PersonalContainers = append(floor.PersonalContainers, FieldPersonalContainer{Name: c.Name + "_sarcophagus", At: sarcophagus, Kind: components.ContainerKindSarcophagus})
+	} else {
+		floor.Dressing = append(floor.Dressing, FieldDressing{At: sarcophagus, Look: FieldDressingSarcophagusOpen})
 	}
 	if c.JarsLore != "" {
 		floor.Obstacles = append(floor.Obstacles, FieldObstacle{X: hw - 30, Y: -30, W: 30, H: 60, Dressing: components.WallDressingCanopic})

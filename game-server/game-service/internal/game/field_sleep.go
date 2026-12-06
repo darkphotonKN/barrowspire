@@ -112,6 +112,9 @@ func (s *Session) advanceFieldClocks(deltaTime float64, entities []*ecs.Entity) 
 	s.ageFieldDropPiles(deltaTime, entities)
 	// a field's opened chests fill again (FS-3QHQZ §Requirements 19)
 	s.restockFieldChests(deltaTime, entities)
+	// a personal container's own copies go as their lockouts end (FS-RSRDG
+	// §Change: Tomb loot 2026-12-06 TL5, TL8)
+	s.expireOwnCopies(deltaTime, entities)
 	// the dev test room's chests and enemies come back (FS-BDRTJ R13, R16)
 	s.tickDevTestRoom(deltaTime)
 }

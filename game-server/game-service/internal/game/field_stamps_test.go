@@ -49,8 +49,9 @@ var everyEntryStamp = FieldStamp{
 			Name: "crypt_sarcophagus", Prop: components.DormantPropSarcophagus, At: FieldPoint{X: 12, Y: 14}, WakeRadius: 80,
 			Creatures: []FieldCreature{{Archetype: components.MonsterArchetypeGhoul, Weight: 3}},
 		}},
-		Chests:      []FieldPoint{{X: 30, Y: 8}},
-		LoreObjects: []FieldLoreObject{{Key: "a_stone", At: FieldPoint{X: 15, Y: 25}}},
+		Chests:             []FieldPoint{{X: 30, Y: 8}},
+		PersonalContainers: []FieldPersonalContainer{{Name: "chamber_urn", At: FieldPoint{X: 12, Y: 6}, Kind: components.ContainerKindUrn}},
+		LoreObjects:        []FieldLoreObject{{Key: "a_stone", At: FieldPoint{X: 15, Y: 25}}},
 		Residents: []FixedResident{
 			{Name: "a hermit", Appearance: "hermit", X: 22, Y: 33, Function: components.NPCFunctionStoryteller},
 		},
@@ -126,8 +127,9 @@ func TestLayStamps_OffsetsEveryEntryByItsOrigin(t *testing.T) {
 			Name: "crypt_sarcophagus", Prop: components.DormantPropSarcophagus, At: FieldPoint{X: 1012, Y: 214}, WakeRadius: 80,
 			Creatures: []FieldCreature{{Archetype: components.MonsterArchetypeGhoul, Weight: 3}},
 		}},
-		Chests:      []FieldPoint{{X: 1030, Y: 208}},
-		LoreObjects: []FieldLoreObject{{Key: "a_stone", At: FieldPoint{X: 1015, Y: 225}}},
+		Chests:             []FieldPoint{{X: 1030, Y: 208}},
+		PersonalContainers: []FieldPersonalContainer{{Name: "chamber_urn", At: FieldPoint{X: 1012, Y: 206}, Kind: components.ContainerKindUrn}},
+		LoreObjects:        []FieldLoreObject{{Key: "a_stone", At: FieldPoint{X: 1015, Y: 225}}},
 		Residents: []FixedResident{
 			{Name: "a hermit", Appearance: "hermit", X: 1022, Y: 233, Function: components.NPCFunctionStoryteller},
 		},

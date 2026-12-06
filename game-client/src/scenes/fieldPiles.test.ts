@@ -34,6 +34,9 @@ function piles(view?: PileSatchel) {
     placeSack: () => {
       throw new Error("replaced below");
     },
+    placePersonal: () => {
+      throw new Error("replaced below");
+    },
     place: (at: { x: number; y: number }) => {
       const sprite = { alpha: 1, destroyed: false, at };
       sprites.set(String(placed++), sprite);
@@ -60,6 +63,18 @@ function piles(view?: PileSatchel) {
     return {
       show: (isOpen: boolean) => void sack.frames.push(isOpen),
       destroy: () => void (sack.destroyed = true),
+    };
+  };
+  const personals = new Map<string, { kind: string; frames: boolean[]; spent: boolean[]; destroyed: boolean; at: { x: number; y: number } }>();
+  stage.placePersonal = (at: { x: number; y: number }, kind) => {
+    const personal = { kind, frames: [] as boolean[], spent: [] as boolean[], destroyed: false, at };
+    personals.set(String(placed++), personal);
+    return {
+      show: (isOpen: boolean, spent?: boolean) => {
+        personal.frames.push(isOpen);
+        personal.spent.push(spent ?? false);
+      },
+      destroy: () => void (personal.destroyed = true),
     };
   };
   let openFor: string | undefined;
@@ -92,8 +107,9 @@ function piles(view?: PileSatchel) {
   const live = () => [...sprites.values()].filter((s) => !s.destroyed);
   const liveChests = () => [...chests.values()].filter((c) => !c.destroyed);
   const liveSacks = () => [...sacks.values()].filter((c) => !c.destroyed);
+  const livePersonals = () => [...personals.values()].filter((c) => !c.destroyed);
   const wait = (ms: number) => void (now += ms);
-  return { fp, satchel, notices, send, live, liveChests, liveSacks, wait };
+  return { fp, satchel, notices, send, live, liveChests, liveSacks, livePersonals, wait };
 }
 
 describe("FieldPiles drawing (FS-X2F2H §Requirements 56, 59)", () => {
@@ -501,6 +517,102 @@ describe("FieldPiles unknown kinds (FS-1D6BX D2)", () => {
     expect(satchel.entityId).toBe("u");
     expect(satchel.kind).toBe("chest");
     expect(liveChests()[0].frames).toEqual([false, true]);
+  });
+});
+
+/** A tomb's personal container as sent: the shut one everyone sees, or (`own`) my own copy of it, on its own entity. */
+function personal(kind: "urn" | "sarcophagus", is_open = false, items: ItemState[] = [], own = false): ContainerState {
+  return { container_id: `c-${kind}`, entity_id: own ? `${kind}-own` : kind, kind, position: { x: 10, y: 0 }, is_open, items };
+}
+
+describe("FieldPiles personal containers (FS-RSRDG §Change: Tomb loot 2026-12-06 TL9)", () => {
+  it.each(["urn", "sarcophagus"] as const)("should draw a %s as itself, open from is_open, and spent only open and empty", (kind) => {
+    const { fp, liveChests, livePersonals } = piles();
+    fp.sync([personal(kind)], ME);
+    expect(livePersonals().map((p) => [p.kind, p.frames, p.spent])).toEqual([[kind, [false], [false]]]);
+
+    // my own copy arrives in the shut one's place, holding my roll, then emptied
+    fp.sync([personal(kind, true, [item("a")], true)], ME);
+    fp.sync([personal(kind, true, [], true)], ME);
+    expect(liveChests()).toHaveLength(0);
+    expect(livePersonals().map((p) => [p.kind, p.frames, p.spent])).toEqual([[kind, [true, true], [false, true]]]);
+  });
+
+  it("should open the view on my own copy once it arrives open in the shut one's place, wearing the urn's face", () => {
+    const { fp, satchel, send } = piles();
+    fp.sync([personal("urn")], ME);
+
+    expect(fp.interact({ x: 0, y: 0 })).toBe(true);
+    expect(send).toHaveBeenCalledWith(ActionType.Interact, { entity_id: "urn" });
+    expect(satchel.entityId).toBeUndefined();
+
+    fp.sync([personal("urn", true, [item("a")], true)], ME);
+    expect(satchel.entityId).toBe("urn-own");
+    expect(satchel.kind).toBe("urn");
+    expect(satchel.items).toEqual([item("a")]);
+  });
+
+  it("should open nothing on a refused open: loot_spent's words, and the spent copy that follows stays shut to the view", () => {
+    const { fp, satchel, notices } = piles();
+    fp.sync([personal("sarcophagus")], ME);
+    fp.interact({ x: 0, y: 0 });
+
+    fp.refused("loot_spent");
+    fp.sync([personal("sarcophagus", true, [], true)], ME);
+
+    expect(notices).toEqual([lootRefusalCopy("loot_spent")]);
+    expect(satchel.entityId).toBeUndefined();
+  });
+
+  it("should ask the server again on a reach for my spent copy, whose store alone says whether it opens", () => {
+    const { fp, satchel, send } = piles();
+    fp.sync([personal("urn", true, [], true)], ME);
+
+    expect(fp.interact({ x: 0, y: 0 })).toBe(true);
+    expect(send).toHaveBeenCalledWith(ActionType.Interact, { entity_id: "urn-own" });
+
+    // the lockout had lapsed: a fresh copy holding a fresh roll
+    fp.sync([{ ...personal("urn", true, [item("b")], true), entity_id: "urn-own-2" }], ME);
+    expect(satchel.entityId).toBe("urn-own-2");
+    expect(satchel.items).toEqual([item("b")]);
+  });
+
+  it("should close the view the empty copy opened when loot_spent arrives after it", () => {
+    const { fp, satchel, notices } = piles();
+    fp.sync([personal("urn")], ME);
+    fp.interact({ x: 0, y: 0 });
+    fp.sync([personal("urn", true, [], true)], ME);
+    expect(satchel.entityId).toBe("urn-own");
+
+    fp.refused("loot_spent");
+    expect(satchel.entityId).toBeUndefined();
+    expect(notices).toEqual([lootRefusalCopy("loot_spent")]);
+  });
+
+  it("should wait longer for a personal container's open than a chest's: its lockout is claimed off the server's tick", () => {
+    const { fp, satchel, wait } = piles();
+    fp.sync([personal("sarcophagus")], ME);
+    fp.interact({ x: 0, y: 0 });
+    wait(CHEST_OPEN_WINDOW_MS + 500);
+    fp.sync([personal("sarcophagus", true, [item("a")], true)], ME);
+    expect(satchel.entityId).toBe("sarcophagus-own");
+  });
+
+  it("should close the view and draw the shut one again when my lockout ends with the view open", () => {
+    const { fp, satchel, livePersonals } = piles();
+    fp.sync([personal("urn")], ME);
+    fp.interact({ x: 0, y: 0 });
+    fp.sync([personal("urn", true, [item("a")], true)], ME);
+    expect(satchel.entityId).toBe("urn-own");
+
+    fp.sync([personal("urn")], ME);
+    expect(satchel.entityId).toBeUndefined();
+    expect(livePersonals().map((p) => p.frames.at(-1))).toEqual([false]);
+  });
+
+  it("should have words for a spent and an unavailable open", () => {
+    expect(lootRefusalCopy("loot_spent")).toBeTruthy();
+    expect(lootRefusalCopy("loot_unavailable")).toBeTruthy();
   });
 });
 

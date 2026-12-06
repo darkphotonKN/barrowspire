@@ -77,6 +77,18 @@ type Session struct {
 	// so the tick reads one number rather than the place; 0 never restocks.
 	// Guarded by mu. FS-3QHQZ §Requirements 19.
 	chestRestockDelay float64
+	// a field channel's personal containers' names, set once as it is built;
+	// nil in every other world. Guarded by mu. FS-RSRDG §Change: Tomb loot
+	// 2026-12-06 TL2.
+	personalNames []string
+	// lootLockouts is the lockout store a personal container's open claims in,
+	// each call on lootLockoutsCtx; set by the host as it builds a field, nil
+	// elsewhere. Guarded by mu. ADR-0119.
+	lootLockouts    LootLockouts
+	lootLockoutsCtx context.Context
+	// lootClaims are the personal containers' claims in flight, by member and
+	// container, so a second click asks no second claim. The tick's alone.
+	lootClaims map[lootClaim]struct{}
 	// the journeys of the bodies in a field, by member: minted on entry from the
 	// hub, carried in and out with the body across gates, ended exactly once by
 	// whichever way out of the linked fields removes the body first. Guarded by
@@ -1693,6 +1705,9 @@ func (s *Session) removePlayerLocked(playerID uuid.UUID) {
 		return
 	}
 	s.EntityManager.RemoveEntity(entityID)
+	// their own copies of personal containers go with them, with what they
+	// still hold (FS-RSRDG §Change: Tomb loot 2026-12-06 TL8)
+	s.dropOwnCopies(playerID)
 	// their hound goes with them: it never follows a body out of its world
 	// (FS-X2CMM §Change: Owner review 2026-12-06 OR4)
 	systems.SendAwayHoundOf(s.EntityManager, entityID)
@@ -2230,7 +2245,7 @@ func unitIntent(vx, vy float64) (float64, float64) {
 // R4), a take of currency already taken (FS-T60CR §B R8).
 func interactRefusedQuietly(err error) bool {
 	return errors.Is(err, ErrBagFull) || errors.Is(err, ErrContainerGuarded) || errors.Is(err, ErrUndetected) ||
-		errors.Is(err, ErrEncounterNPCDead) || errors.Is(err, ErrCurrencyNotHeld)
+		errors.Is(err, ErrEncounterNPCDead) || errors.Is(err, ErrCurrencyNotHeld) || errors.Is(err, ErrLootUnavailable) || errors.Is(err, ErrNotYourLoot)
 }
 
 // interactOrTake is an interact on the target: a take of the currency part it
@@ -2561,6 +2576,13 @@ func (s *Session) interactFrom(playerID uuid.UUID, targetEntityID uuid.UUID, fro
 		}
 
 		containerOpenable := containerOpenableComponent.(*components.OpenableComponent)
+
+		// a personal container, or the member's spent copy of one, is opened
+		// by each character for themselves, claimed in the lockout store off
+		// the tick (FS-RSRDG §Change: Tomb loot 2026-12-06 TL3, TL5, TL6)
+		if shared := s.personalReached(playerID, targetEntity); shared != nil {
+			return s.openPersonal(playerID, shared)
+		}
 
 		// a floor-1 chest stays shut while any of its room's guards stands,
 		// asked now, on the tick (FS-KE075 §J Requirements 58–60)
@@ -2895,6 +2917,11 @@ func (s *Session) moveItemToSatchel(playerEntity *ecs.Entity, at *components.Tra
 	// a field pile is its killer's alone inside its window (FS-X2F2H R33)
 	if reservedAgainst(container, s.playerEntityIDToPlayerID[playerEntity.ID]) {
 		return fmt.Errorf("pick up item %s: %w", itemID, ErrLootReserved)
+	}
+	// someone's own copy of a personal container is theirs alone (FS-RSRDG
+	// §Change: Tomb loot 2026-12-06 TL3)
+	if ownCopyOfOther(container, s.playerEntityIDToPlayerID[playerEntity.ID]) {
+		return fmt.Errorf("pick up item %s: %w", itemID, ErrNotYourLoot)
 	}
 
 	transformComp, ok := container.GetComponent(ecs.ComponentTypeTransform)

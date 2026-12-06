@@ -719,6 +719,17 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Drop pile**: the container a slain monster leaves holding its kill drop
   (`ContainerKindDropPile`). It is never placed at build time. Its odds are the lowest of the
   three.
+- **Personal container** (FS-RSRDG §Change: Tomb loot): a tomb's burial urn or open sarcophagus
+  (`ContainerKindUrn`, `ContainerKindSarcophagus`; wire `"urn"`, `"sarcophagus"`) that each
+  character loots for themselves. One stands shut for everyone, named in the layout
+  (`FieldPersonalContainer`); it never rolls or restocks itself. Every other container is shared.
+- **Own copy**: a member's copy of a personal container, open, holding their own roll (or nothing,
+  when spent), sent to them alone in place of the shut one, gone when their loot lockout ends or
+  their body leaves the world. Never "instance" (that is a run).
+- **Loot lockout** (ADR-0119): how long, per character, field and personal container, an open is
+  refused after one claimed it (urn 15 min, sarcophagus 30). Kept only in Redis
+  (`lootlockout`, key `loot:lock:…`); an own copy only draws it. Say "loot lockout" in full: a bare
+  "lockout" is the **Whiff lockout**.
 - **Timed open** (FS-MQYEX): the time a player must stand at a shut chest or sack in a run before
   it opens. The server starts it on the reach, counts it on the tick, and ends it: it **completes**
   (the container opens) or is **cancelled** (the player moved, was hit, left reach, or an attack

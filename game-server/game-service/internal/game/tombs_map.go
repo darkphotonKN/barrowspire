@@ -92,11 +92,13 @@ type placedBurial struct {
 var tombVeiledQueenBurials = []placedBurial{
 	{At: FieldPoint{X: 260, Y: 560}, Chamber: BurialChamber{
 		Name: "west_chamber", Size: TombChamberSmall, Sarcophagi: 2,
+		PersonalUrn: true, PersonalSarcophagus: true,
 		Openings: []TombOpening{{Side: TombSouth}, {Side: TombNorth}, {Side: TombEast}},
 	}},
 	{At: FieldPoint{X: 850, Y: 1100}, Chamber: BurialChamber{
 		Name: "middle_chamber", Size: TombChamberSmall, Sarcophagi: 3,
-		Openings: []TombOpening{{Side: TombWest}, {Side: TombEast}, {Side: TombNorth}},
+		PersonalUrn: true,
+		Openings:    []TombOpening{{Side: TombWest}, {Side: TombEast}, {Side: TombNorth}},
 	}},
 	{At: FieldPoint{X: 1480, Y: 1080}, Chamber: BurialChamber{
 		Name: "east_chamber", Size: TombChamberLarge, Sarcophagi: 3, JarsLore: "tomb_queen_jars",
@@ -195,11 +197,13 @@ var (
 var tombScribePriest1Burials = []placedBurial{
 	{At: FieldPoint{X: 900, Y: 1180}, Chamber: BurialChamber{
 		Name: "south_chamber", Size: TombChamberSmall, Sarcophagi: 3,
+		PersonalUrn: true, PersonalSarcophagus: true,
 		Openings: []TombOpening{{Side: TombEast}, {Side: TombWest}, {Side: TombNorth}},
 	}},
 	{At: FieldPoint{X: 900, Y: 560}, Chamber: BurialChamber{
 		Name: "north_chamber", Size: TombChamberSmall, Sarcophagi: 4,
-		Openings: []TombOpening{{Side: TombSouth}, {Side: TombNorth}, {Side: TombWest}},
+		PersonalUrn: true,
+		Openings:    []TombOpening{{Side: TombSouth}, {Side: TombNorth}, {Side: TombWest}},
 	}},
 }
 
@@ -271,10 +275,12 @@ var (
 var tombScribePriest2Burials = []placedBurial{
 	{At: FieldPoint{X: 850, Y: 1180}, Chamber: BurialChamber{
 		Name: "south_chamber", Size: TombChamberSmall, Sarcophagi: 3,
-		Openings: []TombOpening{{Side: TombWest}, {Side: TombEast}, {Side: TombNorth, Along: -100}},
+		PersonalUrn: true,
+		Openings:    []TombOpening{{Side: TombWest}, {Side: TombEast}, {Side: TombNorth, Along: -100}},
 	}},
 	{At: FieldPoint{X: 1480, Y: 1120}, Chamber: BurialChamber{
 		Name: "east_chamber", Size: TombChamberLarge, Sarcophagi: 3,
+		PersonalUrn: true, PersonalSarcophagus: true,
 		Openings: []TombOpening{{Side: TombWest, Along: 60}, {Side: TombNorth}},
 	}},
 	{At: FieldPoint{X: 260, Y: 750}, Chamber: BurialChamber{
@@ -365,11 +371,13 @@ var (
 var tombNineKings1Burials = []placedBurial{
 	{At: FieldPoint{X: 340, Y: 1180}, Chamber: BurialChamber{
 		Name: "south_chamber", Size: TombChamberSmall, Sarcophagi: 3,
+		PersonalUrn: true, PersonalSarcophagus: true,
 		Openings: []TombOpening{{Side: TombEast}, {Side: TombNorth}},
 	}},
 	{At: FieldPoint{X: 340, Y: 580}, Chamber: BurialChamber{
 		Name: "north_chamber", Size: TombChamberLarge, Sarcophagi: 4,
-		Openings: []TombOpening{{Side: TombSouth}, {Side: TombEast}},
+		PersonalUrn: true,
+		Openings:    []TombOpening{{Side: TombSouth}, {Side: TombEast}},
 	}},
 }
 
@@ -443,11 +451,13 @@ var (
 var tombNineKings2Burials = []placedBurial{
 	{At: FieldPoint{X: 1100, Y: 340}, Chamber: BurialChamber{
 		Name: "north_chamber", Size: TombChamberLarge, Sarcophagi: 4,
+		PersonalUrn: true, PersonalSarcophagus: true,
 		Openings: []TombOpening{{Side: TombWest, Along: -140}, {Side: TombSouth}, {Side: TombEast}},
 	}},
 	{At: FieldPoint{X: 1180, Y: 1050}, Chamber: BurialChamber{
 		Name: "south_chamber", Size: TombChamberSmall, Sarcophagi: 3,
-		Openings: []TombOpening{{Side: TombNorth, Along: -80}, {Side: TombWest}, {Side: TombEast}},
+		PersonalUrn: true,
+		Openings:    []TombOpening{{Side: TombNorth, Along: -80}, {Side: TombWest}, {Side: TombEast}},
 	}},
 }
 

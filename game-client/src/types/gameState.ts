@@ -420,12 +420,21 @@ export interface AffixState {
  * where a chest would (a chest in every respect but its look and its roll), or the drop pile a
  * slain monster left, which is always open and stays in state, emptied, once its last item is
  * taken; or a hidden cache, a loose stone in a room's wall, sent only once detected and opened as a
- * sack is (FS-0CQS4 §G R39, R40). The wire may carry a kind this client does not know: read it
- * through {@link placedKind}.
+ * sack is (FS-0CQS4 §G R39, R40); or a tomb's burial urn or open sarcophagus, a personal container each
+ * player loots for themselves, sent to each as their own (FS-RSRDG §Change: Tomb loot 2026-12-06 TL2,
+ * TL9). The wire may carry a kind this client does not know: read it through {@link placedKind}.
  */
-export type ContainerKind = "chest" | "sack" | "drop_pile" | "hidden_cache";
+export type ContainerKind = "chest" | "sack" | "drop_pile" | "hidden_cache" | PersonalKind;
 
-const CONTAINER_KINDS: readonly string[] = ["chest", "sack", "drop_pile", "hidden_cache"] satisfies ContainerKind[];
+/** A tomb's personal containers (FS-RSRDG §Change: Tomb loot 2026-12-06 TL2). */
+export type PersonalKind = "urn" | "sarcophagus";
+
+const CONTAINER_KINDS: readonly string[] = ["chest", "sack", "drop_pile", "hidden_cache", "urn", "sarcophagus"] satisfies ContainerKind[];
+
+/** Whether a container is a personal container: one each player loots for themselves, its state their own. */
+export function isPersonal(kind: ContainerKind): kind is PersonalKind {
+  return kind === "urn" || kind === "sarcophagus";
+}
 
 /**
  * The kind a container is drawn and opened as: its own, or a chest's when this client does not
