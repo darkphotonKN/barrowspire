@@ -217,7 +217,7 @@ the chasm. The Edge State "Rolling over a pit's edge" holds for a grounded rolle
 
 ## Change: Owner review 2026-12-06
 
-Status: work-order
+Status: shipped
 Date: 2026-12-06
 
 > The owner played the areas-development build on 2026-12-06 and ruled that the roll works

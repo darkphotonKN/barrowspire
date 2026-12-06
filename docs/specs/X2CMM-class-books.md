@@ -791,7 +791,7 @@ W5. **Tests per source (owner):** one test for each delver-side source in W3 sho
 
 ## Change: Owner review 2026-12-06
 
-Status: work-order
+Status: shipped
 Date: 2026-12-06
 
 > The owner played the areas-development build on 2026-12-06 and ruled on it. Recorded

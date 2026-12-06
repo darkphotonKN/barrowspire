@@ -1,6 +1,6 @@
 # FS-94CK3: The Greywold Barrens and Castle Varnhold
 
-> Status: work-order · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Field worlds" (the Greywold Barrens and Castle Varnhold); `game-client/SPECIFICATION.md` "### Field worlds" (the Greywold Barrens and Castle Varnhold look and creatures) → this FS · Builds on: [FS-JMQ16](JMQ16-linked-field-worlds-and-interiors.md) (gates, interior worlds, door gates, stairs, respawn at the way in, sleep, nearness culling), [FS-THHST](THHST-placed-enemy-behaviours.md) (patrol routes, field bosses), [FS-6J5F3](6J5F3-field-lore-and-residents.md) (lore objects, residents), [FS-W7RM2](W7RM2-the-wayfarers-road.md) (the Road's north gate), [FS-X2F2H](X2F2H-field-worlds-and-gentle-meadows.md) (the field world kind; §Change: A sprawling Meadows §I R65 shared stamps, §J R73–R74 keep-out dressing kinds), [FS-8RBQY](8RBQY-tower-interior-run-look.md) (tower kit, stairs), [FS-9PN7X](9PN7X-building-exteriors-and-indoor-blackout.md) (closed exteriors, occlusion), [FS-C8VM7](C8VM7-tiered-enemy-roster-and-floor-pools.md) §H (baked re-tints) · Related ADRs: ADR-0030, ADR-0113, ADR-0114, ADR-0115, ADR-0116 (north is cold), ADR-0117 (hand-laid from stamps), ADR-0020, ADR-0021 (art baked in code)
+> Status: shipped · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Field worlds" (the Greywold Barrens and Castle Varnhold); `game-client/SPECIFICATION.md` "### Field worlds" (the Greywold Barrens and Castle Varnhold look and creatures) → this FS · Builds on: [FS-JMQ16](JMQ16-linked-field-worlds-and-interiors.md) (gates, interior worlds, door gates, stairs, respawn at the way in, sleep, nearness culling), [FS-THHST](THHST-placed-enemy-behaviours.md) (patrol routes, field bosses), [FS-6J5F3](6J5F3-field-lore-and-residents.md) (lore objects, residents), [FS-W7RM2](W7RM2-the-wayfarers-road.md) (the Road's north gate), [FS-X2F2H](X2F2H-field-worlds-and-gentle-meadows.md) (the field world kind; §Change: A sprawling Meadows §I R65 shared stamps, §J R73–R74 keep-out dressing kinds), [FS-8RBQY](8RBQY-tower-interior-run-look.md) (tower kit, stairs), [FS-9PN7X](9PN7X-building-exteriors-and-indoor-blackout.md) (closed exteriors, occlusion), [FS-C8VM7](C8VM7-tiered-enemy-roster-and-floor-pools.md) §H (baked re-tints) · Related ADRs: ADR-0030, ADR-0113, ADR-0114, ADR-0115, ADR-0116 (north is cold), ADR-0117 (hand-laid from stamps), ADR-0020, ADR-0021 (art baked in code)
 
 > Promoted `--from-thread` on 2026-12-05 from the charter run `areas-development`. The owner
 > approved the charter whole; nothing was asked of anyone. Provenance markers: **[user]** the
@@ -656,7 +656,7 @@ changes.
 
 ## Change: Owner review 2026-12-06
 
-Status: work-order
+Status: shipped
 Date: 2026-12-06
 
 > The owner played the areas-development build on 2026-12-06 and ruled on Castle Varnhold's

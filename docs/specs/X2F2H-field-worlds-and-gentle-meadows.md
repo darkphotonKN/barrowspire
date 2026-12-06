@@ -487,7 +487,7 @@ the cost of the stats and notification side effects above.
 ## Change: Linked fields, one journey, respawn at the way in, empty fields sleep → FS-JMQ16
 
 ## Change: A sprawling Meadows
-Status: work-order
+Status: shipped
 Date: 2026-12-05
 
 Scoped 2026-12-05 under the areas-development charter and promoted the same day `--from-thread`
