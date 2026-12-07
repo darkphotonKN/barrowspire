@@ -891,7 +891,7 @@ OR13. **Less health, slower strikes, the same hit (owner).** The mummy (R22) has
 
 ## Change: Tomb loot 2026-12-06
 
-Status: work-order
+Status: shipped
 Date: 2026-12-06
 
 > The owner asked directly for a few tomb urns and the open sarcophagus to be lootable, with the
