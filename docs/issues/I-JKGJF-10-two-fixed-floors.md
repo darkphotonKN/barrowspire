@@ -44,16 +44,16 @@ PR.
 
 ## Acceptance Criteria
 
-- [ ] A trial's height is 2; floor 1 has a stairs entity, no gate barrier and no seal, and a
+- [x] A trial's height is 2; floor 1 has a stairs entity, no gate barrier and no seal, and a
       gathered party climbs at once; floor 2 has no stairs.
-- [ ] Two trials build the same floor 1 and the same floor 2 (same rooms, same walls).
-- [ ] Floor 1 still holds the six rows of §B R13, each in its own room, none in the start room.
-- [ ] Each floor's start room holds an unlocked escape door; stepping through it settles nothing.
-- [ ] Each floor's monster pool is set at its build; no monster stands after either build.
-- [ ] A trial session has no wallet (server test on `createRun` / `CreateRoomTrial`); a Spire run
+- [x] Two trials build the same floor 1 and the same floor 2 (same rooms, same walls).
+- [x] Floor 1 still holds the six rows of §B R13, each in its own room, none in the start room.
+- [x] Each floor's start room holds an unlocked escape door; stepping through it settles nothing.
+- [x] Each floor's monster pool is set at its build; no monster stands after either build.
+- [x] A trial session has no wallet (server test on `createRun` / `CreateRoomTrial`); a Spire run
       and the endgame test run still get it.
-- [ ] Spire runs and the endgame test run unchanged (their tests green).
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] Spire runs and the endgame test run unchanged (their tests green).
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 

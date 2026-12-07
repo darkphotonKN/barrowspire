@@ -44,17 +44,17 @@ not in the same wave as them.
 
 ## Acceptance Criteria
 
-- [ ] A `stairs_down` entry draws the placeholder at its position; the interact key in range sends
+- [x] A `stairs_down` entry draws the placeholder at its position; the interact key in range sends
       `interact` with its `entity_id`; a `party_not_gathered` refusal reads as for the stairs up.
-- [ ] Hover and the minimap say "Stairs Down"; the minimap draws its own glyph once its region is
+- [x] Hover and the minimap say "Stairs Down"; the minimap draws its own glyph once its region is
       explored.
-- [ ] A state with a higher `floor_change` and a lower `floor` leaves the old floor and builds the new
+- [x] A state with a higher `floor_change` and a lower `floor` leaves the old floor and builds the new
       one with the climb's veil and floor card; a state or map with a lower `floor_change` is dropped.
-- [ ] `receiveFloorMap` keeps a map with a higher `floor_change` for a lower floor and drops one
+- [x] `receiveFloorMap` keeps a map with a higher `floor_change` for a lower floor and drops one
       with a lower `floor_change`.
-- [ ] A returned-to floor's dead monster draws as a corpse, an opened chest open, a sprung trap
+- [x] A returned-to floor's dead monster draws as a corpse, an opened chest open, a sprung trap
       sprung, an opened secret door open, with no animation replayed.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence` and `npx tsc --noEmit` are green.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence` and `npx tsc --noEmit` are green.
 
 ## Blocked By
 

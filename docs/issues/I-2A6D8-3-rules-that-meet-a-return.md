@@ -38,18 +38,18 @@ either.
 
 ## Acceptance Criteria
 
-- [ ] Arriving on a visited floor leaves Last Stand spent and a used once-per-floor page used;
+- [x] Arriving on a visited floor leaves Last Stand spent and a used once-per-floor page used;
       arriving on a new floor readies both.
-- [ ] A delver who fell on floor 2 is left behind on floor 3 and, back on floor 2, is not left
+- [x] A delver who fell on floor 2 is left behind on floor 3 and, back on floor 2, is not left
       behind and lies at the spot they fell.
-- [ ] A purchase whose debit fails after the party left the merchant's floor restores the ware's
+- [x] A purchase whose debit fails after the party left the merchant's floor restores the ware's
       `Left` on the kept merchant; the stock is right on return.
-- [ ] A contract lost by leaving the mark's floor stays lost; the mark killed on return settles
+- [x] A contract lost by leaving the mark's floor stays lost; the mark killed on return settles
       nothing and grants no Contract Settled.
-- [ ] A reliquary key carried on floor 2 counts toward the bag on floor 2, not on floor 3, and
+- [x] A reliquary key carried on floor 2 counts toward the bag on floor 2, not on floor 3, and
       again on floor 2.
-- [ ] A hired ally left on floor 2 is there on return; poison, Blessing and Contract Settled carry.
-- [ ] `make test`, `make lint` and `make check` in game-service are green.
+- [x] A hired ally left on floor 2 is there on return; poison, Blessing and Contract Settled carry.
+- [x] `make test`, `make lint` and `make check` in game-service are green.
 
 ## Blocked By
 

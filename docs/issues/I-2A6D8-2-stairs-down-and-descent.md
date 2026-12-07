@@ -46,18 +46,18 @@ wave as them.
 
 ## Acceptance Criteria
 
-- [ ] Every floor above the run's first has one stairs down in its start room (a floor of
+- [x] Every floor above the run's first has one stairs down in its start room (a floor of
       buildings: beside the formation); floor 1 and the endgame test run's floor 6 have none.
-- [ ] Taking the stairs down with a delver out of range is refused `party_not_gathered` with
+- [x] Taking the stairs down with a delver out of range is refused `party_not_gathered` with
       `missing`; out of range of the stairs is refused as for the stairs up; a sealed floor's
       unbroken seal does not refuse the stairs down.
-- [ ] Gathered, the party arrives on the floor below in formation beside its stairs up, on walkable
+- [x] Gathered, the party arrives on the floor below in formation beside its stairs up, on walkable
       cells, none inside a wall; climbing back up sets it beside the kept floor's stairs down.
-- [ ] Two delvers pressing the stairs down and up on the same tick move the party once; the second
+- [x] Two delvers pressing the stairs down and up on the same tick move the party once; the second
       request is dropped.
-- [ ] The state carries `stairs_down` and `floor_change`; `floor_map` carries `floor_change`; the top floor's
+- [x] The state carries `stairs_down` and `floor_change`; `floor_map` carries `floor_change`; the top floor's
       `stairs` is an empty list and its `stairs_down` has one entry.
-- [ ] `make test`, `make lint` and `make check` in game-service are green.
+- [x] `make test`, `make lint` and `make check` in game-service are green.
 
 ## Blocked By
 

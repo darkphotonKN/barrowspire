@@ -34,7 +34,7 @@ Expected files: `game-client/src/types/gameState.ts`, `src/render/world/respites
 - [x] The altar draws at its position with its light; a stand-in when the sheet is absent.
 - [x] The minimap marks it once seen, with its hover name.
 - [x] It goes with its floor.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
 
 ## Blocked By
 

@@ -36,12 +36,12 @@ e.g. `chestReach.ts`), `src/render/world/seal.ts` (+ test). Hotspot: `Barrowspir
 
 ## Acceptance Criteria
 
-- [ ] `mystery_wall` and `shift` are known kinds; an unknown kind still parses.
-- [ ] A detected shut mystery wall is a reveal target with its cells; an open one is not.
-- [ ] The minimap marks a detected shut one in the secret-door family, named on hover; none once open.
-- [ ] A `shift` timed interact shows the timed interact's progress bar for its duration.
-- [ ] A wall's `open` turning true raises its lore line once; the switch's flip raises the new `hope` line.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
+- [x] `mystery_wall` and `shift` are known kinds; an unknown kind still parses.
+- [x] A detected shut mystery wall is a reveal target with its cells; an open one is not.
+- [x] The minimap marks a detected shut one in the secret-door family, named on hover; none once open.
+- [x] A `shift` timed interact shows the timed interact's progress bar for its duration.
+- [x] A wall's `open` turning true raises its lore line once; the switch's flip raises the new `hope` line.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
 
 ## Blocked By
 

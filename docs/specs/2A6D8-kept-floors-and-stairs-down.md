@@ -364,47 +364,47 @@ climbs past the switch is stuck with a locked door, and "being stuck isn't fun".
 
 ## Acceptance Criteria
 
-- [ ] A run whose party climbs from floor 2 to 3 and walks down again stands on floor 2 with the
+- [x] A run whose party climbs from floor 2 to 3 and walks down again stands on floor 2 with the
       same entity ids it left, every component value equal to the moment of leaving (a test
       compares them), and floor 3 is held in the store.
-- [ ] Leaving floor 2 with a monster at half health mid-chase and returning after any time shows
+- [x] Leaving floor 2 with a monster at half health mid-chase and returning after any time shows
       it at the same health, position and cooldowns; a trap's age and a corpse's burst fuse
       resume from where they stopped.
-- [ ] A return adds no entity that was not there at leaving; no container, merchant, fountain,
+- [x] A return adds no entity that was not there at leaving; no container, merchant, fountain,
       seal, trap, encounter, challenge or altar state differs.
-- [ ] Climbing back up to a visited floor restores it; only a floor never visited is built
+- [x] Climbing back up to a visited floor restores it; only a floor never visited is built
       (`buildFloor` runs once per depth per run, which a test counts).
-- [ ] The store holds at most one entry per depth and empties an entry when its floor is live; the
+- [x] The store holds at most one entry per depth and empties an entry when its floor is live; the
       live manager never holds two floors' entities in one broadcast.
-- [ ] Book effects, the archer's hound, projectiles, burning trails and arrow rains present at
+- [x] Book effects, the archer's hound, projectiles, burning trails and arrow rains present at
       leaving are gone on return.
-- [ ] Every floor above the run's first has stairs down in its start room (a floor of buildings:
+- [x] Every floor above the run's first has stairs down in its start room (a floor of buildings:
       beside the formation); floor 1, and the endgame test run's floor 6, have none.
-- [ ] Taking the stairs down with a delver out of range is refused `party_not_gathered` with
+- [x] Taking the stairs down with a delver out of range is refused `party_not_gathered` with
       `missing`; gathered, the party stands in formation beside the floor below's stairs up.
-- [ ] Climbing up into a kept floor sets the party beside its stairs down.
-- [ ] A floor change request whose stairs are on a stored floor is dropped, not applied.
-- [ ] A sealed floor's seal never refuses the stairs down.
-- [ ] Arriving on a visited floor does not ready Last Stand or a once-per-floor page; arriving on a
+- [x] Climbing up into a kept floor sets the party beside its stairs down.
+- [x] A floor change request whose stairs are on a stored floor is dropped, not applied.
+- [x] A sealed floor's seal never refuses the stairs down.
+- [x] Arriving on a visited floor does not ready Last Stand or a once-per-floor page; arriving on a
       new floor does.
-- [ ] A contract lost by leaving the mark's floor stays lost; killing the mark on return settles
+- [x] A contract lost by leaving the mark's floor stays lost; killing the mark on return settles
       nothing.
-- [ ] A delver who fell on floor 2 is left behind on floor 3 and lies where they fell on floor 2
+- [x] A delver who fell on floor 2 is left behind on floor 3 and lies where they fell on floor 2
       again.
-- [ ] A failed purchase's ware released after a floor change is back in the kept merchant's stock.
-- [ ] A floor's carried key counts toward the bag only while the party stands on its floor.
-- [ ] The state carries `stairs_down` and `floor_change`; `floor_map` carries `floor_change`; `stairs` on the
+- [x] A failed purchase's ware released after a floor change is back in the kept merchant's stock.
+- [x] A floor's carried key counts toward the bag only while the party stands on its floor.
+- [x] The state carries `stairs_down` and `floor_change`; `floor_map` carries `floor_change`; `stairs` on the
       top floor is still an empty list.
-- [ ] The client draws the stairs down (placeholder first), reaches them with the interact key,
+- [x] The client draws the stairs down (placeholder first), reaches them with the interact key,
       names them on hover and the minimap, and marks them on the minimap.
-- [ ] Going down on the client leaves the old floor and builds the one arrived on, with the climb's
+- [x] Going down on the client leaves the old floor and builds the one arrived on, with the climb's
       veil and floor card; a late frame or map with a lower `floor_change` is dropped.
-- [ ] Returning to a floor on the client shows every region explored before as explored at once,
+- [x] Returning to a floor on the client shows every region explored before as explored at once,
       the minimap included; a new floor starts unexplored.
-- [ ] Reappearing entities draw in their current state with no replayed fall, open, reveal or
+- [x] Reappearing entities draw in their current state with no replayed fall, open, reveal or
       spring.
-- [ ] `game-client/CONTEXT.md` "Fog of war" says fog is kept per floor for the run.
-- [ ] `make test` in game-service, `npm test`, `npm run lint`, `npm run lint:fence` and
+- [x] `game-client/CONTEXT.md` "Fog of war" says fog is kept per floor for the run.
+- [x] `make test` in game-service, `npm test`, `npm run lint`, `npm run lint:fence` and
       `npx tsc --noEmit` in game-client are green.
 
 ## Edge States

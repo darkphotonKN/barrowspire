@@ -31,12 +31,12 @@ or `gameState.ts`.
 
 ## Acceptance Criteria
 
-- [ ] `npm run bake` produces `transfer_altar` (`lit`) with its light; `npm run bake -- --check`
+- [x] `npm run bake` produces `transfer_altar` (`lit`) with its light; `npm run bake -- --check`
       passes.
-- [ ] The look is the altar model's `transferring` look, colours from tokens only (fence green).
-- [ ] A contact sheet is written under `tools/bake/review/`; its path is reported.
-- [ ] The design guideline records `transferLight`.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
+- [x] The look is the altar model's `transferring` look, colours from tokens only (fence green).
+- [x] A contact sheet is written under `tools/bake/review/`; its path is reported.
+- [x] The design guideline records `transferLight`.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
 
 ## Blocked By
 

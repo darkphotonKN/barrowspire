@@ -29,14 +29,14 @@ beside them. **Hotspot:** `session.go` (FS-2A6D8, FS-36KZS) and `types/game.go`.
 
 ## Acceptance Criteria
 
-- [ ] Escape, death, removal after a disconnect and a run's-end settlement each put the sent item
+- [x] Escape, death, removal after a disconnect and a run's-end settlement each put the sent item
       in that member's `PlayerItems.sent_home`; never twice for one member.
-- [ ] A death still drops the member's other unsafe finds.
-- [ ] A member with no record has an empty `sent_home`; existing settlement tests green.
-- [ ] The settlement record lists the sent item in `carried` with `found` and `sent_home` true on
+- [x] A death still drops the member's other unsafe finds.
+- [x] A member with no record has an empty `sent_home`; existing settlement tests green.
+- [x] The settlement record lists the sent item in `carried` with `found` and `sent_home` true on
       both outcomes.
-- [ ] A room trial settles nothing, as before.
-- [ ] `make test`, `make lint`, `make check` green.
+- [x] A room trial settles nothing, as before.
+- [x] `make test`, `make lint`, `make check` green.
 
 ## Blocked By
 

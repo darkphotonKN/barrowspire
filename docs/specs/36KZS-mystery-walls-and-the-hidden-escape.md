@@ -360,41 +360,41 @@ environment... two variants, locked and unlocked".
 
 ### game-service (Go tests next to the code)
 
-- [ ] A run's escape plan names one door floor in 2..top and one switch floor in 1..door-1, drawn once at `InitialSystems`; over many seeds every pair in range appears and none outside it (min height 3 included).
-- [ ] The endgame test run's plan draws from its first floor up; a run whose first floor is its top has no plan, and no floor lays a door or switch.
-- [ ] Only the door's floor lays an escape door, only the switch's floor a switch, each in that floor's owed chamber, on the chamber's back-row middle cell; no floor lays both.
-- [ ] Pulling the switch marks the plan pulled and is refused once pulled; a door floor built after the pull lays its door unlocked; one built before (a kept floor re-entered, once FS-2A6D8 lands) is unlocked on arrival before the first state is sent.
-- [ ] A floor of buildings lays the door only on the door's floor (locked by the plan) and the switch only on the switch's floor, and no mystery wall; on any other floor neither.
-- [ ] `GenerateDungeon` asked for an owed chamber returns exactly one meeting R9-R14 or fails the attempt; asked for a reward chamber returns one meeting them or none; asked for none returns the same layout as before this change for the same seed (property test, 1 000 seeds).
-- [ ] No chamber's host is the start room, the stairs room or a hidden room; no room hosts two; the stairs and hidden rooms remain dead ends behind their barriers (property test).
-- [ ] Asking for a chamber leaves the attempt's rooms, edges, regions before the chamber, doorways, distances, barred rooms and roles unchanged (asserted on seeds where both pass).
-- [ ] `Roles` has no escape door or switch; the start and stairs are the only fixed roles; room contents treat the former switch and door rooms as ordinary.
-- [ ] A mystery wall is not serialized, its chamber's region is not on the floor map, and nothing in the chamber is sent, until a delver's body centre is within 160 px of a wall cell's centre; from that tick it is sent to every member, for the floor's life.
-- [ ] The floor map's shell walls while a wall is shut equal the floor's walls with the chamber left rock; after it opens, the carved shell and the chamber's region.
-- [ ] An interact on a detected shut mystery wall in reach starts a 5 s `shift` timed interact; moving, a hit, attacking, leaving reach, going out of play and a floor change each cancel it; the first to complete opens it once, every other delver's on it ends that tick.
-- [ ] On completion the barrier opens, bodies and monster paths pass, concealed things are sent, and every member receives the floor map again with the chamber.
-- [ ] An interact on an open mystery wall is refused quietly with `door_open`; on a concealed thing in a shut chamber, not found; Far Hand cannot target the wall.
-- [ ] The host room's floor cells before the wall row hold no fixture, container, seal piece, challenge piece, hidden cache, wall clue, trap or monster; a chamber holds no rolled monster, trap, container or hidden cache.
-- [ ] Book pages and the Cutthroats' tip that reveal secret doors never reveal a mystery wall; wall clues never point at one.
-- [ ] Floors 2..top-1 roll a reward chamber at 25% on its own stream: over many seeds the observed rate is within tolerance, floor 1 and the top never roll one, and a floor's planned set (its seals, respites, encounter, challenge kind and rooms, every room's contents, and its merchant draw) is identical with and without it; placements laid after the chamber may stand elsewhere (R32).
-- [ ] A floor that rolls a reward chamber keeps it only when the generator, run again on the same seed with `RewardChamber`, returns the same attempt with the chamber added, no planned piece holds its front cells, and the pit-ringed dais is not in its host room; otherwise the floor has none, logged at debug, and is the floor as planned (R13).
-- [ ] A reward chamber holds the merchant or a better chest at 50/50, the chest whenever the floor drew its own merchant; the merchant behind the wall offers FS-9JV5K's stock.
+- [x] A run's escape plan names one door floor in 2..top and one switch floor in 1..door-1, drawn once at `InitialSystems`; over many seeds every pair in range appears and none outside it (min height 3 included).
+- [x] The endgame test run's plan draws from its first floor up; a run whose first floor is its top has no plan, and no floor lays a door or switch.
+- [x] Only the door's floor lays an escape door, only the switch's floor a switch, each in that floor's owed chamber, on the chamber's back-row middle cell; no floor lays both.
+- [x] Pulling the switch marks the plan pulled and is refused once pulled; a door floor built after the pull lays its door unlocked; one built before (a kept floor re-entered, once FS-2A6D8 lands) is unlocked on arrival before the first state is sent.
+- [x] A floor of buildings lays the door only on the door's floor (locked by the plan) and the switch only on the switch's floor, and no mystery wall; on any other floor neither.
+- [x] `GenerateDungeon` asked for an owed chamber returns exactly one meeting R9-R14 or fails the attempt; asked for a reward chamber returns one meeting them or none; asked for none returns the same layout as before this change for the same seed (property test, 1 000 seeds).
+- [x] No chamber's host is the start room, the stairs room or a hidden room; no room hosts two; the stairs and hidden rooms remain dead ends behind their barriers (property test).
+- [x] Asking for a chamber leaves the attempt's rooms, edges, regions before the chamber, doorways, distances, barred rooms and roles unchanged (asserted on seeds where both pass).
+- [x] `Roles` has no escape door or switch; the start and stairs are the only fixed roles; room contents treat the former switch and door rooms as ordinary.
+- [x] A mystery wall is not serialized, its chamber's region is not on the floor map, and nothing in the chamber is sent, until a delver's body centre is within 160 px of a wall cell's centre; from that tick it is sent to every member, for the floor's life.
+- [x] The floor map's shell walls while a wall is shut equal the floor's walls with the chamber left rock; after it opens, the carved shell and the chamber's region.
+- [x] An interact on a detected shut mystery wall in reach starts a 5 s `shift` timed interact; moving, a hit, attacking, leaving reach, going out of play and a floor change each cancel it; the first to complete opens it once, every other delver's on it ends that tick.
+- [x] On completion the barrier opens, bodies and monster paths pass, concealed things are sent, and every member receives the floor map again with the chamber.
+- [x] An interact on an open mystery wall is refused quietly with `door_open`; on a concealed thing in a shut chamber, not found; Far Hand cannot target the wall.
+- [x] The host room's floor cells before the wall row hold no fixture, container, seal piece, challenge piece, hidden cache, wall clue, trap or monster; a chamber holds no rolled monster, trap, container or hidden cache.
+- [x] Book pages and the Cutthroats' tip that reveal secret doors never reveal a mystery wall; wall clues never point at one.
+- [x] Floors 2..top-1 roll a reward chamber at 25% on its own stream: over many seeds the observed rate is within tolerance, floor 1 and the top never roll one, and a floor's planned set (its seals, respites, encounter, challenge kind and rooms, every room's contents, and its merchant draw) is identical with and without it; placements laid after the chamber may stand elsewhere (R32).
+- [x] A floor that rolls a reward chamber keeps it only when the generator, run again on the same seed with `RewardChamber`, returns the same attempt with the chamber added, no planned piece holds its front cells, and the pit-ringed dais is not in its host room; otherwise the floor has none, logged at debug, and is the floor as planned (R13).
+- [x] A reward chamber holds the merchant or a better chest at 50/50, the chest whenever the floor drew its own merchant; the merchant behind the wall offers FS-9JV5K's stock.
 
 ### game-client (vitest)
 
-- [ ] `BarrierKind` knows `mystery_wall` and `TimedTargetKind` knows `shift`; an unknown kind still parses.
-- [ ] A detected shut mystery wall is a reveal target with its cells; an open one is not.
-- [ ] The minimap marks a detected shut mystery wall in the secret-door family, named on hover; none once open.
-- [ ] A `shift` timed interact shows the timed interact's progress bar for its duration, as a search does.
-- [ ] A mystery wall's `open` turning true raises its lore line once; the switch's flip raises the run-wide line.
-- [ ] The mystery wall look swaps without touching the reveal, the marks or the bar; under reduced motion it plays no dust and no sink.
-- [ ] The escape door shows its locked and unlocked looks from `locked`, and the open look when it opens; the way out still reads the open frame.
-- [ ] The unlock animation plays on the first frame the door comes into view unlocked, once per client per run, and when `locked` turns false while it is drawn; never for a door seen locked.
+- [x] `BarrierKind` knows `mystery_wall` and `TimedTargetKind` knows `shift`; an unknown kind still parses.
+- [x] A detected shut mystery wall is a reveal target with its cells; an open one is not.
+- [x] The minimap marks a detected shut mystery wall in the secret-door family, named on hover; none once open.
+- [x] A `shift` timed interact shows the timed interact's progress bar for its duration, as a search does.
+- [x] A mystery wall's `open` turning true raises its lore line once; the switch's flip raises the run-wide line.
+- [x] The mystery wall look swaps without touching the reveal, the marks or the bar; under reduced motion it plays no dust and no sink.
+- [x] The escape door shows its locked and unlocked looks from `locked`, and the open look when it opens; the way out still reads the open frame.
+- [x] The unlock animation plays on the first frame the door comes into view unlocked, once per client per run, and when `locked` turns false while it is drawn; never for a door seen locked.
 
 ### Look (judged on the gallery cards and a screenshot, not tests)
 
-- [ ] The mystery wall reads as part of the room's wall until detected, then shows a seam; it sinks on opening.
-- [ ] The escape door reads as an arched doorway built into the chamber's back wall, not a floating door, locked and unlocked distinct at a glance.
+- [x] The mystery wall reads as part of the room's wall until detected, then shows a seam; it sinks on opening.
+- [x] The escape door reads as an arched doorway built into the chamber's back wall, not a floating door, locked and unlocked distinct at a glance.
 
 ## Edge States
 

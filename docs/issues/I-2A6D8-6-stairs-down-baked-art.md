@@ -30,9 +30,9 @@ stairs-down drawing beside the spiral's ~5803), the dev gallery entry if the spi
 
 ## Acceptance Criteria
 
-- [ ] The manifest lists `stairs_down` with a light; its manifest test passes.
-- [ ] The scene draws the baked prop when present and the placeholder when not.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence` and `npx tsc --noEmit` are green.
+- [x] The manifest lists `stairs_down` with a light; its manifest test passes.
+- [x] The scene draws the baked prop when present and the placeholder when not.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence` and `npx tsc --noEmit` are green.
 
 ## Blocked By
 

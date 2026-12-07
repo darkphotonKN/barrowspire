@@ -40,7 +40,7 @@ mystery-wall lines there too).
 - [x] `sent_home` set or no unsafe bag item: E shows the matching line, opens nothing, sends nothing.
 - [x] `offer` shows "Offering…"; `sent_home` turning true shows the hope line once; the two
       refusals show their lines.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
 
 ## Blocked By
 

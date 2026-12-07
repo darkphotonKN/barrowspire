@@ -31,12 +31,12 @@ row holds, never the start room, laid in the Spire floor's order (wall clue stil
 
 ## Acceptance Criteria
 
-- [ ] Floor 1 holds exactly one trap quarter, every trap the traps' builder lays inside that room (a challenge's own pieces, such as the dais's ledge plates, excepted) (the
+- [x] Floor 1 holds exactly one trap quarter, every trap the traps' builder lays inside that room (a challenge's own pieces, such as the dais's ledge plates, excepted) (the
       floor-2 Chasm's spike plates, when I-JKGJF-14 lands, are on floor 2).
-- [ ] Floor 1 holds the merchant in a room of its own; a buy the pouch covers is granted, one it
+- [x] Floor 1 holds the merchant in a room of its own; a buy the pouch covers is granted, one it
       does not is refused `wallet_unavailable`.
-- [ ] Every earlier floor-1 row still stands.
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] Every earlier floor-1 row still stands.
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 

@@ -33,11 +33,11 @@ are needed (tokens only, ADR-0013).
 
 ## Acceptance Criteria
 
-- [ ] The look swaps without touching the reveal, the marks or the bar; their tests pass unchanged.
-- [ ] Undetected: nothing drawn; detected: the seam; worked: dust and cracks; opened: the sink then gone.
-- [ ] Reduced motion plays no dust and no sink.
-- [ ] The gallery card shows the four states.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
+- [x] The look swaps without touching the reveal, the marks or the bar; their tests pass unchanged.
+- [x] Undetected: nothing drawn; detected: the seam; worked: dust and cracks; opened: the sink then gone.
+- [x] Reduced motion plays no dust and no sink.
+- [x] The gallery card shows the four states.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
 
 ## Blocked By
 

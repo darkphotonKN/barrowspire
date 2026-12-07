@@ -34,11 +34,11 @@ the key in.
 
 ## Acceptance Criteria
 
-- [ ] Floor 2 holds a shut secret door; searching it opens it on a hidden room holding its chest.
-- [ ] Floor 2 holds the fountain in a room of its own; drinking heals as shipped.
-- [ ] Floor 2 holds the hallowed altar in the open; praying blesses as shipped.
-- [ ] None in the start room, each in a quarter of its own; floor 1 unchanged.
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] Floor 2 holds a shut secret door; searching it opens it on a hidden room holding its chest.
+- [x] Floor 2 holds the fountain in a room of its own; drinking heals as shipped.
+- [x] Floor 2 holds the hallowed altar in the open; praying blesses as shipped.
+- [x] None in the start room, each in a quarter of its own; floor 1 unchanged.
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 

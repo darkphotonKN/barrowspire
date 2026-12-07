@@ -39,12 +39,12 @@ If the fixed layout has no room that fits, change the trial's seed or parameter 
 
 ## Acceptance Criteria
 
-- [ ] A built trial holds exactly one portcullis vault, in a room of its own, not the start room, laid by
+- [x] A built trial holds exactly one portcullis vault, in a room of its own, not the start room, laid by
   FS-9TR4A's builder; every earlier row's kind is still there.
-- [ ] Its mechanics work in the trial as on a Spire floor (one test through the kind's own
+- [x] Its mechanics work in the trial as on a Spire floor (one test through the kind's own
   happy path, using its public behaviour, not its internals).
-- [ ] The trial still settles nothing (I-JKGJF-1's test green).
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] The trial still settles nothing (I-JKGJF-1's test green).
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 

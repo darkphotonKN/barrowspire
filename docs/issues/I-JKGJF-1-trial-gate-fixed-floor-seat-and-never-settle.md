@@ -62,24 +62,24 @@ A third dev door, modelled on the endgame test run (`dev_endgame_run.go`, `endga
 
 ## Acceptance Criteria
 
-- [ ] Off: no `dev_room_trial` gate in the hub state; `start_dev_room_trial` answers
+- [x] Off: no `dev_room_trial` gate in the hub state; `start_dev_room_trial` answers
   `Unknown action`, no session made.
-- [ ] On: the gate test (as `TestEndgameRunHubGate_StandsClearOfEverything`, the endgame gate
+- [x] On: the gate test (as `TestEndgameRunHubGate_StandsClearOfEverything`, the endgame gate
   among the others) passes for (160, 1080) / (300, 1080), or the nearest passing point.
-- [ ] On: a solo character at the gate gets one run session and `world_entered`; the refusals are
+- [x] On: a solo character at the gate gets one run session and `world_entered`; the refusals are
   `start_solo`'s (no character, party, queued, away, `loadout_unavailable`); already in a run is
   resumed.
-- [ ] The trial is a `run` world with a nav grid, height 1, no stairs, no monsters at build, no
+- [x] The trial is a `run` world with a nav grid, height 1, no stairs, no monsters at build, no
   seals, traps, fountain, merchant, encounter, containers or tome; the escape door is in the
   start room and unlocked, with no switch.
-- [ ] Two trials built from the real generator have the same layout.
-- [ ] The body is the entering class at level 20 in its worn gear; no `CheckOutRunGear` call.
-- [ ] Escape, death, forfeit, removal and the run's end: no `ApplyRunProgress`, no
+- [x] Two trials built from the real generator have the same layout.
+- [x] The body is the entering class at level 20 in its worn gear; no `CheckOutRunGear` call.
+- [x] Escape, death, forfeit, removal and the run's end: no `ApplyRunProgress`, no
   `PublishSettlement`, no `PublishMatchComplete`, no settlement record; the delver goes home; the
   record keeps its level and XP.
-- [ ] A Spire run and the endgame test run build and settle exactly as before (existing tests
+- [x] A Spire run and the endgame test run build and settle exactly as before (existing tests
   green).
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 
