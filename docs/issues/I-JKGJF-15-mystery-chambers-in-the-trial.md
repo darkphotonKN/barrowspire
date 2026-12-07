@@ -39,13 +39,13 @@ no-wallet rule. The trial's start-room doors stay unlocked and no switch changes
 
 ## Acceptance Criteria
 
-- [ ] Floor 1 holds the switch's chamber and a better-chest reward chamber; floor 2 the escape
+- [x] Floor 1 holds the switch's chamber and a better-chest reward chamber; floor 2 the escape
       door's chamber and a merchant reward chamber; each behind a mystery wall.
-- [ ] Pulling floor 1's switch, then climbing: floor 2's escape door is unlocked; stepping through
+- [x] Pulling floor 1's switch, then climbing: floor 2's escape door is unlocked; stepping through
       settles nothing.
-- [ ] The start-room doors on both floors stay unlocked before and after the pull.
-- [ ] Every earlier row on both floors still stands.
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] The start-room doors on both floors stay unlocked before and after the pull.
+- [x] Every earlier row on both floors still stands.
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 

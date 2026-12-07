@@ -33,15 +33,15 @@ game-service code (slice 4 fills the field).
 
 ## Acceptance Criteria
 
-- [ ] A `sent_home` item is stored as a new instance: AVAILABLE, `run_id` NULL, `location` STASH,
+- [x] A `sent_home` item is stored as a new instance: AVAILABLE, `run_id` NULL, `location` STASH,
       no character, with its template, rarity, level, required level and affixes.
-- [ ] Stored for a partial event of a dead member, with `loadout_unknown`, with no character, and
+- [x] Stored for a partial event of a dead member, with `loadout_unknown`, with no character, and
       beside a fence-skipped brought-in item.
-- [ ] A stash already at 60 takes it (61); nothing is refused or dropped.
-- [ ] A `sent_home` entry with an `instance_id` is skipped and logged; the rest of the event applies.
-- [ ] `ApplySettlement` then the async consumer copy: stored once.
-- [ ] An event with no `sent_home` applies exactly as before (existing tests green).
-- [ ] `make gen` output in the change; `make test` green in common and items-service;
+- [x] A stash already at 60 takes it (61); nothing is refused or dropped.
+- [x] A `sent_home` entry with an `instance_id` is skipped and logged; the rest of the event applies.
+- [x] `ApplySettlement` then the async consumer copy: stored once.
+- [x] An event with no `sent_home` applies exactly as before (existing tests green).
+- [x] `make gen` output in the change; `make test` green in common and items-service;
       `make test-db` covers the stash insert.
 
 ## Blocked By

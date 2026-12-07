@@ -50,20 +50,20 @@ them. Client: the gate's one-ask wait ends on any of the answers above.
 
 ## Acceptance Criteria
 
-- [ ] Off: a party leader's `start_dev_room_trial` is `Unknown action`; no ready check, no session.
-- [ ] On, leader of a party of 2+ all in the town at the trial gate: the ready check opens for
+- [x] Off: a party leader's `start_dev_room_trial` is `Unknown action`; no ready check, no session.
+- [x] On, leader of a party of 2+ all in the town at the trial gate: the ready check opens for
       every member; all accept; one trial session holds the roster; each member gets
       `world_entered`; no queue or matchmaker write.
-- [ ] Each refusal at the trial gate is its `party_notice` code, in party entry's order.
-- [ ] A party's open check from the Spire's door refuses a trial press `checking`, and the other way
+- [x] Each refusal at the trial gate is its `party_notice` code, in party entry's order.
+- [x] A party's open check from the Spire's door refuses a trial press `checking`, and the other way
       round.
-- [ ] Every member of a party trial: own class, level 20, worn gear, no `CheckOutRunGear`; escape,
+- [x] Every member of a party trial: own class, level 20, worn gear, no `CheckOutRunGear`; escape,
       death, forfeit and the run's end settle nothing for any of them (no `ApplyRunProgress`,
       `PublishSettlement`, `PublishMatchComplete`).
-- [ ] Spire party entry, solo Spire run and solo trial: their existing tests green, unchanged.
-- [ ] Client: with a trial ask pending, `party_ready_check` or a party-entry refusal clears it; the
+- [x] Spire party entry, solo Spire run and solo trial: their existing tests green, unchanged.
+- [x] Client: with a trial ask pending, `party_ready_check` or a party-entry refusal clears it; the
       next step into the gate sends one `start_dev_room_trial` again.
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`; `npm test`,
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`; `npm test`,
       `npm run lint`, `npx tsc --noEmit` green in `game-client`.
 
 ## Blocked By

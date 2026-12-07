@@ -55,23 +55,23 @@ manager test). **Hotspot: `session.go`** (the floor change region). Does not tou
 
 ## Acceptance Criteria
 
-- [ ] Up from floor 2 to 3, then a floor change down to 2: the live manager holds floor 2's
+- [x] Up from floor 2 to 3, then a floor change down to 2: the live manager holds floor 2's
       entities with the same ids and every component value equal to the moment of leaving (a test
       compares them); floor 3 is in the store; the live manager never holds both.
-- [ ] A monster left at half health mid-chase, a trap's age, a corpse's burst fuse and an opened
+- [x] A monster left at half health mid-chase, a trap's age, a corpse's burst fuse and an opened
       barrier's nav cells are as left on return; the monster AI paths over the kept grid.
-- [ ] A return adds no entity and rolls nothing: container, merchant, fountain, seal, trap,
+- [x] A return adds no entity and rolls nothing: container, merchant, fountain, seal, trap,
       encounter, challenge and altar state are unchanged; `buildFloor` runs once per depth per run
       (a test counts it), climbing back up to a visited floor included.
-- [ ] Book effects, a hound, a projectile, a burning trail and an arrow rain present at leaving are
+- [x] Book effects, a hound, a projectile, a burning trail and an arrow rain present at leaving are
       gone on return.
-- [ ] The re-published floor map of a restored floor shows its regions as left (an opened hidden
+- [x] The re-published floor map of a restored floor shows its regions as left (an opened hidden
       room stays shown) and is sent before its first broadcast.
-- [ ] A floor change request naming stairs on a stored floor is dropped.
-- [ ] A timed open in progress at the change ends with nothing; on return the container is as
+- [x] A floor change request naming stairs on a stored floor is dropped.
+- [x] A timed open in progress at the change ends with nothing; on return the container is as
       before the reach.
-- [ ] The floor component's `FloorChange` counts 1, 2, 3 across two changes.
-- [ ] `make test`, `make lint` and `make check` in game-service are green.
+- [x] The floor component's `FloorChange` counts 1, 2, 3 across two changes.
+- [x] `make test`, `make lint` and `make check` in game-service are green.
 
 ## Blocked By
 

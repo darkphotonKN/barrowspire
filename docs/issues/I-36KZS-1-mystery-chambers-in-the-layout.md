@@ -44,13 +44,13 @@ Expected files: new `game-server/game-service/internal/levelgen/chamber.go`, `ch
 
 ## Acceptance Criteria
 
-- [ ] Asked for an owed chamber, `GenerateDungeon` returns exactly one chamber meeting R9-R14 on every one of 1 000 seeds (attempts without a fit are retried).
-- [ ] Asked for a reward chamber, it returns one meeting R9-R14 or none; with both asked, they stand in different rooms.
-- [ ] No host is the start, the stairs or a hidden room; the stairs and hidden rooms stay dead ends behind their barriers.
-- [ ] Asked for nothing, every seed's layout equals today's.
-- [ ] On seeds where both pass, a layout with a chamber equals the one without in rooms, edges, the regions before the chamber, doorways, distances, barred rooms and roles.
-- [ ] The rock-left shell equals the shell of the same layout without the chamber; the carved shell walls the chamber round.
-- [ ] `make test` (game-service) green.
+- [x] Asked for an owed chamber, `GenerateDungeon` returns exactly one chamber meeting R9-R14 on every one of 1 000 seeds (attempts without a fit are retried).
+- [x] Asked for a reward chamber, it returns one meeting R9-R14 or none; with both asked, they stand in different rooms.
+- [x] No host is the start, the stairs or a hidden room; the stairs and hidden rooms stay dead ends behind their barriers.
+- [x] Asked for nothing, every seed's layout equals today's.
+- [x] On seeds where both pass, a layout with a chamber equals the one without in rooms, edges, the regions before the chamber, doorways, distances, barred rooms and roles.
+- [x] The rock-left shell equals the shell of the same layout without the chamber; the carved shell walls the chamber round.
+- [x] `make test` (game-service) green.
 
 ## Blocked By
 

@@ -46,15 +46,15 @@ by kind). Hotspots: `dungeon_floor.go`, `timed_open.go`.
 
 ## Acceptance Criteria
 
-- [ ] Until a delver's body centre is within 160 px of a wall cell's centre: the barrier is not serialized, the chamber's region is not on the floor map, nothing in the chamber is sent, and the floor map's walls equal the rock-left shell.
-- [ ] From that tick the barrier is sent to every member, for the floor's life.
-- [ ] An interact in reach on a detected shut wall starts a 5 s `shift` timed interact; moving, a hit, attacking, leaving reach, going out of play and a floor change each cancel it.
-- [ ] Two delvers working it: the first to complete opens it once; the other's ends that tick.
-- [ ] On completion bodies and monster paths pass, the concealed things are sent, and every member gets the floor map again with the chamber's region and the carved shell.
-- [ ] An open wall is refused quietly with `door_open`; a concealed thing is not found; Far Hand cannot target the wall.
-- [ ] The host cells before the wall row and the chamber hold nothing the floor build places; no monster spawns in a chamber.
-- [ ] Book reveals and the Cutthroats' tip never touch a mystery wall; no wall clue points at one.
-- [ ] `make test` (game-service) green.
+- [x] Until a delver's body centre is within 160 px of a wall cell's centre: the barrier is not serialized, the chamber's region is not on the floor map, nothing in the chamber is sent, and the floor map's walls equal the rock-left shell.
+- [x] From that tick the barrier is sent to every member, for the floor's life.
+- [x] An interact in reach on a detected shut wall starts a 5 s `shift` timed interact; moving, a hit, attacking, leaving reach, going out of play and a floor change each cancel it.
+- [x] Two delvers working it: the first to complete opens it once; the other's ends that tick.
+- [x] On completion bodies and monster paths pass, the concealed things are sent, and every member gets the floor map again with the chamber's region and the carved shell.
+- [x] An open wall is refused quietly with `door_open`; a concealed thing is not found; Far Hand cannot target the wall.
+- [x] The host cells before the wall row and the chamber hold nothing the floor build places; no monster spawns in a chamber.
+- [x] Book reveals and the Cutthroats' tip never touch a mystery wall; no wall clue points at one.
+- [x] `make test` (game-service) green.
 
 ## Blocked By
 

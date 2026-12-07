@@ -224,40 +224,40 @@ made. Just copy paste it there. It doesn't have to be complex."**)**
 
 ## Acceptance Criteria
 
-- [ ] Off (unset, `production`, a typo): no `dev_room_trial` gate in the hub state, and
+- [x] Off (unset, `production`, a typo): no `dev_room_trial` gate in the hub state, and
   `start_dev_room_trial` is answered `Unknown action` with no session made.
-- [ ] On (`development`, `DEVELOPMENT`): the gate stands at (400, 720), its arrival at (400, 620)
+- [x] On (`development`, `DEVELOPMENT`): the gate stands at (400, 720), its arrival at (400, 620)
   (stage-6 reconcile, 2026-11-30: as built), outside every other gate's range, clear of every wall, building, NPC and resident
   quarter, and is not in `hubGates`.
-- [ ] On, a solo character with readable gear at the gate: `start_dev_room_trial` makes one run
+- [x] On, a solo character with readable gear at the gate: `start_dev_room_trial` makes one run
   session and answers `world_entered`; no matchmaker or queue write happens.
-- [ ] Refused in `start_solo`'s words: no character, in a party (of one included), queued, away from
+- [x] Refused in `start_solo`'s words: no character, in a party (of one included), queued, away from
   the gate. Unreadable gear refused `loadout_unavailable`. Already in a run: resumed.
-- [ ] The trial's world type is `run`, it has a nav grid, its height is 1, and its floor has no
+- [x] The trial's world type is `run`, it has a nav grid, its height is 1, and its floor has no
   stairs.
-- [ ] Two trials build the same layout (same rooms, same walls).
-- [ ] The floor holds no monsters at build, no seals, traps, fountain, merchant, encounter,
+- [x] Two trials build the same layout (same rooms, same walls).
+- [x] The floor holds no monsters at build, no seals, traps, fountain, merchant, encounter,
   containers or tome (the trial's hidden cache, R13, is a wall find and not counted as a
   container; owner, 2026-11-29); the escape door stands in the start room, unlocked, with no switch.
-- [ ] The floor holds exactly one of each kind in the trial's table, each in its own room, none in
+- [x] The floor holds exactly one of each kind in the trial's table, each in its own room, none in
   the start room (checked per kind as each row lands). The reliquary, the vault and the dais are
   all present at once, each found by the challenge lookups. **(owner, 2026-11-29.)**
-- [ ] The body is the entering character's class at level 20, wearing their worn gear; the seat made
+- [x] The body is the entering character's class at level 20, wearing their worn gear; the seat made
   no `CheckOutRunGear` call.
-- [ ] Every way out (escape through the door, death, forfeit, disconnect past the grace, the run
+- [x] Every way out (escape through the door, death, forfeit, disconnect past the grace, the run
   closing) makes no `ApplyRunProgress`, no `PublishSettlement`, no `PublishMatchComplete`, sends no
   settlement record, and sends the delver to the hub. The record and the hub seat keep their real
   level and XP.
-- [ ] With FS-T60CR's banking in: escaping the trial with currency in the pouch writes no
+- [x] With FS-T60CR's banking in: escaping the trial with currency in the pouch writes no
   `currency.banked` row.
-- [ ] A Spire run through the Spire's door, and the endgame test run, are unchanged.
-- [ ] No change to `internal/matchmaker`, `internal/match_queue`, items-service, character-service,
+- [x] A Spire run through the Spire's door, and the endgame test run, are unchanged.
+- [x] No change to `internal/matchmaker`, `internal/match_queue`, items-service, character-service,
   wallet-service, proto, migrations, the HTTP contract or deploy manifests.
-- [ ] Client on: the "Room Trial" label shows at the gate; stepping in sends one
+- [x] Client on: the "Room Trial" label shows at the gate; stepping in sends one
   `start_dev_room_trial` and nothing more until answered; `world_entered` takes the player into the
   run as the endgame gate's does; a refusal is a `notice` and the gate can be tried again.
-- [ ] Client `production`: no label, and stepping onto the gate sends nothing.
-- [ ] Client: leaving the trial with no settlement record returns to the hub with no record drawn
+- [x] Client `production`: no label, and stepping onto the gate sends nothing.
+- [x] Client: leaving the trial with no settlement record returns to the hub with no record drawn
   and nothing left waiting on one.
 
 ## Edge States
@@ -497,41 +497,41 @@ Date: 2026-12-05
 
 ### Acceptance Criteria
 
-- [ ] Off: `start_dev_room_trial` from a party leader is `Unknown action`, with no ready check and no
+- [x] Off: `start_dev_room_trial` from a party leader is `Unknown action`, with no ready check and no
   session.
-- [ ] On, a leader of a party of two or more, all in the town, at the trial's gate: the ready check
+- [x] On, a leader of a party of two or more, all in the town, at the trial's gate: the ready check
   opens for every member; when all accept, one trial session holds the whole roster, each member
   told `world_entered`; no matchmaker or queue write happens.
-- [ ] On, party entry's refusals at the trial gate, each as its `party_notice` code: not the leader
+- [x] On, party entry's refusals at the trial gate, each as its `party_notice` code: not the leader
   (`not_leader`), a party of one (`too_few`), locked (`locked`), a check already open
   (`checking`), a member away (`not_in_town`), the party unreadable (`unavailable`).
-- [ ] A Spire party entry at the Spire's door, a solo Spire run and a solo trial behave exactly as
+- [x] A Spire party entry at the Spire's door, a solo Spire run and a solo trial behave exactly as
   before.
-- [ ] Every member of a party trial is their own class at level 20 in their worn gear, no
+- [x] Every member of a party trial is their own class at level 20 in their worn gear, no
   `CheckOutRunGear` call was made, and every way out settles nothing for any of them.
-- [ ] Client: after a party member steps into the trial gate, a `party_ready_check` or a party-entry
+- [x] Client: after a party member steps into the trial gate, a `party_ready_check` or a party-entry
   refusal ends the wait, and the next step asks again.
-- [ ] The trial's height is 2; floor 1 has stairs with no gate and no seal and climbs at once; floor
+- [x] The trial's height is 2; floor 1 has stairs with no gate and no seal and climbs at once; floor
   2 has no stairs; two trials build the same two floors.
-- [ ] Each floor's start room holds an unlocked escape door that no switch changes.
-- [ ] Each floor's monster pool is set at the build; no monster stands at either build.
-- [ ] A trial run has no wallet: a buy the pouch covers is granted; one it does not is refused
+- [x] Each floor's start room holds an unlocked escape door that no switch changes.
+- [x] Each floor's monster pool is set at the build; no monster stands at either build.
+- [x] A trial run has no wallet: a buy the pouch covers is granted; one it does not is refused
   `wallet_unavailable`, with no wallet call.
-- [ ] Floor 1 holds every floor-1 row of R33 that has landed, floor 2 every floor-2 row, each in
+- [x] Floor 1 holds every floor-1 row of R33 that has landed, floor 2 every floor-2 row, each in
   quarters of its own and none in the start room (checked per row as each lands).
-- [ ] Floor 2's five seals stand at once, none chained; each breaks by its own working; breaking one
+- [x] Floor 2's five seals stand at once, none chained; each breaks by its own working; breaking one
   lays no other's pieces; the gate opens when the last gate-holding seal breaks.
-- [ ] Floor 1's three encounters stand at once, each found by the encounter lookups; a Spire floor
+- [x] Floor 1's three encounters stand at once, each found by the encounter lookups; a Spire floor
   still holds at most one.
-- [ ] A Mercenary's Take a Contract on floor 1 spawns a mark; on floor 2 it is refused as on any top
+- [x] A Mercenary's Take a Contract on floor 1 spawns a mark; on floor 2 it is refused as on any top
   floor.
-- [ ] With FS-36KZS in: both mystery chambers and both reward chambers stand on their floors;
+- [x] With FS-36KZS in: both mystery chambers and both reward chambers stand on their floors;
   pulling floor 1's switch unlocks floor 2's escape door; stepping through it settles nothing.
-- [ ] With FS-544VP in: an offering at floor 2's altar takes the item and spends the use; nothing
+- [x] With FS-544VP in: an offering at floor 2's altar takes the item and spends the use; nothing
   settles and no stash write is made.
-- [ ] With FS-2A6D8 in: floor 2's stairs down take the gathered party to floor 1 as it was left, and
+- [x] With FS-2A6D8 in: floor 2's stairs down take the gathered party to floor 1 as it was left, and
   climbing again finds floor 2 as it was left.
-- [ ] No change to `internal/matchmaker`, `internal/match_queue`, the party store, items-service,
+- [x] No change to `internal/matchmaker`, `internal/match_queue`, the party store, items-service,
   character-service, wallet-service, proto, migrations, the HTTP contract or deploy manifests.
 
 ### Edge States

@@ -40,14 +40,14 @@ If floor 2's stairs room is too small for the Chasm, or any seal's plan finds no
 
 ## Acceptance Criteria
 
-- [ ] Floor 2 holds five seals, one of each kind, at once; no seal has a later stage waiting.
-- [ ] Each breaks by its own working (one test per kind through its public interact path);
+- [x] Floor 2 holds five seals, one of each kind, at once; no seal has a later stage waiting.
+- [x] Each breaks by its own working (one test per kind through its public interact path);
       breaking one lays no other seal's pieces.
-- [ ] The gate opens on the tick the last gate-holding seal breaks; the Chasm's bridge lowers its
+- [x] The gate opens on the tick the last gate-holding seal breaks; the Chasm's bridge lowers its
       lane.
-- [ ] Floor 1 has no seal and its stairs climb once the party is gathered.
-- [ ] A Spire floor's seals and chain unchanged (seal tests green).
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] Floor 1 has no seal and its stairs climb once the party is gathered.
+- [x] A Spire floor's seals and chain unchanged (seal tests green).
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 

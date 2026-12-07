@@ -38,14 +38,14 @@ as on any top floor.
 
 ## Acceptance Criteria
 
-- [ ] Floor 1 holds all three encounters at once, each in its own room, each found by the
+- [x] Floor 1 holds all three encounters at once, each in its own room, each found by the
       encounter lookups (talk, cage, hire, waves).
-- [ ] The Captives' key lies on its spot and opens their cage.
-- [ ] A Spire floor still plans at most one encounter (existing encounter tests green).
-- [ ] Take a Contract on trial floor 1 spawns a mark in a far room; on floor 2 it is refused
+- [x] The Captives' key lies on its spot and opens their cage.
+- [x] A Spire floor still plans at most one encounter (existing encounter tests green).
+- [x] Take a Contract on trial floor 1 spawns a mark in a far room; on floor 2 it is refused
       `ErrContractNoStairs`.
-- [ ] Every earlier floor-1 row still stands; nothing settles.
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] Every earlier floor-1 row still stands; nothing settles.
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 

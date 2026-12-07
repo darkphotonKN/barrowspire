@@ -287,54 +287,54 @@ a consumer change are needed, inside the charter's Bounds.
 
 ### Server (Go tests next to the code)
 
-- [ ] With the chance at 1, every dungeon floor 2..top gets exactly one altar in an ordinary room
+- [x] With the chance at 1, every dungeon floor 2..top gets exactly one altar in an ordinary room
       (never a role or claimed room); floor 1, a field and a floor of buildings get none; with the
       chance at 0 none does.
-- [ ] Over many seeds at the default, about 20% of floors 2..top get one, and never two on one floor.
-- [ ] For the same seed, a floor with the altar and the same floor with the chance at 0 have the
+- [x] Over many seeds at the default, about 20% of floors 2..top get one, and never two on one floor.
+- [x] For the same seed, a floor with the altar and the same floor with the chance at 0 have the
       same layout and planned contents (seals, respites, the encounter, the challenge, every
       room's rolled content); placements laid after the altar stand where they did except where a
       monster top-up redraws off it (about 1 floor in 100 at chance 1), after which the run's
       later floors may differ (its own stream; R4). (amended 2026-12-06, coordinator ruling under
       the charter: R5 as written moved other placements on 17 of 60 floors)
-- [ ] The altar never overlaps the hallowed altar, the tome, a container or a fixture; monsters
+- [x] The altar never overlaps the hallowed altar, the tome, a container or a fixture; monsters
       and traps keep off it.
-- [ ] An `interact` on the altar with a bag find's `item_id` starts a 2 s `offer` timed interact;
+- [x] An `interact` on the altar with a bag find's `item_id` starts a 2 s `offer` timed interact;
       moving, a hit or an attack cancels it and the delver's use is not spent.
-- [ ] On completion the item is gone from the bag and the world, the bag count drops by one, the
+- [x] On completion the item is gone from the bag and the world, the bag count drops by one, the
       body has the sent-home record, and the state shows `sent_home: true`.
-- [ ] Refusals: no `item_id`, a worn item, a safe (brought-in) item, another delver's item → `not_sendable`;
+- [x] Refusals: no `item_id`, a worn item, a safe (brought-in) item, another delver's item → `not_sendable`;
       a second sending → `already_sent`; a dead, escaped or spectating delver and an out-of-reach
       request → refused as any interact is today. None changes anything.
-- [ ] Two delvers offering at one altar at once both complete, each sending their own item.
-- [ ] An item equipped, destroyed or drunk during the offering is not sent and the use is not spent.
-- [ ] A settled escape, a death, a removal after a disconnect and a run's-end settlement each
+- [x] Two delvers offering at one altar at once both complete, each sending their own item.
+- [x] An item equipped, destroyed or drunk during the offering is not sent and the use is not spent.
+- [x] A settled escape, a death, a removal after a disconnect and a run's-end settlement each
       carry the sent item in `PlayerItems.sent_home`; a death still drops the other unsafe finds.
-- [ ] The settlement record lists the sent item in `carried` with `found` and `sent_home` true on
+- [x] The settlement record lists the sent item in `carried` with `found` and `sent_home` true on
       both outcomes.
-- [ ] items-service stores a `sent_home` item as a new AVAILABLE instance with `location = STASH`,
+- [x] items-service stores a `sent_home` item as a new AVAILABLE instance with `location = STASH`,
       no character and its roll, for a dead member, with `loadout_unknown`, and with a stash
       already at 60 (it reads 61); a `sent_home` entry with an `instance_id` is skipped and logged.
-- [ ] The event redelivered (or applied by `ApplySettlement`, then consumed) stores the item once.
-- [ ] `game.proto` gains `sent_home`, regenerated with `make gen`; `make test` is green in
+- [x] The event redelivered (or applied by `ApplySettlement`, then consumed) stores the item once.
+- [x] `game.proto` gains `sent_home`, regenerated with `make gen`; `make test` is green in
       common, game-service and items-service (game-service's `make lint` and `make check` too);
       the opt-in DB test covers the stash insert.
 
 ### Client (vitest)
 
-- [ ] The state parser keeps `transfer_altar`, `sent_home` and the record item's `sent_home`.
-- [ ] E on the altar opens the pick listing exactly the bag items with `unsafe: true`; Send sends
+- [x] The state parser keeps `transfer_altar`, `sent_home` and the record item's `sent_home`.
+- [x] E on the altar opens the pick listing exactly the bag items with `unsafe: true`; Send sends
       `interact` with `entity_id` and `item_id` and closes; ×, Esc and leaving reach close it and
       send nothing.
-- [ ] With `sent_home` set, or no unsafe bag item, E shows the matching line and opens nothing.
-- [ ] `offer` shows "Offering…"; `sent_home` turning true shows the hope line; `already_sent` and
+- [x] With `sent_home` set, or no unsafe bag item, E shows the matching line and opens nothing.
+- [x] `offer` shows "Offering…"; `sent_home` turning true shows the hope line; `already_sent` and
       `not_sendable` refusals show their lines.
-- [ ] The minimap marks the altar once seen; the settlement record tags a sent item "Sent home".
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
+- [x] The minimap marks the altar once seen; the settlement record tags a sent item "Sent home".
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
 
 ### Art
 
-- [ ] `npm run bake` produces the `transfer_altar` sheet (the `transferring` look of the altar
+- [x] `npm run bake` produces the `transfer_altar` sheet (the `transferring` look of the altar
       model) with its light from `BARROW.transferLight`; `npm run bake -- --check` passes; the
       contact sheet is written; the design guideline records the token.
 

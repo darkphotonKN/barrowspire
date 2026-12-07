@@ -32,15 +32,15 @@ I-2A6D8-4, same regions). `CONTEXT.md` may be edited by sibling FSs' issues: one
 
 ## Acceptance Criteria
 
-- [ ] Explore part of floor 2, change to floor 3 (arrival up), change back to floor 2: every region
+- [x] Explore part of floor 2, change to floor 3 (arrival up), change back to floor 2: every region
       explored before is `explored` at once and the minimap draws them; floor 3 starts unexplored
       on its first visit.
-- [ ] A secret door opened before leaving: the returned map's new regions carry the kept
+- [x] A secret door opened before leaving: the returned map's new regions carry the kept
       exploration (the opened room as it was seen).
-- [ ] A new session (another run) starts every floor unexplored; a fresh scene starts over.
-- [ ] `game-client/CONTEXT.md` "Fog of war" says fog is kept per floor for the run and resets on
+- [x] A new session (another run) starts every floor unexplored; a fresh scene starts over.
+- [x] `game-client/CONTEXT.md` "Fog of war" says fog is kept per floor for the run and resets on
       reconnect only.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence` and `npx tsc --noEmit` are green.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence` and `npx tsc --noEmit` are green.
 
 ## Blocked By
 

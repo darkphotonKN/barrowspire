@@ -42,13 +42,13 @@ frame name changes; `src/dev/gallery/` (a card, registration, `families.ts` if t
 
 ## Acceptance Criteria
 
-- [ ] The door shows its locked look from `locked: true`, unlocked from `false`, and the open look when it opens; the way out still reads the open frame.
-- [ ] The door's facing follows the chamber's back wall on all four sides (a pure function over the region grid, tested).
-- [ ] The first frame the door comes into view unlocked plays the unlock animation, once per client per run; seen again, the unlocked look shows still.
-- [ ] A door first seen locked plays nothing; `locked` turning false while drawn plays the animation once.
-- [ ] Reduced motion swaps to the unlocked frame with no animation.
-- [ ] The gallery card shows every state.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
+- [x] The door shows its locked look from `locked: true`, unlocked from `false`, and the open look when it opens; the way out still reads the open frame.
+- [x] The door's facing follows the chamber's back wall on all four sides (a pure function over the region grid, tested).
+- [x] The first frame the door comes into view unlocked plays the unlock animation, once per client per run; seen again, the unlocked look shows still.
+- [x] A door first seen locked plays nothing; `locked` turning false while drawn plays the animation once.
+- [x] Reduced motion swaps to the unlocked frame with no animation.
+- [x] The gallery card shows every state.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
 
 ## Blocked By
 

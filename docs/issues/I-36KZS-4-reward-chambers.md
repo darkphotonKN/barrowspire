@@ -30,12 +30,12 @@ Hotspot: `dungeon_floor.go` (slice 3 and FS-2A6D8 edit it too; take it after sli
 
 ## Acceptance Criteria
 
-- [ ] Over many seeded floors 2..top-1 the reward-chamber rate is 25% within tolerance; floor 1 and the top never ask.
-- [ ] The merchant and the chest split about 50/50; a floor that drew its own merchant always gets the chest.
-- [ ] A seeded floor's room contents, encounter, challenge, merchant, fountain and seals are identical with the reward roll forced on and forced off.
-- [ ] The merchant behind the wall sells FS-9JV5K's stock; the chest is a better chest; both are concealed until the wall opens.
-- [ ] A floor can hold its owed chamber and a reward chamber in different rooms.
-- [ ] `make test` (game-service) green.
+- [x] Over many seeded floors 2..top-1 the reward-chamber rate is 25% within tolerance; floor 1 and the top never ask.
+- [x] The merchant and the chest split about 50/50; a floor that drew its own merchant always gets the chest.
+- [x] A seeded floor's room contents, encounter, challenge, merchant, fountain and seals are identical with the reward roll forced on and forced off.
+- [x] The merchant behind the wall sells FS-9JV5K's stock; the chest is a better chest; both are concealed until the wall opens.
+- [x] A floor can hold its owed chamber and a reward chamber in different rooms.
+- [x] `make test` (game-service) green.
 
 ## Blocked By
 

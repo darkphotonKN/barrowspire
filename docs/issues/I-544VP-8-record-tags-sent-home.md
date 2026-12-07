@@ -21,9 +21,9 @@ beside them. No overlap with slices 6 and 7 beyond reading `ItemState`.
 
 ## Acceptance Criteria
 
-- [ ] A carried item with `sent_home: true` shows the "Sent home" tag; others do not.
-- [ ] A `died` record with a sent item lists it under carried with the tag.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
+- [x] A carried item with `sent_home: true` shows the "Sent home" tag; others do not.
+- [x] A `died` record with a sent item lists it under carried with the tag.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green.
 
 ## Blocked By
 

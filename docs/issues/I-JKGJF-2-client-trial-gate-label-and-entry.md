@@ -42,14 +42,14 @@ Mirror the endgame test run's gate (FS-BDRTJ R20, R21, R23) for a third dev gate
 
 ## Acceptance Criteria
 
-- [ ] Dev build: the "Room Trial" label stands at the gate while the hub state has it.
-- [ ] Stepping in sends exactly one `start_dev_room_trial` until answered; a refusal shows a
+- [x] Dev build: the "Room Trial" label stands at the gate while the hub state has it.
+- [x] Stepping in sends exactly one `start_dev_room_trial` until answered; a refusal shows a
   notice and the next step in asks again.
-- [ ] Production build (`NODE_ENV === "production"`): no label, and stepping on the gate sends
+- [x] Production build (`NODE_ENV === "production"`): no label, and stepping on the gate sends
   nothing.
-- [ ] The gate is never a field gate: no field sign, no `enter_field`.
-- [ ] The endgame and dev test room gates behave as before.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green in `game-client`.
+- [x] The gate is never a field gate: no field sign, no `enter_field`.
+- [x] The endgame and dev test room gates behave as before.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` green in `game-client`.
 
 ## Blocked By
 

@@ -29,12 +29,12 @@ delver's use is spent) and nothing settles: no settlement record, no stash write
 
 ## Acceptance Criteria
 
-- [ ] Floor 2 holds one altar of transferring light.
-- [ ] An offering of a run find takes it from the bag and spends the delver's use; a second is
+- [x] Floor 2 holds one altar of transferring light.
+- [x] An offering of a run find takes it from the bag and spends the delver's use; a second is
       refused as FS-544VP refuses it.
-- [ ] Leaving the trial afterwards (escape, death, forfeit) makes no settlement and no stash write.
-- [ ] Every earlier row on both floors still stands.
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] Leaving the trial afterwards (escape, death, forfeit) makes no settlement and no stash write.
+- [x] Every earlier row on both floors still stands.
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 

@@ -35,13 +35,13 @@ trial.
 
 ## Acceptance Criteria
 
-- [ ] Floor 2 holds stairs down at its arrival point; floor 1 has none.
-- [ ] Open a chest on floor 1, climb, go down: the chest is still open and nothing new stands.
-- [ ] Climb again: floor 2 is as left.
-- [ ] Before the pull, go down to floor 1 and climb back: both floors' doors home are still
+- [x] Floor 2 holds stairs down at its arrival point; floor 1 has none.
+- [x] Open a chest on floor 1, climb, go down: the chest is still open and nothing new stands.
+- [x] Climb again: floor 2 is as left.
+- [x] Before the pull, go down to floor 1 and climb back: both floors' doors home are still
       unlocked (R30), and floor 2's run escape door is still locked.
-- [ ] A new trial after leaving is fresh on both floors.
-- [ ] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
+- [x] A new trial after leaving is fresh on both floors.
+- [x] `make test` (and `make lint`, `make check`) green in `game-server/game-service`.
 
 ## Blocked By
 

@@ -44,13 +44,13 @@ not touch `session.go`.
 
 ## Acceptance Criteria
 
-- [ ] Chance 1: every dungeon floor 2..top has exactly one altar, in an ordinary room; floor 1,
+- [x] Chance 1: every dungeon floor 2..top has exactly one altar, in an ordinary room; floor 1,
       a field and a floor of buildings have none. Chance 0: none.
-- [ ] Default chance over many seeds: about 20% of floors 2..top, never two on a floor.
-- [ ] Same seed with the chance at 1 and at 0: every other entity stands at the same position.
-- [ ] The altar overlaps no fixture, container, tome or altar; monsters spawn clear of it.
-- [ ] The state carries `transfer_altar` on its floor only; absent in the hub and a field.
-- [ ] `make test`, `make lint`, `make check` green in game-service.
+- [x] Default chance over many seeds: about 20% of floors 2..top, never two on a floor.
+- [x] Same seed with the chance at 1 and at 0: every other entity stands at the same position.
+- [x] The altar overlaps no fixture, container, tome or altar; monsters spawn clear of it.
+- [x] The state carries `transfer_altar` on its floor only; absent in the hub and a field.
+- [x] `make test`, `make lint`, `make check` green in game-service.
 
 ## Blocked By
 

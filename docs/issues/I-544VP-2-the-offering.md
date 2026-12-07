@@ -39,18 +39,18 @@ is edited by FS-2A6D8 (floor change) and FS-36KZS; this slice touches only the i
 
 ## Acceptance Criteria
 
-- [ ] An interact with a bag find's `item_id` starts a 2 s `offer`; move, hit or attack cancels it,
+- [x] An interact with a bag find's `item_id` starts a 2 s `offer`; move, hit or attack cancels it,
       nothing sent, use not spent.
-- [ ] Completion: item gone from bag and world, bag count −1, body holds the record, state
+- [x] Completion: item gone from bag and world, bag count −1, body holds the record, state
       `sent_home: true`, `timed_open` gone.
-- [ ] `not_sendable`: no `item_id`, a worn item, a safe item, another delver's item, a non-item
+- [x] `not_sendable`: no `item_id`, a worn item, a safe item, another delver's item, a non-item
       entity. `already_sent`: a second sending at any altar. Dead, escaped, spectating and
       out-of-reach: refused as any interact. Nothing changes on a refusal.
-- [ ] Two delvers offering at one altar at once both complete.
-- [ ] An item equipped, destroyed or drunk mid-offering: not sent, use not spent.
-- [ ] Container, search, pray and force timed opens behave exactly as before (existing tests green).
-- [ ] The record and `sent_home` survive a floor change and a reconnect.
-- [ ] `make test`, `make lint`, `make check` green.
+- [x] Two delvers offering at one altar at once both complete.
+- [x] An item equipped, destroyed or drunk mid-offering: not sent, use not spent.
+- [x] Container, search, pray and force timed opens behave exactly as before (existing tests green).
+- [x] The record and `sent_home` survive a floor change and a reconnect.
+- [x] `make test`, `make lint`, `make check` green.
 
 ## Blocked By
 

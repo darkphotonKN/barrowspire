@@ -47,14 +47,14 @@ Hotspots: `session.go`, `dungeon_floor.go` (FS-2A6D8 touches both), `levelgen/du
 
 ## Acceptance Criteria
 
-- [ ] Over many seeds the plan's door floor covers 2..top and the switch floor 1..door-1, never outside; height 3 included.
-- [ ] The endgame test run's plan starts from its first floor; a run whose first floor is its top has no plan and lays neither.
-- [ ] Only the door's floor lays an escape door and only the switch's floor a switch, each on its owed chamber's back-row middle cell, concealed until its wall opens.
-- [ ] Pulling the switch marks the plan pulled and is refused once pulled; a door floor built after the pull lays the door unlocked; calling the arrival function on a built door floor after a pull unlocks it.
-- [ ] A floor of buildings lays the door only on the door's floor (locked by the plan), the switch only on the switch's floor, neither otherwise, and no mystery wall.
-- [ ] `Roles` has no escape door or switch; the former switch and door rooms roll contents as ordinary rooms.
-- [ ] The room trial's door still lets a delver escape.
-- [ ] `make test` (game-service) green.
+- [x] Over many seeds the plan's door floor covers 2..top and the switch floor 1..door-1, never outside; height 3 included.
+- [x] The endgame test run's plan starts from its first floor; a run whose first floor is its top has no plan and lays neither.
+- [x] Only the door's floor lays an escape door and only the switch's floor a switch, each on its owed chamber's back-row middle cell, concealed until its wall opens.
+- [x] Pulling the switch marks the plan pulled and is refused once pulled; a door floor built after the pull lays the door unlocked; calling the arrival function on a built door floor after a pull unlocks it.
+- [x] A floor of buildings lays the door only on the door's floor (locked by the plan), the switch only on the switch's floor, neither otherwise, and no mystery wall.
+- [x] `Roles` has no escape door or switch; the former switch and door rooms roll contents as ordinary rooms.
+- [x] The room trial's door still lets a delver escape.
+- [x] `make test` (game-service) green.
 
 ## Blocked By
 
