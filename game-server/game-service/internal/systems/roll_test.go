@@ -12,12 +12,12 @@ import (
 )
 
 /*
-	The roll (FS-7P736 §A): a delver's dodge, 200 px in a straight line over
-	20 ticks (2/3 s) at one constant speed, carried by the MovementSystem through bodies
+	The roll (FS-7P736 §A): a delver's dodge, 160 px in a straight line over
+	16 ticks (8/15 s) at one constant speed, carried by the MovementSystem through bodies
 	but never through a wall; untouchable while it runs; then a 3 s wait.
 */
 
-// rollTick is a world tick at the game's own rate, 30 Hz: a roll is 20 of them.
+// rollTick is a world tick at the game's own rate, 30 Hz: a roll is 16 of them.
 const rollTick = 1.0 / float64(constants.GameFrameRate)
 
 // rollTicks is how many ticks a whole roll takes.
@@ -69,9 +69,9 @@ func rollCooldownOf(e *ecs.Entity) (float64, float64) {
 	return cooldown.Remaining, cooldown.Total
 }
 
-// A roll carries the delver 200 px along its heading over 20 ticks, the same
+// A roll carries the delver 160 px along its heading over 16 ticks, the same
 // 10 px step every tick: 300 px/s. FS-7P736 §A R3; AC 1.
-func TestRoll_CarriesTheDelver200pxOver20TicksAtOneSpeed(t *testing.T) {
+func TestRoll_CarriesTheDelver160pxOver16TicksAtOneSpeed(t *testing.T) {
 	w := newRollWorld()
 	d := roller(w, 300, 300)
 
@@ -85,15 +85,15 @@ func TestRoll_CarriesTheDelver200pxOver20TicksAtOneSpeed(t *testing.T) {
 		assert.True(t, Rolling(d), "tick %d: rolling", i)
 		prev = at.X
 	}
-	assert.Equal(t, 20, rollTicks)
-	assert.InDelta(t, 500.0, prev, 1e-6, "200 px in all")
+	assert.Equal(t, 16, rollTicks)
+	assert.InDelta(t, 460.0, prev, 1e-6, "160 px in all")
 
 	w.ticks(5)
-	assert.InDelta(t, 500.0, transformOf(t, d).X, 1e-6, "and no further")
+	assert.InDelta(t, 460.0, transformOf(t, d).X, 1e-6, "and no further")
 	assert.False(t, Rolling(d), "the roll is over")
 }
 
-// The heading is normalised: any length of (dir_x, dir_y) rolls 200 px along
+// The heading is normalised: any length of (dir_x, dir_y) rolls 160 px along
 // it. FS-7P736 §A R2.
 func TestRoll_TheHeadingIsNormalised(t *testing.T) {
 	w := newRollWorld()
@@ -103,8 +103,8 @@ func TestRoll_TheHeadingIsNormalised(t *testing.T) {
 	w.ticks(rollTicks + 2)
 
 	at := transformOf(t, d)
-	assert.InDelta(t, 300+0.6*200, at.X, 1e-6)
-	assert.InDelta(t, 300+0.8*200, at.Y, 1e-6)
+	assert.InDelta(t, 300+0.6*160, at.X, 1e-6)
+	assert.InDelta(t, 300+0.8*160, at.Y, 1e-6)
 }
 
 // Nothing that scales a walk scales the roll: worn move speed, a slowed walk,
@@ -130,7 +130,7 @@ func TestRoll_TheSameWhateverScalesTheWalk(t *testing.T) {
 			require.True(t, StartRoll(d, 1, 0))
 			w.ticks(rollTicks)
 
-			assert.InDelta(t, 500.0, transformOf(t, d).X, 1e-6)
+			assert.InDelta(t, 460.0, transformOf(t, d).X, 1e-6)
 			assert.Equal(t, 300.0, transformOf(t, d).Y, "held input never steers it")
 		})
 	}
@@ -149,7 +149,7 @@ func TestRoll_TheHeldWalkResumesTheTickAfter(t *testing.T) {
 
 	w.tick()
 	assert.InDelta(t, 300+constants.DefaultSpeed*rollTick, transformOf(t, d).Y, 1e-9, "the walk is back")
-	assert.InDelta(t, 500.0, transformOf(t, d).X, 1e-6)
+	assert.InDelta(t, 460.0, transformOf(t, d).X, 1e-6)
 }
 
 // What stands in the roll's way stops it where it touches, and the roll ends
@@ -239,7 +239,7 @@ func TestRoll_AfloatPassesShutPits(t *testing.T) {
 }
 
 // It ends early: the tick after a roll touches a wall it is over, well short
-// of its 20 ticks, and the walk is back. FS-7P736 §A R4; Edge States "Roll
+// of its 16 ticks, and the walk is back. FS-7P736 §A R4; Edge States "Roll
 // started touching a wall".
 func TestRoll_EndsTheTickAfterItTouches(t *testing.T) {
 	w := newRollWorld()
@@ -272,8 +272,8 @@ func TestRoll_PassesThroughBodies(t *testing.T) {
 	require.True(t, StartRoll(other, -1, 0))
 	w.ticks(rollTicks)
 
-	assert.InDelta(t, 500.0, transformOf(t, d).X, 1e-6)
-	assert.InDelta(t, 400.0, transformOf(t, other).X, 1e-6)
+	assert.InDelta(t, 460.0, transformOf(t, d).X, 1e-6)
+	assert.InDelta(t, 440.0, transformOf(t, other).X, 1e-6)
 }
 
 // A rolling delver pushes no stone block: the roll is no walk. FS-7P736 §A R4.

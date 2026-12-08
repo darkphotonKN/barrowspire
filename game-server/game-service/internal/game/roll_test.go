@@ -17,7 +17,7 @@ import (
 // FS-7P736 §A R1–R12, Acceptance Criteria (game-service), Edge States.
 // I-7P736-1.
 
-// rollTicks is the ticks a whole roll takes at the game's rate: 20.
+// rollTicks is the ticks a whole roll takes at the game's rate: 16.
 var rollTicks = int(math.Round(constants.RollDuration * float64(constants.GameFrameRate)))
 
 // rollOnTick queues the delver's roll as the message loop does and runs the
@@ -36,11 +36,11 @@ func rollRun(t *testing.T, class string) (*Session, uuid.UUID, *ecs.Entity) {
 	return s, playerID, delver
 }
 
-// A roll in a run carries the delver 200 px along the normalised heading over
-// 20 ticks, whatever their walk: walking input held through it is ignored and
+// A roll in a run carries the delver 160 px along the normalised heading over
+// 16 ticks, whatever their walk: walking input held through it is ignored and
 // applies again on the tick after it ends. FS-7P736 §A R1–R3, R8; AC 1, 7.
-func TestRun_Roll_CarriesTheDelver200pxOver20Ticks(t *testing.T) {
-	require.Equal(t, 20, rollTicks)
+func TestRun_Roll_CarriesTheDelver160pxOver16Ticks(t *testing.T) {
+	require.Equal(t, 16, rollTicks)
 	s, playerID, delver := rollRun(t, "warrior")
 	require.NoError(t, s.handleMove(playerID, 0, 1))
 
@@ -50,11 +50,11 @@ func TestRun_Roll_CarriesTheDelver200pxOver20Ticks(t *testing.T) {
 	tick(s)
 
 	at := transformOf(t, delver)
-	assert.InDelta(t, 700.0, at.X, 1e-6, "200 px along the heading")
+	assert.InDelta(t, 660.0, at.X, 1e-6, "160 px along the heading")
 	assert.Equal(t, 500.0, at.Y, "the held walk never steers it")
 
 	tick(s)
-	assert.False(t, systems.Rolling(delver), "over after 20 ticks")
+	assert.False(t, systems.Rolling(delver), "over after 16 ticks")
 	assert.Greater(t, transformOf(t, delver).Y, 500.0, "the held walk applies again")
 }
 
@@ -68,7 +68,7 @@ func TestField_Roll_CarriesTheDelver(t *testing.T) {
 	require.True(t, systems.Rolling(delver), "rolling in a field")
 	ticks(s, rollTicks)
 
-	assert.InDelta(t, 700.0, transformOf(t, delver).X, 1e-6, "200 px along the heading")
+	assert.InDelta(t, 660.0, transformOf(t, delver).X, 1e-6, "160 px along the heading")
 	_, waiting := systems.RollCooldown(delver)
 	assert.True(t, waiting, "the cooldown started")
 }
@@ -163,14 +163,14 @@ func TestRun_Roll_ThreeSecondCooldownAndFree(t *testing.T) {
 // dropped as they arrive, never kept for after; sent once the roll is over
 // they act. FS-7P736 §A R8; AC 7.
 func TestRun_Roll_ActionsWhileRollingAreDropped(t *testing.T) {
-	// each acts toward (700, 500), where the roll from (500, 500) ends
+	// each acts toward (660, 500), where the roll from (500, 500) ends
 	tests := []struct {
 		name  string
 		class string
 		setup func(s *Session) (act func(playerID uuid.UUID), acted func(delver *ecs.Entity) bool)
 	}{
 		{"an attack", "warrior", func(s *Session) (func(uuid.UUID), func(*ecs.Entity) bool) {
-			target := unarmoredTarget(s, 730, 500)
+			target := unarmoredTarget(s, 690, 500)
 			return func(playerID uuid.UUID) {
 					_ = s.handleAttack(playerID, target.ID)
 				}, func(*ecs.Entity) bool {
@@ -179,7 +179,7 @@ func TestRun_Roll_ActionsWhileRollingAreDropped(t *testing.T) {
 		}},
 		{"an ability", "warrior", func(s *Session) (func(uuid.UUID), func(*ecs.Entity) bool) {
 			return func(playerID uuid.UUID) {
-					_ = s.castSkill(playerID, types.PlayerCastSkillPayload{SkillID: "dash", TargetX: 700, TargetY: 900})
+					_ = s.castSkill(playerID, types.PlayerCastSkillPayload{SkillID: "dash", TargetX: 660, TargetY: 900})
 				}, func(delver *ecs.Entity) bool {
 					return delver.HasComponent(ecs.ComponentTypeDash)
 				}
@@ -196,7 +196,7 @@ func TestRun_Roll_ActionsWhileRollingAreDropped(t *testing.T) {
 		}},
 		{"an interact", "warrior", func(s *Session) (func(uuid.UUID), func(*ecs.Entity) bool) {
 			loot := s.AddItem(types.ItemConfig{TemplateID: uuid.New(), ItemType: types.ItemTypeRing, Name: "Tin Ring"})
-			CreateDropPileEntity(s.EntityManager, 700, 500, []uuid.UUID{loot})
+			CreateDropPileEntity(s.EntityManager, 660, 500, []uuid.UUID{loot})
 			return func(playerID uuid.UUID) {
 					_ = s.handleInteract(playerID, loot)
 				}, func(delver *ecs.Entity) bool {
@@ -222,7 +222,7 @@ func TestRun_Roll_ActionsWhileRollingAreDropped(t *testing.T) {
 			require.True(t, systems.Rolling(delver), "on the roll's last tick")
 			s.queueIntent(func() { act(playerID) })
 			tick(s)
-			require.InDelta(t, 700.0, transformOf(t, delver).X, 1e-6)
+			require.InDelta(t, 660.0, transformOf(t, delver).X, 1e-6)
 			ticks(s, 3)
 			assert.False(t, acted(delver), "dropped, and not kept for after")
 
@@ -252,14 +252,14 @@ func TestRun_Roll_AFloorChangeEndsItTheCooldownCarries(t *testing.T) {
 	assert.Equal(t, left, carried.Remaining)
 }
 
-// rollOnto stands the delver 2.5 cells short of cell along an axis whose
+// rollOnto stands the delver 2 cells short of cell along an axis whose
 // cells up to it are walkable, and rolls them onto its centre, the roll's
 // ticks run. FS-7P736 §A R9.
 func rollOnto(t *testing.T, s *Session, playerID uuid.UUID, cell components.Cell) {
 	t.Helper()
 	delver := delverEntity(t, s, playerID)
 	size := s.dungeon.layout.CellSize
-	require.InDelta(t, constants.RollDistance, 2.5*size, 1e-9, "the roll is 2.5 cells")
+	require.InDelta(t, constants.RollDistance, 2*size, 1e-9, "the roll is 2 cells")
 	for _, d := range [][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
 		clear := true
 		for k := 1; k <= 3; k++ {
@@ -272,7 +272,7 @@ func rollOnto(t *testing.T, s *Session, playerID uuid.UUID, cell components.Cell
 		}
 		centre := s.dungeon.cellCentre(cell)
 		at := transformOf(t, delver)
-		at.X, at.Y = centre.x-2.5*size*float64(d[0]), centre.y-2.5*size*float64(d[1])
+		at.X, at.Y = centre.x-2*size*float64(d[0]), centre.y-2*size*float64(d[1])
 		rollOnTick(s, playerID, float64(d[0]), float64(d[1]))
 		ticks(s, rollTicks-1)
 		at = transformOf(t, delver)
