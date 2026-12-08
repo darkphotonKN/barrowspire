@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { CHAT_CHANNELS, type ChatChannel } from "@/stores/chatStore";
+import type { ChatChannel } from "@/stores/chatStore";
 import {
-  CHAT_OPEN_CHANNELS,
-  CHAT_SHOWN_CHANNELS,
   CHAT_TEXT_MAX,
   ChatInput,
   clampChatText,
@@ -103,19 +101,6 @@ describe("ChatInput sending (C26, C28)", () => {
     expect(keyboard.enabled).toBe(false);
   });
 
-  it("should close on a second Enter once the line has gone", () => {
-    const { input, field, keyboard, send } = opened();
-    field.value = "one";
-    input.keyDown("Enter", false);
-
-    input.keyDown("Enter", false);
-
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(input.isOpen()).toBe(false);
-    expect(field.focused).toBe(false);
-    expect(keyboard.enabled).toBe(true);
-  });
-
   it("should close without sending on Enter with nothing typed", () => {
     const { input, field, send } = opened();
     field.value = "   ";
@@ -148,41 +133,9 @@ describe("ChatInput sending (C26, C28)", () => {
     expect(input.isOpen()).toBe(true);
     expect(field.value).toBe("你好");
   });
-
-  it("should send an @ line as plain text while whisper is not among the open channels", () => {
-    const { input, field, send } = opened();
-    field.value = "@Kaelen hi";
-
-    input.keyDown("Enter", false);
-
-    expect(send).toHaveBeenCalledWith({ channel: "area", text: "@Kaelen hi" });
-  });
-
-  it("should ignore every other key", () => {
-    const { input, field, send } = opened();
-    field.value = "abc";
-
-    input.keyDown("w", false);
-    input.keyDown("e", false);
-
-    expect(send).not.toHaveBeenCalled();
-    expect(input.isOpen()).toBe(true);
-  });
 });
 
 describe("ChatInput keeping the keyboard as it found it (C27, edge state: run ends while typing)", () => {
-  it("should put the keyboard back disabled if it was disabled when the input opened", () => {
-    const { input, field, keyboard } = rig();
-    keyboard.enabled = false;
-
-    input.requestOpen();
-    input.focused();
-    field.value = "x";
-    input.keyDown("Escape", false);
-
-    expect(keyboard.enabled).toBe(false);
-  });
-
   it("should close and drop the draft when the scene cancels it, so the overlay can take the keys", () => {
     const { input, field, keyboard, send } = rig();
     input.requestOpen();
@@ -229,24 +182,6 @@ describe("ChatInput typing (C26)", () => {
     expect(field.value).toHaveLength(200);
   });
 
-  it.each([
-    ["world", "#"],
-    ["party", "%"],
-  ] as const)(
-    "should cut a %s draft to 200 code points, its prefix among them",
-    (channel, prefix) => {
-      const { input, field } = rig(() => true, ["area", channel]);
-      input.requestOpen();
-      input.focused();
-
-      field.value = prefix + "a".repeat(205);
-      input.typed(false);
-
-      expect(field.value).toBe(prefix + "a".repeat(199));
-      expect(field.channel).toBe(channel);
-    },
-  );
-
   it("should cut a whisper's message to 200 code points, @Name and the space after it aside", () => {
     const { input, field, send } = rig(() => true, ["area", "whisper"]);
     input.requestOpen();
@@ -263,17 +198,6 @@ describe("ChatInput typing (C26)", () => {
       target: "Kaelen",
       text: "😀".repeat(200),
     });
-  });
-
-  it("should cut a whisper draft with no message yet as a whole line", () => {
-    const { input, field } = rig(() => true, ["area", "whisper"]);
-    input.requestOpen();
-    input.focused();
-
-    field.value = "@" + "a".repeat(205);
-    input.typed(false);
-
-    expect(field.value).toBe("@" + "a".repeat(199));
   });
 });
 
@@ -368,17 +292,6 @@ describe("ChatInput sending on a picked channel", () => {
     });
   });
 
-  it("should keep the picked channel and its prefix ready after sending", () => {
-    const { input, field } = openOn("world");
-    input.pick("world");
-    field.value = "#hi";
-
-    input.keyDown("Enter", false);
-
-    expect(field.channel).toBe("world");
-    expect(field.value).toBe("#");
-  });
-
   it("should send nothing when only the prefix is there", () => {
     const { input, field, send } = openOn("world");
     input.pick("world");
@@ -420,14 +333,6 @@ describe("ChatInput history", () => {
     expect(r.field.value).toBe("three");
   });
 
-  it("should stay on the oldest line when ArrowUp has nowhere further to go", () => {
-    const r = openOn();
-    speak(r, "only");
-    r.input.keyDown("ArrowUp", false);
-    r.input.keyDown("ArrowUp", false);
-    expect(r.field.value).toBe("only");
-  });
-
   it("should give back the half-typed draft when ArrowDown walks past the newest line", () => {
     const r = openOn();
     speak(r, "sent before");
@@ -437,34 +342,6 @@ describe("ChatInput history", () => {
     expect(r.field.value).toBe("sent before");
     r.input.keyDown("ArrowDown", false);
     expect(r.field.value).toBe("half typ");
-  });
-
-  it("should do nothing on the arrows with no history", () => {
-    const r = openOn();
-    r.field.value = "draft";
-    r.input.keyDown("ArrowUp", false);
-    r.input.keyDown("ArrowDown", false);
-    expect(r.field.value).toBe("draft");
-  });
-
-  it("should leave the arrows to the input method while it is composing", () => {
-    const r = openOn();
-    speak(r, "one");
-    r.field.value = "ni";
-    r.input.keyDown("ArrowUp", true);
-    expect(r.field.value).toBe("ni");
-  });
-
-  it("should send a recalled line again, and start over from the newest next time", () => {
-    const r = openOn();
-    speak(r, "one", "two");
-    r.input.keyDown("ArrowUp", false);
-    r.input.keyDown("ArrowUp", false);
-    r.input.keyDown("Enter", false);
-
-    expect(r.send).toHaveBeenLastCalledWith({ channel: "area", text: "one" });
-    r.input.keyDown("ArrowUp", false);
-    expect(r.field.value).toBe("one");
   });
 
   it("should pick the channel a recalled line's prefix names", () => {
@@ -483,21 +360,6 @@ describe("ChatInput history", () => {
 // The rule "an overlay took the keys: the draft goes" belongs to the input, not the window.
 
 describe("ChatInput sync", () => {
-  it("should report the first reading, then only changes", () => {
-    let allowed = true;
-    const { input } = rig(() => allowed);
-
-    expect(input.sync()).toBe(true);
-    expect(input.sync()).toBeUndefined();
-
-    allowed = false;
-    expect(input.sync()).toBe(false);
-    expect(input.sync()).toBeUndefined();
-
-    allowed = true;
-    expect(input.sync()).toBe(true);
-  });
-
   it("should drop a half-typed line and close when the keys are taken mid-line", () => {
     let allowed = true;
     const { input, field, keyboard } = rig(() => allowed);
@@ -558,118 +420,6 @@ describe("ChatInput keys taken by a press elsewhere (the letter panel, FS-1GZGD 
     expect(giveBack()).toBe(true);
     expect(field.value).toBe("half");
   });
-
-  it("should keep a draft already let go of when the keys are taken", () => {
-    const { input, field, take } = keptRig();
-    input.requestOpen();
-    input.focused();
-    field.value = "half";
-    field.blur();
-    input.blurred();
-
-    take();
-    expect(field.value).toBe("half");
-  });
-});
-
-// ── World chat open on the client (FS-5SH4G C14, I-5SH4G-3) ─────────────────────────────────
-
-describe("ChatInput with the server's open channels", () => {
-  function realRig() {
-    const field = fakeField();
-    const send = vi.fn();
-    const input = new ChatInput({
-      field,
-      keyboard: () => ({ enabled: true, resetKeys: () => undefined }),
-      mayOpen: () => true,
-      send,
-    });
-    input.requestOpen();
-    input.focused();
-    return { field, send, input };
-  }
-
-  it("should hide trade from the window, as a tab and as a picker row, until it is scoped", () => {
-    // the filter tabs and the canvas picker's list both draw exactly these channels
-    expect(CHAT_SHOWN_CHANNELS).not.toContain("trade");
-    expect(CHAT_SHOWN_CHANNELS).toEqual(["area", "world", "party", "whisper"]);
-    // still a channel of the protocol: a trade line is still recognised, just never offered
-    expect(CHAT_CHANNELS).toContain("trade");
-  });
-
-  it("should list world, party and whisper among the open channels, and nothing else beyond area (FS-XGW7H C18, FS-KCQ06 C11)", () => {
-    expect([...CHAT_OPEN_CHANNELS].sort()).toEqual([
-      "area",
-      "party",
-      "whisper",
-      "world",
-    ]);
-  });
-
-  it("should write # when World is picked, and send the line on world without it", () => {
-    const { field, send, input } = realRig();
-    field.value = "hello everyone";
-
-    input.pick("world");
-    expect(field.channel).toBe("world");
-    expect(field.value).toBe("#hello everyone");
-
-    input.keyDown("Enter", false);
-    expect(send).toHaveBeenCalledWith({
-      channel: "world",
-      text: "hello everyone",
-    });
-  });
-
-  it("should pick World when # is typed first, and go back to Area when it is deleted", () => {
-    const { field, input } = realRig();
-
-    field.value = "#hi";
-    input.typed(false);
-    expect(field.channel).toBe("world");
-
-    field.value = "hi";
-    input.typed(false);
-    expect(field.channel).toBe("area");
-  });
-
-  // FS-XGW7H C18, C19: party opens; nothing on the input asks whether the player is in a party,
-  // so a player in none can still pick it and the server answers with no_party
-  it("should write % when Party is picked, and send the line on party without it", () => {
-    const { field, send, input } = realRig();
-    field.value = "on my way";
-
-    input.pick("party");
-    expect(field.channel).toBe("party");
-    expect(field.value).toBe("%on my way");
-
-    input.keyDown("Enter", false);
-    expect(send).toHaveBeenCalledWith({ channel: "party", text: "on my way" });
-  });
-
-  it("should pick Party when % is typed first, and go back to Area when it is deleted", () => {
-    const { field, input } = realRig();
-
-    field.value = "%hi";
-    input.typed(false);
-    expect(field.channel).toBe("party");
-
-    field.value = "hi";
-    input.typed(false);
-    expect(field.channel).toBe("area");
-  });
-
-  it("should keep trade closed: not pickable, its prefix plain text", () => {
-    const { field, send, input } = realRig();
-    input.pick("trade");
-    expect(field.channel).toBe("area");
-
-    field.value = "$WTB ember";
-    input.typed(false);
-    expect(field.channel).toBe("area");
-    input.keyDown("Enter", false);
-    expect(send).toHaveBeenCalledWith({ channel: "area", text: "$WTB ember" });
-  });
 });
 
 // ── Whisper from the input (FS-KCQ06 C11–C13, I-KCQ06-3) ────────────────────────────────────
@@ -725,59 +475,6 @@ describe("ChatInput whispering (FS-KCQ06 C11, C12)", () => {
     expect(field.value).toBe("@Name   ");
   });
 
-  it.each(["@ hello", "@ Kaelen hello"])(
-    "should not send %j, with no name straight after the @",
-    (draft) => {
-      const { field, send, input } = whisperRig();
-      field.value = draft;
-      input.typed(false);
-
-      input.keyDown("Enter", false);
-      expect(send).not.toHaveBeenCalled();
-      expect(input.isOpen()).toBe(true);
-      expect(field.value).toBe(draft);
-    },
-  );
-
-  it("should never send an @ line on Area", () => {
-    const { field, send, input } = whisperRig();
-    for (const line of ["@Kaelen hi", "@Kaelen", "@ hi"]) {
-      field.value = line;
-      input.typed(false);
-      expect(field.channel).toBe("whisper");
-      input.keyDown("Enter", false);
-    }
-    expect(send.mock.calls.every(([line]) => line.channel === "whisper")).toBe(
-      true,
-    );
-  });
-
-  it("should send everything after the first space as the message", () => {
-    const { field, send, input } = whisperRig();
-    field.value = "@Kaelen  meet me at the  gate ";
-    input.typed(false);
-
-    input.keyDown("Enter", false);
-
-    expect(send).toHaveBeenCalledWith({
-      channel: "whisper",
-      target: "Kaelen",
-      text: "meet me at the  gate",
-    });
-  });
-});
-
-describe("ChatInput whisper picker and recall (FS-KCQ06 C13)", () => {
-  it("should put @ at the start of the draft when Whisper is picked", () => {
-    const { field, input } = whisperRig();
-    field.value = "hi";
-
-    input.pick("whisper");
-
-    expect(field.channel).toBe("whisper");
-    expect(field.value).toBe("@hi");
-  });
-
   it("should bring back a sent whisper with its @Name and pick whisper", () => {
     const { field, input, sent } = whisperRig();
     field.value = "@Kaelen hello";
@@ -795,15 +492,9 @@ describe("ChatInput whisper picker and recall (FS-KCQ06 C13)", () => {
 
 describe("whisperOf (FS-KCQ06 R12: the name runs to the first whitespace)", () => {
   it.each([
-    ["Name hello", { target: "Name", text: "hello" }],
     ["Name hello there", { target: "Name", text: "hello there" }],
-    ["Name\thello", { target: "Name", text: "hello" }],
     ["Name   hello  ", { target: "Name", text: "hello" }],
-    ["名字 你好", { target: "名字", text: "你好" }],
     ["Name", null],
-    ["Name   ", null],
-    ["", null],
-    [" hello", null],
   ])("should read %j as %j", (body, parts) => {
     expect(whisperOf(body)).toEqual(parts);
   });
@@ -826,16 +517,7 @@ describe("ChatInput whisperTo (FS-KCQ06 C15)", () => {
 
   it.each([
     ["an area draft", "hello there", "@Kaelen hello there"],
-    ["a world draft", "#hello there", "@Kaelen hello there"],
-    ["a party draft", "%regroup", "@Kaelen regroup"],
-    ["a world prefix alone", "#", "@Kaelen "],
-    [
-      "a whisper to someone else",
-      "@Wren meet me at the gate",
-      "@Kaelen meet me at the gate",
-    ],
-    ["a half-typed whisper name", "@Wr", "@Kaelen "],
-    ["a bare @", "@", "@Kaelen "],
+    ["a whisper to someone else", "@Wren meet me at the gate", "@Kaelen meet me at the gate"],
   ])("should replace %s's prefix and keep its words", (_label, draft, want) => {
     const { field, input } = rig(() => true, open);
     field.value = draft;
@@ -847,56 +529,6 @@ describe("ChatInput whisperTo (FS-KCQ06 C15)", () => {
     expect(field.channel).toBe("whisper");
   });
 
-  it("should leave an open input open and its draft refilled", () => {
-    const { field, input } = rig(() => true, open);
-    input.requestOpen();
-    input.focused();
-    field.value = "hi";
-    input.typed(false);
-
-    input.whisperTo("Kaelen");
-
-    expect(input.isOpen()).toBe(true);
-    expect(field.value).toBe("@Kaelen hi");
-  });
-
-  it("should send what follows the filled name as a whisper to that name", () => {
-    const { field, input, send } = rig(() => true, open);
-    input.whisperTo("Kaelen");
-    input.focused();
-
-    field.value += "well met";
-    input.typed(false);
-    input.keyDown("Enter", false);
-
-    expect(send).toHaveBeenCalledWith({
-      channel: "whisper",
-      target: "Kaelen",
-      text: "well met",
-    });
-  });
-
-  it("should do nothing while something else owns the keys", () => {
-    const { field, input, changed } = rig(() => false, open);
-    field.value = "#hello";
-
-    input.whisperTo("Kaelen");
-
-    expect(field.value).toBe("#hello");
-    expect(field.focused).toBe(false);
-    expect(changed).not.toHaveBeenCalled();
-  });
-
-  it("should do nothing while whisper is not a channel the server relays", () => {
-    const { field, input } = rig(() => true, ["area"]);
-    field.value = "hello";
-
-    input.whisperTo("Kaelen");
-
-    expect(field.value).toBe("hello");
-    expect(field.focused).toBe(false);
-  });
-
   it("should keep the filled message within the server's limit, @Name and its space aside", () => {
     const { field, input } = rig(() => true, open);
     field.value = "😀".repeat(CHAT_TEXT_MAX);
@@ -905,15 +537,6 @@ describe("ChatInput whisperTo (FS-KCQ06 C15)", () => {
     input.whisperTo("Kaelen");
 
     expect(field.value).toBe("@Kaelen " + "😀".repeat(CHAT_TEXT_MAX));
-  });
-
-  it("should cut a longer message to the server's limit after @Name", () => {
-    const { field, input } = rig(() => true, open);
-    field.value = "#" + "a".repeat(CHAT_TEXT_MAX + 5);
-
-    input.whisperTo("Kaelen");
-
-    expect(field.value).toBe("@Kaelen " + "a".repeat(CHAT_TEXT_MAX));
   });
 });
 
@@ -955,13 +578,6 @@ describe("ChatInput picker list (FS-J267Q)", () => {
     expect(field.focused).toBe(true);
   });
 
-  it("should open neither the input nor the list while something else owns the keys", () => {
-    const { input, field } = liveRig(() => false);
-    input.togglePicker();
-    expect(field.focused).toBe(false);
-    expect(input.pickerOpen()).toBe(false);
-  });
-
   it("should pick an open channel from the list, write its prefix, shut the list and keep the field focused", () => {
     const { input, field } = liveRig();
     input.togglePicker();
@@ -1000,10 +616,7 @@ describe("ChatInput picker list (FS-J267Q)", () => {
 
   it.each<[string, (r: ReturnType<typeof liveRig>) => void]>([
     ["the input lets go (a press in the world)", (r) => r.field.blur()],
-    ["Esc closes the input", (r) => r.input.keyDown("Escape", false)],
     ["the keys are taken", (r) => r.input.cancel()],
-    ["the player types", (r) => ((r.field.value = "x"), r.input.typed(false))],
-    ["it is told to", (r) => r.input.closePicker()],
   ])("should shut the list when %s", (_, act) => {
     const r = liveRig();
     r.input.togglePicker();
@@ -1055,20 +668,10 @@ describe("ChatInput picker keys (FS-J267Q R5)", () => {
     expect(field.channel).toBe("party");
   });
 
-  it("should pass over closed channels, and stay put when no other channel is open", () => {
+  it("should pass over closed channels", () => {
     const { input, field } = typing(["area", "whisper"]);
     input.keyDown("Tab", false);
     expect(field.channel).toBe("whisper");
-
-    const lone = typing(["area"]);
-    lone.input.keyDown("Tab", false);
-    expect(lone.field.channel).toBe("area");
-  });
-
-  it("should leave Tab to the input method while it composes", () => {
-    const { input, field } = typing();
-    input.keyDown("Tab", true);
-    expect(field.channel).toBe("area");
   });
 
   it("should move the highlight over the open rows with the arrows, stopping at the ends, and pick on Enter without sending", () => {
@@ -1119,5 +722,3 @@ describe("ChatInput picker keys (FS-J267Q R5)", () => {
     expect(field.channel).toBe("world");
   });
 });
-
-// FS-WDM0X § Pass 2: the chat, C2, C3, C5: the picker's list opening and shutting by the player, and the

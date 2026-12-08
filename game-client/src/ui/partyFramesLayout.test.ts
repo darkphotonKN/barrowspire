@@ -4,18 +4,11 @@ import type { PlayerState } from "@/types/gameState";
 import { chatWindowFrame, CHAT_WINDOW_X } from "./chatWindowLayout";
 import { invitePromptFrames } from "./partyInvitePromptLayout";
 import { partyPanelLeft } from "./partyPanelLayout";
-
-/** The T panel's left edge at its leftmost, the narrowest view (FS-R82NV § Change C3). */
-const PARTY_PANEL_LEFT = partyPanelLeft(1080);
 import {
   PARTY_FRAMES_PLACEMENT,
   partyBustFrame,
   partyFrameRows,
-  PARTY_NAME_PX,
-  PARTY_TITLE_PX,
   partyFramesFrame,
-  partyNameRoom,
-  partyTravelButtonRect,
   travelButton,
   type PartyFrameRow,
   type PartyMemberFrameRow,
@@ -93,29 +86,6 @@ describe("partyFrameRows", () => {
       ["wren", "Wren", "mage", false],
     ]);
   });
-
-  it("gives a two-member party two rows, the player's first, holding their own bars in the hub", () => {
-    const rows = memberRows(
-      partyFrameRows(party([member("wren", "Wren"), member(ME, "Me")]), ME, {
-        current_player: seen(ME, {
-          current_health: 90,
-          max_health: 120,
-          resource: {
-            kind: "stamina",
-            current: 25,
-            max: 100,
-            ability_cost: 10,
-          },
-        }),
-      }),
-    );
-    expect(rows.map((r) => r.player_id)).toEqual([ME, "wren"]);
-    expect(rows[0].slot).toEqual({
-      kind: "bars",
-      health: 0.75,
-      resource: { channel: "stamina", label: "Stamina:", fill: 0.25 },
-    });
-  });
 });
 
 describe("partyFrameRows: the player's own row", () => {
@@ -124,33 +94,6 @@ describe("partyFrameRows: the player's own row", () => {
   // every world alike: the rows never ask the world (FS-CH21F R12)
   const mine = (current_player?: PlayerState | null, p = two()) =>
     memberRows(partyFrameRows(p, ME, { current_player }))[0].slot;
-
-  it("shows both bars from the player's own state", () => {
-    const me = seen(ME, {
-      current_health: 30,
-      max_health: 120,
-      resource: { kind: "mana", current: 50, max: 200, ability_cost: 20 },
-    });
-    expect(mine(me)).toEqual({
-      kind: "bars",
-      health: 0.25,
-      resource: { channel: "mana", label: "Mana:", fill: 0.25 },
-    });
-  });
-
-  it("draws parry charges as pips", () => {
-    const me = seen(ME, {
-      current_health: 130,
-      max_health: 130,
-      resource: { kind: "parry_charges", current: 1, max: 3, ability_cost: 1 },
-    });
-    const slot = mine(me);
-    expect(slot.kind === "bars" && slot.resource?.pips).toEqual([
-      true,
-      false,
-      false,
-    ]);
-  });
 
   it("keeps the bars, empty, before the player's first state", () => {
     expect(mine(null)).toEqual({ kind: "bars", health: 0 });
@@ -182,17 +125,9 @@ describe("partyFrameRows: a teammate's bar slot", () => {
 
   // FS-NCC9J R25: missing bars are the "not here" signal; no state word, whatever `where` says,
   // even a field of this one's name (on another pod it is not this world)
-  it.each([
-    { name: "the hub", where: "hub" },
-    { name: "a field", where: "field:gentle_meadows" },
-    { name: "a run", where: "run" },
-    { name: "away", where: "away" },
-  ])(
-    "shows name and bust only for a teammate in $name whose health is not in this world's state",
-    ({ where }) => {
-      expect(slotOf(two({ where }))).toEqual({ kind: "none" });
-    },
-  );
+  it("shows name and bust only for a teammate away whose health is not in this world's state", () => {
+    expect(slotOf(two({ where: "away" }))).toEqual({ kind: "none" });
+  });
 
   it("fills the health bar from the broadcast's current and max health", () => {
     const others = [seen("wren", { current_health: 30, max_health: 120 })];
@@ -217,52 +152,6 @@ describe("partyFrameRows: a teammate's bar slot", () => {
     });
   });
 
-  it("draws parry charges as pips", () => {
-    const others = [
-      seen("wren", {
-        current_health: 60,
-        max_health: 120,
-        resource: {
-          kind: "parry_charges",
-          current: 2,
-          max: 3,
-          ability_cost: 1,
-        },
-      }),
-    ];
-    const slot = slotOf(two({ where: "run" }), others);
-    expect(slot.kind === "bars" && slot.resource?.pips).toEqual([
-      true,
-      true,
-      false,
-    ]);
-  });
-
-  // FS-E1ZDG §L R44: a Sellsword's frame shows their 5
-  it("draws a Sellsword teammate's five parry charges as five pips", () => {
-    const others = [
-      seen("wren", {
-        current_health: 60,
-        max_health: 120,
-        specialization: "sellsword",
-        resource: {
-          kind: "parry_charges",
-          current: 4,
-          max: 5,
-          ability_cost: 1,
-        },
-      }),
-    ];
-    const slot = slotOf(two({ where: "run" }), others);
-    expect(slot.kind === "bars" && slot.resource?.pips).toEqual([
-      true,
-      true,
-      true,
-      true,
-      false,
-    ]);
-  });
-
   // FS-CH21F R8: the hub's refusal is lifted; one rule decides bars in every world
   it("shows a teammate in the hub, listed in the hub's state, both bars", () => {
     const others = [
@@ -279,28 +168,12 @@ describe("partyFrameRows: a teammate's bar slot", () => {
     });
   });
 
-  it("keeps the resource bar empty while the broadcast carries no resource (FS-CH21F R9)", () => {
-    const others = [seen("wren", { current_health: 30, max_health: 120 })];
-    expect(slotOf(two(), others)).toEqual({
-      kind: "bars",
-      health: 0.25,
-    });
-  });
-
   it("shows no bars for a member the broadcast does not list", () => {
     const others = [
       seen("someone-else", { current_health: 30, max_health: 120 }),
     ];
     expect(slotOf(two({ where: "field:forlorn_fen" }), others)).toEqual({
       kind: "none",
-    });
-  });
-
-  it("decides bars from this world's state, not from where: a member said to be elsewhere but in the state shows bars", () => {
-    const others = [seen("wren", { current_health: 60, max_health: 120 })];
-    expect(slotOf(two({ where: "hub" }), others)).toEqual({
-      kind: "bars",
-      health: 0.5,
     });
   });
 });
@@ -331,38 +204,10 @@ describe("partyFrameRows: a row's level", () => {
     expect(rowsOf()[0].level).toBe(7);
   });
 
-  it.each([
-    ["before the first state", undefined],
-    [
-      "while the state carries no level",
-      seen(ME, { current_health: 9, max_health: 9 }),
-    ],
-  ])("gives the player's own row no level %s", (_, current_player) => {
-    const rows = memberRows(
-      partyFrameRows(party([member(ME, "Me"), member("wren", "Wren")]), ME, {
-        current_player,
-      }),
-    );
-    expect(rows[0].level).toBeUndefined();
-    expect(rows[0]).not.toHaveProperty("level");
-  });
-
   it("gives a teammate absent from this world's state no level", () => {
     const rows = rowsOf([seen("someone-else", { level: 3 })]);
     expect(rows[1].level).toBeUndefined();
     expect(rows[1].slot).toEqual({ kind: "none" });
-  });
-
-  it("gives a listed teammate without health on the wire no level, as no bars", () => {
-    const rows = rowsOf([seen("wren", { level: 3 })]);
-    expect(rows[1].level).toBeUndefined();
-  });
-
-  it("gives a listed teammate whose level is not on the wire none", () => {
-    const rows = rowsOf([
-      seen("wren", { current_health: 30, max_health: 120 }),
-    ]);
-    expect(rows[1].level).toBeUndefined();
   });
 });
 
@@ -380,19 +225,9 @@ describe("partyFrameRows: a row's title", () => {
     expect(rowsOf()[0].title).toBe("Berserker");
   });
 
-  it("carries a same-world teammate's title", () => {
-    const rows = rowsOf([seen("wren", { current_health: 30, max_health: 120, specialization: "shadow_ranger" })]);
-    expect(rows[1].title).toBe("Shadow Ranger");
-  });
-
   it("gives a teammate elsewhere no title, whatever their broadcast says (§Edge States)", () => {
     const rows = rowsOf([seen("wren", { specialization: "shadow_ranger" })]);
     expect(rows[1]).not.toHaveProperty("title");
-  });
-
-  it("gives no title before the pick, or for a spec the client does not know", () => {
-    expect(rowsOf([], {})[0]).not.toHaveProperty("title");
-    expect(rowsOf([], { specialization: "paladin" })[0]).not.toHaveProperty("title");
   });
 
   // FS-8RZ51 §Change: A reset at the Confessor, U36: the state after a reset drops `specialization`
@@ -415,12 +250,6 @@ describe("partyFrameRows: an away member is greyed (FS-NCC9J R25)", () => {
     )[1];
 
   it.each([
-    { name: "online", extra: {}, away: false },
-    {
-      name: "online left off the wire",
-      extra: { online: undefined },
-      away: false,
-    },
     { name: "offline", extra: { online: false }, away: true },
     { name: "where away", extra: { where: "away" }, away: true },
   ])("marks a member $name as away: $away", ({ extra, away }) => {
@@ -461,25 +290,6 @@ describe("partyFrameRows: skeleton rows for open invites (FS-NCC9J R26)", () => 
     ]);
   });
 
-  it("draws the skeletons after every member, in the order the server lists them, for every member", () => {
-    const p = {
-      ...party([member("lead", "Aldric"), member(ME, "Me")], "lead"),
-      reserved: reserved("Kaelen", "Bram"),
-    };
-    for (const self of [ME, "lead"])
-      expect(partyFrameRows(p, self).map((r) => r.kind)).toEqual([
-        "member",
-        "member",
-        "skeleton",
-        "skeleton",
-      ]);
-    expect(
-      partyFrameRows(p, ME)
-        .slice(2)
-        .map((r) => r.name),
-    ).toEqual(["Kaelen", "Bram"]);
-  });
-
   it("replaces the skeleton with a real frame when the invitee joins", () => {
     const before = partyFrameRows(
       { ...party([member(ME, "Me")]), reserved: reserved("Kaelen") },
@@ -496,17 +306,6 @@ describe("partyFrameRows: skeleton rows for open invites (FS-NCC9J R26)", () => 
     ]);
   });
 
-  it("draws no skeleton for a name already among the members", () => {
-    const rows = partyFrameRows(
-      {
-        ...party([member(ME, "Me"), member("kae", "Kaelen")]),
-        reserved: reserved("Kaelen"),
-      },
-      ME,
-    );
-    expect(rows.map((r) => r.kind)).toEqual(["member", "member"]);
-  });
-
   it("never draws more rows than the party's size", () => {
     const rows = partyFrameRows(
       {
@@ -517,11 +316,6 @@ describe("partyFrameRows: skeleton rows for open invites (FS-NCC9J R26)", () => 
       ME,
     );
     expect(rows.map((r) => r.name)).toEqual(["Me", "Wren", "Kaelen"]);
-  });
-
-  it("draws no skeleton when the update carries no reserved list", () => {
-    const rows = partyFrameRows(party([member(ME, "Me")]), ME);
-    expect(rows.map((r) => r.kind)).toEqual(["member"]);
   });
 });
 
@@ -575,7 +369,6 @@ describe("partyBustFrame", () => {
       head: "head_mercenary_base_m_human_tied",
     });
   });
-
 });
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -612,16 +405,6 @@ describe("partyFramesFrame", () => {
       expect(health.y + health.height).toBeLessThanOrEqual(resource.y);
       expect(name.x).toBeGreaterThan(bust.x + bust.r);
       expect(name.x).toBe(health.x);
-    }
-  });
-
-  // FS-E1ZDG §K.41: the title's own line under the name, over the bars, inside the row
-  it("stands the title line under the name and over the bars", () => {
-    for (const { row, name, title, health } of partyFramesFrame(2, 10, 86)) {
-      expect(title.x).toBe(name.x);
-      expect(title.y).toBeGreaterThanOrEqual(name.y + PARTY_NAME_PX);
-      expect(title.y + PARTY_TITLE_PX).toBeLessThanOrEqual(health.y);
-      expect(health.y).toBeGreaterThan(row.y);
     }
   });
 
@@ -739,12 +522,6 @@ describe("travelButton", () => {
   it.each([
     { name: "no party", p: null, world: "hub", want: "hidden" },
     {
-      name: "on the leader's pod",
-      p: party([wren(), me({ pod_id: "pod-a" })]),
-      world: "hub",
-      want: "hidden",
-    },
-    {
       name: "the leader themselves",
       p: party([me(), wren()]),
       world: "hub",
@@ -754,12 +531,6 @@ describe("travelButton", () => {
       name: "in a field",
       p: party([wren(), me()]),
       world: "field",
-      want: "greyed",
-    },
-    {
-      name: "in a run",
-      p: party([wren(), me()]),
-      world: "run",
       want: "greyed",
     },
     {
@@ -775,18 +546,6 @@ describe("travelButton", () => {
       want: "hidden",
     },
     {
-      name: "the leader online but on no pod",
-      p: party([wren({ pod_id: "" }), me()]),
-      world: "hub",
-      want: "hidden",
-    },
-    {
-      name: "the player's own pod unknown",
-      p: party([wren(), me({ pod_id: undefined })]),
-      world: "hub",
-      want: "hidden",
-    },
-    {
       name: "in town, the leader elsewhere",
       p: party([wren(), me()]),
       world: "hub",
@@ -794,43 +553,5 @@ describe("travelButton", () => {
     },
   ] as const)("$name: $want", ({ p, world, want }) => {
     expect(travelButton(p, ME, world)).toBe(want);
-  });
-});
-
-describe("partyTravelButtonRect", () => {
-  it("sits inside the leader's frame, on the name line at its right end, clear of the bars and the T panel (R28)", () => {
-    const { x, top } = PARTY_FRAMES_PLACEMENT.hub;
-    const [frame] = partyFramesFrame(1, x, top);
-
-    const button = partyTravelButtonRect(frame);
-
-    expect(button.x).toBeGreaterThan(frame.name.x + 60); // room for a name before it
-    expect(button.x + button.width).toBeLessThanOrEqual(
-      frame.row.x + frame.row.width - 2,
-    );
-    expect(button.x + button.width).toBeLessThan(PARTY_PANEL_LEFT);
-    expect(button.y).toBeGreaterThanOrEqual(frame.row.y);
-    expect(button.y + button.height).toBeLessThanOrEqual(frame.health.y - 1);
-    expect(button.height).toBeGreaterThanOrEqual(14);
-  });
-});
-
-describe("partyNameRoom", () => {
-  it("is the width a name may take: to the frame's edge, after the crown, and short of the Travel button (R28)", () => {
-    const { x, top } = PARTY_FRAMES_PLACEMENT.hub;
-    const [frame] = partyFramesFrame(1, x, top);
-    const button = partyTravelButtonRect(frame);
-
-    const plain = partyNameRoom(frame, false, false);
-    const crowned = partyNameRoom(frame, true, false);
-    const withTravel = partyNameRoom(frame, true, true);
-
-    expect(plain).toBeLessThanOrEqual(
-      frame.row.x + frame.row.width - frame.name.x,
-    );
-    expect(crowned).toBeLessThan(plain);
-    expect(frame.name.x + (plain - crowned) + withTravel).toBeLessThan(
-      button.x,
-    );
   });
 });

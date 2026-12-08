@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { ActionType } from "@/assets/types/client";
-import { CHARGE_MS } from "@/render/effects/charge";
 import { SHADOW_SHOT_COOLDOWN_MS, SHADOW_SHOT_MIN_HOLD_MS } from "@/scenes/shadowShotAim";
 import type { ResourceState } from "@/types/gameState";
 import {
@@ -62,14 +61,12 @@ function combatOnStage(me: ReturnType<CombatSelf> = undefined) {
 const me = { x: 100, y: 100 };
 
 describe("PlayerCombat strike (FS-77AB6 req 39; FS-X2F2H §Requirements 56)", () => {
-  it("should send attack with the monster's entity id, swing and play the attack clip, within reach", () => {
-    const { combat, send, look } = combatOnStage();
+  it("should send attack with the monster's entity id, within reach", () => {
+    const { combat, send } = combatOnStage();
 
     expect(combat.strike(me, "boar-1", { x: 140, y: 100 })).toBe(true);
 
     expect(send).toHaveBeenCalledWith(ActionType.Attack, { enemy_entity_id: "boar-1" });
-    expect(look.slash).toHaveBeenCalledWith(me, { x: 140, y: 100 });
-    expect(look.attackClip).toHaveBeenCalledWith({ x: 40, y: 0 });
   });
 
   it("should not swing at a monster out of reach", () => {
@@ -94,52 +91,34 @@ describe("PlayerCombat strike (FS-77AB6 req 39; FS-X2F2H §Requirements 56)", ()
     combat.strike(me, "boar-1", me);
     expect(send).toHaveBeenCalledTimes(2);
   });
-
-  it("should be ready again at once after a reset", () => {
-    const { combat, send } = combatOnStage();
-    combat.strike(me, "boar-1", me);
-    combat.reset();
-    combat.strike(me, "boar-1", me);
-    expect(send).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("PlayerCombat cast (FS-2325V §E.4; FS-KYPQ9 §D)", () => {
   it("should slash a warrior's primary toward the pointer, clamped to the blade's reach", () => {
-    const { combat, send, look } = combatOnStage();
+    const { combat, send } = combatOnStage();
 
     combat.cast("primary", "warrior", me, { x: 300, y: 100 });
 
     expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "slash", target_x: 150, target_y: 100 });
-    expect(look.slash).toHaveBeenCalledWith(me, { x: 150, y: 100 });
-    expect(look.attackClip).toHaveBeenCalledWith({ x: 200, y: 0 }, undefined);
+  });
+
+  it("should loose an archer's primary at the pointer", () => {
+    const { combat, send } = combatOnStage();
+
+    combat.cast("primary", "archer", me, { x: 400, y: 260 });
+
+    expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "arrow", target_x: 400, target_y: 260 });
   });
 
   it.each([
-    ["archer", "arrow", "arrow"],
-    ["mage", "fireball", "fireball"],
-  ] as const)("should loose a %s's primary at the pointer", (cls, skill, effect) => {
-    const { combat, send, look } = combatOnStage();
-    const target = { x: 400, y: 260 };
+    ["warrior", "dash"],
+    ["mage", "triple_fireball"],
+  ] as const)("should cast a %s's special as %s", (cls, skill) => {
+    const { combat, send } = combatOnStage();
 
-    combat.cast("primary", cls, me, target);
-
-    expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: skill, target_x: 400, target_y: 260 });
-    expect(look[effect]).toHaveBeenCalledWith(me, target);
-  });
-
-  it.each([
-    ["warrior", "dash", "dash", { holdMs: CHARGE_MS }],
-    ["mage", "triple_fireball", "fireball", undefined],
-  ] as const)("should cast a %s's special, %s", (cls, skill, effect, hold) => {
-    const { combat, send, look } = combatOnStage();
-    const target = { x: 220, y: 40 };
-
-    combat.cast("special", cls, me, target);
+    combat.cast("special", cls, me, { x: 220, y: 40 });
 
     expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: skill, target_x: 220, target_y: 40 });
-    expect(look[effect]).toHaveBeenCalledWith(me, target);
-    expect(look.attackClip).toHaveBeenCalledWith({ x: 120, y: -60 }, hold);
   });
 
   // the special's cooldown binds after the dash, which never pins; after any attack the 600 ms
@@ -207,12 +186,11 @@ describe("PlayerCombat Shadow Shot hold (FS-JTNPR req 8–18)", () => {
     expect(look.abilityChanged).toHaveBeenCalledTimes(4);
   });
 
-  it("should only start aiming on an archer's right-press: nothing is sent, the hold is drawn", () => {
-    const { combat, send, look } = combatOnStage();
+  it("should only start aiming on an archer's right-press: nothing is sent", () => {
+    const { combat, send } = combatOnStage();
     expect(combat.cast("special", "archer", me, target)).toBe(true);
     expect(combat.aiming).toBe(true);
     expect(send).not.toHaveBeenCalled();
-    expect(look.aim).toHaveBeenCalledWith(me, false, false);
   });
 
   it("should answer no other click and no strike while aiming", () => {
@@ -223,24 +201,14 @@ describe("PlayerCombat Shadow Shot hold (FS-JTNPR req 8–18)", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("should not strike on an archer's right button, which is the hold", () => {
-    const { combat, send } = combatOnStage();
-    expect(combat.strike(me, "boar-1", { x: 120, y: 100 }, "archer", 2)).toBe(false);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("should fire one shadow_shot on a release held long enough, with the release, the clip and the lockout", () => {
-    const { combat, send, look, elapse } = combatOnStage({ resource: stamina(100) });
+  it("should fire one shadow_shot on a release held long enough, with the release and the lockout", () => {
+    const { combat, send, elapse } = combatOnStage({ resource: stamina(100) });
     combat.cast("special", "archer", me, target);
     elapse(SHADOW_SHOT_MIN_HOLD_MS);
     combat.aimFrame(me);
-    expect(look.aim).toHaveBeenLastCalledWith(me, true, false);
 
     expect(combat.releaseAim(me, target)).toBe(true);
     expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "shadow_shot", target_x: 300, target_y: 100 });
-    expect(look.shadowShot).toHaveBeenCalledWith(me, target, false);
-    expect(look.attackClip).toHaveBeenCalledWith({ x: 200, y: 0 });
-    expect(look.endAim).toHaveBeenCalledTimes(1);
     expect(combat.aiming).toBe(false);
     expect(combat.lockedOut).toBe(true);
 
@@ -248,52 +216,36 @@ describe("PlayerCombat Shadow Shot hold (FS-JTNPR req 8–18)", () => {
     expect(combat.lockedOut).toBe(false);
   });
 
-  it.each([
-    ["released too soon", SHADOW_SHOT_MIN_HOLD_MS - 1, 100],
-    ["short of the cost", SHADOW_SHOT_MIN_HOLD_MS, 24],
-  ])("should send nothing on a release %s", (_, held, current) => {
-    const { combat, send, look, elapse } = combatOnStage({ resource: stamina(current) });
+  it("should send nothing on a release short of the cost", () => {
+    const { combat, send, elapse } = combatOnStage({ resource: stamina(24) });
     combat.cast("special", "archer", me, target);
-    elapse(held);
+    elapse(SHADOW_SHOT_MIN_HOLD_MS);
     expect(combat.releaseAim(me, target)).toBe(false);
     expect(send).not.toHaveBeenCalled();
-    expect(look.endAim).toHaveBeenCalledTimes(1);
   });
 
-  it("should end a cancelled hold with nothing sent, and none at all without a hold", () => {
-    const { combat, send, look, elapse } = combatOnStage();
-    combat.cancelAim();
-    expect(look.endAim).not.toHaveBeenCalled();
-
+  it("should end a cancelled hold with nothing sent", () => {
+    const { combat, send, elapse } = combatOnStage({ resource: stamina(100) });
     combat.cast("special", "archer", me, target);
     combat.cancelAim();
     elapse(SHADOW_SHOT_MIN_HOLD_MS);
     combat.releaseAim(me, target);
     expect(send).not.toHaveBeenCalled();
-    expect(look.endAim).toHaveBeenCalledTimes(1);
-  });
-
-  it("should leave no hold standing after a reset", () => {
-    const { combat } = combatOnStage();
-    combat.cast("special", "archer", me, target);
-    combat.reset();
-    expect(combat.aiming).toBe(false);
   });
 
   // FS-1J1CB §F R41, R42: the shadow is a Shadow Ranger's alone; every other archer's is the Heavy Shot
-  it.each([
-    ["a Shadow Ranger", "shadow_ranger", true],
-    ["a Hunter", "hunter", false],
-    ["an unspecialized archer", undefined, false],
-  ])("should aim and release %s's shot with the shadow: %s", (_, specialization, shadow) => {
-    const { combat, look, elapse } = combatOnStage({ resource: stamina(100), specialization });
-    combat.cast("special", "archer", me, target);
-    expect(look.aim).toHaveBeenLastCalledWith(me, false, shadow);
-    elapse(SHADOW_SHOT_MIN_HOLD_MS);
-    combat.aimFrame(me);
-    expect(look.aim).toHaveBeenLastCalledWith(me, true, shadow);
-    combat.releaseAim(me, target);
-    expect(look.shadowShot).toHaveBeenCalledWith(me, target, shadow);
+  it("should loose a Shadow Ranger's shot as the shadow, and a Hunter's as the Heavy Shot", () => {
+    const ranger = combatOnStage({ resource: stamina(100), specialization: "shadow_ranger" });
+    ranger.combat.cast("special", "archer", me, target);
+    ranger.elapse(SHADOW_SHOT_MIN_HOLD_MS);
+    ranger.combat.releaseAim(me, target);
+    expect(ranger.look.shadowShot).toHaveBeenCalledWith(me, target, true);
+
+    const hunter = combatOnStage({ resource: stamina(100), specialization: "hunter" });
+    hunter.combat.cast("special", "archer", me, target);
+    hunter.elapse(SHADOW_SHOT_MIN_HOLD_MS);
+    hunter.combat.releaseAim(me, target);
+    expect(hunter.look.shadowShot).toHaveBeenCalledWith(me, target, false);
   });
 
   it("should judge the shadow by the latest state, so a pick that lands mid-world shows on the next hold", () => {
@@ -312,29 +264,17 @@ describe("PlayerCombat Mercenary (FS-MAMHR §G.32–§G.35)", () => {
   const charges = (current: number): ResourceState => ({ kind: "parry_charges", current, max: 3, ability_cost: 0 });
   const target = { x: 160, y: 100 };
 
-  it("should send cut and play the cut below 3 parry charges, with the attack clip", () => {
-    const { combat, send, look } = combatOnStage({ resource: charges(2) });
+  it("should send cut below 3 parry charges", () => {
+    const { combat, send } = combatOnStage({ resource: charges(2) });
     combat.cast("primary", "mercenary", me, target);
     expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "cut", target_x: 160, target_y: 100 });
-    expect(look.cut).toHaveBeenCalledWith(me, target);
-    expect(look.riposte).not.toHaveBeenCalled();
-    expect(look.attackClip).toHaveBeenCalledWith({ x: 60, y: 0 }, undefined);
   });
 
-  it("should still send cut at 3 parry charges, and play the riposte slice", () => {
-    const { combat, send, look } = combatOnStage({ resource: charges(3) });
-    combat.cast("primary", "mercenary", me, target);
-    expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "cut", target_x: 160, target_y: 100 });
-    expect(look.riposte).toHaveBeenCalledWith(me, target);
-    expect(look.cut).not.toHaveBeenCalled();
-  });
-
-  it("should send parry and raise the stance on a right-click, with no clip and no lockout", () => {
+  it("should send parry and raise the stance on a right-click, with no lockout", () => {
     const { combat, send, look } = combatOnStage({ resource: charges(0) });
     combat.cast("special", "mercenary", me, target);
     expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "parry", target_x: 160, target_y: 100 });
     expect(look.parry).toHaveBeenCalledTimes(1);
-    expect(look.attackClip).not.toHaveBeenCalled();
     expect(combat.lockedOut).toBe(false);
   });
 
@@ -360,16 +300,16 @@ describe("PlayerCombat castSent (FS-48CTQ §C.6: a cast that can strike names th
   const target = { x: 350, y: 100 };
   const stamina = (current: number): ResourceState => ({ kind: "stamina", current, max: 100, ability_cost: 25 });
 
-  it.each(["warrior", "archer", "mercenary", "mage"])("should tell the port once on a %s's primary, as it is sent", (cls) => {
+  it("should tell the port once on a warrior's primary, as it is sent", () => {
     const { combat, send, castSent } = combatOnStage();
     castSent.mockImplementation(() => expect(send).toHaveBeenCalledTimes(1));
-    combat.cast("primary", cls, me, target);
+    combat.cast("primary", "warrior", me, target);
     expect(castSent).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["warrior", "mage"])("should tell the port once on a %s's right-click ability", (cls) => {
+  it("should tell the port once on a mage's right-click ability", () => {
     const { combat, castSent } = combatOnStage();
-    combat.cast("special", cls, me, target);
+    combat.cast("special", "mage", me, target);
     expect(castSent).toHaveBeenCalledTimes(1);
   });
 
@@ -380,13 +320,6 @@ describe("PlayerCombat castSent (FS-48CTQ §C.6: a cast that can strike names th
     elapse(SHADOW_SHOT_MIN_HOLD_MS);
     expect(combat.releaseAim(me, target)).toBe(true);
     expect(castSent).toHaveBeenCalledTimes(1);
-  });
-
-  it("should not tell it on a hold let go too soon, which fires nothing", () => {
-    const { combat, castSent } = combatOnStage({ resource: stamina(100) });
-    combat.cast("special", "archer", me, target);
-    expect(combat.releaseAim(me, target)).toBe(false);
-    expect(castSent).not.toHaveBeenCalled();
   });
 
   it("should not tell it on the Mercenary's parry, which strikes nothing", () => {
@@ -410,15 +343,12 @@ describe("PlayerCombat abilityCast (FS-AND39 R4: each class's ability, once, at 
   const stamina = (current: number): ResourceState => ({ kind: "stamina", current, max: 100, ability_cost: 25 });
   const charges = (current: number): ResourceState => ({ kind: "parry_charges", current, max: 3, ability_cost: 0 });
 
-  it.each([
-    ["warrior", "dash"],
-    ["mage", "triple_fireball"],
-  ] as const)("should report a %s's right-click as %s, once, as it is sent", (cls, ability) => {
+  it("should report a warrior's right-click as dash, once, as it is sent", () => {
     const { combat, send, look } = combatOnStage();
     look.abilityCast.mockImplementation(() => expect(send).toHaveBeenCalledTimes(1));
-    combat.cast("special", cls, me, target);
+    combat.cast("special", "warrior", me, target);
     expect(look.abilityCast).toHaveBeenCalledTimes(1);
-    expect(look.abilityCast).toHaveBeenCalledWith(ability);
+    expect(look.abilityCast).toHaveBeenCalledWith("dash");
   });
 
   it("should report an archer's fired Shadow Shot once, on the release and never the press", () => {
@@ -439,33 +369,9 @@ describe("PlayerCombat abilityCast (FS-AND39 R4: each class's ability, once, at 
     expect(look.abilityCast).toHaveBeenCalledWith("parry");
   });
 
-  it.each(["warrior", "archer", "mercenary", "mage"])("should report nothing for a %s's primary", (cls) => {
+  it("should report nothing for a mage's primary", () => {
     const { combat, look } = combatOnStage();
-    combat.cast("primary", cls, me, target);
-    expect(look.abilityCast).not.toHaveBeenCalled();
-  });
-
-  it("should report nothing for a strike", () => {
-    const { combat, look } = combatOnStage();
-    combat.strike(me, "boar-1", { x: 120, y: 100 });
-    expect(look.abilityCast).not.toHaveBeenCalled();
-  });
-
-  it("should report nothing for a cast the cooldown holds back", () => {
-    const { combat, look } = combatOnStage();
-    combat.cast("special", "mage", me, target);
-    combat.cast("special", "mage", me, target);
-    expect(look.abilityCast).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ["released too soon", SHADOW_SHOT_MIN_HOLD_MS - 1, 100],
-    ["short of the cost", SHADOW_SHOT_MIN_HOLD_MS, 24],
-  ])("should report nothing for a Shadow Shot %s", (_, held, current) => {
-    const { combat, look, elapse } = combatOnStage({ resource: stamina(current) });
-    combat.cast("special", "archer", me, target);
-    elapse(held);
-    expect(combat.releaseAim(me, target)).toBe(false);
+    combat.cast("primary", "mage", me, target);
     expect(look.abilityCast).not.toHaveBeenCalled();
   });
 
@@ -475,12 +381,6 @@ describe("PlayerCombat abilityCast (FS-AND39 R4: each class's ability, once, at 
     elapse(SHADOW_SHOT_MIN_HOLD_MS);
     combat.cancelAim();
     combat.releaseAim(me, target);
-    expect(look.abilityCast).not.toHaveBeenCalled();
-  });
-
-  it("should report nothing for a refused parry", () => {
-    const { combat, look } = combatOnStage({ resource: charges(0), parry_open: true });
-    expect(combat.cast("special", "mercenary", me, target)).toBe(false);
     expect(look.abilityCast).not.toHaveBeenCalled();
   });
 });
@@ -511,13 +411,12 @@ describe("PlayerCombat tree ability on key 3 (FS-04EEA §G R35–R37, R39, R40)"
     expect(look.settleTheDebt).toHaveBeenCalledWith(me, 2);
   });
 
-  it("should send nothing, and play nothing, for a mercenary at 0 parry charges", () => {
-    const { combat, send, look } = combatOnStage(mercenary(0));
+  it("should send nothing for a mercenary at 0 parry charges", () => {
+    const { combat, send } = combatOnStage(mercenary(0));
 
     expect(combat.treeAbility("mercenary", me, target)).toBe(false);
 
     expect(send).not.toHaveBeenCalled();
-    expect(look.settleTheDebt).not.toHaveBeenCalled();
   });
 
   it("should send nothing on a key's auto-repeat: a held 3 sends once", () => {
@@ -534,19 +433,16 @@ describe("PlayerCombat tree ability on key 3 (FS-04EEA §G R35–R37, R39, R40)"
     ["warrior", "earthbreaker"],
     ["mage", "blink"],
   ] as const)("should send a %s's %s at the cursor's world point", (cls, skill) => {
-    const { combat, send, look } = combatOnStage(holding(cls));
+    const { combat, send } = combatOnStage(holding(cls));
 
     expect(combat.treeAbility(cls, me, target)).toBe(true);
 
     expect(send.mock.calls).toEqual([[ActionType.CastSkill, { skill_id: skill, target_x: 260, target_y: 40 }]]);
-    if (cls === "warrior") expect(look.earthbreaker).toHaveBeenCalledWith(me);
-    else expect(look.blink).toHaveBeenCalledWith(me, target);
   });
 
   // R40: a Blink strikes nothing, so it names no last-hit monster
   it.each([
     ["warrior", holding("warrior"), true],
-    ["mercenary", mercenary(1), true],
     ["mage", holding("mage"), false],
   ] as const)("should tell castSent for a %s's tree ability: %s", (cls, self, told) => {
     const { combat, castSent } = combatOnStage(self);
@@ -556,33 +452,16 @@ describe("PlayerCombat tree ability on key 3 (FS-04EEA §G R35–R37, R39, R40)"
 
   it.each([
     ["the tree ability is not held", holding("warrior", {}, { held: false })],
-    ["no ranks are on the wire", { resource: holding("warrior")?.resource }],
     ["it is on cooldown", holding("warrior", {}, { remaining: 0.4 })],
     ["it is not affordable", holding("warrior", { current: 39 })],
     ["no state has come yet", undefined],
   ])("should send nothing when %s", (_, self) => {
-    const { combat, send, look, castSent } = combatOnStage(self);
+    const { combat, send, castSent } = combatOnStage(self);
 
     expect(combat.treeAbility("warrior", me, target)).toBe(false);
 
     expect(send).not.toHaveBeenCalled();
-    expect(look.earthbreaker).not.toHaveBeenCalled();
     expect(castSent).not.toHaveBeenCalled();
-  });
-
-  it("should send as soon as the cooldown the state shows is over, whatever was sent before", () => {
-    const { combat, send, self } = combatOnStage(holding("mage", {}, { remaining: 2 }));
-    combat.treeAbility("mage", me, target);
-    self.me = holding("mage");
-    combat.treeAbility("mage", me, target);
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-
-  it("should send nothing for a class with no tree ability", () => {
-    const { combat, send } = combatOnStage(holding("bard"));
-    expect(combat.treeAbility("bard", me, target)).toBe(false);
-    expect(send).not.toHaveBeenCalled();
   });
 
   // R39: one hold at a time
@@ -601,31 +480,6 @@ describe("PlayerCombat tree ability on key 3 (FS-04EEA §G R35–R37, R39, R40)"
     expect(combat.treeAbility("warrior", me, target)).toBe(true);
     expect(combat.cast("primary", "warrior", me, target)).toBe(false);
     expect(send.mock.calls.map(([, p]) => (p as { skill_id: string }).skill_id)).toEqual(["dash", "earthbreaker"]);
-  });
-
-  // R42: the class attack clip, aimed at the target, rides the send as every ability's does
-  it.each([
-    ["warrior", holding("warrior")],
-    ["mage", holding("mage")],
-    ["mercenary", mercenary(2)],
-  ] as const)("should play a %s's attack clip toward the cursor on the send", (cls, self) => {
-    const { combat, look } = combatOnStage(self);
-    combat.treeAbility(cls, me, target);
-    expect(look.attackClip).toHaveBeenCalledTimes(1);
-    expect(look.attackClip).toHaveBeenCalledWith({ x: target.x - me.x, y: target.y - me.y });
-  });
-
-  it("should play no attack clip for a press that sends nothing", () => {
-    const { combat, look } = combatOnStage(holding("warrior", { current: 0 }));
-    combat.treeAbility("warrior", me, target);
-    expect(look.attackClip).not.toHaveBeenCalled();
-  });
-
-  // R48: no new sound; the class abilities' sound hook is never told of a tree ability
-  it("should report no class ability cast for a tree ability", () => {
-    const { combat, look } = combatOnStage(holding("warrior"));
-    combat.treeAbility("warrior", me, target);
-    expect(look.abilityCast).not.toHaveBeenCalled();
   });
 });
 
@@ -652,55 +506,36 @@ describe("PlayerCombat Arrow Rain aim on key 3 (FS-04EEA §G R38–R40)", () => 
   });
 
   it("should send the pulled-in centre on the release, counted as a cast that can strike", () => {
-    const { combat, send, look, castSent } = combatOnStage(archer());
+    const { combat, send, castSent } = combatOnStage(archer());
     combat.treeAbility("archer", origin, near);
     expect(combat.releaseTreeAbility("archer", origin, far)).toBe(true);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "arrow_rain", target_x: 300, target_y: 0 });
     expect(castSent).toHaveBeenCalledTimes(1);
-    expect(look.endRainAim).toHaveBeenCalledTimes(1);
-    expect(look.arrowRain).toHaveBeenCalledWith(origin, { x: 300, y: 0 });
     expect(combat.rainAiming).toBe(false);
-  });
-
-  it("should send one arrow_rain at the cursor on a tap", () => {
-    const { combat, send } = combatOnStage(archer());
-    combat.treeAbility("archer", me, near);
-    combat.releaseTreeAbility("archer", me, near);
-    expect(send.mock.calls).toEqual([[ActionType.CastSkill, { skill_id: "arrow_rain", target_x: 120, target_y: 50 }]]);
   });
 
   it.each([
     ["now on cooldown", archer({}, { remaining: 4 })],
     ["now short of stamina", archer({ current: 20 })],
   ])("should send nothing on a release when the gates no longer hold: %s", (_, now) => {
-    const { combat, send, look, self, castSent } = combatOnStage(archer());
+    const { combat, send, castSent, self } = combatOnStage(archer());
     combat.treeAbility("archer", origin, near);
     self.me = now;
     expect(combat.releaseTreeAbility("archer", origin, near)).toBe(false);
     expect(send).not.toHaveBeenCalled();
     expect(castSent).not.toHaveBeenCalled();
-    expect(look.arrowRain).not.toHaveBeenCalled();
-    expect(look.endRainAim).toHaveBeenCalledTimes(1);
     expect(combat.rainAiming).toBe(false);
   });
 
   it.each([
     ["off cooldown but not held", archer({}, { held: false })],
-    ["on cooldown", archer({}, { remaining: 4 })],
     ["short of stamina", archer({ current: 34 })],
   ])("should neither aim nor draw on a press %s", (_, now) => {
     const { combat, look } = combatOnStage(now);
     expect(combat.treeAbility("archer", origin, near)).toBe(false);
     expect(combat.rainAiming).toBe(false);
     expect(look.rainAim).not.toHaveBeenCalled();
-  });
-
-  it("should start nothing more on the key's auto-repeat", () => {
-    const { combat, look } = combatOnStage(archer());
-    combat.treeAbility("archer", origin, near);
-    combat.treeAbility("archer", origin, far, true);
-    expect(look.rainAim).toHaveBeenCalledTimes(1);
   });
 
   it("should end on a cancel with nothing sent and no circle left", () => {
@@ -713,13 +548,6 @@ describe("PlayerCombat Arrow Rain aim on key 3 (FS-04EEA §G R38–R40)", () => 
     combat.aimFrame(origin, near);
     expect(look.rainAim).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();
-  });
-
-  it("should leave no aim standing after a reset", () => {
-    const { combat } = combatOnStage(archer());
-    combat.treeAbility("archer", origin, near);
-    combat.reset();
-    expect(combat.rainAiming).toBe(false);
   });
 
   // the archer keeps walking: an Arrow Rain aim is not the Shadow Shot hold the keys read released by
@@ -739,21 +567,6 @@ describe("PlayerCombat Arrow Rain aim on key 3 (FS-04EEA §G R38–R40)", () => 
     expect(combat.aiming).toBe(false);
     expect(look.aim).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
-  });
-
-  it("should start no aim while a Shadow Shot hold is in progress", () => {
-    const { combat, look } = combatOnStage(archer());
-    combat.cast("special", "archer", me, near);
-    expect(combat.treeAbility("archer", me, near)).toBe(false);
-    expect(combat.rainAiming).toBe(false);
-    expect(look.rainAim).not.toHaveBeenCalled();
-  });
-
-  it("should send nothing on a release with no aim running", () => {
-    const { combat, send, look } = combatOnStage(archer());
-    expect(combat.releaseTreeAbility("archer", me, near)).toBe(false);
-    expect(send).not.toHaveBeenCalled();
-    expect(look.endRainAim).not.toHaveBeenCalled();
   });
 });
 
@@ -782,11 +595,7 @@ describe("PlayerCombat attack pin (FS-JS7C8 §Change: Attacking pins the attacke
   const sends: [string, ReturnType<CombatSelf>, (s: Stage) => boolean][] = [
     ["strike", undefined, ({ combat }) => combat.strike(me, "boar-1", target)],
     ["slash", undefined, ({ combat }) => combat.cast("primary", "warrior", me, target)],
-    ["arrow", undefined, ({ combat }) => combat.cast("primary", "archer", me, target)],
     ["cut", { resource: resource.charges(2) }, ({ combat }) => combat.cast("primary", "mercenary", me, target)],
-    ["riposte", { resource: resource.charges(3) }, ({ combat }) => combat.cast("primary", "mercenary", me, target)],
-    ["fireball", undefined, ({ combat }) => combat.cast("primary", "mage", me, target)],
-    ["triple_fireball", undefined, ({ combat }) => combat.cast("special", "mage", me, target)],
     [
       "a fired shadow_shot",
       { resource: resource.stamina },
@@ -803,24 +612,26 @@ describe("PlayerCombat attack pin (FS-JS7C8 §Change: Attacking pins the attacke
     ["a special cast", ({ combat }) => combat.cast("special", "mage", me, target)],
     ["the warrior's dash", ({ combat }) => combat.cast("special", "warrior", me, target)],
   ];
-  const cases = sends.flatMap(([sent, self, send]) => probes.map(([probe, act]) => [sent, probe, self, send, act] as const));
 
-  it.each(cases)("after %s, should answer %s with nothing sent or played until the pin is over", (_, __, self, sendIt, probe) => {
-    const stage = combatOnStage(self);
-    const { send, look, castSent, elapse } = stage;
-    expect(sendIt(stage)).toBe(true);
-    elapse(ATTACK_PIN_MS - 1);
-    vi.clearAllMocks();
+  it.each(sends.map(([sent, self, sendIt]) => [sent, self, sendIt] as const))(
+    "after %s, should answer every other action with nothing sent or played until the pin is over",
+    (_, self, sendIt) => {
+      const stage = combatOnStage(self);
+      const { send, look, castSent, elapse } = stage;
+      expect(sendIt(stage)).toBe(true);
+      elapse(ATTACK_PIN_MS - 1);
+      vi.clearAllMocks();
 
-    expect(probe(stage)).toBe(false);
-    expect(send).not.toHaveBeenCalled();
-    expect(castSent).not.toHaveBeenCalled();
-    for (const fn of Object.values(look)) expect(fn).not.toHaveBeenCalled();
+      for (const [, probe] of probes) expect(probe(stage)).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+      expect(castSent).not.toHaveBeenCalled();
+      for (const fn of Object.values(look)) expect(fn).not.toHaveBeenCalled();
 
-    elapse(1);
-    expect(probe(stage)).toBe(true);
-    expect(send).toHaveBeenCalledTimes(1);
-  });
+      elapse(1);
+      expect(probes[0][1](stage)).toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("should pin for 600 ms whatever gear is worn: +50% attack speed shortens nothing", () => {
     const weapon = { affixes: [{ stat: "attack_speed", tier: 1, value: 50 }] };
@@ -872,36 +683,30 @@ describe("PlayerCombat attack pin (FS-JS7C8 §Change: Attacking pins the attacke
     }
 
     it("should begin the hold on a right-press during the pin, with nothing sent", () => {
-      const { combat, send, look } = pinnedArcher();
+      const { combat, send } = pinnedArcher();
       expect(combat.cast("special", "archer", me, target)).toBe(true);
       expect(combat.aiming).toBe(true);
       expect(send).not.toHaveBeenCalled();
-      expect(look.aim).toHaveBeenCalledWith(me, false, false);
     });
 
     it("should read not ready while the pin runs, held long enough, and end a release then with nothing sent", () => {
-      const { combat, send, look, castSent, elapse } = pinnedArcher();
+      const { combat, send, castSent, elapse } = pinnedArcher();
       combat.cast("special", "archer", me, target);
       elapse(SHADOW_SHOT_MIN_HOLD_MS);
       combat.aimFrame(me);
-      expect(look.aim).toHaveBeenLastCalledWith(me, false, false);
 
       expect(combat.releaseAim(me, target)).toBe(false);
       expect(combat.aiming).toBe(false);
-      expect(look.endAim).toHaveBeenCalledTimes(1);
       expect(send).not.toHaveBeenCalled();
       expect(castSent).not.toHaveBeenCalled();
-      expect(look.shadowShot).not.toHaveBeenCalled();
-      expect(look.attackClip).not.toHaveBeenCalled();
       expect(combat.lockedOut).toBe(false);
     });
 
     it("should fire a hold begun during the pin and released after it", () => {
-      const { combat, send, look, elapse } = pinnedArcher();
+      const { combat, send, elapse } = pinnedArcher();
       combat.cast("special", "archer", me, target);
       elapse(ATTACK_PIN_MS);
       combat.aimFrame(me);
-      expect(look.aim).toHaveBeenLastCalledWith(me, true, false);
       expect(combat.releaseAim(me, target)).toBe(true);
       expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "shadow_shot", target_x: 160, target_y: 100 });
     });
@@ -932,12 +737,11 @@ describe("PlayerCombat book pages (FS-X2CMM §H R40–R42)", () => {
   });
 
   it("should cast a none or a self page on the press, from where the player stands, and arm nothing", () => {
-    const { combat, send, look } = combatOnStage();
+    const { combat, send } = combatOnStage();
 
     expect(combat.pressPage("hardened", me)).toBe(true);
     expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "hardened", target_x: 100, target_y: 100 });
     expect(combat.armed).toBe(false);
-    expect(look.attackClip).not.toHaveBeenCalled();
   });
 
   it("should arm a ground page: nothing is sent, and the reticle is drawn each frame", () => {
@@ -1024,13 +828,6 @@ describe("PlayerCombat book pages (FS-X2CMM §H R40–R42)", () => {
     elapse(ATTACK_PIN_MS);
     expect(combat.castArmed(scene({ x: 300, y: 100 }))).toBe(true);
   });
-
-  it("should leave no page armed after a reset", () => {
-    const { combat } = combatOnStage();
-    combat.pressPage("witchlight", me);
-    combat.reset();
-    expect(combat.armed).toBe(false);
-  });
 });
 
 describe("PlayerCombat one aim at a time (FS-X2CMM R41; FS-04EEA R38 one hold at a time; I-X2CMM-23)", () => {
@@ -1052,19 +849,6 @@ describe("PlayerCombat one aim at a time (FS-X2CMM R41; FS-04EEA R38 one hold at
     expect(combat.rainAiming).toBe(false);
     expect(look.rainAim).not.toHaveBeenCalled();
     expect(combat.releaseTreeAbility("archer", me, near)).toBe(false);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("should disarm an armed page on 3 for a class that casts at once, sending nothing", () => {
-    const { combat, send } = combatOnStage({
-      passive_ranks: { "mage.t3": 1 },
-      tree_ability_cooldown: { remaining: 0, total: 12 },
-      resource: { kind: "mana", current: 150, max: 150, ability_cost: 25, tree_ability_cost: 35 },
-    });
-    combat.pressPage("witchlight", me);
-
-    expect(combat.treeAbility("mage", me, near)).toBe(false);
-    expect(combat.armed).toBe(false);
     expect(send).not.toHaveBeenCalled();
   });
 

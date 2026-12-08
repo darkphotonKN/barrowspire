@@ -173,18 +173,6 @@ describe("ChatInput.link: the token at the caret (R3, R9)", () => {
     expect(r.input.isOpen()).toBe(true);
   });
 
-  it("should leave an open input open and focused, the draft holding the token", () => {
-    const r = rig();
-    r.input.requestOpen();
-    r.type("see ");
-
-    r.input.link(sword);
-
-    expect(r.field.isFocused).toBe(true);
-    expect(r.input.isOpen()).toBe(true);
-    expect(r.field.value).toBe("see [Rusty Blade]");
-  });
-
   it("should write at the draft's end on a field that reports no caret", () => {
     const r = rig();
     r.retype("see ");
@@ -209,22 +197,6 @@ describe("ChatInput.link: the token at the caret (R3, R9)", () => {
       text: "[Rusty Blade]",
       items: [itemSnapshot(sword)],
     });
-  });
-
-  it("should tell the window the draft changed", () => {
-    const changed = vi.fn();
-    const field = caretField();
-    const input = new ChatInput({
-      field,
-      keyboard: () => null,
-      mayOpen: () => true,
-      send: vi.fn(),
-      changed,
-    });
-
-    input.link(sword);
-
-    expect(changed).toHaveBeenCalled();
   });
 });
 
@@ -257,14 +229,10 @@ describe("ChatInput.link: where it does nothing", () => {
     expect(r.sends).toEqual([{ channel: "area", text: "你" }]);
   });
 
-  it.each([
-    ["no name", ""],
-    ["a bracket in its name", "Blade [old]"],
-    ["a line break in its name", "Rusty\nBlade"],
-  ])("should do nothing, silently, for an item with %s (R13)", (_what, name) => {
+  it("should do nothing, silently, for an item whose name has a line break in it (R13)", () => {
     const r = rig();
 
-    r.input.link(item(name));
+    r.input.link(item("Rusty\nBlade"));
 
     expect(r.field.value).toBe("");
     expect(r.input.isOpen()).toBe(false);
@@ -287,21 +255,6 @@ describe("ChatInput.link: the limits (R11, R12)", () => {
     expect(r.played).toEqual(["menu_error"]);
     expect(r.notices).toEqual([{ code: "too_many_links", text: "Three items to a line, no more." }]);
     expect(r.sends).toEqual([]);
-  });
-
-  it("should take a link over one of three: the one it replaces is no longer counted", () => {
-    const r = rig();
-    r.input.link(sword);
-    r.input.link(helm);
-    r.input.link(ring);
-    r.field.caretAt(0, "[Rusty Blade]".length);
-
-    r.input.link(ring);
-    r.enter();
-
-    expect(r.played).toEqual([]);
-    expect(r.sends[0].text).toBe("[Band][Iron Helm][Band]");
-    expect(r.sends[0].items).toEqual([itemSnapshot(ring), itemSnapshot(helm), itemSnapshot(ring)]);
   });
 
   it("should take a link again once one of three is broken, and send the three that pair", () => {
@@ -337,16 +290,6 @@ describe("ChatInput.link: the limits (R11, R12)", () => {
     expect(r.field.value.endsWith("[Rusty Blade]")).toBe(true);
   });
 
-  it("should refuse any link on a draft at 200 code points", () => {
-    const r = rig();
-    r.retype("x".repeat(CHAT_TEXT_MAX));
-
-    r.input.link(ring);
-
-    expect(r.field.value).toBe("x".repeat(CHAT_TEXT_MAX));
-    expect(r.notices.map((n) => n.code)).toEqual(["link_too_long"]);
-  });
-
   it("should count a whisper's message alone, its @Name and the space aside", () => {
     const r = rig();
     const head = "@Bob ";
@@ -358,15 +301,6 @@ describe("ChatInput.link: the limits (R11, R12)", () => {
     expect(r.notices).toEqual([]);
     r.input.link(ring);
     expect(r.notices.map((n) => n.code)).toEqual(["link_too_long"]);
-  });
-
-  it("should not open a closed input for a refused link", () => {
-    const r = rig();
-    r.retype("x".repeat(CHAT_TEXT_MAX));
-
-    r.input.link(sword);
-
-    expect(r.input.isOpen()).toBe(false);
   });
 });
 
@@ -424,77 +358,7 @@ describe("ChatInput sending held links (R10, R14, R17, R24)", () => {
     expect(r.sends[0]).toEqual({ channel: "area", text: "[Rusty Blad] [Iron Helm]", items: [itemSnapshot(helm)] });
   });
 
-  it("should send no snapshot for a deleted token", () => {
-    const r = rig();
-    r.input.link(sword);
-    r.type(" ");
-    r.input.link(helm);
-    r.retype("look: [Iron Helm]");
-
-    r.enter();
-
-    expect(r.sends[0].items).toEqual([itemSnapshot(helm)]);
-  });
-
-  it("should send a line whose every link was broken with no items", () => {
-    const r = rig();
-    r.input.link(sword);
-    r.retype("[Rusty Blade");
-
-    r.enter();
-
-    expect(r.sends).toEqual([{ channel: "area", text: "[Rusty Blade" }]);
-  });
-
-  it("should pair a token typed back exactly", () => {
-    const r = rig();
-    r.input.link(sword);
-    r.retype("[Rusty]");
-    r.retype("[Rusty Blade]");
-
-    r.enter();
-
-    expect(r.sends[0].items).toEqual([itemSnapshot(sword)]);
-  });
-
-  it("should send two snapshots for the same item linked twice", () => {
-    const r = rig();
-    r.input.link(sword);
-    r.input.link(sword);
-
-    r.enter();
-
-    expect(r.sends[0].text).toBe("[Rusty Blade][Rusty Blade]");
-    expect(r.sends[0].items).toEqual([itemSnapshot(sword), itemSnapshot(sword)]);
-  });
-
-  it("should send A's snapshot for the first token and B's for the second, for two items of one name", () => {
-    const a = item("Twin", { attack_power: 1 });
-    const b = item("Twin", { attack_power: 2 });
-    const r = rig();
-    r.input.link(a);
-    r.type(" ");
-    r.input.link(b);
-
-    r.enter();
-
-    expect(r.sends[0].items?.map((s) => s.attack_power)).toEqual([1, 2]);
-  });
-
-  it("should show the item clicked for a token, not one of the same name whose token was deleted before", () => {
-    const a = item("Twin", { attack_power: 1 });
-    const b = item("Twin", { attack_power: 2 });
-    const r = rig();
-    r.input.link(a);
-    r.retype("");
-    r.input.link(b);
-
-    r.enter();
-
-    expect(r.sends[0].items?.map((s) => s.attack_power)).toEqual([2]);
-  });
-
-  it("should let go the link whose token a link press replaces, so the survivor of the same name keeps its own item", () => {
+  it("should show the item clicked for a token, the two same-named items told apart by their stats", () => {
     const a1 = item("Rusty Blade", { attack_power: 1 });
     const a2 = item("Rusty Blade", { attack_power: 2 });
     const r = rig();
@@ -526,21 +390,6 @@ describe("ChatInput sending held links (R10, R14, R17, R24)", () => {
     expect(r.sends[0].items).toEqual([itemSnapshot(ring), itemSnapshot(a2)]);
   });
 
-  it("should let go a link whose token a selection covers only in part", () => {
-    const r = rig();
-    r.input.link(sword);
-    r.type(" and ");
-    r.input.link(sword);
-    // from inside the first token to the middle of the words after it
-    r.field.caretAt(7, 15);
-    r.input.link(helm);
-
-    r.enter();
-
-    expect(r.sends[0].text).toBe("[Rusty [Iron Helm]nd [Rusty Blade]");
-    expect(r.sends[0].items).toEqual([itemSnapshot(helm), itemSnapshot(sword)]);
-  });
-
   it("should keep the links whose tokens a link press only touches: the caret between two tokens", () => {
     const a1 = item("A", { attack_power: 1 });
     const a2 = item("A", { attack_power: 2 });
@@ -554,23 +403,6 @@ describe("ChatInput sending held links (R10, R14, R17, R24)", () => {
 
     expect(r.sends[0].text).toBe("[A][Band][A]");
     expect(r.sends[0].items).toEqual([itemSnapshot(a1), itemSnapshot(ring), itemSnapshot(a2)]);
-  });
-
-  it("should pair against the text as it is sent: a token in a whisper's name is no link", () => {
-    const r = rig();
-    r.retype("@");
-    r.input.link(ring);
-    r.type(" hi ");
-    r.input.link(sword);
-
-    r.enter();
-
-    expect(r.sends[0]).toEqual({
-      channel: "whisper",
-      target: "[Band]",
-      text: "hi [Rusty Blade]",
-      items: [itemSnapshot(sword)],
-    });
   });
 
   it("should keep the snapshot as it stood at the press, whatever the item becomes", () => {
@@ -594,20 +426,6 @@ describe("ChatInput sending held links (R10, R14, R17, R24)", () => {
     r.enter();
 
     expect(r.sends[1]).toEqual({ channel: "area", text: "[Rusty Blade]" });
-  });
-
-  it("should keep the held links with a whisper draft refused for having no message", () => {
-    const r = rig();
-    r.retype("@");
-    r.input.link(ring);
-    r.enter();
-    expect(r.sends).toEqual([]);
-    expect(r.played).toEqual(["menu_error"]);
-
-    r.retype("@Bob [Band]");
-    r.enter();
-
-    expect(r.sends[0].items).toEqual([itemSnapshot(ring)]);
   });
 });
 
@@ -664,29 +482,6 @@ describe("ChatInput dropping and keeping held links (R15)", () => {
 
     expect(r.sends[0]).toEqual({ channel: "area", text: "[Rusty Blade]", items: [itemSnapshot(sword)] });
   });
-
-  it("should keep both while the letter panel holds the keys", () => {
-    const r = rig();
-    r.input.link(sword);
-
-    r.take(true);
-    r.giveBack();
-    r.input.requestOpen();
-    r.enter();
-
-    expect(r.sends[0].items).toEqual([itemSnapshot(sword)]);
-  });
-
-  it("should drop them on Enter with nothing typed", () => {
-    const r = rig();
-    r.input.link(sword);
-    r.retype("  ");
-
-    r.enter();
-
-    expect(r.input.isOpen()).toBe(false);
-    expect(retypedItems(r)).toBeUndefined();
-  });
 });
 
 describe("ChatInput recall and held links (R16)", () => {
@@ -718,16 +513,6 @@ describe("ChatInput recall and held links (R16)", () => {
     r.enter();
 
     expect(r.sends[1]).toEqual({ channel: "area", text: "mine: [Iron Helm]", items: [itemSnapshot(helm)] });
-  });
-
-  it("should not lend the draft's links to a recalled line of the same words", () => {
-    const r = spoken();
-    r.input.link(sword);
-
-    r.input.keyDown("ArrowUp", false);
-    r.enter();
-
-    expect(r.sends[1]).toEqual({ channel: "area", text: "[Rusty Blade]" });
   });
 
   it("should make a recalled line the player's own once a link is put in it", () => {

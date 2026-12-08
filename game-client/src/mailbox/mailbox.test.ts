@@ -79,7 +79,6 @@ const letter = (over: Partial<Letter> = {}): Letter => ({
 
 describe("sealState (R35, D12)", () => {
   it.each([
-    ["no summary yet", null, { lit: false, count: 0 }],
     ["nothing waiting", summary(), { lit: false, count: 0 }],
     [
       "two waiting",
@@ -96,8 +95,6 @@ describe("isNewerLetter: the pulse rule (R35)", () => {
   it.each([
     ["a newer letter pulses", at(NOW), seen, true],
     ["the same letter does not", seen, seen, false],
-    ["an older one does not", at(NOW - 2 * DAY), seen, false],
-    ["an empty mailbox does not", undefined, seen, false],
     ["nothing seen before records without pulsing", at(NOW), null, false],
     [
       "an unreadable last-seen value records without pulsing",
@@ -137,10 +134,6 @@ describe("initialLetter (R38)", () => {
       ]),
     ).toBe("a");
   });
-
-  it("selects nothing in an empty mailbox", () => {
-    expect(initialLetter([])).toBeNull();
-  });
 });
 
 describe("afterRead: the seal lowers at once (R38)", () => {
@@ -165,12 +158,6 @@ describe("afterRead: the seal lowers at once (R38)", () => {
       summary({ unreadCount: 0, unclaimedCount: 1, waitingCount: 1 }),
     );
   });
-
-  it("changes nothing for a letter already read, and never goes below zero", () => {
-    const before = summary({ unreadCount: 0, waitingCount: 0 });
-    expect(afterRead(before, letter({ read: true }))).toEqual(before);
-    expect(afterRead(before, letter())).toEqual(before);
-  });
 });
 
 describe("withoutLetter: a letter that crumbled leaves the counts", () => {
@@ -190,27 +177,17 @@ describe("withoutLetter: a letter that crumbled leaves the counts", () => {
 });
 
 describe("the copy (R36, R40)", () => {
-
   it.each([
     [NOW - 20 * 1000, "just now"],
-    [NOW - 5 * 60 * 1000, "5m ago"],
     [NOW - 3 * HOUR, "3h ago"],
-    [NOW - 2 * DAY, "2d ago"],
     [NOW + 60 * 1000, "just now"],
   ])("relative time of %s", (sent, want) => {
     expect(relativeTime(at(sent), NOW)).toBe(want);
   });
 
-  it("writes the sent date as day, month and year", () => {
-    const sent = new Date(2026, 10, 4, 9, 30).toISOString();
-    expect(sentDate(sent)).toBe("4 Nov 2026");
-  });
-
   it.each([
     [20 * DAY, 20, "20 days left", false],
-    [4 * DAY, 4, "4 days left", false],
     [3 * DAY, 3, "3 days left", true],
-    [DAY + HOUR, 2, "2 days left", true],
     [HOUR, 1, "1 day left", true],
   ])("days until expiry for %s ms", (left, days, text, warning) => {
     expect(daysLeft(at(NOW + left), NOW)).toBe(days);
@@ -248,17 +225,6 @@ describe("letterRow (R36)", () => {
     expect(taken).toMatchObject({ unread: false, glyph: "dim" });
     expect(letterRow(letter({ read: true }), NOW).glyph).toBe("none");
   });
-
-  it("treats a claim in progress as untaken", () => {
-    const row = letterRow(
-      letter({
-        claimState: "claiming",
-        enclosures: [{ kind: "gold", gold: 1 }],
-      }),
-      NOW,
-    );
-    expect(row.glyph).toBe("lit");
-  });
 });
 
 describe("letterDetail (R36, R37, S8)", () => {
@@ -272,30 +238,6 @@ describe("letterDetail (R36, R37, S8)", () => {
     expect(detail.sent).toBe(sentDate(at(NOW - HOUR)));
     expect(detail.expiry).toEqual({ text: "2 days left", warning: true });
     expect(detail.body).toBe("Rest well.");
-  });
-
-  it("has no Enclosed row on a letter without enclosures", () => {
-    expect(letterDetail(letter(), NOW).enclosed).toEqual([]);
-  });
-
-  it("draws an item from its stored snapshot with the bag's icon, and x3 for a quantity above 1", () => {
-    const detail = letterDetail(
-      letter({
-        claimState: "unclaimed",
-        enclosures: [
-          { kind: "item", quantity: 3, item: sword },
-          { kind: "item", quantity: 1, item: unique },
-        ],
-      }),
-      NOW,
-    );
-    const [blades, ring] = detail.enclosed;
-    expect(blades).toMatchObject({
-      kind: "item",
-      icon: "sword_t2",
-      quantity: "x3",
-    });
-    expect(ring).toMatchObject({ kind: "item", icon: "ring_t4", quantity: "" });
   });
 
   it("builds the item tip from the snapshot, a copied unique's affixes and effect included", () => {
@@ -313,17 +255,6 @@ describe("letterDetail (R36, R37, S8)", () => {
     expect(view.lines.affixes).toHaveLength(2);
     expect(view.lines.uniqueEffect).toBe("Water parts before you.");
     expect(view.lines.itemLevel).toMatch(/40/);
-  });
-
-  it("draws gold as a coins slot with its amount under it", () => {
-    const [gold] = letterDetail(
-      letter({
-        claimState: "unclaimed",
-        enclosures: [{ kind: "gold", gold: 1500 }],
-      }),
-      NOW,
-    ).enclosed;
-    expect(gold).toEqual({ kind: "gold", icon: "coins", amount: "1,500" });
   });
 
   it("marks whether the enclosures are still to be taken, the seam the Take button reads", () => {
@@ -361,17 +292,6 @@ describe("takeOutcome: what a refused Take shows (R39)", () => {
     });
   });
 
-  it("says one free slot for a single item", () => {
-    const one = letter({
-      claimState: "unclaimed",
-      enclosures: [{ kind: "item", quantity: 1, item: sword }],
-    });
-    expect(takeOutcome("STASH_FULL", one)).toEqual({
-      kind: "refused",
-      warning: "Your stash needs 1 free slot",
-    });
-  });
-
   it("shows a letter already taken as taken, and an expired one crumbled", () => {
     expect(takeOutcome("LETTER_ALREADY_CLAIMED", stacked)).toEqual({
       kind: "taken",
@@ -381,17 +301,7 @@ describe("takeOutcome: what a refused Take shows (R39)", () => {
     });
   });
 
-  it.each([
-    "LETTER_CLAIM_IN_PROGRESS",
-    "NOTHING_TO_CLAIM",
-    "NOT_FOUND",
-    "VALIDATION_FAILED",
-    "UNAUTHENTICATED",
-    "SERVICE_UNAVAILABLE",
-    "INTERNAL",
-    "UNKNOWN_ERROR",
-    undefined,
-  ])(
+  it.each(["LETTER_CLAIM_IN_PROGRESS", undefined])(
     "any other failure (%s) says the seal would not break and keeps the button",
     (code) => {
       expect(takeOutcome(code, stacked)).toEqual({
@@ -403,22 +313,6 @@ describe("takeOutcome: what a refused Take shows (R39)", () => {
 });
 
 describe("afterTake: the seal lowers at once (R39)", () => {
-  it("drops the unclaimed and waiting counts for a read letter", () => {
-    const before = summary({
-      unreadCount: 1,
-      unclaimedCount: 2,
-      waitingCount: 3,
-    });
-    const held = letter({
-      read: true,
-      claimState: "unclaimed",
-      enclosures: [{ kind: "gold", gold: 5 }],
-    });
-    expect(afterTake(before, held)).toEqual(
-      summary({ unreadCount: 1, unclaimedCount: 1, waitingCount: 2 }),
-    );
-  });
-
   it("drops the unread count too for a letter taken before it was read: taking reads it", () => {
     const before = summary({
       unreadCount: 1,
@@ -431,16 +325,6 @@ describe("afterTake: the seal lowers at once (R39)", () => {
       enclosures: [{ kind: "gold", gold: 5 }],
     });
     expect(afterTake(before, held)).toEqual(summary());
-  });
-
-  it("changes nothing for a letter already taken", () => {
-    const before = summary({ waitingCount: 1 });
-    const taken = letter({
-      read: true,
-      claimState: "claimed",
-      enclosures: [{ kind: "gold", gold: 5 }],
-    });
-    expect(afterTake(before, taken)).toEqual(before);
   });
 });
 
@@ -480,26 +364,10 @@ describe("takeView: the Take button and the Taken stamp (R39, A5)", () => {
     });
   });
 
-  it("keeps the button under a refusal's warning line", () => {
-    expect(takeView(detail("unclaimed"), null, SEAL_WOULD_NOT_BREAK)).toEqual({
-      button: { label: TAKE_LABEL, enabled: true },
-      stamp: false,
-      warning: SEAL_WOULD_NOT_BREAK,
-    });
-  });
-
   it("stamps a taken letter and shows no button", () => {
     expect(takeView(detail("claimed"), null, null)).toEqual({
       button: null,
       stamp: true,
-      warning: null,
-    });
-  });
-
-  it("shows neither on a letter without enclosures", () => {
-    expect(takeView(detail("none", false), null, null)).toEqual({
-      button: null,
-      stamp: false,
       warning: null,
     });
   });

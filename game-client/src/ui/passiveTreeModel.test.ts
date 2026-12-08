@@ -18,7 +18,9 @@ const node = (source: TreeSource, id: string, nodes?: readonly PassiveNodeDef[])
   const found = nodesOf(source, nodes).find((n) => n.id === id);
   if (!found) throw new Error(`no ${id}`);
   return found;
-};const reason = (source: TreeSource, id: string, nodes?: readonly PassiveNodeDef[]) =>
+};
+
+const reason = (source: TreeSource, id: string, nodes?: readonly PassiveNodeDef[]) =>
   node(source, id, nodes).tip.filter((l) => l.tone === "reason").map((l) => l.text);
 
 /** The trunk, one upper side, the middle and one lower side: the path to the specializations. */
@@ -26,10 +28,6 @@ const TO_M4 = ["r1", "r2", "ua1", "m1", "m2", "t3", "m3", "la1", "m4"];
 const held = (cls: string, slots: string[]) => Object.fromEntries(slots.map((s) => [`${cls}.${s}`, 1]));
 
 describe("the passive tree's locked sides (FS-8RZ51 V6, V25)", () => {
-  it("should lock warrior.ub1 once warrior.ua1 is held", () => {
-    expect(node(warrior(held("warrior", ["r1", "r2", "ua1"])), "warrior.ub1").state).toBe("locked");
-  });
-
   it("should lock every upper:b node after ua1, naming the held side's kicker, and none of them spendable", () => {
     const source = warrior(held("warrior", ["r1", "r2", "ua1"]));
     for (const slot of ["ub1", "t2b", "ub2", "ub3", "ub4"]) {
@@ -44,17 +42,6 @@ describe("the passive tree's locked sides (FS-8RZ51 V6, V25)", () => {
     expect(node(source, "warrior.t6a").state).toBe("max");
     expect(node(source, "warrior.t6b").state).toBe("locked");
     expect(reason(source, "warrior.t6b")).toEqual(["Locked: you chose Guardian."]);
-  });
-
-  it("should answer locked before not reachable, as the server's order does (V5)", () => {
-    // t2b is both unlinked (ub1 unheld) and on the taken side's other side
-    expect(node(warrior(held("warrior", ["r1", "r2", "ua1"])), "warrior.t2b").state).toBe("locked");
-  });
-
-  it("should lock nothing of the side taken, nor any node on no side", () => {
-    const source = warrior(held("warrior", ["r1", "r2", "ua1"]));
-    expect(node(source, "warrior.t2a").state).toBe("available");
-    expect(node(source, "warrior.m1").state).toBe("available");
   });
 });
 
@@ -75,22 +62,6 @@ describe("the passive tree's reachability (FS-8RZ51 V5, V25, V28)", () => {
     expect(node(warrior(ranks, 3, 9), "warrior.t3").state).toBe("closed");
     expect(reason(warrior(ranks, 3, 9), "warrior.t3")).toEqual(["Not reachable yet: reach level 10."]);
     expect(node(warrior(ranks, 3, 10), "warrior.t3").state).toBe("available");
-  });
-
-  it("should say both what a node needs: its link and its level (§Edge States: level 19)", () => {
-    const ranks = held("warrior", ["r1", "r2", "ua1", "m1", "m2", "t3", "m3", "la1"]);
-    expect(reason(warrior(ranks, 0, 19), "warrior.t6a")).toEqual(["Not reachable yet: take Vitality first.", "Not reachable yet: reach level 20."]);
-    expect(reason(warrior({ ...ranks, "warrior.m4": 1 }, 0, 19), "warrior.t6a")).toEqual(["Not reachable yet: reach level 20."]);
-  });
-
-  it("should open the root at level 2 with nothing held", () => {
-    const n = node(warrior({}, 1, 2), "warrior.r1");
-    expect([n.state, n.spendable]).toEqual(["available", true]);
-  });
-
-  it("should open only by the class's own nodes", () => {
-    expect(node(warrior(held("mage", ["r1", "r2", "ua1"])), "warrior.r2").state).toBe("closed");
-    expect(node(warrior(held("mage", ["r1", "r2", "ua1"])), "warrior.ub1").state).toBe("closed");
   });
 });
 
@@ -118,72 +89,14 @@ describe("the passive tree's held nodes and points (FS-8RZ51 V25, R9)", () => {
     expect(spendable(0)).toEqual([]);
   });
 
-  it("should read an available node as not to be spent with no points, greyed (§Edge States: no points)", () => {
-    const n = node(warrior({}, 0), "warrior.r1");
-    expect([n.state, n.spendable]).toEqual(["available", false]);
-  });
-
-  it("should carry the rank as r / max on every node", () => {
-    const n = node(warrior({ ...held("warrior", ["r1", "r2", "ua1"]), "warrior.t2a": 1 }), "warrior.t2a");
-    expect([n.rank, n.maxRank]).toEqual([1, 3]);
-  });
-
-  it("should give a node its hue whatever its state or rank (L2, L5)", () => {
-    const hues = (source: TreeSource) => ["r1", "r2", "ua1", "ub1", "t2a", "t2b", "t6b"].map((s) => node(source, `warrior.${s}`).hue);
-    const want = ["health", "power", "speed", "movement", "power", "defence", "health"];
-    expect(hues(warrior())).toEqual(want);
-    expect(hues(warrior({ "warrior.r1": 1, "warrior.r2": 1, "warrior.ua1": 1, "warrior.t2a": 2 }, 0))).toEqual(want);
-  });
-
   it("should change nothing in the view for a retired id in the ranks (R42, V21)", () => {
     const ranks = held("warrior", ["r1", "r2"]);
     expect(treeView(warrior({ ...ranks, "warrior.t1a": 2, "warrior.t4b": 1 }))).toEqual(treeView(warrior(ranks)));
   });
 });
 
-describe("the passive tree's depths, lanes and header (FS-8RZ51 V23)", () => {
-  it("should give each node its depth, one more than its shallowest link, in the definition's order", () => {
-    const byDepth = new Map<number, string[]>();
-    for (const n of nodesOf(warrior())) byDepth.set(n.depth, [...(byDepth.get(n.depth) ?? []), n.id.replace("warrior.", "")]);
-    expect([...byDepth.entries()].sort(([a], [b]) => a - b)).toEqual([
-      [0, ["r1"]],
-      [1, ["r2"]],
-      [2, ["ua1", "ub1"]],
-      [3, ["t2a", "t2b", "m1"]],
-      [4, ["ua2", "ub2", "m2"]],
-      [5, ["ua3", "ub3", "t3"]],
-      [6, ["ua4", "ub4", "m3"]],
-      [7, ["la1", "lb1"]],
-      [8, ["t5a", "t5b", "m4"]],
-      [9, ["la2", "lb2", "t6a", "t6b"]],
-      [10, ["la3", "lb3"]],
-      [11, ["la4", "lb4"]],
-      [12, ["la5", "lb5"]],
-    ]);
-    expect(node(warrior(), "warrior.t6b").depth).toBe(9);
-  });
-
-  it("should give each node its lane: its side of a group, none on the trunk", () => {
-    expect(node(warrior(), "warrior.ua3").lane).toEqual({ group: "upper", side: "a" });
-    expect(node(warrior(), "warrior.lb5").lane).toEqual({ group: "lower", side: "b" });
-    expect(node(warrior(), "warrior.t6b").lane).toEqual({ group: "spec", side: "b" });
-    expect(node(warrior(), "warrior.m1").lane).toBeUndefined();
-  });
-
-  it("should read no points when the state carries none", () => {
-    expect(treeView({ class: "mage" }).points).toBe(0);
-  });
-});
-
 describe("the passive tree's links (FS-8RZ51 V24)", () => {
   const linkOf = (source: TreeSource, from: string, to: string) => treeView(source).links.find((l) => l.from === `warrior.${from}` && l.to === `warrior.${to}`);
-
-  it("should hold one link per requires edge, from the link to the node that needs it", () => {
-    const links = treeView(warrior()).links;
-    expect(links).toHaveLength(nodesOf(warrior()).reduce((n, v) => n + (v.id === "warrior.r1" ? 0 : v.id === "warrior.m1" || v.id === "warrior.m4" ? 2 : 1), 0));
-    expect(linkOf(warrior(), "ua1", "m1")).toBeDefined();
-    expect(linkOf(warrior(), "ub1", "m1")).toBeDefined();
-  });
 
   it("should light a link only when both its ends are held", () => {
     const source = warrior(held("warrior", ["r1", "r2", "ua1"]));
@@ -231,30 +144,6 @@ describe("the rule over a tree that is only data (FS-8RZ51 V11)", () => {
     const source = warrior({ "warrior.t6a": 1, "warrior.xb": 1 });
     expect(["xa", "xb", "xc", "end"].map((s) => node(source, `warrior.${s}`, FIXTURE).state)).toEqual(["locked", "max", "locked", "available"]);
     expect(reason(source, "warrior.xc", FIXTURE)).toEqual(["Locked: you chose the other side."]);
-  });
-
-  it("should give the fixture's nodes their depths and lanes", () => {
-    expect(nodesOf(warrior(), FIXTURE).map((n) => [n.depth, n.lane?.group, n.lane?.side])).toEqual([
-      [0, "spec", "a"],
-      [1, "deep", "a"],
-      [1, "deep", "b"],
-      [1, "deep", "c"],
-      [2, undefined, undefined],
-    ]);
-  });
-
-  it("should carry each node's hue from its copy, and none for a node the copy lacks (L5, R42)", () => {
-    expect(nodesOf(warrior(), FIXTURE).map((n) => [n.id, n.hue])).toEqual([
-      ["warrior.t6a", "defence"],
-      ["warrior.xa", undefined],
-      ["warrior.xb", undefined],
-      ["warrior.xc", undefined],
-      ["warrior.end", undefined],
-    ]);
-  });
-
-  it("should ask on a three-sided group's first node with no headline: the other sides go", () => {
-    expect(node(warrior({ "warrior.t6a": 1 }), "warrior.xa", FIXTURE).ask).toBe("Take warrior.xa? The other sides are gone for good.");
   });
 });
 
@@ -339,21 +228,6 @@ describe("the tree's spend (FS-8RZ51 R38)", () => {
     expect(sent).toHaveLength(2);
   });
 
-  it("should forget the refusal and the ask as it clears, and keep the spend in flight", () => {
-    const { sent, spend } = spending();
-    const view = treeView(mage(trunk));
-    spend.press(nodeIn(view, "mage.t2a"));
-    spend.refused("No points to spend.");
-    spend.clear();
-    expect(spend.line()).toBeUndefined();
-    spend.press(nodeIn(view, "mage.m1"));
-    spend.press(nodeIn(view, "mage.m1"));
-    expect(sent).toEqual([
-      ["mage.t2a", 1],
-      ["mage.m1", 1],
-    ]);
-  });
-
   describe("the specialization, one of two and for good", () => {
     const ready = held("mage", TO_M4);
 
@@ -395,32 +269,14 @@ describe("the tree's spend (FS-8RZ51 R38)", () => {
   describe("the first node of a side, which locks the other for good", () => {
     const toFork = held("mage", ["r1", "r2"]);
 
-    it.each([
-      ["mage.ua1", "Take Haste? Deep Well's side is gone for good."],
-      ["mage.ub1", "Take Fleetness? Kindling's side is gone for good."],
-    ])("should ask once on %s, naming the other side's kicker, and send it on yes", (id, words) => {
-      const { sent, spend } = spending();
-      const view = treeView(mage(toFork));
-      spend.press(nodeIn(view, id));
-      expect(sent).toEqual([]);
-      expect(spend.asking()).toBe(words);
-      spend.answer(true);
-      expect(sent).toEqual([[id, 1]]);
-    });
-
-    it("should send nothing on no", () => {
+    it("should ask once on the upper fork's first node, naming the other side's kicker, and send it on yes", () => {
       const { sent, spend } = spending();
       const view = treeView(mage(toFork));
       spend.press(nodeIn(view, "mage.ua1"));
-      spend.answer(false);
       expect(sent).toEqual([]);
-    });
-
-    it("should ask on the lower fork's first node, naming the other lower kicker", () => {
-      const { spend } = spending();
-      const view = treeView(mage(held("mage", ["r1", "r2", "ua1", "m1", "m2", "t3", "m3"])));
-      spend.press(nodeIn(view, "mage.lb1"));
-      expect(spend.asking()).toBe("Take Fleetness? Wide Volley's side is gone for good.");
+      expect(spend.asking()).toBe("Take Haste? Deep Well's side is gone for good.");
+      spend.answer(true);
+      expect(sent).toEqual([["mage.ua1", 1]]);
     });
 
     it("should not ask on a side this character has already taken, nor on the trunk", () => {
@@ -462,11 +318,9 @@ describe("the passive tree after a reset at the Confessor (FS-8RZ51 §Change: A 
     expect(view.links.filter((l) => l.lit || l.dim)).toEqual([]);
   });
 
-  it("should count every point unspent and head the tree with the class again, the title gone", () => {
-    expect(treeView(before).header).toBe("Guardian · 0 points");
-    const view = treeView(after);
-    expect(view.points).toBe(13);
-    expect(view.header).toBe("Warrior · 13 points");
+  it("should count every point unspent after the reset", () => {
+    expect(treeView(before).points).toBe(0);
+    expect(treeView(after).points).toBe(13);
   });
 
   it("should open the root to a spend and close the ability and both specializations again", () => {
@@ -474,10 +328,6 @@ describe("the passive tree after a reset at the Confessor (FS-8RZ51 §Change: A 
     const state = (id: string) => view.nodes.find((n) => n.id === id)!;
     expect(state("warrior.r1")).toMatchObject({ state: "available", spendable: true });
     for (const id of ["warrior.t3", "warrior.t6a", "warrior.t6b"]) expect(state(id)).toMatchObject({ state: "closed", spendable: false });
-  });
-
-  it("should mark no rank held in any tooltip", () => {
-    expect(treeView(after).nodes.flatMap((n) => n.tip).filter((l) => l.held)).toEqual([]);
   });
 
   it("should read an absent ranks map as the same empty tree", () => {

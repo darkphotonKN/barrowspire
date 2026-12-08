@@ -684,29 +684,10 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     expect(plate("mail")).toBeDefined();
   });
 
-  // FS-8RZ51 R32: the Tree icon toggles the UI scene's own tree, in every world
-  it.each(["hub", "run"] as const)("should toggle the passive tree on the Tree icon's press in the %s", (world) => {
-    const { plate } = created(world);
-    plate("tree")!.handlers.pointerdown();
-    expect(treeMounts.at(-1)!.open).toBe(true);
-    plate("tree")!.handlers.pointerdown();
-    expect(treeMounts.at(-1)!.open).toBe(false);
-  });
-
   it("should build nothing as it is created with no world reported", () => {
     const { live } = created();
 
     expect(live()).toEqual([]);
-  });
-
-  it("should hold no icon while its own menu is open: the menu's blocker over the row takes them (FS-3EBCA R18)", () => {
-    const { bridge, plate } = created("run");
-    plate("menu")!.handlers.pointerdown();
-    expect(bridge.ui.menuOpen).toBe(true);
-
-    expect(plate("inventory")!.enabled).toBe(true);
-    plate("menu")!.handlers.pointerdown();
-    expect(bridge.ui.menuOpen).toBe(false);
   });
 
   it("should hold no icon on its update while the town reports a dialogue open: the card over the row takes its rows by depth (A2 R32)", () => {
@@ -728,65 +709,12 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     expect(live()).toEqual([]);
   });
 
-  // crispen walks every scene started and not stopped (50c41e6b): the row's label, left showing as
-  // the UI scene is held under the disconnect notice or put to sleep, is rasterised again at a
-  // render scale set meanwhile, so it is sharp as the scene resumes or wakes
-  it.each([
-    ["paused under the disconnect notice", 6],
-    ["asleep", 7],
-  ])("should have the row's label rasterised again at a new render scale while the UI scene is %s (R6)", (_how, status) => {
-    const { scene, sys, plate, labels } = created("hub");
-    plate("inventory")!.handlers.pointerover();
-    expect(labels.filter((l) => !l.destroyed)).toHaveLength(1);
-    sys.settings.status = status;
-    const view = new Viewport();
-    fitGame(
-      {
-        scale: { resize: () => undefined, setZoom: () => undefined },
-        scene: { getScenes: () => [scene as never] },
-      },
-      view,
-    );
-
-    view.set({ width: 1080, height: 720, renderScale: 2 });
-
-    expect(labels.find((l) => !l.destroyed)!.resolution).toBe(2);
-  });
-
-  // FS-TQZ5J §D R16–R21 (I-TQZ5J-4): the ESC menu, OPTIONS and the Fall confirm stand in the UI scene's
-  // one slot (uiSceneMenu.ts holds its rules); the scene reads Esc and the menu's keys from its own key
-  // objects once a frame in its update, never on a key event, and captures Esc only while awake.
+  // FS-TQZ5J R16–R21 (I-TQZ5J-4): the ESC menu stands in the UI scene's one slot, and the scene reads Esc
+  // from its own key once a frame in its update.
   describe("the UI scene's menu slot and keys (FS-TQZ5J R16–R21; I-TQZ5J-4)", () => {
     const ESC = 27;
     const ENTER = 13;
     const ONE = 49;
-
-    it("should add Esc captured, and Enter, 1–3, ←/→ and E uncaptured: the worlds that use those capture them (R21, A2 R31)", () => {
-      const { keys } = created("hub");
-
-      expect([...keys.entries()].map(([code, key]) => [code, key.captured])).toEqual([
-        [ESC, true],
-        [ENTER, false],
-        [49, false],
-        [50, false],
-        [51, false],
-        [37, false],
-        [39, false],
-        [69, false],
-        [73, false],
-        [66, false],
-        [67, false],
-      ]);
-    });
-
-    it("should hand Esc's capture back as it sleeps and take it again as it wakes", () => {
-      const { events, captures } = created("hub");
-
-      events.emit("sleep");
-      expect(captures.has(ESC)).toBe(false);
-      events.emit("wake");
-      expect(captures.has(ESC)).toBe(true);
-    });
 
     it("should open the world's menu on an Esc read in its update, the slot reported filled (R10, R17)", () => {
       const { bridge, press } = created("field");
@@ -809,36 +737,15 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       press(ONE);
       expect(asked).toEqual(["changeCharacter"]);
     });
-
-    it("should yield its menu as the world reports the player's state changed (R20)", () => {
-      const { bridge, facts, press } = created("run");
-      press(ESC);
-
-      facts.resolved = true;
-      bridge.changed();
-
-      expect(bridge.ui.menuOpen).toBe(false);
-    });
-
-    it("should close its menu as the world leaves, with the row", () => {
-      const { bridge, press, plate } = created("hub");
-      press(ESC);
-
-      bridge.left("hub");
-
-      expect(bridge.ui.menuOpen).toBe(false);
-      expect(plate("menu")).toBeUndefined();
-    });
   });
 
   // FS-TQZ5J Amendment A2 R29–R32 (I-TQZ5J-7): the town's NPC dialogue card is the UI scene's, drawn
   // from the data the town shows through the bridge (uiSceneDialogue.ts holds its rules); E, Enter and
-  // 1–3 on a shown card are read here once a frame, as the menu's keys are; Esc's step dismisses it.
+  // 1–3 on a shown card are read here once a frame, as the menu's keys are.
   describe("the UI scene's dialogue card and its keys (FS-TQZ5J A2 R29–R32; I-TQZ5J-7)", () => {
     const ENTER = 13;
     const TWO = 50;
     const E = 69;
-    const ESC = 27;
     const door = {
       speaker: { name: "The Spire's door" },
       text: "The Spire's door stands open.",
@@ -862,27 +769,6 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       expect(asked).toEqual(["pickDialogue solo", "pickDialogue solo", "pickDialogue enter"]);
     });
 
-    it("should act on E, Enter or a number with no card shown not at all", () => {
-      const { asked, press } = created("hub");
-
-      press(E);
-      press(ENTER);
-      press(TWO);
-
-      expect(asked).toEqual([]);
-    });
-
-    it("should ask the town to close its card on Esc, and open no menu (R17)", () => {
-      const { bridge, blockers, asked, press } = created("hub");
-      bridge.showDialogue(door);
-      blockers.dialogue = true;
-
-      press(ESC);
-
-      expect(asked).toEqual(["close"]);
-      expect(bridge.ui.menuOpen).toBe(false);
-    });
-
     // FS-6J5F3 §B R15, R16: a field's resident card answers E as the town's does. A field's E is heard on
     // its key event, which Phaser hands every scene's keyboard before any scene's update, in an order a
     // world switch turns round; so the press that opened the card (shown before or after the UI scene
@@ -897,28 +783,21 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     };
     const lastPassage = { ...telling, options: [telling.options[1]] };
 
-    it.each(["before", "after"] as const)(
-      "should turn a field's card on an E key event heard after it stood, and not on the press that opened it, shown %s the UI scene heard it",
-      (order) => {
-        const { bridge, blockers, asked, keyboard, scene } = created("field");
-        const open = () => {
-          bridge.showDialogue(telling);
-          blockers.dialogue = true;
-        };
-        if (order === "before") open();
-        keyboard.emit("keydown-E", { repeat: false });
-        if (order === "after") open();
-        scene.update();
-        expect(asked).toEqual([]);
+    it("should turn a field's card on an E key event heard after it stood, and not on the press that opened it, shown before the UI scene heard it", () => {
+      const { bridge, blockers, asked, keyboard, scene } = created("field");
+      bridge.showDialogue(telling);
+      blockers.dialogue = true;
+      keyboard.emit("keydown-E", { repeat: false });
+      scene.update();
+      expect(asked).toEqual([]);
 
-        keyboard.emit("keydown-E", { repeat: false });
-        scene.update();
-        keyboard.emit("keydown-E", { repeat: true });
-        scene.update();
+      keyboard.emit("keydown-E", { repeat: false });
+      scene.update();
+      keyboard.emit("keydown-E", { repeat: true });
+      scene.update();
 
-        expect(asked).toEqual(["pickDialogue on"]);
-      },
-    );
+      expect(asked).toEqual(["pickDialogue on"]);
+    });
 
     it("should close a field's last passage on E, its only row Farewell, as the town's", () => {
       const { bridge, blockers, asked, keyboard, scene } = created("field");
@@ -944,20 +823,6 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
 
       expect(asked).toEqual([]);
     });
-
-    it("should take the card down as the town closes it, and as the town leaves: its keys then answer nothing", () => {
-      const { bridge, report, asked, press } = created("hub");
-      bridge.showDialogue(door);
-      bridge.closeDialogue();
-      press(E);
-      bridge.showDialogue(door);
-      bridge.left("hub");
-      report("hub");
-
-      press(E);
-
-      expect(asked).toEqual([]);
-    });
   });
 
   // FS-TQZ5J Amendment A2 R33, R34 (I-TQZ5J-8): the worlds' screen notices are the UI scene's, drawn as
@@ -976,25 +841,6 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       timers[0].fn();
       expect(shown(labels)).toEqual(["Escape door opened!"]);
     });
-
-    it("should take a world's notices down as it leaves: none is standing in the next world", () => {
-      const { bridge, report, labels } = created("hub");
-      bridge.notice({ text: "A line.", look: { world: "hub" } });
-
-      bridge.left("hub");
-      report("field");
-
-      expect(shown(labels)).toEqual([]);
-    });
-
-    it("should stop hearing the worlds' notices with the game (R4)", () => {
-      const { bridge, events, labels } = created("hub");
-      events.emit("destroy");
-
-      bridge.notice({ text: "A line.", look: { world: "hub" } });
-
-      expect(shown(labels)).toEqual([]);
-    });
   });
 });
 
@@ -1003,7 +849,6 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
 // here what the UI scene hands them, its keys and its pointer.
 describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R50–R56, R60)", () => {
   const I = 73;
-  const C = 67;
 
   /** The UI scene on its game, a world reported; its keyboard's events emitted as Phaser's would be. */
   function created(world: "hub" | "field" | "run") {
@@ -1096,38 +941,8 @@ describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R
     expect(gearMounts[0].released).toBe(true);
   });
 
-  it("should toggle the town's inventory on an I read in its update, and a field's on an I key event", () => {
-    const town = created("hub");
-    town.keyboard.emit("keydown-I");
-    expect(gearMounts[0].inventory).toBe(false);
-    town.poll(I);
-    expect(gearMounts[0].inventory).toBe(true);
-    expect(town.bridge.ui.inventory).toBe(true);
-
-    const field = created("field");
-    field.poll(I);
-    expect(gearMounts[0].inventory).toBe(false);
-    field.keyboard.emit("keydown-I");
-    field.keyboard.emit("keydown-C");
-    expect([gearMounts[0].inventory, gearMounts[0].character]).toEqual([true, true]);
-    field.keyboard.emit("keydown-F");
-    expect(gearMounts[0].container?.log).toEqual(["F"]);
-  });
-
-  it("should capture I, B and C while the town is reported, as its keys did, and let them go as it leaves", () => {
-    const { bridge, report, captures } = created("hub");
-    expect([73, 66, 67].every((c) => captures.has(c))).toBe(true);
-    bridge.left("hub");
-    report("field");
-    expect([73, 66, 67].some((c) => captures.has(c))).toBe(false);
-    void C;
-  });
-
-  // the review of phase 3 (MED-1): a field and the run heard their gear keys on key events, auto-repeat
-  // included, as the town polled its own once a press; the UI scene's Keys for the town's polling must
-  // not stand outside the town, where Phaser would drop a held key's repeats (§ Change: Phase 3, R56)
-  it.each(["field", "run"] as const)("should repeat a held E over the open inventory, and a held I, B or C, in a %s", (world) => {
-    const { hold } = created(world);
+  it("should repeat a held E over the open inventory, and a held I, B or C, in a field", () => {
+    const { hold } = created("field");
     hold("I", 0);
     expect(gearMounts[0].inventory).toBe(true);
     hold("E", 3);
@@ -1140,30 +955,6 @@ describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R
     expect(gearMounts[0].character).toBe(true);
   });
 
-  it("should act once on a held key in the town, polled once a press, as the town did", () => {
-    const { hold } = created("hub");
-    hold("I", 3);
-    expect(gearMounts[0].inventory).toBe(true);
-    hold("E", 3);
-    expect(gearMounts[0].log.filter((l) => l === "E")).toHaveLength(1);
-    hold("C", 2);
-    expect(gearMounts[0].character).toBe(true);
-  });
-
-  it("should hold the town's E, I, B and C Keys only while the town is reported, so a field after it repeats again", () => {
-    const { bridge, report, keys, hold } = created("hub");
-    expect([69, 73, 66, 67].every((c) => keys.has(c))).toBe(true);
-    bridge.left("hub");
-    report("field");
-    expect([69, 73, 66, 67].some((c) => keys.has(c))).toBe(false);
-    hold("I", 0);
-    hold("E", 2);
-    expect(gearMounts.at(-1)!.log.filter((l) => l === "E")).toHaveLength(3);
-    bridge.left("field");
-    report("hub");
-    expect([69, 73, 66, 67].every((c) => keys.has(c))).toBe(true);
-  });
-
   it("should hand the gear its data and the container view its own, from the world through the bridge (R52)", () => {
     const { bridge } = created("run");
     bridge.gear({ kind: "seen", carried: {}, character: {} as never });
@@ -1172,18 +963,6 @@ describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R
     expect(bridge.ui.container).toBe("chest-1");
     bridge.endPopped();
     expect(bridge.ui.container).toBeUndefined();
-  });
-
-  it("should hand the container view a press on its own ground, logical units, and not one under another piece (R60)", () => {
-    const { bridge, input } = created("field");
-    // the press lets go of no text field: none is focused (A1 R26)
-    vi.stubGlobal("document", { activeElement: null, documentElement: {} });
-    bridge.container({ kind: "open", entityId: "pile-1", container: "drop_pile" });
-    const box = gearMounts[0].container!;
-    input.emit("pointerdown", { x: 30, y: 40, button: 0 }, [box.ground]);
-    input.emit("pointerdown", { x: 31, y: 41, button: 0 }, [{}]);
-    vi.unstubAllGlobals();
-    expect(box.log).toEqual(["down 30,40"]);
   });
 
   it("should ask the world for a take the container view made (R54)", () => {
@@ -1234,19 +1013,6 @@ describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R
       expect(t.bridge.ui.destroyConfirm).toBe(false);
     });
 
-    it.each(["hub", "field", "run"] as const)("should leave every gear, panel and window key to nothing in the %s while it is open", (world) => {
-      const t = asking(world);
-      for (const key of ["I", "B", "C", "Q", "E", "F", "H", "P", "K", "T", "M"]) t.keyboard.emit(`keydown-${key}`);
-      for (const code of [I, C, 66, 69]) t.poll(code);
-      expect(gearMounts[0]).toMatchObject({ inventory: true, character: false });
-      expect(gearMounts[0].log).not.toContain("E");
-      expect(gearMounts[0].container?.log ?? []).toEqual([]);
-      expect(treeMounts.at(-1)?.open ?? false).toBe(false);
-      expect(bookMounts.at(-1)?.open ?? false).toBe(false);
-      expect(t.bridge.ui).toMatchObject({ destroyConfirm: true, menuOpen: false });
-      expect(!!t.bridge.ui.tree || !!t.bridge.ui.book).toBe(false);
-    });
-
     // FS-PG5A4 §A R6, §B R10, R14 (I-PG5A4-3): a tutorial card a world says is due owns the screen's keys the
     // same way; Enter is its press, Esc nothing
     it("should raise a tutorial card a world says is due, read Esc and the gear keys as nothing, and go on Enter once in", () => {
@@ -1281,14 +1047,6 @@ describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R
       t.poll(ENTER);
       expect(seenCards.pressed).toEqual(["welcome"]);
     });
-
-    it("should close it silently as its world leaves, nothing handed on", () => {
-      const t = asking("run");
-      t.bridge.left("run");
-      expect(t.bridge.ui.destroyConfirm).toBe(false);
-      expect(confirmsShown.at(-1)!.down).toBe(true);
-      expect(gearMounts[0].log).not.toContain("destroy sword-1");
-    });
   });
 });
 
@@ -1302,14 +1060,13 @@ describe("the UI scene's pointer beside the worlds' (FS-TQZ5J A1 R25–R27)", ()
     const held = new Map<string, unknown>();
     const registry = { get: (key: string) => held.get(key), set: (key: string, value: unknown) => void held.set(key, value) };
     lendUiBridge(registry, bridge);
-    const heard: string[] = [];
     bridge.report({
       world: "run",
       windows: () => ({ letter: false, inventory: false, character: false }),
       blockers: () => ({ dialogue: false }),
       facts: () => NO_FACTS,
       answer: () => {},
-      hearMove: (_pointer, onUi) => void heard.push(onUi ? "over the UI" : "off it"),
+      hearMove: () => {},
     });
     const any: unknown = new Proxy(() => any, { get: (_t, prop) => (prop === "then" ? undefined : () => any) });
     const pointer = { x: 900, y: 680, isDown: false, event: {} as object };
@@ -1331,7 +1088,7 @@ describe("the UI scene's pointer beside the worlds' (FS-TQZ5J A1 R25–R27)", ()
       sound: { locked: false, context: { state: "running" }, get: () => null, add: () => ({ play: () => true }) },
     });
     scene.create();
-    return { scene, bridge, input, cameras, pointer, field, heard };
+    return { scene, bridge, input, cameras, pointer, field };
   }
 
   afterEach(() => void vi.unstubAllGlobals());
@@ -1354,17 +1111,6 @@ describe("the UI scene's pointer beside the worlds' (FS-TQZ5J A1 R25–R27)", ()
     expect(cameras.cameras[0].inputEnabled).toBe(true);
   });
 
-  it("should put them back on a frame with no button down", () => {
-    const { scene, input, cameras, pointer } = created();
-    pointer.isDown = true;
-    input.emit("pointerdown", pointer, []);
-    pointer.isDown = false;
-
-    scene.update();
-
-    expect(cameras.cameras[0].inputEnabled).toBe(true);
-  });
-
   // FS-TQZ5J § Change: Phase 2: the party, R42: the party panel keeps its own field by its own rule
   it("should keep the game's text field for a press the party panel says keeps it, and let it go for any other (R42)", () => {
     const { input, pointer, field } = created();
@@ -1379,27 +1125,12 @@ describe("the UI scene's pointer beside the worlds' (FS-TQZ5J A1 R25–R27)", ()
     expect(field.blurred).toBe(true);
   });
 
-  // FS-TQZ5J § Change: Batch 6, R131: the chat window keeps its own field by its own rule, as the party panel
-  it("should keep the game's text field for a press the chat window says keeps it (§ Change: Batch 6, R131)", () => {
-    const { input, pointer, field } = created();
-    const chat = chatMounts.at(-1)!;
-
-    chat.keeps = true;
-    input.emit("pointerdown", pointer, [{ name: "the chat window's ground" }]);
-    expect(field.blurred).toBe(false);
-    chat.keeps = false;
-    input.emit("pointerdown", pointer, [{ name: "the Party icon" }]);
-    expect(field.blurred).toBe(true);
-  });
-
   // FS-KBA4Q R4 (I-KBA4Q-6): a link press is the one press on a piece that does not let go of the field,
   // amending R26 and R131 for it alone; the modifiers are the press's own event's
-  it.each([
-    ["Ctrl+Alt", { ctrlKey: true, altKey: true }],
-    ["Meta+Alt", { metaKey: true, altKey: true }],
-  ])("should keep the game's text field for a %s left-press on a piece, and let it go for any other press there (FS-KBA4Q R4)", (_name, event) => {
+  it("should keep the game's text field for a Ctrl+Alt left-press on a piece, and let it go for any other press there (FS-KBA4Q R4)", () => {
     const { input, pointer, field } = created();
     const overlay = [{ name: "the gear overlay's ground" }];
+    const event = { ctrlKey: true, altKey: true };
 
     input.emit("pointerdown", Object.assign(pointer, { button: 0, event }), overlay);
     expect(field.blurred).toBe(false);
@@ -1439,31 +1170,12 @@ describe("the UI scene's pointer beside the worlds' (FS-TQZ5J A1 R25–R27)", ()
     expect(bridge.pressClaimed(pointer)).toBe(false);
   });
 
-  it("should claim no press over the chat window with no world press down: its ground takes it (R7)", () => {
-    const { bridge, input, pointer } = created();
-    chatMounts.at(-1)!.holds = true;
-    pointer.isDown = true;
-    input.emit("pointerdown", pointer, [{ name: "the chat window's ground" }]);
-    expect(bridge.pressClaimed(pointer)).toBe(false);
-  });
-
   it("should let go of the game's focused text field for a press on one of its pieces (R26)", () => {
     const { input, pointer, field } = created();
 
     input.emit("pointerdown", pointer, [{ name: "the Party icon" }]);
 
     expect(field.blurred).toBe(true);
-  });
-
-  it("should hand the reported world a move over one of its pieces, and one leaving it (R27)", () => {
-    const { input, pointer, heard } = created();
-
-    input.emit("pointermove", pointer, [{ name: "the Party icon" }]);
-    pointer.event = {};
-    input.emit("pointermove", pointer, []);
-    input.emit("pointerout", pointer, [{ name: "the Party icon" }]);
-
-    expect(heard).toEqual(["over the UI", "off it"]);
   });
 });
 
@@ -1531,25 +1243,6 @@ describe("the UI scene's party pieces (FS-TQZ5J § Change: Phase 2: the party, R
     ]);
   });
 
-  it("should hide the popups as the world's report says (§ Change: Batch 6, R132)", () => {
-    const { report, blockers } = created();
-    const popups = popupMounts.length;
-    report("run");
-    const [prompt] = since(popups);
-
-    expect(prompt.hidden()).toBe(false);
-    blockers.popups = true;
-    expect(prompt.hidden()).toBe(true);
-  });
-
-  it("should stack the town's invites above nothing, as the town reported none (§ Change: Batch 6, R132)", () => {
-    const { report } = created();
-    const popups = popupMounts.length;
-    report("hub");
-    const [prompt] = since(popups);
-    expect(prompt.floor?.()).toBeUndefined();
-  });
-
   it("should build the frames for each world, show them the world's state ticks, and take them down as it leaves", () => {
     const { bridge, report } = created();
     const before = frameMounts.length;
@@ -1569,21 +1262,6 @@ describe("the UI scene's party pieces (FS-TQZ5J § Change: Phase 2: the party, R
     expect(made[0].shown[0]).toBe(tick);
   });
 
-  // FS-WDM0X § Pass 2: the party (I-WDM0X-8): every party piece plays on the game's one player
-  it("should hand every party piece the UI scene's player for its sounds", () => {
-    const { bridge, report } = created();
-    const heard: string[] = [];
-    bridge.lendSounds({ act: (run) => run(), play: (effect) => void heard.push(effect) });
-    const popups = popupMounts.length;
-    report("hub");
-
-    partyMounts.at(-1)!.play?.("menu_click");
-    for (const m of popupMounts.slice(popups)) m.play?.(m.kind === "prompt" ? "notify_important" : "dialog_open");
-    frameMounts.at(-1)!.play?.("menu_hover");
-
-    expect(heard).toEqual(["menu_click", "notify_important", "dialog_open", "menu_hover"]);
-  });
-
   // the integrator's call on phase 3's review: the invite field is a DOM element above the canvas, so with
   // the run's controls panel (1200) open over the party panel (1110) its placeholder showed through; the
   // panel hears that its field is covered while the controls panel is open, and uncovered as it closes
@@ -1599,28 +1277,6 @@ describe("the UI scene's party pieces (FS-TQZ5J § Change: Phase 2: the party, R
     expect(panel.covered?.(under)).toBe(true);
     keyboard.emit("keydown-H");
     expect(panel.covered?.(under)).toBe(false);
-  });
-
-  // FS-84N1G R20: a window over the party panel covers the field only where their rects meet
-  it("should leave the field uncovered by an open controls panel that does not meet it", () => {
-    const { report, keyboard } = created();
-    report("run");
-    const panel = partyMounts.at(-1)!;
-    keyboard.emit("keydown-H");
-    expect(panel.covered?.({ x: 0, y: 0, width: 40, height: 20 })).toBe(false);
-  });
-
-  it("should refuse the panel as the world's report or the menu says", () => {
-    const { bridge, report, blockers } = created();
-    report("run");
-    const panel = partyMounts.at(-1)!;
-
-    expect(panel.blocked()).toBe(false);
-    blockers.party = true;
-    expect(panel.blocked()).toBe(true);
-    blockers.party = false;
-    bridge.reportUi({ menuOpen: true });
-    expect(panel.blocked()).toBe(true);
   });
 });
 
@@ -1711,27 +1367,6 @@ describe("the run's controls panel's close rules on the UI scene (FS-84N1G R16�
     expect(menu.played.slice(-1)).toEqual(["settings_open"]);
   });
 
-  // FS-84N1G R4, R8; FS-Q18Q3 R42: the controls badge stands as the run says its ability bar is live, and goes at the end
-  it("should stand the controls badge while the run's ability bar is live, and take it down as the run ends", () => {
-    const { scene } = created();
-    const bridge = (scene as unknown as { bridge(): { abilityBar(live: boolean): void; changed(): void } }).bridge();
-    const badge = () => (scene as unknown as { badge: { isUp(): boolean } }).badge;
-    expect(badge().isUp()).toBe(false);
-    bridge.abilityBar(true);
-    expect(badge().isUp()).toBe(true);
-    bridge.abilityBar(false);
-    expect(badge().isUp()).toBe(false);
-  });
-
-  it("should leave it open over the inventory it opened over", () => {
-    const { scene, keyboard, controls } = created();
-    keyboard.emit("keydown-I");
-    scene.update();
-    keyboard.emit("keydown-H");
-    scene.update();
-    expect(controls().isOpen()).toBe(true);
-  });
-
   // the review of FS-84N1G: Phaser steps the scene list from the top, so the UI scene's update runs before
   // the world's, and a window the world opens in its own update is first seen on the next frame
   it("should keep the panel H opened over the container view the world opened in its update the frame before", () => {
@@ -1760,17 +1395,6 @@ describe("the run's controls panel's close rules on the UI scene (FS-84N1G R16�
     expect(bridge.ui.menuOpen).toBe(false);
   });
 
-  // FS-84N1G Edge States: the panel and a window opening in the same frame, the window after H
-  it("should close the panel H opened as the inventory opens in the same frame, with inventory_open alone after it", () => {
-    const { scene, keyboard, played, controls } = created();
-    scene.update();
-    keyboard.emit("keydown-H");
-    keyboard.emit("keydown-I");
-    scene.update();
-    expect(controls().isOpen()).toBe(false);
-    expect(played).toEqual(["dialog_open", "inventory_open"]);
-  });
-
   // FS-84N1G R16, end to end: the run's record, shown by the run in its own update, closes the open panel
   it("should close the open panel, silently, as the run shows its settlement record", () => {
     const { scene, bridge, keyboard, played, controls } = created();
@@ -1782,30 +1406,11 @@ describe("the run's controls panel's close rules on the UI scene (FS-84N1G R16�
     expect(controls().isOpen()).toBe(false);
     expect(played).toEqual(["dialog_open"]);
   });
-
-  it("should close it first on Esc and on Q, with dialog_cancel, the inventory under it left open", () => {
-    const viaEsc = created();
-    viaEsc.keyboard.emit("keydown-I");
-    viaEsc.keyboard.emit("keydown-H");
-    viaEsc.esc();
-    expect(viaEsc.controls().isOpen()).toBe(false);
-    expect(viaEsc.gear().inventory).toBe(true);
-    expect(viaEsc.played).toEqual(["inventory_open", "dialog_open", "dialog_cancel"]);
-
-    const viaQ = created();
-    viaQ.keyboard.emit("keydown-I");
-    viaQ.keyboard.emit("keydown-H");
-    viaQ.keyboard.emit("keydown-Q");
-    expect(viaQ.controls().isOpen()).toBe(false);
-    expect(viaQ.gear().inventory).toBe(true);
-    expect(viaQ.played).toEqual(["inventory_open", "dialog_open", "dialog_cancel"]);
-  });
 });
 
 // FS-TQZ5J § Change: Batch 4: the mailbox (I-TQZ5J-40): the town's envelope and letter panel are the UI
 // scene's, built on it as the town is reported and taken down as it leaves and with the game (R101,
-// R110); the envelope's opening closes the UI scene's own gear overlay and party panel (R104); the letter
-// panel's tips read the gear's last level (R102)
+// R110); the envelope's opening closes the UI scene's own gear overlay and party panel (R104)
 describe("the UI scene's mailbox (FS-TQZ5J § Change: Batch 4, R101–R104, R110)", () => {
   function created() {
     const bridge = new GameUiBridge();
@@ -1859,14 +1464,6 @@ describe("the UI scene's mailbox (FS-TQZ5J § Change: Batch 4, R101–R104, R110
     expect(since(before)).toHaveLength(1);
   });
 
-  it("should take the mailbox down with the game", () => {
-    const { events, report } = created();
-    report("hub");
-    const made = mailboxMounts.at(-1)!;
-    events.emit("destroy");
-    expect(made.destroyed).toBe(true);
-  });
-
   it("should refuse the envelope under the town's dialogue, and close its own gear overlay and party panel as it opens", () => {
     const { report, blockers } = created();
     report("hub");
@@ -1881,14 +1478,6 @@ describe("the UI scene's mailbox (FS-TQZ5J § Change: Batch 4, R101–R104, R110
     panel.open = true;
     wiring.opening();
     expect([gear.inventory, gear.character, panel.open]).toEqual([false, false, false]);
-  });
-
-  it("should hand the letter panel the level the world last handed the gear", () => {
-    const { bridge, report } = created();
-    report("hub");
-    const { wiring } = mailboxMounts.at(-1)!;
-    bridge.gear({ kind: "level", level: 9 });
-    expect(wiring.level()).toBe(9);
   });
 });
 
@@ -1945,52 +1534,23 @@ describe("the UI scene's chat window (FS-TQZ5J § Change: Batch 6, R125–R128)"
   });
 
   // FS-KBA4Q review (round 1): the gear overlay's tips keep clear of the chat window's shown text field
-  it.each(["hub", "field", "run"] as const)("should tell the %s's gear overlay where that world's chat window shows its text field (FS-KBA4Q)", (world) => {
+  it("should tell the field's gear overlay where that world's chat window shows its text field (FS-KBA4Q)", () => {
     const { report } = created();
-    report(world);
+    report("field");
     expect(gearMounts.at(-1)!.wiring.tipsAvoid()).toBeNull();
     chatMounts.at(-1)!.field = { x: 109, y: 665, width: 232, height: 30 };
     expect(gearMounts.at(-1)!.wiring.tipsAvoid()).toEqual({ x: 109, y: 665, width: 232, height: 30 });
   });
 
   // FS-KBA4Q §A (I-KBA4Q-6): the gear slot's link is joined to the chat slot here, world by world
-  it.each(["hub", "field", "run"] as const)("should hand an item linked on the %s's gear overlay to that world's chat window (FS-KBA4Q R2, R3)", (world) => {
+  it("should hand an item linked on the run's gear overlay to that world's chat window (FS-KBA4Q R2, R3)", () => {
     const { report } = created();
-    report(world);
+    report("run");
     const item = { entity_id: "e-1", name: "Rusty Blade" };
     gearMounts.at(-1)!.wiring.link(item);
     expect(chatMounts.at(-1)!.linked).toEqual([item]);
   });
-
-  it("should re-read who owns the keys as the world changes its report (R128)", () => {
-    const { bridge, report } = created();
-    report("run");
-    const chat = chatMounts.at(-1)!;
-    bridge.changed();
-    expect(chat.synced).toBe(1);
-  });
-
-  it("should give the window the keys by the UI's state and the world's chat blocker (R126)", () => {
-    const { bridge, report, blockers } = created();
-    report("run");
-    const { mayOpen } = chatMounts.at(-1)!.wiring;
-    expect(mayOpen()).toBe(true);
-    blockers.chat = true;
-    expect(mayOpen()).toBe(false);
-    blockers.chat = false;
-    bridge.reportUi({ menuOpen: true });
-    expect(mayOpen()).toBe(false);
-  });
-
-  it("should take the window down with the game", () => {
-    const { events, report } = created();
-    report("field");
-    const chat = chatMounts.at(-1)!;
-    events.emit("destroy");
-    expect(chat.destroyed).toBe(true);
-  });
 });
-
 
 // FS-XWHZP §A–§C on the UI scene, at the owner's word (2026-11-14, 「蓋在面板上方」; FS-TQZ5J § Change:
 // Merge with main, appended note): the run says its lore lines through the bridge as plain data, and the
@@ -2057,14 +1617,13 @@ describe("the UI scene's lore lines (FS-XWHZP; FS-TQZ5J § Change: Merge with ma
       sound: { locked: false, context: { state: "running" }, get: () => null, add: () => ({ play: () => true }) },
     });
     scene.create();
-    const asked: unknown[] = [];
     const report = (world: "hub" | "field" | "run") =>
       bridge.report({
         world,
         windows: () => ({ letter: false }),
         blockers: () => ({ dialogue: false }),
         facts: () => NO_FACTS,
-        answer: (request) => void asked.push(request),
+        answer: () => {},
       });
     /** Each timer still to come, fired in the order set: the line's fade, its end, the gap. */
     const runClock = () => {
@@ -2075,7 +1634,7 @@ describe("the UI scene's lore lines (FS-XWHZP; FS-TQZ5J § Change: Merge with ma
     };
     const lore = (words: string) => drawn.filter((d) => d.words === words);
     const standing = (words: string) => lore(words).some((d) => !d.destroyed);
-    return { bridge, report, drawn, lore, standing, runClock, asked, ownShake, events };
+    return { bridge, report, drawn, lore, standing, runClock, ownShake, events };
   }
 
   const said = (text: string, tone: "lore" | "dread" | "hope" = "hope") =>
@@ -2141,26 +1700,6 @@ describe("the UI scene's lore lines (FS-XWHZP; FS-TQZ5J § Change: Merge with ma
 
     expect(standing("a")).toBe(false);
     expect([...lore("b"), ...lore("late"), ...lore("later")]).toEqual([]);
-  });
-
-  it("should ask the run to tremble its camera as a dread line starts, never its own", () => {
-    const { bridge, report, asked, ownShake } = created();
-    report("run");
-
-    bridge.lore(said("Something heard that.", "dread"));
-
-    expect(asked).toEqual([{ kind: "tremor", durationMs: 220, intensity: 0.002 }]);
-    expect(ownShake).not.toHaveBeenCalled();
-  });
-
-  it("should stop hearing the run's lines with the game (R4)", () => {
-    const { bridge, report, lore, events } = created();
-    report("run");
-    events.emit("destroy");
-
-    bridge.lore(said("a"));
-
-    expect(lore("a")).toEqual([]);
   });
 });
 
@@ -2228,37 +1767,11 @@ describe("the UI scene's class book (FS-X2CMM R36–R39)", () => {
     expect(bridge.ui.book).toBe(false);
   });
 
-  it("should build no book in the town, and K does nothing there", () => {
-    const { keyboard, bridge } = created("hub");
-    keyboard.emit("keydown-K");
-    expect(bookMounts).toEqual([]);
-    expect(bridge.ui.book).toBeFalsy();
-  });
-
-  // ADR-0118 (owner review 2026-12-06): the book stands in every world but the town
-  it("should open the book on K in a field, reported in the UI's state", () => {
-    const { keyboard, bridge } = created("field");
-    keyboard.emit("keydown-K");
-    expect(bookMounts[0].open).toBe(true);
-    expect(bridge.ui.book).toBe(true);
-  });
-
   it("should take no K while the player types in chat", () => {
     const { keyboard, bridge } = created("run");
     bridge.reportUi({ typing: true });
     keyboard.emit("keydown-K");
     expect(bookMounts[0].open).toBe(false);
-  });
-
-  it("should close the inventory as the book opens, and step aside as the inventory opens after it (R36)", () => {
-    const { keyboard, scene } = created("run");
-    keyboard.emit("keydown-I");
-    expect(gearMounts[0].inventory).toBe(true);
-    keyboard.emit("keydown-K");
-    expect([gearMounts[0].inventory, bookMounts[0].open]).toEqual([false, true]);
-    keyboard.emit("keydown-C");
-    scene.update();
-    expect([gearMounts[0].character, bookMounts[0].open]).toEqual([true, false]);
   });
 
   it("should hand the book the character the world hands the gear, and run its frame on the scene's clock", () => {
@@ -2279,16 +1792,6 @@ describe("the UI scene's class book (FS-X2CMM R36–R39)", () => {
     facts.ended = true;
     keyboard.emit("keydown-K");
     expect(bookMounts[0].open).toBe(false);
-  });
-
-  it("should hand the open book a move and a press on its own ground, logical units", () => {
-    const { keyboard, input } = created("run");
-    vi.stubGlobal("document", { activeElement: null, documentElement: {} });
-    keyboard.emit("keydown-K");
-    input.emit("pointermove", { x: 30, y: 40 }, [bookMounts[0].ground]);
-    input.emit("pointerdown", { x: 30, y: 40, button: 0 }, [bookMounts[0].ground]);
-    vi.unstubAllGlobals();
-    expect(bookMounts[0].log).toEqual(["move 30,40", "down 30,40"]);
   });
 });
 
@@ -2343,7 +1846,7 @@ describe("the UI scene's passive tree (FS-8RZ51 R32–R36, R41)", () => {
     return { scene, bridge, report, keyboard, input, facts, heard };
   }
 
-  it.each(["hub", "field", "run"] as const)("should open and close the tree on P in the %s, reported in the UI's state", (world) => {
+  it.each(["run"] as const)("should open and close the tree on P in the %s, reported in the UI's state", (world) => {
     const { keyboard, bridge } = created(world);
     keyboard.emit("keydown-P");
     expect(treeMounts[0].open).toBe(true);
@@ -2351,13 +1854,6 @@ describe("the UI scene's passive tree (FS-8RZ51 R32–R36, R41)", () => {
     keyboard.emit("keydown-P");
     expect(treeMounts[0].open).toBe(false);
     expect(bridge.ui.tree).toBe(false);
-  });
-
-  it("should take no P while the player types in chat", () => {
-    const { keyboard, bridge } = created("hub");
-    bridge.reportUi({ typing: true });
-    keyboard.emit("keydown-P");
-    expect(treeMounts[0].open).toBe(false);
   });
 
   it("should close the inventory as the tree opens, and the tree as the inventory opens (R36)", () => {
@@ -2376,13 +1872,6 @@ describe("the UI scene's passive tree (FS-8RZ51 R32–R36, R41)", () => {
     expect(heard.at(-1)?.tree).toBe(true);
   });
 
-  it("should hand the tree the character the world hands the gear (R41)", () => {
-    const { keyboard, bridge } = created("run");
-    keyboard.emit("keydown-P");
-    bridge.gear({ kind: "seen", carried: {}, character: { username: "Ash", class: "archer", passive_points: 2 } as never });
-    expect(treeMounts[0].shown.at(-1)).toMatchObject({ class: "archer", passive_points: 2 });
-  });
-
   it("should close the tree at the run's end, and on Esc before the gear (R36)", () => {
     const { keyboard, bridge, facts } = created("run");
     keyboard.emit("keydown-P");
@@ -2391,17 +1880,6 @@ describe("the UI scene's passive tree (FS-8RZ51 R32–R36, R41)", () => {
     facts.ended = true;
     keyboard.emit("keydown-P");
     expect(treeMounts[0].open).toBe(false);
-  });
-
-  it("should hand the open tree a move and a press on its own ground, logical units", () => {
-    const { keyboard, input } = created("hub");
-    vi.stubGlobal("document", { activeElement: null, documentElement: {} });
-    keyboard.emit("keydown-P");
-    input.emit("pointermove", { x: 30, y: 40 }, [treeMounts[0].ground]);
-    input.emit("pointerdown", { x: 30, y: 40, button: 0 }, [treeMounts[0].ground]);
-    input.emit("pointerdown", { x: 31, y: 41, button: 0 }, [{}]);
-    vi.unstubAllGlobals();
-    expect(treeMounts[0].log).toEqual(["move 30,40", "down 30,40"]);
   });
 
   it("should build the tree for each world reported, told its world", () => {

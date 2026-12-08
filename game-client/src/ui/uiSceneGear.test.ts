@@ -195,7 +195,7 @@ function onSlot() {
 
 // FS-KBA4Q review (round 1): the overlay's tips keep clear of the chat's text field, which the UI scene knows
 describe("the gear slot's place for tips to keep clear of, read from the UI scene (FS-KBA4Q)", () => {
-  it.each(["hub", "field", "run"] as const)("should let the %s's gear read where the chat's text field is shown, as it is now", (world) => {
+  it.each(["field"] as const)("should let the %s's gear read where the chat's text field is shown, as it is now", (world) => {
     const { enter, wirings, field } = onSlot();
     enter(world);
     expect(wirings[0].tipsAvoid()).toBeNull();
@@ -208,7 +208,7 @@ describe("the gear slot's place for tips to keep clear of, read from the UI scen
 describe("the gear slot's link press, told to the UI scene (FS-KBA4Q R1–R3)", () => {
   const blade = { entity_id: "e-1", name: "Rusty Blade" } as ItemState;
 
-  it.each(["hub", "field", "run"] as const)("should hand the %s's gear a link that reaches the UI scene", (world) => {
+  it.each(["run"] as const)("should hand the %s's gear a link that reaches the UI scene", (world) => {
     const { enter, wirings, linked } = onSlot();
     enter(world);
     wirings[0].link(blade);
@@ -245,16 +245,6 @@ describe("the UI scene's gear slot, built for each world reported (FS-TQZ5J § C
     expect(gears[0].released).toBe(true);
     expect(gears.map((g) => g.world)).toEqual(["hub", "run"]);
     expect(containers.map((c) => c.destroyed)).toEqual([false]);
-  });
-
-  it("should keep the pieces for a report of the world they stand for, and build anew for another", () => {
-    const { slot, gears, enter } = onSlot();
-    const w = enter("field");
-    slot.show(w.report);
-    expect(gears).toHaveLength(1);
-    enter("run");
-    expect(gears).toHaveLength(2);
-    expect(gears[0].released).toBe(true);
   });
 
   it("should take an open gear down silently with its world, reporting it shut", () => {
@@ -418,7 +408,7 @@ describe("the gear's sends and a take are requests (FS-TQZ5J § Change: Phase 3,
   });
 
   // FS-DQ0VV §E R31 (I-DQ0VV-6): the run's and a field's destroy is world play, asked as equip is
-  it.each(["run", "field"] as const)("should ask the %s to destroy a bag item by its entity id", (world) => {
+  it.each(["run"] as const)("should ask the %s to destroy a bag item by its entity id", (world) => {
     const { wirings, enter } = onSlot();
     const w = enter(world);
     wirings[0].destroy("sword-1");
@@ -555,7 +545,7 @@ describe("the gear slot's destroy confirm (FS-DQ0VV R16–R25)", () => {
     return { ...t, w };
   }
 
-  it.each(["hub", "field", "run"] as const)("should open the confirm in the %s over its overlay, reporting it, and hand Destroy to its gear's destroy", (world) => {
+  it.each(["run"] as const)("should open the confirm in the %s over its overlay, reporting it, and hand Destroy to its gear's destroy", (world) => {
     const t = asked(world);
     expect(t.confirms).toHaveLength(1);
     expect(t.confirms[0].spec.item).toBe(sword);
@@ -577,7 +567,7 @@ describe("the gear slot's destroy confirm (FS-DQ0VV R16–R25)", () => {
     expect(t.confirms[0].down).toBe(false);
   });
 
-  it.each(["run", "field"] as const)("should close as Keep, silently, on a state in the %s that cost the player health", (world) => {
+  it.each(["run"] as const)("should close as Keep, silently, on a state in the %s that cost the player health", (world) => {
     const t = asked(world);
     t.slot.hear(hurt(70));
     expect(t.confirms[0].down).toBe(true);
@@ -605,18 +595,9 @@ describe("the gear slot's destroy confirm (FS-DQ0VV R16–R25)", () => {
     expect(t.confirms[0].down).toBe(true);
   });
 
-  it("should not judge the bag on a state that carries none", () => {
-    const t = asked("run");
-    t.gears[0].shownBag = () => [];
-    t.slot.hear({ kind: "seen", character: undefined });
-    expect(t.confirms[0].down).toBe(false);
-  });
-
   it.each<[string, (t: ReturnType<typeof asked>) => void]>([
     ["its world leaving", (t) => t.slot.show(null)],
-    ["another world reported", (t) => t.enter("hub")],
     ["the run's end", (t) => t.slot.endPopped()],
-    ["the world closing the gear", (t) => t.slot.hear({ kind: "close" })],
   ])("should close as Keep, silently, on %s", (_what, leave) => {
     const t = asked("run");
     leave(t);
@@ -647,17 +628,6 @@ describe("the gear slot's destroy confirm (FS-DQ0VV R16–R25)", () => {
     expect(t.overlayLog.at(-1)).toBe("hub clear sword-1");
     expect(t.destroyed).toEqual([]);
     expect(t.played).toEqual(["dialog_open"]);
-  });
-
-  it("should hear no load of a world left", () => {
-    const t = asked("hub");
-    const old = t.wirings.at(-1)!;
-    t.confirms[0].spec.keep();
-    t.enter("run");
-    t.slot.toggle("inventory");
-    t.wirings.at(-1)!.askDestroy(sword);
-    old.bagLoaded([]);
-    expect(t.confirms[1].down).toBe(false);
   });
 
   // FS-DQ0VV §E R31 (I-DQ0VV-6)

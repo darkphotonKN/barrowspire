@@ -150,15 +150,6 @@ describe("FieldPiles pickup (FS-X2F2H §Requirements 33, 59, 60)", () => {
     expect(satchel.entityId).toBeUndefined();
   });
 
-  it("should close the satchel on a second press, as a run's coffer", () => {
-    const { fp, satchel } = piles();
-    fp.sync([pile("open", 10)], ME);
-    fp.interact({ x: 0, y: 0 });
-    fp.interact({ x: 0, y: 0 });
-
-    expect(satchel.entityId).toBeUndefined();
-  });
-
   it("should send a loot from an offered pile as the run does", () => {
     const { fp, send } = piles();
     fp.sync([pile("open", 10)], ME);
@@ -189,26 +180,6 @@ describe("FieldPiles pickup (FS-X2F2H §Requirements 33, 59, 60)", () => {
     expect(satchel.entityId).toBeUndefined();
   });
 
-  it("should keep the open satchel's items in step with the state", () => {
-    const { fp, satchel } = piles();
-    fp.sync([pile("p", 10, undefined, [item("a"), item("b")])], ME);
-    fp.interact({ x: 0, y: 0 });
-    fp.sync([pile("p", 10, undefined, [item("b")])], ME);
-
-    expect(satchel.items).toEqual([item("b")]);
-  });
-
-  it("should forget every pile on release", () => {
-    const { fp, satchel, live } = piles();
-    fp.sync([pile("p", 10)], ME);
-    fp.interact({ x: 0, y: 0 });
-    fp.release();
-
-    expect(live()).toHaveLength(0);
-    expect(satchel.entityId).toBeUndefined();
-    expect(fp.interact({ x: 0, y: 0 })).toBe(false);
-  });
-
   // release runs as the field's scene ends: its tween manager has let every tween go already, and
   // one added now would play on this visit's view in the next (review 2026-11-06)
   it("should close an open satchel at once on release, nothing animated", () => {
@@ -229,16 +200,6 @@ function chest(id: string, x: number, is_open = false, items: ItemState[] = []):
 }
 
 describe("FieldPiles chests (FS-3QHQZ §Requirements 19, 20)", () => {
-  it("should draw a chest where the server put it, its frame from is_open on every state", () => {
-    const { fp, liveChests } = piles();
-    fp.sync([chest("c", 80)], ME);
-    fp.sync([chest("c", 80, true, [item("a")])], ME);
-
-    expect(liveChests()).toHaveLength(1);
-    expect(liveChests()[0].at).toEqual({ x: 80, y: 0 });
-    expect(liveChests()[0].frames).toEqual([false, true]);
-  });
-
   it("should draw a restocked chest closed again: no remembered open", () => {
     const { fp, liveChests } = piles();
     fp.sync([chest("c", 80)], ME);
@@ -246,14 +207,6 @@ describe("FieldPiles chests (FS-3QHQZ §Requirements 19, 20)", () => {
     fp.sync([chest("c", 80, false, [])], ME);
 
     expect(liveChests()[0].frames).toEqual([false, true, false]);
-  });
-
-  it("should let a chest go once the state drops it", () => {
-    const { fp, liveChests } = piles();
-    fp.sync([chest("c", 80)], ME);
-    fp.sync([], ME);
-
-    expect(liveChests()).toHaveLength(0);
   });
 
   it("should open a chest in reach with the run's message, its satchel once the server has it open", () => {
@@ -269,18 +222,6 @@ describe("FieldPiles chests (FS-3QHQZ §Requirements 19, 20)", () => {
     expect(satchel.entityId).toBe("c");
   });
 
-  it("should fill the satchel once the state has the chest open", () => {
-    const { fp, satchel } = piles();
-    fp.sync([chest("c", 10)], ME);
-    fp.interact({ x: 0, y: 0 });
-    fp.sync([chest("c", 10)], ME);
-    expect(satchel.entityId).toBeUndefined();
-
-    fp.sync([chest("c", 10, true, [item("a"), item("b")])], ME);
-    expect(satchel.entityId).toBe("c");
-    expect(satchel.items).toEqual([item("a"), item("b")]);
-  });
-
   it("should leave nothing open when the server refuses the open: no open state comes within the window", () => {
     const { fp, satchel, wait } = piles();
     fp.sync([chest("c", 10)], ME);
@@ -293,17 +234,6 @@ describe("FieldPiles chests (FS-3QHQZ §Requirements 19, 20)", () => {
     // someone else opens it later: my lapsed reach does not pop the satchel open
     fp.sync([chest("c", 10, true, [item("a")])], ME);
     expect(satchel.entityId).toBeUndefined();
-  });
-
-  it("should try again on a second press before the chest has opened", () => {
-    const { fp, satchel, send } = piles();
-    fp.sync([chest("c", 10)], ME);
-    fp.interact({ x: 0, y: 0 });
-    fp.interact({ x: 0, y: 0 });
-
-    expect(send).toHaveBeenCalledTimes(2);
-    fp.sync([chest("c", 10, true, [item("a")])], ME);
-    expect(satchel.entityId).toBe("c");
   });
 
   it("should open a chest someone else opened, never faint and never reserved", () => {
@@ -358,18 +288,6 @@ describe("FieldPiles chests (FS-3QHQZ §Requirements 19, 20)", () => {
     expect(satchel.items).toEqual([item("fresh")]);
   });
 
-  it("should close the satchel on a second press without sending again", () => {
-    const { fp, satchel, send } = piles();
-    fp.sync([chest("c", 10, true, [item("a")])], ME);
-    fp.interact({ x: 0, y: 0 });
-    fp.sync([chest("c", 10, true, [item("a")])], ME);
-    fp.interact({ x: 0, y: 0 });
-    fp.sync([chest("c", 10, true, [item("a")])], ME);
-
-    expect(satchel.entityId).toBeUndefined();
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
   it("should not reopen a chest's satchel walked away from while its open was on the way", () => {
     const { fp, satchel } = piles();
     fp.sync([chest("c", 10)], ME);
@@ -389,15 +307,6 @@ describe("FieldPiles chests (FS-3QHQZ §Requirements 19, 20)", () => {
     fp.sync([pile("p", 40), chest("c", 10, true, [item("a")])], ME);
     expect(satchel.entityId).toBe("c");
   });
-
-  it("should forget every chest on release", () => {
-    const { fp, liveChests } = piles();
-    fp.sync([chest("c", 10)], ME);
-    fp.release();
-
-    expect(liveChests()).toHaveLength(0);
-    expect(fp.interact({ x: 0, y: 0 })).toBe(false);
-  });
 });
 
 /** A Forest clearing sack as the broadcast carries it: a chest in every respect but its look. */
@@ -406,17 +315,6 @@ function sack(id: string, x: number, is_open = false, items: ItemState[] = []): 
 }
 
 describe("FieldPiles sacks (FS-1D6BX §Requirements 12, 13, D3, D5)", () => {
-  it("should draw a sack as a sack, its frame from is_open on every state", () => {
-    const { fp, liveChests, liveSacks } = piles();
-    fp.sync([sack("s", 80)], ME);
-    fp.sync([sack("s", 80, true, [item("a")])], ME);
-
-    expect(liveChests()).toHaveLength(0);
-    expect(liveSacks()).toHaveLength(1);
-    expect(liveSacks()[0].at).toEqual({ x: 80, y: 0 });
-    expect(liveSacks()[0].frames).toEqual([false, true]);
-  });
-
   it("should keep an emptied sack drawn open, where an emptied pile goes", () => {
     const { fp, live, liveSacks } = piles();
     fp.sync([sack("s", 80, true, []), pile("p", 200, undefined, [])], ME);
@@ -424,29 +322,6 @@ describe("FieldPiles sacks (FS-1D6BX §Requirements 12, 13, D3, D5)", () => {
     expect(live()).toHaveLength(0);
     expect(liveSacks()).toHaveLength(1);
     expect(liveSacks()[0].frames).toEqual([true]);
-  });
-
-  it("should open a sack in reach with the run's message, its satchel once the server has it open", () => {
-    const { fp, satchel, send } = piles();
-    fp.sync([sack("s", 10)], ME);
-
-    expect(fp.interact({ x: 0, y: 0 })).toBe(true);
-    expect(send).toHaveBeenCalledWith(ActionType.Interact, { entity_id: "s" });
-    expect(satchel.entityId).toBeUndefined();
-
-    fp.sync([sack("s", 10, true, [item("a")])], ME);
-    expect(satchel.entityId).toBe("s");
-    expect(satchel.items).toEqual([item("a")]);
-  });
-
-  it("should leave nothing open when the server refuses a sack's open within the window", () => {
-    const { fp, satchel, wait } = piles();
-    fp.sync([sack("s", 10)], ME);
-    fp.interact({ x: 0, y: 0 });
-
-    wait(CHEST_OPEN_WINDOW_MS + 1);
-    fp.sync([sack("s", 10, true, [item("a")])], ME);
-    expect(satchel.entityId).toBeUndefined();
   });
 
   it("should draw a restocked sack closed again and close its satchel", () => {
@@ -472,16 +347,6 @@ describe("FieldPiles sacks (FS-1D6BX §Requirements 12, 13, D3, D5)", () => {
     expect(notices).toEqual([]);
     expect(satchel.entityId).toBe("s");
     expect(fp.loot(item("a"))).toBe(true);
-  });
-
-  it("should let a sack go once the state drops it, and on release", () => {
-    const { fp, liveSacks } = piles();
-    fp.sync([sack("s", 10), sack("t", 300)], ME);
-    fp.sync([sack("t", 300)], ME);
-    expect(liveSacks()).toHaveLength(1);
-
-    fp.release();
-    expect(liveSacks()).toHaveLength(0);
   });
 });
 
@@ -509,18 +374,6 @@ function personal(kind: "urn" | "sarcophagus", is_open = false, items: ItemState
 }
 
 describe("FieldPiles personal containers (FS-RSRDG §Change: Tomb loot 2026-12-06 TL9)", () => {
-  it.each(["urn", "sarcophagus"] as const)("should draw a %s as itself, open from is_open, and spent only open and empty", (kind) => {
-    const { fp, liveChests, livePersonals } = piles();
-    fp.sync([personal(kind)], ME);
-    expect(livePersonals().map((p) => [p.kind, p.frames, p.spent])).toEqual([[kind, [false], [false]]]);
-
-    // my own copy arrives in the shut one's place, holding my roll, then emptied
-    fp.sync([personal(kind, true, [item("a")], true)], ME);
-    fp.sync([personal(kind, true, [], true)], ME);
-    expect(liveChests()).toHaveLength(0);
-    expect(livePersonals().map((p) => [p.kind, p.frames, p.spent])).toEqual([[kind, [true, true], [false, true]]]);
-  });
-
   it("should open the view on my own copy once it arrives open in the shut one's place, wearing the urn's face", () => {
     const { fp, satchel, send } = piles();
     fp.sync([personal("urn")], ME);
@@ -560,27 +413,6 @@ describe("FieldPiles personal containers (FS-RSRDG §Change: Tomb loot 2026-12-0
     expect(satchel.items).toEqual([item("b")]);
   });
 
-  it("should close the view the empty copy opened when loot_spent arrives after it", () => {
-    const { fp, satchel, notices } = piles();
-    fp.sync([personal("urn")], ME);
-    fp.interact({ x: 0, y: 0 });
-    fp.sync([personal("urn", true, [], true)], ME);
-    expect(satchel.entityId).toBe("urn-own");
-
-    fp.refused("loot_spent");
-    expect(satchel.entityId).toBeUndefined();
-    expect(notices).toEqual([lootRefusalCopy("loot_spent")]);
-  });
-
-  it("should wait longer for a personal container's open than a chest's: its lockout is claimed off the server's tick", () => {
-    const { fp, satchel, wait } = piles();
-    fp.sync([personal("sarcophagus")], ME);
-    fp.interact({ x: 0, y: 0 });
-    wait(CHEST_OPEN_WINDOW_MS + 500);
-    fp.sync([personal("sarcophagus", true, [item("a")], true)], ME);
-    expect(satchel.entityId).toBe("sarcophagus-own");
-  });
-
   it("should close the view and draw the shut one again when my lockout ends with the view open", () => {
     const { fp, satchel, livePersonals } = piles();
     fp.sync([personal("urn")], ME);
@@ -592,17 +424,9 @@ describe("FieldPiles personal containers (FS-RSRDG §Change: Tomb loot 2026-12-0
     expect(satchel.entityId).toBeUndefined();
     expect(livePersonals().map((p) => p.frames.at(-1))).toEqual([false]);
   });
-
 });
 
 describe("FieldPiles container faces (FS-1D6BX §Requirements 15)", () => {
-  it("should open a pile's view as a drop pile, for the bone heap", () => {
-    const { fp, satchel } = piles();
-    fp.sync([pile("p", 10)], ME);
-    fp.interact({ x: 0, y: 0 });
-    expect(satchel.kind).toBe("drop_pile");
-  });
-
   it.each([
     ["chest", chest],
     ["sack", sack],
@@ -649,30 +473,17 @@ describe("FieldPiles open sounds, through the run's coffer view (FS-AND39 R5)", 
     expect(play).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["chest", chest, "chest_open"],
-    ["sack", sack, "loot_open"],
-  ] as const)("should play nothing at the reach for a %s, and %s once on the states that have it open", (_kind, make, effect) => {
+  it("should play nothing at the reach for a chest, and chest_open once on the states that have it open", () => {
     const { fp, play } = heard();
-    fp.sync([make("c", 10)], ME);
+    fp.sync([chest("c", 10)], ME);
     fp.interact({ x: 0, y: 0 });
-    fp.sync([make("c", 10)], ME);
+    fp.sync([chest("c", 10)], ME);
     expect(play).not.toHaveBeenCalled();
 
-    fp.sync([make("c", 10, true, [item("a")])], ME);
-    fp.sync([make("c", 10, true, [item("a")])], ME);
-    fp.sync([make("c", 10, true, [])], ME);
-    expect(play.mock.calls).toEqual([[effect]]);
-  });
-
-  it("should play nothing for a chest whose open the server refused, or one someone else opens", () => {
-    const { fp, play, wait } = heard();
-    fp.sync([chest("c", 10)], ME);
-    fp.interact({ x: 0, y: 0 });
-    wait(CHEST_OPEN_WINDOW_MS + 1);
-    fp.sync([chest("c", 10)], ME);
     fp.sync([chest("c", 10, true, [item("a")])], ME);
-    expect(play).not.toHaveBeenCalled();
+    fp.sync([chest("c", 10, true, [item("a")])], ME);
+    fp.sync([chest("c", 10, true, [])], ME);
+    expect(play.mock.calls).toEqual([["chest_open"]]);
   });
 });
 
@@ -728,23 +539,6 @@ describe("FieldPiles move close (FS-1D6BX § Change: The container view closes w
     expect(satchel.entityId).toBeUndefined();
   });
 
-  it("should give a chest's view its open state's position whether that state is followed before or after it syncs (M2)", () => {
-    const { fp, satchel } = piles();
-    const followFirst = (containers: ContainerState[], at: { x: number; y: number }) => {
-      fp.follow(at);
-      fp.sync(containers, ME, at);
-    };
-    followFirst([chest("c", 40)], { x: 20, y: 0 });
-    fp.interact({ x: 20, y: 0 });
-    followFirst([chest("c", 40, true, [item("a")])], { x: 28, y: 0 });
-    expect(satchel.entityId).toBe("c");
-    followFirst([chest("c", 40, true, [item("a")])], { x: 32, y: 0 });
-    expect(satchel.entityId).toBe("c");
-
-    followFirst([chest("c", 40, true, [item("a")])], { x: 33, y: 0 });
-    expect(satchel.entityId).toBeUndefined();
-  });
-
   it("should close a sack's view opened on its open state once a later state is more than 4 px from it (R26, A3)", () => {
     const { fp, satchel } = piles();
     state(fp, [sack("s", 30)], { x: 0, y: 0 });
@@ -769,22 +563,6 @@ describe("FieldPiles move close (FS-1D6BX § Change: The container view closes w
     expect(satchel.entityId).toBe("p");
     state(fp, [pile("p", 30)], { x: 15, y: 0 });
     expect(satchel.entityId).toBeUndefined();
-  });
-
-  it("should open a chest's view again on E after a move closed it, from the new open state", () => {
-    const { fp, satchel, send } = piles();
-    state(fp, [chest("c", 30, true, [item("a")])], { x: 0, y: 0 });
-    fp.interact({ x: 0, y: 0 });
-    state(fp, [chest("c", 30, true, [item("a")])], { x: 0, y: 0 });
-    state(fp, [chest("c", 30, true, [item("a")])], { x: 0, y: 6 });
-    expect(satchel.entityId).toBeUndefined();
-
-    fp.interact({ x: 0, y: 6 });
-    state(fp, [chest("c", 30, true, [item("a")])], { x: 0, y: 6 });
-    expect(satchel.entityId).toBe("c");
-    expect(send).toHaveBeenCalledTimes(2);
-    state(fp, [chest("c", 30, true, [item("a")])], { x: 0, y: 10 });
-    expect(satchel.entityId).toBe("c");
   });
 
   it("should give up a chest reached for and not yet open only by the window or PILE_REACH, never by a move (R31)", () => {

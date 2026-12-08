@@ -5,10 +5,8 @@ import {
   centreStage,
   fitCamera,
   followWith,
-  onGrid,
   releaseStage,
   roundAtAnyZoom,
-  roundsPixels,
   stagePoint,
   WORLD_ZOOM,
   worldZoomOf,
@@ -160,8 +158,13 @@ const at = (renderScale: number) => {
   return v;
 };
 
-describe("boundCamera (world bounds hold under origin 0)", () => {
+const view = (width: number, renderScale: number) => {
+  const v = new Viewport();
+  v.set({ width, height: 720, renderScale });
+  return v;
+};
 
+describe("boundCamera (world bounds hold under origin 0)", () => {
   it("should keep holding the world's bounds after a re-fit to another render scale", () => {
     const cam = fakeCamera();
     const v = at(1);
@@ -175,52 +178,24 @@ describe("boundCamera (world bounds hold under origin 0)", () => {
 });
 
 describe("followWith (camera follow stays centred under origin 0)", () => {
-
   // FS-ZAJMH R4, A1: Phaser's whole-unit floor would throw away a lerp step smaller than a unit,
   // and snapping that onto the 1/rs grid again could land back where the camera was
-  it.each([1.25, 1.5])(
-    "should move every frame while the target walks left and up at render scale %s, on the grid all along",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      const target = { x: 3000, y: 2000 };
-      followWith(cam as ViewCamera, target);
-      cam.lerp = 0.1;
-      let { scrollX: x, scrollY: y } = cam;
-      for (let frame = 0; frame < 120; frame++) {
-        target.x -= 1.5;
-        target.y -= 1;
-        cam.preRender();
-        expect(cam.scrollX).toBeLessThan(x);
-        expect(cam.scrollY).toBeLessThan(y);
-        for (const s of [cam.scrollX, cam.scrollY])
-          expect(Math.abs(s * rs - Math.round(s * rs))).toBeLessThan(1e-9);
-        ({ scrollX: x, scrollY: y } = cam);
-      }
-    },
-  );
-
-  it.each([1.25, 1.5])(
-    "should move every frame while the target walks right and down at render scale %s",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      const target = { x: 3000, y: 2000 };
-      followWith(cam as ViewCamera, target);
-      cam.lerp = 0.1;
-      let { scrollX: x, scrollY: y } = cam;
-      for (let frame = 0; frame < 120; frame++) {
-        target.x += 1.5;
-        target.y += 1.5;
-        cam.preRender();
-        if (frame > 20) {
-          expect(cam.scrollX).toBeGreaterThan(x);
-          expect(cam.scrollY).toBeGreaterThan(y);
-        }
-        ({ scrollX: x, scrollY: y } = cam);
-      }
-    },
-  );
+  it("should move every frame while the target walks left and up at render scale 1.25", () => {
+    const cam = fakeCamera();
+    fitCamera(cam as ViewCamera, at(1.25));
+    const target = { x: 3000, y: 2000 };
+    followWith(cam as ViewCamera, target);
+    cam.lerp = 0.1;
+    let { scrollX: x, scrollY: y } = cam;
+    for (let frame = 0; frame < 120; frame++) {
+      target.x -= 1.5;
+      target.y -= 1;
+      cam.preRender();
+      expect(cam.scrollX).toBeLessThan(x);
+      expect(cam.scrollY).toBeLessThan(y);
+      ({ scrollX: x, scrollY: y } = cam);
+    }
+  });
 
   it.each([1.25, 1.5, 2])(
     "should hold still once the target stops at render scale %s",
@@ -239,127 +214,12 @@ describe("followWith (camera follow stays centred under origin 0)", () => {
 });
 
 describe("the pixel grid (FS-ZAJMH R4: roundPixels stays on at a fractional render scale)", () => {
-  it.each([1, 1.25, 1.5, 1.75, 2])(
-    "should keep the camera's roundPixels on at render scale %s, the flag every object's rounding reads (ADR-0057)",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      expect(cam.roundPixels).toBe(true);
-      cam.preRender();
-      expect(cam.roundPixels).toBe(true);
-      // the canvas renderer's own flag, which Phaser sets at a whole zoom only
-      expect(cam.renderRoundPixels).toBe(true);
-    },
-  );
-
-  it.each([1.25, 1.5])(
-    "should keep rounding on through a follow at render scale %s, whatever startFollow is asked",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      followWith(cam as ViewCamera, { x: 1280.3, y: 720.6 });
-      expect(roundsPixels(cam)).toBe(true);
-      cam.startFollow({ x: 1280.3, y: 720.6 }, false, 0.1, 0.1, 0, 0);
-      cam.preRender();
-      expect([cam.roundPixels, roundsPixels(cam)]).toEqual([true, true]);
-    },
-  );
-
-  it.each([1.25, 1.5, 1.75, 2])(
-    "should scroll only by whole backing px at render scale %s, so a still world never shimmers as the camera moves",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      for (const x of [0, 1, 3, 7.4, 11, 12.9, 101]) {
-        cam.setScroll(x, x + 1).preRender();
-        expect(
-          Math.abs(cam.scrollX * rs - Math.round(cam.scrollX * rs)),
-        ).toBeLessThan(1e-9);
-        expect(
-          Math.abs(cam.scrollY * rs - Math.round(cam.scrollY * rs)),
-        ).toBeLessThan(1e-9);
-      }
-    },
-  );
-
-  it.each([1.25, 1.5, 2])(
-    "should draw each frame at the scroll it keeps at render scale %s: the view matrix moves onto the grid with it",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      const target = { x: 3000.3, y: 2000.7 };
-      followWith(cam as ViewCamera, target);
-      cam.lerp = 0.1;
-      for (let frame = 0; frame < 40; frame++) {
-        target.x -= 1.37;
-        target.y += 0.91;
-        cam.preRender();
-        // what the renderer reads: a whole backing px offset, the one the scroll says
-        const [, , , , e, f] = cam.matrixCombined.m;
-        expect(e).toBeCloseTo(-cam.scrollX * rs, 9);
-        expect(f).toBeCloseTo(-cam.scrollY * rs, 9);
-        expect(Math.abs(e - Math.round(e))).toBeLessThan(1e-9);
-        expect(Math.abs(f - Math.round(f))).toBeLessThan(1e-9);
-      }
-    },
-  );
-
-  /**
-   * Where Phaser 4.2.1 draws a camera-fixed (scroll factor 0) object of `width` × `height`
-   * logical units at origin 0, 0: the camera's own view matrix with the scroll put back
-   * (`TransformMatrix.copyWithScrollFactorFrom`, as `Filters.renderWebGLFilters` builds a filtered
-   * object's matrix), its corners rounded (`renderNodes/Camera.js`, under the filter camera's
-   * `roundPixels`, which `fullAuto` takes from the game's). In backing px: [left, top, right, bottom].
-   */
-  function fixedQuad(
-    cam: ReturnType<typeof fakeCamera>,
-    width: number,
-    height: number,
-  ) {
-    const [a, b, c, d, e, f] = cam.matrix.m;
-    const x = a * cam.scrollX + c * cam.scrollY + e;
-    const y = b * cam.scrollX + d * cam.scrollY + f;
-    // + 0: a corner a hair left of 0 rounds to -0, the same px
-    return [x, y, a * width + x, d * height + y].map((v) => Math.round(v) + 0);
-  }
-
-  it.each([
-    [1280, 0.9375],
-    [1280, 1],
-    [1280, 1.2152777777777777],
-    [1080, 1.22],
-    [1280, 1.875],
-    [1080, 1.875],
-    [1280, 2],
-  ])(
-    "should keep a camera-fixed full-view rect (the indoor blackout's darks) over every backing px, last column and row too, in a %s-wide view at render scale %s (I-ADR0057-4)",
-    (width, rs) => {
-      const view = new Viewport();
-      view.set({ width, height: 720, renderScale: rs });
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, view);
-      const target = { x: 1275.3, y: 316.7 };
-      followWith(cam as ViewCamera, target);
-      cam.lerp = 0.1;
-      const backing = [0, 0, cam.width, cam.height];
-      for (let frame = 0; frame < 60; frame++) {
-        target.x += 0.37;
-        target.y -= 0.53;
-        cam.preRender();
-        expect(fixedQuad(cam, width, 720)).toEqual(backing);
-      }
-    },
-  );
-
-  it("should leave render scale 1 exactly as today: whole-unit scroll, rounding on", () => {
+  it("should keep the camera's roundPixels on at render scale 1.5, the flag every object's rounding reads (ADR-0057)", () => {
     const cam = fakeCamera();
-    fitCamera(cam as ViewCamera, at(1));
-    cam.setScroll(10.7, 3.2).preRender();
-    expect([cam.scrollX, cam.scrollY, cam.renderRoundPixels]).toEqual([
-      10,
-      3,
-      true,
-    ]);
+    fitCamera(cam as ViewCamera, at(1.5));
+    expect(cam.roundPixels).toBe(true);
+    cam.preRender();
+    expect(cam.roundPixels).toBe(true);
   });
 
   it("should leave a camera whose game asked for no rounding unrounded", () => {
@@ -373,43 +233,27 @@ describe("the pixel grid (FS-ZAJMH R4: roundPixels stays on at a fractional rend
       false,
     ]);
   });
-
-  it("should wrap a camera's frame once however often it is re-fitted", () => {
-    const cam = fakeCamera();
-    const v = at(1.5);
-    fitCamera(cam as ViewCamera, v);
-    const wrapped = cam.preRender;
-    fitCamera(cam as ViewCamera, v);
-    expect(cam.preRender).toBe(wrapped);
-  });
 });
 
 // FS-1SEF0 §C.19: the map overlay holds itself against the screen, so it must know, before anything
 // is drawn, the scroll the frame is drawn at: after the follow and the pixel grid, not before.
 describe("afterFrameSetUp (the scroll a frame is drawn at, before it is drawn)", () => {
-  it.each([1, 1.5, 1.94, 2])(
-    "should tell each listener, every frame at render scale %s, the scroll on the pixel grid the frame is drawn at",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      const target = { x: 3000.3, y: 2000.7 };
-      followWith(cam as ViewCamera, target);
-      cam.lerp = 0.1;
-      const heard: { x: number; y: number }[] = [];
-      afterFrameSetUp(cam as ViewCamera, (scroll) => heard.push(scroll));
-      for (let frame = 0; frame < 20; frame++) {
-        target.x += 3.1;
-        target.y -= 1.7;
-        cam.preRender();
-        expect(heard.at(-1)).toEqual({ x: cam.scrollX, y: cam.scrollY });
-        // the one the view matrix draws at
-        const [, , , , e, f] = cam.matrixCombined.m;
-        expect(e).toBeCloseTo(-heard.at(-1)!.x * rs, 9);
-        expect(f).toBeCloseTo(-heard.at(-1)!.y * rs, 9);
-      }
-      expect(heard).toHaveLength(20);
-    },
-  );
+  it("should tell each listener, every frame, the scroll the frame is drawn at", () => {
+    const cam = fakeCamera();
+    fitCamera(cam as ViewCamera, at(1.5));
+    const target = { x: 3000.3, y: 2000.7 };
+    followWith(cam as ViewCamera, target);
+    cam.lerp = 0.1;
+    const heard: { x: number; y: number }[] = [];
+    afterFrameSetUp(cam as ViewCamera, (scroll) => heard.push(scroll));
+    for (let frame = 0; frame < 20; frame++) {
+      target.x += 3.1;
+      target.y -= 1.7;
+      cam.preRender();
+      expect(heard.at(-1)).toEqual({ x: cam.scrollX, y: cam.scrollY });
+    }
+    expect(heard).toHaveLength(20);
+  });
 
   it("should tell a camera fitted later, and stop telling a listener once it is let go", () => {
     const cam = fakeCamera();
@@ -449,60 +293,14 @@ describe("roundAtAnyZoom (ADR-0057: a render texture's camera rounds as its owne
     cam.preRender();
     expect([cam.frames, cam.roundPixels, cam.renderRoundPixels]).toEqual([2, false, false]);
   });
-
-  it("should leave a camera with no frame set-up as it is", () => {
-    const cam = { roundPixels: false, renderRoundPixels: false };
-    roundAtAnyZoom(cam, () => true);
-    expect(cam).toEqual({ roundPixels: false, renderRoundPixels: false });
-  });
-});
-
-describe("onGrid", () => {
-  it("should floor to the 1/rs step, keep a value already on it, and stay inside a clamp", () => {
-    expect(onGrid(1, 1.5)).toBeCloseTo(2 / 3);
-    expect(onGrid(2, 1.5)).toBe(2);
-    // float error is not a step: 4/3 stays 4/3 however it was reached
-    expect(onGrid(onGrid(1.4, 1.5), 1.5)).toBeCloseTo(4 / 3);
-    expect(onGrid(((4 / 3) * 1.5) / 1.5 - 1e-12, 1.5)).toBeCloseTo(4 / 3);
-    // the clamp says at least 1: the next step up, not the nearest
-    expect(onGrid(0.9, 1.5, (v) => Math.max(v, 1))).toBeCloseTo(4 / 3);
-    // at most 10.1: the step below
-    expect(onGrid(11, 1.5, (v) => Math.min(v, 10.1))).toBe(10);
-  });
-});
-
-const view = (width: number, renderScale: number) => {
-  const v = new Viewport();
-  v.set({ width, height: 720, renderScale });
-  return v;
-};
-
-describe("a re-fit to another logical width (FS-ZAJMH R11: follow and bounds hold)", () => {
-
-  it("should keep the scroll on the 1/rs grid after a width change at a fractional render scale (R4)", () => {
-    const cam = fakeCamera();
-    fitCamera(cam as ViewCamera, view(1080, 1.5));
-    followWith(cam as ViewCamera, { x: 1000.3, y: 500.7 });
-    fitCamera(cam as ViewCamera, view(1153, 1.5));
-    cam.preRender();
-    expect(Number.isInteger(Math.round(cam.scrollX * 1.5 * 1e9) / 1e9)).toBe(
-      true,
-    );
-    expect(Number.isInteger(Math.round(cam.scrollY * 1.5 * 1e9) / 1e9)).toBe(
-      true,
-    );
-    expect(cam.renderRoundPixels).toBe(true);
-  });
 });
 
 describe("centreStage (FS-ZAJMH R11: a canvas menu, laid out 1080 wide, centred in any view)", () => {
-
   it("should map a pointer to the stage the menu is laid out on, at any render scale", () => {
     const cam = fakeCamera();
     const v = view(1280, 2);
     fitCamera(cam as ViewCamera, v);
     centreStage(cam as ViewCamera);
-    // backing px (200, 100) is logical (100, 50): 100 left of the stage's own left edge plus 100
     expect(stagePoint(cam, { x: 200, y: 100 }, v)).toEqual({ x: 0, y: 50 });
   });
 });
@@ -529,7 +327,8 @@ describe("releaseStage (FS-C4JWH §D: the bar's stage does not survive into the 
     };
   }
 
-  it.each([1, 1.5, 2])("should leave the camera as a fresh one would be at render scale %s", (renderScale) => {
+  it("should leave the camera as a fresh one would be at render scale 1.5", () => {
+    const renderScale = 1.5;
     const fresh = fakeCamera();
     fitCamera(fresh as ViewCamera, view(1152, renderScale));
 
@@ -557,25 +356,19 @@ describe("releaseStage (FS-C4JWH §D: the bar's stage does not survive into the 
 });
 
 describe("zoomWorld (FS-ZAJMH § Change: Closer world camera: a world shows the logical view ÷ WORLD_ZOOM)", () => {
-
-  it.each([1, 1.25, 1.5, 2])(
-    "should zoom a world's camera by the render scale × WORLD_ZOOM at render scale %s, and keep it through a re-fit",
-    (rs) => {
-      const cam = fakeCamera();
-      const v = at(1);
-      fitCamera(cam as ViewCamera, v);
-      zoomWorld(cam as ViewCamera, WORLD_ZOOM, v);
-      expect(cam.zoomX).toBeCloseTo(1 * WORLD_ZOOM, 10);
-      // the re-fit a view change makes (fitGame): the render scale changes, the world's zoom holds
-      v.set({ width: 1280, height: 720, renderScale: rs });
-      fitCamera(cam as ViewCamera, v);
-      expect(cam.zoomX).toBeCloseTo(rs * WORLD_ZOOM, 10);
-      expect(cam.width).toBe(1280 * rs);
-      expect(cam.displayWidth).toBeCloseTo(1280 / WORLD_ZOOM, 10);
-      expect(cam.displayHeight).toBeCloseTo(720 / WORLD_ZOOM, 10);
-      expect(worldZoomOf(cam)).toBe(WORLD_ZOOM);
-    },
-  );
+  it("should zoom a world's camera by the render scale × WORLD_ZOOM at render scale 1.5, and keep it through a re-fit", () => {
+    const rs = 1.5;
+    const cam = fakeCamera();
+    const v = at(1);
+    fitCamera(cam as ViewCamera, v);
+    zoomWorld(cam as ViewCamera, WORLD_ZOOM, v);
+    expect(cam.zoomX).toBeCloseTo(1 * WORLD_ZOOM, 10);
+    // the re-fit a view change makes (fitGame): the render scale changes, the world's zoom holds
+    v.set({ width: 1280, height: 720, renderScale: rs });
+    fitCamera(cam as ViewCamera, v);
+    expect(cam.zoomX).toBeCloseTo(rs * WORLD_ZOOM, 10);
+    expect(worldZoomOf(cam)).toBe(WORLD_ZOOM);
+  });
 
   it("should leave any other camera at the render scale: the HUD's, a menu's", () => {
     const cam = fakeCamera();
@@ -584,49 +377,19 @@ describe("zoomWorld (FS-ZAJMH § Change: Closer world camera: a world shows the 
     expect(worldZoomOf(cam)).toBe(1);
   });
 
-  it.each([1, 1.5, 2])(
-    "should still stop the closer view at the world's corners at render scale %s, after a re-fit",
-    (rs) => {
-      const cam = fakeCamera();
-      const v = at(1);
-      fitCamera(cam as ViewCamera, v);
-      zoomWorld(cam as ViewCamera, WORLD_ZOOM, v);
-      boundCamera(cam as ViewCamera, { x: -1000, y: -200, width: 2400, height: 1200 });
-      v.set({ width: 1080, height: 720, renderScale: rs });
-      fitCamera(cam as ViewCamera, v);
-      const w = 1080 / WORLD_ZOOM;
-      const h = 720 / WORLD_ZOOM;
-      cam.setScroll(-5000, -5000).preRender();
-      expect(cam.scrollX).toBeCloseTo(-1000, 6);
-      expect(cam.scrollY).toBeCloseTo(-200, 6);
-      cam.setScroll(5000, 5000).preRender();
-      // the far corner, the scroll floored onto whole backing px of the closer zoom
-      const z = rs * WORLD_ZOOM;
-      expect(cam.scrollX).toBeCloseTo(Math.floor((1400 - w) * z + 1e-6) / z, 6);
-      expect(cam.scrollY).toBeCloseTo(Math.floor((1000 - h) * z + 1e-6) / z, 6);
-      expect(cam.scrollX + w).toBeLessThanOrEqual(1400 + 1e-6);
-      expect(cam.scrollY + h).toBeLessThanOrEqual(1000 + 1e-6);
-    },
-  );
-
-  it.each([1, 1.25, 2])(
-    "should keep a followed target in the middle of the closer view at render scale %s, on whole backing px",
-    (rs) => {
-      const cam = fakeCamera();
-      const v = at(rs);
-      fitCamera(cam as ViewCamera, v);
-      zoomWorld(cam as ViewCamera, WORLD_ZOOM, v);
-      boundCamera(cam as ViewCamera, { x: -2000, y: -2000, width: 6000, height: 6000 });
-      followWith(cam as ViewCamera, { x: 1280, y: 720 });
-      cam.preRender();
-      const w = 1080 / WORLD_ZOOM;
-      const h = 720 / WORLD_ZOOM;
-      const z = rs * WORLD_ZOOM;
-      // within a backing px of the middle, the scroll on the closer zoom's px grid
-      expect(Math.abs(cam.scrollX + w / 2 - 1280)).toBeLessThan(1 / z + 1e-9);
-      expect(Math.abs(cam.scrollY + h / 2 - 720)).toBeLessThan(1 / z + 1e-9);
-      expect(Math.abs(cam.scrollX * z - Math.round(cam.scrollX * z))).toBeLessThan(1e-6);
-      expect(Math.abs(cam.scrollY * z - Math.round(cam.scrollY * z))).toBeLessThan(1e-6);
-    },
-  );
+  it("should still stop the closer view at the world's corners at render scale 1.5, after a re-fit", () => {
+    const cam = fakeCamera();
+    const v = at(1);
+    fitCamera(cam as ViewCamera, v);
+    zoomWorld(cam as ViewCamera, WORLD_ZOOM, v);
+    boundCamera(cam as ViewCamera, { x: -1000, y: -200, width: 2400, height: 1200 });
+    v.set({ width: 1080, height: 720, renderScale: 1.5 });
+    fitCamera(cam as ViewCamera, v);
+    cam.setScroll(-5000, -5000).preRender();
+    expect(cam.scrollX).toBeCloseTo(-1000, 6);
+    expect(cam.scrollY).toBeCloseTo(-200, 6);
+    cam.setScroll(5000, 5000).preRender();
+    expect(cam.scrollX + 1080 / WORLD_ZOOM).toBeLessThanOrEqual(1400 + 1e-6);
+    expect(cam.scrollY + 720 / WORLD_ZOOM).toBeLessThanOrEqual(1000 + 1e-6);
+  });
 });

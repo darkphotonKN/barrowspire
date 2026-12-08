@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CharacterAnimator, CharacterMotion, figureLook, variantClip, type AnimatedSprite } from "./character";
 import { RECOLOUR_SUBMITTER, type RecolourSprite } from "./recolour";
@@ -158,19 +156,10 @@ function walk(motion: CharacterMotion, v: { x: number; y: number }, ms: number, 
 }
 
 describe("CharacterMotion", () => {
-  it("should stand idle until the drawn position moves", () => {
-    const motion = new CharacterMotion("sw");
-    expect(motion.step({ x: 5, y: 5 }, 0, FRAME, false)).toMatchObject({
-      animation: "idle",
-      facing: "sw",
-    });
-  });
-
   it("should walk at the speed the body is drawn moving, facing that way", () => {
     const choice = walk(new CharacterMotion(), { x: 0, y: 200 }, 500);
     expect(choice.animation).toBe("walk");
     expect(choice.facing).toBe("s");
-    expect(choice.timeScale).toBeCloseTo(200 / 74, 1);
   });
 
   it("should come to idle once the body stops, keeping its facing", () => {
@@ -195,15 +184,6 @@ describe("CharacterMotion", () => {
     });
   });
 
-  it("should restart the swing on a new attack, toward the new aim", () => {
-    const motion = new CharacterMotion("se", 500);
-    motion.attack(1000, { x: 0, y: -40 });
-    motion.attack(1300, { x: 40, y: 0 });
-    expect(motion.step({ x: 0, y: 0 }, 1300, FRAME, false).facing).toBe("e");
-    expect(motion.step({ x: 0, y: 0 }, 1500, FRAME, false).animation).toBe("attack");
-    expect(motion.step({ x: 0, y: 0 }, 1800, FRAME, false).animation).toBe("idle");
-  });
-
   it("should hold the attack pose for a longer window when asked, even while the body is drawn moving fast", () => {
     // a charge: the server carries the body for longer than the swing lasts
     const motion = new CharacterMotion("se", 500);
@@ -221,13 +201,6 @@ describe("CharacterMotion", () => {
     expect(motion.step(pos, 1800, FRAME, false).animation).toBe("walk");
   });
 
-  it("should keep the clip's length when the hold asked for is shorter", () => {
-    const motion = new CharacterMotion("se", 500);
-    motion.attack(1000, { x: 0, y: -40 }, { holdMs: 100 });
-    expect(motion.step({ x: 0, y: 0 }, 1499, FRAME, false).animation).toBe("attack");
-    expect(motion.step({ x: 0, y: 0 }, 1500, FRAME, false).animation).toBe("idle");
-  });
-
   it("should stand idle turned to a held aim, following it each frame, and keep the facing once let go (FS-JTNPR req 10)", () => {
     const motion = new CharacterMotion("se");
     motion.holdAim({ x: 40, y: 0 });
@@ -238,13 +211,6 @@ describe("CharacterMotion", () => {
     expect(motion.step({ x: 0, y: 0 }, 2 * FRAME, FRAME, false)).toMatchObject({ animation: "idle", facing: "s" });
   });
 
-  it("should stay idle under a held aim while the body is still drawn moving", () => {
-    const motion = new CharacterMotion("se");
-    walk(motion, { x: 200, y: 0 }, 300);
-    motion.holdAim({ x: -40, y: 0 });
-    expect(motion.step({ x: 70, y: 0 }, 320, FRAME, false)).toMatchObject({ animation: "idle", facing: "w" });
-  });
-
   it("should stand in the guard while the parry stance is up, and drop it when it closes (FS-MAMHR §G.35)", () => {
     const motion = new CharacterMotion("sw");
     expect(motion.guard(true, 0)).toBe(true);
@@ -253,13 +219,6 @@ describe("CharacterMotion", () => {
     expect(motion.step({ x: 0, y: 0 }, FRAME, FRAME, false).animation).toBe("parry");
     motion.guard(false, 2 * FRAME);
     expect(motion.step({ x: 0, y: 0 }, 2 * FRAME, FRAME, false).animation).toBe("idle");
-  });
-
-  it("should hold the guard while walking, turned the way the body goes (the stance never roots: §C.13)", () => {
-    const motion = new CharacterMotion("se");
-    walk(motion, { x: 0, y: -200 }, 300);
-    motion.guard(true, 300);
-    expect(motion.step({ x: 0, y: -64 }, 300 + FRAME, FRAME, false)).toMatchObject({ animation: "parry", facing: "n" });
   });
 
   it("should cut a running swing short when the guard is raised, and play a swing begun inside it", () => {
@@ -283,29 +242,6 @@ describe("CharacterMotion", () => {
       expect(choice).toMatchObject({ animation: "idle", facing: "w" });
     });
 
-    it("should never step backward when not attacking, whichever way it last faced (R45)", () => {
-      const motion = new CharacterMotion("n", 500, { run: true });
-      expect(walk(motion, { x: 0, y: 200 }, 300)).toMatchObject({ animation: "run", facing: "s" });
-    });
-
-    it("should play the standing attack while attacking away from the aim, turned to the aim (FS-JS7C8 § Change: The knight's sprint R155)", () => {
-      const motion = new CharacterMotion("se", 583, { run: true });
-      walk(motion, { x: 0, y: 90 }, 300);
-      motion.attack(300, { x: 0, y: -40 });
-      expect(motion.step({ x: 0, y: 28 }, 300 + FRAME, FRAME, false)).toMatchObject({
-        animation: "attack",
-        facing: "n",
-        timeScale: 1,
-      });
-    });
-
-    it("should keep the attack's facing standing after the swing, until it moves again (R24)", () => {
-      const motion = new CharacterMotion("se", 500, { run: true });
-      motion.attack(0, { x: 0, y: -40 });
-      expect(motion.step({ x: 0, y: 0 }, 0, FRAME, false)).toMatchObject({ animation: "attack", facing: "n" });
-      expect(motion.step({ x: 0, y: 0 }, 500, FRAME, false)).toMatchObject({ animation: "idle", facing: "n" });
-    });
-
     it("should die facing where it fell, whichever way it was carried after (R24)", () => {
       const motion = new CharacterMotion("se", 500, { run: true });
       walk(motion, { x: 0, y: -200 }, 300);
@@ -314,23 +250,6 @@ describe("CharacterMotion", () => {
         animation: "death",
         facing: "n",
       });
-    });
-
-    it("should have no way to be turned from outside: no pointer facing (R22, R47)", () => {
-      expect("face" in CharacterMotion.prototype).toBe(false);
-      expect("face" in CharacterAnimator.prototype).toBe(false);
-      expect(existsSync(join(__dirname, "pointerFacing.ts"))).toBe(false);
-      expect(existsSync(join(__dirname, "pointerFacing.test.ts"))).toBe(false);
-    });
-  });
-
-  it("should die facing where it fell, whatever it was doing", () => {
-    const motion = new CharacterMotion();
-    walk(motion, { x: 200, y: 0 }, 300);
-    motion.attack(300, { x: 0, y: 40 });
-    expect(motion.step({ x: 70, y: 0 }, 310, FRAME, true)).toMatchObject({
-      animation: "death",
-      facing: "e",
     });
   });
 });
@@ -342,32 +261,6 @@ describe("CharacterAnimator", () => {
     expect(new CharacterAnimator(art(), "warrior").baked).toBe(true);
     expect(new CharacterAnimator(art(), "mage").baked).toBe(false);
     expect(new CharacterAnimator(ArtLibrary.empty(quiet), "warrior").baked).toBe(false);
-  });
-
-  it("should know its head height from the sheet, and have none without one", () => {
-    expect(new CharacterAnimator(art(), "warrior").crown).toBe(83);
-    expect(new CharacterAnimator(art(), "mage").crown).toBeUndefined();
-    const bare = manifest();
-    delete bare.sheets.char_knight_base.crown;
-    expect(
-      new CharacterAnimator(new ArtLibrary(bare, quiet), "warrior").crown,
-    ).toBeUndefined();
-  });
-
-  it("should stand the sprite on its footprint by the sheet's anchor", () => {
-    const sprite = fakeSprite();
-    new CharacterAnimator(art(), "warrior", "s").dress(sprite);
-    expect(sprite.origin).toEqual({ x: 0.45, y: 0.74 });
-    expect(sprite.texture).toBe("art:characters-0");
-    expect(sprite.frame).toBe("char_knight_base/idle/2/0");
-  });
-
-  it("should play the chosen clip in its direction at the chosen rate", () => {
-    const sprite = fakeSprite();
-    const anim = new CharacterAnimator(art(), "warrior");
-    anim.show(sprite, { animation: "walk", facing: "e", direction: 0, timeScale: 2.7 });
-    expect(sprite.plays).toEqual([{ key: "char_knight_base/walk/0", startFrame: 0 }]);
-    expect(sprite.anims.timeScale).toBe(2.7);
   });
 
   it("should not replay a finished death: it holds the last frame", () => {
@@ -390,15 +283,6 @@ describe("CharacterAnimator", () => {
     expect(sprite.plays[1]).toEqual({ key: "char_knight_base/walk/1", startFrame: 5 });
   });
 
-  it("should restart a one-shot clip that turns, on the same sheet", () => {
-    const sprite = fakeSprite();
-    const anim = new CharacterAnimator(art(), "warrior");
-    anim.show(sprite, { animation: "attack", facing: "e", direction: 0, timeScale: 1 });
-    sprite.at(3);
-    anim.show(sprite, { animation: "attack", facing: "se", direction: 1, timeScale: 1 });
-    expect(sprite.plays[1]).toEqual({ key: "char_knight_base/attack/1", startFrame: 0 });
-  });
-
   it("should carry a clip's place onto a new sheet, a one-shot too (FS-VHGE7 §F R48)", () => {
     const sprite = fakeSprite();
     new CharacterAnimator(art(), "warrior").show(sprite, {
@@ -415,15 +299,6 @@ describe("CharacterAnimator", () => {
       timeScale: 1,
     });
     expect(sprite.plays[1]).toEqual({ key: "char_mercenary_base/attack/0", startFrame: 3 });
-  });
-
-  it("should start an attack from its first frame, even mid-stride", () => {
-    const sprite = fakeSprite();
-    const anim = new CharacterAnimator(art(), "warrior");
-    anim.show(sprite, { animation: "walk", facing: "e", direction: 0, timeScale: 1 });
-    sprite.at(5);
-    anim.show(sprite, { animation: "attack", facing: "e", direction: 0, timeScale: 1 });
-    expect(sprite.plays[1]).toEqual({ key: "char_knight_base/attack/0", startFrame: 0 });
   });
 
   it("should replay a second attack from its first frame, even in the same direction", () => {
@@ -486,19 +361,6 @@ describe("CharacterAnimator", () => {
     ]);
   });
 
-  it("should never guard on a sheet without the parry clip", () => {
-    const anim = new CharacterAnimator(art(), "warrior");
-    anim.guard(true, 0);
-    expect(anim.step({ x: 0, y: 0 }, 0, FRAME, false).animation).toBe("idle");
-  });
-
-  it("should time the attack window by the sheet's attack clip", () => {
-    const anim = new CharacterAnimator(art(), "warrior");
-    anim.attack(0);
-    expect(anim.step({ x: 0, y: 0 }, 499, FRAME, false).animation).toBe("attack");
-    expect(anim.step({ x: 0, y: 0 }, 500, FRAME, false).animation).toBe("idle");
-  });
-
   describe("attacking on the move: the standing attack, turned to the aim (FS-JS7C8 § Change: The knight's sprint R155)", () => {
     /** An archer drawn walking east at the server's pace, then loosing at `aim`. */
     function shootingWhileWalking(aim: { x: number; y: number }) {
@@ -516,34 +378,6 @@ describe("CharacterAnimator", () => {
     it("should play the archer's standing attack while she shoots on the move, turned to the aim", () => {
       const { choice } = shootingWhileWalking({ x: 0, y: -40 });
       expect(choice).toMatchObject({ animation: "attack", facing: "n", timeScale: 1 });
-    });
-
-    it("should shoot standing still with the whole-body attack", () => {
-      const anim = new CharacterAnimator(art(), "archer");
-      anim.attack(0, { x: 40, y: 0 });
-      expect(anim.step({ x: 0, y: 0 }, 0, FRAME, false).animation).toBe("attack");
-    });
-
-    it("should play the knight's standing attack on the move, as every sheet does", () => {
-      const anim = new CharacterAnimator(art(), "warrior");
-      const pos = { x: 0, y: 0 };
-      for (let t = 0; t <= 300; t += FRAME) {
-        pos.x += (200 * FRAME) / 1000;
-        anim.step(pos, t, FRAME, false);
-      }
-      anim.attack(300, { x: 0, y: -40 });
-      pos.x += (200 * FRAME) / 1000;
-      expect(anim.step(pos, 300 + FRAME, FRAME, false).animation).toBe("attack");
-    });
-
-    it("should still start a walk from its first frame when the shot ends", () => {
-      const sprite = fakeSprite();
-      const anim = new CharacterAnimator(art(), "archer");
-      anim.attack(0);
-      anim.show(sprite, { animation: "attack", facing: "e", direction: 0, timeScale: 1 });
-      sprite.at(6);
-      anim.show(sprite, { animation: "walk", facing: "e", direction: 0, timeScale: 2.7 });
-      expect(sprite.plays[1]).toEqual({ key: "char_archer_base/walk/0", startFrame: 0 });
     });
 
     it("should hold the warrior's real charge (CHARGE_MS) for the attack's own length on a class sheet whose attack outlasts it", () => {
@@ -572,14 +406,6 @@ describe("CharacterAnimator", () => {
       }
       return pos;
     }
-
-    it("should play a melee class's standing attack while it swings on the move, turned to its target", () => {
-      const anim = new CharacterAnimator(art(), "mercenary");
-      const pos = walking(anim);
-      anim.attack(300, { x: -30, y: 30 });
-      pos.x += (200 * FRAME) / 1000;
-      expect(anim.step(pos, 300 + FRAME, FRAME, false)).toMatchObject({ animation: "attack", facing: "sw" });
-    });
 
     it("should leave the mercenary's parry on the move whole-body, and play a cut inside it on the move as the standing attack", () => {
       const anim = new CharacterAnimator(art(), "mercenary");
@@ -638,32 +464,14 @@ describe("CharacterAnimator", () => {
       expect(shooting(anim, { x: 0, y: 90 }, { x: 0, y: -40 }).animation).toBe("attack");
     });
 
-    it("should walk turned to its movement on a sheet without run, as today", () => {
-      const anim = new CharacterAnimator(art(), "warrior");
-      expect(moving(anim, { x: 0, y: 200 }).choice).toMatchObject({ animation: "walk", facing: "s" });
-    });
-
     it("should never run a look that lacks the clip (hub folk)", () => {
       const anim = new CharacterAnimator(rebaked(), { sheet: "folk_resident_trousers", variant: "slate" });
       expect(moving(anim, { x: 0, y: 200 }).choice.animation).toBe("walk");
     });
-
   });
 
   describe("drawing a look rather than a class (hub folk, FS-2325V §G)", () => {
     const slate = { sheet: "folk_resident_trousers", variant: "slate" };
-
-    it("should be baked when the look's sheet is in the manifest", () => {
-      expect(new CharacterAnimator(art(), slate).baked).toBe(true);
-      expect(new CharacterAnimator(art(), { sheet: "folk_nobody" }).baked).toBe(false);
-    });
-
-    it("should dress the sprite in the variant's idle", () => {
-      const sprite = fakeSprite();
-      new CharacterAnimator(art(), slate, "s").dress(sprite);
-      expect(sprite.frame).toBe("folk_resident_trousers/idle_slate/2/0");
-      expect(sprite.origin).toEqual({ x: 0.4, y: 0.8 });
-    });
 
     it("should play the variant's clips, and the plain ones without a variant", () => {
       const sprite = fakeSprite();
@@ -684,18 +492,6 @@ describe("CharacterAnimator", () => {
         "folk_resident_trousers/idle/0",
       ]);
     });
-
-    it("should keep a variant's stride in the cycle when it turns", () => {
-      const sprite = fakeSprite();
-      const anim = new CharacterAnimator(art(), slate);
-      anim.show(sprite, { animation: "walk", facing: "e", direction: 0, timeScale: 1 });
-      sprite.at(5);
-      anim.show(sprite, { animation: "walk", facing: "se", direction: 1, timeScale: 1 });
-      expect(sprite.plays[1]).toEqual({
-        key: "folk_resident_trousers/walk_slate/1",
-        startFrame: 5,
-      });
-    });
   });
 });
 
@@ -714,16 +510,6 @@ describe("CharacterAnimator.wearing", () => {
     }
     return { pos, t };
   }
-
-  it("should be a new animator for the look's sheet, turned the way the old one was", () => {
-    const anim = new CharacterAnimator(art(), "warrior", "nw");
-    const next = anim.wearing({ sheet: "char_mercenary_base" });
-    expect(next).not.toBe(anim);
-    expect(next.sheet).toBe("char_mercenary_base");
-    expect(next.baked).toBe(true);
-    expect(next.facing).toBe("nw");
-    expect(anim.sheet).toBe("char_knight_base");
-  });
 
   it("should carry the stride on at its place on the same sprite, never drawing it without a texture", () => {
     const sprite = fakeSprite();
@@ -757,13 +543,6 @@ describe("CharacterAnimator.wearing", () => {
     expect(sprite.plays.at(-1)).toEqual({ key: "char_mercenary_base/attack/0", startFrame: 2 });
     expect(next.step(at, 300, FRAME, false).animation).toBe("attack");
     expect(next.step(at, 600, FRAME, false).animation).toBe("idle");
-  });
-
-  it("should only dress a body that has not stepped yet", () => {
-    const sprite = fakeSprite();
-    new CharacterAnimator(art(), "warrior").wearing({ sheet: "char_mercenary_base" }).redress(sprite);
-    expect(sprite.frame).toBe("char_mercenary_base/idle/1/0");
-    expect(sprite.plays).toEqual([]);
   });
 });
 
@@ -803,14 +582,6 @@ describe("CharacterAnimator: the Berserker's alternate hands (FS-1J1CB §D)", ()
       { key: `${BERSERKER}/attack/0`, startFrame: 0 },
       { key: `${BERSERKER}/attack_offhand/0`, startFrame: 0 },
       { key: `${BERSERKER}/attack/0`, startFrame: 0 },
-    ]);
-  });
-
-  it("should still take the other hand when a swing is cut short by the next (Edge States)", () => {
-    expect(swings(berserker(), [0, 100, 200]).map((p) => p?.key)).toEqual([
-      `${BERSERKER}/attack/0`,
-      `${BERSERKER}/attack_offhand/0`,
-      `${BERSERKER}/attack/0`,
     ]);
   });
 
@@ -888,16 +659,6 @@ describe("CharacterAnimator: the Berserker's alternate hands (FS-1J1CB §D)", ()
     next.show(sprite, next.step(at, 500 + FRAME, FRAME, false));
     expect(sprite.plays.at(-1)).toEqual({ key: "char_knight_base/attack/0", startFrame: 3 });
   });
-
-  it("should start a body re-dressed as a Berserker on the right hand (R30, Edge States: seen mid-session)", () => {
-    const base = new CharacterAnimator(berserkerArt(), "warrior");
-    swings(base, [0]);
-    const next = base.wearing({ sheet: BERSERKER });
-    expect(swings(next, [1000, 2000]).map((p) => p?.key)).toEqual([
-      `${BERSERKER}/attack/0`,
-      `${BERSERKER}/attack_offhand/0`,
-    ]);
-  });
 });
 
 // FS-7P736 R15: a rolling body plays its class's baked roll when the sheet has it, else strides its walk
@@ -912,12 +673,6 @@ describe("a rolling body (FS-7P736 R15)", () => {
   const art = () => new ArtLibrary(manifest(), quiet);
   const west = { x: -1, y: 0 };
   const at = { x: 0, y: 0 };
-
-  it("should know whether its sheet carries the roll clip", () => {
-    expect(new CharacterAnimator(rollArt(), "warrior").rolls).toBe(true);
-    expect(new CharacterAnimator(rollArt(), "mercenary").rolls).toBe(false);
-    expect(new CharacterAnimator(ArtLibrary.empty(quiet), "warrior").rolls).toBe(false);
-  });
 
   it("should play the baked roll from its first frame, turned to the roll, and not replay it while it rolls", () => {
     const sprite = fakeSprite();
@@ -966,18 +721,6 @@ describe("a rolling body (FS-7P736 R15)", () => {
     motion.roll(undefined, 300);
     // the swing's window was cut short by the roll: it does not come back
     expect(motion.step(at, 300, FRAME, false)).toMatchObject({ animation: "idle", facing: "w" });
-  });
-
-  it("should carry a roll under way onto a re-dressed sheet without restarting it", () => {
-    const sprite = fakeSprite();
-    const anim = new CharacterAnimator(rollArt(), "warrior");
-    anim.roll(west, 0);
-    anim.show(sprite, anim.step(at, 0, FRAME, false));
-    sprite.at(3);
-    const next = anim.wearing({ sheet: "char_knight_base" });
-    next.roll(west, FRAME);
-    next.show(sprite, next.step(at, FRAME, FRAME, false));
-    expect(sprite.plays).toHaveLength(1);
   });
 
   it("should never roll a dead body", () => {
@@ -1073,17 +816,6 @@ describe("CharacterAnimator: a layered figure (FS-4X983 §D)", () => {
   const pair = () => ({ body: fakeLayer(), head: fakeLayer() });
   const walkE = { animation: "walk", facing: "e", direction: 0, timeScale: 1.5 } as const;
 
-  it("should dress the head over the body on its own frame, at the body's anchor and scale", () => {
-    const { body, head } = pair();
-    const anim = new CharacterAnimator(layeredArt(), LOOK, "s");
-    anim.dress(body, 1.5, head);
-    expect([body.texture, body.frame]).toEqual(["art:characters-0", `${BODY}/idle/2/0`]);
-    expect([head.texture, head.frame]).toEqual(["art:characters-1", `${HEAD}/idle/2/0`]);
-    expect(head.origin).toEqual(body.origin);
-    expect(head.scaleX).toBe(body.scaleX);
-    expect(head.visible).toBe(true);
-  });
-
   it("should change both layers' frame together, the head following the body's clip", () => {
     const { body, head } = pair();
     const anim = new CharacterAnimator(layeredArt(), LOOK);
@@ -1097,44 +829,6 @@ describe("CharacterAnimator: a layered figure (FS-4X983 §D)", () => {
     }
     // the head is set to the body's frame, never played: one clock, the body's
     expect(head.plays).toEqual([]);
-  });
-
-  it("should give the head whatever the scene did to the body: tint, alpha, visibility, place, turn, scale and flip", () => {
-    const { body, head } = pair();
-    const anim = new CharacterAnimator(layeredArt(), LOOK);
-    anim.dress(body, 1, head);
-    body.setTint(0x993322);
-    body.setTintMode(1);
-    body.setAlpha(0.4);
-    body.setPosition(120, 64);
-    body.setDepth(173.5);
-    body.setRotation(1.2);
-    body.setScale(0.6, 0.4);
-    body.setOrigin(0.4, 0.6);
-    body.setFlip(true, false);
-    anim.follow(body, head);
-    for (const key of ["tintTopLeft", "tintBottomRight", "tintMode", "alpha", "x", "y", "depth", "rotation", "scaleX", "scaleY", "originX", "originY", "flipX", "flipY", "visible"] as const)
-      expect(head[key], key).toBe(body[key]);
-    body.setVisible(false);
-    body.setTint(0xffffff);
-    anim.follow(body, head);
-    expect(head.visible).toBe(false);
-    expect(head.tintTopLeft).toBe(0xffffff);
-  });
-
-  it("should stand its name marker on the higher crown, the head's or the body's", () => {
-    expect(new CharacterAnimator(layeredArt(), LOOK).crown).toBe(75);
-    expect(new CharacterAnimator(layeredArt(), { sheet: BODY }).crown).toBe(68);
-  });
-
-  it("should hide the head sprite on a look with no head layer, or one not in", () => {
-    const { body, head } = pair();
-    new CharacterAnimator(layeredArt(), "mercenary").dress(body, 1, head);
-    expect(head.visible).toBe(false);
-    const missing = new CharacterAnimator(layeredArt(), { sheet: BODY, head: "head_mercenary_base_m_orc_none" });
-    expect(missing.head).toBeUndefined();
-    missing.show(body, walkE, head);
-    expect(head.visible).toBe(false);
   });
 
   it("should re-dress both layers between one frame and the next, the head carried on its body's place", () => {

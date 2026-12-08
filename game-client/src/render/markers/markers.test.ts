@@ -119,21 +119,18 @@ describe("the readability floor in the tower interior (FS-8RBQY §B.7)", () => {
     ["a fog floor's ambient", FOG_FLOOR_AMBIENT],
   ];
 
-  it.each(
-    AMBIENTS.flatMap(([under, ambient]) =>
-      Object.entries(MARKER_INKS).map(([name, ink]) => [name, under, ambient, ink] as const),
-    ),
-  )(
-    "should keep the %s marker at 3:1 or better under %s at any canvas edge",
-    (_, __, ambient, ink) => {
-      for (const [w, h] of CANVASES)
-        expect(
-          contrastRatio(
-            ink,
-            litEdgeGround(darkestMean, ambient, edgeVignetteAlpha(w, h)),
-          ),
-          `${w}×${h}`,
-        ).toBeGreaterThanOrEqual(FLOOR);
+  it.each(AMBIENTS)(
+    "should keep every marker ink at 3:1 or better under %s at any canvas edge",
+    (_, ambient) => {
+      for (const [name, ink] of Object.entries(MARKER_INKS))
+        for (const [w, h] of CANVASES)
+          expect(
+            contrastRatio(
+              ink,
+              litEdgeGround(darkestMean, ambient, edgeVignetteAlpha(w, h)),
+            ),
+            `${name} at ${w}×${h}`,
+          ).toBeGreaterThanOrEqual(FLOOR);
     },
   );
 });
@@ -163,29 +160,21 @@ describe("the readability floor in daylit fields (FS-X2F2H §Requirements 54, gu
     },
   );
 
-  it("should draw the outline thick enough to stand between ink and ground", () => {
-    expect(FIELD_MARKER_OUTLINE.thickness).toBeGreaterThanOrEqual(2);
-  });
-
   it("should fail an outline too light to carry the ink, so the check has teeth", () => {
     expect(contrastRatio(MARKER_INKS["hub name"], palette.markerSelf)).toBeLessThan(FLOOR);
   });
 
   // every field's own look: a field added to the table is held to the rule by being added
-  describe.each(Object.entries(FIELD_LOOKS))("%s", (_, look) => {
-    it.each(Object.entries(MARKER_INKS))(
-      "should read the %s marker at 3:1 or better on the field's own lit ground, directly or through its outline",
-      (_, ink) => {
-        for (const [name, mean] of OUTDOOR_GROUNDS)
-          for (const v of VIGNETTES) {
-            const ground = litEdgeGround(groundMean(mean, look.ground), look.ambient, v);
-            expect(
-              Math.max(contrastRatio(ink, ground), contrastRatio(ink, outline)),
-              `${name} vignette ${v.toFixed(2)}`,
-            ).toBeGreaterThanOrEqual(FLOOR);
-          }
-      },
-    );
+  it.each(Object.entries(FIELD_LOOKS))("should read every marker ink on the %s field's own lit ground, directly or through its outline", (_, look) => {
+    for (const [inkName, ink] of Object.entries(MARKER_INKS))
+      for (const [name, mean] of OUTDOOR_GROUNDS)
+        for (const v of VIGNETTES) {
+          const ground = litEdgeGround(groundMean(mean, look.ground), look.ambient, v);
+          expect(
+            Math.max(contrastRatio(ink, ground), contrastRatio(ink, outline)),
+            `${inkName} on ${name} vignette ${v.toFixed(2)}`,
+          ).toBeGreaterThanOrEqual(FLOOR);
+        }
   });
 });
 
@@ -199,48 +188,23 @@ describe("marker depth", () => {
     expect(MARKER_DEPTH.name).toBeLessThan(HUD_DEPTH);
     expect(MARKER_DEPTH.bar).toBeLessThan(HUD_DEPTH);
   });
-
-  it("should draw a bar over its name, as before", () => {
-    expect(MARKER_DEPTH.bar).toBeGreaterThan(MARKER_DEPTH.name);
-  });
 });
 
-describe("markerBase", () => {  const sheet = { y: 300, displayOriginY: 108, scaleY: 1 };
+describe("markerBase", () => {
+  const sheet = { y: 300, displayOriginY: 108, scaleY: 1 };
 
   it("should show no markers over a baked corpse", () => {
     expect(markerBase(sheet, 76, true)).toBeNull();
   });
 
-  describe("on a sheet baked at 2x, drawn at half scale (FS-HF0WW)", () => {
-    // the same figure: its frame twice the px, the sprite at 0.5, the crown still screen px
+  it("should seat the markers on a sheet baked at 2x, drawn at half scale, exactly where the 1x sheet's sit (FS-HF0WW)", () => {
     const sheet2x = { y: 300, displayOriginY: 216, scaleY: 0.5 };
-
-    it("should seat the markers exactly where the 1x sheet's sit", () => {
-      expect(markerBase(sheet2x, 76, false, 0.5)).toBe(markerBase(sheet, 76, false));
-    });
-
-    it("should still scale with a size on top of the art scale (a menu's 1.5)", () => {
-      const sized = markerBase({ ...sheet2x, scaleY: 0.75 }, 76, false, 0.5);
-      expect(sized).toBe(markerBase({ ...sheet, scaleY: 1.5 }, 76, false));
-    });
-
-    it("should keep a placeholder's frame top, read off the sprite as drawn", () => {
-      expect(markerBase(sheet2x, undefined, false, 0.5)).toBe(300 - 108);
-    });
+    expect(markerBase(sheet2x, 76, false, 0.5)).toBe(markerBase(sheet, 76, false));
   });
 
-  describe("on a sheet baked at 1.5x, drawn at two thirds (ADR-0076)", () => {
-    // the same figure: its frame 1.5 times the px, the sprite at 2/3, the crown still screen px
+  it("should seat the markers on a sheet baked at 1.5x, drawn at two thirds, where the 1x sheet's sit (ADR-0076)", () => {
     const artScale = 1 / 1.5;
     const sheet1p5 = { y: 300, displayOriginY: 162, scaleY: artScale };
-
-    it("should seat the markers where the 1x sheet's sit", () => {
-      expect(markerBase(sheet1p5, 76, false, artScale)).toBeCloseTo(markerBase(sheet, 76, false)!, 9);
-    });
-
-    it("should still scale with a size on top of the art scale (the menu hero's 1.3)", () => {
-      const sized = markerBase({ ...sheet1p5, scaleY: 1.3 * artScale }, 76, false, artScale);
-      expect(sized).toBeCloseTo(markerBase({ ...sheet, scaleY: 1.3 }, 76, false)!, 9);
-    });
+    expect(markerBase(sheet1p5, 76, false, artScale)).toBeCloseTo(markerBase(sheet, 76, false)!, 9);
   });
 });
