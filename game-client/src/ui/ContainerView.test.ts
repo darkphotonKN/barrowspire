@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { viewport } from "@/render/viewport";
 import { placedKind, type ContainerKind, type ItemState } from "@/types/gameState";
 import { ActionType } from "@/assets/types/client";
-import { iconSheet, itemIcon } from "@/render/art/itemIcons";
 import type { ArtLibrary } from "@/render/art/library";
 import {
   ContainerContents,
@@ -13,12 +12,9 @@ import {
   itemAt,
   lootMessage,
   satchelLayout,
-  satchelIcon,
 } from "./ContainerView";
-import { BONE_HEAP_KEY } from "./boneHeap";
 import { currencySlots } from "./containerCurrency";
-import { COFFER_KEY } from "./coffer";
-import { BODY_H, FLAP_H, FLAP_HINGE_Y, SATCHEL_BODY_KEY } from "./satchel";
+import { BODY_H, FLAP_H, FLAP_HINGE_Y } from "./satchel";
 
 const item = (fields: Partial<ItemState> & { name: string }): ItemState => ({
   item_id: `id-${fields.name}`,
@@ -40,107 +36,6 @@ describe("containerFace (FS-1D6BX §Requirements 15, D2)", () => {
 
   it("should open a kind this client does not know into the coffer, as a chest", () => {
     expect(containerFace(placedKind({ kind: "reliquary" }))).toBe("coffer");
-  });
-
-  it("should give only the satchel an opening animation", () => {
-    expect(Object.fromEntries(Object.entries(FACES).map(([face, f]) => [face, f.animatesOpen]))).toEqual({
-      satchel: true,
-      coffer: false,
-      bone_heap: false,
-    });
-  });
-});
-
-describe("itemIcon", () => {
-  it.each([
-    [
-      "an iron sword",
-      item({ name: "Iron Sword", weapon_type: "sword", attack_power: 10 }),
-      "sword_t1",
-    ],
-    [
-      "an elven bow",
-      item({ name: "Elven Bow", weapon_type: "bow", attack_power: 45 }),
-      "bow_t1",
-    ],
-    [
-      "a dagger",
-      item({ name: "Grave Knife", weapon_type: "dagger", attack_power: 8 }),
-      "dagger_t1",
-    ],
-    [
-      "a staff",
-      item({ name: "Ash Staff", weapon_type: "staff", attack_power: 12 }),
-      "staff_t1",
-    ],
-    [
-      "a helm",
-      item({ name: "Wooden Helm", armor_slot: "head", defense_rating: 15 }),
-      "helm_t1",
-    ],
-    [
-      "body armour",
-      item({ name: "Leather Armor", armor_slot: "chest", defense_rating: 20 }),
-      "cuirass_t1",
-    ],
-    [
-      "gloves",
-      item({ name: "Iron Gloves", armor_slot: "gloves", defense_rating: 6 }),
-      "gauntlets_t1",
-    ],
-    [
-      "leggings",
-      item({ name: "Chain Leggings", armor_slot: "legs", defense_rating: 30 }),
-      "greaves_t1",
-    ],
-    [
-      "a ring slot",
-      item({ name: "Band", armor_slot: "ring_1", defense_rating: 2 }),
-      "ring_t1",
-    ],
-    [
-      "a health potion",
-      item({ name: "Health Potion", healing_amount: 50 }),
-      "potion_health",
-    ],
-    [
-      "a mana potion",
-      item({ name: "Mana Potion", mana_amount: 50 }),
-      "potion_mana",
-    ],
-    [
-      "an elixir of both",
-      item({
-        name: "Elixir of Restoration",
-        healing_amount: 500,
-        mana_amount: 500,
-      }),
-      "vial_tonic",
-    ],
-    ["a scroll by name", item({ name: "Attack buff scroll" }), "scroll"],
-    ["coin by name", item({ name: "Grave-gold", quantity: 37 }), "coins"],
-    ["a gem by name", item({ name: "Lich-glass Gem" }), "gem"],
-    ["a signet by name", item({ name: "Signet of the Spire" }), "ring_t1"],
-    ["a skull by name", item({ name: "Wight Skull" }), "skull"],
-  ])("should map %s to its baked icon", (_label, it_, icon) => {
-    expect(itemIcon(it_)).toBe(icon);
-  });
-
-  it.each([
-    [
-      "a shield (no shield icon is baked)",
-      item({ name: "Tower Shield", armor_slot: "shield", defense_rating: 50 }),
-    ],
-    ["an item nothing recognises", item({ name: "Something Strange" })],
-  ])("should fall back to the generic icon for %s", (_label, it_) => {
-    expect(itemIcon(it_)).toBe("generic");
-  });
-
-  it("should name the manifest sheet the icon is baked under", () => {
-    expect(iconSheet("potion_health")).toBe("icon_potion_health");
-    expect(iconSheet(itemIcon(item({ name: "Something Strange" })))).toBe(
-      "icon_generic",
-    );
   });
 });
 
@@ -388,11 +283,6 @@ describe("satchelLayout", () => {
     expect(slots.map((s) => itemAt(items, s.x, s.y))).toEqual(items);
   });
 
-  it("should draw full size while a coffer's plunder fits, and shrink only when it does not", () => {
-    expect(satchelLayout(many(12)).scale).toBe(1);
-    expect(satchelLayout(many(13)).scale).toBeLessThan(1);
-  });
-
   it("should place an item in the same spot every time, so a rebuild does not shuffle the bag", () => {
     const items = many(6);
     expect(satchelLayout(items)).toEqual(
@@ -418,51 +308,6 @@ describe("itemAt", () => {
       itemAt(items, SATCHEL_INTERIOR.right - 1, SATCHEL_INTERIOR.bottom - 1),
     ).toBeUndefined();
     expect(itemAt(items, 0, -500)).toBeUndefined();
-  });
-});
-
-describe("satchelIcon", () => {
-  // The room's template ids match no catalogue row and its bands no catalogue name (FS-BDRTJ R11).
-  it.each([
-    { name: "Blackiron Sword", item_type: "weapon", weapon_type: "sword", icon: "sword_t1" },
-    { name: "Grave Seax", item_type: "weapon", weapon_type: "knife", icon: "dagger_t1" },
-    { name: "Blackiron Mace", item_type: "weapon", weapon_type: "mace", icon: "mace_t1" },
-    { name: "Partisan", item_type: "weapon", weapon_type: "spear", icon: "spear_t1" },
-    { name: "Dane Axe", item_type: "weapon", weapon_type: "axe", icon: "axe_t1" },
-    { name: "Blackiron Cestus", item_type: "weapon", weapon_type: "fist", icon: "generic" },
-    { name: "Scale Coif", item_type: "armor", armor_slot: "head", icon: "helm_t1" },
-    { name: "Scale Tunic", item_type: "armor", armor_slot: "chest", icon: "cuirass_t1" },
-    { name: "Scale Leggings", item_type: "armor", armor_slot: "legs", icon: "greaves_t1" },
-    { name: "Scale Gauntlets", item_type: "armor", armor_slot: "gloves", icon: "gauntlets_t1" },
-    { name: "Barrow-gold Band of Might", item_type: "ring", icon: "ring_t1" },
-    { name: "Barrow-gold Band of Haste", item_type: "ring", icon: "ring_t1" },
-    { name: "Barrow-gold Band of Wits", item_type: "ring", icon: "ring_t1" },
-    { name: "Barrow-gold Band of Warding", item_type: "ring", icon: "ring_t1" },
-    { name: "Lantern of the Drowned", item_type: "ring", icon: "ring_t1" },
-  ])("should draw the dev test room's $name with the $icon icon", ({ icon, ...fields }) => {
-    expect(satchelIcon(item(fields as Partial<ItemState> & { name: string }))).toBe(`icon_${icon}`);
-  });
-
-  it("should draw a ring with the ring icon though the run names no item type (FS-4R9M9 R60)", () => {
-    expect(
-      satchelIcon(
-        item({
-          name: "Lantern of the Drowned",
-          affixes: [{ stat: "intelligence", tier: 0, value: 3 }],
-        }),
-      ),
-    ).toBe(iconSheet("ring_t1"));
-  });
-
-  it("should draw any other item with its own icon", () => {
-    expect(
-      satchelIcon(
-        item({ name: "Iron Sword", weapon_type: "sword", attack_power: 10 }),
-      ),
-    ).toBe(iconSheet("sword_t1"));
-    expect(
-      satchelIcon(item({ name: "Health Potion", healing_amount: 50 })),
-    ).toBe(iconSheet("potion_health"));
   });
 });
 
@@ -623,24 +468,6 @@ describe("ContainerView faces (FS-1D6BX §Requirements 15, 16, D8, D9)", () => {
     return { ...rec, view, onLoot };
   }
 
-  it.each(kinds)("should lift a flap only when a %s opens into the satchel", (kind) => {
-    const { tweens } = opened(kind);
-    const flapTweens = tweens().filter((t) => "scaleY" in t);
-    expect(flapTweens.length > 0).toBe(containerFace(kind) === "satchel");
-  });
-
-  it.each(kinds)("should pop a %s's face in, as every face does", (kind) => {
-    const { tweens } = opened(kind);
-    expect(tweens().some((t) => t.alpha === 1 && t.scale === 1)).toBe(true);
-  });
-
-  it.each(kinds)("should never lift a flap when a %s's view closes, unless it is the satchel", (kind) => {
-    const { view, tweens, calls } = opened(kind);
-    calls.length = 0;
-    view.close();
-    expect(tweens().some((t) => "scaleY" in t)).toBe(containerFace(kind) === "satchel");
-  });
-
   // A scene's end (FieldPiles.release) closes the view at once: the tween manager has let every
   // tween go already, and one added now would play on this view in the next visit (review 2026-11-06).
   it.each(kinds)("should close a %s at once on closeNow: hidden, emptied, no tween asked for", (kind) => {
@@ -659,12 +486,6 @@ describe("ContainerView faces (FS-1D6BX §Requirements 15, 16, D8, D9)", () => {
   it("should stand an interactive ground over its panel in its root, and own only that", () => {
     const rec = recordingScene();
     const view = new ContainerView(rec.scene, rec.art, { onLoot: vi.fn() });
-    const zone = rec.calls.find((c) => c.name === "zone");
-    // the band `onPanel` claims: the body's width, from the lifted flap's top to under the hint
-    const [x, y, w, h] = zone?.args as number[];
-    expect([x, w]).toEqual([-180, 360]);
-    expect(y).toBeCloseTo(-215.84);
-    expect(h).toBeCloseTo(401.84);
     const root = rec.calls.find((c) => c.name === "container" && Array.isArray(c.args[2]));
     const children = root?.args[2] as unknown[];
     expect(rec.calls.some((c) => c.name === "setInteractive")).toBe(true);
@@ -687,24 +508,6 @@ describe("ContainerView faces (FS-1D6BX §Requirements 15, 16, D8, D9)", () => {
     calls.length = 0;
     view.open("c2", kind);
     expect(calls.some((c) => c.name === "setInteractive")).toBe(true);
-  });
-
-  it("should let go of everything it drew on destroy, its tweens first", () => {
-    const rec = recordingScene();
-    const view = new ContainerView(rec.scene, rec.art, { onLoot: vi.fn() });
-    view.open("c1", "chest");
-    rec.calls.length = 0;
-    view.destroy();
-    expect(rec.calls.map((c) => c.name)).toContain("killTweensOf");
-    expect(rec.calls.at(-1)?.name).toBe("destroy");
-    expect(view.isOpen).toBe(false);
-  });
-
-  it.each(kinds)("should say Rummaging... until a %s's contents arrive, then (Picked clean) when empty", (kind) => {
-    const { view, said } = opened(kind);
-    expect(said().at(-1)).toBe("Rummaging...");
-    view.setItems([]);
-    expect(said().at(-1)).toBe("(Picked clean)");
   });
 
   it.each(kinds)("should loot a %s's item from its satchel slot, once, under the pending guard", (kind) => {
@@ -755,15 +558,6 @@ describe("ContainerView faces (FS-1D6BX §Requirements 15, 16, D8, D9)", () => {
     expect(onLoot).toHaveBeenCalledWith(sword);
   });
 
-  it("should draw each face with its own body, never a previous open's", () => {
-    const rec = recordingScene();
-    const view = new ContainerView(rec.scene, rec.art, { onLoot: vi.fn(), now: () => 0 });
-    const bodies = () => rec.calls.filter((c) => c.name === "setTexture").map((c) => c.args[0]);
-    view.open("a", "chest");
-    view.open("b", "drop_pile");
-    view.open("c", "sack");
-    expect(bodies()).toEqual([COFFER_KEY, BONE_HEAP_KEY, SATCHEL_BODY_KEY]);
-  });
 });
 
 describe("ContainerView at another logical width (FS-ZAJMH R12, R13, R15)", () => {

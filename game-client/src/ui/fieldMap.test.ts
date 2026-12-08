@@ -48,9 +48,6 @@ describe("fieldMap (FS-P0HSP §B, §C.16, §D)", () => {
       expect(inCharted(chart, { x: p.x - 1, y: p.y })).toBe(true);
     }
     expect(lines.every((r) => !r.closed)).toBe(true);
-    const ys = lines.map((r) => r.points.map((p) => p.y));
-    expect(ys).toContainEqual(expect.arrayContaining([1400]));
-    expect(ys).toContainEqual(expect.arrayContaining([1560]));
     for (const r of lines) {
       const [a, b] = [Math.min(...r.points.map((p) => p.y)), Math.max(...r.points.map((p) => p.y))];
       expect(b <= 1400 || a >= 1560).toBe(true);

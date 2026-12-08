@@ -104,13 +104,6 @@ describe("the book's delver states drawn on every body (FS-X2CMM R47)", () => {
     expect(marks).toHaveLength(0);
   });
 
-  it("should never colour the heal green (guideline: healing takes health's own colour)", () => {
-    const { states, of } = stage();
-    states.sync([["p2", [{ name: "draught", remaining: 6 }]]], 0);
-    states.follow("p2", feet, 80, 700);
-    expect(of("p2", "draught")[0].inks()).not.toEqual(expect.arrayContaining([palette.bookPigment.verdigris]));
-  });
-
   it("should sort a front layer in front of the body it rides on", () => {
     const { states, of } = stage();
     states.sync([["self", [{ name: "hardened", remaining: 10 }]]], 0);

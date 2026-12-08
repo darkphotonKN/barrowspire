@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { viewport } from "@/render/viewport";
-import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
-import { BARROW_HEX } from "@/utils/theme";
+import { palette } from "@/utils/canvasPalette";
 import { GameUiBridge, NO_FACTS, type Notice, type WorldReport } from "./uiBridge";
 import { UiNoticeLayer, drawNotice, type NoticeStage } from "./uiSceneNotices";
-import { heardInterfaceSounds } from "./uiSceneSounds.standin";
 
 // FS-TQZ5J Amendment A2 R28, R33, R34 (I-TQZ5J-8): the worlds' screen notices are the UI scene's, said
 // through the bridge as plain data (its words and its look) and drawn with today's look, place, depth
@@ -112,70 +110,11 @@ function aStage() {
   return { stage, lines, live, drawn, at, timers, tweens };
 }
 
-const town = (text: string): Notice => ({ text, look: { world: "hub" } });
-const field = (text: string): Notice => ({ text, look: { world: "field" } });
-const run = (text: string, backing: number): Notice => ({ text, look: { world: "run", backing } });
+const town = (text: string): Notice => ({ text, look: { world: "hub" } });const run = (text: string, backing: number): Notice => ({ text, look: { world: "run", backing } });
 
 afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
 
 describe("a notice drawn with today's look, place, depth and timing (FS-TQZ5J A2 R28, R33)", () => {
-  it("should draw the town's line at the top centre, y 72, depth 1000, vellum on charcoal, gone at 3.2 s", () => {
-    const s = aStage();
-
-    drawNotice(s.stage, town("Could not leave the queue, please try again."), () => {});
-
-    const [line] = s.live();
-    expect([line.x, line.y, line.origin, line.scrollFactor, line.depth]).toEqual([540, 72, 0.5, 0, 1000]);
-    expect(line.words).toBe("Could not leave the queue, please try again.");
-    expect(line.style).toEqual({
-      fontFamily: CANVAS_FONT.body,
-      fontSize: "14px",
-      color: toCss(BARROW_HEX.vellum),
-      backgroundColor: toCss(BARROW_HEX.charcoal),
-      padding: { x: 12, y: 8 },
-    });
-    s.at(3199);
-    expect(s.live()).toHaveLength(1);
-    s.at(3200);
-    expect(s.live()).toEqual([]);
-  });
-
-  it("should draw the field's line as the town's: y 72, depth 1000, 3.2 s", () => {
-    const s = aStage();
-
-    drawNotice(s.stage, field("Your bag is full."), () => {});
-
-    const [line] = s.live();
-    expect([line.x, line.y, line.depth]).toEqual([540, 72, 1000]);
-    expect(line.style.fontSize).toBe("14px");
-    s.at(3200);
-    expect(s.live()).toEqual([]);
-  });
-
-  it("should draw the run's notification at y 100, depth 2000, on its backing, full at 1 s and gone at 3 s", () => {
-    const s = aStage();
-
-    drawNotice(s.stage, run("Escape door opened!", palette.safe), () => {});
-
-    const [line] = s.live();
-    expect([line.x, line.y, line.origin, line.scrollFactor, line.depth]).toEqual([540, 100, 0.5, 0, 2000]);
-    expect(line.style).toEqual({
-      fontFamily: CANVAS_FONT.body,
-      fontSize: "20px",
-      color: toCss(palette.hudText),
-      backgroundColor: toCss(palette.safe),
-      padding: { x: 20, y: 10 },
-    });
-    s.at(1000);
-    expect(line.alpha).toBe(1);
-    s.at(2000);
-    expect(line.alpha).toBe(0.5);
-    s.at(2999);
-    expect(s.live()).toHaveLength(1);
-    s.at(3000);
-    expect(s.live()).toEqual([]);
-  });
-
   // FS-T60CR §F R28 (I-T60CR-9): a gem's notice carries its icon, which glints once
   it("should draw a gem notice's icon and glint beside its words, gone with it at 3 s; a notice with no gem draws none", () => {
     const s = aStage();
@@ -201,15 +140,6 @@ describe("a notice drawn with today's look, place, depth and timing (FS-TQZ5J A2
 
     expect(s.drawn()).toEqual([]);
     expect(s.tweens.every((t) => t.removed)).toBe(true);
-  });
-
-  it("should stand where it was said: at the centre of the view then", () => {
-    const s = aStage();
-    viewport.set({ width: 1280, height: 720, renderScale: 1 });
-
-    drawNotice(s.stage, town("A line."), () => {});
-
-    expect(s.live()[0].x).toBe(640);
   });
 
   it("should say it has gone on its own, and take it down early with its timer or tween", () => {
@@ -311,41 +241,3 @@ describe("the UI scene's notices, said by the world reported (FS-TQZ5J A2 R33, R
 // FS-WDM0X § Change: Menu, dialog and notice sounds, owner listening check 2026-11-14: a notice
 // plays no sound again, as before pass 1; `notify` is the town's envelope's alone, and
 // `notify_important` waits for the party invite (pass 2) and the server's system warnings.
-describe("a notice plays no sound (FS-WDM0X § Change: Menu, dialog and notice sounds, owner listening check)", () => {
-  const aWorld = (world: "hub" | "field" | "run"): WorldReport => ({
-    world,
-    windows: () => ({ letter: false, party: false, inventory: false, character: false }),
-    blockers: () => ({ dialogue: false }),
-    facts: () => NO_FACTS,
-    answer: () => {},
-  });
-
-  function heardLayer() {
-    const { bridge, heard } = heardInterfaceSounds();
-    const s = aStage();
-    const layer = new UiNoticeLayer(bridge, (notice, gone) => drawNotice(s.stage, notice, gone));
-    bridge.onScreen({ notice: (notice) => layer.say(notice) });
-    bridge.onWorld(() => layer.sync());
-    return { bridge, heard, layer, ...s };
-  }
-
-  it("should play nothing as a notice is drawn, in each world's look", () => {
-    const t = heardLayer();
-    t.bridge.report(aWorld("run"));
-
-    t.bridge.notice(town("Your bag is full."));
-    t.bridge.notice(field("The field will not let you go yet. Ask again."));
-    t.bridge.notice(run("Escape door opened!", palette.safe));
-
-    expect(t.lines.length).toBeGreaterThanOrEqual(3);
-    expect(t.heard()).toEqual([]);
-  });
-
-  it("should play nothing for a notice said while no world is reported: none is drawn", () => {
-    const t = heardLayer();
-
-    t.bridge.notice(town("Too late."));
-
-    expect(t.heard()).toEqual([]);
-  });
-});

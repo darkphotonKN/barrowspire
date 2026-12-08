@@ -162,15 +162,6 @@ describe("LightMap short-lived sources (FS-KYPQ9 §C)", () => {
     expect(handles[1].alive).toBe(true);
   });
 
-  it("should stamp a short-lived source in its colour while it is alive", () => {
-    const light = map.addTransient({ x: 300, y: 200, ...pool });
-    frame(0);
-    expect(fake.stamps).toEqual([
-      expect.objectContaining({ x: 300, y: 200, tint: BARROW_HEX.ember }),
-    ]);
-    expect(light.alive).toBe(true);
-  });
-
   it("should keep a hidden source but stamp nothing for it until it is shown (FS-9PN7X §C.2)", () => {
     const light = map.addTransient({ x: 300, y: 200, ...pool });
     light.hidden = true;

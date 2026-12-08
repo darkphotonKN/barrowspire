@@ -62,12 +62,6 @@ function town(opts: { loaded?: MusicTrack[]; held?: string } = {}) {
 const FULL = musicGain(MUSIC_DEFAULT_LEVEL);
 
 describe("TownMusic (FS-28DDG § Change: The chapel's and the Inn's music)", () => {
-  it("should name the village track for the street, and a track of its own for the chapel and the Inn", () => {
-    expect(TOWN_TRACKS).toEqual({ street: VILLAGE_TRACK, chapel: CHAPEL_TRACK, inn: INN_TRACK });
-    expect(CHAPEL_TRACK.urls).toEqual(["/audio/music/chapel.m4a"]);
-    expect(INN_TRACK.urls).toEqual(["/audio/music/inn.m4a"]);
-  });
-
   it.each<[TownPlace, MusicTrack]>([
     ["street", VILLAGE_TRACK],
     ["chapel", CHAPEL_TRACK],

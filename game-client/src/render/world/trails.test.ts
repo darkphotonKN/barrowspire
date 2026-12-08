@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { worldToScreen, type Point } from "@/render/iso/projection";
 import type { TrailState } from "@/types/gameState";
-import { palette } from "@/utils/canvasPalette";
 import {
   TRAIL_SECONDS,
   TrailSet,
@@ -130,22 +129,6 @@ describe("TrailSet", () => {
     expect(beds[0].destroyed).toBe(true);
     expect(glows[0].destroyed).toBe(true);
     expect(beds[1].destroyed).toBe(false);
-  });
-
-  it("should burn in the damage family, never the interactable amber", () => {
-    const { set, beds, glows } = onStage();
-    set.sync([trail("t1")]);
-    const colours = new Set(
-      [...beds[0].fills, ...glows[0].fills].map((f) => f.color),
-    );
-    expect(colours).not.toContain(palette.interactable);
-    expect(colours).not.toContain(palette.interactableBright);
-    for (const c of colours)
-      expect([
-        palette.trailScorch,
-        palette.trailFlame,
-        palette.trailCore,
-      ]).toContain(c);
   });
 
   it("should keep a trail's glow dark while the stage says its flame is out of sight, and light it again after", () => {

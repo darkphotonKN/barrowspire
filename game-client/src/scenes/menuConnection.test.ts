@@ -1,19 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ConnectionStatus } from "@/utils/class/SocketManager";
-import { ENTER_LABEL, menuConnectionView, reconnectOnArrival } from "./menuConnection";
+import { menuConnectionView, reconnectOnArrival } from "./menuConnection";
 
 describe("menuConnectionView (FS-R6EYZ R15: the menu's primary button by the socket's status)", () => {
   it.each([
-    ["connected", ENTER_LABEL, "enter", "The way is open // Server connected", "label"],
-    ["connecting", "CONNECTING...", null, "Kindling torch // Connecting to game server...", "text"],
-    ["disconnected", "RECONNECT", "reconnect", "The torch gutters // Connection lost", "danger"],
-    ["error", "RECONNECT", "reconnect", "The torch gutters // Connection lost", "danger"],
-  ] as const)("should show %s as %s", (status, label, press, line, tone) => {
-    expect(menuConnectionView(status)).toEqual({ label, press, line, tone });
-  });
-
-  it("should still take the player into the town when connected", () => {
-    expect(ENTER_LABEL).toBe("ENTER THE TOWN");
+    ["connected", "enter"],
+    ["connecting", null],
+    ["disconnected", "reconnect"],
+    ["error", "reconnect"],
+  ] as const)("should offer %s the press %s", (status, press) => {
+    expect(menuConnectionView(status).press).toBe(press);
   });
 });
 

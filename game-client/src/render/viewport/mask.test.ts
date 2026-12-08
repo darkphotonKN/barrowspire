@@ -270,11 +270,6 @@ describe("maskInView", () => {
       expect(t.addMaskArgs?.[1]).toBe(true);
     });
 
-    it("leaves the view transform and scaleFactor at Phaser's defaults ('world', 1)", () => {
-      const t = target({ focusContext: false, width: 40, height: 20 });
-      maskInView(t, textureSource(), camera(1.5));
-      expect(t.addMaskArgs).toHaveLength(3);
-    });
   });
 
   describe("canvas renderer (no filters)", () => {

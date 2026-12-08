@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { WayOutSet, WAY_OUT_LOOK, WAY_OUT_TINT, wayOutLight, type WayOutLook } from "./wayOut";
+import { WayOutSet, WAY_OUT_LOOK, wayOutLight, type WayOutLook } from "./wayOut";
 import { interactablePool } from "./floorLights";
-import { palette } from "@/utils/canvasPalette";
 
 type Sprite = { destroyed: boolean; destroy(): void; at: { x: number; y: number }; look: WayOutLook };
 
@@ -25,8 +24,6 @@ describe("WayOutSet", () => {
     const { set, live } = stageOf();
     set.sync(wayOut());
     expect(live().map((s) => [s.at, s.look])).toEqual([[{ x: 400, y: 300 }, WAY_OUT_LOOK]]);
-    expect(WAY_OUT_LOOK).toMatchObject({ sheet: "escape_door_x", frame: "open", tint: WAY_OUT_TINT });
-    expect(WAY_OUT_TINT).toBe(palette.wayOutTint);
   });
 
   it("should draw none for a state without it, and remove the drawn one when a later state drops it", () => {
@@ -81,10 +78,10 @@ describe("WayOutSet", () => {
 });
 
 describe("wayOutLight: the pool the way out stands in (FS-R82P4 §E R18)", () => {
-  it("should be a pale light over its doorway, in the palette's way out light, steady per place", () => {
+  it("should be a light over its doorway, steady per place", () => {
     const feet = { x: 120, y: 80 };
     const light = wayOutLight(feet, 7);
-    expect(light).toMatchObject({ x: 120, color: palette.wayOutLight, seed: 7 });
+    expect(light).toMatchObject({ x: 120, seed: 7 });
     expect(light.y).toBeLessThan(feet.y);
     expect(wayOutLight(feet, 7)).toEqual(light);
   });

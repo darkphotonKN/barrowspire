@@ -18,10 +18,7 @@ const node = (source: TreeSource, id: string, nodes?: readonly PassiveNodeDef[])
   const found = nodesOf(source, nodes).find((n) => n.id === id);
   if (!found) throw new Error(`no ${id}`);
   return found;
-};
-
-const tip = (source: TreeSource, id: string) => node(source, id).tip.map((l) => l.text);
-const reason = (source: TreeSource, id: string, nodes?: readonly PassiveNodeDef[]) =>
+};const reason = (source: TreeSource, id: string, nodes?: readonly PassiveNodeDef[]) =>
   node(source, id, nodes).tip.filter((l) => l.tone === "reason").map((l) => l.text);
 
 /** The trunk, one upper side, the middle and one lower side: the path to the specializations. */
@@ -173,19 +170,6 @@ describe("the passive tree's depths, lanes and header (FS-8RZ51 V23)", () => {
     expect(node(warrior(), "warrior.m1").lane).toBeUndefined();
   });
 
-  it("should head the tree with the class and the unspent points", () => {
-    expect(treeView(warrior({}, 3)).header).toBe("Warrior · 3 points");
-    expect(treeView(warrior({}, 1)).header).toBe("Warrior · 1 point");
-    expect(treeView(warrior({}, 0)).header).toBe("Warrior · 0 points");
-  });
-
-  it("should head a specialized character's tree with the spec name, not the class (FS-E1ZDG §Change: The specialization name replaces the class name, N3)", () => {
-    expect(treeView({ ...warrior({}, 3), specialization: "berserker" }).header).toBe("Berserker · 3 points");
-    // an id the client does not know, or another class's, keeps the class (§Edge States)
-    expect(treeView({ ...warrior({}, 3), specialization: "paladin" }).header).toBe("Warrior · 3 points");
-    expect(treeView({ ...warrior({}, 3), specialization: "hunter" }).header).toBe("Warrior · 3 points");
-  });
-
   it("should read no points when the state carries none", () => {
     expect(treeView({ class: "mage" }).points).toBe(0);
   });
@@ -271,101 +255,6 @@ describe("the rule over a tree that is only data (FS-8RZ51 V11)", () => {
 
   it("should ask on a three-sided group's first node with no headline: the other sides go", () => {
     expect(node(warrior({ "warrior.t6a": 1 }), "warrior.xa", FIXTURE).ask).toBe("Take warrior.xa? The other sides are gone for good.");
-  });
-});
-
-describe("the passive tree's tooltips (FS-8RZ51 R37, V26)", () => {
-  const atLevel20 = (cls: string) => ({ class: cls, level: 20, passive_ranks: {}, passive_points: 0 }) satisfies TreeSource;
-  const tones = (source: TreeSource, id: string) => node(source, id).tip.map((l) => [l.text, l.tone]);
-
-  it("should say a traversal node's name, kind, rank and one line, <Name>: <effect>, held marked, with no tier line", () => {
-    const n = node(warrior({ "warrior.r1": 1 }), "warrior.r1");
-    expect(n.tip.map((l) => l.text)).toEqual(["Vitality", "Passive", "Rank 1 / 1", "Vitality: +5 max HP"]);
-    expect(n.tip.slice(3).map((l) => [l.tone, l.held])).toEqual([["effect", true]]);
-    expect(node(warrior(), "warrior.r1").tip[3].held).toBe(false);
-  });
-
-  it.each([
-    ["warrior", "Might: +2 Strength"],
-    ["mage", "Might: +2 Intelligence"],
-    ["archer", "Might: +2 Agility"],
-    ["mercenary", "Might: +2 Strength, +2 Agility"],
-  ])("should name the %s's attributes on Might", (cls, line) => {
-    expect(tip(atLevel20(cls), `${cls}.r2`)).toContain(line);
-  });
-
-  it("should read Haste and Fleetness from the golden too", () => {
-    expect(tip(warrior(), "warrior.ua1")).toContain("Haste: +2% attack speed");
-    expect(tip(warrior(), "warrior.ub1")).toContain("Fleetness: +2% move speed");
-  });
-
-  it("should show a Vitality retuned in the golden at its new number, with no copy edit", () => {
-    const retuned: PassiveNodeDef[] = [
-      { id: "warrior.r1", class: "warrior", slot: "r1", kind: "traversal", maxRank: 1, requires: [], minLevel: 0, perRank: { stat: "max_hp", amount: 7, unit: "flat" } },
-    ];
-    expect(node(warrior(), "warrior.r1", retuned).tip.map((l) => l.text)).toContain("Vitality: +7 max HP");
-  });
-
-  it("should label a kicker's R3 rule as the last rank's", () => {
-    expect(tip(warrior(held("warrior", ["r1", "r2", "ua1"])), "warrior.t2a")).toEqual([
-      "Heavy Hand",
-      "Kicker",
-      "Rank 0 / 3",
-      "Rank 1: +6% slash damage",
-      "Rank 2: +6% slash damage",
-      "Rank 3: +6% slash damage",
-      "Rank 3 kicker: A slash that hits 2 or more monsters refunds 5 stamina.",
-    ]);
-  });
-
-  it.each([
-    ["warrior", "Earthbreaker", "Slam the ground: hit and stun everything within 90 px for 1 s (0.5 s on a boss)."],
-    ["mage", "Blink", "Teleport up to 180 px toward the cursor; walls stop you."],
-    ["archer", "Arrow Rain", "Five volleys of arrows fall on a 70 px circle over 1.5 s."],
-    ["mercenary", "Settle the Debt", "A flurry all round you that spends every parry charge, harder for each one."],
-  ])("should name the %s's ability, say what it does and that it casts with 3", (cls, name, line) => {
-    const ranks = held(cls, ["r1", "r2", "ua1", "m1", "m2"]);
-    expect(tip({ class: cls, level: 10, passive_ranks: ranks, passive_points: 1 }, `${cls}.t3`)).toEqual([name, "Ability", "Rank 0 / 1", line, "Cast with 3."]);
-  });
-
-  it.each([
-    ["warrior", "t6a", "Guardian", "Last Stand: once per floor, a hit that would kill you leaves you at 1 HP and refills your stamina."],
-    ["warrior", "t6b", "Berserker", "Blood price: 33% less max HP for +25% attack speed and +10% damage; each slash that hits heals 1.5% of max HP."],
-    ["mage", "t6a", "Spellwarden", "Arcane Ward: a quarter of each hit's damage comes off your mana first, and magic hits deal 10% less."],
-    ["mage", "t6b", "Pyromancer", "Combustion: a fireball crit explodes for half its damage on every other monster within 60 px."],
-    ["archer", "t6a", "Hunter", "Split Shot: an arrow crit splits off a 60% arrow at the nearest other monster within 220 px."],
-    ["archer", "t6b", "Shadow Ranger", "Shadow Shot pierces every target in its line; each monster it hits refunds 8 stamina."],
-    ["mercenary", "t6a", "Duelist", "Quick riposte: your cut ripostes at 2 parry charges and spends only 2."],
-    ["mercenary", "t6b", "Sellsword", "Five parry charges and no riposte; each charge held gives +5% cut damage and +5% attack speed."],
-  ])("should say what the %s's %s does after its title, the look a faint note last", (cls, slot, title, line) => {
-    const source = { class: cls, level: 20, passive_ranks: held(cls, TO_M4), passive_points: 1 };
-    const lines = tones(source, `${cls}.${slot}`);
-    expect(lines.slice(3)).toEqual([
-      [`Grants the title ${title}.`, "grant"],
-      [line, "grant"],
-      ["Your look changes.", "note"],
-    ]);
-  });
-
-  it("should keep the look's note last, after a reason, and never on the main line", () => {
-    const source = warrior(held("warrior", ["r1", "r2", "ua1", "m1", "m2", "t3", "m3", "la1"]), 0, 19);
-    expect(tones(source, "warrior.t6a").slice(3)).toEqual([
-      ["Grants the title Guardian.", "grant"],
-      ["Last Stand: once per floor, a hit that would kill you leaves you at 1 HP and refills your stamina.", "grant"],
-      ["Not reachable yet: take Vitality first.", "reason"],
-      ["Not reachable yet: reach level 20.", "reason"],
-      ["Your look changes.", "note"],
-    ]);
-    for (const n of nodesOf(warrior())) expect(n.tip.filter((l) => l.text.includes("look")).map((l) => l.tone), n.id).toEqual(n.kind === "specialization" ? ["note"] : []);
-  });
-
-  it("should say no points are left on an open node with none, and at level 1 how to earn the first", () => {
-    expect(reason(warrior({}, 0, 5), "warrior.r1")).toEqual(["No points to spend."]);
-    expect(reason(warrior({}, 0, 1), "warrior.r1")).toEqual(["Reach level 2 for your first point."]);
-  });
-
-  it("should give a node at max no reason line", () => {
-    expect(reason(warrior({ "warrior.r1": 1 }, 0), "warrior.r1")).toEqual([]);
   });
 });
 

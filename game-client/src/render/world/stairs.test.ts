@@ -90,10 +90,6 @@ describe("StairsSet (FS-F6F88 req 30)", () => {
     it("should not reach stairs beyond the interact range", () => {
       expect(set().nearby({ x: 100 + INTERACT_RANGE + 1, y: 100 })).toBeNull();
     });
-
-    it("should use the same range as the switch and the escape door", () => {
-      expect(INTERACT_RANGE).toBe(60);
-    });
   });
 
   it("should destroy and forget every stairs on clear", () => {

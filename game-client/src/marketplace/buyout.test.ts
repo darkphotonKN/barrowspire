@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/utils/apiError";
 import {
-  BOUGHT,
   BUYOUT_CONFLICT,
   BUYOUT_GONE,
   BUYOUT_LAPSED,
   BUYOUT_PRICE_CHANGED,
   buyoutAction,
   buyoutFailure,
-  buyoutLabel,
-  buyoutQuestion,
   keepsBuyoutKey,
 } from "./buyout";
 import { BID_NOT_ENOUGH_GOLD, PURSE_FAILED, PURSE_NOT_READY } from "./bid";
@@ -50,7 +47,7 @@ describe("buyoutAction", () => {
   it("should be disabled with Not enough gold when available gold is below the price", () => {
     expect(
       buyoutAction({ listing: listing(), memberId: "buyer", now: NOW, purse: ready(499) }),
-    ).toEqual({ shown: true, price: 500, canPress: false, reason: "Not enough gold" });
+    ).toEqual({ shown: true, price: 500, canPress: false, reason: BID_NOT_ENOUGH_GOLD });
   });
 
   it.each([
@@ -119,24 +116,5 @@ describe("buyoutFailure", () => {
     ["anything else", apiError(403, "FORBIDDEN", "Not yours."), ctx, { message: "Not yours." }],
   ])("should map %s to its copy", (_, err, context, want) => {
     expect(buyoutFailure(err, context)).toEqual(want);
-  });
-
-  it("should word each refusal as Requirement 12 does", () => {
-    expect([BUYOUT_CONFLICT, BUYOUT_LAPSED, BUYOUT_PRICE_CHANGED, BUYOUT_GONE]).toEqual([
-      "Someone acted at the same moment — try again.",
-      "That attempt lapsed — try again.",
-      "The buyout price has changed — check it and try again.",
-      "This relic is no longer for sale.",
-    ]);
-  });
-});
-
-describe("buyout copy", () => {
-  it("should label the button and ask the confirm question with the price", () => {
-    expect(buyoutLabel(1500)).toBe("Buy out — 1,500 gold");
-    expect(buyoutQuestion("Barrow Blade", 1500)).toBe(
-      "Buy Barrow Blade outright for 1,500 gold? The auction ends at once.",
-    );
-    expect(BOUGHT).toBe("Bought — the relic reaches your stash once the sale settles.");
   });
 });

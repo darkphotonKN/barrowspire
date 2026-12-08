@@ -1,5 +1,3 @@
-import { createRequire } from "node:module";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { MOUSE_MOVE, UiScenePointer, hearMove, type InputCamera } from "./uiScenePointer";
 
@@ -255,11 +253,3 @@ describe("hearMove: the world hears a move the UI scene took, through Phaser's o
 });
 
 // The rules lean on Phaser 4.2.1's input: its move code is the one they hand the world.
-describe("Phaser 4.2.1's input, as the rules lean on it", () => {
-  const phaserSrc = path.join(path.dirname(createRequire(import.meta.url).resolve("phaser/package.json")), "src");
-  const load = (file: string) => createRequire(import.meta.url)(path.join(phaserSrc, file));
-
-  it("should number a mouse move as MOUSE_MOVE does (input/const.js)", () => {
-    expect(load("input/const.js").MOUSE_MOVE).toBe(MOUSE_MOVE);
-  });
-});

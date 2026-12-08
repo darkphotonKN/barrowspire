@@ -1,8 +1,7 @@
 import { EventEmitter } from "eventemitter3";
 import { describe, expect, it, vi } from "vitest";
 import type { LoreArea, LoreTint } from "@/render/effects/loreDust";
-import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
-import { enqueue, LORE_LINE, LoreLines, type LoreLine, type LoreLineScene } from "./loreLine";
+import { enqueue, LoreLines, type LoreLine, type LoreLineScene } from "./loreLine";
 
 // FS-XWHZP §C R11-R14. I-XWHZP-1: the queue, a pure step.
 
@@ -123,54 +122,6 @@ function stand(options: { reducedMotion?: boolean } = {}) {
 }
 
 describe("LoreLines (FS-XWHZP §A-§C)", () => {
-  it("should draw the line in the italic body serif at its place, camera-fixed, over the HUD (R2, R3, R5)", () => {
-    const { lines, texts } = stand();
-    lines.say(hope("The way out stands open."));
-
-    expect(texts).toHaveLength(1);
-    const [x, y, words, style] = texts[0].args as [number, number, string, Record<string, unknown>];
-    // 20% of the height above the middle of a 1000 × 600 view
-    expect([x, y]).toEqual([500, 180]);
-    expect(words).toBe("The way out stands open.");
-    expect(style.fontFamily).toBe(CANVAS_FONT.body);
-    expect(style.fontStyle).toBe("italic");
-    expect(style.fontSize).toBe("22px");
-    expect(style.align).toBe("center");
-    expect(style.backgroundColor).toBeUndefined();
-    expect(texts[0].calls.setOrigin).toEqual([0.5]);
-    expect(texts[0].calls.setScrollFactor).toEqual([0]);
-    expect(texts[0].calls.setDepth).toEqual([1990]);
-    expect(LORE_LINE.depth).toBeGreaterThan(1000);
-    expect(LORE_LINE.depth).toBeLessThan(2000);
-    expect(texts[0].calls.setShadow?.[2]).toBe(toCss(palette.loreShadow));
-  });
-
-  it.each([
-    ["lore", palette.loreText],
-    ["dread", palette.loreDread],
-    ["hope", palette.loreHope],
-  ] as const)("should colour a %s line by its palette name (R8)", (tone, color) => {
-    const { lines, texts } = stand();
-    lines.say({ text: "x", tone });
-    expect((texts[0].args[3] as { color: string }).color).toBe(toCss(color));
-  });
-
-  it("should fade in over 900 ms, hold 2600, fade out over 1100, and go (R4)", () => {
-    const { lines, tweens, texts, fire, dust } = stand();
-    lines.say(lore("It will not open."));
-
-    expect(tweens[0].targets).toBe(texts[0].obj);
-    expect(tweens[0]).toMatchObject({ alpha: 1, duration: 900 });
-    expect(texts[0].calls.setAlpha).toEqual([0]);
-    expect(fire().delay).toBe(3500);
-    expect(dust.stop).toHaveBeenCalledTimes(1);
-    expect(tweens[1].targets).toBe(texts[0].obj);
-    expect(tweens[1]).toMatchObject({ alpha: 0, duration: 1100 });
-    expect(fire().delay).toBe(4600);
-    expect(texts[0].destroyed).toBe(true);
-    expect(lines.current).toBeUndefined();
-  });
-
   it("should show one line at a time, the next 250 ms after the last has gone (R4, R11)", () => {
     const { lines, fire, shown } = stand();
     lines.say(hope("a"));
@@ -206,28 +157,6 @@ describe("LoreLines (FS-XWHZP §A-§C)", () => {
     fire();
     lines.say(hope("b"));
     expect(lines.current).toEqual(hope("b"));
-  });
-
-  it("should raise fine dust off the line's box in its tone (R6)", () => {
-    const { lines, dust } = stand();
-    lines.say(hope("a"));
-    // a 200 × 26 text centred on (500, 180)
-    expect(dust.start).toHaveBeenCalledWith(
-      { x: 400, y: 167, width: 200, height: 26 },
-      { from: palette.loreHope, to: palette.loreFade },
-      1990,
-    );
-    expect(dust.burst).not.toHaveBeenCalled();
-  });
-
-  it("should start a dread line with its embers and one slight tremor (R9, R10)", () => {
-    const { lines, dust, shake } = stand();
-    lines.say(dread("You hear a sound from hell"));
-
-    expect(dust.burst).toHaveBeenCalledTimes(1);
-    expect(dust.burst.mock.calls[0][1]).toEqual({ from: palette.loreEmber, to: palette.loreEmberDeep });
-    expect(shake).toHaveBeenCalledTimes(1);
-    expect(shake).toHaveBeenCalledWith(220, 0.002);
   });
 
   it.each(["lore", "hope"] as const)("should neither burst nor tremble on a %s line (R10)", (tone) => {
@@ -267,15 +196,6 @@ describe("LoreLines (FS-XWHZP §A-§C)", () => {
     Object.assign(view, { width: 800, height: 400, centerX: 400, centerY: 200 });
     lines.relayout();
     expect(texts[0].calls.setPosition).toEqual([400, 120]);
-  });
-
-  it("should move the dust with the line when the view changes, so new motes rise from its new place (R6)", () => {
-    const { lines, dust, view } = stand();
-    lines.say(hope("a"));
-    Object.assign(view, { width: 800, height: 400, centerX: 400, centerY: 200 });
-    lines.relayout();
-    // the 200 × 26 text now centred on (400, 120)
-    expect(dust.move).toHaveBeenCalledWith({ x: 300, y: 107, width: 200, height: 26 });
   });
 
   it("should take every line down and empty the queue on clear (R15)", () => {

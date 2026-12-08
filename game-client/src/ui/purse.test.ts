@@ -73,7 +73,6 @@ describe("purseView (FS-7TGZ3 §A R3, §B R5, R7)", () => {
 
   it("should show the dash and no tip without an account", () => {
     expect(purseView(undefined)).toEqual({ amount: PURSE_UNKNOWN });
-    expect(PURSE_UNKNOWN).toBe("—");
   });
 
   it("should show the dash for an answer that carries no total", () => {

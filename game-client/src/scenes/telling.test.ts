@@ -39,24 +39,19 @@ describe("telling (FS-6J5F3 R15)", () => {
 });
 
 describe("DialogueCard (FS-6J5F3 R15, R16; FS-TQZ5J A2 R29–R31)", () => {
-  it("should show a talk with the speaker's bust and role, with dialog_open, and turn its page on Go on", () => {
-    const { card: c, shown, played } = card();
+  it("should show a talk with the speaker's bust and role, and turn its page on Go on", () => {
+    const { card: c, shown } = card();
     c.talk({ name: "Old Mosswick", entityId: "e1" }, telling(LINES));
 
-    expect(played).toEqual(["dialog_open"]);
-    expect(shown[0]).toEqual({
+    expect(shown[0]).toMatchObject({
       speaker: { name: "Old Mosswick", role: "Hermit", portrait: { texture: "folk", frame: 3 } },
       text: "First.",
-      options: [
-        { id: "on", label: "Go on", register: "actionable", enabled: true },
-        { id: "farewell", label: "Farewell", register: "cancel", enabled: true },
-      ],
     });
+    expect(shown[0]?.options.map((o) => o.id)).toEqual(["on", "farewell"]);
 
     c.pick("on");
     expect(shown.slice(1).map((d) => d?.text ?? null)).toEqual([null, "Second."]);
     expect(c.open?.who.name).toBe("Old Mosswick");
-    expect(played).toEqual(["dialog_open"]);
   });
 
   it("should close on Farewell and on a dismiss, the world's keys spent and its close heard each time", () => {

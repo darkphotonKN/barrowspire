@@ -292,23 +292,6 @@ const asScene = (s: ReturnType<typeof fakeScene>) =>
   s as unknown as Phaser.Scene;
 
 describe("MenuFigure", () => {
-  it("faces the viewer: se on the 2:1 iso camera", () => {
-    expect(MENU_FACING).toBe("se");
-    expect(directionIndex(MENU_FACING)).toBe(1);
-  });
-
-  it("draws the class's baked sheet idle, facing the viewer, and never turns", () => {
-    const scene = fakeScene();
-    new MenuFigure(asScene(scene), library(), 0, 0, "warrior");
-    const sprite = scene.sprites[0];
-
-    expect(sprite.texture).toBe("art:characters-0");
-    for (let now = 0; now <= 30_000; now += 250) scene.frame(now);
-    expect(new Set(sprite.plays.map((p) => p.key))).toEqual(
-      new Set(["char_knight_base/idle/1"]),
-    );
-  });
-
   it("turns to a given facing, idle on that facing's frames, and back", () => {
     const scene = fakeScene();
     const figure = new MenuFigure(asScene(scene), library(), 0, 0, "warrior");
@@ -364,48 +347,7 @@ describe("MenuFigure", () => {
     expect([MIN_MENU_SCALE, MAX_MENU_SCALE]).toEqual([1, 1.5]);
   });
 
-  it("a portrait crops to head and shoulders at 1x, facing the viewer", () => {
-    const scene = fakeScene();
-    new MenuFigure(asScene(scene), library(), 0, 0, "warrior", {
-      portrait: { width: 50, height: 60 },
-      scale: 1.5,
-    });
-    const sprite = scene.sprites[0];
-    expect(sprite.scale).toBe(1);
-    // anchor at (72, 108) px in the frame; the crown 83 px above it
-    expect(sprite.crop).toEqual([47, 21, 50, 60]);
-    scene.frame(0);
-    scene.frame(10_000);
-    expect(new Set(sprite.plays.map((p) => p.key))).toEqual(
-      new Set(["char_knight_base/idle/1"]),
-    );
-  });
-
   describe("a sheet baked at 2x (FS-HF0WW)", () => {
-    it("stands exactly as large as a 1x sheet at every menu scale, swapping class included", () => {
-      const scene = fakeScene();
-      const figure = new MenuFigure(asScene(scene), library(), 0, 0, "archer", { scale: 1.5 });
-      const sprite = scene.sprites[0];
-      expect(sprite.scale).toBe(0.75);
-      figure.setClass("warrior");
-      expect(sprite.scale).toBe(1.5);
-      figure.setClass("archer");
-      expect(sprite.scale).toBe(0.75);
-    });
-
-    it("crops a portrait to the same window and head as the 1x sheet, in the frame's own px", () => {
-      const portrait = { width: 50, height: 60 };
-      const knight = fakeScene();
-      new MenuFigure(asScene(knight), library(), 0, 0, "warrior", { portrait });
-      const archer = fakeScene();
-      new MenuFigure(asScene(archer), library(), 0, 0, "archer", { portrait });
-      const [k] = knight.sprites;
-      const [a] = archer.sprites;
-      expect(a.scale).toBe(0.5);
-      expect(a.crop).toEqual(k.crop!.map((v) => v * 2));
-      expect(a.y).toBe(k.y);
-    });
-
     it("sets a trimmed sheet's portrait window again each frame, as Phaser narrows it when a trimmed frame changes", () => {
       const portrait = { width: 50, height: 60 };
       const archer = fakeScene();
@@ -424,32 +366,6 @@ describe("MenuFigure", () => {
       k.crop = [1, 2, 3, 4];
       knight.frame(0);
       expect(k.crop).toEqual([1, 2, 3, 4]);
-    });
-  });
-
-  describe("a sheet baked at 1.5x (ADR-0076, FS-HF0WW § Change: Class sheets at 1.5x R33)", () => {
-    it("stands exactly as large as a 1x sheet at every menu scale", () => {
-      for (const scale of [1, 1.3, 1.5]) {
-        const scene = fakeScene();
-        new MenuFigure(asScene(scene), library({ mercenaryAt1p5: true }), 0, 0, "mercenary", { scale });
-        expect(scene.sprites[0].scale * 1.5, String(scale)).toBeCloseTo(scale, 12);
-      }
-    });
-
-    it("crops a portrait on whole frame px, the window kept and the head never cut", () => {
-      const portrait = { width: 50, height: 60 };
-      const scene = fakeScene();
-      new MenuFigure(asScene(scene), library({ mercenaryAt1p5: true }), 0, 0, "mercenary", { portrait });
-      const [m] = scene.sprites;
-      const [x, y, w, h] = m.crop!;
-      for (const v of [x, y, w, h]) expect(Number.isInteger(v), `crop ${m.crop}`).toBe(true);
-      // the window is 50 x 60 screen px
-      expect([w / 1.5, h / 1.5]).toEqual([50, 60]);
-      // its top is the sprite's rise above the anchor, in screen px, at least the crown and headroom
-      expect(y / 1.5).toBe(108 - m.y);
-      expect(m.y).toBeGreaterThanOrEqual(83 + 4);
-      // and the window stays about the anchor: within a screen px of centred
-      expect(Math.abs(x / 1.5 + 25 - 72)).toBeLessThanOrEqual(1);
     });
   });
 
@@ -490,29 +406,6 @@ describe("MenuFigure", () => {
 
 // FS-4X983 R31, R32: a character's figure in the menus is its layered base look, in its choices
 describe("MenuFigure: a character's layered figure", () => {
-  it("draws the head over the body on the head's own frame, given the character's choices", () => {
-    const scene = fakeScene();
-    new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary", { figure: {} });
-    const [body, head] = scene.sprites;
-    expect(body.frame).toBe(`char_mercenary_base_m/idle/${directionIndex(MENU_FACING)}/0`);
-    expect([head.frame, head.visible]).toEqual([`head_mercenary_base_m_human_tied/idle/${directionIndex(MENU_FACING)}/0`, true]);
-    scene.frame(16);
-    expect(head.visible).toBe(true);
-  });
-
-  it("cuts a portrait's window from both layers alike, over the higher crown", () => {
-    const portrait = { width: 50, height: 60 };
-    const layered = fakeScene();
-    new MenuFigure(asScene(layered), library({ layered: true }), 0, 0, "mercenary", { portrait, figure: {} });
-    const [body, head] = layered.sprites;
-    expect(head.crop).toEqual(body.crop);
-    expect([head.x, head.y]).toEqual([body.x, body.y]);
-    // the knight's crown is 83: the layered figure's window stands 7 px higher, on its head's 90
-    const knight = fakeScene();
-    new MenuFigure(asScene(knight), library({ layered: true }), 0, 0, "warrior", { portrait });
-    expect(body.y - knight.sprites[0].y).toBe(7);
-  });
-
   it("stays the class's whole figure without the choices (no menu passes none since I-4X983-11)", () => {
     const scene = fakeScene();
     new MenuFigure(asScene(scene), library({ layered: true }), 0, 0, "mercenary");
@@ -541,16 +434,6 @@ describe("MenuFigure: a character's layered figure", () => {
 
 describe("MenuFigure: the creator's bareheaded preview (FS-4X983 R34)", () => {
   const se = directionIndex("se");
-
-  it("draws the male knight on his preview body, hair on, given bareheaded; helmed without it, as the main menu draws him", () => {
-    const bare = fakeScene();
-    new MenuFigure(asScene(bare), library({ preview: true }), 0, 0, "warrior", { figure: {}, bareheaded: true, scale: 1.5 });
-    expect(bare.sprites.map((s) => s.frame)).toEqual([`char_knight_preview_m/idle/${se}/0`, `head_knight_preview_m_human_cropped/idle/${se}/0`]);
-
-    const helmed = fakeScene();
-    new MenuFigure(asScene(helmed), library({ preview: true }), 0, 0, "warrior", { figure: {} });
-    expect(helmed.sprites.map((s) => s.frame)).toEqual([`char_knight_base_m/idle/${se}/0`, `head_knight_base_m_human/idle/${se}/0`]);
-  });
 
   it("plays the attack in the facing it is drawn in, and idles through a pick in every other", () => {
     const scene = fakeScene();

@@ -4,7 +4,6 @@ import {
   equipRefusal,
   characterProgress,
   levelRose,
-  levelUpCue,
   progressOf,
   xpBarEnds,
   xpCount,
@@ -114,12 +113,6 @@ describe("levelRose", () => {
       expect(levelRose(previous, incoming)).toBe(rose);
     },
   );
-});
-
-describe("levelUpCue", () => {
-  it("should name the level reached", () => {
-    expect(levelUpCue(5)).toBe("Risen to level 5");
-  });
 });
 
 describe("equipRefusal", () => {

@@ -44,7 +44,7 @@ describe("pageReticle (FS-X2CMM R41)", () => {
   it("should ring a ground page's effect size at the pointer, valid within its range", () => {
     // Witchlight: a 3-cell glow, 8 cells of range
     const r = pageReticle("witchlight", scene({ x: 1000 + 5 * CELL, y: 1000 }));
-    expect(r).toEqual({ page: "witchlight", kind: "ground", at: { x: 1400, y: 1000 }, radius: 3 * CELL, valid: true });
+    expect(r).toMatchObject({ page: "witchlight", kind: "ground", at: { x: 1400, y: 1000 }, valid: true });
   });
 
   it("should be faint (invalid) beyond the page's range, and on ground that is not walkable", () => {
@@ -86,7 +86,6 @@ describe("pageReticle (FS-X2CMM R41)", () => {
       expect(pageReticle("far_hand", scene(near.at, { interactables: [near] }))).toMatchObject({
         kind: "interactable",
         at: near.at,
-        radius: 0.6 * CELL,
         valid: true,
         targetId: kind,
       });

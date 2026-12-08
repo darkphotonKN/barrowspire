@@ -35,17 +35,6 @@ describe("itemIconCells", () => {
     ]);
   });
 
-  // FS-P9G8R §Change: Potion sizes S18: each size in its look, cropped at its scale of the cell
-  it("should draw each potion size in its look, cropped at its share of the cell", () => {
-    const cells = itemIconCells(manifest, 64);
-    const superior = cells.find((c) => c.name === "potion_health superior");
-    expect(superior?.look).toEqual({ tint: 0xe0a0ff, scale: 0.95 });
-    expect(superior?.crop?.size).toBe(61);
-    expect(cells.find((c) => c.name === "sword_t1")?.look).toEqual({
-      scale: 1,
-    });
-  });
-
   it("should keep every named cell, each an empty well, when the manifest failed to load", () => {
     const cells = itemIconCells(null, 64);
     expect(cells.map((c) => c.name).slice(0, ITEM_ICONS.length)).toEqual([

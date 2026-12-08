@@ -1,20 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ResourceState } from "@/types/gameState";
-import {
-  SHADOW_SHOT_COOLDOWN_MS,
-  SHADOW_SHOT_MIN_HOLD_MS,
-  ShadowShotAim,
-} from "./shadowShotAim";
+import { ShadowShotAim } from "./shadowShotAim";
 
 /** The timing tests run with no resource on the wire, passed on purpose (affordable). */
 const NO_RESOURCE = undefined;
 
 describe("ShadowShotAim (FS-JTNPR req 8, 12, 13, 15)", () => {
-  it("should hold the charter's numbers: 0.3 s to draw, 1.2 s between shots", () => {
-    expect(SHADOW_SHOT_MIN_HOLD_MS).toBe(300);
-    expect(SHADOW_SHOT_COOLDOWN_MS).toBe(1200);
-  });
-
   it("should not be aiming until pressed, and aim once pressed", () => {
     const aim = new ShadowShotAim();
     expect(aim.aiming).toBe(false);

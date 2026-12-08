@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SealState } from "@/types/gameState";
-import { COUNTDOWN_BAR_H } from "./countdownBar";
-import { SEAL_WINDOW_LINE, SealWindowClock, sealWindowFrame } from "./sealWindow";
+import { SealWindowClock } from "./sealWindow";
 
 const braziers = (window_ends_in?: number): SealState => ({ kind: "braziers", stage: 1, stages: 1, broken: false, window_ends_in });
 
@@ -51,16 +50,4 @@ describe("the Braziers window's countdown (FS-5FZ4J §J R53, FS-B3NDZ)", () => {
     expect(ended.see(undefined)).toEqual({ view: null, changed: false });
   });
 
-  it("should say the braziers burn", () => {
-    expect(SEAL_WINDOW_LINE).toBe("The braziers burn.");
-  });
-
-  it("should stand its panel at the top centre, under the run's notices, the bar along its foot", () => {
-    const f = sealWindowFrame(1280);
-    expect(f.panel.x + f.panel.width / 2).toBe(640);
-    expect(f.panel.y).toBeGreaterThan(100);
-    expect(f.bar).toEqual({ x: f.panel.x, y: f.panel.y + f.panel.height - COUNTDOWN_BAR_H, width: f.panel.width, height: COUNTDOWN_BAR_H });
-    expect(f.seconds.y).toBeGreaterThan(f.line.y);
-    expect(f.seconds.y + f.seconds.height).toBeLessThanOrEqual(f.bar.y);
-  });
 });

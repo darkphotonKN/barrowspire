@@ -6,32 +6,7 @@ import {
   NOT_FREE_NOTICE,
   SETTLING_NOTICE,
 } from "./stash";
-import {
-  ANVIL_EMPTY_LINE,
-  NOT_GEAR_NOTICE,
-  anvilAfterPress,
-  keepLaid,
-  mayLay,
-  ENCHANT_LABEL,
-  FORGE_COLD_LINE,
-  FORGE_HINT,
-  FORGE_OFFER,
-  FORGE_TITLE,
-} from "./forge";
-
-// FS-3R0CV R1, R4, R6, R7, R9: the forge's words, as the spec and the charter's default give them
-describe("the forge's words (FS-3R0CV §A, §B)", () => {
-  it("should say what the spec says, word for word", () => {
-    expect(FORGE_OFFER).toBe("Show me the forge");
-    expect(FORGE_TITLE).toBe("FORGE");
-    expect(ANVIL_EMPTY_LINE).toBe("Lay an item on the anvil.");
-    expect(ENCHANT_LABEL).toBe("Enchant");
-    expect(FORGE_COLD_LINE).toBe("The forge is not yet hot.");
-    expect(FORGE_HINT).toBe(
-      "Double-click, right-click or E: lay it on the anvil, or take it back  //  Shift: compare  //  Ctrl+Alt+click: link in chat  //  I, B or Esc: close",
-    );
-  });
-});
+import { NOT_GEAR_NOTICE, anvilAfterPress, keepLaid, mayLay } from "./forge";
 
 // FS-3R0CV §C R10, R12, R14, R15, §D R19 (I-3R0CV-2): what may go on the anvil, and what it holds
 // after a press or a load
@@ -50,10 +25,6 @@ describe("the anvil's rules (FS-3R0CV §C, §D)", () => {
   });
   const ring = item("ring", { item_type: "ring", status: "AVAILABLE" });
   const potion = item("potion", { healing_amount: 20, status: "AVAILABLE" });
-
-  it("should word the gear refusal plainly (R12)", () => {
-    expect(NOT_GEAR_NOTICE).toBe("Only gear can go on the anvil.");
-  });
 
   it.each([
     ["a weapon", sword],

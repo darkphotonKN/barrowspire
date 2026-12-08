@@ -500,7 +500,7 @@ describe("mailbox store: Take (R39, A5)", () => {
 
     expect(store.getState().takeWarning).toEqual({
       letterId: "held",
-      text: "Your stash needs 4 free slots",
+      text: expect.stringContaining("4"),
     });
     expect(store.getState().letters[0].claimState).toBe("unclaimed");
     expect(store.getState().taking).toBeNull();

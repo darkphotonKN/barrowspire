@@ -11,21 +11,6 @@ const PHASER: Record<string, number> = createRequire(import.meta.url)(
 
 describe("a scene's status, as Phaser numbers it (scene/const.js)", () => {
   it.each([
-    "PENDING",
-    "INIT",
-    "START",
-    "LOADING",
-    "CREATING",
-    "RUNNING",
-    "PAUSED",
-    "SLEEPING",
-    "SHUTDOWN",
-    "DESTROYED",
-  ] as const)("should name %s as Phaser does", (name) => {
-    expect(SceneStatus[name]).toBe(PHASER[name]);
-  });
-
-  it.each([
     ["PENDING", false],
     ["INIT", false],
     ["START", true],

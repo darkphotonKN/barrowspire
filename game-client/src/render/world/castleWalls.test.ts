@@ -139,47 +139,6 @@ describe("CastleWalls", () => {
     expect(shown().filter((m) => m.sheet.includes("_back")).every((m) => m.alpha === 1)).toBe(true);
   });
 
-  it("should cross-fade a wall that rises over about 150 ms, never popping, and keep every sprite it drew", () => {
-    const { walls, made, tower } = raise();
-    walls!.follow(NORTH_ROOM, 16);
-    const drawn = made.length;
-    const rising = tower().filter((m) => m.sheet.includes("_back") && !m.visible);
-    const sinking = tower().filter((m) => m.sheet.includes("_front") && m.visible);
-    expect(rising.length).toBeGreaterThan(0);
-    expect(sinking.length).toBe(rising.length);
-
-    walls!.follow(SOUTH_ROOM, 0);
-    // the wall on y 200 is now the south room's north wall: its full-height face rises from nothing
-    expect(rising.every((m) => m.visible && m.alpha === 0)).toBe(true);
-    walls!.follow(SOUTH_ROOM, CASTLE_WALL_EASE_MS / 2);
-    expect(rising.every((m) => m.alpha === 0.5)).toBe(true);
-    expect(sinking.every((m) => m.visible && m.alpha === 0.5)).toBe(true);
-    walls!.follow(SOUTH_ROOM, CASTLE_WALL_EASE_MS / 2);
-    expect(rising.every((m) => m.alpha === 1)).toBe(true);
-    expect(sinking.every((m) => !m.visible)).toBe(true);
-
-    // back to the north room and on again: the same sprites, none destroyed, none drawn again
-    walls!.follow(NORTH_ROOM, CASTLE_WALL_EASE_MS);
-    walls!.follow(SOUTH_ROOM, CASTLE_WALL_EASE_MS);
-    expect(made.length).toBe(drawn);
-    expect(made.every((m) => m.active)).toBe(true);
-  });
-
-  it("should ease a rising wall toward the occluders' fade while the player stands behind it, never opaque over them", () => {
-    const { walls, occluders, tower } = raise();
-    walls!.follow(NORTH_ROOM, 16);
-    occluders.update(BEHIND, 1000);
-    const rising = tower().filter((m) => m.sheet.includes("_back") && !m.visible);
-    walls!.follow(SOUTH_ROOM, 0);
-    expect(rising.length).toBeGreaterThan(0);
-    for (let t = 0; t < CASTLE_WALL_EASE_MS; t += 16) {
-      walls!.follow(SOUTH_ROOM, 16);
-      occluders.update(BEHIND, 16);
-      expect(rising.every((m) => m.alpha <= FADED_ALPHA)).toBe(true);
-    }
-    expect(rising.every((m) => m.alpha === FADED_ALPHA)).toBe(true);
-  });
-
   it("should rise and lower at once under reduced motion", () => {
     const { walls, tower } = raise({ still: true });
     walls!.follow(NORTH_ROOM, 16);

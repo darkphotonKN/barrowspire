@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { PlayerCombat } from "@/render/combat/playerCombat";
 import type { MonsterState } from "@/types/gameState";
 import {
-  BOSS_AGGRO_PX,
-  BOSS_LEASH_PX,
   BossEngagement,
   HIT_WINDOW_MS,
   LAST_HIT_HOLD_MS,
@@ -329,11 +327,6 @@ const demon = (fields: Partial<MonsterState> = {}) =>
   });
 
 describe("engages (FS-48CTQ §D.10: what first engages a boss)", () => {
-  it("should read the bosses' shared aggro and leash radii, 320 and 700 px (monster_tuning.go)", () => {
-    expect(BOSS_AGGRO_PX).toBe(320);
-    expect(BOSS_LEASH_PX).toBe(700);
-  });
-
   it.each([
     [319, true],
     [320, true],

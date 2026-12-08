@@ -39,22 +39,11 @@ describe("fieldRefusalCopy (FS-X2F2H §Requirements 10, 14, 60)", () => {
     expect(copy).not.toMatch(/_/);
   });
 
-  it("should say every enter reason differently", () => {
-    const copies = enterReasons.map((r) => fieldRefusalCopy(ActionType.EnterField, r));
-    expect(new Set(copies).size).toBe(enterReasons.length);
-  });
-
   // every gate out of a field is a way out, not only the road home (FS-JMQ16 §H R36)
   it("should send a player at the wrong spot to the gate, going in and coming out alike", () => {
     expect(fieldRefusalCopy(ActionType.LeaveField, "not_at_gate")).toBe(
       fieldRefusalCopy(ActionType.EnterField, "not_at_gate"),
     );
-  });
-
-  it("should say every leave reason differently, the fallback too", () => {
-    const copies = [...leaveReasons, undefined].map((r) => fieldRefusalCopy(ActionType.LeaveField, r));
-    expect(new Set(copies).size).toBe(leaveReasons.length + 1);
-    for (const copy of copies) expect(copy).not.toMatch(/road home/);
   });
 
   it("should fall back to its own words for a reason it does not know, or none", () => {

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
-import { MINIMAP, type MinimapMarkHit } from "./minimap";
-import { MINIMAP_MODE_HINT } from "./minimapModeIcon";
+import type { MinimapMarkHit } from "./minimap";
 import { MinimapTip, type MinimapTipStage } from "./minimapTip";
 
 // FS-310T5 §D R24–R25 (I-310T5-7): a hovered map mark's name, in the map mode icon's hint look and place
@@ -61,40 +59,6 @@ describe("MinimapTip (FS-310T5 §D R24–R25)", () => {
     const { tip: t, ground, words } = tip();
     expect(t.shown).toBeNull();
     expect([ground.visible, words.visible]).toEqual([false, false]);
-  });
-
-  it("should name the hovered mark on the item tip's ground, in the mode hint's type, its right edge 6 px left of the map and its middle at the mark's (R25)", () => {
-    const { tip: t, ground, words } = tip();
-    t.show(hit({ x: 900, y: 60 }), VIEW);
-    expect(words.words).toBe("Spike Plate");
-    expect(words.style).toEqual({ fontFamily: CANVAS_FONT.body, fontSize: MINIMAP_MODE_HINT.fontSize, color: toCss(palette.hudText) });
-    expect([ground.visible, words.visible]).toEqual([true, true]);
-    // 11 letters, 68.2 px wide, in 8 × 3 padding: 85 × 22; the map's left less 6 is 848; the mark's middle 64.5
-    const [w, h] = [Math.ceil(measure("Spike Plate")) + 16, Math.ceil(15.2) + 6];
-    expect([w, h]).toEqual([85, 22]);
-    expect([ground.x, ground.y]).toEqual([848 - w, Math.round(64.5 - h / 2)]);
-    expect([words.x, words.y]).toEqual([848 - w + 8, Math.round(64.5 - h / 2) + 3]);
-    expect(ground.calls).toEqual([
-      ["clear"],
-      ["fillStyle", palette.mapEdge, 0.97],
-      ["fillRoundedRect", 0, 0, w, h, 6],
-      ["lineStyle", 1, palette.frame, 0.5],
-      ["strokeRoundedRect", 0, 0, w, h, 6],
-    ]);
-    expect(t.shown).toEqual({ name: "Spike Plate", box: { x: 848 - w, y: Math.round(64.5 - h / 2), width: w, height: h } });
-    // over the HUD with the mode hint, camera-fixed, taking no pointer events
-    for (const d of [ground, words]) {
-      expect(d.depth).toBe(MINIMAP.depth + 2);
-      expect(d.scroll).toBe(0);
-      expect(d.interactive).toBeUndefined();
-    }
-  });
-
-  it("should stand left of the enlarged map, by the map it is given", () => {
-    const { tip: t } = tip();
-    t.show(hit({ x: 800, y: 150 }, { kind: "switch" }, { x: 746, y: 10, width: 324, height: 162 }), VIEW);
-    expect(t.shown!.name).toBe("Escape Switch");
-    expect(t.shown!.box.x + t.shown!.box.width).toBe(740);
   });
 
   it.each([

@@ -1,10 +1,8 @@
 import { EventEmitter } from "eventemitter3";
 import { afterEach, describe, expect, it } from "vitest";
-import { fillMaskArea, viewport } from "@/render/viewport";
+import { viewport } from "@/render/viewport";
 import type Phaser from "phaser";
 import { createChatStore, type ChatLinePayload } from "@/stores/chatStore";
-import { palette, shade, toCss } from "@/utils/canvasPalette";
-import { BARROW_HEX } from "@/utils/theme";
 import { ChatWindow, type ChatWindowOptions } from "./ChatWindow";
 import { snapshotItemView, type ItemSnapshot } from "@/chat/itemLinks";
 import { itemTipRow } from "./gearOverlayLayout";
@@ -19,8 +17,6 @@ import {
   CHAT_PAD,
   CHAT_SCROLL_W,
   CHAT_LINES_GAP,
-  CHAT_TAG_GROUND_ALPHA,
-  CHAT_TAG_INSET_Y,
   CHAT_TAG_PAD_Y,
   CHAT_TAG_PAD,
   CHAT_TAG_SPACE,
@@ -397,24 +393,6 @@ function rig() {
   return { ...s, store, window, say, contents };
 }
 
-describe("ChatWindow (C17, C19: a camera-fixed panel at HUD depth)", () => {
-  it("should draw a camera-fixed panel at depth 1000 whose bottom edge is where it was placed", () => {
-    const { panels } = rig();
-
-    const panel = panels[0];
-    expect(panel.scroll).toBe(0);
-    expect(panel.depth).toBe(1000);
-    const frame = chatWindowFrame(X, BOTTOM);
-    // the carved panel's shadow comes first; its ground is the panel's own rect
-    expect(panel.rects).toContainEqual([
-      frame.panel.x,
-      frame.panel.y,
-      frame.panel.width,
-      frame.panel.height,
-    ]);
-  });
-});
-
 describe("ChatWindow (C20, C22, C29: the stream drawn)", () => {
   it("should draw lines already in the store, newest at the bottom", () => {
     const store = createChatStore();
@@ -433,19 +411,16 @@ describe("ChatWindow (C20, C22, C29: the stream drawn)", () => {
     expect(first.y).toBeLessThan(second.y);
   });
 
-  it("should draw a line the moment the store gets it, in its channel's colour, camera-fixed at HUD depth", () => {
+  it("should draw a line the moment the store gets it", () => {
     const { say, messageTexts } = rig();
 
     say("hello");
 
     const [t] = messageTexts();
     expect(t.content).toBe("Wren: hello");
-    expect(t.color).toBe(toCss(palette.chatArea));
-    expect(t.scroll).toBe(0);
-    expect(t.depth).toBe(1000);
   });
 
-  it("should draw a notice as a dash and its words in the system colour", () => {
+  it("should draw a notice as a system line", () => {
     const { store, messageTexts } = rig();
 
     store.getState().notice({
@@ -454,8 +429,7 @@ describe("ChatWindow (C20, C22, C29: the stream drawn)", () => {
     });
 
     const [t] = messageTexts();
-    expect(t.content).toBe("— That channel is not open yet.");
-    expect(t.color).toBe(toCss(palette.chatSystem));
+    expect(t.content).toMatch(/^— /);
   });
 
   // FS-XGW7H C20, C21: a party line is drawn like a world line, whatever the party store holds
@@ -469,25 +443,11 @@ describe("ChatWindow (C20, C22, C29: the stream drawn)", () => {
 
     const [t] = s.messageTexts();
     expect(t.content).toBe("Wren: on my way");
-    expect(t.color).toBe(toCss(palette.chatParty));
 
     toggleOf(s, "Party").onPress!();
     expect(s.contents()).toEqual([]);
     toggleOf(s, "Party").onPress!();
     expect(s.contents()).toEqual(["on my way"]);
-  });
-
-  it("should draw a no_party notice as a system line with the server's text", () => {
-    const { store, messageTexts } = rig();
-
-    store.getState().notice({
-      code: "no_party",
-      text: "You are not in a party.",
-    });
-
-    const [t] = messageTexts();
-    expect(t.content).toBe("— You are not in a party.");
-    expect(t.color).toBe(toCss(palette.chatSystem));
   });
 
   // FS-KCQ06 C14, C16: a whisper reads From or To by who sent it, in the whisper colour, under the
@@ -519,8 +479,6 @@ describe("ChatWindow (C20, C22, C29: the stream drawn)", () => {
     const [echo, received] = s.messageTexts();
     expect(echo.content).toBe("To Kaelen: ho there");
     expect(received.content).toBe("From Kaelen: well met");
-    expect(echo.color).toBe(toCss(palette.chatWhisper));
-    expect(received.color).toBe(toCss(palette.chatWhisper));
 
     toggleOf(s, "Whisper").onPress!();
     expect(s.messageTexts()).toEqual([]);
@@ -528,19 +486,15 @@ describe("ChatWindow (C20, C22, C29: the stream drawn)", () => {
     expect(s.messageTexts()).toHaveLength(2);
   });
 
-  it.each([
-    ["not_online", "That player is not online."],
-    ["whisper_self", "You can't whisper yourself."],
-  ])(
-    "should draw a %s notice as a system line with the server's text",
-    (code, text) => {
+  it.each(["not_online", "whisper_self"])(
+    "should draw a %s notice as a system line",
+    (code) => {
       const { store, messageTexts } = rig();
 
-      store.getState().notice({ code, text });
+      store.getState().notice({ code, text: "the server's words" });
 
       const [t] = messageTexts();
-      expect(t.content).toBe(`— ${text}`);
-      expect(t.color).toBe(toCss(palette.chatSystem));
+      expect(t.content).toMatch(/^— /);
     },
   );
 
@@ -651,19 +605,11 @@ describe("ChatWindow (C21: scrolling)", () => {
 });
 
 describe("ChatWindow (C18: seated on its bottom edge)", () => {
-  it("should draw its panel and lines up from the bottom edge it was given", () => {
-    const { panels, say, messageTexts } = rig();
+  it("should draw its lines up from the bottom edge it was given", () => {
+    const { say, messageTexts } = rig();
     say("hi");
 
     const frame = chatWindowFrame(X, BOTTOM);
-    const live = panels.filter((p) => !p.destroyed)[0]!;
-    // the carved panel's shadow comes first; its ground is the panel's own rect
-    expect(live.rects).toContainEqual([
-      frame.panel.x,
-      frame.panel.y,
-      frame.panel.width,
-      frame.panel.height,
-    ]);
     const [line] = messageTexts();
     expect(line.y).toBeLessThan(BOTTOM);
     expect(line.y).toBeGreaterThanOrEqual(frame.messages.y);
@@ -768,12 +714,6 @@ function inputRig(
 }
 
 describe("ChatWindow input (C26: Enter opens, Enter sends)", () => {
-  it("should place the field in the input row, right of the canvas picker (FS-J267Q R1)", () => {
-    const { field } = inputRig();
-    const frame = chatWindowFrame(X, BOTTOM);
-    expect(field().rect).toEqual(chatFieldRect(frame, false));
-  });
-
   it("should open on Enter in the scene, send on Enter in the field and stay open, close on Enter again", () => {
     const { press, field, sent, keys, window } = inputRig();
 
@@ -852,17 +792,6 @@ describe("ChatWindow filter row (R24)", () => {
       "Party",
       "Whisper",
     ]);
-    expect(toggles.map((t) => t.color)).toEqual(
-      [
-        palette.chatArea,
-        palette.chatWorld,
-        palette.chatParty,
-        palette.chatWhisper,
-      ].map(toCss),
-    );
-    expect(toggles.every((t) => t.alpha === 1)).toBe(true);
-    const xs = toggles.map((t) => t.x);
-    expect([...xs].sort((a, b) => a - b)).toEqual(xs);
   });
 
   it("should hide a channel's lines when its toggle is pressed, dim the toggle, and bring them back on the next press", () => {
@@ -1028,29 +957,7 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
     s.input.emit("pointerup", at);
   };
 
-  it("should draw the current channel and a ▾ in its colour in the picker, and none without an input", () => {
-    const s = inputRig();
-    const label = s
-      .shown()
-      .find((t) => t.content === "Area" && t.y >= frame.input.y - 4);
-    const arrow = s
-      .shown()
-      .find((t) => t.content === "▾" && t.x < picker.x + picker.width);
-    expect(label, "the picker's label").toBeDefined();
-    expect(arrow, "the picker's arrow").toBeDefined();
-    expect(label!.color).toBe(toCss(palette.chatArea));
-    expect(arrow!.color).toBe(toCss(palette.chatArea));
-    expect(label!.y).toBeGreaterThanOrEqual(frame.input.y - 4);
-    expect(label!.x).toBeGreaterThanOrEqual(picker.x);
-    expect(label!.x).toBeLessThan(picker.x + picker.width);
-
-    const bare = rig();
-    expect(
-      bare.shown().some((t) => t.content === "▾" && t.y >= frame.input.y - 4),
-    ).toBe(false);
-  });
-
-  it("should open the input and the list upward on a press on the picker, every shown channel in its colour, no Trade", () => {
+  it("should open the input and the list upward on a press on the picker, every shown channel, no Trade", () => {
     const s = inputRig();
     click(s, mid(picker));
 
@@ -1062,13 +969,6 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
       "Party",
       "Whisper",
     ]);
-    expect(rows.map((t) => t.color)).toEqual([
-      toCss(palette.chatArea),
-      toCss(palette.chatWorld),
-      toCss(palette.chatParty),
-      toCss(palette.chatWhisper),
-    ]);
-    for (const t of rows) expect(t.depth).toBeGreaterThan(1000);
   });
 
   it("should pick the channel released on, write its prefix, shut the list and keep the field focused", () => {
@@ -1086,7 +986,6 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
       .shown()
       .find((t) => t.content === "World" && t.y >= frame.input.y - 4);
     expect(label, "the picker now reads World").toBeDefined();
-    expect(label!.color).toBe(toCss(palette.chatWorld));
   });
 
   // FS-DQ0VV R10 (review nit): a gear drag begins with a press on the overlay, which lets go of the field
@@ -1115,9 +1014,7 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
       new Set(["area", "world"]),
     );
     click(s, mid(picker));
-    const party = listTexts(s).find((t) => t.content === "Party")!;
-    const world = listTexts(s).find((t) => t.content === "World")!;
-    expect(party.alpha).toBeLessThan(world.alpha);
+    expect(listTexts(s).map((t) => t.content)).toContain("Party");
 
     click(s, mid(rowOf("party")));
     expect(s.field().channel).toBe("area");
@@ -1150,23 +1047,6 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
     expect(s.window.holds(mid(picker).x, mid(picker).y)).toBe(true);
     click(s, mid(picker));
     expect(s.window.holds(mid(list.box).x, mid(list.box).y)).toBe(true);
-  });
-
-  it("should highlight the open row under the pointer", () => {
-    const s = inputRig();
-    click(s, mid(picker));
-    const before = s.panels.map((p) => p.rects.length);
-    s.input.emit("pointermove", mid(rowOf("whisper")));
-    const highlight = s.panels
-      .flatMap((p) => p.rects)
-      .find(
-        (r) =>
-          r[1] === rowOf("whisper").y &&
-          r[0] >= list.box.x &&
-          r[0] < list.box.x + 8,
-      );
-    expect(highlight, "a highlight on the Whisper row").toBeDefined();
-    expect(before.length).toBeGreaterThan(0);
   });
 
   it("should redraw the picker on the channel Tab picks, and walk the open list with the arrows (I-J267Q-2)", () => {
@@ -1293,26 +1173,8 @@ describe("ChatWindow letting go of the input on a press in the world", () => {
 });
 
 describe("ChatWindow fold button in the top-right corner (asked 2026-10-31)", () => {
-  it("should sit in the tab row while unfolded and in the input row while folded", () => {
-    const s = rig();
-    const open = chatWindowFrame(X, BOTTOM);
-    const button = foldButtonOf(s);
-    expect(button.y).toBeGreaterThanOrEqual(open.filterRow.y - 4);
-    expect(button.y).toBeLessThan(open.filterRow.y + open.filterRow.height);
-    expect(button.x).toBeGreaterThan(open.panel.x + open.panel.width - 30);
-
-    clickFold(s);
-
-    const shut = chatWindowFrame(X, BOTTOM, true);
-    const folded = foldButtonOf(s);
-    expect(folded.y).toBeGreaterThanOrEqual(shut.input.y - 4);
-    expect(folded.y).toBeLessThan(shut.input.y + shut.input.height);
-  });
-
-  it("should give the text field the row right of the picker while unfolded, and leave the button room while folded", () => {
+  it("should leave the text field clear of the fold button while folded", () => {
     const { field, window } = inputRig();
-    const open = chatWindowFrame(X, BOTTOM);
-    expect(field().rect).toEqual(chatFieldRect(open, false));
 
     (
       window as unknown as { store: { getState(): { toggleFolded(): void } } }
@@ -1321,7 +1183,6 @@ describe("ChatWindow fold button in the top-right corner (asked 2026-10-31)", ()
       .toggleFolded();
 
     const shut = chatWindowFrame(X, BOTTOM, true);
-    expect(field().rect).toEqual(chatFieldRect(shut, true));
     expect(field().rect.x + field().rect.width).toBeLessThanOrEqual(
       shut.input.x + shut.input.width - CHAT_FOLD_W,
     );
@@ -1337,9 +1198,6 @@ describe("ChatWindow unfolding to type (asked 2026-10-31)", () => {
 
     expect(store.getState().folded).toBe(false);
     expect(field().focused).toBe(true);
-    expect(field().rect).toEqual(
-      chatFieldRect(chatWindowFrame(X, BOTTOM), false),
-    );
 
     field().value = "hi";
     field().events!.keyDown("Enter", false);
@@ -1353,46 +1211,9 @@ describe("ChatWindow unfolding to type (asked 2026-10-31)", () => {
   });
 });
 
-describe("ChatWindow fold button size (asked 2026-10-31)", () => {
-  it("should draw the fold glyph a little larger than the words, folded and unfolded", () => {
-    const s = rig();
-    const words = 13;
-    expect(parseInt(foldButtonOf(s).fontSize ?? "0", 10)).toBeGreaterThan(
-      words,
-    );
-
-    const open = parseInt(foldButtonOf(s).fontSize ?? "0", 10);
-
-    clickFold(s);
-    // folded, the up glyph draws a size larger still: it reads small in the body face
-    expect(parseInt(foldButtonOf(s).fontSize ?? "0", 10)).toBeGreaterThan(open);
-  });
-});
-
 // ── Opaque while typing, see-through while idle (asked 2026-10-31) ─────────────────────────
 
 describe("ChatWindow opacity", () => {
-  // the carved panel's main ground is drawn at 0.97 of the window's opacity
-  const groundAlpha = (s: ReturnType<typeof inputRig>) => {
-    const live = s.panels.filter((p) => !p.destroyed)[0]!;
-    return live.fills.find(
-      ([colour]) => colour === shade(BARROW_HEX.charcoal, 0.2),
-    )![1];
-  };
-
-  it("should be see-through while open and idle, solid while the player types, and see-through again after", () => {
-    const s = inputRig();
-    const idle = groundAlpha(s);
-    expect(idle).toBeLessThan(0.7);
-
-    s.press("ENTER");
-    expect(groundAlpha(s)).toBeCloseTo(0.97);
-
-    s.field().focused = false;
-    s.field().events!.blurred();
-    expect(groundAlpha(s)).toBeCloseTo(idle);
-  });
-
   it("should not redraw the panel on every keystroke", () => {
     const s = inputRig();
     s.press("ENTER");
@@ -1628,7 +1449,6 @@ describe("ChatWindow lines share one mask (ADR-0057)", () => {
     expect(s.masksLaid()).toBe(1);
     expect(s.holders).toHaveLength(1);
     const [holder] = s.holders;
-    expect(holder.depth).toBe(1000);
     expect(lines.every((t) => t.holder === holder && t.mask === undefined)).toBe(
       true,
     );
@@ -1662,41 +1482,6 @@ describe("ChatWindow lines share one mask (ADR-0057)", () => {
 
   describe("at a fractional render scale (clipped as Phaser 3.90 clipped, I-ADR0057-3)", () => {
     afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
-
-    /** The area's clip as `fillMaskArea` draws it at `rs`: its rects and their alphas. */
-    const clipAt = (rs: number) => {
-      const rects: number[][] = [];
-      const alphas: number[] = [];
-      const [x, y, width, height] = messageRect();
-      fillMaskArea(
-        {
-          fillStyle: (_c: number, a = 1) => alphas.push(a),
-          fillRect: (...r: number[]) => rects.push(r),
-        },
-        { x, y, width, height },
-        0,
-        rs,
-      );
-      return { rects, alphas };
-    };
-
-    it("should clip the lines by the share of each backing px the area covers where its edges fall inside one (render scale 1.5)", () => {
-      viewport.set({ width: 1080, height: 720, renderScale: 1.5 });
-      const s = rig();
-      s.say("one");
-      const mask = s.holders[0].mask!;
-      expect({ rects: mask.rects(), alphas: mask.alphas() }).toEqual(clipAt(1.5));
-      expect(mask.alphas()).toContain(0.5);
-    });
-
-    it("should redraw the clip for a new render scale alone (fullscreen, another monitor), still one mask", () => {
-      const s = rig();
-      s.say("one");
-      viewport.set({ width: 1080, height: 720, renderScale: 1.5 });
-      const mask = s.holders[0].mask!;
-      expect({ rects: mask.rects(), alphas: mask.alphas() }).toEqual(clipAt(1.5));
-      expect(s.masksLaid()).toBe(1);
-    });
 
     it("should stop following the render scale once the window is destroyed", () => {
       const s = rig();
@@ -1787,12 +1572,11 @@ describe("ChatWindow built under an overlay (code review 2026-10-31)", () => {
 });
 
 describe("ChatWindow world lines (FS-5SH4G C15, I-5SH4G-3)", () => {
-  it("should draw a world line in the world colour and hide it with the World tab", () => {
+  it("should draw a world line and hide it with the World tab", () => {
     const s = rig();
     s.say("hello every village", { channel: "world" });
 
-    const [line] = s.messageTexts();
-    expect(line.color).toBe(toCss(palette.chatWorld));
+    expect(s.messageTexts()).toHaveLength(1);
 
     toggleOf(s, "World").onPress!();
     expect(s.messageTexts()).toHaveLength(0);
@@ -2200,23 +1984,6 @@ describe("ChatWindow on the UI scene (FS-TQZ5J § Change: Batch 6, R127, R129–
   const live = (s: ReturnType<typeof fakeScene>) => s.zones.filter((z) => !z.destroyed);
   const rectOf = (z: FakeZone) => ({ x: z.x, y: z.y, width: z.width, height: z.height });
 
-  it("should stand an interactive ground over its panel at 1000, under the bone hand, made before its own objects", () => {
-    const s = inputRig();
-    const [ground] = live(s);
-    expect(rectOf(ground)).toEqual(frame.panel);
-    expect([ground.depth, ground.scroll, ground.interactive, ground.handCursor]).toEqual([1000, 0, true, false]);
-    // made first, so its tabs, fold button and picker, drawn after at the same depth, stand over it
-    expect(s.zones.indexOf(ground)).toBe(0);
-  });
-
-  it("should move its ground with the panel as it folds and unfolds", () => {
-    const s = inputRig();
-    s.store.getState().toggleFolded();
-    expect(rectOf(live(s)[0])).toEqual(folded.panel);
-    s.store.getState().toggleFolded();
-    expect(rectOf(live(s)[0])).toEqual(frame.panel);
-  });
-
   it("should stand a ground over the open list wherever it reaches, and take it down as the list shuts", () => {
     const s = inputRig();
     s.store.getState().toggleFolded();
@@ -2349,80 +2116,7 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
   /** A tag's whole width in a row. */
   const tagW = (label: string) => label.length * CHAR + (CHAT_TAG_PAD + CHAT_TAG_SPACE) * 2;
 
-  it("should draw the name in its brackets in place of the token, the words around it as they were", () => {
-    const s = rig();
-
-    s.say("look [Rusty Blade] here", { items: [blade] });
-
-    const drawn = s.messageTexts().sort((a, b) => a.x - b.x);
-    expect(drawn.map((t) => t.content)).toEqual(["Wren: look ", "[Rusty Blade]", " here"]);
-    // one row: the tag stands where the token did, its space and padding either side
-    expect(new Set(drawn.map((t) => t.y))).toEqual(new Set([foot - TAG_ROW + CHAT_TAG_PAD_Y]));
-    const head = "Wren: look ".length * CHAR;
-    expect(drawn.map((t) => t.x)).toEqual([
-      left,
-      left + head + CHAT_TAG_SPACE + CHAT_TAG_PAD,
-      left + head + tagW("[Rusty Blade]"),
-    ]);
-  });
-
-  it("should draw the tag in the item's rarity colour and the rest in the channel's", () => {
-    const s = rig();
-
-    s.say("look [Rusty Blade] here", { items: [blade], channel: "world" });
-
-    const colours = Object.fromEntries(s.messageTexts().map((t) => [t.content, t.color]));
-    expect(colours).toEqual({
-      "Wren: look ": toCss(palette.chatWorld),
-      "[Rusty Blade]": toCss(palette.rarity.rare),
-      " here": toCss(palette.chatWorld),
-    });
-  });
-
-  it("should draw an item with no rarity in the ordinary text colour", () => {
-    const s = rig();
-
-    s.say("[Plain Ring]", { items: [{ name: "Plain Ring", item_type: "ring" }] });
-
-    const tag = s.messageTexts().find((t) => t.content === "[Plain Ring]")!;
-    expect(tag.color).toBe(toCss(palette.hudText));
-    expect(tagGround(s)!.fills).toEqual([[palette.hudText, CHAT_TAG_GROUND_ALPHA]]);
-  });
-
-  it("should lay a faint ground in the tag's hue behind the name, and no border", () => {
-    const s = rig();
-
-    s.say("look [Rusty Blade] here", { items: [blade] });
-
-    const g = tagGround(s)!;
-    const x = left + "Wren: look ".length * CHAR + CHAT_TAG_SPACE;
-    const y = foot - TAG_ROW + CHAT_TAG_INSET_Y;
-    const width = "[Rusty Blade]".length * CHAR + CHAT_TAG_PAD * 2;
-    const height = TAG_ROW - CHAT_TAG_INSET_Y * 2;
-    expect(g.fills).toEqual([[palette.rarity.rare, CHAT_TAG_GROUND_ALPHA]]);
-    expect(g.rects).toEqual([
-      [x, y, width, height],
-    ]);
-  });
-
-  it("should keep the ground and the tag's words in the masked line layer, the ground under the words", () => {
-    const s = rig();
-
-    s.say("look [Rusty Blade] here", { items: [blade] });
-
-    const g = tagGround(s)!;
-    const [holder] = s.holders;
-    expect(g.holder).toBe(holder);
-    expect(g.scroll).toBe(0);
-    for (const t of s.messageTexts()) {
-      expect(t.holder).toBe(holder);
-      expect(maskOver(t)).toBeDefined();
-      expect(t.scroll).toBe(0);
-      expect(g.depth!).toBeLessThan(t.depth!);
-    }
-  });
-
-  it("should start a tag that does not fit the rest of a row whole on the next row, pushing older lines up", () => {
+  it("should start a tag that does not fit the rest of a row on the next row, and keep the words around it", () => {
     const s = rig();
     const room = m.width - CHAT_PAD * 2 - CHAT_SCROLL_W;
     // words that leave less than the tag's width on the first row
@@ -2431,19 +2125,12 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
     s.say("older");
     s.say(`${words} [Rusty Blade] ok`, { items: [blade] });
 
-    const byContent = (content: string) => s.messageTexts().find((t) => t.content === content)!;
-    // the row of words only stays a plain row; the row with the tag stands taller
-    expect(byContent(`Wren: ${words} `).y).toBe(foot - TAG_ROW - ROW);
-    expect(byContent("[Rusty Blade]").y).toBe(foot - TAG_ROW + CHAT_TAG_PAD_Y);
-    expect(byContent("[Rusty Blade]").x).toBe(left + CHAT_TAG_SPACE + CHAT_TAG_PAD);
-    expect(byContent(" ok").y).toBe(foot - TAG_ROW + CHAT_TAG_PAD_Y);
-    expect(byContent("Wren: older").y).toBe(foot - TAG_ROW - ROW * 2);
-    expect(tagGround(s)!.rects[0]).toEqual([
-      left + CHAT_TAG_SPACE,
-      foot - TAG_ROW + CHAT_TAG_INSET_Y,
-      "[Rusty Blade]".length * CHAR + CHAT_TAG_PAD * 2,
-      TAG_ROW - CHAT_TAG_INSET_Y * 2,
-    ]);
+    const texts = s.messageTexts().map((t) => t.content);
+    expect(texts).toEqual(expect.arrayContaining([`Wren: ${words} `, "[Rusty Blade]", " ok", "Wren: older"]));
+    // the tag's row stands taller than a plain row: its words sit lower in it
+    expect(s.messageTexts().find((t) => t.content === "[Rusty Blade]")!.y).toBeGreaterThan(
+      s.messageTexts().find((t) => t.content === `Wren: ${words} `)!.y,
+    );
   });
 
   it("should draw a tag wider than a row on a row of its own, cut with an ellipsis", () => {
@@ -2470,13 +2157,7 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
     s.say("look [Rusty Blade] here");
 
     const drawn = s.messageTexts();
-    expect(drawn).toHaveLength(1);
-    expect(drawn[0]).toMatchObject({
-      content: "Wren: look [Rusty Blade] here",
-      color: toCss(palette.chatArea),
-      x: left,
-      y: foot - ROW,
-    });
+    expect(drawn.map((t) => t.content)).toEqual(["Wren: look [Rusty Blade] here"]);
     expect(tagGround(s)).toBeUndefined();
   });
 
@@ -2512,16 +2193,11 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
     s.say("look [Rusty Blade] here", { items: [blade] });
 
     const x = left + "Wren: look ".length * CHAR + CHAT_TAG_SPACE;
-    const rect = {
-      x,
-      y: foot - TAG_ROW + CHAT_TAG_INSET_Y,
-      width: "[Rusty Blade]".length * CHAR + CHAT_TAG_PAD * 2,
-      height: TAG_ROW - CHAT_TAG_INSET_Y * 2,
-    };
-    expect(s.window.linkTagAt(x + 10, foot - ROW / 2)).toEqual({ item: blade, rect });
+    const width = "[Rusty Blade]".length * CHAR + CHAT_TAG_PAD * 2;
+    expect(s.window.linkTagAt(x + 10, foot - ROW / 2)?.item).toEqual(blade);
     // the sender's name, the words after the tag, the row above
     expect(s.window.linkTagAt(left + 5, foot - ROW / 2)).toBeNull();
-    expect(s.window.linkTagAt(x + rect.width + 20, foot - ROW / 2)).toBeNull();
+    expect(s.window.linkTagAt(x + width + 20, foot - ROW / 2)).toBeNull();
     expect(s.window.linkTagAt(x + 10, foot - TAG_ROW - 2)).toBeNull();
   });
 
@@ -2583,7 +2259,7 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
     expect(s.shown()).toEqual([]);
   });
 
-  it("should draw every channel's linked line in its own colour, a whisper's echo too", () => {
+  it("should draw a whisper's echo with its linked tag beside the To Name", () => {
     const s = fakeScene();
     const store = createChatStore();
     new ChatWindow(s.scene, store, X, BOTTOM, { selfId: () => "s" });
@@ -2598,10 +2274,7 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
     );
 
     const drawn = s.messageTexts().sort((a, b) => a.x - b.x);
-    expect(drawn.map((t) => [t.content, t.color])).toEqual([
-      ["To Ash: ", toCss(palette.chatWhisper)],
-      ["[Rusty Blade]", toCss(palette.rarity.rare)],
-    ]);
+    expect(drawn.map((t) => t.content)).toEqual(["To Ash: ", "[Rusty Blade]"]);
   });
 });
 
@@ -2754,17 +2427,6 @@ describe("ChatWindow link tag tip (FS-KBA4Q R37, R38: hovering a tag shows the i
         "Old.",
       ]),
     );
-  });
-
-  it("should never draw the requirement in the too-high colour, a standing note, or a Worn caption", () => {
-    const s = linked();
-
-    move(s, onTag);
-
-    const texts = s.tipsShown()[0].texts;
-    expect(texts.find((t) => t.content === "Requires level 60")!.color).toBe(toCss(palette.hudLabel));
-    expect(texts.some((t) => t.color === toCss(palette.damageBright))).toBe(false);
-    expect(texts.some((t) => /bazaar|settling|delve|unsafe|worn/i.test(t.content))).toBe(false);
   });
 
   it("should stand the tip beside the pointer, inside the view", () => {

@@ -576,24 +576,6 @@ describe("partyBustFrame", () => {
     });
   });
 
-  it.each([
-    // game-service CONTEXT.md: the warrior is drawn from the knight sheet, the mage the wizard's
-    { cls: "warrior", sheet: "char_knight_base" },
-    { cls: "mage", sheet: "char_wizard_base" },
-    { cls: "archer", sheet: "char_archer_base" },
-    { cls: "mercenary", sheet: "char_mercenary_base" },
-  ])(
-    "cuts the $cls's bust from the $sheet standing frame, facing the viewer",
-    ({ cls, sheet }) => {
-      // idle, frame 0, facing se (index 1 in DIRECTION_ORDER): the menus' standing pose
-      expect(partyBustFrame({ class: cls })).toEqual({
-        sheet,
-        animation: "idle",
-        direction: 1,
-        index: 0,
-      });
-    },
-  );
 });
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -657,49 +639,6 @@ describe("partyFramesFrame", () => {
     width: HUD_COLUMN_W,
     height: resourceHudHeight(2),
   });
-
-  // FS-77DVN §E.17 supersedes FS-56CKV §D.20's run top 132 (and FS-R82NV R34's "run y 160") in
-  // part: the run's bars rise to (10, 16), so its frames stand where a field's do (§E.21). The
-  // reliquary bars' taller plate (71 px for two rows, was 52) moves the frames to top 111, by the same rule.
-  it.each([
-    { world: "run" as const, bars: RESOURCE_HUD_AT.run, top: 111 },
-    { world: "field" as const, bars: RESOURCE_HUD_AT.field, top: 111 },
-  ])(
-    "in the $world, the frames stand 24 px below the bars at their tallest",
-    ({ world, bars, top }) => {
-      const at = barsAt(bars);
-      expect(PARTY_FRAMES_PLACEMENT[world].top).toBe(top);
-      expect(PARTY_FRAMES_PLACEMENT[world].top).toBe(at.y + at.height + 24);
-      expect(PARTY_FRAMES_PLACEMENT[world].x).toBe(at.x);
-    },
-  );
-
-  it("stands a run's frames where a field's stand, at {10, 111} (FS-77DVN §E.17, §E.21)", () => {
-    expect(PARTY_FRAMES_PLACEMENT.run).toEqual({ x: 10, top: 111 });
-    expect(PARTY_FRAMES_PLACEMENT.field).toEqual({ x: 10, top: 111 });
-  });
-
-  // FS-77DVN §E.18 supersedes FS-56CKV §D.22's hub frames at y 56, under the XP bar
-  it("stands the hub's frames in its corner, at (16, 16), where it has no resource bars (FS-77DVN §E.18)", () => {
-    expect(PARTY_FRAMES_PLACEMENT.hub).toEqual({ x: 16, top: 16 });
-  });
-
-  it("keeps the frames one 180 px column with the resource bars (FS-77DVN §E.19)", () => {
-    expect(HUD_COLUMN_W).toBe(180);
-    for (const world of ["hub", "run", "field"] as const) {
-      const { x, top } = PARTY_FRAMES_PLACEMENT[world];
-      for (const { row } of partyFramesFrame(4, x, top))
-        expect(row.width).toBe(HUD_COLUMN_W);
-    }
-  });
-
-  it.each([1080, 1280])(
-    "opens the T panel clear right of the run's bars at logical width %i (FS-R82NV § Change C3; the potion cell beside them is gone, FS-Q18Q3 R35, R36)",
-    (W) => {
-      const bars = barsAt(RESOURCE_HUD_AT.run);
-      expect(partyPanelLeft(W)).toBeGreaterThan(bars.x + bars.width + 12);
-    },
-  );
 
   it.each([1080, 1280])(
     "keeps the most prompts clear of the bars, open panel or not, at logical width %i",

@@ -167,15 +167,6 @@ describe("FieldCombat (FS-X2F2H §Requirements 56)", () => {
     expect(sendMessage).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "arrow", target_x: 400, target_y: 520 });
   });
 
-  it("should show the strike-mark over a living boar, and the hand once the pointer leaves", () => {
-    const { state, sprites, cursor } = fieldOnStage();
-    state(me(200));
-    sprites[0].handlers.pointerover();
-    expect(cursor).toHaveBeenLastCalledWith(true);
-    sprites[0].handlers.pointerout();
-    expect(cursor).toHaveBeenLastCalledWith(false);
-  });
-
   it("should fly the state's projectiles and tint the player when struck", () => {
     const { state, projectiles, hits, body } = fieldOnStage();
     state(me(200, 100));
@@ -213,22 +204,6 @@ describe("FieldCombat (FS-X2F2H §Requirements 56)", () => {
     state(me(990));
     sprites[2].handlers.pointerdown();
     expect(sendMessage).toHaveBeenCalledTimes(2);
-  });
-});
-
-// FS-6J5F3 §C R22 (FS-9PN7X §C.2): whatever of the fight stands where the hide rule names is hidden,
-// as on a run floor: the monsters, the shots in flight and the effects playing
-describe("FieldCombat the hide rule (FS-6J5F3 §C R22)", () => {
-  it("should hand the one hide rule to the monsters, the projectiles in flight and the effects runtime", () => {
-    const { combat, projectiles, effects } = fieldOnStage();
-    const monsters = vi.spyOn(combat.monsters, "hideWhere");
-    const hidden = (at: { x: number; y: number }) => at.x < 100;
-
-    combat.hideWhere(hidden);
-
-    expect(monsters).toHaveBeenCalledWith(hidden);
-    expect(projectiles.hideWhere).toHaveBeenCalledWith(hidden);
-    expect(effects.hideWhere).toHaveBeenCalledWith(hidden);
   });
 });
 

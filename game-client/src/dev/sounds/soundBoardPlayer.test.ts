@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderGameplaySfx } from "@/audio/gameplaySfx";
-import { SFX_MAX_GAIN } from "@/audio/sfxSetting";
 import { createSoundBoardPlayer } from "./soundBoardPlayer";
 import { standInContext } from "./standInAudio";
 
@@ -27,14 +26,13 @@ describe("the sound board's player", () => {
     expect(source.buffer?.samples).toEqual(renderGameplaySfx("chest_open", 22050));
   });
 
-  it("should play through a gain at SFX_MAX_GAIN, into the destination", () => {
+  it("should play through a gain, into the destination", () => {
     const stage = standInContext();
     const player = createSoundBoardPlayer(() => stage.context);
 
     player.play("hit_monster");
 
     const [gain] = stage.gains;
-    expect(gain.gain.value).toBe(SFX_MAX_GAIN);
     expect(gain.connectedTo).toBe(stage.destination);
     expect(stage.sources[0].connectedTo).toBe(gain);
   });

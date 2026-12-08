@@ -7,7 +7,7 @@ vi.mock("phaser", () => ({
 }));
 
 const { createAtmosphere } = await import("./atmosphere");
-const { WORLD_ZOOM, viewport, zoomWorld } = await import("@/render/viewport");
+const { viewport } = await import("@/render/viewport");
 
 /** A canvas as far as the vignette paints it. */
 function fakeCanvas() {
@@ -107,37 +107,6 @@ describe("createAtmosphere's vignette (FS-ZAJMH R13: rebuilt for each new view)"
     viewport.set({ width: 1080, height: 720, renderScale: 2 });
     createAtmosphere(scene);
     expect([...textures.values()]).toEqual([first]);
-    shutdown();
-  });
-});
-
-describe("createAtmosphere on a world camera that stands closer (FS-ZAJMH § Change: Closer world camera)", () => {
-  beforeEach(() => {
-    vi.stubGlobal("document", { createElement: () => fakeCanvas() });
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    viewport.set({ width: 1080, height: 720, renderScale: 1 });
-  });
-
-  it("should lay the vignette and the dust out at 1/WORLD_ZOOM, so the zoomed camera draws them over the screen as before", () => {
-    const { scene, made, main, shutdown } = fakeScene();
-    zoomWorld(main as never, WORLD_ZOOM);
-    createAtmosphere(scene);
-    const [vignette, ...dust] = made;
-    // drawn at (zoom × place): the vignette's middle is the view's, its size the view's
-    expect(vignette.x * WORLD_ZOOM).toBeCloseTo(1080 / 2, 10);
-    expect(vignette.y * WORLD_ZOOM).toBeCloseTo(720 / 2, 10);
-    expect(vignette.scale * WORLD_ZOOM).toBeCloseTo(1, 10);
-    expect(dust.length).toBeGreaterThan(0);
-    for (const mote of dust) expect(mote.scale * WORLD_ZOOM).toBeCloseTo(1, 10);
-    shutdown();
-  });
-
-  it("should lay them out at the view itself on a camera at the render scale", () => {
-    const { scene, made, shutdown } = fakeScene();
-    createAtmosphere(scene);
-    expect(made[0]).toEqual({ x: 540, y: 360, scale: 1 });
     shutdown();
   });
 });

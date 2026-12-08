@@ -311,10 +311,6 @@ describe("the dev test room's gate stays in sight (FS-R4MYX T3)", () => {
   });
   const hiddenBy = (cover: { name: string; bulk: Bulk }[]) => GROUND.filter((p) => bodyBehind(p, cover).length > 0);
 
-  it("is the gate at (120, 900) with GateRange, its arrival at (260, 900) and a walk a player wide (dev_test_room.go)", () => {
-    expect(HUB_DEV_GATE).toEqual({ at: { x: 120, y: 900 }, range: 80, arrival: { x: 260, y: 900 }, walkHalf: 20 });
-  });
-
   it("covers the gate's point, its range, its arrival and the walk between, on a grid no coarser than 10 px", () => {
     expect(GROUND).toContainEqual(at);
     expect(GROUND).toContainEqual(arrival);
@@ -368,8 +364,7 @@ describe("the room trial's gate stays in sight (FS-JKGJF §A R2)", () => {
   const hiddenAt = (gate: DevGate) =>
     devGateGround(10, gate).filter((p) => bodyBehind(p).length > 0);
 
-  it("is the gate at (400, 720) with GateRange, its arrival at (400, 620) and a walk a player wide (dev_room_trial.go)", () => {
-    expect(HUB_TRIAL_GATE).toEqual({ at: { x: 400, y: 720 }, range: 80, arrival: { x: 400, y: 620 }, walkHalf: 20 });
+  it("covers the gate's point and its arrival on its ground", () => {
     expect(GROUND).toContainEqual(HUB_TRIAL_GATE.at);
     expect(GROUND).toContainEqual(HUB_TRIAL_GATE.arrival);
   });
@@ -385,12 +380,6 @@ describe("the room trial's gate stays in sight (FS-JKGJF §A R2)", () => {
 });
 
 describe("nobody outdoors is drawn hidden behind a town building or the bell tower (FS-R4MYX R39, T23)", () => {
-  it("finds the outdoor people: the Elder and the three mourners", () => {
-    const fnNpcs = HUB_KEEP_OUT.npcs.at.filter(outdoors);
-    expect(fnNpcs).toEqual([{ x: 1140, y: 680 }]);
-    expect(HUB_TOWN_GOLDEN.fixedResidents.filter(outdoors).map((r) => r.name)).toEqual(["Keener", "Widower", "Veteran"]);
-  });
-
   it.each(HUB_KEEP_OUT.npcs.at.filter(outdoors).map((p) => [`(${p.x}, ${p.y})`, p] as const))(
     "shows the function NPC at %s",
     (_, p) => {

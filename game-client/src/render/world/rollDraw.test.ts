@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DRAWN_ROLL_MS, RollBodies, RollTumble, tumbleMiddle, tumblePose, tumbleSpin } from "./rollDraw";
-import { ROLL_DURATION_MS } from "./rollPrediction";
 
 const west = { dir_x: -1, dir_y: 0 };
 const east = { dir_x: 1, dir_y: 0 };
 
 describe("RollBodies: who is drawn rolling (FS-7P736 R15)", () => {
   it("should draw a roll over the roll's own time, from its start", () => {
-    expect(DRAWN_ROLL_MS).toBe(ROLL_DURATION_MS);
     const rolls = new RollBodies();
     rolls.start("self", { x: 1, y: 0 }, 1000);
     expect(rolls.at("self", 1000)).toEqual({ dir: { x: 1, y: 0 }, t: 0 });

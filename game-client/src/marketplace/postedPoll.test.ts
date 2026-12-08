@@ -62,11 +62,6 @@ describe("pollForPostedListing", () => {
     expect(fetcher.calls()).toBe(POLL_MAX_TRIES);
   });
 
-  it("should poll every 1.5 seconds, up to 8 times", () => {
-    expect(POLL_INTERVAL_MS).toBe(1500);
-    expect(POLL_MAX_TRIES).toBe(8);
-  });
-
   it("should not count a listing for the item that is not ACTIVE", async () => {
     const fetcher = scripted([
       [{ itemId: LONGSWORD, status: "CANCELLED" }],

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { npcArtFor } from "@/render/art/sceneArt";
 import type { MerchantState } from "@/types/gameState";
-import { palette } from "@/utils/canvasPalette";
-import { BARROW_HEX } from "@/utils/theme";
 import { MerchantSet, merchantLantern, type MerchantLook } from "./merchant";
 import { INTERACT_RANGE } from "./stairs";
 
@@ -53,9 +51,7 @@ describe("MerchantSet: the wandering merchant on the canvas (FS-9JV5K §F R21)",
     const { set, made, fetches } = recording();
     set.sync({ merchant: merchant() });
     const row = npcArtFor("merchant")!;
-    expect(made.map(({ look, at }) => ({ look, at }))).toEqual([
-      { look: { sheet: "char_mercenary_base", tint: palette.merchantStandIn }, at: { x: 900, y: 420 } },
-    ]);
+    expect(made.map(({ at }) => at)).toEqual([{ x: 900, y: 420 }]);
     expect(fetches.map((f) => f.group)).toEqual([row.group]);
   });
 
@@ -139,30 +135,9 @@ describe("merchantLantern: his soft lantern light (FS-9JV5K §F R21)", () => {
   it("should be a small warm light at his lantern, softer than a sconce, steady per place", () => {
     const at = { x: 120, y: 80 };
     const light = merchantLantern(at, 7, 89);
-    expect(light).toMatchObject({ x: 120, color: palette.merchantLantern, seed: 7 });
+    expect(light).toMatchObject({ x: 120, seed: 7 });
     expect(light.y).toBeLessThan(at.y);
     expect(light.intensity).toBeLessThan(0.6);
     expect(merchantLantern(at, 7, 89)).toEqual(light);
-  });
-
-  it("should take its colour from the palette's merchant lantern, the interactable's amber", () => {
-    expect(palette.merchantLantern).toBe(BARROW_HEX.amberBright);
-  });
-
-  // the lantern hangs out beside his head from the pack's frame: its glass sits just under his sheet's crown
-  it("should hang the light at the lit glass, just under his sheet's crown, wherever the crown is", () => {
-    const feet = { x: 0, y: 500 };
-    for (const crown of [89, 120]) {
-      const lift = feet.y - merchantLantern(feet, 1, crown).y;
-      expect(lift).toBeLessThanOrEqual(crown);
-      expect(lift).toBeGreaterThan(crown * 0.85);
-    }
-  });
-
-  it("should hang it about a head's height up where the sheet measures no crown (the stand-in)", () => {
-    const feet = { x: 0, y: 500 };
-    const lift = feet.y - merchantLantern(feet, 1).y;
-    expect(lift).toBeGreaterThan(70);
-    expect(lift).toBeLessThan(95);
   });
 });

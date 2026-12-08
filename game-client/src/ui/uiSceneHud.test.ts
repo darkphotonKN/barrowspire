@@ -3,7 +3,7 @@ import type { AbilityBarView } from "./abilityBarView";
 import { RESOURCE_HUD_AT } from "./ResourceHud";
 import { STATUS_MARKS_AT } from "./statusMarks";
 import { GameUiBridge, NO_FACTS, type World, type WorldReport } from "./uiBridge";
-import { HUD_PLACES, UiHudSlot, type HudBuild, type HudKind, type HudMessage } from "./uiSceneHud";
+import { UiHudSlot, type HudBuild, type HudKind, type HudMessage } from "./uiSceneHud";
 
 // FS-TQZ5J § Change: Batch 5, R67–R69, R73: the UI scene's HUD slot builds each piece for the world
 // reported, at its place there, on the first message that shows it; takes them all down as the world
@@ -88,15 +88,6 @@ describe("the UI scene's HUD slot (FS-TQZ5J § Change: Batch 5, R67–R69)", () 
   // FS-77DVN §A, §C.13, §E.17: the level bar in every world, placing itself along the bottom middle;
   // the run's bars in the very top left, as a field's; FS-Q18Q3 R29, R34, R35: the ability bar in a run
   // and a field, placing itself, never in the hub; no card and no potion cell anywhere
-  it("should stand each piece where its world stands it (R69; FS-77DVN; FS-Q18Q3 R29)", () => {
-    expect(HUD_PLACES.hub).toEqual({ progress: true });
-    expect(HUD_PLACES.field).toEqual({ progress: true, bars: RESOURCE_HUD_AT.field, bar: true, roll: true });
-    expect(RESOURCE_HUD_AT.run).toEqual(RESOURCE_HUD_AT.field);
-    // FS-5FZ4J §J R53: a sealed floor's Braziers window counts down in a run alone
-    // FS-5FZ4J §J R55: the status marks beside the run's own health bar, a run's alone
-    expect(HUD_PLACES.run).toEqual({ progress: true, bars: RESOURCE_HUD_AT.run, bar: true, window: true, statusMarks: STATUS_MARKS_AT, contract: true, roll: true });
-  });
-
   it.each([
     ["field", BAR, undefined],
     ["run", BAR, undefined],
@@ -262,41 +253,12 @@ describe("the UI scene's HUD slot (FS-TQZ5J § Change: Batch 5, R67–R69)", () 
     expect(standing()).toHaveLength(1);
   });
 
-  it("should send each standing piece back to its anchor on a new view, and take them all down with the scene", () => {
-    const { slot, built, report, standing } = onHud();
-    report("run");
-    slot.hear(from("run", BAR));
-    slot.hear(from("run", BARS));
-    slot.relayout();
-    expect(built.map((b) => b.relayouts)).toEqual([1, 1]);
-    slot.destroy();
-    expect(standing()).toEqual([]);
-  });
 });
 
 // FS-Q18Q3 §B R12, §L R43: the level bar and the ability bar both stand in the slot, so the slot tells the
 // level bar where the ability bar's top stands while it is up, and nothing crosses the bridge for it
 describe("the level-up cue over the ability bar (FS-Q18Q3 R12, R43)", () => {
   const cue = (built: Built[]) => built.find((b) => b.kind === "progress")?.cueOver;
-
-  it("should tell the level bar the ability bar's top while the bar is up, and none once it comes down", () => {
-    const { slot, built, report } = onHud();
-    report("run");
-    slot.hear(from("run", PROGRESS));
-    expect(cue(built)).toBeNull();
-    slot.hear(from("run", BAR));
-    expect(cue(built)).toBe(BAR_TOP);
-    slot.hear({ world: "run", kind: "bar", bar: null });
-    expect(cue(built)).toBeNull();
-  });
-
-  it("should tell a level bar built after the ability bar where it stands", () => {
-    const { slot, built, report } = onHud();
-    report("field");
-    slot.hear(from("field", BAR));
-    slot.hear(from("field", PROGRESS));
-    expect(cue(built)).toBe(BAR_TOP);
-  });
 
   it("should tell the level bar none in the hub, where no ability bar stands", () => {
     const { slot, built, report } = onHud();
@@ -329,11 +291,4 @@ describe("the UI bridge's HUD (FS-TQZ5J § Change: Batch 5, R68)", () => {
     expect(told).toEqual([from("run", BAR)]);
     expect(JSON.parse(JSON.stringify(told))).toEqual(told);
   });
-});
-
-describe("the HUD slot's wiring, shared (FS-TQZ5J § Change: Batch 6, R138)", () => {
-  it("should keep no test-only accessor of its pieces: what is built is the builder's to read", () => {
-    expect("piece" in UiHudSlot.prototype).toBe(false);
-  });
-
 });

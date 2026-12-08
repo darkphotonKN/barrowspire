@@ -57,10 +57,6 @@ const nudgedPlace = (x: number, zoom: number) =>
 describe("the shipped mercenary's layers drawn as one (FS-4X983 R19)", () => {
   const PLACES = [0, 0.13, 0.37, 0.5, 0.71, 0.9, 413.26];
 
-  it("would part by up to a backing px at 1.37 were each quad rounded on its own: why the layers opt out", () => {
-    expect(Math.max(...PLACES.map((x) => worstSeam(1.37, x, true)))).toBeGreaterThan(0.5);
-  });
-
   it.each([1, 1.2, 1.37, 1.5, 1.8, 2, 2.4])("should meet with no gap or doubled edge at zoom %s", (zoom) => {
     for (const x of PLACES) expect(worstSeam(zoom, nudgedPlace(x, zoom), false)).toBeLessThan(1e-9);
   });

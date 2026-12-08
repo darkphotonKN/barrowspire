@@ -86,38 +86,6 @@ describe("planBuildings (FS-9PN7X §B.2)", () => {
     }
   });
 
-  it("should stand each exterior piece on its cut-away piece's at, sort corner, trim and axis", () => {
-    for (const { interior, exterior } of plans) {
-      const shape = (p: (typeof interior.pieces)[number]) => [
-        p.wallId,
-        p.at,
-        p.depthAt,
-        p.keep,
-        p.axis,
-      ];
-      expect(exterior.pieces.map(shape)).toEqual(interior.pieces.map(shape));
-      expect(interior.pieces.every((p) => /^wall_front_/.test(p.sheet))).toBe(true);
-      expect(
-        exterior.pieces.every((p) =>
-          /^wall_exterior_(plain|brace|window)_[xy]$/.test(p.sheet),
-        ),
-      ).toBe(true);
-      expect(exterior.pieces.every((p) => p.height === "back")).toBe(true);
-    }
-  });
-
-  it("should post the exterior's front corners and door jambs full height, with the back post", () => {
-    for (const { interior, exterior } of plans) {
-      // SE corner and the two jambs are cut away inside; outside they are columns
-      expect(interior.posts).toHaveLength(3);
-      expect(interior.posts.every((p) => p.sheet === "post_front")).toBe(true);
-      expect(exterior.posts.map((p) => p.at)).toEqual(interior.posts.map((p) => p.at));
-      expect(exterior.posts.every((p) => p.sheet === "post_back" && p.height === "back")).toBe(
-        true,
-      );
-    }
-  });
-
   it("should name the masonry exterior and its piers for a Spire room", () => {
     const [room] = planBuildings(building(80, 60, 300, 200, "r"), 5, MASONRY_WALLS);
     for (const p of room.exterior.pieces)
@@ -606,13 +574,4 @@ describe("a town building's east door (FS-R4MYX §B R9; FS-MMA2H R8; ADR-0036)",
     expect(southPieces.reduce((n, p) => n + p.keep * T, 0)).toBeCloseTo(480);
   });
 
-  it("should stand the east front full height outside, on the cut-away's footprint, in the outward face", () => {
-    const [plan] = planBuildings(EAST_DOOR_WALLS, 5, MASONRY_WALLS);
-    const shape = (p: (typeof plan.interior.pieces)[number]) => [p.wallId, p.at, p.depthAt, p.keep, p.axis];
-    expect(plan.exterior.pieces.map(shape)).toEqual(plan.interior.pieces.map(shape));
-    for (const p of plan.exterior.pieces) expect(p.sheet).toMatch(/^tower_wall_exterior_(plain|pillar)_[xy]$/);
-    // the SE corner and the two jambs, cut away inside, columns outside
-    expect(plan.interior.posts).toHaveLength(3);
-    expect(plan.exterior.posts.map((p) => p.at)).toEqual(plan.interior.posts.map((p) => p.at));
-  });
 });

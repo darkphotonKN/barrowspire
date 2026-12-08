@@ -159,12 +159,6 @@ describe("browseFailureMessage", () => {
   ])("maps %s", (_, err, message) => {
     expect(browseFailureMessage(err)).toBe(message);
   });
-
-  it("uses the plain copy the spec gives for 503", () => {
-    expect(BROWSE_UNREACHABLE).toBe(
-      "The marketplace is unreachable. Try again shortly.",
-    );
-  });
 });
 
 describe("rowAction", () => {

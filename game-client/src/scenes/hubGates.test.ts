@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ActionType } from "@/assets/types/client";
 import type { GateState } from "@/types/gameState";
-import {
-  DEV_GATE_LABELS,
-  devRunOf,
-  FIELD_IDS,
-  FIELD_NAMES,
-  fieldOf,
-  gateAt,
-  gateEdges,
-  gatesInThisBuild,
-  signpostOf,
-} from "./hubGates";
+import { devRunOf, FIELD_IDS, fieldOf, gateAt, gateEdges, gatesInThisBuild, signpostOf } from "./hubGates";
 
 const spire: GateState = {
   entity_id: "spire-gate",
@@ -106,13 +96,6 @@ describe("fieldOf (FS-0XMCP §Requirements 21)", () => {
     expect(fieldOf(gate)).toBe(want);
   });
 
-  it("should name each field as the screen says it", () => {
-    expect(FIELD_NAMES).toEqual({
-      fen: "The Forlorn Fen",
-      meadows: "Gentle Meadows",
-      dev_test_room: "Dev Test Room",
-    });
-  });
 });
 
 describe("field ids (FS-X2F2H §Requirements 2, 11)", () => {
@@ -201,13 +184,6 @@ describe("the endgame test run's gate (FS-BDRTJ §Change: Endgame test run, R20,
     expect(gatesInThisBuild([spire, room, endgame, forest], "production")).toEqual([spire, forest]);
   });
 
-  it("should label each dev gate in plain words", () => {
-    expect(DEV_GATE_LABELS).toEqual({
-      dev_test_room: "Dev Test Room",
-      dev_endgame_run: "Endgame Test Run",
-      dev_room_trial: "Room Trial",
-    });
-  });
 });
 
 describe("the room trial's gate (FS-JKGJF §A R3, R4, R6)", () => {

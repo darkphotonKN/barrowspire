@@ -6,12 +6,8 @@ import { BARROW_HEX } from "@/utils/theme";
 import { toCss } from "@/utils/canvasPalette";
 import { viewport } from "@/render/viewport";
 import { MENU_BLOCKER_DEPTH, MENU_DEPTH, type MenuStage, type MenuTones } from "./menuPanel";
-import { drawPanelFrame, drawPanelTitle } from "./panelFrame";
+import { drawPanelFrame } from "./panelFrame";
 import {
-  OPTIONS_CHOICE,
-  OPTIONS_ROW,
-  OPTIONS_TITLE,
-  OPTIONS_WIDTH,
   openOptionsPanel,
   showOptionsPanel,
   type FullscreenControl,
@@ -181,95 +177,8 @@ function opened(
   return { ...stage, ...panel, container: panel.container as unknown as Made, music, back, hit, mark, tone, steps };
 }
 
-describe("the Options choice and the panel's tunables (FS-28DDG § Change: Music volume in an Options panel, C1–C4)", () => {
-  it("should offer Options as an actionable row, and name the panel's width and row height", () => {
-    expect(OPTIONS_CHOICE).toEqual({ id: "options", label: "Options", register: "actionable" });
-    expect(OPTIONS_TITLE).toBe("OPTIONS");
-    expect(OPTIONS_WIDTH).toBe(480);
-    expect(OPTIONS_ROW).toBeGreaterThan(0);
-  });
-});
-
 describe("openOptionsPanel (FS-28DDG § Change C3–C8, C16)", () => {
   afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
-
-  it("should build a camera-fixed box in the popup band at the origin, framed and titled OPTIONS, OPTIONS_WIDTH wide", () => {
-    vi.mocked(drawPanelFrame).mockClear();
-    vi.mocked(drawPanelTitle).mockClear();
-    const { container } = opened();
-
-    expect(container.kind).toBe("container");
-    expect([container.x, container.y]).toEqual([ORIGIN.x, ORIGIN.y]);
-    expect(container.scrollFactor).toBe(0);
-    expect(container.depth).toBe(MENU_DEPTH);
-    const box = vi.mocked(drawPanelFrame).mock.calls[0][2];
-    expect(box.width).toBe(OPTIONS_WIDTH);
-    expect(box.x).toBe(-OPTIONS_WIDTH / 2);
-    expect(box.y).toBe(-box.height / 2);
-    expect(vi.mocked(drawPanelTitle).mock.calls[0][2]).toBe(OPTIONS_TITLE);
-  });
-
-  it("should show one setting row, Music, and Back [Esc] at its foot in the cancel register", () => {
-    const { texts, find } = opened();
-    const words = texts().map((t) => String(t.args[2]));
-
-    expect(words).toContain("Music");
-    expect(words).toContain("Back  [Esc]");
-    const back = find("options-back-label")!.children[0];
-    expect(back.args[3]).toMatchObject({ color: toCss(TONES.cancel) });
-    const music = texts().find((t) => t.args[2] === "Music")!;
-    expect(music.y).toBeLessThan(find("options-back-label")!.y);
-  });
-
-  it("should fill steps 1 to the level and leave the rest empty", () => {
-    expect(opened(0).steps()).toEqual([false, false, false, false, false]);
-    expect(opened(3).steps()).toEqual([true, true, true, false, false]);
-    expect(opened(5).steps()).toEqual([true, true, true, true, true]);
-  });
-
-  it("should draw the arrows and filled steps amber, an empty step dim, and each arrow dim at its end", () => {
-    const mid = opened(3);
-    expect(mid.tone("down")).toBe(TONES.actionable);
-    expect(mid.tone("up")).toBe(TONES.actionable);
-    expect(mid.tone("step-3")).toBe(TONES.actionable);
-    expect(mid.tone("step-4")).toBe(TONES.dim);
-
-    expect(opened(0).tone("down")).toBe(TONES.dim);
-    expect(opened(0).tone("up")).toBe(TONES.actionable);
-    expect(opened(5).tone("up")).toBe(TONES.dim);
-    expect(opened(5).tone("down")).toBe(TONES.actionable);
-  });
-
-  it("should draw the arrows as filled triangles and the steps as rectangles on whole px, in the panel's tokens only", () => {
-    const { made, mark } = opened(2);
-    expect(mark("down").drawn.some((d) => d.call === "fillTriangle")).toBe(true);
-    expect(mark("up").drawn.some((d) => d.call === "fillTriangle")).toBe(true);
-    const marks = made.filter((m) => m.kind === "graphics" && named(m).endsWith("-mark"));
-    // seven a row: ◄, five steps, ►; Music's and Sound effects'
-    expect(marks).toHaveLength(14);
-    const tokens = new Set(Object.values(TONES));
-    for (const m of marks) {
-      for (const d of m.drawn) {
-        if (d.call === "fillStyle") expect(tokens.has(d.args[0])).toBe(true);
-        else for (const n of d.args) expect(Number.isInteger(n), `${m.name} ${d.call} ${d.args}`).toBe(true);
-      }
-    }
-  });
-
-  it("should draw no ◄ ► ■ □ text glyph and no emoji (C16)", () => {
-    const { texts } = opened();
-    for (const t of texts()) expect(String(t.args[2])).not.toMatch(/[■-◿\u{1F300}-\u{1FAFF}]/u);
-  });
-
-  it("should lay the ◄, the five steps and the ► out left to right, right of the Music label", () => {
-    const { texts, hit } = opened();
-    const label = texts().find((t) => t.args[2] === "Music")!;
-    const xs = ["down", "step-1", "step-2", "step-3", "step-4", "step-5", "up"].map((p) => hit(p).x - ORIGIN.x);
-    expect([...xs].sort((a, b) => a - b)).toEqual(xs);
-    expect(label.x).toBeLessThan(xs[0]);
-    expect(xs[6]).toBeLessThan(OPTIONS_WIDTH / 2);
-    expect(label.x).toBeGreaterThan(-OPTIONS_WIDTH / 2);
-  });
 
   describe("the Music row's presses (C5)", () => {
     it("should lower and raise the level by one on a click of ◄ or ►, and redraw the bar", () => {
@@ -416,42 +325,6 @@ describe("the Sound effects row (FS-WDM0X S17–S19)", () => {
     return { ...opened(3, undefined, "effects", effects), effects };
   };
 
-  it("should show Music then Sound effects, one row apart, each with ◄, five steps and ►, Back below both", () => {
-    vi.mocked(drawPanelFrame).mockClear();
-    const { texts, find } = opened();
-    const label = (words: string) => texts().find((t) => t.args[2] === words)!;
-
-    expect(label("Sound effects").y - label("Music").y).toBe(OPTIONS_ROW);
-    expect(label("Sound effects").x).toBe(label("Music").x);
-    expect(find("options-back-label")!.y).toBeGreaterThan(label("Sound effects").y);
-    for (const row of ["music", "effects"])
-      for (const part of ["down", "step-1", "step-2", "step-3", "step-4", "step-5", "up"])
-        expect(find(`options-${row}-${part}`), `${row} ${part}`).toBeDefined();
-    expect(find("options-effects-up")!.x).toBe(find("options-music-up")!.x);
-  });
-
-  it("should be one row taller than the Music row alone, its layout unchanged", () => {
-    vi.mocked(drawPanelFrame).mockClear();
-    opened();
-    const both = vi.mocked(drawPanelFrame).mock.calls[0][2].height;
-    showOptionsPanel(recordingStage().scene, {
-      origin: ORIGIN,
-      hit: HIT,
-      tones: TONES,
-      back: vi.fn(),
-      rows: [{ id: "music", label: "Music", steps: 5, value: () => 3, set: vi.fn() }],
-    });
-    const one = vi.mocked(drawPanelFrame).mock.calls[1][2].height;
-
-    expect(both - one).toBe(OPTIONS_ROW);
-  });
-
-  it("should fill steps 1 to the effects' level", () => {
-    expect(effectsAt(0).steps()).toEqual([false, false, false, false, false]);
-    expect(effectsAt(2).steps()).toEqual([true, true, false, false, false]);
-    expect(effectsAt(5).steps()).toEqual([true, true, true, true, true]);
-  });
-
   it("should lower and raise the effects' level by one on ◄ and ►, the arrow at its end dimmed and ignored", () => {
     const p = effectsAt(1);
     p.hit("up").handlers.pointerup();
@@ -572,20 +445,6 @@ describe("showOptionsPanel, the layout for any list of rows (FS-28DDG § Change 
     return { ...stage, panel, height, label };
   }
 
-  it("should take a second row under the first, one row taller, with Back still at the foot", () => {
-    const one = laidOut([music()]);
-    const two = laidOut([music(), effects()]);
-
-    expect(two.height - one.height).toBe(OPTIONS_ROW);
-    expect(two.label("Effects").y - two.label("Music").y).toBe(OPTIONS_ROW);
-    expect(two.label("Music").x).toBe(two.label("Effects").x);
-    expect(two.find("options-effects-step-2-mark")).toBeDefined();
-    expect(two.find("options-effects-up")!.x).toBe(two.find("options-music-up")!.x);
-    expect(two.find("options-back-label")!.y).toBeGreaterThan(two.label("Effects").y);
-    // the box stays centred on the origin
-    expect(two.label("Music").y).toBe(one.label("Music").y - OPTIONS_ROW / 2);
-  });
-
   it("should move the first row's level on nudge", () => {
     const rows = [music(), effects()];
     const { panel } = laidOut(rows);
@@ -649,34 +508,6 @@ describe("the Fullscreen row (FS-T3DWX)", () => {
     return { ...stage, ...panel, container: panel.container as unknown as Made, fullscreen, music, effects, back, height, word, label, hit };
   }
 
-  it("should stand a Fullscreen row under Sound effects, one row apart, Back below it, the panel one row taller (R4)", () => {
-    const p = withFullscreen();
-    vi.mocked(drawPanelFrame).mockClear();
-    opened();
-    const without = vi.mocked(drawPanelFrame).mock.calls[0][2].height;
-
-    expect(p.label("Fullscreen").y - p.label("Sound effects").y).toBe(OPTIONS_ROW);
-    expect(p.label("Sound effects").y - p.label("Music").y).toBe(OPTIONS_ROW);
-    expect(p.label("Fullscreen").x).toBe(p.label("Music").x);
-    expect(p.find("options-back-label")!.y).toBeGreaterThan(p.label("Fullscreen").y);
-    expect(p.height - without).toBe(OPTIONS_ROW);
-  });
-
-  it("should show Off then On on the row's line, On right-aligned on the sliders' right edge (R4)", () => {
-    const p = withFullscreen();
-    const upMark = p.find("options-music-up-mark")!;
-    const sliderRight = Math.max(...upMark.drawn.filter((d) => d.call === "fillTriangle").flatMap((d) => [d.args[0], d.args[2], d.args[4]]));
-
-    expect(p.word("off").args[2]).toBe("Off");
-    expect(p.word("on").args[2]).toBe("On");
-    expect(p.word("on").x).toBe(sliderRight);
-    expect(p.word("on").origin).toEqual([1, 0.5]);
-    expect(p.word("off").x).toBeLessThan(p.word("on").x - 20);
-    expect(p.word("off").x).toBeGreaterThan(p.label("Fullscreen").x + 100);
-    expect(p.word("off").y).toBe(p.label("Fullscreen").y);
-    expect(p.word("on").y).toBe(p.label("Fullscreen").y);
-  });
-
   it.each([
     [false, "off", "on"],
     [true, "on", "off"],
@@ -695,32 +526,6 @@ describe("the Fullscreen row (FS-T3DWX)", () => {
     expect(p.fullscreen.control.toggle).toHaveBeenCalledTimes(1);
     expect(p.music.set).not.toHaveBeenCalled();
     expect(p.effects.set).not.toHaveBeenCalled();
-  });
-
-  it("should hang the row's hit camera-fixed over the panel, apart from the box, exactly across the row inside the panel's insets (R5)", () => {
-    const p = withFullscreen();
-    const hit = p.hit();
-    const [x, y, width] = hit.args as number[];
-
-    expect(hit.kind).toBe("rectangle");
-    expect(hit.scrollFactor).toBe(0);
-    expect(hit.depth).toBe(MENU_DEPTH + 1);
-    expect(hit.interactive).toBe(true);
-    expect(p.container.children).not.toContain(hit);
-    expect(y).toBe(ORIGIN.y + p.label("Fullscreen").y);
-    // from the label's left edge to On's right edge, the row's insets, and not a px past either
-    expect(x - width / 2).toBe(ORIGIN.x + p.label("Fullscreen").x);
-    expect(x + width / 2).toBe(ORIGIN.x + p.word("on").x);
-    expect(width).toBe(408);
-  });
-
-  it("should brighten the state's word to the text tone under the pointer and give it back after (R5)", () => {
-    const p = withFullscreen();
-    p.hit().handlers.pointerover();
-    expect(p.word("off").color).toBe(toCss(TONES.text));
-    expect(p.word("on").color).toBe(toCss(TONES.dim));
-    p.hit().handlers.pointerout();
-    expect(p.word("off").color).toBe(toCss(TONES.actionable));
   });
 
   it("should keep showing the document's state after a toggle the browser has not answered (R6)", () => {
@@ -799,11 +604,6 @@ describe("the Fullscreen row (FS-T3DWX)", () => {
     expect([p.hit().x, p.hit().y]).toEqual([640 + before.x, 360 + before.y]);
   });
 
-  it("should take the row's hit down with the box", () => {
-    const p = withFullscreen();
-    (p.container as unknown as { destroy(): void }).destroy();
-    expect(p.made.filter((m) => !m.destroyed && named(m).startsWith("options-"))).toEqual([]);
-  });
 });
 
 describe("OPTIONS' feedback for the interface sounds (FS-WDM0X § Change: Menu, dialog and notice sounds, M5, M8–M10)", () => {

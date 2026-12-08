@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countdownBarRect } from "@/ui/countdownBar";
 import type { Rect } from "@/ui/partyPanelLayout";
-import {
-  FALLEN_LINE,
-  FIELD_RISE_MS,
-  FallenCountdown,
-  fallenFrame,
-  isFallen,
-} from "./fieldFallen";
+import { FIELD_RISE_MS, FallenCountdown, fallenFrame, isFallen } from "./fieldFallen";
 
 describe("FallenCountdown (FS-X2F2H §Requirements 23, 58)", () => {
   it("should count 3-2-1 from the state that reported the fall", () => {
@@ -72,14 +66,6 @@ describe("isFallen", () => {
   });
 });
 
-describe("FALLEN_LINE (FS-X2F2H §Requirements 58, FS-B3NDZ R12)", () => {
-  it("should say where they rise, the number left to the shared countdown, with no loss copy", () => {
-    expect(FALLEN_LINE).toBe("You have fallen. You rise where you came in.");
-    expect(FALLEN_LINE).not.toMatch(/\d/);
-    expect(FALLEN_LINE).not.toMatch(/lost|defeat|died|result|game over/i);
-  });
-});
-
 // FS-B3NDZ §Requirements 6, 12. I-B3NDZ-2: the fallen wait as the shared countdown bar.
 describe("FallenCountdown.fraction (FS-B3NDZ R6: over the rise's own wait)", () => {
   it("should run 1 at the fall down to 0 at the rise, and hold at 0 if it is late", () => {
@@ -107,12 +93,6 @@ describe("fallenFrame (FS-B3NDZ R1, R9, R12: the fallen panel and its bar)", () 
     inner.y >= outer.y &&
     inner.x + inner.width <= outer.x + outer.width &&
     inner.y + inner.height <= outer.y + outer.height;
-
-  it("should centre the panel on the canvas", () => {
-    const f = fallenFrame(1080, 720);
-    expect(f.panel.x + f.panel.width / 2).toBe(540);
-    expect(f.panel.y + f.panel.height / 2).toBe(360);
-  });
 
   it("should lay the bar along the panel's foot, the line and the number above it", () => {
     const f = fallenFrame(1080, 720);

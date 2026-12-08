@@ -4,6 +4,7 @@ import path from 'path';
 export default defineConfig({
   test: {
     globals: true,
+    setupFiles: ['./vitest.setup.ts'],
   },
   // tsconfig keeps JSX as-is for Next; a test that renders a .tsx module needs it compiled.
   esbuild: { jsx: 'automatic' },

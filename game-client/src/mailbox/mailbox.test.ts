@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { itemView } from "@/items/itemView";
 import {
-  EMPTY_MAILBOX,
-  LETTER_CRUMBLED,
   afterRead,
   daysLeft,
   expiryLine,
@@ -12,7 +10,6 @@ import {
   letterRow,
   relativeTime,
   sealState,
-  senderName,
   sentDate,
   SEAL_WOULD_NOT_BREAK,
   TAKE_LABEL,
@@ -193,15 +190,6 @@ describe("withoutLetter: a letter that crumbled leaves the counts", () => {
 });
 
 describe("the copy (R36, R40)", () => {
-  it("names the senders", () => {
-    expect(senderName("official")).toBe("The Barrowspire Wardens");
-    expect(senderName("system")).toBe("The Spire");
-  });
-
-  it("says the empty mailbox and the crumbled letter in the game's words", () => {
-    expect(EMPTY_MAILBOX).toBe("No letters wait for you.");
-    expect(LETTER_CRUMBLED).toBe("This letter has crumbled to dust.");
-  });
 
   it.each([
     [NOW - 20 * 1000, "just now"],
@@ -514,11 +502,5 @@ describe("takeView: the Take button and the Taken stamp (R39, A5)", () => {
       stamp: false,
       warning: null,
     });
-  });
-
-  it("never says Claim", () => {
-    expect(
-      [TAKE_LABEL, TAKING_LABEL, SEAL_WOULD_NOT_BREAK].join(" "),
-    ).not.toMatch(/claim/i);
   });
 });

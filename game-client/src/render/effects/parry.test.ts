@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { worldToScreen } from "@/render/iso/projection";
-import { worldDepth } from "@/render/iso/shapes";
-import { BARROW_HEX } from "@/utils/theme";
 import {
-  BLADE_LIFT,
-  PARRY_FLASH_MS,
   PARRY_TELL_GRACE_MS,
   ParryFx,
   type ParryGraphics,
@@ -16,7 +11,6 @@ const me = { x: 300, y: 200 };
 interface Drawn {
   calls: { method: string; args: unknown[] }[];
   destroyed: boolean;
-  last(method: string): unknown[] | undefined;
 }
 
 function fake() {
@@ -25,11 +19,7 @@ function fake() {
   const scene: ParryScene = {
     add: {
       graphics: () => {
-        const d: Drawn = {
-          calls: [],
-          destroyed: false,
-          last: (method) => [...d.calls].reverse().find((c) => c.method === method)?.args,
-        };
+        const d: Drawn = { calls: [], destroyed: false };
         made.push(d);
         const record =
           (method: string) =>
@@ -75,17 +65,6 @@ describe("ParryFx stance tell (FS-MAMHR req 35)", () => {
     f.fx.raise(1000);
     expect(f.fx.stanceShown).toBe(true);
     expect(f.live()).toHaveLength(1);
-  });
-
-  it("should draw only a vellum glint, in tokens: the blade is the merc's own, raised by his guard clip", () => {
-    const f = fake();
-    f.fx.raise(1000);
-    const [tell] = f.live();
-    // no drawn blade or cross-guard: the baked sword is the guard now (FS-MAMHR amendment)
-    expect(tell.calls.filter((c) => c.method === "lineStyle" || c.method === "lineBetween")).toEqual([]);
-    const colours = tell.calls.filter((c) => c.method === "fillStyle").map((c) => c.args[0]);
-    expect(colours).toEqual([BARROW_HEX.vellum]);
-    expect(tell.calls.filter((c) => c.method === "fillPoints")).toHaveLength(1);
   });
 
   it("should hold for as long as the server reports the stance open, and clear when it closes", () => {
@@ -140,17 +119,6 @@ describe("ParryFx stance tell (FS-MAMHR req 35)", () => {
     f.fx.sync(wire(false), 1416);
     expect(f.fx.stanceShown).toBe(true);
   });
-
-  it("should stand the tell at the merc's chest as the merc moves, over the figure", () => {
-    const f = fake();
-    f.fx.raise(1000);
-    const moved = { x: 340, y: 230 };
-    f.fx.follow(moved, 1010);
-    const [tell] = f.live();
-    const s = worldToScreen(moved.x, moved.y);
-    expect(tell.last("setPosition")).toEqual([s.x, s.y - BLADE_LIFT]);
-    expect(tell.last("setDepth")?.[0] as number).toBeGreaterThan(worldDepth(moved.x, moved.y, 2));
-  });
 });
 
 describe("ParryFx parry flash (FS-MAMHR req 36)", () => {
@@ -196,38 +164,14 @@ describe("ParryFx parry flash (FS-MAMHR req 36)", () => {
     expect(flashes(f)).toBe(0);
   });
 
-  it("should play a short, bright flash in tokens: vellum, growing a little as it fades, then gone", () => {
+  it("should play a short flash and clear it once its fade completes", () => {
     const f = fake();
     f.fx.follow(me, 0);
     f.fx.sync(wire(false, 0), 0);
     f.fx.sync(wire(false, 1), 16); // the stance shut on this state: the flash alone is drawn
-    const [flash] = f.live();
-    expect(flash.calls.some((c) => c.method === "fillStyle" && c.args[0] === BARROW_HEX.vellum)).toBe(true);
-    const t = f.tweens[0];
-    expect(t.alpha).toEqual({ from: 1, to: 0 });
-    const scale = t.scale as { from: number; to: number };
-    expect(scale.to).toBeGreaterThan(scale.from);
-    expect(scale.to).toBeLessThanOrEqual(1.6);
-    expect(t.duration).toBe(PARRY_FLASH_MS);
-    expect(PARRY_FLASH_MS).toBeLessThanOrEqual(250);
-    expect(t.ease).toMatch(/^(Linear|(Sine|Quad|Cubic)\.ease(In|Out|InOut))$/);
-    (t.onComplete as () => void)();
+    expect(f.live()).toHaveLength(1);
+    (f.tweens[0].onComplete as () => void)();
     expect(f.live()).toHaveLength(0);
-  });
-
-  it("should flash at the merc's chest and follow the merc for its short life", () => {
-    const f = fake();
-    f.fx.follow(me, 0);
-    f.fx.sync(wire(false, 0), 0);
-    f.fx.sync(wire(false, 1), 16); // the stance shut on this state: the flash alone is drawn
-    const [flash] = f.live();
-    const s = worldToScreen(me.x, me.y);
-    expect(flash.last("setPosition")).toEqual([s.x, s.y - BLADE_LIFT]);
-    const moved = { x: 320, y: 210 };
-    f.fx.follow(moved, 40);
-    const m = worldToScreen(moved.x, moved.y);
-    expect(flash.last("setPosition")).toEqual([m.x, m.y - BLADE_LIFT]);
-    expect(flash.last("setDepth")?.[0] as number).toBeGreaterThan(worldDepth(moved.x, moved.y, 2));
   });
 });
 

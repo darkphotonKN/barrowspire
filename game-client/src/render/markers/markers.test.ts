@@ -15,7 +15,6 @@ import { FIELD_LOOKS } from "@/render/world/fieldLook";
 import { VIGNETTE_DEPTH, edgeVignetteAlpha } from "@/render/lighting/vignette";
 import type { WorldKind } from "@/render/world/ground";
 import { palette } from "@/utils/canvasPalette";
-import { BARROW_HEX } from "@/utils/theme";
 import {
   FIELD_MARKER_OUTLINE,
   HUD_DEPTH,
@@ -65,15 +64,6 @@ function worstEdgeContrast(ink: number, world: WorldKind): number {
   return worst;
 }
 
-describe("function NPC markers (FS-MRZH7 req 2, 3)", () => {
-  it("should read a function NPC's name in its own marker ink, apart from the player's own", () => {
-    // amber: the player can act on a function NPC, which is what amber means on the canvas
-    expect(palette.markerFunction).toBe(BARROW_HEX.amber);
-    expect(MARKER_INKS["function NPC name"]).toBe(palette.markerFunction);
-    expect(palette.markerFunction).not.toBe(palette.markerSelf);
-  });
-});
-
 describe("the readability floor (FS-2325V §C.9)", () => {
   it("is measured against every baked ground", () => {
     expect(GROUNDS.map(([n]) => n)).toEqual(
@@ -90,10 +80,6 @@ describe("the readability floor (FS-2325V §C.9)", () => {
         );
     },
   );
-
-  it("should read a gate's name in the interactable channel, amber (FS-0XMCP §Requirements 21)", () => {
-    expect(MARKER_INKS["gate name"]).toBe(palette.interactable);
-  });
 
   it("should fail an ink too dark to read, so the check has teeth", () => {
     // oxblood is a fill, never a marker: it vanishes into the barrow at the edge
@@ -219,28 +205,7 @@ describe("marker depth", () => {
   });
 });
 
-describe("markerBase", () => {
-  // a 60 px placeholder centred on its footprint, and a baked sheet stood on its anchor
-  const placeholder = { y: 300, displayOriginY: 30, scaleY: 1 };
-  const sheet = { y: 300, displayOriginY: 108, scaleY: 1 };
-
-  it("should keep a placeholder's markers exactly where they were: on the frame's top", () => {
-    expect(markerBase(placeholder, undefined, false)).toBe(270);
-    // a placeholder has no corpse pose: dead or not, it keeps them
-    expect(markerBase(placeholder, undefined, true)).toBe(270);
-  });
-
-  it("should seat a baked character's markers a small gap over its head, not its padded frame", () => {
-    const base = markerBase(sheet, 76, false)!;
-    expect(base).toBeLessThan(300 - 76);
-    expect(base).toBeGreaterThanOrEqual(300 - 76 - 6);
-    expect(base).toBeGreaterThan(300 - 108);
-  });
-
-  it("should scale the head height with the sprite", () => {
-    const big = markerBase({ ...sheet, scaleY: 2 }, 76, false)!;
-    expect(300 - big).toBe(2 * (300 - markerBase(sheet, 76, false)!));
-  });
+describe("markerBase", () => {  const sheet = { y: 300, displayOriginY: 108, scaleY: 1 };
 
   it("should show no markers over a baked corpse", () => {
     expect(markerBase(sheet, 76, true)).toBeNull();

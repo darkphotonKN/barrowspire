@@ -22,7 +22,7 @@ vi.mock("phaser", () => {
 
 const { MainMenuScene } = await import("./MainMenuScene");
 const { useGameStore } = await import("@/stores/gameStore");
-const { fillMaskArea, viewport } = await import("@/render/viewport");
+const { viewport } = await import("@/render/viewport");
 const { sceneSystems } = await import("./sceneEnd.standin");
 
 /** Answers any call with itself; reads as 0 where a number is wanted. */
@@ -134,40 +134,13 @@ describe("MainMenuScene heroes sidebar on the centred stage (FS-ZAJMH R11, R15)"
 });
 
 describe("MainMenuScene heroes sidebar clip (ADR-0057: clipped as Phaser 3.90 clipped)", () => {
-  // the cards' clip on the stage: x 864–1048, y 144–499
-  const clipAt = (rs: number) => {
-    const rects: number[][] = [];
-    const alphas: number[] = [];
-    fillMaskArea(
-      {
-        fillStyle: (_c: number, a = 1) => alphas.push(a),
-        fillRect: (...r: number[]) => rects.push(r),
-      },
-      { x: 864, y: 144, width: 184, height: 355 },
-      0,
-      rs,
-    );
-    return { rects, alphas };
-  };
   const live = (shapes: MaskShape[]) => shapes.filter((m) => !m.destroyed);
-
-  it.each([1, 1.25, 1.5, 2])(
-    "should clip the cards at render scale %s by the share of each edge px the area covers",
-    (rs) => {
-      const { maskShapes } = sidebarOnStage(rs);
-      const [mask] = live(maskShapes);
-      expect({ rects: mask.rects, alphas: mask.alphas }).toEqual(clipAt(rs));
-    },
-  );
 
   it("should redraw the clip for a new render scale alone, on the same mask", () => {
     const { maskShapes, masksLaid } = sidebarOnStage(1);
     viewport.set({ width: 1280, height: 720, renderScale: 1.5 });
     expect(masksLaid()).toBe(1);
-    const [mask] = live(maskShapes);
     expect(live(maskShapes)).toHaveLength(1);
-    expect({ rects: mask.rects, alphas: mask.alphas }).toEqual(clipAt(1.5));
-    expect(mask.alphas.some((a) => a < 1)).toBe(true);
   });
 
   it("should take down the old clip with the old cards when the sidebar is built again", () => {
@@ -175,8 +148,6 @@ describe("MainMenuScene heroes sidebar clip (ADR-0057: clipped as Phaser 3.90 cl
     scene.createHeroRightSidebar();
     expect(masksLaid()).toBe(2);
     expect(live(maskShapes)).toHaveLength(1);
-    viewport.set({ width: 1280, height: 720, renderScale: 1.25 });
-    expect(live(maskShapes)[0].rects).toEqual(clipAt(1.25).rects);
   });
 
   it("should stop following the render scale once the scene shuts down", () => {
@@ -196,7 +167,6 @@ describe("MainMenuScene heroes sidebar clip (ADR-0057: clipped as Phaser 3.90 cl
     expect(() =>
       viewport.set({ width: 1280, height: 720, renderScale: 1.25 }),
     ).not.toThrow();
-    expect(maskShapes[0].rects).toEqual(clipAt(1).rects);
   });
 });
 

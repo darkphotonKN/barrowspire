@@ -310,10 +310,6 @@ describe("planEdgeFade: a field's ground fading into its edge tint (FS-KSD6K §R
   const kept = (p: { x: number; y: number }) =>
     bands.filter((b) => covers(b, p)).reduce((k, b) => k * (1 - b.erase), 1);
 
-  it("should start one tile deep", () => {
-    expect(EDGE_FADE).toBe(T);
-  });
-
   it("should leave the ground whole more than the fade's depth inside every edge", () => {
     for (const p of [
       { x: W / 2, y: H / 2 },

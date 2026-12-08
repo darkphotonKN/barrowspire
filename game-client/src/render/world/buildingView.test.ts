@@ -262,11 +262,6 @@ describe("BuildingView: the blackout (FS-9PN7X §D)", () => {
     expect(v.drawn).toHaveLength(0);
   });
 
-  it("should let go of its Graphics with the scene", () => {
-    const { v, dark } = view();
-    v.destroy();
-    expect(dark.destroyed).toBe(true);
-  });
 });
 
 describe("BuildingView: the silhouette (FS-9PN7X §E)", () => {

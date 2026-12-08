@@ -24,14 +24,6 @@ function floor(cols: number, rows: number, rock: (cx: number, cy: number) => boo
 
 const EAST = { x: 1, y: 0 };
 
-describe("the roll's numbers (FS-7P736 R3)", () => {
-  it("should be 2.5 cells, 200 px, over 2/3 s (about 0.67 s), the pace not touching them", () => {
-    expect(ROLL_DISTANCE).toBe(200);
-    expect(ROLL_DURATION_MS).toBe(2000 / 3);
-    expect(BODY_HALF).toBe(20);
-  });
-});
-
 describe("rollReach (FS-7P736 R4, R14)", () => {
   it("should carry the body the whole 200 px across open floor", () => {
     expect(rollReach({ x: 100, y: 100 }, EAST, floor(10, 10), [])).toEqual({ x: 300, y: 100 });

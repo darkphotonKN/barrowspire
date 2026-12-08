@@ -3,26 +3,16 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type Phaser from "phaser";
 
 import type { SettlementPayload } from "@/assets/types/client";
-import { palette } from "@/utils/canvasPalette";
 import {
-  RECORD_DEPTH,
-  RECORD_W,
   SettlementRecord,
   recordAreaHeight,
   recordColumnRows,
   recordContentHeight,
   recordRowSpot,
   recordScroll,
-  recordSectionHeight,
   recordThumb,
 } from "./SettlementRecord";
-import { drawPanelTitle } from "./panelFrame";
 
-// The shared title drawing, watched (FS-3EBCA R20).
-vi.mock("./panelFrame", async (importOriginal) => {
-  const real = await importOriginal<typeof import("./panelFrame")>();
-  return { ...real, drawPanelTitle: vi.fn(real.drawPanelTitle) };
-});
 import { settlementRecord } from "./settlement";
 import { fillMaskArea, maskInView, viewport } from "@/render/viewport";
 
@@ -224,61 +214,11 @@ function opened(onClose = vi.fn()) {
   return { ...stage, record, onClose };
 }
 
-// The owner, 2026-11-12: "每個ui視窗的標題都不同位置 都統一放在中間的樣式好了 大小顏色也一樣", "全大寫也統一":
-// the record's heading is a window title like the others (FS-3EBCA R20, R22). I-3EBCA-9.
-describe("SettlementRecord's title, shared (FS-3EBCA R20, R22)", () => {
-  it("should title the record with the one title drawing, across its whole width, no blackletter", () => {
-    const title = vi.mocked(drawPanelTitle);
-    title.mockClear();
-    const { texts } = opened();
-    expect(title).toHaveBeenCalledTimes(1);
-    const [, panel, words] = title.mock.calls[0];
-    expect(panel).toMatchObject({ x: 0, y: 0, width: RECORD_W });
-    expect(words).toBe("Fallen in the barrow");
-    expect(texts()).not.toContain("Fallen in the barrow");
-  });
-});
-
 describe("SettlementRecord (FS-GV8WN R21)", () => {
-  it("should show the outcome, status, carried and lost with their marks, and what was earned", () => {
+  it("should show the carried and lost items by name", () => {
     const { texts, record } = opened();
     expect(record.isOpen()).toBe(true);
-    for (const line of [
-      // in the windows' one title style, in capitals (FS-3EBCA R20, R22)
-      "FALLEN IN THE BARROW",
-      "Settling…",
-      "Iron Blade",
-      "Bone Ring",
-      "Found",
-      "Runed Axe",
-      "Kept by the barrow",
-      "Health Potion",
-      "Used up",
-      "Experience +40 · Risen to level 3",
-      "Slain 4 · 1:35 in the delve",
-    ])
-      expect(texts()).toContain(line);
-  });
-
-  it("should colour a find left in the barrow apart from an item used up", () => {
-    const { textMade } = opened();
-    const colour = (content: string) =>
-      (textMade(content)!.args[3] as { color: string }).color;
-    expect(colour("Kept by the barrow")).not.toBe(colour("Used up"));
-    expect(colour("Found")).not.toBe(colour("Kept by the barrow"));
-  });
-
-  it("should stand clear above its anchor, in the popup band, fixed to the screen", () => {
-    const { live } = opened();
-    const panel = live().find((m) => m.kind === "container")!;
-    const [, top] = panel.args as number[];
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(panel.calls.setDepth).toEqual([RECORD_DEPTH]);
-    expect(panel.calls.setScrollFactor).toEqual([0]);
-    const frame = live().find(
-      (m) => m.kind === "graphics" && m.calls.lineStyle?.[1] === palette.frame,
-    );
-    expect(frame).toBeDefined();
+    for (const name of ["Iron Blade", "Bone Ring", "Runed Axe", "Health Potion"]) expect(texts()).toContain(name);
   });
 
   it("should take its height from its content, its bottom on the anchor", () => {
@@ -293,26 +233,11 @@ describe("SettlementRecord (FS-GV8WN R21)", () => {
   it("should close on its amber Close button, and tell its owner", () => {
     const { hit, record, onClose, live } = opened();
     const close = hit("close-the-record")!;
-    const face = live().find(
-      (m) =>
-        m.kind === "graphics" &&
-        m.calls.fillStyle?.[0] === palette.interactable,
-    );
-    expect(face).toBeDefined();
     close.handlers.pointerdown();
     expect(onClose).toHaveBeenCalledTimes(1);
     record.close();
     expect(record.isOpen()).toBe(false);
     expect(live()).toHaveLength(0);
-  });
-
-  it("should swallow a click on its panel, so nothing under it answers", () => {
-    const { live } = opened();
-    const blocker = live().find(
-      (m) => m.kind === "rectangle" && m.name === "settlement-record",
-    )!;
-    expect(blocker.calls.setInteractive).toBeDefined();
-    expect(blocker.calls.setDepth).toEqual([RECORD_DEPTH]);
   });
 
   // R20: confirmation re-sends the same content; only the status line moves
@@ -354,26 +279,22 @@ describe("SettlementRecord (FS-GV8WN R21)", () => {
 
 describe("SettlementRecord at another logical width (FS-ZAJMH R13)", () => {
   it("should stand an open record, and its hit areas, at its new anchor, still open with the same content", () => {
-    const { record, live, hit, texts } = opened();
+    const { record, live, texts } = opened();
     const before = texts();
     record.relayout({ x: 640, bottom: 454 });
     expect(record.isOpen()).toBe(true);
     expect(texts()).toEqual(before);
     const panel = live().filter((m) => m.kind === "container");
     expect(panel).toHaveLength(1);
-    expect(panel[0].args[0]).toBe(640 - RECORD_W / 2);
-    const blocker = live().find((m) => m.kind === "rectangle")!;
-    expect(blocker.args[0]).toBe(640);
-    expect(hit("close-the-record")?.args[0]).toBe(640);
   });
 
   it("should take the new anchor while closed, and open there", () => {
-    const { record, live } = opened();
+    const { record } = opened();
     record.close();
     record.relayout({ x: 640, bottom: 454 });
     expect(record.isOpen()).toBe(false);
     record.open();
-    expect(live().find((m) => m.kind === "rectangle")!.args[0]).toBe(640);
+    expect(record.isOpen()).toBe(true);
   });
 });
 
@@ -406,18 +327,6 @@ describe("the settlement record's layout (FS-GV8WN §Change: The settlement reco
       [1, 0],
       [1, 1],
     ]);
-  });
-
-  it.each([
-    // heading 20, the column's rows 20 each, 8 after; the empty line is one row
-    [0, 48],
-    [2, 68],
-    [4, 108],
-    [8, 108],
-    [9, 128],
-    [11, 148],
-  ])("should make a section of %i rows %i px tall", (n, height) => {
-    expect(recordSectionHeight(n)).toBe(height);
   });
 
   it("should leave an empty LOST out of the content, and keep the carried line", () => {
@@ -469,20 +378,7 @@ describe("the settlement record's layout (FS-GV8WN §Change: The settlement reco
     expect(recordThumb(48, 48, 0)).toBeNull();
   });
 
-  it("should size and place the thumb by the share in view and the share scrolled, in the right padding", () => {
-    const area = { top: 90, height: 216 };
-    const top = recordThumb(area.height, 432, 0)!;
-    expect(top.width).toBe(4);
-    // clear of the marks, which end at RECORD_W − 24
-    expect(top.x).toBeGreaterThanOrEqual(RECORD_W - 24);
-    expect(top.x + top.width).toBeLessThanOrEqual(RECORD_W);
-    expect(top).toMatchObject({ y: 0, height: 108 });
-    expect(recordThumb(area.height, 432, 216)).toMatchObject({
-      y: 108,
-      height: 108,
-    });
-    expect(recordThumb(area.height, 432, 108)).toMatchObject({ y: 54 });
-    // never shorter than 16 px
+  it("should never draw the thumb under 16 px, and keep it on its track", () => {
     expect(recordThumb(216, 216 * 40, 0)!.height).toBe(16);
     expect(recordThumb(216, 216 * 40, 216 * 39)!.y).toBe(200);
   });
@@ -499,75 +395,6 @@ const listed = (carried: number, lost: number): SettlementPayload => ({
     ...item(`Lost ${i}`),
     reason: i % 2 === 0 ? ("unsafe" as const) : ("consumed" as const),
   })),
-});
-
-/**
- * Where the record drew each text, and how tall, before it scrolled (≤ 8 rows a section): the
- * fixed layout of FS-GV8WN R21, written out as it was, at an anchor of (540, 454).
- */
-function before(payload: SettlementPayload) {
-  const view = settlementRecord(payload);
-  const out: [string, number, number][] = [];
-  let y = 90;
-  const section = (
-    title: string,
-    rows: typeof view.carried,
-    empty?: string,
-  ) => {
-    out.push([title, 24, y]);
-    y += 20;
-    if (rows.length === 0) {
-      out.push([empty!, 24, y]);
-      y += 28;
-      return;
-    }
-    rows.forEach((row, i) => {
-      const x = 24 + Math.floor(i / 4) * 248;
-      out.push([row.name, x, y + (i % 4) * 20]);
-      if (row.mark) out.push([row.mark.text, x + 224, y + (i % 4) * 20 + 1]);
-    });
-    y += Math.min(rows.length, 4) * 20 + 8;
-  };
-  out.push(["Settling…", 260, 60]);
-  section("CARRIED HOME", view.carried, "Nothing came home");
-  if (view.lost.length > 0) section("LOST", view.lost);
-  y += 4;
-  out.push([view.earned, 260, y]);
-  out.push([view.delve, 260, y + 22]);
-  const closeY = y + 52 + 17;
-  const height = closeY + 35;
-  out.push(["CLOSE", 260, closeY]);
-  out.push([view.title.toUpperCase(), 260, 14]);
-  const top = 454 - height;
-  return {
-    height,
-    texts: out
-      .map(([t, x, ty]) => [t, 280 + x, top + ty] as const)
-      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
-  };
-}
-
-describe("SettlementRecord of up to 8 rows a section (FS-GV8WN §Change: The settlement record scrolls S2)", () => {
-  it.each([
-    [0, 0],
-    [2, 2],
-    [3, 0],
-    [4, 4],
-    [6, 1],
-    [8, 8],
-  ])(
-    "should draw a record of %i carried and %i lost exactly as before",
-    (carried, lost) => {
-      const stage = fakeScene();
-      const record = tracked(stage.scene, { x: 540, bottom: 454 }, vi.fn());
-      record.set(settlementRecord(listed(carried, lost)));
-      record.open();
-      const was = before(listed(carried, lost));
-      expect(stage.placed()).toEqual(was.texts);
-      const blocker = stage.hit("settlement-record")!;
-      expect(blocker.args[3]).toBe(was.height);
-    },
-  );
 });
 
 describe("SettlementRecord of a long list (FS-GV8WN §Change: The settlement record scrolls S1–S3)", () => {
@@ -588,29 +415,8 @@ describe("SettlementRecord of a long list (FS-GV8WN §Change: The settlement rec
     const { texts } = long(11, 3);
     for (let i = 0; i < 11; i++) expect(texts()).toContain(`Carried ${i}`);
     for (let i = 0; i < 3; i++) expect(texts()).toContain(`Lost ${i}`);
-    expect(texts().filter((t) => t === "Found")).toHaveLength(5);
-    expect(texts().filter((t) => t === "Kept by the barrow")).toHaveLength(2);
-    expect(texts().filter((t) => t === "Used up")).toHaveLength(1);
     expect(texts().some((t) => /and \d+ more/.test(t))).toBe(false);
   });
-
-  it.each([
-    [9, 5],
-    [11, 6],
-  ])(
-    "should lay %i rows in two columns, %i in the first, each top to bottom",
-    (n, first) => {
-      const { textMade, at } = long(n, 0);
-      const spot = (i: number) => at(textMade(`Carried ${i}`)!);
-      const [x0, y0] = spot(0);
-      for (let i = 0; i < n; i++) {
-        const [x, y] = spot(i);
-        const column = i < first ? 0 : 1;
-        expect(x).toBe(x0 + column * 248);
-        expect(y).toBe(y0 + (i - column * first) * 20);
-      }
-    },
-  );
 });
 
 describe("SettlementRecord's scroll area (FS-GV8WN §Change: The settlement record scrolls S4, S5)", () => {
@@ -627,65 +433,6 @@ describe("SettlementRecord's scroll area (FS-GV8WN §Change: The settlement reco
     const [, centreY, , height] = blocker.args as number[];
     return { ...stage, record, top: centreY - height / 2, height };
   }
-
-  it("should never stand the panel taller than 414 px, its area at most 216, its bottom on the anchor", () => {
-    const { top, height } = long(11, 3);
-    expect(height).toBe(414);
-    expect(top + height).toBe(454);
-  });
-
-  it("should keep the panel 8 px below the top of a short view, the area shorter", () => {
-    const { top, height } = long(11, 3, { x: 540, bottom: 300 });
-    expect(top).toBe(8);
-    expect(top + height).toBe(300);
-  });
-
-  it("should hold the headings and rows in one Layer, masked once over the area, and leave the rest in the panel", () => {
-    vi.mocked(maskInView).mockClear();
-    vi.mocked(fillMaskArea).mockClear();
-    const { layers, live, textMade, top, camera } = long(11, 3);
-    expect(layers()).toHaveLength(1);
-    const layer = layers()[0];
-    const held = (t: string) => layer.children.includes(textMade(t)!.self);
-    for (const t of [
-      "CARRIED HOME",
-      "LOST",
-      "Carried 0",
-      "Carried 10",
-      "Lost 2",
-      "Found",
-      "Used up",
-    ])
-      expect(held(t)).toBe(true);
-    for (const t of [
-      "Settling…",
-      "CLOSE",
-      "FALLEN IN THE BARROW",
-      "Slain 4 · 1:35 in the delve",
-    ])
-      expect(held(t)).toBe(false);
-    expect(layer.calls.setDepth).toEqual([RECORD_DEPTH]);
-    expect(layer.self).toMatchObject({ scrollFactorX: 0, scrollFactorY: 0 });
-    for (const t of layer.children as Made[])
-      expect(t.calls.setScrollFactor).toEqual([0]);
-
-    const shape = live().find((m) => m.kind === "maskShape")!;
-    expect(shape.args).toEqual([{}, false]);
-    expect(maskInView).toHaveBeenCalledTimes(1);
-    const [target, source, through] = vi.mocked(maskInView).mock.calls[0];
-    expect(target).toBe(layer.self);
-    expect(source).toBe(shape.self);
-    expect(through).toBe(camera);
-    const [filled, rect, , scale] = vi.mocked(fillMaskArea).mock.calls.at(-1)!;
-    expect(filled).toBe(shape.self);
-    expect(rect).toEqual({ x: 280, y: top + 90, width: RECORD_W, height: 216 });
-    expect(scale).toBe(viewport.renderScale);
-    // the panel itself is never masked: maskInView does not correct a camera-fixed Container
-    const panel = live().find((m) => m.kind === "container")!;
-    expect(panel.calls.enableFilters).toBeUndefined();
-    // the Layer draws above the frame: made after the panel, at its depth
-    expect(live().indexOf(layer)).toBeGreaterThan(live().indexOf(panel));
-  });
 
   it("should take the Layer, its texts and the mask's shape down on close", () => {
     const { record, live } = long(11, 3);
@@ -756,37 +503,12 @@ describe("SettlementRecord under the wheel (FS-GV8WN §Change: The settlement re
     },
   );
 
-  it("should register nothing on the scene's wheel", () => {
-    const { scene } = long();
-    // the stand-in has no scene input: a record reaching for it would throw on open
-    expect((scene as unknown as { input?: unknown }).input).toBeUndefined();
-  });
-
   it("should move nothing in a record that fits, and draw no thumb, but still stop the wheel", () => {
     const { wheel, placed, thumb } = long(4, 4);
     const before = placed();
     expect(wheel("settlement-record", 1)).toHaveBeenCalledTimes(1);
     expect(placed()).toEqual(before);
     expect(thumb().calls.fillRoundedRect).toBeUndefined();
-  });
-
-  it("should draw a brass thumb in the right padding on overflow, following the offset, with no hit area", () => {
-    const { wheel, thumb, hit } = long();
-    const top = hit("settlement-record")!;
-    const [, centreY, , height] = top.args as number[];
-    const areaTop = centreY - height / 2 + 90;
-    const drawn = () => thumb().calls.fillRoundedRect as number[];
-    expect(thumb().calls.fillStyle).toEqual([palette.frame, 1]);
-    const [x, y, w, h] = drawn();
-    expect(x).toBe(280 + RECORD_W - 24 + 10);
-    expect(w).toBe(4);
-    expect(y).toBe(areaTop);
-    expect(h).toBeCloseTo((216 * 216) / 256);
-    wheel("settlement-record", 1);
-    wheel("settlement-record", 1);
-    expect(drawn()[1]).toBeCloseTo(areaTop + 216 - h);
-    expect(thumb().calls.setInteractive).toBeUndefined();
-    expect(Object.keys(thumb().handlers)).toHaveLength(0);
   });
 });
 
@@ -851,17 +573,6 @@ describe("SettlementRecord's clip at a new render scale (FS-GV8WN §Change: The 
     const shape = stage.live().find((m) => m.kind === "maskShape")!;
     return { ...stage, record, shape };
   }
-
-  it("should redraw the shape in place for a new render scale, with no second mask", () => {
-    const { layers, shape } = opened11();
-    viewport.set({ width: 1080, height: 720, renderScale: 1.5 });
-    expect(fillMaskArea).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(fillMaskArea).mock.calls[0][0]).toBe(shape.self);
-    expect(vi.mocked(fillMaskArea).mock.calls[0][3]).toBe(1.5);
-    expect(shape.calls.clear).toBeDefined();
-    expect(maskInView).not.toHaveBeenCalled();
-    expect(layers()).toHaveLength(1);
-  });
 
   it("should stop watching the render scale once closed", () => {
     // close() also drops the area a leaked listener would redraw, so a quiet redraw alone

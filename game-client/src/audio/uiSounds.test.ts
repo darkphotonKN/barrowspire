@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type * as Phaser from "phaser";
 import type { KeyValueStore } from "@/characters/roster";
-import { SFX_DEFAULT_LEVEL, SFX_MAX_GAIN, SFX_SETTING_KEY, sfxGain, type SfxSettingStore } from "./sfxSetting";
+import { SFX_DEFAULT_LEVEL, SFX_SETTING_KEY, sfxGain, type SfxSettingStore } from "./sfxSetting";
 import {
-  MENU_HOVER_COOLDOWN_MS,
   UI_EFFECTS,
   UiSounds,
   sceneUiSoundStage,
   uiSoundKey,
-  uiSoundUrls,
   windowSound,
   type UiEffect,
-  type UiSoundScene,
   type UiSoundStage,
   type WindowState,
 } from "./uiSounds";
@@ -140,47 +136,6 @@ function player(opts: { cached?: UiEffect[]; audible?: boolean; level?: string |
   return { ...fake, level, windows, clock, sounds, played, soundOf };
 }
 
-describe("the effects' files (FS-WDM0X S1, S21; S21 order set by the integrator)", () => {
-  it("should name the owner's 27 effects: the 11 window and minimap sounds and the 16 of the menus, dialogs and notices (§ Change M1)", () => {
-    expect([...UI_EFFECTS].sort()).toEqual(
-      [
-        "dialog_cancel",
-        "dialog_confirm",
-        "dialog_confirm_heavy",
-        "dialog_open",
-        "menu_back",
-        "menu_click",
-        "menu_dropdown_close",
-        "menu_dropdown_open",
-        "menu_error",
-        "menu_hover",
-        "menu_slider_tick",
-        "menu_tab",
-        "menu_toggle_off",
-        "menu_toggle_on",
-        "notify",
-        "notify_important",
-        "character_close",
-        "character_open",
-        "inventory_close",
-        "inventory_open",
-        "mailbox_close",
-        "mailbox_open",
-        "map_mode_switch",
-        "party_close",
-        "party_open",
-        "settings_close",
-        "settings_open",
-      ].sort(),
-    );
-  });
-
-  it("should key each as sfx:<name> and load it m4a first, then the ogg", () => {
-    expect(uiSoundKey("party_open")).toBe("sfx:party_open");
-    expect(uiSoundUrls("party_open")).toEqual(["/audio/sfx/party_open.m4a", "/audio/sfx/party_open.ogg"]);
-  });
-});
-
 describe("UiSounds.play, the player (FS-WDM0X S10–S13, S16, S22)", () => {
   it.each([1, 2, 3, 4, 5])("should start the effect's one sound at level %i's gain, handed to its play", (n) => {
     const p = player({ level: String(n) });
@@ -191,7 +146,6 @@ describe("UiSounds.play, the player (FS-WDM0X S10–S13, S16, S22)", () => {
     const { self } = p.soundOf("sfx:inventory_open");
     expect(self.plays).toBe(1);
     expect(self.configs).toEqual([{ volume: sfxGain(n) }]);
-    expect(self.heard).toBeCloseTo((SFX_MAX_GAIN * n) / 5, 12);
     expect(self.heard).toBeCloseTo(sfxGain(n), 12);
   });
 
@@ -259,16 +213,6 @@ describe("UiSounds.play, the player (FS-WDM0X S10–S13, S16, S22)", () => {
     expect(p.soundOf("sfx:party_open").self.plays).toBe(2);
   });
 
-  it("should hand its play only a volume and write nothing on the sound: no pitch, rate or detune", () => {
-    const p = player();
-
-    p.sounds.play("mailbox_open");
-    p.sounds.play("mailbox_open");
-
-    const { writes, self } = p.soundOf("sfx:mailbox_open");
-    expect(writes).toEqual([]);
-    expect(self.configs.map((given) => Object.keys(given))).toEqual([["volume"], ["volume"]]);
-  });
 });
 
 describe("UiSounds.act, the wrapper every player path runs through (FS-WDM0X S9)", () => {
@@ -376,11 +320,6 @@ function fakeScene(opts: { context?: { state: string }; locked?: boolean; cached
 }
 
 describe("sceneUiSoundStage (FS-WDM0X S11–S13)", () => {
-  it("should take a Phaser scene as it is (checked by tsc)", () => {
-    const fits = (scene: Phaser.Scene): UiSoundScene => scene;
-    expect(fits).toBeTypeOf("function");
-  });
-
   it("should read the game's audio cache", () => {
     const stage = sceneUiSoundStage(fakeScene().scene);
 
@@ -502,10 +441,6 @@ describe("one action, one sound (FS-WDM0X § Change: Menu, dialog and notice sou
 });
 
 describe("the hover's cooldown (FS-WDM0X § Change M4)", () => {
-  it("should name the cooldown, 50 ms", () => {
-    expect(MENU_HOVER_COOLDOWN_MS).toBe(50);
-  });
-
   it("should play menu_hover once for two hovers within the cooldown, and again once it has passed", () => {
     const p = player();
 

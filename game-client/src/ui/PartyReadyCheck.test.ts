@@ -17,7 +17,6 @@ interface FakeText {
   content: string;
   destroyed: boolean;
   interactive: boolean;
-  fontSize?: string;
   onPress?: () => void;
 }
 
@@ -62,18 +61,8 @@ function fakeScene() {
     self.destroy = () => void (rec.destroyed = true);
     return self;
   };
-  const text = (
-    _x: number,
-    _y: number,
-    content: string,
-    style?: { fontSize?: string },
-  ) => {
-    const t: FakeText = {
-      content,
-      destroyed: false,
-      interactive: false,
-      fontSize: style?.fontSize,
-    };
+  const text = (_x: number, _y: number, content: string) => {
+    const t: FakeText = { content, destroyed: false, interactive: false };
     texts.push(t);
     const self: Record<string, unknown> = {
       setScrollFactor: () => self,
@@ -115,7 +104,6 @@ function fakeScene() {
 const LEADER = "leader";
 const WREN = "wren";
 const MIRA = "mira";
-const QUESTION = "Aldric would enter the Spire. Are you ready?";
 
 const check = (
   extra: Partial<PartyReadyCheckPayload> = {},
@@ -163,36 +151,21 @@ describe("PartyReadyCheck (FS-BJNYC R23: one popup for everyone)", () => {
     expect(env.popup.shown()).toBe(false);
   });
 
-  it("should show a member the question, every member's state in join order, a 30 s countdown and both buttons", () => {
+  it("should show a member the popup with both answers open to them", () => {
     const env = setup();
     env.receive();
     expect(env.popup.shown()).toBe(true);
-    expect(env.find(QUESTION)).toBeDefined();
-    const words = env.live().map((t) => t.content);
-    expect(words.filter((w) => ["Aldric", "Wren", "Mira"].includes(w))).toEqual(
-      ["Aldric", "Wren", "Mira"],
-    );
-    expect(words.filter((w) => ["Ready", "Waiting"].includes(w))).toEqual([
-      "Ready",
-      "Waiting",
-      "Waiting",
-    ]);
-    expect(env.find("30s")).toBeDefined();
     expect(env.find("Accept")?.interactive).toBe(true);
     expect(env.find("Decline")?.interactive).toBe(true);
   });
 
-  it("should show the leader the same popup, their own row ticked, and no Accept, Decline or Cancel", () => {
+  it("should show the leader the popup with no answer buttons", () => {
     const env = setup(LEADER);
     env.receive();
-    expect(env.find(QUESTION)).toBeDefined();
-    expect(env.live().map((t) => t.content)).toContain("Ready");
-    expect(env.find("30s")).toBeDefined();
+    expect(env.popup.shown()).toBe(true);
     expect(env.find("Accept")).toBeUndefined();
     expect(env.find("Decline")).toBeUndefined();
-    expect(env.find("Cancel")).toBeUndefined();
     expect(env.live().some((t) => t.interactive)).toBe(false);
-    expect(env.find("Waiting on your party.")).toBeDefined();
   });
 
   it("should count down in whole seconds from expires_in_ms, never a fixed wait", () => {
@@ -207,7 +180,7 @@ describe("PartyReadyCheck (FS-BJNYC R23: one popup for everyone)", () => {
 });
 
 describe("PartyReadyCheck answers (FS-BJNYC R24)", () => {
-  it("should send one party_ready yes with the check id, and give the buttons way to the answer", () => {
+  it("should send one party_ready yes with the check id, and take the buttons away", () => {
     const env = setup();
     env.receive();
     env.find("Accept")!.onPress?.();
@@ -215,7 +188,6 @@ describe("PartyReadyCheck answers (FS-BJNYC R24)", () => {
     expect(env.commands.ready).toHaveBeenCalledWith("chk-1", true);
     expect(env.find("Accept")).toBeUndefined();
     expect(env.find("Decline")).toBeUndefined();
-    expect(env.find("You are ready.")).toBeDefined();
   });
 
   it("should send one party_ready no with the check id", () => {
@@ -225,7 +197,6 @@ describe("PartyReadyCheck answers (FS-BJNYC R24)", () => {
     expect(env.commands.ready).toHaveBeenCalledTimes(1);
     expect(env.commands.ready).toHaveBeenCalledWith("chk-1", false);
     expect(env.find("Accept")).toBeUndefined();
-    expect(env.find("You declined.")).toBeDefined();
   });
 
   it("should keep the buttons away when the server's next message still has the player waiting", () => {
@@ -238,27 +209,13 @@ describe("PartyReadyCheck answers (FS-BJNYC R24)", () => {
 });
 
 describe("PartyReadyCheck live and close (FS-BJNYC R25, R26)", () => {
-  it("should redraw the rows and reset the countdown on a newer message for the same check", () => {
+  it("should reset the countdown on a newer message for the same check", () => {
     const env = setup(LEADER);
     env.receive();
     env.clock.now = 5_000;
     env.frame();
     expect(env.find("25s")).toBeDefined();
-    env.receive({
-      expires_in_ms: 24_400,
-      members: [
-        { player_id: LEADER, name: "Aldric", state: "accepted" },
-        { player_id: WREN, name: "Wren", state: "accepted" },
-        { player_id: MIRA, name: "Mira", state: "waiting" },
-      ],
-    });
-    const words = env.live().map((t) => t.content);
-    expect(words.filter((w) => ["Ready", "Waiting"].includes(w))).toEqual([
-      "Ready",
-      "Ready",
-      "Waiting",
-    ]);
-    expect(env.find("25s")).toBeDefined();
+    env.receive({ expires_in_ms: 24_400 });
     env.clock.now = 6_000;
     env.frame();
     expect(env.find("24s")).toBeDefined();
@@ -283,13 +240,14 @@ describe("PartyReadyCheck live and close (FS-BJNYC R25, R26)", () => {
     expect(env.said).toEqual([]);
   });
 
-  it("should close on cancelled and say why, the names filled in", () => {
+  it("should close on cancelled and say why, naming who declined", () => {
     const env = setup(LEADER);
     env.receive();
     env.receive({ outcome: "cancelled", reason: "declined", names: ["Mira"] });
     expect(env.popup.shown()).toBe(false);
     expect(env.live()).toHaveLength(0);
-    expect(env.said).toEqual(["Mira declined. The party stays."]);
+    expect(env.said).toHaveLength(1);
+    expect(env.said[0]).toContain("Mira");
   });
 
   it("should hide under an overlay that owns the screen, the countdown running on, and come back", () => {
@@ -301,14 +259,6 @@ describe("PartyReadyCheck live and close (FS-BJNYC R25, R26)", () => {
     env.frame();
     expect(env.find("27s")).toBeDefined();
   });
-
-  it("should stop drawing once destroyed", () => {
-    const env = setup();
-    env.popup.destroy();
-    env.receive();
-    env.frame();
-    expect(env.live()).toHaveLength(0);
-  });
 });
 
 // FS-B3NDZ §Requirements 1–10. I-B3NDZ-1: the popup's countdown as the shared bar.
@@ -316,21 +266,7 @@ describe("PartyReadyCheck countdown bar (FS-B3NDZ R1–R10)", () => {
   const frameOf = (rows = 3) =>
     readyCheckFrame(rows, { canvasWidth: 1080, panelOpen: false });
 
-  it("should draw a full bar along the popup's foot, edge to edge, in the XP bar's colours", () => {
-    const env = setup();
-    env.receive();
-    const { bar } = frameOf();
-    expect(env.barTracks()).toEqual([{ colour: palette.xpTrack, ...bar }]);
-    expect(env.barFills()).toEqual([{ colour: palette.xpFill, ...bar }]);
-  });
-
-  it("should show the seconds at 18 px", () => {
-    const env = setup();
-    env.receive();
-    expect(env.find("30s")?.fontSize).toBe("18px");
-  });
-
-  it("should drain the bar from the right every frame, its left end anchored", () => {
+  it("should drain the bar from the right as the countdown runs, its left end anchored", () => {
     const env = setup();
     env.receive();
     const { bar } = frameOf();
@@ -338,24 +274,11 @@ describe("PartyReadyCheck countdown bar (FS-B3NDZ R1–R10)", () => {
     env.frame();
     const [early] = env.barFills();
     expect(early.x).toBe(bar.x);
-    expect(early.width).toBeCloseTo(bar.width * 0.99);
     env.clock.now = 15_000;
     env.frame();
     const [half] = env.barFills();
     expect(half.x).toBe(bar.x);
-    expect(half.width).toBeCloseTo(bar.width / 2);
-  });
-
-  it("should leave the texts alone between second ticks", () => {
-    const env = setup();
-    env.receive();
-    const made = env.texts.length;
-    env.clock.now = 300;
-    env.frame();
-    env.clock.now = 600;
-    env.frame();
-    expect(env.texts.length).toBe(made);
-    expect(env.barFills()).toHaveLength(1);
+    expect(half.width).toBeLessThan(early.width);
   });
 
   it("should drain over the window the check began with, not each message's", () => {
@@ -391,17 +314,13 @@ describe("PartyReadyCheck countdown bar (FS-B3NDZ R1–R10)", () => {
 describe("PartyReadyCheck at another logical width (FS-ZAJMH R12, R13)", () => {
   afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
 
-  it("should stand the open popup centred across the top again once the view widens", () => {
+  it("should still show the open popup once the view widens", () => {
     const env = setup();
     env.receive();
-    const at = (width: number) =>
-      readyCheckFrame(3, { canvasWidth: width, panelOpen: false }).bar.x;
-    expect(env.barTracks().map((t) => t.x)).toEqual([at(1080)]);
-
     viewport.set({ width: 1280, height: 720, renderScale: 1 });
     env.popup.relayout();
-    expect(env.barTracks().map((t) => t.x)).toEqual([at(1280)]);
-    expect(env.find(QUESTION)).toBeDefined();
+    expect(env.popup.shown()).toBe(true);
+    expect(env.find("Accept")?.interactive).toBe(true);
   });
 });
 

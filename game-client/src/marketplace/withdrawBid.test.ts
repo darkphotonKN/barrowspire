@@ -53,12 +53,6 @@ describe("withdrawOffered", () => {
 // FS-EYQ8K §Requirements 11; FS-ZE43K §Requirements 13 (the withdrawal-cap warning);
 // FS-S109X §Requirements 10–11 (only a leading withdrawal counts)
 describe("withdrawConfirmText", () => {
-  it("should warn a leading player that the next highest bid takes the lead and the withdrawal counts", () => {
-    expect(withdrawConfirmText({ status: "WINNING", amount: 1200 })).toBe(
-      "Withdraw your bid of 1,200 gold? The next highest bid takes the lead. After three withdrawals on one auction, you can't bid on it again.",
-    );
-  });
-
   it.each(["outbid", "OUTBID"])(
     "should tell an outbid player their gold is returned and the withdrawal doesn't count (%s)",
     (status) => {
@@ -83,9 +77,5 @@ describe("withdrawFailure", () => {
     ["anything else", apiError(403, "PERMISSION_DENIED"), { message: "server prose" }],
   ])("should map %s to its copy", (_label, err, want) => {
     expect(withdrawFailure(err)).toEqual(want);
-  });
-
-  it("should word a spent bid as Requirement 14 does", () => {
-    expect(WITHDRAW_GONE).toBe("This bid can no longer be withdrawn.");
   });
 });

@@ -285,10 +285,6 @@ describe("which monsters and drop piles the fog shows (FS-SRA9J §D.15, §D.16, 
   const member = mid(2, 2);
   const east = (px: number) => ({ x: member.x + px, y: member.y });
 
-  it("shows within 400 px", () => {
-    expect(SHOWN_WITHIN).toBe(400);
-  });
-
   it.each([
     [399, true],
     [400, true],

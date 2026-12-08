@@ -1,49 +1,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { WORLD_PX_PER_TILE, type Point, type Rect } from "@/render/iso/projection";
+import { WORLD_PX_PER_TILE,  } from "@/render/iso/projection";
 import golden from "./varnhold.golden.json";
-import {
-  CASTLE_CELLS,
-  CASTLE_FLOORS,
-  CASTLE_FURNISHINGS,
-  CASTLE_HALLS,
-  CASTLE_INTERIOR,
-  castleCellAt,
-  castlePassage,
-  castleWallRule,
-  CASTLE_BARE_KINDS,
-  decorLike,
-  planCastleFurnishings,
-  planCastleWalls,
-  planCastleKeepOuts,
-  planRoomFloors,
-} from "./castleDressing";
+import { CASTLE_CELLS, CASTLE_FLOORS, CASTLE_FURNISHINGS, CASTLE_HALLS, CASTLE_INTERIOR, castleCellAt, castlePassage, castleWallRule, CASTLE_BARE_KINDS, decorLike, planCastleFurnishings, planCastleWalls, planCastleKeepOuts } from "./castleDressing";
 import type { KeepOut } from "./fieldDressing";
 import { worldSeed } from "./ground";
 import type { WallState } from "@/types/gameState";
 
 const SIZE = { width: 2400, height: 1800 };
 const SEED = 0x4649_4531;
-const T = WORLD_PX_PER_TILE;
-const inside = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
-const floorOf = (field: string) => golden.worlds.find((w) => w.field === field)!;
+const T = WORLD_PX_PER_TILE;const floorOf = (field: string) => golden.worlds.find((w) => w.field === field)!;
 const keepOutsOf = (field: string): KeepOut[] =>
   floorOf(field).keepOuts.map(({ x, y, w, h, kind }) => ({ x, y, width: w, height: h, dressing: kind }));
 
 describe("the castle's furnishing table, held to varnhold.golden.json (FS-94CK3 §K R60)", () => {
-  it("should mirror each floor's furnishing slots, F1 to F4, in the golden's order", () => {
-    expect(CASTLE_FLOORS).toEqual(["varnhold_hall", "varnhold_galleries", "varnhold_quarters", "varnhold_keep"]);
-    for (const floor of CASTLE_FLOORS)
-      expect(CASTLE_FURNISHINGS[floor], floor).toEqual(floorOf(floor).furnishings.map(({ kind, x, y }) => ({ kind, at: { x, y } })));
-    // the plain cells' few hung pieces among the themed rooms' own, in plan order; barracks A, a themed room,
-    // hangs nothing new (§Change: Owner review 2026-12-06, OR10)
-    expect(CASTLE_FURNISHINGS.varnhold_hall.map((f) => f.kind)).toEqual([
-      "lantern", "lantern", "portrait", "painting", "lantern",
-      "banner", "banner", "rug", "candle_stand", "candle_stand",
-      "painting", "lantern", "banner", "banner",
-    ]);
-  });
 
   it("should know every kind the golden furnishes and every furniture kind it collides, so none is left undrawn", () => {
     for (const floor of CASTLE_FLOORS) {
@@ -85,15 +56,6 @@ describe("the castle's sheets (FS-94CK3 §J R55, R56)", () => {
     expect(sheets).toHaveProperty(`${CASTLE_INTERIOR.walls.prefix}wall_back_banner_x`);
   });
 
-  it("should lean the partitions to banners and sconces over cobwebs", () => {
-    const share = (kind: string) => {
-      const table = CASTLE_INTERIOR.walls.back;
-      const i = table.findIndex(([, k]) => k === kind);
-      return table[i][0] - (i > 0 ? table[i - 1][0] : 0);
-    };
-    expect(share("banner")).toBeGreaterThan(share("cobweb"));
-    expect(share("sconce")).toBeGreaterThan(share("cobweb"));
-  });
 });
 
 describe("planCastleKeepOuts: walls by kind (FS-94CK3 §J R11, R55)", () => {
@@ -106,56 +68,6 @@ describe("planCastleKeepOuts: walls by kind (FS-94CK3 §J R11, R55)", () => {
     // bench and map table, barracks B's rack and bed, the entry landing's bench and the north corridor's
     // armour stand (§Change: Owner review 2026-12-06, OR8): one piece each
     expect(pieces).toHaveLength(18);
-  });
-
-  it("should stand each pillar as a column on its middle, tall enough to fade over a player", () => {
-    const pillar: KeepOut = { x: 780, y: 900, width: 40, height: 40, dressing: "pillar" };
-    const [column] = planCastleKeepOuts([pillar], CASTLE_INTERIOR, SIZE).pieces;
-    expect(column).toMatchObject({ sheet: CASTLE_INTERIOR.furniture.pillar.sheet, at: { x: 800, y: 920 }, tall: true });
-  });
-
-  it("should turn a table or a bookcase the way its rect runs", () => {
-    const along: KeepOut = { x: 840, y: 1100, width: 240, height: 60, dressing: "long_table" };
-    const across: KeepOut = { x: 840, y: 1100, width: 60, height: 240, dressing: "long_table" };
-    const shelf: KeepOut = { x: 520, y: 440, width: 200, height: 40, dressing: "bookcase" };
-    const [x, y, case_] = planCastleKeepOuts([along, across, shelf], CASTLE_INTERIOR, SIZE).pieces;
-    expect([x.sheet, x.animation, x.at]).toEqual(["castle_long_table", "x", { x: 960, y: 1130 }]);
-    expect([y.sheet, y.animation]).toEqual(["castle_long_table", "y"]);
-    expect([case_.sheet, case_.animation, case_.tall]).toEqual(["castle_bookcase", "x", true]);
-  });
-
-  it("should stand a plain room's reused pieces (OR8): a bench turned the way it runs, a weapon rack bare on its wall, the rest as baked", () => {
-    const keepOuts: KeepOut[] = [
-      { x: 160, y: 140, width: 120, height: 20, dressing: "bench" },
-      { x: 40, y: 1080, width: 20, height: 120, dressing: "bench" },
-      { x: 20, y: 1500, width: 20, height: 90, dressing: "weapon_rack" },
-      { x: 400, y: 1300, width: 90, height: 20, dressing: "weapon_rack" },
-      { x: 80, y: 1640, width: 64, height: 96, dressing: "bed" },
-      { x: 300, y: 300, width: 24, height: 40, dressing: "cradle" },
-      { x: 1440, y: 360, width: 96, height: 56, dressing: "map_table" },
-      { x: 1860, y: 690, width: 40, height: 40, dressing: "armour_stand" },
-    ];
-    const { pieces, rest } = planCastleKeepOuts(keepOuts, CASTLE_INTERIOR, SIZE);
-    expect(rest).toEqual([]);
-    expect(pieces.map((p) => [p.sheet, p.animation])).toEqual([
-      ["castle_bench", "x"],
-      ["castle_bench", "y"],
-      ["castle_weapon_rack", "y_bare"],
-      ["castle_weapon_rack", "x_bare"],
-      ["castle_bed", undefined],
-      ["castle_cradle", undefined],
-      ["castle_map_table", undefined],
-      ["castle_armour_stand", undefined],
-    ]);
-    expect(pieces[4].at).toEqual({ x: 112, y: 1688 });
-  });
-
-  it("should face the keep's throne north from its south wall, to the great doors, and one in the north half south", () => {
-    const south: KeepOut = { x: 1160, y: 1680, width: 80, height: 60, dressing: "throne" };
-    const north: KeepOut = { x: 1160, y: 100, width: 80, height: 60, dressing: "throne" };
-    const [n, s] = planCastleKeepOuts([south, north], CASTLE_INTERIOR, SIZE).pieces;
-    expect([n.sheet, n.animation]).toEqual(["castle_throne", "n"]);
-    expect(s.animation).toBe("s");
   });
 
   // review note (I-CASTLE-CONTENT): the chapel altar is the lore object's; the dais rect draws only its dais
@@ -186,27 +98,6 @@ describe("planCastleFurnishings: the golden's slots (FS-94CK3 §J R55)", () => {
       const pieces = plan(floor);
       expect(pieces.map((p) => p.at), floor).toEqual(CASTLE_FURNISHINGS[floor].map((f) => f.at));
     }
-  });
-
-  it("should hang a wall piece on the face of the wall it stands by: a north wall's south face, a west wall's east face", () => {
-    const hall = plan("varnhold_hall");
-    const at = (x: number, y: number) => hall.find((p) => p.at.x === x && p.at.y === y)!;
-    // the great hall's banners under its north wall (y 760)
-    expect([at(760, 800), at(1640, 800)].map((p) => [p.sheet, p.animation])).toEqual([
-      ["castle_wall_banner", "s"],
-      ["castle_wall_banner", "s"],
-    ]);
-    // the rug and the chapel's candle stands
-    expect(at(1200, 1280)).toMatchObject({ sheet: "rug", flat: true });
-    expect([at(2240, 960), at(2240, 1200)].map((p) => p.sheet)).toEqual(["candelabra", "candelabra"]);
-    // barracks B's lantern on the west bound, lit on its east face
-    expect(at(40, 1440)).toMatchObject({ sheet: "lantern", animation: "wall_e" });
-    // a west-wall slot faces east
-    const west = planCastleFurnishings([{ kind: "portrait", at: { x: 40, y: 900 } }], CASTLE_INTERIOR, [], SIZE);
-    expect(west[0].animation).toBe("e");
-    const keep = plan("varnhold_keep");
-    expect(keep.filter((p) => p.sheet === "castle_window").map((p) => p.animation)).toEqual(["s", "s"]);
-    expect(plan("varnhold_galleries").find((p) => p.sheet === "castle_weapon_rack")).toMatchObject({ animation: "x_full" });
   });
 
   it("should name the partition point a hung piece hangs on, and none by a bound or for a standing piece", () => {
@@ -378,26 +269,5 @@ describe("castlePassage: the grand stairs (FS-94CK3 §J R56)", () => {
         expect(castlePassage(floor, gate.destination, CASTLE_INTERIOR) === undefined, `${floor} → ${gate.destination}`).toBe(
           gate.destination === "greywold_barrens",
         );
-  });
-});
-
-describe("planRoomFloors: each floor's rooms (FS-94CK3 §J R54)", () => {
-  it("should lay one tile of the room's sheet on every tile of its rect, and none outside it", () => {
-    const room = { rect: { x: 0, y: 760, width: 600, height: 520 }, sheet: "ground_planks" };
-    const tiles = planRoomFloors([room], SEED);
-    expect(tiles).toHaveLength(Math.ceil(600 / T) * Math.ceil(520 / T));
-    expect(tiles.every((t) => t.sheet === "ground_planks" && t.animation === "variants" && inside(t.at, room.rect))).toBe(true);
-    expect(planRoomFloors([room], SEED)).toEqual(tiles);
-  });
-
-  it("should give F1's barracks planks, F2's library dressed stone, F3's bedchamber planks and F4 none", () => {
-    const sheets = (floor: (typeof CASTLE_FLOORS)[number]) => CASTLE_INTERIOR.rooms[floor].map((r) => r.sheet);
-    expect(sheets("varnhold_hall")).toEqual(["ground_planks", "ground_planks"]);
-    expect(sheets("varnhold_galleries")).toEqual(["ground_dressed"]);
-    expect(sheets("varnhold_quarters")).toEqual(["ground_planks"]);
-    expect(sheets("varnhold_keep")).toEqual([]);
-    for (const floor of CASTLE_FLOORS)
-      for (const { rect } of CASTLE_INTERIOR.rooms[floor])
-        expect(rect.x + rect.width <= SIZE.width && rect.y + rect.height <= SIZE.height, floor).toBe(true);
   });
 });

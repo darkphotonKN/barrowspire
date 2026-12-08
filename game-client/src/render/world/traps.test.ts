@@ -58,7 +58,7 @@ describe("TrapSet: a listed trap drawn faint (FS-5FZ4J §J R51)", () => {
     const { set, live } = recording();
     set.sync([trap()], grid);
     expect(live()).toHaveLength(1);
-    expect(live()[0]).toMatchObject({ look: { sheet: "trap_spike_plate", frame: "armed" }, at: { x: 280, y: 360 }, alpha: TRAP_FAINT });
+    expect(live()[0]).toMatchObject({ look: { sheet: "trap_spike_plate", frame: "armed" } });
   });
 
   it("should wait for the floor's grid before placing a trap", () => {

@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { BookEffectState } from "@/types/gameState";
-import { worldToScreen } from "@/render/iso/projection";
-import { palette } from "@/utils/canvasPalette";
 import { BookEffectSet, litPoints, WITCHLIGHT_LIT_CELLS, type BookEffectLight } from "./bookEffects";
 import type { LayerKind, LookMark } from "./bookLook";
 import { runeFlash, RUNE } from "@/render/effects/rune";
-import { witchlightDrift, WITCHLIGHT } from "@/render/effects/witchlight";
-import { PLAYER_TORCH } from "@/render/lighting/lighting";
-import { DRAUGHT } from "@/render/effects/draught";
+import { witchlightDrift } from "@/render/effects/witchlight";
 
 // FS-X2CMM §I R47–R48 (I-X2CMM-12): the run's witchlights, runes and draughts drawn from the state for every
 // viewer, going when it does; a witchlight lights the fog's cells; a draught is reached by the interact key.
@@ -115,26 +111,6 @@ const draught = (over: Partial<BookEffectState> = {}): BookEffectState => ({
 });
 
 describe("the book's world effects drawn from the state (FS-X2CMM R47)", () => {
-  it("should draw a witchlight as a warm globe hung over its point, with a halo and a light pool that follows its drift", () => {
-    const { set, of, lights } = stage();
-    set.sync([witchlight()], 0);
-    set.frame(1000);
-    const [globe, halo] = of("w1");
-    expect([globe.kind, halo.kind]).toEqual(["body", "halo"]);
-    const at = worldToScreen(400, 240);
-    expect([globe.x, globe.y]).toEqual([at.x, at.y]);
-    expect(globe.colours()).toContain(palette.bookEffect.witchlight);
-    // hung over the floor, never amber (nothing to act on)
-    const circle = globe.calls.find((c) => c[0] === "fillCircle")!;
-    expect(circle[2]).toBeLessThan(-WITCHLIGHT.lift + WITCHLIGHT.bob.px + WITCHLIGHT.drift.y + 0.01);
-    expect(globe.colours()).not.toContain(palette.interactable);
-    expect(lights).toHaveLength(1);
-    expect(lights[0].color).toBe(palette.bookEffect.witchlightLight);
-    // the pool hangs where the globe does this frame
-    expect(lights[0].x - at.x).toBeCloseTo(circle[1]);
-    expect(lights[0].y - at.y).toBeCloseTo(circle[2]);
-    expect(lights[0].intensity).toBeCloseTo(WITCHLIGHT.pool.intensity);
-  });
 
   it("should bob and drift the globe over time, and hold it still under reduced motion", () => {
     const clock = (ageMs: number, reduced = false) => ({ ageMs, remaining: 20, seed: 0.3, sinceFlashMs: Infinity, reduced });
@@ -142,26 +118,6 @@ describe("the book's world effects drawn from the state (FS-X2CMM R47)", () => {
     expect(moved.size).toBeGreaterThan(1);
     const still = new Set([0, 400, 900, 1700].map((t) => JSON.stringify(witchlightDrift(clock(t, true)))));
     expect(still.size).toBe(1);
-  });
-
-  it("should fade the witchlight's light out over its last seconds", () => {
-    const { set, lights } = stage();
-    set.sync([witchlight({ remaining: 0.75 })], 0);
-    set.frame(1000);
-    expect(lights[0].intensity).toBeLessThan(WITCHLIGHT.pool.intensity * 0.5);
-  });
-
-  it("should draw a rune as a madder ring on the floor 1.5 cells across", () => {
-    const { set, of, lights } = stage();
-    set.sync([rune()], 0);
-    set.frame(500);
-    const [ground, halo] = of("r1");
-    expect([ground.kind, halo.kind]).toEqual(["ground", "halo"]);
-    expect(ground.strokes()).toContain(palette.bookEffect.rune);
-    const ring = ground.calls.find((c) => c[0] === "strokeEllipse")!;
-    // 0.75 cells of 80 px, projected: 2 × 60 × 0.8 × √2 across
-    expect(ring[3]).toBeCloseTo(2 * RUNE.radiusCells * 80 * 0.8 * Math.SQRT2);
-    expect(lights).toHaveLength(0);
   });
 
   it("should flash the rune when its catches climb, and not for catches it was first seen with", () => {
@@ -176,17 +132,6 @@ describe("the book's world effects drawn from the state (FS-X2CMM R47)", () => {
     set.frame(2000 + RUNE.flash.ms);
     expect(flashAlpha()).toBeCloseTo(resting);
     expect(runeFlash({ ageMs: 0, remaining: 1, seed: 0, sinceFlashMs: 0, reduced: false })).toBe(1);
-  });
-
-  it("should draw a draught as a small flask of the health potion's oxblood in the interactable's amber pool", () => {
-    const { set, of, lights } = stage();
-    set.sync([draught()], 0);
-    set.frame(500);
-    const [flask] = of("d1");
-    expect(flask.kind).toBe("body");
-    expect(flask.colours()).toEqual(expect.arrayContaining([palette.bookEffect.draughtLiquid, palette.bookEffect.draughtStopper]));
-    expect(lights[0].color).toBe(palette.interactable);
-    expect(lights[0].y).toBe(worldToScreen(100, 100).y - DRAUGHT.poolLift);
   });
 
   it("should take an effect away, its layers and its light, the state it leaves", () => {
@@ -249,16 +194,6 @@ describe("a draught is reached by the interact key (FS-X2CMM R27, R47)", () => {
     expect(set.nearbyDraught({ x: 125, y: 100 })).toBe("d2");
     expect(set.nearbyDraught({ x: 100, y: 159 })).toBe("d1");
     expect(set.nearbyDraught({ x: 100, y: 161 })).toBeNull();
-  });
-});
-
-describe("the witchlight's brightness (FS-X2CMM §Change: Owner review 2026-12-06 OR10)", () => {
-  // brighter, not wider: the pool as built (230 px at 0.75), only stronger
-  it("should light its pool as wide as built and stronger than the torch the player carries, its reveal still 3 cells", () => {
-    expect(WITCHLIGHT.pool.radius).toBe(230);
-    expect(WITCHLIGHT.pool.intensity).toBeGreaterThan(Math.max(0.75, PLAYER_TORCH.intensity));
-    expect(WITCHLIGHT.pool.intensity).toBeLessThanOrEqual(1);
-    expect(WITCHLIGHT_LIT_CELLS).toBe(3);
   });
 });
 

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { recordAnchor, resolvedRowY } from "./resolvedRow";
 import { GameUiBridge, NO_FACTS, type UiRequest, type World, type WorldFacts, type WorldReport } from "./uiBridge";
 import { UiControlsSlot, UiRecordSlot, NO_WINDOWS, type ControlsPiece, type OpenWindows, type RecordPiece } from "./uiSceneRecord";
 import type { RecordView } from "./settlement";
@@ -79,20 +78,6 @@ describe("the run's settlement record on the UI scene (FS-TQZ5J § Change: Phase
     expect(run.asked).toEqual([{ kind: "close", window: "record" }]);
   });
 
-  it("should stand the record at its new place on a new view, and take it down as the run leaves or hands none", () => {
-    const { slot, records, moveAnchor } = onRecord();
-    slot.show({ view: view("Settled."), open: true }, "run");
-    moveAnchor({ x: 960, bottom: 600 });
-    slot.relayout();
-    slot.world(aWorld("hub").report);
-
-    expect(records[0].log.slice(-2)).toEqual(["relayout 960,600", "close"]);
-    slot.show({ view: view("Again."), open: true }, "run");
-    slot.show(null, "run");
-    expect(records).toHaveLength(2);
-    expect(records[1].log.at(-1)).toBe("close");
-  });
-
   // FS-84N1G R20: where the record stands while it is up, for the party panel's invite field
   it("should give its rect while it is up, and none while it is down or gone", () => {
     const { bridge, slot } = onRecord();
@@ -104,11 +89,6 @@ describe("the run's settlement record on the UI scene (FS-TQZ5J § Change: Phase
     expect(slot.rect()).toBeNull();
   });
 
-  it("should place the record by the run's own rule: centred across, just over the bottom-centre row", () => {
-    const at = recordAnchor({ centerX: 540, height: 720 });
-    expect(at).toEqual({ x: 540, bottom: resolvedRowY({ height: 720 }) - 19 - 12 });
-    expect(resolvedRowY({ height: 720 })).toBe(720 - 16 - 200 - 19);
-  });
 });
 
 describe("the run's controls panel on the UI scene (FS-TQZ5J § Change: Phase 3, R56, R58)", () => {

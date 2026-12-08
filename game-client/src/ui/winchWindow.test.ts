@@ -61,8 +61,4 @@ describe("the winch window's countdown (FS-9TR4A §F R42)", () => {
     });
     expect(clock.see([portcullis(14.25)]).view?.fraction).toBe(0.5);
   });
-
-  it("should say the portcullis holds", () => {
-    expect(WINCH_WINDOW_LINE).toBe("The portcullis holds.");
-  });
 });

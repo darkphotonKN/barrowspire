@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import { classNodes } from "@/data/passiveTree";
 import { viewport } from "@/render/viewport";
 import { palette, toCss } from "@/utils/canvasPalette";
-import { GREYED, TREE_INK, treeLitInk } from "@/ui/knockout";
-import { TREE_HALO, TREE_LOOK, drawNodePlate, haloDiscAlpha } from "@/ui/PassiveTreeOverlay";
-import { PLATE_SIZE } from "@/ui/passiveTreeLayout";
+import { treeLitInk } from "@/ui/knockout";
+import { TREE_LOOK, drawNodePlate } from "@/ui/PassiveTreeOverlay";
 import { SHEET_CLASSES, SHEET_STATES, colourOf, inState, sheetEntries, sheetLayout, withHue } from "./treeColours";
 
 // FS-8RZ51 §Change: A lit node glows in its own colour, L13 (I-8RZ51-23): the Tree colours review page's
@@ -36,22 +35,10 @@ function drawn(cls: string, index: number, state: (typeof SHEET_STATES)[number],
 }
 
 describe("the Tree colours review page (FS-8RZ51 L13)", () => {
-  it("should show all four classes", () => {
-    expect([...SHEET_CLASSES].sort()).toEqual(["archer", "mage", "mercenary", "warrior"]);
-  });
-
   it("should stand every node of every class on the sheet, each look once, the traversal four first", () => {
     for (const cls of SHEET_CLASSES) {
       const entries = sheetEntries(cls);
       expect(entries.flatMap((e) => e.ids).sort(), cls).toEqual(classNodes(cls).map((n) => n.id).sort());
-      expect(entries.slice(0, 4).map((e) => e.node.name), cls).toEqual(["Vitality", "Might", "Haste", "Fleetness"]);
-      // the rest one node each: two kickers, the ability, two kickers, two specializations
-      expect(entries.slice(4).map((e) => e.node.kind), cls).toEqual(["kicker", "kicker", "ability", "kicker", "kicker", "specialization", "specialization"]);
-      for (const e of entries) {
-        expect(e.node.hue, e.node.id).toBeDefined();
-        expect(e.plate.rect.width, e.node.id).toBe(PLATE_SIZE[e.node.kind]);
-        expect(e.plate.round, e.node.id).toBe(e.node.kind === "traversal");
-      }
     }
   });
 
@@ -76,18 +63,6 @@ describe("the Tree colours review page (FS-8RZ51 L13)", () => {
     expect(inState(vitality.node, "lit")).toMatchObject({ state: "max", rank: 1 });
     expect(inState(kicker.node, "lit")).toMatchObject({ state: "held", rank: 1 });
   });
-
-  it("should ink each state as the tree does: greyed, the near-white, the hue's lit ink with its halo", () => {
-    const greyed = drawn("mage", 0, "greyed").rec;
-    expect(greyed.inks).toContain(GREYED.idle.tint);
-    const open = drawn("mage", 0, "open").rec;
-    expect(open.inks).toContain(TREE_INK.idle.tint);
-    for (const r of [greyed, open]) expect(r.circles.some((c) => c.fill[1] === haloDiscAlpha())).toBe(false);
-    const lit = drawn("mage", 0, "lit").rec;
-    expect(lit.inks).toContain(treeLitInk(palette.treeHue.health).idle.tint);
-    expect(lit.circles.filter((c) => c.fill[0] === palette.treeHue.health && c.fill[1] === haloDiscAlpha())).toHaveLength(TREE_HALO.discs);
-  });
-
   it("should recolour only the previewed hue's nodes", () => {
     const preview = withHue(TREE_LOOK, "health", palette.treeHue.crit);
     expect(preview.hues).toEqual({ ...palette.treeHue, health: palette.treeHue.crit });

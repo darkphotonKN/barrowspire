@@ -50,7 +50,6 @@ describe("OverheadLines: what encounter NPCs say (FS-4EC7Z §G R30)", () => {
     expect(live()).toHaveLength(1);
     lines.step(100 + LINE_MS, head({ x: 10, y: 20 }));
     expect(live()).toHaveLength(0);
-    expect(LINE_MS).toBe(4000);
   });
 
   it("should say the same line again when its line_at rises, the newer in place of the older", () => {

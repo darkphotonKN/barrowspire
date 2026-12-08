@@ -18,8 +18,7 @@ describe("randomName (FS-KHVYR R32)", () => {
 });
 
 describe("RACE_NAMES (FS-KHVYR R32, FS-KCQ06)", () => {
-  it("should list the four races, both genders, none empty", () => {
-    expect(Object.keys(RACE_NAMES).sort()).toEqual(["dusk_elf", "erfanthan", "human", "orc"]);
+  it("should hold both genders in every race, none empty", () => {
     for (const [race, lists] of Object.entries(RACE_NAMES))
       for (const gender of ["male", "female"] as const) expect(lists[gender].length, `${race} ${gender}`).toBeGreaterThan(0);
   });

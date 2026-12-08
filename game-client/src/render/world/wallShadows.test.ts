@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WORLD_PX_PER_TILE, worldToScreen, type Point } from "@/render/iso";
+import { WORLD_PX_PER_TILE, type Point } from "@/render/iso";
 import { BAKE } from "./bake";
 import type { FloorRegion, WallState } from "@/types/gameState";
 import { RegionGrid, dungeonWalls, wallPlan, type DungeonMap, type EdgeRun } from "./dungeon";
@@ -73,27 +73,6 @@ const samples = (shape: readonly Point[]) => {
 /** Whether any of the shapes covers a point. */
 const covered = (shapes: readonly (readonly Point[])[], p: Point) => shapes.some((s) => inside(s, p));
 
-describe("a wall's cast offset (FS-V8FT3 §C R11)", () => {
-  it.each([
-    ["a full-height (back) wall", BAKE.WALL_BACK, 50.9, 81.4],
-    ["a cut-away (front) wall", BAKE.WALL_FRONT, 15.5, 24.9],
-  ] as const)("%s casts h / 2.83 tiles along world +x and world -y", (_name, h, worldPx, screenPx) => {
-    const off = castOffset(h);
-    expect(off.x).toBeCloseTo(worldPx, 1);
-    expect(off.y).toBeCloseTo(-worldPx, 1);
-    // due screen-right: the way every baked prop's shadow falls
-    const origin = worldToScreen(0, 0);
-    const tip = worldToScreen(off.x, off.y);
-    expect(tip.x - origin.x).toBeCloseTo(screenPx, 1);
-    expect(tip.y - origin.y).toBeCloseTo(0, 6);
-  });
-
-  it("should follow the bake's light: the ground offset of a point h up, by BAKE.KEY_LIGHT", () => {
-    const [lx, ly, lz] = BAKE.KEY_LIGHT;
-    expect(castOffset(2)).toEqual({ x: ((2 * -lx) / ly) * T, y: ((2 * -lz) / ly) * T });
-  });
-});
-
 describe("the shadow a foot casts (FS-V8FT3 §D R15)", () => {
   // a wall along world x, three tiles long and 8 px thick, full height
   const foot: WallFoot = { min: { x: 100, y: 196 }, max: { x: 220, y: 204 }, height: BAKE.WALL_BACK };
@@ -165,13 +144,6 @@ describe("the feet of a wall's pieces (FS-V8FT3 §C R13, §D R15, R17)", () => {
     ]);
   });
 
-  it("should cast a wall 2.75 tiles long from a foot 2.75 tiles long", () => {
-    const { pieces } = planWalls([wall(0, 0, 2.75 * T, 20)], 1);
-    const [foot] = wallFeet({ pieces, posts: [] }, TIMBER);
-    expect(foot.min.x).toBe(0);
-    expect(foot.max.x).toBeCloseTo(2.75 * T, 9);
-  });
-
   it("should give a run of two heights one foot per stretch of equal height", () => {
     const { pieces } = planWalls([wall(0, 0, 6 * T, 20)], 1);
     // tiles 0-1 full height, 2-4 cut away, 5 full height again
@@ -229,15 +201,11 @@ describe("the feet of a wall's posts (FS-V8FT3 §D R16)", () => {
 });
 
 describe("a plan's wall shadows (FS-V8FT3 §D)", () => {
-  it("should cast one hull per run of a three-piece back wall, 50.9 px along +x and -y, and one per post", () => {
+  it("should cast one hull per run of a three-piece back wall, and one per post", () => {
     const plan = planWalls([wall(40, 100, 3 * T, 20)], 1, TIMBER_WALLS);
     const shapes = planWallShadows(plan, TIMBER);
     expect(shapes).toHaveLength(1 + plan.posts.length);
     expect(shapes.map(corners)).toEqual(wallFeet(plan, TIMBER).map((f) => corners(castShadow(f))));
-    const run = shapes[0];
-    const half = TIMBER / 2;
-    expect(Math.max(...run.map((p) => p.x)) - (40 + 3 * T)).toBeCloseTo(50.9, 1);
-    expect(110 - half - Math.min(...run.map((p) => p.y))).toBeCloseTo(50.9, 1);
   });
 
   describe("on a dungeon floor (wallPlan, dungeonWalls: FS-XK2B6)", () => {

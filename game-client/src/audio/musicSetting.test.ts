@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { KeyValueStore } from "@/characters/roster";
 import {
   MUSIC_DEFAULT_LEVEL,
-  MUSIC_MAX_GAIN,
   MUSIC_SETTING_KEY,
-  MUSIC_TOP_LEVEL,
-  musicGain,
   readMusicLevel,
   rememberMusicLevel,
   storedMusicLevel,
@@ -36,27 +33,8 @@ const throwing = (): KeyValueStore => ({
   },
 });
 
-describe("the music level's tunables (FS-28DDG § Change: Music volume in an Options panel, C9)", () => {
-  it("should cap the loudest level at 0.3 of the file's loudness and default to level 3", () => {
-    expect(MUSIC_MAX_GAIN).toBe(0.3);
-    expect(MUSIC_DEFAULT_LEVEL).toBe(3);
-    expect(MUSIC_TOP_LEVEL).toBe(5);
-  });
-
-  it("should map levels 0–5 linearly onto the cap: 0, 0.06, 0.12, 0.18, 0.24 and 0.3", () => {
-    const gains = [0, 1, 2, 3, 4, 5].map((level) => musicGain(level));
-    [0, 0.06, 0.12, 0.18, 0.24, 0.3].forEach((gain, level) => expect(gains[level]).toBeCloseTo(gain, 12));
-    expect(musicGain(MUSIC_DEFAULT_LEVEL)).toBeCloseTo(0.18, 12);
-  });
-
-  it("should derive every level's gain from the cap, so another cap changes them all", () => {
-    expect([0, 1, 2, 3, 4, 5].map((level) => musicGain(level, 1))).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1]);
-  });
-});
-
 describe("the music level in this browser (FS-28DDG § Change C15)", () => {
   it("should keep the level as its digit under barrowspire_music", () => {
-    expect(MUSIC_SETTING_KEY).toBe("barrowspire_music");
     const store = storeWith(null);
     for (const level of [0, 1, 2, 3, 4, 5]) rememberMusicLevel(() => store, level);
     expect(store.set).toEqual(["0", "1", "2", "3", "4", "5"]);

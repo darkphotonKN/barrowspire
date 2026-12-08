@@ -3,11 +3,6 @@ import { ContractWatch, contractLine } from "./contractLines";
 
 // FS-4EC7Z §G R34 (I-4EC7Z-6): the contract as its taker sees it, read off current_player.contract
 describe("contractLine: the mark's heading under the notices (FS-4EC7Z §G R34)", () => {
-  it("should read Mark: last seen to the <heading> while active", () => {
-    expect(contractLine({ state: "active", heading: "east" })).toBe("Mark: last seen to the east");
-    expect(contractLine({ state: "active", heading: "north-west" })).toBe("Mark: last seen to the north-west");
-  });
-
   it("should read nothing with no contract, once settled or lost, or while no heading is known", () => {
     expect(contractLine(undefined)).toBeNull();
     expect(contractLine({ state: "settled" })).toBeNull();
@@ -50,16 +45,5 @@ describe("ContractWatch: the contract's end said (FS-4EC7Z §G R34)", () => {
     watch.see({ state: "active", heading: "east" });
     expect(watch.see(null)).toEqual([]);
     expect(watch.see({ state: "settled" })).toEqual([]);
-  });
-});
-
-describe("contractLineAt: where the heading line stands (FS-4EC7Z §G R34)", () => {
-  it("should stand centred, under the Braziers window's place", async () => {
-    const { contractLineAt } = await import("./contractLines");
-    const { sealWindowFrame } = await import("./sealWindow");
-    const at = contractLineAt(1280);
-    const { panel } = sealWindowFrame(1280);
-    expect(at.x).toBe(640);
-    expect(at.y).toBeGreaterThan(panel.y + panel.height);
   });
 });

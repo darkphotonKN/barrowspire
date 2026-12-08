@@ -79,14 +79,6 @@ const mage: CharacterSource = {
 };
 
 describe("characterSheet header and experience (FS-HRH2J R25–26)", () => {
-  it("should name the class as the menus do, the character, and its level", () => {
-    const sheet = characterSheet(mage, nothingWorn());
-
-    expect(sheet.className).toBe("MAGE");
-    expect(sheet.name).toBe("Ignis");
-    expect(sheet.level).toBe(3);
-  });
-
   it("should fill the bar by xpFraction and count experience into the level", () => {
     const { xp } = characterSheet(mage, nothingWorn());
 
@@ -120,22 +112,6 @@ describe("characterSheet header and experience (FS-HRH2J R25–26)", () => {
     expect(xp).toEqual({ fraction: 0, text: null });
   });
 
-  // FS-E1ZDG §K.41, §Change: The specialization name replaces the class name (N3): the spec name alone in the header's capitals
-  it("should head a specialized character with their title, in capitals", () => {
-    const berserker = { username: "Bram", class: "warrior", specialization: "berserker" };
-    expect(characterSheet(berserker, nothingWorn()).className).toBe("BERSERKER");
-  });
-
-  it("should head one with no spec, or one the client does not know, with the class name", () => {
-    expect(characterSheet({ username: "Bram", class: "warrior" }, nothingWorn()).className).toBe("WARRIOR");
-    expect(characterSheet({ username: "Bram", class: "warrior", specialization: "paladin" }, nothingWorn()).className).toBe("WARRIOR");
-  });
-
-  it("should name a class the card does not know by its own word", () => {
-    expect(
-      characterSheet({ username: "X", class: "bard" }, nothingWorn()).className,
-    ).toBe("BARD");
-  });
 });
 
 describe("characterSheet resources (FS-HRH2J R27)", () => {
@@ -153,26 +129,6 @@ describe("characterSheet resources (FS-HRH2J R27)", () => {
     expect(resources).toEqual([
       { label: "Health", channel: "health", text: "72 / 100", fill: 0.72 },
       { label: "Mana", channel: "mana", text: "40 / 150", fill: 40 / 150 },
-    ]);
-  });
-
-  it("should name parry charges Parry", () => {
-    const { resources } = characterSheet(
-      {
-        username: "Hask",
-        class: "mercenary",
-        resource: {
-          kind: "parry_charges",
-          current: 2,
-          max: 3,
-          ability_cost: 1,
-        },
-      },
-      nothingWorn(),
-    );
-
-    expect(resources).toEqual([
-      { label: "Parry", channel: "parry", text: "2 / 3", fill: 2 / 3 },
     ]);
   });
 

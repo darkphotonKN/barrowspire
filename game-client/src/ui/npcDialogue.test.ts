@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { viewport } from "@/render/viewport";
+import { describe, expect, it, vi } from "vitest";
 import { BARROW_HEX } from "@/utils/theme";
 import { showDialogueCard } from "./npcDialogue";
 
@@ -63,39 +62,6 @@ const tones = {
   text: BARROW_HEX.vellum,
   dim: BARROW_HEX.vellumDark,
 };
-
-describe("showDialogueCard at another logical width (FS-ZAJMH R12, R13)", () => {
-  afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
-
-  it("should move the card and each answer's hit area to the bottom-right corner of the wider view", () => {
-    const { scene, made } = recordingStage();
-    const card = showDialogueCard(scene, {
-      name: "Warden",
-      line: "Well met.",
-      rows: [
-        {
-          id: "go",
-          label: "Go  [1]",
-          colour: BARROW_HEX.amber,
-          onPick: () => undefined,
-        },
-      ],
-      tones,
-    });
-    const hit = () => made.find((m) => m.name === "choice-go")!;
-    const container = made.find(
-      (m) => m.kind === "container" && m.name === undefined,
-    )!;
-    const hitAt1080 = { x: hit().x, y: hit().y };
-    // the card's right edge stands 20 in from the right of a 1080 view
-    expect(hitAt1080.x).toBe(1080 - 20 - 372 / 2);
-
-    viewport.set({ width: 1280, height: 720, renderScale: 1 });
-    card.relayout();
-    expect([container.x, container.y]).toEqual([200, 0]);
-    expect(hit()).toMatchObject({ x: hitAt1080.x + 200, y: hitAt1080.y });
-  });
-});
 
 describe("the card's rows tell the interface sounds (FS-WDM0X § Change: Menu, dialog and notice sounds, M5, M10)", () => {
   it("should tell a hover on a row that can be picked, and a press on a dimmed one refused", () => {

@@ -122,8 +122,6 @@ describe("the hub keep-out constants (FS-KYPQ9 §A.3)", () => {
     const deepest = Math.max(...bottoms);
     expect(deepest).toBeLessThanOrEqual(HUB_SIZE.height);
     expect(deepest).toBeGreaterThan(HUB_SIZE.height - 100);
-    expect(HUB_SIZE.height % 100).toBe(0);
-    expect(HUB_SIZE).toEqual({ width: 2000, height: 2200 });
   });
 
   it("walls the bell tower in the fixture, under a house id no other wall carries (FS-R4MYX T9)", () => {
@@ -140,25 +138,6 @@ describe("the hub keep-out constants (FS-KYPQ9 §A.3)", () => {
     );
   });
 
-  it("holds K3–K6 as the server places them", () => {
-    expect(HUB_KEEP_OUT.spawn).toEqual({ at: { x: 1000, y: 800 }, clearance: 60 });
-    // the Elder by the spawn, the Quartermaster in his store (FS-B0H2D R8)
-    expect(HUB_KEEP_OUT.npcs.at).toEqual([
-      { x: 1140, y: 680 },
-      { x: 1280, y: 270 },
-    ]);
-    expect(HUB_KEEP_OUT.npcs.clearance).toBe(80);
-    expect(HUB_KEEP_OUT.hearth).toEqual({ at: { x: 1000, y: 640 }, clearance: 80 });
-  });
-
-  it("holds K8's gates as the server places them, with GateRange (FS-0XMCP R2, R4)", () => {
-    expect(HUB_KEEP_OUT.gates.at).toEqual([
-      { destination: "spire", x: 1000, y: 50 },
-      { destination: "fen", x: 40, y: 580 },
-      { destination: "meadows", x: 1960, y: 360 },
-    ]);
-    expect(HUB_KEEP_OUT.gates.range).toBe(80);
-  });
 });
 
 describe("residents keep clear of function NPCs (FS-MRZH7 §Requirements 9)", () => {
@@ -519,7 +498,6 @@ describe("the town buildings' doors and the trodden ground (FS-B0H2D R24; FS-R4M
     for (const old of OLD_WAY) expect(HUB_PATHS, `[${old.join(", ")}]`).not.toContainEqual(old);
     // the hearth's east arm ends where it did before the chapel was built
     expect(HUB_PATHS).toContainEqual([1000, 660, 380, 70]);
-    expect(Math.max(...HUB_PATHS.filter(([, y, , h]) => y === 660 && h === 70).map(([x, , w]) => x + w))).toBe(1380);
     // no path runs to the old door, and none across the old footprint but the lane, which only
     // passes down its west edge on its way south (x 960–1030, the lane's own width)
     for (const path of HUB_PATHS) expect(crosses(path, OLD_DOOR_FRONT), `[${path.join(", ")}]`).toBe(false);

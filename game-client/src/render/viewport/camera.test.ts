@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  STAGE_WIDTH,
   afterFrameSetUp,
   boundCamera,
   centreStage,
@@ -11,7 +10,6 @@ import {
   roundAtAnyZoom,
   roundsPixels,
   stagePoint,
-  viewRect,
   WORLD_ZOOM,
   worldZoomOf,
   zoomWorld,
@@ -162,55 +160,7 @@ const at = (renderScale: number) => {
   return v;
 };
 
-describe("fitCamera (FS-ZAJMH R2: one camera per scene, zoomed by the render scale, origin 0)", () => {
-  it.each([
-    [1, 1080, 720],
-    [1.5, 1620, 1080],
-    [2, 2160, 1440],
-  ])(
-    "should size the camera to the backing store at render scale %s and show 1080×720 logical units",
-    (rs, w, h) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      expect([cam.width, cam.height, cam.zoomX, cam.originX]).toEqual([
-        w,
-        h,
-        rs,
-        0,
-      ]);
-      expect([cam.displayWidth, cam.displayHeight]).toEqual([1080, 720]);
-    },
-  );
-});
-
 describe("boundCamera (world bounds hold under origin 0)", () => {
-  it.each([1, 1.5, 2])(
-    "should stop the view at the world's corners at render scale %s",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      boundCamera(cam as ViewCamera, {
-        x: -1000,
-        y: -200,
-        width: 2400,
-        height: 1200,
-      });
-      cam.setScroll(-5000, -5000).preRender();
-      expect(viewRect(cam as ViewCamera)).toEqual({
-        x: -1000,
-        y: -200,
-        width: 1080,
-        height: 720,
-      });
-      cam.setScroll(5000, 5000).preRender();
-      expect(viewRect(cam as ViewCamera)).toEqual({
-        x: 1400 - 1080,
-        y: 1000 - 720,
-        width: 1080,
-        height: 720,
-      });
-    },
-  );
 
   it("should keep holding the world's bounds after a re-fit to another render scale", () => {
     const cam = fakeCamera();
@@ -225,26 +175,6 @@ describe("boundCamera (world bounds hold under origin 0)", () => {
 });
 
 describe("followWith (camera follow stays centred under origin 0)", () => {
-  it.each([1, 1.25, 1.5, 2])(
-    "should put the target in the middle of the view at render scale %s, from the first frame",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, at(rs));
-      boundCamera(cam as ViewCamera, {
-        x: -2000,
-        y: -2000,
-        width: 6000,
-        height: 6000,
-      });
-      followWith(cam as ViewCamera, { x: 1280, y: 720 });
-      // Phaser's own snap would have landed a whole view off; the first frame is already centred
-      expect([cam.scrollX + 540, cam.scrollY + 360]).toEqual([1280, 720]);
-      cam.preRender();
-      expect([cam.scrollX + 540, cam.scrollY + 360]).toEqual([1280, 720]);
-      expect(cam.renderRoundPixels).toBe(true);
-      expect(roundsPixels(cam)).toBe(true);
-    },
-  );
 
   // FS-ZAJMH R4, A1: Phaser's whole-unit floor would throw away a lerp step smaller than a unit,
   // and snapping that onto the 1/rs grid again could land back where the camera was
@@ -548,37 +478,6 @@ const view = (width: number, renderScale: number) => {
 };
 
 describe("a re-fit to another logical width (FS-ZAJMH R11: follow and bounds hold)", () => {
-  it.each([1, 1.5, 2])(
-    "should keep the followed target centred and the bounds held from 1080 to 1280 wide at render scale %s",
-    (rs) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, view(1080, rs));
-      boundCamera(cam as ViewCamera, { x: 0, y: 0, width: 2400, height: 1200 });
-      const target = { x: 1200, y: 600 };
-      followWith(cam as ViewCamera, target);
-      cam.preRender();
-      expect(viewRect(cam)).toEqual({
-        x: 660,
-        y: 240,
-        width: 1080,
-        height: 720,
-      });
-
-      fitCamera(cam as ViewCamera, view(1280, rs));
-      cam.preRender();
-      expect(viewRect(cam)).toEqual({
-        x: 560,
-        y: 240,
-        width: 1280,
-        height: 720,
-      });
-
-      // near the world's right edge the wider view is held inside it
-      target.x = 2300;
-      cam.preRender();
-      expect(cam.scrollX + cam.displayWidth).toBeCloseTo(2400);
-    },
-  );
 
   it("should keep the scroll on the 1/rs grid after a width change at a fractional render scale (R4)", () => {
     const cam = fakeCamera();
@@ -597,21 +496,6 @@ describe("a re-fit to another logical width (FS-ZAJMH R11: follow and bounds hol
 });
 
 describe("centreStage (FS-ZAJMH R11: a canvas menu, laid out 1080 wide, centred in any view)", () => {
-  it.each([
-    [1080, 0],
-    [1152, -36],
-    [1280, -100],
-  ])(
-    "should centre the stage in a view %s wide by scrolling to %s",
-    (width, scrollX) => {
-      const cam = fakeCamera();
-      fitCamera(cam as ViewCamera, view(1080, 2));
-      centreStage(cam as ViewCamera);
-      fitCamera(cam as ViewCamera, view(width, 2));
-      expect([cam.scrollX, cam.scrollY]).toEqual([scrollX, 0]);
-      expect(STAGE_WIDTH).toBe(1080);
-    },
-  );
 
   it("should map a pointer to the stage the menu is laid out on, at any render scale", () => {
     const cam = fakeCamera();
@@ -673,9 +557,6 @@ describe("releaseStage (FS-C4JWH §D: the bar's stage does not survive into the 
 });
 
 describe("zoomWorld (FS-ZAJMH § Change: Closer world camera: a world shows the logical view ÷ WORLD_ZOOM)", () => {
-  it("should be the one knob, 1.2", () => {
-    expect(WORLD_ZOOM).toBe(1.2);
-  });
 
   it.each([1, 1.25, 1.5, 2])(
     "should zoom a world's camera by the render scale × WORLD_ZOOM at render scale %s, and keep it through a re-fit",

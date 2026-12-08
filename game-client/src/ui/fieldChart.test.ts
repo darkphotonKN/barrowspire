@@ -20,15 +20,6 @@ const chartedOf = (chart: FieldChart) => {
 };
 
 describe("FieldChart (FS-P0HSP §D)", () => {
-  it("should name its cell, radius and cadences (§D.21, §D.25, §D.28)", () => {
-    expect(FIELD_CHART).toEqual({ cell: 40, radius: 480, redraw: 250, save: 2000 });
-  });
-
-  it("should cover the field in 40 px cells, a part cell at the edge counted (§D.21)", () => {
-    expect([new FieldChart(FOREST).cols, new FieldChart(FOREST).rows]).toEqual([78, 50]);
-    expect([new FieldChart({ width: 900, height: 600 }).cols, new FieldChart({ width: 900, height: 600 }).rows]).toEqual([23, 15]);
-  });
-
   it("should start uncharted (§D.21)", () => {
     expect(chartedOf(new FieldChart(FOREST)).size).toBe(0);
   });

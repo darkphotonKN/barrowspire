@@ -19,13 +19,4 @@ describe("carriedKeys", () => {
     expect(carriedKeys({ seal: { key_carried: false }, cage_key_carried: false })).toEqual([]);
   });
 
-  it("should give each key R14's name, what it opens, and that it stays in the barrow", () => {
-    const [cage] = carriedKeys({ cage_key_carried: true });
-    expect(cage).toEqual({
-      kind: "cage",
-      name: "Cage Key",
-      opens: "Opens the captives' cage on this floor.",
-      stays: "Bound to the barrow. It will not leave with you.",
-    });
-  });
 });

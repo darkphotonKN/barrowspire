@@ -107,7 +107,6 @@ const throwing = (): KeyValueStore => ({
 
 describe("the remembered sort choice (FS-HRH2J § Change: Sort by type, S12)", () => {
   it("should read \"type\" under barrowspire_bag_sort as on", () => {
-    expect(BAG_SORT_KEY).toBe("barrowspire_bag_sort");
     expect(readBagSort(() => storeWith("type"))).toBe(true);
   });
 

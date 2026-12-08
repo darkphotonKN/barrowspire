@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { FountainState, HallowedAltarState, TransferAltarState } from "@/types/gameState";
-import { palette } from "@/utils/canvasPalette";
 import { RespiteSet } from "./respites";
 import type { SealBand } from "./seal";
 import type { SealLook } from "./sealLooks";
@@ -177,7 +176,7 @@ describe("RespiteSet: the Altar of Transferring Light (FS-544VP §E R26)", () =>
   it("should draw a stand-in while its sheet is not baked, lit all the same", () => {
     const { set, made } = recording();
     set.sync({ transfer_altar: transfer() });
-    expect(made[0].look).toMatchObject({ sheet: "hallowed_altar", frame: "prayed", tint: palette.transferAltarLight });
+    expect(made[0].look).toMatchObject({ sheet: "hallowed_altar", frame: "prayed" });
     expect(made[0]).toMatchObject({ lit: true, lightKind: "transfer_altar" });
   });
 

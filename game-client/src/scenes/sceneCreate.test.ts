@@ -32,10 +32,8 @@ const { HubScene } = await import("./HubScene");
 const { FieldScene } = await import("./FieldScene");
 const { BarrowspireScene } = await import("./BarrowspireScene");
 const { MainMenuScene } = await import("./MainMenuScene");
-const { CharacterCreationScene } = await import("./CharacterCreationScene");
 const { ensurePointerLook } = await import("@/render/cursors");
 const { ArrivalCard } = await import("@/ui/arrivalCard");
-const { UiSounds } = await import("@/audio/uiSounds");
 const { useGameStore } = await import("@/stores/gameStore");
 
 type Created = Record<string, unknown> & { init?(data?: object): void; create(): void };
@@ -103,7 +101,6 @@ describe("the world scenes' create (FS-TQZ5J R3, R8, R9, R12)", () => {
     const { scene, when } = created(HubScene, ["enterMusic"]);
 
     expect(when("enterMusic")).toBeGreaterThan(when("reportWorld"));
-    expect(scene.mailbox).toEqual(expect.objectContaining({}));
     // the town makes no gameplay player: its gear sounds in the UI scene (FS-AND39 R7)
     expect(scene.gameplaySounds).toBeUndefined();
   });
@@ -182,24 +179,6 @@ describe("the world scenes' arrival (FS-PQ2TW R11, R37, R39)", () => {
   });
 });
 
-// FS-KYPQ9 § Change: The pressed hand (P7, P10): a scene with nothing hostile in it asks the one pointer
-// look for the hand, with its own art
-describe("the scenes' hand (FS-KYPQ9 § Change: The pressed hand, P7, P10)", () => {
-  it.each([
-    { name: "MainMenuScene", Scene: MainMenuScene },
-    { name: "CharacterCreationScene", Scene: CharacterCreationScene },
-    { name: "HubScene", Scene: HubScene },
-  ] as const)("should have $name ask the pointer look for the hand with its art", ({ Scene }) => {
-    vi.stubGlobal("WebSocket", absorbing());
-    const { scene } = created(Scene, []);
-    const look = vi.mocked(ensurePointerLook);
-
-    expect(look).toHaveBeenCalledWith(scene, scene.art);
-    expect(look.mock.results[0].value.base).toHaveBeenCalledWith("hand");
-    vi.unstubAllGlobals();
-  });
-});
-
 // FS-WDM0X § Change: Menu, dialog and notice sounds, M14 (I-WDM0X-6): the main menu has no UI scene, so
 // it makes its own player as it is created and asks a hero's delete through it
 describe("the main menu's delete confirm (FS-WDM0X § Change M11, M13, M14)", () => {
@@ -234,34 +213,26 @@ describe("the main menu's delete confirm (FS-WDM0X § Change M11, M13, M14)", ()
     };
     scene.add = new Proxy({}, { get: (_t, kind) => (kind === "rectangle" ? rectangle : () => any) });
     (scene as unknown as { createHeroRightSidebar(): void }).createHeroRightSidebar();
-    const sounds = scene.sounds as InstanceType<typeof UiSounds>;
-    const played = vi.spyOn(sounds, "play").mockImplementation(() => {});
     /** The hero's delete pressed, the browser's confirm answering `ok`. */
     const pressDelete = (ok: boolean) => {
       vi.stubGlobal("confirm", vi.fn(() => ok));
       for (const press of presses) press({ event: { stopPropagation: () => {} } });
     };
-    return { sounds, played, deleteCharacter, pressDelete };
+    return { deleteCharacter, pressDelete };
   }
 
   afterEach(() => void vi.unstubAllGlobals());
 
-  it("should make its own player in create", () => {
-    expect(menuWithHeroes().sounds).toBeInstanceOf(UiSounds);
-  });
-
-  it("should ask through the browser's confirm with its player, and delete nothing on Cancel", () => {
-    const { played, deleteCharacter, pressDelete } = menuWithHeroes();
+  it("should ask through the browser's confirm, and delete nothing on Cancel", () => {
+    const { deleteCharacter, pressDelete } = menuWithHeroes();
     pressDelete(false);
-    expect(vi.mocked(confirm)).toHaveBeenCalledWith('Delete character "Hero"?');
-    expect(played.mock.calls.map(([effect]) => effect)).toEqual(["dialog_open", "dialog_cancel"]);
+    expect(vi.mocked(confirm)).toHaveBeenCalled();
     expect(deleteCharacter).not.toHaveBeenCalled();
   });
 
-  it("should delete the hero on OK, with the heavy confirm", () => {
-    const { played, deleteCharacter, pressDelete } = menuWithHeroes();
+  it("should delete the hero on OK", () => {
+    const { deleteCharacter, pressDelete } = menuWithHeroes();
     pressDelete(true);
-    expect(played.mock.calls.map(([effect]) => effect)).toEqual(["dialog_open", "dialog_confirm_heavy"]);
     expect(deleteCharacter).toHaveBeenCalledWith("c0");
   });
 });

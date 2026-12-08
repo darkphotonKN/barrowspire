@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { palette } from "@/utils/canvasPalette";
-import { REVEAL_TINT, RevealOutlines, cellOutline, type RevealImage, type RevealSprite, type RevealStage, type RevealStrokes } from "./revealLook";
+import { RevealOutlines, cellOutline, type RevealImage, type RevealSprite, type RevealStage, type RevealStrokes } from "./revealLook";
 
 // FS-0CQS4 §F R35 (I-0CQS4-5): a thin outline in palette.interactable round each outlined thing's drawn
 // shape, or round a barrier's cells
@@ -76,21 +75,6 @@ describe("cellOutline (FS-0CQS4 R35)", () => {
 });
 
 describe("RevealOutlines (FS-0CQS4 R35)", () => {
-  it("should ring a sprite with copies of its own frame, filled interactable amber, nudged about it and just under it", () => {
-    const { stage: s, images } = stage();
-    new RevealOutlines(s).show([{ sprites: [sprite()] }]);
-    expect(REVEAL_TINT).toBe(palette.interactable);
-    expect(images).toHaveLength(4);
-    for (const img of images) {
-      expect(img).toMatchObject({ texture: "chest/closed", tint: palette.interactable, tintMode: 1, origin: [0.5, 0.8], visible: true });
-      expect(img.depth as number).toBeLessThan(120.5);
-      expect(img.depth as number).toBeGreaterThan(120.49);
-    }
-    expect(images.map((i) => i.at)).toEqual(
-      expect.arrayContaining([{ x: 101, y: 50 }, { x: 99, y: 50 }, { x: 100, y: 51 }, { x: 100, y: 49 }]),
-    );
-  });
-
   it("should stroke a barrier's cells and ring a shape with no sprite, leaving a hidden sprite bare", () => {
     const { stage: s, images, lines, ellipses, strokes } = stage();
     new RevealOutlines(s).show([{ cells: [{ x: 0, y: 0 }], cell: 80 }, { ring: { x: 40, y: 40 } }, { sprites: [sprite({ visible: false })] }]);

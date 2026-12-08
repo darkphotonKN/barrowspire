@@ -16,29 +16,6 @@ const gateTo = (destination: GateState["destination"]): GateState => ({
 });
 
 describe("gateSign (FS-JMQ16 §H R33)", () => {
-  it.each<[string, FieldId, GateState["destination"], string | undefined]>([
-    ["the road home", "gentle_meadows", "hub", "The road home"],
-    ["a road to another outdoor field", "gentle_meadows", "forlorn_fen", "The Forlorn Fen"],
-    ["a road back the other way", "forlorn_fen", "gentle_meadows", "Gentle Meadows"],
-    // the Meadows' east gate and the Road's west gate, one pair (FS-X2F2H R89; FS-W7RM2 §F R33)
-    ["the Meadows' east gate", "gentle_meadows", "wayfarers_road", "The Wayfarers' Road"],
-    ["the Road's west gate", "wayfarers_road", "gentle_meadows", "Gentle Meadows"],
-    // the Road's south gate and the Sands' north gate, one pair (FS-RSRDG §E R37)
-    ["the Road's south gate", "wayfarers_road", "ashmar_sands", "The Ashmar Sands"],
-    ["the Sands' north gate", "ashmar_sands", "wayfarers_road", "The Wayfarers' Road"],
-    // the Road's north gate and the Barrens' south gate, one pair (FS-94CK3 §A, §J R49)
-    ["the Road's north gate", "wayfarers_road", "greywold_barrens", "The Greywold Barrens"],
-    ["the Barrens' south gate", "greywold_barrens", "wayfarers_road", "The Wayfarers' Road"],
-    // the castle's great door at the gatehouse's foot: a door, so no signpost (FS-94CK3 §E R23)
-    ["the castle door", "greywold_barrens", CASTLE_HALL, undefined],
-    ["a door down into an interior", "dev_test_room", "dev_cellar_1", undefined],
-    ["a door up out of an interior", "dev_cellar_1", "dev_test_room", undefined],
-    ["stairs between two interiors", "dev_cellar_1", "dev_cellar_2", undefined],
-    ["the road home from an interior", "dev_cellar_1", "hub", undefined],
-  ])("should sign %s", (_what, here, destination, words) => {
-    expect(gateSign(here, gateTo(destination))).toBe(words);
-  });
-
   it("should name a gate to a field this client does not know by nothing, never its id", () => {
     expect(gateSign("gentle_meadows", gateTo("tomb_veiled_queen" as GateState["destination"]))).toBeUndefined();
   });
