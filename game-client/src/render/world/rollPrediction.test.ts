@@ -11,7 +11,7 @@ import {
 import fixture from "./dungeon.fixture.json";
 import { RegionGrid, type DungeonMap } from "./dungeon";
 
-// FS-7P736 §B R14 (R3, R4 as the client's copy): the predicted roll on the local body, 200 px over 2/3 s (about 0.67 s) at a
+// FS-7P736 §B R14 (R3, R4 as the client's copy): the predicted roll on the local body, 160 px over 8/15 s (about 0.53 s) at a
 // constant speed, swept against what the client knows stops a body, and handed back to the server's position
 
 /** An open floor of 80 px cells, `cols` by `rows`, rock where `rock` says. */
@@ -25,14 +25,14 @@ function floor(cols: number, rows: number, rock: (cx: number, cy: number) => boo
 const EAST = { x: 1, y: 0 };
 
 describe("rollReach (FS-7P736 R4, R14)", () => {
-  it("should carry the body the whole 200 px across open floor", () => {
-    expect(rollReach({ x: 100, y: 100 }, EAST, floor(10, 10), [])).toEqual({ x: 300, y: 100 });
+  it("should carry the body the whole 160 px across open floor", () => {
+    expect(rollReach({ x: 100, y: 100 }, EAST, floor(10, 10), [])).toEqual({ x: 260, y: 100 });
   });
 
-  it("should roll a diagonal 200 px along it", () => {
+  it("should roll a diagonal 160 px along it", () => {
     const d = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
     const end = rollReach({ x: 100, y: 100 }, d, floor(10, 10), []);
-    expect(Math.hypot(end.x - 100, end.y - 100)).toBeCloseTo(200, 0);
+    expect(Math.hypot(end.x - 100, end.y - 100)).toBeCloseTo(160, 0);
   });
 
   it("should stop where the body touches rock, its edge at the wall", () => {
@@ -72,7 +72,7 @@ describe("rollReach (FS-7P736 R4, R14)", () => {
   });
 
   it("should carry the body on without a floor grid (bodies never stop it, R4), stopped only by what it knows", () => {
-    expect(rollReach({ x: 100, y: 100 }, EAST, undefined, [])).toEqual({ x: 300, y: 100 });
+    expect(rollReach({ x: 100, y: 100 }, EAST, undefined, [])).toEqual({ x: 260, y: 100 });
   });
 });
 
@@ -110,8 +110,8 @@ describe("RollPrediction (FS-7P736 R14)", () => {
     const p = started();
     p.hear({ roll: { dir_x: 1, dir_y: 0 }, roll_cooldown: { remaining: 2.9, total: 3 } });
     // the server's roll still runs as the prediction ends: held at its end, no pull back
-    expect(p.at(ENDS)).toEqual({ x: 300, y: 100 });
-    expect(p.at(ENDS + 50)).toEqual({ x: 300, y: 100 });
+    expect(p.at(ENDS)).toEqual({ x: 260, y: 100 });
+    expect(p.at(ENDS + 50)).toEqual({ x: 260, y: 100 });
     p.hear({ roll_cooldown: { remaining: 2.5, total: 3 } });
     expect(p.at(ENDS + 60)).toBeNull();
     expect(p.inFlight(ENDS + 60)).toBe(false);
@@ -121,15 +121,15 @@ describe("RollPrediction (FS-7P736 R14)", () => {
     const p = started();
     p.hear({});
     p.hear({});
-    expect(p.at(ENDS + CONFIRM_GRACE_MS - 1)).toEqual({ x: 300, y: 100 });
+    expect(p.at(ENDS + CONFIRM_GRACE_MS - 1)).toEqual({ x: 260, y: 100 });
     expect(p.at(ENDS + CONFIRM_GRACE_MS)).toBeNull();
   });
 
   it("should never hold its end longer than another roll's length, whatever the server last said", () => {
     const p = started();
     p.hear({ roll: { dir_x: 1, dir_y: 0 } });
-    // 2/3 s is no whole ms (nor an exact float): held to its last whole ms, let go by the next
-    expect(p.at(ENDS + Math.floor(ROLL_DURATION_MS))).toEqual({ x: 300, y: 100 });
+    // 8/15 s is no whole ms (nor an exact float): held to its last whole ms, let go by the next
+    expect(p.at(ENDS + Math.floor(ROLL_DURATION_MS))).toEqual({ x: 260, y: 100 });
     expect(p.at(ENDS + Math.ceil(ROLL_DURATION_MS))).toBeNull();
   });
 
@@ -179,10 +179,10 @@ describe("rollReach on the rooms' shapes (FS-7P736 R4, FS-KE075 §Change: Room v
   it("should stop a roll at an L's notch, the cut block of its rect", () => {
     // an L: a 6 x 6 room whose north-east 2 x 2 is cut (levelgen's ShapeLNorthEast)
     const room = floor(6, 6, (cx, cy) => cx >= 4 && cy <= 1);
-    const end = rollReach({ x: centre(1), y: centre(0) }, EAST, room, []);
+    const end = rollReach({ x: centre(2), y: centre(0) }, EAST, room, []);
     expect(end.x).toBeLessThanOrEqual(4 * 80 - BODY_HALF);
     expect(end.x).toBeGreaterThan(4 * 80 - BODY_HALF - 3);
     // a row below the notch the floor runs on: the whole roll
-    expect(rollReach({ x: centre(1), y: centre(3) }, EAST, room, [])).toEqual({ x: centre(1) + ROLL_DISTANCE, y: centre(3) });
+    expect(rollReach({ x: centre(2), y: centre(3) }, EAST, room, [])).toEqual({ x: centre(2) + ROLL_DISTANCE, y: centre(3) });
   });
 });

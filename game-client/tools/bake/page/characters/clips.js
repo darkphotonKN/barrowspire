@@ -788,13 +788,13 @@ export function parryClip(style, n) {
 // --- the roll ------------------------------------------------------------------------------
 
 /**
- * A playable class's roll (FS-7P736 R15): 8 frames once at 12 fps, the server's 2/3 s (about 0.67 s,
+ * A playable class's roll (FS-7P736 R15): 8 frames once at 15 fps, the server's 8/15 s (about 0.53 s,
  * R3), keyed in place: the client carries the body along the roll and the clip turns it over, one whole
  * forward turn about the hips, balled, from a push-off crouch to a crouch coming up. Its cloth is carried
  * as fast as a run carries it (`speed`, rig heights per second in walks: simulateSprings).
  */
 export const ROLL_ANIMATIONS = {
-  roll: { frames: 8, fps: 12, loop: false, speed: 2 },
+  roll: { frames: 8, fps: 15, loop: false, speed: 2 },
 };
 
 /** How far round the body has turned at each key (rad, forward about the hips): a push-off, one whole turn, up. */

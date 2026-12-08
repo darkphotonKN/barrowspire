@@ -361,15 +361,15 @@ const PaceScale float64 = 0.525
 const DefaultSpeed float64 = 200 * PaceScale
 const DefaultInteractableRange float64 = 60
 
-// The roll: RollDistance px (2.5 cells at 80 px) over RollDuration seconds, a
+// The roll: RollDistance px (2 cells at 80 px) over RollDuration seconds, a
 // straight line at one constant speed, then RollCooldown seconds before the
-// next. RollDuration is a whole 20 ticks of GameFrameRate (2/3 s at 30 Hz), so
+// next. RollDuration is a whole 16 ticks of GameFrameRate (8/15 s at 30 Hz), so
 // the roll is 300 px/s, an even 10 px step every tick, and its delver is
-// untouchable for all 20. None is paced, and nothing worn or cast stretches or
+// untouchable for all 16. None is paced, and nothing worn or cast stretches or
 // shortens them. FS-7P736 §A R3, R5, R7.
 const (
-	RollDistance float64 = 200
-	RollDuration float64 = 20 / float64(GameFrameRate)
+	RollDistance float64 = 160
+	RollDuration float64 = 16 / float64(GameFrameRate)
 	RollCooldown float64 = 3
 )
 const DefautMaxSessionPlayers = 2

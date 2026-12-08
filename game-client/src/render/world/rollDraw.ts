@@ -4,7 +4,7 @@
  *
  * Who rolls: the own body from the client's prediction (its press starts the drawing at once), every
  * other delver from `other_players[].roll`, from the first state that shows it. A drawn roll runs the
- * roll's own time (R3's 2/3 s, about 0.67 s) from its start and is never restarted by the states that
+ * roll's own time (R3's 8/15 s, about 0.53 s) from its start and is never restarted by the states that
  * go on showing it; the next is drawn once a state has shown the last one over. Pure, no Phaser.
  */
 
