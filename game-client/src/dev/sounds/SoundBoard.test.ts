@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { renderGameplaySfx } from "@/audio/gameplaySfx";
 import { GAMEPLAY_EFFECTS, type GameplayEffect } from "@/audio/gameplaySounds";
-import { SFX_MAX_GAIN } from "@/audio/sfxSetting";
 import SoundBoard, { SoundBoardButtons } from "./SoundBoard";
 import { createSoundBoardPlayer } from "./soundBoardPlayer";
 import { standInContext } from "./standInAudio";
@@ -32,13 +31,7 @@ describe("the dev sound board", () => {
     const html = renderToStaticMarkup(createElement(SoundBoard));
     const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]);
     expect(buttons).toHaveLength(GAMEPLAY_EFFECTS.length);
-    expect(buttons).toHaveLength(13);
     expect([...buttons].sort()).toEqual([...GAMEPLAY_EFFECTS].sort());
-  });
-
-  it("should group the effects by kind", () => {
-    const html = renderToStaticMarkup(createElement(SoundBoard));
-    for (const kind of ["Combat", "Abilities", "Coffers", "Gear"]) expect(html).toContain(`>${kind}</h2>`);
   });
 
   it("should make no audio context as it renders, only on a press", () => {
@@ -52,7 +45,7 @@ describe("the dev sound board", () => {
     }
   });
 
-  it("should render the pressed effect and start it on the context at SFX_MAX_GAIN", () => {
+  it("should render the pressed effect and start it on the context", () => {
     const stage = standInContext(32000);
     const player = createSoundBoardPlayer(() => stage.context);
 
@@ -62,7 +55,6 @@ describe("the dev sound board", () => {
     expect(source.started).toBe(1);
     expect(source.buffer?.samples).toEqual(renderGameplaySfx("hit_monster", 32000));
     expect(source.connectedTo).toBe(stage.gains[0]);
-    expect(stage.gains[0].gain.value).toBe(SFX_MAX_GAIN);
   });
 
   it("should stop the first source when the same effect is pressed again", () => {

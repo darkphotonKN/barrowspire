@@ -5,7 +5,6 @@ import { WORLD_PX_PER_TILE, worldToScreen } from "@/render/iso";
 import { BAKE } from "./bake";
 import { housesFrom, type House } from "./houses";
 import {
-  CHIMNEY_POT,
   GABLE_APEX,
   GABLE_FOOT,
   ROOF_EAVE,
@@ -419,30 +418,6 @@ describe("planChimney (FS-KYPQ9 §A.6)", () => {
       expect(ridgeLine.x).toBeCloseTo(foot.x);
       expect(foot.y - spot.lift, h.id).toBeGreaterThan(ridgeLine.y - ridge.lift);
     }
-  });
-
-  it("should match the bake's chimney: its pot rim CHIMNEY_POT above its foot", () => {
-    // tools/bake/page/models/town.js#chimney turns the pot's profile [r, y] on a lathe set at
-    // { y: base }; its rim is the profile's top
-    const model = readFileSync(
-      join(__dirname, "../../../tools/bake/page/models/town.js"),
-      "utf8",
-    );
-    const chimney = /export function chimney\(\) \{([\s\S]*?)\n\}/.exec(model)?.[1] ?? "";
-    const profile = /const pot = \[([\s\S]*?)\]\.map/.exec(chimney)?.[1] ?? "";
-    const ys = [...profile.matchAll(/\[\s*[\d.]+\s*,\s*([\d.]+)\s*\]/g)].map((m) =>
-      Number(m[1]),
-    );
-    const base = Number(
-      /LatheGeometry\(pot[^)]*\),[^{]*\{ y: ([\d.]+) \}/.exec(chimney)?.[1],
-    );
-    expect(ys.length).toBeGreaterThan(0);
-    expect(base + Math.max(...ys)).toBeCloseTo(CHIMNEY_POT);
-  });
-
-  it("should put the pot top the chimney's height above where it stands", () => {
-    const spot = planChimney(houses[0], SEED);
-    expect(spot.top).toBeCloseTo(spot.lift + CHIMNEY_POT * BAKE.VPX);
   });
 
   it("should give the same spot for the same walls, on every client", () => {

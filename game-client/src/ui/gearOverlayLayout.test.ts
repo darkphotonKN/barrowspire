@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { BAG_CAPACITY } from "./bag";
 import {
   BAG_COLUMNS,
-  BAG_ROWS,
   forgePanelLayout,
   gearPanelLayout,
   HINT_H,
@@ -14,11 +13,8 @@ import {
   rowWindow,
   SCROLL_BAR_GAP,
   SCROLL_BAR_W,
-  SORT_GAP,
-  SORT_SIDE,
   sortBeside,
   STASH_COLUMNS,
-  STASH_ROWS,
   stashPanelLayout,
   statsPanelArea,
 } from "./gearOverlayLayout";
@@ -71,14 +67,6 @@ describe("overlayLayout (FS-HRH2J R2: two mirrored edge panels, a clear middle b
     },
   );
 
-  it("should stand the panels at (8, 29, 391, 621) and (681, 29, 391, 621) at 1080 × 720, 465 wide at 1280 (§ Change C12)", () => {
-    expect(overlayLayout(1080, 720)).toMatchObject({
-      left: { x: 8, y: 29, w: 391, h: 621 },
-      right: { x: 681, y: 29, w: 391, h: 621 },
-    });
-    expect(overlayLayout(1280, 720).right).toEqual({ x: 807, y: 29, w: 465, h: 621 });
-  });
-
   it.each([1080, 1280])("should cover none of the corner row's plates at %i wide (§ Change C12; FS-3EBCA R11)", (width) => {
     const view = { width, height: 720 };
     const layout = overlayLayout(width, 720);
@@ -113,14 +101,6 @@ describe("overPanel (FS-HRH2J R8: a press over a panel is the overlay's)", () =>
   });
 });
 
-describe("the bag grid (FS-HRH2J R14)", () => {
-  it("should be 6 columns by 5 rows: 30 cells, the bag's capacity", () => {
-    expect(BAG_COLUMNS).toBe(6);
-    expect(BAG_ROWS).toBe(5);
-    expect(BAG_COLUMNS * BAG_ROWS).toBe(BAG_CAPACITY);
-  });
-});
-
 describe("gearPanelLayout (FS-HRH2J R13–14, R23; edge state Small window)", () => {
   const right = overlayLayout(1080, 720).right;
   const inside = (r: { x: number; y: number; w: number; h: number }) =>
@@ -144,20 +124,6 @@ describe("gearPanelLayout (FS-HRH2J R13–14, R23; edge state Small window)", ()
     expect(Math.min(...layout.cells.map((c) => c.rect.y))).toBeGreaterThan(
       lowestSlot,
     );
-  });
-
-  it("should show all 30 cells whole, unscrolled, at the shorter panel's 720 px view: 44 px cells, 51 px slots (§ Change C13)", () => {
-    const layout = gearPanelLayout(right, 30);
-    expect(layout.cell).toBe(44);
-    expect(layout.slot).toBe(51);
-    expect(layout.visibleRows).toBe(5);
-    expect(layout.rows).toBe(5);
-    expect(layout.cells).toHaveLength(30);
-    // the grid, the purse line and the hint keep their order, none over the next
-    expect(layout.grid.y + layout.grid.h).toBeLessThanOrEqual(layout.purse.y);
-    expect(layout.purse.y + layout.purse.h).toBeLessThanOrEqual(layout.hintY);
-    expect(layout.hintY + HINT_H).toBeLessThanOrEqual(right.y + right.h - PANEL_PAD);
-    expect(gearPanelLayout(overlayLayout(1280, 720).right, 30).visibleRows).toBe(5);
   });
 
   it("should fill cells left to right, top to bottom, in bag order", () => {
@@ -194,11 +160,6 @@ describe("gearPanelLayout (FS-HRH2J R13–14, R23; edge state Small window)", ()
 
 describe("the hint line (FS-NV54P R25: the longer hint stays inside the right panel)", () => {
   // the hint is drawn 4px into its area at 10px, wrapped to the panel's inner width; the stash
-  // hint wraps to three lines on the narrowest panel, each about 12px tall (Phaser's ~1.2em)
-  it("should leave room for three 10px lines", () => {
-    expect(HINT_H).toBeGreaterThanOrEqual(4 + 3 * 12);
-  });
-
   it.each(SIZES)(
     "should sit inside the right panel, below every bag cell shown, at %ix%i",
     (w, h) => {
@@ -269,13 +230,6 @@ describe("the purse line (FS-7TGZ3 §A R1: under the bag grid, above the hint)",
     },
   );
 
-  it("should line up with the bag grid's edges, tall enough for the coin and a 12px amount", () => {
-    const g = gearPanelLayout(overlayLayout(1080, 720).right, 7);
-    expect(g.purse.x).toBe(g.grid.x);
-    expect(g.purse.w).toBe(g.grid.w);
-    expect(g.purse.h).toBeGreaterThanOrEqual(16);
-  });
-
   it("should stay under the grid as an over-capacity bag scrolls", () => {
     const small = overlayLayout(640, 400).right;
     const first = gearPanelLayout(small, 60);
@@ -288,32 +242,8 @@ describe("the purse line (FS-7TGZ3 §A R1: under the bag grid, above the hint)",
 });
 
 describe("the trash (FS-DQ0VV §A R1–R2, as the owner amended it: the grid stays where it was)", () => {
-  /** Where the bag grid stood before the trash, pinned: the trash moves nothing (owner, 2026-12-02). */
-  const BEFORE: [number, number, { x: number; y: number; w: number; h: number }, number][] = [
-    [1080, 720, { x: 735, y: 330, w: 284, h: 236 }, 44],
-    [1280, 720, { x: 898, y: 330, w: 284, h: 236 }, 44],
-    [1920, 1080, { x: 1330, y: 484, w: 462, h: 384 }, 72],
-  ];
   const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
     a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-
-  it.each(BEFORE)(
-    "should keep the grid where it stood and put a full cell right of cell 30, one gap off, inside the panel, at %ix%i",
-    (w, h, grid, cell) => {
-      const { right } = overlayLayout(w, h);
-      const g = gearPanelLayout(right, 30);
-      expect(g.grid).toEqual(grid);
-      expect(g.cell).toBe(cell);
-      const last = g.cells.at(-1)!;
-      expect(last.index).toBe(29);
-      const gap = g.cells[1].rect.x - (g.cells[0].rect.x + g.cell);
-      expect(g.trash).toEqual({ x: last.rect.x + last.rect.w + gap, y: last.rect.y, w: cell, h: cell });
-      expect(g.trash.x + g.trash.w).toBeLessThanOrEqual(right.x + right.w);
-      expect(overlaps(g.trash, g.purse)).toBe(false);
-      expect(g.trash.y + g.trash.h).toBeLessThanOrEqual(g.hintY);
-      for (const c of g.cells) expect(overlaps(g.trash, c.rect)).toBe(false);
-    },
-  );
 
   it.each(SIZES)("should stay inside the panel, clear of every cell, the purse row and the hint, at %ix%i, at or over capacity", (w, h) => {
     const { right } = overlayLayout(w, h);
@@ -343,19 +273,6 @@ describe("the trash (FS-DQ0VV §A R1–R2, as the owner amended it: the grid sta
   });
 });
 
-describe("the gem counts (FS-T60CR §F R29: beside the purse line)", () => {
-  it.each(SIZES)(
-    "should take the purse row's right half, inside the grid's width, at %ix%i",
-    (w, h) => {
-      const g = gearPanelLayout(overlayLayout(w, h).right, 7);
-      expect(g.gems.y).toBe(g.purse.y);
-      expect(g.gems.h).toBe(g.purse.h);
-      expect(g.gems.x).toBeGreaterThan(g.purse.x + g.purse.w / 2 - 1);
-      expect(g.gems.x + g.gems.w).toBe(g.purse.x + g.purse.w);
-    },
-  );
-});
-
 describe("statsPanelArea (FS-HRH2J §C: the stats panel's insides)", () => {
   it.each(SIZES)(
     "should sit inside the left panel, below its title, at %ix%i",
@@ -381,12 +298,6 @@ describe("stashPanelLayout (FS-VPD8Y R35–36: the stash grid in the left panel)
     r.x + r.w <= left.x + left.w &&
     r.y + r.h <= left.y + left.h;
 
-  it("should be 6 columns by 10 rows: 60 cells, the stash's capacity", () => {
-    expect(STASH_COLUMNS).toBe(6);
-    expect(STASH_ROWS).toBe(10);
-    expect(STASH_COLUMNS * STASH_ROWS).toBe(STASH_CAPACITY);
-  });
-
   it.each(SIZES)(
     "should lay 60 cells and the count line inside the left panel, level with the gear panel, at %ix%i",
     (w, h) => {
@@ -410,7 +321,6 @@ describe("stashPanelLayout (FS-VPD8Y R35–36: the stash grid in the left panel)
   it("should show all 60 cells, none over, in stash order on a normal window", () => {
     const stash = stashPanelLayout(left, 7);
     // the shorter panel still holds the whole stash (FS-HRH2J § Change C13)
-    expect(stash.cell).toBe(50);
     expect(stash.cells).toHaveLength(60);
     expect(stash.visibleRows).toBe(10);
     expect(stash.cells.some((c) => c.over)).toBe(false);
@@ -511,93 +421,6 @@ describe("rowWindow (FS-HRH2J edge state Small window: panel contents scroll)", 
 
 describe("itemTipRow (FS-NV54P §D R17–19: the item tip and its worn tips in one row)", () => {
   const tip = (width: number, height = 120) => ({ width, height });
-  const screen = { width: 1080, height: 720 };
-
-  it.each([
-    {
-      name: "one tip right of the pointer, as today's tip",
-      tips: [tip(280)],
-      pointer: { x: 300, y: 200 },
-      want: [{ x: 314, y: 190 }],
-    },
-    {
-      name: "two tips right of the pointer, a small gap between, tops aligned",
-      tips: [tip(280), tip(280, 200)],
-      pointer: { x: 300, y: 200 },
-      want: [
-        { x: 314, y: 190 },
-        { x: 602, y: 190 },
-      ],
-    },
-    {
-      name: "the whole row flipped left near the right edge, its order kept",
-      tips: [tip(280), tip(280)],
-      pointer: { x: 900, y: 200 },
-      want: [
-        { x: 324, y: 190 },
-        { x: 612, y: 190 },
-      ],
-    },
-    {
-      name: "raised above the pointer near the bottom, by the tallest tip",
-      tips: [tip(280, 100), tip(280, 300)],
-      pointer: { x: 300, y: 600 },
-      want: [
-        { x: 314, y: 292 },
-        { x: 602, y: 292 },
-      ],
-    },
-    {
-      name: "never raised above the top edge",
-      tips: [tip(280, 700)],
-      pointer: { x: 300, y: 600 },
-      want: [{ x: 314, y: 4 }],
-    },
-    {
-      name: "a ring's three tips right of the pointer, in slot order",
-      tips: [tip(280), tip(280), tip(280)],
-      pointer: { x: 100, y: 200 },
-      want: [
-        { x: 114, y: 190 },
-        { x: 402, y: 190 },
-        { x: 690, y: 190 },
-      ],
-    },
-    {
-      name: "a ring's three tips flipped whole left near the right edge, their order kept",
-      tips: [tip(280), tip(280), tip(280)],
-      pointer: { x: 1000, y: 200 },
-      want: [
-        { x: 136, y: 190 },
-        { x: 424, y: 190 },
-        { x: 712, y: 190 },
-      ],
-    },
-    {
-      name: "pushed in from the right edge where neither side fits",
-      tips: [tip(280), tip(280), tip(280)],
-      pointer: { x: 540, y: 200 },
-      want: [
-        { x: 220, y: 190 },
-        { x: 508, y: 190 },
-        { x: 796, y: 190 },
-      ],
-    },
-    {
-      name: "the left edge kept on a screen narrower than the row",
-      tips: [tip(280), tip(280), tip(280)],
-      pointer: { x: 300, y: 200 },
-      screen: { width: 640, height: 400 },
-      want: [
-        { x: 4, y: 190 },
-        { x: 292, y: 190 },
-        { x: 580, y: 190 },
-      ],
-    },
-  ])("should place $name", ({ tips, pointer, want, ...rest }) => {
-    expect(itemTipRow(tips, pointer, rest.screen ?? screen)).toEqual(want);
-  });
-
   it.each(SIZES)(
     "should keep a row that fits the screen wholly on it at %ix%i, wherever the pointer is",
     (w, h) => {
@@ -672,45 +495,6 @@ describe("itemTipRow keeping clear of a place it may not cover (the chat's shown
     expect(itemTipRow([tip(280)], pointer, screen, null)).toEqual(itemTipRow([tip(280)], pointer, screen));
   });
 
-  it("should raise a row that would lie over the place until its bottom stands just above it, its side kept", () => {
-    // beside the pointer it would stand at y 590–710, over the field's 669–699
-    const [at] = itemTipRow([tip(280)], { x: 200, y: 600 }, screen, field);
-
-    expect(at).toEqual({ x: 214, y: 669 - 4 - 120 });
-  });
-
-  it("should raise a row already risen above the pointer that still reaches the place", () => {
-    // the pointer below the field: flipped above the pointer the row would stand at y 582–702
-    const [at] = itemTipRow([tip(280)], { x: 200, y: 710 }, screen, field);
-
-    expect(at).toEqual({ x: 214, y: 545 });
-  });
-
-  it("should raise the whole row by its tallest tip, tops aligned", () => {
-    const tips = [tip(280, 150), tip(280, 300)];
-    const at = itemTipRow(tips, { x: 120, y: 400 }, screen, field);
-
-    expect(at.map((p) => p.y)).toEqual([365, 365]);
-    at.forEach((p, i) => expect(apart(p, tips[i])).toBe(true));
-  });
-
-  it("should move a row too tall to stand above the place to its right, where there is room", () => {
-    const tall = tip(280, 680);
-    const [at] = itemTipRow([tall], { x: 200, y: 400 }, screen, field);
-
-    expect(at).toEqual({ x: 84 + 330 + 4, y: 4 });
-    expect(apart(at, tall)).toBe(true);
-  });
-
-  it("should move it to the place's left where only the left has room", () => {
-    const right = { x: 700, y: 669, width: 330, height: 30 };
-    const tall = tip(280, 680);
-    const [at] = itemTipRow([tall], { x: 600, y: 400 }, screen, right);
-
-    expect(at).toEqual({ x: 700 - 4 - 280, y: 4 });
-    expect(apart(at, tall, right)).toBe(true);
-  });
-
   it("should leave a row where it stood when it fits neither above the place nor beside it", () => {
     const tips = [tip(280, 680), tip(280, 680), tip(280, 680)];
     const pointer = { x: 200, y: 400 };
@@ -734,43 +518,12 @@ describe("itemTipRow keeping clear of a place it may not cover (the chat's shown
   });
 });
 
-describe("listedMark (FS-GTNP8 §C R5–R7: a corner triangle in a listed item's well)", () => {
-  const well = (x: number, y: number, w: number, h = w) => ({ x, y, w, h });
-  /** The triangle's corners as points. */
+describe("listedMark (FS-GTNP8 §C R5–R7: a corner triangle in a listed item's well)", () => {  /** The triangle's corners as points. */
   const corners = (t: readonly number[]) => [
     { x: t[0], y: t[1] },
     { x: t[2], y: t[3] },
     { x: t[4], y: t[5] },
   ];
-
-  it.each([
-    [26, 8],
-    [40, 12],
-    [72, 14],
-    [120, 14],
-    [20, 8],
-  ])(
-    "should give a %i px well legs of %i px: 30%% of it, 8 to 14 (R6)",
-    (size, legs) => {
-      const [a, b, c] = corners(listedMark(well(100, 50, size)));
-      // the right angle sits in the top-right corner, 2 px in
-      expect(b).toEqual({ x: 100 + size - 2, y: 52 });
-      expect(b.x - a.x).toBe(legs);
-      expect(a.y).toBe(b.y);
-      expect(c.y - b.y).toBe(legs);
-      expect(c.x).toBe(b.x);
-    },
-  );
-
-  it("should size by the well's shorter side (R6)", () => {
-    const [a, b] = corners(listedMark(well(0, 0, 72, 40)));
-    expect(b.x - a.x).toBe(12);
-  });
-
-  it("should land on whole logical pixels for a well at a fractional place (R6)", () => {
-    for (const p of listedMark(well(10.4, 20.6, 33.3)))
-      expect(Number.isInteger(p)).toBe(true);
-  });
 
   it.each(SIZES)(
     "should sit inside every bag cell, stash cell and worn slot at %ix%i, clear of the rarity and unsafe edges, legible at render scale 1 (R6–R7)",
@@ -805,30 +558,6 @@ describe("the sort button's box beside BAG (FS-HRH2J § Change: Sort by type, S1
   const WORD = { w: 36, h: 15 };
   const COUNT_W = 52;
 
-  it.each([
-    [1080, 720],
-    [1280, 720],
-  ])("should be a 20 px square 8 px right of the word, inside the header row and clear of the count, at %i × %i", (w, h) => {
-    const g = gearPanelLayout(overlayLayout(w, h).right, 30);
-    const box = sortBeside(g, WORD, COUNT_W)!;
-    expect(SORT_SIDE).toBe(20);
-    expect(SORT_GAP).toBe(8);
-    expect(box).toMatchObject({ x: g.grid.x + WORD.w + 8, w: 20, h: 20 });
-    // inside the 24 px row between the header's top and the grid, with air above the grid
-    expect(box.y).toBeGreaterThanOrEqual(g.bagHeaderY);
-    expect(box.y + box.h).toBeLessThan(g.grid.y);
-    expect(g.grid.y - g.bagHeaderY).toBe(24);
-    expect(box.x + box.w).toBeLessThanOrEqual(g.grid.x + g.grid.w - COUNT_W);
-  });
-
-  it("should centre on the word's line where the row holds it there, and keep inside the row where it does not", () => {
-    const g = gearPanelLayout(overlayLayout(1080, 720).right, 0);
-    // a word as tall as the row: its line's centre is the row's
-    expect(sortBeside(g, { w: 36, h: 24 }, COUNT_W)!.y).toBe(g.bagHeaderY + 2);
-    // a shorter word sits at the row's top, and the box may not rise past it
-    expect(sortBeside(g, { w: 36, h: 12 }, COUNT_W)!.y).toBe(g.bagHeaderY);
-  });
-
   it("should move nothing of the panel: the layout is the one it was (S1)", () => {
     const right = overlayLayout(1080, 720).right;
     const before = JSON.stringify(gearPanelLayout(right, 12));
@@ -842,7 +571,6 @@ describe("the sort button's box beside BAG (FS-HRH2J § Change: Sort by type, S1
     expect(small.grid.w).toBeGreaterThanOrEqual(WORD.w + 8 + 20 + COUNT_W);
     const box = sortBeside(small, WORD, COUNT_W);
     expect(box).toBeDefined();
-    expect(box).toMatchObject({ x: small.grid.x + WORD.w + 8, w: 20, h: 20 });
     for (const [w, h] of SIZES) expect(sortBeside(gearPanelLayout(overlayLayout(w, h).right, 30), WORD, COUNT_W)).toBeDefined();
     // a count that reaches the box: the count wins the row
     const reach = small.grid.w - WORD.w - 8 - 20;

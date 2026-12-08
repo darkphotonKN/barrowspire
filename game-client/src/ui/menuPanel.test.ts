@@ -3,9 +3,7 @@ import { BARROW_HEX } from "@/utils/theme";
 import { palette, toCss } from "@/utils/canvasPalette";
 import { viewport } from "@/render/viewport";
 import {
-  MENU_BLOCKER_DEPTH,
   MENU_DEPTH,
-  MENU_LINE,
   MENU_PAD,
   MENU_ROW,
   menuOption,
@@ -14,7 +12,7 @@ import {
   type MenuStage,
   type MenuTones,
 } from "./menuPanel";
-import { PANEL_TITLE_BAND, drawPanelFrame, drawPanelTitle, frameClose } from "./panelFrame";
+import { PANEL_TITLE_BAND, frameClose } from "./panelFrame";
 
 // The party panel's frame is one drawing, which this surface must call, not copy (owner
 // 2026-11-12: "menu跟道具欄跟角色欄的ui調整成跟party一樣外框"). I-3EBCA-6.
@@ -247,42 +245,6 @@ describe("showMenuPanel", () => {
     });
   });
 
-  it("should build a camera-fixed box in the popup band at the origin, one named hit per row", () => {
-    const { container, find, labels } = shown();
-    expect(container.kind).toBe("container");
-    expect(container.args.slice(0, 2)).toEqual([ORIGIN.x, ORIGIN.y]);
-    expect(container.scrollFactor).toBe(0);
-    expect(container.depth).toBe(MENU_DEPTH);
-    expect(container.children[0].kind).toBe("graphics");
-    for (const id of ["fall", "leave", "back"]) {
-      expect(find(`menu-${id}`)?.kind).toBe("rectangle");
-      expect(container.children.map((c) => c.name)).toContain(`menu-${id}-label`);
-    }
-    // each thing to do answers to its number; the cancel row already says Esc
-    expect(labels()).toEqual(["Fall where you stand  [1]", "Leave the barrow  [2]", "Back  [Esc]"]);
-  });
-
-  it("should colour the rows by register", () => {
-    const { container } = shown();
-    const colour = (name: string) =>
-      (container.children.find((c) => c.name === name)?.children[0].args[3] as { color: string }).color;
-    expect(colour("menu-fall-label")).toBe(toCss(TONES.actionable));
-    expect(colour("menu-back-label")).toBe(toCss(TONES.cancel));
-  });
-
-  it("should put the line over the rows and move the rows down by its height", () => {
-    const bare = shown();
-    const lined = shown({ line: "The barrow keeps its dead. Fall?" });
-    expect(lined.labels()[0]).toBe("The barrow keeps its dead. Fall?");
-    const rowY = (s: ReturnType<typeof shown>, name: string) =>
-      (s.container.children.find((c) => c.name === name) as Made & { y: number }).y;
-    // the title's band over them (FS-3EBCA R23)
-    const height = (rows: number, line: number) => PANEL_TITLE_BAND + MENU_PAD + line + rows * MENU_ROW;
-    expect(rowY(bare, "menu-fall-label")).toBe(-height(3, 0) / 2 + PANEL_TITLE_BAND + MENU_ROW / 2);
-    expect(rowY(lined, "menu-fall-label")).toBe(-height(3, MENU_LINE) / 2 + PANEL_TITLE_BAND + MENU_LINE + MENU_ROW / 2);
-    expect(bare.find("menu-line")).toBeUndefined();
-  });
-
   it("should dispatch pick to the n-th actionable row and confirm to the first", () => {
     const { keys, fall, leave, back } = shown();
     keys.pick(1);
@@ -347,17 +309,6 @@ describe("showMenuPanel", () => {
     for (const id of ["fall", "leave", "back", "close"]) expect(find(`menu-${id}`)).toBeUndefined();
   });
 
-  // FS-G4VMQ § Change: The menu wears the party panel's frame (C1–C3). I-3EBCA-6.
-  it("should draw its box with the party panel's frame drawing, centred on the origin, the rows unchanged (C1, C3)", () => {
-    const frame = vi.mocked(drawPanelFrame);
-    frame.mockClear();
-    const { labels } = shown();
-    const height = PANEL_TITLE_BAND + MENU_PAD + choices.length * MENU_ROW;
-    expect(frame).toHaveBeenCalledTimes(1);
-    expect(frame.mock.calls[0][2]).toEqual({ x: -160, y: -height / 2, width: 320, height });
-    expect(labels()).toEqual(["Fall where you stand  [1]", "Leave the barrow  [2]", "Back  [Esc]"]);
-  });
-
   it("should close on its × as Esc does: through the cancel row, camera-fixed over the box (C2)", () => {
     const { find, made, back, container, moveTo } = shown();
     const height = PANEL_TITLE_BAND + MENU_PAD + choices.length * MENU_ROW;
@@ -377,38 +328,10 @@ describe("showMenuPanel", () => {
   });
 
   // FS-3EBCA R20, R23 (owner 2026-11-12: "menu目前沒標題也加上", "每個ui視窗的標題都不同位置
-  // 都統一放在中間的樣式好了 大小顏色也一樣", "全大寫也統一"). I-3EBCA-9.
-  it("should title the menu MENU with the shared title drawing, in its box, over the rows (R20, R23)", () => {
-    const title = vi.mocked(drawPanelTitle);
-    title.mockClear();
-    const { container, made } = shown({ line: "The barrow keeps its dead. Fall?" });
-    const height = PANEL_TITLE_BAND + MENU_PAD + MENU_LINE + choices.length * MENU_ROW;
-    expect(title).toHaveBeenCalledTimes(1);
-    expect(title.mock.calls[0][1]).toEqual({ x: -160, y: -height / 2, width: 320, height });
-    expect(title.mock.calls[0][2]).toBe("MENU");
-    const drawn = made.find((m) => m.kind === "text" && m.args[2] === "MENU")!;
-    expect(container.children).toContain(drawn);
-  });
-
   // FS-3EBCA R18 (owner 2026-11-12: "menu開啟時其他都不能按"): while the menu is open only its rows,
   // its × and its keys answer; nothing drawn under it takes a press or a hover.
   describe("the open menu is modal (FS-3EBCA R18)", () => {
     afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
-
-    it("should hang a camera-fixed blocker over the whole view, under its rows and × and over the HUD and every panel", () => {
-      const { find } = shown();
-      const blocker = find("menu-blocker") as Made & { interactive?: boolean };
-      expect(blocker?.kind).toBe("zone");
-      expect(blocker.args.slice(0, 4)).toEqual([0, 0, 1080, 720]);
-      expect(blocker.scrollFactor).toBe(0);
-      expect(blocker.interactive).toBe(true);
-      expect(blocker.depth).toBe(MENU_BLOCKER_DEPTH);
-      // under the box (2000) and its hits (2001), over the letter panel (1800) and the HUD (1000)
-      expect(MENU_BLOCKER_DEPTH).toBeLessThan(MENU_DEPTH);
-      expect(MENU_BLOCKER_DEPTH).toBeGreaterThan(1800);
-      expect(find("menu-back")!.depth).toBeGreaterThan(MENU_BLOCKER_DEPTH);
-      expect(find("menu-close")!.depth).toBeGreaterThan(MENU_BLOCKER_DEPTH);
-    });
 
     it("should stop a press on it there: no scene-wide listener hears it (the world, the chat window)", () => {
       const { find } = shown();

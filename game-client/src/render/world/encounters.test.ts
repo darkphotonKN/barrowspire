@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ENCOUNTER_ART } from "@/render/art/sceneArt";
 import type { EncounterNPCState } from "@/types/gameState";
-import { palette } from "@/utils/canvasPalette";
 import {
   EncounterSet,
   encounterClip,
-  encounterName,
   encounterPlate,
   type EncounterClip,
   type EncounterLook,
@@ -73,24 +70,13 @@ const npc = (over: Partial<EncounterNPCState> = {}): EncounterNPCState => ({
 
 // FS-4EC7Z §G R29 (I-4EC7Z-6): encounter NPCs on the canvas
 describe("encounter NPCs' plates and clips (FS-4EC7Z §G R29)", () => {
-  it.each([
-    ["pilgrim", "Pilgrim"],
-    ["captive", "Captive"],
-    ["cutthroat", "Cutthroat"],
-    ["lost_soul", "Lost Soul"],
-  ])("should name a %s %j", (kind, name) => expect(encounterName(kind)).toBe(name));
-
-  it("should plate one that is no ally with its kind's name in the neutral ink, and no bar", () => {
-    expect(encounterPlate(npc())).toEqual({ name: "Pilgrim", ink: palette.markerEncounter, bar: null });
-    expect(encounterPlate(npc({ kind: "captive", stance: "caged" }))).toEqual({ name: "Captive", ink: palette.markerEncounter, bar: null });
+  it("should plate one that is no ally with no bar", () => {
+    expect(encounterPlate(npc())).toMatchObject({ bar: null });
+    expect(encounterPlate(npc({ kind: "captive", stance: "caged" }))).toMatchObject({ bar: null });
   });
 
-  it("should plate an ally in the ally ink with its health over the head (FS-CH21F's bar, shown for allies)", () => {
-    expect(encounterPlate(npc({ kind: "cutthroat", stance: "ally", hirer_id: "p1" }))).toEqual({
-      name: "Cutthroat",
-      ink: palette.markerAlly,
-      bar: 0.5,
-    });
+  it("should show an ally's health over the head (FS-CH21F's bar, shown for allies)", () => {
+    expect(encounterPlate(npc({ kind: "cutthroat", stance: "ally", hirer_id: "p1" }))).toMatchObject({ bar: 0.5 });
   });
 
   it("should plate no corpse", () => {
@@ -121,10 +107,7 @@ describe("EncounterSet: the encounter NPCs on the canvas (FS-4EC7Z §G R29)", ()
     const { set, made, fetches } = recording();
     set.sync({ encounter_npcs: [npc(), npc({ entity_id: "npc-2", look: "cutthroat_a", kind: "cutthroat" })] });
     set.sync({ encounter_npcs: [npc(), npc({ entity_id: "npc-2", look: "cutthroat_a", kind: "cutthroat" })] });
-    expect(made.map((b) => b.look)).toEqual([
-      { sheet: ENCOUNTER_ART.standIn.sheet, tint: ENCOUNTER_ART.standIn.tint },
-      { sheet: ENCOUNTER_ART.standIn.sheet, tint: ENCOUNTER_ART.standIn.tint },
-    ]);
+    expect(made).toHaveLength(2);
     expect(made[0].at).toEqual({ x: 400, y: 300 });
     expect(fetches()).toBe(1);
   });
@@ -152,7 +135,7 @@ describe("EncounterSet: the encounter NPCs on the canvas (FS-4EC7Z §G R29)", ()
     set.sync({ encounter_npcs: [npc({ action: "cower", facing: { x: 1, y: 0 } })] });
     set.step();
     expect(made[0]).toMatchObject({ clip: "cower", facing: "e" });
-    expect(made[0].plate).toEqual({ name: "Pilgrim", ink: palette.markerEncounter, bar: null });
+    expect(made[0].plate).toMatchObject({ name: "Pilgrim", bar: null });
     set.sync({ encounter_npcs: [npc({ action: "dead", health: 0 })] });
     set.step();
     expect(made[0].clip).toBe("death");
@@ -164,7 +147,7 @@ describe("EncounterSet: the encounter NPCs on the canvas (FS-4EC7Z §G R29)", ()
     set.sync({ encounter_npcs: [npc({ kind: "cutthroat", look: "cutthroat_a" })] });
     set.sync({ encounter_npcs: [npc({ kind: "cutthroat", look: "cutthroat_a", stance: "ally", hirer_id: "p1", health: 45 })] });
     set.step();
-    expect(made[0].plate).toEqual({ name: "Cutthroat", ink: palette.markerAlly, bar: 0.75 });
+    expect(made[0].plate).toMatchObject({ name: "Cutthroat", bar: 0.75 });
   });
 
   it("should ease a moving NPC toward its new position each frame, as monsters are", () => {

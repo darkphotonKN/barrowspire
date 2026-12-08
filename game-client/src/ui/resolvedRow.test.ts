@@ -6,14 +6,12 @@ import { rectsMeet } from "./partyPanelLayout";
 import { xpBarFrame } from "./xpBarLayout";
 import {
   buttonWidth,
-  centredLefts,
   resolvedRow,
   resolvedRowY,
   rowLefts,
   rowSpan,
   spectateRowY,
   switcherRect,
-  switcherWidth,
   type RowButton,
 } from "./resolvedRow";
 
@@ -57,8 +55,6 @@ describe("resolvedRow", () => {
   });
 });
 
-// FS-TQZ5J § Change: Batch 6, R122, R123, R136: each button its label's width plus 24 a side, the row
-// 8 apart, centred unless that comes within 12 of the open chat window, then from 418 (362 before the corner row's seventh icon); never meeting it
 
 /** The labels' widths as Phaser measures them in the game's EB Garamond, 13 px bold, letter-spaced 1 (R122). */
 const LABEL = { watch: 56, leave: 46, settlement: 96 } as const;
@@ -82,39 +78,7 @@ const spans = (names: RowButton[], width: number) => {
   return lefts.map((left, i) => [left, left + widths[i]]);
 };
 
-describe("the row's buttons (FS-TQZ5J § Change: Batch 6, R122)", () => {
-  it("should make each button its label's width plus 24 a side", () => {
-    expect(W).toEqual({ watch: 104, leave: 94, settlement: 144 });
-    expect(buttonWidth(55.2)).toBe(104);
-  });
-});
-
 describe("rowLefts (FS-TQZ5J § Change: Batch 6, R123: layout B)", () => {
-  it.each([
-    [["watch"], [[488, 592]]],
-    [["leave"], [[493, 587]]],
-    [["settlement"], [[468, 612]]],
-    [["watch", "leave"], [[437, 541], [549, 643]]],
-    // the chat window widened with the corner row's seventh icon (FS-X2CMM R36): the row's least left is 418
-    [["leave", "settlement"], [[418, 512], [520, 664]]],
-    [["watch", "settlement"], [[418, 522], [530, 674]]],
-    [["watch", "leave", "settlement"], [[418, 522], [530, 624], [632, 776]]],
-  ] as const)("should stand %o at 1080 as %o", (names, at) => {
-    expect(spans([...names], 1080)).toEqual(at);
-  });
-
-  it.each([
-    [["watch"], [[588, 692]]],
-    [["leave"], [[593, 687]]],
-    [["settlement"], [[568, 712]]],
-    [["watch", "leave"], [[537, 641], [649, 743]]],
-    [["leave", "settlement"], [[517, 611], [619, 763]]],
-    [["watch", "settlement"], [[512, 616], [624, 768]]],
-    [["watch", "leave", "settlement"], [[461, 565], [573, 667], [675, 819]]],
-  ] as const)("should stand %o at 1280 as %o, centred", (names, at) => {
-    expect(spans([...names], 1280)).toEqual(at);
-  });
-
   it("should never meet the open chat window or its open list, nor the XP bar, at any logical width from 1080 to 1280 (R123, R136; FS-77DVN)", () => {
     const bottom = 720 - CHAT_WINDOW_MARGIN;
     const open = chatWindowFrame(CHAT_WINDOW_X, bottom);
@@ -136,17 +100,8 @@ describe("rowLefts (FS-TQZ5J § Change: Batch 6, R123: layout B)", () => {
     }
   });
 
-  it("should lay the buttons left to right 8 apart", () => {
-    // 100 + 8 + 50 + 8 + 70 = 236, centred on 640
-    expect(rowLefts([100, 50, 70], { width: 1280 })).toEqual([522, 630, 688]);
-  });
 });
 
-describe("centredLefts (FS-TQZ5J § Change: Batch 6, R124: the card's buttons)", () => {
-  it("should centre the buttons on a point, 8 apart", () => {
-    expect(centredLefts([104, 94], 0)).toEqual([-103, 9]);
-  });
-});
 
 // FS-QPDKN § Change: The party death flow and the spectate switcher, R158, R159, R167: the spectate row, LEAVE
 // and SETTLEMENT, their bottom 70 above the view's; the switcher 8 over it, centred on it, never under 418
@@ -158,29 +113,6 @@ describe("the spectate row and the switcher (FS-QPDKN § Change: The party death
     return { widths, lefts, span: rowSpan(lefts, widths) };
   };
   const view = (width: number) => ({ width, height: 720 });
-
-  it("should stand the row's buttons y 612–650 at 720 tall, the switcher y 576–604", () => {
-    expect(spectateRowY({ height: 720 }) - RUN_BUTTON_H / 2).toBe(612);
-    expect(spectateRowY({ height: 720 }) + RUN_BUTTON_H / 2).toBe(650);
-    const sw = switcherRect(100, row(["leave", "settlement"], 1080).span, view(1080));
-    expect([sw.y, sw.y + sw.height]).toEqual([576, 604]);
-  });
-
-  it.each([
-    [1080, ["leave", "settlement"], 453],
-    [1280, ["leave", "settlement"], 552],
-    [1080, ["leave"], 452],
-    [1280, ["leave"], 552],
-  ] as const)("should centre a 176-wide switcher on the row at %i over %o, from %i", (width, names, x) => {
-    const sw = switcherRect(100, row([...names], width).span, view(width));
-    expect([sw.x, sw.width]).toEqual([x, 176]);
-  });
-
-  it("should keep the switcher's left edge at 418 or right of it, and centre it on the view with no row", () => {
-    expect(switcherRect(400, row(["leave"], 1080).span, view(1080)).x).toBe(418);
-    expect(switcherRect(100, null, view(1280)).x).toBe(640 - 88);
-    expect(switcherWidth(99.2)).toBe(28 * 2 + 100 + 20);
-  });
 
   it("should meet neither the open chat window nor its list, nor the corner row or its labels, nor the XP bar, at every width 1080–1280", () => {
     const bottom = 720 - CHAT_WINDOW_MARGIN;

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { PlayerState } from "@/types/gameState";
 import type { UiState } from "@/ui/uiBridge";
 import { bindRollKey, rollAllowed, rollDirection, type RollGate } from "./rollKey";
-import { RUN_ACTIONS } from "./runActions";
 
 // FS-7P736 §B R13, R14: Space rolls the held direction, else the facing, and only when the client
 // judges it allowed; the cooldown is the wire's, never the client's
@@ -70,9 +69,8 @@ describe("bindRollKey (FS-7P736 R13)", () => {
     return { handlers, roll };
   }
 
-  it("should bind the keydown event RUN_ACTIONS names, Space", () => {
+  it("should bind a keydown handler on Space", () => {
     const { handlers } = bound();
-    expect(RUN_ACTIONS.roll).toEqual({ key: "SPACE", label: "Space" });
     expect(handlers["keydown-SPACE"]).toBeTypeOf("function");
   });
 

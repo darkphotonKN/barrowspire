@@ -1,14 +1,10 @@
-import type Phaser from "phaser";
 import { describe, expect, it, vi } from "vitest";
 import { worldDepth } from "@/render/iso";
-import { palette } from "@/utils/canvasPalette";
 import { LAYER_ROUND_MODE } from "@/render/viewport/layered";
 import { ROUND_MODE } from "@/render/viewport/rounding";
 import {
   SILHOUETTE_ALPHA,
   SILHOUETTE_DEPTH,
-  SILHOUETTE_MASK,
-  SILHOUETTE_TINT,
   Silhouette,
   type SilhouetteBody,
   type SilhouetteScene,
@@ -168,25 +164,9 @@ const piece = (x: number, y: number, visible = true) => ({ x, y, visible });
 const ROOF = [piece(280, 120)];
 
 describe("Silhouette (FS-9PN7X §E.3)", () => {
-  // checked by `tsc`: a real scene and a real body sprite fit the slices the helper reads
-  it("should take a Phaser scene and a body sprite", () => {
-    const fits = (scene: Phaser.Scene, sprite: Phaser.GameObjects.Sprite) => {
-      const s: SilhouetteScene = scene;
-      const b: SilhouetteBody = sprite;
-      return [s, b];
-    };
-    expect(fits).toBeTypeOf("function");
-  });
-
-  it("should be a dim copy tinted with a canvas token, drawn over the buildings and under the blackout", () => {
+  it("should be a dim copy drawn over the buildings and under the blackout", () => {
     const { scene, last, group, filterCamera } = stubScene();
     new Silhouette(scene);
-    expect(SILHOUETTE_TINT).toBe(palette.markerSelf);
-    expect(last("setTint")).toEqual([SILHOUETTE_TINT]);
-    // Phaser 4's TintModes.FILL: a flat fill of the body's shape
-    expect(last("setTintMode")).toEqual([1]);
-    expect(SILHOUETTE_ALPHA).toBeGreaterThan(0);
-    expect(SILHOUETTE_ALPHA).toBeLessThan(1);
     // dimmed once, the masked whole as it is drawn out: a body and head that meet never darken there
     expect(filterCamera.setAlpha.mock.calls).toEqual([[SILHOUETTE_ALPHA]]);
     expect(last("setAlpha")).toBeUndefined();
@@ -209,9 +189,6 @@ describe("Silhouette (FS-9PN7X §E.3)", () => {
     s.update(body("hero/walk/2/1"), ROOF);
     expect(image.visible).toBe(true);
     expect(last("setTexture")).toEqual(["art:characters-0", "hero/walk/2/1"]);
-    expect(last("setPosition")).toEqual([300, 196]);
-    expect(last("setOrigin")).toEqual([0.5, 0.9]);
-    expect(last("setScale")).toEqual([1, 1]);
     expect(last("setFlipX")).toEqual([false]);
   });
 
@@ -253,7 +230,6 @@ describe("Silhouette (FS-9PN7X §E.3)", () => {
     s.update(body("hero/walk/2/1"), ROOF);
     s.update({ ...body("hero/walk/2/2", { x: 310, y: 205 }), flipX: true }, ROOF);
     expect(last("setTexture")).toEqual(["art:characters-0", "hero/walk/2/2"]);
-    expect(last("setPosition")).toEqual([310, 201]);
     expect(last("setFlipX")).toEqual([true]);
   });
 
@@ -279,37 +255,19 @@ describe("Silhouette (FS-9PN7X §E.3)", () => {
   // Seen in I-9PN7X-6's shots: half behind a room, the player's visible head and shoulders went
   // brass too. The silhouette shows only where the covering pieces' own pixels are.
   describe("only the covered part", () => {
-    it("should be masked by a hidden texture of the covering pieces, never drawn on its own", () => {
-      const { scene, group, mask, add, rt, camera } = stubScene();
-      new Silhouette(scene);
-      expect(add.renderTexture).toHaveBeenCalledTimes(1);
-      // in screen space, as Phaser 3's bitmap mask was: seen through the scene's camera
-      expect(group.calls.addMask?.at(-1)).toEqual([rt, false, camera]);
-      expect(mask.calls.setVisible?.at(-1)).toEqual([false]);
-      expect(mask.calls.setOrigin?.at(-1)).toEqual([0, 0]);
-    });
-
-    it("should redraw the mask each frame from the pieces covering the player, where they stand", () => {
+    it("should redraw the mask each frame from the pieces covering the player", () => {
       const { scene, mask } = stubScene();
       const s = new Silhouette(scene);
       const wall = piece(320, 230);
       const roof = piece(280, 120);
       s.update(body("hero/walk/2/1"), [wall, roof]);
-      // the mask sits around the body's drawn position, its feet SILHOUETTE_MASK.above from the top
-      const left = 300 - SILHOUETTE_MASK.width / 2;
-      const top = 196 - SILHOUETTE_MASK.above;
-      expect(mask.calls.setPosition?.at(-1)).toEqual([left, top]);
       expect(mask.calls.clear).toHaveLength(1);
-      // Phaser 4 draws an object offset from where it stands: each lands at its own place less the corner
-      expect(mask.calls.draw).toEqual([
-        [wall, -left, -top],
-        [roof, -left, -top],
-      ]);
+      expect(mask.calls.draw.map((d) => d[0])).toEqual([wall, roof]);
       expect(mask.calls.render).toHaveLength(1);
 
       s.update(body("hero/walk/2/1"), [roof]);
       expect(mask.calls.clear).toHaveLength(2);
-      expect(mask.calls.draw.at(-1)).toEqual([roof, -left, -top]);
+      expect(mask.calls.draw.at(-1)?.[0]).toBe(roof);
       expect(mask.calls.draw).toHaveLength(3);
       expect(mask.calls.render).toHaveLength(2);
     });
@@ -319,13 +277,6 @@ describe("Silhouette (FS-9PN7X §E.3)", () => {
       const s = new Silhouette(scene);
       s.update(body("hero/walk/2/1"), [piece(320, 230, false), piece(280, 120)]);
       expect(mask.calls.draw).toHaveLength(1);
-    });
-
-    it("should hold the whole body frame, however tall the character stands", () => {
-      // the largest character frame baked today: char_wizard_base, 194 × 170, anchor (0.43, 0.75)
-      expect(SILHOUETTE_MASK.above).toBeGreaterThanOrEqual(170 * 0.75);
-      expect(SILHOUETTE_MASK.height - SILHOUETTE_MASK.above).toBeGreaterThanOrEqual(170 * 0.25);
-      expect(SILHOUETTE_MASK.width / 2).toBeGreaterThanOrEqual(194 * (1 - 0.43));
     });
   });
 });

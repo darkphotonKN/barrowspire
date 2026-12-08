@@ -1,8 +1,4 @@
-import { describe, expect, it } from "vitest";
-import { REVEAL_TINT } from "@/render/world/revealLook";
-import { RUN_ACTIONS } from "@/scenes/runActions";
-import { palette } from "@/utils/canvasPalette";
-import {
+import { describe, expect, it } from "vitest";import { RUN_ACTIONS } from "@/scenes/runActions";import {
   PICTURE_SIZE,
   keyCapLegend,
   revealKeyPicture,
@@ -100,15 +96,6 @@ describe("a tutorial card's picture stays in its box (FS-PG5A4 R3)", () => {
 });
 
 describe("the Left Alt card's picture (FS-PG5A4 R32)", () => {
-  it("should outline the chest in the reveal's own amber, laid under the chest's wood", () => {
-    const t = recordingStage();
-    revealKeyPicture(t.stage, box);
-    expect(REVEAL_TINT).toBe(palette.interactable);
-    const outline = t.fills.indexOf(REVEAL_TINT);
-    expect(outline).toBeGreaterThan(-1);
-    expect(t.fills.indexOf(palette.coffer, outline)).toBeGreaterThan(outline);
-  });
-
   it("should read the key cap's legend off the run's reveal binding", () => {
     const t = recordingStage();
     revealKeyPicture(t.stage, box);

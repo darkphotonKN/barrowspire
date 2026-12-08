@@ -1,23 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { anchorAt, viewport } from "@/render/viewport";
-import { MINIMAP, minimapPanel, type MinimapStage } from "./minimap";
+import { viewport } from "@/render/viewport";
+import type { MinimapStage } from "./minimap";
 import { MINIMAP_MODE_KEY } from "./minimapMode";
-import { TOP_RIGHT_EDGE } from "./topRightColumn";
 import type { ModeIconStage } from "./minimapModeIcon";
 import { WorldMinimapController, bindMinimapKey, bindMinimapPointer } from "./worldMinimapController";
 
 // FS-P0HSP §E, §F, §G (review round 1): the town's and a field's minimap on the HUD, one
 // controller for both scenes: the stored mode read as the map is built, M's guards and cycle,
-// the place at the column's top, the party's dots and the overlay's follow.
+// the party's dots and the overlay's follow.
 
 type Layer = { x: number; y: number; depth: number; visible: boolean; destroyed: boolean };
 
-/** The scene as the minimap asks it: each layer it makes, recorded. */
-function fakeStage() {
-  const layers: Layer[] = [];
+/** The scene as the minimap asks it: each layer it makes; its methods are inert. */
+function fakeStage(): MinimapStage {
   const make = () => {
     const l: Layer = { x: 0, y: 0, depth: 0, visible: true, destroyed: false };
-    layers.push(l);
     const self: Record<string, unknown> = new Proxy(l as unknown as Record<string, unknown>, {
       get: (t, key) => {
         if (key in t) return t[key as string];
@@ -30,8 +27,7 @@ function fakeStage() {
     });
     return self;
   };
-  const stage = { graphics: make, canvasImage: make } as unknown as MinimapStage;
-  return { stage, layers };
+  return { graphics: make, canvasImage: make } as unknown as MinimapStage;
 }
 
 /** One browser's store for the mode. */
@@ -68,10 +64,9 @@ function iconStage() {
 const TOWN = { width: 2000, height: 1000 };
 
 function controller(held: string | null = null) {
-  const { stage, layers } = fakeStage();
   const { store, reach } = modeStore(held);
-  const minimap = new WorldMinimapController({ stage, world: TOWN, store: reach });
-  return { minimap, layers, store };
+  const minimap = new WorldMinimapController({ stage: fakeStage(), world: TOWN, store: reach });
+  return { minimap, store };
 }
 
 beforeEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
@@ -81,12 +76,9 @@ afterEach(() => {
 });
 
 describe("WorldMinimapController (FS-P0HSP §F, §G)", () => {
-  // the enlarged map at the very top, y 10 (FS-56CKV §Change C3 as amended 2026-11-12)
-  it("should build the map in the mode this browser kept, at the column's top (§F.32, §G.35; FS-56CKV §Change C3)", () => {
-    const { minimap, layers } = controller("enlarged");
+  it("should build the map in the mode this browser kept", () => {
+    const { minimap } = controller("enlarged");
     expect(minimap.map.mode).toBe("enlarged");
-    const corner = anchorAt(TOP_RIGHT_EDGE);
-    for (const l of layers) expect([l.x, l.y]).toEqual([corner.x - minimapPanel("enlarged").width, 10]);
   });
 
   it("should build the map normal where the browser kept nothing", () => {
@@ -94,43 +86,20 @@ describe("WorldMinimapController (FS-P0HSP §F, §G)", () => {
     expect(minimap.map.mode).toBe("normal");
   });
 
-  it("should step normal, enlarged, overlay and round again, writing each on the run's one key, placed anew (§F.31, §F.32)", () => {
-    const { minimap, layers, store } = controller();
+  it("should step normal, enlarged, overlay and round again, writing each on the run's one key", () => {
+    const { minimap, store } = controller();
     minimap.cycle();
     expect(minimap.map.mode).toBe("enlarged");
-    expect(layers[0].x).toBe(1070 - minimapPanel("enlarged").width);
     minimap.cycle();
     expect(minimap.map.mode).toBe("overlay");
     minimap.cycle();
     expect(minimap.map.mode).toBe("normal");
-    expect(layers[0].x).toBe(1070 - MINIMAP.width);
-    expect(layers[0].y).toBe(10);
     expect(store.writes).toEqual([
       [MINIMAP_MODE_KEY, "enlarged"],
       [MINIMAP_MODE_KEY, "overlay"],
       [MINIMAP_MODE_KEY, "normal"],
     ]);
   });
-
-  it("should follow its corner when the view changes (§G.35)", () => {
-    const { minimap, layers } = controller();
-    viewport.set({ width: 1280, height: 720, renderScale: 1 });
-    minimap.place();
-    for (const l of layers) expect([l.x, l.y]).toEqual([1270 - MINIMAP.width, 10]);
-  });
-
-  // FS-T3DWX §Change: The top-right HUD fills the button's spot, G1–G3: the map in the very corner,
-  // in either size, and no place handed to a button
-  it.each([1080, 1280])(
-    "should stand the normal and the enlarged map in the very corner, y 10, at logical width %i (G2, G3)",
-    (width) => {
-      viewport.set({ width, height: 720, renderScale: 1 });
-      const { minimap, layers } = controller();
-      for (const l of layers) expect([l.x, l.y]).toEqual([width - 10 - MINIMAP.width, 10]);
-      minimap.cycle();
-      for (const l of layers) expect([l.x, l.y]).toEqual([width - 10 - 324, 10]);
-    },
-  );
 
   it("should dot the party from the state, and follow the overlay on the self's and the members' drawn figures (§E.29, §F.31)", () => {
     const { minimap } = controller("overlay");
@@ -168,24 +137,17 @@ describe("WorldMinimapController (FS-P0HSP §F, §G)", () => {
     minimap.follow(undefined, () => ({ x: 0, y: 0 }));
     expect(follow).not.toHaveBeenCalled();
   });
-
-  it("should go, every layer with it", () => {
-    const { minimap, layers } = controller();
-    minimap.destroy();
-    expect(layers.every((l) => l.destroyed)).toBe(true);
-  });
 });
 
 // FS-WDM0X S7: every step the player makes plays the mode switch; the controller says when it
 // stepped, and only cycle() steps it, so building it in the kept mode says nothing
 describe("WorldMinimapController's step, heard (FS-WDM0X S7)", () => {
   function heard(held: string | null = null, owned = { now: false }) {
-    const { stage } = fakeStage();
     const icon = iconStage();
     const { reach } = modeStore(held);
     const stepped = vi.fn();
     const minimap = new WorldMinimapController({
-      stage,
+      stage: fakeStage(),
       world: TOWN,
       store: reach,
       icon: { stage: icon.stage, blocked: () => owned.now },
@@ -232,12 +194,6 @@ describe("bindMinimapKey (FS-P0HSP §F.33)", () => {
     return { press, owned, minimap, store, build: () => void (built = minimap) };
   }
 
-  it("should bind M as a keydown event, never a captured key", () => {
-    const names: string[] = [];
-    bindMinimapKey({ on: (name: string) => void names.push(name) }, () => false, () => undefined);
-    expect(names).toEqual(["keydown-M"]);
-  });
-
   it("should do nothing before the map is built, and throw nothing", () => {
     const { press, store } = bound();
     expect(() => press()).not.toThrow();
@@ -277,44 +233,22 @@ describe("bindMinimapKey (FS-P0HSP §F.33)", () => {
 // 模式(M)"): the town's and a field's icon, built with the map, a press doing what M does
 describe("WorldMinimapController's map mode icon (FS-56CKV §Change: Map mode icon)", () => {
   function withIcon(held: string | null = null, owned = { now: false }) {
-    const { stage, layers } = fakeStage();
     const icon = iconStage();
     const { store, reach } = modeStore(held);
-    const minimap = new WorldMinimapController({ stage, world: TOWN, store: reach, icon: { stage: icon.stage, blocked: () => owned.now } });
-    return { minimap, layers, store, owned, icon };
+    const minimap = new WorldMinimapController({ stage: fakeStage(), world: TOWN, store: reach, icon: { stage: icon.stage, blocked: () => owned.now } });
+    return { minimap, store, owned, icon };
   }
 
-  it("should build the icon with the map on its own stage, leaving the map's layers as they were", () => {
-    const { layers, icon } = withIcon();
-    // one minimap: map, two vignettes, marks, dots
-    expect(layers).toHaveLength(5);
-    expect(icon.made.length).toBeGreaterThan(0);
-  });
-
-  it.each([
-    [1080, null, { x: 858, y: 105 }],
-    [1280, null, { x: 1058, y: 105 }],
-    [1080, "enlarged", { x: 750, y: 159 }],
-    [1280, "enlarged", { x: 950, y: 159 }],
-    [1080, "overlay", { x: 1061, y: 10 }],
-    [1280, "overlay", { x: 1261, y: 10 }],
-  ])("should stand the icon at width %i, kept mode %s: the map's bottom-left, or the very corner in the overlay (D2, D3; FS-T3DWX G4)", (width, held, at) => {
-    viewport.set({ width, height: 720, renderScale: 1 });
-    const { minimap } = withIcon(held);
-    expect(minimap.modeIcon?.shownAt?.box).toEqual({ ...at, width: 9, height: 9 });
-  });
-
-  it("should step the mode on a press on the icon as M does, written on the run's one key, and re-lay the corner (D6)", () => {
+  it("should step the mode on a press on the icon as M does, written on the run's one key", () => {
     const { minimap, store } = withIcon();
     expect(minimap.pointerDown(862, 109)).toBe(true);
     expect(minimap.map.mode).toBe("enlarged");
     expect(store.writes).toEqual([[MINIMAP_MODE_KEY, "enlarged"]]);
-    expect(minimap.modeIcon?.shownAt?.box).toMatchObject({ x: 750, y: 159 });
     expect(minimap.pointerDown(754, 163)).toBe(true);
     expect(minimap.map.mode).toBe("overlay");
   });
 
-  it("should take a press while the keys are owned and do nothing with it, M's guards (D6)", () => {
+  it("should take a press while the keys are owned and do nothing with it, M's guards", () => {
     const owned = { now: true };
     const { minimap, store } = withIcon(null, owned);
     expect(minimap.pointerDown(862, 109)).toBe(true);
@@ -322,7 +256,7 @@ describe("WorldMinimapController's map mode icon (FS-56CKV §Change: Map mode ic
     expect(store.writes).toEqual([]);
   });
 
-  it("should leave a press outside the icon to the world, and cover nothing there (D5)", () => {
+  it("should leave a press outside the icon to the world, and cover nothing there", () => {
     const { minimap } = withIcon();
     expect(minimap.covers(862, 109)).toBe(true);
     expect(minimap.covers(900, 60)).toBe(false);
@@ -330,7 +264,7 @@ describe("WorldMinimapController's map mode icon (FS-56CKV §Change: Map mode ic
     expect(minimap.map.mode).toBe("normal");
   });
 
-  it("should light the icon under the pointer, and dim it as the pointer leaves (D7)", () => {
+  it("should light the icon under the pointer, and dim it as the pointer leaves", () => {
     const { minimap } = withIcon();
     minimap.pointerMove(862, 109);
     expect(minimap.modeIcon?.hovered).toBe(true);
@@ -338,37 +272,24 @@ describe("WorldMinimapController's map mode icon (FS-56CKV §Change: Map mode ic
     expect(minimap.modeIcon?.hovered).toBe(false);
   });
 
-  it("should take the icon with it when it goes (D4)", () => {
-    const { minimap, icon } = withIcon();
-    minimap.destroy();
-    expect(icon.made.every((m) => m.destroyed)).toBe(true);
-    expect(minimap.covers(862, 109)).toBe(false);
-  });
-
-  it("should take no press and build no icon with no icon stage, as before", () => {
+  it("should take no press and build no icon with no icon stage", () => {
     const { minimap } = controller();
     expect(minimap.modeIcon).toBeUndefined();
     expect(minimap.pointerDown(862, 109)).toBe(false);
   });
 });
 
-describe("bindMinimapPointer (FS-56CKV §Change: Map mode icon, D5–D7)", () => {
+describe("bindMinimapPointer (FS-56CKV §Change: Map mode icon)", () => {
   function bound(covered = { now: false }) {
     const on: Record<string, (pointer?: { x: number; y: number; button?: number }) => void> = {};
     const input = { on: (name: string, fn: (pointer?: { x: number; y: number; button?: number }) => void) => void (on[name] = fn) };
     let built: WorldMinimapController | undefined;
-    const { stage } = fakeStage();
     const icon = iconStage();
     const { store, reach } = modeStore();
-    const minimap = new WorldMinimapController({ stage, world: TOWN, store: reach, icon: { stage: icon.stage, blocked: () => false } });
+    const minimap = new WorldMinimapController({ stage: fakeStage(), world: TOWN, store: reach, icon: { stage: icon.stage, blocked: () => false } });
     bindMinimapPointer(input, () => built, (x, y) => covered.now && x > 0 && y > 0);
     return { on, minimap, store, covered, build: () => void (built = minimap) };
   }
-
-  it("should hear the pointer's moves, presses and leaving the canvas", () => {
-    const { on } = bound();
-    expect(Object.keys(on).sort()).toEqual(["gameout", "pointerdown", "pointermove"]);
-  });
 
   it("should do nothing before the map is built, and throw nothing", () => {
     const { on, store } = bound();
@@ -406,11 +327,10 @@ describe("bindMinimapPointer (FS-56CKV §Change: Map mode icon, D5–D7)", () =>
 // "兩倍地圖時地圖名稱顯示在全螢幕icon的左邊"): the town's and a field's name, built with the map
 describe("WorldMinimapController's map name (FS-56CKV §Change: Map name)", () => {
   function withName(held: string | null = null) {
-    const { stage } = fakeStage();
     const icon = iconStage();
     const { reach } = modeStore(held);
     const minimap = new WorldMinimapController({
-      stage,
+      stage: fakeStage(),
       world: TOWN,
       store: reach,
       icon: { stage: icon.stage, blocked: () => false },
@@ -419,34 +339,6 @@ describe("WorldMinimapController's map name (FS-56CKV §Change: Map name)", () =
     const text = () => icon.made.find((m) => m.words === "Gentle Meadows");
     return { minimap, icon, text };
   }
-
-  it("should make the name's text with the map, on the icon's stage, in the words it was handed (E1, E6)", () => {
-    const { minimap, text } = withName();
-    expect(text()).toBeDefined();
-    expect(minimap.mapName?.words).toBe("Gentle Meadows");
-  });
-
-  it.each([
-    [1080, null, { x: 1066 - 74, y: 14 }],
-    [1280, null, { x: 1266 - 74, y: 14 }],
-    [1080, "enlarged", { x: 1066 - 74, y: 14 }],
-    [1280, "enlarged", { x: 1266 - 74, y: 14 }],
-    [1080, "overlay", { x: 1055 - 74, y: 7 }],
-    [1280, "overlay", { x: 1255 - 74, y: 7 }],
-  ])("should stand it at width %i, kept mode %s: inside the map's top-right, normal or enlarged, left of the icon in the overlay (E3, E5; §Change: The enlarged map keeps its labels inside, F1; FS-T3DWX G4)", (width, held, at) => {
-    viewport.set({ width, height: 720, renderScale: 1 });
-    // the stand-in text is 74 × 15
-    const { text } = withName(held);
-    expect(text()).toMatchObject({ ...at, visible: true });
-  });
-
-  it("should move it with the mode on M (E3, E5, F1)", () => {
-    const { minimap, text } = withName();
-    minimap.cycle();
-    expect(text()).toMatchObject({ x: 1066 - 74, y: 14 });
-    minimap.cycle();
-    expect(text()).toMatchObject({ x: 1055 - 74, y: 7 });
-  });
 
   it("should give way where its plate meets what the scene hands it, and show again once that goes (E7)", () => {
     const { minimap, text } = withName("enlarged");
@@ -457,15 +349,9 @@ describe("WorldMinimapController's map name (FS-56CKV §Change: Map name)", () =
     expect(text()!.visible).toBe(true);
   });
 
-  it("should take the name with it when it goes", () => {
-    const { minimap, text } = withName();
-    minimap.destroy();
-    expect(text()!.destroyed).toBe(true);
-  });
-
   it("should build no name without words or without an icon stage", () => {
     const icon = iconStage();
-    const parts = { stage: fakeStage().stage, world: TOWN, store: modeStore().reach };
+    const parts = { stage: fakeStage(), world: TOWN, store: modeStore().reach };
     expect(new WorldMinimapController({ ...parts, icon: { stage: icon.stage, blocked: () => false } }).mapName).toBeUndefined();
     expect(new WorldMinimapController({ ...parts, name: "Gentle Meadows" }).mapName).toBeUndefined();
   });

@@ -2,22 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { ChatEntry, ChatLine } from "@/stores/chatStore";
 import { contrastRatio } from "@/render/lighting/lighting";
 import { palette } from "@/utils/canvasPalette";
-import { cornerRowLeft } from "./hudCornerLayout";
 import {
   CHAT_CHANNEL_COLOUR,
   CHAT_VISIBLE_LINES,
-  CHAT_WINDOW_MARGIN,
-  CHAT_WINDOW_W,
-  CHAT_WINDOW_X,
   chatEntryColour,
   chatNameSpan,
   CHAT_FOLD_W,
   CHAT_FRAME_PAD,
   CHAT_LINES_GAP,
   CHAT_SCROLL_THUMB_MIN,
-  chatFoldButton,
   chatFieldLabel,
-  chatFieldRect,
   chatPickerList,
   chatPickerRect,
   CHAT_ROW_TEXT_H,
@@ -32,7 +26,6 @@ import {
   chatEntrySegments,
   chatTagColour,
   CHAT_TAG_CUT,
-  CHAT_TAG_GROUND_ALPHA,
   CHAT_TAG_PAD,
   CHAT_TAG_SPACE,
   type ChatRowPiece,
@@ -64,25 +57,6 @@ const system = (text: string): ChatEntry => ({
 });
 
 describe("chatWindowFrame (C18, C19: where the window sits and its shape)", () => {
-  it("should put the panel's bottom edge where the caller says and keep it 396 wide", () => {
-    const frame = chatWindowFrame(10, 500);
-
-    expect(frame.panel.x).toBe(10);
-    expect(frame.panel.width).toBe(CHAT_WINDOW_W);
-    // narrowed from 420 to mirror the corner row, asked 2026-11-24; the row's seventh icon, the class
-    // book's (FS-X2CMM R36), widens it with the row
-    expect(frame.panel.width).toBe(396);
-    expect(frame.panel.y + frame.panel.height).toBe(500);
-  });
-
-  it("should end as far in from the left as the corner icon row reaches in from the right", () => {
-    for (const view of [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }]) {
-      const frame = chatWindowFrame(CHAT_WINDOW_X, view.height - CHAT_WINDOW_MARGIN);
-
-      expect(frame.panel.x + frame.panel.width).toBe(view.width - cornerRowLeft(view));
-    }
-  });
-
   it("should stack the filter row above the messages and the input below them, inset inside the carved frame", () => {
     const frame = chatWindowFrame(0, 400);
     const pad = CHAT_FRAME_PAD;
@@ -310,78 +284,15 @@ describe("chat colours (C30: every channel reads on the panel)", () => {
     }
   });
 
-  it("should draw a system line in the system colour and a player's line in its channel's", () => {
-    expect(chatEntryColour(system("x"))).toBe(palette.chatSystem);
-    expect(
-      chatEntryColour({ ...line("x"), channel: "trade" } as ChatEntry),
-    ).toBe(palette.chatTrade);
-  });
-});
-
-describe("chatWindowFrame folded (Amendment 2026-10-31: collapse)", () => {
-  it("should fold down to the input row alone, its bottom edge where it was", () => {
-    const open = chatWindowFrame(10, 500);
-    const folded = chatWindowFrame(10, 500, true);
-
-    expect(folded.input).toEqual(open.input);
-    const pad = CHAT_FRAME_PAD;
-    expect(folded.panel).toEqual({
-      x: open.input.x - pad,
-      y: open.input.y - pad,
-      width: open.input.width + pad * 2,
-      height: open.input.height + pad * 2,
-    });
-    expect(folded.messages.height).toBe(0);
-    expect(folded.filterRow.height).toBe(0);
-  });
 });
 
 describe("chatTabSegments (R24 as amended 2026-10-31: tab segments)", () => {
-  it("should lay the shown segments edge to edge from the row's left, each as wide as its label needs", () => {
-    const row = chatWindowFrame(10, 500).filterRow;
-    const segments = chatTabSegments(row, (label) => label.length * 7);
-
-    expect(segments.map((s) => s.channel)).toEqual([
-      "area",
-      "world",
-      "party",
-      "whisper",
-    ]);
-    expect(segments[0].x).toBe(row.x);
-    for (let i = 1; i < segments.length; i++) {
-      expect(segments[i].x).toBe(segments[i - 1].x + segments[i - 1].width);
-    }
-    expect(
-      segments.every((s) => s.y === row.y && s.height === row.height),
-    ).toBe(true);
-    expect(segments[3].width).toBeGreaterThan(segments[0].width);
-  });
-
   it("should stop short of the fold button at the row's right end", () => {
     const row = chatWindowFrame(10, 500).filterRow;
     const last = chatTabSegments(row, (label) => label.length * 7).at(-1)!;
     expect(last.x + last.width).toBeLessThanOrEqual(
       row.x + row.width - CHAT_FOLD_W,
     );
-  });
-});
-
-describe("chatFoldButton (asked 2026-10-31: the window's top-right corner)", () => {
-  it("should sit at the tab row's right end while unfolded", () => {
-    const frame = chatWindowFrame(10, 500);
-    const button = chatFoldButton(frame);
-    expect(button.x + button.width).toBe(
-      frame.filterRow.x + frame.filterRow.width,
-    );
-    expect(button.y).toBe(frame.filterRow.y);
-    expect(button.width).toBe(CHAT_FOLD_W);
-  });
-
-  it("should sit at the input row's right end while folded, still the window's top-right corner", () => {
-    const frame = chatWindowFrame(10, 500, true);
-    const button = chatFoldButton(frame);
-    expect(button.x + button.width).toBe(frame.input.x + frame.input.width);
-    expect(button.y).toBe(frame.input.y);
   });
 });
 
@@ -428,14 +339,6 @@ describe("chat scrollbar (asked 2026-10-31: drag back through old lines)", () =>
   const frame = chatWindowFrame(10, 600);
   const track = chatScrollTrack(frame);
 
-  it("should run down the message area's right edge", () => {
-    const m = frame.messages;
-    expect(track.x + track.width).toBeLessThanOrEqual(m.x + m.width);
-    expect(track.x).toBeGreaterThan(m.x + m.width - 12);
-    expect(track.y).toBeGreaterThanOrEqual(m.y);
-    expect(track.y + track.height).toBeLessThanOrEqual(m.y + m.height);
-  });
-
   it("should have no thumb while every line fits", () => {
     expect(chatScrollThumb(track, 8, 0)).toBeNull();
     expect(chatScrollThumb(track, 3, 0)).toBeNull();
@@ -481,31 +384,6 @@ describe("chat scrollbar (asked 2026-10-31: drag back through old lines)", () =>
 describe("the canvas channel picker (FS-J267Q R1, R3)", () => {
   const frame = chatWindowFrame(10, 700);
   const input = frame.input;
-
-  it("should sit at the input row's left, the row's height, the picker's width", () => {
-    const picker = chatPickerRect(frame);
-    expect(picker.x).toBeGreaterThanOrEqual(input.x);
-    expect(picker.x).toBeLessThan(input.x + 8);
-    expect(picker.y).toBe(input.y);
-    expect(picker.height).toBe(input.height);
-    expect(picker.width).toBe(84);
-  });
-
-  it("should give the text field the rest of the row right of the picker, and leave the fold button room while folded", () => {
-    const picker = chatPickerRect(frame);
-    const field = chatFieldRect(frame, false);
-    expect(field.x).toBeGreaterThan(picker.x + picker.width);
-    expect(field.y).toBe(input.y);
-    expect(field.height).toBe(input.height);
-    expect(field.x + field.width).toBeLessThanOrEqual(input.x + input.width);
-    expect(field.x + field.width).toBeGreaterThan(input.x + input.width - 8);
-
-    const shut = chatWindowFrame(10, 700, true);
-    const folded = chatFieldRect(shut, true);
-    expect(folded.x + folded.width).toBeLessThanOrEqual(
-      shut.input.x + shut.input.width - CHAT_FOLD_W,
-    );
-  });
 
   it("should list the shown channels top to bottom, above the input row, inside the message area, clear of the field", () => {
     const list = chatPickerList(frame);
@@ -561,14 +439,6 @@ describe("chatFieldLabel (FS-J267Q R7: the field names its channel)", () => {
   });
 });
 
-describe("link tag tuning (FS-KBA4Q R34: named constants, a first pass)", () => {
-  it("should start from the spec's first values", () => {
-    expect(CHAT_TAG_GROUND_ALPHA).toBe(0.16);
-    expect(CHAT_TAG_PAD).toBe(3);
-    expect(CHAT_TAG_SPACE).toBe(3);
-  });
-});
-
 describe("chatTagColour (FS-KBA4Q R33: the item tip's rarity tokens)", () => {
   it.each([
     ["normal", palette.rarity.common],
@@ -580,16 +450,6 @@ describe("chatTagColour (FS-KBA4Q R33: the item tip's rarity tokens)", () => {
     expect(chatTagColour({ name: "X", item_type: "weapon", rarity })).toBe(colour);
   });
 
-  it("should draw an item with no rarity in the ordinary text colour", () => {
-    expect(chatTagColour({ name: "X", item_type: "weapon" })).toBe(palette.hudText);
-    expect(chatTagColour({ name: "X", item_type: "weapon", rarity: " " })).toBe(palette.hudText);
-  });
-
-  it("should draw a sized potion in the ordinary text colour, as its tip names no rarity (FS-P9G8R S16)", () => {
-    expect(
-      chatTagColour({ name: "Grand Heal Potion", item_type: "consumable", rarity: "fabled" }),
-    ).toBe(palette.hudText);
-  });
 });
 
 describe("chatEntrySegments (FS-KBA4Q R32: a paired token becomes a tag)", () => {

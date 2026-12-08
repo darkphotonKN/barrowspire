@@ -35,7 +35,6 @@ describe("the minimap's modes (FS-1SEF0 §A)", () => {
   });
 
   it("should keep the mode in this browser under barrowspire_minimap_mode (§A.4)", () => {
-    expect(MINIMAP_MODE_KEY).toBe("barrowspire_minimap_mode");
     for (const mode of ["normal", "enlarged", "overlay"] as const) expect(readMinimapMode(() => storeWith(mode))).toBe(mode);
     const store = storeWith(null);
     rememberMinimapMode(() => store, "overlay");

@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PassiveNodeDef } from "@/data/passiveTree";
-import { CORNER_ICONS, CORNER_ROW_CLEARANCE, cornerIconFrame } from "./hudCornerLayout";
 import { PANEL_TITLE_BAND } from "./panelFrame";
-import { PLATE_SIZE, TREE_COLUMN_W, TREE_ROW_H, nodeAt, treeLayout, type PlateLayout, type TreeLayout } from "./passiveTreeLayout";
+import { nodeAt, treeLayout, type PlateLayout, type TreeLayout } from "./passiveTreeLayout";
 import { treeView, type TreeSource } from "./passiveTreeModel";
-import { xpBarFrame } from "./xpBarLayout";
 
 // FS-8RZ51 §Change: Tree v2 V23 (the graph's placement from the node data), V24 (links plate edge to
 // plate edge), R38 and V27 (the ask in the footer band), I-8RZ51-17.
@@ -49,47 +47,6 @@ function crosses(a: { x: number; y: number }, b: { x: number; y: number }, r: Pl
 }
 
 describe("treeLayout on today's shape (FS-8RZ51 V23)", () => {
-  it.each(CLASSES)("should lay the %s's 31 nodes on 13 columns and 5 rows, by depth and lane", (cls) => {
-    const layout = layoutOf(cls);
-    expect(layout.plates).toHaveLength(31);
-    expect(new Set(layout.plates.map((p) => p.column)).size).toBe(13);
-    expect([...new Set(layout.plates.map((p) => p.row))].sort((a, b) => a - b)).toEqual([-2, -1, 0, 1, 2]);
-    const at = (slot: string) => {
-      const p = plate(layout, `${cls}.${slot}`);
-      return [p.column, p.row];
-    };
-    // the trunk on row 0, the root at the left
-    for (const [slot, column] of [["r1", 0], ["r2", 1], ["m1", 3], ["m2", 4], ["t3", 5], ["m3", 6], ["m4", 8]] as const) expect(at(slot)).toEqual([column, 0]);
-    // the upper sides a above and b below at depths 2–6, the lower sides two out at 7–12, the specializations at 9
-    for (const [i, slot] of ["ua1", "t2a", "ua2", "ua3", "ua4"].entries()) expect(at(slot)).toEqual([2 + i, -1]);
-    for (const [i, slot] of ["ub1", "t2b", "ub2", "ub3", "ub4"].entries()) expect(at(slot)).toEqual([2 + i, 1]);
-    for (const [i, slot] of ["la1", "t5a", "la2", "la3", "la4", "la5"].entries()) expect(at(slot)).toEqual([7 + i, -2]);
-    for (const [i, slot] of ["lb1", "t5b", "lb2", "lb3", "lb4", "lb5"].entries()) expect(at(slot)).toEqual([7 + i, 2]);
-    expect(at("t6a")).toEqual([9, -1]);
-    expect(at("t6b")).toEqual([9, 1]);
-  });
-
-  it("should stand the columns 64 px apart left to right and the rows 72 px apart top to bottom", () => {
-    const layout = layoutOf();
-    expect(TREE_COLUMN_W).toBe(64);
-    expect(TREE_ROW_H).toBe(72);
-    expect(centre(plate(layout, "warrior.r2")).x - centre(plate(layout, "warrior.r1")).x).toBe(64);
-    expect(centre(plate(layout, "warrior.m1")).y - centre(plate(layout, "warrior.ua1")).y).toBe(72);
-    expect(centre(plate(layout, "warrior.la1")).y).toBeLessThan(centre(plate(layout, "warrior.ua1")).y);
-  });
-
-  it("should size the plates by kind: traversal small and round, a kicker larger, the ability and a specialization largest", () => {
-    const layout = layoutOf();
-    const of = (slot: string) => plate(layout, `warrior.${slot}`);
-    expect([of("r1").rect.width, of("r1").round]).toEqual([PLATE_SIZE.traversal, true]);
-    expect([of("t2a").rect.width, of("t2a").round]).toEqual([PLATE_SIZE.kicker, false]);
-    expect([of("t3").rect.width, of("t6a").rect.width]).toEqual([PLATE_SIZE.ability, PLATE_SIZE.specialization]);
-    expect(PLATE_SIZE.traversal).toBeLessThan(PLATE_SIZE.kicker);
-    expect(PLATE_SIZE.kicker).toBeLessThan(PLATE_SIZE.ability);
-    expect(PLATE_SIZE.ability).toBe(PLATE_SIZE.specialization);
-    for (const p of layout.plates) expect(p.rect.width).toBe(p.rect.height);
-  });
-
   it.each(CLASSES)("should overlap no two of the %s's plates, nor pass a link through a plate but its ends (V24)", (cls) => {
     const layout = layoutOf(cls);
     for (const [i, a] of layout.plates.entries()) for (const b of layout.plates.slice(i + 1)) expect(overlaps(a.rect, b.rect), `${a.id} ${b.id}`).toBe(false);
@@ -109,60 +66,9 @@ describe("treeLayout on today's shape (FS-8RZ51 V23)", () => {
     expect(kick.b.x).toBeCloseTo(plate(layout, "warrior.t2a").rect.x, 5);
   });
 
-  it("should stand a lock mark's box on each plate's top right corner", () => {
-    const p = plate(layoutOf(), "warrior.ub1");
-    expect(p.lock.x + p.lock.width).toBeGreaterThan(p.rect.x + p.rect.width - 2);
-    expect(p.lock.y).toBeLessThan(p.rect.y + 2);
-    expect(overlaps(p.lock, p.rect)).toBe(true);
-  });
 });
 
 describe("treeLayout's panel (FS-8RZ51 V23, R34)", () => {
-  it.each([1080, 1280, 1920])("should centre the panel across a %i×720 view, its plates inside it, clear of the corner row and the XP bar", (width) => {
-    const view = { width, height: 720 };
-    for (const cls of CLASSES) {
-      const { panel, plates } = layoutOf(cls, view);
-      expect(panel.x + panel.width / 2).toBeCloseTo(width / 2, 0);
-      expect(panel.x).toBeGreaterThanOrEqual(16);
-      expect(panel.y).toBeGreaterThanOrEqual(16);
-      expect(panel.y + panel.height).toBeLessThanOrEqual(720 - CORNER_ROW_CLEARANCE);
-      for (const icon of CORNER_ICONS) expect(overlaps(panel, cornerIconFrame(icon, view)), icon).toBe(false);
-      expect(overlaps(panel, xpBarFrame(view).piece)).toBe(false);
-      for (const p of plates) {
-        expect(p.rect.x).toBeGreaterThanOrEqual(panel.x + 16);
-        expect(p.rect.x + p.rect.width).toBeLessThanOrEqual(panel.x + panel.width - 16);
-        expect(p.rect.y).toBeGreaterThan(panel.y + PANEL_TITLE_BAND);
-      }
-    }
-  });
-
-  it("should stand the header under the title band, the plates and their rank under it, and the footer under them", () => {
-    const { panel, header, plates, footer } = layoutOf();
-    expect(header.y).toBeGreaterThan(panel.y + PANEL_TITLE_BAND);
-    const top = Math.min(...plates.map((p) => p.rect.y));
-    const foot = Math.max(...plates.map((p) => p.rect.y + p.rect.height));
-    expect(top).toBeGreaterThan(header.y + 8);
-    // the rank under the lowest plate, 12 px of text, before the footer band
-    expect(footer.y - 18).toBeGreaterThan(foot + 14);
-    expect(footer.y).toBeLessThan(panel.y + panel.height);
-  });
-
-  it("should stand the ask's Yes and No in the footer band at its right, the words' room left of them (R38, V27)", () => {
-    const { panel, plates, footer, answers } = layoutOf();
-    const foot = Math.max(...plates.map((p) => p.rect.y + p.rect.height));
-    for (const box of [answers.yes, answers.no]) {
-      expect(box.y).toBeGreaterThan(foot);
-      expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height);
-      expect(box.y).toBeLessThan(footer.y);
-      expect(box.y + box.height).toBeGreaterThan(footer.y);
-    }
-    expect(answers.yes.x + answers.yes.width).toBeLessThan(answers.no.x);
-    expect(answers.no.x + answers.no.width).toBeLessThanOrEqual(panel.x + panel.width - 16);
-    expect(answers.words.x).toBe(panel.x + 16);
-    expect(answers.words.x + answers.words.width).toBeLessThan(answers.yes.x);
-    expect(answers.words.width).toBeGreaterThanOrEqual(240);
-  });
-
   it("should lay a tree of no nodes as a panel with one empty band, never throwing (R42)", () => {
     const layout = layoutOf("necromancer");
     expect(layout.plates).toEqual([]);

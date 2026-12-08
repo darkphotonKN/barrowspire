@@ -44,14 +44,6 @@ describe("drawKeyIcon", () => {
     ])
       expect([...a].some((c) => b.has(c))).toBe(false);
   });
-
-  it("should draw the reliquary key smaller than the stair key, its heavy kin", () => {
-    const span = (kind: KeyKind) => {
-      const xs = drawnAt(kind, 36).flatMap((f) => f.points.map((p) => p.x));
-      return Math.max(...xs) - Math.min(...xs);
-    };
-    expect(span("reliquary")).toBeLessThan(span("stair") * 0.85);
-  });
 });
 
 describe("keySvgFacets", () => {

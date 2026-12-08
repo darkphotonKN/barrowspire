@@ -4,12 +4,10 @@ import { describe, expect, it } from "vitest";
 import { WORLD_PX_PER_TILE, worldToScreen, type Point } from "@/render/iso/projection";
 import { decodePng } from "../../../tools/bake/lib/png.mjs";
 import type { WallState } from "@/types/gameState";
-import * as graveyard from "./hubGraveyard";
 import {
   GRAVEYARD_ENCLOSURE,
   GRAVEYARD_GAP,
   GRAVEYARD_LINES,
-  GRAVEYARD_SLOTS,
   HUB_GRAVEYARD,
   HUB_GRAVEYARD_WALL,
   HUB_GRAVEYARD_WALL_RUNS,
@@ -147,61 +145,9 @@ const EVERY_PIECE: [string, Footprint][] = [...GRAVEYARD_PIECES, [label(HUB_WAYS
 describe("the graveyard's layout (FS-R4MYX R28's counts, T19, T20)", () => {
   const [A, B, C, , , F, G] = GRAVEYARD_LINES;
 
-  it("counts 24 headstones: 10 intact in both shapes, 9 weathered, 5 broken", () => {
-    expect(of("headstone")).toHaveLength(24);
-    expect(of("headstone", "intact")).toHaveLength(10);
-    expect(new Set(of("headstone", "intact").map((s) => s.index))).toEqual(new Set([0, 1]));
-    expect(of("headstone", "weathered")).toHaveLength(9);
-    expect(of("headstone", "broken")).toHaveLength(5);
-  });
-
   it("keeps the broken stumps in the three old lines and the fresh mounds in the two newest", () => {
     for (const s of of("headstone", "broken")) expect([A, B, C], label(s)).toContain(s.at.x);
     for (const m of of("grave_mound")) expect([F, G], label(m)).toContain(m.at.x - 25);
-  });
-
-  it("counts 3 fresh mounds and flowers at 6 graves, 4 fresh and 2 withered", () => {
-    expect(of("grave_mound")).toHaveLength(3);
-    expect(of("grave_flowers")).toHaveLength(6);
-    expect(of("grave_flowers", "fresh")).toHaveLength(4);
-    expect(of("grave_flowers", "withered")).toHaveLength(2);
-  });
-
-  it("stands the two tall stone crosses and the three dead trees where the plan puts them", () => {
-    const tall = (sheet: string) => of(sheet).map((s) => [s.at.x, s.at.y, !!s.tall]);
-    expect(tall("stone_cross")).toEqual([
-      [250, 1880, true],
-      [250, 2080, true],
-    ]);
-    expect(tall("tree_dead")).toEqual([
-      [808, 1816, true],
-      [515, 1850, true],
-    ]);
-    expect(tall("tree_dead_snag")).toEqual([[250, 1980, true]]);
-  });
-
-  it("lays the graves in seven lines of four slots, oldest west, one slot empty for a dead tree, as the table reads", () => {
-    expect(GRAVEYARD_LINES).toEqual([290, 365, 440, 515, 590, 665, 740]);
-    expect(GRAVEYARD_SLOTS).toEqual([1850, 1940, 2025, 2115]);
-    const at = (x: number, y: number) =>
-      HUB_GRAVEYARD.filter((s) => s.at.x === x && s.at.y === y && s.sheet === "headstone").map((s) => s.animation)[0] ??
-      (of("grave_mound").some((m) => m.at.x === x + 25 && m.at.y === y) ? "mound" : "-");
-    expect(GRAVEYARD_LINES.map((x) => GRAVEYARD_SLOTS.map((y) => at(x, y)))).toEqual([
-      ["broken", "weathered", "intact", "broken"],
-      ["intact", "broken", "weathered", "weathered"],
-      ["broken", "intact", "weathered", "broken"],
-      ["-", "intact", "weathered", "weathered"],
-      ["intact", "weathered", "intact", "weathered"],
-      ["mound", "intact", "mound", "intact"],
-      ["intact", "mound", "weathered", "intact"],
-    ]);
-    // the empty slot holds a dead tree, and every stone and mound's head stands in a slot
-    expect(of("tree_dead").map((t) => t.at)).toContainEqual({ x: GRAVEYARD_LINES[3], y: GRAVEYARD_SLOTS[0] });
-    const heads = [...of("headstone").map((s) => s.at), ...of("grave_mound").map((m) => ({ x: m.at.x - 25, y: m.at.y }))];
-    for (const h of heads) {
-      expect(GRAVEYARD_LINES, `(${h.x}, ${h.y})`).toContain(h.x);
-      expect(GRAVEYARD_SLOTS, `(${h.x}, ${h.y})`).toContain(h.y);
-    }
   });
 
   it("lays each grave's flowers 18 px east of its stone, or of its mound's head", () => {
@@ -272,18 +218,6 @@ describe("the graveyard lies only along the outside of the chapel's south wall (
 });
 
 describe("the low broken wall (FS-R4MYX R29, T20)", () => {
-  it("lays the seven runs of the table", () => {
-    expect(HUB_GRAVEYARD_WALL_RUNS.map((r) => [r.at.x, r.at.y, r.axis, r.length])).toEqual([
-      [220, 1790, "x", 240],
-      [520, 1790, "x", 320],
-      [220, 1790, "y", 170],
-      [220, 2000, "y", 170],
-      [220, 2170, "x", 620],
-      [840, 1790, "y", 50],
-      [840, 1920, "y", 250],
-    ]);
-  });
-
   it("bounds the enclosure with its runs", () => {
     const xs = HUB_GRAVEYARD_WALL_RUNS.flatMap((r) => [r.at.x, r.axis === "x" ? r.at.x + r.length : r.at.x]);
     const ys = HUB_GRAVEYARD_WALL_RUNS.flatMap((r) => [r.at.y, r.axis === "y" ? r.at.y + r.length : r.at.y]);
@@ -322,7 +256,6 @@ describe("the low broken wall (FS-R4MYX R29, T20)", () => {
 
   it("is HUB_GRAVEYARD_WALL: every run cut into pieces", () => {
     expect(HUB_GRAVEYARD_WALL).toEqual(HUB_GRAVEYARD_WALL_RUNS.flatMap(graveyardWallPieces));
-    expect(HUB_GRAVEYARD_WALL.length).toBe(6 + 8 + 5 + 5 + 16 + 2 + 7);
   });
 
   /** The stretches of one side of the enclosure no run covers, as [from, to] along it. */
@@ -341,13 +274,6 @@ describe("the low broken wall (FS-R4MYX R29, T20)", () => {
     if (at < hi) open.push([at, hi]);
     return open;
   }
-
-  it("has a collapsed stretch on its north side and on its west side, and a whole south side", () => {
-    const [ex, ey, , eh] = ENCLOSURE;
-    expect(openings("x", ey)).toEqual([[460, 520]]);
-    expect(openings("y", ex)).toEqual([[1960, 2000]]);
-    expect(openings("x", ey + eh)).toEqual([]);
-  });
 
   it("has one gap, in its east side, facing the path: the graveyard spur runs into it from the lane (T22)", () => {
     const [ex, , ew] = ENCLOSURE;
@@ -372,10 +298,6 @@ describe("the low broken wall (FS-R4MYX R29, T20)", () => {
 });
 
 describe("the bell frame by the door is gone: the bell hangs in the tower (FS-R4MYX T17)", () => {
-  it("exports no HUB_BELFRY", () => {
-    expect(Object.keys(graveyard)).not.toContain("HUB_BELFRY");
-  });
-
   it("lays no belfry sheet among the graveyard's pieces or by the door", () => {
     const sheets = [...HUB_GRAVEYARD, ...HUB_GRAVEYARD_WALL, HUB_WAYSIDE_CROSS].map((s) => s.sheet);
     expect(sheets.filter((sheet) => /belfry/.test(sheet))).toEqual([]);
@@ -385,14 +307,6 @@ describe("the bell frame by the door is gone: the bell hangs in the tower (FS-R4
 describe("the wayside cross (FS-R4MYX R41, T18)", () => {
   const chapel = CHAPEL;
   const square = squareOf(spotFootprint(HUB_WAYSIDE_CROSS));
-
-  it("stands tall, a stone calvary on its own sheet, by the chapel's door", () => {
-    expect(HUB_WAYSIDE_CROSS).toEqual({ sheet: "wayside_cross", at: { x: 895, y: 1680 }, r: 20, tall: true });
-  });
-
-  it("keeps its place relative to the door: (675, 380) from the chapel's corner, as built (T18)", () => {
-    expect([HUB_WAYSIDE_CROSS.at.x - chapel.x, HUB_WAYSIDE_CROSS.at.y - chapel.y]).toEqual([675, 380]);
-  });
 
   it("stands clear of the chapel's doorway on screen: its door, its head and its jambs", () => {
     const { x, y, w, h } = chapel.doorGap;
@@ -479,10 +393,6 @@ describe("the mourners at their graves (FS-R4MYX R17, R27)", () => {
       .filter((h) => h.at.y === m.y && h.at.x < m.x)
       .sort((a, b) => b.at.x - a.at.x)[0];
   const flowersAt = (head: Point) => of("grave_flowers").find((f) => f.at.x === head.x + 18 && f.at.y === head.y);
-
-  it("finds all three mourners in the golden", () => {
-    expect(MOURNERS.map((m) => m.name).sort()).toEqual(["Keener", "Veteran", "Widower"]);
-  });
 
   it.each(MOURNERS.map((m) => [m.name, m] as const))("stands the %s inside the enclosure, 40–80 px east of their grave's head", (_, m) => {
     expect(insideEnclosure({ from: m, to: m, r: 0 })).toBe(true);

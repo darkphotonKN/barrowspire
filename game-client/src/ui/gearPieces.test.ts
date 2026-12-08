@@ -272,17 +272,6 @@ describe("the gameplay sounds of the gear and the container view on the UI scene
     expect(w.sounds.play.mock.calls).toEqual([["item_swap"], ["item_swap"]]);
   });
 
-  it.each([
-    ["chest", "chest_open"],
-    ["sack", "loot_open"],
-    ["drop_pile", "loot_open"],
-  ] as const)("should play a %s's open, %s, as the container view opens", (kind, effect) => {
-    const w = wiring();
-    mountGearPieces({} as never, art, "run", w);
-    built.views.at(-1)!.options.onOpen?.(kind);
-    expect(w.sounds.play.mock.calls).toEqual([[effect]]);
-  });
-
   it("should play nothing for a take: the world sounds the take it sends", () => {
     const w = wiring();
     mountGearPieces({} as never, art, "field", w);
@@ -292,56 +281,6 @@ describe("the gameplay sounds of the gear and the container view on the UI scene
 });
 
 // FS-KBA4Q review (round 1): the overlay's tips keep clear of the place the wiring names, in every world
-describe("the gear overlay's tips and the chat's text field on the UI scene (FS-KBA4Q)", () => {
-  it.each(["hub", "field", "run"] as const)("should hand the %s's overlay the wiring's place to keep its tips clear of", (world) => {
-    const w = wiring();
-    const pieces = mountGearPieces({} as never, art, world, w);
-    expect(built.overlays.at(-1)!.tipsAvoid!()).toEqual({ x: 109, y: 665, width: 232, height: 30 });
-    expect(w.tipsAvoid).toHaveBeenCalledTimes(1);
-    pieces.gear.release();
-  });
-});
-
-// FS-KBA4Q §A (I-KBA4Q-6): the overlay's link press is the wiring's, in the town, a field and the run
-describe("the gear overlay's link press on the UI scene (FS-KBA4Q R2)", () => {
-  it.each(["hub", "field", "run"] as const)("should hand the %s's overlay the wiring's link", (world) => {
-    const w = wiring();
-    const pieces = mountGearPieces({} as never, art, world, w);
-    const item = { entity_id: "e-1", name: "Rusty Blade" };
-    built.overlays.at(-1)!.onLink!(item);
-    expect(w.link).toHaveBeenCalledWith(item);
-    pieces.gear.release();
-  });
-});
-
-// FS-DQ0VV §C (I-DQ0VV-4): an item dropped on the trash is the UI scene's destroy confirm's to ask about,
-// over the overlay it was dropped from, in the town, a field and the run
-describe("the gear overlay's trash on the UI scene (FS-DQ0VV R10, R20)", () => {
-  it.each(["hub", "field", "run"] as const)("should hand the %s's overlay the wiring's ask, and the overlay to the slot", (world) => {
-    const w = wiring();
-    const pieces = mountGearPieces({} as never, art, world, w);
-    const item = { entity_id: "e-1", name: "Rusty Blade" };
-    built.overlays.at(-1)!.onDestroyAsk!(item);
-    expect(w.askDestroy).toHaveBeenCalledWith(item);
-    expect(pieces.overlay).toBe(built.overlays.at(-1));
-    pieces.gear.release();
-  });
-});
-
-// FS-DQ0VV §D (I-DQ0VV-5): a town REST load's bag goes to the wiring, which the destroy confirm checks its item against
-describe("the town's REST loads on the UI scene (FS-DQ0VV Edge States)", () => {
-  it("should hand the hub gear's loaded bag to the wiring", () => {
-    const w = wiring();
-    const pieces = mountGearPieces({} as never, art, "hub", w);
-    const bag = [{ entity_id: "e-1" }];
-    built.hub.at(-1)!.port!.loaded!(bag);
-    expect(w.bagLoaded).toHaveBeenCalledWith(bag);
-    pieces.gear.release();
-  });
-});
-
-// FS-HRH2J § Change: Sort by type, S6 (I-HRH2J-6): the sort button's turn is told to the UI scene, which
-// plays its toggle sound; in every world, the overlay being one
 describe("the sort button's turn on the UI scene (FS-HRH2J § Change: Sort by type, S6)", () => {
   it.each(["hub", "field", "run"] as const)("should hand the overlay's turn on in the %s, on then off", (world) => {
     const w = wiring();

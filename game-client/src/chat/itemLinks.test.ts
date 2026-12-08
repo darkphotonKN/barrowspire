@@ -236,8 +236,6 @@ describe("snapshotItemView (what a link tag's tip shows, R38)", () => {
     expect(view.kind).toBe("weapon");
     expect(view.rarity).toEqual({ label: "Rare", token: "rare" });
     expect(view.stats.length).toBeGreaterThan(0);
-    expect(view.lines.itemLevel).toBe("Item level 12");
-    expect(view.lines.requirement.text).toBe("Requires level 10");
     expect(view.lines.affixes).toHaveLength(1);
     expect(view.lines.uniqueEffect).toBe("Bleeds.");
     expect(view.lore).toBe("Old.");

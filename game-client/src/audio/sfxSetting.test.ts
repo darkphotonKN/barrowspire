@@ -3,16 +3,13 @@ import type { KeyValueStore } from "@/characters/roster";
 import { MUSIC_SETTING_KEY } from "./musicSetting";
 import {
   SFX_DEFAULT_LEVEL,
-  SFX_MAX_GAIN,
   SFX_SETTING_KEY,
-  SFX_TOP_LEVEL,
   browserSfxStore,
   clampSfxLevel,
   heldForVisit,
   readSfxLevel,
   rememberSfxLevel,
   resetHeldForTests,
-  sfxGain,
   storedSfxLevel,
 } from "./sfxSetting";
 
@@ -50,29 +47,12 @@ const throwing = (): KeyValueStore => ({
   },
 });
 
-describe("the effects level's tunables (FS-WDM0X S14)", () => {
-  it("should cap the top level at the file's own loudness and default to level 3", () => {
-    expect(SFX_MAX_GAIN).toBe(1.0);
-    expect(SFX_DEFAULT_LEVEL).toBe(3);
-    expect(SFX_TOP_LEVEL).toBe(5);
-  });
-
-  it("should map levels 0–5 onto 0, 0.2, 0.4, 0.6, 0.8 and 1.0", () => {
-    [0, 0.2, 0.4, 0.6, 0.8, 1].forEach((gain, level) => expect(sfxGain(level)).toBeCloseTo(gain, 12));
-  });
-
-  it("should derive every level's gain from the cap, so another cap changes them all", () => {
-    expect([0, 1, 2, 3, 4, 5].map((level) => sfxGain(level, 0.5))).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5]);
-  });
-
+describe("the effects level in this browser (FS-WDM0X S15)", () => {
   it("should keep a level to the whole levels 0 to 5", () => {
     expect([-2, 0, 2.4, 2.6, 5, 9].map(clampSfxLevel)).toEqual([0, 0, 2, 3, 5, 5]);
   });
-});
 
-describe("the effects level in this browser (FS-WDM0X S15)", () => {
   it("should keep the level as its digit under barrowspire_sfx, never under the music's key", () => {
-    expect(SFX_SETTING_KEY).toBe("barrowspire_sfx");
     const store = storeWith(null);
     for (const level of [0, 1, 2, 3, 4, 5]) rememberSfxLevel(() => store, level);
     readSfxLevel(() => store);

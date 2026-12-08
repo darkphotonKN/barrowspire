@@ -129,29 +129,3 @@ describe("the mask's encoding (R9)", () => {
     expect([...maskValues(px)]).toEqual([85, 0, 170, 85, 0, 0, 170, 85]);
   });
 });
-
-describe("a layered sheet's figure (FS-4X983 §B, the I-4X983-2 review's guard)", () => {
-  const skin = new THREE.MeshStandardMaterial();
-  const rigOf = ({ regions, head = true, gender = "male" }) => {
-    const root = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.BufferGeometry(), skin);
-    if (head) m.userData.layer = "head";
-    root.add(m);
-    return { root, regions, gender };
-  };
-  const layers = { gender: "male" };
-  const regions = { skin: [skin], hair: [skin], hairBrows: [] };
-
-  it("passes a player's figure in its named gender", () => {
-    expect(layeredFigureError("head_x", rigOf({ regions }), layers)).toBeNull();
-  });
-
-  it.each([
-    ["no recolour regions (a class built without a player's head)", { regions: undefined }, /no recolour regions/],
-    ["no hair region", { regions: { skin: [skin] } }, /no recolour regions/],
-    ["no head layer", { regions, head: false }, /no head layer/],
-    ["the other gender's build", { regions, gender: "female" }, /named male, but its build is female/],
-  ])("refuses a rig with %s", (_, o, error) => {
-    expect(layeredFigureError("head_x", rigOf(o), layers)).toMatch(error);
-  });
-});

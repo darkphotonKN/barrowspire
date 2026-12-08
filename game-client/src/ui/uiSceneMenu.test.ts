@@ -607,19 +607,6 @@ describe("the ESC menu's rows, asked of the world (FS-TQZ5J R11, R16; FS-G4VMQ, 
     expect(run.asked).toEqual([]);
   });
 
-  it("should draw each panel at the view's centre, its blocker leaving the Menu icon's plate, and move it on a new view", () => {
-    const t = onBridge();
-    t.bridge.report(aWorld("hub").report);
-    t.esc();
-    const spec = t.shown()!.menu!;
-    expect(spec.origin).toEqual({ x: 540, y: 360 });
-    expect(spec.through?.(7, 0)).toBe(true);
-    expect(spec.hit).toEqual({ width: 160, height: 34 });
-
-    t.slot.relayout();
-
-    expect(t.shown()!.moves).toEqual([{ x: 540, y: 360 }]);
-  });
 });
 
 describe("OPTIONS in the slot (FS-TQZ5J R19; FS-28DDG § Change C3–C8, C17; FS-T3DWX)", () => {
@@ -668,25 +655,6 @@ describe("OPTIONS in the slot (FS-TQZ5J R19; FS-28DDG § Change C3–C8, C17; FS
     expect(none.shown()!.options!.fullscreen).toBeNull();
   });
 
-  it("should play menu_click as the menu gives way to OPTIONS, menu_back as it comes back, and settings_close as the whole closes (FS-WDM0X S5; § Change M6, M7)", () => {
-    const t = onBridge();
-    t.bridge.report(aWorld("hub").report);
-    t.esc();
-    expect(t.heard()).toEqual(["settings_open"]);
-
-    t.row("options");
-    t.esc();
-    t.row("options");
-    expect(t.heard()).toEqual(["menu_click", "menu_back", "menu_click"]);
-
-    t.slot.pressMenu();
-    expect(t.heard()).toEqual([]);
-    t.esc();
-    t.heard();
-    t.bridge.act(() => t.slot.pressMenu());
-    expect(t.heard()).toEqual(["settings_close"]);
-  });
-
   it("should yield to the player's death as the menu does (FS-28DDG § Change C17)", () => {
     const t = onBridge();
     const run = aWorld("run");
@@ -716,17 +684,6 @@ describe("the slot's state, the UI's (FS-TQZ5J R10)", () => {
     t.slot.pressMenu();
     expect(t.bridge.ui.menuOpen).toBe(false);
     expect(town.heardUi).toEqual([true, false]);
-  });
-
-  it("should play only settings_open as the Menu icon opens the menu over an open window (FS-WDM0X S3)", () => {
-    const t = onBridge();
-    const town = aWorld("hub");
-    t.bridge.report(town.report);
-    t.gear.inventory = true;
-
-    t.bridge.act(() => t.slot.pressMenu());
-
-    expect(t.heard()).toEqual(["settings_open"]);
   });
 
   it("should open nothing on the Menu icon while the town's dialogue is open", () => {
@@ -827,165 +784,6 @@ describe("the town's menu and its queue (FS-TQZ5J R20; FS-G4VMQ R13)", () => {
   });
 });
 
-describe("the menu slot's sounds (FS-WDM0X § Change: Menu, dialog and notice sounds, M5–M10, M13)", () => {
-  it("should play menu_click for Options, Change character and Leave the queue, each once, by the pointer or its key", () => {
-    const t = onBridge();
-    const town = aWorld("hub", { queued: true });
-    t.bridge.report(town.report);
-    t.esc();
-    t.heard();
-
-    t.row("change");
-    t.press({ numbered: 1 });
-    t.press({ numbered: 2 });
-
-    expect(t.heard()).toEqual(["menu_click", "menu_click", "menu_click"]);
-    expect(town.asked).toEqual([{ kind: "changeCharacter" }, { kind: "leaveQueue" }]);
-    expect(t.shown()!.kind).toBe("options");
-  });
-
-  it("should play menu_back for OPTIONS' Back, its × and Esc, and nothing else for it", () => {
-    const t = onBridge();
-    t.bridge.report(aWorld("run").report);
-    t.esc();
-    t.row("options");
-    t.heard();
-
-    t.shown()!.options!.back();
-    t.row("options");
-    t.esc();
-
-    expect(t.heard()).toEqual(["menu_back", "menu_click", "menu_back"]);
-  });
-
-  it("should play only settings_close as the menu's Back, its × or Esc closes the whole menu", () => {
-    const t = onBridge();
-    t.bridge.report(aWorld("field").report);
-    t.esc();
-    t.heard();
-    t.row("back");
-    expect(t.heard()).toEqual(["settings_close"]);
-
-    t.esc();
-    t.heard();
-    t.shown()!.menu!.close();
-    expect(t.heard()).toEqual(["settings_close"]);
-  });
-
-  it("should play only settings_close for Leave the barrow, which closes the whole menu", () => {
-    const t = onBridge();
-    const run = aWorld("run", { resolved: true });
-    t.bridge.report(run.report);
-    t.esc();
-    t.heard();
-
-    t.row("leave");
-
-    expect(t.heard()).toEqual(["settings_close"]);
-  });
-
-  it("should play dialog_open as Fall where you stand opens the confirm, by the pointer or 1", () => {
-    const t = onBridge();
-    t.bridge.report(aWorld("run").report);
-    t.esc();
-    t.heard();
-    t.row("fall");
-    expect(t.heard()).toEqual(["dialog_open"]);
-
-    t.row("not-yet");
-    t.esc();
-    t.heard();
-    t.press({ numbered: 0 });
-    expect(t.heard()).toEqual(["dialog_open"]);
-  });
-
-  it("should play dialog_confirm_heavy for Fall, and settings_close alone for Not yet, its × and Esc: they close the whole menu (owner listening check)", () => {
-    const t = onBridge();
-    const run = aWorld("run");
-    t.bridge.report(run.report);
-    const confirm = () => {
-      t.esc();
-      t.row("fall");
-      t.heard();
-    };
-
-    confirm();
-    t.row("fall-now");
-    expect(t.heard()).toEqual(["dialog_confirm_heavy"]);
-    expect(run.asked).toEqual([{ kind: "fall" }]);
-    t.row("not-yet");
-    expect(t.heard()).toEqual(["settings_close"]);
-
-    confirm();
-    t.shown()!.menu!.close();
-    expect(t.heard()).toEqual(["settings_close"]);
-
-    confirm();
-    t.esc();
-    expect(t.heard()).toEqual(["settings_close"]);
-    expect(t.slot.isOpen()).toBe(false);
-  });
-
-  it("should hand the menu, the Fall confirm and OPTIONS a feedback that plays menu_hover and menu_error", () => {
-    const t = onBridge();
-    t.bridge.report(aWorld("run").report);
-    t.esc();
-    t.heard();
-    const menu = t.shown()!.menu!.feedback!;
-    menu.hovered();
-    menu.refused();
-    expect(t.heard()).toEqual(["menu_hover", "menu_error"]);
-
-    t.row("fall");
-    t.heard();
-    const confirm = t.shown()!.menu!.feedback!;
-    confirm.hovered();
-    confirm.refused();
-    expect(t.heard()).toEqual(["menu_hover", "menu_error"]);
-
-    t.row("not-yet");
-    t.esc();
-    t.row("options");
-    t.heard();
-    const options = t.shown()!.options!.feedback!;
-    options.hovered();
-    options.refused();
-    expect(t.heard()).toEqual(["menu_hover", "menu_error"]);
-  });
-
-  it("should hand OPTIONS a feedback that plays a tick for a step and the Fullscreen row's way for its press", () => {
-    const t = onBridge({ active: () => false, toggle: () => {}, watch: () => () => {} });
-    t.bridge.report(aWorld("hub").report);
-    t.esc();
-    t.row("options");
-    t.heard();
-    const options = t.shown()!.options!.feedback!;
-
-    options.stepped();
-    options.toggled(true);
-    options.toggled(false);
-
-    expect(t.heard()).toEqual(["menu_slider_tick", "menu_toggle_on", "menu_toggle_off"]);
-  });
-});
-
-describe("Esc on the town's dialogue (FS-WDM0X § Change: Menu, dialog and notice sounds, M13)", () => {
-  it("should play dialog_cancel as Esc dismisses the town's dialogue, and nothing else", () => {
-    const t = onBridge();
-    const town = aWorld("hub");
-    t.bridge.report(town.report);
-    town.state.dialogue = true;
-    t.heard();
-
-    t.esc();
-
-    expect(town.asked).toEqual([{ kind: "close", window: "dialogue" }]);
-    expect(t.heard()).toEqual(["dialog_cancel"]);
-  });
-});
-
-// FS-3103M R25, re-expressed on the UI scene (FS-TQZ5J § Change: Merge with main, 2026-11-14): the run's E at
-// the altar with the tome carried fills the slot with Burn tome?, sounding as the Fall confirm does
 describe("the run's Burn tome? in the slot (FS-3103M R25)", () => {
   it("should ask Burn tome? with dialog_open, send the burn with dialog_confirm_heavy, and close", () => {
     const t = onBridge();

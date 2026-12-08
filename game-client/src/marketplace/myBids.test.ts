@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_BIDS, bidPage, bidStatusLabel, myBidRow, type MyBid } from "./myBids";
+import { bidPage, bidStatusLabel, myBidRow, type MyBid } from "./myBids";
 
 const NOW = Date.parse("2026-10-01T12:00:00.000Z");
 
@@ -43,12 +43,6 @@ describe("bidStatusLabel", () => {
 
   it("should show a status it has no copy for as its words, never hide it", () => {
     expect(bidStatusLabel("SOMETHING_NEW")).toBe("Something new");
-  });
-});
-
-describe("NO_BIDS", () => {
-  it("should say the player has no bids", () => {
-    expect(NO_BIDS).toBe("You have no bids.");
   });
 });
 

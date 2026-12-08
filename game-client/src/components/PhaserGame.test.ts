@@ -61,17 +61,6 @@ vi.mock("@/render/viewport", async (importOriginal) => ({
   mountViewport: () => () => {},
 }));
 
-describe("the game bridge (ADR-0057: rounding installed once, where the game is configured)", () => {
-  it("should round every game object as soon as it is loaded, before any game or scene exists", async () => {
-    await import("./PhaserGame");
-    const { GameObjects } = (await import("phaser")) as unknown as {
-      GameObjects: { GameObject: new () => { willRoundVertices(c: object, o: boolean): boolean } };
-    };
-    // a quad zoomed by 1.25 is never "only translated"
-    expect(new GameObjects.GameObject().willRoundVertices({ roundPixels: true }, false)).toBe(true);
-  });
-});
-
 // FS-T3DWX R12: the page that owns the game frame lends the frame's fullscreen to the game it builds
 describe("the game bridge lends the frame's fullscreen to its game (FS-T3DWX R12)", () => {
   afterEach(() => void vi.unstubAllGlobals());

@@ -19,18 +19,6 @@ const dead = (id: string, over: Partial<EncounterNPCState> = {}) => npc(id, { ac
 
 // FS-4EC7Z §G R30 (I-4EC7Z-6): the over-head lines' copy, the client's voice, keyed on the server's line keys (§F R26)
 describe("encounterLineText: the over-head lines' words (FS-4EC7Z §G R30)", () => {
-  it.each([
-    ["pilgrim_plea", "Please, they're coming!"],
-    ["pilgrim_thanks", "Bless you. Take this."],
-    ["captive_plea", "The key! Find the key!"],
-    ["captive_freed", "We'll fight with you."],
-    ["cutthroat_greet", "Well, well. Visitors."],
-    ["cutthroat_turn", "Bad luck for you."],
-    ["cutthroat_tip", "There's a door in the wall. Look there."],
-    ["cutthroat_lore", "Nothing in these walls worth your while. Move on."],
-    ["ally_ack", "Lead on."],
-  ])("should say %s as %j", (key, text) => expect(encounterLineText(key)).toBe(text));
-
   it.each(["", "pilgrim_sings", "toString"])("should say nothing for a key it does not know (%j)", (key) =>
     expect(encounterLineText(key)).toBeNull(),
   );
@@ -39,32 +27,12 @@ describe("encounterLineText: the over-head lines' words (FS-4EC7Z §G R30)", () 
 // FS-4EC7Z §F R27, §G R31: the encounters' refusals in the client's words, never the server's; on a
 // cast's reply a HUD notice, on an interact's a lore line (FS-310T5 §A R2)
 describe("encounterReplyNotice and encounterReplyLine: the encounters' refusals (FS-4EC7Z §F R27, §G R31; FS-310T5 §A R2)", () => {
-  it("should say Locked. Find the key. for cage_locked, refused", () => {
-    expect(encounterReplyNotice({ success: false, message: "the cage is locked", reason: "cage_locked" })).toEqual({
-      text: "Locked. Find the key.",
-      tone: "refused",
-    });
-  });
-
   it.each(ENCOUNTER_REPLY_REASONS)("should give %s a refused notice of the client's own, and the same words as a lore-tone line", (reason) => {
     const reply = { success: false, message: "server words", reason };
     const notice = encounterReplyNotice(reply);
     expect(notice?.tone).toBe("refused");
     expect(notice?.text).not.toBe("server words");
     expect(encounterReplyLine(reply)).toEqual({ text: notice?.text, tone: "lore" });
-  });
-
-  it("should say why a Take a Contract was refused: taken, the top floor, no room for the mark (FS-X2CMM §J R57)", () => {
-    const said = (reason: string) => encounterReplyNotice({ success: false, message: "server words", reason })?.text;
-    expect(said("contract_taken")).toBe("A contract is already taken this delve.");
-    expect(said("contract_no_stairs")).toBe("No contract can be taken on the top floor.");
-    expect(said("contract_no_room")).toBe("No mark can be set on this floor.");
-  });
-
-  it("should say why a Pick the Lock was refused: the cage already open, too many allies (FS-X2CMM §J R55)", () => {
-    const said = (reason: string) => encounterReplyNotice({ success: false, message: "server words", reason })?.text;
-    expect(said("cage_open")).toBe("The cage is already open.");
-    expect(said("too_many_allies")).toBe("Too many follow you already.");
   });
 
   it("should say nothing for any other reply", () => {

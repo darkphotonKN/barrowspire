@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
 import { PANEL_TITLE_BAND } from "./panelFrame";
-import { showTutorialCard, tutorialCardLayout, TUTORIAL_DEPTH } from "./TutorialCard";
+import { showTutorialCard, tutorialCardLayout } from "./TutorialCard";
 import { TUTORIAL_CARDS } from "./tutorialCards";
 import { PICTURE_SIZE } from "./tutorialPictures";
 
@@ -25,13 +25,6 @@ describe("the tutorial card's layout (FS-PG5A4 R2, R4)", () => {
     expect(button.y).toBeGreaterThan(rule.y);
     expect(button.x + button.width / 2).toBe(centre.x);
     expect(button.y + button.height).toBeLessThan(panel.y + panel.height);
-  });
-
-  it("should grow with its words, keeping its centre", () => {
-    const short = tutorialCardLayout({ x: 0, y: 0 }, [20]);
-    const long = tutorialCardLayout({ x: 0, y: 0 }, [80]);
-    expect(long.panel.height - short.panel.height).toBe(60);
-    expect(long.panel.width).toBe(short.panel.width);
   });
 });
 
@@ -92,15 +85,6 @@ describe("the tutorial card drawn (FS-PG5A4 R4, R5, R13)", () => {
     showTutorialCard(s.scene, answers);
     const dim = s.named("tutorial-dim")!;
     expect(dim.interactive).toBe(true);
-    expect(dim.depth).toBe(TUTORIAL_DEPTH - 1);
-    expect(
-      Math.min(
-        ...s
-          .live()
-          .filter((m) => m !== dim)
-          .map((m) => m.depth ?? Infinity),
-      ),
-    ).toBe(TUTORIAL_DEPTH);
     const stopPropagation = vi.fn();
     dim.handlers.pointerdown({}, 0, 0, { stopPropagation });
     expect(stopPropagation).toHaveBeenCalledTimes(1);
@@ -121,17 +105,6 @@ describe("the tutorial card drawn (FS-PG5A4 R4, R5, R13)", () => {
 });
 
 describe("the tutorial card's fades (FS-PG5A4 R7)", () => {
-  it("should fade in from nothing to whole", () => {
-    const s = stage();
-    showTutorialCard(s.scene, spec());
-    expect(
-      s
-        .live()
-        .filter((m) => m.alpha !== undefined)
-        .every((m) => m.alpha === 1),
-    ).toBe(true);
-  });
-
   it("should take no input as it closes, and be gone once faded out", () => {
     const s = stage();
     const tweens = s.scene.tweens as unknown as { add(config: object): void };

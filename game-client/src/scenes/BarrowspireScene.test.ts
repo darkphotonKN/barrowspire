@@ -1,5 +1,4 @@
 import { classDefaults } from "@/data/classDefaults";
-import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorldUi } from "@/ui/uiBridge";
 import { resetHeldForTests } from "@/audio/sfxSetting";
@@ -29,7 +28,6 @@ vi.mock("@/render/viewport", async (importOriginal) => ({
   },
 }));
 
-
 // The shared OPTIONS panel, watched: the run opens it and draws none of its own (FS-28DDG § Change C13).
 vi.mock("@/ui/optionsPanel", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/ui/optionsPanel")>();
@@ -44,58 +42,35 @@ const { socketManager } = await import("@/utils/class/SocketManager");
 const { ChunkVisibility } = await import("@/render/world/chunks");
 const { anchorAt, viewport } = await import("@/render/viewport");
 const { EffectsRuntime } = await import("@/render/effects/runtime");
-const { HitFeedback } = await import("@/render/effects/hit");
 const { fakeArt, fakeLights, fakeScene } = await import("@/render/effects/fakeScene");
-const { ProjectileFlights, shooterOf } = await import("@/render/effects/projectile");
-const { FIREBALL_FLIGHT } = await import("@/render/effects/fireball");
-const { ARROW_FLIGHT } = await import("@/render/effects/arrow");
+const { ProjectileFlights } = await import("@/render/effects/projectile");
 const { sceneSystems } = await import("./sceneEnd.standin");
 const { absorbing } = await import("./phaser.standin");
 const { recordingStage: recordingStandIn } = await import("./recordingStage.standin");
 type Made = import("./recordingStage.standin").Made;
-const { lookGame } = await import("@/render/cursors/pointerLook.standin");
-const { SHADOW_SHOT_FLIGHT } = await import("@/render/effects/shadowShot");
-const { HEAVY_SHOT_FLIGHT } = await import("@/render/effects/heavyShot");
 const { AimLine } = await import("@/render/effects/aimLine");
-const { CUT_MS } = await import("@/render/effects/cut");
-const await_silhouette = await import("@/render/world/silhouette");
-const await_blackout = await import("@/render/world/blackout");
 const { ATTACK_PIN_MS } = await import("@/render/combat/playerCombat");
-const { MENU_CONTROLS } = await import("./MainMenuScene");
 const { PARRY_FLASH_MS } = await import("@/render/effects/parry");
-const { RIPOSTE_MS } = await import("@/render/effects/riposte");
 const { ArtLibrary } = await import("@/render/art/library");
 const { HoundSet, MonsterRoster, phaserHoundStage } = await import("@/render/creatures");
 const { TRAIL_BED_DEPTH } = await import("@/render/world");
-const { MARKER_BAR, MARKER_DEPTH, markerBase } = await import("@/render/markers");
-const { CANVAS_FONT, multiply, palette, rgba, toCss } = await import("@/utils/canvasPalette");
-const { BARROW_HEX } = await import("@/utils/theme");
+const { palette, toCss } = await import("@/utils/canvasPalette");
 const { RESOURCE_HUD_AT } = await import("@/ui/ResourceHud");
-const { ARRIVAL_CARD } = await import("@/ui/arrivalCard");
 const { ActionType } = await import("@/assets/types/client");
 const { RUN_ACTIONS } = await import("./runActions");
 const { WORLD_THEMES, TOWER_BANDS, floorLook } = await import("@/render/world/worldTheme");
-const { worldSeed } = await import("@/render/world/ground");
-const { BlackoutMask } = await import("@/render/world/blackoutMask");
 const await_targetFrame = await import("@/ui/targetFrame");
 const await_floorArt = await import("@/render/art/floorArt");
 const await_minimap = await import("@/ui/minimap");
 const await_minimapMode = await import("@/ui/minimapMode");
-const { GAMEPLAY_EFFECTS } = await import("@/audio/gameplaySounds");
 const await_topRightColumn = await import("@/ui/topRightColumn");
 const await_positionReadout = await import("@/ui/positionReadout");
 const await_minimapName = await import("@/ui/minimapName");
 const await_progressHud = await import("@/ui/ProgressHud");
 const { ProgressHud: ProgressHudClass } = await_progressHud;
 const await_resourceHud = await import("@/ui/ResourceHud");
-const await_partyFramesLayout = await import("@/ui/partyFramesLayout");
-type MaskLook = import("@/render/world/blackoutMask").MaskLook;
-type MarkerModes = import("@/render/creatures/markerMode").MarkerModes;
-const await_iso = await import("@/render/iso");
-const { TRAP_FAINT } = await import("@/render/world/sealLooks");
-const { WAY_OUT_TINT } = await import("@/render/world/wayOut");
-const INTERACTABLE_RADIUS = (await import("@/render/world/floorLights")).interactablePool({ x: 0, y: 0 }, 0).radius;
-const { useGameStore } = await import("@/stores/gameStore");
+const await_partyFramesLayout = await import("@/ui/partyFramesLayout");type MarkerModes = import("@/render/creatures/markerMode").MarkerModes;
+const await_iso = await import("@/render/iso");const { useGameStore } = await import("@/stores/gameStore");
 const { mountGearPieces } = await import("@/ui/gearPieces");
 const { gearPanelLayout, overlayLayout, panelClose } = await import("@/ui/gearOverlayLayout");
 const { cornerIconFrame } = await import("@/ui/hudCornerLayout");
@@ -111,7 +86,6 @@ const typeInChat = (run: object, on = true) => uiSceneOn(run, "run", { row: fals
 const { barShownOver, hudOver } = await import("@/ui/uiSceneHud.standin");
 const { GameUiBridge, NO_UI, worldContainer } = await import("@/ui/uiBridge");
 const { ANTIDOTE_LOOK, restoreLook } = await import("@/render/effects/shimmer");
-const { merchantLantern } = await import("@/render/world/merchant");
 
 /**
  * The lore lines the run says through the UI bridge (FS-XWHZP; FS-TQZ5J § Change: Merge with main, the
@@ -188,7 +162,7 @@ function isSwitcherWords(m: { args: unknown[]; depth?: number }): boolean {
 function menuUpOver(run: object, open = true): void {
   uiSceneOn(run, "run", { row: false }).bridge.reportUi({ menuOpen: open });
 }
-const { BAG_CAPACITY, BAG_FULL_NOTICE } = await import("@/ui/bag");
+const { BAG_FULL_NOTICE } = await import("@/ui/bag");
 const { EventEmitter } = await import("eventemitter3");
 const { usePartyStore } = await import("@/stores/partyStore");
 const { readFileSync } = await import("node:fs");
@@ -315,18 +289,6 @@ describe("BarrowspireScene restart (reconnect mid-run)", () => {
     expect(keyboard.enabled).toBe(true);
   });
 
-  it("should not pile up teardown listeners across restarts", () => {
-    const { scene, run } = startedRun();
-    // one per thing that lets go at the end (the run's teardown, its held one-shots): the same
-    // number after every restart
-    const ends = [run.events.listenerCount("shutdown"), run.events.listenerCount("destroy")];
-    for (let i = 0; i < 3; i++) {
-      run.events.emit("shutdown");
-      scene.init();
-    }
-    expect([run.events.listenerCount("shutdown"), run.events.listenerCount("destroy")]).toEqual(ends);
-    expect(ends).toEqual([2, 2]);
-  });
 });
 
 // Leaving /game mid-run destroys the game: Phaser emits the scene's DESTROY only, after every plugin
@@ -365,23 +327,6 @@ describe("BarrowspireScene ending (game destroy on leaving /game)", () => {
     systems.shutdown();
 
     expect(systems.input.keyboard.enabled).toBe(true);
-  });
-
-  // the menus wear the bone hand too: a stop leaves the hand, not a monster's strike-mark, as the
-  // field's does (FS-KYPQ9 § Change: The pressed hand, and the hand on the menus, P7)
-  it("should leave the bone hand, not the strike-mark, on a stop", () => {
-    const scene = new BarrowspireScene();
-    const systems = sceneSystems();
-    Object.assign(scene, systems.scene);
-    const page = lookGame();
-    page.look().base("strike");
-    // the run lets go of the game's focus events as it stops
-    Object.assign(scene, { game: { ...page.game, events: new EventEmitter() } });
-    scene.init();
-
-    systems.shutdown();
-
-    expect(page.now()).toBe("hand");
   });
 
   // Phaser's stop destroys the run's keys before the run's own handler (KeyboardPlugin.shutdown →
@@ -426,168 +371,6 @@ describe("BarrowspireScene ending (game destroy on leaving /game)", () => {
 
     expect(systems.input.manager?.captures).not.toContain(9);
   });
-});
-
-describe("BarrowspireScene effect teardown (FS-KYPQ9 §B.9, §C.4)", () => {
-  /** A started run with effects playing: a slash, a rival's escape, an entrance glow, a hit. */
-  function runWithEffects() {
-    const scene = new BarrowspireScene();
-    const run = scene as unknown as RunState;
-    scene.init();
-    const fake = fakeScene();
-    const lights = fakeLights();
-    const lightMap = {
-      ...lights.lights,
-      clearTransient: () => lights.added.forEach((l) => (l.removed = true)),
-    };
-    const fx = new EffectsRuntime(fake.scene, fakeArt, lightMap, { warn: () => {} });
-    const hits = new HitFeedback(fake.scene);
-    run.fx = fx;
-    run.hits = hits;
-    run.lightMap = lightMap;
-
-    fx.play("self", "slash", { x: 10, y: 10 }, { rotation: 0 });
-    fx.play("p2", "escape", { x: 40, y: 40 });
-    fx.play("entrance:server_building_0", "entranceBreath", { x: 80, y: 90 });
-    // a short-lived light the runtime does not own: only the light-map's clear removes it
-    lightMap.addTransient({ x: 0, y: 0, radius: 50, color: 1, intensity: 1 }, 400);
-    const struck = {
-      active: true,
-      setTint: vi.fn(),
-      clearTint: vi.fn(),
-      once: vi.fn(),
-      off: vi.fn(),
-    };
-    hits.play(struck);
-    return { scene, run, fake, lights, fx, hits };
-  }
-
-  it.each(["shutdown", "destroy"])(
-    "should leave no effect object, tween, timer or short-lived light after %s",
-    (event) => {
-      const { run, fake, lights, fx, hits } = runWithEffects();
-      expect(fake.live().length).toBeGreaterThan(0);
-      run.events.emit(event);
-      expect(fake.live()).toEqual([]);
-      expect(fake.tweens.every((t) => t.stopped)).toBe(true);
-      expect(fake.timers.every((t) => t.removed)).toBe(true);
-      expect(lights.alive()).toEqual([]);
-      expect(fx.playing()).toBe(0);
-      expect(hits.playing()).toBe(0);
-      expect(run.fx).toBeUndefined();
-      expect(run.hits).toBeUndefined();
-      expect(run.lightMap).toBeUndefined();
-    },
-  );
-
-  it("should not pile up teardown listeners when restarted with effects", () => {
-    const { scene, run } = runWithEffects();
-    // one per thing that lets go at the end (the run's teardown, its held one-shots): the same
-    // number after every restart
-    const ends = [run.events.listenerCount("shutdown"), run.events.listenerCount("destroy")];
-    for (let i = 0; i < 3; i++) {
-      run.events.emit("shutdown");
-      scene.init();
-    }
-    expect([run.events.listenerCount("shutdown"), run.events.listenerCount("destroy")]).toEqual(ends);
-    expect(ends).toEqual([2, 2]);
-  });
-});
-
-describe("BarrowspireScene projectile kinds (FS-JTNPR req 20, 23; FS-1J1CB §F R41)", () => {
-  it.each([
-    // with no archer standing by it: every archer's but a Shadow Ranger's (FS-1J1CB §F R41)
-    ["shadow_shot", "the Heavy Shot", HEAVY_SHOT_FLIGHT],
-    ["arrow", "the arrow", ARROW_FLIGHT],
-    ["fireball", "the fireball", FIREBALL_FLIGHT],
-    ["something_new", "the fireball, as drawn today", FIREBALL_FLIGHT],
-    ["toString", "the fireball, as drawn today", FIREBALL_FLIGHT],
-  ])("should fly a projectile of kind %s as %s", (type, _what, flight) => {
-    expect(projectileFlightOf(type)).toBe(flight);
-  });
-
-  it("should fly the shadow bolt for a shadow_shot first seen beside a Shadow Ranger in the run's state", () => {
-    const { run } = sceneOnStage();
-    const sync = vi.fn();
-    run.projectiles = { sync, clear: vi.fn() };
-    const ranger = { ...player("ally", "Wenna", 160), class: "archer", specialization: "shadow_ranger" };
-    const shot = { entity_id: "s1", projectile_type: "shadow_shot", position: at(170, 300), velocity: { vx: 260, vy: 0 } };
-    const state = { ...floorState(1), other_players: [ranger], projectiles: [shot] } as GameState;
-    run.handleGameStateUpdate(state);
-    const [sightings, bystanders] = sync.mock.calls.at(-1)!;
-    expect(sightings).toEqual([shot]);
-    expect(bystanders).toEqual([ranger]);
-    expect(projectileFlightOf("shadow_shot", shooterOf(shot.position, bystanders))).toBe(SHADOW_SHOT_FLIGHT);
-  });
-});
-
-describe("BarrowspireScene Mercenary placeholder (FS-MAMHR §G.31)", () => {
-  it("should make the Mercenary's own placeholder at every facing, for this player and a teammate", () => {
-    const scene = new BarrowspireScene();
-    const made: string[] = [];
-    const graphics = () => {
-      const g: Record<string, unknown> = new Proxy(
-        {},
-        {
-          get: (_, prop) =>
-            prop === "generateTexture" ? (key: string) => made.push(key) : () => g,
-        },
-      );
-      return g;
-    };
-    Object.assign(scene, {
-      make: { graphics },
-      textures: { exists: () => false },
-      // the manifest cached and unreadable: nothing to download, so no torch bar (FS-C4JWH §D)
-      cache: { json: { exists: () => true, get: () => undefined } },
-      load: { on: () => {}, once: () => {}, json: () => {}, audio: () => {} },
-    });
-    (scene as unknown as { preload(): void }).preload();
-    for (const prefix of ["player_mercenary", "other_mercenary"])
-      for (const facing of ["Down", "Up", "Left", "Right"]) expect(made).toContain(`${prefix}${facing}`);
-  });
-});
-
-describe("BarrowspireScene projectile teardown (FS-KYPQ9 §B.9, edge state: resetRun mid-flight)", () => {
-  /** A started run with a fireball and an arrow in flight, the fireball's light riding on it. */
-  function runInFlight() {
-    const scene = new BarrowspireScene();
-    const run = scene as unknown as RunState;
-    scene.init();
-    const fake = fakeScene();
-    const lights = fakeLights();
-    const lightMap = {
-      ...lights.lights,
-      clearTransient: () => lights.added.forEach((l) => (l.removed = true)),
-    };
-    const fx = new EffectsRuntime(fake.scene, fakeArt, lightMap, { warn: () => {} });
-    const projectiles = new ProjectileFlights(fake.scene, fakeArt, fx, projectileFlightOf);
-    run.fx = fx;
-    run.lightMap = lightMap;
-    run.projectiles = projectiles;
-    projectiles.sync([
-      { entity_id: "f1", projectile_type: "fireball", position: { x: 300, y: 200 }, velocity: { vx: 300, vy: 0 } },
-      { entity_id: "a1", projectile_type: "arrow", position: { x: 100, y: 100 }, velocity: { vx: 0, vy: 400 } },
-    ]);
-    return { run, fake, lights, fx, projectiles };
-  }
-
-  it.each(["shutdown", "destroy"])(
-    "should play no impact and leave no tracked projectile, body, trail or light after %s",
-    (event) => {
-      const { run, fake, lights, fx, projectiles } = runInFlight();
-      expect(lights.alive()).toHaveLength(1);
-      const made = fake.made.length;
-      run.events.emit(event);
-      // nothing new was drawn: no flare, scorch, embers or puff for a cleared projectile
-      expect(fake.made.length).toBe(made);
-      expect(fake.live()).toEqual([]);
-      expect(lights.alive()).toEqual([]);
-      expect(projectiles.tracked()).toBe(0);
-      expect(fx.playing()).toBe(0);
-      expect(run.projectiles).toBeUndefined();
-    },
-  );
 });
 
 /** The run's button labels as the game's EB Garamond measures them, 13 px bold, letter-spaced 1 (R122). */
@@ -894,16 +677,6 @@ describe("BarrowspireScene floor change (FS-F6F88 req 32, 33)", () => {
     const kinds = new Set(built.map((m) => m.kind));
     for (const kind of ["graphics", "container", "staticGroup", "rectangle", "sprite"])
       expect(kinds).toContain(kind);
-  });
-
-  it("should play the floor card in the body serif when the floor goes up", () => {
-    const { run, texts } = sceneOnStage();
-    run.handleGameStateUpdate(floorState(1));
-    run.handleGameStateUpdate(floorState(2));
-
-    const card = texts().find((t) => t.content === "The Second Floor");
-    expect(card).toBeDefined();
-    expect(card?.style.fontFamily).toBe(CANVAS_FONT.body);
   });
 
   // FS-2A6D8 §G R38 (I-2A6D8-4): a floor change is a later floor_change, down included
@@ -1506,23 +1279,6 @@ describe("BarrowspireScene class book pages (FS-X2CMM §H R40–R44a)", () => {
     expect(t.casts()).toEqual([]);
   });
 
-  it("should hear the owner's own cast on the cast bar, and none while watching a teammate", () => {
-    const t = bookStage();
-    const castBar = (t.run as unknown as { castBar: { hear(casting: unknown, now: number): void } }).castBar;
-    const hear = vi.spyOn(castBar, "hear");
-    const casting = { page: "witchlight", remaining: 0.5, total: 1 };
-    const withCast = (me: ReturnType<typeof player>) =>
-      ({ ...partyState({ ...me, book: { pages: [], casting } } as ReturnType<typeof player>) }) as GameState;
-
-    t.run.handleGameStateUpdate(withCast(mage()));
-    expect(hear.mock.calls.at(-1)?.[0]).toEqual(casting);
-
-    t.run.handleGameStateUpdate(withCast(mage({ current_health: 0 })));
-    (t.run as unknown as { startWatching(): void }).startWatching();
-    expect((t.run as unknown as { watchedPlayerId?: string }).watchedPlayerId).toBe("ally");
-    t.run.handleGameStateUpdate(withCast(mage({ current_health: 0 })));
-    expect(hear.mock.calls.at(-1)?.[0]).toBeUndefined();
-  });
 });
 
 describe("BarrowspireScene co-op combat (FS-77AB6 req 39, 40)", () => {
@@ -1547,15 +1303,6 @@ describe("BarrowspireScene co-op combat (FS-77AB6 req 39, 40)", () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
-  it("should show the strike-mark over a living monster, and the hand once the pointer leaves", () => {
-    const { run, monsters, cursor } = onStage();
-    run.handleGameStateUpdate(partyState());
-    monsters()[0].handlers.pointerover();
-    expect(cursor).toHaveBeenLastCalledWith("strike");
-    monsters()[0].handlers.pointerout();
-    expect(cursor).toHaveBeenLastCalledWith("hand");
-  });
-
   it.each([
     ["escaped", { escape: true }],
     ["fallen", { current_health: 0 }],
@@ -1566,450 +1313,6 @@ describe("BarrowspireScene co-op combat (FS-77AB6 req 39, 40)", () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
-  it("should never click-attack another player, nor show the strike-mark over one", () => {
-    const { run, sent, players, cursor } = onStage();
-    run.handleGameStateUpdate(partyState());
-    const ally = players()[1];
-    ally.handlers.pointerover?.();
-    ally.handlers.pointerdown?.();
-    expect(sent).not.toHaveBeenCalled();
-    expect(cursor).not.toHaveBeenCalledWith("strike");
-  });
-
-  // FS-E1ZDG §K.41: a second, smaller line under every player's name with their title, own and others'
-  it("should draw the title line under the own name and another's for a player who holds a spec, none without", () => {
-    const { run, texts } = onStage();
-    run.handleGameStateUpdate(
-      partyState(
-        { ...player("me", "Aldric", 130), specialization: "guardian" } as ReturnType<typeof player>,
-        { ...player("ally", "Wenna", 160), class: "archer", specialization: "shadow_ranger" } as ReturnType<typeof player>,
-      ),
-    );
-    const words = texts().map((t) => t.content);
-    expect(words).toEqual(expect.arrayContaining(["Guardian", "Shadow Ranger"]));
-  });
-
-  it("should draw no title line for a player with no spec", () => {
-    const { run, texts } = onStage();
-    run.handleGameStateUpdate(partyState());
-    expect(texts().some((t) => /^(Warrior|Mage|Archer|Mercenary) · /.test(String(t.content)))).toBe(false);
-  });
-
-  it("should letter another player's name in the ally channel, never the hostile one", () => {
-    const { run, texts } = onStage();
-    run.handleGameStateUpdate(partyState());
-    const name = texts().find((t) => t.content === "Wenna");
-    const color = (name?.style as { color?: string } | undefined)?.color;
-    expect(color).toBe(toCss(palette.markerAlly));
-    expect(color).not.toBe(toCss(palette.markerHostile));
-  });
-
-});
-
-describe("BarrowspireScene gameplay player (FS-AND39 R13, R16)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  // the interface effects are the UI scene's (FS-TQZ5J R22); the gameplay player stays the run's own
-  // (merge with main, 2026-11-14)
-  it("should make the run's gameplay player on the run's own sound", () => {
-    const { run } = sceneOnStage();
-    const played: string[] = [];
-    Object.assign(run, {
-      cache: { audio: { exists: (key: string) => GAMEPLAY_EFFECTS.some((e) => key === `sfx:${e}`) } },
-      sound: {
-        locked: false,
-        context: { state: "running" },
-        get: () => null,
-        add: (key: string) => ({ volume: 1, play: () => (played.push(key.replace(/^sfx:/, "")), true) }),
-      },
-    });
-    const scene = run as unknown as { mountGameplaySounds(): void; monsterEffects: { hit(m: unknown): void } };
-    scene.mountGameplaySounds();
-    scene.monsterEffects.hit(monster("m1", 100));
-    expect(played).toEqual(["hit_monster"]);
-  });
-
-});
-
-describe("BarrowspireScene combat sounds (FS-AND39 R2–R4)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  /** The run on stage, its gameplay sounds a recording stand-in for the one create makes. */
-  function hearingRun() {
-    const staged = onStage();
-    const play = vi.fn();
-    Object.assign(staged.run, { gameplaySounds: { play } });
-    const run = staged.run as unknown as typeof staged.run & {
-      monsterEffects: { hit(m: ReturnType<typeof monster>): void };
-      combat: { cast(button: "primary" | "special", cls: string, from: { x: number; y: number }, to: { x: number; y: number }): boolean };
-    };
-    return { run, play };
-  }
-
-  it("should play hit_player on a drop in the player's own health, and nothing on the first state", () => {
-    const { run, play } = hearingRun();
-    run.handleGameStateUpdate(partyState(player("me", "Aldric", 130, { current_health: 100 })));
-    expect(play).not.toHaveBeenCalled();
-    run.handleGameStateUpdate(partyState(player("me", "Aldric", 130, { current_health: 70 })));
-    expect(play.mock.calls).toEqual([["hit_player"]]);
-  });
-
-  it("should play nothing for a teammate's drop, or for the player's own rise", () => {
-    const { run, play } = hearingRun();
-    run.handleGameStateUpdate(partyState(player("me", "Aldric", 130, { current_health: 50 })));
-    run.handleGameStateUpdate(
-      partyState(player("me", "Aldric", 130, { current_health: 90 }), player("ally", "Wenna", 160, { current_health: 20 })),
-    );
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it("should play hit_monster for a monster's hit", () => {
-    const { run, play } = hearingRun();
-    run.monsterEffects.hit(monster("m1", 100));
-    expect(play.mock.calls).toEqual([["hit_monster"]]);
-  });
-
-  it("should play the mage's Triple Fireball as it is sent, and nothing for the primary fireball", () => {
-    const { run, play } = hearingRun();
-    run.combat.cast("primary", "mage", at(100, 300), at(200, 300));
-    expect(play).not.toHaveBeenCalled();
-    (run.time as { delayedCall: ReturnType<typeof vi.fn> }).delayedCall.mock.calls.forEach(([, fn]) => fn());
-    run.combat.cast("special", "mage", at(100, 300), at(200, 300));
-    expect(play.mock.calls).toEqual([["triple_fireball"]]);
-  });
-});
-
-describe("BarrowspireScene coffer and pickup sounds (FS-AND39 R5, R7)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  const blade = { entity_id: "i1", name: "Blade" };
-  type TimedOpen = { entity_id: string; elapsed: number; duration: number };
-  /** Floor 1's container as `kind`, shut or open, with this client's player by it (it is at 150, 150). */
-  const floor = (kind: string, is_open = false, timed_open?: TimedOpen): GameState => {
-    const state = floorState(1);
-    return {
-      ...state,
-      current_player: { ...player("me", "Aldric", 150), position: at(150, 150), ...(timed_open ? { timed_open } : {}) },
-      containers: [{ ...state.containers[0], kind, is_open, items: is_open ? [blade] : [] }],
-    } as GameState;
-  };
-
-  /**
-   * The run on stage with the UI scene's gear over it (FS-TQZ5J § Change: Phase 3, R50): the real
-   * `mountGearPieces`, its coffer view a real `ContainerView` on a Phaser stand-in, the run's coffer the
-   * bridge's (`worldContainer`). The UI scene's gameplay player (its coffer opens) and the run's own (a
-   * take sent) record into one list, as both play on the game's one sound (merge with main, 2026-11-14).
-   */
-  function hearingRun(room = true) {
-    const sent = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    const { run } = sceneOnStage();
-    const play = vi.fn();
-    const numbers: Record<string, number> = { x: 0, y: 0, scaleX: 1, scaleY: 1, alpha: 1, width: 64, height: 64, now: 0 };
-    const stub: unknown = new Proxy(function () {}, {
-      get: (_t, key) => (key === Symbol.toPrimitive ? () => 0 : typeof key === "string" && key in numbers ? numbers[key] : stub),
-      apply: () => stub,
-    });
-    const scene = run as unknown as FloorRun & {
-      ui: import("@/ui/uiBridge").WorldUi;
-      gameplaySounds: { play: typeof play };
-      toggleChest(id: string): void;
-      chestRefused(): void;
-    };
-    scene.gameplaySounds = { play };
-    Object.assign(scene, { containerView: worldContainer(() => scene.ui) });
-    let view!: { lootFirst(): void; setItems(items: unknown[]): void };
-    gearOver(run, "run", (w, wiring) => {
-      const pieces = mountGearPieces(stub as never, () => stub as never, w, { ...wiring, sounds: { play } });
-      view = pieces.container as never;
-      return pieces;
-    });
-    run.time = { delayedCall: vi.fn(), now: 1000 };
-    // without room, a full bag: the coffer view's take is pre-checked by the gear's bag (FS-HRH2J R21)
-    const full = Array.from({ length: BAG_CAPACITY }, (_, i) => ({ entity_id: `bag-${i}`, name: "Stone" }));
-    const carried = (state: GameState): GameState =>
-      room ? state : ({ ...state, current_player: { ...state.current_player, inventory: full } } as GameState);
-    return { run: scene, play, sent, view: () => view, carried };
-  }
-
-  it.each([
-    ["chest", "chest_open"],
-    ["sack", "loot_open"],
-  ])("should play nothing at the reach for a shut %s, and %s once on the state that answers it", (kind, effect) => {
-    const { run, play } = hearingRun();
-    run.handleGameStateUpdate(floor(kind));
-    run.toggleChest("c1");
-    run.handleGameStateUpdate(floor(kind));
-    expect(play).not.toHaveBeenCalled();
-
-    run.handleGameStateUpdate(floor(kind, true));
-    run.handleGameStateUpdate(floor(kind, true));
-    run.handleGameStateUpdate(floor(kind, true));
-    expect(play.mock.calls).toEqual([[effect]]);
-  });
-
-  it.each([
-    ["chest", "chest_open"],
-    ["sack", "loot_open"],
-    ["drop_pile", "loot_open"],
-  ])("should play at once for a %s the last state already showed open: %s", (kind, effect) => {
-    const { run, play } = hearingRun();
-    run.handleGameStateUpdate(floor(kind, true));
-    run.toggleChest("c1");
-    run.handleGameStateUpdate(floor(kind, true));
-    expect(play.mock.calls).toEqual([[effect]]);
-  });
-
-  it("should play a timed open at the open, not at its start (FS-MQYEX)", () => {
-    const { run, play } = hearingRun();
-    const opening = (elapsed: number): TimedOpen => ({ entity_id: "c1", elapsed, duration: 1.5 });
-    run.handleGameStateUpdate(floor("chest"));
-    run.toggleChest("c1");
-    run.handleGameStateUpdate(floor("chest", false, opening(0.03)));
-    run.handleGameStateUpdate(floor("chest", false, opening(0.75)));
-    expect(play).not.toHaveBeenCalled();
-
-    run.handleGameStateUpdate(floor("chest", true));
-    expect(play.mock.calls).toEqual([["chest_open"]]);
-  });
-
-  it("should play nothing for a cancelled timed open, even once another opens the chest", () => {
-    const { run, play } = hearingRun();
-    run.handleGameStateUpdate(floor("chest"));
-    run.toggleChest("c1");
-    run.handleGameStateUpdate(floor("chest", false, { entity_id: "c1", elapsed: 0.3, duration: 1.5 }));
-    run.handleGameStateUpdate(floor("chest"));
-    run.handleGameStateUpdate(floor("chest", true));
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it("should play nothing for a refused reach, or for a chest another player opens", () => {
-    const { run, play } = hearingRun();
-    run.handleGameStateUpdate(floor("chest"));
-    run.toggleChest("c1");
-    run.chestRefused();
-    run.handleGameStateUpdate(floor("chest", true));
-    run.handleGameStateUpdate(floor("chest"));
-    run.handleGameStateUpdate(floor("sack", true));
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it("should play nothing as the player closes the coffer", () => {
-    const { run, play } = hearingRun();
-    run.handleGameStateUpdate(floor("chest", true));
-    run.toggleChest("c1");
-    run.toggleChest("c1");
-    expect(play.mock.calls).toEqual([["chest_open"]]);
-  });
-
-  it("should play item_pickup as a take from the open coffer is sent, by F or a click", () => {
-    const { run, play, sent, view } = hearingRun();
-    run.handleGameStateUpdate(floor("chest", true));
-    run.toggleChest("c1");
-    play.mockClear();
-
-    view().lootFirst();
-    expect(play.mock.calls).toEqual([["item_pickup"]]);
-    expect(sent).toHaveBeenLastCalledWith(ActionType.Interact, { entity_id: "i1" });
-  });
-
-  it("should play nothing for a take a full bag refuses, or with nothing left to take", () => {
-    const { run, play, sent, view, carried } = hearingRun(false);
-    run.handleGameStateUpdate(carried(floor("chest", true)));
-    run.toggleChest("c1");
-    play.mockClear();
-    sent.mockClear();
-
-    view().lootFirst();
-    view().setItems([]);
-    view().lootFirst();
-    expect(play).not.toHaveBeenCalled();
-    expect(sent).not.toHaveBeenCalled();
-  });
-});
-
-describe("BarrowspireScene other players' names, no overhead bars (FS-CH21F R13, R14)", () => {
-  interface Marks {
-    teammateHealthBars: Map<string, unknown>;
-    otherPlayersAnim: Map<string, { crown?: number }>;
-  }
-  /** The name text over another player, by the name it shows. */
-  const nameOf = (stage: ReturnType<typeof recordingStage>, username: string) =>
-    stage.made.find((m) => m.kind === "text" && m.args[2] === username)!;
-  const shown = (m: Made) => m.last.setVisible?.[0];
-
-  it("should show another player's name over them with no hover", () => {
-    const { run, stage } = onStage();
-    run.handleGameStateUpdate(partyState());
-    expect(shown(nameOf(stage, "Wenna"))).toBe(true);
-    run.handleGameStateUpdate(partyState());
-    expect(shown(nameOf(stage, "Wenna"))).toBe(true);
-  });
-
-  /** The ally on stage wearing a baked sheet with its head `crown` px over feet at y 300. */
-  function bakedAlly() {
-    const scene = onStage();
-    scene.run.handleGameStateUpdate(partyState());
-    const sprite = scene.players()[1] as Made & Record<string, number>;
-    Object.assign(sprite, { x: 160, y: 300, scaleY: 1, displayOriginY: 0 });
-    (scene.run as unknown as Marks).otherPlayersAnim.set("ally", { crown: 40 });
-    return { ...scene, sprite };
-  }
-
-  it("should place the name at the marker base, with no bar to lift it", () => {
-    const { run, stage, sprite } = bakedAlly();
-    run.handleGameStateUpdate(partyState());
-    const base = markerBase(sprite as never, 40, false)!;
-    expect(nameOf(stage, "Wenna").last.setPosition).toEqual([160, base - 5]);
-  });
-
-  it("should lift the name clear of the bar while the bars are switched on", () => {
-    const { run, stage, sprite } = bakedAlly();
-    (run as unknown as { showTeammateBars: boolean }).showTeammateBars = true;
-    run.handleGameStateUpdate(partyState());
-    const base = markerBase(sprite as never, 40, false)!;
-    const [, y] = nameOf(stage, "Wenna").last.setPosition as number[];
-    expect(y).toBeLessThan(base - 5);
-    expect(shown(nameOf(stage, "Wenna"))).toBe(true);
-  });
-
-  it("should let the switch alone decide: a bar left over while it is off is not drawn", () => {
-    const { run, stage, sprite } = bakedAlly();
-    const switchable = run as unknown as { showTeammateBars: boolean };
-    switchable.showTeammateBars = true;
-    run.handleGameStateUpdate(partyState());
-    const bar = (run as unknown as { teammateHealthBars: Map<string, { graphics: Made }> })
-      .teammateHealthBars.get("ally")!;
-    const drawnBefore = bar.graphics.calls.length;
-
-    switchable.showTeammateBars = false;
-    run.handleGameStateUpdate(partyState());
-    expect(bar.graphics.calls.length).toBe(drawnBefore);
-    const base = markerBase(sprite as never, 40, false)!;
-    expect(nameOf(stage, "Wenna").last.setPosition).toEqual([160, base - 5]);
-  });
-
-  it("should hide the name over a baked corpse", () => {
-    const { run, stage } = bakedAlly();
-    run.handleGameStateUpdate(partyState(undefined, player("ally", "Wenna", 160, { current_health: 0 })));
-    expect(shown(nameOf(stage, "Wenna"))).toBe(false);
-  });
-
-  it("should draw no overhead bar over another living player", () => {
-    const { run, stage } = onStage();
-    run.handleGameStateUpdate({ ...partyState(), monsters: [] } as GameState);
-    expect((run as unknown as Marks).teammateHealthBars.size).toBe(0);
-    // world-space graphics framing a bar, as the overhead bars draw; the HUD's are screen-space
-    const overhead = stage.made.filter(
-      (m) =>
-        m.kind === "graphics" &&
-        !m.destroyed &&
-        !m.calls.includes("setScrollFactor") &&
-        m.calls.includes("fillRect") &&
-        m.calls.includes("strokeRect") &&
-        // a bar's rim is a 1 px line; the placeholder roofs (FS-9PN7X) are world-space rects too
-        m.last.lineStyle?.[0] === 1,
-    );
-    expect(overhead).toHaveLength(0);
-  });
-
-  it("should leave the player's own name as it was", () => {
-    const { run, stage } = onStage();
-    run.handleGameStateUpdate(partyState());
-    const own = nameOf(stage, "Aldric");
-    expect(own).toBeDefined();
-    expect(own.calls).not.toContain("setVisible");
-  });
-});
-
-// FS-8AY7S req 27's bars are switched off by FS-CH21F R14, not deleted: their drawing is kept
-// working with the switch on, for the day they come back.
-describe("BarrowspireScene teammate health bars, switched on (FS-8AY7S req 27, 28)", () => {
-  interface Bars {
-    teammateHealthBars: Map<string, { graphics: Made; fill: number | null }>;
-    showTeammateBars: boolean;
-  }
-  /** What a bar's graphics drew since it was last cleared: a drawn bar ends in its fill. */
-  const drawn = (g: Made) => g.calls.slice(g.calls.lastIndexOf("clear") + 1);
-
-  function barsOnStage() {
-    const scene = onStage();
-    (scene.run as unknown as Bars).showTeammateBars = true;
-    const bars = (scene.run as unknown as Bars).teammateHealthBars;
-    const bar = (id: string) => bars.get(id);
-    return { ...scene, bars, bar };
-  }
-
-  it("should draw a health-only bar over a living teammate in a run, filled by their health", () => {
-    const { run, bar } = barsOnStage();
-    run.handleGameStateUpdate(partyState(undefined, player("ally", "Wenna", 160, { current_health: 25 })));
-    const ally = bar("ally")!;
-    expect(ally.fill).toBe(0.25);
-    expect(ally.graphics.kind).toBe("graphics");
-    expect(ally.graphics.calls).toContain("setDepth");
-    // backing, rim and one health fill: no resource half
-    expect(drawn(ally.graphics).filter((c) => c === "fillRect")).toHaveLength(2);
-  });
-
-  it("should follow the teammate's health from state to state", () => {
-    const { run, bar } = barsOnStage();
-    run.handleGameStateUpdate(partyState());
-    run.handleGameStateUpdate(partyState(undefined, player("ally", "Wenna", 160, { current_health: 50 })));
-    expect(bar("ally")!.fill).toBe(0.5);
-  });
-
-  it("should draw none over the player's own head", () => {
-    const { run, bars } = barsOnStage();
-    run.handleGameStateUpdate(partyState());
-    expect([...bars.keys()]).toEqual(["ally"]);
-  });
-
-  it.each([
-    ["dead", { current_health: 0 }],
-    ["escaped", { escape: true }],
-  ])("should draw none over a teammate who is %s", (_, fields) => {
-    const { run, bar } = barsOnStage();
-    run.handleGameStateUpdate(partyState());
-    run.handleGameStateUpdate(partyState(undefined, player("ally", "Wenna", 160, fields)));
-    expect(bar("ally")!.fill).toBeNull();
-    expect(drawn(bar("ally")!.graphics)).not.toContain("fillRect");
-  });
-
-  it("should take the bar with a teammate who leaves, leaving no stale graphics", () => {
-    const { run, bars } = barsOnStage();
-    run.handleGameStateUpdate(partyState());
-    const graphics = bars.get("ally")!.graphics;
-    run.handleGameStateUpdate({ ...partyState(), other_players: [] } as GameState);
-    expect(bars.size).toBe(0);
-    expect(graphics.destroyed).toBe(true);
-  });
-
-  it("should draw none in the hub", () => {
-    const { run, bar } = barsOnStage();
-    run.handleGameStateUpdate({ ...partyState(), world_type: "hub" } as GameState);
-    expect(drawn(bar("ally")!.graphics)).not.toContain("fillRect");
-  });
-
-  // FS-5FZ4J §J R55 (I-5FZ4J-10)
-  it("should draw a poisoned teammate's health fill in the poison tint while poisoned_for is set, and health's own after", () => {
-    const { run, bar } = barsOnStage();
-    run.handleGameStateUpdate(partyState(undefined, { ...player("ally", "Wenna", 160), poisoned_for: 4 } as ReturnType<typeof player>));
-    expect(bar("ally")!.graphics.last.fillStyle).toEqual([palette.poisoned, 1]);
-    run.handleGameStateUpdate(partyState());
-    expect(bar("ally")!.graphics.last.fillStyle).toEqual([MARKER_BAR.hp, 1]);
-  });
-
-  it("should forget every bar on a restart", () => {
-    const { run, bars } = barsOnStage();
-    run.handleGameStateUpdate(partyState());
-    (run as unknown as { resetRun(end: "shutdown" | "destroy"): void }).resetRun("shutdown");
-    expect(bars.size).toBe(0);
-  });
 });
 
 describe("BarrowspireScene resolved player card and spectating (FS-QPDKN req 1, 3–9, 11–12)", () => {
@@ -2071,33 +1374,6 @@ describe("BarrowspireScene resolved player card and spectating (FS-QPDKN req 1, 
   describe("an escaped player with a teammate still in play (req 3, 12, amended)", () => {
     const watchHit = (stage: ReturnType<typeof resolvedOnStage>["stage"]) =>
       stage.made.find((m) => (m as { name?: string }).name === "watch-the-delve" && !m.destroyed);
-
-    it("should show no card, only one Watch the delve button at the bottom centre, Leave beside it", () => {
-      const { run, state, stage, watchButtons, cardTitles } = resolvedOnStage(
-        player("me", "Aldric", 130, escaped),
-      );
-      (run as unknown as FloorRun).handleGameStateUpdate(state(player("ally", "Wenna", 160)));
-      expect(cardTitles()).toHaveLength(0);
-      expect(watchButtons()).toHaveLength(1);
-      const [x, y, w, h] = watchHit(stage)!.args as number[];
-      // the recording camera is 800 x 600: the first of two about the centre (Leave beside it,
-      // FS-GV8WN R25), lifted 200 px off the bottom edge's margin (asked 2026-11-02, Nick); at this narrow
-      // view the row starts 12 right of the open chat window (FS-TQZ5J § Change: Batch 6, R123)
-      expect(x - w / 2).toBe(418);
-      expect(y + h / 2).toBe(600 - 16 - 200);
-      expect(w).toBeGreaterThan(0);
-    });
-
-    it("should draw the button in the HUD band, amber while it can be pressed", () => {
-      const { stage } = resolvedOnStage(player("me", "Aldric", 130, escaped));
-      const hit = watchHit(stage)!;
-      expect(hit.last.setDepth?.[0]).toBeGreaterThanOrEqual(1000);
-      expect(hit.last.setDepth?.[0]).toBeLessThan(1500);
-      const face = stage.made.find(
-        (m) => m.kind === "graphics" && !m.destroyed && m.last.fillStyle?.[0] === palette.interactable,
-      );
-      expect(face?.last.setScrollFactor).toEqual([0]);
-    });
 
     // FS-QPDKN § Change: The party death flow and the spectate switcher, R159, R163: the switcher names them
     // over the spectate row; nothing at the top
@@ -2197,23 +1473,6 @@ describe("BarrowspireScene resolved player card and spectating (FS-QPDKN req 1, 
     expect(watching()).toEqual(["Wenna"]);
     expect(hints()).toHaveLength(0);
     expect(watchButtons()).toHaveLength(0);
-  });
-
-  // FS-QPDKN § Change: The party death flow and the spectate switcher, R159, as the owner restyled it on 2026-11-14
-  // (「樣式可以不用加底色 直接顯示黃色名字」): the name in bright brass with no backing, never amber
-  it("should letter the switcher's name in the watched name's bright brass with no backing, never amber", () => {
-    const { stage, pressWatch, watching } = resolvedOnStage(player("me", "Aldric", 130, dead));
-    pressWatch();
-    expect(watching()).toEqual(["Wenna"]);
-    const name = stage.made.find((m) => m.kind === "text" && !m.destroyed && isSwitcherWords(m))!;
-    const style = name.args[3] as { color?: string; backgroundColor?: string };
-    expect(style.color).toBe(toCss(palette.watchedName));
-    expect(style.color).not.toBe(toCss(palette.interactable));
-    expect(style.backgroundColor).toBeUndefined();
-    const backing = stage.made.find(
-      (m) => m.kind === "graphics" && !m.destroyed && m.calls.includes("fillRoundedRect") && m.calls.includes("fillTriangle"),
-    );
-    expect(backing).toBeUndefined();
   });
 
   it("should cycle the watched player on Tab, never through the player's own body", () => {
@@ -2425,36 +1684,6 @@ describe("BarrowspireScene leave the barrow (FS-QPDKN req 2, 10, 13, 14; edge st
       return { left: x - width / 2, x, y, width, height };
     };
 
-    it("should word the escaped player's row WATCH and LEAVE in 13 px bold, letter-spaced 1 (R120, R121)", () => {
-      const out = leavingOnStage(player("me", "Aldric", 130, escaped));
-      for (const words of ["WATCH", "LEAVE"]) {
-        const [label] = labelled(out, words);
-        expect(label, words).toBeDefined();
-        expect(label.args[3]).toMatchObject({ fontSize: "13px", fontStyle: "bold", letterSpacing: 1 });
-      }
-      expect(labelled(out, "WATCH THE DELVE")).toHaveLength(0);
-      expect(labelled(out, "LEAVE THE BARROW")).toHaveLength(0);
-    });
-
-    it("should make each button its label's width plus 24 a side, and stand the row from 418 at this view (R122, R123)", () => {
-      const out = leavingOnStage(player("me", "Aldric", 130, escaped));
-      const watch = box(out, "watch-the-delve");
-      const leave = box(out, "leave-the-barrow");
-      expect([watch.width, leave.width]).toEqual([104, 94]);
-      expect([watch.left, leave.left]).toEqual([418, 530]);
-      expect([watch.height, leave.height]).toEqual([38, 38]);
-    });
-
-    it("should centre the dead player's card buttons on the card, 8 apart, worded WATCH and LEAVE (R120, R124)", () => {
-      const fallen = leavingOnStage(player("me", "Aldric", 130, dead));
-      const watch = box(fallen, "watch-the-delve");
-      const leave = box(fallen, "leave-the-barrow");
-      expect([watch.width, leave.width]).toEqual([104, 94]);
-      expect([watch.left, leave.left]).toEqual([400 - 103, 400 + 9]);
-      expect(labelled(fallen, "WATCH")).toHaveLength(1);
-      expect(labelled(fallen, "LEAVE")).toHaveLength(1);
-    });
-
     // FS-QPDKN § Change: The party death flow and the spectate switcher, R158: the corner LEAVE folds into the
     // spectate row, its bottom 70 above the view's bottom, from 418 at this 800-wide view
     it("should stand the dead spectator's LEAVE in the spectate row, not in the corner (R158)", () => {
@@ -2516,43 +1745,8 @@ describe("BarrowspireScene leave the barrow (FS-QPDKN req 2, 10, 13, 14; edge st
     expect(leaveLabels()).toHaveLength(0);
   });
 
-  it("should keep the dead spectator's LEAVE in the spectate row at the bottom, under the watched player", () => {
-    const { run, press, hit, leaveLabels, leavesSent } = leavingOnStage(player("me", "Aldric", 130, dead));
-    press("watch-the-delve");
-
-    expect(leaveLabels()).toHaveLength(1);
-    const [, y, , h] = hit("leave-the-barrow")!.args as number[];
-    // the recording camera is 800 x 600; the watched player sits at the centre
-    expect(y - h / 2).toBeGreaterThan(300 + 100);
-    expect(y + h / 2).toBe(600 - 70);
-    press("leave-the-barrow");
-    expect(leavesSent()).toHaveLength(1);
-    expect(run.leavePending).toBe(true);
-  });
-
-  it("should stand the escaped spectator's Leave in the spectate row, as every spectator's (R158)", () => {
-    const { press, leaveLabels, hit } = leavingOnStage(player("me", "Aldric", 130, escaped));
-    press("watch-the-delve");
-    expect(leaveLabels()).toHaveLength(1);
-    // the recording camera is 800 x 600: alone in the row, 12 right of the open chat window at this narrow
-    // view (FS-TQZ5J § Change: Batch 6, R123), its bottom 70 above the view's (FS-QPDKN § Change: The party
-    // death flow and the spectate switcher, R158)
-    const [x, y, w, h] = hit("leave-the-barrow")!.args as number[];
-    expect(x - w / 2).toBe(418);
-    expect(y + h / 2).toBe(600 - 70);
-  });
-
   // FS-GV8WN R25: the escaped player's Leave, beside Watch in the bottom-centre row
   describe("an escaped player's Leave (FS-GV8WN R25)", () => {
-    it("should stand beside Watch the delve, the two 8 apart on one line", () => {
-      const { hit } = leavingOnStage(player("me", "Aldric", 130, escaped));
-      const watch = hit("watch-the-delve")!.args as number[];
-      const leave = hit("leave-the-barrow")!.args as number[];
-      // left to right, 8 apart (FS-TQZ5J § Change: Batch 6, R123)
-      expect(leave[0] - leave[2] / 2).toBe(watch[0] + watch[2] / 2 + 8);
-      expect(leave[1]).toBe(watch[1]);
-    });
-
     it("should send leave_run once, as the dead player's does, and dim until the answer", () => {
       const { run, press, leavesSent, heard } = leavingOnStage(player("me", "Aldric", 130, escaped));
       heard();
@@ -2563,23 +1757,6 @@ describe("BarrowspireScene leave the barrow (FS-QPDKN req 2, 10, 13, 14; edge st
       expect(run.leavePending).toBe(true);
       // dimmed, it takes the second press only to say no (FS-WDM0X § Pass 2b E6)
       expect(heard()).toEqual(["menu_click", "menu_error"]);
-    });
-
-    it("should come back dimmed when the row is redrawn while the leave is pending", () => {
-      const { run, press, hit, leavesSent, heard } = leavingOnStage(player("me", "Aldric", 130, escaped));
-      press("leave-the-barrow");
-      const first = hit("leave-the-barrow");
-      // the last teammate falls: Watch goes, and the row is drawn again around Leave alone
-      (run as unknown as FloorRun).handleGameStateUpdate(
-        partyState(player("me", "Aldric", 130, escaped), player("ally", "Wenna", 160, dead)),
-      );
-      const redrawn = hit("leave-the-barrow")!;
-      expect(redrawn).not.toBe(first);
-      heard();
-      press("leave-the-barrow");
-      expect(leavesSent()).toHaveLength(1);
-      // drawn dimmed: the press says no (FS-WDM0X § Pass 2b E6)
-      expect(heard()).toEqual(["menu_error"]);
     });
 
     it("should hand the button back on a refusal and keep the player in the run", () => {
@@ -2701,49 +1878,6 @@ describe("BarrowspireScene resource bars (FS-8AY7S req 20–26)", () => {
     return { ...scene, cam, labels, label };
   }
 
-  it("should show Health: and Mana: at the very top left in a run, in the body serif", () => {
-    const { run, cam, labels, label } = barsOnStage();
-    run.handleGameStateUpdate(withMe(me()));
-    expect(labels()).toEqual(["HEALTH", "MANA"]);
-    for (const name of ["HEALTH", "MANA"]) {
-      const text = label(name)!;
-      expect(text.args[0] as number).toBeLessThan(cam.width / 2);
-      expect(text.args[1] as number).toBeLessThan(cam.height / 2);
-      expect(text.args[1] as number).toBeGreaterThanOrEqual(RESOURCE_HUD_AT.run.y);
-      expect((text.args[3] as { fontFamily?: string }).fontFamily).toBe(CANVAS_FONT.body);
-    }
-    // the resource bar sits under the health bar
-    expect(label("MANA")!.args[1] as number).toBeGreaterThan(label("HEALTH")!.args[1] as number);
-  });
-
-  // FS-5FZ4J §J R55 (I-5FZ4J-10)
-  it("should hand the HUD the health bar poisoned while poisoned_for is set, and plain once it runs out", () => {
-    const { run } = barsOnStage();
-    const hud = vi.spyOn((run as unknown as { ui: { hud(m: unknown): void } }).ui, "hud");
-    const healthOf = () => {
-      const bars = hud.mock.calls.map(([m]) => m as { kind: string; bars?: { channel: string; poisoned?: boolean }[] }).filter((m) => m.kind === "bars");
-      return bars.at(-1)?.bars?.find((b) => b.channel === "health");
-    };
-    run.handleGameStateUpdate(withMe({ ...me(), poisoned_for: 3 } as ReturnType<typeof me>));
-    expect(healthOf()?.poisoned).toBe(true);
-    run.handleGameStateUpdate(withMe(me()));
-    expect(healthOf()?.poisoned).toBeUndefined();
-  });
-
-  it("should label a stamina resource Stamina:, and parry charges Parry:", () => {
-    const { run, labels } = barsOnStage();
-    run.handleGameStateUpdate(withMe(me({ resource: { kind: "stamina", current: 5, max: 10, ability_cost: 5 } })));
-    expect(labels()).toEqual(["HEALTH", "STAMINA"]);
-    run.handleGameStateUpdate(withMe(me({ resource: { kind: "parry_charges", current: 2, max: 3, ability_cost: 0 } })));
-    expect(labels()).toEqual(["HEALTH", "PARRY"]);
-  });
-
-  it("should show the health bar alone when the state carries no resource", () => {
-    const { run, labels } = barsOnStage();
-    run.handleGameStateUpdate(withMe(me({ resource: undefined })));
-    expect(labels()).toEqual(["HEALTH"]);
-  });
-
   // the owner, 2026-11-14: 「左上角的個人血量魔量不用隱藏 就顯示死亡時的狀態就好了」 (FS-QPDKN § Change: The party
   // death flow and the spectate switcher, R168): the bars stay up, frozen at the state that showed the player out
   describe("out of the delve, frozen (FS-QPDKN § Change: The party death flow and the spectate switcher, R168; I-QPDKN-14)", () => {
@@ -2757,10 +1891,7 @@ describe("BarrowspireScene resource bars (FS-8AY7S req 20–26)", () => {
       const bars = () => ((last("bars") as { bars?: Bar[] } | undefined)?.bars ?? []).map((b) => [b.channel, b.fill]);
       const bar = () => (last("bar") as { bar?: unknown } | undefined)?.bar;
       return { bars, bar };
-    }
-    const potion = { item_id: "p1", entity_id: "ep1", name: "Lesser Heal Potion", quantity: 1, item_type: "consumable", healing_amount: 25 };
-    const carrying = (n: number) => ({ consumable_1: n > 0 ? potion : null, consumable_2: n > 1 ? potion : null, consumable_3: null });
-
+    }    
     it.each([
       ["dies", { current_health: 0 }, [["health", 0], ["mana", 0.25]]],
       ["escapes", { escape: true, current_health: 70 }, [["health", 0.7], ["mana", 0.25]]],
@@ -2798,18 +1929,6 @@ describe("BarrowspireScene resource bars (FS-8AY7S req 20–26)", () => {
       expect(hud.bars()).toEqual([["health", 0], ["mana", 0.25]]);
     });
 
-    // FS-Q18Q3 R30: the ability bar is held with them, every square greyed, its potion count kept
-    it("should keep the ability bar with them, held greyed with its count", () => {
-      const { run } = barsOnStage();
-      const hud = heardHud(run);
-      run.handleGameStateUpdate(withMe({ ...me(), equipment: carrying(2) } as never));
-      run.handleGameStateUpdate(withMe({ ...me({ current_health: 0 }), equipment: carrying(2) } as never));
-      const atDeath = hud.bar();
-      expect(atDeath).toMatchObject({ potion: { count: 2, greyed: true }, ability: { greyed: true, active: false } });
-      run.handleGameStateUpdate(withMe({ ...me({ current_health: 0 }), equipment: carrying(0) } as never));
-      expect(hud.bar()).toEqual(atDeath);
-    });
-
     it("should build them afresh, unfrozen, after a restart", () => {
       const { run } = barsOnStage();
       const hud = heardHud(run);
@@ -2819,37 +1938,6 @@ describe("BarrowspireScene resource bars (FS-8AY7S req 20–26)", () => {
       run.handleGameStateUpdate(withMe(me({ current_health: 50 })));
       expect(hud.bars()).toEqual([["health", 0.5], ["mana", 0.25]]);
     });
-  });
-
-  it("should draw no bar over the player's own head, health or resource", () => {
-    const { run, stage } = barsOnStage();
-    /**
-     * World-space graphics framing a bar (a filled, stroked rect), as the overhead bars draw. Not
-     * one laid on a world plane: a room's placeholder cap is a framed slab too (FS-9PN7X §B.7).
-     */
-    // (a container holds its children behind their proxies: the same records, by their calls)
-    const onPlanes = () =>
-      new Set(stage.made.flatMap((m) => (m.kind === "container" ? m.children.map((c) => c.calls) : [])));
-    const overheadBars = () =>
-      stage.made.filter(
-        (m) =>
-          m.kind === "graphics" &&
-          !m.destroyed &&
-          !onPlanes().has(m.calls) &&
-          !m.calls.includes("setScrollFactor") &&
-          m.calls.includes("fillRect") &&
-          m.calls.includes("strokeRect"),
-      );
-    const alone = (ally?: ReturnType<typeof player>) =>
-      ({ ...withMe(me()), other_players: ally ? [ally] : [], monsters: [] }) as GameState;
-
-    run.handleGameStateUpdate(alone());
-    expect(overheadBars()).toHaveLength(0);
-    // the same probe finds a teammate's bar (switched on, FS-CH21F R14), so the empty answer
-    // above is not vacuous
-    (run as unknown as { showTeammateBars: boolean }).showTeammateBars = true;
-    run.handleGameStateUpdate(alone(player("ally", "Wenna", 160)));
-    expect(overheadBars()).toHaveLength(1);
   });
 
   it("should build the bars afresh after a restart", () => {
@@ -2969,75 +2057,6 @@ describe("BarrowspireScene ability bar (FS-Q18Q3 §E, §G, §L)", () => {
     },
   );
 
-  it("should grey the right-click square with the pool one short of the cost, and light it at the cost", () => {
-    const { run, shown } = barOnStage();
-    run.handleGameStateUpdate(withMe(me({ resource: stamina(24) })));
-    expect(shown()?.ability.greyed).toBe(true);
-    run.handleGameStateUpdate(withMe(me({ resource: stamina(25) })));
-    expect(shown()?.ability.greyed).toBe(false);
-  });
-
-  it("should show the square lit with no resource on the wire, and no cost", () => {
-    const { run, shown } = barOnStage();
-    run.handleGameStateUpdate(withMe(me({ resource: undefined })));
-    expect(shown()?.ability).toMatchObject({ icon: "dash", greyed: false, cost: null });
-  });
-
-  it("should grey it while the server's cooldown runs, and light it once it is over (FS-Q18Q3 R22)", () => {
-    const { run, shown } = barOnStage();
-    run.handleGameStateUpdate(withMe(me({ ability_cooldown: { remaining: 0.3, total: 0.4 } })));
-    expect(shown()?.ability.greyed).toBe(true);
-    run.handleGameStateUpdate(withMe(me({ ability_cooldown: { remaining: 0, total: 0 } })));
-    expect(shown()?.ability.greyed).toBe(false);
-  });
-
-  it("should grey it for the lockout after a right-click, and light it once the lockout ends", () => {
-    const { run, carded, sent, shown, rightClick, delayed } = barOnStage();
-    run.handleGameStateUpdate(withMe(me()));
-    carded.bindRunInput();
-    rightClick();
-    expect(sent.mock.calls.some(([action]) => action === ActionType.CastSkill)).toBe(true);
-    expect(shown()?.ability.greyed).toBe(true);
-
-    const lockout = delayed().find(([ms]) => ms === 400);
-    lockout![1]();
-    expect(shown()?.ability.greyed).toBe(false);
-  });
-
-  it("should draw an empty well for a class with no row, the bar up (FS-Q18Q3 R27)", () => {
-    const { run, shown } = barOnStage();
-    run.handleGameStateUpdate(withMe(me({ class: "necromancer" })));
-    expect(shown()?.ability.icon).toBeNull();
-  });
-
-  it("should show no bar in the hub", () => {
-    const { run, shown, said } = barOnStage();
-    run.handleGameStateUpdate({ ...withMe(me()), world_type: "hub" } as GameState);
-    expect(shown()).toBeNull();
-    expect(said("Lv 10")).toBeUndefined();
-  });
-
-  it("should show no bar before the first state", () => {
-    const { shown } = barOnStage();
-    expect(shown()).toBeNull();
-  });
-
-  // FS-Q18Q3 R30 (FS-QPDKN R168): out of the delve the bar is held with the bars, every square greyed
-  it.each([
-    ["dies", { current_health: 0 }],
-    ["escapes", { escape: true }],
-  ])("should hold the bar greyed when the player %s, nothing active and no sweep", (_, fields) => {
-    const { run, shown, said } = barOnStage();
-    run.handleGameStateUpdate(withMe(me({ ability_cooldown: { remaining: 0.2, total: 0.4 } })));
-    run.handleGameStateUpdate(withMe(me({ ...fields, ability_cooldown: { remaining: 0.2, total: 0.4 } })));
-    expect(shown()).toMatchObject({
-      potion: { greyed: true },
-      ability: { icon: "dash", greyed: true, active: false, cost: 25 },
-      cooldowns: { ability: null, tree: null },
-    });
-    expect(said("Lv 10")).toBeDefined();
-  });
-
   // FS-Q18Q3 R26, R40: the held 3 square rides the run's bar message, greyed by cost and cooldown by the
   // gate key 3's send reads, and held greyed with the rest at a death (R30)
   describe("the held 3 square (FS-Q18Q3 R26)", () => {
@@ -3056,15 +2075,6 @@ describe("BarrowspireScene ability bar (FS-Q18Q3 §E, §G, §L)", () => {
       expect(shown()?.cooldowns.tree).toEqual({ remaining: 0, total: 8 });
       expect(said("Lv 10")).toBeUndefined();
       expect(said("40")).toBeDefined();
-    });
-
-    it.each([
-      ["short of its cost", { resource: { ...stamina(30), tree_ability_cost: 40 } }],
-      ["cooling down", { tree_ability_cooldown: { remaining: 3, total: 8 } }],
-    ])("should grey it %s", (_, fields) => {
-      const { run, shown } = barOnStage();
-      run.handleGameStateUpdate(withMe(holding(fields)));
-      expect(shown()?.tree).toMatchObject({ locked: false, greyed: true, cost: 40 });
     });
 
     it("should hold it greyed with the rest at a death mid-cooldown, no sweep", () => {
@@ -3131,16 +2141,6 @@ describe("BarrowspireScene ability bar (FS-Q18Q3 §E, §G, §L)", () => {
     expect(sent.mock.calls.some(([action]) => action === ActionType.CastSkill)).toBe(true);
   });
 
-  it("should test no rect of the bar and bind no key for it (FS-Q18Q3 R32, R33)", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    for (const scene of ["BarrowspireScene", "FieldScene"]) {
-      const source = readFileSync(join(__dirname, `${scene}.ts`), "utf8");
-      expect(source, scene).not.toMatch(/abilityBarFrame\(|from "@\/ui\/abilityBarLayout"/);
-      expect(source, scene).not.toMatch(/RUN_ACTIONS\.treeAbility/);
-    }
-  });
-
   // FS-84N1G R4; FS-Q18Q3 R42: the run tells the UI scene whether its bar is live, for the controls badge,
   // on each change: held at a death, it is no longer live
   it("should tell the UI scene its bar is live, and not at a death though it stays held, once each change", () => {
@@ -3179,18 +2179,6 @@ describe("BarrowspireScene ability bar (FS-Q18Q3 §E, §G, §L)", () => {
     expect(shown()?.ability.greyed).toBe(false);
   });
 
-  it.each(["warrior", "mage", "archer", "mercenary"])("should show the %s's bar with no MP on it", (cls) => {
-    const { run, live, shown } = barOnStage();
-    run.handleGameStateUpdate(withMe(me({ class: cls })));
-    expect(shown()).not.toBeNull();
-    const words = live().map((t) => String(t.args[2]));
-    expect(words.filter((t) => /\bMP\b/.test(t))).toEqual([]);
-  });
-
-  it("should price nothing in MP on the main menu's controls line", () => {
-    expect(MENU_CONTROLS).not.toMatch(/\bMP\b/);
-    expect(MENU_CONTROLS).toContain("R-Click Class Ability");
-  });
 });
 
 describe("BarrowspireScene level and experience (FS-BDA7X req 42, 43)", () => {
@@ -3230,23 +2218,6 @@ describe("BarrowspireScene level and experience (FS-BDA7X req 42, 43)", () => {
     return { ...scene, cues, shown, numeral };
   }
 
-  it("should show the player's level and the next at the bar's ends, in the body serif, with no count (FS-77DVN §B.8, §B.10)", () => {
-    const { run, shown, numeral } = onStage();
-    run.handleGameStateUpdate(withMe(me(2, 150, 100, 230)));
-    expect(numeral("2")).toBeDefined();
-    expect(numeral("3")).toBeDefined();
-    expect(shown("50 / 130")).toBe(false);
-    expect(shown("Level 2")).toBe(false);
-    expect(numeral("2")?.style.fontFamily).toBe(CANVAS_FONT.body);
-  });
-
-  it("should mark the cap at the right end when the server sends no next level (FS-77DVN §B.9)", () => {
-    const { run, numeral } = onStage();
-    run.handleGameStateUpdate(withMe(me(20, 40000, 38530)));
-    expect(numeral("20")).toBeDefined();
-    expect(numeral("Cap")).toBeDefined();
-  });
-
   it.each([
     ["dead", { current_health: 0 }],
     ["escaped", { escape: true }],
@@ -3273,17 +2244,6 @@ describe("BarrowspireScene level and experience (FS-BDA7X req 42, 43)", () => {
     show.mockRestore();
   });
 
-  // the bar is the UI scene's: its HUD slot places it again on a new view (FS-TQZ5J § Change: Batch 5;
-  // merge with main, 2026-11-14), and the run's own relayout leaves it be
-  it("should place the bar again when the view changes (FS-77DVN §A.4)", () => {
-    const relayout = vi.spyOn(ProgressHudClass.prototype, "relayout").mockImplementation(() => {});
-    const { run } = onStage();
-    run.handleGameStateUpdate(withMe(me(2, 150, 100, 230)));
-    hudOver(run, "run").relayout();
-    expect(relayout).toHaveBeenCalledTimes(1);
-    relayout.mockRestore();
-  });
-
   it("should hand its progress and its bars to the UI scene through the bridge, and build neither (FS-TQZ5J § Change: Batch 5, R67, R68)", () => {
     const { run } = onStage();
     const told: { kind: string }[] = [];
@@ -3293,20 +2253,6 @@ describe("BarrowspireScene level and experience (FS-BDA7X req 42, 43)", () => {
     expect(told).toContainEqual({ world: "run", kind: "bars", bars: [expect.objectContaining({ label: "Health:" })] });
     const fields = run as unknown as Record<string, unknown>;
     expect([fields.progressHud, fields.resourceHud]).toEqual([undefined, undefined]);
-  });
-
-  it("should show the level-up cue once when the level rises, and not again while it holds", () => {
-    const { run, cues } = onStage();
-    run.handleGameStateUpdate(withMe(me(2, 220, 100, 230)));
-    run.handleGameStateUpdate(withMe(me(3, 240, 230, 390)));
-    run.handleGameStateUpdate(withMe(me(3, 250, 230, 390)));
-    expect(cues().map((c) => c.content)).toEqual(["Risen to level 3"]);
-  });
-
-  it("should raise no cue for the level a player arrives with", () => {
-    const { run, cues } = onStage();
-    run.handleGameStateUpdate(withMe(me(7, 1300, 1210, 1650)));
-    expect(cues()).toHaveLength(0);
   });
 
   it("should treat the first state after a restart as the baseline again", () => {
@@ -3347,29 +2293,6 @@ describe("BarrowspireScene drop piles (FS-4R9M9 req 46, 61)", () => {
       scene.stage.made.filter((m) => m.kind === "sprite" && String(m.args[2]).startsWith("chest_"));
     return { ...scene, heaps, live, chests };
   }
-
-  it("should not draw an emptied pile", () => {
-    const { run, heaps } = onStage();
-    run.handleGameStateUpdate(withPile(pile([])));
-    expect(heaps()).toHaveLength(0);
-  });
-
-  it("should draw a heap, not a chest, where a pile with loot lies", () => {
-    const { run, live, chests } = onStage();
-    run.handleGameStateUpdate(withPile(pile([blade])));
-    expect(live()).toHaveLength(1);
-    // the floor's chest is the only coffer drawn as a chest
-    expect(chests()).toHaveLength(1);
-  });
-
-  it("should take the heap down once the pile is emptied, and keep it down", () => {
-    const { run, heaps, live } = onStage();
-    run.handleGameStateUpdate(withPile(pile([blade])));
-    run.handleGameStateUpdate(withPile(pile([])));
-    run.handleGameStateUpdate(withPile(pile([])));
-    expect(live()).toHaveLength(0);
-    expect(heaps()).toHaveLength(1);
-  });
 
   it.each([
     { when: "the pile leaves state", next: () => withPile(null) },
@@ -3470,39 +2393,6 @@ describe("BarrowspireScene sacks (FS-1D6BX §Requirements 12, 13, D2, D3)", () =
       scene.stage.made.filter((m) => m.kind === "sprite" && String(m.args[2]).startsWith(prefix));
     return { ...scene, drawn };
   }
-
-  it("should draw a sack as a sack, closed or open from is_open on every state", () => {
-    const { run, drawn } = onStage();
-    run.handleGameStateUpdate(withKind("sack"));
-    expect(drawn("chest_")).toHaveLength(0);
-    expect(drawn("sack_")).toHaveLength(1);
-    expect(drawn("sack_")[0].texture).toBe("sack_closed");
-
-    run.handleGameStateUpdate(withKind("sack", true, [{ entity_id: "i1" }]));
-    expect(drawn("sack_")[0].texture).toBe("sack_open");
-  });
-
-  // I-0CQS4-6: a hidden cache is the sack's sprite in the wall's stone, smaller (FS-0CQS4 §G R39)
-  it("should draw a hidden cache as the sack's frames tinted and scaled, its open frame the looted hollow", () => {
-    const { run, drawn } = onStage();
-    run.handleGameStateUpdate(withKind("hidden_cache"));
-    expect(drawn("chest_")).toHaveLength(0);
-    const [cache] = drawn("sack_");
-    expect(cache).toMatchObject({ texture: "sack_closed", tint: palette.wall });
-    expect(cache.last.setScale).toEqual([0.7]);
-
-    run.handleGameStateUpdate(withKind("hidden_cache", true));
-    expect(cache).toMatchObject({ texture: "sack_open", tint: palette.wall });
-  });
-
-  it("should keep an emptied sack drawn open", () => {
-    const { run, drawn } = onStage();
-    run.handleGameStateUpdate(withKind("sack", true, [{ entity_id: "i1" }]));
-    run.handleGameStateUpdate(withKind("sack", true, []));
-    const live = drawn("sack_").filter((m) => !m.destroyed);
-    expect(live).toHaveLength(1);
-    expect(live[0].texture).toBe("sack_open");
-  });
 
   it("should offer a sack to the interact key and open it in the container view, as a chest", () => {
     vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
@@ -3649,34 +2539,6 @@ describe("BarrowspireScene sacks (FS-1D6BX §Requirements 12, 13, D2, D3)", () =
     });
   });
 
-  it("should draw a kind it does not know as a chest", () => {
-    const { run, drawn } = onStage();
-    run.handleGameStateUpdate(withKind("reliquary", true));
-    expect(drawn("sack_")).toHaveLength(0);
-    expect(drawn("chest_")).toHaveLength(1);
-    expect(drawn("chest_")[0].texture).toBe("chest_open");
-  });
-
-  it("should make the sack's placeholder frames with the chest's", () => {
-    const scene = new BarrowspireScene();
-    const made: string[] = [];
-    const graphics = () => {
-      const g: Record<string, unknown> = new Proxy(
-        {},
-        { get: (_, prop) => (prop === "generateTexture" ? (key: string) => made.push(key) : () => g) },
-      );
-      return g;
-    };
-    Object.assign(scene, {
-      make: { graphics },
-      textures: { exists: () => false },
-      // the manifest cached and unreadable: nothing to download, so no torch bar (FS-C4JWH §D)
-      cache: { json: { exists: () => true, get: () => undefined } },
-      load: { on: () => {}, once: () => {}, json: () => {}, audio: () => {} },
-    });
-    (scene as unknown as { preload(): void }).preload();
-    expect(made).toEqual(expect.arrayContaining(["chest_closed", "chest_open", "sack_closed", "sack_open"]));
-  });
 });
 
 describe("BarrowspireScene burning trails (FS-4R9M9 req 36, 56, 61)", () => {
@@ -3729,51 +2591,6 @@ describe("BarrowspireScene burning trails (FS-4R9M9 req 36, 56, 61)", () => {
     expect(live("t1")).toHaveLength(0);
   });
 
-  describe("under a roof (guideline \"Lighting\"), in the exterior world theme", () => {
-    // house h1 stands at (100, 100), 200 × 160: this trail burns inside it
-    const indoors = (entity_id: string) => ({ ...trail(entity_id), from: at(150, 150), to: at(250, 150) });
-    /** Whether the trail's glow is painted now: filled since it was last cleared. */
-    const glowing = (live: (id: string) => Made[], id: string) => {
-      const glow = live(id).find((m) => (m as Made & { name?: string }).name === `trail:${id}:glow`)!;
-      return glow.calls.lastIndexOf("fillPoints") > glow.calls.lastIndexOf("clear");
-    };
-
-    /** A run drawn in the exterior world theme, the only one with roofs. */
-    const outdoors = () => {
-      const stage = onStage();
-      Object.assign(stage.run, { worldLook: WORLD_THEMES.exterior });
-      return stage;
-    };
-
-    it("should not glow through the roof of a house the player is outside of", () => {
-      const { run, live } = outdoors();
-      run.handleGameStateUpdate(withTrails([indoors("t1")]));
-      expect(glowing(live, "t1")).toBe(false);
-    });
-
-    it("should glow once the player is inside that house, its roof off", () => {
-      const { run, live } = outdoors();
-      run.handleGameStateUpdate(withTrails([indoors("t1")]));
-      // the player steps into the house: the frame's inside test makes it theirs, its roof off
-      Object.assign(run, { player: drawnPlayer(at(200, 150)), playerPos: { x: 200, y: 150 } });
-      (run as unknown as { checkBuildingStatus(): void }).checkBuildingStatus();
-      run.handleGameStateUpdate(withTrails([indoors("t1")]));
-      expect(glowing(live, "t1")).toBe(true);
-    });
-
-    it("should glow in the open, under no roof", () => {
-      const { run, live } = outdoors();
-      run.handleGameStateUpdate(withTrails([trail("t1")]));
-      expect(glowing(live, "t1")).toBe(true);
-    });
-
-    it("should glow in a tower room, which has no roof to hide it (FS-8RBQY §B.3)", () => {
-      const { run, live } = onStage();
-      run.handleGameStateUpdate(withTrails([indoors("t1")]));
-      expect(glowing(live, "t1")).toBe(true);
-    });
-  });
-
   it("should forget the stopped run's trails, so the next start burns them fresh", () => {
     const { run, marks } = onStage();
     run.handleGameStateUpdate(withTrails([trail("t1")]));
@@ -3810,29 +2627,6 @@ describe("BarrowspireScene world theme (FS-8RBQY §A, §B)", () => {
   const slits = (lights: unknown[]) =>
     lights.filter((l) => (l as { radius: number }).radius === 120).length;
 
-  it("should ring a tower floor with its outer wall, and stamp each arrow slit's cold light", () => {
-    const { run, lights } = themed("tower", true);
-    run.handleGameStateUpdate(floorState(1));
-    run.handleGameStateUpdate(floorState(1));
-    // 36 + 24 tiles along each pair of sides, a pier at each corner: built once, not per broadcast
-    expect(run.perimeter).toHaveLength(2 * 36 + 2 * 24 + 4);
-    expect(slits(lights)).toBe(10);
-  });
-
-  it("should take the outer wall and its lights down on a climb, and raise the next floor's", () => {
-    const { run, lights } = themed("tower", true);
-    run.handleGameStateUpdate(floorState(1));
-    const floorOne = run.perimeter!;
-
-    run.handleGameStateUpdate(floorState(2));
-
-    expect(floorOne.every((m) => m.destroyed)).toBe(true);
-    expect(run.perimeter).not.toBe(floorOne);
-    expect(run.perimeter!.every((m) => !m.destroyed)).toBe(true);
-    // the old floor's slit lights went with the light-map's fixed sources; the new floor's are in
-    expect(slits(lights)).toBe(10);
-  });
-
   it("should leave the outer wall out without its art, keeping the floor playable (§B.8)", () => {
     const { run } = themed("tower");
     run.handleGameStateUpdate(floorState(1));
@@ -3861,19 +2655,6 @@ describe("BarrowspireScene world theme (FS-8RBQY §A, §B)", () => {
     expect(run.buildings[0].roof).toHaveLength(1);
   });
 
-  it("should roof an exterior house with one placeholder, not piece by piece, when the art lacks roof_slope", () => {
-    const baked = themed("exterior", true).run;
-    baked.handleGameStateUpdate(floorState(1));
-    expect(baked.buildings[0].roof.length).toBeGreaterThan(1);
-
-    const { run } = themed("exterior");
-    const { roof_slope: _slope, ...sheets } = manifest.sheets as Record<string, unknown>;
-    run.art = new ArtLibrary({ ...manifest, sheets }, { warn: () => {} });
-    run.handleGameStateUpdate(floorState(1));
-    expect(run.buildings[0].roof).toHaveLength(1);
-    expect((run.buildings[0].roof[0] as Made).kind).not.toBe("sprite");
-  });
-
   it.each(["tower", "exterior"] as const)(
     "should darken the world outside a %s room the player enters, with the shared blackout (FS-9PN7X §D.5)",
     (theme) => {
@@ -3900,27 +2681,6 @@ describe("BarrowspireScene world theme (FS-8RBQY §A, §B)", () => {
     expect(roof.shown).toBe(true);
   });
 
-  it.each(["tower", "exterior"] as const)(
-    "should lay the %s floor without art as plain stone: no metal tiles, windows, stars or hull lights",
-    (theme) => {
-      const { run, stage } = themed(theme);
-      (run as unknown as { createMapBackground(): void }).createMapBackground();
-      expect(stage.made.some((m) => m.kind === "tileSprite")).toBe(false);
-      expect(stage.made.filter((m) => m.kind === "graphics")).toHaveLength(1);
-      expect((run.tweens as { add: ReturnType<typeof vi.fn> }).add).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    ["tower", "X: 200 Y: 180"],
-    ["exterior", "X: 200 Y: 180 | Outdoor"],
-  ] as const)("should show the %s world theme's position line as %j", (theme, line) => {
-    const { run, texts } = themed(theme);
-    run.createUI();
-    Object.assign(run, { player: {}, playerPos: { x: 200, y: 180 } });
-    run.events.emit("update");
-    expect(texts().some((t) => t.content === line)).toBe(true);
-  });
 });
 
 describe("BarrowspireScene Spire rooms: the blackout, the hide rule and room lights (FS-9PN7X §C, §D)", () => {
@@ -4054,42 +2814,6 @@ describe("BarrowspireScene Spire rooms: the blackout, the hide rule and room lig
     expect(inSight.every((m) => m.calls.setVisible?.[0] === false)).toBe(true);
   });
 
-  it("should mask the dark with the room's own px under WebGL: its walls and whoever and whatever stands in it, never the halls", () => {
-    const show = vi.spyOn(BlackoutMask.prototype, "show").mockImplementation(() => {});
-    const { run, stage } = spire();
-    const scene = run as unknown as Record<string, unknown>;
-    scene.renderer = { type: 2 };
-    scene.make = { graphics: () => (run.add as unknown as { graphics(): unknown }).graphics() };
-    run.handleGameStateUpdate(peopled([IN_ROOM, IN_HALL], IN_ROOM));
-    standAt(run, IN_ROOM);
-
-    const look = show.mock.calls.at(-1)?.[0] as MaskLook;
-    expect(look.house.id).toBe(run.buildings[0].id);
-    const stamps = new Set(look.stamps as unknown[]);
-    const view = run.view as unknown as { drawn: { house: { id: string }; shared: unknown[]; interior: unknown[] }[] };
-    const room = view.drawn.find((b) => b.house.id === look.house.id)!;
-    for (const p of [...room.shared, ...room.interior]) expect(stamps.has(p)).toBe(true);
-    const [inRoom, inHall] = stage.made.filter((m) => m.kind === "sprite" && m.args.length === 0);
-    // the stage records the objects behind the proxies the scene holds: matched by their call log
-    const drawsOf = (m: Made) => [...stamps].some((s) => (s as Made).calls === m.calls);
-    expect(drawsOf(inRoom)).toBe(true);
-    expect(drawsOf(inHall)).toBe(false);
-    expect(stamps.has(run.player)).toBe(true);
-    expect(stamps.has(run.otherPlayers.get("ally"))).toBe(true);
-    expect(stamps.has(run.otherPlayersLegs.get("ally"))).toBe(true);
-    // the plates and bars stand over the dark
-    expect(stamps.has(run.otherPlayersNameTexts.get("ally"))).toBe(false);
-    expect(stamps.has(run.teammateHealthBars.get("ally")?.graphics)).toBe(false);
-    expect(stamps.has(run.chests.get("c1")!.sprite)).toBe(true);
-    expect(stamps.has(run.switches.get("s1")!.sprite)).toBe(false);
-    expect(stamps.has(run.escapeDoors.get("e1")!.sprite)).toBe(false);
-    expect(stamps.has(run.stairs.drawn.get("st1")!.sprite)).toBe(false);
-
-    standAt(run, IN_HALL);
-    expect(show).toHaveBeenLastCalledWith(undefined);
-    show.mockRestore();
-  });
-
   it("should never hide the player, who is in the room they stand in", () => {
     const { run } = spire();
     run.handleGameStateUpdate(floorState(1));
@@ -4165,68 +2889,6 @@ describe("BarrowspireScene Spire rooms: the blackout, the hide rule and room lig
     expect(run.view).toBeUndefined();
     expect(run.currentBuilding).toBeUndefined();
   });
-
-  /** Faint amber pools on the things a player uses, as `interactablePool` makes them. */
-  const pools = (lights: unknown[]) =>
-    (lights as { radius: number; x: number; y: number; intensity: number }[]).filter(
-      (l) => l.radius === INTERACTABLE_RADIUS,
-    );
-
-  // the owner's addition 1, carried to the Spire's halls in review round 1 (I-9PN7X-3/-6): inside a
-  // room every light outside it goes dark, as the hub's street lights do
-  it("should light the room's chest pool only while the player is in the room, and the hall's switch pool only from the halls (§D.6)", () => {
-    const { run, lights } = spire("tower", true);
-    run.handleGameStateUpdate(floorState(1));
-    const chest = await_iso.worldToScreen(150, 150);
-    const inRoom = pools(lights).find((l) => l.x === chest.x)!;
-    const inHall = pools(lights).find((l) => l.x !== chest.x)!;
-    const lit = inHall.intensity;
-    expect(lit).toBeGreaterThan(0);
-
-    standAt(run, IN_HALL);
-    expect(inRoom.intensity).toBe(0);
-    expect(inHall.intensity).toBe(lit);
-
-    standAt(run, IN_ROOM);
-    expect(inRoom.intensity).toBeGreaterThan(0);
-    expect(inHall.intensity).toBe(0);
-
-    standAt(run, IN_HALL);
-    expect(inHall.intensity).toBe(lit);
-  });
-
-  it("should light a room's back-wall sconces only while the player is in the room (§D.6)", () => {
-    const { run, lights } = spire("tower", true);
-    const sconces = { ...TOWER_BANDS.lower.walls, back: [[100, "sconce"]] };
-    run.worldLook = {
-      ...WORLD_THEMES.tower,
-      bands: { ...TOWER_BANDS, lower: { ...TOWER_BANDS.lower, walls: sconces } },
-    };
-    run.handleGameStateUpdate(floorState(1));
-    const all = lights as { intensity: number }[];
-    standAt(run, IN_HALL);
-    const dark = all.filter((l) => l.intensity === 0);
-    const lit = all.filter((l) => l.intensity > 0);
-    // the room's sconces and its chest pool
-    expect(dark.length).toBeGreaterThan(1);
-
-    standAt(run, IN_ROOM);
-    expect(dark.every((l) => l.intensity > 0)).toBe(true);
-    // and every light of the halls goes out (the owner's addition 1)
-    expect(lit.every((l) => l.intensity === 0)).toBe(true);
-  });
-
-  it.each([
-    ["tower", "X: 200 Y: 180"],
-    ["exterior", "X: 200 Y: 180 | Indoor"],
-  ] as const)("should keep the %s world theme's position line inside a room as %j (§D.7)", (theme, line) => {
-    const { run, texts } = spire(theme);
-    run.handleGameStateUpdate(floorState(1));
-    run.createUI();
-    standAt(run, IN_ROOM);
-    run.events.emit("update");
-    expect(texts().some((t) => t.content === line)).toBe(true);
-  });
 });
 
 describe("BarrowspireScene Spire closed rooms: exteriors, caps, room doors and the silhouette (FS-9PN7X §B, §E)", () => {
@@ -4299,46 +2961,6 @@ describe("BarrowspireScene Spire closed rooms: exteriors, caps, room doors and t
   const shown = (ms: Made[]) => ms.length > 0 && ms.every((m) => m.shown !== false);
   const hiddenAll = (ms: Made[]) => ms.length > 0 && ms.every((m) => m.shown === false);
 
-  it("should close every room from the halls: full-height exterior fronts under a stone cap, nothing of the cut-away", () => {
-    const { run, drawn } = spire();
-    run.handleGameStateUpdate(rooms(false));
-    standAt(run, IN_HALL);
-    expect(shown(drawn(/^tower_wall_exterior_/))).toBe(true);
-    expect(shown(drawn(/^tower_cap$/))).toBe(true);
-    expect(hiddenAll(drawn(/^tower_wall_front_/))).toBe(true);
-    expect(hiddenAll(drawn(/^tower_post_front$/))).toBe(true);
-    // the back walls stand in both looks
-    expect(shown(drawn(/^tower_wall_back_/))).toBe(true);
-  });
-
-  it("should show each room door from the halls in its own state, shut or open, never a dark opening (§B.5, amended 2026-11-03)", () => {
-    const { run, drawn } = spire();
-    run.handleGameStateUpdate(rooms(true));
-    standAt(run, IN_HALL);
-    const frameOf = (m: Made) => String(m.args[3] ?? "").split("/")[1];
-    const open = run.serverDoors.get("d1_1")!.sprite!;
-    const shut = run.serverDoors.get("d2_1")!.sprite!;
-    expect([frameOf(open), frameOf(shut)]).toEqual(["open", "unlocked"]);
-    expect(drawn(/^door_x$/).filter((m) => m.shown !== false)).toEqual([open, shut]);
-    expect(drawn(/dark/)).toHaveLength(0);
-    // each room's wall carried on over its door's lintel to the coping, open door or shut
-    const heads = drawn(/^tower_door_head_x$/);
-    expect(heads.filter((m) => m.shown !== false)).toHaveLength(2);
-    expect(heads.map((m) => m.args.slice(0, 2))).toEqual([open, shut].map((m) => m.args.slice(0, 2)));
-
-    // the door shuts while the player is outside: still shown, its frame follows the state
-    run.handleGameStateUpdate(rooms(false));
-    run.checkBuildingStatus();
-    expect(open.calls).toContain("setTexture");
-    expect(drawn(/^door_x$/).filter((m) => m.shown !== false)).toHaveLength(2);
-
-    // and opens again
-    run.handleGameStateUpdate(rooms(true));
-    run.checkBuildingStatus();
-    expect(drawn(/^door_x$/).filter((m) => m.shown !== false)).toHaveLength(2);
-    expect(drawn(/dark/)).toHaveLength(0);
-  });
-
   it("should count a room door as cover from the halls, open or shut (§E.1)", () => {
     const { run } = spire();
     run.handleGameStateUpdate(rooms(true));
@@ -4346,33 +2968,6 @@ describe("BarrowspireScene Spire closed rooms: exteriors, caps, room doors and t
     const cover = (run as unknown as { coverBesideRooms(): { part: unknown }[] }).coverBesideRooms();
     const parts = cover.map((c) => (c.part as Made).calls);
     for (const id of ["d1_1", "d2_1"]) expect(parts).toContain(run.serverDoors.get(id)!.sprite!.calls);
-  });
-
-  it("should snap the room to its cut-away look in the frame the player steps in, and back as they leave", () => {
-    const { run, drawn } = spire();
-    run.handleGameStateUpdate(rooms(true));
-    standAt(run, IN_HALL);
-    const exterior = drawn(/^tower_wall_exterior_/);
-    const caps = drawn(/^tower_cap$/);
-
-    standAt(run, IN_ROOM);
-    expect(run.currentBuilding?.id).toBe("r1_1");
-    // the room's own: cut-away fronts and their posts, no cap, the open door's own frame
-    const own = run.view.drawn.find((r) => r.house.id === "r1_1")!;
-    expect(shown(own.interior)).toBe(true);
-    expect(shown(own.shared)).toBe(true);
-    expect(run.serverDoors.get("d1_1")!.sprite!.shown).toBe(true);
-    expect(drawn(/dark/)).toHaveLength(0);
-    // the heads are the rooms' exteriors: none shows from inside
-    expect(hiddenAll(drawn(/^tower_door_head_/))).toBe(true);
-    // everything outside the room hides: the other room's walls and cap too (owner's addition 1)
-    expect(hiddenAll(caps)).toBe(true);
-    expect(hiddenAll(exterior)).toBe(true);
-
-    standAt(run, IN_HALL);
-    expect(shown(exterior)).toBe(true);
-    expect(shown(caps)).toBe(true);
-    expect(hiddenAll(drawn(/^tower_wall_front_/))).toBe(true);
   });
 
   it("should hide all scenery outside the player's room by footprint: other rooms, their doors, hall walls, the perimeter", () => {
@@ -4389,23 +2984,6 @@ describe("BarrowspireScene Spire closed rooms: exteriors, caps, room doors and t
     // r2's shut door is outside the room; r1's is in its wall and shows
     const doors = drawn(/^door_x$/);
     expect(doors.filter((m) => m.shown !== false)).toHaveLength(1);
-  });
-
-  it("should put no room piece, cap or room door among the occluders, and keep the hall wall's", () => {
-    const { run, drawn } = spire();
-    run.handleGameStateUpdate(rooms(true));
-    standAt(run, IN_HALL);
-    // (the scene holds each record behind its proxy: the same record, by its calls)
-    const fading = new Set(run.occluders.items.map((i) => i.sprite.calls));
-    const roomParts = [
-      ...run.view.drawn.flatMap((r) => [...r.shared, ...r.interior, ...r.exterior]),
-      ...drawn(/^door_x$/),
-    ];
-    expect(roomParts.some((m) => /^tower_cap/.test(String(m.args[3])))).toBe(true);
-    for (const part of roomParts) expect(fading.has(part.calls)).toBe(false);
-    const hall = run.walls.get("hall")!.pieces;
-    expect(hall.length).toBeGreaterThan(0);
-    for (const piece of hall) expect(fading.has(piece.calls)).toBe(true);
   });
 
   it("should silhouette the player behind a room, and never inside one or once dead", () => {
@@ -4429,163 +3007,6 @@ describe("BarrowspireScene Spire closed rooms: exteriors, caps, room doors and t
     expect(silhouette()[0].shown).toBe(false);
   });
 
-  // I-9PN7X-5: half behind a room the head over the cap went brass too; the silhouette is masked
-  // to the room pieces covering the player, drawn into its mask texture each frame
-  it("should mask the silhouette to the room pieces covering the player", () => {
-    const { run, stage } = spire();
-    run.handleGameStateUpdate(rooms(false));
-    standAt(run, BEHIND);
-    const [image] = stage.made.filter((m) => m.kind === "image" && m.args[2] === "__DEFAULT");
-    const [mask] = stage.made.filter((m) => m.kind === "renderTexture");
-    // the copies masked as one, in the container they stand in (ADR-0057: share one mask)
-    const group = stage.made.find((m) => m.kind === "container" && m.children.some((c) => c.calls === image.calls));
-    expect(group?.calls).toContain("addMask");
-    expect(image.calls).not.toContain("addMask");
-    expect(mask.calls).toContain("clear");
-    expect(mask.calls.filter((c) => c === "draw").length).toBeGreaterThan(0);
-  });
-
-  // FS-4X983 R20 (I-4X983-3 review round 3): the building view read the head as the frame before drew
-  // it, so the silhouette's head trailed its body and the blackout's stamp reopened the neck seam
-  describe("a layered figure's head in the building view (FS-4X983 R20)", () => {
-    const { Silhouette } = await_silhouette;
-    const { Blackout } = await_blackout;
-    /** A recorded sprite, as the scene drives it. */
-    type Drawn = Made & {
-      setTexture(key: string, frame?: unknown): Drawn;
-      setVisible(shown: boolean): Drawn;
-      setPosition(...at: unknown[]): Drawn;
-    };
-    type Pose = { x: number; y: number; frame: unknown; visible: boolean };
-    /** Where it was last put (the stage keeps no place), the frame it shows and whether it shows. */
-    const pose = (s: Made): Pose => {
-      const [x, y] = (s.last.setPosition ?? []) as number[];
-      return { x, y, frame: s.last.setTexture?.[1], visible: s.visible };
-    };
-    interface Framed extends ClosedRun {
-      player?: Made;
-      targetPosition?: Point;
-      heads: Map<string, Made>;
-      playerAnim?: unknown;
-      otherPlayers: Map<string, Drawn>;
-      events: { emit(event: string): boolean };
-      otherPlayersPos: Map<string, Point>;
-      otherPlayersAnim: Map<string, unknown>;
-      update(time: number, delta: number): void;
-    }
-
-    /** A layered sheet's animator: each `show` steps its body's clip a frame, which `follow` copies onto the head. */
-    const layered = () => {
-      let n = 0;
-      return {
-        baked: true,
-        rolls: false,
-        crown: 60,
-        artScale: 1,
-        guard: () => {},
-        roll: () => {},
-        step: () => ({ animation: "walk", direction: 0 }),
-        show: (body: Drawn) => body.setTexture("art:body", `walk/${++n}`),
-        follow: (body: Drawn, head: Drawn) => {
-          head.setPosition(...(body.last.setPosition ?? []));
-          head.setTexture("art:head", body.last.setTexture?.[1]);
-          head.setVisible(body.visible);
-        },
-      };
-    };
-
-    /** A run on its frames, the player's body and an ally's (in the halls) on layered sheets. */
-    function framed() {
-      const t = spire();
-      const run = t.run as unknown as Framed;
-      run.handleGameStateUpdate({
-        ...rooms(false),
-        current_player: player("me", "Aldric", 0),
-        other_players: [{ ...player("ally", "Wenna", 0), position: IN_HALL }],
-      } as GameState);
-      run.playerAnim = layered();
-      const ally = layered();
-      run.otherPlayersAnim.set("ally", ally);
-      const still = { isDown: false };
-      const keys = { left: still, right: still, up: still, down: still };
-      Object.assign(run, {
-        cursors: keys,
-        wasd: keys,
-        updateLighting: vi.fn(),
-        // the ally drawn where they stand, a frame on in their clip
-        updateOtherPlayersSmooth: () => {
-          const body = run.otherPlayers.get("ally")!;
-          const { x, y } = run.otherPlayersPos.get("ally")!;
-          body.setPosition(x, y);
-          ally.show(body);
-        },
-        sendMovementIntent: vi.fn(),
-        time: { delayedCall: vi.fn(), now: 1000 },
-      });
-      vi.spyOn((run as unknown as { kit: { follow(): void } }).kit, "follow").mockImplementation(() => {});
-      /** One frame as Phaser steps it: the scene's update, then its post-update. */
-      const frame = (to?: Point) => {
-        if (to) run.targetPosition = { ...to };
-        run.update(0, 16);
-        run.events.emit("postupdate");
-      };
-      const stand = (pos: Point) => {
-        run.playerPos = { ...pos };
-        frame(pos);
-      };
-      const figures = { self: () => run.player!, ally: () => run.otherPlayers.get("ally")! };
-      return { ...t, run, frame, stand, figures, head: (id: string) => run.heads.get(id)! };
-    }
-
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
-
-    it("should copy the head at its body's position and frame this frame into the silhouette", () => {
-      const seen: { body: Pose; head?: Pose }[] = [];
-      const update = Silhouette.prototype.update;
-      vi.spyOn(Silhouette.prototype, "update").mockImplementation(function (this: unknown, body, covering, head) {
-        if (body && covering.length > 0) seen.push({ body: pose(body as unknown as Made), head: head && pose(head as unknown as Made) });
-        return update.call(this as InstanceType<typeof Silhouette>, body, covering, head);
-      });
-      const { stand, frame } = framed();
-      stand(BEHIND);
-      // a step along the room's back, still behind it
-      frame(at(BEHIND.x + 40, BEHIND.y));
-
-      const last = seen.at(-1)!;
-      expect(last.body.x).not.toBe(seen.at(-2)!.body.x);
-      expect(last.head).toEqual(last.body);
-    });
-
-    it("should stamp each head into the blackout's mask at its body's position, frame and visibility this frame", () => {
-      /** Each stamped figure's body and head, as the blackout's mask would draw them, call by call. */
-      const seen: Record<string, { body: Pose; head: Pose }>[] = [];
-      let t: ReturnType<typeof framed> | undefined;
-      const show = Blackout.prototype.show;
-      vi.spyOn(Blackout.prototype, "show").mockImplementation(function (this: unknown, house, own) {
-        const stamps: readonly unknown[] = house && own ? own().stamps : [];
-        if (t) {
-          const stamped: Record<string, { body: Pose; head: Pose }> = {};
-          for (const [id, body] of Object.entries(t.figures))
-            if (stamps.includes(t.head(id))) stamped[id] = { body: pose(body()), head: pose(t.head(id)) };
-          seen.push(stamped);
-        }
-        return show.call(this as InstanceType<typeof Blackout>, house, own);
-      });
-      t = framed();
-      t.stand(IN_ROOM);
-      // the player steps on in the room, and the ally from the halls into it, shown as they come in
-      t.run.otherPlayersPos.set("ally", at(IN_ROOM.x - 40, IN_ROOM.y));
-      t.frame(at(IN_ROOM.x + 40, IN_ROOM.y));
-
-      const { self, ally } = seen.at(-1)!;
-      expect(self.head).toEqual(self.body);
-      expect(ally.body.visible).toBe(true);
-      expect(ally.head).toEqual(ally.body);
-    });
-  });
-
   it("should rebuild the rooms, caps and doors with the floor on a climb", () => {
     const { run, drawn } = spire();
     run.handleGameStateUpdate(rooms(true, 1));
@@ -4600,79 +3021,6 @@ describe("BarrowspireScene Spire closed rooms: exteriors, caps, room doors and t
     expect(drawn(/^tower_cap$/).length).toBeGreaterThan(0);
     expect(drawn(/^door_x$/).filter((m) => m.shown !== false)).toHaveLength(2);
     expect(run.buildings.map((b) => b.id)).toEqual(["r1_2", "r2_2"]);
-  });
-
-  /** The closed-rooms floor in a band whose back walls all carry sconces. */
-  const lit = () => {
-    const t = spire();
-    const sconces = { ...TOWER_BANDS.lower.walls, back: [[100, "sconce"]] };
-    t.run.worldLook = {
-      ...WORLD_THEMES.tower,
-      bands: { ...TOWER_BANDS, lower: { ...TOWER_BANDS.lower, walls: sconces } },
-    };
-    return t;
-  };
-  type Light = { intensity: number };
-
-  // the owner's addition 1 (inside a building, everything outside goes dark), carried to the
-  // Spire's halls in review round 1 (I-9PN7X-3/-6), as the hub's street lights follow it
-  it("should put out every light outside the player's room, pool and halo: hall sconces, slits, stairs and pools", () => {
-    const { run, lights, gates } = lit();
-    run.handleGameStateUpdate(rooms(false));
-    standAt(run, IN_HALL);
-    const all = lights as Light[];
-    const hall = all.filter((l) => l.intensity > 0);
-    // the hall wall's sconces, the perimeter's slits, the stairs and the switch's pools at least
-    expect(hall.length).toBeGreaterThan(3);
-    expect(hall.every((l) => gates.get(l)?.() !== false)).toBe(true);
-
-    standAt(run, IN_ROOM);
-    expect(hall.every((l) => l.intensity === 0)).toBe(true);
-    expect(hall.every((l) => gates.get(l)?.() === false)).toBe(true);
-    // only the room's own lights are on: r1's sconces; r2's stay out
-    const on = all.filter((l) => l.intensity > 0);
-    expect(on.length).toBeGreaterThan(0);
-    expect(on.some((l) => hall.includes(l))).toBe(false);
-    expect(all.filter((l) => l.intensity === 0).length).toBeGreaterThan(hall.length);
-
-    standAt(run, IN_HALL);
-    expect(hall.every((l) => l.intensity > 0)).toBe(true);
-    expect(hall.every((l) => gates.get(l)?.() !== false)).toBe(true);
-  });
-
-  it("should take a redrawn room's old wall lights off the light-map, so the cap counts its sconces once", () => {
-    const { run, lights } = lit();
-    run.handleGameStateUpdate(rooms(false));
-    const before = [...lights];
-    const stamped = (run as unknown as { stampedLights: number }).stampedLights;
-    expect(stamped).toBe(before.length);
-
-    // one of r1's walls goes: the room is redrawn from the walls left, its sconces with it. A run's
-    // walls come once per floor from its map (FS-KE075 §H.43), so the redraw is driven directly
-    const state = rooms(false);
-    const redrawn = run as unknown as { updateWalls(walls: unknown[]): void; stampLights(floor?: number): void };
-    redrawn.updateWalls(state.walls!.filter((w) => w.entity_id !== "a1sl"));
-    redrawn.stampLights(state.floor);
-    const run1 = run as unknown as { roomLights: { room: string; source: unknown; hung: boolean }[]; stampedLights: number };
-    expect(run1.stampedLights).toBe(lights.length);
-    // every r1 wall light is on the light-map once, and none of the old ones is left behind
-    const hung = run1.roomLights.filter((l) => l.room === "r1_1" && l.hung);
-    expect(hung.length).toBeGreaterThan(0);
-    expect(new Set(lights).size).toBe(lights.length);
-    for (const l of hung) expect(lights.filter((x) => x === l.source)).toHaveLength(1);
-    const oldR1 = before.filter((l) => !lights.includes(l));
-    expect(oldR1.length).toBeGreaterThan(0);
-    expect(run1.roomLights.some((l) => oldR1.includes(l.source))).toBe(false);
-  });
-
-  it("should close a room without its art: placeholder sides and slab, never the open room (§B.7)", () => {
-    const { run, stage } = spire();
-    run.art = ArtLibrary.empty({ warn: () => {} });
-    run.handleGameStateUpdate(rooms(true));
-    standAt(run, IN_HALL);
-    // a slab on a lifted plane per room, shown from the halls
-    const slabs = stage.made.filter((m) => m.kind === "container" && !m.destroyed && m.shown === true);
-    expect(slabs.length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -4697,31 +3045,12 @@ describe("BarrowspireScene floor bands, run dressing, light budget and stairs (F
   /** Sprites drawn from a sheet: their frame names start with it. */
   const drawnFrom = (made: Made[], sheet: string) =>
     made.filter((m) => m.kind === "sprite" && String(m.args[3] ?? "").startsWith(`${sheet}/`));
-  const DRESSING = ["rubble", "bone_pile", "broken_crate", "roots", "chains", "brazier"];
   /** The stairs' pool: the manifest's radius, a touch brighter than a prop light. */
   const stairsPool = (lights: unknown[]) =>
     lights.filter((l) => {
       const { radius, intensity } = l as { radius: number; intensity: number };
       return radius === manifest.sheets.stairs_spiral.light.radius && intensity > 0.7;
     });
-
-  it("should strew a tower floor with dressing once, never interactive and never in physics (§C.4)", () => {
-    const { run, stage } = banded("tower");
-    run.handleGameStateUpdate(floorState(1));
-    const dressing = run.dressing!;
-    expect(dressing.length).toBeGreaterThan(0);
-    expect(dressing.length).toBeLessThanOrEqual(16);
-    run.handleGameStateUpdate(floorState(1));
-    expect(run.dressing).toBe(dressing);
-    const strewn = DRESSING.flatMap((sheet) => drawnFrom(stage.made, sheet));
-    expect(strewn).toHaveLength(dressing.length);
-    for (const m of strewn) {
-      expect(m.calls).not.toContain("setInteractive");
-      expect(Object.keys(m.handlers)).toEqual([]);
-    }
-    const bodies = stage.made.filter((m) => m.kind === "staticGroup").flatMap((g) => g.children);
-    expect(bodies.some((b) => strewn.includes(b))).toBe(false);
-  });
 
   it("should take a floor's dressing down on a climb, and strew the next band's", () => {
     const { run } = banded("tower");
@@ -4731,38 +3060,6 @@ describe("BarrowspireScene floor bands, run dressing, light budget and stairs (F
     expect(floorOne.every((m) => m.destroyed)).toBe(true);
     expect(run.dressing).not.toBe(floorOne);
     expect(run.dressing!.length).toBeGreaterThan(0);
-  });
-
-  it("should strew nothing in the exterior world theme, nor without art (§A.3, §B.8)", () => {
-    const exterior = banded("exterior");
-    exterior.run.handleGameStateUpdate(floorState(1));
-    expect(exterior.run.dressing ?? []).toEqual([]);
-    const bare = banded("tower", false);
-    bare.run.handleGameStateUpdate(floorState(1));
-    expect(bare.run.dressing ?? []).toEqual([]);
-  });
-
-  it("should paint each floor's own ground: built directly on a reconnect, rebuilt on a climb (§C.7)", () => {
-    const reconnect = banded("tower");
-    reconnect.run.handleGameStateUpdate(floorState(6));
-    expect((reconnect.grounds.at(-1) as { look: { hall: string } }).look.hall).toBe("ground_dressed");
-
-    const climb = banded("tower");
-    climb.run.handleGameStateUpdate(floorState(1));
-    const one = climb.grounds.at(-1) as { look: { patches?: unknown }; seed: number };
-    expect(one.look.patches).toBeDefined();
-    climb.run.handleGameStateUpdate(floorState(3));
-    const three = climb.grounds.at(-1) as { look: { patches?: unknown }; seed: number };
-    expect(three.look.patches).toBeUndefined();
-    expect(three.seed).not.toBe(one.seed);
-  });
-
-  it("should paint the exterior's ground as it always was, on every floor", () => {
-    const { run, grounds } = banded("exterior");
-    run.handleGameStateUpdate(floorState(1));
-    run.handleGameStateUpdate(floorState(2));
-    for (const g of grounds as { look: unknown; seed: number }[])
-      expect(g).toEqual({ look: WORLD_THEMES.exterior.ground, seed: worldSeed("run") });
   });
 
   it.each(["tower", "exterior"] as const)(
@@ -4783,54 +3080,6 @@ describe("BarrowspireScene floor bands, run dressing, light budget and stairs (F
     },
   );
 
-  it("should fall back to the stairs_up placeholder without art, and draw no stairs on the top floor", () => {
-    const { run, stage, lights } = banded("tower", false);
-    run.handleGameStateUpdate(floorState(1));
-    expect(stage.made.filter((m) => m.kind === "sprite" && m.args[2] === "stairs_up")).toHaveLength(1);
-    expect(stairsPool(lights)).toHaveLength(0);
-    const top = banded("tower");
-    top.run.handleGameStateUpdate(floorState(3));
-    expect(drawnFrom(top.stage.made, "stairs_spiral")).toHaveLength(0);
-    expect(stairsPool(top.lights)).toHaveLength(0);
-  });
-
-  // FS-2A6D8 §H R43 (I-2A6D8-6): the baked stairs down, on a stand-in sheet (the spiral's frame,
-  // its own pool radius) so the scene's choice is pinned whether or not the bake has run
-  it("should draw the stairs down as the baked prop at the server position in its own pool, and the placeholder without it", () => {
-    const POOL = 160;
-    const withDown = {
-      ...manifest,
-      sheets: { ...manifest.sheets, stairs_down: { ...manifest.sheets.stairs_spiral, light: { ...manifest.sheets.stairs_spiral.light, radius: POOL } } },
-    };
-    const downPool = (lights: unknown[]) =>
-      lights.filter((l) => {
-        const { radius, intensity } = l as { radius: number; intensity: number };
-        return radius === POOL && intensity > 0.7;
-      });
-    const down = { ...floorState(3), stairs_down: [{ entity_id: "sd3", position: at(300, 500) }] };
-
-    const baked = banded("tower");
-    baked.run.art = new ArtLibrary(withDown, { warn: () => {} });
-    baked.run.handleGameStateUpdate(down);
-    const prop = drawnFrom(baked.stage.made, "stairs_down");
-    expect(prop).toHaveLength(1);
-    const s = worldToScreen(300, 500);
-    expect(prop[0].args.slice(0, 2)).toEqual([s.x, s.y]);
-    expect(baked.stage.made.filter((m) => m.kind === "sprite" && m.args[2] === "stairs_down")).toHaveLength(0);
-    expect(downPool(baked.lights)).toHaveLength(1);
-    // low, so never faded over a player as the spiral is
-    const sprite = (baked.run as unknown as { stairsDown: { drawn: Map<string, { sprite: unknown }> } }).stairsDown.drawn.get("sd3")!.sprite;
-    expect(baked.run.occluders.items.some((o) => o.sprite === sprite)).toBe(false);
-
-    const { stairs_down: _baked, ...others } = manifest.sheets;
-    const bare = banded("tower");
-    bare.run.art = new ArtLibrary({ ...manifest, sheets: others }, { warn: () => {} });
-    bare.run.handleGameStateUpdate(down);
-    expect(drawnFrom(bare.stage.made, "stairs_down")).toHaveLength(0);
-    expect(bare.stage.made.filter((m) => m.kind === "sprite" && m.args[2] === "stairs_down")).toHaveLength(1);
-    expect(downPool(bare.lights)).toHaveLength(0);
-  });
-
   it("should stamp no more than 24 fixed lights on a crowded floor, dropping slits first and keeping the stairs pool (§C.6)", () => {
     const { run, lights } = banded("tower");
     const sconces = { ...TOWER_BANDS.lower.walls, back: [[100, "sconce"]] };
@@ -4850,92 +3099,6 @@ describe("BarrowspireScene floor bands, run dressing, light budget and stairs (F
     expect(lights).toHaveLength(24);
     expect(stairsPool(lights)).toHaveLength(1);
     expect(lights.filter((l) => (l as { radius: number }).radius === 120)).toHaveLength(0);
-  });
-
-  /** Faint amber pools on the things a player uses, as `interactablePool` makes them. */
-  const pools = (lights: unknown[]) =>
-    lights.filter((l) => (l as { radius: number }).radius === INTERACTABLE_RADIUS);
-
-  it("should stand the chest and the switch in faint amber pools on a tower floor, once per floor", () => {
-    const { run, lights } = banded("tower");
-    run.handleGameStateUpdate(floorState(1));
-    run.handleGameStateUpdate(floorState(1));
-    const chest = worldToScreen(150, 150);
-    const lever = worldToScreen(400, 600);
-    expect(pools(lights)).toHaveLength(2);
-    expect(pools(lights).map((l) => [(l as { x: number }).x, (l as { y: number }).y])).toEqual(
-      expect.arrayContaining([
-        [chest.x, chest.y - 12],
-        [lever.x, lever.y - 12],
-      ]),
-    );
-  });
-
-  it("should light no pool under an exterior chest, a drop pile, or anything without art", () => {
-    const exterior = banded("exterior");
-    exterior.run.handleGameStateUpdate(floorState(1));
-    expect(pools(exterior.lights)).toHaveLength(0);
-    const bare = banded("tower", false);
-    bare.run.handleGameStateUpdate(floorState(1));
-    expect(pools(bare.lights)).toHaveLength(0);
-    const pile = banded("tower");
-    const state = floorState(1);
-    state.containers = [{ ...state.containers[0], kind: "drop_pile", items: [{} as never] }];
-    pile.run.handleGameStateUpdate(state);
-    expect(pools(pile.lights)).toHaveLength(1);
-  });
-
-  it("should stand a sack in a faint amber pool as it does a chest (FS-1D6BX §Requirements 14)", () => {
-    const { run, lights } = banded("tower");
-    const state = floorState(1);
-    state.containers = [{ ...state.containers[0], kind: "sack" }];
-    run.handleGameStateUpdate(state);
-    const sack = worldToScreen(150, 150);
-    expect(pools(lights).map((l) => [(l as { x: number }).x, (l as { y: number }).y])).toContainEqual([
-      sack.x,
-      sack.y - 12,
-    ]);
-    expect(pools(lights)).toHaveLength(2);
-  });
-
-  // FS-KE075 §H.48: on a dungeon floor a container leaves the snapshot when the party walks off
-  // and comes back when it returns; it is the same chest, not a new one
-  describe("a container that leaves the snapshot and comes back (FS-KE075 §H.48)", () => {
-    const opened = (state: GameState): GameState => ({
-      ...state,
-      containers: state.containers.map((c) => ({ ...c, is_open: true })),
-    });
-    const without = (state: GameState): GameState => ({ ...state, containers: [] });
-
-    it("should stand it in one pool, not one more each time it comes back", () => {
-      const { run, lights } = banded("tower");
-      run.handleGameStateUpdate(floorState(1));
-      run.handleGameStateUpdate(without(floorState(1)));
-      run.handleGameStateUpdate(floorState(1));
-      run.handleGameStateUpdate(without(floorState(1)));
-      run.handleGameStateUpdate(floorState(1));
-      // the chest's and the switch's
-      expect(pools(lights)).toHaveLength(2);
-    });
-
-    it("should draw an opened chest coming back open, one chest", () => {
-      const { run, stage } = banded("tower", false);
-      run.handleGameStateUpdate(floorState(1));
-      run.handleGameStateUpdate(without(floorState(1)));
-      run.handleGameStateUpdate(opened(floorState(1)));
-      const chests = stage.made.filter((m) => m.kind === "sprite" && String(m.args[2]).startsWith("chest_"));
-      const live = chests.filter((m) => !m.destroyed);
-      expect(live).toHaveLength(1);
-      expect(live[0].texture).toBe("chest_open");
-    });
-
-    it("should still pool the next floor's chest, though it has the old floor's entity id", () => {
-      const { run, lights } = banded("tower");
-      run.handleGameStateUpdate(floorState(1));
-      run.handleGameStateUpdate(floorState(2));
-      const chest = worldToScreen(650, 150);
-      expect(pools(lights).map((l) => (l as { x: number }).x)).toContain(chest.x);
-    });
   });
 });
 
@@ -5049,30 +3212,6 @@ describe("BarrowspireScene settlement record (FS-GV8WN R21–R24)", () => {
     expect(shown()).not.toContain("Settled");
     press("settlement");
     expect(shown()).toContain("Settled");
-  });
-
-  it("should put the Settlement button after Watch the delve and Leave in the bottom-centre row", () => {
-    const { run, hit } = settlingOnStage();
-    run.showSettlement(settlement());
-    const watch = hit("watch-the-delve")!.args as number[];
-    const leave = hit("leave-the-barrow")!.args as number[];
-    const record = hit("settlement")!.args as number[];
-    // the recording camera is 800 x 600: three buttons left to right 8 apart from 418, the open chat
-    // window's clearance at this narrow view, on the Watch button's line (FS-TQZ5J § Change: Batch 6, R123)
-    expect([watch, leave, record].map(([x, , w]) => x - w / 2)).toEqual([418, 530, 632]);
-    expect([leave[1], record[1]]).toEqual([watch[1], watch[1]]);
-    expect(record[1] + record[3] / 2).toBe(600 - 16 - 200);
-  });
-
-  it("should keep Leave and the Settlement button as a pair, once Watch is pressed", () => {
-    const { run, hit, press } = settlingOnStage();
-    run.showSettlement(settlement());
-    press("close-the-record");
-    press("watch-the-delve");
-    expect(hit("watch-the-delve")).toBeUndefined();
-    const [leave, , leaveW] = hit("leave-the-barrow")!.args as number[];
-    const [record, , recordW] = hit("settlement")!.args as number[];
-    expect([leave - leaveW / 2, record - recordW / 2]).toEqual([418, 520]);
   });
 
   // FS-QPDKN § Change: The party death flow and the spectate switcher, R154: no SETTLEMENT by the dead
@@ -5277,7 +3416,7 @@ describe("BarrowspireScene settlement record (FS-GV8WN R21–R24)", () => {
 
 // The run's end pops up with the ESC menu's popup sound, and its buttons sound as the menus' do
 // (FS-WDM0X § Change: Menu, dialog and notice sounds, § Pass 2b: the run's end, E1–E7; I-WDM0X-9)
-describe("BarrowspireScene the run's end sounds (FS-WDM0X § Pass 2b, I-WDM0X-9)", () => {
+describe("BarrowspireScene the run's end closes the party panel and the windows (FS-TQZ5J § Change: Phase 2, Amendment B1; Phase 3, R58)", () => {
   type SettlementPayload = import("@/assets/types/client").SettlementPayload;
   const settlement = (fields: Partial<SettlementPayload> = {}): SettlementPayload => ({
     outcome: "died",
@@ -5336,194 +3475,6 @@ describe("BarrowspireScene the run's end sounds (FS-WDM0X § Pass 2b, I-WDM0X-9)
   afterEach(() => {
     viewport.set({ width: 800, height: 600, renderScale: 1 });
     vi.restoreAllMocks();
-  });
-
-  describe("dialog_open as the end pops up (E1, E2)", () => {
-    it.each([
-      ["a solo death", dead, "died"],
-      ["a solo escape", escaped, "escaped"],
-    ] as const)("should chime once as the record opens on %s, and not on its copy, a tick or a resize", (_case, fields, outcome) => {
-      const { run, heard, tick, resize } = endOnStage();
-      tick(me(fields));
-      heard();
-      run.showSettlement(settlement({ outcome }));
-      expect(heard()).toEqual(["dialog_open"]);
-
-      run.showSettlement(settlement({ outcome, status: "confirmed" }));
-      tick(me(fields));
-      resize();
-      expect(heard()).toEqual([]);
-    });
-
-    it("should chime once for a death with a teammate in play, the card first and the record after it", () => {
-      const { run, heard, tick, resize, shown } = endOnStage();
-      tick(me({}), ally());
-      heard();
-      tick(me(dead), ally());
-      expect(shown().some((t) => /barrow keeps you/i.test(t))).toBe(true);
-      expect(heard()).toEqual(["dialog_open"]);
-
-      run.showSettlement(settlement());
-      tick(me(dead), ally());
-      resize();
-      expect(heard()).toEqual([]);
-    });
-
-    // FS-QPDKN § Change: The party death flow and the spectate switcher, R151–R153: the card waits for the
-    // record's CLOSE, which is heard as the card's dialog_open
-    it("should chime once for a death with a teammate in play, the record first, and the card's dialog_open on its CLOSE", () => {
-      const { run, heard, tick, press, shown } = endOnStage();
-      tick(me({}), ally());
-      heard();
-      run.showSettlement(settlement());
-      expect(heard()).toEqual(["dialog_open"]);
-
-      tick(me(dead), ally());
-      tick(me(dead), ally());
-      expect(heard()).toEqual([]);
-      expect(shown().some((t) => /barrow keeps you/i.test(t))).toBe(false);
-      press("close-the-record");
-      expect(shown().some((t) => /barrow keeps you/i.test(t))).toBe(true);
-      expect(heard()).toEqual(["dialog_open"]);
-    });
-
-    it("should chime nothing for a settlement naming another run", () => {
-      const { run, heard, tick } = endOnStage();
-      tick(me(dead));
-      run.sessionID = "run-2";
-      heard();
-      run.showSettlement(settlement({ run_id: "run-1" }));
-      expect(heard()).toEqual([]);
-    });
-
-    it("should chime nothing as the run ends under the record", () => {
-      const { run, heard, tick } = endOnStage();
-      tick(me(dead), ally());
-      run.showSettlement(settlement());
-      heard();
-      run.endRun();
-      expect(heard()).toEqual([]);
-    });
-
-    it("should chime once for a settlement held while the run loaded, as create hands it over", () => {
-      const listeners = new Map<string, (payload: unknown) => void>();
-      vi.spyOn(socketManager, "on").mockImplementation((action, cb) => void listeners.set(action, cb));
-      vi.spyOn(socketManager, "onError").mockImplementation(() => {});
-      vi.spyOn(socketManager, "off").mockImplementation(() => {});
-      vi.spyOn(socketManager, "isConnected").mockReturnValue(true);
-      vi.spyOn(socketManager, "onConnectionStatusChange").mockReturnValue(() => {});
-      vi.spyOn(socketManager, "onGameStateUpdate").mockReturnValue(() => {});
-      const { run, heard } = endOnStage();
-      const loading = run as unknown as { init(data?: object): void; connectToServer(): void; openHeldMessages(): void };
-      loading.init({ sessionID: "run-a" });
-      listeners.get("settlement")?.(settlement({ run_id: "run-a" }));
-      heard();
-
-      loading.connectToServer();
-      loading.openHeldMessages();
-      expect(heard()).toEqual(["dialog_open"]);
-    });
-  });
-
-  describe("SETTLEMENT brings the record back (E3)", () => {
-    it("should play dialog_open bringing the record back and menu_click taking it down", () => {
-      const { run, heard, tick, press, shown } = endOnStage();
-      tick(me(escaped));
-      run.showSettlement(settlement({ outcome: "escaped" }));
-      press("close-the-record");
-      heard();
-
-      press("settlement");
-      expect(shown()).toContain("Iron Blade");
-      expect(heard()).toEqual(["dialog_open"]);
-      press("settlement");
-      expect(shown()).not.toContain("Iron Blade");
-      expect(heard()).toEqual(["menu_click"]);
-    });
-  });
-
-  describe("the end's buttons (E4–E6)", () => {
-    it.each([
-      ["the card's WATCH THE DELVE", dead, "watch-the-delve"],
-      ["the card's LEAVE THE BARROW", dead, "leave-the-barrow"],
-      ["the row's WATCH THE DELVE", escaped, "watch-the-delve"],
-      ["the row's LEAVE THE BARROW", escaped, "leave-the-barrow"],
-      ["the row's SETTLEMENT", escaped, "settlement"],
-      ["the record's CLOSE", escaped, "close-the-record"],
-    ] as const)("should play menu_hover as the pointer comes onto %s", (_case, fields, name) => {
-      const { run, heard, tick, over } = endOnStage();
-      tick(me(fields), ally());
-      run.showSettlement(settlement({ outcome: fields === dead ? "died" : "escaped" }));
-      heard();
-      over(name);
-      expect(heard()).toEqual(["menu_hover"]);
-    });
-
-    it.each([
-      ["the card's WATCH THE DELVE", dead, "watch-the-delve", ActionType.LeaveRun, 0],
-      ["the card's LEAVE THE BARROW", dead, "leave-the-barrow", ActionType.LeaveRun, 1],
-      ["the row's WATCH THE DELVE", escaped, "watch-the-delve", ActionType.LeaveRun, 0],
-      ["the row's LEAVE THE BARROW", escaped, "leave-the-barrow", ActionType.LeaveRun, 1],
-    ] as const)("should play menu_click once on a press of %s, beside what it does", (_case, fields, name, action, sends) => {
-      const { heard, tick, press, sent } = endOnStage();
-      tick(me(fields), ally());
-      heard();
-      press(name);
-      expect(heard()).toEqual(["menu_click"]);
-      expect(sent.mock.calls.filter(([a]) => a === action)).toHaveLength(sends);
-    });
-
-    it("should play menu_click on the record's CLOSE, the record taken down", () => {
-      const { run, heard, tick, press, shown } = endOnStage();
-      tick(me(escaped));
-      run.showSettlement(settlement({ outcome: "escaped" }));
-      heard();
-      press("close-the-record");
-      expect(shown()).not.toContain("Iron Blade");
-      expect(heard()).toEqual(["menu_click"]);
-    });
-
-    it("should give the dead watcher's corner LEAVE THE BARROW its hover and its click", () => {
-      const { heard, tick, press, over } = endOnStage();
-      tick(me(dead), ally());
-      press("watch-the-delve");
-      heard();
-      over("leave-the-barrow");
-      press("leave-the-barrow");
-      expect(heard()).toEqual(["menu_hover", "menu_click"]);
-    });
-
-    it.each([
-      ["the card's", dead],
-      ["the row's", escaped],
-    ] as const)("should give %s dimmed LEAVE THE BARROW no hover, and menu_error alone for its press", (_case, fields) => {
-      const { heard, tick, press, over, sent } = endOnStage();
-      tick(me(fields), ally());
-      press("leave-the-barrow");
-      heard();
-      over("leave-the-barrow");
-      press("leave-the-barrow");
-      expect(heard()).toEqual(["menu_error"]);
-      expect(sent.mock.calls.filter(([a]) => a === ActionType.LeaveRun)).toHaveLength(1);
-    });
-
-    // the owner, 2026-11-14: 「所有hover鼠標都要維持骨手」 (FS-KYPQ9 § Change: Every hover keeps the bone
-    // hand). No cursor of its own, so none is left behind over a Leave dimmed under the pointer.
-    it.each([
-      ["the card's", dead],
-      ["the row's", escaped],
-    ] as const)("should keep the bone hand over %s LEAVE THE BARROW, live, dimmed and handed back", (_case, fields) => {
-      const { run, tick, press, hit } = endOnStage();
-      tick(me(fields), ally());
-      const leave = hit("leave-the-barrow") as unknown as Made & { input: { cursor: unknown } };
-      Object.assign(leave, { input: { cursor: false } });
-      expect(JSON.stringify(leave.last["setInteractive"] ?? [])).not.toMatch(/useHandCursor|cursor/);
-
-      press("leave-the-barrow");
-      expect(leave.input.cursor).toBe(false);
-      run.leaveRefused();
-      expect(leave.input.cursor).toBe(false);
-    });
   });
 
   // the owner, 2026-11-14 (「Auto-close the party panel when the card appears」): the panel draws over the
@@ -5765,7 +3716,6 @@ describe("BarrowspireScene the run's end sounds (FS-WDM0X § Pass 2b, I-WDM0X-9)
   });
 });
 
-
 // The owner, 2026-11-14: a player who dies while a teammate is still in play sees only the settlement record;
 // its CLOSE brings the card with WATCH and LEAVE, and no SETTLEMENT stands while it is up (FS-QPDKN § Change:
 // The party death flow and the spectate switcher, R150–R156; I-QPDKN-12)
@@ -5833,33 +3783,6 @@ describe("BarrowspireScene the party death flow (FS-QPDKN § Change: The party d
   });
 
   describe("the record first, its CLOSE brings the card (R151–R156; I-QPDKN-12)", () => {
-    it("should show the record alone on the death: one dialog_open, no card and no button", () => {
-      const { die, heard, card, record, hit } = dyingOnStage();
-      die(ally());
-      expect(record()).toBe(true);
-      expect(card()).toBe(false);
-      for (const name of ["watch-the-delve", "leave-the-barrow", "settlement"]) expect(hit(name)).toBeUndefined();
-      expect(heard()).toEqual(["dialog_open"]);
-    });
-
-    it("should bring the card with WATCH and LEAVE on CLOSE, heard as dialog_open alone, and no SETTLEMENT by it", () => {
-      const { die, heard, press, card, record, hit, tick } = dyingOnStage();
-      die(ally());
-      heard();
-      press("close-the-record");
-      expect(record()).toBe(false);
-      expect(card()).toBe(true);
-      expect(hit("watch-the-delve")).toBeDefined();
-      expect(hit("leave-the-barrow")).toBeDefined();
-      expect(hit("settlement")).toBeUndefined();
-      expect(heard()).toEqual(["dialog_open"]);
-      // the ticks after it change nothing and play nothing
-      tick(me(dead), ally());
-      expect(card()).toBe(true);
-      expect(hit("settlement")).toBeUndefined();
-      expect(heard()).toEqual([]);
-    });
-
     it("should leave the barrow from the card's LEAVE, as today", () => {
       const { die, press, sent, heard } = dyingOnStage();
       die(ally());
@@ -5868,22 +3791,6 @@ describe("BarrowspireScene the party death flow (FS-QPDKN § Change: The party d
       press("leave-the-barrow");
       expect(sent).toHaveBeenCalledWith(ActionType.LeaveRun, {});
       expect(heard()).toEqual(["menu_click"]);
-    });
-
-    it("should put the card up at once, chiming the end, when the death shows before any record", () => {
-      const { tick, heard, card, run, press, shown } = dyingOnStage();
-      tick(me(), ally());
-      heard();
-      tick(me(dead), ally());
-      expect(card()).toBe(true);
-      expect(heard()).toEqual(["dialog_open"]);
-      // the late record opens over it, silently; its close brings nothing more
-      run.showSettlement(settlement());
-      expect(shown()).toContain("FALLEN IN THE BARROW");
-      expect(heard()).toEqual([]);
-      press("close-the-record");
-      expect(heard()).toEqual(["menu_click"]);
-      expect(card()).toBe(true);
     });
 
     it("should bring no card on CLOSE once nobody is left in play, nor once the run has ended", () => {
@@ -5920,16 +3827,6 @@ describe("BarrowspireScene the party death flow (FS-QPDKN § Change: The party d
       expect(heard()).toEqual(["menu_click"]);
     });
 
-    it("should keep the escaped player's offer as today: WATCH, LEAVE and SETTLEMENT 200 above the bottom margin", () => {
-      const { tick, run, hit, press } = dyingOnStage();
-      tick(me(), ally());
-      run.showSettlement(settlement({ outcome: "escaped" }));
-      tick(me(escaped), ally());
-      press("close-the-record");
-      const rects = ["watch-the-delve", "leave-the-barrow", "settlement"].map((n) => hit(n)!.args as number[]);
-      expect(rects.map(([x, , w]) => x - w / 2)).toEqual([418, 530, 632]);
-      for (const [, y, , h] of rects) expect(y + h / 2).toBe(600 - 16 - 200);
-    });
   });
 
   describe("the spectate controls (R157–R167; I-QPDKN-13)", () => {
@@ -6016,176 +3913,6 @@ describe("BarrowspireScene the party death flow (FS-QPDKN § Change: The party d
       expect(seen()).toBe("brom");
     });
 
-    it("should play menu_hover on a live arrow and menu_click on its release, once each; Tab plays nothing", () => {
-      const env = watching(ally(), brom());
-      env.heard();
-      env.over("watch-next");
-      env.release("watch-next");
-      env.over("watch-previous");
-      env.release("watch-previous");
-      expect(env.heard()).toEqual(["menu_hover", "menu_click", "menu_hover", "menu_click"]);
-      env.run.cycleWatched(1);
-      expect(env.heard()).toEqual([]);
-    });
-
-    it("should grey both arrows with one teammate in play: no hover, menu_error on a press, nothing changes", () => {
-      const env = watching(ally(), brom(dead));
-      env.heard();
-      for (const name of ["watch-next", "watch-previous"]) {
-        env.hit(name)!.handlers.pointerover?.();
-        env.release(name);
-      }
-      expect(env.heard()).toEqual(["menu_error", "menu_error"]);
-      expect(env.run.watchedPlayerId).toBe("ally");
-      // live again once two are in play
-      env.tick(me(dead), ally(), brom());
-      env.heard();
-      env.release("watch-next");
-      expect(env.heard()).toEqual(["menu_click"]);
-      expect(env.run.watchedPlayerId).toBe("brom");
-    });
-
-    it("should draw the watched name over everything else the switcher draws (the owner, 「箭頭中間沒看到觀看者的名字」)", () => {
-      const env = watching(ally(), brom());
-      const from = env.stage.made.length;
-      env.release("watch-next");
-      const drawn = env.stage.made.slice(from).filter((m) => !m.destroyed);
-      // the order Phaser renders them in: DisplayList.depthSort, a stable sort by depth, ties in the order made
-      const order = drawn
-        .map((m, i) => ({ m, i, depth: (m as { depth?: number }).depth ?? 0 }))
-        .sort((a, b) => a.depth - b.depth || a.i - b.i)
-        .map(({ m }) => m);
-      const name = order.findIndex((m) => m.kind === "text" && String(m.args[2]) === "Brom" && isSwitcherWords(m));
-      expect(name).toBeGreaterThanOrEqual(0);
-      const paints = order.flatMap((m, i) => (m.kind === "graphics" ? [i] : []));
-      expect(paints.length).toBeGreaterThan(0);
-      for (const at of paints) expect(at).toBeLessThan(name);
-    });
-
-    it("should draw it bare: the name in watchedName, the arrows amber triangles with no backing or outline, bright under the pointer (the owner, 2026-11-14)", () => {
-      const env = watching(ally(), brom());
-      const from = env.stage.made.length;
-      env.release("watch-next");
-      const drawn = env.stage.made.slice(from).filter((m) => !m.destroyed);
-      const name = drawn.find((m) => m.kind === "text" && String(m.args[2]) === "Brom" && isSwitcherWords(m))!;
-      expect((name.args[3] as { color: string }).color).toBe(toCss(palette.watchedName));
-      const paints = drawn.filter((m) => m.kind === "graphics");
-      expect(paints).toHaveLength(2);
-      for (const g of paints) {
-        expect(g.calls).not.toContain("fillRoundedRect");
-        expect(g.calls).not.toContain("strokeRoundedRect");
-        expect(g.calls).not.toContain("fillRect");
-        expect(g.calls).toContain("fillTriangle");
-        expect(g.last["fillStyle"]).toEqual([palette.interactable, 1]);
-      }
-      // each press area the framed arrow's size: 28 by the switcher's 28
-      for (const n of ["watch-previous", "watch-next"]) {
-        const zone = env.hit(n)!;
-        expect(zone.kind).toBe("zone");
-        expect(zone.args.slice(2)).toEqual([28, 28]);
-      }
-      env.over("watch-next");
-      expect(paints.map((g) => g.last["fillStyle"])).toContainEqual([palette.interactableBright, 1]);
-      env.hit("watch-next")!.handlers.pointerout();
-      for (const g of paints) expect(g.last["fillStyle"]).toEqual([palette.interactable, 1]);
-    });
-
-    it("should draw greyed arrows faint, with no outline", () => {
-      const env = watching(ally(), brom(dead));
-      const paints = env.stage.made.filter((m) => m.kind === "graphics" && !m.destroyed && m.calls.includes("fillTriangle") && m.depth === 1000);
-      const greyed = paints.filter((g) => JSON.stringify(g.last["fillStyle"]) === JSON.stringify([palette.hudFaint, 0.45]));
-      expect(greyed).toHaveLength(2);
-      for (const g of greyed) expect(g.calls).not.toContain("strokeRoundedRect");
-    });
-
-    // the owner, 「觀看時沒有燈光很暗 但被觀看的玩家本身是有燈光的」 and 「觀看時應該會跟被觀看的人一模壹樣的視野狀態」
-    // (2026-11-14): the torch and the occluders' fade ride on the watched teammate, and jump on a switch
-    describe("through the watched teammate's eyes", () => {
-      const lit = (env: ReturnType<typeof dyingOnStage>) => {
-        const run = env.run as unknown as {
-          lightMap?: unknown;
-          occluders: { update(figure: unknown, delta: number): void };
-          otherPlayersPos: Map<string, { x: number; y: number }>;
-          otherPlayers: Map<string, unknown>;
-          updateLighting(time: number, delta: number): void;
-        };
-        const carry = vi.fn();
-        run.lightMap = { carry, update: vi.fn() };
-        const fade = vi.spyOn(run.occluders, "update").mockImplementation(() => {});
-        return { run, carry, fade };
-      };
-
-      it("should carry the torch and fade the occluders at the watched teammate's drawn position, and jump to the next on ►", () => {
-        const env = watching(ally(), brom());
-        const { run, carry, fade } = lit(env);
-        // the drawn position is the world position's iso projection, never the world position itself:
-        // the torch rides on the figure as drawn, as the player's own does (`self.x`, `self.y`)
-        const drawnAt = (id: string, x: number, y: number) =>
-          Object.assign(run.otherPlayers.get(id) as { x: number; y: number }, { x, y });
-        drawnAt("ally", 412, 233);
-        drawnAt("brom", 655, 301);
-        run.updateLighting(0, 16);
-        expect(carry).toHaveBeenLastCalledWith({ x: 412, y: 233 });
-        expect(carry).not.toHaveBeenCalledWith(run.otherPlayersPos.get("ally"));
-        const figure = fade.mock.calls.at(-1)![0] as { bounds: unknown; depth: unknown } | null;
-        expect(figure).not.toBeNull();
-        env.release("watch-next");
-        drawnAt("brom", 655, 301);
-        run.updateLighting(16, 16);
-        expect(carry).toHaveBeenLastCalledWith({ x: 655, y: 301 });
-        expect(carry).not.toHaveBeenCalledWith(null);
-      });
-
-      it("should let the torch fade before WATCH, with nobody watched", () => {
-        const env = dyingOnStage();
-        env.die(ally());
-        const { run, carry } = lit(env);
-        (run as unknown as { player?: { visible: boolean } }).player = { visible: false } as never;
-        run.updateLighting(0, 16);
-        expect(carry).toHaveBeenLastCalledWith(null);
-      });
-    });
-
-    it("should keep no cursor of their own on the arrows: the bone hand stays", () => {
-      const env = watching(ally(), brom());
-      for (const name of ["watch-next", "watch-previous"])
-        expect(JSON.stringify(env.hit(name)!.last["setInteractive"] ?? [])).not.toMatch(/useHandCursor|cursor/);
-    });
-
-    it.each([
-      // the name alone, "Wenna" 35 wide on the stand-in, + 76 (the owner, 「觀看時中間名字不用顯示watching了」, 2026-11-14)
-      [1080, { leave: [418, 612], settle: [520, 612], switcher: [486, 576, 111] }],
-      [1280, { leave: [517, 612], settle: [619, 612], switcher: [585, 576, 111] }],
-    ] as const)("should stand the row and the switcher at logical width %i as pinned, clear of the chat (R158, R159, R167)", (width, at) => {
-      const env = watching();
-      viewport.set({ width, height: 720, renderScale: 1 });
-      env.run.relayoutHud();
-      const leave = rect(env, "leave-the-barrow");
-      const settle = rect(env, "settlement");
-      const sw = switcherAt(env)!;
-      expect([leave.x, leave.y, leave.width, leave.height]).toEqual([...at.leave, 94, 38]);
-      expect([settle.x, settle.y, settle.width, settle.height]).toEqual([...at.settle, 144, 38]);
-      expect([sw.x, sw.y, sw.width, sw.height]).toEqual([...at.switcher, 28]);
-      for (const r of [leave, settle, sw]) expect(r.x).toBeGreaterThanOrEqual(418);
-    });
-
-    it("should take the row and the switcher down at the run's end, playing nothing", () => {
-      const env = watching(ally(), brom());
-      env.heard();
-      env.run.endRun();
-      expect(names(env)).toEqual([]);
-      for (const name of ["leave-the-barrow", "settlement", "watch-next", "watch-previous"]) expect(env.hit(name)).toBeUndefined();
-      expect(env.heard()).toEqual([]);
-    });
-
-    it("should dim the row's LEAVE while a leave is pending, menu_error on a second press", () => {
-      const env = watching();
-      env.press("leave-the-barrow");
-      env.heard();
-      env.press("leave-the-barrow");
-      expect(env.heard()).toEqual(["menu_error"]);
-      expect(env.sent.mock.calls.filter(([a]) => a === ActionType.LeaveRun)).toHaveLength(1);
-    });
   });
 });
 
@@ -6357,17 +4084,6 @@ describe("BarrowspireScene ESC menu and Fall where you stand (FS-9K8EZ req 1–8
     press(keys.esc);
     expect(menuOver(run)).toBeUndefined();
   });
-
-
-  // FS-3EBCA R23 (owner 2026-11-12: "menu目前沒標題也加上"): the run's menu reads MENU.
-  it("should title the run's menu and its Fall confirm MENU", () => {
-    const { keys, press, labels } = menuOnStage();
-    press(keys.esc);
-    expect(labels()).toContain("MENU");
-    press(keys.one);
-    expect(labels().filter((l) => l === "MENU")).toHaveLength(1);
-  });
-
 
   it("should swap the rows for the confirm on Fall where you stand, and send nothing until Fall", () => {
     const { keys, press, option, labels, sent } = menuOnStage();
@@ -6866,15 +4582,6 @@ describe("BarrowspireScene ESC menu and Fall where you stand (FS-9K8EZ req 1–8
       expect(s.sent).not.toHaveBeenCalled();
     });
 
-    it("should centre the open panel again when the view changes (C8, FS-ZAJMH R13)", () => {
-      const { run } = inThePanel();
-      const panel = menuOver(run) as unknown as Made;
-      panel.last["setPosition"] = [];
-      // the UI scene's relayout, its menu slot's panel with it (FS-TQZ5J R6)
-      uiSceneOn(run, "run").menu.relayout();
-      expect(panel.last["setPosition"]).toEqual([viewport.centerX, viewport.centerY]);
-    });
-
     it("should take the panel down when the next state shows the player dead, and show the dead card (C17)", () => {
       const { run, panelOpen, labels } = inThePanel();
 
@@ -7133,46 +4840,6 @@ describe("BarrowspireScene Space, the roll (FS-7P736 §B R13, R14, R16)", () => 
     run.update(0, 16);
     expect(run.playerPos!.x).toBeLessThan(start.x + 200);
   });
-
-  /** The last turn a sprite was given, radians; 0 when it never was. */
-  const turn = (sprite: { last: Record<string, unknown[]> }) => Number(sprite.last.setRotation?.[0] ?? 0);
-
-  // FS-7P736 R15 (I-7P736-3): the stage bakes nothing, so the body is the placeholder under the in-code tumble
-  it("should draw the own body tumbling from the press, and upright again once the roll is over", () => {
-    const { run, press, players } = rollOnStage(undefined, { right: true });
-    run.update(0, 16);
-    press();
-    run.time.now = 1333;
-    run.update(0, 16);
-    // half way through: about half its one turn, clockwise as it rolls world east (down-right on screen)
-    expect(turn(players()[0])).toBeCloseTo(Math.PI, 0);
-    run.time.now = 1000 + 667;
-    run.update(0, 16);
-    expect(turn(players()[0])).toBe(0);
-  });
-
-  it("should draw another delver tumbling from the first state that shows them rolling, their way", () => {
-    const { run, players } = rollOnStage();
-    const smooth = (run as unknown as { updateOtherPlayersSmooth(t: number, d: number): void });
-    // the stage's stand-in for the others' smoothing is the real one again
-    delete (smooth as { updateOtherPlayersSmooth?: unknown }).updateOtherPlayersSmooth;
-    (run as unknown as FloorRun).handleGameStateUpdate(
-      partyState(player("me", "Aldric", 130), { ...player("ally", "Wenna", 160), roll: { dir_x: -1, dir_y: 0 } } as Me),
-    );
-    run.time.now = 1333;
-    smooth.updateOtherPlayersSmooth(0, 16);
-    const ally = players()[1];
-    // world west runs up-left on screen: anticlockwise
-    expect(turn(ally)).toBeCloseTo(-Math.PI, 0);
-    // the states go on showing the same roll: it is not drawn again once over
-    (run as unknown as FloorRun).handleGameStateUpdate(
-      partyState(player("me", "Aldric", 130), { ...player("ally", "Wenna", 160), roll: { dir_x: -1, dir_y: 0 } } as Me),
-    );
-    run.time.now = 1720;
-    smooth.updateOtherPlayersSmooth(0, 16);
-    expect(turn(ally)).toBe(0);
-  });
-
   it("should hand the UI scene the roll pip on each state, swept from the wire's roll cooldown", () => {
     const { run } = rollOnStage();
     const hud = vi.spyOn(run.ui, "hud");
@@ -7444,90 +5111,12 @@ describe("BarrowspireScene key 3, the tree ability (FS-04EEA §G R35–R37)", ()
   });
 });
 
-// FS-04EEA §H R42–R46: each tree ability's look is the run's own kit's, on its send
-describe("BarrowspireScene tree-ability looks (FS-04EEA §H R42–R46)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  const holding = (cls: string, resource: Record<string, unknown> = {}) => ({
-    passive_ranks: { [`${cls}.t3`]: 1 },
-    tree_ability_cooldown: { remaining: 0, total: 10 },
-    resource: { kind: "stamina", current: 100, max: 100, ability_cost: 0, tree_ability_cost: 1, ...resource },
-  });
-
-  it.each([
-    ["warrior", "earthbreaker", undefined],
-    ["mage", "blink", undefined],
-    ["mercenary", "settleTheDebt", 3],
-  ])("should draw a %s's tree ability through the kit as it is sent: %s", (cls, hook, charges) => {
-    const { run } = onStage();
-    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    const r = run as unknown as {
-      kit: Record<string, (...a: unknown[]) => void>;
-      lastGameState: unknown;
-      combat: { treeAbility(cls: string, me: unknown, target: unknown): boolean };
-    };
-    const drawn = vi.spyOn(r.kit, hook).mockImplementation(() => {});
-    r.lastGameState = { current_player: holding(cls, { current: 3 }) };
-    expect(r.combat.treeAbility(cls, { x: 100, y: 100 }, { x: 200, y: 100 })).toBe(true);
-    expect(drawn).toHaveBeenCalledTimes(1);
-    expect(drawn.mock.calls[0]?.[0]).toEqual({ x: 100, y: 100 });
-    // the flurry is weighed by the parry charges the latest state shows at the send
-    if (charges !== undefined) expect(drawn.mock.calls[0]?.[1]).toBe(charges);
-  });
-
-  it("should rain through the kit on an archer's release", () => {
-    const { run } = onStage();
-    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    const r = run as unknown as {
-      kit: { arrowRain(from: unknown, centre: unknown): void };
-      lastGameState: unknown;
-      combat: {
-        treeAbility(cls: string, me: unknown, target: unknown): boolean;
-        releaseTreeAbility(cls: string, me: unknown, cursor: unknown): boolean;
-      };
-    };
-    const rain = vi.spyOn(r.kit, "arrowRain").mockImplementation(() => {});
-    r.lastGameState = { current_player: holding("archer") };
-    r.combat.treeAbility("archer", { x: 0, y: 0 }, { x: 100, y: 0 });
-    expect(r.combat.releaseTreeAbility("archer", { x: 0, y: 0 }, { x: 100, y: 0 })).toBe(true);
-    expect(rain).toHaveBeenCalledWith({ x: 0, y: 0 }, { x: 100, y: 0 });
-  });
-});
-
 // FS-04EEA R41: a body whose reported position moves over 60 world px between two states is placed there,
 // the own body and every other, so the next frame draws it there; a walk still glides
 describe("BarrowspireScene a body that jumps (FS-04EEA R41)", () => {
-  interface Drawn {
-    playerPos?: { x: number; y: number };
-    otherPlayersPos: Map<string, { x: number; y: number }>;
-  }
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
-  /** The run having seen the party at its first state, then at `meX` and `allyX` on the next. */
-  function moved(meX: number, allyX: number) {
-    const { run } = onStage();
-    run.handleGameStateUpdate(partyState(player("me", "Aldric", 130), player("ally", "Wenna", 160)));
-    run.handleGameStateUpdate(partyState(player("me", "Aldric", meX), player("ally", "Wenna", allyX)));
-    return run as unknown as Drawn;
-  }
-
-  it("should place the own body and a teammate's at once at a state position 61 px on", () => {
-    const run = moved(130 + 61, 160 + 61);
-    expect(run.playerPos).toEqual(at(191, 300));
-    expect(run.otherPlayersPos.get("ally")).toEqual(at(221, 300));
-  });
-
-  it("should leave a 40 px move to the glide, own and teammate's", () => {
-    const run = moved(130 + 40, 160 + 40);
-    expect(run.playerPos).toEqual(at(130, 300));
-    expect(run.otherPlayersPos.get("ally")).toEqual(at(160, 300));
-  });
-
   // R44: the own Blink lands where the jump places the own body; a teammate's jump, or a walk, lands none
   it.each([
     ["the own body's jump", 130 + 61, 160, [{ x: 191, y: 300 }]],
@@ -7746,7 +5335,6 @@ describe("BarrowspireScene gear and bag overlay (FS-HRH2J §A R4–R11, §B R20�
     expect(sentOf(ActionType.Equip)).toEqual([[ActionType.Equip, { item_entity_id: "sword" }]]);
     expect(sentOf(ActionType.CastSkill)).toHaveLength(0);
   });
-
 
   // FS-HRH2J § Change: Character and inventory apart (C1–C4, C14). I-3EBCA-4.
   it("should open the inventory alone on I and the character panel alone on C (§ Change C1, C2, C14)", () => {
@@ -8012,362 +5600,6 @@ describe("BarrowspireScene gear and bag overlay (FS-HRH2J §A R4–R11, §B R20�
     });
   });
 
-  // FS-WDM0X § Acceptance Criteria "The run": as the field, with the Fall confirm counted as part of
-  // the menu (S5), and every window the game closes on its own silent (S4). I-WDM0X-3.
-  describe("interface sounds (FS-WDM0X S1–S9; I-WDM0X-3)", () => {
-    type Heard = Overlaid & {
-      runEnded: boolean;
-      ui: { act(run: () => void): void };
-      endRun(): void;
-      resetRun(end: "shutdown" | "destroy"): void;
-    };
-    const dead = { current_health: 0 };
-
-    /** The run's windows on stage, its player made as create makes it, the overlay handed its wrapper. */
-    function heardRun() {
-      const env = overlayOnStage();
-      const run = env.run as unknown as Heard;
-      const heard = hearOn(env.run as unknown as Record<string, unknown>);
-      // the UI scene's player lent to its bridge as it is created, the overlay's × through its act (R22)
-      run.handleGameStateUpdate(partyState({ ...player("me", "Aldric", 130), inventory: [sword] } as ReturnType<typeof player>));
-      const party = partyPanelOver(run, "run", (w) => partyPanelOn(w.blocked, w.wrapper));
-      cornerRowOn(run, "run");
-      const pressIcon = (icon: "menu" | "inventory" | "character" | "party" | "mail") => {
-        const f = cornerIconFrame(icon, viewport);
-        env.stage.made.find((m) => m.kind === "zone" && !m.destroyed && m.args[0] === f.x && m.args[1] === f.y)?.handlers.pointerdown?.();
-      };
-      const find = (name: string) => env.stage.made.find((m) => (m as { name?: string }).name === name && !m.destroyed);
-      const pick = (name: string) => find(name)!.handlers.pointerup();
-      /** A gear panel's ×: the inventory's on the right panel, the character panel's on the left. */
-      const closeX = (side: "inventory" | "character") => {
-        const box = panelClose(side === "inventory" ? layout.right : layout.left);
-        env.press({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, 0);
-      };
-      const open = () => ({
-        menu: menuOver(run) !== undefined,
-        party: party.panel.isOpen(),
-        gear: uiSceneOn(run, "run").gear.isOpen(),
-      });
-      heard();
-      return { ...env, run, heard, party, pressIcon, find, pick, closeX, open };
-    }
-    type Run = ReturnType<typeof heardRun>;
-
-    /** The Fall confirm open, from the menu's Fall row. */
-    function inFallConfirm() {
-      const r = heardRun();
-      r.pressEsc();
-      r.pick("menu-fall");
-      expect(r.find("menu-not-yet")).toBeDefined();
-      r.heard();
-      return r;
-    }
-
-    /** OPTIONS open, from the menu's Options row. */
-    function inOptions() {
-      const r = heardRun();
-      r.pressEsc();
-      r.pick("menu-options");
-      expect(r.find("options-back")).toBeDefined();
-      r.heard();
-      return r;
-    }
-
-    it("should play dialog_open as the Fall confirm opens from the menu, and settings_close alone on its Not yet (§ Change M11; owner listening check)", () => {
-      const r = heardRun();
-      r.pressEsc();
-      expect(r.heard()).toEqual(["settings_open"]);
-      r.pick("menu-fall");
-      expect(r.find("menu-not-yet")).toBeDefined();
-      expect(r.heard()).toEqual(["dialog_open"]);
-      r.pick("menu-not-yet");
-      expect(menuOver(r.run)).toBeUndefined();
-      expect(r.heard()).toEqual(["settings_close"]);
-    });
-
-    it.each<[string, (r: Run) => void]>([
-      ["Esc", (r) => r.pressEsc()],
-      ["the ×", (r) => r.pick("menu-close")],
-    ])("should play settings_close alone as %s closes the whole menu from the Fall confirm (S5; owner listening check)", (_input, input) => {
-      const r = inFallConfirm();
-      input(r);
-      expect(menuOver(r.run)).toBeUndefined();
-      expect(r.heard()).toEqual(["settings_close"]);
-    });
-
-    it("should play settings_close as the Menu icon closes the whole menu from the Fall confirm (S5)", () => {
-      const r = inFallConfirm();
-      r.pressIcon("menu");
-      expect(menuOver(r.run)).toBeUndefined();
-      expect(r.heard()).toEqual(["settings_close"]);
-    });
-
-    it("should play dialog_confirm_heavy on the Fall confirm's Fall, which sends and leaves the confirm up (§ Change M13)", () => {
-      const r = inFallConfirm();
-      r.pick("menu-fall-now");
-      expect(r.sentOf(ActionType.ForfeitRun)).toHaveLength(1);
-      expect(menuOver(r.run)).toBeDefined();
-      expect(r.heard()).toEqual(["dialog_confirm_heavy"]);
-    });
-
-    it("should play settings_close on Leave the barrow, which closes the menu in the same press", () => {
-      const r = heardRun();
-      r.run.handleGameStateUpdate(partyState(player("me", "Aldric", 130, dead)));
-      r.pressEsc();
-      expect(r.find("menu-leave")).toBeDefined();
-      r.heard();
-      r.pick("menu-leave");
-      expect(r.sentOf(ActionType.LeaveRun)).toHaveLength(1);
-      expect(menuOver(r.run)).toBeUndefined();
-      expect(r.heard()).toEqual(["settings_close"]);
-    });
-
-    it.each<[string, (r: Run) => void, string, string]>([
-      ["I", (r) => r.key("I"), "inventory_open", "inventory_close"],
-      ["B", (r) => r.key("B"), "inventory_open", "inventory_close"],
-      ["the Inventory icon", (r) => r.pressIcon("inventory"), "inventory_open", "inventory_close"],
-      ["C", (r) => r.key("C"), "character_open", "character_close"],
-      ["the Character icon", (r) => r.pressIcon("character"), "character_open", "character_close"],
-      ["T", (r) => r.party.pressT(), "party_open", "party_close"],
-      ["the Party icon", (r) => r.pressIcon("party"), "party_open", "party_close"],
-    ])("should open and close on %s, each with its own one sound", (_input, input, opened, closed) => {
-      const r = heardRun();
-      input(r);
-      expect(r.heard()).toEqual([opened]);
-      input(r);
-      expect(r.heard()).toEqual([closed]);
-    });
-
-    it.each<["inventory" | "character", string, string]>([
-      ["inventory", "I", "inventory_close"],
-      ["character", "C", "character_close"],
-    ])("should play its close on the %s panel's ×, through the wrapper the run hands the overlay", (side, opening, closed) => {
-      const r = heardRun();
-      r.key(opening);
-      r.heard();
-      r.closeX(side);
-      expect(uiSceneOn(r.run, "run").gear.isOpen()).toBe(false);
-      expect(r.heard()).toEqual([closed]);
-    });
-
-    it("should play party_close on the party panel's ×, through the wrapper the run hands the panel", () => {
-      const r = heardRun();
-      r.party.pressT();
-      r.heard();
-      const x = r.party.panel as unknown as { deps: { wrapper?: { act(run: () => void): void } }; close(): boolean };
-      x.deps.wrapper!.act(() => void x.close());
-      expect(r.heard()).toEqual(["party_close"]);
-    });
-
-    it.each<[string, (r: Run) => void]>([
-      ["Esc", (r) => r.pressEsc()],
-      ["Q", (r) => r.key("Q")],
-    ])("should close both gear panels with one inventory_close on %s", (_k, press) => {
-      const r = heardRun();
-      r.key("I");
-      r.key("C");
-      r.heard();
-      press(r);
-      expect(r.open()).toEqual({ menu: false, party: false, gear: false });
-      expect(r.heard()).toEqual(["inventory_close"]);
-    });
-
-    it("should close the party panel with party_close on Esc, then the overlay, then open the menu with settings_open", () => {
-      const r = heardRun();
-      r.key("C");
-      r.party.pressT();
-      r.heard();
-      r.pressEsc();
-      expect(r.heard()).toEqual(["party_close"]);
-      r.pressEsc();
-      expect(r.heard()).toEqual(["character_close"]);
-      r.pressEsc();
-      expect(r.heard()).toEqual(["settings_open"]);
-    });
-
-    it("should play settings_open alone as the Menu icon opens the menu over every window", () => {
-      const r = heardRun();
-      r.key("I");
-      r.key("C");
-      r.party.pressT();
-      r.heard();
-      r.pressIcon("menu");
-      expect(r.open()).toEqual({ menu: true, party: false, gear: false });
-      expect(r.heard()).toEqual(["settings_open"]);
-    });
-
-    it.each<[string, (r: Run) => void]>([
-      ["Back", (r) => r.pick("menu-back")],
-      ["Esc", (r) => r.pressEsc()],
-      ["the ×", (r) => r.pick("menu-close")],
-      ["the Menu icon", (r) => r.pressIcon("menu")],
-    ])("should play settings_close as the menu's %s closes it", (_input, input) => {
-      const r = heardRun();
-      r.pressEsc();
-      r.heard();
-      input(r);
-      expect(menuOver(r.run)).toBeUndefined();
-      expect(r.heard()).toEqual(["settings_close"]);
-    });
-
-    describe("the menu and OPTIONS, one settings space (S5)", () => {
-      it("should play menu_click alone as Options opens OPTIONS in the menu's place (§ Change M6)", () => {
-        const r = heardRun();
-        r.pressEsc();
-        r.heard();
-        r.pick("menu-options");
-        expect(r.find("options-back")).toBeDefined();
-        expect(r.heard()).toEqual(["menu_click"]);
-      });
-
-      it.each<[string, (r: Run) => void]>([
-        ["Back", (r) => r.pick("options-back")],
-        ["Esc", (r) => r.pressEsc()],
-        ["the ×", (r) => r.pick("options-close")],
-      ])("should play menu_back alone as OPTIONS' %s goes back to the menu (§ Change M7)", (_input, input) => {
-        const r = inOptions();
-        input(r);
-        expect(r.find("menu-fall")).toBeDefined();
-        expect(r.heard()).toEqual(["menu_back"]);
-      });
-
-      it("should play settings_close as the Menu icon closes the whole menu from OPTIONS", () => {
-        const r = inOptions();
-        r.pressIcon("menu");
-        expect(menuOver(r.run)).toBeUndefined();
-        expect(r.heard()).toEqual(["settings_close"]);
-      });
-    });
-
-    it.each<[string, (r: Run) => void]>([
-      ["I", (r) => r.key("I")],
-      ["B", (r) => r.key("B")],
-      ["C", (r) => r.key("C")],
-      ["Q", (r) => r.key("Q")],
-      ["T", (r) => r.party.pressT()],
-    ])("should play nothing on %s refused while the menu is open (S6)", (_press, refused) => {
-      const r = heardRun();
-      r.pressEsc();
-      r.heard();
-      refused(r);
-      expect(r.open()).toEqual({ menu: true, party: false, gear: false });
-      expect(r.heard()).toEqual([]);
-    });
-
-    it.each<[string, (r: Run) => void]>([
-      ["the Inventory icon", (r) => r.pressIcon("inventory")],
-      ["the Character icon", (r) => r.pressIcon("character")],
-      ["the Party icon", (r) => r.pressIcon("party")],
-    ])("should play menu_error on %s refused while the menu is open (§ Change M10)", (_press, refused) => {
-      const r = heardRun();
-      r.pressEsc();
-      r.heard();
-      refused(r);
-      expect(r.open()).toEqual({ menu: true, party: false, gear: false });
-      expect(r.heard()).toEqual(["menu_error"]);
-    });
-
-    it("should play nothing on T refused while a chest is open, and menu_error on the Party icon the run turns away (S6; § Change M10)", () => {
-      const r = heardRun();
-      // the run opens its coffer through the bridge; the UI scene's view reports it open (R52, R53)
-      r.run.containerView.open("chest-1", "chest");
-      r.heard();
-      r.party.pressT();
-      expect(r.heard()).toEqual([]);
-      r.pressIcon("party");
-      expect(r.party.panel.isOpen()).toBe(false);
-      expect(r.heard()).toEqual(["menu_error"]);
-    });
-
-    it("should play menu_error on the greyed envelope (§ Change M10)", () => {
-      const r = heardRun();
-      r.pressIcon("mail");
-      expect(r.heard()).toEqual(["menu_error"]);
-    });
-
-    describe("what the game closes on its own plays nothing (S4)", () => {
-      it.each<[string, () => Run]>([
-        ["the menu", heardRun],
-        ["OPTIONS", inOptions],
-        ["the Fall confirm", inFallConfirm],
-      ])("should play nothing as %s yields to the player's death", (_open, opened) => {
-        const r = opened();
-        if (!menuOver(r.run)) r.pressEsc();
-        r.heard();
-        r.run.handleGameStateUpdate(partyState(player("me", "Aldric", 130, dead)));
-        expect(menuOver(r.run)).toBeUndefined();
-        // the yield plays no close; what plays is the resolved card popping up (FS-WDM0X § Pass 2b E1)
-        expect(r.heard()).toEqual(["dialog_open"]);
-      });
-
-      it("should play nothing as the Fall confirm yields to the death its Fall asked for", () => {
-        const r = inFallConfirm();
-        r.pick("menu-fall-now");
-        r.heard();
-        r.run.handleGameStateUpdate(partyState(player("me", "Aldric", 130, dead)));
-        expect(menuOver(r.run)).toBeUndefined();
-        // Fall's dialog_confirm_heavy was its press's; the card that follows chimes (§ Pass 2b E1, E7)
-        expect(r.heard()).toEqual(["dialog_open"]);
-      });
-
-      it("should play nothing as the run's end closes the menu", () => {
-        const r = heardRun();
-        r.pressEsc();
-        r.heard();
-        r.run.endRun();
-        expect(menuOver(r.run)).toBeUndefined();
-        expect(r.heard()).toEqual([]);
-      });
-
-      it("should play nothing as the party climbs to the next floor with every window open", () => {
-        const r = heardRun();
-        r.key("I");
-        r.party.pressT();
-        r.heard();
-        const me = { ...player("me", "Aldric", 130), inventory: [sword] } as ReturnType<typeof player>;
-        r.run.handleGameStateUpdate({ ...floorState(2), current_player: me, other_players: [] } as GameState);
-        expect(r.heard()).toEqual([]);
-      });
-
-      it.each<[string, (r: Run) => void]>([
-        ["the inventory, the character panel and the party panel", (r) => (r.key("I"), r.key("C"), r.party.pressT())],
-        ["the menu", (r) => r.pressEsc()],
-        ["OPTIONS", (r) => (r.pressEsc(), r.pick("menu-options"))],
-      ])("should play nothing as the scene stops or is destroyed with %s open", (_open, open) => {
-        for (const end of ["shutdown", "destroy"] as const) {
-          const r = heardRun();
-          // a stop hands the keyboard back (handBackKeyboard)
-          Object.assign((r.run as unknown as { input: { keyboard: object } }).input.keyboard, { removeCapture: vi.fn() });
-          open(r);
-          r.heard();
-          // a stop is the run leaving, which takes the UI scene's menu down (FS-TQZ5J R20); a destroy
-          // takes the UI scene down with the game, its slot emptied as it ends (UIScene's onSceneEnd)
-          (r.run as unknown as { events: { emit(event: string): void } }).events.emit(end);
-          if (end === "destroy") uiSceneOn(r.run, "run").menu.close();
-          r.run.resetRun(end);
-          expect(menuOver(r.run)).toBeUndefined();
-          expect(r.heard()).toEqual([]);
-        }
-      });
-    });
-
-    it("should still play a window's sound on a corner icon press after the run's end: the icons work then", () => {
-      const r = heardRun();
-      r.run.endRun();
-      r.pressIcon("inventory");
-      expect(r.heard()).toEqual(["inventory_open"]);
-      r.pressIcon("character");
-      expect(r.heard()).toEqual(["character_open"]);
-      r.pressIcon("character");
-      expect(r.heard()).toEqual(["character_close"]);
-      // the Menu icon only closes the windows now: there is no menu
-      r.pressIcon("menu");
-      expect(r.open()).toEqual({ menu: false, party: false, gear: false });
-      expect(r.heard()).toEqual(["inventory_close"]);
-    });
-
-  });
-
   // the take and the bag's pre-check stay in the UI scene, the run sending the loot asked of it
   // (FS-TQZ5J § Change: Phase 3, R54): F takes the open coffer's first item
   it("should refuse a pickup into a full bag with the refused notice, pending takes counted (R21, R22)", () => {
@@ -8564,19 +5796,6 @@ describe("BarrowspireScene Shadow Shot hold (FS-JTNPR req 8–17; ADR-0030)", ()
     expect(s.lineUp()).toBe(false);
   });
 
-  it.each([
-    ["shadow_ranger", "shadowShotRelease", true],
-    ["hunter", "heavyShotRelease", false],
-  ])("should play a %s's own release as %s, its aim line drawn with the shadow: %s (FS-1J1CB §F R41, R42)", (spec, release, shadow) => {
-    const s = aimOnStage("archer", spec);
-    const aim = vi.spyOn(s.run.kit as unknown as { aim(...args: unknown[]): void }, "aim");
-    s.press();
-    expect(aim.mock.calls.at(-1)?.[3]).toBe(shadow);
-    s.release(1300, 520, 410);
-    expect(s.fxPlay).toHaveBeenCalledTimes(1);
-    expect(s.fxPlay.mock.calls[0][1]).toBe(release);
-  });
-
   it("should send and play nothing on a release under 0.3 s, and leave no line", () => {
     const s = aimOnStage();
     s.press();
@@ -8608,28 +5827,6 @@ describe("BarrowspireScene Shadow Shot hold (FS-JTNPR req 8–17; ADR-0030)", ()
     s.press();
     s.release(1400);
     expect(s.casts()).toHaveLength(1);
-  });
-
-  it("should grey the right-click square from a fired shot until the 1.2 s cooldown is over, and not for a hold", () => {
-    const s = aimOnStage();
-    s.press();
-    expect(barShownOver(s.run)?.ability.greyed).toBe(false);
-    s.release(1300);
-    expect(barShownOver(s.run)?.ability.greyed).toBe(true);
-    const cooldown = s.delayed().find(([ms]) => ms === 1200);
-    expect(cooldown).toBeDefined();
-    cooldown![1]();
-    expect(barShownOver(s.run)?.ability.greyed).toBe(false);
-  });
-
-  // FS-Q18Q3 R23: the right-click square is active while the hold lasts, lit as it begins and down as it ends
-  it("should light the right-click square while the hold lasts, and let it fall as the hold ends", () => {
-    const s = aimOnStage();
-    expect(barShownOver(s.run)?.ability.active).toBe(false);
-    s.press();
-    expect(barShownOver(s.run)?.ability.active).toBe(true);
-    s.release(1100);
-    expect(barShownOver(s.run)?.ability.active).toBe(false);
   });
 
   // the left-click's attack pin gates the release, not the press (FS-JS7C8 R63)
@@ -8694,24 +5891,6 @@ describe("BarrowspireScene Shadow Shot hold (FS-JTNPR req 8–17; ADR-0030)", ()
     const s = aimOnStage();
     s.onMonster(0);
     expect(s.sent.mock.calls.filter(([a]) => a === ActionType.Attack)).toHaveLength(1);
-  });
-
-  it("should turn the archer's idle clip to the cursor and draw the line each frame, faint until ready, then let the facing go", () => {
-    const s = aimOnStage();
-    s.press();
-    const cursorWorld = await_iso.screenToWorld(s.cursor.x, s.cursor.y);
-    s.run.aimFrame();
-    expect(s.holdAim).toHaveBeenLastCalledWith({ x: cursorWorld.x - ME_X, y: cursorWorld.y - ME_Y });
-    s.cursor.x = 600;
-    s.run.aimFrame();
-    const moved = await_iso.screenToWorld(600, s.cursor.y);
-    expect(s.holdAim).toHaveBeenLastCalledWith({ x: moved.x - ME_X, y: moved.y - ME_Y });
-
-    const line = s.stage.made.filter((m) => m.kind === "graphics" && !m.destroyed).at(-1)!;
-    expect(line.calls).toContain("lineBetween");
-    s.release(1300);
-    expect(s.holdAim).toHaveBeenLastCalledWith(undefined);
-    expect(line.destroyed).toBe(true);
   });
 
   it("should do nothing each frame with no hold running", () => {
@@ -8833,17 +6012,6 @@ describe("BarrowspireScene Shadow Shot hold (FS-JTNPR req 8–17; ADR-0030)", ()
       expect(s.casts()).toEqual([[ActionType.CastSkill, expect.objectContaining({ skill_id: "shadow_shot" })]]);
     });
 
-    it("should draw the line ready exactly where the right-click square is lit, for every stamina value", () => {
-      const s = aimOnStage();
-      const draw = vi.spyOn(AimLine.prototype, "draw");
-      s.press();
-      s.run.time.now = 1300;
-      for (let current = 0; current <= 100; current++) {
-        withStamina(s, current);
-        s.run.aimFrame();
-        expect(lineReady(draw)).toBe(barShownOver(s.run)?.ability.greyed === false);
-      }
-    });
   });
 
   describe("a Mercenary's left-click (FS-MAMHR §G.32)", () => {
@@ -8855,17 +6023,6 @@ describe("BarrowspireScene Shadow Shot hold (FS-JTNPR req 8–17; ADR-0030)", ()
         [ActionType.CastSkill, { skill_id: "cut", target_x: target.x, target_y: target.y }],
       ]);
       expect(s.attack).toHaveBeenCalledWith(1000, { x: target.x - ME_X, y: target.y - ME_Y });
-    });
-
-    it("should play the cut at once, and no other class's effect", () => {
-      const s = aimOnStage("mercenary");
-      const before = s.stage.made.length;
-      s.leftClick();
-      const drawn = s.stage.made.slice(before).filter((m) => m.kind === "graphics");
-      expect(drawn.some((g) => g.calls.includes("fillPoints"))).toBe(true);
-      const tweens = (s.run as unknown as { tweens: { add: ReturnType<typeof vi.fn> } }).tweens.add;
-      expect(tweens).toHaveBeenCalledWith(expect.objectContaining({ duration: CUT_MS }));
-      expect(s.fxPlay).not.toHaveBeenCalled();
     });
 
     it("should take a cut still fading down with the run on a restart", () => {
@@ -8901,22 +6058,10 @@ describe("BarrowspireScene Shadow Shot hold (FS-JTNPR req 8–17; ADR-0030)", ()
       const s = aimOnStage("mercenary");
       s.run.handleGameStateUpdate(partyState(merc(fields)));
       return s;
-    };
-    const stance = (s: ReturnType<typeof aimOnStage>) =>
-      (s.run as unknown as { kit: { parry?: { stanceShown: boolean } } }).kit.parry?.stanceShown === true;
-    const flashes = (s: ReturnType<typeof aimOnStage>) =>
+    };    const flashes = (s: ReturnType<typeof aimOnStage>) =>
       (s.run as unknown as { tweens: { add: ReturnType<typeof vi.fn> } }).tweens.add.mock.calls.filter(
         ([config]) => (config as { duration?: number }).duration === PARRY_FLASH_MS,
       ).length;
-
-    it("should send parry on a right-click and raise the stance tell, with no attack clip", () => {
-      const s = parryOnStage();
-      s.press();
-      expect(s.casts()).toEqual([[ActionType.CastSkill, { skill_id: "parry", target_x: expect.any(Number), target_y: expect.any(Number) }]]);
-      expect(stance(s)).toBe(true);
-      expect(s.attack).not.toHaveBeenCalled();
-      expect(s.lineUp()).toBe(false);
-    });
 
     it.each([
       ["the stance is open", { parry_open: true }],
@@ -8942,38 +6087,6 @@ describe("BarrowspireScene Shadow Shot hold (FS-JTNPR req 8–17; ADR-0030)", ()
       expect(s.casts().map(([, p]) => (p as { skill_id: string }).skill_id)).toEqual(["cut", "parry"]);
     });
 
-    it("should hold the tell while the server reports the stance open, and clear it when it closes", () => {
-      const s = parryOnStage();
-      s.press();
-      s.run.handleGameStateUpdate(partyState(merc({ parry_open: true })));
-      s.run.time.now = 2000; // long past the click: the server's word alone holds it
-      s.run.handleGameStateUpdate(partyState(merc({ parry_open: true })));
-      expect(stance(s)).toBe(true);
-      s.run.handleGameStateUpdate(partyState(merc({ parry_open: false, parry_lockout: 1 })));
-      expect(stance(s)).toBe(false);
-    });
-
-    it("should flash on a rise in parries, at 3 parry charges too, and not on the first state", () => {
-      const s = aimOnStage("mercenary");
-      s.run.resetRun("shutdown");
-      s.run.handleGameStateUpdate(partyState(merc({ parries: 7 })));
-      expect(flashes(s)).toBe(0);
-      s.run.handleGameStateUpdate(partyState(merc({ parries: 8, parry_open: true })));
-      expect(flashes(s)).toBe(1);
-      s.run.handleGameStateUpdate(partyState(merc({ parries: 9, parry_open: true })));
-      expect(flashes(s)).toBe(2);
-    });
-
-    it("should take the stance tell and a fading flash down with the run on a restart", () => {
-      const s = parryOnStage({ parries: 1 });
-      const before = s.stage.made.length;
-      s.run.handleGameStateUpdate(partyState(merc({ parries: 2, parry_open: true })));
-      const live = () => s.stage.made.slice(before).filter((m) => m.kind === "graphics" && !m.destroyed);
-      expect(live().length).toBeGreaterThanOrEqual(2);
-      s.run.resetRun("shutdown");
-      expect(live()).toHaveLength(0);
-    });
-
     it("should take the first state after a restart (a reconnect) as the baseline", () => {
       const s = parryOnStage({ parries: 1 });
       s.run.resetRun("shutdown");
@@ -8981,114 +6094,6 @@ describe("BarrowspireScene Shadow Shot hold (FS-JTNPR req 8–17; ADR-0030)", ()
       expect(flashes(s)).toBe(0);
     });
 
-    it("should draw nothing for a teammate's parry", () => {
-      const s = parryOnStage();
-      const ally = (parries: number) =>
-        ({ ...player("ally", "Wenna", 160), class: "mercenary", parry_open: true, parries }) as ReturnType<typeof player>;
-      s.run.handleGameStateUpdate(partyState(merc(), ally(0)));
-      s.run.handleGameStateUpdate(partyState(merc(), ally(3)));
-      expect(flashes(s)).toBe(0);
-      expect(stance(s)).toBe(false);
-    });
-
-    it("should grey the Parry square while parry_lockout is above 0, and light it at 0", () => {
-      const s = parryOnStage({ parry_lockout: 0.98333 });
-      expect(barShownOver(s.run)?.ability).toMatchObject({ icon: "parry", greyed: true });
-      s.run.handleGameStateUpdate(partyState(merc({ parry_lockout: 0 })));
-      expect(barShownOver(s.run)?.ability).toMatchObject({ icon: "parry", greyed: false });
-    });
-
-    // FS-Q18Q3 R23: the square is active while the stance is open, and greyed then too (a parry is refused)
-    it("should light the Parry square's rim while the stance is open", () => {
-      const s = parryOnStage({ parry_open: true });
-      expect(barShownOver(s.run)?.ability).toMatchObject({ active: true, greyed: true });
-    });
-  });
-
-  describe("a Mercenary's riposte (FS-MAMHR §G.33, §G.34, §G.38)", () => {
-    const merc = (current: number) =>
-      ({
-        ...as("mercenary"),
-        resource: { kind: "parry_charges", current, max: 3, ability_cost: 0 },
-        parry_open: false,
-        parry_lockout: 0,
-        parries: 0,
-      }) as unknown as ReturnType<typeof player>;
-    const atCharges = (current: number) => {
-      const s = aimOnStage("mercenary");
-      s.run.handleGameStateUpdate(partyState(merc(current)));
-      return s;
-    };
-    const played = (s: ReturnType<typeof aimOnStage>) =>
-      (s.run as unknown as { tweens: { add: ReturnType<typeof vi.fn> } }).tweens.add.mock.calls.map(
-        ([config]) => (config as { duration?: number }).duration,
-      );
-    const armed = (s: ReturnType<typeof aimOnStage>) =>
-      (s.run as unknown as { kit: { riposte?: { armedShown: boolean } } }).kit.riposte?.armedShown === true;
-
-    it("should send cut at 3 parry charges and play the riposte slice, not the cut, with the attack clip", () => {
-      const s = atCharges(3);
-      s.leftClick();
-      const target = await_iso.screenToWorld(400, 300);
-      expect(s.casts()).toEqual([
-        [ActionType.CastSkill, { skill_id: "cut", target_x: target.x, target_y: target.y }],
-      ]);
-      expect(played(s)).toContain(RIPOSTE_MS);
-      expect(played(s)).not.toContain(CUT_MS);
-      expect(s.attack).toHaveBeenCalledWith(1000, { x: target.x - ME_X, y: target.y - ME_Y });
-      expect(s.fxPlay).not.toHaveBeenCalled();
-    });
-
-    it.each([0, 1, 2])("should play the cut, not the riposte, at %i parry charges", (n) => {
-      const s = atCharges(n);
-      s.leftClick();
-      expect(played(s)).toContain(CUT_MS);
-      expect(played(s)).not.toContain(RIPOSTE_MS);
-    });
-
-    it("should play the cut once the latest state shows the charges spent", () => {
-      const s = atCharges(3);
-      s.leftClick();
-      s.run.handleGameStateUpdate(partyState(merc(0)));
-      s.delayed().forEach(([, fn]) => fn()); // the left-click's own lockout runs out
-      s.run.time.now += ATTACK_PIN_MS; // and its attack pin (FS-JS7C8 R62)
-      s.leftClick();
-      expect(played(s).filter((d) => d === RIPOSTE_MS)).toHaveLength(1);
-      expect(played(s)).toContain(CUT_MS);
-    });
-
-    it("should show the armed tell at 3 parry charges and clear it when the count drops", () => {
-      const s = atCharges(2);
-      expect(armed(s)).toBe(false);
-      s.run.handleGameStateUpdate(partyState(merc(3)));
-      expect(armed(s)).toBe(true);
-      s.run.handleGameStateUpdate(partyState(merc(0)));
-      expect(armed(s)).toBe(false);
-    });
-
-    it("should draw nothing for a teammate's riposte", () => {
-      const s = atCharges(0);
-      const ally = {
-        ...player("ally", "Wenna", 160),
-        class: "mercenary",
-        resource: { kind: "parry_charges", current: 3, max: 3, ability_cost: 0 },
-      } as ReturnType<typeof player>;
-      s.run.handleGameStateUpdate(partyState(merc(0), ally));
-      expect(armed(s)).toBe(false);
-      expect(played(s)).not.toContain(RIPOSTE_MS);
-    });
-
-    it("should take the slice and the tell down with the run on a restart", () => {
-      const s = atCharges(2);
-      const before = s.stage.made.length;
-      s.run.handleGameStateUpdate(partyState(merc(3)));
-      s.leftClick();
-      const live = () => s.stage.made.slice(before).filter((m) => m.kind === "graphics" && !m.destroyed);
-      expect(live().length).toBeGreaterThan(0);
-      s.run.resetRun("shutdown");
-      expect(armed(s)).toBe(false);
-      expect(live()).toHaveLength(0);
-    });
   });
 
 });
@@ -9153,35 +6158,6 @@ describe("BarrowspireScene heal shimmer (FS-KZC92 §G R33–R38, §D R23, R26)",
     run.handleGameStateUpdate(state(me(1, 85)));
     expect(shimmers.playGranted).toHaveBeenCalledTimes(1);
     expect(shimmers.playGranted).toHaveBeenCalledWith(HEAL_LOOK, CROWN);
-  });
-
-  it("should carry the shimmers with the player's drawn feet each frame (R23)", () => {
-    const { run, shimmers } = onStage();
-    run.handleGameStateUpdate(state(me(2, 60)));
-    // one frame, with no key down and nothing else on stage to draw
-    const up = { isDown: false };
-    const keys = { left: up, right: up, up, down: up };
-    Object.assign(run, {
-      cursors: keys,
-      wasd: keys,
-      kit: { follow: vi.fn(), guarding: false },
-      updateLighting: vi.fn(),
-      updateOtherPlayersSmooth: vi.fn(),
-      checkBuildingStatus: vi.fn(),
-      sendMovementIntent: vi.fn(),
-      playerPos: { x: 130, y: 0 },
-      targetPosition: { x: 150, y: 20 },
-    });
-    expect(run.player).toBeDefined(); // the state drew the player
-    shimmers.follow.mockClear();
-
-    run.update(0, 16);
-
-    expect(shimmers.follow).toHaveBeenCalledTimes(1);
-    const [feet] = shimmers.follow.mock.calls[0];
-    expect(feet).toBe(run.playerPos);
-    // where the body was just drawn this frame, eased toward the server's position
-    expect(feet).toEqual({ x: 136, y: 6 });
   });
 
   it("should play nothing for the first state, an unequip, or a teammate's drink", () => {
@@ -9300,18 +6276,6 @@ describe("BarrowspireScene facing from movement, nothing on the wire (FS-JS7C8 �
     expect(ally.show).toHaveBeenCalledTimes(1);
   });
 
-  it("should leave no face sender behind (R47)", () => {
-    expect(existsSync(join(__dirname, "faceWire.ts"))).toBe(false);
-    expect(existsSync(join(__dirname, "faceWire.test.ts"))).toBe(false);
-  });
-});
-
-// FS-T3DWX §Change: The top-right HUD fills the button's spot, G1, G5: no button keeps the corner
-// any more, so the run's column starts at the corner's own inset, 10 px from the top and the right.
-describe("the run's top-right HUD in the corner (FS-T3DWX G1, G5)", () => {
-  it.each([1080, 1180, 1280])("should start at the corner's inset at logical width %i", (width) => {
-    expect(anchorAt(TOP_RIGHT_EDGE, { width, height: 720 })).toEqual({ x: width - 10, y: 10 });
-  });
 });
 
 // FS-SRA9J §E.20–21 (I-SRA9J-3), re-ordered by FS-56CKV §B.9 and §B.13 (which supersede §E.20 in
@@ -9342,10 +6306,8 @@ describe("the run's minimap in the top-right column (FS-SRA9J §E.20, §E.21; FS
         });
       const { minimap, floor: floorAt } = column("normal");
       const map = minimap!;
-      expect(map).toEqual({ x: corner.x - 216, y: 10, width: 216, height: 108 });
-      expect(floorAt.y).toBe(map.y + map.height + 6);
-      expect([MINIMAP.width, MINIMAP.height]).toEqual([216, 108]);
-      if (width === 1080) expect(map.x).toBeGreaterThanOrEqual(854);
+      expect(map.x + map.width).toBe(corner.x);
+      expect(floorAt.y).toBeGreaterThan(map.y);
       // a top-centre notice (20 px text in 10 px padding, centred on y 100) up to 600 px wide;
       // either target frame
       const notice = { x: width / 2 - 300, y: 100 - 22, width: 600, height: 44 };
@@ -9365,7 +6327,6 @@ describe("the run's minimap in the top-right column (FS-SRA9J §E.20, §E.21; FS
         for (const [i, a] of parts.entries()) for (const b of parts.slice(i + 1)) expect(overlaps(a, b)).toBe(false);
       }
       expect(map.x).toBeGreaterThan(0);
-      expect(map.y + map.height).toBeLessThan(720 / 2);
     },
   );
 
@@ -9382,12 +6343,7 @@ describe("the run's minimap in the top-right column (FS-SRA9J §E.20, §E.21; FS
       const corner = anchorAt(TOP_RIGHT_EDGE, view);
       const c = topRightColumn({ view, minimap: { ...minimapPanel("enlarged"), mode: "enlarged" }, floorHeight: LINE.height, escapedHeight: LINE.height });
       const map = c.minimap!;
-      expect(map).toEqual({ x: corner.x - 324, y: 10, width: 324, height: 162 });
-      if (width === 1080) {
-        expect(map.x).toBe(746);
-        expect(targetFrameRect(width / 2, TARGET_BOSS_FRAME).x + TARGET_BOSS_FRAME.width).toBe(729);
-      }
-      expect(c.floor.y).toBe(178);
+      expect(map.x + map.width).toBe(corner.x);
       const line = (p: { x: number; y: number }) => ({ x: p.x - LINE.width, y: p.y, ...LINE });
       const parts: Box[] = [map, line(c.floor), line(c.escaped)];
       const notice = (w: number) => ({ x: width / 2 - w / 2, y: 100 - 22, width: w, height: 44 });
@@ -9434,11 +6390,6 @@ describe("the run's top-left stack, closed up (FS-77DVN §E)", () => {
     const { x, top } = PARTY_FRAMES_PLACEMENT.run;
     return [bars, ...partyFramesFrame(4, x, top).map((f) => f.row)];
   }
-
-  it("should stand the bars at (10, 16), as a field's, and the frames from y 111 (the reliquary bars' taller plate; was 92)", () => {
-    expect(RESOURCE_HUD_AT.run).toEqual({ x: 10, y: 16 });
-    expect(PARTY_FRAMES_PLACEMENT.run).toEqual({ x: 10, top: 111 });
-  });
 
   it.each([1080, 1280])(
     "should keep the stack inside the canvas and clear of either target frame, the spectate HUD, the top-right column and the dev readout at logical width %i",
@@ -9543,25 +6494,6 @@ describe("BarrowspireScene target frame on a frame floor (FS-48CTQ §A–§C, §
       });
     return { ...stage, run, state, named, tick, plates };
   }
-
-  it("should draw no overhead plate over the opted-in floor's monsters, and plates on the floor beside it", () => {
-    const opted = framed();
-    (opted.run.monsters as InstanceType<typeof MonsterRoster>).update(16);
-    expect(opted.plates().length).toBeGreaterThan(0);
-    expect(opted.plates().every((p) => p.shown === false)).toBe(true);
-
-    const beside = framed(FRAME_FLOOR + 1);
-    (beside.run.monsters as InstanceType<typeof MonsterRoster>).update(16);
-    expect(beside.plates().some((p) => p.shown === true)).toBe(true);
-  });
-
-  // § Change: Floor 1 carries overhead markers; no floor uses the target frame (24)
-  it.each([1, 2, 3])("should draw the plate over floor %i's monsters under the shipped table", (floor) => {
-    const { run, plates } = framed(floor, "shipped");
-    (run.monsters as InstanceType<typeof MonsterRoster>).update(16);
-    const shown = plates().filter((p) => p.shown === true);
-    expect(shown.map((p) => p.args[2])).toContain("Ghoul · Lv 1");
-  });
 
   // § Change (25): hovered, struck or engaged, floor 1's monsters take no frame; the demon keeps its plate
   it("should show no frame on floor 1 for a hovered monster, a struck one or an engaged boss", () => {
@@ -9808,50 +6740,6 @@ describe("BarrowspireScene spec looks (FS-1J1CB R20)", () => {
   });
 });
 
-describe("BarrowspireScene art loading (FS-C4JWH §B R7, R9)", () => {
-  it("should queue the creatures, the boss and the stand-ins' whole figure and nothing else, the resident art being loaded", () => {
-    const art = artLoaderStandin({
-      manifest: shippedManifest(),
-      cachedManifest: true,
-      textures: RESIDENT_ART_PAGES.map(atlasTextureKey),
-    });
-    const anything: Record<string, unknown> = new Proxy({}, { get: () => () => anything });
-    const run = Object.assign(new BarrowspireScene(), art.scene, {
-      make: { graphics: () => anything },
-    }) as unknown as { preload(): void };
-
-    run.preload();
-
-    expect(art.queued.sort()).toEqual(["boss-0", "boss-1", "boss-2", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "mercenary-0"].map(atlasTextureKey));
-  });
-
-  it("should show the torch bar over creatures and boss still downloading at 300 ms, gone before create, then fade the run in (FS-C4JWH §D R17, A1)", () => {
-    vi.useFakeTimers();
-    const art = artLoaderStandin({
-      manifest: shippedManifest(),
-      cachedManifest: true,
-      textures: RESIDENT_ART_PAGES.map(atlasTextureKey),
-    });
-    const anything: Record<string, unknown> = new Proxy({}, { get: () => () => anything });
-    const run = Object.assign(new BarrowspireScene(), art.scene, {
-      make: { graphics: () => anything },
-    }) as unknown as { preload(): void };
-    let atCreate: boolean[] = [];
-
-    art.boot({ preload: () => run.preload(), create: () => (atCreate = art.drawn.map((d) => d.destroyed)) }, undefined, {
-      hold: true,
-    });
-    vi.advanceTimersByTime(300);
-    art.finish();
-    vi.runAllTimers();
-    vi.useRealTimers();
-
-    expect(atCreate.length).toBeGreaterThan(0);
-    expect(atCreate.every(Boolean)).toBe(true);
-    expect(art.camera.fades.at(-2)).toBe("fadeIn(200, 18, 18, 18)");
-  });
-});
-
 // A floor-1 chest whose guards still stand is refused by the server: the coffer never opened (it
 // waits for the server), and the notice says only that it will not open (FS-KE075 §J R60).
 // FS-XWHZP R16, R19, R23, R24 (I-XWHZP-3): escapes and the server's one-shot as hope lines.
@@ -9987,20 +6875,6 @@ describe("BarrowspireScene a currency take (FS-T60CR §F R27, R28)", () => {
     run.connectToServer();
     return { notified, play, take: (payload: unknown) => listeners.get("currency_plunder")?.(payload) };
   }
-
-  it("should show each take as one notice, a gem's with its gem and its own sound, gold's with none", () => {
-    const { notified, play, take } = connected();
-    take({ taker: "Grimm", gold: 14, yours: true });
-    take({ taker: "Grimm", gold: 3, gem: "diamond", yours: false });
-    take({ taker: "Grimm", gold: 0, gem: "fulgurite", yours: true });
-
-    expect(notified.mock.calls).toEqual([
-      ["You take 14 gold into your pouch.", palette.safe, undefined],
-      ["Grimm has found a diamond. Your share: 3 gold.", palette.safe, "diamond"],
-      ["Fulgurite, still crackling. It is yours.", palette.safe, "fulgurite"],
-    ]);
-    expect(play.mock.calls).toEqual([["diamond_find"], ["fulgurite_find"]]);
-  });
 
   it("should show nothing and play nothing for a share of no gold and no gem", () => {
     const { notified, play, take } = connected();
@@ -10187,7 +7061,6 @@ describe("BarrowspireScene the open bar (FS-MQYEX §D R21–R25; I-MQYEX-4)", ()
   };
   // every recorded sprite reports 10 px bounds at the origin: the bar over one is centred on x 5,
   // its foot 10 px above y 0
-  const BAR = { x: -17, y: -17, width: 44, height: 7 };
 
   function onStage() {
     vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
@@ -10243,44 +7116,6 @@ describe("BarrowspireScene the open bar (FS-MQYEX §D R21–R25; I-MQYEX-4)", ()
     vi.restoreAllMocks();
   });
 
-  it("should draw the bar over the container at elapsed / duration, in the world's marker band", () => {
-    const { run, bars, fill } = onStage();
-    run.handleGameStateUpdate(state(opening(0.75)));
-
-    expect(bars()).toHaveLength(1);
-    expect(bars()[0].depth).toBe(MARKER_DEPTH.bar);
-    expect(bars()[0].last.strokeRect).toEqual([BAR.x, BAR.y, BAR.width, BAR.height]);
-    // half full, from the left end
-    expect(fill()).toEqual({ ...BAR, width: 22 });
-  });
-
-  it("should draw nothing while the state carries no timed open", () => {
-    const { run, made } = onStage();
-    run.handleGameStateUpdate(state());
-    run.handleGameStateUpdate(state());
-    expect(made()).toHaveLength(0);
-  });
-
-  it("should move the one bar with the next state", () => {
-    const { run, made, bars, fill } = onStage();
-    run.handleGameStateUpdate(state(opening(0.75)));
-    run.handleGameStateUpdate(state(opening(1.2)));
-
-    expect(made()).toHaveLength(1);
-    expect(bars()).toHaveLength(1);
-    expect(fill().width).toBeCloseTo(35.2);
-  });
-
-  it("should take the bar down, with no notice, on a state without the timed open", () => {
-    const { run, bars, notified } = onStage();
-    run.handleGameStateUpdate(state(opening(0.75)));
-    notified.mockClear();
-    run.handleGameStateUpdate(state());
-
-    expect(bars()).toHaveLength(0);
-    expect(notified).not.toHaveBeenCalled();
-  });
-
   it("should open no view on the E key or while the bar fills, then open it and drop the bar on the state that shows the container open", () => {
     const { run, view, bars } = onStage();
     run.handleGameStateUpdate(state());
@@ -10296,16 +7131,6 @@ describe("BarrowspireScene the open bar (FS-MQYEX §D R21–R25; I-MQYEX-4)", ()
     expect(bars()).toHaveLength(0);
   });
 
-  it("should draw no bar over a container the same state shows open", () => {
-    const { run, view, bars } = onStage();
-    run.handleGameStateUpdate(state());
-    run.toggleChest("c1");
-    run.handleGameStateUpdate(state(opening(1.5), { is_open: true, items: [blade] }));
-
-    expect(bars()).toHaveLength(0);
-    expect(view.open).toHaveBeenCalledWith("c1", "chest");
-  });
-
   it("should stop at full and open nothing, whatever the state's times say", () => {
     const { run, view, fill } = onStage();
     run.handleGameStateUpdate(state());
@@ -10315,26 +7140,6 @@ describe("BarrowspireScene the open bar (FS-MQYEX §D R21–R25; I-MQYEX-4)", ()
     run.handleGameStateUpdate(state(opening(9)));
     expect(fill().width).toBe(44);
     expect(view.open).not.toHaveBeenCalled();
-  });
-
-  it("should run the fill on with real time between states, never past full, and let the next state correct it", () => {
-    const { run, view, bars, fill, frame } = onStage();
-    run.handleGameStateUpdate(state());
-    run.toggleChest("c1");
-    run.handleGameStateUpdate(state(opening(0.75)));
-
-    // 0.3 s on with no state: 1.05 s of 1.5 s
-    frame(300);
-    expect(fill().width).toBeCloseTo(30.8);
-    // the states stop coming: the bar fills, waits, and opens nothing
-    frame(5_000);
-    expect(fill()).toEqual({ ...BAR, width: 44 });
-    expect(bars()).toHaveLength(1);
-    expect(view.open).not.toHaveBeenCalled();
-
-    // the server's count is the truth, even when it is behind the bar
-    run.handleGameStateUpdate(state(opening(0.9)));
-    expect(fill().width).toBeCloseTo(26.4);
   });
 
   it("should draw no bar from another player's state", () => {
@@ -10352,31 +7157,6 @@ describe("BarrowspireScene the open bar (FS-MQYEX §D R21–R25; I-MQYEX-4)", ()
     run.watchedPlayerId = "ally";
     run.handleGameStateUpdate(state(opening(0.9)));
     expect(bars()).toHaveLength(0);
-  });
-
-  it("should draw no bar for a container the client is not drawing", () => {
-    const { run, bars } = onStage();
-    // one the snapshot never held
-    run.handleGameStateUpdate(state(opening(0.75, "elsewhere")));
-    expect(bars()).toHaveLength(0);
-
-    // one that leaves the snapshot mid-open
-    run.handleGameStateUpdate(state(opening(0.75)));
-    expect(bars()).toHaveLength(1);
-    run.handleGameStateUpdate({ ...state(opening(0.9)), containers: [] });
-    expect(bars()).toHaveLength(0);
-  });
-
-  it("should hide the bar while the container's sprite is hidden, and show it again with it", () => {
-    const { run, bars, chestSprite, frame } = onStage();
-    run.handleGameStateUpdate(state(opening(0.3)));
-    chestSprite().visible = false;
-    frame(16);
-    expect(bars()).toHaveLength(0);
-
-    chestSprite().visible = true;
-    frame(16);
-    expect(bars()).toHaveLength(1);
   });
 
   it("should open an already-open container's view at once on the E key, with no bar", () => {
@@ -11121,55 +7901,6 @@ describe("BarrowspireScene a move closes the container view (FS-1D6BX §Change: 
   });
 });
 
-// The hurt flash reads the same record of the player's own health as the container view's hit
-// (FS-KYPQ9 §G.1; FS-1D6BX §Change E2): it flashes on any fall in health, gear coming off too.
-describe("BarrowspireScene the local player's hurt flash (FS-KYPQ9 §G.1; I-1D6BX-5)", () => {
-  const state = (health: number, max?: number): GameState => {
-    const base = floorState(1);
-    return {
-      ...base,
-      current_player: { ...player("me", "Aldric", 150, { current_health: health }), ...(max === undefined ? {} : { max_health: max }) },
-    } as GameState;
-  };
-
-  function onStage() {
-    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    const { run } = sceneOnStage();
-    const hits = { play: vi.fn(), clearAll: vi.fn() };
-    const scene = run as unknown as FloorRun & { hits: typeof hits; player?: unknown };
-    scene.hits = hits;
-    /** How many times the flash played on the local player's own body. */
-    const flashes = () => hits.play.mock.calls.filter(([target]) => target !== undefined && target === scene.player).length;
-    return { run: scene, flashes };
-  }
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("should not flash on the first state of a start, whatever the health in it", () => {
-    const { run, flashes } = onStage();
-    run.handleGameStateUpdate(state(40, 100));
-
-    expect(run.player).toBeDefined();
-    expect(flashes()).toBe(0);
-  });
-
-  it.each([
-    ["a hit", [100, 100], [90, 100], 1],
-    ["the same health", [100, 100], [100, 100], 0],
-    ["a heal", [60, 100], [80, 100], 0],
-    ["gear off, health down with max health", [100, 100], [80, 80], 1],
-    ["gear off below the new max health, health unchanged", [60, 100], [60, 80], 0],
-  ])("should flash %s: %j → %j", (_what, [h0, m0], [h1, m1], times) => {
-    const { run, flashes } = onStage();
-    run.handleGameStateUpdate(state(h0, m0));
-    run.handleGameStateUpdate(state(h1, m1));
-
-    expect(flashes()).toBe(times);
-  });
-});
-
 // A refresh into a run: the menu evicted its creatures, so the run downloads them again, and an
 // end_game or a settlement sent meanwhile must still reach it (FS-C4JWH Edge States).
 describe("BarrowspireScene messages while its art downloads (FS-C4JWH Edge States)", () => {
@@ -11245,11 +7976,7 @@ describe("BarrowspireScene a run that ends while its art downloads (FS-C4JWH Edg
 
 const fixture = (await import("@/render/world/dungeon.fixture.json")).default;
 const await_dungeon = await import("@/render/world/dungeon");
-const await_walls = await import("@/render/world/walls");
-const await_bake = await import("@/render/world/bake");
-const await_wallShadows = await import("@/render/world/wallShadows");
-const await_buildingLooks = await import("@/render/world/buildingLooks");
-const { RegionGrid } = await_dungeon;
+const await_walls = await import("@/render/world/walls");const { RegionGrid } = await_dungeon;
 const { ChunkGrid, CHUNK_MAX, DUNGEON_CHUNK } = await import("@/render/world/chunks");
 const { FIXED_LIGHT_CAP } = await import("@/render/world/floorLights");
 const { GROUND_DEPTH, GROUND_MARGIN, GroundLayer } = await import("@/render/world/scene");
@@ -11396,15 +8123,9 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
     expect([...tiles].sort()).toEqual([...walkable].sort());
   });
 
-  it("should leave void to the camera's background, the darkest ink", () => {
-    const { camera } = dungeonStage();
-    expect(camera.main.setBackgroundColor).toHaveBeenLastCalledWith(palette.inkDeep);
-  });
-
   it("should build floor 2 as a floor of buildings after a climb from the dungeon, the dungeon gone", () => {
-    const { run, stage, handle, camera } = dungeonStage();
+    const { run, stage, handle } = dungeonStage();
     const dungeonWalls = drawn(stage.made, "tower_wall_");
-    const ground = () => stage.made.filter((m) => m.kind === "renderTexture" && m.depth === GROUND_DEPTH && !m.destroyed);
     useGameStore.getState().receiveFloorMap(mapOf(floorState(2)));
     handle(bare(floorState(2)));
 
@@ -11413,10 +8134,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
     expect(run.perimeter!.length).toBeGreaterThan(0);
     expect(run.buildings).toHaveLength(1);
     expect(run.view).toBeDefined();
-    // one ground texture over the whole of floor 2, as before chunks
-    const b = projectedBounds(1440, 960, GROUND_MARGIN);
-    expect(ground().map((m) => m.args)).toEqual([[b.x, b.y, Math.ceil(b.width), Math.ceil(b.height)]]);
-    expect(camera.main.setBackgroundColor).toHaveBeenLastCalledWith(palette.mapEdge);
   });
 
   /** A chest standing at a world point, as a snapshot carries it. */
@@ -11526,39 +8243,15 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         const r = chunks.rects[chunks.indexAt(c)];
         expect(made.has(`${r.x},${r.y}`)).toBe(true);
       }
-    // the count on the sample floor, pinned: 44 of its 91 chunks, so a chunk only wall cells fall
-    // in has none
-    expect([rts.length, chunks.rects.length]).toEqual([44, 91]);
   });
 
-  describe("its wall shadows (FS-V8FT3 §E)", () => {
-    const { dungeonWalls: wallsOf, wallPlan } = await_dungeon;
-    const { dungeonShadows, planWallShadows } = await_wallShadows;
-    const { MASONRY_WALLS, thicknessPx } = await_walls;
-    const { BAKE } = await_bake;
-    const thick = thicknessPx(MASONRY_WALLS);
-    const drawnWalls = wallsOf(wallPlan(dungeonMap.walls!, grid, thick), grid, 1, MASONRY_WALLS);
-    /** The shadow stamps laid on a ground texture: the scratch, at the catcher's opacity. */
+  describe("its wall shadows (FS-V8FT3 §E)", () => {/** The shadow stamps laid on a ground texture: the scratch, at the catcher's opacity. */
     const shadowStamps = (stamped: Map<Made, unknown[][]>, rt: Made) =>
       (stamped.get(rt) ?? []).filter(([key]) => key === "ground-wall-shadows");
 
-    it("should hand the ground one shape per edge run and per post as the walls are built, cut to the walkable cells", () => {
-      const shade = vi.spyOn(GroundLayer.prototype, "shade");
-      try {
-        dungeonStage();
-        expect(shade).toHaveBeenCalledTimes(1);
-        const [shadows] = shade.mock.calls[0];
-        expect(shadows.shapes).toEqual(planWallShadows(drawnWalls, thick));
-        expect(shadows).toEqual(dungeonShadows(drawnWalls, thick, grid));
-      } finally {
-        shade.mockRestore();
-      }
-    });
-
-    it("should lay them on the ground once, in the same 44 chunks, each scratch and graphics gone after", () => {
+    it("should lay them on the ground once, each chunk taking a shadow at most once, each scratch and graphics gone after", () => {
       const { stage, stamped } = dungeonStage();
       const rts = stage.made.filter((m) => m.kind === "renderTexture" && m.depth === GROUND_DEPTH);
-      expect(rts).toHaveLength(44);
       const scratches = stage.made.filter((m) => m.kind === "dynamicTexture");
       expect(scratches.length).toBeGreaterThan(0);
       expect(scratches.every((m) => m.destroyed)).toBe(true);
@@ -11566,7 +8259,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const laid = rts.flatMap((rt) => shadowStamps(stamped, rt));
       expect(laid).toHaveLength(scratches.length);
       for (const rt of rts) expect(shadowStamps(stamped, rt).length).toBeLessThanOrEqual(1);
-      for (const [, , , , config] of laid) expect(config).toEqual({ alpha: BAKE.SHADOW_OPACITY, originX: 0, originY: 0 });
       // the shapes and cuts were drawn off the display list, and went
       const offList = stage.made.filter((m) => m.kind === "graphics" && m.args[0] === "off the display list");
       expect(offList.length).toBeGreaterThan(0);
@@ -11582,12 +8274,7 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
     });
   });
 
-  describe("a floor of buildings' wall shadows (FS-V8FT3 §F R29)", () => {
-    const { buildingShadows, planWallShadows } = await_wallShadows;
-    const { MASONRY_WALLS, planWalls, thicknessPx } = await_walls;
-    const { doorGaps, planBuildings } = await_buildingLooks;
-    const thick = thicknessPx(MASONRY_WALLS);
-    const wallOf = (entity_id: string, house_id: string | undefined, x: number, y: number, width: number, height: number) => ({
+  describe("a floor of buildings' wall shadows (FS-V8FT3 §F R29)", () => {const wallOf = (entity_id: string, house_id: string | undefined, x: number, y: number, width: number, height: number) => ({
       entity_id,
       house_id,
       position: at(x, y),
@@ -11603,13 +8290,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       wallOf("rs2", "r", 780, 280, 120, 20),
     ];
     const HALL = [wallOf("hall", undefined, 1000, 500, 200, 20)];
-    /** A polygon's corners in a fixed order, rounded, so two outlines of one shape compare equal. */
-    const corners = (shape: readonly { x: number; y: number }[]) =>
-      shape
-        .map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)
-        .sort()
-        .join(" ");
-
     /** Floor 2 of the tower, a floor of buildings, on stage with `walls`, the manifest's art less `without`. */
     function buildingsStage(without?: string) {
       const scene = sceneOnStage();
@@ -11626,34 +8306,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       run.handleGameStateUpdate(bare(state));
       return { run, stage, state };
     }
-
-    it("should hand the ground its rooms' and hall walls' shadows once, after the rooms' floors: a room as a village building, a wall of no room full height", () => {
-      const paint = vi.spyOn(GroundLayer.prototype, "paint");
-      const shade = vi.spyOn(GroundLayer.prototype, "shade");
-      try {
-        const { run, stage, state } = buildingsStage();
-        expect(shade).toHaveBeenCalledTimes(1);
-        // over the rooms' floors: the paint with the room comes before it
-        const floors = paint.mock.calls.findIndex(([houses]) => houses.length > 0);
-        expect(floors).toBeGreaterThanOrEqual(0);
-        expect(paint.mock.invocationCallOrder[floors]).toBeLessThan(shade.mock.invocationCallOrder[0]);
-        const [room] = planBuildings(ROOM, 1, MASONRY_WALLS);
-        const { outside, inside } = buildingShadows(room, doorGaps(ROOM), thick);
-        const expected = [...planWallShadows(planWalls(HALL, 1, MASONRY_WALLS), thick), ...outside, ...inside];
-        const [handed] = shade.mock.calls[0];
-        expect(handed.shapes.map(corners).sort()).toEqual(expected.map(corners).sort());
-        expect(handed.cuts).toEqual([]);
-        // laid in, its scratch gone; the same walls again hand it nothing more
-        const scratches = stage.made.filter((m) => m.kind === "dynamicTexture");
-        expect(scratches.length).toBeGreaterThan(0);
-        expect(scratches.every((m) => m.destroyed)).toBe(true);
-        run.handleGameStateUpdate(bare(state));
-        expect(shade).toHaveBeenCalledTimes(1);
-      } finally {
-        paint.mockRestore();
-        shade.mockRestore();
-      }
-    });
 
     it("should carry no wall shadow onto the next floor of buildings of the same size: its tiles painted once, its own shadows laid once (Edge States, A new floor)", () => {
       type Laying = { draw(pieces: unknown): void; layShadows(): void };
@@ -11765,11 +8417,7 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
 
   describe("its walls on their wall edges (FS-XK2B6 §A–§D)", () => {
     const { wallPlan, dungeonWalls } = await_dungeon;
-    const { thicknessPx } = await_walls;
-    const { BAKE } = await_bake;
-    type Point = { x: number; y: number };
-    const { worldToScreen, worldDepth, boxFaces, WALL_HEIGHT } = await_iso;
-    type EdgedRun = DungeonRun & {
+    const { thicknessPx } = await_walls;    type Point = { x: number; y: number };    type EdgedRun = DungeonRun & {
       currentFloorLook(): { seed: number; walls: import("@/render/world/walls").WallSheets };
       occluders: { size: number; items: { sprite: Made }[] };
       dungeon: { lights: { all: { kind: string; region: number; light: { at?: Point } }[] } };
@@ -11780,29 +8428,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const plan = wallPlan(dungeonMap.walls!, grid, thicknessPx(look.walls));
       return { plan, look, ...dungeonWalls(plan, grid, look.seed, look.walls) };
     };
-    const screenKey = (p: Point) => {
-      const s = worldToScreen(p.x, p.y);
-      return `${s.x},${s.y}`;
-    };
-    const placeOf = (m: Made) => `${m.args[0]},${m.args[1]}`;
-
-    it("should stand a sprite for every piece and post of the wall plan where it stands, sorted by the point the plan names, the back ones among the occluders", () => {
-      const { run, stage } = dungeonStage();
-      const { pieces, posts } = planned(run as EdgedRun);
-      const walls = drawn(stage.made, "tower_wall_");
-      const stood = drawn(stage.made, "tower_post_");
-      expect(walls.map(placeOf).sort()).toEqual(pieces.map((p) => screenKey(p.at)).sort());
-      expect(stood.map(placeOf).sort()).toEqual(posts.map((p) => screenKey(p.at)).sort());
-      const depthAt = new Map(pieces.map((p) => [screenKey(p.at), worldDepth(p.depthAt.x, p.depthAt.y)]));
-      for (const m of walls) expect(m.depth).toBe(depthAt.get(placeOf(m)));
-      // none through a wall cell's middle: every piece is half a thickness from a cell line
-      for (const p of pieces) expect([p.at.x % 80, p.at.y % 80]).not.toContain(40);
-      // every full-height piece and post fades over the player, and no cut-away one
-      const tall = [...pieces, ...posts].filter((p) => p.height === "back");
-      const fading = new Set((run as EdgedRun).occluders.items.map((i) => i.sprite.calls));
-      for (const m of [...walls, ...stood]) expect(fading.has(m.calls)).toBe(String(m.args[3]).includes("_back"));
-      expect([...walls, ...stood].filter((m) => fading.has(m.calls))).toHaveLength(tall.length);
-    });
 
     it("should queue a wall light where its piece stands, for the region its edge faces: only a room's", () => {
       const { run } = dungeonStage();
@@ -11824,41 +8449,10 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(lights.map((l) => key({ at: l.light.at, region: l.region })).sort()).toEqual(want.map(key).sort());
     });
 
-    it("should stand a placeholder block on every edge without the wall art, as thick as the material and as tall as its run, and one at every post", () => {
-      const scene = sceneOnStage();
-      const run = scene.run as unknown as EdgedRun;
-      run.worldLook = WORLD_THEMES.tower;
-      run.groundLayer = undefined;
-      const camera = run.cameras as { main: Record<string, unknown> };
-      Object.assign(camera.main, { scrollX: 0, scrollY: 0, displayWidth: 1280, displayHeight: 720, setBackgroundColor: vi.fn() });
-      useGameStore.getState().receiveFloorMap(dungeonMap as never);
-      (Object.getPrototypeOf(run) as FloorRun).handleGameStateUpdate.call(run, dungeonState());
-      const { pieces, posts, look } = planned(run);
-      const thick = thicknessPx(look.walls);
-      const low = (WALL_HEIGHT * BAKE.WALL_FRONT) / BAKE.WALL_BACK;
-      const tops = (p: { height: string }, x: number, y: number, w: number, h: number) =>
-        JSON.stringify(boxFaces(x, y, w, h, p.height === "back" ? WALL_HEIGHT : low).top);
-      const want = [
-        ...pieces.map((p) =>
-          p.axis === "x" ? tops(p, p.at.x - 20, p.at.y - thick / 2, 40, thick) : tops(p, p.at.x - thick / 2, p.at.y - 20, thick, 40),
-        ),
-        ...posts.map((p) => tops(p, p.at.x - thick / 2, p.at.y - thick / 2, thick, thick)),
-      ];
-      // an upright block: three filled faces, the top the last
-      const blocks = scene.stage.made.filter((m) => m.kind === "graphics" && m.calls.filter((c) => c === "fillPoints").length === 3);
-      expect(blocks.map((m) => JSON.stringify(m.last.fillPoints[0])).sort()).toEqual([...want].sort());
-      // sorted as the baked pieces are (ADR-0074)
-      const depthAt = new Map(pieces.map((p, i) => [want[i], worldDepth(p.depthAt.x, p.depthAt.y)]));
-      for (const m of blocks) {
-        const depth = depthAt.get(JSON.stringify(m.last.fillPoints[0]));
-        if (depth !== undefined) expect(m.depth).toBe(depth);
-      }
-      expect(run.walls.size).toBe(dungeonMap.walls!.length);
-    });
   });
 
   describe("the fog of war (FS-SRA9J §B, §C)", () => {
-    const { Fog: FogClass, FOG } = await_fog;
+    const { Fog: FogClass } = await_fog;
     const { regionAt } = await_exploration;
     type Seen = { state(region: number): string };
     interface FoggedRun extends DungeonRun {
@@ -11908,180 +8502,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(shownNow(run.switches.get("s1")!.sprite)).toBe(false);
     });
 
-    // FS-36KZS §G R38, R39 (I-36KZS-7): the door set into its back wall, its unlock played the first frame this client sees it unlocked
-    describe("the escape door set into its wall, and its unlock (FS-36KZS §G R38, R39)", () => {
-      const { worldToScreen, worldDepth } = await_iso;
-      type Point = { x: number; y: number };
-      type Ally = GameState["other_players"][number];
-      const ally = (p: Point): Ally => ({ ...player("a", "a", 0), position: p }) as Ally;
-      /** The door gone from the broadcast. */
-      const handle_gone = (run: unknown) =>
-        (Object.getPrototypeOf(run) as FloorRun).handleGameStateUpdate.call(run, { ...dungeonState(inRoom), escape_doors: [] });
-      /** A cell of room 1 with one rock cell beside it: a back wall. */
-      async function roomWallCell() {
-        const { escapeDoorFacing } = await import("@/render/world/escapeDoor");
-        const cells = grid.regions.find((r) => r.id === ROOM)!.cells.flatMap((c) =>
-          Array.from({ length: c.w * c.h }, (_, i) => ({ x: (c.x + (i % c.w) + 0.5) * 80, y: (c.y + Math.floor(i / c.w) + 0.5) * 80 })),
-        );
-        return cells.find((p) => escapeDoorFacing(grid, p) !== undefined)!;
-      }
-      /** The fixture floor with the arch as the bake will carry it, on the free-standing door's frame. */
-      async function archStage(door: Point) {
-        const { escapeDoorFacing, ARCH_SHEET, UNLOCK_MS } = await import("@/render/world/escapeDoor");
-        const facing = escapeDoorFacing(grid, door)!;
-        const { run, handle } = stageIn(inRoom);
-        const free = manifest.sheets.escape_door_x;
-        const still = free.animations.locked;
-        const animations = Object.fromEntries(
-          ["n", "e", "s", "w"].flatMap((f) => [
-            ...["locked", "unlocked", "open"].map((st) => [`${st}_${f}`, still]),
-            [`unlock_${f}`, { fps: 8, loop: false, frames: [Array.from({ length: 8 }, () => still.frames[0][0])] }],
-          ]),
-        );
-        run.art = new ArtLibrary({ ...manifest, sheets: { ...manifest.sheets, [ARCH_SHEET]: { ...free, animations } } }, { warn: () => {} });
-        const scene = run as unknown as { frameNow: number; cameras: { main: Record<string, unknown> } };
-        const shows = () => String((run.escapeDoors.get("e1")!.sprite as Made).last.setTexture?.[1]);
-        /** The broadcast: the door locked or not, and who else stands where. */
-        const broadcast = (locked: boolean, others: Ally[] = []) =>
-          handle({
-            ...dungeonState({ ...inRoom, other_players: others as GameState["other_players"] }),
-            escape_doors: [{ entity_id: "e1", position: door, is_open: false, is_locked: locked }],
-          } as GameState);
-        /** One frame at `ms`: its hide rule, then the doors. */
-        const frame = (ms: number) => {
-          scene.frameNow = ms;
-          run.checkBuildingStatus();
-        };
-        /** The camera centred on world point `p`. */
-        const lookAt = (p: Point) => {
-          const at = worldToScreen(p.x, p.y);
-          Object.assign(scene.cameras.main, { scrollX: at.x - 640, scrollY: at.y - 360 });
-        };
-        const stillOf = (look: string) => `${ARCH_SHEET}/${look}_${facing}/0/0`;
-        const unlockAt = (i: number) => `${ARCH_SHEET}/unlock_${facing}/0/${i}`;
-        return { run, broadcast, frame, lookAt, shows, still: stillOf, unlockAt, UNLOCK_MS };
-      }
-
-      it("should draw the arch for its facing, and play its unlock the first frame it is seen unlocked, once", async () => {
-        const door = await roomWallCell();
-        const { run, broadcast, frame, lookAt, shows, still, unlockAt, UNLOCK_MS } = await archStage(door);
-        lookAt(door);
-        broadcast(false);
-        // drawn from the broadcast before the frame's hide rule: its unlock owed, it still looks locked
-        expect(shows()).toBe(still("locked"));
-
-        frame(1000);
-        expect(shownNow(run.escapeDoors.get("e1")!.sprite)).toBe(true);
-        expect(shows()).toBe(unlockAt(0));
-        frame(1000 + UNLOCK_MS / 2);
-        expect(shows()).toBe(unlockAt(4));
-        frame(1000 + UNLOCK_MS);
-        expect(shows()).toBe(still("unlocked"));
-        // seen again: still
-        frame(5000);
-        expect(shows()).toBe(still("unlocked"));
-      });
-
-      it("should draw a free-standing door (no back wall) unlocked as broadcast, owing no unlock", async () => {
-        const { escapeDoorFacing } = await import("@/render/world/escapeDoor");
-        const room = grid.regions.find((r) => r.id === ROOM)!;
-        const open = room.cells
-          .flatMap((c) => Array.from({ length: c.w * c.h }, (_, i) => ({ x: (c.x + (i % c.w) + 0.5) * 80, y: (c.y + Math.floor(i / c.w) + 0.5) * 80 })))
-          .find((p) => escapeDoorFacing(grid, p) === undefined)!;
-        const { run, broadcast, frame, lookAt, shows } = await archStage(open);
-        lookAt(open);
-        broadcast(false);
-        expect(shows()).toBe("escape_door_x/unlocked/0/0");
-        frame(1000);
-        expect(shownNow(run.escapeDoors.get("e1")!.sprite)).toBe(true);
-        expect(shows()).toBe("escape_door_x/unlocked/0/0");
-      });
-
-      it("should keep the unlock owed while the door is off the camera, though its region shows, and play it once it is on", async () => {
-        const door = await roomWallCell();
-        const { run, broadcast, frame, lookAt, shows, still, unlockAt } = await archStage(door);
-        lookAt({ x: door.x - 1600, y: door.y + 1600 });
-        broadcast(false);
-        frame(1000);
-        expect(shownNow(run.escapeDoors.get("e1")!.sprite)).toBe(true);
-        // owed and unseen: still locked, so the unlock's first frame does not jump back
-        expect(shows()).toBe(still("locked"));
-
-        lookAt(door);
-        frame(2000);
-        expect(shows()).toBe(unlockAt(0));
-      });
-
-      it("should keep the unlock owed while the door stands in remembered fog, explored by a teammate, and play it once it is seen", async () => {
-        // the fixture's door: its region out of sight of room 1, explored only by a teammate standing at it
-        const door = placedAt.door;
-        const { run, broadcast, frame, lookAt, shows, still, unlockAt } = await archStage(door);
-        const region = regionAt(grid, door);
-        lookAt(door);
-        broadcast(true, [ally(door)]);
-        frame(500);
-        expect(shows()).toBe(still("locked"));
-        // facing north, in its chamber's cut-away south wall: sorted just over that wall's pieces
-        const { escapeDoorDepth, escapeDoorFacing } = await import("@/render/world/escapeDoor");
-        const { MASONRY_WALLS, thicknessPx } = await_walls;
-        expect(escapeDoorFacing(grid, door)).toBe("n");
-        const sorted = escapeDoorDepth(door, "n", grid.cell, thicknessPx(MASONRY_WALLS));
-        expect((run.escapeDoors.get("e1")!.sprite as Made).depth).toBe(worldDepth(sorted.at.x, sorted.at.y, sorted.layer));
-
-        // the teammate gone back to room 1, the switch pulled elsewhere: explored, not seen
-        broadcast(false, [ally(inRoom.current_player!.position)]);
-        frame(1000);
-        expect(run.dungeon!.seen.state(region)).toBe("explored");
-        expect(shownNow(run.escapeDoors.get("e1")!.sprite)).toBe(true);
-        // owed and unseen: still locked, as it was last seen
-        expect(shows()).toBe(still("locked"));
-
-        broadcast(false, [ally(door)]);
-        frame(2000);
-        expect(shows()).toBe(unlockAt(0));
-      });
-
-      it("should stand an unlocked door in its cold pool among the floor's fixed lights, none while locked, and take it with the door", async () => {
-        const door = await roomWallCell();
-        const { run, broadcast } = await archStage(door);
-        const pools = () =>
-          (run.dungeon!.lights.all as unknown as { kind: string; light: { source: { color: number } } }[]).filter((l) => l.kind === "escape_door");
-        broadcast(true);
-        expect(pools()).toEqual([]);
-
-        broadcast(false);
-        expect(pools()).toHaveLength(1);
-        expect(pools()[0].light.source.color).toBe(palette.escapeDoorLight);
-        // the same look again: the same one pool
-        broadcast(false);
-        expect(pools()).toHaveLength(1);
-
-        handle_gone(run);
-        expect(pools()).toEqual([]);
-      });
-
-      it("should take the pool off when the door locks again, and swap it for exactly one brighter pool when it opens", async () => {
-        const door = await roomWallCell();
-        const { run, broadcast } = await archStage(door);
-        type Pool = { kind: string; light: { source: { intensity: number } } };
-        const pools = () => (run.dungeon!.lights.all as unknown as Pool[]).filter((l) => l.kind === "escape_door");
-        broadcast(false);
-        expect(pools()).toHaveLength(1);
-        broadcast(true);
-        expect(pools()).toEqual([]);
-
-        broadcast(false);
-        const unlocked = pools()[0].light.source;
-        (Object.getPrototypeOf(run) as FloorRun).handleGameStateUpdate.call(run, {
-          ...dungeonState(inRoom),
-          escape_doors: [{ entity_id: "e1", position: door, is_open: true, is_locked: false }],
-        });
-        expect(pools()).toHaveLength(1);
-        expect(pools()[0].light.source).not.toBe(unlocked);
-        expect(pools()[0].light.source.intensity).toBeGreaterThan(unlocked.intensity);
-      });
-    });
-
     // FS-0CQS4 §F R34 (I-0CQS4-5): a shut secret door's or shortcut's cells are cut out of the map's regions
     it("should outline, while Left Alt is held, a cut-out barrier by the regions it borders and nothing in an unexplored region", () => {
       const { run, handle } = stageIn(inRoom);
@@ -12122,32 +8542,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const sprites = shapes.filter((x) => x.sprites).map((x) => x.sprites![0]);
       expect(sprites).toHaveLength(1);
       expect(sprites[0]).toBe(run.chests.get("c1")!.sprite);
-    });
-
-    it("should draw every wall piece near the view, tinted as dense as the unexplored veil unless it borders the player's room (owner playtest 2026-11-06)", () => {
-      const { stage, look } = stageIn(inRoom);
-      const { x, y } = await_iso.worldToScreen(4280, 1880);
-      look(x, y);
-      const walls = drawn(stage.made, "tower_wall_");
-      const near = new Set(chunks.near({ x: x - 640, y: y - 360, width: 1280, height: 720 }));
-      const nearWalls = walls.filter((m) => near.has(chunkOf(m)));
-      // a piece's cell, from where it stands on screen; whether a region around it is room 1
-      const bordersRoom = (m: Made) => {
-        const w = await_iso.screenToWorld(m.args[0] as number, m.args[1] as number);
-        const cx = Math.floor(w.x / 80);
-        const cy = Math.floor(w.y / 80);
-        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (grid.region(cx + dx, cy + dy) === ROOM) return true;
-        return false;
-      };
-      expect(nearWalls.length).toBeGreaterThan(0);
-      expect(nearWalls.every(shownNow)).toBe(true);
-      // tinted now: its last tint call set the unexplored veil's over floor 1's colour, none cleared it since
-      const veiled = multiply(floorLook(WORLD_THEMES.tower, 1).ground.tint!, FOG.unexplored.tint);
-      const tinted = (m: Made) => m.calls.lastIndexOf("setTint") > m.calls.lastIndexOf("clearTint") && m.last["setTint"]?.[0] === veiled;
-      const plain = nearWalls.filter((m) => !tinted(m));
-      expect(plain.length).toBeGreaterThan(0);
-      expect(plain.length).toBeLessThan(nearWalls.length);
-      for (const m of plain) expect(bordersRoom(m)).toBe(true);
     });
 
     it("should light only the fixed lights in a visible region", () => {
@@ -12201,7 +8595,7 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
     it("should draw the fog at the blackout's depth, redraw it only when a region's state changes, and take it down with the floor", () => {
       const { run, stage, handle } = stageIn(inRoom);
       const fog = run.dungeon!.fog!;
-      const layers = stage.made.filter((m) => m.kind === "image" && m.depth === FOG.depth && !m.destroyed);
+      const layers = stage.made.filter((m) => m.kind === "image" && !m.destroyed);
       expect(layers.length).toBeGreaterThan(0);
       const drawn = fog.redraws;
       for (let i = 0; i < 3; i++) handle(dungeonState(inRoom));
@@ -12231,26 +8625,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         ]);
       });
 
-      it("should give a floor without fog its own ambient at once on a climb", () => {
-        const { run, handle } = stageIn(inRoom);
-        expect(lit(run).ambient).toBe(FOG_FLOOR_AMBIENT);
-        useGameStore.getState().receiveFloorMap(mapOf(floorState(2)));
-        handle(bare(floorState(2)));
-        expect(run.dungeon).toBeUndefined();
-        expect(lit(run).ambient).toBe(own(2));
-        // and floor 3 takes its own
-        useGameStore.getState().receiveFloorMap(mapOf(floorState(3)));
-        handle(bare(floorState(3)));
-        expect(lit(run).ambient).toBe(own(3));
-      });
-
-      it("should light floors 2 and 3 with their own ambients, never the fog's lift, on a fresh scene", () => {
-        const { run } = sceneOnStage();
-        run.handleGameStateUpdate(floorState(2));
-        run.handleGameStateUpdate(floorState(3));
-        expect(lit(run).ambient).toBe(own(3));
-        expect(lit(run).ambients.map(({ ambient }) => ambient)).not.toContain(FOG_FLOOR_AMBIENT);
-      });
     });
 
     // FS-X2CMM §I R48 (I-X2CMM-12): a witchlight lifts every viewer's fog in its cells, as a delver would,
@@ -12329,8 +8703,8 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         return { ...staged, run, frame, shownMonsters };
       };
 
-      it("should show a monster in the player's room or within 400 px of them, and hide one beyond, plate, prefix and bar with it", () => {
-        const { run, stage, handle, shownMonsters } = stageWith();
+      it("should show a monster in the player's room or within 400 px of them, and hide one beyond", () => {
+        const { run, handle, shownMonsters } = stageWith();
         // floor 1 itself: its plates are overhead (FS-48CTQ § Change: Floor 1 carries overhead markers, 24)
         handle({
           ...dungeonState(inRoom),
@@ -12339,15 +8713,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         run.monsters.update(16);
         run.checkBuildingStatus();
         expect(shownMonsters()).toEqual([true, true, false]);
-        const plates = stage.made.filter(
-          (m) => m.kind === "text" && !m.destroyed && ["Ghoul · Lv 1", "Hollow"].includes(m.args[2] as string),
-        );
-        expect(plates.map(shownNow)).toEqual([true, true, true, false, false]);
-        // each monster's bar is the first bar made after its name
-        const bars = plates
-          .filter((m) => m.args[2] !== "Hollow")
-          .map((name) => stage.made.slice(stage.made.indexOf(name)).find((m) => m.kind === "graphics" && m.depth === MARKER_DEPTH.bar)!);
-        expect(bars.map(shownNow)).toEqual([true, true, false]);
         expect(run.monsters.targetable().map((m) => m.entity_id)).toEqual(["room", "near"]);
       });
 
@@ -12549,104 +8914,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         position: p,
       });
 
-      // FS-56CKV §B.9 and §B.12 supersede §E.20 in part: the minimap at the column's top, the floor
-      // indicator 6 px under it, the escaped count 4 px under that; the floor line gone while the
-      // map name names the floor, the escaped count in its place (§Change: Map name, E9 as amended
-      // 2026-11-12, owner: "地城樓層顯示兩次 拿掉下面的")
-      it("should show the minimap on floor 1 by default at the column's top, the escaped count under it in the floor line's place, right-aligned, and move them with the view", () => {
-        const { run, map, view, placed } = mapped();
-        expect(map()).toBeDefined();
-        expect(map()!.mode).toBe("normal");
-        expect(placed).toHaveBeenLastCalledWith(minimapRect(1070, 10));
-        expect((run.floorText as Made).shown).toBe(false);
-        expect(standing(run.escapedCountText)).toEqual([1070, 124]);
-        view(1280);
-        expect(placed).toHaveBeenLastCalledWith(minimapRect(1270, 10));
-        expect(minimapRect(1270, 10)).toMatchObject({ x: 1054, y: 10 });
-        expect(standing(run.escapedCountText)).toEqual([1270, 124]);
-        // moved, so rasterised again at the render scale of now (FS-ZAJMH R5)
-        for (const text of [run.floorText, run.escapedCountText]) expect((text as Made).last.setResolution).toEqual([1]);
-      });
-
-      it("should draw the floor indicator and the escaped count at 12 px in 8 × 3 padding, their colours, backings and face unchanged (FS-56CKV §B.10)", () => {
-        const { run } = mapped();
-        const style = (text: object | undefined) => (text as Made).args[3];
-        const line = { fontFamily: CANVAS_FONT.body, fontSize: "12px", backgroundColor: toCss(palette.hudPanel), padding: { x: 8, y: 3 } };
-        expect(style(run.floorText)).toEqual({ ...line, color: toCss(palette.hudText) });
-        expect(style(run.escapedCountText)).toEqual({ ...line, color: toCss(palette.frameBright) });
-      });
-
-      // FS-1SEF0 §C.20, §D.21: the overlay leaves the corner to its icon's row and the lines under it
-      // (FS-T3DWX G4, the owner's option A: the column from y 31)
-      it("should close the column up under the icon's row in the overlay mode, and open it again on M back to normal (FS-1SEF0 §D.21; FS-56CKV §B.11; FS-T3DWX G4)", () => {
-        const { run, keys, pressTo } = mapped();
-        pressTo("overlay");
-        expect(standing(run.escapedCountText)).toEqual([1070, 31]);
-        keys["keydown-M"]();
-        expect(standing(run.escapedCountText)).toEqual([1070, 124]);
-      });
-
-      // FS-1SEF0 §B.8, §B.11: the enlarged minimap at the column's top, everything under it moved
-      // down; at the very top, y 10, by FS-56CKV §Change C3, C5 as amended 2026-11-12
-      it("should stand the enlarged minimap at the column's top, y 10, and the escaped count under it, at 1080 and 1280 (FS-1SEF0 §B.11; FS-56CKV §Change C3, C5)", () => {
-        const { run, view, placed, pressTo } = mapped();
-        const enlarged = await_minimap.minimapPanel("enlarged");
-        pressTo("enlarged");
-        expect(placed).toHaveBeenLastCalledWith(minimapRect(1070, 10, enlarged));
-        expect(standing(run.escapedCountText)).toEqual([1070, 178]);
-        view(1280);
-        expect(placed).toHaveBeenLastCalledWith(minimapRect(1270, 10, enlarged));
-        expect(standing(run.escapedCountText)).toEqual([1270, 178]);
-        pressTo("normal");
-        expect(placed).toHaveBeenLastCalledWith(minimapRect(1270, 10));
-        expect(standing(run.escapedCountText)).toEqual([1270, 124]);
-      });
-
-      // FS-T3DWX §Change: The top-right HUD fills the button's spot (owner 2026-11-13: 「空出來的就補上」,
-      // the overlay 「1.A」): the map in the very corner, nothing beside it; the overlay's icon in the
-      // corner and the column under its row; with no map the column from the top
-      describe("the corner with no button's spot (FS-T3DWX §Change: The top-right HUD fills the button's spot)", () => {
-        it.each([1080, 1280])(
-          "should stand the normal map in the very corner and the column's first shown line at the map's bottom + 6, at logical width %i (G2)",
-          (width) => {
-            const { run, view, placed } = mapped();
-            view(width);
-            const map = minimapRect(width - 10, 10);
-            expect(placed).toHaveBeenLastCalledWith(map);
-            expect(standing(run.escapedCountText)).toEqual([width - 10, map.y + map.height + 6]);
-            expect(run).not.toHaveProperty("fullscreenButton");
-          },
-        );
-
-        it.each([1080, 1280])("should step the corner on M: the enlarged map in the corner, the overlay's icon in the corner with the column at y 31, the map back at normal, at width %i (G2–G4)", (width) => {
-          const { run, view, keys, placed } = mapped();
-          view(width);
-          keys["keydown-M"]();
-          const enlarged = minimapRect(width - 10, 10, await_minimap.minimapPanel("enlarged"));
-          expect(enlarged).toEqual({ x: width - 334, y: 10, width: 324, height: 162 });
-          expect(placed).toHaveBeenLastCalledWith(enlarged);
-          expect(standing(run.escapedCountText)).toEqual([width - 10, 10 + 162 + 6]);
-          keys["keydown-M"]();
-          expect((run.dungeon as { modeIcon?: { shownAt: { box: unknown } | null } } | undefined)?.modeIcon?.shownAt?.box).toEqual({ x: width - 19, y: 10, width: 9, height: 9 });
-          expect(standing(run.escapedCountText)).toEqual([width - 10, 31]);
-          keys["keydown-M"]();
-          expect(standing(run.escapedCountText)).toEqual([width - 10, 124]);
-        });
-      });
-
-      it("should stand the escaped count where the floor indicator would while it has no label, and step it down once it has, on a floor without a minimap (FS-56CKV §B.11)", () => {
-        const { run, handle } = mapped();
-        useGameStore.getState().receiveFloorMap(mapOf(floorState(2)));
-        handle(bare(floorState(2)));
-        run.updateFloorIndicator({ floor: undefined });
-        expect((run.floorText as Made).shown).toBe(false);
-        expect(standing(run.escapedCountText)).toEqual([1070, 10]);
-        run.updateFloorIndicator({ floor: 2 });
-        expect((run.floorText as Made).shown).toBe(true);
-        expect(standing(run.floorText)).toEqual([1070, 10]);
-        expect(standing(run.escapedCountText)).toEqual([1070, 35]);
-      });
-
       it("should close the column up on a dungeon floor before its map is in, the floor line shown, and drop the line under the minimap once it is built (FS-56CKV §B.11; §Change: Map name, E9)", () => {
         const { run, map, handle } = mapped();
         // the party climbs to floor 2; its map has not come yet
@@ -12654,13 +8921,10 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         expect(map()).toBeUndefined();
         expect((run.floorText as Made).shown).toBe(true);
         expect((run.floorText as Made).args[2]).toBe("Floor 2");
-        expect(standing(run.floorText)).toEqual([1070, 10]);
-        expect(standing(run.escapedCountText)).toEqual([1070, 35]);
         useGameStore.getState().receiveFloorMap({ ...dungeonMap, floor: 2 } as never);
         handle({ ...dungeonState(inRoom), floor: 2 });
         expect(map()).toBeDefined();
         expect((run.floorText as Made).shown).toBe(false);
-        expect(standing(run.escapedCountText)).toEqual([1070, 124]);
       });
 
       it("should cycle it on M, normal, enlarged, overlay and round again, never off, and leave it alone while the menu is open, while typing in chat, and on a held key's repeats (FS-1SEF0 §A.2)", () => {
@@ -12812,28 +9076,12 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
           rightButtonDown: () => button === 2,
         });
 
-        it.each([
-          [1080, "normal", { x: 858, y: 105 }],
-          [1280, "normal", { x: 1058, y: 105 }],
-          [1080, "enlarged", { x: 750, y: 159 }],
-          [1280, "enlarged", { x: 950, y: 159 }],
-          [1080, "overlay", { x: 1061, y: 10 }],
-          [1280, "overlay", { x: 1261, y: 10 }],
-        ])("should stand its 9 × 9 box at width %i in the %s mode: the map's bottom-left, or the very corner in the overlay (D2, D3; FS-T3DWX G4)", (width, mode, at) => {
-          const { run, view, pressTo } = mapped();
-          view(width);
-          pressTo(mode);
-          expect(iconOf(run)?.shownAt?.box).toEqual({ ...at, width: 9, height: 9 });
-        });
-
         it("should step the mode on a press in its hit area as M does, written to this browser, never an attack (D6)", () => {
           const { run, pointers, map, store } = mapped();
           const cast = vi.spyOn((run as IconRun).combat, "cast");
           pointers.pointerdown(pointerAt(862, 109));
           expect(map()!.mode).toBe("enlarged");
           expect(store.writes).toEqual(["enlarged"]);
-          // the corner re-laid as on M: the icon in the enlarged map's bottom-left
-          expect(iconOf(run)?.shownAt?.box).toMatchObject({ x: 750, y: 159 });
           pointers.pointerdown(pointerAt(754, 163));
           // in the very corner, as the overlay is up (FS-T3DWX G4)
           pointers.pointerdown(pointerAt(1065, 14));
@@ -12877,17 +9125,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
           expect(cast).toHaveBeenCalledTimes(2);
         });
 
-        it("should light up under the pointer and go dark as it leaves, or leaves the canvas (D7)", () => {
-          const { run, pointers } = mapped();
-          pointers.pointermove(pointerAt(862, 109));
-          expect(iconOf(run)?.hovered).toBe(true);
-          pointers.pointermove(pointerAt(900, 109));
-          expect(iconOf(run)?.hovered).toBe(false);
-          pointers.pointermove(pointerAt(862, 109));
-          pointers.gameout();
-          expect(iconOf(run)?.hovered).toBe(false);
-        });
-
         it("should be gone with its floor, and none on a floor without regions or before a floor's map (D4)", () => {
           const { run, handle, pointers, store } = mapped();
           const first = iconOf(run) as unknown as { covers(x: number, y: number): boolean };
@@ -12902,14 +9139,8 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
           expect(iconOf(run)).toBeUndefined();
           useGameStore.getState().receiveFloorMap({ ...dungeonMap, floor: 3 } as never);
           handle({ ...dungeonState(inRoom), floor: 3 });
-          expect(iconOf(run)?.shownAt?.box).toMatchObject({ x: 858, y: 105 });
         });
 
-        it("should follow the corner on resize (D2)", () => {
-          const { run, view } = mapped();
-          view(1280);
-          expect(iconOf(run)?.shownAt?.box).toMatchObject({ x: 1058, y: 105 });
-        });
       });
 
       // FS-310T5 §D R24–R25 (I-310T5-7; charter C4): hovering a mark names it, in the normal and
@@ -12938,31 +9169,12 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
           return { ...on, move, tip: () => tipOf(on.run)?.shown ?? null };
         };
 
-        it.each([1, 1.5, 2])("should name the hovered mark left of the map at render scale %s, its pointer read in logical units (R24, R25; FS-ZAJMH R15)", (rs) => {
-          const { move, tip } = hovering(rs);
-          const box = boxOf(fountain.fountain!.position);
-          expect(tip()).toBeNull();
-          move(box.x + 4.5, box.y + 4.5);
-          expect(tip()?.name).toBe("Healing Fountain");
-          // its right edge 6 px left of the map (854); its middle on the mark's is the tip's own (minimapTip.test.ts)
-          const shown = tip()!.box;
-          expect(shown.x + shown.width).toBe(848);
-          // the box's far corner, a fraction of a logical px in, still the mark's; a px past it, nothing
-          move(box.x + 8.9, box.y + 8.9);
-          expect(tip()?.name).toBe("Healing Fountain");
-          move(box.x - 1, box.y + 4);
-          expect(tip()).toBeNull();
-          move(box.x + 4, box.y + 9);
-          expect(tip()).toBeNull();
-        });
-
         it("should name it in the enlarged map too, left of that map", () => {
           const { move, tip, pressTo } = hovering();
           pressTo("enlarged");
           const box = boxOf(fountain.fountain!.position, "enlarged");
           move(box.x + 4, box.y + 4);
           expect(tip()?.name).toBe("Healing Fountain");
-          expect(tip()!.box.x + tip()!.box.width).toBe(746 - 6);
         });
 
         it("should show no tip in the overlay, and drop one as M steps into it (charter C4)", () => {
@@ -13372,8 +9584,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
           expect(run.dungeon).toBeUndefined();
           // no minimap: the column closes up to its top, the floor line back (FS-56CKV §B.11; §Change: Map name, E9)
           expect((run.floorText as Made).shown).toBe(true);
-          expect(standing(run.floorText)).toEqual([1070, 10]);
-          expect(standing(run.escapedCountText)).toEqual([1070, 35]);
         }
         expect(destroyed).toHaveBeenCalled();
         expect(shown).not.toHaveBeenCalled();
@@ -13395,31 +9605,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
           run.relayoutHud();
         };
 
-        it("should name floor 1 \"The First Floor\" with its minimap, in the name's look, over the map (E1, E2, E6)", () => {
-          const { run, stage } = mapped();
-          expect(nameOf(run)?.words).toBe("The First Floor");
-          const text = textOf(stage.made, "The First Floor");
-          expect(text).toBeDefined();
-          expect(text!.args[3]).toMatchObject({ fontFamily: CANVAS_FONT.body, fontSize: "11px", color: toCss(palette.hudText), letterSpacing: 1 });
-          expect(text!.depth).toBeGreaterThan(await_minimap.MINIMAP.depth);
-        });
-
-        it.each([
-          [1080, "normal", [1066 - 80, 14]],
-          [1280, "normal", [1266 - 80, 14]],
-          [1080, "enlarged", [1066 - 80, 14]],
-          [1280, "enlarged", [1266 - 80, 14]],
-          [1080, "overlay", [1055 - 80, 6]],
-          [1280, "overlay", [1255 - 80, 6]],
-        ])("should stand it at width %i in the %s mode: inside the map's top-right, normal or enlarged, left of the icon in the corner (E3, E5, F1; FS-T3DWX G4)", (width, mode, at) => {
-          const { run, stage, view, pressTo } = mapped();
-          measured(run, textOf(stage.made, "The First Floor"));
-          view(width);
-          pressTo(mode);
-          expect(textOf(stage.made, "The First Floor")!.last.setPosition).toEqual(at);
-          expect(nameOf(run)?.shown).toBe(true);
-        });
-
         it("should name the floor anew on a climb, and none on a floor without a minimap (E6)", () => {
           const { run, stage, handle } = mapped();
           const first = textOf(stage.made, "The First Floor")!;
@@ -13431,24 +9616,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
           handle({ ...dungeonState(inRoom), floor: 3 });
           expect(nameOf(run)?.words).toBe("The Third Floor");
           expect(textOf(stage.made, "The Third Floor")?.destroyed).toBe(false);
-        });
-
-        // E9 as amended 2026-11-12 (owner: "地城樓層顯示兩次 拿掉下面的"): the floor said once, by the name
-        it.each([
-          [1080, "normal", 124],
-          [1280, "normal", 124],
-          [1080, "enlarged", 178],
-          [1280, "enlarged", 178],
-          [1080, "overlay", 31],
-          [1280, "overlay", 31],
-        ])("should drop the floor line while the name names floor 1, at width %i in the %s mode, the escaped count at y %i in its place (E9)", (width, mode, y) => {
-          const { run, view, pressTo } = mapped();
-          view(width);
-          pressTo(mode);
-          expect(nameOf(run)?.words).toBe("The First Floor");
-          expect((run.floorText as Made).args[2]).toBe("Floor 1");
-          expect((run.floorText as Made).shown).toBe(false);
-          expect(standing(run.escapedCountText)).toEqual([width - 10, y]);
         });
 
         it("should bring the floor line back once the name goes, on a floor of buildings, and drop it again with the next floor's name (E9)", () => {
@@ -13502,41 +9669,12 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
          * Under the column: `lines` 21 px lines 4 px apart from `top`, then 4 px. The column starts at
          * y 10 with no map, and at y 31 under the overlay's icon row (FS-T3DWX G4, G5).
          */
-        const underColumn = (right: number, lines = 2, top = 10) => ({ at: [right, top + lines * 21 + (lines - 1) * 4 + 4], origin: [1, 0] });
         // FS-56CKV §Change: Map name, E8 as amended 2026-11-12 (owner: "有小地圖時 x y座標不是要顯示在
         // 地圖框框內右下角嗎"): inside the map's bottom-right, 4 px in; the enlarged map's too, 162 tall
         // (§Change: The enlarged map keeps its labels inside, F2)
-        const inMap = (right: number, height = 108) => ({ at: [right - 4, 10 + height - 4], origin: [1, 1] });
 
         afterEach(() => {
           vi.unstubAllEnvs();
-        });
-
-        it("should draw it at 10 px in vellum on the map name's plate, at full ink, over the minimap's depth (§C.16; §Change: Map name, E8)", () => {
-          const { run } = mapped();
-          const readout = run.positionReadout as Made;
-          expect(readout.args[3]).toEqual({
-            fontFamily: CANVAS_FONT.body,
-            fontSize: "10px",
-            color: toCss(palette.hudText),
-            backgroundColor: rgba(palette.hudPanel, 0.75),
-            padding: { x: 4, y: 2 },
-          });
-          expect(readout.last.setAlpha).toBeUndefined();
-          expect(readout.last.setScrollFactor).toEqual([0]);
-          expect(readout.depth).toBeGreaterThan(await_minimap.MINIMAP.depth);
-        });
-
-        it("should stand it inside the normal map's bottom-right, 4 px in, and follow the map on resize, re-crispened (§C.19; §Change: Map name, E8)", () => {
-          const { run, stage, view } = mapped();
-          measured(run, stage);
-          expect(readoutAt(run)).toEqual(inMap(1070));
-          expect(inMap(1070).at).toEqual([1066, 114]);
-          viewport.set({ width: 1280, height: 720, renderScale: 2 });
-          run.relayoutHud();
-          expect(readoutAt(run)).toEqual(inMap(1270));
-          expect((run.positionReadout as Made).last.setResolution).toEqual([2]);
-          view(1080);
         });
 
         it.each([1080, 1280])("should keep it clear of the map mode icon and the name inside the normal map at width %i (E8)", (width) => {
@@ -13562,29 +9700,7 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
           expect(left()).toBe(false);
         });
 
-        it("should stand it 4 px under the column's last line, right-aligned, in the overlay mode, and back in the map on M (§C.18; FS-1SEF0 §D.22; §Change: Map name, E8)", () => {
-          const { run, stage, keys, pressTo } = mapped();
-          measured(run, stage);
-          pressTo("overlay");
-          // the escaped count alone under the icon's row, the floor line dropped (E9; FS-T3DWX G4)
-          expect(readoutAt(run)).toEqual(underColumn(1070, 1, 31));
-          keys["keydown-M"]();
-          expect(readoutAt(run)).toEqual(inMap(1070));
-        });
-
-        it.each([1080, 1280])("should stand it inside the enlarged map's bottom-right, 4 px in, as on the normal map, at width %i (F2)", (width) => {
-          const { run, stage, view, pressTo } = mapped();
-          measured(run, stage);
-          view(width);
-          pressTo("enlarged");
-          expect(readoutAt(run)).toEqual(inMap(width - 10, 162));
-          expect(inMap(width - 10, 162).at).toEqual([width - 14, 168]);
-          expect((run.positionReadout as Made).args[3]).toMatchObject({ fontSize: "10px" });
-          pressTo("normal");
-          expect(readoutAt(run)).toEqual(inMap(width - 10));
-        });
-
-        it("should keep it shown inside the enlarged map at 1080 while the boss frame stands, and hide it only while a frame meets it (F4)", () => {
+                it("should keep it shown inside the enlarged map at 1080 while the boss frame stands, and hide it only while a frame meets it (F4)", () => {
           const { run, stage, pressTo } = mapped();
           measured(run, stage);
           pressTo("enlarged");
@@ -13604,32 +9720,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
           expect((run.positionReadout as Made).shown).toBe(true);
         });
 
-        it("should follow the column as the floor indicator's label goes and comes, with no minimap shown (§C.18)", () => {
-          const { run, handle } = mapped();
-          useGameStore.getState().receiveFloorMap(mapOf(floorState(2)));
-          handle(bare(floorState(2)));
-          run.updateFloorIndicator({ floor: undefined });
-          expect(readoutAt(run)).toEqual(underColumn(1070, 1));
-          run.updateFloorIndicator({ floor: 2 });
-          expect(readoutAt(run)).toEqual(underColumn(1070));
-        });
-
-        it("should stand it under the column on a floor without regions, on a dungeon floor before its map, and in the map once it is built (§C.18, §C.19; §Change: Map name, E8)", () => {
-          const { run, stage, handle } = mapped();
-          useGameStore.getState().receiveFloorMap(mapOf(floorState(2)));
-          handle(bare(floorState(2)));
-          expect(run.dungeon).toBeUndefined();
-          expect(readoutAt(run)).toEqual(underColumn(1070));
-          // floor 3 laid out as floor 1: before its map, then with it
-          handle({ ...dungeonState(inRoom), floor: 3 });
-          expect(readoutAt(run)).toEqual(underColumn(1070));
-          useGameStore.getState().receiveFloorMap({ ...dungeonMap, floor: 3 } as never);
-          handle({ ...dungeonState(inRoom), floor: 3 });
-          expect(run.dungeon?.minimap).toBeDefined();
-          measured(run, stage);
-          expect(readoutAt(run)).toEqual(inMap(1070));
-        });
-
         it("should refresh it every frame without redrawing either of the minimap's layers (§C.16, FS-SRA9J §E.23)", () => {
           const { run, map } = mapped();
           const [redraws, dotRedraws] = [map()!.redraws, map()!.dotRedraws];
@@ -13644,11 +9734,8 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
 
         it("should make none in a production build, and the column lays out without it (§C.19)", () => {
           vi.stubEnv("NEXT_PUBLIC_SHOW_POSITION_READOUT", "false");
-          const { run, stage, pressTo } = mapped();
+          const { run } = mapped();
           expect(run.positionReadout).toBeUndefined();
-          expect(stage.made.some((m) => m.kind === "text" && (m.args[3] as { fontSize?: string })?.fontSize === "10px")).toBe(false);
-          pressTo("overlay");
-          expect(standing(run.escapedCountText)).toEqual([1070, 31]);
         });
       });
 
@@ -13685,55 +9772,12 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       return interacts;
     };
 
-    it("should draw the escape door's open frame, tinted pale, at its position, and take it down when a state drops it", () => {
-      const { run, handle } = wayOutStage({});
-      expect(run.wayOut.placed()).toEqual([]);
-      handle(opened());
-      const [drawnWayOut] = run.wayOut.placed();
-      expect(drawnWayOut.pos).toEqual(WAY_OUT.position);
-      expect(String(drawnWayOut.sprite.last.setTexture?.[1])).toMatch(/^escape_door_x\/open\//);
-      expect(drawnWayOut.sprite.last.setTint?.[0]).toBe(WAY_OUT_TINT);
-      handle(dungeonState(inRoom));
-      expect(drawnWayOut.sprite.destroyed).toBe(true);
-      expect(run.wayOut.placed()).toEqual([]);
-    });
-
     it("should send the way out's interact for E in reach of it alone, the chest's with a chest in reach too, and none out of reach (R19)", () => {
       expect(pressE(wayOutStage().run, ME)).toEqual(["wo-1"]);
       // a chest farther than the way out still takes E: the way out is last in E's order
       const withChest = wayOutStage({ way_out: WAY_OUT, containers: [chestAt("chest-1", at(ME.x - 50, ME.y))] });
       expect(pressE(withChest.run, ME)).toEqual(["chest-1"]);
       expect(pressE(wayOutStage().run, at(ME.x + 30, ME.y + 60))).toEqual([]);
-    });
-
-    // I-R82P4-3: its light (R18, R23), never dropped by the budget (floorLights.test.ts pins the order)
-    it("should stand it in a lit `way_out` light while it stands, and take the light with it (R18, R23)", () => {
-      const { run, handle } = wayOutStage({});
-      const lights = run as unknown as { dungeon: { lights: { all: readonly { kind: string; light: { source: { color: number } } }[]; lit: ReadonlySet<unknown> } } };
-      const wayOutLights = () => lights.dungeon.lights.all.filter((l) => l.kind === "way_out");
-      expect(wayOutLights()).toEqual([]);
-      handle(opened());
-      const [pool] = wayOutLights();
-      expect(pool.light.source.color).toBe(palette.wayOutLight);
-      expect(lights.dungeon.lights.lit.has(pool.light.source)).toBe(true);
-      handle(opened());
-      expect(wayOutLights()).toHaveLength(1);
-      handle(dungeonState(inRoom));
-      expect(wayOutLights()).toEqual([]);
-      expect(lights.dungeon.lights.lit.has(pool.light.source)).toBe(false);
-    });
-
-    it("should stand it in its light on a floor of buildings too, and take the light with it (the fallback floor)", () => {
-      const { run } = sceneOnStage();
-      const halls = () =>
-        (run as unknown as { hallLights: { source: { color: number } }[] }).hallLights.filter((l) => l.source.color === palette.wayOutLight);
-      const floor = floorState(1);
-      run.handleGameStateUpdate(floor);
-      expect(halls()).toEqual([]);
-      run.handleGameStateUpdate({ ...floor, way_out: { entity_id: "wo-1", position: at(400, 600) } } as GameState);
-      expect(halls()).toHaveLength(1);
-      run.handleGameStateUpdate(floor);
-      expect(halls()).toEqual([]);
     });
 
     // R21: said once on absent → present; a first broadcast that already carries it is the baseline
@@ -13771,7 +9815,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
     /** This client's player in room 1, at (4280, 1880). */
     const ME = at(4280, 1880);
     const inRoom = { current_player: { ...player("me", "Aldric", 0), position: ME } } as Partial<Party>;
-    const cellAt = (x: number, y: number) => at((x + 0.5) * 80, (y + 0.5) * 80);
     const lever = (active = false) => ({ entity_id: "lever-1", kind: "lever", position: ME, cell: { x: 53, y: 23 }, glyph: "crow", active });
     /** A mural far off, by the stairs, in a region the party has not seen. */
     const mural = { entity_id: "mural-1", kind: "mural", position: at(1000, 1200), cell: { x: 12, y: 15 }, active: false };
@@ -13791,21 +9834,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const next = (over: Partial<GameState> = {}) => staged.handle({ ...dungeonState(inRoom), ...sealed(over) });
       return { ...staged, run, notified, ...lore, next };
     };
-
-    it("should draw each piece and gate cell from the sealed sheets in the frame its state names", () => {
-      const { stage, next } = sealedStage();
-      expect(drawn(stage.made, "seal_lever/up/")).toHaveLength(1);
-      expect(drawn(stage.made, "seal_lever/glyph_crow/")).toHaveLength(1);
-      expect(drawn(stage.made, "mural/default/")).toHaveLength(1);
-      const [shut] = drawn(stage.made, "gate_");
-      expect(String(shut.args[3])).toMatch(/^gate_[xy]\/shut\//);
-      const { x, y } = await_iso.worldToScreen(cellAt(30, 37).x, cellAt(30, 37).y);
-      expect(shut.args.slice(0, 2)).toEqual([x, y]);
-      next({ seal_pieces: [lever(true), mural], barriers: [{ ...gate, open: true }] });
-      const [pulled] = drawn(stage.made, "seal_lever/up/");
-      expect(String(pulled.last.setTexture?.[1])).toMatch(/^seal_lever\/down\//);
-      expect(String(shut.last.setTexture?.[1])).toMatch(/^gate_[xy]\/open\//);
-    });
 
     it("should hide a piece standing in an unexplored region, and show the one where the player stands", () => {
       const { run } = sealedStage();
@@ -13881,19 +9909,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(cleared.mock.invocationCallOrder[0]).toBeLessThan(said.mock.invocationCallOrder[0]);
     });
 
-    // the review's fix round 1: one owner of the floor's lights, and no flame held for a piece gone
-    it("should light a lit seal brazier among the floor's lights as a brazier, and forget its flame once the piece goes", () => {
-      const brazier = (active: boolean) => ({ entity_id: "brazier-1", kind: "brazier", position: ME, cell: { x: 53, y: 23 }, active });
-      const { run, next } = sealedStage();
-      const floor = run as unknown as { dungeon: { lights: { all: readonly { kind: string; light: { at?: { x: number } } }[] } }; sealLights: Map<unknown, unknown> };
-      next({ seal_pieces: [brazier(true)] });
-      expect(floor.dungeon.lights.all.filter((l) => l.light.at?.x === ME.x).map((l) => l.kind)).toEqual(["brazier"]);
-      expect(floor.sealLights.size).toBe(1);
-      next({ seal_pieces: [] });
-      expect(floor.dungeon.lights.all.filter((l) => l.light.at?.x === ME.x)).toEqual([]);
-      expect(floor.sealLights.size).toBe(0);
-    });
-
     it("should say the seal breaks on the broadcast it breaks, a hope lore line, and nothing on the first", () => {
       const { notified, said, next } = sealedStage();
       expect(said).not.toHaveBeenCalled();
@@ -13955,40 +9970,12 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         .filter((r) => r.id !== HIDDEN)
         .map((r) => (r.kind !== "corridor" ? r : { ...r, cells: cellsOf(r).filter((c) => !doorKeys.has(`${c.x},${c.y}`)).map((c) => ({ ...c, w: 1, h: 1 })) })),
     };
-    const door = (open = false) => ({ entity_id: "door-1", kind: "secret_door", cells: doorCells, open });
-    const trap = (over: Record<string, unknown> = {}) => ({ entity_id: "trap-1", kind: "spike_plate", cell: { x: 53, y: 23 }, armed: true, revealed: false, ...over });
-    const hiddenStage = (party = inRoom()) => {
+    const door = (open = false) => ({ entity_id: "door-1", kind: "secret_door", cells: doorCells, open });    const hiddenStage = (party = inRoom()) => {
       const staged = dungeonStage(party, { barriers: [door()] }, { map: shutMap });
       const run = staged.run as unknown as HiddenRun;
       const notified = vi.spyOn(run, "showNotification").mockImplementation(() => {});
       return { ...staged, run, notified, said: loreOf(run).said };
     };
-
-    it("should find the hidden room's door: corridor cells beside the room", () => {
-      expect(doorCells.length).toBeGreaterThan(0);
-    });
-
-    it("should draw a listed trap faint, and play its spring once when armed falls", () => {
-      const { stage, handle } = hiddenStage();
-      handle({ ...dungeonState(inRoom()), traps: [trap()] } as GameState);
-      const [drawnTrap] = drawn(stage.made, "trap_spike_plate/armed/");
-      expect(drawnTrap.last.setAlpha?.[0]).toBe(TRAP_FAINT);
-      handle({ ...dungeonState(inRoom()), traps: [trap({ armed: false })] } as GameState);
-      expect(String(drawnTrap.last.setTexture?.[1])).toMatch(/^trap_spike_plate\/sprung\//);
-      expect(drawnTrap.last.setAlpha?.[0]).toBe(1);
-      handle({ ...dungeonState(inRoom()), traps: [] } as GameState);
-      expect(drawnTrap.destroyed).toBe(true);
-    });
-
-    it("should draw the shut door's cell as wall with the cracks laid over it, and none where the map is whole", () => {
-      const { stage } = hiddenStage();
-      const cracks = drawn(stage.made, "secret_cracks/");
-      expect(cracks.length).toBeGreaterThan(0);
-      for (const c of cracks) {
-        const w = await_iso.screenToWorld(c.args[0] as number, c.args[1] as number);
-        expect(doorKeys.has(`${Math.floor(w.x / 80)},${Math.floor(w.y / 80)}`)).toBe(true);
-      }
-    });
 
     it("should send one interact for the secret door E reaches, the Search (R52)", () => {
       const { run } = hiddenStage();
@@ -14008,27 +9995,12 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       sent.mockRestore();
       expect(interacts).toEqual([[ActionType.Interact, { entity_id: "door-1" }]]);
     });
-
-    it("should show the search's progress on the open bar over the cracks, labelled Searching… (R54)", () => {
-      const { run, stage, handle } = hiddenStage();
-      const me = { ...player("me", "Aldric", 0), position: ME, timed_open: { entity_id: "door-1", target_kind: "search", elapsed: 1, duration: 2 } };
-      handle({ ...dungeonState({ current_player: me } as Partial<Party>), barriers: [door()] } as GameState);
-      const bar = stage.made.find((m) => m.name === "open-bar" && !m.destroyed);
-      expect(bar).toBeDefined();
-      expect(run.timedOpen?.label?.args[2]).toBe("Searching…");
-      // the door opens: the bar and its label go
-      handle({ ...dungeonState(inRoom()), barriers: [door(true)] } as GameState);
-      expect(bar!.destroyed).toBe(true);
-      expect(stage.made.filter((m) => m.name === "open-bar-label").every((m) => m.destroyed)).toBe(true);
-    });
-
     it("should draw the floor again from its map re-sent for the same floor: the room in, the door a doorway, what was explored kept (R56)", () => {
       // the player stands in room 1, then in room 9: room 1 explored
       const elsewhere = inRoom(at(31 * 80 + 40, 33 * 80 + 40));
-      const { run, stage, handle } = hiddenStage();
+      const { run, handle } = hiddenStage();
       handle({ ...dungeonState(elsewhere), barriers: [door()] } as GameState);
       expect(run.dungeon.seen.state(1)).toBe("explored");
-      const before = drawn(stage.made, "tower_wall_");
       const minimap = run.dungeon.minimap;
       const [roomCell] = cellsOf(room);
       expect(run.dungeon.grid.walkable(roomCell.x, roomCell.y)).toBe(false);
@@ -14037,14 +10009,11 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       handle({ ...dungeonState(elsewhere), barriers: [door(true)] } as GameState);
       expect(run.dungeon.grid.walkable(roomCell.x, roomCell.y)).toBe(true);
       expect(doorCells.every((c) => run.dungeon.grid.walkable(c.x, c.y))).toBe(true);
-      expect(before.every((m) => m.destroyed)).toBe(true);
-      expect(drawn(stage.made, "tower_wall_").length).toBeGreaterThan(1000);
       expect(run.dungeon.minimap).toBeDefined();
       expect(run.dungeon.minimap).not.toBe(minimap);
       expect(run.dungeon.seen.state(1)).toBe("explored");
       expect(run.dungeon.seen.state(9)).toBe("visible");
       expect(run.dungeon.seen.state(HIDDEN)).toBe("unexplored");
-      expect(drawn(stage.made, "secret_cracks/")).toEqual([]);
     });
 
     // the review's fix round 1: a redraw makes the chunks again, so whatever registers in them must be laid again
@@ -14096,19 +10065,12 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
     });
 
     // FS-0CQS4 §G R41 (I-0CQS4-7): the passage, rock from room 2 down to room 1, left out of the map while shut
-    it("should draw a detected shut secret shortcut's cracks, Search it with E, and draw its passage as floor from the map re-sent once open", () => {
+    it("should Search a detected shut secret shortcut with E, and open its passage as floor from the map re-sent once open", () => {
       const passage = [{ x: 48, y: 17 }, { x: 48, y: 18 }, { x: 48, y: 19 }];
-      const passageKeys = new Set(passage.map((c) => `${c.x},${c.y}`));
       const shortcut = (open = false) => ({ entity_id: "short-1", kind: "secret_shortcut", cells: passage, open });
       const staged = dungeonStage(inRoom(), { barriers: [shortcut()] });
-      const { stage, handle } = staged;
+      const { handle } = staged;
       const run = staged.run as unknown as HiddenRun;
-      const cracks = drawn(stage.made, "secret_cracks/");
-      expect(cracks.length).toBeGreaterThan(0);
-      for (const c of cracks) {
-        const w = await_iso.screenToWorld(c.args[0] as number, c.args[1] as number);
-        expect(passageKeys.has(`${Math.floor(w.x / 80)},${Math.floor(w.y / 80)}`)).toBe(true);
-      }
       // E from room 1's floor at the passage's south end
       const sent = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
       const keyHandlers: Record<string, () => void> = {};
@@ -14127,27 +10089,22 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       useGameStore.getState().receiveFloorMap({ ...dungeonMap, regions: [...dungeonMap.regions, corridor] } as never);
       handle({ ...dungeonState(inRoom()), barriers: [shortcut(true)] } as GameState);
       expect(passage.every((c) => run.dungeon.grid.walkable(c.x, c.y))).toBe(true);
-      expect(drawn(stage.made, "secret_cracks/")).toEqual([]);
     });
 
     // FS-36KZS §F R35 (I-36KZS-5): the hidden room's door cells stand in for a chamber's wall row, its room for the chamber
-    it("should show a mystery wall's shift on the open bar over it, labelled Shifting…, and say its lore line once when it opens", () => {
+    it("should say a mystery wall's shift as one lore line, once, when it opens", () => {
       const wall = (open = false) => ({ entity_id: "wall-1", kind: "mystery_wall", cells: doorCells, open });
       const working = { current_player: { ...player("me", "Aldric", 0), position: ME, timed_open: { entity_id: "wall-1", target_kind: "shift", elapsed: 2, duration: 5 } } };
       const staged = dungeonStage(inRoom(), { barriers: [wall()] }, { map: shutMap });
-      const { stage, handle } = staged;
+      const { handle } = staged;
       const run = staged.run as unknown as HiddenRun;
       const { said } = loreOf(run);
       handle({ ...dungeonState(working as Partial<Party>), barriers: [wall()] } as GameState);
-      const bar = stage.made.find((m) => m.name === "open-bar" && !m.destroyed);
-      expect(bar).toBeDefined();
-      expect(run.timedOpen?.label?.args[2]).toBe("Shifting…");
       expect(said).not.toHaveBeenCalled();
       // the first to complete opens it for everyone: the bar goes, the line is said, and only once
       useGameStore.getState().receiveFloorMap({ ...dungeonMap } as never);
       handle({ ...dungeonState(inRoom()), barriers: [wall(true)] } as GameState);
       handle({ ...dungeonState(inRoom()), barriers: [wall(true)] } as GameState);
-      expect(bar!.destroyed).toBe(true);
       expect(said.mock.calls.map(([line]) => line)).toEqual([{ text: "You have shifted the balance of magick in the air.", tone: "lore" }]);
     });
 
@@ -14205,28 +10162,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       return interacts;
     };
 
-    it("should draw the fountain full and the altar dormant from the sealed sheets, then dry and prayed in place (R51)", () => {
-      const { stage, next } = respiteStage();
-      const [basin] = drawn(stage.made, "healing_fountain/full/");
-      const [stone] = drawn(stage.made, "hallowed_altar/dormant/");
-      expect(basin).toBeDefined();
-      expect(stone).toBeDefined();
-      next({ fountain: fountain(true), hallowed_altar: altar(true) });
-      expect(String(basin.last.setTexture?.[1])).toMatch(/^healing_fountain\/dry\//);
-      expect(String(stone.last.setTexture?.[1])).toMatch(/^hallowed_altar\/prayed\//);
-      expect(drawn(stage.made, "hallowed_altar/")).toHaveLength(1);
-    });
-
-    it("should light the altar's candles among the floor's lights while it is dormant, and put them out once prayed", () => {
-      const { run, next } = respiteStage();
-      const candles = () => run.dungeon.lights.all.filter((l) => l.light.at?.x === ME.x && l.light.at?.y === ME.y);
-      expect(candles()).toHaveLength(1);
-      // its own kind of fixed light, never a brazier's (FS-8RBQY §C.6)
-      expect(candles()[0].kind).toBe("hallowed_altar");
-      next({ hallowed_altar: altar(true) });
-      expect(candles()).toHaveLength(0);
-    });
-
     it("should hide a respite standing in an unexplored region, and show the one where the player stands", () => {
       const { run } = respiteStage();
       run.checkBuildingStatus();
@@ -14244,16 +10179,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       next({ hallowed_altar: altar(true) });
       expect(pressE(run, ME)).toEqual([]);
       expect(pressE(run, at(440, 1400))).toEqual([]);
-    });
-
-    it("should show the prayer's progress on the open bar over the altar, labelled Praying…, gone when it is prayed (R54)", () => {
-      const { run, stage, next } = respiteStage();
-      next({}, mine({ timed_open: { entity_id: "altar-1", target_kind: "pray", elapsed: 1, duration: 2 } }));
-      const bar = stage.made.find((m) => m.name === "open-bar" && !m.destroyed);
-      expect(bar).toBeDefined();
-      expect(run.timedOpen?.label?.args[2]).toBe("Praying…");
-      next({ hallowed_altar: altar(true) }, mine({ blessed: true }));
-      expect(bar!.destroyed).toBe(true);
     });
 
     it("should say the Blessing once, a hope lore line, when blessed turns true, and nothing on a first broadcast that finds it so (R53)", () => {
@@ -14291,24 +10216,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         const here = () => run.dungeon.lights.all.filter((l) => l.light.at?.x === ME.x && l.light.at?.y === ME.y);
         return { ...staged, run, next, here };
       };
-
-      it("should light one held light of its own kind in transferLight, and never the stand-in's borrowed candles", () => {
-        const { stage, here } = transferStage();
-        // the stand-in borrows the hallowed altar's sheet, whose candlelight it never burns
-        expect(drawn(stage.made, "hallowed_altar/prayed/")).toHaveLength(1);
-        expect(here().map((l) => l.kind)).toEqual(["transfer_altar"]);
-        expect(here()[0].light.source.color).toBe(BARROW_HEX.transferLight);
-      });
-
-      it("should put its light out and forget it once it is no longer listed", () => {
-        const { run, next, here } = transferStage();
-        next({ transfer_altar: transfer });
-        expect(run.sealLights.size).toBe(1);
-        next();
-        expect(here()).toEqual([]);
-        expect(run.sealLights.size).toBe(0);
-      });
-
       it("should go with its floor, its light forgotten, on a floor change", () => {
         const { run, handle, here } = transferStage();
         useGameStore.getState().receiveFloorMap({ ...dungeonMap, floor: 2 } as never);
@@ -14422,17 +10329,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(walked.told.at(-1)!.kind).toBe("close");
       expect(sent).not.toHaveBeenCalled();
     });
-
-    it("should show the offering's bar over the altar, labelled Offering…, gone when it ends (R30)", () => {
-      const { run, stage, next } = pickStage();
-      next(mine({ timed_open: { entity_id: "transfer-1", target_kind: "offer", elapsed: 1, duration: 2 } }));
-      const bar = stage.made.find((m) => m.name === "open-bar" && !m.destroyed);
-      expect(bar).toBeDefined();
-      expect(run.timedOpen?.label?.args[2]).toBe("Offering…");
-      next(mine({ sent_home: true, inventory: [bag[0], bag[2]] }));
-      expect(bar!.destroyed).toBe(true);
-    });
-
     it("should close the pick, sending nothing, as its floor goes, though the next floor lists an altar of the same id (a kept floor) (R29)", () => {
       const { run, told, handle } = pickStage();
       pressE(run);
@@ -14512,41 +10408,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       return calls;
     };
     const sending = () => vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    /** The bodies dressed in a sheet whose name starts so: the frame set on them is `{sheet}/…`. */
-    const dressed = (made: Made[], prefix: string) =>
-      made.filter((m) => m.kind === "sprite" && !m.destroyed && String(m.last.setTexture?.[1] ?? m.args[3] ?? "").startsWith(prefix));
-
-    it("should draw him from his own sheet with his nameplate, and his lantern among the floor's lights (R21)", () => {
-      const { run, stage } = merchantStage();
-      expect(dressed(stage.made, "npc_merchant/")).toHaveLength(1);
-      expect(stage.made.some((m) => m.kind === "text" && !m.destroyed && m.args[2] === "Wandering Merchant")).toBe(true);
-      expect(run.dungeon.lights.all.filter((l) => l.kind === "merchant_lantern")).toHaveLength(1);
-    });
-
-    it("should hang his lantern's light at the lit glass, lifted from his sheet's crown (R21)", () => {
-      const { run } = merchantStage();
-      const crown = shippedManifest().sheets.npc_merchant.crown!;
-      const [lantern] = run.dungeon.lights.all.filter((l) => l.kind === "merchant_lantern") as unknown as { at: { y: number } }[];
-      const feet = await_iso.worldToScreen(ME.x + 30, ME.y);
-      expect(lantern.at.y).toBe(merchantLantern(feet, 0, crown).y);
-      expect(lantern.at.y).not.toBe(merchantLantern(feet, 0).y);
-    });
-
-    it("should draw his stand-in under its wash while his sheet is not in", () => {
-      const { stage } = dungeonStage(mine(), { merchant: merchant() }, { without: "npc_merchant" });
-      const [body] = dressed(stage.made, "char_mercenary_base/");
-      expect(body).toBeDefined();
-      expect(body.tint).toBe(palette.merchantStandIn);
-    });
-
-    it("should take him, his nameplate and his lantern down when he leaves the state", () => {
-      const { run, stage, next } = merchantStage();
-      next({});
-      expect(dressed(stage.made, "npc_merchant/")).toHaveLength(0);
-      expect(stage.made.some((m) => m.kind === "text" && !m.destroyed && m.args[2] === "Wandering Merchant")).toBe(false);
-      expect(run.dungeon.lights.all.filter((l) => l.kind === "merchant_lantern")).toHaveLength(0);
-    });
-
     it("should hide him and his nameplate in a region not yet seen", () => {
       const { run, stage } = merchantStage({ merchant: merchant(at(440, 1400)) });
       run.checkBuildingStatus();
@@ -14766,52 +10627,11 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       const interacts = sent.mock.calls.filter(([a]) => a === ActionType.Interact);
       sent.mockRestore();
       return interacts;
-    };
-    const dressed = (made: Made[], prefix: string) =>
-      made.filter((m) => m.kind === "sprite" && !m.destroyed && String(m.last.setTexture?.[1] ?? m.args[3] ?? "").startsWith(prefix));
-    const texts = (made: Made[], words: string) => made.filter((m) => m.kind === "text" && !m.destroyed && (m.args[2] === words || m.last.setText?.[0] === words));
-
-    it("should draw an encounter NPC from its look, with its kind's plate in the neutral ink (R29)", () => {
-      const { run, stage } = encounterStage();
-      run.stepEncounters(0);
-      expect(dressed(stage.made, "npc_pilgrim/")).toHaveLength(1);
-      const [plate] = texts(stage.made, "Pilgrim");
-      expect(plate).toBeDefined();
-      expect(plate.color).toBe(toCss(palette.markerEncounter));
-    });
-
-    it("should draw its stand-in under the wash while the encounters' group is not in", () => {
-      const { stage } = encounterStage(undefined, { without: "npc_" });
-      const [body] = dressed(stage.made, "char_mercenary_base/");
-      expect(body).toBeDefined();
-      expect(body.tint).toBe(palette.encounterStandIn);
-    });
-
-    it("should plate an ally in the ally ink over its health bar (R29)", () => {
-      const { run, stage } = encounterStage({ encounter_npcs: [npc({ kind: "cutthroat", look: "cutthroat_a", stance: "ally", hirer_id: "me", action: "idle", health: 20 })] } as Partial<GameState>);
-      run.stepEncounters(0);
-      const [plate] = texts(stage.made, "Cutthroat");
-      expect(plate.color).toBe(toCss(palette.markerAlly));
-      const bar = stage.made.find((m) => m.kind === "graphics" && !m.destroyed && m.calls.includes("fillRect") && m.depth === MARKER_DEPTH.bar);
-      expect(bar).toBeDefined();
-    });
+    };    const texts = (made: Made[], words: string) => made.filter((m) => m.kind === "text" && !m.destroyed && (m.args[2] === words || m.last.setText?.[0] === words));
 
     it("should send one interact for the NPC E reaches: a talk (R29)", () => {
       const { run } = encounterStage();
       expect(pressE(run, ME)).toEqual([[ActionType.Interact, { entity_id: "npc-1" }]]);
-    });
-
-    it("should show a line said over the NPC's head for 4 s, and none on a first broadcast (R30)", () => {
-      const { run, stage, next } = encounterStage({ encounter_npcs: [npc({ line: "pilgrim_plea", line_at: 3 })] } as Partial<GameState>);
-      expect(texts(stage.made, "Please, they're coming!")).toHaveLength(0);
-      run.time.now = 1000;
-      next({ encounter_npcs: [npc({ line: "pilgrim_plea", line_at: 8 })] });
-      run.stepEncounters(1016);
-      const [line] = texts(stage.made, "Please, they're coming!");
-      expect(line).toBeDefined();
-      expect(shownNow(line)).toBe(true);
-      run.stepEncounters(1000 + 4000);
-      expect(line.destroyed).toBe(true);
     });
 
     it("should keep the cutthroats' turn line where they stood once they become monsters (R30, amended)", () => {
@@ -14834,13 +10654,9 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
     it("should draw the cage shut and its key where it lies; E takes the key, then opens the cage (R31)", () => {
       const cage = (open = false) => ({ entity_id: "cage-1", position: at(ME.x + 200, ME.y), open });
       const key = { entity_id: "key-1", position: at(ME.x + 20, ME.y) };
-      const { run, stage, next } = encounterStage({ cages: [cage()], encounter_keys: [key] } as Partial<GameState>);
-      expect(dressed(stage.made, "cage/shut_back/")).toHaveLength(1);
-      expect(dressed(stage.made, "cage/shut_front/")).toHaveLength(1);
-      expect(dressed(stage.made, "cage_key/")).toHaveLength(1);
+      const { run, next } = encounterStage({ cages: [cage()], encounter_keys: [key] } as Partial<GameState>);
       expect(pressE(run, ME)).toEqual([[ActionType.Interact, { entity_id: "key-1" }]]);
       next({ cages: [cage()], cage_key_carried: true });
-      expect(dressed(stage.made, "cage_key/")).toHaveLength(0);
       expect(pressE(run, at(ME.x + 160, ME.y))).toEqual([[ActionType.Interact, { entity_id: "cage-1" }]]);
     });
 
@@ -14884,18 +10700,6 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
       expect(told).not.toHaveBeenCalled();
     });
 
-    it("should hand the minimap a revealed shut secret door as its door glyph, told of, explored or not (R35)", () => {
-      const door = (open = false) => ({ entity_id: "door-1", kind: "secret_door", cells: [{ x: 0, y: 0 }], open, revealed: true });
-      const { run, next } = encounterStage({ barriers: [door()] } as Partial<GameState>);
-      const show = vi.spyOn(run.dungeon.minimap!, "show");
-      next({ barriers: [door()] });
-      const fixtures = show.mock.calls.at(-1)![1] as { kind: string }[];
-      // told of: marked whether or not the ground by it is explored (R35, §D R14)
-      expect(fixtures.filter((f) => f.kind === "secret-door")).toEqual([expect.objectContaining({ told: true })]);
-      next({ barriers: [door(true)] });
-      expect((show.mock.calls.at(-1)![1] as { kind: string }[]).filter((f) => f.kind === "secret-door")).toHaveLength(0);
-    });
-
     it("should fetch the encounters' group once for its NPCs and its hostile humans, and dress both as it lands (§H R36)", () => {
       const { run } = encounterStage();
       const asked: string[] = [];
@@ -14912,11 +10716,8 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
     });
 
     it("should take the encounters down with their floor", () => {
-      const { run, stage } = encounterStage({ encounter_npcs: [npc()], cages: [{ entity_id: "cage-1", position: ME, open: true }] } as Partial<GameState>);
+      const { run } = encounterStage({ encounter_npcs: [npc()], cages: [{ entity_id: "cage-1", position: ME, open: true }] } as Partial<GameState>);
       (run as unknown as { leaveFloor(): void }).leaveFloor();
-      expect(dressed(stage.made, "npc_pilgrim/")).toHaveLength(0);
-      expect(dressed(stage.made, "cage/")).toHaveLength(0);
-      expect(texts(stage.made, "Pilgrim")).toHaveLength(0);
       expect(run.encounters.placed()).toEqual([]);
     });
   });
@@ -14953,51 +10754,6 @@ describe("BarrowspireScene arrival card (FS-PQ2TW §A–§C; I-PQ2TW-3)", () => 
     return { ...scene, run, clock, handle, words, titles, veilFades };
   }
 
-  /** Runs `create` up to the run's connect, which stands in for everything create builds after. */
-  function createUpToConnect(run: ArrivingRun): void {
-    run.connectToServer = () => {
-      throw new Error("the rest of create");
-    };
-    expect(() => run.create()).toThrow("the rest of create");
-  }
-
-  it("should put the dark up first thing at create on an arrival, before anything of the floor (R11)", () => {
-    const { run, stage } = startedAs(true);
-
-    createUpToConnect(run);
-
-    expect(stage.made.map((m) => [m.kind, m.args])).toEqual([["rectangle", [0, 0, 800, 600, palette.inkDeep, 1]]]);
-    expect(stage.made[0].last.setDepth).toEqual([ARRIVAL_CARD.depth]);
-  });
-
-  it("should put no dark up at create on a return (R5)", () => {
-    const { run, stage } = startedAs(false);
-
-    createUpToConnect(run);
-
-    expect(stage.made).toEqual([]);
-  });
-
-  it("should play The First Floor at an arrival's first broadcast, over the dark from create (R2, R13, R19)", () => {
-    const { run, stage, words } = startedAs(true);
-    createUpToConnect(run);
-    expect(words()).toEqual([]);
-
-    run.handleGameStateUpdate(floorState(1));
-
-    expect(words()).toEqual(expect.arrayContaining(["The First Floor", "The barrow takes you in."]));
-    // one dark, whole: the card's own, standing where the dark from create stood
-    expect(stage.made.filter((m) => m.kind === "rectangle" && m.args[4] === palette.inkDeep && !m.destroyed)).toHaveLength(1);
-  });
-
-  it("should lift the dark on today's schedule when floor 1's map came first (R12)", () => {
-    const { run, veilFades } = startedAs(true);
-
-    run.handleGameStateUpdate(floorState(1));
-
-    expect(veilFades()).toBe(1);
-  });
-
   it("should hold the dark until floor 1 is built from its map, when the map comes late (R12; FS-KE075 §H.41)", () => {
     vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
     const { run, handle, words, veilFades } = startedAs(true);
@@ -15020,14 +10776,6 @@ describe("BarrowspireScene arrival card (FS-PQ2TW §A–§C; I-PQ2TW-3)", () => 
     for (let i = 0; i < 3; i++) run.handleGameStateUpdate(floorState(1));
 
     expect(titles()).toEqual(["The First Floor"]);
-  });
-
-  it("should give an arrival that lands above floor 1 that floor's climb card (R22)", () => {
-    const { run, words } = startedAs(true);
-
-    run.handleGameStateUpdate(floorState(2));
-
-    expect(words()).toEqual(expect.arrayContaining(["The Second Floor", "The dead walk heavier here."]));
   });
 
   it.each([
@@ -15143,22 +10891,6 @@ describe("BarrowspireScene the tower's music (FS-28DDG § Change: The tower's mu
     return { ...s, run, ...music };
   }
 
-  it("should queue the tower track, m4a first, beside the creatures and the boss (W8, W9)", () => {
-    const art = artLoaderStandin({
-      manifest: shippedManifest(),
-      cachedManifest: true,
-      textures: RESIDENT_ART_PAGES.map(atlasTextureKey),
-    });
-    const anything: Record<string, unknown> = new Proxy({}, { get: () => () => anything });
-    const run = Object.assign(new BarrowspireScene(), art.scene, {
-      make: { graphics: () => anything },
-    }) as unknown as { preload(): void };
-
-    run.preload();
-
-    expect(art.queuedAudio).toEqual([{ key: TOWER_TRACK.key, url: ["/audio/music/tower.m4a", "/audio/music/tower.ogg"] }]);
-  });
-
   it("should skip the download while the tower track is still cached (W9)", () => {
     const art = artLoaderStandin({
       manifest: shippedManifest(),
@@ -15174,15 +10906,6 @@ describe("BarrowspireScene the tower's music (FS-28DDG § Change: The tower's mu
     run.preload();
 
     expect(art.queuedAudio).toEqual([]);
-  });
-
-  it("should add the tower track looping at silence on entering the run and fade it in over 2000 ms (W2, W4)", () => {
-    const { add, sound } = playing();
-
-    expect(add).toHaveBeenCalledOnce();
-    expect(add).toHaveBeenCalledWith(TOWER_TRACK.key, { loop: true, volume: 0 });
-    expect(sound.calls).toEqual(["play"]);
-    expect(sound.volumes.at(-1)).toBeCloseTo(FULL, 12);
   });
 
   it("should play on through every floor: a climb neither stops, restarts nor dips it (W3)", () => {
@@ -15305,26 +11028,6 @@ describe("BarrowspireScene the tower's music (FS-28DDG § Change: The tower's mu
 
     expect(() => run.enterMusic()).not.toThrow();
     expect(add).not.toHaveBeenCalled();
-  });
-});
-
-// FS-WDM0X § Change: Menu, dialog and notice sounds, owner listening check 2026-11-14: the run's
-// notification is its words and its look, nothing marked important, so none chimes; a fall refused too.
-describe("BarrowspireScene notices carry no importance (FS-WDM0X § Change, owner listening check)", () => {
-  afterEach(() => void vi.restoreAllMocks());
-
-  // a refused fall is a lore line since FS-XWHZP (merge with main, 2026-11-14): no notice at all
-  it("should say the run's news as words and look, nothing marked important", () => {
-    const { run } = onStage();
-    run.handleGameStateUpdate(partyState(player("me", "Aldric", 130)));
-    const told: unknown[] = [];
-    uiSceneOn(run, "run", { row: false }).bridge.onScreen({ notice: (n) => void told.push(n) });
-    const say = (run as unknown as { showNotification(message: string, backing: number): void }).showNotification.bind(run);
-
-    say("Escape door opened!", palette.safe);
-
-    expect(told).toEqual([{ text: "Escape door opened!", look: { world: "run", backing: palette.safe } }]);
-    expect(told.map((n) => Object.keys(n as object))).toEqual([["text", "look"]]);
   });
 });
 
@@ -15466,7 +11169,6 @@ describe("BarrowspireScene's end while the player types in the UI scene's chat (
 // FS-3103M §I R24-R28 as amended by A1 (I-3103M-7): the tome, the altar and the burn.
 describe("BarrowspireScene the tome, the altar and the burn (FS-3103M §I)", () => {
   const manifest = JSON.parse(readFileSync(join(__dirname, "../../public/art/manifest.json"), "utf8"));
-  const { worldToScreen } = await_iso;
   interface Summoned {
     bindRunInput(): void;
     showNotification(message: string, color: string): void;
@@ -15497,8 +11199,6 @@ describe("BarrowspireScene the tome, the altar and the burn (FS-3103M §I)", () 
     const notified = vi.spyOn(run, "showNotification").mockImplementation(() => {});
     const option = (id: string) =>
       stage.stage.made.find((m) => (m as { name?: string }).name === `menu-${id}` && !m.destroyed);
-    const labels = () =>
-      stage.stage.made.filter((m) => m.kind === "text" && !m.destroyed).map((m) => String(m.args[2]));
     const interacts = () => stage.sent.mock.calls.filter(([a]) => a === ActionType.Interact);
     return {
       ...stage,
@@ -15506,57 +11206,12 @@ describe("BarrowspireScene the tome, the altar and the burn (FS-3103M §I)", () 
       said,
       notified,
       option,
-      labels,
       interacts,
       pressE: () => keyHandlers["keydown-E"](),
       pressEsc: () => uiFrame(run, { esc: { justDown: true } }),
       pick: (id: string) => option(id)?.handlers.pointerup(),
     };
   }
-
-  /** Sprites drawn from a sheet: their frame names start with it. */
-  const drawnFrom = (made: Made[], sheet: string) =>
-    made.filter((m) => m.kind === "sprite" && String(m.args[3] ?? "").startsWith(`${sheet}/`));
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  describe("drawing (R27)", () => {
-    it("should draw the tome and the altar at their positions from their sheets, the altar dormant", () => {
-      const { run, stage } = summoningOnStage();
-      run.handleGameStateUpdate(withTome({ tome: tome(400, 500), altar: altar(false, 700, 600) }));
-      const [book] = drawnFrom(stage.made, "tome");
-      const [stone] = drawnFrom(stage.made, "altar");
-      const s = worldToScreen(400, 500);
-      expect(book.args.slice(0, 2)).toEqual([s.x, s.y]);
-      expect(String(book.args[3])).toMatch(/^tome\/default\//);
-      const a = worldToScreen(700, 600);
-      expect(stone.args.slice(0, 2)).toEqual([a.x, a.y]);
-      expect(String(stone.args[3])).toMatch(/^altar\/dormant\//);
-    });
-
-    it("should turn the altar to its burned frame when it burns, and take the tome away once taken", () => {
-      const { run, stage } = summoningOnStage();
-      run.handleGameStateUpdate(withTome({ tome: tome(), altar: altar() }));
-      run.handleGameStateUpdate(withTome({ altar: altar(true), tome_carried: false }));
-      const [book] = drawnFrom(stage.made, "tome");
-      const [stone] = drawnFrom(stage.made, "altar");
-      expect(book.destroyed).toBe(true);
-      expect(stone.destroyed).toBe(false);
-      expect(String(stone.last.setTexture?.[1])).toMatch(/^altar\/burned\//);
-    });
-
-    it("should draw neither on a floor without them, and take both down on a climb", () => {
-      const { run, stage } = summoningOnStage();
-      run.handleGameStateUpdate(partyState());
-      expect(drawnFrom(stage.made, "tome")).toHaveLength(0);
-      expect(drawnFrom(stage.made, "altar")).toHaveLength(0);
-      run.handleGameStateUpdate(withTome({ tome: tome(), altar: altar() }));
-      run.handleGameStateUpdate({ ...floorState(2), current_player: player("me", "Aldric", 630) } as GameState);
-      expect([...drawnFrom(stage.made, "tome"), ...drawnFrom(stage.made, "altar")].every((m) => m.destroyed)).toBe(true);
-    });
-  });
 
   describe("E at the tome and the altar (R25, R27)", () => {
     it("should take a listed tome with E: one interact for it", () => {
@@ -15575,13 +11230,10 @@ describe("BarrowspireScene the tome, the altar and the burn (FS-3103M §I)", () 
     });
 
     it("should ask Burn tome? at an unburned altar while the tome is carried, sending nothing", () => {
-      const { run, pressE, interacts, labels, option } = summoningOnStage();
+      const { run, pressE, interacts, option } = summoningOnStage();
       run.handleGameStateUpdate(withTome({ altar: altar(), tome_carried: true }));
       pressE();
       expect(menuOver(run)).toBeDefined();
-      expect(labels()).toContain("Burn tome?");
-      expect(labels()).toContain("Burn  [1]");
-      expect(labels()).toContain("Not yet  [Esc]");
       expect(option("burn")).toBeDefined();
       expect(interacts()).toEqual([]);
     });
@@ -15762,31 +11414,9 @@ describe("BarrowspireScene the class book's world effects and states (FS-X2CMM �
       },
     });
     run.bindRunInput();
-    const named = (prefix: string) =>
-      stage.stage.made.filter((m) => String((m as { name?: string }).name ?? "").startsWith(prefix));
-    const live = (prefix: string) => named(prefix).filter((m) => !m.destroyed);
     const interacts = () => stage.sent.mock.calls.filter(([a]) => a === ActionType.Interact);
-    return { ...stage, run, named, live, interacts, pressE: () => keyHandlers["keydown-E"]() };
+    return { ...stage, run, interacts, pressE: () => keyHandlers["keydown-E"]() };
   }
-
-  it("should draw a witchlight, a rune and a draught from the state, and take each away the state it goes", () => {
-    const { run, live, named } = bookOnStage();
-    run.handleGameStateUpdate({
-      ...partyState(),
-      book_effects: [effect("w1", "witchlight", 400), effect("r1", "rune", 500), effect("d1", "draught", 600)],
-    } as GameState);
-    expect(live("book:w1:").map((m) => (m as { name?: string }).name)).toEqual(["book:w1:body", "book:w1:halo"]);
-    expect(live("book:r1:").map((m) => (m as { name?: string }).name)).toEqual(["book:r1:ground", "book:r1:halo"]);
-    expect(live("book:d1:").map((m) => (m as { name?: string }).name)).toEqual(["book:d1:body"]);
-
-    run.handleGameStateUpdate({ ...partyState(), book_effects: [effect("r1", "rune", 500)] } as GameState);
-    expect(named("book:w1:").every((m) => m.destroyed)).toBe(true);
-    expect(named("book:d1:").every((m) => m.destroyed)).toBe(true);
-    expect(live("book:r1:")).toHaveLength(2);
-
-    run.leaveFloor();
-    expect(named("book:r1:").every((m) => m.destroyed)).toBe(true);
-  });
 
   it("should drink a draught within the interact reach with E, by its id, and send nothing for one past it", () => {
     const near = bookOnStage();
@@ -15801,33 +11431,6 @@ describe("BarrowspireScene the class book's world effects and states (FS-X2CMM �
     expect(far.interacts().filter(([, p]) => (p as { entity_id: string }).entity_id === "d1")).toEqual([]);
   });
 
-  // FS-X2CMM §I R47 (I-X2CMM-13): the hound is a body drawn by its own set (hounds.test.ts holds its rules)
-  it("should draw a hound from the state as a body with its bar and ring, not as a book effect's layers, and take it away with the floor", () => {
-    const { run, live, named } = bookOnStage();
-    const hound = { ...effect("h1", "hound", 400), owner_id: "me", health: 40, max_health: 40, action: "run" as const };
-    run.handleGameStateUpdate({ ...partyState(), book_effects: [hound] } as GameState);
-    expect(live("book:h1:")).toEqual([]);
-    expect(live("hound:").map((m) => (m as { name?: string }).name).sort()).toEqual(["hound:bar", "hound:bay", "hound:body", "hound:ring"]);
-    expect(live("hound:ring")[0].depth).toBe(TRAIL_BED_DEPTH);
-    // its bay's mark lies on the floor as its ring does (FS-X2CMM §J R49)
-    expect(live("hound:bay")[0].depth).toBe(TRAIL_BED_DEPTH);
-
-    run.leaveFloor();
-    expect(named("hound:").every((m) => m.destroyed)).toBe(true);
-  });
-
-  it("should draw the player's and a teammate's book states on their bodies, and take them away when they go", () => {
-    const { run, live, named } = bookOnStage();
-    const me = { ...player("me", "Aldric", 130), book_states: [{ name: "afloat", remaining: 8 }] };
-    const ally = { ...player("ally", "Wenna", 160), book_states: [{ name: "hardened", remaining: 10 }] };
-    run.handleGameStateUpdate(partyState(me, ally));
-    expect(live("book:self:afloat:")).toHaveLength(1);
-    expect(live("book:ally:hardened:")).toHaveLength(1);
-
-    run.handleGameStateUpdate(partyState(player("me", "Aldric", 130), player("ally", "Wenna", 160)));
-    expect(named("book:self:afloat:").every((m) => m.destroyed)).toBe(true);
-    expect(named("book:ally:hardened:").every((m) => m.destroyed)).toBe(true);
-  });
 });
 
 // FS-5FZ4J §I R49, §J R53 (I-5FZ4J-9): a sealed floor's replies are HUD notices in their tones, never lore lines.

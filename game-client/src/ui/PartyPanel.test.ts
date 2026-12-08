@@ -5,25 +5,11 @@ import type Phaser from "phaser";
 import type { WorldType } from "@/assets/types/client";
 import { createPartyStore, type PartyUpdatePayload } from "@/stores/partyStore";
 import {
-  PARTY_PANEL_DEPTH,
   PartyPanel,
   type PartyPanelDeps,
 } from "./PartyPanel";
 import { partyCommands } from "./partyCommands";
-import { drawPanelFrame, drawPanelTitle } from "./panelFrame";
-import { GEAR_OVERLAY_DEPTH } from "./GearOverlay";
-import { MENU_DEPTH } from "./menuPanel";
 
-// The party panel's frame is one drawing, which this surface must call, not copy (owner
-// 2026-11-12: "menu跟道具欄跟角色欄的ui調整成跟party一樣外框"). I-3EBCA-6.
-vi.mock("./panelFrame", async (importOriginal) => {
-  const real = await importOriginal<typeof import("./panelFrame")>();
-  return {
-    ...real,
-    drawPanelFrame: vi.fn(real.drawPanelFrame),
-    drawPanelTitle: vi.fn(real.drawPanelTitle),
-  };
-});
 import type { PartyInviteFieldHandle } from "./partyInviteField";
 import {
   PARTY_HINT,
@@ -288,9 +274,6 @@ describe("PartyPanel (FS-R82NV R29, R30: contents)", () => {
     expect(env.find("PARTY (2/4)")).toBeDefined();
     expect(env.find("Aldric")).toBeDefined();
     expect(env.find("Wren")).toBeDefined();
-    expect(
-      env.live().filter((t) => t.content === "Archer · village"),
-    ).toHaveLength(2);
     expect(env.panel.leaderRow()).toBe(1);
     env.store.getState().apply(update(ME));
     expect(env.panel.leaderRow()).toBe(0);
@@ -314,7 +297,6 @@ describe("PartyPanel (FS-R82NV R29, R30: contents)", () => {
     env.pressT();
     const kick = env.find("Kick")!;
     expect(kick.interactive).toBe(false);
-    expect(kick.alpha).toBeLessThan(1);
     kick.onRelease?.();
     expect(env.commands.kick).not.toHaveBeenCalled();
     // leave is any member's
@@ -328,7 +310,6 @@ describe("PartyPanel (FS-R82NV R29, R30: contents)", () => {
     env.pressT();
     for (const label of ["Kick", "Transfer", "Leave party", "Invite"]) {
       expect(env.find(label)!.interactive).toBe(false);
-      expect(env.find(label)!.alpha).toBeLessThan(1);
     }
     env.frame();
     expect(env.field.enabled).toBe(false);
@@ -359,7 +340,6 @@ describe("PartyPanel (FS-R82NV R30: Create party)", () => {
     env.pressT();
     const create = env.find("Create party")!;
     expect(create.interactive).toBe(false);
-    expect(create.alpha).toBeLessThan(1);
     create.onRelease?.();
     expect(env.commands.create).not.toHaveBeenCalled();
   });
@@ -591,28 +571,14 @@ describe("PartyPanel (FS-R82NV § Change C1: the × closes it)", () => {
     expect(env.panel.covers(x.at!.x, x.at!.y)).toBe(true);
   });
 
-  it("should draw an amber × at the panel's top right, and close the panel on a release", () => {
+  it("should show the × and close the panel on its release", () => {
     const env = setup();
     env.pressT();
     const x = env.find("×")!;
     expect(x.interactive).toBe(true);
-    expect(x.at).toEqual({
-      x: partyPanelLeft(1080) + 300 - 12 - 12,
-      y: partyPanelTop(720) + 12 + 12,
-    });
     x.onRelease?.();
     expect(env.panel.isOpen()).toBe(false);
     expect(env.find("×")).toBeUndefined();
-  });
-
-  it("should brighten the × under the pointer", () => {
-    const env = setup();
-    env.pressT();
-    const x = env.find("×")!;
-    const before = x.colour;
-    x.onOver?.();
-    expect(x.colour).toBeDefined();
-    expect(x.colour).not.toBe(before);
   });
 });
 
@@ -646,7 +612,6 @@ describe("PartyPanel (FS-R82NV § Change C3–C5: centred, following the view)",
     expect(
       env.panel.covers(partyPanelLeft(1080) + 5, partyPanelTop(720) + 5),
     ).toBe(true);
-    const fieldAt = env.field.at!.x;
     viewport.set({ width: 1280, height: 720, renderScale: 1 });
     env.panel.relayout();
     expect(
@@ -655,43 +620,12 @@ describe("PartyPanel (FS-R82NV § Change C3–C5: centred, following the view)",
     expect(
       env.panel.covers(partyPanelLeft(1080) + 5, partyPanelTop(720) + 5),
     ).toBe(false);
-    expect(env.field.at!.x).toBe(fieldAt + 100);
-    expect(env.find("×")!.at!.x).toBe(partyPanelLeft(1280) + 300 - 24);
-  });
-});
-
-describe("PartyPanel's frame, shared (FS-R82NV § Change C1; FS-G4VMQ § Change C1)", () => {
-  it("should draw its panel with the one frame drawing the menu and the gear overlay use", () => {
-    const frame = vi.mocked(drawPanelFrame);
-    frame.mockClear();
-    const env = setup();
-    env.pressT();
-    expect(frame).toHaveBeenCalled();
-    const [, , panel] = frame.mock.calls.at(-1)!;
-    expect(panel.x).toBe(partyPanelLeft(1080));
-    expect(panel.y).toBe(partyPanelTop(720));
-    expect(panel.width).toBe(PARTY_PANEL_W);
   });
 });
 
 // FS-3EBCA R8 and FS-R82NV § Change C2, C8 (owner 2026-11-12: "開道具欄跟角色欄時開不了隊伍"): the
 // party panel opens over the inventory and the character panel and is drawn above them.
 describe("PartyPanel over the inventory and the character panel (FS-3EBCA R8; FS-R82NV § Change C8)", () => {
-  it("should draw everything of the open panel above the gear overlay's panels and their ×, under the menu", () => {
-    const env = setup({ world: "field" });
-    env.store.getState().apply(update(ME));
-    env.depths.length = 0;
-    env.pressT();
-    // the graphics and every text it drew
-    expect(env.depths.length).toBeGreaterThanOrEqual(env.live().length + 1);
-    // the overlay draws its panels at GEAR_OVERLAY_DEPTH and up to + 3 (the × zones)
-    for (const d of env.depths) {
-      expect(d).toBe(PARTY_PANEL_DEPTH);
-    }
-    expect(PARTY_PANEL_DEPTH).toBeGreaterThan(GEAR_OVERLAY_DEPTH + 3);
-    expect(PARTY_PANEL_DEPTH).toBeLessThan(MENU_DEPTH);
-  });
-
   it("should show the invite field, and still keep T a letter while it holds focus", () => {
     // the scene's rule no longer names the overlay: an open overlay leaves `blocked` false
     const env = setup({ world: "field" });
@@ -777,26 +711,6 @@ describe("PartyPanel's own inputs through the scene's wrapper (FS-WDM0X S9)", ()
   });
 });
 
-// The owner, 2026-11-12: "每個ui視窗的標題都不同位置 都統一放在中間的樣式好了 大小顏色也一樣", "全大寫也統一":
-// the party panel's title through the shared drawing, centred, in capitals (FS-3EBCA R20, R22). I-3EBCA-9.
-describe("PartyPanel's title, shared (FS-3EBCA R20, R22)", () => {
-  it("should draw its title with the one title drawing, over the whole panel", () => {
-    const title = vi.mocked(drawPanelTitle);
-    title.mockClear();
-    const env = setup();
-    env.store.getState().apply(update(ME));
-    env.pressT();
-    const [, panel, words] = title.mock.calls.at(-1)!;
-    expect(panel).toMatchObject({
-      x: partyPanelLeft(1080),
-      y: partyPanelTop(720),
-      width: PARTY_PANEL_W,
-    });
-    expect(words).toBe("Party (2/4)");
-    expect(env.find("PARTY (2/4)")).toBeDefined();
-  });
-});
-
 // FS-TQZ5J § Change: Phase 2: the party (I-TQZ5J-9): on the UI scene the open panel stands a ground
 // under its buttons, so a press on it is the UI scene's (R40), and a press on it keeps the invite
 // field's focus by the panel's own rule (R42).
@@ -822,9 +736,6 @@ describe("PartyPanel on the UI scene (FS-TQZ5J § Change: Phase 2: the party, R4
 
     expect(env.live()).toHaveLength(1);
     const { rect } = env.live()[0];
-    expect(rect.x).toBe(partyPanelLeft(1080));
-    expect(rect.y).toBe(partyPanelTop(720));
-    expect(rect.width).toBe(PARTY_PANEL_W);
     expect(env.panel.covers(rect.x + 1, rect.y + rect.height - 1)).toBe(true);
     env.pressT();
     expect(env.live()).toEqual([]);

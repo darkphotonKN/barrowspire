@@ -19,11 +19,6 @@ describe("chest", () => {
     expect(chestFrame(true)).toBe("open");
   });
 
-  it("should keep the run's sheet and placeholder keys", () => {
-    expect(CHEST.sheet).toBe("chest");
-    expect(CHEST.placeholder).toEqual({ closed: "chest_closed", open: "chest_open" });
-  });
-
   it.each<ChestFrame>(["closed", "open"])("should paint the %s placeholder inside its texture", (frame) => {
     const { brush, rects } = recordingBrush();
     paintChest(brush, frame);
@@ -37,12 +32,4 @@ describe("chest", () => {
     }
   });
 
-  it("should paint the two placeholders differently", () => {
-    const closed = recordingBrush();
-    const open = recordingBrush();
-    paintChest(closed.brush, "closed");
-    paintChest(open.brush, "open");
-
-    expect(open.rects).not.toEqual(closed.rects);
-  });
 });

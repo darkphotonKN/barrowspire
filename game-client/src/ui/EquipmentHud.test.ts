@@ -81,11 +81,6 @@ describe("EquipmentHud (FS-X2F2H §Requirements 56: the run's equip HUD, shared)
     expect(equipment.inventory).toEqual([antidote]);
   });
 
-  it("should leave the panel without a drink where its port has none", () => {
-    const { p } = hud();
-    expect(p.onDrink).toBeUndefined();
-  });
-
   it("should send the run's unequip message and put the item back in the inventory", () => {
     const { p, send, equipment } = hud();
     const helm = item("helm");

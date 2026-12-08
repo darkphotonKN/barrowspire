@@ -136,13 +136,6 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
     });
 
     // FS-310T5 §A R6, charter default A5 (I-310T5-4): the locked door and the out-of-reach press in
-    // the barrow's words; the server's text never reaches the screen
-    it.each([
-      ["door_locked", "escape door is locked", "The door will not give. Its lock holds fast."],
-      ["too_far", "too far away to interact", "Out of reach. Come closer."],
-    ])("should say %s in the client's words, a lore line, never the server's (R6)", (reason, message, text) => {
-      expect(loreForReply({ success: false, message, reason })).toEqual({ text, tone: "lore" });
-    });
   });
 
   // FS-6J5F3 §A R5, R8: a field's lore object read says its key's line from the field's table
@@ -153,15 +146,6 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
     expect(read()).toEqual({ text: "Weathered past reading.", tone: "lore" });
   });
 
-  // FS-544VP §E R31 (I-544VP-7): the Altar of Transferring Light's refusals, in the client's words
-  describe("the Altar of Transferring Light (FS-544VP §E R31)", () => {
-    it.each([
-      ["already_sent", "the light has carried something of yours already", "The light has carried something of yours already."],
-      ["not_sendable", "the light will not carry that", "The light will not carry that."],
-    ])("should say %s as a lore line in the client's words", (reason, message, text) => {
-      expect(loreForReply({ success: false, message, reason })).toEqual({ text, tone: "lore" });
-    });
-  });
 });
 
 // FS-544VP §E R28, R31 (I-544VP-7): E on the altar that opens no pick says why

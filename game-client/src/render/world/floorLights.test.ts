@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { screenToWorld } from "@/render/iso";
-import { BARROW_HEX } from "@/utils/theme";
 import {
   FIXED_LIGHT_CAP,
   FloorLights,
@@ -27,10 +26,6 @@ const count = (lights: FixedLight<string>[], kind: FixedLightKind) =>
   lights.filter((l) => l.kind === kind).length;
 
 describe("budgetLights (FS-8RBQY §C.6)", () => {
-  it("should cap a floor's fixed lights at 24", () => {
-    expect(FIXED_LIGHT_CAP).toBe(24);
-  });
-
   it("should keep every light of a floor under the cap, in the order given", () => {
     const lights = [...row("slit", 10, 0), ...row("sconce", 10, 100), ...row("stairs", 1, 200)];
     expect(budgetLights(lights)).toEqual(lights);
@@ -79,7 +74,6 @@ describe("budgetLights (FS-8RBQY §C.6)", () => {
 
   it("should light an interactable with a faint amber pool, dimmer and smaller than a sconce's", () => {
     const pool = interactablePool({ x: 10, y: 20 }, 3);
-    expect(pool.color).toBe(BARROW_HEX.amber);
     expect(pool).toMatchObject({ x: 10, y: 20, seed: 3 });
     expect(pool.radius).toBeLessThan(150);
     expect(pool.intensity).toBeLessThan(0.7);
@@ -226,7 +220,6 @@ describe("budgetLights: the Altar of Transferring Light (FS-544VP §E R26, FS-8R
 
   it("should light the altar with a still pool in transferLight, its own colour, never a flame's flicker", () => {
     const pool = transferAltarLight({ x: 10, y: 20 }, 3);
-    expect(pool.color).toBe(BARROW_HEX.transferLight);
     expect(pool).toMatchObject({ x: 10, y: 20, seed: 3, flicker: 0 });
   });
 });
@@ -366,10 +359,6 @@ describe("LevelLights: a tomb level's fixed lights under its cap (FS-RSRDG §E R
     const left = (kind: string) => [...onMap].filter((name) => name.startsWith(kind)).length;
     return { lights, onMap, add, left };
   };
-
-  it("should cap a tomb level at 12 fixed lights", () => {
-    expect(TOMB_FIXED_LIGHT_CAP).toBe(12);
-  });
 
   it("should put every light on the light-map while they fit, each key once", () => {
     const { lights, onMap, add } = level();

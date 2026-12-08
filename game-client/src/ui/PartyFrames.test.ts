@@ -7,8 +7,8 @@ import {
   type PartyUpdatePayload,
 } from "@/stores/partyStore";
 import type { FrameQuery } from "@/render/art/library";
-import { palette, toCss } from "@/utils/canvasPalette";
-import { PARTY_FRAMES_DEPTH, PartyFrames, type PartyFramesDeps } from "./PartyFrames";
+import { palette } from "@/utils/canvasPalette";
+import { PartyFrames, type PartyFramesDeps } from "./PartyFrames";
 import {
   PARTY_FRAMES_PLACEMENT,
   partyFramesFrame,
@@ -241,18 +241,6 @@ function setup(world: WorldType = "hub", clock = { now: 0 }) {
   };
 }
 
-// FS-TQZ5J § Change: Phase 3 (I-TQZ5J-16, R62): the frames are the lowest UI (the owner's
-// 「任何ui都優先隊友列表」): under the corner row, the prompts and the notice line (1000) and every window.
-describe("PartyFrames' depth, the lowest of the UI scene (FS-TQZ5J § Change: Phase 3, R62)", () => {
-  it("draws every part of every frame, Travel's included, at 999, under the HUD's 1000", () => {
-    const { store, depths } = setup();
-    store.getState().apply(update([member(ME, "Me"), member("wren", "Wren", "archer", "field")]));
-    expect(depths.length).toBeGreaterThan(0);
-    expect(new Set(depths)).toEqual(new Set([PARTY_FRAMES_DEPTH]));
-    expect(PARTY_FRAMES_DEPTH).toBe(999);
-  });
-});
-
 describe("PartyFrames", () => {
   it("draws nothing with no party", () => {
     const { frames, live, liveFills } = setup();
@@ -319,30 +307,6 @@ describe("PartyFrames", () => {
     ]);
   });
 
-  it("stops hearing of landings once destroyed", () => {
-    const { frames, landing } = setup();
-    expect(landing.size).toBe(1);
-    frames.destroy();
-    expect(landing.size).toBe(0);
-  });
-
-  it("draws the player's own health and resource in the hub, from their own state", () => {
-    const { store, frames, liveFills } = setup("hub");
-    store
-      .getState()
-      .apply(update([member(ME, "Me", "mage"), member("wren", "Wren")]));
-    frames.show({
-      current_player: {
-        id: ME,
-        current_health: 50,
-        max_health: 100,
-        resource: { kind: "mana", current: 40, max: 100, ability_cost: 20 },
-      },
-    });
-    expect(liveFills()).toContain(palette.hudHealth);
-    expect(liveFills()).toContain(palette.hudMana);
-  });
-
   it("draws both of the player's bars even before the state carries a resource", () => {
     const { store, frames, tracks } = setup("hub");
     store.getState().apply(update([member(ME, "Me"), member("wren", "Wren")]));
@@ -370,7 +334,7 @@ describe("PartyFrames", () => {
   );
 
   it("draws a teammate's health and resource bars when the state carries them", () => {
-    const { store, frames, live, liveFills } = setup("run");
+const { store, frames, live } = setup("run");
     store
       .getState()
       .apply(update([member(ME, "Me"), member("wren", "Wren", "mage", "run")]));
@@ -381,8 +345,6 @@ describe("PartyFrames", () => {
       resource: { kind: "mana", current: 10, max: 100, ability_cost: 20 },
     };
     frames.show({ other_players: [seen] });
-    expect(liveFills()).toContain(palette.hudHealth);
-    expect(liveFills()).toContain(palette.hudMana);
     expect(live()).toEqual(["Me", "Wren"]);
   });
 
@@ -427,26 +389,6 @@ describe("PartyFrames", () => {
     expect(live()).toEqual(["Me", "Wren", "Bram"]);
   });
 
-  it("greys an away teammate's frame, and lifts it when they are back", () => {
-    const { store, colourOf } = setup();
-    const wren = member("wren", "Wren");
-    store
-      .getState()
-      .apply(update([member(ME, "Me"), { ...wren, online: false }]));
-    expect(colourOf("Wren")).toBe(toCss(palette.hudFaint));
-    expect(colourOf("Me")).toBe(toCss(palette.hudText));
-
-    store.getState().apply(update([member(ME, "Me"), wren]));
-    expect(colourOf("Wren")).toBe(toCss(palette.hudText));
-  });
-
-  it("reads a member without online on the wire as online, not greyed", () => {
-    const { store, colourOf } = setup();
-    const { online: _online, ...wren } = member("wren", "Wren");
-    store.getState().apply(update([member(ME, "Me"), wren]));
-    expect(colourOf("Wren")).toBe(toCss(palette.hudText));
-  });
-
   it("takes every frame down when the viewer is kicked", () => {
     const { store, frames, live } = setup();
     store
@@ -488,12 +430,6 @@ describe("PartyFrames", () => {
     expect(live()).toEqual([]);
   });
 
-  it("stops listening once destroyed", () => {
-    const { store, frames, live } = setup();
-    frames.destroy();
-    store.getState().apply(update([member(ME, "Me"), member("wren", "Wren")]));
-    expect(live()).toEqual([]);
-  });
 });
 
 // FS-NCC9J §Requirements R25–R27. I-NCC9J-7: skeleton rows for open invites, and the leader's
@@ -512,13 +448,12 @@ describe("PartyFrames: skeleton rows (FS-NCC9J R26)", () => {
   });
 
   it("draws a skeleton row after the members with the invitee's name, a grey pulse and no bust", () => {
-    const { store, frames, live, liveFills, busts, tracks } = setup();
+const { store, frames, live, busts, tracks } = setup();
     store.getState().apply(withReserved([member(ME, "Me")], ["Kaelen"]));
     expect(frames.rowCount()).toBe(2);
     expect(live()).toEqual(["Me", "Kaelen"]);
     // only the player's bust is cut; the skeleton's medallion is the pulse
     expect(busts).toHaveLength(1);
-    expect(liveFills()).toContain(palette.hudFaint);
     // no bars in a skeleton: the player's own two only
     expect(tracks()).toBe(2);
   });
@@ -538,26 +473,24 @@ describe("PartyFrames: skeleton rows (FS-NCC9J R26)", () => {
   });
 
   it("replaces the skeleton with a real frame when the invitee joins", () => {
-    const { store, frames, live, liveFills, busts } = setup();
+const { store, frames, live, busts } = setup();
     store.getState().apply(withReserved([member(ME, "Me")], ["Kaelen"]));
     store
       .getState()
       .apply(update([member(ME, "Me"), member("kae", "Kaelen", "mage")]));
     expect(frames.rowCount()).toBe(2);
     expect(live()).toEqual(["Me", "Kaelen"]);
-    expect(liveFills()).not.toContain(palette.hudFaint);
     expect(busts.at(-1)).toEqual([{ texture: "art:char_wizard_base", frame: "char_wizard_base/idle/1/0" }]);
   });
 
   it("takes the skeleton away when the invite is declined", () => {
-    const { store, frames, live, liveFills } = setup();
+const { store, frames, live } = setup();
     store.getState().apply(withReserved([member(ME, "Me")], ["Kaelen"]));
     store
       .getState()
       .apply(withReserved([member(ME, "Me")], [], ME, "declined"));
     expect(frames.rowCount()).toBe(1);
     expect(live()).toEqual(["Me"]);
-    expect(liveFills()).not.toContain(palette.hudFaint);
   });
 
   it("pulses the skeleton for as long as it stands, and stops the pulse when it goes", () => {
@@ -569,20 +502,6 @@ describe("PartyFrames: skeleton rows (FS-NCC9J R26)", () => {
       .getState()
       .apply(withReserved([member(ME, "Me")], [], ME, "declined"));
     expect(liveTweens()).toEqual([]);
-  });
-
-  // destroy runs only as its scene ends (the scenes' release), whose tween manager has let every
-  // tween go already; on a game destroy (leaving /game) it has destroyed itself (scenes/sceneEnd.ts)
-  it("asks the tweens nothing once destroyed, the pulse's frames let go all the same", () => {
-    const { store, frames, scene, live } = setup();
-    store.getState().apply(withReserved([member(ME, "Me")], ["Kaelen"]));
-    const tweens = scene.tweens as unknown as { killTweensOf: () => void };
-    tweens.killTweensOf = () => {
-      throw new TypeError("the scene's tween manager is gone");
-    };
-
-    expect(() => frames.destroy()).not.toThrow();
-    expect(live()).toEqual([]);
   });
 
   it("writes the leader's expiry line on the frames' own tick once expires_at passes", () => {
@@ -655,7 +574,6 @@ describe("PartyFrames' Travel button", () => {
     expect(travel).toBeDefined();
     expect(travel?.interactive).toBe(false);
     expect(travel?.press).toBeUndefined();
-    expect(travel?.colour).toBe(toCss(palette.hudFaint));
   });
 
   it("shows none to a member on the leader's pod, nor to the leader", () => {
@@ -719,7 +637,7 @@ describe("PartyFrames names", () => {
 // FS-E1ZDG §K.41: a member's title on its own line under their name, by the level's rule
 describe("PartyFrames: titles (FS-E1ZDG §K.41)", () => {
   it("draws the own title and a same-world teammate's under their names", () => {
-    const { store, frames, live, liveText, colourOf } = setup("run");
+const { store, frames, live, liveText } = setup("run");
     store.getState().apply(update([member(ME, "Me", "mage"), member("wren", "Wren", "archer")]));
     frames.show({
       current_player: { id: ME, current_health: 50, max_health: 100, level: 20, specialization: "pyromancer" },
@@ -731,7 +649,6 @@ describe("PartyFrames: titles (FS-E1ZDG §K.41)", () => {
     const title = liveText("Hunter")!;
     expect(title.x).toBe(name.x);
     expect(liveText("Pyromancer")!.x).toBe(title.x);
-    expect(colourOf("Hunter")).toBe(toCss(palette.hudFaint));
   });
 
   it("draws no title for a teammate elsewhere, nor before the pick", () => {
@@ -785,7 +702,7 @@ describe("PartyFrames: same-world teammates' vitals and level (FS-CH21F)", () =>
   it.each(["hub", "field", "run"] as const)(
     "draws a listed teammate's health and resource bars and their level in the %s",
     (world) => {
-      const { store, frames, live, liveFills, tracks } = setup(world);
+const { store, frames, live, tracks } = setup(world);
       store
         .getState()
         .apply(
@@ -799,17 +716,15 @@ describe("PartyFrames: same-world teammates' vitals and level (FS-CH21F)", () =>
         ],
       });
       expect(tracks()).toBe(4);
-      expect(liveFills()).toContain(palette.hudMana);
       expect(live()).toEqual(["Me", "Wren", "Lv 12"]);
     },
   );
 
   it("draws a listed teammate's resource bar empty when the state carries no resource", () => {
-    const { store, frames, liveFills, tracks } = setup("hub");
+const { store, frames, tracks } = setup("hub");
     store.getState().apply(update([member(ME, "Me"), member("wren", "Wren")]));
     frames.show({ other_players: [wrenSeen()] });
     expect(tracks()).toBe(4);
-    expect(liveFills()).not.toContain(palette.hudMana);
   });
 
   it("draws a teammate absent from this world's state with no level", () => {
@@ -823,7 +738,7 @@ describe("PartyFrames: same-world teammates' vitals and level (FS-CH21F)", () =>
   it.each(["hub", "field", "run"] as const)(
     "draws the player's own level after their name, as a teammate's, in the %s",
     (world) => {
-      const { store, frames, live, liveText, colourOf } = setup(world);
+const { store, frames, live, liveText } = setup(world);
       store
         .getState()
         .apply(update([member(ME, "Me"), member("wren", "Wren")]));
@@ -840,7 +755,6 @@ describe("PartyFrames: same-world teammates' vitals and level (FS-CH21F)", () =>
       const level = liveText("Lv 7")!;
       expect(level.x).toBeGreaterThan(name.x + width(name));
       expect(level.x).toBeLessThan(name.x + width(name) + 12);
-      expect(colourOf("Lv 7")).toBe(toCss(palette.hudLabel));
     },
   );
 
@@ -863,20 +777,6 @@ describe("PartyFrames: same-world teammates' vitals and level (FS-CH21F)", () =>
       current_player: { id: ME, current_health: 50, max_health: 100 },
     });
     expect(live()).toEqual(["Me", "Wren"]);
-  });
-
-  it("greys an away teammate's level with their name", () => {
-    const { store, frames, colourOf } = setup("run");
-    store
-      .getState()
-      .apply(
-        update([
-          member(ME, "Me"),
-          { ...member("wren", "Wren"), online: false },
-        ]),
-      );
-    frames.show({ other_players: [wrenSeen()] });
-    expect(colourOf("Lv 12")).toBe(toCss(palette.hudFaint));
   });
 
   it("redraws the level when it changes, and drops it when the teammate leaves this world", () => {

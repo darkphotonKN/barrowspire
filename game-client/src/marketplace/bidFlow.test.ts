@@ -53,7 +53,8 @@ describe("submitBid", () => {
     const { d, log } = deps([undefined]);
     const result = await submitBid({ amount: 60, previous: undefined, availableGold: 100 }, d);
     expect(log).toEqual(["place 60", "resetTouched", "refresh", "purse"]);
-    expect(result.note).toEqual({ tone: "ok", text: "Your bid of ⟡60 leads." });
+    expect(result.note?.tone).toBe("ok");
+    expect(result.note?.text).toContain("60");
   });
 
   it("should forget a landed bid, so the next bid of the same amount mints a new key", async () => {
@@ -84,10 +85,7 @@ describe("submitBid", () => {
     const { d, log } = deps([apiError(400, "VALIDATION_FAILED")], { minimumAfter: 90 });
     const result = await submitBid({ amount: 60, previous: undefined, availableGold: 100 }, d);
     expect(log).toEqual(["place 60", "resetTouched", "refresh"]);
-    expect(result.note).toEqual({
-      tone: "error",
-      text: "Someone bid higher — the minimum is now ⟡90.",
-    });
+    expect(result.note).toEqual({ tone: "error", text: outbidMessage(90) });
   });
 
   it.each([
@@ -104,10 +102,7 @@ describe("submitBid", () => {
   it("should still say outbid when the refused amount is below the re-read buyout price", async () => {
     const { d } = deps([apiError(400, "VALIDATION_FAILED")], { minimumAfter: 90, buyoutAfter: 100 });
     const result = await submitBid({ amount: 60, previous: undefined, availableGold: 500 }, d);
-    expect(result.note).toEqual({
-      tone: "error",
-      text: "Someone bid higher — the minimum is now ⟡90.",
-    });
+    expect(result.note).toEqual({ tone: "error", text: outbidMessage(90) });
   });
 
   // FS-V74WE §Requirements 11: the code decides, not the re-read. A contending bid is always

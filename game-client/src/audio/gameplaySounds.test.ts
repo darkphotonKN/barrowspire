@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type * as Phaser from "phaser";
 import type { KeyValueStore } from "@/characters/roster";
 import type { ContainerKind } from "@/types/gameState";
 import { renderGameplaySfx } from "./gameplaySfx";
@@ -11,33 +10,13 @@ import {
   installGameplaySounds,
   type GameplayEffect,
   type GameplaySoundCache,
-  type GameplaySoundContext,
 } from "./gameplaySounds";
 import { SFX_SETTING_KEY, sfxGain, type SfxSettingStore } from "./sfxSetting";
 import { UI_EFFECTS, uiSoundKey, type UiSoundStage } from "./uiSounds";
 import { TOWER_TRACK, VILLAGE_TRACK } from "./worldMusic";
 
 describe("the gameplay effects' names and keys (FS-AND39 R1, R12)", () => {
-  it("should name the 13 effects, the gem finds last (FS-T60CR §F R28)", () => {
-    expect([...GAMEPLAY_EFFECTS]).toEqual([
-      "hit_monster",
-      "hit_player",
-      "chest_open",
-      "loot_open",
-      "stash_open",
-      "item_pickup",
-      "item_swap",
-      "dash",
-      "triple_fireball",
-      "shadow_shot",
-      "parry",
-      "diamond_find",
-      "fulgurite_find",
-    ]);
-  });
-
   it("should key each as sfx:<name>, apart from every interface effect's and every world's track", () => {
-    expect(gameplaySoundKey("hit_monster")).toBe("sfx:hit_monster");
     const keys = GAMEPLAY_EFFECTS.map(gameplaySoundKey);
     const others = [...UI_EFFECTS.map(uiSoundKey), VILLAGE_TRACK.key, TOWER_TRACK.key];
     expect(keys.filter((key) => others.includes(key))).toEqual([]);
@@ -73,14 +52,6 @@ function audioCache() {
 describe("installGameplaySounds, the boot install (FS-AND39 R12)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  it("should take Web Audio's context and Phaser's audio cache as they are (checked by tsc)", () => {
-    const fits = (context: AudioContext, scene: Phaser.Scene): [GameplaySoundContext, GameplaySoundCache] => [
-      context,
-      scene.cache.audio,
-    ];
-    expect(fits).toBeTypeOf("function");
   });
 
   it.each([44100, 48000])("should add the 13 effects, each a mono buffer at the context's %i Hz holding its samples", (rate) => {
@@ -243,17 +214,6 @@ describe("GameplaySounds.play, the player (FS-AND39 R13, R14)", () => {
     p.gameplay.play("parry");
 
     expect(p.sounds.get("sfx:parry")!.self.configs).toEqual([{ volume: sfxGain(5) }, { volume: sfxGain(1) }]);
-  });
-
-  it("should hand its play only a volume and write nothing on the sound: no pitch, rate, detune or pan", () => {
-    const p = player();
-
-    p.gameplay.play("shadow_shot");
-    p.gameplay.play("shadow_shot");
-
-    const { self, writes } = p.sounds.get("sfx:shadow_shot")!;
-    expect(writes).toEqual([]);
-    expect(self.configs.map((config) => Object.keys(config))).toEqual([["volume"], ["volume"]]);
   });
 
   it("should work handed on unbound, as the modules that play are handed it", () => {

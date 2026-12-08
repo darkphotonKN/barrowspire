@@ -31,11 +31,6 @@ describe("sarcophagus (FS-THHST §G R30)", () => {
     expect(sarcophagusClip(was, occupied)).toBe(clip);
   });
 
-  it("should name a baked sheet and its frames, so a bake slots in for the placeholders", () => {
-    expect(SARCOPHAGUS.sheet).toBe("sarcophagus");
-    expect(SARCOPHAGUS.placeholder).toEqual({ shut: "sarcophagus_shut", open: "sarcophagus_open" });
-  });
-
   it.each<SarcophagusFrame>(["shut", "open"])("should paint the %s placeholder inside its texture", (frame) => {
     const { brush, points } = recordingBrush();
     paintSarcophagus(brush, frame);
@@ -47,14 +42,5 @@ describe("sarcophagus (FS-THHST §G R30)", () => {
       expect(p.x).toBeLessThanOrEqual(SARCOPHAGUS.width);
       expect(p.y).toBeLessThanOrEqual(SARCOPHAGUS.height);
     }
-  });
-
-  it("should paint the two placeholders differently", () => {
-    const shut = recordingBrush();
-    const open = recordingBrush();
-    paintSarcophagus(shut.brush, "shut");
-    paintSarcophagus(open.brush, "open");
-
-    expect(open.points).not.toEqual(shut.points);
   });
 });

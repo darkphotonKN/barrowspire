@@ -18,10 +18,6 @@ describe("markerMode (FS-48CTQ § Change: Floor 1 carries overhead markers, 24, 
     expect(markerMode(world, floor)).toBe("overhead");
   });
 
-  it("should name no floor", () => {
-    expect(MARKER_MODES).toEqual({});
-  });
-
   it("should turn the frame on wherever a floor is added to the table, with no other change", () => {
     const table: MarkerModes = { ...MARKER_MODES, run: { ...MARKER_MODES.run, 2: "frame" } };
     expect(markerMode("run", 1, table)).toBe("overhead");

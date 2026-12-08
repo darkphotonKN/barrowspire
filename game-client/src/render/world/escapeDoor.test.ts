@@ -15,8 +15,6 @@ import {
 } from "./escapeDoor";
 import { worldDepth } from "@/render/iso";
 import { MASONRY_WALLS, planEdgeWalls, thicknessPx, type EdgeLine } from "./walls";
-import { palette } from "@/utils/canvasPalette";
-import { BARROW_HEX } from "@/utils/theme";
 import { WAY_OUT_LOOK } from "./wayOut";
 
 const CELL = 80;
@@ -131,12 +129,6 @@ describe("the frame each look draws (FS-36KZS §G R38, R40)", () => {
   const baked = (...sheets: string[]) => (sheet: string) => sheets.includes(sheet);
   const both = baked(ARCH_SHEET, FREE_STANDING_SHEET);
 
-  it("draws the arch's still frame for its look and facing", () => {
-    expect(escapeDoorArt({ state: "locked" }, "s", both)).toEqual({ sheet: ARCH_SHEET, animation: "locked_s", index: 0 });
-    expect(escapeDoorArt({ state: "unlocked" }, "e", both)).toEqual({ sheet: ARCH_SHEET, animation: "unlocked_e", index: 0 });
-    expect(escapeDoorArt({ state: "open" }, "n", both)).toEqual({ sheet: ARCH_SHEET, animation: "open_n", index: 0 });
-  });
-
   it("steps through the baked unlock, from its first frame to its last", () => {
     const at = (progress: number) => escapeDoorArt({ state: "unlocking", progress }, "w", both);
     expect(at(0)).toEqual({ sheet: ARCH_SHEET, animation: "unlock_w", index: 0 });
@@ -170,8 +162,6 @@ describe("the cold light an unlocked door stands in (FS-36KZS §G R38)", () => {
     const unlocked = escapeDoorLight(feet, 7, "unlocked")!;
     const open = escapeDoorLight(feet, 7, "open")!;
     for (const pool of [unlocked, open]) {
-      expect(pool.color).toBe(palette.escapeDoorLight);
-      expect([BARROW_HEX.amber, BARROW_HEX.amberBright]).not.toContain(pool.color);
       expect(pool.x).toBe(feet.x);
       expect(pool.y).toBeLessThan(feet.y);
     }

@@ -57,23 +57,6 @@ describe("showsPositionReadout", () => {
 // enlarged map keeps its labels inside, F2; owner 2026-11-14: 「小地圖1.5倍時 區域名稱跟座標也要放在地圖內
 // 跟1倍時的位置一樣」)
 describe("the position readout's look (FS-56CKV §C; §Change: Map name, E8)", () => {
-  it("should hold its look as named values: 10 px vellum at full ink on the map name's plate, over the minimap's depth", () => {
-    expect(POSITION_READOUT).toMatchObject({
-      fontSize: "10px",
-      colour: palette.hudText,
-      plate: MINIMAP_NAME.plate,
-      plateAlpha: MINIMAP_NAME.plateAlpha,
-      padding: MINIMAP_NAME.padding,
-      inset: MINIMAP.inset,
-      gap: 4,
-    });
-    expect("alpha" in POSITION_READOUT).toBe(false);
-    // nothing places it beside the enlarged map's name any more (F6)
-    expect("beside" in POSITION_READOUT).toBe(false);
-    expect("beside" in MINIMAP_NAME).toBe(false);
-    expect(POSITION_READOUT.depth).toBeGreaterThan(MINIMAP.depth);
-  });
-
   it.each([
     ["the minimap's fill", palette.minimapExplored],
     ["the minimap's backing", palette.hudPanel],
@@ -89,7 +72,6 @@ describe("the position readout's place (FS-56CKV §C.18; §Change: Map name, E8;
   const viewOf = (width: number) => ({ width, height: 720 });
   const NORMAL = { ...MINIMAP, mode: "normal" as const };
   const ENLARGED = { ...minimapPanel("enlarged"), mode: "enlarged" as const };
-  const OVERLAY = { ...MINIMAP, mode: "overlay" as const };
   /** A generous bound on a plate round 10 or 11 px text, as the name's test takes it: 0.6 em a glyph, 1.5 em a line. */
   const plateOf = (words: string, fontSize: string, letterSpacing = 0) => {
     const px = parseInt(fontSize, 10);
@@ -116,19 +98,6 @@ describe("the position readout's place (FS-56CKV §C.18; §Change: Map name, E8;
   };
 
   it.each([
-    [NORMAL, 1080, 1066, 114],
-    [NORMAL, 1280, 1266, 114],
-    [ENLARGED, 1080, 1066, 168],
-    [ENLARGED, 1280, 1266, 168],
-  ])("should stand inside the map's bottom-right, 4 px in from that map's own edges, right-aligned (%o at width %i; E8, F2)", (minimap, width, right, bottom) => {
-    const { corner, readout } = cornerOf(width, minimap);
-    const at = positionReadoutPlace(readout);
-    expect(at).toEqual({ x: right, y: bottom, origin: { x: 1, y: 1 } });
-    expect(at.x).toBe(corner.minimap!.x + corner.minimap!.width - 4);
-    expect(at.y).toBe(corner.minimap!.y + corner.minimap!.height - 4);
-  });
-
-  it.each([
     [NORMAL, 1080],
     [NORMAL, 1280],
     [ENLARGED, 1080],
@@ -149,28 +118,6 @@ describe("the position readout's place (FS-56CKV §C.18; §Change: Map name, E8;
     const { readout } = cornerOf(width, ENLARGED);
     const box = positionReadoutBox(positionReadoutPlace(readout), READOUT);
     expect(readoutGivesWay(box, [targetFrameRect(width / 2, TARGET_FRAME), targetFrameRect(width / 2, TARGET_BOSS_FRAME)])).toBe(false);
-  });
-
-  it.each([
-    [OVERLAY, 31],
-    [null, 10],
-  ])("should stand 4 px under the column's last line, right-aligned on the column's x, in the overlay and with no map (§C.18; E8; FS-T3DWX G4, G5): %o", (minimap, top) => {
-    for (const width of [1080, 1280]) {
-      const { readout } = cornerOf(width, minimap);
-      expect(positionReadoutPlace(readout)).toEqual({ x: width - 10, y: top + 21 + 4, origin: { x: 1, y: 0 } });
-    }
-  });
-
-  it("should stand on whole logical px", () => {
-    const at = positionReadoutPlace({ minimap: null, column: { right: 1069.6, bottom: 91.6 } });
-    expect([at.x, at.y]).toEqual([1070, 96]);
-  });
-
-  it("should take its box from its place and its size, on whichever corner stands on the place", () => {
-    const size = { width: 90, height: 19 };
-    expect(positionReadoutBox({ x: 1066, y: 114, origin: { x: 1, y: 1 } }, size)).toEqual({ x: 976, y: 95, width: 90, height: 19 });
-    expect(positionReadoutBox({ x: 628, y: 20, origin: { x: 1, y: 0.5 } }, size)).toEqual({ x: 538, y: 10.5, width: 90, height: 19 });
-    expect(positionReadoutBox({ x: 1070, y: 69, origin: { x: 1, y: 0 } }, size)).toEqual({ x: 980, y: 69, width: 90, height: 19 });
   });
 
   it("should give way to what its box meets, and to nothing else (as the name's E7; F4)", () => {

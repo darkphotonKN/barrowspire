@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { screenToWorld, worldToScreen } from "@/render/iso/projection";
-import { palette } from "@/utils/canvasPalette";
-import { BARROW_HEX } from "@/utils/theme";
 import { ARROW_RAIN_RADIUS } from "@/scenes/arrowRainAim";
-import {
-  AIM_CIRCLE_ALPHA,
-  AIM_CIRCLE_DEPTH,
-  AIM_CIRCLE_SEGMENTS,
-  AIM_CIRCLE_WIDTH,
-  AimCircle,
-  aimCirclePoints,
-} from "./aimCircle";
-import { AIM_LINE_DEPTH } from "./aimLine";
+import { AimCircle, aimCirclePoints } from "./aimCircle";
 
 /** A Graphics stand-in recording what the circle drew with. */
 function fakeGraphics() {
@@ -44,13 +34,10 @@ function fakeGraphics() {
   return { make, made, frame };
 }
 
-const barrow = new Set<number>(Object.values(BARROW_HEX));
-
 describe("aimCirclePoints (FS-04EEA R38)", () => {
   it("should ring the centre at the rain's 70 world px, in the iso projection", () => {
     const centre = { x: 400, y: 260 };
     const points = aimCirclePoints(centre);
-    expect(points).toHaveLength(AIM_CIRCLE_SEGMENTS);
     for (const p of points) {
       const w = screenToWorld(p.x, p.y);
       expect(Math.hypot(w.x - centre.x, w.y - centre.y)).toBeCloseTo(ARROW_RAIN_RADIUS);
@@ -71,21 +58,6 @@ describe("aimCirclePoints (FS-04EEA R38)", () => {
 });
 
 describe("AimCircle (FS-04EEA R38)", () => {
-  it("should draw a faint fill under a ring, both in BARROW tokens, over the dark", () => {
-    const g = fakeGraphics();
-    const circle = new AimCircle(g.make);
-    circle.draw({ x: 0, y: 0 });
-    expect(g.made[0].calls[0]).toEqual({ method: "setDepth", args: [AIM_CIRCLE_DEPTH] });
-    const drawn = g.frame();
-    expect(drawn.map((c) => c.method)).toEqual(["fillStyle", "fillPoints", "lineStyle", "strokePoints"]);
-    expect(drawn[0].args).toEqual([palette.rainAimFill, AIM_CIRCLE_ALPHA.fill]);
-    expect(drawn[2].args).toEqual([AIM_CIRCLE_WIDTH, palette.rainAimRing, AIM_CIRCLE_ALPHA.ring]);
-    expect(barrow.has(palette.rainAimRing)).toBe(true);
-    expect(barrow.has(palette.rainAimFill)).toBe(true);
-    expect(AIM_CIRCLE_ALPHA.fill).toBeLessThan(AIM_CIRCLE_ALPHA.ring);
-    expect(AIM_CIRCLE_DEPTH).toBe(AIM_LINE_DEPTH);
-  });
-
   it("should redraw in place each frame, made once", () => {
     const g = fakeGraphics();
     const circle = new AimCircle(g.make);

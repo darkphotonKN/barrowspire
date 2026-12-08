@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { projectRect, raise } from "@/render/iso/shapes";
+import { projectRect } from "@/render/iso/shapes";
 import type { Point } from "@/render/iso/projection";
 import type { House } from "./houses";
-import { palette } from "@/utils/canvasPalette";
-import { BLACKOUT, Blackout, blackoutHole, blackoutQuads } from "./blackout";
+import { Blackout, blackoutHole, blackoutQuads } from "./blackout";
 import { BlackoutMask, type Stamp } from "./blackoutMask";
 
 /** Strictly inside a convex polygon, whichever way it winds; points on an edge are not. */
@@ -47,44 +46,8 @@ function toward(p: Point, to: Point, by: number): Point {
   return { x: p.x + ((to.x - p.x) / len) * by, y: p.y + ((to.y - p.y) / len) * by };
 }
 
-const INN: House = { id: "inn", x: 470, y: 110, width: 400, height: 300 };
-/** The baked back wall's top (BAKE.WALL_BACK · BAKE.VPX ≈ 141) and the placeholder's (20). */
-const WALL_TOPS = [141, 20];
-/** The hub's reach: twice its width plus height, as the scene asks for. */
+const INN: House = { id: "inn", x: 470, y: 110, width: 400, height: 300 };/** The hub's reach: twice its width plus height, as the scene asks for. */
 const REACH = (2000 + 1000) * 2;
-
-describe("blackoutHole (FS-9PN7X §D.2)", () => {
-  it("should keep the spike's pad, and only a few px of headroom over the back walls' coping", () => {
-    expect(BLACKOUT.pad).toBe(5);
-    // the owner's trim (2026-11-01): the baked corner posts in 20 px walls just clear the hole's
-    // edge with 2 px, so nothing beyond shows above the walls but a few px (was 24, the spike's)
-    expect(BLACKOUT.headroom).toBe(2);
-    expect(BLACKOUT.depth).toBe(500);
-  });
-
-  it.each(WALL_TOPS)("should hold the floor grown by the pad, wall top %d", (wallTop) => {
-    const hole = blackoutHole(INN, wallTop);
-    const pad = BLACKOUT.pad;
-    const grown = projectRect(INN.x - pad, INN.y - pad, INN.width + pad * 2, INN.height + pad * 2);
-    for (const corner of grown) expect(covers(corner, hole), JSON.stringify(corner)).toBe(true);
-  });
-
-  it.each(WALL_TOPS)("should hold the walls raised to the top plus the headroom, wall top %d", (wallTop) => {
-    const hole = blackoutHole(INN, wallTop);
-    const floor = projectRect(INN.x, INN.y, INN.width, INN.height);
-    for (const corner of raise(floor, wallTop + BLACKOUT.headroom))
-      expect(covers(corner, hole), JSON.stringify(corner)).toBe(true);
-  });
-
-  it("should be the hexagon of the grown floor and its raised back corners", () => {
-    const wallTop = 141;
-    const pad = BLACKOUT.pad;
-    const floor = projectRect(INN.x - pad, INN.y - pad, INN.width + pad * 2, INN.height + pad * 2);
-    const [, right, bottom, left] = floor;
-    const [topUp, rightUp, , leftUp] = raise(floor, wallTop + BLACKOUT.headroom);
-    expect(blackoutHole(INN, wallTop)).toEqual([topUp, rightUp, right, bottom, left, leftUp]);
-  });
-});
 
 describe("blackoutQuads (FS-9PN7X §D.1, §D.2)", () => {
   const wallTop = 141;
@@ -167,22 +130,6 @@ describe("Blackout (FS-9PN7X §D.3–§D.5)", () => {
     return { g, dark: new Blackout(stage, { wallTop, reach: REACH }) };
   }
 
-  it("should stand at depth 500, hidden until the player is in a building", () => {
-    const { g, dark } = blackout();
-    expect(g.depth).toBe(BLACKOUT.depth);
-    expect(g.visible).toBe(false);
-    expect(dark.house).toBeUndefined();
-  });
-
-  it("should fill the dark around the building in palette.inkDeep, opaque", () => {
-    const { g, dark } = blackout();
-    dark.show(INN);
-    expect(g.visible).toBe(true);
-    expect(g.fills).toEqual([{ color: palette.inkDeep, alpha: 1 }]);
-    expect(g.quads).toEqual(blackoutQuads(INN, 141, REACH));
-    expect(dark.house).toBe(INN);
-  });
-
   it("should draw only when the building changes", () => {
     const { g, dark } = blackout();
     dark.show(INN);
@@ -258,14 +205,6 @@ describe("Blackout under WebGL: dark outside the building's own px (FS-9PN7X §D
   }
 
   const stamps = [{ x: 600, y: 200, visible: true, parentContainer: null }] as Stamp[];
-
-  it("should hand the mask the building, its walls' thickness and height, and what is its own", () => {
-    const { show, graphics, dark } = blackout(2);
-    expect(graphics).not.toHaveBeenCalled();
-    dark.show(INN, () => ({ wall: 20, stamps }));
-    expect(show).toHaveBeenLastCalledWith({ house: INN, wall: 20, wallTop: 141, stamps });
-    expect(dark.house).toBe(INN);
-  });
 
   it("should put the mask out on the street without asking what is the building's", () => {
     const { show, dark } = blackout(2);

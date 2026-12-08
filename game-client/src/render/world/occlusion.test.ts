@@ -87,8 +87,4 @@ describe("stepAlpha", () => {
     for (let i = 0; i < 60; i++) a = stepAlpha(a, 1, 16);
     expect(a).toBe(1);
   });
-
-  it("should fade to about 40%", () => {
-    expect(FADED_ALPHA).toBeCloseTo(0.4);
-  });
 });

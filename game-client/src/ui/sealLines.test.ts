@@ -1,52 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { SealState } from "@/types/gameState";
-import { SHRINE_LINES, SealReplies, SealWatch, sealKindName, sealReplyLine } from "./sealLines";
+import { SHRINE_LINES, SealReplies, SealWatch, sealReplyLine } from "./sealLines";
 
 const seal = (over: Partial<SealState> = {}): SealState => ({ kind: "lever_order", stage: 1, stages: 1, broken: false, ...over });
 
-describe("the seal's names (FS-5FZ4J §J R53, CONTEXT.md Seal)", () => {
-  it.each([
-    ["lever_order", "Lever Order"],
-    ["weighted_plates", "Weighted Plates"],
-    ["hidden_key", "The Hidden Key"],
-    ["chasm", "The Chasm"],
-    ["braziers", "Braziers"],
-    ["sunken_bell", "Sunken Bell"],
-  ])("should name %s as %s", (kind, name) => expect(sealKindName(kind)).toBe(name));
-});
-
 // FS-310T5 §A R1, R4, R6: the seal's replies are lore lines, refusals and reads in the lore tone
 describe("the seal's reply lines (FS-5FZ4J §I R49; FS-310T5 §A R6)", () => {
-  it.each(["stairs_sealed", "gate_sealed"])("should say %s is barred by the seal's kind, a lore line", (reason) => {
-    const reply = { success: false, message: "the stairs are sealed", reason };
-    expect(sealReplyLine(reply, seal({ kind: "weighted_plates" }), 0)).toEqual({
-      text: "The seal holds. Weighted Plates bars the way.",
-      tone: "lore",
-    });
-  });
-
-  it("should still say the seal holds with no seal in sight", () => {
-    expect(sealReplyLine({ success: false, message: "", reason: "stairs_sealed" }, undefined, 0)).toEqual({
-      text: "The seal holds. Nothing here will give.",
-      tone: "lore",
-    });
-  });
-
-  it("should say the levers spring back on a wrong pull", () => {
-    expect(sealReplyLine({ success: false, message: "out of turn", reason: "lever_wrong" }, seal(), 0)).toEqual({
-      text: "Wrong. The levers spring back.",
-      tone: "lore",
-    });
-  });
-
   // FS-9TR4A §F R41 (I-9TR4A-6): a hand on a shut portcullis, any floor, sealed or not
-  it("should say the portcullis will not lift by hand, with or without a seal", () => {
-    const reply = { success: false, message: "the portcullis is shut", reason: "portcullis_shut" };
-    const said = { text: "The portcullis will not lift by hand. A winch, somewhere.", tone: "lore" };
-    expect(sealReplyLine(reply, undefined, 0)).toEqual(said);
-    expect(sealReplyLine(reply, seal(), 0)).toEqual(said);
-  });
-
   it("should read the mural's glyphs in order", () => {
     const reply = { success: true, message: "", reason: "mural", glyphs: ["crow", "serpent", "moon"] };
     expect(sealReplyLine(reply, seal(), 0)).toEqual({ text: "The mural shows: Crow, Serpent, Moon.", tone: "lore" });

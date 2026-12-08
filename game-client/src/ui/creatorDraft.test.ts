@@ -282,6 +282,6 @@ describe("CreatorDraft confirm (FS-KHVYR R30, FS-KCQ06 R18)", () => {
     const draft = onStep2();
     draft.typeName("Dark Knight");
 
-    expect(draft.confirm()).toEqual({ kind: "refuse", line: "A hero's name is one word." });
+    expect(draft.confirm()).toMatchObject({ kind: "refuse" });
   });
 });

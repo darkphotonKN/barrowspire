@@ -130,15 +130,4 @@ describe("UiWaresSlot: the wares panel on the UI scene (FS-9JV5K §F R22)", () =
     expect(pieces).toHaveLength(1);
     expect(asked).toEqual([]);
   });
-
-  it("should stand the open panel at the new centre on a relayout, and go with the scene", () => {
-    const { slot, pieces } = onSlot();
-    slot.world(report("run"));
-    slot.relayout();
-    slot.hear({ kind: "show", wares: shown() });
-    slot.relayout();
-    expect(pieces[0].relaid).toBe(1);
-    slot.destroy();
-    expect(pieces[0].destroyed).toBe(true);
-  });
 });

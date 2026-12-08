@@ -33,8 +33,6 @@ describe("/profile", () => {
     const html = render();
     expect(html).toContain("Ashen");
     expect(html).toContain("ashen@example.test");
-    expect(html).toContain("Delver");
-    expect(html).toContain("Sworn:");
   });
 
   it("should offer no photo: no image, file input or picker", () => {

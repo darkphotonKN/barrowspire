@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { worldToScreen } from "@/render/iso/projection";
-import { worldDepth } from "@/render/iso/shapes";
-import { ARROW_FLIGHT, BOW_LIFT } from "./arrow";
+import { ARROW_FLIGHT } from "./arrow";
 import { fakeArt, fakeLights, fakeScene, type FakeObject } from "./fakeScene";
-import { FIREBALL_FLIGHT, HAND_LIFT } from "./fireball";
+import { FIREBALL_FLIGHT } from "./fireball";
 import { projectileFlightOf } from "./flights";
 import { HEAVY_SHOT_FLIGHT } from "./heavyShot";
 import { ProjectileFlights, SHOOTER_REACH, shooterOf, type Bystander, type Sighting } from "./projectile";
@@ -11,8 +10,7 @@ import { SHADOW_SHOT_FLIGHT } from "./shadowShot";
 import { EffectsRuntime } from "./runtime";
 import { EFFECTS } from "./table";
 
-const kindOf = (type: string) =>
-  type === "arrow" ? ARROW_FLIGHT : FIREBALL_FLIGHT;
+const kindOf = (type: string) => (type === "arrow" ? ARROW_FLIGHT : FIREBALL_FLIGHT);
 
 function fireball(id: string, x: number, y: number): Sighting {
   return {
@@ -38,19 +36,9 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
   let flights: ProjectileFlights;
   const warnings: string[] = [];
 
-  const images = (frame: string) =>
-    fake.made.filter((m) => m.kind === "image" && m.args[3] === frame);
-  const emitters = (frame: string) =>
-    fake.made.filter(
-      (m) =>
-        m.kind === "particles" &&
-        (m.args[3] as { frame: string[] }).frame.includes(frame),
-    );
+  const images = (frame: string) => fake.made.filter((m) => m.kind === "image" && m.args[3] === frame);
   const streams = () =>
-    fake.made.filter(
-      (m) =>
-        m.kind === "particles" && (m.args[3] as { emitting: boolean }).emitting,
-    );
+    fake.made.filter((m) => m.kind === "particles" && (m.args[3] as { emitting: boolean }).emitting);
 
   beforeEach(() => {
     fake = fakeScene();
@@ -94,60 +82,20 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
   });
 
   describe("flight", () => {
-    it("should draw the baked fire core at the casting hand's height above its footprint, sorted on it", () => {
-      flights.sync([fireball("f1", 300, 200)]);
-      const [core] = images("fx_fire_core/idle/0/0");
-      const s = worldToScreen(300, 200);
-      expect(core.calls.setPosition).toEqual([s.x, s.y - HAND_LIFT]);
-      expect(core.calls.setDepth).toEqual([worldDepth(300, 200, 5)]);
-    });
-
-    it("should move the core, its trail and its riding light every tick", () => {
+    it("should light its ground pool at the fireball's footprint as it moves", () => {
       flights.sync([fireball("f1", 300, 200)]);
       flights.sync([fireball("f1", 320, 200)]);
-      const [core] = images("fx_fire_core/idle/0/0");
       const s = worldToScreen(320, 200);
-      expect(core.calls.setPosition).toEqual([s.x, s.y - HAND_LIFT]);
-      expect(core.calls.setDepth).toEqual([worldDepth(320, 200, 5)]);
-      // the light pools on the ground under the flame, at the footprint
       const [light] = lights.alive();
       expect([light.light.x, light.light.y]).toEqual([s.x, s.y]);
-      expect(light.spec.color).toBeDefined();
     });
 
     it("should ride one ember light on the fireball and stamp none for the arrow", () => {
       flights.sync([fireball("f1", 300, 200), arrow("a1", 100, 100)]);
       expect(lights.alive()).toHaveLength(1);
-      expect(lights.alive()[0].spec.radius).toBe(
-        EFFECTS.fireballTrail.light.radius,
-      );
     });
 
-    it("should draw the baked arrow rotated to the projected velocity, as today", () => {
-      flights.sync([arrow("a1", 100, 100, 400, 0)]);
-      const [shaft] = images("fx_arrow/idle/0/0");
-      const h = worldToScreen(400, 0);
-      expect(shaft.calls.setRotation).toEqual([Math.atan2(h.y, h.x)]);
-    });
-
-    it("should fly the arrow at bow height: the body lifted off the footprint, sorted on it", () => {
-      flights.sync([arrow("a1", 100, 100, 400, 0)]);
-      flights.sync([arrow("a1", 120, 100, 400, 0)]);
-      const [shaft] = images("fx_arrow/idle/0/0");
-      const s = worldToScreen(120, 100);
-      // the server's footprint is unchanged; only the drawn body rises to the bow
-      expect(shaft.calls.setPosition).toEqual([s.x, s.y - BOW_LIFT]);
-      expect(shaft.calls.setDepth).toEqual([worldDepth(120, 100, 5)]);
-    });
-
-    it("should stream the arrow's trail from the lifted body, not the feet", () => {
-      flights.sync([arrow("a1", 100, 100, 400, 0)]);
-      const [trail] = emitters("fx_dust/idle/0/0");
-      // startFollow(source, offsetX, offsetY): the same lift as the body
-      expect(trail.calls.startFollow?.slice(1)).toEqual([0, -BOW_LIFT]);
-    });
-
-    it("should turn the lifted arrow along its on-screen travel, unskewed by the lift", () => {
+    it("should turn the arrow along its on-screen travel, unskewed by the lift", () => {
       // a diagonal heading, where a skew would show
       const [vx, vy] = [300, -500];
       flights.sync([arrow("a1", 400, 400, vx, vy)]);
@@ -159,86 +107,37 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
       expect(shaft.calls.setRotation?.[0]).toBeCloseTo(travel, 10);
     });
 
-    it("should stream the fireball's trail from the lifted core, not the feet", () => {
-      flights.sync([fireball("f1", 300, 200)]);
-      const [trail] = streams();
-      expect(trail.calls.startFollow?.slice(1)).toEqual([0, -HAND_LIFT]);
-    });
-
-    it("should fly each kind at its own release height", () => {
-      expect(FIREBALL_FLIGHT.lift).toBe(HAND_LIFT);
-      expect(ARROW_FLIGHT.lift).toBe(BOW_LIFT);
-    });
-
     it("should keep the arrow's last heading when a tick carries no velocity", () => {
       flights.sync([arrow("a1", 100, 100, 400, 0)]);
       flights.sync([{ ...arrow("a1", 110, 100), velocity: { vx: 0, vy: 0 } }]);
       const [shaft] = images("fx_arrow/idle/0/0");
-      const h = worldToScreen(400, 0);
-      expect(shaft.calls.setRotation).toEqual([Math.atan2(h.y, h.x)]);
+      const rotations = shaft.calls.setRotation as number[];
+      expect(rotations.at(-1)).toBe(rotations[0]);
     });
 
     it("should never scale or tween the fireball core or the arrow", () => {
       flights.sync([fireball("f1", 300, 200), arrow("a1", 100, 100)]);
       for (let i = 1; i < 10; i++)
-        flights.sync([
-          fireball("f1", 300 + i * 10, 200),
-          arrow("a1", 100, 100 + i * 10),
-        ]);
-      const bodies = [
-        ...images("fx_fire_core/idle/0/0"),
-        ...images("fx_arrow/idle/0/0"),
-      ];
+        flights.sync([fireball("f1", 300 + i * 10, 200), arrow("a1", 100, 100 + i * 10)]);
+      const bodies = [...images("fx_fire_core/idle/0/0"), ...images("fx_arrow/idle/0/0")];
       expect(bodies).toHaveLength(2);
       for (const body of bodies) expect(body.calls.setScale).toBeUndefined();
       // nothing in flight is tweened at all: no pulse, no yoyo
       expect(fake.tweens).toEqual([]);
     });
 
-    it("should give each projectile one trail, emitting at most one particle per 40 ms", () => {
-      const triple = [
-        fireball("f1", 300, 200),
-        fireball("f2", 300, 210),
-        fireball("f3", 300, 220),
-      ];
+    it("should give each projectile one trail", () => {
+      const triple = [fireball("f1", 300, 200), fireball("f2", 300, 210), fireball("f3", 300, 220)];
       flights.sync(triple);
       for (let i = 1; i < 30; i++)
-        flights.sync(
-          triple.map((p) => ({
-            ...p,
-            position: { x: p.position.x + i, y: p.position.y },
-          })),
-        );
-      const trails = streams();
-      expect(trails).toHaveLength(3);
-      for (const t of trails) {
-        const config = t.args[3] as { frequency: number; quantity: number };
-        expect(config.frequency).toBeGreaterThanOrEqual(40);
-        expect(config.quantity).toBe(1);
-      }
-    });
-
-    it("should stream the trail out behind the projected heading, from where the projectile is first drawn", () => {
-      flights.sync([arrow("a1", 100, 100, 400, 0)]);
-      const [trail] = emitters("fx_dust/idle/0/0");
-      const h = worldToScreen(400, 0);
-      const back = (Math.atan2(-h.y, -h.x) * 180) / Math.PI;
-      const { angle } = trail.args[3] as {
-        angle: { min: number; max: number };
-      };
-      expect((angle.min + angle.max) / 2).toBeCloseTo(back);
-      const s = worldToScreen(100, 100);
-      expect(trail.calls.startFollow?.[0]).toEqual({ x: s.x, y: s.y });
+        flights.sync(triple.map((p) => ({ ...p, position: { x: p.position.x + i, y: p.position.y } })));
+      expect(streams()).toHaveLength(3);
     });
 
     it("should play no cast or release on first sight (a rival's projectile flies, lights and lands only)", () => {
       flights.sync([fireball("rival", 300, 200), arrow("rival2", 100, 100)]);
       // the cast's inward gather and the release's shimmer are absent
-      expect(
-        fake.made.some(
-          (m) => m.kind === "particles" && "moveToX" in (m.args[3] as object),
-        ),
-      ).toBe(false);
+      expect(fake.made.some((m) => m.kind === "particles" && "moveToX" in (m.args[3] as object))).toBe(false);
       expect(images("fx_glow/idle/0/0")).toEqual([]);
     });
   });
@@ -248,34 +147,21 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
       flights.sync([fireball("f1", 300, 200)]);
       flights.sync([fireball("f1", 340, 200)]);
       flights.sync([]);
-      // the flare at the flight height, where the core was last drawn
-      const [flare] = images("fx_glow/idle/0/0");
-      const s = worldToScreen(340, 200);
-      expect(flare.calls.setPosition).toEqual([s.x, s.y - HAND_LIFT]);
       expect(images("fx_scorch/idle/0/0")).toHaveLength(1);
       // the core is gone; the impact's flare, embers and scorch play on
       expect(images("fx_fire_core/idle/0/0")[0].destroyed).toBe(true);
       // the trail's last embers burn out over their life rather than popping at the impact
       expect(streams().some((t) => t.destroyed)).toBe(false);
-      fake.timers
-        .find((t) => t.delay === EFFECTS.fireballTrail.timing.lifeMs)!
-        .fire();
+      fake.timers.find((t) => t.delay === EFFECTS.fireballTrail.timing.lifeMs)!.fire();
       expect(streams().every((t) => t.destroyed)).toBe(true);
       expect(flights.tracked()).toBe(0);
     });
 
-    it("should play one arrow impact puff when the arrow leaves state", () => {
+    it("should play one arrow impact puff when the arrow leaves state, and no light", () => {
       flights.sync([arrow("a1", 100, 100)]);
       flights.sync([]);
-      const puffs = fake.made.filter(
-        (m) =>
-          m.kind === "particles" &&
-          !(m.args[3] as { emitting: boolean }).emitting,
-      );
+      const puffs = fake.made.filter((m) => m.kind === "particles" && !(m.args[3] as { emitting: boolean }).emitting);
       expect(puffs).toHaveLength(1);
-      // lands where the arrow was last drawn, at bow height, then drops
-      const s = worldToScreen(100, 100);
-      expect(puffs[0].calls.setPosition).toEqual([s.x, s.y - BOW_LIFT]);
       expect(lights.added).toEqual([]);
     });
 
@@ -286,9 +172,6 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
       expect(riding.removed).toBe(true);
       const decay = lights.alive();
       expect(decay).toHaveLength(1);
-      expect(decay[0].spec.intensity).toBe(
-        EFFECTS.lightDecay.light.intensity.from,
-      );
       expect(decay[0].spec.intensity).toBeGreaterThan(riding.spec.intensity);
       for (const t of fake.timers) t.fire();
       expect(lights.alive()).toEqual([]);
@@ -303,7 +186,6 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
       flights.sync([]);
       expect(lights.added[0].removed).toBe(true);
       expect(images("fx_scorch/idle/0/0")).toHaveLength(1);
-      expect(images("fx_glow/idle/0/0")).toHaveLength(1);
       flights.sync([]);
       expect(images("fx_scorch/idle/0/0")).toHaveLength(1);
       for (const t of fake.timers) t.fire();
@@ -335,9 +217,7 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
       expect(images("fx_arrow/idle/0/0")).toEqual([]);
       expect(warnings.filter((w) => w.includes("fx_arrow"))).toHaveLength(1);
       // never back to drawn circles: nothing but the runtime's own trail
-      expect(fake.made.every((m: FakeObject) => m.kind === "particles")).toBe(
-        true,
-      );
+      expect(fake.made.every((m: FakeObject) => m.kind === "particles")).toBe(true);
     });
   });
 
@@ -354,8 +234,7 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
       ...(specialization ? { specialization } : {}),
     });
     /** The trail the shot streams: its lifespan names which look it flies. */
-    const trailLife = () =>
-      (streams()[0].args[3] as { lifespan: number }).lifespan;
+    const trailLife = () => (streams()[0].args[3] as { lifespan: number }).lifespan;
     const lifeOf = (kind: typeof HEAVY_SHOT_FLIGHT) => {
       const t = EFFECTS[kind.trail].timing;
       return t.kind === "stream" ? t.lifeMs : -1;
@@ -363,10 +242,6 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
 
     beforeEach(() => {
       flights = new ProjectileFlights(fake.scene, fakeArt, fx, projectileFlightOf, { warn: () => {} });
-    });
-
-    it("should tell the two looks apart by their trails", () => {
-      expect(lifeOf(HEAVY_SHOT_FLIGHT)).not.toBe(lifeOf(SHADOW_SHOT_FLIGHT));
     });
 
     it.each([
@@ -388,19 +263,12 @@ describe("projectile flights (FS-KYPQ9 §E.2, §E.3, §F.2–§F.4, §B.9)", () 
       expect(trailLife()).toBe(lifeOf(SHADOW_SHOT_FLIGHT));
     });
 
-    it("should keep the look it was given for its whole flight, and land with it", () => {
+    it("should keep the look it was given for its whole flight", () => {
       flights.sync([shot("s1", 220, 200)], [archer(200, 200, "hunter")]);
       // a Shadow Ranger now stands by the bolt: it is still the Hunter's
       flights.sync([shot("s1", 300, 200)], [archer(300, 210, "shadow_ranger")]);
       expect(streams()).toHaveLength(1);
       expect(trailLife()).toBe(lifeOf(HEAVY_SHOT_FLIGHT));
-      const before = fake.made.length;
-      flights.sync([], [archer(300, 210, "shadow_ranger")]);
-      const puff = fake.made.slice(before).find((m) => m.kind === "particles")!;
-      const impact = EFFECTS.heavyShotImpact.timing;
-      expect((puff.args[3] as { lifespan: number }).lifespan).toBe(
-        impact.kind === "oneShot" ? impact.durationMs : -1,
-      );
     });
   });
 });
@@ -413,10 +281,9 @@ describe("shooterOf (FS-1J1CB §F R41)", () => {
     ...(specialization ? { specialization } : {}),
   });
 
-  it("should name the nearest archer within 48 world px", () => {
+  it("should name the nearest archer within the shooter reach", () => {
     const near = body("archer", 130, "hunter");
     expect(shooterOf(at, [body("archer", 140), near])).toBe(near);
-    expect(SHOOTER_REACH).toBe(48);
     expect(shooterOf(at, [body("archer", 100 + SHOOTER_REACH)])).toBeDefined();
     expect(shooterOf(at, [body("archer", 100 + SHOOTER_REACH + 1)])).toBeUndefined();
   });

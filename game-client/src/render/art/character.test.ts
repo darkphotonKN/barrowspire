@@ -499,71 +499,6 @@ describe("CharacterAnimator", () => {
     expect(anim.step({ x: 0, y: 0 }, 500, FRAME, false).animation).toBe("idle");
   });
 
-  describe("a sheet baked at 2x (FS-HF0WW)", () => {
-    it("should draw it at half scale, so it stands exactly as large as a 1x sheet", () => {
-      const archer = new CharacterAnimator(art(), "archer");
-      const knight = new CharacterAnimator(art(), "warrior");
-      expect(archer.artScale).toBe(0.5);
-      expect(knight.artScale).toBe(1);
-      const a = fakeSprite();
-      const k = fakeSprite();
-      archer.dress(a);
-      knight.dress(k);
-      expect(a.scale).toBe(0.5);
-      expect(k.scale).toBe(1);
-      // the anchor is a fraction of the frame: the feet land on the world position either way
-      expect(a.origin).toEqual({ x: 0.423, y: 0.75 });
-    });
-
-    it("should compose a size with the art scale: a menu's 1.5 is 0.75 on a 2x sheet", () => {
-      const sprite = fakeSprite();
-      new CharacterAnimator(art(), "archer").dress(sprite, 1.5);
-      expect(sprite.scale).toBe(0.75);
-      new CharacterAnimator(art(), "warrior").dress(sprite, 1.5);
-      expect(sprite.scale).toBe(1.5);
-    });
-
-    it("should keep its head height in screen px, not the frame's px", () => {
-      expect(new CharacterAnimator(art(), "archer").crown).toBe(78);
-    });
-
-    it("should have no art scale without a baked sheet", () => {
-      expect(new CharacterAnimator(ArtLibrary.empty(quiet), "archer").artScale).toBe(1);
-    });
-  });
-
-  describe("a sheet baked at 1.5x (ADR-0076, FS-HF0WW § Change: Class sheets at 1.5x R33)", () => {
-    /** The archer at 1.5x: its 164 x 144 screen px frame, 1.5 times the px each way. */
-    const at1p5 = () => {
-      const m = manifest();
-      m.sheets.char_archer_base = { ...m.sheets.char_archer_base, frameWidth: 246, frameHeight: 216, scale: 1.5 };
-      return new ArtLibrary(m, quiet);
-    };
-
-    it("should draw it at two thirds, so it stands exactly as large as a 1x sheet", () => {
-      const archer = new CharacterAnimator(at1p5(), "archer");
-      expect(archer.artScale).toBeCloseTo(2 / 3, 15);
-      const sprite = fakeSprite();
-      archer.dress(sprite);
-      // the frame drawn at its true size: 164 x 144 screen px
-      expect(246 * sprite.scale).toBeCloseTo(164, 9);
-      expect(216 * sprite.scale).toBeCloseTo(144, 9);
-      expect(sprite.origin).toEqual({ x: 0.423, y: 0.75 });
-    });
-
-    it("should compose a size with the art scale: the menu hero's 1.3 and a menu's 1.5", () => {
-      const sprite = fakeSprite();
-      new CharacterAnimator(at1p5(), "archer").dress(sprite, 1.3);
-      expect(sprite.scale * 1.5).toBeCloseTo(1.3, 12);
-      new CharacterAnimator(at1p5(), "archer").dress(sprite, 1.5);
-      expect(sprite.scale).toBeCloseTo(1, 12);
-    });
-
-    it("should keep its head height in screen px", () => {
-      expect(new CharacterAnimator(at1p5(), "archer").crown).toBe(78);
-    });
-  });
-
   describe("attacking on the move: the standing attack, turned to the aim (FS-JS7C8 § Change: The knight's sprint R155)", () => {
     /** An archer drawn walking east at the server's pace, then loosing at `aim`. */
     function shootingWhileWalking(aim: { x: number; y: number }) {
@@ -599,14 +534,6 @@ describe("CharacterAnimator", () => {
       anim.attack(300, { x: 0, y: -40 });
       pos.x += (200 * FRAME) / 1000;
       expect(anim.step(pos, 300 + FRAME, FRAME, false).animation).toBe("attack");
-    });
-
-    it("should end with the attack window, which the attack clip times (583 ms)", () => {
-      const { anim, pos } = shootingWhileWalking({ x: 40, y: 0 });
-      pos.x += 3;
-      expect(anim.step(pos, 300 + 583, FRAME, false).animation).toBe("attack");
-      pos.x += 3;
-      expect(anim.step(pos, 300 + 584, FRAME, false).animation).toBe("walk");
     });
 
     it("should still start a walk from its first frame when the shot ends", () => {

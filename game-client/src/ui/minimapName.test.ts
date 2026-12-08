@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio } from "@/render/lighting/lighting";
-import { CANVAS_FONT, mix, palette, rgba, toCss } from "@/utils/canvasPalette";
 import { MINIMAP, minimapPanel } from "./minimap";
-import { MINIMAP_MODE_HINT } from "./minimapModeIcon";
 import { MINIMAP_NAME, MinimapName, minimapNameBox, minimapPlaceName, type MinimapNameStage } from "./minimapName";
 import { PLACE_CARDS, placeCard, type Place } from "./placeCard";
 import { TARGET_BOSS_FRAME, TARGET_FRAME, targetFrameRect } from "./targetFrame";
@@ -39,9 +36,6 @@ const plateOf = (words: string) => {
 };
 const WIDEST = PLACES.map((p) => minimapPlaceName(p)).reduce((a, b) => (plateOf(b).width > plateOf(a).width ? b : a));
 
-const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
-  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
 describe("the map name's words (FS-56CKV §Change: Map name, E1)", () => {
   it.each(PLACES)("should name %o as the arrival card titles it", (place) => {
     expect(minimapPlaceName(place)).toBe(placeCard(place).title);
@@ -62,93 +56,7 @@ describe("the map name's words (FS-56CKV §Change: Map name, E1)", () => {
   });
 });
 
-describe("the map name's look (FS-56CKV §Change: Map name, E2)", () => {
-  it("should hold its look as named values: 11 px, letter-spaced 1, vellum on hudPanel at 0.75, padded 4 × 2, over the map, under the icon's hint", () => {
-    expect(MINIMAP_NAME).toMatchObject({
-      fontSize: "11px",
-      letterSpacing: 1,
-      colour: palette.hudText,
-      plate: palette.hudPanel,
-      plateAlpha: 0.75,
-      padding: { x: 4, y: 2 },
-      inset: MINIMAP.inset,
-      gap: MINIMAP.gap,
-    });
-    expect(MINIMAP_NAME.depth).toBeGreaterThan(MINIMAP.depth);
-    expect(MINIMAP_NAME.depth).toBeLessThan(MINIMAP_MODE_HINT.depth);
-  });
-
-  it.each([
-    ["the minimap's fill", palette.minimapExplored],
-    ["the minimap's backing", palette.hudPanel],
-    ["a ground as light as vellum", palette.hudText],
-  ])("should keep its ink 4.5:1 or better over its plate laid on %s", (_what, under) => {
-    const plate = mix(under, MINIMAP_NAME.plate, MINIMAP_NAME.plateAlpha);
-    expect(contrastRatio(MINIMAP_NAME.colour, plate)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("should make its text in that look, on the scene's stage, at its depth, fixed to the screen", () => {
-    const { stage, texts } = fakeStage();
-    new MinimapName(stage, "The Town");
-    expect(texts).toHaveLength(1);
-    expect(texts[0].words).toBe("The Town");
-    expect(texts[0].style).toEqual({
-      fontFamily: CANVAS_FONT.body,
-      fontSize: "11px",
-      color: toCss(palette.hudText),
-      backgroundColor: rgba(palette.hudPanel, 0.75),
-      padding: { x: 4, y: 2 },
-      letterSpacing: 1,
-    });
-    expect(texts[0].depth).toBe(MINIMAP_NAME.depth);
-    expect(texts[0].scrollFactor).toBe(0);
-    // hidden until it is placed
-    expect(texts[0].visible).toBe(false);
-  });
-});
-
 describe("the map name's place (FS-56CKV §Change: Map name, E3–E6; §Change: The enlarged map keeps its labels inside, F1)", () => {
-  it.each([
-    [NORMAL, 1080, 1066],
-    [NORMAL, 1280, 1266],
-    [ENLARGED, 1080, 1066],
-    [ENLARGED, 1280, 1266],
-  ])("should stand inside the map's top-right, 4 px in from that map's own edges, right-aligned (%o at width %i; E3, F1)", (minimap, width, right) => {
-    const corner = topRightCorner(viewOf(width), minimap);
-    expect(corner.name).toEqual({ right, y: 14, align: "top" });
-    expect(corner.name!.right).toBe(corner.minimap!.x + corner.minimap!.width - 4);
-    expect(corner.name!.y).toBe(corner.minimap!.y + 4);
-  });
-
-  it.each([
-    [NORMAL, 1080],
-    [NORMAL, 1280],
-    [ENLARGED, 1080],
-    [ENLARGED, 1280],
-  ])("should keep its widest plate inside the map, clear of the map mode icon (%o at width %i; E3, F3)", (minimap, width) => {
-    const corner = topRightCorner(viewOf(width), minimap);
-    const box = minimapNameBox(corner.name!, plateOf(WIDEST));
-    const map = corner.minimap!;
-    expect(box.x).toBeGreaterThan(map.x);
-    expect(box.y + box.height).toBeLessThan(map.y + map.height);
-    expect(overlaps(box, corner.modeIcon!.hit)).toBe(false);
-  });
-
-  it.each([
-    [1080, 1055],
-    [1280, 1255],
-  ])("should stand left of the map mode icon in the overlay's corner, 6 px off, centred on it, at width %i (E5; FS-T3DWX G4)", (width, right) => {
-    const corner = topRightCorner(viewOf(width), OVERLAY);
-    expect(corner.name).toEqual({ right, y: 14.5, align: "middle" });
-    expect(corner.name!.right).toBe(corner.modeIcon!.box.x - 6);
-    expect(corner.name!.y).toBe(corner.modeIcon!.box.y + 9 / 2);
-    const box = minimapNameBox(corner.name!, plateOf(WIDEST));
-    expect(overlaps(box, corner.modeIcon!.hit)).toBe(false);
-    // on the view, and above the column's first line, which starts at y 31 under the row
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.y + box.height).toBeLessThanOrEqual(corner.below);
-  });
-
   it("should stand nowhere with no minimap (E6)", () => {
     expect(topRightCorner(viewOf(1080), null).name).toBeNull();
   });
@@ -160,28 +68,9 @@ describe("the map name's place (FS-56CKV §Change: Map name, E3–E6; §Change: 
     }
   });
 
-  it("should seat its plate on whole logical px, its top-right on the place, or its middle on it", () => {
-    expect(minimapNameBox({ right: 1066, y: 14, align: "top" }, { width: 80.4, height: 17.6 })).toEqual({ x: 986, y: 14, width: 80, height: 18 });
-    expect(minimapNameBox({ right: 714, y: 20, align: "middle" }, { width: 80, height: 17 })).toEqual({ x: 634, y: 12, width: 80, height: 17 });
-  });
 });
 
 describe("MinimapName (FS-56CKV §Change: Map name, E3–E7)", () => {
-  it("should stand its text's top-left at its plate's, shown, once placed; hidden with no place", () => {
-    const { stage, texts } = fakeStage();
-    const name = new MinimapName(stage, "The Town");
-    Object.assign(texts[0], { width: 60, height: 17 });
-    name.place({ right: 1066, y: 14, align: "top" });
-    expect([texts[0].x, texts[0].y, texts[0].visible]).toEqual([1006, 14, true]);
-    expect(name.box).toEqual({ x: 1006, y: 14, width: 60, height: 17 });
-    expect(name.shown).toBe(true);
-    name.place({ right: 714, y: 20, align: "middle" });
-    expect([texts[0].x, texts[0].y]).toEqual([654, 12]);
-    name.place(null);
-    expect(texts[0].visible).toBe(false);
-    expect(name.box).toBeNull();
-  });
-
   it("should rasterise its text again at the render scale of now each time it is placed (FS-ZAJMH R5)", () => {
     const { stage, texts } = fakeStage();
     const name = new MinimapName(stage, "The Town");

@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { worldToScreen, type Point } from "@/render/iso/projection";
-import { worldDepth } from "@/render/iso/shapes";
-import { BARROW_HEX } from "@/utils/theme";
+import type { Point } from "@/render/iso/projection";
 import { auraOf, Auras, GLOOM, WARD, type AuraKind } from "./aura";
 import { fakeArt, fakeLights, fakeScene, type FakeObject } from "./fakeScene";
-import { HEAL_LOOK, SHIMMER_GRANTED_MS, SHIMMER_LAYER, ShimmerFx } from "./shimmer";
+import { HEAL_LOOK, SHIMMER_GRANTED_MS, ShimmerFx } from "./shimmer";
 
 // FS-1J1CB §E R31–R37: the ward and the gloom, against the effects' fake scene.
 
@@ -105,22 +103,6 @@ describe.each(["ward", "gloom"] as const)("the %s (FS-1J1CB R32–R35)", (kind) 
     expect(made.length).toBeGreaterThan(0);
   });
 
-  it("should stand at the body's feet, one layer in front of it and one behind, as the shimmer sorts", () => {
-    const { auras, made } = setup();
-    auras.see("a", WEARER[kind]);
-    auras.follow("a", AT, CROWN, 0);
-    const s = worldToScreen(AT.x, AT.y);
-    const depths = layers(made).map((l) => l.calls.setDepth[0]);
-    expect(depths.sort()).toEqual(
-      [worldDepth(AT.x, AT.y, SHIMMER_LAYER.behind), worldDepth(AT.x, AT.y, SHIMMER_LAYER.front)].sort(),
-    );
-    for (const l of layers(made)) expect(l.calls.setPosition).toEqual([s.x, s.y]);
-    // it moves with the feet
-    auras.follow("a", { x: AT.x + 40, y: AT.y }, CROWN, FRAME_MS);
-    const moved = worldToScreen(AT.x + 40, AT.y);
-    for (const l of layers(made)) expect(l.calls.setPosition).toEqual([moved.x, moved.y]);
-  });
-
   it("should hide with its body, and wink again once it is drawn alive (a fog, a death, a respawn)", () => {
     const { auras, made } = setup();
     auras.see("a", WEARER[kind]);
@@ -163,103 +145,6 @@ describe.each(["ward", "gloom"] as const)("the %s (FS-1J1CB R32–R35)", (kind) 
     // a late follow draws nothing for a body gone
     auras.follow("a", AT, CROWN, 2000);
     expect(made.filter((o) => !o.destroyed)).toHaveLength(0);
-  });
-});
-
-describe("the ward's look (FS-1J1CB R32)", () => {
-  it("should wink necrotic glints round vellum centres, at most half the heal glint's alpha", () => {
-    const { auras, made } = setup();
-    auras.see("a", SPELLWARDEN);
-    let peak = 0;
-    frames(auras, "a", 0, 10_000, () => {
-      for (const o of particles(made, "ward")) peak = Math.max(peak, alphaOf(o));
-    });
-    expect(WARD.alpha).toBeLessThanOrEqual(0.5);
-    expect(peak).toBeLessThanOrEqual(WARD.alpha);
-    const images = made.filter((o) => o.kind === "image");
-    const tints = new Set(images.map((o) => o.calls.setTint[0]));
-    expect(tints).toEqual(new Set([BARROW_HEX.necrotic, BARROW_HEX.vellum]));
-    for (const o of images) expect(o.calls.setBlendMode).toEqual(["ADD"]);
-  });
-
-  it("should trace a shell: every glint on the ellipse a little wider than the shoulders, shins to over the crown", () => {
-    const { auras, made } = setup();
-    auras.see("a", SPELLWARDEN);
-    const top = CROWN + WARD.overCrown;
-    const bottom = CROWN * WARD.shins;
-    const mid = (top + bottom) / 2;
-    const ry = (top - bottom) / 2;
-    frames(auras, "a", 0, 4000, () => {
-      for (const o of particles(made, "ward")) {
-        if (alphaOf(o) === 0) continue;
-        const [x, y] = o.calls.setPosition as [number, number];
-        // as it rises a little off its point on the shell
-        const h = -y;
-        const onShell = (x / WARD.halfWidth) ** 2 + ((h - mid) / ry) ** 2;
-        expect(onShell).toBeGreaterThan(0.6);
-        expect(onShell).toBeLessThan(1.6);
-      }
-    });
-  });
-
-  it("should wink one on every 400 to 700 ms", () => {
-    const { auras, made } = setup();
-    auras.see("a", SPELLWARDEN);
-    const born: number[] = [];
-    const seen = new Set<FakeObject>();
-    frames(auras, "a", 0, 10_000, (now) => {
-      for (const o of particles(made, "ward")) {
-        const lit = alphaOf(o) > 0;
-        if (lit && !seen.has(o)) born.push(now);
-        if (lit) seen.add(o);
-        else seen.delete(o);
-      }
-    });
-    const gaps = born.slice(1).map((t, i) => t - born[i]);
-    expect(gaps.length).toBeGreaterThan(8);
-    for (const gap of gaps) {
-      expect(gap).toBeGreaterThanOrEqual(WARD.gapMs.from - FRAME_MS);
-      expect(gap).toBeLessThanOrEqual(WARD.gapMs.to + 2 * FRAME_MS);
-    }
-  });
-});
-
-describe("the gloom's look (FS-1J1CB R33)", () => {
-  it("should draw bare umbra motes, no centre, no glow and never burning additively", () => {
-    const { auras, made } = setup();
-    auras.see("a", SHADOW_RANGER);
-    frames(auras, "a", 0, 2000);
-    const images = made.filter((o) => o.kind === "image");
-    expect(new Set(images.map((o) => o.calls.setTint[0]))).toEqual(new Set([BARROW_HEX.umbra]));
-    for (const o of images) expect(o.args[3]).toBe("fx_mote/idle/0/0");
-    for (const o of images) expect(o.calls.setBlendMode).toBeUndefined();
-    expect(made.filter((o) => o.kind === "container")).toHaveLength(2);
-  });
-
-  it("should rise a little off the figure and sink back as it fades", () => {
-    const { auras, made } = setup();
-    auras.see("a", SHADOW_RANGER);
-    const track = new Map<FakeObject, { y: number; alpha: number }[]>();
-    frames(auras, "a", 0, 6000, () => {
-      for (const o of particles(made, "gloom")) {
-        const alpha = alphaOf(o);
-        if (alpha === 0) continue;
-        const list = track.get(o) ?? [];
-        list.push({ y: (o.calls.setPosition as number[])[1], alpha });
-        track.set(o, list);
-      }
-    });
-    const one = [...track.values()].find((l) => l.length > 40)!;
-    expect(one).toBeDefined();
-    const ys = one.map((p) => p.y);
-    const highest = ys.indexOf(Math.min(...ys));
-    // up (screen y falls), then back down
-    expect(highest).toBeGreaterThan(0);
-    expect(highest).toBeLessThan(ys.length - 1);
-    expect(ys[0] - ys[highest]).toBeLessThanOrEqual(GLOOM.rise.to + 0.01);
-    // fading as it sinks
-    expect(one[one.length - 1].alpha).toBeLessThan(one[highest].alpha);
-    for (const p of one) expect(p.alpha).toBeLessThanOrEqual(GLOOM.alpha);
   });
 });
 

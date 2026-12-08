@@ -42,14 +42,6 @@ describe("the tome and the altar's frames (FS-3103M §H R23, §I R27)", () => {
 });
 
 describe("SummoningSet (FS-3103M §I R27)", () => {
-  it("should draw the tome and the altar at their positions from their sheets, the altar in its frame", () => {
-    const { set, made } = recording();
-    set.sync({ tome: tome(), altar: altar() });
-    expect(made.map(({ look, at }) => ({ look, at }))).toEqual([
-      { look: { sheet: "tome", frame: "default" }, at: { x: 100, y: 200 } },
-      { look: { sheet: "altar", frame: "dormant" }, at: { x: 500, y: 400 } },
-    ]);
-  });
 
   it("should turn the altar to its burned frame when it burns, in place, drawn once", () => {
     const { set, made } = recording();

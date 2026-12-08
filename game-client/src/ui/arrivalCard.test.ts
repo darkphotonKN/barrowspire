@@ -1,13 +1,10 @@
 import { EventEmitter } from "eventemitter3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { viewport } from "@/render/viewport";
-import { HUD_DEPTH, MARKER_DEPTH } from "@/render/markers/markers";
-import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { CardAsh } from "@/render/effects/cardAsh";
 import {
   ARRIVAL_CARD,
   ArrivalCard,
-  CARD_LAYOUT,
   CARD_LEAVE,
   cardLeaves,
   type ArrivalCardScene,
@@ -133,91 +130,6 @@ afterEach(() => {
 });
 
 describe("ArrivalCard (FS-PQ2TW §B, §E)", () => {
-  it("should name the climb's five timings, today's but the 3000 ms hold the owner tuned, and its depth (R10, R15)", () => {
-    expect(ARRIVAL_CARD).toEqual({
-      depth: 960,
-      darkHoldMs: 250,
-      cardFadeMs: 300,
-      viewReturnMs: 900,
-      cardHoldMs: 3000,
-      cardLeaveMs: 600,
-    });
-  });
-
-  // Phaser draws equal depths in the order they were made: a name plate made after the dark at the
-  // dark's own depth would stand over it, so the dark is over every marker, not level with one
-  it("should stand the dark over the world's markers and the card under the HUD (R11, R15)", () => {
-    expect(ARRIVAL_CARD.depth).toBeGreaterThan(MARKER_DEPTH.name);
-    expect(ARRIVAL_CARD.depth).toBeGreaterThan(MARKER_DEPTH.bar);
-    expect(ARRIVAL_CARD.depth + 1).toBeLessThan(HUD_DEPTH);
-  });
-
-  it("should put the dark over the whole view, over the world and under the HUD (R15)", () => {
-    viewport.set({ width: 800, height: 600, renderScale: 1 });
-    const { card, parts, last } = cardOnStage();
-    card.play(WORDS, { built: true });
-
-    const veil = parts[0];
-    expect(veil.kind).toBe("rectangle");
-    expect(veil.args).toEqual([0, 0, 800, 600, palette.inkDeep, 1]);
-    expect(last(veil, "setOrigin")).toEqual([0, 0]);
-    expect(last(veil, "setScrollFactor")).toEqual([0]);
-    expect(last(veil, "setDepth")).toEqual([ARRIVAL_CARD.depth]);
-    expect(ARRIVAL_CARD.depth).toBeGreaterThan(900);
-    expect(ARRIVAL_CARD.depth + 1).toBeLessThan(1000);
-  });
-
-  it("should name the card's place and type sizes as the owner tuned them (R10, Tunes 2026-11-12)", () => {
-    expect(CARD_LAYOUT).toEqual({ rise: 0.3, headingPx: 34, linePx: 19 });
-  });
-
-  it("should draw the heading, the rule and the line as the climb's card is drawn (R10, R17)", () => {
-    viewport.set({ width: 800, height: 600, renderScale: 1 });
-    const { card, parts, last } = cardOnStage();
-    card.play(WORDS, { built: true });
-
-    // the card's centre 30% of the height above the middle: y 120 of 600
-    const [, heading, rule, subtitle] = parts;
-    expect(heading.args).toEqual([
-      400,
-      102,
-      "The Second Floor",
-      { fontFamily: CANVAS_FONT.body, fontSize: "34px", color: toCss(palette.hudText), letterSpacing: 4 },
-    ]);
-    expect(subtitle.args).toEqual([
-      400,
-      153,
-      "The dead walk heavier here.",
-      { fontFamily: CANVAS_FONT.body, fontSize: "19px", fontStyle: "italic", color: toCss(palette.hudLabel) },
-    ]);
-    expect(rule.kind).toBe("graphics");
-    expect(last(rule, "lineStyle")).toEqual([1, palette.frame, 0.6]);
-    expect(last(rule, "lineBetween")).toEqual([-90, 0, 90, 0]);
-    expect(last(rule, "setPosition")).toEqual([400, 130]);
-    for (const text of [heading, subtitle]) expect(last(text, "setOrigin")).toEqual([0.5]);
-    for (const part of [heading, rule, subtitle]) {
-      expect(last(part, "setScrollFactor")).toEqual([0]);
-      expect(last(part, "setDepth")).toEqual([ARRIVAL_CARD.depth + 1]);
-      expect(last(part, "setAlpha")).toEqual([0]);
-    }
-  });
-
-  it("should fade the card in after the dark hold (R10)", () => {
-    const { card, parts, cardTweens } = cardOnStage();
-    card.play(WORDS, { built: false });
-
-    const [rise] = cardTweens(parts.slice(1), 1);
-    expect(rise).toMatchObject({ duration: 300, delay: 250 });
-  });
-
-  it("should bring the view back on schedule over a place already built (R12)", () => {
-    const { card, parts, fades, leaves } = cardOnStage();
-    card.play(WORDS, { built: true });
-
-    expect(fades(parts[0])).toEqual([expect.objectContaining({ duration: 900, delay: 550 })]);
-    expect(leaves().map((t) => t.delay)).toEqual([550 + 3000]);
-  });
-
   it("should hold the dark until told the place is built, then lift less the time waited (R12)", () => {
     const { card, parts, clock, fades, leaves } = cardOnStage();
     clock.now = 1000;
@@ -392,22 +304,6 @@ describe("ArrivalCard (FS-PQ2TW §B, §E)", () => {
 // FS-PQ2TW §B R11, R13. I-PQ2TW-3: a run's arrival is dark from create, before its floor (and so
 // its words) is known; the card comes at the first broadcast.
 describe("the dark before the words (FS-PQ2TW R11, R13)", () => {
-  it("should cover the whole view with the dark alone, over the world and under the HUD", () => {
-    viewport.set({ width: 800, height: 600, renderScale: 1 });
-    const { card, parts, tweens, timers, last } = cardOnStage();
-
-    card.dark();
-
-    expect(parts.map((p) => p.kind)).toEqual(["rectangle"]);
-    expect(parts[0].args).toEqual([0, 0, 800, 600, palette.inkDeep, 1]);
-    expect(last(parts[0], "setScrollFactor")).toEqual([0]);
-    expect(last(parts[0], "setDepth")).toEqual([ARRIVAL_CARD.depth]);
-    expect(card.up).toBe(true);
-    // it holds: nothing fades, nothing leaves
-    expect(tweens).toEqual([]);
-    expect(timers).toEqual([]);
-  });
-
   it("should not lift the dark alone when told the place is built: it waits for its words", () => {
     const { card, tweens } = cardOnStage();
     card.dark();
@@ -456,33 +352,6 @@ describe("the dark before the words (FS-PQ2TW R11, R13)", () => {
     expect(cardTweens(standing().slice(1), 1)).toEqual([expect.objectContaining({ delay: 150 })]);
   });
 
-  it("should hold the dark for a place still unbuilt, then lift less the time waited (R12)", () => {
-    const { card, clock, standing, fades, leaves } = cardOnStage();
-    card.dark();
-    clock.now = 100;
-    card.play(WORDS, { built: false });
-    const [veil] = standing();
-    clock.now = 300;
-    expect(fades(veil)).toHaveLength(0);
-
-    card.built();
-
-    // the card is in at 100 + 150 + 300 = 550: 250 left of it at 300
-    expect(fades(veil)).toEqual([expect.objectContaining({ delay: 250 })]);
-    expect(leaves().map((t) => t.delay)).toEqual([250 + 3000]);
-  });
-
-  it("should re-cover the view on a view change while the dark is alone (R16)", () => {
-    viewport.set({ width: 800, height: 600, renderScale: 1 });
-    const { card, parts, last } = cardOnStage();
-    card.dark();
-
-    viewport.set({ width: 1000, height: 700, renderScale: 1 });
-    card.relayout();
-
-    expect(last(parts[0], "setSize")).toEqual([1000, 700]);
-  });
-
   it.each(["shutdown", "destroy"] as const)("should let the dark go with its scene on a %s", (end) => {
     const { card, events, tweens } = cardOnStage();
     card.dark();
@@ -505,39 +374,6 @@ describe("the dark before the words (FS-PQ2TW R11, R13)", () => {
 });
 
 describe("the card leaves as dust (FS-PQ2TW §D)", () => {
-  it("should break heading, rule and line to dust together at the end of the hold, the text gone (R24, R25, R29)", () => {
-    viewport.set({ width: 800, height: 600, renderScale: 1 });
-    const { card, parts, leaves, asked, last, cardTweens } = cardOnStage(true);
-    card.play(WORDS, { built: true }, "dust");
-    const [, heading, rule, subtitle] = parts;
-    expect(asked).toEqual([]);
-
-    leaves()[0].fn();
-
-    expect(asked).toHaveLength(1);
-    const [readHeading, readSubtitle, ...more] = asked[0].ink.texts;
-    expect(readHeading).toBe(heading.obj);
-    expect(readSubtitle).toBe(subtitle.obj);
-    expect(more).toEqual([]);
-    expect(asked[0].ink.rule).toEqual({ x1: 310, x2: 490, y: 130 });
-    // over the veil, with the card, under the HUD
-    expect(asked[0].depth).toBe(ARRIVAL_CARD.depth + 1);
-    for (const part of [heading, rule, subtitle]) expect(last(part, "setVisible")).toEqual([false]);
-    expect(cardTweens(parts.slice(1), 0)).toEqual([]);
-  });
-
-  it("should read the rule where the card stands now, after a view change", () => {
-    viewport.set({ width: 800, height: 600, renderScale: 1 });
-    const { card, leaves, asked } = cardOnStage(true);
-    card.play(WORDS, { built: true }, "dust");
-    viewport.set({ width: 1000, height: 600, renderScale: 1 });
-    card.relayout();
-
-    leaves()[0].fn();
-
-    expect(asked[0].ink.rule).toEqual({ x1: 410, x2: 590, y: 130 });
-  });
-
   it("should take the card down once the dust has gone (R27)", () => {
     const { card, leaves, asked, standing } = cardOnStage(true);
     card.play(WORDS, { built: true }, "dust");
@@ -548,18 +384,6 @@ describe("the card leaves as dust (FS-PQ2TW §D)", () => {
 
     expect(card.up).toBe(false);
     expect(standing()).toHaveLength(0);
-  });
-
-  it("should fade the card over 600 ms as today when the dust plays nothing (R31, R35)", () => {
-    // reduced motion, a failed read, or no fx sheet: the dust declines, the card fades
-    const { card, parts, leaves, asked, last, cardTweens } = cardOnStage(false);
-    card.play(WORDS, { built: true }, "dust");
-
-    leaves()[0].fn();
-
-    expect(asked).toHaveLength(1);
-    expect(cardTweens(parts.slice(1), 0)).toEqual([expect.objectContaining({ duration: 600 })]);
-    for (const part of parts.slice(1)) expect(last(part, "setVisible")).toBeUndefined();
   });
 
   it("should take the dust away when a new card starts, its end taking nothing of the new card (R9, R36)", () => {

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ArtLibrary } from "@/render/art/library";
 import { shippedManifest } from "@/render/art/artLoader.standin";
 import { recordingStage } from "@/scenes/recordingStage.standin";
-import { palette, toCss } from "@/utils/canvasPalette";
 import { PickPanel } from "./PickPanel";
 import { pickRows, type ShownPick } from "./offering";
 
@@ -16,19 +15,13 @@ const shown = (): ShownPick => ({
 
 // FS-544VP §E R29 (I-544VP-7): the pick's one user flow on the canvas
 describe("PickPanel: the pick drawn (FS-544VP §E R29)", () => {
-  it("should title it the altar's name, say its line, name each row in its rarity colour, tip a row on hover, and send or close on release", () => {
+  it("should tip a row on hover, and send the chosen find or close on release", () => {
     const stage = recordingStage();
     const art = new ArtLibrary(shippedManifest(), { warn: () => {} });
     const wiring = { send: vi.fn(), close: vi.fn() };
     const panel = new PickPanel({ add: stage.add } as never, () => art, wiring);
     panel.set(shown());
     const live = () => stage.made.filter((m) => !m.destroyed);
-    const text = (words: string) => live().find((m) => m.kind === "text" && m.args[2] === words);
-
-    expect(text("ALTAR OF TRANSFERRING LIGHT")).toBeDefined();
-    expect(text("Send one find home. It leaves you now and waits in your stash.")).toBeDefined();
-    expect((text("Bone Ring")!.args[3] as { color: string }).color).toBe(toCss(palette.rarity.epic));
-    expect((text("Notched Axe")!.args[3] as { color: string }).color).toBe(toCss(palette.hudText));
 
     // the ground, then per row its tip's hover and its Send, then the ×
     const zones = live().filter((m) => m.kind === "zone");

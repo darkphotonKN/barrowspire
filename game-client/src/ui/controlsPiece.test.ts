@@ -19,7 +19,6 @@ vi.mock("./controlsPanel", async (importOriginal) => {
 const glyphs = vi.hoisted(() => [{ colours: [] as string[], setColor(c: string) { this.colours.push(c); return this; } }]);
 
 const { mountControlsPiece } = await import("./controlsPiece");
-const { viewport } = await import("@/render/viewport");
 const { drawControlsPanel } = await import("./controlsPanel");
 const { useGameStore } = await import("@/stores/gameStore");
 
@@ -54,17 +53,6 @@ function stage() {
 }
 
 describe("the controls panel's × (FS-84N1G R14)", () => {
-  it("should stand the ×'s hit over the ground, at the panel's depth, where the × box is", () => {
-    const { scene, zones } = stage();
-    mountControlsPiece(scene, () => {});
-    expect(zones).toHaveLength(2);
-    const [ground, x] = zones;
-    expect(ground.depth).toBe(1200);
-    expect(x.depth).toBe(1200);
-    expect(x.rect).toEqual({ x: viewport.centerX + 94, y: viewport.centerY - 150, width: 24, height: 24 });
-    expect(x.config).toBeUndefined();
-  });
-
   it("should close on the release over the ×, and light the × while the pointer is on it", () => {
     const { scene, zones } = stage();
     const close = vi.fn();

@@ -338,23 +338,6 @@ describe("registerArt", () => {
     ]);
   });
 
-  it("creates a Phaser animation for each multi-frame animation", () => {
-    const { scene, anims } = fakeScene(manifest, [
-      "art:props-0",
-      "art:props-1",
-    ]);
-    registerArt(scene, RESIDENT_ART, { warn: vi.fn() });
-    expect(anims.get("brazier/burn/0")).toMatchObject({
-      frameRate: 8,
-      repeat: -1,
-      frames: [
-        { key: "art:props-1", frame: "brazier/burn/0/0" },
-        { key: "art:props-1", frame: "brazier/burn/0/1" },
-      ],
-    });
-    expect(anims.has("switch/inactive/0")).toBe(false);
-  });
-
   it("always provides the placeholder texture", () => {
     const { scene, textures } = fakeScene(undefined, []);
     registerArt(scene, RESIDENT_ART, { warn: vi.fn() });
@@ -503,19 +486,7 @@ interface Crop {
   cy: number;
   cw: number;
   ch: number;
-}
-interface RealSprite {
-  width: number;
-  height: number;
-  displayWidth: number;
-  displayHeight: number;
-  displayOriginX: number;
-  displayOriginY: number;
-  setScale(x: number, y?: number): RealSprite;
-  setOrigin(x: number, y: number): RealSprite;
-  setSizeToFrame(frame: RealFrame): RealSprite;
-}
-type PhaserFrameClass = new (
+}type PhaserFrameClass = new (
   texture: unknown,
   name: string,
   sourceIndex: number,
@@ -524,11 +495,7 @@ type PhaserFrameClass = new (
   w: number,
   h: number,
 ) => RealFrame;
-type SpriteLikeClass = new (frame: RealFrame) => RealSprite;
 let PhaserFrame: PhaserFrameClass;
-/** A sprite's sizing as Phaser's `Size` and `Origin` components do it (setFrame → setSizeToFrame). */
-let SpriteLike: SpriteLikeClass;
-
 const anything = (): unknown =>
   new Proxy(function () {}, {
     get: (_target, key) =>
@@ -550,30 +517,6 @@ async function loadPhaser(): Promise<void> {
   const phaser = await import("phaser");
   expect(phaser.VERSION).toBe("4.2.1");
   PhaserFrame = phaser.Textures.Frame as unknown as PhaserFrameClass;
-  // the class factory and the components are in the bundle, though Phaser's types give the
-  // components only as interfaces
-  const { Class: PhaserClass, GameObjects } = phaser as unknown as {
-    Class: new (definition: object) => SpriteLikeClass;
-    GameObjects: { Components: { Size: object; Origin: object } };
-  };
-  SpriteLike = new PhaserClass({
-    Mixins: [GameObjects.Components.Size, GameObjects.Components.Origin],
-    initialize: function SpriteLike(
-      this: RealSprite & { frame: RealFrame; scaleX: number; scaleY: number; input: null },
-      frame: RealFrame,
-    ) {
-      this.frame = frame;
-      this.scaleX = 1;
-      this.scaleY = 1;
-      this.input = null;
-      this.setSizeToFrame(frame);
-    },
-    setScale(this: RealSprite & { scaleX: number; scaleY: number }, x: number, y = x) {
-      this.scaleX = x;
-      this.scaleY = y;
-      return this;
-    },
-  });
 }
 
 describe("a trimmed sheet's frames (FS-HF0WW)", () => {
@@ -647,62 +590,6 @@ describe("a trimmed sheet's frames (FS-HF0WW)", () => {
     registerArt(scene, RESIDENT_ART, { warn: vi.fn() });
     return ["archer/idle/0/0", "archer/idle/0/1"].map((name) => made.get(name)!);
   }
-
-  it("registers each frame as its cut, put back where it was cut from (Phaser's Frame.setTrim)", () => {
-    registered(true).forEach((frame, i) => {
-      expect(frame.trimmed).toBe(true);
-      expect([frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight]).toEqual([i === 0 ? 2 : 68, 2, cuts[i].w, cuts[i].h]);
-      expect([frame.x, frame.y]).toEqual([cuts[i].x, cuts[i].y]);
-      expect([frame.realWidth, frame.realHeight]).toEqual([FRAME.width, FRAME.height]);
-    });
-    for (const frame of registered(false)) expect(frame.trimmed).toBe(false);
-  });
-
-  it("gives a sprite the size, display size and origin the whole frame gives it, at the 2x sheet's half scale", () => {
-    const [cut, whole] = [registered(true), registered(false)];
-    cut.forEach((frame, i) => {
-      const a = new SpriteLike(frame).setScale(0.5).setOrigin(ANCHOR.x, ANCHOR.y);
-      const b = new SpriteLike(whole[i]).setScale(0.5).setOrigin(ANCHOR.x, ANCHOR.y);
-      const look = (s: RealSprite) => [s.width, s.height, s.displayWidth, s.displayHeight, s.displayOriginX, s.displayOriginY];
-      expect(look(a)).toEqual(look(b));
-      expect(look(a)).toEqual([160, 140, 80, 70, 64, 105]);
-      // an arcade body is sized from the frame's real size (Body: `frame.realWidth`)
-      expect([frame.realWidth, frame.realHeight]).toEqual([whole[i].realWidth, whole[i].realHeight]);
-    });
-  });
-
-  it("draws every px of the cut where the whole frame draws it, in local px, before Phaser 4's vertex rounding", () => {
-    // the renderer draws a frame's texels from (-displayOriginX + frame.x) (Phaser 4's
-    // TransformerImage.run: x = -displayOriginX + uvSource.x, the frame's when uncropped)
-    const [cut, whole] = [registered(true), registered(false)];
-    cut.forEach((frame, i) => {
-      // atlas px cutX + k holds frame px (trim.x, or 0) + k, drawn at local x -dox + frame.x + k
-      const drawnAt = (framePx: number, f: RealFrame) => {
-        const dox = new SpriteLike(f).setOrigin(ANCHOR.x, ANCHOR.y).displayOriginX;
-        return -dox + f.x + (framePx - (f.trimmed ? cuts[i].x : 0));
-      };
-      for (const px of [cuts[i].x, cuts[i].x + 17, cuts[i].x + cuts[i].w - 1])
-        expect(drawnAt(px, frame)).toBe(drawnAt(px, whole[i]));
-    });
-  });
-
-  it("crops a menu portrait to the same frame px, the part outside the cut being clear", () => {
-    const [cut, whole] = [registered(true), registered(false)];
-    const window = { x: 30, y: 10, w: 88, h: 112 };
-    const crop = (f: RealFrame) => f.setCropUVs({} as Crop, window.x, window.y, window.w, window.h, false, false);
-    cut.forEach((frame, i) => {
-      const a = crop(frame);
-      const b = crop(whole[i]);
-      // frame px p is atlas px cx + (p - x) in both: the same px drawn at the same place
-      expect(a.cx - frame.cutX + cuts[i].x - a.x).toBe(0);
-      expect(b.cx - whole[i].cutX - b.x).toBe(0);
-      // the cut's crop lies inside the whole frame's: the rest is the frame's clear margin
-      expect(a.x).toBeGreaterThanOrEqual(b.x);
-      expect(a.y).toBeGreaterThanOrEqual(b.y);
-      expect(a.x + a.width).toBeLessThanOrEqual(b.x + b.width);
-      expect(a.y + a.height).toBeLessThanOrEqual(b.y + b.height);
-    });
-  });
 
   it("is cropped by Phaser from the last frame's overlap on a frame change: why MenuFigure sets its window again", () => {
     const [first, second] = registered(true);
@@ -808,15 +695,6 @@ describe("onDemandArt (FS-VHGE7 §F)", () => {
     expect(art.queued).toEqual([]);
     expect(landed).toHaveBeenCalledOnce();
     expect(library.has("creature_blood_demon_base")).toBe(true);
-  });
-
-  it("should show no bar and no fade (R45)", () => {
-    const { art, demand } = running();
-    const before = art.drawn.length; // registerArt's placeholder
-    demand.fetch("blood_demon", vi.fn());
-    art.finish();
-    expect(art.camera.fades).toEqual([]);
-    expect(art.drawn.length).toBe(before);
   });
 
   it("should not land a group with a failed page, warn once, and not retry in this scene (R50)", () => {

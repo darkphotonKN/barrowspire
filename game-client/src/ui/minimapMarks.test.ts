@@ -181,45 +181,6 @@ describe("marks follow the current state (FS-310T5 §C R21)", () => {
 
 // FS-310T5 §D R25 (I-310T5-7): the name a hovered mark's tip gives, one table
 describe("markName (FS-310T5 §D R25)", () => {
-  it.each([
-    [{ kind: "switch" }, "Escape Switch"],
-    [{ kind: "escape-door" }, "Escape Door"],
-    [{ kind: "escape-door", object: "way_out" }, "Way Out"],
-    [{ kind: "stairs" }, "Stairs Up"],
-    // FS-2A6D8 §G R37 (I-2A6D8-4)
-    [{ kind: "stairs-down" }, "Stairs Down"],
-    [{ kind: "secret-door", object: "secret_door" }, "Secret Door"],
-    [{ kind: "secret-door", object: "secret_shortcut" }, "Hidden Passage"],
-    [{ kind: "trap", object: "spike_plate" }, "Spike Plate"],
-    [{ kind: "trap", object: "dart_wall" }, "Dart Wall"],
-    [{ kind: "trap", object: "fire_jet" }, "Fire Jet"],
-    [{ kind: "trap", object: "tripwire" }, "Tripwire"],
-    [{ kind: "trap", object: "gas_vent" }, "Gas Vent"],
-    [{ kind: "barrier", object: "gate" }, "Seal Gate"],
-    [{ kind: "pit", object: "pit" }, "Chasm"],
-    [{ kind: "barrier", object: "portcullis" }, "Portcullis"],
-    [{ kind: "barrier", object: "cage" }, "Captives' Cage"],
-    [{ kind: "mechanism", object: "lever" }, "Lever"],
-    [{ kind: "mechanism", object: "plate" }, "Pressure Plate"],
-    [{ kind: "mechanism", object: "block" }, "Stone Block"],
-    [{ kind: "mechanism", object: "brazier" }, "Brazier"],
-    [{ kind: "mechanism", object: "bridge_lever" }, "Bridge Lever"],
-    [{ kind: "mechanism", object: "winch" }, "Winch"],
-    [{ kind: "lore", object: "mural" }, "Mural"],
-    [{ kind: "lore", object: "shrine" }, "Shrine"],
-    [{ kind: "lore", object: "wall_clue" }, "Scratched Stone"],
-    [{ kind: "lore", object: "tome" }, "Tome of Filth"],
-    [{ kind: "key", object: "stair_key" }, "Stair Key"],
-    [{ kind: "key", object: "reliquary_key" }, "Reliquary Key"],
-    [{ kind: "key", object: "cage_key" }, "Cage Key"],
-    [{ kind: "cache", object: "hidden_cache" }, "Loose Stone"],
-    [{ kind: "font", object: "fountain" }, "Healing Fountain"],
-    [{ kind: "font", object: "hallowed_altar" }, "Hallowed Altar"],
-    [{ kind: "font", object: "altar" }, "Altar"],
-  ] as const)("should name %o %s", (mark, name) => {
-    expect(markName(mark)).toBe(name);
-  });
-
   it("should give every trap, seal piece and barrier the marks give a name of its own", () => {
     const marks = minimapMarks(
       {

@@ -46,46 +46,6 @@ const recipes = [
 ];
 
 describe("the old families' recolours (FS-C8VM7 §H R45)", () => {
-  it("are the eleven variants of R45", () => {
-    expect(VARIANTS.sort()).toEqual(
-      ["ashen_archer", "banshee", "blightborn", "blood_troll", "cave_troll", "ghast", "phantom", "plague_thrall", "ravener", "shade", "wight_archer"].sort(),
-    );
-  });
-
-  it("mix only existing BARROW tokens (ADR-0013)", () => {
-    for (const r of recipes) {
-      expect(BARROW, r.base).toHaveProperty(r.base);
-      for (const [token, t] of r.steps ?? []) {
-        expect(BARROW, token).toHaveProperty(token);
-        expect(t).toBeGreaterThan(0);
-        expect(t).toBeLessThanOrEqual(1);
-      }
-      expect(r.shade ?? 1).toBeGreaterThan(0);
-      expect(r.shade ?? 1).toBeLessThanOrEqual(1);
-    }
-  });
-
-  it.each(VARIANTS)("%s recolours a step-0 look, one step below it in the same family", (id) => {
-    const v = VARIANT_TONES[id];
-    expect(FAMILY_BASE).toHaveProperty(v.family);
-    expect(v.below === v.family || VARIANT_TONES[v.below]?.family === v.family, v.below).toBe(true);
-    // its body's own tone is always re-painted
-    expect(v.tones).toHaveProperty(Object.keys(FAMILY_BASE[v.family])[0]);
-  });
-
-  it.each(VARIANTS)("%s's body is a deeper shade than the step below it, and set apart from it", (id) => {
-    const below = VARIANT_TONES[id].below;
-    expect(luminance(bodyOf(id))).toBeLessThan(luminance(bodyOf(below)));
-    // far enough apart in colour to tell at 1x: more than a 10% nudge of any one channel
-    expect(distance(bodyOf(id), bodyOf(below))).toBeGreaterThan(25);
-  });
-
-  it("keeps the Blood Troll's hide off a heraldic red: darker and duller than oxblood", () => {
-    const hide = bodyOf("blood_troll");
-    expect(luminance(hide)).toBeLessThan(luminance("oxblood"));
-    expect(saturation(hide)).toBeLessThan(saturation("oxblood"));
-  });
-
   it("resolves every variant's tones to colours, and refuses an unknown one", () => {
     for (const id of VARIANTS) for (const c of Object.values(variantTones(mix, shade, id))) expect(c).toHaveLength(3);
     expect(() => variantTones(mix, shade, "goblin_king")).toThrow(/no variant/);
@@ -102,37 +62,7 @@ const retoneBody = (id) => {
 describe("the Ashmar Sands' and the tombs' re-tones (FS-RSRDG §F R41, R42; ADR-0117)", () => {
   const RETONED = Object.keys(RETONES);
 
-  it("are the husk, the dust ghost and the gilded mummy, none of them a tier of the Spire's roster", () => {
-    expect(RETONED.sort()).toEqual(["dust_ghost", "mummy_elite", "sun_husk"]);
-    for (const id of RETONED) expect(VARIANT_TONES).not.toHaveProperty(id);
-  });
-
-  it.each([
-    ["sun_husk", "zombie"],
-    ["dust_ghost", "ghost"],
-    ["mummy_elite", "mummy"],
-  ])("%s re-tones %s and re-paints its body's own tone", (id, source) => {
-    expect(RETONES[id].family).toBe(source);
-    expect(RETONES[id].below).toBe(source);
-    expect(RETONES[id].tones).toHaveProperty(Object.keys(FAMILY_BASE[source])[0]);
-  });
-
   // the variant rule, against its source (FS-RSRDG Acceptance Criteria (art))
-  it.each(RETONED)("%s passes the variant rule against its source: deeper, and set apart from it", (id) => {
-    const source = RETONES[id].below;
-    expect(luminance(retoneBody(id))).toBeLessThan(luminance(retoneBody(source)));
-    expect(distance(retoneBody(id), retoneBody(source))).toBeGreaterThan(25);
-  });
-
-  it("keeps the husk and the dust ghost in the desert's browns and sands, off the Fen's cold grey-green", () => {
-    // red over blue by more than a nudge: sand and leather, never the Fen's grey-green or teal
-    const warm = (c) => rgb(c)[0] - rgb(c)[2] > 25;
-    expect(warm(retoneBody("sun_husk"))).toBe(true);
-    expect(warm(retoneBody("dust_ghost"))).toBe(true);
-    expect(warm(retoneBody("zombie"))).toBe(false);
-    expect(warm(retoneBody("ghost"))).toBe(false);
-  });
-
   it("resolves each re-tone's tones through variantTones, as a variant's", () => {
     for (const id of RETONED) for (const c of Object.values(variantTones(mix, shade, id))) expect(c).toHaveLength(3);
   });

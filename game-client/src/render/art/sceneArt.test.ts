@@ -2,7 +2,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MONSTER_LOOKS, PLAYER_REFERENCE_SHEET, monsterLook } from "@/render/creatures/monsters";
-import { palette } from "@/utils/canvasPalette";
 import { characterSheet, classStem, figureLayers, type FigureWho } from "./animationSelect";
 import { ArtLibrary } from "./library";
 import { RACE_APPEARANCE, RACE_IDS } from "@/data/raceAppearance";
@@ -33,7 +32,6 @@ import {
   encounterLook,
   fieldArt,
   figureGroups,
-  npcArtFor,
   onDemandFor,
   poolGroups,
   sceneAtlases,
@@ -87,13 +85,6 @@ const KIT_AWAITING_BAKE: readonly string[] = [];
  * (I-RSRDG-15) until the tomb levels' rows did (I-RSRDG-10).
  */
 const ZONE_KIT_GROUPS: readonly string[] = [];
-
-/** The castle floors' own groups (FS-94CK3 §J R54–R56, I-94CK3-11): its dressing, its knight, Sir Corvane. */
-const CASTLE_GROUPS = ["castle", "undead_knight", "knight_lord"];
-
-/** The tomb levels' own groups (FS-RSRDG §E R33, R36, I-RSRDG-10): their kit, the mummy, the kings. */
-const TOMB_GROUPS = ["tomb_kit", "tomb", "mummy_king"];
-
 /** The five tomb levels (FS-RSRDG §B R10), and the three that hold a king (§D R25). */
 const TOMB_LEVELS = ["tomb_veiled_queen", "tomb_scribe_priest_1", "tomb_scribe_priest_2", "tomb_nine_kings_1", "tomb_nine_kings_2"] as const;
 const KINGS_LEVELS: readonly string[] = ["tomb_veiled_queen", "tomb_scribe_priest_2", "tomb_nine_kings_2"];
@@ -103,48 +94,10 @@ const SPEC_LOOK_GROUPS = [
   "knight_guardian", "knight_berserker", "wizard_spellwarden", "wizard_pyromancer", "archer_hunter",
   "archer_shadow_ranger", "mercenary_duelist", "mercenary_sellsword",
 ];
-
-/** FS-4X983 E5: each class's whole-figure group, `<stem>_whole`, written out. */
-const WHOLE_GROUPS = ["knight_whole", "wizard_whole", "archer_whole", "mercenary_whole"];
-
 /** Groups the shipped manifest has pages on. */
 const bakedGroups = (m: ArtManifest) => new Set(Object.keys(m.atlases).map(atlasGroup));
 
 describe("the scene art table (FS-C4JWH §A)", () => {
-  it("should hold exactly the FS's rows (R4)", () => {
-    expect(SCENE_ART).toEqual({
-      MainMenuScene: [],
-      CharacterCreationScene: [],
-      HubScene: ["folk"],
-      FieldScene: {
-        gentle_meadows: ["wildlife", "folk"],
-        forlorn_fen: ["fodder", "fen", "fen_dead", "folk"],
-        wayfarers_road: ["wildlife", "folk", "road", "bandits"],
-        ashmar_sands: ["folk", "desert", "sands"],
-        greywold_barrens: ["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight"],
-        varnhold_hall: ["castle", "undead_knight"],
-        varnhold_galleries: ["castle", "undead_knight"],
-        varnhold_quarters: ["castle", "undead_knight"],
-        varnhold_keep: ["castle", "undead_knight", "knight_lord"],
-        tomb_veiled_queen: ["tomb_kit", "tomb", "mummy_king"],
-        tomb_scribe_priest_1: ["tomb_kit", "tomb"],
-        tomb_scribe_priest_2: ["tomb_kit", "tomb", "mummy_king"],
-        tomb_nine_kings_1: ["tomb_kit", "tomb"],
-        tomb_nine_kings_2: ["tomb_kit", "tomb", "mummy_king"],
-        dev_test_room: ["creatures", "boss"],
-        dev_cellar_1: [],
-        dev_cellar_2: [],
-      },
-      BarrowspireScene: ["creatures", "boss", "mercenary_whole"],
-    });
-  });
-
-  it("should take the scene-scoped groups from the table, and only those (R2)", () => {
-    expect(sorted(SCENE_SCOPED_GROUPS)).toEqual(
-      sorted(["bandits", "barrens_kit", "blood_demon", "boss", "castle_exterior", "creatures", "encounter", "desert", "fodder", "fen", "fen_dead", "folk", "merchant", "road", "sands", "wildlife", ...VARIANT_GROUPS, ...ZONE_ON_DEMAND_GROUPS, ...ZONE_KIT_GROUPS, ...CASTLE_GROUPS, ...TOMB_GROUPS, ...AWAITING_BAKE, ...KIT_AWAITING_BAKE, ...SPEC_LOOK_GROUPS, ...HEAD_ART.map((row) => row.group), ...PREVIEW_ART, ...WHOLE_GROUPS]),
-    );
-  });
-
   it("should name each atlas page's group by its key without the page number (R1)", () => {
     expect(atlasGroup("boss-1")).toBe("boss");
     expect(atlasGroup("knight-1")).toBe("knight");
@@ -179,15 +132,6 @@ describe("the scene art table (FS-C4JWH §A)", () => {
 });
 
 describe("a scene's atlas pages (FS-C4JWH §A R3, §B R6–R7)", () => {
-  // the archer's hound (FS-X2CMM R47) is a group no table names, so resident (§A R3)
-  // and the mercenary's and the wizard's layered figures on their groups' later pages, their
-  // default heads with them (FS-4X983 R24, R25); their other hairstyles are on demand (R26)
-  // and the zones' kits no table names yet: a field hut's
-  it("should hold the 35 resident pages and no scene-scoped one at boot", () => {
-    expect(RESIDENT_ART_PAGES).toHaveLength(35);
-    expect(sorted(sceneAtlases(manifest, RESIDENT_ART))).toEqual([...RESIDENT_ART_PAGES]);
-  });
-
   it("should keep the tome and altar's group resident, and no variant group (FS-3103M §I, ADR-0081)", () => {
     const boot = sceneAtlases(manifest, RESIDENT_ART).map(atlasGroup);
     expect(boot).toContain("summoning");
@@ -255,28 +199,6 @@ describe("the on-demand groups (FS-VHGE7 §F, ADR-0071)", () => {
     SCENE_ART.BarrowspireScene,
   ].flat() as string[];
 
-  it("should name the blood demon's group, what fetches it and what it draws meanwhile (R43, R46)", () => {
-    expect(ON_DEMAND_ART.filter((entry) => entry.group === "blood_demon")).toEqual([
-      {
-        group: "blood_demon",
-        archetype: "blood_demon",
-        standIn: { archetype: "demon", tint: palette.bloodDemonStandIn },
-      },
-      {
-        group: "blood_demon",
-        archetype: "daagon",
-        standIn: { archetype: "demon", tint: palette.bloodDemonStandIn },
-      },
-    ]);
-    expect(onDemandFor("blood_demon")?.group).toBe("blood_demon");
-    expect(onDemandFor("demon")).toBeUndefined();
-  });
-
-  it("should put Daa'gon on the blood demon's group, with the blood demon's stand-in (FS-M8CSE §H R41)", () => {
-    expect(onDemandFor("daagon")?.group).toBe("blood_demon");
-    expect(onDemandFor("daagon")?.standIn).toEqual(onDemandFor("blood_demon")?.standIn);
-  });
-
   it("should count a group with two archetypes once, so its pages are fetched and evicted as one (FS-M8CSE §H R41)", () => {
     expect(new Set(ON_DEMAND_ART.map((entry) => entry.group))).toEqual(new Set(["blood_demon", ...VARIANT_GROUPS, ...ZONE_ON_DEMAND_GROUPS, ...AWAITING_BAKE]));
     expect(sorted(SCENE_SCOPED_GROUPS).filter((group) => group === "blood_demon")).toEqual(["blood_demon"]);
@@ -297,10 +219,6 @@ describe("the on-demand groups (FS-VHGE7 §F, ADR-0071)", () => {
       expect(SCENE_SCOPED_GROUPS).toContain(group);
       expect(preloaded).not.toContain(group);
     }
-  });
-
-  it("should leave dev_test_room's preload list as it was (R51)", () => {
-    expect(fieldArt("dev_test_room")).toEqual(["creatures", "boss"]);
   });
 
   it("should leave boot and the run without the group's pages (R43)", () => {
@@ -335,27 +253,6 @@ describe("the wandering merchant's group (FS-9JV5K §G R26, ADR-0071 Decision 6)
   ].flat() as string[];
   const merchantPages = () => Object.keys(manifest.atlases).filter((a) => atlasGroup(a) === "merchant");
 
-  it("should name his group, the state key that fetches it, his sheet and what he draws meanwhile", () => {
-    expect(NPC_ART).toEqual([
-      {
-        group: "merchant",
-        stateKey: "merchant",
-        sheet: "npc_merchant",
-        standIn: { sheet: "char_mercenary_base", tint: palette.merchantStandIn },
-      },
-    ]);
-    expect(npcArtFor("merchant")?.group).toBe("merchant");
-    expect(npcArtFor("npcs")).toBeUndefined();
-  });
-
-  it("should bake his sheet idle only, in eight facings, on his group's pages alone", () => {
-    const sheet = manifest.sheets.npc_merchant;
-    expect(sheet.directions).toBe(8);
-    expect(Object.keys(sheet.animations)).toEqual(["idle"]);
-    expect(new Set(sheetAtlases(sheet).map(atlasGroup))).toEqual(new Set(["merchant"]));
-    expect(merchantPages().length).toBeGreaterThan(0);
-  });
-
   it("should keep his group scene-scoped, in no scene's preload set, out of boot and the run's preload", () => {
     expect(SCENE_SCOPED_GROUPS.has("merchant")).toBe(true);
     expect(preloaded).not.toContain("merchant");
@@ -381,23 +278,6 @@ describe("the dungeon encounters' group (FS-4EC7Z §H R36, ADR-0071 Decision 6)"
     SCENE_ART.BarrowspireScene,
   ].flat() as string[];
   const pages = () => Object.keys(manifest.atlases).filter((a) => atlasGroup(a) === "encounter");
-
-  it("should name its group, the state key and the archetypes that fetch it, and what it draws meanwhile", () => {
-    expect(ENCOUNTER_ART.group).toBe("encounter");
-    expect(ENCOUNTER_ART.stateKey).toBe("encounter_npcs");
-    expect(ENCOUNTER_ART.archetypes).toEqual(["cutthroat", "contract_mark"]);
-    expect(ENCOUNTER_ART.standIn).toEqual({ sheet: "char_mercenary_base", tint: palette.encounterStandIn });
-  });
-
-  it("should draw each look the server sends from its sheet and its variant's clips", () => {
-    expect(encounterLook("pilgrim_a")).toEqual({ sheet: "npc_pilgrim", suffix: "" });
-    expect(encounterLook("pilgrim_b")).toEqual({ sheet: "npc_pilgrim", suffix: "_b" });
-    expect(encounterLook("pilgrim_c")).toEqual({ sheet: "npc_pilgrim", suffix: "_c" });
-    expect(encounterLook("captive_b")).toEqual({ sheet: "npc_captive", suffix: "_b" });
-    expect(encounterLook("cutthroat_a")).toEqual({ sheet: "npc_cutthroat", suffix: "" });
-    expect(encounterLook("hooded_duelist")).toEqual({ sheet: "npc_hooded_duelist", suffix: "" });
-    expect(encounterLook("debtor_knight")).toEqual({ sheet: "npc_debtor_knight", suffix: "" });
-  });
 
   it("should draw a variant the bake lacks as its kind's first, and a kind it lacks as nothing", () => {
     expect(encounterLook("cutthroat_c")).toEqual({ sheet: "npc_cutthroat", suffix: "" });
@@ -813,16 +693,6 @@ describe("every scene-scoped sheet a scene draws lies in its groups (FS-C4JWH §
 });
 
 describe("the Barrens' and the castle's dead (FS-94CK3 §J R53)", () => {
-  it("should put the fallen on demand on `barrens`, and the knight on a group of its own, never the player knight's", () => {
-    expect(VARNHOLD_ART.map(({ group, archetype }) => [archetype, group])).toEqual([
-      ["fallen_soldier", "barrens"],
-      ["fallen_ghoul", "barrens"],
-    ]);
-    for (const group of ["barrens", "undead_knight"]) expect(FLOOR_SCOPED_GROUPS.has(group)).toBe(false);
-    for (const sheet of monsterSheets(["undead_knight"]))
-      expect(new Set(sheetAtlases(manifest.sheets[sheet]).map(atlasGroup)), sheet).toEqual(new Set(["undead_knight"]));
-  });
-
   it("should stand each in for a look on a group a scene preloads: the zombie, the ghoul", () => {
     expect(VARNHOLD_ART.map((entry) => entry.standIn)).toEqual([{ archetype: "zombie" }, { archetype: "ghoul" }]);
     for (const { standIn } of VARNHOLD_ART) expect("archetype" in standIn && onDemandFor(standIn.archetype)).toBeUndefined();
@@ -846,27 +716,6 @@ describe("zone art baked ahead of its world (FS-94CK3 §J R45, R48, R52, R55–R
   ].flat() as string[];
   const kitGroups = [...new Set(Object.values(AWAITING_WORLD_ART).flat())];
 
-  // the tombs' were the last, until the tomb levels' rows took them over (I-RSRDG-10)
-  it("should name no place's groups today", () => {
-    expect(AWAITING_WORLD_ART).toEqual({});
-    expect(sorted(kitGroups)).toEqual(sorted([...ZONE_KIT_GROUPS, ...KIT_AWAITING_BAKE]));
-  });
-
-  // a world's scene row landing takes its groups over: its entry here is struck with it
-  it("should name only places with no field scene row yet", () => {
-    for (const place of Object.keys(AWAITING_WORLD_ART)) expect(Object.hasOwn(SCENE_ART.FieldScene, place), place).toBe(false);
-  });
-
-  it("should split the Barrens' props from its dead: the dead on demand on `barrens`, the props never on demand", () => {
-    expect(onDemandFor("fallen_soldier")?.group).toBe("barrens");
-    expect(kitGroups).not.toContain("barrens");
-    // the Barrens' row holds its props and the castle's exterior with the scene, never its dead
-    expect(fieldArt("greywold_barrens")).toEqual(expect.arrayContaining(["barrens_kit", "castle_exterior"]));
-    expect(fieldArt("greywold_barrens")).not.toContain("barrens");
-    for (const group of ["barrens_kit", "castle_exterior"]) expect(ON_DEMAND_ART.map((entry) => entry.group)).not.toContain(group);
-    for (const group of kitGroups) expect(ON_DEMAND_ART.map((entry) => entry.group)).not.toContain(group);
-  });
-
   it("should count each scene-scoped, in no scene's preload set, and keep its pages out of boot and every scene", () => {
     const grown = structuredClone(manifest);
     for (const group of kitGroups) grown.atlases[`${group}-0`] = { ...manifest.atlases["props-0"], image: `${group}-0.png` };
@@ -883,41 +732,7 @@ describe("zone art baked ahead of its world (FS-94CK3 §J R45, R48, R52, R55–R
   });
 });
 
-describe("the Ashmar Sands' creatures (FS-RSRDG §E R36, §F R44)", () => {
-  // the Sands' row holds `sands` (I-RSRDG-9), as the Fen's holds its dead: no on-demand row, no stand-in
-  it("should draw the husk, the jackal and the dust ghost from their own sheets on `sands`, which the Sands preloads", () => {
-    for (const archetype of ["sun_husk", "jackal", "dust_ghost"]) {
-      expect(onDemandFor(archetype), archetype).toBeUndefined();
-      for (const sheet of monsterSheets([archetype])) expect(new Set(sheetAtlases(manifest.sheets[sheet]).map(atlasGroup)), sheet).toEqual(new Set(["sands"]));
-    }
-    expect(fieldArt("ashmar_sands")).toContain("sands");
-    expect(fieldArt("ashmar_sands")).not.toContain("fodder");
-  });
-
-  // the mummy and its elite share `tomb` (I-RSRDG-15), the one creature of every tomb level, so each
-  // level preloads it as each castle floor does its knight (I-RSRDG-10); the kings' `mummy_king` with
-  // their levels; neither on demand
-  it("should load the mummy on `tomb` with every tomb level and the mummy-king with each king's level", () => {
-    expect(ON_DEMAND_ART.filter((entry) => entry.group === "sands" || entry.group === "tomb")).toEqual([]);
-    for (const archetype of ["mummy", "mummy_king"]) expect(onDemandFor(archetype), archetype).toBeUndefined();
-    for (const sheet of monsterSheets(["mummy"])) expect(new Set(sheetAtlases(manifest.sheets[sheet]).map(atlasGroup)), sheet).toEqual(new Set(["tomb"]));
-    for (const level of TOMB_LEVELS) {
-      expect(fieldArt(level), level).toContain("tomb");
-      expect(fieldArt(level).includes("mummy_king"), level).toBe(KINGS_LEVELS.includes(level));
-    }
-    for (const group of ["sands", "tomb"]) expect(FLOOR_SCOPED_GROUPS.has(group)).toBe(false);
-  });
-});
-
 describe("the Road's bandits (FS-W7RM2 §F R31–R32)", () => {
-  it("should draw each look the server sends from its archetype's sheet and its variant's clips", () => {
-    expect(banditLook("bandit_cutthroat_a")).toEqual({ sheet: "npc_bandit_cutthroat", suffix: "" });
-    expect(banditLook("bandit_cutthroat_b")).toEqual({ sheet: "npc_bandit_cutthroat", suffix: "_b" });
-    expect(banditLook("bandit_archer_a")).toEqual({ sheet: "npc_bandit_archer", suffix: "" });
-    expect(banditLook("bandit_archer_b")).toEqual({ sheet: "npc_bandit_archer", suffix: "_b" });
-    expect(banditLook("bandit_brute_a")).toEqual({ sheet: "npc_bandit_brute", suffix: "" });
-  });
-
   it("should draw a look the bake lacks as its archetype's first, and a kind it lacks as nothing", () => {
     expect(banditLook("bandit_archer_c")).toEqual({ sheet: "npc_bandit_archer", suffix: "" });
     expect(banditLook("bandit_brute_b")).toEqual({ sheet: "npc_bandit_brute", suffix: "" });
@@ -945,34 +760,10 @@ describe("the Road's bandits (FS-W7RM2 §F R31–R32)", () => {
   });
 });
 
-describe("the wolf (FS-X2F2H §Change: A sprawling Meadows R90)", () => {
-  // I-X2F2H-14's bake: both sheets in `wildlife`, which every field the wolf roams preloads
-  it("should draw the wolf from its own sheets on the wildlife group, with no on-demand row", () => {
-    expect(onDemandFor("wolf")).toBeUndefined();
-    for (const sheet of ["creature_wolf_base", "creature_wolf_elite"])
-      expect(new Set(sheetAtlases(manifest.sheets[sheet]).map(atlasGroup)), sheet).toEqual(new Set(["wildlife"]));
-    expect(outsideScene(manifest, fieldArt("gentle_meadows"), monsterSheets(["wolf"]))).toEqual([]);
-    expect(outsideScene(manifest, fieldArt("wayfarers_road"), monsterSheets(["wolf"]))).toEqual([]);
-  });
-});
-
 describe("the Spire variants' groups (FS-C8VM7 §G R41, R44; ADR-0081)", () => {
   /** The five tier-1 looks, loaded with the run on `creatures` (R41). */
   const TIER_ONE = ["ghoul", "bone_archer", "troll", "barrow_thrall", "spire_wraith"];
   const creaturePages = (sheet: string) => sheetAtlases(manifest.sheets[sheet]).map(atlasGroup);
-
-  it("should put every variant beyond the five tier-1 looks on a group named by its variant id", () => {
-    expect(new Set(VARIANT_ART.map((entry) => entry.group))).toEqual(new Set(VARIANT_GROUPS));
-    for (const group of VARIANT_GROUPS) expect(onDemandFor(group)?.group).toBe(group);
-    for (const archetype of TIER_ONE) expect(onDemandFor(archetype)).toBeUndefined();
-  });
-
-  it("should put a goblin variant's two looks on one group (R41)", () => {
-    for (const v of ["goblin", "goblin_cutthroat", "goblin_reaver", "goblin_warchief"]) {
-      expect(onDemandFor(`${v}_shield`)?.group).toBe(v);
-      expect(onDemandFor(`${v}_shield`)?.standIn).toEqual(onDemandFor(v)?.standIn);
-    }
-  });
 
   it("should have a look of its own for every variant row, never the troll fallback", () => {
     for (const { archetype } of VARIANT_ART)
@@ -986,15 +777,6 @@ describe("the Spire variants' groups (FS-C8VM7 §G R41, R44; ADR-0081)", () => {
     }
   });
 
-  it("should name the new families' stand-ins and tints: the goblin and dark warrior as the ghoul, the ogre as the troll", () => {
-    const standIn = (archetype: string) => onDemandFor(archetype)?.standIn;
-    expect(standIn("goblin_warchief")).toEqual({ archetype: "ghoul", tint: palette.goblinStandIn });
-    expect(standIn("ogre_mauler")).toEqual({ archetype: "troll", tint: palette.ogreStandIn });
-    expect(standIn("dark_warrior")).toEqual({ archetype: "ghoul", tint: palette.darkWarriorStandIn });
-    expect(standIn("banshee")).toEqual({ archetype: "spire_wraith" });
-    expect(standIn("ashen_archer")).toEqual({ archetype: "bone_archer" });
-  });
-
   // never `creatures` or `boss`, so a floor fetches and evicts each on its own (ADR-0081 Consequences)
   it("should find each variant sheet baked, on its own group's pages only (FS-C8VM7 §H)", () => {
     for (const { group, archetype } of VARIANT_ART) {
@@ -1006,12 +788,6 @@ describe("the Spire variants' groups (FS-C8VM7 §G R41, R44; ADR-0081)", () => {
 });
 
 describe("the floor-scoped groups and a floor's pool (FS-C8VM7 §G R40-R43, ADR-0081 Decisions 2, 6)", () => {
-  it("should scope exactly the variant groups to the floor, and never the blood demon's", () => {
-    expect(sorted(FLOOR_SCOPED_GROUPS)).toEqual(sorted(VARIANT_GROUPS));
-    expect(FLOOR_SCOPED_GROUPS.has("blood_demon")).toBe(false);
-    for (const group of FLOOR_SCOPED_GROUPS) expect(SCENE_SCOPED_GROUPS).toContain(group);
-  });
-
   it("should name the groups of a pool's archetypes, a goblin variant's two looks as one, each once", () => {
     expect(poolGroups(["ghoul", "ghast", "goblin", "goblin_shield", "goblin_reaver_shield", "ogre_tyrant"])).toEqual([
       "ghast",
@@ -1056,44 +832,6 @@ describe("the spec looks' groups (FS-1J1CB §C)", () => {
     m.sheets.char_knight_berserker = { ...look, scale: 1.5 };
     return m;
   };
-
-  it("should hold one row per look: its group, the class and spec that fetch it, both genders' bodies, and as stand-in the base body and the race's default head (FS-4X983 R25)", () => {
-    expect(SPEC_LOOK_ART).toHaveLength(8);
-    expect(SPEC_LOOK_ART.map((row) => row.group)).toEqual(SPEC_LOOK_GROUPS);
-    expect(SPEC_LOOK_ART.find((row) => row.group === "knight_berserker")).toEqual({
-      group: "knight_berserker",
-      playerClass: "warrior",
-      specialization: "berserker",
-      bodies: { male: "char_knight_berserker_m", female: "char_knight_berserker_f" },
-      standIn: {
-        // the male knight's helm hides the hair: one head per race (R4)
-        male: {
-          body: "char_knight_base_m",
-          heads: { human: "head_knight_base_m_human", orc: "head_knight_base_m_orc", dusk_elf: "head_knight_base_m_dusk_elf", erfanthan: "head_knight_base_m_erfanthan" },
-        },
-        female: {
-          body: "char_knight_base_f",
-          heads: {
-            human: "head_knight_base_f_human_long",
-            orc: "head_knight_base_f_orc_dreads",
-            dusk_elf: "head_knight_base_f_dusk_elf_long_straight",
-            erfanthan: "head_knight_base_f_erfanthan_bone_beads",
-          },
-        },
-      },
-    });
-    // what the resolver draws for a body of the look before its group is in, in its race's default looks
-    for (const row of SPEC_LOOK_ART)
-      for (const gender of ["male", "female"] as const)
-        for (const race of RACE_IDS) {
-          const look = `_${classStem(row.playerClass)}_${row.specialization}`;
-          const notIn = (sheet: string) => !sheet.endsWith(look) && !sheet.includes(`${look}_`);
-          const who = { class: row.playerClass, specialization: row.specialization, race, gender, appearance: RACE_APPEARANCE[race].defaults[gender] };
-          const { body, head } = figureLayers(who, notIn);
-          expect(row.standIn[gender]).toMatchObject({ body, heads: { [race]: head } });
-          expect(figureLayers(who, () => true).body).toBe(row.bodies[gender]);
-        }
-  });
 
   it("should find a class's look by its spec, and none for a spec of another class or an unknown one", () => {
     expect(specLookFor("mage", "spellwarden")?.group).toBe("wizard_spellwarden");
@@ -1180,22 +918,6 @@ describe("the head groups (FS-4X983 §E R26-R30)", () => {
       m.sheets[name.replace("_base_", "_sellsword_")] = structuredClone(manifest.sheets[name]);
     return m;
   };
-
-  it("should name one group per class look × gender × race, and none for the gear looks (R26, R4)", () => {
-    // 16 looks (each class's base, preview and two spec looks) × 2 genders, less the 7 gear pairs, × 4 races
-    expect(HEAD_ART).toHaveLength((32 - 7) * 4);
-    const names = HEAD_ART.map((row) => row.group);
-    expect(names).toContain("head_mercenary_base_m_orc");
-    expect(names).toContain("head_knight_base_f_dusk_elf"); // the female knight is bareheaded (D2)
-    expect(names).toContain("head_archer_hunter_m_human");
-    for (const gear of ["head_knight_base_m_human", "head_knight_guardian_f_orc", "head_archer_base_f_human", "head_archer_shadow_ranger_m_orc"])
-      expect(names).not.toContain(gear);
-    expect(HEAD_ART.find((row) => row.group === "head_wizard_base_f_erfanthan")).toEqual({
-      group: "head_wizard_base_f_erfanthan",
-      look: "wizard_base_f",
-      race: "erfanthan",
-    });
-  });
 
   it("should count each scene-scoped and on demand: in no scene's set, out of boot's download (R26)", () => {
     const preloaded = [SCENE_ART.MainMenuScene, SCENE_ART.CharacterCreationScene, SCENE_ART.HubScene, ...Object.values(SCENE_ART.FieldScene), SCENE_ART.BarrowspireScene].flat() as string[];

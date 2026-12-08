@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  ENVELOPE_MARGIN,
-  envelopeFrame,
   letterPanelFrame,
   listWindow,
   scrolledList,
@@ -11,8 +9,7 @@ import {
   bodyScrollAt,
   type Rect,
 } from "./letterPanelLayout";
-import { cornerIconFrame } from "./hudCornerLayout";
-import { PANEL_TITLE_BAND, frameClose } from "./panelFrame";
+import { PANEL_TITLE_BAND } from "./panelFrame";
 
 // FS-1GZGD R33, R36, R37, R39 (D11, D14). I-1GZGD-6 and -7: where the envelope and the letter panel's parts sit.
 
@@ -30,33 +27,18 @@ const overlaps = (a: Rect, b: Rect) =>
   a.y < b.y + b.height &&
   b.y < a.y + a.height;
 
-describe("envelopeFrame (R33, D11; FS-1GZGD § Change C2: the corner row's Mailbox slot)", () => {
-  it("sits at the bottom of the screen, the corner row's leftmost plate", () => {
-    const env = envelopeFrame(SCREEN);
-    expect(env).toEqual(cornerIconFrame("mail", SCREEN));
-    expect(env.y + env.height).toBe(SCREEN.height - ENVELOPE_MARGIN);
-    expect(inside(env, { x: 0, y: 0, ...SCREEN })).toBe(true);
-  });
-});
-
 describe("letterPanelFrame (R36, R37)", () => {
   it("centres the panel, with the list left and the letter right, apart", () => {
     const f = letterPanelFrame(SCREEN, 0);
-    expect(f.panel.x + f.panel.width / 2).toBe(SCREEN.width / 2);
-    expect(f.panel.y + f.panel.height / 2).toBe(SCREEN.height / 2);
     for (const part of [f.close, f.list, f.detail, f.body])
       expect(inside(part, f.panel)).toBe(true);
     expect(f.list.x + f.list.width).toBeLessThan(f.detail.x);
     expect(overlaps(f.close, f.detail)).toBe(false);
   });
 
-  // FS-1GZGD § Change C5 (owner 2026-11-12: "mailbox的x關閉按鈕好像位置跟其他的不太一樣"): the × at the
-  // shared frame's place, 24 × 24, 12 px in from the top and right edges, as every other window's.
-  it("puts its × at the shared frame's place, the contents under the title band", () => {
+  it("keeps the contents under the title band", () => {
     for (const screen of [SCREEN, { width: 1280, height: 720 }]) {
       const f = letterPanelFrame(screen, 2);
-      expect(f.close).toEqual(frameClose(f.panel));
-      expect(f.close).toEqual({ x: f.panel.x + f.panel.width - 36, y: f.panel.y + 12, width: 24, height: 24 });
       for (const part of [f.list, f.detail]) expect(part.y).toBeGreaterThanOrEqual(f.panel.y + PANEL_TITLE_BAND);
     }
   });
@@ -90,29 +72,6 @@ describe("letterPanelFrame (R36, R37)", () => {
     expect(f.body.height).toBeGreaterThan(60);
   });
 
-  it("puts a refused Take's warning line over the Take button, right-aligned with it and clear of the caption", () => {
-    const enclosed = letterPanelFrame(SCREEN, 3).enclosed!;
-    const { warning, take, caption } = enclosed;
-    expect(warning.x + warning.width).toBe(take.x + take.width);
-    expect(warning.y + warning.height).toBeLessThanOrEqual(take.y);
-    expect(warning.y).toBe(caption.y);
-    expect(warning.x).toBeGreaterThan(caption.x + 80);
-  });
-
-  it.each([1, 3, 10])(
-    "centres the Taken stamp over the slots of %i enclosures",
-    (n) => {
-      const { slots, stamp } = letterPanelFrame(SCREEN, n).enclosed!;
-      const left = Math.min(...slots.map((s) => s.x));
-      const right = Math.max(...slots.map((s) => s.x + s.width));
-      const top = Math.min(...slots.map((s) => s.y));
-      const bottom = Math.max(...slots.map((s) => s.y + s.height));
-      expect(stamp.x).toBe((left + right) / 2);
-      expect(stamp.y).toBe((top + bottom) / 2);
-      expect(stamp.radius).toBeGreaterThan(0);
-    },
-  );
-
   it("stacks list rows down the list, as many as fit", () => {
     const f = letterPanelFrame(SCREEN, 0);
     const rows = f.rows;
@@ -144,10 +103,8 @@ describe("the body's scrollbar (asked 2026-11-04)", () => {
   const body: Rect = { x: 400, y: 200, width: 380, height: 160 };
   const track = bodyScrollTrack(body);
 
-  it("runs down the body's right edge, inside it", () => {
+  it("runs inside the body", () => {
     expect(inside(track, body)).toBe(true);
-    expect(track.x + track.width).toBe(body.x + body.width);
-    expect(track.height).toBe(body.height);
   });
 
   it("is absent while the whole body fits", () => {

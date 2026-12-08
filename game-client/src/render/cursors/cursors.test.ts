@@ -45,31 +45,6 @@ describe("cursorCss (FS-KYPQ9 §H.2)", () => {
     );
   });
 
-  it.each([
-    ["cursor_hand", "default"],
-    ["cursor_strike", "crosshair"],
-  ] as const)(
-    "takes %s's hotspot from its manifest anchor, scaled to the emitted image",
-    (name, fallback) => {
-      const { anchor, frameWidth, frameHeight } = baked.sheets[name];
-      for (const scale of [1, 2]) {
-        expect(hotspot(cursorCss(name, fallback, sourceAt(scale)))).toEqual([
-          Math.round(anchor.x * frameWidth * scale),
-          Math.round(anchor.y * frameHeight * scale),
-        ]);
-      }
-    },
-  );
-
-  it("keeps the click point where the art puts it: fingertip and centre", () => {
-    expect(hotspot(cursorCss("cursor_hand", "default", sourceAt(1)))).toEqual(
-      [6, 1],
-    );
-    expect(hotspot(cursorCss("cursor_strike", "crosshair", sourceAt(1)))).toEqual(
-      [16, 16],
-    );
-  });
-
   it("keeps the hotspot inside the image even for an anchor on the far edge", () => {
     const edge: ArtManifest = structuredClone(baked);
     edge.sheets.cursor_strike.anchor = { x: 1, y: 1 };

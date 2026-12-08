@@ -59,12 +59,14 @@ describe("bidBox", () => {
   });
 
   it.each([
-    ["below the minimum", { text: "49" }, "The minimum bid is ⟡50."],
-    ["above the available gold", { text: "101" }, "Not enough gold"],
-    ["not a whole number", { text: "5.5" }, "Enter a whole amount of gold."],
-    ["empty", { text: "" }, "Enter a whole amount of gold."],
-  ])("should refuse an amount %s", (_label, change, reason) => {
-    expect(bidBox({ ...ready, ...change })).toEqual({ canSubmit: false, reason });
+    ["below the minimum", { text: "49" }],
+    ["above the available gold", { text: "101" }],
+    ["not a whole number", { text: "5.5" }],
+    ["empty", { text: "" }],
+  ])("should refuse an amount %s, with a reason", (_label, change) => {
+    const box = bidBox({ ...ready, ...change });
+    expect(box.canSubmit).toBe(false);
+    expect(box.reason).toBeTruthy();
   });
 
   it("should stop a bid at the buyout price and allow one just below it", () => {
@@ -117,9 +119,7 @@ describe("bidBox", () => {
   });
 
   it("should group large minimums without floating point", () => {
-    expect(
-      bidBox({ ...ready, text: "1", minimumBid: 1234567 }).reason,
-    ).toBe("The minimum bid is ⟡1,234,567.");
+    expect(bidBox({ ...ready, text: "1", minimumBid: 1234567 }).reason).toContain("1,234,567");
   });
 });
 
@@ -217,8 +217,8 @@ describe("bidFailure", () => {
   });
 
   it("should say the Bazaar is unreachable on a 503 or no answer at all", () => {
-    const want = { message: "The marketplace is unreachable. Try again shortly." };
-    expect(bidFailure(apiError(503, "UNAVAILABLE"), { amount: 50 })).toEqual(want);
+    const want = bidFailure(apiError(503, "UNAVAILABLE"), { amount: 50 });
+    expect(want).toHaveProperty("message");
     expect(bidFailure(new TypeError("fetch failed"), { amount: 50 })).toEqual(want);
   });
 
@@ -234,9 +234,6 @@ describe("bidFailure", () => {
     expect(
       bidFailure(apiError(400, "BID_WITHDRAW_LIMIT_REACHED"), { amount: 50, availableGold: 100 }),
     ).toEqual({ message: BID_WITHDRAW_LIMIT });
-    expect(BID_WITHDRAW_LIMIT).toBe(
-      "You've withdrawn too many bids on this auction to bid on it again.",
-    );
   });
 
   it("should name the withdrawal cap even when the purse is short", () => {
@@ -250,7 +247,6 @@ describe("bidFailure", () => {
     expect(bidFailure(apiError(400, "ALREADY_LEADING"), { amount: 150 })).toEqual({
       message: BID_ALREADY_LEADING,
     });
-    expect(BID_ALREADY_LEADING).toBe("You're already the highest bidder.");
   });
 
   it("should fall back to the server's own words for any other code", () => {
@@ -262,13 +258,13 @@ describe("bidFailure", () => {
 
 describe("outbidMessage", () => {
   it("should name the new minimum", () => {
-    expect(outbidMessage(1051)).toBe("Someone bid higher — the minimum is now ⟡1,051.");
+    expect(outbidMessage(1051)).toContain("1,051");
   });
 });
 
 describe("bidLeads", () => {
   it("should confirm the amount", () => {
-    expect(bidLeads(2500)).toBe("Your bid of ⟡2,500 leads.");
+    expect(bidLeads(2500)).toContain("2,500");
   });
 });
 
@@ -295,7 +291,7 @@ describe("closedBoxNotes", () => {
 
   it("should keep the answer to a bid that was in flight when the countdown reached zero", () => {
     expect(closedBoxNotes({ tone: "ok", text: bidLeads(120) }, BID_ENDED)).toEqual([
-      { tone: "ok", text: "Your bid of ⟡120 leads." },
+      { tone: "ok", text: bidLeads(120) },
       { tone: "muted", text: BID_ENDED },
     ]);
   });

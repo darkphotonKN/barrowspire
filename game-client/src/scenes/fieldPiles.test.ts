@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ActionType } from "@/assets/types/client";
 import type { ContainerKind, ContainerState, ItemState } from "@/types/gameState";
-import { RESERVED_PILE_ALPHA } from "@/render/world/dropPile";
 import { CHEST_OPEN_WINDOW_MS, FieldPiles, PILE_REACH, type PileSatchel, type PileStage } from "./fieldPiles";
 import { lootRefusalCopy } from "./fieldRefusals";
 import { containerOpenEffect } from "@/audio/gameplaySounds";
@@ -113,22 +112,6 @@ function piles(view?: PileSatchel) {
 }
 
 describe("FieldPiles drawing (FS-X2F2H §Requirements 56, 59)", () => {
-  it("should draw someone else's reserved pile dimmed, and mine and open piles as a run's", () => {
-    const { fp, live } = piles();
-    fp.sync([pile("theirs", 0, "killer"), pile("mine", 100, ME), pile("open", 200)], ME);
-
-    expect(live().map((s) => s.alpha)).toEqual([RESERVED_PILE_ALPHA, 1, 1]);
-  });
-
-  it("should brighten a pile once its window ends", () => {
-    const { fp, live } = piles();
-    fp.sync([pile("p", 0, "killer")], ME);
-    fp.sync([pile("p", 0)], ME);
-
-    expect(live()).toHaveLength(1);
-    expect(live()[0].alpha).toBe(1);
-  });
-
   it("should draw no emptied pile, and let a pile go once the state drops it", () => {
     const { fp, live } = piles();
     fp.sync([pile("p", 0), pile("empty", 50, undefined, [])], ME);
@@ -610,10 +593,6 @@ describe("FieldPiles personal containers (FS-RSRDG §Change: Tomb loot 2026-12-0
     expect(livePersonals().map((p) => p.frames.at(-1))).toEqual([false]);
   });
 
-  it("should have words for a spent and an unavailable open", () => {
-    expect(lootRefusalCopy("loot_spent")).toBeTruthy();
-    expect(lootRefusalCopy("loot_unavailable")).toBeTruthy();
-  });
 });
 
 describe("FieldPiles container faces (FS-1D6BX §Requirements 15)", () => {

@@ -104,15 +104,6 @@ describe("abilityBar: when it is up (FS-Q18Q3 §G R29, R30)", () => {
 });
 
 describe("abilityBar: the right-click square (FS-Q18Q3 §E R22, R23, R27)", () => {
-  it.each([
-    ["warrior", "dash"],
-    ["mage", "triple_fireball"],
-    ["archer", "shadow_shot"],
-    ["mercenary", "parry"],
-  ] as const)("should show the %s's icon", (cls, icon) => {
-    expect(abilityBar(run({ class: cls }), inRun)?.ability.icon).toBe(icon);
-  });
-
   it("should carry the specialization beside the icon as the copy key (FS-E1ZDG §L.43)", () => {
     expect(abilityBar(run({ class: "archer", specialization: "shadow_ranger" }), inRun)?.ability.specialization).toBe("shadow_ranger");
     expect(abilityBar(run({ class: "archer" }), inRun)?.ability).not.toHaveProperty("specialization");

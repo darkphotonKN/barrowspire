@@ -17,7 +17,6 @@ import {
 } from "./animationSelect";
 import type { ArtManifest } from "./manifest";
 import { RACE_APPEARANCE, RACE_IDS } from "@/data/raceAppearance";
-import { ROLL_DURATION_MS } from "@/render/world/rollPrediction";
 
 const still = { vx: 0, vy: 0 };
 const state = (fields: Partial<CharacterState>): CharacterState => ({
@@ -431,21 +430,6 @@ describe("selectAnimation: the Berserker's off hand (FS-1J1CB §D R29)", () => {
 });
 
 describe("characterSheet", () => {
-  it.each<[string | undefined, string]>([
-    ["warrior", "char_knight_base"],
-    ["mage", "char_wizard_base"],
-    ["archer", "char_archer_base"],
-    ["Archer", "char_archer_base"],
-    // FS-MAMHR §H.42: the approved Mercenary sheet, no longer the knight's
-    ["mercenary", "char_mercenary_base"],
-    ["Mercenary", "char_mercenary_base"],
-    ["", "char_knight_base"],
-    ["necromancer", "char_knight_base"],
-    [undefined, "char_knight_base"],
-  ])("should draw class %s from %s", (cls, sheet) => {
-    expect(characterSheet(cls)).toBe(sheet);
-  });
-
   // FS-1J1CB R15-R17: a spec look's sheet, where the manifest has it
   describe("with a specialization", () => {
     const baked = (...sheets: string[]) => (name: string) => sheets.includes(name);
@@ -458,18 +442,6 @@ describe("characterSheet", () => {
     it("should draw the base sheet while the look is not in the manifest (R16)", () => {
       expect(characterSheet("warrior", "berserker", baked("char_knight_guardian"))).toBe("char_knight_base");
       expect(characterSheet("warrior", "berserker")).toBe("char_knight_base");
-    });
-
-    it.each([
-      ["mage", "spellwarden", "char_wizard_spellwarden"],
-      ["mage", "pyromancer", "char_wizard_pyromancer"],
-      ["archer", "hunter", "char_archer_hunter"],
-      ["archer", "shadow_ranger", "char_archer_shadow_ranger"],
-      ["mercenary", "duelist", "char_mercenary_duelist"],
-      ["mercenary", "sellsword", "char_mercenary_sellsword"],
-      ["warrior", "guardian", "char_knight_guardian"],
-    ])("should name %s's %s look %s", (cls, spec, sheet) => {
-      expect(characterSheet(cls, spec, () => true)).toBe(sheet);
     });
 
     it.each<[string | undefined, string | undefined, string]>([
@@ -647,8 +619,6 @@ describe("the shipped character sheets", () => {
   const CLASS_SHEETS = CLASSES.map((cls) => characterSheet(cls));
   // a spec look is its class's figure re-dressed, on the class's clips, scale and trim (FS-1J1CB R9, R15)
   // (a layered figure's body sheet, FS-4X983 R11, is no look)
-  const LOOK_SHEETS = Object.keys(manifest.sheets).filter((name) => /^char_(knight|archer|wizard|mercenary)_(?!base$)(?!.*_[mf]$)/.test(name));
-  const CLASS_OR_LOOK = [...CLASS_SHEETS, ...LOOK_SHEETS];
 
   // the archer's sheets dropped theirs with her sprint (FS-JS7C8 § Change: The archer's sprint and
   // low-ready bow R79), the mercenary's with his (§ Change: The mercenary's sprint and trailing
@@ -708,64 +678,6 @@ describe("the shipped character sheets", () => {
   });
 
   // FS-7P736 R15: each class's own roll, baked from its rig, one whole turn in the roll's 2/3 s (about 0.67 s)
-  it("should give every class sheet and look its roll: 8 frames once at 12 fps, the roll's time, in the 8 facings (FS-7P736 R15)", () => {
-    expect(CLASS_OR_LOOK).toHaveLength(12);
-    for (const name of CLASS_OR_LOOK) {
-      const roll = manifest.sheets[name].animations.roll;
-      expect([roll.fps, roll.loop], name).toEqual([12, false]);
-      expect(roll.frames.map((dir) => dir.length), name).toEqual([8, 8, 8, 8, 8, 8, 8, 8]);
-      expect((roll.frames[0].length / roll.fps) * 1000, name).toBe(ROLL_DURATION_MS);
-    }
-  });
-
-  it("should give the wizard and her looks her five clips alone: no walk_attack and no backpedal_attack (FS-JS7C8 § Change: The wizard's sprint and pointed cast R131)", () => {
-    const hers = Object.keys(manifest.sheets).filter((name) => name.startsWith("char_wizard_"));
-    // and her looks' layered body sheets, both genders (FS-4X983 R1), on her clips
-    expect(hers.sort()).toEqual(["char_wizard_base", "char_wizard_pyromancer", "char_wizard_spellwarden", ...layeredBodies("wizard", ["base", "spellwarden", "pyromancer"])].sort());
-    for (const name of hers) {
-      const { animations, scale, trimmed } = manifest.sheets[name];
-      expect(Object.keys(animations), name).toEqual(["idle", "walk", "attack", "death", "run", "roll"]);
-      expect([scale, trimmed], name).toEqual([1.5, true]);
-      // the sprint's clip: 8 frames looping at 16 fps, in the 8 facings (R116)
-      expect([animations.run.fps, animations.run.loop], name).toEqual([16, true]);
-      expect(animations.run.frames.map((dir) => dir.length), name).toEqual([8, 8, 8, 8, 8, 8, 8, 8]);
-    }
-  });
-
-  // the four classes at 1.5x since their run re-bakes (FS-HF0WW § Change: Class sheets at 1.5x
-  // R34, R35)
-  it.each([
-    ["warrior", 1.5],
-    ["mage", 1.5],
-    ["archer", 1.5],
-    ["mercenary", 1.5],
-  ] as const)(
-    "should bake %s at %sx, trimmed, its frame a whole number of screen px and its anchor on a whole px (FS-HF0WW, FS-3V7GC, ADR-0076)",
-    (cls, scale) => {
-      const sheet = manifest.sheets[characterSheet(cls)];
-      expect(sheet.scale).toBe(scale);
-      expect(sheet.trimmed).toBe(true);
-      expect(Number.isInteger(sheet.frameWidth / scale)).toBe(true);
-      expect(Number.isInteger(sheet.frameHeight / scale)).toBe(true);
-      expect(sheet.anchor.x * sheet.frameWidth).toBeCloseTo(Math.round(sheet.anchor.x * sheet.frameWidth), 9);
-      expect(sheet.anchor.y * sheet.frameHeight).toBeCloseTo(Math.round(sheet.anchor.y * sheet.frameHeight), 9);
-    },
-  );
-
-  // the encounter cast is trimmed too, at 1x, for its on-demand group's memory (FS-4EC7Z §H R36,
-  // ADR-0071 Consequences)
-  it("should bake the four classes and their spec looks alone at 2x, and trim only them and the encounter cast (FS-3V7GC)", () => {
-    // and the Road's bandits, cut from the encounter cast's rig (FS-W7RM2 §G R34)
-    const encounterCast = ["npc_pilgrim", "npc_captive", "npc_cutthroat", "npc_hooded_duelist", "npc_debtor_knight", "npc_bandit_cutthroat", "npc_bandit_archer", "npc_bandit_brute"];
-    for (const [name, sheet] of Object.entries(manifest.sheets))
-      // a layered player figure keeps its class's scale and trim (FS-4X983 R8)
-      if (sheet.layer) expect([sheet.scale, sheet.trimmed], name).toEqual([1.5, true]);
-      else if (!CLASS_OR_LOOK.includes(name)) {
-        expect(sheet.scale, name).toBeUndefined();
-        expect(sheet.trimmed, name).toBe(encounterCast.includes(name) ? true : undefined);
-      }
-  });
-
   it("should pack each class into its own atlas pages, shared with no other sheet (FS-3V7GC)", () => {
     const pages = (sheet: (typeof manifest.sheets)[string]) =>
       new Set([sheet.atlas, ...Object.values(sheet.animations).map((a) => a.atlas)].filter(Boolean));

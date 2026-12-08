@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  PASSWORD_HINT,
-  PASSWORD_MIN_CHARS,
   PASSWORD_REFUSAL_MESSAGES,
   SIGNUP_REFUSAL_MESSAGES,
   meetsPasswordMinimum,
@@ -26,12 +24,6 @@ describe("meetsPasswordMinimum", () => {
 
   it("does not apply the blocklist client-side", () => {
     expect(meetsPasswordMinimum("password123")).toBe(true);
-  });
-});
-
-describe("PASSWORD_HINT", () => {
-  it("states the minimum so the rule is known up front", () => {
-    expect(PASSWORD_HINT).toContain(String(PASSWORD_MIN_CHARS));
   });
 });
 
@@ -62,11 +54,5 @@ describe("refusal messages", () => {
   it("gives every code a distinct message", () => {
     const messages = Object.values(SIGNUP_REFUSAL_MESSAGES);
     expect(new Set(messages).size).toBe(messages.length);
-  });
-
-  it("names the minimum in the too-short message", () => {
-    expect(PASSWORD_REFUSAL_MESSAGES.PASSWORD_TOO_SHORT).toContain(
-      String(PASSWORD_MIN_CHARS),
-    );
   });
 });

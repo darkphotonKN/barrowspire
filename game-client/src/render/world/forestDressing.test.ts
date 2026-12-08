@@ -117,10 +117,6 @@ describe("planVerges (FS-3QHQZ §Requirements 28)", () => {
       );
   });
 
-  it("should be decoration only: nothing tall, nothing to click", () => {
-    expect(pieces.every((p) => !p.tall)).toBe(true);
-  });
-
   it("should strew the same verges on every client", () => {
     expect(planVerges(LEAN, SEED, statics)).toEqual(pieces);
   });

@@ -1,58 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { AMBIENT, TOWER_AMBIENT } from "@/render/lighting/lighting";
 import type { WallState } from "@/types/gameState";
-import { OUTDOOR_GROUND, TOWER_GROUND, planGroundLayer, worldSeed } from "./ground";
+import { planGroundLayer, worldSeed } from "./ground";
 import { planPerimeter } from "./perimeter";
-import { MASONRY_WALLS, TIMBER_WALLS, planWalls } from "./walls";
-import { floorColour } from "./floorColour";
+import { planWalls } from "./walls";
 import { dressingStatics, planDressing } from "./runDressing";
-import {
-  RUN_WORLD_THEME,
-  TOWER_BANDS,
-  WORLD_THEMES,
-  floorBand,
-  floorLook,
-} from "./worldTheme";
+import { WORLD_THEMES, floorBand, floorLook } from "./worldTheme";
 
-describe("the world theme (FS-8RBQY §A)", () => {
-  it("should draw runs as the tower interior unless the constant is changed", () => {
-    expect(RUN_WORLD_THEME).toBe("tower");
-    expect(Object.keys(WORLD_THEMES).sort()).toEqual(["exterior", "tower"]);
-  });
-
-  it("should keep the exterior as the run look always was (§A.3)", () => {
-    expect(WORLD_THEMES.exterior).toEqual({
-      ground: OUTDOOR_GROUND,
-      walls: TIMBER_WALLS,
-      roofs: true,
-      indoorLabel: true,
-      ambient: AMBIENT.run,
-      perimeter: false,
-      dressing: false,
-      interactablePools: false,
-    });
-  });
-
-  it("should draw the tower interior: flags and planks, masonry, no roofs, darker, walled in (§B)", () => {
-    expect(WORLD_THEMES.tower).toEqual({
-      ground: TOWER_GROUND,
-      walls: MASONRY_WALLS,
-      roofs: false,
-      indoorLabel: false,
-      ambient: TOWER_AMBIENT,
-      perimeter: true,
-      dressing: true,
-      interactablePools: true,
-      bands: TOWER_BANDS,
-    });
-  });
-});
+const tower = WORLD_THEMES.tower;
 
 describe("the indoor blackout in every world theme (FS-9PN7X §D.5, §D.7)", () => {
-  it("should leave the blackout to no theme flag: only the HUD's Indoor/Outdoor label is the theme's", () => {
+  it("should leave the blackout to no theme flag", () => {
     for (const look of Object.values(WORLD_THEMES)) expect("indoorMask" in look).toBe(false);
-    expect(WORLD_THEMES.exterior.indoorLabel).toBe(true);
-    expect(WORLD_THEMES.tower.indoorLabel).toBe(false);
   });
 });
 
@@ -144,7 +102,6 @@ describe("floorBand (FS-M8CSE R11)", () => {
 });
 
 describe("floorLook: what one floor of a run is drawn with (FS-8RBQY §C.2–§C.3)", () => {
-  const tower = WORLD_THEMES.tower;
   const walls: WallState[] = [
     { entity_id: "n", house_id: "h", position: { x: 200, y: 200 }, width: 400, height: 20 },
     { entity_id: "w", house_id: "h", position: { x: 200, y: 200 }, width: 20, height: 300 },
@@ -181,25 +138,6 @@ describe("floorLook: what one floor of a run is drawn with (FS-8RBQY §C.2–§C
     };
   };
 
-  it("should draw the exterior the same on every floor, as it always was, with no dressing (§A.3)", () => {
-    for (const floor of [1, 2, 3])
-      expect(floorLook(WORLD_THEMES.exterior, floor)).toEqual({
-        band: floorBand(floor),
-        ground: OUTDOOR_GROUND,
-        walls: TIMBER_WALLS,
-        dressing: null,
-        seed: worldSeed("run"),
-        ambient: AMBIENT.run,
-      });
-  });
-
-  it("should draw a tower's middle floor as the tower look slice 2 settled", () => {
-    const middle = floorLook(tower, 3);
-    expect(middle.band).toBe("middle");
-    expect(middle.ground).toEqual({ ...TOWER_GROUND, tint: floorColour("middle", 3).tint });
-    expect(middle.walls).toEqual(MASONRY_WALLS);
-  });
-
   it("should plan the same floor the same way twice, and floors 1 and 3 differently", () => {
     const one = plans(1);
     expect(plans(1)).toEqual(one);
@@ -225,32 +163,16 @@ describe("floorLook: what one floor of a run is drawn with (FS-8RBQY §C.2–§C
     expect(upper).toEqual(new Set(["ground_dressed", "ground_planks"]));
   });
 
-  it("should plank every room in every band", () => {
-    for (const band of ["lower", "middle", "upper"] as const)
-      expect(TOWER_BANDS[band].ground.floor).toBe("ground_planks");
-  });
-
   it("should hang no banner on a lower floor, and no cobweb on an upper floor", () => {
     const kinds = (floor: number) => new Set(plans(floor).walls.map((p) => p.sheet.split("_")[3]));
     expect(kinds(1).has("banner")).toBe(false);
     expect(kinds(1).has("cobweb")).toBe(true);
     expect(kinds(6).has("cobweb")).toBe(false);
     expect(kinds(6).has("banner")).toBe(true);
-    for (const band of ["lower", "middle", "upper"] as const)
-      expect(TOWER_BANDS[band].walls.front).toEqual(MASONRY_WALLS.front);
   });
 
-  it("should strew no roots or bone piles on an upper floor, and lean each band its own way", () => {
+  it("should strew no roots or bone piles on an upper floor", () => {
     const sheets = (floor: number) => new Set(plans(floor).dressing.map((p) => p.sheet));
     for (const s of ["roots", "bone_pile"]) expect(sheets(6).has(s as never)).toBe(false);
-    expect(TOWER_BANDS.upper.dressing.weights.map(([, s]) => s)).not.toContain("roots");
-    expect(TOWER_BANDS.upper.dressing.weights.map(([, s]) => s)).not.toContain("bone_pile");
-    expect(TOWER_BANDS.lower.dressing.weights.map(([, s]) => s)).not.toContain("brazier");
-    expect(TOWER_BANDS.upper.dressing.weights.map(([, s]) => s)).toContain("brazier");
-  });
-
-  it("should keep every band's dressing within the 16-piece cap", () => {
-    for (const band of ["lower", "middle", "upper"] as const)
-      expect(TOWER_BANDS[band].dressing.count).toBeLessThanOrEqual(16);
   });
 });

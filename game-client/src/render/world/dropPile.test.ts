@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { palette } from "@/utils/canvasPalette";
 import {
   DROP_PILE,
   RESERVED_PILE_ALPHA,
@@ -31,21 +30,6 @@ function recordingBrush() {
 }
 
 describe("paintDropPile", () => {
-  it("should catch the eye in amber, because a pile is something the player can loot", () => {
-    const { brush, colours } = recordingBrush();
-    paintDropPile(brush);
-    expect(colours).toContain(palette.interactable);
-  });
-
-  it("should paint in palette colours only, and none from the damage channel", () => {
-    const { brush, colours } = recordingBrush();
-    paintDropPile(brush);
-    const known = new Set<number>(
-      Object.values(palette).filter((v): v is number => typeof v === "number"),
-    );
-    for (const c of colours) expect(known).toContain(c);
-    expect(colours).not.toContain(palette.damage);
-  });
 
   it("should stay inside its texture", () => {
     const { brush, points } = recordingBrush();

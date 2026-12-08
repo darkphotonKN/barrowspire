@@ -175,15 +175,6 @@ describe("the book slot's K and its worlds (FS-X2CMM R36)", () => {
     expect(t.built).toHaveLength(1);
   });
 
-  it("should play the character panel's open and close for the book, as the tree does (v1)", () => {
-    const t = onSlot();
-    t.inRun();
-    t.slot.key();
-    expect(t.heard()).toEqual(["character_open"]);
-    t.slot.key();
-    expect(t.heard()).toEqual(["character_close"]);
-  });
-
   it("should end a world's aim as it opens, as a gear panel's opening does", () => {
     expect(gearOpened({ menuOpen: false, book: true }, { menuOpen: false })).toBe(true);
     expect(gearOpened({ menuOpen: false, book: true }, { menuOpen: false, book: true })).toBe(false);

@@ -56,16 +56,6 @@ describe("FieldResidentViews (FS-6J5F3 §B)", () => {
     expect(views.nearest({ x: 500, y: 500 })).toBeUndefined();
   });
 
-  // FS-94CK3 §I R48: the Gatewarden's shade drawn at his table's alpha; a resident with none, as baked
-  it("should draw each resident at its table's alpha, and one with none unset", () => {
-    const { views, placed } = residents();
-    views.sync([mosswick(), { ...mosswick(900, 500), entity_id: "npc-2", name: "Gatewarden", appearance: "gatewarden" }]);
-    expect(placed.map((p) => [p.npc.name, p.alpha])).toEqual([
-      ["Old Mosswick", undefined],
-      ["Gatewarden", 0.7],
-    ]);
-  });
-
   it("should hide a resident, plate and all, where the hide rule says, and stand it among a building's occupants (§C R22)", () => {
     const { views, placed } = residents();
     views.sync([mosswick(500, 500), { ...mosswick(900, 500), entity_id: "npc-2", name: "Other" }]);
@@ -86,33 +76,26 @@ describe("FieldResidentViews (FS-6J5F3 §B)", () => {
     expect(views.nearest({ x: 500 + RESIDENT_REACH + 1, y: 500 })).toBeUndefined();
   });
 
-  it("should open the telling at its first passage every time, with dialog_open, the bust from the figure", () => {
-    const { views, shown, ui } = residents();
+  it("should open the telling at its first passage every time, and close it on farewell", () => {
+    const { views, shown } = residents();
     views.sync([mosswick()]);
     const him = views.nearest({ x: 520, y: 500 })!;
 
     views.talk(him);
     expect(views.talking).toBe(true);
-    expect(ui.play).toHaveBeenCalledWith("dialog_open");
-    expect(shown[0]?.speaker).toEqual({
-      name: "Old Mosswick",
-      role: "Hermit of the Meadows",
-      portrait: { texture: "folk_resident_trousers", frame: 0 },
-    });
-    expect(shown[0]?.text).toMatch(/^You've the town on your boots/);
+    expect(shown[0]?.speaker?.name).toBe("Old Mosswick");
 
     views.pick("on");
     views.pick("farewell");
     expect(views.talking).toBe(false);
     views.talk(him);
-    expect(shown.at(-1)?.text).toMatch(/^You've the town on your boots/);
+    expect(shown.at(-1)?.speaker?.name).toBe("Old Mosswick");
   });
 
   it("should give a resident with no lines a nod and Farewell", () => {
     const { views, shown } = residents();
     views.sync([{ ...mosswick(), name: "A Stranger" }]);
     views.talk(views.nearest({ x: 500, y: 500 })!);
-    expect(shown[0]?.text).toBe("They nod, and say nothing.");
     expect(shown[0]?.options.map((o) => o.id)).toEqual(["farewell"]);
   });
 

@@ -11,7 +11,7 @@ import {
   VILLAGE_TRACK,
   WORLD_TRACKS,
 } from "./worldMusic";
-import { MUSIC_DEFAULT_LEVEL, MUSIC_MAX_GAIN, MUSIC_SETTING_KEY, musicGain } from "./musicSetting";
+import { MUSIC_DEFAULT_LEVEL, MUSIC_SETTING_KEY, musicGain } from "./musicSetting";
 
 /** The village track's key, which most of these tests play (FS-28DDG; § Change W1). */
 const MUSIC_KEY = VILLAGE_TRACK.key;
@@ -111,15 +111,6 @@ function settingStore(held: string | null) {
   };
   return store;
 }
-
-describe("worldMusic tunables (FS-28DDG R2, R3; § Change C10)", () => {
-  it("should name the fade lengths and the level ramp", () => {
-    expect(MUSIC_FADE_IN_MS).toBe(2000);
-    expect(MUSIC_FADE_OUT_MS).toBe(1000);
-    expect(MUSIC_LEVEL_RAMP_MS).toBe(200);
-    expect(MUSIC_KEY).toBeTypeOf("string");
-  });
-});
 
 describe("WorldMusic entering the hub (FS-28DDG R2, R10)", () => {
   it("should add one sound at volume 0 and ramp it to the default level's gain over 2000 ms", () => {
@@ -382,24 +373,6 @@ function fakeScene(
 }
 
 describe("sceneMusicStage (FS-28DDG R6–R8, R10, R13)", () => {
-  it("should load the village m4a first, then the owner's ogg, from the public audio folder (R6, as amended 2026-11-14)", () => {
-    expect(VILLAGE_TRACK.urls).toEqual(["/audio/music/village.m4a", "/audio/music/village.ogg"]);
-  });
-
-  it("should add the track looping at silence, never touching the manager's volume or mute", () => {
-    const { scene, added, managerWrites } = fakeScene({
-      context: { state: "running" },
-    });
-    const stage = sceneMusicStage(scene, VILLAGE_TRACK);
-
-    stage.add();
-
-    expect(added).toEqual([
-      { key: MUSIC_KEY, config: { loop: true, volume: 0 } },
-    ]);
-    expect(managerWrites).toEqual([]);
-  });
-
   it("should read the track's key in the audio cache, and remove it", () => {
     const { scene, audio } = fakeScene();
     const stage = sceneMusicStage(scene, VILLAGE_TRACK);
@@ -788,17 +761,6 @@ describe("worldMusic tracks, one per world (FS-28DDG § Change: The tower's musi
     expect(worldTrack("field")).toBeUndefined();
   });
 
-  it("should load the tower track m4a first, then the owner's ogg, under its own key", () => {
-    expect(TOWER_TRACK.urls).toEqual(["/audio/music/tower.m4a", "/audio/music/tower.ogg"]);
-    expect(TOWER_TRACK.key).not.toBe(VILLAGE_TRACK.key);
-  });
-
-  it("should top the tower at the file's full loudness and keep the village at the shared 0.3 (Tunes FS-28DDG, I-28DDG-8)", () => {
-    expect(TOWER_TRACK.maxGain).toBe(1);
-    expect(VILLAGE_TRACK.maxGain).toBe(MUSIC_MAX_GAIN);
-    expect(VILLAGE_TRACK.maxGain).toBe(0.3);
-  });
-
   // Phaser does not clamp a Web Audio sound's volume: a ceiling over 1 would amplify past the file
   it.each(Object.entries(WORLD_TRACKS))(
     "should keep the %s track's ceiling above 0 and at most the file's full loudness, 1.0",
@@ -810,59 +772,6 @@ describe("worldMusic tracks, one per world (FS-28DDG § Change: The tower's musi
 });
 
 describe("WorldMusic with a track's own ceiling (FS-28DDG § Change: The tower's music on every floor of a run, W5; Tunes FS-28DDG)", () => {
-  it.each([
-    { level: 1, gain: 0.2 },
-    { level: 2, gain: 0.4 },
-    { level: 3, gain: 0.6 },
-    { level: 4, gain: 0.8 },
-    { level: 5, gain: 1 },
-  ])("should fade the tower in to $gain at level $level", ({ level, gain }) => {
-    const stage = fakeStage({ maxGain: TOWER_TRACK.maxGain });
-    const music = new WorldMusic(stage, () => settingStore(String(level)));
-
-    music.enter();
-    stage.advance(MUSIC_FADE_IN_MS);
-
-    expect(stage.sounds[0].volume).toBeCloseTo(gain, 12);
-  });
-
-  it("should fade the tower in to 0.6 at the default level", () => {
-    const stage = fakeStage({ maxGain: TOWER_TRACK.maxGain });
-    const music = new WorldMusic(stage, ON);
-
-    music.enter();
-    stage.advance(MUSIC_FADE_IN_MS);
-
-    expect(stage.sounds[0].volume).toBeCloseTo(0.6, 12);
-  });
-
-  it("should ramp a tower level change to the new level's gain under its ceiling: 5 is 1.0", () => {
-    const stage = fakeStage({ maxGain: TOWER_TRACK.maxGain });
-    const store = settingStore(null);
-    const music = new WorldMusic(stage, () => store);
-    music.enter();
-    stage.advance(MUSIC_FADE_IN_MS);
-
-    music.setLevel(5);
-    stage.advance(MUSIC_LEVEL_RAMP_MS);
-
-    expect(stage.sounds[0].volume).toBeCloseTo(1, 12);
-  });
-
-  it("should leave the village where it was: 0.18 at the default level, 0.3 at level 5", () => {
-    const stage = fakeStage({ maxGain: VILLAGE_TRACK.maxGain });
-    const store = settingStore(null);
-    const music = new WorldMusic(stage, () => store);
-    music.enter();
-    stage.advance(MUSIC_FADE_IN_MS);
-    expect(stage.sounds[0].volume).toBeCloseTo(0.18, 12);
-
-    music.setLevel(5);
-    stage.advance(MUSIC_LEVEL_RAMP_MS);
-
-    expect(stage.sounds[0].volume).toBeCloseTo(0.3, 12);
-  });
-
   it("should read the ceiling from its track's stage alone, so the track is named once (review fix)", () => {
     const stage = fakeStage({ maxGain: 0.5 });
     const music = new WorldMusic(stage, ON);

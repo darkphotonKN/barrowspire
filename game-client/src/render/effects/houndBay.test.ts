@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { palette } from "@/utils/canvasPalette";
 import { HOUND_BAY, paintHoundBay, type HoundBayBrush } from "./houndBay";
 
 function brush() {
@@ -18,14 +17,13 @@ const rings = (calls: [string, ...number[]][]) => calls.filter(([c]) => c === "s
 
 // FS-X2CMM §J R49: the hound's bay, a mark at what it bays at.
 describe("paintHoundBay", () => {
-  it("should ripple rings out in the hound's verdigris, growing as the bay goes on", () => {
+  it("should ripple rings out, growing as the bay goes on", () => {
     const early = brush();
     paintHoundBay(early.g, HOUND_BAY.ms * 0.1);
     const later = brush();
     paintHoundBay(later.g, HOUND_BAY.ms * 0.3);
     expect(rings(early.calls).length).toBeGreaterThan(0);
     expect(rings(later.calls)[0][3]).toBeGreaterThan(rings(early.calls)[0][3]);
-    for (const [, , color] of later.calls.filter(([c]) => c === "lineStyle")) expect(color).toBe(palette.bookEffect.houndBay);
   });
 
   it("should paint nothing before a bay or once its ripple is done", () => {

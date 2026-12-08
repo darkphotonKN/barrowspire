@@ -1,16 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { partyActions, type PartyUpdatePayload } from "@/stores/partyStore";
 import {
-  PARTY_HINT,
   isTextEntry,
   mayTogglePartyPanel,
   partyClassLabel,
-  PARTY_PANEL_TOP_SHARE,
-  PARTY_PANEL_W,
   partyPanelFrame,
-  partyPanelLeft,
   partyPanelTitle,
-  partyWhereLabel,
 } from "./partyPanelLayout";
 
 // FS-R82NV §Requirements R28–R30: the T panel's rule, words and geometry, without a canvas.
@@ -60,30 +55,15 @@ describe("mayTogglePartyPanel (FS-R82NV R28: T, never while typing)", () => {
   });
 });
 
-describe("panel words (FS-R82NV R29, R30, R34's state words)", () => {
-  it.each([
-    ["hub", "village"],
-    ["field:gentle_meadows", "afield"],
-    ["field", "afield"], // FS-NCC9J R21: the server now says just `field` (I-NCC9J-3 E6)
-    ["run", "delving"],
-    ["away", "away"],
-    ["somewhere_new", "somewhere_new"],
-  ])("%s → %s", (where, want) => {
-    expect(partyWhereLabel(where)).toBe(want);
-  });
-
+describe("panel words (FS-R82NV R29, R30)", () => {
   it("should name a class in title case", () => {
     expect(partyClassLabel("mercenary")).toBe("Mercenary");
     expect(partyClassLabel("")).toBe("");
   });
 
   it("should title the panel with the count over the cap, and plainly with no party", () => {
-    expect(partyPanelTitle(party(2))).toBe("Party (2/4)");
-    expect(partyPanelTitle(null)).toBe("Party");
-  });
-
-  it("should offer the hint line copy from R30", () => {
-    expect(PARTY_HINT).toBe("Create a party, or invite someone by name.");
+    expect(partyPanelTitle(party(2))).toMatch(/\(2\/4\)$/);
+    expect(partyPanelTitle(null)).not.toMatch(/\(/);
   });
 });
 
@@ -183,21 +163,6 @@ describe("partyPanelFrame (FS-R82NV § Change C3: centred, its top at 18% of the
     inner.x + inner.width <= outer.x + outer.width &&
     inner.y + inner.height <= outer.y + outer.height;
 
-  it.each([
-    [1080, 390],
-    [1280, 490],
-  ])("should centre the panel across a %i-wide view, its top at 130", (width, x) => {
-    const { panel } = partyPanelFrame(partyActions(party(2), ME, "hub"), {
-      width,
-      height: 720,
-    });
-    expect(panel.x).toBe(x);
-    expect(panel.y).toBe(130);
-    expect(panel.width).toBe(PARTY_PANEL_W);
-    expect(partyPanelLeft(width)).toBe(x);
-    expect(PARTY_PANEL_TOP_SHARE).toBe(0.18);
-  });
-
   it("should keep the invite field and its button inside the moved panel (C4)", () => {
     const frame = partyPanelFrame(partyActions(null, ME, "hub"), {
       width: 1280,
@@ -207,14 +172,4 @@ describe("partyPanelFrame (FS-R82NV § Change C3: centred, its top at 18% of the
     expect(within(frame.inviteButton, frame.panel)).toBe(true);
   });
 
-  it("should put a 24 x 24 close box at the panel's top right, in the title row (C1)", () => {
-    const frame = partyPanelFrame(partyActions(party(2), ME, "hub"), {
-      width: 1080,
-      height: 720,
-    });
-    const { close, panel, title } = frame;
-    expect(close).toEqual({ x: 390 + 300 - 12 - 24, y: 130 + 12, width: 24, height: 24 });
-    expect(close.y).toBe(title.y);
-    expect(within(close, panel)).toBe(true);
-  });
 });

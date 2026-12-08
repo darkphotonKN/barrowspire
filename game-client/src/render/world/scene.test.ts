@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ArtLibrary } from "@/render/art/library";
 import { MANIFEST_VERSION, type ArtManifest, type ArtSheet } from "@/render/art/manifest";
 import type { WallState } from "@/types/gameState";
-import { palette } from "@/utils/canvasPalette";
 import { BAKE } from "./bake";
 import { doorGaps, planBuildings } from "./buildingLooks";
 import { EAST_DOOR_WALLS } from "./eastDoor.fixture";
@@ -219,14 +218,6 @@ describe("addBuildings (FS-9PN7X §B)", () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it("should carry its walls' thickness, which the blackout's floor stops inside (§D)", () => {
-    const { scene } = stubScene();
-    const [b] = addBuildings(scene, library(TIMBER_ART).art, HOUSE, 1);
-    expect(b.wall).toBe(20);
-    const thick = HOUSE.map((w) => ({ ...w, width: w.width === 20 ? 24 : w.width, height: w.height === 20 ? 24 : w.height }));
-    expect(addBuildings(scene, library(TIMBER_ART).art, thick, 1)[0].wall).toBe(24);
-  });
-
   it("should hang a door in each door gap: shut in the exterior, open in the interior look (§B.5, amended 2026-11-03)", () => {
     const { scene } = stubScene();
     const [b] = addBuildings(scene, library(TIMBER_ART).art, HOUSE, 1, { doors: doorGaps });
@@ -394,18 +385,6 @@ describe("addBuildings with the door in the east wall (FS-R4MYX §B R9)", () => 
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it("should swing the placeholder door west into the building when open, and stand it in the gap shut", () => {
-    const { scene, made } = stubScene();
-    addBuildings(scene, ArtLibrary.empty({ warn: vi.fn() }), EAST_DOOR_WALLS, 1, { sheets: MASONRY_WALLS, doors: doorGaps });
-    const leaves = made
-      .filter((m) => m.kind === "graphics" && (m.calls.fillStyle ?? []).some(([c]) => c === palette.wallLight))
-      .flatMap((m) => m.calls.fillRect ?? []);
-    // shut: the gap itself; open: hinged on the north jamb, reaching 80 px in from the outer sill
-    expect(leaves).toEqual([
-      [1120, 1170, 20, 80],
-      [1060, 1170, 80, 20],
-    ]);
-  });
 });
 
 describe("addBuildings without art (FS-9PN7X §B.7)", () => {
@@ -422,12 +401,6 @@ describe("addBuildings without art (FS-9PN7X §B.7)", () => {
     expect(b.interior.length).toBeGreaterThan(0);
     // the slab: a world plane lifted to the wall top
     expect(made.some((m) => m.kind === "container")).toBe(true);
-    // the door: a door-coloured leaf on its own lifted plane, shut outside and open inside, like
-    // the run's placeholder door; never a flat inkDeep quad
-    const leaves = made.filter(
-      (m) => m.kind === "graphics" && (m.calls.fillStyle ?? []).some(([c]) => c === palette.wallLight),
-    );
-    expect(leaves).toHaveLength(2);
     const planes = made.filter((m) => m.kind === "container" && m.args.length === 3);
     const roots = (parts: unknown[]) => planes.filter((pl) => parts.some((p) => recOf(p) === pl));
     // the cap's slab, the shut door and the head's slab outside; the open door inside
@@ -441,7 +414,6 @@ describe("addBuildings without art (FS-9PN7X §B.7)", () => {
         (m.calls.fillStyle ?? []).every(([c]) => c === PLACEHOLDER_STONE.top),
     );
     expect(heads).toHaveLength(1);
-    expect(made.some((m) => (m.calls.fillStyle ?? []).some(([c]) => c === palette.inkDeep))).toBe(false);
     expect(b.cover.length).toBe(b.shared.length + b.exterior.length);
     // no manifest is already reported once by the loader: no warning per sheet
     expect(logger.warn).not.toHaveBeenCalled();

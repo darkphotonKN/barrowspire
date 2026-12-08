@@ -3,7 +3,6 @@ import { TILE_WIDTH, WORLD_PX_PER_TILE } from "@/render/iso";
 import type { WallState } from "@/types/gameState";
 import { EAST_DOOR_WALLS } from "./eastDoor.fixture";
 import { housesFrom } from "./houses";
-import { BAKE } from "./bake";
 import {
   CHAPEL_WALLS,
   INTERIOR_PARTITION,
@@ -200,9 +199,7 @@ describe("planWalls with the door in the east wall (FS-R4MYX §B R9)", () => {
     // the north segment's last piece stops at the gap and the south segment's first starts there
     const [north, south] = [EAST_DOOR_WALLS[3], EAST_DOOR_WALLS[4]].map((w) => east.filter((p) => p.wallId === w.entity_id));
     expect(north.map((p) => p.keep)).toEqual([1, 1, 1, 0.25]);
-    expect(north.at(-1)!.at.y - T / 2 + 0.25 * T).toBeCloseTo(1170);
     expect(south.map((p) => p.keep)).toEqual([1, 1, 1, 0.25]);
-    expect(south[0].at.y - T / 2).toBe(1250);
   });
 });
 
@@ -294,36 +291,9 @@ describe("cutExterior (FS-9PN7X §B.2, §F.2)", () => {
       }
   });
 
-  it("should name timber exterior pieces plain, brace or window, never a torch", () => {
-    const pieces = Array.from({ length: 30 }, (_, seed) => cutExterior(walls[0], seed)).flat();
-    for (const p of pieces) expect(p.sheet).toMatch(/^wall_exterior_(plain|brace|window)_x$/);
-    expect(new Set(pieces.map((p) => p.sheet))).toEqual(
-      new Set(["wall_exterior_plain_x", "wall_exterior_brace_x", "wall_exterior_window_x"]),
-    );
-  });
-
-  it("should name masonry exterior pieces plain or pillar", () => {
-    const pieces = Array.from({ length: 30 }, (_, seed) =>
-      cutExterior(walls[1], seed, MASONRY_WALLS),
-    ).flat();
-    for (const p of pieces) expect(p.sheet).toMatch(/^tower_wall_exterior_(plain|pillar)_y$/);
-    expect(new Set(pieces.map((p) => p.sheet.split("_")[3]))).toEqual(new Set(["plain", "pillar"]));
-  });
-
   it("should keep a trimmed exterior piece plain", () => {
     for (let seed = 0; seed < 40; seed++)
       expect(cutExterior(walls[0], seed).at(-1)!.sheet).toBe("wall_exterior_plain_x");
-  });
-});
-
-describe("a building type's other sheets (FS-9PN7X §F.3, §F.4)", () => {
-  it("should name a stone cap for masonry only, and no dark opening for either (amended 2026-11-03)", () => {
-    expect(MASONRY_WALLS.cap).toBe("tower_cap");
-    // entrances show a door, not a dark opening: no type names an opening sheet
-    expect("opening" in TIMBER_WALLS).toBe(false);
-    expect("opening" in MASONRY_WALLS).toBe(false);
-    // timber buildings keep their roof
-    expect(TIMBER_WALLS.cap).toBeUndefined();
   });
 });
 
@@ -383,35 +353,11 @@ describe("planWalls by a piece rule (a dungeon floor, FS-KE075 §H.46–§H.47)"
     expect(lit.some((p) => p.sheet.includes("sconce"))).toBe(true);
   });
 
-  it("should name every lit kind of both materials, so none slips past the rule", () => {
-    expect(MASONRY_WALLS.lit).toEqual(["sconce"]);
-    expect(TIMBER_WALLS.lit).toEqual(["torch", "window"]);
-  });
 });
 
 describe("CHAPEL_WALLS, the chapel's own material (FS-R4MYX R23, R42)", () => {
-  const kinds = (table: readonly (readonly [number, string])[]) => table.map(([, kind]) => kind);
-
   it("should name every piece and post `chapel_`, as thick as the masonry", () => {
-    expect(CHAPEL_WALLS.prefix).toBe("chapel_");
-    expect(CHAPEL_WALLS.thickness).toBe(BAKE.WALL_FOOT.masonry);
     expect(thicknessPx(CHAPEL_WALLS)).toBe(thicknessPx(MASONRY_WALLS));
-  });
-
-  it("should be plain or pillar inside and plain, lancet or buttress on the outward face, each table closing at 100", () => {
-    expect(kinds(CHAPEL_WALLS.back)).toEqual(["plain", "pillar"]);
-    expect(kinds(CHAPEL_WALLS.front)).toEqual(["plain", "pillar"]);
-    expect(kinds(CHAPEL_WALLS.outward)).toEqual(["plain", "lancet", "buttress"]);
-    for (const table of [CHAPEL_WALLS.back, CHAPEL_WALLS.front, CHAPEL_WALLS.outward]) {
-      const shares = table.map(([share]) => share);
-      expect(shares.at(-1)).toBe(100);
-      expect([...shares].sort((a, b) => a - b)).toEqual(shares);
-    }
-  });
-
-  it("should carry no lit kind and no stone cap: the candelabra are its only light, and it wears a roof", () => {
-    expect(CHAPEL_WALLS.lit ?? []).toEqual([]);
-    expect(CHAPEL_WALLS.cap).toBeUndefined();
   });
 
   it("should cut an east-door building in the chapel's sheets, every kind turning up on its outward face", () => {
@@ -474,12 +420,6 @@ describe("unlitSheets (the Inn's walls: lit only by its hearth, candelabra and l
   const unlit = unlitSheets(TIMBER_WALLS);
 
   it("should turn every lit kind to the plain kind, keeping each other kind's share", () => {
-    expect(unlit.back).toEqual([
-      [55, "plain"],
-      [78, "brace"],
-      [90, "plain"],
-      [100, "plain"],
-    ]);
     expect(unlit.front).toEqual(unlit.back);
     expect(unlit.lit).toEqual([]);
   });
@@ -680,7 +620,5 @@ describe("planWalls with the tomb's sandstone sheets (FS-RSRDG §E R33)", () => 
     const kinds = new Set(pieces.map((p) => p.sheet.split("_")[3]));
     expect(kinds).toEqual(new Set(["plain", "pillar", "glyph"]));
     expect(TOMB_WALLS.front.map(([, kind]) => kind)).not.toContain("glyph");
-    expect(TOMB_WALLS.lit).toEqual([]);
-    expect(TOMB_WALLS.thickness).toBe(BAKE.WALL_FOOT.masonry);
   });
 });

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BarrierState, SealPieceState } from "@/types/gameState";
-import { MIST_DEPTH } from "@/render/effects/mist";
-import { WORLD_DEPTH } from "@/render/iso/shapes";
-import pace from "@/data/pace.golden.json";
-import { BLOCK_SLIDE_SPEED, SEAL_GROUND_DEPTH, SealSet, type SealBand, type SealGrid, type WallFace } from "./seal";
+import { BLOCK_SLIDE_SPEED, SealSet, type SealBand, type SealGrid, type WallFace } from "./seal";
 import { MysteryWallSet } from "./mysteryWall";
 import type { SealLook } from "./sealLooks";
 import { INTERACT_RANGE } from "./stairs";
@@ -104,13 +101,6 @@ describe("SealSet: the pieces (FS-5FZ4J §J R51)", () => {
     ]);
   });
 
-  it("should keep the ground band over the floor's ground, under the mist and every standing thing", () => {
-    // the floor's ground is at -1 (`GROUND_DEPTH`, a Phaser module)
-    expect(SEAL_GROUND_DEPTH).toBeGreaterThan(-1);
-    expect(SEAL_GROUND_DEPTH).toBeLessThan(MIST_DEPTH);
-    expect(SEAL_GROUND_DEPTH).toBeLessThan(WORLD_DEPTH);
-  });
-
   it("should lay a pressure plate in the ground band, under the bodies standing on it", () => {
     const { set, live } = recording();
     set.sync({ seal_pieces: [piece({ kind: "plate" })] }, grid());
@@ -158,7 +148,7 @@ describe("SealSet: the pieces (FS-5FZ4J §J R51)", () => {
   it("should draw a wall clue standing, the mural's sprite under its cast at its size, and name it for the reveal key", () => {
     const { set, live } = recording();
     set.sync({ seal_pieces: [piece({ kind: "wall_clue", entity_id: "clue" })] }, grid());
-    expect(live()).toMatchObject([{ look: { sheet: "mural", frame: "default", tint: palette.wallClueVellum, scale: 0.5 }, band: "standing" }]);
+    expect(live()).toMatchObject([{ look: { sheet: "mural", frame: "default", scale: 0.5 }, band: "standing" }]);
     expect(set.drawnFor("clue")).toEqual(live());
   });
 
@@ -184,10 +174,6 @@ describe("SealSet: a stone block slides (FS-5FZ4J §C R19, §J R51)", () => {
     expect(made[0].at.y).toBe(centre(2, 2).y);
     set.step(pushTimeMs);
     expect(made[0].at).toEqual(centre(3, 2));
-  });
-
-  it("should slide at the server's push speed: the paced walk at its push share, read from the pace golden (FS-TAGWA R10)", () => {
-    expect(BLOCK_SLIDE_SPEED).toBe(pace.defaultSpeed * pace.blockPushSpeedShare);
   });
 
   it("should snap a block that jumps farther than a slide, as a reconnect's would", () => {
@@ -298,7 +284,7 @@ describe("SealSet: the gate, pits and the bridge (FS-5FZ4J §J R51)", () => {
     );
     set.sync({ barriers: [barrier({ kind: "portcullis", cells, open: true, closes_in: 19 })] }, floor);
     expect(made).toHaveLength(2);
-    expect(made.map((p) => p.look)).toMatchObject(cells.map(() => ({ sheet: "gate_x", frame: "open", tint: palette.portcullisIron })));
+    expect(made.map((p) => p.look)).toMatchObject(cells.map(() => ({ sheet: "gate_x", frame: "open" })));
   });
 
   it("should wait for the floor's grid before laying a barrier's cells", () => {

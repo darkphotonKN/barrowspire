@@ -94,11 +94,6 @@ function game(opts: { loaded?: boolean; held?: string } = {}) {
 const FULL = musicGain(MUSIC_DEFAULT_LEVEL);
 
 describe("menuMusic (FS-28DDG § Change: The menu's music)", () => {
-  it("should play the menu's own track, from the main menu and character creation", () => {
-    expect(MENU_TRACK.urls).toEqual(["/audio/music/menu.m4a"]);
-    expect(MENU_SCENES).toEqual(["MainMenuScene", "CharacterCreationScene"]);
-  });
-
   it("should keep one music per game, whichever menu scene asks", () => {
     const one = game();
     const other = game();

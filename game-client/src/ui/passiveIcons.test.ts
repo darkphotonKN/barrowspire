@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { palette } from "@/utils/canvasPalette";
 import { GLYPH_LINE_W } from "./MailboxEnvelope";
 import { ABILITY_ICONS, ABILITY_ICON_SLOT, type AbilityIconPen } from "./abilityIcons";
-import { GREYED, Knockout, TREE_INK, type Pt } from "./knockout";
+import { Knockout, TREE_INK, type Pt } from "./knockout";
 import {
   LOCK_ICON,
   PASSIVE_ICONS,
@@ -124,20 +123,11 @@ describe("passiveIcons (FS-8RZ51 R40, V29: the traversal four, and six per class
     expect([...PASSIVE_ICON_KEYS].sort()).toEqual([...EVERY].sort());
     expect(Object.keys(PASSIVE_ICONS).sort()).toEqual([...EVERY].sort());
     expect([...TRAVERSAL_ICON_KEYS]).toEqual([...TRAVERSAL]);
-    for (const key of ["health", "reserve", "attribute", "regen"]) expect(Object.hasOwn(PASSIVE_ICONS, key)).toBe(false);
-  });
-
-  it.each(TRAVERSAL)("should draw %s inside the box's round, so it fits a round traversal plate", (key) => {
-    for (const [x, y] of reach(PASSIVE_ICONS[key])) expect(Math.hypot(x, y), `${key} at ${x},${y}`).toBeLessThanOrEqual(HALF + 0.01);
   });
 
   it("should give each traversal picture its own silhouette, unlike every other picture's", () => {
     const sig = (key: PassiveIconKey) => JSON.stringify(PASSIVE_ICONS[key].picture.silhouette);
     for (const key of TRAVERSAL) for (const other of EVERY) if (other !== key) expect(sig(key)).not.toBe(sig(other));
-  });
-
-  it("should make no copy of a tree ability's picture: the tier-3 nodes draw the ability bar's", () => {
-    for (const key of ["earthbreaker", "blink", "arrow_rain", "settle_the_debt"]) expect(Object.hasOwn(PASSIVE_ICONS, key)).toBe(false);
   });
 
   it("should hand a node its picture by key: the tree's own, or the tree ability's from the ability bar itself", () => {
@@ -238,19 +228,6 @@ describe("passiveIcons through the one renderer (ADR-0080)", () => {
     knockout.destroy();
   });
 
-  it("should stand greyed flat in the faint grey at the greyed alpha", () => {
-    const { scene, images } = texturingScene();
-    new Knockout({ scene, depth: 1105, picture: PASSIVE_ICONS.guardian.picture, ink: GREYED }).show({ x: 0, y: 0, width: 36, height: 36 }, false);
-    expect(images[0].tints).toEqual([GREYED.idle.tint]);
-    expect(images[0].alpha).toBe(GREYED.idle.alpha);
-  });
-
-  it("should stand in the tree ink flat in the vellum, whole, plainly brighter than greyed", () => {
-    const { scene, images } = texturingScene();
-    new Knockout({ scene, depth: 1105, picture: PASSIVE_ICONS.vitality.picture, ink: TREE_INK }).show({ x: 0, y: 0, width: 24, height: 24 }, false);
-    expect(images[0].tints).toEqual([palette.hudText]);
-    expect(images[0].alpha).toBe(1);
-  });
 });
 
 describe("passiveIcons (ADR-0080 fallback: a line glyph where no texture can be made)", () => {

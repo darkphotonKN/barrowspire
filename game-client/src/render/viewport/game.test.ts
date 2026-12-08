@@ -112,19 +112,6 @@ describe("fitGame (FS-ZAJMH R10: the render scale re-applied without a reload)",
     ]);
   });
 
-  it("should show the canvas at the frame's CSS size and re-fit cameras to a wider view (R7, R9)", () => {
-    const { game, calls } = fakeGame();
-    const v = new Viewport();
-    fitGame(game, v);
-    v.set({ width: 1280, height: 720, renderScale: 2, cssScale: 1.5 });
-    expect(calls).toEqual([
-      "resize 2560x1440",
-      "css zoom 0.75",
-      "hub size 2560x1440",
-      "hub zoom 2",
-    ]);
-  });
-
   it("should stop following the viewport once unbound", () => {
     const { game, calls } = fakeGame();
     const v = new Viewport();

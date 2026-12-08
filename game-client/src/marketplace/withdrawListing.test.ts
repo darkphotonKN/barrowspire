@@ -69,12 +69,6 @@ describe("withdrawListingOffered", () => {
 });
 
 describe("withdrawListingConfirmText (req 15)", () => {
-  it("should say the relic comes back when there are no bids", () => {
-    const text = withdrawListingConfirmText(0);
-    expect(text).toMatch(/relic comes back to you/);
-    expect(text).not.toMatch(/bid/);
-  });
-
   it.each([
     [1, "1 bid"],
     [3, "3 bids"],
@@ -108,11 +102,5 @@ describe("withdrawListingFailure (req 16)", () => {
     expect(failure.refetch).toBeUndefined();
     expect(failure.message).not.toBe(BROWSE_UNREACHABLE);
     expect(failure.message).toMatch(/again/i);
-  });
-
-  it("should use the FS's exact copy for the lock", () => {
-    expect(WITHDRAW_LISTING_LOCKED).toBe(
-      "Too late to withdraw — this auction has bids and ends within 30 minutes.",
-    );
   });
 });

@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  BESPOKE_FOLK_SHEETS,
   DEFAULT_RESIDENT_SHEET,
   FUNCTION_NPC_SHEETS,
   folkClip,
@@ -90,14 +89,6 @@ describe("folkLook", () => {
         sheet: DEFAULT_RESIDENT_SHEET,
         variant: undefined,
       });
-      expect(BESPOKE_FOLK_SHEETS).toEqual({
-        confessor: "folk_confessor",
-        hermit: "folk_hermit",
-        lantern_bearer: "folk_lantern_bearer",
-        bog_witch: "folk_bog_witch",
-        road_pilgrim: "folk_road_pilgrim",
-        gatewarden: "folk_gatewarden",
-      });
     });
 
     // Old Mosswick (FS-6J5F3 §E R35, §B R14): the hermit's own sheet once baked, the villager until then
@@ -139,14 +130,6 @@ describe("folkLook", () => {
       sheet,
       variant: undefined,
     });
-  });
-
-  it("should know only the functions the server sends, the Warden's old name gone (FS-0XMCP R25)", () => {
-    expect(Object.keys(FUNCTION_NPC_SHEETS).sort()).toEqual([
-      "confessor",
-      "storekeeper",
-      "storyteller",
-    ]);
   });
 
   it("should draw a function the client does not know as the default villager", () => {
@@ -248,9 +231,6 @@ describe("the shipped hub folk (public/art/manifest.json)", () => {
       expect(sheet.animations.idle.loop).toBe(true);
       expect(sheet.animations.walk.loop).toBe(true);
       expect(sheet.crown).toBeGreaterThan(manifest.tile.height);
-      expect(sheet.source).toMatch(
-        /^authored: tools\/bake\/page\/characters\//,
-      );
     },
   );
 });

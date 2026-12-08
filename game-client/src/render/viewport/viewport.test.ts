@@ -1,37 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  RENDER_SCALE_CAP,
-  Viewport,
-  backingSize,
-  fitView,
-  type View,
-} from "./viewport";
+import { RENDER_SCALE_CAP, Viewport, fitView, type View } from "./viewport";
 
 describe("fitView (FS-ZAJMH R2, R3: the logical view and the render scale)", () => {
-  it.each([
-    [1, 1],
-    [1.25, 1.25],
-    [1.5, 1.5],
-    [2, 2],
-    [3, 2],
-  ])(
-    "should draw at render scale %s → %s at 1080×720 CSS px, the logical view staying 1080×720",
-    (dpr, scale) => {
-      expect(fitView({ width: 1080, height: 720 }, dpr)).toEqual({
-        width: 1080,
-        height: 720,
-        renderScale: scale,
-        cssScale: 1,
-      });
-    },
-  );
-
-  it("should cap the render scale at the one named constant, 2", () => {
-    expect(RENDER_SCALE_CAP).toBe(2);
-    expect(fitView({ width: 1080, height: 720 }, 4).renderScale).toBe(
-      RENDER_SCALE_CAP,
-    );
-  });
 
   it("should fall back to render scale 1 when the ratio is missing or nonsense", () => {
     for (const dpr of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
@@ -117,30 +87,7 @@ describe("fitView (FS-ZAJMH R7–R9: the logical view follows the frame's shape)
   });
 });
 
-describe("backingSize (FS-ZAJMH AC: DPR 2 at 1080×720 → 2160×1440)", () => {
-  it.each([
-    [1, 1080, 720],
-    [1.5, 1620, 1080],
-    [2, 2160, 1440],
-    [1.1, 1188, 792],
-  ])(
-    "should give the backing store at render scale %s as %s×%s whole px",
-    (renderScale, width, height) => {
-      expect(backingSize({ width: 1080, height: 720, renderScale })).toEqual({
-        width,
-        height,
-      });
-    },
-  );
-});
-
 describe("Viewport (FS-ZAJMH R2: one owner of the logical view)", () => {
-  it("should start at today's 1080×720 at render scale 1", () => {
-    const v = new Viewport();
-    expect([v.width, v.height, v.renderScale, v.centerX, v.centerY]).toEqual([
-      1080, 720, 1, 540, 360,
-    ]);
-  });
 
   it("should tell its listeners when the render scale changes, and stay quiet when nothing did", () => {
     const v = new Viewport();

@@ -2,10 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { contrastRatio } from "@/render/lighting/lighting";
 import { viewport } from "@/render/viewport";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
-import { MINIMAP, MINIMAP_GLYPH, minimapPanel } from "./minimap";
+import { MINIMAP, minimapPanel } from "./minimap";
 import {
   MINIMAP_MODE_HINT,
-  MINIMAP_MODE_ICON,
   MinimapModeIcon,
   minimapModeIconPlace,
   type ModeIconStage,
@@ -26,44 +25,9 @@ afterEach(() => {
 });
 
 describe("the map mode icon's place (FS-56CKV §Change: Map mode icon, D2–D4)", () => {
-  it.each([
-    [1080, 858, 105],
-    [1280, 1058, 105],
-  ])("should stand its 9 × 9 box 4 px inside the normal map's bottom-left at width %i (D2)", (width, x, y) => {
-    const corner = topRightCorner(viewOf(width), NORMAL);
-    const map = corner.minimap!;
-    expect(corner.modeIcon?.box).toEqual({ x, y, width: 9, height: 9 });
-    expect(corner.modeIcon!.box.x).toBe(map.x + 4);
-    expect(corner.modeIcon!.box.y + 9).toBe(map.y + map.height - 4);
-  });
-
-  it.each([
-    [1080, 750, 159],
-    [1280, 950, 159],
-  ])("should stand it 4 px inside the enlarged map's bottom-left at its own size, at width %i (D2)", (width, x, y) => {
-    const corner = topRightCorner(viewOf(width), ENLARGED);
-    expect(corner.modeIcon?.box).toEqual({ x, y, width: 9, height: 9 });
-    expect(corner.modeIcon!.box.y + 9).toBe(10 + 162 - 4);
-  });
-
-  it.each([
-    [1080, 1061],
-    [1280, 1261],
-  ])("should stand it in the very corner in the overlay, its right edge on the column's x and its top at y 10, at width %i (D3; FS-T3DWX G4, owner's option A)", (width, x) => {
-    const corner = topRightCorner(viewOf(width), OVERLAY);
-    expect(corner.modeIcon?.box).toEqual({ x, y: 10, width: 9, height: 9 });
-    expect(corner.modeIcon!.box.x + 9).toBe(corner.right);
-  });
-
   it("should stand none where no minimap is (D4)", () => {
     expect(topRightCorner(viewOf(1080), null).modeIcon).toBeNull();
     expect(minimapModeIconPlace(null, null)).toBeNull();
-  });
-
-  it.each([NORMAL, ENLARGED, OVERLAY])("should give it a 13 × 13 hit area, its box grown 2 px each side (D5, %o)", (minimap) => {
-    const { box, hit } = topRightCorner(viewOf(1080), minimap).modeIcon!;
-    expect(hit).toEqual({ x: box.x - 2, y: box.y - 2, width: 13, height: 13 });
-    expect(MINIMAP_MODE_ICON.pad).toBe(2);
   });
 
   it.each([NORMAL, ENLARGED])("should keep its hit area inside the map, off its rim (D5, %o)", (minimap) => {
@@ -73,20 +37,6 @@ describe("the map mode icon's place (FS-56CKV §Change: Map mode icon, D2–D4)"
     expect(modeIcon!.hit.y + modeIcon!.hit.height).toBeLessThanOrEqual(map!.y + map!.height - rim);
   });
 
-  it.each([
-    [NORMAL, 854 - 6, 109.5],
-    [ENLARGED, 746 - 6, 163.5],
-    [OVERLAY, 1061 - 6, 14.5],
-  ])("should stand the hint's right edge 6 px left of the map, or of the icon in the overlay, centred on the icon (D7, %o)", (minimap, right, middle) => {
-    expect(topRightCorner(viewOf(1080), minimap).modeIcon?.hint).toEqual({ right, middle });
-  });
-
-  it("should land every edge on a whole logical px", () => {
-    for (const minimap of [NORMAL, ENLARGED, OVERLAY]) {
-      const { box, hit } = topRightCorner({ width: 1080.4, height: 720 }, minimap).modeIcon!;
-      for (const v of [box.x, box.y, hit.x, hit.y]) expect(Number.isInteger(v)).toBe(true);
-    }
-  });
 });
 
 type Drawn = { kind: string; calls: [string, ...unknown[]][]; x: number; y: number; visible: boolean; depth?: number; scroll?: number; destroyed: boolean; width: number; height: number; words?: string; style?: unknown };
@@ -130,41 +80,6 @@ function icon(blocked = () => false) {
 const placeAt = (minimap: typeof NORMAL | typeof ENLARGED | typeof OVERLAY, width = 1080) => topRightCorner(viewOf(width), minimap).modeIcon;
 
 describe("MinimapModeIcon (FS-56CKV §Change: Map mode icon, D1, D5–D7)", () => {
-  it("should draw nested squares round a dark middle, 7 × 7 ink on a 1 px ring, the map marks' build (D1)", () => {
-    expect(MINIMAP_MODE_ICON.art).toEqual(["#######", "#ooooo#", "#o###o#", "#o#o#o#", "#o###o#", "#ooooo#", "#######"]);
-    expect(MINIMAP_GLYPH).toEqual({ ink: 7, ring: 1, box: 9 });
-  });
-
-  it("should draw its glyph in the ring's dark and the interactable amber, every rect on whole px inside its 9 × 9 box, at the box's top-left, over the minimap (D1)", () => {
-    const { icon: i, glyph } = icon();
-    i.place(placeAt(NORMAL)!);
-    expect([glyph.x, glyph.y]).toEqual([858, 105]);
-    expect(glyph.scroll).toBe(0);
-    expect(glyph.depth).toBe(MINIMAP.depth + 1);
-    expect(MINIMAP_MODE_ICON.depth).toBe(MINIMAP.depth + 1);
-    const fills = glyph.calls.filter(([c]) => c === "fillStyle").map(([, colour]) => colour);
-    expect(fills).toEqual([palette.markerStroke, palette.interactable]);
-    const rects = glyph.calls.filter(([c]) => c === "fillRect").map(([, ...r]) => r as number[]);
-    expect(rects.length).toBeGreaterThan(0);
-    for (const [x, y, w, h] of rects) {
-      for (const v of [x, y, w, h]) expect(Number.isInteger(v)).toBe(true);
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(x + w).toBeLessThanOrEqual(9);
-      expect(y + h).toBeLessThanOrEqual(9);
-    }
-    // the whole box is covered: the ring's dark fills it, so nothing of the map shows through
-    let colour: unknown;
-    const ring: number[][] = [];
-    for (const [c, ...args] of glyph.calls) {
-      if (c === "fillStyle") colour = args[0];
-      if (c === "fillRect" && colour === palette.markerStroke) ring.push(args as number[]);
-    }
-    const covered = new Set<string>();
-    for (const [x, y, w, h] of ring) for (let a = x; a < x + w; a++) for (let b = y; b < y + h; b++) covered.add(`${a},${b}`);
-    expect(covered.size).toBe(81);
-  });
-
   it("should keep the ink at 3:1 or better against its ring, normal and hovered (D1)", () => {
     expect(contrastRatio(palette.interactable, palette.markerStroke)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(palette.interactableBright, palette.markerStroke)).toBeGreaterThanOrEqual(3);

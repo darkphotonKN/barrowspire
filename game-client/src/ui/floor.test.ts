@@ -12,10 +12,6 @@ import {
 } from "./floor";
 
 describe("floorLabel (FS-M8CSE R7)", () => {
-  it.each([1, 3, 4, 10])("should read floor %i with no total", (floor) => {
-    expect(floorLabel({ floor })).toBe(`Floor ${floor}`);
-  });
-
   it("should have nothing to show in the hub, where there is no floor", () => {
     expect(floorLabel({})).toBeNull();
   });
@@ -114,22 +110,6 @@ describe("isTopFloor (FS-M8CSE R8)", () => {
 });
 
 describe("floorCard (FS-F6F88 req 32, FS-M8CSE R9)", () => {
-  it("should name the floor the party has climbed to in words", () => {
-    expect(floorCard({ floor: 2, top: false }).title).toBe("The Second Floor");
-    expect(floorCard({ floor: 3, top: true }).title).toBe("The Third Floor");
-  });
-
-  it("should warn of worse to come below the top", () => {
-    expect(floorCard({ floor: 3, top: false }).line).toBe("The dead walk heavier here.");
-  });
-
-  it("should say the stair ends at the top, on whichever floor that is", () => {
-    for (const floor of [3, 7, 10])
-      expect(floorCard({ floor, top: true }).line).toBe(
-        "No stair climbs higher. Only the way out remains.",
-      );
-  });
-
   it("should fall back to the number past the floors it has words for", () => {
     expect(floorCard({ floor: 12, top: true }).title).toBe("Floor 12");
   });

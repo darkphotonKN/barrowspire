@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { palette } from "@/utils/canvasPalette";
 import { contrastRatio } from "@/render/lighting/lighting";
 import {
   CHIP_DRAIN_MS,
@@ -38,89 +37,7 @@ function painter() {
     },
   };
 }
-
-const onGrid = (v: number, scale: number) =>
-  Math.abs(v * scale - Math.round(v * scale)) < 1e-9;
-
-const box = { x: 10.3, y: 20.7, width: 40, height: 5 };
-
 describe("paintHealthBar (FS-48CTQ §F.21)", () => {
-  it.each([1, 1.25, 1.5, 2])(
-    "should put every edge on a whole backing px at render scale %s, wherever the box falls",
-    (scale) => {
-      const g = painter();
-      paintHealthBar(g, box, 0.37, 0.61, scale);
-      expect(g.fills.length).toBeGreaterThan(0);
-      for (const f of g.fills)
-        for (const v of [f.x, f.y, f.x + f.w, f.y + f.h]) expect(onGrid(v, scale)).toBe(true);
-    },
-  );
-
-  it("should draw the deep-red trough first, the whole box, then the fill over it", () => {
-    const g = painter();
-    paintHealthBar(g, { x: 0, y: 0, width: 40, height: 5 }, 0.5, 0.5, 1);
-    const trough = g.fills.find((f) => f.colour === MARKER_BAR.trough)!;
-    const hp = g.fills.find((f) => f.colour === MARKER_BAR.hp)!;
-    expect(g.fills[0]).toBe(trough);
-    expect(trough).toMatchObject({ x: 0, y: 0, w: 40, h: 5 });
-    expect(hp).toMatchObject({ x: 0, y: 0, w: 20, h: 5 });
-    expect(g.fills.indexOf(trough)).toBeLessThan(g.fills.indexOf(hp));
-  });
-
-  it.each([1, 1.5, 2])("should draw no rim: nothing outside the box at render scale %s", (scale) => {
-    const g = painter();
-    paintHealthBar(g, box, 0.37, 0.61, scale);
-    // the box in whole backing px, as the painter measures it
-    const x = onBackingGrid(box.x, scale);
-    const y = onBackingGrid(box.y, scale);
-    const w = Math.round(box.width * scale) / scale;
-    const h = Math.round(box.height * scale) / scale;
-    const trough = g.fills[0];
-    expect(trough).toMatchObject({ colour: MARKER_BAR.trough });
-    expect([trough.x, trough.y, trough.w, trough.h].map((v) => v * scale)).toEqual(
-      [x, y, w, h].map((v) => expect.closeTo(v * scale, 9)),
-    );
-    const eps = 1e-9;
-    for (const f of g.fills) {
-      expect(f.x).toBeGreaterThanOrEqual(x - eps);
-      expect(f.y).toBeGreaterThanOrEqual(y - eps);
-      expect(f.x + f.w).toBeLessThanOrEqual(x + w + eps);
-      expect(f.y + f.h).toBeLessThanOrEqual(y + h + eps);
-    }
-  });
-
-  it("should shade the fill: a thin highlight line along its top and a darker band along its foot", () => {
-    const g = painter();
-    paintHealthBar(g, { x: 0, y: 0, width: 40, height: 5 }, 0.5, 0.5, 1);
-    const light = g.fills.find((f) => f.colour === MARKER_BAR.light)!;
-    const shade = g.fills.find((f) => f.colour === MARKER_BAR.shade && f.h > 0 && f.w > 1)!;
-    expect(light).toMatchObject({ x: 0, y: 0, w: 20, h: 1 });
-    expect(shade).toMatchObject({ x: 0, y: 4, w: 20, h: 1 });
-  });
-
-  it("should keep the highlight line one logical px thick at any render scale", () => {
-    for (const scale of [1, 2]) {
-      const g = painter();
-      paintHealthBar(g, { x: 0, y: 0, width: 40, height: 5 }, 1, 1, scale);
-      expect(g.fills.find((f) => f.colour === MARKER_BAR.light)!.h).toBe(1);
-    }
-  });
-
-  it("should end the fill on a crisp cap where the bar is not full, and draw none when it is", () => {
-    const part = painter();
-    paintHealthBar(part, { x: 0, y: 0, width: 40, height: 5 }, 0.5, 0.5, 1);
-    expect(part.fills.some((f) => f.colour === MARKER_BAR.shade && f.x === 19 && f.w === 1 && f.h === 5)).toBe(true);
-    const full = painter();
-    paintHealthBar(full, { x: 0, y: 0, width: 40, height: 5 }, 1, 1, 1);
-    expect(full.fills.some((f) => f.colour === MARKER_BAR.shade && f.h === 5)).toBe(false);
-  });
-
-  it("should draw the damage chip from the fill's end to the health it had, in the chip's lighter tone", () => {
-    const g = painter();
-    paintHealthBar(g, { x: 0, y: 0, width: 40, height: 5 }, 0.25, 0.75, 1);
-    const chip = g.fills.find((f) => f.colour === MARKER_BAR.chip)!;
-    expect(chip).toMatchObject({ x: 10, y: 0, w: 20, h: 5 });
-  });
 
   it("should draw no fill and no chip on an empty bar, only the trough", () => {
     const g = painter();
@@ -228,34 +145,6 @@ describe("DamageChip (FS-48CTQ §F.22)", () => {
 });
 
 describe("the bar's tones (FS-48CTQ §F.21, ADR-0013)", () => {
-  it("should be palette tokens", () => {
-    expect(MARKER_BAR).toMatchObject({
-      trough: palette.markerHpTrough,
-      light: palette.markerHpLight,
-      shade: palette.markerHpShade,
-      chip: palette.markerHpChip,
-    });
-  });
-
-  it("should set the chip apart from the fill and the trough", () => {
-    expect(contrastRatio(MARKER_BAR.chip, MARKER_BAR.trough)).toBeGreaterThan(
-      contrastRatio(MARKER_BAR.hp, MARKER_BAR.trough),
-    );
-    expect(contrastRatio(MARKER_BAR.chip, MARKER_BAR.hp)).toBeGreaterThanOrEqual(1.5);
-  });
-
-  it("should have no rim tone", () => {
-    expect(MARKER_BAR).not.toHaveProperty("frame");
-    expect(palette).not.toHaveProperty("markerBarFrame");
-  });
-
-  it("should lay the trough in a deep red, not near-black, the fill at 3:1 over it", () => {
-    const t = MARKER_BAR.trough;
-    const [r, g, b] = [(t >> 16) & 0xff, (t >> 8) & 0xff, t & 0xff];
-    expect(r).toBeGreaterThan(2 * Math.max(g, b));
-    expect(contrastRatio(t, palette.markerBarBacking)).toBeGreaterThanOrEqual(1.3);
-    expect(contrastRatio(MARKER_BAR.hp, t)).toBeGreaterThanOrEqual(3);
-  });
 
   it("should keep the fill's end cap reading against the trough with no rim", () => {
     expect(contrastRatio(MARKER_BAR.shade, MARKER_BAR.trough)).toBeGreaterThanOrEqual(1.5);

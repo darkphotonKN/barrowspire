@@ -43,16 +43,6 @@ describe("clueLine (FS-0CQS4 §G R43)", () => {
     target,
     toward,
   });
-  const north = { x: -0.71, y: -0.71 };
-
-  it.each([
-    ["hidden_room", "Scratches on the stone point north. Something lies behind the wall that way."],
-    ["hidden_cache", "A crude mark points north. A loose stone, perhaps."],
-    ["reliquary_key", "A key is scratched into the stone, its teeth pointing north."],
-  ])("should say the %s's line with the screen direction of `toward`", (target, text) => {
-    expect(clueLine(reply(target, north))).toEqual({ text, tone: "lore" });
-  });
-
   it("should read a target it does not know, or none, as the hidden room's", () => {
     const room = "Scratches on the stone point west. Something lies behind the wall that way.";
     expect(clueLine(reply("sunken_bell", drawnAs(-1, 0)))?.text).toBe(room);

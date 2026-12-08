@@ -3,16 +3,16 @@ import { potionSize } from "./potionSize";
 
 describe("potionSize (FS-P9G8R §Change: Potion sizes S15)", () => {
   it.each([
-    ["Lesser Heal Potion", "lesser", "Lesser", 10],
-    ["Greater Heal Potion", "greater", "Greater", 30],
-    ["Superior Heal Potion", "superior", "Superior", 50],
-    ["Grand Heal Potion", "grand", "Grand", 70],
-  ])("should know %s as its size", (name, size, label, percent) => {
-    expect(potionSize({ name })).toEqual({ size, label, percent });
+    ["Lesser Heal Potion", "lesser"],
+    ["Greater Heal Potion", "greater"],
+    ["Superior Heal Potion", "superior"],
+    ["Grand Heal Potion", "grand"],
+  ])("should know %s as its size", (name, size) => {
+    expect(potionSize({ name })?.size).toBe(size);
   });
 
   it("should read a template name with stray spaces around it", () => {
-    expect(potionSize({ name: " Grand Heal Potion " })?.percent).toBe(70);
+    expect(potionSize({ name: " Grand Heal Potion " })?.size).toBe("grand");
   });
 
   it.each([

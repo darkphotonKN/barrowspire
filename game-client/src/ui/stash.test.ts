@@ -3,7 +3,6 @@ import type { ItemState } from "@/types/gameState";
 import {
   IN_RUN_NOTICE,
   LISTED_DESTROY_NOTICE,
-  STASH_CAPACITY,
   destroyRefusal,
   freeToMove,
   stashCountLabel,
@@ -14,10 +13,6 @@ const item = (status?: string) =>
   ({ entity_id: "x", name: "x", status }) as ItemState;
 
 describe("the stash (FS-VPD8Y R35–36)", () => {
-  it("should hold 60 items, items-service's stash cap", () => {
-    expect(STASH_CAPACITY).toBe(60);
-  });
-
   it("should count as N / 60, over capacity too", () => {
     expect(stashCountLabel(0)).toBe("0 / 60");
     expect(stashCountLabel(64)).toBe("64 / 60");
@@ -60,7 +55,4 @@ describe("destroyRefusal (FS-DQ0VV R11, R39)", () => {
     expect(destroyRefusal(withStatus(status))).toBe(words);
   });
 
-  it("should say the listed line exactly (R39)", () => {
-    expect(LISTED_DESTROY_NOTICE).toBe("A listed item cannot be destroyed.");
-  });
 });

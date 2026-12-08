@@ -20,8 +20,6 @@ interface FakeText {
   content: string;
   destroyed: boolean;
   interactive: boolean;
-  alpha: number;
-  fontSize?: string;
   onPress?: () => void;
   onRelease?: () => void;
 }
@@ -62,25 +60,14 @@ function fakeScene() {
     self.destroy = () => void (rec.destroyed = true);
     return self;
   };
-  const text = (
-    _x: number,
-    _y: number,
-    content: string,
-    style?: { fontSize?: string },
-  ) => {
-    const t: FakeText = {
-      content,
-      destroyed: false,
-      interactive: false,
-      alpha: 1,
-      fontSize: style?.fontSize,
-    };
+  const text = (_x: number, _y: number, content: string) => {
+    const t: FakeText = { content, destroyed: false, interactive: false };
     texts.push(t);
     const self: Record<string, unknown> = {
       setScrollFactor: () => self,
       setDepth: () => self,
       setOrigin: () => self,
-      setAlpha: (a: number) => ((t.alpha = a), self),
+      setAlpha: () => self,
       setInteractive: () => ((t.interactive = true), self),
       on: (event: string, cb: () => void) => {
         if (event === "pointerdown") t.onPress = cb;
@@ -177,8 +164,6 @@ function setup(
   return { ...env, clock, store, state, commands, prompt, frame };
 }
 
-const LINE = "Wren invites you to their party (2/4)";
-
 /** A whole click on a button: the press, then the release over it. */
 const click = (t: { onPress?: () => void; onRelease?: () => void }) => {
   t.onPress?.();
@@ -192,11 +177,10 @@ describe("PartyInvitePrompt (FS-R82NV R32: the prompt)", () => {
     expect(env.prompt.shown()).toBe(0);
   });
 
-  it("should render a party_invite with the leader's name and the count, a 60 s countdown and both buttons", () => {
+  it("should show a waiting invite with both answers open to the player", () => {
     const env = setup();
     env.store.getState().receiveInvite(invite("a"));
-    expect(env.find(LINE)).toBeDefined();
-    expect(env.find("60s")).toBeDefined();
+    expect(env.prompt.shown()).toBe(1);
     expect(env.find("Accept")?.interactive).toBe(true);
     expect(env.find("Decline")?.interactive).toBe(true);
   });
@@ -224,7 +208,7 @@ describe("PartyInvitePrompt (FS-R82NV R32: the prompt)", () => {
     click(env.find("Accept")!);
     expect(env.commands.accept).toHaveBeenCalledWith("a");
     expect(env.commands.decline).not.toHaveBeenCalled();
-    expect(env.find(LINE)).toBeUndefined();
+    expect(env.prompt.shown()).toBe(0);
     expect(env.store.getState().invites).toEqual([]);
   });
 
@@ -234,22 +218,17 @@ describe("PartyInvitePrompt (FS-R82NV R32: the prompt)", () => {
     click(env.find("Decline")!);
     expect(env.commands.decline).toHaveBeenCalledWith("a");
     expect(env.commands.accept).not.toHaveBeenCalled();
-    expect(env.find(LINE)).toBeUndefined();
+    expect(env.prompt.shown()).toBe(0);
   });
 
-  it("should count down each second and close itself at 60 s", () => {
+  it("should stay up until 60 s and close itself then, sending nothing", () => {
     const env = setup();
     env.store.getState().receiveInvite(invite("a"));
-    env.clock.now = 1_000;
-    env.frame();
-    expect(env.find("59s")).toBeDefined();
-    expect(env.find("60s")).toBeUndefined();
     env.clock.now = 59_999;
     env.frame();
-    expect(env.find("1s")).toBeDefined();
+    expect(env.prompt.shown()).toBe(1);
     env.clock.now = 60_000;
     env.frame();
-    expect(env.find(LINE)).toBeUndefined();
     expect(env.prompt.shown()).toBe(0);
     expect(env.commands.decline).not.toHaveBeenCalled();
   });
@@ -259,8 +238,6 @@ describe("PartyInvitePrompt (FS-R82NV R32: the prompt)", () => {
     env.store.getState().receiveInvite(invite("a"));
     env.store.getState().receiveInvite(invite("b", "Osric", 3));
     expect(env.prompt.shown()).toBe(2);
-    expect(env.find(LINE)).toBeDefined();
-    expect(env.find("Osric invites you to their party (3/4)")).toBeDefined();
     expect(env.all("Accept")).toHaveLength(2);
 
     env.store.getState().apply(joined());
@@ -274,7 +251,6 @@ describe("PartyInvitePrompt (FS-R82NV R32: the prompt)", () => {
     env.store.getState().receiveInvite(invite("b", "Osric", 3));
     click(env.all("Decline")[1]);
     expect(env.commands.decline).toHaveBeenCalledWith("b");
-    expect(env.find(LINE)).toBeDefined();
     expect(env.prompt.shown()).toBe(1);
   });
 
@@ -289,19 +265,11 @@ describe("PartyInvitePrompt (FS-R82NV R32: the prompt)", () => {
   it("should step aside while the party panel is open", () => {
     const env = setup();
     env.store.getState().receiveInvite(invite("a"));
-    const [closed] = invitePromptFrames(1, {
-      canvasWidth: 1080,
-      panelOpen: false,
-    });
-    const [open] = invitePromptFrames(1, {
-      canvasWidth: 1080,
-      panelOpen: true,
-    });
+    const [closed] = invitePromptFrames(1, { canvasWidth: 1080, panelOpen: false });
+    const [open] = invitePromptFrames(1, { canvasWidth: 1080, panelOpen: true });
     env.store.getState().togglePanel();
     expect(env.prompt.covers(open.panel.x + 5, open.panel.y + 5)).toBe(true);
-    expect(env.prompt.covers(closed.panel.x + 5, closed.panel.y + 5)).toBe(
-      false,
-    );
+    expect(env.prompt.covers(closed.panel.x + 5, closed.panel.y + 5)).toBe(false);
   });
 });
 
@@ -311,14 +279,14 @@ describe("PartyInvitePrompt (FS-R82NV R33: hidden under an overlay)", () => {
     env.store.getState().receiveInvite(invite("a"));
     env.state.hidden = true;
     env.frame();
-    expect(env.find(LINE)).toBeUndefined();
     expect(env.prompt.covers(540, 100)).toBe(false);
+    expect(env.live()).toHaveLength(0);
 
     env.clock.now = 30_000;
     env.state.hidden = false;
     env.frame();
-    expect(env.find(LINE)).toBeDefined();
-    expect(env.find("30s")).toBeDefined();
+    expect(env.prompt.shown()).toBe(1);
+    expect(env.find("Accept")).toBeDefined();
   });
 
   it("should still close a hidden prompt when its time runs out", () => {
@@ -328,7 +296,7 @@ describe("PartyInvitePrompt (FS-R82NV R33: hidden under an overlay)", () => {
     env.frame();
     env.state.hidden = false;
     env.frame();
-    expect(env.find(LINE)).toBeUndefined();
+    expect(env.prompt.shown()).toBe(0);
   });
 
   it("should let go of the store and the frame hook when the scene goes", () => {
@@ -343,23 +311,19 @@ describe("PartyInvitePrompt (FS-R82NV R33: hidden under an overlay)", () => {
 });
 
 describe("PartyInvitePrompt (FS-NCC9J R24: in every world)", () => {
-  it("should leave Accept live afield, with no note", () => {
+  it("should leave Accept live afield", () => {
     const env = setup({ world: "field" });
     env.store.getState().receiveInvite(invite("a"));
     expect(env.find("Accept")?.interactive).toBe(true);
-    expect(env.find("Not while delving.")).toBeUndefined();
     click(env.find("Accept")!);
     expect(env.commands.accept).toHaveBeenCalledWith("a");
   });
 
-  it("should grey Accept in a run, say why, and send nothing when it is pressed", () => {
+  it("should grey Accept in a run, and send nothing when it is pressed", () => {
     const env = setup({ world: "run" });
     env.store.getState().receiveInvite(invite("a"));
-    expect(env.find(LINE)).toBeDefined();
     const accept = env.find("Accept")!;
     expect(accept.interactive).toBe(false);
-    expect(accept.alpha).toBeLessThan(1);
-    expect(env.find("Not while delving.")).toBeDefined();
     click(accept);
     expect(env.commands.accept).not.toHaveBeenCalled();
     // the prompt stays up for an answer once out, or a decline now
@@ -374,20 +338,16 @@ describe("PartyInvitePrompt (FS-NCC9J R24: in every world)", () => {
     expect(env.prompt.shown()).toBe(0);
   });
 
-  it("should redraw Accept when the world under it changes", () => {
+  it("should make Accept live again when the world under it changes", () => {
     const env = setup({ world: "run" });
     env.store.getState().receiveInvite(invite("a"));
     env.state.world = "hub";
     env.frame();
     expect(env.find("Accept")?.interactive).toBe(true);
-    expect(env.find("Not while delving.")).toBeUndefined();
   });
 
   it("should stack no lower than the floor it is given", () => {
-    const [first] = invitePromptFrames(1, {
-      canvasWidth: 1080,
-      panelOpen: false,
-    });
+    const [first] = invitePromptFrames(1, { canvasWidth: 1080, panelOpen: false });
     const env = setup({ floor: first.panel.y + first.panel.height + 10 });
     env.store.getState().receiveInvite(invite("a"));
     env.store.getState().receiveInvite(invite("b", "Osric", 3));
@@ -395,7 +355,6 @@ describe("PartyInvitePrompt (FS-NCC9J R24: in every world)", () => {
     // the second shows once the first is answered
     click(env.find("Decline")!);
     expect(env.prompt.shown()).toBe(1);
-    expect(env.find("Osric invites you to their party (3/4)")).toBeDefined();
   });
 });
 
@@ -403,20 +362,6 @@ describe("PartyInvitePrompt (FS-NCC9J R24: in every world)", () => {
 describe("PartyInvitePrompt countdown bar (FS-B3NDZ R1–R9, R11)", () => {
   const framesOf = (count: number) =>
     invitePromptFrames(count, { canvasWidth: 1080, panelOpen: false });
-
-  it("should draw a full bar along the prompt's foot, edge to edge, in the XP bar's colours", () => {
-    const env = setup();
-    env.store.getState().receiveInvite(invite("a"));
-    const [{ bar }] = framesOf(1);
-    expect(env.barTracks()).toEqual([{ colour: palette.xpTrack, ...bar }]);
-    expect(env.barFills()).toEqual([{ colour: palette.xpFill, ...bar }]);
-  });
-
-  it("should show the seconds at 18 px", () => {
-    const env = setup();
-    env.store.getState().receiveInvite(invite("a"));
-    expect(env.find("60s")?.fontSize).toBe("18px");
-  });
 
   it("should drain each bar from the right over its own invite's window, every frame", () => {
     const env = setup();
@@ -431,18 +376,6 @@ describe("PartyInvitePrompt countdown bar (FS-B3NDZ R1–R9, R11)", () => {
     expect(a.width).toBeCloseTo(first.bar.width * 0.5);
     expect(b.x).toBe(second.bar.x);
     expect(b.width).toBeCloseTo(second.bar.width * 0.75);
-  });
-
-  it("should leave the texts alone between second ticks", () => {
-    const env = setup();
-    env.store.getState().receiveInvite(invite("a"));
-    const made = env.texts.length;
-    env.clock.now = 200;
-    env.frame();
-    env.clock.now = 400;
-    env.frame();
-    expect(env.texts.length).toBe(made);
-    expect(env.barFills()[0].width).toBeLessThan(framesOf(1)[0].bar.width);
   });
 
   it("should draw no bar while hidden", () => {

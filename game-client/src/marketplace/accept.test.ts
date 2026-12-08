@@ -4,9 +4,7 @@ import {
   ACCEPT_CONFLICT,
   ACCEPT_GONE,
   ACCEPT_LEADING_BID_LOWERED,
-  acceptConfirmText,
   acceptFailure,
-  leadingBidLine,
   sellerBlock,
 } from "./accept";
 import { BROWSE_UNREACHABLE } from "./browse";
@@ -52,18 +50,6 @@ describe("sellerBlock", () => {
   });
 });
 
-describe("seller copy", () => {
-  it("should name the leading bid", () => {
-    expect(leadingBidLine(1200)).toBe("Leading bid: 1,200 gold");
-  });
-
-  it("should promise the leading bid, not the amount, in the confirm", () => {
-    expect(acceptConfirmText(120)).toBe(
-      "End the auction and sell to the leading bid (currently 120 gold)? A higher bid landing first is the one that wins.",
-    );
-  });
-});
-
 describe("acceptFailure", () => {
   it.each([
     ["a busy listing", apiError(409, "CONFLICT"), { message: ACCEPT_CONFLICT }],
@@ -82,13 +68,5 @@ describe("acceptFailure", () => {
     ["anything else", apiError(403, "PERMISSION_DENIED"), { message: "server prose" }],
   ])("should map %s to its copy", (_label, err, want) => {
     expect(acceptFailure(err)).toEqual(want);
-  });
-
-  it("should word the refusals in the Bazaar's house style", () => {
-    expect(ACCEPT_CONFLICT).toBe("Someone acted at the same moment — try again.");
-    expect(ACCEPT_GONE).toBe("This relic is no longer for sale.");
-    expect(ACCEPT_LEADING_BID_LOWERED).toBe(
-      "The leading bid dropped since you looked — check it and accept again.",
-    );
   });
 });

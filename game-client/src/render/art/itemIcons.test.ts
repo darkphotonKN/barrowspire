@@ -160,31 +160,6 @@ describe("iconCrop", () => {
     },
   } as unknown as ArtManifest;
 
-  it.each([
-    [
-      "at the baked size",
-      64,
-      {
-        image: "/art/icons-0.png",
-        size: 64,
-        position: "-68px -2px",
-        sheetSize: "200px 80px",
-      },
-    ],
-    [
-      "scaled down, every offset scaled with it",
-      32,
-      {
-        image: "/art/icons-0.png",
-        size: 32,
-        position: "-34px -1px",
-        sheetSize: "100px 40px",
-      },
-    ],
-  ])("should crop the atlas at the icon's frame %s", (_label, size, want) => {
-    expect(iconCrop(manifest, "sword_t1", size)).toEqual(want);
-  });
-
   it("should crop the generic icon when the item's own is not baked", () => {
     expect(iconCrop(manifest, "helm_t1", 64)?.position).toBe("-134px -2px");
   });

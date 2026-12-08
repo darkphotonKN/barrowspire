@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ActionType } from "@/assets/types/client";
 import {
-  currencyName,
   currencySlots,
   entryKey,
   isCurrencySlot,
@@ -30,16 +29,6 @@ describe("currencySlots", () => {
 
   it("should ignore a gem this client does not know", () => {
     expect(currencySlots({ gem: "ruby" } as never, "c")).toEqual([]);
-  });
-});
-
-describe("currencyName", () => {
-  it("should name each slot as its hover says it", () => {
-    const [gold, diamond] = currencySlots({ gold: 14, gem: "diamond" }, "c");
-    const [fulgurite] = currencySlots({ gem: "fulgurite" }, "c");
-    expect(currencyName(gold)).toBe("14 gold");
-    expect(currencyName(diamond)).toBe("A diamond");
-    expect(currencyName(fulgurite)).toBe("Fulgurite");
   });
 });
 

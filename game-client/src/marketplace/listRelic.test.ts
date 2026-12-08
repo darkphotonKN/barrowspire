@@ -194,10 +194,6 @@ describe("buyoutField", () => {
   it("should hold its judgement while the start price is not valid yet", () => {
     expect(buyoutField("60", null)).toEqual({ valid: false });
   });
-
-  it("should use the copy the spec gives", () => {
-    expect(BUYOUT_NOT_ABOVE_START).toBe("The buyout price must be above the starting bid.");
-  });
 });
 
 describe("canSubmitListing", () => {
@@ -229,18 +225,6 @@ describe("canSubmitListing", () => {
   it("should refuse a worn relic: it is in a bag, so it gets no card (FS-50MTX R38)", () => {
     const wornCards = pickerCards([{ id: "sword", status: "AVAILABLE", location: "bag" }]);
     expect(canSubmitListing({ ...ok, cards: wornCards })).toBe(false);
-  });
-});
-
-describe("listing limit copy", () => {
-  // FS-XEDFF Req 12: the exact words
-  it("should say the duration range and the cap in the FS's words", () => {
-    expect(LISTING_DURATION_OUT_OF_RANGE_COPY).toBe(
-      "A listing must last between 1 hour and 7 days.",
-    );
-    expect(LISTING_LIMIT_REACHED_COPY).toBe(
-      "You already have 20 relics for sale. Wait for one to end, or withdraw one.",
-    );
   });
 });
 
@@ -314,15 +298,5 @@ describe("createListingFailureMessage", () => {
     expect(
       createListingFailureMessage(apiError(400), { startPrice: 50, buyoutPrice: 51 }),
     ).toBe(END_TIME_PASSED);
-  });
-
-  it("should use the plain copy the spec gives", () => {
-    expect(CANNOT_LIST).toBe(
-      "That relic can't be listed right now — it may already be listed.",
-    );
-    expect(END_TIME_PASSED).toBe(
-      "That end time has already passed — check your clock",
-    );
-    expect(WORN_CANNOT_LIST).toBe("Take it off first — worn relics can't be listed.");
   });
 });

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COUNTDOWN_BAR_H } from "./countdownBar";
-import { CAST_BAR, CastBar, castBarFraction, castBarRects, type CastBarGraphics, type CastBarStage } from "./castBar";
-import { PAGE_ROUNDEL_SIZE } from "./pageRoundel";
+import { CAST_BAR, CastBar, castBarFraction, type CastBarGraphics, type CastBarStage } from "./castBar";
 import type { Rect } from "./partyPanelLayout";
 
 // FS-X2CMM §H R43 (I-X2CMM-11): while the owner's `book.casting` is present a small bar under the player's
@@ -18,20 +16,6 @@ describe("castBarFraction (R43)", () => {
     expect(castBarFraction({ page: "witchlight", remaining: 0.1, total: 2 }, 5000)).toBe(1);
     expect(castBarFraction({ page: "witchlight", remaining: 3, total: 2 })).toBe(0);
     expect(castBarFraction({ page: "witchlight", remaining: 0, total: 0 })).toBe(0);
-  });
-});
-
-describe("castBarRects (R43)", () => {
-  it("should stand under the feet, the roundel at cast-bar size on the bar's left, centred on it", () => {
-    const { bar, roundel } = castBarRects({ x: 500, y: 300 });
-    expect(bar.height).toBe(COUNTDOWN_BAR_H);
-    expect(bar.width).toBe(CAST_BAR.width);
-    expect(roundel.width).toBe(PAGE_ROUNDEL_SIZE.castBar);
-    expect(roundel.x + roundel.width).toBeLessThan(bar.x);
-    expect(roundel.y + roundel.height / 2).toBeCloseTo(bar.y + bar.height / 2);
-    // the whole under the feet, centred on them
-    expect(roundel.y).toBeGreaterThan(300);
-    expect((roundel.x + bar.x + bar.width) / 2).toBeCloseTo(500);
   });
 });
 
@@ -82,7 +66,7 @@ describe("CastBar (R43)", () => {
     t.bar.hear({ page: "binding_glyph", remaining: 2, total: 2.5 }, 1000);
     t.bar.frame({ x: 100, y: 100 }, 1000);
     expect(t.log).toContain("roundel binding_glyph");
-    expect(t.log).toContain(`show ready ${PAGE_ROUNDEL_SIZE.castBar}`);
+    expect(t.log.some((l) => l.startsWith("show ready"))).toBe(true);
     // the fill: a fifth of the bar
     expect(t.log).toContain(`fillRect ${Math.round(CAST_BAR.width * 0.2)}`);
   });

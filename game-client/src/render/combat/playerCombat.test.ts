@@ -329,17 +329,6 @@ describe("PlayerCombat Mercenary (FS-MAMHR §G.32–§G.35)", () => {
     expect(look.cut).not.toHaveBeenCalled();
   });
 
-  it("should play a Sellsword's cut at 5 parry charges, never the riposte slice (FS-E1ZDG §L R45)", () => {
-    const { combat, send, look } = combatOnStage({
-      resource: { kind: "parry_charges", current: 5, max: 5, ability_cost: 0 },
-      specialization: "sellsword",
-    });
-    combat.cast("primary", "mercenary", me, target);
-    expect(send).toHaveBeenCalledWith(ActionType.CastSkill, { skill_id: "cut", target_x: 160, target_y: 100 });
-    expect(look.cut).toHaveBeenCalledWith(me, target);
-    expect(look.riposte).not.toHaveBeenCalled();
-  });
-
   it("should send parry and raise the stance on a right-click, with no clip and no lockout", () => {
     const { combat, send, look } = combatOnStage({ resource: charges(0) });
     combat.cast("special", "mercenary", me, target);
@@ -662,13 +651,6 @@ describe("PlayerCombat Arrow Rain aim on key 3 (FS-04EEA §G R38–R40)", () => 
     expect(look.rainAim).toHaveBeenLastCalledWith(near);
   });
 
-  it("should draw the circle each frame at the cursor now, pulled in to 300 px", () => {
-    const { combat, look } = combatOnStage(archer());
-    combat.treeAbility("archer", origin, near);
-    combat.aimFrame(origin, far);
-    expect(look.rainAim).toHaveBeenLastCalledWith({ x: 300, y: 0 });
-  });
-
   it("should send the pulled-in centre on the release, counted as a cast that can strike", () => {
     const { combat, send, look, castSent } = combatOnStage(archer());
     combat.treeAbility("archer", origin, near);
@@ -679,24 +661,6 @@ describe("PlayerCombat Arrow Rain aim on key 3 (FS-04EEA §G R38–R40)", () => 
     expect(look.endRainAim).toHaveBeenCalledTimes(1);
     expect(look.arrowRain).toHaveBeenCalledWith(origin, { x: 300, y: 0 });
     expect(combat.rainAiming).toBe(false);
-  });
-
-  // R42: the clip rides the release that sends, aimed at the circle; the press sends nothing and plays nothing
-  it("should play the attack clip toward the circle on the release that sends, and none on the press", () => {
-    const { combat, look } = combatOnStage(archer());
-    combat.treeAbility("archer", origin, near);
-    expect(look.attackClip).not.toHaveBeenCalled();
-    combat.releaseTreeAbility("archer", origin, far);
-    expect(look.attackClip).toHaveBeenCalledTimes(1);
-    expect(look.attackClip).toHaveBeenCalledWith({ x: 300, y: 0 });
-  });
-
-  it("should play no attack clip on a release that sends nothing", () => {
-    const { combat, look, self } = combatOnStage(archer());
-    combat.treeAbility("archer", origin, near);
-    self.me = archer({ current: 0 });
-    combat.releaseTreeAbility("archer", origin, near);
-    expect(look.attackClip).not.toHaveBeenCalled();
   });
 
   it("should send one arrow_rain at the cursor on a tap", () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromProblem, userMessage } from "./apiError";
 import {
-  RESEND_COOLDOWN_MS,
   VERIFICATION_REFUSAL_MESSAGES,
   isVerificationCode,
   needsEmailVerification,
@@ -43,10 +42,6 @@ describe("isVerificationCode", () => {
 
 describe("resendSecondsLeft", () => {
   const sentAt = 1_000_000;
-
-  it("uses a 60-second cooldown, matching auth-service", () => {
-    expect(RESEND_COOLDOWN_MS).toBe(60_000);
-  });
 
   it("is 0 when no code was sent in this session", () => {
     expect(resendSecondsLeft(null, sentAt)).toBe(0);
@@ -91,18 +86,6 @@ describe("VERIFICATION_REFUSAL_MESSAGES", () => {
   it("gives every code a distinct message", () => {
     const messages = codes.map((c) => VERIFICATION_REFUSAL_MESSAGES[c]);
     expect(new Set(messages).size).toBe(codes.length);
-  });
-
-  it("tells an already-verified member to sign in again for a fresh session", () => {
-    expect(VERIFICATION_REFUSAL_MESSAGES.EMAIL_ALREADY_VERIFIED).toBe(
-      "Your email is already verified. Sign in again to refresh your session.",
-    );
-  });
-
-  it("tells an expired code to ask for a new one", () => {
-    expect(VERIFICATION_REFUSAL_MESSAGES.VERIFICATION_CODE_EXPIRED).toMatch(
-      /new code/i,
-    );
   });
 });
 

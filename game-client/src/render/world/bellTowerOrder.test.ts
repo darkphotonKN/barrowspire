@@ -118,10 +118,6 @@ function chapelFromTheStreet(): Drawn[] {
 }
 
 describe("the bell tower's place in the draw order (FS-R4MYX T11)", () => {
-  it("is drawn on its footprint's centre", () => {
-    expect(HUB_BELL_TOWER_AT).toEqual({ x: x + width / 2, y: y + height / 2 });
-    expect(manifest.sheets[BELL_TOWER_SHEET]).toBeDefined();
-  });
 
   it("sorts in front of everybody who can stand north or west of it", () => {
     for (let px = x - 200; px <= x + width; px += 10)

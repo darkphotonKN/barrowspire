@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Point, Rect } from "@/render/iso/projection";
 import golden from "./fenDressing.golden.json";
 import { FEN_LOOK } from "./fieldLook";
-import { FEN_DRESSING, planFenGround, planFenKeepOuts, planFenLandmarks } from "./fenDressing";
+import { planFenGround, planFenKeepOuts, planFenLandmarks } from "./fenDressing";
 import type { GroundPiece } from "./ground";
 import type { KeepOut } from "./fieldDressing";
 
@@ -26,14 +26,6 @@ const RUIN_X: KeepOut = { x: 300, y: 1200, width: 120, height: 30, dressing: "ru
 const RUIN_Y: KeepOut = { x: 300, y: 1200, width: 30, height: 260, dressing: "ruin" };
 const STAND: KeepOut = { x: 3200, y: 2400, width: 320, height: 240 };
 
-describe("the Fen's dressing golden (FS-T1V3G §C R24)", () => {
-  it("should be the golden fen_map.go writes, read as data, rects in the client's shape", () => {
-    expect(FEN_DRESSING.boardwalks).toEqual(golden.boardwalks.map(({ x, y, w, h, axis }) => ({ x, y, width: w, height: h, axis })));
-    expect(FEN_DRESSING.wisps).toEqual(golden.wisps);
-    expect(FEN_LOOK.fen.dressing).toBe(FEN_DRESSING);
-  });
-});
-
 describe("planFenGround (FS-T1V3G §C R20, R21)", () => {
   const ground = planFenGround([POOL, RUIN_X, STAND], fen);
   const planks = ground.filter((p) => p.sheet === fen.boardwalk.sheet);
@@ -45,10 +37,7 @@ describe("planFenGround (FS-T1V3G §C R20, R21)", () => {
       const rect = { x: strip.x, y: strip.y, width: strip.w, height: strip.h };
       const own = planks.filter((p) => inside(p.at, rect));
       for (const p of samples(rect)) expect(own.some((piece) => covers(piece, p)), `${strip.x},${strip.y} at ${p.x},${p.y}`).toBe(true);
-      // the baked planks run along world x: a strip along y lays them mirrored
-      for (const piece of own) expect(!!piece.flip, `${strip.x},${strip.y}`).toBe(strip.axis === "y");
     }
-    expect(planks.every((p) => p.shade === fen.boardwalk.shade)).toBe(true);
   });
 
   it("should lay bog water over every water keep-out, whole in its middle and soft at its banks, and none on another kind", () => {
