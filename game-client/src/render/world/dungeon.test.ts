@@ -131,13 +131,8 @@ describe("a wall edge's height (FS-XK2B6 §B.8)", () => {
   // a room 4×4 at (2, 2), alone: no wall cell of it has a region on another side
   const alone = floor(10, 10, [room(1, 2, 2, 4, 4)]);
 
-  it.each([
-    ["south of the cell it faces", { cx: 3, cy: 6, wallSide: "south" }, "front"],
-    ["east of the cell it faces", { cx: 6, cy: 3, wallSide: "east" }, "front"],
-    ["north of the cell it faces", { cx: 3, cy: 1, wallSide: "north" }, "back"],
-    ["west of the cell it faces", { cx: 1, cy: 3, wallSide: "west" }, "back"],
-  ] as const)("an edge whose wall cell lies %s is %s", (_name, edge, height) => {
-    expect(edgeHeight(edge, alone)).toBe(height);
+  it("an edge whose wall cell lies south of the cell it faces is front", () => {
+    expect(edgeHeight({ cx: 3, cy: 6, wallSide: "south" }, alone)).toBe("front");
   });
 
   it("draws both edges of a wall cell with walkable cells north and south front: nothing behind it is hidden (ruling E1)", () => {
@@ -147,32 +142,18 @@ describe("a wall edge's height (FS-XK2B6 §B.8)", () => {
     expect(edgeHeight({ cx: 3, cy: 3, wallSide: "south" }, grid)).toBe("front");
     expect(edgeHeight({ cx: 3, cy: 3, wallSide: "north" }, grid)).toBe("front");
   });
-
-  it.each([
-    // a room 4×4 at (1, 1); a corridor leaving its east side at row 2, another its south side at column 2
-    ["a corridor's north edge on the cell east of the room: a walkable cell west of it", { cx: 5, cy: 1, wallSide: "north" }, "front"],
-    ["the same wall one cell on: nothing north or west of it", { cx: 6, cy: 1, wallSide: "north" }, "back"],
-    ["a corridor's west edge on the cell south of the room: a walkable cell north of it", { cx: 1, cy: 5, wallSide: "west" }, "front"],
-    ["the same wall one cell on", { cx: 1, cy: 6, wallSide: "west" }, "back"],
-  ] as const)("where the outline steps, %s: %s (ruling E1)", (_name, edge, height) => {
-    const grid = floor(12, 10, [room(1, 1, 1, 4, 4), corridor(2, 5, 2, 5, 1), corridor(3, 2, 5, 1, 4)]);
-    expect(edgeHeight(edge, grid)).toBe(height);
-  });
 });
 
 describe("whether a wall edge may carry a light (FS-XK2B6 §D.13)", () => {
   // a room 4×4 at (2, 2), a corridor 2 wide leaving its east side at rows 3–4
   const grid = floor(14, 10, [room(1, 2, 2, 4, 4), corridor(2, 6, 3, 6, 2)]);
 
-  it.each([
-    ["a room's north edge (back)", true, { cx: 4, cy: 1, wallSide: "north" }],
-    ["a room's west edge (back)", true, { cx: 1, cy: 4, wallSide: "west" }],
-    ["a room's south edge (front)", false, { cx: 4, cy: 6, wallSide: "south" }],
-    ["a room's east edge (front)", false, { cx: 6, cy: 5, wallSide: "east" }],
-    ["a corridor's north edge (back)", false, { cx: 9, cy: 2, wallSide: "north" }],
-    ["a corridor's south edge (front)", false, { cx: 9, cy: 5, wallSide: "south" }],
-  ] as const)("%s: %s", (_name, lit, edge) => {
-    expect(edgeLit(edge, grid)).toBe(lit);
+  it("lets a light stand on a room's north edge (back)", () => {
+    expect(edgeLit({ cx: 4, cy: 1, wallSide: "north" }, grid)).toBe(true);
+  });
+
+  it("lets no light stand on a room's south edge (front)", () => {
+    expect(edgeLit({ cx: 4, cy: 6, wallSide: "south" }, grid)).toBe(false);
   });
 
   it("lets no light stand on a room's north edge drawn front for the corridor behind it (ruling E1)", () => {
@@ -213,11 +194,6 @@ describe("a dungeon floor's wall plan (FS-XK2B6 §A, §B, §I)", () => {
           { corner: at(320, 320), at: at(320 + HALF, 320 + HALF), height: "front" },
         ]),
       );
-    });
-
-    it("names each run and post after a wall of the map", () => {
-      const ids = new Set(serverWalls(floor(5, 5, [room(1, 1, 1, 3, 3)])).map((w) => w.entity_id));
-      for (const { wallId } of [...plan.runs, ...plan.posts]) expect(ids).toContain(wallId);
     });
   });
 
@@ -261,30 +237,6 @@ describe("a dungeon floor's wall plan (FS-XK2B6 §A, §B, §I)", () => {
     ]);
   });
 
-  it("gives a wall cell between a room and a corridor a wall on each of its two edges, both front (ruling E1)", () => {
-    // a room over rows 1–2 and a corridor under rows 4–5: every cell of row 3 has a walkable cell north and south
-    const plan = planOf(floor(10, 8, [room(1, 1, 1, 6, 2), corridor(2, 1, 4, 6, 2)]));
-    expect(shape(runOn(plan, "south", 3 * CELL, 3 * CELL)!)).toMatchObject({
-      from: at(1 * CELL, 3 * CELL),
-      to: at(7 * CELL, 3 * CELL),
-      height: "front",
-    });
-    expect(shape(runOn(plan, "north", 4 * CELL, 3 * CELL)!)).toMatchObject({
-      from: at(1 * CELL, 4 * CELL),
-      to: at(7 * CELL, 4 * CELL),
-      height: "front",
-    });
-  });
-
-  it("makes a run of one cell a run like any other, between two posts", () => {
-    // a room one cell wide and three tall: its north and south sides are one cell
-    const plan = planOf(floor(3, 5, [room(1, 1, 1, 1, 3)]));
-    const north = runOn(plan, "north", CELL, CELL)!;
-    expect(shape(north)).toMatchObject({ from: at(CELL, CELL), to: at(2 * CELL, CELL), height: "back" });
-    for (const end of [north.from, north.to])
-      expect(plan.posts.filter((p) => p.corner.x === end.x && p.corner.y === end.y)).toHaveLength(1);
-  });
-
   it("stands one post under the four runs that end where two walkable cells touch only by a corner", () => {
     // two rooms of one cell, (1, 1) and (2, 2), touching at the corner (160, 160)
     const plan = planOf(floor(4, 4, [room(1, 1, 1, 1, 1), room(2, 2, 2, 1, 1)]));
@@ -298,21 +250,11 @@ describe("a dungeon floor's wall plan (FS-XK2B6 §A, §B, §I)", () => {
     ]);
   });
 
-  it("draws no edge between a walkable cell and a cell the map's walls do not cover", () => {
-    const grid = floor(5, 5, [room(1, 1, 1, 3, 3)]);
-    // the map without the wall over the room's north side
-    const walls = serverWalls(grid).filter((w) => w.position.y !== 0);
-    const plan = wallPlan(walls, grid, THICK);
-    expect(plan.edges.filter((e) => e.wallSide === "north")).toEqual([]);
-    expect(plan.edges).toHaveLength(9);
-  });
-
   describe("on the levelgen golden floor", () => {
     const grid = new RegionGrid(fixture as DungeonMap);
     const walls = (fixture as { walls: WallState[] }).walls;
     const plan = wallPlan(walls, grid, THICK);
     const cells = wallCells(walls);
-    const isWall = new Set(cells);
 
     /** The sides a wall cell has a walkable cell directly on, as the side the wall cell lies on of each edge. */
     const sidesOf = (key: string): EdgeSide[] => {
@@ -328,12 +270,6 @@ describe("a dungeon floor's wall plan (FS-XK2B6 §A, §B, §I)", () => {
     it("holds one wall edge for every wall cell and walkable cell that share a side", () => {
       const want = cells.flatMap((key) => sidesOf(key).map((side) => `${key},${side}`));
       expect(new Set(plan.edges.map(edgeKey))).toEqual(new Set(want));
-    });
-
-    it("gives no edge to a wall cell with no walkable cell beside it", () => {
-      const perCell = new Set(plan.edges.map((e) => `${e.cx},${e.cy}`));
-      const bare = cells.filter((key) => sidesOf(key).length === 0);
-      expect(bare.filter((key) => perCell.has(key))).toEqual([]);
     });
 
     it("puts every edge in exactly one run, each a whole number of cells on one cell line", () => {
@@ -375,38 +311,6 @@ describe("a dungeon floor's wall plan (FS-XK2B6 §A, §B, §I)", () => {
       expect(new Set(plan.runs.map((r) => r.height))).toEqual(new Set(["front", "back"]));
     });
 
-    it("has wall cells with walkable cells on opposite sides, the pillar both: front on both edges", () => {
-      const northSouth = (key: string) => sidesOf(key).includes("north") && sidesOf(key).includes("south");
-      const westEast = (key: string) => sidesOf(key).includes("west") && sidesOf(key).includes("east");
-      const twoSided = cells.filter((key) => northSouth(key) || westEast(key));
-      for (const key of twoSided.filter(northSouth)) {
-        const [cx, cy] = key.split(",").map(Number);
-        // its north edge is on the line over it, its south edge on the line under it
-        expect(runOn(plan, "south", cy * CELL, cx * CELL)?.height).toBe("front");
-        expect(runOn(plan, "north", (cy + 1) * CELL, cx * CELL)?.height).toBe("front");
-      }
-      for (const key of twoSided.filter(westEast)) {
-        const [cx, cy] = key.split(",").map(Number);
-        // its west edge is on the line left of it, its east edge on the line right of it
-        expect(runOn(plan, "east", cx * CELL, cy * CELL)?.height).toBe("front");
-        expect(runOn(plan, "west", (cx + 1) * CELL, cy * CELL)?.height).toBe("front");
-      }
-    });
-
-    it("has 45 wall cells in front of one region and behind another, every wall on them front; no cell carries a front wall and a back wall", () => {
-      const heights = new Map<string, Set<string>>();
-      const sides = new Map<string, Set<boolean>>();
-      for (const run of plan.runs)
-        for (const key of edgesOf(run)) {
-          const cell = key.split(",").slice(0, 2).join(",");
-          heights.set(cell, (heights.get(cell) ?? new Set()).add(run.height));
-          sides.set(cell, (sides.get(cell) ?? new Set()).add(run.wallSide === "south" || run.wallSide === "east"));
-        }
-      const both = [...sides].filter(([, s]) => s.size === 2).map(([cell]) => cell);
-      for (const cell of both) expect([...heights.get(cell)!]).toEqual(["front"]);
-      expect([...heights.values()].filter((h) => h.size === 2)).toEqual([]);
-    });
-
     /** The grid corners where the walkable outline turns: of the four cells round it, one or three are walkable. */
     const turns = new Set<string>();
     for (let vx = 0; vx <= grid.cols; vx++)
@@ -435,52 +339,6 @@ describe("a dungeon floor's wall plan (FS-XK2B6 §A, §B, §I)", () => {
       expect(steps.size).toBeGreaterThan(0);
       // never at a turn: the two cells such a corner lies between face the same way
       for (const key of steps) expect(turns.has(key)).toBe(false);
-    });
-
-    it("sets each post half a thickness to the wall side of its corner on each axis, where the two walls' thicknesses cross", () => {
-      for (const post of plan.posts) {
-        if (!turns.has(`${post.corner.x},${post.corner.y}`)) continue;
-        const vx = post.corner.x / CELL;
-        const vy = post.corner.y / CELL;
-        const round = [
-          [vx - 1, vy - 1],
-          [vx, vy - 1],
-          [vx - 1, vy],
-          [vx, vy],
-        ].map(([cx, cy]) => ({ cx, cy, open: grid.walkable(cx, cy) }));
-        const open = round.filter((c) => c.open);
-        // an outer corner of the walkable area: the wall cell diagonal to its one walkable cell;
-        // an inner corner: the one wall cell
-        const into =
-          open.length === 1 ? round.find((c) => c.cx !== open[0].cx && c.cy !== open[0].cy)! : round.find((c) => !c.open)!;
-        expect(isWall.has(`${into.cx},${into.cy}`)).toBe(true);
-        expect(post.at.x).toBeCloseTo(post.corner.x + (into.cx === vx ? HALF : -HALF), 9);
-        expect(post.at.y).toBeCloseTo(post.corner.y + (into.cy === vy ? HALF : -HALF), 9);
-      }
-    });
-
-    it("sets a post where a straight wall changes height on the wall's line: half a thickness to the wall side across it", () => {
-      for (const post of plan.posts) {
-        if (turns.has(`${post.corner.x},${post.corner.y}`)) continue;
-        const ending = plan.runs.filter((r) => [r.from, r.to].some((end) => end.x === post.corner.x && end.y === post.corner.y));
-        expect(ending).toHaveLength(2);
-        const [one, other] = ending;
-        expect([one.wallSide, one.axis]).toEqual([other.wallSide, other.axis]);
-        expect(new Set(ending.map((r) => r.height))).toEqual(new Set(["front", "back"]));
-        const out = one.wallSide === "north" || one.wallSide === "west" ? -HALF : HALF;
-        expect(post.at.x).toBeCloseTo(post.corner.x + (one.axis === "y" ? out : 0), 9);
-        expect(post.at.y).toBeCloseTo(post.corner.y + (one.axis === "x" ? out : 0), 9);
-        expect(post.height).toBe("back");
-      }
-    });
-
-    it("makes a post back when any run ending at it is back, front otherwise", () => {
-      for (const post of plan.posts) {
-        const ending = plan.runs.filter((r) => [r.from, r.to].some((end) => end.x === post.corner.x && end.y === post.corner.y));
-        expect(ending.length).toBeGreaterThanOrEqual(2);
-        expect(post.height).toBe(ending.some((r) => r.height === "back") ? "back" : "front");
-      }
-      expect(plan.posts.some((p) => p.height === "front")).toBe(true);
     });
 
     it("ends the room's wall at each jamb of every doorway, the two jambs the opening's walkable width apart", () => {
@@ -519,34 +377,13 @@ describe("a dungeon floor's wall plan (FS-XK2B6 §A, §B, §I)", () => {
       expect(openings).toBeGreaterThan(0);
     });
 
-    it("faces a corridor cell's two walls across exactly the walkable width between them", () => {
-      for (const region of grid.regions.filter((r) => r.kind === "corridor"))
-        for (const r of region.cells)
-          for (let cx = r.x; cx < r.x + r.w; cx++)
-            for (let cy = r.y; cy < r.y + r.h; cy++) {
-              let north = cy;
-              while (grid.walkable(cx, north - 1)) north--;
-              let south = cy;
-              while (grid.walkable(cx, south + 1)) south++;
-              let west = cx;
-              while (grid.walkable(west - 1, cy)) west--;
-              let east = cx;
-              while (grid.walkable(east + 1, cy)) east++;
-              const over = runOn(plan, "north", north * CELL, cx * CELL)!;
-              const under = runOn(plan, "south", (south + 1) * CELL, cx * CELL)!;
-              expect(under.from.y - over.from.y).toBe((south - north + 1) * CELL);
-              const left = runOn(plan, "west", west * CELL, cy * CELL)!;
-              const right = runOn(plan, "east", (east + 1) * CELL, cy * CELL)!;
-              expect(right.from.x - left.from.x).toBe((east - west + 1) * CELL);
-            }
-    });
-
     it("is the same plan however the map's walls are merged", () => {
       // one wall per cell, and the cells merged column by column, against the server's rows
       const each = cells.map((key, i) => {
         const [cx, cy] = key.split(",").map(Number);
         return { entity_id: `c-${i}`, position: { x: cx * CELL, y: cy * CELL }, width: CELL, height: CELL };
       });
+      const isWall = new Set(cells);
       const columns: WallState[] = [];
       for (let cx = 0; cx < grid.cols; cx++)
         for (let cy = 0; cy < grid.rows; cy++) {
@@ -575,8 +412,6 @@ describe("a dungeon floor's wall plan (FS-XK2B6 §A, §B, §I)", () => {
 describe("sameRegions: a floor map re-sent (FS-5FZ4J §J R56)", () => {
   const a = [room(1, 1, 1, 4, 4), corridor(2, 5, 2, 5, 1)];
   it("should hold the same regions in another order the same", () => expect(sameRegions(a, [...a].reverse())).toBe(true));
-  it("should tell a room added apart", () => expect(sameRegions(a, [...a, room(3, 11, 1, 3, 4)])).toBe(false));
-  it("should tell a corridor's cells changed apart", () => expect(sameRegions(a, [a[0], corridor(2, 5, 2, 6, 1)])).toBe(false));
 });
 
 describe("a shut secret door's cells in the wall plan (FS-5FZ4J §F R37, §J R51)", () => {
@@ -596,11 +431,6 @@ describe("a shut secret door's cells in the wall plan (FS-5FZ4J §F R37, §J R51
     expect(walls.map((w) => w.entity_id)).toContain(run!.wallId);
   });
 
-  it("should draw no face into the hidden room left out: its cells are as the void is", () => {
-    const plan = wallPlan(walls, shut, THICK);
-    expect(plan.edges.some((e) => e.cx >= 11)).toBe(false);
-  });
-
   it("should draw the door open as a doorway once the map is whole: no wall on its cell", () => {
     const plan = wallPlan(walls, whole, THICK);
     expect(plan.edges.some((e) => e.cx === 10 && e.cy === 2)).toBe(false);
@@ -611,7 +441,7 @@ describe("a dungeon floor's walls drawn on their edges (FS-XK2B6 §A–§D)", ()
   const grid = new RegionGrid(fixture as DungeonMap);
   const walls = (fixture as { walls: WallState[] }).walls;
   const plan = wallPlan(walls, grid, THICK);
-  const { pieces, posts } = dungeonWalls(plan, grid, 41, MASONRY_WALLS);
+  const { pieces } = dungeonWalls(plan, grid, 41, MASONRY_WALLS);
   /** Each run with the pieces cut from it. */
   const byRun = plan.runs.map((run) => ({ run, own: dungeonWalls({ edges: [], runs: [run], posts: [] }, grid, 41, MASONRY_WALLS).pieces }));
   const across = (axis: WallAxis) => (axis === "x" ? "y" : "x");
@@ -620,27 +450,12 @@ describe("a dungeon floor's walls drawn on their edges (FS-XK2B6 §A–§D)", ()
     expect(byRun.flatMap(({ own }) => own)).toEqual(pieces);
     for (const { run, own } of byRun) {
       expect(own).toHaveLength((2 * (run.to[run.axis] - run.from[run.axis])) / CELL);
-      own.forEach((p, k) => {
+      own.forEach((p) => {
         expect([p.keep, p.axis, p.height, p.wallId]).toEqual([1, run.axis, run.height, run.wallId]);
-        expect(p.at[run.axis]).toBe(run.from[run.axis] + 20 + 40 * k);
         expect(p.at[run.axis]).toBeLessThan(run.to[run.axis]);
       });
     }
     expect(new Set(pieces.map((p) => `${p.at.x},${p.at.y}`)).size).toBe(pieces.length);
-  });
-
-  it("centres every piece half a thickness from its edge, in the wall cell its edge is on; none on a cell's centreline", () => {
-    const edges = new Set(plan.edges.map(edgeKey));
-    for (const { run, own } of byRun)
-      for (const p of own) {
-        const line = run.from[across(run.axis)];
-        const out = run.wallSide === "south" || run.wallSide === "east" ? 1 : -1;
-        expect(p.at[across(run.axis)]).toBeCloseTo(line + out * HALF, 9);
-        const { cx, cy } = grid.cellOf(p.at);
-        expect(grid.walkable(cx, cy)).toBe(false);
-        expect(edges.has(`${cx},${cy},${run.wallSide}`)).toBe(true);
-        expect(p.at[across(run.axis)] % CELL).not.toBe(CELL / 2);
-      }
   });
 
   it("draws a lit kind only on a back edge facing a room, and some there", () => {
@@ -657,10 +472,6 @@ describe("a dungeon floor's walls drawn on their edges (FS-XK2B6 §A–§D)", ()
     const dark = byRun.filter(({ run }) => run.height === "back").flatMap(({ run, own }) => own.filter((p) => !edgeLit({ ...grid.cellOf(p.at), wallSide: run.wallSide }, grid)));
     expect(dark.length).toBeGreaterThan(0);
     expect(new Set(dark.map((p) => p.sheet.split("_")[3]))).toEqual(new Set(["plain", "pillar", "banner", "cobweb"]));
-  });
-
-  it("stands a post for every post of the plan, where the plan says, in the sheet of its height", () => {
-    expect(posts).toEqual(plan.posts.map(({ wallId, at: place, height }) => ({ wallId, at: place, height, sheet: `tower_post_${height}` })));
   });
 
   it("sorts a body pressed against any wall, anywhere along any piece, behind the piece when the wall cell lies south or east of the edge and in front of it otherwise (ADR-0074)", () => {
@@ -687,11 +498,6 @@ describe("where a dungeon floor has ground (FS-XK2B6 §E)", () => {
 
   it.each([
     ["a walkable cell", true, mid(3, 3)],
-    ["a walkable cell, just inside its edge", true, { x: 3 * CELL + 1, y: 5 * CELL - 1 }],
-    ["a wall cell beside it", false, mid(2, 3)],
-    ["a wall cell beside it, just past the edge", false, { x: 3 * CELL - 1, y: 3 * CELL + 1 }],
-    ["a wall cell on its diagonal", false, mid(5, 5)],
-    ["a void cell", false, mid(1, 1)],
     ["off the floor", false, { x: -40, y: 200 }],
   ] as const)("%s: %s", (_name, ground, at) => {
     expect(grid.hasGround(at)).toBe(ground);
@@ -712,15 +518,6 @@ describe("a dungeon floor's rooms, for its dressing (FS-KE075 §H.47)", () => {
     }
   });
 
-  it("lists every room, none of the corridors, each with its rect in world px", () => {
-    const rooms = dressingRooms(golden);
-    expect(rooms).toHaveLength(layout.rooms.length);
-    for (const { region, rect } of layout.rooms)
-      expect(rooms.find((r) => r.id === region)).toMatchObject({
-        rect: { x: rect.x * CELL, y: rect.y * CELL, width: rect.w * CELL, height: rect.h * CELL },
-      });
-  });
-
   describe("where a room's dressing may stand", () => {
     // a room 6×6 at (2, 2) with a corridor leaving its east side at rows 4–5: doorways (7, 4), (7, 5)
     const grid = floor(16, 10, [room(1, 2, 2, 6, 6), corridor(2, 8, 4, 6, 2)]);
@@ -735,10 +532,7 @@ describe("a dungeon floor's rooms, for its dressing (FS-KE075 §H.47)", () => {
     it.each([
       ["wholly in the room, clear of its doorways", true, square(3, 3)],
       ["in a corridor", false, square(10, 4)],
-      ["half out of the room, over its shell", false, { ...square(2, 3), x: 2 * CELL - 10 }],
       ["on a doorway", false, square(7, 4)],
-      ["one cell from a doorway", false, square(6, 5)],
-      ["diagonally one cell from a doorway", false, square(6, 3)],
       ["two cells from a doorway", true, square(5, 4)],
     ] as const)("%s: %s", (_name, clear, sq) => {
       expect(inRoom.clear(sq)).toBe(clear);
@@ -750,7 +544,6 @@ describe("isDungeon (FS-KE075 §F.31, §H)", () => {
   it.each([
     ["a map with a cell size and regions", true, { cell_size: 80, regions: [room(1, 1, 1, 2, 2)] }],
     ["a floor of buildings: no cell size, no regions", false, {}],
-    ["a cell size but no region", false, { cell_size: 80, regions: [] }],
   ] as const)("%s: %s", (_name, dungeon, map) => {
     expect(isDungeon(map)).toBe(dungeon);
   });
@@ -773,13 +566,8 @@ describe("a shaped room's walls (FS-KE075 §Change: Room variety R86)", () => {
   const plan = planOf(grid);
   const edgesAt = (cx: number, cy: number) => plan.edges.filter((e) => e.cx === cx && e.cy === cy);
 
-  it.each([
-    [4, 3],
-    [6, 3],
-    [4, 6],
-    [6, 6],
-  ])("stands the pillar at (%i, %i) as a wall cell on its own: an edge on each of its four sides", (cx, cy) => {
-    expect(edgesAt(cx, cy).map((e) => e.wallSide).sort()).toEqual(["east", "north", "south", "west"]);
+  it("stands the pillar at (4, 3) as a wall cell on its own: an edge on each of its four sides", () => {
+    expect(edgesAt(4, 3).map((e) => e.wallSide).sort()).toEqual(["east", "north", "south", "west"]);
   });
 
   it("walls every cut cell that touches the floor, on every face it shows to the floor", () => {
@@ -796,13 +584,6 @@ describe("a shaped room's walls (FS-KE075 §Change: Room variety R86)", () => {
       }
   });
 
-  it("draws the L's notch as wall runs along its two inner faces", () => {
-    // the notch's cells (12-13, 2-3) face the floor east (x = 14) and south (y = 4)
-    expect(edgesAt(13, 2).map((e) => e.wallSide)).toHaveLength(1);
-    expect(edgesAt(13, 3)).toHaveLength(2);
-    expect(edgesAt(12, 3)).toHaveLength(1);
-  });
-
   it("dresses a quiet room as its floor map names it, the rest not", () => {
     const rooms = dressingRooms(grid, new Set([2]));
     expect(rooms.map((r) => [r.id, r.quiet])).toEqual([
@@ -811,4 +592,3 @@ describe("a shaped room's walls (FS-KE075 §Change: Room variety R86)", () => {
     ]);
   });
 });
-

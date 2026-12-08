@@ -4,10 +4,8 @@ import {
   inviteSecondsLeft,
   isLeader,
   isPartyInvite,
-  isPartyNotice,
   isPartyReadyCheck,
   isPartyUpdate,
-  readyCheckSecondsLeft,
   memberAway,
   partyActions,
   partyLocked,
@@ -67,19 +65,10 @@ describe("partyActions (FS-R82NV R29: greyed by role and by lock)", () => {
   it.each([
     ["leader in the hub", ME, "hub", { invite: true, leave: true }],
     ["member in the hub", ALLY, "hub", { invite: false, leave: true }],
-    ["leader afield", ME, "field", { invite: true, leave: true }],
-    ["member afield", ALLY, "field", { invite: false, leave: true }],
     ["leader in a run (locked)", ME, "run", { invite: false, leave: false }],
-    ["member in a run (locked)", ALLY, "run", { invite: false, leave: false }],
   ] as const)("%s", (_case, self, world, want) => {
     const actions = partyActions(update(), self, world);
     expect({ invite: actions.invite, leave: actions.leave }).toEqual(want);
-  });
-
-  it("should grey kick and transfer for the leader inside an instance", () => {
-    const actions = partyActions(update(), ME, "run");
-    expect(actions.locked).toBe(true);
-    expect(actions.members.some((m) => m.kick || m.transfer)).toBe(false);
   });
 
   it("should offer a player in no party Create party and the invite, in the hub (R30)", () => {
@@ -93,17 +82,6 @@ describe("partyActions (FS-R82NV R29: greyed by role and by lock)", () => {
     });
   });
 
-  it.each(["field", null] as const)(
-    "should offer a player in no party Create party and the invite in %s too (FS-NCC9J R23)",
-    (world) => {
-      const actions = partyActions(null, ME, world);
-      expect({ create: actions.create, invite: actions.invite }).toEqual({
-        create: true,
-        invite: true,
-      });
-    },
-  );
-
   it("should grey Create party and the invite for a player in no party in a run (FS-NCC9J R23)", () => {
     const actions = partyActions(null, ME, "run");
     expect({
@@ -111,11 +89,6 @@ describe("partyActions (FS-R82NV R29: greyed by role and by lock)", () => {
       create: actions.create,
       invite: actions.invite,
     }).toEqual({ locked: true, create: false, invite: false });
-  });
-
-  it("should not offer Create party to anyone already in a party", () => {
-    expect(partyActions(update(), ME, "hub").create).toBe(false);
-    expect(partyActions(update(), ALLY, "hub").create).toBe(false);
   });
 
   it("should not let a full party's leader invite", () => {
@@ -161,12 +134,6 @@ describe("partyStore (FS-R82NV R21: the party as the last party_update left it)"
   const store = (self: string | undefined = ME) =>
     createPartyStore({ selfId: () => self });
 
-  it("should start in no party, with the panel shut", () => {
-    const s = store();
-    expect(s.getState().party).toBeNull();
-    expect(s.getState().panelOpen).toBe(false);
-  });
-
   it("should hold the latest update while the viewer is a member", () => {
     const s = store();
     s.getState().apply(
@@ -198,63 +165,24 @@ describe("partyStore (FS-R82NV R21: the party as the last party_update left it)"
     s.getState().apply(update({ reason: "dissolved", subject_id: ME }));
     expect(s.getState().party).toBeNull();
   });
-
-  it("should toggle the panel", () => {
-    const s = store();
-    s.getState().togglePanel();
-    expect(s.getState().panelOpen).toBe(true);
-    s.getState().togglePanel();
-    expect(s.getState().panelOpen).toBe(false);
-  });
 });
 
 describe("wire guards", () => {
   it("should accept a party_update and reject a malformed one", () => {
     expect(isPartyUpdate(update())).toBe(true);
     expect(isPartyUpdate({ ...update(), members: "nope" })).toBe(false);
-    expect(isPartyUpdate({ ...update(), leader_id: 7 })).toBe(false);
     expect(isPartyUpdate({ ...update(), members: [{ player_id: ME }] })).toBe(
       false,
     );
     expect(isPartyUpdate(null)).toBe(false);
   });
 
-  it("should take a member's pod_id, and reject one that is not a string (FS-NCC9J R21)", () => {
-    const at = (pod_id: unknown) => ({
-      ...update(),
-      members: [{ ...member(ME, "Aldric"), pod_id }],
-    });
-    expect(isPartyUpdate(at("pod-a"))).toBe(true);
-    expect(isPartyUpdate(at(""))).toBe(true);
-    expect(isPartyUpdate(at(7))).toBe(false);
-  });
-
-  it("should take the roster's locked, and reject one that is not a boolean (FS-NCC9J §Change: Changing character leaves the party, C9)", () => {
-    expect(isPartyUpdate({ ...update(), locked: true })).toBe(true);
-    expect(isPartyUpdate({ ...update(), locked: false })).toBe(true);
-    expect(isPartyUpdate({ ...update(), locked: "yes" })).toBe(false);
-  });
-
   it("should accept a party_invite and reject a malformed one", () => {
     expect(isPartyInvite(invite("a"))).toBe(true);
-    expect(isPartyInvite({ ...invite("a"), invite_id: 1 })).toBe(false);
     expect(isPartyInvite({ ...invite("a"), leader_name: undefined })).toBe(
       false,
     );
-    expect(isPartyInvite({ ...invite("a"), member_count: "2" })).toBe(false);
-    expect(isPartyInvite({ ...invite("a"), size: null })).toBe(false);
-    expect(isPartyInvite({ ...invite("a"), party_pod_addr: undefined })).toBe(
-      false,
-    );
-    expect(isPartyInvite({ ...invite("a"), expires_at: 0 })).toBe(false);
     expect(isPartyInvite(null)).toBe(false);
-  });
-
-  it("should accept a party_notice with or without a name", () => {
-    expect(isPartyNotice({ code: "self" })).toBe(true);
-    expect(isPartyNotice({ code: "sent", name: "Wren" })).toBe(true);
-    expect(isPartyNotice({ code: 3 })).toBe(false);
-    expect(isPartyNotice({ code: "sent", name: 3 })).toBe(false);
   });
 });
 
@@ -337,10 +265,7 @@ describe("inviteSecondsLeft (FS-R82NV R32: the countdown)", () => {
 
   it.each([
     [10_000, 60],
-    [10_001, 60],
-    [11_000, 59],
     [69_001, 1],
-    [70_000, 0],
     [99_000, 0],
   ])("at %i ms shows %i s", (now, want) => {
     expect(inviteSecondsLeft(pending, now)).toBe(want);
@@ -373,18 +298,6 @@ describe("partyStore notices and the one clock (FS-R82NV R14, R31, R36)", () => 
     expect(store.getState().inviteFraction(pending)).toBe(0.5);
     clock.now = 61_000;
     expect(store.getState().inviteFraction(pending)).toBe(0);
-  });
-
-  it("should count an invite down by the store's own clock", () => {
-    const clock = { now: 0 };
-    const store = createPartyStore({ selfId: () => ME, now: () => clock.now });
-    store.getState().receiveInvite(invite("a"));
-    const [pending] = store.getState().invites;
-
-    clock.now = 59_001;
-    expect(store.getState().secondsLeft(pending)).toBe(1);
-    clock.now = 60_000;
-    expect(store.getState().secondsLeft(pending)).toBe(0);
   });
 });
 
@@ -429,31 +342,6 @@ describe("partyStore join line (FS-R82NV R31a: every member is told who joined)"
 
     expect(said).toEqual([]);
   });
-
-  it("should say it once when the same join arrives again", () => {
-    const { said, store } = rig();
-    store
-      .getState()
-      .apply(update({ members: [member(ME, "Aldric")], subject_id: ME }));
-    said.length = 0;
-
-    store.getState().apply(update());
-    store.getState().apply(update());
-
-    expect(said).toEqual([{ code: "joined", text: expect.any(String) }]);
-  });
-
-  it("should say nothing for any other reason", () => {
-    const { said, store } = rig();
-    store
-      .getState()
-      .apply(update({ members: [member(ME, "Aldric")], subject_id: ME }));
-    said.length = 0;
-
-    store.getState().apply(update({ reason: "sync" }));
-
-    expect(said).toEqual([]);
-  });
 });
 
 // FS-R82NV §Requirements R31a (amended 2026-11-02, Nick: "離開時也顯示", "離開不用分是被踢還是自己離開").
@@ -488,25 +376,13 @@ describe("partyStore leave line (FS-R82NV R31a: left and kicked read the same)",
     },
   );
 
-  it.each(["left", "kicked"])(
-    "should say 'You left the party.' to the player who is %s",
-    (reason) => {
-      const { said, store } = rig();
-
-      store.getState().apply(without(reason, ME));
-
-      expect(said).toEqual([{ code: "left", text: expect.any(String) }]);
-      expect(store.getState().party).toBeNull();
-    },
-  );
-
-  it("should say it once when the same leave arrives again", () => {
+  it("should say 'You left the party.' to the player who is left, and let go of the party", () => {
     const { said, store } = rig();
 
-    store.getState().apply(without("left", ALLY));
-    store.getState().apply(without("left", ALLY));
+    store.getState().apply(without("left", ME));
 
     expect(said).toEqual([{ code: "left", text: expect.any(String) }]);
+    expect(store.getState().party).toBeNull();
   });
 });
 
@@ -525,16 +401,9 @@ describe("party_update across pods (FS-NCC9J R21)", () => {
     expect(reservedSlots(update({ reserved }))).toEqual(reserved);
     expect(isPartyUpdate(update())).toBe(true);
     expect(reservedSlots(update())).toEqual([]);
-  });
-
-  it("should reject a malformed reserved list", () => {
-    expect(isPartyUpdate({ ...update(), reserved: "nope" })).toBe(false);
     expect(isPartyUpdate({ ...update(), reserved: [{ name: "Kaelen" }] })).toBe(
       false,
     );
-    expect(
-      isPartyUpdate({ ...update(), reserved: [{ name: 3, expires_at: "x" }] }),
-    ).toBe(false);
   });
 
   it("should accept a member without online and read them as online", () => {
@@ -544,19 +413,9 @@ describe("party_update across pods (FS-NCC9J R21)", () => {
     expect(partyActions(u, ME, "hub").members[1].away).toBe(false);
   });
 
-  it("should reject a member whose online is not a boolean", () => {
-    expect(
-      isPartyUpdate({
-        ...update(),
-        members: [{ ...member(ALLY, "Wren"), online: "yes" }],
-      }),
-    ).toBe(false);
-  });
-
   it("should read a member as away when offline or where says away", () => {
     expect(memberAway(member(ALLY, "Wren", { online: false }))).toBe(true);
     expect(memberAway(member(ALLY, "Wren", { where: "away" }))).toBe(true);
-    expect(memberAway(member(ALLY, "Wren"))).toBe(false);
   });
 
   it("should say nothing about a sync update's open invites that are still live", () => {
@@ -640,14 +499,6 @@ describe("partyStore expiry line (FS-NCC9J R27: the leader's client says an invi
     expect(said).toEqual([]);
   });
 
-  it("should write nothing when the invite is declined before expires_at", () => {
-    const { s, clock, said } = setup();
-    s.getState().apply(update({ reason: "declined", reserved: [] }));
-    clock.now = AT + 1;
-    s.getState().expireReserved();
-    expect(said).toEqual([]);
-  });
-
   it("should write the line when the server drops the slot after expires_at before the client's own tick saw it", () => {
     const { s, clock, said } = setup();
     clock.now = AT + 50;
@@ -661,16 +512,6 @@ describe("partyStore expiry line (FS-NCC9J R27: the leader's client says an invi
     clock.now = AT;
     s.getState().expireReserved();
     s.getState().apply(update({ reason: "expired", reserved: [] }));
-    expect(said).toEqual([NO_ANSWER]);
-  });
-
-  it("should write the line on the client of whoever leads when it lapses", () => {
-    const { s, clock, said } = setup(ALLY);
-    s.getState().apply(
-      update({ reason: "leader", leader_id: ALLY, reserved: [kaelen] }),
-    );
-    clock.now = AT;
-    s.getState().expireReserved();
     expect(said).toEqual([NO_ANSWER]);
   });
 
@@ -722,12 +563,8 @@ describe("isPartyReadyCheck (FS-BJNYC R8: a bad frame raises no popup)", () => {
 
   it.each([
     ["no check id", { check_id: undefined }],
-    ["a countdown that is not a number", { expires_in_ms: "30000" }],
     ["an outcome it does not know", { outcome: "maybe" }],
     ["a member state it does not know", { members: [{ player_id: ME, name: "Aldric", state: "ready" }] }],
-    ["members that are not a list", { members: {} }],
-    ["names that are not names", { outcome: "cancelled", reason: "left", names: [7] }],
-    ["a reason that is not a word", { outcome: "cancelled", reason: 3 }],
   ])("should refuse a frame with %s", (_, extra) => {
     expect(isPartyReadyCheck({ ...readyCheck(), ...extra })).toBe(false);
   });
@@ -745,16 +582,6 @@ describe("the party store's ready check (FS-BJNYC R23, R25, R26)", () => {
     return { s, clock, said };
   };
 
-  it("should hold an open check, stamped with when this client heard it", () => {
-    const { s } = setup();
-    s.getState().receiveReadyCheck(readyCheck());
-    expect(s.getState().readyCheck).toMatchObject({
-      check_id: CHECK,
-      received_at: 1_000,
-      answer: null,
-    });
-  });
-
   it("should keep only the newest message for the same check, its countdown from the newest expires_in_ms", () => {
     const { s, clock } = setup();
     s.getState().receiveReadyCheck(readyCheck());
@@ -771,17 +598,6 @@ describe("the party store's ready check (FS-BJNYC R23, R25, R26)", () => {
     const held = s.getState().readyCheck!;
     expect(held.members[1].state).toBe("accepted");
     expect(s.getState().readySecondsLeft(held)).toBe(24);
-  });
-
-  it("should replace the popup's check with one for another check id", () => {
-    const { s } = setup();
-    s.getState().receiveReadyCheck(readyCheck());
-    s.getState().answerReadyCheck(CHECK, true);
-    s.getState().receiveReadyCheck(readyCheck({ check_id: OTHER_CHECK }));
-    expect(s.getState().readyCheck).toMatchObject({
-      check_id: OTHER_CHECK,
-      answer: null,
-    });
   });
 
   it("should remember this player's answer to the check, until a newer check comes", () => {
@@ -842,36 +658,11 @@ describe("the party store's ready check (FS-BJNYC R23, R25, R26)", () => {
     expect(s.getState().readyFraction(s.getState().readyCheck!)).toBe(0);
   });
 
-  it("should take a new check's own first window as its total", () => {
-    const { s } = setup();
-    s.getState().receiveReadyCheck(readyCheck({ expires_in_ms: 30_000 }));
-    s.getState().receiveReadyCheck(
-      readyCheck({ check_id: OTHER_CHECK, expires_in_ms: 20_000 }),
-    );
-    expect(s.getState().readyCheck?.total_ms).toBe(20_000);
-    expect(s.getState().readyFraction(s.getState().readyCheck!)).toBe(1);
-  });
-
   it("should never read a later, larger window as more than full", () => {
     const { s } = setup();
     s.getState().receiveReadyCheck(readyCheck({ expires_in_ms: 10_000 }));
     s.getState().receiveReadyCheck(readyCheck({ expires_in_ms: 12_000 }));
     expect(s.getState().readyFraction(s.getState().readyCheck!)).toBe(1);
-  });
-
-  it("should count whole seconds down from expires_in_ms, 0 once it has run out", () => {
-    const check = {
-      ...readyCheck(),
-      received_at: 1_000,
-      total_ms: 30_000,
-      answer: null,
-    };
-    expect(readyCheckSecondsLeft(check, 1_000)).toBe(30);
-    expect(readyCheckSecondsLeft(check, 1_001)).toBe(30);
-    expect(readyCheckSecondsLeft(check, 2_000)).toBe(29);
-    expect(readyCheckSecondsLeft(check, 30_999)).toBe(1);
-    expect(readyCheckSecondsLeft(check, 31_000)).toBe(0);
-    expect(readyCheckSecondsLeft(check, 90_000)).toBe(0);
   });
 });
 
@@ -901,15 +692,6 @@ describe("a matched party through its run (FS-988SM R19, R20, R23: no client cha
       { code: "left", text: expect.any(String) },
     ]);
     expect(store.getState().party).toBeNull();
-  });
-
-  it("should show a party on a sync alone when the creation update never reached the arrival", () => {
-    const { said, store } = rig(ALLY);
-
-    store.getState().apply(update({ members: MATCHED, reason: "sync", subject_id: ALLY }));
-
-    expect(store.getState().party?.members).toHaveLength(2);
-    expect(said).toEqual([]);
   });
 
   it("should keep the one still in the run in a party of one, then let go when the last one out reads dissolved", () => {

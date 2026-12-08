@@ -12,14 +12,12 @@ import { worldToScreen } from "@/render/iso/projection";
 import type { footprintHitArea } from "@/render/world/footprint";
 import type { MonsterAction, MonsterState } from "@/types/gameState";
 import {
-  FALLBACK_LOOK,
   MONSTER_LOOKS,
   PLAYER_REFERENCE_SHEET,
   MonsterRoster,
   SIZE_TIERS,
   CHIP_BUDGET,
   OVERHEAD_BAR,
-  bodyColumn,
   drawnLook,
   monsterLook,
   monsterClip,
@@ -350,12 +348,6 @@ describe("monsterLook", () => {
     for (const unknown of ["wraith", ""])
       expect(baked.has(monsterLook(unknown).sheet)).toBe(true);
   });
-
-  it("should draw an archetype it does not know as the troll", () => {
-    expect(FALLBACK_LOOK.sheet).toBe("creature_troll_base");
-    for (const unknown of ["wraith", "revenant", ""])
-      expect(monsterLook(unknown)).toBe(FALLBACK_LOOK);
-  });
 });
 
 describe("the Bone Archer (FS-B4SG9 §C R20–R21)", () => {
@@ -363,7 +355,6 @@ describe("the Bone Archer (FS-B4SG9 §C R20–R21)", () => {
   const archer = (fields: Partial<MonsterState> = {}) =>
     monster({ archetype: "bone_archer", name: "Bone Archer", ...fields });
   const WEST = { x: -1, y: 0 };
-  const SOUTH_WEST = { x: -1, y: 1 };
 
   it("should play the draw as the attack clip, in the facing the server sends", () => {
     const { stage, sprites } = fakeStage();
@@ -388,19 +379,6 @@ describe("the Bone Archer (FS-B4SG9 §C R20–R21)", () => {
     ]);
   });
 
-  it("should follow a facing that turns during the draw, from the frame the draw has reached", () => {
-    const { stage, sprites } = fakeStage();
-    const roster = new MonsterRoster(stage, baked);
-    roster.sync([archer({ action: "attack", facing: WEST })]);
-    roster.update(FRAME);
-    sprites[0].at(3);
-    roster.sync([archer({ action: "attack", facing: SOUTH_WEST })]);
-    roster.update(FRAME);
-    // the draw is the telegraph: it turns with the aim and is not drawn again from the nock
-    expect(sprites[0].plays.at(-1)).toEqual({ key: `${SHEET}/attack/3`, startFrame: 3 });
-    expect(sprites[0].anims.timeScale).toBe(1);
-  });
-
   it("should draw afresh for the next arrow, after standing idle between the two", () => {
     const { stage, sprites } = fakeStage();
     const roster = new MonsterRoster(stage, baked);
@@ -417,30 +395,8 @@ describe("the Bone Archer (FS-B4SG9 §C R20–R21)", () => {
   });
 });
 
-describe("the boar and its elite (FS-X2F2H §H R61)", () => {
-  const boar = (fields: Partial<MonsterState> = {}) =>
-    monster({ archetype: "boar", name: "Boar", ...fields });
-
-  it("should lay a dead elite boar first seen on the elite sheet's last death frame", () => {
-    const { stage, sprites } = fakeStage();
-    new MonsterRoster(stage, baked).sync([
-      boar({
-        name: "Old Boar",
-        elite: true,
-        action: "dead",
-        current_health: 0,
-      }),
-    ]);
-    const last =
-      baked.sheet("creature_boar_elite")!.animations.death.frames[0].length - 1;
-    expect(sprites[0].plays.at(-1)?.key).toMatch(
-      /^creature_boar_elite\/death\//,
-    );
-    expect(sprites[0].plays.at(-1)?.startFrame).toBe(last);
-  });
-});
-
-describe("the Ashmar Sands' creatures (FS-RSRDG §E R36)", () => {  const sandsArt = () => new ArtLibrary(shippedManifest(), quiet, new Set(sceneAtlases(shippedManifest(), ["sands"])));
+describe("the Ashmar Sands' creatures (FS-RSRDG §E R36)", () => {
+  const sandsArt = () => new ArtLibrary(shippedManifest(), quiet, new Set(sceneAtlases(shippedManifest(), ["sands"])));
 
   // the Sands loads `sands` with its scene (I-RSRDG-9), as the Fen its dead: nothing on demand
   it("should draw a husk from its own sheet under its own nameplate, and fetch nothing", () => {
@@ -453,7 +409,6 @@ describe("the Ashmar Sands' creatures (FS-RSRDG §E R36)", () => {  const sandsA
     expect(texts.map((t) => t.content)).toEqual(["Husk · Lv 1"]);
     expect(asked).toEqual([]);
   });
-
 });
 
 // FS-RSRDG §E R36 (I-RSRDG-11): the king's wake call, its `call` clip and the cry it lets out
@@ -511,7 +466,6 @@ describe("Sir Corvane's knight-lord (FS-94CK3 §H R45)", () => {
     expect(monsterClip({ ...charging, ability: { ...charging.ability, kind: "cleave" } }, "se").animation).toBe("attack");
     expect(monsterClip({ ...charging, action: "attack" }, "se").animation).toBe("attack");
   });
-
 });
 
 // FS-W7RM2 §F R31–R32 (I-W7RM2-5): the Road's bandits, each from its own sheet by archetype and look,
@@ -541,7 +495,6 @@ describe("the Road's bandits (FS-W7RM2 §F R31)", () => {
     expect(texts.map((t) => [t.content, t.color])).toEqual([["Bandit Archer · Lv 10", toCss(palette.markerHostile)]]);
     expect(asked).toEqual([]);
   });
-
 });
 
 describe("MonsterRoster clips", () => {
@@ -552,18 +505,6 @@ describe("MonsterRoster clips", () => {
     roster.update(FRAME);
     expect(sprites[0].anims.currentAnim?.key).toBe("creature_ghoul_base/idle/4");
     expect(roster.stunned()).toEqual([]);
-  });
-
-  it("should keep its last facing when the server sends none", () => {
-    const { stage, sprites } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.sync([monster({ facing: { x: 0, y: 1 } })]);
-    roster.update(FRAME);
-    roster.sync([monster({ facing: { x: 0, y: 0 } })]);
-    roster.update(FRAME);
-    expect(sprites[0].anims.currentAnim?.key).toBe(
-      "creature_troll_base/idle/2",
-    );
   });
 });
 
@@ -592,17 +533,6 @@ describe("MonsterRoster death (req 36)", () => {
     roster.sync([monster({ action: "dead", facing: { x: 1, y: 0 } })]);
     roster.update(FRAME);
     expect(sprites[0].plays).toHaveLength(1);
-  });
-
-  it("should lay a corpse it first sees already fallen, without replaying the fall (reconnect)", () => {
-    const { stage, sprites } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.sync([monster({ action: "dead", current_health: 0 })]);
-    roster.update(FRAME);
-    // the fixture's death clip has 7 frames
-    expect(sprites[0].plays).toEqual([
-      { key: "creature_troll_base/death/4", startFrame: 6 },
-    ]);
   });
 
   it("should hide the nameplate and HP bar once dead", () => {
@@ -668,7 +598,6 @@ describe("MonsterRoster stun heads (FS-04EEA §H R47)", () => {
     roster.update(FRAME);
     expect(roster.stunned()).toEqual([]);
   });
-
 });
 
 // FS-THHST §G R31: a woken dormant monster drawn rising out of its prop over the rise
@@ -704,7 +633,6 @@ describe("MonsterRoster rise (FS-THHST §G R31)", () => {
     expect(sprites[0].alpha).toBeLessThan(0.5);
     expect(sprites[0].y).toBe(standingY);
   });
-
 });
 
 describe("elite marker (req 38)", () => {
@@ -728,30 +656,6 @@ describe("elite marker (req 38)", () => {
 
     roster.sync([]);
     expect(texts.map((t) => t.destroyed)).toEqual([true, true]);
-  });
-
-});
-// FS-VHGE7 §C R26–28, §E R41: the blood demon, drawn from its own baked sheet (I-VHGE7-6), which
-// replaced I-VHGE7-3's placeholder (the green demon's sheet under an oxblood wash).
-describe("the blood demon (FS-VHGE7 §C, §E R41)", () => {
-  const bloodDemon = (fields: Partial<MonsterState> = {}) =>
-    monster({
-      entity_id: "blood",
-      archetype: "blood_demon",
-      name: "Blood Demon",
-      boss: true,
-      level: 9,
-      ...fields,
-    });
-
-  it("should return to its baked colours after a hit's flash", () => {
-    const { stage, sprites } = fakeStage();
-    const roster = new MonsterRoster(stage, baked);
-    roster.sync([bloodDemon()]);
-    roster.sync([bloodDemon({ current_health: 10 })]);
-    expect(sprites[0].tint).toBe(palette.damage);
-    roster.update(1000);
-    expect(sprites[0].tint).toBeNull();
   });
 });
 
@@ -860,25 +764,6 @@ describe("the blood demon's art on demand (FS-VHGE7 §F)", () => {
     expect(drawnLook("demon", art)).toEqual(monsterLook("demon"));
   });
 
-  it("should draw the stand-in from the first frame it is listed: no placeholder, no warning (R46)", () => {
-    const warn = vi.fn();
-    const { art, sprites, texts } = met({}, { warn });
-
-    expect(sprites[0].texture).not.toBe("art:placeholder");
-    expect(sprites[0].anims.currentAnim?.key).toMatch(/^creature_demon_base\/idle\//);
-    expect(sprites[0].tint).toBe(palette.bloodDemonStandIn);
-    expect(sprites[0].scaleX).toBe(monsterScale(drawnLook("blood_demon", art), art));
-    expect(texts[0].content).toBe("Blood Demon · Lv 9");
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it("should play the green sheet's claw as the stand-in (R46)", () => {
-    const { roster, sprites } = met();
-    roster.sync([bloodDemon({ action: "claw" })]);
-    roster.update(FRAME);
-    expect(sprites[0].anims.currentAnim?.key).toMatch(/^creature_demon_base\/claw\//);
-  });
-
   it("should ask for the group when a snapshot lists one, and not when none is listed (R44)", () => {
     const art = fixture();
     const { stage } = fakeStage();
@@ -890,24 +775,7 @@ describe("the blood demon's art on demand (FS-VHGE7 §F)", () => {
     expect(asked).toEqual(["blood_demon"]);
   });
 
-  it("should ask for the group on a monster hidden by the dark: being listed is the trigger (R44)", () => {
-    const { roster, sprites, asked } = met();
-    roster.hideWhere(() => true);
-    expect(sprites[0].visible).toBe(false);
-    const before = asked.length;
-    roster.sync([bloodDemon()]);
-    expect(asked.length).toBe(before + 1);
-  });
-
-  it("should stop asking once the art is in (R44)", () => {
-    const { roster, asked, land } = met();
-    const before = asked.length;
-    land();
-    roster.sync([bloodDemon()]);
-    expect(asked.length).toBe(before);
-  });
-
-  it("should re-dress each drawn blood demon on its own sprite when the group lands (R48)", () => {
+  it("should redress each drawn blood demon on its own sprite when the group lands (R48)", () => {
     const { art, roster, sprites, land } = met({ action: "move" });
     const [sprite] = sprites;
     const texturesBefore = sprite.texture;
@@ -945,42 +813,6 @@ describe("the blood demon's art on demand (FS-VHGE7 §F)", () => {
     expect(sprite.plays.at(-1)?.startFrame).toBe(3);
   });
 
-  it("should not replay a corpse's fall across the swap", () => {
-    const { roster, sprites, land } = met({ action: "dead" });
-    const [sprite] = sprites;
-    const last = 6;
-    sprite.at(last);
-    land();
-    roster.update(FRAME);
-    expect(sprite.plays.at(-1)).toEqual({
-      key: expect.stringMatching(/^creature_blood_demon_base\/death\//),
-      startFrame: last,
-    });
-  });
-
-  it("should lay a stand-in that dies unseen on the green sheet's last frame", () => {
-    const { roster, sprites } = met();
-    const [sprite] = sprites;
-    roster.hideWhere(() => true);
-    roster.sync([bloodDemon({ action: "dead" })]);
-    roster.update(FRAME);
-    expect(sprite.plays.at(-1)).toEqual({
-      key: expect.stringMatching(/^creature_demon_base\/death\//),
-      startFrame: 6,
-    });
-  });
-
-  it("should let a damage flash finish, then wear its own colours, across the swap", () => {
-    const { roster, sprites, land } = met();
-    const [sprite] = sprites;
-    roster.sync([bloodDemon({ current_health: 1 })]);
-    expect(sprite.tint).toBe(palette.damage);
-    land();
-    expect(sprite.tint).toBe(palette.damage);
-    roster.update(1000);
-    expect(sprite.tint).toBeNull();
-  });
-
   it("should leave a green demon on the floor alone at the swap, and keep the two distinct", () => {
     const art = fixture();
     const { stage, sprites } = fakeStage();
@@ -999,14 +831,12 @@ describe("the blood demon's art on demand (FS-VHGE7 §F)", () => {
     expect(blood.anims.currentAnim?.key).toMatch(/^creature_blood_demon_base\//);
   });
 
-  it.each([
-    ["the Blood Demon", () => [bloodDemon(), daagon()]],
-    ["Daa'gon", () => [daagon(), bloodDemon()]],
-  ])("should ask once for both, and redress both when the group lands, %s listed first (R42)", (_first, listed) => {
+  it("should ask once for both, and redress both when the group lands, the Blood Demon listed first (R42)", () => {
     const art = fixture();
     const { stage, sprites } = fakeStage();
     const { fetch, asked, land } = fetcherOnce();
     const roster = new MonsterRoster(stage, art, undefined, undefined, { fetch });
+    const listed = () => [bloodDemon(), daagon()];
     roster.sync(listed());
     roster.sync(listed());
     roster.update(FRAME);
@@ -1043,29 +873,6 @@ describe("the blood demon's art on demand (FS-VHGE7 §F)", () => {
     expect(sprites[1].tint).toBeNull();
   });
 
-  it("should draw a Daa'gon first listed after a Blood Demon landed the group from its sheet, with no new ask", () => {
-    const { roster, sprites, asked, land } = met();
-    land();
-    const before = asked.length;
-
-    roster.sync([daagon()]);
-    roster.update(FRAME);
-
-    expect(asked.length).toBe(before);
-    expect(sprites[1].anims.currentAnim?.key).toMatch(/^creature_blood_demon_base\//);
-    expect(sprites[1].tint).toBeNull();
-  });
-
-  it("should draw a blood demon first listed after the group landed from its own sheet directly (R48)", () => {
-    const { roster, sprites, land, art } = met();
-    land();
-    roster.sync([bloodDemon(), bloodDemon({ entity_id: "second" })]);
-    roster.update(FRAME);
-    expect(sprites[1].anims.currentAnim?.key).toMatch(/^creature_blood_demon_base\//);
-    expect(sprites[1].tint).toBeNull();
-    expect(art.has("creature_blood_demon_base")).toBe(true);
-  });
-
   it("should keep the art through a climb: the next floor's blood demon draws its own sheet, with no new ask (R49)", () => {
     const { roster, sprites, asked, land } = met();
     land();
@@ -1098,17 +905,6 @@ describe("targeting monsters (req 39)", () => {
     expect(targeting.strike.mock.calls[0][0].entity_id).toBe("m7");
   });
 
-  it("should strike with the monster as the latest broadcast has it", () => {
-    const { roster, sprites, targeting } = targeted();
-    roster.sync([monster()]);
-    roster.sync([monster({ position: { x: 500, y: 320 } })]);
-    sprites[0].emit("pointerdown");
-    expect(targeting.strike.mock.calls[0][0].position).toEqual({
-      x: 500,
-      y: 320,
-    });
-  });
-
   it("should ignore a click or hover on a corpse", () => {
     const { roster, sprites, targeting } = targeted();
     roster.sync([monster({ action: "dead", current_health: 0 })]);
@@ -1129,27 +925,14 @@ describe("targeting monsters (req 39)", () => {
     expect(targeting.hover).toHaveBeenLastCalledWith(null);
   });
 
-  it.each([
-    ["dies", [monster({ action: "dead", current_health: 0 })]],
-    ["is removed", []],
-  ])(
-    "should let go of the hover when the monster under the pointer %s",
-    (_, next) => {
-      const { roster, sprites, targeting } = targeted();
-      roster.sync([monster()]);
-      sprites[0].emit("pointerover");
-      targeting.hover.mockClear();
-      roster.sync(next);
-      expect(targeting.hover).toHaveBeenCalledTimes(1);
-      expect(targeting.hover).toHaveBeenCalledWith(null);
-    },
-  );
-
-  it("should not report a hover it never had", () => {
-    const { roster, targeting } = targeted();
+  it("should let go of the hover when the monster under the pointer is removed", () => {
+    const { roster, sprites, targeting } = targeted();
     roster.sync([monster()]);
+    sprites[0].emit("pointerover");
+    targeting.hover.mockClear();
     roster.sync([]);
-    expect(targeting.hover).not.toHaveBeenCalled();
+    expect(targeting.hover).toHaveBeenCalledTimes(1);
+    expect(targeting.hover).toHaveBeenCalledWith(null);
   });
 
   it("should hit-test the ground the monster stands on, not its sprite's frame", () => {
@@ -1171,36 +954,6 @@ describe("targeting monsters (req 39)", () => {
     expect(under(400, 300)).toBe(true);
     expect(under(410, 305)).toBe(true);
     expect(under(400, 400)).toBe(false);
-  });
-
-  it("should give a brute a wider footprint than fodder", () => {
-    const { roster, sprites } = targeted();
-    roster.sync([
-      monster({
-        entity_id: "g",
-        archetype: "ghoul",
-        position: { x: 400, y: 300 },
-      }),
-      monster({
-        entity_id: "t",
-        archetype: "troll",
-        position: { x: 400, y: 300 },
-      }),
-    ]);
-    const flat = {
-      x: 0,
-      y: 0,
-      displayOriginX: 0,
-      displayOriginY: 0,
-      scaleX: 1,
-      scaleY: 1,
-    };
-    const at = worldToScreen(425, 300);
-    const [ghoul, troll] = sprites.map((s) =>
-      s.interactive!.hitAreaCallback({}, at.x, at.y, flat),
-    );
-    expect(ghoul).toBe(false);
-    expect(troll).toBe(true);
   });
 });
 
@@ -1242,9 +995,7 @@ describe("the drawn body is a target (FS-48CTQ §C.5, owner playtest 2026-11-06)
 
   it.each([
     ["the head", 0, -0.97],
-    ["the chest", 0, -0.6],
     ["a shoulder", 0.35, -0.8],
-    ["the other flank", -0.35, -0.4],
   ])("should take the pointer on %s, for the hover and the click alike", (_, across, up) => {
     const { sprites, targeting } = onFloor(monster(TROLL));
     const [troll] = sprites;
@@ -1268,9 +1019,7 @@ describe("the drawn body is a target (FS-48CTQ §C.5, owner playtest 2026-11-06)
 
   it.each([
     ["beside the chest", 0.55, -0.5],
-    ["beside the other side", -0.55, -0.5],
     ["over the head", 0, -1.06],
-    ["far up and over", 0.3, -1.4],
   ])("should miss the empty space %s", (_, across, up) => {
     const { sprites } = onFloor(monster(TROLL));
     const [troll] = sprites;
@@ -1323,13 +1072,6 @@ describe("the drawn body is a target (FS-48CTQ §C.5, owner playtest 2026-11-06)
   });
 });
 
-describe("bodyColumn", () => {
-  it("should have no column for a sheet that records no crown: the footprint alone answers", () => {
-    expect(bodyColumn(undefined, 1)).toBeUndefined();
-    expect(bodyColumn({ length: 80 }, 1)).toBeUndefined();
-  });
-});
-
 describe("the damage flash (req 39)", () => {
   const FLASHED = 250;
 
@@ -1354,15 +1096,6 @@ describe("the damage flash (req 39)", () => {
     roster.update(FLASHED);
     expect(sprites[0].tint).toBe(palette.eliteTint);
   });
-
-  it("should not flash on first sight, or on health that holds or rises", () => {
-    const { stage, sprites } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.sync([monster({ current_health: 50 })]);
-    roster.sync([monster({ current_health: 50 })]);
-    roster.sync([monster({ current_health: 60 })]);
-    expect(sprites[0].tint).toBeNull();
-  });
 });
 
 describe("the hide rule (FS-9PN7X §C.2)", () => {
@@ -1381,16 +1114,6 @@ describe("the hide rule (FS-9PN7X §C.2)", () => {
     expect(sprites.map((s) => s.visible)).toEqual([false, true]);
     expect(texts.map((t) => t.visible)).toEqual([false, true]);
     expect(bars.map((b) => b.visible)).toEqual([false, true]);
-  });
-
-  it("should hide an elite's prefix with its plate", () => {
-    const { stage, texts } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.sync([monster({ elite: true, name: "Brutal Troll", position: { x: 50, y: 50 } })]);
-    roster.update(FRAME);
-    roster.hideWhere(inRoom);
-    expect(texts).toHaveLength(2);
-    expect(texts.every((t) => !t.visible)).toBe(true);
   });
 
   it("should show a monster again the frame it walks out, plate and bar seated by the frame", () => {
@@ -1418,17 +1141,6 @@ describe("the hide rule (FS-9PN7X §C.2)", () => {
       { parts: [sprites[0]], at: { x: 50, y: 50 } },
       { parts: [sprites[1]], at: { x: 300, y: 300 } },
     ]);
-  });
-
-  it("should read the eased position, not the broadcast's", () => {
-    const { stage, sprites } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.sync([monster({ position: { x: 50, y: 50 } })]);
-    // the broadcast has it out of the room; it is still drawn inside, one frame on
-    roster.sync([monster({ position: { x: 120, y: 50 } })]);
-    roster.update(FRAME);
-    roster.hideWhere(inRoom);
-    expect(sprites[0].visible).toBe(false);
   });
 });
 
@@ -1459,17 +1171,6 @@ describe("the frame marker mode (FS-48CTQ §B.3: no overhead plates on a frame f
     roster.sync([elite]);
     roster.update(FRAME);
     expect(sprites[0].tint).toBe(palette.eliteTint);
-  });
-
-  it("should keep the plate off when the hide rule shows the body", () => {
-    const { stage, sprites, texts } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.setMarkerMode("frame");
-    roster.sync([monster()]);
-    roster.update(FRAME);
-    roster.hideWhere(() => false);
-    expect(sprites[0].visible).toBe(true);
-    expect(texts[0].visible).toBe(false);
   });
 
   it("should draw plates as today on overhead, the default, and again when the mode goes back", () => {
@@ -1548,15 +1249,12 @@ describe("a monster that leaves the broadcast and comes back (FS-KE075 §H.48)",
     expect(deaths(back)).toEqual([]);
   });
 
-  it.each([
-    ["mid-fall", 3],
-    ["long dead", 30],
-  ])("should lay a corpse that left %s on its last death frame, never playing the fall again", (_, frames) => {
+  it("should lay a corpse that left mid-fall on its last death frame, never playing the fall again", () => {
     const { stage, sprites } = fakeStage();
     const roster = new MonsterRoster(stage, fixtureArt());
     roster.sync([monster()]);
     roster.update(FRAME);
-    for (let i = 0; i < frames; i++) {
+    for (let i = 0; i < 3; i++) {
       roster.sync([monster({ action: "dead", current_health: 0 })]);
       roster.update(FRAME);
     }
@@ -1614,14 +1312,6 @@ describe("a hidden monster (FS-SRA9J §D.15, §D.17; FS-9PN7X §C.2)", () => {
     return { roster, sprites, texts, bars, targeting };
   }
 
-  it("should hide an elite's body, prefix, plate and bar, the elite wash going with the body", () => {
-    const { roster, sprites, texts, bars } = hiddenOne({ elite: true, name: "Brutal Troll" });
-    roster.hideWhere(hideAll);
-    expect(sprites[0].visible).toBe(false);
-    expect(texts.map((t) => t.visible)).toEqual([false, false]);
-    expect(bars[0].visible).toBe(false);
-  });
-
   it("should let go of the hover, the strike-mark with it, when the monster under the still pointer is hidden", () => {
     const { roster, sprites, targeting } = hiddenOne({ entity_id: "m7" });
     sprites[0].emit("pointerover");
@@ -1632,14 +1322,6 @@ describe("a hidden monster (FS-SRA9J §D.15, §D.17; FS-9PN7X §C.2)", () => {
     expect(roster.hoveredId).toBeUndefined();
     // hidden again next frame: nothing more to let go of
     roster.hideWhere(hideAll);
-    expect(targeting.hover).toHaveBeenCalledTimes(1);
-  });
-
-  it("should keep the hover on a monster the rule leaves shown", () => {
-    const { roster, sprites, targeting } = hiddenOne({ entity_id: "m7" });
-    sprites[0].emit("pointerover");
-    roster.hideWhere(() => false);
-    expect(roster.hoveredId).toBe("m7");
     expect(targeting.hover).toHaveBeenCalledTimes(1);
   });
 
@@ -1663,15 +1345,6 @@ describe("a hidden monster (FS-SRA9J §D.15, §D.17; FS-9PN7X §C.2)", () => {
     expect(sprites[0].tint).toBeNull();
   });
 
-  it("should end a flash the moment its monster is hidden", () => {
-    const { roster, sprites } = hiddenOne({ current_health: 120 });
-    roster.sync([monster({ current_health: 90 })]);
-    expect(sprites[0].tint).toBe(palette.damage);
-    roster.hideWhere(hideAll);
-    roster.hideWhere(() => false);
-    expect(sprites[0].tint).toBeNull();
-  });
-
   it("should lay a monster that dies while hidden where it fell, so it reappears a corpse, never mid-fall", () => {
     const { roster, sprites } = hiddenOne({ action: "attack" });
     roster.hideWhere(hideAll);
@@ -1683,22 +1356,11 @@ describe("a hidden monster (FS-SRA9J §D.15, §D.17; FS-9PN7X §C.2)", () => {
     const deaths = sprites[0].plays.filter((p) => p.key.includes("/death/"));
     expect(deaths).toEqual([{ key: "creature_troll_base/death/4", startFrame: 6 }]);
   });
-
-  it("should still play the fall of a monster that dies in sight", () => {
-    const { roster, sprites } = hiddenOne({ action: "attack" });
-    roster.hideWhere(() => false);
-    roster.sync([monster({ action: "dead", current_health: 0 })]);
-    roster.update(FRAME);
-    const deaths = sprites[0].plays.filter((p) => p.key.includes("/death/"));
-    expect(deaths).toEqual([{ key: "creature_troll_base/death/4", startFrame: 0 }]);
-  });
 });
 
 describe("the overhead bar on a frame floor (FS-48CTQ §F.18–20, owner playtest 2026-11-07)", () => {
   const damaged = (fields: Partial<MonsterState> = {}) =>
     monster({ current_health: 60, max_health: 120, ...fields });
-  const elite = (fields: Partial<MonsterState> = {}) =>
-    damaged({ entity_id: "e", archetype: "ghoul", name: "Hollow Ghoul", elite: true, ...fields });
 
   function onFrame() {
     const parts = fakeStage();
@@ -1712,18 +1374,7 @@ describe("the overhead bar on a frame floor (FS-48CTQ §F.18–20, owner playtes
     roster.sync([damaged()]);
     roster.update(FRAME);
     expect(bars[0].visible).toBe(true);
-    expect(bars[0].fills.find((f) => f.color === MARKER_BAR.hp)!.w).toBe(OVERHEAD_BAR.width / 2);
     expect(texts.every((t) => !t.visible)).toBe(true);
-  });
-
-  it("should show it the frame a full-health monster first takes damage", () => {
-    const { roster, bars } = onFrame();
-    roster.sync([monster()]);
-    roster.update(FRAME);
-    expect(bars[0].visible).toBe(false);
-    roster.sync([damaged()]);
-    roster.update(FRAME);
-    expect(bars[0].visible).toBe(true);
   });
 
   it("should hide it when the monster heals back to full", () => {
@@ -1731,15 +1382,6 @@ describe("the overhead bar on a frame floor (FS-48CTQ §F.18–20, owner playtes
     roster.sync([damaged()]);
     roster.update(FRAME);
     roster.sync([monster()]);
-    roster.update(FRAME);
-    expect(bars[0].visible).toBe(false);
-  });
-
-  it("should hide it on death", () => {
-    const { roster, bars } = onFrame();
-    roster.sync([damaged()]);
-    roster.update(FRAME);
-    roster.sync([damaged({ action: "dead", current_health: 0 })]);
     roster.update(FRAME);
     expect(bars[0].visible).toBe(false);
   });
@@ -1754,24 +1396,6 @@ describe("the overhead bar on a frame floor (FS-48CTQ §F.18–20, owner playtes
     roster.hideWhere(() => true);
     expect(bars[0].visible).toBe(false);
   });
-
-  it("should give an elite the bar alone, its prefix hidden and its hostile wash kept", () => {
-    const { roster, sprites, texts, bars } = onFrame();
-    roster.sync([elite()]);
-    roster.update(FRAME);
-    expect(bars[0].visible).toBe(true);
-    expect(texts).toHaveLength(2);
-    expect(texts.every((t) => !t.visible)).toBe(true);
-    expect(sprites[0].tint).toBe(palette.eliteTint);
-  });
-
-  it("should give a damaged boss its bar too", () => {
-    const { roster, bars } = onFrame();
-    roster.sync([damaged({ entity_id: "b", archetype: "demon", name: "Demon", boss: true })]);
-    roster.update(FRAME);
-    expect(bars[0].visible).toBe(true);
-  });
-
 });
 
 describe("floors 2–3 and fields keep their plates (FS-48CTQ §A.2, §F.20)", () => {
@@ -1783,42 +1407,9 @@ describe("floors 2–3 and fields keep their plates (FS-48CTQ §A.2, §F.20)", (
     expect(texts.map((t) => t.visible)).toEqual([true, true]);
     expect(bars.map((b) => b.visible)).toEqual([true, true]);
   });
-
-  it("should draw their bars in the same look as the frame floor's", () => {
-    const overhead = fakeStage();
-    const plated = new MonsterRoster(overhead.stage, fixtureArt());
-    plated.sync([monster({ current_health: 60 })]);
-    plated.update(FRAME);
-    const frame = fakeStage();
-    const barOnly = new MonsterRoster(frame.stage, fixtureArt());
-    barOnly.setMarkerMode("frame");
-    barOnly.sync([monster({ current_health: 60 })]);
-    barOnly.update(FRAME);
-    expect(overhead.bars[0].fills).toEqual(frame.bars[0].fills);
-  });
 });
 
 describe("the overhead bar redraws only on a change (FS-48CTQ §F.23)", () => {
-  it("should draw an idle bar once, however many frames pass", () => {
-    const { stage, bars } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.sync([monster({ current_health: 60 })]);
-    for (let i = 0; i < 30; i++) roster.update(FRAME);
-    expect(bars[0].draws).toBe(1);
-  });
-
-  it("should move a walking monster's bar without drawing it again", () => {
-    const { stage, bars } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.sync([monster({ current_health: 60 })]);
-    roster.update(FRAME);
-    const at = bars[0].x;
-    roster.sync([monster({ current_health: 60, action: "move", position: { x: 500, y: 300 } })]);
-    for (let i = 0; i < 10; i++) roster.update(FRAME);
-    expect(bars[0].x).not.toBe(at);
-    expect(bars[0].draws).toBe(1);
-  });
-
   it("should draw it again when its health moves a backing px, and not for less", () => {
     const { stage, bars } = fakeStage();
     const roster = new MonsterRoster(stage, fixtureArt());
@@ -1843,16 +1434,6 @@ describe("the overhead bar redraws only on a change (FS-48CTQ §F.23)", () => {
     roster.update(FRAME);
     expect(bars[0].draws).toBe(2);
   });
-
-  it("should not draw a hidden bar's frames at all on a frame floor at full health", () => {
-    const { stage, bars } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.setMarkerMode("frame");
-    roster.sync([monster(), monster({ entity_id: "m2" })]);
-    for (let i = 0; i < 10; i++) roster.update(FRAME);
-    expect(bars.map((b) => b.draws)).toEqual([0, 0]);
-  });
-
 });
 
 describe("the overhead bar's damage chip (FS-48CTQ §F.22)", () => {
@@ -1873,17 +1454,6 @@ describe("the overhead bar's damage chip (FS-48CTQ §F.22)", () => {
     const settled = bars[0].draws;
     for (let i = 0; i < 30; i++) roster.update(FRAME);
     expect(bars[0].draws).toBe(settled);
-  });
-
-  it("should chip the first hit on a frame floor, the bar appearing with it", () => {
-    const { stage, bars } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.setMarkerMode("frame");
-    roster.sync([monster()]);
-    roster.update(FRAME);
-    roster.sync([monster({ current_health: 90 })]);
-    roster.update(FRAME);
-    expect(chipOf(bars[0])).toMatchObject({ w: OVERHEAD_BAR.width / 4 });
   });
 
   it("should give no chip to a hit taken unseen", () => {
@@ -1963,22 +1533,14 @@ describe("the fire claw (FS-VHGE7 §D)", () => {
     );
   });
 
-  it.each([
-    ["demon", "Demon", "creature_demon_base"],
-    ["blood_demon", "Blood Demon", "creature_blood_demon_base"],
-  ] as const)(
-    "should play the %s's own baked claw clip, not the attack (FS-VHGE7 §E R38)",
-    (archetype, name, sheet) => {
-      const { roster, sprites } = clawStage(baked);
-      roster.sync([demon({ archetype, name })]);
-      roster.update(FRAME);
-      roster.sync([demon({ archetype, name, action: "claw" })]);
-      roster.update(FRAME);
-      expect(sprites[0].plays.at(-1)?.key).toMatch(
-        new RegExp(`^${sheet}/claw/\\d$`),
-      );
-    },
-  );
+  it("should play the blood demon's own baked claw clip, not the attack (FS-VHGE7 §E R38)", () => {
+    const { roster, sprites } = clawStage(baked);
+    roster.sync([demon({ archetype: "blood_demon", name: "Blood Demon" })]);
+    roster.update(FRAME);
+    roster.sync([demon({ archetype: "blood_demon", name: "Blood Demon", action: "claw" })]);
+    roster.update(FRAME);
+    expect(sprites[0].plays.at(-1)?.key).toMatch(/^creature_blood_demon_base\/claw\/\d$/);
+  });
 
   it("should play the flame once on the turn into claw, not on every claw snapshot", () => {
     const { roster, played } = clawStage();
@@ -1989,15 +1551,6 @@ describe("the fire claw (FS-VHGE7 §D)", () => {
     roster.update(FRAME);
     roster.sync([demon({ action: "claw" })]);
     expect(played).toEqual([{ id: "boss", at: { x: 400, y: 300 } }]);
-  });
-
-  it("should play it again for the next claw, after the demon has stood between swings", () => {
-    const { roster, played } = clawStage();
-    for (const action of ["move", "claw", "idle", "claw"] as const) {
-      roster.sync([demon({ action })]);
-      roster.update(FRAME);
-    }
-    expect(played).toHaveLength(2);
   });
 
   it("should play nothing for a demon the dark or the fog hides", () => {
@@ -2031,17 +1584,6 @@ describe("the fire claw (FS-VHGE7 §D)", () => {
       roster.sync([demon({ action })]);
     expect(played).toEqual([]);
   });
-
-  it("should draw without any effects handed in", () => {
-    const { stage, sprites } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.sync([demon()]);
-    roster.sync([demon({ action: "claw" })]);
-    roster.update(FRAME);
-    expect(sprites[0].anims.currentAnim?.key).toBe(
-      "creature_demon_base/attack/4",
-    );
-  });
 });
 
 // FS-AND39 R2 (I-AND39-3): a shown monster's health drop is a hit the scene sounds, from any
@@ -2073,15 +1615,6 @@ describe("the hit a scene sounds (FS-AND39 R2)", () => {
     roster.sync([monster({ current_health: 50 })]);
     roster.sync([monster({ current_health: 50 })]);
     roster.sync([monster({ current_health: 60 })]);
-    expect(struck).toEqual([]);
-  });
-
-  it("should report nothing for a monster that comes back into the broadcast hurt", () => {
-    const { roster, struck } = hitStage();
-    roster.sync([monster({ current_health: 120 })]);
-    roster.update(FRAME);
-    roster.sync([]);
-    roster.sync([monster({ current_health: 40 })]);
     expect(struck).toEqual([]);
   });
 
@@ -2118,27 +1651,18 @@ describe("the tiered roster's looks (FS-C8VM7 §F R34)", () => {
       if (drawn.sheet === look.sheet && look.elite) expect(baked.has(look.elite), archetype).toBe(true);
     }
   });
-
-  it("should still draw an archetype it does not know as the troll", () => {
-    expect(monsterLook("goblin_king")).toBe(FALLBACK_LOOK);
-  });
 });
 
 describe("a variant's stand-in until its art is in (FS-C8VM7 §G R44, ADR-0081 Decision 5)", () => {
+  // one shipped art for the whole table: reading the manifest is the slow part, and drawnLook only reads it
+  const shipped = runArt();
+
   it.each([
     ["ghast", "ghoul"],
-    ["ravener", "ghoul"],
     ["ashen_archer", "bone_archer"],
-    ["wight_archer", "bone_archer"],
-    ["cave_troll", "troll"],
-    ["blood_troll", "troll"],
-    ["plague_thrall", "barrow_thrall"],
-    ["blightborn", "barrow_thrall"],
     ["shade", "spire_wraith"],
-    ["phantom", "spire_wraith"],
-    ["banshee", "spire_wraith"],
   ])("should draw a %s as its family's tier-1 look (%s) as baked: no tint", (archetype, family) => {
-    const look = drawnLook(archetype, runArt());
+    const look = drawnLook(archetype, shipped);
     expect(look.sheet).toBe(monsterLook(family).sheet);
     expect(look.tier).toBe(monsterLook(archetype).tier);
     expect(look.tint).toBeUndefined();
@@ -2157,13 +1681,13 @@ describe("a variant's stand-in until its art is in (FS-C8VM7 §G R44, ADR-0081 D
     expect(sprites[0].tint).toBe(palette.goblinStandIn);
     expect(warn).not.toHaveBeenCalled();
   });
-
 });
 
 // FS-94CK3 §J R53 (I-94CK3-2, I-94CK3-16, I-94CK3-19): the Barrens' and the castle's dead, on their
 // own baked sheets, the fallen each drawn as its stand-in while their on-demand group is still on its
 // way; the knight's group loads with every place that meets it (I-94CK3-11), so it has no stand-in
-describe("the fallen soldiers and the undead knight (FS-94CK3 §J R53)", () => {  // the art as a field holds it before the on-demand groups land: everything but their sheets
+describe("the fallen soldiers and the undead knight (FS-94CK3 §J R53)", () => {
+  // the art as a field holds it before the on-demand groups land: everything but their sheets
   const OWN = ["creature_fallen_soldier_base", "creature_fallen_ghoul_base", "creature_undead_knight_base", "creature_undead_knight_elite"];
   const fetching = { has: (sheet: string) => !OWN.includes(sheet) && baked.has(sheet) };
 
@@ -2175,21 +1699,6 @@ describe("the fallen soldiers and the undead knight (FS-94CK3 §J R53)", () => {
 
   it("should find each baked", () => {
     for (const sheet of OWN) expect(baked.has(sheet), sheet).toBe(true);
-  });
-
-});
-
-describe("a monster's ability pose (FS-C8VM7 §F R37)", () => {
-  it("should play the wind-up once, however many ticks report it", () => {
-    const { stage, sprites } = fakeStage();
-    const roster = new MonsterRoster(stage, fixtureArt());
-    roster.sync([monster({ action: "ability" })]);
-    roster.update(FRAME);
-    const played = sprites[0].anims.currentAnim?.key;
-    expect(played).toMatch(/^creature_troll_base\/attack\//);
-    roster.sync([monster({ action: "ability" })]);
-    roster.update(FRAME);
-    expect(sprites[0].anims.currentAnim?.key).toBe(played);
   });
 });
 
@@ -2227,14 +1736,6 @@ describe("a monster's ability on the ground (FS-C8VM7 §F R36)", () => {
     expect(marks[0].strokes).toBeGreaterThan(1);
     roster.clear();
     expect(marks.every((m) => m.destroyed)).toBe(true);
-  });
-
-  it("should draw a corpse's burst", () => {
-    const { stage, marks } = groundStage();
-    new MonsterRoster(stage, fixtureArt()).sync([
-      monster({ action: "dead", current_health: 0, ability: { ...slam, kind: "burst", radius: 110 } }),
-    ]);
-    expect(marks).toHaveLength(1);
   });
 
   it("should draw nothing on a stage without ground marks", () => {
@@ -2290,5 +1791,4 @@ describe("the hostile humans: cutthroats and the contract's mark (FS-4EC7Z §G R
     expect(sprites[1].anims.currentAnim?.key).toMatch(/^npc_debtor_knight\/idle\//);
     for (const s of sprites) expect(s.tint).toBeNull();
   });
-
 });

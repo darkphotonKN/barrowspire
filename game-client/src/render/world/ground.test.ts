@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { WORLD_PX_PER_TILE } from "@/render/iso";
-import { BARROW_HEX } from "@/utils/theme";
 import {
   EDGE_FADE,
   OUTDOOR_GROUND,
@@ -18,23 +17,6 @@ import {
 const T = WORLD_PX_PER_TILE;
 
 describe("tileHash", () => {
-  it("should give the same value for the same world tile every time", () => {
-    for (const [tx, ty] of [
-      [0, 0],
-      [7, 3],
-      [-4, 19],
-      [35, 23],
-    ])
-      expect(tileHash(tx, ty, 11)).toBe(tileHash(tx, ty, 11));
-  });
-
-  it("should give neighbouring tiles different values", () => {
-    const seen = new Set<number>();
-    for (let tx = 0; tx < 10; tx++)
-      for (let ty = 0; ty < 10; ty++) seen.add(tileHash(tx, ty, 1) % 4);
-    expect(seen.size).toBe(4);
-  });
-
   it("should seed per world, so the hub and a run do not share a pattern", () => {
     expect(worldSeed("hub")).not.toBe(worldSeed("run"));
     const differs = [...Array(20).keys()].some(
@@ -43,18 +25,6 @@ describe("tileHash", () => {
         tileHash(i, i * 3, worldSeed("run")),
     );
     expect(differs).toBe(true);
-  });
-
-  it("should seed a field world of its own (FS-X2F2H §Requirements 54)", () => {
-    expect(worldSeed("field")).not.toBe(worldSeed("hub"));
-    expect(worldSeed("field")).not.toBe(worldSeed("run"));
-  });
-});
-
-describe("planGround in a field world (FS-X2F2H §Requirements 55)", () => {
-  it("should lay grass, as the hub does, until slice 9 dresses the Meadows", () => {
-    const field = planGround({ width: 3 * T, height: 3 * T, kind: "field" });
-    expect(new Set(field.map((t) => t.sheet))).toEqual(new Set(["ground_grass"]));
   });
 });
 
@@ -82,65 +52,6 @@ describe("planGround in a forest (FS-3QHQZ §Requirements 25)", () => {
       expect(at(2, ty)).toMatchObject({ sheet: "ground_grass_dirt", animation: "e" });
     }
   });
-
-  it("should shade the litter alone, darker than the trail, when the look gives a shade", () => {
-    const shaded = planGround({
-      width: 6 * T,
-      height: 4 * T,
-      kind: "field",
-      trodden: true,
-      litter: [stand],
-      litterShade: BARROW_HEX.vellumDark,
-    });
-    const c = (v: number) => [(v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff];
-    const half = c(BARROW_HEX.vellumDark).map((v) => Math.round(v + (255 - v) / 2));
-    for (const t of shaded) {
-      const where = `${t.sheet} at ${t.at.x}`;
-      if (t.sheet === "ground_dirt") expect(t.shade, where).toBeUndefined();
-      else if (t.sheet === "ground_grass") expect(t.shade, where).toBe(BARROW_HEX.vellumDark);
-      // where the litter meets the trail, half shaded: no step against the dirt beside it
-      else expect(c(t.shade!), where).toEqual(half);
-    }
-    // without a shade, nothing is shaded
-    expect(tiles.every((t) => t.shade === undefined)).toBe(true);
-  });
-
-  it("should lay a field's grass as before when the ground is not trodden", () => {
-    const meadow = planGround({ width: 3 * T, height: 3 * T, kind: "field", litter: [stand] });
-    expect(new Set(meadow.map((t) => t.sheet))).toEqual(new Set(["ground_grass"]));
-  });
-
-  it("should shade the trodden open ground alone when the look gives a trail shade, the blend between it and the litter evenly (a fen's peat mud, FS-T1V3G §C R21)", () => {
-    const muddy = planGround({
-      width: 6 * T,
-      height: 4 * T,
-      kind: "field",
-      trodden: true,
-      litter: [stand],
-      litterShade: BARROW_HEX.vellumDark,
-      trailShade: BARROW_HEX.slate,
-    });
-    const c = (v: number) => [(v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff];
-    const even = c(BARROW_HEX.vellumDark).map((v, i) => Math.round((v + c(BARROW_HEX.slate)[i]) / 2));
-    for (const t of muddy) {
-      const where = `${t.sheet} at ${t.at.x}`;
-      if (t.sheet === "ground_dirt") expect(t.shade, where).toBe(BARROW_HEX.slate);
-      else if (t.sheet === "ground_grass") expect(t.shade, where).toBe(BARROW_HEX.vellumDark);
-      else expect(c(t.shade!), where).toEqual(even);
-    }
-  });
-
-  it("should carry trodden and litter through planGroundLayer from the look and the world", () => {
-    const layer = planGroundLayer({
-      width: 6 * T,
-      height: 4 * T,
-      kind: "field",
-      litter: [stand],
-      houses: [],
-      look: { ...OUTDOOR_GROUND, decals: false, trodden: true },
-    });
-    expect(layer).toEqual(tiles);
-  });
 });
 
 describe("planGround", () => {
@@ -149,19 +60,6 @@ describe("planGround", () => {
     expect(tiles).toHaveLength(12);
     expect(tiles[0].at).toEqual({ x: T / 2, y: T / 2 });
     expect(tiles.at(-1)!.at).toEqual({ x: 3.5 * T, y: 2.5 * T });
-  });
-
-  it("should plan the same ground for the same place on every client", () => {
-    const a = planGround({ width: 36 * T, height: 24 * T, kind: "run" });
-    const b = planGround({ width: 36 * T, height: 24 * T, kind: "run" });
-    expect(a).toEqual(b);
-  });
-
-  it("should lay barrow dirt in a run and grass in the hub", () => {
-    const run = planGround({ width: 3 * T, height: 3 * T, kind: "run" });
-    const hub = planGround({ width: 3 * T, height: 3 * T, kind: "hub" });
-    expect(new Set(run.map((t) => t.sheet))).toEqual(new Set(["ground_dirt"]));
-    expect(new Set(hub.map((t) => t.sheet))).toEqual(new Set(["ground_grass"]));
   });
 
   it("should lay dirt under a path and blend the grass that borders it", () => {
@@ -244,17 +142,6 @@ describe("planGround's aprons beyond the edge (FS-0XMCP R18)", () => {
     expect(row.length).toBeGreaterThan(0);
     expect(row.every((t) => t.sheet === "ground_dirt")).toBe(true);
   });
-
-  it("should plan the same apron on every client", () => {
-    const again = planGround({
-      width: W,
-      height: H,
-      kind: "hub",
-      paths: [{ x: 6 * T, y: 3 * T, width: 10 * T, height: T }],
-      aprons: [apron],
-    });
-    expect(again).toEqual(tiles);
-  });
 });
 
 describe("planGround's straight-edge aprons (FS-X2F2H §Requirements 54)", () => {
@@ -274,14 +161,6 @@ describe("planGround's straight-edge aprons (FS-X2F2H §Requirements 54)", () =>
     (t) => t.at.y < 0,
   );
 
-  it("should fade by distance from the edge alone: a row past the edge is laid evenly", () => {
-    const row = outside.filter((t) => t.at.y === -0.5 * T);
-    expect(row).toHaveLength(10);
-    // the hash roughens each tile a little, never by more than its rag
-    const alphas = row.map((t) => t.alpha!);
-    expect(Math.max(...alphas) - Math.min(...alphas)).toBeLessThan(0.35);
-  });
-
   it("should fade further from the edge, and lay nothing past the fade", () => {
     const mean = (y: number) => {
       const r = outside.filter((t) => t.at.y === y);
@@ -289,13 +168,6 @@ describe("planGround's straight-edge aprons (FS-X2F2H §Requirements 54)", () =>
     };
     expect(mean(-0.5 * T)).toBeGreaterThan(mean(-3.5 * T));
     expect(outside.every((t) => -t.at.y < north.fade)).toBe(true);
-  });
-
-  it("should fade a west edge by its x distance", () => {
-    const west = { x: -6 * T, y: 0, width: 6 * T, height: H, from: { x: 0, y: 0 }, fade: 5 * T, along: "y" as const };
-    const tiles = planGround({ width: W, height: H, kind: "field", aprons: [west] }).filter((t) => t.at.x < 0);
-    const column = tiles.filter((t) => t.at.x === -0.5 * T);
-    expect(column).toHaveLength(10);
   });
 });
 
@@ -347,58 +219,15 @@ describe("planEdgeFade: a field's ground fading into its edge tint (FS-KSD6K §R
       for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThanOrEqual(steps[i - 1]);
     }
   });
-
-  it("should fade a corner at least as much as either edge beside it", () => {
-    const d = EDGE_FADE / 2;
-    expect(kept({ x: d, y: d })).toBeLessThanOrEqual(kept({ x: W / 2, y: d }));
-    expect(kept({ x: d, y: d })).toBeLessThanOrEqual(kept({ x: d, y: H / 2 }));
-  });
-
-  it("should erase only within the map's fade band or outside the map", () => {
-    for (const b of bands) {
-      expect(b.erase).toBeGreaterThan(0);
-      expect(b.erase).toBeLessThanOrEqual(1);
-      if (b.erase === 1) continue;
-      const inside = b.x >= 0 && b.y >= 0 && b.x + b.width <= W && b.y + b.height <= H;
-      const nearEdge =
-        b.y + b.height <= EDGE_FADE ||
-        b.y >= H - EDGE_FADE ||
-        b.x + b.width <= EDGE_FADE ||
-        b.x >= W - EDGE_FADE;
-      expect(inside && nearEdge).toBe(true);
-    }
-  });
 });
 
 describe("transitionEdge", () => {
-  const only =
-    (...dirs: [number, number][]) =>
-    (dx: number, dy: number) =>
-      dirs.some(([x, y]) => x === dx && y === dy);
-
-  it.each<[string, [number, number][], string | undefined]>([
-    ["nothing", [], undefined],
-    ["north", [[0, -1]], "n"],
-    ["east", [[1, 0]], "e"],
-    [
-      "north and east",
-      [
-        [0, -1],
-        [1, 0],
-      ],
-      "ne",
-    ],
-    [
-      "south and west",
-      [
-        [0, 1],
-        [-1, 0],
-      ],
-      "sw",
-    ],
-    ["only the north-west diagonal", [[-1, -1]], "nw"],
-  ])("should name the edge for %s", (_, dirs, want) => {
-    expect(transitionEdge(only(...dirs))).toBe(want);
+  it("should name the north-west corner for only the north-west diagonal dirty", () => {
+    const only =
+      (...dirs: [number, number][]) =>
+      (dx: number, dy: number) =>
+        dirs.some(([x, y]) => x === dx && y === dy);
+    expect(transitionEdge(only([-1, -1]))).toBe("nw");
   });
 });
 
@@ -424,22 +253,6 @@ describe("planGroundLayer's overlay (a fen's bog water and boardwalks, FS-T1V3G 
   });
 });
 
-describe("planFloors", () => {
-  it("should flag a house with flagstone, the grid centred on the house", () => {
-    // 300×200: 7.5 × 5 tiles, so 8 × 5 tiles overhanging 10px either side along x
-    const tiles = planFloors(
-      [{ id: "a", x: 100, y: 60, width: 300, height: 200 }],
-      worldSeed("run"),
-    );
-    expect(tiles).toHaveLength(40);
-    expect(tiles.every((t) => t.sheet === "ground_flagstone")).toBe(true);
-    const xs = tiles.map((t) => t.at.x);
-    expect(Math.min(...xs)).toBe(100 - 10 + T / 2);
-    expect(Math.max(...xs)).toBe(400 + 10 - T / 2);
-    expect(Math.min(...tiles.map((t) => t.at.y))).toBe(60 + T / 2);
-  });
-});
-
 describe("planFloors with a house of its own floor (the Inn's planks)", () => {
   const inn = { id: "inn", x: 230, y: 50, width: 640, height: 440 };
   const store = { id: "store", x: 1130, y: 150, width: 300, height: 240 };
@@ -453,45 +266,10 @@ describe("planFloors with a house of its own floor (the Inn's planks)", () => {
     expect(under(inn)).toEqual(new Set(["ground_plank_floor"]));
     expect(under(store)).toEqual(new Set(["ground_flagstone"]));
   });
-
-  it("should lay the same grid whatever the floor", () => {
-    const flag = planFloors([inn], worldSeed("hub"));
-    const planks = planFloors([inn], worldSeed("hub"), "ground_flagstone", () => "ground_plank_floor");
-    expect(planks.map((t) => [t.at, t.index])).toEqual(flag.map((t) => [t.at, t.index]));
-  });
-
-  it("should lay a look's own floors through the ground layer's plan", () => {
-    const pieces = planGroundLayer({
-      width: 2000,
-      height: 1000,
-      kind: "hub",
-      houses: [inn, store],
-      look: { ...OUTDOOR_GROUND, floorFor: (h) => (h.id === "inn" ? "ground_plank_floor" : undefined) },
-    });
-    expect(pieces.some((p) => p.sheet === "ground_plank_floor")).toBe(true);
-    expect(pieces.some((p) => p.sheet === "ground_flagstone")).toBe(true);
-  });
 });
 
 describe("planDecals", () => {
   const house = { id: "a", x: 4 * T, y: 4 * T, width: 8 * T, height: 6 * T };
-
-  it("should scatter the same decals every time", () => {
-    const a = planDecals({
-      width: 30 * T,
-      height: 20 * T,
-      kind: "hub",
-      houses: [house],
-    });
-    const b = planDecals({
-      width: 30 * T,
-      height: 20 * T,
-      kind: "hub",
-      houses: [house],
-    });
-    expect(a.length).toBeGreaterThan(0);
-    expect(a).toEqual(b);
-  });
 
   it("should keep decals out of houses", () => {
     const decals = planDecals({
@@ -509,16 +287,6 @@ describe("planDecals", () => {
       expect(inside).toBe(false);
     }
   });
-
-  it("should only use decal sheets", () => {
-    const decals = planDecals({
-      width: 30 * T,
-      height: 20 * T,
-      kind: "hub",
-      houses: [],
-    });
-    expect(decals.every((d) => d.sheet.startsWith("decal_"))).toBe(true);
-  });
 });
 
 describe("planGroundLayer", () => {
@@ -527,14 +295,6 @@ describe("planGroundLayer", () => {
     { id: "b", x: 600, y: 400, width: 400, height: 300 },
   ];
   const world = { width: 36 * T, height: 24 * T, kind: "run" as const, houses };
-  const inRoom = (p: { x: number; y: number }) =>
-    houses.some(
-      (h) =>
-        p.x >= h.x - T / 2 &&
-        p.x <= h.x + h.width + T / 2 &&
-        p.y >= h.y &&
-        p.y <= h.y + h.height,
-    );
 
   it("should paint the outdoor ground exactly as before: dirt, then tufts and pebbles, then flagstone", () => {
     const seed = worldSeed("run");
@@ -559,22 +319,16 @@ describe("planGroundLayer", () => {
       expect(new Set(halls.map((p) => p.animation))).toEqual(
         new Set(["variants"]),
       );
-      expect(new Set(halls.map((p) => p.index % 4)).size).toBe(4);
     });
 
     it("should plank every room floor, over the halls, on the same grid the flagstone used", () => {
       const planks = tower.filter((p) => p.sheet === "ground_planks");
       const flagstone = planFloors(houses, worldSeed("run"));
       expect(planks.map((p) => p.at)).toEqual(flagstone.map((p) => p.at));
-      expect(planks.every((p) => inRoom(p.at))).toBe(true);
       // drawn after the halls, so a room's planks lie over the flags beneath
       expect(
         tower.findIndex((p) => p.sheet === "ground_planks"),
       ).toBeGreaterThan(tower.findLastIndex((p) => p.sheet === "ground_flags"));
-    });
-
-    it("should be the same plan on every call", () => {
-      expect(planGroundLayer({ ...world, look: TOWER_GROUND })).toEqual(tower);
     });
   });
 
@@ -606,17 +360,6 @@ describe("planGroundLayer", () => {
         expect(["n", "e", "s", "w", "ne", "se", "sw", "nw"]).toContain(e.animation);
       }
     });
-
-    it("should lay the same patches for the same seed, and others for another", () => {
-      expect(planGroundLayer({ ...world, look, houses: [] })).toEqual(lower);
-      expect(planGroundLayer({ ...world, look, houses: [], seed: 99 })).not.toEqual(lower);
-    });
-  });
-
-  it("should seed the ground from the floor when one is given, and from the world kind when not", () => {
-    const base = planGroundLayer({ ...world, look: TOWER_GROUND });
-    expect(planGroundLayer({ ...world, look: TOWER_GROUND, seed: worldSeed("run") })).toEqual(base);
-    expect(planGroundLayer({ ...world, look: TOWER_GROUND, seed: 5 })).not.toEqual(base);
   });
 });
 

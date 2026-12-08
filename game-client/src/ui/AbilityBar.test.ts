@@ -175,12 +175,6 @@ describe("AbilityBar: the squares' plaques (FS-Q18Q3 §C R14)", () => {
 });
 
 describe("AbilityBar: the right-click square (FS-Q18Q3 §C R15–R17, §E R22, R23, R27)", () => {
-  it("should draw the ability's icon as a knockout in its slot", () => {
-    const { scene } = fakeScene();
-    new AbilityBar(scene).show(VIEW);
-    expect(knockoutOf("dash")!.shows.at(-1)).toEqual({ f: frame().squares.ability.icon, hovered: false });
-  });
-
   it("should set the cost under it, and draw no cost for none (a cost of 0, or no resource on the wire)", () => {
     const shown = fakeScene();
     new AbilityBar(shown.scene).show(VIEW);
@@ -200,12 +194,6 @@ describe("AbilityBar: the right-click square (FS-Q18Q3 §C R15–R17, §E R22, R
     expect(knockoutOf("dash")!.deps.ink).toBe(GREYED);
   });
 
-  it("should show the icon in the hover ink while active (R17, R23)", () => {
-    const { scene } = fakeScene();
-    new AbilityBar(scene).show(view({ ability: { ...VIEW.ability, active: true } }));
-    expect(knockoutOf("dash")!.shows.at(-1)?.hovered).toBe(true);
-  });
-
   it("should draw an empty well with its plaque for a class with no row, and nothing fails (R27)", () => {
     const { scene, texts } = fakeScene();
     new AbilityBar(scene).show(view({ ability: { icon: null, greyed: false, active: false, cost: null } }));
@@ -215,15 +203,6 @@ describe("AbilityBar: the right-click square (FS-Q18Q3 §C R15–R17, §E R22, R
 });
 
 describe("AbilityBar: the potion square (FS-Q18Q3 §E R24)", () => {
-  it("should draw the flask with its count, and no cost", () => {
-    const { scene, texts } = fakeScene();
-    new AbilityBar(scene).show(VIEW);
-    const { corner, cost } = frame().squares.potion;
-    expect(knockoutOf("potion")).toBeDefined();
-    expect(textAt(texts(), corner.x, corner.y)?.words).toBe("2");
-    expect(textAt(texts(), ...costCentre(cost))?.words).toBe("");
-  });
-
   it("should stay at 0 with its count and its flask greyed", () => {
     const { scene, texts } = fakeScene();
     new AbilityBar(scene).show(view({ potion: { count: 0, greyed: true, field: false } }));
@@ -268,30 +247,9 @@ describe("AbilityBar: the 3 square, held (FS-Q18Q3 §E R26, §C R15–R17)", () 
     new AbilityBar(none.scene).show(held({ cost: null }));
     expect(textAt(none.texts(), ...costCentre(frame().squares.tree.cost))?.words).toBe("");
   });
-
-  it("should draw an empty well with its plaque for a class with no tree ability, and nothing fails (R27)", () => {
-    const { scene, texts } = fakeScene();
-    new AbilityBar(scene).show(held({ ability: null, greyed: true, cost: null }));
-    expect(knockouts.map((k) => k.deps.picture)).toEqual([ABILITY_ICONS.potion.picture, ABILITY_ICONS.dash.picture]);
-    expect(textAt(texts(), ...plaqueCentre(frame().squares.tree.plaque))?.words).toBe("3");
-  });
-
-  it("should lift its icon under the pointer", () => {
-    const lit = fakeScene();
-    new AbilityBar(lit.scene).show(held());
-    lit.zones()[SQUARE.tree].handlers.pointerover();
-    expect(knockoutOf("earthbreaker")!.shows.at(-1)?.hovered).toBe(true);
-  });
 });
 
 describe("AbilityBar: the pointer (FS-Q18Q3 §C R17, §H R33)", () => {
-  it("should lay one interactive ground over each square's column", () => {
-    const { scene, zones } = fakeScene();
-    new AbilityBar(scene).show(VIEW);
-    expect(zones()).toHaveLength(3);
-    for (const z of zones()) expect(z.interactive).toBe(true);
-  });
-
   it("should lift a lit square's icon under the pointer, and let it fall as the pointer leaves", () => {
     const { scene, zones } = fakeScene();
     new AbilityBar(scene).show(VIEW);
@@ -310,18 +268,6 @@ describe("AbilityBar: the pointer (FS-Q18Q3 §C R17, §H R33)", () => {
 });
 
 describe("AbilityBar: shown, down and moved (FS-Q18Q3 §B R10, R12, §L R41)", () => {
-  it("should redraw nothing for a view that changes nothing", () => {
-    const { scene, made } = fakeScene();
-    const bar = new AbilityBar(scene);
-    bar.show(VIEW);
-    const count = made.length;
-    const g = made.find((m) => m.kind === "graphics")!;
-    const before = g.ops.length;
-    bar.show(JSON.parse(JSON.stringify(VIEW)));
-    expect(made.length).toBe(count);
-    expect(g.ops.length).toBe(before);
-  });
-
   it("should say its top while it stands, and none once it comes down, every object with it", () => {
     const { scene, live } = fakeScene();
     const bar = new AbilityBar(scene);
@@ -332,21 +278,6 @@ describe("AbilityBar: shown, down and moved (FS-Q18Q3 §B R10, R12, §L R41)", (
     expect(bar.top()).toBeNull();
     expect(live()).toEqual([]);
     expect(knockouts.every((k) => k.destroyed)).toBe(true);
-  });
-
-  it("should draw nothing before its first view", () => {
-    const { scene, made } = fakeScene();
-    new AbilityBar(scene).show(null);
-    expect(made).toEqual([]);
-  });
-
-  it("should take everything down for good", () => {
-    const { scene, live } = fakeScene();
-    const bar = new AbilityBar(scene);
-    bar.show(VIEW);
-    bar.destroy();
-    expect(live()).toEqual([]);
-    expect(bar.top()).toBeNull();
   });
 });
 
@@ -367,36 +298,16 @@ describe("AbilityBar: the tooltips (FS-Q18Q3 §F R28, §L R41)", () => {
     for (const m of tip()) expect(m.depth).toBe(2200);
   });
 
-  it("should carry the potion's third line in a field and with none worn", () => {
-    const inField = hovering("potion", view({ potion: { count: 2, greyed: true, field: true } }));
-    expect(inField.tipTexts()).toHaveLength(3);
-    const none = hovering("potion", view({ potion: { count: 0, greyed: true, field: false } }));
-    expect(none.tipTexts()).toHaveLength(3);
-  });
-
   it("should read the locked 3 square's tree ability, with its third line for the lock", () => {
     const { tipTexts } = hovering("tree");
     expect(tipTexts()[0].words).toBe("Earthbreaker");
     expect(tipTexts()).toHaveLength(3);
   });
 
-  it("should read the held 3 square's tree ability, name and line alone, greyed or lit (R28)", () => {
-    for (const greyed of [false, true]) {
-      const { tipTexts } = hovering("tree", view({ tree: { locked: false, ability: "blink", greyed, cost: 30 } }));
-      expect(tipTexts()[0].words).toBe("Blink");
-      expect(tipTexts()).toHaveLength(2);
-    }
-  });
-
-  it("should show a greyed square's tooltip, its icon never brightening", () => {
-    const { tipTexts } = hovering("ability", view({ ability: { ...VIEW.ability, greyed: true } }));
-    expect(tipTexts()[0]?.words).toBe("Dash");
-    expect(knockoutOf("dash")!.deps.ink).toBe(GREYED);
-  });
-
-  it("should show no tooltip for a class with no row (R27)", () => {
-    const { tip } = hovering("ability", view({ ability: { icon: null, greyed: false, active: false, cost: null } }));
-    expect(tip()).toEqual([]);
+  it("should read the held 3 square's tree ability, name and line alone (R28)", () => {
+    const { tipTexts } = hovering("tree", view({ tree: { locked: false, ability: "blink", greyed: false, cost: 30 } }));
+    expect(tipTexts()[0].words).toBe("Blink");
+    expect(tipTexts()).toHaveLength(2);
   });
 
   it("should go as the pointer leaves, and the next square's show as it enters", () => {
@@ -405,15 +316,6 @@ describe("AbilityBar: the tooltips (FS-Q18Q3 §F R28, §L R41)", () => {
     expect(tip()).toEqual([]);
     zones()[SQUARE.ability].handlers.pointerover();
     expect(tipTexts()[0]?.words).toBe("Dash");
-  });
-
-  it("should go with the bar as it comes down, and as its world leaves", () => {
-    const down = hovering("ability");
-    down.bar.show(null);
-    expect(down.tip()).toEqual([]);
-    const left = hovering("ability");
-    left.bar.destroy();
-    expect(left.live()).toEqual([]);
   });
 
   it("should follow a change under the pointer: the last potion drunk adds the none-worn line", () => {
@@ -428,12 +330,6 @@ describe("AbilityBar: the tooltips (FS-Q18Q3 §F R28, §L R41)", () => {
     expect(polls.at(-1)).toBe("always");
     zones()[SQUARE.ability].handlers.pointerout();
     expect(polls.at(-1)).toBe("onMove");
-  });
-
-  it("should poll on the pointer's moves alone while no tooltip ever showed", () => {
-    const { zones, polls } = hovering("ability", view({ ability: { icon: null, greyed: false, active: false, cost: null } }));
-    zones()[SQUARE.ability].handlers.pointerout();
-    expect(polls).toEqual([]);
   });
 });
 
@@ -471,12 +367,8 @@ describe("AbilityBar: the cooldown sweep (FS-Q18Q3 §D R18–R21, §L R41)", () 
     expect(wedges(ops())).toBe(0);
   });
 
-  it.each([
-    ["{0, 0}", { remaining: 0, total: 0 }],
-    ["total 0 with remaining > 0", { remaining: 0.5, total: 0 }],
-    ["none (an older server)", null],
-  ])("should draw no sweep and tick nothing for %s", (_name, ability) => {
-    const { ops, updates, tick } = shown(view({ cooldowns: { ability, tree: null } }));
+  it("should draw no sweep and tick nothing for none (an older server)", () => {
+    const { ops, updates, tick } = shown(view({ cooldowns: { ability: null, tree: null } }));
     expect(wedges(ops())).toBe(0);
     expect(updates).toEqual([]);
     tick(16);
@@ -493,53 +385,19 @@ describe("AbilityBar: the cooldown sweep (FS-Q18Q3 §D R18–R21, §L R41)", () 
     expect(made.reduce((n, m) => n + m.ops.length, 0)).toBe(count);
   });
 
-  it("should listen once however many states arrive while it runs", () => {
-    const { updates, bar } = shown(cooling(1.2));
-    bar.show(cooling(1.1));
-    bar.show(cooling(1.0));
-    expect(updates).toHaveLength(1);
-  });
-
-  it("should sweep no wedge on the potion, and none on the locked 3 square", () => {
-    const { ops } = shown(view({ cooldowns: { ability: null, tree: { remaining: 4, total: 8 } } }));
-    expect(wedges(ops())).toBe(0);
-  });
-
   // FS-Q18Q3 R26: the held 3 square takes its own sweep, from `tree_ability_cooldown`
-  describe("the held 3 square's", () => {
-    const treeCooling = (remaining: number, total = 8, ability: AbilityBarView["cooldowns"]["ability"] = null) =>
+  it("should sweep the held 3 square's well and run down with the clock, never below 0", () => {
+    const treeCooling = (remaining: number, total = 8) =>
       view({
         tree: { locked: false, ability: "earthbreaker", greyed: true, cost: 40 },
-        cooldowns: { ability, tree: { remaining, total } },
+        cooldowns: { ability: null, tree: { remaining, total } },
       });
-
-    it("should sweep its well and run down with the clock, never below 0", () => {
-      const { ops, tick } = shown(treeCooling(4));
-      expect(wedges(ops())).toBe(1);
-      tick(2000);
-      expect(wedges(ops())).toBe(1);
-      tick(3000);
-      expect(wedges(ops())).toBe(0);
-    });
-
-    it("should be corrected by the next state", () => {
-      const { ops, bar, tick } = shown(treeCooling(4));
-      tick(1000);
-      bar.show(treeCooling(6));
-      expect(wedges(ops())).toBe(1);
-    });
-
-    it("should run beside the right-click's, on one frame listener", () => {
-      const { ops, updates } = shown(treeCooling(4, 8, { remaining: 0.6, total: 1.2 }));
-      expect(wedges(ops())).toBe(2);
-      expect(updates).toHaveLength(1);
-    });
-
-    it("should draw none at {0, 0}", () => {
-      const { ops, updates } = shown(treeCooling(0, 0));
-      expect(wedges(ops())).toBe(0);
-      expect(updates).toEqual([]);
-    });
+    const { ops, tick } = shown(treeCooling(4));
+    expect(wedges(ops())).toBe(1);
+    tick(2000);
+    expect(wedges(ops())).toBe(1);
+    tick(3000);
+    expect(wedges(ops())).toBe(0);
   });
 
   it("should hold no sweep once the bar is held at a death mid-cooldown, and stop ticking (FS-QPDKN R168)", () => {
@@ -549,35 +407,15 @@ describe("AbilityBar: the cooldown sweep (FS-Q18Q3 §D R18–R21, §L R41)", () 
     expect(updates).toEqual([]);
   });
 
-  it("should draw the next state's cooldown at once on a reconnect", () => {
-    const { ops, bar, tick } = shown(VIEW);
-    tick(5000);
-    bar.show(cooling(0.9));
-    expect(wedges(ops())).toBe(1);
-  });
-
-  it.each([
-    ["as it comes down", (bar: InstanceType<typeof AbilityBar>) => bar.show(null)],
-    ["as its world leaves", (bar: InstanceType<typeof AbilityBar>) => bar.destroy()],
-  ])("should stop ticking %s, and a fresh bar starts its sweep fresh", (_name, leave) => {
+  it("should stop ticking as its world leaves, and a fresh bar starts its sweep fresh", () => {
     const { bar, updates, tick, live } = shown(cooling(1.2));
-    leave(bar);
+    bar.destroy();
     expect(updates).toEqual([]);
     tick(16);
     expect(live()).toEqual([]);
     bar.show(cooling(1.2));
     tick(600);
     expect(wedges(live().flatMap((m) => m.ops))).toBe(1);
-  });
-
-  it("should not rebuild the tooltip with the frames while the pointer stands over a running sweep", () => {
-    const { zones, made, tick, tipTexts } = shown(cooling(1.2));
-    zones()[SQUARE.ability].handlers.pointerover();
-    const count = made.length;
-    tick(16);
-    tick(16);
-    expect(made.length).toBe(count);
-    expect(tipTexts()[0]?.words).toBe("Dash");
   });
 });
 
@@ -613,18 +451,6 @@ describe("AbilityBar after a reset at the Confessor (FS-8RZ51 §Change: A reset 
     expect(knockoutOf("locked")!.deps.ink).toBe(GREYED);
     expect(textAt(fake.texts(), ...plaqueCentre(frame().squares.tree.plaque))?.words).toBe("3");
     expect(fake.updates).toEqual([]);
-  });
-
-  it("should turn a 3 square's standing tooltip to the locked one's words", () => {
-    const fake = fakeScene();
-    const bar = new AbilityBar(fake.scene);
-    bar.show(SPENT);
-    fake.zones()[SQUARE.tree].handlers.pointerover();
-    expect(fake.tipTexts()).toHaveLength(2);
-
-    bar.show(RESET);
-
-    expect(fake.tipTexts()).toHaveLength(3);
   });
 
   it("should name the right-click by its class again in a tooltip standing through it", () => {

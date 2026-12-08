@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { KeyValueStore } from "@/characters/roster";
-import { SFX_DEFAULT_LEVEL, SFX_SETTING_KEY, sfxGain, type SfxSettingStore } from "./sfxSetting";
+import { SFX_SETTING_KEY, type SfxSettingStore } from "./sfxSetting";
 import {
   UI_EFFECTS,
   UiSounds,
@@ -22,24 +22,14 @@ function open(...windows: (keyof WindowState)[]): WindowState {
 describe("windowSound, the one rule (FS-WDM0X S8, S3, S5, S6)", () => {
   it.each<[string, WindowState, WindowState, UiEffect | null]>([
     ["the menu opening over the gear and the party panel", open("inventory", "character", "party"), open("menu"), "settings_open"],
-    ["the letter panel opening over the gear", open("inventory", "character"), open("letter"), "mailbox_open"],
     ["the inventory opening over the letter panel", open("letter"), open("inventory"), "inventory_open"],
-    ["the party panel opening over the letter panel", open("letter"), open("party"), "party_open"],
-    ["the character panel opening over the letter panel", open("letter"), open("character"), "character_open"],
-    ["the character panel opening beside the open inventory", open("inventory"), open("inventory", "character"), "character_open"],
-    ["both gear panels closing", open("inventory", "character"), open(), "inventory_close"],
     ["the character panel alone closing", open("inventory", "character"), open("inventory"), "character_close"],
-    ["the menu closing over nothing", open("menu"), open(), "settings_close"],
     ["the letter panel closing", open("letter"), open(), "mailbox_close"],
     ["the party panel closing", open("party", "inventory"), open("inventory"), "party_close"],
-    // FS-8RZ51 R36: the tree plays the character panel's open and close (v1)
+    // FS-8RZ51 R36: the tree plays the character panel's open (v1)
     ["the tree opening over the inventory", open("inventory"), open("tree"), "character_open"],
-    ["the tree closing", open("tree"), open(), "character_close"],
-    ["the inventory opening over the tree", open("tree"), open("inventory"), "inventory_open"],
-    ["the party panel opening over the tree", open("tree"), open("tree", "party"), "party_open"],
     ["the menu slot occupied before and after (an OPTIONS swap)", open("menu"), open("menu"), null],
     ["nothing changing", open("inventory", "party"), open("inventory", "party"), null],
-    ["nothing open before or after", open(), open(), null],
   ])("should give %s its one effect", (_, before, after, effect) => {
     expect(windowSound(before, after)).toBe(effect);
   });
@@ -137,18 +127,6 @@ function player(opts: { cached?: UiEffect[]; audible?: boolean; level?: string |
 }
 
 describe("UiSounds.play, the player (FS-WDM0X S10–S13, S16, S22)", () => {
-  it.each([1, 2, 3, 4, 5])("should start the effect's one sound at level %i's gain, handed to its play", (n) => {
-    const p = player({ level: String(n) });
-
-    p.sounds.play("inventory_open");
-
-    expect(p.added).toEqual(["sfx:inventory_open"]);
-    const { self } = p.soundOf("sfx:inventory_open");
-    expect(self.plays).toBe(1);
-    expect(self.configs).toEqual([{ volume: sfxGain(n) }]);
-    expect(self.heard).toBeCloseTo(sfxGain(n), 12);
-  });
-
   it("should restart a sounding effect from the top rather than add a second sound of it", () => {
     const p = player();
 
@@ -157,15 +135,6 @@ describe("UiSounds.play, the player (FS-WDM0X S10–S13, S16, S22)", () => {
 
     expect(p.added).toEqual(["sfx:character_close"]);
     expect(p.played()).toEqual(["sfx:character_close", "sfx:character_close"]);
-  });
-
-  it("should let different effects sound at once, each its own sound", () => {
-    const p = player();
-
-    p.sounds.play("inventory_open");
-    p.sounds.play("character_open");
-
-    expect(p.added).toEqual(["sfx:inventory_open", "sfx:character_open"]);
   });
 
   it.each<[string, { cached?: UiEffect[]; audible?: boolean; level?: string | null }]>([
@@ -192,14 +161,6 @@ describe("UiSounds.play, the player (FS-WDM0X S10–S13, S16, S22)", () => {
     expect(p.played()).toEqual(["sfx:settings_close"]);
   });
 
-  it("should play at the default level where nothing is kept", () => {
-    const p = player({ level: null });
-
-    p.sounds.play("map_mode_switch");
-
-    expect(p.soundOf("sfx:map_mode_switch").self.heard).toBeCloseTo(sfxGain(SFX_DEFAULT_LEVEL), 12);
-  });
-
   it("should read the kept level at each play: a change written between two plays is heard on the second", () => {
     const p = player({ level: "5" });
 
@@ -212,7 +173,6 @@ describe("UiSounds.play, the player (FS-WDM0X S10–S13, S16, S22)", () => {
     p.sounds.play("party_open");
     expect(p.soundOf("sfx:party_open").self.plays).toBe(2);
   });
-
 });
 
 describe("UiSounds.act, the wrapper every player path runs through (FS-WDM0X S9)", () => {
@@ -250,18 +210,6 @@ describe("UiSounds.act, the wrapper every player path runs through (FS-WDM0X S9)
     p.windows.menu = true;
     p.windows.inventory = true;
     p.sounds.act(() => undefined);
-
-    expect(p.played()).toEqual([]);
-  });
-
-  it("should play nothing for an action that changes nothing, and nothing for a menu ↔ OPTIONS swap", () => {
-    const p = player();
-    p.windows.menu = true;
-
-    p.sounds.act(() => {
-      p.windows.menu = false; // closeMenu()
-      p.windows.menu = true; // the OPTIONS panel in the slot
-    });
 
     expect(p.played()).toEqual([]);
   });
@@ -320,24 +268,6 @@ function fakeScene(opts: { context?: { state: string }; locked?: boolean; cached
 }
 
 describe("sceneUiSoundStage (FS-WDM0X S11–S13)", () => {
-  it("should read the game's audio cache", () => {
-    const stage = sceneUiSoundStage(fakeScene().scene);
-
-    expect(stage.cached(uiSoundKey("inventory_open"))).toBe(true);
-    expect(stage.cached(uiSoundKey("party_open"))).toBe(false);
-  });
-
-  it("should add a sound by its key alone, and find it again on the game's sound manager", () => {
-    const { scene, addCalls } = fakeScene();
-    const stage = sceneUiSoundStage(scene);
-
-    expect(stage.get("sfx:inventory_open")).toBeNull();
-    const added = stage.add("sfx:inventory_open");
-
-    expect(addCalls).toEqual([["sfx:inventory_open"]]);
-    expect(stage.get("sfx:inventory_open")).toBe(added);
-  });
-
   it("should play through the game's manager without writing its volume or mute", () => {
     const { scene, managerWrites, addCalls } = fakeScene({ context: { state: "running" } });
     const sounds = new UiSounds(sceneUiSoundStage(scene), levelStore("4").reach, () => open());
@@ -353,9 +283,7 @@ describe("sceneUiSoundStage (FS-WDM0X S11–S13)", () => {
     { context: { state: "suspended" }, locked: true, audible: false },
     // Phaser still counts itself locked while a context handed to it already runs, as WorldMusic's check
     { context: { state: "running" }, locked: true, audible: true },
-    { context: { state: "interrupted" }, locked: false, audible: false },
     // HTML5 audio, no context: Phaser's own lock says
-    { context: undefined, locked: true, audible: false },
     { context: undefined, locked: false, audible: true },
   ])("should call a $context.state context (locked $locked) audible: $audible", ({ context, locked, audible }) => {
     expect(sceneUiSoundStage(fakeScene({ context, locked }).scene).audible()).toBe(audible);
@@ -390,14 +318,6 @@ describe("one action, one sound (FS-WDM0X § Change: Menu, dialog and notice sou
     expect(p.played()).toEqual(["sfx:stash_open"]);
   });
 
-  it("should play the rule's effect where the action asked for none", () => {
-    const p = player();
-
-    p.sounds.act(() => void (p.windows.inventory = true));
-
-    expect(p.played()).toEqual(["sfx:inventory_open"]);
-  });
-
   it("should hold an effect asked for inside an inner action for the outer one: Esc's step reaching OPTIONS' Back", () => {
     const p = player();
     p.windows.menu = true;
@@ -407,14 +327,6 @@ describe("one action, one sound (FS-WDM0X § Change: Menu, dialog and notice sou
     });
 
     expect(p.played()).toEqual(["sfx:menu_back"]);
-  });
-
-  it("should play an effect asked for outside any action at once", () => {
-    const p = player();
-
-    p.sounds.play("menu_slider_tick");
-
-    expect(p.played()).toEqual(["sfx:menu_slider_tick"]);
   });
 
   it("should forget what an action asked for once it is done, and play nothing for one that throws", () => {

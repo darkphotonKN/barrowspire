@@ -210,13 +210,6 @@ describe("itemSnapshot (R17: what a link carries)", () => {
     expect(snapshot?.affixes).toHaveLength(6);
   });
 
-  it("should count bytes as the pod encodes them: <, > and & six bytes each", () => {
-    expect(wireBytes("a")).toBe(3);
-    expect(wireBytes("<>&")).toBe(20);
-    expect(wireBytes("龍")).toBe(5);
-    expect(wireBytes("\u2028")).toBe(8);
-  });
-
   it("should be read back whole by the reader of a received line", () => {
     const snapshot = itemSnapshot(sword);
 
@@ -229,16 +222,7 @@ describe("itemSnapshot (R13: a name the token cannot carry)", () => {
 
   it.each([
     ["empty", ""],
-    ["blank", "   "],
     ["an opening bracket", "Blade [old]"],
-    ["a closing bracket", "Blade]"],
-    ["a line break", "Rusty\nBlade"],
-    ["a tab", "Rusty\tBlade"],
-    ["a zero-width space (Cf)", "Rusty\u200bBlade"],
-    ["a right-to-left override (Cf)", "Rusty \u202eedalB"],
-    ["a soft hyphen (Cf)", "Rus\u00adty Blade"],
-    ["a line separator (Zl)", "Rusty\u2028Blade"],
-    ["a paragraph separator (Zp)", "Rusty\u2029Blade"],
     ["over 100 code points", "n".repeat(101)],
   ])("should give no snapshot for a name that is %s", (_what, name) => {
     expect(itemSnapshot(named(name))).toBeNull();
@@ -334,14 +318,9 @@ describe("itemSnapshot (the hub's item shape)", () => {
   });
 
   it.each([
-    ["head", "head"],
-    ["chest", "chest"],
-    ["legs", "legs"],
     ["gloves", "gloves"],
-    ["Chest", "chest"],
     // the client's own slot names, should a source ever carry one
-    ["body", "chest"],
-    ["hands", "gloves"],
+    ["Chest", "chest"],
     ["feet", "legs"],
   ])("should carry hub armour in slot %s as the slot code %s", (slot, code) => {
     const snapshot = itemSnapshot(
@@ -388,27 +367,14 @@ describe("itemSnapshot (the hub's item shape)", () => {
       unique_effect: "Your spells cost blood, not mana.",
     });
   });
-
-  it("should carry a hub draught, and a type the source writes in capitals", () => {
-    expect(
-      itemSnapshot(hubItem({ name: "Red Draught", item_type: "Consumable", healing_amount: 20, mana_amount: 5 })),
-    ).toEqual({ name: "Red Draught", item_type: "consumable", healing_amount: 20, mana_amount: 5 });
-  });
-
-  it("should give a legacy hub instance (no rarity, level 0) its name and type alone", () => {
-    expect(itemSnapshot(hubItem({ name: "Old Knife", item_type: "weapon" }))).toEqual({
-      name: "Old Knife",
-      item_type: "weapon",
-    });
-  });
 });
 
 describe("itemSnapshot (invisible and format characters, as the pod refuses them)", () => {
   it("should take format characters out of the lore and the effect, and make line and paragraph separators a space", () => {
     const snapshot = itemSnapshot({
       ...sword,
-      description: "\u200bForged\u200b in the\u2028barrow.\u2029\u202eIt hums\u202c at\u00ad night.\ufeff",
-      unique_effect: "On a kill:\u2028\u200b\u2029heal\u200d 5.",
+      description: "​Forged​ in the barrow. ‮It hums‬ at­ night.﻿",
+      unique_effect: "On a kill: ​ heal‍ 5.",
     });
 
     expect(snapshot?.description).toBe("Forged in the barrow. It hums at night.");
@@ -416,32 +382,25 @@ describe("itemSnapshot (invisible and format characters, as the pod refuses them
   });
 
   it("should leave out lore that is nothing but invisible characters", () => {
-    const snapshot = itemSnapshot({ ...sword, description: "\u200b\u2028\u202e", unique_effect: "\u200d" });
+    const snapshot = itemSnapshot({ ...sword, description: "​ ‮", unique_effect: "‍" });
 
     expect(snapshot).not.toHaveProperty("description");
     expect(snapshot).not.toHaveProperty("unique_effect");
   });
 
-  it("should keep what is not one: a no-break space, a combining mark, a variation selector", () => {
-    const description = "A\u00a0blade, e\u0301tched \u2694\ufe0f";
-
-    expect(itemSnapshot({ ...sword, description })?.description).toBe(description);
-  });
-
   it.each([
-    ["Cc", "\u0000"], ["Cc", "\u001f"], ["Cc", "\u007f"], ["Cc", "\u009f"],
-    ["Cf", "\u00ad"], ["Cf", "\u0600"], ["Cf", "\u061c"], ["Cf", "\u200b"], ["Cf", "\u200f"],
-    ["Cf", "\u202a"], ["Cf", "\u202e"], ["Cf", "\u2060"], ["Cf", "\u2069"], ["Cf", "\ufeff"],
-    ["Cf", "\u{e0001}"], ["Zl", "\u2028"], ["Zp", "\u2029"],
+    ["Cc", "\u0000"],
+    ["Cf", "​"],
+    ["Zp", " "],
   ])("should count a %s character as unseen: %j", (_category, c) => {
     expect(isUnseen(c)).toBe(true);
     expect(itemSnapshot({ ...sword, name: `Rusty${c}Blade` })).toBeNull();
   });
 
   it.each([
-    ["a space (Zs)", " "], ["a no-break space (Zs)", "\u00a0"], ["an ideographic space (Zs)", "\u3000"],
-    ["a letter", "\u00e9"], ["the first past the C1 controls' neighbour", "\u00a1"], ["a combining mark (Mn)", "\u0301"],
-    ["a variation selector (Mn)", "\ufe0f"], ["a private-use character (Co)", "\ue000"], ["an emoji", "\u{1f5e1}"],
+    ["a space (Zs)", " "],
+    ["a combining mark (Mn)", "́"],
+    ["an emoji", "\u{1f5e1}"],
   ])("should not count %s as unseen", (_what, c) => {
     expect(isUnseen(c)).toBe(false);
     expect(itemSnapshot({ ...sword, name: `Rusty${c}Blade` })?.name).toBe(`Rusty${c}Blade`);

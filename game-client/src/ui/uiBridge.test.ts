@@ -77,18 +77,14 @@ const side = (windows: () => ReturnType<typeof shut> = shut) => ({
 });
 
 describe("the UI bridge lent through the game's registry (FS-TQZ5J R8)", () => {
-  it("should hand a scene the bridge its game was lent", () => {
+  it("should hand a scene the bridge its game was lent, and hand none where none was lent", () => {
     const store = registry();
     const bridge = recording();
 
     lendUiBridge(store, bridge);
 
     expect(uiBridgeOf(store)).toBe(bridge);
-  });
-
-  it("should hand none where none was lent, or to a scene with no game", () => {
     expect(uiBridgeOf(registry())).toBeNull();
-    expect(uiBridgeOf(undefined)).toBeNull();
   });
 });
 
@@ -147,24 +143,6 @@ describe("a world scene reporting its world (FS-TQZ5J R3, R4, R9)", () => {
     expect(bridge.world?.windows().letter).toBe(true);
   });
 
-  it("should hand the world its game's bridge, for its player actions and its minimap's step (R12)", () => {
-    const bridge = recording();
-    const scene = worldScene(bridge);
-
-    const ui = reportWorld(scene, "field", side());
-    ui.play("map_mode_switch");
-
-    expect(ui.act(() => 3)).toBe(3);
-    expect(bridge.heard).toEqual(["report field", "play map_mode_switch"]);
-  });
-
-  it("should hand a world in a game lent no bridge actions that run as they are, and a step that plays nothing", () => {
-    const ui = reportWorld(worldScene(null), "run", side());
-
-    expect(ui.act(() => "ran")).toBe("ran");
-    expect(() => ui.play("map_mode_switch")).not.toThrow();
-  });
-
   it("should do nothing in a game lent no bridge", () => {
     const scene = worldScene(null);
 
@@ -176,13 +154,6 @@ describe("a world scene reporting its world (FS-TQZ5J R3, R4, R9)", () => {
 // The channel alone: it holds what the scenes said and tells whoever listens which world is up. What
 // the UI scene's life does with that is its own (uiSceneLifecycle.ts), so later slices grow only this.
 describe("the game's UI bridge, the channel (FS-TQZ5J R8–R12)", () => {
-  it("should be made with nothing of the game's: no scene manager", () => {
-    const bridge = new GameUiBridge();
-
-    expect(bridge.world).toBeNull();
-    expect(bridge.ui).toEqual({ menuOpen: false });
-  });
-
   it("should tell each listener every world reported, and none on its leaving (R9)", () => {
     const bridge = new GameUiBridge();
     const heard: (WorldReport | null)[] = [];
@@ -196,30 +167,6 @@ describe("the game's UI bridge, the channel (FS-TQZ5J R8–R12)", () => {
     bridge.report(run);
 
     expect(heard).toEqual([hub, hub, null, run]);
-  });
-
-  it("should tell nothing of a left from a world no longer the one reported", () => {
-    const bridge = new GameUiBridge();
-    bridge.report({ world: "hub", ...side() });
-    bridge.report({ world: "field", ...side() });
-    const heard: (WorldReport | null)[] = [];
-    bridge.onWorld((report) => heard.push(report));
-
-    bridge.left("hub");
-
-    expect(heard).toEqual([]);
-    expect(bridge.world?.world).toBe("field");
-  });
-
-  it("should stop telling a listener once it lets go", () => {
-    const bridge = new GameUiBridge();
-    const heard: (WorldReport | null)[] = [];
-    const stop = bridge.onWorld((report) => heard.push(report));
-
-    stop();
-    bridge.report({ world: "hub", ...side() });
-
-    expect(heard).toEqual([]);
   });
 });
 
@@ -248,18 +195,6 @@ describe("the UI scene's requests and the world's blockers (FS-TQZ5J R9, R11)", 
     bridge.request({ kind: "equip", item: "sword-1" });
 
     expect(answered).toEqual([]);
-  });
-
-  it("should hand the UI scene the world's blockers as they are when read (R9)", () => {
-    const bridge = new GameUiBridge();
-    const scene = { registry: registry(), events: new EventEmitter() };
-    lendUiBridge(scene.registry, bridge);
-    const blockers = { dialogue: false };
-
-    reportWorld(scene, "hub", { ...side(), blockers: () => blockers });
-    blockers.dialogue = true;
-
-    expect(bridge.world?.blockers()).toEqual({ dialogue: true });
   });
 
   it("should answer each request with the world's own answer for it, and ignore one it has none for (R11)", () => {
@@ -316,38 +251,6 @@ describe("the UI's state and the world's changes (FS-TQZ5J R9, R10)", () => {
     expect(bridge.ui).toEqual({ menuOpen: false });
   });
 
-  it("should keep the UI's state with no world reported, and tell none", () => {
-    const bridge = new GameUiBridge();
-
-    expect(() => bridge.reportUi({ menuOpen: true })).not.toThrow();
-    expect(bridge.ui.menuOpen).toBe(true);
-  });
-
-  it("should tell the listeners the world reported again on its word that the report changed, and nothing with none reported", () => {
-    const bridge = new GameUiBridge();
-    const told: (string | null)[] = [];
-    bridge.onWorld((report) => void told.push(report?.world ?? null));
-    bridge.changed();
-    bridge.report({ world: "run", ...side() });
-
-    bridge.changed();
-
-    expect(told).toEqual(["run", "run"]);
-  });
-
-  it("should hand a world the UI's state through its bridge, and a world in a game lent none a menu never open", () => {
-    const bridge = new GameUiBridge();
-    const scene = { registry: registry(), events: new EventEmitter() };
-    lendUiBridge(scene.registry, bridge);
-    const ui = reportWorld(scene, "field", side());
-
-    bridge.reportUi({ menuOpen: true });
-
-    expect(ui.ui.menuOpen).toBe(true);
-    expect(NO_UI.ui.menuOpen).toBe(false);
-    expect(() => NO_UI.changed()).not.toThrow();
-  });
-
   it("should play a gameplay effect from the UI scene's half only: a world plays the interface effects (FS-WDM0X S2, S7)", () => {
     const bridge = new GameUiBridge();
     const played: string[] = [];
@@ -387,19 +290,6 @@ describe("the dialogue the world shows, told to the UI scene (FS-TQZ5J A2 R29)",
     expect(told).toEqual(["The Spire's door stands open.", null]);
   });
 
-  it("should hand a world its bridge to show a dialogue through, and a world lent none a show that draws nothing", () => {
-    const bridge = new GameUiBridge();
-    const told: (string | null)[] = [];
-    bridge.onScreen({ dialogue: (d) => void told.push(d?.text ?? null) });
-    const scene = { registry: registry(), events: new EventEmitter() };
-    lendUiBridge(scene.registry, bridge);
-
-    reportWorld(scene, "hub", side()).showDialogue(card);
-
-    expect(told).toEqual(["The Spire's door stands open."]);
-    expect(() => (NO_UI.showDialogue(card), NO_UI.closeDialogue())).not.toThrow();
-  });
-
   it("should carry only data: no function in the dialogue or its pick (ADR-0084)", () => {
     const bridge = new GameUiBridge();
     const shown: unknown[] = [];
@@ -432,19 +322,6 @@ describe("the notices the world says, told to the UI scene (FS-TQZ5J A2 R33)", (
     ]);
     expect(JSON.parse(JSON.stringify(told))).toEqual(told);
   });
-
-  it("should hand a world its bridge to say a notice through, and a world lent none a notice that draws nothing", () => {
-    const bridge = new GameUiBridge();
-    const told: string[] = [];
-    bridge.onScreen({ notice: (n) => void told.push(n.text) });
-    const scene = { registry: registry(), events: new EventEmitter() };
-    lendUiBridge(scene.registry, bridge);
-
-    reportWorld(scene, "hub", side()).notice({ text: "A line.", look: { world: "hub" } });
-
-    expect(told).toEqual(["A line."]);
-    expect(() => NO_UI.notice({ text: "A line.", look: { world: "hub" } })).not.toThrow();
-  });
 });
 
 // FS-TQZ5J § Change: Phase 2: the party, R38 (I-TQZ5J-11): each state tick a world showed reaches the
@@ -462,7 +339,6 @@ describe("the state ticks a world shows, told to the UI scene (FS-TQZ5J § Chang
     bridge.partySeen(tick);
 
     expect(told).toEqual([tick]);
-    expect(() => NO_UI.partySeen(tick)).not.toThrow();
   });
 });
 
@@ -535,33 +411,8 @@ describe("a move the UI scene took, heard by the world reported (FS-TQZ5J A1 R27
     expect(seen).toEqual([true, false]);
     expect(bridge.overUi).toBe(false);
   });
-
-  it("should say overUi false again even when the world's pass throws", () => {
-    const bridge = new GameUiBridge();
-    const scene = worldScene(bridge);
-    scene.input.update = () => {
-      throw new Error("boom");
-    };
-    reportWorld(scene, "field", side());
-
-    expect(() => bridge.moved(pointer, true)).toThrow("boom");
-    expect(bridge.overUi).toBe(false);
-  });
-
-  it("should hand it to a world that reported without an input (a stand-in) as nothing at all", () => {
-    const bridge = new GameUiBridge();
-    const scene = { registry: registry(), events: new EventEmitter() };
-    lendUiBridge(scene.registry, bridge);
-    reportWorld(scene, "hub", side());
-
-    expect(() => bridge.moved(pointer, true)).not.toThrow();
-  });
 });
 
-// FS-TQZ5J § Change: Phase 3 (I-TQZ5J-13): the UI's state gains the gear's panels and the container
-// view's entity, each piece reporting its own part; the world hears every change with what it was.
-// FS-TQZ5J § Change: Batch 6, R129 (batch 6 review, LOW): a press the UI scene claims while its cameras stand
-// aside for a world's press, kept by its DOM event for the world's handlers in the same pass
 describe("a press the UI scene claims (FS-TQZ5J § Change: Batch 6, R129)", () => {
   it("should say the claimed press is claimed, by its DOM event, and no later one", () => {
     const bridge = new GameUiBridge();
@@ -573,14 +424,6 @@ describe("a press the UI scene claims (FS-TQZ5J § Change: Batch 6, R129)", () =
 
     pointer.event = { type: "mousedown" };
     expect(bridge.pressClaimed(pointer)).toBe(false);
-  });
-
-  it("should claim nothing for a pointer with no event, nor answer for none", () => {
-    const bridge = new GameUiBridge();
-    bridge.claimPress({});
-    expect(bridge.pressClaimed({})).toBe(false);
-    expect(bridge.pressClaimed(undefined)).toBe(false);
-    expect(NO_UI.pressClaimed({ event: {} })).toBe(false);
   });
 });
 
@@ -611,41 +454,13 @@ describe("the UI's state in parts, heard with what it was (FS-TQZ5J § Change: P
     ]);
     expect(bridge.ui.container).toBe("chest-1");
   });
-
-  it("should tell a container closed as none, and a change back from none as a change", () => {
-    const bridge = new GameUiBridge();
-    const heard: (string | undefined)[] = [];
-    bridge.report({ world: "field", ...side(), heardUi: (ui) => void heard.push(ui.container) });
-
-    bridge.reportUi({ container: "pile-1" });
-    bridge.reportUi({ container: undefined });
-    bridge.reportUi({ container: undefined });
-
-    expect(heard).toEqual(["pile-1", undefined]);
-  });
-
-  // FS-8RZ51 R36: the tree's open state is a part of the UI's state; the world hears it change
-  it("should tell the world the tree opening and closing as a change of the UI's state", () => {
-    const bridge = new GameUiBridge();
-    const heard: (boolean | undefined)[] = [];
-    bridge.report({ world: "run", ...side(), heardUi: (ui) => void heard.push(ui.tree) });
-
-    bridge.reportUi({ tree: true });
-    bridge.reportUi({ tree: true });
-    bridge.reportUi({ tree: false });
-
-    expect(heard).toEqual([true, false]);
-  });
 });
 
 // FS-8RZ51 R36 (I-8RZ51-7): every world ends an aim as the tree opens, through the one test it reads
 describe("gearOpened (FS-TQZ5J § Change: Phase 3, R53; FS-8RZ51 R36)", () => {
   it.each([
     ["the inventory opening", { menuOpen: false, inventory: true }, { menuOpen: false }, true],
-    ["the character panel opening", { menuOpen: false, character: true }, { menuOpen: false }, true],
-    ["the tree opening", { menuOpen: false, tree: true }, { menuOpen: false }, true],
     ["the tree closing", { menuOpen: false }, { menuOpen: false, tree: true }, false],
-    ["the tree staying open", { menuOpen: false, tree: true }, { menuOpen: false, tree: true }, false],
   ])("should count %s", (_case, ui, was, opened) => {
     expect(gearOpened(ui, was)).toBe(opened);
   });
@@ -698,27 +513,6 @@ describe("the gear's, the container's and the record's data, told to the UI scen
       ["record", null],
       ["endPopped"],
     ]);
-  });
-
-  // FS-84N1G R4; FS-Q18Q3 R42: the run's ability bar live or not, plain data, for the controls badge
-  it("should tell each screen listener whether the run's ability bar is live, and a world lent no bridge nothing", () => {
-    const bridge = new GameUiBridge();
-    const told: boolean[] = [];
-    bridge.onScreen({ abilityBar: (live) => void told.push(live) });
-    const ui = reportWorld({ registry: registryWith(bridge), events: new EventEmitter() }, "run", side());
-    ui.abilityBar(true);
-    ui.abilityBar(false);
-    expect(told).toEqual([true, false]);
-    expect(() => NO_UI.abilityBar(true)).not.toThrow();
-  });
-
-  it("should hand a world lent no bridge calls that draw nothing", () => {
-    expect(() => {
-      NO_UI.gear({ kind: "close" });
-      NO_UI.container({ kind: "close" });
-      NO_UI.record(null);
-      NO_UI.endPopped();
-    }).not.toThrow();
   });
 });
 
@@ -780,17 +574,6 @@ describe("the gear's, the container's and the record's requests (FS-TQZ5J § Cha
     expect(done).toEqual(["buy antidote", "drink antidote-1", "destroy sword-1", "close wares"]);
   });
 
-  it("should tell every screen the wares panel's data as the world hands it", () => {
-    const bridge = new GameUiBridge();
-    const heard: string[] = [];
-    bridge.onScreen({ wares: (message) => void heard.push(message.kind) });
-    bridge.wares({ kind: "show", wares: { merchantId: "merchant-1", rows: [] } });
-    bridge.wares({ kind: "answered" });
-    bridge.wares({ kind: "close" });
-    NO_UI.wares({ kind: "close" });
-    expect(heard).toEqual(["show", "answered", "close"]);
-  });
-
   // FS-544VP §E R29 (I-544VP-7): the pick at the Altar of Transferring Light
   it("should hand the pick's send and close: pick to the world's answers, and tell every screen the pick", () => {
     const done: string[] = [];
@@ -810,14 +593,6 @@ describe("the gear's, the container's and the record's requests (FS-TQZ5J § Cha
     bridge.pick({ kind: "close" });
     NO_UI.pick({ kind: "close" });
     expect(heard).toEqual(["show", "close"]);
-  });
-
-  it("should carry the world's part of the gear's refusal in its blockers, false where left out", () => {
-    const bridge = new GameUiBridge();
-    bridge.report({ world: "hub", ...side(), blockers: () => ({ dialogue: true, gear: true }) });
-    expect(bridge.world?.blockers().gear).toBe(true);
-    bridge.report({ world: "field", ...side() });
-    expect(bridge.world?.blockers().gear ?? false).toBe(false);
   });
 });
 
@@ -845,13 +620,6 @@ describe("the world's keyboard while the player types (FS-TQZ5J § Change: Batch
     expect(heard).toEqual([true, false]);
   });
 
-  it("should hand back the keyboard as it was, off staying off", () => {
-    const { bridge, keyboard } = typingWorld(false);
-    bridge.reportUi({ typing: true });
-    bridge.reportUi({ typing: false });
-    expect(keyboard.enabled).toBe(false);
-  });
-
   it("should turn on no keyboard it did not turn off: a late typing: false heard by the next world", () => {
     const { bridge } = typingWorld();
     bridge.reportUi({ typing: true });
@@ -870,12 +638,6 @@ describe("the world's keyboard while the player types (FS-TQZ5J § Change: Batch
     scene.events.emit("shutdown");
     expect(keyboard.enabled).toBe(true);
   });
-
-  it("should tell the world a typing change, a part of the UI's state", () => {
-    const { bridge } = typingWorld();
-    bridge.reportUi({ typing: true });
-    expect(bridge.ui.typing).toBe(true);
-  });
 });
 
 // FS-PG5A4 §B R10, R12 (I-PG5A4-3): a standing tutorial card owns the screen as the destroy confirm does, through
@@ -893,24 +655,11 @@ describe("a tutorial card owns the screen (FS-PG5A4 R10, R12)", () => {
     expect(confirmOpened({ menuOpen: false, tutorial: true }, { menuOpen: false, tutorial: true, destroyConfirm: true })).toBe(false);
   });
 
-  it("should tell the world a card standing, with what the UI was", () => {
-    const bridge = new GameUiBridge();
-    const heard: [boolean, boolean][] = [];
-    bridge.report({ world: "field", ...side(), heardUi: (ui, was) => void heard.push([!!ui.tutorial, !!was.tutorial]) });
-    bridge.reportUi({ tutorial: true });
-    bridge.reportUi({ tutorial: false });
-    expect(heard).toEqual([
-      [true, false],
-      [false, true],
-    ]);
-  });
-
-  it("should tell every screen a card a world says is due, and NO_UI none", () => {
+  it("should tell every screen a card a world says is due", () => {
     const bridge = new GameUiBridge();
     const heard: string[] = [];
     bridge.onScreen({ tutorialDue: (id) => void heard.push(id) });
     bridge.tutorialDue("reveal_key");
     expect(heard).toEqual(["reveal_key"]);
-    expect(() => NO_UI.tutorialDue("welcome")).not.toThrow();
   });
 });

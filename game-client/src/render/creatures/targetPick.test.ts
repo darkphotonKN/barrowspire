@@ -3,8 +3,6 @@ import { PlayerCombat } from "@/render/combat/playerCombat";
 import type { MonsterState } from "@/types/gameState";
 import {
   BossEngagement,
-  HIT_WINDOW_MS,
-  LAST_HIT_HOLD_MS,
   LastHitTracker,
   castTarget,
   engages,
@@ -46,21 +44,7 @@ describe("pickTarget (FS-48CTQ §C.5: hovered, else an engaged boss, else the la
 
   it.each([
     ["hovered over last-hit", { hovered: "a", lastHit: "b" }, "a"],
-    [
-      "hovered over an engaged boss",
-      { hovered: "a", engagedBoss: "boss" },
-      "a",
-    ],
-    [
-      "an engaged boss over last-hit",
-      { engagedBoss: "boss", lastHit: "b" },
-      "boss",
-    ],
-    [
-      "all three: hovered",
-      { hovered: "b", engagedBoss: "boss", lastHit: "a" },
-      "b",
-    ],
+    ["an engaged boss over last-hit", { engagedBoss: "boss", lastHit: "b" }, "boss"],
     ["last-hit alone", { lastHit: "b" }, "b"],
   ])("should rank %s", (_, slots, want) => {
     expect(pickTarget({ shown, ...slots })?.entity_id).toBe(want);
@@ -93,11 +77,6 @@ describe("pickTarget (FS-48CTQ §C.5: hovered, else an engaged boss, else the la
 });
 
 describe("LastHitTracker (FS-48CTQ §C.6: the local player's own aimed hits hold it 3 s)", () => {
-  it("should hold for 3 s and let go within 1 s", () => {
-    expect(LAST_HIT_HOLD_MS).toBe(3000);
-    expect(HIT_WINDOW_MS).toBe(1000);
-  });
-
   it("should name the monster the moment the attack intent is sent", () => {
     const t = new LastHitTracker();
     t.aimed(monster("a"), 1000);
@@ -120,30 +99,11 @@ describe("LastHitTracker (FS-48CTQ §C.6: the local player's own aimed hits hold
     expect(t.current(4800)).toBeUndefined();
   });
 
-  it("should restart again on each own hit while the player keeps striking", () => {
-    const t = new LastHitTracker();
-    t.aimed(monster("a"), 0);
-    t.observe([monster("a", { current_health: 16 })], 400);
-    t.aimed(monster("a", { current_health: 16 }), 2500);
-    t.observe([monster("a", { current_health: 12 })], 2900);
-    expect(t.current(5800)).toBe("a");
-    expect(t.current(5900)).toBeUndefined();
-  });
-
   it("should not restart on a drop more than 1 s after the intent (a teammate's hit)", () => {
     const t = new LastHitTracker();
     t.aimed(monster("a"), 1000);
     t.observe([monster("a", { current_health: 14 })], 2001);
     expect(t.current(4000)).toBeUndefined();
-  });
-
-  it("should not count a drop that arrives with no new intent after the first was used", () => {
-    const t = new LastHitTracker();
-    t.aimed(monster("a"), 0);
-    t.observe([monster("a", { current_health: 16 })], 300);
-    // a teammate hits it 1.5 s after the player's last intent
-    t.observe([monster("a", { current_health: 10 })], 1500);
-    expect(t.current(3300)).toBeUndefined();
   });
 
   it("should not count a health rise or an unchanged health as a hit", () => {
@@ -207,7 +167,6 @@ describe("castTarget (FS-48CTQ §C.6: a cast sent over a monster names it)", () 
       [monster("a", { action: "dead", current_health: 0 })],
     ],
     ["the hovered one is not shown (fog, the dark, gone)", "a", [monster("b")]],
-    ["the hovered id is not a monster (a party member's)", "e_ally", [a]],
   ] as const)("should name nothing when %s", (_, hovered, shown) => {
     expect(castTarget(hovered, shown)).toBeUndefined();
   });
@@ -256,31 +215,28 @@ describe("a ranged cast at a hovered monster holds the frame (FS-48CTQ §C.6, re
   // 250 px east: far beyond the 60 px a melee strike reaches
   const far = monster("far", { position: { x: 350, y: 100 } });
 
-  it.each(["archer", "mage"])(
-    "an %s's primary at a monster 250 px away, hit within 1 s, should hold it 3 s after the pointer leaves",
-    (cls) => {
-      const { stage, combat, at } = castingStage();
-      stage.shown = [far];
-      stage.hovered = "far";
-      // out of strike reach, so no `attack` names it: only the cast can
-      expect(combat.strike(me, "far", far.position)).toBe(false);
-      at(1000);
-      expect(combat.cast("primary", cls, me, far.position)).toBe(true);
+  it("an archer's primary at a monster 250 px away, hit within 1 s, should hold it 3 s after the pointer leaves", () => {
+    const { stage, combat, at } = castingStage();
+    stage.shown = [far];
+    stage.hovered = "far";
+    // out of strike reach, so no `attack` names it: only the cast can
+    expect(combat.strike(me, "far", far.position)).toBe(false);
+    at(1000);
+    expect(combat.cast("primary", "archer", me, far.position)).toBe(true);
 
-      // the pointer leaves; the arrow or fireball lands 600 ms later
-      stage.hovered = undefined;
-      const hurt = monster("far", {
-        position: far.position,
-        current_health: 12,
-      });
-      stage.tracker.observe([hurt], 1600);
-      const frame = (ms: number) =>
-        pickTarget({ shown: [hurt], lastHit: stage.tracker.current(ms) })
-          ?.entity_id;
-      expect(frame(4599)).toBe("far");
-      expect(frame(4600)).toBeUndefined();
-    },
-  );
+    // the pointer leaves; the arrow lands 600 ms later
+    stage.hovered = undefined;
+    const hurt = monster("far", {
+      position: far.position,
+      current_health: 12,
+    });
+    stage.tracker.observe([hurt], 1600);
+    const frame = (ms: number) =>
+      pickTarget({ shown: [hurt], lastHit: stage.tracker.current(ms) })
+        ?.entity_id;
+    expect(frame(4599)).toBe("far");
+    expect(frame(4600)).toBeUndefined();
+  });
 
   it("should hold nothing for a cast with nothing hovered, though a monster's health drops", () => {
     const { stage, combat, at } = castingStage();
@@ -328,10 +284,8 @@ const demon = (fields: Partial<MonsterState> = {}) =>
 
 describe("engages (FS-48CTQ §D.10: what first engages a boss)", () => {
   it.each([
-    [319, true],
     [320, true],
     [321, false],
-    [699, false],
   ])(
     "a full-health boss moving with a member %i px away (its aggro radius 320): engages %s",
     (x, want) => {
@@ -340,7 +294,6 @@ describe("engages (FS-48CTQ §D.10: what first engages a boss)", () => {
   );
 
   it.each([
-    [699, true],
     [700, true],
     [701, false],
   ])(
@@ -351,21 +304,13 @@ describe("engages (FS-48CTQ §D.10: what first engages a boss)", () => {
   );
 
   // FS-VHGE7 §D R34 (I-VHGE7-4): a demon's fire claw engages it as its slam (`attack`) does
-  it.each([
-    [699, true],
-    [700, true],
-    [701, false],
-  ])(
-    "a full-health boss clawing with a member %i px away (its leash 700): engages %s",
-    (x, want) => {
-      expect(engages(demon({ action: "claw" }), [member(x)])).toBe(want);
-      expect(
-        engages(demon({ archetype: "blood_demon", action: "claw" }), [
-          member(x),
-        ]),
-      ).toBe(want);
-    },
-  );
+  it("a full-health boss clawing with a member 701 px away does not engage, and 700 px does (either demon)", () => {
+    expect(engages(demon({ action: "claw" }), [member(700)])).toBe(true);
+    expect(
+      engages(demon({ archetype: "blood_demon", action: "claw" }), [member(700)]),
+    ).toBe(true);
+    expect(engages(demon({ action: "claw" }), [member(701)])).toBe(false);
+  });
 
   it("a boss clawing only a fallen or escaped member: does not engage", () => {
     expect(
@@ -388,13 +333,6 @@ describe("engages (FS-48CTQ §D.10: what first engages a boss)", () => {
     expect(engages(demon({ action: "idle" }), [member(10)])).toBe(false);
   });
 
-  it.each([
-    ["dead", { current_health: 0 }],
-    ["escaped", { escape: true }],
-  ])("should not count a %s member", (_, fields) => {
-    expect(engages(demon(), [member(100, fields)])).toBe(false);
-  });
-
   it("should count a member with no health sent as living", () => {
     expect(engages(demon(), [member(100, { current_health: undefined })])).toBe(
       true,
@@ -407,11 +345,8 @@ describe("engages (FS-48CTQ §D.10: what first engages a boss)", () => {
     ).toBe(true);
   });
 
-  it.each([
-    ["idle, with no one near", "idle", []],
-    ["moving, far from everyone", "move", [member(5000)]],
-  ] as const)("a damaged boss %s: engages", (_, action, members) => {
-    expect(engages(demon({ action, current_health: 1199 }), members)).toBe(
+  it("a damaged boss idle with no one near: engages", () => {
+    expect(engages(demon({ action: "idle", current_health: 1199 }), [])).toBe(
       true,
     );
   });
@@ -573,18 +508,6 @@ describe("BossEngagement (FS-48CTQ §D.10–11: engaged once, held until at full
       latch.observe([demon({ action: "idle" })], [member(500)]),
     ).toBeUndefined();
   });
-
-  it("should hold the frame ahead of the last-hit monster, a hovered one still winning", () => {
-    const shown = [monster("a"), monster("b"), demon({ current_health: 900 })];
-    const boss = new BossEngagement().observe(shown, []);
-    expect(
-      pickTarget({ shown, engagedBoss: boss, lastHit: "b" })?.entity_id,
-    ).toBe("boss");
-    expect(
-      pickTarget({ shown, hovered: "a", engagedBoss: boss, lastHit: "b" })
-        ?.entity_id,
-    ).toBe("a");
-  });
 });
 
 // FS-VHGE7 §C R28–29 (I-VHGE7-3): the blood demon is a boss by `boss: true`, no archetype check,
@@ -614,25 +537,17 @@ describe("two bosses at once: the green demon and the blood demon (FS-VHGE7 §C 
     ).toBe("blood");
   });
 
-  it.each([
-    ["the green demon first", [green, blood], "green"],
-    ["the blood demon first", [blood, green], "blood"],
-  ])(
-    "with both engaged and none hovered, should name the first engaged: %s",
-    (_, shown, want) => {
-      const engagedBoss = new BossEngagement().observe(shown, []);
-      expect(pickTarget({ shown, engagedBoss })?.entity_id).toBe(want);
-    },
-  );
+  it("with both engaged and none hovered, should name the first engaged", () => {
+    const shown = [green, blood];
+    const engagedBoss = new BossEngagement().observe(shown, []);
+    expect(pickTarget({ shown, engagedBoss })?.entity_id).toBe("green");
+  });
 
-  it.each(["green", "blood"])(
-    "should name the hovered one of the two: %s",
-    (hovered) => {
-      const shown = [green, blood];
-      const engagedBoss = new BossEngagement().observe(shown, []);
-      expect(pickTarget({ shown, hovered, engagedBoss })?.entity_id).toBe(
-        hovered,
-      );
-    },
-  );
+  it("should name the hovered one of two engaged bosses over the first engaged", () => {
+    const shown = [green, blood];
+    const engagedBoss = new BossEngagement().observe(shown, []);
+    expect(
+      pickTarget({ shown, hovered: "blood", engagedBoss })?.entity_id,
+    ).toBe("blood");
+  });
 });

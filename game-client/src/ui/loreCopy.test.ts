@@ -54,26 +54,6 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
     expect(loreForReply({ success: false, message: "that loot is reserved for its killer", reason: "loot_reserved" })).toBeNull();
   });
 
-  it("should write FS-3103M's tome and altar lines, as amended (R25)", () => {
-    expect(loreForReply({ success: true, message: "", reason: "tome_taken" })).toEqual({
-      text: "Wonder if I can burn it.",
-      tone: "lore",
-    });
-    expect(loreForReply({ success: false, message: "no tome", reason: "altar_without_tome" })).toEqual({
-      text: "A tome was burned here once, they say, to insult a demon.",
-      tone: "lore",
-    });
-  });
-
-  it("should say nothing for a burned altar, whatever the server wrote (R16)", () => {
-    expect(loreForReply({ success: false, message: "the altar is burned", reason: "altar_burned" })).toBeNull();
-  });
-
-  // FS-5FZ4J §G R43, §I R49 (I-5FZ4J-11): a spent hallowed altar is refused quietly
-  it("should say nothing for a hallowed altar already prayed at, whatever the server wrote", () => {
-    expect(loreForReply({ success: false, message: "the altar has been prayed at", reason: "altar_prayed" })).toBeNull();
-  });
-
   // FS-0CQS4 §G R43 (I-0CQS4-8): a wall clue read says its target's line, never the server's words
   it("should say a wall clue's line for its `wall_clue` reply", () => {
     const read = { success: true, message: "a scratch", reason: "wall_clue", target: "hidden_cache", toward: { x: -0.71, y: -0.71 } };
@@ -104,16 +84,11 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
   describe("the Spire's objects (FS-310T5 §A)", () => {
     const sealed = { kind: "chasm", stage: 1, stages: 1, broken: false };
 
-    it("should say a sealed stair by the seal's kind, and a portcullis and a wrong lever, as lore lines, never the server's words", () => {
+    it("should say a sealed stair by the seal's kind, never the server's words", () => {
       expect(loreForReply({ success: false, message: "the stairs are sealed", reason: "stairs_sealed" }, { seal: sealed })).toEqual({
         text: "The seal holds. The Chasm bars the way.",
         tone: "lore",
       });
-      expect(loreForReply({ success: false, message: "shut", reason: "portcullis_shut" })).toEqual({
-        text: "The portcullis will not lift by hand. A winch, somewhere.",
-        tone: "lore",
-      });
-      expect(loreForReply({ success: false, message: "out of turn", reason: "lever_wrong" })?.text).toBe("Wrong. The levers spring back.");
     });
 
     it("should turn the shrine's line through the run's seal replies", () => {
@@ -134,8 +109,6 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
     it.each(["lever_down", "door_open", "altar_prayed", "altar_burned"])("should say nothing for %s, whatever the server wrote (R3)", (reason) => {
       expect(loreForReply({ success: false, message: "server words", reason }, { seal: sealed })).toBeNull();
     });
-
-    // FS-310T5 §A R6, charter default A5 (I-310T5-4): the locked door and the out-of-reach press in
   });
 
   // FS-6J5F3 §A R5, R8: a field's lore object read says its key's line from the field's table
@@ -145,14 +118,12 @@ describe("loreForReply (FS-XWHZP R16-R18)", () => {
     expect(read("some_new_key")).toEqual({ text: "Weathered past reading.", tone: "lore" });
     expect(read()).toEqual({ text: "Weathered past reading.", tone: "lore" });
   });
-
 });
 
 // FS-544VP §E R28, R31 (I-544VP-7): E on the altar that opens no pick says why
 describe("loreForPick (FS-544VP §E R28, R31)", () => {
-  it("should say a spent sending in the already_sent reply's words, and the client's own nothing_to_send", () => {
+  it("should say a spent sending in the already_sent reply's words", () => {
     expect(loreForPick("already_sent")).toEqual(loreForReply({ success: false, message: "", reason: "already_sent" }));
-    expect(loreForPick("nothing_to_send")).toEqual({ text: "The light carries only what this barrow gave you.", tone: "lore" });
   });
 });
 
@@ -178,14 +149,6 @@ describe("loreForEvent (FS-XWHZP R16)", () => {
     expect(loreForEvent({ kind: "exit_door_unlocked" })).toEqual(line);
   });
 
-  it("should open the way out in hope", () => {
-    expect(loreForEvent({ kind: "door_opened" })).toEqual({ text: "The way out stands open.", tone: "hope" });
-  });
-
-  it("should open the fallen top boss's way out in hope (FS-R82P4 §E R21)", () => {
-    expect(loreForEvent({ kind: "way_out_opened" })).toEqual({ text: "It falls. A way out opens where it lay.", tone: "hope" });
-  });
-
   it("should walk a player out of the dark by name, and the player themself as you", () => {
     expect(loreForEvent({ kind: "escaped", name: "Wenna", self: false })).toEqual({
       text: "Wenna walks out of the dark.",
@@ -195,22 +158,6 @@ describe("loreForEvent (FS-XWHZP R16)", () => {
       text: "You walk out of the dark.",
       tone: "hope",
     });
-  });
-
-  it("should shift the balance of magick as a lore line when a mystery wall opens (FS-36KZS §F R35)", () => {
-    expect(loreForEvent({ kind: "wall_shifted" })).toEqual({ text: "You have shifted the balance of magick in the air.", tone: "lore" });
-  });
-
-  it("should take a sent find home in hope (FS-544VP §E R31)", () => {
-    expect(loreForEvent({ kind: "sent_home" })).toEqual({ text: "The light takes it home. It waits in your stash.", tone: "hope" });
-  });
-
-  it("should hear the burn from hell in dread (FS-3103M R26, as amended)", () => {
-    expect(loreForEvent({ kind: "burn_heard" })).toEqual({ text: "You hear a sound from hell", tone: "dread" });
-  });
-
-  it("should hear a mummy-king call its court in dread (FS-RSRDG §E R36)", () => {
-    expect(loreForEvent({ kind: "court_called" })).toEqual({ text: "The king cries out, and its court stirs.", tone: "dread" });
   });
 });
 

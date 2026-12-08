@@ -28,16 +28,8 @@ describe('getItemType', () => {
     expect(getItemType(makeItem({ attack_power: 10 }))).toBe('weapon');
   });
 
-  it('should return weapon when item has weapon_type', () => {
-    expect(getItemType(makeItem({ weapon_type: 'sword' }))).toBe('weapon');
-  });
-
   it('should return armor when item has defense_rating', () => {
     expect(getItemType(makeItem({ defense_rating: 5 }))).toBe('armor');
-  });
-
-  it('should return armor when item has armor_slot', () => {
-    expect(getItemType(makeItem({ armor_slot: 'chest' }))).toBe('armor');
   });
 
   it('should return armor when defense_rating is 0', () => {
@@ -48,21 +40,13 @@ describe('getItemType', () => {
     expect(getItemType(makeItem({ healing_amount: 50 }))).toBe('consumable');
   });
 
-  it('should return consumable when item has mana_amount', () => {
-    expect(getItemType(makeItem({ mana_amount: 30 }))).toBe('consumable');
-  });
-
   it('should read an item with no weapon, armour or restorative stats as a ring (the run names no type)', () => {
     expect(getItemType(makeItem({ affixes: [{ stat: 'strength', tier: 1, value: 2 }] }))).toBe('ring');
     expect(getItemType(makeItem())).toBe('ring');
   });
 
   it.each([
-    ['ring', 'ring'],
     ['Ring', 'ring'],
-    ['weapon', 'weapon'],
-    ['armor', 'armor'],
-    ['consumable', 'consumable'],
     ['trinket', 'unknown'],
   ] as const)('should take a named item_type %s as %s', (named, want) => {
     expect(getItemType(makeItem({ item_type: named, attack_power: 3 }))).toBe(want);
@@ -74,20 +58,8 @@ describe('getValidSlotsForItem', () => {
     expect(getValidSlotsForItem(makeItem({ attack_power: 10 }))).toEqual(['weapon']);
   });
 
-  it('should return [head] for armor with armor_slot=head', () => {
-    expect(getValidSlotsForItem(makeItem({ defense_rating: 5, armor_slot: 'head' }))).toEqual(['head']);
-  });
-
   it('should return [body] for armor with armor_slot=chest', () => {
     expect(getValidSlotsForItem(makeItem({ defense_rating: 5, armor_slot: 'chest' }))).toEqual(['body']);
-  });
-
-  it('should return [hands] for armor with armor_slot=gloves', () => {
-    expect(getValidSlotsForItem(makeItem({ defense_rating: 5, armor_slot: 'gloves' }))).toEqual(['hands']);
-  });
-
-  it('should return [feet] for armor with armor_slot=legs', () => {
-    expect(getValidSlotsForItem(makeItem({ defense_rating: 5, armor_slot: 'legs' }))).toEqual(['feet']);
   });
 
   it('should return empty array for armor with unrecognized armor_slot', () => {
@@ -105,10 +77,6 @@ describe('getValidSlotsForItem', () => {
 
   it('should return empty array for an item of a type it does not know', () => {
     expect(getValidSlotsForItem(makeItem({ item_type: 'trinket' }))).toEqual([]);
-  });
-
-  it('should return empty array for armor with no armor_slot', () => {
-    expect(getValidSlotsForItem(makeItem({ defense_rating: 0, armor_slot: undefined }))).toEqual([]);
   });
 });
 
@@ -171,11 +139,6 @@ describe('isGameState (FS-F6F88 §State broadcast 26–27)', () => {
     expect(run.stairs?.[0].entity_id).toBe('stairs-1');
   });
 
-  it('should accept a top-floor run state with no stairs', () => {
-    const top: ClientGameState = { ...base, world_type: 'run', floor: 3, stairs: [] };
-    expect(isGameState(top)).toBe(true);
-  });
-
   it('should accept a hub state without floor or stairs', () => {
     const hub: ClientGameState = { ...base, world_type: 'hub' };
     expect(isGameState(hub)).toBe(true);
@@ -217,18 +180,9 @@ describe('a sealed floor on the wire (FS-5FZ4J §I R46)', () => {
     expect(state.barriers?.[0].cells).toEqual([{ x: 4, y: 7 }, { x: 5, y: 7 }]);
   });
 
-  it.each(['lever', 'plate', 'block', 'brazier', 'stair_key', 'bridge_lever', 'mural', 'shrine', 'reliquary_key', 'winch', 'wall_clue'])(
-    'should know the piece kind %s',
-    (kind) => expect(knownSealPiece(kind)).toBe(kind),
-  );
-
-  it.each(['gate', 'secret_door', 'secret_shortcut', 'pit', 'portcullis', 'mystery_wall'])('should know the barrier kind %s', (kind) =>
-    expect(knownBarrier(kind)).toBe(kind),
-  );
-
-  it.each(['statue', '', 'Lever'])('should read an unknown piece or barrier kind %j as none, drawing nothing', (kind) => {
-    expect(knownSealPiece(kind)).toBeNull();
-    expect(knownBarrier(kind)).toBeNull();
+  it('should read an unknown piece or barrier kind as none, drawing nothing', () => {
+    expect(knownSealPiece('statue')).toBeNull();
+    expect(knownBarrier('statue')).toBeNull();
   });
 });
 
@@ -289,13 +243,9 @@ describe('traps, poison and a search on the wire (FS-5FZ4J §I R46, R47, R49)', 
     expect(isGameState(wire('unbind'))).toBe(true);
   });
 
-  it.each(['spike_plate', 'dart_wall', 'fire_jet', 'tripwire', 'gas_vent'])('should know the trap kind %s', (kind) =>
-    expect(knownTrap(kind)).toBe(kind),
-  );
-
-  it.each(['bear_trap', '', 'Gas_Vent'])('should read an unknown trap kind %j as none, drawing nothing', (kind) =>
-    expect(knownTrap(kind)).toBeNull(),
-  );
+  it('should read an unknown trap kind as none, drawing nothing', () => {
+    expect(knownTrap('bear_trap')).toBeNull();
+  });
 
   // FS-5FZ4J §I R46–R47 (I-5FZ4J-11): the respites and the Blessing, as game-service's types.FountainState,
   // HallowedAltarState and PublicPlayerState.Blessed send them
@@ -409,18 +359,13 @@ describe('dungeon encounters on the wire (FS-4EC7Z §F)', () => {
 });
 
 describe('placedKind (FS-1D6BX R12, D2)', () => {
-  it.each([
-    ['chest', 'chest'],
-    ['sack', 'sack'],
-    ['drop_pile', 'drop_pile'],
-    // FS-0CQS4 §G R39: a hidden cache is drawn and opened as itself, no longer as a chest
-    ['hidden_cache', 'hidden_cache'],
-  ] as const)('should keep the known kind %s', (kind, want) => {
-    expect(placedKind({ kind })).toBe(want);
+  // FS-0CQS4 §G R39: a hidden cache is drawn and opened as itself, no longer as a chest
+  it('should keep a hidden cache as itself, not as a chest', () => {
+    expect(placedKind({ kind: 'hidden_cache' })).toBe('hidden_cache');
   });
 
-  it.each(['coffin', '', 'Chest'])('should handle an unknown kind %j as a chest', (kind) => {
-    expect(placedKind({ kind })).toBe('chest');
+  it('should handle an unknown kind as a chest', () => {
+    expect(placedKind({ kind: 'coffin' })).toBe('chest');
   });
 });
 

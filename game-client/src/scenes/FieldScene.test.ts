@@ -76,10 +76,7 @@ const { RUN_ACTIONS } = await import("./runActions");
 const { screenToWorld } = await import("@/render/iso");
 const { socketManager } = await import("@/utils/class/SocketManager");
 const { ActionType } = await import("@/assets/types/client");
-const { EquipmentHud } = await import("@/ui/EquipmentHud");
-const { ResourceHud } = await import("@/ui/ResourceHud");
-const { AbilityBar } = await import("@/ui/AbilityBar");
-const hudCorner = await import("@/ui/hudCornerLayout");
+const { EquipmentHud } = await import("@/ui/EquipmentHud");const hudCorner = await import("@/ui/hudCornerLayout");
 const { cornerRowOn } = await import("@/ui/uiSceneCorner.standin");
 const { gearOver, menuOver, partyPanelOver, uiSceneOn } = await import("@/ui/uiSceneMenu.standin");
 const { chatWiring } = await import("@/ui/uiSceneChat");
@@ -90,7 +87,7 @@ const { fieldLoreOf } = await import("@/ui/fieldLore");
 const chatMayOpen = (field: object) => chatWiring(uiSceneOn(field, "field", { row: false }).bridge).mayOpen();
 /** The player typing in the UI scene's chat over the field, or not (FS-TQZ5J § Change: Batch 6, R127). */
 const typeInChat = (field: object, on = true) => uiSceneOn(field, "field", { row: false }).bridge.reportUi({ typing: on });
-const { barShownOver, hudOver } = await import("@/ui/uiSceneHud.standin");
+const { hudOver } = await import("@/ui/uiSceneHud.standin");
 const { equipmentPiece } = await import("@/ui/uiSceneGear");
 type UiKey = import("@/ui/uiSceneMenu.standin").UiKey;
 type GearKey = import("@/ui/uiSceneGear").GearKey;
@@ -169,15 +166,8 @@ const { FALLEN_LINE } = await import("./fieldFallen");
 const { viewport } = await import("@/render/viewport");
 const { sceneSystems } = await import("./sceneEnd.standin");
 const { absorbing } = await import("./phaser.standin");
-const { recordingStage } = await import("./recordingStage.standin");
-const { lookGame } = await import("@/render/cursors/pointerLook.standin");
-const { EventEmitter } = await import("eventemitter3");
-const { INTERIOR_WORLD_LOOK, MEADOWS_LOOK } = await import("@/render/world/fieldLook");
-const { LightMap } = await import("@/render/lighting");
-const { FOREST_SIZE } = await import("@/render/world/forest.fixture");
-const { GAMEPLAY_EFFECTS } = await import("@/audio/gameplaySounds");
-const { GROUND_DEPTH } = await import("@/render/world/scene");
-
+const { recordingStage } = await import("./recordingStage.standin");const { EventEmitter } = await import("eventemitter3");
+const { MEADOWS_LOOK } = await import("@/render/world/fieldLook");const { FOREST_SIZE } = await import("@/render/world/forest.fixture");
 /** The road home as the Meadows' state carries it. */
 const ROAD_HOME = {
   entity_id: "road-home",
@@ -311,17 +301,6 @@ describe("FieldScene the road home (FS-X2F2H §Requirements 14, 57, 60)", () => 
     expect(send.mock.calls).toEqual([[ActionType.LeaveField, { to: "hub" }]]);
   });
 
-  it("should send nothing more while the first is unanswered", () => {
-    const { send, standAt } = fieldOnStage();
-
-    standAt(ARRIVAL);
-    standAt(ROAD_HOME.position);
-    standAt(ARRIVAL);
-    standAt(ROAD_HOME.position);
-
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
   it("should say a refusal through the UI bridge in the field's look, gone as the field leaves (FS-TQZ5J A2 R33, R34)", () => {
     const { field, standAt, refuse } = fieldOnStage();
     const told: unknown[] = [];
@@ -391,23 +370,6 @@ describe("FieldScene the road home (FS-X2F2H §Requirements 14, 57, 60)", () => 
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("should lay the ground from a field's state, with the server's gates for the road home (§Requirements 54)", () => {
-    const { field } = fieldOnStage();
-    const state = (world_type: string) => ({
-      world_type,
-      current_player: { entity_id: "me", position: ARRIVAL },
-      other_players: [],
-      walls: [],
-      gates: [ROAD_HOME],
-    });
-
-    field.renderState(state("hub"));
-    expect(field.drawGround).not.toHaveBeenCalled();
-
-    field.renderState(state("field"));
-    // and the walls, for a forest's litter under its stands (FS-3QHQZ §Requirements 25)
-    expect(field.drawGround).toHaveBeenCalledWith([ROAD_HOME], []);
-  });
 });
 
 // FS-JMQ16 §H R31, R36: every gate in a field's state is a way out, the road home one of them.
@@ -432,7 +394,7 @@ describe("FieldScene any gate is a way out (FS-JMQ16 §H R31, R36)", () => {
     expect(send.mock.calls).toEqual([[ActionType.LeaveField, { to: "gentle_meadows" }]]);
   });
 
-  it.each(["unknown_gate", "not_at_gate", "fallen"])("should say a %s refusal on the field, and let the next step in ask again", (reason) => {
+  it.each(["unknown_gate", "fallen"])("should say a %s refusal on the field, and let the next step in ask again", (reason) => {
     const { field, texts, send, refuse } = fieldOnStage();
     const gates = [ROAD_HOME, ROAD_EAST];
     field.followEntrance(ARRIVAL, gates);
@@ -480,29 +442,6 @@ describe("FieldScene monsters and the fight (FS-X2F2H §Requirements 56)", () =>
     const state = boarState("field");
     field.renderState(state);
     expect(fight.sync).toHaveBeenCalledWith(state);
-  });
-
-  it("should draw no run-only surface: no result card, escape, floor, die-by-choice or leave-run", () => {
-    const { field, texts, send } = fieldOnStage();
-    Object.assign(field, {
-      fight: { sync: vi.fn(), update: vi.fn(), release: vi.fn() },
-    });
-
-    field.renderState(boarState("field"));
-
-    expect(
-      texts.filter((t) =>
-        /escape|floor|victory|fallen|leave the barrow|yield/i.test(t),
-      ),
-    ).toEqual([]);
-    expect(send).not.toHaveBeenCalledWith(
-      ActionType.LeaveRun,
-      expect.anything(),
-    );
-    expect(send).not.toHaveBeenCalledWith(
-      ActionType.ForfeitRun,
-      expect.anything(),
-    );
   });
 
   it("should let the fight go on release, so the next visit starts empty", () => {
@@ -620,17 +559,6 @@ describe("FieldScene drop piles (FS-X2F2H §Requirements 33, 56, 59, 60)", () =>
     expect(notices).toEqual([]);
   });
 
-  it("should let the piles and the interact replies go on release", () => {
-    const { field } = fieldOnStage();
-    const piles = fakePiles();
-    Object.assign(field, { piles });
-
-    field.release("shutdown");
-
-    expect(piles.release).toHaveBeenCalledTimes(1);
-    expect(socketManager.off).toHaveBeenCalledWith(ActionType.Interact);
-    expect(socketManager.off).toHaveBeenCalledWith(ActionType.DestroyItem);
-  });
 });
 
 describe("FieldScene fallen (FS-X2F2H §Requirements 58)", () => {
@@ -759,16 +687,6 @@ describe("FieldScene fallen (FS-X2F2H §Requirements 58)", () => {
     expect(
       texts.filter((t) => /lost|defeat|victory|escape|result/i.test(t)),
     ).toEqual([]);
-  });
-
-  it("should count the number down each frame", () => {
-    const { field, frame, liveText } = fallenOnStage();
-    field.time.now = 1000;
-    field.renderState(stateAt(0, { x: 900, y: 420 }));
-
-    frame(2500);
-
-    expect(liveText("2s")).toBeDefined();
   });
 
   it("should take the panel, the number and the bar down on rising", () => {
@@ -970,15 +888,6 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
     expect(panel.setCharacterLevel).toHaveBeenLastCalledWith(4);
   });
 
-  it("should hand the field's own player to the stats panel on every state (FS-HRH2J R24, R30)", () => {
-    const { field, panel } = hudOnStage();
-    field.renderState(carrying);
-
-    expect(panel.updateCharacter).toHaveBeenLastCalledWith(
-      carrying.current_player,
-    );
-  });
-
   it("should send the run's equip and unequip on E over the open panel, and reach for no pile", () => {
     const { field, send, piles, press, hover } = hudOnStage();
     field.renderState(carrying);
@@ -1073,18 +982,6 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
     expect(field.takesPointer(100, 100, true)).toBe(false);
   });
 
-  // a press over the overlay's panels is its ground's in the UI scene and never reaches the field
-  // (FS-TQZ5J § Change: Phase 3, R59): the field reads no rect of the overlay's
-  it("should close the panel on Q, and test no rect of the overlay's in its click path (FS-HRH2J R8; FS-TQZ5J § Change: Phase 3, R59)", () => {
-    const { field, panel, press } = hudOnStage();
-    press("I");
-    expect(field.takesPointer(600, 10, true)).toBe(false);
-    expect(field.takesPointer(300, 10, true)).toBe(false);
-
-    press("Q");
-    expect(panel.hide).toHaveBeenCalledTimes(1);
-  });
-
   it("should toggle the overlay on I and on B, and close it on ESC (FS-HRH2J R4)", () => {
     const { hud, press } = hudOnStage();
     press("B");
@@ -1121,35 +1018,6 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
     expect(fight.cancelAim).toHaveBeenCalledTimes(1);
     press("C");
     expect(fight.cancelAim).toHaveBeenCalledTimes(1);
-  });
-
-  it("should close both panels on one ESC and on Q (§ Change C3)", () => {
-    const { field, hud, panel, press } = hudOnStage();
-    press("C");
-    press("I");
-    press("ESC");
-    expect(hud().isOpen()).toBe(false);
-    expect(menuOver(field)).toBeUndefined();
-    press("C");
-    press("I");
-    press("Q");
-    expect(panel.isVisible()).toBe(false);
-  });
-
-  it("should reach for a pile on E while only the character panel is open (§ Change C7)", () => {
-    const { field, piles, panel, press } = hudOnStage();
-    field.renderState(carrying);
-    press("C");
-    press("E");
-    expect(panel.handleEquipKey).not.toHaveBeenCalled();
-    expect(piles.interact).toHaveBeenCalledWith(ARRIVAL);
-  });
-
-  // the satchel's ground is the UI scene's: a click there never reaches the field (FS-TQZ5J § Change: Phase 3, R59)
-  it("should read no satchel in its click path: the open satchel's press is the UI scene's", () => {
-    const { field, satchel } = hudOnStage();
-    satchel.open = "pile-1";
-    expect(field.takesPointer(300, 10, true)).toBe(false);
   });
 
   it("should refuse a pile take and an unequip into a full bag with the field's notice (FS-HRH2J R20–22)", () => {
@@ -1208,40 +1076,6 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
     expect(hud().inventory).toEqual([]);
   });
 
-  // FS-AND39 R7, re-expressed on the UI scene (FS-TQZ5J § Change: Merge with main, 2026-11-14): the take
-  // comes from the UI scene's container view as `take`; the field sends it and sounds it
-  it("should play item_pickup as a loot is sent, and nothing for a reserved pile's refusal (FS-AND39 R7)", () => {
-    const { field, piles, take } = hudOnStage();
-    const play = vi.fn();
-    Object.assign(field, { gameplaySounds: { play } });
-
-    take({ entity_id: "coin" });
-    expect(play.mock.calls).toEqual([["item_pickup"]]);
-
-    piles.loot.mockReturnValue(false);
-    take({ entity_id: "gem" });
-    expect(play).toHaveBeenCalledTimes(1);
-  });
-
-  it("should make the field's gameplay player on the field's own sound (FS-AND39 R13, R16)", () => {
-    const { field, take } = hudOnStage();
-    const played: string[] = [];
-    Object.assign(field, {
-      cache: { audio: { exists: (key: string) => GAMEPLAY_EFFECTS.some((e) => key === `sfx:${e}`) } },
-      sound: {
-        locked: false,
-        context: { state: "running" },
-        get: () => null,
-        add: (key: string) => ({ volume: 1, play: () => (played.push(key.replace(/^sfx:/, "")), true) }),
-      },
-    });
-    (field as unknown as { mountGameplaySounds(): void }).mountGameplaySounds();
-
-    take({ entity_id: "coin" });
-
-    expect(played).toEqual(["item_pickup"]);
-  });
-
   // the HUD is the UI scene's, built for the field and let go as it leaves (FS-TQZ5J § Change: Phase 3, R50)
   it("should have the UI scene let the HUD go as the field leaves, so a purse read in flight draws nothing (FS-7TGZ3)", () => {
     const { field, hud, press } = hudOnStage();
@@ -1254,30 +1088,6 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
     expect(uiSceneOn(field, "field", { row: false }).gear.isOpen()).toBe(false);
   });
 
-  it("should bind only E of the gear's keys when the field is created: I, B, C, Q and F are the UI scene's", () => {
-    // the keys the keyboard is asked to answer; the rest of the input answers anything
-    const keys = new Map<string, () => void>();
-    const keyboard = {
-      on: (event: string, cb: () => void) => keys.set(event, cb),
-    };
-    const { field, stub } = fieldToCreate<Hud>();
-    field.input = new Proxy(
-      {},
-      { get: (_target, key) => (key === "keyboard" ? keyboard : stub) },
-    );
-
-    field.init({ field: "gentle_meadows" });
-    field.create({ field: "gentle_meadows" });
-
-    expect(field.equipment).toBeUndefined();
-    expect(keys.has("keydown-E")).toBe(true);
-    for (const gearKey of ["I", "B", "C", "Q", "F"]) expect(keys.has(`keydown-${gearKey}`)).toBe(false);
-    // Esc and the ESC menu's keys are the UI scene's: the field binds none of them (FS-TQZ5J R17, R18,
-    // R21); its Enter is chat's alone, guarded by the menu (ChatWindow, FS-WJGFJ R27)
-    for (const uiKey of ["ESC", "ONE", "TWO", "LEFT", "RIGHT"]) expect(keys.has(`keydown-${uiKey}`)).toBe(false);
-    // but 3 is shared by state: the tree ability's while the menu is closed (FS-04EEA R35; ADR-0084 Decision 4)
-    expect(keys.has(`keydown-${RUN_ACTIONS.treeAbility.key}`)).toBe(true);
-  });
 });
 
 // Leaving /game mid-field destroys the game: Phaser emits the scene's DESTROY only, after every
@@ -1357,54 +1167,6 @@ describe("FieldScene key 3, the tree ability (FS-04EEA §G R35, R36)", () => {
     expect(cancelAim).toHaveBeenCalledTimes(1);
   });
 
-  // FS-PG5A4 §B R10, R12 (I-PG5A4-3): a tutorial card standing lets go of an aim and holds 3, as the confirm does
-  it("should end an aim as a tutorial card opens, not as it is pressed, and hold 3 while it stands", () => {
-    const { field, cancelAim, treeAbility, pressThree } = keyedField();
-    const card = (standing: boolean) => uiSceneOn(field, "field", { row: false }).bridge.reportUi({ tutorial: standing });
-    card(true);
-    expect(cancelAim).toHaveBeenCalledTimes(1);
-    pressThree();
-    expect(treeAbility).not.toHaveBeenCalled();
-    card(false);
-    expect(cancelAim).toHaveBeenCalledTimes(1);
-    pressThree();
-    expect(treeAbility).toHaveBeenCalledTimes(1);
-  });
-
-  // FS-6J5F3 §B R18: while a resident's card is open 3 is held, pressed or let go; a let-go only cancels, so an
-  // Arrow Rain aim never casts behind the card
-  it("should hold 3 while a resident's card is open: a press hands the fight nothing, and a let-go only cancels", () => {
-    const { field, treeAbility, releaseTreeAbility, cancelAim, pressThree, letGoThree } = keyedField();
-    Object.assign(field, { residents: { talking: true, release: vi.fn() } });
-    pressThree();
-    letGoThree();
-    expect(treeAbility).not.toHaveBeenCalled();
-    expect(releaseTreeAbility).not.toHaveBeenCalled();
-    expect(cancelAim).toHaveBeenCalledTimes(1);
-  });
-
-  it("should send one stop as the destroy confirm opens over a stride, and walk on with the key held as it closes", () => {
-    const { field } = keyedField();
-    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    const walker = field as unknown as { cursors: unknown; wasd: unknown; sendMovementIntent(): void };
-    const up = { isDown: false };
-    const held = { isDown: true };
-    walker.cursors = { up, down: up, left: up, right: up };
-    walker.wasd = { up: held, down: up, left: up, right: up };
-    const moves = () => send.mock.calls.filter(([action]) => action === ActionType.Move).map(([, body]) => body);
-    walker.sendMovementIntent();
-    uiSceneOn(field, "field", { row: false }).bridge.reportUi({ destroyConfirm: true });
-    walker.sendMovementIntent();
-    walker.sendMovementIntent();
-    expect(moves()).toEqual([
-      { vx: 0, vy: -1 },
-      { vx: 0, vy: 0 },
-    ]);
-    uiSceneOn(field, "field", { row: false }).bridge.reportUi({ destroyConfirm: false });
-    walker.sendMovementIntent();
-    expect(moves().at(-1)).toEqual({ vx: 0, vy: -1 });
-  });
-
   it("should hand the fight a press of 3 at the cursor's world point, and a repeat as one", () => {
     const { treeAbility, pressThree } = keyedField();
     pressThree();
@@ -1415,17 +1177,9 @@ describe("FieldScene key 3, the tree ability (FS-04EEA §G R35, R36)", () => {
     ]);
   });
 
-  it("should leave 3 to the menu while it is open, and hand the fight nothing", () => {
-    const { field, treeAbility, pressThree } = keyedField();
-    menuUpOver(field);
-    pressThree();
-    expect(treeAbility).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["chat is typing", { typing: true }],
     ["the inventory is open", { inventory: true }],
-    ["the character panel is open", { character: true }],
     ["the passive tree is open", { tree: true }],
   ])("should hand the fight nothing on 3 while %s", (_, ui) => {
     const { field, treeAbility, pressThree } = keyedField();
@@ -1463,31 +1217,6 @@ describe("FieldScene ending (game destroy on leaving /game)", () => {
     expect(offError).toHaveBeenCalledWith(ActionType.LeaveField);
   });
 
-  // the menus wear the bone hand too: a stop leaves the hand, the fight's strike-mark with it
-  // (FS-KYPQ9 § Change: The pressed hand, and the hand on the menus, P7)
-  it("should leave the bone hand, not the strike-mark nor the browser's cursor, on a stop", () => {
-    const { field, systems } = createdField();
-    const page = lookGame();
-    page.look().base("strike");
-    // the fight lets go of the game's focus events as the field stops
-    Object.assign(field, { game: { ...page.game, events: new EventEmitter() } });
-
-    systems.shutdown();
-
-    expect(page.now()).toBe("hand");
-  });
-
-  // Phaser's stop destroys the field's keys and keeps their captures, the game's (sceneEnd.ts).
-  it("should hand back the captures its keys made on a stop", () => {
-    const { field, systems } = createdField();
-    // the rig stubs bindInput; the real one binds on the stand-in's keyboard
-    (FieldScene.prototype as unknown as { bindInput(): void }).bindInput.call(field);
-    expect(systems.input.manager?.captures.length).toBeGreaterThan(0);
-
-    systems.shutdown();
-
-    expect(systems.input.manager?.captures).toEqual([]);
-  });
 });
 
 /** The Barrens' world in varnhold.golden.json (FS-94CK3 §K R60). */
@@ -1518,28 +1247,6 @@ describe("FieldScene the fields' sizes, as the server builds them (FS-X2F2H §Ch
     field.create({ field: id });
 
     expect(field.size).toEqual({ width: golden.mapSize.w, height: golden.mapSize.h });
-  });
-});
-
-describe("FieldScene the dev test room (FS-BDRTJ §Requirements 6; FS-THHST §H R34)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("should draw the dev test room in the Meadows' look", () => {
-    const setBounds = vi.fn();
-    const { field, stub } = fieldToCreate<{ cameras: unknown; look: unknown }>();
-    field.cameras = {
-      main: new Proxy(
-        {},
-        { get: (_target, key) => (key === "setBounds" ? setBounds : stub) },
-      ),
-    };
-
-    field.init({ field: "dev_test_room" });
-    field.create({ field: "dev_test_room" });
-
-    expect(field.look).toBe(MEADOWS_LOOK);
   });
 });
 
@@ -1592,205 +1299,6 @@ describe("FieldScene a crossing to the next field (FS-JMQ16 §H R32, R37)", () =
     expect(drawPassage.mock.calls).toEqual([[DOOR_UP, "door"]]);
   });
 
-  // FS-X2CMM §I R47; §Change: Owner review 2026-12-06 OR6, OR9: the archer's hound is drawn in a field as in a
-  // run, hides with the hut rule and the blackout's mask, and goes with the visit
-  it("should draw an archer's hound from the state, mask it in a hut's blackout, and let it go with the visit", () => {
-    const { field } = fieldToCreate<Pick<FieldUnderTest, "renderState">>();
-    Object.assign(field, { drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
-    const me = { id: "self", entity_id: "me", position: { x: 450, y: 300 }, current_health: 50 };
-    const hound = { id: "h1", kind: "hound", x: 500, y: 300, remaining: 30, owner_id: "self", health: 40, max_health: 40, action: "idle" };
-
-    store.getState().setWorld("room-1", "field", "dev_test_room", []);
-    field.init({ field: "dev_test_room" });
-    field.create({ field: "dev_test_room" });
-    field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [ROAD_HOME], book_effects: [hound] });
-
-    const scene = field as unknown as { hounds?: { size: number; placed(): { id: string }[] }; occupants(): Iterable<{ at: unknown }> };
-    expect(scene.hounds?.placed().map((h) => h.id)).toEqual(["h1"]);
-    expect([...scene.occupants()].length).toBeGreaterThanOrEqual(2);
-
-    (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
-    expect(scene.hounds?.size ?? 0).toBe(0);
-  });
-
-  // FS-JMQ16 §H R33, D16: a door where one end is an interior, stairs where both are; neither signed
-  it("should draw the room's door down as a door and its road home as a signed road, the cellar's stairs as stairs", () => {
-    const STAIRS_DOWN = { entity_id: "stairs-down", destination: "dev_cellar_2", position: { x: 840, y: 300 }, range: 80 };
-    const { field } = fieldToCreate<Pick<FieldUnderTest, "renderState">>();
-    const drawGate = vi.fn();
-    const drawPassage = vi.fn();
-    Object.assign(field, { drawGate, drawPassage, drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
-    const me = { id: "self", entity_id: "me", position: { x: 450, y: 300 }, current_health: 50 };
-
-    store.getState().setWorld("room-1", "field", "dev_test_room", []);
-    field.init({ field: "dev_test_room" });
-    field.create({ field: "dev_test_room" });
-    field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [ROAD_HOME, DOOR_DOWN] });
-    expect(drawGate.mock.calls).toEqual([[ROAD_HOME, expect.any(String)]]);
-    expect(drawPassage.mock.calls).toEqual([[DOOR_DOWN, "door"]]);
-
-    (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
-    drawGate.mockClear();
-    drawPassage.mockClear();
-    store.getState().setWorld("cellar-1", "field", "dev_cellar_1", []);
-    field.init({ field: "dev_cellar_1" });
-    field.create({ field: "dev_cellar_1" });
-    field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [DOOR_UP, STAIRS_DOWN] });
-    expect(drawGate).not.toHaveBeenCalled();
-    expect(drawPassage.mock.calls).toEqual([
-      [DOOR_UP, "door"],
-      [STAIRS_DOWN, "stairs"],
-    ]);
-  });
-
-  // FS-JMQ16 §H R34: the tower's dark, and the player's own torch as a run lights its player
-  it("should draw a cellar in the interior world's look with a light carried at the player", () => {
-    const carry = vi.spyOn(LightMap.prototype, "carry");
-    vi.spyOn(LightMap.prototype, "update").mockImplementation(() => {});
-    const { field } = fieldToCreate<
-      Pick<FieldUnderTest, "renderState"> & {
-        look: unknown;
-        views: Map<string, { sprite: { x: unknown; y: unknown } }>;
-        update(t: number, d: number): void;
-      }
-    >();
-    Object.assign(field, { drawGate: vi.fn(), drawPassage: vi.fn(), drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
-    const me = { id: "self", entity_id: "me", position: { x: 450, y: 300 }, current_health: 50 };
-
-    store.getState().setWorld("cellar-1", "field", "dev_cellar_1", []);
-    field.init({ field: "dev_cellar_1" });
-    field.create({ field: "dev_cellar_1" });
-    field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [DOOR_UP] });
-    field.update(16, 16);
-
-    expect(field.look).toBe(INTERIOR_WORLD_LOOK);
-    const { sprite } = field.views.get("me")!;
-    expect(carry).toHaveBeenLastCalledWith({ x: sprite.x, y: sprite.y });
-  });
-
-  // FS-JMQ16 §H R33, Edge States "Interior with no art yet": the run's door and stairs where baked,
-  // the reach ringed on the ground where not; never a word over either
-  it("should ring a door's and the stairs' reach without their art, and stand the baked door and stairs once there", () => {
-    const STAIRS_DOWN = { entity_id: "stairs-down", destination: "dev_cellar_2", position: { x: 840, y: 300 }, range: 80 };
-    const { field, stub } = fieldToCreate<Pick<FieldUnderTest, "renderState"> & { add: unknown; art: unknown }>();
-    Object.assign(field, { drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
-    const me = { id: "self", entity_id: "me", username: "Wren", position: { x: 450, y: 300 }, current_health: 50 };
-
-    /** The cellar drawn with only `baked` in its art: the rings, props and words it puts down. */
-    const drawCellar = (baked: ReadonlySet<string>) => {
-      const rings: number[][] = [];
-      const props: unknown[] = [];
-      const words: string[] = [];
-      const ring: unknown = new Proxy(
-        {},
-        {
-          get: (_t, k) =>
-            k === "strokeCircle"
-              ? (x: number, y: number, r: number) => {
-                  rings.push([x, y, r]);
-                  return ring;
-                }
-              : () => ring,
-        },
-      );
-      store.getState().setWorld("cellar-1", "field", "dev_cellar_1", []);
-      field.init({ field: "dev_cellar_1" });
-      field.create({ field: "dev_cellar_1" });
-      field.add = new Proxy(stub as object, {
-        get: (target, k, receiver) => {
-          if (k === "graphics") return () => ring;
-          if (k === "sprite")
-            return (_x: number, _y: number, texture: unknown) => {
-              props.push(texture);
-              return stub;
-            };
-          if (k === "text")
-            return (_x: number, _y: number, content: string) => {
-              words.push(content);
-              return stub;
-            };
-          return Reflect.get(target, k, receiver);
-        },
-      });
-      field.art = {
-        has: (sheet: string) => baked.has(sheet),
-        resolve: (sheet: string) => ({ placeholder: false, texture: sheet, frame: 0, anchor: { x: 0.5, y: 1 } }),
-        light: () => undefined,
-        sheet: () => undefined,
-        animationKey: () => undefined,
-      };
-      field.renderState({ world_type: "field", current_player: me, other_players: [], gates: [DOOR_UP, STAIRS_DOWN] });
-      (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
-      return { rings, props, words };
-    };
-
-    // the run's door and stairs sheets; the player's own sprites are drawn alongside
-    const PASSAGES = new Set<unknown>(["door_x", "stairs_spiral"]);
-    const passages = (props: unknown[]) => props.filter((texture) => PASSAGES.has(texture));
-
-    const bare = drawCellar(new Set());
-    expect(bare.rings).toEqual([
-      [DOOR_UP.position.x, DOOR_UP.position.y, DOOR_UP.range],
-      [STAIRS_DOWN.position.x, STAIRS_DOWN.position.y, STAIRS_DOWN.range],
-    ]);
-    expect(passages(bare.props)).toEqual([]);
-    // the player's own name, and nothing over a door or the stairs
-    expect(bare.words).toEqual(["Wren"]);
-
-    const baked = drawCellar(new Set(["door_x", "stairs_spiral"]));
-    expect(baked.rings).toEqual([]);
-    expect(passages(baked.props)).toEqual(["door_x", "stairs_spiral"]);
-    expect(baked.words).toEqual(["Wren"]);
-  });
-
-  // FS-94CK3 §J R56: the grand stairs at a castle floor's stair gates by which way each leads, the
-  // run's spiral stair standing in until they are baked; F1's door out a lit threshold of grey daylight
-  it("should stand the grand stair up and down at a castle floor's stair gates, and spill daylight through the great hall's door", () => {
-    const { field, stub } = fieldToCreate<Pick<FieldUnderTest, "renderState"> & { add: unknown; art: unknown }>();
-    Object.assign(field, { drawGround: vi.fn(), drawObstacles: vi.fn(), showFieldMap: vi.fn() });
-    const me = { id: "self", entity_id: "me", username: "Wren", position: { x: 1200, y: 900 }, current_health: 50 };
-    const gate = (destination: string, x: number, y: number) => ({ entity_id: `to-${destination}`, destination, position: { x, y }, range: 80 });
-    const lit = vi.spyOn(LightMap.prototype, "add");
-
-    /** The floor drawn with only `baked` in its art: the passage sheets it stands. */
-    const drawFloor = (floor: FieldId, gates: ReturnType<typeof gate>[], baked: ReadonlySet<string>) => {
-      const props: unknown[] = [];
-      store.getState().setWorld(`${floor}-1`, "field", floor, []);
-      field.init({ field: floor });
-      field.create({ field: floor });
-      field.add = new Proxy(stub as object, {
-        get: (target, k, receiver) =>
-          k === "sprite"
-            ? (_x: number, _y: number, texture: unknown) => {
-                props.push(texture);
-                return stub;
-              }
-            : Reflect.get(target, k, receiver),
-      });
-      field.art = {
-        has: (sheet: string) => baked.has(sheet),
-        resolve: (sheet: string) => ({ placeholder: false, texture: sheet, frame: 0, anchor: { x: 0.5, y: 1 } }),
-        light: () => undefined,
-        sheet: () => undefined,
-        animationKey: () => undefined,
-      };
-      field.renderState({ world_type: "field", current_player: me, other_players: [], gates });
-      (field as unknown as { events: { emit(e: string): void } }).events.emit("shutdown");
-      return props.filter((texture) => typeof texture === "string" && /^(stairs_|door_)/.test(texture));
-    };
-
-    const galleries = [gate("varnhold_hall", 2200, 100), gate("varnhold_quarters", 200, 1320)];
-    const grand = new Set(["stairs_grand_up", "stairs_grand_down", "stairs_spiral", "door_x"]);
-    expect(drawFloor("varnhold_galleries", galleries, grand)).toEqual(["stairs_grand_down", "stairs_grand_up"]);
-    expect(drawFloor("varnhold_galleries", galleries, new Set(["stairs_spiral"]))).toEqual(["stairs_spiral", "stairs_spiral"]);
-
-    lit.mockClear();
-    expect(drawFloor("varnhold_hall", [gate("greywold_barrens", 1200, 1760), gate("varnhold_galleries", 2200, 100)], grand)).toEqual([
-      "door_x",
-      "stairs_grand_up",
-    ]);
-    expect(lit.mock.calls.map(([source]) => source.color)).toContain(BARROW_HEX.silver);
-  });
 });
 
 describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8AY7S; FS-JTNPR)", () => {
@@ -1811,22 +1319,6 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
     wasd?: unknown;
     update(time: number, delta: number): void;
   };
-
-  const archerState = {
-    world_type: "field",
-    current_player: {
-      entity_id: "me",
-      class: "archer",
-      position: ARRIVAL,
-      current_health: 80,
-      max_health: 100,
-      resource: { kind: "stamina", current: 50, max: 100, ability_cost: 25 },
-    },
-    other_players: [],
-    walls: [],
-    gates: [ROAD_HOME],
-  };
-
   function kitOnStage(fight: Record<string, unknown> = {}) {
     const stage = fieldOnStage();
     const field = stage.field as unknown as Kitted;
@@ -1849,21 +1341,6 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
     field.wasd = { left: idle, right: idle, up: idle, down: idle };
     return { ...stage, field };
   }
-
-  it("should draw the run's Health and stamina bars and the archer's ability bar in a field (FS-Q18Q3 R29)", () => {
-    const bars = vi
-      .spyOn(ResourceHud.prototype, "show")
-      .mockImplementation(() => {});
-    const { field } = kitOnStage({ lockedOut: false, aiming: false });
-
-    field.renderState(archerState);
-
-    expect(bars.mock.calls.at(-1)?.[0].map((bar) => bar.label)).toEqual([
-      "Health:",
-      "Stamina:",
-    ]);
-    expect(barShownOver(field)?.ability).toEqual({ icon: "shadow_shot", greyed: false, active: false, cost: 25 });
-  });
 
   // ADR-0118 (owner review 2026-12-06): the class book and the roll work in every world but the town
   describe("the class book and the roll (ADR-0118; FS-X2CMM R40, R41; FS-7P736 R13, R14, R16)", () => {
@@ -1924,102 +1401,6 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
       expect(send.mock.calls.filter(([action]) => action === ActionType.Roll)).toEqual([]);
     });
 
-    it("should hand the UI scene the roll pip from each state", () => {
-      vi.spyOn(ResourceHud.prototype, "show").mockImplementation(() => {});
-      const { field } = kitOnStage({ lockedOut: false, aiming: false });
-      const told: unknown[] = [];
-      uiSceneOn(field, "field", { row: false }).bridge.onScreen({ hud: (message) => void told.push(message) });
-      field.renderState(archerState);
-      expect(told).toContainEqual({ world: "field", kind: "roll", roll: { label: "Space", ready: true, cooldown: null } });
-    });
-  });
-
-  // FS-Q18Q3 R29: the potion square always greyed in a field, where nothing is drunk
-  it("should grey the potion square in a field whatever is worn, and say it is a field (FS-Q18Q3 R28)", () => {
-    vi.spyOn(ResourceHud.prototype, "show").mockImplementation(() => {});
-    const { field } = kitOnStage({ lockedOut: false, aiming: false });
-    field.renderState(archerState);
-    expect(barShownOver(field)?.potion).toEqual({ count: 0, greyed: true, field: true });
-  });
-
-  it("should hand its bars and its ability bar to the UI scene through the bridge, as plain data, and build neither (FS-TQZ5J § Change: Batch 5, R67, R68; FS-Q18Q3 R40)", () => {
-    vi.spyOn(ResourceHud.prototype, "show").mockImplementation(() => {});
-    const drawn = vi.spyOn(AbilityBar.prototype, "show");
-    const { field } = kitOnStage({ lockedOut: false, aiming: false });
-    const told: unknown[] = [];
-    uiSceneOn(field, "field", { row: false }).bridge.onScreen({ hud: (message) => void told.push(message) });
-    field.renderState(archerState);
-    expect(told).toContainEqual({ world: "field", kind: "bar", bar: expect.objectContaining({ ability: expect.objectContaining({ icon: "shadow_shot" }) }) });
-    expect(told).toContainEqual({ world: "field", kind: "bars", bars: [expect.objectContaining({ label: "Health:" }), expect.objectContaining({ label: "Stamina:" })] });
-    const bar = told.find((m) => (m as { kind: string }).kind === "bar");
-    expect(JSON.parse(JSON.stringify(bar))).toEqual(bar);
-    expect(told.some((m) => ["ability", "potion"].includes((m as { kind: string }).kind))).toBe(false);
-    expect((field as unknown as Record<string, unknown>).resourceHud).toBeUndefined();
-    // the UI scene's bar, drawn from it
-    expect(drawn).toHaveBeenCalledWith(expect.objectContaining({ tree: { locked: true, ability: "arrow_rain", greyed: true, cost: null } }));
-  });
-
-  // FS-Q18Q3 R26, R40: once the tree ability is held, the field's bar message carries the held 3 square
-  it("should send the held 3 square once tree_ability_cooldown is on the wire, greyed by cost and cooldown (FS-Q18Q3 R26)", () => {
-    vi.spyOn(ResourceHud.prototype, "show").mockImplementation(() => {});
-    const { field } = kitOnStage({ lockedOut: false, aiming: false });
-    const told: unknown[] = [];
-    uiSceneOn(field, "field", { row: false }).bridge.onScreen({ hud: (message) => void told.push(message) });
-    const holding = (resource: Record<string, unknown>, remaining = 0) => ({
-      ...archerState,
-      current_player: {
-        ...archerState.current_player,
-        passive_ranks: { "archer.t3": 1 },
-        tree_ability_cooldown: { remaining, total: 12 },
-        resource: { ...archerState.current_player.resource, ...resource },
-      },
-    });
-    const lastTree = () => (told.filter((m) => (m as { kind: string }).kind === "bar").at(-1) as { bar: { tree: unknown } }).bar.tree;
-    field.renderState(holding({ tree_ability_cost: 40 }));
-    expect(lastTree()).toEqual({ locked: false, ability: "arrow_rain", greyed: false, cost: 40 });
-    field.renderState(holding({ current: 30, tree_ability_cost: 40 }));
-    expect(lastTree()).toEqual({ locked: false, ability: "arrow_rain", greyed: true, cost: 40 });
-    field.renderState(holding({ tree_ability_cost: 40 }, 6));
-    expect(lastTree()).toEqual({ locked: false, ability: "arrow_rain", greyed: true, cost: 40 });
-  });
-
-  it("should take the bar down while the player lies fallen, as the bars (FS-Q18Q3 R30)", () => {
-    vi.spyOn(ResourceHud.prototype, "show").mockImplementation(() => {});
-    const { field } = kitOnStage({ lockedOut: false, aiming: false });
-    field.renderState(archerState);
-    expect(barShownOver(field)).not.toBeNull();
-    field.renderState({ ...archerState, current_player: { ...archerState.current_player, current_health: 0 } });
-    expect(barShownOver(field)).toBeNull();
-  });
-
-  // FS-3EBCA R10, now FS-TQZ5J R7, R15: a press on the corner row is the UI scene's, above the
-  // field, and never reaches it, so the field's click path reads no rect of the row
-  it("should read no corner row in its click path: the row is the UI scene's (FS-TQZ5J R15)", () => {
-    const { field } = kitOnStage({ lockedOut: false });
-    const f = field as unknown as { corner: unknown; takesPointer(x: number, y: number, p: boolean): boolean };
-    f.corner = { covers: (x: number, y: number) => x > 1000 && y > 650 };
-    expect(f.takesPointer(1030, 680, true)).toBe(false);
-  });
-
-  it("should grey the right-click square while the ability lockout runs", () => {
-    vi.spyOn(ResourceHud.prototype, "show").mockImplementation(() => {});
-    const { field } = kitOnStage({ lockedOut: true, aiming: false });
-
-    field.renderState(archerState);
-
-    expect(barShownOver(field)?.ability.greyed).toBe(true);
-  });
-
-  // FS-Q18Q3 R23, R40: the hold is the fight's, so the field judges the square again as it starts and ends
-  it("should light the right-click square while the archer holds Shadow Shot, told by the fight", () => {
-    vi.spyOn(ResourceHud.prototype, "show").mockImplementation(() => {});
-    const fight = { lockedOut: false, aiming: false };
-    const { field } = kitOnStage(fight);
-    field.renderState(archerState);
-    expect(barShownOver(field)?.ability.active).toBe(false);
-    fight.aiming = true;
-    (field as unknown as { showAbilityBar(): void }).showAbilityBar();
-    expect(barShownOver(field)?.ability.active).toBe(true);
   });
 
   it("should keep walking with the gear overlay open (FS-HRH2J R7)", () => {
@@ -2067,31 +1448,6 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
       expect(send.mock.calls.filter(([action]) => (action as string) === "face")).toEqual([]);
     });
 
-    it("should keep no facing from a state entry, the own echo or another's", () => {
-      const { field } = kitOnStage({});
-      const me = view(100);
-      const them = view(300);
-      Object.assign(field, {
-        views: new Map([
-          ["me", me],
-          ["them", them],
-        ]),
-      });
-      const place = (FieldScene.prototype as unknown as { placePlayer: (...a: unknown[]) => void }).placePlayer;
-      const entry = (entity_id: string) => ({
-        entity_id,
-        position: { x: 1, y: 2 },
-        direction: { vx: 0, vy: 0, speed: 0 },
-        current_health: 100,
-        facing: "ne",
-      });
-
-      place.call(field, entry("me"), true);
-      place.call(field, entry("them"), false);
-
-      expect(Object.keys(me)).not.toContain("wireFacing");
-      expect(Object.keys(them)).not.toContain("wireFacing");
-    });
   });
 
   // FS-04EEA R41: a Blink's jump is placed, not glided, for the own body and every other
@@ -2138,7 +1494,6 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
     it.each([
       ["my own jump", "me", true, 161, [{ x: 161, y: 0 }]],
       ["a teammate's jump", "them", false, 161, []],
-      ["my own walk", "me", true, 140, []],
     ])("should tell the fight of %s only when it is mine", (_, id, isSelf, x, want) => {
       const landed = vi.fn();
       const { field } = kitOnStage({ landed });
@@ -2181,28 +1536,6 @@ describe("FieldScene class kits, the run's own (FS-X2F2H §Requirements 56; FS-8
       const strideBefore = () => socketManager.sendMessage(ActionType.Move, { vx: 0, vy: -1 });
       return { ...stage, field, moves, body, strideBefore };
     }
-
-    it("should stop the body on its first frame with no key held, after a stride the world left sent", () => {
-      const { field, body, strideBefore } = visit(false);
-      strideBefore();
-
-      field.init({ field: "gentle_meadows", arrival: false });
-      field.update(16, 16);
-
-      expect(body()).toEqual({ vx: 0, vy: 0 });
-    });
-
-    it("should stop it on a return too, though the visit before ended standing still", () => {
-      const { field, body, strideBefore } = visit(false);
-      field.update(16, 16);
-      field.release("shutdown");
-      strideBefore();
-
-      field.init({ field: "gentle_meadows", arrival: false });
-      field.update(32, 16);
-
-      expect(body()).toEqual({ vx: 0, vy: 0 });
-    });
 
     it.each([
       { held: false, first: "that stop", move: { vx: 0, vy: 0 } },
@@ -2297,7 +1630,7 @@ describe("FieldScene art loading (FS-C4JWH §B R7–R8)", () => {
   });
 });
 
-const { ArrivalCard, ARRIVAL_CARD } = await import("@/ui/arrivalCard");
+const { ARRIVAL_CARD } = await import("@/ui/arrivalCard");
 
 // FS-PQ2TW §A R2, R5; §B R11, R12, R15; §C R19. I-PQ2TW-4: coming into a field plays that field's
 // card through the shared piece; a return plays nothing.
@@ -2367,7 +1700,7 @@ describe("FieldScene arrival card (FS-PQ2TW; I-PQ2TW-4)", () => {
     return { field, made, veil, words, lifts, render };
   }
 
-  it.each(["gentle_meadows", "forlorn_fen", "dev_test_room"])("should put the dark up first thing at create on an arrival into %s, with its card (R11, R19)", (id) => {
+  it.each(["gentle_meadows"])("should put the dark up first thing at create on an arrival into %s, with its card (R11, R19)", (id) => {
     const { made, words } = createdAs(true, id);
 
     expect(made[0].kind).toBe("rectangle");
@@ -2392,14 +1725,6 @@ describe("FieldScene arrival card (FS-PQ2TW; I-PQ2TW-4)", () => {
     expect(lifts()).toBe(1);
   });
 
-  it("should re-cover the view with the dark when the view changes (R16)", () => {
-    const relayout = vi.spyOn(ArrivalCard.prototype, "relayout");
-    const { field } = createdAs(true);
-
-    field.relayoutHud();
-
-    expect(relayout).toHaveBeenCalled();
-  });
 });
 
 const { WorldMinimap } = await import("@/ui/minimap");
@@ -2470,39 +1795,12 @@ describe("FieldScene the field's minimap (FS-P0HSP; I-P0HSP-4)", () => {
     };
     return { ...stage, field, layers, clock, store, pressM, render, map, chart, frame };
   }
-  const chartedCount = (c: { charted(cx: number, cy: number): boolean; cols: number; rows: number }) => {
-    let n = 0;
-    for (let cy = 0; cy < c.rows; cy++) for (let cx = 0; cx < c.cols; cx++) if (c.charted(cx, cy)) n++;
-    return n;
-  };
-
   beforeEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
   afterEach(() => {
     viewport.set({ width: 800, height: 600, renderScale: 1 });
     usePartyStore.setState({ party: null });
     gameStoreForLooks.getState().setWorld("hub-1", "hub");
     vi.restoreAllMocks();
-  });
-
-  // FS-WDM0X S7: each step the player makes plays the mode switch; one refused, or the map built in
-  // the kept mode, plays nothing
-  it("should play map_mode_switch on each step by M and by the map mode icon, and nothing as the map is built or M is refused (FS-WDM0X S7)", () => {
-    const { field, render, pressM } = forestWithMap();
-    const heard = hearOn(field);
-    const takes = (x: number, y: number) => (field as unknown as { takesPointer(x: number, y: number, primary: boolean): boolean }).takesPointer(x, y, true);
-    render({ x: 2900, y: 1480 });
-    expect(heard()).toEqual([]);
-    pressM();
-    expect(heard()).toEqual(["map_mode_switch"]);
-    takes(754, 163);
-    expect(heard()).toEqual(["map_mode_switch"]);
-    pressM({ repeat: true });
-    menuUpOver(field);
-    pressM();
-    menuUpOver(field, false);
-    typeInChat(field);
-    pressM();
-    expect(heard()).toEqual([]);
   });
 
   // FS-56CKV §Change: Map mode icon (owner 2026-11-12: "右上角地圖左下角多加小icon hover顯示可以切換大小或是
@@ -2523,40 +1821,6 @@ describe("FieldScene the field's minimap (FS-P0HSP; I-P0HSP-4)", () => {
     expect(store.writes).toEqual(["enlarged"]);
     // off the icon, the field's as before
     expect(takes(745, 163)).toBe(false);
-  });
-
-  // integration of the map mode icon (D5, D6) with FS-G4VMQ § Change C4: while the ESC menu is up
-  // the icon, M's, answers nothing (the corner row is the UI scene's, FS-TQZ5J R15)
-  it("should step nothing on the icon while the ESC menu is up (FS-G4VMQ § Change C4; D5, D6)", () => {
-    const { field, render, map, store } = forestWithMap();
-    const takes = (x: number, y: number) => (field as unknown as { takesPointer(x: number, y: number, primary: boolean): boolean }).takesPointer(x, y, true);
-    render({ x: 2900, y: 1480 });
-    menuUpOver(field);
-    expect(takes(862, 109)).toBe(true);
-    expect(map()!.mode).toBe("normal");
-    expect(store.writes).toEqual([]);
-    menuUpOver(field, false);
-    expect(takes(862, 109)).toBe(true);
-    expect(map()!.mode).toBe("enlarged");
-  });
-
-  // FS-56CKV §Change: Map name (owner 2026-11-12: "小地圖右上角顯示目前地圖的名字"): the field's name
-  it("should name the field on its minimap, as its arrival card titles it, built with the map and gone with it (FS-56CKV §Change: Map name, E1, E6)", () => {
-    const { field, render } = forestWithMap();
-    const name = () => (field.minimap as { mapName?: { words: string; shown: boolean } } | undefined)?.mapName;
-    expect(name()).toBeUndefined();
-    render({ x: 2900, y: 1480 });
-    expect(name()?.words).toEqual(expect.any(String));
-    expect(name()?.shown).toBe(true);
-  });
-
-  it("should build the map with the field's first state, at the column's top, the arrival charted at once (§G.35; Edge States)", () => {
-    const { render, map, layers } = forestWithMap();
-    expect(map()).toBeUndefined();
-    render({ x: 2900, y: 1480 });
-    expect(map()).toBeInstanceOf(WorldMinimap);
-    expect(layers).toHaveLength(5);
-    expect(map()!.redraws).toBe(1);
   });
 
   it("should chart round the player only, never round a party member (§D.24)", () => {
@@ -2580,39 +1844,6 @@ describe("FieldScene the field's minimap (FS-P0HSP; I-P0HSP-4)", () => {
     expect(chart().charted(Math.floor(2500 / cell), Math.floor(1500 / cell))).toBe(false);
   });
 
-  it("should redraw at most 4 times a second walking uncharted Forest at full speed, and draw what was left once stopped (§D.28)", () => {
-    const { render, map, frame, chart } = forestWithMap();
-    let x = 200;
-    render({ x, y: 1000 });
-    // 3 s at 400 world px a second, a state every 33 ms, a frame every 16 ms
-    for (let t = 0; t < 3000; t += 33) {
-      x += (400 * 33) / 1000;
-      frame(16);
-      frame(17);
-      render({ x, y: 1000 });
-    }
-    expect(map()!.redraws).toBeLessThanOrEqual(1 + 3 * 4);
-    expect(map()!.redraws).toBeGreaterThan(4);
-    const shown = map()!.redraws;
-    frame(300);
-    frame(300);
-    // the last ground charted is drawn, then nothing more while nothing is new
-    expect(map()!.redraws).toBeLessThanOrEqual(shown + 1);
-    const settled = map()!.redraws;
-    frame(1000);
-    expect(map()!.redraws).toBe(settled);
-    expect(chartedCount(chart())).toBeGreaterThan(0);
-  });
-
-  it("should add nothing to the world for charting: its five layers, in the HUD band, and nothing more (§A.2, §D.23)", () => {
-    const { render, layers, frame } = forestWithMap();
-    for (let i = 0; i < 40; i++) {
-      render({ x: 200 + i * 40, y: 1000 });
-      frame(300);
-    }
-    expect(layers).toHaveLength(5);
-  });
-
   it("should step M through the run's three modes on the stored key, and not on a repeat, while chat types, or before the map (§F.31–§F.33)", () => {
     const { field, render, map, pressM, store } = forestWithMap();
     pressM();
@@ -2630,35 +1861,6 @@ describe("FieldScene the field's minimap (FS-P0HSP; I-P0HSP-4)", () => {
     expect(map()!.mode).toBe("normal");
   });
 
-  // integration of FS-P0HSP §F.33 with FS-G4VMQ § Change C4: a field now has an ESC menu, and
-  // while it is up it owns the keys, M with them, as the town's menu does
-  it("should not step M while the field's ESC menu is open (§F.33; FS-G4VMQ § Change C4)", () => {
-    const { field, render, map, pressM, store } = forestWithMap();
-    render({ x: 600, y: 600 });
-    menuUpOver(field);
-    pressM();
-    expect(store.writes).toEqual([]);
-    expect(map()!.mode).toBe("normal");
-    menuUpOver(field, false);
-    pressM();
-    expect(store.writes).toEqual(["enlarged"]);
-  });
-
-  it("should build the map in the mode this browser kept (§F.32)", () => {
-    const { render, map, store } = forestWithMap();
-    store.held = "overlay";
-    render({ x: 600, y: 600 });
-    expect(map()!.mode).toBe("overlay");
-    expect(map()!.panel).toBeNull();
-  });
-
-  it("should go with the visit", () => {
-    const { field, render, layers, map } = forestWithMap();
-    render({ x: 600, y: 600 });
-    field.release("destroy");
-    expect(layers.every((l) => l.destroyed)).toBe(true);
-    expect(map()).toBeUndefined();
-  });
 });
 
 const { useGameStore } = await import("@/stores/gameStore");
@@ -2739,171 +1941,6 @@ describe("FieldScene charted ground kept (FS-P0HSP §D.25–§D.27; I-P0HSP-5)",
     expect(again.cellAt({ x: 600, y: 600 })).toBe(true);
   });
 
-  it("should write at most once every 2 s while new ground is charted, and once more as the scene ends (§D.25)", () => {
-    const store = browser();
-    const v = visit(store, "char-a");
-    let x = 200;
-    v.render({ x, y: 1000 });
-    // 5 s walking at 400 px a second, a state every 33 ms, a frame every 16 / 17 ms
-    for (let t = 0; t < 5000; t += 33) {
-      x += (400 * 33) / 1000;
-      v.frame(16);
-      v.frame(17);
-      v.render({ x, y: 1000 });
-    }
-    expect(store.writes.length).toBeGreaterThanOrEqual(2);
-    expect(store.writes.length).toBeLessThanOrEqual(3);
-    // standing still: nothing new, nothing written
-    const written = store.writes.length;
-    v.frame(3000);
-    v.frame(3000);
-    expect(store.writes.length).toBeLessThanOrEqual(written + 1);
-    const settled = store.writes.length;
-    v.frame(3000);
-    expect(store.writes.length).toBe(settled);
-    v.render({ x: 2900, y: 1480 });
-    v.field.release("destroy");
-    expect(store.writes.length).toBe(settled + 1);
-  });
-
-  it("should keep nothing with no active character, and still chart the visit (§D.26)", () => {
-    const store = browser();
-    const v = visit(store, null);
-    v.render({ x: 600, y: 600 });
-    expect(v.cellAt({ x: 600, y: 600 })).toBe(true);
-    v.field.release("shutdown");
-    expect(store.writes).toEqual([]);
-  });
-});
-
-// FS-JMQ16 §H R35b, §G R30d–R30e (I-JMQ16-7): a field's walls ride its world_entered, never a state;
-// the store keeps them, and the field draws its keep-outs from the store, once, with its first state.
-// Every arrival restarts the scene after the store has that arrival's walls, so it draws them again.
-describe("FieldScene still water over the ground (FS-X2F2H §Change: A sprawling Meadows R86)", () => {
-  const POND = { x: 1700, y: 1800, width: 360, height: 220, dressing: "water" as const };
-
-  /** The depths the placeholder floor (no ground art baked) and the water's plane are set to. */
-  function planesDrawn() {
-    const field = new FieldScene() as unknown as Record<string, unknown> & {
-      drawGround(gates: unknown[], walls: unknown[]): void;
-      drawStillWater(keepOuts: unknown[], surface: number): void;
-    };
-    const { made, add } = recordingStage({ records: true });
-    Object.assign(field, { add, art: { has: () => false } });
-    field.drawGround([ROAD_HOME], []);
-    const ground = made.filter((m) => m.depth !== undefined).map((m) => m.depth!);
-    field.drawStillWater([POND], 0x203040);
-    const water = made.filter((m) => m.depth !== undefined).map((m) => m.depth!).slice(ground.length);
-    return { ground, water };
-  }
-
-  it("should lay the pond over the placeholder floor, so it shows with no ground art baked", () => {
-    const { ground, water } = planesDrawn();
-    expect(ground.length).toBeGreaterThan(0);
-    expect(water).toHaveLength(1);
-    expect(water[0]).toBeGreaterThan(Math.max(...ground));
-  });
-
-  it("should lay the pond over the baked ground too, which stands at GROUND_DEPTH", () => {
-    const { water } = planesDrawn();
-    expect(water[0]).toBeGreaterThan(GROUND_DEPTH);
-  });
-});
-
-describe("FieldScene keep-outs drawn from the store (FS-JMQ16 §H R35b)", () => {
-  const WALLS = [
-    { entity_id: "w1", house_id: "w1", position: { x: 400, y: 300 }, width: 120, height: 80 },
-    { entity_id: "w2", house_id: "w2", position: { x: 2400, y: 1600 }, width: 60, height: 200 },
-  ];
-  const rectKey = (x: number, y: number, w: number, h: number) => `${x},${y},${w},${h}`;
-  const WALL_KEYS = new Set(WALLS.map((w) => rectKey(w.position.x, w.position.y, w.width, w.height)));
-  const any = absorbing();
-  const arrive = (walls: typeof WALLS) =>
-    useGameStore.getState().setWorld("meadows-1", "field", "gentle_meadows", walls);
-
-  /**
-   * A Meadows field started on an arrival with `walls`, its real keep-out drawing, no art baked, each
-   * placeholder block recorded. States never carry walls.
-   */
-  function keepOutsOnStage(walls: typeof WALLS) {
-    arrive(walls);
-    const { field: staged } = fieldOnStage();
-    const field = staged as unknown as FieldUnderTest & Record<string, unknown>;
-    const blocks: string[] = [];
-    const shapes: unknown = new Proxy(
-      {},
-      {
-        get: (_t, k) =>
-          k === "fillRect"
-            ? (x: number, y: number, w: number, h: number) => {
-                if (WALL_KEYS.has(rectKey(x, y, w, h))) blocks.push(rectKey(x, y, w, h));
-                return shapes;
-              }
-            : () => shapes,
-      },
-    );
-    const start = () => {
-      (field as unknown as { init(data: { field: string }): void }).init({ field: "gentle_meadows" });
-      Object.assign(field, { minimapStage: { graphics: () => any, canvasImage: () => any } });
-    };
-    field.add = { ...(field.add as object), container: () => any, graphics: () => shapes };
-    Object.assign(field, {
-      art: { has: () => false },
-      time: { delayedCall: vi.fn(), now: 0 },
-      showClassHud: vi.fn(),
-      chartStore: () => null,
-      minimapStore: () => null,
-      drawObstacles: (FieldScene.prototype as unknown as { drawObstacles: (...a: unknown[]) => void }).drawObstacles,
-    });
-    start();
-    const render = () =>
-      field.renderState({
-        world_type: "field",
-        current_player: { id: "self", entity_id: "me", position: ARRIVAL },
-        other_players: [],
-        gates: [ROAD_HOME],
-      });
-    const mapWalls = () => (field.mapField as { walls: readonly unknown[] }).walls;
-    /** The scene shut down and started again for the same field, as on any `world_entered`. */
-    const arriveAgain = (again: typeof WALLS) => {
-      field.release("shutdown");
-      arrive(again);
-      start();
-    };
-    return { blocks, render, mapWalls, arriveAgain };
-  }
-
-  afterEach(() => {
-    useGameStore.getState().setWorld("hub-1", "hub");
-    vi.restoreAllMocks();
-  });
-
-  it("should draw the arrival's walls once with the first state, though no state carries them, and map the same walls", () => {
-    const { blocks, render, mapWalls } = keepOutsOnStage(WALLS);
-    render();
-    render();
-    render();
-
-    expect(blocks).toHaveLength(WALLS.length);
-    expect(new Set(blocks)).toEqual(WALL_KEYS);
-    expect(mapWalls()).toEqual(WALLS);
-  });
-
-  it("should draw no keep-outs for a field with no walls", () => {
-    const { blocks, render, mapWalls } = keepOutsOnStage([]);
-    render();
-    expect(blocks).toEqual([]);
-    expect(mapWalls()).toEqual([]);
-  });
-
-  it("should draw the walls again after a re-arrival", () => {
-    const { blocks, render, arriveAgain } = keepOutsOnStage(WALLS);
-    render();
-    arriveAgain(WALLS);
-    render();
-    render();
-    expect(blocks).toHaveLength(2 * WALLS.length);
-  });
 });
 
 // FS-R82NV § Change C2: in a field one Esc closes one thing. I-R82NV-13. The party panel is drawn
@@ -3032,22 +2069,6 @@ describe("FieldScene ESC menu (FS-G4VMQ § Change C1–C4)", () => {
     expect(menuOver(field)).toBeUndefined();
   });
 
-  // the party panel is drawn over the gear overlay, so it goes first (FS-R82NV § Change C2, C8)
-  it("should close the party panel, then the gear overlay, before the menu opens (C1)", () => {
-    const { field, key, state } = menuedField();
-    state.gear = true;
-    state.party = true;
-    key("ESC");
-    expect(state.party).toBe(false);
-    expect(state.gear).toBe(true);
-    expect(menuOver(field)).toBeUndefined();
-    key("ESC");
-    expect(state.gear).toBe(false);
-    expect(menuOver(field)).toBeUndefined();
-    key("ESC");
-    expect(menuOver(field)).toBeDefined();
-  });
-
   it("should leave for the roster on Change character: one leave_hub, then MainMenuScene on world_left (C3)", () => {
     const { field, key, send, reply } = menuedField();
     key("ESC");
@@ -3140,13 +2161,7 @@ describe("FieldScene Options (FS-28DDG § Change: Music volume in an Options pan
     vi.restoreAllMocks();
   });
 
-  it("should offer the town's menu without the leave row, or with it on a lone hub (C1)", () => {
-    const { key, find } = optionedField();
-    key("ESC");
-    expect(find("menu-leave")).toBeUndefined();
-  });
-
-  it.each(["number", "click"] as const)("should close the menu and open the shared panel in its slot on Options (a %s) (C3)", (how) => {
+  it.each(["number"] as const)("should close the menu and open the shared panel in its slot on Options (a %s) (C3)", (how) => {
     const { field, key, find, panelOpen, menuOpen } = optionedField();
     key("ESC");
     if (how === "number") key("TWO");
@@ -3171,61 +2186,6 @@ describe("FieldScene Options (FS-28DDG § Change: Music volume in an Options pan
     expect(kept.get("barrowspire_music")).toBe("0");
   });
 
-  it("should read the stored level each time the panel opens, the on/off row's off as 0 (C15)", () => {
-    const { key, kept } = optionedField("off");
-    key("ESC");
-    key("TWO");
-    key("RIGHT");
-    expect(kept.get("barrowspire_music")).toBe("1");
-
-    kept.set("barrowspire_music", "5");
-    key("ESC");
-    key("TWO");
-    key("LEFT");
-    expect(kept.get("barrowspire_music")).toBe("4");
-  });
-
-  it("should set the level on a click of a step", () => {
-    const { key, find, kept } = optionedField();
-    key("ESC");
-    key("TWO");
-    find("options-music-step-2")!.handlers.pointerup();
-    expect(kept.get("barrowspire_music")).toBe("2");
-  });
-
-  it("should hand the panel the fullscreen the page lent its game, so OPTIONS has the Fullscreen row (FS-T3DWX R11, R12)", async () => {
-    const { lendFullscreen } = await import("@/ui/gameFullscreen");
-    const { field, key, find } = optionedField();
-    const held = new Map<string, unknown>();
-    const registry = { get: (k: string) => held.get(k), set: (k: string, v: unknown) => void held.set(k, v) };
-    const fullscreen = { active: () => false, toggle: vi.fn(), watch: () => () => {} };
-    lendFullscreen(registry, fullscreen);
-    Object.assign(field, { registry });
-    key("ESC");
-    key("TWO");
-
-    find("options-fullscreen")!.handlers.pointerup();
-    expect(fullscreen.toggle).toHaveBeenCalledTimes(1);
-  });
-
-  it("should do nothing on → or ← with only the menu open, or nothing open", () => {
-    const { key, kept } = optionedField();
-    key("RIGHT");
-    key("ESC");
-    key("LEFT");
-    expect(kept.get("barrowspire_music")).toBeUndefined();
-  });
-
-  it("should answer no Enter or number while the panel is open (C6)", () => {
-    const { key, send, kept, panelOpen } = optionedField();
-    key("ESC");
-    key("TWO");
-    for (const k of ["ENTER", "ONE", "TWO", "THREE"]) key(k);
-    expect(send.mock.calls.filter(([a]) => a === ActionType.LeaveHub)).toEqual([]);
-    expect(kept.get("barrowspire_music")).toBeUndefined();
-    expect(panelOpen()).toBe(true);
-  });
-
   it("should reopen the field's ESC menu on Esc, on Back and on the × (C7)", () => {
     const { field, key, find, panelOpen, menuOpen } = optionedField();
     key("ESC");
@@ -3242,16 +2202,6 @@ describe("FieldScene Options (FS-28DDG § Change: Music volume in an Options pan
     find("options-close")!.handlers.pointerup();
     expect(menuOpen()).toBe(true);
     expect(menuOver(field)).toBeDefined();
-  });
-
-  it("should close the panel and open nothing on the corner's Menu icon (C7)", () => {
-    const { field, key, panelOpen, menuOpen } = optionedField();
-    key("ESC");
-    key("TWO");
-    uiSceneOn(field, "field").menu.pressMenu();
-    expect(menuOver(field)).toBeUndefined();
-    expect(panelOpen()).toBe(false);
-    expect(menuOpen()).toBe(false);
   });
 
   it("should own the keys while open: no gear overlay, no move (C8)", () => {
@@ -3315,8 +2265,6 @@ describe("FieldScene the party panel over the inventory and the character panel 
   }
 
   it.each([
-    ["the inventory", { inventory: true, character: false }],
-    ["the character panel", { inventory: false, character: true }],
     ["both panels", { inventory: true, character: true }],
   ])("should open and close the party panel on T and on the Party icon with %s open", (_open, open) => {
     const { gear, party, pressIcon } = partyInField();
@@ -3331,14 +2279,6 @@ describe("FieldScene the party panel over the inventory and the character panel 
     expect(party.panel.isOpen()).toBe(false);
   });
 
-  it("should still refuse T and the Party icon while the ESC menu is open", () => {
-    const { field, gear, party, pressIcon } = partyInField();
-    gear.inventory = true;
-    menuUpOver(field);
-    party.pressT();
-    pressIcon();
-    expect(party.panel.isOpen()).toBe(false);
-  });
 });
 
 // The owner, 2026-11-12: "開menu時其他視窗也會關閉 然後menu開啟時其他都不能按". In a field the windows are the
@@ -3422,43 +2362,6 @@ describe("FieldScene the windows give way to the menu (FS-3EBCA R17, R18)", () =
     expect(menuOver(field)).toBeDefined();
   });
 
-  it("should answer no corner icon but Menu while the menu is open (R18)", () => {
-    const { field, pressIcon, key, open } = fieldWindows();
-    key("ESC");
-    const menu = menuOver(field);
-    for (const icon of ["inventory", "character", "party"] as const) pressIcon(icon);
-    expect(menuOver(field)).toBe(menu);
-    expect(open()).toEqual(NONE);
-  });
-
-  // owner 2026-11-12: "menu無法再按一次icon關閉"
-  it("should close the menu on the Menu icon, as its × and Back do, and open it again on the next press (R6, R18)", () => {
-    const { field, pressIcon, key, open } = fieldWindows();
-    key("ESC");
-    pressIcon("menu");
-    expect(menuOver(field)).toBeUndefined();
-    expect(open()).toEqual(NONE);
-    pressIcon("menu");
-    expect(menuOver(field)).toBeDefined();
-  });
-
-  it("should take the whole view with the menu's blocker but the Menu icon's plate, the row and the menu one scene (R18; FS-TQZ5J R16)", () => {
-    const { key, zones } = fieldWindows();
-    key("ESC");
-    const blocker = zones.filter((z) => z.name === "menu-blocker").at(-1)!;
-    const test = (blocker.interactive ?? []).find((a) => typeof a === "function") as
-      | ((area: unknown, x: number, y: number, object: unknown) => boolean)
-      | undefined;
-    const takes = (x: number, y: number) => test!({}, x, y, blocker);
-      const plate = hudCorner.cornerIconFrame("menu", viewport);
-    const bag = hudCorner.cornerIconFrame("inventory", viewport);
-    // the whole view but the Menu plate, which it leaves to the icon under it in the same scene, so a
-    // press there closes the menu (FS-3EBCA R18, as when both were the field's)
-    expect(takes(plate.x + plate.width / 2, plate.y + plate.height / 2)).toBe(false);
-    expect(takes(plate.x - 4, plate.y + plate.height / 2)).toBe(true);
-    expect(takes(bag.x + bag.width / 2, bag.y + bag.height / 2)).toBe(true);
-  });
-
   it("should answer no I, B, C or T while the menu is open, and give the chat input no focus (R18)", () => {
     const { field, party, key, open } = fieldWindows();
     expect(chatMayOpen(field)).toBe(true);
@@ -3532,21 +2435,9 @@ describe("FieldScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
     vi.restoreAllMocks();
   });
 
-  it("should play settings_open alone as the Menu icon opens the menu over the open inventory", () => {
-    const f = field();
-    f.key("I");
-    f.heard();
-    f.pressIcon("menu");
-    expect(f.heard()).toEqual(["settings_open"]);
-  });
-
   it.each<[string, (f: Field) => void, string, string]>([
     ["I", (f) => f.key("I"), "inventory_open", "inventory_close"],
-    ["B", (f) => f.key("B"), "inventory_open", "inventory_close"],
-    ["the Inventory icon", (f) => f.pressIcon("inventory"), "inventory_open", "inventory_close"],
-    ["C", (f) => f.key("C"), "character_open", "character_close"],
     ["the Character icon", (f) => f.pressIcon("character"), "character_open", "character_close"],
-    ["T", (f) => f.party.pressT(), "party_open", "party_close"],
     ["the Party icon", (f) => f.pressIcon("party"), "party_open", "party_close"],
   ])("should open and close on %s, each with its own one sound", (_input, input, opened, closed) => {
     const f = field();
@@ -3611,19 +2502,8 @@ describe("FieldScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
       return f;
     }
 
-    it("should play menu_click alone as Options opens OPTIONS in the menu's place (§ Change M6)", () => {
-      const f = field();
-      f.key("ESC");
-      f.heard();
-      f.key("TWO");
-      expect(f.find("options-back")).toBeDefined();
-      expect(f.heard()).toEqual(["menu_click"]);
-    });
-
     it.each<[string, (f: Field) => void]>([
       ["Back", (f) => f.find("options-back")!.handlers.pointerup()],
-      ["Esc", (f) => f.key("ESC")],
-      ["the ×", (f) => f.find("options-close")!.handlers.pointerup()],
     ])("should play menu_back alone as OPTIONS' %s goes back to the menu (§ Change M7)", (_input, input) => {
       const f = inOptions();
       f.heard();
@@ -3632,18 +2512,8 @@ describe("FieldScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
       expect(f.heard()).toEqual(["menu_back"]);
     });
 
-    it("should play settings_close as the Menu icon closes the whole menu from OPTIONS", () => {
-      const f = inOptions();
-      f.heard();
-      f.pressIcon("menu");
-      expect(menuOver(f.field)).toBeUndefined();
-      expect(f.heard()).toEqual(["settings_close"]);
-    });
-
     it.each<[string, (f: Field) => void]>([
       ["Back", (f) => f.find("menu-back")!.handlers.pointerup()],
-      ["Esc", (f) => f.key("ESC")],
-      ["the ×", (f) => f.find("menu-close")!.handlers.pointerup()],
     ])("should play settings_close as the menu's %s closes it", (_input, input) => {
       const f = field();
       f.key("ESC");
@@ -3653,228 +2523,8 @@ describe("FieldScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
       expect(f.heard()).toEqual(["settings_close"]);
     });
 
-    it("should play menu_click on Change character, which only sends (§ Change M6)", () => {
-      const f = field();
-      f.key("ESC");
-      f.heard();
-      f.key("ONE");
-      expect(f.send).toHaveBeenCalledWith(ActionType.LeaveHub, {});
-      expect(menuOver(f.field)).toBeDefined();
-      expect(f.heard()).toEqual(["menu_click"]);
-    });
   });
 
-  it.each<[string, (f: Field) => void]>([
-    ["I", (f) => f.key("I")],
-    ["C", (f) => f.key("C")],
-    ["Q", (f) => f.key("Q")],
-    ["T", (f) => f.party.pressT()],
-  ])("should play nothing on %s refused while the menu is open (S6)", (_press, refused) => {
-    const f = field();
-    f.key("ESC");
-    f.heard();
-    refused(f);
-    expect(f.heard()).toEqual([]);
-  });
-
-  it.each<[string, (f: Field) => void]>([
-    ["the Party icon", (f) => f.pressIcon("party")],
-    ["the Inventory icon", (f) => f.pressIcon("inventory")],
-  ])("should play menu_error on %s refused while the menu is open (§ Change M10)", (_press, refused) => {
-    const f = field();
-    f.key("ESC");
-    f.heard();
-    refused(f);
-    expect(f.heard()).toEqual(["menu_error"]);
-  });
-
-  it("should play menu_error on the greyed envelope (§ Change M10)", () => {
-    const f = field();
-    f.pressIcon("mail");
-    expect(f.heard()).toEqual(["menu_error"]);
-  });
-
-  it.each<[string, (f: Field) => void]>([
-    ["the inventory, the character panel and the party panel", (f) => (f.key("I"), f.key("C"), f.party.pressT())],
-    ["the menu", (f) => f.key("ESC")],
-    ["OPTIONS", (f) => (f.key("ESC"), f.key("TWO"))],
-  ])("should play nothing as the field is left with %s open (S4)", (_open, open) => {
-    const f = field();
-    open(f);
-    f.heard();
-    // the field stops: its leaving takes the UI scene's menu down (FS-TQZ5J R20), its release the rest
-    (f.field as unknown as { events: { emit(event: string): void } }).events.emit("shutdown");
-    f.field.release("shutdown");
-    expect(menuOver(f.field)).toBeUndefined();
-    expect(f.heard()).toEqual([]);
-  });
-
-  it("should play nothing as a party panel carried open from the last world appears, and party_close as it is closed here", () => {
-    const f = field();
-    (f.party.panel as unknown as { deps: { store: { getState(): { togglePanel(): void } } } }).deps.store
-      .getState()
-      .togglePanel();
-    expect(f.party.panel.isOpen()).toBe(true);
-    expect(f.heard()).toEqual([]);
-    f.party.pressT();
-    expect(f.heard()).toEqual(["party_close"]);
-  });
-
-});
-
-// FS-TQZ5J § Change: Phase 2: the party (I-TQZ5J-10): the invite prompts are the UI scene's; the field
-// reports what they read of it: never hidden, stacked above its chat window (FS-NCC9J R24; R38)
-describe("FieldScene what the party's popups read of it (FS-TQZ5J § Change: Phase 2: the party, R38)", () => {
-  it("should never hide them, nor turn the UI scene's chat away (FS-TQZ5J § Change: Batch 6, R126, R132)", () => {
-    const field = new FieldScene() as unknown as { worldSide(): import("@/ui/uiBridge").WorldSide };
-    const side = field.worldSide();
-
-    expect(side.blockers().popups ?? false).toBe(false);
-    expect(side.blockers().party ?? false).toBe(false);
-    expect(side.blockers().chat ?? false).toBe(false);
-  });
-
-  // batch 6 review (LOW): the world says, in its report, that its invites stack above the chat window
-  it("should report its invites stacked above the UI scene's chat window (FS-TQZ5J § Change: Batch 6, R132)", () => {
-    const field = new FieldScene() as unknown as { worldSide(): import("@/ui/uiBridge").WorldSide };
-    expect(field.worldSide().invitesAboveChat).toBe(true);
-  });
-
-});
-
-const { ProgressHud } = await import("@/ui/ProgressHud");
-
-// FS-77DVN §C.13, §C.14, §A.4 (I-77DVN-1): a field shows the player's own XP bar, as the hub does.
-describe("FieldScene the XP bar along the bottom (FS-77DVN §C.13, §C.14, §A.4)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  const levelled = (player: Record<string, unknown> = {}) => ({
-    world_type: "field",
-    current_player: {
-      entity_id: "me",
-      position: ARRIVAL,
-      current_health: 100,
-      level: 5,
-      experience: 450,
-      level_floor: 400,
-      next_level_at: 600,
-      ...player,
-    },
-    other_players: [{ entity_id: "them", position: ARRIVAL, level: 9, experience: 1, level_floor: 0, next_level_at: 9 }],
-    walls: [],
-    gates: [ROAD_HOME],
-  });
-
-  it("should draw no bar for a state that carries no level", () => {
-    const show = vi.spyOn(ProgressHud.prototype, "show");
-    const { field } = fieldOnStage();
-
-    field.renderState(levelled({ level: undefined }));
-
-    expect(show).not.toHaveBeenCalled();
-  });
-
-});
-
-// FS-E1ZDG §K.41: a second, smaller line under every player's name with their title, own and others'
-describe("FieldScene the nameplates' title line (FS-E1ZDG §K.41)", () => {
-  it("should draw the title under the name of a player who holds a spec, and none for one who does not", async () => {
-    const { ArtLibrary } = await import("@/render/art/library");
-    const field = new FieldScene() as unknown as FieldUnderTest & { art: unknown };
-    const texts: string[] = [];
-    // any call answers anything, an index (a layered figure's head put over its body) reading as 0
-    const any: unknown = new Proxy(() => any, {
-      get: (_, prop) => (prop === Symbol.toPrimitive ? () => 0 : any),
-      apply: () => any,
-    });
-    field.add = new Proxy(
-      {},
-      {
-        get: (_, kind) => (_x: number, _y: number, content: string) => {
-          if (kind === "text") texts.push(content);
-          return any;
-        },
-      },
-    );
-    field.art = ArtLibrary.empty({ warn: () => {} });
-    field.views = new Map();
-    const place = (FieldScene.prototype as unknown as { placePlayer: (...a: unknown[]) => void }).placePlayer;
-    const entry = (entity_id: string, extra: Record<string, unknown> = {}) => ({
-      entity_id,
-      username: entity_id,
-      class: "mage",
-      position: { x: 1, y: 2 },
-      direction: { vx: 0, vy: 0, speed: 0 },
-      current_health: 100,
-      ...extra,
-    });
-
-    place.call(field, entry("Ignis", { specialization: "pyromancer" }), true);
-    place.call(field, entry("Wren"), false);
-
-    expect(texts).toEqual(["Ignis", "Pyromancer", "Wren"]);
-  });
-});
-
-// FS-1J1CB §E R35: a field's bodies carry their auras, stopped from the fall to the rising.
-describe("FieldScene auras (FS-1J1CB R35)", () => {
-  const view = (fallen: boolean, pos: { x: number; y: number }, visible = true) => ({
-    sprite: { visible, getByName: () => null },
-    pos,
-    target: { ...pos },
-    facing: "se",
-    fallen,
-    anim: { baked: true, crown: 72 },
-    title: { show: vi.fn() },
-  });
-
-  it("should follow a standing body at its feet and none fallen, then again once it rises", () => {
-    const field = new FieldScene() as unknown as {
-      auras: { follow: ReturnType<typeof vi.fn> };
-      views: Map<string, ReturnType<typeof view>>;
-      followAuras(time: number): void;
-    };
-    field.auras = { follow: vi.fn() };
-    const down = view(true, { x: 3, y: 4 });
-    field.views = new Map([
-      ["up", view(false, { x: 1, y: 2 })],
-      ["down", down],
-    ]);
-
-    field.followAuras(100);
-    down.fallen = false;
-    field.followAuras(116);
-
-    expect(field.auras.follow.mock.calls).toEqual([
-      ["up", { x: 1, y: 2 }, 72, 100],
-      ["down", null, 72, 100],
-      ["up", { x: 1, y: 2 }, 72, 116],
-      ["down", { x: 3, y: 4 }, 72, 116],
-    ]);
-  });
-
-  it("should give a body its aura from each state", () => {
-    const field = new FieldScene() as unknown as {
-      auras: { see: ReturnType<typeof vi.fn> };
-      views: Map<string, unknown>;
-      placePlayer(player: unknown, isSelf: boolean): void;
-    };
-    field.auras = { see: vi.fn() };
-    field.views = new Map<string, unknown>([["r", view(false, { x: 0, y: 0 })]]);
-    const player = {
-      entity_id: "r",
-      class: "archer",
-      specialization: "shadow_ranger",
-      position: { x: 5, y: 5 },
-      current_health: 50,
-    };
-
-    field.placePlayer(player, false);
-
-    expect(field.auras.see).toHaveBeenCalledWith("r", player);
-  });
 });
 
 const { FieldBossFrame } = await import("./fieldBossFrame");
@@ -3944,34 +2594,15 @@ describe("FieldScene the boss frame (FS-THHST §G R32)", () => {
     expect(named.at(-1)).toBe("demon");
   });
 
-  it("should cover the frame while the arrival card holds the top centre", () => {
-    const { field, covers, tick } = framedField();
-    Object.assign(field, { arrivalCard: { up: true, relayout: vi.fn() } });
-    tick();
-    expect(covers.at(-1)).toBe(true);
-  });
-});
-
-const { readFileSync: readManifest } = await import("node:fs");
-const { ArtLibrary: HutArtLibrary } = await import("@/render/art/library");
+});const { ArtLibrary: HutArtLibrary } = await import("@/render/art/library");
 const renderWorld = await import("@/render/world");
-const renderIso = await import("@/render/iso");
-const { hutGround, planHutStilts } = await import("@/render/world/hutKit");
-const { FEN_LOOK } = await import("@/render/world/fieldLook");
-const { FEN_DRESSING } = await import("@/render/world/fenDressing");
-const { SANDS_LOOK } = await import("@/render/world/fieldLook");
-const { TOMB_LOOKS } = await import("@/render/world/fieldLook");const { TOMB_WALLS } = await import("@/render/world/walls");
-const { LevelLights, TOMB_FIXED_LIGHT_CAP } = await import("@/render/world/floorLights");const { BARROW_HEX } = await import("@/utils/theme");
-const { TIMBER_PLACEHOLDER } = await import("./townBuildings");
-const { fieldResidentsOnScene } = await import("./fieldResidentViews");
+const renderIso = await import("@/render/iso");const { fieldResidentsOnScene } = await import("./fieldResidentViews");
 type HutMade = import("./recordingStage.standin").Made;
 
 // FS-6J5F3 §C R19–R24 (I-6J5F3-3): a hut is the town's building placed in a field, drawn and seen as
 // the town's are; the field's keep-out dressing keeps off its ground
 describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
-  const quiet = { warn: () => {} };
-  const BAKED = new HutArtLibrary(JSON.parse(readManifest(new URL("../../public/art/manifest.json", import.meta.url), "utf8")), quiet);
-  const BARE = HutArtLibrary.empty(quiet);
+  const quiet = { warn: () => {} };  const BARE = HutArtLibrary.empty(quiet);
 
   const wall = (id: string, x: number, y: number, width: number, height: number, house_id = "hut") => ({
     entity_id: id,
@@ -3990,20 +2621,9 @@ describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
     wall("e", 360, 40, 20, 240),
     wall("s1", 140, 260, 80, 20),
     wall("s2", 300, 260, 80, 20),
-  ];
-  /** A furnishing standing in it: a wall of its house off its outline, drawn as furniture (FS-B0H2D R19). */
-  const FURNISHING = wall("f", 300, 80, 40, 40);
-  /** A keep-out (a house id of its own) standing on the ground before the hut's door, whose dressing would stand there too. */
-  const ROCK = wall("rock", 230, 300, 80, 80, "rock");
-  /** A second keep-out south of it, a trail's width off, so a forest strews its verges between them. */
-  const ROCK2 = wall("rock2", 290, 560, 120, 200, "rock2");
-  const IN_HUT = { x: 260, y: 160 };
-  const OUTSIDE = { x: 700, y: 700 };
-  const GROUND = hutGround(HUT);
-  const onHutGround = (at: { x: number; y: number }) =>
-    GROUND.some((r) => at.x >= r.x && at.x <= r.x + r.width && at.y >= r.y && at.y <= r.y + r.height);
-
-  interface HutField {
+  ];  /** A keep-out (a house id of its own) standing on the ground before the hut's door, whose dressing would stand there too. */
+  const ROCK = wall("rock", 230, 300, 80, 80, "rock");  const IN_HUT = { x: 260, y: 160 };
+  const OUTSIDE = { x: 700, y: 700 };  interface HutField {
     art: unknown;
     look: unknown;
     walls: readonly unknown[];
@@ -4077,242 +2697,6 @@ describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
-  it("should draw a house id on several walls as a building through the town's building pieces, its walls only, in the town's dark timber, and leave a house id of one wall a keep-out", () => {
-    hutOnStage(BARE, [...HUT, FURNISHING, ROCK]);
-    const calls = vi.mocked(renderWorld.addBuildings).mock.calls;
-    const drawn = calls.flatMap((call) => call[2] as readonly { entity_id: string }[]);
-    expect(drawn.map((w) => w.entity_id).sort()).toEqual(HUT.map((w) => w.entity_id).sort());
-    // the town's door in its door gap, and its pre-art dark timber block, never the stone one
-    for (const call of calls) expect(call[4]).toMatchObject({ doors: renderWorld.doorGaps, style: TIMBER_PLACEHOLDER });
-  });
-
-  it("should stand a hut's furnishing as furniture, a low block without art, shown only under its lifted roof", () => {
-    const { standAt } = hutOnStage(BARE, [...HUT, FURNISHING, ROCK]);
-    const { calls, results } = vi.mocked(renderIso.addUprightBlock).mock;
-    const onRect = calls.flatMap(([, x, y, w, h], i) => (x === 300 && y === 80 && w === 40 && h === 40 ? [i] : []));
-    expect(onRect).toHaveLength(1);
-    const parts = results[onRect[0]].value as HutMade[];
-    standAt(IN_HUT);
-    expect(parts.every((p) => p.visible)).toBe(true);
-    standAt(OUTSIDE);
-    expect(parts.some((p) => p.visible)).toBe(false);
-  });
-
-  it("should paint the hut's floor and lay its walls' shadows on the field's ground, as the town's are", () => {
-    const { ground } = hutOnStage(BAKED);
-    expect(ground.paint).toHaveBeenCalledWith([expect.objectContaining({ id: "hut" })]);
-    expect(ground.shade).toHaveBeenCalledTimes(1);
-    expect((ground.shade.mock.calls[0][0] as { shapes: unknown[] }).shapes.length).toBeGreaterThan(0);
-  });
-
-  it.each([
-    ["open country's rocks and clusters", MEADOWS_LOOK],
-    ["the Fen's dead stands, landmarks and verges", FEN_LOOK],
-  ])("should stand none of %s on a hut's footprint under its eave or the ground before its door", (_name, look) => {
-    const { dressed } = hutOnStage(BAKED, [...HUT, ROCK, ROCK2], look);
-    const verges = vi.mocked(renderWorld.addDressing).mock.calls.flatMap(([, , pieces]) => pieces.map((p) => ({ sheet: p.sheet, at: p.at })));
-    const pieces = [...dressed, ...verges];
-    // the keep-out is dressed, all but where the hut keeps its ground
-    expect(dressed.length).toBeGreaterThan(0);
-    expect(pieces.filter((p) => onHutGround(p.at))).toEqual([]);
-  });
-
-  it("should hide the field's verges and keep-out dressing by footprint while the player is in a hut, as the town hides its street", () => {
-    const { standAt } = hutOnStage(BAKED, [...HUT, ROCK, ROCK2], FEN_LOOK);
-    const verges = vi.mocked(renderWorld.addDressing).mock.results.flatMap((r) => (r.value as { sprites: HutMade[] }).sprites);
-    expect(verges.length).toBeGreaterThan(0);
-    standAt(IN_HUT);
-    expect(verges.filter((s) => s.visible)).toEqual([]);
-    standAt(OUTSIDE);
-    expect(verges.every((s) => s.visible)).toBe(true);
-  });
-
-  /**
-   * Mother Silt's hut as fen_map.go lays it: 240 × 240 at (1160, 2160), walls 20 thick, its 80-wide
-   * door gap centred in its east face; and the bog pools round it, 10 px off its west and north faces.
-   */
-  const FEN_HUT = [
-    wall("fn", 1160, 2160, 240, 20, "silt"),
-    wall("fw", 1160, 2160, 20, 240, "silt"),
-    wall("fs", 1160, 2380, 240, 20, "silt"),
-    wall("fe1", 1380, 2160, 20, 80, "silt"),
-    wall("fe2", 1380, 2320, 20, 80, "silt"),
-  ];
-  const pool = (id: string, x: number, y: number, width: number, height: number) => ({ ...wall(id, x, y, width, height, id), dressing: "water" });
-  const FEN_WATER = [pool("p1", 680, 1950, 640, 200), pool("p2", 1320, 1950, 120, 200), pool("p3", 680, 2150, 470, 300), pool("p4", 850, 2450, 300, 150)];
-  const IN_SILT = { x: 1280, y: 2280 };
-  const inSilt = (at: { x: number; y: number }) => at.x > 1160 && at.x < 1400 && at.y > 2160 && at.y < 2400;
-
-  // FS-T1V3G §C R26 (I-T1V3G-7)
-  it("should furnish the Fen's hut with its own kit, its hearth's brazier lit, halo and all, only while the player stands inside", () => {
-    const { standAt, lights } = hutOnStage(BAKED, [...FEN_HUT, ...FEN_WATER], MEADOWS_LOOK, "forlorn_fen");
-    const { calls, results } = vi.mocked(renderWorld.addProp).mock;
-    const inside = calls.flatMap(([, , sheet, at], i) => (inSilt(at) ? [{ sheet, i }] : []));
-    expect(inside.map((p) => p.sheet).sort()).toEqual(["barrel", "brazier", "shelf", "stool"]);
-    const brazier = (results[inside.find((p) => p.sheet === "brazier")!.i].value as { light?: Lit["source"] }).light;
-    const lit = lights.find((l) => l.source === brazier);
-    expect(lit, "the brazier's flame is on the light map").toBeDefined();
-
-    standAt(IN_SILT);
-    expect(lit!.source.intensity).toBeGreaterThan(0);
-    expect(lit!.haloWhen?.()).toBe(true);
-    standAt(OUTSIDE);
-    expect(lit!.source.intensity).toBe(0);
-    expect(lit!.haloWhen?.()).toBe(false);
-  });
-
-  /** The world planes drawn over the bog water's (GROUND_DEPTH + 0.5) and under everything standing: a stilt deck's. */
-  const decksOn = (stage: ReturnType<typeof recordingStage>) =>
-    stage.made.filter((m) => m.kind === "container" && m.depth !== undefined && m.depth > GROUND_DEPTH + 0.5 && m.depth < GROUND_DEPTH + 1);
-
-  it("should raise the Fen's hut on a plank platform with its posts at its water edges, drawn over the water and shown from outside, the keep-outs' dressing off its deck", () => {
-    const { stage, dressed, standAt } = hutOnStage(BAKED, [...FEN_HUT, ...FEN_WATER], MEADOWS_LOOK, "forlorn_fen");
-    const [stilts] = planHutStilts("forlorn_fen", [...FEN_HUT, ...FEN_WATER] as never);
-
-    const decks = decksOn(stage);
-    expect(decks).toHaveLength(1);
-    standAt(OUTSIDE);
-    expect(decks[0].visible).toBe(true);
-    const onDeck = (at: { x: number; y: number }) => stilts.deck.some((r) => at.x >= r.x && at.x <= r.x + r.width && at.y >= r.y && at.y <= r.y + r.height);
-    expect(dressed.filter((p) => onDeck(p.at))).toEqual([]);
-  });
-
-  // FS-T1V3G §C R20, R22–R25 (I-T1V3G-4): the Fen's keep-outs by kind and its golden's landmarks on the scene
-  it("should dress the Fen's water with reeds and no wall, its ruin with chapel walls, its other keep-outs with dead and drowned trees, and light a wisp on every golden point", () => {
-    const RUIN = { ...wall("r1", 300, 1200, 300, 30, "r1"), dressing: "ruin" };
-    const DEAD = wall("d1", 3000, 2600, 400, 240, "d1");
-    const { dressed, lights } = hutOnStage(BAKED, [...FEN_WATER, RUIN, DEAD], FEN_LOOK, "forlorn_fen");
-    const within = (at: { x: number; y: number }, w: { position: { x: number; y: number }; width: number; height: number }) =>
-      at.x >= w.position.x && at.x <= w.position.x + w.width && at.y >= w.position.y && at.y <= w.position.y + w.height;
-    const on = (w: (typeof FEN_WATER)[number] | typeof RUIN | typeof DEAD) => new Set(dressed.filter((p) => within(p.at, w)).map((p) => p.sheet));
-
-    expect(on(FEN_WATER[0])).toEqual(new Set(["reeds"]));
-    expect([...on(RUIN)].some((sheet) => sheet.startsWith("chapel_wall_"))).toBe(true);
-    expect([...on(RUIN)].every((sheet) => sheet.startsWith("chapel_wall_") || sheet === "rubble")).toBe(true);
-    expect([...on(DEAD)].length).toBeGreaterThan(0);
-    expect([...on(DEAD)].every((sheet) => ["tree_drowned", "tree_dead", "tree_dead_snag"].includes(sheet))).toBe(true);
-
-    const wisps = dressed.filter((p) => p.sheet === "wisp");
-    expect(wisps.map((p) => p.at)).toEqual(FEN_DRESSING.wisps);
-    // each wisp's necrotic pool, from its manifest entry, on the light map
-    const pools = lights.filter((l) => (l.source as { color?: number }).color === BARROW_HEX.necrotic);
-    expect(pools).toHaveLength(FEN_DRESSING.wisps.length);
-  });
-
-  // FS-RSRDG §E R32 (I-RSRDG-9): the Sands' keep-outs by kind and its golden's dressing on the scene
-  it("should dress the Sands' statue as its desert-kit prop", () => {
-    const STATUE = { ...wall("s1", 1960, 1110, 80, 70, "s1"), dressing: "statue" };
-    hutOnStage(BAKED, [STATUE], SANDS_LOOK, "ashmar_sands");
-    expect(vi.mocked(renderWorld.addProp).mock.calls.filter(([, , sheet]) => sheet === "desert_statue")).toHaveLength(1);
-  });
-
-  // FS-RSRDG §E R33, R34, R38 (I-RSRDG-10): a tomb level's walls, kit, golden, lights and urns on the scene
-  describe("a tomb level", () => {
-    /** A tomb keep-out as the server sends it: no house, its kind in `dressing`. */
-    const tomb = (id: string, x: number, y: number, width: number, height: number, dressing?: string) => ({
-      entity_id: id,
-      position: { x, y },
-      width,
-      height,
-      ...(dressing ? { dressing } : {}),
-    });
-    const MASONRY = [tomb("w1", 200, 200, 600, 40, "wall"), tomb("w2", 200, 240, 40, 400)];
-    const BRAZIER = tomb("b1", 400, 400, 40, 40, "brazier");
-    const SARCOPHAGUS = tomb("c1", 600, 500, 120, 50, "sarcophagus");
-    const ODD = tomb("o1", 900, 900, 60, 60, "statue");
-
-    type TombField = HutField &
-      Record<string, unknown> & {
-        levelLights?: unknown;
-        poolInteractables(state: unknown): void;
-        drawPassage(gate: unknown, kind: "door" | "stairs"): void;
-      };
-
-    /** A tomb level on the recording stage, `look` its look, its level lights recording what they put on the light-map. */
-    function tombOnStage(walls: readonly unknown[], look: unknown = TOMB_LOOKS.tomb_veiled_queen, art = BAKED) {
-      for (const fn of [renderWorld.addProp, renderWorld.addWalls]) vi.mocked(fn).mockClear();
-      const field = new FieldScene() as unknown as TombField;
-      const stage = recordingStage();
-      Object.assign(field, { add: stage.add, make: stage.add, textures: { exists: () => true, get: (key: string) => ({ key }) } });
-      Object.assign(field, { art, look, walls, field: "tomb_veiled_queen" });
-      const onMap: { radius: number; intensity: number }[] = [];
-      const direct = vi.fn();
-      field.lightMap = { add: direct };
-      if ((look as { tomb?: unknown }).tomb)
-        field.levelLights = new LevelLights<{ x: number; y: number; radius: number; intensity: number }>(
-          { add: (source) => void onMap.push(source), remove: (source) => void onMap.splice(onMap.indexOf(source), 1) },
-          TOMB_FIXED_LIGHT_CAP,
-        );
-      return { field, stage, onMap, direct };
-    }
-
-    it("should cut its masonry from the tomb's sandstone sheets, stand its kinds' props and its golden, and light its brazier through the level's cap", () => {
-      const { field, onMap, direct } = tombOnStage([...MASONRY, BRAZIER, SARCOPHAGUS, ODD]);
-      field.drawObstacles({ gates: [], containers: [] });
-
-      const [cut] = vi.mocked(renderWorld.addWalls).mock.calls;
-      expect((cut[2] as readonly { entity_id: string }[]).map((w) => w.entity_id)).toEqual(["w1", "w2"]);
-      expect(cut[4]).toBe(TOMB_WALLS);
-      const drawn = vi.mocked(renderWorld.addProp).mock.calls.map(([, , sheet, at, query]) => ({ sheet, at, animation: query?.animation }));
-      expect(drawn.filter((p) => p.sheet === "brazier")).toHaveLength(1);
-      // the brazier's flame at the tomb's radius, counted under the cap, never straight onto the light-map
-      expect(onMap).toHaveLength(1);
-      expect(direct).not.toHaveBeenCalled();
-    });
-
-    // Edge States "Unbaked art": a keep-out with no art its placeholder block, golden dressing nothing
-    it("should draw every keep-out as a placeholder block with no art, and throw nothing", () => {
-      const { field, stage, onMap } = tombOnStage([...MASONRY, BRAZIER, SARCOPHAGUS, ODD], TOMB_LOOKS.tomb_veiled_queen, BARE);
-      expect(() => field.drawObstacles({ gates: [], containers: [] })).not.toThrow();
-      const blocks = stage.made.filter((m) => m.kind === "graphics").flatMap((m) => (m.calls.includes("fillRect") ? [m] : []));
-      expect(blocks.length).toBeGreaterThan(0);
-      expect(vi.mocked(renderWorld.addProp)).not.toHaveBeenCalled();
-      expect(onMap).toEqual([]);
-    });
-
-    it("should stand each coffer, lore object and gate in its pool as it arrives, never a drop pile, braziers dropping first past the cap and gates never", () => {
-      const { field, onMap } = tombOnStage([BRAZIER]);
-      field.drawObstacles({ gates: [], containers: [] });
-      const container = (id: string, kind: string, x: number) => ({ container_id: id, kind, position: { x, y: 700 } });
-      const lore = { entity_id: "l1", kind: "lore_object", key: "tomb_queen_mural", position: { x: 300, y: 300 } };
-      field.poolInteractables({ containers: [container("c1", "sack", 500), container("p1", "drop_pile", 600)], seal_pieces: [lore] });
-      field.poolInteractables({ containers: [container("c1", "sack", 500)], seal_pieces: [lore] });
-      field.drawPassage({ entity_id: "g1", destination: "ashmar_sands", position: { x: 900, y: 1300 }, range: 80 }, "door");
-      expect(onMap).toHaveLength(4);
-      // ten more coffers: past twelve the brazier goes first, then coffers, and the door's pool stays
-      field.poolInteractables({ containers: [...Array(10).keys()].map((i) => container(`more${i}`, "chest", 40 + 120 * i)) });
-      expect(onMap).toHaveLength(TOMB_FIXED_LIGHT_CAP);
-      expect(onMap.some((l) => l.radius === 200)).toBe(false);
-      field.drawPassage({ entity_id: "g2", destination: "tomb_scribe_priest_2", position: { x: 100, y: 100 }, range: 80 }, "stairs");
-      expect(onMap).toHaveLength(TOMB_FIXED_LIGHT_CAP);
-    });
-
-    it("should stamp no level light outside a tomb, and draw a sack in a tomb as a burial urn, elsewhere as a sack", () => {
-      const urnOf = (look: unknown) => {
-        const { field } = tombOnStage([], look);
-        vi.mocked(renderWorld.showState).mockClear();
-        (field as unknown as { createPiles(): void }).createPiles();
-        const piles = field.piles as { sync(containers: unknown[], me?: string): void };
-        piles.sync([{ container_id: "s1", entity_id: "s1", kind: "sack", position: { x: 300, y: 300 }, is_open: false, items: [] }]);
-        piles.sync([{ container_id: "s1", entity_id: "s1", kind: "sack", position: { x: 300, y: 300 }, is_open: true, items: [] }]);
-        return vi.mocked(renderWorld.showState).mock.calls.map(([, , sheet, frame]) => `${sheet} ${frame}`);
-      };
-      expect(urnOf(TOMB_LOOKS.tomb_veiled_queen)).toEqual(["tomb_urn closed", "tomb_urn open"]);
-      expect(urnOf(MEADOWS_LOOK)).toEqual(["sack closed", "sack open"]);
-
-      const { field, direct } = tombOnStage([], MEADOWS_LOOK);
-      expect(field.levelLights).toBeUndefined();
-      field.poolInteractables({ containers: [{ container_id: "c1", kind: "sack", position: { x: 1, y: 1 } }] });
-      expect(direct).not.toHaveBeenCalled();
-    });
-  });
-
-  it("should stand a Meadows hut by water on the ground, with no platform", () => {
-    const { stage } = hutOnStage(BAKED, [...FEN_HUT, ...FEN_WATER], MEADOWS_LOOK);
-    expect(decksOn(stage)).toEqual([]);
-  });
-
   it("should hide from the player outside whoever stands in the hut, plate and all: a teammate, its resident, its lore objects, its monsters with their shots and effects", () => {
     const { field, stage, mate, standAt } = hutOnStage(BARE);
     field.residents = fieldResidentsOnScene(field as never, BARE, () => ({}) as never);

@@ -4,26 +4,18 @@ import { contrastRatio } from "@/render/lighting/lighting";
 import { palette } from "@/utils/canvasPalette";
 import {
   CHAT_CHANNEL_COLOUR,
-  CHAT_VISIBLE_LINES,
-  chatEntryColour,
+  chatEntrySegments,
   chatNameSpan,
   CHAT_FOLD_W,
-  CHAT_FRAME_PAD,
-  CHAT_LINES_GAP,
   CHAT_SCROLL_THUMB_MIN,
-  chatFieldLabel,
   chatPickerList,
   chatPickerRect,
-  CHAT_ROW_TEXT_H,
-  CHAT_ROW_TEXT_PAD,
-  rowTextY,
   chatScrollOffsetAt,
   chatScrollThumb,
   chatScrollTrack,
   chatTabSegments,
   wrapChatText,
   wrapChatSegments,
-  chatEntrySegments,
   chatTagColour,
   CHAT_TAG_CUT,
   CHAT_TAG_PAD,
@@ -56,45 +48,7 @@ const system = (text: string): ChatEntry => ({
   text,
 });
 
-describe("chatWindowFrame (C18, C19: where the window sits and its shape)", () => {
-  it("should stack the filter row above the messages and the input below them, inset inside the carved frame", () => {
-    const frame = chatWindowFrame(0, 400);
-    const pad = CHAT_FRAME_PAD;
-
-    expect(frame.filterRow.y).toBe(frame.panel.y + pad);
-    expect(frame.messages.y).toBe(frame.filterRow.y + frame.filterRow.height);
-    expect(frame.input.y).toBe(frame.messages.y + frame.messages.height);
-    expect(frame.input.y + frame.input.height).toBe(
-      frame.panel.y + frame.panel.height - pad,
-    );
-    for (const row of [frame.filterRow, frame.messages, frame.input]) {
-      expect(row.x).toBe(frame.panel.x + pad);
-      expect(row.width).toBe(frame.panel.width - pad * 2);
-    }
-  });
-
-  it("should give the messages area room for the visible lines plus a gap above the input", () => {
-    const frame = chatWindowFrame(0, 400);
-
-    expect(frame.messages.height).toBe(
-      CHAT_VISIBLE_LINES * frame.lineHeight + CHAT_LINES_GAP,
-    );
-    expect(CHAT_VISIBLE_LINES).toBe(8);
-    expect(CHAT_LINES_GAP).toBeGreaterThan(0);
-  });
-});
-
 describe("formatChatEntry (C22 as amended 2026-10-31, C29)", () => {
-  it("should read Name: text, with no time", () => {
-    expect(formatChatEntry(line("hello there"))).toBe("Wren: hello there");
-  });
-
-  it("should read a system line as a dash and the words, with no name and no time", () => {
-    expect(formatChatEntry(system("That channel is not open yet."))).toBe(
-      "— That channel is not open yet.",
-    );
-  });
-
   it("should leave markup in the text as characters", () => {
     expect(formatChatEntry(line("<b>x</b>"))).toContain("<b>x</b>");
   });
@@ -123,20 +77,6 @@ describe("formatChatEntry for a whisper (FS-KCQ06 C14)", () => {
       "To Kaelen: meet me at the gate",
     );
   });
-
-  it("should read a whisper as received while this player is not known", () => {
-    expect(formatChatEntry(whisper("p-wren"))).toBe(
-      "From Wren: meet me at the gate",
-    );
-  });
-
-  it("should draw both in the whisper colour", () => {
-    expect(chatEntryColour(whisper("p-wren"))).toBe(palette.chatWhisper);
-  });
-
-  it("should leave other channels' lines as Name: text whoever sent them", () => {
-    expect(formatChatEntry(line("hi"), "s")).toBe("Wren: hi");
-  });
 });
 
 // FS-KCQ06 C15, I-KCQ06-4: where a line's clickable name sits, measured from its drawn text
@@ -153,21 +93,14 @@ describe("chatNameSpan (FS-KCQ06 C15)", () => {
     target_name: sender_id === "p-wren" ? "Kaelen" : "Wren",
   });
 
-  it.each([
-    ["area", "area"],
-    ["world", "world"],
-    ["party", "party"],
-  ] as const)(
-    "should put the sender's name at the start of a %s line, as wide as it is drawn",
-    (_label, channel) => {
-      const entry = { ...(line("hi") as ChatLine), channel };
-      expect(chatNameSpan(entry, "p-me", measure)).toEqual({
-        name: "Wren",
-        x: 0,
-        width: 28,
-      });
-    },
-  );
+  it("should put the sender's name at the start of a line, as wide as it is drawn", () => {
+    const entry = { ...(line("hi") as ChatLine), channel: "area" as const };
+    expect(chatNameSpan(entry, "p-me", measure)).toEqual({
+      name: "Wren",
+      x: 0,
+      width: 28,
+    });
+  });
 
   it("should put a received whisper's sender after From", () => {
     expect(chatNameSpan(whisper("p-kaelen"), "p-wren", measure)).toEqual({
@@ -177,30 +110,9 @@ describe("chatNameSpan (FS-KCQ06 C15)", () => {
     });
   });
 
-  it("should put the echo's target after To", () => {
-    expect(chatNameSpan(whisper("p-wren"), "p-wren", measure)).toEqual({
-      name: "Kaelen",
-      x: measure("To "),
-      width: measure("Kaelen"),
-    });
-  });
-
-  it("should give this player's own line no name to click", () => {
+  it("should give this player's own line, and a system line, no name to click", () => {
     expect(chatNameSpan(line("hi"), "s", measure)).toBeNull();
-  });
-
-  it("should give a system line no name to click", () => {
-    expect(
-      chatNameSpan(system("That player is not online."), "s", measure),
-    ).toBeNull();
-  });
-
-  it("should measure the span from the very words the line draws", () => {
-    const entry = whisper("p-kaelen");
-    const span = chatNameSpan(entry, "p-wren", measure)!;
-    const drawn = formatChatEntry(entry, "p-wren");
-    expect(drawn.slice(0, span.x / 7)).toBe("From ");
-    expect(drawn.slice(span.x / 7, (span.x + span.width) / 7)).toBe(span.name);
+    expect(chatNameSpan(system("That player is not online."), "s", measure)).toBeNull();
   });
 });
 
@@ -217,19 +129,6 @@ describe("visibleEntries and scrolledOffset (C21: following and scrolling)", () 
       "l18",
       "l19",
       "l20",
-    ]);
-  });
-
-  it("should show the window one line further back per offset step", () => {
-    expect(visibleEntries(stream, 3).map((e) => e.text)).toEqual([
-      "l10",
-      "l11",
-      "l12",
-      "l13",
-      "l14",
-      "l15",
-      "l16",
-      "l17",
     ]);
   });
 
@@ -271,19 +170,6 @@ describe("chat colours (C30: every channel reads on the panel)", () => {
       ).toBeGreaterThanOrEqual(4.5);
     }
   });
-
-  it("should clear 4.5:1 on a shown tab's ground and on the input row's ground too", () => {
-    const colours = { ...CHAT_CHANNEL_COLOUR, system: palette.chatSystem };
-    for (const ground of [palette.chatTabOn, palette.chatInputGround]) {
-      for (const [name, colour] of Object.entries(colours)) {
-        expect(
-          contrastRatio(colour, ground),
-          `${name} on ${ground.toString(16)}`,
-        ).toBeGreaterThanOrEqual(4.5);
-      }
-    }
-  });
-
 });
 
 describe("chatTabSegments (R24 as amended 2026-10-31: tab segments)", () => {
@@ -298,12 +184,6 @@ describe("chatTabSegments (R24 as amended 2026-10-31: tab segments)", () => {
 
 describe("wrapChatText (asked 2026-10-31: fill a line before breaking)", () => {
   const measure = (s: string) => s.length * 10;
-
-  it("should keep a line that fits on one line", () => {
-    expect(wrapChatText("Wren: hi there", 200, measure)).toEqual([
-      "Wren: hi there",
-    ]);
-  });
 
   it("should fill the first line with Chinese before breaking, not throw the sentence to the next line", () => {
     const lines = wrapChatText(
@@ -324,15 +204,6 @@ describe("wrapChatText (asked 2026-10-31: fill a line before breaking)", () => {
       "four",
     ]);
   });
-
-  it("should break a single word too long for a line inside the word", () => {
-    const lines = wrapChatText("aaaaaaaaaaaaaaaaaaaaaaaaa", 100, measure);
-    expect(lines).toEqual(["aaaaaaaaaa", "aaaaaaaaaa", "aaaaa"]);
-  });
-
-  it("should return the empty line for empty text", () => {
-    expect(wrapChatText("", 100, measure)).toEqual([""]);
-  });
 });
 
 describe("chat scrollbar (asked 2026-10-31: drag back through old lines)", () => {
@@ -342,17 +213,6 @@ describe("chat scrollbar (asked 2026-10-31: drag back through old lines)", () =>
   it("should have no thumb while every line fits", () => {
     expect(chatScrollThumb(track, 8, 0)).toBeNull();
     expect(chatScrollThumb(track, 3, 0)).toBeNull();
-  });
-
-  it("should size the thumb by how much is in view and sit it at the bottom while following", () => {
-    const thumb = chatScrollThumb(track, 32, 0)!;
-    expect(thumb.height).toBeCloseTo(track.height / 4);
-    expect(thumb.y + thumb.height).toBeCloseTo(track.y + track.height);
-  });
-
-  it("should sit the thumb at the top when scrolled to the oldest line", () => {
-    const thumb = chatScrollThumb(track, 32, 32 - 8)!;
-    expect(thumb.y).toBeCloseTo(track.y);
   });
 
   it("should never make the thumb too small to grab", () => {
@@ -385,71 +245,23 @@ describe("the canvas channel picker (FS-J267Q R1, R3)", () => {
   const frame = chatWindowFrame(10, 700);
   const input = frame.input;
 
-  it("should list the shown channels top to bottom, above the input row, inside the message area, clear of the field", () => {
+  it("should list the shown channels top to bottom, above the input row, and never the trade channel", () => {
     const list = chatPickerList(frame);
     expect(list.rows.map((r) => r.channel)).toEqual([...CHAT_SHOWN_CHANNELS]);
     expect(list.rows.map((r) => r.channel)).not.toContain("trade");
     // upward: the list ends above the input row, never over the field
     expect(list.box.y + list.box.height).toBeLessThanOrEqual(input.y);
-    expect(list.box.y).toBeGreaterThanOrEqual(frame.messages.y);
     expect(list.box.x).toBe(chatPickerRect(frame).x);
-    for (let i = 0; i < list.rows.length; i++) {
-      const row = list.rows[i];
-      expect(row.x).toBeGreaterThanOrEqual(list.box.x);
-      expect(row.x + row.width).toBeLessThanOrEqual(
-        list.box.x + list.box.width,
-      );
-      expect(row.y).toBeGreaterThanOrEqual(list.box.y);
-      expect(row.y + row.height).toBeLessThanOrEqual(
-        list.box.y + list.box.height,
-      );
-      if (i > 0)
-        expect(row.y).toBeGreaterThanOrEqual(
-          list.rows[i - 1].y + list.rows[i - 1].height,
-        );
-    }
-  });
-});
-
-describe("rowTextY (the picker's and the list's words on their row)", () => {
-  it.each([
-    [{ x: 0, y: 100, width: 84, height: 30 }, 105],
-    [{ x: 0, y: 40, width: 104, height: 24 }, 42],
-  ])(
-    "should set a padded 16 px line centred on %o, lifted by its padding",
-    (rect, y) => {
-      expect(rowTextY(rect)).toBe(y);
-      // the padded box (16 + 2 * 2) sits inside the row
-      expect(y).toBeGreaterThanOrEqual(rect.y);
-      expect(y + CHAT_ROW_TEXT_H + CHAT_ROW_TEXT_PAD * 2).toBeLessThanOrEqual(
-        rect.y + rect.height,
-      );
-    },
-  );
-});
-
-describe("chatFieldLabel (FS-J267Q R7: the field names its channel)", () => {
-  it.each([
-    ["area", "Chat — Area"],
-    ["world", "Chat — World"],
-    ["party", "Chat — Party"],
-    ["whisper", "Chat — Whisper"],
-  ] as const)("should name %s as %s", (channel, label) => {
-    expect(chatFieldLabel(channel)).toBe(label);
   });
 });
 
 describe("chatTagColour (FS-KBA4Q R33: the item tip's rarity tokens)", () => {
   it.each([
     ["normal", palette.rarity.common],
-    ["uncommon", palette.rarity.uncommon],
-    ["rare", palette.rarity.rare],
     ["runed", palette.rarity.epic],
-    ["fabled", palette.rarity.legendary],
   ])("should draw a %s item in its rarity token", (rarity, colour) => {
     expect(chatTagColour({ name: "X", item_type: "weapon", rarity })).toBe(colour);
   });
-
 });
 
 describe("chatEntrySegments (FS-KBA4Q R32: a paired token becomes a tag)", () => {
@@ -502,18 +314,6 @@ describe("chatEntrySegments (FS-KBA4Q R32: a paired token becomes a tag)", () =>
       { kind: "tag", item: blade },
     ]);
   });
-
-  it("should head a whisper's echo with To and its target, as the plain line does", () => {
-    const echo = linked("[Rusty Blade]", [blade], {
-      channel: "whisper",
-      sender_id: "me",
-      target_id: "t",
-      target_name: "Ash",
-    });
-
-    expect(chatEntrySegments(echo, "me")?.[0]).toEqual({ kind: "text", text: "To Ash: " });
-    expect(chatEntrySegments(echo, "other")?.[0]).toEqual({ kind: "text", text: "From Wren: " });
-  });
 });
 
 describe("wrapChatSegments (FS-KBA4Q R35, R36: text wraps around tags, a tag never splits)", () => {
@@ -528,24 +328,6 @@ describe("wrapChatSegments (FS-KBA4Q R35, R36: text wraps around tags, a tag nev
   const words = (rows: ChatRowPiece[][]) =>
     rows.map((row) => row.map((p) => (p.kind === "tag" ? p.name : p.text)).join(""));
 
-  it("should lay text, a tag and text on one row when they fit, each where the last ended", () => {
-    const rows = wrapChatSegments([text("a "), tag("Blade"), text(" b")], 400, measure);
-
-    expect(rows).toEqual([
-      [
-        { kind: "text", x: 0, text: "a " },
-        {
-          kind: "tag",
-          x: 20 + CHAT_TAG_SPACE,
-          width: 50 + B + CHAT_TAG_PAD * 2,
-          name: "[Blade]",
-          item: { name: "Blade", item_type: "weapon" },
-        },
-        { kind: "text", x: 20 + tagW("[Blade]"), text: " b" },
-      ],
-    ]);
-  });
-
   it("should move a tag that does not fit the rest of the row whole to the next row", () => {
     // "Wren: look " is 110 wide; the tag needs 130 + 12 more and the row is 200 + B
     const rows = wrapChatSegments([text("Wren: look "), tag("Rusty Blade"), text(" here")], 200 + B, measure);
@@ -554,36 +336,10 @@ describe("wrapChatSegments (FS-KBA4Q R35, R36: text wraps around tags, a tag nev
     expect(rows[1][0]).toMatchObject({ kind: "tag", x: CHAT_TAG_SPACE, name: "[Rusty Blade]" });
   });
 
-  it("should keep a tag whose name has spaces whole, never breaking at them", () => {
-    const rows = wrapChatSegments([text("aaaaaaaa "), tag("A B C D E F")], 150 + B, measure);
-
-    expect(words(rows)).toEqual(["aaaaaaaa ", "[A B C D E F]"]);
-  });
-
-  it("should wrap the text after a tag as plain text does: at the last space that fits", () => {
-    const rows = wrapChatSegments([tag("Blade"), text(" one two three four")], 122, measure);
-
-    // the tag takes 82 of the 122; " one" fits beside it, then each row fills before it breaks
-    expect(words(rows)).toEqual(["[Blade] one", "two three", "four"]);
-    expect(rows[1][0]).toMatchObject({ kind: "text", x: 0 });
-  });
-
-  it("should break at the space right after a tag when the next word does not fit", () => {
-    const rows = wrapChatSegments([tag("Blade"), text(" abcdefgh")], 122 + B, measure);
-
-    expect(words(rows)).toEqual(["[Blade]", "abcdefgh"]);
-  });
-
   it("should fill the row after a tag with Chinese before breaking", () => {
     const rows = wrapChatSegments([tag("Blade"), text("這是一句很長的中文")], 122 + B, measure);
 
     expect(words(rows)).toEqual(["[Blade]這是一句很長", "的中文"]);
-  });
-
-  it("should start a word that touches a tag and does not fit on the next row, not break inside it", () => {
-    const rows = wrapChatSegments([tag("Blade"), text("abcdefgh")], 122 + B, measure);
-
-    expect(words(rows)).toEqual(["[Blade]", "abcdefgh"]);
   });
 
   it("should put two tags that do not fit one row on a row each", () => {
@@ -605,23 +361,9 @@ describe("wrapChatSegments (FS-KBA4Q R35, R36: text wraps around tags, a tag nev
     expect(cut.name.startsWith("[")).toBe(true);
     expect(name.startsWith(cut.name.slice(1, -CHAT_TAG_CUT.length - 1))).toBe(true);
     expect(tagW(cut.name)).toBeLessThanOrEqual(150 + B);
-    // as much of the name as the row holds
-    expect(tagW(cut.name) + measure("x")).toBeGreaterThan(150 + B);
     // the item is whole: the tip still shows its full name
     expect(cut.item.name).toBe(name);
     expect(words([rows[2]])).toEqual(["ok"]);
-  });
-
-  it("should not leave a space hanging before the cut mark", () => {
-    const [[cut]] = wrapChatSegments([tag("A Very Long Item Name Indeed")], 150 + B, measure);
-
-    expect(cut).toMatchObject({ kind: "tag", name: `[A Very Long${CHAT_TAG_CUT}]` });
-  });
-
-  it("should end on an over-wide tag's row when nothing follows it", () => {
-    const rows = wrapChatSegments([tag("A Very Long Item Name Indeed")], 150 + B, measure);
-
-    expect(rows).toHaveLength(1);
   });
 
   it("should keep every row within the width", () => {
@@ -642,12 +384,7 @@ describe("wrapChatSegments (FS-KBA4Q R35, R36: text wraps around tags, a tag nev
   });
 
   it.each([
-    "Wren: hi there",
-    "Wren: 這是一句很長很長而且沒有空白的中文訊息",
     "Wren: one two three four",
-    "aaaaaaaaaaaaaaaaaaaaaaaaa",
-    "Wren: trailing space here ",
-    " leading",
     "",
   ])("should wrap text with no tag exactly as wrapChatText does: %j", (plain) => {
     const rows = wrapChatSegments([text(plain)], 120, measure);

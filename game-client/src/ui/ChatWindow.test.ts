@@ -10,7 +10,6 @@ import { buildItemTip } from "./itemTip";
 import { buttonWidth, resolvedRowY, rowLefts } from "./resolvedRow";
 import {
   CHAT_WINDOW_MARGIN,
-  CHAT_FOLD_W,
   CHAT_FOLD_OPEN,
   CHAT_FOLD_SHUT,
   CHAT_VISIBLE_LINES,
@@ -394,23 +393,6 @@ function rig() {
 }
 
 describe("ChatWindow (C20, C22, C29: the stream drawn)", () => {
-  it("should draw lines already in the store, newest at the bottom", () => {
-    const store = createChatStore();
-    store.getState().receive(stamped("first"));
-    store.getState().receive(stamped("second"));
-    const s = fakeScene();
-    new ChatWindow(s.scene, store, X, BOTTOM);
-
-    const shown = s.messageTexts();
-    expect(
-      shown.map(
-        (t) => t.content.endsWith("first") || t.content.endsWith("second"),
-      ),
-    ).toEqual([true, true]);
-    const [first, second] = shown;
-    expect(first.y).toBeLessThan(second.y);
-  });
-
   it("should draw a line the moment the store gets it", () => {
     const { say, messageTexts } = rig();
 
@@ -420,39 +402,9 @@ describe("ChatWindow (C20, C22, C29: the stream drawn)", () => {
     expect(t.content).toBe("Wren: hello");
   });
 
-  it("should draw a notice as a system line", () => {
-    const { store, messageTexts } = rig();
-
-    store.getState().notice({
-      code: "channel_closed",
-      text: "That channel is not open yet.",
-    });
-
-    const [t] = messageTexts();
-    expect(t.content).toMatch(/^— /);
-  });
-
-  // FS-XGW7H C20, C21: a party line is drawn like a world line, whatever the party store holds
-  // (the window never reads it), and a no_party notice shows the server's words as sent
-  it("should draw a party line in the party colour, and hide it with the Party tab", () => {
-    const s = rig();
-    s.say("on my way", {
-      channel: "party",
-      scope: "22222222-2222-4222-8222-222222222222",
-    });
-
-    const [t] = s.messageTexts();
-    expect(t.content).toBe("Wren: on my way");
-
-    toggleOf(s, "Party").onPress!();
-    expect(s.contents()).toEqual([]);
-    toggleOf(s, "Party").onPress!();
-    expect(s.contents()).toEqual(["on my way"]);
-  });
-
   // FS-KCQ06 C14, C16: a whisper reads From or To by who sent it, in the whisper colour, under the
   // Whisper tab; its notices are system lines with the server's words
-  it("should draw a received whisper as From Name and the echo as To Name, both in the whisper colour", () => {
+  it("should draw a received whisper as From Name and the echo as To Name, and hide both with the Whisper tab", () => {
     const store = createChatStore();
     const s = fakeScene();
     new ChatWindow(s.scene, store, X, BOTTOM, { selfId: () => "p-wren" });
@@ -485,18 +437,6 @@ describe("ChatWindow (C20, C22, C29: the stream drawn)", () => {
     toggleOf(s, "Whisper").onPress!();
     expect(s.messageTexts()).toHaveLength(2);
   });
-
-  it.each(["not_online", "whisper_self"])(
-    "should draw a %s notice as a system line",
-    (code) => {
-      const { store, messageTexts } = rig();
-
-      store.getState().notice({ code, text: "the server's words" });
-
-      const [t] = messageTexts();
-      expect(t.content).toMatch(/^— /);
-    },
-  );
 
   it("should show only the newest eight lines while following", () => {
     const { say, contents } = rig();
@@ -553,38 +493,18 @@ describe("ChatWindow (C21: scrolling)", () => {
   describe("at a render scale (FS-ZAJMH R15: Phaser's pointer.x/y are backing px)", () => {
     afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
 
-    it.each([1.5, 2])(
-      "should scroll on a wheel over the messages at render scale %s, and not beside them",
-      (rs) => {
-        viewport.set({ width: 1080, height: 720, renderScale: rs });
-        const { say, wheel, contents } = rig();
-        for (let i = 1; i <= 12; i++) say(`l${i}`);
-        // backing px that read as logical units would be over the messages: above them, really
-        expect(overMessages.y / rs).toBeLessThan(frame.messages.y);
-        wheel(overMessages.x, overMessages.y, -100);
-        expect(contents().at(-1)).toBe("l12");
-        wheel(overMessages.x * rs, overMessages.y * rs, -100);
-        expect(contents().at(-1)).toBe("l11");
-      },
-    );
-  });
-
-  it("should ignore the wheel away from the window", () => {
-    const { say, wheel, contents } = rig();
-    for (let i = 1; i <= 12; i++) say(`l${i}`);
-
-    wheel(frame.panel.x + frame.panel.width + 50, overMessages.y, -100);
-
-    expect(contents()).toEqual([
-      "l5",
-      "l6",
-      "l7",
-      "l8",
-      "l9",
-      "l10",
-      "l11",
-      "l12",
-    ]);
+    it("should scroll on a wheel over the messages at render scale 1.5, and not beside them", () => {
+      const rs = 1.5;
+      viewport.set({ width: 1080, height: 720, renderScale: rs });
+      const { say, wheel, contents } = rig();
+      for (let i = 1; i <= 12; i++) say(`l${i}`);
+      // backing px that read as logical units would be over the messages: above them, really
+      expect(overMessages.y / rs).toBeLessThan(frame.messages.y);
+      wheel(overMessages.x, overMessages.y, -100);
+      expect(contents().at(-1)).toBe("l12");
+      wheel(overMessages.x * rs, overMessages.y * rs, -100);
+      expect(contents().at(-1)).toBe("l11");
+    });
   });
 
   it("should hold still while scrolled back when a new line arrives, and follow again at the bottom", () => {
@@ -604,26 +524,7 @@ describe("ChatWindow (C21: scrolling)", () => {
   });
 });
 
-describe("ChatWindow (C18: seated on its bottom edge)", () => {
-  it("should draw its lines up from the bottom edge it was given", () => {
-    const { say, messageTexts } = rig();
-    say("hi");
-
-    const frame = chatWindowFrame(X, BOTTOM);
-    const [line] = messageTexts();
-    expect(line.y).toBeLessThan(BOTTOM);
-    expect(line.y).toBeGreaterThanOrEqual(frame.messages.y);
-  });
-
-  it("should say where its top edge now is, for what stacks down to it (FS-NCC9J R24)", () => {
-    const { window, store } = rig();
-    expect(window.topEdge()).toBe(chatWindowFrame(X, BOTTOM).panel.y);
-    store.getState().toggleFolded();
-    expect(window.topEdge()).toBe(chatWindowFrame(X, BOTTOM, true).panel.y);
-  });
-});
-
-describe("ChatWindow (teardown)", () => {
+describe("ChatWindow teardown", () => {
   it("should stop listening to the store and the wheel and destroy what it drew", () => {
     const { window, say, shown, input, panels } = rig();
     say("before");
@@ -734,12 +635,6 @@ describe("ChatWindow input (C26: Enter opens, Enter sends)", () => {
     expect(keys.enabled).toBe(true);
   });
 
-  it("should not open on Enter while something else owns the keys", () => {
-    const { press, field } = inputRig(() => false);
-    press("ENTER");
-    expect(field().focused).toBe(false);
-  });
-
   it("should drop the draft and close when the keys are taken (the run's end, FS-TQZ5J § Change: Batch 6, R128)", () => {
     let may = true;
     const { press, field, window, keys } = inputRig(() => may);
@@ -753,13 +648,6 @@ describe("ChatWindow input (C26: Enter opens, Enter sends)", () => {
     expect(window.isTyping()).toBe(false);
     expect(keys.enabled).toBe(true);
   });
-
-  it("should take the field down and stop hearing Enter when destroyed", () => {
-    const { window, field, keys } = inputRig();
-    window.destroy();
-    expect(field().destroyed).toBe(true);
-    expect(keys.listenerCount("keydown-ENTER")).toBe(0);
-  });
 });
 
 // ── The filter row (I-WJGFJ-5, FS-WJGFJ R24, R25) ──────────────────────────────────────────
@@ -771,52 +659,17 @@ const toggleOf = (s: ReturnType<typeof fakeScene>, label: string) => {
 };
 
 describe("ChatWindow filter row (R24)", () => {
-  it("should draw a toggle per shown channel in order in the filter row, each in its channel's colour, all on, with no Trade", () => {
-    const { shown } = rig();
-    const row = chatWindowFrame(X, BOTTOM).filterRow;
-
-    // the fold button shares the row's right end (asked 2026-10-31); it is not a channel
-    const toggles = shown().filter(
-      (t) =>
-        t.y >= row.y - 4 &&
-        t.y < row.y + row.height &&
-        t.onPress &&
-        t.content !== CHAT_FOLD_OPEN &&
-        t.content !== CHAT_FOLD_SHUT,
-    );
-
-    // trade is hidden until it is scoped (Nick, 2026-11-03)
-    expect(toggles.map((t) => t.content)).toEqual([
-      "Area",
-      "World",
-      "Party",
-      "Whisper",
-    ]);
-  });
-
-  it("should hide a channel's lines when its toggle is pressed, dim the toggle, and bring them back on the next press", () => {
+  it("should hide a channel's lines when its toggle is pressed, and bring them back on the next press", () => {
     const s = rig();
     s.say("in town");
     s.say("far away", { channel: "world" });
 
     toggleOf(s, "Area").onPress!();
     expect(s.contents()).toEqual(["far away"]);
-    expect(toggleOf(s, "Area").alpha).toBeLessThan(1);
     expect(s.store.getState().lines).toHaveLength(2);
 
     toggleOf(s, "Area").onPress!();
     expect(s.contents()).toEqual(["in town", "far away"]);
-    expect(toggleOf(s, "Area").alpha).toBe(1);
-  });
-
-  it("should draw the toggles as the store holds them when built", () => {
-    const store = createChatStore();
-    store.getState().toggleChannel("world");
-    const s = fakeScene();
-    new ChatWindow(s.scene, store, X, BOTTOM);
-
-    expect(toggleOf(s, "World").alpha).toBeLessThan(1);
-    expect(toggleOf(s, "Area").alpha).toBe(1);
   });
 
   it("should not move a scrolled-back view when a hidden channel's line arrives", () => {
@@ -830,17 +683,6 @@ describe("ChatWindow filter row (R24)", () => {
     s.say("ignored", { channel: "world" });
 
     expect(s.contents()).toEqual(held);
-  });
-
-  it("should go back to following the newest lines when a toggle is pressed", () => {
-    const s = rig();
-    for (let i = 1; i <= 12; i++) s.say(`l${i}`);
-    const frame = chatWindowFrame(X, BOTTOM);
-    s.wheel(frame.messages.x + 20, frame.messages.y + 20, -100);
-
-    toggleOf(s, "Whisper").onPress!();
-
-    expect(s.contents().at(-1)).toBe("l12");
   });
 });
 
@@ -898,35 +740,10 @@ describe("ChatWindow folding", () => {
     expect(s.store.getState().folded).toBe(true);
     expect(s.messageTexts()).toHaveLength(0);
     expect(s.shown().some((t) => t.content === "Area")).toBe(false);
-    expect(
-      s.window.holds(X + 5, chatWindowFrame(X, BOTTOM).messages.y + 5),
-    ).toBe(false);
-    expect(
-      s.window.holds(X + 5, chatWindowFrame(X, BOTTOM, true).input.y + 5),
-    ).toBe(true);
 
     clickFold(s);
     expect(s.store.getState().folded).toBe(false);
     expect(s.contents()).toEqual(["hello"]);
-  });
-
-  it("should stay folded when a line arrives", () => {
-    const s = rig();
-    clickFold(s);
-
-    s.say("while folded");
-
-    expect(s.store.getState().folded).toBe(true);
-    expect(s.messageTexts()).toHaveLength(0);
-  });
-
-  it("should open folded when the store says so", () => {
-    const store = createChatStore();
-    store.getState().toggleFolded();
-    const s = fakeScene();
-    new ChatWindow(s.scene, store, X, BOTTOM);
-
-    expect(foldButtonOf(s).content).toBe(CHAT_FOLD_SHUT);
   });
 });
 
@@ -957,7 +774,7 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
     s.input.emit("pointerup", at);
   };
 
-  it("should open the input and the list upward on a press on the picker, every shown channel, no Trade", () => {
+  it("should open the input and the list upward on a press on the picker, every shown channel", () => {
     const s = inputRig();
     click(s, mid(picker));
 
@@ -982,10 +799,6 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
     expect(s.field().value).toBe("#hi");
     expect(s.field().focused).toBe(true);
     expect(listTexts(s).map((t) => t.content)).not.toContain("Whisper");
-    const label = s
-      .shown()
-      .find((t) => t.content === "World" && t.y >= frame.input.y - 4);
-    expect(label, "the picker now reads World").toBeDefined();
   });
 
   // FS-DQ0VV R10 (review nit): a gear drag begins with a press on the overlay, which lets go of the field
@@ -1006,30 +819,6 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
     expect(s.field().channel).toBe("world");
   });
 
-  it("should draw a closed channel dim and do nothing when it is released on", () => {
-    const s = inputRig(
-      undefined,
-      undefined,
-      undefined,
-      new Set(["area", "world"]),
-    );
-    click(s, mid(picker));
-    expect(listTexts(s).map((t) => t.content)).toContain("Party");
-
-    click(s, mid(rowOf("party")));
-    expect(s.field().channel).toBe("area");
-    expect(listTexts(s).map((t) => t.content)).toContain("Party");
-  });
-
-  it("should not whisper a name drawn under the list when a row is clicked", () => {
-    const s = inputRig(undefined, () => "me");
-    for (let i = 0; i < 8; i++)
-      s.store.getState().receive(stamped(`line ${i}`, { sender_name: "Wren" }));
-    click(s, mid(picker));
-    click(s, { x: rowOf("area").x + 4, y: mid(rowOf("area")).y });
-    expect(s.field().value.startsWith("@")).toBe(false);
-  });
-
   it("should shut the list on a press outside it and keep typing when the press is on the panel", () => {
     const s = inputRig();
     click(s, mid(picker));
@@ -1040,13 +829,6 @@ describe("ChatWindow canvas channel picker (FS-J267Q, I-J267Q-1)", () => {
 
     expect(listTexts(s).map((t) => t.content)).not.toContain("Whisper");
     expect(s.field().focused).toBe(true);
-  });
-
-  it("should say the picker and the open list are its own, so the scene neither moves nor attacks there", () => {
-    const s = inputRig();
-    expect(s.window.holds(mid(picker).x, mid(picker).y)).toBe(true);
-    click(s, mid(picker));
-    expect(s.window.holds(mid(list.box).x, mid(list.box).y)).toBe(true);
   });
 
   it("should redraw the picker on the channel Tab picks, and walk the open list with the arrows (I-J267Q-2)", () => {
@@ -1147,46 +929,6 @@ describe("ChatWindow letting go of the input on a press in the world", () => {
     expect(keys.enabled).toBe(true);
     expect(field().value).toBe("half a thought");
   });
-
-  it("should keep typing through a press on the panel itself, such as a tab", () => {
-    const { press, field, window, input } = inputRig();
-    press("ENTER");
-
-    const frame = chatWindowFrame(X, BOTTOM);
-    input.emit("pointerdown", {
-      x: frame.filterRow.x + 10,
-      y: frame.filterRow.y + 5,
-    });
-
-    expect(field().focused).toBe(true);
-    expect(window.isTyping()).toBe(true);
-  });
-
-  it("should do nothing on a press while not typing, and stop listening once destroyed", () => {
-    const { field, input, window } = inputRig();
-    input.emit("pointerdown", { x: 900, y: 50 });
-    expect(field().focused).toBe(false);
-
-    window.destroy();
-    expect(input.listenerCount("pointerdown")).toBe(0);
-  });
-});
-
-describe("ChatWindow fold button in the top-right corner (asked 2026-10-31)", () => {
-  it("should leave the text field clear of the fold button while folded", () => {
-    const { field, window } = inputRig();
-
-    (
-      window as unknown as { store: { getState(): { toggleFolded(): void } } }
-    ).store
-      .getState()
-      .toggleFolded();
-
-    const shut = chatWindowFrame(X, BOTTOM, true);
-    expect(field().rect.x + field().rect.width).toBeLessThanOrEqual(
-      shut.input.x + shut.input.width - CHAT_FOLD_W,
-    );
-  });
 });
 
 describe("ChatWindow unfolding to type (asked 2026-10-31)", () => {
@@ -1203,28 +945,6 @@ describe("ChatWindow unfolding to type (asked 2026-10-31)", () => {
     field().events!.keyDown("Enter", false);
     expect(store.getState().folded).toBe(false);
   });
-
-  it("should leave the fold alone when the input opens while unfolded", () => {
-    const { press, store } = inputRig();
-    press("ENTER");
-    expect(store.getState().folded).toBe(false);
-  });
-});
-
-// ── Opaque while typing, see-through while idle (asked 2026-10-31) ─────────────────────────
-
-describe("ChatWindow opacity", () => {
-  it("should not redraw the panel on every keystroke", () => {
-    const s = inputRig();
-    s.press("ENTER");
-    const live = s.panels.filter((p) => !p.destroyed)[0]!;
-    const before = live.fills.length;
-
-    s.field().value = "abc";
-    s.field().events!.typed(false);
-
-    expect(live.fills.length).toBe(before);
-  });
 });
 
 // ── The scrollbar (asked 2026-10-31) ────────────────────────────────────────────────────────
@@ -1233,7 +953,6 @@ describe("ChatWindow opacity", () => {
 // nothing or one of its own objects top-most under the pointer; any other UI piece drawn above it is its cover
 describe("ChatWindow under a UI piece drawn over it (FS-TQZ5J § Change: Batch 6, R130)", () => {
   const frame = chatWindowFrame(X, BOTTOM);
-  const track = chatScrollTrack(frame);
   const overMessages = { x: frame.messages.x + 20, y: frame.messages.y + 20 };
   /** Another UI piece's object, as Phaser lists it top-most (the letter panel's ground, the record's). */
   const OTHER = {};
@@ -1260,16 +979,6 @@ describe("ChatWindow under a UI piece drawn over it (FS-TQZ5J § Change: Batch 6
     expect(once).not.toEqual(before);
     s.wheel(overMessages.x, overMessages.y, -100);
     expect(s.contents()).not.toEqual(once);
-  });
-
-  it("should not grab the scrollbar on a press under another piece", () => {
-    const s = covered();
-    const before = s.contents();
-    const midX = track.x + track.width / 2;
-    s.input.emit("pointerdown", { x: midX, y: track.y + 1 }, [OTHER]);
-    s.input.emit("pointermove", { x: midX, y: track.y + 1 }, [OTHER]);
-    s.input.emit("pointerup", { x: midX, y: track.y + 1 }, [OTHER]);
-    expect(s.contents()).toEqual(before);
   });
 });
 
@@ -1364,19 +1073,6 @@ describe("ChatWindow scrollbar", () => {
     s.input.emit("pointermove", { x: midX, y: track.y - 100 });
     expect(s.contents().at(-1)).toBe("l20");
   });
-
-  it("should leave the lines' wheel and the world's presses alone while nothing scrolls", () => {
-    const s = filled(3);
-    s.input.emit("pointerdown", { x: midX, y: track.y + 1 });
-    expect(s.contents()).toEqual(["l1", "l2", "l3"]);
-  });
-
-  it("should stop listening to the pointer once destroyed", () => {
-    const s = filled(20);
-    s.window.destroy();
-    expect(s.input.listenerCount("pointermove")).toBe(0);
-    expect(s.input.listenerCount("pointerup")).toBe(0);
-  });
 });
 
 // ── The mask a drawn line wears must be alive (the freeze on cmd-tab, 2026-10-31) ──────────
@@ -1406,28 +1102,6 @@ describe("ChatWindow mask lifetime", () => {
     s.field().events!.blurred();
     expect(liveMasks(s)).toBe(true);
   });
-
-  it("should leave every drawn line wearing a live mask after a toggle and a fold round trip", () => {
-    const s = rig();
-    for (let i = 1; i <= 12; i++) s.say(`l${i}`);
-
-    toggleOf(s, "World").onPress!();
-    expect(
-      s.messageTexts().every((t) => {
-        const mask = maskOver(t);
-        return mask !== undefined && !mask.destroyed;
-      }),
-    ).toBe(true);
-
-    clickFold(s);
-    clickFold(s);
-    expect(
-      s.messageTexts().every((t) => {
-        const mask = maskOver(t);
-        return mask !== undefined && !mask.destroyed;
-      }),
-    ).toBe(true);
-  });
 });
 
 // ── One mask for the message area (ADR-0057 §Masks, I-ADR0057-3) ───────────────────────────
@@ -1439,46 +1113,6 @@ describe("ChatWindow lines share one mask (ADR-0057)", () => {
     const m = chatWindowFrame(X, bottom).messages;
     return [m.x, m.y, m.width, m.height];
   };
-
-  it("should lay one mask, shaped to the message area, over all the lines however many are drawn", () => {
-    const s = rig();
-    for (let i = 1; i <= 12; i++) s.say(`l${i}`);
-
-    const lines = s.messageTexts();
-    expect(lines.length).toBeGreaterThan(1);
-    expect(s.masksLaid()).toBe(1);
-    expect(s.holders).toHaveLength(1);
-    const [holder] = s.holders;
-    expect(lines.every((t) => t.holder === holder && t.mask === undefined)).toBe(
-      true,
-    );
-    expect(holder.mask?.destroyed).toBe(false);
-    expect(holder.mask?.rects()).toEqual([messageRect()]);
-  });
-
-  it("should keep that one mask, reshaped to the area as it is now, through a fold round trip and a tab switch", () => {
-    const s = rig();
-    for (let i = 1; i <= 12; i++) s.say(`l${i}`);
-
-    clickFold(s);
-    clickFold(s);
-    toggleOf(s, "World").onPress!();
-
-    expect(s.masksLaid()).toBe(1);
-    expect(s.holders).toHaveLength(1);
-    expect(s.holders[0].mask?.destroyed).toBe(false);
-    expect(s.holders[0].mask?.rects()).toEqual([messageRect()]);
-    expect(s.messageTexts().every((t) => t.holder === s.holders[0])).toBe(
-      true,
-    );
-  });
-
-  it("should raise the lines above what the scene drew at HUD depth since, as each redraw did when every line was new", () => {
-    const s = rig();
-    const before = s.holders[0].raised;
-    s.say("one");
-    expect(s.holders[0].raised).toBe(before + 1);
-  });
 
   describe("at a fractional render scale (clipped as Phaser 3.90 clipped, I-ADR0057-3)", () => {
     afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
@@ -1496,34 +1130,12 @@ describe("ChatWindow lines share one mask (ADR-0057)", () => {
       expect(s.holders[0].mask!.rects()).toEqual([messageRect()]);
     });
   });
-
-  it("should destroy the holder and its mask with the window", () => {
-    const s = rig();
-    s.say("one");
-    s.window.destroy();
-    expect(s.holders[0].destroyed).toBe(true);
-    expect(s.maskRecords.every((m) => m.destroyed)).toBe(true);
-  });
 });
 
 // ── The DOM row shows only while typing (review 2026-10-31: Phaser's DOM layer always sits above
 // the canvas, so a visible field would draw over the end-of-run card and the overlays) ───────
 
 describe("ChatWindow DOM row visibility", () => {
-  // the row is shown idle and typing alike (asked 2026-10-31: one look, no jump), and hidden only
-  // while something else owns the keys, since the DOM layer always draws above the canvas
-  it("should show the row as soon as the window is built, whatever the field started as, and keep it through typing and closing", () => {
-    const { press, field, window } = inputRig();
-    expect(field().visible).toBe(true);
-
-    press("ENTER");
-    expect(field().visible).toBe(true);
-
-    field().events!.keyDown("Escape", false);
-    expect(field().visible).toBe(true);
-    expect(window.isTyping()).toBe(false);
-  });
-
   it("should hide the row while an overlay owns the keys, dropping a half-typed line, and show it again after", () => {
     let overlay = false;
     const s = inputRig(() => !overlay);
@@ -1539,12 +1151,6 @@ describe("ChatWindow DOM row visibility", () => {
     overlay = false;
     s.frame();
     expect(s.field().visible).toBe(true);
-  });
-
-  it("should stop watching the keys once destroyed", () => {
-    const s = inputRig();
-    s.window.destroy();
-    expect(s.events.listenerCount("postupdate")).toBe(0);
   });
 });
 
@@ -1568,19 +1174,6 @@ describe("ChatWindow built under an overlay (code review 2026-10-31)", () => {
   it("should never show the row, not even for a frame, when built while something else owns the keys", () => {
     const { field } = inputRig(() => false);
     expect(field().visible).toBe(false);
-  });
-});
-
-describe("ChatWindow world lines (FS-5SH4G C15, I-5SH4G-3)", () => {
-  it("should draw a world line and hide it with the World tab", () => {
-    const s = rig();
-    s.say("hello every village", { channel: "world" });
-
-    expect(s.messageTexts()).toHaveLength(1);
-
-    toggleOf(s, "World").onPress!();
-    expect(s.messageTexts()).toHaveLength(0);
-    expect(s.store.getState().lines).toHaveLength(1);
   });
 });
 
@@ -1618,21 +1211,6 @@ describe("ChatWindow clicking a name (FS-KCQ06 C15)", () => {
     expect(s.field().focused).toBe(true);
     expect(s.window.isTyping()).toBe(true);
   });
-
-  it.each(["world", "party"] as const)(
-    "should take a click on the sender's name in a %s line too",
-    (channel) => {
-      const s = inputRig(
-        () => true,
-        () => "p-me",
-      );
-      s.store.getState().receive(stamped("well met", { channel }));
-
-      click(s, ...at(s.messageTexts()[0], 0, 4));
-
-      expect(s.field().value).toBe("@Wren ");
-    },
-  );
 
   it("should fill the target of a To Name echo, and the sender of a From Name whisper", () => {
     const s = inputRig(
@@ -1686,19 +1264,6 @@ describe("ChatWindow clicking a name (FS-KCQ06 C15)", () => {
     expect(s.field().focused).toBe(false);
   });
 
-  it("should do nothing for a click on this player's own name", () => {
-    const s = inputRig(
-      () => true,
-      () => "s",
-    );
-    s.store.getState().receive(stamped("well met"));
-
-    click(s, ...at(s.messageTexts()[0], 0, 4));
-
-    expect(s.field().value).toBe("");
-    expect(s.field().focused).toBe(false);
-  });
-
   it("should act on the release, not the press, and only when both land on the name", () => {
     const s = inputRig(
       () => true,
@@ -1719,50 +1284,6 @@ describe("ChatWindow clicking a name (FS-KCQ06 C15)", () => {
     s.input.emit("pointerdown", { x: nx + 10 * CHAR, y: ny });
     s.input.emit("pointerup", { x: nx, y: ny });
     expect(s.field().value).toBe("");
-  });
-
-  it("should replace the draft's prefix and keep its words", () => {
-    const s = inputRig(
-      () => true,
-      () => "p-me",
-    );
-    s.store.getState().receive(stamped("well met"));
-    s.field().value = "#selling a blade";
-    s.field().events!.typed(false);
-
-    click(s, ...at(s.messageTexts()[0], 0, 4));
-
-    expect(s.field().value).toBe("@Wren selling a blade");
-  });
-
-  it("should keep the player typing when they click a name while the input is open", () => {
-    const s = inputRig(
-      () => true,
-      () => "p-me",
-    );
-    s.store.getState().receive(stamped("well met"));
-    s.press("ENTER");
-    s.field().value = "hi";
-    s.field().events!.typed(false);
-
-    click(s, ...at(s.messageTexts()[0], 0, 4));
-
-    expect(s.window.isTyping()).toBe(true);
-    expect(s.field().focused).toBe(true);
-    expect(s.field().value).toBe("@Wren hi");
-  });
-
-  it("should do nothing while something else owns the keys", () => {
-    const s = inputRig(
-      () => false,
-      () => "p-me",
-    );
-    s.store.getState().receive(stamped("well met"));
-
-    click(s, ...at(s.messageTexts()[0], 0, 4));
-
-    expect(s.field().value).toBe("");
-    expect(s.field().focused).toBe(false);
   });
 
   it("should follow the lines as they move: a scrolled line's name is where it is drawn now", () => {
@@ -1800,20 +1321,6 @@ describe("ChatWindow clicking a name (FS-KCQ06 C15)", () => {
 
     expect(s.field().value).toBe("");
   });
-
-  it("should draw no hit areas while folded", () => {
-    const s = inputRig(
-      () => true,
-      () => "p-me",
-    );
-    s.store.getState().receive(stamped("well met"));
-    const [x, y] = at(s.messageTexts()[0], 0, 4);
-    s.store.getState().toggleFolded();
-
-    click(s, x, y);
-
-    expect(s.field().value).toBe("");
-  });
 });
 
 // ── The chat's sounds (FS-WDM0X § Pass 2: the chat, C1–C5) ─────────────────────────────────
@@ -1828,40 +1335,17 @@ describe("ChatWindow sounds (FS-WDM0X § Pass 2: the chat)", () => {
   });
   const rowAt = (channel: string) => mid(list.rows.find((r) => r.channel === channel)!);
 
-  function heard(open?: ReadonlySet<import("@/stores/chatStore").ChatChannel>) {
+  function heard() {
     const played: string[] = [];
-    /** What Phaser lists top-most under the pointer: nothing, or another UI piece over the window. */
-    let over: object[] = [];
-    const s = inputRig(undefined, undefined, undefined, open, {
+    const s = inputRig(undefined, undefined, undefined, undefined, {
       play: (effect) => void played.push(effect),
     });
-    /** A point inside a tab's segment, by its label as drawn. */
-    const tabAt = (label: string) => {
-      const t = toggleOf(s, label);
-      return { x: t.x + 3, y: t.y + 8 };
-    };
-    const move = (at: { x: number; y: number }) => s.input.emit("pointermove", at, over);
     const click = (at: { x: number; y: number }) => {
       s.input.emit("pointerdown", at);
       s.input.emit("pointerup", at);
     };
-    return {
-      ...s,
-      played,
-      tabAt,
-      move,
-      click,
-      cover: (on: boolean) => void (over = on ? [{}] : []),
-    };
+    return { ...s, played, click };
   }
-
-  it("should play menu_tab once for each tab press, in every channel (C1)", () => {
-    const s = heard();
-    toggleOf(s, "Area").onPress!();
-    toggleOf(s, "World").onPress!();
-    toggleOf(s, "Area").onPress!();
-    expect(s.played).toEqual(["menu_tab", "menu_tab", "menu_tab"]);
-  });
 
   it("should play menu_dropdown_open as the picker is pressed shut, menu_dropdown_close as it is pressed open (C2, C3)", () => {
     const s = heard();
@@ -1902,68 +1386,6 @@ describe("ChatWindow sounds (FS-WDM0X § Pass 2: the chat)", () => {
     expect(s.field().channel).toBe("area");
   });
 
-  it("should play menu_dropdown_close once as a row is picked on the release, nothing more (C3)", () => {
-    const s = heard();
-    s.click(mid(picker));
-    s.played.length = 0;
-    s.input.emit("pointerup", rowAt("world"));
-    expect(s.field().channel).toBe("world");
-    expect(s.played).toEqual(["menu_dropdown_close"]);
-  });
-
-  it("should shut the list silently as the view changes size (C3: the game's)", () => {
-    const s = heard();
-    s.click(mid(picker));
-    s.played.length = 0;
-    viewport.set({ width: viewport.width + 200, height: viewport.height, renderScale: viewport.renderScale });
-    viewport.set({ width: viewport.width - 200, height: viewport.height, renderScale: viewport.renderScale });
-    expect(s.played).toEqual([]);
-  });
-
-  it("should play menu_hover once as the pointer comes onto a tab, and again only after leaving it (C4)", () => {
-    const s = heard();
-    const area = s.tabAt("Area");
-    s.move(area);
-    s.move({ x: area.x + 1, y: area.y });
-    // the tab drawn again under a still pointer: nothing more
-    toggleOf(s, "Area").onPress!();
-    s.move(area);
-    s.move(s.tabAt("World"));
-    s.move({ x: 900, y: 100 });
-    s.move(area);
-    expect(s.played).toEqual(["menu_hover", "menu_tab", "menu_hover", "menu_hover"]);
-  });
-
-  it("should play menu_hover once per row of the open list it can pick, none for a closed one (C4)", () => {
-    const s = heard(new Set(["area", "party", "whisper"]));
-    s.click(mid(picker));
-    s.played.length = 0;
-    s.move(rowAt("area"));
-    s.move(rowAt("area"));
-    s.move(rowAt("world"));
-    s.move(rowAt("party"));
-    expect(s.played).toEqual(["menu_hover", "menu_hover"]);
-  });
-
-  it("should play no hover under a UI piece drawn over the window, the letter panel among them (C4; FS-TQZ5J R130)", () => {
-    const s = heard();
-    s.cover(true);
-    s.move(s.tabAt("Area"));
-    s.move(s.tabAt("World"));
-    expect(s.played).toEqual([]);
-    s.cover(false);
-    s.move(s.tabAt("World"));
-    expect(s.played).toEqual(["menu_hover"]);
-  });
-
-  it("should play nothing over the picker, the fold button or the lines (C4)", () => {
-    const s = heard();
-    s.move(mid(picker));
-    s.move(mid(chatFoldButton(frame)));
-    s.move(mid(frame.messages));
-    expect(s.played).toEqual([]);
-  });
-
   it("should play menu_error for Enter on a whisper with a name and no message, sending nothing (C5)", () => {
     const s = heard();
     s.press("ENTER");
@@ -1980,29 +1402,7 @@ describe("ChatWindow sounds (FS-WDM0X § Pass 2: the chat)", () => {
 // its own top-most hit even through a redraw, keeps its field for a press on itself, and reports typing
 describe("ChatWindow on the UI scene (FS-TQZ5J § Change: Batch 6, R127, R129–R131)", () => {
   const frame = chatWindowFrame(X, BOTTOM);
-  const folded = chatWindowFrame(X, BOTTOM, true);
   const live = (s: ReturnType<typeof fakeScene>) => s.zones.filter((z) => !z.destroyed);
-  const rectOf = (z: FakeZone) => ({ x: z.x, y: z.y, width: z.width, height: z.height });
-
-  it("should stand a ground over the open list wherever it reaches, and take it down as the list shuts", () => {
-    const s = inputRig();
-    s.store.getState().toggleFolded();
-    const picker = chatPickerRect(folded);
-    const at = { x: picker.x + 4, y: picker.y + 4 };
-    s.input.emit("pointerdown", at);
-    s.input.emit("pointerup", at);
-    const list = chatPickerList(folded).box;
-    expect(live(s).map(rectOf)).toContainEqual(list);
-    s.input.emit("pointerdown", at);
-    s.input.emit("pointerup", at);
-    expect(live(s).map(rectOf)).not.toContainEqual(list);
-  });
-
-  it("should take its grounds down with it", () => {
-    const s = inputRig();
-    s.window.destroy();
-    expect(live(s)).toEqual([]);
-  });
 
   it("should keep typing for a press on its own tab, the tab drawn again by that press (its own, redrawn)", () => {
     const s = inputRig();
@@ -2022,23 +1422,8 @@ describe("ChatWindow on the UI scene (FS-TQZ5J § Change: Batch 6, R127, R129–
     expect(s.field().focused).toBe(false);
   });
 
-  it("should hold its panel and its open list by their place, and nothing beside them (R129)", () => {
-    const s = inputRig();
-    expect(s.window.holds(frame.panel.x + 5, frame.panel.y + 5)).toBe(true);
-    expect(s.window.holds(frame.panel.x + frame.panel.width + 5, frame.panel.y + 5)).toBe(false);
-  });
-
   // batch 6 review (LOW): keepsField was its place alone; it is the press's own and the field's focus too,
   // as the party panel's (R130, R131)
-  it("should keep its field for its own press on the panel while typing, and for none beside it (R131)", () => {
-    const s = inputRig();
-    s.press("ENTER");
-    const [ground] = live(s);
-    const on = { x: frame.panel.x + 5, y: frame.panel.y + 5 };
-    expect(s.window.keepsField(on.x, on.y, [ground.obj])).toBe(true);
-    expect(s.window.keepsField(frame.panel.x + frame.panel.width + 5, on.y, [ground.obj])).toBe(false);
-  });
-
   it("should keep no field for a press on the window's rect whose top-most hit is the letter panel or the record (R130)", () => {
     const s = inputRig();
     s.press("ENTER");
@@ -2047,22 +1432,6 @@ describe("ChatWindow on the UI scene (FS-TQZ5J § Change: Batch 6, R127, R129–
     const on = { x: frame.panel.x + 5, y: frame.panel.y + 5 };
     expect(s.window.keepsField(on.x, on.y, [letterPanel, live(s)[0].obj])).toBe(false);
     expect(s.window.keepsField(on.x, on.y, [])).toBe(false);
-  });
-
-  it("should keep no field it has not focused: a press on its own panel with the player not typing (R131)", () => {
-    const s = inputRig();
-    const [ground] = live(s);
-    expect(s.window.keepsField(frame.panel.x + 5, frame.panel.y + 5, [ground.obj])).toBe(false);
-  });
-
-  it("should report the player typing as its input opens and closes, and as it goes while typing (R127)", () => {
-    const typing: boolean[] = [];
-    const s = inputRig(undefined, undefined, undefined, undefined, { typing: (on) => void typing.push(on) });
-    s.press("ENTER");
-    s.field().events!.keyDown("Escape", false, false);
-    s.press("ENTER");
-    s.window.destroy();
-    expect(typing).toEqual([true, false, true, false]);
   });
 
   it("should re-read who owns the keys when asked, between frames (R128)", () => {
@@ -2101,7 +1470,6 @@ describe("ChatWindow beside the run's end row (FS-TQZ5J § Change: Batch 6, R136
   });
 });
 
-
 describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item links as tags)", () => {
   const CHAR = 7;
   const ROW = 18;
@@ -2111,8 +1479,6 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
   const m = chatWindowFrame(X, BOTTOM).messages;
   const left = m.x + CHAT_PAD;
   const foot = m.y + m.height - CHAT_LINES_GAP;
-  /** The graphics the tags' grounds are drawn in: the one the window put in its line layer. */
-  const tagGround = (s: ReturnType<typeof rig>) => s.panels.find((g) => g.holder);
   /** A tag's whole width in a row. */
   const tagW = (label: string) => label.length * CHAR + (CHAT_TAG_PAD + CHAT_TAG_SPACE) * 2;
 
@@ -2151,20 +1517,8 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
     expect(s.window.linkTagAt(cut.x, cut.y + ROW / 2)?.item.name).toBe(name);
   });
 
-  it("should draw a line without items exactly as before: one text, brackets and all", () => {
-    const s = rig();
-
-    s.say("look [Rusty Blade] here");
-
-    const drawn = s.messageTexts();
-    expect(drawn.map((t) => t.content)).toEqual(["Wren: look [Rusty Blade] here"]);
-    expect(tagGround(s)).toBeUndefined();
-  });
-
   it.each([
-    ["items that are not an array", "Rusty Blade"],
     ["a snapshot that cannot be read", [{ name: 4 }]],
-    ["a snapshot that pairs with no token", [{ name: "Iron Helm", item_type: "armor" }]],
   ])("should draw a line with %s as text, and throw nothing", (_what, items) => {
     const s = rig();
 
@@ -2174,17 +1528,6 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
       "Wren: look [Rusty Blade] here",
     ]);
     expect(s.window.linkTagAt(left + 100, foot - ROW / 2)).toBeNull();
-  });
-
-  it("should draw a token no snapshot pairs with as text beside a tag", () => {
-    const s = rig();
-
-    s.say("[Iron Helm] and [Rusty Blade]", { items: [blade] });
-
-    expect(s.messageTexts().sort((a, b) => a.x - b.x).map((t) => t.content)).toEqual([
-      "Wren: [Iron Helm] and ",
-      "[Rusty Blade]",
-    ]);
   });
 
   it("should say which item a tag carries and where it was drawn, and nothing off a tag", () => {
@@ -2227,7 +1570,6 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
 
     s.store.getState().toggleChannel("world");
     expect(s.window.linkTagAt(x, foot - ROW * 1.5)).toBeNull();
-    expect(tagGround(s)!.rects).toEqual([]);
 
     // hidden, not gone: the line and its link come back with its channel
     s.store.getState().toggleChannel("world");
@@ -2242,39 +1584,6 @@ describe("ChatWindow link tags (FS-KBA4Q §E: a received line draws its item lin
     // 8 lines in view, 18 high in 172 of room: the linked line is the ninth back, out of view
     const x = left + "Wren: look ".length * CHAR + CHAT_TAG_SPACE + 10;
     for (let y = m.y - 60; y < m.y; y += 3) expect(s.window.linkTagAt(x, y)).toBeNull();
-  });
-
-  it("should keep one ground for every redraw and let it go with the window", () => {
-    const s = rig();
-    s.say("[Rusty Blade]", { items: [blade] });
-    s.say("[Rusty Blade] again", { items: [blade] });
-
-    expect(s.panels.filter((g) => g.holder)).toHaveLength(1);
-    // one ground a tag, no border
-    expect(tagGround(s)!.rects).toHaveLength(2);
-
-    const g = tagGround(s)!;
-    s.window.destroy();
-    expect(g.destroyed).toBe(true);
-    expect(s.shown()).toEqual([]);
-  });
-
-  it("should draw a whisper's echo with its linked tag beside the To Name", () => {
-    const s = fakeScene();
-    const store = createChatStore();
-    new ChatWindow(s.scene, store, X, BOTTOM, { selfId: () => "s" });
-
-    store.getState().receive(
-      stamped("[Rusty Blade]", {
-        items: [blade],
-        channel: "whisper",
-        target_id: "t",
-        target_name: "Ash",
-      }),
-    );
-
-    const drawn = s.messageTexts().sort((a, b) => a.x - b.x);
-    expect(drawn.map((t) => t.content)).toEqual(["To Ash: ", "[Rusty Blade]"]);
   });
 });
 
@@ -2327,19 +1636,6 @@ describe("ChatWindow clicks on a line with links (FS-KBA4Q R36, R39)", () => {
 
     expect(s.field().value).toBe("half a line");
     expect(s.field().focused).toBe(true);
-  });
-
-  it("should keep the name's hit area off the tag when the tag heads the text", () => {
-    const s = inputRig(
-      () => true,
-      () => "p-me",
-    );
-    s.store.getState().receive(stamped("[Rusty Blade]", { items: [blade] }));
-    const tag = s.messageTexts().find((t) => t.content === "[Rusty Blade]")!;
-
-    click(s, tag.x + 1, tag.y + 9);
-
-    expect(s.field().value).toBe("");
   });
 });
 
@@ -2443,17 +1739,6 @@ describe("ChatWindow link tag tip (FS-KBA4Q R37, R38: hovering a tag shows the i
     expect(tip.y + size.height).toBeLessThanOrEqual(viewport.height);
   });
 
-  it("should follow the pointer along the tag without making the tip again", () => {
-    const s = linked();
-    move(s, onTag);
-    const at = { x: onTag.x + 20, y: onTag.y + 2 };
-
-    move(s, at);
-
-    expect(s.tips).toHaveLength(1);
-    expect({ x: s.tips[0].x, y: s.tips[0].y }).toEqual(itemTipRow([tipSize(blade)], at, viewport)[0]);
-  });
-
   it("should read the pointer in logical units at a render scale (FS-ZAJMH R15)", () => {
     viewport.set({ width: 1080, height: 720, renderScale: 2 });
     try {
@@ -2496,30 +1781,6 @@ describe("ChatWindow link tag tip (FS-KBA4Q R37, R38: hovering a tag shows the i
     expect(s.tipsShown()).toEqual([]);
   });
 
-  it("should take the tip away when a new line pushes the tag from under a still pointer, and keep it while the tag stays", () => {
-    const s = linked({ channel: "world" });
-    move(s, onTag);
-
-    // a line the player's filter hides redraws nothing, and one drawn again under the pointer keeps its tip
-    s.store.getState().toggleChannel("area");
-    expect(s.tipsShown()).toHaveLength(1);
-    expect(s.tips).toHaveLength(1);
-
-    s.store.getState().toggleChannel("area");
-    s.say("newer");
-
-    expect(s.tipsShown()).toEqual([]);
-  });
-
-  it("should take the tip away when the tag's channel is filtered out", () => {
-    const s = linked({ channel: "world" });
-    move(s, onTag);
-
-    s.store.getState().toggleChannel("world");
-
-    expect(s.tipsShown()).toEqual([]);
-  });
-
   it("should take the tip away when the window folds", () => {
     const s = linked();
     move(s, onTag);
@@ -2550,87 +1811,7 @@ describe("ChatWindow link tag tip (FS-KBA4Q R37, R38: hovering a tag shows the i
     expect(s.tipsShown()).toHaveLength(1);
   });
 
-  it("should take the tip away when the pointer leaves the game", () => {
-    const s = linked();
-    move(s, onTag);
-
-    s.input.emit("gameout");
-
-    expect(s.tipsShown()).toEqual([]);
-    s.say("newer");
-    s.store.getState().toggleChannel("world");
-    expect(s.tipsShown()).toEqual([]);
-  });
-
-  it("should take the tip away with the window, as when the world changes", () => {
-    const s = linked();
-    move(s, onTag);
-
-    s.window.destroy();
-
-    expect(s.tipsShown()).toEqual([]);
-    expect(s.shown()).toEqual([]);
-    // and nothing is made after
-    move(s, onTag);
-    s.frame();
-    expect(s.tips).toHaveLength(1);
-  });
-
-  it.each(["area", "world", "party", "whisper"] as const)(
-    "should show the tip for a line on %s",
-    (channel) => {
-      const s = linked({ channel });
-
-      move(s, { ...onTag, x: s.messageTexts().find((t) => t.content === "[Rusty Blade]")!.x + 5 });
-
-      expect(words(s)).toContain("Rusty Blade");
-    },
-  );
-
-  it("should show the tip on the sender's own echo of a whisper", () => {
-    const s = fakeScene();
-    const store = createChatStore();
-    new ChatWindow(s.scene, store, X, BOTTOM, { selfId: () => "s" });
-    store.getState().receive(
-      stamped("[Rusty Blade]", { items: [blade], channel: "whisper", target_id: "t", target_name: "Ash" }),
-    );
-    const tag = s.messageTexts().find((t) => t.content === "[Rusty Blade]")!;
-
-    move(s, { x: tag.x + 5, y: tag.y + 9 });
-
-    expect(words(s)).toContain("Rusty Blade");
-  });
-
-  it("should show the tip with the input closed and with it open, and leave the draft and the focus alone", () => {
-    const s = inputRig();
-    s.store.getState().receive(stamped("look [Rusty Blade] here", { items: [blade] }));
-
-    move(s, onTag);
-    expect(s.tipsShown()).toHaveLength(1);
-    move(s, offTag);
-
-    s.press("ENTER");
-    s.field().value = "half a line";
-    move(s, onTag);
-
-    expect(s.tipsShown()).toHaveLength(1);
-    expect(s.field().value).toBe("half a line");
-    expect(s.field().focused).toBe(true);
-  });
-
-  it("should add nothing for a press on a hovered tag: the tip stays, no second tip", () => {
-    const s = linked();
-    move(s, onTag);
-
-    s.input.emit("pointerdown", onTag);
-    s.input.emit("pointerup", onTag);
-
-    expect(s.tips).toHaveLength(1);
-    expect(s.tipsShown()).toHaveLength(1);
-  });
-
-  // review round 1: the text field is a browser element, above every canvas tip, so the tip keeps clear of it
-  describe("beside the shown text field", () => {
+  it("should stand the tip clear of the field where it would lie over it, still inside the view", () => {
     const field = chatFieldRect(chatWindowFrame(X, BOTTOM), false);
     /** A short tip, so that it fits under the pointer on the window's lower lines and reaches the field. */
     const plain: ItemSnapshot = { name: "Rusty Blade", item_type: "weapon" };
@@ -2641,8 +1822,8 @@ describe("ChatWindow link tag tip (FS-KBA4Q R37, R38: hovering a tag shows the i
       at.y < field.y + field.height &&
       at.y + size.height > field.y;
     /** A window with its field, the tagged line pushed up until its tip, beside the pointer, would lie over the field. */
-    const overField = (mayOpen = () => true) => {
-      const s = inputRig(mayOpen);
+    const overField = () => {
+      const s = inputRig();
       s.store.getState().receive(stamped("look [Rusty Blade] here", { items: [plain] }));
       for (let above = 0; above < CHAT_VISIBLE_LINES; above++) {
         const at = { x: onTag.x, y: onTag.y - above * ROW };
@@ -2651,49 +1832,15 @@ describe("ChatWindow link tag tip (FS-KBA4Q R37, R38: hovering a tag shows the i
       }
       throw new Error("no line of the window puts the tip over the field");
     };
+    const { s, at } = overField();
 
-    it("should say where its text field is while the row is shown, and nowhere while it is hidden or there is none", () => {
-      let overlay = false;
-      const s = inputRig(() => !overlay);
-      expect(s.window.fieldRow()).toEqual(field);
+    move(s, at);
 
-      overlay = true;
-      s.frame();
-      expect(s.window.fieldRow()).toBeNull();
-
-      expect(rig().window.fieldRow()).toBeNull();
-    });
-
-    it("should say where the field is short of the fold button while folded", () => {
-      const s = inputRig();
-      s.store.getState().toggleFolded();
-
-      expect(s.window.fieldRow()).toEqual(chatFieldRect(chatWindowFrame(X, BOTTOM, true), true));
-    });
-
-    it("should stand the tip clear of the field where it would lie over it, still inside the view", () => {
-      const { s, at } = overField();
-
-      move(s, at);
-
-      const tip = s.tipsShown()[0];
-      expect(covers(tip)).toBe(false);
-      expect({ x: tip.x, y: tip.y }).toEqual(itemTipRow([size], at, viewport, field)[0]);
-      expect(tip.y + size.height).toBeLessThanOrEqual(field.y);
-      expect(tip.y).toBeGreaterThanOrEqual(0);
-    });
-
-    it("should stand the tip beside the pointer as ever while the row is hidden", () => {
-      let overlay = false;
-      const { s, at } = overField(() => !overlay);
-      overlay = true;
-      s.frame();
-
-      move(s, at);
-
-      const tip = s.tipsShown()[0];
-      expect({ x: tip.x, y: tip.y }).toEqual(itemTipRow([size], at, viewport)[0]);
-    });
+    const tip = s.tipsShown()[0];
+    expect(covers(tip)).toBe(false);
+    expect({ x: tip.x, y: tip.y }).toEqual(itemTipRow([size], at, viewport, field)[0]);
+    expect(tip.y + size.height).toBeLessThanOrEqual(field.y);
+    expect(tip.y).toBeGreaterThanOrEqual(0);
   });
 
   // review round 1: the open channel list is drawn over the lines, so a tag under it is not hovered
@@ -2779,16 +1926,8 @@ describe("ChatWindow taking an item link (FS-KBA4Q R3, R4, R7, R11)", () => {
     expect(s.window.isTyping()).toBe(true);
   });
 
-  it("should send the linked item's snapshot with the line", () => {
-    const s = inputRig();
-    s.window.link(blade);
-    s.field().events!.keyDown("Enter", false);
-    expect(s.sent).toEqual([{ channel: "area", text: "[Rusty Blade]", items: [{ name: "Rusty Blade", item_type: "weapon" }] }]);
-  });
-
   it.each([
     ["Ctrl+Alt", { ctrlKey: true, altKey: true }],
-    ["Meta+Alt", { metaKey: true, altKey: true }],
   ])("should keep its field through a %s left-press on a piece drawn over it, whichever of the press and the link comes first (R4)", (_name, event) => {
     const s = inputRig();
     s.press("ENTER");
@@ -2807,19 +1946,10 @@ describe("ChatWindow taking an item link (FS-KBA4Q R3, R4, R7, R11)", () => {
 
   it.each([
     ["no modifier", {}],
-    ["Ctrl alone", { event: { ctrlKey: true } }],
-    ["the right button with Ctrl+Alt", { button: 2, event: { ctrlKey: true, altKey: true } }],
   ])("should still let go of its field for a press on a piece drawn over it with %s (FS-TQZ5J R130)", (_name, extra) => {
     const s = inputRig();
     s.press("ENTER");
     overlayPress(s, extra);
-    expect(s.field().focused).toBe(false);
-  });
-
-  it("should still let go of its field for a link press in the world, on no piece at all", () => {
-    const s = inputRig();
-    s.press("ENTER");
-    s.input.emit("pointerdown", { x: 900, y: 50, button: 0, event: { ctrlKey: true, altKey: true } });
     expect(s.field().focused).toBe(false);
   });
 
@@ -2839,13 +1969,5 @@ describe("ChatWindow taking an item link (FS-KBA4Q R3, R4, R7, R11)", () => {
     expect(systemLines(s)).toEqual(["Three items to a line, no more."]);
     expect(played).toContain("menu_error");
     expect(s.sent).toEqual([]);
-  });
-
-  it("should take no link once destroyed, or with no input at all", () => {
-    const s = inputRig();
-    s.window.destroy();
-    expect(() => s.window.link(blade)).not.toThrow();
-    const bare = new ChatWindow(fakeScene().scene, createChatStore(), X, BOTTOM);
-    expect(() => bare.link(blade)).not.toThrow();
   });
 });

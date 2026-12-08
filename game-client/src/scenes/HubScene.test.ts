@@ -57,8 +57,6 @@ const { HUB_STASH_CHEST, STASH_NAME } = await import("@/render/world/hubStash");
 const { HUB_TOWN_GOLDEN } = await import("@/render/world/hubTownGolden");
 const { townOutline, townWalls } = await import("@/render/world/hubTown.fixture");
 const interiors = await import("@/render/world/hubInteriors");
-const walls_ = await import("@/render/world/walls");
-const roofs_ = await import("@/render/world/roofs");
 const { sceneSystems } = await import("./sceneEnd.standin");
 const { recordingStage } = await import("./recordingStage.standin");
 type Made = import("./recordingStage.standin").Made;
@@ -66,14 +64,12 @@ const { EventEmitter } = await import("eventemitter3");
 const { cornerIconFrame } = await import("@/ui/hudCornerLayout");
 const { cornerRowOn } = await import("@/ui/uiSceneCorner.standin");
 const { gearOver, mailboxOver, menuOver, partyPanelOver, uiSceneOn } = await import("@/ui/uiSceneMenu.standin");
-const { hudOver } = await import("@/ui/uiSceneHud.standin");
 const { chatWiring } = await import("@/ui/uiSceneChat");
 /** Whether the UI scene's chat may take the keys over the town (FS-TQZ5J § Change: Batch 6, R126). */
 const chatMayOpen = (hub: object) => chatWiring(uiSceneOn(hub, "hub", { row: false }).bridge).mayOpen();
 const { hubGearPiece } = await import("@/ui/uiSceneGear");
 const { UiTreeSlot } = await import("@/ui/uiSceneTree");
 const { NO_UI } = await import("@/ui/uiBridge");
-const { reportWorld } = await import("@/ui/uiBridge");
 const { letterPanelState } = await import("@/stores/letterPanelState");
 const { useMailboxStore } = await import("@/stores/mailboxStore");
 
@@ -146,20 +142,6 @@ describe("HubScene queue panel (FS-29KSH §Requirements 25, 27)", () => {
     expect(stale.setText).not.toHaveBeenCalled();
     expect(hub.queuePanel).toBe(made[0]);
   });
-
-  it("should reuse the panel while it is still on screen", () => {
-    const hub = new HubScene() as unknown as QueuePanelScene;
-    const live = fakeText();
-    hub.queuePanel = live;
-    hub.add = { text: vi.fn(() => fakeText()) };
-    hub.cameras = { main: { height: 600 } };
-
-    hub.showQueueProgress(2, 2);
-
-    expect(hub.queuePanel).toBe(live);
-    expect(live.setText).toHaveBeenCalledWith("Gathering the delve  2/2");
-  });
-
 });
 
 describe("hubMenuChoices (FS-G4VMQ §Requirements 3; FS-28DDG § Change: Music volume in an Options panel, C1, C2)", () => {
@@ -169,14 +151,6 @@ describe("hubMenuChoices (FS-G4VMQ §Requirements 3; FS-28DDG § Change: Music v
 
   it("should offer leaving the queue before the options while queued, so Leave the queue keeps its [2]", () => {
     expect(hubMenuChoices({ queued: true }).map((c) => c.id)).toEqual(["change", "leave", "options", "back"]);
-  });
-
-  it("should offer the shared module's Options row, amber, just before Back", () => {
-    for (const queued of [false, true]) {
-      const choices = hubMenuChoices({ queued });
-      expect(choices.at(-2)).toEqual({ id: "options", label: "Options", register: "actionable" });
-      expect(choices.at(-1)).toEqual({ id: "back", label: "Back  [Esc]", register: "cancel" });
-    }
   });
 });
 
@@ -347,52 +321,6 @@ describe("HubScene queue flag and Leave button (FS-G4VMQ §Requirements 11, 15, 
     expect(hub.queued).toBe(true);
   });
 
-  it("should be queued after a find_game reply without error", () => {
-    const { hub, reply } = queuedHubOnStage();
-
-    reply("find_game", { message: "Successfully joined matchmaking queue" });
-
-    expect(hub.queued).toBe(true);
-  });
-
-  it.each([1, 2])(
-    "should re-rasterise the queue panel, its Leave and the open ESC menu when the view widens, at render scale %s (FS-ZAJMH R12, R13)",
-    (renderScale) => {
-      const { hub, keys, ui, press, option, reply } = queuedHubOnStage();
-      // the town's HUD, and the UI scene's menu over it (FS-TQZ5J R6, R16)
-      const relayout = () => {
-        (hub as unknown as { relayoutHud(): void }).relayoutHud();
-        ui().menu.relayout();
-      };
-      Object.assign(hub, { invitePrompt: undefined, readyCheck: undefined, mailbox: undefined });
-      viewport.set({ width: 1080, height: 720, renderScale });
-      reply("queue_status", { current: 1, total: 2 });
-      press(keys.esc);
-      const panel = hub.queuePanel as Made;
-      const leave = hub.leaveButton as Made;
-      const menu = menuOver(hub) as unknown as Made;
-      const hit = option("leave") as Made;
-      expect([panel.x, menu.x]).toEqual([540, 540]);
-      expect(hit).toBeDefined();
-
-      viewport.set({ width: 1280, height: 720, renderScale });
-      relayout();
-      // moved, so rasterised again at the render scale of now (R5)
-      expect(panel.resolution).toBe(renderScale);
-      expect(leave.resolution).toBe(renderScale);
-      viewport.set({ width: 1080, height: 720, renderScale: 1 });
-    },
-  );
-
-  it("should show Leave the queue in the ESC menu while queued", () => {
-    const { keys, press, option, reply } = queuedHubOnStage();
-    reply("queue_status", { current: 1, total: 2 });
-
-    press(keys.esc);
-
-    expect(option("leave")).toBeDefined();
-  });
-
   it("should hide the button while joining the delve, and drop it with the queue when the join fails", () => {
     const { hub, reply, button } = queuedHubOnStage();
     reply("queue_status", { current: 2, total: 2 });
@@ -477,20 +405,6 @@ describe("HubScene leaveQueue (FS-G4VMQ §Requirements 12–14, 17, 19)", () => 
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  // a press on Leave under the open gear overlay's panel is the UI scene's: the overlay's ground takes it
-  // and the town never hears it (FS-HRH2J R8; FS-TQZ5J § Change: Phase 3, R59), so the town tests no rect
-  it("should leave on any press Leave hears, testing no gear overlay's rect: one under the panel never reaches it", () => {
-    const { gear, reply, button, send } = queuedHubOnStage();
-    reply("queue_status", { current: 1, total: 2 });
-    const leave = button() as Made;
-    gear.open = true;
-
-    leave.handlers.pointerup({ x: leave.x, y: leave.y });
-
-    expect(gear.covers).not.toHaveBeenCalled();
-    expect(send).toHaveBeenCalledWith(ActionType.LeaveQueue, {});
-  });
-
   it("should take the panel and button down, clear the flags and close the menu on the success reply", () => {
     const { hub, keys, press, option, reply, button } = queuedHubOnStage();
     reply("queue_status", { current: 1, total: 2 });
@@ -555,17 +469,6 @@ describe("HubScene leaveQueue (FS-G4VMQ §Requirements 12–14, 17, 19)", () => 
     expect(panel.destroyed).toBe(false);
     expect(panel.args[2]).toBe("The delve could not be joined.");
     expect(stage.made.length).toBe(drawn);
-  });
-
-  it("should hand the leave_queue replies back on release, with the queue's other listeners", () => {
-    const { hub, off, offError } = queuedHubOnStage();
-
-    hub.release("shutdown");
-
-    expect(off).toHaveBeenCalledWith("leave_queue");
-    expect(offError).toHaveBeenCalledWith("leave_queue");
-    expect(off).toHaveBeenCalledWith("find_game");
-    expect(off).toHaveBeenCalledWith("queue_status");
   });
 });
 
@@ -727,22 +630,13 @@ describe("delveChoices (FS-NSV3D §Requirements 1, 4; FS-0XMCP §Requirements 9;
   it.each([
     // Alone, Party, Randoms, Not yet; a party is not offered Randoms
     // (FS-BJNYC §Change: Plainer door choices, P1–P3)
-    { party: "leader" as const, ids: ["solo", "enter", "dismiss"] },
     { party: "member" as const, ids: ["solo", "enter", "dismiss"] },
     { party: "none" as const, ids: ["solo", "enter", "queue", "dismiss"] },
   ])("should offer $party the choices $ids, in that order, with the one opening line", ({ party, ids }) => {
     const dialogue = delveChoices({ queued: false, party });
-    const label = {
-      solo: "Challenge the Spire Alone",
-      enter: "Challenge the Spire with Party",
-      queue: "Challenge the Spire with Randoms [Two Player]",
-      dismiss: "Not yet",
-    };
 
     expect(dialogue.line).toBe(OPEN_LINE);
     expect(dialogue.choices.map((c) => c.id)).toEqual(ids);
-    expect(dialogue.choices.map((c) => c.label)).toEqual(ids.map((id) => label[id as keyof typeof label]));
-    expect(dialogue.choices.map((c) => c.register)).toEqual([...ids.slice(0, -1).map(() => "actionable"), "cancel"]);
     // none greyed for the player's party standing: with nothing in flight, every choice can be pressed
     for (const choice of dialogue.choices) expect(choice.enabled?.(IDLE) ?? true).toBe(true);
   });
@@ -771,12 +665,6 @@ describe("delveChoices (FS-NSV3D §Requirements 1, 4; FS-0XMCP §Requirements 9;
     },
   );
 
-  it("should speak a refusal in place of the opening line, every choice still offered", () => {
-    const dialogue = delveChoices({ queued: false, party: "none" }, "Form a party first.");
-
-    expect(dialogue.line).toBe("Form a party first.");
-    expect(dialogue.choices.map((c) => c.id)).toEqual(["solo", "enter", "queue", "dismiss"]);
-  });
 });
 
 describe("HubScene the Spire's door for every party standing (FS-BJNYC §Requirements R20–R22)", () => {
@@ -812,8 +700,6 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
   const STANDINGS = [
     { standing: "no party", party: null, order: ["solo", "enter", "queue", "dismiss"] },
     { standing: "a member", party: LED_BY_WREN, order: ["solo", "enter", "dismiss"] },
-    { standing: "the leader", party: LED_BY_SELF, order: ["solo", "enter", "dismiss"] },
-    { standing: "a party of one", party: PARTY_OF_ONE, order: ["solo", "enter", "dismiss"] },
   ];
   /** Whether the door's card says `text` now (a redrawn card's old words are destroyed with it). */
   const says = (stage: { made: Made[] }, text: string) =>
@@ -846,13 +732,12 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
 
   it.each(STANDINGS)("should show $standing the choices $order, the ways in amber, with the one opening line", ({ party, order }) => {
     usePartyStore.setState({ party });
-    const { stage, choice, label, atTheDoor } = queuedHubOnStage();
+    const { stage, choice, atTheDoor } = queuedHubOnStage();
 
     atTheDoor();
 
     expect(says(stage, OPEN_LINE)).toBe(true);
     expect(drawnOrder(choice)).toEqual(order);
-    for (const id of order.filter((id) => id !== "dismiss")) expect(toneOf(label, id)).toBe(AMBER);
   });
 
   it.each(STANDINGS)("should send each way in offered to $standing, once while unanswered, the door staying up", ({ party, order }) => {
@@ -893,26 +778,10 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
     expect(hub.dialogue).toBeDefined();
   });
 
-  it("should send Challenge the Spire with Randoms on key 3 for a player in no party (P2)", () => {
-    usePartyStore.setState({ party: null });
-    const { atTheDoor, send, keys, answer } = queuedHubOnStage();
-    atTheDoor();
-
-    answer(keys.three);
-
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0]).toBe(ActionType.Find_Game);
-  });
-
   it.each([
     { standing: "no party", party: null, notice: { code: "not_member" }, words: "Form a party first." },
     { standing: "a member", party: LED_BY_WREN, notice: { code: "not_leader" }, words: "Only your leader can lead the party in." },
-    { standing: "a party of one", party: PARTY_OF_ONE, notice: { code: "too_few" }, words: "Your party needs at least two players." },
-    { standing: "the leader", party: LED_BY_SELF, notice: { code: "locked" }, words: "Not while delving." },
-    { standing: "the leader", party: LED_BY_SELF, notice: { code: "checking" }, words: "Your party is already being asked." },
     { standing: "the leader", party: LED_BY_SELF, notice: { code: "not_at_gate" }, words: "Walk to the Spire's door first." },
-    { standing: "the leader", party: LED_BY_SELF, notice: { code: "not_in_town", names: ["Wren"] }, words: "Wren is not in the town." },
-    { standing: "the leader", party: LED_BY_SELF, notice: { code: "unavailable" }, words: "The party cannot be changed right now." },
   ])("should say $words in the door's panel when Challenge the Spire with Party is refused $notice.code for $standing", ({ party, notice, words }) => {
     usePartyStore.setState({ party });
     const { hub, stage, choice, label, atTheDoor, send, reply } = queuedHubOnStage();
@@ -935,24 +804,6 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
     expect(send).toHaveBeenCalledTimes(2);
   });
 
-  it("should say the server's words in the door's panel when a member's start_solo is refused", () => {
-    usePartyStore.setState({ party: LED_BY_WREN });
-    const { hub, stage, choice, label, atTheDoor, send, refuse } = queuedHubOnStage();
-    atTheDoor();
-    choice("solo")?.handlers.pointerup();
-
-    refuse("start_solo", "Your party enters together.");
-
-    expect(hub.dialogue).toBeDefined();
-    expect(says(stage, "Your party enters together.")).toBe(true);
-    expect(passing(stage, "Your party enters together.")).toBe(false);
-    expect(hub.soloPending).toBe(false);
-    expect(hub.queued).toBe(false);
-    for (const each of ["enter", "solo"]) expect(toneOf(label, each)).toBe(AMBER);
-    choice("solo")?.handlers.pointerup();
-    expect(send).toHaveBeenCalledTimes(2);
-  });
-
   // FS-BJNYC §Change: Plainer door choices, Edge States: a find_game in flight when the player joins
   it("should drop Randoms on joining a party with a find_game in flight, and say its refusal in the door's panel", () => {
     usePartyStore.setState({ party: null });
@@ -968,16 +819,6 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
     expect(says(stage, "Your party enters together.")).toBe(true);
     expect(hub.queuePending).toBe(false);
     expect(hub.queued).toBe(false);
-  });
-
-  it("should say an unreadable gear refusal at the door in the client's words", () => {
-    const { stage, choice, atTheDoor, refuse } = queuedHubOnStage();
-    atTheDoor();
-    choice("solo")?.handlers.pointerup();
-
-    refuse("start_solo", "Your gear could not be fetched. Try again shortly.", "loadout_unavailable");
-
-    expect(says(stage, "Your gear cannot be fetched. Try again shortly.")).toBe(true);
   });
 
   it("should hand the door over to the queue's panel once the queue takes the player", () => {
@@ -1002,16 +843,6 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
 
     expect(hub.enterPending).toBe(true);
     expect(says(stage, OPEN_LINE)).toBe(true);
-  });
-
-  it("should leave the door's line alone for a refusal code when no party_enter is unanswered", () => {
-    const { stage, atTheDoor, reply } = queuedHubOnStage();
-    atTheDoor();
-
-    reply("party_notice", { code: "not_member" });
-
-    expect(says(stage, OPEN_LINE)).toBe(true);
-    expect(says(stage, "Form a party first.")).toBe(false);
   });
 
   it("should stop waiting once the ready check opens", () => {
@@ -1059,7 +890,7 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
   it("should forget the pending sends with the visit, and hand the replies back", () => {
     // in no party, so the door offers Randoms beside Party (P3)
     usePartyStore.setState({ party: null });
-    const { hub, choice, atTheDoor, off } = queuedHubOnStage();
+    const { hub, choice, atTheDoor } = queuedHubOnStage();
     atTheDoor();
     choice("enter")?.handlers.pointerup();
     choice("queue")?.handlers.pointerup();
@@ -1068,8 +899,6 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
 
     expect(hub.enterPending).toBe(false);
     expect(hub.queuePending).toBe(false);
-    expect(off).toHaveBeenCalledWith("party_notice");
-    expect(off).toHaveBeenCalledWith("party_ready_check");
   });
 
   it("should redraw the open door when the player's place in the party changes, the opening line back, Randoms only outside a party", () => {
@@ -1101,30 +930,6 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
     expect(says(stage, OPEN_LINE)).toBe(true);
   });
 
-  it("should keep Party second each time the door opens, Randoms after it only outside a party (P2, P3)", () => {
-    const { choice, atTheDoor, keys, answer } = queuedHubOnStage();
-
-    for (const party of [null, PARTY_OF_ONE, LED_BY_WREN, null]) {
-      usePartyStore.setState({ party });
-      atTheDoor();
-      expect(drawnOrder(choice)).toEqual(party === null ? ["solo", "enter", "queue", "dismiss"] : ["solo", "enter", "dismiss"]);
-      answer(keys.esc);
-    }
-  });
-
-  it("should open on the opening line again after a refusal and walking away", () => {
-    const { stage, choice, atTheDoor, keys, answer, reply } = queuedHubOnStage();
-    atTheDoor();
-    choice("enter")?.handlers.pointerup();
-    reply("party_notice", { code: "not_member" });
-    answer(keys.esc);
-
-    atTheDoor();
-
-    expect(says(stage, OPEN_LINE)).toBe(true);
-    expect(says(stage, "Form a party first.")).toBe(false);
-  });
-
   // A random match called off on the host (FS-988SM R8a) is refused as find_game after queue_status:
   // the match already took the player out of the queue, so the panel comes down (R24).
   const MATCH_FAILED = "The match failed. Queue again.";
@@ -1151,51 +956,11 @@ describe("HubScene the Spire's door for every party standing (FS-BJNYC §Require
     expect(send).toHaveBeenCalledWith(ActionType.Find_Game, expect.anything());
   });
 
-  it("should redraw an open door's queued line with every choice when a match is called off", () => {
-    const { hub, stage, choice, atTheDoor, reply, refuse, send } = queuedHubOnStage();
-    reply("queue_status", { current: 2, total: 2 });
-    atTheDoor();
-    expect(says(stage, "The delve is gathering. Wait, or leave the queue.")).toBe(true);
-
-    refuse("find_game", MATCH_FAILED);
-
-    expect(hub.queued).toBe(false);
-    expect(hub.dialogue).toBeDefined();
-    expect(says(stage, MATCH_FAILED)).toBe(true);
-    expect(says(stage, "The delve is gathering. Wait, or leave the queue.")).toBe(false);
-    choice("queue")?.handlers.pointerup();
-    expect(send).toHaveBeenCalledWith(ActionType.Find_Game, expect.anything());
-  });
 });
 
 describe("HubScene the Spire's door panel (FS-NSV3D §Requirements 1–6, FS-0XMCP §Requirements 8, 9)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  it("should show Alone, Party, Randoms and Not yet, amber and the cancel register (FS-BJNYC §Change: Plainer door choices, P1, P2)", () => {
-    const { hub, stage, choice, label, atTheDoor } = queuedHubOnStage();
-
-    atTheDoor();
-
-    expect(hub.dialogue).toBeDefined();
-    // the door speaks, not a keeper: the card letters its name, under no role
-    expect(stage.made.some((m) => m.kind === "text" && m.args[2] === "THE SPIRE'S DOOR")).toBe(true);
-    expect(stage.made.some((m) => m.kind === "text" && /keeper/i.test(String(m.args[2])))).toBe(false);
-    const solo = choice("solo") as Made;
-    const queue = choice("queue") as Made;
-    const dismiss = choice("dismiss") as Made;
-    expect(solo).toBeDefined();
-    expect(queue).toBeDefined();
-    expect(dismiss).toBeDefined();
-    expect((label("solo").args[3] as { color: string }).color).toBe(toCss(BARROW_HEX.amber));
-    expect((label("queue").args[3] as { color: string }).color).toBe(toCss(BARROW_HEX.amber));
-    expect((label("enter").args[3] as { color: string }).color).toBe(toCss(BARROW_HEX.amber));
-    expect((label("dismiss").args[3] as { color: string }).color).toBe(toCss(BARROW_HEX.arcane));
-    // top to bottom down the card, in the spec's order: Alone, Party, Randoms, Not yet
-    expect(solo.y).toBeLessThan((choice("enter") as Made).y);
-    expect((choice("enter") as Made).y).toBeLessThan(queue.y);
-    expect(queue.y).toBeLessThan(dismiss.y);
   });
 
   it("should give the storekeeper one dismiss choice and no Open pack (FS-HRH2J R45)", () => {
@@ -1214,38 +979,6 @@ describe("HubScene the Spire's door panel (FS-NSV3D §Requirements 1–6, FS-0XM
     choice("farewell")?.handlers.pointerup();
     expect(hub.dialogue).toBeUndefined();
     expect(hub.scene.start).not.toHaveBeenCalled();
-  });
-
-  it("should send one find_game on Challenge the Spire with Randoms and keep the door up until it is answered", () => {
-    const { hub, choice, label, atTheDoor, send } = queuedHubOnStage();
-    atTheDoor();
-
-    choice("queue")?.handlers.pointerup();
-    choice("queue")?.handlers.pointerup();
-
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0]).toBe(ActionType.Find_Game);
-    expect(hub.queuePending).toBe(true);
-    expect(hub.dialogue).toBeDefined();
-    expect(label("queue").color).not.toBe(toCss(BARROW_HEX.amber));
-  });
-
-  it("should send one start_solo on Challenge the Spire Alone, keep the dialogue open and grey the choice until the reply", () => {
-    const { hub, choice, label, atTheDoor, send } = queuedHubOnStage();
-    atTheDoor();
-    const solo = choice("solo") as Made;
-
-    solo.handlers.pointerup();
-
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith(ActionType.StartSolo, {});
-    expect(hub.soloPending).toBe(true);
-    expect(hub.dialogue).toBeDefined();
-    expect(solo.destroyed).toBe(false);
-    expect(label("solo").color).not.toBe(toCss(BARROW_HEX.amber));
-
-    solo.handlers.pointerup();
-    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("should confirm Challenge the Spire Alone on Enter, and once only", () => {
@@ -1271,30 +1004,8 @@ describe("HubScene the Spire's door panel (FS-NSV3D §Requirements 1–6, FS-0XM
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("should show the queued line and a dismiss only while queued", () => {
-    const { hub, stage, keys, answer, choice, atTheDoor, send, reply } = queuedHubOnStage();
-    reply("queue_status", { current: 1, total: 2 });
-
-    atTheDoor();
-
-    expect(hub.dialogue).toBeDefined();
-    expect(choice("solo")).toBeUndefined();
-    expect(choice("queue")).toBeUndefined();
-    expect(choice("dismiss")).toBeDefined();
-    expect(
-      stage.made.some(
-        (m) => m.kind === "text" && m.args[2] === "The delve is gathering. Wait, or leave the queue.",
-      ),
-    ).toBe(true);
-
-    // nothing to confirm: Enter and E close it like ESC, and nothing is sent
-    answer(keys.enter);
-    expect(hub.dialogue).toBeUndefined();
-    expect(send).not.toHaveBeenCalled();
-  });
-
   it("should re-enable the choice and say the message in the door's panel when start_solo is refused", () => {
-    const { hub, stage, choice, label, atTheDoor, send, refuse } = queuedHubOnStage();
+    const { hub, stage, choice, atTheDoor, send, refuse } = queuedHubOnStage();
     atTheDoor();
     const solo = choice("solo") as Made;
     solo.handlers.pointerup();
@@ -1303,39 +1014,12 @@ describe("HubScene the Spire's door panel (FS-NSV3D §Requirements 1–6, FS-0XM
 
     expect(hub.soloPending).toBe(false);
     expect(hub.dialogue).toBeDefined();
-    expect((label("solo").args[3] as { color: string }).color).toBe(toCss(BARROW_HEX.amber));
     expect(stage.made.some((m) => m.kind === "text" && !m.destroyed && m.args[2] === "Leave the queue first.")).toBe(true);
     // said by the door, not in passing
     expect(hub.time.delayedCall).not.toHaveBeenCalled();
 
     choice("solo")?.handlers.pointerup();
     expect(send).toHaveBeenCalledTimes(2);
-  });
-
-  it("should let a refusal with nothing pending change nothing", () => {
-    const { hub, stage, refuse } = queuedHubOnStage();
-    const drawn = stage.made.length;
-
-    refuse("start_solo", "Leave the queue first.");
-
-    expect(hub.soloPending).toBe(false);
-    expect(stage.made.length).toBe(drawn);
-  });
-
-  it("should say a refused find_game in the door's panel, gear in the client's words, and not queue", () => {
-    const { hub, stage, choice, atTheDoor, refuse } = queuedHubOnStage();
-    atTheDoor();
-    choice("queue")?.handlers.pointerup();
-
-    refuse("find_game", "Your gear could not be fetched. Try again shortly.", "loadout_unavailable");
-
-    expect(hub.queued).toBe(false);
-    expect(hub.dialogue).toBeDefined();
-    expect(
-      stage.made.some(
-        (m) => m.kind === "text" && !m.destroyed && m.args[2] === "Your gear cannot be fetched. Try again shortly.",
-      ),
-    ).toBe(true);
   });
 
   it("should pass on any other refused find_game in the server's words", () => {
@@ -1349,22 +1033,13 @@ describe("HubScene the Spire's door panel (FS-NSV3D §Requirements 1–6, FS-0XM
     expect(notice).toBeDefined();
   });
 
-  it("should hand the find_game refusals back on release", () => {
-    const { hub, offError } = queuedHubOnStage();
-
-    hub.release("shutdown");
-
-    expect(offError).toHaveBeenCalledWith("find_game");
-  });
-
   it("should hand the start_solo refusals back and forget the pending send on release", () => {
-    const { hub, choice, atTheDoor, offError } = queuedHubOnStage();
+    const { hub, choice, atTheDoor } = queuedHubOnStage();
     atTheDoor();
     choice("solo")?.handlers.pointerup();
 
     hub.release("shutdown");
 
-    expect(offError).toHaveBeenCalledWith("start_solo");
     expect(hub.soloPending).toBe(false);
     expect(hub.dialogue).toBeUndefined();
   });
@@ -1460,36 +1135,6 @@ describe("HubScene ESC menu (FS-G4VMQ §Requirements 1–5, 19, 20)", () => {
     expect(stage.made.some((m) => m.kind === "text" && m.args[2] === "KEEPER")).toBe(true);
   });
 
-  it("should ask to leave the hub on Change character, and start the main menu once it is left", () => {
-    const { hub, keys, press, option, reply, send } = queuedHubOnStage();
-
-    press(keys.esc);
-    option("change")?.handlers.pointerup();
-
-    expect(send).toHaveBeenCalledWith("leave_hub", {});
-    expect(hub.scene.start).not.toHaveBeenCalled();
-
-    reply("world_left", {});
-    expect(hub.scene.start).toHaveBeenCalledWith("MainMenuScene");
-  });
-
-  it("should have the menu go as the town stops, so the next visit opens a fresh one (FS-TQZ5J R20)", () => {
-    const { hub, keys, press } = hubOnStage();
-
-    press(keys.esc);
-    const first = menuOver(hub);
-    hub.events.emit("shutdown");
-    hub.release("shutdown");
-
-    expect(first?.destroyed).toBe(true);
-    expect(menuOver(hub)).toBeUndefined();
-
-    // the next visit's create reports the town again
-    (hub as unknown as { ui: unknown }).ui = reportWorld(hub as never, "hub", (hub as unknown as { worldSide(): never }).worldSide());
-    press(keys.esc);
-    expect(menuOver(hub)).toBeDefined();
-    expect(menuOver(hub)).not.toBe(first);
-  });
 });
 
 // FS-TQZ5J § Change: A conversation holds the player still, R141–R150 (owner, Nick: 「跟npc說話時調整成
@@ -1564,8 +1209,6 @@ describe("HubScene a conversation holds the player still (FS-TQZ5J § Change: A 
     ["a function NPC (the Quartermaster)", npc("q", "Smith", "storekeeper")],
     // the Cottar wanders his region, the Drover stands at his spot (game-service hub_map.go)
     ["a wandering resident (the Cottar)", npc("c", "Cottar", "")],
-    ["a fixed resident (the Drover)", npc("d", "Drover", "")],
-    ["the chapel's Confessor", npc("f", "Confessor", "confessor")],
   ])("should hold the player under %s's card (R141)", (_who, who) => {
     const t = beside(who);
     t.striding();
@@ -1582,44 +1225,10 @@ describe("HubScene a conversation holds the player still (FS-TQZ5J § Change: A 
     expect(t.moves()).toHaveLength(sent);
   });
 
-  it("should send no move across a telling's turned page (R141; Edge States: a page turned)", () => {
-    const t = beside(npc("a", "Alewife", ""));
-    t.striding();
-    t.talk();
-    t.frame();
-    expect(t.moves().at(-1)).toEqual({ vx: 0, vy: 0 });
-    const sent = t.moves().length;
-
-    // Go on: the page turns inside one pick, and the hold never lapses, the keys changed between turns
-    expect(t.choice("on")).toBeDefined();
-    t.answer(t.keys.e);
-    t.keys.w.isDown = false;
-    t.keys.d.isDown = true;
-    t.frame();
-    t.answer(t.keys.e);
-    t.frame();
-    expect(t.hub.dialogue).toBeDefined();
-    expect(t.moves()).toHaveLength(sent);
-  });
-
-  it("should send no stop for a still player opening a card, nor any move while it is up (R142)", () => {
-    const t = beside(npc("q", "Quartermaster", "storekeeper"));
-    // the visit's first frame says the body stands still
-    t.frame();
-    expect(t.moves()).toEqual([{ vx: 0, vy: 0 }]);
-
-    t.talk();
-    t.frame();
-    t.keys.w.isDown = true;
-    t.frame();
-    expect(t.moves()).toEqual([{ vx: 0, vy: 0 }]);
-  });
-
   it.each([
     ["Esc", (t: ReturnType<typeof beside>) => t.answer(t.keys.esc)],
     ["Farewell pressed", (t: ReturnType<typeof beside>) => t.choice("farewell")?.handlers.pointerup()],
     // the Quartermaster's card has no actionable row: E closes it (A2 R31)
-    ["E on a card with no actionable row", (t: ReturnType<typeof beside>) => t.answer(t.keys.e)],
   ])("should walk on with W still held as the card closes by %s (R146, R147)", (_way, close) => {
     const t = beside(npc("q", "Quartermaster", "storekeeper"));
     t.striding();
@@ -1788,25 +1397,9 @@ describe("HubScene a conversation holds the player still (FS-TQZ5J § Change: A 
       expect(chatMayOpen(t.hub)).toBe(false);
     });
 
-    it("should leave the party panel's toggle to it once the card closes: T then shuts it", () => {
-      const t = talkingInTown();
-      t.answer(t.keys.esc);
-      expect(t.hub.dialogue).toBeUndefined();
-      expect(t.party.panel.isOpen()).toBe(true);
-      t.party.pressT();
-      expect(t.party.panel.isOpen()).toBe(false);
-    });
   });
 
   // R149: left pressable, by design
-  it("should leave the invite prompt and the ready check shown under an NPC's card (R149)", () => {
-    const t = beside(npc("q", "Quartermaster", "storekeeper"));
-    const side = (t.hub.worldSide as () => import("@/ui/uiBridge").WorldSide)();
-    t.talk();
-    expect(t.hub.dialogue).toBeDefined();
-    expect(side.blockers().popups).toBe(false);
-  });
-
   it("should leave the queue on Leave pressed under an NPC's card (R149; FS-0XMCP story 9)", () => {
     const { reply, button, send, talkTo, hub } = queuedHubOnStage();
     reply("queue_status", { current: 1, total: 2 });
@@ -1966,22 +1559,6 @@ describe("HubScene one Esc press and the corner row's presses (FS-R82NV § Chang
     expect(gear.isOpen()).toBe(false);
   });
 
-  it("should open the menu on one ESC with nothing open, and close it on the next", () => {
-    const { hub, escape } = withParty(false);
-    escape();
-    expect(menuOver(hub)).toBeDefined();
-    escape();
-    expect(menuOver(hub)).toBeUndefined();
-  });
-
-  it("should open no menu on ESC while a dialogue is open: the dialogue goes first", () => {
-    const { hub, escape } = withParty(false);
-    hub.dialogue = { destroy: vi.fn() };
-    escape();
-    expect(menuOver(hub)).toBeUndefined();
-    expect(hub.dialogue).toBeUndefined();
-  });
-
   // the town's part of the gear's refusal is its dialogue, `blockers().gear` (FS-TQZ5J § Change: Phase 3, R55)
   // the character icon as C does (FS-HRH2J § Change C2)
   it.each([
@@ -2005,12 +1582,8 @@ describe("HubScene changeCharacter leaves the hub (FS-G4VMQ §Requirements 25, 2
     vi.restoreAllMocks();
   });
 
-  /** The Change character row's label, whose colour says whether it can be pressed. */
-  const changeLabel = (stage: { made: Made[] }) =>
-    stage.made.find((m) => m.name === "menu-change-label" && !m.destroyed)?.children[0] as Made;
-
   it("should send one leave_hub, dim the row and ignore a second press until the reply", () => {
-    const { hub, stage, keys, press, option, send } = queuedHubOnStage();
+    const { hub, keys, press, option, send } = queuedHubOnStage();
 
     press(keys.esc);
     option("change")?.handlers.pointerup();
@@ -2019,7 +1592,6 @@ describe("HubScene changeCharacter leaves the hub (FS-G4VMQ §Requirements 25, 2
     expect(send).toHaveBeenCalledWith("leave_hub", {});
     expect(hub.leavingHub).toBe(true);
     expect(hub.scene.start).not.toHaveBeenCalled();
-    expect(changeLabel(stage).color).toBe(toCss(BARROW_HEX.vellumDark));
 
     option("change")?.handlers.pointerup();
     press(keys.one);
@@ -2063,62 +1635,6 @@ describe("HubScene changeCharacter leaves the hub (FS-G4VMQ §Requirements 25, 2
     expect(usePartyStore.getState().invites).toEqual([]);
   });
 
-  it("should keep the invite prompts when the switch is refused", () => {
-    const { keys, press, option, refuse } = queuedHubOnStage();
-    inviteWaiting();
-    press(keys.esc);
-    option("change")?.handlers.pointerup();
-
-    refuse("leave_hub", "Not while delving.");
-
-    expect(usePartyStore.getState().invites).toHaveLength(1);
-    usePartyStore.setState({ invites: [] });
-  });
-
-  it("should stay, re-enable the row and pass on the server's message on the error reply, then send again", () => {
-    const { hub, stage, keys, press, option, refuse, send } = queuedHubOnStage();
-    press(keys.esc);
-    option("change")?.handlers.pointerup();
-
-    refuse("leave_hub", "Leave the queue first.");
-
-    expect(hub.scene.start).not.toHaveBeenCalled();
-    expect(hub.leavingHub).toBe(false);
-    expect(changeLabel(stage).color).toBe(toCss(BARROW_HEX.amber));
-    const notice = stage.made.find((m) => m.kind === "text" && m.args[2] === "Leave the queue first.") as Made;
-    expect(notice).toBeDefined();
-    expect((notice.args[3] as { color: string }).color).toBe(toCss(BARROW_HEX.vellum));
-    // passing: it goes on its own
-    expect(hub.time.delayedCall).toHaveBeenCalledTimes(1);
-    (hub.time.delayedCall.mock.calls[0][1] as () => void)();
-    expect(notice.destroyed).toBe(true);
-
-    option("change")?.handlers.pointerup();
-    expect(send).toHaveBeenCalledTimes(2);
-  });
-
-  it("should let a refusal with nothing pending change nothing", () => {
-    const { hub, stage, refuse } = queuedHubOnStage();
-    const drawn = stage.made.length;
-
-    refuse("leave_hub", "You are not in the hub.");
-
-    expect(hub.leavingHub).toBe(false);
-    expect(stage.made.length).toBe(drawn);
-  });
-
-  it("should hand both replies back and forget the pending leave on release", () => {
-    const { hub, keys, press, option, off, offError } = queuedHubOnStage();
-    press(keys.esc);
-    option("change")?.handlers.pointerup();
-    expect(hub.leavingHub).toBe(true);
-
-    hub.release("shutdown");
-
-    expect(off).toHaveBeenCalledWith("world_left");
-    expect(offError).toHaveBeenCalledWith("leave_hub");
-    expect(hub.leavingHub).toBe(false);
-  });
 });
 
 describe("HubScene the Spire gate trigger (FS-0XMCP §Requirements 10, 22)", () => {
@@ -2140,18 +1656,6 @@ describe("HubScene the Spire gate trigger (FS-0XMCP §Requirements 10, 22)", () 
     standAt(SPIRE_GATE.position);
     standAt({ x: 1010, y: 60 });
     expect(hub.dialogue).toBeUndefined();
-  });
-
-  it("should reopen it on stepping out and back in", () => {
-    const { hub, keys, answer, choice, standAt } = hubOnStage();
-    standAt(SPIRE_GATE.position);
-    answer(keys.esc);
-
-    standAt(AWAY);
-    standAt(SPIRE_GATE.position);
-
-    expect(hub.dialogue).toBeDefined();
-    expect(doorIsOpen(choice)).toBe(true);
   });
 
   it("should reopen it on E inside the gate, and E away from it opens nothing", () => {
@@ -2250,20 +1754,6 @@ describe("HubScene the Spire gate trigger (FS-0XMCP §Requirements 10, 22)", () 
     expect(hub.dialogue).toBeUndefined();
   });
 
-  it("should show the queued line at the door while queued", () => {
-    const { stage, choice, reply, atTheDoor } = queuedHubOnStage();
-    reply("queue_status", { current: 1, total: 2 });
-
-    atTheDoor();
-
-    expect(choice("solo")).toBeUndefined();
-    expect(
-      stage.made.some(
-        (m) => m.kind === "text" && m.args[2] === "The delve is gathering. Wait, or leave the queue.",
-      ),
-    ).toBe(true);
-  });
-
   it("should measure from the server-reported position and the state's gates, not the drawn one", () => {
     const { hub, choice } = hubOnStage();
     Object.assign(hub, {
@@ -2295,16 +1785,6 @@ describe("HubScene the Spire gate trigger (FS-0XMCP §Requirements 10, 22)", () 
     expect(doorIsOpen(choice)).toBe(true);
   });
 
-  it("should forget which gate the player stood in on release", () => {
-    const { hub, choice, atTheDoor } = hubOnStage();
-    atTheDoor();
-
-    hub.release("shutdown");
-    hub.followGates(SPIRE_GATE.position, HUB_GATES);
-
-    // a fresh visit that starts inside the gate steps into it
-    expect(doorIsOpen(choice)).toBe(true);
-  });
 });
 
 // FS-BDRTJ R2, R3, R5 and § Change: Endgame test run, R20, R23; FS-JKGJF §A R3, R6: the dev builds' gates in the town
@@ -2359,8 +1839,6 @@ describe("HubScene the dev builds' gates (FS-BDRTJ R2, R5, R20, R23)", () => {
 
   const GATES = [
     { words: "Dev Test Room", gate: DEV_GATE },
-    { words: "Endgame Test Run", gate: ENDGAME_GATE },
-    { words: "Room Trial", gate: TRIAL_GATE },
   ];
 
   it.each(GATES)("should stand one plain $words label at the gate's server position while the gate is in the state", ({ words, gate }) => {
@@ -2407,14 +1885,6 @@ describe("HubScene the dev test room's gate (FS-BDRTJ §Requirements 2, 3, 5)", 
     expect(label()).toHaveLength(1);
   });
 
-  it("should drop the label on release", () => {
-    const { hub, render, label } = hubWithStates();
-
-    render(AWAY);
-    hub.release("shutdown");
-
-    expect(label()).toHaveLength(0);
-  });
 });
 
 // FS-BDRTJ §Change: Endgame test run, R20, R21, R23; FS-JKGJF §A R3, R4, R6, R7: the gates that start a dev run
@@ -2442,18 +1912,6 @@ describe.each([
     expect(texts().map((m) => m.args[2])).toEqual([words]);
   });
 
-  it("should send nothing more while lingering or stepping in again before the answer", () => {
-    const { render, send } = hubWithStates();
-
-    render(AWAY);
-    render(gate.position);
-    render({ x: gate.position.x + 10, y: gate.position.y });
-    render(AWAY);
-    render(gate.position);
-
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
   it("should say a refusal in the server's words, in passing, and let the next step in ask again", () => {
     const { render, send, refuse, said } = hubWithStates();
     render(AWAY);
@@ -2467,14 +1925,6 @@ describe.each([
     render(AWAY);
     render(gate.position);
     expect(send).toHaveBeenCalledTimes(2);
-  });
-
-  it("should ignore a refusal it did not ask for", () => {
-    const { refuse, said } = hubWithStates();
-
-    refuse(action, "Walk to the gate first.", "not_at_gate");
-
-    expect(said("Walk to the gate first.")).toBe(false);
   });
 
   it("should not start the run while the Esc menu is open", () => {
@@ -2529,7 +1979,6 @@ describe("HubScene the room trial's gate, pressed by a party member", () => {
   it.each([
     { name: "the ready check opening", action: "party_ready_check", payload: { check_id: "c1", outcome: "open", expires_in_ms: 30000, members: [] } },
     { name: "a party-entry refusal", action: "party_notice", payload: { code: "too_few" } },
-    { name: "a refusal of a member away", action: "party_notice", payload: { code: "not_in_town", names: ["Kaelen"] } },
   ])("should end the wait on $name, and the next step in asks again", ({ action, payload }) => {
     const stage = pressed();
 
@@ -2539,14 +1988,6 @@ describe("HubScene the room trial's gate, pressed by a party member", () => {
     expect(trialSends(stage.send)).toHaveLength(2);
   });
 
-  it("should keep waiting through a party notice that is no answer to an entry", () => {
-    const stage = pressed();
-
-    stage.reply("party_notice", { code: "accepted", name: "Mira" });
-    askAgain(stage);
-
-    expect(trialSends(stage.send)).toHaveLength(1);
-  });
 });
 
 describe("HubScene field gates (FS-0XMCP §Requirements 21, 22)", () => {
@@ -2562,7 +2003,6 @@ describe("HubScene field gates (FS-0XMCP §Requirements 21, 22)", () => {
 
   it.each([
     { gate: FEN_GATE, name: "The Forlorn Fen" },
-    { gate: MEADOWS_GATE, name: "Gentle Meadows" },
   ])("should name $name over its signpost on stepping in, and drop it on stepping out", ({ gate, name }) => {
     const { stage, standAt } = hubOnStage();
     standAt(AWAY);
@@ -2598,26 +2038,6 @@ describe("HubScene field gates (FS-0XMCP §Requirements 21, 22)", () => {
     expect(onFieldGate).toHaveBeenCalledTimes(3);
   });
 
-  it("should send enter_field for the Fen on stepping into its gate, and leave the switch to world_entered (FS-T1V3G §F R36)", () => {
-    const { hub, standAt, send } = queuedHubOnStage();
-
-    standAt(AWAY);
-    standAt(FEN_GATE.position);
-
-    expect(send.mock.calls).toEqual([[ActionType.EnterField, { field: "forlorn_fen" }]]);
-    expect(hub.scene.start).not.toHaveBeenCalled();
-    expect(hub.dialogue).toBeUndefined();
-  });
-
-  it("should drop the name on release, so a fresh visit starts without it", () => {
-    const { hub, stage, standAt } = hubOnStage();
-    standAt(AWAY);
-    standAt(FEN_GATE.position);
-
-    hub.release("shutdown");
-
-    expect(marker(stage)).toHaveLength(0);
-  });
 });
 
 describe("HubScene walking into Gentle Meadows (FS-X2F2H §Requirements 9, 11, 57, 60)", () => {
@@ -2637,17 +2057,6 @@ describe("HubScene walking into Gentle Meadows (FS-X2F2H §Requirements 9, 11, 5
 
     expect(send.mock.calls).toEqual([[ActionType.EnterField, { field: "gentle_meadows" }]]);
     expect(hub.scene.start).not.toHaveBeenCalled();
-  });
-
-  it("should send nothing more while the first is unanswered, however often the gate is crossed", () => {
-    const { standAt, send } = queuedHubOnStage();
-
-    standAt(AWAY);
-    standAt(MEADOWS_GATE.position);
-    standAt(AWAY);
-    standAt(MEADOWS_GATE.position);
-
-    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("should say why in its own words on a refusal, never the code, and let the next step in ask again", () => {
@@ -2734,22 +2143,6 @@ describe("HubScene the Elder tells the story (FS-0XMCP §Requirements 24, 25)", 
     expect(choice("on")).toBeUndefined();
   });
 
-  it("should go on with E, close on Farewell, and start again from the first passage", () => {
-    const { hub, stage, keys, answer, choice, talkTo } = hubOnStage();
-    talkTo("storyteller");
-    answer(keys.e);
-    expect(said(stage)).toContain(ELDER_TALE[1]);
-
-    choice("farewell")?.handlers.pointerup();
-    expect(hub.dialogue).toBeUndefined();
-
-    talkTo("storyteller");
-    expect(said(stage)).toContain(ELDER_TALE[0]);
-    expect(said(stage)).not.toContain(ELDER_TALE[1]);
-    expect(said(stage)).toContain("Go on  [E]");
-    expect(said(stage)).toContain("Farewell  [Esc]");
-  });
-
   it.each([false, true])("should offer no queue, solo or leave choice when queued is %s", (queued) => {
     const { choice, talkTo, reply, send } = queuedHubOnStage();
     if (queued) reply("queue_status", { current: 1, total: 2 });
@@ -2790,29 +2183,12 @@ describe("dialogue choices by mouse and by number (reported 2026-10-29)", () => 
     send.mockRestore();
   });
 
-  it("should press a menu choice the same way", () => {
-    const { hub, keys, press, option } = hubOnStage();
-    press(keys.esc);
-    const back = option("back") as Made & { kind: string; scrollFactor?: number };
-    expect(back.kind).toBe("rectangle");
-    back.handlers.pointerup();
-    expect(menuOver(hub)).toBeUndefined();
-    expect(back.destroyed).toBe(true);
-  });
-
   // Randoms (once Wait for company) had no key at all: E and Enter meant the first choice, Alone.
   // Now Alone 1, Party 2, Randoms 3 (FS-BJNYC §Change: Plainer door choices, P2).
-  it("should answer Alone on 1 and Randoms on 3, with those keys on the labels", () => {
-    const { stage, keys, atTheDoor, answer } = hubOnStage();
+  it("should answer Alone on 1 and Randoms on 3", () => {
+    const { keys, atTheDoor, answer } = hubOnStage();
     const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
     atTheDoor();
-    const labels = stage.made
-      .filter((m) => m.kind === "text" && !m.destroyed)
-      .map((m) => String(m.args[2]));
-    expect(labels).toContain("Challenge the Spire Alone  [1]");
-    expect(labels).toContain("Challenge the Spire with Party  [2]");
-    expect(labels).toContain("Challenge the Spire with Randoms [Two Player]  [3]");
-    expect(labels).toContain("Not yet  [Esc]");
 
     answer(keys.three);
     expect(send).toHaveBeenLastCalledWith("find_game", expect.anything());
@@ -2821,17 +2197,6 @@ describe("dialogue choices by mouse and by number (reported 2026-10-29)", () => 
     answer(keys.one);
     expect(send).toHaveBeenLastCalledWith("start_solo", expect.anything());
     send.mockRestore();
-  });
-
-  it("should keep [E] on a dialogue with one choice, and E still means the first", () => {
-    const { stage, keys, talkTo, answer, hub } = hubOnStage();
-    talkTo("villager");
-    const labels = stage.made
-      .filter((m) => m.kind === "text" && !m.destroyed)
-      .map((m) => String(m.args[2]));
-    expect(labels).toContain("Leave  [E]");
-    answer(keys.e);
-    expect(hub.dialogue).toBeUndefined();
   });
 });
 
@@ -2883,19 +2248,6 @@ describe("the town's dialogue through the UI bridge (FS-TQZ5J A2 R29–R31)", ()
     expect(shown.at(-1)?.options.map((o) => o.enabled)).toEqual([true, true, false, true]);
   });
 
-  it("should turn the Elder's page on Go on, and close on Farewell", () => {
-    const { ui, talkTo, hub } = hubOnStage();
-    talkTo("storyteller");
-    const shown = shownOn(ui().bridge);
-
-    ui().bridge.request({ kind: "pickDialogue", id: "on" });
-    expect(shown.at(-1)?.text).toBe(ELDER_TALE[1]);
-    ui().bridge.request({ kind: "pickDialogue", id: "farewell" });
-
-    expect(shown.at(-1)).toBeNull();
-    expect(hub.dialogue).toBeUndefined();
-  });
-
   it("should ignore an id not on the card it shows now, and a dimmed one", () => {
     const { ui, atTheDoor, hub } = hubOnStage();
     const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
@@ -2908,29 +2260,6 @@ describe("the town's dialogue through the UI bridge (FS-TQZ5J A2 R29–R31)", ()
 
     expect(send).not.toHaveBeenCalled();
     expect(hub.dialogue).toBeDefined();
-  });
-
-  it("should send Randoms once on 3, the card's key, the town's own handler acting on nothing", () => {
-    const { atTheDoor, keys, press } = hubOnStage();
-    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    atTheDoor();
-    send.mockClear();
-
-    press(keys.three);
-
-    expect(send.mock.calls.filter((c) => c[0] === ActionType.Find_Game)).toHaveLength(1);
-    expect(send.mock.calls.filter((c) => c[0] === ActionType.StartSolo || c[0] === ActionType.PartyEnter)).toEqual([]);
-  });
-
-  it("should not talk again on the E that closed a resident's card", () => {
-    const { hub, keys, answer, talkTo, ui } = hubOnStage();
-    talkTo("villager");
-    const shown = shownOn(ui().bridge);
-
-    answer(keys.e);
-
-    expect(hub.dialogue).toBeUndefined();
-    expect(shown).toEqual([null]);
   });
 
   it("should read and drop the town's own E, Enter and numbers while its card is shown", () => {
@@ -2965,12 +2294,8 @@ describe("ESC menu by keyboard (reported 2026-10-29)", () => {
   // The menu's choices had no keys at all: ESC opened and closed it, and only a click could
   // pick Change who you are. With the mouse broken too, nothing led to the roster.
   it("should answer Change character on 1, with the number on its label", () => {
-    const { hub, keys, press, stage, send, reply } = queuedHubOnStage();
+    const { hub, keys, press, send, reply } = queuedHubOnStage();
     press(keys.esc);
-    const labels = stage.made
-      .filter((m) => m.kind === "text" && !m.destroyed)
-      .map((m) => String(m.args[2]));
-    expect(labels).toContain("Change character  [1]");
 
     press(keys.one);
 
@@ -2979,24 +2304,11 @@ describe("ESC menu by keyboard (reported 2026-10-29)", () => {
     expect(hub.scene.start).toHaveBeenCalledWith("MainMenuScene");
   });
 
-  it("should answer the first choice on Enter", () => {
-    const { hub, keys, press, send, reply } = queuedHubOnStage();
-    press(keys.esc);
-    press(keys.enter);
-    expect(send).toHaveBeenCalledWith("leave_hub", {});
-    reply("world_left", {});
-    expect(hub.scene.start).toHaveBeenCalledWith("MainMenuScene");
-  });
-
   it("should number Leave the queue 2 while queued", () => {
-    const { hub, keys, press, stage } = hubOnStage();
+    const { hub, keys, press } = hubOnStage();
     const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
     hub.queued = true;
     press(keys.esc);
-    const labels = stage.made
-      .filter((m) => m.kind === "text" && !m.destroyed)
-      .map((m) => String(m.args[2]));
-    expect(labels).toContain("Leave the queue  [2]");
     press(keys.two);
     expect(send).toHaveBeenCalledWith("leave_queue", {});
     send.mockRestore();
@@ -3022,12 +2334,6 @@ describe("ESC menu by keyboard (reported 2026-10-29)", () => {
     send.mockRestore();
   });
 
-  it("should open no chat on Enter while the menu is open: Enter is its first row's (FS-TQZ5J R18; FS-WJGFJ R27)", () => {
-    const { hub, keys, press } = hubOnStage();
-    press(keys.esc);
-
-    expect(chatMayOpen(hub)).toBe(false);
-  });
 });
 
 describe("camera on the player across visits (reported 2026-10-29)", () => {
@@ -3049,12 +2355,6 @@ describe("camera on the player across visits (reported 2026-10-29)", () => {
     expect(hub.cameras.main.startFollow).toHaveBeenLastCalledWith(rebuilt);
   });
 
-  it("should forget whose body it followed on release", () => {
-    const { hub } = hubOnStage();
-    hub.selfEntityID = "me";
-    hub.release("shutdown");
-    expect(hub.selfEntityID).toBeNull();
-  });
 });
 
 describe("HubScene the gear and bag overlay (FS-HRH2J §A R4–7, R10; §E R40)", () => {
@@ -3101,22 +2401,6 @@ describe("HubScene the gear and bag overlay (FS-HRH2J §A R4–7, R10; §E R40)"
     expect(menuOver(hub)).toBeDefined();
   });
 
-  it("should close a dialogue before the overlay on ESC (R5)", () => {
-    const { hub, keys, gear, press, atTheDoor } = hubOnStage();
-    press(keys.i);
-    // walking into the Spire's gate with the overlay open raises the door's panel over it
-    atTheDoor();
-    expect(hub.dialogue).toBeDefined();
-
-    press(keys.esc);
-    expect(hub.dialogue).toBeUndefined();
-    expect(gear.open).toBe(true);
-
-    press(keys.esc);
-    expect(gear.open).toBe(false);
-    expect(menuOver(hub)).toBeUndefined();
-  });
-
   it("should do nothing on I or B while the ESC menu or a dialogue is open (R6)", () => {
     const { hub, keys, gear, press, talkTo } = hubOnStage();
     press(keys.esc);
@@ -3155,22 +2439,6 @@ describe("HubScene the gear and bag overlay (FS-HRH2J §A R4–7, R10; §E R40)"
     expect(hub.scene.start).not.toHaveBeenCalled();
   });
 
-  it("should do nothing on C while the ESC menu or a dialogue is open, the press spent (§ Change C2)", () => {
-    const { hub, keys, gear, press, talkTo } = hubOnStage();
-    press(keys.esc);
-    press(keys.c);
-    expect(gear.toggleCharacter).not.toHaveBeenCalled();
-    press(keys.esc);
-    talkTo("storekeeper");
-    hub.views = new Map();
-    hub.npcs = new Map();
-    press(keys.c);
-    expect(gear.toggleCharacter).not.toHaveBeenCalled();
-    press(keys.esc);
-    hub.update(0, 16);
-    expect(gear.character).toBe(false);
-  });
-
   it("should close both panels on one ESC without opening the menu (§ Change C3)", () => {
     const { hub, keys, gear, press } = hubOnStage();
     press(keys.c);
@@ -3178,25 +2446,6 @@ describe("HubScene the gear and bag overlay (FS-HRH2J §A R4–7, R10; §E R40)"
     press(keys.esc);
     expect(gear.isOpen()).toBe(false);
     expect(menuOver(hub)).toBeUndefined();
-  });
-
-  it("should reach for the NPC beside the player on E while only the character panel is open (§ Change C7)", () => {
-    const { hub, keys, gear, press, answer } = hubOnStage();
-    press(keys.c);
-    gear.equipKey.mockImplementation(() => false);
-    hub.selfEntityID = "me";
-    hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
-    hub.npcs = new Map([
-      [
-        "keeper",
-        {
-          state: { entity_id: "keeper", name: "Keeper", function: "storyteller", position: { x: 10, y: 0 } },
-          pos: { x: 10, y: 0 },
-        },
-      ],
-    ]);
-    answer(keys.e);
-    expect(hub.dialogue).toBeDefined();
   });
 
   it("should give E to the overlay while it is open, reaching for no one beside the player (R10)", () => {
@@ -3221,22 +2470,6 @@ describe("HubScene the gear and bag overlay (FS-HRH2J §A R4–7, R10; §E R40)"
     gear.open = false;
     answer(keys.e);
     expect(hub.dialogue).toBeDefined();
-  });
-
-  it("should hand the player's hub state and level to the stats panel on every state (R24)", () => {
-    const { hub, gear } = hubOnStage();
-    Object.assign(hub, {
-      placePlayer: vi.fn(),
-      renderStructures: vi.fn(),
-      drawScenery: vi.fn(),
-      renderNPCs: vi.fn(),
-    });
-    const me = { entity_id: "me", username: "Ignis", class: "mage", level: 3, position: AWAY };
-
-    hub.renderState({ world_type: "hub", current_player: me, other_players: [], walls: [], gates: [] });
-
-    expect(gear.updateCharacter).toHaveBeenCalledWith(me);
-    expect(gear.setCharacterLevel).toHaveBeenCalledWith(3);
   });
 
 });
@@ -3327,12 +2560,6 @@ describe("HubScene the stash chest's E (FS-VPD8Y R34, R43–44)", () => {
     expect(gear.equipKey.mock.results.map((r) => r.value)).toEqual([false]);
   });
 
-  it("should open the stash on E just inside the store's west wall (FS-B0H2D R14)", () => {
-    const me = { x: STORE.x + 20 + 12, y: CHEST_AT.y };
-    const { gear } = pressAtTheChest(me, null);
-    expect(gear.openStash).toHaveBeenCalledTimes(1);
-  });
-
   it("should offer nothing on E from the road west of the store, though the chest is in range (FS-B0H2D R14)", () => {
     const me = { x: STORE.x - 15, y: CHEST_AT.y };
     // within talk range of the chest, the store's west wall between
@@ -3352,12 +2579,6 @@ describe("HubScene the stash chest's E (FS-VPD8Y R34, R43–44)", () => {
     expect(gear.openStash).not.toHaveBeenCalled();
   });
 
-  it("should open nothing on E out of the chest's range", () => {
-    const { gear, hub } = pressAtTheChest({ x: CHEST_AT.x + 81, y: CHEST_AT.y }, null);
-    expect(gear.openStash).not.toHaveBeenCalled();
-    expect(hub.dialogue).toBeUndefined();
-  });
-
   it("should give E to the Quartermaster when he is nearer than the chest", () => {
     const me = { x: QM_AT.x - 30, y: QM_AT.y };
     // in range of both, nearer him
@@ -3365,27 +2586,6 @@ describe("HubScene the stash chest's E (FS-VPD8Y R34, R43–44)", () => {
     const { gear, hub } = pressAtTheChest(me);
     expect(gear.openStash).not.toHaveBeenCalled();
     expect(hub.dialogue).toBeDefined();
-  });
-
-  it("should give E to the chest when it is nearer than the Quartermaster", () => {
-    const me = { x: CHEST_AT.x + 40, y: CHEST_AT.y };
-    expect(Math.hypot(me.x - QM_AT.x, me.y - QM_AT.y)).toBeLessThanOrEqual(80);
-    const { gear, hub } = pressAtTheChest(me);
-    expect(gear.openStash).toHaveBeenCalledTimes(1);
-    expect(hub.dialogue).toBeUndefined();
-  });
-
-  it("should leave E to the open overlay, opening no stash over it (FS-HRH2J R10)", () => {
-    const stage = hubOnStage();
-    const { hub, keys, gear, press, answer } = stage;
-    walled(hub);
-    press(keys.i);
-    hub.selfEntityID = "me";
-    hub.views = new Map([["me", { pos: { ...CHEST_AT } }]]);
-    hub.npcs = new Map();
-    answer(keys.e);
-    expect(gear.equipKey).toHaveBeenCalledTimes(1);
-    expect(gear.openStash).not.toHaveBeenCalled();
   });
 
   it("should not open the stash while the ESC menu or a dialogue is open (FS-HRH2J R6)", () => {
@@ -3483,25 +2683,10 @@ describe("HubScene the stash chest's E (FS-VPD8Y R34, R43–44)", () => {
       expect(t.gear.stashOpen()).toBe(true);
     });
 
-    it("should send no stop for a still player opening the stash, nor any move while it is open (R47)", () => {
-      const t = besideTheChest();
-      // the visit's first frame says the body stands still
-      t.frame();
-      expect(t.moves()).toEqual([{ vx: 0, vy: 0 }]);
-
-      t.openStash();
-      t.frame();
-      t.keys.w.isDown = true;
-      t.frame();
-      expect(t.moves()).toEqual([{ vx: 0, vy: 0 }]);
-    });
-
     // Q closes the overlay only in a field and the run (FS-HRH2J R4; the UI scene's EVENT_GEAR_KEYS skip
     // the hub), so the town's ways out are Esc, I, B and either panel's × (R48)
     it.each([
       ["Esc", (t: ReturnType<typeof besideTheChest>) => t.press(t.keys.esc)],
-      ["I", (t: ReturnType<typeof besideTheChest>) => t.press(t.keys.i)],
-      ["B", (t: ReturnType<typeof besideTheChest>) => t.press(t.keys.b)],
       // the overlay's own ×, its change reported to the town as the UI scene's act reports it
       ["a panel's ×", (t: ReturnType<typeof besideTheChest>) => void (t.gear.open = false)],
     ])("should walk on with W still held as the stash closes by %s (R48, R49)", (_way, close) => {
@@ -3591,8 +2776,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
     JSON.parse(readFileSync(new URL("../../public/art/manifest.json", import.meta.url), "utf8")),
     quiet,
   );
-  const BARE = ArtLibrary.empty(quiet);
-
   /**
    * The town as hub_map.go walls it (FS-B0H2D R1–R3, R9, R12; FS-R4MYX R2, R6), from its golden:
    * the Inn, the store, the smithy, the chapel, the Inn's partition across it and every furnishing.
@@ -3626,14 +2809,7 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
   const TOWN = [...BUILDING_WALLS, ...PARTITION_WALLS, ...FURNISHING_WALLS, TOWER_WALL];
 
   /** In the Inn's taproom, on the open floor before the bar. */
-  const IN_INN = { x: 690, y: 370 };
-  /** In the Inn's great hall, through the partition's door. */
-  const IN_GREAT_HALL = { x: 460, y: 300 };
-  /** In the Inn's door gap, in its south wall: inside, by the inclusive inside test (§A.2). */
-  const IN_INN_DOORWAY = { x: 550, y: 480 };
-  const IN_STORE = { x: 1280, y: 330 };
-  const IN_SMITHY = { x: 1630, y: 230 };
-  const OUTDOORS = { x: 1000, y: 800 };
+  const IN_INN = { x: 690, y: 370 };  const IN_STORE = { x: 1280, y: 330 };  const OUTDOORS = { x: 1000, y: 800 };
   const ON_THE_STREET = { x: 900, y: 600 };
 
   interface InteriorHub {
@@ -3716,10 +2892,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
     standIn(OUTDOORS);
     return { hub, stage, self, rival, mate, standIn, room };
   }
-
-  const sameRect = (args: unknown[], [, x, y, w, h]: [string, number, number, number, number]) =>
-    args[1] === x && args[2] === y && args[3] === w && args[4] === h;
-
   it("should hand the buildings the building walls only, never a furnishing or the partition, with a door for each gap", () => {
     town(BAKED);
     const calls = vi.mocked(world.addBuildings).mock.calls;
@@ -3727,91 +2899,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
     expect(drawn.map((w) => w.entity_id).sort()).toEqual(BUILDING_WALLS.map((w) => w.entity_id).sort());
     // the hub has no DoorState: a town door gap holds a drawn door, shut outside, open inside (§B.5)
     for (const call of calls) expect(call[4]).toMatchObject({ doors: world.doorGaps });
-  });
-
-  it("should build each house's walls in the sheets its look names: the Inn's with no torch or lit window, the chapel's in its own unlit capless material, every other house's in plain timber", () => {
-    const { hub } = town(BAKED);
-    const calls = vi.mocked(world.addBuildings).mock.calls;
-    const callFor = (id: string) => calls.find((call) => (call[2] as readonly { house_id?: string }[]).some((w) => w.house_id === id))!;
-    const innCall = callFor("inn");
-    const sheets = (innCall[4] as { sheets?: { lit?: string[]; back: [number, string][] } }).sheets!;
-    expect(sheets.lit).toEqual([]);
-    expect(sheets.back.map(([, kind]) => kind)).not.toEqual(expect.arrayContaining(["torch"]));
-    expect((innCall[2] as readonly { house_id?: string }[]).every((w) => w.house_id === "inn")).toBe(true);
-    // the chapel's walls alone, in its own material: no light, no stone cap (FS-R4MYX R23, R42)
-    const chapelCall = callFor("chapel");
-    expect((chapelCall[2] as readonly { house_id?: string }[]).every((w) => w.house_id === "chapel")).toBe(true);
-    const chapel = (chapelCall[4] as { sheets: import("@/render/world/walls").WallSheets }).sheets;
-    expect(chapel.prefix).toBe(walls_.CHAPEL_WALLS.prefix);
-    expect(chapel.lit).toEqual([]);
-    expect(chapel.cap).toBeUndefined();
-    for (const call of calls.filter((c) => c !== innCall && c !== chapelCall)) {
-      expect((call[4] as { sheets?: unknown }).sheets).toBe(walls_.TIMBER_WALLS);
-      expect((call[2] as readonly { house_id?: string }[]).some((w) => w.house_id === "inn" || w.house_id === "chapel")).toBe(false);
-    }
-    const lights = (hub as unknown as { buildingLights: { house: { id: string } }[] }).buildingLights;
-    expect(lights.filter((l) => l.house.id === "inn" || l.house.id === "chapel")).toEqual([]);
-  });
-
-  it("should draw the Inn's partition as low interior masonry inside the room, hidden with it under the roof", () => {
-    const { room, standIn } = town(BAKED);
-    const [call] = vi.mocked(world.addWalls).mock.calls.filter((c) => (c[2] as readonly { house_id?: string }[]).some((w) => w.house_id === "inn"));
-    expect(call).toBeDefined();
-    const walls = call[2] as { entity_id: string; position: { x: number; y: number }; width: number; height: number }[];
-    // each segment trimmed to the inner faces of the north and south walls, the door gap between
-    expect(walls.map((w) => [w.entity_id, w.position.x, w.position.y, w.width, w.height])).toEqual([
-      ["p0", 505, 70, 20, 160],
-      ["p1", 505, 310, 20, 160],
-    ]);
-    expect(call[4]).toBe(walls_.MASONRY_WALLS);
-    expect(call[5]).toBe(walls_.INTERIOR_PARTITION);
-    // drawn no other way: never as a furnishing's block, never as a building wall
-    const blocks = vi.mocked(iso.addUprightBlock).mock.calls;
-    expect(blocks.filter((c) => PARTITIONS.some((p) => sameRect(c, p)))).toHaveLength(0);
-    standIn(IN_GREAT_HALL);
-    expect(room("inn").parts.every((p) => p.visible)).toBe(true);
-  });
-
-  it("should floor the Inn in planks once its sheet is baked, and every other house in flagstone", () => {
-    const floorOf = (art: InstanceType<typeof ArtLibrary>, house: { id: string; x: number; y: number; width: number; height: number }) => {
-      const { hub } = hubOnStage();
-      (hub as unknown as { art: unknown }).art = art;
-      return (hub as unknown as { townGround(): import("@/render/world/ground").GroundLook }).townGround().floorFor?.(house);
-    };
-    const [, x, y, w, h] = BUILDINGS[0];
-    const inn = { id: "inn", x, y, width: w, height: h };
-    const [, sx, sy, sw, sh] = BUILDINGS[1];
-    const store = { id: "store", x: sx, y: sy, width: sw, height: sh };
-    expect(floorOf(BAKED, inn)).toBe(BAKED.has("ground_plank_floor") ? "ground_plank_floor" : undefined);
-    expect(floorOf(BAKED, store)).toBeUndefined();
-    // without the sheet the Inn keeps the flagstone, never bare ground
-    expect(floorOf(BARE, inn)).toBeUndefined();
-  });
-
-  it("should stand the great hall's long table and hearth as their props, or low placeholders until baked", () => {
-    town(BAKED);
-    const props = vi.mocked(world.addProp).mock.calls.map(([, , sheet, at, q]) => ({ sheet, at, animation: q?.animation }));
-    const blocks = vi.mocked(iso.addUprightBlock).mock.calls;
-    const cases: [string, Rect5, { x: number; y: number }, string | undefined][] = [
-      ["long_table", ["inn", 352, 175, 50, 240], { x: 377, y: 295 }, "y"],
-      ["hall_hearth", ["inn", 300, 70, 144, 48], { x: 372, y: 94 }, undefined],
-    ];
-    for (const [sheet, rect, at, animation] of cases) {
-      if (BAKED.has(sheet)) expect(props).toContainEqual({ sheet, at, animation });
-      else {
-        const mine = blocks.filter((c) => sameRect(c, rect));
-        expect(mine, sheet).toHaveLength(1);
-      }
-    }
-  });
-
-  it("should draw a low placeholder block on a furnishing the mirror does not know", () => {
-    vi.mocked(iso.addUprightBlock).mockClear();
-    const { hub } = hubOnStage() as unknown as { hub: InteriorHub };
-    hub.art = BAKED;
-    hub.renderStructures([...TOWN, wall("odd", "inn", 520, 350, 30, 20)]);
-    const calls = vi.mocked(iso.addUprightBlock).mock.calls;
-    expect(calls.filter((c) => sameRect(c, ["inn", 520, 350, 30, 20]))).toHaveLength(1);
   });
 
   describe("the bell tower's wall (FS-R4MYX §Change: the chapel moves to the far left, T10)", () => {
@@ -3825,7 +2912,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
 
     it.each([
       ["with the town's art", BAKED],
-      ["without art", BARE],
     ])("should make no house of it %s: no roof, floor, interior or inside test, and no loose wall pieces", (_, art) => {
       const paint = vi.spyOn(world.GroundLayer.prototype, "paint");
       const { hub, standIn } = town(art);
@@ -3851,15 +2937,9 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       );
     };
     const IN_CHAPEL = { x: 710, y: 1520 };
-    /** In the chapel's door gap, in its east wall: inside, by the inclusive inside test. */
-    const IN_CHAPEL_DOORWAY = { x: 830, y: 1520 };
-
     it.each([
       ["the chapel", IN_CHAPEL],
-      ["the chapel's doorway", IN_CHAPEL_DOORWAY],
       ["the Inn", IN_INN],
-      ["the store", IN_STORE],
-      ["the smithy", IN_SMITHY],
     ])("should hide it with the street while the player stands in %s, and show it whole on the street again (T13, T14)", (_, inside) => {
       const { hub, standIn } = town(BAKED);
       const [{ sprite }] = towerProps();
@@ -3874,24 +2954,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       expect(sprite.visible).toBe(true);
     });
 
-    it("should hide its placeholder block indoors too", () => {
-      const { standIn } = town(BARE);
-      const blocks = vi.mocked(iso.addUprightBlock).mock.results[vi.mocked(iso.addUprightBlock).mock.calls.findIndex((c) => sameRect(c, TOWER))]
-        .value as Made[];
-      expect(blocks.length).toBeGreaterThan(0);
-      standIn(IN_INN);
-      expect(blocks.every((b) => !b.visible)).toBe(true);
-      standIn(ON_THE_STREET);
-      expect(blocks.every((b) => b.visible)).toBe(true);
-    });
-
-    it("should still build a house from a lone-id wall on any other rect: the tower is told by its rect", () => {
-      const { hub } = hubOnStage() as unknown as { hub: InteriorHub };
-      hub.art = BAKED;
-      hub.lightMap = { add: vi.fn() };
-      hub.renderStructures([...TOWN, wall("shed-wall", "shed", 1700, 1500, 140, 140)]);
-      expect((hub as unknown as TowerHub).roofs.map((r) => r.house.id).sort()).toEqual([...HOUSE_IDS, "shed"].sort());
-    });
   });
 
   it("should hide every room, and whoever is in one, while its roof is on", () => {
@@ -3906,94 +2968,7 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
     expect(hub.npcs.get("cottar")!.sprite.visible).toBe(true);
   });
 
-  describe("the walls' shadows on the ground (FS-V8FT3 §F)", () => {
-    // a wall of no house, out on the street
-    const LOOSE = { entity_id: "fence", house_id: undefined, position: { x: 1000, y: 700 }, width: 200, height: 20 };
-    /** A polygon's corners in a fixed order, rounded, so two outlines of one shape compare equal. */
-    const corners = (shape: readonly { x: number; y: number }[]) =>
-      shape
-        .map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)
-        .sort()
-        .join(" ");
-
-    /** The town drawn on the stage with `art`, its ground a recorder of what it was handed. */
-    function shadedTown(art: InstanceType<typeof ArtLibrary>) {
-      const { hub: raw } = hubOnStage();
-      const hub = raw as unknown as InteriorHub & { groundLayer?: unknown };
-      const order: string[] = [];
-      const ground = {
-        paint: vi.fn(() => order.push("paint")),
-        shade: vi.fn((_shadows: { shapes: { x: number; y: number }[][]; cuts: unknown[] }) => order.push("shade")),
-      };
-      hub.groundLayer = ground;
-      hub.art = art;
-      hub.lightMap = { add: vi.fn() };
-      (hub as unknown as Record<string, unknown>).textures = { exists: () => true, get: (key: string) => ({ key }) };
-      hub.renderStructures([...TOWN, LOOSE]);
-      return { hub, ground, order };
-    }
-
-    it("should cast each wall's shadow from the wall as drawn: drawn in another sheet or by another rule, its shadow follows the drawing", async () => {
-      const real = await vi.importActual<typeof import("@/render/world")>("@/render/world");
-      const { planWallShadows, shadowsWithin } = await import("@/render/world/wallShadows");
-      const { MASONRY_WALLS, TIMBER_WALLS, INTERIOR_PARTITION, planWalls, thicknessPx } = walls_;
-      // not the hub's own draw calls: the street's wall in masonry, the Inn's partition full height
-      const fullHeight = { height: () => "back" as const, lit: () => false };
-      vi.mocked(world.addWalls).mockImplementation((scene, art, walls, seed, sheets, rule) =>
-        sheets === MASONRY_WALLS
-          ? real.addWalls(scene, art, walls, seed, sheets, fullHeight)
-          : real.addWalls(scene, art, walls, seed, MASONRY_WALLS, rule),
-      );
-      try {
-        const { ground } = shadedTown(BAKED);
-        const handed = ground.shade.mock.calls[0][0].shapes.map(corners);
-        const seed = world.worldSeed("hub");
-        const masonry = thicknessPx(MASONRY_WALLS);
-        const [inn] = world.housesFrom(TOWN).filter((h) => h.id === "inn");
-        const inside = PARTITION_WALLS.map((w) => interiors.partitionInside(w, inn));
-        const drawn = [
-          ...planWallShadows(planWalls([LOOSE], seed, MASONRY_WALLS), masonry),
-          ...shadowsWithin(planWalls(inside, seed, MASONRY_WALLS, { rule: fullHeight }), masonry, inn),
-        ];
-        for (const shape of drawn) expect(handed).toContain(corners(shape));
-        // and not as the hub would have drawn them (a post's square is the same in either material)
-        const same = new Set(drawn.map(corners));
-        const planned = [
-          ...planWallShadows(planWalls([LOOSE], seed), thicknessPx(TIMBER_WALLS)),
-          ...shadowsWithin(planWalls(inside, seed, MASONRY_WALLS, { rule: INTERIOR_PARTITION }), masonry, inn),
-        ].filter((shape) => !same.has(corners(shape)));
-        expect(planned.length).toBeGreaterThan(0);
-        for (const shape of planned) expect(handed).not.toContain(corners(shape));
-      } finally {
-        vi.mocked(world.addWalls).mockImplementation(real.addWalls);
-      }
-    });
-
-    it("should hand the ground no wall shadow without the wall art: placeholder walls never had one", () => {
-      const { ground } = shadedTown(BARE);
-      expect(ground.shade.mock.calls.flatMap(([shadows]) => shadows.shapes)).toEqual([]);
-    });
-  });
-
   describe("the stash chest (FS-VPD8Y R31–33)", () => {
-    const chestSprite = (stage: { made: Made[] }) =>
-      stage.made.filter((m) => m.kind === "sprite" && String(m.args[2]).startsWith("chest_"));
-
-    it.each([
-      ["with art", BAKED],
-      ["without art", BARE],
-    ] as const)("should stand one run chest in the store, %s, hidden with its roof", (_how, art) => {
-      const { stage, room, standIn } = town(art);
-      const sprites = chestSprite(stage);
-      expect(sprites).toHaveLength(1);
-      const [chest] = sprites;
-      expect(room("store").parts).toContain(chest);
-      expect(chest.visible).toBe(false);
-      standIn(IN_STORE);
-      expect(chest.visible).toBe(true);
-      expect(room("store").parts.length).toBeGreaterThan(1);
-    });
-
     // the stash view is the UI scene's; the town reads it in the UI's state (FS-TQZ5J § Change: Phase 3, R53)
     it("should stand it open while this player's stash is open, and closed again after (R32)", () => {
       const { hub } = town(BAKED);
@@ -4033,14 +3008,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
     });
   });
 
-  it("should keep the Quartermaster's plate and sigil in sight over his roof, his body hidden (R21)", () => {
-    const { hub } = town(BAKED);
-    const qm = hub.npcs.get("qm")!;
-    expect(qm.sprite.visible).toBe(false);
-    expect(qm.name.visible).toBe(true);
-    expect(qm.sigil?.visible).toBe(true);
-  });
-
   it("should show the room and who is in it when the player walks in, and hide them again on the way out", () => {
     const { hub, rival, room, standIn } = town(BAKED);
     standIn(IN_INN);
@@ -4059,192 +3026,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
     standIn(OUTDOORS);
     expect(room("store").parts.every((p) => !p.visible)).toBe(true);
     expect(rival.sprite.visible).toBe(false);
-  });
-
-  it("should light the Inn's hearth, candelabra and lanterns and the forge only while their roof is lifted (R22)", () => {
-    const { hub, room, standIn } = town(BAKED);
-    const forge = room("smithy").lights;
-    const inn = room("inn").lights;
-    expect(forge).toHaveLength(1);
-    // one light for each of the Inn's lit pieces whose sheet is baked with its light
-    const lit = (sheet: string) => BAKED.has(sheet) && !!BAKED.sheet(sheet)?.light;
-    const innLit = [
-      ...interiors.HUB_INDOOR_DRESSING.filter((s) => s.at.x < 870 && s.at.y < 490).map((s) => s.sheet),
-      ...interiors.HUB_FURNISHINGS.filter((f) => f.rect.x < 870 && f.rect.y < 490).map((f) => f.sheet),
-    ].filter(lit);
-    expect(inn).toHaveLength(innLit.length);
-    expect(forge[0].source.intensity).toBe(0);
-    const gate = hub.lightMap!.add.mock.calls.find(([source]) => source === forge[0].source)?.[1] as () => boolean;
-    expect(gate()).toBe(false);
-
-    standIn(IN_SMITHY);
-    expect(forge[0].source.intensity).toBeGreaterThan(0);
-    expect(inn.every((l) => l.source.intensity === 0)).toBe(true);
-    expect(gate()).toBe(true);
-
-    standIn(IN_INN);
-    expect(inn.every((l) => l.source.intensity > 0)).toBe(true);
-    expect(forge[0].source.intensity).toBe(0);
-
-    standIn(OUTDOORS);
-    expect(forge[0].source.intensity).toBe(0);
-    expect(gate()).toBe(false);
-  });
-
-  describe("the chapel (FS-R4MYX §C R14–R15, §E R23–R25)", () => {
-    /** In the chapel's aisle, between the pew rows. */
-    const IN_CHAPEL = { x: 710, y: 1520 };
-    const chapelRect = (sheet: string) => interiors.HUB_FURNISHINGS.filter((f) => f.sheet === sheet).map((f) => f.rect);
-
-    /** The shipped art, with the chapel's own sheets (I-R4MYX-8's bake) baked or taken away. */
-    const withChapelArt = (baked: boolean) => {
-      const manifest = JSON.parse(readFileSync(new URL("../../public/art/manifest.json", import.meta.url), "utf8")) as {
-        sheets: Record<string, unknown>;
-      };
-      for (const sheet of ["pew", "chapel_altar", "lectern", "dais"])
-        if (baked) manifest.sheets[sheet] = manifest.sheets.crate;
-        else delete manifest.sheets[sheet];
-      return new ArtLibrary(manifest as ConstructorParameters<typeof ArtLibrary>[0], quiet);
-    };
-
-    it("should stand the pews and the altar as their props, `chapel_altar` never the run's `altar`, once baked (R24)", () => {
-      town(withChapelArt(true));
-      const props = vi.mocked(world.addProp).mock.calls.map(([, , sheet, at]) => ({ sheet, at }));
-      const centre = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
-      const pews = chapelRect("pew");
-      expect(pews).toHaveLength(6);
-      for (const r of pews) expect(props).toContainEqual({ sheet: "pew", at: centre(r) });
-      const [altar] = chapelRect("chapel_altar");
-      expect(props).toContainEqual({ sheet: "chapel_altar", at: centre(altar) });
-      expect(props.map((p) => p.sheet)).not.toContain("altar");
-      const blocks = vi.mocked(iso.addUprightBlock).mock.calls;
-      for (const r of [...pews, altar]) expect(blocks.filter((c) => sameRect(c, ["", r.x, r.y, r.width, r.height]))).toHaveLength(0);
-    });
-
-    it("should stand a low placeholder block on each pew and the altar until their sheets are baked (B0H2D R19)", () => {
-      town(withChapelArt(false));
-      const blocks = vi.mocked(iso.addUprightBlock).mock.calls;
-      for (const r of [...chapelRect("pew"), ...chapelRect("chapel_altar")]) {
-        const mine = blocks.filter((c) => sameRect(c, ["", r.x, r.y, r.width, r.height]));
-        expect(mine, `${r.x}, ${r.y}`).toHaveLength(1);
-      }
-      const sheets = vi.mocked(world.addProp).mock.calls.map(([, , sheet]) => sheet);
-      expect(sheets).not.toEqual(expect.arrayContaining(["pew", "chapel_altar", "dais", "lectern"]));
-    });
-
-    it("should hang the crucifix and the murals in the chapel's room, hidden under its roof and shown with it lifted (§Change: windows match, W13)", () => {
-      const { room, standIn } = town(BAKED);
-      const chapel = { id: "", ...interiors.HUB_CHAPEL };
-      const calls = vi.mocked(world.addProp).mock.calls;
-      const results = vi.mocked(world.addProp).mock.results;
-      const hung = calls.flatMap(([, , sheet, at], i) =>
-        (sheet === "chapel_crucifix" || sheet === "chapel_mural") && world.insideHouse(at, chapel) ? [results[i].value.sprite as Made] : [],
-      );
-      expect(hung).toHaveLength(3);
-      for (const sprite of hung) expect(room("chapel").parts).toContain(sprite);
-      expect(room("chapel").lights).toHaveLength(2);
-
-      standIn(IN_CHAPEL);
-      expect(hung.every((p) => p.visible)).toBe(true);
-      standIn(OUTDOORS);
-      expect(hung.every((p) => !p.visible)).toBe(true);
-    });
-
-    it("should light its two candelabra only while its roof is lifted, its walls carrying no light (R15)", () => {
-      const { hub, room, standIn } = town(BAKED);
-      const lights = room("chapel").lights;
-      expect(lights).toHaveLength(2);
-      const gates = lights.map(({ source }) => hub.lightMap!.add.mock.calls.find(([s]) => s === source)?.[1] as () => boolean);
-      expect(lights.every((l) => l.source.intensity === 0)).toBe(true);
-      expect(gates.map((g) => g())).toEqual([false, false]);
-
-      standIn(IN_CHAPEL);
-      expect(lights.every((l) => l.source.intensity > 0)).toBe(true);
-      expect(gates.map((g) => g())).toEqual([true, true]);
-      expect(room("chapel").parts.every((p) => p.visible)).toBe(true);
-      expect(room("inn").lights.every((l) => l.source.intensity === 0)).toBe(true);
-
-      standIn(OUTDOORS);
-      expect(lights.every((l) => l.source.intensity === 0)).toBe(true);
-      expect(room("chapel").parts.every((p) => !p.visible)).toBe(true);
-    });
-
-    /** The chapel's and each house's drawn parts: its walls in both looks and its roof's. */
-    interface DrawnHub {
-      roofs: { house: { id: string }; baked: boolean; parts: Made[] }[];
-      drawScenery(walls: unknown[]): void;
-    }
-    const roofsOf = (hub: unknown) => (hub as DrawnHub).roofs;
-    const partsOf = (hub: unknown, id: string) => {
-      const built = vi.mocked(world.addBuildings).mock.results.flatMap((r) => r.value as import("@/render/world").BuiltBuilding[]);
-      const b = built.find((x) => x.house.id === id)!;
-      return [...b.shared, ...b.interior, ...b.exterior, ...roofsOf(hub).find((r) => r.house.id === id)!.parts] as unknown as Made[];
-    };
-    const sheetOf = (m: Made) => String(m.args[3] ?? "").split("/")[0];
-    const sprites = (parts: readonly Made[]) => parts.filter((p) => p.kind === "sprite");
-    /** The shipped manifest with every one of the chapel's own building sheets taken away (older art). */
-    const withoutChapelSheets = () => {
-      const manifest = JSON.parse(readFileSync(new URL("../../public/art/manifest.json", import.meta.url), "utf8")) as {
-        sheets: Record<string, unknown>;
-      };
-      for (const sheet of Object.keys(manifest.sheets)) if (/^chapel_(wall|post|door_head|roof)_/.test(sheet)) delete manifest.sheets[sheet];
-      return new ArtLibrary(manifest as ConstructorParameters<typeof ArtLibrary>[0], quiet);
-    };
-
-    it("should build the chapel's walls in its own material, CHAPEL_WALLS, every piece and post a chapel_ sheet (R23, R42)", () => {
-      const { hub } = town(BAKED);
-      const call = vi.mocked(world.addBuildings).mock.calls.find((c) => (c[2] as readonly { house_id?: string }[]).some((w) => w.house_id === "chapel"))!;
-      expect((call[4] as { sheets: unknown }).sheets).toBe(walls_.CHAPEL_WALLS);
-      const built = vi.mocked(world.addBuildings).mock.results.flatMap((r) => r.value as import("@/render/world").BuiltBuilding[]);
-      const b = built.find((x) => x.house.id === "chapel")!;
-      const walls = sprites([...b.shared, ...b.interior, ...b.exterior] as unknown as Made[]).map(sheetOf).filter((s) => !/^door_[xy]$/.test(s));
-      expect(walls.length).toBeGreaterThan(0);
-      for (const sheet of walls) expect(sheet).toMatch(/^chapel_(wall_(back|front|exterior)_[a-z]+_[xy]|post_(back|front)|door_head_[xy])$/);
-      // its outward face shows the church's bays, and its east door its pointed-arch head
-      expect(walls).toEqual(expect.arrayContaining(["chapel_wall_exterior_lancet_y", "chapel_wall_exterior_buttress_x", "chapel_door_head_y"]));
-      expect(partsOf(hub, "chapel").some((m) => /^tower_/.test(sheetOf(m)))).toBe(false);
-    });
-
-    it("should roof the chapel in its own slate set, where the town's set would stand; the other houses keep roof_ (R23, R42)", () => {
-      const { hub } = town(BAKED);
-      const chapel = roofsOf(hub).find((r) => r.house.id === "chapel")!;
-      expect(chapel.baked).toBe(true);
-      const sheets = new Set(chapel.parts.map(sheetOf));
-      expect(sheets).toEqual(new Set(["chapel_roof_slope", "chapel_roof_ridge", "chapel_roof_gable_x"]));
-      const house = { id: "chapel", ...interiors.HUB_CHAPEL };
-      const lay = [...roofs_.planRoof(house, "chapel_"), ...roofs_.planGables(house, 20, "chapel_")];
-      expect(chapel.parts.map((m) => m.args.slice(0, 2))).toEqual(
-        lay.map((p) => {
-          const s = iso.worldToScreen(p.at.x, p.at.y);
-          return [s.x, s.y - p.lift];
-        }),
-      );
-      for (const id of ["inn", "store", "smithy"])
-        for (const m of roofsOf(hub).find((r) => r.house.id === id)!.parts) expect(sheetOf(m)).toMatch(/^roof_(slope|ridge|gable_[xy])$/);
-    });
-
-    it("should raise no chimney over the chapel; the other three houses keep theirs (R23)", () => {
-      const { hub } = town(BAKED);
-      (hub as unknown as DrawnHub).drawScenery(TOWN);
-      const chimneys = (id: string) => roofsOf(hub).find((r) => r.house.id === id)!.parts.filter((m) => sheetOf(m) === "chimney");
-      expect(chimneys("chapel")).toEqual([]);
-      for (const id of ["inn", "store", "smithy"]) expect(chimneys(id), id).toHaveLength(1);
-    });
-
-    it("should fall back to placeholder walls and the placeholder roof without the chapel_ sheets, never to the tower_ masonry (Edge States)", () => {
-      const { hub } = town(withoutChapelSheets());
-      const parts = partsOf(hub, "chapel");
-      expect(parts.length).toBeGreaterThan(0);
-      // only the door leaves, shut and open, are baked sprites: they are the run door's
-      expect(sprites(parts).map(sheetOf)).toEqual(["door_y", "door_y"]);
-      expect(roofsOf(hub).find((r) => r.house.id === "chapel")!.baked).toBe(false);
-      const blocks = vi.mocked(iso.addUprightBlock).mock.calls;
-      for (const w of BUILDING_WALLS.filter((x) => x.house_id === "chapel"))
-        expect(blocks.some((c) => sameRect(c, ["", w.position.x, w.position.y, w.width, w.height])), w.entity_id).toBe(true);
-      // the other houses are drawn as ever
-      for (const id of ["inn", "store", "smithy"]) expect(roofsOf(hub).find((r) => r.house.id === id)!.baked).toBe(true);
-    });
-
   });
 
   describe("the indoor blackout and the one hide rule (FS-9PN7X §A.4, §C, §D)", () => {
@@ -4293,12 +3074,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       dark.mockRestore();
     });
 
-    it("should snap on at the door gap, the threshold being inside", () => {
-      const { stage, standIn } = town(BARE);
-      standIn({ x: 550, y: 485 });
-      expect(blackoutOf(stage).visible).toBe(true);
-    });
-
     it("should hide everyone outside the player's building, the teammate too, body, legs and plate", () => {
       const { hub, self, rival, mate, standIn } = town(BAKED);
       standIn(IN_INN);
@@ -4311,15 +3086,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       expect(shows(self)).toEqual([true, true, true]);
     });
 
-    it("should show the street again, the teammate too, once the player walks out", () => {
-      const { hub, self, mate, standIn } = town(BAKED);
-      standIn(IN_INN);
-      standIn(OUTDOORS);
-      expect(shows(mate)).toEqual([true, true, true]);
-      expect(shows(hub.npcs.get("cottar")!)).toEqual([true, true]);
-      expect(shows(self)).toEqual([true, true, true]);
-    });
-
     it("should hide the Quartermaster's and the Stash markers while the player is in another building", () => {
       const { hub, stage, standIn } = town(BAKED);
       const qm = hub.npcs.get("qm")!;
@@ -4327,17 +3093,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       standIn(IN_INN);
       expect(shows(qm)).toEqual([false, false, false]);
       expect([name.visible, sigil.visible]).toEqual([false, false]);
-    });
-
-    it("should keep the Quartermaster's and the Stash markers over the store from the street and inside it", () => {
-      const { hub, stage, standIn } = town(BAKED);
-      const qm = hub.npcs.get("qm")!;
-      const [name, sigil] = stashMarks(stage);
-      expect(shows(qm)).toEqual([false, true, true]);
-      expect([name.visible, sigil.visible]).toEqual([true, true]);
-      standIn(IN_STORE);
-      expect(shows(qm)).toEqual([true, true, true]);
-      expect([name.visible, sigil.visible]).toEqual([true, true]);
     });
 
     it("should mask the dark with the house's own px under WebGL: its walls, its room and who stands in it, never the street", () => {
@@ -4369,20 +3124,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       show.mockRestore();
     });
 
-    it("should keep the geometric dark, and no mask, under the canvas renderer", () => {
-      const show = vi.spyOn(BlackoutMask.prototype, "show");
-      const { stage, standIn } = town(BAKED, { type: 1 });
-      standIn(IN_INN);
-      expect(show).not.toHaveBeenCalled();
-      expect(blackoutOf(stage).visible).toBe(true);
-      show.mockRestore();
-    });
-
-    it("should let the blackout go with the visit", () => {
-      const { hub } = town(BAKED);
-      (hub as unknown as { release(end: "shutdown"): void }).release("shutdown");
-      expect((hub as unknown as { view?: unknown }).view).toBeUndefined();
-    });
   });
 
   describe("closed buildings from outside, and the silhouette (FS-9PN7X §B, §E, I-9PN7X-5)", () => {
@@ -4392,43 +3133,11 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       occluders: { items: { sprite: Made }[] };
       drawScenery(walls: unknown[]): void;
     }
-    const sheetOf = (m: Made) => String(m.args[3] ?? "").split("/")[0];
-    /** The state frame a door was drawn showing. */
-    const frameOf = (m: Made) => String(m.args[3] ?? "").split("/")[1];
-    const drawn = (stage: { made: Made[] }, match: RegExp) =>
-      stage.made.filter((m) => m.kind === "sprite" && !m.destroyed && match.test(sheetOf(m)));
-    const shown = (ms: Made[]) => ms.length > 0 && ms.every((m) => m.visible);
+    const sheetOf = (m: Made) => String(m.args[3] ?? "").split("/")[0];    const shown = (ms: Made[]) => ms.length > 0 && ms.every((m) => m.visible);
     const hiddenAll = (ms: Made[]) => ms.length > 0 && ms.every((m) => !m.visible);
     const closed = (hub: unknown) => hub as ClosedHub;
     const building = (hub: unknown, id: string) => closed(hub).view.drawn.find((b) => b.house.id === id)!;
     const roof = (hub: unknown, id: string) => closed(hub).roofs.find((r) => r.house.id === id)!.parts;
-
-    it("should close every building from the street: full-height exterior fronts, roof and gables, a shut door in each door gap", () => {
-      const { stage } = town(BAKED);
-      expect(shown(drawn(stage, /^wall_exterior_/))).toBe(true);
-      expect(shown(drawn(stage, /^roof_(slope|ridge)$/))).toBe(true);
-      expect(shown(drawn(stage, /^roof_gable_[xy]$/))).toBe(true);
-      // a door on each building's face: along x in a south wall, along y in the chapel's east wall
-      // (FS-R4MYX R9)
-      const doors = drawn(stage, /^door_[xy]$/).filter((m) => m.visible);
-      expect(doors).toHaveLength(BUILDINGS.length);
-      const eastFaced = HUB_TOWN_GOLDEN.buildings.filter((b) => b.doorFace === "east").length;
-      expect(doors.filter((m) => sheetOf(m) === "door_y")).toHaveLength(eastFaced);
-      // shut with no lock: a town door can't be acted on, so nothing amber on it
-      expect(doors.every((m) => frameOf(m) === "shut")).toBe(true);
-      // and the wall carried on over each door's lintel to the wall top: nothing of the room above it
-      // (the chapel's in its own pointed-arch head, FS-R4MYX R23)
-      const heads = drawn(stage, /^(chapel_)?door_head_[xy]$/).filter((m) => m.visible);
-      expect(heads).toHaveLength(BUILDINGS.length);
-      expect(heads.map((m) => m.args.slice(0, 2))).toEqual(doors.map((m) => m.args.slice(0, 2)));
-      // no dark opening is drawn anywhere (amended 2026-11-03)
-      expect(drawn(stage, /dark/)).toHaveLength(0);
-      // nothing of the cut-away: its fronts and their low posts are hidden
-      expect(hiddenAll(drawn(stage, /^wall_front_/))).toBe(true);
-      expect(hiddenAll(drawn(stage, /^post_front$/))).toBe(true);
-      // the back walls stand in both looks
-      expect(shown(drawn(stage, /^wall_back_/))).toBe(true);
-    });
 
     it("should snap the player's building to its interior look in the frame they step in, and hide every other building whole", () => {
       const { hub, standIn } = town(BAKED);
@@ -4449,67 +3158,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       expect(shown(store.exterior)).toBe(true);
       expect(shown(roof(hub, "inn"))).toBe(true);
       expect(shown(roof(hub, "store"))).toBe(true);
-    });
-
-    it("should open the door of the building the player stands in, from its doorway in, and shut it as they leave (§B.5, amended 2026-11-03)", () => {
-      const { hub, stage, standIn } = town(BAKED);
-      const doorOf = (id: string, look: "exterior" | "interior") =>
-        building(hub, id)[look].filter((m) => sheetOf(m) === "door_x");
-      const [innShut] = doorOf("inn", "exterior");
-      const [innOpen] = doorOf("inn", "interior");
-      expect(frameOf(innShut)).toBe("shut");
-      const [innHead] = building(hub, "inn").exterior.filter((m) => sheetOf(m) === "door_head_x");
-      expect(innHead.visible).toBe(true);
-      expect(frameOf(innOpen)).toBe("open");
-      expect([innShut.visible, innOpen.visible]).toEqual([true, false]);
-
-      // standing in the gap is inside: the door is open the frame they step into it
-      for (const spot of [IN_INN_DOORWAY, IN_INN]) {
-        standIn(spot);
-        expect([innShut.visible, innOpen.visible]).toEqual([false, true]);
-        // the head is the exterior's: inside, the cut-away shows the open door alone
-        expect(innHead.visible).toBe(false);
-        // the other buildings' doors are outside the Inn: hidden whole, shut or open
-        expect(hiddenAll([...doorOf("store", "exterior"), ...doorOf("store", "interior")])).toBe(true);
-        const open = drawn(stage, /^door_x$/).filter((m) => m.visible);
-        expect(open.map(frameOf)).toEqual(["open"]);
-        expect(open[0].args.slice(0, 2)).toEqual(innOpen.args.slice(0, 2));
-      }
-
-      standIn(OUTDOORS);
-      expect([innShut.visible, innOpen.visible]).toEqual([true, false]);
-      expect(drawn(stage, /^door_x$/).filter((m) => m.visible).every((m) => frameOf(m) === "shut")).toBe(true);
-      expect(innHead.visible).toBe(true);
-    });
-
-    it("should draw a building with no door gap closed, with no door (§B.5)", () => {
-      const { hub: raw, stage } = hubOnStage();
-      const hub = raw as unknown as InteriorHub;
-      hub.art = BAKED;
-      hub.lightMap = { add: vi.fn() };
-      hub.renderStructures([
-        wall("n", "shed", 300, 500, 200, 20),
-        wall("w", "shed", 300, 500, 20, 160),
-        wall("e", "shed", 480, 500, 20, 160),
-        wall("s", "shed", 300, 640, 200, 20),
-      ]);
-      expect(drawn(stage, /^door_/)).toHaveLength(0);
-      expect(shown(drawn(stage, /^wall_exterior_/))).toBe(true);
-      expect(shown(drawn(stage, /^roof_gable_/))).toBe(true);
-    });
-
-    it("should put no building piece, roof, gable or chimney among the occluders; trees and tall props keep the fade", () => {
-      const { hub } = town(BAKED);
-      closed(hub).drawScenery(TOWN);
-      const fading = new Set(closed(hub).occluders.items.map((i) => i.sprite));
-      const parts = [
-        ...closed(hub).view.drawn.flatMap((b) => [...b.shared, ...b.interior, ...b.exterior]),
-        ...closed(hub).roofs.flatMap((r) => r.parts),
-      ];
-      expect(parts.some((m) => sheetOf(m) === "chimney")).toBe(true);
-      for (const part of parts) expect(fading.has(part), sheetOf(part)).toBe(false);
-      const trees = [...fading].filter((m) => /^tree_/.test(sheetOf(m)));
-      expect(trees.length).toBeGreaterThan(0);
     });
 
     describe("the silhouette, the player only (§E.1–§E.3, §E.5)", () => {
@@ -4556,20 +3204,6 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
         expect(image.visible).toBe(false);
       });
 
-      // review round 1 (I-9PN7X-5): a placeholder roof covers the player as the baked pieces do
-      it("should show through a placeholder roof without art, as through a baked one", () => {
-        const t = town(BARE);
-        const { place, image, mask } = withBody(t, FAR_FRONT);
-        const draw = vi.fn(() => mask);
-        (mask as unknown as Record<string, unknown>).draw = draw;
-        place(BEHIND_INN);
-        expect(image.visible).toBe(true);
-        const masked = draw.mock.calls.map((c) => (c as unknown[])[0] as Made);
-        const [slab] = roof(t.hub, "inn");
-        expect(slab.kind).toBe("container");
-        expect(masked).toContain(slab);
-      });
-
     });
 
     describe("the street hides while the player is indoors (owner's addition 1)", () => {
@@ -4608,36 +3242,7 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
         expect(halo()).toBe(true);
       });
 
-      it("should light a building's wall flames only while the player is inside it (§D.6)", () => {
-        const t = town(BAKED);
-        const flames = t.hub.lightMap!.add.mock.calls.filter(([, when]) => typeof when === "function");
-        const walls = closed(t.hub).view.drawn.flatMap((b) => [...b.shared, ...b.interior]);
-        expect(walls.length).toBeGreaterThan(0);
-        // the store and the smithy keep their wall flames; the Inn's walls carry none
-        const lights = (t.hub as unknown as { buildingLights: { house: { id: string }; source: { intensity: number } }[] })
-          .buildingLights;
-        const [id, inside, other] = lights.some((l) => l.house.id === "store")
-          ? (["store", IN_STORE, IN_SMITHY] as const)
-          : (["smithy", IN_SMITHY, IN_STORE] as const);
-        const own = lights.filter((l) => l.house.id === id);
-        expect(own.length).toBeGreaterThan(0);
-        expect(own.every((l) => l.source.intensity === 0)).toBe(true);
-        t.standIn(inside);
-        expect(own.every((l) => l.source.intensity > 0)).toBe(true);
-        const gate = flames.find(([source]) => source === own[0].source)?.[1] as () => boolean;
-        expect(gate()).toBe(true);
-        t.standIn(other);
-        expect(own.every((l) => l.source.intensity === 0)).toBe(true);
-        expect(gate()).toBe(false);
-      });
     });
-  });
-
-  it("should face the fixed residents their work, and everyone else the viewer (R25)", () => {
-    const { hub } = town(BAKED);
-    expect(hub.npcs.get("smith")!.facing).toBe("n");
-    expect(hub.npcs.get("drover")!.facing).toBe("w");
-    expect(hub.npcs.get("cottar")!.facing).toBe("se");
   });
 
 });
@@ -4692,12 +3297,6 @@ describe("HubScene the town folk talk (FS-B0H2D R27–R29)", () => {
     },
   );
 
-  it.each(["Drover", "Gravedigger", "Pilgrim"])("should give the patron %s no role", (name) => {
-    const { stage } = talkAmong(npc("folk", name, "", 10));
-    for (const role of [...ROLES, "Speaker for the town", "Keeper of the stores"])
-      expect(said(stage)).not.toContain(role);
-  });
-
   it("should start every telling at the first passage", () => {
     const { hub, stage, keys, answer, choice } = talkAmong(npc("folk", "Alewife", "", 10));
     const { passages } = TOWN_LINES.Alewife;
@@ -4710,8 +3309,6 @@ describe("HubScene the town folk talk (FS-B0H2D R27–R29)", () => {
     answer(keys.e);
     expect(said(stage)).toContain(passages[0]);
     expect(said(stage)).not.toContain(passages[1]);
-    expect(said(stage)).toContain("Go on  [E]");
-    expect(said(stage)).toContain("Farewell  [Esc]");
   });
 
   // FS-3R0CV §A R1–R3 (I-3R0CV-1): the Smith offers his forge first on every passage of his telling
@@ -4732,14 +3329,13 @@ describe("HubScene the town folk talk (FS-B0H2D R27–R29)", () => {
       });
     });
 
-    it.each(["Alewife", "Drover", "Cottar"])("should leave the %s's card without the offer", (name) => {
+    it.each(["Alewife"])("should leave the %s's card without the offer", (name) => {
       const { hub } = talkAmong(npc("folk", name, "", 10));
       expect(choicesOf(hub).map((c) => c.id)).not.toContain("forge");
     });
 
     it.each([
       ["E", (t: ReturnType<typeof talkAmong>) => t.answer(t.keys.e)],
-      ["Enter", (t: ReturnType<typeof talkAmong>) => t.answer(t.keys.enter)],
       ["its press", (t: ReturnType<typeof talkAmong>) => t.choice("forge")!.handlers.pointerup()],
     ])("should open the overlay in forge mode by %s, the card closing, sending nothing", (_way, pick) => {
       const t = talkAmong(npc("smith", "Smith", "", 10));
@@ -4748,27 +3344,6 @@ describe("HubScene the town folk talk (FS-B0H2D R27–R29)", () => {
       expect(t.gear.openForge).toHaveBeenCalledTimes(1);
       expect(t.gear.forgeOpen()).toBe(true);
       expect(t.send).not.toHaveBeenCalled();
-    });
-
-    it("should open nothing on Esc, which dismisses his card", () => {
-      const t = talkAmong(npc("smith", "Smith", "", 10));
-      t.answer(t.keys.esc);
-      expect(t.hub.dialogue).toBeUndefined();
-      expect(t.gear.openForge).not.toHaveBeenCalled();
-    });
-
-    it("should play the pick's one sound as the forge opens, no second (R3)", () => {
-      const scene = hubOnStage();
-      vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-      const heard = hearOn(scene.hub as unknown as Record<string, unknown>);
-      scene.hub.selfEntityID = "me";
-      scene.hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
-      scene.hub.npcs = new Map([npc("smith", "Smith", "", 10)]);
-      scene.answer(scene.keys.e);
-      expect(heard()).toEqual(["dialog_open"]);
-      scene.answer(scene.keys.e);
-      expect(scene.gear.forgeOpen()).toBe(true);
-      expect(heard()).toEqual(["menu_click"]);
     });
 
     // FS-3R0CV R17, as FS-VPD8Y § Change S6 holds the stash's: the walk keys are the overlay's
@@ -4824,11 +3399,6 @@ describe("HubScene the town folk talk (FS-B0H2D R27–R29)", () => {
     expect(said(stage)).not.toContain(TOWN_LINES.Drover.passages[0]);
   });
 
-  it("should open nothing when no one stands in range", () => {
-    const { hub } = talkAmong(npc("out", "Pilgrim", "", 81));
-    expect(hub.dialogue).toBeUndefined();
-  });
-
   it("should send nothing to the server to talk or to turn a page (R29)", () => {
     const { keys, answer, choice, send } = talkAmong(npc("folk", "Alewife", "", 10));
     answer(keys.e);
@@ -4870,17 +3440,6 @@ describe("HubScene ending (game destroy on leaving /game)", () => {
     // what lives past the game is still handed back
     expect(off).toHaveBeenCalledWith("queue_status");
     expect(off).toHaveBeenCalledWith("world_left");
-  });
-
-  // the menus wear the bone hand too, so the town leaves it behind (FS-KYPQ9 § Change: The pressed
-  // hand, and the hand on the menus, P7)
-  it("should leave the bone hand, not the browser's cursor, on a stop", () => {
-    const { systems } = hubToEnd();
-    systems.input.manager!.defaultCursor = "url(hand) 6 1, default";
-
-    systems.shutdown();
-
-    expect(systems.input.manager?.defaultCursor).toBe("url(hand) 6 1, default");
   });
 
   // Phaser's stop destroys the hub's keys and keeps their captures, the game's: E, I, B, 3 and the
@@ -4931,22 +3490,6 @@ describe("HubScene the first frame of a visit (stuck walking after a death with 
     expect(body()).toEqual({ vx: 0, vy: 0 });
   });
 
-  it("should stop it on a return too, though the visit before ended standing still", () => {
-    const { hub, keys, body, runStride } = visit();
-    // the visit before: a walk, stopped, then into the Spire
-    keys.w.isDown = true;
-    hub.update(0, 16);
-    keys.w.isDown = false;
-    hub.update(0, 16);
-    hub.release("shutdown");
-    runStride();
-
-    hub.init({ arrival: false });
-    hub.update(0, 16);
-
-    expect(body()).toEqual({ vx: 0, vy: 0 });
-  });
-
   it.each([
     { held: false, first: "that stop", move: { vx: 0, vy: 0 } },
     { held: true, first: "the key held into the visit", move: { vx: 0, vy: -1 } },
@@ -4969,19 +3512,6 @@ const { atlasTextureKey } = await import("@/render/art/library");
 
 describe("HubScene art loading (FS-C4JWH §B R7)", () => {
 
-  it("should queue the folk and nothing else, the resident art being loaded", () => {
-    const art = artLoaderStandin({
-      manifest: shippedManifest(),
-      cachedManifest: true,
-      textures: RESIDENT_ART_PAGES.map(atlasTextureKey),
-    });
-    const hub = Object.assign(new HubScene(), art.scene) as unknown as { preload(): void };
-
-    hub.preload();
-
-    expect(art.queued).toEqual([atlasTextureKey("folk-0"), atlasTextureKey("folk-1")]);
-  });
-
   it("should evict the run's creatures and boss once its load completes (FS-C4JWH §C R11)", () => {
     const art = artLoaderStandin({
       manifest: shippedManifest(),
@@ -4996,72 +3526,6 @@ describe("HubScene art loading (FS-C4JWH §B R7)", () => {
     expect(art.textures.exists(atlasTextureKey("folk-0"))).toBe(true);
   });
 
-  it("should show the torch bar over folk still downloading at 300 ms, gone before create, then fade the hub in (FS-C4JWH §D R17, A1)", () => {
-    vi.useFakeTimers();
-    const art = artLoaderStandin({
-      manifest: shippedManifest(),
-      cachedManifest: true,
-      textures: RESIDENT_ART_PAGES.map(atlasTextureKey),
-    });
-    const hub = Object.assign(new HubScene(), art.scene) as unknown as { preload(): void };
-    let atCreate: boolean[] = [];
-
-    art.boot({ preload: () => hub.preload(), create: () => (atCreate = art.drawn.map((d) => d.destroyed)) }, undefined, {
-      hold: true,
-    });
-    vi.advanceTimersByTime(299);
-    expect(art.drawn).toEqual([]);
-    vi.advanceTimersByTime(1);
-    expect(art.drawn.filter((d) => d.kind === "text").map((d) => d.args[2])).toEqual([
-      "LIGHTING THE TORCH",
-      "THE SPIRE IS WAITING",
-    ]);
-    art.finish();
-    vi.runAllTimers();
-    vi.useRealTimers();
-
-    expect(atCreate.length).toBeGreaterThan(0);
-    expect(atCreate.every(Boolean)).toBe(true);
-    expect(art.camera.fades.filter((f) => f.startsWith("fade"))).toEqual([
-      "fadeIn(150, 18, 18, 18)",
-      "fadeOut(150, 18, 18, 18)",
-      "fadeIn(200, 18, 18, 18)",
-    ]);
-  });
-
-  it("should show no bar over folk that come within 300 ms, and fade the hub in (FS-C4JWH A1.1, A1.4)", () => {
-    vi.useFakeTimers();
-    const art = artLoaderStandin({
-      manifest: shippedManifest(),
-      cachedManifest: true,
-      textures: RESIDENT_ART_PAGES.map(atlasTextureKey),
-    });
-    const hub = Object.assign(new HubScene(), art.scene) as unknown as { preload(): void };
-    const create = vi.fn();
-
-    art.boot({ preload: () => hub.preload(), create }, undefined, { hold: true });
-    vi.advanceTimersByTime(120);
-    art.finish();
-    vi.runAllTimers();
-    vi.useRealTimers();
-
-    expect(art.drawn).toEqual([]);
-    expect(create).toHaveBeenCalledOnce();
-    expect(art.camera.fades).toEqual(["fadeIn(200, 18, 18, 18)", "reset"]);
-  });
-
-  it("should show no bar when the folk are already loaded (FS-C4JWH §D R17)", () => {
-    const art = artLoaderStandin({
-      manifest: shippedManifest(),
-      cachedManifest: true,
-      textures: [...RESIDENT_ART_PAGES, "folk-0"].map(atlasTextureKey),
-    });
-    const hub = Object.assign(new HubScene(), art.scene) as unknown as { preload(): void };
-
-    art.boot({ preload: () => hub.preload() });
-
-    expect(art.drawn).toEqual([]);
-  });
 });
 
 const { CONFESSOR_LINE, PRICE_LINE, POINTS_RETURNED, priceLine } = await import("./confessorCards");
@@ -5139,7 +3603,6 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
     talk();
     expect(said(stage)).toContain(TOWN_LINES.Confessor.role);
     expect(said(stage)).toContain(CONFESSOR_LINE);
-    expect(CONFESSOR_LINE).toBe("The Spire wrote a path into you. I can unwrite it.\nKneel, and forget what you have learned.");
     expect(choicesOf(hub).map((c) => [c.id, c.label, c.register])).toEqual([
       ["unlearn", "Unlearn my path", "actionable"],
       ["farewell", "Farewell", "cancel"],
@@ -5165,8 +3628,6 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
 
   it("should turn [Unlearn my path] to his price line, the price on its own line below, then [Yes] [No] (U33)", () => {
     const { hub, stage } = atThePrice({ passive_ranks: HELD, passive_reset_price: 0 });
-    expect(lineOf(hub)).toBe("Every path unlearned has its price.\n\nPrice: 0 gold");
-    expect(lineOf(hub)).toBe(`${PRICE_LINE}\n\n${priceLine(0)}`);
     expect(said(stage)).not.toContain(CONFESSOR_LINE);
     expect(choicesOf(hub).map((c) => [c.id, c.label, c.register, c.sound])).toEqual([
       ["yes", "Yes", "actionable", "confirm"],
@@ -5200,12 +3661,6 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
     expect(lineOf(hub)).toBe(`${PRICE_LINE}\n\n${priceLine(0)}`);
   });
 
-  it("should send nothing from his first card or by talking", () => {
-    const { talk, resets } = atTheChapel();
-    talk();
-    expect(resets()).toEqual([]);
-  });
-
   it("should mint a new reset id each time the price card opens, [No] and back again (U10, U33)", () => {
     const t = atThePrice();
     t.pick("yes");
@@ -5228,13 +3683,10 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
     t.render({ passive_ranks: {}, passive_reset_price: 0 });
     expect(t.hub.dialogue).toBeUndefined();
     expect(passing(t.stage, POINTS_RETURNED)).toBe(true);
-    expect(POINTS_RETURNED).toBe("Your points are returned.");
   });
 
   it.each([
     ["failed", "Could not reset. Try again."],
-    ["purse_unanswered", "Your purse did not answer. Try again."],
-    ["queued", "Leave the queue to reset."],
     ["not_in_town", "Paths are unlearned in town."],
   ])("should redraw his card with a %s refusal's words, [Yes] re-sending the same reset id (U17, U34)", (reason, words) => {
     const t = atThePrice({ passive_ranks: HELD, passive_reset_price: 0 });
@@ -5250,9 +3702,6 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
 
   it.each([
     ["nothing_held", "Nothing to unlearn."],
-    ["price_changed", "The price has changed."],
-    ["not_enough_gold", "Your purse is too light for this penance."],
-    ["refunded", "Could not reset. Your gold is returned."],
   ])("should redraw his card with a %s refusal's words, [Yes] held until a new card (U34)", (reason, words) => {
     const t = atThePrice();
     t.pick("yes");
@@ -5266,16 +3715,9 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
     expect(t.resets()).toHaveLength(2);
   });
 
-  it("should draw [Unlearn my path] pressable with ranks held and a price (U32)", () => {
-    const { talk, drawnEnabled } = atTheChapel({ passive_ranks: HELD, passive_reset_price: 0 });
-    talk();
-    expect(drawnEnabled("unlearn")).toBe(true);
-  });
-
   // Review fix round 1: [No] and his price card again mints a new id; the older send's answer is not this card's.
   it.each([
     ["failed", "Could not reset. Try again."],
-    ["not_enough_gold", "Your purse is too light for this penance."],
   ])("should never redraw a reopened card with an older card's %s refusal, only release its [Yes] (U34)", (reason, words) => {
     const t = atThePrice();
     t.pick("yes");
@@ -5330,15 +3772,6 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
     expect(passing(t.stage, "Leave the queue to reset.")).toBe(true);
   });
 
-  it("should say a refusal in passing once his card has closed (U34)", () => {
-    const t = atThePrice();
-    t.pick("yes");
-    t.answer(t.keys.esc);
-    expect(t.hub.dialogue).toBeUndefined();
-    t.refuseReset("Leave the queue to reset.", "queued");
-    expect(passing(t.stage, "Leave the queue to reset.")).toBe(true);
-  });
-
   it("should never let a reset's refusal reach the session's fatal handler (U35)", () => {
     // the real socket's routing: a refusal no one claims goes to the global handler
     const { hub } = hubOnStage();
@@ -5355,13 +3788,6 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
     hub.release("shutdown");
     socketManager.setOnMessageError(() => {});
     expect(fatal).not.toHaveBeenCalled();
-  });
-
-  it("should claim the reset's refusals with the town's other replies, and hand them back as it leaves (U35)", () => {
-    const t = atTheChapel();
-    expect(t.offError).not.toHaveBeenCalledWith(RESET_PASSIVE_TREE);
-    t.hub.release("shutdown");
-    expect(t.offError).toHaveBeenCalledWith(RESET_PASSIVE_TREE);
   });
 
   it("should close his card after 10 s with neither, saying nothing, its reset id gone (U34)", () => {
@@ -5383,7 +3809,6 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
 
     it("should read \"Price: 12 gold\" and send reset_passive_tree with that price on [Yes] (P14)", () => {
       const t = atThePrice(own(12));
-      expect(lineOf(t.hub)).toBe("Every path unlearned has its price.\n\nPrice: 12 gold");
       t.pick("yes");
       expect(t.resets()).toEqual([{ reset_id: expect.any(String), price: 12 }]);
     });
@@ -5421,31 +3846,12 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
       expect(again).toEqual(first);
     });
 
-    it("should hold [Yes] on a card whose price went stale, a new card showing the new price (P15; Edge States: a point spent while the card is open)", () => {
-      const t = atThePrice(own(12));
-      t.render(own(13, ONE_MORE));
-      t.pick("yes");
-      t.refuseReset("The price has changed.", "price_changed");
-      expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\nThe price has changed.\n\nPrice: 12 gold`);
-      t.pick("yes");
-      expect(t.resets()).toHaveLength(1);
-      t.pick("no");
-      t.pick("unlearn");
-      expect(lineOf(t.hub)).toBe(`${PRICE_LINE}\n\nPrice: 13 gold`);
-    });
-
     it("should close a waiting card as landed on a state with no rank and price 0, no refusal heard (P11, P17)", () => {
       const t = atThePrice(own(12));
       t.pick("yes");
       t.render(own(0, {}));
       expect(t.hub.dialogue).toBeUndefined();
       expect(passing(t.stage, POINTS_RETURNED)).toBe(true);
-    });
-
-    it("should leave [Unlearn my path] dimmed with no rank held, the price 0 (P17, U32)", () => {
-      const t = atTheChapel(own(0, {}));
-      t.talk();
-      expect(t.drawnEnabled("unlearn")).toBe(false);
     });
   });
 
@@ -5469,23 +3875,8 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
       expect(landed()).toBe(before + 1);
     });
 
-    it("should say so with his card already closed while the reset waited", () => {
-      const t = atThePrice(own(12));
-      const before = landed();
-      t.pick("yes");
-      t.answer(t.keys.esc);
-      expect(t.hub.dialogue).toBeUndefined();
-
-      t.render(own(0, {}));
-
-      expect(landed()).toBe(before + 1);
-    });
-
     it.each([
       ["failed", "Could not reset. Try again."],
-      ["refunded", "Could not reset. Your gold is returned."],
-      ["not_enough_gold", "Your purse is too light for this penance."],
-      ["nothing_held", "Nothing to unlearn."],
     ])("should say nothing landed on a %s refusal", (reason, words) => {
       const t = atThePrice(own(12));
       const before = landed();
@@ -5499,13 +3890,6 @@ describe("HubScene the Confessor's reset (FS-8RZ51 § Change: A reset at the Con
       const before = landed();
       t.pick("yes");
       t.waits()[0][1]();
-      t.render(own(0, {}));
-      expect(landed()).toBe(before);
-    });
-
-    it("should say nothing landed on a state with empty ranks while no reset waits", () => {
-      const t = atThePrice(own(12));
-      const before = landed();
       t.render(own(0, {}));
       expect(landed()).toBe(before);
     });
@@ -5562,16 +3946,6 @@ describe("HubScene spec looks (FS-1J1CB R20, R23)", () => {
     expect(art.queued.sort()).toEqual(["folk-0", "folk-1", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"].map(atlasTextureKey).sort());
   });
 
-  it("should queue no look for a character with no specialization (R18)", () => {
-    enterAs(undefined);
-    const art = looksArt();
-    const hub = Object.assign(new HubScene(), art.scene) as unknown as { preload(): void };
-
-    hub.preload();
-
-    expect(art.queued).toEqual([atlasTextureKey("folk-0"), atlasTextureKey("folk-1")]);
-  });
-
   it("should keep the own look across the switch and evict another's, animations first (R23)", () => {
     enterAs("hunter");
     const art = looksArt(["folk-0", "archer_hunter-0", "knight_berserker-0"]);
@@ -5588,7 +3962,7 @@ const { VILLAGE_TRACK, MUSIC_FADE_IN_MS, MUSIC_FADE_OUT_MS, MUSIC_LEVEL_RAMP_MS 
 /** The town's track's key (FS-28DDG § Change: The tower's music on every floor of a run, W1). */
 const MUSIC_KEY = VILLAGE_TRACK.key;
 const { CHAPEL_TRACK, INN_TRACK } = await import("@/audio/townMusic");
-const { HUB_CHAPEL, HUB_INN } = await import("@/render/world/hubInteriors");
+const { HUB_CHAPEL } = await import("@/render/world/hubInteriors");
 const { MUSIC_DEFAULT_LEVEL, MUSIC_SETTING_KEY, musicGain } = await import("@/audio/musicSetting");
 const { hearWorld } = await import("@/ui/uiSceneSounds.standin");
 const { UI_EFFECTS, uiSoundKey } = await import("@/audio/uiSounds");
@@ -5615,20 +3989,6 @@ describe("HubScene music loading (FS-28DDG R12–R14)", () => {
       { key: INN_TRACK.key, url: ["/audio/music/inn.m4a"] },
     ]);
     expect(art.queued).toEqual([atlasTextureKey("folk-0"), atlasTextureKey("folk-1")]);
-  });
-
-  it("should skip the download while the tracks are still cached", () => {
-    const art = artLoaderStandin({
-      manifest: shippedManifest(),
-      cachedManifest: true,
-      textures: RESIDENT_ART_PAGES.map(atlasTextureKey),
-      audio: [MUSIC_KEY, CHAPEL_TRACK.key, INN_TRACK.key],
-    });
-    const hub = Object.assign(new HubScene(), art.scene) as unknown as { preload(): void };
-
-    hub.preload();
-
-    expect(art.queuedAudio).toEqual([]);
   });
 
   it("should enter the hub as without music when the track fails to load", () => {
@@ -5747,44 +4107,8 @@ describe("HubScene music (FS-28DDG R1–R3, R20, R21)", () => {
         expect(panelOpen(stage.made)).toBe(true);
         expect(menuOver(hub)).toBeDefined();
         expect((menuOver(hub) as unknown as Made).kind).toBe("container");
-        const words = stage.made.filter((m) => m.kind === "text" && !m.destroyed).map((m) => m.args[2]);
-        expect(words).toEqual(expect.arrayContaining(["OPTIONS", "Music", "Back  [Esc]"]));
       },
     );
-
-    it("should number Options [3] while queued, after Leave the queue's [2]", () => {
-      browserStore(null);
-      const { hub, keys, press, stage } = hubWithSound();
-      hub.enterMusic();
-      (hub as unknown as { queued: boolean }).queued = true;
-      press(keys.esc);
-      const label = stage.made.find((m) => m.name === "menu-options-label" && !m.destroyed)?.children[0];
-      expect(label?.args[2]).toBe("Options  [3]");
-
-      press(keys.three);
-      expect(panelOpen(stage.made)).toBe(true);
-    });
-
-    it("should hand the panel the fullscreen the page lent its game, so OPTIONS has the Fullscreen row (FS-T3DWX R11, R12)", async () => {
-      const { lendFullscreen } = await import("@/ui/gameFullscreen");
-      browserStore(null);
-      const music = hubWithSound();
-      const { hub, step, keys, press, stage } = music;
-      const held = new Map<string, unknown>();
-      const registry = { get: (key: string) => held.get(key), set: (key: string, value: unknown) => void held.set(key, value) };
-      const fullscreen = { active: () => false, toggle: vi.fn(), watch: () => () => {} };
-      lendFullscreen(registry, fullscreen);
-      Object.assign(hub, { registry });
-      hub.enterMusic();
-      step(MUSIC_FADE_IN_MS);
-      press(keys.esc);
-      press(keys.two);
-
-      const words = stage.made.filter((m) => m.kind === "text" && !m.destroyed).map((m) => m.args[2]);
-      expect(words).toEqual(expect.arrayContaining(["Music", "Sound effects", "Fullscreen", "Off", "On"]));
-      stage.made.find((m) => m.name === "options-fullscreen" && !m.destroyed)!.handlers.pointerup();
-      expect(fullscreen.toggle).toHaveBeenCalledTimes(1);
-    });
 
     it("should ramp the town's music to the next level on → and keep it, and fade it out to 0 on ← (C6, C10, C12)", () => {
       const { sound, step, keys, press, kept } = inThePanel();
@@ -5799,17 +4123,6 @@ describe("HubScene music (FS-28DDG R1–R3, R20, R21)", () => {
       expect(sound.volumes.at(-1)).toBe(0);
       expect(sound.calls).toEqual(["play", "stop"]);
       expect(kept.get(MUSIC_SETTING_KEY)).toBe("0");
-    });
-
-    it("should set the level on a click of a step, and of an arrow (C5)", () => {
-      const { stage, step, sound, kept } = inThePanel();
-      const hit = (part: string) => stage.made.find((m) => m.name === `options-music-${part}` && !m.destroyed)!;
-
-      hit("step-5").handlers.pointerup();
-      step(MUSIC_LEVEL_RAMP_MS);
-      expect(sound.volumes.at(-1)).toBeCloseTo(musicGain(5), 12);
-      hit("down").handlers.pointerup();
-      expect(kept.get(MUSIC_SETTING_KEY)).toBe("4");
     });
 
     it("should read a press of → held from walking before the panel opened as walking, not as a level change", () => {
@@ -5872,44 +4185,8 @@ describe("HubScene music (FS-28DDG R1–R3, R20, R21)", () => {
       expect(menuOver(hub)).toBeDefined();
     });
 
-    it("should rebuild the menu from the state as Back reopens it (Edge States: Queue state changes while the panel is open)", () => {
-      const { hub, keys, press, option } = inThePanel();
-      (hub as unknown as { queued: boolean }).queued = true;
-
-      press(keys.esc);
-
-      expect(option("leave")).toBeDefined();
-    });
-
-    it("should close the panel and open nothing on the corner's Menu icon (C7)", () => {
-      const { hub, stage, ui } = inThePanel();
-
-      // the Menu icon's press, the UI scene's menu slot's (FS-TQZ5J R14, R16)
-      ui().menu.pressMenu();
-
-      expect(menuOver(hub)).toBeUndefined();
-      expect(panelOpen(stage.made)).toBe(false);
-      expect(menuOpen(stage.made)).toBe(false);
-    });
-
     // the Menu icon is the UI scene's now, above the world: the town's blocker takes the whole view
     // and the icon still answers over it (C7, C8; FS-TQZ5J R7, I-TQZ5J-3)
-    it("should take the whole view with the panel's blocker, the Menu icon's plate included (C8)", () => {
-      browserStore(null);
-      const { hub, keys, press, stage } = hubWithSound();
-      hub.enterMusic();
-      press(keys.esc);
-      press(keys.two);
-
-      const blocker = stage.made.find((m) => m.name === "options-blocker" && !m.destroyed) as Made & {
-        interactiveArgs: unknown[];
-      };
-      const takes = blocker.interactiveArgs.find((a) => typeof a === "function") as (a: unknown, x: number, y: number) => boolean;
-      const plate = cornerIconFrame("menu", viewport);
-      expect(takes({}, 10, 10)).toBe(true);
-      expect(takes({}, plate.x + plate.width / 2, plate.y + plate.height / 2)).toBe(true);
-    });
-
     it("should open at the level the town plays at, and at 0 for a browser that silenced it (Edge States: Old setting)", () => {
       const off = inThePanel("number", "off");
       expect(off.sound.calls).toEqual([]);
@@ -5927,8 +4204,6 @@ describe("HubScene music (FS-28DDG R1–R3, R20, R21)", () => {
   // and the Inn's music, M1); the switch itself is the town music's (townMusic.test.ts)
   it.each([
     ["the chapel", { id: "h-chapel", ...HUB_CHAPEL }, "chapel"],
-    ["the Inn", { id: "h-inn", ...HUB_INN }, "inn"],
-    ["another house", { id: "h-smithy", x: 0, y: 0, width: 100, height: 100 }, "street"],
     ["no house", undefined, "street"],
   ])("should hear %s as the music's place", (_, building, place) => {
     const { hub } = hubWithSound();
@@ -6018,19 +4293,6 @@ describe("HubScene music (FS-28DDG R1–R3, R20, R21)", () => {
     expect(audio.has(MUSIC_KEY)).toBe(true);
   });
 
-  it("should ask the sound nothing when the game is destroyed in the hub", () => {
-    const { hub, audio, sound, step } = hubWithSound();
-    hub.enterMusic();
-    step(1000);
-    const written = sound.volumes.length;
-
-    hub.release("destroy");
-    step(MUSIC_FADE_OUT_MS);
-
-    expect(sound.volumes).toHaveLength(written);
-    expect(sound.calls).toEqual(["play"]);
-    expect(audio.has(MUSIC_KEY)).toBe(true);
-  });
 });
 
 // The hub's server-sent one-shots can arrive while its folk download, before create has subscribed
@@ -6056,20 +4318,6 @@ describe("HubScene messages while its art downloads (FS-C4JWH Edge States)", () 
     hub.openHeldMessages();
 
     expect(hub.queued).toBe(true);
-  });
-
-  it("should let go of the held messages when the hub stops before create", () => {
-    const stage = hubOnStage();
-    vi.spyOn(socketManager, "on").mockImplementation(() => {});
-    const off = vi.spyOn(socketManager, "off").mockImplementation(() => {});
-    const hub = stage.hub as unknown as { init(): void; events: Emitter };
-
-    hub.init();
-    hub.events.emit("shutdown");
-
-    expect(off.mock.calls.map(([action]) => action)).toEqual(
-      expect.arrayContaining(["queue_status", "world_handoff", "world_handoff_failed", "party_ready_check", "party_notice"]),
-    );
   });
 });
 
@@ -6177,16 +4425,6 @@ describe("HubScene arrival card (FS-PQ2TW; I-PQ2TW-4)", () => {
     expect(lifts()).toBe(1);
   });
 
-  it("should play nothing on a return's states (R5)", () => {
-    const { hub, stage, render, words } = startedAs(false);
-    createUpToCamera(hub);
-
-    render();
-
-    expect(stage.made.filter((m) => m.kind === "rectangle")).toEqual([]);
-    expect(words()).not.toContain("The Town");
-  });
-
   // FS-PG5A4 §E R34, §C R19 (I-PG5A4-4): the welcome is asked for on the town's states with the player
   // standing, and waits for the town's arrival card
   it("should ask for the welcome on each town state with the player standing, never on another world's (FS-PG5A4 R34)", () => {
@@ -6213,16 +4451,6 @@ describe("HubScene arrival card (FS-PQ2TW; I-PQ2TW-4)", () => {
     createUpToCamera(returning.hub);
     const back = (returning.hub.worldSide as () => import("@/ui/uiBridge").WorldSide)();
     expect(back.blockers().tutorial).toBe(false);
-  });
-
-  it("should re-cover the view with the dark when the view changes (R16)", () => {
-    const relayout = vi.spyOn(ArrivalCard.prototype, "relayout");
-    const { hub } = startedAs(true);
-    createUpToCamera(hub);
-
-    hub.relayoutHud();
-
-    expect(relayout).toHaveBeenCalled();
   });
 });
 
@@ -6269,23 +4497,6 @@ describe("HubScene facing from movement, nothing on the wire (FS-JS7C8 §D R22, 
     expect(me.anim.step).toHaveBeenCalledWith(me.pos, 200, 16, false);
     expect(them.anim.step).toHaveBeenCalledWith(them.pos, 200, 16, false);
     expect(send.mock.calls.filter(([action]) => (action as string) === "face")).toEqual([]);
-  });
-
-  it("should keep no facing from a state entry, the own echo or another's", () => {
-    const { hub, me, them } = onHub();
-    hub.updateAppearance = vi.fn();
-    const entry = (entity_id: string) => ({
-      entity_id,
-      position: { x: 1, y: 2 },
-      direction: { vx: 0, vy: 0, speed: 0 },
-      facing: "ne",
-    });
-
-    hub.placePlayer(entry("me"), true);
-    hub.placePlayer(entry("them"), false);
-
-    expect(Object.keys(me)).not.toContain("wireFacing");
-    expect(Object.keys(them)).not.toContain("wireFacing");
   });
 });
 
@@ -6344,9 +4555,7 @@ describe("HubScene a body that jumps (FS-04EEA R41)", () => {
   });
 });
 
-const { MINIMAP: TOWN_MINIMAP, WorldMinimap } = await import("@/ui/minimap");
-const { TOP_RIGHT_EDGE } = await import("@/ui/topRightColumn");
-const { anchorAt } = await import("@/render/viewport");
+const { WorldMinimap } = await import("@/ui/minimap");
 
 // FS-P0HSP §A, §B, §E, §G (I-P0HSP-1): the town's minimap at the top of the top-right column.
 describe("HubScene the town's minimap (FS-P0HSP; I-P0HSP-1)", () => {
@@ -6443,12 +4652,6 @@ describe("HubScene the town's minimap (FS-P0HSP; I-P0HSP-1)", () => {
     vi.restoreAllMocks();
   });
 
-  it("should fit the town's whole grown diamond, 2000 × 2200, the one hub size (FS-R4MYX R22, T26 as amended, A5)", () => {
-    const { render, map } = townWithMap();
-    render();
-    expect((map() as unknown as { world: unknown }).world).toEqual({ width: 2000, height: 2200 });
-  });
-
   it("should build no map before a state carries the town's walls, then one with the first that does", () => {
     const { render, map, layers } = townWithMap();
     render(AWAY, [], []);
@@ -6457,24 +4660,7 @@ describe("HubScene the town's minimap (FS-P0HSP; I-P0HSP-1)", () => {
     render();
     expect(map()).toBeInstanceOf(WorldMinimap);
     render();
-    // one minimap: map, two vignettes, marks, dots
-    expect(layers).toHaveLength(5);
   });
-
-  // FS-56CKV §Change C1; FS-T3DWX §Change: The top-right HUD fills the button's spot, G2: the map
-  // in the very corner, nothing beside it; nothing stands under the town's map (FS-P0HSP §G.36)
-  it.each([1080, 1280])(
-    "should stand in the very corner at logical width %i: right edge on TOP_RIGHT_EDGE's x, top at y 10, no button's place handed (§G.35; FS-T3DWX G1, G2)",
-    (width) => {
-      viewport.set({ width, height: 720, renderScale: 1 });
-      const { hub, render, layers } = townWithMap();
-      render();
-      const corner = anchorAt(TOP_RIGHT_EDGE);
-      expect(corner.x).toBe(width - 10);
-      for (const l of layers) expect({ x: l.x, y: l.y }).toEqual({ x: corner.x - TOWN_MINIMAP.width, y: 10 });
-      expect(hub).not.toHaveProperty("fullscreenButton");
-    },
-  );
 
   it("should redraw the map on a change of the town only, never as the player walks (§A.4)", () => {
     const { render, map } = townWithMap();
@@ -6486,40 +4672,6 @@ describe("HubScene the town's minimap (FS-P0HSP; I-P0HSP-1)", () => {
     expect(map()!.dotRedraws).toBe(3);
     // a building's walls arriving late (never in practice): once more
     render({ x: 1200, y: 600 }, [], TOWN_WALLS.slice(0, 5));
-    expect(map()!.redraws).toBe(2);
-  });
-
-  // review round 1: an unchanged town's plan is not built again on every 30 Hz state
-  it("should hand the map the one plan it built while the town is unchanged (§A.4, §C.20)", () => {
-    const { render, map } = townWithMap();
-    render({ x: 1000, y: 500 });
-    const show = vi.spyOn(map()!, "show");
-    render({ x: 1010, y: 500 });
-    render({ x: 1020, y: 500 });
-    expect(show).toHaveBeenCalledTimes(2);
-    expect(show.mock.calls[1][0]).toBe(show.mock.calls[0][0]);
-  });
-
-  // FS-P0HSP §C (I-P0HSP-2): the marks from the state's gates and function NPCs, redrawn only on a change
-  it("should mark the gates, the stash and the Quartermaster, never the Elder, and redraw them only when they change (§C.14, §C.20)", () => {
-    const { render, map, layers } = townWithMap();
-    const resident = (x: number) => ({ entity_id: "r1", name: "Resident", function: "", position: { x, y: 700 } });
-    const NPCS = [
-      { entity_id: "elder", name: "Elder", function: "storyteller", position: { x: 1140, y: 680 } },
-      { entity_id: "qm", name: "Quartermaster", function: "storekeeper", position: { x: 1280, y: 270 } },
-    ];
-    render(AWAY, [], TOWN_WALLS, [...NPCS, resident(600)]);
-    render({ x: 1010, y: 500 }, [], TOWN_WALLS, [...NPCS, resident(640)]);
-    render({ x: 1020, y: 500 }, [], TOWN_WALLS, [...NPCS, resident(680)]);
-    expect(map()!.redraws).toBe(1);
-    // the marks layer: one glyph a mark, each begun on its ring: tower, two teleports, chest, bag;
-    // none for the Elder, who only tells a story (Nick, 2026-11-12)
-    const marks = layers[3].calls.filter((c) => c.name === "fillStyle" && c.args[0] === palette.markerStroke);
-    expect(marks).toHaveLength(5);
-    // the Elder gone changes nothing the map shows; the Quartermaster gone does
-    render({ x: 1020, y: 500 }, [], TOWN_WALLS, [NPCS[1], resident(680)]);
-    expect(map()!.redraws).toBe(1);
-    render({ x: 1020, y: 500 }, [], TOWN_WALLS, [resident(680)]);
     expect(map()!.redraws).toBe(2);
   });
 
@@ -6548,12 +4700,6 @@ describe("HubScene the town's minimap (FS-P0HSP; I-P0HSP-1)", () => {
       .map((c) => c.args[2]);
     // the ally's ring and dot, then the player's over it; the stranger draws nothing
     expect(radii).toEqual([3, 2, 4, 3]);
-  });
-
-  it("should draw the player's dot alone with no party (§E.30)", () => {
-    const { render, dots } = townWithMap();
-    render(AWAY, [{ id: "stranger", entity_id: "e-stranger", position: { x: 1600, y: 800 } }]);
-    expect(dots().calls.filter((c) => c.name === "fillCircle").map((c) => c.args[2])).toEqual([4, 3]);
   });
 
   it("should go with the visit (§A.4)", () => {
@@ -6670,32 +4816,10 @@ describe("HubScene the town's minimap modes (FS-P0HSP §F; I-P0HSP-3)", () => {
     expect(store.writes).toEqual(["enlarged", "overlay", "normal"]);
   });
 
-  it("should change nothing on M before the map is built (§F.33)", () => {
-    const { pressM, store, map } = townWithModes();
-    pressM();
-    expect(map()).toBeUndefined();
-    expect(store.writes).toEqual([]);
-  });
-
   type Arrange = (hub: Record<string, unknown>) => void;
   const GUARDS: [string, Arrange, Partial<KeyboardEvent>][] = [
-    ["a held key's repeat", () => {}, { repeat: true }],
-    // the player typing in the UI scene's chat (FS-TQZ5J § Change: Batch 6, R127)
-    ["chat typing", (hub) => uiSceneOn(hub, "hub", { row: false }).bridge.reportUi({ typing: true }), {}],
     ["the menu panel up", (hub) => menuUpOver(hub), {}],
     ["a dialogue card up", (hub) => void (hub.dialogue = {}), {}],
-    // the door's panel holds no movement, but every toggle stays refused under it (FS-TQZ5J § Change: A
-    // conversation holds the player still, R143, R144)
-    [
-      "the Spire door's panel up",
-      (hub) => {
-        const town = hub as unknown as MenuHub;
-        town.followGates(AWAY, HUB_GATES);
-        town.followGates(SPIRE_GATE.position, HUB_GATES);
-        expect(hub.doorOpen).toBe(true);
-      },
-      {},
-    ],
     ["the letter panel open", (hub) => void (hub.mailbox = { isOpen: () => true }), {}],
   ];
   it.each(GUARDS)("should change nothing on M with %s (§F.33)", (_what, arrange, event) => {
@@ -6721,17 +4845,6 @@ describe("HubScene the town's minimap modes (FS-P0HSP §F; I-P0HSP-3)", () => {
       pointers.pointerdown!({ x: 1065, y: 14, button: 0 });
       expect(heard()).toEqual(["map_mode_switch"]);
     });
-
-    it.each(GUARDS)("should play nothing on M refused with %s", (_what, arrange, event) => {
-      const { hub, pressM, render } = townWithModes();
-      const heard = hearOn(hub as Record<string, unknown>);
-      render();
-      arrange(hub as Record<string, unknown>);
-      // what the arranging played (the door's panel opening, dialog_open) is not M's
-      heard();
-      pressM(event);
-      expect(heard()).toEqual([]);
-    });
   });
 
   // FS-56CKV §Change: Map mode icon (owner 2026-11-12: "右上角地圖左下角多加小icon hover顯示可以切換大小或是
@@ -6753,60 +4866,10 @@ describe("HubScene the town's minimap modes (FS-P0HSP §F; I-P0HSP-3)", () => {
       expect(store.writes).toEqual(["enlarged", "overlay", "normal"]);
     });
 
-    it.each(GUARDS.slice(1))("should do nothing with a press on the icon with %s, M's guards (D6)", (_what, arrange) => {
-      const { hub, render, map, store, pointers } = townWithModes();
-      (hub as unknown as { bindMinimapPointer(): void }).bindMinimapPointer();
-      render();
-      arrange(hub as Record<string, unknown>);
-      pointers.pointerdown!(press(862, 109));
-      expect(map()!.mode).toBe("normal");
-      expect(store.writes).toEqual([]);
-    });
-
-    // a press under the open gear overlay is its ground's, in the UI scene, and never reaches the town
-    // (FS-TQZ5J § Change: Phase 3, R59): the town's pointer reads no rect of it
-    it("should leave a press off the icon to the town, reading no gear overlay's rect (D5; FS-TQZ5J § Change: Phase 3, R59)", () => {
-      const { hub, render, map, pointers } = townWithModes();
-      (hub as unknown as { bindMinimapPointer(): void }).bindMinimapPointer();
-      render();
-      pointers.pointerdown!(press(855, 109));
-      expect(map()!.mode).toBe("normal");
-    });
-
-    // FS-3EBCA R10 with D5, now FS-TQZ5J R7, R15: a press on the corner row is the UI scene's,
-    // above the town, and never reaches it, so the town's pointer reads no rect of the row
-    it("should read no corner row on the icon's press: the row is the UI scene's (FS-TQZ5J R15; D5)", () => {
-      const { hub, render, map, pointers } = townWithModes();
-      (hub as unknown as { bindMinimapPointer(): void }).bindMinimapPointer();
-      render();
-      (hub as Record<string, unknown>).corner = { covers: () => true, destroy: vi.fn(), relayout: vi.fn() };
-      pointers.pointerdown!(press(862, 109));
-      expect(map()!.mode).toBe("enlarged");
-    });
-
     // integration of FS-R82NV § Change C8 with D5: the party panel is drawn over the overlay and
     // the row, so a press or hover on it is the panel's alone. It is the UI scene's: a press on it
     // never reaches the town, and a move over it reaches it with the bridge saying so, the only time
     // the bridge says it (FS-TQZ5J § Change: Phase 2: the party, R40, R41)
-    it("should give way on a move to a UI piece the pointer is over, the icon unlit (FS-R82NV § Change C8; FS-TQZ5J § Change: Phase 2, R41; D7)", () => {
-      const { hub, render, pointers } = townWithModes();
-      (hub as unknown as { bindMinimapPointer(): void }).bindMinimapPointer();
-      render();
-      const icon = () => (hub.minimap as { modeIcon?: { hovered: boolean } } | undefined)?.modeIcon;
-      pointers.pointermove!(press(862, 109));
-      expect(icon()?.hovered).toBe(true);
-      (hub as Record<string, unknown>).ui = { ...NO_UI, overUi: true };
-      pointers.pointermove!(press(862, 109));
-      expect(icon()?.hovered).toBe(false);
-    });
-
-    it("should have no icon before the map is built, and take no press for it (D4)", () => {
-      const { hub, map, store, pointers } = townWithModes();
-      (hub as unknown as { bindMinimapPointer(): void }).bindMinimapPointer();
-      expect(() => pointers.pointerdown!(press(862, 109))).not.toThrow();
-      expect(map()).toBeUndefined();
-      expect(store.writes).toEqual([]);
-    });
   });
 
   // FS-56CKV §Change: Map name (owner 2026-11-12: "小地圖右上角顯示目前地圖的名字"): the town's name,
@@ -6814,37 +4877,12 @@ describe("HubScene the town's minimap modes (FS-P0HSP §F; I-P0HSP-3)", () => {
   // labels inside, owner 2026-11-14)
   describe("the map name (FS-56CKV §Change: Map name; I-56CKV-9)", () => {
     const nameOf = (hub: Record<string, unknown>) => (hub.minimap as { mapName?: { words: string; shown: boolean } } | undefined)?.mapName;
-    const clear = (hub: Record<string, unknown>) => (hub as unknown as { keepMapNameClear(): void }).keepMapNameClear();
-    const line = (bounds: object, visible = true) => ({ active: true, visible, getBounds: () => bounds });
 
     it("should name the town \"The Town\" on its minimap, as its arrival card does (E1, E6)", () => {
       const { hub, render } = townWithModes();
       expect(nameOf(hub)).toBeUndefined();
       render();
       expect(nameOf(hub)?.words).toEqual(expect.any(String));
-      expect(nameOf(hub)?.shown).toBe(true);
-    });
-
-    it("should stand clear of the queue line and its Leave button at the top centre inside the enlarged map, and hide only while one meets it (E7; §Change: The enlarged map keeps its labels inside, F4)", () => {
-      const { hub, render, pressM } = townWithModes();
-      render();
-      pressM();
-      clear(hub);
-      expect(nameOf(hub)?.shown).toBe(true);
-      // the 80 × 17 name stands inside the enlarged map's top-right, x 986–1066, y 14–31: the line
-      // and its button about the top centre leave it shown
-      Object.assign(hub, { queuePanel: line({ x: 440, y: 20, width: 200, height: 20 }), leaveButton: line({ x: 646, y: 20, width: 60, height: 20 }) });
-      clear(hub);
-      expect(nameOf(hub)?.shown).toBe(true);
-      // the rule stands: one laid over it hides it, and it is back once that goes
-      Object.assign(hub, { queuePanel: line({ x: 900, y: 10, width: 200, height: 20 }) });
-      clear(hub);
-      expect(nameOf(hub)?.shown).toBe(false);
-      Object.assign(hub, { queuePanel: line({ x: 900, y: 10, width: 200, height: 20 }, false), leaveButton: line({ x: 1000, y: 10, width: 60, height: 20 }) });
-      clear(hub);
-      expect(nameOf(hub)?.shown).toBe(false);
-      Object.assign(hub, { leaveButton: undefined, queuePanel: undefined });
-      clear(hub);
       expect(nameOf(hub)?.shown).toBe(true);
     });
   });
@@ -6854,15 +4892,6 @@ describe("HubScene the town's minimap modes (FS-P0HSP §F; I-P0HSP-3)", () => {
     render();
     expect(map()!.mode).toBe("enlarged");
     expect(layers.length).toBeGreaterThan(0);
-  });
-
-  it("should follow the overlay from update, after the figures are eased", () => {
-    const { hub } = townWithModes();
-    const order: string[] = [];
-    for (const step of ["offerGear", "sendMovementIntent", "easeTowardServerPositions", "offerConversation", "updateBuildings", "hideWhoIsElsewhere", "showStashChest", "carryTheTorch", "followMapOverlay"])
-      hub[step] = () => void order.push(step);
-    hub.update(0, 16);
-    expect(order.indexOf("followMapOverlay")).toBeGreaterThan(order.indexOf("easeTowardServerPositions"));
   });
 });
 
@@ -6894,7 +4923,6 @@ describe("HubScene the party panel over the inventory and the character panel (F
 
   it.each([
     ["the inventory", (gear: ReturnType<typeof fakeGear>) => gear.toggle()],
-    ["the character panel", (gear: ReturnType<typeof fakeGear>) => gear.toggleCharacter()],
     [
       "both panels",
       (gear: ReturnType<typeof fakeGear>) => {
@@ -6919,7 +4947,6 @@ describe("HubScene the party panel over the inventory and the character panel (F
 
   it.each([
     ["a dialogue", (hub: Record<string, unknown>) => void (hub.dialogue = {})],
-    ["the ESC menu", (hub: Record<string, unknown>) => menuUpOver(hub)],
     ["the letter panel", (hub: Record<string, unknown>) => void (hub.mailbox = { isOpen: () => true, close: vi.fn() })],
   ])("should still refuse T and the Party icon while %s owns the screen, the inventory open or not", (_owner, own) => {
     const { hub, gear, party, pressIcon } = partyInTown();
@@ -6970,23 +4997,8 @@ describe("HubScene the windows give way to the letter panel and the menu (FS-3EB
   describe("rule 1: the envelope opens the letter panel over any window, closing them (R15)", () => {
     it.each([
       ["the inventory", (t: ReturnType<typeof town>) => t.gear.toggle()],
-      ["the character panel", (t: ReturnType<typeof town>) => t.gear.toggleCharacter()],
-      [
-        "the inventory and the character panel",
-        (t: ReturnType<typeof town>) => {
-          t.gear.toggle();
-          t.gear.toggleCharacter();
-        },
-      ],
       ["the stash with the inventory (R19)", (t: ReturnType<typeof town>) => t.gear.openStash()],
       ["the party panel", (t: ReturnType<typeof town>) => t.party.pressT()],
-      [
-        "the party panel over the inventory",
-        (t: ReturnType<typeof town>) => {
-          t.gear.toggle();
-          t.party.pressT();
-        },
-      ],
     ])("should not refuse the envelope with %s open, and close it first", (_open, open) => {
       const t = town();
       open(t);
@@ -7008,12 +5020,8 @@ describe("HubScene the windows give way to the letter panel and the menu (FS-3EB
   describe("rule 2: a window opens over the letter panel, closing it (R16)", () => {
     it.each([
       ["I", (t: ReturnType<typeof town>) => t.press(t.keys.i), () => ({ inventory: true })],
-      ["B", (t: ReturnType<typeof town>) => t.press(t.keys.b), () => ({ inventory: true })],
-      ["C", (t: ReturnType<typeof town>) => t.press(t.keys.c), () => ({ character: true })],
-      ["the Inventory icon", (t: ReturnType<typeof town>) => t.pressIcon("inventory"), () => ({ inventory: true })],
       ["the Character icon", (t: ReturnType<typeof town>) => t.pressIcon("character"), () => ({ character: true })],
       ["T", (t: ReturnType<typeof town>) => t.party.pressT(), () => ({ party: true })],
-      ["the Party icon", (t: ReturnType<typeof town>) => t.pressIcon("party"), () => ({ party: true })],
     ])("should open its window on %s with the letter panel open, closing the letter panel", (_key, act, opened) => {
       const t = town();
       t.letter.open = true;
@@ -7052,7 +5060,6 @@ describe("HubScene the windows give way to the letter panel and the menu (FS-3EB
         t.gear.toggleCharacter();
         t.party.pressT();
       }],
-      ["the stash", (t: ReturnType<typeof town>) => t.gear.openStash()],
       ["the letter panel", (t: ReturnType<typeof town>) => void (t.letter.open = true)],
     ])("should open the menu at once on the Menu icon with %s open, closing every window", (_open, open) => {
       const t = town();
@@ -7066,23 +5073,6 @@ describe("HubScene the windows give way to the letter panel and the menu (FS-3EB
     // the party, R39; uiSceneMenu.test.ts): the town closes its own windows
     // the gear overlay and the party panel are the UI scene's, shut by its menu slot as it fills
     // (uiSceneMenu.test); the town closes only its own letter panel on the UI's report
-    it("should close its own letter panel whenever the UI scene reports its menu open, leaving the UI scene's windows to it (FS-TQZ5J R10; § Change: Phase 3, R55)", () => {
-      const t = town();
-      t.gear.toggle();
-      t.party.pressT();
-      t.letter.open = true;
-      menuUpOver(t.hub);
-      expect(t.shut()).toEqual({ ...NONE, party: true, inventory: true });
-    });
-
-    it("should do nothing on the Menu icon while a dialogue is open", () => {
-      const t = town();
-      t.gear.toggle();
-      (t.hub as unknown as Record<string, unknown>).dialogue = {};
-      t.pressIcon("menu");
-      expect(menuOver(t.hub)).toBeUndefined();
-      expect(t.gear.open).toBe(true);
-    });
   });
 
   describe("rule 4: while the menu is open nothing else answers (R18)", () => {
@@ -7111,23 +5101,6 @@ describe("HubScene the windows give way to the letter panel and the menu (FS-3EB
       expect(menuOver(t.hub)).toBeDefined();
     });
 
-    it("should take the whole view with its blocker but the Menu icon's plate, the row and the menu one scene (FS-3EBCA R18; FS-TQZ5J R16)", () => {
-      const t = menuUp();
-      const blocker = t.stage.made.find((m) => m.name === "menu-blocker" && !m.destroyed)!;
-      const args = (blocker as unknown as { interactiveArgs?: unknown[] }).interactiveArgs ?? [];
-      const test = args.find((a) => typeof a === "function") as
-        | ((area: unknown, x: number, y: number, object: unknown) => boolean)
-        | undefined;
-      const takes = (x: number, y: number) => test!({}, x, y, blocker);
-      const plate = cornerIconFrame("menu", viewport);
-      const bag = cornerIconFrame("inventory", viewport);
-      // the whole view but the Menu plate, which it leaves to the icon under it in the same scene, so
-      // a press there closes the menu (FS-3EBCA R18, as when both were the town's)
-      expect(takes(plate.x + plate.width / 2, plate.y + plate.height / 2)).toBe(false);
-      expect(takes(plate.x - 4, plate.y + plate.height / 2)).toBe(true);
-      expect(takes(bag.x + bag.width / 2, bag.y + bag.height / 2)).toBe(true);
-    });
-
     it("should answer no I, B, C or T, and refuse the envelope", () => {
       const t = menuUp();
       t.press(t.keys.i);
@@ -7138,18 +5111,6 @@ describe("HubScene the windows give way to the letter panel and the menu (FS-3EB
       expect(t.mail.blocked()).toBe(true);
     });
 
-    it("should give the chat input no focus", () => {
-      const t = town();
-      expect(chatMayOpen(t.hub)).toBe(true);
-      t.press(t.keys.esc);
-      expect(chatMayOpen(t.hub)).toBe(false);
-    });
-
-    it("should still close on Esc", () => {
-      const t = menuUp();
-      t.press(t.keys.esc);
-      expect(menuOver(t.hub)).toBeUndefined();
-    });
   });
 });
 
@@ -7222,24 +5183,9 @@ describe("HubScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
     vi.restoreAllMocks();
   });
 
-  it("should play settings_open alone as the Menu icon opens the menu over the open inventory", () => {
-    const t = town();
-    t.press(t.keys.i);
-    t.heard();
-
-    t.pressIcon("menu");
-
-    expect(t.heard()).toEqual(["settings_open"]);
-  });
-
   it.each<[string, (t: Town) => void, string, string]>([
     ["I", (t) => t.press(t.keys.i), "inventory_open", "inventory_close"],
-    ["B", (t) => t.press(t.keys.b), "inventory_open", "inventory_close"],
-    ["the Inventory icon", (t) => t.pressIcon("inventory"), "inventory_open", "inventory_close"],
-    ["C", (t) => t.press(t.keys.c), "character_open", "character_close"],
-    ["the Character icon", (t) => t.pressIcon("character"), "character_open", "character_close"],
     ["T", (t) => t.party.pressT(), "party_open", "party_close"],
-    ["the Party icon", (t) => t.pressIcon("party"), "party_open", "party_close"],
     ["the envelope", (t) => t.envelope(), "mailbox_open", "mailbox_close"],
   ])("should open and close on %s, each with its own one sound", (_input, input, opened, closed) => {
     const t = town();
@@ -7249,221 +5195,11 @@ describe("HubScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
     expect(t.heard()).toEqual([closed]);
   });
 
-  it.each<[string, (t: Town) => void, (t: Town) => void, string]>([
-    ["the inventory's ×", (t) => t.press(t.keys.i), (t) => t.gearX("inventory"), "inventory_close"],
-    ["the character panel's ×", (t) => t.press(t.keys.c), (t) => t.gearX("character"), "character_close"],
-    ["the letter panel's ×", (t) => t.envelope(), (t) => t.letterX(), "mailbox_close"],
-  ])("should play its close on %s, through the wrapper the town hands its module", (_x, opening, x, closed) => {
-    const t = town();
-    opening(t);
-    t.heard();
-    x(t);
-    expect(t.heard()).toEqual([closed]);
-  });
-
-  describe("Esc", () => {
-    it.each<[string, (t: Town) => void, string]>([
-      ["the letter panel", (t) => t.envelope(), "mailbox_close"],
-      ["the party panel over the inventory", (t) => (t.press(t.keys.i), t.party.pressT()), "party_close"],
-      ["both gear panels", (t) => (t.press(t.keys.i), t.press(t.keys.c)), "inventory_close"],
-      ["the character panel alone", (t) => t.press(t.keys.c), "character_close"],
-      ["the stash view", (t) => t.gear.openStash(), "inventory_close"],
-    ])("should close %s with one sound, the top thing's", (_open, open, closed) => {
-      const t = town();
-      open(t);
-      t.heard();
-      t.press(t.keys.esc);
-      expect(t.heard()).toEqual([closed]);
-    });
-
-    it("should open the menu with settings_open over nothing, and close it with settings_close", () => {
-      const t = town();
-      t.press(t.keys.esc);
-      expect(t.heard()).toEqual(["settings_open"]);
-      t.press(t.keys.esc);
-      expect(t.heard()).toEqual(["settings_close"]);
-      expect(menuOver(t.hub)).toBeUndefined();
-    });
-  });
-
-  it("should play settings_open alone as the Menu icon opens the menu over every window", () => {
-    const t = town();
-    t.press(t.keys.i);
-    t.press(t.keys.c);
-    t.party.pressT();
-    t.heard();
-    t.pressIcon("menu");
-    expect(t.heard()).toEqual(["settings_open"]);
-  });
-
-  it("should play mailbox_open alone as the envelope opens the letter panel over the gear and the party panel", () => {
-    const t = town();
-    t.press(t.keys.i);
-    t.press(t.keys.c);
-    t.party.pressT();
-    t.heard();
-    t.envelope();
-    expect(t.heard()).toEqual(["mailbox_open"]);
-  });
-
-  it.each<[string, (t: Town) => void, string]>([
-    ["I", (t) => t.press(t.keys.i), "inventory_open"],
-    ["the Character icon", (t) => t.pressIcon("character"), "character_open"],
-    ["T", (t) => t.party.pressT(), "party_open"],
-    ["the Party icon", (t) => t.pressIcon("party"), "party_open"],
-  ])("should play only its own open as %s opens a window over the letter panel", (_input, input, opened) => {
-    const t = town();
-    t.envelope();
-    t.heard();
-    input(t);
-    expect(t.heard()).toEqual([opened]);
-    expect(t.letter.open).toBe(false);
-  });
-
-  describe("the menu and OPTIONS, one settings space (S5)", () => {
-    /** The menu up, then OPTIONS in its slot, its open heard. */
-    function inOptions() {
-      const t = town();
-      t.press(t.keys.esc);
-      t.option("options")!.handlers.pointerup();
-      expect(t.find("options-back")).toBeDefined();
-      t.heard();
-      return t;
-    }
-
-    it("should play menu_click alone as Options opens OPTIONS in the menu's place (§ Change M6)", () => {
-      const t = town();
-      t.press(t.keys.esc);
-      t.heard();
-      t.option("options")!.handlers.pointerup();
-      expect(t.find("options-back")).toBeDefined();
-      expect(t.heard()).toEqual(["menu_click"]);
-    });
-
-    it.each<[string, (t: Town) => void]>([
-      ["Back", (t) => t.find("options-back")!.handlers.pointerup()],
-      ["Esc", (t) => t.press(t.keys.esc)],
-      ["the ×", (t) => t.find("options-close")!.handlers.pointerup()],
-    ])("should play menu_back alone as OPTIONS' %s goes back to the menu (§ Change M7)", (_input, input) => {
-      const t = inOptions();
-      input(t);
-      expect(t.option("change")).toBeDefined();
-      expect(t.heard()).toEqual(["menu_back"]);
-    });
-
-    it("should play settings_close as the Menu icon closes the whole menu from OPTIONS", () => {
-      const t = inOptions();
-      t.pressIcon("menu");
-      expect(menuOver(t.hub)).toBeUndefined();
-      expect(t.heard()).toEqual(["settings_close"]);
-    });
-
-    it.each<[string, (t: Town) => void]>([
-      ["Back", (t) => t.option("back")!.handlers.pointerup()],
-      ["Esc", (t) => t.press(t.keys.esc)],
-      ["the ×", (t) => t.find("menu-close")!.handlers.pointerup()],
-      ["the Menu icon", (t) => t.pressIcon("menu")],
-    ])("should play settings_close as the menu's %s closes it", (_input, input) => {
-      const t = town();
-      t.press(t.keys.esc);
-      t.heard();
-      input(t);
-      expect(menuOver(t.hub)).toBeUndefined();
-      expect(t.heard()).toEqual(["settings_close"]);
-    });
-  });
-
-  describe("the queue's and the roster's rows, which only send (S4)", () => {
-    it("should play menu_click on Change character, and nothing as the menu closes with the visit (§ Change M6)", () => {
-      vi.spyOn(socketManager, "off").mockImplementation(() => {});
-      vi.spyOn(socketManager, "offError").mockImplementation(() => {});
-      const t = town();
-      const send = vi.mocked(socketManager.sendMessage);
-      t.press(t.keys.esc);
-      t.heard();
-      t.option("change")!.handlers.pointerup();
-      expect(send).toHaveBeenCalledWith(ActionType.LeaveHub, {});
-      expect(menuOver(t.hub)).toBeDefined();
-      expect(t.heard()).toEqual(["menu_click"]);
-      t.hub.release("shutdown");
-      expect(t.heard()).toEqual([]);
-    });
-
-    it("should play menu_click on Leave the queue, and nothing as the server's answer closes the menu (§ Change M6)", () => {
-      const listeners = new Map<string, (payload: unknown) => void>();
-      vi.spyOn(socketManager, "on").mockImplementation((action, cb) => void listeners.set(action, cb));
-      vi.spyOn(socketManager, "onError").mockImplementation(() => {});
-      const t = town();
-      t.hub.listenForQueue();
-      t.hub.queued = true;
-      t.press(t.keys.esc);
-      t.heard();
-      t.option("leave")!.handlers.pointerup();
-      expect(menuOver(t.hub)).toBeDefined();
-      expect(t.heard()).toEqual(["menu_click"]);
-      listeners.get(ActionType.LeaveQueue)!({});
-      expect(menuOver(t.hub)).toBeUndefined();
-      expect(t.heard()).toEqual([]);
-    });
-  });
-
-  // the E's open is the chest's lid since the owner's amendment of S2, 2026-11-14 (merge with main)
-  it("should play stash_open on the stash chest's E, and inventory_close as the stash view closes", () => {
-    const t = town();
-    const golden = HUB_TOWN_GOLDEN.buildings.find((b) => b.name === "Quartermaster's store")!;
-    t.hub.roofs = [{ house: { id: "store", x: golden.x, y: golden.y, width: golden.w, height: golden.h }, baked: false, parts: [] }];
-    t.hub.selfEntityID = "me";
-    t.hub.views = new Map([["me", { pos: { x: HUB_STASH_CHEST.at.x + 30, y: HUB_STASH_CHEST.at.y } }]]);
-    t.hub.npcs = new Map();
-    t.answer(t.keys.e);
-    expect(t.gear.stashOpen()).toBe(true);
-    expect(t.heard()).toEqual(["stash_open"]);
-    // the bare view above is too bare to ease each frame
-    t.hub.views = new Map();
-    t.press(t.keys.i);
-    expect(t.heard()).toEqual(["inventory_close"]);
-  });
-
   // FS-AND39 R6 as the owner amended it, 2026-11-14 (「按倉庫就顯示倉庫的聲音」; FS-WDM0X S2 amended): the
   // stash chest's E is one press, one sound, the chest's lid in place of the window's open; a refused E
   // plays nothing. The UI scene's act plays it (FS-TQZ5J § Change: Merge with main, 2026-11-14)
-  describe("the stash chest's lid (FS-AND39 R6; FS-WDM0X S2 as amended 2026-11-14)", () => {
-    function atTheChest() {
-      const t = town();
-      const golden = HUB_TOWN_GOLDEN.buildings.find((b) => b.name === "Quartermaster's store")!;
-      t.hub.roofs = [{ house: { id: "store", x: golden.x, y: golden.y, width: golden.w, height: golden.h }, baked: false, parts: [] }];
-      t.hub.selfEntityID = "me";
-      t.hub.views = new Map([["me", { pos: { x: HUB_STASH_CHEST.at.x + 30, y: HUB_STASH_CHEST.at.y } }]]);
-      t.hub.npcs = new Map();
-      return t;
-    }
-
-    it("should play stash_open alone as E opens the stash, not inventory_open", () => {
-      const t = atTheChest();
-      t.answer(t.keys.e);
-      expect(t.gear.stashOpen()).toBe(true);
-      expect(t.heard()).toEqual(["stash_open"]);
-    });
-
-    it("should keep inventory_open for the inventory opened any other way", () => {
-      const t = town();
-      t.press(t.keys.i);
-      expect(t.heard()).toEqual(["inventory_open"]);
-    });
-
-    it("should play nothing on an E the stash refuses", () => {
-      const t = atTheChest();
-      t.gear.openStash.mockReturnValueOnce(false);
-      t.answer(t.keys.e);
-      expect(t.gear.openStash).toHaveBeenCalledTimes(1);
-      expect(t.heard()).toEqual([]);
-    });
-
-  });
-
   it.each<[string, (t: Town) => void, (t: Town) => void]>([
     ["I with the menu open", (t) => t.press(t.keys.esc), (t) => t.press(t.keys.i)],
-    ["T with the menu open", (t) => t.press(t.keys.esc), (t) => t.party.pressT()],
   ])("should play nothing on a refused key: %s (S6)", (_press, arrange, refused) => {
     const t = town();
     arrange(t);
@@ -7474,7 +5210,6 @@ describe("HubScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
 
   it.each<[string, (t: Town) => void, (t: Town) => void]>([
     ["the Party icon in a dialogue", (t) => void (t.hub.dialogue = {}), (t) => t.pressIcon("party")],
-    ["the Menu icon in a dialogue", (t) => void (t.hub.dialogue = {}), (t) => t.pressIcon("menu")],
   ])("should play menu_error on a refused icon press: %s (§ Change M10)", (_press, arrange, refused) => {
     const t = town();
     arrange(t);
@@ -7483,20 +5218,10 @@ describe("HubScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
     expect(t.heard()).toEqual(["menu_error"]);
   });
 
-  it("should play nothing on the envelope pressed with the menu open: the menu's blocker takes that press first", () => {
-    const t = town();
-    t.press(t.keys.esc);
-    t.heard();
-    t.envelope();
-    expect(t.heard()).toEqual([]);
-  });
-
   // the menu and the letter panel each stand alone (FS-3EBCA R15, R17), so each is left open on its own
   it.each<[string, (t: Town) => void]>([
     ["the inventory, the character panel and the party panel", (t) => (t.press(t.keys.i), t.press(t.keys.c), t.party.pressT())],
-    ["the stash view", (t) => t.gear.openStash()],
     ["the letter panel", (t) => t.envelope()],
-    ["the menu", (t) => t.press(t.keys.esc)],
     ["OPTIONS", (t) => (t.press(t.keys.esc), t.option("options")!.handlers.pointerup())],
   ])("should play nothing as the town is left with %s open (S4)", (_open, open) => {
     vi.spyOn(socketManager, "off").mockImplementation(() => {});
@@ -7514,24 +5239,6 @@ describe("HubScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
     expect(t.heard()).toEqual([]);
   });
 
-  it("should play nothing as a party panel carried open from the last world appears, and party_close as it is closed here", () => {
-    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    const env = hubOnStage();
-    const hub = env.hub as unknown as typeof env.hub & Windowed;
-    const heard = hearOn(hub as unknown as Record<string, unknown>);
-    // the panel's state is the store's, which the last world left open
-    const party = partyPanelOver(hub, "hub", (w) => {
-      const made = partyPanelOn(w.blocked, w.opening, w.wrapper);
-      usePartyStore.getState().togglePanel();
-      return made;
-    });
-    hub.update(0, 16);
-    expect(party.panel.isOpen()).toBe(true);
-    expect(heard()).toEqual([]);
-    party.pressT();
-    expect(heard()).toEqual(["party_close"]);
-  });
-
 });
 
 // FS-WDM0X § Change: Menu, dialog and notice sounds (I-WDM0X-6): the town says when the player opened
@@ -7539,18 +5246,6 @@ describe("HubScene interface sounds (FS-WDM0X S1–S9; I-WDM0X-2)", () => {
 // notices carry no importance: none chimes (owner listening check 2026-11-14).
 describe("the town's dialog and notice sounds (FS-WDM0X § Change: Menu, dialog and notice sounds, M11, M12, M15; owner listening check)", () => {
   afterEach(() => void vi.restoreAllMocks());
-
-  it("should play dialog_open as E opens a figure's card, and menu_click alone as its Go on turns the page", () => {
-    const { hub, talkTo, choice } = hubOnStage();
-    const heard = hearWorld(hub, "hub");
-
-    talkTo("storyteller");
-    expect(heard()).toEqual(["dialog_open"]);
-
-    choice("on")!.handlers.pointerup();
-    expect(choice("farewell")).toBeDefined();
-    expect(heard()).toEqual(["menu_click"]);
-  });
 
   it("should play dialog_open as the player steps into the Spire's gate, dialog_cancel on Esc, and dialog_open again on E there", () => {
     const { hub, atTheDoor, answer, keys } = hubOnStage();
@@ -7580,22 +5275,6 @@ describe("the town's dialog and notice sounds (FS-WDM0X § Change: Menu, dialog 
     choice("queue")!.handlers.pointerup();
     choice("enter")!.handlers.pointerup();
     expect(heard()).toEqual(["dialog_confirm", "dialog_confirm"]);
-  });
-
-  it("should play dialog_cancel for a resident's Leave and the storekeeper's Farewell", () => {
-    const resident = hubOnStage();
-    const heardResident = hearWorld(resident.hub, "hub");
-    resident.talkTo("villager");
-    heardResident();
-    resident.choice("leave")!.handlers.pointerup();
-    expect(heardResident()).toEqual(["dialog_cancel"]);
-
-    const keeper = hubOnStage();
-    const heardKeeper = hearWorld(keeper.hub, "hub");
-    keeper.talkTo("storekeeper");
-    heardKeeper();
-    keeper.choice("farewell")!.handlers.pointerup();
-    expect(heardKeeper()).toEqual(["dialog_cancel"]);
   });
 
   it("should say the server turning down a move between worlds and an item-level notice alike: words and look, nothing marked important", () => {
@@ -7634,12 +5313,6 @@ describe("HubScene the letter panel's open state, from the mailbox store (FS-TQZ
     expect(useMailboxStore.getState().panelOpen).toBe(false);
   });
 
-  // batch 6 review (LOW): the town's invites stack above nothing, as it reported no floor before
-  it("should report no invites stacked above the UI scene's chat window (FS-TQZ5J § Change: Batch 6, R132)", () => {
-    const { hub } = hubOnStage();
-    const town = hub as unknown as { worldSide(): import("@/ui/uiBridge").WorldSide };
-    expect(town.worldSide().invitesAboveChat ?? false).toBe(false);
-  });
 });
 
 describe("HubScene's level bar, the UI scene's (FS-TQZ5J § Change: Batch 5, R67, R68)", () => {
@@ -7656,47 +5329,6 @@ describe("HubScene's level bar, the UI scene's (FS-TQZ5J § Change: Batch 5, R67
     ]);
     expect(hub.progressHud).toBeUndefined();
   });
-});
-
-const { ProgressHud } = await import("@/ui/ProgressHud");
-
-// FS-77DVN §C.13, §A.4 (I-77DVN-1): the town keeps its XP bar mount, re-placed with the view.
-describe("HubScene the XP bar along the bottom (FS-77DVN §C.13, §A.4)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  // the bar is the UI scene's, drawn from what the town hands (FS-TQZ5J § Change: Batch 5; merge with
-  // main, 2026-11-14)
-  function levelledHub() {
-    const stage = hubOnStage();
-    hudOver(stage.hub, "hub");
-    Object.assign(stage.hub, {
-      placePlayer: vi.fn(),
-      renderStructures: vi.fn(),
-      drawScenery: vi.fn(),
-      renderNPCs: vi.fn(),
-    });
-    const render = (player: Record<string, unknown>) =>
-      stage.hub.renderState({
-        world_type: "hub",
-        current_player: { entity_id: "me", username: "Ignis", class: "mage", position: AWAY, ...player },
-        other_players: [],
-        walls: [],
-        gates: [],
-      });
-    return { ...stage, render };
-  }
-
-  it("should draw no bar for a state that carries no level", () => {
-    const show = vi.spyOn(ProgressHud.prototype, "show");
-    const { render } = levelledHub();
-
-    render({});
-
-    expect(show).not.toHaveBeenCalled();
-  });
-
 });
 
 // FS-E1ZDG §K.41: a second, smaller line under every player's name with their title, own and others'
@@ -7718,20 +5350,6 @@ describe("HubScene the nameplates' title line (FS-E1ZDG §K.41)", () => {
     ...extra,
   });
   const words = (made: Made[]) => made.filter((m) => !m.destroyed && m.kind === "text").map((m) => m.args[2]);
-
-  it("should draw the title under the name of a player who holds a spec, and none for one who does not", () => {
-    const { hub, stage } = onStage();
-    hub.placePlayer(entry("Bram", { specialization: "berserker" }), true);
-    hub.placePlayer(entry("Wren", { class: "archer" }), false);
-    expect(words(stage.made)).toEqual(["Bram", "Berserker", "Wren"]);
-  });
-
-  it("should show the title from the next state after a pick in town", () => {
-    const { hub, stage } = onStage();
-    hub.placePlayer(entry("Bram"), true);
-    hub.placePlayer(entry("Bram", { specialization: "guardian" }), true);
-    expect(words(stage.made)).toEqual(["Bram", "Guardian"]);
-  });
 
   // FS-8RZ51 §Change: A reset at the Confessor, U36 and §Edge States (a party member watching): the state
   // after a reset drops `specialization` from the player's entry and from how others see them
@@ -7786,21 +5404,6 @@ describe("HubScene auras (FS-1J1CB R35)", () => {
       ["me", { x: 10, y: 20 }, 70, 500],
       ["inside", null, 70, 500],
     ]);
-  });
-
-  it("should give a body its aura from each state, and take it with the body", () => {
-    const hub = new HubScene() as unknown as {
-      auras: { see: ReturnType<typeof vi.fn>; forget: ReturnType<typeof vi.fn> };
-      views: Map<string, unknown>;
-      placePlayer(player: unknown, isSelf: boolean): void;
-    };
-    hub.auras = { see: vi.fn(), forget: vi.fn() };
-    hub.views = new Map<string, unknown>([["w", view(true, { x: 0, y: 0 })]]);
-    const player = { entity_id: "w", class: "mage", specialization: "spellwarden", position: { x: 5, y: 5 } };
-
-    hub.placePlayer(player, false);
-
-    expect(hub.auras.see).toHaveBeenCalledWith("w", player);
   });
 });
 

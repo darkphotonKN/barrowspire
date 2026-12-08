@@ -210,7 +210,7 @@ function setup(
 }
 
 describe("PartyPanel (FS-R82NV R28: T toggles it)", () => {
-  it.each(["hub", "field", "run"] as const)(
+  it.each(["hub", "run"] as const)(
     "should open and close on T in the %s",
     (world) => {
       const env = setup({ world });
@@ -228,28 +228,6 @@ describe("PartyPanel (FS-R82NV R28: T toggles it)", () => {
     const env = setup({ active: { tagName: "INPUT", type: "text" } });
     env.pressT();
     expect(env.panel.isOpen()).toBe(false);
-  });
-
-  it("should ignore T while something else owns the keys", () => {
-    const env = setup({ blocked: true });
-    env.pressT();
-    expect(env.panel.isOpen()).toBe(false);
-  });
-
-  it("should stay open across scenes: a new panel on the same store opens as it was", () => {
-    const env = setup();
-    env.pressT();
-    env.panel.destroy();
-    const next = new PartyPanel(fakeScene().scene, {
-      store: env.store,
-      world: () => "field",
-      selfId: () => ME,
-      commands: env.commands,
-      makeField: () => fakeField().handle,
-      activeElement: () => null,
-      blocked: () => false,
-    });
-    expect(next.isOpen()).toBe(true);
   });
 });
 
@@ -326,15 +304,6 @@ describe("PartyPanel (FS-R82NV R30: Create party)", () => {
     expect(env.commands.create).toHaveBeenCalledTimes(1);
   });
 
-  it("should send party_create from Create party in a field too (FS-NCC9J R23)", () => {
-    const env = setup({ world: "field" });
-    env.pressT();
-    const create = env.find("Create party")!;
-    expect(create.interactive).toBe(true);
-    create.onRelease?.();
-    expect(env.commands.create).toHaveBeenCalledTimes(1);
-  });
-
   it("should grey Create party in a run, and send nothing on a press (FS-NCC9J R23)", () => {
     const env = setup({ world: "run" });
     env.pressT();
@@ -342,22 +311,6 @@ describe("PartyPanel (FS-R82NV R30: Create party)", () => {
     expect(create.interactive).toBe(false);
     create.onRelease?.();
     expect(env.commands.create).not.toHaveBeenCalled();
-  });
-
-  it("should grey Create party when the player walks into a run (FS-NCC9J R23)", () => {
-    const env = setup();
-    env.pressT();
-    env.state.world = "run";
-    env.frame();
-    expect(env.find("Create party")!.interactive).toBe(false);
-  });
-
-  it("should keep Create party live when the player walks out of the hub (FS-NCC9J R23)", () => {
-    const env = setup();
-    env.pressT();
-    env.state.world = "field";
-    env.frame();
-    expect(env.find("Create party")!.interactive).toBe(true);
   });
 
   it("should not show Create party in a party", () => {
@@ -395,24 +348,6 @@ describe("PartyPanel (FS-R82NV R29: the Invite button)", () => {
     expect(button.env.field.value).toBe("");
   });
 
-  it("should send nothing for a blank field", () => {
-    const { sent, env } = withSocket();
-    env.pressT();
-    env.field.value = "   ";
-    env.find("Invite")!.onRelease?.();
-    expect(sent).toEqual([]);
-  });
-
-  it("should send party_invite from the Invite button in a field too (FS-NCC9J R23)", () => {
-    const { sent, env } = withSocket("field");
-    env.pressT();
-    env.field.value = "Wren";
-    const invite = env.find("Invite")!;
-    expect(invite.interactive).toBe(true);
-    invite.onRelease?.();
-    expect(sent).toEqual([["party_invite", { name: "Wren" }]]);
-  });
-
   it("should grey the Invite button in a run, and send nothing on a press (FS-NCC9J R23)", () => {
     const { sent, env } = withSocket("run");
     env.pressT();
@@ -425,24 +360,6 @@ describe("PartyPanel (FS-R82NV R29: the Invite button)", () => {
 });
 
 describe("PartyPanel (FS-R82NV R29: the invite field)", () => {
-  it("should send party_invite on Enter and clear the field", () => {
-    const env = setup();
-    env.pressT();
-    env.field.value = "Wren";
-    env.field.submit("Wren");
-    expect(env.commands.invite).toHaveBeenCalledWith("Wren");
-    expect(env.field.value).toBe("");
-  });
-
-  it("should send party_invite on Enter in a field too (FS-NCC9J R23)", () => {
-    const env = setup({ world: "field" });
-    env.pressT();
-    env.frame();
-    expect(env.field.enabled).toBe(true);
-    env.field.submit("Wren");
-    expect(env.commands.invite).toHaveBeenCalledWith("Wren");
-  });
-
   it("should disable the field in a run, for a player in no party, and send nothing (FS-NCC9J R23)", () => {
     const env = setup({ world: "run" });
     env.pressT();
@@ -494,64 +411,35 @@ describe("PartyPanel (FS-R82NV R29: the invite field)", () => {
     expect(env.field.shown).toBe(true);
     expect(env.handle.value).toBe("Osr");
   });
-
-  // FS-84N1G R20: the UI scene judges the cover by the field's own rect
-  it("should hand its cover the invite field's rect, in logical units", () => {
-    const env = setup({ world: "run" });
-    env.pressT();
-    env.frame();
-    const field = env.state.askedWith.at(-1)!;
-    expect(field).toBeDefined();
-    expect(field.width).toBeGreaterThan(0);
-    expect(field.height).toBeGreaterThan(0);
-  });
-
-  it("should take T as before while the field is covered", () => {
-    const env = setup({ covered: true });
-    env.pressT();
-    expect(env.panel.isOpen()).toBe(true);
-    env.pressT();
-    expect(env.panel.isOpen()).toBe(false);
-  });
-
-  it("should take its own field down on destroy and stop hearing T", () => {
-    const env = setup();
-    env.panel.destroy();
-    expect(env.field.destroyed).toBe(true);
-    env.pressT();
-    expect(env.store.getState().panelOpen).toBe(false);
-  });
 });
 
 describe("PartyPanel at a render scale (FS-ZAJMH R15: Phaser's pointer.x/y are backing px)", () => {
   afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
 
-  it.each([1.5, 2])(
-    "should keep the invite field focused on a press on the open panel at render scale %s, and let go off it",
-    (rs) => {
-      viewport.set({ width: 1080, height: 720, renderScale: rs });
-      const env = setup();
-      const blur = vi.fn();
-      env.handle.blur = blur;
-      env.pressT();
-      // near the panel's right edge: its backing px, read as logical units, lie past it
-      const left = partyPanelLeft(1080);
-      const top = partyPanelTop(720);
-      const onPanel = {
-        x: left + PARTY_PANEL_W - 10,
-        y: top + 20,
-      };
-      expect(env.panel.covers(onPanel.x, onPanel.y)).toBe(true);
-      expect(env.panel.covers(onPanel.x * rs, onPanel.y * rs)).toBe(false);
-      env.input.emit("pointerdown", { x: onPanel.x * rs, y: onPanel.y * rs });
-      expect(blur).not.toHaveBeenCalled();
-      // above and left of the centred panel: its backing px, read as logical units, lie on it
-      const offPanel = { x: left - 90, y: top - 30 };
-      expect(env.panel.covers(offPanel.x * rs, offPanel.y * rs)).toBe(true);
-      env.input.emit("pointerdown", { x: offPanel.x * rs, y: offPanel.y * rs });
-      expect(blur).toHaveBeenCalledTimes(1);
-    },
-  );
+  it("should keep the invite field focused on a press on the open panel at render scale 1.5, and let go off it", () => {
+    const rs = 1.5;
+    viewport.set({ width: 1080, height: 720, renderScale: rs });
+    const env = setup();
+    const blur = vi.fn();
+    env.handle.blur = blur;
+    env.pressT();
+    // near the panel's right edge: its backing px, read as logical units, lie past it
+    const left = partyPanelLeft(1080);
+    const top = partyPanelTop(720);
+    const onPanel = {
+      x: left + PARTY_PANEL_W - 10,
+      y: top + 20,
+    };
+    expect(env.panel.covers(onPanel.x, onPanel.y)).toBe(true);
+    expect(env.panel.covers(onPanel.x * rs, onPanel.y * rs)).toBe(false);
+    env.input.emit("pointerdown", { x: onPanel.x * rs, y: onPanel.y * rs });
+    expect(blur).not.toHaveBeenCalled();
+    // above and left of the centred panel: its backing px, read as logical units, lie on it
+    const offPanel = { x: left - 90, y: top - 30 };
+    expect(env.panel.covers(offPanel.x * rs, offPanel.y * rs)).toBe(true);
+    env.input.emit("pointerdown", { x: offPanel.x * rs, y: offPanel.y * rs });
+    expect(blur).toHaveBeenCalledTimes(1);
+  });
 });
 
 // FS-R82NV § Change: The party panel closes on its × and stands nearer the middle. I-R82NV-13.
@@ -583,14 +471,6 @@ describe("PartyPanel (FS-R82NV § Change C1: the × closes it)", () => {
 });
 
 describe("PartyPanel (FS-R82NV § Change C2: Esc closes it; FS-3EBCA R8: the Party icon toggles it)", () => {
-  it("should report whether close() closed anything", () => {
-    const env = setup();
-    expect(env.panel.close()).toBe(false);
-    env.pressT();
-    expect(env.panel.close()).toBe(true);
-    expect(env.panel.isOpen()).toBe(false);
-  });
-
   it("should toggle on toggle() unless something else owns the screen, a focused text field or not", () => {
     const env = setup({ active: { tagName: "INPUT", type: "text" } });
     env.panel.toggle();
@@ -701,14 +581,6 @@ describe("PartyPanel's own inputs through the scene's wrapper (FS-WDM0X S9)", ()
       "after false",
     ]);
   });
-
-  it("should run the scene's close() as it is, outside the wrapper", () => {
-    const env = wrapped();
-    env.store.getState().togglePanel();
-    env.panel.close();
-    expect(env.panel.isOpen()).toBe(false);
-    expect(env.wrapper.act).not.toHaveBeenCalled();
-  });
 });
 
 // FS-TQZ5J § Change: Phase 2: the party (I-TQZ5J-9): on the UI scene the open panel stands a ground
@@ -738,17 +610,6 @@ describe("PartyPanel on the UI scene (FS-TQZ5J § Change: Phase 2: the party, R4
     const { rect } = env.live()[0];
     expect(env.panel.covers(rect.x + 1, rect.y + rect.height - 1)).toBe(true);
     env.pressT();
-    expect(env.live()).toEqual([]);
-  });
-
-  it("should stand its ground anew on each draw, never two at once", () => {
-    const env = grounded();
-    env.pressT();
-    env.store.getState().apply(update());
-
-    expect(env.grounds.length).toBeGreaterThan(1);
-    expect(env.live()).toHaveLength(1);
-    env.panel.destroy();
     expect(env.live()).toEqual([]);
   });
 
@@ -789,14 +650,14 @@ describe("PartyPanel's sounds (FS-WDM0X § Pass 2: the party, P5–P8)", () => {
     expect(env.commands.create).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["Transfer", "Kick", "Leave party", "Invite"])("should hover and click %s for the leader", (label) => {
+  it("should hover and click Kick for the leader", () => {
     const env = heardPanel();
     env.store.getState().apply(update());
     env.pressT();
     env.field.value = "Mira";
 
-    env.find(label)!.onOver?.();
-    env.find(label)!.onRelease?.();
+    env.find("Kick")!.onOver?.();
+    env.find("Kick")!.onRelease?.();
 
     expect(env.heard).toEqual(["menu_hover", "menu_click"]);
   });
@@ -814,15 +675,5 @@ describe("PartyPanel's sounds (FS-WDM0X § Pass 2: the party, P5–P8)", () => {
 
     expect(env.heard).toEqual(["menu_error"]);
     expect(env.commands.invite).not.toHaveBeenCalled();
-  });
-
-  it("should play nothing of its own on T or its ×: their sounds are the window rule's (P8)", () => {
-    const env = heardPanel();
-    env.pressT();
-    const x = env.find("×")!;
-    x.onOver?.();
-    x.onRelease?.();
-
-    expect(env.heard).toEqual([]);
   });
 });

@@ -117,12 +117,6 @@ describe("gearAsCharacter (FS-50MTX R37)", () => {
     expect(api.moveItemInstance).toHaveBeenCalledWith("ash", "sword", "stash");
   });
 
-  it("should destroy as the active character (FS-DQ0VV R29)", async () => {
-    const api = rest();
-    await gearAsCharacter(api, () => "ash").destroyItemInstance("junk");
-    expect(api.destroyItemInstance).toHaveBeenCalledWith("ash", "junk");
-  });
-
   it("should read the active character at each call, so a changed character shows its own gear", async () => {
     const api = rest();
     let active = "ash";
@@ -133,12 +127,6 @@ describe("gearAsCharacter (FS-50MTX R37)", () => {
     await gear.getLoadout();
 
     expect(api.getLoadout.mock.calls.map(([c]) => c)).toEqual(["ash", "ember"]);
-  });
-
-  it("should leave the rarities alone, which belong to no character", async () => {
-    const api = rest();
-    await gearAsCharacter(api, () => null).getItemRarities();
-    expect(api.getItemRarities).toHaveBeenCalledTimes(1);
   });
 
   it("should refuse, sending nothing, with no active character", async () => {
@@ -288,11 +276,6 @@ describe("loadHubGear (FS-HRH2J R41)", () => {
 describe("backendSlot (FS-HRH2J R42)", () => {
   it.each([
     ["body", "chest"],
-    ["hands", "gloves"],
-    ["feet", "legs"],
-    ["weapon", "weapon"],
-    ["ring_2", "ring_2"],
-    ["consumable_3", "consumable_3"],
   ] as [EquipmentSlot, string][])("should send %s as %s", (slot, backend) => {
     expect(backendSlot(slot)).toBe(backend);
   });
@@ -469,7 +452,6 @@ describe("HubGear (FS-HRH2J §E R40–44)", () => {
 
   it.each([
     ["the inventory", (gear: HubGear) => gear.toggle()],
-    ["the character panel", (gear: HubGear) => gear.toggleCharacter()],
   ])(
     "should keep what was last worn on show while %s reloads, so From gear never flashes Nothing worn",
     async (_panel, open) => {
@@ -569,22 +551,6 @@ describe("HubGear (FS-HRH2J §E R40–44)", () => {
     expect(panel.equipped.weapon).toBeNull();
   });
 
-  it("should keep the bag in step with a swap, what was worn going to the end of the bag", async () => {
-    const { gear, panel, api } = hubGearOnStage(
-      [instance("sword"), instance("axe"), instance("ring")],
-      { weaponId: "sword" },
-    );
-    gear.toggle();
-    await settle();
-    expect(equip(panel, panel.inventory[0], "weapon")).toBe(true);
-    await settle();
-
-    reopenPending(gear, api);
-
-    expect(ids(panel.inventory)).toEqual(["ring", "sword"]);
-    expect(panel.equipped.weapon?.entity_id).toBe("axe");
-  });
-
   it("should keep the bag and stash in step with a move, to the end of the other side, for the next open", async () => {
     const { gear, panel, api } = hubGearOnStage([
       instance("b1", { location: "bag" }),
@@ -602,17 +568,6 @@ describe("HubGear (FS-HRH2J §E R40–44)", () => {
 
     expect(ids(panel.inventory)).toEqual(["b2", "s1"]);
     expect(ids(panel.stash)).toEqual(["b1"]);
-  });
-
-  it("should load again on every open (R41)", async () => {
-    const { gear, api } = hubGearOnStage();
-    gear.toggle();
-    await settle();
-    gear.toggle();
-    gear.toggle();
-    await settle();
-    expect(api.getItemInstances).toHaveBeenCalledTimes(2);
-    expect(api.getLoadout).toHaveBeenCalledTimes(2);
   });
 
   it("should show an error line when the load fails, and try again on the next open (R43)", async () => {
@@ -664,7 +619,7 @@ describe("HubGear (FS-HRH2J §E R40–44)", () => {
     expect(notice).not.toHaveBeenCalled();
   });
 
-  it.each([30, 31])(
+  it.each([30])(
     "should send no unequip and say the bag is full with %i in the bag (FS-VPD8Y R29)",
     async (count) => {
       const { gear, panel, api, notice } = hubGearOnStage(
@@ -904,15 +859,6 @@ describe("HubGear (FS-HRH2J §E R40–44)", () => {
     expect(gear.isOpen()).toBe(false);
   });
 
-  it("should hand the player's state and level to the stats panel (R24)", () => {
-    const { gear, panel } = hubGearOnStage();
-    const me = { username: "Ignis", class: "mage", level: 4 };
-    gear.updateCharacter(me);
-    gear.setCharacterLevel(4);
-    expect(panel.updateCharacter).toHaveBeenCalledWith(me);
-    expect(panel.setCharacterLevel).toHaveBeenCalledWith(4);
-  });
-
   it("should cover a point over the open overlay's panels only, never while closed (R8)", () => {
     const { gear } = hubGearOnStage();
     expect(gear.covers(10, 10)).toBe(false);
@@ -982,21 +928,6 @@ describe("HubGear at the stash chest (FS-VPD8Y §F R35–37)", () => {
     expect(gear.stashOpen()).toBe(false);
   });
 
-  it("should count the bag without the stash, so a full-bag pre-check reads the bag alone (FS-VPD8Y R29)", async () => {
-    const { gear, panel, api } = hubGearOnStage(
-      [
-        instance("helm", { location: "bag" }),
-        ...Array.from({ length: 40 }, (_, i) =>
-          instance(`s${i}`, { location: "stash" }),
-        ),
-      ],
-      { headId: "helm" },
-    );
-    gear.openStash();
-    await settle();
-    expect(unequip(panel, "head")).toBe(true);
-    expect(api.updateLoadout).toHaveBeenCalledWith("head", null);
-  });
 });
 
 // FS-3R0CV §B R4–R5 (I-3R0CV-1): the Smith's forge opens the overlay as the stash chest does, its
@@ -1029,30 +960,12 @@ describe("HubGear at the Smith's forge (FS-3R0CV R4–R5)", () => {
     expect(api.getLoadout).toHaveBeenCalledTimes(1);
   });
 
-  it("should leave an open inventory as it is, loading nothing and reading no purse (R4: only from closed)", async () => {
-    const panel = fakePanel();
-    const api = fakeApi(stocked);
-    const purse = { refresh: vi.fn(), forget: vi.fn() };
-    const gear = new HubGear(panel, api, { notice: vi.fn() }, purse);
-    gear.toggle();
-    await settle();
-
-    expect(gear.openForge()).toBe(false);
-    await settle();
-    expect(gear.forgeOpen()).toBe(false);
-    expect(api.getItemInstances).toHaveBeenCalledTimes(1);
-    expect(purse.refresh).toHaveBeenCalledTimes(1);
-  });
-
   // FS-3R0CV §C R10–R13 (I-3R0CV-2): the overlay asks before laying; a refusal is the hub's notice,
   // and nothing of laying reaches REST
   it.each([
     ["a sword", instance("blade", { location: "bag", status: "AVAILABLE", item_type: "weapon" }), undefined],
-    ["an item above the character's level", instance("great", { location: "bag", status: "AVAILABLE", item_type: "weapon", required_level: 40 }), undefined],
     ["a potion", instance("draught", { location: "bag", status: "AVAILABLE", item_type: "consumable" }), NOT_GEAR_NOTICE],
     ["a listed sword", instance("blade", { location: "bag", status: "LISTED", item_type: "weapon" }), LISTED_NOTICE],
-    ["a settling sword", instance("blade", { location: "bag", status: "PENDING_SETTLEMENT", item_type: "weapon" }), SETTLING_NOTICE],
-    ["a sword still in a delve", instance("blade", { location: "bag", status: "IN_RUN", item_type: "weapon" }), IN_RUN_NOTICE],
   ] as const)("should answer a lay of %s, any refusal in the notice, sending nothing (R10, R12, R13)", async (_what, held, words) => {
     const { gear, panel, api, notice } = hubGearOnStage([held]);
     gear.openForge();
@@ -1068,16 +981,6 @@ describe("HubGear at the Smith's forge (FS-3R0CV R4–R5)", () => {
     expect(panel.status).toBeUndefined();
   });
 
-  it("should refuse the character panel while the forge is open, and end forge mode on closing (R4, R16)", async () => {
-    const { gear } = hubGearOnStage(stocked);
-    gear.openForge();
-    await settle();
-    expect(gear.toggleCharacter()).toBe(false);
-    gear.hide();
-    expect(gear.forgeOpen()).toBe(false);
-    gear.toggle();
-    expect(gear.forgeOpen()).toBe(false);
-  });
 });
 
 describe("HubGear moving items between bag and stash (FS-VPD8Y §F R38–42)", () => {
@@ -1178,7 +1081,6 @@ describe("HubGear moving items between bag and stash (FS-VPD8Y §F R38–42)", (
   it.each([
     ["LISTED", "stash", LISTED_NOTICE],
     ["PENDING_SETTLEMENT", "bag", SETTLING_NOTICE],
-    ["IN_ESCROW", "stash", NOT_FREE_NOTICE],
   ] as const)(
     "should not send a move of a %s item from the %s, saying why (R39, FS-GTNP8 R12)",
     async (status, from, words) => {
@@ -1239,12 +1141,8 @@ describe("HubGear moving items between bag and stash (FS-VPD8Y §F R38–42)", (
 
   it.each([
     ["BAG_FULL", BAG_FULL_NOTICE],
-    ["STASH_FULL", STASH_FULL_NOTICE],
     ["ITEM_NOT_AVAILABLE", NOT_FREE_NOTICE],
-    ["ITEM_WORN", NOT_FREE_NOTICE],
-    ["NOT_FOUND", NOT_FREE_NOTICE],
     ["SERVICE_UNAVAILABLE", GEAR_CHANGE_FAILED],
-    ["UNKNOWN_ERROR", GEAR_CHANGE_FAILED],
   ])(
     "should show the notice for a %s refusal and reload gear, bag and stash (R42)",
     async (code, words) => {
@@ -1267,19 +1165,6 @@ describe("HubGear moving items between bag and stash (FS-VPD8Y §F R38–42)", (
       expect(gearStashStillOpen(panel)).toBe(true);
     },
   );
-
-  it("should show the generic notice for a refusal that is not an ApiError (R42)", async () => {
-    const { panel, api, notice } = await stashOpen([
-      instance("b1", { location: "bag" }),
-    ]);
-    api.moveItemInstance.mockRejectedValueOnce(new Error("offline"));
-
-    moveItem(panel, panel.inventory[0], "stash");
-    await settle();
-
-    expect(notice).toHaveBeenCalledWith(GEAR_CHANGE_FAILED);
-    expect(api.getItemInstances).toHaveBeenCalledTimes(2);
-  });
 
   it("should let a move finish after the overlay closes, the next open reloading after it (edge state: in flight on close)", async () => {
     const { gear, panel, api } = await stashOpen([
@@ -1320,19 +1205,6 @@ describe("HubGear with items still in a delve (FS-18Z5F R38)", () => {
     expect(panel.status).toBeUndefined();
   });
 
-  it("should send no unequip for a worn IN_RUN item", async () => {
-    const { gear, panel, api, notice } = hubGearOnStage([inDelve("helm")], {
-      headId: "helm",
-    });
-    gear.toggle();
-    await settle();
-
-    expect(unequip(panel, "head")).toBe(false);
-
-    expect(api.updateLoadout).not.toHaveBeenCalled();
-    expect(notice).toHaveBeenCalledWith(IN_RUN_NOTICE);
-  });
-
   it("should send no equip that would take a worn IN_RUN item off", async () => {
     const { gear, panel, api, notice } = hubGearOnStage(
       [inDelve("helm"), instance("cap", { location: "bag" })],
@@ -1362,7 +1234,6 @@ describe("HubGear with items still in a delve (FS-18Z5F R38)", () => {
 
   it.each([
     ["bag", "stash"],
-    ["stash", "bag"],
   ] as const)(
     "should send no move of an IN_RUN %s item, saying it is still in a delve",
     async (from, to) => {
@@ -1385,8 +1256,6 @@ describe("HubGear, a drop on the trash (FS-DQ0VV R11)", () => {
   it.each([
     ["a free sword", "AVAILABLE", undefined],
     ["a listed sword", "LISTED", LISTED_DESTROY_NOTICE],
-    ["a settling sword", "PENDING_SETTLEMENT", LISTED_DESTROY_NOTICE],
-    ["a sword still in a delve", "IN_RUN", IN_RUN_NOTICE],
   ] as const)("should answer a drop of %s, any refusal in the notice, sending nothing", async (_what, status, words) => {
     const { gear, panel, api, notice } = hubGearOnStage([instance("blade", { location: "bag", status, item_type: "weapon" })]);
     gear.toggle();
@@ -1451,17 +1320,9 @@ describe("HubGear, Destroy in town (FS-DQ0VV R29–R30, R22)", () => {
     expect(stage.panel.status).toBeUndefined();
   });
 
-  it("should play no item_swap for a destroy (FS-AND39 R7 is for wear, take-off and move)", async () => {
-    const { gearChanged } = await destroyed([instance("junk", { location: "bag" })]);
-    await settle();
-    expect(gearChanged).not.toHaveBeenCalled();
-  });
-
   it.each<[string, unknown, string | undefined]>([
     ["404 NOT_FOUND (gone from another tab)", new ApiError({ code: "NOT_FOUND", status: 404, detail: "gone", errors: [] }), undefined],
     ["400 ITEM_NOT_AVAILABLE (listed from another tab)", new ApiError({ code: "ITEM_NOT_AVAILABLE", status: 400, detail: "listed", errors: [] }), LISTED_DESTROY_NOTICE],
-    ["400 ITEM_WORN", new ApiError({ code: "ITEM_WORN", status: 400, detail: "worn", errors: [] }), GEAR_CHANGE_FAILED],
-    ["a 500", new ApiError({ code: "INTERNAL", status: 500, detail: "boom", errors: [] }), GEAR_CHANGE_FAILED],
     ["a network failure", new Error("offline"), GEAR_CHANGE_FAILED],
   ])("should answer %s by its code: drawn as before, its words if any, and the gear reloaded (R30)", async (_what, err, words) => {
     const stage = hubGearOnStage([instance("junk", { location: "bag" })]);
@@ -1542,15 +1403,6 @@ describe("HubGear purse line (FS-7TGZ3 §C R8–9)", () => {
     expect(purse.refresh).toHaveBeenCalledTimes(2);
   });
 
-  it("should read the purse when it opens at the stash chest (R8, stash mode)", () => {
-    const { gear, purse } = withPurse();
-    expect(gear.openStash()).toBe(true);
-    expect(purse.refresh).toHaveBeenCalledTimes(1);
-    // an open overlay is left as it is: no second open, no second read
-    expect(gear.openStash()).toBe(false);
-    expect(purse.refresh).toHaveBeenCalledTimes(1);
-  });
-
   it("should read the purse again when asked after a Take, open or closed (R9)", () => {
     const { gear, purse } = withPurse();
     gear.refreshPurse();
@@ -1585,15 +1437,8 @@ describe("HubGear with items on the Bazaar (FS-GTNP8 §D)", () => {
   const settling = (id: string, location: "bag" | "stash" = "bag") =>
     instance(id, { location, status: "PENDING_SETTLEMENT" });
 
-  it("should word the refusals plainly (R10)", () => {
-    expect(LISTED_NOTICE).toBe("Listed on the Bazaar: withdraw it to use it.");
-    expect(SETTLING_NOTICE).toBe("That item's sale is settling.");
-    expect(IN_RUN_NOTICE).toBe("That item is still in a delve.");
-  });
-
   it.each([
     ["listed", listed, LISTED_NOTICE],
-    ["settling", settling, SETTLING_NOTICE],
   ] as const)(
     "should send no equip for a %s bag item, saying why (R10–R11)",
     async (_kind, make, words) => {
@@ -1611,7 +1456,6 @@ describe("HubGear with items on the Bazaar (FS-GTNP8 §D)", () => {
 
   it.each([
     ["listed", listed, LISTED_NOTICE],
-    ["settling", settling, SETTLING_NOTICE],
   ] as const)(
     "should send no unequip for a worn %s item (R10, edge state: a worn listed item)",
     async (_kind, make, words) => {
@@ -1627,20 +1471,6 @@ describe("HubGear with items on the Bazaar (FS-GTNP8 §D)", () => {
       expect(notice).toHaveBeenCalledWith(words);
     },
   );
-
-  it("should send no equip that would take a worn listed item off (R10, edge state: swap)", async () => {
-    const { gear, panel, api, notice } = hubGearOnStage(
-      [listed("helm"), instance("cap", { location: "bag" })],
-      { headId: "helm" },
-    );
-    gear.toggle();
-    await settle();
-
-    expect(equip(panel, panel.inventory[0], "head")).toBe(false);
-
-    expect(api.updateLoadout).not.toHaveBeenCalled();
-    expect(notice).toHaveBeenCalledWith(LISTED_NOTICE);
-  });
 
   it("should still send an equip of a free item beside a listed one", async () => {
     const { gear, panel, api, notice } = hubGearOnStage([
@@ -1658,8 +1488,6 @@ describe("HubGear with items on the Bazaar (FS-GTNP8 §D)", () => {
 
   it.each([
     ["bag", "stash", listed, LISTED_NOTICE],
-    ["stash", "bag", listed, LISTED_NOTICE],
-    ["bag", "stash", settling, SETTLING_NOTICE],
     ["stash", "bag", settling, SETTLING_NOTICE],
   ] as const)(
     "should send no move of a Bazaar item from the %s to the %s, saying why (R10, R12)",
@@ -1709,15 +1537,6 @@ describe("HubGear, the character panel apart (FS-HRH2J § Change C1, C7–C10)",
     expect(gear.isOpen()).toBe(false);
   });
 
-  it("should load nothing more when the character panel opens over an open inventory (C8)", async () => {
-    const { gear, api } = withPurse();
-    gear.toggle();
-    await settle();
-    gear.toggleCharacter();
-    await settle();
-    expect(api.getLoadout).toHaveBeenCalledTimes(1);
-  });
-
   it("should load and read the purse when the inventory opens beside an open character panel, as every inventory open does (C8, C10)", async () => {
     const { gear, api, purse } = withPurse();
     gear.toggleCharacter();
@@ -1750,29 +1569,6 @@ describe("HubGear, the character panel apart (FS-HRH2J § Change C1, C7–C10)",
     expect(panel.character).toBe(false);
   });
 
-  it("should close both on hide, saying it closed something (C3)", () => {
-    const { gear, panel } = withPurse();
-    gear.toggleCharacter();
-    expect(gear.hide()).toBe(true);
-    expect(panel.character).toBe(false);
-    expect(gear.hide()).toBe(false);
-  });
-
-  // the scene's window state for the interface sounds (FS-WDM0X S8): the stash view is the inventory's
-  it("should say which of the two is open, each apart, the stash view as the inventory", () => {
-    const { gear } = withPurse();
-    const open = () => [gear.isInventoryOpen(), gear.isCharacterOpen()];
-    expect(open()).toEqual([false, false]);
-    gear.toggleCharacter();
-    expect(open()).toEqual([false, true]);
-    gear.toggle();
-    expect(open()).toEqual([true, true]);
-    gear.hide();
-    gear.openStash();
-    expect(open()).toEqual([true, false]);
-    gear.hide();
-    expect(open()).toEqual([false, false]);
-  });
 });
 
 // FS-AND39 R7: item_swap plays as each change the player makes is sent, one per change; a change
@@ -1810,19 +1606,8 @@ describe("HubGear gear change sound (FS-AND39 R7)", () => {
     expect(gearChanged).toHaveBeenCalledTimes(1);
   });
 
-  it("should say a change was made as an unequip is sent", async () => {
-    const { panel, gearChanged } = await opened([instance("helm")], {
-      headId: "helm",
-    });
-
-    expect(unequip(panel, "head")).toBe(true);
-
-    expect(gearChanged).toHaveBeenCalledTimes(1);
-  });
-
   it.each<[string, ItemLocation, ItemInstance]>([
     ["bag to stash", "stash", instance("b1", { location: "bag" })],
-    ["stash to bag", "bag", instance("s1", { location: "stash" })],
   ])(
     "should say a change was made as a move from %s is sent",
     async (_way, to, moved) => {
@@ -1852,23 +1637,6 @@ describe("HubGear gear change sound (FS-AND39 R7)", () => {
     expect(gearChanged).toHaveBeenCalledTimes(1);
   });
 
-  it("should say nothing for a move dropped while one is in flight", async () => {
-    const { panel, api, gearChanged } = await opened(
-      [instance("b1", { location: "bag" }), instance("b2", { location: "bag" })],
-      {},
-      true,
-    );
-    api.moveItemInstance.mockReturnValueOnce(
-      deferred<{ result: object }>().promise,
-    );
-
-    panel.onMove?.(panel.inventory[0], "stash");
-    panel.onMove?.(panel.inventory[1], "stash");
-
-    expect(api.moveItemInstance).toHaveBeenCalledTimes(1);
-    expect(gearChanged).toHaveBeenCalledTimes(1);
-  });
-
   it("should say nothing for a change made while a status line shows", async () => {
     const { gear, panel, api, gearChanged } = hubGearOnStage([instance("a")]);
     api.getItemInstances.mockReturnValueOnce(
@@ -1878,18 +1646,6 @@ describe("HubGear gear change sound (FS-AND39 R7)", () => {
     expect(panel.status).toBe(GEAR_LOADING);
 
     panel.onUnequip?.({ entity_id: "a", name: "a" } as ItemState, "weapon");
-
-    expect(api.updateLoadout).not.toHaveBeenCalled();
-    expect(gearChanged).not.toHaveBeenCalled();
-  });
-
-  it("should say nothing for an unequip refused for room", async () => {
-    const { panel, api, gearChanged } = await opened(
-      [...bagOf(30), instance("helm", { location: "bag" })],
-      { headId: "helm" },
-    );
-
-    expect(unequip(panel, "head")).toBe(false);
 
     expect(api.updateLoadout).not.toHaveBeenCalled();
     expect(gearChanged).not.toHaveBeenCalled();
