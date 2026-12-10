@@ -1,7 +1,9 @@
 package quest
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/google/uuid"
@@ -49,19 +51,47 @@ type StoredQuest struct {
 	Completion int
 }
 
+// later is whichever of two states is further on: states only move forward
+// (R35).
+func later(a, b State) State {
+	if stateOrder[b] > stateOrder[a] {
+		return b
+	}
+	return a
+}
+
+var stateOrder = map[State]int{StateInProgress: 0, StateReady: 1, StatePayingOut: 2, StateDone: 3}
+
+// SavedProgress is what a save writes of one held quest: its progress and
+// its state, either only ever raised (R35).
+type SavedProgress struct {
+	QuestID  string
+	State    State
+	Progress []int
+}
+
 // tracker is the quest module's in-memory copy of one seated character's
 // quest state (CONTEXT "Tracker", R32): every row the character has, done
-// and void ones included, loaded when they are seated.
+// and void ones included, loaded when they are seated, and which quests
+// have progress not yet saved.
 //
-// Its lock is its own and guards quests alone: a command takes it to read
-// and to write after its database call, never across one, and a fact counted
-// on a world's loop (slice 5) takes it briefly the same way, so nothing on a
-// loop ever waits on the database or on a command (R33).
+// Its lock is its own and guards quests and unsaved alone: a command takes
+// it to read and to write after its database call, never across one, and a
+// fact counted on a world's loop takes it briefly the same way, so nothing
+// on a loop ever waits on the database or on a command (R33).
+//
+// writes is a second, separate token, held across every database write of
+// the tracker's quests: a command's accept or abandon and a save. A save
+// therefore never lands between an abandon and an accept that follows it,
+// and never writes a quest's old progress over its new acceptance. Nothing
+// on a loop takes it.
 type tracker struct {
 	characterID uuid.UUID
+	writes      chan struct{}
 
-	mu     sync.Mutex
-	quests map[string]questState
+	mu      sync.Mutex
+	quests  map[string]questState
+	unsaved map[string]struct{}
 }
 
 // questState is one quest's state and progress in a tracker. Progress is
@@ -73,7 +103,12 @@ type questState struct {
 }
 
 func newTracker(characterID uuid.UUID, rows []StoredQuest) *tracker {
-	t := &tracker{characterID: characterID, quests: make(map[string]questState, len(rows))}
+	t := &tracker{
+		characterID: characterID,
+		writes:      make(chan struct{}, 1),
+		quests:      make(map[string]questState, len(rows)),
+		unsaved:     map[string]struct{}{},
+	}
 	for _, row := range rows {
 		t.quests[row.QuestID] = questState{state: row.State, progress: slices.Clone(row.Progress)}
 	}
@@ -91,14 +126,105 @@ func (t *tracker) forget(questID string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.quests, questID)
+	delete(t.unsaved, questID)
 }
 
-// replace takes every row as loaded, replacing what it held.
-func (t *tracker) replace(rows []StoredQuest) {
-	fresh := newTracker(t.characterID, rows)
+/**
+* merge takes what is stored into the tracker without losing what it counted
+* and has not saved (R34, R35): a stored quest it lacks is added; one it holds
+* keeps, per objective, the higher progress of the two and the later state;
+* one no longer stored (abandoned from another seat) is dropped. A quest left
+* ahead of what is stored stays unsaved; one equal to it is saved.
+**/
+func (t *tracker) merge(rows []StoredQuest) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.quests = fresh.quests
+
+	stored := make(map[string]StoredQuest, len(rows))
+	for _, row := range rows {
+		stored[row.QuestID] = row
+	}
+	for id := range t.quests {
+		if _, kept := stored[id]; !kept {
+			delete(t.quests, id)
+			delete(t.unsaved, id)
+		}
+	}
+	for id, row := range stored {
+		mine, held := t.quests[id]
+		if !held {
+			t.quests[id] = questState{state: row.State, progress: slices.Clone(row.Progress)}
+			delete(t.unsaved, id)
+			continue
+		}
+		merged := questState{state: later(mine.state, row.State), progress: highest(mine.progress, row.Progress)}
+		t.quests[id] = merged
+		if merged.state == row.State && slices.Equal(merged.progress, row.Progress) {
+			delete(t.unsaved, id)
+		} else {
+			t.unsaved[id] = struct{}{}
+		}
+	}
+}
+
+// highest is each objective's higher progress of a and b; the longer of the
+// two decides how many objectives there are.
+func highest(a, b []int) []int {
+	out := make([]int, max(len(a), len(b)))
+	for i := range out {
+		if i < len(a) {
+			out[i] = a[i]
+		}
+		if i < len(b) && b[i] > out[i] {
+			out[i] = b[i]
+		}
+	}
+	return out
+}
+
+// takeUnsaved is every quest with progress not yet saved, in id order, which
+// are then counted saved; restoreUnsaved puts them back when the save fails.
+func (t *tracker) takeUnsaved() []SavedProgress {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]SavedProgress, 0, len(t.unsaved))
+	for id := range t.unsaved {
+		q := t.quests[id]
+		out = append(out, SavedProgress{QuestID: id, State: q.state, Progress: slices.Clone(q.progress)})
+	}
+	clear(t.unsaved)
+	slices.SortFunc(out, func(a, b SavedProgress) int { return strings.Compare(a.QuestID, b.QuestID) })
+	return out
+}
+
+// restoreUnsaved marks again as unsaved each quest of a save that failed,
+// unless it is no longer held.
+func (t *tracker) restoreUnsaved(saves []SavedProgress) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, save := range saves {
+		if _, held := t.quests[save.QuestID]; held {
+			t.unsaved[save.QuestID] = struct{}{}
+		}
+	}
+}
+
+// hasUnsaved reports whether any quest has progress not yet saved.
+func (t *tracker) hasUnsaved() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.unsaved) > 0
+}
+
+// holdWrites takes the tracker's write token within ctx; a wait cut short
+// answers ctx's error and holds nothing.
+func (t *tracker) holdWrites(ctx context.Context) (release func(), err error) {
+	select {
+	case t.writes <- struct{}{}:
+		return func() { <-t.writes }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // stateOf is the quest's state here; false for none.

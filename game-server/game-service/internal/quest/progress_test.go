@@ -1,0 +1,426 @@
+package quest
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// FS-VHYYH §B R15–R17; §C R23; §D R29; §E R32–R35, R37. I-VHYYH-5.
+
+// killQuests are the quests counting is tried on, every one from the warden:
+// ten bone archers; three elites; a boss and a top boss; two ghouls and five
+// of anything at once; one escape.
+func killQuests() *Catalogue {
+	kill := func(count int, filter map[string]string) Objective {
+		return Objective{Kind: facts.KindMonsterKilled, Filter: filter, Count: count, Label: "Kill"}
+	}
+	quest := func(id string, objectives ...Objective) Definition {
+		return Definition{ID: id, Name: id, Giver: "warden", TurnIn: "warden", Objectives: objectives}
+	}
+	return newCatalogue([]Definition{
+		quest("bones", kill(10, map[string]string{facts.AttrMonster: "bone_archer"})),
+		quest("elites", kill(3, map[string]string{facts.AttrElite: "true"})),
+		quest("bosses", kill(1, map[string]string{facts.AttrBoss: "true"}), kill(1, map[string]string{facts.AttrTopBoss: "true"})),
+		quest("pair", kill(2, map[string]string{facts.AttrMonster: "ghoul"}), kill(5, map[string]string{})),
+		quest("escape", Objective{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Escape"}),
+	})
+}
+
+// newKillRig is a quest rig over killQuests whose saver runs, saving only
+// when asked: its periodic interval is longer than any test.
+func newKillRig(t *testing.T) *questRig {
+	t.Helper()
+	rig := newQuestRig(t)
+	rig.module.catalogue = killQuests()
+	rig.module.saveEvery = time.Hour
+	rig.run(t)
+	return rig
+}
+
+// run runs the module's saver until the test ends.
+func (r *questRig) run(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.module.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+}
+
+// kill is a monster_killed fact credited to the rig's member and character.
+func (r *questRig) kill(monster string, flags ...string) facts.Fact {
+	attributes := map[string]string{
+		facts.AttrMonster: monster, facts.AttrElite: "false", facts.AttrBoss: "false",
+		facts.AttrChampion: "false", facts.AttrTopBoss: "false",
+	}
+	for _, flag := range flags {
+		attributes[flag] = "true"
+	}
+	return facts.Fact{Kind: facts.KindMonsterKilled, MemberID: r.member, CharacterID: r.character, Attributes: attributes, Count: 1}
+}
+
+// progressOf is a quest_progress payload read back.
+type progressMessage struct {
+	QuestID   string
+	Objective int
+	Progress  int
+	State     string
+}
+
+// awaitProgress is the next message sent, which must be a quest_progress.
+func (r *questRig) awaitProgress(t *testing.T) progressMessage {
+	t.Helper()
+	message, ok := r.messenger.await()
+	require.True(t, ok, "a quest_progress is sent")
+	require.Equal(t, r.member, message.memberID)
+	require.Equal(t, string(constants.ActionQuestProgress), message.action)
+	return progressMessage{
+		QuestID:   message.payload["quest_id"].(string),
+		Objective: message.payload["objective"].(int),
+		Progress:  message.payload["progress"].(int),
+		State:     message.payload["state"].(string),
+	}
+}
+
+// heldProgress is the tracker's progress and state of a quest.
+func (r *questRig) heldProgress(t *testing.T, questID string) ([]int, State) {
+	t.Helper()
+	tracker, ok := r.module.seats.trackerOf(r.member, r.character)
+	require.True(t, ok, "the member has a tracker")
+	held, ok := tracker.stateOf(questID)
+	require.True(t, ok, "the tracker holds %s", questID)
+	return held.progress, held.state
+}
+
+// The RED of the issue: a held kill quest at 9 of 10, one matching fact: the
+// quest is ready to turn in, the client is told on the consuming call, and
+// it is saved at once, not at the interval (R15, R23, R29, R34).
+func TestConsumeFact_MeetsTheLastObjective_ReadyToldAndSavedAtOnce(t *testing.T) {
+	rig := newKillRig(t)
+	rig.stored(StateInProgress, "bones", 9)
+	rig.seat(t)
+
+	rig.module.ConsumeFact(rig.kill("bone_archer"))
+
+	progress, state := rig.heldProgress(t, "bones")
+	assert.Equal(t, []int{10}, progress)
+	assert.Equal(t, StateReady, state)
+	select {
+	case message := <-rig.messenger.messages:
+		assert.Equal(t, string(constants.ActionQuestProgress), message.action)
+		assert.Equal(t, map[string]interface{}{"quest_id": "bones", "objective": 0, "progress": 10, "state": "ready_to_turn_in"}, message.payload)
+	default:
+		t.Fatal("quest_progress is sent before ConsumeFact returns")
+	}
+	require.Eventually(t, func() bool {
+		row, _ := rig.store.row(rig.character, "bones")
+		return row.State == StateReady
+	}, time.Second, time.Millisecond, "saved at once")
+	row, _ := rig.store.row(rig.character, "bones")
+	assert.Equal(t, []int{10}, row.Progress)
+}
+
+// Which kills advance which objective (R15, R16): the kind must be the
+// objective's and every filter attribute equal the fact's; a flag filter
+// matches only kills carrying the flag.
+func TestConsumeFact_Matching_OnlyKindAndEveryFilterAttribute(t *testing.T) {
+	type held struct {
+		quest    string
+		progress []int
+	}
+	cases := []struct {
+		name string
+		held []held
+		fact func(r *questRig) facts.Fact
+		want map[string][]int
+	}{
+		{
+			name: "the named monster advances",
+			held: []held{{"bones", []int{0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("bone_archer") },
+			want: map[string][]int{"bones": {1}},
+		},
+		{
+			name: "another monster advances nothing",
+			held: []held{{"bones", []int{0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("ghoul") },
+			want: map[string][]int{"bones": {0}},
+		},
+		{
+			name: "another kind advances nothing",
+			held: []held{{"bones", []int{0}}, {"elites", []int{0}}},
+			fact: func(r *questRig) facts.Fact {
+				return facts.Fact{Kind: facts.KindRunEscaped, MemberID: r.member, CharacterID: r.character, Attributes: map[string]string{}, Count: 1}
+			},
+			want: map[string][]int{"bones": {0}, "elites": {0}},
+		},
+		{
+			name: "an elite filter takes no ordinary kill",
+			held: []held{{"elites", []int{0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("ghoul") },
+			want: map[string][]int{"elites": {0}},
+		},
+		{
+			name: "an elite filter takes an elite of any monster",
+			held: []held{{"elites", []int{0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("ghoul", facts.AttrElite) },
+			want: map[string][]int{"elites": {1}},
+		},
+		{
+			name: "a champion is no elite",
+			held: []held{{"elites", []int{0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("ghoul", facts.AttrChampion) },
+			want: map[string][]int{"elites": {0}},
+		},
+		{
+			name: "a boss filter takes a boss, not as a top boss",
+			held: []held{{"bosses", []int{0, 0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("lich", facts.AttrBoss) },
+			want: map[string][]int{"bosses": {1, 0}},
+		},
+		{
+			name: "a top boss filter takes a top boss",
+			held: []held{{"bosses", []int{0, 0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("lich", facts.AttrTopBoss) },
+			want: map[string][]int{"bosses": {0, 1}},
+		},
+		{
+			name: "a kill that is both meets both",
+			held: []held{{"bosses", []int{0, 0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("lich", facts.AttrBoss, facts.AttrTopBoss) },
+			want: map[string][]int{"bosses": {1, 1}},
+		},
+		{
+			name: "an empty filter takes any kill, beside a filtered objective of the same quest",
+			held: []held{{"pair", []int{0, 0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("ghoul") },
+			want: map[string][]int{"pair": {1, 1}},
+		},
+		{
+			name: "one kill counts toward every quest it matches",
+			held: []held{{"bones", []int{4}}, {"pair", []int{0, 0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("bone_archer") },
+			want: map[string][]int{"bones": {5}, "pair": {0, 1}},
+		},
+		{
+			name: "an escape advances an escape objective",
+			held: []held{{"escape", []int{0}}},
+			fact: func(r *questRig) facts.Fact {
+				return facts.Fact{Kind: facts.KindRunEscaped, MemberID: r.member, CharacterID: r.character, Attributes: map[string]string{}, Count: 1}
+			},
+			want: map[string][]int{"escape": {1}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := newKillRig(t)
+			for _, h := range tc.held {
+				rig.stored(StateInProgress, h.quest, h.progress...)
+			}
+			rig.seat(t)
+
+			rig.module.ConsumeFact(tc.fact(rig))
+
+			for quest, want := range tc.want {
+				progress, _ := rig.heldProgress(t, quest)
+				assert.Equal(t, want, progress, quest)
+			}
+		})
+	}
+}
+
+// Progress stops at the count: a met objective takes no more, and a count
+// larger than what is left fills it and no further (R15).
+func TestConsumeFact_AtTheCount_StopsThere(t *testing.T) {
+	rig := newKillRig(t)
+	rig.stored(StateInProgress, "pair", 2, 3)
+	rig.stored(StateInProgress, "bones", 8)
+	rig.seat(t)
+
+	rig.module.ConsumeFact(rig.kill("ghoul"))
+	progress, state := rig.heldProgress(t, "pair")
+	assert.Equal(t, []int{2, 4}, progress, "the met ghoul objective stays at 2")
+	assert.Equal(t, StateInProgress, state)
+	assert.Equal(t, progressMessage{QuestID: "pair", Objective: 1, Progress: 4, State: "in_progress"}, rig.awaitProgress(t),
+		"only the objective that moved is sent")
+
+	five := rig.kill("bone_archer")
+	five.Count = 5
+	rig.module.ConsumeFact(five)
+	progress, state = rig.heldProgress(t, "bones")
+	assert.Equal(t, []int{10}, progress)
+	assert.Equal(t, StateReady, state)
+	assert.Equal(t, progressMessage{QuestID: "bones", Objective: 0, Progress: 10, State: "ready_to_turn_in"}, rig.awaitProgress(t))
+}
+
+// A quest's objectives all count at once, in no order; it is ready only when
+// the last is met, whichever that is (R16, R23).
+func TestConsumeFact_ObjectivesInAnyOrder_ReadyOnTheLast(t *testing.T) {
+	rig := newKillRig(t)
+	rig.stored(StateInProgress, "bosses", 0, 0)
+	rig.seat(t)
+
+	rig.module.ConsumeFact(rig.kill("lich", facts.AttrTopBoss))
+	assert.Equal(t, progressMessage{QuestID: "bosses", Objective: 1, Progress: 1, State: "in_progress"}, rig.awaitProgress(t))
+
+	rig.module.ConsumeFact(rig.kill("lich", facts.AttrBoss))
+	assert.Equal(t, progressMessage{QuestID: "bosses", Objective: 0, Progress: 1, State: "ready_to_turn_in"}, rig.awaitProgress(t))
+	_, state := rig.heldProgress(t, "bosses")
+	assert.Equal(t, StateReady, state)
+}
+
+// A quest ready, paying out or done counts nothing more, and is not sent.
+func TestConsumeFact_QuestNotInProgress_NothingCounted(t *testing.T) {
+	for _, state := range []State{StateReady, StatePayingOut, StateDone} {
+		t.Run(string(state), func(t *testing.T) {
+			rig := newKillRig(t)
+			rig.stored(state, "pair", 2, 4)
+			rig.seat(t)
+
+			rig.module.ConsumeFact(rig.kill("ghoul"))
+
+			progress, _ := rig.heldProgress(t, "pair")
+			assert.Equal(t, []int{2, 4}, progress)
+			assert.True(t, rig.messenger.quiet())
+		})
+	}
+}
+
+// A fact counts nothing for a member with no tracker here, for another
+// character than the tracker's, toward a void quest, or with no count (R37,
+// R9).
+func TestConsumeFact_NoTrackerOrNotTheTrackersCharacter_NothingCounted(t *testing.T) {
+	t.Run("never seated", func(t *testing.T) {
+		rig := newKillRig(t)
+		rig.stored(StateInProgress, "bones", 0)
+
+		rig.module.ConsumeFact(rig.kill("bone_archer"))
+
+		assert.True(t, rig.messenger.quiet())
+	})
+	t.Run("load failed", func(t *testing.T) {
+		rig := newKillRig(t)
+		rig.stored(StateInProgress, "bones", 0)
+		rig.store.loadErr = assert.AnError
+		rig.module.Seated(rig.member, rig.character)
+		rig.awaitSettled(t)
+
+		rig.module.ConsumeFact(rig.kill("bone_archer"))
+
+		assert.True(t, rig.messenger.quiet())
+		require.NoError(t, rig.module.Flush(context.Background()))
+		row, _ := rig.store.row(rig.character, "bones")
+		assert.Equal(t, []int{0}, row.Progress)
+	})
+	t.Run("another character", func(t *testing.T) {
+		rig := newKillRig(t)
+		rig.stored(StateInProgress, "bones", 0)
+		rig.seat(t)
+		fact := rig.kill("bone_archer")
+		fact.CharacterID = uuid.New()
+
+		rig.module.ConsumeFact(fact)
+
+		progress, _ := rig.heldProgress(t, "bones")
+		assert.Equal(t, []int{0}, progress)
+		assert.True(t, rig.messenger.quiet())
+	})
+	t.Run("void quest", func(t *testing.T) {
+		rig := newKillRig(t)
+		rig.stored(StateInProgress, "removed_from_the_game", 0)
+		rig.seat(t)
+
+		rig.module.ConsumeFact(rig.kill("bone_archer"))
+
+		assert.True(t, rig.messenger.quiet())
+	})
+	t.Run("no count", func(t *testing.T) {
+		rig := newKillRig(t)
+		rig.stored(StateInProgress, "bones", 0)
+		rig.seat(t)
+		fact := rig.kill("bone_archer")
+		fact.Count = 0
+
+		rig.module.ConsumeFact(fact)
+
+		assert.True(t, rig.messenger.quiet())
+	})
+}
+
+// An objective advanced short of its count is sent at once but not saved
+// at once: it waits for the interval (R29, R34).
+func TestConsumeFact_ObjectiveNotMet_SentNowSavedLater(t *testing.T) {
+	rig := newKillRig(t)
+	rig.stored(StateInProgress, "bones", 0)
+	rig.seat(t)
+
+	rig.module.ConsumeFact(rig.kill("bone_archer"))
+
+	assert.Equal(t, progressMessage{QuestID: "bones", Objective: 0, Progress: 1, State: "in_progress"}, rig.awaitProgress(t))
+	time.Sleep(50 * time.Millisecond)
+	row, _ := rig.store.row(rig.character, "bones")
+	assert.Equal(t, []int{0}, row.Progress, "not saved before the interval")
+}
+
+// The quest_progress payload on the wire, as the client reads it (R29).
+func TestAdvance_Payload_WireShape(t *testing.T) {
+	encoded, err := json.Marshal(advance{questID: "thin_the_dead", objective: 0, progress: 7, state: StateInProgress}.payload())
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"quest_id":"thin_the_dead","objective":0,"progress":7,"state":"in_progress"}`, string(encoded))
+}
+
+// Progress is kept when the delver dies (R17): a death is no fact and no
+// release, and the seat home in the hub after it loads what was counted.
+func TestSeated_HomeAfterADeath_ProgressKept(t *testing.T) {
+	rig := newKillRig(t)
+	rig.stored(StateInProgress, "bones", 0)
+	rig.seat(t)
+	for range 3 {
+		rig.module.ConsumeFact(rig.kill("bone_archer"))
+		rig.awaitProgress(t)
+	}
+
+	// the delver dies; the run sends them home: a seat in the hub
+	list := rig.seat(t)
+
+	assert.Equal(t, []HeldQuest{{QuestID: "bones", State: StateInProgress, Progress: []int{3}}}, list.Held)
+	row, _ := rig.store.row(rig.character, "bones")
+	assert.Equal(t, []int{3}, row.Progress, "saved before the seat's load")
+}
+
+// Every quest_progress carries all four fields, its state always one the
+// client accepts, whether the fact changed the state or not: the client
+// drops one without them (R29).
+func TestConsumeFact_EveryProgressMessage_CarriesAllFourFields(t *testing.T) {
+	rig := newKillRig(t)
+	rig.stored(StateInProgress, "pair", 1, 3)
+	rig.seat(t)
+
+	rig.module.ConsumeFact(rig.kill("ghoul")) // both advance; ghoul met, quest still in progress
+	rig.module.ConsumeFact(rig.kill("troll")) // the last objective met: ready
+
+	for range 3 {
+		message, ok := rig.messenger.await()
+		require.True(t, ok)
+		require.Equal(t, string(constants.ActionQuestProgress), message.action)
+		assert.Len(t, message.payload, 4)
+		assert.IsType(t, "", message.payload["quest_id"])
+		assert.IsType(t, 0, message.payload["objective"])
+		assert.IsType(t, 0, message.payload["progress"])
+		assert.Contains(t, []string{"in_progress", "ready_to_turn_in", "paying_out"}, message.payload["state"])
+	}
+	assert.True(t, rig.messenger.quiet())
+}

@@ -222,3 +222,77 @@ func TestMigrations_DownThenUp_Clean(t *testing.T) {
 	_, err := NewRepository(db).Load(context.Background(), uuid.New())
 	assert.NoError(t, err)
 }
+
+// storedRow is the character's one stored quest.
+func storedRow(t *testing.T, repo *Repository, characterID uuid.UUID) StoredQuest {
+	t.Helper()
+	rows, err := repo.Load(context.Background(), characterID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	return rows[0]
+}
+
+// A save raises each objective to the higher of stored and saved, never
+// lowers one, and moves in progress to ready, never back (R35): a stale
+// tracker's save changes nothing a newer one wrote.
+func TestRepository_Save_OnlyRaisesProgressAndMovesStateForward(t *testing.T) {
+	repo := NewRepository(questTestDB(t))
+	ctx := context.Background()
+	character := uuid.New()
+	_, err := repo.Accept(ctx, acceptedRow(character, uuid.New(), "pair", 2))
+	require.NoError(t, err)
+
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateInProgress, Progress: []int{1, 3}}}))
+	assert.Equal(t, []int{1, 3}, storedRow(t, repo, character).Progress)
+
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateInProgress, Progress: []int{2, 0}}}))
+	row := storedRow(t, repo, character)
+	assert.Equal(t, []int{2, 3}, row.Progress, "the lower objective is not lowered")
+	assert.Equal(t, StateInProgress, row.State)
+
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateReady, Progress: []int{2, 5}}}))
+	row = storedRow(t, repo, character)
+	assert.Equal(t, []int{2, 5}, row.Progress)
+	assert.Equal(t, StateReady, row.State)
+
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateInProgress, Progress: []int{0, 4}}}))
+	row = storedRow(t, repo, character)
+	assert.Equal(t, []int{2, 5}, row.Progress, "a stale save lowers nothing")
+	assert.Equal(t, StateReady, row.State, "nor moves the state back")
+}
+
+// A save never moves a quest paying out or done (R35).
+func TestRepository_Save_PayingOutOrDone_StateUnchanged(t *testing.T) {
+	for _, state := range []State{StatePayingOut, StateDone} {
+		t.Run(string(state), func(t *testing.T) {
+			db := questTestDB(t)
+			repo := NewRepository(db)
+			ctx := context.Background()
+			character := uuid.New()
+			_, err := repo.Accept(ctx, acceptedRow(character, uuid.New(), "bones", 1))
+			require.NoError(t, err)
+			setState(t, db, character, "bones", state)
+
+			require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "bones", State: StateReady, Progress: []int{10}}}))
+
+			assert.Equal(t, state, storedRow(t, repo, character).State)
+		})
+	}
+}
+
+// A save of a quest with no row, abandoned meanwhile, writes nothing (R22).
+func TestRepository_Save_Abandoned_NotBroughtBack(t *testing.T) {
+	repo := NewRepository(questTestDB(t))
+	ctx := context.Background()
+	character := uuid.New()
+	_, err := repo.Accept(ctx, acceptedRow(character, uuid.New(), "bones", 1))
+	require.NoError(t, err)
+	_, err = repo.Abandon(ctx, character, "bones")
+	require.NoError(t, err)
+
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "bones", State: StateReady, Progress: []int{10}}}))
+
+	rows, err := repo.Load(ctx, character)
+	require.NoError(t, err)
+	assert.Empty(t, rows)
+}

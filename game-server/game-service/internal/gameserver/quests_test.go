@@ -46,6 +46,7 @@ type fakeQuests struct {
 	seats    chan questSeat
 	calls    chan questCall
 	released chan uuid.UUID
+	handoffs chan uuid.UUID
 
 	mu sync.Mutex
 	// every command waits for it to close
@@ -55,7 +56,7 @@ type fakeQuests struct {
 }
 
 func newFakeQuests() *fakeQuests {
-	return &fakeQuests{seats: make(chan questSeat, 64), calls: make(chan questCall, 64), released: make(chan uuid.UUID, 64)}
+	return &fakeQuests{seats: make(chan questSeat, 64), calls: make(chan questCall, 64), released: make(chan uuid.UUID, 64), handoffs: make(chan uuid.UUID, 64)}
 }
 
 func (q *fakeQuests) Seated(memberID, characterID uuid.UUID) {
@@ -63,6 +64,8 @@ func (q *fakeQuests) Seated(memberID, characterID uuid.UUID) {
 }
 
 func (q *fakeQuests) Released(memberID uuid.UUID) { q.released <- memberID }
+
+func (q *fakeQuests) HandingOff(memberID uuid.UUID) { q.handoffs <- memberID }
 
 func (q *fakeQuests) Accept(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
 	return q.command(ctx, questCall{"accept", memberID, characterID, questID})
@@ -275,6 +278,34 @@ func TestCleanUpClient_QuestModuleReleased(t *testing.T) {
 	case <-time.After(startSoloSettle):
 		t.Fatal("the quest module was never told")
 	}
+}
+
+// A member sent a world_handoff is being handed to another pod: the quest
+// module is told, so it saves their progress at once (FS-VHYYH §E R34). Both
+// ways a handoff is sent are told: to the member, and on their connection.
+func TestWorldHandoff_QuestModuleToldHandingOff(t *testing.T) {
+	handoff := types.Message{Action: string(constants.ActionWorldHandoff), Payload: map[string]interface{}{"addr": "10.0.0.2:8080"}}
+	awaitHandoff := func(t *testing.T, quests *fakeQuests) uuid.UUID {
+		t.Helper()
+		select {
+		case memberID := <-quests.handoffs:
+			return memberID
+		case <-time.After(startSoloSettle):
+			t.Fatal("the quest module was never told")
+			return uuid.Nil
+		}
+	}
+
+	t.Run("to the member", func(t *testing.T) {
+		rig, quests, wren, _, _ := newQuestRig(t, 600, 600)
+		require.NoError(t, rig.server.sender.SendMessageToPlayer(wren.ID, handoff))
+		assert.Equal(t, wren.ID, awaitHandoff(t, quests))
+	})
+	t.Run("on their connection", func(t *testing.T) {
+		rig, quests, wren, conn, _ := newQuestRig(t, 600, 600)
+		require.NoError(t, rig.server.sender.SendMessageToConn(conn, handoff))
+		assert.Equal(t, wren.ID, awaitHandoff(t, quests))
+	})
 }
 
 // What the quest module asks of the game: the level of the character in

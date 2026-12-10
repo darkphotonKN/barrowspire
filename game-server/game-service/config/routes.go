@@ -126,6 +126,9 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 	// ADR-0121). The server is built with it and it is bound to the server
 	// before anything connects
 	questModule := quest.NewModule(quests, quest.NewRepository(db))
+	// its only source of progress: every fact, counted on the publishing
+	// world's loop (FS-VHYYH §B R10, §E R33, ADR-0122 Decision 6)
+	factOutlet.Subscribe(questModule)
 	// the one announcer: the matchmaker publishes create steps with it, the
 	// server publishes handoff steps to the other pods. FS-K2HKP §Requirements 20.
 	// the game service also settles every field visit through the same
@@ -168,6 +171,9 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 	// the quest module asks the server where its members stand and sends
 	// them their quest lists through it
 	questModule.Bind(server, server)
+	// the saver writes what the trackers count back to the database, off
+	// every loop, until shutdown (FS-VHYYH §E R34)
+	go questModule.Run(ctx)
 
 	// -- routes --
 	router.GET("/game/ws", auth.WSAuthMiddleware(authClient), server.HandleWebSocketConnection)
@@ -209,6 +215,14 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 		// attempt under way may still commit, so let it finish before the
 		// database closes (FS-GV8WN §C R10)
 		gameService.Drain()
+		// quest progress counted and not yet saved, while the database is
+		// still open (FS-VHYYH §E R34), bounded so a stuck database cannot
+		// hold up exit
+		flushCtx, cancelFlush := context.WithTimeout(context.Background(), questFlushTimeout)
+		if err := questModule.Flush(flushCtx); err != nil {
+			slog.Warn("quest progress not all saved at shutdown", "error", err)
+		}
+		cancelFlush()
 		return closeAll()
 	}
 
@@ -217,6 +231,9 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 
 // a little over the matchmaker's own delete timeout
 const matchmakerStopTimeout = 3 * time.Second
+
+// how long shutdown waits for the quest module's last save
+const questFlushTimeout = 3 * time.Second
 
 // how long shutdown waits for the hub's loop to close the party registry
 const partiesCloseWait = 3 * time.Second

@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/gameserver"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/quest"
@@ -14,6 +15,7 @@ var (
 	_ gameserver.Quests = (*quest.Module)(nil)
 	_ quest.Game        = (*gameserver.Server)(nil)
 	_ quest.Messenger   = (*gameserver.Server)(nil)
+	_ facts.Subscriber  = (*quest.Module)(nil)
 )
 
 /**

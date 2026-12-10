@@ -68,6 +68,13 @@ const (
 	// "progress": [n, ...] }], "available": ["<quest id>", ...], "cap" }.
 	// FS-VHYYH §D R28, R30, R31.
 	ActionQuestList Action = "quest_list"
+	// ActionQuestProgress is one objective of a held quest advanced by a
+	// fact, sent to the connection on the tick it happened, never in the
+	// tick snapshot: payload { "quest_id", "objective" (its 0-based index in
+	// the definition's order), "progress" (the new count), "state" (the
+	// quest's state after it: in_progress or ready_to_turn_in) }. FS-VHYYH
+	// §D R29, R30.
+	ActionQuestProgress Action = "quest_progress"
 
 	// ActionEnterField is a hub member at a field gate asking to walk into
 	// this pod's channel of that field; payload { "field": "<id>" }.

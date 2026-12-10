@@ -88,6 +88,41 @@ func (r *Repository) Abandon(ctx context.Context, characterID uuid.UUID, questID
 	return affectedOne(result)
 }
 
+/**
+* Save writes the character's progress of each quest (R34, R35). Each
+* objective's stored progress becomes the higher of the stored and the saved,
+* and the stored state moves from in progress to ready to turn in when the
+* saved one is ready, never back: a save from a stale tracker, on this pod or
+* another, changes nothing a newer one wrote. Only rows that exist are
+* touched, so a quest abandoned meanwhile stays abandoned.
+**/
+func (r *Repository) Save(ctx context.Context, characterID uuid.UUID, quests []SavedProgress) error {
+	for _, quest := range quests {
+		progress := make(pq.Int64Array, len(quest.Progress))
+		for i, p := range quest.Progress {
+			progress[i] = int64(p)
+		}
+		_, err := r.db.ExecContext(ctx, `
+			UPDATE quest_states
+			SET progress = ARRAY(
+					SELECT GREATEST(COALESCE(merged.stored, 0), COALESCE(merged.saved, 0))
+					FROM unnest(quest_states.progress, $3::INTEGER[]) WITH ORDINALITY AS merged(stored, saved, objective)
+					ORDER BY merged.objective),
+				state = CASE
+					WHEN $4::BOOLEAN AND quest_states.state = $5::VARCHAR THEN $6::VARCHAR
+					ELSE quest_states.state
+				END,
+				updated_at = CURRENT_TIMESTAMP
+			WHERE character_id = $1 AND quest_id = $2`,
+			characterID, quest.QuestID, progress,
+			quest.State == StateReady, string(StateInProgress), string(StateReady))
+		if err != nil {
+			return fmt.Errorf("save quest %s for %s: %w", quest.QuestID, characterID, err)
+		}
+	}
+	return nil
+}
+
 // rowsAffecter is the part of sql.Result a write reads.
 type rowsAffecter interface {
 	RowsAffected() (int64, error)
