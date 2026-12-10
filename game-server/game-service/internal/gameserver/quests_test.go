@@ -247,9 +247,33 @@ func TestQuestCommand_NoQuestModule_TryAgain(t *testing.T) {
 	assert.Equal(t, "thin_the_dead", reply.Payload["quest_id"])
 }
 
+// awaitSeatsOf waits until the module has been told a seat for each of want,
+// and returns the seats told, by member. A seat for anyone else fails.
+func (q *fakeQuests) awaitSeatsOf(t *testing.T, want ...*types.Player) map[uuid.UUID]questSeat {
+	t.Helper()
+	seats := make(map[uuid.UUID]questSeat, len(want))
+	for range want {
+		seat := q.awaitSeat(t)
+		seats[seat.memberID] = seat
+	}
+	for _, player := range want {
+		assert.Equal(t, questSeat{player.ID, player.Character.ID}, seats[player.ID], "%s seated as their character", player.Username)
+	}
+	return seats
+}
+
+// assertNoSeatYet fails if the module has already been told a seat: what
+// follows is the seat under test, never one left over from the setup.
+func (q *fakeQuests) assertNoSeatYet(t *testing.T) {
+	t.Helper()
+	require.Empty(t, q.seats, "the setup told the quest module of a seat")
+}
+
 // The module is told of every seat, as the character seated, so it sends the
-// quest list: entering the hub, walking into a field, a run of one, and
-// coming home from it (R28).
+// quest list: entering the hub, walking into a field, crossing a field's gate
+// into the next, walking home from a field, a run of one, a matched run and a
+// party's run, coming home from a run at its end or by leaving it early, a
+// resumed run, and a reconnect's announcement (R28; FS-29KSH §Requirements 15).
 func TestSeats_EveryWorld_QuestModuleTold(t *testing.T) {
 	t.Run("hub", func(t *testing.T) {
 		quests := newFakeQuests()
@@ -290,6 +314,122 @@ func TestSeats_EveryWorld_QuestModuleTold(t *testing.T) {
 
 		rig.server.ReturnPlayersToHub(run.ID)
 		assert.Equal(t, questSeat{wren.ID, wren.Character.ID}, quests.awaitSeat(t), "seated home in the hub")
+	})
+
+	t.Run("across a field's gate", func(t *testing.T) {
+		quests := newFakeQuests()
+		rig := newLinkedRig(t, WithQuests(quests))
+		wren, conn, inbox := rig.atMeadowsGate(t, "Wren")
+		rig.enterA(t, wren, conn, inbox)
+		quests.awaitSeat(t) // seated in A
+
+		crossTo(t, rig.server, conn, inbox, testFieldB)
+
+		assert.Equal(t, questSeat{wren.ID, wren.Character.ID}, quests.awaitSeat(t), "seated in B")
+	})
+
+	t.Run("home from a field", func(t *testing.T) {
+		rig, quests, wren, conn, inbox := newQuestRig(t, 1960, 360)
+		rig.enterMeadows(t, wren, conn, inbox)
+		quests.awaitSeat(t) // seated in the Meadows
+		rig.walkToEntrance(t, wren, conn)
+
+		sendAction(rig.server, conn, constants.ActionLeaveField)
+
+		reply, _ := inbox.await(string(constants.ActionWorldEntered), string(constants.ActionLeaveField))
+		require.Equal(t, string(constants.ActionWorldEntered), reply.Action, "got error %q", startSoloErrorOf(reply))
+		require.Equal(t, string(types.WorldTypeHub), reply.Payload["world_type"])
+		assert.Equal(t, questSeat{wren.ID, wren.Character.ID}, quests.awaitSeat(t), "seated home in the hub")
+	})
+
+	t.Run("home from a run left early", func(t *testing.T) {
+		rig, quests, wren, conn, inbox := newQuestRig(t, 600, 600)
+		// a teammate still in play keeps the run going past Wren's escape
+		kaelen, _, _ := rig.inHubAt(t, "Kaelen", &websocket.Conn{}, 640, 600)
+		run := rig.server.CreateGameSession(&types.ResolvedMatchedPlayers{LocalPlayers: []*types.Player{wren, kaelen}})
+		t.Cleanup(run.Shutdown)
+		leaveRunEscape(t, run, wren.ID)
+		require.Eventually(t, func() bool {
+			frame := inbox.latestFrame(run.ID)
+			return frame != nil && frame.EscapedCount > 0
+		}, startSoloSettle, 5*time.Millisecond, "the tick never saw the escape")
+		quests.assertNoSeatYet(t)
+
+		leaveRunSend(rig.server, conn)
+
+		reply, _ := inbox.await(string(constants.ActionWorldEntered), leaveRunAction)
+		require.Equal(t, string(constants.ActionWorldEntered), reply.Action, "got error %q", startSoloErrorOf(reply))
+		require.Equal(t, string(types.WorldTypeHub), reply.Payload["world_type"])
+		assert.Equal(t, questSeat{wren.ID, wren.Character.ID}, quests.awaitSeat(t), "seated home in the hub")
+	})
+
+	t.Run("resumed run", func(t *testing.T) {
+		rig, quests, wren, conn, inbox := newQuestRig(t, 600, 600)
+		run := rig.server.CreateGameSession(&types.ResolvedMatchedPlayers{LocalPlayers: []*types.Player{wren}})
+		t.Cleanup(run.Shutdown)
+		quests.assertNoSeatYet(t)
+
+		send(rig.server, conn, constants.ActionFindGame)
+
+		reply, _ := inbox.await(string(constants.ActionWorldEntered), string(constants.ActionFindGame))
+		require.Equal(t, string(constants.ActionWorldEntered), reply.Action, "got error %q", startSoloErrorOf(reply))
+		require.Equal(t, run.ID.String(), reply.Payload["session_id"], "the run they are already in")
+		assert.Equal(t, questSeat{wren.ID, wren.Character.ID}, quests.awaitSeat(t), "seated in the run again")
+	})
+
+	t.Run("matched run", func(t *testing.T) {
+		rig, quests, wren, _, wrenInbox := newQuestRig(t, 600, 600)
+		kaelen, _, _ := rig.inHubAt(t, "Kaelen", &websocket.Conn{}, 640, 600)
+		quests.assertNoSeatYet(t)
+
+		rig.queue.matchedChan <- matchmaker.MatchStart{PodID: testPodID, Step: matchmaker.MatchStepCreate, Players: []matchmaker.MatchStartPlayer{
+			{ID: wren.ID, Pod: testPodID, Character: wren.Character},
+			{ID: kaelen.ID, Pod: testPodID, Character: kaelen.Character},
+		}}
+
+		reply, entered := wrenInbox.await(string(constants.ActionWorldEntered))
+		require.True(t, entered)
+		require.Equal(t, string(types.WorldTypeRun), reply.Payload["world_type"])
+		quests.awaitSeatsOf(t, wren, kaelen)
+	})
+
+	t.Run("party run", func(t *testing.T) {
+		quests := newFakeQuests()
+		rig := newPartyEntryRig(t, &MockItemsClient{}, WithQuests(quests))
+		wren, kaelen, wrenConn, kaelenConn, wrenInbox, kaelenInbox := partyOfTwo(t, rig)
+		quests.assertNoSeatYet(t)
+
+		sendEnter(rig.server, wrenConn)
+		awaitReadyCheck(t, wrenInbox, "Wren")
+		open := awaitReadyCheck(t, kaelenInbox, "Kaelen")
+		sendReady(rig.server, kaelenConn, open.checkID, true)
+		awaitRunEntered(t, rig.server, wrenInbox, "Wren")
+		awaitRunEntered(t, rig.server, kaelenInbox, "Kaelen")
+
+		quests.awaitSeatsOf(t, wren, kaelen)
+	})
+
+	t.Run("reconnect", func(t *testing.T) {
+		authClient := &oneMemberAuth{memberID: uuid.New()}
+		quests := newFakeQuests()
+		server := newTestServer(t, context.Background(), authClient, NewMockQueueService(), &MockEventEmitter{}, &MockItemsClient{}, newFakeCharacters(), testPodID, testPodAddr, noopAnnouncer{}, WithQuests(quests))
+		route := newConnectRoute(t, server, authClient)
+		hub, _ := server.HubSession()
+
+		route.connect(t, "token")
+		record, ok := server.PlayerByID(authClient.memberID)
+		require.True(t, ok)
+		character := types.CharacterInPlay{ID: uuid.New(), Class: "warrior", Name: "Wren"}
+		server.mu.Lock()
+		record.Character = character
+		server.mu.Unlock()
+		hub.AddPlayer(record.ID, character, "token")
+		server.setCurrentWorld(record, hub.ID)
+		quests.assertNoSeatYet(t)
+
+		route.connect(t, "token")
+
+		assert.Equal(t, questSeat{authClient.memberID, character.ID}, quests.awaitSeat(t), "seated where they were")
 	})
 }
 
