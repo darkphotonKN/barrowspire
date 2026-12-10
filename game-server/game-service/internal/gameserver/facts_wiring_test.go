@@ -13,11 +13,16 @@ import (
 
 // FS-VHYYH §B R10; ADR-0122 Decision 2. I-VHYYH-1.
 
-// Every field and every kind of run the pod builds publishes to the pod's one
+// The hub, every field and every kind of run the pod builds publish to the pod's one
 // fact outlet, the same one for all of them.
-func TestNewServer_EveryRunAndFieldPublishesToTheOneOutlet(t *testing.T) {
+func TestNewServer_TheHubEveryRunAndFieldPublishToTheOneOutlet(t *testing.T) {
 	outlet := facts.NewOutlet()
 	server := bootedServer(t, WithFactOutlet(outlet), WithDevTestRoom(true))
+
+	// the hub states its talks to it too (FS-VHYYH §G R56, I-VHYYH-7)
+	hub, built := server.HubSession()
+	require.True(t, built)
+	assert.Same(t, outlet, hub.FactOutlet(), "the hub")
 
 	places := append(game.FieldPlaces(), game.DevTestRoom())
 	places = append(places, game.DevCellars()...)

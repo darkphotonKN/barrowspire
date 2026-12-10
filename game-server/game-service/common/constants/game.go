@@ -75,6 +75,12 @@ const (
 	// quest's state after it: in_progress or ready_to_turn_in) }. FS-VHYYH
 	// §D R29, R30.
 	ActionQuestProgress Action = "quest_progress"
+	// ActionTalkToNPC is the connection's player reporting that they opened
+	// an NPC's dialogue; payload { "npc_id" }. Never answered, a report that
+	// fails its checks included: the world it is routed to states npc_talked
+	// when that NPC stands within talk range of the player's body there, and
+	// drops it otherwise. FS-VHYYH §B R14, §G R56.
+	ActionTalkToNPC Action = "talk_to_npc"
 
 	// ActionEnterField is a hub member at a field gate asking to walk into
 	// this pod's channel of that field; payload { "field": "<id>" }.

@@ -712,6 +712,9 @@ func (h *messageHub) Run(ctx context.Context) {
 
 				// FS-DQ0VV §E R32; runs and fields destroy, the hub refuses it not_in_run
 				constants.ActionDestroyItem: true,
+
+				// FS-VHYYH §B R14; judged by the member's world, never answered
+				constants.ActionTalkToNPC: true,
 			}
 
 			messageAction := constants.Action(clientPackage.Message.Action)
@@ -723,6 +726,12 @@ func (h *messageHub) Run(ctx context.Context) {
 			if gameActions[messageAction] {
 				player, session, err := h.resolveGameSession(clientPackage.Conn)
 
+				if err != nil && messageAction == constants.ActionTalkToNPC {
+					// a talk report is never answered, an unroutable one
+					// included (FS-VHYYH §B R14)
+					slog.Debug("Talk report dropped: no world to judge it", "error", err)
+					continue
+				}
 				if err != nil {
 					// Detail stays server-side. The client no longer supplies a
 					// session id and must not be handed one back in an error

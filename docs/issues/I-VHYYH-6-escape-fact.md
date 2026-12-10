@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-6
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-5]
 labels: [blocked]
@@ -8,7 +8,7 @@ title: "FS-VHYYH slice 6: an escape from the Spire advances an escape objective 
 ---
 Implements FS-VHYYH §B Requirements 11, 13
 
-**Author: human (hand-coded, human lane). Agent: tests only.**
+**Author: agent (the owner asked for every slice to be built by agents, 2026-12-11)**
 
 ## What to Build
 
@@ -16,10 +16,10 @@ Publish `run_escaped` once for a delver at the point their escape is settled (`s
 
 ## Acceptance Criteria
 
-- [ ] An escape advances a `run_escaped` objective by one.
-- [ ] A death, and a delver removed while in play, advance nothing.
-- [ ] A delver settled once publishes once.
-- [ ] Tests pass
+- [x] An escape advances a `run_escaped` objective by one.
+- [x] A death, and a delver removed while in play, advance nothing.
+- [x] A delver settled once publishes once.
+- [x] Tests pass
 
 ## Blocked By
 

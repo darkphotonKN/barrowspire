@@ -581,6 +581,13 @@ func (m *Message) ParsePayload() (interface{}, error) {
 		dirX, _ := m.Payload["dir_x"].(float64)
 		dirY, _ := m.Payload["dir_y"].(float64)
 		return PlayerRollPayload{DirX: dirX, DirY: dirY}, nil
+	case constants.ActionTalkToNPC:
+		// FS-VHYYH §B R14: the NPC id alone; a report naming none is dropped
+		npcID, err := m.requireString("npc_id")
+		if err != nil {
+			return nil, fmt.Errorf("parsing talk_to_npc payload: %w", err)
+		}
+		return PlayerTalkToNPCPayload{NPCID: npcID}, nil
 	default:
 		return nil, fmt.Errorf("no matching action %q: %w", m.Action, ErrInvalidPayload)
 	}
@@ -644,6 +651,12 @@ type PlayerDestroyItemPayload struct {
 type PlayerRollPayload struct {
 	DirX float64 `json:"dir_x"`
 	DirY float64 `json:"dir_y"`
+}
+
+// PlayerTalkToNPCPayload is a report that the player opened the dialogue of
+// the NPC with this NPC id (FS-VHYYH §B R14).
+type PlayerTalkToNPCPayload struct {
+	NPCID string `json:"npc_id"`
 }
 
 type PlayerCastSkillPayload struct {

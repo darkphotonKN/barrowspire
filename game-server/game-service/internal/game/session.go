@@ -757,6 +757,17 @@ func (s *Session) manageClientMessages() {
 
 				s.queueIntent(func() { s.roll(playerID, rollPayload.DirX, rollPayload.DirY) })
 
+			case constants.ActionTalkToNPC:
+				// A talk report, judged on the tick and never answered, a
+				// malformed one included. FS-VHYYH §B R14.
+				if err != nil {
+					slog.Debug("Talk report dropped: malformed payload", "player_id", playerID, "error", err)
+					continue
+				}
+				talkPayload := parsedPayload.(types.PlayerTalkToNPCPayload)
+
+				s.queueIntent(func() { s.reportTalk(playerID, talkPayload.NPCID) })
+
 			case constants.ActionUseItem:
 				// A bag item used on the tick (an antidote). FS-9JV5K §D R17.
 				if err != nil {

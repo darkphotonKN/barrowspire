@@ -95,24 +95,34 @@ func delversInPlay(em *ecs.EntityManager) []creditedCharacter {
 }
 
 // fieldKiller is the killer's character, if the killer has a body here, alive
-// or fallen; nobody if they left before their kill landed. Read under the
-// world's lock, which the publish that follows does not hold: a consumer may
-// call back into the world.
+// or fallen; nobody if they left before their kill landed.
 func (s *Session) fieldKiller(memberID uuid.UUID) []creditedCharacter {
+	characterID, here := s.characterHere(memberID)
+	if !here {
+		return nil
+	}
+	return []creditedCharacter{{memberID: memberID, characterID: characterID}}
+}
+
+// characterHere is the character the member's body here is seated as, alive
+// or fallen; false with no body here. Read under the world's lock, which the
+// publish that follows does not hold: a consumer may call back into the
+// world.
+func (s *Session) characterHere(memberID uuid.UUID) (uuid.UUID, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	entityID, here := s.playerIDToEntitiesID[memberID]
 	if !here {
-		return nil
+		return uuid.Nil, false
 	}
 	body, ok := s.EntityManager.GetEntity(entityID)
 	if !ok {
-		return nil
+		return uuid.Nil, false
 	}
 	pc, ok := body.GetComponent(ecs.ComponentTypePlayer)
 	if !ok {
-		return nil
+		return uuid.Nil, false
 	}
-	return []creditedCharacter{{memberID: memberID, characterID: pc.(*components.PlayerComponent).CharacterID}}
+	return pc.(*components.PlayerComponent).CharacterID, true
 }

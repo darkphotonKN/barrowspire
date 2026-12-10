@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-7
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-2, I-VHYYH-5]
 labels: [blocked]
@@ -8,7 +8,7 @@ title: "FS-VHYYH slice 7: talking to an NPC advances a talk objective (game-serv
 ---
 Implements FS-VHYYH §B Requirements 11, 14
 
-**Author: human (hand-coded, human lane). Agent: tests only.**
+**Author: agent (the owner asked for every slice to be built by agents, 2026-12-11)**
 
 ## What to Build
 
@@ -16,11 +16,11 @@ A new inbound message by which the client reports that the player opened an NPC'
 
 ## Acceptance Criteria
 
-- [ ] A report in range advances an `npc_talked` objective naming that NPC.
-- [ ] A report out of range, or naming an NPC not in the player's world, does nothing and gets no reply.
-- [ ] Repeated reports count until the objective's count and no further.
-- [ ] Works in the hub and in a field.
-- [ ] Tests pass
+- [x] A report in range advances an `npc_talked` objective naming that NPC.
+- [x] A report out of range, or naming an NPC not in the player's world, does nothing and gets no reply.
+- [x] Repeated reports count until the objective's count and no further.
+- [x] Works in the hub and in a field.
+- [x] Tests pass
 
 ## Blocked By
 
