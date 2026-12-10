@@ -135,6 +135,9 @@ type Server struct {
 	// the process's one fact outlet every run and field publishes to; nil on
 	// a pod built without one, whose worlds publish no fact (ADR-0122)
 	factOutlet *facts.Outlet
+	// the quest module, told of every seat and asked every quest command;
+	// nil on a pod built without one (FS-VHYYH §C, §D)
+	quests Quests
 
 	// a member's passive writes, a spend and a reset, one at a time
 	// (FS-8RZ51 §Change: A reset at the Confessor U28)
@@ -230,6 +233,7 @@ func NewServer(ctx context.Context, authClient grpcauth.AuthClient, queueService
 		purse:           boot.resetPurse,
 		lootLockouts:    boot.lootLockouts,
 		factOutlet:      boot.factOutlet,
+		quests:          boot.quests,
 		resetPrice:      newResetPricing(passivetree.ResetPrice),
 	}
 	if boot.partyStore != nil {
@@ -703,6 +707,7 @@ func (s *Server) ReturnPlayersToHub(runID uuid.UUID) {
 		// their run has ended; nobody seats a body in the hub for a member who
 		// is not here (FS-QPDKN R18, R26)
 		if s.forgetIfKept(playerID) {
+			s.questsReleased(playerID)
 			home = append(home, playerID)
 			continue
 		}
@@ -1611,6 +1616,15 @@ func (s *Server) connOfLocked(playerID uuid.UUID) (*websocket.Conn, bool) {
 * Allows the server to sequentially pipe multiple messages into a single channel for sequential writes back to the client due to gorilla websockets constraint of max one concurrent writer with conn.
 **/
 func (s *Server) PushMessageToChannelQueue(playerID uuid.UUID, msg interface{}) error {
+	if err := s.pushToPlayer(playerID, msg); err != nil {
+		return err
+	}
+	s.seatAnnounced(playerID, msg)
+	return nil
+}
+
+// pushToPlayer queues msg on the member's live connection.
+func (s *Server) pushToPlayer(playerID uuid.UUID, msg interface{}) error {
 	// The lookups and the send happen under one read lock: a writer channel is
 	// only closed under the write lock, so the connection found here and its
 	// channel are still the member's, and still open. The send never blocks, so
@@ -1638,13 +1652,26 @@ func (s *Server) PushMessageToChannelQueue(playerID uuid.UUID, msg interface{}) 
 }
 
 func (s *Server) PushMessageToConn(conn *websocket.Conn, msg interface{}) error {
+	memberID, err := s.pushToConn(conn, msg)
+	if err != nil {
+		return err
+	}
+	if memberID != uuid.Nil {
+		s.seatAnnounced(memberID, msg)
+	}
+	return nil
+}
+
+// pushToConn queues msg on conn's writer, and answers the member conn carries
+// when it was queued; uuid.Nil when it was not, or conn carries nobody.
+func (s *Server) pushToConn(conn *websocket.Conn, msg interface{}) (memberID uuid.UUID, err error) {
 	typeMsg, ok := msg.(types.Message)
 	if !ok {
-		return fmt.Errorf("invalid message type")
+		return uuid.Nil, fmt.Errorf("invalid message type")
 	}
 	if conn == nil {
 		slog.Warn("nil connection, skipping send")
-		return nil
+		return uuid.Nil, nil
 	}
 	// sent under the read lock, as PushMessageToChannelQueue does
 	s.mu.RLock()
@@ -1653,14 +1680,17 @@ func (s *Server) PushMessageToConn(conn *websocket.Conn, msg interface{}) error 
 	ch, ok := s.msgChan[conn]
 	if !ok {
 		slog.Warn("message channel not found for connection")
-		return nil
+		return uuid.Nil, nil
+	}
+	if player, mapped := s.connToPlayer[conn]; mapped {
+		memberID = player.ID
 	}
 
 	select {
 	case ch <- typeMsg:
-		return nil
+		return memberID, nil
 	default:
-		return fmt.Errorf("message channel full for connection")
+		return uuid.Nil, fmt.Errorf("message channel full for connection")
 	}
 }
 

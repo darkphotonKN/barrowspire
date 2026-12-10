@@ -54,6 +54,21 @@ const (
 	// Confessor U21–U29.
 	ActionResetPassiveTree Action = "reset_passive_tree"
 
+	// ActionAcceptQuest is the connection's player accepting a quest at its
+	// quest giver; payload { "quest_id" }. ActionAbandonQuest is them
+	// abandoning a quest in progress or ready to turn in, from anywhere;
+	// payload { "quest_id" }. Neither is answered when it lands but by the
+	// quest list; a refusal answers on the action with { quest_id, message,
+	// reason }. FS-VHYYH §C R21, R22, R25.
+	ActionAcceptQuest  Action = "accept_quest"
+	ActionAbandonQuest Action = "abandon_quest"
+	// ActionQuestList is the character's quest list, sent to the connection
+	// at every seat and after every quest command that changed something,
+	// never in the tick snapshot: payload { "held": [{ "quest_id", "state",
+	// "progress": [n, ...] }], "available": ["<quest id>", ...], "cap" }.
+	// FS-VHYYH §D R28, R30, R31.
+	ActionQuestList Action = "quest_list"
+
 	// ActionEnterField is a hub member at a field gate asking to walk into
 	// this pod's channel of that field; payload { "field": "<id>" }.
 	// FS-X2F2H §Requirements 9.

@@ -4,7 +4,16 @@ import (
 	"fmt"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/gameserver"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/quest"
+)
+
+// The quest module and the game server meet only here: each answers the
+// interface the other owns (FS-VHYYH §B R18, ADR-0122 Decision 3).
+var (
+	_ gameserver.Quests = (*quest.Module)(nil)
+	_ quest.Game        = (*gameserver.Server)(nil)
+	_ quest.Messenger   = (*gameserver.Server)(nil)
 )
 
 /**

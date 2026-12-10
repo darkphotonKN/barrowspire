@@ -1,0 +1,93 @@
+package game
+
+import (
+	"testing"
+	"time"
+
+	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+)
+
+// FS-VHYYH §C R21 (accept within talk range of the quest giver in the same
+// world). I-VHYYH-4.
+
+// wardenAt is where the hub's map stands the Warden.
+func wardenAt(t *testing.T) (x, y float64) {
+	t.Helper()
+	for _, npc := range hubNPCs {
+		if npc.ID == "warden" {
+			return npc.X, npc.Y
+		}
+	}
+	t.Fatal("the hub has no warden")
+	return 0, 0
+}
+
+// Talk range is the NPC's own: the body in this world no further from it
+// than NPCInteractRange, as the tick last measured both.
+func TestInTalkRange_MeasuresTheBodyAgainstTheNPCsRange(t *testing.T) {
+	x, y := wardenAt(t)
+	cases := []struct {
+		name   string
+		dx, dy float64
+		npc    string
+		want   bool
+	}{
+		{"beside the warden", 10, 0, "warden", true},
+		{"at exactly talk range", 0, constants.NPCInteractRange, "warden", true},
+		{"one px beyond it", 0, constants.NPCInteractRange + 1, "warden", false},
+		{"by the warden, asking for the confessor", 10, 0, "confessor", false},
+		{"an NPC no world has", 10, 0, "nobody", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			hub := builtHub()
+			playerID := standAt(t, hub, x+tc.dx, y+tc.dy)
+
+			assert.Equal(t, tc.want, hub.InTalkRange(playerID, tc.npc))
+		})
+	}
+}
+
+// A player with no body in this world is in reach of none of its NPCs; a run
+// holds no NPC a quest names.
+func TestInTalkRange_NoBodyHere_False(t *testing.T) {
+	x, y := wardenAt(t)
+
+	t.Run("unknown to the hub", func(t *testing.T) {
+		assert.False(t, builtHub().InTalkRange(uuid.New(), "warden"))
+	})
+	t.Run("left the hub", func(t *testing.T) {
+		hub := builtHub()
+		playerID := standAt(t, hub, x, y)
+		hub.RemovePlayer(playerID.String())
+		assert.False(t, hub.InTalkRange(playerID, "warden"))
+	})
+	t.Run("in a run", func(t *testing.T) {
+		run := newSession(&mockSessionCloser{}, nil, &mockStateSerializer{}, ecs.NewEntityManager(), &mockEventEmitter{}, nil, RunBounds())
+		playerID := standAt(t, run, x, y)
+		assert.False(t, run.InTalkRange(playerID, "warden"))
+	})
+}
+
+// The query never waits on the world's lock: it runs off the loop, beside a
+// seat that may hold it.
+func TestInTalkRange_DoesNotWaitOnTheWorldsLock(t *testing.T) {
+	x, y := wardenAt(t)
+	hub := builtHub()
+	playerID := standAt(t, hub, x, y)
+
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+
+	answered := make(chan bool, 1)
+	go func() { answered <- hub.InTalkRange(playerID, "warden") }()
+	select {
+	case in := <-answered:
+		assert.True(t, in)
+	case <-time.After(time.Second):
+		t.Fatal("InTalkRange waited on the world's lock")
+	}
+}

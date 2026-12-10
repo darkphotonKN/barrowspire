@@ -108,6 +108,10 @@ type Session struct {
 	// at-gate query; published whole by the tick and read without mu, so a
 	// seat holding mu never parks a reader (FS-0XMCP §Requirements 7)
 	bodiesAt atomic.Pointer[map[uuid.UUID]bodyPosition]
+	// where each NPC with an NPC id stood after the last tick, by NPC id, for
+	// the talk-range query; published and read as bodiesAt is (FS-VHYYH §C
+	// R21)
+	npcsAt atomic.Pointer[map[string]npcPosition]
 
 	// this world's gates by destination, indexed as the map is built
 	gates gateIndex
@@ -1157,6 +1161,9 @@ func (s *Session) step(deltaTime float64, entities []*ecs.Entity) {
 
 	// where everyone ended up, for anyone asking from beside the tick
 	s.recordBodies(entities)
+	if s.worldType != types.WorldTypeRun {
+		s.recordNPCs(entities)
+	}
 }
 
 // hasMonsters is whether this world ticks the monster systems: the one switch

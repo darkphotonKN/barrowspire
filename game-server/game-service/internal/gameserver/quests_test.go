@@ -1,0 +1,336 @@
+package gameserver
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// FS-VHYYH §C R21, R22, R25, R26; §D R28, R30; ADR-0079. I-VHYYH-4. The quest
+// module itself is never imported here (§B R18): a fake stands in for it, and
+// its rules are tested in its own package.
+
+// questSeat is one seat the quest module was told of.
+type questSeat struct {
+	memberID, characterID uuid.UUID
+}
+
+// questCall is one quest command the quest module was asked.
+type questCall struct {
+	command               string
+	memberID, characterID uuid.UUID
+	questID               string
+}
+
+// fakeRefusal is a refusal as the quest module's read.
+type fakeRefusal struct{ words, reason string }
+
+func (r fakeRefusal) Error() string                        { return r.reason }
+func (r fakeRefusal) QuestRefusal() (words, reason string) { return r.words, r.reason }
+
+// fakeQuests records what the game tells and asks the quest module.
+type fakeQuests struct {
+	seats    chan questSeat
+	calls    chan questCall
+	released chan uuid.UUID
+
+	mu sync.Mutex
+	// every command waits for it to close
+	hold chan struct{}
+	// every command answers it
+	answer error
+}
+
+func newFakeQuests() *fakeQuests {
+	return &fakeQuests{seats: make(chan questSeat, 64), calls: make(chan questCall, 64), released: make(chan uuid.UUID, 64)}
+}
+
+func (q *fakeQuests) Seated(memberID, characterID uuid.UUID) {
+	q.seats <- questSeat{memberID, characterID}
+}
+
+func (q *fakeQuests) Released(memberID uuid.UUID) { q.released <- memberID }
+
+func (q *fakeQuests) Accept(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
+	return q.command(ctx, questCall{"accept", memberID, characterID, questID})
+}
+
+func (q *fakeQuests) Abandon(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
+	return q.command(ctx, questCall{"abandon", memberID, characterID, questID})
+}
+
+func (q *fakeQuests) command(ctx context.Context, call questCall) error {
+	q.calls <- call
+	q.mu.Lock()
+	hold, answer := q.hold, q.answer
+	q.mu.Unlock()
+	if hold != nil {
+		select {
+		case <-hold:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return answer
+}
+
+// awaitSeat is the next seat the module is told of.
+func (q *fakeQuests) awaitSeat(t *testing.T) questSeat {
+	t.Helper()
+	select {
+	case seat := <-q.seats:
+		return seat
+	case <-time.After(startSoloSettle):
+		t.Fatal("the quest module was never told of the seat")
+		return questSeat{}
+	}
+}
+
+func (q *fakeQuests) awaitCall(t *testing.T) questCall {
+	t.Helper()
+	select {
+	case call := <-q.calls:
+		return call
+	case <-time.After(startSoloSettle):
+		t.Fatal("the quest module was never asked")
+		return questCall{}
+	}
+}
+
+// sendQuest sends a quest command as the client does.
+func sendQuest(server *Server, conn *websocket.Conn, action constants.Action, questID string) {
+	server.serverChan <- types.ClientPackage{Conn: conn, Message: types.Message{
+		Action: string(action), Payload: map[string]interface{}{"quest_id": questID},
+	}}
+}
+
+// questRig is a field rig with the fake quest module, and one member seated
+// in the hub at (x, y).
+func newQuestRig(t *testing.T, x, y float64) (*fieldRig, *fakeQuests, *types.Player, *websocket.Conn, *startSoloInbox) {
+	t.Helper()
+	quests := newFakeQuests()
+	rig := newFieldRig(t, &MockItemsClient{}, WithQuests(quests))
+	player, conn, inbox := rig.inHubAt(t, "Wren", &websocket.Conn{}, x, y)
+	return rig, quests, player, conn, inbox
+}
+
+// A quest command runs off the message hub's loop: while one waits on the
+// module, the loop goes on answering; it is asked as the connection's player
+// and character; a refusal answers on the action with the quest id, words
+// and reason (R25, R26; ADR-0079).
+func TestQuestCommand_RunsOffTheLoop_RefusalAnsweredOnTheAction(t *testing.T) {
+	for _, action := range []constants.Action{constants.ActionAcceptQuest, constants.ActionAbandonQuest} {
+		t.Run(string(action), func(t *testing.T) {
+			rig, quests, wren, conn, inbox := newQuestRig(t, 600, 600)
+			quests.hold = make(chan struct{})
+			quests.answer = fakeRefusal{words: "Speak to them face to face.", reason: "not_here"}
+
+			sendQuest(rig.server, conn, action, "thin_the_dead")
+			call := quests.awaitCall(t)
+			assert.Equal(t, questCall{strings.TrimSuffix(string(action), "_quest"), wren.ID, wren.Character.ID, "thin_the_dead"}, call)
+
+			// the loop is not waiting on the module: it answers the next message
+			sendAction(rig.server, conn, constants.Action("no_such_action"))
+			_, answered := inbox.await("no_such_action")
+			require.True(t, answered, "the loop answered while the quest command waited")
+
+			close(quests.hold)
+			reply, answered := inbox.await(string(action))
+			require.True(t, answered, "the refusal is answered on the action")
+			require.NotNil(t, reply.Error)
+			assert.Equal(t, "Speak to them face to face.", *reply.Error)
+			assert.Equal(t, map[string]interface{}{"quest_id": "thin_the_dead", "message": "Speak to them face to face.", "reason": "not_here"}, reply.Payload)
+		})
+	}
+}
+
+// A command that lands is answered by the quest list the module sends, never
+// on the action.
+func TestQuestCommand_Applied_NothingOnTheAction(t *testing.T) {
+	rig, quests, _, conn, inbox := newQuestRig(t, 600, 600)
+
+	sendQuest(rig.server, conn, constants.ActionAcceptQuest, "thin_the_dead")
+	quests.awaitCall(t)
+
+	_, answered := inbox.await(string(constants.ActionAcceptQuest))
+	assert.False(t, answered)
+}
+
+// A second command while one waits reaches the module too: the busy answer
+// is the module's guard's, never the loop's (R26).
+func TestQuestCommand_SecondWhileOneWaits_AlsoAsked(t *testing.T) {
+	rig, quests, _, conn, _ := newQuestRig(t, 600, 600)
+	quests.hold = make(chan struct{})
+	defer close(quests.hold)
+	quests.answer = fakeRefusal{words: "One thing at a time.", reason: "busy"}
+
+	sendQuest(rig.server, conn, constants.ActionAcceptQuest, "thin_the_dead")
+	sendQuest(rig.server, conn, constants.ActionAbandonQuest, "thin_the_dead")
+
+	quests.awaitCall(t)
+	quests.awaitCall(t)
+}
+
+// A pod built without a quest module answers every command try_again.
+func TestQuestCommand_NoQuestModule_TryAgain(t *testing.T) {
+	rig := newFieldRig(t, &MockItemsClient{})
+	_, conn, inbox := rig.inHubAt(t, "Wren", &websocket.Conn{}, 600, 600)
+
+	sendQuest(rig.server, conn, constants.ActionAcceptQuest, "thin_the_dead")
+
+	reply, answered := inbox.await(string(constants.ActionAcceptQuest))
+	require.True(t, answered)
+	assert.Equal(t, "try_again", reply.Payload["reason"])
+	assert.Equal(t, "thin_the_dead", reply.Payload["quest_id"])
+}
+
+// The module is told of every seat, as the character seated, so it sends the
+// quest list: entering the hub, walking into a field, a run of one, and
+// coming home from it (R28).
+func TestSeats_EveryWorld_QuestModuleTold(t *testing.T) {
+	t.Run("hub", func(t *testing.T) {
+		quests := newFakeQuests()
+		server := bootedServer(t, WithQuests(quests))
+		characters := server.characters.(*fakeCharacters)
+		player := &types.Player{ID: uuid.New(), Username: "Wren"}
+		conn := &websocket.Conn{}
+		registerTestConn(server, conn, player)
+		character := characters.give(player.ID, "warrior", "Wren", 3, 0)
+		inbox := startSoloListen(t, server, conn)
+
+		sendEnterHub(server, conn, map[string]interface{}{"characterId": character.ID.String()})
+
+		_, entered := inbox.await(string(constants.ActionWorldEntered))
+		require.True(t, entered)
+		assert.Equal(t, questSeat{player.ID, character.ID}, quests.awaitSeat(t))
+	})
+
+	t.Run("field", func(t *testing.T) {
+		rig, quests, wren, conn, inbox := newQuestRig(t, 1960, 360)
+		rig.awaitAtMeadowsGate(t, wren)
+
+		sendEnterField(rig.server, conn, meadowsField)
+
+		reply, _ := inbox.await(string(constants.ActionWorldEntered), string(constants.ActionEnterField))
+		require.Equal(t, string(constants.ActionWorldEntered), reply.Action, "got error %q", startSoloErrorOf(reply))
+		assert.Equal(t, questSeat{wren.ID, wren.Character.ID}, quests.awaitSeat(t))
+	})
+
+	t.Run("run and home again", func(t *testing.T) {
+		rig, quests, wren, conn, inbox := newQuestRig(t, 1000, 50)
+		require.Eventually(t, func() bool { return rig.hub.AtGate(wren.ID, components.GateDestinationSpire) },
+			startSoloSettle, 10*time.Millisecond)
+
+		startSoloSend(rig.server, conn)
+		run := startSoloAwaitRun(t, rig.server, inbox)
+		assert.Equal(t, questSeat{wren.ID, wren.Character.ID}, quests.awaitSeat(t), "seated in the run")
+
+		rig.server.ReturnPlayersToHub(run.ID)
+		assert.Equal(t, questSeat{wren.ID, wren.Character.ID}, quests.awaitSeat(t), "seated home in the hub")
+	})
+}
+
+// A handoff's arrival is a seat in the run, told once the connection is the
+// member's (R28).
+func TestSeats_HandoffArrival_QuestModuleTold(t *testing.T) {
+	authClient := &oneMemberAuth{memberID: uuid.New()}
+	quests := newFakeQuests()
+	server := newTestServer(t, context.Background(), authClient, NewMockQueueService(), &MockEventEmitter{}, &loadoutAuthRecorder{}, newFakeCharacters(), testPodID, testPodAddr, noopAnnouncer{}, WithQuests(quests))
+	route := newConnectRoute(t, server, authClient)
+	run := runExpecting(server, authClient.memberID)
+
+	route.dialHandoff(t, "token", run.ID.String())
+	route.awaitHandled(t)
+
+	seat := quests.awaitSeat(t)
+	assert.Equal(t, authClient.memberID, seat.memberID)
+	assert.Equal(t, recordOf(t, server, authClient.memberID).Character.ID, seat.characterID)
+}
+
+// A member who goes off record is released from the quest module.
+func TestCleanUpClient_QuestModuleReleased(t *testing.T) {
+	quests := newFakeQuests()
+	rig := newFieldRig(t, &MockItemsClient{}, WithQuests(quests))
+	serverSide, _ := wsPair(t)
+	wren, conn, _ := rig.inHubAt(t, "Wren", serverSide, 600, 600)
+
+	rig.server.cleanUpClient(conn)
+
+	select {
+	case released := <-quests.released:
+		assert.Equal(t, wren.ID, released)
+	case <-time.After(startSoloSettle):
+		t.Fatal("the quest module was never told")
+	}
+}
+
+// What the quest module asks of the game: the level of the character in
+// play, and whether an NPC stands within talk range in the member's world.
+func TestServer_AnswersTheQuestModule(t *testing.T) {
+	rig, _, wren, _, _ := newQuestRig(t, 600, 600)
+	hub := rig.hub
+
+	level, inPlay := rig.server.CharacterLevel(wren.ID, wren.Character.ID)
+	assert.True(t, inPlay)
+	assert.Equal(t, wren.Character.Level, level)
+	_, inPlay = rig.server.CharacterLevel(wren.ID, uuid.New())
+	assert.False(t, inPlay, "another character than the one in play")
+	_, inPlay = rig.server.CharacterLevel(uuid.New(), wren.Character.ID)
+	assert.False(t, inPlay, "off record")
+
+	wardenX, wardenY := wardenStands(t, hub)
+	beside, _, _ := rig.inHubAt(t, "Kaelen", &websocket.Conn{}, wardenX+20, wardenY)
+	require.Eventually(t, func() bool { return rig.server.NPCInReach(beside.ID, "warden") }, startSoloSettle, 10*time.Millisecond,
+		"a member beside the warden is in reach of him")
+	assert.False(t, rig.server.NPCInReach(wren.ID, "warden"), "one across the square is not")
+	assert.False(t, rig.server.NPCInReach(beside.ID, "nobody"), "nor of an NPC no world has")
+}
+
+// wardenStands is where the hub's tick shows the warden.
+func wardenStands(t *testing.T, hub *game.Session) (float64, float64) {
+	t.Helper()
+	for _, entity := range hub.EntityManager.GetAllEntities() {
+		if npc, ok := entity.GetComponent(ecs.ComponentTypeNPC); ok && npc.(*components.NPCComponent).ID == "warden" {
+			transform, _ := entity.GetComponent(ecs.ComponentTypeTransform)
+			at := transform.(*components.TransformComponent)
+			return at.X, at.Y
+		}
+	}
+	t.Fatal("no warden in the hub")
+	return 0, 0
+}
+
+// SendToMember reaches the member's live connection.
+func TestServer_SendToMember_ReachesTheConnection(t *testing.T) {
+	rig, _, wren, _, inbox := newQuestRig(t, 600, 600)
+
+	require.NoError(t, rig.server.SendToMember(wren.ID, string(constants.ActionQuestList), map[string]interface{}{"available": []string{"thin_the_dead"}}))
+
+	reply, answered := inbox.await(string(constants.ActionQuestList))
+	require.True(t, answered)
+	assert.Equal(t, []string{"thin_the_dead"}, reply.Payload["available"])
+}
+
+// Quest state is never in the tick snapshot (R30).
+func TestTickSnapshot_CarriesNoQuestState(t *testing.T) {
+	rig, _, _, _, inbox := newQuestRig(t, 600, 600)
+
+	var frame *types.ClientGameState
+	require.Eventually(t, func() bool { frame = inbox.latestFrame(rig.hub.ID); return frame != nil }, startSoloSettle, 10*time.Millisecond)
+	encoded, err := json.Marshal(frame)
+	require.NoError(t, err)
+	assert.NotContains(t, strings.ToLower(string(encoded)), "quest")
+}
