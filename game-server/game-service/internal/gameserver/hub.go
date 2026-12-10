@@ -175,6 +175,10 @@ type SessionManager interface {
 	// reset_passive_tree, as the connection's player (FS-8RZ51 §Change: A
 	// reset at the Confessor U21–U28)
 	ResetPassiveTree(ctx context.Context, conn *websocket.Conn, resetID uuid.UUID, price int64) error
+	// accept_quest and abandon_quest, as the connection's player (FS-VHYYH §C
+	// R21, R22, R26)
+	AcceptQuest(ctx context.Context, conn *websocket.Conn, questID string) error
+	AbandonQuest(ctx context.Context, conn *websocket.Conn, questID string) error
 }
 
 // Routing failures. The world a message belongs to is server-held state, so
@@ -1024,6 +1028,13 @@ func (h *messageHub) Run(ctx context.Context) {
 			// U21–U27; ADR-0079.
 			case constants.ActionResetPassiveTree:
 				go h.resetPassiveTree(clientPackage)
+
+			// A quest accepted at its giver or abandoned from anywhere, by the
+			// connection's player; off the loop, since it waits on the
+			// database. The quest list answers one that lands; a refusal
+			// answers on the action. FS-VHYYH §C R21, R22, R25, R26; ADR-0079.
+			case constants.ActionAcceptQuest, constants.ActionAbandonQuest:
+				go h.questCommand(clientPackage)
 
 			// A chat line: stamped and relayed on the loop to everyone seated on
 			// this pod; never forwarded to a world. FS-WJGFJ §Requirements B9–B11.

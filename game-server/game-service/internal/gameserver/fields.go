@@ -152,6 +152,9 @@ type bootOptions struct {
 	// the process's one fact outlet every run and field publishes to; nil, and
 	// no world publishes a fact (FS-VHYYH §B R10, ADR-0122)
 	factOutlet *facts.Outlet
+	// the quest module; nil, and quest commands answer try_again and no
+	// quest list is sent (FS-VHYYH §C, §D)
+	quests Quests
 }
 
 // newBootOptions are the defaults with opts applied: visits settled to the log

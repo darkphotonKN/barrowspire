@@ -26,6 +26,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/matchmaker"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/partypresence"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/partystore"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/quest"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/queuemetrics"
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
@@ -120,6 +121,11 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 	// certainly happened in it, and a consumer (the quest module) subscribes
 	// here, once, before the worlds run (FS-VHYYH §B R10, ADR-0122)
 	factOutlet := facts.NewOutlet()
+	// the quest module: each seated character's quest state, kept in this
+	// service's own tables, and the quest commands (FS-VHYYH §C, §D, §E R36;
+	// ADR-0121). The server is built with it and it is bound to the server
+	// before anything connects
+	questModule := quest.NewModule(quests, quest.NewRepository(db))
 	// the one announcer: the matchmaker publishes create steps with it, the
 	// server publishes handoff steps to the other pods. FS-K2HKP §Requirements 20.
 	// the game service also settles every field visit through the same
@@ -127,6 +133,7 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 	server, err := gameserver.NewServer(ctx, authClient, matchmaker, gameService, itemsClient, characterClient, pod.ID, pod.Addr, matchAnnouncer,
 		gameserver.WithVisitSettler(gameService),
 		gameserver.WithFactOutlet(factOutlet),
+		gameserver.WithQuests(questModule),
 		// the world channel rides the same Redis the matchmaker and handoff use (FS-5SH4G R13)
 		gameserver.WithChatBus(chatbus.NewRedis(redisClient)),
 		// the party cap, PARTY_SIZE; parties live in the same Redis (FS-R82NV §Change: Party cap 3,
@@ -158,6 +165,9 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("game server: %w", err), closeAll())
 	}
+	// the quest module asks the server where its members stand and sends
+	// them their quest lists through it
+	questModule.Bind(server, server)
 
 	// -- routes --
 	router.GET("/game/ws", auth.WSAuthMiddleware(authClient), server.HandleWebSocketConnection)

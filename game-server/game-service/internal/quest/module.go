@@ -1,0 +1,353 @@
+package quest
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/google/uuid"
+)
+
+/*
+	The quest module's stateful half (FS-VHYYH §C, §D R28, §E R32, R36, R37):
+	each seated character's tracker, the accept and abandon commands, and the
+	quest list. The game reaches it through the methods of Module alone, and it
+	reaches the game through Game and Messenger, interfaces it owns: neither
+	side imports the other (ADR-0121, ADR-0122).
+*/
+
+// Store is where quest state is kept: the quest repository in production.
+type Store interface {
+	// Load is every quest state the character has, done ones included.
+	Load(ctx context.Context, characterID uuid.UUID) ([]StoredQuest, error)
+	// Accept stores quest; stored false, and nothing written, when the
+	// character already has a state for it.
+	Accept(ctx context.Context, quest StoredQuest) (stored bool, err error)
+	// Abandon removes the character's quest when it is in progress or ready
+	// to turn in; removed false, and nothing changed, otherwise.
+	Abandon(ctx context.Context, characterID uuid.UUID, questID string) (removed bool, err error)
+}
+
+// Game is what the quest module asks of the game about a member in play.
+// Every answer is read without waiting on a world's loop.
+type Game interface {
+	// CharacterLevel is the level of the member's character in play, when
+	// that is characterID; false otherwise.
+	CharacterLevel(memberID, characterID uuid.UUID) (level int, ok bool)
+	// NPCInReach reports whether the NPC npcID stands within talk range of
+	// the member's body in the world the member is in.
+	NPCInReach(memberID uuid.UUID, npcID string) bool
+}
+
+// Messenger sends a message to a member's connection.
+type Messenger interface {
+	SendToMember(memberID uuid.UUID, action string, payload map[string]interface{}) error
+}
+
+// loadTimeout bounds a seat's load, the wait for the member's guard included.
+const loadTimeout = 5 * time.Second
+
+// Module is the quest module: definitions, trackers and commands.
+type Module struct {
+	catalogue *Catalogue
+	store     Store
+
+	// bound once, before the game serves any connection
+	game      Game
+	messenger Messenger
+
+	guards memberGuards
+	seats  seats
+}
+
+// NewModule is the quest module over the catalogue, keeping state in store.
+// Bind gives it the game before the game serves anyone.
+func NewModule(catalogue *Catalogue, store Store) *Module {
+	return &Module{catalogue: catalogue, store: store}
+}
+
+// Bind gives the module the game it asks and sends through. Called once at
+// startup, after the game is built and before it serves a connection: the
+// game is built with the module, so it cannot be handed in at NewModule.
+func (m *Module) Bind(game Game, messenger Messenger) {
+	m.game = game
+	m.messenger = messenger
+}
+
+/**
+* Seated is told a member was seated in a world as characterID (R28, R32). It
+* returns at once: the character's quest state is loaded off the caller's
+* goroutine, under the member's guard, and their quest list sent. A load that
+* fails leaves them with no tracker, so their commands answer try_again until
+* a later seat loads it (R37). A later seat's load always wins over an
+* earlier one's.
+**/
+func (m *Module) Seated(memberID, characterID uuid.UUID) {
+	if characterID == uuid.Nil {
+		return
+	}
+	gen := m.seats.begin(memberID, characterID)
+	go m.load(memberID, characterID, gen)
+}
+
+// Released is told the member has gone from this pod: their tracker is
+// dropped (CONTEXT "Tracker").
+func (m *Module) Released(memberID uuid.UUID) {
+	m.seats.release(memberID)
+}
+
+func (m *Module) load(memberID, characterID uuid.UUID, gen uint64) {
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout)
+	defer cancel()
+
+	release, err := m.guards.hold(ctx, memberID)
+	if err != nil {
+		m.seats.settle(memberID, gen, nil)
+		slog.Warn("Quest state not loaded", "member_id", memberID, "character_id", characterID, "error", err)
+		return
+	}
+	defer release()
+
+	rows, err := m.store.Load(ctx, characterID)
+	if err != nil {
+		m.seats.settle(memberID, gen, nil)
+		slog.Warn("Quest state not loaded", "member_id", memberID, "character_id", characterID, "error", err)
+		return
+	}
+	loaded := newTracker(characterID, rows)
+	if !m.seats.settle(memberID, gen, loaded) {
+		// a later seat is loading: its list is the one to send
+		return
+	}
+	m.sendList(memberID, loaded)
+}
+
+/**
+* Accept takes the quest on for the member's character, as the connection's
+* player asked (R21, ADR-0079): when it is available to them, its quest giver
+* stands within talk range of their body in their world, and they hold fewer
+* than QuestCap. It is stored in progress with every objective at 0, and the
+* quest list is sent. Anything else is a *Refusal naming why, with nothing
+* stored. Runs off every loop, under the member's guard (R26).
+**/
+func (m *Module) Accept(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
+	err := m.command(memberID, characterID, func(t *tracker) error { return m.accept(ctx, memberID, t, questID) })
+	logCommand(ctx, "accept", memberID, characterID, questID, err)
+	return err
+}
+
+func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, questID string) error {
+	def, defined := m.catalogue.Definition(questID)
+	if !defined {
+		return refuse(wordsUnknownQuest, ReasonUnknownQuest, "no definition of %q", questID)
+	}
+	level, inPlay := m.game.CharacterLevel(memberID, t.characterID)
+	if !inPlay {
+		return refuse(wordsTryAgain, ReasonTryAgain, "character %s no longer in play", t.characterID)
+	}
+	states := t.view()
+	if !availableTo(def, states, level) {
+		return refuse(wordsNotAvailable, ReasonNotAvailable, "not available at level %d", level)
+	}
+	if !m.game.NPCInReach(memberID, def.Giver) {
+		return refuse(wordsNotHere, ReasonNotHere, "quest giver %s not in reach", def.Giver)
+	}
+	if held := heldCount(m.catalogue, states); held >= QuestCap {
+		return refuse(wordsLogFull, ReasonLogFull, "%d quests held", held)
+	}
+
+	accepted := StoredQuest{
+		CharacterID: t.characterID, MemberID: memberID, QuestID: questID,
+		State: StateInProgress, Progress: make([]int, len(def.Objectives)), Completion: 1,
+	}
+	stored, err := m.store.Accept(ctx, accepted)
+	if err != nil {
+		return refuse(wordsTryAgain, ReasonTryAgain, "store: %w", err)
+	}
+	if !stored {
+		// held already, by a seat this tracker never saw (another pod): the
+		// tracker takes what is stored, and the list shows it
+		m.resync(ctx, memberID, t)
+		return refuse(wordsNotAvailable, ReasonNotAvailable, "already stored")
+	}
+	t.set(questID, questState{state: accepted.State, progress: accepted.Progress})
+	m.sendList(memberID, t)
+	return nil
+}
+
+/**
+* Abandon removes the member's character's state for a quest in progress or
+* ready to turn in, from any world (R22), and sends the quest list: the quest
+* is available again. A quest not held, paying out or done is refused
+* not_held. Runs off every loop, under the member's guard (R26).
+**/
+func (m *Module) Abandon(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
+	err := m.command(memberID, characterID, func(t *tracker) error { return m.abandon(ctx, memberID, t, questID) })
+	logCommand(ctx, "abandon", memberID, characterID, questID, err)
+	return err
+}
+
+func (m *Module) abandon(ctx context.Context, memberID uuid.UUID, t *tracker, questID string) error {
+	if _, defined := m.catalogue.Definition(questID); !defined {
+		return refuse(wordsUnknownQuest, ReasonUnknownQuest, "no definition of %q", questID)
+	}
+	current, has := t.stateOf(questID)
+	switch {
+	case !has:
+		return refuse(wordsNotHeld, ReasonNotHeld, "no state")
+	case current.state == StatePayingOut:
+		return refuse(wordsPayingOut, ReasonNotHeld, "paying out")
+	case !current.state.abandonable():
+		return refuse(wordsDone, ReasonNotHeld, "state %s", current.state)
+	}
+
+	removed, err := m.store.Abandon(ctx, t.characterID, questID)
+	if err != nil {
+		return refuse(wordsTryAgain, ReasonTryAgain, "store: %w", err)
+	}
+	if !removed {
+		// changed by a seat this tracker never saw (another pod)
+		m.resync(ctx, memberID, t)
+		return refuse(wordsNotHeld, ReasonNotHeld, "not stored in progress or ready")
+	}
+	t.forget(questID)
+	m.sendList(memberID, t)
+	return nil
+}
+
+// command runs do on the member's tracker of characterID, under the member's
+// guard: busy when the guard is held, try_again when there is no tracker of
+// that character (not seated, not loaded, or another character seated).
+func (m *Module) command(memberID, characterID uuid.UUID, do func(t *tracker) error) error {
+	release, free := m.guards.try(memberID)
+	if !free {
+		return refuse(wordsBusy, ReasonBusy, "another quest command in flight")
+	}
+	defer release()
+
+	t, loaded := m.seats.trackerOf(memberID, characterID)
+	if !loaded {
+		return refuse(wordsTryAgain, ReasonTryAgain, "no quest state loaded for character %s", characterID)
+	}
+	return do(t)
+}
+
+// resync has the tracker take what is stored, best-effort, and sends the
+// list; a failed read leaves the tracker as it was.
+func (m *Module) resync(ctx context.Context, memberID uuid.UUID, t *tracker) {
+	rows, err := m.store.Load(ctx, t.characterID)
+	if err != nil {
+		slog.Warn("Quest state not re-read", "member_id", memberID, "character_id", t.characterID, "error", err)
+		return
+	}
+	t.replace(rows)
+	m.sendList(memberID, t)
+}
+
+// sendList sends the member the quest list of their tracker, at their
+// character's level now. Never on a tick: the snapshot carries no quest
+// state (R30).
+func (m *Module) sendList(memberID uuid.UUID, t *tracker) {
+	level, inPlay := m.game.CharacterLevel(memberID, t.characterID)
+	if !inPlay {
+		return
+	}
+	list := m.catalogue.listOf(t, level)
+	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestList), list.payload()); err != nil {
+		slog.Warn("Quest list not delivered", "member_id", memberID, "character_id", t.characterID, "error", err)
+	}
+}
+
+// logCommand writes one line per quest command: who, which quest, and how it
+// ended.
+func logCommand(ctx context.Context, command string, memberID, characterID uuid.UUID, questID string, err error) {
+	attrs := []any{"command", command, "member_id", memberID, "character_id", characterID, "quest_id", questID}
+	var refused *Refusal
+	switch {
+	case err == nil:
+		slog.InfoContext(ctx, "Quest command applied", append(attrs, "outcome", "applied")...)
+	case errors.As(err, &refused) && refused.Reason == ReasonTryAgain:
+		slog.WarnContext(ctx, "Quest command refused", append(attrs, "outcome", refused.Reason, "error", err)...)
+	case errors.As(err, &refused):
+		slog.InfoContext(ctx, "Quest command refused", append(attrs, "outcome", refused.Reason, "error", err)...)
+	default:
+		slog.WarnContext(ctx, "Quest command failed", append(attrs, "error", err)...)
+	}
+}
+
+// seats is the quest module's holder of trackers, one per member seated on
+// this pod, the tracker of the character they were last seated as. Its lock
+// guards the map and is held only to read or swap an entry.
+type seats struct {
+	mu       sync.Mutex
+	byMember map[uuid.UUID]*seat
+	gen      uint64
+}
+
+// seat is one member's latest seat: the character, which seat it was, and its
+// tracker, nil until loaded and after a load that failed.
+type seat struct {
+	characterID uuid.UUID
+	gen         uint64
+	tracker     *tracker
+	settled     bool
+}
+
+// begin records a seat as characterID and answers which it is. A tracker of
+// the same character is kept until the seat's load replaces it.
+func (s *seats) begin(memberID, characterID uuid.UUID) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.byMember == nil {
+		s.byMember = make(map[uuid.UUID]*seat)
+	}
+	s.gen++
+	next := &seat{characterID: characterID, gen: s.gen}
+	if current, exists := s.byMember[memberID]; exists && current.characterID == characterID {
+		next.tracker = current.tracker
+	}
+	s.byMember[memberID] = next
+	return s.gen
+}
+
+// settle ends the load of seat gen with loaded, nil for a load that failed.
+// False, changing nothing, when a later seat or a release came since.
+func (s *seats) settle(memberID uuid.UUID, gen uint64, loaded *tracker) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, exists := s.byMember[memberID]
+	if !exists || current.gen != gen {
+		return false
+	}
+	current.tracker = loaded
+	current.settled = true
+	return true
+}
+
+// trackerOf is the member's tracker when it is characterID's.
+func (s *seats) trackerOf(memberID, characterID uuid.UUID) (*tracker, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, exists := s.byMember[memberID]
+	if !exists || current.characterID != characterID || current.tracker == nil {
+		return nil, false
+	}
+	return current.tracker, true
+}
+
+func (s *seats) release(memberID uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.byMember, memberID)
+}
+
+// settled reports whether the member's latest seat has loaded or failed to.
+func (s *seats) settled(memberID uuid.UUID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, exists := s.byMember[memberID]
+	return exists && current.settled
+}

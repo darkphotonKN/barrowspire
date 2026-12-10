@@ -115,6 +115,9 @@ func (s *Server) HandleWebSocketConnection(c *gin.Context) {
 	// a member on record here in a world is reconnecting to it: they keep the
 	// body they have, and nothing is checked out (FS-18Z5F §C R18)
 	reconnecting := isReconnection && player.CurrentGameSessionId != uuid.Nil
+	// whether this connect seats the member in a world: told to the quest
+	// module once the connection is mapped
+	seated := false
 
 	// setup connecting player from handoff with his gear and character before attempting to connect to the match
 	// decided only after the upgrade, since the client reads a refusal's close
@@ -173,6 +176,7 @@ func (s *Server) HandleWebSocketConnection(c *gin.Context) {
 
 			player.Character = character
 			s.enterHandedOffRun(&player, run, msgChan)
+			seated = true
 			reconnecting = false
 
 		default:
@@ -197,7 +201,7 @@ func (s *Server) HandleWebSocketConnection(c *gin.Context) {
 			},
 		}
 
-		s.announceCurrentWorld(msgChan, &player)
+		seated = s.announceCurrentWorld(msgChan, &player)
 	}
 
 	// the member keeps one live connection: any older one is unmapped, its
@@ -222,6 +226,13 @@ func (s *Server) HandleWebSocketConnection(c *gin.Context) {
 
 	s.startClientWriter(conn, msgChan)
 
+	// a handoff's arrival and a reconnect's announcement were written to the
+	// writer before it was mapped, past seatAnnounced: the quest module is told
+	// of the seat now the connection is the member's (FS-VHYYH §D R28)
+	if seated {
+		s.questsSeated(player.ID)
+	}
+
 	// handle connection messages
 	go s.ServeConnectedPlayer(conn)
 }
@@ -236,14 +247,14 @@ func (s *Server) HandleWebSocketConnection(c *gin.Context) {
 * hub's own id. The world-identity message already answers exactly this
 * question, so reconnection is simply another moment that asks it.
 **/
-func (s *Server) announceCurrentWorld(msgChan chan interface{}, player *types.Player) {
+func (s *Server) announceCurrentWorld(msgChan chan interface{}, player *types.Player) (announced bool) {
 	session, exists := s.GetGameSession(player.CurrentGameSessionId)
 	if !exists {
 		slog.Warn("Reconnecting player points at a world that is gone",
 			"username", player.Username,
 			"session_id", player.CurrentGameSessionId,
 		)
-		return
+		return false
 	}
 
 	slog.Info("Announcing world to reconnecting player",
@@ -254,6 +265,7 @@ func (s *Server) announceCurrentWorld(msgChan chan interface{}, player *types.Pl
 	for _, message := range worldEntryMessages(session) {
 		msgChan <- message
 	}
+	return true
 }
 
 /**
@@ -577,6 +589,7 @@ func (s *Server) cleanUpPlayerCompletely(playerID uuid.UUID, hold graceHold) {
 	s.mu.Unlock()
 
 	slog.Info("Player failed to reconnect within the grace, cleaning up completely", "username", player.Username)
+	s.questsReleased(playerID)
 
 	s.releaseDeparted(&player)
 
@@ -643,6 +656,7 @@ func (s *Server) cleanUpClient(conn *websocket.Conn) {
 	}
 
 	slog.Info("Cleaning up client", "username", player.Username, "player_id", player.ID)
+	s.questsReleased(player.ID)
 
 	// removes the body before the (possibly slow) queue removal, and never
 	// touches a record the member may have come back with meanwhile
