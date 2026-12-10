@@ -119,6 +119,7 @@ var knownActions = map[string]struct{}{
 	string(constants.ActionAbandonQuest):       {},
 	string(constants.ActionQuestList):          {},
 	string(constants.ActionQuestProgress):      {},
+	string(constants.ActionTalkToNPC):          {},
 	string(constants.ActionLeaveHub):           {},
 	string(constants.ActionWorldLeft):          {},
 	string(constants.ActionRenewToken):         {},

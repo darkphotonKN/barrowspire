@@ -334,6 +334,9 @@ func (s *Server) createHubSession() *game.Session {
 	hub := game.NewSession(s, messaging.NewMessageSender(s), stateSerializer, entityManager, s.eventEmitter, s.itemsClient, game.HubBounds())
 
 	hub.InitialHubMapObjects()
+	// its talks are stated to the process's fact outlet (ADR-0122; FS-VHYYH
+	// §G R56)
+	hub.UseFacts(s.factOutlet)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
