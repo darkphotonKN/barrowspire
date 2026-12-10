@@ -31,6 +31,9 @@ type fakeRepo struct {
 	grants   map[[2]uuid.UUID]bool
 	grantErr error
 
+	// the keyed grants recorded, by key and character
+	keyedGrants map[keyedGrantID]bool
+
 	// the passive ranks get holds, and the spends written into them
 	ranks       passivetree.Ranks
 	spendWrites []PassiveSpend
@@ -120,6 +123,35 @@ func (f *fakeRepo) ApplyExperienceGrant(ctx context.Context, grant ExperienceGra
 	apply(c)
 	out := *c
 	return &out, nil
+}
+
+// keyedGrantID is a keyed grant's identity: the caller's key and the character.
+type keyedGrantID struct {
+	key         string
+	characterID uuid.UUID
+}
+
+// ApplyKeyedExperienceGrant keeps one character and the keyed grants recorded
+// against it, so a replay is seen the way the keyed grant table's key sees it:
+// nothing added, the level and experience held now answered.
+func (f *fakeRepo) ApplyKeyedExperienceGrant(ctx context.Context, grant KeyedExperienceGrant, apply func(*Character)) (*KeyedExperienceResult, error) {
+	if f.grantErr != nil {
+		return nil, f.grantErr
+	}
+	c := f.get
+	if c == nil || c.ID != grant.CharacterID || c.PlayerID != grant.MemberID || c.DeletedAt != nil {
+		return nil, commonconstants.ErrNotFound
+	}
+	id := keyedGrantID{grant.Key, grant.CharacterID}
+	if f.keyedGrants[id] {
+		return &KeyedExperienceResult{Applied: false, Level: c.Level, Exp: c.Exp}, nil
+	}
+	if f.keyedGrants == nil {
+		f.keyedGrants = map[keyedGrantID]bool{}
+	}
+	f.keyedGrants[id] = true
+	apply(c)
+	return &KeyedExperienceResult{Applied: true, Level: c.Level, Exp: c.Exp}, nil
 }
 
 // SpendPassivePoint holds get's ranks the way the row lock would: decide sees

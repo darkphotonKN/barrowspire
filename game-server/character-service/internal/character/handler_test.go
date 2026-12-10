@@ -35,6 +35,14 @@ type stubService struct {
 	races     []*Race
 	err       error
 	created   CharacterCreate
+	granted   *KeyedExperienceResult
+	grantIn   KeyedExperienceGrant
+	grantedTo bool
+}
+
+func (s *stubService) GrantKeyedExperience(ctx context.Context, grant KeyedExperienceGrant) (*KeyedExperienceResult, error) {
+	s.grantIn, s.grantedTo = grant, true
+	return s.granted, s.err
 }
 
 func (s *stubService) ListRaces(ctx context.Context) ([]*Race, error) {
