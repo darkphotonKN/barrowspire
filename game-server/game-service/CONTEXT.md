@@ -847,6 +847,61 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   max health, rarer as it grows (the rarity weights reused). A potion has a size, never a rarity:
   *avoid* "rarity", "tier" or "Fabled" for a potion (FS-P9G8R §Change: Potion sizes).
 
+### Quests (FS-VHYYH, ADR-0121, ADR-0122, ADR-0123; locked 2026-12-11, not built)
+
+- **Quest** — a task a character **accepts** from a quest giver, advances by what they do in the
+  game, and **turns in** for quest rewards. The character's, never the account's. Every kind of
+  quest (a story step, a side quest, later a bounty or an achievement) is the same thing with
+  different settings; there is no per-kind logic.
+- **Quest definition** — what a quest *is*, the same for everyone: its giver, its turn-in NPC, its
+  prerequisites, objectives and quest rewards. A data file read at startup, never a database row.
+  *Avoid* "quest" alone when the definition is meant and the difference matters.
+- **Quest state** — one character's standing on one quest: **in progress**, **ready to turn in**,
+  **paying out**, **done**. Stored; the only quest data in the database besides owed rewards.
+- **Objective** — one thing a quest asks for: a fact kind, a filter on the fact's attributes, and a
+  count. Its **progress** is the count so far.
+- **Fact** — a statement that something certainly happened in the game: a kind, who did it, a few
+  attributes, a count. Published by the feature it happened in, which knows nothing of who
+  listens. The quest module's only source of progress. Not an AMQP event and not a message on the
+  wire: a fact never leaves the process.
+- **Fact outlet** — the one in-process place every kind of fact is published to and subscribed
+  from (ADR-0122).
+- **Kill record** — combat's own record of a death (`systems.KillRecord`, FS-77AB6). Not a fact: an
+  adapter turns each kill record into one. Combat publishes kill records and nothing else.
+- **Quest command** — a player's request to the quest module: accept, abandon, turn in. The
+  opposite direction to a fact, and never published as one.
+- **Accept** — to take on a quest at its quest giver. **Never "take"**: the **take** is picking run
+  currency out of a loot source (FS-T60CR).
+- **Quest giver** — an NPC carrying the quest-giver function; a function NPC. The **turn-in NPC** is
+  the one a quest is turned in to: the giver unless the definition names another.
+- **Turn-in** — handing a ready quest to its turn-in NPC. It grants the items first and is refused
+  whole if the bag is full (ADR-0123).
+- **Quest reward** — gold, experience or items a quest gives at turn-in. Always "quest reward",
+  never bare "reward": a **reward chest** is a chest earned in the Spire, and an encounter has its
+  own reward.
+- **Paying out** — the quest state after the items have landed and before every quest reward has.
+  An **owed reward** is one not yet recorded as landed; it is finished when the player next
+  connects.
+- **Completion number** — which time this character is completing this quest; part of the key every
+  reward call carries. 1 for every quest while quests are once-only.
+- **Quest line** — what an NPC says about one quest, kept in its definition: the **offer line**
+  (the giver, offering it), the **turn-in line** (the turn-in NPC, when it is ready) and the
+  optional **in-progress line** (the turn-in NPC, before it is). Not the NPC's own dialogue, which
+  is the client's.
+- **Available** — said of a quest a character could accept now: it has a definition, the character
+  has no quest state for it, and every prerequisite holds. A quest that is not available is never
+  sent to the client.
+- **Quest list** — what the server sends a connection about its character's quests: each held
+  quest's state and progress, and the ids of the available ones. Sent at a seat and after a quest
+  command; never in the tick snapshot.
+- **NPC id** — an NPC's stable identifier in map data and on the wire, apart from its display name
+  and its function. Quest definitions name NPCs by it.
+- **Tracker** — the quest module's in-memory copy of a seated character's objectives and progress,
+  the thing that counts on the tick. Loaded when the character is seated, saved back, dropped when
+  they leave.
+- *Not a quest:* the mercenary's **contract** and its **Mark** (FS-4EC7Z) are an encounter with its
+  own rules. *Avoid* "contract", "mission", "task" and "bounty" for a quest.
+
 ### The message hub (the other `hub`)
 
 - **Message hub** — the central WebSocket dispatcher (`messageHub.Run`). Owns which connection's

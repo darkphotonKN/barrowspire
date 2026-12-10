@@ -1043,6 +1043,26 @@ The server owns every rule ([`game-service/CONTEXT.md`](../game-server/game-serv
   **Arrival** is a handoff's connection reaching the host; here it is coming into a place, the
   arrival card's word).
 
+## Quest terms (FS-VHYYH; locked 2026-12-11, not built)
+
+The server's terms hold as game-service's CONTEXT defines them: **quest**, **objective**,
+**progress**, **accept**, **turn in**, **quest giver**, **quest reward**. The client adds only these.
+
+- **Quest log**: the window listing the character's quests in progress, each objective's progress,
+  which are ready to turn in and to whom, with the abandon control. A UI-scene panel, opened in the
+  hub, the fields and a run. **Never "journal"**: the **Hunter's Journal** is the archer's page.
+- **Quest log icon**: its corner icon, a bronze knockout (ADR-0080). Not the settlement **record**
+  scroll and not the "Take a Contract" page icon, whatever shape it takes.
+- **Ready to turn in**: the client's words for a quest whose objectives are all met. *Avoid*
+  "complete" and "done" for it; a quest is done only after its turn-in.
+- **Quest marker**: the mark over an NPC that has something for this player: an exclamation mark
+  for an **available** quest, a question mark for a held quest **ready to turn in** to them; ready
+  wins. The
+  player's own, unlike the function marker (FS-MRZH7), which everyone sees alike.
+- **Quest store**: the client's copy of the server's **quest list**, which the quest log, the icon's
+  mark, the quest markers and the dialogue rows all read.
+- The client shows progress as the server sends it and never counts a fact itself.
+
 ## Dev gallery terms (FS-1819Q)
 
 - **Tracked family**: a kind of visual piece the dev gallery must show in full. Listed once in

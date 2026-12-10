@@ -1,0 +1,441 @@
+# FS-VHYYH: Quests
+
+> Status: work-order · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Quests" → "Quests"; `game-client/SPECIFICATION.md` "### Quests" → "Quest log", "Quests accepted and turned in at an NPC"; `game-server/items-service/SPECIFICATION.md` "## Grants" → "Idempotent item grants into a character's bag"; `game-server/character-service/SPECIFICATION.md` "## Progression" → "Experience granted once per key outside a run" → this FS · Interacts with: [FS-MRZH7](MRZH7-function-npc-markers.md) (NPC markers), [FS-29KSH](29KSH-hub-world-and-delve-entry.md) and [FS-B0H2D](B0H2D-enterable-town-buildings-and-the-inn.md) R29 (NPC dialogue is client-side), [FS-3EBCA](3EBCA-hud-corner-icons.md) (the corner row), [FS-TQZ5J](TQZ5J-ui-scene.md) (UI-scene panels, the talk hold R141–R147), [FS-BDA7X](BDA7X-character-leveling.md) (experience and levels; its Out of Scope excludes experience from quests, which this FS now adds through its own entry), [FS-77AB6](77AB6-monsters-and-combat.md) §Requirements 29 (kill records), [FS-X2F2H](X2F2H-field-worlds-and-gentle-meadows.md) §Requirements 30 (a field kill credits the killer alone), [FS-GV8WN](GV8WN-settle-on-resolve.md) (the point a delver's escape is certain), [FS-HRH2J](HRH2J-gear-and-stats-overlay.md) (the bag and its cap), [FS-1GZGD](1GZGD-in-game-mailbox.md) (the stash grant this FS's bag grant is modelled on), [FS-8RZ51](8RZ51-passive-skill-tree.md) §Change: A reset at the Confessor (the command, guard and refusal pattern followed here) · Related ADRs: [ADR-0121](../adr/0121-quests-are-a-module-in-game-service-that-owns-its-own-tables.md) (a module in game-service owning its own tables), [ADR-0122](../adr/0122-gameplay-facts-leave-through-one-in-process-outlet-and-quests-only-subscribe.md) (one fact outlet; quests only subscribe), [ADR-0123](../adr/0123-a-quests-rewards-are-paid-items-first-then-under-one-derived-key-and-finished-at-the-players-next-connection.md) (reward payout), ADR-0079 (the acting player is the connection's), ADR-0080 (corner icons are bronze knockouts), ADR-0084 to ADR-0086 (the UI scene) · Vocabulary: `game-server/game-service/CONTEXT.md` "### Quests", `game-client/CONTEXT.md` "## Quest terms"
+
+Scoped 2026-12-08 to 2026-12-11 with Nick, challenged with `/challenge-me` on reward payout and on
+game-service owning tables, promoted 2026-12-11.
+
+**Lanes.** §A to §F, and the two entries in §F that live in items-service and character-service,
+are server work: the human lane. §G is the client: the agent lane. §H is content.
+
+## Summary
+
+A character accepts a quest from an NPC, advances it by what they do in the game (killing
+monsters, talking to someone, escaping the Spire), and returns to an NPC to turn it in for gold,
+experience and items. A quest log, opened with J or from a corner icon, shows what they hold and
+how far along each is.
+
+v1 is the quest **engine**: every later kind of quest is a data file on it. Three sample quests
+from the Warden ship with it so the engine can be played.
+
+## Requirements
+
+### A. Quest definitions
+
+1. A quest definition is a data file in game-service's source tree, one file per quest, read into
+   memory at startup. Nothing reads definitions from a database (ADR-0121).
+2. A definition holds: an **id**; a **name** and a **description** shown to the player; the
+   **quest giver**, an NPC id; the **turn-in NPC**, an NPC id, the giver when omitted;
+   **prerequisites**; one or more **objectives**; **quest rewards**; and the NPC's **quest
+   lines**: what the giver says offering it (required), what the turn-in NPC says when it is
+   ready to turn in (required), and what the turn-in NPC says while it is still in progress
+   (optional). Each quest line is one passage, shown whole.
+3. Prerequisites are any of: a list of quests that must be done; a minimum character level. A
+   definition with none is open to every character.
+4. An objective holds a fact kind, a filter (attribute names with the values they must equal), a
+   count of 1 or more, and a **label** shown to the player beside its progress.
+5. Quest rewards are any of: gold (a positive amount), experience (a positive amount), items (a
+   list of item template ids with quantities). A quest may give none.
+6. Startup validates every definition and game-service refuses to start, naming the file and the
+   fault, on: a duplicate id; an unknown NPC id; a fact kind or filter attribute outside §B; a
+   filter value that names no known monster archetype or NPC; an unknown item template; a
+   prerequisite naming no quest; a prerequisite cycle; no objective; a count below 1; more item
+   slots than a bag holds; a missing or empty required quest line.
+7. Every NPC in the hub and in a field carries a stable **NPC id** in its map data and on the
+   wire, distinct from its display name and its function. Definitions name NPCs by it. Any NPC
+   can give or receive a quest; giving quests does not change an NPC's function.
+8. The client's copy of the definitions (id, name, description, giver, turn-in NPC, each
+   objective's label and count, the quest rewards, the quest lines) is a golden file written by a Go test from the
+   definitions and held by a client test, as the passive tree's is. Neither side hand-edits it.
+9. A shipped quest's objectives, prerequisites and rewards are not edited; a changed quest ships
+   under a new id. A held quest whose definition is gone is void: its state is ignored, it is
+   absent from every list, and it counts nothing.
+
+### B. Facts
+
+10. Gameplay publishes **facts** to one in-process fact outlet (ADR-0122). A fact has a kind, the
+    member and character it is credited to, attributes, and a count. The quest module is a
+    subscriber of the outlet and has no other source of progress.
+11. v1 has three fact kinds.
+    - `monster_killed`: attributes `monster` (the archetype), `elite`, `boss`, `champion`,
+      `top_boss`.
+    - `run_escaped`: no attributes.
+    - `npc_talked`: attribute `npc` (the NPC id).
+12. `monster_killed` is made from kill records by an adapter subscribed to
+    `Session.SubscribeKills`. Combat is not edited. One fact is published per character credited:
+    - in a run, every delver in play (alive, not escaped, not left behind) when the monster
+      dies, as kill experience is shared; a kill with no player killer, or by a hired ally,
+      credits no one;
+    - in a field, the killer alone, as field kill experience is credited.
+13. `run_escaped` is published once for a delver at the point their escape is settled. A death
+    publishes nothing.
+14. `npc_talked` is published when the client reports that the player opened an NPC's dialogue
+    and the server finds that NPC in the player's world within talk range of their body. A
+    report that fails either check is dropped without a reply. The report is a new inbound
+    message carrying the NPC id; nothing else about dialogue moves to the server.
+15. A fact advances an objective when the character holds the quest in progress, the objective's
+    fact kind is the fact's, every filter attribute equals the fact's, and the objective is not
+    yet met. Progress rises by the fact's count and never passes the objective's count.
+16. A quest's objectives all count at once, in no order.
+17. Progress is kept when the delver dies.
+18. No package may import the quest package except the code that wires it at startup; a test
+    fails the build otherwise.
+
+### C. Quest state and commands
+
+19. A character's quest state is one of **in progress**, **ready to turn in**, **paying out**,
+    **done**. A quest the character never accepted, or abandoned, has no state. Quest state is the
+    character's, never the account's.
+20. A quest is **available** to a character when it has a definition, the character has no state
+    for it, and every prerequisite holds.
+21. **Accept** succeeds when the quest is available, the character's body is within talk range of
+    the quest giver in the same world, and the character holds fewer than the cap of quests in
+    progress, ready or paying out. The cap is a tunable, 20 at first. The quest becomes in
+    progress with every objective at 0.
+22. **Abandon** succeeds from anywhere for a quest in progress or ready to turn in. Its state is
+    removed. A quest paying out or done cannot be abandoned.
+23. A quest becomes ready to turn in the moment its last objective is met.
+24. **Turn in** succeeds when the quest is ready to turn in and the character's body is within
+    talk range of the turn-in NPC in the same world. What follows is §F.
+25. A refused command answers on its own action with words and a reason code, as a refused
+    passive reset does. Reasons: `unknown_quest`, `not_available`, `not_here` (no such NPC in
+    reach), `log_full`, `not_held`, `not_ready`, `bag_full`, `try_again` (an outcome the server
+    could not learn), `busy` (another quest command of this member is in flight).
+26. A member's quest commands are serialised by a guard, and run off the message hub's loop.
+27. A done quest is never available again in v1; every quest is once-only.
+
+### D. What the server tells the client
+
+28. When a character is seated in any world, and after every quest command that changes
+    something, the server sends that connection the character's **quest list**: each held quest
+    with its state and each objective's progress, and the ids of the quests available to the
+    character.
+29. When a fact advances an objective, the server sends that connection the quest, the objective
+    and the new progress, and the quest's new state when it changed, on the tick it happened.
+30. Quest state is never in the per-tick snapshot.
+31. A quest that is not available to the character is not sent and is not shown anywhere.
+
+### E. Counting and saving
+
+32. The quest module keeps a **tracker** per seated character: the held quests' objectives and
+    progress, loaded from the database when the character is seated in a world.
+33. Progress is counted in the tracker on the world's own loop and sent (R29) before it is saved.
+    Nothing on the loop waits for the database.
+34. Progress is saved: periodically while it has unsaved changes, on a tunable interval of 5
+    seconds at first; at once when an objective is met; and before the character leaves a world,
+    is handed to another pod, or is released after a disconnect.
+35. A save never lowers a stored progress and never moves a stored state backwards. A stale
+    tracker on another pod cannot undo what a newer one saved.
+36. Quest state and owed rewards are the only quest data in the database, in tables only the
+    quest package reads and writes, created by new numbered migrations.
+37. A character seated while their quest state cannot be loaded is seated without a tracker:
+    their facts count nothing, quest commands answer `try_again`, and the load is tried again at
+    their next seat.
+
+### F. Quest rewards
+
+38. Every reward call of a turn-in carries a key derived from the character id, the quest id and
+    the completion number, which is 1 in v1. The key is the same on every attempt (ADR-0123).
+39. **Items first.** A turn-in with item rewards grants all of them into the character's bag in
+    one call before anything else changes. A definite refusal for a full bag refuses the turn-in
+    with `bag_full`: nothing is given and the quest stays ready to turn in.
+40. The item grant is a new items-service entry: under the member's token, keyed by the caller's
+    grant id, into the named character's bag, all or nothing, refused with a bag-full reason when
+    the items do not all fit, answering a replayed key with the first grant's items and no new
+    ones, and leaving a refused key free to be used again.
+41. When the items have landed, or the quest has none, the quest becomes **paying out** and its
+    remaining rewards are stored as **owed rewards**, in one transaction.
+42. Gold is then credited through wallet-service's keyed credit, and experience through a new
+    character-service entry: under the member's token, keyed by the caller's key and the
+    character, adding the amount once per key, answering a replayed key as a success that added
+    nothing, and returning the character's level and experience.
+43. Each owed reward is marked as landed when its call answers that it applied or had already
+    applied. When none is left owed the quest becomes **done**.
+44. A reward call of unknown outcome is never sent another way. Before the quest is paying out,
+    the turn-in answers `try_again` and the quest stays ready to turn in. Once it is paying out,
+    the reward stays owed.
+45. Owed rewards are tried again when the character is next seated in any world, with that
+    connection's token, off the loop. There is no other retry.
+46. After a quest's experience lands, the character's level and experience are updated on the
+    member's records and on their live body in the hub or field, so the level shown is the new
+    one without a reseat.
+47. When a turn-in reaches done, or paying out, the server sends the quest list (R28) and what
+    was given.
+
+### G. Client
+
+48. **Quest log.** A UI-scene panel (ADR-0086 D1: fixed to the screen and shared by every world),
+    opened and closed with **J** in the hub, a field and a run. J is a tunable. It is refused
+    while typing, under a dialogue card, and after a run's end, as the tree's key is.
+49. The log lists each held quest by name with its description, each objective's label and
+    progress as `n / count`, and its quest rewards. A quest ready to turn in is marked and names
+    its turn-in NPC. A quest paying out says its rewards are on their way and has no controls.
+    The log shows held / cap. With no quest held it says so.
+50. Each quest in progress or ready to turn in has an abandon control, behind a confirm.
+51. Esc closes the log in the UI scene's escape order; the log has a depth in the window band;
+    opening and closing it play the panel sounds the tree uses.
+52. **Corner icon.** The corner row gains a quest log icon at its left end, labelled with its
+    key, a bronze knockout (ADR-0080). First choice of shape: a half-unrolled parchment showing
+    lines of writing, with no wax seal or ribbon. If it reads like the "Take a Contract" page icon
+    or the settlement record scroll beside them, an open book is used instead. The owner is shown
+    a contact sheet of it beside those two.
+53. The icon carries the corner row's ember mark while any held quest is ready to turn in.
+54. **NPC markers.** An NPC shows an exclamation mark over it when a quest it gives is available
+    to the character, and a question mark when a quest the character holds is ready to turn in
+    to it, as players of the genre expect. Ready wins when both hold. A quest in progress shows
+    no marker. Markers are the player's own: another player sees their own. They are drawn in
+    the style of the function NPC marker (FS-MRZH7), and the owner is shown them.
+55. **Dialogue.** An NPC's dialogue card gains rows after the NPC's own: one per quest it gives
+    that is available to the character; one per held quest ready to turn in to it; and one per
+    held quest in progress whose turn-in NPC it is and whose definition has an in-progress line.
+    The NPC's own dialogue stays client data and is not changed.
+    - An available quest's row opens a card with the giver's offer line, the name, objectives
+      and quest rewards, and the choices to accept or not now.
+    - A ready quest's row opens a card with the turn-in line, its quest rewards, and the choices
+      to turn in or not now.
+    - An in-progress quest's row opens a card with the in-progress line and each objective's
+      progress, and one choice to close it.
+    - A refusal shows the server's words under the NPC's line and leaves the card up, as the
+      Confessor's price card does.
+56. The client reports a talk (R14) when it opens an NPC's dialogue card, in the hub and in a
+    field.
+57. **Notices.** A notice line shows an objective's label and new progress when it advances, that
+    a quest is ready to turn in when it becomes so, and what a turn-in gave.
+58. Quest state lives in a client store fed by the quest messages; the log, the icon's mark, the
+    markers and the dialogue rows read it (ADR-0085 D2). The client never counts a fact itself.
+59. Quest names, descriptions, labels and quest lines come from the golden file (R8).
+60. The run's controls panel lists J.
+
+### H. Sample quests (content)
+
+61. Three quests ship, all given by and turned in to the Warden. Names, text and amounts are
+    drafts and tunables. Each has its offer and turn-in lines; the kill quest also has an
+    in-progress line.
+    - A talk quest: speak with the Confessor. Gold and experience.
+    - A kill quest: kill 10 of one monster archetype found on the Spire's first floor, chosen at
+      implementation. Gold, experience and one item.
+    - An escape quest, requiring the kill quest done: escape the Spire once. Gold and experience.
+
+## User Stories
+
+1. As a player, I want an NPC with a quest for me to be marked, so that I can find quests
+   without asking everyone.
+2. As a player, I want to read a quest's description, objectives and rewards before I accept it,
+   so that I know what I am taking on.
+3. As a player, I want to decline a quest and find it still offered later, so that reading it
+   costs nothing.
+4. As a player, I want a kill to count toward my quest the moment the monster dies, so that the
+   game feels responsive.
+5. As a player, I want a line on screen when an objective advances, so that I need not open the
+   log to follow it.
+6. As a player in a party in the Spire, I want my teammates' kills to count for my quest, so that
+   we do not fight over the last hit.
+7. As a player in a field, I want to know only my own kills count, so that the rule matches the
+   experience I get there.
+8. As a player who dies in the Spire, I want my quest progress kept, so that a failed run still
+   moved me forward.
+9. As a player, I want to open my quest log with J anywhere, so that I can check progress in the
+   middle of a run.
+10. As a player, I want to open the log from a corner icon, so that I can use the mouse.
+11. As a player, I want the corner icon marked when a quest is ready to turn in, so that I know
+    to head back.
+12. As a player, I want a quest ready to turn in to name who to return to, so that I do not have
+    to remember.
+13. As a player, I want the NPC I must return to marked differently from one offering a quest,
+    so that I can tell them apart from across the square.
+14. As a player, I want to turn in a quest by talking to its NPC and receive everything at once,
+    so that a quest ends cleanly.
+15. As a player with a full bag, I want the turn-in refused with a clear reason and nothing
+    given, so that I never lose an item reward.
+16. As a player, I want to see what a turn-in gave me, so that I know it landed.
+17. As a player, I want my level to rise on the spot when a quest's experience takes me over,
+    so that the reward is felt.
+18. As a player, I want to abandon a quest I no longer want, so that it stops taking a slot.
+19. As a player, I want to be asked before a quest is abandoned, so that a slip does not cost my
+    progress.
+20. As a player, I want to accept an abandoned quest again, so that abandoning is not final.
+21. As a player, I want quests I cannot take yet kept out of sight, so that the list is only what
+    I can act on.
+22. As a player, I want a quest to appear at its NPC once I finish the one before it, so that
+    quests can tell a story in order.
+23. As a player, I want to be told when my log is full, so that I know why I cannot accept.
+24. As a player whose turn-in was interrupted, I want the rest of my rewards to arrive when I
+    next log in, so that I lose nothing to a crash.
+25. As a player, I want a quest that is paying out shown as such, so that I am not left wondering.
+26. As a player with several characters, I want each to have its own quests, so that a new
+    character starts fresh.
+27. As a player, I want a reward never given twice or half-given for good, so that the economy
+    stays fair.
+28. As a designer, I want to add a quest by adding one data file, so that content does not need
+    code.
+29. As a designer, I want the server to refuse to start on a broken quest file and name it, so
+    that a typo is caught before players meet it.
+30. As a designer, I want any NPC to be able to give a quest, so that I am not limited to special
+    NPCs.
+31. As a designer, I want to chain quests by prerequisite, so that I can build a storyline.
+32. As a developer, I want combat, drops and dialogue to stay ignorant of quests, so that quest
+    work never edits them.
+33. As a developer, I want one place to publish "this happened", so that a new kind of objective
+    is one line in the feature it belongs to.
+34. As a developer, I want a test to fail when a package imports the quest package, so that the
+    boundary cannot erode quietly.
+35. As an operator, I want every stage of a turn-in logged by its key, so that a missing reward
+    can be traced.
+36. As a player, I want the NPC to speak to me about the quest in their own words when they
+    offer it and when I return, so that a quest feels given by someone.
+37. As a player returning before I am finished, I want the NPC to say something about it, so
+    that the visit is not empty.
+38. As a designer, I want a quest's dialogue in the quest's own file, so that adding a quest
+    never means editing client code.
+
+## Acceptance Criteria
+
+Definitions
+
+- [ ] game-service starts with the three sample definitions and holds them in memory.
+- [ ] Each fault in R6 stops startup with the file and the fault named.
+- [ ] The golden file matches the definitions; the Go test rewrites it on request and the client
+      test fails when it differs.
+- [ ] Every hub and field NPC has an NPC id on the wire.
+
+Facts and progress
+
+- [ ] In a run, a monster's death advances the matching objective of every delver in play and of
+      no one dead, escaped or left behind.
+- [ ] In a field, a monster's death advances the killer's objective only.
+- [ ] A kill by a hired ally, or with no player killer, advances nothing.
+- [ ] A filter on `elite`, `boss` or `top_boss` matches only such kills.
+- [ ] An escape advances a `run_escaped` objective once; a death does not.
+- [ ] A reported talk within range advances an `npc_talked` objective; one out of range, or
+      naming an NPC not in the player's world, does nothing and gets no reply.
+- [ ] Progress stops at the objective's count.
+- [ ] The client receives the new progress on the tick of the fact.
+- [ ] Progress survives the delver's death.
+- [ ] `internal/systems/combat.go` is unchanged by this feature.
+- [ ] The import test fails when a package other than the wiring imports the quest package.
+
+Commands
+
+- [ ] Accept at the giver, in range, with prerequisites met, puts the quest in progress at 0.
+- [ ] Accept is refused with the right reason: out of range, prerequisites unmet, already held,
+      already done, log full.
+- [ ] Abandon works in the hub, a field and a run, and removes the state; the quest is available
+      again.
+- [ ] Abandon is refused for a quest paying out or done.
+- [ ] A quest becomes ready to turn in when its last objective is met, and that is saved at once.
+- [ ] Turn in is refused when not ready or out of range of the turn-in NPC.
+- [ ] Two quest commands of one member never run at once; the second answers `busy`.
+
+Saving
+
+- [ ] Progress is saved within the interval, at once on an objective met, and before leaving a
+      world.
+- [ ] A character seated on a second pod loads the progress the first pod counted.
+- [ ] A save with a lower progress than the stored one changes nothing.
+- [ ] No quest database call runs on a world's loop or the message hub's loop.
+- [ ] A failed load seats the character, answers quest commands `try_again`, and loads at the
+      next seat.
+
+Rewards
+
+- [ ] A turn-in with a full bag gives nothing and leaves the quest ready to turn in.
+- [ ] A turn-in gives every item, the gold and the experience exactly once.
+- [ ] Repeating a turn-in after an item grant of unknown outcome gives no second item.
+- [ ] With the quest paying out and a reward owed, the next seat gives the owed reward once and
+      the quest becomes done.
+- [ ] A reward call of unknown outcome is never followed by a different kind of call for that
+      reward.
+- [ ] The items-service bag grant is all or nothing, refuses a full bag with its own reason,
+      answers a replayed key with the first grant, and frees a refused key.
+- [ ] The character-service experience grant adds once per key and returns the level and
+      experience.
+- [ ] A level gained from a quest shows in the hub without a reseat.
+
+Client
+
+- [ ] J opens and closes the log in the hub, a field and a run; not while typing, not under a
+      dialogue card.
+- [ ] The log shows names, descriptions, objective progress, rewards, the ready mark with the
+      turn-in NPC, the paying-out line, held / cap, and its empty state.
+- [ ] Abandon asks first.
+- [ ] Esc closes the log in order; the panel sounds play.
+- [ ] The corner icon opens the log, shows its key in its label, and is marked while a quest is
+      ready to turn in.
+- [ ] An NPC shows an exclamation mark for an available quest and a question mark for a ready
+      one; ready wins; a quest in progress shows none.
+- [ ] A dialogue card shows a row per available and per ready quest of that NPC, and none for a
+      quest not available.
+- [ ] The offer line shows on an available quest's card and the turn-in line on a ready one's.
+- [ ] A quest in progress with an in-progress line gets a row at its turn-in NPC showing that
+      line and its progress; one without the line gets no row.
+- [ ] A definition missing its offer or turn-in line stops startup.
+- [ ] Accepting and turning in from the card work, and a refusal's words show on the card.
+- [ ] Notices show on progress, on ready, and on turn-in.
+- [ ] The controls panel lists J.
+- [ ] Owner check: the contact sheet of the icon beside the two existing scroll shapes, and the
+      three sample quests played from accept to turn-in in the browser.
+
+## Edge States
+
+- **Crash after the items land, before paying out is stored.** The quest is still ready to turn
+  in. The player turns in again; the item grant answers that the key was already granted; the
+  flow goes on.
+- **Crash while paying out, player gone.** The rewards stay owed until the character is next
+  seated.
+- **The bag fills between the dialogue opening and the turn-in.** The grant refuses; nothing was
+  given; `bag_full`.
+- **A service is down at turn-in.** Before paying out: `try_again`, the quest stays ready. While
+  paying out: the reward stays owed.
+- **The token is rejected during the retry at seat.** The reward stays owed; tried at the next
+  seat.
+- **The same character seated on two pods** (presence is best-effort). Both count; saves only
+  raise progress; reward keys make a double turn-in give once.
+- **Quest accepted or abandoned while in a run or field.** The tracker changes with the command,
+  on the same pod.
+- **An objective is met by the same fact that is being saved periodically.** The met objective is
+  saved at once regardless.
+- **Disconnect during the reconnect grace.** The tracker is kept while the body is; it is saved
+  before the body is released.
+- **A fact for a character with no tracker** (load failed, or not seated). It counts nothing.
+- **A talk reported for an NPC id the quest does not name.** It is a fact like any other and
+  matches no objective.
+- **A talk reported many times.** Each counts toward a talk objective until its count; nothing
+  beyond.
+- **A quest held when its definition is removed.** Void (R9): it leaves the log, takes no slot,
+  and its row is left in the database untouched.
+- **A prerequisite quest's definition is removed.** The dependent definition fails startup (R6).
+- **Level drops below a prerequisite after accept.** Cannot happen; levels do not fall.
+- **The character is deleted with quests held or rewards owed.** The rows are never loaded
+  again; nothing is paid.
+- **The log is open when the last quest is turned in.** It shows its empty state.
+- **The turn-in NPC is in a field and the player is in the hub.** No row is offered; the log
+  names the NPC.
+- **The dialogue card is open when the quest list changes.** The rows are redrawn from the store.
+- **A quest list arrives before the client's art is loaded.** It is held with the other one-shot
+  messages and applied after.
+- **A member's token expires mid turn-in.** As a service down.
+- **Experience lands at the level cap.** The grant succeeds; the level does not change.
+
+## Out of Scope
+
+- Repeatable, daily or weekly quests; assigned quests; auto-completing quests; achievements.
+- Account-scoped quests.
+- Facts from other services (a marketplace sale, a level-up) and an AMQP consumer in
+  game-service.
+- Fact kinds beyond the three: opening a container, picking up or carrying out an item, buying,
+  dying, reaching a place, time limits.
+- Objectives that count only on escape; ordered objectives; optional objectives; failing a quest.
+- Prerequisites beyond quests done and level (class, race, an item held).
+- A choice among rewards; reward kinds beyond gold, experience and items.
+- Rewards by mail, a standing worker for owed rewards, and a service credential.
+- Sharing a quest with a party; a party-wide objective.
+- Quest lines of several passages paged with "Go on"; choices within a quest line; a line said
+  after a quest is done.
+- An NPC's own dialogue moving to the server, dialogue trees, an NPC's memory of the player
+  beyond quest state.
+- Quest markers on the minimap or the town map; a tracker pinned on the HUD; a map pointer to an
+  objective.
+- A count on the corner icon; the dev gallery (HUD chrome is not a tracked family).
+- Editing quests without a restart; an editor or back office for quests.
+- A main story and any quest content beyond the three samples.
+- Clearing void quest rows from the database.

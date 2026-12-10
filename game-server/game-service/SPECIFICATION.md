@@ -230,6 +230,10 @@ matchmaking); this service is the engine they feed. ✅
 - [ ] Party chat across pods → FS-XGW7H
 - [x] Item links relayed in chat lines → FS-KBA4Q
 
+### Quests
+
+- [ ] Quests → FS-VHYYH
+
 ### Transport
 
 - [x] WebSocket message hub
