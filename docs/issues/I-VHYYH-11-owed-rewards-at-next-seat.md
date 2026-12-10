@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-11
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-10]
 labels: [blocked]
@@ -8,7 +8,7 @@ title: "FS-VHYYH slice 11: rewards still owed are finished when the character is
 ---
 Implements FS-VHYYH §F Requirement 45; §Edge States
 
-**Author: human (hand-coded, human lane). Agent: tests only.**
+**Author: agent (the owner asked for every slice to be built by agents, 2026-12-11)**
 
 ## What to Build
 
@@ -16,12 +16,12 @@ When a character with a quest paying out is seated in any world, the owed reward
 
 ## Acceptance Criteria
 
-- [ ] With a quest paying out and gold owed, the next seat credits it once and the quest becomes done.
-- [ ] A reward that already landed and was not recorded is not given twice.
-- [ ] A failure at the seat leaves the reward owed for the following seat.
-- [ ] The seat itself is never delayed or refused by the retry.
-- [ ] The client receives the quest list after the retry changes a state.
-- [ ] Tests pass
+- [x] With a quest paying out and gold owed, the next seat credits it once and the quest becomes done.
+- [x] A reward that already landed and was not recorded is not given twice.
+- [x] A failure at the seat leaves the reward owed for the following seat.
+- [x] The seat itself is never delayed or refused by the retry.
+- [x] The client receives the quest list after the retry changes a state.
+- [x] Tests pass
 
 ## Blocked By
 

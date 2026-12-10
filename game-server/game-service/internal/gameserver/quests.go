@@ -28,8 +28,10 @@ import (
 type Quests interface {
 	// Seated tells it a member was seated in a world as characterID; it
 	// returns at once, loading and sending the quest list off the caller's
-	// goroutine (R28, R32, R37).
-	Seated(memberID, characterID uuid.UUID)
+	// goroutine (R28, R32, R37), then paying what the character is still
+	// owed (R45) as the member whose credential ctx carries outgoing: the
+	// connection's (ADR-0079). ctx is never waited on.
+	Seated(ctx context.Context, memberID, characterID uuid.UUID)
 	// Released tells it the member has gone from this pod; it saves their
 	// unsaved progress off the caller's goroutine (R34).
 	Released(memberID uuid.UUID)
@@ -185,7 +187,8 @@ func (s *Server) SendToMember(memberID uuid.UUID, action string, payload map[str
 }
 
 // questsSeated tells the quest module the member was seated, as the
-// character on their record. Never waits.
+// character on their record, with their connection's token: what it pays
+// their owed rewards with (FS-VHYYH §F R45, ADR-0079). Never waits.
 func (s *Server) questsSeated(memberID uuid.UUID) {
 	if s.quests == nil {
 		return
@@ -193,13 +196,15 @@ func (s *Server) questsSeated(memberID uuid.UUID) {
 	s.mu.RLock()
 	player, onRecord := s.players[memberID]
 	var characterID uuid.UUID
+	var token types.BearerToken
 	if onRecord {
 		characterID = player.Character.ID
+		token = player.Token
 	}
 	s.mu.RUnlock()
 
 	if characterID != uuid.Nil {
-		s.quests.Seated(memberID, characterID)
+		s.quests.Seated(asMember(context.Background(), token), memberID, characterID)
 	}
 }
 

@@ -241,3 +241,43 @@ func affectedOne(result rowsAffecter) (bool, error) {
 	}
 	return n == 1, nil
 }
+
+// owedRewardRow is one owed reward as OwedRewards reads it.
+type owedRewardRow struct {
+	QuestID    string `db:"quest_id"`
+	Completion int    `db:"completion"`
+	Kind       string `db:"kind"`
+	Amount     int64  `db:"amount"`
+}
+
+/**
+* OwedRewards is every reward still owed of each of the character's quests
+* paying out, under the completion stored with its quest, in quest id order
+* and, within one, kind order (R45). A reward landed or given up is not owed;
+* a quest done, or of another completion, owes nothing.
+**/
+func (r *Repository) OwedRewards(ctx context.Context, characterID uuid.UUID) ([]OwedQuest, error) {
+	var rows []owedRewardRow
+	err := r.db.SelectContext(ctx, &rows, `
+		SELECT owed.quest_id, owed.completion, owed.kind, owed.amount
+		FROM quest_owed_rewards owed
+		JOIN quest_states quest
+		  ON quest.character_id = owed.character_id AND quest.quest_id = owed.quest_id
+		 AND quest.completion = owed.completion
+		WHERE owed.character_id = $1 AND owed.status = 'owed' AND quest.state = $2
+		ORDER BY owed.quest_id, owed.completion, owed.kind`, characterID, string(StatePayingOut))
+	if err != nil {
+		return nil, fmt.Errorf("read owed quest rewards of %s: %w", characterID, err)
+	}
+
+	var quests []OwedQuest
+	for _, row := range rows {
+		c := Completion{CharacterID: characterID, QuestID: row.QuestID, Number: row.Completion}
+		if n := len(quests); n == 0 || quests[n-1].Completion != c {
+			quests = append(quests, OwedQuest{Completion: c})
+		}
+		last := &quests[len(quests)-1]
+		last.Rewards = append(last.Rewards, OwedReward{Kind: RewardKind(row.Kind), Amount: row.Amount})
+	}
+	return quests, nil
+}

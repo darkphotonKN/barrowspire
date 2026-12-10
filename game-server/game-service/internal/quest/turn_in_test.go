@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/metadata"
 )
 
 // FS-VHYYH §C R24, R27; §F R38–R44, R46, R47; ADR-0123. I-VHYYH-10.
@@ -43,6 +44,11 @@ type fakePayers struct {
 	creditCalls []string
 	// every credit answers this and credits nothing
 	purseErr error
+	// the next credit waits for it to close, or for its context to end,
+	// which answers the context's error and credits nothing
+	creditHold chan struct{}
+	// the authorization each credit's context carries outgoing
+	creditAuths []string
 
 	// keys granted, with the experience; the character's total
 	experience  map[string]int64
@@ -83,10 +89,23 @@ func (p *fakePayers) GrantTemplatesToBag(_ context.Context, grantID string, _ uu
 	return false, nil
 }
 
-func (p *fakePayers) Credit(_ context.Context, amount int64, key string) (bool, error) {
+func (p *fakePayers) Credit(ctx context.Context, amount int64, key string) (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.creditCalls = append(p.creditCalls, key)
+	md, _ := metadata.FromOutgoingContext(ctx)
+	p.creditAuths = append(p.creditAuths, strings.Join(md.Get("authorization"), ","))
+	if hold := p.creditHold; hold != nil {
+		p.creditHold = nil
+		p.mu.Unlock()
+		select {
+		case <-hold:
+			p.mu.Lock()
+		case <-ctx.Done():
+			p.mu.Lock()
+			return false, ctx.Err()
+		}
+	}
 	if p.purseErr != nil {
 		return false, p.purseErr
 	}
@@ -162,8 +181,14 @@ func (f *fakeStore) BeginPayout(_ context.Context, c Completion, owed []OwedRewa
 	}
 	f.rows[c.CharacterID][c.QuestID] = row
 	f.owed[c] = map[RewardKind]RewardOutcome{}
+	f.owedAmounts[c] = map[RewardKind]int64{}
 	for _, reward := range owed {
 		f.owed[c][reward.Kind] = ""
+		f.owedAmounts[c][reward.Kind] = reward.Amount
+	}
+	if lost := f.payoutLosesAnswer; lost != nil {
+		f.payoutLosesAnswer = nil
+		return false, lost
 	}
 	return true, nil
 }

@@ -51,6 +51,8 @@ type fakeQuests struct {
 	handoffs chan uuid.UUID
 	// the authorization each command's context carries outgoing
 	auths chan string
+	// the authorization each seat's context carries outgoing
+	seatAuths chan string
 
 	mu sync.Mutex
 	// every command waits for it to close
@@ -60,10 +62,12 @@ type fakeQuests struct {
 }
 
 func newFakeQuests() *fakeQuests {
-	return &fakeQuests{seats: make(chan questSeat, 64), calls: make(chan questCall, 64), released: make(chan uuid.UUID, 64), handoffs: make(chan uuid.UUID, 64), auths: make(chan string, 64)}
+	return &fakeQuests{seats: make(chan questSeat, 64), calls: make(chan questCall, 64), released: make(chan uuid.UUID, 64), handoffs: make(chan uuid.UUID, 64), auths: make(chan string, 64), seatAuths: make(chan string, 64)}
 }
 
-func (q *fakeQuests) Seated(memberID, characterID uuid.UUID) {
+func (q *fakeQuests) Seated(ctx context.Context, memberID, characterID uuid.UUID) {
+	md, _ := metadata.FromOutgoingContext(ctx)
+	q.seatAuths <- strings.Join(md.Get("authorization"), ",")
 	q.seats <- questSeat{memberID, characterID}
 }
 
@@ -183,6 +187,23 @@ func TestQuestCommand_CarriesTheConnectionsToken(t *testing.T) {
 
 	assert.Equal(t, "turn_in", call.command)
 	assert.Equal(t, "Bearer wren-token", <-quests.auths)
+}
+
+// A seat tells the quest module the connection's token, the one it pays the
+// character's owed rewards with (FS-VHYYH §F R45, ADR-0079).
+func TestSeats_CarryTheConnectionsToken(t *testing.T) {
+	quests := newFakeQuests()
+	server := bootedServer(t, WithQuests(quests))
+	characters := server.characters.(*fakeCharacters)
+	player := &types.Player{ID: uuid.New(), Username: "Wren", Token: "wren-token"}
+	conn := &websocket.Conn{}
+	registerTestConn(server, conn, player)
+	character := characters.give(player.ID, "warrior", "Wren", 3, 0)
+
+	sendEnterHub(server, conn, map[string]interface{}{"characterId": character.ID.String()})
+
+	assert.Equal(t, questSeat{player.ID, character.ID}, quests.awaitSeat(t))
+	assert.Equal(t, "Bearer wren-token", <-quests.seatAuths)
 }
 
 // A command that lands is answered by the quest list the module sends, never

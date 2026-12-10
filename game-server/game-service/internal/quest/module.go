@@ -45,6 +45,9 @@ type Store interface {
 	// none of the completion's left owed, moves the quest to done, in one
 	// transaction (R43); done reports the quest done after.
 	SettleReward(ctx context.Context, c Completion, kind RewardKind, outcome RewardOutcome) (done bool, err error)
+	// OwedRewards is every reward still owed of each of the character's
+	// quests paying out, by completion, in quest id order (R45).
+	OwedRewards(ctx context.Context, characterID uuid.UUID) ([]OwedQuest, error)
 }
 
 // Game is what the quest module asks of the game about a member in play.
@@ -113,12 +116,16 @@ func (m *Module) Bind(game Game, messenger Messenger) {
 * their facts count nothing until a later seat loads it (R37). A later seat's
 * load always wins over an earlier one's.
 *
+* ctx carries the connection's credential outgoing (ADR-0079): with it, after
+* the list, the rewards the character is still owed are paid (R45,
+* finishOwed). Only its values are used; it is never waited on.
+*
 * A seat as the same character keeps its tracker, counting, until the load:
 * the load saves it first and then merges what it reads into it, so a seat
 * change never loses a count (R34). A seat as another character departs the
 * other's tracker to the saver.
 **/
-func (m *Module) Seated(memberID, characterID uuid.UUID) {
+func (m *Module) Seated(ctx context.Context, memberID, characterID uuid.UUID) {
 	if characterID == uuid.Nil {
 		return
 	}
@@ -126,7 +133,7 @@ func (m *Module) Seated(memberID, characterID uuid.UUID) {
 	if departed != nil {
 		m.saving.depart(departed)
 	}
-	go m.load(memberID, characterID, gen, kept)
+	go m.load(context.WithoutCancel(ctx), memberID, characterID, gen, kept)
 }
 
 // Released is told the member has gone from this pod: their tracker leaves
@@ -145,8 +152,10 @@ func (m *Module) HandingOff(memberID uuid.UUID) {
 	m.saving.signal()
 }
 
-func (m *Module) load(memberID, characterID uuid.UUID, gen uint64, kept *tracker) {
-	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout)
+// load is a seat's work, under the member's guard: the load, the quest list,
+// then what is still owed. member carries the seat's credential.
+func (m *Module) load(member context.Context, memberID, characterID uuid.UUID, gen uint64, kept *tracker) {
+	ctx, cancel := context.WithTimeout(member, loadTimeout)
 	defer cancel()
 
 	release, err := m.guards.hold(ctx, memberID)
@@ -181,6 +190,7 @@ func (m *Module) load(memberID, characterID uuid.UUID, gen uint64, kept *tracker
 		return
 	}
 	m.sendList(memberID, loaded)
+	m.finishOwed(member, memberID, gen, loaded)
 }
 
 // unseated settles a seat whose load failed with no tracker (R37); the
@@ -378,6 +388,9 @@ type seat struct {
 	gen         uint64
 	tracker     *tracker
 	settled     bool
+	// stopPaying ends the seat's payment of owed rewards; a later seat
+	// calls it (finishOwed)
+	stopPaying context.CancelFunc
 }
 
 // begin records a seat as characterID and answers which it is. A tracker of
@@ -391,6 +404,11 @@ func (s *seats) begin(memberID, characterID uuid.UUID) (gen uint64, kept, depart
 	}
 	s.gen++
 	next := &seat{characterID: characterID, gen: s.gen}
+	if current, exists := s.byMember[memberID]; exists && current.stopPaying != nil {
+		// the payment still running holds the guard this seat's load waits
+		// for: what it has not paid, this seat pays
+		current.stopPaying()
+	}
 	if current, exists := s.byMember[memberID]; exists && current.tracker != nil {
 		if current.tracker.characterID == characterID {
 			next.tracker = current.tracker
@@ -414,6 +432,19 @@ func (s *seats) settle(memberID uuid.UUID, gen uint64, loaded *tracker) bool {
 	}
 	current.tracker = loaded
 	current.settled = true
+	return true
+}
+
+// paying records stop as the way to end seat gen's payment of owed rewards;
+// false, recording nothing, when a later seat or a release came since.
+func (s *seats) paying(memberID uuid.UUID, gen uint64, stop context.CancelFunc) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, exists := s.byMember[memberID]
+	if !exists || current.gen != gen {
+		return false
+	}
+	current.stopPaying = stop
 	return true
 }
 

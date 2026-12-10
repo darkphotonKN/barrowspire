@@ -223,6 +223,18 @@ func (t *tracker) restoreUnsaved(saves []SavedProgress) {
 	}
 }
 
+// anyPayingOut reports whether any quest is paying out.
+func (t *tracker) anyPayingOut() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, q := range t.quests {
+		if q.state == StatePayingOut {
+			return true
+		}
+	}
+	return false
+}
+
 // hasUnsaved reports whether any quest has progress not yet saved.
 func (t *tracker) hasUnsaved() bool {
 	t.mu.Lock()

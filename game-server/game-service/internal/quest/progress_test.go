@@ -315,7 +315,7 @@ func TestConsumeFact_NoTrackerOrNotTheTrackersCharacter_NothingCounted(t *testin
 		rig := newKillRig(t)
 		rig.stored(StateInProgress, "bones", 0)
 		rig.store.loadErr = assert.AnError
-		rig.module.Seated(rig.member, rig.character)
+		rig.module.Seated(seatCtx(), rig.member, rig.character)
 		rig.awaitSettled(t)
 
 		rig.module.ConsumeFact(rig.kill("bone_archer"))

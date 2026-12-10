@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/metadata"
 )
 
 // FS-VHYYH §C R19–R22, R25–R27; §D R28, R31; §E R37. I-VHYYH-4.
@@ -43,12 +44,19 @@ type fakeStore struct {
 	// the owed rewards of each completion, by kind, with their outcome: ""
 	// while owed (turn_in_test.go)
 	owed map[Completion]map[RewardKind]RewardOutcome
+	// the amount of each owed reward (owed_test.go)
+	owedAmounts map[Completion]map[RewardKind]int64
 	// BeginPayout and SettleReward fail with these alone
 	payoutErr, settleErr error
+	// the next BeginPayout commits and then answers this, as an answer lost
+	payoutLosesAnswer error
+	// OwedRewards fails with this alone; owedReads counts its calls
+	owedErr   error
+	owedReads int
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{rows: map[uuid.UUID]map[string]StoredQuest{}, owed: map[Completion]map[RewardKind]RewardOutcome{}}
+	return &fakeStore{rows: map[uuid.UUID]map[string]StoredQuest{}, owed: map[Completion]map[RewardKind]RewardOutcome{}, owedAmounts: map[Completion]map[RewardKind]int64{}}
 }
 
 func (f *fakeStore) Load(_ context.Context, characterID uuid.UUID) ([]StoredQuest, error) {
@@ -300,10 +308,16 @@ func newQuestRig(t *testing.T) *questRig {
 	return rig
 }
 
+// seatCtx is a seat's context as the game hands it: the connection's
+// credential outgoing (ADR-0079).
+func seatCtx() context.Context {
+	return metadata.AppendToOutgoingContext(context.Background(), "authorization", "Bearer member-token")
+}
+
 // seat seats the member and waits for the quest list it sends.
 func (r *questRig) seat(t *testing.T) QuestList {
 	t.Helper()
-	r.module.Seated(r.member, r.character)
+	r.module.Seated(seatCtx(), r.member, r.character)
 	list := r.awaitList(t)
 	r.awaitIdle(t)
 	return list
@@ -416,7 +430,7 @@ func TestAccept_Refused_ReasonAndNothingStored(t *testing.T) {
 			if tc.arrange != nil {
 				tc.arrange(rig)
 			}
-			rig.module.Seated(rig.member, rig.character)
+			rig.module.Seated(seatCtx(), rig.member, rig.character)
 			if rig.store.loadErr == nil {
 				rig.awaitList(t)
 				rig.awaitIdle(t)
@@ -587,7 +601,7 @@ func TestSeated_QuestList_HeldAndAvailableOnly(t *testing.T) {
 func TestSeated_LoadFails_TryAgainUntilTheNextSeatLoads(t *testing.T) {
 	rig := newQuestRig(t)
 	rig.store.loadErr = errors.New("database down")
-	rig.module.Seated(rig.member, rig.character)
+	rig.module.Seated(seatCtx(), rig.member, rig.character)
 	rig.awaitSettled(t)
 	assert.True(t, rig.messenger.quiet(), "no list without state")
 

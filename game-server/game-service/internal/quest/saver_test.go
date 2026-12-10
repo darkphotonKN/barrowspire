@@ -104,7 +104,7 @@ func TestHandingOff_SavedAndTheNextPodLoadsIt(t *testing.T) {
 	otherPod := NewModule(killQuests(), rig.store, Payers{})
 	otherMessenger := &fakeMessenger{messages: make(chan sent, 8)}
 	otherPod.Bind(rig.game, otherMessenger)
-	otherPod.Seated(rig.member, rig.character)
+	otherPod.Seated(seatCtx(), rig.member, rig.character)
 	message, ok := otherMessenger.await()
 	require.True(t, ok)
 	assert.Equal(t, []HeldQuest{{QuestID: "bones", State: StateInProgress, Progress: []int{4}}}, listOf(t, message.payload).Held)
@@ -140,7 +140,7 @@ func TestSeated_CountWhileLoading_Kept(t *testing.T) {
 	var once sync.Once
 	rig.store.onLoad = func() { once.Do(func() { rig.module.ConsumeFact(rig.kill("bone_archer")) }) }
 
-	rig.module.Seated(rig.member, rig.character)
+	rig.module.Seated(seatCtx(), rig.member, rig.character)
 
 	assert.Equal(t, progressMessage{QuestID: "bones", Objective: 0, Progress: 1, State: "in_progress"}, rig.awaitProgress(t))
 	list := rig.awaitList(t)
@@ -197,7 +197,7 @@ func TestSeated_LoadFails_KeptTrackerStillSaved(t *testing.T) {
 	rig.countBones(t, 2)
 	rig.store.loadErr = assert.AnError
 
-	rig.module.Seated(rig.member, rig.character)
+	rig.module.Seated(seatCtx(), rig.member, rig.character)
 	rig.awaitSettled(t)
 
 	assert.Equal(t, []int{2}, rig.storedProgress("bones"))
