@@ -11,6 +11,7 @@ import (
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,10 +40,15 @@ type fakeStore struct {
 	saves int
 	// every Load runs it first, outside the lock
 	onLoad func()
+	// the owed rewards of each completion, by kind, with their outcome: ""
+	// while owed (turn_in_test.go)
+	owed map[Completion]map[RewardKind]RewardOutcome
+	// BeginPayout and SettleReward fail with these alone
+	payoutErr, settleErr error
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{rows: map[uuid.UUID]map[string]StoredQuest{}}
+	return &fakeStore{rows: map[uuid.UUID]map[string]StoredQuest{}, owed: map[Completion]map[RewardKind]RewardOutcome{}}
 }
 
 func (f *fakeStore) Load(_ context.Context, characterID uuid.UUID) ([]StoredQuest, error) {
@@ -181,11 +187,25 @@ func (f *fakeStore) setErr(err error) {
 }
 
 // fakeGame is the game as the quest module asks it: one member's level and
-// the NPCs within their reach.
+// the NPCs within their reach; it records the experience it is told landed.
 type fakeGame struct {
 	mu      sync.Mutex
 	level   map[uuid.UUID]int
 	inReach map[string]bool
+	landed  []experienceLanded
+}
+
+// experienceLanded is one ExperienceGranted the game was told.
+type experienceLanded struct {
+	memberID, characterID uuid.UUID
+	added                 int64
+	after                 types.ExperienceGrant
+}
+
+func (g *fakeGame) ExperienceGranted(memberID, characterID uuid.UUID, added int64, after types.ExperienceGrant) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.landed = append(g.landed, experienceLanded{memberID, characterID, added, after})
 }
 
 func (g *fakeGame) CharacterLevel(_, characterID uuid.UUID) (int, bool) {
@@ -260,6 +280,7 @@ type questRig struct {
 	store     *fakeStore
 	game      *fakeGame
 	messenger *fakeMessenger
+	payers    *fakePayers
 	member    uuid.UUID
 	character uuid.UUID
 }
@@ -273,7 +294,8 @@ func newQuestRig(t *testing.T) *questRig {
 		character: uuid.New(),
 	}
 	rig.game = &fakeGame{level: map[uuid.UUID]int{rig.character: 1}, inReach: map[string]bool{"warden": true}}
-	rig.module = NewModule(testQuests(), rig.store)
+	rig.payers = newFakePayers()
+	rig.module = NewModule(testQuests(), rig.store, rig.payers.payers())
 	rig.module.Bind(rig.game, rig.messenger)
 	return rig
 }

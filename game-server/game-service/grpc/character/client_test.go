@@ -123,3 +123,23 @@ func TestResetError_ReadsADefiniteFailure(t *testing.T) {
 	plain := errors.New("context deadline exceeded")
 	assert.Equal(t, plain, resetError(plain))
 }
+
+// FS-VHYYH §F R42, R43: the answer is taken as is.
+func TestToExperienceGrant_TakesTheAnswer(t *testing.T) {
+	assert.Equal(t, types.ExperienceGrant{Applied: true, Level: 4, Experience: 950},
+		toExperienceGrant(&pb.GrantKeyedExperienceResponse{Applied: true, Level: 4, Experience: 950}))
+	assert.Equal(t, types.ExperienceGrant{Level: 1},
+		toExperienceGrant(&pb.GrantKeyedExperienceResponse{Level: 1}), "a key already recorded added nothing")
+}
+
+// A deleted or not-live character is NotFound, even on a replayed key: read as
+// types.ErrCharacterNotFound, final. Anything else is passed on as is, an
+// outcome the caller could not learn.
+func TestGrantExperienceError_NotFoundIsTheCharacterGone(t *testing.T) {
+	assert.ErrorIs(t, grantExperienceError(status.Error(codes.NotFound, "no")), types.ErrCharacterNotFound)
+	for _, code := range []codes.Code{codes.InvalidArgument, codes.Unavailable, codes.DeadlineExceeded, codes.Internal} {
+		err := grantExperienceError(status.Error(code, "down"))
+		assert.NotErrorIs(t, err, types.ErrCharacterNotFound, "%s", code)
+		assert.Equal(t, code, status.Code(err))
+	}
+}

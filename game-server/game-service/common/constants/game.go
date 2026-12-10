@@ -62,6 +62,15 @@ const (
 	// reason }. FS-VHYYH §C R21, R22, R25.
 	ActionAcceptQuest  Action = "accept_quest"
 	ActionAbandonQuest Action = "abandon_quest"
+	// ActionTurnInQuest is the connection's player turning a ready quest in
+	// at its turn-in NPC; payload { "quest_id" }. Refused on its action as
+	// the other quest commands are (FS-VHYYH §C R24, R25).
+	ActionTurnInQuest Action = "turn_in_quest"
+	// ActionQuestRewarded is what a turn-in gave, sent after the quest list
+	// when it reaches paying out or done: { "quest_id", "state":
+	// "paying_out" | "done", "given": { "gold", "experience", "items": [{
+	// "template_id", "quantity" }] } } (FS-VHYYH §F R47).
+	ActionQuestRewarded Action = "quest_rewarded"
 	// ActionQuestList is the character's quest list, sent to the connection
 	// at every seat and after every quest command that changed something,
 	// never in the tick snapshot: payload { "held": [{ "quest_id", "state",

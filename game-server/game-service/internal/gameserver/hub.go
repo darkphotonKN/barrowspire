@@ -175,10 +175,11 @@ type SessionManager interface {
 	// reset_passive_tree, as the connection's player (FS-8RZ51 §Change: A
 	// reset at the Confessor U21–U28)
 	ResetPassiveTree(ctx context.Context, conn *websocket.Conn, resetID uuid.UUID, price int64) error
-	// accept_quest and abandon_quest, as the connection's player (FS-VHYYH §C
-	// R21, R22, R26)
+	// accept_quest, abandon_quest and turn_in_quest, as the connection's
+	// player (FS-VHYYH §C R21, R22, R24, R26)
 	AcceptQuest(ctx context.Context, conn *websocket.Conn, questID string) error
 	AbandonQuest(ctx context.Context, conn *websocket.Conn, questID string) error
+	TurnInQuest(ctx context.Context, conn *websocket.Conn, questID string) error
 }
 
 // Routing failures. The world a message belongs to is server-held state, so
@@ -1029,11 +1030,13 @@ func (h *messageHub) Run(ctx context.Context) {
 			case constants.ActionResetPassiveTree:
 				go h.resetPassiveTree(clientPackage)
 
-			// A quest accepted at its giver or abandoned from anywhere, by the
-			// connection's player; off the loop, since it waits on the
-			// database. The quest list answers one that lands; a refusal
-			// answers on the action. FS-VHYYH §C R21, R22, R25, R26; ADR-0079.
-			case constants.ActionAcceptQuest, constants.ActionAbandonQuest:
+			// A quest accepted at its giver, abandoned from anywhere or turned
+			// in at its turn-in NPC, by the connection's player; off the loop,
+			// since it waits on the database and a turn-in on the services
+			// paying its rewards. The quest list answers one that lands; a
+			// refusal answers on the action. FS-VHYYH §C R21, R22, R24–R26;
+			// ADR-0079.
+			case constants.ActionAcceptQuest, constants.ActionAbandonQuest, constants.ActionTurnInQuest:
 				go h.questCommand(clientPackage)
 
 			// A chat line: stamped and relayed on the loop to everyone seated on

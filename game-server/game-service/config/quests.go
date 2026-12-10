@@ -3,6 +3,10 @@ package config
 import (
 	"fmt"
 
+	grpccharacter "github.com/darkphotonKN/barrowspire-server/game-service/grpc/character"
+	grpcitems "github.com/darkphotonKN/barrowspire-server/game-service/grpc/items"
+	grpcwallet "github.com/darkphotonKN/barrowspire-server/game-service/grpc/wallet"
+
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/gameserver"
@@ -16,6 +20,12 @@ var (
 	_ quest.Game        = (*gameserver.Server)(nil)
 	_ quest.Messenger   = (*gameserver.Server)(nil)
 	_ facts.Subscriber  = (*quest.Module)(nil)
+
+	// a turn-in's rewards are paid through the services' own clients
+	// (FS-VHYYH §F R39, R42)
+	_ quest.Bag         = (*grpcitems.Client)(nil)
+	_ quest.Purse       = (*grpcwallet.Client)(nil)
+	_ quest.Progression = (*grpccharacter.Client)(nil)
 )
 
 /**

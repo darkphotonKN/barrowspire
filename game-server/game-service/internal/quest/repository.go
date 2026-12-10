@@ -2,6 +2,7 @@ package quest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -10,8 +11,8 @@ import (
 )
 
 // Repository keeps quest state in game-service's database, in the
-// quest_states table only this package reads and writes (FS-VHYYH §E R36,
-// ADR-0121). The only SQL of the quest module.
+// quest_states and quest_owed_rewards tables only this package reads and
+// writes (FS-VHYYH §E R36, ADR-0121). The only SQL of the quest module.
 type Repository struct {
 	db *sqlx.DB
 }
@@ -119,6 +120,111 @@ func (r *Repository) Save(ctx context.Context, characterID uuid.UUID, quests []S
 		if err != nil {
 			return fmt.Errorf("save quest %s for %s: %w", quest.QuestID, characterID, err)
 		}
+	}
+	return nil
+}
+
+/**
+* BeginPayout moves the completion's quest from ready to turn in to paying
+* out, storing owed as its owed rewards, in one transaction (R41); to done,
+* storing nothing, when nothing is owed. began false, writing nothing, when
+* the quest is not stored ready to turn in under that completion number: a
+* turn-in repeated, or racing one on another pod, never stores its rewards
+* twice.
+**/
+func (r *Repository) BeginPayout(ctx context.Context, c Completion, owed []OwedReward) (bool, error) {
+	next := StatePayingOut
+	if len(owed) == 0 {
+		next = StateDone
+	}
+	var began bool
+	err := r.inTx(ctx, func(tx *sqlx.Tx) error {
+		result, err := tx.ExecContext(ctx, `
+			UPDATE quest_states
+			SET state = $4, updated_at = CURRENT_TIMESTAMP
+			WHERE character_id = $1 AND quest_id = $2 AND completion = $3 AND state = $5`,
+			c.CharacterID, c.QuestID, c.Number, string(next), string(StateReady))
+		if err != nil {
+			return err
+		}
+		if began, err = affectedOne(result); err != nil || !began {
+			return err
+		}
+		for _, reward := range owed {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO quest_owed_rewards (character_id, quest_id, completion, kind, amount)
+				VALUES ($1, $2, $3, $4, $5)`,
+				c.CharacterID, c.QuestID, c.Number, string(reward.Kind), reward.Amount); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return false, fmt.Errorf("begin paying out quest %s completion %d for %s: %w", c.QuestID, c.Number, c.CharacterID, err)
+	}
+	return began, nil
+}
+
+/**
+* SettleReward records the completion's owed reward of kind as landed or given
+* up, and, when none of the completion's rewards is left owed, moves its quest
+* from paying out to done, in one transaction (R43). A reward already settled
+* stays as it was. done reports whether the quest is done after.
+*
+* The quest's row is locked first, so two settles of one completion, on two
+* pods, run one after the other: the later always sees the earlier's reward
+* settled, and the last one settled always finds nothing owed.
+**/
+func (r *Repository) SettleReward(ctx context.Context, c Completion, kind RewardKind, outcome RewardOutcome) (bool, error) {
+	var state string
+	err := r.inTx(ctx, func(tx *sqlx.Tx) error {
+		if err := tx.GetContext(ctx, &state, `
+			SELECT state FROM quest_states
+			WHERE character_id = $1 AND quest_id = $2
+			FOR UPDATE`, c.CharacterID, c.QuestID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE quest_owed_rewards
+			SET status = $5, updated_at = CURRENT_TIMESTAMP
+			WHERE character_id = $1 AND quest_id = $2 AND completion = $3 AND kind = $4 AND status = 'owed'`,
+			c.CharacterID, c.QuestID, c.Number, string(kind), string(outcome)); err != nil {
+			return err
+		}
+		return tx.GetContext(ctx, &state, `
+			UPDATE quest_states
+			SET state = CASE
+					WHEN state = $4::VARCHAR AND NOT EXISTS (
+						SELECT 1 FROM quest_owed_rewards owed
+						WHERE owed.character_id = $1 AND owed.quest_id = $2 AND owed.completion = $3
+						  AND owed.status = 'owed')
+					THEN $5::VARCHAR
+					ELSE state
+				END,
+				updated_at = CURRENT_TIMESTAMP
+			WHERE character_id = $1 AND quest_id = $2
+			RETURNING state`,
+			c.CharacterID, c.QuestID, c.Number, string(StatePayingOut), string(StateDone))
+	})
+	if err != nil {
+		return false, fmt.Errorf("settle %s of quest %s completion %d for %s as %s: %w", kind, c.QuestID, c.Number, c.CharacterID, outcome, err)
+	}
+	return State(state) == StateDone, nil
+}
+
+// inTx runs do in one transaction, committed when it answers nil and rolled
+// back otherwise.
+func (r *Repository) inTx(ctx context.Context, do func(tx *sqlx.Tx) error) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	if err := do(tx); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
 }

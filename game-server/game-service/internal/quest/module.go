@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 )
 
@@ -35,6 +36,15 @@ type Store interface {
 	// only for quests it has a state for: never lowering, never undoing,
 	// never bringing back an abandoned quest (R35).
 	Save(ctx context.Context, characterID uuid.UUID, quests []SavedProgress) error
+	// BeginPayout moves the completion's quest from ready to turn in to
+	// paying out with owed stored as its owed rewards, in one transaction;
+	// to done when nothing is owed (R41). began false, nothing written, when
+	// it is not stored ready to turn in.
+	BeginPayout(ctx context.Context, c Completion, owed []OwedReward) (began bool, err error)
+	// SettleReward records an owed reward as landed or given up and, with
+	// none of the completion's left owed, moves the quest to done, in one
+	// transaction (R43); done reports the quest done after.
+	SettleReward(ctx context.Context, c Completion, kind RewardKind, outcome RewardOutcome) (done bool, err error)
 }
 
 // Game is what the quest module asks of the game about a member in play.
@@ -46,6 +56,12 @@ type Game interface {
 	// NPCInReach reports whether the NPC npcID stands within talk range of
 	// the member's body in the world the member is in.
 	NPCInReach(memberID uuid.UUID, npcID string) bool
+	// ExperienceGranted is told a quest's experience landed for the member's
+	// character: added is what this grant added (0 for a key granted
+	// before), after the level and experience character-service holds now.
+	// Their records and live body show it without a reseat (R46). Never
+	// waits on a world's loop.
+	ExperienceGranted(memberID, characterID uuid.UUID, added int64, after types.ExperienceGrant)
 }
 
 // Messenger sends a message to a member's connection.
@@ -60,6 +76,8 @@ const loadTimeout = 5 * time.Second
 type Module struct {
 	catalogue *Catalogue
 	store     Store
+	// the services a turn-in's rewards are given through
+	payers Payers
 
 	// bound once, before the game serves any connection
 	game      Game
@@ -72,11 +90,11 @@ type Module struct {
 	saveEvery time.Duration
 }
 
-// NewModule is the quest module over the catalogue, keeping state in store.
-// Bind gives it the game before the game serves anyone; Run saves what it
-// counts.
-func NewModule(catalogue *Catalogue, store Store) *Module {
-	return &Module{catalogue: catalogue, store: store, saving: newSaver(), saveEvery: SaveInterval}
+// NewModule is the quest module over the catalogue, keeping state in store
+// and paying turn-ins through payers. Bind gives it the game before the game
+// serves anyone; Run saves what it counts.
+func NewModule(catalogue *Catalogue, store Store, payers Payers) *Module {
+	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval}
 }
 
 // Bind gives the module the game it asks and sends through. Called once at
@@ -222,7 +240,7 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 		m.resync(ctx, memberID, t)
 		return refuse(wordsNotAvailable, ReasonNotAvailable, "already stored")
 	}
-	t.set(questID, questState{state: accepted.State, progress: accepted.Progress})
+	t.set(questID, questState{state: accepted.State, progress: accepted.Progress, completion: accepted.Completion})
 	m.sendList(memberID, t)
 	return nil
 }
@@ -267,12 +285,26 @@ func (m *Module) abandon(ctx context.Context, memberID uuid.UUID, t *tracker, qu
 	return nil
 }
 
-// command runs do on the member's tracker of characterID, under the member's
-// guard: busy when the guard is held, try_again when there is no tracker of
-// that character (not seated, not loaded, or another character seated). It
-// holds the tracker's write token too, waiting for a save in flight, so a
+// command runs do on the member's tracker of characterID as guarded does,
+// holding the tracker's write token too, waiting for a save in flight, so a
 // save never lands between its write and its change to the tracker.
 func (m *Module) command(ctx context.Context, memberID, characterID uuid.UUID, do func(t *tracker) error) error {
+	return m.guarded(memberID, characterID, func(t *tracker) error {
+		releaseWrites, err := t.holdWrites(ctx)
+		if err != nil {
+			return refuse(wordsTryAgain, ReasonTryAgain, "wait for a save: %w", err)
+		}
+		defer releaseWrites()
+		return do(t)
+	})
+}
+
+// guarded runs do on the member's tracker of characterID, under the member's
+// guard: busy when the guard is held, try_again when there is no tracker of
+// that character (not seated, not loaded, or another character seated). do
+// takes the tracker's write token itself around each write: a turn-in waits
+// on other services between its writes, and a save need not wait on them.
+func (m *Module) guarded(memberID, characterID uuid.UUID, do func(t *tracker) error) error {
 	release, free := m.guards.try(memberID)
 	if !free {
 		return refuse(wordsBusy, ReasonBusy, "another quest command in flight")
@@ -283,11 +315,6 @@ func (m *Module) command(ctx context.Context, memberID, characterID uuid.UUID, d
 	if !loaded {
 		return refuse(wordsTryAgain, ReasonTryAgain, "no quest state loaded for character %s", characterID)
 	}
-	releaseWrites, err := t.holdWrites(ctx)
-	if err != nil {
-		return refuse(wordsTryAgain, ReasonTryAgain, "wait for a save: %w", err)
-	}
-	defer releaseWrites()
 	return do(t)
 }
 

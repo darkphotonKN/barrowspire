@@ -12,6 +12,8 @@ const (
 	ReasonNotHeld      = "not_held"
 	ReasonTryAgain     = "try_again"
 	ReasonBusy         = "busy"
+	ReasonNotReady     = "not_ready"
+	ReasonBagFull      = "bag_full"
 )
 
 // The words a refusal is answered in. Drafts, as the quest texts are.
@@ -23,6 +25,8 @@ const (
 	wordsNotHeld      = "You do not hold that quest."
 	wordsPayingOut    = "Its rewards are already on their way."
 	wordsDone         = "That quest is done."
+	wordsNotReady     = "That quest is not finished yet."
+	wordsBagFull      = "Your bag is too full to take the reward."
 	// never says nothing happened: a write of unknown outcome may have landed
 	wordsTryAgain = "Quests could not be reached. Try again."
 	wordsBusy     = "One thing at a time."

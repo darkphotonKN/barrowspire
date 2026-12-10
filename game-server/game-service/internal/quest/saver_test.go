@@ -101,7 +101,7 @@ func TestHandingOff_SavedAndTheNextPodLoadsIt(t *testing.T) {
 	rig.module.HandingOff(rig.member)
 	rig.awaitStored(t, "bones", []int{4}, "saved at the handoff")
 
-	otherPod := NewModule(killQuests(), rig.store)
+	otherPod := NewModule(killQuests(), rig.store, Payers{})
 	otherMessenger := &fakeMessenger{messages: make(chan sent, 8)}
 	otherPod.Bind(rig.game, otherMessenger)
 	otherPod.Seated(rig.member, rig.character)

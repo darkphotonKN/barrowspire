@@ -1,7 +1,7 @@
 // Package grpccharacter reads characters from character-service, the owner of
 // a member's characters, their level and experience (FS-BDA7X) and their
 // passive tree ranks (FS-8RZ51), spends a passive point there and resets
-// them all.
+// them all, and grants a quest's experience once per key (FS-VHYYH §F R42).
 package grpccharacter
 
 import (
@@ -198,4 +198,39 @@ func resetError(err error) error {
 	default:
 		return err
 	}
+}
+
+/**
+* GrantKeyedExperience adds amount experience to the member's character
+* outside a run, once per key and character (FS-VHYYH §F R42, ADR-0123), and
+* answers whether this call added it and the level and experience held after.
+* A deleted or not-live character, and another member's, are
+* types.ErrCharacterNotFound, even for a key already recorded: final, nothing
+* will ever be added. Anything else means the service could not answer, and
+* the grant may have landed.
+**/
+func (c *Client) GrantKeyedExperience(ctx context.Context, memberID, characterID uuid.UUID, key string, amount int64) (types.ExperienceGrant, error) {
+	res, err := pb.NewCharacterServiceClient(c.conn).GrantKeyedExperience(ctx, &pb.GrantKeyedExperienceRequest{
+		MemberId:    memberID.String(),
+		CharacterId: characterID.String(),
+		Key:         key,
+		Amount:      amount,
+	})
+	if err != nil {
+		return types.ExperienceGrant{}, fmt.Errorf("grant %d experience to character %s under %s: %w", amount, characterID, key, grantExperienceError(err))
+	}
+	return toExperienceGrant(res), nil
+}
+
+func toExperienceGrant(res *pb.GrantKeyedExperienceResponse) types.ExperienceGrant {
+	return types.ExperienceGrant{Applied: res.GetApplied(), Level: int(res.GetLevel()), Experience: res.GetExperience()}
+}
+
+// grantExperienceError reads what a failed grant means: NotFound is the
+// character gone, final; anything else is passed on as is.
+func grantExperienceError(err error) error {
+	if status.Code(err) == codes.NotFound {
+		return fmt.Errorf("%w: %w", types.ErrCharacterNotFound, err)
+	}
+	return err
 }

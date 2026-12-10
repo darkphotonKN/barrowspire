@@ -1,0 +1,437 @@
+package quest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
+	"github.com/google/uuid"
+)
+
+/*
+	The turn-in (FS-VHYYH §C R24, §F R38–R44, R46, R47; ADR-0123).
+
+	A ready quest handed to its turn-in NPC is paid in a fixed order:
+
+	1. Items first, into the bag, all of them in one call or none. A bag too
+	   full refuses the turn-in bag_full, nothing given. Any other failure
+	   answers try_again and the quest stays ready to turn in: the grant may
+	   have landed, and the next turn-in's grant, under the same key, answers
+	   that it already had.
+	2. Then, in one transaction, the quest becomes paying out and its gold and
+	   experience are stored as owed rewards (done at once when it owes none).
+	3. Then each owed reward is given through its own service, under the same
+	   key on every attempt; each that lands is recorded, and the quest is done
+	   with the last. One of unknown outcome stays owed, for payOwed to try
+	   again, as the same call, at the character's next seat (R45). It is never
+	   given another way.
+
+	Every reward key is derived from one quest key, rewardKeyOf: the
+	character, the quest and the completion number. Each service gets its own
+	suffix of it (items, gold, experience), since items-service's grant ids
+	and wallet-service's credit keys are each one key space shared with other
+	callers: a grant and a credit of one turn-in never share a key, and every
+	key still says which turn-in it belongs to.
+
+	Every call to another service carries the member's credential as the
+	command's context carries it outgoing (ADR-0079): the connection's.
+*/
+
+// Bag is items-service as a turn-in grants its item rewards, as the member
+// whose credential ctx carries.
+type Bag interface {
+	// GrantTemplatesToBag grants the items into characterID's bag, all or
+	// nothing, under grantID. alreadyGranted is a grant id granted before.
+	// types.ErrBagFull, types.ErrItemTemplateUnknown and
+	// types.ErrCharacterNotFound are a grant that certainly did not land;
+	// anything else may have landed.
+	GrantTemplatesToBag(ctx context.Context, grantID string, characterID uuid.UUID, items []types.TemplateGrant) (alreadyGranted bool, err error)
+}
+
+// Purse is wallet-service as a turn-in credits its gold, to the member whose
+// credential ctx carries.
+type Purse interface {
+	// Credit adds amount once per key; applied false is a key credited
+	// before, a success. Any failure leaves the gold owed.
+	Credit(ctx context.Context, amount int64, key string) (applied bool, err error)
+}
+
+// Progression is character-service as a turn-in grants its experience.
+type Progression interface {
+	// GrantKeyedExperience adds amount to the character once per key and
+	// answers the level and experience after. types.ErrCharacterNotFound is
+	// the character gone for good; anything else may have landed.
+	GrantKeyedExperience(ctx context.Context, memberID, characterID uuid.UUID, key string, amount int64) (types.ExperienceGrant, error)
+}
+
+// Payers are the services a turn-in's quest rewards are given through.
+type Payers struct {
+	Bag         Bag
+	Purse       Purse
+	Progression Progression
+}
+
+func (p Payers) complete() bool {
+	return p.Bag != nil && p.Purse != nil && p.Progression != nil
+}
+
+// payoutTimeout bounds the payment of the owed rewards of one turn-in, on a
+// context of its own: once the quest is paying out, a command that spent its
+// budget on the items still pays what it owes.
+const payoutTimeout = 5 * time.Second
+
+// Completion is one completion of one quest by one character: what its
+// reward keys are derived from (R38).
+type Completion struct {
+	CharacterID uuid.UUID
+	QuestID     string
+	// Number is which time the character completes the quest: 1 in v1.
+	Number int
+}
+
+// RewardKind is a quest reward that can be owed: items land before a quest
+// pays out and are never owed (R41).
+type RewardKind string
+
+const (
+	RewardGold       RewardKind = "gold"
+	RewardExperience RewardKind = "experience"
+)
+
+// OwedReward is one quest reward stored as owed while its quest pays out.
+type OwedReward struct {
+	Kind   RewardKind
+	Amount int64
+}
+
+// RewardOutcome is how an owed reward was settled (R43).
+type RewardOutcome string
+
+const (
+	// RewardLanded is a reward whose call answered applied or already applied.
+	RewardLanded RewardOutcome = "landed"
+	// RewardGivenUp is a reward that can never land: its character is gone.
+	RewardGivenUp RewardOutcome = "given_up"
+)
+
+// owedOf is what a quest still owes once its items have landed: its gold and
+// its experience, each when it gives any.
+func owedOf(rewards Rewards) []OwedReward {
+	var owed []OwedReward
+	if rewards.Gold > 0 {
+		owed = append(owed, OwedReward{Kind: RewardGold, Amount: int64(rewards.Gold)})
+	}
+	if rewards.Experience > 0 {
+		owed = append(owed, OwedReward{Kind: RewardExperience, Amount: int64(rewards.Experience)})
+	}
+	return owed
+}
+
+// rewardKey is the key of one completion (R38, ADR-0123), the same on every
+// attempt; each reward call carries a suffix of it naming its kind.
+type rewardKey string
+
+func rewardKeyOf(c Completion) rewardKey {
+	return rewardKey(fmt.Sprintf("quest:%s:%s:%d", c.CharacterID, c.QuestID, c.Number))
+}
+
+// items is the item grant's grant id.
+func (k rewardKey) items() string { return string(k) + ":items" }
+
+// of is the key of an owed reward's call.
+func (k rewardKey) of(kind RewardKind) string { return string(k) + ":" + string(kind) }
+
+// Given is what landed in one step of a turn-in (R47).
+type Given struct {
+	Gold       int64
+	Experience int64
+	Items      []ItemReward
+}
+
+func (g *Given) add(reward OwedReward) {
+	switch reward.Kind {
+	case RewardGold:
+		g.Gold += reward.Amount
+	case RewardExperience:
+		g.Experience += reward.Amount
+	}
+}
+
+// payload is what the quest_rewarded message carries of it; items never nil.
+func (g Given) payload() map[string]interface{} {
+	items := make([]map[string]interface{}, 0, len(g.Items))
+	for _, item := range g.Items {
+		items = append(items, map[string]interface{}{"template_id": item.TemplateID, "quantity": item.Quantity})
+	}
+	return map[string]interface{}{"gold": g.Gold, "experience": g.Experience, "items": items}
+}
+
+/**
+* TurnIn hands the member's character's quest to its turn-in NPC, as the
+* connection's player asked (R24, ADR-0079): when the quest is ready to turn
+* in and the NPC stands within talk range of their body in their world. Its
+* rewards are paid in the order the file's head describes; the quest list is
+* sent, then what was given (R47). Anything else is a *Refusal naming why.
+* Every call to another service carries the credential ctx carries outgoing.
+* Runs off every loop, under the member's guard (R26).
+**/
+func (m *Module) TurnIn(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
+	err := m.guarded(memberID, characterID, func(t *tracker) error { return m.turnIn(ctx, memberID, t, questID) })
+	logCommand(ctx, "turn_in", memberID, characterID, questID, err)
+	return err
+}
+
+func (m *Module) turnIn(ctx context.Context, memberID uuid.UUID, t *tracker, questID string) error {
+	def, defined := m.catalogue.Definition(questID)
+	if !defined {
+		return refuse(wordsUnknownQuest, ReasonUnknownQuest, "no definition of %q", questID)
+	}
+	current, has := t.stateOf(questID)
+	if !has || current.state != StateReady {
+		return notReadyRefusal(current.state, has)
+	}
+	if !m.game.NPCInReach(memberID, def.TurnIn) {
+		return refuse(wordsNotHere, ReasonNotHere, "turn-in NPC %s not in reach", def.TurnIn)
+	}
+	if !m.payers.complete() {
+		return refuse(wordsTryAgain, ReasonTryAgain, "no reward services on this pod")
+	}
+
+	c := Completion{CharacterID: t.characterID, QuestID: questID, Number: current.completion}
+	key := rewardKeyOf(c)
+	given := Given{Items: []ItemReward{}}
+	if len(def.Rewards.Items) > 0 {
+		if err := m.grantItems(ctx, memberID, c, key, def.Rewards.Items); err != nil {
+			return err
+		}
+		given.Items = def.Rewards.Items
+	}
+
+	owed := owedOf(def.Rewards)
+	state, err := m.beginPayout(ctx, memberID, t, c, key, owed)
+	if err != nil {
+		return err
+	}
+	if state == StatePayingOut {
+		payCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), payoutTimeout)
+		defer cancel()
+		var paid Given
+		paid, state = m.payOwed(payCtx, memberID, t, c, owed)
+		given.Gold, given.Experience = paid.Gold, paid.Experience
+	}
+
+	m.sendList(memberID, t)
+	m.sendRewarded(memberID, questID, state, given)
+	return nil
+}
+
+// notReadyRefusal is why a quest in state, or not held, cannot be turned in.
+func notReadyRefusal(state State, has bool) *Refusal {
+	switch {
+	case !has:
+		return refuse(wordsNotHeld, ReasonNotHeld, "no state")
+	case state == StatePayingOut:
+		return refuse(wordsPayingOut, ReasonNotReady, "paying out")
+	case state == StateDone:
+		return refuse(wordsDone, ReasonNotHeld, "done")
+	default:
+		return refuse(wordsNotReady, ReasonNotReady, "state %s", state)
+	}
+}
+
+// grantItems grants the quest's item rewards into the character's bag in one
+// call (R39): a full bag refuses bag_full, anything else short of landing
+// answers try_again, and the quest stays ready either way (R44).
+func (m *Module) grantItems(ctx context.Context, memberID uuid.UUID, c Completion, key rewardKey, rewards []ItemReward) error {
+	grants := make([]types.TemplateGrant, len(rewards))
+	for i, item := range rewards {
+		grants[i] = types.TemplateGrant{TemplateID: item.TemplateID, Quantity: item.Quantity}
+	}
+	stage := turnInStage{memberID: memberID, c: c, key: key}
+
+	already, err := m.payers.Bag.GrantTemplatesToBag(ctx, key.items(), c.CharacterID, grants)
+	switch {
+	case err == nil:
+		stage.info(ctx, "Quest items granted", "items", key.items(), "already_granted", already)
+		return nil
+	case errors.Is(err, types.ErrBagFull):
+		stage.info(ctx, "Quest items refused, the bag is full", "items", key.items(), "error", err)
+		return refuse(wordsBagFull, ReasonBagFull, "items: %w", err)
+	case errors.Is(err, types.ErrItemTemplateUnknown):
+		// a fixed template every items database should hold is missing: no
+		// turn-in of this quest can land until it is back
+		stage.error(ctx, "Quest item template missing from items-service", "items", key.items(), "error", err)
+		return refuse(wordsTryAgain, ReasonTryAgain, "items: %w", err)
+	default:
+		stage.warn(ctx, "Quest items not known granted", "items", key.items(), "error", err)
+		return refuse(wordsTryAgain, ReasonTryAgain, "items: %w", err)
+	}
+}
+
+// beginPayout stores the quest paying out with owed, or done when nothing is
+// owed, and moves the tracker with it (R41). A write that fails answers
+// try_again: the quest is still ready as far as this tracker knows, and a
+// turn-in again finds what was stored. Not stored ready, the tracker takes
+// what is.
+func (m *Module) beginPayout(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, key rewardKey, owed []OwedReward) (State, error) {
+	stage := turnInStage{memberID: memberID, c: c, key: key}
+	release, err := t.holdWrites(ctx)
+	if err != nil {
+		stage.warn(ctx, "Quest payout not begun", "error", err)
+		return "", refuse(wordsTryAgain, ReasonTryAgain, "wait for a save: %w", err)
+	}
+	defer release()
+
+	began, err := m.store.BeginPayout(ctx, c, owed)
+	if err != nil {
+		stage.warn(ctx, "Quest payout not begun", "error", err)
+		return "", refuse(wordsTryAgain, ReasonTryAgain, "store: %w", err)
+	}
+	if !began {
+		// moved by a seat this tracker never saw (another pod)
+		m.resync(ctx, memberID, t)
+		now, has := t.stateOf(c.QuestID)
+		stage.info(ctx, "Quest payout not begun, not stored ready", "state", now.state)
+		return "", notReadyRefusal(now.state, has)
+	}
+
+	state := StatePayingOut
+	if len(owed) == 0 {
+		state = StateDone
+	}
+	t.moveTo(c.QuestID, state)
+	stage.info(ctx, "Quest paying out", "state", state, "owed", len(owed))
+	return state, nil
+}
+
+/**
+* payOwed gives each owed reward of the completion through its own service,
+* under its key (R42), records each that lands, and moves the quest to done
+* once none is left owed (R43). A reward whose call answers nothing certain
+* stays owed, to be tried again as the same call (R44, R45); one whose
+* character is gone for good is given up. It answers what landed in this
+* call and the quest's state after. It is the one way owed rewards are paid:
+* at a turn-in and, with what is stored as owed, at a later seat. The caller
+* holds the member's guard; ctx carries the member's credential.
+**/
+func (m *Module) payOwed(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, owed []OwedReward) (Given, State) {
+	given := Given{Items: []ItemReward{}}
+	state := StatePayingOut
+	for _, reward := range owed {
+		outcome, settled := m.pay(ctx, memberID, c, reward)
+		if !settled {
+			continue
+		}
+		if outcome == RewardLanded {
+			given.add(reward)
+		}
+		if m.settle(ctx, memberID, t, c, reward, outcome) {
+			state = StateDone
+		}
+	}
+	return given, state
+}
+
+// pay makes one owed reward's call: settled with its outcome when it landed
+// or never can, not settled when it stays owed.
+func (m *Module) pay(ctx context.Context, memberID uuid.UUID, c Completion, reward OwedReward) (RewardOutcome, bool) {
+	questKey := rewardKeyOf(c)
+	key := questKey.of(reward.Kind)
+	stage := turnInStage{memberID: memberID, c: c, key: questKey}
+	switch reward.Kind {
+	case RewardGold:
+		applied, err := m.payers.Purse.Credit(ctx, reward.Amount, key)
+		if err != nil {
+			stage.warn(ctx, "Quest reward stays owed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "error", err)
+			return "", false
+		}
+		stage.info(ctx, "Quest reward landed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "applied", applied)
+		return RewardLanded, true
+
+	case RewardExperience:
+		grant, err := m.payers.Progression.GrantKeyedExperience(ctx, memberID, c.CharacterID, key, reward.Amount)
+		switch {
+		case errors.Is(err, types.ErrCharacterNotFound):
+			// deleted, or not the member's: nothing can ever land, and a
+			// deleted character's rows are never loaded again
+			stage.error(ctx, "Quest reward given up, the character is gone", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "error", err)
+			return RewardGivenUp, true
+		case err != nil:
+			stage.warn(ctx, "Quest reward stays owed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "error", err)
+			return "", false
+		}
+		var added int64
+		if grant.Applied {
+			added = reward.Amount
+		}
+		m.game.ExperienceGranted(memberID, c.CharacterID, added, grant)
+		stage.info(ctx, "Quest reward landed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount,
+			"applied", grant.Applied, "level", grant.Level, "experience", grant.Experience)
+		return RewardLanded, true
+
+	default:
+		stage.error(ctx, "Quest reward of no known kind stays owed", "reward", reward.Kind, "reward_key", key)
+		return "", false
+	}
+}
+
+// settle records an owed reward's outcome and moves the tracker to done with
+// the last (R43), reporting whether the quest is done. A record that fails
+// leaves the reward owed in the database: its next attempt is the same call,
+// answered as already applied, and records it then.
+func (m *Module) settle(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, reward OwedReward, outcome RewardOutcome) bool {
+	stage := turnInStage{memberID: memberID, c: c, key: rewardKeyOf(c)}
+	release, err := t.holdWrites(ctx)
+	if err != nil {
+		stage.warn(ctx, "Quest reward not recorded", "reward", reward.Kind, "outcome", outcome, "error", err)
+		return false
+	}
+	defer release()
+
+	done, err := m.store.SettleReward(ctx, c, reward.Kind, outcome)
+	if err != nil {
+		stage.warn(ctx, "Quest reward not recorded", "reward", reward.Kind, "outcome", outcome, "error", err)
+		return false
+	}
+	if done {
+		t.moveTo(c.QuestID, StateDone)
+		stage.info(ctx, "Quest done", "reward", reward.Kind, "outcome", outcome)
+	}
+	return done
+}
+
+// sendRewarded sends the member what one step of a turn-in gave (R47).
+func (m *Module) sendRewarded(memberID uuid.UUID, questID string, state State, given Given) {
+	payload := map[string]interface{}{"quest_id": questID, "state": string(state), "given": given.payload()}
+	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestRewarded), payload); err != nil {
+		slog.Warn("Quest rewards not told", "member_id", memberID, "quest_id", questID, "error", err)
+	}
+}
+
+// turnInStage logs one stage of a turn-in by its quest key (story 35).
+type turnInStage struct {
+	memberID uuid.UUID
+	c        Completion
+	key      rewardKey
+}
+
+func (s turnInStage) attrs(extra []any) []any {
+	return append([]any{"quest_key", string(s.key), "member_id", s.memberID, "character_id", s.c.CharacterID,
+		"quest_id", s.c.QuestID, "completion", s.c.Number}, extra...)
+}
+
+func (s turnInStage) info(ctx context.Context, msg string, extra ...any) {
+	slog.InfoContext(ctx, msg, s.attrs(extra)...)
+}
+
+func (s turnInStage) warn(ctx context.Context, msg string, extra ...any) {
+	slog.WarnContext(ctx, msg, s.attrs(extra)...)
+}
+
+func (s turnInStage) error(ctx context.Context, msg string, extra ...any) {
+	slog.ErrorContext(ctx, msg, s.attrs(extra)...)
+}

@@ -111,7 +111,8 @@ func (t *tracker) count(catalogue *Catalogue, fact facts.Fact) (advances []advan
 		if allMet(def.Objectives, progress) {
 			state = StateReady
 		}
-		t.quests[id] = questState{state: state, progress: progress}
+		q.state, q.progress = state, progress
+		t.quests[id] = q
 		t.unsaved[id] = struct{}{}
 		for _, i := range advanced {
 			advances = append(advances, advance{questID: id, objective: i, progress: progress[i], state: state})

@@ -124,8 +124,12 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 	// the quest module: each seated character's quest state, kept in this
 	// service's own tables, and the quest commands (FS-VHYYH §C, §D, §E R36;
 	// ADR-0121). The server is built with it and it is bound to the server
-	// before anything connects
-	questModule := quest.NewModule(quests, quest.NewRepository(db))
+	// before anything connects. A turn-in pays its items through
+	// items-service, its gold through wallet-service and its experience
+	// through character-service, as the member (FS-VHYYH §F, ADR-0123)
+	questModule := quest.NewModule(quests, quest.NewRepository(db), quest.Payers{
+		Bag: itemsClient, Purse: walletClient, Progression: characterClient,
+	})
 	// its only source of progress: every fact, counted on the publishing
 	// world's loop (FS-VHYYH §B R10, §E R33, ADR-0122 Decision 6)
 	factOutlet.Subscribe(questModule)

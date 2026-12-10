@@ -94,12 +94,15 @@ type tracker struct {
 	unsaved map[string]struct{}
 }
 
-// questState is one quest's state and progress in a tracker. Progress is
-// replaced whole, never written in place, so a copy taken under the lock
-// stays the copy.
+// questState is one quest's state and progress in a tracker, and which
+// completion of it the character is on. Progress is replaced whole, never
+// written in place, so a copy taken under the lock stays the copy.
 type questState struct {
 	state    State
 	progress []int
+	// completion is the stored completion number, part of every reward key
+	// of a turn-in (R38)
+	completion int
 }
 
 func newTracker(characterID uuid.UUID, rows []StoredQuest) *tracker {
@@ -110,7 +113,7 @@ func newTracker(characterID uuid.UUID, rows []StoredQuest) *tracker {
 		unsaved:     map[string]struct{}{},
 	}
 	for _, row := range rows {
-		t.quests[row.QuestID] = questState{state: row.State, progress: slices.Clone(row.Progress)}
+		t.quests[row.QuestID] = questState{state: row.State, progress: slices.Clone(row.Progress), completion: row.Completion}
 	}
 	return t
 }
@@ -120,6 +123,17 @@ func (t *tracker) set(questID string, state questState) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.quests[questID] = state
+}
+
+// moveTo moves a held quest to state, keeping its progress; a quest no longer
+// held is left unheld.
+func (t *tracker) moveTo(questID string, state State) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if q, held := t.quests[questID]; held {
+		q.state = state
+		t.quests[questID] = q
+	}
 }
 
 func (t *tracker) forget(questID string) {
@@ -153,11 +167,11 @@ func (t *tracker) merge(rows []StoredQuest) {
 	for id, row := range stored {
 		mine, held := t.quests[id]
 		if !held {
-			t.quests[id] = questState{state: row.State, progress: slices.Clone(row.Progress)}
+			t.quests[id] = questState{state: row.State, progress: slices.Clone(row.Progress), completion: row.Completion}
 			delete(t.unsaved, id)
 			continue
 		}
-		merged := questState{state: later(mine.state, row.State), progress: highest(mine.progress, row.Progress)}
+		merged := questState{state: later(mine.state, row.State), progress: highest(mine.progress, row.Progress), completion: row.Completion}
 		t.quests[id] = merged
 		if merged.state == row.State && slices.Equal(merged.progress, row.Progress) {
 			delete(t.unsaved, id)
