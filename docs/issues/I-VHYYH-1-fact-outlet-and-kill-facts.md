@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-1
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: []
 labels: []
@@ -8,7 +8,7 @@ title: "FS-VHYYH slice 1: the fact outlet, and kills published as facts to the d
 ---
 Implements FS-VHYYH §B Requirements 10–12, 18
 
-**Author: human (hand-coded, human lane). Agent: tests only.**
+**Author: agent (the owner asked for every slice to be built by agents, 2026-12-11)**
 
 ## What to Build
 
@@ -16,14 +16,14 @@ One in-process fact outlet that gameplay publishes to and a consumer subscribes 
 
 ## Acceptance Criteria
 
-- [ ] A consumer subscribed to the outlet receives a `monster_killed` fact for every delver in play when a monster dies in a run, and none for a delver dead, escaped or left behind.
-- [ ] In a field the fact goes to the killer alone.
-- [ ] A kill by a hired ally, or with no player killer, publishes nothing.
-- [ ] The fact's attributes match the kill record.
-- [ ] A consumer runs on the world's loop and the outlet never blocks it.
-- [ ] `internal/systems/combat.go` is unchanged.
-- [ ] The import test fails on a forbidden import of the quest package.
-- [ ] Tests pass
+- [x] A consumer subscribed to the outlet receives a `monster_killed` fact for every delver in play when a monster dies in a run, and none for a delver dead, escaped or left behind.
+- [x] In a field the fact goes to the killer alone.
+- [x] A kill by a hired ally, or with no player killer, publishes nothing.
+- [x] The fact's attributes match the kill record.
+- [x] A consumer runs on the world's loop and the outlet never blocks it.
+- [x] `internal/systems/combat.go` is unchanged.
+- [x] The import test fails on a forbidden import of the quest package.
+- [x] Tests pass
 
 ## Blocked By
 

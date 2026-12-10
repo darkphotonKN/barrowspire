@@ -19,6 +19,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components/metrics"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/matchmaker"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/messaging"
@@ -131,6 +132,9 @@ type Server struct {
 	// where every field's personal containers claim their lockouts; nil on a
 	// pod built without one (ADR-0119)
 	lootLockouts game.LootLockouts
+	// the process's one fact outlet every run and field publishes to; nil on
+	// a pod built without one, whose worlds publish no fact (ADR-0122)
+	factOutlet *facts.Outlet
 
 	// a member's passive writes, a spend and a reset, one at a time
 	// (FS-8RZ51 §Change: A reset at the Confessor U28)
@@ -225,6 +229,7 @@ func NewServer(ctx context.Context, authClient grpcauth.AuthClient, queueService
 		wallet:          boot.wallet,
 		purse:           boot.resetPurse,
 		lootLockouts:    boot.lootLockouts,
+		factOutlet:      boot.factOutlet,
 		resetPrice:      newResetPricing(passivetree.ResetPrice),
 	}
 	if boot.partyStore != nil {
@@ -1423,6 +1428,8 @@ func (s *Server) createRun(players *types.ResolvedMatchedPlayers, newWorld newRu
 	}
 	// a run splits its gold by the pod's parties (FS-T60CR §B R9)
 	newGameSession.UseParties(s.partyMembership)
+	// its kills are stated to the process's fact outlet (ADR-0122)
+	newGameSession.UseFacts(s.factOutlet)
 
 	newGameSession.InitialSystems()
 
