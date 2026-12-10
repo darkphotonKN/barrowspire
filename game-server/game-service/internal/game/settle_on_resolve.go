@@ -10,6 +10,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/serializer"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/systems"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
@@ -35,8 +36,31 @@ const (
 
 // settleEscape settles a member the moment they escape, with everything they
 // hold, their run currency kept for banking. FS-GV8WN §A R1–R2; FS-T60CR §A R5.
+// The escape is certain once it is settled, and only then is it stated to the
+// fact outlet, once per member, as the character the settlement names
+// (FS-VHYYH §B R13, ADR-0122 Decision 1).
 func (s *Session) settleEscape(playerID uuid.UUID) {
-	s.settle(playerID, everything, pouchKept)
+	settlement, settled := s.settle(playerID, everything, pouchKept)
+	if settled {
+		s.publishEscape(playerID, settlement.Player.CharacterID)
+	}
+}
+
+// publishEscape states a settled escape to the world's fact outlet. It runs on
+// the world's own loop after settle has let go of the world's lock, so a
+// consumer may call back into the world or the server (ADR-0122 Decision 6). A
+// world with no outlet states nothing.
+func (s *Session) publishEscape(memberID, characterID uuid.UUID) {
+	outlet := s.facts
+	if outlet == nil {
+		return
+	}
+	outlet.Publish(facts.Fact{
+		Kind:        facts.KindRunEscaped,
+		MemberID:    memberID,
+		CharacterID: characterID,
+		Count:       1,
+	})
 }
 
 // settleDeath settles a member as a death: on the tick they fall, or when
@@ -47,13 +71,13 @@ func (s *Session) settleDeath(playerID uuid.UUID) {
 	s.settle(playerID, safeItems, pouchLost)
 }
 
-// settle snapshots a member and hands their settlement off. Each member is
-// settled once; anyone already settled, a world that is not a run, or a run
+// settle snapshots a member and hands their settlement off, and answers it and
+// whether it was taken. Each member is settled once; anyone already settled, a world that is not a run, or a run
 // already ended settles nobody. A lost pouch is emptied in the same step, so
 // the state after it shows zeros; a kept one is snapshotted with the
 // settlement, to be banked with it. FS-GV8WN §A R1–R4; FS-T60CR §A R4–R5,
 // §C R13, R15.
-func (s *Session) settle(playerID uuid.UUID, held takenOut, pouch pouchFate) {
+func (s *Session) settle(playerID uuid.UUID, held takenOut, pouch pouchFate) (types.RawSettlement, bool) {
 	s.mu.Lock()
 	settlement, record, ok := s.takeSettlementLocked(playerID, held)
 	if ok {
@@ -68,6 +92,7 @@ func (s *Session) settle(playerID uuid.UUID, held takenOut, pouch pouchFate) {
 	if ok {
 		s.handOff(settlement, record)
 	}
+	return settlement, ok
 }
 
 // takeSettlementLocked snapshots a member's settlement and marks them settled,
