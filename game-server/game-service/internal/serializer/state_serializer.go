@@ -617,6 +617,7 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 
 			backendState.NPCs = append(backendState.NPCs, &types.NPCState{
 				EntityID:   entity.ID,
+				NPCID:      npc.ID,
 				Name:       npc.Name,
 				Function:   string(npc.Function),
 				Appearance: npc.Appearance,

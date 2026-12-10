@@ -649,12 +649,12 @@ var (
 const oasisPalmSize = 40
 
 // StampOasis is an oasis on its origin: a `water` pool, a ring of `palm`
-// keep-outs, reeds, and its keeper, a talk-only field resident of name and
-// appearance, on the pool's south bank (FS-RSRDG §A R5).
-func StampOasis(name, appearance string) FieldStamp {
+// keep-outs, reeds, and its keeper, a talk-only field resident of NPC id, name
+// and appearance, on the pool's south bank (FS-RSRDG §A R5; FS-VHYYH §A R7).
+func StampOasis(id, name, appearance string) FieldStamp {
 	piece := FieldLayout{
 		Obstacles: []FieldObstacle{{X: -170, Y: -100, W: 340, H: 200, Dressing: components.WallDressingWater}},
-		Residents: []FixedResident{{Name: name, Appearance: appearance, X: oasisKeeperSpot.X, Y: oasisKeeperSpot.Y}},
+		Residents: []FixedResident{{ID: id, Name: name, Appearance: appearance, X: oasisKeeperSpot.X, Y: oasisKeeperSpot.Y}},
 	}
 	for _, at := range oasisPalms {
 		piece.Obstacles = append(piece.Obstacles, FieldObstacle{

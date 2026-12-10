@@ -95,7 +95,7 @@ var fenHut = townBuilding{
 // midwife, at the middle of her hut, out of talk range of its walls; her look
 // and lines are the client's, keyed by her name. FS-T1V3G §D R33.
 var fenResidents = []FixedResident{
-	{Name: "Mother Silt", Appearance: "bog_witch", X: fenHutSite.X, Y: fenHutSite.Y},
+	{ID: "mother_silt", Name: "Mother Silt", Appearance: "bog_witch", X: fenHutSite.X, Y: fenHutSite.Y},
 }
 
 /**

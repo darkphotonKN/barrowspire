@@ -320,7 +320,7 @@ var barrensPlan = FieldStamp{Name: "the Greywold Barrens' roads and population",
 // spawn. His look, his facing, his lines and his translucence are the
 // client's, keyed by his name.
 var barrensResidents = []FixedResident{
-	{Name: "Gatewarden", Appearance: "gatewarden", X: barrensGatewardenSpot.X, Y: barrensGatewardenSpot.Y},
+	{ID: "gatewarden", Name: "Gatewarden", Appearance: "gatewarden", X: barrensGatewardenSpot.X, Y: barrensGatewardenSpot.Y},
 }
 
 // barrensLayout hands back the fixed map: its places, its open country, its

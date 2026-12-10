@@ -51,6 +51,10 @@ type Wandering struct {
 }
 
 type NPCComponent struct {
+	// ID is their stable NPC id, unique within their world: a literal in the
+	// map data, never derived from Name, so renaming them leaves it alone.
+	// Quest definitions name NPCs by it. FS-VHYYH §A R7.
+	ID string
 	// Shown above them, so a delver can tell who they are talking to.
 	Name string
 	// What talking to them opens, if anything.

@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-2
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: []
 labels: []
@@ -8,7 +8,7 @@ title: "FS-VHYYH slice 2: every hub and field NPC has a stable NPC id in map dat
 ---
 Implements FS-VHYYH §A Requirement 7
 
-**Author: human (hand-coded, human lane). Agent: tests only.**
+**Author: agent (the owner asked for every slice to be built by agents, 2026-12-11)**
 
 ## What to Build
 
@@ -16,11 +16,11 @@ Each NPC in the hub and in a field gets a stable NPC id in its map data, apart f
 
 ## Acceptance Criteria
 
-- [ ] Every hub and field NPC has a non-empty NPC id, unique within its world.
-- [ ] The id is on the wire in the NPC's state and in the client's type.
-- [ ] Renaming an NPC's display name does not change its id.
-- [ ] Existing NPC behaviour, markers and dialogue are unchanged.
-- [ ] Tests pass
+- [x] Every hub and field NPC has a non-empty NPC id, unique within its world.
+- [x] The id is on the wire in the NPC's state and in the client's type.
+- [x] Renaming an NPC's display name does not change its id.
+- [x] Existing NPC behaviour, markers and dialogue are unchanged.
+- [x] Tests pass
 
 ## Blocked By
 

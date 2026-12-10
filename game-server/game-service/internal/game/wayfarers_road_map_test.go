@@ -886,7 +886,7 @@ func TestWayfarersRoad_BrotherWendKeepsTheShrine(t *testing.T) {
 	layout := wayfarersRoadLayoutOf(t)
 
 	require.Equal(t, []FixedResident{
-		{Name: "Brother Wend", Appearance: "road_pilgrim", X: wayfarersRoadWaystation.X, Y: wayfarersRoadWaystation.Y},
+		{ID: "brother_wend", Name: "Brother Wend", Appearance: "road_pilgrim", X: wayfarersRoadWaystation.X, Y: wayfarersRoadWaystation.Y},
 	}, layout.Residents)
 	wend := FieldPoint{X: layout.Residents[0].X, Y: layout.Residents[0].Y}
 	assert.Less(t, math.Hypot(wend.X-wayfarersRoadMainFork.X, wend.Y-wayfarersRoadMainFork.Y), 400.0, "near the main fork")

@@ -53,7 +53,7 @@ var everyEntryStamp = FieldStamp{
 		PersonalContainers: []FieldPersonalContainer{{Name: "chamber_urn", At: FieldPoint{X: 12, Y: 6}, Kind: components.ContainerKindUrn}},
 		LoreObjects:        []FieldLoreObject{{Key: "a_stone", At: FieldPoint{X: 15, Y: 25}}},
 		Residents: []FixedResident{
-			{Name: "a hermit", Appearance: "hermit", X: 22, Y: 33, Function: components.NPCFunctionStoryteller},
+			{ID: "a_hermit", Name: "a hermit", Appearance: "hermit", X: 22, Y: 33, Function: components.NPCFunctionStoryteller},
 		},
 		Buildings: []townBuilding{{
 			Name: "a hut", X: 100, Y: 100, W: 240, H: 240, DoorFace: hubDoorEast,
@@ -131,7 +131,7 @@ func TestLayStamps_OffsetsEveryEntryByItsOrigin(t *testing.T) {
 		PersonalContainers: []FieldPersonalContainer{{Name: "chamber_urn", At: FieldPoint{X: 1012, Y: 206}, Kind: components.ContainerKindUrn}},
 		LoreObjects:        []FieldLoreObject{{Key: "a_stone", At: FieldPoint{X: 1015, Y: 225}}},
 		Residents: []FixedResident{
-			{Name: "a hermit", Appearance: "hermit", X: 1022, Y: 233, Function: components.NPCFunctionStoryteller},
+			{ID: "a_hermit", Name: "a hermit", Appearance: "hermit", X: 1022, Y: 233, Function: components.NPCFunctionStoryteller},
 		},
 		Buildings: []townBuilding{{
 			Name: "a hut", X: 1100, Y: 300, W: 240, H: 240, DoorFace: hubDoorEast,
@@ -481,7 +481,7 @@ func TestStampMastaba_KeepsItsDoorAndArrivalClear(t *testing.T) {
 // keeper on the pool's south bank, standing clear of every wall and within
 // talk range of open ground. R2, R5.
 func TestStampOasis_IsAPoolPalmsAndItsKeeper(t *testing.T) {
-	piece := StampOasis("Ishra", "lantern_bearer").Piece
+	piece := StampOasis("ishra", "Ishra", "lantern_bearer").Piece
 
 	kinds := kindsOf(piece)
 	assert.Equal(t, 1, kinds[components.WallDressingWater], "one pool")

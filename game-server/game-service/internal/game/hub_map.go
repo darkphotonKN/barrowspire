@@ -15,6 +15,8 @@ import (
 // Their positions are map data, not something the world decides at runtime: a
 // delver has to be able to tell someone where to stand.
 type hubNPC struct {
+	// ID is their stable NPC id, a frozen literal (FS-VHYYH §A R7).
+	ID       string
 	Name     string
 	Function components.NPCFunction
 	X, Y     float64
@@ -23,14 +25,18 @@ type hubNPC struct {
 // The hub's function NPCs. The Elder stands near the spawn, so an arriving
 // delver sees who is worth talking to without hunting the map; the Quartermaster
 // keeps his store (FS-B0H2D §Requirements 8), his marker showing over its roof.
+// The Elder's NPC id is `warden`: he is the Warden, once the Spirewarden, and
+// the quests name him so (FS-0XMCP §Requirements 23; FS-VHYYH §H R61).
 var hubNPCs = []hubNPC{
 	{
+		ID:       "warden",
 		Name:     "Elder",
 		Function: components.NPCFunctionStoryteller,
 		X:        constants.HubSpawnX + 140,
 		Y:        constants.HubSpawnY - 120,
 	},
 	{
+		ID:       "quartermaster",
 		Name:     "Quartermaster",
 		Function: components.NPCFunctionStorekeeper,
 		// on the store's centre line, a step in from its door gap: more than talk
@@ -251,6 +257,8 @@ const hubDoorWidth = runDoorWidth
 // Kept few on purpose: the hub is the only world doing N per-player formats per
 // tick, so every resident is paid for by everyone standing in it.
 type hubResident struct {
+	// ID is their stable NPC id, a frozen literal (FS-VHYYH §A R7).
+	ID         string
 	Name       string
 	Appearance string
 	Region     components.WanderRegion
@@ -268,13 +276,13 @@ type hubResident struct {
 // cross a lane; a resident does not block a corridor 240 px wide. Both tested in
 // hub_map_test.go.
 var hubResidents = []hubResident{
-	{Name: "Cottar", Appearance: "rust_trousers", Region: components.WanderRegion{X: 560, Y: 560, W: 180, H: 200}},
-	{Name: "Herbwife", Appearance: "green_skirt", Region: components.WanderRegion{X: 1260, Y: 540, W: 240, H: 220}},
+	{ID: "cottar", Name: "Cottar", Appearance: "rust_trousers", Region: components.WanderRegion{X: 560, Y: 560, W: 180, H: 200}},
+	{ID: "herbwife", Name: "Herbwife", Appearance: "green_skirt", Region: components.WanderRegion{X: 1260, Y: 540, W: 240, H: 220}},
 	// in the open east field, where they moved when the chapel stood south of
 	// the spawn; they stay there now it has moved west, no rule forcing a move
 	// (FS-R4MYX §Requirements 5, 39; T2)
-	{Name: "Woodcutter", Appearance: "slate_trousers", Region: components.WanderRegion{X: 1780, Y: 1000, W: 180, H: 160}},
-	{Name: "Bellringer", Appearance: "flax_skirt", Region: components.WanderRegion{X: 1780, Y: 1240, W: 180, H: 160}},
+	{ID: "woodcutter", Name: "Woodcutter", Appearance: "slate_trousers", Region: components.WanderRegion{X: 1780, Y: 1000, W: 180, H: 160}},
+	{ID: "bellringer", Name: "Bellringer", Appearance: "flax_skirt", Region: components.WanderRegion{X: 1780, Y: 1240, W: 180, H: 160}},
 }
 
 // FixedResident is an NPC who stands at one point: no quarter, no velocity,
@@ -283,6 +291,9 @@ var hubResidents = []hubResident{
 // mourners in the graveyard (FS-R4MYX §Requirements 16, 20); a field's are its
 // field residents, laid in its layout (FS-6J5F3 §B R11).
 type FixedResident struct {
+	// ID is their stable NPC id, a frozen literal, unique within their world
+	// and never derived from Name (FS-VHYYH §A R7).
+	ID         string
 	Name       string
 	Appearance string
 	X, Y       float64
@@ -299,35 +310,35 @@ type FixedResident struct {
 // §Requirements 16, 17, 19, 20.
 var hubFixedResidents = []FixedResident{
 	// Inn, the taproom: behind the counter, on its far side from the door
-	{Name: "Alewife", Appearance: "flax_skirt", X: 765, Y: 260},
+	{ID: "alewife", Name: "Alewife", Appearance: "flax_skirt", X: 765, Y: 260},
 	// Inn, the great hall: standing at the long table between its chairs, two
 	// on its east side and one on its west, each more than talk range from the
 	// partition so nobody in the taproom talks to them through it
-	{Name: "Drover", Appearance: "rust_trousers", X: 418, Y: 223},
-	{Name: "Gravedigger", Appearance: "slate_trousers", X: 418, Y: 319},
-	{Name: "Pilgrim", Appearance: "green_skirt", X: 336, Y: 271},
+	{ID: "drover", Name: "Drover", Appearance: "rust_trousers", X: 418, Y: 223},
+	{ID: "gravedigger", Name: "Gravedigger", Appearance: "slate_trousers", X: 418, Y: 319},
+	{ID: "pilgrim", Name: "Pilgrim", Appearance: "green_skirt", X: 336, Y: 271},
 	// Smithy: between the door and the forge, facing north to the forge (the
 	// client keeps the facing, FS-B0H2D §Requirements 25)
-	{Name: "Smith", Appearance: "rust_trousers", X: 1630, Y: 175},
+	{ID: "smith", Name: "Smith", Appearance: "rust_trousers", X: 1630, Y: 175},
 	// Chapel: the Confessor in front of the dais, on the open floor between the
 	// altar and the first pews at the head of the aisle, facing the east door
 	// down it, in a bespoke look of his own (FS-R4MYX §Requirements 17, 18), the
 	// one fixed resident who opens something: the reset (FS-8RZ51 § Change: A
 	// reset at the Confessor, U30); each worshipper in the bay west of their
 	// pew, near the aisle, facing the altar
-	{Name: "Confessor", Appearance: "confessor", X: 465, Y: 1520, Function: components.NPCFunctionConfessor},
-	{Name: "Penitent", Appearance: "rust_trousers", X: 615, Y: 1455},
-	{Name: "Chandler", Appearance: "flax_skirt", X: 685, Y: 1455},
-	{Name: "Goodwife", Appearance: "green_skirt", X: 545, Y: 1585},
-	{Name: "Ploughman", Appearance: "slate_trousers", X: 615, Y: 1585},
+	{ID: "confessor", Name: "Confessor", Appearance: "confessor", X: 465, Y: 1520, Function: components.NPCFunctionConfessor},
+	{ID: "penitent", Name: "Penitent", Appearance: "rust_trousers", X: 615, Y: 1455},
+	{ID: "chandler", Name: "Chandler", Appearance: "flax_skirt", X: 685, Y: 1455},
+	{ID: "goodwife", Name: "Goodwife", Appearance: "green_skirt", X: 545, Y: 1585},
+	{ID: "ploughman", Name: "Ploughman", Appearance: "slate_trousers", X: 615, Y: 1585},
 	// Outdoors, the only fixed residents who are: the mourners at their graves
 	// in the strip along the outside of the chapel's south wall, more than talk
 	// range from it and from the bell tower. The server knows only their
 	// points; the graves are the client's dressing (FS-R4MYX §Requirements 20;
 	// T21)
-	{Name: "Keener", Appearance: "flax_skirt", X: 805, Y: 1940},
-	{Name: "Widower", Appearance: "slate_trousers", X: 800, Y: 2115},
-	{Name: "Veteran", Appearance: "rust_trousers", X: 411, Y: 2025},
+	{ID: "keener", Name: "Keener", Appearance: "flax_skirt", X: 805, Y: 1940},
+	{ID: "widower", Name: "Widower", Appearance: "slate_trousers", X: 800, Y: 2115},
+	{ID: "veteran", Name: "Veteran", Appearance: "rust_trousers", X: 411, Y: 2025},
 }
 
 /**

@@ -10,6 +10,7 @@ import { FieldResidentViews, RESIDENT_REACH, type ResidentStage } from "./fieldR
 
 const mosswick = (x = 500, y = 500): NPCState => ({
   entity_id: "npc-1",
+  npc_id: "old_mosswick",
   name: "Old Mosswick",
   function: "",
   appearance: "hermit",

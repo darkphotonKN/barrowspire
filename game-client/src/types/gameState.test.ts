@@ -11,6 +11,7 @@ import {
   knownTrap,
   ClientGameState,
   ItemState,
+  NPCState,
 } from './gameState';
 
 function makeItem(overrides: Partial<ItemState> = {}): ItemState {
@@ -323,6 +324,18 @@ describe('dungeon encounters on the wire (FS-4EC7Z §F)', () => {
     floor: 3,
   };
   const me = { id: 'p1', entity_id: 'e1', username: 'Wenna', class: 'mercenary', position: { x: 1, y: 2 }, direction: { x: 0, y: 1 }, escape: false };
+
+  // FS-VHYYH §A R7 (I-VHYYH-2): each NPC's stable NPC id rides with its state, apart from its name
+  // and its function. Nothing reads it yet.
+  it('should keep each npc\'s npc_id as the server sends it', () => {
+    const npcs: NPCState[] = [
+      { entity_id: 'npc-1', npc_id: 'warden', name: 'Elder', function: 'storyteller', appearance: '', position: { x: 300, y: 400 } },
+      { entity_id: 'npc-2', npc_id: 'confessor', name: 'Confessor', function: 'confessor', appearance: 'confessor', position: { x: 465, y: 1520 } },
+    ];
+    const wire = JSON.parse(JSON.stringify({ ...base, world_type: 'hub', current_player: me, npcs }));
+    expect(isGameState(wire)).toBe(true);
+    expect((wire as ClientGameState).npcs?.map((n) => n.npc_id)).toEqual(['warden', 'confessor']);
+  });
 
   it('should keep encounter_npcs, cages, encounter_keys, cage_key_carried, contract and contract_settled as the server sends them', () => {
     const npcs = [
