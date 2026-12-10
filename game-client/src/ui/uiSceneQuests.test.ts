@@ -1,0 +1,333 @@
+import { describe, expect, it } from "vitest";
+import { createQuestStore } from "@/stores/questStore";
+import type { QuestListPayload } from "@/assets/types/client";
+import type { QuestLogView } from "./questLogModel";
+import { questLogCommands } from "./questLogCommands";
+import { GameUiBridge, NO_FACTS, type UiRequest, type World, type WorldBlockers, type WorldFacts, type WorldReport } from "./uiBridge";
+import { heardInterfaceSounds } from "./uiSceneSounds.standin";
+import { UiQuestLogSlot, type QuestLogPiece, type QuestLogWiring } from "./uiSceneQuests";
+
+// FS-VHYYH §G R48–R51 (I-VHYYH-13): the quest log on the UI scene, built for each world reported, fed the
+// quest store, toggled by J and the corner icon under the passive tree's refusals, abandoning behind a
+// confirm through its own commands.
+
+function aWorld(world: World, start: Partial<WorldBlockers> = {}) {
+  const blockers: { -readonly [K in keyof WorldBlockers]: WorldBlockers[K] } = { dialogue: false, ...start };
+  const facts: { -readonly [K in keyof WorldFacts]: WorldFacts[K] } = { ...NO_FACTS };
+  const asked: UiRequest[] = [];
+  const report: WorldReport = {
+    world,
+    windows: () => ({ letter: false }),
+    blockers: () => ({ ...blockers }),
+    facts: () => ({ ...facts }),
+    answer: (request) => void asked.push(request),
+  };
+  return { report, blockers, facts, asked };
+}
+
+interface BuiltLog extends QuestLogPiece {
+  world: World;
+  wiring: QuestLogWiring;
+  open_: boolean;
+  shown: QuestLogView[];
+  destroyed: boolean;
+}
+
+const list = (over: Partial<QuestListPayload> = {}): QuestListPayload => ({
+  held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }],
+  available: [],
+  cap: 20,
+  ...over,
+});
+
+function onSlot() {
+  const windows = { inventory: false, party: false, tree: false, book: false };
+  const closes = { gear: 0, tree: 0, book: 0 };
+  const { bridge, heard } = heardInterfaceSounds(new GameUiBridge(), {
+    inventory: () => windows.inventory,
+    quests: () => built.at(-1)?.open_ ?? false,
+  });
+  const built: BuiltLog[] = [];
+  const sent: [string, unknown][] = [];
+  const store = createQuestStore();
+  const ground = {};
+  const shut = (key: "inventory" | "tree" | "book", count: keyof typeof closes) => ({
+    close: () => {
+      closes[count]++;
+      const was = windows[key];
+      windows[key] = false;
+      return was;
+    },
+  });
+  const slot = new UiQuestLogSlot(
+    bridge,
+    (world, wiring) => {
+      const piece: BuiltLog = {
+        world,
+        wiring,
+        open_: false,
+        shown: [],
+        destroyed: false,
+        isOpen: () => piece.open_,
+        open: () => void (piece.open_ = true),
+        close: () => void (piece.open_ = false),
+        show: (view) => void piece.shown.push(view),
+        pointerMove: () => {},
+        pointerDown: () => piece.open_,
+        owns: (object) => object === ground,
+        relayout: () => {},
+        destroy: () => void (piece.destroyed = true),
+      };
+      built.push(piece);
+      return piece;
+    },
+    {
+      gear: shut("inventory", "gear"),
+      tree: shut("tree", "tree"),
+      book: shut("book", "book"),
+      others: () => ({ ...windows }),
+      store,
+      commands: questLogCommands({ sendMessage: (action, payload) => void sent.push([action, payload]) }),
+    },
+  );
+  return { bridge, heard, slot, built, windows, closes, sent, store, ground };
+}
+
+describe("the quest log slot's toggle (FS-VHYYH R48)", () => {
+  it("should refuse its toggle under a dialogue card, as the tree's is refused", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("hub", { dialogue: true, gear: true }).report);
+    t.slot.show(t.bridge.world);
+
+    t.slot.key();
+    t.slot.toggle();
+    expect(t.slot.isOpen()).toBe(false);
+  });
+
+  it("should open on J's toggle in the hub, a field and a run, report it in the UI's state, and close on a second", () => {
+    for (const world of ["hub", "field", "run"] as const) {
+      const t = onSlot();
+      t.bridge.report(aWorld(world).report);
+      t.slot.show(t.bridge.world);
+
+      t.slot.key();
+      expect(t.slot.isOpen(), world).toBe(true);
+      expect(t.bridge.ui.quests, world).toBe(true);
+      t.slot.key();
+      expect(t.slot.isOpen(), world).toBe(false);
+      expect(t.bridge.ui.quests, world).toBe(false);
+    }
+  });
+
+  it("should be refused while the menu slot is filled, the destroy confirm is open or a tutorial card stands", () => {
+    for (const ui of [{ menuOpen: true }, { destroyConfirm: true }, { tutorial: true }]) {
+      const t = onSlot();
+      t.bridge.report(aWorld("field").report);
+      t.slot.show(t.bridge.world);
+      t.bridge.reportUi(ui);
+
+      t.slot.key();
+      t.slot.toggle();
+      expect(t.slot.isOpen()).toBe(false);
+    }
+  });
+
+  it("should take no J after the run's end, and close silently as the end pops up", () => {
+    const t = onSlot();
+    const run = aWorld("run");
+    t.bridge.report(run.report);
+    t.slot.show(t.bridge.world);
+    t.slot.key();
+    t.heard();
+
+    t.slot.endPopped();
+    expect(t.slot.isOpen()).toBe(false);
+    expect(t.heard()).toEqual([]);
+    run.facts.ended = true;
+    t.slot.key();
+    expect(t.slot.isOpen()).toBe(false);
+  });
+
+  it("should close the gear overlay, the tree and the book and ask the world to close its letter panel as it opens", () => {
+    const t = onSlot();
+    const town = aWorld("hub");
+    t.bridge.report(town.report);
+    t.slot.show(t.bridge.world);
+    t.windows.inventory = true;
+
+    t.slot.key();
+    expect(t.windows.inventory).toBe(false);
+    expect(t.closes).toEqual({ gear: 1, tree: 1, book: 1 });
+    expect(town.asked).toEqual([{ kind: "close", window: "letter" }]);
+  });
+
+  it("should play the tree's panel sounds: the character panel's open as it opens, its close as it shuts (R51)", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("field").report);
+    t.slot.show(t.bridge.world);
+
+    t.slot.key();
+    expect(t.heard()).toEqual(["character_open"]);
+    t.slot.key();
+    expect(t.heard()).toEqual(["character_close"]);
+  });
+
+  it("should close and report it, and say whether it was open", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("hub").report);
+    t.slot.show(t.bridge.world);
+    t.slot.toggle();
+
+    expect(t.slot.close()).toBe(true);
+    expect(t.bridge.ui.quests).toBe(false);
+    expect(t.slot.close()).toBe(false);
+  });
+
+  it("should step aside, silently, when another window opens after it", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("hub").report);
+    t.slot.show(t.bridge.world);
+    t.slot.key();
+    t.heard();
+
+    t.slot.sync();
+    expect(t.slot.isOpen()).toBe(true);
+    t.windows.party = true;
+    t.slot.sync();
+    expect(t.slot.isOpen()).toBe(false);
+    expect(t.bridge.ui.quests).toBe(false);
+    expect(t.heard()).toEqual([]);
+  });
+});
+
+describe("the quest log slot's worlds and store (FS-VHYYH R48, R49, R58)", () => {
+  it("should build the log for each world reported and let it go as the world leaves", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("hub").report);
+    t.slot.show(t.bridge.world);
+    t.slot.toggle();
+    t.bridge.left("hub");
+    t.slot.show(null);
+    expect(t.built[0].destroyed).toBe(true);
+    expect(t.bridge.ui.quests).toBe(false);
+
+    t.bridge.report(aWorld("run").report);
+    t.slot.show(t.bridge.world);
+    t.slot.show(t.bridge.world);
+    expect(t.built.map((b) => b.world)).toEqual(["hub", "run"]);
+  });
+
+  it("should draw the store's quests as it opens, and again as the store changes while open", () => {
+    const t = onSlot();
+    t.store.getState().apply(list());
+    t.bridge.report(aWorld("field").report);
+    t.slot.show(t.bridge.world);
+
+    t.slot.toggle();
+    expect(t.built[0].shown.at(-1)?.entries.map((e) => e.objectives[0].progress)).toEqual(["3 / 10"]);
+    t.store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" });
+    expect(t.built[0].shown.at(-1)?.entries.map((e) => e.objectives[0].progress)).toEqual(["4 / 10"]);
+  });
+
+  it("should draw nothing while shut, whatever the store does", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("field").report);
+    t.slot.show(t.bridge.world);
+
+    t.store.getState().apply(list());
+    expect(t.built[0].shown).toEqual([]);
+  });
+
+  it("should stop hearing the store once destroyed", () => {
+    const t = onSlot();
+    t.bridge.report(aWorld("field").report);
+    t.slot.show(t.bridge.world);
+    t.slot.toggle();
+    const drawn = t.built[0].shown.length;
+
+    t.slot.destroy();
+    t.store.getState().apply(list());
+    expect(t.built[0].shown.length).toBe(drawn);
+  });
+});
+
+describe("the quest log's abandon (FS-VHYYH R50)", () => {
+  function opened() {
+    const t = onSlot();
+    t.store.getState().apply(list());
+    t.bridge.report(aWorld("run").report);
+    t.slot.show(t.bridge.world);
+    t.slot.toggle();
+    t.heard();
+    return t;
+  }
+
+  it("should ask first, sending nothing", () => {
+    const t = opened();
+    t.built[0].wiring.ask("thin_the_dead");
+    expect(t.built[0].shown.at(-1)?.asking).toBe("thin_the_dead");
+    expect(t.sent).toEqual([]);
+    expect(t.heard()).toEqual(["dialog_open"]);
+  });
+
+  it("should send the abandon through its own commands on Abandon, and the quest leaves the log when the list returns", () => {
+    const t = opened();
+    t.built[0].wiring.ask("thin_the_dead");
+    t.heard();
+
+    t.built[0].wiring.answer(true);
+    expect(t.sent).toEqual([["abandon_quest", { quest_id: "thin_the_dead" }]]);
+    expect(t.heard()).toEqual(["dialog_confirm_heavy"]);
+    expect(t.built[0].shown.at(-1)?.asking).toBeNull();
+    expect(t.built[0].shown.at(-1)?.entries).toHaveLength(1);
+
+    t.store.getState().apply(list({ held: [], available: ["thin_the_dead"] }));
+    expect(t.built[0].shown.at(-1)?.entries).toEqual([]);
+    expect(t.built[0].shown.at(-1)?.empty).not.toBeNull();
+  });
+
+  it("should send nothing on Keep, and drop the ask", () => {
+    const t = opened();
+    t.built[0].wiring.ask("thin_the_dead");
+    t.heard();
+
+    t.built[0].wiring.answer(false);
+    expect(t.sent).toEqual([]);
+    expect(t.heard()).toEqual(["dialog_cancel"]);
+    expect(t.built[0].shown.at(-1)?.asking).toBeNull();
+  });
+
+  it("should never ask for a quest paying out, which has no controls", () => {
+    const t = onSlot();
+    t.store.getState().apply(list({ held: [{ quest_id: "come_back_alive", state: "paying_out", progress: [1] }] }));
+    t.bridge.report(aWorld("hub").report);
+    t.slot.show(t.bridge.world);
+    t.slot.toggle();
+    t.heard();
+
+    t.built[0].wiring.ask("come_back_alive");
+    t.built[0].wiring.answer(true);
+    expect(t.sent).toEqual([]);
+    expect(t.heard()).toEqual([]);
+  });
+
+  it("should forget the ask, and an abandon's refusal, as it closes", () => {
+    const t = opened();
+    t.built[0].wiring.ask("thin_the_dead");
+    t.store.getState().refuse({ command: "abandon_quest", quest_id: "thin_the_dead", message: "One thing at a time.", reason: "busy" });
+    expect(t.built[0].shown.at(-1)?.refusal).toBe("One thing at a time.");
+
+    t.slot.close();
+    expect(t.store.getState().refusal).toBeNull();
+    t.slot.toggle();
+    expect(t.built[0].shown.at(-1)?.asking).toBeNull();
+    expect(t.built[0].shown.at(-1)?.refusal).toBeNull();
+  });
+
+  it("should leave another command's refusal for the card that sent it as it closes", () => {
+    const t = opened();
+    t.store.getState().refuse({ command: "accept_quest", quest_id: "thin_the_dead", message: "Your quest log is full.", reason: "log_full" });
+    t.slot.close();
+    expect(t.store.getState().refusal?.command).toBe("accept_quest");
+  });
+});

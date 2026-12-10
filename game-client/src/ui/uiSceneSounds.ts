@@ -24,6 +24,8 @@ export interface UiWindows {
   tree(): boolean;
   /** Whether the class book is open now (FS-X2CMM R36); none, never. */
   book?(): boolean;
+  /** Whether the quest log is open now (FS-VHYYH R51); none, never. */
+  quests?(): boolean;
 }
 
 /** None of the UI scene's own windows: none open. */
@@ -51,6 +53,7 @@ export function mountInterfaceSounds(
     character: own.character(),
     tree: own.tree(),
     book: own.book?.() ?? false,
+    quests: own.quests?.() ?? false,
     menu: bridge.ui.menuOpen,
   });
   const sounds = new UiSounds(stage, store, windows, now);

@@ -304,6 +304,27 @@ vi.mock("@/ui/ClassBookPanel", () => ({
   },
 }));
 
+// The quest log's window itself is QuestLogPanel.test's: here a recording stand-in for what the UI scene
+// builds for each world (FS-VHYYH R48–R51), its wiring kept.
+const questMounts = vi.hoisted(() => [] as { open: boolean; shown: unknown[]; destroyed: boolean }[]);
+vi.mock("@/ui/QuestLogPanel", () => ({
+  mountQuestLog: () => {
+    const made = { open: false, shown: [] as unknown[], destroyed: false };
+    questMounts.push(made);
+    return {
+      isOpen: () => made.open,
+      open: () => void (made.open = true),
+      close: () => void (made.open = false),
+      show: (view: unknown) => void made.shown.push(view),
+      pointerMove: () => {},
+      pointerDown: () => made.open,
+      owns: () => false,
+      relayout: () => {},
+      destroy: () => void (made.destroyed = true),
+    };
+  },
+}));
+
 // The lore line's dust is loreDust.test's: here a stand-in that plays nothing, so the UI scene's lore
 // lines need no art (FS-XWHZP R6, R7).
 vi.mock("@/render/effects/loreDust", () => ({
@@ -1792,6 +1813,109 @@ describe("the UI scene's class book (FS-X2CMM R36–R39)", () => {
     facts.ended = true;
     keyboard.emit("keydown-K");
     expect(bookMounts[0].open).toBe(false);
+  });
+});
+
+// FS-VHYYH §G R48, R51 (I-VHYYH-13): the quest log on the UI scene, its J on the UI scene's keyboard in every
+// world, in the windows' family
+describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
+  function created(world: "hub" | "field" | "run") {
+    gearMounts.length = 0;
+    bookMounts.length = 0;
+    questMounts.length = 0;
+    const bridge = new GameUiBridge();
+    const held = new Map<string, unknown>();
+    const registry = { get: (key: string) => held.get(key), set: (key: string, value: unknown) => void held.set(key, value) };
+    lendUiBridge(registry, bridge);
+    const facts = { ...NO_FACTS };
+    const blockers = { dialogue: false, gear: false };
+    const heard: { quests?: boolean }[] = [];
+    bridge.report({
+      world,
+      windows: () => ({ letter: false }),
+      blockers: () => ({ ...blockers }),
+      facts: () => facts,
+      heardUi: (ui) => void heard.push({ quests: ui.quests }),
+      answer: () => {},
+    });
+    const any = (): unknown => {
+      const self: unknown = new Proxy(() => self, { get: (_t, prop) => (prop === "then" ? undefined : () => self) });
+      return self;
+    };
+    const keyboard = Object.assign(new EventEmitter(), {
+      addKey: () => ({ isDown: false, justDown: false }),
+      removeKey: () => {},
+      addCapture: () => {},
+      removeCapture: () => {},
+    });
+    const input = Object.assign(new EventEmitter(), { keyboard, manager: { pointers: [] } });
+    const time = { now: 500, delayedCall: () => ({ remove: () => {} }) };
+    const scene = Object.assign(new UIScene(), {
+      registry,
+      events: new EventEmitter(),
+      sys: { settings: { status: 5 } },
+      game: {},
+      input,
+      cameras: { cameras: [] },
+      children: { list: [] },
+      add: new Proxy({}, { get: () => any }),
+      time,
+      tweens: { add: () => ({ remove: () => {} }) },
+      cache: { audio: { exists: () => false } },
+      sound: { locked: false, context: { state: "running" }, get: () => null, add: () => ({ play: () => true }) },
+    });
+    scene.create();
+    return { scene, bridge, keyboard, facts, blockers, heard };
+  }
+
+  it.each(["hub", "field", "run"] as const)("should open and close the log on J in the %s, reported in the UI's state", (world) => {
+    const { keyboard, bridge, heard } = created(world);
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(true);
+    expect(bridge.ui.quests).toBe(true);
+    expect(heard.at(-1)?.quests).toBe(true);
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(false);
+    expect(bridge.ui.quests).toBe(false);
+  });
+
+  it("should take no J while the player types in chat, nor under a dialogue card", () => {
+    const { keyboard, bridge, blockers } = created("hub");
+    bridge.reportUi({ typing: true });
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(false);
+    bridge.reportUi({ typing: false });
+    blockers.dialogue = blockers.gear = true;
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(false);
+  });
+
+  it("should close the log at the run's end, and refuse J after it", () => {
+    const { keyboard, bridge, facts } = created("run");
+    keyboard.emit("keydown-J");
+    bridge.endPopped();
+    expect(questMounts[0].open).toBe(false);
+    facts.ended = true;
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(false);
+  });
+
+  it("should close the inventory as the log opens, and step aside as the inventory opens after it", () => {
+    const { keyboard, scene } = created("field");
+    keyboard.emit("keydown-I");
+    keyboard.emit("keydown-J");
+    expect([gearMounts[0].inventory, questMounts[0].open]).toEqual([false, true]);
+    scene.update();
+    keyboard.emit("keydown-I");
+    scene.update();
+    expect([gearMounts[0].inventory, questMounts[0].open]).toEqual([true, false]);
+  });
+
+  it("should close the class book as the log opens in a run", () => {
+    const { keyboard } = created("run");
+    keyboard.emit("keydown-K");
+    keyboard.emit("keydown-J");
+    expect([bookMounts[0].open, questMounts[0].open]).toEqual([false, true]);
   });
 });
 

@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { NPC_NAMES, npcName } from "./npcNames";
+import { QUESTS } from "./quests";
+
+// FS-VHYYH §G R49: the quest log names a ready quest's turn-in NPC from every world, so the client keeps
+// the names itself.
+
+describe("npcName (FS-VHYYH R49)", () => {
+  it("should name the Warden as the town sees him, the Elder", () => {
+    expect(npcName("warden")).toBe("the Elder");
+    expect(npcName("confessor")).toBe("the Confessor");
+  });
+
+  it("should name every NPC a quest in the golden gives or is turned in to", () => {
+    const named = QUESTS.flatMap((q) => [q.giver, q.turn_in]);
+    for (const id of named) expect(NPC_NAMES[id], `${id} has no name`).toBeDefined();
+  });
+
+  it("should read an id it does not name in its own words, capitalised", () => {
+    expect(npcName("old_ferryman")).toBe("Old Ferryman");
+  });
+});

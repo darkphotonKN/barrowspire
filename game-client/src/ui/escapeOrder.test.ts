@@ -36,6 +36,11 @@ describe("escapeStep (FS-R82NV § Change C2: one press closes one thing)", () =>
     ["the controls panel, before the book", { ...none, book: true, controls: true }, "controls"],
     // FS-X2CMM R44a: an armed page's disarm is the first step while a page is armed
     ["an armed page, before the controls panel and the book", { ...none, armed: true, book: true, controls: true, menu: true }, "disarm"],
+    // FS-VHYYH R51: the quest log stands over the class book, the party panel, the tree and the gear overlay
+    ["the quest log, over the book, the party panel, the tree and the gear overlay", { ...none, quests: true, book: true, party: true, tree: true, gear: true }, "quests"],
+    ["the quest log", { ...none, quests: true }, "quests"],
+    ["the open menu, over the quest log", { ...none, menu: true, quests: true }, "close-menu"],
+    ["the controls panel, before the quest log", { ...none, quests: true, controls: true }, "controls"],
   ] as const)("should close %s", (_case, open, step) => {
     expect(escapeStep(open)).toBe(step);
   });

@@ -48,7 +48,7 @@ export type World = WorldType;
  * Phase 2: the party, R39; § Change: Phase 3, R55). The interface sounds' rule reads them all
  * (FS-WDM0X S8).
  */
-export type WorldWindows = Readonly<Omit<WindowState, "menu" | "party" | "inventory" | "character" | "tree" | "book">>;
+export type WorldWindows = Readonly<Omit<WindowState, "menu" | "party" | "inventory" | "character" | "tree" | "book" | "quests">>;
 
 /** Who speaks on a dialogue card (A2 R29): the name, the role under it, the frame the bust is cut from. */
 export interface DialogueSpeaker {
@@ -347,6 +347,8 @@ export interface UiState {
   readonly tree?: boolean;
   /** The class book is open, in a run only (FS-X2CMM R36). */
   readonly book?: boolean;
+  /** The quest log is open (FS-VHYYH R48, R51). */
+  readonly quests?: boolean;
   /**
    * The player is typing in the chat window (§ Change: Batch 6, R127): the world's keyboard is off, and
    * every world guard that read the window reads this.
@@ -435,6 +437,7 @@ const uiKey = (ui: UiState) =>
     !!ui.typing,
     !!ui.tree,
     !!ui.book,
+    !!ui.quests,
     !!ui.destroyConfirm,
     !!ui.tutorial,
   ].join("|");
@@ -912,14 +915,15 @@ export function worldContainer(ui: () => Pick<WorldUi, "ui" | "container">): Wor
 /**
  * Whether a gear panel opened between two of the UI's states (§ Change: Phase 3, R53): the world ends
  * a Shadow Shot hold as the inventory or the character panel opens (FS-JTNPR req 15), or the passive
- * tree, the gear overlay's family (FS-8RZ51 R36), or the class book (FS-X2CMM R36), so no world changes
- * for them.
+ * tree, the gear overlay's family (FS-8RZ51 R36), the class book (FS-X2CMM R36) or the quest log (FS-VHYYH
+ * R48), so no world changes for them.
  */
 export function gearOpened(ui: UiState, was: UiState): boolean {
   return (
     (!!ui.inventory && !was.inventory) ||
     (!!ui.character && !was.character) ||
     (!!ui.tree && !was.tree) ||
-    (!!ui.book && !was.book)
+    (!!ui.book && !was.book) ||
+    (!!ui.quests && !was.quests)
   );
 }

@@ -1,7 +1,8 @@
 /**
  * What one Esc press does, in every world (FS-R82NV § Change C2, extending FS-HRH2J R5, FS-1GZGD
  * R40 and FS-G4VMQ R1–R3): the one thing on top closes, the letter panel first, then an open
- * menu, then the class book (over the party panel, the tree and the gear overlay, FS-X2CMM R36), then
+ * menu, then the quest log (over the class book and every window under it, FS-VHYYH R51), then the class
+ * book (over the party panel, the tree and the gear overlay, FS-X2CMM R36), then
  * the party panel (drawn over the gear overlay, § Change C8), then the passive tree (over
  * the gear overlay, under the party panel, FS-8RZ51 R36), then the gear overlay;
  * with nothing open the menu opens. The UI scene asks it (FS-TQZ5J R17), after an open dialogue,
@@ -27,6 +28,8 @@ export interface EscapeOpen {
   controls?: boolean;
   /** The class book (FS-X2CMM R36); absent where none stands. */
   book?: boolean;
+  /** The quest log (FS-VHYYH R51); absent where none stands. */
+  quests?: boolean;
   /** A class book page armed in the run (FS-X2CMM R41); absent elsewhere. */
   armed?: boolean;
   /** The run's wares panel (FS-9JV5K §F R22), opened by E on the merchant; absent elsewhere. */
@@ -35,7 +38,7 @@ export interface EscapeOpen {
   pick?: boolean;
 }
 
-export type EscapeStep = "disarm" | "controls" | "letter" | "wares" | "pick" | "close-menu" | "book" | "gear" | "party" | "tree" | "open-menu";
+export type EscapeStep = "disarm" | "controls" | "letter" | "wares" | "pick" | "close-menu" | "quests" | "book" | "gear" | "party" | "tree" | "open-menu";
 
 export function escapeStep(open: EscapeOpen): EscapeStep {
   if (open.armed) return "disarm";
@@ -44,6 +47,7 @@ export function escapeStep(open: EscapeOpen): EscapeStep {
   if (open.wares) return "wares";
   if (open.pick) return "pick";
   if (open.menu) return "close-menu";
+  if (open.quests) return "quests";
   if (open.book) return "book";
   if (open.party) return "party";
   if (open.tree) return "tree";

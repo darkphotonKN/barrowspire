@@ -72,6 +72,11 @@ export interface MenuSlotDeps {
    */
   book?: { isOpen(): boolean; close(): void };
   /**
+   * The UI scene's quest log (FS-VHYYH R51): Esc's quest log step, the menu opening over it and the Menu
+   * icon after the run's end shut it. None, and there is none to shut.
+   */
+  quests?: { isOpen(): boolean; close(): void };
+  /**
    * The UI scene's controls panel (FS-84N1G R17): Esc's first step, closed as the player's close (its
    * `dialog_cancel`). None, and there is none to close.
    */
@@ -217,6 +222,7 @@ export class UiMenuSlot {
       party: this.deps.party?.isOpen() ?? false,
       tree: this.deps.tree?.isOpen() ?? false,
       book: this.deps.book?.isOpen() ?? false,
+      quests: this.deps.quests?.isOpen() ?? false,
       wares: this.deps.wares?.isOpen() ?? false,
       pick: this.deps.pick?.isOpen() ?? false,
     });
@@ -227,6 +233,7 @@ export class UiMenuSlot {
     else if (step === "wares") this.deps.wares?.close();
     else if (step === "pick") this.deps.pick?.close();
     else if (step === "close-menu") this.filled?.panel.keys.dismiss();
+    else if (step === "quests") this.closeQuests();
     else if (step === "book") this.closeBook();
     else if (step === "party") this.closeParty();
     else if (step === "tree") this.closeTree();
@@ -245,6 +252,7 @@ export class UiMenuSlot {
     const report = this.deps.bridge.world;
     if (!report || report.blockers().dialogue) return;
     if (report.facts().ended) {
+      this.closeQuests();
       this.closeBook();
       this.closeParty();
       this.closeTree();
@@ -446,6 +454,7 @@ export class UiMenuSlot {
     this.deps.party?.close();
     this.deps.tree?.close();
     this.deps.book?.close();
+    this.deps.quests?.close();
     this.deps.gear?.close();
     // the run's wares panel and its pick are the run's: it takes them down as it hears the menu open, silently
     this.deps.bridge.reportUi({ menuOpen: true });
@@ -454,6 +463,12 @@ export class UiMenuSlot {
   /** The UI scene's party panel shut (§ Change: Phase 2: the party, R39); the rows read the world again. */
   private closeParty(): void {
     this.deps.party?.close();
+    this.sync();
+  }
+
+  /** The UI scene's quest log shut (FS-VHYYH R51); the rows read the world again. */
+  private closeQuests(): void {
+    this.deps.quests?.close();
     this.sync();
   }
 

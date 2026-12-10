@@ -13,6 +13,7 @@ import type Phaser from "phaser";
 import { RUN_ACTIONS } from "@/scenes/runActions";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { abilityCopy } from "./abilityCopy";
+import { QUEST_LOG_KEY } from "./questLogModel";
 import { drawPanelFrame, drawPanelTitle, type FrameRect } from "./panelFrame";
 import type { Rect } from "./partyPanelLayout";
 
@@ -39,6 +40,8 @@ export function controlRows(className: string, specialization?: string): [string
     ["T", "Party"],
     // the class book, in a run (FS-X2CMM R36)
     ["K", "Class book"],
+    // the quest log, its key read from its tunable (FS-VHYYH R60)
+    [QUEST_LOG_KEY.label, "Quest log"],
     ["ENTER", "Chat"],
     ["Q", "Close Panel"],
     ["LEFT CLICK", "Attack"],

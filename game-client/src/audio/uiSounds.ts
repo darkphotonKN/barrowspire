@@ -105,6 +105,8 @@ export interface WindowState {
   tree: boolean;
   /** The class book (FS-X2CMM R36): one more window, with the character panel's sounds, as the tree's (v1). */
   book?: boolean;
+  /** The quest log (FS-VHYYH R51): one more window, with the panel sounds the tree uses. */
+  quests?: boolean;
 }
 
 /** The windows in the S3 order, each with its open and close sound: the first to change names the sound. */
@@ -118,6 +120,8 @@ const WINDOW_ORDER: readonly { window: keyof WindowState; open: UiEffect; close:
   { window: "tree", open: "character_open", close: "character_close" },
   // no sound of its own either (FS-X2CMM R36, v1)
   { window: "book", open: "character_open", close: "character_close" },
+  // the panel sounds the tree uses (FS-VHYYH R51)
+  { window: "quests", open: "character_open", close: "character_close" },
 ];
 
 /**

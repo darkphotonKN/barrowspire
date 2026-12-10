@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 const { RUN_ACTIONS } = await import("@/scenes/runActions");
 const { controlRows, drawControlsPanel } = await import("./controlsPanel");
+const { QUEST_LOG_KEY } = await import("./questLogModel");
 
 // The run's controls panel (H), drawn as the run drew it, now by the UI scene (FS-TQZ5J § Change: Phase 3,
 // R50, R59; the note on ADR-0086 2.3). Moved here from BarrowspireScene.test.ts with the panel.
@@ -73,6 +74,13 @@ describe("the run's controls panel (FS-TQZ5J § Change: Phase 3, R50)", () => {
     const keys = controlRows("mage").map(([key]) => key);
     expect(new Map(controlRows("mage")).get("K")).toBe("Class book");
     expect(keys.indexOf("K")).toBe(keys.indexOf("T") + 1);
+  });
+
+  // FS-VHYYH R60 (I-VHYYH-13): the quest log's key, read from its tunable, after the class book's
+  it("should list J for the quest log, after K", () => {
+    const keys = controlRows("mage").map(([key]) => key);
+    expect(new Map(controlRows("mage")).get(QUEST_LOG_KEY.label)).toBe("Quest log");
+    expect(keys.indexOf("J")).toBe(keys.indexOf("K") + 1);
   });
 
   it("should name the class's own ability on RIGHT CLICK, and the class ability for a class with none (FS-8AY7S req 30)", () => {
