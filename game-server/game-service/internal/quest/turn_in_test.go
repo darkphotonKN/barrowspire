@@ -1,0 +1,642 @@
+package quest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// FS-VHYYH §C R24, R27; §F R38–R44, R46, R47; ADR-0123. I-VHYYH-10.
+
+// errUnknownOutcome is a call that ran out of time: it may have landed.
+var errUnknownOutcome = errors.New("context deadline exceeded")
+
+// fakePayers are items-, wallet- and character-service as a turn-in reaches
+// them, each deduplicating by the caller's key as the real ones do.
+type fakePayers struct {
+	mu sync.Mutex
+
+	// grant ids granted, with what they minted; minted counts every item
+	grants map[string][]types.TemplateGrant
+	minted int
+	// every grant id asked, in order
+	grantCalls []string
+	// the next grant answers this and mints nothing
+	bagErr error
+	// the next grant mints and then answers errUnknownOutcome
+	bagLosesAnswer bool
+
+	// keys credited, with the gold
+	credits     map[string]int64
+	creditCalls []string
+	// every credit answers this and credits nothing
+	purseErr error
+
+	// keys granted, with the experience; the character's total
+	experience  map[string]int64
+	total       int64
+	grantXPCall []string
+	// every experience grant answers this and adds nothing
+	progressionErr error
+}
+
+func newFakePayers() *fakePayers {
+	return &fakePayers{grants: map[string][]types.TemplateGrant{}, credits: map[string]int64{}, experience: map[string]int64{}}
+}
+
+func (p *fakePayers) payers() Payers {
+	return Payers{Bag: p, Purse: p, Progression: p}
+}
+
+func (p *fakePayers) GrantTemplatesToBag(_ context.Context, grantID string, _ uuid.UUID, items []types.TemplateGrant) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.grantCalls = append(p.grantCalls, grantID)
+	if p.bagErr != nil {
+		err := p.bagErr
+		p.bagErr = nil
+		return false, err
+	}
+	if _, granted := p.grants[grantID]; granted {
+		return true, nil
+	}
+	p.grants[grantID] = items
+	for _, item := range items {
+		p.minted += item.Quantity
+	}
+	if p.bagLosesAnswer {
+		p.bagLosesAnswer = false
+		return false, errUnknownOutcome
+	}
+	return false, nil
+}
+
+func (p *fakePayers) Credit(_ context.Context, amount int64, key string) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.creditCalls = append(p.creditCalls, key)
+	if p.purseErr != nil {
+		return false, p.purseErr
+	}
+	if _, credited := p.credits[key]; credited {
+		return false, nil
+	}
+	p.credits[key] = amount
+	return true, nil
+}
+
+func (p *fakePayers) GrantKeyedExperience(_ context.Context, _, _ uuid.UUID, key string, amount int64) (types.ExperienceGrant, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.grantXPCall = append(p.grantXPCall, key)
+	if p.progressionErr != nil {
+		return types.ExperienceGrant{}, p.progressionErr
+	}
+	if _, granted := p.experience[key]; granted {
+		return types.ExperienceGrant{Level: 3, Experience: p.total}, nil
+	}
+	p.experience[key] = amount
+	p.total += amount
+	return types.ExperienceGrant{Applied: true, Level: 3, Experience: p.total}, nil
+}
+
+// gold is every gold credited, experience every experience granted.
+func (p *fakePayers) gold() int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var sum int64
+	for _, amount := range p.credits {
+		sum += amount
+	}
+	return sum
+}
+
+func (p *fakePayers) granted() int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.total
+}
+
+func (p *fakePayers) items() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.minted
+}
+
+func (p *fakePayers) calls() (grants, credits, experience []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.grantCalls...), append([]string(nil), p.creditCalls...), append([]string(nil), p.grantXPCall...)
+}
+
+// BeginPayout and SettleReward keep the owed rewards as the repository does.
+func (f *fakeStore) BeginPayout(_ context.Context, c Completion, owed []OwedReward) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.writes++
+	if f.err != nil {
+		return false, f.err
+	}
+	if f.payoutErr != nil {
+		return false, f.payoutErr
+	}
+	row, exists := f.rows[c.CharacterID][c.QuestID]
+	if !exists || row.State != StateReady || row.Completion != c.Number {
+		return false, nil
+	}
+	row.State = StatePayingOut
+	if len(owed) == 0 {
+		row.State = StateDone
+	}
+	f.rows[c.CharacterID][c.QuestID] = row
+	f.owed[c] = map[RewardKind]RewardOutcome{}
+	for _, reward := range owed {
+		f.owed[c][reward.Kind] = ""
+	}
+	return true, nil
+}
+
+func (f *fakeStore) SettleReward(_ context.Context, c Completion, kind RewardKind, outcome RewardOutcome) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.writes++
+	if f.err != nil {
+		return false, f.err
+	}
+	if f.settleErr != nil {
+		return false, f.settleErr
+	}
+	if current, owed := f.owed[c][kind]; owed && current == "" {
+		f.owed[c][kind] = outcome
+	}
+	row := f.rows[c.CharacterID][c.QuestID]
+	left := false
+	for _, outcome := range f.owed[c] {
+		left = left || outcome == ""
+	}
+	if row.State == StatePayingOut && !left {
+		row.State = StateDone
+		f.rows[c.CharacterID][c.QuestID] = row
+	}
+	return row.State == StateDone, nil
+}
+
+// owedOutcomes is the completion's owed rewards with their outcomes.
+func (f *fakeStore) owedOutcomes(c Completion) map[RewardKind]RewardOutcome {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[RewardKind]RewardOutcome{}
+	for kind, outcome := range f.owed[c] {
+		out[kind] = outcome
+	}
+	return out
+}
+
+const superiorHealPotion = "aa900000-0000-0000-0000-000000000003"
+
+// turnInQuests are the quests turn-ins are tried on, every one from the
+// warden: one with every kind of reward, one with gold and experience but no
+// item, one giving only an item, and one following the first.
+func turnInQuests() *Catalogue {
+	objective := []Objective{{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Escape"}}
+	quest := func(id string, rewards Rewards) Definition {
+		return Definition{ID: id, Name: id, Giver: "warden", TurnIn: "warden", Objectives: objective, Rewards: rewards}
+	}
+	after := quest("after", Rewards{Gold: 5})
+	after.Prerequisites.Quests = []string{"bones"}
+	return newCatalogue([]Definition{
+		quest("bones", Rewards{Gold: 150, Experience: 300, Items: []ItemReward{{TemplateID: superiorHealPotion, Name: "Superior Heal Potion", Quantity: 2}}}),
+		quest("talk", Rewards{Gold: 50, Experience: 100}),
+		quest("potion", Rewards{Items: []ItemReward{{TemplateID: superiorHealPotion, Name: "Superior Heal Potion", Quantity: 1}}}),
+		after,
+	})
+}
+
+// newTurnInRig is a quest rig over turnInQuests with the member seated by the
+// warden and questID stored ready to turn in.
+func newTurnInRig(t *testing.T, questID string) *questRig {
+	t.Helper()
+	rig := newQuestRig(t)
+	rig.module.catalogue = turnInQuests()
+	rig.stored(StateReady, questID, 1)
+	rig.seat(t)
+	return rig
+}
+
+func (r *questRig) turnIn(questID string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	return r.module.TurnIn(ctx, r.member, r.character, questID)
+}
+
+func (r *questRig) completion(questID string) Completion {
+	return Completion{CharacterID: r.character, QuestID: questID, Number: 1}
+}
+
+func (r *questRig) storedState(questID string) State {
+	row, _ := r.store.row(r.character, questID)
+	return row.State
+}
+
+// awaitRewarded is the quest list and then the quest_rewarded the member is
+// sent, in that order (R47).
+func (r *questRig) awaitRewarded(t *testing.T) (QuestList, map[string]interface{}) {
+	t.Helper()
+	list := r.awaitList(t)
+	message, ok := r.messenger.await()
+	require.True(t, ok, "what was given is sent")
+	require.Equal(t, string(constants.ActionQuestRewarded), message.action)
+	return list, message.payload
+}
+
+// The RED of the issue: a full bag refuses the turn-in bag_full, nothing is
+// given, no gold is credited, and the quest stays ready to turn in (R39).
+func TestTurnIn_BagFull_RefusedAndNothingChanged(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.payers.bagErr = fmt.Errorf("grant: %w", types.ErrBagFull)
+
+	err := rig.turnIn("bones")
+
+	assert.Equal(t, ReasonBagFull, reasonOf(err))
+	assert.Equal(t, StateReady, rig.storedState("bones"))
+	state, _ := rig.module.seats.byMemberTracker(rig.member).stateOf("bones")
+	assert.Equal(t, StateReady, state.state)
+	assert.Zero(t, rig.payers.items())
+	assert.Zero(t, rig.payers.gold())
+	assert.Zero(t, rig.payers.granted())
+	_, credits, experience := rig.payers.calls()
+	assert.Empty(t, credits, "no gold is asked for")
+	assert.Empty(t, experience)
+	assert.Empty(t, rig.store.owedOutcomes(rig.completion("bones")))
+	assert.True(t, rig.messenger.quiet(), "a refusal sends no list")
+}
+
+// A turn-in at the NPC gives every item, the gold and the experience, each
+// exactly once, and the quest is done; the list is sent, then what was given
+// (R24, R39–R43, R47).
+func TestTurnIn_Ready_EveryRewardOnceAndDone(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+
+	require.NoError(t, rig.turnIn("bones"))
+
+	assert.Equal(t, 2, rig.payers.items())
+	assert.Equal(t, int64(150), rig.payers.gold())
+	assert.Equal(t, int64(300), rig.payers.granted())
+	grants, credits, experience := rig.payers.calls()
+	assert.Len(t, grants, 1, "the items in one call")
+	assert.Len(t, credits, 1)
+	assert.Len(t, experience, 1)
+	assert.Equal(t, StateDone, rig.storedState("bones"))
+	assert.Equal(t, map[RewardKind]RewardOutcome{RewardGold: RewardLanded, RewardExperience: RewardLanded}, rig.store.owedOutcomes(rig.completion("bones")))
+
+	list, rewarded := rig.awaitRewarded(t)
+	assert.Empty(t, list.Held, "a done quest is not held")
+	encoded, err := json.Marshal(rewarded)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"quest_id":"bones","state":"done","given":{"gold":150,"experience":300,"items":[{"template_id":"`+superiorHealPotion+`","quantity":2}]}}`, string(encoded))
+
+	// a second turn-in gives nothing more
+	assert.Equal(t, ReasonNotHeld, reasonOf(rig.turnIn("bones")))
+	assert.Equal(t, 2, rig.payers.items())
+	assert.Equal(t, int64(150), rig.payers.gold())
+}
+
+// The experience that lands is told to the game, so the member's records and
+// live body take it without a reseat (R46): what this grant added, and what
+// character-service holds after.
+func TestTurnIn_ExperienceLands_GameTold(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+
+	require.NoError(t, rig.turnIn("bones"))
+
+	rig.game.mu.Lock()
+	defer rig.game.mu.Unlock()
+	require.Len(t, rig.game.landed, 1)
+	assert.Equal(t, experienceLanded{rig.member, rig.character, 300, types.ExperienceGrant{Applied: true, Level: 3, Experience: 300}}, rig.game.landed[0])
+}
+
+// An experience grant answered as already granted added nothing: the game is
+// told 0 added, with what character-service holds.
+func TestTurnIn_ExperienceAlreadyGranted_GameToldNothingAdded(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	key := rewardKeyOf(rig.completion("bones")).of(RewardExperience)
+	rig.payers.experience[key] = 300
+	rig.payers.total = 300
+
+	require.NoError(t, rig.turnIn("bones"))
+
+	rig.game.mu.Lock()
+	defer rig.game.mu.Unlock()
+	require.Len(t, rig.game.landed, 1)
+	assert.Equal(t, int64(0), rig.game.landed[0].added)
+	assert.Equal(t, int64(300), rig.game.landed[0].after.Experience)
+}
+
+// An item grant whose answer is lost answers try_again and leaves the quest
+// ready; the repeated turn-in's grant, under the same key, is answered as
+// already granted, and no second item is minted (R44, Edge States).
+func TestTurnIn_ItemGrantUnknown_TryAgainThenNoSecondItem(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.payers.bagLosesAnswer = true
+
+	err := rig.turnIn("bones")
+
+	assert.Equal(t, ReasonTryAgain, reasonOf(err))
+	assert.Equal(t, StateReady, rig.storedState("bones"))
+	_, credits, experience := rig.payers.calls()
+	assert.Empty(t, credits, "nothing else is given before the items are known landed")
+	assert.Empty(t, experience)
+	assert.True(t, rig.messenger.quiet())
+
+	require.NoError(t, rig.turnIn("bones"))
+
+	assert.Equal(t, 2, rig.payers.items(), "no second item")
+	grants, _, _ := rig.payers.calls()
+	require.Len(t, grants, 2)
+	assert.Equal(t, grants[0], grants[1], "the same key on both attempts")
+	assert.Equal(t, StateDone, rig.storedState("bones"))
+	_, rewarded := rig.awaitRewarded(t)
+	assert.Len(t, rewarded["given"].(map[string]interface{})["items"], 1, "the items are told as given")
+}
+
+// A missing item template is logged loudly and answered try_again; nothing
+// changes.
+func TestTurnIn_ItemTemplateMissing_TryAgain(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.payers.bagErr = fmt.Errorf("resolve: %w", types.ErrItemTemplateUnknown)
+
+	assert.Equal(t, ReasonTryAgain, reasonOf(rig.turnIn("bones")))
+	assert.Equal(t, StateReady, rig.storedState("bones"))
+}
+
+// The character not the member's at items-service is no grant: try_again.
+func TestTurnIn_ItemCharacterNotFound_TryAgain(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.payers.bagErr = fmt.Errorf("grant: %w", types.ErrCharacterNotFound)
+
+	assert.Equal(t, ReasonTryAgain, reasonOf(rig.turnIn("bones")))
+	assert.Equal(t, StateReady, rig.storedState("bones"))
+}
+
+// A paying out that cannot be stored answers try_again with the quest ready;
+// the turn-in again replays the items and goes on.
+func TestTurnIn_PayoutNotStored_TryAgainThenGoesOn(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.store.payoutErr = errors.New("connection refused")
+
+	assert.Equal(t, ReasonTryAgain, reasonOf(rig.turnIn("bones")))
+	assert.Equal(t, StateReady, rig.storedState("bones"))
+	assert.Zero(t, rig.payers.gold())
+
+	rig.store.payoutErr = nil
+	require.NoError(t, rig.turnIn("bones"))
+	assert.Equal(t, 2, rig.payers.items())
+	assert.Equal(t, int64(150), rig.payers.gold())
+	assert.Equal(t, StateDone, rig.storedState("bones"))
+}
+
+// A reward call of unknown outcome leaves that reward owed and the quest
+// paying out; the others land. It is never followed by another kind of call
+// for that reward: only the same call, with the same key, pays it later
+// (R43, R44).
+func TestTurnIn_RewardUnknown_StaysOwedAndPaidLaterUnderTheSameKey(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.payers.purseErr = errUnknownOutcome
+
+	require.NoError(t, rig.turnIn("bones"))
+
+	assert.Equal(t, StatePayingOut, rig.storedState("bones"))
+	assert.Equal(t, map[RewardKind]RewardOutcome{RewardGold: "", RewardExperience: RewardLanded}, rig.store.owedOutcomes(rig.completion("bones")))
+	list, rewarded := rig.awaitRewarded(t)
+	require.Len(t, list.Held, 1)
+	assert.Equal(t, StatePayingOut, list.Held[0].State)
+	assert.Equal(t, "paying_out", rewarded["state"])
+	assert.Equal(t, map[string]interface{}{"gold": int64(0), "experience": int64(300), "items": []map[string]interface{}{{"template_id": superiorHealPotion, "quantity": 2}}}, rewarded["given"])
+	grants, credits, _ := rig.payers.calls()
+	assert.Len(t, grants, 1)
+	assert.Len(t, credits, 1)
+
+	// a turn-in while paying out is refused: its rewards are on their way
+	assert.Equal(t, ReasonNotReady, reasonOf(rig.turnIn("bones")))
+
+	// the owed gold, paid again the one way there is
+	rig.payers.purseErr = nil
+	tracker := rig.module.seats.byMemberTracker(rig.member)
+	given, state := rig.module.payOwed(context.Background(), rig.member, tracker, rig.completion("bones"), []OwedReward{{Kind: RewardGold, Amount: 150}})
+
+	assert.Equal(t, StateDone, state)
+	assert.Equal(t, int64(150), given.Gold)
+	grants, credits, _ = rig.payers.calls()
+	assert.Len(t, grants, 1, "no other call for the gold")
+	require.Len(t, credits, 2)
+	assert.Equal(t, credits[0], credits[1], "the same call, the same key")
+	assert.Equal(t, int64(150), rig.payers.gold())
+	assert.Equal(t, StateDone, rig.storedState("bones"))
+}
+
+// The character gone at character-service gives the experience up for good:
+// it is never tried again, and the quest is done with the rest landed.
+func TestTurnIn_CharacterGone_ExperienceGivenUp(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.payers.progressionErr = fmt.Errorf("grant: %w", types.ErrCharacterNotFound)
+
+	require.NoError(t, rig.turnIn("bones"))
+
+	assert.Equal(t, StateDone, rig.storedState("bones"))
+	assert.Equal(t, map[RewardKind]RewardOutcome{RewardGold: RewardLanded, RewardExperience: RewardGivenUp}, rig.store.owedOutcomes(rig.completion("bones")))
+	_, rewarded := rig.awaitRewarded(t)
+	assert.Equal(t, int64(0), rewarded["given"].(map[string]interface{})["experience"], "given up is not given")
+}
+
+// A reward that landed but could not be recorded stays owed in the store; the
+// quest stays paying out, and its next attempt is answered already applied.
+func TestTurnIn_LandedNotRecorded_StaysPayingOut(t *testing.T) {
+	rig := newTurnInRig(t, "talk")
+	rig.store.settleErr = errors.New("connection refused")
+
+	require.NoError(t, rig.turnIn("talk"))
+
+	assert.Equal(t, StatePayingOut, rig.storedState("talk"))
+	assert.Equal(t, int64(50), rig.payers.gold())
+	_, rewarded := rig.awaitRewarded(t)
+	assert.Equal(t, "paying_out", rewarded["state"])
+}
+
+// A quest with no item reward goes straight to paying out: no item call.
+func TestTurnIn_NoItemReward_StraightToPayingOut(t *testing.T) {
+	rig := newTurnInRig(t, "talk")
+
+	require.NoError(t, rig.turnIn("talk"))
+
+	grants, credits, experience := rig.payers.calls()
+	assert.Empty(t, grants)
+	assert.Len(t, credits, 1)
+	assert.Len(t, experience, 1)
+	assert.Equal(t, StateDone, rig.storedState("talk"))
+	_, rewarded := rig.awaitRewarded(t)
+	assert.Equal(t, []map[string]interface{}{}, rewarded["given"].(map[string]interface{})["items"], "items never null")
+}
+
+// A quest giving only items is done once they land: nothing is owed.
+func TestTurnIn_OnlyItems_DoneAtOnce(t *testing.T) {
+	rig := newTurnInRig(t, "potion")
+
+	require.NoError(t, rig.turnIn("potion"))
+
+	assert.Equal(t, 1, rig.payers.items())
+	_, credits, experience := rig.payers.calls()
+	assert.Empty(t, credits)
+	assert.Empty(t, experience)
+	assert.Equal(t, StateDone, rig.storedState("potion"))
+	_, rewarded := rig.awaitRewarded(t)
+	assert.Equal(t, "done", rewarded["state"])
+}
+
+// A done quest is never available again (R27); the one following it is.
+func TestTurnIn_Done_NeverAvailableAgain(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+
+	require.NoError(t, rig.turnIn("bones"))
+	list, _ := rig.awaitRewarded(t)
+
+	assert.NotContains(t, list.Available, "bones")
+	assert.Contains(t, list.Available, "after", "its follower opens")
+	assert.Equal(t, ReasonNotAvailable, reasonOf(rig.accept("bones")))
+}
+
+// Refused with the right reason, nothing given: not ready, not held, paying
+// out, done, unknown, and away from the turn-in NPC (R24, R25).
+func TestTurnIn_Refusals(t *testing.T) {
+	cases := []struct {
+		name   string
+		state  State
+		reach  bool
+		quest  string
+		reason string
+	}{
+		{"in progress", StateInProgress, true, "bones", ReasonNotReady},
+		{"paying out", StatePayingOut, true, "bones", ReasonNotReady},
+		{"done", StateDone, true, "bones", ReasonNotHeld},
+		{"not held", "", true, "bones", ReasonNotHeld},
+		{"unknown", StateReady, true, "nothing", ReasonUnknownQuest},
+		{"out of reach", StateReady, false, "bones", ReasonNotHere},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := newQuestRig(t)
+			rig.module.catalogue = turnInQuests()
+			if tc.state != "" {
+				rig.stored(tc.state, "bones", 1)
+			}
+			if !tc.reach {
+				rig.game.inReach = map[string]bool{}
+			}
+			rig.seat(t)
+
+			assert.Equal(t, tc.reason, reasonOf(rig.turnIn(tc.quest)))
+			grants, credits, experience := rig.payers.calls()
+			assert.Empty(t, grants)
+			assert.Empty(t, credits)
+			assert.Empty(t, experience)
+		})
+	}
+}
+
+// A quest moved on by another pod since this tracker loaded it is not paid
+// twice: the payout is not begun, the tracker takes what is stored and the
+// list is sent.
+func TestTurnIn_NotStoredReady_ResyncedAndRefused(t *testing.T) {
+	rig := newTurnInRig(t, "talk")
+	rig.stored(StatePayingOut, "talk", 1)
+
+	assert.Equal(t, ReasonNotReady, reasonOf(rig.turnIn("talk")))
+
+	list := rig.awaitList(t)
+	require.Len(t, list.Held, 1)
+	assert.Equal(t, StatePayingOut, list.Held[0].State)
+	_, credits, _ := rig.payers.calls()
+	assert.Empty(t, credits, "the other pod pays what it stored")
+}
+
+// A command in flight makes the turn-in busy (R26).
+func TestTurnIn_WhileAnotherCommand_Busy(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	release, ok := rig.module.guards.try(rig.member)
+	require.True(t, ok)
+	defer release()
+
+	assert.Equal(t, ReasonBusy, reasonOf(rig.turnIn("bones")))
+}
+
+// A pod built without the reward services answers try_again.
+func TestTurnIn_NoPayers_TryAgain(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.module.payers = Payers{}
+
+	assert.Equal(t, ReasonTryAgain, reasonOf(rig.turnIn("bones")))
+	assert.Equal(t, StateReady, rig.storedState("bones"))
+}
+
+// Every reward call of one completion carries a key derived from the
+// character, the quest and the completion number, the same on every attempt
+// (R38), suffixed by its kind.
+func TestTurnIn_Keys_DerivedFromCharacterQuestAndCompletion(t *testing.T) {
+	rig := newQuestRig(t)
+	rig.module.catalogue = turnInQuests()
+	rig.store.put(StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: "bones", State: StateReady, Progress: []int{1}, Completion: 2})
+	rig.seat(t)
+
+	require.NoError(t, rig.turnIn("bones"))
+
+	base := fmt.Sprintf("quest:%s:bones:2", rig.character)
+	grants, credits, experience := rig.payers.calls()
+	assert.Equal(t, []string{base + ":items"}, grants)
+	assert.Equal(t, []string{base + ":gold"}, credits)
+	assert.Equal(t, []string{base + ":experience"}, experience)
+}
+
+// The keys of every shipped quest fit every service's key: an items grant id
+// at most 200 characters, a character-service key at most 255.
+func TestRewardKeys_ShippedQuests_FitEveryService(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+	for _, def := range catalogue.All() {
+		key := rewardKeyOf(Completion{CharacterID: uuid.New(), QuestID: def.ID, Number: 1})
+		assert.LessOrEqual(t, len(key.items()), 200, def.ID)
+		assert.LessOrEqual(t, len(key.of(RewardExperience)), 255, def.ID)
+		assert.True(t, strings.HasPrefix(string(key), "quest:"))
+	}
+}
+
+// A quest made ready by counting on the tick keeps its stored completion
+// number: the turn-in's keys carry it.
+func TestTurnIn_AfterCounting_KeyKeepsTheStoredCompletion(t *testing.T) {
+	rig := newQuestRig(t)
+	rig.module.catalogue = turnInQuests()
+	rig.store.put(StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: "talk", State: StateInProgress, Progress: []int{0}, Completion: 2})
+	rig.seat(t)
+
+	rig.module.ConsumeFact(facts.Fact{Kind: facts.KindRunEscaped, MemberID: rig.member, CharacterID: rig.character, Count: 1})
+	progress, ok := rig.messenger.await()
+	require.True(t, ok)
+	require.Equal(t, string(constants.ActionQuestProgress), progress.action)
+	// the saver is not running: the ready state is stored as a save would
+	rig.store.put(StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: "talk", State: StateReady, Progress: []int{1}, Completion: 2})
+
+	require.NoError(t, rig.turnIn("talk"))
+
+	_, credits, _ := rig.payers.calls()
+	assert.Equal(t, []string{fmt.Sprintf("quest:%s:talk:2:gold", rig.character)}, credits)
+}

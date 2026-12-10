@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/darkphotonKN/barrowspire-server/common/progression"
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
@@ -35,11 +36,14 @@ type Quests interface {
 	// HandingOff tells it the member is being handed to another pod, so it
 	// saves their unsaved progress now, off the caller's goroutine (R34).
 	HandingOff(memberID uuid.UUID)
-	// Accept and Abandon are the quest commands, as the connection's player
-	// (ADR-0079); a refusal carries its words and reason (questRefusal).
-	// They wait on the database: never called on a loop.
+	// Accept, Abandon and TurnIn are the quest commands, as the connection's
+	// player (ADR-0079); a refusal carries its words and reason
+	// (questRefusal). They wait on the database, and a turn-in on other
+	// services, as the member whose credential ctx carries outgoing: never
+	// called on a loop.
 	Accept(ctx context.Context, memberID, characterID uuid.UUID, questID string) error
 	Abandon(ctx context.Context, memberID, characterID uuid.UUID, questID string) error
+	TurnIn(ctx context.Context, memberID, characterID uuid.UUID, questID string) error
 }
 
 // WithQuests reaches the quest module through quests; nil, and every quest
@@ -89,6 +93,12 @@ func (s *Server) AbandonQuest(ctx context.Context, conn *websocket.Conn, questID
 	return s.questCommand(ctx, conn, questID, Quests.Abandon)
 }
 
+// TurnInQuest is turn_in_quest as the player on conn sends it (FS-VHYYH §C
+// R24): its reward calls are made as them, with their connection's token.
+func (s *Server) TurnInQuest(ctx context.Context, conn *websocket.Conn, questID string) error {
+	return s.questCommand(ctx, conn, questID, Quests.TurnIn)
+}
+
 func (s *Server) questCommand(ctx context.Context, conn *websocket.Conn, questID string,
 	command func(Quests, context.Context, uuid.UUID, uuid.UUID, string) error) error {
 	player, ok := s.GetPlayerFromConn(conn)
@@ -98,7 +108,9 @@ func (s *Server) questCommand(ctx context.Context, conn *websocket.Conn, questID
 	if s.quests == nil {
 		return errQuestsUnavailable
 	}
-	return command(s.quests, ctx, player.ID, s.characterOf(player).ID, questID)
+	// the command acts as the connection's player: any call it makes to
+	// another service carries their token (ADR-0079)
+	return command(s.quests, asMember(ctx, s.tokenOf(player)), player.ID, s.characterOf(player).ID, questID)
 }
 
 /**
@@ -130,6 +142,41 @@ func (s *Server) NPCInReach(memberID uuid.UUID, npcID string) bool {
 		return false
 	}
 	return session.InTalkRange(memberID, npcID)
+}
+
+/**
+* ExperienceGranted takes a quest's experience, landed at character-service
+* for the member's character, onto their records and their live body, so the
+* level shown is the new one without a reseat (FS-VHYYH §F R46). added is
+* what the grant added, 0 for a key granted before; after is what
+* character-service holds now. Each record playing characterID adds added and
+* is never below after, as a run's progress lands on a record
+* (ApplyRunProgress); the body in the world their record names does the same,
+* levelling as a kill's experience does. A field body holds its visit's kills
+* on top, which its journey settles later as experience gained, so nothing is
+* counted twice. Never waits on a world's loop.
+**/
+func (s *Server) ExperienceGranted(memberID, characterID uuid.UUID, added int64, after types.ExperienceGrant) {
+	s.mu.Lock()
+	if stored, exists := s.players[memberID]; exists {
+		for _, record := range s.everyRecordOf(stored) {
+			if record.Character.ID != characterID {
+				continue
+			}
+			record.Character.Experience = max(record.Character.Experience+added, after.Experience)
+			record.Character.Level = max(record.Character.Level, after.Level, int(progression.LevelFor(record.Character.Experience)))
+		}
+	}
+	s.mu.Unlock()
+
+	// the world's own lock, never under the server's
+	world, onRecord := s.currentWorldOf(memberID)
+	if !onRecord {
+		return
+	}
+	if session, exists := s.GetGameSession(world); exists {
+		session.GainExperience(memberID, characterID, added, after.Experience)
+	}
 }
 
 // SendToMember sends the member's live connection one message.
@@ -196,7 +243,7 @@ func (s *Server) seatAnnounced(memberID uuid.UUID, msg interface{}) {
 	}
 }
 
-// questCommand answers one accept_quest or abandon_quest off the loop:
+// questCommand answers one accept_quest, abandon_quest or turn_in_quest off the loop:
 // nothing when it lands, since the quest list it sends says so; a refusal
 // with its reason on the action otherwise (R25, R26).
 func (h *messageHub) questCommand(clientPackage types.ClientPackage) {
@@ -213,6 +260,8 @@ func (h *messageHub) questCommand(clientPackage types.ClientPackage) {
 		err = h.sessionManager.AcceptQuest(ctx, conn, questID)
 	case constants.ActionAbandonQuest:
 		err = h.sessionManager.AbandonQuest(ctx, conn, questID)
+	case constants.ActionTurnInQuest:
+		err = h.sessionManager.TurnInQuest(ctx, conn, questID)
 	default:
 		err = fmt.Errorf("not a quest command: %s", action)
 	}

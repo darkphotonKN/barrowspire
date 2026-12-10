@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/darkphotonKN/barrowspire-server/common/progression"
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
@@ -17,6 +18,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/metadata"
 )
 
 // FS-VHYYH §C R21, R22, R25, R26; §D R28, R30; ADR-0079. I-VHYYH-4. The quest
@@ -47,6 +49,8 @@ type fakeQuests struct {
 	calls    chan questCall
 	released chan uuid.UUID
 	handoffs chan uuid.UUID
+	// the authorization each command's context carries outgoing
+	auths chan string
 
 	mu sync.Mutex
 	// every command waits for it to close
@@ -56,7 +60,7 @@ type fakeQuests struct {
 }
 
 func newFakeQuests() *fakeQuests {
-	return &fakeQuests{seats: make(chan questSeat, 64), calls: make(chan questCall, 64), released: make(chan uuid.UUID, 64), handoffs: make(chan uuid.UUID, 64)}
+	return &fakeQuests{seats: make(chan questSeat, 64), calls: make(chan questCall, 64), released: make(chan uuid.UUID, 64), handoffs: make(chan uuid.UUID, 64), auths: make(chan string, 64)}
 }
 
 func (q *fakeQuests) Seated(memberID, characterID uuid.UUID) {
@@ -75,7 +79,13 @@ func (q *fakeQuests) Abandon(ctx context.Context, memberID, characterID uuid.UUI
 	return q.command(ctx, questCall{"abandon", memberID, characterID, questID})
 }
 
+func (q *fakeQuests) TurnIn(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
+	return q.command(ctx, questCall{"turn_in", memberID, characterID, questID})
+}
+
 func (q *fakeQuests) command(ctx context.Context, call questCall) error {
+	md, _ := metadata.FromOutgoingContext(ctx)
+	q.auths <- strings.Join(md.Get("authorization"), ",")
 	q.calls <- call
 	q.mu.Lock()
 	hold, answer := q.hold, q.answer
@@ -135,7 +145,7 @@ func newQuestRig(t *testing.T, x, y float64) (*fieldRig, *fakeQuests, *types.Pla
 // and character; a refusal answers on the action with the quest id, words
 // and reason (R25, R26; ADR-0079).
 func TestQuestCommand_RunsOffTheLoop_RefusalAnsweredOnTheAction(t *testing.T) {
-	for _, action := range []constants.Action{constants.ActionAcceptQuest, constants.ActionAbandonQuest} {
+	for _, action := range []constants.Action{constants.ActionAcceptQuest, constants.ActionAbandonQuest, constants.ActionTurnInQuest} {
 		t.Run(string(action), func(t *testing.T) {
 			rig, quests, wren, conn, inbox := newQuestRig(t, 600, 600)
 			quests.hold = make(chan struct{})
@@ -158,6 +168,21 @@ func TestQuestCommand_RunsOffTheLoop_RefusalAnsweredOnTheAction(t *testing.T) {
 			assert.Equal(t, map[string]interface{}{"quest_id": "thin_the_dead", "message": "Speak to them face to face.", "reason": "not_here"}, reply.Payload)
 		})
 	}
+}
+
+// A quest command acts as the connection's player: whatever it asks another
+// service carries their token (ADR-0079), a turn-in's reward calls above all
+// (FS-VHYYH §F R40, R42).
+func TestQuestCommand_CarriesTheConnectionsToken(t *testing.T) {
+	quests := newFakeQuests()
+	rig := newFieldRig(t, &MockItemsClient{}, WithQuests(quests))
+	_, conn, _ := rig.seatAt(t, &types.Player{ID: uuid.New(), Username: "Wren", Token: "wren-token"}, &websocket.Conn{}, 600, 600)
+
+	sendQuest(rig.server, conn, constants.ActionTurnInQuest, "thin_the_dead")
+	call := quests.awaitCall(t)
+
+	assert.Equal(t, "turn_in", call.command)
+	assert.Equal(t, "Bearer wren-token", <-quests.auths)
 }
 
 // A command that lands is answered by the quest list the module sends, never
@@ -342,6 +367,60 @@ func wardenStands(t *testing.T, hub *game.Session) (float64, float64) {
 	}
 	t.Fatal("no warden in the hub")
 	return 0, 0
+}
+
+// A quest's experience shows on the member's record and their hub body at
+// once, at the level it reaches, without a reseat (FS-VHYYH §F R46).
+func TestServer_ExperienceGranted_RecordAndHubBodyShowTheLevel(t *testing.T) {
+	rig, _, wren, _, _ := newQuestRig(t, 600, 600)
+	before := wren.Character.Experience
+	after := before + 5000
+	level := int(progression.LevelFor(after))
+	require.Greater(t, level, wren.Character.Level, "the test's grant crosses a level")
+
+	rig.server.ExperienceGranted(wren.ID, wren.Character.ID, 5000, types.ExperienceGrant{Applied: true, Level: level, Experience: after})
+
+	shown, inPlay := rig.server.CharacterLevel(wren.ID, wren.Character.ID)
+	require.True(t, inPlay)
+	assert.Equal(t, level, shown, "the record")
+	record, _ := rig.server.PlayerByID(wren.ID)
+	assert.Equal(t, after, rig.server.characterOf(record).Experience)
+	stats := hubStats(t, rig.hub, wren.ID)
+	assert.Equal(t, level, stats.Level, "the live body")
+	assert.Equal(t, int(after), stats.Experience)
+
+	// a replayed grant adds nothing: neither is raised again
+	rig.server.ExperienceGranted(wren.ID, wren.Character.ID, 0, types.ExperienceGrant{Level: level, Experience: after})
+	assert.Equal(t, int(after), hubStats(t, rig.hub, wren.ID).Experience)
+	assert.Equal(t, after, rig.server.characterOf(record).Experience)
+}
+
+// Another character's experience leaves the member's record and body alone.
+func TestServer_ExperienceGranted_AnotherCharacter_Unchanged(t *testing.T) {
+	rig, _, wren, _, _ := newQuestRig(t, 600, 600)
+	level := wren.Character.Level
+
+	rig.server.ExperienceGranted(wren.ID, uuid.New(), 5000, types.ExperienceGrant{Applied: true, Level: 9, Experience: 99999})
+
+	shown, _ := rig.server.CharacterLevel(wren.ID, wren.Character.ID)
+	assert.Equal(t, level, shown)
+	assert.Equal(t, level, hubStats(t, rig.hub, wren.ID).Level)
+}
+
+// hubStats is the member's hub body's stats.
+func hubStats(t *testing.T, hub *game.Session, memberID uuid.UUID) components.StatsComponent {
+	t.Helper()
+	for _, entity := range hub.EntityManager.GetAllEntities() {
+		pc, ok := entity.GetComponent(ecs.ComponentTypePlayer)
+		if !ok || pc.(*components.PlayerComponent).MemberID != memberID {
+			continue
+		}
+		sc, ok := entity.GetComponent(ecs.ComponentTypeStats)
+		require.True(t, ok)
+		return *sc.(*components.StatsComponent)
+	}
+	t.Fatal("no body of the member in the hub")
+	return components.StatsComponent{}
 }
 
 // SendToMember reaches the member's live connection.

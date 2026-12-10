@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-10
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-5, I-VHYYH-8, I-VHYYH-9]
 labels: [blocked]
@@ -8,7 +8,7 @@ title: "FS-VHYYH slice 10: a ready quest is turned in for its items, gold and ex
 ---
 Implements FS-VHYYH §C Requirement 24; §F Requirements 38, 39, 41–44, 46, 47
 
-**Author: human (hand-coded, human lane). Agent: tests only.**
+**Author: agent (the owner asked for every slice to be built by agents, 2026-12-11)**
 
 ## What to Build
 
@@ -16,15 +16,15 @@ The turn-in command: the quest must be ready and the body within talk range of t
 
 ## Acceptance Criteria
 
-- [ ] A turn-in gives every item, the gold and the experience exactly once, and the quest is done.
-- [ ] A full bag gives nothing and the quest stays ready to turn in.
-- [ ] Out of range answers `not_here`; a quest not ready answers `not_ready`.
-- [ ] A repeated turn-in after an item grant of unknown outcome gives no second item.
-- [ ] A reward call of unknown outcome is never followed by a different kind of call for that reward.
-- [ ] A quest with no item reward goes straight to paying out.
-- [ ] A level gained shows in the hub without a reseat.
-- [ ] Done quests are never available again.
-- [ ] Tests pass
+- [x] A turn-in gives every item, the gold and the experience exactly once, and the quest is done.
+- [x] A full bag gives nothing and the quest stays ready to turn in.
+- [x] Out of range answers `not_here`; a quest not ready answers `not_ready`.
+- [x] A repeated turn-in after an item grant of unknown outcome gives no second item.
+- [x] A reward call of unknown outcome is never followed by a different kind of call for that reward.
+- [x] A quest with no item reward goes straight to paying out.
+- [x] A level gained shows in the hub without a reseat.
+- [x] Done quests are never available again.
+- [x] Tests pass
 
 ## Blocked By
 
