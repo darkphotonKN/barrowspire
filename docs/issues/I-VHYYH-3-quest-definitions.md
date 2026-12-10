@@ -1,14 +1,14 @@
 ---
 id: I-VHYYH-3
-status: open
+status: done
 implements: FS-VHYYH
-blocked_by: [I-VHYYH-2]
-labels: [blocked]
+blocked_by: []
+labels: []
 title: "FS-VHYYH slice 3: quest definitions read and validated at startup, the three sample quests, and the client's golden file (game-service)"
 ---
 Implements FS-VHYYH §A Requirements 1–6, 8, 9; §H Requirement 61
 
-**Author: human (hand-coded, human lane). Agent: tests only.**
+**Author: agent (the owner asked for every slice to be built by agents, 2026-12-11)**
 
 ## What to Build
 
@@ -16,12 +16,12 @@ Quest definitions as data files in game-service, one per quest, read into memory
 
 ## Acceptance Criteria
 
-- [ ] game-service starts with the three sample definitions in memory.
-- [ ] Each fault of R6 stops startup with the file and the fault named: duplicate id, unknown NPC id, unknown fact kind or attribute, unknown archetype or NPC in a filter, unknown item template, a prerequisite naming no quest, a prerequisite cycle, no objective, a count below 1, more item slots than a bag holds, a missing required quest line.
-- [ ] The turn-in NPC defaults to the giver.
-- [ ] The golden file holds id, name, description, giver, turn-in NPC, objective labels and counts, quest rewards and quest lines, and the Go test fails when it is stale.
-- [ ] The kill sample names an archetype that spawns on the Spire's first floor; the escape sample requires the kill sample.
-- [ ] Tests pass
+- [x] game-service starts with the three sample definitions in memory.
+- [x] Each fault of R6 stops startup with the file and the fault named: duplicate id, unknown NPC id, unknown fact kind or attribute, unknown archetype or NPC in a filter, unknown item template, a prerequisite naming no quest, a prerequisite cycle, no objective, a count below 1, more item slots than a bag holds, a missing required quest line.
+- [x] The turn-in NPC defaults to the giver.
+- [x] The golden file holds id, name, description, giver, turn-in NPC, objective labels and counts, quest rewards and quest lines, and the Go test fails when it is stale.
+- [x] The kill sample names an archetype that spawns on the Spire's first floor; the escape sample requires the kill sample.
+- [x] Tests pass
 
 ## Blocked By
 
