@@ -1,9 +1,9 @@
 ---
 id: I-VHYYH-14
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-13]
-labels: [blocked]
+labels: []
 title: "FS-VHYYH slice 14: the quest log's corner icon, marked while a quest is ready (game-client)"
 ---
 Implements FS-VHYYH §G Requirements 52, 53
@@ -16,12 +16,12 @@ A quest log icon at the left end of the corner row, a bronze knockout through `k
 
 ## Acceptance Criteria
 
-- [ ] The icon stands in every world and toggles the log; a refused press plays the error sound.
-- [ ] Its label names the key.
-- [ ] The ember mark shows exactly while a held quest is ready to turn in.
-- [ ] The other corner icons keep their places.
-- [ ] The contact sheet exists.
-- [ ] Tests pass
+- [x] The icon stands in every world and toggles the log; a refused press plays the error sound.
+- [x] Its label names the key.
+- [x] The ember mark shows exactly while a held quest is ready to turn in.
+- [x] The other corner icons keep their places.
+- [x] The contact sheet exists.
+- [x] Tests pass
 
 ## Blocked By
 

@@ -107,6 +107,15 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
       book.open = false;
     },
   };
+  // the UI scene's own quest log (FS-VHYYH R51), open or shut
+  const quests = { open: false, closes: 0 };
+  const questsSlot = {
+    isOpen: () => quests.open,
+    close: () => {
+      quests.closes++;
+      quests.open = false;
+    },
+  };
   // the run's wares panel (FS-9JV5K §F R22), open or shut, the player's closes counted
   const wares = { open: false, closes: 0 };
   const waresSlot = {
@@ -131,6 +140,7 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
     character: () => gear.character,
     tree: () => tree.open,
     book: () => book.open,
+    quests: () => quests.open,
   });
   const drawn: Drawn[] = [];
   const stored = { level: 3 };
@@ -169,6 +179,7 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
     gear: gearSlot,
     tree: treeSlot,
     book: bookSlot,
+    quests: questsSlot,
     wares: waresSlot,
     pick: pickSlot,
   });
@@ -183,7 +194,7 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
     const action = (spec.actions as Record<string, (() => void) | undefined>)[id] ?? spec.close;
     action();
   };
-  return { bridge, heard, slot, drawn, live, shown, rows, press, esc, row, stored, party, gear, tree, book, wares, pick };
+  return { bridge, heard, slot, drawn, live, shown, rows, press, esc, row, stored, party, gear, tree, book, quests, wares, pick };
 }
 
 describe("Esc's one step, the UI scene's (FS-TQZ5J R17; FS-R82NV § Change C2)", () => {
@@ -371,6 +382,39 @@ describe("Esc's one step, the UI scene's (FS-TQZ5J R17; FS-R82NV § Change C2)",
     ended.book.open = true;
     ended.slot.pressMenu();
     expect(ended.book.open).toBe(false);
+    expect(ended.slot.isOpen()).toBe(false);
+  });
+
+  // FS-VHYYH R51: the quest log is the one on top of the book, the party panel, the tree and the gear
+  it("should close the quest log before the book and the party panel, opening no menu (FS-VHYYH R51)", () => {
+    const t = onBridge();
+    t.bridge.report(aWorld("run").report);
+    t.quests.open = true;
+    t.book.open = true;
+    t.party.open = true;
+
+    t.esc();
+    expect([t.quests.open, t.book.open, t.party.open]).toEqual([false, true, true]);
+    expect(t.heard()).toEqual(["character_close"]);
+    t.esc();
+    expect(t.book.open).toBe(false);
+    expect(t.slot.isOpen()).toBe(false);
+  });
+
+  it("should shut the quest log as the menu opens over it, and on the Menu icon after the run's end (FS-VHYYH R51)", () => {
+    const t = onBridge();
+    t.bridge.report(aWorld("hub").report);
+    t.quests.open = true;
+    t.bridge.act(() => t.slot.pressMenu());
+    expect(t.slot.isOpen()).toBe(true);
+    expect(t.quests.open).toBe(false);
+    expect(t.heard()).toEqual(["settings_open"]);
+
+    const ended = onBridge();
+    ended.bridge.report(aWorld("run", { ended: true }).report);
+    ended.quests.open = true;
+    ended.slot.pressMenu();
+    expect(ended.quests.open).toBe(false);
     expect(ended.slot.isOpen()).toBe(false);
   });
 

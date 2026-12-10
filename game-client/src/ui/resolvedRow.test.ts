@@ -128,10 +128,13 @@ describe("the spectate row and the switcher (FS-QPDKN § Change: The party death
     for (let width = 1080; width <= 1280; width++) {
       const v = view(width);
       const plates = CORNER_ICONS.map((icon) => cornerIconFrame(icon, v));
-      const labels = CORNER_ICONS.map((icon, i) => {
+      // the quest log's label (FS-VHYYH R52, the row's left end) is left out: below 1172 it stands over the
+      // spectate row's right end while the pointer is on its icon, drawn over it by the UI scene; its plate is in
+      const labels = CORNER_ICONS.flatMap((icon, i) => {
+        if (icon === "quests") return [];
         const w = labelW(icon);
         const at = cornerLabelAt(plates[i], w, v);
-        return { x: at.x - w / 2, y: at.bottom - LABEL_H, width: w, height: LABEL_H };
+        return [{ x: at.x - w / 2, y: at.bottom - LABEL_H, width: w, height: LABEL_H }];
       });
       // and the XP bar along the bottom middle (FS-77DVN §A; merge with main, 2026-11-14)
       const others = [...chat, ...plates, ...labels, xpBarFrame(v).piece];

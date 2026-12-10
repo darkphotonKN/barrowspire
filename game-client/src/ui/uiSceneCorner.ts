@@ -18,6 +18,10 @@
  * same act; in the hub and the fields it stands greyed, as the Mailbox does outside the town, and its press
  * plays the refusal alone.
  *
+ * The quest log icon is the UI scene's own quest log (FS-VHYYH R52), in every world: its press toggles it
+ * there, inside the same act, under the log's refusals (the tree's); a refused press plays the refusal. Its
+ * ember marker, on while a held quest is ready to turn in (R53), is set as the Tree's is.
+ *
  * Menu is the UI scene's own menu slot's (R16): its press is handed to the slot. While the slot is
  * filled its blocker, in the same scene and over the row, takes every icon's hover and press but
  * Menu's, whose plate it leaves to the icon (FS-3EBCA R18, `covers`).
@@ -28,7 +32,7 @@
  * refuses (R14).
  */
 
-import type { CornerIconSpec } from "./HudCorner";
+import type { CornerIconSpec, MarkedIcon } from "./HudCorner";
 import type { CornerIcon } from "./hudCornerLayout";
 import { popupHolds, type UiBridge, type WorldReport } from "./uiBridge";
 import { bookStands } from "./uiSceneBook";
@@ -73,14 +77,24 @@ export interface CornerBook {
 /** No book: a row whose Book icon changes nothing. */
 const NO_BOOK: CornerBook = { isOpen: () => false, toggle: () => {} };
 
+/** The quest log as the row's quest log icon reaches it: the UI scene's own (FS-VHYYH R52). */
+export interface CornerQuests {
+  isOpen(): boolean;
+  /** Under the log's own refusals: the tree's. */
+  toggle(): void;
+}
+
+/** No quest log: a row whose quest log icon changes nothing. */
+const NO_QUESTS: CornerQuests = { isOpen: () => false, toggle: () => {} };
+
 /** The row as the UI scene keeps it. `HudCorner` is one. */
 export interface CornerRow {
   relayout(): void;
   destroy(): void;
   /** Whether a screen point lies on an icon's plate, or on `icon`'s only. */
   covers(x: number, y: number, icon?: CornerIcon): boolean;
-  /** The Tree icon's marker on or off (FS-8RZ51 R33). */
-  mark(on: boolean): void;
+  /** An icon's marker on or off: the Tree's (FS-8RZ51 R33), the quest log's (FS-VHYYH R53). */
+  mark(icon: MarkedIcon, on: boolean): void;
 }
 
 /** What of the bridge the row reads, asks and plays through. */
@@ -93,8 +107,8 @@ export class UiCornerRow {
   private row: CornerRow | null = null;
   /** The world the standing row was built for. */
   private builtFor: WorldReport["world"] | null = null;
-  /** The Tree icon's marker, set on each row built (FS-8RZ51 R33). */
-  private marked = false;
+  /** Each marked icon's marker, set on each row built (FS-8RZ51 R33; FS-VHYYH R53). */
+  private readonly marked: Record<MarkedIcon, boolean> = { tree: false, quests: false };
 
   constructor(
     private readonly bridge: CornerBridge,
@@ -109,6 +123,8 @@ export class UiCornerRow {
     private readonly tree: CornerTree = NO_TREE,
     /** The Book icon's window: the UI scene's book slot (FS-X2CMM R36). */
     private readonly book: CornerBook = NO_BOOK,
+    /** The quest log icon's window: the UI scene's quest log slot (FS-VHYYH R52). */
+    private readonly quests: CornerQuests = NO_QUESTS,
   ) {}
 
   /**
@@ -122,13 +138,16 @@ export class UiCornerRow {
     const icons = this.icons(report.world);
     this.row = this.build(icons);
     this.builtFor = report.world;
-    if (this.marked) this.row.mark(true);
+    for (const icon of ["tree", "quests"] as const) if (this.marked[icon]) this.row.mark(icon, true);
   }
 
-  /** The Tree icon's marker, on while the player holds unspent points (FS-8RZ51 R33): set on the standing row. */
-  mark(on: boolean): void {
-    this.marked = on;
-    this.row?.mark(on);
+  /**
+   * An icon's marker: the Tree's, on while the player holds unspent points (FS-8RZ51 R33); the quest log's,
+   * on while a held quest is ready to turn in (FS-VHYYH R53). Set on the standing row.
+   */
+  mark(icon: MarkedIcon, on: boolean): void {
+    this.marked[icon] = on;
+    this.row?.mark(icon, on);
   }
 
   /** Whether a screen point lies on the standing row's plates, or on `icon`'s: the menu's blocker leaves Menu's (FS-3EBCA R18). */
@@ -153,7 +172,8 @@ export class UiCornerRow {
 
   /**
    * Menu, Inventory, Character, Party, Tree (FS-8RZ51 R32) and Book, greyed in the town (FS-X2CMM R36, as
-   * changed at the owner's review 2026-12-06: the book stands in every world but the town);
+   * changed at the owner's review 2026-12-06: the book stands in every world but the town), and the quest
+   * log in every world (FS-VHYYH R52);
    * outside the town the Mailbox too, greyed, the mailbox being the town's: the town's own envelope stands
    * in its slot there (R13; FS-3EBCA R9).
    */
@@ -172,6 +192,8 @@ export class UiCornerRow {
       bookStands(world)
         ? { icon: "book", press: () => this.send("book", () => this.book.toggle()), hovered }
         : { icon: "book", greyed: true, refused: () => this.bridge.play("menu_error") },
+      // the quest log, in every world, at the row's left end (FS-VHYYH R52)
+      { icon: "quests", press: () => this.send("quests", () => this.quests.toggle()), hovered },
     ];
     const greyedMail: CornerIconSpec = { icon: "mail", greyed: true, refused: () => this.bridge.play("menu_error") };
     return world === "hub" ? icons : [...icons, greyedMail];
@@ -194,7 +216,7 @@ export class UiCornerRow {
     });
   }
 
-  /** What a press can change, as one key: the world's letter panel, the UI's party panel, gear overlay, tree, book and menu slot. */
+  /** What a press can change, as one key: the world's letter panel, the UI's party panel, gear overlay, tree, book, quest log and menu slot. */
   private screen(): string {
     const windows = this.bridge.world?.windows();
     return JSON.stringify([
@@ -204,6 +226,7 @@ export class UiCornerRow {
       this.gear.isCharacterOpen(),
       this.tree.isOpen(),
       this.book.isOpen(),
+      this.quests.isOpen(),
       this.bridge.ui.menuOpen,
     ]);
   }

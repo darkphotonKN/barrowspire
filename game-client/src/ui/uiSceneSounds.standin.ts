@@ -30,6 +30,7 @@ export function heardInterfaceSounds(onto?: UiBridge, own: Partial<UiWindows> = 
     character: own.character ?? (() => false),
     tree: own.tree ?? (() => false),
     book: own.book ?? (() => false),
+    quests: own.quests ?? (() => false),
   });
   const heard = () => {
     const out = played;

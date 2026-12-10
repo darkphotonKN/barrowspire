@@ -56,9 +56,9 @@ export interface BookWiring {
 /**
  * The other windows the book steps aside for (R36), each open or not, the UI scene's to say: the menu
  * slot, the gear overlay's panels and the stash, the container view, the party panel, the settlement
- * record, the letter panel, the passive tree and the controls panel.
+ * record, the letter panel, the passive tree, the controls panel and the quest log.
  */
-export type BookOthers = Readonly<Partial<Record<"menu" | "inventory" | "character" | "stash" | "container" | "party" | "record" | "letter" | "tree" | "controls", boolean>>>;
+export type BookOthers = Readonly<Partial<Record<"menu" | "inventory" | "character" | "stash" | "container" | "party" | "record" | "letter" | "tree" | "controls" | "quests", boolean>>>;
 
 /** What the slot reaches beside the bridge. */
 export interface BookDeps {

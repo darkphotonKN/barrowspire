@@ -35,6 +35,10 @@ import { mountPassiveTree } from "@/ui/PassiveTreeOverlay";
 import { UiBookSlot, type BookOthers } from "@/ui/uiSceneBook";
 import { mountClassBook } from "@/ui/ClassBookPanel";
 import { passiveTreeCommands } from "@/ui/passiveTreeCommands";
+import { UiQuestLogSlot } from "@/ui/uiSceneQuests";
+import { mountQuestLog } from "@/ui/QuestLogPanel";
+import { questLogCommands } from "@/ui/questLogCommands";
+import { QUEST_LOG_KEY } from "@/ui/questLogKey";
 import { socketManager } from "@/utils/class/SocketManager";
 import { isTextEntry } from "@/ui/partyPanelLayout";
 import { mountGearPieces } from "@/ui/gearPieces";
@@ -139,6 +143,8 @@ export class UIScene extends Phaser.Scene {
   private tree?: UiTreeSlot;
   /** The class book, built for the run (FS-X2CMM §G R36–R39). */
   private book?: UiBookSlot;
+  /** The quest log, built for each world (FS-VHYYH §G R48–R51). */
+  private quests?: UiQuestLogSlot;
   /** The run's controls panel (FS-TQZ5J § Change: Phase 3, R50, R56). */
   private controls?: UiControlsSlot;
   /** The run's settlement record (FS-TQZ5J § Change: Phase 3, R57). */
@@ -186,6 +192,7 @@ export class UIScene extends Phaser.Scene {
       character: () => this.gear?.isCharacterOpen() ?? false,
       tree: () => this.tree?.isOpen() ?? false,
       book: () => this.book?.isOpen() ?? false,
+      quests: () => this.quests?.isOpen() ?? false,
     });
     this.mountInterface(bridge);
     this.mountWaresSlot(bridge);
@@ -217,6 +224,8 @@ export class UIScene extends Phaser.Scene {
     // of the delve, silently; its sweeps run down (FS-X2CMM R36, R38)
     this.book?.sync();
     this.book?.frame();
+    // the quest log steps aside for a window opened since the last frame, silently (FS-VHYYH R48)
+    this.quests?.sync();
     this.readKeys();
     // whether a card stands into the next frame's key events (FS-6J5F3 §B R15)
     this.cardStood = this.dialogue?.isOpen() ?? false;
@@ -243,6 +252,18 @@ export class UIScene extends Phaser.Scene {
       book: this.book?.isOpen() ?? false,
       wares: this.wares?.isOpen() ?? false,
       pick: this.pick?.isOpen() ?? false,
+      quests: this.quests?.isOpen() ?? false,
+    };
+  }
+
+  /** Every window but the quest log, open or not: what it steps aside for (FS-VHYYH R48). */
+  private questOthers(): Readonly<Record<string, boolean>> {
+    const { quests: _quests, ...open } = this.openWindows();
+    return {
+      ...open,
+      tree: this.tree?.isOpen() ?? false,
+      book: this.book?.isOpen() ?? false,
+      controls: this.controls?.isOpen() ?? false,
     };
   }
 
@@ -354,6 +375,13 @@ export class UIScene extends Phaser.Scene {
       if (this.bridge()?.ui.typing || isTextEntry(focused as HTMLElement | null)) return;
       this.book?.key();
     });
+    // the quest log's key (J, a tunable), the UI scene's alone in every world, uncaptured as P is, and no key
+    // while the player types in chat or a text field holds the focus (FS-VHYYH R48)
+    keyboard.on(`keydown-${QUEST_LOG_KEY.key}`, () => {
+      const focused = typeof document === "undefined" ? null : document.activeElement;
+      if (this.bridge()?.ui.typing || isTextEntry(focused as HTMLElement | null)) return;
+      this.quests?.key();
+    });
     // the town's keys while it stands, I, B and C captured as its `addKey` did; removed and let go as
     // it leaves, so a field's and the run's held keys repeat again (R56)
     const captured = [codes.I, codes.B, codes.C];
@@ -431,12 +459,14 @@ export class UIScene extends Phaser.Scene {
       this.gear?.pointerMove(at.x, at.y, over);
       this.tree?.pointerMove(at.x, at.y, over);
       this.book?.pointerMove(at.x, at.y, over);
+      this.quests?.pointerMove(at.x, at.y, over);
     });
     input.on("pointerdown", (p: Phaser.Input.Pointer, over: unknown[]) => {
       const at = viewport.toLogical(p);
       this.gear?.pointerDown(at.x, at.y, p.button === 0, over);
       this.tree?.pointerDown(at.x, at.y, over);
       this.book?.pointerDown(at.x, at.y, over);
+      this.quests?.pointerDown(at.x, at.y, over);
     });
     input.on("pointerout", (p: Phaser.Input.Pointer) => pointer.left(p));
   }
@@ -469,6 +499,8 @@ export class UIScene extends Phaser.Scene {
       tree: { isOpen: () => tree.isOpen(), close: () => void tree.close() },
       // Esc's book step, over the party panel (FS-X2CMM R36)
       book: { isOpen: () => book.isOpen(), close: () => void book.close() },
+      // Esc's quest log step, over the book (FS-VHYYH R51)
+      quests: { isOpen: () => quests.isOpen(), close: () => void quests.close() },
       // Esc's first step (FS-84N1G R17)
       controls: { isOpen: () => this.controls?.isOpen() ?? false, dismiss: () => this.controls?.dismiss() },
       // the run's wares panel, after the letter panel (FS-9JV5K §F R22)
@@ -500,7 +532,7 @@ export class UIScene extends Phaser.Scene {
     // commands over the app's socket, their refusals claimed here, open or not (R38; ADR-0085 Decision 2)
     const tree = new UiTreeSlot(bridge, (_world, wiring) => mountPassiveTree(this, wiring), {
       gear: { close: () => gear.close() },
-      marker: (on) => corner.mark(on),
+      marker: (on) => corner.mark("tree", on),
       commands: passiveTreeCommands(socketManager),
     });
     // the class book for the run, fed the character the gear is, its opening closing the gear and the tree, its
@@ -523,7 +555,21 @@ export class UIScene extends Phaser.Scene {
       },
       { isOpen: () => tree.isOpen(), toggle: () => tree.toggle() },
       { isOpen: () => book.isOpen(), toggle: () => book.toggle() },
+      // the quest log icon, at the row's left end (FS-VHYYH R52)
+      { isOpen: () => quests.isOpen(), toggle: () => quests.toggle() },
     );
+    // the quest log for each world, fed the quest store, its opening closing the gear, the tree and the book,
+    // stepping aside for any window opened after it (FS-VHYYH R48–R51); it abandons through its own commands
+    // over the app's socket (R50; ADR-0085 Decision 2)
+    const quests = new UiQuestLogSlot(bridge, (_world, wiring) => mountQuestLog(this, wiring), {
+      gear: { close: () => gear.close() },
+      tree: { close: () => tree.close() },
+      book: { close: () => book.close() },
+      others: () => this.questOthers(),
+      commands: questLogCommands(socketManager),
+      // the corner icon's ember mark while a held quest is ready to turn in (R53)
+      marker: (on) => corner.mark("quests", on),
+    });
     // the run's settlement record, drawn from its data at its anchor (§ Change: Phase 3, R57), and its
     // controls panel, the UI scene's own (R56)
     const record = new UiRecordSlot(
@@ -550,11 +596,13 @@ export class UIScene extends Phaser.Scene {
     this.confirm = confirm;
     this.tree = tree;
     this.book = book;
+    this.quests = quests;
     corner.show(bridge.world);
     // the container view's root first, so the gear overlay's objects, made at each open, draw over it
     gear.show(bridge.world);
     tree.show(bridge.world);
     book.show(bridge.world);
+    quests.show(bridge.world);
     party.show(bridge.world);
     const stop = bridge.onWorld((report) => {
       menu.sync();
@@ -564,6 +612,7 @@ export class UIScene extends Phaser.Scene {
       gear.show(report);
       tree.show(report);
       book.show(report);
+      quests.show(report);
       party.show(report);
       record.world(report);
       controls.world(report);
@@ -590,6 +639,7 @@ export class UIScene extends Phaser.Scene {
         gear.endPopped();
         tree.endPopped();
         book.endPopped();
+        quests.endPopped();
         controls.close();
       },
       abilityBar: (live) => this.badge?.abilityBar(live),
@@ -605,6 +655,7 @@ export class UIScene extends Phaser.Scene {
       confirm.relayout();
       tree.relayout();
       book.relayout();
+      quests.relayout();
       record.relayout();
       controls.relayout();
       badge.relayout();
@@ -622,6 +673,7 @@ export class UIScene extends Phaser.Scene {
       confirm.dismiss();
       tree.destroy();
       book.destroy();
+      quests.destroy();
       record.destroy();
       controls.destroy();
       badge.destroy();
@@ -630,6 +682,7 @@ export class UIScene extends Phaser.Scene {
       this.confirm = undefined;
       this.tree = undefined;
       this.book = undefined;
+      this.quests = undefined;
       this.controls = undefined;
       this.record = undefined;
       this.menu = undefined;

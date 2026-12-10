@@ -242,7 +242,8 @@ describe("the controls panel's close rules (FS-84N1G R16, R18)", () => {
   }
 
   // the run's wares panel too (FS-9JV5K §F R22), and its pick at the Altar of Transferring Light (FS-544VP §E R29)
-  it.each(["inventory", "party", "record", "container", "menu", "letter", "wares", "pick"] as const)("should close, silently, as the %s opens", (window) => {
+  // and the quest log (FS-VHYYH R48, after FS-84N1G R16)
+  it.each(["inventory", "party", "record", "container", "menu", "letter", "wares", "pick", "quests"] as const)("should close, silently, as the %s opens", (window) => {
     const { slot, played, open } = onControls();
     slot.sync();
     slot.toggle();

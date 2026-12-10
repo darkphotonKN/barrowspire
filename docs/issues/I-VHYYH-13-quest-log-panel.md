@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-13
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-12]
 labels: [blocked]
@@ -16,13 +16,13 @@ A UI-scene panel (ADR-0086 D1) toggled with J in the hub, a field and a run; ref
 
 ## Acceptance Criteria
 
-- [ ] J opens and closes the log in all three worlds; not while typing; not under a dialogue card.
-- [ ] The log shows every item of R49 and its empty state.
-- [ ] Abandon asks first, sends the command, and the quest leaves the log when the list returns.
-- [ ] A paying-out quest has no controls.
-- [ ] Esc closes the log in order; the open and close sounds play.
-- [ ] The controls panel lists J.
-- [ ] Tests pass
+- [x] J opens and closes the log in all three worlds; not while typing; not under a dialogue card.
+- [x] The log shows every item of R49 and its empty state.
+- [x] Abandon asks first, sends the command, and the quest leaves the log when the list returns.
+- [x] A paying-out quest has no controls.
+- [x] Esc closes the log in order; the open and close sounds play.
+- [x] The controls panel lists J.
+- [x] Tests pass
 
 ## Blocked By
 

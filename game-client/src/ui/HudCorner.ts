@@ -4,7 +4,9 @@
  * (a strapped bust with pauldrons: the character panel), Party (three busts: the party panel), the
  * Mailbox and, at the row's left end, the Tree (an oak: the passive tree, FS-8RZ51 R32), which carries
  * a small ember marker while points are unspent, set on the standing row (`mark`, R33), and after it the
- * Book (a clasped book with a ribbon: the class book, FS-X2CMM R36), greyed outside a run.
+ * Book (a clasped book with a ribbon: the class book, FS-X2CMM R36), greyed outside a run, and last, at the
+ * row's left end, the quest log (a half-unrolled parchment: FS-VHYYH R52), which carries the same ember marker
+ * while a held quest is ready to turn in (R53).
  * In the town the Mailbox is the mailbox's own envelope (`MailboxEnvelope`, FS-1GZGD § Change),
  * which this row leaves its slot to; elsewhere it is drawn here, greyed (R9).
  *
@@ -34,6 +36,7 @@ import { BRONZE, CUT_W, GREYED, GREYED_ALPHA, Knockout, bend, oval, type Knockou
 import { RUCKSACK, drawRucksackLines } from "./knockoutRucksack";
 import { MARKER_AT, MARKER_BOX, MARKER_INK, MARKER_KNOCKOUT, TREE_KNOCKOUT, drawMarkerLines, drawTreeLines } from "./knockoutTree";
 import { CLASPED_BOOK, drawClaspedBookLines } from "./knockoutClaspedBook";
+import { QUEST_SCROLL, drawQuestScrollLines } from "./knockoutQuestScroll";
 import {
   CORNER_LABEL,
   CORNER_LABEL_GREYED_BOOK,
@@ -64,6 +67,9 @@ export interface CornerIconSpec {
   refused?: () => void;
 }
 
+/** The icons that carry an ember marker: the Tree (FS-8RZ51 R33) and the quest log (FS-VHYYH R53). */
+export type MarkedIcon = Extract<CornerIcon, "tree" | "quests">;
+
 export interface HudCornerDeps {
   icons: CornerIconSpec[];
 }
@@ -92,8 +98,13 @@ interface DrawnIcon {
   /** The icon as a knockout, where the scene can draw one (FS-7TQN4 R1). */
   knockout: Knockout;
   hovered: boolean;
-  /** The Tree's ember marker while points are unspent (FS-8RZ51 R33), as a knockout where it can stand. */
+  /**
+   * Its ember marker, as a knockout where it can stand: the Tree's while points are unspent (FS-8RZ51 R33),
+   * the quest log's while a held quest is ready to turn in (FS-VHYYH R53).
+   */
   marker?: Knockout;
+  /** Whether it carries its marker. */
+  marked: boolean;
 }
 
 /**
@@ -108,6 +119,7 @@ export function cornerPicture(spec: Pick<CornerIconSpec, "icon" | "greyed">, fra
   if (spec.icon === "character") return CHARACTER_KNOCKOUT;
   if (spec.icon === "tree") return TREE_KNOCKOUT;
   if (spec.icon === "book") return CLASPED_BOOK;
+  if (spec.icon === "quests") return QUEST_SCROLL;
   return PARTY_KNOCKOUT;
 }
 
@@ -115,8 +127,6 @@ export class HudCorner {
   private readonly icons: DrawnIcon[];
   private readonly label: CornerLabel;
   private readonly scene: Phaser.Scene;
-  /** Whether the Tree carries its marker (FS-8RZ51 R33). */
-  private marked = false;
 
   constructor(scene: Phaser.Scene, deps: HudCornerDeps) {
     this.scene = scene;
@@ -140,7 +150,7 @@ export class HudCorner {
         name: `the ${spec.icon} icon`,
         lost: () => this.draw(drawn),
       });
-      const drawn: DrawnIcon = { spec, frame, graphics, zone, knockout, hovered: false };
+      const drawn: DrawnIcon = { spec, frame, graphics, zone, knockout, hovered: false, marked: false };
       zone.on("pointerdown", () => this.press(drawn));
       zone.on("pointerover", () => this.hover(drawn, true));
       zone.on("pointerout", () => this.hover(drawn, false));
@@ -162,29 +172,29 @@ export class HudCorner {
   }
 
   /**
-   * The Tree icon's marker on or off (FS-8RZ51 R33): a small ember point at the icon's top right,
-   * drawn by the knockout renderer where it can stand and in lines where not, no numeral. Set on the
-   * standing row, nothing rebuilt.
+   * An icon's marker on or off: a small ember point at the icon's top right, drawn by the knockout renderer
+   * where it can stand and in lines where not, no numeral: the Tree's while points are unspent (FS-8RZ51
+   * R33), the quest log's while a held quest is ready to turn in (FS-VHYYH R53). Set on the standing row,
+   * nothing rebuilt.
    */
-  mark(on: boolean): void {
-    if (on === this.marked) return;
-    this.marked = on;
-    const tree = this.icons.find((i) => i.spec.icon === "tree");
-    if (!tree) return;
+  mark(icon: MarkedIcon, on: boolean): void {
+    const drawn = this.icons.find((i) => i.spec.icon === icon);
+    if (!drawn || on === drawn.marked) return;
+    drawn.marked = on;
     if (on)
-      tree.marker = new Knockout({
+      drawn.marker = new Knockout({
         scene: this.scene,
         depth: HUD_DEPTH,
         picture: MARKER_KNOCKOUT,
         ink: MARKER_INK,
-        name: "the tree icon's marker",
-        lost: () => this.draw(tree),
+        name: `the ${icon} icon's marker`,
+        lost: () => this.draw(drawn),
       });
     else {
-      tree.marker?.destroy();
-      tree.marker = undefined;
+      drawn.marker?.destroy();
+      drawn.marker = undefined;
     }
-    this.draw(tree);
+    this.draw(drawn);
   }
 
   /** The logical view changed: every icon back to the corner (FS-ZAJMH R12, R13). */
@@ -228,7 +238,7 @@ export class HudCorner {
     this.drawMarker(icon, g);
   }
 
-  /** The Tree's marker, where it is on (FS-8RZ51 R33): its knockout, else its ring in lines. */
+  /** An icon's marker, where it is on (FS-8RZ51 R33; FS-VHYYH R53): its knockout, else its ring in lines. */
   private drawMarker(icon: DrawnIcon, g: Phaser.GameObjects.Graphics): void {
     if (!icon.marker) return;
     const f = icon.frame;
@@ -257,6 +267,7 @@ export class HudCorner {
     else if (icon.spec.icon === "party") drawParty(g, cx, cy, ink, alpha);
     else if (icon.spec.icon === "tree") drawTreeLines(g, cx, cy, ink, alpha);
     else if (icon.spec.icon === "book") drawClaspedBookLines(g, cx, cy, ink, alpha);
+    else if (icon.spec.icon === "quests") drawQuestScrollLines(g, cx, cy, ink, alpha);
   }
 }
 
