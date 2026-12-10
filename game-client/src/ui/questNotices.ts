@@ -33,7 +33,7 @@ type Definitions = (id: string) => QuestDef | undefined;
 
 /**
  * The line for a live `quest_progress`, read against the held quests as they stood before it: the ready
- * line when it moves the quest to ready to turn in (and no progress line beside it), else the objective's
+ * line when it moves the quest to ready to turn in (one line carrying the objective's new count too, R57), else the objective's
  * label and new `n / count` when its count went up. Nothing for a quest not held, an objective it lacks,
  * a quest without a definition (void, R9), or a count that did not move.
  */
@@ -47,7 +47,7 @@ export function progressNotice(
   const objective = definition?.objectives[msg.objective];
   if (!held || !definition || !objective || msg.objective >= held.progress.length) return null;
   if (msg.state === "ready_to_turn_in" && held.state !== "ready_to_turn_in") {
-    return { kind: "ready", text: `${definition.name} is ready to turn in.` };
+    return { kind: "ready", text: `${objective.label}: ${msg.progress} / ${objective.count}. ${definition.name} is ready to turn in.` };
   }
   if (msg.progress <= (held.progress[msg.objective] ?? 0)) return null;
   return { kind: "progress", text: `${objective.label}: ${msg.progress} / ${objective.count}` };

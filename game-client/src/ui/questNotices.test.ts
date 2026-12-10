@@ -36,12 +36,12 @@ describe("progressNotice (FS-VHYYH R57)", () => {
     expect(notice).toEqual({ kind: "progress", text: "Bone Archers put down: 4 / 10" });
   });
 
-  it("should show the ready line, not a second progress line, for the message that meets the last objective", () => {
+  it("should show one ready line carrying the met count, not a second progress line, for the message that meets the last objective", () => {
     const notice = progressNotice(
       before({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [9] }] }),
       { quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" },
     );
-    expect(notice).toEqual({ kind: "ready", text: "Thin the Dead is ready to turn in." });
+    expect(notice).toEqual({ kind: "ready", text: "Bone Archers put down: 10 / 10. Thin the Dead is ready to turn in." });
   });
 
   it("should say nothing for a quest not held, an objective it lacks, or a quest without a definition", () => {
