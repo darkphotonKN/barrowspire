@@ -1,6 +1,7 @@
 /**
  * The quests as the client knows them (FS-VHYYH R8, R59): each quest's name, description, quest giver,
- * turn-in NPC, objective labels and counts, quest rewards and quest lines, read from the golden.
+ * turn-in NPC, objective labels and counts (and a talk objective's line), quest rewards and quest lines,
+ * read from the golden.
  *
  * `quests.golden.json` is written by the Go test that holds game-service's quest definitions to it
  * (internal/quest, `-update` to rewrite) and is never hand-edited. `quests.test.ts` holds the file to
@@ -12,12 +13,17 @@
 
 import golden from "./quests.golden.json";
 
-/** One objective (R4): its fact kind and filter as the server matches them, and its label and count shown. */
+/**
+ * One objective (R4): its fact kind and filter as the server matches them, and its label and count shown.
+ * An `npc_talked` objective also carries its `line`: what the NPC it names says about the quest when the
+ * player raises it on that NPC's card (R55); no other kind has one.
+ */
 export interface QuestObjectiveDef {
   label: string;
   count: number;
   kind: string;
   filter: Record<string, string>;
+  line?: string;
 }
 
 /** An item a quest gives, by its template, with the name the golden carries for it (R5). */
@@ -88,8 +94,9 @@ function requireWhole(value: Obj, key: string, min: number, at: string, faults: 
 
 function objectiveFaults(o: unknown, at: string, faults: Faults) {
   if (!isObject(o)) return void faults.push(`${at}: want an object`);
-  unknownKeys(o, ["label", "count", "kind", "filter"], at, faults);
+  unknownKeys(o, ["label", "count", "kind", "filter", "line"], at, faults);
   requireText(o, "label", at, faults);
+  if ("line" in o) requireText(o, "line", at, faults);
   requireWhole(o, "count", 1, at, faults);
   requireText(o, "kind", at, faults);
   if (!isObject(o.filter) || !Object.values(o.filter).every((v) => typeof v === "string"))

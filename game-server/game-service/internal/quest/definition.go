@@ -42,6 +42,10 @@ type Objective struct {
 	Count  int
 	// Label is shown to the player beside its progress.
 	Label string
+	// Line is what the NPC an npc_talked objective names says about the quest
+	// when the player raises it; a talk objective always has one, no other
+	// kind does (R55).
+	Line string
 }
 
 // Rewards are the quest rewards a turn-in gives; the zero value gives none

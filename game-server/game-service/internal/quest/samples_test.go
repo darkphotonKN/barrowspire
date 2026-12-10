@@ -21,7 +21,9 @@ func TestLoad_ShippedDefinitions_AreTheThreeWardenSamples(t *testing.T) {
 	}
 
 	talk, _ := catalogue.Definition("a_word_with_the_confessor")
-	assert.Equal(t, []Objective{{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: talk.Objectives[0].Label}}, talk.Objectives)
+	assert.Equal(t, []Objective{{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: talk.Objectives[0].Label, Line: talk.Objectives[0].Line}}, talk.Objectives)
+	assert.NotEmpty(t, talk.Objectives[0].Line, "the Confessor has something to say about the talk sample")
+	assert.NotEmpty(t, talk.Lines.InProgress, "the talk sample has an in-progress line at the Elder")
 	assert.Equal(t, Rewards{Gold: 50, Experience: 100}, talk.Rewards)
 	assert.Empty(t, talk.Prerequisites.Quests)
 

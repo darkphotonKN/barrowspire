@@ -44,6 +44,8 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["an empty turn-in line", (f) => (f.quests[0].quest_lines.turn_in = ""), "quests[0].quest_lines.turn_in"],
     ["an empty in-progress line", (f) => (f.quests[2].quest_lines.in_progress = ""), "quests[2].quest_lines.in_progress"],
     ["a field the client does not know", (f) => (f.quests[0].repeatable = true), "quests[0].repeatable"],
+    ["an empty objective line", (f) => (f.quests[0].objectives[0].line = ""), "quests[0].objectives[0].line"],
+    ["an objective line that is not a string", (f) => (f.quests[0].objectives[0].line = 7), "quests[0].objectives[0].line"],
     ["an objective field the client does not know", (f) => (f.quests[0].objectives[0].optional = true), "quests[0].objectives[0].optional"],
   ])("should find a fault in a file with %s", (_, change, where) => {
     const faults = questGoldenFaults(malformed(change));
@@ -63,6 +65,13 @@ describe("questDefinition (FS-VHYYH R8, R9)", () => {
     expect(quest.objectives).toEqual([{ label: "Bone Archers put down", count: 10, kind: "monster_killed", filter: { monster: "bone_archer" } }]);
     expect(quest.rewards.items).toEqual([{ template_id: "aa900000-0000-0000-0000-000000000003", name: "Superior Heal Potion", quantity: 1 }]);
     expect(quest.quest_lines.in_progress).toBeTruthy();
+  });
+
+  it("should read a talk objective's line, what its NPC says about the quest (R55)", () => {
+    const [objective] = questDefinition("a_word_with_the_confessor")!.objectives;
+    expect(objective).toMatchObject({ kind: "npc_talked", filter: { npc: "confessor" } });
+    expect(objective.line).toBeTruthy();
+    expect(questDefinition("thin_the_dead")!.objectives[0].line).toBeUndefined();
   });
 
   it("should have no definition for an id the golden lacks, or a name off the object", () => {

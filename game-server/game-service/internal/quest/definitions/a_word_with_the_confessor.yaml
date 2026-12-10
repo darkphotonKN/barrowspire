@@ -13,6 +13,10 @@ objectives:
       npc: confessor
     count: 1
     label: Speak with the Confessor
+    line: |-
+      The Elder sent you. Then give me your name.
+      ...
+      There. It's written. Go back to him.
 rewards:
   gold: 50
   experience: 100
@@ -20,6 +24,8 @@ quest_lines:
   offer: |-
     Before you go near that door, see the Confessor in the chapel.
     He keeps the names of those who went up. Let him have yours.
+  in_progress: |-
+    The chapel first. He's waiting on your name.
   turn_in: |-
     He has your name, then. Good.
     If you don't come back, someone will know to ask.

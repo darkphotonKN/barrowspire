@@ -8,7 +8,8 @@ import (
 )
 
 /**
-* reportTalk is a member's report that they opened an NPC's dialogue, judged
+* reportTalk is a member's report that they talked to an NPC about a quest
+* (pressed a quest's talk row on its dialogue, FS-VHYYH §G R55), judged
 * on the world's own loop as an intent: when the NPC stands in this world
 * within talk range of the member's body, it is stated to the fact outlet as
 * npc_talked, naming the NPC, as the character the member is seated as. A

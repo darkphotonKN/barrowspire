@@ -36,6 +36,7 @@ objectives:
       npc: confessor
     count: 1
     label: Speak with the Confessor
+    line: Your name, then.
 rewards:
   gold: 10
   experience: 20
@@ -102,6 +103,17 @@ func TestLoadFrom_ValidDefinitions_ReadEveryField(t *testing.T) {
 		Rewards: Rewards{Items: []ItemReward{{TemplateID: potion, Name: "Superior Heal Potion", Quantity: 2}}},
 		Lines:   QuestLines{Offer: "Ten of them.", TurnIn: "Good.", InProgress: "Not yet."},
 	}, got)
+}
+
+// R55: a talk objective carries what its NPC says about the quest.
+func TestLoadFrom_TalkObjective_ReadsItsLine(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("talk")
+	assert.Equal(t, []Objective{
+		{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: "Speak with the Confessor", Line: "Your name, then."},
+	}, got.Objectives)
 }
 
 // R2: the turn-in NPC is the giver when the definition names none.
@@ -260,7 +272,7 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 		},
 		{
 			name:  "no objective",
-			files: map[string]string{"talk.yaml": replace(talk, "objectives:\n  - kind: npc_talked\n    filter:\n      npc: confessor\n    count: 1\n    label: Speak with the Confessor\n", "objectives: []\n")},
+			files: map[string]string{"talk.yaml": replace(talk, "objectives:\n  - kind: npc_talked\n    filter:\n      npc: confessor\n    count: 1\n    label: Speak with the Confessor\n    line: Your name, then.\n", "objectives: []\n")},
 			file:  "talk.yaml", fault: faultNoObjective,
 		},
 		{
@@ -293,6 +305,26 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "no quest lines at all",
 			files: map[string]string{"talk.yaml": replace(talk, "quest_lines:\n  offer: Go and see him.\n  turn_in: He told you, then.\n", "")},
 			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "offer",
+		},
+		{
+			name:  "a talk objective naming no NPC",
+			files: map[string]string{"talk.yaml": replace(talk, "    filter:\n      npc: confessor\n", "")},
+			file:  "talk.yaml", fault: faultTalkNamesNoNPC, detail: "objective 1",
+		},
+		{
+			name:  "a talk objective with no line",
+			files: map[string]string{"talk.yaml": replace(talk, "    line: Your name, then.\n", "")},
+			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "objective 1 line",
+		},
+		{
+			name:  "a talk objective with a blank line",
+			files: map[string]string{"talk.yaml": replace(talk, "line: Your name, then.", `line: "  "`)},
+			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "objective 1 line",
+		},
+		{
+			name:  "a line on an objective no NPC is talked to",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "    label: Come back\n", "    label: Come back\n    line: Welcome back.\n")},
+			file:  "kill.yaml", fault: faultLineOffTalk, detail: "objective 2 line on run_escaped",
 		},
 		{
 			name:  "no id",

@@ -23,8 +23,8 @@ const (
 	KindMonsterKilled Kind = "monster_killed"
 	// KindRunEscaped is a delver's escape, once it is settled. No attributes.
 	KindRunEscaped Kind = "run_escaped"
-	// KindNPCTalked is a player opening an NPC's dialogue within talk range.
-	// Attributes: AttrNPC.
+	// KindNPCTalked is a player talking to an NPC about a quest (its talk row on
+	// the NPC's dialogue) within talk range. Attributes: AttrNPC.
 	KindNPCTalked Kind = "npc_talked"
 )
 

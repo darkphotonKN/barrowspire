@@ -45,6 +45,7 @@ type objectiveFile struct {
 	Filter map[string]string `yaml:"filter"`
 	Count  int               `yaml:"count"`
 	Label  string            `yaml:"label"`
+	Line   string            `yaml:"line"`
 }
 
 type rewardsFile struct {
@@ -87,6 +88,8 @@ const (
 	faultBadAmount           fault = "amount out of range"
 	faultTooManyItemSlots    fault = "more item slots than a bag holds"
 	faultMissingQuestLine    fault = "missing quest line"
+	faultTalkNamesNoNPC      fault = "npc_talked objective names no npc"
+	faultLineOffTalk         fault = "line on an objective no NPC is talked to"
 )
 
 // definitionError is one fault in one file.
@@ -289,6 +292,25 @@ func (v *validator) checkObjective(file, at string, o objectiveFile) {
 	if strings.TrimSpace(o.Label) == "" {
 		v.refuse(file, faultMissing, at+" label")
 	}
+	v.checkObjectiveLine(file, at, o)
+}
+
+// checkObjectiveLine holds a talk objective to its NPC and what that NPC says
+// about the quest (R55), and refuses a line on any other kind.
+func (v *validator) checkObjectiveLine(file, at string, o objectiveFile) {
+	switch facts.Kind(o.Kind) {
+	case facts.KindNPCTalked:
+		if _, named := o.Filter[facts.AttrNPC]; !named {
+			v.refuse(file, faultTalkNamesNoNPC, at)
+		}
+		if strings.TrimSpace(o.Line) == "" {
+			v.refuse(file, faultMissingQuestLine, at+" line")
+		}
+	default:
+		if _, known := factAttributes[facts.Kind(o.Kind)]; known && o.Line != "" {
+			v.refuse(file, faultLineOffTalk, fmt.Sprintf("%s line on %s", at, o.Kind))
+		}
+	}
 }
 
 func (v *validator) checkRewards(file string, r rewardsFile) {
@@ -412,7 +434,7 @@ func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition
 		if filter == nil {
 			filter = map[string]string{}
 		}
-		d.Objectives = append(d.Objectives, Objective{Kind: facts.Kind(o.Kind), Filter: filter, Count: o.Count, Label: o.Label})
+		d.Objectives = append(d.Objectives, Objective{Kind: facts.Kind(o.Kind), Filter: filter, Count: o.Count, Label: o.Label, Line: o.Line})
 	}
 	for _, item := range f.Rewards.Items {
 		d.Rewards.Items = append(d.Rewards.Items, ItemReward{TemplateID: item.Template, Name: itemTemplates[item.Template], Quantity: item.Quantity})

@@ -60,6 +60,7 @@ type goldenObjective struct {
 	Count  int               `json:"count"`
 	Kind   string            `json:"kind"`
 	Filter map[string]string `json:"filter"`
+	Line   string            `json:"line,omitempty"`
 }
 
 type goldenRewards struct {
@@ -92,7 +93,7 @@ func goldenOf(catalogue *Catalogue) questsGolden {
 			QuestLines:    goldenQuestLines{Offer: d.Lines.Offer, TurnIn: d.Lines.TurnIn, InProgress: d.Lines.InProgress},
 		}
 		for _, o := range d.Objectives {
-			q.Objectives = append(q.Objectives, goldenObjective{Label: o.Label, Count: o.Count, Kind: string(o.Kind), Filter: o.Filter})
+			q.Objectives = append(q.Objectives, goldenObjective{Label: o.Label, Count: o.Count, Kind: string(o.Kind), Filter: o.Filter, Line: o.Line})
 		}
 		for _, item := range d.Rewards.Items {
 			q.Rewards.Items = append(q.Rewards.Items, goldenItemsLine{TemplateID: item.TemplateID, Name: item.Name, Quantity: item.Quantity})
@@ -137,7 +138,9 @@ func TestGoldenOf_HoldsWhatTheClientShows(t *testing.T) {
 	assert.Equal(t, goldenPrerequisite{Quests: []string{"talk"}, MinLevel: 2}, k.Prerequisites)
 	assert.Equal(t, "Bone archers put down", k.Objectives[0].Label)
 	assert.Equal(t, 10, k.Objectives[0].Count)
+	assert.Empty(t, k.Objectives[0].Line, "only a talk objective has a line")
 	assert.Equal(t, []goldenItemsLine{{TemplateID: potion, Name: "Superior Heal Potion", Quantity: 2}}, k.Rewards.Items)
 	assert.Equal(t, goldenQuestLines{Offer: "Ten of them.", TurnIn: "Good.", InProgress: "Not yet."}, k.QuestLines)
 	assert.Equal(t, "warden", golden.Quests[1].TurnIn, "the turn-in NPC defaults to the giver in the golden too")
+	assert.Equal(t, "Your name, then.", golden.Quests[1].Objectives[0].Line, "a talk objective's line is in the golden (R55)")
 }
