@@ -1166,6 +1166,8 @@ export class HubScene extends Phaser.Scene {
       // marks its character (FS-NCC9J §Change: Changing character leaves the party, C8, C9). An
       // invite left open lapses in its minute, or is spent if they come back as another (C2)
       usePartyStore.getState().forgetInvites();
+      // the quests are the character's (FS-VHYYH R19): the roster may choose another
+      useQuestStore.getState().clear();
       this.scene.start("MainMenuScene");
     });
     socketManager.onError(ActionType.LeaveHub, (info) => {

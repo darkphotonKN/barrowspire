@@ -64,16 +64,6 @@ export function questDefinition(id: string): QuestDef | undefined {
   return BY_ID.get(id);
 }
 
-/** The quests an NPC gives, in the golden's order. */
-export function questsGivenBy(npcId: string): QuestDef[] {
-  return QUESTS.filter((q) => q.giver === npcId);
-}
-
-/** The quests turned in to an NPC, in the golden's order. */
-export function questsTurnedInTo(npcId: string): QuestDef[] {
-  return QUESTS.filter((q) => q.turn_in === npcId);
-}
-
 // ---- the golden's shape ----
 
 type Faults = string[];

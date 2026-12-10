@@ -30,6 +30,15 @@ describe("the quest store (FS-VHYYH R58)", () => {
     expect({ held, available, refusal }).toEqual({ held: [], available: [], refusal: null });
   });
 
+  it("should let go of the whole list and any refusal on clear, as when the character leaves (R19)", () => {
+    const store = createQuestStore();
+    store.getState().apply(list());
+    store.getState().refuse({ command: "accept_quest", quest_id: "thin_the_dead", message: "x", reason: "busy" });
+    store.getState().clear();
+    const { held, available, cap, refusal } = store.getState();
+    expect({ held, available, cap, refusal }).toEqual({ held: [], available: [], cap: 0, refusal: null });
+  });
+
   it("should hold the held quests with state and progress, the available ids and the cap after a quest list", () => {
     const store = createQuestStore();
     store.getState().apply(list());

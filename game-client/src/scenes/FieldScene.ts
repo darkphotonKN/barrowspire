@@ -141,6 +141,7 @@ import { gateKind, gateRoads, gateSign, type GateKind } from "./fieldGates";
 import { afterFrameSetUp, boundCamera, followWith, relayoutOn, viewport, zoomWorldView } from "@/render/viewport";
 import { usePartyStore } from "@/stores/partyStore";
 import { useGameStore } from "@/stores/gameStore";
+import { useQuestStore } from "@/stores/questStore";
 import { browserFieldChartStore, type FieldChartStore } from "@/ui/fieldChart";
 import { FieldChartKeeper } from "@/ui/fieldChartKeeper";
 import { fieldMap } from "@/ui/fieldMap";
@@ -708,6 +709,8 @@ export class FieldScene extends Phaser.Scene {
     socketManager.on("world_left", () => {
       if (!this.leavingHub) return;
       this.leavingHub = false;
+      // the quests are the character's (FS-VHYYH R19): the roster may choose another
+      useQuestStore.getState().clear();
       this.scene.start("MainMenuScene");
     });
     socketManager.onError(ActionType.LeaveHub, (info) => {

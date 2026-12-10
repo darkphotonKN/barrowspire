@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import golden from "./quests.golden.json";
-import { QUESTS, questDefinition, questsGivenBy, questsTurnedInTo, questGoldenFaults } from "./quests";
+import { QUESTS, questDefinition, questGoldenFaults } from "./quests";
 
 // FS-VHYYH R8, R59: the client's copy of the quest definitions is the golden file the Go test writes;
 // this test holds the file to its shape, so a server change the client has not caught up with fails here.
@@ -68,18 +68,5 @@ describe("questDefinition (FS-VHYYH R8, R9)", () => {
   it("should have no definition for an id the golden lacks, or a name off the object", () => {
     expect(questDefinition("slay_the_lich_lord")).toBeUndefined();
     expect(questDefinition("toString")).toBeUndefined();
-  });
-});
-
-describe("questsGivenBy and questsTurnedInTo (FS-VHYYH R2)", () => {
-  it("should list the Warden's quests in the golden's order", () => {
-    const ids = ["a_word_with_the_confessor", "come_back_alive", "thin_the_dead"];
-    expect(questsGivenBy("warden").map((q) => q.id)).toEqual(ids);
-    expect(questsTurnedInTo("warden").map((q) => q.id)).toEqual(ids);
-  });
-
-  it("should list nothing for an NPC that gives and takes no quest", () => {
-    expect(questsGivenBy("confessor")).toEqual([]);
-    expect(questsTurnedInTo("confessor")).toEqual([]);
   });
 });
