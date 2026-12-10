@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-12
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-3, I-VHYYH-4]
 labels: [blocked]
@@ -16,13 +16,13 @@ A client store holding the quest list, updated by the quest list and progress me
 
 ## Acceptance Criteria
 
-- [ ] The store holds held quests with state and progress, and the available ids, after a quest list message.
-- [ ] A progress message updates one objective and the quest's state.
-- [ ] A held quest with no definition in the golden file is dropped from every selector.
-- [ ] Selectors answer: quests for the log, quests an NPC id offers, quests ready to turn in to an NPC id, any quest ready.
-- [ ] The golden-file test fails on a malformed file.
-- [ ] Messages arriving while art loads are held and applied after.
-- [ ] Tests pass
+- [x] The store holds held quests with state and progress, and the available ids, after a quest list message.
+- [x] A progress message updates one objective and the quest's state.
+- [x] A held quest with no definition in the golden file is dropped from every selector.
+- [x] Selectors answer: quests for the log, quests an NPC id offers, quests ready to turn in to an NPC id, any quest ready.
+- [x] The golden-file test fails on a malformed file.
+- [x] Messages arriving while art loads are held and applied after.
+- [x] Tests pass
 
 ## Blocked By
 
