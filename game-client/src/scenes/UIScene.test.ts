@@ -650,7 +650,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     });
     scene.create();
     const live = () => zones.filter((z) => !z.destroyed);
-    const plate = (icon: "menu" | "inventory" | "character" | "party" | "mail" | "tree" | "book") => {
+    const plate = (icon: "menu" | "inventory" | "character" | "party" | "mail" | "tree" | "book" | "quests") => {
       const f = cornerIconFrame(icon, viewport);
       return live().find((z) => z.x === f.x && z.y === f.y);
     };
@@ -687,9 +687,10 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     const { live, plate } = created("hub");
 
     // Menu, Inventory, Character, Party, the passive tree's Tree (FS-8RZ51 R32) and the class book's Book,
-    // greyed outside a run (FS-X2CMM R36)
-    expect(live()).toHaveLength(6);
+    // greyed outside a run (FS-X2CMM R36), and the quest log's (FS-VHYYH R52)
+    expect(live()).toHaveLength(7);
     expect(plate("tree")).toBeDefined();
+    expect(plate("quests")).toBeDefined();
     expect(plate("book")).toBeDefined();
     expect(plate("mail")).toBeUndefined();
   });
@@ -701,7 +702,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
 
     report("field");
 
-    expect(live()).toHaveLength(7);
+    expect(live()).toHaveLength(8);
     expect(plate("mail")).toBeDefined();
   });
 

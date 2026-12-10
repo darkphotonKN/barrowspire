@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 const { RUN_ACTIONS } = await import("@/scenes/runActions");
 const { controlRows, drawControlsPanel } = await import("./controlsPanel");
-const { QUEST_LOG_KEY } = await import("./questLogModel");
+const { QUEST_LOG_KEY } = await import("./questLogKey");
 
 // The run's controls panel (H), drawn as the run drew it, now by the UI scene (FS-TQZ5J § Change: Phase 3,
 // R50, R59; the note on ADR-0086 2.3). Moved here from BarrowspireScene.test.ts with the panel.

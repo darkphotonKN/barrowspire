@@ -37,7 +37,7 @@ import { passiveTreeCommands } from "@/ui/passiveTreeCommands";
 import { UiQuestLogSlot } from "@/ui/uiSceneQuests";
 import { mountQuestLog } from "@/ui/QuestLogPanel";
 import { questLogCommands } from "@/ui/questLogCommands";
-import { QUEST_LOG_KEY } from "@/ui/questLogModel";
+import { QUEST_LOG_KEY } from "@/ui/questLogKey";
 import { socketManager } from "@/utils/class/SocketManager";
 import { isTextEntry } from "@/ui/partyPanelLayout";
 import { mountGearPieces } from "@/ui/gearPieces";
@@ -531,7 +531,7 @@ export class UIScene extends Phaser.Scene {
     // commands over the app's socket, their refusals claimed here, open or not (R38; ADR-0085 Decision 2)
     const tree = new UiTreeSlot(bridge, (_world, wiring) => mountPassiveTree(this, wiring), {
       gear: { close: () => gear.close() },
-      marker: (on) => corner.mark(on),
+      marker: (on) => corner.mark("tree", on),
       commands: passiveTreeCommands(socketManager),
     });
     // the class book for the run, fed the character the gear is, its opening closing the gear and the tree, its
@@ -541,16 +541,6 @@ export class UIScene extends Phaser.Scene {
       tree: { close: () => tree.close() },
       others: () => this.bookOthers(),
       now: () => this.time.now,
-    });
-    // the quest log for each world, fed the quest store, its opening closing the gear, the tree and the book,
-    // stepping aside for any window opened after it (FS-VHYYH R48–R51); it abandons through its own commands
-    // over the app's socket (R50; ADR-0085 Decision 2)
-    const quests = new UiQuestLogSlot(bridge, (_world, wiring) => mountQuestLog(this, wiring), {
-      gear: { close: () => gear.close() },
-      tree: { close: () => tree.close() },
-      book: { close: () => book.close() },
-      others: () => this.questOthers(),
-      commands: questLogCommands(socketManager),
     });
     const corner = new UiCornerRow(
       bridge,
@@ -564,7 +554,21 @@ export class UIScene extends Phaser.Scene {
       },
       { isOpen: () => tree.isOpen(), toggle: () => tree.toggle() },
       { isOpen: () => book.isOpen(), toggle: () => book.toggle() },
+      // the quest log icon, at the row's left end (FS-VHYYH R52)
+      { isOpen: () => quests.isOpen(), toggle: () => quests.toggle() },
     );
+    // the quest log for each world, fed the quest store, its opening closing the gear, the tree and the book,
+    // stepping aside for any window opened after it (FS-VHYYH R48–R51); it abandons through its own commands
+    // over the app's socket (R50; ADR-0085 Decision 2)
+    const quests = new UiQuestLogSlot(bridge, (_world, wiring) => mountQuestLog(this, wiring), {
+      gear: { close: () => gear.close() },
+      tree: { close: () => tree.close() },
+      book: { close: () => book.close() },
+      others: () => this.questOthers(),
+      commands: questLogCommands(socketManager),
+      // the corner icon's ember mark while a held quest is ready to turn in (R53)
+      marker: (on) => corner.mark("quests", on),
+    });
     // the run's settlement record, drawn from its data at its anchor (§ Change: Phase 3, R57), and its
     // controls panel, the UI scene's own (R56)
     const record = new UiRecordSlot(

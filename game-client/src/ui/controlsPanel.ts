@@ -13,7 +13,7 @@ import type Phaser from "phaser";
 import { RUN_ACTIONS } from "@/scenes/runActions";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { abilityCopy } from "./abilityCopy";
-import { QUEST_LOG_KEY } from "./questLogModel";
+import { QUEST_LOG_KEY } from "./questLogKey";
 import { drawPanelFrame, drawPanelTitle, type FrameRect } from "./panelFrame";
 import type { Rect } from "./partyPanelLayout";
 

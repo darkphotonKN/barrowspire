@@ -13,9 +13,14 @@ import { CORNER_ICON_GAP, CORNER_ICON_W, CORNER_ICONS, CORNER_MARGIN } from "./h
 /** The window's left edge and its gap from the canvas bottom, in every world (R18). */
 export const CHAT_WINDOW_X = 10;
 export const CHAT_WINDOW_MARGIN = 16;
-/** How far the corner icon row reaches in from the view's right edge, margin included. */
-const CORNER_ROW_REACH =
-  CORNER_MARGIN + CORNER_ICONS.length * CORNER_ICON_W + (CORNER_ICONS.length - 1) * CORNER_ICON_GAP;
+/**
+ * The icons the window mirrors: the row up to the class book. The quest log's eighth, left of the book
+ * (FS-VHYYH R52), is not mirrored: a window 56 px wider leaves the ability bar and its pouch no room
+ * between the two at the narrowest width (FS-Q18Q3 R9), so the window keeps its width.
+ */
+const MIRRORED_ICONS = CORNER_ICONS.indexOf("book") + 1;
+/** How far the mirrored icons reach in from the view's right edge, margin included. */
+const CORNER_ROW_REACH = CORNER_MARGIN + MIRRORED_ICONS * CORNER_ICON_W + (MIRRORED_ICONS - 1) * CORNER_ICON_GAP;
 /**
  * The window's width (R19): its right edge mirrors the corner row's left end (the class book's
  * plate), the same distance in from the left as the row reaches in from the right, so the bottom

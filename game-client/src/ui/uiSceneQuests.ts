@@ -15,7 +15,8 @@
  * (`reportUi({ quests })`), so the bridge's `gearOpened` ends a world's aim as it opens, and the interface
  * sounds' window rule plays the tree's panel sounds for it (R51).
  *
- * The log redraws from the store whenever the store changes while it is open (R58). Its abandon (R50) asks
+ * The log redraws from the store whenever the store changes while it is open (R58), and the store sets the
+ * corner icon's ember mark, open or not, while any held quest is ready to turn in (R53). Its abandon (R50) asks
  * first: the ask is the slot's, the press and the answer the piece's, and Abandon sends through the log's
  * own commands (ADR-0085 Decision 2), never a bridge request; the quest leaves the log as the server's new
  * quest list lands. A refused abandon's words stand in the log until it closes.
@@ -26,7 +27,7 @@
 
 import type { StoreApi } from "zustand";
 import { ActionType } from "@/assets/types/client";
-import { useQuestStore, type QuestStoreState } from "@/stores/questStore";
+import { anyReady, useQuestStore, type QuestStoreState } from "@/stores/questStore";
 import type { QuestLogCommands } from "./questLogCommands";
 import { questLogView, type QuestLogView } from "./questLogModel";
 import { screenOwned, type UiBridge, type World, type WorldReport } from "./uiBridge";
@@ -76,6 +77,8 @@ export interface QuestLogDeps {
   store?: StoreApi<QuestStoreState>;
   /** The log's own commands (ADR-0085 Decision 2): the abandon. None, and nothing is sent. */
   commands?: QuestLogCommands;
+  /** The corner icon's ember mark, on exactly while a held quest is ready to turn in (R53). */
+  marker?: (on: boolean) => void;
 }
 
 /** What of the bridge the slot reads, asks, acts, plays and reports through. */
@@ -91,6 +94,8 @@ export class UiQuestLogSlot {
   private seen: Readonly<Record<string, boolean>> = {};
   private readonly store: StoreApi<QuestStoreState>;
   private readonly unsubscribe: () => void;
+  /** The mark as last set, so a change that leaves it alone sets nothing. */
+  private marked: boolean | undefined;
 
   constructor(
     private readonly bridge: QuestLogBridge,
@@ -98,8 +103,12 @@ export class UiQuestLogSlot {
     private readonly deps: QuestLogDeps = {},
   ) {
     this.store = deps.store ?? useQuestStore;
-    // the store changing redraws the open log (R58)
-    this.unsubscribe = this.store.subscribe(() => this.redraw());
+    // the store changing redraws the open log (R58) and sets the corner icon's mark (R53), open or not
+    this.unsubscribe = this.store.subscribe(() => {
+      this.redraw();
+      this.mark();
+    });
+    this.mark();
   }
 
   /** Heard each world report, and none as the world leaves: a log for the world reported, kept while it stands. */
@@ -220,6 +229,14 @@ export class UiQuestLogSlot {
       if (abandon) this.deps.commands?.abandon(asking);
       this.redraw();
     });
+  }
+
+  /** The corner icon's mark from the store now (R53): on while any held quest is ready to turn in. */
+  private mark(): void {
+    const on = anyReady(this.store.getState());
+    if (on === this.marked) return;
+    this.marked = on;
+    this.deps.marker?.(on);
   }
 
   private view(): QuestLogView {

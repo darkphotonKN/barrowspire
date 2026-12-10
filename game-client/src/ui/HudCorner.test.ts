@@ -571,3 +571,38 @@ describe("HudCorner (FS-X2CMM R36: the Book icon)", () => {
     expect(refused).toHaveBeenCalledOnce();
   });
 });
+
+// FS-VHYYH §G R52 (I-VHYYH-14): the quest log icon at the row's left end, a bronze knockout, named with its key
+describe("HudCorner (FS-VHYYH R52, R53: the quest log icon and its mark)", () => {
+  afterEach(() => viewport.set({ width: 1080, height: 720, renderScale: 1 }));
+  const questsZone = (env: ReturnType<typeof setup>) => {
+    const f = cornerIconFrame("quests", viewport);
+    return env.zones.find((z) => !z.destroyed && z.x === f.x && z.y === f.y)!;
+  };
+
+  it("should press the quest log icon and name it with its key under the pointer", () => {
+    const press = vi.fn();
+    const env = setup([{ icon: "quests", press }]);
+    questsZone(env).handlers.pointerover();
+    expect(env.liveTexts().map((t) => t.words)).toContain("Quest log (J)");
+    questsZone(env).handlers.pointerdown();
+    expect(press).toHaveBeenCalledOnce();
+  });
+
+  it("should carry the ember mark at its top right while marked, and none after (R53)", () => {
+    const env = setup([{ icon: "menu" }, { icon: "quests", press: () => {} }], "ok");
+    const f = cornerIconFrame("quests", viewport);
+    const marks = () => env.textures.filter((t) => !t.destroyed && t.x === f.x + f.width / 2 + 12 && t.y === f.y + f.height / 2 - 12);
+    expect(marks()).toHaveLength(0);
+    env.corner.mark("quests", true);
+    expect(marks()).toHaveLength(1);
+    env.corner.mark("quests", false);
+    expect(marks()).toHaveLength(0);
+  });
+
+  it("should draw the quest log icon in lines where no texture can be made, its slot never empty", () => {
+    const env = setup([{ icon: "quests", press: () => {} }]);
+    const drawn = env.graphics.filter((g) => !g.destroyed && g.calls.length > 0);
+    expect(drawn.length).toBeGreaterThan(0);
+  });
+});

@@ -49,6 +49,7 @@ function onSlot() {
   });
   const built: BuiltLog[] = [];
   const sent: [string, unknown][] = [];
+  const marks: boolean[] = [];
   const store = createQuestStore();
   const ground = {};
   const shut = (key: "inventory" | "tree" | "book", count: keyof typeof closes) => ({
@@ -88,9 +89,10 @@ function onSlot() {
       others: () => ({ ...windows }),
       store,
       commands: questLogCommands({ sendMessage: (action, payload) => void sent.push([action, payload]) }),
+      marker: (on) => void marks.push(on),
     },
   );
-  return { bridge, heard, slot, built, windows, closes, sent, store, ground };
+  return { bridge, heard, slot, built, windows, closes, sent, store, ground, marks };
 }
 
 describe("the quest log slot's toggle (FS-VHYYH R48)", () => {
@@ -329,5 +331,24 @@ describe("the quest log's abandon (FS-VHYYH R50)", () => {
     t.store.getState().refuse({ command: "accept_quest", quest_id: "thin_the_dead", message: "Your quest log is full.", reason: "log_full" });
     t.slot.close();
     expect(t.store.getState().refusal?.command).toBe("accept_quest");
+  });
+});
+
+describe("the quest log's mark (FS-VHYYH R53)", () => {
+  it("should set the corner mark exactly while a held quest is ready to turn in, from the store, open or not", () => {
+    const t = onSlot();
+    t.store.getState().apply(list());
+    t.store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" });
+    t.store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" });
+    t.store.getState().apply(list({ held: [{ quest_id: "thin_the_dead", state: "paying_out", progress: [10] }] }));
+    expect(t.marks).toEqual([false, true, false]);
+  });
+
+  it("should set the mark as it is made, from what the store already holds", () => {
+    const store = createQuestStore();
+    store.getState().apply(list({ held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }] }));
+    const marks: boolean[] = [];
+    new UiQuestLogSlot(new GameUiBridge(), () => ({}) as never, { store, marker: (on) => void marks.push(on) });
+    expect(marks).toEqual([true]);
   });
 });

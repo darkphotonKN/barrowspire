@@ -7,17 +7,10 @@
  * is the server's, as the store holds it. Pure, no Phaser: `QuestLogPanel` draws it.
  */
 
-import type { RunKeyBinding } from "@/scenes/runActions";
 import { questLog, type QuestDefinitions, type QuestStoreState } from "@/stores/questStore";
 import { questDefinition, type QuestRewards } from "@/data/quests";
 import { npcName } from "@/data/npcNames";
 import { ActionType, type QuestState } from "@/assets/types/client";
-
-/**
- * The quest log's key in every world (R48): a tunable, read by whatever binds it (`keydown-${key}`) and
- * whatever shows it (the corner icon's label, the run's controls panel, R52, R60).
- */
-export const QUEST_LOG_KEY = { key: "J", label: "J" } as const satisfies RunKeyBinding;
 
 /** The window's one title (FS-3EBCA R20). Never "journal": that is the archer's page (CONTEXT). */
 export const QUEST_LOG_TITLE = "Quest Log";
