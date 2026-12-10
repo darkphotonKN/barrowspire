@@ -124,7 +124,7 @@ func ashmarSandsStamps() []PlacedStamp {
 	placed = append(placed,
 		// the gate stele, by the north gate, beside its arrival
 		PlacedStamp{Stamp: StampStele("sands_gate_stele"), At: FieldPoint{X: 3160, Y: 220}},
-		PlacedStamp{Stamp: StampOasis("Ishra", "lantern_bearer"), At: ashmarSandsOasis},
+		PlacedStamp{Stamp: StampOasis("ishra", "Ishra", "lantern_bearer"), At: ashmarSandsOasis},
 		// the well-stone on the pool's south-west bank
 		PlacedStamp{Stamp: StampStele("sands_well_stone"), At: FieldPoint{X: 2830, Y: 1480}},
 		PlacedStamp{Stamp: StampBuriedStatue("sands_statue_north"), At: FieldPoint{X: 2200, Y: 900}},

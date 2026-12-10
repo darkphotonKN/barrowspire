@@ -822,6 +822,11 @@ export interface GateState {
  */
 export interface NPCState {
   entity_id: UUID;
+  /**
+   * The NPC's stable NPC id, unique within its world, apart from its display name and its
+   * function: quest definitions name NPCs by it (FS-VHYYH §A R7). Nothing reads it yet.
+   */
+  npc_id: string;
   name: string;
   function: "" | "storyteller" | "storekeeper" | "confessor";
   /** How they look, e.g. "green_skirt". Empty for a function NPC. */

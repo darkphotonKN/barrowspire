@@ -335,7 +335,7 @@ func TestFieldLayouts_MonstersSpawnClearOfResidents(t *testing.T) {
 // R33 (FS-X2F2H R81, R82).
 func TestGentleMeadows_HoldsOldMosswick(t *testing.T) {
 	assert.Equal(t,
-		[]FixedResident{{Name: "Old Mosswick", Appearance: "hermit", X: meadowsHutSite.X, Y: meadowsHutSite.Y}},
+		[]FixedResident{{ID: "old_mosswick", Name: "Old Mosswick", Appearance: "hermit", X: meadowsHutSite.X, Y: meadowsHutSite.Y}},
 		laidOutPlaces(t)[FieldGentleMeadows].layout.Residents)
 }
 

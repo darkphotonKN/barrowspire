@@ -226,7 +226,7 @@ func TestAshmarSands_TombsAndOasisStandWhereTheyShould(t *testing.T) {
 	layout := sandsLayoutOf(t)
 	require.Len(t, layout.Residents, 1, "Ishra is its one field resident")
 	ishra := layout.Residents[0]
-	assert.Equal(t, FixedResident{Name: "Ishra", Appearance: "lantern_bearer", X: ishra.X, Y: ishra.Y}, ishra)
+	assert.Equal(t, FixedResident{ID: "ishra", Name: "Ishra", Appearance: "lantern_bearer", X: ishra.X, Y: ishra.Y}, ishra)
 	assert.Less(t, math.Hypot(ishra.X-ashmarSandsOasis.X, ishra.Y-ashmarSandsOasis.Y), 200.0, "at the oasis")
 	assert.Greater(t, ishra.Y, ashmarSandsOasis.Y, "south of the pool")
 }
