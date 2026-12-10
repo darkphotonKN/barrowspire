@@ -1,0 +1,169 @@
+import { describe, expect, it, vi } from "vitest";
+import type { QuestListPayload, QuestRewardedPayload } from "@/assets/types/client";
+import { palette } from "@/utils/canvasPalette";
+import type { Notice, World, WorldReport } from "./uiBridge";
+import {
+  createQuestNoticeChannel,
+  isQuestRewarded,
+  progressNotice,
+  questNoticeLook,
+  rewardedNotice,
+  sayQuestNotices,
+} from "./questNotices";
+
+// FS-VHYYH R57 (stories 5, 16): a notice line when an objective advances, when a quest becomes ready to
+// turn in, and for what a turn-in gave; each world's notice look.
+
+const before = (over: Partial<QuestListPayload> = {}): Pick<QuestListPayload, "held"> => ({
+  held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }],
+  ...over,
+});
+
+const rewarded = (over: Partial<QuestRewardedPayload> = {}): QuestRewardedPayload => ({
+  quest_id: "thin_the_dead",
+  state: "done",
+  given: {
+    gold: 150,
+    experience: 300,
+    items: [{ template_id: "aa900000-0000-0000-0000-000000000003", quantity: 1 }],
+  },
+  ...over,
+});
+
+describe("progressNotice (FS-VHYYH R57)", () => {
+  it("should show the objective's label and its new progress as n / count", () => {
+    const notice = progressNotice(before(), { quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" });
+    expect(notice).toEqual({ kind: "progress", text: "Bone Archers put down: 4 / 10" });
+  });
+
+  it("should show the ready line, not a second progress line, for the message that meets the last objective", () => {
+    const notice = progressNotice(
+      before({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [9] }] }),
+      { quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" },
+    );
+    expect(notice).toEqual({ kind: "ready", text: "Thin the Dead is ready to turn in." });
+  });
+
+  it("should say nothing for a quest not held, an objective it lacks, or a quest without a definition", () => {
+    const msg = { objective: 0, progress: 4, state: "in_progress" as const };
+    expect(progressNotice(before({ held: [] }), { ...msg, quest_id: "thin_the_dead" })).toBeNull();
+    expect(progressNotice(before(), { ...msg, quest_id: "thin_the_dead", objective: 1 })).toBeNull();
+    expect(
+      progressNotice(before({ held: [{ quest_id: "gone_quest", state: "in_progress", progress: [0] }] }), { ...msg, quest_id: "gone_quest" }),
+    ).toBeNull();
+  });
+
+  it("should say nothing for a count that did not advance", () => {
+    expect(progressNotice(before(), { quest_id: "thin_the_dead", objective: 0, progress: 3, state: "in_progress" })).toBeNull();
+  });
+
+  it("should say nothing again for a quest that was already ready", () => {
+    const ready = before({ held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }] });
+    expect(progressNotice(ready, { quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" })).toBeNull();
+  });
+});
+
+describe("rewardedNotice (FS-VHYYH R57, story 16)", () => {
+  it("should show a done turn-in's gold, experience and items, named from the golden", () => {
+    expect(rewardedNotice(rewarded())).toEqual({
+      kind: "rewarded",
+      text: "Thin the Dead turned in: 150 gold, 300 experience, Superior Heal Potion.",
+    });
+  });
+
+  it("should show an item's quantity past one", () => {
+    const given = { gold: 0, experience: 0, items: [{ template_id: "aa900000-0000-0000-0000-000000000003", quantity: 2 }] };
+    expect(rewardedNotice(rewarded({ given }))?.text).toBe("Thin the Dead turned in: Superior Heal Potion x2.");
+  });
+
+  it("should say the rest is on its way for a turn-in paying out", () => {
+    const given = { gold: 0, experience: 0, items: [{ template_id: "aa900000-0000-0000-0000-000000000003", quantity: 1 }] };
+    expect(rewardedNotice(rewarded({ state: "paying_out", given }))?.text).toBe(
+      "Thin the Dead turned in: Superior Heal Potion. The rest is on its way.",
+    );
+  });
+
+  it("should say the rewards are on their way for a turn-in paying out that gave nothing yet", () => {
+    const given = { gold: 0, experience: 0, items: [] };
+    expect(rewardedNotice(rewarded({ state: "paying_out", given }))?.text).toBe("Thin the Dead turned in. Its rewards are on their way.");
+  });
+
+  it("should leave out an item the golden does not name, and say nothing for a quest without a definition", () => {
+    const given = { gold: 150, experience: 0, items: [{ template_id: "not-in-the-golden", quantity: 1 }] };
+    expect(rewardedNotice(rewarded({ given }))?.text).toBe("Thin the Dead turned in: 150 gold.");
+    expect(rewardedNotice(rewarded({ quest_id: "gone_quest" }))).toBeNull();
+  });
+});
+
+describe("isQuestRewarded (FS-VHYYH R47)", () => {
+  it("should take a well-formed quest_rewarded", () => {
+    expect(isQuestRewarded(rewarded())).toBe(true);
+    expect(isQuestRewarded(rewarded({ state: "paying_out", given: { gold: 0, experience: 0, items: [] } }))).toBe(true);
+  });
+
+  it.each([
+    ["no quest id", { ...rewarded(), quest_id: 7 }],
+    ["a state not done or paying out", { ...rewarded(), state: "ready_to_turn_in" }],
+    ["no given", { ...rewarded(), given: null }],
+    ["a gold that is not a count", { ...rewarded(), given: { gold: "150", experience: 0, items: [] } }],
+    ["items not a list", { ...rewarded(), given: { gold: 0, experience: 0, items: null } }],
+    ["an item without a template", { ...rewarded(), given: { gold: 0, experience: 0, items: [{ quantity: 1 }] } }],
+  ])("should drop one with %s", (_why, payload) => {
+    expect(isQuestRewarded(payload)).toBe(false);
+  });
+});
+
+describe("questNoticeLook (FS-VHYYH R57: each world's notice look)", () => {
+  it("should be the town's line in the hub and the field's in a field", () => {
+    expect(questNoticeLook("progress", "hub")).toEqual({ world: "hub" });
+    expect(questNoticeLook("rewarded", "field")).toEqual({ world: "field" });
+  });
+
+  it("should be the run's notification, progress on the neutral backing and the ready and reward lines on the success one", () => {
+    expect(questNoticeLook("progress", "run")).toEqual({ world: "run", backing: palette.hudPanel });
+    expect(questNoticeLook("ready", "run")).toEqual({ world: "run", backing: palette.safe });
+    expect(questNoticeLook("rewarded", "run")).toEqual({ world: "run", backing: palette.safe });
+  });
+});
+
+describe("sayQuestNotices (FS-VHYYH R57: notices in the hub, a field and a run)", () => {
+  const bridgeIn = (world: World | null) => {
+    const said: Notice[] = [];
+    const bridge = {
+      world: world ? ({ world } as WorldReport) : null,
+      notice: (n: Notice) => void said.push(n),
+    };
+    return { bridge, said };
+  };
+
+  it.each(["hub", "field", "run"] as const)("should say a quest notice in the %s with that world's look", (world) => {
+    const channel = createQuestNoticeChannel();
+    const { bridge, said } = bridgeIn(world);
+    sayQuestNotices(bridge, channel);
+
+    channel.say({ kind: "ready", text: "Thin the Dead is ready to turn in." });
+
+    expect(said).toEqual([{ text: "Thin the Dead is ready to turn in.", look: questNoticeLook("ready", world) }]);
+  });
+
+  it("should say nothing while no world is reported, nor after it is stopped", () => {
+    const channel = createQuestNoticeChannel();
+    const { bridge, said } = bridgeIn(null);
+    const stop = sayQuestNotices(bridge, channel);
+    channel.say({ kind: "progress", text: "Bone Archers put down: 4 / 10" });
+    expect(said).toEqual([]);
+
+    bridge.world = { world: "hub" } as WorldReport;
+    stop();
+    channel.say({ kind: "progress", text: "Bone Archers put down: 5 / 10" });
+    expect(said).toEqual([]);
+  });
+
+  it("should drop a null notice on the channel", () => {
+    const channel = createQuestNoticeChannel();
+    const heard = vi.fn();
+    channel.listen(heard);
+    channel.say(null);
+    expect(heard).not.toHaveBeenCalled();
+  });
+});

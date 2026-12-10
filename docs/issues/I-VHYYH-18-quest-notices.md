@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-18
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-12]
 labels: [blocked]
@@ -16,11 +16,11 @@ Notice lines in every world: an objective's label and new progress when it advan
 
 ## Acceptance Criteria
 
-- [ ] A progress message shows the label and `n / count`.
-- [ ] The message that makes a quest ready shows the ready line, not a second progress line.
-- [ ] A turn-in's result shows its gold, experience and items.
-- [ ] Notices show in the hub, a field and a run with each world's notice look.
-- [ ] Tests pass
+- [x] A progress message shows the label and `n / count`.
+- [x] The message that makes a quest ready shows the ready line, not a second progress line.
+- [x] A turn-in's result shows its gold, experience and items.
+- [x] Notices show in the hub, a field and a run with each world's notice look.
+- [x] Tests pass
 
 ## Blocked By
 

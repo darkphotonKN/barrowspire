@@ -473,3 +473,20 @@ export interface QuestProgressPayload {
   progress: number;
   state: QuestState;
 }
+
+/** One item a turn-in gave, by template: the client names it from the golden (FS-VHYYH R59). */
+export interface QuestRewardedItem {
+  template_id: string;
+  quantity: number;
+}
+
+/**
+ * `quest_rewarded` (FS-VHYYH R47): what a turn-in gave, sent after the quest list when it reaches
+ * paying out or done, and again when owed rewards land at a later seat. `given` is what landed in this
+ * step only; `paying_out` means more is still owed.
+ */
+export interface QuestRewardedPayload {
+  quest_id: string;
+  state: "done" | "paying_out";
+  given: { gold: number; experience: number; items: QuestRewardedItem[] };
+}

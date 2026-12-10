@@ -391,6 +391,7 @@ const { fitGame, viewport } = await import("@/render/viewport");
 const { Viewport } = await import("@/render/viewport/viewport");
 const { GameUiBridge, NO_FACTS, lendUiBridge } = await import("@/ui/uiBridge");
 const { cornerIconFrame } = await import("@/ui/hudCornerLayout");
+const { questNotices } = await import("@/ui/questNotices");
 
 /** A camera that records its size and zoom as the viewport fits it. */
 function camera() {
@@ -840,6 +841,22 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       expect(shown(labels)).toEqual(["A line.", "Escape door opened!"]);
       timers[0].fn();
       expect(shown(labels)).toEqual(["Escape door opened!"]);
+    });
+
+    // FS-VHYYH R57: a quest notice the socket says is drawn as the reported world's notices are. The
+    // channel is the app's, which every earlier test's scene still hears, so this scene's ear is caught.
+    it.each(["hub", "field", "run"] as const)("should draw a quest notice said on the quest notice channel in the %s", (world) => {
+      let hear: ((notice: { kind: "progress"; text: string }) => void) | undefined;
+      const listen = vi.spyOn(questNotices, "listen").mockImplementation((listener) => {
+        hear = listener;
+        return () => {};
+      });
+      const { labels } = created(world);
+      listen.mockRestore();
+
+      hear?.({ kind: "progress", text: "Bone Archers put down: 4 / 10" });
+
+      expect(shown(labels)).toEqual(["Bone Archers put down: 4 / 10"]);
     });
   });
 });

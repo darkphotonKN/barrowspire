@@ -6,6 +6,7 @@ import { usePartyStore } from "../../stores/partyStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useMailboxStore } from "../../stores/mailboxStore";
 import { questLog, useQuestStore } from "../../stores/questStore";
+import { questNotices, type QuestNotice } from "@/ui/questNotices";
 import type { Character } from "@/characters/roster";
 import { classDefaults } from "@/data/classDefaults";
 
@@ -927,6 +928,64 @@ describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds th
 
     expect(refused).toHaveBeenCalledTimes(1);
     expect(useQuestStore.getState().refusal?.reason).toBe("log_full");
+  });
+
+  // FS-VHYYH R57: the quest notices, said on the quest notice channel for the UI scene to show.
+  const listenNotices = () => {
+    const said: QuestNotice[] = [];
+    const stop = questNotices.listen((n) => void said.push(n));
+    return { said, stop };
+  };
+
+  it("says no notice for the quest_list sent at a seat, and a progress line for a live quest_progress", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+
+    old.receive({ action: "quest_list", payload: list });
+    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" } });
+    stop();
+
+    expect(said).toEqual([{ kind: "progress", text: "Bone Archers put down: 4 / 10" }]);
+  });
+
+  it("says the ready line, from the store's move to ready to turn in, for the quest_progress that makes a quest ready", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+
+    old.receive({ action: "quest_list", payload: { ...list, held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [9] }] } });
+    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" } });
+    stop();
+
+    expect(said).toEqual([{ kind: "ready", text: "Thin the Dead is ready to turn in." }]);
+    expect(useQuestStore.getState().held[0].state).toBe("ready_to_turn_in");
+  });
+
+  it("says what a quest_rewarded gave, and still tells its listener", () => {
+    const { manager, old } = setup();
+    const heard = vi.fn();
+    manager.on("quest_rewarded", heard);
+    const { said, stop } = listenNotices();
+    const payload = {
+      quest_id: "thin_the_dead",
+      state: "done",
+      given: { gold: 150, experience: 300, items: [{ template_id: "aa900000-0000-0000-0000-000000000003", quantity: 1 }] },
+    };
+
+    old.receive({ action: "quest_rewarded", payload });
+    stop();
+
+    expect(said).toEqual([{ kind: "rewarded", text: "Thin the Dead turned in: 150 gold, 300 experience, Superior Heal Potion." }]);
+    expect(heard).toHaveBeenCalledWith(payload);
+  });
+
+  it("drops a malformed quest_rewarded unsaid", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+
+    old.receive({ action: "quest_rewarded", payload: { quest_id: "thin_the_dead", state: "done", given: { gold: "150" } } });
+    stop();
+
+    expect(said).toEqual([]);
   });
 
   it("sends the quest commands as the ActionMap names them", () => {
