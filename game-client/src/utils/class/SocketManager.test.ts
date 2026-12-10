@@ -978,6 +978,32 @@ describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds th
     expect(heard).toHaveBeenCalledWith(payload);
   });
 
+  it("writes what a quest_rewarded gave into the chat window as a system line", () => {
+    const { old } = setup();
+    const payload = {
+      quest_id: "thin_the_dead",
+      state: "done",
+      given: { gold: 150, experience: 0, items: [{ template_id: "aa900000-0000-0000-0000-000000000003", quantity: 1 }] },
+    };
+
+    old.receive({ action: "quest_rewarded", payload });
+
+    expect(useChatStore.getState().lines.at(-1)).toEqual({
+      kind: "system",
+      code: "quest_rewarded",
+      text: "Thin the Dead turned in: 150 gold, Superior Heal Potion.",
+    });
+  });
+
+  it("writes nothing into the chat window for a malformed quest_rewarded", () => {
+    const { old } = setup();
+    const before = useChatStore.getState().lines.length;
+
+    old.receive({ action: "quest_rewarded", payload: { quest_id: "thin_the_dead", state: "done", given: { gold: "150" } } });
+
+    expect(useChatStore.getState().lines.length).toBe(before);
+  });
+
   it("drops a malformed quest_rewarded unsaid", () => {
     const { old } = setup();
     const { said, stop } = listenNotices();
