@@ -20,6 +20,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components/metrics"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/levelgen"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/messaging"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/navigation"
@@ -271,6 +272,10 @@ type Session struct {
 	// parties is who is in which party, read as a take's gold is split; nil
 	// puts every delver in a party of one. Guarded by buildMu. FS-T60CR §B R9.
 	parties PartyView
+	// facts is the process's one fact outlet this world publishes to, set by
+	// the host as it builds a run or a field; nil publishes nothing. Guarded
+	// by buildMu, as the tick reads it. FS-VHYYH §B R10, ADR-0122.
+	facts *facts.Outlet
 }
 
 // SeatReleaseAfter is how long a run keeps a seat for a matched player still
@@ -494,10 +499,14 @@ func newSession(sessionCloser SessionCloser, sender *messaging.MessageSender, se
 	if bounds.Type == types.WorldTypeField {
 		s.SubscribeKills(newFieldKillCredit(s))
 		s.SubscribeKills(newFieldDrops(s, sharedLootRand{}))
+		// and is stated as a fact to the killer alone (FS-VHYYH §B R12)
+		s.SubscribeKills(newFieldKillFacts(s))
 		// and a field sleeps while empty (FS-JMQ16 §F R23)
 		s.sleep = newFieldSleep(time.Now)
 	} else {
 		s.SubscribeKills(NewKillExperience(em, runExperience))
+		// and is stated as a fact to every delver in play (FS-VHYYH §B R12)
+		s.SubscribeKills(newRunKillFacts(s))
 		s.SubscribeKills(newMonsterDrops(s, sharedLootRand{}))
 		// the top boss's fall opens the way out (FS-R82P4 §A R3)
 		s.SubscribeKills(newWayOut(s))
@@ -1226,6 +1235,23 @@ type KillConsumer interface {
 // building the session, before its loop starts: the tick reads the list unlocked.
 func (s *Session) SubscribeKills(consumer KillConsumer) {
 	s.killConsumers = append(s.killConsumers, consumer)
+}
+
+// UseFacts has the world publish its facts to outlet, the process's one fact
+// outlet (ADR-0122). The host sets it as it builds a run or a field; without
+// one, the world publishes nothing. Set under buildMu, as the tick reads it.
+func (s *Session) UseFacts(outlet *facts.Outlet) {
+	s.buildMu.Lock()
+	defer s.buildMu.Unlock()
+	s.facts = outlet
+}
+
+// FactOutlet is the outlet the world publishes its facts to (UseFacts); nil
+// for a world that publishes none.
+func (s *Session) FactOutlet() *facts.Outlet {
+	s.buildMu.Lock()
+	defer s.buildMu.Unlock()
+	return s.facts
 }
 
 // publishKills hands this tick's kill records to every consumer, in order.
