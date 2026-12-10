@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-15
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-2, I-VHYYH-12]
 labels: [blocked]
@@ -16,12 +16,12 @@ Over each hub and field NPC: an exclamation mark when a quest it gives is availa
 
 ## Acceptance Criteria
 
-- [ ] The exclamation mark shows over the giver of an available quest and nowhere else.
-- [ ] The question mark shows over the turn-in NPC of a ready quest; it wins over the exclamation mark.
-- [ ] No marker for a quest in progress or one not available.
-- [ ] Markers change when the quest list changes, without a reseat.
-- [ ] The function NPC marker is unchanged.
-- [ ] Tests pass
+- [x] The exclamation mark shows over the giver of an available quest and nowhere else.
+- [x] The question mark shows over the turn-in NPC of a ready quest; it wins over the exclamation mark.
+- [x] No marker for a quest in progress or one not available.
+- [x] Markers change when the quest list changes, without a reseat.
+- [x] The function NPC marker is unchanged.
+- [x] Tests pass
 
 ## Blocked By
 

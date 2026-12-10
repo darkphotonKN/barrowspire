@@ -16,6 +16,15 @@ export {
   type BarBox,
   type BarPainter,
 } from "./healthBar";
-export { NPC_NAME_PX, isFunctionNPC, sigilPoints } from "./npc";
+export { NPC_NAME_PX, SIGIL_H, isFunctionNPC, sigilPoints } from "./npc";
+export {
+  QUEST_MARK_GAP,
+  QUEST_MARK_H,
+  paintMarkerShapes,
+  questMarkKind,
+  questMarkShapes,
+  type MarkerPainter,
+  type QuestMarkKind,
+} from "./quest";
 export { NameplateTitle, TITLE_LINE_PX } from "./titleLine";
 export { TEAMMATE_BAR, paintTeammateBar, teammateBarTop, type TeammateBarPainter } from "./teammateBar";

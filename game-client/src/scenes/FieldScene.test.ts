@@ -82,6 +82,9 @@ const { gearOver, menuOver, partyPanelOver, uiSceneOn } = await import("@/ui/uiS
 const { chatWiring } = await import("@/ui/uiSceneChat");
 const { FieldLoreObjects } = await import("./fieldLoreObjects");
 const { FieldResidentViews } = await import("./fieldResidentViews");
+const { questsPort } = await import("./questPort");
+const { createQuestStore } = await import("@/stores/questStore");
+const { FIELD_MARKER_OUTLINE, MARKER_DEPTH } = await import("@/render/markers");
 const { fieldLoreOf } = await import("@/ui/fieldLore");
 /** Whether the UI scene's chat may take the keys over the field (FS-TQZ5J § Change: Batch 6, R126). */
 const chatMayOpen = (field: object) => chatWiring(uiSceneOn(field, "field", { row: false }).bridge).mayOpen();
@@ -946,7 +949,7 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
       wasd: unknown;
       sendMovementIntent(): void;
     };
-    scene.residents = new FieldResidentViews({ place: () => ({ parts: [], body: () => undefined, show: () => {}, setVisible: () => {}, destroy: () => {} }) }, () => scene.ui);
+    scene.residents = new FieldResidentViews({ place: () => ({ parts: [], body: () => undefined, show: () => {}, setVisible: () => {}, mark: () => {}, destroy: () => {} }) }, () => scene.ui, questsPort({ sendMessage: () => {} }, createQuestStore()));
     // the UI scene's card drawn on the field's stage
     Object.assign(field, { add: absorbing() });
     const shown: unknown[] = [];
@@ -2699,7 +2702,7 @@ describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
   });
   it("should hide from the player outside whoever stands in the hut, plate and all: a teammate, its resident, its lore objects, its monsters with their shots and effects", () => {
     const { field, stage, mate, standAt } = hutOnStage(BARE);
-    field.residents = fieldResidentsOnScene(field as never, BARE, () => ({}) as never);
+    field.residents = fieldResidentsOnScene(field as never, BARE, () => ({}) as never, questsPort({ sendMessage: () => {} }, createQuestStore()));
     const mosswick = { entity_id: "npc-1", name: "Old Mosswick", function: "", appearance: "hermit", position: { ...IN_HUT } };
     field.residents.sync([mosswick] as never);
     const shown = new Map<string, boolean>();
@@ -2731,5 +2734,34 @@ describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
     expect(shown.get("200,100")).toBe(true);
     expect(rule?.(IN_HUT)).toBe(false);
     expect(rule?.(OUTSIDE)).toBe(true);
+  });
+
+  // FS-VHYYH R54: a resident with an NPC id wears this player's quest mark over its plate, in the
+  // field's outline, following the quest list, and hides with the plate
+  it("should draw a resident's quest mark over its plate as the quest list says, and hide it with the plate", () => {
+    const { stage, standAt, field } = hutOnStage(BARE);
+    const store = createQuestStore();
+    field.residents = fieldResidentsOnScene(field as never, BARE, () => ({}) as never, questsPort({ sendMessage: () => {} }, store));
+    const warden = { entity_id: "npc-1", npc_id: "warden", name: "Warden", function: "", appearance: "hermit", position: { ...IN_HUT } };
+    field.residents.sync([warden] as never);
+    field.lore = new FieldLoreObjects({ place: () => ({ parts: [], setVisible: () => {}, destroy: () => {} }) }, { send: () => {}, say: () => {} });
+    field.fight = { monsters: { standing: () => [], hideWhere: () => {} }, hideWhere: () => {} };
+    const mark = stage.made.find((m) => m.kind === "graphics" && m.depth === MARKER_DEPTH.name)!;
+    expect(mark).toBeDefined();
+    standAt(IN_HUT);
+    expect(mark.visible).toBe(false);
+
+    store.getState().apply({ held: [], available: ["thin_the_dead"], cap: 20 });
+    expect(mark.visible).toBe(true);
+    expect(mark.last.lineStyle?.[0]).toBe(FIELD_MARKER_OUTLINE.thickness);
+    standAt(OUTSIDE);
+    expect(mark.visible).toBe(false);
+    standAt(IN_HUT);
+    expect(mark.visible).toBe(true);
+
+    store.getState().apply({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [1] }], available: [], cap: 20 });
+    expect(mark.visible).toBe(false);
+    field.residents.release();
+    expect(mark.destroyed).toBe(true);
   });
 });

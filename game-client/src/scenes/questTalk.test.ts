@@ -1,0 +1,274 @@
+import { describe, expect, it, vi } from "vitest";
+import type { QuestListPayload } from "@/assets/types/client";
+import { questDefinition } from "@/data/quests";
+import { createQuestStore, questLog } from "@/stores/questStore";
+import type { ShownDialogue } from "@/ui/uiBridge";
+import { questsPort } from "./questPort";
+import { QuestTalk, offerLine, progressLine, questRows, rewardsLine } from "./questTalk";
+import { DialogueCard, telling, type Dialogue } from "./telling";
+
+// FS-VHYYH §G R55 (available and in-progress rows), R56: an NPC's card gains its quest rows after its own,
+// an available quest is offered and accepted on it, a refusal's words stand under the line with the card
+// left up, and opening the card reports the talk.
+
+const THIN = questDefinition("thin_the_dead")!;
+const WORD = questDefinition("a_word_with_the_confessor")!;
+
+const list = (over: Partial<QuestListPayload> = {}): QuestListPayload => ({ held: [], available: [], cap: 20, ...over });
+
+/** The NPC's own card: a line and Farewell. */
+const own: Dialogue = { role: "Speaker for the town", line: "Well met.", choices: [{ id: "farewell", label: "Farewell", register: "cancel" }] };
+
+function talking(start: QuestListPayload = list()) {
+  const store = createQuestStore();
+  store.getState().apply(start);
+  const send = vi.fn();
+  const shown: (ShownDialogue | null)[] = [];
+  const ui = { showDialogue: (d: ShownDialogue) => void shown.push(d), closeDialogue: () => void shown.push(null), play: vi.fn() };
+  let quests!: QuestTalk<object, undefined>;
+  const card = new DialogueCard<object, undefined>({}, { ui: () => ui, bodyOf: () => undefined, pending: () => undefined, closed: () => quests.closed() });
+  quests = new QuestTalk(card, questsPort({ sendMessage: send }, store));
+  const last = () => shown.at(-1) ?? null;
+  const ids = () => last()?.options.map((o) => o.id);
+  const option = (id: string) => last()?.options.find((o) => o.id === id);
+  const refuse = (message: string, questId = THIN.id) =>
+    store.getState().refuse({ command: "accept_quest", quest_id: questId, message, reason: "log_full" });
+  return { store, send, shown, card, quests, last, ids, option, refuse };
+}
+
+describe("questRows (FS-VHYYH R55)", () => {
+  it("should end with a row for the one quest the NPC gives that is available", () => {
+    expect(questRows(list({ available: [THIN.id] }), "warden")).toEqual([{ kind: "offer", quest: THIN }]);
+  });
+
+  it("should have none for an NPC that gives nothing available", () => {
+    expect(questRows(list({ available: [THIN.id] }), "quartermaster")).toEqual([]);
+    expect(questRows(list(), "warden")).toEqual([]);
+  });
+
+  it("should give an in-progress quest a row only when its definition has an in-progress line", () => {
+    const view = list({
+      held: [
+        { quest_id: THIN.id, state: "in_progress", progress: [3] },
+        { quest_id: WORD.id, state: "in_progress", progress: [0] },
+      ],
+    });
+    expect(WORD.quest_lines.in_progress).toBeUndefined();
+    expect(questRows(view, "warden")).toEqual([{ kind: "progress", quest: questLog(view)[0] }]);
+    expect(questRows(view, "warden")[0].quest).toMatchObject({ definition: THIN });
+  });
+
+  it("should put the offers before the in-progress rows", () => {
+    const view = list({ available: [WORD.id], held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] });
+    expect(questRows(view, "warden").map((r) => r.kind)).toEqual(["offer", "progress"]);
+  });
+});
+
+describe("the offer and progress cards' words (FS-VHYYH R55, R59)", () => {
+  it("should say the offer line, then the name, the objectives and the quest rewards", () => {
+    const line = offerLine(THIN);
+    expect(line.startsWith(THIN.quest_lines.offer)).toBe(true);
+    const at = (s: string) => line.indexOf(s);
+    expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.offer));
+    expect(at("Bone Archers put down: 10")).toBeGreaterThan(at(THIN.name));
+    expect(at("Rewards: 150 gold, 300 experience, Superior Heal Potion")).toBeGreaterThan(at("Bone Archers"));
+  });
+
+  it("should put a refusal's words right under the offer line", () => {
+    expect(offerLine(WORD, "Your quest log is full.").startsWith(`${WORD.quest_lines.offer}\nYour quest log is full.\n`)).toBe(true);
+  });
+
+  it("should name an objective of one without a count, an item of more with its quantity, and leave out rewards there are none of", () => {
+    expect(offerLine(WORD)).toContain("\nSpeak with the Confessor");
+    expect(offerLine(WORD)).not.toContain("Speak with the Confessor:");
+    expect(rewardsLine({ gold: 0, experience: 5, items: [{ template_id: "t", name: "Torch", quantity: 2 }] })).toBe("Rewards: 5 experience, Torch x2");
+    expect(rewardsLine({ gold: 0, experience: 0, items: [] })).toBeUndefined();
+    expect(offerLine({ ...WORD, rewards: { gold: 0, experience: 0, items: [] } })).not.toContain("Rewards");
+  });
+
+  it("should say the in-progress line and each objective's progress as n / count", () => {
+    const [held] = questLog(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
+    const line = progressLine(held);
+    expect(line.startsWith(THIN.quest_lines.in_progress!)).toBe(true);
+    expect(line).toContain("Bone Archers put down: 3 / 10");
+  });
+});
+
+describe("QuestTalk (FS-VHYYH R55, R56)", () => {
+  it("should report the talk with the NPC's id as the card opens, every time", () => {
+    const { quests, send, last } = talking();
+    quests.talk({ name: "Elder" }, "warden", own);
+    quests.talk({ name: "Elder" }, "warden", own);
+    expect(send.mock.calls).toEqual([
+      ["talk_to_npc", { npc_id: "warden" }],
+      ["talk_to_npc", { npc_id: "warden" }],
+    ]);
+    expect(last()?.text).toBe("Well met.");
+  });
+
+  it("should report nothing and add nothing for a speaker with no NPC id", () => {
+    const { quests, send, ids } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Someone" }, "", own);
+    expect(send).not.toHaveBeenCalled();
+    expect(ids()).toEqual(["farewell"]);
+  });
+
+  it("should show the NPC's own card as today when it has no quest for the player", () => {
+    const { quests, last } = talking();
+    quests.talk({ name: "Elder" }, "warden", own);
+    expect(last()).toMatchObject({ text: "Well met.", options: [{ id: "farewell", label: "Farewell", register: "cancel" }] });
+  });
+
+  it("should add a row per available quest after the NPC's own, each by its name", () => {
+    const { quests, last } = talking(list({ available: [WORD.id, THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    expect(last()?.options).toEqual([
+      { id: "farewell", label: "Farewell", register: "cancel", enabled: true },
+      { id: `quest-${WORD.id}`, label: WORD.name, register: "actionable", enabled: true },
+      { id: `quest-${THIN.id}`, label: THIN.name, register: "actionable", enabled: true },
+    ]);
+  });
+
+  it("should carry the rows onto every page of a telling", () => {
+    const { quests, card, ids } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", telling({ passages: ["one", "two"] }));
+    expect(ids()).toEqual(["on", "farewell", `quest-${THIN.id}`]);
+    card.pick("on");
+    expect(ids()).toEqual(["farewell", `quest-${THIN.id}`]);
+  });
+
+  it("should open an available quest's card: offer line, name, objectives, rewards, with accept and not now", () => {
+    const { quests, card, last } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    expect(last()).toMatchObject({
+      speaker: { name: "Elder", role: "Speaker for the town" },
+      text: offerLine(THIN),
+      options: [
+        { id: "accept", label: "Accept", register: "actionable", enabled: true, sound: "confirm" },
+        { id: "not_now", label: "Not now", register: "cancel", enabled: true },
+      ],
+    });
+  });
+
+  it("should send the accept, hold Accept while it is unanswered, and on the returned list turn back to the NPC's card without the row", () => {
+    const { quests, card, send, store, option, ids, last } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    send.mockClear();
+
+    card.pick("accept");
+    expect(send.mock.calls).toEqual([["accept_quest", { quest_id: THIN.id }]]);
+    expect(card.open).toBeDefined();
+    expect(option("accept")?.enabled).toBe(false);
+    card.pick("accept");
+    expect(send).toHaveBeenCalledTimes(1);
+
+    store.getState().apply(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [0] }] }));
+    expect(last()?.text).toBe("Well met.");
+    // the offer is gone; the quest held, the Warden has words for it while it is in progress
+    expect(ids()).toEqual(["farewell", `quest-${THIN.id}`]);
+    expect(option(`quest-${THIN.id}`)?.label).toBe(`${THIN.name} (in progress)`);
+    expect(questLog(store.getState()).map((q) => q.definition.id)).toEqual([THIN.id]);
+  });
+
+  it("should show a refusal's words under the offer line, keep the card up and let Accept be pressed again", () => {
+    const { quests, card, refuse, last, option } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    card.pick("accept");
+
+    refuse("Your quest log is full.");
+    expect(card.open).toBeDefined();
+    expect(last()?.text).toBe(offerLine(THIN, "Your quest log is full."));
+    expect(option("accept")?.enabled).toBe(true);
+  });
+
+  it("should not show a refusal meant for another quest or command", () => {
+    const { quests, card, refuse, store, last } = talking(list({ available: [THIN.id, WORD.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    refuse("That quest is not open to you.", WORD.id);
+    store.getState().refuse({ command: "abandon_quest", quest_id: THIN.id, message: "You do not hold that quest.", reason: "not_held" });
+    expect(last()?.text).toBe(offerLine(THIN));
+  });
+
+  it("should close on Not now, the refusal cleared, and offer the quest still on the next talk", () => {
+    const { quests, card, refuse, store, last, ids } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    card.pick("accept");
+    refuse("One thing at a time.");
+
+    card.pick("not_now");
+    expect(last()).toBeNull();
+    expect(card.open).toBeUndefined();
+    expect(store.getState().refusal).toBeNull();
+
+    quests.talk({ name: "Elder" }, "warden", own);
+    expect(ids()).toContain(`quest-${THIN.id}`);
+    card.pick(`quest-${THIN.id}`);
+    expect(last()?.text).toBe(offerLine(THIN));
+    expect(last()?.options.find((o) => o.id === "accept")?.enabled).toBe(true);
+  });
+
+  it("should leave another piece's refusal alone as the card closes", () => {
+    const { quests, card, store } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    store.getState().refuse({ command: "abandon_quest", quest_id: THIN.id, message: "x", reason: "not_held" });
+    card.close();
+    expect(store.getState().refusal?.command).toBe("abandon_quest");
+  });
+
+  it("should open an in-progress quest's card with its line and progress, and close it", () => {
+    const { quests, card, last } = talking(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    const [held] = questLog(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
+    expect(last()).toMatchObject({ text: progressLine(held), options: [{ id: "farewell", register: "cancel" }] });
+    card.pick("farewell");
+    expect(card.open).toBeUndefined();
+  });
+
+  it("should redraw the progress card as progress comes, and turn back to the NPC's card once it is no longer in progress", () => {
+    const { quests, card, store, last } = talking(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 4, state: "in_progress" });
+    expect(last()?.text).toContain("Bone Archers put down: 4 / 10");
+    store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 10, state: "ready_to_turn_in" });
+    expect(last()?.text).toBe("Well met.");
+  });
+
+  it("should redraw the rows when the quest list changes while the NPC's card is open", () => {
+    const { quests, store, ids } = talking();
+    quests.talk({ name: "Elder" }, "warden", own);
+    expect(ids()).toEqual(["farewell"]);
+    store.getState().apply(list({ available: [THIN.id] }));
+    expect(ids()).toEqual(["farewell", `quest-${THIN.id}`]);
+    store.getState().apply(list());
+    expect(ids()).toEqual(["farewell"]);
+  });
+
+  it("should keep the bust cut as the card opened when it redraws", () => {
+    const { quests, store, card } = talking();
+    quests.talk({ name: "Elder" }, "warden", own);
+    const speaker = card.open!.speaker;
+    store.getState().apply(list({ available: [THIN.id] }));
+    expect(card.open!.speaker).toBe(speaker);
+  });
+
+  it("should leave a card it did not draw alone, and stop listening once the card is closed", () => {
+    const { quests, store, card, shown } = talking();
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.show({ name: "The Spire's door", door: true }, { line: "door", choices: [] });
+    const before = shown.length;
+    store.getState().apply(list({ available: [THIN.id] }));
+    expect(shown).toHaveLength(before);
+
+    card.close();
+    const after = shown.length;
+    store.getState().apply(list());
+    expect(shown).toHaveLength(after);
+  });
+});

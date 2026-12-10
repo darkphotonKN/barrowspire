@@ -52,7 +52,7 @@ const { palette, toCss } = await import("@/utils/canvasPalette");
 const { BARROW_HEX } = await import("@/utils/theme");
 const { usePartyStore } = await import("@/stores/partyStore");
 const { useAuthStore } = await import("@/stores/authStore");
-const { MARKER_DEPTH } = await import("@/render/markers");
+const { MARKER_DEPTH, SIGIL_H } = await import("@/render/markers");
 const { HUB_STASH_CHEST, STASH_NAME } = await import("@/render/world/hubStash");
 const { HUB_TOWN_GOLDEN } = await import("@/render/world/hubTownGolden");
 const { townOutline, townWalls } = await import("@/render/world/hubTown.fixture");
@@ -72,6 +72,7 @@ const { UiTreeSlot } = await import("@/ui/uiSceneTree");
 const { NO_UI } = await import("@/ui/uiBridge");
 const { letterPanelState } = await import("@/stores/letterPanelState");
 const { useMailboxStore } = await import("@/stores/mailboxStore");
+const { useQuestStore } = await import("@/stores/questStore");
 
 /** The UI scene's menu slot filled over the town (FS-TQZ5J R10), as every guard of the town's reads it. */
 const menuUpOver = (hub: object) => void uiSceneOn(hub, "hub", { row: false }).bridge.reportUi({ menuOpen: true });
@@ -2290,6 +2291,52 @@ describe("the town's dialogue through the UI bridge (FS-TQZ5J A2 R29–R31)", ()
   });
 });
 
+describe("HubScene quests on an NPC's card (FS-VHYYH R55, R56)", () => {
+  afterEach(() => {
+    useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null });
+    vi.restoreAllMocks();
+  });
+
+  /** Stands the player beside the Elder, NPC id `warden`, and presses to talk. */
+  function atTheElder() {
+    const env = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const hub = env.hub as unknown as Record<string, unknown>;
+    hub.selfEntityID = "me";
+    hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
+    const elder = { entity_id: "elder", npc_id: "warden", name: "Elder", function: "storyteller", position: { x: 10, y: 0 } };
+    hub.npcs = new Map([["elder", { state: elder, pos: { x: 10, y: 0 } }]]);
+    env.answer(env.keys.e);
+    return { ...env, send };
+  }
+
+  it("should report the talk by the NPC's id as its card opens, and keep its own telling first", () => {
+    const { send, choice } = atTheElder();
+    expect(send).toHaveBeenCalledWith(ActionType.TalkToNpc, { npc_id: "warden" });
+    expect(choice("on")).toBeDefined();
+    expect(choice("quest-thin_the_dead")).toBeUndefined();
+  });
+
+  it("should offer an available quest after the NPC's own rows and send its accept from the offer card", () => {
+    useQuestStore.getState().apply({ held: [], available: ["thin_the_dead"], cap: 20 });
+    const { send, choice, hub } = atTheElder();
+    expect(choice("quest-thin_the_dead")).toBeDefined();
+
+    choice("quest-thin_the_dead")!.handlers.pointerup();
+    expect(choice("accept")).toBeDefined();
+    choice("accept")!.handlers.pointerup();
+    expect(send).toHaveBeenLastCalledWith(ActionType.AcceptQuest, { quest_id: "thin_the_dead" });
+    expect(hub.dialogue).toBeDefined();
+  });
+
+  it("should send no talk report to an NPC without an id", () => {
+    const { talkTo } = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    talkTo("storyteller");
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
 describe("ESC menu by keyboard (reported 2026-10-29)", () => {
   // The menu's choices had no keys at all: ESC opened and closed it, and only a click could
   // pick Change who you are. With the mouse broken too, nothing led to the roster.
@@ -3005,6 +3052,104 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       // from another house his marker goes with everything else (FS-9PN7X §C.5)
       standIn(IN_INN);
       expect([confessor.sprite.visible, confessor.name.visible, confessor.sigil?.visible]).toEqual([false, false, false]);
+    });
+  });
+
+  describe("quest marks (FS-VHYYH R54)", () => {
+    interface MarkedNpc {
+      name: Made;
+      sigil?: Made;
+      questMark?: Made;
+    }
+    interface QuestHub {
+      npcs: Map<string, MarkedNpc>;
+      renderNPCs(npcs: unknown[]): void;
+      placeMarker(...args: unknown[]): void;
+      followQuests(): void;
+      release(end: "shutdown"): void;
+    }
+    const elder = {
+      entity_id: "elder",
+      npc_id: "warden",
+      name: "Elder",
+      function: "storyteller",
+      position: { ...ON_THE_STREET },
+    };
+    const list = (over: Partial<import("@/assets/types/client").QuestListPayload>) => ({ held: [], available: [], cap: 20, ...over });
+
+    afterEach(() => useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null }));
+
+    function marked() {
+      const env = town(BAKED);
+      const hub = env.hub as unknown as QuestHub;
+      hub.renderNPCs([elder, { ...elder, entity_id: "nameless", npc_id: "", name: "Nameless", function: "" }]);
+      env.standIn(OUTDOORS);
+      return { ...env, hub, mark: () => hub.npcs.get("elder")!.questMark! };
+    }
+
+    it("should paint an exclamation mark over the giver of an available quest, over its sigil", () => {
+      useQuestStore.getState().apply(list({ available: ["thin_the_dead"] }));
+      const { hub, mark } = marked();
+      const npc = hub.npcs.get("elder")!;
+      expect(mark().visible).toBe(true);
+      expect(mark().depth).toBe(MARKER_DEPTH.name);
+      expect(mark().calls).toContain("fillPoints");
+      expect(npc.sigil).toBeDefined();
+    });
+
+    it("should stand the mark over the sigil, or over the name where there is none", () => {
+      const { hub, stage } = marked();
+      const add = stage.add as Record<string, (...args: unknown[]) => Made>;
+      const body = { x: 0, y: 0, displayOriginY: 40, scaleY: 1 };
+      const sprite = { x: 100, y: 200, getByName: () => body };
+      const name = Object.assign(add.text(0, 0, "Elder"), { height: 14 });
+      const sigil = add.graphics();
+      const mark = add.graphics();
+      hub.placeMarker(sprite, name, { crown: undefined, artScale: 1 }, sigil, mark);
+      expect(mark.x).toBe(name.x);
+      expect(mark.y).toBeLessThan(sigil.y - SIGIL_H);
+      hub.placeMarker(sprite, name, { crown: undefined, artScale: 1 }, undefined, mark);
+      expect(mark.y).toBeLessThan(name.y - name.height / 2);
+      expect(mark.y).toBeGreaterThan(sigil.y - SIGIL_H);
+    });
+
+    it("should carry no mark for an NPC without an id, and none while nothing is for the player", () => {
+      const { hub, mark } = marked();
+      expect(hub.npcs.get("nameless")!.questMark).toBeUndefined();
+      expect(mark().visible).toBe(false);
+    });
+
+    it("should change the mark as the quest list changes, without a reseat, and stop following at the scene's end", () => {
+      const { hub, mark } = marked();
+      hub.followQuests();
+
+      useQuestStore.getState().apply(list({ available: ["thin_the_dead"] }));
+      expect(mark().visible).toBe(true);
+      const offered = mark().calls.filter((c) => c === "fillPoints").length;
+
+      // ready wins: a question mark, painted afresh
+      useQuestStore.getState().apply(list({ available: ["a_word_with_the_confessor"], held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }] }));
+      expect(mark().visible).toBe(true);
+      expect(mark().calls.filter((c) => c === "clear")).toHaveLength(2);
+      expect(mark().calls.filter((c) => c === "fillPoints").length).toBeGreaterThan(offered);
+
+      // in progress shows none
+      useQuestStore.getState().apply(list({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }] }));
+      expect(mark().visible).toBe(false);
+
+      const held = mark();
+      hub.release("shutdown");
+      useQuestStore.getState().apply(list({ available: ["thin_the_dead"] }));
+      expect(held.visible).toBe(false);
+    });
+
+    it("should hide the mark with the plate, by the one hide rule", () => {
+      useQuestStore.getState().apply(list({ available: ["thin_the_dead"] }));
+      const { hub, mark, standIn } = marked();
+      for (const at of [IN_INN, OUTDOORS]) {
+        standIn(at);
+        expect(mark().visible).toBe(hub.npcs.get("elder")!.name.visible);
+      }
     });
   });
 

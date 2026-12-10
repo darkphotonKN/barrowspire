@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-16
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-2, I-VHYYH-12]
 labels: [blocked]
@@ -16,14 +16,14 @@ An NPC's dialogue card gains, after the NPC's own rows, one row per available qu
 
 ## Acceptance Criteria
 
-- [ ] An NPC with an available quest shows its row; one with none shows its dialogue as today.
-- [ ] Accept from the card sends the command; on the returned list the row is gone and the log has the quest.
-- [ ] A refusal's words show on the card.
-- [ ] Not now closes the card and the quest is still offered.
-- [ ] An in-progress quest with the line gets a row; one without gets none.
-- [ ] Opening any NPC's dialogue card sends the talk report with its NPC id.
-- [ ] The rows redraw when the quest list changes while the card is open.
-- [ ] Tests pass
+- [x] An NPC with an available quest shows its row; one with none shows its dialogue as today.
+- [x] Accept from the card sends the command; on the returned list the row is gone and the log has the quest.
+- [x] A refusal's words show on the card.
+- [x] Not now closes the card and the quest is still offered.
+- [x] An in-progress quest with the line gets a row; one without gets none.
+- [x] Opening any NPC's dialogue card sends the talk report with its NPC id.
+- [x] The rows redraw when the quest list changes while the card is open.
+- [x] Tests pass
 
 ## Blocked By
 

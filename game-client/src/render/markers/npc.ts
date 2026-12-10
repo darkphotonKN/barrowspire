@@ -17,7 +17,8 @@ export function isFunctionNPC(npc: Pick<NPCState, "function">): boolean {
 export const NPC_NAME_PX = { function: 13, ambient: 12 } as const;
 
 const SIGIL_W = 8;
-const SIGIL_H = 11;
+/** The sigil's height in px: a quest mark stands this far above the sigil's foot, and a gap more. */
+export const SIGIL_H = 11;
 
 /**
  * The sigil's lozenge (req 4), top, right, foot, left, standing with its foot on (`x`, `y`): the

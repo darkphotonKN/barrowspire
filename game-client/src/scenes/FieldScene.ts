@@ -110,6 +110,7 @@ import { fieldLoreOnScene, type FieldLoreObjects, type LorePort } from "./fieldL
 import { fieldDormantPropsOnScene, type FieldDormantProps } from "./fieldDormantProps";
 import { reachInField } from "./fieldReach";
 import { fieldResidentsOnScene, type FieldResidentViews } from "./fieldResidentViews";
+import { questsPort } from "./questPort";
 import { townBuildingsOnScene, type TownBuildings } from "./townBuildings";
 import { placeholderWarning } from "@/render/world/hubInteriors";
 import type { InteractReply } from "@/ui/floor";
@@ -564,7 +565,7 @@ export class FieldScene extends Phaser.Scene {
     this.bossFrame = fieldBossFrameOnScene(this);
     this.lore = fieldLoreOnScene(this, this.art, this.lorePort());
     // its talk on the UI scene's dialogue card, as the town's (FS-6J5F3 §B R15, R16)
-    this.residents = fieldResidentsOnScene(this, this.art, () => this.ui);
+    this.residents = fieldResidentsOnScene(this, this.art, () => this.ui, questsPort(socketManager));
     this.dormantProps = fieldDormantPropsOnScene(this, this.art);
     this.bindHudKeys();
     this.bindTreeAbilityKey();
