@@ -109,6 +109,8 @@ type Service interface {
 	// item snapshots and grants (FS-1GZGD)
 	ResolveItemSnapshots(ctx context.Context, templates []TemplateSnapshotRequest, instanceIDs []uuid.UUID) (*SnapshotResolution, error)
 	GrantItems(ctx context.Context, member uuid.UUID, grantID string, lines []GrantLine) (*GrantResult, error)
+	// a keyed grant into a character's bag (FS-VHYYH R40)
+	GrantItemsToBag(ctx context.Context, member, character uuid.UUID, grantID string, lines []GrantLine) (*GrantResult, error)
 }
 
 // checkAdminPermission checks if the user has admin permission
@@ -1619,14 +1621,10 @@ func affixesToProto(affixes Affixes) []*pb.Affix {
 	return out
 }
 
-// Bounds of one grant request (FS-1GZGD S1): a letter's slot count is at most
-// the stash cap, so no entry, no entry count and no total slot count can
-// exceed it.
-const (
-	maxGrantIDLength = 200
-	maxGrantLines    = StashCapacity
-	maxGrantQuantity = StashCapacity
-)
+// maxGrantIDLength bounds a grant id (FS-1GZGD S1). A grant's entries are
+// bounded by the cap of where it mints: a stash grant's by the stash cap (a
+// letter's slot count is at most that), a bag grant's by the bag cap.
+const maxGrantIDLength = 200
 
 // GrantItems mints the request's snapshots into the stash of the member in the
 // forwarded token; the request names no member (FS-1GZGD D18). A repeat of a
@@ -1639,54 +1637,119 @@ func (h *Handler) GrantItems(ctx context.Context, req *pb.GrantItemsRequest) (*p
 	}
 
 	grantID := req.GetGrantId()
+	if err := validGrantID(grantID); err != nil {
+		return nil, err
+	}
+	lines, err := grantLinesFromProto(req.GetItems(), StashCapacity, "stash")
+	if err != nil {
+		return nil, err
+	}
+
+	got, err := h.service.GrantItems(ctx, member, grantID, lines)
+	if err != nil {
+		return nil, grantStatus(ctx, err, "grant items", member, grantID)
+	}
+	if got.AlreadyGranted {
+		slog.InfoContext(ctx, "grant items: already granted", "member_id", member, "grant_id", grantID)
+	}
+	return &pb.GrantItemsResponse{ItemIds: uuidStrings(got.ItemIDs), AlreadyGranted: got.AlreadyGranted}, nil
+}
+
+// GrantItemsToBag mints the request's snapshots into the bag of the request's
+// character, which must be one of the forwarded token's member's (FS-VHYYH
+// R40, ADR-0123); the request names no member. A repeat of a known grant id
+// answers the first grant's ids, already_granted set. A full bag is the
+// BAG_FULL refusal; a character not the member's is NotFound, as for every
+// character write (FS-50MTX R10).
+func (h *Handler) GrantItemsToBag(ctx context.Context, req *pb.GrantItemsToBagRequest) (*pb.GrantItemsToBagResponse, error) {
+	member, ok := commonauth.MemberIDFromCtx(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "missing identity")
+	}
+
+	grantID := req.GetGrantId()
+	if err := validGrantID(grantID); err != nil {
+		return nil, err
+	}
+	character, err := uuid.Parse(req.GetCharacterId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid character_id")
+	}
+	lines, err := grantLinesFromProto(req.GetItems(), BagCapacity, "bag")
+	if err != nil {
+		return nil, err
+	}
+
+	got, err := h.service.GrantItemsToBag(ctx, member, character, grantID, lines)
+	if refused := refuseCharacterCheck(err, "GrantItemsToBag", member); refused != nil {
+		return nil, refused
+	}
+	if err != nil {
+		return nil, grantStatus(ctx, err, "grant items to bag", member, grantID)
+	}
+	if got.AlreadyGranted {
+		slog.InfoContext(ctx, "grant items to bag: already granted", "member_id", member, "character_id", character, "grant_id", grantID)
+	}
+	return &pb.GrantItemsToBagResponse{ItemIds: uuidStrings(got.ItemIDs), AlreadyGranted: got.AlreadyGranted}, nil
+}
+
+// validGrantID refuses a grant id outside 1-maxGrantIDLength characters.
+func validGrantID(grantID string) error {
 	if grantID == "" || len(grantID) > maxGrantIDLength {
-		return nil, status.Errorf(codes.InvalidArgument, "grant_id must be 1-%d characters", maxGrantIDLength)
+		return status.Errorf(codes.InvalidArgument, "grant_id must be 1-%d characters", maxGrantIDLength)
 	}
-	if n := len(req.GetItems()); n == 0 || n > maxGrantLines {
-		return nil, status.Errorf(codes.InvalidArgument, "1-%d items", maxGrantLines)
+	return nil
+}
+
+// grantLinesFromProto reads a grant's entries, bounded by the cap of the place
+// it mints into: no entry, no entry count and no total slot count above it,
+// since no grant larger than that place empty can ever mint. Each is refused
+// before any id is made for it.
+func grantLinesFromProto(items []*pb.GrantItem, capacity int, place string) ([]GrantLine, error) {
+	if n := len(items); n == 0 || n > capacity {
+		return nil, status.Errorf(codes.InvalidArgument, "1-%d items", capacity)
 	}
-	lines := make([]GrantLine, 0, len(req.GetItems()))
+	lines := make([]GrantLine, 0, len(items))
 	slots := 0
-	for _, item := range req.GetItems() {
+	for _, item := range items {
 		q := item.GetQuantity()
-		if q < 1 || q > maxGrantQuantity {
-			return nil, status.Errorf(codes.InvalidArgument, "quantity must be 1-%d", maxGrantQuantity)
+		if q < 1 || int(q) > capacity {
+			return nil, status.Errorf(codes.InvalidArgument, "quantity must be 1-%d", capacity)
 		}
-		// no stash holds more than its cap, so a larger grant can never mint:
-		// refused before any id is made for it
-		if slots += int(q); slots > StashCapacity {
-			return nil, status.Errorf(codes.InvalidArgument, "a grant takes at most %d stash slots", StashCapacity)
+		if slots += int(q); slots > capacity {
+			return nil, status.Errorf(codes.InvalidArgument, "a grant takes at most %d %s slots", capacity, place)
 		}
 		snapshot, err := snapshotFromProto(item.GetSnapshot())
 		if err != nil {
 			return nil, err
 		}
-		lines = append(lines, GrantLine{Snapshot: snapshot, Quantity: int(item.GetQuantity())})
+		lines = append(lines, GrantLine{Snapshot: snapshot, Quantity: int(q)})
 	}
+	return lines, nil
+}
 
-	got, err := h.service.GrantItems(ctx, member, grantID, lines)
+// grantStatus answers a grant that failed: a domain refusal (STASH_FULL,
+// BAG_FULL) carries its code as the reason; an unmintable snapshot is
+// InvalidArgument; a grant id of another member AlreadyExists; a store that
+// could not answer Unavailable; anything else Internal.
+func grantStatus(ctx context.Context, err error, op string, member uuid.UUID, grantID string) error {
 	var refusal *errcode.Refusal
 	switch {
 	case errors.As(err, &refusal):
-		return nil, refusal.GRPCStatus().Err()
+		return refusal.GRPCStatus().Err()
 	case errors.Is(err, ErrSnapshotInvalid):
-		slog.WarnContext(ctx, "grant items: snapshot cannot be minted", "member_id", member, "grant_id", grantID, "error", err)
-		return nil, status.Error(codes.InvalidArgument, "an item snapshot cannot be minted")
+		slog.WarnContext(ctx, op+": snapshot cannot be minted", "member_id", member, "grant_id", grantID, "error", err)
+		return status.Error(codes.InvalidArgument, "an item snapshot cannot be minted")
 	case errors.Is(err, ErrGrantIDTaken):
-		slog.WarnContext(ctx, "grant items: grant id of another member", "member_id", member, "grant_id", grantID)
-		return nil, status.Error(codes.AlreadyExists, "grant id already used")
+		slog.WarnContext(ctx, op+": grant id of another member", "member_id", member, "grant_id", grantID)
+		return status.Error(codes.AlreadyExists, "grant id already used")
 	case errors.Is(err, commonconstants.ErrTransient):
-		slog.ErrorContext(ctx, "grant items: store unavailable", "member_id", member, "grant_id", grantID, "error", err)
-		return nil, status.Error(codes.Unavailable, "items store unavailable")
-	case err != nil:
-		slog.ErrorContext(ctx, "grant items failed", "member_id", member, "grant_id", grantID, "error", err)
-		return nil, status.Error(codes.Internal, "failed to grant items")
+		slog.ErrorContext(ctx, op+": store unavailable", "member_id", member, "grant_id", grantID, "error", err)
+		return status.Error(codes.Unavailable, "items store unavailable")
+	default:
+		slog.ErrorContext(ctx, op+" failed", "member_id", member, "grant_id", grantID, "error", err)
+		return status.Error(codes.Internal, "failed to grant items")
 	}
-
-	if got.AlreadyGranted {
-		slog.InfoContext(ctx, "grant items: already granted", "member_id", member, "grant_id", grantID)
-	}
-	return &pb.GrantItemsResponse{ItemIds: uuidStrings(got.ItemIDs), AlreadyGranted: got.AlreadyGranted}, nil
 }
 
 // snapshotFromProto reads a wire snapshot as it is; whether it can be minted

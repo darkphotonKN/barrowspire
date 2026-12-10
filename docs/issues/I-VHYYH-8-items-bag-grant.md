@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-8
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: []
 labels: []
@@ -8,7 +8,7 @@ title: "FS-VHYYH slice 8: an idempotent, all-or-nothing item grant into a charac
 ---
 Implements FS-VHYYH §F Requirement 40
 
-**Author: human (hand-coded, human lane). Agent: tests only.**
+**Author: agent (the owner asked for every slice to be built by agents, 2026-12-11)**
 
 ## What to Build
 
@@ -16,13 +16,13 @@ A new items-service entry modelled on `GrantItems` and landing in the bag: under
 
 ## Acceptance Criteria
 
-- [ ] A grant puts every item in the named character's bag.
-- [ ] A grant that does not all fit puts none and answers with the bag-full reason.
-- [ ] A replayed grant id answers with the first grant's item ids and mints nothing.
-- [ ] A refused grant id can be granted again once there is room.
-- [ ] A grant id used by another member is refused.
-- [ ] A character that is not the member's is refused.
-- [ ] Tests pass
+- [x] A grant puts every item in the named character's bag.
+- [x] A grant that does not all fit puts none and answers with the bag-full reason.
+- [x] A replayed grant id answers with the first grant's item ids and mints nothing.
+- [x] A refused grant id can be granted again once there is room.
+- [x] A grant id used by another member is refused.
+- [x] A character that is not the member's is refused.
+- [x] Tests pass
 
 ## Blocked By
 

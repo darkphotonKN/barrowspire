@@ -33,6 +33,55 @@ const grantSource = "reward"
 // (STASH_FULL); either refusal rolls the grant id back with everything else,
 // so the same grant can be retried later.
 func (s *service) GrantItems(ctx context.Context, member uuid.UUID, grantID string, lines []GrantLine) (*GrantResult, error) {
+	result, err := s.grant(ctx, member, grantID, lines, grantHome{location: LocationStash})
+	if err != nil {
+		return nil, fmt.Errorf("grant items %q to %s: %w", grantID, member, err)
+	}
+	return result, nil
+}
+
+// GrantItemsToBag is GrantItems into character's bag, held by it, measured
+// against its bag cap (BAG_FULL), once character-service has confirmed the
+// character is member's (FS-VHYYH R40, ADR-0123). The check runs before the
+// transaction, as every character write's does (FS-50MTX R10), so a refused
+// character takes no lock and records no grant. Grant ids are one key space
+// with GrantItems: a repeat answers the first grant wherever it minted.
+func (s *service) GrantItemsToBag(ctx context.Context, member, character uuid.UUID, grantID string, lines []GrantLine) (*GrantResult, error) {
+	if err := s.ensureCharacterOwned(ctx, member, character); err != nil {
+		return nil, err
+	}
+	result, err := s.grant(ctx, member, grantID, lines, grantHome{location: LocationBag, holder: &character})
+	if err != nil {
+		return nil, fmt.Errorf("grant items %q to the bag of %s of %s: %w", grantID, character, member, err)
+	}
+	return result, nil
+}
+
+// grantHome is where a grant mints: the stash with no holder, or a
+// character's bag held by it (FS-50MTX R2).
+type grantHome struct {
+	location string
+	holder   *uuid.UUID
+}
+
+// unworn counts what home's cap measures: the holder's bag, or the account's
+// stash (FS-50MTX R5).
+func (h grantHome) unworn(ctx context.Context, tx *sqlx.Tx, repo Repository, member uuid.UUID) (int, error) {
+	if h.holder != nil {
+		return repo.CountUnwornInBagTx(ctx, tx, member, *h.holder)
+	}
+	return repo.CountUnwornAtTx(ctx, tx, member, h.location)
+}
+
+// grant mints lines into home under member's account lock, all or nothing.
+// The grant id is recorded first, so the primary key decides a repeat: a known
+// id mints nothing and answers the first grant's ids, AlreadyGranted, whatever
+// home holds now. Then every snapshot must be mintable (ErrSnapshotInvalid)
+// and home must take the whole grant under its cap (locationCaps); either
+// refusal rolls the grant id back with everything else, so the same grant can
+// be retried later.
+func (s *service) grant(ctx context.Context, member uuid.UUID, grantID string, lines []GrantLine, home grantHome) (*GrantResult, error) {
+	limit := locationCaps[home.location]
 	var result *GrantResult
 	err := s.withTx(ctx, func(tx *sqlx.Tx) error {
 		if err := s.repo.LockAccountTx(ctx, tx, member); err != nil {
@@ -60,16 +109,19 @@ func (s *service) GrantItems(ctx context.Context, member uuid.UUID, grantID stri
 		if err != nil {
 			return err
 		}
+		for _, instance := range instances {
+			instance.Location, instance.CharacterID = home.location, home.holder
+		}
 
-		stashed, err := s.repo.CountUnwornAtTx(ctx, tx, member, LocationStash)
+		held, err := home.unworn(ctx, tx, s.repo, member)
 		if err != nil {
 			return err
 		}
-		if stashed+len(instances) > StashCapacity {
-			return errcode.Refuse(errcode.StashFull)
+		if held+len(instances) > limit.capacity {
+			return errcode.Refuse(limit.full)
 		}
 
-		if err := s.repo.InsertItemInstancesAtTx(ctx, tx, instances, LocationStash); err != nil {
+		if err := s.repo.InsertItemInstancesAtTx(ctx, tx, instances, home.location); err != nil {
 			// the database's own checks (an armor slot, a vanished template)
 			// are the last word on what a snapshot can be
 			if errors.Is(err, commonconstants.ErrConstraintViolation) {
@@ -81,7 +133,7 @@ func (s *service) GrantItems(ctx context.Context, member uuid.UUID, grantID stri
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("grant items %q to %s: %w", grantID, member, err)
+		return nil, err
 	}
 	return result, nil
 }
@@ -103,7 +155,7 @@ func (s *service) priorGrant(ctx context.Context, tx *sqlx.Tx, grantID string, m
 	return &GrantResult{ItemIDs: prior.ItemIDs, AlreadyGranted: true}, nil
 }
 
-// slotCount is how many stash cells a grant takes: one per instance.
+// slotCount is how many cells a grant takes: one per instance.
 func slotCount(lines []GrantLine) int {
 	n := 0
 	for _, line := range lines {
