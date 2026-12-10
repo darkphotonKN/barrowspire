@@ -2,6 +2,7 @@ import { ActionType } from "@/assets/types/client";
 import { socketManager, ConnectionStatus } from "@/utils/class/SocketManager";
 import { useGameStore } from "@/stores/gameStore";
 import { usePartyStore } from "@/stores/partyStore";
+import { useQuestStore } from "@/stores/questStore";
 import { useAuthStore } from "@/stores/authStore";
 import {
   ROSTER_PARTY_MARK,
@@ -1057,6 +1058,8 @@ export class MainMenuScene extends Phaser.Scene {
     // an arrival, the same hub session included (FS-PQ2TW R7): the kept place goes first.
     const enter = () => {
       forgetPlace();
+      // the last character's quests go; the seat's quest list is this one's (FS-VHYYH R19, R28)
+      useQuestStore.getState().clear();
       socketManager.sendMessage(ActionType.EnterHub, enterHubPayload(activeChar));
     };
 

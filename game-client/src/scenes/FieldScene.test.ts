@@ -83,7 +83,7 @@ const { chatWiring } = await import("@/ui/uiSceneChat");
 const { FieldLoreObjects } = await import("./fieldLoreObjects");
 const { FieldResidentViews } = await import("./fieldResidentViews");
 const { questsPort } = await import("./questPort");
-const { createQuestStore } = await import("@/stores/questStore");
+const { createQuestStore, useQuestStore } = await import("@/stores/questStore");
 const { FIELD_MARKER_OUTLINE, MARKER_DEPTH } = await import("@/render/markers");
 const { fieldLoreOf } = await import("@/ui/fieldLore");
 /** Whether the UI scene's chat may take the keys over the field (FS-TQZ5J § Change: Batch 6, R126). */
@@ -2080,6 +2080,17 @@ describe("FieldScene ESC menu (FS-G4VMQ § Change C1–C4)", () => {
     expect(send.mock.calls.filter(([a]) => a === ActionType.LeaveHub)).toHaveLength(1);
     reply("world_left", {});
     expect(field.scene.start).toHaveBeenCalledWith("MainMenuScene");
+  });
+
+  it("should let go of the character's quests on world_left, so another character's never show (FS-VHYYH R19)", () => {
+    const { key, reply } = menuedField();
+    useQuestStore.getState().apply({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }], available: [], cap: 20 });
+    key("ESC");
+    key("ONE");
+    key("ONE");
+    reply("world_left", {});
+    const { held, available, cap } = useQuestStore.getState();
+    expect({ held, available, cap }).toEqual({ held: [], available: [], cap: 0 });
   });
 
   it("should stay in the field and say why when the server refuses the leave (C3)", () => {

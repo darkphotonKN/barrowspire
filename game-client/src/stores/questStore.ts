@@ -17,7 +17,10 @@ import { questDefinition, type QuestDef } from "@/data/quests";
  * The server is its only writer: a `quest_list` replaces it (R28), a `quest_progress` moves one
  * objective and the quest's state (R29). The client never counts a fact itself; it shows progress as
  * the server sends it. It lives outside any scene, so a list that arrives while a world's art is still
- * loading is kept here and drawn by whichever piece mounts next (FS-VHYYH Edge States).
+ * loading is kept here and drawn by whichever piece mounts next (FS-VHYYH Edge States). The client
+ * only empties it: when the character leaves for the roster and when one is entered from it (R19),
+ * never on a scene's start, as a refresh can seat the character and send its list before the menu
+ * stands up.
  *
  * What the player sees comes through the selectors below, which pair each id with its definition from
  * the golden (R59) and drop any quest the golden has no definition for: void, on this side as on the
@@ -73,6 +76,12 @@ export interface QuestStoreState {
   /** A quest command refused (R25). */
   refuse: (refusal: QuestCommandRefusal) => void;
   clearRefusal: () => void;
+  /**
+   * The character left (for the roster, or another character chosen there): the whole list and any
+   * refusal let go, as before the first list, so one character's quests never show for another (R19).
+   * The next seat's quest list is the new character's (R28).
+   */
+  clear: () => void;
 }
 
 export function createQuestStore(): StoreApi<QuestStoreState> {
@@ -99,6 +108,7 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
       }),
     refuse: (refusal) => set({ refusal }),
     clearRefusal: () => set({ refusal: null }),
+    clear: () => set({ held: [], available: [], cap: 0, refusal: null }),
   }));
 }
 

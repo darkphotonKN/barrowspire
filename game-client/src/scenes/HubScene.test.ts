@@ -1636,6 +1636,18 @@ describe("HubScene changeCharacter leaves the hub (FS-G4VMQ §Requirements 25, 2
     expect(usePartyStore.getState().invites).toEqual([]);
   });
 
+  it("should let go of the character's quests on world_left, so another character's never show (FS-VHYYH R19)", () => {
+    const { keys, press, option, reply } = queuedHubOnStage();
+    useQuestStore.getState().apply({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }], available: ["a_word_with_the_confessor"], cap: 20 });
+    press(keys.esc);
+    option("change")?.handlers.pointerup();
+
+    reply("world_left", {});
+
+    const { held, available, cap, refusal } = useQuestStore.getState();
+    expect({ held, available, cap, refusal }).toEqual({ held: [], available: [], cap: 0, refusal: null });
+  });
+
 });
 
 describe("HubScene the Spire gate trigger (FS-0XMCP §Requirements 10, 22)", () => {

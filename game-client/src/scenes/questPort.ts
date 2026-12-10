@@ -1,7 +1,7 @@
 /**
  * What a world reads of the quest store and sends of the quests (FS-VHYYH R54–R58; ADR-0085 D1, D2):
- * the quest list as it stands and word when it changes, the last refused quest command, and the two
- * world-play messages a world's NPC card sends, accept and the talk report. The quest marks (R54) and
+ * the quest list as it stands and word when it changes, the last refused quest command, and the
+ * world-play messages a world's NPC card sends: accept, turn in and the talk report. The quest marks (R54) and
  * the dialogue rows (R55, R56) read it, so a world's Phaser-free pieces are tested over a fake list and
  * a fake socket rather than the app's.
  */
@@ -22,6 +22,8 @@ export interface QuestsPort {
   clearRefusal(): void;
   /** `accept_quest` (R21): the quest list that follows is the answer, or a refusal (R25). */
   accept(questId: string): void;
+  /** `turn_in_quest` (R24): the quest list that follows is the answer, or a refusal (R25). */
+  turnIn(questId: string): void;
   /** `talk_to_npc` (R56): an NPC's dialogue card opened. Nothing answers it. */
   talked(npcId: string): void;
 }
@@ -38,6 +40,7 @@ export function questsPort(socket: QuestSocket, store: StoreApi<QuestStoreState>
     subscribe: (listener) => store.subscribe(() => listener()),
     clearRefusal: () => store.getState().clearRefusal(),
     accept: (questId) => socket.sendMessage(ActionType.AcceptQuest, { quest_id: questId }),
+    turnIn: (questId) => socket.sendMessage(ActionType.TurnInQuest, { quest_id: questId }),
     talked: (npcId) => socket.sendMessage(ActionType.TalkToNpc, { npc_id: npcId }),
   };
 }
