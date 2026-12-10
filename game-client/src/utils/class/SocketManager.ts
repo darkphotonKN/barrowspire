@@ -20,6 +20,7 @@ import {
   usePartyStore,
 } from "@/stores/partyStore";
 import { useMailboxStore } from "@/stores/mailboxStore";
+import { isQuestList, isQuestProgress, questRefusalOf, useQuestStore } from "@/stores/questStore";
 
 export type ConnectionStatus =
   | "disconnected"
@@ -384,6 +385,14 @@ export class SocketManager {
         info.reason = data.payload.reason;
       if (data.payload && typeof data.payload === "object") info.payload = data.payload;
       const scoped = this.errorListeners.get(info.action);
+      // A refused quest command is the quest's own business, kept in the store for the card that sent
+      // it (FS-VHYYH R25, R55): never the global handler, which ends the session.
+      const questRefusal = questRefusalOf(info);
+      if (questRefusal) {
+        useQuestStore.getState().refuse(questRefusal);
+        scoped?.(info);
+        return;
+      }
       if (scoped) scoped(info);
       else this.onMessageError?.(info);
       return;
@@ -443,6 +452,17 @@ export class SocketManager {
       // door's Challenge the Spire with Party back. FS-BJNYC R21, R23.
       if (!isPartyReadyCheck(data.payload)) return;
       usePartyStore.getState().receiveReadyCheck(data.payload);
+      this.listeners.get(data.action)?.(data.payload);
+    } else if (data.action === "quest_list") {
+      // The quest list outlives any scene: the store holds it for the log, the icon's mark, the
+      // markers and the dialogue rows, whichever is up or still loading. FS-VHYYH R28, R58.
+      if (!isQuestList(data.payload)) return;
+      useQuestStore.getState().apply(data.payload);
+      this.listeners.get(data.action)?.(data.payload);
+    } else if (data.action === "quest_progress") {
+      // One objective advanced, as the server counted it; the client never counts. FS-VHYYH R29, R58.
+      if (!isQuestProgress(data.payload)) return;
+      useQuestStore.getState().progress(data.payload);
       this.listeners.get(data.action)?.(data.payload);
     } else if (data.action === "floor_map") {
       // A run floor's layout, once per floor: the store keeps it for whichever run scene is up or

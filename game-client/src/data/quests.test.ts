@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import golden from "./quests.golden.json";
+import { QUESTS, questDefinition, questsGivenBy, questsTurnedInTo, questGoldenFaults } from "./quests";
+
+// FS-VHYYH R8, R59: the client's copy of the quest definitions is the golden file the Go test writes;
+// this test holds the file to its shape, so a server change the client has not caught up with fails here.
+
+/** The golden, deep-copied, with one change made to it. */
+function malformed(change: (file: any) => void): unknown {
+  const copy = structuredClone(golden) as any;
+  change(copy);
+  return copy;
+}
+
+describe("the quest golden file (FS-VHYYH R8)", () => {
+  it("should hold the shape the client reads", () => {
+    expect(questGoldenFaults(golden)).toEqual([]);
+  });
+
+  it("should carry the three sample quests (R61)", () => {
+    expect(QUESTS.map((q) => q.id)).toEqual(["a_word_with_the_confessor", "come_back_alive", "thin_the_dead"]);
+  });
+
+  it.each<[string, (file: any) => void, string]>([
+    ["no quest list", (f) => delete f.quests, "quests"],
+    ["a quest list that is not a list", (f) => (f.quests = {}), "quests"],
+    ["a quest with no id", (f) => delete f.quests[0].id, "quests[0].id"],
+    ["an empty name", (f) => (f.quests[0].name = ""), "quests[0].name"],
+    ["a duplicate id", (f) => (f.quests[1].id = f.quests[0].id), "quests[1].id"],
+    ["a giver that is not a string", (f) => (f.quests[0].giver = 7), "quests[0].giver"],
+    ["no turn-in NPC", (f) => delete f.quests[0].turn_in, "quests[0].turn_in"],
+    ["prerequisite quests that are not ids", (f) => (f.quests[1].prerequisites.quests = [1]), "quests[1].prerequisites.quests"],
+    ["a negative minimum level", (f) => (f.quests[0].prerequisites.min_level = -1), "quests[0].prerequisites.min_level"],
+    ["no objective", (f) => (f.quests[0].objectives = []), "quests[0].objectives"],
+    ["an objective with no label", (f) => delete f.quests[0].objectives[0].label, "quests[0].objectives[0].label"],
+    ["a count below 1", (f) => (f.quests[2].objectives[0].count = 0), "quests[2].objectives[0].count"],
+    ["a fractional count", (f) => (f.quests[2].objectives[0].count = 1.5), "quests[2].objectives[0].count"],
+    ["a filter value that is not a string", (f) => (f.quests[2].objectives[0].filter.monster = 3), "quests[2].objectives[0].filter"],
+    ["negative gold", (f) => (f.quests[0].rewards.gold = -5), "quests[0].rewards.gold"],
+    ["no experience", (f) => delete f.quests[0].rewards.experience, "quests[0].rewards.experience"],
+    ["an item with no quantity", (f) => delete f.quests[2].rewards.items[0].quantity, "quests[2].rewards.items[0].quantity"],
+    ["an item with no name", (f) => (f.quests[2].rewards.items[0].name = ""), "quests[2].rewards.items[0].name"],
+    ["no offer line", (f) => delete f.quests[0].quest_lines.offer, "quests[0].quest_lines.offer"],
+    ["an empty turn-in line", (f) => (f.quests[0].quest_lines.turn_in = ""), "quests[0].quest_lines.turn_in"],
+    ["an empty in-progress line", (f) => (f.quests[2].quest_lines.in_progress = ""), "quests[2].quest_lines.in_progress"],
+    ["a field the client does not know", (f) => (f.quests[0].repeatable = true), "quests[0].repeatable"],
+    ["an objective field the client does not know", (f) => (f.quests[0].objectives[0].optional = true), "quests[0].objectives[0].optional"],
+  ])("should find a fault in a file with %s", (_, change, where) => {
+    const faults = questGoldenFaults(malformed(change));
+    expect(faults.some((fault) => fault.startsWith(where)), faults.join("; ")).toBe(true);
+  });
+
+  it("should find a fault in a file that is not an object", () => {
+    expect(questGoldenFaults(null)).not.toEqual([]);
+    expect(questGoldenFaults([])).not.toEqual([]);
+  });
+});
+
+describe("questDefinition (FS-VHYYH R8, R9)", () => {
+  it("should read a quest's name, objectives, rewards and lines from the golden", () => {
+    const quest = questDefinition("thin_the_dead")!;
+    expect(quest.name).toBe("Thin the Dead");
+    expect(quest.objectives).toEqual([{ label: "Bone Archers put down", count: 10, kind: "monster_killed", filter: { monster: "bone_archer" } }]);
+    expect(quest.rewards.items).toEqual([{ template_id: "aa900000-0000-0000-0000-000000000003", name: "Superior Heal Potion", quantity: 1 }]);
+    expect(quest.quest_lines.in_progress).toBeTruthy();
+  });
+
+  it("should have no definition for an id the golden lacks, or a name off the object", () => {
+    expect(questDefinition("slay_the_lich_lord")).toBeUndefined();
+    expect(questDefinition("toString")).toBeUndefined();
+  });
+});
+
+describe("questsGivenBy and questsTurnedInTo (FS-VHYYH R2)", () => {
+  it("should list the Warden's quests in the golden's order", () => {
+    const ids = ["a_word_with_the_confessor", "come_back_alive", "thin_the_dead"];
+    expect(questsGivenBy("warden").map((q) => q.id)).toEqual(ids);
+    expect(questsTurnedInTo("warden").map((q) => q.id)).toEqual(ids);
+  });
+
+  it("should list nothing for an NPC that gives and takes no quest", () => {
+    expect(questsGivenBy("confessor")).toEqual([]);
+    expect(questsTurnedInTo("confessor")).toEqual([]);
+  });
+});

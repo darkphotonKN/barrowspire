@@ -5,6 +5,7 @@ import { useChatStore } from "../../stores/chatStore";
 import { usePartyStore } from "../../stores/partyStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useMailboxStore } from "../../stores/mailboxStore";
+import { questLog, useQuestStore } from "../../stores/questStore";
 import type { Character } from "@/characters/roster";
 import { classDefaults } from "@/data/classDefaults";
 
@@ -861,6 +862,85 @@ describe("SocketManager mailbox (FS-1GZGD R34, R43, A4: mail_arrived goes to the
     old.receive({ action: "mail_arrived", payload: {} });
 
     expect(old.sent.some((m) => JSON.parse(m).action === "mail_arrived")).toBe(false);
+  });
+});
+
+describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds the quest store)", () => {
+  const list = {
+    held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }],
+    available: ["a_word_with_the_confessor"],
+    cap: 20,
+  };
+
+  afterEach(() => {
+    useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null });
+  });
+
+  it("puts a quest_list in the quest store, and a quest_progress after it moves the count, with no scene listening", () => {
+    const { old } = setup();
+
+    old.receive({ action: "quest_list", payload: list });
+    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" } });
+
+    expect(useQuestStore.getState().available).toEqual(["a_word_with_the_confessor"]);
+    expect(questLog(useQuestStore.getState())[0].objectives[0].progress).toBe(4);
+  });
+
+  it("still tells a listener of each", () => {
+    const { manager, old } = setup();
+    const heard = vi.fn();
+    manager.on("quest_list", heard);
+
+    old.receive({ action: "quest_list", payload: list });
+
+    expect(heard).toHaveBeenCalledWith(list);
+  });
+
+  it("keeps a malformed quest_list or quest_progress out of the store", () => {
+    const { old } = setup();
+    old.receive({ action: "quest_list", payload: list });
+
+    old.receive({ action: "quest_list", payload: { ...list, held: null } });
+    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: "4", state: "in_progress" } });
+
+    expect(useQuestStore.getState().held).toEqual(list.held);
+  });
+
+  it.each(["accept_quest", "abandon_quest", "turn_in_quest"])("hands a refused %s to the quest store, never to the global handler", (action) => {
+    const { manager, old } = setup();
+    const global = vi.fn();
+    manager.setOnMessageError(global);
+    const payload = { quest_id: "thin_the_dead", message: "One thing at a time.", reason: "busy" };
+
+    old.receive({ action, error: "One thing at a time.", payload });
+
+    expect(useQuestStore.getState().refusal).toEqual({ command: action, ...payload });
+    expect(global).not.toHaveBeenCalled();
+  });
+
+  it("still hands a quest command's refusal to that action's own listener", () => {
+    const { manager, old } = setup();
+    const refused = vi.fn();
+    manager.onError("accept_quest", refused);
+
+    old.receive({ action: "accept_quest", error: "Your quest log is full.", payload: { quest_id: "thin_the_dead", message: "Your quest log is full.", reason: "log_full" } });
+
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(useQuestStore.getState().refusal?.reason).toBe("log_full");
+  });
+
+  it("sends the quest commands as the ActionMap names them", () => {
+    const { manager, old } = setup();
+
+    manager.sendMessage("accept_quest", { quest_id: "thin_the_dead" });
+    manager.sendMessage("abandon_quest", { quest_id: "thin_the_dead" });
+    manager.sendMessage("turn_in_quest", { quest_id: "thin_the_dead" });
+
+    expect(old.sent.map((m) => JSON.parse(m)).map(({ action, payload }) => ({ action, payload }))).toEqual([
+      { action: "accept_quest", payload: { quest_id: "thin_the_dead" } },
+      { action: "abandon_quest", payload: { quest_id: "thin_the_dead" } },
+      { action: "turn_in_quest", payload: { quest_id: "thin_the_dead" } },
+    ]);
   });
 });
 

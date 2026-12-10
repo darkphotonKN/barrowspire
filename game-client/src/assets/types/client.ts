@@ -216,6 +216,15 @@ export interface ActionMap {
    * is an error reply carrying `ResetPassiveTreeRefusal` (U25).
    */
   reset_passive_tree: { reset_id: string; price: number };
+  /**
+   * Accepting a quest at its quest giver (FS-VHYYH R21). Nothing answers a success on the action: the
+   * quest list that follows is the answer (R28). A refusal is an error reply carrying `QuestRefusal`.
+   */
+  accept_quest: { quest_id: string };
+  /** Abandoning a held quest, from anywhere (FS-VHYYH R22); answered as `accept_quest` is. */
+  abandon_quest: { quest_id: string };
+  /** Turning in a quest ready to turn in at its turn-in NPC (FS-VHYYH R24); answered as `accept_quest` is. */
+  turn_in_quest: { quest_id: string };
 }
 
 /**
@@ -227,6 +236,28 @@ export interface ResetPassiveTreeRefusal {
   message: string;
   reason: string;
   reset_id: string;
+}
+
+/** Why a quest command was refused (FS-VHYYH R25): switched on, never shown; the words are the server's. */
+export type QuestRefusalReason =
+  | "unknown_quest"
+  | "not_available"
+  | "not_here"
+  | "log_full"
+  | "not_held"
+  | "not_ready"
+  | "bag_full"
+  | "try_again"
+  | "busy";
+
+/**
+ * A quest command's refusal payload (FS-VHYYH R25), on the command's own action: the quest it
+ * answers, the server's words, and the reason.
+ */
+export interface QuestRefusal {
+  quest_id: string;
+  message: string;
+  reason: QuestRefusalReason;
 }
 
 export const ActionType = {
@@ -266,6 +297,9 @@ export const ActionType = {
   PartyReady: "party_ready",
   SpendPassivePoint: "spend_passive_point",
   ResetPassiveTree: "reset_passive_tree",
+  AcceptQuest: "accept_quest",
+  AbandonQuest: "abandon_quest",
+  TurnInQuest: "turn_in_quest",
 } as const;
 
 export type ActionType = (typeof ActionType)[keyof typeof ActionType];
@@ -405,4 +439,37 @@ export interface SettlementPayload {
   kills: number;
   seconds_in_run: number;
   status: SettlementStatus;
+}
+
+/** A held quest's state as the server sends it (FS-VHYYH R19, R28); a done quest is never sent. */
+export type QuestState = "in_progress" | "ready_to_turn_in" | "paying_out";
+
+/** One held quest on the quest list: its state and each objective's progress, in definition order. */
+export interface HeldQuestPayload {
+  quest_id: string;
+  state: QuestState;
+  progress: number[];
+}
+
+/**
+ * `quest_list` (FS-VHYYH R28): the character's whole quest list, sent at every seat and after every
+ * quest command that changed something. Both lists are in quest id order and never null; `cap` is the
+ * most quests a character may hold (R21).
+ */
+export interface QuestListPayload {
+  held: HeldQuestPayload[];
+  available: string[];
+  cap: number;
+}
+
+/**
+ * `quest_progress` (FS-VHYYH R29): one objective of a held quest advanced, on the tick it happened.
+ * `objective` is the 0-based index in definition order, `progress` its new count, `state` the
+ * quest's state after it.
+ */
+export interface QuestProgressPayload {
+  quest_id: string;
+  objective: number;
+  progress: number;
+  state: QuestState;
 }
