@@ -66,6 +66,15 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 	// base route
 	api := router.Group("/api")
 
+	// --- QUEST DEFINITIONS ---
+	// read and validated before anything else is built: a faulty definition
+	// stops game-service starting, naming its file and fault (FS-VHYYH §A R1, R6)
+	quests, err := loadQuestCatalogue()
+	if err != nil {
+		return nil, nil, err
+	}
+	slog.Info("quest definitions loaded", "quests", quests.Len())
+
 	// --- DOWNSTREAM CLIENTS ---
 	authClient, err := grpcauth.NewClient(addrs.Auth)
 	if err != nil {

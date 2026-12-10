@@ -123,3 +123,25 @@ func TestCreateNPCEntities_RenamedNPC_KeepsItsID(t *testing.T) {
 		})
 	}
 }
+
+// NPCIDs, the set the startup wiring validates quest definitions against, is
+// exactly the ids the hub and the fields place: one more or one fewer and a
+// definition is refused or passed wrongly (FS-VHYYH §A R6). I-VHYYH-3.
+func TestNPCIDs_EveryWorld_AreTheIDsTheWorldsPlace(t *testing.T) {
+	placed := map[string]bool{}
+	for _, npcs := range placedNPCsByWorld(t) {
+		for _, npc := range npcs {
+			placed[npc.ID] = true
+		}
+	}
+
+	ids, err := NPCIDs()
+	require.NoError(t, err)
+
+	got := map[string]bool{}
+	for _, id := range ids {
+		assert.False(t, got[id], "%q is listed once", id)
+		got[id] = true
+	}
+	assert.Equal(t, placed, got)
+}

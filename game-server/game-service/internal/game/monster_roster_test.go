@@ -308,3 +308,41 @@ func TestKillExperience_VariantBases(t *testing.T) {
 	// a Cave Troll's kill at level 3 under the standard scaling: 30 × 1.3
 	assert.Equal(t, 39, killExperience(systems.KillRecord{Archetype: components.MonsterArchetypeCaveTroll, Level: 3}))
 }
+
+// Archetypes, the set the startup wiring validates a quest's monster filter
+// against, is every archetype with a stat sheet, sorted: the roster's
+// variants and shield looks, the bosses and the field creatures (FS-VHYYH §A
+// R6). I-VHYYH-3.
+func TestArchetypes_EverySheetedArchetype_ListedOnceInOrder(t *testing.T) {
+	got := Archetypes()
+
+	assert.Len(t, got, len(monsterSheets))
+	assert.IsIncreasing(t, got, "sorted, each once")
+	for archetype := range monsterSheets {
+		assert.Contains(t, got, archetype)
+	}
+	for _, named := range []components.MonsterArchetype{
+		components.MonsterArchetypeBoneArcher, components.MonsterArchetypeGoblinShield,
+		components.MonsterArchetypeDemon, components.MonsterArchetypeDaagon,
+		components.MonsterArchetypeBoar, components.MonsterArchetypeMummyKing, components.MonsterArchetypeBanditArcher,
+	} {
+		assert.Contains(t, got, named)
+	}
+}
+
+// What a new character's first floor of the Spire draws from is in its pool
+// whatever the floor rolls: the kill sample's archetype is held to this list
+// (FS-VHYYH §H R61). I-VHYYH-3.
+func TestSpireFirstFloorArchetypes_InEveryFirstFloorPool(t *testing.T) {
+	first := SpireFirstFloorArchetypes()
+	require.NotEmpty(t, first)
+	assert.Contains(t, first, components.MonsterArchetypeBoneArcher)
+
+	tier := tierOf(floorBaseLevel(1, 1))
+	for seed := range uint64(200) {
+		pool := drawFloorPool(seededSpawns(seed), tier).archetypes()
+		for _, archetype := range first {
+			assert.Contains(t, pool, archetype, "seed %d", seed)
+		}
+	}
+}

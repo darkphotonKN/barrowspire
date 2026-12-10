@@ -1,0 +1,417 @@
+package quest
+
+import (
+	"bytes"
+	"cmp"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
+	"gopkg.in/yaml.v3"
+)
+
+/*
+	Reading and validating the definition files (FS-VHYYH §A R1–R6). The file's
+	shape is private to this file: the rest of the module sees only Definition.
+*/
+
+// definitionFile is one definition file as written. Every field it does not
+// name is refused, so a misspelt key is never silently a missing one.
+type definitionFile struct {
+	ID            string            `yaml:"id"`
+	Name          string            `yaml:"name"`
+	Description   string            `yaml:"description"`
+	Giver         string            `yaml:"giver"`
+	TurnIn        string            `yaml:"turn_in"`
+	Prerequisites prerequisitesFile `yaml:"prerequisites"`
+	Objectives    []objectiveFile   `yaml:"objectives"`
+	Rewards       rewardsFile       `yaml:"rewards"`
+	QuestLines    questLinesFile    `yaml:"quest_lines"`
+}
+
+type prerequisitesFile struct {
+	Quests   []string `yaml:"quests"`
+	MinLevel int      `yaml:"min_level"`
+}
+
+type objectiveFile struct {
+	Kind   string            `yaml:"kind"`
+	Filter map[string]string `yaml:"filter"`
+	Count  int               `yaml:"count"`
+	Label  string            `yaml:"label"`
+}
+
+type rewardsFile struct {
+	Gold       int              `yaml:"gold"`
+	Experience int              `yaml:"experience"`
+	Items      []itemRewardFile `yaml:"items"`
+}
+
+type itemRewardFile struct {
+	Template string `yaml:"template"`
+	Quantity int    `yaml:"quantity"`
+}
+
+type questLinesFile struct {
+	Offer      string `yaml:"offer"`
+	TurnIn     string `yaml:"turn_in"`
+	InProgress string `yaml:"in_progress"`
+}
+
+// fault is why a definition is refused (FS-VHYYH §A R6, and the file's own
+// shape).
+type fault string
+
+const (
+	faultNotYAMLFile         fault = "not a .yaml file"
+	faultUnreadable          fault = "unreadable"
+	faultMissing             fault = "missing"
+	faultDuplicateID         fault = "duplicate id"
+	faultUnknownNPC          fault = "unknown NPC id"
+	faultUnknownFactKind     fault = "unknown fact kind"
+	faultUnknownAttribute    fault = "unknown filter attribute"
+	faultUnknownArchetype    fault = "unknown monster archetype"
+	faultBadFlag             fault = "filter flag neither true nor false"
+	faultUnknownItemTemplate fault = "unknown item template"
+	faultUnknownPrerequisite fault = "prerequisite names no quest"
+	faultPrerequisiteCycle   fault = "prerequisite cycle"
+	faultNoObjective         fault = "no objective"
+	faultCountBelowOne       fault = "count below 1"
+	faultBadAmount           fault = "amount out of range"
+	faultTooManyItemSlots    fault = "more item slots than a bag holds"
+	faultMissingQuestLine    fault = "missing quest line"
+)
+
+// definitionError is one fault in one file.
+type definitionError struct {
+	File   string
+	Fault  fault
+	Detail string
+}
+
+func (e *definitionError) Error() string {
+	if e.Detail == "" {
+		return e.File + ": " + string(e.Fault)
+	}
+	return e.File + ": " + string(e.Fault) + ": " + e.Detail
+}
+
+// factAttributes are the filter attributes each fact kind carries (FS-VHYYH
+// §B R11); a kind absent here is no kind.
+var factAttributes = map[facts.Kind][]string{
+	facts.KindMonsterKilled: {facts.AttrMonster, facts.AttrElite, facts.AttrBoss, facts.AttrChampion, facts.AttrTopBoss},
+	facts.KindRunEscaped:    {},
+	facts.KindNPCTalked:     {facts.AttrNPC},
+}
+
+// flagAttributes are the attributes a fact sets to "true" or "false".
+var flagAttributes = []string{facts.AttrElite, facts.AttrBoss, facts.AttrChampion, facts.AttrTopBoss}
+
+// readFile is one file's definition, decoded.
+type readFile struct {
+	name       string
+	definition *definitionFile
+}
+
+/**
+* loadFrom reads every file at the root of fsys as one definition and validates
+* them all against known: each file alone, then across files (ids,
+* prerequisites). It reports every fault it finds, by file name then in the
+* order found, and hands out a catalogue only when there is none.
+**/
+func loadFrom(fsys fs.FS, known Known) (*Catalogue, error) {
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		return nil, fmt.Errorf("read quest definitions: %w", err)
+	}
+
+	v := newValidator(known)
+	var read []readFile
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() {
+			v.refuse(name, faultNotYAMLFile, "a directory: definitions are files at the top")
+			continue
+		}
+		if path.Ext(name) != ".yaml" {
+			v.refuse(name, faultNotYAMLFile, "")
+			continue
+		}
+		definition, err := decode(fsys, name)
+		if err != nil {
+			v.refuse(name, faultUnreadable, err.Error())
+			continue
+		}
+		v.checkFile(name, definition)
+		read = append(read, readFile{name: name, definition: definition})
+	}
+
+	definitions := v.checkAcrossFiles(read)
+	if len(v.faults) > 0 {
+		return nil, v.err()
+	}
+	return newCatalogue(definitions), nil
+}
+
+// decode reads one file strictly: unknown fields, a wrong type, an empty file
+// and a second document are all refused.
+func decode(fsys fs.FS, name string) (*definitionFile, error) {
+	data, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return nil, err
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+
+	var definition definitionFile
+	if err := decoder.Decode(&definition); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, errors.New("empty")
+		}
+		return nil, err
+	}
+	var more any
+	if err := decoder.Decode(&more); !errors.Is(err, io.EOF) {
+		return nil, errors.New("more than one document: one definition a file")
+	}
+	return &definition, nil
+}
+
+// validator gathers every fault, against what the game knows.
+type validator struct {
+	npcs          map[string]bool
+	archetypes    map[string]bool
+	itemTemplates map[string]string
+	bagCapacity   int
+	faults        []*definitionError
+}
+
+func newValidator(known Known) *validator {
+	return &validator{
+		npcs:          setOf(known.NPCs),
+		archetypes:    setOf(known.Archetypes),
+		itemTemplates: known.ItemTemplates,
+		bagCapacity:   known.BagCapacity,
+	}
+}
+
+func setOf(values []string) map[string]bool {
+	set := make(map[string]bool, len(values))
+	for _, value := range values {
+		set[value] = true
+	}
+	return set
+}
+
+func (v *validator) refuse(file string, f fault, detail string) {
+	v.faults = append(v.faults, &definitionError{File: file, Fault: f, Detail: detail})
+}
+
+// err is every fault joined, one a line, by file name then in the order found.
+func (v *validator) err() error {
+	slices.SortStableFunc(v.faults, func(a, b *definitionError) int { return cmp.Compare(a.File, b.File) })
+	errs := make([]error, len(v.faults))
+	for i, f := range v.faults {
+		errs[i] = f
+	}
+	return errors.Join(errs...)
+}
+
+// checkFile is every fault one definition has on its own.
+func (v *validator) checkFile(file string, d *definitionFile) {
+	for _, required := range []struct{ field, value string }{
+		{"id", d.ID}, {"name", d.Name}, {"description", d.Description}, {"giver", d.Giver},
+	} {
+		if strings.TrimSpace(required.value) == "" {
+			v.refuse(file, faultMissing, required.field)
+		}
+	}
+	if d.Giver != "" && !v.npcs[d.Giver] {
+		v.refuse(file, faultUnknownNPC, fmt.Sprintf("giver %q", d.Giver))
+	}
+	if d.TurnIn != "" && !v.npcs[d.TurnIn] {
+		v.refuse(file, faultUnknownNPC, fmt.Sprintf("turn_in %q", d.TurnIn))
+	}
+	if d.Prerequisites.MinLevel < 0 {
+		v.refuse(file, faultBadAmount, fmt.Sprintf("min_level %d", d.Prerequisites.MinLevel))
+	}
+
+	if len(d.Objectives) == 0 {
+		v.refuse(file, faultNoObjective, "")
+	}
+	for i, objective := range d.Objectives {
+		v.checkObjective(file, fmt.Sprintf("objective %d", i+1), objective)
+	}
+
+	v.checkRewards(file, d.Rewards)
+
+	if strings.TrimSpace(d.QuestLines.Offer) == "" {
+		v.refuse(file, faultMissingQuestLine, "offer")
+	}
+	if strings.TrimSpace(d.QuestLines.TurnIn) == "" {
+		v.refuse(file, faultMissingQuestLine, "turn_in")
+	}
+}
+
+func (v *validator) checkObjective(file, at string, o objectiveFile) {
+	attributes, known := factAttributes[facts.Kind(o.Kind)]
+	if !known {
+		v.refuse(file, faultUnknownFactKind, fmt.Sprintf("%s kind %q", at, o.Kind))
+	}
+	for _, attribute := range slices.Sorted(maps.Keys(o.Filter)) {
+		value := o.Filter[attribute]
+		switch {
+		case !known:
+			// the kind is refused already; its attributes cannot be judged
+		case !slices.Contains(attributes, attribute):
+			v.refuse(file, faultUnknownAttribute, fmt.Sprintf("%s filter %q on %s", at, attribute, o.Kind))
+		case attribute == facts.AttrMonster && !v.archetypes[value]:
+			v.refuse(file, faultUnknownArchetype, fmt.Sprintf("%s filter monster %q", at, value))
+		case attribute == facts.AttrNPC && !v.npcs[value]:
+			v.refuse(file, faultUnknownNPC, fmt.Sprintf("%s filter npc %q", at, value))
+		case slices.Contains(flagAttributes, attribute) && value != "true" && value != "false":
+			v.refuse(file, faultBadFlag, fmt.Sprintf("%s filter %s %q", at, attribute, value))
+		}
+	}
+	if o.Count < 1 {
+		v.refuse(file, faultCountBelowOne, fmt.Sprintf("%s count %d", at, o.Count))
+	}
+	if strings.TrimSpace(o.Label) == "" {
+		v.refuse(file, faultMissing, at+" label")
+	}
+}
+
+func (v *validator) checkRewards(file string, r rewardsFile) {
+	if r.Gold < 0 {
+		v.refuse(file, faultBadAmount, fmt.Sprintf("gold %d", r.Gold))
+	}
+	if r.Experience < 0 {
+		v.refuse(file, faultBadAmount, fmt.Sprintf("experience %d", r.Experience))
+	}
+	slots := 0
+	for i, item := range r.Items {
+		if _, known := v.itemTemplates[item.Template]; !known {
+			v.refuse(file, faultUnknownItemTemplate, fmt.Sprintf("item %d template %q", i+1, item.Template))
+		}
+		if item.Quantity < 1 {
+			v.refuse(file, faultBadAmount, fmt.Sprintf("item %d quantity %d", i+1, item.Quantity))
+		}
+		slots += max(item.Quantity, 0)
+	}
+	if slots > v.bagCapacity {
+		v.refuse(file, faultTooManyItemSlots, fmt.Sprintf("%d item slots, a bag holds %d", slots, v.bagCapacity))
+	}
+}
+
+/**
+* checkAcrossFiles refuses a duplicate id (the later file, by name), a
+* prerequisite naming no quest and a prerequisite cycle, and returns the
+* definitions read, each id once.
+**/
+func (v *validator) checkAcrossFiles(read []readFile) []Definition {
+	fileOf := map[string]string{}
+	var definitions []Definition
+	for _, r := range read {
+		if r.definition.ID == "" {
+			continue
+		}
+		if first, dup := fileOf[r.definition.ID]; dup {
+			v.refuse(r.name, faultDuplicateID, fmt.Sprintf("%q, also in %s", r.definition.ID, first))
+			continue
+		}
+		fileOf[r.definition.ID] = r.name
+		definitions = append(definitions, definitionOf(r.definition, v.itemTemplates))
+	}
+
+	for _, d := range definitions {
+		for _, prerequisite := range d.Prerequisites.Quests {
+			if _, known := fileOf[prerequisite]; !known {
+				v.refuse(fileOf[d.ID], faultUnknownPrerequisite, fmt.Sprintf("%q", prerequisite))
+			}
+		}
+	}
+	v.checkCycles(definitions, fileOf)
+	return definitions
+}
+
+/**
+* checkCycles refuses every prerequisite cycle once, on the file of the quest
+* the walk entered it by, naming the quests round it. A depth-first walk in id
+* order, so the report is the same on every start.
+**/
+func (v *validator) checkCycles(definitions []Definition, fileOf map[string]string) {
+	requires := map[string][]string{}
+	for _, d := range definitions {
+		requires[d.ID] = d.Prerequisites.Quests
+	}
+
+	const (
+		unseen = iota
+		onPath
+		finished
+	)
+	state := map[string]int{}
+	var walk []string
+	var visit func(id string)
+	visit = func(id string) {
+		state[id] = onPath
+		walk = append(walk, id)
+		for _, next := range requires[id] {
+			switch state[next] {
+			case unseen:
+				if _, known := requires[next]; known {
+					visit(next)
+				}
+			case onPath:
+				round := append(slices.Clone(walk[slices.Index(walk, next):]), next)
+				v.refuse(fileOf[next], faultPrerequisiteCycle, strings.Join(round, " → "))
+			}
+		}
+		walk = walk[:len(walk)-1]
+		state[id] = finished
+	}
+	for _, id := range slices.Sorted(maps.Keys(requires)) {
+		if state[id] == unseen {
+			visit(id)
+		}
+	}
+}
+
+// definitionOf is the domain's definition of a file's: the turn-in NPC the
+// giver when unnamed, a filter never nil, each item its template's name.
+func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition {
+	d := Definition{
+		ID:          f.ID,
+		Name:        f.Name,
+		Description: f.Description,
+		Giver:       f.Giver,
+		TurnIn:      cmp.Or(f.TurnIn, f.Giver),
+		Prerequisites: Prerequisites{
+			Quests:   f.Prerequisites.Quests,
+			MinLevel: f.Prerequisites.MinLevel,
+		},
+		Rewards: Rewards{Gold: f.Rewards.Gold, Experience: f.Rewards.Experience},
+		Lines: QuestLines{
+			Offer:      f.QuestLines.Offer,
+			TurnIn:     f.QuestLines.TurnIn,
+			InProgress: f.QuestLines.InProgress,
+		},
+	}
+	for _, o := range f.Objectives {
+		filter := maps.Clone(o.Filter)
+		if filter == nil {
+			filter = map[string]string{}
+		}
+		d.Objectives = append(d.Objectives, Objective{Kind: facts.Kind(o.Kind), Filter: filter, Count: o.Count, Label: o.Label})
+	}
+	for _, item := range f.Rewards.Items {
+		d.Rewards.Items = append(d.Rewards.Items, ItemReward{TemplateID: item.Template, Name: itemTemplates[item.Template], Quantity: item.Quantity})
+	}
+	return d
+}

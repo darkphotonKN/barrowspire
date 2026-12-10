@@ -1,0 +1,405 @@
+package quest
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// FS-VHYYH §A R1–R6; stories 28, 29, 31. I-VHYYH-3.
+
+// potion is an item template the tests' game knows.
+const potion = "aa900000-0000-0000-0000-000000000003"
+
+// testKnown is what the tests' game knows a definition may name.
+var testKnown = Known{
+	NPCs:          []string{"warden", "confessor", "smith"},
+	Archetypes:    []string{"ghoul", "bone_archer"},
+	ItemTemplates: map[string]string{potion: "Superior Heal Potion"},
+	BagCapacity:   30,
+}
+
+// talk is a valid definition every fault case below breaks in one place.
+const talk = `id: talk
+name: A Word
+description: Speak with the Confessor.
+giver: warden
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: confessor
+    count: 1
+    label: Speak with the Confessor
+rewards:
+  gold: 10
+  experience: 20
+quest_lines:
+  offer: Go and see him.
+  turn_in: He told you, then.
+`
+
+// kill is a second valid definition, for prerequisites and duplicates.
+const kill = `id: kill
+name: Thin Them
+description: Put down bone archers.
+giver: warden
+turn_in: smith
+prerequisites:
+  quests: [talk]
+  min_level: 2
+objectives:
+  - kind: monster_killed
+    filter:
+      monster: bone_archer
+      elite: "false"
+    count: 10
+    label: Bone archers put down
+  - kind: run_escaped
+    count: 1
+    label: Come back
+rewards:
+  items:
+    - template: aa900000-0000-0000-0000-000000000003
+      quantity: 2
+quest_lines:
+  offer: Ten of them.
+  turn_in: Good.
+  in_progress: Not yet.
+`
+
+func files(contents map[string]string) fstest.MapFS {
+	fsys := fstest.MapFS{}
+	for name, content := range contents {
+		fsys[name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	return fsys
+}
+
+func TestLoadFrom_ValidDefinitions_ReadEveryField(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill}), testKnown)
+	require.NoError(t, err)
+
+	assert.Equal(t, 2, catalogue.Len())
+	got, ok := catalogue.Definition("kill")
+	require.True(t, ok)
+	assert.Equal(t, Definition{
+		ID:            "kill",
+		Name:          "Thin Them",
+		Description:   "Put down bone archers.",
+		Giver:         "warden",
+		TurnIn:        "smith",
+		Prerequisites: Prerequisites{Quests: []string{"talk"}, MinLevel: 2},
+		Objectives: []Objective{
+			{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrMonster: "bone_archer", facts.AttrElite: "false"}, Count: 10, Label: "Bone archers put down"},
+			{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Come back"},
+		},
+		Rewards: Rewards{Items: []ItemReward{{TemplateID: potion, Name: "Superior Heal Potion", Quantity: 2}}},
+		Lines:   QuestLines{Offer: "Ten of them.", TurnIn: "Good.", InProgress: "Not yet."},
+	}, got)
+}
+
+// R2: the turn-in NPC is the giver when the definition names none.
+func TestLoadFrom_NoTurnInNPC_DefaultsToTheGiver(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	got, ok := catalogue.Definition("talk")
+	require.True(t, ok)
+	assert.Equal(t, "warden", got.TurnIn)
+	assert.Empty(t, got.Lines.InProgress, "the in-progress line is optional")
+	assert.Equal(t, Prerequisites{}, got.Prerequisites, "no prerequisites: open to every character (R3)")
+}
+
+func TestLoadFrom_UnknownID_NotFound(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	_, ok := catalogue.Definition("nope")
+	assert.False(t, ok)
+}
+
+// A YAML flag written bare is the string the fact carries.
+func TestLoadFrom_BareBooleanFilter_ReadAsTheFactsString(t *testing.T) {
+	bare := strings.Replace(kill, `elite: "false"`, "elite: false", 1)
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": bare}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("kill")
+	assert.Equal(t, "false", got.Objectives[0].Filter[facts.AttrElite])
+}
+
+func TestCatalogue_GivenByAndTurnedInTo_ListByNPCInIDOrder(t *testing.T) {
+	another := strings.Replace(talk, "id: talk", "id: another", 1)
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill, "another.yaml": another}), testKnown)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"another", "kill", "talk"}, ids(catalogue.GivenBy("warden")))
+	assert.Equal(t, []string{"another", "talk"}, ids(catalogue.TurnedInTo("warden")))
+	assert.Equal(t, []string{"kill"}, ids(catalogue.TurnedInTo("smith")))
+	assert.Empty(t, catalogue.GivenBy("smith"))
+	assert.Empty(t, catalogue.GivenBy("nobody"))
+	assert.Equal(t, []string{"another", "kill", "talk"}, ids(catalogue.All()))
+}
+
+// The catalogue is immutable: what a lookup hands out is a copy.
+func TestCatalogue_ChangingALookedUpDefinition_LeavesTheCatalogue(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("kill")
+	got.Objectives[0].Filter[facts.AttrMonster] = "ghoul"
+	got.Objectives[0].Count = 1
+	got.Prerequisites.Quests[0] = "other"
+	got.Rewards.Items[0].Quantity = 9
+	listed := catalogue.GivenBy("warden")
+	listed[0].Objectives = nil
+
+	again, _ := catalogue.Definition("kill")
+	assert.Equal(t, "bone_archer", again.Objectives[0].Filter[facts.AttrMonster])
+	assert.Equal(t, 10, again.Objectives[0].Count)
+	assert.Equal(t, []string{"talk"}, again.Prerequisites.Quests)
+	assert.Equal(t, 2, again.Rewards.Items[0].Quantity)
+	assert.Len(t, catalogue.All()[0].Objectives, 2)
+}
+
+func ids(definitions []Definition) []string {
+	out := []string{}
+	for _, d := range definitions {
+		out = append(out, d.ID)
+	}
+	return out
+}
+
+// R6: each fault refuses the whole catalogue, naming the file and the fault.
+func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
+	replace := func(base, old, new string) string {
+		out := strings.Replace(base, old, new, 1)
+		if out == base {
+			panic("case does not change its definition: " + old)
+		}
+		return out
+	}
+	tooMany := Known{NPCs: testKnown.NPCs, Archetypes: testKnown.Archetypes, ItemTemplates: testKnown.ItemTemplates, BagCapacity: 1}
+
+	tests := []struct {
+		name   string
+		files  map[string]string
+		known  *Known
+		file   string
+		fault  fault
+		detail string
+	}{
+		{
+			name:  "duplicate id",
+			files: map[string]string{"talk.yaml": talk, "talk_again.yaml": talk},
+			file:  "talk_again.yaml", fault: faultDuplicateID, detail: `"talk", also in talk.yaml`,
+		},
+		{
+			name:  "unknown giver",
+			files: map[string]string{"talk.yaml": replace(talk, "giver: warden", "giver: wardn")},
+			file:  "talk.yaml", fault: faultUnknownNPC, detail: `giver "wardn"`,
+		},
+		{
+			name:  "unknown turn-in NPC",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "turn_in: smith", "turn_in: smyth")},
+			file:  "kill.yaml", fault: faultUnknownNPC, detail: `turn_in "smyth"`,
+		},
+		{
+			name:  "unknown NPC in a filter",
+			files: map[string]string{"talk.yaml": replace(talk, "npc: confessor", "npc: confesor")},
+			file:  "talk.yaml", fault: faultUnknownNPC, detail: `objective 1 filter npc "confesor"`,
+		},
+		{
+			name:  "unknown fact kind",
+			files: map[string]string{"talk.yaml": replace(talk, "kind: npc_talked", "kind: npc_spoken")},
+			file:  "talk.yaml", fault: faultUnknownFactKind, detail: `objective 1 kind "npc_spoken"`,
+		},
+		{
+			name:  "attribute outside the kind",
+			files: map[string]string{"talk.yaml": replace(talk, "npc: confessor", "monster: ghoul")},
+			file:  "talk.yaml", fault: faultUnknownAttribute, detail: `objective 1 filter "monster" on npc_talked`,
+		},
+		{
+			name:  "attribute on a kind with none",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "  - kind: run_escaped\n", "  - kind: run_escaped\n    filter:\n      floor: \"1\"\n")},
+			file:  "kill.yaml", fault: faultUnknownAttribute, detail: `objective 2 filter "floor" on run_escaped`,
+		},
+		{
+			name:  "unknown archetype in a filter",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "monster: bone_archer", "monster: bone_archers")},
+			file:  "kill.yaml", fault: faultUnknownArchetype, detail: `objective 1 filter monster "bone_archers"`,
+		},
+		{
+			name:  "a flag neither true nor false",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, `elite: "false"`, "elite: no")},
+			file:  "kill.yaml", fault: faultBadFlag, detail: `objective 1 filter elite "no"`,
+		},
+		{
+			name:  "unknown item template",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "template: aa900000-0000-0000-0000-000000000003", "template: aa900000-0000-0000-0000-000000000099")},
+			file:  "kill.yaml", fault: faultUnknownItemTemplate, detail: `"aa900000-0000-0000-0000-000000000099"`,
+		},
+		{
+			name:  "prerequisite naming no quest",
+			files: map[string]string{"kill.yaml": kill},
+			file:  "kill.yaml", fault: faultUnknownPrerequisite, detail: `"talk"`,
+		},
+		{
+			name: "prerequisite cycle",
+			files: map[string]string{
+				"talk.yaml": replace(talk, "giver: warden\n", "giver: warden\nprerequisites:\n  quests: [kill]\n"),
+				"kill.yaml": kill,
+			},
+			file: "kill.yaml", fault: faultPrerequisiteCycle, detail: "kill → talk → kill",
+		},
+		{
+			name:  "a quest its own prerequisite",
+			files: map[string]string{"talk.yaml": replace(talk, "giver: warden\n", "giver: warden\nprerequisites:\n  quests: [talk]\n")},
+			file:  "talk.yaml", fault: faultPrerequisiteCycle, detail: "talk → talk",
+		},
+		{
+			name:  "no objective",
+			files: map[string]string{"talk.yaml": replace(talk, "objectives:\n  - kind: npc_talked\n    filter:\n      npc: confessor\n    count: 1\n    label: Speak with the Confessor\n", "objectives: []\n")},
+			file:  "talk.yaml", fault: faultNoObjective,
+		},
+		{
+			name:  "a count of 0",
+			files: map[string]string{"talk.yaml": replace(talk, "count: 1", "count: 0")},
+			file:  "talk.yaml", fault: faultCountBelowOne, detail: "objective 1 count 0",
+		},
+		{
+			name:  "no count",
+			files: map[string]string{"talk.yaml": replace(talk, "    count: 1\n", "")},
+			file:  "talk.yaml", fault: faultCountBelowOne, detail: "objective 1 count 0",
+		},
+		{
+			name:  "more item slots than a bag holds",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": kill},
+			known: &tooMany,
+			file:  "kill.yaml", fault: faultTooManyItemSlots, detail: "2 item slots, a bag holds 1",
+		},
+		{
+			name:  "no offer line",
+			files: map[string]string{"talk.yaml": replace(talk, "  offer: Go and see him.\n", "")},
+			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "offer",
+		},
+		{
+			name:  "a blank turn-in line",
+			files: map[string]string{"talk.yaml": replace(talk, "turn_in: He told you, then.", `turn_in: "  "`)},
+			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "turn_in",
+		},
+		{
+			name:  "no quest lines at all",
+			files: map[string]string{"talk.yaml": replace(talk, "quest_lines:\n  offer: Go and see him.\n  turn_in: He told you, then.\n", "")},
+			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "offer",
+		},
+		{
+			name:  "no id",
+			files: map[string]string{"talk.yaml": replace(talk, "id: talk\n", "")},
+			file:  "talk.yaml", fault: faultMissing, detail: "id",
+		},
+		{
+			name:  "no name",
+			files: map[string]string{"talk.yaml": replace(talk, "name: A Word\n", "")},
+			file:  "talk.yaml", fault: faultMissing, detail: "name",
+		},
+		{
+			name:  "no label",
+			files: map[string]string{"talk.yaml": replace(talk, "    label: Speak with the Confessor\n", "")},
+			file:  "talk.yaml", fault: faultMissing, detail: "objective 1 label",
+		},
+		{
+			name:  "negative gold",
+			files: map[string]string{"talk.yaml": replace(talk, "gold: 10", "gold: -10")},
+			file:  "talk.yaml", fault: faultBadAmount, detail: "gold -10",
+		},
+		{
+			name:  "an item quantity of 0",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "quantity: 2", "quantity: 0")},
+			file:  "kill.yaml", fault: faultBadAmount, detail: "item 1 quantity 0",
+		},
+		{
+			name:  "unknown field",
+			files: map[string]string{"talk.yaml": replace(talk, "giver: warden", "giver: warden\nreward_gold: 5")},
+			file:  "talk.yaml", fault: faultUnreadable, detail: "reward_gold",
+		},
+		{
+			name:  "not YAML",
+			files: map[string]string{"talk.yaml": "id: [talk\n"},
+			file:  "talk.yaml", fault: faultUnreadable,
+		},
+		{
+			name:  "empty file",
+			files: map[string]string{"talk.yaml": ""},
+			file:  "talk.yaml", fault: faultUnreadable, detail: "empty",
+		},
+		{
+			name:  "two documents in one file",
+			files: map[string]string{"talk.yaml": talk + "---\n" + talk},
+			file:  "talk.yaml", fault: faultUnreadable, detail: "one definition a file",
+		},
+		{
+			name:  "a directory",
+			files: map[string]string{"talk.yaml": talk, "more/kill.yaml": kill},
+			file:  "more", fault: faultNotYAMLFile, detail: "a directory",
+		},
+		{
+			name:  "a file that is not .yaml",
+			files: map[string]string{"talk.yaml": talk, "kill.yml": kill},
+			file:  "kill.yml", fault: faultNotYAMLFile,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			known := testKnown
+			if tt.known != nil {
+				known = *tt.known
+			}
+
+			catalogue, err := loadFrom(files(tt.files), known)
+
+			require.Error(t, err)
+			assert.Nil(t, catalogue, "a broken catalogue is not handed out")
+			var refused *definitionError
+			require.True(t, errors.As(err, &refused), "%v", err)
+			assert.Equal(t, tt.file, refused.File)
+			assert.Equal(t, tt.fault, refused.Fault)
+			assert.Contains(t, refused.Detail, tt.detail)
+			assert.Contains(t, err.Error(), tt.file, "the message names the file")
+			assert.Contains(t, err.Error(), string(tt.fault), "the message names the fault")
+		})
+	}
+}
+
+// Every fault is reported at once, file by file, so one start names them all.
+func TestLoadFrom_SeveralFaults_AllReportedInFileOrder(t *testing.T) {
+	brokenTalk := strings.Replace(talk, "count: 1", "count: 0", 1)
+	brokenTalk = strings.Replace(brokenTalk, "giver: warden", "giver: nobody", 1)
+	brokenKill := strings.Replace(kill, "monster: bone_archer", "monster: wyrm", 1)
+
+	_, err := loadFrom(files(map[string]string{"talk.yaml": brokenTalk, "kill.yaml": brokenKill}), testKnown)
+
+	require.Error(t, err)
+	lines := strings.Split(err.Error(), "\n")
+	require.Len(t, lines, 3, err.Error())
+	assert.Contains(t, lines[0], "kill.yaml")
+	assert.Contains(t, lines[0], string(faultUnknownArchetype))
+	assert.Contains(t, lines[1], "talk.yaml")
+	assert.Contains(t, lines[1], string(faultUnknownNPC))
+	assert.Contains(t, lines[2], "talk.yaml")
+	assert.Contains(t, lines[2], string(faultCountBelowOne))
+}
+
+// The definitions read from a directory: no files is an empty catalogue.
+func TestLoadFrom_NoFiles_EmptyCatalogue(t *testing.T) {
+	catalogue, err := loadFrom(fstest.MapFS{}, testKnown)
+	require.NoError(t, err)
+	assert.Equal(t, 0, catalogue.Len())
+	assert.Empty(t, catalogue.All())
+}

@@ -1,0 +1,143 @@
+package quest
+
+import (
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// FS-VHYYH §A R8; story 38. I-VHYYH-3.
+
+var updateQuestsGolden = flag.Bool("update", false, "rewrite the quests golden the client is held to")
+
+/*
+questsGoldenPath is the client's copy of the definitions (R8): what it shows
+of each quest, written here from the shipped definitions and never
+hand-edited, on either side. A deliberate change to a definition is
+`go test ./internal/quest -run TestDefinitions_MatchTheGolden -update` in
+game-service, committed with the definition.
+*/
+var questsGoldenPath = filepath.Join("..", "..", "..", "..", "game-client", "src", "data", "quests.golden.json")
+
+// goldenKnown is what the shipped definitions name: the NPCs, archetype and
+// item template the game holds (the wiring's own test holds them to the game's
+// real lists, config/quests_test.go).
+var goldenKnown = Known{
+	NPCs:          []string{"warden", "confessor"},
+	Archetypes:    []string{"bone_archer"},
+	ItemTemplates: map[string]string{"aa900000-0000-0000-0000-000000000003": "Superior Heal Potion"},
+	BagCapacity:   30,
+}
+
+type questsGolden struct {
+	Quests []goldenQuest `json:"quests"`
+}
+
+type goldenQuest struct {
+	ID            string             `json:"id"`
+	Name          string             `json:"name"`
+	Description   string             `json:"description"`
+	Giver         string             `json:"giver"`
+	TurnIn        string             `json:"turn_in"`
+	Prerequisites goldenPrerequisite `json:"prerequisites"`
+	Objectives    []goldenObjective  `json:"objectives"`
+	Rewards       goldenRewards      `json:"rewards"`
+	QuestLines    goldenQuestLines   `json:"quest_lines"`
+}
+
+type goldenPrerequisite struct {
+	Quests   []string `json:"quests"`
+	MinLevel int      `json:"min_level"`
+}
+
+type goldenObjective struct {
+	Label  string            `json:"label"`
+	Count  int               `json:"count"`
+	Kind   string            `json:"kind"`
+	Filter map[string]string `json:"filter"`
+}
+
+type goldenRewards struct {
+	Gold       int               `json:"gold"`
+	Experience int               `json:"experience"`
+	Items      []goldenItemsLine `json:"items"`
+}
+
+type goldenItemsLine struct {
+	TemplateID string `json:"template_id"`
+	Name       string `json:"name"`
+	Quantity   int    `json:"quantity"`
+}
+
+type goldenQuestLines struct {
+	Offer      string `json:"offer"`
+	TurnIn     string `json:"turn_in"`
+	InProgress string `json:"in_progress,omitempty"`
+}
+
+// goldenOf is the golden's shape filled from the catalogue, in id order.
+func goldenOf(catalogue *Catalogue) questsGolden {
+	golden := questsGolden{Quests: []goldenQuest{}}
+	for _, d := range catalogue.All() {
+		q := goldenQuest{
+			ID: d.ID, Name: d.Name, Description: d.Description, Giver: d.Giver, TurnIn: d.TurnIn,
+			Prerequisites: goldenPrerequisite{Quests: append([]string{}, d.Prerequisites.Quests...), MinLevel: d.Prerequisites.MinLevel},
+			Objectives:    []goldenObjective{},
+			Rewards:       goldenRewards{Gold: d.Rewards.Gold, Experience: d.Rewards.Experience, Items: []goldenItemsLine{}},
+			QuestLines:    goldenQuestLines{Offer: d.Lines.Offer, TurnIn: d.Lines.TurnIn, InProgress: d.Lines.InProgress},
+		}
+		for _, o := range d.Objectives {
+			q.Objectives = append(q.Objectives, goldenObjective{Label: o.Label, Count: o.Count, Kind: string(o.Kind), Filter: o.Filter})
+		}
+		for _, item := range d.Rewards.Items {
+			q.Rewards.Items = append(q.Rewards.Items, goldenItemsLine{TemplateID: item.TemplateID, Name: item.Name, Quantity: item.Quantity})
+		}
+		golden.Quests = append(golden.Quests, q)
+	}
+	return golden
+}
+
+// A definition changed without -update goes red here; one rewritten with
+// -update goes red in the client until its reader follows.
+func TestDefinitions_MatchTheGolden(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+	got, err := json.MarshalIndent(goldenOf(catalogue), "", "  ")
+	require.NoError(t, err)
+	got = append(got, '\n')
+
+	if *updateQuestsGolden {
+		require.NoError(t, os.WriteFile(questsGoldenPath, got, 0o644))
+	}
+
+	want, err := os.ReadFile(questsGoldenPath)
+	require.NoError(t, err, "read the quests golden (run with -update to write it)")
+	assert.JSONEq(t, string(want), string(got), "the quest definitions differ from %s: run with -update if intended", questsGoldenPath)
+}
+
+// The golden holds what R8 names of each quest.
+func TestGoldenOf_HoldsWhatTheClientShows(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill}), testKnown)
+	require.NoError(t, err)
+
+	golden := goldenOf(catalogue)
+
+	require.Len(t, golden.Quests, 2)
+	k := golden.Quests[0]
+	assert.Equal(t, "kill", k.ID)
+	assert.Equal(t, "Thin Them", k.Name)
+	assert.Equal(t, "Put down bone archers.", k.Description)
+	assert.Equal(t, "warden", k.Giver)
+	assert.Equal(t, "smith", k.TurnIn)
+	assert.Equal(t, goldenPrerequisite{Quests: []string{"talk"}, MinLevel: 2}, k.Prerequisites)
+	assert.Equal(t, "Bone archers put down", k.Objectives[0].Label)
+	assert.Equal(t, 10, k.Objectives[0].Count)
+	assert.Equal(t, []goldenItemsLine{{TemplateID: potion, Name: "Superior Heal Potion", Quantity: 2}}, k.Rewards.Items)
+	assert.Equal(t, goldenQuestLines{Offer: "Ten of them.", TurnIn: "Good.", InProgress: "Not yet."}, k.QuestLines)
+	assert.Equal(t, "warden", golden.Quests[1].TurnIn, "the turn-in NPC defaults to the giver in the golden too")
+}

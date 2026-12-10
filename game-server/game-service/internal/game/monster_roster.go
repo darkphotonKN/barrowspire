@@ -1,7 +1,9 @@
 package game
 
 import (
+	"maps"
 	"math"
+	"slices"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 )
@@ -155,4 +157,28 @@ func stepUp(base, below monsterSheet, k int, name string) monsterSheet {
 	sheet.MagicResistance = grow(base.MagicResistance, VariantStepMitigationGrowth)
 	sheet.MoveSpeed = base.MoveSpeed + VariantStepSpeedGain*float64(k)
 	return sheet
+}
+
+// Archetypes is every monster archetype the game has a stat sheet for, sorted:
+// the roster's variants and shield looks, the bosses and the field creatures.
+// The startup wiring validates a quest's monster filter against it (FS-VHYYH
+// §A R6). Read after the roster's init has built the variant sheets.
+func Archetypes() []components.MonsterArchetype {
+	return slices.Sorted(maps.Keys(monsterSheets))
+}
+
+// SpireFirstFloorArchetypes is every archetype a new character's first floor
+// of the Spire draws its standard monsters from, in roster order: what a
+// level-1 party's first floor tier unlocks. Each is in that floor's pool
+// whatever it rolls while the tier unlocks no more than a pool holds. A kill
+// sample quest names one of them (FS-VHYYH §H R61).
+func SpireFirstFloorArchetypes() []components.MonsterArchetype {
+	var archetypes []components.MonsterArchetype
+	for _, entry := range unlockedAt(tierOf(floorBaseLevel(1, 1))) {
+		archetypes = append(archetypes, entry.Variant.Archetype)
+		if entry.Variant.ShieldLook != "" {
+			archetypes = append(archetypes, entry.Variant.ShieldLook)
+		}
+	}
+	return archetypes
 }
