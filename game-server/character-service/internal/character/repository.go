@@ -165,6 +165,73 @@ func (r *repository) SoftDelete(ctx context.Context, playerID, id uuid.UUID) err
 	return nil
 }
 
+// ApplyKeyedExperienceGrant records a keyed grant and applies it to the
+// member's live character in one transaction (FS-VHYYH §F R42). The character
+// row is locked first, with the lock the run grant and the passive spend
+// take, so every experience grant of one character serialises; then the grant
+// is recorded under its (character_id, grant_key) key, and only a newly
+// recorded grant runs apply and writes the level and experience back. A known
+// key writes nothing and answers Applied false with the level and experience
+// read under the lock.
+//
+// A character that is not the member's live one is ErrNotFound, with nothing
+// recorded or changed, whether or not the key is known.
+func (r *repository) ApplyKeyedExperienceGrant(ctx context.Context, grant KeyedExperienceGrant, apply func(*Character)) (*KeyedExperienceResult, error) {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, wrapDBErr("begin keyed experience grant", err)
+	}
+	// a no-op once committed
+	defer func() { _ = tx.Rollback() }()
+
+	var c Character
+	lockQuery := `
+		SELECT ` + characterColumns + `
+		FROM ` + characterFrom + `
+		WHERE c.id = $1 AND c.player_id = $2 AND c.deleted_at IS NULL
+		FOR UPDATE OF c`
+	if err := tx.GetContext(ctx, &c, lockQuery, grant.CharacterID, grant.MemberID); err != nil {
+		return nil, wrapDBErr("lock character for keyed experience grant", err)
+	}
+
+	recordQuery := `
+		INSERT INTO keyed_experience_grants (character_id, grant_key, amount)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (character_id, grant_key) DO NOTHING`
+	res, err := tx.ExecContext(ctx, recordQuery, grant.CharacterID, grant.Key, grant.Amount)
+	if err != nil {
+		return nil, wrapDBErr("record keyed experience grant", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return nil, wrapDBErr("record keyed experience grant rows affected", err)
+	}
+	if n == 0 {
+		// a known key: nothing added, what the character holds now answered
+		return &KeyedExperienceResult{Applied: false, Level: c.Level, Exp: c.Exp}, nil
+	}
+
+	apply(&c)
+
+	updateQuery := `
+		UPDATE characters
+		SET level = $2, exp = $3, updated_at = NOW()
+		WHERE id = $1
+		RETURNING level, exp`
+	var after struct {
+		Level int32 `db:"level"`
+		Exp   int64 `db:"exp"`
+	}
+	if err := tx.QueryRowxContext(ctx, updateQuery, c.ID, c.Level, c.Exp).StructScan(&after); err != nil {
+		return nil, wrapDBErr("apply keyed experience grant", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, wrapDBErr("commit keyed experience grant", err)
+	}
+	return &KeyedExperienceResult{Applied: true, Level: after.Level, Exp: after.Exp}, nil
+}
+
 // ApplyExperienceGrant records the grant and applies it to the member's live
 // character in one transaction. The character row is locked first, so grants
 // for one character serialise; then the grant is recorded under its

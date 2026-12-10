@@ -94,6 +94,27 @@ type ExperienceGrant struct {
 	Amount      int64
 }
 
+// KeyedExperienceGrant is experience given to a member's character outside a
+// run, applied once per Key and character (FS-VHYYH §F R42). Key is the
+// caller's idempotency key, e.g. the one a quest turn-in derives from the
+// character, the quest and the completion (ADR-0123); a run's grant is
+// ExperienceGrant, keyed by its session.
+type KeyedExperienceGrant struct {
+	Key         string
+	CharacterID uuid.UUID
+	MemberID    uuid.UUID
+	Amount      int64
+}
+
+// KeyedExperienceResult is a keyed grant's answer: whether it added the
+// amount now (false for a key already recorded for the character, which adds
+// nothing), and the character's level and total experience after it.
+type KeyedExperienceResult struct {
+	Applied bool
+	Level   int32
+	Exp     int64
+}
+
 // PassiveSpend is a member taking one rank of a passive tree node for one of
 // their characters. Rank is the target, the rank held plus one, and is the
 // idempotency key: a target already held is a no-op (ADR-0083).

@@ -35,6 +35,13 @@ func (_d RepositoryWithTracing) ApplyExperienceGrant(ctx context.Context, grant 
 	return _d.Repository.ApplyExperienceGrant(ctx, grant, apply)
 }
 
+// ApplyKeyedExperienceGrant implements Repository
+func (_d RepositoryWithTracing) ApplyKeyedExperienceGrant(ctx context.Context, grant KeyedExperienceGrant, apply func(*Character)) (kp1 *KeyedExperienceResult, err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.ApplyKeyedExperienceGrant")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.ApplyKeyedExperienceGrant(ctx, grant, apply)
+}
+
 // Create implements Repository
 func (_d RepositoryWithTracing) Create(ctx context.Context, character *Character) (cp1 *Character, err error) {
 	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "character.Repository.Create")

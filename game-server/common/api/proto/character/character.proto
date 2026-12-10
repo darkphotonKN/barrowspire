@@ -23,6 +23,14 @@ service CharacterService {
   // one is OK with applied = false, deletes nothing and answers the ranks held
   // now. A malformed id is InvalidArgument.
   rpc ResetPassiveRanks(ResetPassiveRanksRequest) returns (ResetPassiveRanksResponse);
+  // GrantKeyedExperience adds experience to the character outside a run, once
+  // per key and character (FS-VHYYH §F R42); the level follows the run grant's
+  // rule, and at the cap the experience is accepted with the level unchanged.
+  // A key already recorded for the character is OK with applied = false and
+  // adds nothing. Either way the answer carries the level and experience held
+  // after. A missing or over-long key or a non-positive amount is
+  // InvalidArgument.
+  rpc GrantKeyedExperience(GrantKeyedExperienceRequest) returns (GrantKeyedExperienceResponse);
   // ListRaces answers the race catalogue in its order, the same for every
   // member (FS-KHVYR R7).
   rpc ListRaces(google.protobuf.Empty) returns (ListRacesResponse);
@@ -134,6 +142,25 @@ message ResetPassiveRanksResponse {
   // every rank the character holds after: none for an applied reset, what is
   // held now for a known reset id
   repeated PassiveRank passive_ranks = 3;
+}
+
+message GrantKeyedExperienceRequest {
+  string member_id = 1;
+  string character_id = 2;
+  // the caller's idempotency key, 1 to 255 characters, unique per character;
+  // the same on every attempt of one grant (ADR-0123)
+  string key = 3;
+  // the experience to add, positive
+  int64 amount = 4;
+}
+
+message GrantKeyedExperienceResponse {
+  // false when the key was already recorded for the character and nothing was
+  // added
+  bool applied = 1;
+  // the character's level and total experience after the grant
+  int32 level = 2;
+  int64 experience = 3;
 }
 
 // Attributes is a flat set of the four attribute points.

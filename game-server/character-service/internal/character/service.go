@@ -52,6 +52,13 @@ type Repository interface {
 	// ErrAlreadyProcessed; a character that is not the member's live one is
 	// ErrNotFound. Either way nothing changes.
 	ApplyExperienceGrant(ctx context.Context, grant ExperienceGrant, apply func(*Character)) (*Character, error)
+	// ApplyKeyedExperienceGrant locks the member's live character and, for a
+	// key not yet recorded for it, records the grant and runs apply, writing
+	// the level and experience back, in one transaction. A known key runs
+	// nothing and answers Applied false with the level and experience held
+	// now. A character that is not the member's live one is ErrNotFound, with
+	// nothing recorded.
+	ApplyKeyedExperienceGrant(ctx context.Context, grant KeyedExperienceGrant, apply func(*Character)) (*KeyedExperienceResult, error)
 	// SpendPassivePoint locks the member's live character, reads its ranks
 	// onto it and asks decide whether to write the spend's rank; the
 	// character comes back with the ranks held after. decide's error is
@@ -203,16 +210,50 @@ func (s *service) GrantExperience(ctx context.Context, grant ExperienceGrant) er
 		return fmt.Errorf("grant experience: amount %d must be positive: %w", grant.Amount, commonconstants.ErrInvalidInput)
 	}
 
-	gain := func(c *Character) {
-		c.Exp += grant.Amount
-		// the shared table decides; a level is never taken away
-		c.Level = max(c.Level, progression.LevelFor(c.Exp))
-	}
-
-	if _, err := s.repo.ApplyExperienceGrant(ctx, grant, gain); err != nil {
+	if _, err := s.repo.ApplyExperienceGrant(ctx, grant, gainExperience(grant.Amount)); err != nil {
 		return fmt.Errorf("grant experience: %w", err)
 	}
 	return nil
+}
+
+// gainExperience adds amount to a character's experience and recomputes its
+// level, the rule every experience grant follows (FS-BDA7X R15–R16, R25).
+func gainExperience(amount int64) func(*Character) {
+	return func(c *Character) {
+		c.Exp += amount
+		// the shared table decides; a level is never taken away, and at the
+		// cap the experience still accumulates
+		c.Level = max(c.Level, progression.LevelFor(c.Exp))
+	}
+}
+
+// maxGrantKeyLength is the longest keyed grant key, in characters; the
+// keyed_experience_grants check holds the same limit.
+const maxGrantKeyLength = 255
+
+// GrantKeyedExperience adds experience to a member's character outside a run,
+// once per key and character (FS-VHYYH §F R42). The level follows the run
+// grant's rule. A key already recorded for the character is a success that
+// added nothing (Applied false); either way the answer carries the level and
+// experience after. A missing key, member or character, a key past
+// maxGrantKeyLength, or a non-positive amount is ErrInvalidInput; a character
+// that is not the member's live one is ErrNotFound.
+func (s *service) GrantKeyedExperience(ctx context.Context, grant KeyedExperienceGrant) (*KeyedExperienceResult, error) {
+	if grant.Key == "" || grant.CharacterID == uuid.Nil || grant.MemberID == uuid.Nil {
+		return nil, fmt.Errorf("grant keyed experience: key, character and member required: %w", commonconstants.ErrInvalidInput)
+	}
+	if n := utf8.RuneCountInString(grant.Key); n > maxGrantKeyLength {
+		return nil, fmt.Errorf("grant keyed experience: key of %d characters past %d: %w", n, maxGrantKeyLength, commonconstants.ErrInvalidInput)
+	}
+	if grant.Amount <= 0 {
+		return nil, fmt.Errorf("grant keyed experience: amount %d must be positive: %w", grant.Amount, commonconstants.ErrInvalidInput)
+	}
+
+	result, err := s.repo.ApplyKeyedExperienceGrant(ctx, grant, gainExperience(grant.Amount))
+	if err != nil {
+		return nil, fmt.Errorf("grant keyed experience: %w", err)
+	}
+	return result, nil
 }
 
 // SpendPassivePoint takes one rank of a passive tree node, deciding the spend

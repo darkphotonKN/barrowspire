@@ -20,13 +20,14 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CharacterService_CreateCharacter_FullMethodName   = "/character.CharacterService/CreateCharacter"
-	CharacterService_ListCharacters_FullMethodName    = "/character.CharacterService/ListCharacters"
-	CharacterService_GetCharacter_FullMethodName      = "/character.CharacterService/GetCharacter"
-	CharacterService_DeleteCharacter_FullMethodName   = "/character.CharacterService/DeleteCharacter"
-	CharacterService_SpendPassivePoint_FullMethodName = "/character.CharacterService/SpendPassivePoint"
-	CharacterService_ResetPassiveRanks_FullMethodName = "/character.CharacterService/ResetPassiveRanks"
-	CharacterService_ListRaces_FullMethodName         = "/character.CharacterService/ListRaces"
+	CharacterService_CreateCharacter_FullMethodName      = "/character.CharacterService/CreateCharacter"
+	CharacterService_ListCharacters_FullMethodName       = "/character.CharacterService/ListCharacters"
+	CharacterService_GetCharacter_FullMethodName         = "/character.CharacterService/GetCharacter"
+	CharacterService_DeleteCharacter_FullMethodName      = "/character.CharacterService/DeleteCharacter"
+	CharacterService_SpendPassivePoint_FullMethodName    = "/character.CharacterService/SpendPassivePoint"
+	CharacterService_ResetPassiveRanks_FullMethodName    = "/character.CharacterService/ResetPassiveRanks"
+	CharacterService_GrantKeyedExperience_FullMethodName = "/character.CharacterService/GrantKeyedExperience"
+	CharacterService_ListRaces_FullMethodName            = "/character.CharacterService/ListRaces"
 )
 
 // CharacterServiceClient is the client API for CharacterService service.
@@ -52,6 +53,14 @@ type CharacterServiceClient interface {
 	// one is OK with applied = false, deletes nothing and answers the ranks held
 	// now. A malformed id is InvalidArgument.
 	ResetPassiveRanks(ctx context.Context, in *ResetPassiveRanksRequest, opts ...grpc.CallOption) (*ResetPassiveRanksResponse, error)
+	// GrantKeyedExperience adds experience to the character outside a run, once
+	// per key and character (FS-VHYYH §F R42); the level follows the run grant's
+	// rule, and at the cap the experience is accepted with the level unchanged.
+	// A key already recorded for the character is OK with applied = false and
+	// adds nothing. Either way the answer carries the level and experience held
+	// after. A missing or over-long key or a non-positive amount is
+	// InvalidArgument.
+	GrantKeyedExperience(ctx context.Context, in *GrantKeyedExperienceRequest, opts ...grpc.CallOption) (*GrantKeyedExperienceResponse, error)
 	// ListRaces answers the race catalogue in its order, the same for every
 	// member (FS-KHVYR R7).
 	ListRaces(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*ListRacesResponse, error)
@@ -125,6 +134,16 @@ func (c *characterServiceClient) ResetPassiveRanks(ctx context.Context, in *Rese
 	return out, nil
 }
 
+func (c *characterServiceClient) GrantKeyedExperience(ctx context.Context, in *GrantKeyedExperienceRequest, opts ...grpc.CallOption) (*GrantKeyedExperienceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GrantKeyedExperienceResponse)
+	err := c.cc.Invoke(ctx, CharacterService_GrantKeyedExperience_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *characterServiceClient) ListRaces(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*ListRacesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListRacesResponse)
@@ -158,6 +177,14 @@ type CharacterServiceServer interface {
 	// one is OK with applied = false, deletes nothing and answers the ranks held
 	// now. A malformed id is InvalidArgument.
 	ResetPassiveRanks(context.Context, *ResetPassiveRanksRequest) (*ResetPassiveRanksResponse, error)
+	// GrantKeyedExperience adds experience to the character outside a run, once
+	// per key and character (FS-VHYYH §F R42); the level follows the run grant's
+	// rule, and at the cap the experience is accepted with the level unchanged.
+	// A key already recorded for the character is OK with applied = false and
+	// adds nothing. Either way the answer carries the level and experience held
+	// after. A missing or over-long key or a non-positive amount is
+	// InvalidArgument.
+	GrantKeyedExperience(context.Context, *GrantKeyedExperienceRequest) (*GrantKeyedExperienceResponse, error)
 	// ListRaces answers the race catalogue in its order, the same for every
 	// member (FS-KHVYR R7).
 	ListRaces(context.Context, *emptypb.Empty) (*ListRacesResponse, error)
@@ -188,6 +215,9 @@ func (UnimplementedCharacterServiceServer) SpendPassivePoint(context.Context, *S
 }
 func (UnimplementedCharacterServiceServer) ResetPassiveRanks(context.Context, *ResetPassiveRanksRequest) (*ResetPassiveRanksResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResetPassiveRanks not implemented")
+}
+func (UnimplementedCharacterServiceServer) GrantKeyedExperience(context.Context, *GrantKeyedExperienceRequest) (*GrantKeyedExperienceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GrantKeyedExperience not implemented")
 }
 func (UnimplementedCharacterServiceServer) ListRaces(context.Context, *emptypb.Empty) (*ListRacesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListRaces not implemented")
@@ -321,6 +351,24 @@ func _CharacterService_ResetPassiveRanks_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CharacterService_GrantKeyedExperience_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GrantKeyedExperienceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CharacterServiceServer).GrantKeyedExperience(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CharacterService_GrantKeyedExperience_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CharacterServiceServer).GrantKeyedExperience(ctx, req.(*GrantKeyedExperienceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CharacterService_ListRaces_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(emptypb.Empty)
 	if err := dec(in); err != nil {
@@ -369,6 +417,10 @@ var CharacterService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ResetPassiveRanks",
 			Handler:    _CharacterService_ResetPassiveRanks_Handler,
+		},
+		{
+			MethodName: "GrantKeyedExperience",
+			Handler:    _CharacterService_GrantKeyedExperience_Handler,
 		},
 		{
 			MethodName: "ListRaces",

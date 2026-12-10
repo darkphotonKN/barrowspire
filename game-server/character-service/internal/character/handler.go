@@ -32,6 +32,7 @@ type Service interface {
 	DeleteCharacter(ctx context.Context, memberID, id uuid.UUID) error
 	SpendPassivePoint(ctx context.Context, spend PassiveSpend) (*PassiveSpendResult, error)
 	ResetPassiveRanks(ctx context.Context, reset PassiveReset) (*PassiveResetResult, error)
+	GrantKeyedExperience(ctx context.Context, grant KeyedExperienceGrant) (*KeyedExperienceResult, error)
 	ListRaces(ctx context.Context) ([]*Race, error)
 }
 
@@ -149,6 +150,30 @@ func (h *Handler) ResetPassiveRanks(ctx context.Context, req *pb.ResetPassiveRan
 		Applied:      reset.Applied,
 		Cleared:      reset.Cleared,
 		PassiveRanks: ranksToProto(reset.Ranks),
+	}, nil
+}
+
+// GrantKeyedExperience adds experience to the character outside a run, once
+// per key and character (FS-VHYYH §F R42). A malformed member or character id
+// is InvalidArgument; the key and amount are the service's to judge.
+func (h *Handler) GrantKeyedExperience(ctx context.Context, req *pb.GrantKeyedExperienceRequest) (*pb.GrantKeyedExperienceResponse, error) {
+	memberID, id, err := parseScoped(req.GetMemberId(), req.GetCharacterId())
+	if err != nil {
+		return nil, err
+	}
+	granted, err := h.service.GrantKeyedExperience(ctx, KeyedExperienceGrant{
+		Key:         req.GetKey(),
+		CharacterID: id,
+		MemberID:    memberID,
+		Amount:      req.GetAmount(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pb.GrantKeyedExperienceResponse{
+		Applied:    granted.Applied,
+		Level:      granted.Level,
+		Experience: granted.Exp,
 	}, nil
 }
 
