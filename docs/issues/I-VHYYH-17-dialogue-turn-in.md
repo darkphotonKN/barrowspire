@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-17
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-16, I-VHYYH-10]
 labels: [blocked]
@@ -16,11 +16,11 @@ A row per held quest ready to turn in to this NPC, opening a card with the turn-
 
 ## Acceptance Criteria
 
-- [ ] A ready quest shows its row at its turn-in NPC only.
-- [ ] Turn in sends the command; on done the row is gone.
-- [ ] `bag_full` shows its words on the card and the quest stays ready.
-- [ ] While the command is in flight the choice cannot be sent twice.
-- [ ] Tests pass
+- [x] A ready quest shows its row at its turn-in NPC only.
+- [x] Turn in sends the command; on done the row is gone.
+- [x] `bag_full` shows its words on the card and the quest stays ready.
+- [x] While the command is in flight the choice cannot be sent twice.
+- [x] Tests pass
 
 ## Blocked By
 

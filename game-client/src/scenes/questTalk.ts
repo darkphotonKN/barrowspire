@@ -8,10 +8,13 @@
  *   the card up, held until the server answers; the quest list that answers a success turns the card
  *   back to the NPC's own, the row gone. A refusal's words stand under the offer line and the card
  *   stays, as the Confessor's price card does.
+ * - A held quest ready to turn in to this NPC: its row opens a card with the turn-in line, the quest's
+ *   name and quest rewards, and Turn in or Not now. Turn in sends `turn_in_quest` and is held as Accept
+ *   is; the quest list that answers a success no longer holds the quest ready (done, or paying out), so
+ *   the card turns back to the NPC's own, the row gone. A refusal (a full bag among them) stands under
+ *   the turn-in line, the card up and the quest still ready.
  * - A held quest in progress whose turn-in NPC this is, when its definition has an in-progress line:
  *   its row opens a card with that line and each objective's progress, and one choice to close it.
- * - A held quest ready to turn in to this NPC (R55's second bullet) is the next slice's (I-VHYYH-17):
- *   its row joins {@link questRows} between the two above, and its card beside theirs.
  *
  * The rows are drawn from the quest store as it stands (R58), and drawn again whenever it changes while
  * the card is up. The NPC's own dialogue is the world's, untouched: the rows are added after it, on every
@@ -24,6 +27,7 @@ import { questDefinition, type QuestDef, type QuestRewards } from "@/data/quests
 import {
   questsInProgressFor,
   questsOffered,
+  questsReadyFor,
   type HeldQuestView,
   type QuestCommand,
   type QuestCommandRefusal,
@@ -34,16 +38,17 @@ import type { QuestsPort } from "./questPort";
 import type { Dialogue, DialogueCard, DialogueChoice, Speaker } from "./telling";
 
 /** One quest row on an NPC's card (R55), in the order they are drawn. */
-export type QuestRow = { kind: "offer"; quest: QuestDef } | { kind: "progress"; quest: HeldQuestView };
+export type QuestRow = { kind: "offer"; quest: QuestDef } | { kind: "ready" | "progress"; quest: HeldQuestView };
 
 /**
  * The quest rows for the NPC with this id (R55): one per quest it gives that is available, then one per
- * held quest in progress whose turn-in NPC it is and whose definition has an in-progress line.
+ * held quest ready to turn in to it, then one per held quest in progress whose turn-in NPC it is and
+ * whose definition has an in-progress line.
  */
 export function questRows(view: QuestListView, npcId: string, definitions: QuestDefinitions = questDefinition): QuestRow[] {
   return [
     ...questsOffered(view, npcId, definitions).map((quest): QuestRow => ({ kind: "offer", quest })),
-    // the rows of quests ready to turn in to it go here (R55's second bullet, I-VHYYH-17)
+    ...questsReadyFor(view, npcId, definitions).map((quest): QuestRow => ({ kind: "ready", quest })),
     ...questsInProgressFor(view, npcId, definitions).map((quest): QuestRow => ({ kind: "progress", quest })),
   ];
 }
@@ -70,6 +75,13 @@ export function offerLine(quest: QuestDef, refusal?: string): string {
   return [said, "", quest.name, ...objectives, ...(rewards ? ["", rewards] : [])].join("\n");
 }
 
+/** The turn-in card's words (R55): the turn-in line, a refusal's words right under it, the quest's name and its quest rewards. */
+export function turnInLine(quest: QuestDef, refusal?: string): string {
+  const said = refusal ? `${quest.quest_lines.turn_in}\n${refusal}` : quest.quest_lines.turn_in;
+  const rewards = rewardsLine(quest.rewards);
+  return [said, "", quest.name, ...(rewards ? ["", rewards] : [])].join("\n");
+}
+
 /** The in-progress card's words (R55): the turn-in NPC's in-progress line, the name, each objective's `n / count`. */
 export function progressLine(held: HeldQuestView): string {
   const objectives = held.objectives.map((o) => `${o.label}: ${o.progress} / ${o.count}`);
@@ -80,7 +92,14 @@ export function progressLine(held: HeldQuestView): string {
 const CARD_COMMANDS: readonly QuestCommand[] = [ActionType.AcceptQuest, ActionType.TurnInQuest];
 
 /** Which page of the conversation is up: the NPC's own (one of its pages), or one quest's card. */
-type Page<H, P> = { kind: "npc"; own: Dialogue<H, P> } | { kind: "offer" | "progress"; questId: string };
+type Page<H, P> = { kind: "npc"; own: Dialogue<H, P> } | { kind: QuestRow["kind"]; questId: string };
+
+/** How a quest row is labelled on the NPC's card (R55): an offer by its name, a held quest with its state. */
+const ROW_LABEL: Record<QuestRow["kind"], (name: string) => string> = {
+  offer: (name) => name,
+  ready: (name) => `${name} (ready to turn in)`,
+  progress: (name) => `${name} (in progress)`,
+};
 
 /** The conversation open now: whose, its first page (the one a quest card turns back to), and what is shown. */
 interface Talking<H, P> {
@@ -94,7 +113,7 @@ export class QuestTalk<H, P> {
   private talking?: Talking<H, P>;
   /** The store's hold while a conversation is up. */
   private unsubscribe?: () => void;
-  /** An accept sent and not yet answered: the list and refusal it was sent under. */
+  /** An accept or turn in sent and not yet answered: the list and refusal it was sent under. */
   private waiting?: { available: readonly string[]; refusal: QuestCommandRefusal | null };
 
   constructor(
@@ -145,7 +164,11 @@ export class QuestTalk<H, P> {
     if (page.kind === "npc") return this.withRows(npcId, first, page.own);
     if (page.kind === "offer") {
       const quest = questsOffered(view, npcId, this.definitions).find((q) => q.id === page.questId);
-      return quest && this.offerCard(first, quest, this.refusalFor(quest.id));
+      return quest && this.offerCard(first, quest, this.refusalFor(ActionType.AcceptQuest, quest.id));
+    }
+    if (page.kind === "ready") {
+      const ready = questsReadyFor(view, npcId, this.definitions).find((q) => q.definition.id === page.questId);
+      return ready && this.turnInCard(first, ready.definition, this.refusalFor(ActionType.TurnInQuest, page.questId));
     }
     const held = questsInProgressFor(view, npcId, this.definitions).find((q) => q.definition.id === page.questId);
     return held && { role: first.role, line: progressLine(held), choices: [{ id: "farewell", label: "Farewell", register: "cancel" }] };
@@ -161,11 +184,11 @@ export class QuestTalk<H, P> {
       return next ? { ...choice, next: (host) => this.enter(npcId, first, { kind: "npc", own: next(host) }) } : choice;
     });
     const rows = questRows(this.quests.view(), npcId, this.definitions).map((row): DialogueChoice<H, P> => {
-      const id = row.kind === "offer" ? row.quest.id : row.quest.definition.id;
-      const name = row.kind === "offer" ? row.quest.name : row.quest.definition.name;
+      const quest = row.kind === "offer" ? row.quest : row.quest.definition;
+      const id = quest.id;
       return {
         id: `quest-${id}`,
-        label: row.kind === "offer" ? name : `${name} (in progress)`,
+        label: ROW_LABEL[row.kind](quest.name),
         register: "actionable",
         next: () => this.enter(npcId, first, { kind: row.kind, questId: id }),
       };
@@ -183,7 +206,7 @@ export class QuestTalk<H, P> {
           id: "accept",
           label: "Accept",
           register: "actionable",
-          act: () => this.accept(quest.id),
+          act: () => this.send(() => this.quests.accept(quest.id)),
           stays: true,
           enabled: () => this.waiting === undefined,
           // a yes that commits the player (FS-WDM0X § Change M12)
@@ -194,22 +217,47 @@ export class QuestTalk<H, P> {
     };
   }
 
-  /** The server's words refusing this quest's accept, if that is the refusal standing. */
-  private refusalFor(questId: string): string | undefined {
+  /** A ready quest's card (R55): Turn in, held while its send is unanswered, and Not now. */
+  private turnInCard(first: Dialogue<H, P>, quest: QuestDef, refusal?: string): Dialogue<H, P> {
+    return {
+      role: first.role,
+      line: turnInLine(quest, refusal),
+      choices: [
+        {
+          id: "turn_in",
+          label: "Turn in",
+          register: "actionable",
+          act: () => this.send(() => this.quests.turnIn(quest.id)),
+          stays: true,
+          enabled: () => this.waiting === undefined,
+          // a yes that commits the player, as Accept (FS-WDM0X § Change M12)
+          sound: "confirm",
+        },
+        { id: "not_now", label: "Not now", register: "cancel" },
+      ],
+    };
+  }
+
+  /** The server's words refusing this command for this quest, if that is the refusal standing. */
+  private refusalFor(command: QuestCommand, questId: string): string | undefined {
     const refusal = this.quests.view().refusal;
-    if (!refusal || refusal.command !== ActionType.AcceptQuest || refusal.quest_id !== questId) return undefined;
+    if (!refusal || refusal.command !== command || refusal.quest_id !== questId) return undefined;
     return refusal.message;
   }
 
-  private accept(questId: string): void {
+  /**
+   * A card's command sent, its choice held until the answer: a new quest list (every list replaces the
+   * available ids; a `quest_progress` does not) or a new refusal.
+   */
+  private send(command: () => void): void {
     const { available, refusal } = this.quests.view();
     this.waiting = { available, refusal };
-    this.quests.accept(questId);
+    command();
   }
 
   /**
    * The quest list or a refusal changed under the open card: the page drawn again as it now stands, the
-   * bust as it was cut (R55). A new list or refusal answers a waiting accept. A card the conversation did
+   * bust as it was cut (R55). A new list or refusal answers a waiting accept or turn in. A card the conversation did
    * not draw (the Spire's door, a price card redrawn by its world) is left alone.
    */
   private redraw(): void {
