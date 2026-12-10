@@ -52,6 +52,9 @@ type fakeStore struct {
 	payoutErr, settleErr error
 	// the next BeginPayout commits and then answers this, as an answer lost
 	payoutLosesAnswer error
+	// the next BeginPayout begins nothing, as if the quest were not stored
+	// ready
+	payoutNotBegun bool
 	// OwedRewards fails with this alone; owedReads counts its calls
 	owedErr   error
 	owedReads int

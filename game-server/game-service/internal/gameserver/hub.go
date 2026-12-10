@@ -131,6 +131,14 @@ type chatRelayer interface {
 // holds up only the announcing goroutine and only for this long per pod.
 const handoffAnnounceTimeout = 2 * time.Second
 
+// unansweredWorldActions are the world actions never answered, an unroutable
+// one included: one whose member has no world to judge it is dropped without
+// a word, as the world would drop it.
+var unansweredWorldActions = map[constants.Action]bool{
+	// a talk report (FS-VHYYH §B R14)
+	constants.ActionTalkToNPC: true,
+}
+
 type SessionManager interface {
 	CreateGameSession(players *types.ResolvedMatchedPlayers) *game.Session
 	GetGameSession(id uuid.UUID) (*game.Session, bool)
@@ -745,10 +753,8 @@ func (h *messageHub) Run(ctx context.Context) {
 			if gameActions[messageAction] {
 				player, session, err := h.resolveGameSession(clientPackage.Conn)
 
-				if err != nil && messageAction == constants.ActionTalkToNPC {
-					// a talk report is never answered, an unroutable one
-					// included (FS-VHYYH §B R14)
-					slog.Debug("Talk report dropped: no world to judge it", "error", err)
+				if err != nil && unansweredWorldActions[messageAction] {
+					slog.Debug("World action dropped: no world to judge it", "action", messageAction, "error", err)
 					continue
 				}
 				if err != nil {

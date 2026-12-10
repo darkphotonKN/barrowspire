@@ -2,6 +2,7 @@ package quest
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -297,6 +298,11 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "no id",
 			files: map[string]string{"talk.yaml": replace(talk, "id: talk\n", "")},
 			file:  "talk.yaml", fault: faultMissing, detail: "id",
+		},
+		{
+			name:  "an id too long for its reward keys",
+			files: map[string]string{"talk.yaml": replace(talk, "id: talk\n", "id: "+strings.Repeat("t", maxQuestIDLength+1)+"\n")},
+			file:  "talk.yaml", fault: faultIDTooLong, detail: fmt.Sprintf("%d characters, at most %d", maxQuestIDLength+1, maxQuestIDLength),
 		},
 		{
 			name:  "no name",

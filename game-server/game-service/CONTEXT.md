@@ -882,6 +882,9 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Paying out** — the quest state after the items have landed and before every quest reward has.
   An **owed reward** is one not yet recorded as landed; it is finished when the player next
   connects.
+- **Given up** (`given_up`) — an owed reward that will never be paid because its character is gone
+  (deleted, or not the member's). Not **owed** (still to be tried) nor **landed** (its call answered
+  applied or already applied); like landed, it no longer keeps the quest paying out.
 - **Completion number** — which time this character is completing this quest; part of the key every
   reward call carries. 1 for every quest while quests are once-only.
 - **Quest line** — what an NPC says about one quest, kept in its definition: the **offer line**
