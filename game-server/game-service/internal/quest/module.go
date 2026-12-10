@@ -12,11 +12,12 @@ import (
 )
 
 /*
-	The quest module's stateful half (FS-VHYYH §C, §D R28, §E R32, R36, R37):
-	each seated character's tracker, the accept and abandon commands, and the
-	quest list. The game reaches it through the methods of Module alone, and it
-	reaches the game through Game and Messenger, interfaces it owns: neither
-	side imports the other (ADR-0121, ADR-0122).
+	The quest module's stateful half (FS-VHYYH §C, §D R28, §E R32, R34, R36,
+	R37): each seated character's tracker, the accept and abandon commands,
+	and the quest list; counting is progress.go, saving saver.go. The game
+	reaches it through the methods of Module alone, and it reaches the game
+	through Game and Messenger, interfaces it owns: neither side imports the
+	other (ADR-0121, ADR-0122).
 */
 
 // Store is where quest state is kept: the quest repository in production.
@@ -29,6 +30,11 @@ type Store interface {
 	// Abandon removes the character's quest when it is in progress or ready
 	// to turn in; removed false, and nothing changed, otherwise.
 	Abandon(ctx context.Context, characterID uuid.UUID, questID string) (removed bool, err error)
+	// Save writes the character's progress of each quest, only ever raising
+	// an objective's stored progress and moving a stored state forward, and
+	// only for quests it has a state for: never lowering, never undoing,
+	// never bringing back an abandoned quest (R35).
+	Save(ctx context.Context, characterID uuid.UUID, quests []SavedProgress) error
 }
 
 // Game is what the quest module asks of the game about a member in play.
@@ -61,12 +67,16 @@ type Module struct {
 
 	guards memberGuards
 	seats  seats
+	saving saver
+	// saveEvery is the saver's period, SaveInterval
+	saveEvery time.Duration
 }
 
 // NewModule is the quest module over the catalogue, keeping state in store.
-// Bind gives it the game before the game serves anyone.
+// Bind gives it the game before the game serves anyone; Run saves what it
+// counts.
 func NewModule(catalogue *Catalogue, store Store) *Module {
-	return &Module{catalogue: catalogue, store: store}
+	return &Module{catalogue: catalogue, store: store, saving: newSaver(), saveEvery: SaveInterval}
 }
 
 // Bind gives the module the game it asks and sends through. Called once at
@@ -81,48 +91,87 @@ func (m *Module) Bind(game Game, messenger Messenger) {
 * Seated is told a member was seated in a world as characterID (R28, R32). It
 * returns at once: the character's quest state is loaded off the caller's
 * goroutine, under the member's guard, and their quest list sent. A load that
-* fails leaves them with no tracker, so their commands answer try_again until
-* a later seat loads it (R37). A later seat's load always wins over an
-* earlier one's.
+* fails leaves them with no tracker, so their commands answer try_again and
+* their facts count nothing until a later seat loads it (R37). A later seat's
+* load always wins over an earlier one's.
+*
+* A seat as the same character keeps its tracker, counting, until the load:
+* the load saves it first and then merges what it reads into it, so a seat
+* change never loses a count (R34). A seat as another character departs the
+* other's tracker to the saver.
 **/
 func (m *Module) Seated(memberID, characterID uuid.UUID) {
 	if characterID == uuid.Nil {
 		return
 	}
-	gen := m.seats.begin(memberID, characterID)
-	go m.load(memberID, characterID, gen)
+	gen, kept, departed := m.seats.begin(memberID, characterID)
+	if departed != nil {
+		m.saving.depart(departed)
+	}
+	go m.load(memberID, characterID, gen, kept)
 }
 
-// Released is told the member has gone from this pod: their tracker is
-// dropped (CONTEXT "Tracker").
+// Released is told the member has gone from this pod: their tracker leaves
+// the seats (CONTEXT "Tracker") and the saver saves what it has not (R34).
+// Never waits.
 func (m *Module) Released(memberID uuid.UUID) {
-	m.seats.release(memberID)
+	if t := m.seats.release(memberID); t != nil {
+		m.saving.depart(t)
+	}
 }
 
-func (m *Module) load(memberID, characterID uuid.UUID, gen uint64) {
+// HandingOff is told the member is being handed to another pod: their
+// unsaved progress is saved now, off the caller's goroutine, so the pod they
+// arrive at loads it (R34). Their tracker counts on until Released.
+func (m *Module) HandingOff(memberID uuid.UUID) {
+	m.saving.signal()
+}
+
+func (m *Module) load(memberID, characterID uuid.UUID, gen uint64, kept *tracker) {
 	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout)
 	defer cancel()
 
 	release, err := m.guards.hold(ctx, memberID)
 	if err != nil {
-		m.seats.settle(memberID, gen, nil)
+		m.unseated(memberID, gen, kept)
 		slog.Warn("Quest state not loaded", "member_id", memberID, "character_id", characterID, "error", err)
 		return
 	}
 	defer release()
 
+	// what this pod counted and has not saved goes first, so what is read
+	// holds it (R34); a failed save loses nothing, the merge below keeps it
+	if kept != nil {
+		_ = m.save(ctx, kept)
+	}
+	m.saveDeparted(ctx, characterID)
+
 	rows, err := m.store.Load(ctx, characterID)
 	if err != nil {
-		m.seats.settle(memberID, gen, nil)
+		m.unseated(memberID, gen, kept)
 		slog.Warn("Quest state not loaded", "member_id", memberID, "character_id", characterID, "error", err)
 		return
 	}
-	loaded := newTracker(characterID, rows)
+	loaded := kept
+	if loaded == nil {
+		loaded = newTracker(characterID, rows)
+	} else {
+		loaded.merge(rows)
+	}
 	if !m.seats.settle(memberID, gen, loaded) {
 		// a later seat is loading: its list is the one to send
 		return
 	}
 	m.sendList(memberID, loaded)
+}
+
+// unseated settles a seat whose load failed with no tracker (R37); the
+// tracker it kept is departed, so what it counted is still saved.
+func (m *Module) unseated(memberID uuid.UUID, gen uint64, kept *tracker) {
+	m.seats.settle(memberID, gen, nil)
+	if kept != nil {
+		m.saving.depart(kept)
+	}
 }
 
 /**
@@ -134,7 +183,7 @@ func (m *Module) load(memberID, characterID uuid.UUID, gen uint64) {
 * stored. Runs off every loop, under the member's guard (R26).
 **/
 func (m *Module) Accept(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
-	err := m.command(memberID, characterID, func(t *tracker) error { return m.accept(ctx, memberID, t, questID) })
+	err := m.command(ctx, memberID, characterID, func(t *tracker) error { return m.accept(ctx, memberID, t, questID) })
 	logCommand(ctx, "accept", memberID, characterID, questID, err)
 	return err
 }
@@ -185,7 +234,7 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 * not_held. Runs off every loop, under the member's guard (R26).
 **/
 func (m *Module) Abandon(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
-	err := m.command(memberID, characterID, func(t *tracker) error { return m.abandon(ctx, memberID, t, questID) })
+	err := m.command(ctx, memberID, characterID, func(t *tracker) error { return m.abandon(ctx, memberID, t, questID) })
 	logCommand(ctx, "abandon", memberID, characterID, questID, err)
 	return err
 }
@@ -220,8 +269,10 @@ func (m *Module) abandon(ctx context.Context, memberID uuid.UUID, t *tracker, qu
 
 // command runs do on the member's tracker of characterID, under the member's
 // guard: busy when the guard is held, try_again when there is no tracker of
-// that character (not seated, not loaded, or another character seated).
-func (m *Module) command(memberID, characterID uuid.UUID, do func(t *tracker) error) error {
+// that character (not seated, not loaded, or another character seated). It
+// holds the tracker's write token too, waiting for a save in flight, so a
+// save never lands between its write and its change to the tracker.
+func (m *Module) command(ctx context.Context, memberID, characterID uuid.UUID, do func(t *tracker) error) error {
 	release, free := m.guards.try(memberID)
 	if !free {
 		return refuse(wordsBusy, ReasonBusy, "another quest command in flight")
@@ -232,18 +283,24 @@ func (m *Module) command(memberID, characterID uuid.UUID, do func(t *tracker) er
 	if !loaded {
 		return refuse(wordsTryAgain, ReasonTryAgain, "no quest state loaded for character %s", characterID)
 	}
+	releaseWrites, err := t.holdWrites(ctx)
+	if err != nil {
+		return refuse(wordsTryAgain, ReasonTryAgain, "wait for a save: %w", err)
+	}
+	defer releaseWrites()
 	return do(t)
 }
 
-// resync has the tracker take what is stored, best-effort, and sends the
-// list; a failed read leaves the tracker as it was.
+// resync has the tracker take what is stored, keeping what it counted and
+// has not saved (merge), best-effort, and sends the list; a failed read
+// leaves the tracker as it was.
 func (m *Module) resync(ctx context.Context, memberID uuid.UUID, t *tracker) {
 	rows, err := m.store.Load(ctx, t.characterID)
 	if err != nil {
 		slog.Warn("Quest state not re-read", "member_id", memberID, "character_id", t.characterID, "error", err)
 		return
 	}
-	t.replace(rows)
+	t.merge(rows)
 	m.sendList(memberID, t)
 }
 
@@ -297,8 +354,9 @@ type seat struct {
 }
 
 // begin records a seat as characterID and answers which it is. A tracker of
-// the same character is kept until the seat's load replaces it.
-func (s *seats) begin(memberID, characterID uuid.UUID) uint64 {
+// the same character is kept, counting, until the seat's load settles, and
+// answered as kept; one of another character leaves, answered as departed.
+func (s *seats) begin(memberID, characterID uuid.UUID) (gen uint64, kept, departed *tracker) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.byMember == nil {
@@ -306,11 +364,16 @@ func (s *seats) begin(memberID, characterID uuid.UUID) uint64 {
 	}
 	s.gen++
 	next := &seat{characterID: characterID, gen: s.gen}
-	if current, exists := s.byMember[memberID]; exists && current.characterID == characterID {
-		next.tracker = current.tracker
+	if current, exists := s.byMember[memberID]; exists && current.tracker != nil {
+		if current.tracker.characterID == characterID {
+			next.tracker = current.tracker
+			kept = current.tracker
+		} else {
+			departed = current.tracker
+		}
 	}
 	s.byMember[memberID] = next
-	return s.gen
+	return s.gen, kept, departed
 }
 
 // settle ends the load of seat gen with loaded, nil for a load that failed.
@@ -338,10 +401,29 @@ func (s *seats) trackerOf(memberID, characterID uuid.UUID) (*tracker, bool) {
 	return current.tracker, true
 }
 
-func (s *seats) release(memberID uuid.UUID) {
+// release forgets the member's seat and answers its tracker, nil for none.
+func (s *seats) release(memberID uuid.UUID) *tracker {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	current, exists := s.byMember[memberID]
+	if !exists {
+		return nil
+	}
 	delete(s.byMember, memberID)
+	return current.tracker
+}
+
+// trackers is every tracker seated here.
+func (s *seats) trackers() []*tracker {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]*tracker, 0, len(s.byMember))
+	for _, current := range s.byMember {
+		if current.tracker != nil {
+			out = append(out, current.tracker)
+		}
+	}
+	return out
 }
 
 // settled reports whether the member's latest seat has loaded or failed to.

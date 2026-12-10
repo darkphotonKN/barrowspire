@@ -29,8 +29,12 @@ type Quests interface {
 	// returns at once, loading and sending the quest list off the caller's
 	// goroutine (R28, R32, R37).
 	Seated(memberID, characterID uuid.UUID)
-	// Released tells it the member has gone from this pod.
+	// Released tells it the member has gone from this pod; it saves their
+	// unsaved progress off the caller's goroutine (R34).
 	Released(memberID uuid.UUID)
+	// HandingOff tells it the member is being handed to another pod, so it
+	// saves their unsaved progress now, off the caller's goroutine (R34).
+	HandingOff(memberID uuid.UUID)
 	// Accept and Abandon are the quest commands, as the connection's player
 	// (ADR-0079); a refusal carries its words and reason (questRefusal).
 	// They wait on the database: never called on a loop.
@@ -152,6 +156,14 @@ func (s *Server) questsSeated(memberID uuid.UUID) {
 	}
 }
 
+// questsHandingOff tells the quest module the member is being handed to
+// another pod. Never waits.
+func (s *Server) questsHandingOff(memberID uuid.UUID) {
+	if s.quests != nil {
+		s.quests.HandingOff(memberID)
+	}
+}
+
 // questsReleased tells the quest module the member has gone off record.
 func (s *Server) questsReleased(memberID uuid.UUID) {
 	if s.quests != nil {
@@ -166,10 +178,21 @@ func (s *Server) questsReleased(memberID uuid.UUID) {
 * told of, and the quest list follows it (FS-VHYYH §D R28). The two seats
 * written straight to a connection's writer before it is mapped, a handoff's
 * arrival and a reconnect's announcement, are told at the connect instead.
+*
+* A world_handoff is the member being sent to another pod, to a run or a
+* party's hub: the quest module saves their progress at once, so the pod they
+* arrive at loads it (FS-VHYYH §E R34).
 **/
 func (s *Server) seatAnnounced(memberID uuid.UUID, msg interface{}) {
-	if message, ok := msg.(types.Message); ok && message.Action == string(constants.ActionWorldEntered) {
+	message, ok := msg.(types.Message)
+	if !ok {
+		return
+	}
+	switch message.Action {
+	case string(constants.ActionWorldEntered):
 		s.questsSeated(memberID)
+	case string(constants.ActionWorldHandoff):
+		s.questsHandingOff(memberID)
 	}
 }
 

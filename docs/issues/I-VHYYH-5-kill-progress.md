@@ -1,6 +1,6 @@
 ---
 id: I-VHYYH-5
-status: open
+status: done
 implements: FS-VHYYH
 blocked_by: [I-VHYYH-1, I-VHYYH-4]
 labels: [blocked]
@@ -8,7 +8,7 @@ title: "FS-VHYYH slice 5: kills advance held quests at once, shown on the tick a
 ---
 Implements FS-VHYYH §B Requirements 15–17; §C Requirement 23; §D Requirement 29; §E Requirements 32–35, 37
 
-**Author: human (hand-coded, human lane). Agent: tests only.**
+**Author: agent (the owner asked for every slice to be built by agents, 2026-12-11)**
 
 ## What to Build
 
@@ -16,16 +16,16 @@ The tracker: a seated character's held objectives and progress, loaded at the se
 
 ## Acceptance Criteria
 
-- [ ] A matching kill raises the objective's progress and the client receives it on that tick.
-- [ ] A kill matching no filter changes nothing; a filter on `elite`, `boss` or `top_boss` matches only such kills.
-- [ ] Progress stops at the count; all objectives of a quest count at once.
-- [ ] Progress is kept when the delver dies.
-- [ ] The quest becomes ready to turn in on the fact that meets its last objective, and that is saved at once.
-- [ ] Progress is saved within the interval and before leaving a world; a second pod loads what the first counted.
-- [ ] A save carrying a lower progress than the stored one changes nothing.
-- [ ] A character whose quest state cannot be loaded is seated, counts nothing, gets `try_again` on quest commands, and is loaded at the next seat.
-- [ ] No database call on the loop.
-- [ ] Tests pass
+- [x] A matching kill raises the objective's progress and the client receives it on that tick.
+- [x] A kill matching no filter changes nothing; a filter on `elite`, `boss` or `top_boss` matches only such kills.
+- [x] Progress stops at the count; all objectives of a quest count at once.
+- [x] Progress is kept when the delver dies.
+- [x] The quest becomes ready to turn in on the fact that meets its last objective, and that is saved at once.
+- [x] Progress is saved within the interval and before leaving a world; a second pod loads what the first counted.
+- [x] A save carrying a lower progress than the stored one changes nothing.
+- [x] A character whose quest state cannot be loaded is seated, counts nothing, gets `try_again` on quest commands, and is loaded at the next seat.
+- [x] No database call on the loop.
+- [x] Tests pass
 
 ## Blocked By
 

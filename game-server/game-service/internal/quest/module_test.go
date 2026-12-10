@@ -31,6 +31,14 @@ type fakeStore struct {
 	hold chan struct{}
 	// how many writes were asked for
 	writes int
+	// Save fails with this alone
+	saveErr error
+	// every Save waits for it to close
+	saveHold chan struct{}
+	// how many saves were asked for
+	saves int
+	// every Load runs it first, outside the lock
+	onLoad func()
 }
 
 func newFakeStore() *fakeStore {
@@ -38,6 +46,12 @@ func newFakeStore() *fakeStore {
 }
 
 func (f *fakeStore) Load(_ context.Context, characterID uuid.UUID) ([]StoredQuest, error) {
+	f.mu.Lock()
+	onLoad := f.onLoad
+	f.mu.Unlock()
+	if onLoad != nil {
+		onLoad()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -91,6 +105,42 @@ func (f *fakeStore) Abandon(ctx context.Context, characterID uuid.UUID, questID 
 	}
 	delete(f.rows[characterID], questID)
 	return true, nil
+}
+
+// Save keeps the higher progress per objective and moves a state forward,
+// only for rows that exist, as the repository does (R35).
+func (f *fakeStore) Save(ctx context.Context, characterID uuid.UUID, quests []SavedProgress) error {
+	f.mu.Lock()
+	hold := f.saveHold
+	f.mu.Unlock()
+	if hold != nil {
+		select {
+		case <-hold:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.saves++
+	if f.err != nil {
+		return f.err
+	}
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+	for _, quest := range quests {
+		row, exists := f.rows[characterID][quest.QuestID]
+		if !exists {
+			continue
+		}
+		row.Progress = highest(row.Progress, quest.Progress)
+		if row.State == StateInProgress && quest.State == StateReady {
+			row.State = StateReady
+		}
+		f.rows[characterID][quest.QuestID] = row
+	}
+	return nil
 }
 
 func (f *fakeStore) wait(ctx context.Context) error {
@@ -598,4 +648,14 @@ func TestQuestList_Payload_WireShape(t *testing.T) {
 	empty, err := json.Marshal(testQuests().listOf(newTracker(uuid.New(), nil), 0).payload())
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"held":[],"available":["chapel","first"],"cap":20}`, string(empty))
+}
+
+// byMemberTracker is the member's seated tracker, nil for none.
+func (s *seats) byMemberTracker(memberID uuid.UUID) *tracker {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if current, ok := s.byMember[memberID]; ok {
+		return current.tracker
+	}
+	return nil
 }
