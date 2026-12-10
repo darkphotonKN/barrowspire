@@ -33,7 +33,10 @@ from the Warden ship with it so the engine can be played.
 3. Prerequisites are any of: a list of quests that must be done; a minimum character level. A
    definition with none is open to every character.
 4. An objective holds a fact kind, a filter (attribute names with the values they must equal), a
-   count of 1 or more, and a **label** shown to the player beside its progress.
+   count of 1 or more, and a **label** shown to the player beside its progress. An `npc_talked`
+   objective also names its NPC in its filter and holds that NPC's **line** about the quest; an
+   objective of another kind holds no line. A definition breaking this stops startup (R6).
+   (Owner, 2026-12-11, at the browser check.)
 5. Quest rewards are any of: gold (a positive amount), experience (a positive amount), items (a
    list of item template ids with quantities). A quest may give none.
 6. Startup validates every definition and game-service refuses to start, naming the file and the
@@ -69,9 +72,9 @@ from the Warden ship with it so the engine can be played.
     - in a field, the killer alone, as field kill experience is credited.
 13. `run_escaped` is published once for a delver at the point their escape is settled. A death
     publishes nothing.
-14. `npc_talked` is published when the client reports that the player opened an NPC's dialogue
-    and the server finds that NPC in the player's world within talk range of their body. A
-    report that fails either check is dropped without a reply. The report is a new inbound
+14. `npc_talked` is published when the client reports that the player spoke to an NPC about a
+    quest (R56) and the server finds that NPC in the player's world within talk range of their
+    body. A report that fails either check is dropped without a reply. The report is a new inbound
     message carrying the NPC id; nothing else about dialogue moves to the server.
 15. A fact advances an objective when the character holds the quest in progress, the objective's
     fact kind is the fact's, every filter attribute equals the fact's, and the objective is not
@@ -187,18 +190,24 @@ from the Warden ship with it so the engine can be played.
     the style of the function NPC marker (FS-MRZH7), and the owner is shown them.
 55. **Dialogue.** An NPC's dialogue card gains rows after the NPC's own: one per quest it gives
     that is available to the character; one per held quest ready to turn in to it; and one per
-    held quest in progress whose turn-in NPC it is and whose definition has an in-progress line.
-    The NPC's own dialogue stays client data and is not changed.
+    held quest in progress whose turn-in NPC it is and whose definition has an in-progress line;
+    and one per talk objective naming it, below. The NPC's own dialogue stays client data and is
+    not changed.
     - An available quest's row opens a card with the giver's offer line, the name, objectives
       and quest rewards, and the choices to accept or not now.
     - A ready quest's row opens a card with the turn-in line, its quest rewards, and the choices
       to turn in or not now.
     - An in-progress quest's row opens a card with the in-progress line and each objective's
       progress, and one choice to close it.
+    - One per held quest in progress with an unmet `npc_talked` objective naming this NPC: its
+      row opens a card with that objective's line and the quest's name, and one choice to close
+      it. The card stays up after the objective is met, so the line can be read.
+      (Owner, 2026-12-11, at the browser check.)
     - A refusal shows the server's words under the NPC's line and leaves the card up, as the
       Confessor's price card does.
-56. The client reports a talk (R14) when it opens an NPC's dialogue card, in the hub and in a
-    field.
+56. The client reports a talk (R14) when the player presses a quest's talk row (R55), in the hub
+    and in a field; opening a dialogue card reports nothing. (Owner, 2026-12-11, at the browser
+    check: opening the card used to report it, and the Confessor said nothing about the quest.)
 57. **Notices.** A notice line shows an objective's label and new progress when it advances, that
     a quest is ready to turn in when it becomes so, and what a turn-in gave.
 58. Quest state lives in a client store fed by the quest messages; the log, the icon's mark, the
@@ -211,7 +220,8 @@ from the Warden ship with it so the engine can be played.
 61. Three quests ship, all given by and turned in to the Warden. Names, text and amounts are
     drafts and tunables. Each has its offer and turn-in lines; the kill quest also has an
     in-progress line.
-    - A talk quest: speak with the Confessor. Gold and experience.
+    - A talk quest: speak with the Confessor. Gold and experience. It also has an in-progress
+      line, and the Confessor's line for its objective. (Owner, 2026-12-11.)
     - A kill quest: kill 10 of one monster archetype found on the Spire's first floor, chosen at
       implementation. Gold, experience and one item.
     - An escape quest, requiring the kill quest done: escape the Spire once. Gold and experience.
@@ -369,6 +379,10 @@ Client
 - [ ] A quest in progress with an in-progress line gets a row at its turn-in NPC showing that
       line and its progress; one without the line gets no row.
 - [ ] A definition missing its offer or turn-in line stops startup.
+- [ ] An `npc_talked` objective without an NPC filter or a line, or a line on another kind,
+      stops startup.
+- [ ] The NPC a held quest's talk objective names shows a row for it; pressing it shows the
+      line, reports the talk and meets the objective; opening the card alone reports nothing.
 - [ ] Accepting and turning in from the card work, and a refusal's words show on the card.
 - [ ] Notices show on progress, on ready, and on turn-in.
 - [ ] The controls panel lists J.
