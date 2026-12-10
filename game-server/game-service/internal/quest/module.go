@@ -74,7 +74,10 @@ type Messenger interface {
 }
 
 // loadTimeout bounds a seat's load, the wait for the member's guard included.
-const loadTimeout = 5 * time.Second
+// A turn-in holds the guard for up to the command's own timeout (5 s, set by
+// the caller) and then payoutTimeout, so the load outlasts both: a seat while
+// a slow turn-in pays out still loads its tracker rather than seating none.
+const loadTimeout = 5*time.Second + payoutTimeout + 2*time.Second
 
 // Module is the quest module: definitions, trackers and commands.
 type Module struct {

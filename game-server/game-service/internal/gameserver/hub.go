@@ -1574,6 +1574,9 @@ func (h *messageHub) handlePlayerExistingGame(player *types.Player, clientPackag
 		if err := h.sendWorldEntry(clientPackage.Conn, session); err != nil {
 			slog.Warn("Could not tell a member which run to resume", "player_id", player.ID, "error", err)
 		}
+		// a seat as every world_entered is: the same character keeps its
+		// tracker, and the quest list is sent again (FS-VHYYH R28)
+		h.sessionManager.MemberSeated(player.ID)
 
 		// return no error if player exists in a game
 		return nil

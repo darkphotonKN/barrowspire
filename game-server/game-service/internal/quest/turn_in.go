@@ -218,7 +218,9 @@ func (m *Module) turnIn(ctx context.Context, memberID uuid.UUID, t *tracker, que
 	}
 	// made ready on the tick, the quest may not be stored ready yet (the
 	// saver is woken, not waited for): it is saved first, so the payout finds
-	// it stored ready; nothing is granted unless it is
+	// it stored ready. A save that matches no row (another acceptance stored)
+	// changes nothing and the grant still goes ahead; the payout then does not
+	// begin, and a later turn-in repeats the grant under the same key
 	if err := m.save(ctx, t); err != nil {
 		return refuse(wordsTryAgain, ReasonTryAgain, "save before the turn-in: %w", err)
 	}
