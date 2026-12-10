@@ -2291,6 +2291,52 @@ describe("the town's dialogue through the UI bridge (FS-TQZ5J A2 R29–R31)", ()
   });
 });
 
+describe("HubScene quests on an NPC's card (FS-VHYYH R55, R56)", () => {
+  afterEach(() => {
+    useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null });
+    vi.restoreAllMocks();
+  });
+
+  /** Stands the player beside the Elder, NPC id `warden`, and presses to talk. */
+  function atTheElder() {
+    const env = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const hub = env.hub as unknown as Record<string, unknown>;
+    hub.selfEntityID = "me";
+    hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
+    const elder = { entity_id: "elder", npc_id: "warden", name: "Elder", function: "storyteller", position: { x: 10, y: 0 } };
+    hub.npcs = new Map([["elder", { state: elder, pos: { x: 10, y: 0 } }]]);
+    env.answer(env.keys.e);
+    return { ...env, send };
+  }
+
+  it("should report the talk by the NPC's id as its card opens, and keep its own telling first", () => {
+    const { send, choice } = atTheElder();
+    expect(send).toHaveBeenCalledWith(ActionType.TalkToNpc, { npc_id: "warden" });
+    expect(choice("on")).toBeDefined();
+    expect(choice("quest-thin_the_dead")).toBeUndefined();
+  });
+
+  it("should offer an available quest after the NPC's own rows and send its accept from the offer card", () => {
+    useQuestStore.getState().apply({ held: [], available: ["thin_the_dead"], cap: 20 });
+    const { send, choice, hub } = atTheElder();
+    expect(choice("quest-thin_the_dead")).toBeDefined();
+
+    choice("quest-thin_the_dead")!.handlers.pointerup();
+    expect(choice("accept")).toBeDefined();
+    choice("accept")!.handlers.pointerup();
+    expect(send).toHaveBeenLastCalledWith(ActionType.AcceptQuest, { quest_id: "thin_the_dead" });
+    expect(hub.dialogue).toBeDefined();
+  });
+
+  it("should send no talk report to an NPC without an id", () => {
+    const { talkTo } = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    talkTo("storyteller");
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
 describe("ESC menu by keyboard (reported 2026-10-29)", () => {
   // The menu's choices had no keys at all: ESC opened and closed it, and only a click could
   // pick Change who you are. With the mouse broken too, nothing led to the roster.

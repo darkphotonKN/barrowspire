@@ -225,6 +225,11 @@ export interface ActionMap {
   abandon_quest: { quest_id: string };
   /** Turning in a quest ready to turn in at its turn-in NPC (FS-VHYYH R24); answered as `accept_quest` is. */
   turn_in_quest: { quest_id: string };
+  /**
+   * The player opened an NPC's dialogue card, in the hub or a field (FS-VHYYH R56): the talk a quest's
+   * objective may count (R14), by the NPC's stable NPC id. Nothing ever answers it.
+   */
+  talk_to_npc: { npc_id: string };
 }
 
 /**
@@ -300,6 +305,7 @@ export const ActionType = {
   AcceptQuest: "accept_quest",
   AbandonQuest: "abandon_quest",
   TurnInQuest: "turn_in_quest",
+  TalkToNpc: "talk_to_npc",
 } as const;
 
 export type ActionType = (typeof ActionType)[keyof typeof ActionType];

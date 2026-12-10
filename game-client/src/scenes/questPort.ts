@@ -1,23 +1,43 @@
 /**
- * What a world reads of the quest store (FS-VHYYH R58; ADR-0085 D2): the quest list as it stands, and
- * word when it changes. The quest marks (R54) read it through this, so a world's Phaser-free pieces are
- * tested over a fake list rather than the app's store.
+ * What a world reads of the quest store and sends of the quests (FS-VHYYH R54–R58; ADR-0085 D1, D2):
+ * the quest list as it stands and word when it changes, the last refused quest command, and the two
+ * world-play messages a world's NPC card sends, accept and the talk report. The quest marks (R54) and
+ * the dialogue rows (R55, R56) read it, so a world's Phaser-free pieces are tested over a fake list and
+ * a fake socket rather than the app's.
  */
 
-import { useQuestStore, type QuestListView, type QuestStoreState } from "@/stores/questStore";
+import { ActionType, type ActionMap } from "@/assets/types/client";
+import { useQuestStore, type QuestStoreState } from "@/stores/questStore";
 import type { StoreApi } from "zustand";
 
+/** The quest list and its last refusal, as a world reads them. */
+export type QuestView = Pick<QuestStoreState, "held" | "available" | "refusal">;
+
 export interface QuestsPort {
-  /** The quest list as the server last sent it. */
-  view(): QuestListView;
+  /** The quest list as the server last sent it, and the last refused quest command. */
+  view(): QuestView;
   /** Calls `listener` on every change to it; the returned function stops. */
   subscribe(listener: () => void): () => void;
+  /** The refusal read and done with: the card that showed it closed. */
+  clearRefusal(): void;
+  /** `accept_quest` (R21): the quest list that follows is the answer, or a refusal (R25). */
+  accept(questId: string): void;
+  /** `talk_to_npc` (R56): an NPC's dialogue card opened. Nothing answers it. */
+  talked(npcId: string): void;
 }
 
-/** The app's quest store as a world reads it. */
-export function questsPort(store: StoreApi<QuestStoreState> = useQuestStore): QuestsPort {
+/** The part of the socket the quests send through. */
+export interface QuestSocket {
+  sendMessage<T extends keyof ActionMap>(action: T, payload: ActionMap[T]): void;
+}
+
+/** The app's quest store and `socket`, as a world reads and sends them. */
+export function questsPort(socket: QuestSocket, store: StoreApi<QuestStoreState> = useQuestStore): QuestsPort {
   return {
     view: () => store.getState(),
     subscribe: (listener) => store.subscribe(() => listener()),
+    clearRefusal: () => store.getState().clearRefusal(),
+    accept: (questId) => socket.sendMessage(ActionType.AcceptQuest, { quest_id: questId }),
+    talked: (npcId) => socket.sendMessage(ActionType.TalkToNpc, { npc_id: npcId }),
   };
 }

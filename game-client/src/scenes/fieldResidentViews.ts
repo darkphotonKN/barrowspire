@@ -3,7 +3,8 @@
  * town's folk, facing its own way from the residents' table (`fieldResidents.ts`), and dropped once
  * it is no longer sent. E with one nearest (the field's reach, `fieldReach.ts`) opens its telling the
  * Elder's way on the UI scene's dialogue card, through the town's own card (`telling.ts`): every talk
- * from the first passage, nothing sent. While the card is open the resident turns to the player, and
+ * from the first passage, reported by the resident's NPC id, with its quest rows after its own (FS-VHYYH
+ * R55, R56; `questTalk.ts`). While the card is open the resident turns to the player, and
  * back after; the card closes on *Farewell* or Esc, and also when the player's health drops, when they
  * fall, when the resident is no longer sent, or when they leave the world. Over each resident with an NPC
  * id stands this player's quest mark (FS-VHYYH R54), following the quest list as it changes.
@@ -30,6 +31,7 @@ import type { NPCState } from "@/types/gameState";
 import { fieldResident } from "./fieldResidents";
 import { buildFolkFigure } from "./folkFigure";
 import type { QuestsPort } from "./questPort";
+import { QuestTalk } from "./questTalk";
 import { DialogueCard, telling, type BustSource, type DialogueUi } from "./telling";
 
 /** How near, in world px, the player stands to talk to a resident: the server's NPC talk range (R15). */
@@ -73,6 +75,8 @@ export class FieldResidentViews {
   private readonly card: DialogueCard<FieldResidentViews, undefined>;
   /** The player's health at the last state: a drop closes the card (R18). */
   private lastHealth?: number;
+  /** Quests on the card (FS-VHYYH R55, R56): the talk reported, the quest rows after the resident's own. */
+  private readonly questTalk: QuestTalk<FieldResidentViews, undefined>;
   /** The quest marks' hold on the quest list, until the visit is let go. */
   private unsubscribeQuests?: () => void;
 
@@ -87,7 +91,9 @@ export class FieldResidentViews {
       ui,
       bodyOf: (entityId) => this.drawn.get(entityId)?.figure.body(),
       pending: () => undefined,
+      closed: () => this.questTalk.closed(),
     });
+    this.questTalk = new QuestTalk(this.card, quests);
   }
 
   /** A resident's card is open: the field holds movement, attacks, abilities and its E (R18). */
@@ -141,9 +147,12 @@ export class FieldResidentViews {
     return best;
   }
 
-  /** E on a resident: their telling from its first passage, with `dialog_open`; nothing is sent (R15). */
+  /**
+   * E on a resident: their telling from its first passage, with `dialog_open` (R15), the talk reported
+   * by its NPC id and its quest rows after its own (FS-VHYYH R55, R56).
+   */
   talk(npc: NPCState): void {
-    this.card.talk({ name: npc.name, entityId: npc.entity_id }, telling(fieldResident(npc.name).lines));
+    this.questTalk.talk({ name: npc.name, entityId: npc.entity_id }, npc.npc_id, telling(fieldResident(npc.name).lines));
   }
 
   /** A row of the card picked, by the pointer or its key (FS-TQZ5J A2 R30). */

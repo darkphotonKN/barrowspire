@@ -96,6 +96,8 @@ import {
   type QuestMarkKind,
 } from "@/render/markers";
 import { useQuestStore } from "@/stores/questStore";
+import { questsPort } from "./questPort";
+import { QuestTalk } from "./questTalk";
 import {
   BuildingView,
   GroundLayer,
@@ -601,8 +603,16 @@ export class HubScene extends Phaser.Scene {
       resetHeld: !this.reset.canConfirm(),
     }),
     dropKeys: () => this.dropDialogueKeys(),
-    closed: () => this.reset.withdraw(),
+    closed: () => {
+      this.reset.withdraw();
+      this.questTalk.closed();
+    },
   });
+  /**
+   * Quests on an NPC's card (FS-VHYYH R55, R56): opening it reports the talk, and its quest rows follow
+   * the NPC's own; a quest card's refusal goes with the card.
+   */
+  private readonly questTalk = new QuestTalk<HubScene, Pending>(this.card, questsPort(socketManager));
 
   /** Whose dialogue is open, if any: the card's. */
   private get dialogue(): OpenDialogue<HubScene, Pending> | undefined {
@@ -2871,7 +2881,8 @@ export class HubScene extends Phaser.Scene {
    * memory of what was said. FS-29KSH §Requirements 24, §Out of Scope.
    *
    * Built from the hub's state as it opens and not rebuilt while it is up (FS-NSV3D §Edge
-   * States): a queue that changes underneath it shows on the next open. The keys keep their
+   * States): a queue that changes underneath it shows on the next open. Its quest rows are the one
+   * exception: they follow the quest list while it is up (FS-VHYYH R55). The keys keep their
    * meaning whatever the row holds: E and Enter confirm the first actionable choice, ESC
    * dismisses; with nothing to confirm, every key dismisses.
    */
@@ -2882,8 +2893,9 @@ export class HubScene extends Phaser.Scene {
     const dialogue =
       NPC_DIALOGUE[npc.function]?.(this.hubState()) ??
       (lines ? telling(lines, 0, TOWN_OFFERS[npc.name]) : residentLine(npc));
-    // the player's E opened it, with `dialog_open` (FS-WDM0X § Change M11)
-    this.card.talk({ name: npc.name, entityId: npc.entity_id }, dialogue);
+    // the player's E opened it, with `dialog_open` (FS-WDM0X § Change M11); the talk reported and the
+    // NPC's quest rows after its own (FS-VHYYH R55, R56)
+    this.questTalk.talk({ name: npc.name, entityId: npc.entity_id }, npc.npc_id, dialogue);
   }
 
   /** Opens a dialogue on the town's card (FS-TQZ5J A2 R29): the shared telling's `show`. */

@@ -949,7 +949,7 @@ describe("FieldScene equip HUD, the run's own (FS-X2F2H §Requirements 56, Edge 
       wasd: unknown;
       sendMovementIntent(): void;
     };
-    scene.residents = new FieldResidentViews({ place: () => ({ parts: [], body: () => undefined, show: () => {}, setVisible: () => {}, mark: () => {}, destroy: () => {} }) }, () => scene.ui, questsPort(createQuestStore()));
+    scene.residents = new FieldResidentViews({ place: () => ({ parts: [], body: () => undefined, show: () => {}, setVisible: () => {}, mark: () => {}, destroy: () => {} }) }, () => scene.ui, questsPort({ sendMessage: () => {} }, createQuestStore()));
     // the UI scene's card drawn on the field's stage
     Object.assign(field, { add: absorbing() });
     const shown: unknown[] = [];
@@ -2702,7 +2702,7 @@ describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
   });
   it("should hide from the player outside whoever stands in the hut, plate and all: a teammate, its resident, its lore objects, its monsters with their shots and effects", () => {
     const { field, stage, mate, standAt } = hutOnStage(BARE);
-    field.residents = fieldResidentsOnScene(field as never, BARE, () => ({}) as never, questsPort(createQuestStore()));
+    field.residents = fieldResidentsOnScene(field as never, BARE, () => ({}) as never, questsPort({ sendMessage: () => {} }, createQuestStore()));
     const mosswick = { entity_id: "npc-1", name: "Old Mosswick", function: "", appearance: "hermit", position: { ...IN_HUT } };
     field.residents.sync([mosswick] as never);
     const shown = new Map<string, boolean>();
@@ -2741,7 +2741,7 @@ describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
   it("should draw a resident's quest mark over its plate as the quest list says, and hide it with the plate", () => {
     const { stage, standAt, field } = hutOnStage(BARE);
     const store = createQuestStore();
-    field.residents = fieldResidentsOnScene(field as never, BARE, () => ({}) as never, questsPort(store));
+    field.residents = fieldResidentsOnScene(field as never, BARE, () => ({}) as never, questsPort({ sendMessage: () => {} }, store));
     const warden = { entity_id: "npc-1", npc_id: "warden", name: "Warden", function: "", appearance: "hermit", position: { ...IN_HUT } };
     field.residents.sync([warden] as never);
     field.lore = new FieldLoreObjects({ place: () => ({ parts: [], setVisible: () => {}, destroy: () => {} }) }, { send: () => {}, say: () => {} });
