@@ -49,6 +49,7 @@ const (
 	ItemsService_GetItemSummaries_FullMethodName            = "/items.ItemsService/GetItemSummaries"
 	ItemsService_ResolveItemSnapshots_FullMethodName        = "/items.ItemsService/ResolveItemSnapshots"
 	ItemsService_GrantItems_FullMethodName                  = "/items.ItemsService/GrantItems"
+	ItemsService_GrantItemsToBag_FullMethodName             = "/items.ItemsService/GrantItemsToBag"
 )
 
 // ItemsServiceClient is the client API for ItemsService service.
@@ -127,6 +128,13 @@ type ItemsServiceClient interface {
 	// mints nothing and answers the first grant's ids, already_granted set
 	// (FS-1GZGD R18-R20, ADR-0044).
 	GrantItems(ctx context.Context, in *GrantItemsRequest, opts ...grpc.CallOption) (*GrantItemsResponse, error)
+	// Mints item snapshots into the bag of character_id, one of the forwarded
+	// token's member's characters, held by it, in one transaction, all or nothing
+	// (BAG_FULL, measured against the 30-item bag cap). Keyed like GrantItems and
+	// sharing its grant ids: a repeat mints nothing and answers the first grant's
+	// ids, already_granted set; a refused grant id stays free to be used again
+	// (FS-VHYYH R40, ADR-0123). Not served over HTTP.
+	GrantItemsToBag(ctx context.Context, in *GrantItemsToBagRequest, opts ...grpc.CallOption) (*GrantItemsToBagResponse, error)
 }
 
 type itemsServiceClient struct {
@@ -427,6 +435,16 @@ func (c *itemsServiceClient) GrantItems(ctx context.Context, in *GrantItemsReque
 	return out, nil
 }
 
+func (c *itemsServiceClient) GrantItemsToBag(ctx context.Context, in *GrantItemsToBagRequest, opts ...grpc.CallOption) (*GrantItemsToBagResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GrantItemsToBagResponse)
+	err := c.cc.Invoke(ctx, ItemsService_GrantItemsToBag_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ItemsServiceServer is the server API for ItemsService service.
 // All implementations must embed UnimplementedItemsServiceServer
 // for forward compatibility.
@@ -503,6 +521,13 @@ type ItemsServiceServer interface {
 	// mints nothing and answers the first grant's ids, already_granted set
 	// (FS-1GZGD R18-R20, ADR-0044).
 	GrantItems(context.Context, *GrantItemsRequest) (*GrantItemsResponse, error)
+	// Mints item snapshots into the bag of character_id, one of the forwarded
+	// token's member's characters, held by it, in one transaction, all or nothing
+	// (BAG_FULL, measured against the 30-item bag cap). Keyed like GrantItems and
+	// sharing its grant ids: a repeat mints nothing and answers the first grant's
+	// ids, already_granted set; a refused grant id stays free to be used again
+	// (FS-VHYYH R40, ADR-0123). Not served over HTTP.
+	GrantItemsToBag(context.Context, *GrantItemsToBagRequest) (*GrantItemsToBagResponse, error)
 	mustEmbedUnimplementedItemsServiceServer()
 }
 
@@ -599,6 +624,9 @@ func (UnimplementedItemsServiceServer) ResolveItemSnapshots(context.Context, *Re
 }
 func (UnimplementedItemsServiceServer) GrantItems(context.Context, *GrantItemsRequest) (*GrantItemsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GrantItems not implemented")
+}
+func (UnimplementedItemsServiceServer) GrantItemsToBag(context.Context, *GrantItemsToBagRequest) (*GrantItemsToBagResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GrantItemsToBag not implemented")
 }
 func (UnimplementedItemsServiceServer) mustEmbedUnimplementedItemsServiceServer() {}
 func (UnimplementedItemsServiceServer) testEmbeddedByValue()                      {}
@@ -1143,6 +1171,24 @@ func _ItemsService_GrantItems_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ItemsService_GrantItemsToBag_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GrantItemsToBagRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ItemsServiceServer).GrantItemsToBag(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ItemsService_GrantItemsToBag_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ItemsServiceServer).GrantItemsToBag(ctx, req.(*GrantItemsToBagRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ItemsService_ServiceDesc is the grpc.ServiceDesc for ItemsService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1265,6 +1311,10 @@ var ItemsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GrantItems",
 			Handler:    _ItemsService_GrantItems_Handler,
+		},
+		{
+			MethodName: "GrantItemsToBag",
+			Handler:    _ItemsService_GrantItemsToBag_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

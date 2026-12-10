@@ -5108,6 +5108,128 @@ func (x *GrantItemsResponse) GetAlreadyGranted() bool {
 	return false
 }
 
+// The member is the forwarded token's, never a field here; character_id must
+// be one of that member's characters (FS-VHYYH R40).
+type GrantItemsToBagRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The caller's unique key for this grant (ADR-0009), 1-200 characters. One
+	// key space with GrantItems.
+	GrantId string `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
+	// The character whose bag receives the items.
+	CharacterId string `protobuf:"bytes,2,opt,name=character_id,json=characterId,proto3" json:"character_id,omitempty"`
+	// 1-30 entries; their quantities together are the grant's slot count, at
+	// most a bag's cap.
+	Items         []*GrantItem `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantItemsToBagRequest) Reset() {
+	*x = GrantItemsToBagRequest{}
+	mi := &file_api_proto_items_items_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantItemsToBagRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantItemsToBagRequest) ProtoMessage() {}
+
+func (x *GrantItemsToBagRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_items_items_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantItemsToBagRequest.ProtoReflect.Descriptor instead.
+func (*GrantItemsToBagRequest) Descriptor() ([]byte, []int) {
+	return file_api_proto_items_items_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *GrantItemsToBagRequest) GetGrantId() string {
+	if x != nil {
+		return x.GrantId
+	}
+	return ""
+}
+
+func (x *GrantItemsToBagRequest) GetCharacterId() string {
+	if x != nil {
+		return x.CharacterId
+	}
+	return ""
+}
+
+func (x *GrantItemsToBagRequest) GetItems() []*GrantItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type GrantItemsToBagResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The minted instances, quantity per entry, in request order; on a repeat,
+	// the first grant's ids in the same order.
+	ItemIds []string `protobuf:"bytes,1,rep,name=item_ids,json=itemIds,proto3" json:"item_ids,omitempty"`
+	// True when grant_id was already granted and this call minted nothing.
+	AlreadyGranted bool `protobuf:"varint,2,opt,name=already_granted,json=alreadyGranted,proto3" json:"already_granted,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GrantItemsToBagResponse) Reset() {
+	*x = GrantItemsToBagResponse{}
+	mi := &file_api_proto_items_items_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantItemsToBagResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantItemsToBagResponse) ProtoMessage() {}
+
+func (x *GrantItemsToBagResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_items_items_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantItemsToBagResponse.ProtoReflect.Descriptor instead.
+func (*GrantItemsToBagResponse) Descriptor() ([]byte, []int) {
+	return file_api_proto_items_items_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *GrantItemsToBagResponse) GetItemIds() []string {
+	if x != nil {
+		return x.ItemIds
+	}
+	return nil
+}
+
+func (x *GrantItemsToBagResponse) GetAlreadyGranted() bool {
+	if x != nil {
+		return x.AlreadyGranted
+	}
+	return false
+}
+
 var File_api_proto_items_items_proto protoreflect.FileDescriptor
 
 const file_api_proto_items_items_proto_rawDesc = "" +
@@ -5652,7 +5774,14 @@ const file_api_proto_items_items_proto_rawDesc = "" +
 	"\x05items\x18\x02 \x03(\v2\x10.items.GrantItemR\x05items\"X\n" +
 	"\x12GrantItemsResponse\x12\x19\n" +
 	"\bitem_ids\x18\x01 \x03(\tR\aitemIds\x12'\n" +
-	"\x0falready_granted\x18\x02 \x01(\bR\x0ealreadyGranted2\xff\x12\n" +
+	"\x0falready_granted\x18\x02 \x01(\bR\x0ealreadyGranted\"~\n" +
+	"\x16GrantItemsToBagRequest\x12\x19\n" +
+	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x12!\n" +
+	"\fcharacter_id\x18\x02 \x01(\tR\vcharacterId\x12&\n" +
+	"\x05items\x18\x03 \x03(\v2\x10.items.GrantItemR\x05items\"]\n" +
+	"\x17GrantItemsToBagResponse\x12\x19\n" +
+	"\bitem_ids\x18\x01 \x03(\tR\aitemIds\x12'\n" +
+	"\x0falready_granted\x18\x02 \x01(\bR\x0ealreadyGranted2\xd1\x13\n" +
 	"\fItemsService\x12M\n" +
 	"\x11ListItemTemplates\x12\x16.google.protobuf.Empty\x1a .items.ListItemTemplatesResponse\x12E\n" +
 	"\rListItemTypes\x12\x16.google.protobuf.Empty\x1a\x1c.items.ListItemTypesResponse\x12K\n" +
@@ -5684,7 +5813,8 @@ const file_api_proto_items_items_proto_rawDesc = "" +
 	"\x10GetItemSummaries\x12\x1e.items.GetItemSummariesRequest\x1a\x1f.items.GetItemSummariesResponse\x12_\n" +
 	"\x14ResolveItemSnapshots\x12\".items.ResolveItemSnapshotsRequest\x1a#.items.ResolveItemSnapshotsResponse\x12A\n" +
 	"\n" +
-	"GrantItems\x12\x18.items.GrantItemsRequest\x1a\x19.items.GrantItemsResponseBCZAgithub.com/darkphotonKN/barrowspire-server/common/api/proto/itemsb\x06proto3"
+	"GrantItems\x12\x18.items.GrantItemsRequest\x1a\x19.items.GrantItemsResponse\x12P\n" +
+	"\x0fGrantItemsToBag\x12\x1d.items.GrantItemsToBagRequest\x1a\x1e.items.GrantItemsToBagResponseBCZAgithub.com/darkphotonKN/barrowspire-server/common/api/proto/itemsb\x06proto3"
 
 var (
 	file_api_proto_items_items_proto_rawDescOnce sync.Once
@@ -5698,7 +5828,7 @@ func file_api_proto_items_items_proto_rawDescGZIP() []byte {
 	return file_api_proto_items_items_proto_rawDescData
 }
 
-var file_api_proto_items_items_proto_msgTypes = make([]protoimpl.MessageInfo, 64)
+var file_api_proto_items_items_proto_msgTypes = make([]protoimpl.MessageInfo, 66)
 var file_api_proto_items_items_proto_goTypes = []any{
 	(*Weapon)(nil),                              // 0: items.Weapon
 	(*WeaponDetail)(nil),                        // 1: items.WeaponDetail
@@ -5764,36 +5894,38 @@ var file_api_proto_items_items_proto_goTypes = []any{
 	(*GrantItem)(nil),                           // 61: items.GrantItem
 	(*GrantItemsRequest)(nil),                   // 62: items.GrantItemsRequest
 	(*GrantItemsResponse)(nil),                  // 63: items.GrantItemsResponse
-	(*timestamppb.Timestamp)(nil),               // 64: google.protobuf.Timestamp
-	(*events.ItemsExtractedEvent)(nil),          // 65: events.ItemsExtractedEvent
-	(*durationpb.Duration)(nil),                 // 66: google.protobuf.Duration
-	(*emptypb.Empty)(nil),                       // 67: google.protobuf.Empty
+	(*GrantItemsToBagRequest)(nil),              // 64: items.GrantItemsToBagRequest
+	(*GrantItemsToBagResponse)(nil),             // 65: items.GrantItemsToBagResponse
+	(*timestamppb.Timestamp)(nil),               // 66: google.protobuf.Timestamp
+	(*events.ItemsExtractedEvent)(nil),          // 67: events.ItemsExtractedEvent
+	(*durationpb.Duration)(nil),                 // 68: google.protobuf.Duration
+	(*emptypb.Empty)(nil),                       // 69: google.protobuf.Empty
 }
 var file_api_proto_items_items_proto_depIdxs = []int32{
-	64, // 0: items.Weapon.created_at:type_name -> google.protobuf.Timestamp
-	64, // 1: items.Weapon.updated_at:type_name -> google.protobuf.Timestamp
-	64, // 2: items.WeaponDetail.created_at:type_name -> google.protobuf.Timestamp
-	64, // 3: items.WeaponDetail.updated_at:type_name -> google.protobuf.Timestamp
-	64, // 4: items.ItemType.created_at:type_name -> google.protobuf.Timestamp
-	64, // 5: items.ItemType.updated_at:type_name -> google.protobuf.Timestamp
+	66, // 0: items.Weapon.created_at:type_name -> google.protobuf.Timestamp
+	66, // 1: items.Weapon.updated_at:type_name -> google.protobuf.Timestamp
+	66, // 2: items.WeaponDetail.created_at:type_name -> google.protobuf.Timestamp
+	66, // 3: items.WeaponDetail.updated_at:type_name -> google.protobuf.Timestamp
+	66, // 4: items.ItemType.created_at:type_name -> google.protobuf.Timestamp
+	66, // 5: items.ItemType.updated_at:type_name -> google.protobuf.Timestamp
 	2,  // 6: items.ListItemTypesResponse.item_types:type_name -> items.ItemType
-	64, // 7: items.ItemRarity.created_at:type_name -> google.protobuf.Timestamp
-	64, // 8: items.ItemRarity.updated_at:type_name -> google.protobuf.Timestamp
+	66, // 7: items.ItemRarity.created_at:type_name -> google.protobuf.Timestamp
+	66, // 8: items.ItemRarity.updated_at:type_name -> google.protobuf.Timestamp
 	4,  // 9: items.ListItemRaritiesResponse.item_rarities:type_name -> items.ItemRarity
 	1,  // 10: items.ListWeaponsResponse.weapons:type_name -> items.WeaponDetail
-	64, // 11: items.ArmorDetail.created_at:type_name -> google.protobuf.Timestamp
-	64, // 12: items.ArmorDetail.updated_at:type_name -> google.protobuf.Timestamp
+	66, // 11: items.ArmorDetail.created_at:type_name -> google.protobuf.Timestamp
+	66, // 12: items.ArmorDetail.updated_at:type_name -> google.protobuf.Timestamp
 	14, // 13: items.ListItemTemplatesResponse.items:type_name -> items.ItemTemplate
 	9,  // 14: items.ListArmorsResponse.armors:type_name -> items.ArmorDetail
-	64, // 15: items.ConsumableDetail.created_at:type_name -> google.protobuf.Timestamp
-	64, // 16: items.ConsumableDetail.updated_at:type_name -> google.protobuf.Timestamp
+	66, // 15: items.ConsumableDetail.created_at:type_name -> google.protobuf.Timestamp
+	66, // 16: items.ConsumableDetail.updated_at:type_name -> google.protobuf.Timestamp
 	12, // 17: items.ListConsumablesResponse.consumables:type_name -> items.ConsumableDetail
-	64, // 18: items.ItemTemplate.created_at:type_name -> google.protobuf.Timestamp
-	64, // 19: items.ItemTemplate.updated_at:type_name -> google.protobuf.Timestamp
+	66, // 18: items.ItemTemplate.created_at:type_name -> google.protobuf.Timestamp
+	66, // 19: items.ItemTemplate.updated_at:type_name -> google.protobuf.Timestamp
 	15, // 20: items.ItemTemplate.unique:type_name -> items.UniqueItem
 	16, // 21: items.UniqueItem.fixed_affixes:type_name -> items.AffixRange
-	64, // 22: items.GetLoadoutResponse.created_at:type_name -> google.protobuf.Timestamp
-	64, // 23: items.GetLoadoutResponse.updated_at:type_name -> google.protobuf.Timestamp
+	66, // 22: items.GetLoadoutResponse.created_at:type_name -> google.protobuf.Timestamp
+	66, // 23: items.GetLoadoutResponse.updated_at:type_name -> google.protobuf.Timestamp
 	25, // 24: items.ItemInstance.affixes:type_name -> items.Affix
 	24, // 25: items.ListItemInstancesResponse.items:type_name -> items.ItemInstance
 	24, // 26: items.GetLoadoutWithItemsResponse.weapon:type_name -> items.ItemInstance
@@ -5808,11 +5940,11 @@ var file_api_proto_items_items_proto_depIdxs = []int32{
 	24, // 35: items.GetLoadoutWithItemsResponse.consumable_3:type_name -> items.ItemInstance
 	28, // 36: items.CheckOutRunGearResponse.loadout:type_name -> items.GetLoadoutWithItemsResponse
 	24, // 37: items.CheckOutRunGearResponse.bag:type_name -> items.ItemInstance
-	65, // 38: items.ApplySettlementRequest.event:type_name -> events.ItemsExtractedEvent
-	64, // 39: items.ReserveItemRequest.ends_at:type_name -> google.protobuf.Timestamp
-	66, // 40: items.ListStaleReservedRequest.older_than:type_name -> google.protobuf.Duration
+	67, // 38: items.ApplySettlementRequest.event:type_name -> events.ItemsExtractedEvent
+	66, // 39: items.ReserveItemRequest.ends_at:type_name -> google.protobuf.Timestamp
+	68, // 40: items.ListStaleReservedRequest.older_than:type_name -> google.protobuf.Duration
 	42, // 41: items.ListStaleReservedResponse.reservations:type_name -> items.StaleReservation
-	66, // 42: items.ListConfirmedReservationsRequest.older_than:type_name -> google.protobuf.Duration
+	68, // 42: items.ListConfirmedReservationsRequest.older_than:type_name -> google.protobuf.Duration
 	51, // 43: items.ListConfirmedReservationsResponse.reservations:type_name -> items.ConfirmedReservation
 	25, // 44: items.ItemSummary.affixes:type_name -> items.Affix
 	54, // 45: items.GetItemSummariesResponse.summaries:type_name -> items.ItemSummary
@@ -5823,69 +5955,72 @@ var file_api_proto_items_items_proto_depIdxs = []int32{
 	59, // 50: items.ResolveItemSnapshotsResponse.instances:type_name -> items.ResolvedItemSnapshot
 	56, // 51: items.GrantItem.snapshot:type_name -> items.ItemSnapshot
 	61, // 52: items.GrantItemsRequest.items:type_name -> items.GrantItem
-	67, // 53: items.ItemsService.ListItemTemplates:input_type -> google.protobuf.Empty
-	67, // 54: items.ItemsService.ListItemTypes:input_type -> google.protobuf.Empty
-	67, // 55: items.ItemsService.ListItemRarities:input_type -> google.protobuf.Empty
-	6,  // 56: items.ItemsService.CreateWeapon:input_type -> items.CreateWeaponRequest
-	7,  // 57: items.ItemsService.GetWeaponWithTemplateByID:input_type -> items.GetWeaponRequest
-	67, // 58: items.ItemsService.ListWeaponsWithTemplate:input_type -> google.protobuf.Empty
-	67, // 59: items.ItemsService.ListArmorsWithTemplate:input_type -> google.protobuf.Empty
-	67, // 60: items.ItemsService.ListConsumablesWithTemplate:input_type -> google.protobuf.Empty
-	17, // 61: items.ItemsService.CreateItemTemplate:input_type -> items.CreateItemTemplateRequest
-	18, // 62: items.ItemsService.CreateCompleteWeapon:input_type -> items.CreateCompleteWeaponRequest
-	19, // 63: items.ItemsService.CreateCompleteArmor:input_type -> items.CreateCompleteArmorRequest
-	20, // 64: items.ItemsService.CreateCompleteConsumable:input_type -> items.CreateCompleteConsumableRequest
-	21, // 65: items.ItemsService.GetLoadout:input_type -> items.GetLoadoutRequest
-	27, // 66: items.ItemsService.GetLoadoutWithItems:input_type -> items.GetLoadoutWithItemsRequest
-	29, // 67: items.ItemsService.CheckOutRunGear:input_type -> items.CheckOutRunGearRequest
-	31, // 68: items.ItemsService.ApplySettlement:input_type -> items.ApplySettlementRequest
-	23, // 69: items.ItemsService.ListItemInstances:input_type -> items.ListItemInstancesRequest
-	33, // 70: items.ItemsService.UpdateLoadout:input_type -> items.UpdateLoadoutRequest
-	35, // 71: items.ItemsService.MoveItemInstance:input_type -> items.MoveItemInstanceRequest
-	37, // 72: items.ItemsService.DestroyItemInstance:input_type -> items.DestroyItemInstanceRequest
-	39, // 73: items.ItemsService.ReserveItem:input_type -> items.ReserveItemRequest
-	41, // 74: items.ItemsService.ListStaleReserved:input_type -> items.ListStaleReservedRequest
-	44, // 75: items.ItemsService.CancelReservation:input_type -> items.CancelReservationRequest
-	46, // 76: items.ItemsService.ConfirmReservation:input_type -> items.ConfirmReservationRequest
-	48, // 77: items.ItemsService.ReleaseConfirmedReservation:input_type -> items.ReleaseConfirmedReservationRequest
-	50, // 78: items.ItemsService.ListConfirmedReservations:input_type -> items.ListConfirmedReservationsRequest
-	53, // 79: items.ItemsService.GetItemSummaries:input_type -> items.GetItemSummariesRequest
-	58, // 80: items.ItemsService.ResolveItemSnapshots:input_type -> items.ResolveItemSnapshotsRequest
-	62, // 81: items.ItemsService.GrantItems:input_type -> items.GrantItemsRequest
-	10, // 82: items.ItemsService.ListItemTemplates:output_type -> items.ListItemTemplatesResponse
-	3,  // 83: items.ItemsService.ListItemTypes:output_type -> items.ListItemTypesResponse
-	5,  // 84: items.ItemsService.ListItemRarities:output_type -> items.ListItemRaritiesResponse
-	0,  // 85: items.ItemsService.CreateWeapon:output_type -> items.Weapon
-	1,  // 86: items.ItemsService.GetWeaponWithTemplateByID:output_type -> items.WeaponDetail
-	8,  // 87: items.ItemsService.ListWeaponsWithTemplate:output_type -> items.ListWeaponsResponse
-	11, // 88: items.ItemsService.ListArmorsWithTemplate:output_type -> items.ListArmorsResponse
-	13, // 89: items.ItemsService.ListConsumablesWithTemplate:output_type -> items.ListConsumablesResponse
-	14, // 90: items.ItemsService.CreateItemTemplate:output_type -> items.ItemTemplate
-	1,  // 91: items.ItemsService.CreateCompleteWeapon:output_type -> items.WeaponDetail
-	9,  // 92: items.ItemsService.CreateCompleteArmor:output_type -> items.ArmorDetail
-	12, // 93: items.ItemsService.CreateCompleteConsumable:output_type -> items.ConsumableDetail
-	22, // 94: items.ItemsService.GetLoadout:output_type -> items.GetLoadoutResponse
-	28, // 95: items.ItemsService.GetLoadoutWithItems:output_type -> items.GetLoadoutWithItemsResponse
-	30, // 96: items.ItemsService.CheckOutRunGear:output_type -> items.CheckOutRunGearResponse
-	32, // 97: items.ItemsService.ApplySettlement:output_type -> items.ApplySettlementResponse
-	26, // 98: items.ItemsService.ListItemInstances:output_type -> items.ListItemInstancesResponse
-	34, // 99: items.ItemsService.UpdateLoadout:output_type -> items.UpdateLoadoutResponse
-	36, // 100: items.ItemsService.MoveItemInstance:output_type -> items.MoveItemInstanceResponse
-	38, // 101: items.ItemsService.DestroyItemInstance:output_type -> items.DestroyItemInstanceResponse
-	40, // 102: items.ItemsService.ReserveItem:output_type -> items.ReserveItemResponse
-	43, // 103: items.ItemsService.ListStaleReserved:output_type -> items.ListStaleReservedResponse
-	45, // 104: items.ItemsService.CancelReservation:output_type -> items.CancelReservationResponse
-	47, // 105: items.ItemsService.ConfirmReservation:output_type -> items.ConfirmReservationResponse
-	49, // 106: items.ItemsService.ReleaseConfirmedReservation:output_type -> items.ReleaseConfirmedReservationResponse
-	52, // 107: items.ItemsService.ListConfirmedReservations:output_type -> items.ListConfirmedReservationsResponse
-	55, // 108: items.ItemsService.GetItemSummaries:output_type -> items.GetItemSummariesResponse
-	60, // 109: items.ItemsService.ResolveItemSnapshots:output_type -> items.ResolveItemSnapshotsResponse
-	63, // 110: items.ItemsService.GrantItems:output_type -> items.GrantItemsResponse
-	82, // [82:111] is the sub-list for method output_type
-	53, // [53:82] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	61, // 53: items.GrantItemsToBagRequest.items:type_name -> items.GrantItem
+	69, // 54: items.ItemsService.ListItemTemplates:input_type -> google.protobuf.Empty
+	69, // 55: items.ItemsService.ListItemTypes:input_type -> google.protobuf.Empty
+	69, // 56: items.ItemsService.ListItemRarities:input_type -> google.protobuf.Empty
+	6,  // 57: items.ItemsService.CreateWeapon:input_type -> items.CreateWeaponRequest
+	7,  // 58: items.ItemsService.GetWeaponWithTemplateByID:input_type -> items.GetWeaponRequest
+	69, // 59: items.ItemsService.ListWeaponsWithTemplate:input_type -> google.protobuf.Empty
+	69, // 60: items.ItemsService.ListArmorsWithTemplate:input_type -> google.protobuf.Empty
+	69, // 61: items.ItemsService.ListConsumablesWithTemplate:input_type -> google.protobuf.Empty
+	17, // 62: items.ItemsService.CreateItemTemplate:input_type -> items.CreateItemTemplateRequest
+	18, // 63: items.ItemsService.CreateCompleteWeapon:input_type -> items.CreateCompleteWeaponRequest
+	19, // 64: items.ItemsService.CreateCompleteArmor:input_type -> items.CreateCompleteArmorRequest
+	20, // 65: items.ItemsService.CreateCompleteConsumable:input_type -> items.CreateCompleteConsumableRequest
+	21, // 66: items.ItemsService.GetLoadout:input_type -> items.GetLoadoutRequest
+	27, // 67: items.ItemsService.GetLoadoutWithItems:input_type -> items.GetLoadoutWithItemsRequest
+	29, // 68: items.ItemsService.CheckOutRunGear:input_type -> items.CheckOutRunGearRequest
+	31, // 69: items.ItemsService.ApplySettlement:input_type -> items.ApplySettlementRequest
+	23, // 70: items.ItemsService.ListItemInstances:input_type -> items.ListItemInstancesRequest
+	33, // 71: items.ItemsService.UpdateLoadout:input_type -> items.UpdateLoadoutRequest
+	35, // 72: items.ItemsService.MoveItemInstance:input_type -> items.MoveItemInstanceRequest
+	37, // 73: items.ItemsService.DestroyItemInstance:input_type -> items.DestroyItemInstanceRequest
+	39, // 74: items.ItemsService.ReserveItem:input_type -> items.ReserveItemRequest
+	41, // 75: items.ItemsService.ListStaleReserved:input_type -> items.ListStaleReservedRequest
+	44, // 76: items.ItemsService.CancelReservation:input_type -> items.CancelReservationRequest
+	46, // 77: items.ItemsService.ConfirmReservation:input_type -> items.ConfirmReservationRequest
+	48, // 78: items.ItemsService.ReleaseConfirmedReservation:input_type -> items.ReleaseConfirmedReservationRequest
+	50, // 79: items.ItemsService.ListConfirmedReservations:input_type -> items.ListConfirmedReservationsRequest
+	53, // 80: items.ItemsService.GetItemSummaries:input_type -> items.GetItemSummariesRequest
+	58, // 81: items.ItemsService.ResolveItemSnapshots:input_type -> items.ResolveItemSnapshotsRequest
+	62, // 82: items.ItemsService.GrantItems:input_type -> items.GrantItemsRequest
+	64, // 83: items.ItemsService.GrantItemsToBag:input_type -> items.GrantItemsToBagRequest
+	10, // 84: items.ItemsService.ListItemTemplates:output_type -> items.ListItemTemplatesResponse
+	3,  // 85: items.ItemsService.ListItemTypes:output_type -> items.ListItemTypesResponse
+	5,  // 86: items.ItemsService.ListItemRarities:output_type -> items.ListItemRaritiesResponse
+	0,  // 87: items.ItemsService.CreateWeapon:output_type -> items.Weapon
+	1,  // 88: items.ItemsService.GetWeaponWithTemplateByID:output_type -> items.WeaponDetail
+	8,  // 89: items.ItemsService.ListWeaponsWithTemplate:output_type -> items.ListWeaponsResponse
+	11, // 90: items.ItemsService.ListArmorsWithTemplate:output_type -> items.ListArmorsResponse
+	13, // 91: items.ItemsService.ListConsumablesWithTemplate:output_type -> items.ListConsumablesResponse
+	14, // 92: items.ItemsService.CreateItemTemplate:output_type -> items.ItemTemplate
+	1,  // 93: items.ItemsService.CreateCompleteWeapon:output_type -> items.WeaponDetail
+	9,  // 94: items.ItemsService.CreateCompleteArmor:output_type -> items.ArmorDetail
+	12, // 95: items.ItemsService.CreateCompleteConsumable:output_type -> items.ConsumableDetail
+	22, // 96: items.ItemsService.GetLoadout:output_type -> items.GetLoadoutResponse
+	28, // 97: items.ItemsService.GetLoadoutWithItems:output_type -> items.GetLoadoutWithItemsResponse
+	30, // 98: items.ItemsService.CheckOutRunGear:output_type -> items.CheckOutRunGearResponse
+	32, // 99: items.ItemsService.ApplySettlement:output_type -> items.ApplySettlementResponse
+	26, // 100: items.ItemsService.ListItemInstances:output_type -> items.ListItemInstancesResponse
+	34, // 101: items.ItemsService.UpdateLoadout:output_type -> items.UpdateLoadoutResponse
+	36, // 102: items.ItemsService.MoveItemInstance:output_type -> items.MoveItemInstanceResponse
+	38, // 103: items.ItemsService.DestroyItemInstance:output_type -> items.DestroyItemInstanceResponse
+	40, // 104: items.ItemsService.ReserveItem:output_type -> items.ReserveItemResponse
+	43, // 105: items.ItemsService.ListStaleReserved:output_type -> items.ListStaleReservedResponse
+	45, // 106: items.ItemsService.CancelReservation:output_type -> items.CancelReservationResponse
+	47, // 107: items.ItemsService.ConfirmReservation:output_type -> items.ConfirmReservationResponse
+	49, // 108: items.ItemsService.ReleaseConfirmedReservation:output_type -> items.ReleaseConfirmedReservationResponse
+	52, // 109: items.ItemsService.ListConfirmedReservations:output_type -> items.ListConfirmedReservationsResponse
+	55, // 110: items.ItemsService.GetItemSummaries:output_type -> items.GetItemSummariesResponse
+	60, // 111: items.ItemsService.ResolveItemSnapshots:output_type -> items.ResolveItemSnapshotsResponse
+	63, // 112: items.ItemsService.GrantItems:output_type -> items.GrantItemsResponse
+	65, // 113: items.ItemsService.GrantItemsToBag:output_type -> items.GrantItemsToBagResponse
+	84, // [84:114] is the sub-list for method output_type
+	54, // [54:84] is the sub-list for method input_type
+	54, // [54:54] is the sub-list for extension type_name
+	54, // [54:54] is the sub-list for extension extendee
+	0,  // [0:54] is the sub-list for field type_name
 }
 
 func init() { file_api_proto_items_items_proto_init() }
@@ -5910,7 +6045,7 @@ func file_api_proto_items_items_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_items_items_proto_rawDesc), len(file_api_proto_items_items_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   64,
+			NumMessages:   66,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
