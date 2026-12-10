@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Facing8, Point } from "@/render/iso";
 import type { NPCState } from "@/types/gameState";
 import type { ShownDialogue } from "@/ui/uiBridge";
+import type { QuestMarkKind } from "@/render/markers";
+import { createQuestStore } from "@/stores/questStore";
 import { FieldResidentViews, RESIDENT_REACH, type ResidentStage } from "./fieldResidentViews";
+import { questsPort } from "./questPort";
 
 // FS-6J5F3 §B R14, R15, R18, §F R38: a field's residents drawn as the state sends them, talked to the
 // Elder's way with nothing sent, turned to the player while their card is open, and the card closed
@@ -18,16 +21,25 @@ const mosswick = (x = 500, y = 500): NPCState => ({
 });
 
 function residents() {
-  const placed: { npc: NPCState; facing: Facing8; alpha?: number; turned: Point[]; destroyed: boolean; shown: boolean }[] = [];
+  const placed: {
+    npc: NPCState;
+    facing: Facing8;
+    alpha?: number;
+    turned: Point[];
+    destroyed: boolean;
+    shown: boolean;
+    marks: (QuestMarkKind | null)[];
+  }[] = [];
   const stage: ResidentStage = {
     place: (npc, facing, alpha) => {
-      const figure = { npc, facing, alpha, turned: [] as Point[], destroyed: false, shown: true };
+      const figure = { npc, facing, alpha, turned: [] as Point[], destroyed: false, shown: true, marks: [] as (QuestMarkKind | null)[] };
       placed.push(figure);
       return {
         parts: [{ x: npc.position.x, y: npc.position.y, visible: true, parentContainer: null }],
         body: () => ({ texture: { key: "folk_resident_trousers" }, frame: { name: 0 } }),
         show: (_at, toward) => void figure.turned.push(toward),
         setVisible: (visible) => void (figure.shown = visible),
+        mark: (kind) => void figure.marks.push(kind),
         destroy: () => {
           figure.destroyed = true;
         },
@@ -40,8 +52,9 @@ function residents() {
     closeDialogue: () => void shown.push(null),
     play: vi.fn(),
   };
-  const views = new FieldResidentViews(stage, () => ui);
-  return { views, placed, shown, ui };
+  const store = createQuestStore();
+  const views = new FieldResidentViews(stage, () => ui, questsPort(store));
+  return { views, placed, shown, ui, store };
 }
 
 describe("FieldResidentViews (FS-6J5F3 §B)", () => {
@@ -148,5 +161,42 @@ describe("FieldResidentViews (FS-6J5F3 §B)", () => {
     expect(left.views.talking).toBe(false);
     expect(left.placed[0].destroyed).toBe(true);
     expect(left.shown.at(-1)).toBeNull();
+  });
+
+  describe("quest marks (FS-VHYYH R54)", () => {
+    const list = (available: string[], held: { quest_id: string; state: "in_progress" | "ready_to_turn_in"; progress: number[] }[] = []) => ({
+      held,
+      available,
+      cap: 20,
+    });
+    // the golden's quests are all the Warden's: a field resident standing in as him
+    const warden = (): NPCState => ({ ...mosswick(), npc_id: "warden" });
+
+    it("should mark a resident as it is first drawn, from the quest list as it stands", () => {
+      const { views, placed, store } = residents();
+      store.getState().apply(list(["thin_the_dead"]));
+      views.sync([warden(), { ...mosswick(900, 500), entity_id: "npc-2" }]);
+      expect(placed.map((p) => p.marks.at(-1))).toEqual(["available", null]);
+    });
+
+    it("should change the marks as the quest list changes, ready over available, none in progress", () => {
+      const { views, placed, store } = residents();
+      views.sync([warden()]);
+      store.getState().apply(list(["thin_the_dead"]));
+      expect(placed[0].marks.at(-1)).toBe("available");
+      store.getState().apply(list(["a_word_with_the_confessor"], [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }]));
+      expect(placed[0].marks.at(-1)).toBe("ready");
+      store.getState().apply(list([], [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }]));
+      expect(placed[0].marks.at(-1)).toBeNull();
+    });
+
+    it("should stop following the quest list when the visit is let go", () => {
+      const { views, placed, store } = residents();
+      views.sync([warden()]);
+      views.release();
+      const before = placed[0].marks.length;
+      store.getState().apply(list(["thin_the_dead"]));
+      expect(placed[0].marks).toHaveLength(before);
+    });
   });
 });

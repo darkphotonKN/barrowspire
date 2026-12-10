@@ -85,10 +85,17 @@ import {
   MARKER_DEPTH,
   NPC_NAME_PX,
   NameplateTitle,
+  QUEST_MARK_GAP,
+  SIGIL_H,
   isFunctionNPC,
   markerBase,
+  paintMarkerShapes,
+  questMarkKind,
+  questMarkShapes,
   sigilPoints,
+  type QuestMarkKind,
 } from "@/render/markers";
+import { useQuestStore } from "@/stores/questStore";
 import {
   BuildingView,
   GroundLayer,
@@ -520,6 +527,13 @@ interface NPCView {
   name: Phaser.GameObjects.Text;
   /** A function NPC's sigil over the name (FS-MRZH7 req 4); ambient NPCs carry none. */
   sigil?: Phaser.GameObjects.Graphics;
+  /**
+   * The quest mark over the sigil, or over the name where there is none (FS-VHYYH R54): this player's
+   * own, from the quest store by the NPC's id; an NPC without an id has none.
+   */
+  questMark?: Phaser.GameObjects.Graphics;
+  /** Which mark it wears now, none while it has nothing for this player. */
+  questKind: QuestMarkKind | null;
   target: Point;
   /** Eased world position, as for players. */
   pos: Point;
@@ -747,6 +761,8 @@ export class HubScene extends Phaser.Scene {
   private unsubscribeQueue?: () => void;
 
   private unsubscribeState?: () => void;
+  /** The quest marks' hold on the quest store, while the town is up (FS-VHYYH R54). */
+  private unsubscribeQuests?: () => void;
   /**
    * The last move this visit sent, which the town body walks; none yet at a start. The body may be
    * walking already: the server routes a move by the player's record, which the world left moves
@@ -874,6 +890,7 @@ export class HubScene extends Phaser.Scene {
     this.unsubscribeState = socketManager.onGameStateUpdate((state) =>
       this.renderState(state),
     );
+    this.followQuests();
 
     this.listenForQueue();
     // the chat window is the UI scene's, built as the town is reported: it reads the town's part of who
@@ -1236,6 +1253,8 @@ export class HubScene extends Phaser.Scene {
     this.music?.leave(end);
     this.unsubscribeState?.();
     this.unsubscribeQueue?.();
+    this.unsubscribeQuests?.();
+    this.unsubscribeQuests = undefined;
     this.held = undefined;
     this.oneShots = undefined;
     this.views.clear();
@@ -1419,6 +1438,8 @@ export class HubScene extends Phaser.Scene {
       npc.sprite.setVisible(shown);
       npc.name.setVisible(marked);
       npc.sigil?.setVisible(marked);
+      // a quest mark goes with the plate: over a closed house only for a function NPC (FS-VHYYH R54)
+      npc.questMark?.setVisible(marked && npc.questKind !== null);
     }
     // the player's own house is picked by the same rule, so the rule never hides the player
     for (const view of this.views.values()) {
@@ -1523,7 +1544,7 @@ export class HubScene extends Phaser.Scene {
       // folk idle and walk on their own legs, read off the position just drawn
       const body = npc.sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
       if (npc.anim.baked && body) npc.anim.show(body, npc.anim.step(npc.pos, time, delta, false));
-      this.placeMarker(npc.sprite, npc.name, npc.anim, npc.sigil);
+      this.placeMarker(npc.sprite, npc.name, npc.anim, npc.sigil, npc.questMark);
     }
 
     for (const view of this.views.values()) {
@@ -2777,24 +2798,56 @@ export class HubScene extends Phaser.Scene {
       // deals with for real (FS-MRZH7 req 2, 5, 7)
       const { anim, villager: texture, body, name } = buildFolkFigure(this, this.art, npc, facing);
       const sigil = isFunction ? this.drawSigil() : undefined;
+      // this player's quest mark, painted from the quest store as it stands (FS-VHYYH R54)
+      const questMark = npc.npc_id ? this.add.graphics().setDepth(MARKER_DEPTH.name) : undefined;
 
       const pos = { x: npc.position.x, y: npc.position.y };
       const sprite = this.add.container(0, 0, [body]);
       standAt(sprite, pos, 1);
-      this.placeMarker(sprite, name, anim, sigil);
+      this.placeMarker(sprite, name, anim, sigil, questMark);
 
-      this.npcs.set(npc.entity_id, {
+      const view: NPCView = {
         state: npc,
         sprite,
         name,
         sigil,
+        questMark,
+        questKind: null,
         target: { ...pos },
         pos,
         facing,
         anim,
         texture,
-      });
+      };
+      this.npcs.set(npc.entity_id, view);
+      this.markQuest(view);
     }
+  }
+
+  /** The quest marks follow the quest list as it changes, while the town is up (FS-VHYYH R54, R58). */
+  private followQuests(): void {
+    this.unsubscribeQuests?.();
+    this.unsubscribeQuests = useQuestStore.subscribe(() => this.markQuests());
+  }
+
+  /**
+   * Every NPC's quest mark from the quest store as it stands (FS-VHYYH R54, R58): called as the store
+   * changes, so a mark comes and goes with the quest list, no reseat needed.
+   */
+  private markQuests(): void {
+    for (const npc of this.npcs.values()) this.markQuest(npc);
+  }
+
+  /** One NPC's quest mark: an exclamation mark, a question mark (ready wins), or none. */
+  private markQuest(npc: NPCView): void {
+    const mark = npc.questMark;
+    if (!mark) return;
+    const kind = questMarkKind(useQuestStore.getState(), npc.state.npc_id);
+    if (kind === npc.questKind) return;
+    npc.questKind = kind;
+    mark.clear();
+    if (kind) paintMarkerShapes(mark, questMarkShapes(kind, 0, 0));
+    mark.setVisible(kind !== null && npc.name.visible);
   }
 
   /**
@@ -2957,14 +3010,7 @@ export class HubScene extends Phaser.Scene {
    * drawn around its own foot so placing it is a single setPosition.
    */
   private drawSigil(): Phaser.GameObjects.Graphics {
-    const points = sigilPoints(0, 0);
-    return this.add
-      .graphics()
-      .fillStyle(palette.markerFunction, 1)
-      .fillPoints(points as Phaser.Math.Vector2[], true)
-      .lineStyle(1.5, palette.markerStroke, 1)
-      .strokePoints(points as Phaser.Math.Vector2[], true)
-      .setDepth(MARKER_DEPTH.name);
+    return paintMarkerShapes(this.add.graphics(), [sigilPoints(0, 0)]).setDepth(MARKER_DEPTH.name);
   }
 
   private placeMarker(
@@ -2972,6 +3018,7 @@ export class HubScene extends Phaser.Scene {
     name: Phaser.GameObjects.Text,
     figure: Pick<CharacterAnimator, "crown" | "artScale">,
     sigil?: Phaser.GameObjects.Graphics,
+    questMark?: Phaser.GameObjects.Graphics,
   ): void {
     const body = sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
     if (!body) return;
@@ -2988,6 +3035,9 @@ export class HubScene extends Phaser.Scene {
     name.setPosition(sprite.x + body.x, (base ?? sprite.y) - NAME_GAP);
     // over the name, not the crown, so a placeholder with no measured head is marked the same
     sigil?.setPosition(name.x, name.y - name.height / 2 - SIGIL_GAP);
+    // a quest mark over the sigil, or over the name where there is none (FS-VHYYH R54)
+    const under = name.y - name.height / 2 - (sigil ? SIGIL_GAP + SIGIL_H : 0);
+    questMark?.setPosition(name.x, under - QUEST_MARK_GAP);
   }
 
   private placePlayer(player: PublicPlayerState, isSelf: boolean): void {

@@ -5,7 +5,8 @@
  * Elder's way on the UI scene's dialogue card, through the town's own card (`telling.ts`): every talk
  * from the first passage, nothing sent. While the card is open the resident turns to the player, and
  * back after; the card closes on *Farewell* or Esc, and also when the player's health drops, when they
- * fall, when the resident is no longer sent, or when they leave the world.
+ * fall, when the resident is no longer sent, or when they leave the world. Over each resident with an NPC
+ * id stands this player's quest mark (FS-VHYYH R54), following the quest list as it changes.
  *
  * The class is Phaser-free: the scene hands it a stage to draw on and its UI bridge.
  * {@link fieldResidentsOnScene} is the field scene's stage.
@@ -13,13 +14,22 @@
 
 import type * as Phaser from "phaser";
 import type { ArtLibrary } from "@/render/art/library";
-import { FIELD_MARKER_OUTLINE } from "@/render/markers";
+import {
+  FIELD_MARKER_OUTLINE,
+  MARKER_DEPTH,
+  QUEST_MARK_GAP,
+  paintMarkerShapes,
+  questMarkKind,
+  questMarkShapes,
+  type QuestMarkKind,
+} from "@/render/markers";
 import { facingFrom, nearestScreenFacing, standAt, worldToScreen, type Facing8, type Point } from "@/render/iso";
 import { facingVector } from "@/render/iso/facing";
 import type { Occupant, Stamp } from "@/render/world";
 import type { NPCState } from "@/types/gameState";
 import { fieldResident } from "./fieldResidents";
 import { buildFolkFigure } from "./folkFigure";
+import type { QuestsPort } from "./questPort";
 import { DialogueCard, telling, type BustSource, type DialogueUi } from "./telling";
 
 /** How near, in world px, the player stands to talk to a resident: the server's NPC talk range (R15). */
@@ -33,8 +43,10 @@ export interface ResidentFigure {
   body(): BustSource | undefined;
   /** This frame: stood at `at`, idling, turned toward the world vector `toward`. */
   show(at: Point, toward: Point, time: number, delta: number): void;
-  /** Shown or hidden whole, its plate with it. */
+  /** Shown or hidden whole, its plate and quest mark with it. */
   setVisible(visible: boolean): void;
+  /** Its quest mark (FS-VHYYH R54): an exclamation mark, a question mark, or none. */
+  mark(kind: QuestMarkKind | null): void;
   destroy(): void;
 }
 
@@ -61,11 +73,16 @@ export class FieldResidentViews {
   private readonly card: DialogueCard<FieldResidentViews, undefined>;
   /** The player's health at the last state: a drop closes the card (R18). */
   private lastHealth?: number;
+  /** The quest marks' hold on the quest list, until the visit is let go. */
+  private unsubscribeQuests?: () => void;
 
   constructor(
     private readonly stage: ResidentStage,
     ui: () => DialogueUi,
+    private readonly quests: QuestsPort,
   ) {
+    // the marks follow the quest list as it changes, no reseat needed (FS-VHYYH R54, R58)
+    this.unsubscribeQuests = quests.subscribe(() => this.markQuests());
     this.card = new DialogueCard<FieldResidentViews, undefined>(this, {
       ui,
       bodyOf: (entityId) => this.drawn.get(entityId)?.figure.body(),
@@ -98,8 +115,16 @@ export class FieldResidentViews {
         continue;
       }
       const { facing, alpha } = fieldResident(npc.name);
-      this.drawn.set(npc.entity_id, { npc, figure: this.stage.place(npc, facing, alpha), facing });
+      const figure = this.stage.place(npc, facing, alpha);
+      this.drawn.set(npc.entity_id, { npc, figure, facing });
+      figure.mark(questMarkKind(this.quests.view(), npc.npc_id));
     }
+  }
+
+  /** Every resident's quest mark from the quest list as it stands (FS-VHYYH R54). */
+  private markQuests(): void {
+    const view = this.quests.view();
+    for (const { npc, figure } of this.drawn.values()) figure.mark(questMarkKind(view, npc.npc_id));
   }
 
   /** The nearest resident within {@link RESIDENT_REACH} of `at`; none in reach, nothing. */
@@ -169,6 +194,8 @@ export class FieldResidentViews {
 
   /** Everything one visit drew is let go, an open card with it, as the field's scene ends. */
   release(): void {
+    this.unsubscribeQuests?.();
+    this.unsubscribeQuests = undefined;
     this.card.close();
     for (const { figure } of this.drawn.values()) figure.destroy();
     this.drawn.clear();
@@ -184,12 +211,14 @@ const NAME_GAP = 4;
  * (`folkFigure.ts`): from its appearance through `folkLook` (a bespoke sheet, else the default
  * villager), playing its idle clip, or the town's placeholder villager with no sheet, a shade's body at
  * its alpha (FS-94CK3 §I R48); under the ambient name plate, never faded (`palette.markerHub`, no sigil,
- * FS-B0H2D R21), outlined as every field marker is so it reads on daylit ground.
+ * FS-B0H2D R21), outlined as every field marker is so it reads on daylit ground. Over the plate, this
+ * player's quest mark for a resident with an NPC id (FS-VHYYH R54), its outline the field's too.
  */
 export function fieldResidentsOnScene(
   scene: Phaser.Scene,
   art: ArtLibrary,
   ui: () => DialogueUi,
+  quests: QuestsPort,
 ): FieldResidentViews {
   return new FieldResidentViews(
     {
@@ -198,6 +227,8 @@ export function fieldResidentsOnScene(
         const { anim, villager, body, name } = buildFolkFigure(scene, art, npc, facing, FIELD_MARKER_OUTLINE);
         const sprite = scene.add.container(0, 0, [body]);
         if (alpha !== undefined) sprite.setAlpha(alpha);
+        const questMark = npc.npc_id ? scene.add.graphics().setDepth(MARKER_DEPTH.name).setVisible(false) : undefined;
+        let marked: QuestMarkKind | null = null;
         let turned = facing;
         return {
           parts: [sprite],
@@ -205,6 +236,14 @@ export function fieldResidentsOnScene(
           setVisible: (visible) => {
             sprite.setVisible(visible);
             name.setVisible(visible);
+            questMark?.setVisible(visible && marked !== null);
+          },
+          mark: (kind) => {
+            if (!questMark || kind === marked) return;
+            marked = kind;
+            questMark.clear();
+            if (kind) paintMarkerShapes(questMark, questMarkShapes(kind, 0, 0), FIELD_MARKER_OUTLINE.thickness);
+            questMark.setVisible(kind !== null && name.visible);
           },
           show: (at, toward, time, delta) => {
             standAt(sprite, at, 1);
@@ -218,14 +257,17 @@ export function fieldResidentsOnScene(
             }
             const foot = worldToScreen(at.x, at.y);
             name.setPosition(foot.x, foot.y - body.displayHeight - NAME_GAP);
+            questMark?.setPosition(name.x, name.y - name.height / 2 - QUEST_MARK_GAP);
           },
           destroy: () => {
             sprite.destroy();
             name.destroy();
+            questMark?.destroy();
           },
         };
       },
     },
     ui,
+    quests,
   );
 }
