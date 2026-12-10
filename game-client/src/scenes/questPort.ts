@@ -24,7 +24,7 @@ export interface QuestsPort {
   accept(questId: string): void;
   /** `turn_in_quest` (R24): the quest list that follows is the answer, or a refusal (R25). */
   turnIn(questId: string): void;
-  /** `talk_to_npc` (R56): an NPC's dialogue card opened. Nothing answers it. */
+  /** `talk_to_npc` (R56): a quest's talk row pressed on an NPC's card. Nothing answers it. */
   talked(npcId: string): void;
 }
 

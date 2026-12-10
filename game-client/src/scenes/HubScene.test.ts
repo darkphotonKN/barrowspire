@@ -2322,9 +2322,9 @@ describe("HubScene quests on an NPC's card (FS-VHYYH R55, R56)", () => {
     return { ...env, send };
   }
 
-  it("should report the talk by the NPC's id as its card opens, and keep its own telling first", () => {
+  it("should report no talk as the card opens, and keep its own telling first", () => {
     const { send, choice } = atTheElder();
-    expect(send).toHaveBeenCalledWith(ActionType.TalkToNpc, { npc_id: "warden" });
+    expect(send).not.toHaveBeenCalledWith(ActionType.TalkToNpc, expect.anything());
     expect(choice("on")).toBeDefined();
     expect(choice("quest-thin_the_dead")).toBeUndefined();
   });

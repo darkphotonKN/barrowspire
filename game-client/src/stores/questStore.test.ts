@@ -12,6 +12,7 @@ import {
   questsInProgressFor,
   questsOffered,
   questsReadyFor,
+  questsToTalkAbout,
 } from "./questStore";
 
 // FS-VHYYH R58, R59, R9 (client side): the quest store is the client's copy of the server's quest list,
@@ -170,6 +171,32 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
     });
     expect(questsInProgressFor(s, "warden").map((q) => q.definition.id)).toEqual(["thin_the_dead"]);
     expect(questsInProgressFor(s, "confessor")).toEqual([]);
+  });
+
+  it("should give the held quests in progress that still ask the player to talk to an NPC with words for it (R55)", () => {
+    const talking = (progress: number, st: "in_progress" | "ready_to_turn_in" = "in_progress") =>
+      state({ held: [{ quest_id: "a_word_with_the_confessor", state: st, progress: [progress] }] });
+    expect(questsToTalkAbout(talking(0), "confessor").map((q) => q.definition.id)).toEqual(["a_word_with_the_confessor"]);
+    expect(questsToTalkAbout(talking(0), "warden")).toEqual([]);
+    expect(questsToTalkAbout(talking(1), "confessor")).toEqual([]);
+    expect(questsToTalkAbout(talking(1, "ready_to_turn_in"), "confessor")).toEqual([]);
+    expect(questsToTalkAbout(state(), "confessor")).toEqual([]);
+  });
+
+  it("should give no talk to a talk objective without a line", () => {
+    const def: QuestDef = {
+      id: "ask_around",
+      name: "Ask Around",
+      description: "",
+      giver: "warden",
+      turn_in: "warden",
+      prerequisites: { quests: [], min_level: 0 },
+      objectives: [{ label: "Ask the Confessor", count: 1, kind: "npc_talked", filter: { npc: "confessor" } }],
+      rewards: { gold: 0, experience: 0, items: [] },
+      quest_lines: { offer: "Go.", turn_in: "Done." },
+    };
+    const s = state({ held: [{ quest_id: def.id, state: "in_progress", progress: [0] }] });
+    expect(questsToTalkAbout(s, "confessor", (id) => (id === def.id ? def : undefined))).toEqual([]);
   });
 
   it("should count the held quests against the cap", () => {

@@ -202,11 +202,11 @@ describe("FieldResidentViews (FS-6J5F3 §B)", () => {
   });
 
   describe("quests on the card (FS-VHYYH R55, R56)", () => {
-    it("should report the talk by the resident's NPC id as its card opens", () => {
+    it("should report no talk as its card opens: only a quest's talk row reports one", () => {
       const { views, send } = residents();
       views.sync([mosswick()]);
       views.talk(views.nearest({ x: 500, y: 500 })!);
-      expect(send.mock.calls).toEqual([["talk_to_npc", { npc_id: "old_mosswick" }]]);
+      expect(send).not.toHaveBeenCalled();
     });
 
     it("should report nothing for a resident without an NPC id", () => {

@@ -1,7 +1,7 @@
 /**
  * Quests in an NPC's dialogue (FS-VHYYH §G R55, R56), the town's and a field's alike: the card a world
- * opens for an NPC gains, after the NPC's own rows, a row per quest it has for this player, and opening
- * it reports the talk.
+ * opens for an NPC gains, after the NPC's own rows, a row per quest it has for this player. Opening the
+ * card reports nothing; a talk is reported only by pressing a quest's talk row.
  *
  * - An available quest the NPC gives: its row opens a card with the giver's offer line, the quest's
  *   name, objectives and quest rewards, and Accept or Not now. Accept sends `accept_quest` and keeps
@@ -13,6 +13,11 @@
  *   is; the quest list that answers a success no longer holds the quest ready (done, or paying out), so
  *   the card turns back to the NPC's own, the row gone. A refusal (a full bag among them) stands under
  *   the turn-in line, the card up and the quest still ready.
+ * - A held quest in progress with a talk objective naming this NPC, not yet met, that has a line: its row,
+ *   by the quest's name, reports the talk (`talk_to_npc`, once a press) and opens a card with that line
+ *   and the quest's name, and one choice to close it. The card is drawn from the definition, not the
+ *   quest list, so it stays up as the talk's progress lands and the row stops standing; it is gone when
+ *   the card is next opened, and the quest ready to turn in.
  * - A held quest in progress whose turn-in NPC this is, when its definition has an in-progress line:
  *   its row opens a card with that line and each objective's progress, and one choice to close it.
  *
@@ -23,11 +28,13 @@
  */
 
 import { ActionType } from "@/assets/types/client";
-import { questDefinition, type QuestDef, type QuestRewards } from "@/data/quests";
+import { questDefinition, type QuestDef, type QuestObjectiveDef, type QuestRewards } from "@/data/quests";
 import {
   questsInProgressFor,
   questsOffered,
   questsReadyFor,
+  questsToTalkAbout,
+  talkObjective,
   type HeldQuestView,
   type QuestCommand,
   type QuestCommandRefusal,
@@ -38,17 +45,19 @@ import type { QuestsPort } from "./questPort";
 import type { Dialogue, DialogueCard, DialogueChoice, Speaker } from "./telling";
 
 /** One quest row on an NPC's card (R55), in the order they are drawn. */
-export type QuestRow = { kind: "offer"; quest: QuestDef } | { kind: "ready" | "progress"; quest: HeldQuestView };
+export type QuestRow = { kind: "offer"; quest: QuestDef } | { kind: "ready" | "talk" | "progress"; quest: HeldQuestView };
 
 /**
  * The quest rows for the NPC with this id (R55): one per quest it gives that is available, then one per
- * held quest ready to turn in to it, then one per held quest in progress whose turn-in NPC it is and
- * whose definition has an in-progress line.
+ * held quest ready to turn in to it, then one per held quest in progress that still asks for a talk with
+ * it, then one per held quest in progress whose turn-in NPC it is and whose definition has an in-progress
+ * line.
  */
 export function questRows(view: QuestListView, npcId: string, definitions: QuestDefinitions = questDefinition): QuestRow[] {
   return [
     ...questsOffered(view, npcId, definitions).map((quest): QuestRow => ({ kind: "offer", quest })),
     ...questsReadyFor(view, npcId, definitions).map((quest): QuestRow => ({ kind: "ready", quest })),
+    ...questsToTalkAbout(view, npcId, definitions).map((quest): QuestRow => ({ kind: "talk", quest })),
     ...questsInProgressFor(view, npcId, definitions).map((quest): QuestRow => ({ kind: "progress", quest })),
   ];
 }
@@ -82,6 +91,11 @@ export function turnInLine(quest: QuestDef, refusal?: string): string {
   return [said, "", quest.name, ...(rewards ? ["", rewards] : [])].join("\n");
 }
 
+/** The talk card's words (R55): what the talk objective's NPC says about the quest, then the quest's name. */
+export function talkLine(quest: QuestDef, objective: QuestObjectiveDef): string {
+  return [objective.line ?? "", "", quest.name].join("\n");
+}
+
 /** The in-progress card's words (R55): the turn-in NPC's in-progress line, the name, each objective's `n / count`. */
 export function progressLine(held: HeldQuestView): string {
   const objectives = held.objectives.map((o) => `${o.label}: ${o.progress} / ${o.count}`);
@@ -94,10 +108,11 @@ const CARD_COMMANDS: readonly QuestCommand[] = [ActionType.AcceptQuest, ActionTy
 /** Which page of the conversation is up: the NPC's own (one of its pages), or one quest's card. */
 type Page<H, P> = { kind: "npc"; own: Dialogue<H, P> } | { kind: QuestRow["kind"]; questId: string };
 
-/** How a quest row is labelled on the NPC's card (R55): an offer by its name, a held quest with its state. */
+/** How a quest row is labelled on the NPC's card (R55): an offer or a talk by its name, a held quest with its state. */
 const ROW_LABEL: Record<QuestRow["kind"], (name: string) => string> = {
   offer: (name) => name,
   ready: (name) => `${name} (ready to turn in)`,
+  talk: (name) => name,
   progress: (name) => `${name} (in progress)`,
 };
 
@@ -123,15 +138,14 @@ export class QuestTalk<H, P> {
   ) {}
 
   /**
-   * The player spoke to an NPC (R56): with an NPC id the talk is reported, then its card opens with the
-   * quest rows after its own (R55). Without one it opens as it always did, nothing sent.
+   * The player spoke to an NPC: with an NPC id its card opens with the quest rows after its own (R55).
+   * Without one it opens as it always did. Nothing is sent either way: a talk is reported by its row (R56).
    */
   talk(speaker: Speaker, npcId: string | undefined, own: Dialogue<H, P>): void {
     if (!npcId) {
       this.card.talk(speaker, own);
       return;
     }
-    this.quests.talked(npcId);
     this.card.talk(speaker, this.enter(npcId, own, { kind: "npc", own }));
   }
 
@@ -170,8 +184,19 @@ export class QuestTalk<H, P> {
       const ready = questsReadyFor(view, npcId, this.definitions).find((q) => q.definition.id === page.questId);
       return ready && this.turnInCard(first, ready.definition, this.refusalFor(ActionType.TurnInQuest, page.questId));
     }
+    if (page.kind === "talk") {
+      // from the definition, not the list: the talk's own progress must not take the card from the player
+      const quest = this.definitions(page.questId);
+      const objective = quest && talkObjective(quest, npcId);
+      return objective && this.farewellCard(first, talkLine(quest, objective));
+    }
     const held = questsInProgressFor(view, npcId, this.definitions).find((q) => q.definition.id === page.questId);
-    return held && { role: first.role, line: progressLine(held), choices: [{ id: "farewell", label: "Farewell", register: "cancel" }] };
+    return held && this.farewellCard(first, progressLine(held));
+  }
+
+  /** A card of words with one choice to close it: the talk and in-progress cards (R55). */
+  private farewellCard(first: Dialogue<H, P>, line: string): Dialogue<H, P> {
+    return { role: first.role, line, choices: [{ id: "farewell", label: "Farewell", register: "cancel" }] };
   }
 
   /**
@@ -190,7 +215,11 @@ export class QuestTalk<H, P> {
         id: `quest-${id}`,
         label: ROW_LABEL[row.kind](quest.name),
         register: "actionable",
-        next: () => this.enter(npcId, first, { kind: row.kind, questId: id }),
+        next: () => {
+          // a talk row's press is the talk (R56); a redraw draws the page again and sends nothing
+          if (row.kind === "talk") this.quests.talked(npcId);
+          return this.enter(npcId, first, { kind: row.kind, questId: id });
+        },
       };
     });
     return { ...own, choices: [...turning, ...rows] };

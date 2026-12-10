@@ -4,16 +4,18 @@ import { questDefinition } from "@/data/quests";
 import { createQuestStore, questLog } from "@/stores/questStore";
 import type { ShownDialogue } from "@/ui/uiBridge";
 import { questsPort } from "./questPort";
-import { QuestTalk, offerLine, progressLine, questRows, rewardsLine, turnInLine } from "./questTalk";
+import { QuestTalk, offerLine, progressLine, questRows, rewardsLine, talkLine, turnInLine } from "./questTalk";
 import { DialogueCard, telling, type Dialogue } from "./telling";
 
-// FS-VHYYH §G R55 (available, ready and in-progress rows), R56: an NPC's card gains its quest rows after its
-// own, an available quest is offered and accepted on it, a ready one turned in, a refusal's words stand
-// under the line with the card left up, and opening the card reports the talk.
+// FS-VHYYH §G R55 (available, ready, talk and in-progress rows), R56: an NPC's card gains its quest rows after
+// its own, an available quest is offered and accepted on it, a ready one turned in, a refusal's words stand
+// under the line with the card left up, and a quest's talk row, not the card opening, reports the talk.
 
 const THIN = questDefinition("thin_the_dead")!;
 const WORD = questDefinition("a_word_with_the_confessor")!;
 const COME = questDefinition("come_back_alive")!;
+/** The Confessor's words on A Word with the Confessor. */
+const WORD_TALK = WORD.objectives[0];
 
 const list = (over: Partial<QuestListPayload> = {}): QuestListPayload => ({ held: [], available: [], cap: 20, ...over });
 
@@ -51,10 +53,10 @@ describe("questRows (FS-VHYYH R55)", () => {
     const view = list({
       held: [
         { quest_id: THIN.id, state: "in_progress", progress: [3] },
-        { quest_id: WORD.id, state: "in_progress", progress: [0] },
+        { quest_id: COME.id, state: "in_progress", progress: [0] },
       ],
     });
-    expect(WORD.quest_lines.in_progress).toBeUndefined();
+    expect(COME.quest_lines.in_progress).toBeUndefined();
     expect(questRows(view, "warden")).toEqual([{ kind: "progress", quest: questLog(view)[0] }]);
     expect(questRows(view, "warden")[0].quest).toMatchObject({ definition: THIN });
   });
@@ -75,6 +77,35 @@ describe("questRows (FS-VHYYH R55)", () => {
     expect(questRows(view, "warden").map((r) => r.kind)).toEqual(["offer", "ready", "progress"]);
     expect(questRows(view, "warden")[1]).toEqual({ kind: "ready", quest: questLog(view)[1] });
     expect(questRows(view, "quartermaster")).toEqual([]);
+  });
+
+  it("should give a held quest in progress a talk row at the NPC its talk objective names, by its name", () => {
+    const view = list({ held: [{ quest_id: WORD.id, state: "in_progress", progress: [0] }] });
+    expect(questRows(view, "confessor")).toEqual([{ kind: "talk", quest: questLog(view)[0] }]);
+    expect(questRows(view, "warden").map((r) => r.kind)).toEqual(["progress"]);
+  });
+
+  it("should give no talk row once the talk is had", () => {
+    expect(questRows(list({ held: [{ quest_id: WORD.id, state: "ready_to_turn_in", progress: [1] }] }), "confessor")).toEqual([]);
+  });
+
+  it("should order the rows offer, ready, talk, in progress", () => {
+    const ask = {
+      ...WORD,
+      id: "ask_the_elder",
+      objectives: [{ ...WORD_TALK, filter: { npc: "warden" } }],
+      quest_lines: { offer: WORD.quest_lines.offer, turn_in: WORD.quest_lines.turn_in },
+    };
+    const known = (id: string) => (id === ask.id ? ask : questDefinition(id));
+    const view = list({
+      available: [COME.id],
+      held: [
+        { quest_id: ask.id, state: "in_progress", progress: [0] },
+        { quest_id: THIN.id, state: "in_progress", progress: [3] },
+        { quest_id: WORD.id, state: "ready_to_turn_in", progress: [1] },
+      ],
+    });
+    expect(questRows(view, "warden", known).map((r) => r.kind)).toEqual(["offer", "ready", "talk", "progress"]);
   });
 
   it("should give no ready row to a quest paying out", () => {
@@ -115,6 +146,10 @@ describe("the offer and progress cards' words (FS-VHYYH R55, R59)", () => {
     expect(turnInLine({ ...WORD, rewards: { gold: 0, experience: 0, items: [] } })).not.toContain("Rewards");
   });
 
+  it("should say the talk objective's line, then the quest's name", () => {
+    expect(talkLine(WORD, WORD_TALK)).toBe(`${WORD_TALK.line}\n\n${WORD.name}`);
+  });
+
   it("should say the in-progress line and each objective's progress as n / count", () => {
     const [held] = questLog(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
     const line = progressLine(held);
@@ -124,14 +159,11 @@ describe("the offer and progress cards' words (FS-VHYYH R55, R59)", () => {
 });
 
 describe("QuestTalk (FS-VHYYH R55, R56)", () => {
-  it("should report the talk with the NPC's id as the card opens, every time", () => {
-    const { quests, send, last } = talking();
+  it("should report no talk as the card opens", () => {
+    const { quests, send, last } = talking(list({ held: [{ quest_id: WORD.id, state: "in_progress", progress: [0] }] }));
     quests.talk({ name: "Elder" }, "warden", own);
-    quests.talk({ name: "Elder" }, "warden", own);
-    expect(send.mock.calls).toEqual([
-      ["talk_to_npc", { npc_id: "warden" }],
-      ["talk_to_npc", { npc_id: "warden" }],
-    ]);
+    quests.talk({ name: "Confessor" }, "confessor", own);
+    expect(send).not.toHaveBeenCalled();
     expect(last()?.text).toBe("Well met.");
   });
 
@@ -285,6 +317,65 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     const speaker = card.open!.speaker;
     store.getState().apply(list({ available: [THIN.id] }));
     expect(card.open!.speaker).toBe(speaker);
+  });
+
+  const ASKED = list({ held: [{ quest_id: WORD.id, state: "in_progress", progress: [0] }] });
+
+  it("should add a talk row by the quest's name at the NPC the quest asks for", () => {
+    const { quests, option } = talking(ASKED);
+    quests.talk({ name: "Confessor" }, "confessor", own);
+    expect(option(`quest-${WORD.id}`)).toEqual({ id: `quest-${WORD.id}`, label: WORD.name, register: "actionable", enabled: true });
+  });
+
+  it("should report the talk once as the talk row is pressed, and open a card with the NPC's line and Farewell", () => {
+    const { quests, card, send, last } = talking(ASKED);
+    quests.talk({ name: "Confessor" }, "confessor", own);
+    card.pick(`quest-${WORD.id}`);
+    expect(send.mock.calls).toEqual([["talk_to_npc", { npc_id: "confessor" }]]);
+    expect(last()).toMatchObject({
+      speaker: { name: "Confessor", role: "Speaker for the town" },
+      text: talkLine(WORD, WORD_TALK),
+      options: [{ id: "farewell", label: "Farewell", register: "cancel", enabled: true }],
+    });
+  });
+
+  it("should keep the talk card up as the talk's progress lands, sending nothing more, and drop the row after", () => {
+    const { quests, card, send, store, last, ids, option } = talking(ASKED);
+    quests.talk({ name: "Confessor" }, "confessor", own);
+    card.pick(`quest-${WORD.id}`);
+
+    store.getState().progress({ quest_id: WORD.id, objective: 0, progress: 1, state: "ready_to_turn_in" });
+    expect(card.open).toBeDefined();
+    expect(last()?.text).toBe(talkLine(WORD, WORD_TALK));
+    expect(send).toHaveBeenCalledTimes(1);
+
+    card.pick("farewell");
+    expect(card.open).toBeUndefined();
+    quests.talk({ name: "Confessor" }, "confessor", own);
+    expect(ids()).toEqual(["farewell"]);
+    card.close();
+    quests.talk({ name: "Elder" }, "warden", own);
+    expect(option(`quest-${WORD.id}`)?.label).toBe(`${WORD.name} (ready to turn in)`);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("should report the talk again on each press of the row while it stands", () => {
+    const { quests, card, send } = talking(ASKED);
+    quests.talk({ name: "Confessor" }, "confessor", own);
+    card.pick(`quest-${WORD.id}`);
+    card.pick("farewell");
+    quests.talk({ name: "Confessor" }, "confessor", own);
+    card.pick(`quest-${WORD.id}`);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("should give the turn-in NPC words for the talk quest while it is in progress", () => {
+    const { quests, card, last, option } = talking(ASKED);
+    quests.talk({ name: "Elder" }, "warden", own);
+    expect(option(`quest-${WORD.id}`)?.label).toBe(`${WORD.name} (in progress)`);
+    card.pick(`quest-${WORD.id}`);
+    expect(last()?.text).toBe(progressLine(questLog(ASKED)[0]));
+    expect(last()?.text.startsWith(WORD.quest_lines.in_progress!)).toBe(true);
   });
 
   const READY = list({ held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [10] }] });

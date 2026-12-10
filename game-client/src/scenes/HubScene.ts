@@ -609,8 +609,8 @@ export class HubScene extends Phaser.Scene {
     },
   });
   /**
-   * Quests on an NPC's card (FS-VHYYH R55, R56): opening it reports the talk, and its quest rows follow
-   * the NPC's own; a quest card's refusal goes with the card.
+   * Quests on an NPC's card (FS-VHYYH R55, R56): its quest rows follow the NPC's own, a quest's talk row
+   * reports the talk; a quest card's refusal goes with the card.
    */
   private readonly questTalk = new QuestTalk<HubScene, Pending>(this.card, questsPort(socketManager));
 
@@ -2895,8 +2895,8 @@ export class HubScene extends Phaser.Scene {
     const dialogue =
       NPC_DIALOGUE[npc.function]?.(this.hubState()) ??
       (lines ? telling(lines, 0, TOWN_OFFERS[npc.name]) : residentLine(npc));
-    // the player's E opened it, with `dialog_open` (FS-WDM0X § Change M11); the talk reported and the
-    // NPC's quest rows after its own (FS-VHYYH R55, R56)
+    // the player's E opened it, with `dialog_open` (FS-WDM0X § Change M11); the NPC's quest rows after
+    // its own (FS-VHYYH R55, R56)
     this.questTalk.talk({ name: npc.name, entityId: npc.entity_id }, npc.npc_id, dialogue);
   }
 

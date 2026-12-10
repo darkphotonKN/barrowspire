@@ -7,7 +7,7 @@ import {
   type QuestRefusalReason,
   type QuestState,
 } from "@/assets/types/client";
-import { questDefinition, type QuestDef } from "@/data/quests";
+import { questDefinition, type QuestDef, type QuestObjectiveDef } from "@/data/quests";
 
 /**
  * The quest store (FS-VHYYH R58; game-client CONTEXT "Quest store"): the client's copy of the server's
@@ -166,6 +166,27 @@ export function questsReadyFor(view: QuestListView, npcId: string, definitions: 
 export function questsInProgressFor(view: QuestListView, npcId: string, definitions: QuestDefinitions = questDefinition): HeldQuestView[] {
   return questLog(view, definitions).filter(
     (q) => q.state === "in_progress" && q.definition.turn_in === npcId && !!q.definition.quest_lines.in_progress,
+  );
+}
+
+/** Whether an objective is a talk with this NPC that has words for it (R55). */
+const talksWith = (o: QuestObjectiveDef, npcId: string) => o.kind === "npc_talked" && o.filter.npc === npcId && !!o.line;
+
+/**
+ * The talk objective of a quest that names this NPC and has words for it (R55): what the NPC says when the
+ * player raises the quest on its card. None when the quest asks for no talk with them.
+ */
+export function talkObjective(definition: QuestDef, npcId: string): QuestObjectiveDef | undefined {
+  return definition.objectives.find((o) => talksWith(o, npcId));
+}
+
+/**
+ * The held quests in progress that still ask the player to talk to this NPC (R55): a talk objective naming
+ * it, with a line, whose progress is below its count. Each is a talk row on the NPC's card.
+ */
+export function questsToTalkAbout(view: QuestListView, npcId: string, definitions: QuestDefinitions = questDefinition): HeldQuestView[] {
+  return questLog(view, definitions).filter(
+    (q) => q.state === "in_progress" && q.definition.objectives.some((o, i) => talksWith(o, npcId) && q.objectives[i].progress < o.count),
   );
 }
 
