@@ -21,6 +21,7 @@ import {
 } from "@/stores/partyStore";
 import { useMailboxStore } from "@/stores/mailboxStore";
 import { isQuestList, isQuestProgress, questRefusalOf, useQuestStore } from "@/stores/questStore";
+import { isQuestRewarded, progressNotice, questNotices, rewardedNotice } from "@/ui/questNotices";
 
 export type ConnectionStatus =
   | "disconnected"
@@ -461,8 +462,16 @@ export class SocketManager {
       this.listeners.get(data.action)?.(data.payload);
     } else if (data.action === "quest_progress") {
       // One objective advanced, as the server counted it; the client never counts. FS-VHYYH R29, R58.
+      // Its notice is read from the store's move: the held quests before it against the message (R57).
       if (!isQuestProgress(data.payload)) return;
-      useQuestStore.getState().progress(data.payload);
+      const before = useQuestStore.getState();
+      before.progress(data.payload);
+      questNotices.say(progressNotice(before, data.payload));
+      this.listeners.get(data.action)?.(data.payload);
+    } else if (data.action === "quest_rewarded") {
+      // What a turn-in gave, after the quest list that moved it (R47): only a notice line (R57).
+      if (!isQuestRewarded(data.payload)) return;
+      questNotices.say(rewardedNotice(data.payload));
       this.listeners.get(data.action)?.(data.payload);
     } else if (data.action === "floor_map") {
       // A run floor's layout, once per floor: the store keeps it for whichever run scene is up or

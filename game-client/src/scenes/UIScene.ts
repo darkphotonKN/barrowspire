@@ -24,6 +24,7 @@ import { UiCornerRow } from "@/ui/uiSceneCorner";
 import { UiDialogueSlot, handKeys } from "@/ui/uiSceneDialogue";
 import { UiMenuSlot } from "@/ui/uiSceneMenu";
 import { UiNoticeLayer, drawNotice } from "@/ui/uiSceneNotices";
+import { sayQuestNotices } from "@/ui/questNotices";
 import { UiPartySlot, partyPanelWiring, partyPromptWiring, type PartyPieces } from "@/ui/uiSceneParty";
 import { UiScenePointer } from "@/ui/uiScenePointer";
 import { UiGearSlot, type GearKey } from "@/ui/uiSceneGear";
@@ -539,6 +540,8 @@ export class UIScene extends Phaser.Scene {
     this.badge = badge;
     const dialogue = new UiDialogueSlot(bridge, (spec) => showDialogueCard(this, spec));
     const notices = new UiNoticeLayer(bridge, (notice, gone) => drawNotice(this, notice, gone));
+    // the quest notices, said by the socket in any world, each in the reported world's look (FS-VHYYH R57)
+    const stopQuestNotices = sayQuestNotices(bridge);
     this.menu = menu;
     this.corner = corner;
     this.dialogue = dialogue;
@@ -609,6 +612,7 @@ export class UIScene extends Phaser.Scene {
     onSceneEnd(this, () => {
       stop();
       stopScreen();
+      stopQuestNotices();
       menu.close();
       dialogue.close();
       notices.clear();
