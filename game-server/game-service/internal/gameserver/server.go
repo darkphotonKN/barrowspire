@@ -724,6 +724,7 @@ func (s *Server) ReturnPlayersToHub(runID uuid.UUID) {
 			slog.Warn("Could not tell a returning player they are home",
 				"player_id", playerID, "error", err)
 		}
+		s.MemberSeated(playerID)
 	}
 
 	s.leftRun(runID, home...)
@@ -1619,15 +1620,6 @@ func (s *Server) connOfLocked(playerID uuid.UUID) (*websocket.Conn, bool) {
 * Allows the server to sequentially pipe multiple messages into a single channel for sequential writes back to the client due to gorilla websockets constraint of max one concurrent writer with conn.
 **/
 func (s *Server) PushMessageToChannelQueue(playerID uuid.UUID, msg interface{}) error {
-	if err := s.pushToPlayer(playerID, msg); err != nil {
-		return err
-	}
-	s.seatAnnounced(playerID, msg)
-	return nil
-}
-
-// pushToPlayer queues msg on the member's live connection.
-func (s *Server) pushToPlayer(playerID uuid.UUID, msg interface{}) error {
 	// The lookups and the send happen under one read lock: a writer channel is
 	// only closed under the write lock, so the connection found here and its
 	// channel are still the member's, and still open. The send never blocks, so
@@ -1655,26 +1647,13 @@ func (s *Server) pushToPlayer(playerID uuid.UUID, msg interface{}) error {
 }
 
 func (s *Server) PushMessageToConn(conn *websocket.Conn, msg interface{}) error {
-	memberID, err := s.pushToConn(conn, msg)
-	if err != nil {
-		return err
-	}
-	if memberID != uuid.Nil {
-		s.seatAnnounced(memberID, msg)
-	}
-	return nil
-}
-
-// pushToConn queues msg on conn's writer, and answers the member conn carries
-// when it was queued; uuid.Nil when it was not, or conn carries nobody.
-func (s *Server) pushToConn(conn *websocket.Conn, msg interface{}) (memberID uuid.UUID, err error) {
 	typeMsg, ok := msg.(types.Message)
 	if !ok {
-		return uuid.Nil, fmt.Errorf("invalid message type")
+		return fmt.Errorf("invalid message type")
 	}
 	if conn == nil {
 		slog.Warn("nil connection, skipping send")
-		return uuid.Nil, nil
+		return nil
 	}
 	// sent under the read lock, as PushMessageToChannelQueue does
 	s.mu.RLock()
@@ -1683,17 +1662,14 @@ func (s *Server) pushToConn(conn *websocket.Conn, msg interface{}) (memberID uui
 	ch, ok := s.msgChan[conn]
 	if !ok {
 		slog.Warn("message channel not found for connection")
-		return uuid.Nil, nil
-	}
-	if player, mapped := s.connToPlayer[conn]; mapped {
-		memberID = player.ID
+		return nil
 	}
 
 	select {
 	case ch <- typeMsg:
-		return memberID, nil
+		return nil
 	default:
-		return uuid.Nil, fmt.Errorf("message channel full for connection")
+		return fmt.Errorf("message channel full for connection")
 	}
 }
 

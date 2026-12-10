@@ -2,6 +2,7 @@ package quest
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -133,16 +134,11 @@ func TestLoadFrom_BareBooleanFilter_ReadAsTheFactsString(t *testing.T) {
 	assert.Equal(t, "false", got.Objectives[0].Filter[facts.AttrElite])
 }
 
-func TestCatalogue_GivenByAndTurnedInTo_ListByNPCInIDOrder(t *testing.T) {
+func TestCatalogue_All_InIDOrder(t *testing.T) {
 	another := strings.Replace(talk, "id: talk", "id: another", 1)
 	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill, "another.yaml": another}), testKnown)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"another", "kill", "talk"}, ids(catalogue.GivenBy("warden")))
-	assert.Equal(t, []string{"another", "talk"}, ids(catalogue.TurnedInTo("warden")))
-	assert.Equal(t, []string{"kill"}, ids(catalogue.TurnedInTo("smith")))
-	assert.Empty(t, catalogue.GivenBy("smith"))
-	assert.Empty(t, catalogue.GivenBy("nobody"))
 	assert.Equal(t, []string{"another", "kill", "talk"}, ids(catalogue.All()))
 }
 
@@ -156,7 +152,7 @@ func TestCatalogue_ChangingALookedUpDefinition_LeavesTheCatalogue(t *testing.T) 
 	got.Objectives[0].Count = 1
 	got.Prerequisites.Quests[0] = "other"
 	got.Rewards.Items[0].Quantity = 9
-	listed := catalogue.GivenBy("warden")
+	listed := catalogue.All()
 	listed[0].Objectives = nil
 
 	again, _ := catalogue.Definition("kill")
@@ -302,6 +298,11 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "no id",
 			files: map[string]string{"talk.yaml": replace(talk, "id: talk\n", "")},
 			file:  "talk.yaml", fault: faultMissing, detail: "id",
+		},
+		{
+			name:  "an id too long for its reward keys",
+			files: map[string]string{"talk.yaml": replace(talk, "id: talk\n", "id: "+strings.Repeat("t", maxQuestIDLength+1)+"\n")},
+			file:  "talk.yaml", fault: faultIDTooLong, detail: fmt.Sprintf("%d characters, at most %d", maxQuestIDLength+1, maxQuestIDLength),
 		},
 		{
 			name:  "no name",

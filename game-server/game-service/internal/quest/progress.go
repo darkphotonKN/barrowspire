@@ -40,8 +40,12 @@ func (a advance) payload() map[string]interface{} {
 * member is sent each advance (R29).
 *
 * It runs on the publishing world's loop, maybe on several worlds' at once: it
-* takes the seats' lock and the tracker's, each only for a lookup or a count,
-* never waits on the database, and never takes a lock a world holds (R33). A
+* takes the seats' lock and the tracker's, each only for a lookup or a count
+* and its sends, never waits on the database, and never takes a lock a world
+* holds (R33). The advances are queued while the tracker's lock is held, as a
+* quest list is (sendList), so the member gets every message of a tracker in
+* the order its changes were made: a list never lands after a newer advance,
+* and two worlds' advances never cross. A send never blocks (Messenger). A
 * fact for a member with no tracker here, or for another character than the
 * one their tracker is, counts nothing (R37).
 **/
@@ -53,7 +57,8 @@ func (m *Module) ConsumeFact(fact facts.Fact) {
 	if !seated {
 		return
 	}
-	advances, met := t.count(m.catalogue, fact)
+	t.mu.Lock()
+	advances, met := t.countLocked(m.catalogue, fact)
 	if m.messenger != nil {
 		for _, a := range advances {
 			if err := m.messenger.SendToMember(fact.MemberID, string(constants.ActionQuestProgress), a.payload()); err != nil {
@@ -61,17 +66,16 @@ func (m *Module) ConsumeFact(fact facts.Fact) {
 			}
 		}
 	}
+	t.mu.Unlock()
 	if met {
 		m.saving.signal()
 	}
 }
 
-// count applies a fact to every quest the tracker holds in progress, and
-// answers what advanced, in quest id and objective order, and whether any
-// objective was met by it.
-func (t *tracker) count(catalogue *Catalogue, fact facts.Fact) (advances []advance, met bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+// countLocked applies a fact to every quest the tracker holds in progress,
+// and answers what advanced, in quest id and objective order, and whether
+// any objective was met by it. The caller holds the tracker's lock.
+func (t *tracker) countLocked(catalogue *Catalogue, fact facts.Fact) (advances []advance, met bool) {
 
 	ids := make([]string, 0, len(t.quests))
 	for id, q := range t.quests {

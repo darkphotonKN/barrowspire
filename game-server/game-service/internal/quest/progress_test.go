@@ -3,6 +3,7 @@ package quest
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -315,8 +316,7 @@ func TestConsumeFact_NoTrackerOrNotTheTrackersCharacter_NothingCounted(t *testin
 		rig := newKillRig(t)
 		rig.stored(StateInProgress, "bones", 0)
 		rig.store.loadErr = assert.AnError
-		rig.module.Seated(rig.member, rig.character)
-		rig.awaitSettled(t)
+		rig.seatSettled(t)
 
 		rig.module.ConsumeFact(rig.kill("bone_archer"))
 
@@ -423,4 +423,67 @@ func TestConsumeFact_EveryProgressMessage_CarriesAllFourFields(t *testing.T) {
 		assert.Contains(t, []string{"in_progress", "ready_to_turn_in", "paying_out"}, message.payload["state"])
 	}
 	assert.True(t, rig.messenger.quiet())
+}
+
+// gatedMessenger is fakeMessenger whose next quest_list send waits at a gate,
+// as a push that is slow to queue would: entered closes when it is there.
+type gatedMessenger struct {
+	*fakeMessenger
+	mu      sync.Mutex
+	gate    chan struct{}
+	entered chan struct{}
+}
+
+func (m *gatedMessenger) SendToMember(memberID uuid.UUID, action string, payload map[string]interface{}) error {
+	m.mu.Lock()
+	gate, entered := m.gate, m.entered
+	if action == string(constants.ActionQuestList) {
+		m.gate = nil
+	}
+	m.mu.Unlock()
+	if gate != nil && action == string(constants.ActionQuestList) {
+		close(entered)
+		<-gate
+	}
+	return m.fakeMessenger.SendToMember(memberID, action, payload)
+}
+
+// A quest list built before an advance is never delivered after it: the list
+// is queued under the tracker's lock, so an advance counted meanwhile waits
+// and follows it (R28, R29). The client applies messages in order, so the
+// last it sees is the newest.
+func TestSendList_AdvanceWhileTheListIsQueued_ListFirst(t *testing.T) {
+	rig := newKillRig(t)
+	rig.stored(StateInProgress, "bones", 0)
+	rig.seat(t)
+	gate := make(chan struct{})
+	gated := &gatedMessenger{fakeMessenger: rig.messenger, gate: gate, entered: make(chan struct{})}
+	rig.module.Bind(rig.game, gated)
+	tracker := rig.module.seats.byMemberTracker(rig.member)
+
+	listed := make(chan struct{})
+	go func() {
+		rig.module.sendList(rig.member, tracker)
+		close(listed)
+	}()
+	<-gated.entered
+	counted := make(chan struct{})
+	go func() {
+		rig.module.ConsumeFact(rig.kill("bone_archer"))
+		close(counted)
+	}()
+	select {
+	case <-counted:
+		t.Fatal("the advance was counted and sent while the older list was still being queued")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(gate)
+	<-listed
+	<-counted
+
+	list := rig.awaitList(t)
+	assert.Equal(t, []int{0}, list.Held[0].Progress, "the list from before the kill")
+	progress := rig.awaitProgress(t)
+	assert.Equal(t, 1, progress.Progress, "the advance after it")
 }

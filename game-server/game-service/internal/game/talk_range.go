@@ -41,26 +41,56 @@ func (s *Session) InTalkRange(memberID uuid.UUID, npcID string) bool {
 
 // recordNPCs notes where every NPC with an NPC id stands, on the tick, and
 // publishes it whole for InTalkRange. A wandering resident moves on the tick,
-// so its live transform is read here, on the loop, and nowhere else. Called
+// so its live transform is read here, on the loop, and nowhere else. A new
+// map is built and published only when an NPC moved, came or went since the
+// last one: most NPCs stand still, so most ticks allocate nothing. Called
 // beside recordBodies, and like it never for a run.
 func (s *Session) recordNPCs(entities []*ecs.Entity) {
+	if published := s.npcsAt.Load(); published != nil && npcsStandAsRecorded(*published, entities) {
+		return
+	}
 	at := make(map[string]npcPosition)
 	for _, entity := range entities {
-		npcComp, isNPC := entity.GetComponent(ecs.ComponentTypeNPC)
-		if !isNPC {
-			continue
+		if id, position, ok := npcPositionOf(entity); ok {
+			at[id] = position
 		}
-		npc := npcComp.(*components.NPCComponent)
-		if npc.ID == "" {
-			continue
-		}
-		transformComp, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform)
-		rangeComp, hasRange := entity.GetComponent(ecs.ComponentTypeInteractable)
-		if !hasTransform || !hasRange {
-			continue
-		}
-		transform := transformComp.(*components.TransformComponent)
-		at[npc.ID] = npcPosition{X: transform.X, Y: transform.Y, Range: rangeComp.(*components.InteractableComponent).Range}
 	}
 	s.npcsAt.Store(&at)
+}
+
+// npcsStandAsRecorded reports whether every NPC with an NPC id among
+// entities stands where recorded says, and recorded holds no other.
+func npcsStandAsRecorded(recorded map[string]npcPosition, entities []*ecs.Entity) bool {
+	seen := 0
+	for _, entity := range entities {
+		id, position, ok := npcPositionOf(entity)
+		if !ok {
+			continue
+		}
+		if was, known := recorded[id]; !known || was != position {
+			return false
+		}
+		seen++
+	}
+	return seen == len(recorded)
+}
+
+// npcPositionOf is where entity stands and its talk range, when it is an NPC
+// with an NPC id, a place and a range.
+func npcPositionOf(entity *ecs.Entity) (id string, position npcPosition, ok bool) {
+	npcComp, isNPC := entity.GetComponent(ecs.ComponentTypeNPC)
+	if !isNPC {
+		return "", npcPosition{}, false
+	}
+	npc := npcComp.(*components.NPCComponent)
+	if npc.ID == "" {
+		return "", npcPosition{}, false
+	}
+	transformComp, hasTransform := entity.GetComponent(ecs.ComponentTypeTransform)
+	rangeComp, hasRange := entity.GetComponent(ecs.ComponentTypeInteractable)
+	if !hasTransform || !hasRange {
+		return "", npcPosition{}, false
+	}
+	transform := transformComp.(*components.TransformComponent)
+	return npc.ID, npcPosition{X: transform.X, Y: transform.Y, Range: rangeComp.(*components.InteractableComponent).Range}, true
 }

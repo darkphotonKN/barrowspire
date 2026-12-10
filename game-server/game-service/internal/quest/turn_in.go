@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"time"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
@@ -139,6 +140,21 @@ func rewardKeyOf(c Completion) rewardKey {
 	return rewardKey(fmt.Sprintf("quest:%s:%s:%d", c.CharacterID, c.QuestID, c.Number))
 }
 
+// The longest key each service keeps: items-service's grant id and
+// character-service's experience key. wallet-service keeps any length.
+const (
+	itemGrantIDLimit   = 200
+	experienceKeyLimit = 255
+)
+
+// maxQuestIDLength is the longest quest id whose every reward key fits every
+// service's limit, for any character and any completion number the
+// completion column can hold (an INTEGER): the loader refuses a longer one.
+var maxQuestIDLength = func() int {
+	longest := rewardKeyOf(Completion{CharacterID: uuid.Max, QuestID: "", Number: math.MaxInt32})
+	return min(itemGrantIDLimit-len(longest.items()), experienceKeyLimit-len(longest.of(RewardExperience)))
+}()
+
 // items is the item grant's grant id.
 func (k rewardKey) items() string { return string(k) + ":items" }
 
@@ -199,6 +215,12 @@ func (m *Module) turnIn(ctx context.Context, memberID uuid.UUID, t *tracker, que
 	}
 	if !m.payers.complete() {
 		return refuse(wordsTryAgain, ReasonTryAgain, "no reward services on this pod")
+	}
+	// made ready on the tick, the quest may not be stored ready yet (the
+	// saver is woken, not waited for): it is saved first, so the payout finds
+	// it stored ready; nothing is granted unless it is
+	if err := m.save(ctx, t); err != nil {
+		return refuse(wordsTryAgain, ReasonTryAgain, "save before the turn-in: %w", err)
 	}
 
 	c := Completion{CharacterID: t.characterID, QuestID: questID, Number: current.completion}
@@ -296,6 +318,11 @@ func (m *Module) beginPayout(ctx context.Context, memberID uuid.UUID, t *tracker
 		m.resync(ctx, memberID, t)
 		now, has := t.stateOf(c.QuestID)
 		stage.info(ctx, "Quest payout not begun, not stored ready", "state", now.state)
+		if has && now.state == StateReady {
+			// still ready here, not stored so: the items may have landed, and
+			// a turn-in again replays them under the same key
+			return "", refuse(wordsTryAgain, ReasonTryAgain, "not stored ready to turn in")
+		}
 		return "", notReadyRefusal(now.state, has)
 	}
 

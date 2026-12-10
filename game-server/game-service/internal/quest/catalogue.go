@@ -83,25 +83,9 @@ func (c *Catalogue) Definition(id string) (Definition, bool) {
 
 // All is every definition, in id order.
 func (c *Catalogue) All() []Definition {
-	return c.where(func(Definition) bool { return true })
-}
-
-// GivenBy is every definition whose quest giver is the NPC npcID, in id order.
-func (c *Catalogue) GivenBy(npcID string) []Definition {
-	return c.where(func(d Definition) bool { return d.Giver == npcID })
-}
-
-// TurnedInTo is every definition whose turn-in NPC is npcID, in id order.
-func (c *Catalogue) TurnedInTo(npcID string) []Definition {
-	return c.where(func(d Definition) bool { return d.TurnIn == npcID })
-}
-
-func (c *Catalogue) where(keep func(Definition) bool) []Definition {
-	out := []Definition{}
+	out := make([]Definition, 0, len(c.ordered))
 	for _, d := range c.ordered {
-		if keep(d) {
-			out = append(out, d.clone())
-		}
+		out = append(out, d.clone())
 	}
 	return out
 }

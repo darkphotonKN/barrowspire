@@ -24,8 +24,9 @@ import (
 	- when the member is handed to another pod: the saver is woken;
 	- when the member is released, or seated as another character: the
 	  tracker leaves the seats and is departed, saved by the saver until it
-	  lands (departedAttempts at most);
-	- at shutdown: Flush, within its caller's deadline.
+	  lands, or given up departedGiveUp after its first failed save;
+	- at shutdown: Flush, within its caller's deadline, after Run's passes
+	  have stopped with Run's context.
 
 	Every save goes through Store.Save, which only ever raises progress and
 	moves a state forward, and only touches rows that exist: a stale tracker
@@ -39,24 +40,28 @@ const SaveInterval = 5 * time.Second
 // included.
 const saveTimeout = 5 * time.Second
 
-// departedAttempts is how many saver passes a departed tracker whose save
-// keeps failing is tried in, a pass every SaveInterval, before it is given
-// up and its unsaved progress logged as lost.
-const departedAttempts = 12
+// departedGiveUp is how long a departed tracker whose saves keep failing is
+// tried, from its first failed save, before it is given up and its unsaved
+// progress logged as lost. Time, not passes: a pass is also woken by every
+// objective met, handoff and departure, so a count of passes could run out
+// in seconds of a database outage.
+const departedGiveUp = 60 * time.Second
 
 // saver is the module's saving state: the wake token and the departed
 // trackers. Its lock guards departed and is held only to read or change it.
 type saver struct {
 	wake chan struct{}
+	// now is the clock a departed tracker's failures are timed by
+	now func() time.Time
 
 	mu sync.Mutex
 	// departed are trackers no longer seated whose progress is not yet
-	// saved, with how many passes failed to save them
-	departed map[*tracker]int
+	// saved, with when a save of them first failed: zero while none has
+	departed map[*tracker]time.Time
 }
 
 func newSaver() saver {
-	return saver{wake: make(chan struct{}, 1), departed: map[*tracker]int{}}
+	return saver{wake: make(chan struct{}, 1), now: time.Now, departed: map[*tracker]time.Time{}}
 }
 
 // signal wakes the saver for a pass, without waiting: a pass already asked
@@ -72,7 +77,7 @@ func (s *saver) signal() {
 func (s *saver) depart(t *tracker) {
 	s.mu.Lock()
 	if _, already := s.departed[t]; !already {
-		s.departed[t] = 0
+		s.departed[t] = time.Time{}
 	}
 	s.mu.Unlock()
 	s.signal()
@@ -93,30 +98,41 @@ func (s *saver) departedTrackers(characterID uuid.UUID) []*tracker {
 }
 
 // settleDeparted forgets a departed tracker once nothing of it is left to
-// save; after a failed save it counts the attempt, and gives it up after
-// departedAttempts.
+// save; after a failed save it notes when its saves began failing, and gives
+// it up once they have failed for departedGiveUp. A tracker already
+// forgotten, by a pass or a Flush that saved it beside this one, stays
+// forgotten.
 func (s *saver) settleDeparted(t *tracker, saveErr error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if saveErr == nil && !t.hasUnsaved() {
-		delete(s.departed, t)
+	failingSince, still := s.departed[t]
+	if !still {
 		return
 	}
 	if saveErr == nil {
+		if !t.hasUnsaved() {
+			delete(s.departed, t)
+		}
 		return
 	}
-	s.departed[t]++
-	if s.departed[t] >= departedAttempts {
+	at := s.now()
+	if failingSince.IsZero() {
+		s.departed[t] = at
+		return
+	}
+	if failing := at.Sub(failingSince); failing >= departedGiveUp {
 		delete(s.departed, t)
 		slog.Error("Quest progress of a departed character given up unsaved",
-			"character_id", t.characterID, "attempts", departedAttempts, "error", saveErr)
+			"character_id", t.characterID, "failing_for", failing, "error", saveErr)
 	}
 }
 
 /**
 * Run is the saver: until ctx ends, every SaveInterval and whenever it is
 * woken, it saves every seated tracker with unsaved progress and every
-* departed one. Started once at startup; off every loop.
+* departed one. A pass runs within ctx, so shutdown stops it, its saves cut
+* short and left unsaved, before Flush saves what is left. Started once at
+* startup; off every loop.
 **/
 func (m *Module) Run(ctx context.Context) {
 	ticker := time.NewTicker(m.saveEvery)
@@ -128,7 +144,7 @@ func (m *Module) Run(ctx context.Context) {
 		case <-ticker.C:
 		case <-m.saving.wake:
 		}
-		m.saveAll(context.Background())
+		_ = m.saveAll(ctx)
 	}
 }
 
@@ -141,10 +157,13 @@ func (m *Module) Flush(ctx context.Context) error {
 }
 
 // saveAll is one saver pass. Each tracker's save is bounded by saveTimeout
-// and by ctx.
+// and by ctx; once ctx ends no other save is begun.
 func (m *Module) saveAll(ctx context.Context) error {
 	var errs []error
 	for _, t := range m.seats.trackers() {
+		if ctx.Err() != nil {
+			return errors.Join(append(errs, ctx.Err())...)
+		}
 		if !t.hasUnsaved() {
 			continue
 		}
@@ -161,6 +180,10 @@ func (m *Module) saveAll(ctx context.Context) error {
 func (m *Module) saveDeparted(ctx context.Context, characterID uuid.UUID) []error {
 	var errs []error
 	for _, t := range m.saving.departedTrackers(characterID) {
+		if ctx.Err() != nil {
+			// cut short, not failed: no failure noted against it
+			return append(errs, ctx.Err())
+		}
 		err := m.saveWithin(ctx, t)
 		m.saving.settleDeparted(t, err)
 		if err != nil {

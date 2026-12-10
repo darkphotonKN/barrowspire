@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/metadata"
 )
 
 // FS-VHYYH §C R24, R27; §F R38–R44, R46, R47; ADR-0123. I-VHYYH-10.
@@ -43,6 +45,11 @@ type fakePayers struct {
 	creditCalls []string
 	// every credit answers this and credits nothing
 	purseErr error
+	// the next credit waits for it to close, or for its context to end,
+	// which answers the context's error and credits nothing
+	creditHold chan struct{}
+	// the authorization each credit's context carries outgoing
+	creditAuths []string
 
 	// keys granted, with the experience; the character's total
 	experience  map[string]int64
@@ -83,10 +90,23 @@ func (p *fakePayers) GrantTemplatesToBag(_ context.Context, grantID string, _ uu
 	return false, nil
 }
 
-func (p *fakePayers) Credit(_ context.Context, amount int64, key string) (bool, error) {
+func (p *fakePayers) Credit(ctx context.Context, amount int64, key string) (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.creditCalls = append(p.creditCalls, key)
+	md, _ := metadata.FromOutgoingContext(ctx)
+	p.creditAuths = append(p.creditAuths, strings.Join(md.Get("authorization"), ","))
+	if hold := p.creditHold; hold != nil {
+		p.creditHold = nil
+		p.mu.Unlock()
+		select {
+		case <-hold:
+			p.mu.Lock()
+		case <-ctx.Done():
+			p.mu.Lock()
+			return false, ctx.Err()
+		}
+	}
 	if p.purseErr != nil {
 		return false, p.purseErr
 	}
@@ -153,6 +173,10 @@ func (f *fakeStore) BeginPayout(_ context.Context, c Completion, owed []OwedRewa
 		return false, f.payoutErr
 	}
 	row, exists := f.rows[c.CharacterID][c.QuestID]
+	if f.payoutNotBegun {
+		f.payoutNotBegun = false
+		return false, nil
+	}
 	if !exists || row.State != StateReady || row.Completion != c.Number {
 		return false, nil
 	}
@@ -162,8 +186,14 @@ func (f *fakeStore) BeginPayout(_ context.Context, c Completion, owed []OwedRewa
 	}
 	f.rows[c.CharacterID][c.QuestID] = row
 	f.owed[c] = map[RewardKind]RewardOutcome{}
+	f.owedAmounts[c] = map[RewardKind]int64{}
 	for _, reward := range owed {
 		f.owed[c][reward.Kind] = ""
+		f.owedAmounts[c][reward.Kind] = reward.Amount
+	}
+	if lost := f.payoutLosesAnswer; lost != nil {
+		f.payoutLosesAnswer = nil
+		return false, lost
 	}
 	return true, nil
 }
@@ -608,7 +638,8 @@ func TestTurnIn_Keys_DerivedFromCharacterQuestAndCompletion(t *testing.T) {
 }
 
 // The keys of every shipped quest fit every service's key: an items grant id
-// at most 200 characters, a character-service key at most 255.
+// at most 200 characters, a character-service key at most 255. So does every
+// key of the longest id the loader takes, at the largest completion number.
 func TestRewardKeys_ShippedQuests_FitEveryService(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
@@ -618,6 +649,11 @@ func TestRewardKeys_ShippedQuests_FitEveryService(t *testing.T) {
 		assert.LessOrEqual(t, len(key.of(RewardExperience)), 255, def.ID)
 		assert.True(t, strings.HasPrefix(string(key), "quest:"))
 	}
+
+	longest := rewardKeyOf(Completion{CharacterID: uuid.New(), QuestID: strings.Repeat("q", maxQuestIDLength), Number: math.MaxInt32})
+	assert.LessOrEqual(t, len(longest.items()), 200)
+	assert.LessOrEqual(t, len(longest.of(RewardExperience)), 255)
+	assert.Positive(t, maxQuestIDLength)
 }
 
 // A quest made ready by counting on the tick keeps its stored completion
@@ -632,11 +668,64 @@ func TestTurnIn_AfterCounting_KeyKeepsTheStoredCompletion(t *testing.T) {
 	progress, ok := rig.messenger.await()
 	require.True(t, ok)
 	require.Equal(t, string(constants.ActionQuestProgress), progress.action)
-	// the saver is not running: the ready state is stored as a save would
-	rig.store.put(StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: "talk", State: StateReady, Progress: []int{1}, Completion: 2})
 
 	require.NoError(t, rig.turnIn("talk"))
 
 	_, credits, _ := rig.payers.calls()
 	assert.Equal(t, []string{fmt.Sprintf("quest:%s:talk:2:gold", rig.character)}, credits)
+}
+
+// A turn-in right after the last objective is met, before any saver pass
+// has stored it ready, saves it first and goes through: never items in the
+// bag with not_ready (R23, R24, R34).
+func TestTurnIn_RightAfterTheLastObjective_SavedFirstAndDone(t *testing.T) {
+	rig := newQuestRig(t)
+	rig.module.catalogue = turnInQuests()
+	rig.stored(StateInProgress, "bones", 0)
+	rig.seat(t)
+	rig.module.ConsumeFact(facts.Fact{Kind: facts.KindRunEscaped, MemberID: rig.member, CharacterID: rig.character, Count: 1})
+	_, ok := rig.messenger.await()
+	require.True(t, ok)
+	require.Equal(t, StateInProgress, rig.storedState("bones"), "the saver has not run")
+
+	require.NoError(t, rig.turnIn("bones"))
+
+	assert.Equal(t, StateDone, rig.storedState("bones"))
+	assert.Equal(t, 2, rig.payers.items())
+	assert.Equal(t, int64(150), rig.payers.gold())
+}
+
+// A quest made ready here that cannot be saved is not turned in: try_again,
+// and nothing is granted.
+func TestTurnIn_ReadyNotSaved_TryAgainNothingGranted(t *testing.T) {
+	rig := newQuestRig(t)
+	rig.module.catalogue = turnInQuests()
+	rig.stored(StateInProgress, "bones", 0)
+	rig.seat(t)
+	rig.module.ConsumeFact(facts.Fact{Kind: facts.KindRunEscaped, MemberID: rig.member, CharacterID: rig.character, Count: 1})
+	_, ok := rig.messenger.await()
+	require.True(t, ok)
+	rig.store.saveErr = errors.New("connection refused")
+
+	assert.Equal(t, ReasonTryAgain, reasonOf(rig.turnIn("bones")))
+
+	grants, credits, _ := rig.payers.calls()
+	assert.Empty(t, grants)
+	assert.Empty(t, credits)
+}
+
+// A payout not begun while the quest is still ready here and stored ready
+// answers try_again, never not_ready: the items may have landed, and the
+// turn-in again replays them under the same key, minting none.
+func TestTurnIn_PayoutNotBegunStillReady_TryAgainThenNoSecondItem(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.store.payoutNotBegun = true
+
+	assert.Equal(t, ReasonTryAgain, reasonOf(rig.turnIn("bones")))
+	rig.awaitList(t) // the resync's
+	assert.Equal(t, 2, rig.payers.items())
+
+	require.NoError(t, rig.turnIn("bones"))
+	assert.Equal(t, 2, rig.payers.items(), "no second item")
+	assert.Equal(t, StateDone, rig.storedState("bones"))
 }

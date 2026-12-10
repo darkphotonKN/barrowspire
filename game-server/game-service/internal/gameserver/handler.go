@@ -227,10 +227,10 @@ func (s *Server) HandleWebSocketConnection(c *gin.Context) {
 	s.startClientWriter(conn, msgChan)
 
 	// a handoff's arrival and a reconnect's announcement were written to the
-	// writer before it was mapped, past seatAnnounced: the quest module is told
-	// of the seat now the connection is the member's (FS-VHYYH §D R28)
+	// writer before it was mapped: the seat is told now the connection, and the
+	// record it reads, are the member's (FS-VHYYH §D R28)
 	if seated {
-		s.questsSeated(player.ID)
+		s.MemberSeated(player.ID)
 	}
 
 	// handle connection messages

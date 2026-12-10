@@ -28,8 +28,10 @@ import (
 type Quests interface {
 	// Seated tells it a member was seated in a world as characterID; it
 	// returns at once, loading and sending the quest list off the caller's
-	// goroutine (R28, R32, R37).
-	Seated(memberID, characterID uuid.UUID)
+	// goroutine (R28, R32, R37), then paying what the character is still
+	// owed (R45) as the member whose credential ctx carries outgoing: the
+	// connection's (ADR-0079). ctx is never waited on.
+	Seated(ctx context.Context, memberID, characterID uuid.UUID)
 	// Released tells it the member has gone from this pod; it saves their
 	// unsaved progress off the caller's goroutine (R34).
 	Released(memberID uuid.UUID)
@@ -184,28 +186,40 @@ func (s *Server) SendToMember(memberID uuid.UUID, action string, payload map[str
 	return s.sender.SendMessageToPlayer(memberID, types.Message{Action: action, Payload: payload})
 }
 
-// questsSeated tells the quest module the member was seated, as the
-// character on their record. Never waits.
-func (s *Server) questsSeated(memberID uuid.UUID) {
+/**
+* MemberSeated is told, at each place a member is seated in a world, once
+* that world's world_entered is queued for them: entering the hub, walking
+* into or across a field, home from one, a run of one or a matched or party
+* run starting, home from a run, a handoff's arrival and a reconnect's
+* announcement (FS-29KSH §Requirements 15). The quest module is told, as the
+* character on their record, with their connection's token, and sends the
+* quest list after the world_entered (FS-VHYYH §D R28, §F R45, ADR-0079).
+* Never waits.
+**/
+func (s *Server) MemberSeated(memberID uuid.UUID) {
 	if s.quests == nil {
 		return
 	}
 	s.mu.RLock()
 	player, onRecord := s.players[memberID]
 	var characterID uuid.UUID
+	var token types.BearerToken
 	if onRecord {
 		characterID = player.Character.ID
+		token = player.Token
 	}
 	s.mu.RUnlock()
 
 	if characterID != uuid.Nil {
-		s.quests.Seated(memberID, characterID)
+		s.quests.Seated(asMember(context.Background(), token), memberID, characterID)
 	}
 }
 
-// questsHandingOff tells the quest module the member is being handed to
-// another pod. Never waits.
-func (s *Server) questsHandingOff(memberID uuid.UUID) {
+// MemberHandingOff is told, where a member is sent world_handoff to another
+// pod, to a run or a party's hub, that they are being handed off: the quest
+// module saves their progress at once, so the pod they arrive at loads it
+// (FS-VHYYH §E R34). Never waits.
+func (s *Server) MemberHandingOff(memberID uuid.UUID) {
 	if s.quests != nil {
 		s.quests.HandingOff(memberID)
 	}
@@ -215,31 +229,6 @@ func (s *Server) questsHandingOff(memberID uuid.UUID) {
 func (s *Server) questsReleased(memberID uuid.UUID) {
 	if s.quests != nil {
 		s.quests.Released(memberID)
-	}
-}
-
-/**
-* seatAnnounced is told of every message queued for a member: a world_entered
-* is the one message every seat sends, into the hub, a field or a run, and
-* back (FS-29KSH §Requirements 15), so each one is a seat the quest module is
-* told of, and the quest list follows it (FS-VHYYH §D R28). The two seats
-* written straight to a connection's writer before it is mapped, a handoff's
-* arrival and a reconnect's announcement, are told at the connect instead.
-*
-* A world_handoff is the member being sent to another pod, to a run or a
-* party's hub: the quest module saves their progress at once, so the pod they
-* arrive at loads it (FS-VHYYH §E R34).
-**/
-func (s *Server) seatAnnounced(memberID uuid.UUID, msg interface{}) {
-	message, ok := msg.(types.Message)
-	if !ok {
-		return
-	}
-	switch message.Action {
-	case string(constants.ActionWorldEntered):
-		s.questsSeated(memberID)
-	case string(constants.ActionWorldHandoff):
-		s.questsHandingOff(memberID)
 	}
 }
 

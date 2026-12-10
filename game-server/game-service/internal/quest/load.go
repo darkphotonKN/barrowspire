@@ -73,6 +73,7 @@ const (
 	faultUnreadable          fault = "unreadable"
 	faultMissing             fault = "missing"
 	faultDuplicateID         fault = "duplicate id"
+	faultIDTooLong           fault = "id too long for its reward keys"
 	faultUnknownNPC          fault = "unknown NPC id"
 	faultUnknownFactKind     fault = "unknown fact kind"
 	faultUnknownAttribute    fault = "unknown filter attribute"
@@ -231,6 +232,9 @@ func (v *validator) checkFile(file string, d *definitionFile) {
 		if strings.TrimSpace(required.value) == "" {
 			v.refuse(file, faultMissing, required.field)
 		}
+	}
+	if n := len(d.ID); n > maxQuestIDLength {
+		v.refuse(file, faultIDTooLong, fmt.Sprintf("%d characters, at most %d", n, maxQuestIDLength))
 	}
 	if d.Giver != "" && !v.npcs[d.Giver] {
 		v.refuse(file, faultUnknownNPC, fmt.Sprintf("giver %q", d.Giver))

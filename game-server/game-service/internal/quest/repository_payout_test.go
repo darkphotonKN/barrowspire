@@ -194,3 +194,60 @@ func TestRepository_SettleReward_Concurrent_Done(t *testing.T) {
 		assert.Equal(t, StateDone, storedRow(t, repo, c.CharacterID).State)
 	}
 }
+
+// What a seat reads as owed (R45): each quest paying out with the rewards of
+// its stored completion still owed, in quest id and kind order. A reward
+// landed, a quest done, another completion's row and another character's
+// quest are not owed to this character.
+func TestRepository_OwedRewards_OnlyWhatIsStillOwedOfQuestsPayingOut(t *testing.T) {
+	db := questTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	character := uuid.New()
+	ready := func(questID string) Completion {
+		_, err := repo.Accept(ctx, acceptedRow(character, uuid.New(), questID, 1))
+		require.NoError(t, err)
+		setState(t, db, character, questID, StateReady)
+		return Completion{CharacterID: character, QuestID: questID, Number: 1}
+	}
+
+	// paying out, gold landed, experience owed
+	bones := ready("bones")
+	_, err := repo.BeginPayout(ctx, bones, goldAndExperience)
+	require.NoError(t, err)
+	_, err = repo.SettleReward(ctx, bones, RewardGold, RewardLanded)
+	require.NoError(t, err)
+	// paying out, both owed
+	alpha := ready("alpha")
+	_, err = repo.BeginPayout(ctx, alpha, goldAndExperience)
+	require.NoError(t, err)
+	// done
+	done := ready("done")
+	_, err = repo.BeginPayout(ctx, done, []OwedReward{{Kind: RewardGold, Amount: 5}})
+	require.NoError(t, err)
+	_, err = repo.SettleReward(ctx, done, RewardGold, RewardLanded)
+	require.NoError(t, err)
+	// a row of another completion than the stored one
+	_, err = db.Exec(`INSERT INTO quest_owed_rewards (character_id, quest_id, completion, kind, amount) VALUES ($1, 'bones', 2, 'gold', 9)`, character)
+	require.NoError(t, err)
+	// another character's quest paying out
+	other := readyQuest(t, db, "bones")
+	_, err = repo.BeginPayout(ctx, other, goldAndExperience)
+	require.NoError(t, err)
+
+	owed, err := repo.OwedRewards(ctx, character)
+
+	require.NoError(t, err)
+	assert.Equal(t, []OwedQuest{
+		{Completion: alpha, Rewards: []OwedReward{{Kind: RewardExperience, Amount: 300}, {Kind: RewardGold, Amount: 150}}},
+		{Completion: bones, Rewards: []OwedReward{{Kind: RewardExperience, Amount: 300}}},
+	}, owed)
+}
+
+// A character owed nothing reads nothing.
+func TestRepository_OwedRewards_NothingOwed_Empty(t *testing.T) {
+	owed, err := NewRepository(questTestDB(t)).OwedRewards(context.Background(), uuid.New())
+
+	require.NoError(t, err)
+	assert.Empty(t, owed)
+}

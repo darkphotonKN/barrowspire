@@ -5,9 +5,11 @@ import (
 	"time"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // FS-VHYYH §C R21 (accept within talk range of the quest giver in the same
@@ -90,4 +92,35 @@ func TestInTalkRange_DoesNotWaitOnTheWorldsLock(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("InTalkRange waited on the world's lock")
 	}
+}
+
+// NPCs standing still publish nothing new: the tick rebuilds what InTalkRange
+// reads only when an NPC moved, so a hub of still NPCs allocates nothing per
+// tick; one that moves is measured where it now stands.
+func TestRecordNPCs_RebuiltOnlyWhenAnNPCMoves(t *testing.T) {
+	x, y := wardenAt(t)
+	hub := builtHub()
+	playerID := standAt(t, hub, x+10, y)
+	entities := hub.EntityManager.GetAllEntities()
+	hub.recordNPCs(entities)
+	before := hub.npcsAt.Load()
+	require.NotNil(t, before)
+
+	hub.recordNPCs(entities)
+	assert.Same(t, before, hub.npcsAt.Load(), "nothing moved: nothing rebuilt")
+
+	var warden *components.TransformComponent
+	for _, entity := range entities {
+		if id, _, ok := npcPositionOf(entity); ok && id == "warden" {
+			transform, _ := entity.GetComponent(ecs.ComponentTypeTransform)
+			warden = transform.(*components.TransformComponent)
+		}
+	}
+	require.NotNil(t, warden)
+	warden.X += 2 * constants.NPCInteractRange
+	hub.recordNPCs(entities)
+
+	assert.NotSame(t, before, hub.npcsAt.Load(), "the warden moved: rebuilt")
+	assert.False(t, hub.InTalkRange(playerID, "warden"), "measured where the warden now stands")
+	assert.Equal(t, len(*before), len(*hub.npcsAt.Load()), "every NPC still recorded")
 }

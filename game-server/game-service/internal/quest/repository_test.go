@@ -90,7 +90,7 @@ func applyMigration(t *testing.T, db *sqlx.DB, file string) {
 }
 
 func acceptedRow(characterID, memberID uuid.UUID, questID string, objectives int) StoredQuest {
-	return StoredQuest{CharacterID: characterID, MemberID: memberID, QuestID: questID, State: StateInProgress, Progress: make([]int, objectives), Completion: 1}
+	return StoredQuest{CharacterID: characterID, MemberID: memberID, QuestID: questID, State: StateInProgress, Progress: make([]int, objectives), Completion: 1, AcceptanceID: uuid.New()}
 }
 
 // setState puts a stored quest in state, as a later slice's save would.
@@ -105,13 +105,14 @@ func TestRepository_Accept_StoredAndLoadedBack(t *testing.T) {
 	ctx := context.Background()
 	character, member := uuid.New(), uuid.New()
 
-	stored, err := repo.Accept(ctx, acceptedRow(character, member, "thin_the_dead", 2))
+	accepted := acceptedRow(character, member, "thin_the_dead", 2)
+	stored, err := repo.Accept(ctx, accepted)
 	require.NoError(t, err)
 	assert.True(t, stored)
 
 	rows, err := repo.Load(ctx, character)
 	require.NoError(t, err)
-	assert.Equal(t, []StoredQuest{acceptedRow(character, member, "thin_the_dead", 2)}, rows)
+	assert.Equal(t, []StoredQuest{accepted}, rows, "its acceptance id with it")
 }
 
 // A second accept of a quest the character has a state for writes nothing,
@@ -239,23 +240,24 @@ func TestRepository_Save_OnlyRaisesProgressAndMovesStateForward(t *testing.T) {
 	repo := NewRepository(questTestDB(t))
 	ctx := context.Background()
 	character := uuid.New()
-	_, err := repo.Accept(ctx, acceptedRow(character, uuid.New(), "pair", 2))
+	accepted := acceptedRow(character, uuid.New(), "pair", 2)
+	_, err := repo.Accept(ctx, accepted)
 	require.NoError(t, err)
 
-	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateInProgress, Progress: []int{1, 3}}}))
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateInProgress, Progress: []int{1, 3}, AcceptanceID: accepted.AcceptanceID}}))
 	assert.Equal(t, []int{1, 3}, storedRow(t, repo, character).Progress)
 
-	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateInProgress, Progress: []int{2, 0}}}))
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateInProgress, Progress: []int{2, 0}, AcceptanceID: accepted.AcceptanceID}}))
 	row := storedRow(t, repo, character)
 	assert.Equal(t, []int{2, 3}, row.Progress, "the lower objective is not lowered")
 	assert.Equal(t, StateInProgress, row.State)
 
-	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateReady, Progress: []int{2, 5}}}))
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateReady, Progress: []int{2, 5}, AcceptanceID: accepted.AcceptanceID}}))
 	row = storedRow(t, repo, character)
 	assert.Equal(t, []int{2, 5}, row.Progress)
 	assert.Equal(t, StateReady, row.State)
 
-	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateInProgress, Progress: []int{0, 4}}}))
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "pair", State: StateInProgress, Progress: []int{0, 4}, AcceptanceID: accepted.AcceptanceID}}))
 	row = storedRow(t, repo, character)
 	assert.Equal(t, []int{2, 5}, row.Progress, "a stale save lowers nothing")
 	assert.Equal(t, StateReady, row.State, "nor moves the state back")
@@ -269,11 +271,12 @@ func TestRepository_Save_PayingOutOrDone_StateUnchanged(t *testing.T) {
 			repo := NewRepository(db)
 			ctx := context.Background()
 			character := uuid.New()
-			_, err := repo.Accept(ctx, acceptedRow(character, uuid.New(), "bones", 1))
+			accepted := acceptedRow(character, uuid.New(), "bones", 1)
+			_, err := repo.Accept(ctx, accepted)
 			require.NoError(t, err)
 			setState(t, db, character, "bones", state)
 
-			require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "bones", State: StateReady, Progress: []int{10}}}))
+			require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "bones", State: StateReady, Progress: []int{10}, AcceptanceID: accepted.AcceptanceID}}))
 
 			assert.Equal(t, state, storedRow(t, repo, character).State)
 		})
@@ -285,14 +288,42 @@ func TestRepository_Save_Abandoned_NotBroughtBack(t *testing.T) {
 	repo := NewRepository(questTestDB(t))
 	ctx := context.Background()
 	character := uuid.New()
-	_, err := repo.Accept(ctx, acceptedRow(character, uuid.New(), "bones", 1))
+	accepted := acceptedRow(character, uuid.New(), "bones", 1)
+	_, err := repo.Accept(ctx, accepted)
 	require.NoError(t, err)
 	_, err = repo.Abandon(ctx, character, "bones")
 	require.NoError(t, err)
 
-	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "bones", State: StateReady, Progress: []int{10}}}))
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "bones", State: StateReady, Progress: []int{10}, AcceptanceID: accepted.AcceptanceID}}))
 
 	rows, err := repo.Load(ctx, character)
 	require.NoError(t, err)
 	assert.Empty(t, rows)
+}
+
+// A save counted under an acceptance since abandoned, from a stale tracker,
+// does not raise the quest accepted again: the new acceptance stays at 0
+// (R35).
+func TestRepository_Save_StaleAcceptance_NewAcceptanceUnraised(t *testing.T) {
+	repo := NewRepository(questTestDB(t))
+	ctx := context.Background()
+	character, member := uuid.New(), uuid.New()
+	first := acceptedRow(character, member, "thin_the_dead", 1)
+	_, err := repo.Accept(ctx, first)
+	require.NoError(t, err)
+	_, err = repo.Abandon(ctx, character, "thin_the_dead")
+	require.NoError(t, err)
+	again := acceptedRow(character, member, "thin_the_dead", 1)
+	_, err = repo.Accept(ctx, again)
+	require.NoError(t, err)
+
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "thin_the_dead", State: StateReady, Progress: []int{10}, AcceptanceID: first.AcceptanceID}}))
+
+	row := storedRow(t, repo, character)
+	assert.Equal(t, again.AcceptanceID, row.AcceptanceID)
+	assert.Equal(t, []int{0}, row.Progress)
+	assert.Equal(t, StateInProgress, row.State)
+
+	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "thin_the_dead", State: StateReady, Progress: []int{10}, AcceptanceID: again.AcceptanceID}}))
+	assert.Equal(t, []int{10}, storedRow(t, repo, character).Progress, "its own acceptance's save lands")
 }

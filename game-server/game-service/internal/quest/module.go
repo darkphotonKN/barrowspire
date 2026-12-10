@@ -45,6 +45,9 @@ type Store interface {
 	// none of the completion's left owed, moves the quest to done, in one
 	// transaction (R43); done reports the quest done after.
 	SettleReward(ctx context.Context, c Completion, kind RewardKind, outcome RewardOutcome) (done bool, err error)
+	// OwedRewards is every reward still owed of each of the character's
+	// quests paying out, by completion, in quest id order (R45).
+	OwedRewards(ctx context.Context, characterID uuid.UUID) ([]OwedQuest, error)
 }
 
 // Game is what the quest module asks of the game about a member in play.
@@ -64,7 +67,8 @@ type Game interface {
 	ExperienceGranted(memberID, characterID uuid.UUID, added int64, after types.ExperienceGrant)
 }
 
-// Messenger sends a message to a member's connection.
+// Messenger sends a message to a member's connection. A send never blocks:
+// the quest module sends while holding a tracker's lock.
 type Messenger interface {
 	SendToMember(memberID uuid.UUID, action string, payload map[string]interface{}) error
 }
@@ -113,12 +117,16 @@ func (m *Module) Bind(game Game, messenger Messenger) {
 * their facts count nothing until a later seat loads it (R37). A later seat's
 * load always wins over an earlier one's.
 *
+* ctx carries the connection's credential outgoing (ADR-0079): with it, after
+* the list, the rewards the character is still owed are paid (R45,
+* finishOwed). Only its values are used; it is never waited on.
+*
 * A seat as the same character keeps its tracker, counting, until the load:
 * the load saves it first and then merges what it reads into it, so a seat
 * change never loses a count (R34). A seat as another character departs the
 * other's tracker to the saver.
 **/
-func (m *Module) Seated(memberID, characterID uuid.UUID) {
+func (m *Module) Seated(ctx context.Context, memberID, characterID uuid.UUID) {
 	if characterID == uuid.Nil {
 		return
 	}
@@ -126,7 +134,7 @@ func (m *Module) Seated(memberID, characterID uuid.UUID) {
 	if departed != nil {
 		m.saving.depart(departed)
 	}
-	go m.load(memberID, characterID, gen, kept)
+	go m.load(context.WithoutCancel(ctx), memberID, characterID, gen, kept)
 }
 
 // Released is told the member has gone from this pod: their tracker leaves
@@ -145,8 +153,10 @@ func (m *Module) HandingOff(memberID uuid.UUID) {
 	m.saving.signal()
 }
 
-func (m *Module) load(memberID, characterID uuid.UUID, gen uint64, kept *tracker) {
-	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout)
+// load is a seat's work, under the member's guard: the load, the quest list,
+// then what is still owed. member carries the seat's credential.
+func (m *Module) load(member context.Context, memberID, characterID uuid.UUID, gen uint64, kept *tracker) {
+	ctx, cancel := context.WithTimeout(member, loadTimeout)
 	defer cancel()
 
 	release, err := m.guards.hold(ctx, memberID)
@@ -181,6 +191,7 @@ func (m *Module) load(memberID, characterID uuid.UUID, gen uint64, kept *tracker
 		return
 	}
 	m.sendList(memberID, loaded)
+	m.finishOwed(member, memberID, gen, loaded)
 }
 
 // unseated settles a seat whose load failed with no tracker (R37); the
@@ -229,6 +240,7 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 	accepted := StoredQuest{
 		CharacterID: t.characterID, MemberID: memberID, QuestID: questID,
 		State: StateInProgress, Progress: make([]int, len(def.Objectives)), Completion: 1,
+		AcceptanceID: uuid.New(),
 	}
 	stored, err := m.store.Accept(ctx, accepted)
 	if err != nil {
@@ -240,7 +252,7 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 		m.resync(ctx, memberID, t)
 		return refuse(wordsNotAvailable, ReasonNotAvailable, "already stored")
 	}
-	t.set(questID, questState{state: accepted.State, progress: accepted.Progress, completion: accepted.Completion})
+	t.set(questID, trackedOf(accepted))
 	m.sendList(memberID, t)
 	return nil
 }
@@ -333,13 +345,17 @@ func (m *Module) resync(ctx context.Context, memberID uuid.UUID, t *tracker) {
 
 // sendList sends the member the quest list of their tracker, at their
 // character's level now. Never on a tick: the snapshot carries no quest
-// state (R30).
+// state (R30). The list is built and queued under the tracker's lock, as an
+// advance is (ConsumeFact), so it never lands after a newer advance; the
+// level is read before, outside it.
 func (m *Module) sendList(memberID uuid.UUID, t *tracker) {
 	level, inPlay := m.game.CharacterLevel(memberID, t.characterID)
 	if !inPlay {
 		return
 	}
-	list := m.catalogue.listOf(t, level)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	list := m.catalogue.listOfLocked(t, level)
 	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestList), list.payload()); err != nil {
 		slog.Warn("Quest list not delivered", "member_id", memberID, "character_id", t.characterID, "error", err)
 	}
@@ -377,7 +393,9 @@ type seat struct {
 	characterID uuid.UUID
 	gen         uint64
 	tracker     *tracker
-	settled     bool
+	// stopPaying ends the seat's payment of owed rewards; a later seat
+	// calls it (finishOwed)
+	stopPaying context.CancelFunc
 }
 
 // begin records a seat as characterID and answers which it is. A tracker of
@@ -391,6 +409,11 @@ func (s *seats) begin(memberID, characterID uuid.UUID) (gen uint64, kept, depart
 	}
 	s.gen++
 	next := &seat{characterID: characterID, gen: s.gen}
+	if current, exists := s.byMember[memberID]; exists && current.stopPaying != nil {
+		// the payment still running holds the guard this seat's load waits
+		// for: what it has not paid, this seat pays
+		current.stopPaying()
+	}
 	if current, exists := s.byMember[memberID]; exists && current.tracker != nil {
 		if current.tracker.characterID == characterID {
 			next.tracker = current.tracker
@@ -413,7 +436,19 @@ func (s *seats) settle(memberID uuid.UUID, gen uint64, loaded *tracker) bool {
 		return false
 	}
 	current.tracker = loaded
-	current.settled = true
+	return true
+}
+
+// paying records stop as the way to end seat gen's payment of owed rewards;
+// false, recording nothing, when a later seat or a release came since.
+func (s *seats) paying(memberID uuid.UUID, gen uint64, stop context.CancelFunc) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, exists := s.byMember[memberID]
+	if !exists || current.gen != gen {
+		return false
+	}
+	current.stopPaying = stop
 	return true
 }
 
@@ -451,12 +486,4 @@ func (s *seats) trackers() []*tracker {
 		}
 	}
 	return out
-}
-
-// settled reports whether the member's latest seat has loaded or failed to.
-func (s *seats) settled(memberID uuid.UUID) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	current, exists := s.byMember[memberID]
-	return exists && current.settled
 }

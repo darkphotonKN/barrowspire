@@ -82,12 +82,3 @@ func (d Definition) clone() Definition {
 	d.Rewards.Items = slices.Clone(d.Rewards.Items)
 	return d
 }
-
-// itemSlots is how many bag slots the item rewards take, one per item.
-func (r Rewards) itemSlots() int {
-	slots := 0
-	for _, item := range r.Items {
-		slots += item.Quantity
-	}
-	return slots
-}
