@@ -13,6 +13,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/matchmaker"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
@@ -328,9 +329,9 @@ func TestCleanUpClient_QuestModuleReleased(t *testing.T) {
 
 // A member sent a world_handoff is being handed to another pod: the quest
 // module is told, so it saves their progress at once (FS-VHYYH §E R34). Both
-// ways a handoff is sent are told: to the member, and on their connection.
+// places a handoff is sent tell it: a matched run's handoff to its host, and
+// a party member's travel to their leader's hub.
 func TestWorldHandoff_QuestModuleToldHandingOff(t *testing.T) {
-	handoff := types.Message{Action: string(constants.ActionWorldHandoff), Payload: map[string]interface{}{"addr": "10.0.0.2:8080"}}
 	awaitHandoff := func(t *testing.T, quests *fakeQuests) uuid.UUID {
 		t.Helper()
 		select {
@@ -342,16 +343,51 @@ func TestWorldHandoff_QuestModuleToldHandingOff(t *testing.T) {
 		}
 	}
 
-	t.Run("to the member", func(t *testing.T) {
-		rig, quests, wren, _, _ := newQuestRig(t, 600, 600)
-		require.NoError(t, rig.server.sender.SendMessageToPlayer(wren.ID, handoff))
-		assert.Equal(t, wren.ID, awaitHandoff(t, quests))
+	t.Run("to a matched run's host", func(t *testing.T) {
+		quests := newFakeQuests()
+		queue := NewMockQueueService()
+		server := newTestServer(t, context.Background(), &MockAuthClient{}, queue, &MockEventEmitter{}, &MockItemsClient{}, newFakeCharacters(), testPodID, testPodAddr, noopAnnouncer{}, WithQuests(quests))
+		conn := &websocket.Conn{}
+		player := &types.Player{ID: uuid.New(), Username: "Kaelen"}
+		registerTestConn(server, conn, player)
+
+		queue.handoffChan <- matchmaker.MatchStart{
+			PodID: testPodID, Step: matchmaker.MatchStepHandoff, SessionID: uuid.New(), HostAddr: "ws://pod-a:5668/game/ws",
+			Players: []matchmaker.MatchStartPlayer{{ID: player.ID}},
+		}
+
+		assert.Equal(t, player.ID, awaitHandoff(t, quests))
 	})
-	t.Run("on their connection", func(t *testing.T) {
+	t.Run("travelling to the leader's hub", func(t *testing.T) {
 		rig, quests, wren, conn, _ := newQuestRig(t, 600, 600)
-		require.NoError(t, rig.server.sender.SendMessageToConn(conn, handoff))
+		// a registry of its own, off any loop, so the test may drive it
+		registry := newPartyRegistry(rig.server, rig.server.sender, newLoopJobs(), partyRegistryConfig{podID: testPodID, podAddr: testPodAddr, size: defaultPartySize, now: time.Now, newID: uuid.New})
+
+		registry.handOff(conn, wren, "10.0.0.2:8080")
+
 		assert.Equal(t, wren.ID, awaitHandoff(t, quests))
 	})
+}
+
+// A seat is told where the member is seated, never read off the messages
+// they are sent: a world_entered or a world_handoff queued by itself tells
+// the quest module nothing.
+func TestSeats_NotReadOffTheMessages(t *testing.T) {
+	rig, quests, wren, conn, _ := newQuestRig(t, 600, 600)
+
+	hub, _ := rig.server.HubSession()
+	require.NoError(t, rig.server.sender.SendMessageToPlayer(wren.ID, worldEnteredMessage(hub)))
+	require.NoError(t, rig.server.sender.SendMessageToConn(conn, worldEnteredMessage(hub)))
+	handoff := types.Message{Action: string(constants.ActionWorldHandoff), Payload: map[string]interface{}{"addr": "10.0.0.2:8080"}}
+	require.NoError(t, rig.server.sender.SendMessageToPlayer(wren.ID, handoff))
+
+	select {
+	case seat := <-quests.seats:
+		t.Fatalf("a message was read as a seat: %v", seat)
+	case <-quests.handoffs:
+		t.Fatal("a message was read as a handoff")
+	case <-time.After(200 * time.Millisecond):
+	}
 }
 
 // What the quest module asks of the game: the level of the character in

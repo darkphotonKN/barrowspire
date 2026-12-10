@@ -15,8 +15,10 @@ func TestLoad_ShippedDefinitions_AreTheThreeWardenSamples(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "thin_the_dead"}, ids(catalogue.All()))
-	assert.Equal(t, ids(catalogue.All()), ids(catalogue.GivenBy("warden")), "the Warden gives every sample")
-	assert.Equal(t, ids(catalogue.All()), ids(catalogue.TurnedInTo("warden")), "and takes every one back")
+	for _, d := range catalogue.All() {
+		assert.Equal(t, "warden", d.Giver, "the Warden gives every sample: %s", d.ID)
+		assert.Equal(t, "warden", d.TurnIn, "and takes every one back: %s", d.ID)
+	}
 
 	talk, _ := catalogue.Definition("a_word_with_the_confessor")
 	assert.Equal(t, []Objective{{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: talk.Objectives[0].Label}}, talk.Objectives)

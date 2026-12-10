@@ -49,14 +49,6 @@ func (g *memberGuards) hold(ctx context.Context, memberID uuid.UUID) (release fu
 	}
 }
 
-// busy reports whether the member's guard is held.
-func (g *memberGuards) busy(memberID uuid.UUID) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	guard, exists := g.held[memberID]
-	return exists && len(guard.token) == 1
-}
-
 func (g *memberGuards) join(memberID uuid.UUID) *memberGuard {
 	g.mu.Lock()
 	defer g.mu.Unlock()

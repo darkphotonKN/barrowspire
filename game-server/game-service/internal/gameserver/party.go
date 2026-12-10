@@ -44,6 +44,11 @@ type partyDirectory interface {
 	LetGo(playerID uuid.UUID, conn *websocket.Conn)
 	TakeBack(playerID uuid.UUID, conn *websocket.Conn)
 	IsQueued(ctx context.Context, playerID uuid.UUID) (bool, error)
+	// a member seated in a party's run, once its world_entered is queued; a
+	// traveller sent world_handoff to another pod's hub (FS-VHYYH §D R28, §E
+	// R34)
+	MemberSeated(memberID uuid.UUID)
+	MemberHandingOff(memberID uuid.UUID)
 }
 
 // partyStore is a party's state in Redis, every change one script: partystore.Redis in

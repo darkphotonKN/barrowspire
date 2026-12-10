@@ -29,6 +29,7 @@ type questRow struct {
 	State       string        `db:"state"`
 	Progress    pq.Int64Array `db:"progress"`
 	Completion  int           `db:"completion"`
+	Acceptance  uuid.UUID     `db:"acceptance_id"`
 }
 
 // Load is every quest state the character has, done ones included, in quest
@@ -36,7 +37,7 @@ type questRow struct {
 func (r *Repository) Load(ctx context.Context, characterID uuid.UUID) ([]StoredQuest, error) {
 	var rows []questRow
 	err := r.db.SelectContext(ctx, &rows, `
-		SELECT character_id, quest_id, member_id, state, progress, completion
+		SELECT character_id, quest_id, member_id, state, progress, completion, acceptance_id
 		FROM quest_states
 		WHERE character_id = $1
 		ORDER BY quest_id`, characterID)
@@ -53,6 +54,7 @@ func (r *Repository) Load(ctx context.Context, characterID uuid.UUID) ([]StoredQ
 		quests = append(quests, StoredQuest{
 			CharacterID: row.CharacterID, MemberID: row.MemberID, QuestID: row.QuestID,
 			State: State(row.State), Progress: progress, Completion: row.Completion,
+			AcceptanceID: row.Acceptance,
 		})
 	}
 	return quests, nil
@@ -66,10 +68,10 @@ func (r *Repository) Accept(ctx context.Context, quest StoredQuest) (bool, error
 		progress[i] = int64(p)
 	}
 	result, err := r.db.ExecContext(ctx, `
-		INSERT INTO quest_states (character_id, quest_id, member_id, state, progress, completion)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO quest_states (character_id, quest_id, member_id, state, progress, completion, acceptance_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (character_id, quest_id) DO NOTHING`,
-		quest.CharacterID, quest.QuestID, quest.MemberID, string(quest.State), progress, quest.Completion)
+		quest.CharacterID, quest.QuestID, quest.MemberID, string(quest.State), progress, quest.Completion, quest.AcceptanceID)
 	if err != nil {
 		return false, fmt.Errorf("accept quest %s for %s: %w", quest.QuestID, quest.CharacterID, err)
 	}
@@ -94,8 +96,10 @@ func (r *Repository) Abandon(ctx context.Context, characterID uuid.UUID, questID
 * objective's stored progress becomes the higher of the stored and the saved,
 * and the stored state moves from in progress to ready to turn in when the
 * saved one is ready, never back: a save from a stale tracker, on this pod or
-* another, changes nothing a newer one wrote. Only rows that exist are
-* touched, so a quest abandoned meanwhile stays abandoned.
+* another, changes nothing a newer one wrote. Only rows that exist under the
+* acceptance the progress was counted for are touched, so a quest abandoned
+* meanwhile stays abandoned, and one accepted again stays where its new
+* acceptance is.
 **/
 func (r *Repository) Save(ctx context.Context, characterID uuid.UUID, quests []SavedProgress) error {
 	for _, quest := range quests {
@@ -114,9 +118,9 @@ func (r *Repository) Save(ctx context.Context, characterID uuid.UUID, quests []S
 					ELSE quest_states.state
 				END,
 				updated_at = CURRENT_TIMESTAMP
-			WHERE character_id = $1 AND quest_id = $2`,
+			WHERE character_id = $1 AND quest_id = $2 AND acceptance_id = $7`,
 			characterID, quest.QuestID, progress,
-			quest.State == StateReady, string(StateInProgress), string(StateReady))
+			quest.State == StateReady, string(StateInProgress), string(StateReady), quest.AcceptanceID)
 		if err != nil {
 			return fmt.Errorf("save quest %s for %s: %w", quest.QuestID, characterID, err)
 		}

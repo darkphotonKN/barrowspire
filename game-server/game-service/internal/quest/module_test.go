@@ -41,6 +41,8 @@ type fakeStore struct {
 	saves int
 	// every Load runs it first, outside the lock
 	onLoad func()
+	// how many loads were asked for
+	loads int
 	// the owed rewards of each completion, by kind, with their outcome: ""
 	// while owed (turn_in_test.go)
 	owed map[Completion]map[RewardKind]RewardOutcome
@@ -68,6 +70,7 @@ func (f *fakeStore) Load(_ context.Context, characterID uuid.UUID) ([]StoredQues
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.loads++
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -122,7 +125,8 @@ func (f *fakeStore) Abandon(ctx context.Context, characterID uuid.UUID, questID 
 }
 
 // Save keeps the higher progress per objective and moves a state forward,
-// only for rows that exist, as the repository does (R35).
+// only for rows that exist under the saved acceptance, as the repository
+// does (R35).
 func (f *fakeStore) Save(ctx context.Context, characterID uuid.UUID, quests []SavedProgress) error {
 	f.mu.Lock()
 	hold := f.saveHold
@@ -145,7 +149,7 @@ func (f *fakeStore) Save(ctx context.Context, characterID uuid.UUID, quests []Sa
 	}
 	for _, quest := range quests {
 		row, exists := f.rows[characterID][quest.QuestID]
-		if !exists {
+		if !exists || row.AcceptanceID != quest.AcceptanceID {
 			continue
 		}
 		row.Progress = highest(row.Progress, quest.Progress)
@@ -399,6 +403,8 @@ func TestAccept_AtTheGiver_StoredInProgressAtZeroAndListSent(t *testing.T) {
 
 	row, stored := rig.store.row(rig.character, "first")
 	require.True(t, stored)
+	assert.NotEqual(t, uuid.Nil, row.AcceptanceID, "every accept draws its acceptance")
+	row.AcceptanceID = uuid.Nil
 	assert.Equal(t, StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: "first", State: StateInProgress, Progress: []int{0, 0}, Completion: 1}, row)
 
 	list := rig.awaitList(t)
@@ -430,12 +436,10 @@ func TestAccept_Refused_ReasonAndNothingStored(t *testing.T) {
 			if tc.arrange != nil {
 				tc.arrange(rig)
 			}
-			rig.module.Seated(seatCtx(), rig.member, rig.character)
 			if rig.store.loadErr == nil {
-				rig.awaitList(t)
-				rig.awaitIdle(t)
+				rig.seat(t)
 			} else {
-				rig.awaitSettled(t)
+				rig.seatSettled(t)
 			}
 			before := rig.store.snapshot(rig.character)
 
@@ -601,8 +605,7 @@ func TestSeated_QuestList_HeldAndAvailableOnly(t *testing.T) {
 func TestSeated_LoadFails_TryAgainUntilTheNextSeatLoads(t *testing.T) {
 	rig := newQuestRig(t)
 	rig.store.loadErr = errors.New("database down")
-	rig.module.Seated(seatCtx(), rig.member, rig.character)
-	rig.awaitSettled(t)
+	rig.seatSettled(t)
 	assert.True(t, rig.messenger.quiet(), "no list without state")
 
 	assert.Equal(t, ReasonTryAgain, reasonOf(rig.accept("first")))
@@ -655,11 +658,28 @@ func (r *questRig) fill(n int) {
 	r.module.catalogue = newCatalogue(definitions)
 }
 
-// awaitSettled waits until the member's seat has loaded or failed to.
-func (r *questRig) awaitSettled(t *testing.T) {
+// seatSettled seats the member and waits until the seat's load has run,
+// loaded or failed, and let the member's guard go: for a seat that sends no
+// list.
+func (r *questRig) seatSettled(t *testing.T) {
 	t.Helper()
-	require.Eventually(t, func() bool { return r.module.seats.settled(r.member) }, time.Second, time.Millisecond)
+	loads := func() int {
+		r.store.mu.Lock()
+		defer r.store.mu.Unlock()
+		return r.store.loads
+	}
+	before := loads()
+	r.module.Seated(seatCtx(), r.member, r.character)
+	require.Eventually(t, func() bool { return loads() > before }, time.Second, time.Millisecond)
 	r.awaitIdle(t)
+}
+
+// busy reports whether the member's guard is held.
+func (g *memberGuards) busy(memberID uuid.UUID) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	guard, exists := g.held[memberID]
+	return exists && len(guard.token) == 1
 }
 
 // snapshot is every row the character has.
@@ -681,7 +701,7 @@ func TestQuestList_Payload_WireShape(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"held":[{"quest_id":"thin_the_dead","state":"ready_to_turn_in","progress":[10]}],"available":["a_word_with_the_confessor"],"cap":20}`, string(encoded))
 
-	empty, err := json.Marshal(testQuests().listOf(newTracker(uuid.New(), nil), 0).payload())
+	empty, err := json.Marshal(testQuests().listOfLocked(newTracker(uuid.New(), nil), 0).payload())
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"held":[],"available":["chapel","first"],"cap":20}`, string(empty))
 }

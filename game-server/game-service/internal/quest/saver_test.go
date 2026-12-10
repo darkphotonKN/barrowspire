@@ -197,8 +197,7 @@ func TestSeated_LoadFails_KeptTrackerStillSaved(t *testing.T) {
 	rig.countBones(t, 2)
 	rig.store.loadErr = assert.AnError
 
-	rig.module.Seated(seatCtx(), rig.member, rig.character)
-	rig.awaitSettled(t)
+	rig.seatSettled(t)
 
 	assert.Equal(t, []int{2}, rig.storedProgress("bones"))
 	rig.module.ConsumeFact(rig.kill("bone_archer"))
@@ -267,6 +266,50 @@ func TestAbandonThenAccept_WhileASaveIsInFlight_NewAcceptanceAtZero(t *testing.T
 	assert.Equal(t, []int{0}, rig.storedProgress("bones"))
 }
 
+// A stale tracker, one departed whose save failed, saving after the quest
+// was abandoned and accepted again from another seat (another pod), leaves
+// the new acceptance at 0: a save raises a row only under the acceptance it
+// counted for (R35).
+func TestSave_StaleTrackerAfterAbandonAndAcceptAgain_NewAcceptanceUnraised(t *testing.T) {
+	rig := newKillRig(t)
+	rig.store.put(StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: "bones", State: StateInProgress, Progress: []int{0}, Completion: 1, AcceptanceID: uuid.New()})
+	rig.seat(t)
+	rig.countBones(t, 5)
+	rig.store.saveErr = assert.AnError
+	rig.module.Released(rig.member)
+	require.Error(t, rig.module.Flush(context.Background()), "the departed tracker is not saved")
+
+	// abandoned and accepted again elsewhere
+	again := StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: "bones", State: StateInProgress, Progress: []int{0}, Completion: 1, AcceptanceID: uuid.New()}
+	rig.store.mu.Lock()
+	delete(rig.store.rows[rig.character], "bones")
+	rig.store.saveErr = nil
+	rig.store.mu.Unlock()
+	rig.store.put(again)
+
+	require.NoError(t, rig.module.Flush(context.Background()))
+
+	assert.Equal(t, []int{0}, rig.storedProgress("bones"), "the old acceptance's count is not saved over the new one")
+	assert.Empty(t, rig.module.saving.departedTrackers(uuid.Nil), "nothing of it is left to save")
+}
+
+// A seat that finds the quest stored under another acceptance takes it as
+// stored: what this tracker counted for the old one is dropped, never merged
+// into the new (R35).
+func TestSeated_StoredUnderAnotherAcceptance_TakenAsStored(t *testing.T) {
+	rig := newKillRig(t)
+	rig.store.put(StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: "bones", State: StateInProgress, Progress: []int{0}, Completion: 1, AcceptanceID: uuid.New()})
+	rig.seat(t)
+	rig.countBones(t, 5)
+	rig.store.saveErr = assert.AnError
+	rig.store.put(StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: "bones", State: StateInProgress, Progress: []int{1}, Completion: 1, AcceptanceID: uuid.New()})
+
+	list := rig.seat(t)
+
+	assert.Equal(t, []HeldQuest{{QuestID: "bones", State: StateInProgress, Progress: []int{1}}}, list.Held)
+	assert.False(t, rig.module.seats.byMemberTracker(rig.member).hasUnsaved())
+}
+
 // Many worlds counting for the member at once, beside accept and abandon and
 // a running saver: no race (run with -race), no progress past the count,
 // and what is saved is what was counted.
@@ -314,4 +357,95 @@ func TestConsumeFact_ManyWorldsAtOnceWithCommands_Consistent(t *testing.T) {
 	} else {
 		assert.Nil(t, rig.storedProgress("bones"), "an abandoned one is not stored")
 	}
+}
+
+// A departed tracker whose saves keep failing is given up by how long they
+// have failed, departedGiveUp, never by how many passes tried: passes are
+// woken by events too, and many in a few seconds of a database outage give
+// nothing up.
+func TestSaver_DepartedSavesFailing_GivenUpAfterTheTimeNotThePasses(t *testing.T) {
+	rig := newQuestRig(t)
+	rig.module.catalogue = killQuests()
+	now := time.Unix(1_000_000, 0)
+	rig.module.saving.now = func() time.Time { return now }
+	rig.stored(StateInProgress, "bones", 0)
+	rig.seat(t)
+	rig.countBones(t, 2)
+	rig.store.saveErr = assert.AnError
+	rig.module.Released(rig.member)
+
+	for range 50 {
+		require.Error(t, rig.module.Flush(context.Background()))
+	}
+	now = now.Add(departedGiveUp - time.Second)
+	require.Error(t, rig.module.Flush(context.Background()))
+	require.Len(t, rig.module.saving.departedTrackers(uuid.Nil), 1, "still tried: many passes, not yet the time")
+
+	now = now.Add(time.Second)
+	require.Error(t, rig.module.Flush(context.Background()))
+	assert.Empty(t, rig.module.saving.departedTrackers(uuid.Nil), "given up once its saves have failed for departedGiveUp")
+}
+
+// A departed tracker whose save fails and then lands is forgotten, saved.
+func TestSaver_DepartedSaveFailsThenLands_Saved(t *testing.T) {
+	rig := newQuestRig(t)
+	rig.module.catalogue = killQuests()
+	rig.stored(StateInProgress, "bones", 0)
+	rig.seat(t)
+	rig.countBones(t, 2)
+	rig.store.saveErr = assert.AnError
+	rig.module.Released(rig.member)
+	require.Error(t, rig.module.Flush(context.Background()))
+
+	rig.store.mu.Lock()
+	rig.store.saveErr = nil
+	rig.store.mu.Unlock()
+	require.NoError(t, rig.module.Flush(context.Background()))
+
+	assert.Equal(t, []int{2}, rig.storedProgress("bones"))
+	assert.Empty(t, rig.module.saving.departedTrackers(uuid.Nil))
+}
+
+// Run's passes run within its context: shutdown stops a pass waiting on a
+// save at once, rather than when the save times out, so Flush is next (R34).
+func TestRun_Shutdown_StopsAPassInFlight(t *testing.T) {
+	rig := newQuestRig(t)
+	rig.module.catalogue = killQuests()
+	rig.module.saveEvery = time.Hour
+	rig.stored(StateInProgress, "bones", 0)
+	rig.seat(t)
+	rig.store.saveHold = make(chan struct{})
+	defer close(rig.store.saveHold)
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() {
+		rig.module.Run(ctx)
+		close(stopped)
+	}()
+	rig.countBones(t, 1)
+	rig.module.saving.signal()
+	tracker := rig.module.seats.byMemberTracker(rig.member)
+	require.Eventually(t, func() bool { return !tracker.hasUnsaved() }, time.Second, time.Millisecond, "a pass is saving")
+
+	cancel()
+
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("the pass went on after shutdown")
+	}
+	assert.True(t, tracker.hasUnsaved(), "what the stopped save carried is left for Flush")
+}
+
+// A failed save settled after another pass or a Flush saved and forgot the
+// same departed tracker does not bring it back.
+func TestSaver_FailureSettledAfterTheTrackerWasForgotten_StaysForgotten(t *testing.T) {
+	s := newSaver()
+	t1 := newTracker(uuid.New(), nil)
+	s.depart(t1)
+
+	s.settleDeparted(t1, nil)
+	s.settleDeparted(t1, assert.AnError)
+
+	assert.Empty(t, s.departedTrackers(uuid.Nil))
 }

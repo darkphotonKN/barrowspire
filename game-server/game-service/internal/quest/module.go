@@ -67,7 +67,8 @@ type Game interface {
 	ExperienceGranted(memberID, characterID uuid.UUID, added int64, after types.ExperienceGrant)
 }
 
-// Messenger sends a message to a member's connection.
+// Messenger sends a message to a member's connection. A send never blocks:
+// the quest module sends while holding a tracker's lock.
 type Messenger interface {
 	SendToMember(memberID uuid.UUID, action string, payload map[string]interface{}) error
 }
@@ -239,6 +240,7 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 	accepted := StoredQuest{
 		CharacterID: t.characterID, MemberID: memberID, QuestID: questID,
 		State: StateInProgress, Progress: make([]int, len(def.Objectives)), Completion: 1,
+		AcceptanceID: uuid.New(),
 	}
 	stored, err := m.store.Accept(ctx, accepted)
 	if err != nil {
@@ -250,7 +252,7 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 		m.resync(ctx, memberID, t)
 		return refuse(wordsNotAvailable, ReasonNotAvailable, "already stored")
 	}
-	t.set(questID, questState{state: accepted.State, progress: accepted.Progress, completion: accepted.Completion})
+	t.set(questID, trackedOf(accepted))
 	m.sendList(memberID, t)
 	return nil
 }
@@ -343,13 +345,17 @@ func (m *Module) resync(ctx context.Context, memberID uuid.UUID, t *tracker) {
 
 // sendList sends the member the quest list of their tracker, at their
 // character's level now. Never on a tick: the snapshot carries no quest
-// state (R30).
+// state (R30). The list is built and queued under the tracker's lock, as an
+// advance is (ConsumeFact), so it never lands after a newer advance; the
+// level is read before, outside it.
 func (m *Module) sendList(memberID uuid.UUID, t *tracker) {
 	level, inPlay := m.game.CharacterLevel(memberID, t.characterID)
 	if !inPlay {
 		return
 	}
-	list := m.catalogue.listOf(t, level)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	list := m.catalogue.listOfLocked(t, level)
 	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestList), list.payload()); err != nil {
 		slog.Warn("Quest list not delivered", "member_id", memberID, "character_id", t.characterID, "error", err)
 	}
@@ -387,7 +393,6 @@ type seat struct {
 	characterID uuid.UUID
 	gen         uint64
 	tracker     *tracker
-	settled     bool
 	// stopPaying ends the seat's payment of owed rewards; a later seat
 	// calls it (finishOwed)
 	stopPaying context.CancelFunc
@@ -431,7 +436,6 @@ func (s *seats) settle(memberID uuid.UUID, gen uint64, loaded *tracker) bool {
 		return false
 	}
 	current.tracker = loaded
-	current.settled = true
 	return true
 }
 
@@ -482,12 +486,4 @@ func (s *seats) trackers() []*tracker {
 		}
 	}
 	return out
-}
-
-// settled reports whether the member's latest seat has loaded or failed to.
-func (s *seats) settled(memberID uuid.UUID) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	current, exists := s.byMember[memberID]
-	return exists && current.settled
 }

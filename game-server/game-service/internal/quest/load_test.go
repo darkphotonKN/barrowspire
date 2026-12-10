@@ -133,16 +133,11 @@ func TestLoadFrom_BareBooleanFilter_ReadAsTheFactsString(t *testing.T) {
 	assert.Equal(t, "false", got.Objectives[0].Filter[facts.AttrElite])
 }
 
-func TestCatalogue_GivenByAndTurnedInTo_ListByNPCInIDOrder(t *testing.T) {
+func TestCatalogue_All_InIDOrder(t *testing.T) {
 	another := strings.Replace(talk, "id: talk", "id: another", 1)
 	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill, "another.yaml": another}), testKnown)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"another", "kill", "talk"}, ids(catalogue.GivenBy("warden")))
-	assert.Equal(t, []string{"another", "talk"}, ids(catalogue.TurnedInTo("warden")))
-	assert.Equal(t, []string{"kill"}, ids(catalogue.TurnedInTo("smith")))
-	assert.Empty(t, catalogue.GivenBy("smith"))
-	assert.Empty(t, catalogue.GivenBy("nobody"))
 	assert.Equal(t, []string{"another", "kill", "talk"}, ids(catalogue.All()))
 }
 
@@ -156,7 +151,7 @@ func TestCatalogue_ChangingALookedUpDefinition_LeavesTheCatalogue(t *testing.T) 
 	got.Objectives[0].Count = 1
 	got.Prerequisites.Quests[0] = "other"
 	got.Rewards.Items[0].Quantity = 9
-	listed := catalogue.GivenBy("warden")
+	listed := catalogue.All()
 	listed[0].Objectives = nil
 
 	again, _ := catalogue.Definition("kill")

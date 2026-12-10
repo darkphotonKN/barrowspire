@@ -175,6 +175,11 @@ type SessionManager interface {
 	// reset_passive_tree, as the connection's player (FS-8RZ51 §Change: A
 	// reset at the Confessor U21–U28)
 	ResetPassiveTree(ctx context.Context, conn *websocket.Conn, resetID uuid.UUID, price int64) error
+	// MemberSeated is told a member was seated in a world, once its
+	// world_entered is queued; MemberHandingOff, that a member was sent
+	// world_handoff to another pod (FS-VHYYH §D R28, §E R34)
+	MemberSeated(memberID uuid.UUID)
+	MemberHandingOff(memberID uuid.UUID)
 	// accept_quest, abandon_quest and turn_in_quest, as the connection's
 	// player (FS-VHYYH §C R21, R22, R24, R26)
 	AcceptQuest(ctx context.Context, conn *websocket.Conn, questID string) error
@@ -357,6 +362,17 @@ func (h *messageHub) enterHub(loopCtx context.Context, clientPackage types.Clien
 	if err := h.sender.SendMessageToConn(clientPackage.Conn, reply); err != nil {
 		slog.Warn("Could not answer enter_hub", "error", err)
 	}
+	if err == nil {
+		h.seated(clientPackage.Conn)
+	}
+}
+
+// seated tells the seat of the member on conn, once its world_entered is
+// queued (Server.MemberSeated).
+func (h *messageHub) seated(conn *websocket.Conn) {
+	if player, ok := h.sessionManager.GetPlayerFromConn(conn); ok {
+		h.sessionManager.MemberSeated(player.ID)
+	}
 }
 
 // characterSwitch is what enter_hub needs to know, read on the loop, to tell a character switch:
@@ -483,6 +499,7 @@ func (h *messageHub) enterField(ctx context.Context, clientPackage types.ClientP
 	if err := h.sender.SendMessageToConn(clientPackage.Conn, worldEnteredMessage(field)); err != nil {
 		slog.Warn("Could not tell a player they are in the field", "error", err)
 	}
+	h.seated(clientPackage.Conn)
 }
 
 // runDoor is a way into a run of one from the hub: where it stands, what a
@@ -610,6 +627,7 @@ func (h *messageHub) startRunOfOne(ctx context.Context, clientPackage types.Clie
 	if err := h.sendWorldEntry(clientPackage.Conn, session); err != nil {
 		slog.Warn("Could not tell the delver their run started", "action", action, "player_id", player.ID, "error", err)
 	}
+	h.sessionManager.MemberSeated(player.ID)
 }
 
 // checkGear reads a Spire entrant's gear off the message hub's loop, bounded as
@@ -906,6 +924,7 @@ func (h *messageHub) Run(ctx context.Context) {
 				if err := h.sender.SendMessageToConn(clientPackage.Conn, worldEnteredMessage(hub)); err != nil {
 					slog.Warn("Could not tell the leaver they are home", "player_id", player.ID, "error", err)
 				}
+				h.sessionManager.MemberSeated(player.ID)
 
 			// A hub member at a field gate walking into this pod's channel of
 			// the field; off the loop, since it reads the queue and the loadout.
@@ -939,6 +958,7 @@ func (h *messageHub) Run(ctx context.Context) {
 					if err := h.sender.SendMessageToConn(clientPackage.Conn, worldEnteredMessage(field)); err != nil {
 						slog.Warn("Could not tell a player they crossed into a field", "player_id", player.ID, "error", err)
 					}
+					h.sessionManager.MemberSeated(player.ID)
 					continue
 				}
 
@@ -953,6 +973,7 @@ func (h *messageHub) Run(ctx context.Context) {
 				if err := h.sender.SendMessageToConn(clientPackage.Conn, worldEnteredMessage(hub)); err != nil {
 					slog.Warn("Could not tell a player they are home", "player_id", player.ID, "error", err)
 				}
+				h.sessionManager.MemberSeated(player.ID)
 
 			// A delver in play dying where they stand: health to zero, and the
 			// death takes its ordinary course. Nothing is sent on success; the
@@ -1363,6 +1384,9 @@ func (h *messageHub) startMatchedRun(ctx context.Context, matched matchmaker.Mat
 			slog.Warn("Run entry not delivered to every matched player", "session_id", session.ID, "action", message.Action, "error", err)
 		}
 	}
+	for _, playerID := range playerIDs {
+		h.sessionManager.MemberSeated(playerID)
+	}
 
 	// only now that the run exists are the other pods told to send their
 	// players over. Off the loop, so a slow redis never stalls it.
@@ -1500,6 +1524,9 @@ func (h *messageHub) sendWorldHandoff(handoff matchmaker.MatchStart) {
 	if err != nil {
 		slog.Debug("world_handoff not delivered to every listed player",
 			"session_id", handoff.SessionID, "err", err)
+	}
+	for _, playerID := range playerIDs {
+		h.sessionManager.MemberHandingOff(playerID)
 	}
 }
 

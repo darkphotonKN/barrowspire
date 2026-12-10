@@ -49,6 +49,9 @@ type StoredQuest struct {
 	// Completion is which time the character completes the quest: 1 in v1,
 	// part of every reward key (R38, ADR-0123).
 	Completion int
+	// AcceptanceID is which acceptance of the quest this is, drawn anew at
+	// every accept: a save raises the row only under it (R35).
+	AcceptanceID uuid.UUID
 }
 
 // later is whichever of two states is further on: states only move forward
@@ -68,6 +71,9 @@ type SavedProgress struct {
 	QuestID  string
 	State    State
 	Progress []int
+	// AcceptanceID is the acceptance the progress was counted under: a row
+	// accepted again since is not raised by it (R35).
+	AcceptanceID uuid.UUID
 }
 
 // tracker is the quest module's in-memory copy of one seated character's
@@ -103,6 +109,13 @@ type questState struct {
 	// completion is the stored completion number, part of every reward key
 	// of a turn-in (R38)
 	completion int
+	// acceptance is the acceptance the tracker counts under (R35)
+	acceptance uuid.UUID
+}
+
+// trackedOf is a stored row as a tracker holds it.
+func trackedOf(row StoredQuest) questState {
+	return questState{state: row.State, progress: slices.Clone(row.Progress), completion: row.Completion, acceptance: row.AcceptanceID}
 }
 
 func newTracker(characterID uuid.UUID, rows []StoredQuest) *tracker {
@@ -113,7 +126,7 @@ func newTracker(characterID uuid.UUID, rows []StoredQuest) *tracker {
 		unsaved:     map[string]struct{}{},
 	}
 	for _, row := range rows {
-		t.quests[row.QuestID] = questState{state: row.State, progress: slices.Clone(row.Progress), completion: row.Completion}
+		t.quests[row.QuestID] = trackedOf(row)
 	}
 	return t
 }
@@ -146,9 +159,12 @@ func (t *tracker) forget(questID string) {
 /**
 * merge takes what is stored into the tracker without losing what it counted
 * and has not saved (R34, R35): a stored quest it lacks is added; one it holds
-* keeps, per objective, the higher progress of the two and the later state;
-* one no longer stored (abandoned from another seat) is dropped. A quest left
-* ahead of what is stored stays unsaved; one equal to it is saved.
+* under the same acceptance keeps, per objective, the higher progress of the
+* two and the later state; one no longer stored (abandoned from another seat)
+* is dropped, and one stored under another acceptance (abandoned and accepted
+* again from another seat) is taken as stored, what was counted for the old
+* acceptance dropped. A quest left ahead of what is stored stays unsaved; one
+* equal to it is saved.
 **/
 func (t *tracker) merge(rows []StoredQuest) {
 	t.mu.Lock()
@@ -166,12 +182,12 @@ func (t *tracker) merge(rows []StoredQuest) {
 	}
 	for id, row := range stored {
 		mine, held := t.quests[id]
-		if !held {
-			t.quests[id] = questState{state: row.State, progress: slices.Clone(row.Progress), completion: row.Completion}
+		if !held || mine.acceptance != row.AcceptanceID {
+			t.quests[id] = trackedOf(row)
 			delete(t.unsaved, id)
 			continue
 		}
-		merged := questState{state: later(mine.state, row.State), progress: highest(mine.progress, row.Progress), completion: row.Completion}
+		merged := questState{state: later(mine.state, row.State), progress: highest(mine.progress, row.Progress), completion: row.Completion, acceptance: row.AcceptanceID}
 		t.quests[id] = merged
 		if merged.state == row.State && slices.Equal(merged.progress, row.Progress) {
 			delete(t.unsaved, id)
@@ -204,7 +220,7 @@ func (t *tracker) takeUnsaved() []SavedProgress {
 	out := make([]SavedProgress, 0, len(t.unsaved))
 	for id := range t.unsaved {
 		q := t.quests[id]
-		out = append(out, SavedProgress{QuestID: id, State: q.state, Progress: slices.Clone(q.progress)})
+		out = append(out, SavedProgress{QuestID: id, State: q.state, Progress: slices.Clone(q.progress), AcceptanceID: q.acceptance})
 	}
 	clear(t.unsaved)
 	slices.SortFunc(out, func(a, b SavedProgress) int { return strings.Compare(a.QuestID, b.QuestID) })
@@ -319,16 +335,15 @@ type QuestList struct {
 	Cap int
 }
 
-// listOf is the quest list of a tracker at level.
-func (c *Catalogue) listOf(t *tracker, level int) QuestList {
-	t.mu.Lock()
+// listOfLocked is the quest list of a tracker at level. The caller holds
+// the tracker's lock.
+func (c *Catalogue) listOfLocked(t *tracker, level int) QuestList {
 	states := make(map[string]State, len(t.quests))
 	progress := make(map[string][]int, len(t.quests))
 	for id, q := range t.quests {
 		states[id] = q.state
 		progress[id] = q.progress
 	}
-	t.mu.Unlock()
 
 	list := QuestList{Held: []HeldQuest{}, Available: []string{}, Cap: QuestCap}
 	for _, def := range c.ordered {

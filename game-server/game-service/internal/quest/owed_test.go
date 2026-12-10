@@ -276,8 +276,7 @@ func TestSeated_LoadFails_NothingPaid(t *testing.T) {
 	rig.payingOut("talk", OwedReward{Kind: RewardGold, Amount: 50})
 	rig.store.loadErr = errors.New("database down")
 
-	rig.module.Seated(seatCtx(), rig.member, rig.character)
-	rig.awaitSettled(t)
+	rig.seatSettled(t)
 
 	_, credits, _ := rig.payers.calls()
 	assert.Empty(t, credits)
