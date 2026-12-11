@@ -4020,6 +4020,8 @@ export class BarrowspireScene extends Phaser.Scene {
         chat: this.runEnded || this.containerView.isOpen,
         // a tutorial card waits for the floor's arrival card to leave (FS-PG5A4 R19)
         tutorial: this.arrivalCard.up,
+        // the quest notices wait for it too (FS-VHYYH R57, owner 2026-12-11)
+        arrival: this.arrivalCard.up,
       }),
       facts: () => this.facts(),
       // its invites stack above the UI scene's chat window (FS-NCC9J R24; FS-TQZ5J § Change: Batch 6, R132)

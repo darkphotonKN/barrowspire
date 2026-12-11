@@ -579,7 +579,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     const registry = { get: (key: string) => held.get(key), set: (key: string, value: unknown) => void held.set(key, value) };
     lendUiBridge(registry, bridge);
     const windows = { letter: false };
-    const blockers = { dialogue: false };
+    const blockers: { dialogue: boolean; arrival?: boolean } = { dialogue: false };
     const facts = { ...NO_FACTS };
     const asked: string[] = [];
     const report = (w: "hub" | "field" | "run") =>
@@ -666,7 +666,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       children: { list },
       add: new Proxy({}, { get: (_t, kind) => (kind === "zone" ? zone : kind === "text" ? text : any) }),
       // its own clock and tweens, which its notices keep time on (A2 R33)
-      time: { delayedCall: (ms: number, fn: () => void) => (timers.push({ ms, fn }), { remove: () => {} }) },
+      time: { now: 0, delayedCall: (ms: number, fn: () => void) => (timers.push({ ms, fn }), { remove: () => {} }) },
       tweens: { add: (config: object) => (tweens.push(config), { remove: () => {} }) },
       cache: { audio: { exists: () => false } },
       sound: { locked: false, context: { state: "running" }, get: () => null, add: () => ({ play: () => true }) },
@@ -922,6 +922,25 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
         "Thin the Dead",
       ]);
       expect(timers.map((t) => t.ms)).toContain(QUEST_BANNER.enterMs + QUEST_BANNER.holdMs);
+    });
+
+    // FS-VHYYH R57 (owner, 2026-12-11, at the browser check): the line and the banner wait while the
+    // world's arrival card is up, and are drawn together on the first frame after it has left.
+    it.each(["hub", "field", "run"] as const)("should hold the ready line and its banner while the %s's arrival card is up", (world) => {
+      const { labels, hear, blockers, scene } = hearing(world);
+      blockers.arrival = true;
+
+      hear({ kind: "ready", text: "Climb past the first floor: 1 / 1. The First Stair is ready to turn in.", quest: "The First Stair" });
+      scene.update();
+      expect(shown(labels)).toEqual([]);
+
+      blockers.arrival = false;
+      scene.update();
+      expect(shown(labels)).toEqual([
+        "Climb past the first floor: 1 / 1. The First Stair is ready to turn in.",
+        QUEST_BANNER.title,
+        "The First Stair",
+      ]);
     });
 
     it("should draw no banner for an objective's progress or a turn-in", () => {

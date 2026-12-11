@@ -622,7 +622,8 @@ export class FieldScene extends Phaser.Scene {
       windows: () => this.windows(),
       // a resident's card keeps the screen as the town's dialogue does: T, the gear overlay and the chat's
       // input turned away while it is open (FS-6J5F3 R18; FS-TQZ5J A2 R29)
-      blockers: () => ({ dialogue: this.talking, party: this.talking, gear: this.talking, chat: this.talking }),
+      // the quest notices wait for its arrival card to leave (FS-VHYYH R57, owner 2026-12-11)
+      blockers: () => ({ dialogue: this.talking, party: this.talking, gear: this.talking, chat: this.talking, arrival: this.arrivalCard.up }),
       // its invites stack above the UI scene's chat window (FS-NCC9J R24; FS-TQZ5J § Change: Batch 6, R132)
       invitesAboveChat: true,
       // the quest tracker stands under the minimap (FS-VHYYH §G, owner 2026-12-11)

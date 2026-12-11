@@ -1008,6 +1008,8 @@ export class HubScene extends Phaser.Scene {
       chat: !!this.dialogue || !!this.mailbox?.isOpen(),
       // a tutorial card waits for the town's arrival card to leave (FS-PG5A4 R19)
       tutorial: this.arrivalCard.up,
+      // the quest notices wait for it too (FS-VHYYH R57, owner 2026-12-11)
+      arrival: this.arrivalCard.up,
     };
   }
 

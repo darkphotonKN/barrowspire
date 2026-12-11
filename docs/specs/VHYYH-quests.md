@@ -310,6 +310,11 @@ from the Warden ship with it so the engine can be played.
       after another, never overlapping. Only the live progress message that makes a quest ready
       shows it: never the quest list sent at a seat or a reconnect, nor a turn-in. (Owner,
       2026-12-11, at the browser check.)
+    - While the world's arrival card (a floor's or a place's) is up, the banner, its chime and
+      every notice line wait; once the card has fully left they show in the order they came, the
+      banner and its ready line at the same moment. With no card up nothing waits. A card that
+      never leaves holds them at most 6 s, from the first one held. The card knows nothing of
+      quests: the world reports that its card is up. (Owner, 2026-12-11, at the browser check.)
 58. Quest state lives in a client store fed by the quest messages; the log, the icon's mark, the
     markers and the dialogue rows read it (ADR-0085 D2). The client never counts a fact itself.
 59. Quest names, descriptions, labels and quest lines come from the golden file (R8).
@@ -550,6 +555,9 @@ Client
       row's press nor on a page before it; closed early, it reports nothing.
 - [ ] Accepting and turning in from the card work, and a refusal's words show on the card.
 - [ ] Notices show on progress, on ready, and on turn-in.
+- [ ] A quest made ready while an arrival card is up shows its banner, chime and ready line only
+      once the card has left, together; with no card up they show at once; a stuck card holds
+      them at most 6 s. *(Owner, 2026-12-11, at the browser check.)*
 - [ ] A quest becoming ready shows the "QUEST COMPLETE" banner with its name at the top centre,
       with its chime, in the hub, a field and a run; several made ready at once show one after
       another; a seat's or a reconnect's quest list and a turn-in show none.

@@ -139,6 +139,11 @@ export interface WorldBlockers {
    * while this is true, and opens on the first frame it is not.
    */
   readonly tutorial?: boolean;
+  /**
+   * The world's arrival card is up, from its dark until it has left (FS-PQ2TW): the quest notices and
+   * the quest complete banner wait for it to leave (FS-VHYYH R57, owner 2026-12-11).
+   */
+  readonly arrival?: boolean;
 }
 
 /**

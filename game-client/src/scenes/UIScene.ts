@@ -25,6 +25,7 @@ import { UiDialogueSlot, handKeys } from "@/ui/uiSceneDialogue";
 import { UiMenuSlot } from "@/ui/uiSceneMenu";
 import { UiNoticeLayer, drawNotice } from "@/ui/uiSceneNotices";
 import { sayQuestNotices } from "@/ui/questNotices";
+import { QuestNoticeHold, holdQuestNotices } from "@/ui/questNoticeHold";
 import { drawQuestBanner } from "@/ui/QuestBanner";
 import { UiQuestBannerSlot, hearQuestBanners } from "@/ui/uiSceneQuestBanner";
 import { UiPartySlot, partyPanelWiring, partyPromptWiring, type PartyPieces } from "@/ui/uiSceneParty";
@@ -153,6 +154,8 @@ export class UIScene extends Phaser.Scene {
   private quests?: UiQuestLogSlot;
   /** The quest tracker, built for each world under its top-right column (FS-VHYYH §G, owner 2026-12-11). */
   private tracker?: UiQuestTrackerSlot;
+  /** The quest notices waiting for an arrival card to leave (FS-VHYYH R57, owner 2026-12-11). */
+  private noticeHold?: QuestNoticeHold;
   /** The run's controls panel (FS-TQZ5J § Change: Phase 3, R50, R56). */
   private controls?: UiControlsSlot;
   /** The run's settlement record (FS-TQZ5J § Change: Phase 3, R57). */
@@ -236,6 +239,8 @@ export class UIScene extends Phaser.Scene {
     this.quests?.sync();
     // the quest tracker follows the world's top-right column as it grows and shrinks
     this.tracker?.sync();
+    // the quest notices held for an arrival card go on once it has left (FS-VHYYH R57)
+    this.noticeHold?.frame();
     this.readKeys();
     // whether a card stands into the next frame's key events (FS-6J5F3 §B R15)
     this.cardStood = this.dialogue?.isOpen() ?? false;
@@ -617,8 +622,12 @@ export class UIScene extends Phaser.Scene {
     this.badge = badge;
     const dialogue = new UiDialogueSlot(bridge, (spec) => showDialogueCard(this, spec));
     const notices = new UiNoticeLayer(bridge, (notice, gone) => drawNotice(this, notice, gone));
-    // the quest notices, said by the socket in any world, each in the reported world's look (FS-VHYYH R57)
-    const stopQuestNotices = sayQuestNotices(bridge);
+    // the quest notices, said by the socket in any world, each in the reported world's look (FS-VHYYH R57),
+    // the line and the banner both waiting while the world's arrival card is up (owner 2026-12-11)
+    const noticeHold = new QuestNoticeHold(bridge, () => this.time.now);
+    this.noticeHold = noticeHold;
+    const stopHold = holdQuestNotices(noticeHold);
+    const stopQuestNotices = sayQuestNotices(bridge, noticeHold);
     // the quest complete banner at the top centre as a quest becomes ready, beside its notice line, in any
     // world, over the HUD and under every window, one at a time (FS-VHYYH R57, owner 2026-12-11)
     const banners = new UiQuestBannerSlot(
@@ -626,7 +635,7 @@ export class UIScene extends Phaser.Scene {
       (name, gone) => drawQuestBanner(this, name, gone),
       (ms, run) => this.time.delayedCall(ms, run),
     );
-    const stopBanners = hearQuestBanners(banners, bridge);
+    const stopBanners = hearQuestBanners(banners, bridge, noticeHold);
     this.menu = menu;
     this.corner = corner;
     this.dialogue = dialogue;
@@ -707,6 +716,8 @@ export class UIScene extends Phaser.Scene {
     onSceneEnd(this, () => {
       stop();
       stopScreen();
+      stopHold();
+      this.noticeHold = undefined;
       stopQuestNotices();
       stopBanners();
       banners.destroy();
