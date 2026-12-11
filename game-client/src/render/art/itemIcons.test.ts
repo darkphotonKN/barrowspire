@@ -102,6 +102,22 @@ describe("itemIcon over the two wire shapes", () => {
     expect(itemIcon({ name: "Bitter Draught" })).toBe("generic");
   });
 
+  // FS-JSMBB §E R28: three plain icons for quest items, one look each, never tiered
+  it.each(["hide", "pouch", "key"] as const)(
+    "should bake the quest-item icon %s among the plain icons",
+    (icon) => {
+      expect(ITEM_ICONS).toContain(icon);
+      expect(iconSheet(icon)).toBe(`icon_${icon}`);
+    },
+  );
+
+  it("should not take an item named for a hide, pouch or key off generic", () => {
+    // the icons are for quest items, which name their icon; no real item is drawn with them
+    expect(itemIcon({ name: "Boar Hide" })).toBe("generic");
+    expect(itemIcon({ name: "Leather Pouch" })).toBe("generic");
+    expect(itemIcon({ name: "Iron Key" })).toBe("generic");
+  });
+
   it("should draw an item with no name as generic", () => {
     expect(itemIcon({})).toBe("generic");
   });

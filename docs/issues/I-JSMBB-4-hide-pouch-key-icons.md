@@ -1,6 +1,6 @@
 ---
 id: I-JSMBB-4
-status: open
+status: done
 implements: FS-JSMBB
 blocked_by: []
 labels: [ready-for-agent]
@@ -16,9 +16,9 @@ Three new plain item icon models in `game-client/tools/bake/page/models/items.js
 
 ## Acceptance Criteria
 
-- [ ] `hide`, `pouch` and `key` are modelled, baked and loaded with the plain icons.
-- [ ] The gallery's item icons family shows them; a contact sheet image of the three beside `scroll`, `gem`, `skull` is saved for the owner (docs/art/).
-- [ ] Existing icon tests updated; client tsc, vitest and lint green.
+- [x] `hide`, `pouch` and `key` are modelled, baked and loaded with the plain icons.
+- [x] The gallery's item icons family shows them; a contact sheet image of the three beside `scroll`, `gem`, `skull` is saved for the owner (docs/art/).
+- [x] Existing icon tests updated; client tsc, vitest and lint green.
 - [ ] The owner's look at them (rides on I-JSMBB-7).
 
 ## Blocked By
