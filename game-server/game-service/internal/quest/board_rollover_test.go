@@ -105,7 +105,7 @@ func (r *rolloverRig) seatUnloaded(t *testing.T) uuid.UUID {
 // availableIn is the quest list's available ids in period n: the warden's
 // and the confessor's open quests and the character's posting of n.
 func (r *rolloverRig) availableIn(n int) []string {
-	return append([]string{"chapel", "first"}, r.module.catalogue.posting(n, r.character, 1).quests...)
+	return append([]string{"chapel", "first"}, r.module.catalogue.posting(CadenceDaily, n, r.character, 1).quests...)
 }
 
 // The RED of the issue: crossing the rollover, the seated member with a

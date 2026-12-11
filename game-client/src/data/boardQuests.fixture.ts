@@ -13,6 +13,7 @@ const board = (over: Partial<QuestDef> & Pick<QuestDef, "id" | "name">): QuestDe
   giver: "notice_board",
   turn_in: "notice_board",
   poster: "",
+  cadence: "daily",
   prerequisites: { quests: [], min_level: 1, max_level: 5 },
   in_order: false,
   objectives: [{ label: "Wolves put down", count: 4, kind: "monster_killed", filter: {}, note: "The fold is quiet." }],

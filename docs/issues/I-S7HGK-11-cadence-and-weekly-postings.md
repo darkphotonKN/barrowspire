@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-11
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: []
 labels: [ready-for-agent]
@@ -22,13 +22,13 @@ No weekly content yet: tests use fixture definitions. The shipped twelve stay da
 
 ## Acceptance Criteria
 
-- [ ] Weekly period numbers: 2026-12-14 00:00 UTC+8 is 2971, one second earlier 2970; the tunables move the boundary.
-- [ ] A fixture pool with daily and weekly quests: the daily posting never holds a weekly quest and vice versa; at most 3 daily and 1 weekly; each deterministic for the same period, character, level and pool.
-- [ ] A weekly quest accepted in weekly period w stores completion w; it is not available again until weekly period w+1; done in w it is in `board_done` until w+1; it counts toward the cap.
-- [ ] A daily quest's behaviour, keys and posting are unchanged (existing board tests green untouched).
-- [ ] Each X5 fault stops the load with the file and fault named.
-- [ ] The golden carries `cadence`; the client's golden reader and its tests accept it.
-- [ ] game-service `make test`; client vitest, lint, lint:fence, `tsc --noEmit` green.
+- [x] Weekly period numbers: 2026-12-14 00:00 UTC+8 is 2971, one second earlier 2970; the tunables move the boundary.
+- [x] A fixture pool with daily and weekly quests: the daily posting never holds a weekly quest and vice versa; at most 3 daily and 1 weekly; each deterministic for the same period, character, level and pool.
+- [x] A weekly quest accepted in weekly period w stores completion w; it is not available again until weekly period w+1; done in w it is in `board_done` until w+1; it counts toward the cap.
+- [x] A daily quest's behaviour, keys and posting are unchanged (existing board tests green untouched).
+- [x] Each X5 fault stops the load with the file and fault named.
+- [x] The golden carries `cadence`; the client's golden reader and its tests accept it.
+- [x] game-service `make test`; client vitest, lint, lint:fence, `tsc --noEmit` green.
 
 ## Expected files
 

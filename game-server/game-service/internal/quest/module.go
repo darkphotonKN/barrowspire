@@ -123,8 +123,11 @@ type Module struct {
 	// now is the clock every board period rule is judged by (FS-S7HGK §D
 	// R15): time.Now in production.
 	now func() time.Time
-	// periods are the board period's tunables, defaultBoardPeriods
-	periods boardPeriods
+	// periods are the daily board periods' tunables, defaultBoardPeriods;
+	// weeklyPeriods the weekly ones', defaultWeeklyPeriods (FS-S7HGK §Change
+	// X2)
+	periods       boardPeriods
+	weeklyPeriods boardPeriods
 	// rolloverAfter is Run's timer to the next rollover (FS-S7HGK §D R15):
 	// time.After in production
 	rolloverAfter func(time.Duration) <-chan time.Time
@@ -134,7 +137,7 @@ type Module struct {
 // and paying turn-ins through payers. Bind gives it the game before the game
 // serves anyone; Run saves what it counts.
 func NewModule(catalogue *Catalogue, store Store, payers Payers) *Module {
-	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry(), collectRoll: rand.Float64, now: time.Now, periods: defaultBoardPeriods, rolloverAfter: time.After}
+	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry(), collectRoll: rand.Float64, now: time.Now, periods: defaultBoardPeriods, weeklyPeriods: defaultWeeklyPeriods, rolloverAfter: time.After}
 }
 
 // Bind gives the module the game it asks and sends through. Called once at
@@ -245,9 +248,10 @@ func (m *Module) unseated(memberID uuid.UUID, gen uint64, kept *tracker) {
 * stands within talk range of their body in their world, and they hold fewer
 * than QuestCap. It is stored in progress with every objective at 0 under a
 * new acceptance id, and the quest list is sent. A board quest's completion
-* number is the board period it is accepted in, every other quest's 1; one
-* done in an earlier period is taken again by turning its done row into the
-* fresh instance (FS-S7HGK §C R11, ADR-0127).
+* number is the board period of its own cadence it is accepted in (FS-S7HGK
+* §Change X4), every other quest's 1; one done in an earlier period is taken
+* again by turning its done row into the fresh instance (FS-S7HGK §C R11,
+* ADR-0127).
 * Anything else is a *Refusal naming why, with nothing stored. Runs off every
 * loop, under the member's guard (R26).
 **/
@@ -267,7 +271,7 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 		return refuse(wordsTryAgain, ReasonTryAgain, "character %s no longer in play", t.characterID)
 	}
 	states := t.view()
-	posting := m.postingOf(t.characterID, level)
+	posting := m.postingsOf(t.characterID, level).of(def.boardCadence())
 	if !availableTo(def, states, level, posting) {
 		return refuse(wordsNotAvailable, ReasonNotAvailable, "not available at level %d", level)
 	}
@@ -411,17 +415,22 @@ func (m *Module) sendList(memberID uuid.UUID, t *tracker) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	posting := m.postingOf(t.characterID, level)
-	list := m.catalogue.listOfLocked(t, level, posting)
+	postings := m.postingsOf(t.characterID, level)
+	list := m.catalogue.listOfLocked(t, level, postings)
 	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestList), list.payload()); err != nil {
 		slog.Warn("Quest list not delivered", "member_id", memberID, "character_id", t.characterID, "error", err)
 	}
 }
 
-// postingOf is the character's posting at level in the board period now, by
-// this pod's clock (FS-S7HGK §C R9, §D R15).
-func (m *Module) postingOf(characterID uuid.UUID, level int) boardPosting {
-	return m.catalogue.posting(m.periods.number(m.now()), characterID, level)
+// postingsOf is the character's posting at level of each cadence, in that
+// cadence's board period now, by this pod's clock (FS-S7HGK §C R9, §D R15,
+// §Change X3).
+func (m *Module) postingsOf(characterID uuid.UUID, level int) boardPostings {
+	now := m.now()
+	return boardPostings{
+		daily:  m.catalogue.posting(CadenceDaily, m.periods.number(now), characterID, level),
+		weekly: m.catalogue.posting(CadenceWeekly, m.weeklyPeriods.number(now), characterID, level),
+	}
 }
 
 // logCommand writes one line per quest command: who, which quest, and how it

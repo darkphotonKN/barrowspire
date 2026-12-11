@@ -20,7 +20,11 @@ type Definition struct {
 	// Poster is the NPC id of who pinned a board quest's notice; empty for a
 	// plain notice, the town's own, and on every quest that is no board quest
 	// (FS-S7HGK §B R6).
-	Poster        string
+	Poster string
+	// Cadence is a board quest's cadence, daily or weekly, daily when the
+	// file names none; empty on every quest that is no board quest
+	// (FS-S7HGK §Change X1).
+	Cadence       Cadence
 	Prerequisites Prerequisites
 	// Objectives all count at once, in no order (R16), unless InOrder; at
 	// least one.
@@ -44,6 +48,15 @@ const noticeBoard = "notice_board"
 // IsBoardQuest is whether the notice board gives the quest (FS-S7HGK §B R4).
 func (d Definition) IsBoardQuest() bool {
 	return d.Giver == noticeBoard
+}
+
+// boardCadence is the cadence a board quest is posted, numbered and keyed by
+// (FS-S7HGK §Change X1–X4): weekly when it says so, daily otherwise.
+func (d Definition) boardCadence() Cadence {
+	if d.Cadence == CadenceWeekly {
+		return CadenceWeekly
+	}
+	return CadenceDaily
 }
 
 // QuestItem is one quest item of a definition (FS-JSMBB §A R1): a delivery

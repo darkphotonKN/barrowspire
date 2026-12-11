@@ -898,7 +898,7 @@ func TestTurnIn_BoardQuestDoneInTwoPeriods_PaidInFullBothTimes(t *testing.T) {
 		}
 	}
 	rig.module.catalogue = newCatalogue(definitions)
-	next := rig.module.catalogue.posting(rig.period+1, rig.character, 1)
+	next := rig.module.catalogue.posting(CadenceDaily, rig.period+1, rig.character, 1)
 	quest := ""
 	for _, id := range rig.posted {
 		if next.holds(id) {

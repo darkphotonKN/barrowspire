@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -733,7 +734,7 @@ func TestQuestList_Payload_WireShape(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"held":[{"quest_id":"thin_the_dead","state":"ready_to_turn_in","progress":[10]}],"available":["a_word_with_the_confessor"],"board_done":["wolves"],"cap":20}`, string(encoded))
 
-	empty, err := json.Marshal(testQuests().listOfLocked(newTracker(uuid.New(), nil), 0, boardPosting{}).payload())
+	empty, err := json.Marshal(testQuests().listOfLocked(newTracker(uuid.New(), nil), 0, boardPostings{}).payload())
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"held":[],"available":["chapel","first"],"board_done":[],"cap":20}`, string(empty))
 }
@@ -801,7 +802,7 @@ func newBoardRig(t *testing.T) *boardRig {
 	rig.game.inReach[noticeBoard] = true
 
 	board := &boardRig{questRig: rig, clock: clock, period: defaultBoardPeriods.number(clock.now())}
-	board.posted = rig.module.catalogue.posting(board.period, rig.character, 1).quests
+	board.posted = rig.module.catalogue.posting(CadenceDaily, board.period, rig.character, 1).quests
 	for _, id := range []string{"errand", "first_floor", "wager", "wolves"} {
 		if !slices.Contains(board.posted, id) {
 			board.unposted = id
@@ -1038,4 +1039,131 @@ func TestAccept_BoardQuestTakenAgain_StaleSaveOfTheOldInstanceChangesNothing(t *
 
 	row, _ := rig.store.row(rig.character, quest)
 	assert.Equal(t, fresh, row)
+}
+
+// ---- weekly board quests: FS-S7HGK §Change X3, X4, X17; ADR-0128
+// Decision 6. I-S7HGK-11 ----
+
+// weeklyQuest is the weekly rig's one weekly board quest of the member's
+// tier, so their weekly posting always holds it.
+const weeklyQuest = "weekly_wolves"
+
+// newWeeklyRig is a board rig with weeklyQuest beside the daily tier and a
+// weekly quest of the second tier, the clock on Friday 2026-12-11, in weekly
+// period week (2970).
+func newWeeklyRig(t *testing.T) (rig *boardRig, week int) {
+	t.Helper()
+	rig = newBoardRig(t)
+	weekly := []Definition{
+		weeklyBoardQuest(weeklyQuest, facts.KindMonsterKilled, 1, 4),
+		weeklyBoardQuest("weekly_marked", facts.KindMonsterKilled, 5, 0),
+	}
+	for i := range weekly {
+		weekly[i].Rewards = Rewards{Gold: 600}
+	}
+	rig.module.catalogue = newCatalogue(append(rig.module.catalogue.All(), weekly...))
+	week = defaultWeeklyPeriods.number(rig.clock.now())
+	require.Equal(t, 2970, week)
+	return rig, week
+}
+
+// listNow sends the member their quest list by the clock now and waits for
+// it, as the rollover push would.
+func (r *boardRig) listNow(t *testing.T) QuestList {
+	t.Helper()
+	r.module.sendList(r.member, r.module.seats.byMemberTracker(r.member))
+	return r.awaitList(t)
+}
+
+// The weekly posting is offered beside the daily one; the weekly quest of
+// another tier is not (X3).
+func TestQuestList_WeeklyBoardQuest_OfferedBesideTheDailyPosting(t *testing.T) {
+	rig, _ := newWeeklyRig(t)
+
+	list := rig.seat(t)
+
+	assert.ElementsMatch(t, append([]string{"chapel", "first", weeklyQuest}, rig.posted...), list.Available)
+}
+
+// A weekly board quest accepted in weekly period w is stored with completion
+// number w, not the daily period, and paid under w's key (X4).
+func TestAccept_WeeklyBoardQuest_StoredAndPaidUnderTheWeeklyPeriod(t *testing.T) {
+	rig, week := newWeeklyRig(t)
+	rig.seat(t)
+
+	require.NoError(t, rig.accept(weeklyQuest))
+
+	row, stored := rig.store.row(rig.character, weeklyQuest)
+	require.True(t, stored)
+	assert.Equal(t, StateInProgress, row.State)
+	assert.Equal(t, week, row.Completion)
+	assert.NotEqual(t, rig.period, row.Completion, "the weekly period, not the daily one")
+	assert.NotContains(t, rig.awaitList(t).Available, weeklyQuest, "held: not available")
+
+	rig.module.ConsumeFact(facts.Fact{Kind: facts.KindMonsterKilled, MemberID: rig.member, CharacterID: rig.character, Attributes: map[string]string{}, Count: 1})
+	progress, ok := rig.messenger.await()
+	require.True(t, ok)
+	require.Equal(t, string(StateReady), progress.payload["state"])
+	require.NoError(t, rig.turnIn(weeklyQuest))
+	rig.awaitRewarded(t)
+
+	_, credits, _ := rig.payers.calls()
+	assert.Equal(t, []string{fmt.Sprintf("quest:%s:%s:%d:gold", rig.character, weeklyQuest, week)}, credits)
+}
+
+// A weekly board quest done in weekly period w is in board_done and not
+// available through every daily rollover of the week; from w+1 it is
+// available again, out of board_done, and taken again under w+1 (X4, X17).
+func TestQuestList_WeeklyBoardQuestDone_BoardDoneUntilTheWeeklyRollover(t *testing.T) {
+	rig, week := newWeeklyRig(t)
+	rig.boardStored(StateDone, weeklyQuest, week)
+
+	list := rig.seat(t)
+	assert.Contains(t, list.BoardDone, weeklyQuest)
+	assert.NotContains(t, list.Available, weeklyQuest)
+
+	rig.clock.advance(24 * time.Hour) // Saturday: a new daily period, the same week
+	require.Equal(t, rig.period+1, defaultBoardPeriods.number(rig.clock.now()))
+	list = rig.listNow(t)
+	assert.Contains(t, list.BoardDone, weeklyQuest, "a daily rollover frees no weekly quest")
+	assert.NotContains(t, list.Available, weeklyQuest)
+	assert.Equal(t, ReasonNotAvailable, reasonOf(rig.accept(weeklyQuest)))
+
+	rig.clock.advance(36 * time.Hour) // Monday 00:00 UTC+8: the weekly rollover
+	require.Equal(t, week+1, defaultWeeklyPeriods.number(rig.clock.now()))
+	list = rig.listNow(t)
+	assert.NotContains(t, list.BoardDone, weeklyQuest)
+	assert.Contains(t, list.Available, weeklyQuest)
+
+	require.NoError(t, rig.accept(weeklyQuest))
+	row, _ := rig.store.row(rig.character, weeklyQuest)
+	assert.Equal(t, week+1, row.Completion)
+}
+
+// A daily board quest done today leaves board_done at the daily rollover,
+// whatever the week (X17).
+func TestQuestList_DailyBoardQuestDone_BoardDoneUntilTheDailyRollover(t *testing.T) {
+	rig, _ := newWeeklyRig(t)
+	rig.boardStored(StateDone, rig.posted[0], rig.period)
+
+	assert.Equal(t, []string{rig.posted[0]}, rig.seat(t).BoardDone)
+
+	rig.clock.advance(24 * time.Hour)
+	assert.Empty(t, rig.listNow(t).BoardDone)
+}
+
+// A held weekly board quest counts toward the cap as a daily one does (X4).
+func TestAccept_WeeklyBoardQuestHeld_CountsTowardTheCap(t *testing.T) {
+	rig, _ := newWeeklyRig(t)
+	board := slices.DeleteFunc(rig.module.catalogue.All(), func(d Definition) bool { return !d.IsBoardQuest() })
+	rig.fill(QuestCap - 1)
+	rig.module.catalogue = newCatalogue(append(rig.module.catalogue.All(), board...))
+	rig.seat(t)
+
+	require.NoError(t, rig.accept(weeklyQuest))
+	rig.awaitList(t)
+
+	assert.Equal(t, ReasonLogFull, reasonOf(rig.accept(rig.posted[0])))
+	_, stored := rig.store.row(rig.character, rig.posted[0])
+	assert.False(t, stored)
 }

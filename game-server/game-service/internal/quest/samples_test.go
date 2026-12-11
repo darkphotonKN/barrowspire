@@ -464,7 +464,7 @@ func TestPosting_ShippedPool_ATierPerLevelAndNeverBothKills(t *testing.T) {
 	for n := 20000; n < 20200; n++ {
 		character := uuid.New()
 		for level, tier := range map[int]map[string]bool{1: tierOne, 4: tierOne, 5: tierTwo, 30: tierTwo} {
-			posted := catalogue.posting(n, character, level).quests
+			posted := catalogue.posting(CadenceDaily, n, character, level).quests
 			require.Len(t, posted, postedCount)
 			kinds := map[commission]bool{}
 			for _, id := range posted {

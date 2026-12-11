@@ -39,6 +39,7 @@ const WORD: QuestDef = {
   giver: "warden",
   turn_in: "warden",
   poster: "",
+  cadence: "",
   prerequisites: { quests: [], min_level: 0, max_level: 0 },
   in_order: false,
   objectives: [
@@ -73,6 +74,7 @@ const COME: QuestDef = {
   giver: "warden",
   turn_in: "warden",
   poster: "",
+  cadence: "",
   prerequisites: { quests: ["thin_the_dead"], min_level: 0, max_level: 0 },
   in_order: false,
   objectives: [

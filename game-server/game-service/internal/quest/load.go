@@ -31,6 +31,7 @@ type definitionFile struct {
 	Giver         string            `yaml:"giver"`
 	TurnIn        string            `yaml:"turn_in"`
 	Poster        string            `yaml:"poster"`
+	Cadence       string            `yaml:"cadence"`
 	Prerequisites prerequisitesFile `yaml:"prerequisites"`
 	InOrder       bool              `yaml:"in_order"`
 	Objectives    []objectiveFile   `yaml:"objectives"`
@@ -161,7 +162,19 @@ const (
 	faultPosterIsBoard       fault = "poster is the notice board"
 	faultPosterOffBoard      fault = "poster on a quest that is not a board quest"
 	faultBoardAsPrerequisite fault = "a board quest as a prerequisite"
+
+	// FS-S7HGK §Change X5: the cadence, and what a withdrawal letter carries.
+	faultBadCadence              fault = "cadence neither daily nor weekly"
+	faultCadenceOffBoard         fault = "cadence on a quest that is not a board quest"
+	faultBoardExperience         fault = "experience on a board quest"
+	faultBoardTooManyRewardItems fault = "more reward items than a letter holds"
 )
+
+// maxBoardRewardItems is the most reward items a board quest may give: a
+// withdrawn board quest's reward is sent as one mailbox letter, which holds
+// 10 enclosures, one of them its gold, each item one (FS-S7HGK §Change X5,
+// X12; ADR-0128 Decision 5; FS-1GZGD's enclosure limit).
+const maxBoardRewardItems = 10 - 1
 
 // definitionError is one fault in one file.
 type definitionError struct {
@@ -387,6 +400,35 @@ func (v *validator) checkBoard(file string, d *definitionFile) {
 	}
 	if d.Poster != "" && !isBoardQuest {
 		v.refuse(file, faultPosterOffBoard, fmt.Sprintf("poster %q", d.Poster))
+	}
+	v.checkCadence(file, d, isBoardQuest)
+}
+
+/**
+* checkCadence holds a definition to the board's cadences and to what a
+* withdrawal letter can carry (FS-S7HGK §Change X1, X5; ADR-0128 Decision 5):
+* a cadence is daily or weekly, on a board quest only; a board quest gives no
+* experience, which no letter carries, and no more reward items than a letter
+* holds beside its gold.
+**/
+func (v *validator) checkCadence(file string, d *definitionFile, isBoardQuest bool) {
+	switch Cadence(d.Cadence) {
+	case "":
+	case CadenceDaily, CadenceWeekly:
+		if !isBoardQuest {
+			v.refuse(file, faultCadenceOffBoard, fmt.Sprintf("cadence %q", d.Cadence))
+		}
+	default:
+		v.refuse(file, faultBadCadence, fmt.Sprintf("cadence %q", d.Cadence))
+	}
+	if !isBoardQuest {
+		return
+	}
+	if d.Rewards.Experience > 0 {
+		v.refuse(file, faultBoardExperience, fmt.Sprintf("experience %d", d.Rewards.Experience))
+	}
+	if n := len(d.Rewards.Items); n > maxBoardRewardItems {
+		v.refuse(file, faultBoardTooManyRewardItems, fmt.Sprintf("%d reward items, a letter holds %d beside its gold", n, maxBoardRewardItems))
 	}
 }
 
@@ -699,6 +741,16 @@ func (v *validator) checkCycles(definitions []Definition, fileOf map[string]stri
 	}
 }
 
+// cadenceOf is the cadence a file gives its quest: as written on a board
+// quest, daily when it names none (FS-S7HGK §Change X1); none on any other
+// quest.
+func cadenceOf(f *definitionFile) Cadence {
+	if f.Giver != noticeBoard {
+		return ""
+	}
+	return cmp.Or(Cadence(f.Cadence), CadenceDaily)
+}
+
 // definitionOf is the domain's definition of a file's: the turn-in NPC the
 // giver when unnamed, a filter never nil, each item its template's name, and a
 // collecting objective labelled with its quest item's name (FS-JSMBB §A R3).
@@ -710,6 +762,7 @@ func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition
 		Giver:       f.Giver,
 		TurnIn:      cmp.Or(f.TurnIn, f.Giver),
 		Poster:      f.Poster,
+		Cadence:     cadenceOf(f),
 		Prerequisites: Prerequisites{
 			Quests:   f.Prerequisites.Quests,
 			MinLevel: f.Prerequisites.MinLevel,
