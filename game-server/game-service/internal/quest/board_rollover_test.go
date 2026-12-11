@@ -2,6 +2,8 @@ package quest
 
 import (
 	"context"
+	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -187,4 +189,58 @@ func TestPeriodStart_EachPeriod_StartsAtTheRollover(t *testing.T) {
 	assert.True(t, start.Equal(time.Date(2026, 12, 12, 0, 0, 0, 0, taipei)), "midnight in UTC+8, got %s", start)
 	assert.Equal(t, n+1, defaultBoardPeriods.number(start))
 	assert.Equal(t, n, defaultBoardPeriods.number(start.Add(-time.Second)))
+}
+
+// A command's quest list and the rollover push race: the rollover lands
+// right after the command reads the clock. The list queued last must carry
+// the new period's posting, or the client keeps the old board until another
+// list goes out (R15). The posting is read under the tracker's lock, so the
+// later of the two to take it reads the later period.
+func TestSendList_RolloverRightAfterItReadsTheClock_LastListCarriesTheNewPeriod(t *testing.T) {
+	rig := newRolloverRig(t)
+	rig.seat(t)
+	tracker, loaded := rig.module.seats.trackerOf(rig.member, rig.character)
+	require.True(t, loaded)
+	// the first period after this one whose posting differs, so the two
+	// lists tell the periods apart
+	later := rig.period + 1
+	for slices.Equal(slices.Sorted(slices.Values(rig.availableIn(later))), slices.Sorted(slices.Values(rig.availableIn(rig.period)))) {
+		later++
+	}
+	rolled := make(chan struct{})
+	var fired atomic.Bool
+	rig.module.now = func() time.Time {
+		at := rig.clock.now()
+		if !fired.CompareAndSwap(false, true) {
+			return at
+		}
+		rollover := func() {
+			rig.clock.advance(time.Duration(later-rig.period) * 24 * time.Hour)
+			rig.module.pushLists()
+			close(rolled)
+		}
+		if tracker.mu.TryLock() {
+			// the clock was read with the tracker free: the push takes
+			// the lock before the command does
+			tracker.mu.Unlock()
+			rollover()
+			return at
+		}
+		// the clock was read under the tracker's lock: the push takes it
+		// as soon as the command lets go
+		go rollover()
+		return at
+	}
+
+	rig.module.sendList(rig.member, tracker)
+
+	select {
+	case <-rolled:
+	case <-time.After(time.Second):
+		t.Fatal("the rollover push never ran")
+	}
+	rig.awaitList(t)
+	last := rig.awaitList(t)
+	assert.ElementsMatch(t, rig.availableIn(later), last.Available, "the last list carries the new period's posting")
+	assert.True(t, rig.messenger.quiet())
 }
