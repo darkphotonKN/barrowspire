@@ -880,8 +880,14 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   never bare "reward": a **reward chest** is a chest earned in the Spire, and an encounter has its
   own reward.
 - **Paying out** — the quest state after the items have landed and before every quest reward has.
-  An **owed reward** is one not yet recorded as landed; it is finished when the player next
-  connects.
+  An **owed reward** is one not yet recorded as landed; owed experience is finished when the player
+  next connects, owed gold is **mailed** (ADR-0124).
+- **Mailed** (`mailed`) — owed gold sent to the member's mailbox instead of credited again: a
+  mailbox letter naming the quest ("Owed for <quest>"), its gold carrying the gold's own credit key
+  so the claim replays the turn-in's credit rather than paying twice. Requested through the outbox
+  (`mail.letter.requested`) in the transaction that marks the gold mailed. Like landed, it no longer
+  keeps the quest paying out; only gold is ever mailed. The `quest_rewarded` message's `mailed`
+  says how much.
 - **Given up** (`given_up`) — an owed reward that will never be paid because its character is gone
   (deleted, or not the member's). Not **owed** (still to be tried) nor **landed** (its call answered
   applied or already applied); like landed, it no longer keeps the quest paying out.
@@ -1394,7 +1400,7 @@ game-service has no mailbox; it only passes on a hint that one changed.
   gateway for the mailbox.
 - **Mailbox letter** vs **letter** — here a bare *letter* is a pod-inbox letter (party courier,
   whisper). The in-game mail's letters are always written **mailbox letter**, and game-service
-  never holds one.
+  never holds one; it only requests one, for **mailed** quest gold (ADR-0124).
 
 ### Chat (FS-WJGFJ; world chat FS-5SH4G; party chat FS-XGW7H; whisper FS-KCQ06; mute and report FS-4HEG7)
 
