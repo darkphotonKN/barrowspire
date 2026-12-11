@@ -306,10 +306,10 @@ vi.mock("@/ui/ClassBookPanel", () => ({
 
 // The quest log's window itself is QuestLogPanel.test's: here a recording stand-in for what the UI scene
 // builds for each world (FS-VHYYH R48–R51), its wiring kept.
-const questMounts = vi.hoisted(() => [] as { open: boolean; shown: unknown[]; destroyed: boolean }[]);
+const questMounts = vi.hoisted(() => [] as { open: boolean; shown: unknown[]; wheeled: number[]; destroyed: boolean }[]);
 vi.mock("@/ui/QuestLogPanel", () => ({
   mountQuestLog: () => {
-    const made = { open: false, shown: [] as unknown[], destroyed: false };
+    const made = { open: false, shown: [] as unknown[], wheeled: [] as number[], destroyed: false };
     questMounts.push(made);
     return {
       isOpen: () => made.open,
@@ -318,7 +318,8 @@ vi.mock("@/ui/QuestLogPanel", () => ({
       show: (view: unknown) => void made.shown.push(view),
       pointerMove: () => {},
       pointerDown: () => made.open,
-      owns: () => false,
+      pointerWheel: (_x: number, _y: number, dy: number) => (made.wheeled.push(dy), made.open),
+      owns: (o: unknown) => o === "the quest log's ground",
       relayout: () => {},
       destroy: () => void (made.destroyed = true),
     };
@@ -1883,8 +1884,16 @@ describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
       sound: { locked: false, context: { state: "running" }, get: () => null, add: () => ({ play: () => true }) },
     });
     scene.create();
-    return { scene, bridge, keyboard, facts, blockers, heard };
+    return { scene, bridge, keyboard, input, facts, blockers, heard };
   }
+
+  it("should hand the wheel over the open log to it, its pane scrolling (R49, owner 2026-12-11)", () => {
+    const { keyboard, input } = created("hub");
+    keyboard.emit("keydown-J");
+    input.emit("wheel", { x: 600, y: 300 }, ["the quest log's ground"], 0, 100);
+    input.emit("wheel", { x: 600, y: 300 }, [{ name: "a piece over it" }], 0, -100);
+    expect(questMounts[0].wheeled).toEqual([100]);
+  });
 
   it.each(["hub", "field", "run"] as const)("should open and close the log on J in the %s, reported in the UI's state", (world) => {
     const { keyboard, bridge, heard } = created(world);

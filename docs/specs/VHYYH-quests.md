@@ -174,7 +174,22 @@ from the Warden ship with it so the engine can be played.
     progress as `n / count`, and its quest rewards. A quest ready to turn in is marked and names
     its turn-in NPC. A quest paying out says its rewards are on their way and has no controls.
     The log shows held / cap. With no quest held it says so.
-50. Each quest in progress or ready to turn in has an abandon control, behind a confirm.
+    - The log is split in two panes (Owner, 2026-12-11, at the browser check: "the list shows
+      only quest titles; clicking one shows its progress in another panel on the right"). The
+      list on the left shows each held quest's name only, with a short mark for one ready to turn
+      in ("Ready") or paying out ("Paying out"), and held / cap above it; titles past what fits
+      are paged at its foot. The pane on the right shows the chosen quest alone: its name, its
+      ready mark naming the turn-in NPC or its paying-out line, its description, its objectives
+      as `n / count`, its quest rewards, and its abandon control at the foot of its words. Text
+      longer than the pane scrolls with the mouse wheel over it, with a slim scroll mark, and
+      goes back to the top when another quest is chosen.
+    - Clicking a title chooses it. On opening, the quest chosen last stays chosen while it is
+      held, otherwise the first; when the chosen quest leaves the log, the first remaining one is
+      chosen. With no quest held, the empty log's words stand in the list and the pane is blank.
+      The choice is the client's alone and is never sent.
+50. Each quest in progress or ready to turn in has an abandon control, behind a confirm. In the
+    split log (R49) it stands in the pane, for the chosen quest, and its confirm stands in its
+    place. (Owner, 2026-12-11, at the browser check.)
 51. Esc closes the log in the UI scene's escape order; the log has a depth in the window band;
     opening and closing it play the panel sounds the tree uses.
 52. **Corner icon.** The corner row gains a quest log icon at its left end, labelled with its
@@ -367,6 +382,9 @@ Client
       dialogue card.
 - [ ] The log shows names, descriptions, objective progress, rewards, the ready mark with the
       turn-in NPC, the paying-out line, held / cap, and its empty state.
+- [ ] The log lists titles only, with the Ready and Paying out marks; clicking a title shows that
+      quest in the pane beside the list, which scrolls with the wheel when the quest is longer
+      than it.
 - [ ] Abandon asks first.
 - [ ] Esc closes the log in order; the panel sounds play.
 - [ ] The corner icon opens the log, shows its key in its label, and is marked while a quest is

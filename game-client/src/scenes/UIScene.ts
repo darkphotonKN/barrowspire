@@ -468,6 +468,12 @@ export class UIScene extends Phaser.Scene {
       this.book?.pointerDown(at.x, at.y, over);
       this.quests?.pointerDown(at.x, at.y, over);
     });
+    // the wheel over the open quest log scrolls its chosen quest's pane (FS-VHYYH R49, owner 2026-12-11); the
+    // chat window and the gear overlay each leave a wheel whose top object is another piece's
+    input.on("wheel", (p: Phaser.Input.Pointer, over: unknown[], _dx: number, dy: number) => {
+      const at = viewport.toLogical(p);
+      this.quests?.pointerWheel(at.x, at.y, dy, over);
+    });
     input.on("pointerout", (p: Phaser.Input.Pointer) => pointer.left(p));
   }
 

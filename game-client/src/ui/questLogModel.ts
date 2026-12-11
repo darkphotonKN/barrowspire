@@ -1,10 +1,12 @@
 /**
  * What the quest log shows (FS-VHYYH §G R48–R50; game-client CONTEXT "Quest log"), read from the quest
- * store (R58) and the golden's definitions (R59): each held quest by name with its description, each
- * objective's label and progress as `n / count`, its quest rewards with its items named from the golden, a
- * quest ready to turn in marked and naming its turn-in NPC, a quest paying out saying its rewards are on
- * their way with no controls, held / cap, and the words for an empty log. The client never counts: progress
- * is the server's, as the store holds it. Pure, no Phaser: `QuestLogPanel` draws it.
+ * store (R58) and the golden's definitions (R59): each held quest by name, with a short mark for one ready
+ * to turn in or paying out, for the list; the chosen quest's description, each objective's label and
+ * progress as `n / count`, its quest rewards with its items named from the golden, its ready mark naming its
+ * turn-in NPC or its paying-out line with no controls, for the pane beside the list (R49, owner 2026-12-11);
+ * held / cap, and the words for an empty log. The client never counts: progress is the server's, as the
+ * store holds it. Which quest is chosen is the UI's alone, never the store's. Pure, no Phaser:
+ * `QuestLogPanel` draws it.
  */
 
 import { questLog, type QuestDefinitions, type QuestStoreState } from "@/stores/questStore";
@@ -23,6 +25,10 @@ export const ABANDON = "Abandon";
 export const ABANDON_ASK = "Abandon this quest? Its progress is lost.";
 export const KEEP = "Keep";
 
+/** A list row's short marks (R49): a quest ready to turn in, and one paying out. */
+export const READY_MARK = "Ready";
+export const PAYING_MARK = "Paying out";
+
 /** A ready quest's mark (R49), naming whom to return to. */
 export const readyLine = (npc: string) => `Ready to turn in. Return to ${npc}.`;
 
@@ -39,6 +45,8 @@ export interface QuestEntryView {
   name: string;
   description: string;
   state: QuestState;
+  /** Its list row's short mark: ready to turn in, or paying out; none while in progress. */
+  mark: string | null;
   objectives: QuestObjectiveLine[];
   /** Its quest rewards in one line; none when it gives none. */
   rewards: string | null;
@@ -53,6 +61,8 @@ export interface QuestLogView {
   /** Held / cap (R49); empty until the first quest list says the cap. */
   held: string;
   entries: QuestEntryView[];
+  /** The quest shown beside the list: the one chosen while it is held, else the first; none with none held. */
+  selected: string | null;
   /** The empty log's words, or none while a quest is held. */
   empty: string | null;
   /** The quest whose abandon is being asked (R50); none. */
@@ -77,12 +87,14 @@ export function rewardLine(rewards: QuestRewards): string | null {
 }
 
 /**
- * The log for the store's state now (R49, R50), `asking` the quest whose abandon is being asked. A void
- * quest, one the golden has no definition for, is not shown and takes no slot (R9).
+ * The log for the store's state now (R49, R50), `asking` the quest whose abandon is being asked and
+ * `selected` the quest last chosen in the list. A void quest, one the golden has no definition for, is not
+ * shown and takes no slot (R9).
  */
 export function questLogView(
   source: QuestLogSource,
   asking: string | null = null,
+  selected: string | null = null,
   definitions: QuestDefinitions = questDefinition,
   named: (npcId: string) => string = npcName,
 ): QuestLogView {
@@ -91,6 +103,7 @@ export function questLogView(
     name: definition.name,
     description: definition.description,
     state,
+    mark: state === "ready_to_turn_in" ? READY_MARK : state === "paying_out" ? PAYING_MARK : null,
     objectives: objectives.map(({ label, count, progress }) => ({
       label,
       progress: `${Math.min(progress, count)} / ${count}`,
@@ -104,6 +117,7 @@ export function questLogView(
   return {
     held: source.cap > 0 ? `Held ${entries.length} / ${source.cap}` : "",
     entries,
+    selected: entries.find((e) => e.id === selected)?.id ?? entries[0]?.id ?? null,
     empty: entries.length === 0 ? NO_QUESTS : null,
     asking: asking !== null && entries.some((e) => e.id === asking && e.abandonable) ? asking : null,
     refusal: refused || null,
@@ -115,24 +129,23 @@ export function questLogKey(view: QuestLogView): string {
   return JSON.stringify(view);
 }
 
+/** One page of the list: which page it is of how many, and the titles on it from `first`. */
+export interface ListPage {
+  page: number;
+  pages: number;
+  first: number;
+  count: number;
+}
+
 /**
- * How the log's quests fall into pages (R49 with the cap of 20, R21): each entry `heights[i]` tall, laid
- * top to bottom `gap` apart in `room`; a page takes entries while they fit, and always at least one, so an
- * entry taller than the room stands alone. The indices of each page's entries; one empty page for none.
+ * The list's page (R49 with the cap of 20, R21): `count` titles, `perPage` to a page, `page` kept to the
+ * pages there are; or, given `showing`, the page that title stands on. One empty page for none.
  */
-export function questPages(heights: readonly number[], room: number, gap: number): number[][] {
-  const pages: number[][] = [[]];
-  let used = 0;
-  heights.forEach((h, i) => {
-    const page = pages[pages.length - 1];
-    const need = page.length === 0 ? h : used + gap + h;
-    if (page.length > 0 && need > room) {
-      pages.push([i]);
-      used = h;
-      return;
-    }
-    page.push(i);
-    used = need;
-  });
-  return pages;
+export function listPage(count: number, perPage: number, page: number, showing?: number): ListPage {
+  const per = Math.max(1, perPage);
+  const pages = Math.max(1, Math.ceil(count / per));
+  const wanted = showing !== undefined && showing >= 0 ? Math.floor(showing / per) : page;
+  const at = Math.max(0, Math.min(pages - 1, wanted));
+  const first = at * per;
+  return { page: at, pages, first, count: Math.max(0, Math.min(per, count - first)) };
 }
