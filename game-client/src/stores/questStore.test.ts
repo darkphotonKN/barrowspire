@@ -28,23 +28,41 @@ const list = (over: Partial<QuestListPayload> = {}): QuestListPayload => ({
 describe("the quest store (FS-VHYYH R58)", () => {
   it("should hold nothing before the first quest list", () => {
     const { held, available, refusal } = createQuestStore().getState();
-    expect({ held, available, refusal }).toEqual({ held: [], available: [], refusal: null });
+    expect({ held, available, refusal }).toEqual({
+      held: [],
+      available: [],
+      refusal: null,
+    });
   });
 
   it("should let go of the whole list and any refusal on clear, as when the character leaves (R19)", () => {
     const store = createQuestStore();
     store.getState().apply(list());
-    store.getState().refuse({ command: "accept_quest", quest_id: "thin_the_dead", message: "x", reason: "busy" });
+    store
+      .getState()
+      .refuse({
+        command: "accept_quest",
+        quest_id: "thin_the_dead",
+        message: "x",
+        reason: "busy",
+      });
     store.getState().clear();
     const { held, available, cap, refusal } = store.getState();
-    expect({ held, available, cap, refusal }).toEqual({ held: [], available: [], cap: 0, refusal: null });
+    expect({ held, available, cap, refusal }).toEqual({
+      held: [],
+      available: [],
+      cap: 0,
+      refusal: null,
+    });
   });
 
   it("should hold the held quests with state and progress, the available ids and the cap after a quest list", () => {
     const store = createQuestStore();
     store.getState().apply(list());
     const { held, available, cap } = store.getState();
-    expect(held).toEqual([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }]);
+    expect(held).toEqual([
+      { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
+    ]);
     expect(available).toEqual(["the_bell_at_night"]);
     expect(cap).toBe(20);
   });
@@ -60,7 +78,14 @@ describe("the quest store (FS-VHYYH R58)", () => {
   it("should show the new count after a quest list then a progress message", () => {
     const store = createQuestStore();
     store.getState().apply(list());
-    store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" });
+    store
+      .getState()
+      .progress({
+        quest_id: "thin_the_dead",
+        objective: 0,
+        progress: 4,
+        state: "in_progress",
+      });
     expect(questLog(store.getState())[0].objectives[0].progress).toBe(4);
   });
 
@@ -74,7 +99,14 @@ describe("the quest store (FS-VHYYH R58)", () => {
         ],
       }),
     );
-    store.getState().progress({ quest_id: "a", objective: 1, progress: 5, state: "ready_to_turn_in" });
+    store
+      .getState()
+      .progress({
+        quest_id: "a",
+        objective: 1,
+        progress: 5,
+        state: "ready_to_turn_in",
+      });
     expect(store.getState().held).toEqual([
       { quest_id: "a", state: "ready_to_turn_in", progress: [1, 5] },
       { quest_id: "b", state: "in_progress", progress: [2] },
@@ -85,8 +117,22 @@ describe("the quest store (FS-VHYYH R58)", () => {
     const store = createQuestStore();
     store.getState().apply(list());
     const before = store.getState().held;
-    store.getState().progress({ quest_id: "the_first_stair", objective: 0, progress: 1, state: "ready_to_turn_in" });
-    store.getState().progress({ quest_id: "thin_the_dead", objective: 1, progress: 1, state: "in_progress" });
+    store
+      .getState()
+      .progress({
+        quest_id: "the_first_stair",
+        objective: 0,
+        progress: 1,
+        state: "ready_to_turn_in",
+      });
+    store
+      .getState()
+      .progress({
+        quest_id: "thin_the_dead",
+        objective: 1,
+        progress: 1,
+        state: "in_progress",
+      });
     expect(store.getState().held).toBe(before);
   });
 
@@ -94,13 +140,25 @@ describe("the quest store (FS-VHYYH R58)", () => {
     const sent = list();
     const store = createQuestStore();
     store.getState().apply(sent);
-    store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 9, state: "in_progress" });
+    store
+      .getState()
+      .progress({
+        quest_id: "thin_the_dead",
+        objective: 0,
+        progress: 9,
+        state: "in_progress",
+      });
     expect(sent.held[0].progress).toEqual([3]);
   });
 
   it("should keep the last refusal until it is cleared", () => {
     const store = createQuestStore();
-    const refusal = { command: "accept_quest", quest_id: "thin_the_dead", message: "Your quest log is full.", reason: "log_full" } as const;
+    const refusal = {
+      command: "accept_quest",
+      quest_id: "thin_the_dead",
+      message: "Your quest log is full.",
+      reason: "log_full",
+    } as const;
     store.getState().refuse(refusal);
     expect(store.getState().refusal).toEqual(refusal);
     store.getState().clearRefusal();
@@ -119,39 +177,81 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
     const [quest] = questLog(state());
     expect(quest.definition.name).toBe("Thin the Dead");
     expect(quest.state).toBe("in_progress");
-    expect(quest.objectives).toEqual([{ label: "Spire monsters put down", count: 15, progress: 3 }]);
+    expect(quest.objectives).toEqual([
+      { label: "Spire monsters put down", count: 15, progress: 3 },
+    ]);
   });
 
   it("should keep the log in the list's order whatever moves", () => {
     const s = state({
       held: [
-        { quest_id: "the_bell_at_night", state: "ready_to_turn_in", progress: [1] },
+        {
+          quest_id: "the_bell_at_night",
+          state: "ready_to_turn_in",
+          progress: [1],
+        },
         { quest_id: "thin_the_dead", state: "in_progress", progress: [0] },
       ],
     });
-    expect(questLog(s).map((q) => q.definition.id)).toEqual(["the_bell_at_night", "thin_the_dead"]);
+    expect(questLog(s).map((q) => q.definition.id)).toEqual([
+      "the_bell_at_night",
+      "thin_the_dead",
+    ]);
+  });
+
+  // owner, 2026-12-11, at the browser check: a quest done in order shows its steps up to the current one
+  it("should show a quest done in order up to its current step, a later step appearing as the one before is met", () => {
+    const rope = (progress: number[]) =>
+      questLog(state({ held: [{ quest_id: "who_held_the_rope", state: "in_progress", progress }] }))[0].objectives.map((o) => o.label);
+    expect(rope([0, 0, 0])).toEqual(["Ask the Pilgrim what he saw"]);
+    expect(rope([1, 0, 0])).toEqual(["Ask the Pilgrim what he saw", "Ask the Confessor about that night"]);
+    expect(rope([1, 1, 3])).toEqual(["Ask the Pilgrim what he saw", "Ask the Confessor about that night", "First-floor monsters put down"]);
+  });
+
+  it("should send the player to talk to a quest's current step alone, never a later one", () => {
+    const rope = (progress: number[]) => state({ held: [{ quest_id: "who_held_the_rope", state: "in_progress", progress }] });
+    expect(questsToTalkAbout(rope([0, 0, 0]), "pilgrim").map((q) => q.definition.id)).toEqual(["who_held_the_rope"]);
+    expect(questsToTalkAbout(rope([0, 0, 0]), "confessor")).toEqual([]);
+    expect(questsToTalkAbout(rope([1, 0, 0]), "confessor").map((q) => q.definition.id)).toEqual(["who_held_the_rope"]);
+    expect(questsToTalkAbout(rope([1, 0, 0]), "pilgrim")).toEqual([]);
   });
 
   it("should read an objective the server sent no progress for as 0", () => {
-    const [quest] = questLog(state({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [] }] }));
+    const [quest] = questLog(
+      state({
+        held: [
+          { quest_id: "thin_the_dead", state: "in_progress", progress: [] },
+        ],
+      }),
+    );
     expect(quest.objectives[0].progress).toBe(0);
   });
 
   it("should give the quests an NPC offers among the available ones", () => {
     const s = state({ available: ["the_bell_at_night", "the_first_stair"] });
-    expect(questsOffered(s, "gravedigger").map((q) => q.id)).toEqual(["the_bell_at_night"]);
-    expect(questsOffered(s, "warden").map((q) => q.id)).toEqual(["the_first_stair"]);
+    expect(questsOffered(s, "gravedigger").map((q) => q.id)).toEqual([
+      "the_bell_at_night",
+    ]);
+    expect(questsOffered(s, "warden").map((q) => q.id)).toEqual([
+      "the_first_stair",
+    ]);
     expect(questsOffered(s, "confessor")).toEqual([]);
   });
 
   it("should give the held quests ready to turn in to an NPC, and whether any quest is ready", () => {
     const s = state({
       held: [
-        { quest_id: "the_bell_at_night", state: "ready_to_turn_in", progress: [1] },
+        {
+          quest_id: "the_bell_at_night",
+          state: "ready_to_turn_in",
+          progress: [1],
+        },
         { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
       ],
     });
-    expect(questsReadyFor(s, "gravedigger").map((q) => q.definition.id)).toEqual(["the_bell_at_night"]);
+    expect(
+      questsReadyFor(s, "gravedigger").map((q) => q.definition.id),
+    ).toEqual(["the_bell_at_night"]);
     expect(questsReadyFor(s, "warden")).toEqual([]);
     expect(questsReadyFor(s, "confessor")).toEqual([]);
     expect(anyReady(s)).toBe(true);
@@ -159,7 +259,11 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
   });
 
   it("should not count a quest paying out as ready", () => {
-    const s = state({ held: [{ quest_id: "thin_the_dead", state: "paying_out", progress: [15] }] });
+    const s = state({
+      held: [
+        { quest_id: "thin_the_dead", state: "paying_out", progress: [15] },
+      ],
+    });
     expect(questsReadyFor(s, "warden")).toEqual([]);
     expect(anyReady(s)).toBe(false);
   });
@@ -172,18 +276,31 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
         { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
       ],
     });
-    expect(questsInProgressFor(s, "warden").map((q) => q.definition.id)).toEqual(["thin_the_dead"]);
+    expect(
+      questsInProgressFor(s, "warden").map((q) => q.definition.id),
+    ).toEqual(["thin_the_dead"]);
     expect(questsInProgressFor(s, "cottar")).toEqual([]);
     expect(questsInProgressFor(s, "confessor")).toEqual([]);
   });
 
   it("should give the held quests in progress that still ask the player to talk to an NPC with words for it (R55)", () => {
-    const talking = (progress: number, st: "in_progress" | "ready_to_turn_in" = "in_progress") =>
-      state({ held: [{ quest_id: "the_bell_at_night", state: st, progress: [progress] }] });
-    expect(questsToTalkAbout(talking(0), "bellringer").map((q) => q.definition.id)).toEqual(["the_bell_at_night"]);
+    const talking = (
+      progress: number,
+      st: "in_progress" | "ready_to_turn_in" = "in_progress",
+    ) =>
+      state({
+        held: [
+          { quest_id: "the_bell_at_night", state: st, progress: [progress] },
+        ],
+      });
+    expect(
+      questsToTalkAbout(talking(0), "bellringer").map((q) => q.definition.id),
+    ).toEqual(["the_bell_at_night"]);
     expect(questsToTalkAbout(talking(0), "warden")).toEqual([]);
     expect(questsToTalkAbout(talking(1), "bellringer")).toEqual([]);
-    expect(questsToTalkAbout(talking(1, "ready_to_turn_in"), "bellringer")).toEqual([]);
+    expect(
+      questsToTalkAbout(talking(1, "ready_to_turn_in"), "bellringer"),
+    ).toEqual([]);
     expect(questsToTalkAbout(state(), "bellringer")).toEqual([]);
   });
 
@@ -195,12 +312,27 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       giver: "warden",
       turn_in: "warden",
       prerequisites: { quests: [], min_level: 0 },
-      objectives: [{ label: "Ask the Confessor", count: 1, kind: "npc_talked", filter: { npc: "confessor" }, note: "Asked." }],
+      in_order: false,
+      objectives: [
+        {
+          label: "Ask the Confessor",
+          count: 1,
+          kind: "npc_talked",
+          filter: { npc: "confessor" },
+          note: "Asked.",
+        },
+      ],
       rewards: { gold: 0, experience: 0, items: [] },
       quest_lines: { offer: ["Go."], turn_in: ["Done."] },
     };
-    const s = state({ held: [{ quest_id: def.id, state: "in_progress", progress: [0] }] });
-    expect(questsToTalkAbout(s, "confessor", (id) => (id === def.id ? def : undefined))).toEqual([]);
+    const s = state({
+      held: [{ quest_id: def.id, state: "in_progress", progress: [0] }],
+    });
+    expect(
+      questsToTalkAbout(s, "confessor", (id) =>
+        id === def.id ? def : undefined,
+      ),
+    ).toEqual([]);
   });
 
   it("should count the held quests against the cap", () => {
@@ -212,7 +344,11 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
   it("should drop a held or available quest with no definition from every selector (R9)", () => {
     const s = state({
       held: [
-        { quest_id: "a_removed_quest", state: "ready_to_turn_in", progress: [1] },
+        {
+          quest_id: "a_removed_quest",
+          state: "ready_to_turn_in",
+          progress: [1],
+        },
         { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
       ],
       available: ["another_removed_quest"],
@@ -222,7 +358,9 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
     expect(anyReady(s)).toBe(false);
     expect(questsOffered(s, "warden")).toEqual([]);
     expect(questsReadyFor(s, "warden")).toEqual([]);
-    expect(questsInProgressFor(s, "warden").map((q) => q.definition.id)).toEqual(["thin_the_dead"]);
+    expect(
+      questsInProgressFor(s, "warden").map((q) => q.definition.id),
+    ).toEqual(["thin_the_dead"]);
   });
 
   it("should read the definitions it is given in place of the golden's", () => {
@@ -233,12 +371,24 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       giver: "keeper",
       turn_in: "keeper",
       prerequisites: { quests: [], min_level: 0 },
-      objectives: [{ label: "Beacon lit", count: 1, kind: "npc_talked", filter: { npc: "beacon" }, note: "Lit." }],
+      in_order: false,
+      objectives: [
+        {
+          label: "Beacon lit",
+          count: 1,
+          kind: "npc_talked",
+          filter: { npc: "beacon" },
+          note: "Lit.",
+        },
+      ],
       rewards: { gold: 0, experience: 0, items: [] },
       quest_lines: { offer: ["Go."], turn_in: ["Done."] },
     };
     const known = (id: string) => (id === def.id ? def : undefined);
-    const s = state({ held: [], available: ["light_the_beacon", "thin_the_dead"] });
+    const s = state({
+      held: [],
+      available: ["light_the_beacon", "thin_the_dead"],
+    });
     expect(questsOffered(s, "keeper", known)).toEqual([def]);
     expect(questsOffered(s, "warden", known)).toEqual([]);
   });
@@ -252,12 +402,29 @@ describe("the quest messages' guards (FS-VHYYH R28, R29)", () => {
     expect(isQuestList({ ...list(), held: null })).toBe(false);
     expect(isQuestList({ ...list(), available: [7] })).toBe(false);
     expect(isQuestList({ ...list(), cap: "20" })).toBe(false);
-    expect(isQuestList({ ...list(), held: [{ quest_id: "thin_the_dead", state: "done", progress: [10] }] })).toBe(false);
-    expect(isQuestList({ ...list(), held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: ["3"] }] })).toBe(false);
+    expect(
+      isQuestList({
+        ...list(),
+        held: [{ quest_id: "thin_the_dead", state: "done", progress: [10] }],
+      }),
+    ).toBe(false);
+    expect(
+      isQuestList({
+        ...list(),
+        held: [
+          { quest_id: "thin_the_dead", state: "in_progress", progress: ["3"] },
+        ],
+      }),
+    ).toBe(false);
   });
 
   it("should take a well-formed progress message and refuse a malformed one", () => {
-    const msg = { quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" };
+    const msg = {
+      quest_id: "thin_the_dead",
+      objective: 0,
+      progress: 4,
+      state: "in_progress",
+    };
     expect(isQuestProgress(msg)).toBe(true);
     expect(isQuestProgress({ ...msg, objective: -1 })).toBe(false);
     expect(isQuestProgress({ ...msg, objective: 0.5 })).toBe(false);
@@ -273,13 +440,28 @@ describe("the quest messages' guards (FS-VHYYH R28, R29)", () => {
         error: "Your quest log is full.",
         message: "Your quest log is full.",
         reason: "log_full",
-        payload: { quest_id: "thin_the_dead", message: "Your quest log is full.", reason: "log_full" },
+        payload: {
+          quest_id: "thin_the_dead",
+          message: "Your quest log is full.",
+          reason: "log_full",
+        },
       }),
-    ).toEqual({ command: "accept_quest", quest_id: "thin_the_dead", message: "Your quest log is full.", reason: "log_full" });
+    ).toEqual({
+      command: "accept_quest",
+      quest_id: "thin_the_dead",
+      message: "Your quest log is full.",
+      reason: "log_full",
+    });
   });
 
   it("should keep a refusal's words when its reason is one the client does not know, and fall back to the error", () => {
-    expect(questRefusalOf({ action: "abandon_quest", error: "no", reason: "mystery" })).toEqual({
+    expect(
+      questRefusalOf({
+        action: "abandon_quest",
+        error: "no",
+        reason: "mystery",
+      }),
+    ).toEqual({
       command: "abandon_quest",
       quest_id: "",
       message: "no",

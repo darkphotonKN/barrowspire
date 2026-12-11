@@ -98,9 +98,10 @@ func TestLoad_ShippedDefinitions_TheFirstStair_PassesTheFirstFloor(t *testing.T)
 }
 
 // The story's second part (owner, 2026-12-11, at the browser check): it
-// follows The Bell at Night, asks two talks at once, each with its line and
-// its journal note, and is turned in to the Bellringer, not its giver.
-func TestLoad_ShippedDefinitions_WhoHeldTheRope_FollowsTheBell(t *testing.T) {
+// follows The Bell at Night and is done in order, a step at a time: the
+// Pilgrim, then the Confessor, then the Spire's first floor; each step with its
+// journal note; turned in to the Bellringer, not its giver.
+func TestLoad_ShippedDefinitions_WhoHeldTheRope_FollowsTheBellInOrder(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
 
@@ -109,12 +110,18 @@ func TestLoad_ShippedDefinitions_WhoHeldTheRope_FollowsTheBell(t *testing.T) {
 	assert.Equal(t, "gravedigger", rope.Giver)
 	assert.Equal(t, "bellringer", rope.TurnIn)
 	assert.Equal(t, Prerequisites{Quests: []string{"the_bell_at_night"}, MinLevel: 5}, rope.Prerequisites)
-	require.Len(t, rope.Objectives, 2)
+	assert.True(t, rope.InOrder, "done a step at a time")
+	require.Len(t, rope.Objectives, 3)
 	for i, npc := range []string{"pilgrim", "confessor"} {
 		assert.Equal(t, facts.KindNPCTalked, rope.Objectives[i].Kind)
 		assert.Equal(t, map[string]string{facts.AttrNPC: npc}, rope.Objectives[i].Filter)
 		assert.Len(t, rope.Objectives[i].Line, 3, npc)
-		assert.NotEmpty(t, rope.Objectives[i].Note, npc)
+	}
+	assert.Equal(t, facts.KindMonsterKilled, rope.Objectives[2].Kind)
+	assert.Equal(t, map[string]string{facts.AttrPlace: facts.PlaceSpire, facts.AttrFloor: "1"}, rope.Objectives[2].Filter)
+	assert.Contains(t, rope.Objectives[1].Note, "\n\nWhere: ", "the step before the kills says where")
+	for _, o := range rope.Objectives {
+		assert.NotEmpty(t, o.Note)
 	}
 	assert.Equal(t, 100, rope.Rewards.Gold)
 	assert.Equal(t, []ItemReward{{TemplateID: "aa900000-0000-0000-0000-000000000002", Name: "Restoring Draught", Quantity: 1}}, rope.Rewards.Items)

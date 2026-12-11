@@ -48,6 +48,7 @@ type goldenQuest struct {
 	Giver         string             `json:"giver"`
 	TurnIn        string             `json:"turn_in"`
 	Prerequisites goldenPrerequisite `json:"prerequisites"`
+	InOrder       bool               `json:"in_order"`
 	Objectives    []goldenObjective  `json:"objectives"`
 	Rewards       goldenRewards      `json:"rewards"`
 	QuestLines    goldenQuestLines   `json:"quest_lines"`
@@ -94,6 +95,7 @@ func goldenOf(catalogue *Catalogue) questsGolden {
 		q := goldenQuest{
 			ID: d.ID, Name: d.Name, Description: d.Description, Giver: d.Giver, TurnIn: d.TurnIn,
 			Prerequisites: goldenPrerequisite{Quests: append([]string{}, d.Prerequisites.Quests...), MinLevel: d.Prerequisites.MinLevel},
+			InOrder:       d.InOrder,
 			Objectives:    []goldenObjective{},
 			Rewards:       goldenRewards{Gold: d.Rewards.Gold, Experience: d.Rewards.Experience, Items: []goldenItemsLine{}},
 			QuestLines:    goldenQuestLines{Offer: d.Lines.Offer, TurnIn: d.Lines.TurnIn, InProgress: d.Lines.InProgress},

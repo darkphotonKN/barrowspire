@@ -31,6 +31,7 @@ type definitionFile struct {
 	Giver         string            `yaml:"giver"`
 	TurnIn        string            `yaml:"turn_in"`
 	Prerequisites prerequisitesFile `yaml:"prerequisites"`
+	InOrder       bool              `yaml:"in_order"`
 	Objectives    []objectiveFile   `yaml:"objectives"`
 	Rewards       rewardsFile       `yaml:"rewards"`
 	QuestLines    questLinesFile    `yaml:"quest_lines"`
@@ -488,6 +489,7 @@ func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition
 			Quests:   f.Prerequisites.Quests,
 			MinLevel: f.Prerequisites.MinLevel,
 		},
+		InOrder: f.InOrder,
 		Rewards: Rewards{Gold: f.Rewards.Gold, Experience: f.Rewards.Experience},
 		Lines: QuestLines{
 			Offer:      f.QuestLines.Offer.pages,

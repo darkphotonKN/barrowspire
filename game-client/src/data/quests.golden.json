@@ -10,6 +10,7 @@
         "quests": [],
         "min_level": 0
       },
+      "in_order": false,
       "objectives": [
         {
           "label": "Ask the Bellringer about the bell",
@@ -55,6 +56,7 @@
         "quests": [],
         "min_level": 0
       },
+      "in_order": false,
       "objectives": [
         {
           "label": "Tell the Cottar about his boy",
@@ -97,6 +99,7 @@
         "quests": [],
         "min_level": 0
       },
+      "in_order": false,
       "objectives": [
         {
           "label": "Climb past the first floor",
@@ -136,6 +139,7 @@
         "quests": [],
         "min_level": 0
       },
+      "in_order": false,
       "objectives": [
         {
           "label": "Spire monsters put down",
@@ -174,7 +178,7 @@
     {
       "id": "who_held_the_rope",
       "name": "Who Held the Rope",
-      "description": "The Bellringer swears no one was at the rope, and the Gravedigger\ndoes not believe in bells that ring themselves.\n\nAsk the Pilgrim, who sleeps by the chapel wall, what he saw. Ask\nthe Confessor whose name is written for that night. Then take what\nyou learn to the Bellringer.",
+      "description": "The Bellringer swears no one was at the rope, and the Gravedigger\ndoes not believe in bells that ring themselves.\n\nStart with the Pilgrim, who sleeps by the chapel wall. He sees\nmore than he says.",
       "giver": "gravedigger",
       "turn_in": "bellringer",
       "prerequisites": {
@@ -183,6 +187,7 @@
         ],
         "min_level": 5
       },
+      "in_order": true,
       "objectives": [
         {
           "label": "Ask the Pilgrim what he saw",
@@ -196,7 +201,7 @@
             "That night I saw a woman go up the tower stair.\nGrey hood. No lamp.",
             "She didn't come down. Not by the stair."
           ],
-          "note": "The Pilgrim saw a woman in a grey hood go up the tower stair with\nno lamp. She never came down it."
+          "note": "The Pilgrim saw a woman in a grey hood go up the tower stair with\nno lamp. She never came down it. The Confessor writes down every\nname in the town: ask him who it was."
         },
         {
           "label": "Ask the Confessor about that night",
@@ -210,7 +215,17 @@
             "One name is written for it. Maren.\nThe Bellringer's sister.",
             "She went up the Spire a year ago. She did not come back."
           ],
-          "note": "The Confessor's book holds one name for that night: Maren, the\nBellringer's sister, who went up the Spire a year ago and never\ncame back."
+          "note": "The Confessor's book holds one name for that night: Maren, the\nBellringer's sister, who went up the Spire a year ago. If she came\nback down, she came down through its first floor. Clear a way\nthrough it and look for her.\n\nWhere: the Spire's first floor, through the door at the north end\nof the town."
+        },
+        {
+          "label": "First-floor monsters put down",
+          "count": 8,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "1",
+            "place": "spire"
+          },
+          "note": "No sign of Maren on the first floor. Only the dead, and fewer of\nthem now. The Bellringer should hear what you found."
         }
       ],
       "rewards": {
@@ -227,14 +242,14 @@
       "quest_lines": {
         "offer": [
           "The Bellringer says no one was at the rope. I don't believe in bells that ring themselves.",
-          "The Pilgrim sleeps by the chapel wall, and the Confessor writes\ndown every name. Ask them both. Then go to the Bellringer, not me."
+          "Start with the Pilgrim. He sleeps by the chapel wall and sees\nmore than he lets on. Whatever you find, take it to the Bellringer."
         ],
         "turn_in": [
-          "Maren. You're sure that's the name he wrote.",
+          "Maren. And the first floor quiet, and no sign of her.",
           "She always said she'd ring it when she came home.\nTake this. And leave me be a while."
         ],
         "in_progress": [
-          "You've more questions in your face than answers.\nAsk them elsewhere first."
+          "You've more questions in your face than answers.\nCome back when you know something."
         ]
       }
     }

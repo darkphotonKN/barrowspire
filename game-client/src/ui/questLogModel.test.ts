@@ -38,15 +38,17 @@ describe("questLogView (FS-VHYYH R49)", () => {
   });
 
   // owner, 2026-12-11, at the browser check: every stage has words in the log, added as it is reached
-  it("should add each met objective's journal note under the description, in the objectives' order, as it is met", () => {
+  it("should add each met step's journal note under the description, in order, as it is met", () => {
     const rope = (progress: number[], state: HeldQuestPayload["state"] = "in_progress") =>
       questLogView(source([{ quest_id: "who_held_the_rope", state, progress }])).entries[0].journal;
-    expect(rope([0, 0])).toEqual([]);
-    const [pilgrim, confessor] = [expect.stringContaining("The Pilgrim saw"), expect.stringContaining("The Confessor's book")];
-    expect(rope([1, 0])).toEqual([pilgrim]);
-    expect(rope([0, 1])).toEqual([confessor]);
-    expect(rope([1, 1], "ready_to_turn_in")).toEqual([pilgrim, confessor]);
-    expect(rope([1, 1], "paying_out")).toEqual([pilgrim, confessor]);
+    const pilgrim = expect.stringContaining("The Pilgrim saw");
+    const confessor = expect.stringContaining("The Confessor's book");
+    const floor = expect.stringContaining("No sign of Maren");
+    expect(rope([0, 0, 0])).toEqual([]);
+    expect(rope([1, 0, 0])).toEqual([pilgrim]);
+    expect(rope([1, 1, 5])).toEqual([pilgrim, confessor]);
+    expect(rope([1, 1, 8], "ready_to_turn_in")).toEqual([pilgrim, confessor, floor]);
+    expect(rope([1, 1, 8], "paying_out")).toEqual([pilgrim, confessor, floor]);
   });
 
   it("should add a counted objective's note only once its count is met", () => {

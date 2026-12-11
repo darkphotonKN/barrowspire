@@ -1,22 +1,23 @@
 # FS-VHYYH §H R61: the story's second part (owner, 2026-12-11, at the browser
 # check: a talk quest that shows the whole flow). It follows The Bell at
-# Night, asks for two talks at once, each closing a stage of its journal, and
-# is turned in to another NPC than its giver. Names, text and amounts are
-# drafts.
+# Night and is done in order (in_order): each step shows only once the one
+# before it is met, and each step's note, added to the journal as it is met,
+# says where to go next. Turned in to another NPC than its giver. Names, text
+# and amounts are drafts.
 id: who_held_the_rope
 name: Who Held the Rope
 description: |-
   The Bellringer swears no one was at the rope, and the Gravedigger
   does not believe in bells that ring themselves.
 
-  Ask the Pilgrim, who sleeps by the chapel wall, what he saw. Ask
-  the Confessor whose name is written for that night. Then take what
-  you learn to the Bellringer.
+  Start with the Pilgrim, who sleeps by the chapel wall. He sees
+  more than he says.
 giver: gravedigger
 turn_in: bellringer
 prerequisites:
   quests: [the_bell_at_night]
   min_level: 5
+in_order: true
 objectives:
   - kind: npc_talked
     filter:
@@ -31,7 +32,8 @@ objectives:
       - She didn't come down. Not by the stair.
     note: |-
       The Pilgrim saw a woman in a grey hood go up the tower stair with
-      no lamp. She never came down it.
+      no lamp. She never came down it. The Confessor writes down every
+      name in the town: ask him who it was.
   - kind: npc_talked
     filter:
       npc: confessor
@@ -45,8 +47,21 @@ objectives:
       - She went up the Spire a year ago. She did not come back.
     note: |-
       The Confessor's book holds one name for that night: Maren, the
-      Bellringer's sister, who went up the Spire a year ago and never
-      came back.
+      Bellringer's sister, who went up the Spire a year ago. If she came
+      back down, she came down through its first floor. Clear a way
+      through it and look for her.
+
+      Where: the Spire's first floor, through the door at the north end
+      of the town.
+  - kind: monster_killed
+    filter:
+      place: spire
+      floor: "1"
+    count: 8
+    label: First-floor monsters put down
+    note: |-
+      No sign of Maren on the first floor. Only the dead, and fewer of
+      them now. The Bellringer should hear what you found.
 rewards:
   gold: 100
   items:
@@ -56,13 +71,13 @@ quest_lines:
   offer:
     - The Bellringer says no one was at the rope. I don't believe in bells that ring themselves.
     - |-
-      The Pilgrim sleeps by the chapel wall, and the Confessor writes
-      down every name. Ask them both. Then go to the Bellringer, not me.
+      Start with the Pilgrim. He sleeps by the chapel wall and sees
+      more than he lets on. Whatever you find, take it to the Bellringer.
   in_progress: |-
     You've more questions in your face than answers.
-    Ask them elsewhere first.
+    Come back when you know something.
   turn_in:
-    - Maren. You're sure that's the name he wrote.
+    - Maren. And the first floor quiet, and no sign of her.
     - |-
       She always said she'd ring it when she came home.
       Take this. And leave me be a while.

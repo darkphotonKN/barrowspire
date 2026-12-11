@@ -23,7 +23,10 @@ const quest = (id: string, giver: string, turnIn = giver): QuestDef => ({
   giver,
   turn_in: turnIn,
   prerequisites: { quests: [], min_level: 0 },
-  objectives: [{ label: "x", count: 1, kind: "npc_talked", filter: {}, note: "x" }],
+  in_order: false,
+  objectives: [
+    { label: "x", count: 1, kind: "npc_talked", filter: {}, note: "x" },
+  ],
   rewards: { gold: 0, experience: 0, items: [] },
   quest_lines: { offer: ["o"], turn_in: ["t"] },
 });
@@ -31,7 +34,16 @@ const quest = (id: string, giver: string, turnIn = giver): QuestDef => ({
 /** A quest given and taken by the warden that asks the player to talk to the bellringer, who has words for it. */
 const asking: QuestDef = {
   ...quest("asking", "warden"),
-  objectives: [{ label: "Ask the Bellringer", count: 1, kind: "npc_talked", filter: { npc: "bellringer" }, line: ["Well?"], note: "Asked." }],
+  objectives: [
+    {
+      label: "Ask the Bellringer",
+      count: 1,
+      kind: "npc_talked",
+      filter: { npc: "bellringer" },
+      line: ["Well?"],
+      note: "Asked.",
+    },
+  ],
 };
 
 const defs: Record<string, QuestDef> = {
@@ -42,7 +54,11 @@ const defs: Record<string, QuestDef> = {
 };
 const definitions = (id: string) => defs[id];
 
-const view = (over: Partial<QuestListView> = {}): QuestListView => ({ held: [], available: [], ...over });
+const view = (over: Partial<QuestListView> = {}): QuestListView => ({
+  held: [],
+  available: [],
+  ...over,
+});
 
 describe("questMarkKind (FS-VHYYH R54)", () => {
   it("should mark the giver of an available quest, and nobody else", () => {
@@ -52,72 +68,125 @@ describe("questMarkKind (FS-VHYYH R54)", () => {
   });
 
   it("should mark the turn-in NPC of a ready quest, not its giver", () => {
-    const v = view({ held: [{ quest_id: "handed", state: "ready_to_turn_in", progress: [1] }] });
+    const v = view({
+      held: [{ quest_id: "handed", state: "ready_to_turn_in", progress: [1] }],
+    });
     expect(questMarkKind(v, "warden", definitions)).toBe("ready");
     expect(questMarkKind(v, "smith", definitions)).toBeNull();
   });
 
   it("should let ready win over available on the same NPC", () => {
-    const v = view({ available: ["offered"], held: [{ quest_id: "handed", state: "ready_to_turn_in", progress: [1] }] });
+    const v = view({
+      available: ["offered"],
+      held: [{ quest_id: "handed", state: "ready_to_turn_in", progress: [1] }],
+    });
     expect(questMarkKind(v, "warden", definitions)).toBe("ready");
   });
 
   // owner, 2026-12-11, at the browser check: the NPC a held quest sends the player to wears a question mark
   it("should mark the NPC a quest in progress still asks the player to talk to, and not once that talk is done", () => {
-    const held = (progress: number) => view({ held: [{ quest_id: "asking", state: "in_progress", progress: [progress] }] });
+    const held = (progress: number) =>
+      view({
+        held: [
+          { quest_id: "asking", state: "in_progress", progress: [progress] },
+        ],
+      });
     expect(questMarkKind(held(0), "bellringer", definitions)).toBe("talk");
     expect(questMarkKind(held(0), "warden", definitions)).toBeNull();
     expect(questMarkKind(held(1), "bellringer", definitions)).toBeNull();
-    expect(questMarkKind(view({ available: ["asking"] }), "bellringer", definitions)).toBeNull();
+    expect(
+      questMarkKind(view({ available: ["asking"] }), "bellringer", definitions),
+    ).toBeNull();
   });
 
   it("should let ready win over a talk, and a talk over available, on the same NPC", () => {
-    const talking = { quest_id: "asking", state: "in_progress" as const, progress: [0] };
+    const talking = {
+      quest_id: "asking",
+      state: "in_progress" as const,
+      progress: [0],
+    };
     const ready = { ...quest("back", "smith", "bellringer"), id: "back" };
     const offered = quest("given", "bellringer");
     const more = (id: string) => ({ ...defs, back: ready, given: offered })[id];
-    expect(questMarkKind(view({ held: [talking], available: ["given"] }), "bellringer", more)).toBe("talk");
-    expect(questMarkKind(view({ held: [talking, { quest_id: "back", state: "ready_to_turn_in", progress: [1] }] }), "bellringer", more)).toBe("ready");
+    expect(
+      questMarkKind(
+        view({ held: [talking], available: ["given"] }),
+        "bellringer",
+        more,
+      ),
+    ).toBe("talk");
+    expect(
+      questMarkKind(
+        view({
+          held: [
+            talking,
+            { quest_id: "back", state: "ready_to_turn_in", progress: [1] },
+          ],
+        }),
+        "bellringer",
+        more,
+      ),
+    ).toBe("ready");
   });
 
-  it.each(["in_progress", "paying_out"] as const)("should show no mark for a held quest %s", (state) => {
-    const v = view({ held: [{ quest_id: "handed", state, progress: [0] }] });
-    expect(questMarkKind(v, "warden", definitions)).toBeNull();
-    expect(questMarkKind(v, "smith", definitions)).toBeNull();
-  });
+  it.each(["in_progress", "paying_out"] as const)(
+    "should show no mark for a held quest %s",
+    (state) => {
+      const v = view({ held: [{ quest_id: "handed", state, progress: [0] }] });
+      expect(questMarkKind(v, "warden", definitions)).toBeNull();
+      expect(questMarkKind(v, "smith", definitions)).toBeNull();
+    },
+  );
 
   it("should show no mark for a quest not available, nor one the golden lacks (R9, R31)", () => {
     expect(questMarkKind(view(), "warden", definitions)).toBeNull();
-    expect(questMarkKind(view({ available: ["void"] }), "warden", definitions)).toBeNull();
+    expect(
+      questMarkKind(view({ available: ["void"] }), "warden", definitions),
+    ).toBeNull();
   });
 
   it("should show no mark over an NPC without an id", () => {
-    expect(questMarkKind(view({ available: ["offered"] }), "", definitions)).toBeNull();
-    expect(questMarkKind(view({ available: ["offered"] }), undefined, definitions)).toBeNull();
+    expect(
+      questMarkKind(view({ available: ["offered"] }), "", definitions),
+    ).toBeNull();
+    expect(
+      questMarkKind(view({ available: ["offered"] }), undefined, definitions),
+    ).toBeNull();
   });
 
   it("should read the golden's definitions by default", () => {
-    expect(questMarkKind(view({ available: ["thin_the_dead"] }), "warden")).toBe("available");
+    expect(
+      questMarkKind(view({ available: ["thin_the_dead"] }), "warden"),
+    ).toBe("available");
   });
 });
 
 describe("questMarkShapes (FS-VHYYH R54)", () => {
-  it.each(["available", "ready"] as const)("should stand the %s mark on its foot, centred, within its height", (kind) => {
-    const shapes = questMarkShapes(kind, 100, 50);
-    expect(shapes.length).toBeGreaterThan(1);
-    const points = shapes.flat();
-    expect(Math.max(...points.map((p) => p.y))).toBeCloseTo(50);
-    expect(Math.min(...points.map((p) => p.y))).toBeGreaterThanOrEqual(50 - QUEST_MARK_H - 1e-9);
-    const xs = points.map((p) => p.x);
-    expect(Math.max(...xs) - 100).toBeCloseTo(100 - Math.min(...xs), 0);
-  });
+  it.each(["available", "ready"] as const)(
+    "should stand the %s mark on its foot, centred, within its height",
+    (kind) => {
+      const shapes = questMarkShapes(kind, 100, 50);
+      expect(shapes.length).toBeGreaterThan(1);
+      const points = shapes.flat();
+      expect(Math.max(...points.map((p) => p.y))).toBeCloseTo(50);
+      expect(Math.min(...points.map((p) => p.y))).toBeGreaterThanOrEqual(
+        50 - QUEST_MARK_H - 1e-9,
+      );
+      const xs = points.map((p) => p.x);
+      expect(Math.max(...xs) - 100).toBeCloseTo(100 - Math.min(...xs), 0);
+    },
+  );
 
   it("should draw the two marks differently", () => {
-    expect(questMarkShapes("available", 0, 0)).not.toEqual(questMarkShapes("ready", 0, 0));
+    expect(questMarkShapes("available", 0, 0)).not.toEqual(
+      questMarkShapes("ready", 0, 0),
+    );
   });
 
   it("should draw a talk's mark as the question mark (owner, 2026-12-11)", () => {
-    expect(questMarkShapes("talk", 100, 50)).toEqual(questMarkShapes("ready", 100, 50));
+    expect(questMarkShapes("talk", 100, 50)).toEqual(
+      questMarkShapes("ready", 100, 50),
+    );
   });
 });
 
@@ -148,7 +217,14 @@ describe("paintMarkerShapes (FS-MRZH7 req 4)", () => {
   it("should fill every shape before outlining any", () => {
     const { g, calls } = recorder();
     paintMarkerShapes(g, questMarkShapes("available", 0, 0));
-    expect(calls.map((c) => c[0])).toEqual(["fillStyle", "fillPoints", "fillPoints", "lineStyle", "strokePoints", "strokePoints"]);
+    expect(calls.map((c) => c[0])).toEqual([
+      "fillStyle",
+      "fillPoints",
+      "fillPoints",
+      "lineStyle",
+      "strokePoints",
+      "strokePoints",
+    ]);
   });
 });
 
@@ -164,12 +240,19 @@ describe("a field's quest mark outline (FS-X2F2H R54; I-VHYYH-19)", () => {
   };
 
   it("should be thinner than the outline the field's names wear", () => {
-    expect(FIELD_QUEST_MARK_STROKE).toBeLessThan(FIELD_MARKER_OUTLINE.thickness);
+    expect(FIELD_QUEST_MARK_STROKE).toBeLessThan(
+      FIELD_MARKER_OUTLINE.thickness,
+    );
     expect(FIELD_QUEST_MARK_STROKE).toBeGreaterThan(0);
   });
 
-  it.each(["available", "ready"] as const)("should leave the %s mark's stem at least as much amber as outline", (kind) => {
-    // half the stroke falls inside each edge
-    expect(stemFoot(kind) - FIELD_QUEST_MARK_STROKE).toBeGreaterThanOrEqual(FIELD_QUEST_MARK_STROKE);
-  });
+  it.each(["available", "ready"] as const)(
+    "should leave the %s mark's stem at least as much amber as outline",
+    (kind) => {
+      // half the stroke falls inside each edge
+      expect(stemFoot(kind) - FIELD_QUEST_MARK_STROKE).toBeGreaterThanOrEqual(
+        FIELD_QUEST_MARK_STROKE,
+      );
+    },
+  );
 });

@@ -118,7 +118,7 @@ export function questLogView(
     id: definition.id,
     name: definition.name,
     description: definition.description,
-    journal: definition.objectives.filter((o, i) => objectives[i].progress >= o.count).map((o) => o.note),
+    journal: definition.objectives.filter((o, i) => i < objectives.length && objectives[i].progress >= o.count).map((o) => o.note),
     state,
     mark: state === "ready_to_turn_in" ? READY_MARK : state === "paying_out" ? PAYING_MARK : null,
     objectives: objectives.map(({ label, count, progress }) => ({

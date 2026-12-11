@@ -130,11 +130,22 @@ export interface QuestObjectiveView {
   progress: number;
 }
 
-/** A held quest with its definition: what the log and the dialogue rows draw. */
+/**
+ * A held quest with its definition: what the log and the dialogue rows draw. Its `objectives` are the ones the
+ * player sees, in the definition's order: every one, or for a quest done in order the steps up to the first
+ * not yet met, so `objectives[i]` is the definition's `objectives[i]` while it is shown.
+ */
 export interface HeldQuestView {
   definition: QuestDef;
   state: QuestState;
   objectives: QuestObjectiveView[];
+}
+
+/** How many of a quest's objectives the player sees: all, or for one done in order up to its first unmet step. */
+function shownSteps(definition: QuestDef, progress: readonly number[]): number {
+  if (!definition.in_order) return definition.objectives.length;
+  const current = definition.objectives.findIndex((o, i) => (progress[i] ?? 0) < o.count);
+  return current < 0 ? definition.objectives.length : current + 1;
 }
 
 /** The quest log's rows (R49): every held quest with a definition, in the list's order. */
@@ -146,7 +157,9 @@ export function questLog(view: QuestListView, definitions: QuestDefinitions = qu
     rows.push({
       definition,
       state: held.state,
-      objectives: definition.objectives.map((o, i) => ({ label: o.label, count: o.count, progress: held.progress[i] ?? 0 })),
+      objectives: definition.objectives
+        .slice(0, shownSteps(definition, held.progress))
+        .map((o, i) => ({ label: o.label, count: o.count, progress: held.progress[i] ?? 0 })),
     });
   }
   return rows;
@@ -182,11 +195,14 @@ export function talkObjective(definition: QuestDef, npcId: string): QuestObjecti
 
 /**
  * The held quests in progress that still ask the player to talk to this NPC (R55): a talk objective naming
- * it, with a line, whose progress is below its count. Each is a talk row on the NPC's card.
+ * it, with a line, shown (for a quest done in order, its current step) and whose progress is below its
+ * count. Each is a talk row on the NPC's card, and the NPC's question mark (R54).
  */
 export function questsToTalkAbout(view: QuestListView, npcId: string, definitions: QuestDefinitions = questDefinition): HeldQuestView[] {
   return questLog(view, definitions).filter(
-    (q) => q.state === "in_progress" && q.definition.objectives.some((o, i) => talksWith(o, npcId) && q.objectives[i].progress < o.count),
+    (q) =>
+      q.state === "in_progress" &&
+      q.definition.objectives.some((o, i) => talksWith(o, npcId) && i < q.objectives.length && q.objectives[i].progress < o.count),
   );
 }
 

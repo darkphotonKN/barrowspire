@@ -66,6 +66,11 @@ export interface QuestDef {
   giver: string;
   turn_in: string;
   prerequisites: { quests: string[]; min_level: number };
+  /**
+   * The objectives are steps, done in order: only the first not yet met counts, and the player sees the
+   * steps up to it, a later one appearing as the one before it is met (owner, 2026-12-11, at the browser check).
+   */
+  in_order: boolean;
   objectives: QuestObjectiveDef[];
   rewards: QuestRewards;
   quest_lines: QuestLines;
@@ -147,7 +152,8 @@ function linesFaults(l: unknown, at: string, faults: Faults) {
 
 function questFaults(q: unknown, at: string, seen: Set<string>, faults: Faults) {
   if (!isObject(q)) return void faults.push(`${at}: want an object`);
-  unknownKeys(q, ["id", "name", "description", "giver", "turn_in", "prerequisites", "objectives", "rewards", "quest_lines"], at, faults);
+  unknownKeys(q, ["id", "name", "description", "giver", "turn_in", "prerequisites", "in_order", "objectives", "rewards", "quest_lines"], at, faults);
+  if (typeof q.in_order !== "boolean") faults.push(`${at}.in_order: want true or false`);
   for (const key of ["id", "name", "description", "giver", "turn_in"]) requireText(q, key, at, faults);
   if (isText(q.id)) {
     if (seen.has(q.id)) faults.push(`${at}.id: ${q.id} twice`);

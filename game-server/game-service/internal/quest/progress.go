@@ -98,13 +98,19 @@ func (t *tracker) countLocked(catalogue *Catalogue, fact facts.Fact) (advances [
 		}
 		var advanced []int
 		for i, objective := range def.Objectives {
-			if progress[i] >= objective.Count || !objective.matches(fact) {
+			if progress[i] >= objective.Count {
 				continue
 			}
-			progress[i] = min(progress[i]+fact.Count, objective.Count)
-			advanced = append(advanced, i)
-			if progress[i] == objective.Count {
-				met = true
+			if objective.matches(fact) {
+				progress[i] = min(progress[i]+fact.Count, objective.Count)
+				advanced = append(advanced, i)
+				if progress[i] == objective.Count {
+					met = true
+				}
+			}
+			if def.InOrder {
+				// a step's quest counts its current step alone (R16)
+				break
 			}
 		}
 		if len(advanced) == 0 {

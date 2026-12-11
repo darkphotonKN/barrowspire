@@ -32,6 +32,8 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["prerequisite quests that are not ids", (f) => (f.quests[1].prerequisites.quests = [1]), "quests[1].prerequisites.quests"],
     ["a negative minimum level", (f) => (f.quests[0].prerequisites.min_level = -1), "quests[0].prerequisites.min_level"],
     ["no objective", (f) => (f.quests[0].objectives = []), "quests[0].objectives"],
+    ["no in-order flag", (f) => delete f.quests[0].in_order, "quests[0].in_order"],
+    ["an in-order flag that is not true or false", (f) => (f.quests[4].in_order = "yes"), "quests[4].in_order"],
     ["an objective with no label", (f) => delete f.quests[0].objectives[0].label, "quests[0].objectives[0].label"],
     ["an objective with no journal note", (f) => delete f.quests[0].objectives[0].note, "quests[0].objectives[0].note"],
     ["an empty journal note", (f) => (f.quests[4].objectives[1].note = ""), "quests[4].objectives[1].note"],

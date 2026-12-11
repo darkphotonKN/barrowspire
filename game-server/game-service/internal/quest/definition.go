@@ -18,8 +18,13 @@ type Definition struct {
 	// TurnIn is the turn-in NPC's id: the giver when the file names none.
 	TurnIn        string
 	Prerequisites Prerequisites
-	// Objectives all count at once, in no order (R16); at least one.
+	// Objectives all count at once, in no order (R16), unless InOrder; at
+	// least one.
 	Objectives []Objective
+	// InOrder makes the objectives steps: only the first not yet met counts,
+	// and a fact that meets it spills nothing into the next (R16; owner,
+	// 2026-12-11, at the browser check).
+	InOrder bool
 	Rewards    Rewards
 	Lines      QuestLines
 }

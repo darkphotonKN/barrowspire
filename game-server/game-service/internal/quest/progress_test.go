@@ -36,7 +36,18 @@ func killQuests() *Catalogue {
 		quest("floor_boss", kill(1, map[string]string{facts.AttrBoss: "true", facts.AttrFloor: "3"})),
 		quest("first_floor", Objective{Kind: facts.KindFloorPassed, Filter: map[string]string{facts.AttrFloor: "1"}, Count: 1, Label: "Pass"}),
 		quest("escape", Objective{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Escape"}),
+		steps(),
 	})
+}
+
+// steps is a quest done in order (owner, 2026-12-11, at the browser check):
+// two ghouls, then a boss, then three of anything.
+func steps() Definition {
+	return Definition{ID: "steps", Name: "steps", Giver: "warden", TurnIn: "warden", InOrder: true, Objectives: []Objective{
+		{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrMonster: "ghoul"}, Count: 2, Label: "Ghouls"},
+		{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrBoss: "true"}, Count: 1, Label: "Boss"},
+		{Kind: facts.KindMonsterKilled, Filter: map[string]string{}, Count: 3, Label: "Anything"},
+	}}
 }
 
 // newKillRig is a quest rig over killQuests whose saver runs, saving only
@@ -341,6 +352,37 @@ func TestConsumeFact_ObjectivesInAnyOrder_ReadyOnTheLast(t *testing.T) {
 	assert.Equal(t, progressMessage{QuestID: "bosses", Objective: 0, Progress: 1, State: "ready_to_turn_in"}, rig.awaitProgress(t))
 	_, state := rig.heldProgress(t, "bosses")
 	assert.Equal(t, StateReady, state)
+}
+
+// A quest done in order counts its first objective not yet met and no other:
+// a later step's fact counts nothing until the steps before it are met, a
+// fact that meets a step spills nothing into the next, and the quest is ready
+// on the last step (owner, 2026-12-11, at the browser check).
+func TestConsumeFact_InOrder_OnlyTheCurrentStepCounts(t *testing.T) {
+	rig := newKillRig(t)
+	rig.stored(StateInProgress, "steps", 0, 0, 0)
+	rig.seat(t)
+
+	rig.module.ConsumeFact(rig.kill("lich", facts.AttrBoss))
+	progress, _ := rig.heldProgress(t, "steps")
+	assert.Equal(t, []int{0, 0, 0}, progress, "the boss is the second step: not yet")
+
+	three := rig.kill("ghoul")
+	three.Count = 3
+	rig.module.ConsumeFact(three)
+	assert.Equal(t, progressMessage{QuestID: "steps", Objective: 0, Progress: 2, State: "in_progress"}, rig.awaitProgress(t))
+	progress, _ = rig.heldProgress(t, "steps")
+	assert.Equal(t, []int{2, 0, 0}, progress, "the third ghoul spills into no later step")
+
+	rig.module.ConsumeFact(rig.kill("ghoul", facts.AttrBoss))
+	assert.Equal(t, progressMessage{QuestID: "steps", Objective: 1, Progress: 1, State: "in_progress"}, rig.awaitProgress(t))
+	progress, _ = rig.heldProgress(t, "steps")
+	assert.Equal(t, []int{2, 1, 0}, progress, "one boss meets the second step alone, not the third too")
+
+	many := rig.kill("ghoul")
+	many.Count = 3
+	rig.module.ConsumeFact(many)
+	assert.Equal(t, progressMessage{QuestID: "steps", Objective: 2, Progress: 3, State: "ready_to_turn_in"}, rig.awaitProgress(t))
 }
 
 // A quest ready, paying out or done counts nothing more, and is not sent.

@@ -56,6 +56,7 @@ turn_in: smith
 prerequisites:
   quests: [talk]
   min_level: 2
+in_order: true
 objectives:
   - kind: monster_killed
     filter:
@@ -100,6 +101,7 @@ func TestLoadFrom_ValidDefinitions_ReadEveryField(t *testing.T) {
 		Giver:         "warden",
 		TurnIn:        "smith",
 		Prerequisites: Prerequisites{Quests: []string{"talk"}, MinLevel: 2},
+		InOrder:       true,
 		Objectives: []Objective{
 			{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrMonster: "bone_archer", facts.AttrElite: "false"}, Count: 10, Label: "Bone archers put down", Note: "Ten fewer on the stair."},
 			{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Come back", Note: "You walked back out."},

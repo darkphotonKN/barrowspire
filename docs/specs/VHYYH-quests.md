@@ -99,7 +99,12 @@ from the Warden ship with it so the engine can be played.
 15. A fact advances an objective when the character holds the quest in progress, the objective's
     fact kind is the fact's, every filter attribute equals the fact's, and the objective is not
     yet met. Progress rises by the fact's count and never passes the objective's count.
-16. A quest's objectives all count at once, in no order.
+16. A quest's objectives all count at once, in no order. *(Owner, 2026-12-11, at the browser
+    check:)* unless its definition says `in_order`: then its objectives are **steps**. Only the
+    first step not yet met counts; a fact that meets it spills nothing into the next; the
+    player sees the steps up to the current one, a later step appearing in the log and the
+    tracker as the one before it is met; and only the current step's talk is offered and marked
+    (R54, R55). Each step's note (R4), added to the journal as it is met, says what comes next.
 17. Progress is kept when the delver dies.
 18. No package may import the quest package except the code that wires it at startup; a test
     fails the build otherwise.
@@ -382,10 +387,11 @@ from the Warden ship with it so the engine can be played.
       floor 1). Gold. It has an in-progress line, its offer runs over two pages, and its
       description ends with a "Where:" line. (Owner, 2026-12-11, at the browser check.)
     - *(Owner, 2026-12-11, at the browser check: a talk quest that shows the whole flow.)* The
-      story's second part, requiring the story done and level 5: the Gravedigger asks the player
-      to ask the Pilgrim what he saw and the Confessor whose name is written for that night, two
-      talks at once, each with its line over three pages and its journal note, then to take it
-      to the Bellringer, who turns it in. Gold and one item. Five quests ship with it.
+      story's second part, requiring the story done and level 5, done in order (R16): ask the
+      Pilgrim what he saw, then the Confessor whose name is written for that night (each talk's
+      line over three pages), then put down 8 monsters on the Spire's first floor; each step's
+      note says where next. The Bellringer, not the Gravedigger who gives it, turns it in. Gold
+      and one item. Five quests ship with it.
 
 ## User Stories
 
@@ -653,7 +659,8 @@ Client
   game-service.
 - Fact kinds beyond the three: opening a container, picking up or carrying out an item, buying,
   dying, reaching a place, time limits.
-- Objectives that count only on escape; ordered objectives; optional objectives; failing a quest.
+- Objectives that count only on escape; optional objectives; failing a quest. (Ordered
+  objectives were here until the owner's browser check, 2026-12-11: R16.)
 - Prerequisites beyond quests done and level (class, race, an item held).
 - A choice among rewards; reward kinds beyond gold, experience and items.
 - Rewards by mail (beyond owed gold, R45), a standing worker for owed rewards, and a service
