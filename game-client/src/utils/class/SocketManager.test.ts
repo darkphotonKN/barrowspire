@@ -977,7 +977,7 @@ describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds th
     old.receive({ action: "quest_rewarded", payload });
     stop();
 
-    expect(said).toEqual([{ kind: "rewarded", text: "Thin the Dead turned in: 150 gold, 300 experience, Superior Heal Potion.", received: true }]);
+    expect(said).toEqual([{ kind: "rewarded", text: "Thin the Dead turned in: 150 gold, 300 experience, Superior Heal Potion." }]);
     expect(heard).toHaveBeenCalledWith(payload);
   });
 

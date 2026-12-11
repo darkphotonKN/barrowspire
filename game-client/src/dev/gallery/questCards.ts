@@ -100,7 +100,7 @@ export const QUEST_NOTICE_CARDS: readonly QuestNoticeCard[] = [
     },
   },
   {
-    name: "Turned in (line, banner and coins)",
+    name: "Turned in (line and banner)",
     play: (s) => {
       s.in("hub");
       s.say(turnedIn("thin_the_dead", { at_turn_in: true }));
@@ -123,7 +123,7 @@ export const QUEST_NOTICE_CARDS: readonly QuestNoticeCard[] = [
     },
   },
   {
-    name: "Turned in, gold mailed (banner, no coins)",
+    name: "Turned in, gold mailed",
     play: (s) => {
       s.in("hub");
       s.say(turnedIn("come_back_alive", { at_turn_in: true, given: { gold: 0, experience: 0, items: [] }, mailed: { gold: 200 } }));

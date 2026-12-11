@@ -1067,11 +1067,9 @@ Owner, at the quests browser check (FS-VHYYH R57). The QUEST COMPLETE banner had
 game and stored as m4a and ogg like the rest (S20, S21), at the notice sounds' loudness (about
 -24.5 dBFS RMS against `notify_important`'s -26). `notify_important` keeps P1 alone.
 
-## Amendment: a turn-in's coins (2026-12-11)
+## Amendment: a turn-in's coins (2026-12-11), withdrawn
 
-Owner, at the quests browser check (FS-VHYYH R57). A 29th interface effect, `quest_reward`: a
-handful of coins landing over a soft purse thump, about 0.8 s, synthesized for the game, m4a and
-ogg (S20, S21), at about -26 dBFS RMS. It plays as a turn-in's reward line is said when that
-turn-in put something in hand, the one notice that sounds: the rule that notices play no sound
-otherwise stands.
-
+Owner, at the quests browser check (FS-VHYYH R57). A 29th effect, `quest_reward`, a handful of
+coins on a turn-in's reward, was added and withdrawn the same day: once the quest complete banner
+moved to the turn-in, its chime alone marks it. The interface effects stay 28, and the rule that
+notices play no sound stands.

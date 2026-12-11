@@ -13,7 +13,7 @@ import { UiQuestBannerSlot, hearQuestBanners } from "./uiSceneQuestBanner";
 // holds them no longer than the cap. With no card up nothing waits.
 
 // the banner's notice is the turn-in's (owner, 2026-12-11): what the hold carries is the same
-const ready = (quest: string): QuestNotice => ({ kind: "rewarded", text: `${quest} turned in: 150 gold.`, received: true, quest });
+const ready = (quest: string): QuestNotice => ({ kind: "rewarded", text: `${quest} turned in: 150 gold.`, quest });
 const progress = (n: number): QuestNotice => ({ kind: "progress", text: `Kills: ${n} / 15` });
 
 function onHold() {

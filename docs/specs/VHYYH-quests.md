@@ -308,11 +308,9 @@ from the Warden ship with it so the engine can be played.
       strip, held 3.2 s, in a run too (there a little lower, where the run's notification stands,
       clear of the target and boss frames), never the run's coloured notification. Other notices
       keep their own looks. (Owner, 2026-12-11, at the browser check.)
-    - A turn-in that puts something in hand (gold, experience or an item) sounds a handful of
-      coins, `quest_reward` (about 0.8 s), as its reward line is said, once the server has given
-      it; the Turn in press keeps its own confirm. One whose gold all went to the mailbox, or
-      whose rewards are all still on their way, sounds nothing. (Owner, 2026-12-11, at the browser
-      check.)
+    - A turn-in sounds the banner's chime alone (below); the Turn in press keeps its own confirm.
+      A coins sound on the reward was tried and withdrawn the same day, once the banner moved to
+      the turn-in. (Owner, 2026-12-11, at the browser check.)
     - As a quest is turned in (owner, 2026-12-11, at the browser check: was as it becomes ready
       to turn in, which now shows its notice line alone), besides the turn-in's notice line, a
       banner shows at the top centre of the screen: "QUEST COMPLETE" with the quest's name under it, a chime with it

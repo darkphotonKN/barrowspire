@@ -31,12 +31,6 @@ export interface QuestNotice {
    * the browser check: the banner shows as the reward is taken, not as the objectives are met).
    */
   quest?: string;
-  /**
-   * A rewarded notice's: whether this step put anything in hand (gold, experience or a named item), so
-   * the reward's coins sound; false when it all went to the mailbox or is still on its way (R57, owner
-   * 2026-12-11, at the quests browser check).
-   */
-  received?: boolean;
 }
 
 /** Where a notice finds a quest's definition: the golden's by default. */
@@ -91,17 +85,16 @@ export function rewardedNotice(msg: QuestRewardedPayload, definitions: Definitio
   if (mailedGold > 0) {
     const lines = [received ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, `${mailedGold} gold was sent to your mailbox.`];
     if (msg.state === "paying_out") lines.push("The rest is on its way.");
-    return { kind: "rewarded", text: lines.join(" "), received, ...quest };
+    return { kind: "rewarded", text: lines.join(" "), ...quest };
   }
   if (msg.state === "paying_out") {
     return {
       kind: "rewarded",
       text: received ? `${turnedIn}: ${parts.join(", ")}. The rest is on its way.` : `${turnedIn}. Its rewards are on their way.`,
-      received,
       ...quest,
     };
   }
-  return { kind: "rewarded", text: received ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, received, ...quest };
+  return { kind: "rewarded", text: received ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, ...quest };
 }
 
 /**

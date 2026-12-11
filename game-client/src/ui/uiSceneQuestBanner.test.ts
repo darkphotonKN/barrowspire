@@ -10,7 +10,7 @@ import { UiQuestBannerSlot, hearQuestBanners } from "./uiSceneQuestBanner";
 // as each enters, one at a time, gone with its world.
 
 // the banner shows on the turn-in itself (owner, 2026-12-11, at the browser check), not as a quest becomes ready
-const ready = (quest: string): QuestNotice => ({ kind: "rewarded", text: `${quest} turned in: 150 gold.`, received: true, quest });
+const ready = (quest: string): QuestNotice => ({ kind: "rewarded", text: `${quest} turned in: 150 gold.`, quest });
 
 function onBanners() {
   const bridge = new GameUiBridge();
@@ -66,7 +66,7 @@ describe("the UI scene's quest complete banner (FS-VHYYH R57, owner 2026-12-11)"
 
     channel.say({ kind: "progress", text: "Spire monsters put down: 4 / 15" });
     channel.say({ kind: "rewarded", text: "Thin the Dead turned in: 150 gold." });
-    channel.say({ kind: "rewarded", text: "owed rewards paid at a seat, naming no quest", received: true });
+    channel.say({ kind: "rewarded", text: "owed rewards paid at a seat, naming no quest" });
     channel.say({ kind: "ready", text: "Thin the Dead is ready to turn in." });
 
     expect(events).toEqual([]);

@@ -941,7 +941,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     it.each(["hub", "field", "run"] as const)("should draw the quest complete banner beside the turn-in line in the %s", (world) => {
       const { labels, hear, timers } = hearing(world);
 
-      hear({ kind: "rewarded", text: "Thin the Dead turned in: 150 gold.", received: true, quest: "Thin the Dead" });
+      hear({ kind: "rewarded", text: "Thin the Dead turned in: 150 gold.", quest: "Thin the Dead" });
 
       expect(shown(labels)).toEqual([
         "Thin the Dead turned in: 150 gold.",
@@ -957,7 +957,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       const { labels, hear, blockers, scene } = hearing(world);
       blockers.arrival = true;
 
-      hear({ kind: "rewarded", text: "The First Stair turned in: 75 gold.", received: true, quest: "The First Stair" });
+      hear({ kind: "rewarded", text: "The First Stair turned in: 75 gold.", quest: "The First Stair" });
       scene.update();
       expect(shown(labels)).toEqual([]);
 

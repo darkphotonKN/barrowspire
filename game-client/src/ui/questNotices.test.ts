@@ -71,7 +71,6 @@ describe("rewardedNotice (FS-VHYYH R57, story 16)", () => {
     expect(rewardedNotice(rewarded())).toEqual({
       kind: "rewarded",
       text: "Thin the Dead turned in: 150 gold, 300 experience, Superior Heal Potion.",
-      received: true,
     });
   });
 
@@ -81,16 +80,6 @@ describe("rewardedNotice (FS-VHYYH R57, story 16)", () => {
     expect(rewardedNotice(rewarded({ at_turn_in: true, state: "paying_out", given: { gold: 0, experience: 0, items: [] } }))?.quest).toBe("Thin the Dead");
     expect(rewardedNotice(rewarded({ at_turn_in: false }))?.quest).toBeUndefined();
     expect(rewardedNotice(rewarded())?.quest).toBeUndefined();
-  });
-
-  // owner, 2026-12-11, at the quests browser check: the reward's coins sound only when something came to hand
-  it("should say something came to hand only when this step gave gold, experience or a named item", () => {
-    const nothing = { gold: 0, experience: 0, items: [] };
-    expect(rewardedNotice(rewarded({ given: { ...nothing, gold: 1 } }))?.received).toBe(true);
-    expect(rewardedNotice(rewarded({ given: { ...nothing, experience: 1 } }))?.received).toBe(true);
-    expect(rewardedNotice(rewarded({ state: "paying_out", given: nothing }))?.received).toBe(false);
-    expect(rewardedNotice(rewarded({ given: nothing, mailed: { gold: 50 } }))?.received).toBe(false);
-    expect(rewardedNotice(rewarded({ given: { ...nothing, items: [{ template_id: "not-in-the-golden", quantity: 1 }] } }))?.received).toBe(false);
   });
 
   it("should show an item's quantity past one", () => {
