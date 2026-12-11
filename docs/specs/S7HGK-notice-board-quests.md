@@ -793,3 +793,270 @@ Content
 - A server-time offset for the client's countdown.
 - A new sound, new art, a new HUD piece, or a change to the mailbox's letter panel.
 - *(Owner, 2026-12-12: no sweep of offline characters at the rollover; they are withdrawn at their next load.)*
+
+## Change: The notice board window
+Status: work-order
+Date: 2026-12-12
+
+Decided by the owner on 2026-12-12 after seeing the board's card built (slices 8, 9, 14, 15), every
+recommendation approved (「照推薦」), and promoted the same day from the thread
+(`write-a-spec --from-thread`). Not challenged with `/challenge-me`. Owner's words:
+「佈告欄形式跟我預期不太一樣 我期望開啟佈告欄會有一個視窗在中間 然後有任務 可以看細節可以選 真的像佈告欄一樣上面有紙張
+任務稀有度分顏色 一般白色 綠色紫色之類的跟裝備一樣」 ("the board isn't the form I expected: I expected opening
+it to bring up a window in the middle, with the quests on it, whose details I can read and pick from, with
+paper on it like a real notice board, and the quests coloured by rarity, common white, green, purple and
+so on, the same as gear"). No ADR: every rule here is a spec rule or already held by ADR-0084 to
+ADR-0086 (where the window stands and who sends its commands) and the design guideline (rarity colour).
+
+**Lanes.** Built by agents, game-server included, as the rest of this FS (owner, 2026-12-11). §A is
+game-service and the golden, §B the client, §C content.
+
+**What this Change supersedes above** (the text above is not edited; where the two disagree, this
+section holds). The decision rules stay; their presentation on a dialogue card goes:
+
+- **R19**'s card: titled "Notice Board", no bust, the opening line "New notices are pinned at dawn.",
+  its rows, then "Leave". Replaced by the window (W6). R19's talk rule holds: E within talk range. The
+  opening line is not shown: the countdown says when new notices come (W9).
+- **R22**'s rows as card rows (slice 9): the labels "(ready to turn in)", "(in progress)", "(done)",
+  the faint done row, and the offer, turn-in and in-progress cards the rows opened. Replaced by notices
+  (W10, W11) and the details pane (W14, W15). R22's decision rules hold unchanged: which board quests
+  stand (ready, held in progress, available, done in the current period) and in what order. FS-VHYYH
+  R55, as amended above, no longer applies to the board, which has no card; every other NPC's card is
+  unchanged.
+- **R21**'s "Posted by" on the offer card: it stands in the details pane (W14). The quest log's line
+  holds.
+- **§Change X21**'s countdown line on the card (slice 14): it stands beside the window's tabs (W9).
+  Its words, format, moment (the shown tab's next rollover, as the owner's tabs had it built) and
+  once-a-minute redraw hold.
+- **§Change X22**'s Daily and Weekly tabs on the card (slice 15, the owner's tabs of 2026-12-12): they
+  stand at the window's top (W9). Every tab rule holds: open on Daily, Tab or a press flips, a tab wears
+  "?" or "!" over its own quests, an empty tab shows its faint line, a fresh list keeps the tab shown.
+- The pure functions these were built on are reused, not rewritten: the board's rows per tab and their
+  order (`boardRows`), the tabs' marks (`boardTabs`), the empty lines (`BOARD_TAB_EMPTY`), `board_done`
+  per cadence (`questsDoneOnBoard`), time left and its redraw (`boardTimeLeft.ts`).
+- Acceptance Criteria superseded: "Pressing E within talk range … opens a card titled 'Notice Board'
+  …"; "The board's card rows are, in order …"; the first Change's "The board's card reads 'New notices
+  are pinned at dawn.' then …". The card items of both owner checks are this Change's owner check now.
+- Edge States superseded in their card wording only: "The card is open across the rollover", "Every
+  posting done today" (the card's line, done rows and Leave), "Fewer than 3 eligible … None eligible:
+  the card has its line and 'Leave'", and the first Change's "The card open at the rollover". Their
+  window wording is below.
+- Out of Scope "a dev gallery card for the board": the notices get one (W19), under the client's
+  gallery rule (`game-client/CLAUDE.md`). The board's prop still gets none.
+
+### Requirements
+
+#### A. Rarity and summary on board quests (game-service, the golden)
+
+W1. **Notice rarity.** A board quest's definition sets its **rarity** (`rarity`): `common`,
+    `uncommon`, `rare`, `epic` or `legendary`, lowest first. It tells the player at a glance how hard
+    the commission is and how well it pays. It is authored, never computed from the reward, and the
+    server reads it only to check it at startup and write it to the golden. The draw (R10, X3) does
+    not read it (owner).
+W2. **Notice summary.** A board quest's definition sets its **summary** (`summary`): one line of at
+    most 60 characters (counted as characters, not bytes) saying what the commission asks, shown on its
+    notice (W7).
+W3. Startup refuses, naming the file and the fault (adding to R8 and X5):
+    - a board quest with no `rarity`, or with no `summary` or a blank one;
+    - a `rarity` other than the five of W1;
+    - a `rarity` or a `summary` on a quest that is not a board quest;
+    - a `summary` longer than 60 characters, or holding a line break.
+W4. The golden carries each quest's `rarity` and `summary`: a board quest's own, empty strings on every
+    other quest. The client's quest definitions read both (`QuestDef`), and its golden check
+    (`questGoldenFaults`) refuses a `rarity` that is neither empty nor one of the five, and a `summary`
+    that is not a string.
+W5. No proto, WebSocket message, HTTP endpoint or migration changes: the two fields reach the client
+    only through the golden.
+
+#### B. The notice board window (client)
+
+W6. **Opening.** Pressing E within talk range of the board (R19) opens the **notice board window** in
+    the middle of the screen, in place of the board's card. The board stays the prop NPC it is, with its
+    function marker and its quest mark (R17, R18, R20, X23 unchanged). Every other NPC opens its card as
+    before. The window is a window of the UI scene (ADR-0084; ADR-0086 rule 1.1), titled "Notice Board"
+    in the panel family's frame and title, with its close mark. It is drawn in code: no baked art, and any
+    icon or badge on it follows ADR-0080. It opens and closes with the windows' sounds; no new sound
+    (R24).
+W7. **Notices.** The window's ground is a wooden board. Each quest of the shown tab is a **notice**: a
+    paper pinned to the board, slightly askew, fresh or yellowed. Its tilt and its paper are fixed by its
+    quest id, so a redraw never reshuffles the board. A notice shows the quest's name and, under it, its
+    summary (W2), wrapped within the paper, with a pin, a wax seal and a border.
+W8. **Rarity colour.** A notice's pin head, wax seal and border, and the quest's name on it, take its
+    rarity's colour: the gear's five, on the canvas `palette.rarity` (`common` to `legendary`, the same
+    names as W1; the DOM's `--rarity-*`). The paper is never filled with it (the guideline: a rarity
+    colour is never a fill), and the name carries a dark ink stroke so that every tier reads on fresh and
+    on yellowed paper. The details pane names the rarity in words in its colour ("Rare"), so the colour is
+    never alone (the guideline's canvas item tip). The notice joins the canvas item tip and the item
+    marks as a place the guideline allows rarity colour, and `game-client/docs/design-guideline.md` says
+    so in the same change.
+W9. **Tabs and countdown.** The Daily and Weekly tabs stand at the window's top with every rule of
+    X22 as built (see the supersession list). Beside them stands the countdown, "New notices in <time>",
+    to the shown tab's next rollover in X20's format; redrawn with the notices and just past each whole
+    minute while the window is open; at or past the moment "<1m" until the fresh list; none without
+    `board_rollovers`. The window judges no period (X19).
+W10. **Which notices, in which order.** The shown tab's notices are R22's board quests of that
+     cadence, in R22's order: each ready to turn in, each held in progress, each available posting, then
+     each done in the current period of its cadence (`board_done`). A quest paying out has no notice, as
+     it had no row. The board shows at least six notices at once; more stand on further pages, turned at
+     the board's foot as the quest log's list is.
+W11. **A notice's state.**
+     - available: the notice as W7 has it;
+     - held in progress: a "Taken" stamp across it;
+     - ready to turn in: a glow around the paper and a "?" on it, both in the quest marks' colour, never a
+       rarity colour;
+     - done in the current period: faded, with a "Done" stamp. It offers no action.
+
+     Stamps, glow and "?" are drawn in code.
+W12. **An empty tab** shows its faint line on the board in place of notices: "No notices today." or
+     "No notices this week." (`BOARD_TAB_EMPTY`).
+W13. **Choosing a notice.** A press on a notice chooses it: the notice is lit and its details stand in
+     the **details pane** on the window's right. The window opens with the shown tab's first notice
+     chosen; flipping the tab chooses that tab's first; a chosen notice that leaves with a fresh list
+     gives way to its tab's first; an empty tab leaves the pane empty. Choosing sends nothing.
+W14. **The details pane** shows the chosen quest, top to bottom:
+     - its name in its rarity colour, and its rarity in words (W8);
+     - "Posted by <name>" when it has a poster (R21);
+     - its time left, "Daily · 3h 12m left" or "Weekly · …", while held in progress or ready (X20);
+     - its description;
+     - its objectives, each label with its count when more than one; while it is held, each with
+       `n / count`, a met one in the safe tone, and a collecting objective not yet met with its source line,
+       as the quest log's pane shows them; a stepped quest (`in_order`) shows its steps up to the current one;
+     - its rewards: its gold, as an amount beside the coins icon, and each reward item as its icon with its
+       quantity, the bag's item tip on hover (`itemTip.ts`). The golden carries a reward item's template id,
+       name and quantity only, so the icon and the tip are what the client reads from the name, as it does
+       for the bag (`itemIcon`; a sized potion's size and heal, FS-P9G8R); an item it cannot place is drawn
+       `generic`, its tip its name;
+     - its action (W15).
+
+     A pane longer than its height scrolls under the wheel, as the quest log's pane does.
+W15. **Accept and Turn in.** Under the details stands "Accept" for an available quest and "Turn in" for
+     one ready to turn in. A quest in progress shows its progress (W14) and no button; a done one is read
+     only, with no button. Accept sends `accept_quest` and Turn in sends `turn_in_quest` (FS-VHYYH R21,
+     R24), the commands the card sent, unchanged on the wire, from the window itself (ADR-0085 Decision 3:
+     composing them reads only the quest id), the store's wait on an accept included (FS-JSMBB R23). Each
+     button is held, drawn inert, until the server answers with a quest list or a refusal. A refusal's
+     words (the server's: `not_available`, `log_full`, `bag_full`, and the rest) stand under the button and
+     the notice stays as it was; they go when another notice is chosen or the window closes. A success
+     leaves the window open: the notice takes its new state as the fresh list lands, Taken after an
+     accept, Done after a turn-in (or none while it pays out). Abandon stays in the quest log (R14).
+     *(The card closed on a success, owner 2026-12-11, because a card had nothing more to show. The
+     window shows the stamp land and lets the player take another notice. The owner confirms this at the
+     owner check.)*
+W16. **Keys and closing.** E, Esc (in the escape order) and its close mark close the window; Tab flips
+     its tabs. While it is open the player is held still and the world's E opens no other NPC, as the
+     card held them (FS-TQZ5J R141), and the other windows' keys and icons are refused as they are under a
+     card (the world's `blockers()`). It closes, sending nothing, as its world leaves. Nothing else picks a
+     notice by key.
+W17. **Live.** The window redraws from the quest store whenever the store changes while it is open
+     (FS-VHYYH R58): a fresh list at the rollover redraws the tabs and their marks, the notices, the
+     countdown and the pane, and a withdrawn quest's notice goes.
+W18. **Depth.** It stands in the windows' band (ADR-0086 Decision 4) with its own ground over its rect,
+     so a press, a hover or the wheel on it never reaches the world or a piece under it; its item tips
+     stand at the tips' depth (2200).
+W19. **Gallery.** The dev gallery's quests family gains a card of notices, drawn by the window's own
+     notice drawing: one notice of each rarity, and one of each state (available, Taken, ready, Done).
+
+#### C. Content: the eighteen board quests
+
+W20. Each shipped board quest gets the rarity and summary below. The rarity follows the reward size
+     within the owner's rule (daily mostly common and uncommon, weekly rare and epic): under 150 gold
+     common, 150 to 399 uncommon, 400 to 999 rare, 1000 and more epic. No shipped quest is legendary; the
+     value is legal. The Bellringer's Debt, the day's largest pay and its one multi-step commission, is the
+     one rare daily.
+
+     | Id | Cadence, tier | Gold | Rarity | Summary |
+     |----|---------------|------|--------|---------|
+     | `board_the_widowers_question` | daily, one | 80 | common | Ask the Gravedigger who tends the Widower's wife's grave. |
+     | `board_the_chandlers_parcel` | daily, one | 100 | common | Carry the Chandler's parcel to the Alewife at the inn. |
+     | `board_past_the_first_floor` | daily, one | 120 | common | Climb past the Spire's first floor and come back. |
+     | `board_the_cottars_wolves` | daily, one | 130 | common | Kill five wolves in the Gentle Meadows. |
+     | `board_the_drovers_wager` | daily, one | 140 | common | Go into the Spire and come back out alive. |
+     | `board_boar_tusks_for_the_smith` | daily, one | 150 | uncommon | Bring the Smith four boar tusks from the Meadows. |
+     | `board_the_penitents_confession` | daily, two | 200 | uncommon | Carry the Penitent's confession to the Confessor. |
+     | `board_past_the_second_floor` | daily, two | 250 | uncommon | Climb past the Spire's second floor and come back. |
+     | `board_a_marked_one` | daily, two | 300 | uncommon | Kill a marked one on the Spire's second floor. |
+     | `board_bone_shards_for_the_pilgrim` | daily, two | 300 | uncommon | Bring the Pilgrim six bone shards from the Spire. |
+     | `board_the_third_floor` | daily, two | 320 | uncommon | Put down fifteen on the Spire's third floor. |
+     | `board_the_bellringers_debt` | daily, two | 400 | rare | Hear the Bellringer out, then put down ten on floor two. |
+     | `board_weekly_wolves_at_the_fold` | weekly, one | 600 | rare | Kill fifty wolves in the Gentle Meadows. |
+     | `board_weekly_bristle_for_the_goodwife` | weekly, one | 650 | rare | Bring the Goodwife fifteen hanks of boar bristle. |
+     | `board_weekly_the_alewifes_feast` | weekly, one | 700 | rare | Run about the town for the Alewife's feast. |
+     | `board_weekly_three_times_past_the_third` | weekly, two | 1300 | epic | Climb past the Spire's third floor three times. |
+     | `board_weekly_fifty_on_the_third_floor` | weekly, two | 1400 | epic | Put down fifty on the Spire's third floor. |
+     | `board_weekly_ash_for_the_confessor` | weekly, two | 1500 | epic | Bring the Confessor twenty measures of barrow ash. |
+
+     That is five common, six uncommon and one rare daily; three rare and three epic weekly. Every summary
+     is 60 characters or fewer (the longest 57).
+W21. Rarities and summaries are agent drafts, reviewed by the owner at the owner check, and content, as
+     R29 and X27 make the rest of the pool's words.
+
+### Acceptance Criteria
+
+Definitions and the golden
+
+- [ ] A board quest's `rarity` and `summary` load and are carried in the golden; every other quest
+      carries both empty.
+- [ ] Each fault of W3 stops startup with the file and the fault named.
+- [ ] The eighteen board quests carry W20's rarity and summary.
+- [ ] The client's `QuestDef` has `rarity` and `summary`; `questGoldenFaults` refuses an unknown rarity and
+      a summary that is no string; the shipped golden passes.
+
+The window
+
+- [ ] E within talk range of the board opens the notice board window, titled "Notice Board", in the middle
+      of the screen; no dialogue card opens for the board, and every other NPC's card is unchanged.
+- [ ] The window shows the Daily and Weekly tabs with their marks, the countdown beside them, and the shown
+      tab's notices in R22's order, each with its name and summary; Tab or a press flips the tab, and a fresh
+      list keeps it.
+- [ ] A notice's pin head, wax seal, border and name are in its rarity's colour; the paper is never; the
+      details pane names the rarity in words.
+- [ ] An in-progress notice wears "Taken"; a ready one glows and shows "?" in the quest marks' colour; a done
+      one is faded with "Done" and has no button; an empty tab shows its faint line.
+- [ ] A notice pressed fills the details pane: name, rarity, Posted by, time left while held, description,
+      objectives (progress while held), rewards with item icons whose tips show on hover.
+- [ ] Accept on an available notice and Turn in on a ready one send the existing commands, held until
+      answered; a refusal's words stand in the window; a success keeps the window open and the notice's
+      state follows the fresh list.
+- [ ] E, Esc and the close mark close it; the player does not move while it is open; the other windows are
+      refused under it; leaving the town closes it.
+- [ ] The countdown and time left redraw each minute while open; a rollover's list redraws everything.
+- [ ] The gallery's quests family has the notices card; the design guideline names the notice as a canvas
+      place for rarity colour.
+- [ ] game-service `make test` passes, as do the client's vitest, lint, lint:fence and `tsc --noEmit`.
+- [ ] Owner browser check: the window's look (board, papers, pins, seals, colours), each state, the
+      details and the reward tips, accepting and turning in from it (and whether it should stay open after
+      a success), the rarities and summaries, and the first Change's checks.
+
+### Edge States
+
+- **The window open across a rollover.** The fresh list redraws tabs, notices, countdown and pane. A
+  chosen notice withdrawn or no longer posted gives way to its tab's first. An Accept pressed on a posting
+  that left is refused `not_available` with the server's words under the button; when the list removes it
+  first, the notice is simply gone (as the first FS's noted edge).
+- **A turn-in racing the withdrawal** (X14). Whichever moves the row first applies; a lost turn-in is
+  answered by a list without the quest, its pay arriving by letter.
+- **A full bag at Turn in.** Refused `bag_full`; the words stand in the window; the notice stays ready.
+- **A full quest log at Accept.** Refused `log_full`; the notice stays available.
+- **A quest paying out.** It has no notice until it is done, then its done notice stands.
+- **A void quest** (its definition gone, FS-VHYYH R9). No notice, as the store's selectors drop it.
+- **No `board_rollovers`.** No countdown and no time left in the pane; everything else as usual.
+- **A level-up with the window open.** The next list may change the available notices; held and done
+  notices stay.
+- **More notices than the board shows.** The rest turn on pages at the board's foot.
+- **A reward item the client cannot place by name.** Drawn `generic`, its tip its name and quantity.
+- **The window closed with an Accept unanswered.** The answer still lands in the quest store; a refusal
+  of the window's commands is cleared with the close, as the card's was.
+- **The town left with the window open** (a run, a disconnect). It closes and sends nothing.
+- **A long quest name.** Fitted to the paper's width; the summary wraps within the paper.
+
+### Out of Scope
+
+- Rarity weighting the draw, or any server rule reading rarity (owner).
+- A rarity or a summary on a quest that is not a board quest; rarity on the quest log, the tracker or
+  an NPC's card.
+- Abandon in the window (it stays in the quest log).
+- Time left on an available notice (the first Change's "Time left on the offer card" holds for it).
+- Picking notices by number or arrow keys; Enter accepting.
+- Dragging, sorting or filtering notices; notices for quests of any NPC but the board.
+- A new sound, baked art for the board, the papers or the stamps, a new HUD piece.
+- Any change to the board's prop, its markers, the town map, the wire, HTTP, proto or migrations.
