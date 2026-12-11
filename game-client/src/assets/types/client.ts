@@ -489,10 +489,12 @@ export interface QuestRewardedItem {
 /**
  * `quest_rewarded` (FS-VHYYH R47): what a turn-in gave, sent after the quest list when it reaches
  * paying out or done, and again when owed rewards land at a later seat. `given` is what landed in this
- * step only; `paying_out` means more is still owed.
+ * step only; `mailed` is the gold this step sent to the mailbox instead of paying it (ADR-0124), absent
+ * from a server that predates it; `paying_out` means more is still owed.
  */
 export interface QuestRewardedPayload {
   quest_id: string;
   state: "done" | "paying_out";
   given: { gold: number; experience: number; items: QuestRewardedItem[] };
+  mailed?: { gold: number };
 }
