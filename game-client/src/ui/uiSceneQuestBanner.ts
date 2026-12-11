@@ -2,7 +2,7 @@
  * The UI scene's quest complete banner (FS-VHYYH R57; owner, 2026-12-11, at the browser check): the
  * banner of each quest the socket finds made ready (the ready notice's `quest`, said on `questNotices` as
  * its notice line is), drawn on the UI scene, shared by every world, so the hub, a field and a run all
- * show it, over the HUD and under every window. Its chime plays as each banner enters; quests made ready
+ * show it, over the HUD, the quest log and the notice board window, under the record, the letter and the menu. Its chime plays as each banner enters; quests made ready
  * in quick succession wait their turn (`QuestBannerQueue`). A progress or a turn-in's notice shows none,
  * nor does the `quest_list` sent at a seat, which says no notice at all. Nothing shows while no world is
  * reported, and a world's banner and queue go as it leaves, as its notices do (FS-TQZ5J A2 R34).
