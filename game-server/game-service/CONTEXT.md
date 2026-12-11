@@ -930,8 +930,9 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   has no quest state for it, and every prerequisite holds (a board quest: FS-S7HGK R9). A quest that is not available is never
   sent to the client.
 - **Quest list** — what the server sends a connection about its character's quests: each held
-  quest's state and progress, the ids of the available ones, and (`board_done`) the board quests
-  done in the current board period. Sent at a seat and after a quest
+  quest's state and progress, the ids of the available ones, (`board_done`) the board quests
+  done in the current board period of their own cadence, and (`board_rollovers`) the next daily and
+  weekly rollover moments. Sent at a seat and after a quest
   command; never in the tick snapshot.
 - **NPC id** — an NPC's stable identifier in map data and on the wire, apart from its display name
   and its function. Quest definitions name NPCs by it.
@@ -957,7 +958,8 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   every other quest it may be done again: once per **board period**, each posting a fresh instance
   whose completion number is that period. It may use every objective kind and `in_order`, but no
   quest prerequisites; its **level range** is its tier. A town **commission** in the player's words;
-  in code it stays a board quest.
+  in code it stays a board quest. Its board periods are those of its **cadence**; one not turned in by
+  its rollover is **withdrawn** (ADR-0128).
 - **Poster** (`poster`) — the NPC who pinned a board quest's notice, shown as "Posted by <name>". A
   board quest with none is a plain notice, the town's own. Not its giver (always the board) and not
   its turn-in NPC.
@@ -966,20 +968,42 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Commission kind** — what a board quest asks, read from its first objective: `delivery`,
   `collect`, `kill`, `errand` (a talk), `climb` (`floor_passed`) or `wager` (`run_escaped`). Used
   only to keep a day's posting varied; never stored, never sent.
-- **Board period** — one span of the board's rotation, from one **rollover** to the next (a day
-  from 00:00 UTC+8 at first; the hour, zone and length are tunables), numbered from the Unix epoch.
+- **Board period** — one span of the board's rotation, from one **rollover** to the next, numbered
+  from the Unix epoch, per **cadence**: a day from 00:00 UTC+8, or a **weekly period** from Monday
+  00:00 UTC+8 (the offset, zone and length of each are tunables).
   The **period number** names a board quest's instance in its reward keys. *Avoid* "rotation" for
   it in code: rotation is a sprite's turn.
-- **Rollover** — the moment one board period ends and the next begins. Each pod sends each of its
-  seated players their own fresh **quest list**. Nothing is scheduled or stored: every pod reads it
-  from its clock.
+- **Rollover** — the moment one board period ends and the next begins, daily or weekly (the
+  **weekly rollover**, Monday 00:00 UTC+8). Each pod withdraws its seated players' ended board quests
+  and sends each their own fresh **quest list**. Nothing is scheduled or stored: every pod reads it
+  from its clock. A held board quest's rollover is the end of the period it was accepted in.
 - **Posting** — the board quests the notice board shows one character in the current board period:
   three drawn from the board quests whose level range holds the character's current level, by the
   period number and the character's id alone, the same on every pod, no two of one commission kind
   while another is left. A **posted quest** is one in it. Only a posted quest can be accepted; a held
-  one that leaves the posting stays held and is turned in as ever. Not a marketplace **listing**,
+  one stays held until its own rollover, when it is **withdrawn**. Each cadence has its own posting:
+  the daily posting (three) and the **weekly posting** (one), drawn alike. Not a marketplace **listing**,
   which the client also calls "posted"; never "pinned" (the client's *avoid* for a tracked quest) and
   never "notice" alone (a screen line).
+- **Cadence** (`cadence`, FS-S7HGK §Change: Board quests expire at the rollover; weekly quests) — how
+  often a board quest is posted anew: `daily` (the default) or `weekly`. It picks the board periods
+  that number the quest's instances and the posting it is drawn into. A **daily quest** and a
+  **weekly quest** are board quests of those cadences; never a cadence on any other quest. A quest
+  that changes cadence ships under a new id (its periods would renumber).
+- **Weekly period** — a weekly board quest's board period: seven days from Monday 00:00 UTC+8. Its
+  number is about a seventh of a daily period's; both are completion numbers, of different quests.
+- **Withdrawn** (withdrawal, ADR-0128) — what becomes of a held board quest at its rollover: in
+  progress, its row is deleted with its progress and quest items; ready to turn in, its pay is sent in
+  a **withdrawal letter** and its row deleted; paying out, left to finish. From its rollover no fact
+  counts toward it. Run at the rollover push and, for a character not seated then, at their next
+  load. Not **abandoned** (the player's command) and not **given up** (an owed reward never paid).
+  *Avoid* "expired" in code for the quest: a mailbox letter expires, a withdrawn quest does not.
+- **Withdrawal letter** — the mailbox letter a ready board quest's whole quest reward is sent in when
+  it is withdrawn: "Withdrawn: <quest>", gold and item templates claimed under the mailbox's own key
+  (no `credit_key`: no reward call was ever made), never expiring, requested through the outbox in the
+  transaction that deletes the row, under an id derived from the quest's reward key. Not **mailed**
+  owed gold (ADR-0124), which carries the quest's credit key. Always "mailbox letter" or "withdrawal
+  letter": a bare "letter" in game-service is a pod-inbox letter.
 - *Not a quest:* the mercenary's **contract** and its **Mark** (FS-4EC7Z) are an encounter with its
   own rules. *Avoid* "contract", "mission", "task" and "bounty" for a quest.
 

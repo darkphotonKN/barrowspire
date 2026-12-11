@@ -478,3 +478,315 @@ Content
 - A table, a column, a migration, a scheduler or a leader for the rotation.
 - Moving any existing NPC, quarter, prop or path; changing the client's keep-out rules.
 - Art made for one commission's item (tusks use `generic`).
+
+## Change: Board quests expire at the rollover; weekly quests
+Status: work-order
+Date: 2026-12-12
+
+Decided by the owner on 2026-12-12, every recommendation approved (「好 照推薦開始做」, 「好 照這樣做」),
+and promoted the same day from the thread (`write-a-spec --from-thread`). Not challenged with
+`/challenge-me`. Owner's words: 「佈告欄標籤就顯示每日任務 所以任務有剩餘時間」 ("the board's label shows
+daily quests, so a quest has time left") and, of weekly quests, 「每週的話要求的數量就會比較高」 ("weekly
+ones ask for larger numbers") and 「或是通過幾層多少次」 ("or pass some floor so many times"). Recorded as
+[ADR-0128](../adr/0128-a-board-quest-not-turned-in-by-its-rollover-is-withdrawn-and-a-finished-one-is-paid-by-letter.md),
+which amends ADR-0127.
+
+**Lanes.** Built by agents, game-server included, as the rest of this FS (owner, 2026-12-11).
+§A to §C are game-service, §D is the client, §E is content.
+
+**What this Change supersedes above** (the text above is not edited; where the two disagree, this
+section holds):
+
+- **R13** (a held board quest that leaves the posting stays held, and is turned in at any later
+  time): replaced by X7–X14. A held board quest is **withdrawn** at its rollover.
+- **R9 and R10's one period**, and **R11 and R12's completion number**: each board quest has a
+  **cadence**, daily or weekly, and R9 to R12 hold per cadence (X1–X4).
+- **R15** (the rollover push): it also runs at the weekly rollover, and withdraws before it sends
+  (X15).
+- **R16** (`board_done`): per each quest's own cadence (X17).
+- **R19**'s "with no countdown" and **R23**'s "the client keeps no clock": for display only, the
+  client counts down to the rollover moments the server sends (X19–X21). It still judges no period.
+- **R22**: the rows stand in two sections, Daily then Weekly (X22).
+- **R28**'s "No experience": now a startup fault (X5). Its item templates: the weekly pool adds the
+  Grand Heal Potion to the golden's known set (X26).
+- Acceptance Criterion "A held board quest that leaves the posting stays in the log, counts, and is
+  turned in at the board": replaced by this Change's criteria. User story 15 is withdrawn with it.
+- Edge State "A quest held from yesterday drawn again today" no longer arises: yesterday's quest is
+  withdrawn at the rollover. "A board quest paying out across the rollover" holds unchanged (X9).
+- Out of Scope "A countdown or clock on the card or anywhere; the next rollover's time on the wire"
+  and "Weekly or other periods beyond the one tunable period": both are in scope now, weekly only.
+  The amendment of FS-VHYYH's Out of Scope ("Weekly quests ... stay out") is lifted for board
+  quests.
+
+### Requirements
+
+#### A. Cadence and weekly periods (game-service)
+
+X1. A board quest's definition may set its **cadence** (`cadence`): `daily` or `weekly`. Absent is
+    `daily`, so the twelve shipped board quests are daily unchanged.
+X2. Each cadence has its own board periods, numbered by R9's formula with tunables of its own:
+    - **daily**: R9's, unchanged (00:00 UTC+8, 24 hours, posted count 3);
+    - **weekly**: the **weekly rollover** is Monday 00:00 UTC+8 and the period is 7 days long. In R9's
+      formula the rollover offset is 96 hours, because the Unix epoch's day 0 was a Thursday:
+      `floor((unix seconds + 8 h − 96 h) / 7 days)`. 2026-12-14 00:00 UTC+8 (a Monday) is weekly
+      period 2971; one second earlier is 2970. The weekly posted count is 1.
+
+    The weekly offset, zone, length and posted count are tunables, as R9's are. ADR-0127's rule for
+    retuning holds for each cadence apart.
+X3. **Postings per cadence.** A character's board holds two postings: the daily posting is R9 and
+    R10's, drawn from the daily board quests only; the **weekly posting** is R10's draw over the
+    weekly board quests whose level range holds the character's current level, hashed with the
+    weekly period number (`"<weekly n>:<character id>:<quest id>"`), taking the weekly posted count.
+    Both are pure functions of their period number, the character, the level and the pool. Nothing is
+    stored (ADR-0127).
+X4. **Availability, accept and keys per cadence.** R9's availability, R11's accept and R12's reward
+    keys hold with the quest's own cadence: a weekly board quest is available when it is in the
+    weekly posting and the character holds no state for it, or a done state under an earlier weekly
+    period; accepting it stores the current weekly period as its completion number, and its reward
+    keys carry that number. Weekly board quests count toward the held-quest cap (FS-VHYYH R21), as
+    daily ones do (R14).
+X5. Startup refuses, naming the file and the fault (adding to R8):
+    - a `cadence` other than `daily` or `weekly`;
+    - a `cadence` on a quest that is not a board quest;
+    - a board quest that rewards experience (a letter cannot carry experience; ADR-0128 Decision 5);
+    - a board quest with more than 9 reward items, since a letter holds 10 enclosures at most and
+      one is its gold (ADR-0128 Decision 5).
+X6. The golden carries each quest's `cadence`: `daily` or `weekly` for a board quest, empty for
+    every other quest.
+
+#### B. Withdrawal at the rollover (game-service, ADR-0128)
+
+X7. A held board quest's **period has ended** when its completion number is below the current
+    period number of its cadence. The moment it ends is that quest's **rollover**.
+X8. From its rollover no fact counts toward it, judged by the counting pod's clock when the fact is
+    counted, even before it is withdrawn. A kill in a run after 00:00 counts for no quest of the
+    ended period. It counts for a quest accepted in the new one as ever.
+X9. **Withdrawal.** A held board quest whose period has ended is **withdrawn**:
+    - **in progress**: its row is deleted, with its progress and therefore its quest items (ADR-0126);
+    - **ready to turn in**: its whole quest reward is sent to the member's mailbox as one letter (X11,
+      X12), and its row is deleted;
+    - **paying out**: not touched; it finishes as FS-VHYYH §F and ADR-0123, ADR-0124 say, under its
+      own period's key;
+    - a **done** row is not touched: R9's availability reads it.
+
+    A void quest (FS-VHYYH R9, its definition gone) has no cadence and is never withdrawn.
+X10. **When.** Withdrawal runs at two moments, each under the member's guard (FS-VHYYH R26) and
+     after the tracker's unsaved progress has been saved, so a quest made ready just before the
+     rollover is paid:
+     - **the rollover push** (X15): each seated character's ended board quests are withdrawn before
+       their list is sent;
+     - **load**: a character not seated at the rollover (offline, or seated elsewhere) has theirs
+       withdrawn when their tracker is next loaded, after the store's load and before the seat's
+       list is sent and its owed rewards are finished.
+
+     If the save fails, that tracker is not withdrawn until its next seat or the next rollover push:
+     a row is never deleted over a count not yet saved. Every moment is judged by the serving pod's
+     clock (ADR-0127).
+X11. **The letter is written with the deletion.** For a ready quest, one transaction locks the
+     quest's row and applies only while the row is still ready to turn in under the completion
+     number the tracker read. It writes a `mail.letter.requested` to game-service's outbox and
+     deletes the row. The outbox row's id and the event's `event_id` are one UUIDv5, in a fixed
+     namespace of its own, of the quest's reward key `quest:<character>:<quest>:<completion>`, so a
+     request written or relayed again is one letter (notification's inbox). If the row has moved
+     (a turn-in began and it is paying out; abandoned; taken again), nothing is written. An in-progress
+     quest's deletion is likewise conditional on the row still in progress under that completion
+     number. Each writes nothing over a row another pod or command changed first.
+X12. **The letter.** To the member:
+     - title "Withdrawn: <quest name>", body "The notice for <quest name> came down at the rollover
+       before you handed it in. Its pay is enclosed here.", each cut to the mailbox's lengths as
+       `owedGoldLetter`'s are (draft words, reviewed by the owner);
+     - enclosures: the quest's gold, when above 0, with no `credit_key`; then each reward item as a
+       template enclosure of its template and quantity;
+     - expiry 9999-12-31T23:59:59Z (never), source `game.quest`, as ADR-0124's letters.
+
+     A ready quest with neither gold nor items is deleted with no letter.
+X13. The letter is claimed as any letter (FS-1GZGD, ADR-0044): gold and items under the mailbox's own
+     claim key `mail:<letter>:<member>`, the items into the stash, and the letter left unclaimed while
+     the stash is full. No proto, notification-service, items-service, wallet-service or migration
+     change.
+X14. **Turn-in or withdrawal, whichever is first.** A ready board quest whose period has ended but
+     that has not yet been withdrawn may still be turned in at the board (FS-VHYYH R24). The turn-in
+     moving the row to paying out and X11's transaction are conditional on the same row, so exactly
+     one of them applies and the reward is paid once. Abandon is R14 unchanged.
+
+#### C. The quest list and the rollover push (game-service)
+
+X15. **The push at both rollovers** (amends R15). The rollover timer arms to the nearer of the next
+     daily and the next weekly rollover, an hour at most at a time as now. When either passes, each
+     seat with a loaded tracker has its ended board quests withdrawn (X10) and is then sent its own
+     fresh list. Monday 00:00 is both: one push, one list. A seat with no tracker is skipped. The
+     withdrawals and the sends run off every world loop and the message hub's loop.
+X16. **The rollover moments on the wire.** The quest list (FS-VHYYH R28; the WebSocket `quest_list`,
+     no HTTP change) gains `board_rollovers`: `{ "daily": <unix ms>, "weekly": <unix ms> }`, the start
+     of the next daily and the next weekly board period by the serving pod's clock when the list is
+     built.
+X17. **`board_done` per cadence** (amends R16): the ids of the character's board quests done under
+     the current period of their own cadence. A weekly quest done on Tuesday stays in it until the
+     weekly rollover; a daily one until the daily rollover.
+
+#### D. The client
+
+X18. The client's quest definitions read `cadence` from the golden.
+X19. **The client counts down; it never judges a period** (amends R23). It shows the time left to the
+     `board_rollovers` moment of a quest's cadence by its own clock. What is held, posted and done is
+     still only what its quest list says; nothing is withdrawn or offered by the client's clock. A
+     list without `board_rollovers` shows no time left.
+X20. **Time left on a held board quest.** A held board quest in progress or ready to turn in is
+     labelled with its cadence and the time left, "Daily · 3h 12m left", "Weekly · 3d 4h left":
+     - in the quest tracker, under the quest's name;
+     - in the quest log's pane, under the quest's name, after its "Posted by" line.
+
+     A paying-out quest shows no label. The time is rounded down and written: a day or more "<d>d
+     <h>h", an hour or more "<h>h <m>m", a minute or more "<m>m", and below a minute, or once the
+     moment has passed and no fresh list has come, "<1m". A shown label is redrawn at least once a
+     minute.
+X21. **The card's countdown** (amends R19). Under the board's opening line "New notices are pinned at
+     dawn." stands "New notices in <time>", counting to the daily rollover in X20's format. It is
+     redrawn with the card's rows (a fresh list) and at least once a minute while the card is open.
+     With no `board_rollovers`, the opening line stands alone.
+X22. **Daily and Weekly sections** (amends R22). The board's card shows a heading row "Daily", then
+     the daily board quests' rows; then a heading row "Weekly", then the weekly ones' rows; then
+     "Leave". Within each section the rows keep R22's order and kinds (ready, in progress, available,
+     done). A heading row is drawn faint, takes no press and sends nothing. A section with no rows
+     has no heading.
+X23. **The board's mark** is R20's, over both cadences: a question mark while any board quest, daily
+     or weekly, is ready to turn in; else an exclamation mark while either posting holds an
+     available one; else none.
+
+#### E. Content: the weekly pool
+
+X24. Six weekly board quests ship (`cadence: weekly`), three per tier, the kinds varied within a
+     tier: tier one (`max_level: 4`) a kill, a collection and a several-NPC errand; tier two
+     (`min_level: 5`) a kill, a repeated climb and a collection. Every NPC, monster, place, floor, icon
+     and item template named exists in the game today (as R25 says for the daily pool):
+
+     | Id | Tier | Poster | Kind | Objective | Count | Reward |
+     |----|------|--------|------|-----------|-------|--------|
+     | `board_weekly_wolves_at_the_fold` | one | `drover` | kill | kill `wolf` in `gentle_meadows` | 50 | 600 gold, 2 Restoring Draughts |
+     | `board_weekly_bristle_for_the_goodwife` | one | `goodwife` | collect | 15 Boar Bristles (icon `generic`), chance 0.5, from `boar` in `gentle_meadows` | 15 | 650 gold, 2 Restoring Draughts |
+     | `board_weekly_the_alewifes_feast` | one | `alewife` | errand, `in_order` | talk `alewife`, then `chandler`; kill `boar` in `gentle_meadows` (20); then talk `smith` | 1, 1, 20, 1 | 700 gold, 3 Restoring Draughts |
+     | `board_weekly_fifty_on_the_third_floor` | two | `gravedigger` | kill | kill any monster on floor 3 (`place: spire`, `floor: 3`) | 50 | 1400 gold, 2 Grand Heal Potions |
+     | `board_weekly_three_times_past_the_third` | two | `veteran` | climb | `floor_passed` floor 3 | 3 | 1300 gold, 1 Grand Heal Potion |
+     | `board_weekly_ash_for_the_confessor` | two | `confessor` | collect | 20 Barrow Ash (icon `pouch`), chance 0.4, from any monster on floor 2 (`place: spire`, `floor: 2`) | 20 | 1500 gold, 2 Grand Heal Potions |
+
+     Every talk step has its talk line; each collected item its source line ("Pulled from boars in
+     the Gentle Meadows.", "Scraped from the dead on the Spire's second floor."). `goodwife` is a hub
+     fixed resident (`hub_map.go`) and already named in `data/npcNames.ts`; the golden's known NPCs
+     gain her.
+X25. **Larger asks than a day's** (owner). Kills 40 to 60, collections 15 to 20, a climb repeated,
+     a several-step errand. **The repeated climb counts separate passes** (checked 2026-12-12 in the
+     code): each pass is one `floor_passed` fact of count 1 (`internal/game/floor_facts.go`,
+     `publishFloorPassed`), and a run passes a floor at most once: the climb publishes only on
+     stairs up to a floor the run has not stood on (`stepFloor`, "backtracking farms nothing"), and
+     the top floor's way out passes it as the delver leaves. So `floor_passed` floor 3 with count 3
+     takes three runs that each pass floor 3: in a three-floor run by its way out, in a taller one by
+     its stairs. A run is at least three floors high (`spireHeightOdds`), so floor 3 is in every run.
+X26. **Rewards about four to five times a day's** (owner). Tier one 600 to 700 gold and Restoring
+     Draughts (`aa900000-0000-0000-0000-000000000002`); tier two 1300 to 1500 gold and the better
+     potion, the Grand Heal Potion (`aa900000-0000-0000-0000-000000000004`, already in
+     `config/quests.go`'s `questItemTemplates`; the golden's known item templates gain it). No
+     experience (X5).
+X27. Each weekly quest has an offer line, an in-progress line and a turn-in line in the poster's
+     voice, an objective note per objective, and a description ending in a "Where:" line (R25's
+     convention). Ids, names, text, counts, chances and amounts are agent drafts, reviewed by the
+     owner at the browser check, and tunables, as are X2's weekly tunables.
+
+### Acceptance Criteria
+
+Cadence and weekly periods
+
+- [ ] `cadence` loads as `daily` or `weekly`, absent is `daily`, and the golden carries it; each fault
+      of X5 stops startup with the file and the fault named.
+- [ ] The weekly period number follows X2: Monday 00:00 UTC+8 starts a new weekly period, Sunday
+      23:59:59 UTC+8 is still the old one (2971 and 2970 for 2026-12-14), and its tunables move the
+      boundary.
+- [ ] A character's daily posting draws only daily quests (at most 3) and the weekly posting only
+      weekly ones (at most 1), each by R10's hash with its own period number, the same across calls
+      and processes.
+- [ ] A weekly board quest accepted in weekly period w is stored with completion number w and paid
+      under `quest:<character>:<quest>:<w>`; it is available again only in a later weekly period; it
+      counts toward the cap.
+
+Withdrawal
+
+- [ ] After its rollover, no fact counts toward a held board quest of the ended period, while a quest
+      of the new period counts.
+- [ ] At the rollover push, and at load for a character not seated then, an ended in-progress board
+      quest's row is deleted (its quest items gone from the quest tab); an ended ready one is deleted
+      and one letter requested in the same transaction; a paying-out one and a done one are untouched.
+- [ ] The letter is "Withdrawn: <quest name>" with X12's body, the quest's gold (no `credit_key`) and
+      each reward item as a template enclosure, never expiring, sent by `game.quest`; its outbox id and
+      event id are the UUIDv5 of the reward key, so writing it twice is one letter.
+- [ ] A turn-in that moved the row to paying out first wins: no letter, the turn-in pays. A withdrawal
+      that moved first wins: the turn-in finds nothing ready.
+- [ ] A tracker whose unsaved progress cannot be saved is not withdrawn; the next seat or push does it.
+- [ ] Claiming the letter puts the gold in the wallet and the items in the stash; with the stash full
+      the letter stays unclaimed.
+
+The list, the push, the client
+
+- [ ] The push fires at the daily and at the weekly rollover, withdraws, then sends each seated
+      member with a tracker one list; Monday 00:00 sends one list.
+- [ ] The quest list carries `board_rollovers` with the next daily and weekly rollover in unix ms, and
+      `board_done` holds daily quests done today and weekly quests done this week.
+- [ ] The tracker and the log's pane label a held board quest in progress or ready "Daily · <time>
+      left" or "Weekly · <time> left" in X20's format; a paying-out one has none; a list without
+      `board_rollovers` shows none.
+- [ ] The board's card reads "New notices are pinned at dawn." then "New notices in <time>", then a
+      "Daily" section and a "Weekly" section, each in R22's order, empty sections without headings,
+      then "Leave". The heading rows take no press.
+- [ ] The board's mark is a question mark for any ready board quest, else an exclamation mark for any
+      available daily or weekly posting.
+
+Content
+
+- [ ] The six weekly quests of X24 load, are in the golden with `cadence: weekly`, and each can be
+      played from accept to turn-in; each tier holds the kinds X24 names; none gives experience.
+- [ ] game-service `make test` passes, as do the client's vitest, lint, fence and typecheck.
+- [ ] Owner browser check: the labels and the card's countdown, the two sections, a weekly quest taken
+      and turned in, a daily quest withdrawn at a rollover, a ready one paid by letter and claimed,
+      and the weekly quests' names and lines (the rollovers moved by their tunables for the check).
+
+### Edge States
+
+- **A ready quest turned in at the rollover's second.** Whichever of the turn-in and the withdrawal
+  moves the row first applies; the reward is paid once, by bag or by letter (X14).
+- **Offline across several rollovers.** At the next load every ended board quest is withdrawn; each
+  ready one is its own letter (each completion its own id).
+- **Seated on a pod whose tracker failed to load at the rollover.** Nothing is withdrawn or sent; the
+  next seat does both.
+- **Handed to another pod at the rollover.** Each pod withdraws under its own guard and clock; X11's
+  conditional writes and the derived letter id leave one letter and one deletion.
+- **Inside a run at midnight.** The push withdraws the quest while the player is in the run; kills
+  after 00:00 count only for the new period's quests (X8). The tracker and log lose the quest when the
+  fresh list arrives.
+- **A delivery commission withdrawn in progress.** Its delivery item goes with the row (FS-JSMBB R7).
+  A collected item goes the same way; a ready quest's collected items go with its letter's deletion.
+- **The card open at the rollover.** The fresh list redraws its rows and the countdown; a withdrawn
+  quest's row vanishes. The Edge State above for an Accept on a posting that left holds.
+- **The client's clock is off.** The label and the countdown are off by the difference; at zero they
+  read "<1m" until the fresh list arrives. No period is judged by it.
+- **A level-up mid-week.** The weekly posting may change at the next list, as the daily one does;
+  held and done quests are unaffected until their own rollover.
+- **The stash is full when the letter is claimed.** The letter stays unclaimed until there is room
+  (FS-1GZGD).
+- **A quest's cadence is changed in a deploy.** Its periods renumber and could block it or reuse a
+  key (ADR-0128): a quest that changes cadence ships under a new id.
+- **A ready quest with no reward.** Deleted with no letter (no shipped quest is one).
+- **The withdrawal's transaction fails.** The quest stays held, counting nothing (X8); the next seat
+  or push tries again. Its label reads "<1m" meanwhile.
+- **The pool's deploy removes a held board quest.** It is void (FS-VHYYH R9), has no cadence, and is
+  never withdrawn.
+
+### Out of Scope
+
+- A toast or message of its own when a quest is withdrawn: the quest leaves the tracker and the log
+  with the fresh list, and a ready one's pay arrives as a letter.
+- Time left on the offer card, on the section headings, or on a paying-out quest.
+- A grace period after the rollover; withdrawing a quest that is paying out.
+- Experience by letter, or on any board quest (X5).
+- Mailing an expired ready quest under its quest key, or paying it into the bag at the rollover
+  (ADR-0128, rejected).
+- Cadences other than daily and weekly; a weekly quest that is not a board quest.
+- A server-time offset for the client's countdown.
+- A new sound, new art, a new HUD piece, or a change to the mailbox's letter panel.

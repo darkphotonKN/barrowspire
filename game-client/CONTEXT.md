@@ -1080,9 +1080,24 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   has no bust, and lists its **board quests** (game-service's term) as any NPC's card lists
   quests. Always in full: "board" alone is the leaderboard's or the sound board's, and a
   **notice** is a screen line. Which quests are **posted** to this character and the **rollover**
-  are the server's; the client draws the quest list it is sent and keeps no clock for it.
+  are the server's; the client draws the quest list it is sent and judges no period. It counts down
+  to the rollover moments the list carries (`board_rollovers`) for display only (**time left**).
 - **Done row** (FS-S7HGK R22): a row on the notice board's card for a board quest done in the
-  current board period, "<name> (done)", faint, taking no press. The board's card alone has them.
+  current board period of its **cadence**, "<name> (done)", faint, taking no press. The board's card
+  alone has them. A weekly one stays until the weekly rollover.
+- **Cadence**, **daily quest**, **weekly quest**, **weekly period**, **withdrawn**: game-service's
+  terms (FS-S7HGK §Change: Board quests expire at the rollover; weekly quests). The client reads a
+  quest's cadence from the golden and never withdraws anything itself: a withdrawn quest leaves the
+  quest store with the next quest list.
+- **Time left**: the label on a held board quest in progress or ready, "Daily · 3h 12m left" or
+  "Weekly · 3d 4h left", in the quest tracker and the quest log's pane: its cadence and the time to
+  that cadence's next rollover by the client's own clock. *Avoid* "timer" (a run's or a buff's) and
+  "expires" for it.
+- **Board countdown**: the notice board's card line "New notices in <time>", under its opening line,
+  counting to the daily rollover. Not the party ready check's **countdown** (FS-B3NDZ).
+- **Daily section**, **Weekly section**: the notice board's card's two runs of rows, each under a
+  faint **heading row** ("Daily", "Weekly") that takes no press; a section with no rows has no
+  heading.
 - **Posted by**: the line under a board quest's name, on its offer card and in the quest log,
   naming its **poster** (game-service's term).
 - The client shows progress as the server sends it and never counts a fact itself; quest items
