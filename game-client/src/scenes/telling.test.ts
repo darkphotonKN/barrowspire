@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ShownDialogue } from "@/ui/uiBridge";
-import { DialogueCard, telling } from "./telling";
+import { DialogueCard, telling, type Dialogue } from "./telling";
 
 // FS-6J5F3 §B R15, R16: one telling, the Elder's way, and the card it rides, shared by the town and the
 // fields. The town's tests pin it through the town; these pin it at its own seam, world-free.
@@ -116,6 +116,39 @@ describe("DialogueCard (FS-6J5F3 R15, R16; FS-TQZ5J A2 R29–R31)", () => {
     expect(c.open).toBeDefined();
     expect(shown).toHaveLength(before);
     expect(port.closed).not.toHaveBeenCalled();
+  });
+
+  // FS-S7HGK §Change X22, the owner's tabs (2026-12-12): a tab is shown as plain data and picked as a page turn
+  it("should show a dialogue's tabs, turn to a tab not shown when it is picked, and do nothing for the one shown", () => {
+    const { card: c, shown, port } = card();
+    const page = (chosen: "daily" | "weekly"): Dialogue => ({
+      line: "New notices are pinned at dawn.",
+      choices: [{ id: "leave", label: "Leave", register: "cancel" }],
+      tabs: [
+        { id: "tab-daily", label: "Daily", chosen: chosen === "daily", next: () => page("daily") },
+        { id: "tab-weekly", label: "Weekly", mark: "!", chosen: chosen === "weekly", next: () => page("weekly") },
+      ],
+    });
+    c.talk({ name: "Notice Board", entityId: "board" }, page("daily"));
+    expect(shown[0]?.tabs).toEqual([
+      { id: "tab-daily", label: "Daily", chosen: true },
+      { id: "tab-weekly", label: "Weekly", mark: "!", chosen: false },
+    ]);
+
+    let before = shown.length;
+    c.pick("tab-daily");
+    expect(shown).toHaveLength(before);
+    expect(port.closed).not.toHaveBeenCalled();
+
+    c.pick("tab-weekly");
+    expect(shown.at(-1)?.tabs?.map((t) => t.chosen)).toEqual([false, true]);
+    // the same conversation: a turned page, not a close
+    expect(port.ended).not.toHaveBeenCalled();
+    expect(c.open?.who.name).toBe("Notice Board");
+
+    before = shown.length;
+    c.talk({ name: "Old Mosswick" }, telling(LINES));
+    expect(shown[before]?.tabs).toBeUndefined();
   });
 });
 

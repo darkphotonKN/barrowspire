@@ -31,7 +31,10 @@
  * The notice board's card (FS-S7HGK R22) lists its rows in its own order instead: each board quest ready to
  * turn in, each held in progress (one from an earlier period included), each available posting, then each
  * done in the current board period as a faint done row that takes no press and sends nothing. An offer
- * card names a board quest's poster under its name (R21).
+ * card names a board quest's poster under its name (R21). Its rows stand under two tabs, Daily and Weekly,
+ * by each quest's cadence (§Change X22, the owner's tabs of 2026-12-12): the card opens on Daily, a tab
+ * picked shows its rows (sending nothing), a fresh list keeps the tab shown, an empty tab shows a faint line
+ * in place of rows, and a tab wears the board's mark by its label (X23's rule over its own quests).
  *
  * The rows are drawn from the quest store as it stands (R58), and drawn again whenever it changes while
  * the card is up. The NPC's own dialogue is the world's, untouched: the rows are added after it, on every
@@ -57,7 +60,7 @@ import {
   type QuestStoreState,
 } from "@/stores/questStore";
 import type { QuestsPort } from "./questPort";
-import type { Dialogue, DialogueCard, DialogueChoice, Speaker } from "./telling";
+import type { Dialogue, DialogueCard, DialogueChoice, DialogueTab, Speaker } from "./telling";
 
 /**
  * One quest row on an NPC's card (R55), in the order they are drawn; `done` is the notice board's alone, a
@@ -71,14 +74,55 @@ export type QuestRow =
 /** What the rows read of the quest list: the notice board's done quests too (FS-S7HGK R16). */
 export type QuestRowsView = QuestListView & Partial<Pick<QuestStoreState, "board_done">>;
 
+/** The notice board's two tabs (FS-S7HGK §Change X22, owner 2026-12-12), one per cadence, in the order they stand. */
+export type BoardTab = "daily" | "weekly";
+
+const BOARD_TAB_ORDER: readonly BoardTab[] = ["daily", "weekly"];
+
+const BOARD_TAB_LABEL: Readonly<Record<BoardTab, string>> = { daily: "Daily", weekly: "Weekly" };
+
+/** An empty tab's faint line, in place of its rows (owner, 2026-12-12). */
+export const BOARD_TAB_EMPTY: Readonly<Record<BoardTab, string>> = { daily: "No notices today.", weekly: "No notices this week." };
+
+/** The tab a board quest stands under: its cadence, and one with none is daily (X1). */
+export function boardTabOf(quest: QuestDef): BoardTab {
+  return quest.cadence === "weekly" ? "weekly" : "daily";
+}
+
+/** A tab as the board's card draws it: its words, the mark beside them, and whether its rows are shown. */
+export interface BoardTabView {
+  tab: BoardTab;
+  label: string;
+  mark?: "?" | "!";
+  chosen: boolean;
+}
+
+/**
+ * The board's tabs, `chosen` shown (owner, 2026-12-12): each wears "?" while one of its quests is ready to
+ * turn in, else "!" while one is available, else nothing: the board's overhead mark's rule (X23) over that
+ * tab's quests alone, so a player on Daily sees that Weekly has something.
+ */
+export function boardTabs(view: QuestRowsView, chosen: BoardTab, definitions: QuestDefinitions = questDefinition): BoardTabView[] {
+  return BOARD_TAB_ORDER.map((tab) => {
+    const rows = boardRows(view, definitions, tab);
+    const mark = rows.some((r) => r.kind === "ready") ? "?" : rows.some((r) => r.kind === "offer") ? "!" : undefined;
+    return { tab, label: BOARD_TAB_LABEL[tab], ...(mark ? { mark } : {}), chosen: tab === chosen };
+  });
+}
+
 /**
  * The quest rows for the NPC with this id (R55): one per quest it gives that is available, then one per
  * held quest ready to turn in to it, then one per held quest in progress that still asks for a talk with
  * it, then one per held quest in progress whose turn-in NPC it is and whose definition has an in-progress
- * line. The notice board's are {@link boardRows}.
+ * line. The notice board's are {@link boardRows}, those of `tab` (Daily unless said).
  */
-export function questRows(view: QuestRowsView, npcId: string, definitions: QuestDefinitions = questDefinition): QuestRow[] {
-  if (npcId === NOTICE_BOARD) return boardRows(view, definitions);
+export function questRows(
+  view: QuestRowsView,
+  npcId: string,
+  definitions: QuestDefinitions = questDefinition,
+  tab: BoardTab = "daily",
+): QuestRow[] {
+  if (npcId === NOTICE_BOARD) return boardRows(view, definitions, tab);
   return [
     ...questsOffered(view, npcId, definitions).map((quest): QuestRow => ({ kind: "offer", quest })),
     ...questsReadyFor(view, npcId, definitions).map((quest): QuestRow => ({ kind: "ready", quest })),
@@ -88,17 +132,26 @@ export function questRows(view: QuestRowsView, npcId: string, definitions: Quest
 }
 
 /**
- * The notice board's rows (FS-S7HGK R22), the player's postings for the day with their state: each board
- * quest ready to turn in, then each held in progress (every board quest has an in-progress line, R8, so a
- * held one from an earlier period, out of today's posting, has its row too), then each available posting,
- * then each done in the current board period. Talk objectives never name the board (R8).
+ * The notice board's rows under one tab (FS-S7HGK R22, §Change X22), the player's postings of that cadence
+ * with their state: each board quest ready to turn in, then each held in progress (every board quest has an
+ * in-progress line, R8, so a held one from an earlier period, out of the posting, has its row too), then each
+ * available posting, then each done in the current board period. Talk objectives never name the board (R8).
  */
-function boardRows(view: QuestRowsView, definitions: QuestDefinitions): QuestRow[] {
+function boardRows(view: QuestRowsView, definitions: QuestDefinitions, tab: BoardTab): QuestRow[] {
+  const under = (quest: QuestDef) => boardTabOf(quest) === tab;
   return [
-    ...questsReadyFor(view, NOTICE_BOARD, definitions).map((quest): QuestRow => ({ kind: "ready", quest })),
-    ...questsInProgressFor(view, NOTICE_BOARD, definitions).map((quest): QuestRow => ({ kind: "progress", quest })),
-    ...questsOffered(view, NOTICE_BOARD, definitions).map((quest): QuestRow => ({ kind: "offer", quest })),
-    ...questsDoneOnBoard(view, definitions).map((quest): QuestRow => ({ kind: "done", quest })),
+    ...questsReadyFor(view, NOTICE_BOARD, definitions)
+      .filter((q) => under(q.definition))
+      .map((quest): QuestRow => ({ kind: "ready", quest })),
+    ...questsInProgressFor(view, NOTICE_BOARD, definitions)
+      .filter((q) => under(q.definition))
+      .map((quest): QuestRow => ({ kind: "progress", quest })),
+    ...questsOffered(view, NOTICE_BOARD, definitions)
+      .filter(under)
+      .map((quest): QuestRow => ({ kind: "offer", quest })),
+    ...questsDoneOnBoard(view, definitions)
+      .filter(under)
+      .map((quest): QuestRow => ({ kind: "done", quest })),
   ];
 }
 
@@ -192,6 +245,8 @@ export class QuestTalk<H, P> {
   private unsubscribe?: () => void;
   /** An accept or turn in sent and not yet answered: the list and refusal it was sent under. */
   private waiting?: { command: QuestCommand; available: readonly string[]; refusal: QuestCommandRefusal | null };
+  /** The notice board's tab shown: Daily as the board is spoken to, kept over a fresh list and a quest's card (owner, 2026-12-12). */
+  private boardTab: BoardTab = "daily";
 
   constructor(
     private readonly card: DialogueCard<H, P>,
@@ -204,6 +259,7 @@ export class QuestTalk<H, P> {
    * Without one it opens as it always did. Nothing is sent either way: a talk is reported by its row (R56).
    */
   talk(speaker: Speaker, npcId: string | undefined, own: Dialogue<H, P>): void {
+    this.boardTab = "daily";
     if (!npcId) {
       this.card.talk(speaker, own);
       return;
@@ -295,14 +351,15 @@ export class QuestTalk<H, P> {
   /**
    * The NPC's own page with the quest rows after its own choices (R55), but for those of its own marked to
    * come after the rows (the notice board's Leave, FS-S7HGK R19). A choice of its own that turns the page
-   * turns to a page that carries them too.
+   * turns to a page that carries them too. The notice board's page has its tabs, the shown tab's rows, and
+   * its empty line where that tab has none ({@link boardPage}).
    */
   private withRows(npcId: string, first: Dialogue<H, P>, own: Dialogue<H, P>): Dialogue<H, P> {
     const turning = own.choices.map((choice): DialogueChoice<H, P> => {
       const next = choice.next;
       return next ? { ...choice, next: (host) => this.enter(npcId, first, { kind: "npc", own: next(host) }) } : choice;
     });
-    const rows = questRows(this.quests.view(), npcId, this.definitions).map((row): DialogueChoice<H, P> => {
+    const rows = questRows(this.quests.view(), npcId, this.definitions, this.boardTab).map((row): DialogueChoice<H, P> => {
       if (row.kind === "done") {
         // the notice board's done row only tells: faint, never picked, nothing sent (FS-S7HGK R22)
         return { id: `done-${row.quest.id}`, label: ROW_LABEL.done(row.quest.name), register: "faint" };
@@ -316,10 +373,40 @@ export class QuestTalk<H, P> {
         next: () => this.arrive(npcId, first, { kind: row.kind, questId: id, passage: 0 }),
       };
     });
+    const page: { rows: DialogueChoice<H, P>[]; tabs?: DialogueTab<H, P>[] } =
+      npcId === NOTICE_BOARD ? this.boardPage(npcId, first, own, rows) : { rows };
     return {
       ...own,
-      choices: [...turning.filter((c) => !c.afterRows), ...rows, ...turning.filter((c) => c.afterRows)],
+      choices: [...turning.filter((c) => !c.afterRows), ...page.rows, ...turning.filter((c) => c.afterRows)],
+      ...(page.tabs ? { tabs: page.tabs } : {}),
     };
+  }
+
+  /**
+   * The notice board's tabs over the shown tab's rows (FS-S7HGK §Change X22, owner 2026-12-12): a tab not
+   * shown turns to the board's page with its rows, sending nothing; a tab with no rows shows its faint line,
+   * which only tells, as a done row does.
+   */
+  private boardPage(
+    npcId: string,
+    first: Dialogue<H, P>,
+    own: Dialogue<H, P>,
+    rows: DialogueChoice<H, P>[],
+  ): { rows: DialogueChoice<H, P>[]; tabs: DialogueTab<H, P>[] } {
+    const tabs = boardTabs(this.quests.view(), this.boardTab, this.definitions).map(
+      ({ tab, label, mark, chosen }): DialogueTab<H, P> => ({
+        id: `tab-${tab}`,
+        label,
+        ...(mark ? { mark } : {}),
+        chosen,
+        next: () => {
+          this.boardTab = tab;
+          return this.enter(npcId, first, { kind: "npc", own });
+        },
+      }),
+    );
+    const empty: DialogueChoice<H, P> = { id: "board-empty", label: BOARD_TAB_EMPTY[this.boardTab], register: "faint" };
+    return { rows: rows.length > 0 ? rows : [empty], tabs };
   }
 
   /** An available quest's choices, on its card's last page (R55): Accept, held while its send is unanswered, and Not now. */

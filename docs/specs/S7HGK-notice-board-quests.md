@@ -653,6 +653,8 @@ X23. **The board's mark** is R20's, over both cadences: a question mark while an
      or weekly, is ready to turn in; else an exclamation mark while either posting holds an
      available one; else none.
 
+*(Owner, 2026-12-12: Daily and Weekly are two tabs on the board card, not two sections.)*
+
 #### E. Content: the weekly pool
 
 X24. Six weekly board quests ship (`cadence: weekly`), three per tier, the kinds varied within a

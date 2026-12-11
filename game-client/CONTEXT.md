@@ -1095,9 +1095,10 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   "expires" for it.
 - **Board countdown**: the notice board's card line "New notices in <time>", under its opening line,
   counting to the daily rollover. Not the party ready check's **countdown** (FS-B3NDZ).
-- **Daily section**, **Weekly section**: the notice board's card's two runs of rows, each under a
-  faint **heading row** ("Daily", "Weekly") that takes no press; a section with no rows has no
-  heading.
+- **Daily tab**, **Weekly tab**: the notice board's card's two tabs, between its line and its rows,
+  each showing the board quests of its cadence (owner, 2026-12-12: tabs, not sections). The card opens
+  on Daily; Tab or a press flips them; a tab wears the board's mark ("?" or "!") over its own quests; an
+  empty tab shows a faint line in place of rows. Not the inventory's **Quest tab**.
 - **Posted by**: the line under a board quest's name, on its offer card and in the quest log,
   naming its **poster** (game-service's term).
 - The client shows progress as the server sends it and never counts a fact itself; quest items

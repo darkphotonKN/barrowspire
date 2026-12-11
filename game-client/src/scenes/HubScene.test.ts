@@ -2310,7 +2310,8 @@ describe("the town's dialogue through the UI bridge (FS-TQZ5J A2 R29–R31)", ()
 describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
   afterEach(() => void vi.restoreAllMocks());
 
-  it("should open on E within talk range: titled Notice Board, no bust, no role, its line and Leave", () => {
+  // its Daily and Weekly tabs, the owner's (FS-S7HGK §Change X22, 2026-12-12): Daily shown, empty, its faint line
+  it("should open on E within talk range: titled Notice Board, no bust, no role, its line, its tabs and Leave", () => {
     const { hub: raw, ui, answer, keys } = hubOnStage();
     vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
     const shown: (import("@/ui/uiBridge").ShownDialogue | null)[] = [];
@@ -2328,7 +2329,14 @@ describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
     expect(shown.at(-1)).toEqual({
       speaker: { name: "Notice Board" },
       text: "New notices are pinned at dawn.",
-      options: [{ id: "leave", label: "Leave", register: "cancel", enabled: true }],
+      options: [
+        { id: "board-empty", label: "No notices today.", register: "faint", enabled: false },
+        { id: "leave", label: "Leave", register: "cancel", enabled: true },
+      ],
+      tabs: [
+        { id: "tab-daily", label: "Daily", chosen: true },
+        { id: "tab-weekly", label: "Weekly", chosen: false },
+      ],
     });
   });
 

@@ -3,7 +3,7 @@
  * "Posted by" line. The golden carries the shipped pool, the twelve `board_*` quests; these notices are
  * the tests' own, so retuning that pool's content never moves them. Shaped as the golden carries them:
  * given and turned in at the notice board, each with an in-progress line (R8), a poster or none (a
- * plain notice).
+ * plain notice), daily or weekly (FS-S7HGK §Change X1).
  */
 
 import { questDefinition, type QuestDef } from "./quests";
@@ -32,7 +32,12 @@ export const ORE = board({ id: "fixture_ore", name: "Ore from the Deep", poster:
 /** Posted by the Drover. */
 export const STRAYS = board({ id: "fixture_strays", name: "Strays on the Moor", poster: "drover" });
 
-export const BOARD_FIXTURES: readonly QuestDef[] = [WOLVES, TALLOW, ORE, STRAYS];
+/** Weekly, posted by the Gravedigger (FS-S7HGK §Change X1). */
+export const CAIRN = board({ id: "fixture_weekly_cairn", name: "Fifty at the Cairn", poster: "gravedigger", cadence: "weekly" });
+/** Weekly, a plain notice. */
+export const ASH = board({ id: "fixture_weekly_ash", name: "Ash for the Chapel", cadence: "weekly" });
+
+export const BOARD_FIXTURES: readonly QuestDef[] = [WOLVES, TALLOW, ORE, STRAYS, CAIRN, ASH];
 
 const BY_ID: ReadonlyMap<string, QuestDef> = new Map(BOARD_FIXTURES.map((q) => [q.id, q]));
 

@@ -36,12 +36,29 @@ export interface DialogueChoice<H = unknown, P = unknown> {
   afterRows?: true;
 }
 
-/** What someone says and offers: a line and its choices, any number of them. */
+/**
+ * A tab over a dialogue's rows: the notice board's Daily and Weekly (FS-S7HGK §Change X22, owner 2026-12-12).
+ * Picking one that is not shown turns the page to its rows, as a choice's `next` does; it sends nothing.
+ */
+export interface DialogueTab<H = unknown, P = unknown> {
+  id: string;
+  label: string;
+  /** The board's mark beside its label: "?" for a quest ready to turn in under it, else "!" for one available. */
+  mark?: "?" | "!";
+  /** The tab whose rows are shown. */
+  chosen: boolean;
+  /** The page with this tab's rows. */
+  next: (host: H) => Dialogue<H, P>;
+}
+
+/** What someone says and offers: a line and its choices, any number of them, and tabs over them when it has any. */
 export interface Dialogue<H = unknown, P = unknown> {
   /** Who they are, under their name on the card. Residents have none. */
   role?: string;
   line: string;
   choices: DialogueChoice<H, P>[];
+  /** Tabs between the line and the choices, the choices being the chosen tab's (the notice board's alone). */
+  tabs?: DialogueTab<H, P>[];
 }
 
 /**
@@ -203,6 +220,9 @@ export class DialogueCard<H, P> {
         enabled: this.canPick(choice),
         ...(choice.sound ? { sound: choice.sound } : {}),
       })),
+      ...(open.dialogue.tabs
+        ? { tabs: open.dialogue.tabs.map((tab) => ({ id: tab.id, label: tab.label, chosen: tab.chosen, ...(tab.mark ? { mark: tab.mark } : {}) })) }
+        : {}),
     });
   }
 
@@ -215,18 +235,22 @@ export class DialogueCard<H, P> {
   /**
    * The UI scene's word that a choice was picked, by the pointer or its key (FS-TQZ5J A2 R30), acted
    * on as the pick always was: nothing while it cannot be picked; a page turned; or done, the card
-   * closing first unless it stays up for a reply, then shown again with what can be picked now. An id
-   * not on the dialogue open now is ignored. The world's keys that picked it are spent here too.
+   * closing first unless it stays up for a reply, then shown again with what can be picked now. A tab's id
+   * turns to that tab's page. An id not on the dialogue open now is ignored. The world's keys that picked it are spent here too.
    */
   pick(id: string): void {
     const open = this.open;
     const choice = open?.dialogue.choices.find((c) => c.id === id);
+    const tab = open?.dialogue.tabs?.find((t) => t.id === id);
     this.port.dropKeys?.();
+    // a tab not shown turns the page to its rows; the one shown does nothing
+    if (open && tab) {
+      if (!tab.chosen) this.turn(open.who, tab.next);
+      return;
+    }
     if (!open || !choice || !this.canPick(choice)) return;
     if (choice.next) {
-      // the same conversation goes on, so the card is taken down without ending it
-      this.takeDown();
-      this.show(open.who, choice.next(this.host));
+      this.turn(open.who, choice.next);
       return;
     }
     if (!choice.stays) this.close();
@@ -251,6 +275,12 @@ export class DialogueCard<H, P> {
   close(): void {
     this.takeDown();
     this.converse(undefined);
+  }
+
+  /** A page turned: the same conversation goes on, so the card is taken down without ending it. */
+  private turn(who: Speaker, next: (host: H) => Dialogue<H, P>): void {
+    this.takeDown();
+    this.show(who, next(this.host));
   }
 
   /** The card taken down, its close heard, the conversation left as it is: a turned page's first half. */

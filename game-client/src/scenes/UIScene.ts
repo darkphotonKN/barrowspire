@@ -89,6 +89,8 @@ interface MenuKeyObjects {
   numbers: Phaser.Input.Keyboard.Key[];
   left: Phaser.Input.Keyboard.Key;
   right: Phaser.Input.Keyboard.Key;
+  /** A dialogue card's tabs' key (the notice board's Daily and Weekly, FS-S7HGK §Change X22, owner 2026-12-12). */
+  tab: Phaser.Input.Keyboard.Key;
   /** The town's polled keys, standing only while the town is reported (§ Change: Phase 3, R56). */
   town?: TownKeyObjects;
 }
@@ -294,7 +296,7 @@ export class UIScene extends Phaser.Scene {
    * The keys this frame (R17, R18, R21, A2 R31), each read every frame so a press never waits to answer
    * a later one: with the destroy confirm open Esc its Keep and every other key nothing (FS-DQ0VV R17);
    * with a tutorial card standing Enter its press and every other key nothing (FS-PG5A4 R6, R14); else
-   * Esc's step; with a dialogue card shown E, Enter and 1–4 its; with the menu slot filled
+   * Esc's step; with a dialogue card shown E, Enter, 1–4 and Tab its; with the menu slot filled
    * Enter, 1–3 and ←/→ its. Read once a frame in update,
    * never on a key event: Phaser hands a key event to the scenes' keyboards in the order they
    * started, which a world switch turns round (§ Spike findings (b)), while it steps the scenes'
@@ -311,6 +313,7 @@ export class UIScene extends Phaser.Scene {
     const numbered = keys.numbers.map((key) => down(key)).indexOf(true);
     const left = down(keys.left);
     const right = down(keys.right);
+    const tab = down(keys.tab);
     // the town's E, I, B and C, standing only while the town is reported (§ Change: Phase 3, R56); a
     // field's E, its card's only, heard on its key event while a card stood (FS-6J5F3 §B R15)
     const town = keys.town;
@@ -327,7 +330,7 @@ export class UIScene extends Phaser.Scene {
     // R6, R10, R14)
     if (this.tutorial?.keys({ enter })) return;
     const carded = this.dialogue?.isOpen() ?? false;
-    handKeys({ esc, e, enter, numbered, nudge: left === right ? undefined : left ? -1 : 1 }, this.dialogue, this.menu);
+    handKeys({ esc, e, enter, numbered, tab, nudge: left === right ? undefined : left ? -1 : 1 }, this.dialogue, this.menu);
     if (!town || this.bridge()?.world?.world !== "hub") return;
     // the town polled its gear keys once a frame, and gave E to the open inventory after a shown card
     if (inventory) this.gear?.key("inventory");
@@ -358,6 +361,8 @@ export class UIScene extends Phaser.Scene {
       numbers: [codes.ONE, codes.TWO, codes.THREE, codes.FOUR].map((code) => keyboard.addKey(code, false)),
       left: keyboard.addKey(codes.LEFT, false),
       right: keyboard.addKey(codes.RIGHT, false),
+      // uncaptured, as the run's Tab: the game frame keeps it from moving the page's focus (keepTab)
+      tab: keyboard.addKey(codes.TAB, false),
     };
     this.keys = keys;
     this.events.on(Phaser.Scenes.Events.SLEEP, () => keyboard.removeCapture(codes.ESC));

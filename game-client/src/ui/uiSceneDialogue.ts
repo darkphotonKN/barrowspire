@@ -13,13 +13,16 @@
  * Its keys are the UI scene's while it is shown (R31), handed in once a frame as the menu's are
  * (`handKeys`): E and Enter pick the first actionable row (with none, they close it), 1–4 an actionable
  * row by number (1–3 until the owner's quests browser check, 2026-12-11: three quests and "Go on"). Esc's step is the menu slot's, which dismisses an open dialogue first (R17).
+ * A card with tabs (the notice board's Daily and Weekly, FS-S7HGK §Change X22, owner 2026-12-12) has Tab too,
+ * which flips to the next tab; a tab is picked as a row is, by its id, but silently, as the bag's Bag | Quest
+ * tabs are (FS-JSMBB R15). The numbers and E only ever reach the shown tab's rows, the only ones sent.
  *
  * Phaser-free: the UI scene hands it the drawing, so the wiring is tested on its own.
  */
 
 import type { UiEffect } from "@/audio/uiSounds";
 import type { DialogueCardSpec } from "./npcDialogue";
-import type { DialogueOption, DialogueSound, ShownDialogue, UiBridge, WorldReport } from "./uiBridge";
+import type { DialogueOption, DialogueSound, DialogueTabOption, ShownDialogue, UiBridge, WorldReport } from "./uiBridge";
 import { MENU_LOOKS, type MenuKeysPressed, type UiMenuSlot } from "./uiSceneMenu";
 
 /** A card standing in the slot, as `showDialogueCard` returns it. */
@@ -44,15 +47,24 @@ const PICKED: Readonly<Record<DialogueSound, UiEffect>> = {
 const soundOf = (option: DialogueOption): DialogueSound =>
   option.sound ?? (option.register === "cancel" ? "cancel" : "click");
 
-/** The card's keys this frame: E or Enter, and 1–4 as 0–3 (-1 for none). */
+/** The card's keys this frame: E or Enter, 1–4 as 0–3 (-1 for none), and Tab. */
 export interface CardKeysPressed {
   confirm: boolean;
   numbered: number;
+  tab?: boolean;
 }
 
-/** The keys the UI scene read this frame, for the slot that holds them: the menu's, and E. */
+/** The keys the UI scene read this frame, for the slot that holds them: the menu's, E, and Tab (a card's alone). */
 export interface UiKeysPressed extends MenuKeysPressed {
   e: boolean;
+  tab?: boolean;
+}
+
+/** The tab Tab flips to: the one after the tab shown, round to the first; none on a card without two tabs. */
+export function nextTab(tabs: readonly DialogueTabOption[] | undefined): string | undefined {
+  if (!tabs || tabs.length < 2) return undefined;
+  const at = tabs.findIndex((t) => t.chosen);
+  return tabs[(at + 1) % tabs.length].id;
 }
 
 /** The card standing: what it shows now, the world that showed it, and its drawing. */
@@ -65,7 +77,10 @@ interface Standing {
 /** Whether `next` is the card standing again, changed only in what can be picked (R29). */
 function sameCard(was: ShownDialogue, next: ShownDialogue): boolean {
   const ids = (shown: ShownDialogue) => shown.options.map((o) => o.id).join("\n");
+  // a tab's words, its mark and which is shown are drawn, not retoned
+  const tabs = (shown: ShownDialogue) => JSON.stringify(shown.tabs ?? []);
   return (
+    tabs(was) === tabs(next) &&
     was.text === next.text &&
     was.speaker.name === next.speaker.name &&
     was.speaker.role === next.speaker.role &&
@@ -116,7 +131,9 @@ export class UiDialogueSlot {
     const shown = this.standing?.shown;
     if (!shown) return;
     const actionable = shown.options.filter((o) => o.register === "actionable");
-    if (pressed.confirm) {
+    const flip = pressed.tab ? nextTab(shown.tabs) : undefined;
+    if (flip) this.pickTab(flip);
+    else if (pressed.confirm) {
       if (actionable.length === 0) this.played("dialog_cancel", () => this.bridge.request({ kind: "close", window: "dialogue" }));
       else this.pick(actionable[0].id);
     } else if (pressed.numbered >= 0) {
@@ -154,6 +171,16 @@ export class UiDialogueSlot {
     if (!option || option.register === "faint") return;
     if (!option.enabled) return this.bridge.play("menu_error");
     this.played(PICKED[soundOf(option)], () => this.bridge.request({ kind: "pickDialogue", id }));
+  }
+
+  /**
+   * A tab picked, by the pointer or Tab: its id handed to the world while it is not the one shown, inside the
+   * UI scene's act with no sound of its own, as the bag's tabs make none (FS-JSMBB R15).
+   */
+  private pickTab(id: string): void {
+    const tab = this.standing?.shown.tabs?.find((t) => t.id === id);
+    if (!tab || tab.chosen) return;
+    this.bridge.act(() => this.bridge.request({ kind: "pickDialogue", id }));
   }
 
   /** A player's press, run through the UI scene's act with `effect` its one sound (FS-WDM0X § Change M2). */
@@ -198,6 +225,7 @@ export class UiDialogueSlot {
         enabled: () => option.register !== "faint" && (standing.shown.options.find((o) => o.id === option.id)?.enabled ?? false),
         ...(option.register === "faint" ? { inert: true } : {}),
       })),
+      ...(shown.tabs ? { tabs: shown.tabs.map((tab) => ({ ...tab, onPick: () => this.pickTab(tab.id) })) } : {}),
       portrait: shown.speaker.portrait ? { ...shown.speaker.portrait } : undefined,
       tones,
       feedback: { hovered: () => this.bridge.play("menu_hover"), refused: () => this.bridge.play("menu_error") },
@@ -207,12 +235,12 @@ export class UiDialogueSlot {
 
 /**
  * The keys the UI scene read this frame (R17, R18, A2 R31), handed to whichever slot holds them: a shown
- * card's E, Enter and 1–4; Esc's step and, with no card, the menu's keys, the menu slot's. The two are
+ * card's E, Enter, 1–4 and Tab; Esc's step and, with no card, the menu's keys, the menu slot's. The two are
  * never filled at once (the menu yields to a dialogue and does not open over one, R20).
  */
 export function handKeys(pressed: UiKeysPressed, card: UiDialogueSlot | undefined, menu: UiMenuSlot | undefined): void {
   if (!pressed.esc && card?.isOpen()) {
-    card.keys({ confirm: pressed.e || pressed.enter, numbered: pressed.numbered });
+    card.keys({ confirm: pressed.e || pressed.enter, numbered: pressed.numbered, tab: pressed.tab ?? false });
     return;
   }
   menu?.keys(pressed);

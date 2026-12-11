@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { toCss } from "@/utils/canvasPalette";
+import { palette, toCss } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
 import { showDialogueCard } from "./npcDialogue";
 
@@ -11,6 +11,7 @@ interface Made {
   y: number;
   name?: string;
   height: number;
+  width: number;
   /** A text's words and colour as it was made. */
   text?: unknown;
   color?: string;
@@ -27,6 +28,7 @@ function recordingStage() {
       x: typeof args[0] === "number" ? args[0] : 0,
       y: typeof args[1] === "number" ? args[1] : 0,
       height: 18,
+      width: 40,
       text: args[2],
       color: (args[3] as { color?: string } | undefined)?.color,
       handlers: {},
@@ -139,5 +141,51 @@ describe("the card's rows tell the interface sounds (FS-WDM0X § Change: Menu, d
     expect(feedback.hovered).not.toHaveBeenCalled();
     expect(feedback.refused).not.toHaveBeenCalled();
     expect(onPick).not.toHaveBeenCalled();
+  });
+});
+
+// FS-S7HGK §Change X22, the owner's tabs (2026-12-12): the notice board's Daily and Weekly tabs stand between its
+// line and its rows, drawn as the bag's Bag | Quest tabs (FS-JSMBB R15): the one shown bright, the other faint.
+describe("the card's tabs (FS-S7HGK §Change X22, owner 2026-12-12)", () => {
+  const card = (onPick = vi.fn()) => {
+    const stage = recordingStage();
+    showDialogueCard(stage.scene, {
+      name: "Notice Board",
+      line: "New notices are pinned at dawn.",
+      rows: [{ id: "leave", label: "Leave  [Esc]", colour: BARROW_HEX.amber, onPick: vi.fn() }],
+      tabs: [
+        { id: "tab-daily", label: "Daily", chosen: true, onPick },
+        { id: "tab-weekly", label: "Weekly", mark: "!", chosen: false, onPick },
+      ],
+      tones,
+    });
+    return { ...stage, onPick };
+  };
+
+  it("should draw the tab shown bright and the other faint, a tab's mark in the quest mark's amber", () => {
+    const { made } = card();
+    const text = (words: string) => made.find((m) => m.kind === "text" && m.text === words);
+    expect(text("Daily")?.color).toBe(toCss(palette.frameBright));
+    expect(text("Weekly")?.color).toBe(toCss(palette.hudFaint));
+    expect(text("!")?.color).toBe(toCss(palette.markerFunction));
+    expect(text("?")).toBeUndefined();
+  });
+
+  it("should stand the tabs below the line and above the rows, each a hit of its own that picks it", () => {
+    const { made, onPick } = card();
+    const daily = made.find((m) => m.kind === "text" && m.text === "Daily")!;
+    const line = made.find((m) => m.kind === "text" && m.text === "New notices are pinned at dawn.")!;
+    const leave = made.find((m) => m.name === "choice-leave")!;
+    expect(daily.y).toBeGreaterThan(line.y);
+    expect(leave.y).toBeGreaterThan(daily.y + daily.height);
+
+    made.find((m) => m.name === "tab-tab-weekly")!.handlers.pointerup();
+    expect(onPick).toHaveBeenCalledTimes(1);
+  });
+
+  it("should draw no tabs on a card without them", () => {
+    const { scene, made } = recordingStage();
+    showDialogueCard(scene, { name: "Elder", line: "Well met.", rows: [], tones });
+    expect(made.some((m) => m.name?.startsWith("tab-"))).toBe(false);
   });
 });
