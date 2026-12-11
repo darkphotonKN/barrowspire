@@ -260,9 +260,20 @@ from the Warden ship with it so the engine can be played.
       (Owner, 2026-12-11, at the browser check.)
     - A refusal shows the server's words under the NPC's line and leaves the card up, as the
       Confessor's price card does.
-56. The client reports a talk (R14) when the player presses a quest's talk row (R55), in the hub
-    and in a field; opening a dialogue card reports nothing. (Owner, 2026-12-11, at the browser
-    check: opening the card used to report it, and the Confessor said nothing about the quest.)
+    - A quest line of several pages (R2) is shown a page at a time, each page with the one choice
+      the town folk's tellings turn a page with, "Go on"; Esc closes the card on any page. The
+      quest's details and the card's choices come only on the last page, under its passage: the
+      offer's name, objectives, quest rewards, Accept and Not now; the turn-in's name, quest
+      rewards, Turn in and Not now; the in-progress card's objective progress and its close; the
+      talk card's quest name and its close. A refusal shows under the last page's passage. A line
+      of one page shows as before. (Owner, 2026-12-11, at the browser check.)
+56. The client reports a talk (R14) when the player reaches the last page of a quest's talk line
+    (R55): for a line of one page, as the player presses its talk row; for a longer one, as they
+    go on to its last page. Once each time it is reached; a card closed before then reports
+    nothing, and a redraw of the card sends nothing. In the hub and in a field; opening a dialogue
+    card reports nothing. (Owner, 2026-12-11, at the browser check: opening the card used to
+    report it, and the Confessor said nothing about the quest; then, the talk is reported on
+    reaching the line's last page.)
 57. **Notices.** A notice line shows an objective's label and new progress when it advances, that
     a quest is ready to turn in when it becomes so, and what a turn-in gave.
 58. Quest state lives in a client store fed by the quest messages; the log, the icon's mark, the
@@ -461,6 +472,11 @@ Client
       stops startup.
 - [ ] The NPC a held quest's talk objective names shows a row for it; pressing it shows the
       line, reports the talk and meets the objective; opening the card alone reports nothing.
+- [ ] A quest card whose line runs over several pages shows one page at a time with "Go on"
+      alone, and the details and choices (Accept / Turn in / Not now / Farewell) only on the last
+      page; Esc closes it on any page; a line of one page shows as before.
+- [ ] A talk line of several pages reports the talk once, as its last page is reached, not at the
+      row's press nor on a page before it; closed early, it reports nothing.
 - [ ] Accepting and turning in from the card work, and a refusal's words show on the card.
 - [ ] Notices show on progress, on ready, and on turn-in.
 - [ ] The controls panel lists J.

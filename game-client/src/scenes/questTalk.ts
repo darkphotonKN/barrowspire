@@ -1,7 +1,12 @@
 /**
  * Quests in an NPC's dialogue (FS-VHYYH §G R55, R56), the town's and a field's alike: the card a world
  * opens for an NPC gains, after the NPC's own rows, a row per quest it has for this player. Opening the
- * card reports nothing; a talk is reported only by pressing a quest's talk row.
+ * card reports nothing; a talk is reported only by reading a quest's talk line to its last page.
+ *
+ * A quest line runs over one page or several (R2). A quest card shows one page at a time with the one
+ * choice to go on, as the town folk's tellings do; the quest's details and the card's choices come only on
+ * its last page, under the last passage. Esc closes the card on any page. A line of one page is its
+ * last, and the card looks as it always did.
  *
  * - An available quest the NPC gives: its row opens a card with the giver's offer line, the quest's
  *   name, objectives and quest rewards, and Accept or Not now. Accept sends `accept_quest` and keeps
@@ -14,10 +19,12 @@
  *   the conversation closes (owner, 2026-12-11). A refusal (a full bag among them) stands under
  *   the turn-in line, the card up and the quest still ready.
  * - A held quest in progress with a talk objective naming this NPC, not yet met, that has a line: its row,
- *   by the quest's name, reports the talk (`talk_to_npc`, once a press) and opens a card with that line
- *   and the quest's name, and one choice to close it. The card is drawn from the definition, not the
- *   quest list, so it stays up as the talk's progress lands and the row stops standing; it is gone when
- *   the card is next opened, and the quest ready to turn in.
+ *   by the quest's name, opens a card with that line, then the quest's name and one choice to close it.
+ *   The talk (`talk_to_npc`) is reported as the player reaches the line's last page: at the row's press
+ *   for a line of one page, at the last *Go on* for a longer one; once each time it is reached, never on
+ *   a redraw, and not at all when the card is closed before it. The card is drawn from the definition,
+ *   not the quest list, so it stays up as the talk's progress lands and the row stops standing; it is gone
+ *   when the card is next opened, and the quest ready to turn in.
  * - A held quest in progress whose turn-in NPC this is, when its definition has an in-progress line:
  *   its row opens a card with that line and each objective's progress, and one choice to close it.
  *
@@ -62,8 +69,18 @@ export function questRows(view: QuestListView, npcId: string, definitions: Quest
   ];
 }
 
-/** A quest line's pages as one passage. */
-const whole = (line: QuestLine | undefined): string => (line ?? []).join("\n");
+/**
+ * A quest card's pages (R2, R55): the line's pages as they are, the last followed by a refusal's words
+ * right under it when there is one, then the details after a blank line. A line with no pages is one
+ * empty page, so there is always a last page to carry the details.
+ */
+function pagesOf(line: QuestLine | undefined, details: string[], refusal?: string): string[] {
+  const pages = line && line.length > 0 ? [...line] : [""];
+  const last = pages.length - 1;
+  const said = refusal ? `${pages[last]}\n${refusal}` : pages[last];
+  pages[last] = [said, "", ...details].join("\n");
+  return pages;
+}
 
 /** "Rewards: 150 gold, 300 experience, Superior Heal Potion"; none for a quest that gives nothing (R5). */
 export function rewardsLine(rewards: QuestRewards): string | undefined {
@@ -76,40 +93,44 @@ export function rewardsLine(rewards: QuestRewards): string | undefined {
 }
 
 /**
- * The offer card's words (R55): the giver's offer line, a refusal's words right under it when there is
- * one, then the quest's name, each objective (its count after a colon when more than one) and its quest
- * rewards.
+ * The offer card's pages (R55): the giver's offer line page by page; on the last, a refusal's words right
+ * under it when there is one, then the quest's name, each objective (its count after a colon when more
+ * than one) and its quest rewards.
  */
-export function offerLine(quest: QuestDef, refusal?: string): string {
-  const said = refusal ? `${whole(quest.quest_lines.offer)}\n${refusal}` : whole(quest.quest_lines.offer);
+export function offerPages(quest: QuestDef, refusal?: string): string[] {
   const objectives = quest.objectives.map((o) => (o.count > 1 ? `${o.label}: ${o.count}` : o.label));
   const rewards = rewardsLine(quest.rewards);
-  return [said, "", quest.name, ...objectives, ...(rewards ? ["", rewards] : [])].join("\n");
+  return pagesOf(quest.quest_lines.offer, [quest.name, ...objectives, ...(rewards ? ["", rewards] : [])], refusal);
 }
 
-/** The turn-in card's words (R55): the turn-in line, a refusal's words right under it, the quest's name and its quest rewards. */
-export function turnInLine(quest: QuestDef, refusal?: string): string {
-  const said = refusal ? `${whole(quest.quest_lines.turn_in)}\n${refusal}` : whole(quest.quest_lines.turn_in);
+/** The turn-in card's pages (R55): the turn-in line; on the last, a refusal's words right under it, the quest's name and its quest rewards. */
+export function turnInPages(quest: QuestDef, refusal?: string): string[] {
   const rewards = rewardsLine(quest.rewards);
-  return [said, "", quest.name, ...(rewards ? ["", rewards] : [])].join("\n");
+  return pagesOf(quest.quest_lines.turn_in, [quest.name, ...(rewards ? ["", rewards] : [])], refusal);
 }
 
-/** The talk card's words (R55): what the talk objective's NPC says about the quest, then the quest's name. */
-export function talkLine(quest: QuestDef, objective: QuestObjectiveDef): string {
-  return [whole(objective.line), "", quest.name].join("\n");
+/** The talk card's pages (R55): what the talk objective's NPC says about the quest; on the last, the quest's name. */
+export function talkPages(quest: QuestDef, objective: QuestObjectiveDef): string[] {
+  return pagesOf(objective.line, [quest.name]);
 }
 
-/** The in-progress card's words (R55): the turn-in NPC's in-progress line, the name, each objective's `n / count`. */
-export function progressLine(held: HeldQuestView): string {
+/** The in-progress card's pages (R55): the turn-in NPC's in-progress line; on the last, the name and each objective's `n / count`. */
+export function progressPages(held: HeldQuestView): string[] {
   const objectives = held.objectives.map((o) => `${o.label}: ${o.progress} / ${o.count}`);
-  return [whole(held.definition.quest_lines.in_progress), "", held.definition.name, ...objectives].join("\n");
+  return pagesOf(held.definition.quest_lines.in_progress, [held.definition.name, ...objectives]);
 }
 
 /** The commands a quest card sends, whose refusals it shows and clears (R55). */
 const CARD_COMMANDS: readonly QuestCommand[] = [ActionType.AcceptQuest, ActionType.TurnInQuest];
 
-/** Which page of the conversation is up: the NPC's own (one of its pages), or one quest's card. */
-type Page<H, P> = { kind: "npc"; own: Dialogue<H, P> } | { kind: QuestRow["kind"]; questId: string };
+/** One page of a quest's card: which quest, which card, and which of its pages (0 the first). */
+type QuestPage = { kind: QuestRow["kind"]; questId: string; passage: number };
+
+/** Which page of the conversation is up: the NPC's own (one of its pages), or a page of one quest's card. */
+type Page<H, P> = { kind: "npc"; own: Dialogue<H, P> } | QuestPage;
+
+/** The one choice of the talk and in-progress cards' last page (R55): close it. */
+const FAREWELL = { id: "farewell", label: "Farewell", register: "cancel" } as const;
 
 /** How a quest row is labelled on the NPC's card (R55): an offer or a talk by its name, a held quest with its state. */
 const ROW_LABEL: Record<QuestRow["kind"], (name: string) => string> = {
@@ -179,27 +200,58 @@ export class QuestTalk<H, P> {
   private draw(npcId: string, first: Dialogue<H, P>, page: Page<H, P>): Dialogue<H, P> | undefined {
     const view = this.quests.view();
     if (page.kind === "npc") return this.withRows(npcId, first, page.own);
+    const paged = (pages: string[], last: DialogueChoice<H, P>[]) => this.paged(npcId, first, page, pages, last);
     if (page.kind === "offer") {
       const quest = questsOffered(view, npcId, this.definitions).find((q) => q.id === page.questId);
-      return quest && this.offerCard(first, quest, this.refusalFor(ActionType.AcceptQuest, quest.id));
+      return quest && paged(offerPages(quest, this.refusalFor(ActionType.AcceptQuest, quest.id)), this.offerChoices(quest));
     }
     if (page.kind === "ready") {
       const ready = questsReadyFor(view, npcId, this.definitions).find((q) => q.definition.id === page.questId);
-      return ready && this.turnInCard(first, ready.definition, this.refusalFor(ActionType.TurnInQuest, page.questId));
+      return (
+        ready &&
+        paged(turnInPages(ready.definition, this.refusalFor(ActionType.TurnInQuest, page.questId)), this.turnInChoices(ready.definition))
+      );
     }
     if (page.kind === "talk") {
       // from the definition, not the list: the talk's own progress must not take the card from the player
-      const quest = this.definitions(page.questId);
-      const objective = quest && talkObjective(quest, npcId);
-      return objective && this.farewellCard(first, talkLine(quest, objective));
+      const pages = this.talkPagesFor(npcId, page.questId);
+      return pages && paged(pages, [FAREWELL]);
     }
     const held = questsInProgressFor(view, npcId, this.definitions).find((q) => q.definition.id === page.questId);
-    return held && this.farewellCard(first, progressLine(held));
+    return held && paged(progressPages(held), [FAREWELL]);
   }
 
-  /** A card of words with one choice to close it: the talk and in-progress cards (R55). */
-  private farewellCard(first: Dialogue<H, P>, line: string): Dialogue<H, P> {
-    return { role: first.role, line, choices: [{ id: "farewell", label: "Farewell", register: "cancel" }] };
+  /** The talk card's pages for a quest's talk objective naming this NPC, from its definition; none without one. */
+  private talkPagesFor(npcId: string, questId: string): string[] | undefined {
+    const quest = this.definitions(questId);
+    const objective = quest && talkObjective(quest, npcId);
+    return objective && talkPages(quest, objective);
+  }
+
+  /**
+   * One page of a quest's card (R2, R55): a page before the last offers only *Go on*, as a telling's
+   * passage does (Esc still closes the card); the last carries the card's own choices.
+   */
+  private paged(npcId: string, first: Dialogue<H, P>, page: QuestPage, pages: string[], last: DialogueChoice<H, P>[]): Dialogue<H, P> {
+    const at = Math.min(page.passage, pages.length - 1);
+    const choices: DialogueChoice<H, P>[] =
+      at < pages.length - 1
+        ? [{ id: "on", label: "Go on", register: "actionable", next: () => this.arrive(npcId, first, { ...page, passage: at + 1 }) }]
+        : last;
+    return { role: first.role, line: pages[at], choices };
+  }
+
+  /**
+   * The player turned to a page of a quest's card, by its row or by *Go on*: reaching a talk line's last
+   * page is the talk, reported once as it is reached (R56); then the page is drawn. A redraw draws the
+   * page again through {@link enter} and sends nothing.
+   */
+  private arrive(npcId: string, first: Dialogue<H, P>, page: QuestPage): Dialogue<H, P> {
+    if (page.kind === "talk") {
+      const pages = this.talkPagesFor(npcId, page.questId);
+      if (pages && page.passage >= pages.length - 1) this.quests.talked(npcId);
+    }
+    return this.enter(npcId, first, page);
   }
 
   /**
@@ -218,56 +270,44 @@ export class QuestTalk<H, P> {
         id: `quest-${id}`,
         label: ROW_LABEL[row.kind](quest.name),
         register: "actionable",
-        next: () => {
-          // a talk row's press is the talk (R56); a redraw draws the page again and sends nothing
-          if (row.kind === "talk") this.quests.talked(npcId);
-          return this.enter(npcId, first, { kind: row.kind, questId: id });
-        },
+        next: () => this.arrive(npcId, first, { kind: row.kind, questId: id, passage: 0 }),
       };
     });
     return { ...own, choices: [...turning, ...rows] };
   }
 
-  /** An available quest's card (R55): Accept, held while its send is unanswered, and Not now. */
-  private offerCard(first: Dialogue<H, P>, quest: QuestDef, refusal?: string): Dialogue<H, P> {
-    return {
-      role: first.role,
-      line: offerLine(quest, refusal),
-      choices: [
-        {
-          id: "accept",
-          label: "Accept",
-          register: "actionable",
-          act: () => this.send(ActionType.AcceptQuest, () => this.quests.accept(quest.id)),
-          stays: true,
-          enabled: () => this.waiting === undefined,
-          // a yes that commits the player (FS-WDM0X § Change M12)
-          sound: "confirm",
-        },
-        { id: "not_now", label: "Not now", register: "cancel" },
-      ],
-    };
+  /** An available quest's choices, on its card's last page (R55): Accept, held while its send is unanswered, and Not now. */
+  private offerChoices(quest: QuestDef): DialogueChoice<H, P>[] {
+    return [
+      {
+        id: "accept",
+        label: "Accept",
+        register: "actionable",
+        act: () => this.send(ActionType.AcceptQuest, () => this.quests.accept(quest.id)),
+        stays: true,
+        enabled: () => this.waiting === undefined,
+        // a yes that commits the player (FS-WDM0X § Change M12)
+        sound: "confirm",
+      },
+      { id: "not_now", label: "Not now", register: "cancel" },
+    ];
   }
 
-  /** A ready quest's card (R55): Turn in, held while its send is unanswered, and Not now. */
-  private turnInCard(first: Dialogue<H, P>, quest: QuestDef, refusal?: string): Dialogue<H, P> {
-    return {
-      role: first.role,
-      line: turnInLine(quest, refusal),
-      choices: [
-        {
-          id: "turn_in",
-          label: "Turn in",
-          register: "actionable",
-          act: () => this.send(ActionType.TurnInQuest, () => this.quests.turnIn(quest.id)),
-          stays: true,
-          enabled: () => this.waiting === undefined,
-          // a yes that commits the player, as Accept (FS-WDM0X § Change M12)
-          sound: "confirm",
-        },
-        { id: "not_now", label: "Not now", register: "cancel" },
-      ],
-    };
+  /** A ready quest's choices, on its card's last page (R55): Turn in, held while its send is unanswered, and Not now. */
+  private turnInChoices(quest: QuestDef): DialogueChoice<H, P>[] {
+    return [
+      {
+        id: "turn_in",
+        label: "Turn in",
+        register: "actionable",
+        act: () => this.send(ActionType.TurnInQuest, () => this.quests.turnIn(quest.id)),
+        stays: true,
+        enabled: () => this.waiting === undefined,
+        // a yes that commits the player, as Accept (FS-WDM0X § Change M12)
+        sound: "confirm",
+      },
+      { id: "not_now", label: "Not now", register: "cancel" },
+    ];
   }
 
   /** The server's words refusing this command for this quest, if that is the refusal standing. */

@@ -4,18 +4,22 @@ import { questDefinition } from "@/data/quests";
 import { createQuestStore, questLog } from "@/stores/questStore";
 import type { ShownDialogue } from "@/ui/uiBridge";
 import { questsPort } from "./questPort";
-import { QuestTalk, offerLine, progressLine, questRows, rewardsLine, talkLine, turnInLine } from "./questTalk";
+import { QuestTalk, offerPages, progressPages, questRows, rewardsLine, talkPages, turnInPages } from "./questTalk";
 import { DialogueCard, telling, type Dialogue } from "./telling";
 
 // FS-VHYYH §G R55 (available, ready, talk and in-progress rows), R56: an NPC's card gains its quest rows after
 // its own, an available quest is offered and accepted on it, a ready one turned in, a refusal's words stand
-// under the line with the card left up, and a quest's talk row, not the card opening, reports the talk.
+// under the line with the card left up, and a quest's talk line read to its last page, not the card opening, reports the talk.
+// A quest line of pages (R2) is shown a page at a time, Go on alone, the details and choices on its last page.
 
 const THIN = questDefinition("thin_the_dead")!;
 const WORD = questDefinition("a_word_with_the_confessor")!;
 const COME = questDefinition("come_back_alive")!;
-/** The Confessor's words on A Word with the Confessor. */
+const BELL = questDefinition("the_bell_at_night")!;
+/** The Confessor's words on A Word with the Confessor: one page. */
 const WORD_TALK = WORD.objectives[0];
+/** The Bellringer's words on The Bell at Night: three pages. */
+const BELL_TALK = BELL.objectives[0];
 
 const list = (over: Partial<QuestListPayload> = {}): QuestListPayload => ({ held: [], available: [], cap: 20, ...over });
 
@@ -36,7 +40,13 @@ function talking(start: QuestListPayload = list()) {
   const option = (id: string) => last()?.options.find((o) => o.id === id);
   const refuse = (message: string, questId = THIN.id) =>
     store.getState().refuse({ command: "accept_quest", quest_id: questId, message, reason: "log_full" });
-  return { store, send, shown, card, quests, last, ids, option, refuse };
+  /** Goes on through a quest card's pages to its last, counting the pages turned. */
+  const readOn = () => {
+    let turned = 0;
+    for (; ids()?.length === 1 && ids()![0] === "on"; turned++) card.pick("on");
+    return turned;
+  };
+  return { store, send, shown, card, quests, last, ids, option, refuse, readOn };
 }
 
 describe("questRows (FS-VHYYH R55)", () => {
@@ -113,47 +123,65 @@ describe("questRows (FS-VHYYH R55)", () => {
   });
 });
 
-describe("the offer and progress cards' words (FS-VHYYH R55, R59)", () => {
-  it("should say the offer line, then the name, the objectives and the quest rewards", () => {
-    const line = offerLine(THIN);
-    expect(line.startsWith(THIN.quest_lines.offer.join("\n"))).toBe(true);
-    const at = (s: string) => line.indexOf(s);
-    expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.offer.join("\n")));
+describe("the quest cards' pages (FS-VHYYH R2, R55, R59)", () => {
+  it("should give a line of one page one page: the line, then the name, the objectives and the quest rewards", () => {
+    expect(offerPages(WORD)).toEqual([`${WORD.quest_lines.offer[0]}\n\n${WORD.name}\nSpeak with the Confessor\n\nRewards: 50 gold`]);
+  });
+
+  it("should give an offer line of pages a page each, the name, objectives and rewards only under the last", () => {
+    const pages = offerPages(THIN);
+    expect(THIN.quest_lines.offer).toHaveLength(2);
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toBe(THIN.quest_lines.offer[0]);
+    const last = pages[1];
+    expect(last.startsWith(`${THIN.quest_lines.offer[1]}\n\n`)).toBe(true);
+    const at = (s: string) => last.indexOf(s);
+    expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.offer[1]));
     expect(at("Bone Archers put down: 10")).toBeGreaterThan(at(THIN.name));
     expect(at("Rewards: 150 gold, Superior Heal Potion")).toBeGreaterThan(at("Bone Archers"));
   });
 
-  it("should put a refusal's words right under the offer line", () => {
-    expect(offerLine(WORD, "Your quest log is full.").startsWith(`${WORD.quest_lines.offer.join("\n")}\nYour quest log is full.\n`)).toBe(true);
+  it("should put a refusal's words right under the last page's passage", () => {
+    expect(offerPages(WORD, "Your quest log is full.")[0].startsWith(`${WORD.quest_lines.offer[0]}\nYour quest log is full.\n`)).toBe(true);
+    const [first, last] = offerPages(THIN, "Your quest log is full.");
+    expect(first).toBe(THIN.quest_lines.offer[0]);
+    expect(last.startsWith(`${THIN.quest_lines.offer[1]}\nYour quest log is full.\n`)).toBe(true);
   });
 
   it("should name an objective of one without a count, an item of more with its quantity, and leave out rewards there are none of", () => {
-    expect(offerLine(WORD)).toContain("\nSpeak with the Confessor");
-    expect(offerLine(WORD)).not.toContain("Speak with the Confessor:");
+    expect(offerPages(WORD)[0]).toContain("\nSpeak with the Confessor");
+    expect(offerPages(WORD)[0]).not.toContain("Speak with the Confessor:");
     expect(rewardsLine({ gold: 0, experience: 5, items: [{ template_id: "t", name: "Torch", quantity: 2 }] })).toBe("Rewards: 5 experience, Torch x2");
     expect(rewardsLine({ gold: 0, experience: 0, items: [] })).toBeUndefined();
-    expect(offerLine({ ...WORD, rewards: { gold: 0, experience: 0, items: [] } })).not.toContain("Rewards");
+    expect(offerPages({ ...WORD, rewards: { gold: 0, experience: 0, items: [] } })[0]).not.toContain("Rewards");
   });
 
   it("should say the turn-in line, a refusal's words right under it, then the name and the quest rewards", () => {
-    const line = turnInLine(THIN);
-    expect(line.startsWith(THIN.quest_lines.turn_in.join("\n"))).toBe(true);
+    const [line] = turnInPages(THIN);
+    expect(turnInPages(THIN)).toHaveLength(1);
+    expect(line.startsWith(THIN.quest_lines.turn_in[0])).toBe(true);
     const at = (s: string) => line.indexOf(s);
-    expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.turn_in.join("\n")));
+    expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.turn_in[0]));
     expect(at("Rewards: 150 gold, Superior Heal Potion")).toBeGreaterThan(at(THIN.name));
     expect(line).not.toContain("Bone Archers");
-    expect(turnInLine(THIN, "Your bag is full.").startsWith(`${THIN.quest_lines.turn_in.join("\n")}\nYour bag is full.\n`)).toBe(true);
-    expect(turnInLine({ ...WORD, rewards: { gold: 0, experience: 0, items: [] } })).not.toContain("Rewards");
+    expect(turnInPages(THIN, "Your bag is full.")[0].startsWith(`${THIN.quest_lines.turn_in[0]}\nYour bag is full.\n`)).toBe(true);
+    expect(turnInPages({ ...WORD, rewards: { gold: 0, experience: 0, items: [] } })[0]).not.toContain("Rewards");
   });
 
-  it("should say the talk objective's line, then the quest's name", () => {
-    expect(talkLine(WORD, WORD_TALK)).toBe(`${WORD_TALK.line!.join("\n")}\n\n${WORD.name}`);
+  it("should give a turn-in line of pages a page each, the name and rewards only under the last", () => {
+    expect(turnInPages(BELL)).toEqual([BELL.quest_lines.turn_in[0], `${BELL.quest_lines.turn_in[1]}\n\n${BELL.name}\n\nRewards: 75 gold`]);
+  });
+
+  it("should say the talk objective's line page by page, then the quest's name under the last", () => {
+    expect(talkPages(WORD, WORD_TALK)).toEqual([`${WORD_TALK.line![0]}\n\n${WORD.name}`]);
+    const line = BELL_TALK.line!;
+    expect(talkPages(BELL, BELL_TALK)).toEqual([line[0], line[1], `${line[2]}\n\n${BELL.name}`]);
   });
 
   it("should say the in-progress line and each objective's progress as n / count", () => {
     const [held] = questLog(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
-    const line = progressLine(held);
-    expect(line.startsWith(THIN.quest_lines.in_progress!.join("\n"))).toBe(true);
+    const [line] = progressPages(held);
+    expect(line.startsWith(THIN.quest_lines.in_progress![0])).toBe(true);
     expect(line).toContain("Bone Archers put down: 3 / 10");
   });
 });
@@ -198,13 +226,13 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     expect(ids()).toEqual(["farewell", `quest-${THIN.id}`]);
   });
 
-  it("should open an available quest's card: offer line, name, objectives, rewards, with accept and not now", () => {
-    const { quests, card, last } = talking(list({ available: [THIN.id] }));
+  it("should open an available quest's card of one page: offer line, name, objectives, rewards, with accept and not now", () => {
+    const { quests, card, last } = talking(list({ available: [WORD.id] }));
     quests.talk({ name: "Elder" }, "warden", own);
-    card.pick(`quest-${THIN.id}`);
+    card.pick(`quest-${WORD.id}`);
     expect(last()).toMatchObject({
       speaker: { name: "Elder", role: "Speaker for the town" },
-      text: offerLine(THIN),
+      text: offerPages(WORD)[0],
       options: [
         { id: "accept", label: "Accept", register: "actionable", enabled: true, sound: "confirm" },
         { id: "not_now", label: "Not now", register: "cancel", enabled: true },
@@ -212,10 +240,52 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     });
   });
 
-  it("should send the accept, hold Accept while it is unanswered, and on the returned list turn back to the NPC's card without the row", () => {
-    const { quests, card, send, store, option, ids, last } = talking(list({ available: [THIN.id] }));
+  it("should page an offer line of pages with Go on alone, the details and Accept or Not now only on the last page", () => {
+    const { quests, card, send, last, ids } = talking(list({ available: [THIN.id] }));
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
+    expect(last()).toMatchObject({
+      speaker: { name: "Elder", role: "Speaker for the town" },
+      text: THIN.quest_lines.offer[0],
+      options: [{ id: "on", label: "Go on", register: "actionable", enabled: true }],
+    });
+    expect(last()?.text).not.toContain(THIN.name);
+
+    card.pick("on");
+    expect(last()).toMatchObject({ speaker: { name: "Elder", role: "Speaker for the town" }, text: offerPages(THIN)[1] });
+    expect(ids()).toEqual(["accept", "not_now"]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("should close an offer card on any page as it is dismissed, the quest offered still", () => {
+    const { quests, card, send, ids } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    card.dismiss();
+    expect(card.open).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    expect(ids()).toEqual(["on"]);
+  });
+
+  it("should keep the page as the quest list changes under a card of pages", () => {
+    const { quests, card, store, last } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    store.getState().apply(list({ available: [THIN.id, WORD.id] }));
+    expect(last()?.text).toBe(THIN.quest_lines.offer[0]);
+    card.pick("on");
+    store.getState().apply(list({ available: [THIN.id] }));
+    expect(last()?.text).toBe(offerPages(THIN)[1]);
+  });
+
+  it("should send the accept, hold Accept while it is unanswered, and on the returned list turn back to the NPC's card without the row", () => {
+    const { quests, card, send, store, option, ids, last, readOn } = talking(list({ available: [THIN.id] }));
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    readOn();
     send.mockClear();
 
     card.pick("accept");
@@ -234,30 +304,34 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
   });
 
   it("should show a refusal's words under the offer line, keep the card up and let Accept be pressed again", () => {
-    const { quests, card, refuse, last, option } = talking(list({ available: [THIN.id] }));
+    const { quests, card, refuse, last, option, readOn } = talking(list({ available: [THIN.id] }));
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
+    readOn();
     card.pick("accept");
 
     refuse("Your quest log is full.");
     expect(card.open).toBeDefined();
-    expect(last()?.text).toBe(offerLine(THIN, "Your quest log is full."));
+    expect(last()?.text).toBe(offerPages(THIN, "Your quest log is full.")[1]);
+    expect(last()?.text.startsWith(`${THIN.quest_lines.offer[1]}\nYour quest log is full.`)).toBe(true);
     expect(option("accept")?.enabled).toBe(true);
   });
 
   it("should not show a refusal meant for another quest or command", () => {
-    const { quests, card, refuse, store, last } = talking(list({ available: [THIN.id, WORD.id] }));
+    const { quests, card, refuse, store, last, readOn } = talking(list({ available: [THIN.id, WORD.id] }));
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
+    readOn();
     refuse("That quest is not open to you.", WORD.id);
     store.getState().refuse({ command: "abandon_quest", quest_id: THIN.id, message: "You do not hold that quest.", reason: "not_held" });
-    expect(last()?.text).toBe(offerLine(THIN));
+    expect(last()?.text).toBe(offerPages(THIN)[1]);
   });
 
   it("should close on Not now, the refusal cleared, and offer the quest still on the next talk", () => {
-    const { quests, card, refuse, store, last, ids } = talking(list({ available: [THIN.id] }));
+    const { quests, card, refuse, store, last, ids, readOn } = talking(list({ available: [THIN.id] }));
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
+    readOn();
     card.pick("accept");
     refuse("One thing at a time.");
 
@@ -269,7 +343,8 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     quests.talk({ name: "Elder" }, "warden", own);
     expect(ids()).toContain(`quest-${THIN.id}`);
     card.pick(`quest-${THIN.id}`);
-    expect(last()?.text).toBe(offerLine(THIN));
+    expect(readOn()).toBe(1);
+    expect(last()?.text).toBe(offerPages(THIN)[1]);
     expect(last()?.options.find((o) => o.id === "accept")?.enabled).toBe(true);
   });
 
@@ -286,7 +361,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
     const [held] = questLog(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
-    expect(last()).toMatchObject({ text: progressLine(held), options: [{ id: "farewell", register: "cancel" }] });
+    expect(last()).toMatchObject({ text: progressPages(held)[0], options: [{ id: "farewell", register: "cancel" }] });
     card.pick("farewell");
     expect(card.open).toBeUndefined();
   });
@@ -334,7 +409,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     expect(send.mock.calls).toEqual([["talk_to_npc", { npc_id: "confessor" }]]);
     expect(last()).toMatchObject({
       speaker: { name: "Confessor", role: "Speaker for the town" },
-      text: talkLine(WORD, WORD_TALK),
+      text: talkPages(WORD, WORD_TALK)[0],
       options: [{ id: "farewell", label: "Farewell", register: "cancel", enabled: true }],
     });
   });
@@ -346,7 +421,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
 
     store.getState().progress({ quest_id: WORD.id, objective: 0, progress: 1, state: "ready_to_turn_in" });
     expect(card.open).toBeDefined();
-    expect(last()?.text).toBe(talkLine(WORD, WORD_TALK));
+    expect(last()?.text).toBe(talkPages(WORD, WORD_TALK)[0]);
     expect(send).toHaveBeenCalledTimes(1);
 
     card.pick("farewell");
@@ -374,8 +449,8 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     quests.talk({ name: "Elder" }, "warden", own);
     expect(option(`quest-${WORD.id}`)?.label).toBe(`${WORD.name} (in progress)`);
     card.pick(`quest-${WORD.id}`);
-    expect(last()?.text).toBe(progressLine(questLog(ASKED)[0]));
-    expect(last()?.text.startsWith(WORD.quest_lines.in_progress!.join("\n"))).toBe(true);
+    expect(last()?.text).toBe(progressPages(questLog(ASKED)[0])[0]);
+    expect(last()?.text.startsWith(WORD.quest_lines.in_progress![0])).toBe(true);
   });
 
   const READY = list({ held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [10] }] });
@@ -388,7 +463,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     card.pick(`quest-${THIN.id}`);
     expect(last()).toMatchObject({
       speaker: { name: "Elder", role: "Speaker for the town" },
-      text: turnInLine(THIN),
+      text: turnInPages(THIN)[0],
       options: [
         { id: "turn_in", label: "Turn in", register: "actionable", enabled: true, sound: "confirm" },
         { id: "not_now", label: "Not now", register: "cancel", enabled: true },
@@ -446,7 +521,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
 
     store.getState().refuse(bagFull);
     expect(card.open).toBeDefined();
-    expect(last()?.text).toBe(turnInLine(THIN, "Your bag is full."));
+    expect(last()?.text).toBe(turnInPages(THIN, "Your bag is full.")[0]);
     expect(option("turn_in")?.enabled).toBe(true);
     expect(questLog(store.getState())[0].state).toBe("ready_to_turn_in");
 
@@ -461,13 +536,13 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
     store.getState().refuse({ command: "accept_quest", quest_id: THIN.id, message: "That quest is not open to you.", reason: "not_available" });
-    expect(last()?.text).toBe(turnInLine(THIN));
+    expect(last()?.text).toBe(turnInPages(THIN)[0]);
 
     card.pick("not_now");
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${WORD.id}`);
     store.getState().refuse({ ...bagFull, quest_id: WORD.id });
-    expect(last()?.text).toBe(offerLine(WORD));
+    expect(last()?.text).toBe(offerPages(WORD)[0]);
   });
 
   it("should close on Not now with the turn-in's refusal cleared", () => {
@@ -479,6 +554,105 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     card.pick("not_now");
     expect(card.open).toBeUndefined();
     expect(store.getState().refusal).toBeNull();
+  });
+
+  const ASKING_BELL = list({ held: [{ quest_id: BELL.id, state: "in_progress", progress: [0] }] });
+
+  it("should page a talk line of pages with Go on alone, reporting nothing until its last page", () => {
+    const { quests, card, send, last, ids } = talking(ASKING_BELL);
+    quests.talk({ name: "Bellringer" }, "bellringer", own);
+    card.pick(`quest-${BELL.id}`);
+    expect(send).not.toHaveBeenCalled();
+    expect(last()).toMatchObject({ text: BELL_TALK.line![0], options: [{ id: "on", label: "Go on", register: "actionable", enabled: true }] });
+
+    card.pick("on");
+    expect(last()?.text).toBe(BELL_TALK.line![1]);
+    expect(ids()).toEqual(["on"]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("should report the talk once as its last page is reached, and show the quest's name and Farewell there", () => {
+    const { quests, card, send, last, readOn } = talking(ASKING_BELL);
+    quests.talk({ name: "Bellringer" }, "bellringer", own);
+    card.pick(`quest-${BELL.id}`);
+    expect(readOn()).toBe(2);
+    expect(send.mock.calls).toEqual([["talk_to_npc", { npc_id: "bellringer" }]]);
+    expect(last()).toMatchObject({
+      text: talkPages(BELL, BELL_TALK)[2],
+      options: [{ id: "farewell", label: "Farewell", register: "cancel", enabled: true }],
+    });
+    expect(last()?.text.endsWith(`\n\n${BELL.name}`)).toBe(true);
+  });
+
+  it("should keep the talk's last page up as its progress lands, sending nothing more", () => {
+    const { quests, card, send, store, last, readOn } = talking(ASKING_BELL);
+    quests.talk({ name: "Bellringer" }, "bellringer", own);
+    card.pick(`quest-${BELL.id}`);
+    readOn();
+
+    store.getState().progress({ quest_id: BELL.id, objective: 0, progress: 1, state: "ready_to_turn_in" });
+    expect(card.open).toBeDefined();
+    expect(last()?.text).toBe(talkPages(BELL, BELL_TALK)[2]);
+    store.getState().apply(list({ held: [{ quest_id: BELL.id, state: "ready_to_turn_in", progress: [1] }] }));
+    expect(last()?.text).toBe(talkPages(BELL, BELL_TALK)[2]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("should keep a talk's page as the quest list changes before its last, still reporting nothing", () => {
+    const { quests, card, send, store, last } = talking(ASKING_BELL);
+    quests.talk({ name: "Bellringer" }, "bellringer", own);
+    card.pick(`quest-${BELL.id}`);
+    card.pick("on");
+    store.getState().apply(list({ held: [{ quest_id: BELL.id, state: "in_progress", progress: [0] }], available: [THIN.id] }));
+    expect(last()?.text).toBe(BELL_TALK.line![1]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("should report no talk when the card is closed before the talk's last page, and start it again from the first", () => {
+    const { quests, card, send, last, readOn } = talking(ASKING_BELL);
+    quests.talk({ name: "Bellringer" }, "bellringer", own);
+    card.pick(`quest-${BELL.id}`);
+    card.pick("on");
+    card.dismiss();
+    expect(card.open).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+
+    quests.talk({ name: "Bellringer" }, "bellringer", own);
+    card.pick(`quest-${BELL.id}`);
+    expect(last()?.text).toBe(BELL_TALK.line![0]);
+    readOn();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  const BELL_READY = list({ held: [{ quest_id: BELL.id, state: "ready_to_turn_in", progress: [1] }] });
+
+  it("should page a turn-in line of pages, Turn in or Not now only on the last, and close the conversation on its success", () => {
+    const { quests, card, send, store, last, ids } = talking(BELL_READY);
+    quests.talk({ name: "Gravedigger" }, "gravedigger", own);
+    card.pick(`quest-${BELL.id}`);
+    expect(last()?.text).toBe(BELL.quest_lines.turn_in[0]);
+    expect(ids()).toEqual(["on"]);
+
+    card.pick("on");
+    expect(last()?.text).toBe(turnInPages(BELL)[1]);
+    expect(ids()).toEqual(["turn_in", "not_now"]);
+    card.pick("turn_in");
+    expect(send.mock.calls).toEqual([["turn_in_quest", { quest_id: BELL.id }]]);
+
+    store.getState().apply(list());
+    expect(card.open).toBeUndefined();
+  });
+
+  it("should show a turn-in refusal under the last page's passage, the card up", () => {
+    const { quests, card, store, last, readOn } = talking(BELL_READY);
+    quests.talk({ name: "Gravedigger" }, "gravedigger", own);
+    card.pick(`quest-${BELL.id}`);
+    readOn();
+    card.pick("turn_in");
+    store.getState().refuse({ ...bagFull, quest_id: BELL.id });
+    expect(card.open).toBeDefined();
+    expect(last()?.text).toBe(turnInPages(BELL, "Your bag is full.")[1]);
+    expect(last()?.text.startsWith(`${BELL.quest_lines.turn_in[1]}\nYour bag is full.`)).toBe(true);
   });
 
   it("should leave a card it did not draw alone, and stop listening once the card is closed", () => {
