@@ -52,6 +52,7 @@ const WORD: QuestDef = {
     },
   ],
   rewards: { gold: 50, experience: 0, items: [] },
+  quest_items: [],
   quest_lines: {
     offer: [
       "Before you go near that door, see the Confessor in the chapel.\nHe keeps the names of those who went up. Let him have yours.",
@@ -81,6 +82,7 @@ const COME: QuestDef = {
     },
   ],
   rewards: { gold: 200, experience: 0, items: [] },
+  quest_items: [],
   quest_lines: {
     offer: [
       "Few walk back out of that door. Go up,\nand come back down to me alive. That is the whole of it.",

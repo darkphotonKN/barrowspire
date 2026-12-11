@@ -52,6 +52,15 @@ type goldenQuest struct {
 	Objectives    []goldenObjective  `json:"objectives"`
 	Rewards       goldenRewards      `json:"rewards"`
 	QuestLines    goldenQuestLines   `json:"quest_lines"`
+	QuestItems    []goldenQuestItem  `json:"quest_items"`
+}
+
+// goldenQuestItem is a quest item as the client draws it (FS-JSMBB §A R5).
+type goldenQuestItem struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Icon        string `json:"icon"`
 }
 
 type goldenPrerequisite struct {
@@ -66,6 +75,11 @@ type goldenObjective struct {
 	Filter map[string]string `json:"filter"`
 	Line   []string          `json:"line,omitempty"`
 	Note   string            `json:"note"`
+	// FS-JSMBB §A R5: the quest item delivered or collected, and a collecting
+	// objective's source line; never its collect chance.
+	Delivers string `json:"delivers,omitempty"`
+	Collects string `json:"collects,omitempty"`
+	Source   string `json:"source,omitempty"`
 }
 
 type goldenRewards struct {
@@ -99,9 +113,13 @@ func goldenOf(catalogue *Catalogue) questsGolden {
 			Objectives:    []goldenObjective{},
 			Rewards:       goldenRewards{Gold: d.Rewards.Gold, Experience: d.Rewards.Experience, Items: []goldenItemsLine{}},
 			QuestLines:    goldenQuestLines{Offer: d.Lines.Offer, TurnIn: d.Lines.TurnIn, InProgress: d.Lines.InProgress},
+			QuestItems:    []goldenQuestItem{},
 		}
 		for _, o := range d.Objectives {
-			q.Objectives = append(q.Objectives, goldenObjective{Label: o.Label, Count: o.Count, Kind: string(o.Kind), Filter: o.Filter, Line: o.Line, Note: o.Note})
+			q.Objectives = append(q.Objectives, goldenObjective{Label: o.Label, Count: o.Count, Kind: string(o.Kind), Filter: o.Filter, Line: o.Line, Note: o.Note, Delivers: o.Delivers, Collects: o.Collects, Source: o.Source})
+		}
+		for _, item := range d.QuestItems {
+			q.QuestItems = append(q.QuestItems, goldenQuestItem(item))
 		}
 		for _, item := range d.Rewards.Items {
 			q.Rewards.Items = append(q.Rewards.Items, goldenItemsLine{TemplateID: item.TemplateID, Name: item.Name, Quantity: item.Quantity})
@@ -168,4 +186,48 @@ func TestGoldenOf_QuestLines_AlwaysListsOfPages(t *testing.T) {
 	assert.Contains(t, string(encoded), `"line":["Your name, then."]`)
 	assert.Contains(t, string(encoded), `"quest_lines":{"offer":["Ten of them."],"turn_in":["Good."],"in_progress":["Not yet."]}`)
 	assert.Equal(t, 1, strings.Count(string(encoded), `"line"`), "only the talk objective has a line")
+}
+
+// FS-JSMBB §A R5: the golden carries each quest's items (id, name,
+// description, icon), each objective's delivers or collects, a collecting
+// objective's label as its item's name and its source line, and never the
+// collect chance: the client never rolls.
+func TestGoldenOf_QuestItems_CarriedWithoutTheChance(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"carry.yaml": carry, "talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	golden := goldenOf(catalogue)
+
+	c := golden.Quests[0]
+	require.Equal(t, "carry", c.ID)
+	assert.Equal(t, []goldenQuestItem{
+		{ID: "letter", Name: "Sealed Letter", Description: "The wax is unbroken.", Icon: "scroll"},
+		{ID: "hide", Name: "Boar Hide", Description: "Coarse and stinking.", Icon: "hide"},
+	}, c.QuestItems)
+	assert.Equal(t, "letter", c.Objectives[0].Delivers)
+	assert.Empty(t, c.Objectives[0].Collects)
+	assert.Equal(t, "hide", c.Objectives[1].Collects)
+	assert.Equal(t, "Boar Hide", c.Objectives[1].Label, "a collecting objective's label is its item's name (R3)")
+	assert.Equal(t, "Dropped by boars in the Gentle Meadows.", c.Objectives[1].Source)
+
+	encoded, err := json.Marshal(golden)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "chance")
+	assert.NotContains(t, string(encoded), "0.6")
+	assert.Contains(t, string(encoded), `"quest_items":[{"id":"letter","name":"Sealed Letter","description":"The wax is unbroken.","icon":"scroll"},`)
+	assert.Contains(t, string(encoded), `"label":"Boar Hide","count":5,"kind":"monster_killed","filter":{"place":"gentle_meadows"},"note":"Five hides, rolled tight.","collects":"hide","source":"Dropped by boars in the Gentle Meadows."}`)
+	assert.Equal(t, 1, strings.Count(string(encoded), `"delivers"`), "only the delivering objective names delivers")
+	assert.Equal(t, 1, strings.Count(string(encoded), `"source"`), "only the collecting objective has a source line")
+}
+
+// FS-JSMBB §A R1, R5: a quest with no quest items carries an empty list, as
+// it carries no item rewards.
+func TestGoldenOf_NoQuestItems_AnEmptyList(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	encoded, err := json.Marshal(goldenOf(catalogue))
+	require.NoError(t, err)
+
+	assert.Contains(t, string(encoded), `"quest_items":[]`)
 }

@@ -25,9 +25,30 @@ type Definition struct {
 	// and a fact that meets it spills nothing into the next (R16; owner,
 	// 2026-12-11, at the browser check).
 	InOrder bool
-	Rewards    Rewards
-	Lines      QuestLines
+	Rewards Rewards
+	Lines   QuestLines
+	// QuestItems are what the quest has the character carry, in the file's
+	// order, each named by exactly one objective; none for most quests
+	// (FS-JSMBB §A R1, R4; ADR-0126: derived from progress, never items).
+	QuestItems []QuestItem
 }
+
+// QuestItem is one quest item of a definition (FS-JSMBB §A R1): a delivery
+// item when a talk objective delivers it, a collected item when a kill
+// objective collects it (R2).
+type QuestItem struct {
+	// ID is unique within its quest.
+	ID          string
+	Name        string
+	Description string
+	// Icon is a key of questItemIcons.
+	Icon string
+}
+
+// questItemIcons is the quest-item icon set (FS-JSMBB §E R29): the plain item
+// icons a quest item may be drawn with, validated at startup. The client holds
+// its baked icons to the same set.
+var questItemIcons = [...]string{"scroll", "gem", "skull", "generic", "hide", "pouch", "key"}
 
 // Prerequisites are what a character must have before the quest is available
 // to them; the zero value is none, and the quest is open to everyone (R3).
@@ -55,6 +76,22 @@ type Objective struct {
 	// once met (what happened, and for a quest step what comes next): shown under the description once the objective is met, every
 	// objective having one (R4, R49; owner, 2026-12-11, at the browser check).
 	Note string
+	// Delivers is the id of the quest item an npc_talked objective delivers:
+	// carried from the accept until this objective is met; empty for none
+	// (FS-JSMBB §A R2, §B R8).
+	Delivers string
+	// Collects is the id of the quest item a monster_killed objective
+	// collects: carried as many times as this objective's progress; empty for
+	// none. Such an objective's Label is its item's name (FS-JSMBB §A R2, R3).
+	Collects string
+	// Chance is a collecting objective's collect chance, in (0, 1]: the chance
+	// a matching kill raises it by one. Zero when it collects nothing; never
+	// sent to the client (FS-JSMBB §A R2, R5, §B R10).
+	Chance float64
+	// Source is a collecting objective's source line: where its item comes
+	// from, for the quest log and the item's tip; empty on every other
+	// objective (FS-JSMBB §A R3).
+	Source string
 }
 
 // Rewards are the quest rewards a turn-in gives; the zero value gives none
@@ -96,6 +133,7 @@ func (d Definition) clone() Definition {
 		d.Objectives[i].Line = slices.Clone(d.Objectives[i].Line)
 	}
 	d.Rewards.Items = slices.Clone(d.Rewards.Items)
+	d.QuestItems = slices.Clone(d.QuestItems)
 	d.Lines.Offer = slices.Clone(d.Lines.Offer)
 	d.Lines.TurnIn = slices.Clone(d.Lines.TurnIn)
 	d.Lines.InProgress = slices.Clone(d.Lines.InProgress)

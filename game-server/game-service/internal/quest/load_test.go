@@ -79,6 +79,45 @@ quest_lines:
   in_progress: Not yet.
 `
 
+// carry is a valid definition with quest items (FS-JSMBB §A R1–R3): a delivery
+// item a talk step delivers and a collected item a kill step collects. Every
+// quest-item fault case below breaks it in one place.
+const carry = `id: carry
+name: Letter and Hides
+description: Carry the letter, then bring hides.
+giver: warden
+in_order: true
+quest_items:
+  - id: letter
+    name: Sealed Letter
+    description: The wax is unbroken.
+    icon: scroll
+  - id: hide
+    name: Boar Hide
+    description: Coarse and stinking.
+    icon: hide
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: confessor
+    count: 1
+    label: Bring the letter to the Confessor
+    delivers: letter
+    line: A letter? Give it here.
+    note: The Confessor has the letter.
+  - kind: monster_killed
+    filter:
+      place: gentle_meadows
+    count: 5
+    collects: hide
+    chance: 0.6
+    source: Dropped by boars in the Gentle Meadows.
+    note: Five hides, rolled tight.
+quest_lines:
+  offer: Take this to him.
+  turn_in: Good.
+`
+
 func files(contents map[string]string) fstest.MapFS {
 	fsys := fstest.MapFS{}
 	for name, content := range contents {
@@ -109,6 +148,57 @@ func TestLoadFrom_ValidDefinitions_ReadEveryField(t *testing.T) {
 		Rewards: Rewards{Items: []ItemReward{{TemplateID: potion, Name: "Superior Heal Potion", Quantity: 2}}},
 		Lines:   QuestLines{Offer: []string{"Ten of them."}, TurnIn: []string{"Good."}, InProgress: []string{"Not yet."}},
 	}, got)
+}
+
+// FS-JSMBB §A R1–R3: a definition's quest items, in the file's order, and
+// which objective delivers or collects each; a collecting objective's label is
+// its item's name, and it carries its collect chance and source line.
+func TestLoadFrom_QuestItems_ReadIntoTheDefinition(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"carry.yaml": carry}), testKnown)
+	require.NoError(t, err)
+
+	got, ok := catalogue.Definition("carry")
+	require.True(t, ok)
+	assert.Equal(t, []QuestItem{
+		{ID: "letter", Name: "Sealed Letter", Description: "The wax is unbroken.", Icon: "scroll"},
+		{ID: "hide", Name: "Boar Hide", Description: "Coarse and stinking.", Icon: "hide"},
+	}, got.QuestItems)
+	assert.Equal(t, []Objective{
+		{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: "Bring the letter to the Confessor", Line: []string{"A letter? Give it here."}, Note: "The Confessor has the letter.", Delivers: "letter"},
+		{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrPlace: "gentle_meadows"}, Count: 5, Label: "Boar Hide", Note: "Five hides, rolled tight.", Collects: "hide", Chance: 0.6, Source: "Dropped by boars in the Gentle Meadows."},
+	}, got.Objectives)
+}
+
+// FS-JSMBB §A R1: a quest with no quest items lists none.
+func TestLoadFrom_NoQuestItems_ListsNone(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("talk")
+	assert.Empty(t, got.QuestItems)
+	assert.Empty(t, got.Objectives[0].Delivers)
+	assert.Empty(t, got.Objectives[0].Collects)
+	assert.Zero(t, got.Objectives[0].Chance)
+}
+
+// FS-JSMBB §A R29: every key of the quest-item icon set is a quest item's icon.
+func TestLoadFrom_EveryQuestItemIcon_Accepted(t *testing.T) {
+	for _, icon := range questItemIcons {
+		t.Run(icon, func(t *testing.T) {
+			_, err := loadFrom(files(map[string]string{"carry.yaml": strings.Replace(carry, "icon: hide", "icon: "+icon, 1)}), testKnown)
+			assert.NoError(t, err)
+		})
+	}
+	assert.Equal(t, []string{"scroll", "gem", "skull", "generic", "hide", "pouch", "key"}, questItemIcons[:])
+}
+
+// FS-JSMBB §A R2: a collect chance of exactly 1 always hits, and is allowed.
+func TestLoadFrom_ChanceOfOne_Accepted(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"carry.yaml": strings.Replace(carry, "chance: 0.6", "chance: 1", 1)}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("carry")
+	assert.Equal(t, 1.0, got.Objectives[1].Chance)
 }
 
 // R55: a talk objective carries what its NPC says about the quest.
@@ -222,7 +312,7 @@ func TestCatalogue_All_InIDOrder(t *testing.T) {
 
 // The catalogue is immutable: what a lookup hands out is a copy.
 func TestCatalogue_ChangingALookedUpDefinition_LeavesTheCatalogue(t *testing.T) {
-	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill}), testKnown)
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill, "carry.yaml": carry}), testKnown)
 	require.NoError(t, err)
 
 	got, _ := catalogue.Definition("kill")
@@ -231,6 +321,8 @@ func TestCatalogue_ChangingALookedUpDefinition_LeavesTheCatalogue(t *testing.T) 
 	got.Prerequisites.Quests[0] = "other"
 	got.Rewards.Items[0].Quantity = 9
 	got.Lines.Offer[0] = "Nothing."
+	carried, _ := catalogue.Definition("carry")
+	carried.QuestItems[0].Name = "Torn Letter"
 	listed := catalogue.All()
 	listed[0].Objectives = nil
 
@@ -241,6 +333,8 @@ func TestCatalogue_ChangingALookedUpDefinition_LeavesTheCatalogue(t *testing.T) 
 	assert.Equal(t, 2, again.Rewards.Items[0].Quantity)
 	assert.Equal(t, []string{"Ten of them."}, again.Lines.Offer)
 	assert.Len(t, catalogue.All()[0].Objectives, 2)
+	carriedAgain, _ := catalogue.Definition("carry")
+	assert.Equal(t, "Sealed Letter", carriedAgain.QuestItems[0].Name)
 }
 
 func ids(definitions []Definition) []string {
@@ -549,6 +643,144 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "a file that is not .yaml",
 			files: map[string]string{"talk.yaml": talk, "kill.yml": kill},
 			file:  "kill.yml", fault: faultNotYAMLFile,
+		},
+
+		// FS-JSMBB §A R4: quest items.
+		{
+			name:  "a quest item with no id",
+			files: map[string]string{"carry.yaml": replace(carry, "  - id: letter\n", "  - id: \"\"\n")},
+			file:  "carry.yaml", fault: faultMissing, detail: "quest item 1 id",
+		},
+		{
+			name:  "a quest item with no name",
+			files: map[string]string{"carry.yaml": replace(carry, "    name: Sealed Letter\n", "")},
+			file:  "carry.yaml", fault: faultMissing, detail: "quest item 1 name",
+		},
+		{
+			name:  "a quest item with a blank name",
+			files: map[string]string{"carry.yaml": replace(carry, "name: Boar Hide", `name: "  "`)},
+			file:  "carry.yaml", fault: faultMissing, detail: "quest item 2 name",
+		},
+		{
+			name:  "a quest item with a blank description",
+			files: map[string]string{"carry.yaml": replace(carry, "description: The wax is unbroken.", `description: " "`)},
+			file:  "carry.yaml", fault: faultMissing, detail: "quest item 1 description",
+		},
+		{
+			name:  "a quest item with an icon outside the set",
+			files: map[string]string{"carry.yaml": replace(carry, "icon: hide", "icon: feather")},
+			file:  "carry.yaml", fault: faultUnknownQuestItemIcon, detail: `quest item 2 icon "feather"`,
+		},
+		{
+			name:  "a quest item with no icon",
+			files: map[string]string{"carry.yaml": replace(carry, "    icon: scroll\n", "")},
+			file:  "carry.yaml", fault: faultUnknownQuestItemIcon, detail: `quest item 1 icon ""`,
+		},
+		{
+			name:  "an icon that is a plain item icon but no quest item's",
+			files: map[string]string{"carry.yaml": replace(carry, "icon: hide", "icon: coins")},
+			file:  "carry.yaml", fault: faultUnknownQuestItemIcon, detail: `quest item 2 icon "coins"`,
+		},
+		{
+			name:  "two quest items with one id",
+			files: map[string]string{"carry.yaml": replace(carry, "  - id: hide\n", "  - id: letter\n")},
+			file:  "carry.yaml", fault: faultDuplicateID, detail: `quest item "letter" twice`,
+		},
+		{
+			name:  "delivers naming no quest item",
+			files: map[string]string{"carry.yaml": replace(carry, "delivers: letter", "delivers: lettr")},
+			file:  "carry.yaml", fault: faultUnknownQuestItem, detail: `objective 1 delivers "lettr"`,
+		},
+		{
+			name:  "collects naming no quest item",
+			files: map[string]string{"carry.yaml": replace(carry, "collects: hide", "collects: hyde")},
+			file:  "carry.yaml", fault: faultUnknownQuestItem, detail: `objective 2 collects "hyde"`,
+		},
+		{
+			name: "delivers naming another quest's item",
+			files: map[string]string{
+				"carry.yaml": carry,
+				"talk.yaml":  replace(talk, "    line: Your name, then.\n", "    delivers: letter\n    line: Your name, then.\n"),
+			},
+			file: "talk.yaml", fault: faultUnknownQuestItem, detail: `objective 1 delivers "letter"`,
+		},
+		{
+			name: "delivers on an objective that is not npc_talked",
+			files: map[string]string{"carry.yaml": replace(replace(carry,
+				"    label: Bring the letter to the Confessor\n    delivers: letter\n", "    label: Bring the letter to the Confessor\n"),
+				"    note: Five hides, rolled tight.\n", "    note: Five hides, rolled tight.\n  - kind: run_escaped\n    count: 1\n    label: Come back\n    delivers: letter\n    note: Back.\n")},
+			file: "carry.yaml", fault: faultQuestItemOnWrongKind, detail: "objective 3 delivers on run_escaped",
+		},
+		{
+			name:  "collects on an objective that is not monster_killed",
+			files: map[string]string{"carry.yaml": replace(carry, "    delivers: letter\n", "    delivers: letter\n    collects: hide\n    chance: 0.5\n    source: From the Confessor.\n")},
+			file:  "carry.yaml", fault: faultQuestItemOnWrongKind, detail: "objective 1 collects on npc_talked",
+		},
+		{
+			name:  "chance without collects",
+			files: map[string]string{"carry.yaml": replace(carry, "    delivers: letter\n", "    delivers: letter\n    chance: 0.5\n")},
+			file:  "carry.yaml", fault: faultChanceOffCollect, detail: "objective 1",
+		},
+		{
+			name:  "collects without chance",
+			files: map[string]string{"carry.yaml": replace(carry, "    chance: 0.6\n", "")},
+			file:  "carry.yaml", fault: faultMissing, detail: "objective 2 chance",
+		},
+		{
+			name:  "a chance of 0",
+			files: map[string]string{"carry.yaml": replace(carry, "chance: 0.6", "chance: 0")},
+			file:  "carry.yaml", fault: faultBadAmount, detail: "objective 2 chance 0",
+		},
+		{
+			name:  "a chance below 0",
+			files: map[string]string{"carry.yaml": replace(carry, "chance: 0.6", "chance: -0.2")},
+			file:  "carry.yaml", fault: faultBadAmount, detail: "objective 2 chance -0.2",
+		},
+		{
+			name:  "a chance above 1",
+			files: map[string]string{"carry.yaml": replace(carry, "chance: 0.6", "chance: 1.5")},
+			file:  "carry.yaml", fault: faultBadAmount, detail: "objective 2 chance 1.5",
+		},
+		{
+			name:  "a chance that is no number",
+			files: map[string]string{"carry.yaml": replace(carry, "chance: 0.6", "chance: .nan")},
+			file:  "carry.yaml", fault: faultBadAmount, detail: "objective 2 chance NaN",
+		},
+		{
+			name:  "a label on a collecting objective",
+			files: map[string]string{"carry.yaml": replace(carry, "    collects: hide\n", "    collects: hide\n    label: Hides\n")},
+			file:  "carry.yaml", fault: faultLabelOnCollect, detail: "objective 2",
+		},
+		{
+			name:  "a collecting objective with no source line",
+			files: map[string]string{"carry.yaml": replace(carry, "    source: Dropped by boars in the Gentle Meadows.\n", "")},
+			file:  "carry.yaml", fault: faultMissing, detail: "objective 2 source",
+		},
+		{
+			name:  "a collecting objective with a blank source line",
+			files: map[string]string{"carry.yaml": replace(carry, "source: Dropped by boars in the Gentle Meadows.", `source: "  "`)},
+			file:  "carry.yaml", fault: faultMissing, detail: "objective 2 source",
+		},
+		{
+			name:  "a source line on an objective that collects nothing",
+			files: map[string]string{"carry.yaml": replace(carry, "    delivers: letter\n", "    delivers: letter\n    source: From the Herbwife.\n")},
+			file:  "carry.yaml", fault: faultSourceOffCollect, detail: "objective 1",
+		},
+		{
+			name:  "a quest item named by no objective",
+			files: map[string]string{"carry.yaml": replace(carry, "    delivers: letter\n", "")},
+			file:  "carry.yaml", fault: faultQuestItemUnnamed, detail: `"letter"`,
+		},
+		{
+			name: "a quest item named by two objectives",
+			files: map[string]string{"carry.yaml": replace(carry,
+				"    note: Five hides, rolled tight.\n", "    note: Five hides, rolled tight.\n  - kind: npc_talked\n    filter:\n      npc: smith\n    count: 1\n    label: Show the smith\n    delivers: letter\n    line: Not for me.\n    note: The smith saw it.\n")},
+			file: "carry.yaml", fault: faultQuestItemNamedTwice, detail: `"letter" by objectives 1 and 3`,
+		},
+		{
+			name:  "a quest item field the file does not know",
+			files: map[string]string{"carry.yaml": replace(carry, "    icon: scroll\n", "    icon: scroll\n    weight: 1\n")},
+			file:  "carry.yaml", fault: faultUnreadable, detail: "weight",
 		},
 	}
 

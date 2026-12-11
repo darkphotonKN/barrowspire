@@ -39,7 +39,7 @@ export function gearTier(itemLevel?: number): GearTier {
 }
 
 /** Everything that is not gear has one look. */
-const PLAIN_ICONS = [
+export const PLAIN_ICONS = [
   "potion_health",
   "potion_mana",
   "vial_tonic",
