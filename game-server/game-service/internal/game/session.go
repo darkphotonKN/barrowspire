@@ -113,6 +113,16 @@ type Session struct {
 	// R21)
 	npcsAt atomic.Pointer[map[string]npcPosition]
 
+	// each player's open conversation with a wandering resident, the
+	// resident standing while any is open; the loop's alone, touched only by
+	// intents and the tick. conversationOrder counts opens, so the resident
+	// turns to the latest; residentsListening is whether any resident stood
+	// listening after the last tick. FS-29KSH § Change: A resident stops
+	// while a player talks to them.
+	conversations      []*npcConversation
+	conversationOrder  uint64
+	residentsListening bool
+
 	// this world's gates by destination, indexed as the map is built
 	gates gateIndex
 
@@ -768,6 +778,24 @@ func (s *Session) manageClientMessages() {
 
 				s.queueIntent(func() { s.reportTalk(playerID, talkPayload.NPCID) })
 
+			case constants.ActionNPCConversation:
+				// A dialogue card opened or closed on an NPC, judged on the
+				// tick and never answered, a malformed one included. FS-29KSH
+				// § Change: A resident stops while a player talks to them, R42.
+				if err != nil {
+					slog.Debug("Conversation message dropped: malformed payload", "player_id", playerID, "error", err)
+					continue
+				}
+				conversation := parsedPayload.(types.PlayerNPCConversationPayload)
+
+				s.queueIntent(func() {
+					if conversation.Open {
+						s.openConversation(playerID, conversation.NPCID)
+					} else {
+						s.closeConversation(playerID, conversation.NPCID)
+					}
+				})
+
 			case constants.ActionUseItem:
 				// A bag item used on the tick (an antidote). FS-9JV5K §D R17.
 				if err != nil {
@@ -1037,6 +1065,11 @@ func (s *Session) step(deltaTime float64, entities []*ecs.Entity) {
 	// class resources regenerate toward this tick's maxima, before any cast
 	// this tick is judged against them (FS-8AY7S §Requirements 5)
 	systems.NewResourceSystem(BlessingRegenPercent).Update(deltaTime, entities)
+
+	// a resident a player is talking to stands, the tick's opens and closes
+	// just applied, and walks on once the last conversation ends (FS-29KSH §
+	// Change: A resident stops while a player talks to them)
+	s.holdListeners(deltaTime, entities)
 
 	// residents amble; a run has none, so this is the hub's alone
 	if s.worldType == types.WorldTypeHub {

@@ -98,3 +98,44 @@ func TestFormatStateToClientState_NPCCarriesItsNPCID(t *testing.T) {
 	assert.Equal(t, "Elder", wire["name"], "apart from the display name")
 	assert.Equal(t, "storyteller", wire["function"], "and from the function")
 }
+
+// A listening resident carries `facing`, the way they have turned towards the
+// player who opened a conversation with them last; any other NPC carries no
+// key. FS-29KSH § Change: A resident stops while a player talks to them, R47.
+func TestFormatStateToClientState_ListeningResidentCarriesItsFacing(t *testing.T) {
+	em := ecs.NewEntityManager()
+
+	listening := components.NewNPCComponent("Cottar", components.NPCFunctionNone)
+	listening.ID = "cottar"
+	listening.Wander = &components.WanderRegion{}
+	listening.Listening = true
+	listening.FacingX, listening.FacingY = 0.6, 0.8
+	walking := components.NewNPCComponent("Herbwife", components.NPCFunctionNone)
+	walking.ID = "herbwife"
+	walking.Wander = &components.WanderRegion{}
+	for _, npc := range []*components.NPCComponent{listening, walking} {
+		entity := em.CreateEntity()
+		entity.AddComponent(npc)
+		entity.AddComponent(components.NewTransformComponent(300, 400))
+	}
+
+	s := NewStateSerializer(em, nil)
+	backendState, err := s.SerializeBackendState(
+		context.Background(), uuid.New(), types.WorldTypeHub, em.GetAllEntities(),
+	)
+	require.NoError(t, err)
+	clientState := s.FormatStateToClientState(backendState, uuid.New())
+	require.Len(t, clientState.NPCs, 2)
+
+	wires := map[string]map[string]any{}
+	for _, npc := range clientState.NPCs {
+		raw, err := json.Marshal(npc)
+		require.NoError(t, err)
+		var wire map[string]any
+		require.NoError(t, json.Unmarshal(raw, &wire))
+		wires[npc.NPCID] = wire
+	}
+
+	assert.Equal(t, map[string]any{"x": 0.6, "y": 0.8}, wires["cottar"]["facing"])
+	assert.NotContains(t, wires["herbwife"], "facing")
+}
