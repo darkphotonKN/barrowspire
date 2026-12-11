@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-4
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-3]
 labels: [ready-for-agent]
@@ -18,13 +18,13 @@ Accepting it there turns the stored row into a fresh instance in one conditional
 
 ## Acceptance Criteria
 
-- [ ] Done under n−1 and posted in n: available; accept makes it in progress at 0 with completion n and a new acceptance id.
-- [ ] Done under n: not available.
-- [ ] Two accepts racing for one done row (repository test, two stores): one applies; the other gets `not_available`.
-- [ ] One board quest done in two periods is paid in full both times: distinct keys, the second credit and grant not already applied (turn-in test with fake payers).
-- [ ] A save from a tracker holding the old instance changes nothing.
-- [ ] The earlier completion's owed-reward rows are untouched.
-- [ ] game-service `make test` green; `make test-db` in common if the repository tests need the database (docs/db-tests-guide.md).
+- [x] Done under n−1 and posted in n: available; accept makes it in progress at 0 with completion n and a new acceptance id.
+- [x] Done under n: not available.
+- [x] Two accepts racing for one done row (repository test, two stores): one applies; the other gets `not_available`.
+- [x] One board quest done in two periods is paid in full both times: distinct keys, the second credit and grant not already applied (turn-in test with fake payers).
+- [x] A save from a tracker holding the old instance changes nothing.
+- [x] The earlier completion's owed-reward rows are untouched.
+- [x] game-service `make test` green; `make test-db` in common if the repository tests need the database (docs/db-tests-guide.md).
 
 ## Expected files
 

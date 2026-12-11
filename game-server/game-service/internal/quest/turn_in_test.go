@@ -884,3 +884,58 @@ func TestTurnIn_BoardQuestAcceptedInN_TurnedInInNPlusTwo_KeyCarriesN(t *testing.
 	_, credits, _ := rig.payers.calls()
 	assert.Equal(t, []string{fmt.Sprintf("quest:%s:%s:%d:gold", rig.character, quest, rig.period)}, credits)
 }
+
+// FS-S7HGK §C R11, R12; ADR-0127 Decisions 2, 3. I-S7HGK-4: one board quest
+// done in two periods is paid in full both times, each under its own
+// period's keys: the second item grant and gold credit are not answered as
+// already applied, and the first period's are never asked again.
+func TestTurnIn_BoardQuestDoneInTwoPeriods_PaidInFullBothTimes(t *testing.T) {
+	rig := newBoardRig(t)
+	definitions := rig.module.catalogue.All()
+	for i := range definitions {
+		if definitions[i].IsBoardQuest() {
+			definitions[i].Rewards = Rewards{Gold: 100, Items: []ItemReward{{TemplateID: superiorHealPotion, Name: "Superior Heal Potion", Quantity: 1}}}
+		}
+	}
+	rig.module.catalogue = newCatalogue(definitions)
+	next := rig.module.catalogue.posting(rig.period+1, rig.character, 1)
+	quest := ""
+	for _, id := range rig.posted {
+		if next.holds(id) {
+			quest = id
+			break
+		}
+	}
+	require.NotEmpty(t, quest, "two postings of three from four share a quest")
+	def, _ := rig.module.catalogue.Definition(quest)
+	rig.seat(t)
+
+	complete := func() {
+		t.Helper()
+		require.NoError(t, rig.accept(quest))
+		rig.awaitList(t)
+		rig.module.ConsumeFact(facts.Fact{Kind: def.Objectives[0].Kind, MemberID: rig.member, CharacterID: rig.character, Attributes: map[string]string{}, Count: 1})
+		progress, ok := rig.messenger.await()
+		require.True(t, ok)
+		require.Equal(t, string(StateReady), progress.payload["state"])
+		require.NoError(t, rig.turnIn(quest))
+		rig.awaitRewarded(t)
+		require.Equal(t, StateDone, rig.storedState(quest))
+	}
+
+	complete()
+	rig.clock.advance(24 * time.Hour)
+	require.Equal(t, rig.period+1, defaultBoardPeriods.number(rig.clock.now()))
+	complete()
+
+	first := fmt.Sprintf("quest:%s:%s:%d", rig.character, quest, rig.period)
+	second := fmt.Sprintf("quest:%s:%s:%d", rig.character, quest, rig.period+1)
+	grants, credits, _ := rig.payers.calls()
+	assert.Equal(t, []string{first + ":items", second + ":items"}, grants, "each period's grant, once")
+	assert.Equal(t, []string{first + ":gold", second + ":gold"}, credits, "each period's credit, once")
+	assert.Equal(t, 2, rig.payers.items(), "the second grant minted: not already applied")
+	assert.Equal(t, int64(200), rig.payers.gold(), "the second credit landed: not already applied")
+	assert.Equal(t, map[RewardKind]RewardOutcome{RewardGold: RewardLanded}, rig.store.owedOutcomes(Completion{CharacterID: rig.character, QuestID: quest, Number: rig.period}), "the first period's owed row untouched")
+	row, _ := rig.store.row(rig.character, quest)
+	assert.Equal(t, rig.period+1, row.Completion)
+}

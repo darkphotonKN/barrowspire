@@ -113,6 +113,27 @@ func (f *fakeStore) Accept(ctx context.Context, quest StoredQuest) (bool, error)
 	return true, nil
 }
 
+// AcceptAgain replaces the row only while it is done under doneUnder, as the
+// repository does (FS-S7HGK §C R11).
+func (f *fakeStore) AcceptAgain(ctx context.Context, quest StoredQuest, doneUnder int) (bool, error) {
+	if err := f.wait(ctx); err != nil {
+		return false, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.writes++
+	if f.err != nil {
+		return false, f.err
+	}
+	row, exists := f.rows[quest.CharacterID][quest.QuestID]
+	if !exists || row.State != StateDone || row.Completion != doneUnder {
+		return false, nil
+	}
+	quest.Progress = slices.Clone(quest.Progress)
+	f.rows[quest.CharacterID][quest.QuestID] = quest
+	return true, nil
+}
+
 func (f *fakeStore) Abandon(ctx context.Context, characterID uuid.UUID, questID string) (bool, error) {
 	if err := f.wait(ctx); err != nil {
 		return false, err
@@ -933,4 +954,88 @@ func TestAccept_BoardQuestAtTheCap_LogFull(t *testing.T) {
 	assert.Equal(t, ReasonLogFull, reasonOf(err))
 	_, stored := rig.store.row(rig.character, rig.posted[1])
 	assert.False(t, stored)
+}
+
+// ---- a board quest taken again in a later period: FS-S7HGK §C R9, R11;
+// ADR-0127 Decision 3. I-S7HGK-4 ----
+
+// The RED of the issue: a board quest done under period n−1 and posted in n
+// is available, and accepting it turns its row into a fresh instance: in
+// progress, every objective at 0, completion n, a new acceptance id (R11).
+func TestAccept_BoardQuestDoneInAnEarlierPeriod_FreshInstanceAtThePeriod(t *testing.T) {
+	rig := newBoardRig(t)
+	quest := rig.posted[0]
+	rig.store.put(StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: quest, State: StateDone, Progress: []int{1}, Completion: rig.period - 1, AcceptanceID: uuid.New()})
+	before, _ := rig.store.row(rig.character, quest)
+
+	list := rig.seat(t)
+	assert.Contains(t, list.Available, quest, "done under n−1: available again")
+	assert.NotContains(t, list.BoardDone, quest)
+
+	require.NoError(t, rig.accept(quest))
+
+	row, stored := rig.store.row(rig.character, quest)
+	require.True(t, stored)
+	assert.Equal(t, StateInProgress, row.State)
+	assert.Equal(t, []int{0}, row.Progress)
+	assert.Equal(t, rig.period, row.Completion)
+	assert.NotEqual(t, before.AcceptanceID, row.AcceptanceID, "a new acceptance")
+	assert.NotEqual(t, uuid.Nil, row.AcceptanceID)
+	list = rig.awaitList(t)
+	assert.Equal(t, []HeldQuest{{QuestID: quest, State: StateInProgress, Progress: []int{0}}}, list.Held)
+	assert.NotContains(t, list.Available, quest)
+	tracked, _ := rig.module.seats.byMemberTracker(rig.member).stateOf(quest)
+	assert.Equal(t, questState{state: StateInProgress, progress: []int{0}, completion: rig.period, acceptance: row.AcceptanceID}, tracked, "the tracker takes the new instance")
+}
+
+// A done row the tracker read that is no longer stored done under that
+// period (taken again from another pod) is refused not_available, nothing
+// written over, and the tracker resyncs to the instance stored (R11).
+func TestAccept_BoardQuestDoneRowChangedElsewhere_NotAvailableAndResynced(t *testing.T) {
+	rig := newBoardRig(t)
+	quest := rig.posted[0]
+	rig.boardStored(StateDone, quest, rig.period-1)
+	rig.seat(t)
+	elsewhere := StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: quest, State: StateInProgress, Progress: []int{0}, Completion: rig.period, AcceptanceID: uuid.New()}
+	rig.store.put(elsewhere)
+
+	err := rig.accept(quest)
+
+	assert.Equal(t, ReasonNotAvailable, reasonOf(err))
+	row, _ := rig.store.row(rig.character, quest)
+	assert.Equal(t, elsewhere, row, "the other pod's instance stands")
+	list := rig.awaitList(t)
+	assert.Equal(t, []HeldQuest{{QuestID: quest, State: StateInProgress, Progress: []int{0}}}, list.Held)
+}
+
+// A done quest that is no board quest stays done and unavailable, whatever
+// its completion number (FS-VHYYH R27).
+func TestAccept_DoneQuestNotOnTheBoard_NeverAgain(t *testing.T) {
+	rig := newBoardRig(t)
+	rig.stored(StateDone, "chapel", 1)
+	rig.game.inReach["confessor"] = true
+	list := rig.seat(t)
+	assert.NotContains(t, list.Available, "chapel")
+	before := rig.store.snapshot(rig.character)
+
+	assert.Equal(t, ReasonNotAvailable, reasonOf(rig.accept("chapel")))
+	assert.Equal(t, before, rig.store.snapshot(rig.character))
+}
+
+// A save from a tracker still holding the old instance (a departed one, or
+// another pod's) changes nothing of the new one: saves match by acceptance
+// id (R11, Edge States "A stale tracker of the old instance").
+func TestAccept_BoardQuestTakenAgain_StaleSaveOfTheOldInstanceChangesNothing(t *testing.T) {
+	rig := newBoardRig(t)
+	quest := rig.posted[0]
+	old := StoredQuest{CharacterID: rig.character, MemberID: rig.member, QuestID: quest, State: StateDone, Progress: []int{1}, Completion: rig.period - 1, AcceptanceID: uuid.New()}
+	rig.store.put(old)
+	rig.seat(t)
+	require.NoError(t, rig.accept(quest))
+	fresh, _ := rig.store.row(rig.character, quest)
+
+	require.NoError(t, rig.store.Save(context.Background(), rig.character, []SavedProgress{{QuestID: quest, State: StateReady, Progress: []int{1}, AcceptanceID: old.AcceptanceID}}))
+
+	row, _ := rig.store.row(rig.character, quest)
+	assert.Equal(t, fresh, row)
 }

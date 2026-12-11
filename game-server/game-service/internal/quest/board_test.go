@@ -213,16 +213,25 @@ func TestPosting_KindsRepeat_NoTwoOfAKindUnlessItMust(t *testing.T) {
 }
 
 // availableTo reads the posting for a board quest alone: posted with no
-// state, available; not posted, held or done, not.
-func TestAvailableTo_BoardQuest_OnlyWhenPostedWithNoState(t *testing.T) {
+// state, or done under an earlier period, available; not posted, held, or
+// done under this period, not (R9). Any other quest done is never available
+// again (FS-VHYYH R27).
+func TestAvailableTo_BoardQuest_PostedWithNoStateOrDoneBefore(t *testing.T) {
 	wolves := boardQuest("wolves", facts.KindMonsterKilled, 1, 4)
 	warden := Definition{ID: "warden_task"}
 	posted := boardPosting{period: 20000, quests: []string{"wolves"}}
+	state := func(s State, completion int) map[string]questState {
+		return map[string]questState{"wolves": {state: s, completion: completion}, "warden_task": {state: s, completion: completion}}
+	}
 
 	assert.True(t, availableTo(wolves, nil, 1, posted))
 	assert.False(t, availableTo(wolves, nil, 1, boardPosting{period: 20000}), "not posted")
-	assert.False(t, availableTo(wolves, map[string]State{"wolves": StateInProgress}, 1, posted), "held")
-	assert.False(t, availableTo(wolves, map[string]State{"wolves": StateDone}, 1, posted), "done")
+	assert.False(t, availableTo(wolves, state(StateInProgress, 19999), 1, posted), "held, from an earlier period")
+	assert.False(t, availableTo(wolves, state(StatePayingOut, 19999), 1, posted), "paying out, from an earlier period")
+	assert.False(t, availableTo(wolves, state(StateDone, 20000), 1, posted), "done this period")
+	assert.True(t, availableTo(wolves, state(StateDone, 19999), 1, posted), "done in an earlier period")
+	assert.False(t, availableTo(wolves, state(StateDone, 19999), 1, boardPosting{period: 20000}), "done before, not posted")
 	assert.True(t, availableTo(warden, nil, 1, boardPosting{}), "a quest that is no board quest needs no posting")
+	assert.False(t, availableTo(warden, state(StateDone, 1), 1, posted), "a done quest that is no board quest, never again")
 	require.False(t, warden.IsBoardQuest())
 }

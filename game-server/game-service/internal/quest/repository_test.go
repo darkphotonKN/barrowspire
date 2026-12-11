@@ -327,3 +327,165 @@ func TestRepository_Save_StaleAcceptance_NewAcceptanceUnraised(t *testing.T) {
 	require.NoError(t, repo.Save(ctx, character, []SavedProgress{{QuestID: "thin_the_dead", State: StateReady, Progress: []int{10}, AcceptanceID: again.AcceptanceID}}))
 	assert.Equal(t, []int{10}, storedRow(t, repo, character).Progress, "its own acceptance's save lands")
 }
+
+// ---- a board quest taken again in a later period: FS-S7HGK §C R11,
+// ADR-0127 Decision 3. I-S7HGK-4 ----
+
+// doneBoardRow stores a board quest done under period, its gold landed under
+// that period's completion, and answers the row.
+func doneBoardRow(t *testing.T, db *sqlx.DB, questID string, period int) StoredQuest {
+	t.Helper()
+	repo := NewRepository(db)
+	ctx := context.Background()
+	row := acceptedRow(uuid.New(), uuid.New(), questID, 1)
+	row.Completion = period
+	_, err := repo.Accept(ctx, row)
+	require.NoError(t, err)
+	setState(t, db, row.CharacterID, questID, StateReady)
+	c := Completion{CharacterID: row.CharacterID, QuestID: questID, Number: period}
+	_, err = repo.BeginPayout(ctx, c, []OwedReward{{Kind: RewardGold, Amount: 100}})
+	require.NoError(t, err)
+	done, err := repo.SettleReward(ctx, c, RewardGold, RewardLanded)
+	require.NoError(t, err)
+	require.True(t, done)
+	return storedRow(t, repo, row.CharacterID)
+}
+
+// A done row under the period read becomes the fresh instance: in progress,
+// at 0, the new period and acceptance; the earlier completion's owed-reward
+// rows stay as they were (FS-S7HGK Edge States "A quest done today and posted
+// again tomorrow").
+func TestRepository_AcceptAgain_DoneUnderThePeriodRead_FreshInstanceOwedRowsKept(t *testing.T) {
+	db := questTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	old := doneBoardRow(t, db, "wolves", 20000)
+	earlier := Completion{CharacterID: old.CharacterID, QuestID: "wolves", Number: 20000}
+	owedBefore := owedRows(t, db, earlier)
+
+	fresh := acceptedRow(old.CharacterID, old.MemberID, "wolves", 1)
+	fresh.Completion = 20001
+	stored, err := repo.AcceptAgain(ctx, fresh, 20000)
+
+	require.NoError(t, err)
+	assert.True(t, stored)
+	assert.Equal(t, fresh, storedRow(t, repo, old.CharacterID))
+	assert.Equal(t, []owedRow{{"gold", 100, "landed"}}, owedBefore)
+	assert.Equal(t, owedBefore, owedRows(t, db, earlier), "the earlier completion's owed rows untouched")
+}
+
+// The write applies only while the row is done under the completion number
+// read: a row of another period, one not done, or none is left as it is.
+func TestRepository_AcceptAgain_NotDoneUnderThePeriodRead_NothingWritten(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		state     State
+		doneUnder int
+	}{
+		{name: "done under another period", state: StateDone, doneUnder: 19999},
+		{name: "in progress", state: StateInProgress, doneUnder: 20000},
+		{name: "ready", state: StateReady, doneUnder: 20000},
+		{name: "paying out", state: StatePayingOut, doneUnder: 20000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := questTestDB(t)
+			repo := NewRepository(db)
+			ctx := context.Background()
+			old := doneBoardRow(t, db, "wolves", 20000)
+			setState(t, db, old.CharacterID, "wolves", tc.state)
+			before := storedRow(t, repo, old.CharacterID)
+
+			fresh := acceptedRow(old.CharacterID, old.MemberID, "wolves", 1)
+			fresh.Completion = 20001
+			stored, err := repo.AcceptAgain(ctx, fresh, tc.doneUnder)
+
+			require.NoError(t, err)
+			assert.False(t, stored)
+			assert.Equal(t, before, storedRow(t, repo, old.CharacterID))
+		})
+	}
+
+	repo := NewRepository(questTestDB(t))
+	stored, err := repo.AcceptAgain(context.Background(), acceptedRow(uuid.New(), uuid.New(), "wolves", 1), 20000)
+	require.NoError(t, err)
+	assert.False(t, stored, "no row")
+}
+
+// Two accepts racing for one done row, from two stores (two pods): one
+// applies, the other writes nothing, and the row is the winner's (R11).
+func TestRepository_AcceptAgain_TwoRacing_OneApplies(t *testing.T) {
+	db := questTestDB(t)
+	ctx := context.Background()
+	for range 10 {
+		old := doneBoardRow(t, db, "wolves", 20000)
+		stores := []*Repository{NewRepository(db), NewRepository(db)}
+		attempts := make([]StoredQuest, len(stores))
+		type outcome struct {
+			attempt int
+			stored  bool
+			err     error
+		}
+		outcomes := make(chan outcome, len(stores))
+		for i, repo := range stores {
+			attempts[i] = acceptedRow(old.CharacterID, old.MemberID, "wolves", 1)
+			attempts[i].Completion = 20001
+			go func() {
+				stored, err := repo.AcceptAgain(ctx, attempts[i], 20000)
+				outcomes <- outcome{attempt: i, stored: stored, err: err}
+			}()
+		}
+		var winners []int
+		for range stores {
+			o := <-outcomes
+			require.NoError(t, o.err)
+			if o.stored {
+				winners = append(winners, o.attempt)
+			}
+		}
+		require.Len(t, winners, 1, "exactly one applies")
+		assert.Equal(t, attempts[winners[0]], storedRow(t, stores[0], old.CharacterID))
+	}
+}
+
+// A save from a tracker still holding the old instance changes nothing of
+// the new one: it matches no row by acceptance id (FS-S7HGK Edge States).
+func TestRepository_AcceptAgain_StaleSaveOfTheOldInstance_ChangesNothing(t *testing.T) {
+	db := questTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	old := doneBoardRow(t, db, "wolves", 20000)
+	fresh := acceptedRow(old.CharacterID, old.MemberID, "wolves", 1)
+	fresh.Completion = 20001
+	_, err := repo.AcceptAgain(ctx, fresh, 20000)
+	require.NoError(t, err)
+
+	require.NoError(t, repo.Save(ctx, old.CharacterID, []SavedProgress{{QuestID: "wolves", State: StateReady, Progress: []int{5}, AcceptanceID: old.AcceptanceID}}))
+
+	assert.Equal(t, fresh, storedRow(t, repo, old.CharacterID))
+}
+
+// A settle of the earlier completion that comes late (a pod finishing owed
+// rewards it read before the quest was taken again) never moves the new
+// instance: only the completion it names finishes (ADR-0123, ADR-0127).
+func TestRepository_SettleReward_EarlierCompletion_NewInstanceUnmoved(t *testing.T) {
+	db := questTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	old := doneBoardRow(t, db, "wolves", 20000)
+	fresh := acceptedRow(old.CharacterID, old.MemberID, "wolves", 1)
+	fresh.Completion = 20001
+	_, err := repo.AcceptAgain(ctx, fresh, 20000)
+	require.NoError(t, err)
+	setState(t, db, old.CharacterID, "wolves", StateReady)
+	now := Completion{CharacterID: old.CharacterID, QuestID: "wolves", Number: 20001}
+	began, err := repo.BeginPayout(ctx, now, []OwedReward{{Kind: RewardGold, Amount: 100}})
+	require.NoError(t, err)
+	require.True(t, began)
+
+	done, err := repo.SettleReward(ctx, Completion{CharacterID: old.CharacterID, QuestID: "wolves", Number: 20000}, RewardGold, RewardLanded)
+
+	require.NoError(t, err)
+	assert.False(t, done)
+	assert.Equal(t, StatePayingOut, storedRow(t, repo, old.CharacterID).State, "the new instance still owes its gold")
+	assert.Equal(t, []owedRow{{"gold", 100, "owed"}}, owedRows(t, db, now))
+}
