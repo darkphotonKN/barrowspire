@@ -21,7 +21,7 @@ game-service, §E is the client, §F is content.
 
 ## Summary
 
-A notice board stands in the town at the corner south-west of the Quartermaster's store. It holds
+A notice board stands in the town at the corner south-west of the Quartermaster's store. *(Moved 2026-12-12 by the owner to the corner south-west of the spawn, by the chapel lane; see R1.)* It holds
 the town's commissions: hunts, collections, deliveries, errands, a climb, a wager. Each is pinned by
 one of the townsfolk, or by the town itself. Every day at midnight Taiwan time each character's
 board changes: it shows that character three commissions drawn for them from those that suit their

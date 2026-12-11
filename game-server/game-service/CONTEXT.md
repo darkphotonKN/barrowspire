@@ -128,7 +128,7 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
     is FS-VPD8Y's call. Stands inside **the Quartermaster's store** once FS-B0H2D ships; his
     function does not change with his place.
   - **Notice board** (FS-S7HGK) — function `notice_board`, NPC id `notice_board`: the board on two
-    posts at the corner south-west of the Quartermaster's store, an NPC that is not a person. It
+    posts at the street corner south-west of the spawn, by the chapel lane, an NPC that is not a person. It
     never moves, never listens, never faces anyone; talking to it opens its card of **board
     quests**. Always "notice board" in full: a bare "board" collides with the stats
     **leaderboard** and the client's sound board, and "notice" alone is the client's screen line.
