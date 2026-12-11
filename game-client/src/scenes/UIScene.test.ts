@@ -30,7 +30,7 @@ vi.mock("phaser", () => {
           key.justDown = false;
           return pressed;
         },
-        KeyCodes: { ESC: 27, ENTER: 13, ONE: 49, TWO: 50, THREE: 51, LEFT: 37, RIGHT: 39, E: 69, I: 73, B: 66, C: 67 },
+        KeyCodes: { ESC: 27, ENTER: 13, ONE: 49, TWO: 50, THREE: 51, FOUR: 52, LEFT: 37, RIGHT: 39, E: 69, I: 73, B: 66, C: 67 },
       },
     },
   };
@@ -812,6 +812,33 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       press(TWO);
 
       expect(asked).toEqual(["pickDialogue solo", "pickDialogue solo", "pickDialogue enter"]);
+    });
+
+    // The owner's quests browser check (I-VHYYH-19, 2026-12-11): the Elder offers three quests over its
+    // "Go on", four actionable rows, so the card's number keys reach 4.
+    it("should pick a card's fourth actionable row on 4, and read 4 as nothing on a card of three", () => {
+      const FOUR = 52;
+      const elder = {
+        speaker: { name: "Elder" },
+        text: "The barrow wakes. There is work for a steady hand.",
+        options: [
+          { id: "quest:a", label: "Rats in the cellar", register: "actionable" as const, enabled: true },
+          { id: "quest:b", label: "The drowned bell", register: "actionable" as const, enabled: true },
+          { id: "quest:c", label: "A lantern for the dead", register: "actionable" as const, enabled: true },
+          { id: "on", label: "Go on", register: "actionable" as const, enabled: true },
+          { id: "farewell", label: "Farewell", register: "cancel" as const, enabled: true },
+        ],
+      };
+      const { bridge, blockers, asked, press } = created("hub");
+      bridge.showDialogue(door);
+      blockers.dialogue = true;
+      press(FOUR);
+      expect(asked).toEqual([]);
+
+      bridge.showDialogue(elder);
+      press(FOUR);
+
+      expect(asked).toEqual(["pickDialogue on"]);
     });
 
     // FS-6J5F3 §B R15, R16: a field's resident card answers E as the town's does. A field's E is heard on

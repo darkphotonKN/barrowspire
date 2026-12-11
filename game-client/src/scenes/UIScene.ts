@@ -78,8 +78,9 @@ import { onSceneEnd } from "./sceneEnd";
 
 /**
  * The UI scene's keys (R17, R18, A2 R31): Esc, its own outright; Enter, 1–3 and ←/→, the menu's while
- * it is open; E, Enter and 1–3, the town's dialogue card's while it is shown (a field's E is heard on its
- * key event instead, FS-6J5F3 §B R15).
+ * it is open; E, Enter and 1–4, the dialogue card's while it is shown (a field's E is heard on its key
+ * event instead, FS-6J5F3 §B R15). 4 is the card's alone: no world binds it, and the menu has no fourth
+ * row (the owner's quests browser check, 2026-12-11).
  */
 interface MenuKeyObjects {
   esc: Phaser.Input.Keyboard.Key;
@@ -292,7 +293,7 @@ export class UIScene extends Phaser.Scene {
    * The keys this frame (R17, R18, R21, A2 R31), each read every frame so a press never waits to answer
    * a later one: with the destroy confirm open Esc its Keep and every other key nothing (FS-DQ0VV R17);
    * with a tutorial card standing Enter its press and every other key nothing (FS-PG5A4 R6, R14); else
-   * Esc's step; with a dialogue card shown E, Enter and 1–3 its; with the menu slot filled
+   * Esc's step; with a dialogue card shown E, Enter and 1–4 its; with the menu slot filled
    * Enter, 1–3 and ←/→ its. Read once a frame in update,
    * never on a key event: Phaser hands a key event to the scenes' keyboards in the order they
    * started, which a world switch turns round (§ Spike findings (b)), while it steps the scenes'
@@ -353,7 +354,7 @@ export class UIScene extends Phaser.Scene {
     const keys: MenuKeyObjects = {
       esc: keyboard.addKey(codes.ESC),
       enter: keyboard.addKey(codes.ENTER, false),
-      numbers: [codes.ONE, codes.TWO, codes.THREE].map((code) => keyboard.addKey(code, false)),
+      numbers: [codes.ONE, codes.TWO, codes.THREE, codes.FOUR].map((code) => keyboard.addKey(code, false)),
       left: keyboard.addKey(codes.LEFT, false),
       right: keyboard.addKey(codes.RIGHT, false),
     };

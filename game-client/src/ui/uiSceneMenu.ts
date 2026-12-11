@@ -134,7 +134,7 @@ export const MENU_LOOKS: Readonly<Record<World, MenuLook>> = {
 export interface MenuKeysPressed {
   esc: boolean;
   enter: boolean;
-  /** 1–3 as 0–2; -1 for none. */
+  /** 1–4 as 0–3; -1 for none. The menu's rows answer 1–3: it has no fourth (4 is a dialogue card's). */
   numbered: number;
   /** ← (-1) or → (+1), or none. */
   nudge?: -1 | 1;
