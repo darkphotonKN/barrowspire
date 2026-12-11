@@ -8,7 +8,7 @@
  *
  * Every rollover falls on a whole minute of unix time and the time left is rounded down, so a time left reads
  * differently only as the clock passes a whole minute: a shown label is redrawn as it does
- * ({@link timeLeftSpan}, {@link msUntilTimeLeftChanges}).
+ * ({@link timeLeftSpan}).
  */
 
 import type { BoardRollovers, QuestState } from "@/assets/types/client";
@@ -63,9 +63,4 @@ export function boardCountdown(moment: number, now: number): string {
  */
 export function timeLeftSpan(now: number): number {
   return Math.ceil(now / MINUTE);
-}
-
-/** The wait from `now` until a time left may next read differently, the start of the next span: 1 to 60 000 ms. */
-export function msUntilTimeLeftChanges(now: number): number {
-  return timeLeftSpan(now) * MINUTE + 1 - now;
 }

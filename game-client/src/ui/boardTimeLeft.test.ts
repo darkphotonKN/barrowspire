@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardCountdown, msUntilTimeLeftChanges, timeLeft, timeLeftLabel, timeLeftSpan } from "./boardTimeLeft";
+import { boardCountdown, timeLeft, timeLeftLabel, timeLeftSpan } from "./boardTimeLeft";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -67,11 +67,5 @@ describe("when a time left next reads differently", () => {
     const rollover = 20 * MINUTE;
     expect(timeLeft(rollover - (5 * MINUTE + 1))).toBe(timeLeft(rollover - 6 * MINUTE));
     expect(timeLeft(rollover - (6 * MINUTE + 1))).not.toBe(timeLeft(rollover - 6 * MINUTE));
-  });
-
-  it("waits from now to the next span's start, never 0 and at most a minute", () => {
-    expect(msUntilTimeLeftChanges(5 * MINUTE)).toBe(1);
-    expect(msUntilTimeLeftChanges(5 * MINUTE + 1)).toBe(MINUTE);
-    expect(msUntilTimeLeftChanges(5 * MINUTE + 30_000)).toBe(30_001);
   });
 });
