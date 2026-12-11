@@ -30,7 +30,7 @@
 ## Grants
 
 - [x] Idempotent item grants into the stash → FS-1GZGD
-- [ ] Idempotent item grants into a character's bag → FS-VHYYH
+- [x] Idempotent item grants into a character's bag → FS-VHYYH
 - [x] Item snapshots from templates and instances → FS-1GZGD
 
 ## Marketplace reservation

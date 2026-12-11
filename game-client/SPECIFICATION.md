@@ -248,10 +248,10 @@ server state and sends intents. ✅
 
 ### Quests
 
-- [ ] Quest log → FS-VHYYH
-- [ ] Quests accepted and turned in at an NPC → FS-VHYYH
-- [ ] Quest items in the inventory → FS-JSMBB
-- [ ] Quests taken from the notice board → FS-S7HGK
+- [x] Quest log → FS-VHYYH
+- [x] Quests accepted and turned in at an NPC → FS-VHYYH
+- [x] Quest items in the inventory → FS-JSMBB
+- [x] Quests taken from the notice board → FS-S7HGK
 
 ### Marketplace
 

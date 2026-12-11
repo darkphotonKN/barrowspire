@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-21
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-18, I-S7HGK-19, I-S7HGK-20]
 labels: [blocked]
@@ -18,20 +18,20 @@ Nothing. The owner plays on local feat/quests after restarting game-service, not
 
 The window (§Change: The notice board window)
 
-- [ ] E at the board opens a window in the middle: a wooden board, papers pinned askew, fresh and yellowed.
-- [ ] Each notice's pin, seal, border and name in its rarity's colour; the eighteen rarities and summaries read right (drafts for the owner's review).
-- [ ] Daily and Weekly tabs with their "?" / "!", the countdown beside them; the empty line on an empty tab.
-- [ ] A notice taken wears Taken, a ready one glows with "?", a done one is faded with Done.
-- [ ] A notice chosen shows its details on the right: Posted by, time left, objectives, rewards with item tips on hover.
-- [ ] Accept and Turn in from the window; a refusal's words in it; **the window stays open after a success** (decide: keep it open, or close it as the card did).
-- [ ] E, Esc and × close it; the player stands still while it is open.
+- [x] E at the board opens a window in the middle: a wooden board, papers pinned askew, fresh and yellowed.
+- [x] Each notice's pin, seal, border and name in its rarity's colour; the eighteen rarities and summaries read right (drafts for the owner's review).
+- [x] Daily and Weekly tabs with their "?" / "!", the countdown beside them; the empty line on an empty tab.
+- [x] A notice taken wears Taken, a ready one glows with "?", a done one is faded with Done.
+- [x] A notice chosen shows its details on the right: Posted by, time left, objectives, rewards with item tips on hover.
+- [x] Accept and Turn in from the window; a refusal's words in it; **the window stays open after a success** (decide: keep it open, or close it as the card did).
+- [x] E, Esc and × close it; the player stands still while it is open.
 
 From the first Change (§Change: Board quests expire at the rollover; weekly quests), carried over from I-S7HGK-17
 
-- [ ] The tracker and the log's pane show "Daily · … left" / "Weekly · … left" on held board quests, counting down.
-- [ ] A weekly quest taken, played and turned in; its Done notice stays until the weekly rollover.
-- [ ] At a rollover: an in-progress board quest leaves the tracker, the log and the window without a relog; a ready one not turned in arrives as a "Withdrawn: <quest>" letter, and Take puts the gold in the wallet and the items in the stash.
-- [ ] The six weekly quests' names, lines and amounts read right.
+- [x] The tracker and the log's pane show "Daily · … left" / "Weekly · … left" on held board quests, counting down.
+- [x] A weekly quest taken, played and turned in; its Done notice stays until the weekly rollover.
+- [x] At a rollover: an in-progress board quest leaves the tracker, the log and the window without a relog; a ready one not turned in arrives as a "Withdrawn: <quest>" letter, and Take puts the gold in the wallet and the items in the stash.
+- [x] The six weekly quests' names, lines and amounts read right.
 
 ## Blocked By
 

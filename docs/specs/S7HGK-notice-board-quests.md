@@ -1,6 +1,6 @@
 # FS-S7HGK: Notice board quests
 
-> Status: work-order · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Quests" (Notice board quests), `game-client/SPECIFICATION.md` "### Quests" (Quests taken from the notice board) → this FS · Related ADRs: [ADR-0127](../adr/0127-each-posting-of-a-board-quest-is-its-own-instance-keyed-by-its-board-period.md) (each posting is its own instance, keyed by its board period; the board is drawn per character from the date, nothing stored), [ADR-0123](../adr/0123-a-quests-rewards-are-paid-items-first-then-under-one-derived-key-and-finished-at-the-players-next-connection.md) Decision 3 (the derived reward key), [ADR-0126](../adr/0126-quest-items-are-derived-from-quest-progress-not-items.md) (quest items), [ADR-0121](../adr/0121-quests-are-a-module-in-game-service-that-owns-its-own-tables.md) · Builds on: [FS-VHYYH](VHYYH-quests.md) (definitions R1–R9, facts R11–R16, state and commands R19–R27, the quest list R28, rewards R38–R47, the log R49, markers R54, the dialogue card R55; amended below), [FS-JSMBB](JSMBB-quest-items.md) (delivery and collected quest items, the icon set R29), [FS-MRZH7](MRZH7-function-npc-markers.md) (function NPC markers; R9's quarter clearance), [FS-B0H2D](B0H2D-enterable-town-buildings-and-the-inn.md) R4 (the lanes to the gates), [FS-KYPQ9](KYPQ9-remainder-restyle-town-dressing-and-effects.md) (the hub's dressing), [FS-2325V](2325V-pre-rendered-isometric-art.md) (baked art) · Vocabulary: `game-server/game-service/CONTEXT.md` "### Quests" (notice board, board quest, poster, level range, board period, rollover, posting, commission kind, completion number), `game-client/CONTEXT.md` "## Quest terms" (notice board, done row)
+> Status: shipped · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Quests" (Notice board quests), `game-client/SPECIFICATION.md` "### Quests" (Quests taken from the notice board) → this FS · Related ADRs: [ADR-0127](../adr/0127-each-posting-of-a-board-quest-is-its-own-instance-keyed-by-its-board-period.md) (each posting is its own instance, keyed by its board period; the board is drawn per character from the date, nothing stored), [ADR-0123](../adr/0123-a-quests-rewards-are-paid-items-first-then-under-one-derived-key-and-finished-at-the-players-next-connection.md) Decision 3 (the derived reward key), [ADR-0126](../adr/0126-quest-items-are-derived-from-quest-progress-not-items.md) (quest items), [ADR-0121](../adr/0121-quests-are-a-module-in-game-service-that-owns-its-own-tables.md) · Builds on: [FS-VHYYH](VHYYH-quests.md) (definitions R1–R9, facts R11–R16, state and commands R19–R27, the quest list R28, rewards R38–R47, the log R49, markers R54, the dialogue card R55; amended below), [FS-JSMBB](JSMBB-quest-items.md) (delivery and collected quest items, the icon set R29), [FS-MRZH7](MRZH7-function-npc-markers.md) (function NPC markers; R9's quarter clearance), [FS-B0H2D](B0H2D-enterable-town-buildings-and-the-inn.md) R4 (the lanes to the gates), [FS-KYPQ9](KYPQ9-remainder-restyle-town-dressing-and-effects.md) (the hub's dressing), [FS-2325V](2325V-pre-rendered-isometric-art.md) (baked art) · Vocabulary: `game-server/game-service/CONTEXT.md` "### Quests" (notice board, board quest, poster, level range, board period, rollover, posting, commission kind, completion number), `game-client/CONTEXT.md` "## Quest terms" (notice board, done row)
 
 Scoped 2026-12-11 from the owner's charter. Every default was owner-approved; the owner then
 overrode the place after an escalation, and added four things the same day: repeats keyed by
@@ -490,7 +490,7 @@ Content
 - Art made for one commission's item (tusks use `generic`).
 
 ## Change: Board quests expire at the rollover; weekly quests
-Status: work-order
+Status: shipped
 Date: 2026-12-12
 
 Decided by the owner on 2026-12-12, every recommendation approved (「好 照推薦開始做」, 「好 照這樣做」),
@@ -814,7 +814,7 @@ Content
 - *(Owner, 2026-12-12: no sweep of offline characters at the rollover; they are withdrawn at their next load.)*
 
 ## Change: The notice board window
-Status: work-order
+Status: shipped
 Date: 2026-12-12
 
 Decided by the owner on 2026-12-12 after seeing the board's card built (slices 8, 9, 14, 15), every

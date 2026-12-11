@@ -232,9 +232,9 @@ matchmaking); this service is the engine they feed. ✅
 
 ### Quests
 
-- [ ] Quests → FS-VHYYH
-- [ ] Quest items → FS-JSMBB
-- [ ] Notice board quests → FS-S7HGK
+- [x] Quests → FS-VHYYH
+- [x] Quest items → FS-JSMBB
+- [x] Notice board quests → FS-S7HGK
 
 ### Transport
 

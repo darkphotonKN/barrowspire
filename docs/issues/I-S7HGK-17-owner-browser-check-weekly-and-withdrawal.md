@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-17
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-11, I-S7HGK-12, I-S7HGK-13, I-S7HGK-14, I-S7HGK-15, I-S7HGK-16]
 labels: [blocked]
@@ -16,11 +16,11 @@ Nothing. The owner plays on local feat/quests after restarting game-service, not
 
 ## Acceptance Criteria
 
-- [ ] The tracker and the log's pane show "Daily · … left" / "Weekly · … left" on held board quests, counting down.
-- [ ] The board's card: "New notices are pinned at dawn.", "New notices in …", a "Daily" and a "Weekly" section in R22's order, "Leave".
-- [ ] A weekly quest taken, played and turned in; its done row stays faint until the weekly rollover.
-- [ ] At a rollover: an in-progress board quest leaves the tracker and log without a relog; a ready one not turned in arrives as a "Withdrawn: <quest>" letter, and Take puts the gold in the wallet and the items in the stash.
-- [ ] The six weekly quests' names, lines and amounts read right (drafts for the owner's review).
+- [x] The tracker and the log's pane show "Daily · … left" / "Weekly · … left" on held board quests, counting down.
+- [x] The board's card: "New notices are pinned at dawn.", "New notices in …", a "Daily" and a "Weekly" section in R22's order, "Leave".
+- [x] A weekly quest taken, played and turned in; its done row stays faint until the weekly rollover.
+- [x] At a rollover: an in-progress board quest leaves the tracker and log without a relog; a ready one not turned in arrives as a "Withdrawn: <quest>" letter, and Take puts the gold in the wallet and the items in the stash.
+- [x] The six weekly quests' names, lines and amounts read right (drafts for the owner's review).
 
 ## Blocked By
 
