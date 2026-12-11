@@ -52,6 +52,10 @@ const PLAIN_ICONS = [
   "scroll",
   "skull",
   "generic",
+  // FS-JSMBB §E R28: quest-item icons, a boar hide, a tied leather pouch and an iron key
+  "hide",
+  "pouch",
+  "key",
 ] as const;
 type PlainIcon = (typeof PLAIN_ICONS)[number];
 
