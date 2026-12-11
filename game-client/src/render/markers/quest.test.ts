@@ -25,6 +25,8 @@ const quest = (id: string, giver: string, turnIn = giver): QuestDef => ({
   turn_in: turnIn,
   poster: "",
   cadence: giver === "notice_board" ? "daily" : "",
+  rarity: giver === "notice_board" ? "common" : "",
+  summary: giver === "notice_board" ? "A notice of the test." : "",
   prerequisites: { quests: [], min_level: 0, max_level: 0 },
   in_order: false,
   objectives: [

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"gopkg.in/yaml.v3"
@@ -32,6 +33,8 @@ type definitionFile struct {
 	TurnIn        string            `yaml:"turn_in"`
 	Poster        string            `yaml:"poster"`
 	Cadence       string            `yaml:"cadence"`
+	Rarity        string            `yaml:"rarity"`
+	Summary       string            `yaml:"summary"`
 	Prerequisites prerequisitesFile `yaml:"prerequisites"`
 	InOrder       bool              `yaml:"in_order"`
 	Objectives    []objectiveFile   `yaml:"objectives"`
@@ -168,6 +171,13 @@ const (
 	faultCadenceOffBoard         fault = "cadence on a quest that is not a board quest"
 	faultBoardExperience         fault = "experience on a board quest"
 	faultBoardTooManyRewardItems fault = "more reward items than a letter holds"
+
+	// FS-S7HGK §Change W3: a board quest's rarity and summary.
+	faultBadRarity        fault = "rarity not common, uncommon, rare, epic or legendary"
+	faultRarityOffBoard   fault = "rarity on a quest that is not a board quest"
+	faultSummaryOffBoard  fault = "summary on a quest that is not a board quest"
+	faultSummaryTooLong   fault = "summary longer than 60 characters"
+	faultSummaryLineBreak fault = "line break in a summary"
 )
 
 // maxBoardRewardItems is the most reward items a board quest may give: a
@@ -402,6 +412,7 @@ func (v *validator) checkBoard(file string, d *definitionFile) {
 		v.refuse(file, faultPosterOffBoard, fmt.Sprintf("poster %q", d.Poster))
 	}
 	v.checkCadence(file, d, isBoardQuest)
+	v.checkRarityAndSummary(file, d, isBoardQuest)
 }
 
 /**
@@ -429,6 +440,40 @@ func (v *validator) checkCadence(file string, d *definitionFile, isBoardQuest bo
 	}
 	if n := len(d.Rewards.Items); n > maxBoardRewardItems {
 		v.refuse(file, faultBoardTooManyRewardItems, fmt.Sprintf("%d reward items, a letter holds %d beside its gold", n, maxBoardRewardItems))
+	}
+}
+
+/**
+* checkRarityAndSummary holds a definition to what its notice shows (FS-S7HGK
+* §Change W1–W3): a board quest has a rarity, one of the five, and a summary,
+* one line of at most 60 characters; any other quest has neither.
+**/
+func (v *validator) checkRarityAndSummary(file string, d *definitionFile, isBoardQuest bool) {
+	switch {
+	case d.Rarity == "":
+		if isBoardQuest {
+			v.refuse(file, faultMissing, "rarity, which every board quest has")
+		}
+	case !slices.Contains(rarities[:], Rarity(d.Rarity)):
+		v.refuse(file, faultBadRarity, fmt.Sprintf("rarity %q", d.Rarity))
+	case !isBoardQuest:
+		v.refuse(file, faultRarityOffBoard, fmt.Sprintf("rarity %q", d.Rarity))
+	}
+
+	switch {
+	case !isBoardQuest:
+		if d.Summary != "" {
+			v.refuse(file, faultSummaryOffBoard, fmt.Sprintf("summary %q", d.Summary))
+		}
+	case strings.TrimSpace(d.Summary) == "":
+		v.refuse(file, faultMissing, "summary, which every board quest has")
+	default:
+		if n := utf8.RuneCountInString(d.Summary); n > maxSummaryLength {
+			v.refuse(file, faultSummaryTooLong, fmt.Sprintf("%d characters, at most %d", n, maxSummaryLength))
+		}
+		if strings.ContainsAny(d.Summary, "\n\r") {
+			v.refuse(file, faultSummaryLineBreak, "")
+		}
 	}
 }
 
@@ -763,6 +808,8 @@ func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition
 		TurnIn:      cmp.Or(f.TurnIn, f.Giver),
 		Poster:      f.Poster,
 		Cadence:     cadenceOf(f),
+		Rarity:      Rarity(f.Rarity),
+		Summary:     f.Summary,
 		Prerequisites: Prerequisites{
 			Quests:   f.Prerequisites.Quests,
 			MinLevel: f.Prerequisites.MinLevel,

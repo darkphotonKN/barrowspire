@@ -7,6 +7,8 @@
 # (R29).
 id: board_bone_shards_for_the_pilgrim
 name: Bone Shards for the Pilgrim
+rarity: uncommon
+summary: Bring the Pilgrim six bone shards from the Spire.
 description: |-
   The Pilgrim strings bone from the Spire's dead into a rosary for
   each of those it took. He has posted for six shards, and does not

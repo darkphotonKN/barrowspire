@@ -4,6 +4,8 @@
 # (R28), no experience. Names, text and amounts are drafts (R29).
 id: board_the_widowers_question
 name: The Widower's Question
+rarity: common
+summary: Ask the Gravedigger who tends the Widower's wife's grave.
 description: |-
   Someone has been leaving flowers on the Widower's wife's grave, and
   it is not him. He will not ask the Gravedigger himself.

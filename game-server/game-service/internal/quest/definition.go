@@ -24,7 +24,16 @@ type Definition struct {
 	// Cadence is a board quest's cadence, daily or weekly, daily when the
 	// file names none; empty on every quest that is no board quest
 	// (FS-S7HGK §Change X1).
-	Cadence       Cadence
+	Cadence Cadence
+	// Rarity is a board quest's authored grade, for the player to read at a
+	// glance; empty on every quest that is no board quest. Display data only:
+	// checked at startup and written to the golden, never read by the draw
+	// (FS-S7HGK §Change W1).
+	Rarity Rarity
+	// Summary is a board quest's one line of at most 60 characters saying
+	// what the commission asks, written on its notice in the client; empty on
+	// every quest that is no board quest (FS-S7HGK §Change W2).
+	Summary       string
 	Prerequisites Prerequisites
 	// Objectives all count at once, in no order (R16), unless InOrder; at
 	// least one.
@@ -58,6 +67,25 @@ func (d Definition) boardCadence() Cadence {
 	}
 	return CadenceDaily
 }
+
+// Rarity is a board quest's rarity (FS-S7HGK §Change W1): one of the five,
+// lowest first. Not an item's rarity tier, whose names differ.
+type Rarity string
+
+const (
+	RarityCommon    Rarity = "common"
+	RarityUncommon  Rarity = "uncommon"
+	RarityRare      Rarity = "rare"
+	RarityEpic      Rarity = "epic"
+	RarityLegendary Rarity = "legendary"
+)
+
+// rarities are the five rarities, lowest first.
+var rarities = [...]Rarity{RarityCommon, RarityUncommon, RarityRare, RarityEpic, RarityLegendary}
+
+// maxSummaryLength is the most characters a board quest's summary holds
+// (FS-S7HGK §Change W2), counted as characters, not bytes.
+const maxSummaryLength = 60
 
 // QuestItem is one quest item of a definition (FS-JSMBB §A R1): a delivery
 // item when a talk objective delivers it, a collected item when a kill

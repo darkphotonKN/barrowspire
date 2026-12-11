@@ -22,6 +22,8 @@ const LETTER = vi.hoisted(
     turn_in: "herbwife",
     poster: "",
     cadence: "",
+    rarity: "",
+    summary: "",
     prerequisites: { quests: [], min_level: 0, max_level: 0 },
     in_order: false,
     objectives: [

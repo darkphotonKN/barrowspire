@@ -6,6 +6,8 @@
 # amounts are drafts (R29).
 id: board_the_cottars_wolves
 name: The Cottar's Wolves
+rarity: common
+summary: Kill five wolves in the Gentle Meadows.
 description: |-
   Something has been at the Cottar's sheep three nights running, and
   the tracks in the mud are wolves'. The packs have come down from

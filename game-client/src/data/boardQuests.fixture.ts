@@ -3,7 +3,8 @@
  * "Posted by" line. The golden carries the shipped pool, the eighteen `board_*` quests (twelve daily,
  * six weekly); these notices are the tests' own, so retuning that pool's content never moves them.
  * Shaped as the golden carries them: given and turned in at the notice board, each with an
- * in-progress line (R8), a poster or none (a plain notice), daily or weekly (FS-S7HGK §Change X1).
+ * in-progress line (R8), a poster or none (a plain notice), daily or weekly (FS-S7HGK §Change X1), with a
+ * rarity and a summary (§Change W1, W2).
  */
 
 import { questDefinition, type QuestDef } from "./quests";
@@ -14,6 +15,8 @@ const board = (over: Partial<QuestDef> & Pick<QuestDef, "id" | "name">): QuestDe
   turn_in: "notice_board",
   poster: "",
   cadence: "daily",
+  rarity: "common",
+  summary: "A notice of the fixture.",
   prerequisites: { quests: [], min_level: 1, max_level: 5 },
   in_order: false,
   objectives: [{ label: "Wolves put down", count: 4, kind: "monster_killed", filter: {}, note: "The fold is quiet." }],

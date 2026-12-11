@@ -119,10 +119,13 @@ quest_lines:
 `
 
 // board is a valid board quest (FS-S7HGK §B R4–R7): given and turned in at
-// the notice board, pinned by a poster, held to a level range. Every board
+// the notice board, pinned by a poster, held to a level range, with its
+// rarity and summary (§Change W1, W2). Every board
 // fault case below breaks it in one place.
 const board = `id: board
 name: Wolves at the Fold
+rarity: uncommon
+summary: Kill five wolves in the meadows.
 description: Thin the wolves in the meadows.
 giver: notice_board
 poster: smith
@@ -148,6 +151,8 @@ quest_lines:
 // item, a collected item and in_order steps (FS-S7HGK §B R5).
 const boardOfEveryKind = `id: board_every_kind
 name: Odd Jobs
+rarity: common
+summary: A little of everything for the town.
 description: The town wants a little of everything.
 giver: notice_board
 in_order: true
@@ -389,6 +394,64 @@ func TestLoadFrom_Cadence_WeeklyReadAbsentDaily(t *testing.T) {
 		got, ok := catalogue.Definition(id)
 		require.True(t, ok)
 		assert.Equal(t, want, got.Cadence, id)
+	}
+}
+
+// FS-S7HGK §Change W1, W2: a board quest reads its rarity and summary; a
+// quest that is no board quest has neither, and loads.
+func TestLoadFrom_RarityAndSummary_ReadOnBoardQuestsNoneElsewhere(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"board.yaml": board, "talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("board")
+	assert.Equal(t, RarityUncommon, got.Rarity)
+	assert.Equal(t, "Kill five wolves in the meadows.", got.Summary)
+	other, _ := catalogue.Definition("talk")
+	assert.Empty(t, other.Rarity)
+	assert.Empty(t, other.Summary)
+}
+
+// FS-S7HGK §Change W1: every one of the five rarities loads, legendary too,
+// though no shipped quest is legendary.
+func TestLoadFrom_EveryRarity_Accepted(t *testing.T) {
+	for _, rarity := range []Rarity{RarityCommon, RarityUncommon, RarityRare, RarityEpic, RarityLegendary} {
+		catalogue, err := loadFrom(files(map[string]string{"board.yaml": strings.Replace(board, "rarity: uncommon\n", "rarity: "+string(rarity)+"\n", 1)}), testKnown)
+		require.NoError(t, err, rarity)
+		got, _ := catalogue.Definition("board")
+		assert.Equal(t, rarity, got.Rarity)
+	}
+}
+
+// FS-S7HGK §Change W2, W3: a summary is at most 60 characters, counted as
+// characters, not bytes.
+func TestLoadFrom_SummaryLength_SixtyCharactersLoadSixtyOneRefused(t *testing.T) {
+	tests := []struct {
+		name    string
+		summary string
+		loads   bool
+	}{
+		{name: "60 characters", summary: strings.Repeat("a", 60), loads: true},
+		{name: "61 characters", summary: strings.Repeat("a", 61), loads: false},
+		{name: "60 multi-byte characters", summary: strings.Repeat("é", 60), loads: true},
+		{name: "61 multi-byte characters", summary: strings.Repeat("é", 61), loads: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			written := strings.Replace(board, "summary: Kill five wolves in the meadows.\n", "summary: "+tt.summary+"\n", 1)
+
+			catalogue, err := loadFrom(files(map[string]string{"board.yaml": written}), testKnown)
+
+			if tt.loads {
+				require.NoError(t, err)
+				got, _ := catalogue.Definition("board")
+				assert.Equal(t, tt.summary, got.Summary)
+				return
+			}
+			var refused *definitionError
+			require.True(t, errors.As(err, &refused), "%v", err)
+			assert.Equal(t, faultSummaryTooLong, refused.Fault)
+			assert.Equal(t, "61 characters, at most 60", refused.Detail)
+		})
 	}
 }
 
@@ -1037,6 +1100,52 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "a cadence on a quest that is not a board quest",
 			files: map[string]string{"talk.yaml": replace(talk, "giver: warden\n", "giver: warden\ncadence: daily\n")},
 			file:  "talk.yaml", fault: faultCadenceOffBoard, detail: `cadence "daily"`,
+		},
+		// FS-S7HGK §Change W3: a board quest's rarity and summary.
+		{
+			name:  "a board quest with no rarity",
+			files: map[string]string{"board.yaml": replace(board, "rarity: uncommon\n", "")},
+			file:  "board.yaml", fault: faultMissing, detail: "rarity",
+		},
+		{
+			name:  "a board quest with no summary",
+			files: map[string]string{"board.yaml": replace(board, "summary: Kill five wolves in the meadows.\n", "")},
+			file:  "board.yaml", fault: faultMissing, detail: "summary",
+		},
+		{
+			name:  "a board quest with a blank summary",
+			files: map[string]string{"board.yaml": replace(board, "summary: Kill five wolves in the meadows.\n", "summary: \"   \"\n")},
+			file:  "board.yaml", fault: faultMissing, detail: "summary",
+		},
+		{
+			name:  "a rarity outside the five",
+			files: map[string]string{"board.yaml": replace(board, "rarity: uncommon\n", "rarity: mythic\n")},
+			file:  "board.yaml", fault: faultBadRarity, detail: `rarity "mythic"`,
+		},
+		{
+			name:  "a rarity on a quest that is not a board quest",
+			files: map[string]string{"talk.yaml": replace(talk, "giver: warden\n", "giver: warden\nrarity: rare\n")},
+			file:  "talk.yaml", fault: faultRarityOffBoard, detail: `rarity "rare"`,
+		},
+		{
+			name:  "a summary on a quest that is not a board quest",
+			files: map[string]string{"talk.yaml": replace(talk, "giver: warden\n", "giver: warden\nsummary: Speak with him.\n")},
+			file:  "talk.yaml", fault: faultSummaryOffBoard, detail: `summary "Speak with him."`,
+		},
+		{
+			name:  "a summary longer than 60 characters",
+			files: map[string]string{"board.yaml": replace(board, "summary: Kill five wolves in the meadows.\n", "summary: "+strings.Repeat("w", 61)+"\n")},
+			file:  "board.yaml", fault: faultSummaryTooLong, detail: "61 characters, at most 60",
+		},
+		{
+			name:  "a summary holding a line break",
+			files: map[string]string{"board.yaml": replace(board, "summary: Kill five wolves in the meadows.\n", "summary: \"Kill five wolves\\nin the meadows.\"\n")},
+			file:  "board.yaml", fault: faultSummaryLineBreak,
+		},
+		{
+			name:  "a summary ending in a line break",
+			files: map[string]string{"board.yaml": replace(board, "summary: Kill five wolves in the meadows.\n", "summary: |\n  Kill five wolves in the meadows.\n")},
+			file:  "board.yaml", fault: faultSummaryLineBreak,
 		},
 		{
 			name:  "a board quest rewarding experience",

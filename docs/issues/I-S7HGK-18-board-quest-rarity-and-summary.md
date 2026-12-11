@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-18
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: []
 labels: [ready-for-agent]
@@ -21,12 +21,12 @@ Implements FS-S7HGK §Change: The notice board window (Requirements W1–W5, W20
 
 ## Acceptance Criteria
 
-- [ ] Each W3 fault stops the load with the file and the fault named (one `load_test.go` case each); a non-board quest with neither field loads.
-- [ ] A 60-character summary loads; 61 characters is refused; a summary of 60 multi-byte characters loads.
-- [ ] The eighteen board quests load with W20's rarity and summary (a test reads the catalogue and holds each id to its rarity).
-- [ ] The golden carries `rarity` and `summary` for every quest, empty on the seven non-board quests; `TestGoldenOf_*` holds it.
-- [ ] The client's `questGoldenFaults` passes the shipped golden and names an unknown rarity; `tsc --noEmit` passes with the new fields.
-- [ ] game-service `make test`; client vitest, lint, lint:fence, `tsc --noEmit` green.
+- [x] Each W3 fault stops the load with the file and the fault named (one `load_test.go` case each); a non-board quest with neither field loads.
+- [x] A 60-character summary loads; 61 characters is refused; a summary of 60 multi-byte characters loads.
+- [x] The eighteen board quests load with W20's rarity and summary (a test reads the catalogue and holds each id to its rarity).
+- [x] The golden carries `rarity` and `summary` for every quest, empty on the seven non-board quests; `TestGoldenOf_*` holds it.
+- [x] The client's `questGoldenFaults` passes the shipped golden and names an unknown rarity; `tsc --noEmit` passes with the new fields.
+- [x] game-service `make test`; client vitest, lint, lint:fence, `tsc --noEmit` green.
 
 ## Expected files
 

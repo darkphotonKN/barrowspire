@@ -5,6 +5,8 @@
 # amounts are drafts (R29).
 id: board_the_chandlers_parcel
 name: The Chandler's Parcel
+rarity: common
+summary: Carry the Chandler's parcel to the Alewife at the inn.
 description: |-
   The Chandler keeps the chapel's candles and will not leave them
   burning untended. A parcel is waiting for the Alewife at the inn.

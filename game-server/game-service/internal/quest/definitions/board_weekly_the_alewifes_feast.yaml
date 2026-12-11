@@ -8,6 +8,8 @@
 # (X5). Names, text, counts and amounts are drafts (X27).
 id: board_weekly_the_alewifes_feast
 name: The Alewife's Feast
+rarity: rare
+summary: Run about the town for the Alewife's feast.
 description: |-
   The Alewife is setting a feast at the end of the week and has more
   to arrange than one pair of hands can. She has posted for someone to

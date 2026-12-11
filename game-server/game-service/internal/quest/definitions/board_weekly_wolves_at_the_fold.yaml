@@ -7,6 +7,8 @@
 # experience (X5). Names, text, counts and amounts are drafts (X27).
 id: board_weekly_wolves_at_the_fold
 name: Wolves at the Fold
+rarity: rare
+summary: Kill fifty wolves in the Gentle Meadows.
 description: |-
   The Drover brings the town's flocks in from the Meadows at the end
   of the week, and the wolves have learned the road. He wants the

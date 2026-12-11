@@ -8,6 +8,8 @@
 # (X5). Names, text, chance and amounts are drafts (X27).
 id: board_weekly_bristle_for_the_goodwife
 name: Bristle for the Goodwife
+rarity: rare
+summary: Bring the Goodwife fifteen hanks of boar bristle.
 description: |-
   The Goodwife binds brushes for the whole town, and her bristle has
   run out. She has posted for fifteen hanks of boar bristle, a week's

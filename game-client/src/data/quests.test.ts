@@ -127,6 +127,13 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["no cadence", (f) => delete f.quests[1].cadence, "quests[1].cadence"],
     ["a cadence neither daily nor weekly", (f) => (f.quests[1].cadence = "monthly"), "quests[1].cadence"],
     ["a cadence that is not a string", (f) => (f.quests[1].cadence = 7), "quests[1].cadence"],
+    // FS-S7HGK §Change W4: a board quest's rarity and summary
+    ["no rarity", (f) => delete f.quests[1].rarity, "quests[1].rarity"],
+    ["a rarity outside the five", (f) => (f.quests[1].rarity = "mythic"), "quests[1].rarity"],
+    ["a rarity named as an item's rarity tier", (f) => (f.quests[1].rarity = "fabled"), "quests[1].rarity"],
+    ["a rarity that is not a string", (f) => (f.quests[1].rarity = 3), "quests[1].rarity"],
+    ["no summary", (f) => delete f.quests[1].summary, "quests[1].summary"],
+    ["a summary that is not a string", (f) => (f.quests[1].summary = 7), "quests[1].summary"],
   ])("should find a fault in a file with %s", (_, change, where) => {
     const faults = questGoldenFaults(malformed(change));
     expect(faults.some((fault) => fault.startsWith(where)), faults.join("; ")).toBe(true);
@@ -204,6 +211,30 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
       f.quests[at].cadence = "weekly";
     });
     expect(questGoldenFaults(weekly)).toEqual([]);
+  });
+
+  it("should read a board quest's rarity and summary, and both empty on every other quest (FS-S7HGK §Change W4, W20)", () => {
+    for (const quest of QUESTS) {
+      if (quest.giver === "notice_board") {
+        expect(quest.rarity, quest.id).not.toBe("");
+        expect(quest.summary, quest.id).not.toBe("");
+      } else {
+        expect(quest.rarity, quest.id).toBe("");
+        expect(quest.summary, quest.id).toBe("");
+      }
+    }
+    expect(questDefinition("board_the_bellringers_debt")).toMatchObject({
+      rarity: "rare",
+      summary: "Hear the Bellringer out, then put down ten on floor two.",
+    });
+  });
+
+  it.each(["common", "uncommon", "rare", "epic", "legendary"])("should accept a board quest of rarity %s (FS-S7HGK §Change W1, W4)", (rarity) => {
+    const graded = malformed((f) => {
+      const at = f.quests.findIndex((q: any) => q.giver === "notice_board");
+      f.quests[at].rarity = rarity;
+    });
+    expect(questGoldenFaults(graded)).toEqual([]);
   });
 
   it("should find a fault in a file that is not an object", () => {

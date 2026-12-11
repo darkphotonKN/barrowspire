@@ -6,6 +6,8 @@
 # text, counts and amounts are drafts (X27).
 id: board_weekly_fifty_on_the_third_floor
 name: Fifty on the Third Floor
+rarity: epic
+summary: Put down fifty on the Spire's third floor.
 description: |-
   The Gravedigger has posted again for the third floor, and this time
   for the week: fifty of whatever stands there, put down before it
