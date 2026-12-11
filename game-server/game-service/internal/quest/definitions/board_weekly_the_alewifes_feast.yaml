@@ -1,0 +1,100 @@
+# FS-S7HGK §Change X24–X27: the weekly pool's tier-one errand, levels 1 to 4
+# (cadence: weekly), done in order (in_order): speak with the Alewife, then
+# the Chandler, each with their line; then kill twenty boars in the Gentle
+# Meadows for the roast; then speak with the Smith, with his line, for the
+# spit. The return to the board is the turn-in itself. Its first objective is
+# a talk, so its commission kind is errand (R10). The Alewife's notice. The
+# most gold of the tier and three Restoring Draughts (X26), no experience
+# (X5). Names, text, counts and amounts are drafts (X27).
+id: board_weekly_the_alewifes_feast
+name: The Alewife's Feast
+description: |-
+  The Alewife is setting a feast at the end of the week and has more
+  to arrange than one pair of hands can. She has posted for someone to
+  run it about the town for her.
+
+  Where: the Alewife, behind the counter in the inn's taproom.
+giver: notice_board
+poster: alewife
+cadence: weekly
+prerequisites:
+  max_level: 4
+in_order: true
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: alewife
+    count: 1
+    label: Ask the Alewife about her feast
+    line:
+      - You read my notice? Good. The whole town at the long tables, the week's end.
+      - |-
+        I need candles from the Chandler, a roast from the Meadows, and
+        a spit strong enough to turn it. I can't leave this counter.
+      - Start with the Chandler. She's at her pew in the chapel.
+    note: |-
+      The Alewife wants candles, a roast and a spit. First, the
+      Chandler's candles.
+
+      Where: the Chandler, at her pew in the chapel.
+  - kind: npc_talked
+    filter:
+      npc: chandler
+    count: 1
+    label: Ask the Chandler for the feast's candles
+    line:
+      - For the Alewife's feast? Four dozen, then, and the tall ones for the tables.
+      - I'll have them at the inn by the week's end. Tell her she owes me a seat.
+    note: |-
+      The Chandler will send the candles. Now the roast: twenty boars
+      from the Meadows.
+
+      Where: the Gentle Meadows, down the road out of the town's east
+      gate.
+  - kind: monster_killed
+    filter:
+      monster: boar
+      place: gentle_meadows
+    count: 20
+    label: Meadow boars killed for the roast
+    note: |-
+      Twenty boars for the roast. Last, a spit to turn them on: the
+      Smith's.
+
+      Where: the Smith, at the forge in the smithy.
+  - kind: npc_talked
+    filter:
+      npc: smith
+    count: 1
+    label: Ask the Smith for a spit
+    line:
+      - A spit for twenty boars? She doesn't want a spit, she wants a bridge.
+      - |-
+        He turns back to the forge, and a moment later the bellows are
+        going. Tell her it'll be there. And save me a seat by the fire.
+    note: |-
+      The Smith will forge the spit. Candles, roast and spit are seen
+      to: go back to the notice board for the Alewife's pay.
+rewards:
+  gold: 700
+  items:
+    - template: aa900000-0000-0000-0000-000000000002
+      quantity: 3
+quest_lines:
+  offer:
+    - |-
+      A FEAST at the inn, the week's end, the whole town at the long
+      tables. I've the ale. I've not the rest.
+    - |-
+      Come to the taproom and I'll tell you what wants fetching. The
+      pay's pinned here when it's all done. — the Alewife
+  in_progress: |-
+    The Alewife's notice, a list of things pinned under it, some of
+    them crossed out.
+  turn_in:
+    - |-
+      A purse is pinned under the Alewife's notice, and three draughts
+      in a row beside it, corked with the inn's own stoppers.
+    - |-
+      "Best feast this town's had. You'll eat at my table any night
+      you like." — the Alewife

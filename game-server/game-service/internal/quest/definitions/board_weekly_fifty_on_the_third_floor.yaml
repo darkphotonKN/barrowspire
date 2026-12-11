@@ -1,0 +1,53 @@
+# FS-S7HGK §Change X24–X27: the weekly pool's tier-two hunt, level 5 and up
+# (cadence: weekly). The Gravedigger's notice: fifty of any monster killed on
+# the Spire's third floor (place: spire, floor: 3); every run is at least
+# three floors high (config/quests_test.go holds the filter). A week's ask
+# (X25). Gold and two Grand Heal Potions (X26), no experience (X5). Names,
+# text, counts and amounts are drafts (X27).
+id: board_weekly_fifty_on_the_third_floor
+name: Fifty on the Third Floor
+description: |-
+  The Gravedigger has posted again for the third floor, and this time
+  for the week: fifty of whatever stands there, put down before it
+  comes down the stair to him.
+
+  Where: the Spire's third floor, through the door at the north end
+  of the town.
+giver: notice_board
+poster: gravedigger
+cadence: weekly
+prerequisites:
+  min_level: 5
+objectives:
+  - kind: monster_killed
+    filter:
+      place: spire
+      floor: "3"
+    count: 50
+    label: Third-floor monsters put down
+    note: |-
+      Fifty of them put down on the third floor. The Gravedigger's pay
+      is on the notice board.
+rewards:
+  gold: 1400
+  items:
+    - template: aa900000-0000-0000-0000-000000000004
+      quantity: 2
+quest_lines:
+  offer:
+    - |-
+      FIFTY, on the third floor, this week. Fifteen a day doesn't keep
+      up with what comes down that stair.
+    - |-
+      Every one you put down up there is one I don't bury down here.
+      The pay's pinned here, and it's a week's. — the Gravedigger
+  in_progress: |-
+    The Gravedigger's notice. Under it, in charcoal, a row of marks, and
+    a gap where the rest should be.
+  turn_in:
+    - |-
+      The heaviest purse yet is pinned under the Gravedigger's notice,
+      and two great flasks wrapped in sacking.
+    - |-
+      "Fifty. I slept a whole night through. The flasks were a dead
+      man's; he won't miss them." — the Gravedigger

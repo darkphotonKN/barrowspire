@@ -1,0 +1,64 @@
+# FS-S7HGK §Change X24–X27: the weekly pool's tier-two collection, level 5
+# and up (cadence: weekly). The Confessor's notice: twenty Barrow Ash, any
+# monster killed on the Spire's second floor (place: spire, floor: 2) a 0.4
+# chance of one, rolled for each holder apart (FS-JSMBB R10, R11). A monster
+# on another floor or in a field gives none (config/quests_test.go holds the
+# filter). The ash's icon is pouch, of FS-JSMBB R29's set. Gold and two Grand
+# Heal Potions (X26), no experience (X5). Names, text, chance and amounts are
+# drafts (X27).
+id: board_weekly_ash_for_the_confessor
+name: Ash for the Confessor
+description: |-
+  The Confessor marks the penitents' brows with barrow ash, and the
+  chapel's urn is empty. The ash he wants is the Spire's own, from the
+  dead of its second floor. He has posted for twenty measures.
+
+  Where: the Spire's second floor, through the door at the north end
+  of the town.
+giver: notice_board
+poster: confessor
+cadence: weekly
+prerequisites:
+  min_level: 5
+quest_items:
+  - id: ash
+    name: Barrow Ash
+    description: |-
+      A measure of fine grey ash in a cloth pouch. It is cold, and stays
+      cold in the hand.
+    icon: pouch
+objectives:
+  - kind: monster_killed
+    filter:
+      place: spire
+      floor: "2"
+    count: 20
+    collects: ash
+    chance: 0.4
+    source: Scraped from the dead on the Spire's second floor.
+    note: |-
+      Twenty measures of barrow ash. The Confessor's notice says to
+      leave them at the board.
+rewards:
+  gold: 1500
+  items:
+    - template: aa900000-0000-0000-0000-000000000004
+      quantity: 2
+quest_lines:
+  offer:
+    - |-
+      ASH, twenty measures, from the dead of the Spire's second floor.
+      It is the only ash that marks a penitent truly.
+    - |-
+      Leave it here, and the chapel will pay what it can. This week it
+      can pay well. — the Confessor
+  in_progress: |-
+    The Confessor's notice. A grey thumbprint has been pressed into its
+    corner.
+  turn_in:
+    - |-
+      You leave the ash in the box under the Confessor's notice. In its
+      place: a purse, and two flasks sealed with the chapel's wax.
+    - |-
+      "The urn is full again. Go with the chapel's thanks, and its
+      flasks." — the Confessor

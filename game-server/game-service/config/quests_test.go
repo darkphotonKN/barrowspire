@@ -12,23 +12,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// FS-VHYYH §A R1, R6; §H R61; FS-JSMBB §F R31–R33; FS-S7HGK §F R25–R27.
-// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6, I-S7HGK-7.
+// FS-VHYYH §A R1, R6; §H R61; FS-JSMBB §F R31–R33; FS-S7HGK §F R25–R27,
+// §Change X24–X26.
+// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6, I-S7HGK-7, I-S7HGK-16.
 
 // game-service starts with the seven samples in memory (cut from seven to four
 // at the browser check, then the story's second part; owner 2026-12-11; then
-// the two quest-item samples, FS-JSMBB §F), and the notice board's six
-// tier-one and six tier-two quests (FS-S7HGK §F R26, R27), validated against
-// the game's own NPCs, archetypes, item templates and bag.
+// the two quest-item samples, FS-JSMBB §F), the notice board's six tier-one
+// and six tier-two daily quests (FS-S7HGK §F R26, R27) and its six weekly
+// ones (§Change X24), validated against the game's own NPCs, archetypes, item
+// templates and bag.
 func TestLoadQuestCatalogue_ShippedDefinitions_LoadAgainstTheGame(t *testing.T) {
 	catalogue, err := loadQuestCatalogue()
 	require.NoError(t, err)
 
-	assert.Equal(t, 19, catalogue.Len())
+	assert.Equal(t, 25, catalogue.Len())
 	for _, id := range []string{
 		"thin_the_dead", "the_bell_at_night", "the_fever_broke", "the_first_stair", "who_held_the_rope", "the_sealed_letter", "hides_for_the_ploughman",
 		"board_the_cottars_wolves", "board_boar_tusks_for_the_smith", "board_the_chandlers_parcel", "board_the_widowers_question", "board_past_the_first_floor", "board_the_drovers_wager",
 		"board_a_marked_one", "board_the_third_floor", "board_bone_shards_for_the_pilgrim", "board_the_penitents_confession", "board_past_the_second_floor", "board_the_bellringers_debt",
+		"board_weekly_wolves_at_the_fold", "board_weekly_bristle_for_the_goodwife", "board_weekly_the_alewifes_feast",
+		"board_weekly_fifty_on_the_third_floor", "board_weekly_three_times_past_the_third", "board_weekly_ash_for_the_confessor",
 	} {
 		_, ok := catalogue.Definition(id)
 		assert.True(t, ok, id)
@@ -188,4 +192,106 @@ func TestLoadQuestCatalogue_BoardTierTwo_SpireFloorsAndTownFolk(t *testing.T) {
 			assert.True(t, residents[npc], "%s names %s, a townsperson", id, npc)
 		}
 	}
+}
+
+// The board's weekly pool names only what the game holds (FS-S7HGK §Change
+// X24–X26): tier one's hunt, collection and roast take the Gentle Meadows'
+// own wolves from its dens and boars from its herds; tier two's hunt and
+// collection kill in the Spire on floors 3 and 2, which every run holds
+// (spireHeightOdds, at least three floors); its climb passes floor 3 three
+// times, three runs, since a run passes a floor once (X25); every poster and
+// every NPC of the Alewife's errand is a townsperson; the Grand Heal Potion is
+// a template a quest may grant.
+func TestLoadQuestCatalogue_BoardWeekly_RealGroundFolkAndPotions(t *testing.T) {
+	catalogue, err := loadQuestCatalogue()
+	require.NoError(t, err)
+	known, err := questKnown()
+	require.NoError(t, err)
+
+	meadows := game.GentleMeadows()
+	herds := map[string]bool{}
+	for _, creature := range meadows.Creatures {
+		herds[string(creature.Archetype)] = true
+	}
+	layout, err := meadows.Layout.Layout()
+	require.NoError(t, err)
+	dens := map[string]bool{}
+	for _, camp := range layout.Camps {
+		for _, creature := range camp.Creatures {
+			dens[string(creature.Archetype)] = true
+		}
+	}
+	for id, want := range map[string]struct {
+		monster components.MonsterArchetype
+		among   map[string]bool
+	}{
+		"board_weekly_wolves_at_the_fold":       {monster: components.MonsterArchetypeWolf, among: dens},
+		"board_weekly_bristle_for_the_goodwife": {monster: components.MonsterArchetypeBoar, among: herds},
+		"board_weekly_the_alewifes_feast":       {monster: components.MonsterArchetypeBoar, among: herds},
+	} {
+		d, ok := catalogue.Definition(id)
+		require.True(t, ok, id)
+		var kills int
+		for _, o := range d.Objectives {
+			if o.Kind != facts.KindMonsterKilled {
+				continue
+			}
+			kills++
+			assert.Equal(t, map[string]string{
+				facts.AttrMonster: string(want.monster),
+				facts.AttrPlace:   string(game.FieldGentleMeadows),
+			}, o.Filter, id)
+		}
+		assert.Equal(t, 1, kills, id)
+		assert.True(t, want.among[string(want.monster)], "%s: the Meadows hold its %s", id, want.monster)
+	}
+
+	for id, want := range map[string]map[string]string{
+		"board_weekly_fifty_on_the_third_floor": {facts.AttrPlace: facts.PlaceSpire, facts.AttrFloor: "3"},
+		"board_weekly_ash_for_the_confessor":    {facts.AttrPlace: facts.PlaceSpire, facts.AttrFloor: "2"},
+	} {
+		d, ok := catalogue.Definition(id)
+		require.True(t, ok, id)
+		require.Len(t, d.Objectives, 1, id)
+		assert.Equal(t, facts.KindMonsterKilled, d.Objectives[0].Kind, id)
+		assert.Equal(t, want, d.Objectives[0].Filter, id)
+	}
+	assert.Contains(t, known.Places, facts.PlaceSpire)
+
+	climb, ok := catalogue.Definition("board_weekly_three_times_past_the_third")
+	require.True(t, ok)
+	require.Len(t, climb.Objectives, 1)
+	assert.Equal(t, facts.KindFloorPassed, climb.Objectives[0].Kind)
+	assert.Equal(t, map[string]string{facts.AttrFloor: "3"}, climb.Objectives[0].Filter)
+	assert.Equal(t, 3, climb.Objectives[0].Count, "three passes of the third floor, three runs")
+
+	residents := map[string]bool{}
+	for _, id := range known.NPCs {
+		residents[id] = true
+	}
+	for id, npcs := range map[string][]string{
+		"board_weekly_wolves_at_the_fold":         {"drover"},
+		"board_weekly_bristle_for_the_goodwife":   {"goodwife"},
+		"board_weekly_the_alewifes_feast":         {"alewife", "chandler", "smith"},
+		"board_weekly_fifty_on_the_third_floor":   {"gravedigger"},
+		"board_weekly_three_times_past_the_third": {"veteran"},
+		"board_weekly_ash_for_the_confessor":      {"confessor"},
+	} {
+		d, ok := catalogue.Definition(id)
+		require.True(t, ok, id)
+		assert.Equal(t, npcs[0], d.Poster, id)
+		for _, npc := range npcs {
+			assert.True(t, residents[npc], "%s names %s, a townsperson", id, npc)
+		}
+	}
+	feast, _ := catalogue.Definition("board_weekly_the_alewifes_feast")
+	var talked []string
+	for _, o := range feast.Objectives {
+		if o.Kind == facts.KindNPCTalked {
+			talked = append(talked, o.Filter[facts.AttrNPC])
+		}
+	}
+	assert.Equal(t, []string{"alewife", "chandler", "smith"}, talked, "the errand's townsfolk, in order")
+
+	assert.Equal(t, "Grand Heal Potion", questItemTemplates["aa900000-0000-0000-0000-000000000004"])
 }
