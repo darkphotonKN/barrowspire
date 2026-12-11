@@ -10,7 +10,7 @@ import (
 
 /*
 	Owed rewards finished at a seat (FS-VHYYH §F R45, R47; ADR-0123 Decision
-	5).
+	5, amended for gold by ADR-0124).
 
 	A turn-in that stopped short of done leaves its quest paying out with some
 	rewards owed: a call of unknown outcome, a service down, the token
@@ -21,6 +21,12 @@ import (
 	There is no worker and no other retry: a member who never comes back stays
 	owed.
 
+	Experience is granted again there. Gold is never credited again: it is
+	mailed (payOwed's mailAtOnce), in a letter whose gold carries its credit
+	key, so a credit that did land is replayed by the claim and not repeated.
+	Gold owed at a seat is a turn-in's whose letter was not written, a pod
+	that died mid-payout, or a row from before ADR-0124.
+
 	The payment runs under the member's guard, which the seat's load already
 	holds, as payOwed asks: never beside a quest command or another seat's
 	payment of the same rewards. Holding it is bounded twice, so a command
@@ -28,7 +34,8 @@ import (
 	a later seat's load is never starved of it:
 
 	- seatPayoutTimeout ends the payment, whatever is still unanswered staying
-	  owed for the following seat;
+	  owed for the following seat (a letter being written finishes under
+	  mailTimeout);
 	- a later seat of the member stops it at once (seats.begin), so that
 	  seat's load gets the guard and pays what is left itself.
 
@@ -49,18 +56,21 @@ type OwedQuest struct {
 	Rewards    []OwedReward
 }
 
-// rewardedStep is what a seat's payment gave one quest, to be told (R47).
+// rewardedStep is what a seat's payment gave one quest and what it mailed,
+// to be told (R47).
 type rewardedStep struct {
 	questID string
 	state   State
 	given   Given
+	mailed  Mailed
 }
 
 /**
 * finishOwed pays, at seat gen, what the character of t is still owed of each
 * quest paying out (R45), through payOwed, as the member whose credential
-* member carries. When anything landed or a quest is done, the member is sent
-* the quest list and then, per quest, what was given and its state (R47).
+* member carries, mailing its gold. When anything landed or was mailed, or a
+* quest is done, the member is sent the quest list and then, per quest, what
+* was given, what was mailed and its state (R47).
 * The caller holds the member's guard. Nothing is read unless the tracker
 * holds a quest paying out: a seat that owes nothing costs no query.
 **/
@@ -88,9 +98,9 @@ func (m *Module) finishOwed(member context.Context, memberID uuid.UUID, gen uint
 			// stopped by a later seat, or out of time: the rest stays owed
 			break
 		}
-		given, state := m.payOwed(ctx, memberID, t, quest.Completion, quest.Rewards)
-		if state == StateDone || given.any() {
-			steps = append(steps, rewardedStep{questID: quest.Completion.QuestID, state: state, given: given})
+		paid := m.payOwed(ctx, memberID, t, quest.Completion, quest.Rewards, mailAtOnce)
+		if paid.state == StateDone || paid.given.any() || paid.mailed.Gold > 0 {
+			steps = append(steps, rewardedStep{questID: quest.Completion.QuestID, state: paid.state, given: paid.given, mailed: paid.mailed})
 		}
 	}
 	if len(steps) == 0 {
@@ -102,7 +112,7 @@ func (m *Module) finishOwed(member context.Context, memberID uuid.UUID, gen uint
 	}
 	m.sendList(memberID, t)
 	for _, step := range steps {
-		m.sendRewarded(memberID, step.questID, step.state, step.given)
+		m.sendRewarded(memberID, step.questID, step.state, step.given, step.mailed)
 	}
 }
 

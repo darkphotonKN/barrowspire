@@ -48,6 +48,11 @@ type Store interface {
 	// OwedRewards is every reward still owed of each of the character's
 	// quests paying out, by completion, in quest id order (R45).
 	OwedRewards(ctx context.Context, characterID uuid.UUID) ([]OwedQuest, error)
+	// MailGold marks the completion's owed gold mailed and writes letter to
+	// the outbox, and with none of the completion's left owed moves the quest
+	// to done, in one transaction (ADR-0124). mailed false, nothing written,
+	// when the gold is not owed; done reports the quest done after.
+	MailGold(ctx context.Context, c Completion, letter MailboxLetterRequest) (mailed, done bool, err error)
 }
 
 // Game is what the quest module asks of the game about a member in play.
@@ -75,9 +80,10 @@ type Messenger interface {
 
 // loadTimeout bounds a seat's load, the wait for the member's guard included.
 // A turn-in holds the guard for up to the command's own timeout (5 s, set by
-// the caller) and then payoutTimeout, so the load outlasts both: a seat while
-// a slow turn-in pays out still loads its tracker rather than seating none.
-const loadTimeout = 5*time.Second + payoutTimeout + 2*time.Second
+// the caller), then payoutTimeout, then mailTimeout, so the load outlasts all
+// three: a seat while a slow turn-in pays out still loads its tracker rather
+// than seating none.
+const loadTimeout = 5*time.Second + payoutTimeout + mailTimeout + 2*time.Second
 
 // Module is the quest module: definitions, trackers and commands.
 type Module struct {

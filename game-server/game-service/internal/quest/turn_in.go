@@ -27,9 +27,11 @@ import (
 	   experience are stored as owed rewards (done at once when it owes none).
 	3. Then each owed reward is given through its own service, under the same
 	   key on every attempt; each that lands is recorded, and the quest is done
-	   with the last. One of unknown outcome stays owed, for payOwed to try
-	   again, as the same call, at the character's next seat (R45). It is never
-	   given another way.
+	   with the last. Experience of unknown outcome stays owed, for payOwed to
+	   try again, as the same call, at the character's next seat (R45). Gold
+	   whose credit does not land is mailed at once instead (letter.go,
+	   ADR-0124): its letter's gold carries the credit's own key, so the claim
+	   replays that credit and the gold is never given twice.
 
 	Every reward key is derived from one quest key, rewardKeyOf: the
 	character, the quest and the completion number. Each service gets its own
@@ -85,6 +87,10 @@ func (p Payers) complete() bool {
 // budget on the items still pays what it owes.
 const payoutTimeout = 5 * time.Second
 
+// mailTimeout bounds the mailing of owed gold, on a context of its own: a
+// credit that ran out the payout's time is still mailed.
+const mailTimeout = 2 * time.Second
+
 // Completion is one completion of one quest by one character: what its
 // reward keys are derived from (R38).
 type Completion struct {
@@ -117,6 +123,9 @@ const (
 	RewardLanded RewardOutcome = "landed"
 	// RewardGivenUp is a reward that can never land: its character is gone.
 	RewardGivenUp RewardOutcome = "given_up"
+	// RewardMailed is gold sent to the member's mailbox in a letter, under its
+	// own credit key (ADR-0124): never credited by the quest module again.
+	RewardMailed RewardOutcome = "mailed"
 )
 
 // owedOf is what a quest still owes once its items have landed: its gold and
@@ -186,6 +195,37 @@ func (g Given) payload() map[string]interface{} {
 	return map[string]interface{}{"gold": g.Gold, "experience": g.Experience, "items": items}
 }
 
+// Mailed is what one step of a turn-in sent to the member's mailbox instead
+// of paying it (R47, ADR-0124): only ever gold.
+type Mailed struct {
+	Gold int64
+}
+
+// payload is what the quest_rewarded message carries of it.
+func (m Mailed) payload() map[string]interface{} {
+	return map[string]interface{}{"gold": m.Gold}
+}
+
+// payout is what payOwed did: what landed, what was mailed, and the quest's
+// state after.
+type payout struct {
+	given  Given
+	mailed Mailed
+	state  State
+}
+
+// goldPath is how payOwed pays owed gold.
+type goldPath int
+
+const (
+	// creditThenMail credits it, and mails it when the credit does not land:
+	// a turn-in's payout.
+	creditThenMail goldPath = iota
+	// mailAtOnce mails it without a credit: gold found owed at a seat, whose
+	// earlier credit's outcome is unknown.
+	mailAtOnce
+)
+
 /**
 * TurnIn hands the member's character's quest to its turn-in NPC, as the
 * connection's player asked (R24, ADR-0079): when the quest is ready to turn
@@ -240,16 +280,17 @@ func (m *Module) turnIn(ctx context.Context, memberID uuid.UUID, t *tracker, que
 	if err != nil {
 		return err
 	}
+	var mailed Mailed
 	if state == StatePayingOut {
 		payCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), payoutTimeout)
 		defer cancel()
-		var paid Given
-		paid, state = m.payOwed(payCtx, memberID, t, c, owed)
-		given.Gold, given.Experience = paid.Gold, paid.Experience
+		paid := m.payOwed(payCtx, memberID, t, c, owed, creditThenMail)
+		given.Gold, given.Experience = paid.given.Gold, paid.given.Experience
+		mailed, state = paid.mailed, paid.state
 	}
 
 	m.sendList(memberID, t)
-	m.sendRewarded(memberID, questID, state, given)
+	m.sendRewarded(memberID, questID, state, given, mailed)
 	return nil
 }
 
@@ -340,29 +381,97 @@ func (m *Module) beginPayout(ctx context.Context, memberID uuid.UUID, t *tracker
 /**
 * payOwed gives each owed reward of the completion through its own service,
 * under its key (R42), records each that lands, and moves the quest to done
-* once none is left owed (R43). A reward whose call answers nothing certain
-* stays owed, to be tried again as the same call (R44, R45); one whose
-* character is gone for good is given up. It answers what landed in this
-* call and the quest's state after. It is the one way owed rewards are paid:
-* at a turn-in and, with what is stored as owed, at a later seat. The caller
-* holds the member's guard; ctx carries the member's credential.
+* once none is left owed (R43). Experience whose call answers nothing certain
+* stays owed, to be tried again as the same call (R44, R45); experience whose
+* character is gone for good is given up. Gold goes by gold: credited first
+* and mailed when the credit does not land, or mailed at once (ADR-0124);
+* gold whose letter cannot be written stays owed, mailed at a later seat. It
+* answers what landed and what was mailed in this call, and the quest's state
+* after. It is the one way owed rewards are paid: at a turn-in and, with what
+* is stored as owed, at a later seat. The caller holds the member's guard;
+* ctx carries the member's credential.
 **/
-func (m *Module) payOwed(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, owed []OwedReward) (Given, State) {
-	given := Given{Items: []ItemReward{}}
-	state := StatePayingOut
+func (m *Module) payOwed(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, owed []OwedReward, gold goldPath) payout {
+	paid := payout{given: Given{Items: []ItemReward{}}, state: StatePayingOut}
+	var unpaid []OwedReward
 	for _, reward := range owed {
+		if reward.Kind == RewardGold && gold == mailAtOnce {
+			unpaid = append(unpaid, reward)
+			continue
+		}
 		outcome, settled := m.pay(ctx, memberID, c, reward)
 		if !settled {
+			if reward.Kind == RewardGold {
+				unpaid = append(unpaid, reward)
+			}
 			continue
 		}
 		if outcome == RewardLanded {
-			given.add(reward)
+			paid.given.add(reward)
 		}
 		if m.settle(ctx, memberID, t, c, reward, outcome) {
-			state = StateDone
+			paid.state = StateDone
 		}
 	}
-	return given, state
+	for _, reward := range unpaid {
+		mailed, done := m.mailGold(ctx, memberID, t, c, reward)
+		if mailed {
+			paid.mailed.Gold += reward.Amount
+		}
+		if done {
+			paid.state = StateDone
+		}
+	}
+	return paid
+}
+
+/**
+* mailGold sends the completion's owed gold to the member's mailbox
+* (ADR-0124): the gold is marked mailed and its letter request written to the
+* outbox together, and the quest is done when nothing else is owed. It runs on
+* a context of its own, bounded by mailTimeout, so gold whose credit ran out
+* the payout's time is still mailed. A letter not written leaves the gold
+* owed, mailed at a later seat. It reports whether the gold was mailed and
+* whether the quest is done.
+**/
+func (m *Module) mailGold(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, reward OwedReward) (mailed, done bool) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mailTimeout)
+	defer cancel()
+	stage := turnInStage{memberID: memberID, c: c, key: rewardKeyOf(c)}
+
+	var questName string
+	if def, defined := m.catalogue.Definition(c.QuestID); defined {
+		questName = def.Name
+	}
+	letter, err := owedGoldLetter(memberID, c, questName, reward.Amount)
+	if err != nil {
+		stage.error(ctx, "Quest gold not mailed, stays owed", "amount", reward.Amount, "error", err)
+		return false, false
+	}
+
+	release, err := t.holdWrites(ctx)
+	if err != nil {
+		stage.warn(ctx, "Quest gold not mailed, stays owed", "amount", reward.Amount, "error", err)
+		return false, false
+	}
+	defer release()
+
+	mailed, done, err = m.store.MailGold(ctx, c, letter)
+	switch {
+	case err != nil:
+		stage.warn(ctx, "Quest gold not mailed, stays owed", "amount", reward.Amount, "error", err)
+		return false, false
+	case !mailed:
+		// settled meanwhile, by another pod
+		stage.info(ctx, "Quest gold not mailed, no longer owed", "amount", reward.Amount)
+		return false, false
+	}
+	if done {
+		t.moveTo(c.QuestID, StateDone)
+	}
+	stage.info(ctx, "Quest gold mailed", "amount", reward.Amount, "letter_event_id", letter.ID,
+		"reward_key", rewardKeyOf(c).of(RewardGold), "done", done)
+	return true, done
 }
 
 // pay makes one owed reward's call: settled with its outcome when it landed
@@ -433,9 +542,10 @@ func (m *Module) settle(ctx context.Context, memberID uuid.UUID, t *tracker, c C
 	return done
 }
 
-// sendRewarded sends the member what one step of a turn-in gave (R47).
-func (m *Module) sendRewarded(memberID uuid.UUID, questID string, state State, given Given) {
-	payload := map[string]interface{}{"quest_id": questID, "state": string(state), "given": given.payload()}
+// sendRewarded sends the member what one step of a turn-in gave and what it
+// mailed (R47).
+func (m *Module) sendRewarded(memberID uuid.UUID, questID string, state State, given Given, mailed Mailed) {
+	payload := map[string]interface{}{"quest_id": questID, "state": string(state), "given": given.payload(), "mailed": mailed.payload()}
 	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestRewarded), payload); err != nil {
 		slog.Warn("Quest rewards not told", "member_id", memberID, "quest_id", questID, "error", err)
 	}

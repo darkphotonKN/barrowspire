@@ -57,6 +57,11 @@ type fakePayers struct {
 	grantXPCall []string
 	// every experience grant answers this and adds nothing
 	progressionErr error
+	// the next experience grant waits for it to close, or for its context to
+	// end, which answers the context's error and adds nothing
+	experienceHold chan struct{}
+	// the authorization each experience grant's context carries outgoing
+	experienceAuths []string
 }
 
 func newFakePayers() *fakePayers {
@@ -117,10 +122,23 @@ func (p *fakePayers) Credit(ctx context.Context, amount int64, key string) (bool
 	return true, nil
 }
 
-func (p *fakePayers) GrantKeyedExperience(_ context.Context, _, _ uuid.UUID, key string, amount int64) (types.ExperienceGrant, error) {
+func (p *fakePayers) GrantKeyedExperience(ctx context.Context, _, _ uuid.UUID, key string, amount int64) (types.ExperienceGrant, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.grantXPCall = append(p.grantXPCall, key)
+	md, _ := metadata.FromOutgoingContext(ctx)
+	p.experienceAuths = append(p.experienceAuths, strings.Join(md.Get("authorization"), ","))
+	if hold := p.experienceHold; hold != nil {
+		p.experienceHold = nil
+		p.mu.Unlock()
+		select {
+		case <-hold:
+			p.mu.Lock()
+		case <-ctx.Done():
+			p.mu.Lock()
+			return types.ExperienceGrant{}, ctx.Err()
+		}
+	}
 	if p.progressionErr != nil {
 		return types.ExperienceGrant{}, p.progressionErr
 	}
@@ -335,7 +353,8 @@ func TestTurnIn_Ready_EveryRewardOnceAndDone(t *testing.T) {
 	assert.Empty(t, list.Held, "a done quest is not held")
 	encoded, err := json.Marshal(rewarded)
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"quest_id":"bones","state":"done","given":{"gold":150,"experience":300,"items":[{"template_id":"`+superiorHealPotion+`","quantity":2}]}}`, string(encoded))
+	assert.JSONEq(t, `{"quest_id":"bones","state":"done","given":{"gold":150,"experience":300,"items":[{"template_id":"`+superiorHealPotion+`","quantity":2}]},"mailed":{"gold":0}}`, string(encoded))
+	assert.Empty(t, rig.store.mailedLetters(t), "gold that landed is never mailed")
 
 	// a second turn-in gives nothing more
 	assert.Equal(t, ReasonNotHeld, reasonOf(rig.turnIn("bones")))
@@ -437,43 +456,99 @@ func TestTurnIn_PayoutNotStored_TryAgainThenGoesOn(t *testing.T) {
 	assert.Equal(t, StateDone, rig.storedState("bones"))
 }
 
-// A reward call of unknown outcome leaves that reward owed and the quest
-// paying out; the others land. It is never followed by another kind of call
-// for that reward: only the same call, with the same key, pays it later
-// (R43, R44).
-func TestTurnIn_RewardUnknown_StaysOwedAndPaidLaterUnderTheSameKey(t *testing.T) {
+// A gold credit of unknown outcome is never tried again as a credit and never
+// left for a later seat: the gold is mailed at once, in a letter whose gold
+// carries the credit's own key, so a credit that did land is replayed by the
+// claim, not paid twice (R44, ADR-0124). The experience landed, so the quest
+// is done and the member told what was given and what was mailed.
+func TestTurnIn_GoldUnknown_MailedUnderTheSameKeyAndDone(t *testing.T) {
 	rig := newTurnInRig(t, "bones")
 	rig.payers.purseErr = errUnknownOutcome
 
 	require.NoError(t, rig.turnIn("bones"))
 
-	assert.Equal(t, StatePayingOut, rig.storedState("bones"))
-	assert.Equal(t, map[RewardKind]RewardOutcome{RewardGold: "", RewardExperience: RewardLanded}, rig.store.owedOutcomes(rig.completion("bones")))
+	assert.Equal(t, StateDone, rig.storedState("bones"))
+	assert.Equal(t, map[RewardKind]RewardOutcome{RewardGold: RewardMailed, RewardExperience: RewardLanded}, rig.store.owedOutcomes(rig.completion("bones")))
+	letters := rig.store.mailedLetters(t)
+	require.Len(t, letters, 1)
+	_, credits, _ := rig.payers.calls()
+	require.Len(t, credits, 1, "one credit, never repeated")
+	assert.Equal(t, credits[0], letters[0].GetEnclosures()[0].GetCreditKey(), "the letter's gold carries the credit's key")
+	assert.Equal(t, int64(150), letters[0].GetEnclosures()[0].GetGold())
+
 	list, rewarded := rig.awaitRewarded(t)
-	require.Len(t, list.Held, 1)
-	assert.Equal(t, StatePayingOut, list.Held[0].State)
-	assert.Equal(t, "paying_out", rewarded["state"])
+	assert.Empty(t, list.Held)
+	assert.Equal(t, "done", rewarded["state"])
 	assert.Equal(t, map[string]interface{}{"gold": int64(0), "experience": int64(300), "items": []map[string]interface{}{{"template_id": superiorHealPotion, "quantity": 2}}}, rewarded["given"])
-	grants, credits, _ := rig.payers.calls()
-	assert.Len(t, grants, 1)
+	assert.Equal(t, map[string]interface{}{"gold": int64(150)}, rewarded["mailed"])
+
+	// a later seat finds nothing owed
+	rig.seat(t)
+	assert.Len(t, rig.store.mailedLetters(t), 1)
+	_, credits, _ = rig.payers.calls()
 	assert.Len(t, credits, 1)
+}
+
+// With the experience unknown too, the gold is mailed and the experience
+// stays owed, the quest paying out, for the next seat (R45).
+func TestTurnIn_GoldAndExperienceUnknown_GoldMailedExperienceOwed(t *testing.T) {
+	rig := newTurnInRig(t, "bones")
+	rig.payers.purseErr = errUnknownOutcome
+	rig.payers.progressionErr = errUnknownOutcome
+
+	require.NoError(t, rig.turnIn("bones"))
+
+	assert.Equal(t, StatePayingOut, rig.storedState("bones"))
+	assert.Equal(t, map[RewardKind]RewardOutcome{RewardGold: RewardMailed, RewardExperience: ""}, rig.store.owedOutcomes(rig.completion("bones")))
+	_, rewarded := rig.awaitRewarded(t)
+	assert.Equal(t, "paying_out", rewarded["state"])
+	assert.Equal(t, map[string]interface{}{"gold": int64(150)}, rewarded["mailed"])
 
 	// a turn-in while paying out is refused: its rewards are on their way
 	assert.Equal(t, ReasonNotReady, reasonOf(rig.turnIn("bones")))
 
-	// the owed gold, paid again the one way there is
-	rig.payers.purseErr = nil
-	tracker := rig.module.seats.byMemberTracker(rig.member)
-	given, state := rig.module.payOwed(context.Background(), rig.member, tracker, rig.completion("bones"), []OwedReward{{Kind: RewardGold, Amount: 150}})
-
-	assert.Equal(t, StateDone, state)
-	assert.Equal(t, int64(150), given.Gold)
-	grants, credits, _ = rig.payers.calls()
-	assert.Len(t, grants, 1, "no other call for the gold")
-	require.Len(t, credits, 2)
-	assert.Equal(t, credits[0], credits[1], "the same call, the same key")
-	assert.Equal(t, int64(150), rig.payers.gold())
+	rig.payers.progressionErr = nil
+	rig.seat(t)
 	assert.Equal(t, StateDone, rig.storedState("bones"))
+	assert.Len(t, rig.store.mailedLetters(t), 1, "the gold is mailed once")
+	_, credits, experience := rig.payers.calls()
+	assert.Len(t, credits, 1)
+	require.Len(t, experience, 2)
+	assert.Equal(t, experience[0], experience[1], "the same call, the same key")
+}
+
+// A gold credit refused outright (the token rejected) is mailed as well: the
+// member is told where the gold is either way.
+func TestTurnIn_GoldRefused_Mailed(t *testing.T) {
+	rig := newTurnInRig(t, "talk")
+	rig.payers.purseErr = errors.New("rpc error: code = Unauthenticated desc = token expired")
+
+	require.NoError(t, rig.turnIn("talk"))
+
+	assert.Len(t, rig.store.mailedLetters(t), 1)
+	assert.Equal(t, StateDone, rig.storedState("talk"))
+}
+
+// Gold whose letter cannot be written stays owed, the quest paying out; the
+// next seat mails it.
+func TestTurnIn_GoldUnknownMailNotWritten_MailedAtTheNextSeat(t *testing.T) {
+	rig := newTurnInRig(t, "talk")
+	rig.payers.purseErr = errUnknownOutcome
+	rig.store.setMailErr(errors.New("connection refused"))
+
+	require.NoError(t, rig.turnIn("talk"))
+
+	assert.Equal(t, StatePayingOut, rig.storedState("talk"))
+	_, rewarded := rig.awaitRewarded(t)
+	assert.Equal(t, "paying_out", rewarded["state"])
+	assert.Equal(t, map[string]interface{}{"gold": int64(0)}, rewarded["mailed"])
+
+	rig.store.setMailErr(nil)
+	rig.seat(t)
+	assert.Len(t, rig.store.mailedLetters(t), 1)
+	assert.Equal(t, StateDone, rig.storedState("talk"))
+	_, credits, _ := rig.payers.calls()
+	assert.Len(t, credits, 1, "never credited again")
 }
 
 // The character gone at character-service gives the experience up for good:
