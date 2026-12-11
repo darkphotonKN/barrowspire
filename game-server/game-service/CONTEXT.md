@@ -134,6 +134,14 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   - **Wandering resident** — keeps to a **quarter** (`WanderRegion`), walking between random
     points in it. The Cottar, the Herbwife, the Woodcutter, the Bellringer. What "resident" meant
     before FS-B0H2D, and what a bare "resident" still means.
+    - **Conversation** (FS-29KSH § Change: A resident stops while a player talks to them) — one
+      player's open dialogue card on one wandering resident, as the client reports it with
+      `npc_conversation` (open, then closed). The world keeps one per player and ends it on its
+      close, the player leaving, the player out of talk range plus the margin, or the cap. Not the
+      **talk** a quest counts (`talk_to_npc`, `npc_talked`).
+    - **Listening** — a wandering resident with at least one conversation open
+      (`NPCComponent.Listening`): stands, their walk kept, turned to the latest talker
+      (`npcs[].facing`). Not "paused", which is the stand on arrival in their walk.
   - **Fixed resident** (FS-B0H2D) — an NPC placed at one point and never moving: no quarter, no
     velocity. Map data like a function NPC's place. Every one but the Confessor has function `""`,
     opens nothing and gets no FS-MRZH7 marker; the Confessor has function `confessor`, offers the

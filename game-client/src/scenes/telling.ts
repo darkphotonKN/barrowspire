@@ -113,6 +113,15 @@ export interface DialoguePort<P> {
   dropKeys?(): void;
   /** Called on every close, whether or not a dialogue was open: what the world lets go with it. */
   closed?(): void;
+  /**
+   * A conversation with the figure of this entity id began: a card opened on them (FS-29KSH § Change: A
+   * resident stops while a player talks to them, R48). Once per conversation: a turned page, a choice that
+   * keeps the card up, a redraw and the dialogue stood again are the same one. A card on no figure (the
+   * Spire's door) begins none.
+   */
+  began?(entityId: string): void;
+  /** The conversation {@link began} with this figure ended: its card closed, however, or one opened on someone else. Once. */
+  ended?(entityId: string): void;
 }
 
 /**
@@ -122,6 +131,8 @@ export interface DialoguePort<P> {
 export class DialogueCard<H, P> {
   /** The dialogue open now; none, no card. Written only here: a world stands one through {@link stand}. */
   private current?: OpenDialogue<H, P>;
+  /** The entity id of the figure the conversation is with, while one is (R48); kept over turned pages. */
+  private with?: string;
 
   constructor(
     private readonly host: H,
@@ -166,6 +177,7 @@ export class DialogueCard<H, P> {
       },
       dialogue,
     };
+    this.converse(speaker.entityId);
     this.send();
   }
 
@@ -206,7 +218,8 @@ export class DialogueCard<H, P> {
     this.port.dropKeys?.();
     if (!open || !choice || !this.canPick(choice)) return;
     if (choice.next) {
-      this.close();
+      // the same conversation goes on, so the card is taken down without ending it
+      this.takeDown();
       this.show(open.who, choice.next(this.host));
       return;
     }
@@ -225,11 +238,29 @@ export class DialogueCard<H, P> {
     this.close();
   }
 
-  /** Takes the open dialogue down, its card with it (FS-TQZ5J A2 R29); nothing open, nothing sent. */
+  /**
+   * Takes the open dialogue down, its card with it (FS-TQZ5J A2 R29), and ends the conversation with it
+   * (R48); nothing open, nothing sent.
+   */
   close(): void {
+    this.takeDown();
+    this.converse(undefined);
+  }
+
+  /** The card taken down, its close heard, the conversation left as it is: a turned page's first half. */
+  private takeDown(): void {
     const open = this.current;
     this.current = undefined;
     this.port.closed?.();
     if (open) this.port.ui().closeDialogue();
+  }
+
+  /** The conversation is with the figure of this entity id now, or none: the one before ends, this one begins. */
+  private converse(entityId: string | undefined): void {
+    if (entityId === this.with) return;
+    const was = this.with;
+    this.with = entityId;
+    if (was !== undefined) this.port.ended?.(was);
+    if (entityId !== undefined) this.port.began?.(entityId);
   }
 }

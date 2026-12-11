@@ -137,6 +137,9 @@ const handoffAnnounceTimeout = 2 * time.Second
 var unansweredWorldActions = map[constants.Action]bool{
 	// a talk report (FS-VHYYH §B R14)
 	constants.ActionTalkToNPC: true,
+	// a dialogue card opened or closed (FS-29KSH § Change: A resident stops
+	// while a player talks to them, R42)
+	constants.ActionNPCConversation: true,
 }
 
 type SessionManager interface {
@@ -742,6 +745,10 @@ func (h *messageHub) Run(ctx context.Context) {
 
 				// FS-VHYYH §B R14; judged by the member's world, never answered
 				constants.ActionTalkToNPC: true,
+
+				// FS-29KSH § Change: A resident stops while a player talks to
+				// them, R42; judged by the member's world, never answered
+				constants.ActionNPCConversation: true,
 			}
 
 			messageAction := constants.Action(clientPackage.Message.Action)

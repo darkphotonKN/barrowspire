@@ -95,3 +95,57 @@ func TestWanderSystem_ResidentsEscapeACorner(t *testing.T) {
 		npc.Wander.DestinationX == 601 && npc.Wander.DestinationY == 601,
 		"the resident is still pushing at the corner it cannot reach")
 }
+
+// A resident a player is talking to stands where they are, walking nowhere
+// however long the talk runs; let go, they walk on to the destination they
+// had, not a new one. FS-29KSH § Change: A resident stops while a player
+// talks to them, R43.
+func TestWanderSystem_ListeningResidentStandsAndResumesTheSameWalk(t *testing.T) {
+	em := ecs.NewEntityManager()
+	region := components.WanderRegion{X: 600, Y: 600, W: 240, H: 200}
+	resident := residentIn(em, region, 700, 700)
+	npc := npcOf(t, resident)
+	npc.Wander.DestinationX, npc.Wander.DestinationY = 820, 780
+	npc.Wander.HasDestination = true
+	velocity := velocityOf(t, resident)
+	velocity.VX, velocity.VY = 1, 0 // mid-stride as the talk opens
+
+	npc.Listening = true
+	start := *transformOf(t, resident)
+	run(em, 120)
+
+	assert.Equal(t, start.X, transformOf(t, resident).X, "a listening resident stands")
+	assert.Equal(t, start.Y, transformOf(t, resident).Y, "a listening resident stands")
+	assert.Zero(t, velocity.VX)
+	assert.Zero(t, velocity.VY)
+	assert.True(t, npc.Wander.HasDestination, "the walk is kept for when the talk ends")
+	assert.Equal(t, 820.0, npc.Wander.DestinationX)
+	assert.Equal(t, 780.0, npc.Wander.DestinationY)
+
+	npc.Listening = false
+	run(em, 1)
+
+	assert.Greater(t, transformOf(t, resident).X, start.X, "let go, they walk on towards where they were going")
+	assert.Equal(t, 820.0, npc.Wander.DestinationX, "the same destination, not a new one")
+}
+
+// A resident standing out the pause on arrival when the talk opens keeps the
+// rest of that pause for after it.
+func TestWanderSystem_ListeningResidentKeepsTheirPause(t *testing.T) {
+	em := ecs.NewEntityManager()
+	resident := residentIn(em, components.WanderRegion{X: 600, Y: 600, W: 240, H: 200}, 700, 700)
+	npc := npcOf(t, resident)
+	npc.Wander.PauseRemaining = 1.0
+
+	npc.Listening = true
+	run(em, 90)
+
+	assert.Equal(t, 1.0, npc.Wander.PauseRemaining)
+}
+
+func npcOf(t *testing.T, entity *ecs.Entity) *components.NPCComponent {
+	t.Helper()
+	comp, ok := entity.GetComponent(ecs.ComponentTypeNPC)
+	require.True(t, ok)
+	return comp.(*components.NPCComponent)
+}

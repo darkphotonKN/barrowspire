@@ -418,6 +418,15 @@ func (m *Message) optionalUUID(key string) (uuid.UUID, error) {
 	return id, nil
 }
 
+// requireBool reads a required true-or-false field.
+func (m *Message) requireBool(key string) (bool, error) {
+	value, ok := m.Payload[key].(bool)
+	if !ok {
+		return false, fmt.Errorf("field %q is missing or not a boolean: %w", key, ErrInvalidPayload)
+	}
+	return value, nil
+}
+
 // requireFloat reads a required number field. JSON numbers decode to float64.
 func (m *Message) requireFloat(key string) (float64, error) {
 	value, ok := m.Payload[key].(float64)
@@ -588,6 +597,21 @@ func (m *Message) ParsePayload() (interface{}, error) {
 			return nil, fmt.Errorf("parsing talk_to_npc payload: %w", err)
 		}
 		return PlayerTalkToNPCPayload{NPCID: npcID}, nil
+	case constants.ActionNPCConversation:
+		// FS-29KSH § Change: A resident stops while a player talks to them,
+		// R42: the NPC id and open or closed, nothing else
+		npcID, err := m.requireString("npc_id")
+		if err != nil {
+			return nil, fmt.Errorf("parsing npc_conversation payload: %w", err)
+		}
+		if npcID == "" || len(npcID) > MaxNPCIDLength {
+			return nil, fmt.Errorf("parsing npc_conversation payload: npc_id is empty or longer than %d: %w", MaxNPCIDLength, ErrInvalidPayload)
+		}
+		open, err := m.requireBool("open")
+		if err != nil {
+			return nil, fmt.Errorf("parsing npc_conversation payload: %w", err)
+		}
+		return PlayerNPCConversationPayload{NPCID: npcID, Open: open}, nil
 	default:
 		return nil, fmt.Errorf("no matching action %q: %w", m.Action, ErrInvalidPayload)
 	}
@@ -657,6 +681,18 @@ type PlayerRollPayload struct {
 // the NPC with this NPC id (FS-VHYYH §B R14).
 type PlayerTalkToNPCPayload struct {
 	NPCID string `json:"npc_id"`
+}
+
+// MaxNPCIDLength is the longest NPC id a client message may name. Every NPC
+// id is a short literal in the map data; a longer one names nobody.
+const MaxNPCIDLength = 64
+
+// PlayerNPCConversationPayload is the player saying that the dialogue card of
+// the NPC with this NPC id opened (Open) or closed. FS-29KSH § Change: A
+// resident stops while a player talks to them, R42.
+type PlayerNPCConversationPayload struct {
+	NPCID string `json:"npc_id"`
+	Open  bool   `json:"open"`
 }
 
 type PlayerCastSkillPayload struct {

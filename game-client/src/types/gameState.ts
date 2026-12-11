@@ -832,6 +832,12 @@ export interface NPCState {
   /** How they look, e.g. "green_skirt". Empty for a function NPC. */
   appearance?: string;
   position: Position;
+  /**
+   * A listening resident's (FS-29KSH § Change: A resident stops while a player talks to them, R47): a world
+   * unit vector toward the player who opened a conversation with them last, while they stand for it. Absent
+   * for every other NPC and for a resident walking, who faces their movement.
+   */
+  facing?: Position;
 }
 
 /** What kind of monster it is: picks its sheet and size tier (FS-77AB6 req 32, 34–35). */
