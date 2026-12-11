@@ -224,10 +224,6 @@ func (m *Module) load(member context.Context, memberID, characterID uuid.UUID, g
 	}
 	defer release()
 
-	// the board periods are read before the save: a quest ended by then
-	// counts nothing after (FS-S7HGK §Change X8), so the save holds all of
-	// its progress
-	periods := m.periodsNow()
 	// what this pod counted and has not saved goes first, so what is read
 	// holds it (R34); a failed save loses nothing, the merge below keeps it,
 	// but withdraws nothing this seat (X10)
@@ -257,8 +253,12 @@ func (m *Module) load(member context.Context, memberID, characterID uuid.UUID, g
 	}
 	if saved {
 		// a character not seated at the rollover has their ended board
-		// quests withdrawn before the list (FS-S7HGK §Change X10)
-		m.withdrawEnded(ctx, memberID, loaded, periods)
+		// quests withdrawn before the list (FS-S7HGK §Change X10). The
+		// periods are read now, not before the save: the rollover push skips
+		// a seat still loading, so a rollover during the load is this load's
+		// to withdraw. A quest that counted since the save is unsaved, and
+		// left (endedOf)
+		m.withdrawEnded(ctx, memberID, loaded, m.periodsNow())
 	}
 	m.sendList(memberID, loaded)
 	m.finishOwed(member, memberID, gen, loaded)

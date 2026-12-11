@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -690,4 +691,21 @@ func TestWithdrawEnded_ReadyRowUnmarked_WithdrawnAsBefore(t *testing.T) {
 
 	assert.Empty(t, rig.store.snapshot(rig.character))
 	assert.Len(t, rig.store.withdrawalLetters(t), 1)
+}
+
+// A load in flight at the rollover withdraws by the periods after its read,
+// not those before its save (review, 2026-12-12): the rollover push skips a
+// seat still loading, so a load that judged by the periods read before the
+// rollover would leave the ended quest held, counting nothing, until the
+// next seat or the next day's push (X10).
+func TestSeated_RolloverDuringTheLoad_EndedQuestWithdrawn(t *testing.T) {
+	rig := newBoardRig(t)
+	rig.storedIn(StateInProgress, rig.posted[0], rig.period, 0)
+	var once sync.Once
+	rig.store.onLoad = func() { once.Do(func() { rig.clock.advance(12 * time.Hour) }) } // midnight UTC+8, mid-load
+
+	list := rig.seat(t)
+
+	assert.Empty(t, rig.store.snapshot(rig.character), "withdrawn by this load")
+	assert.Empty(t, heldIDs(list))
 }

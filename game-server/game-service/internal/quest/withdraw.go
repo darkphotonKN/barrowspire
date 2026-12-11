@@ -42,16 +42,18 @@ type endedQuest struct {
 * withdrawEnded withdraws each board quest t holds in progress or ready to
 * turn in whose board period had ended by now (X7, X9), in quest id order,
 * and forgets each withdrawn in the tracker; the list is the caller's to
-* send. The caller holds the member's guard, read now before saving t's
-* unsaved progress, and saved it: a quest ended by now counts nothing after
-* (X8), so what is withdrawn is all saved. A quest still unsaved is left, as
-* is a quest of a failed write: held and counting nothing until the next seat
-* or push (X10). A row moved meanwhile (a turn-in, another pod) is not
+* send. The caller holds the member's guard and has saved t's unsaved
+* progress, reading now before the save (the push) or after it (a load): a
+* quest ended by now counts nothing after (X8; ConsumeFact reads the clock
+* under the tracker's lock), and one that counted since the save is unsaved,
+* so what is withdrawn is all saved. A quest still unsaved is left, as is a
+* quest of a failed write: held and counting nothing until the next seat or
+* push (X10). A row moved meanwhile (a turn-in, another pod) is not
 * written over; the tracker re-reads what is stored.
 *
-* The one entry point of the withdrawal: a seat's load calls it, and the
-* rollover push (pushSeat) calls it the same way: periods read, then
-* the save, then this, then the list.
+* The one entry point of the withdrawal: a seat's load calls it (the save,
+* then the periods read, then this, then the list), and so does the rollover
+* push (pushSeat: the periods read, then the save, then this, then the list).
 **/
 func (m *Module) withdrawEnded(ctx context.Context, memberID uuid.UUID, t *tracker, now boardPeriodsNow) {
 	release, err := t.holdWrites(ctx)
