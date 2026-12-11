@@ -59,6 +59,15 @@ type Store interface {
 	// to done, in one transaction (ADR-0124). mailed false, nothing written,
 	// when the gold is not owed; done reports the quest done after.
 	MailGold(ctx context.Context, c Completion, letter MailboxLetterRequest) (mailed, done bool, err error)
+	// WithdrawInProgress deletes the completion's quest while it is in
+	// progress under that completion number (FS-S7HGK §Change X9, X11).
+	// withdrawn false, nothing changed, otherwise.
+	WithdrawInProgress(ctx context.Context, c Completion) (withdrawn bool, err error)
+	// WithdrawReady deletes the completion's quest while it is ready to turn
+	// in under that completion number and writes letter to the outbox, in one
+	// transaction (X11); a nil letter deletes alone. withdrawn false, nothing
+	// written, otherwise.
+	WithdrawReady(ctx context.Context, c Completion, letter *MailboxLetterRequest) (withdrawn bool, err error)
 }
 
 // Game is what the quest module asks of the game about a member in play.
@@ -206,12 +215,20 @@ func (m *Module) load(member context.Context, memberID, characterID uuid.UUID, g
 	}
 	defer release()
 
+	// the board periods are read before the save: a quest ended by then
+	// counts nothing after (FS-S7HGK §Change X8), so the save holds all of
+	// its progress
+	periods := m.periodsNow()
 	// what this pod counted and has not saved goes first, so what is read
-	// holds it (R34); a failed save loses nothing, the merge below keeps it
+	// holds it (R34); a failed save loses nothing, the merge below keeps it,
+	// but withdraws nothing this seat (X10)
+	saved := true
 	if kept != nil {
-		_ = m.save(ctx, kept)
+		saved = m.save(ctx, kept) == nil
 	}
-	m.saveDeparted(ctx, characterID)
+	if failed := m.saveDeparted(ctx, characterID); len(failed) > 0 {
+		saved = false
+	}
 
 	rows, err := m.store.Load(ctx, characterID)
 	if err != nil {
@@ -228,6 +245,11 @@ func (m *Module) load(member context.Context, memberID, characterID uuid.UUID, g
 	if !m.seats.settle(memberID, gen, loaded) {
 		// a later seat is loading: its list is the one to send
 		return
+	}
+	if saved {
+		// a character not seated at the rollover has their ended board
+		// quests withdrawn before the list (FS-S7HGK §Change X10)
+		m.withdrawEnded(ctx, memberID, loaded, periods)
 	}
 	m.sendList(memberID, loaded)
 	m.finishOwed(member, memberID, gen, loaded)

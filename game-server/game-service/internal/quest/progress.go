@@ -58,8 +58,9 @@ func (m *Module) ConsumeFact(fact facts.Fact) {
 	if !seated {
 		return
 	}
+	now := m.periodsNow()
 	t.mu.Lock()
-	advances, met := t.countLocked(m.catalogue, fact, m.collectRoll)
+	advances, met := t.countLocked(m.catalogue, fact, m.collectRoll, now)
 	if m.messenger != nil {
 		for _, a := range advances {
 			if err := m.messenger.SendToMember(fact.MemberID, string(constants.ActionQuestProgress), a.payload()); err != nil {
@@ -75,10 +76,11 @@ func (m *Module) ConsumeFact(fact facts.Fact) {
 
 // countLocked applies a fact to every quest the tracker holds in progress,
 // and answers what advanced, in quest id and objective order, and whether
-// any objective was met by it. A collecting objective's rolls are drawn from
-// roll (gain); one that gains nothing is not advanced. The caller holds the
-// tracker's lock.
-func (t *tracker) countLocked(catalogue *Catalogue, fact facts.Fact, roll func() float64) (advances []advance, met bool) {
+// any objective was met by it. A board quest whose period has ended by now
+// counts nothing, withdrawn or not (FS-S7HGK §Change X8). A collecting
+// objective's rolls are drawn from roll (gain); one that gains nothing is not
+// advanced. The caller holds the tracker's lock.
+func (t *tracker) countLocked(catalogue *Catalogue, fact facts.Fact, roll func() float64, now boardPeriodsNow) (advances []advance, met bool) {
 
 	ids := make([]string, 0, len(t.quests))
 	for id, q := range t.quests {
@@ -95,6 +97,10 @@ func (t *tracker) countLocked(catalogue *Catalogue, fact facts.Fact, roll func()
 			continue
 		}
 		q := t.quests[id]
+		if periodEnded(def, q, now) {
+			// its rollover has passed: it counts nothing (X8)
+			continue
+		}
 		progress := slices.Clone(q.progress)
 		if len(progress) < len(def.Objectives) {
 			progress = append(progress, make([]int, len(def.Objectives)-len(progress))...)
