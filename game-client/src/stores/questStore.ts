@@ -84,6 +84,12 @@ export interface QuestStoreState {
   refuse: (refusal: QuestCommandRefusal) => void;
   /** The player sent an accept for this quest (R21): the quest list that holds it answers it. */
   sentAccept: (questId: string) => void;
+  /**
+   * The socket closed: an accept still waited on is let go, so the list a reconnect or a handoff
+   * seats the character with never says what it gave (FS-JSMBB Edge States). Mirrors the quest
+   * card's own wait (questTalk `waiting`), which the card drops on its own terms.
+   */
+  dropAccept: () => void;
   clearRefusal: () => void;
   /**
    * The character left (for the roster, or another character chosen there): the whole list and any
@@ -121,6 +127,7 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
     refuse: (refusal) =>
       set((state) => ({ refusal, accepting: refusal.command === ActionType.AcceptQuest ? null : state.accepting })),
     sentAccept: (questId) => set({ accepting: questId }),
+    dropAccept: () => set({ accepting: null }),
     clearRefusal: () => set({ refusal: null }),
     clear: () => set({ held: [], available: [], cap: 0, refusal: null, accepting: null }),
   }));

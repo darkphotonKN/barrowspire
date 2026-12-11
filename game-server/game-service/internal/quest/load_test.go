@@ -832,3 +832,16 @@ func TestLoadFrom_NoFiles_EmptyCatalogue(t *testing.T) {
 	assert.Equal(t, 0, catalogue.Len())
 	assert.Empty(t, catalogue.All())
 }
+
+func TestLoadFrom_CollectsOnTheWrongKind_RefusedOnceNotForItsChanceSourceOrLabel(t *testing.T) {
+	file := strings.Replace(carry, "    delivers: letter\n", "    delivers: letter\n    collects: hide\n", 1)
+
+	_, err := loadFrom(files(map[string]string{"carry.yaml": file}), testKnown)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), string(faultQuestItemOnWrongKind))
+	for _, noise := range []fault{faultLabelOnCollect, faultSourceOffCollect, faultChanceOffCollect} {
+		assert.NotContains(t, err.Error(), string(noise), "only the wrong kind is said")
+	}
+	assert.NotContains(t, err.Error(), "chance", "no missing chance on a talk objective")
+}
