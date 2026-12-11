@@ -1008,6 +1008,23 @@ describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds th
     expect(useQuestStore.getState().accepting).toBeNull();
   });
 
+  // FS-JSMBB Edge States: a quest list after a reconnect says nothing of items, even one holding an
+  // accept the server took before the socket dropped.
+  it("forgets an accept still waited on when the socket closes, so the reconnect's list says nothing", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+    const letter = { quest_id: "fixture_letter", state: "in_progress", progress: [0] };
+
+    old.receive({ action: "quest_list", payload: list });
+    useQuestStore.getState().sentAccept("fixture_letter");
+    old.serverClose(1006);
+    old.receive({ action: "quest_list", payload: { ...list, held: [...list.held, letter] } });
+    stop();
+
+    expect(said).toEqual([]);
+    expect(useQuestStore.getState().accepting).toBeNull();
+  });
+
   it("says the letter handed over on the quest_progress that meets its delivering objective", () => {
     const { old } = setup();
     const { said, stop } = listenNotices();

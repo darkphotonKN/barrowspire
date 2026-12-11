@@ -451,14 +451,18 @@ func (v *validator) checkQuestItems(file string, d *definitionFile) {
 			}
 			if !ids[ref.item] {
 				v.refuse(file, faultUnknownQuestItem, fmt.Sprintf("%s %s %q", at, ref.field, ref.item))
-			} else {
+			} else if by := namedBy[ref.item]; len(by) == 0 || by[len(by)-1] != i+1 {
+				// one objective delivering and collecting the same item names it once
 				namedBy[ref.item] = append(namedBy[ref.item], i+1)
 			}
 			if kindKnown && facts.Kind(o.Kind) != ref.kind {
 				v.refuse(file, faultQuestItemOnWrongKind, fmt.Sprintf("%s %s on %s", at, ref.field, o.Kind))
 			}
 		}
-		v.checkCollecting(file, at, o)
+		// collects on the wrong kind is refused once above, not again for its chance, source and label
+		if o.Collects == "" || !kindKnown || facts.Kind(o.Kind) == facts.KindMonsterKilled {
+			v.checkCollecting(file, at, o)
+		}
 	}
 
 	for _, item := range d.QuestItems {

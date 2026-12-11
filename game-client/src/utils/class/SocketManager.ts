@@ -338,6 +338,8 @@ export class SocketManager {
       if (current) {
         this.socket = null;
       }
+      // whatever comes next seats the character afresh: an accept in flight is no longer answered here
+      useQuestStore.getState().dropAccept();
 
       // only while it is still the game's socket: a client that let it go is done with it
       if (!opened && current && closedUnopened) {
