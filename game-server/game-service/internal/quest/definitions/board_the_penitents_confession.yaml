@@ -1,0 +1,59 @@
+# FS-S7HGK §F R27: tier two's delivery, level 5 and up. The Penitent's
+# notice: a Sealed Confession carried from the accept until the talk with the
+# Confessor, the step that delivers it (FS-JSMBB R8). One step: the return to
+# the board is the turn-in itself. Gold only, the tier's least (R28), no
+# experience. Names, text and amounts are drafts (R29).
+id: board_the_penitents_confession
+name: The Penitent's Confession
+description: |-
+  The Penitent kneels in the chapel every day and has never once gone
+  up to the altar. He has written his confession down instead, and
+  needs another to carry it the last few steps.
+
+  Where: the Confessor, at the altar of the chapel.
+giver: notice_board
+poster: penitent
+prerequisites:
+  min_level: 5
+quest_items:
+  - id: confession
+    name: Sealed Confession
+    description: |-
+      Many pages, folded small and sealed with candle wax. The hand
+      on the outside shakes.
+    icon: scroll
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: confessor
+    count: 1
+    label: Carry the confession to the Confessor
+    delivers: confession
+    line:
+      - From the Penitent? He sits ten paces from me every day.
+      - |-
+        He breaks the wax and reads, one page and then the next,
+        and does not look up until the last.
+      - Tell him it is heard. Tell him he may come up the aisle now.
+    note: |-
+      The Confessor read every page of the Penitent's confession. He
+      says it is heard. Go back to the notice board for the Penitent's
+      pay.
+rewards:
+  gold: 200
+quest_lines:
+  offer:
+    - |-
+      I have written down what I did. I cannot say it, and I cannot
+      walk the aisle to hand it to him. I have tried every day.
+    - |-
+      Take it to the Confessor for me. Do not read it. — the
+      Penitent
+  in_progress: |-
+    The Penitent's notice, its corner torn as if he had come back to
+    take it down and could not.
+  turn_in:
+    - |-
+      A purse is pinned under the Penitent's notice, and a line beneath
+      his name in a steadier hand than before:
+    - "\"I went up the aisle this morning. Thank you.\" — the Penitent"

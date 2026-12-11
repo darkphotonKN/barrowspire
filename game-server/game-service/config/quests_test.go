@@ -12,22 +12,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// FS-VHYYH §A R1, R6; §H R61; FS-JSMBB §F R31–R33; FS-S7HGK §F R25, R26.
-// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6.
+// FS-VHYYH §A R1, R6; §H R61; FS-JSMBB §F R31–R33; FS-S7HGK §F R25–R27.
+// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6, I-S7HGK-7.
 
 // game-service starts with the seven samples in memory (cut from seven to four
 // at the browser check, then the story's second part; owner 2026-12-11; then
 // the two quest-item samples, FS-JSMBB §F), and the notice board's six
-// tier-one quests (FS-S7HGK §F R26), validated against the game's own NPCs,
-// archetypes, item templates and bag.
+// tier-one and six tier-two quests (FS-S7HGK §F R26, R27), validated against
+// the game's own NPCs, archetypes, item templates and bag.
 func TestLoadQuestCatalogue_ShippedDefinitions_LoadAgainstTheGame(t *testing.T) {
 	catalogue, err := loadQuestCatalogue()
 	require.NoError(t, err)
 
-	assert.Equal(t, 13, catalogue.Len())
+	assert.Equal(t, 19, catalogue.Len())
 	for _, id := range []string{
 		"thin_the_dead", "the_bell_at_night", "the_fever_broke", "the_first_stair", "who_held_the_rope", "the_sealed_letter", "hides_for_the_ploughman",
 		"board_the_cottars_wolves", "board_boar_tusks_for_the_smith", "board_the_chandlers_parcel", "board_the_widowers_question", "board_past_the_first_floor", "board_the_drovers_wager",
+		"board_a_marked_one", "board_the_third_floor", "board_bone_shards_for_the_pilgrim", "board_the_penitents_confession", "board_past_the_second_floor", "board_the_bellringers_debt",
 	} {
 		_, ok := catalogue.Definition(id)
 		assert.True(t, ok, id)
@@ -134,5 +135,57 @@ func TestLoadQuestCatalogue_BoardTierOne_MeadowsWolvesAndBoars(t *testing.T) {
 			facts.AttrPlace:   string(game.FieldGentleMeadows),
 		}, d.Objectives[0].Filter, id)
 		assert.True(t, want.among[string(want.monster)], "%s: the Meadows hold its %s", id, want.monster)
+	}
+}
+
+// The board's tier two works the Spire's floors and the town: its hunts, its
+// collection and the Bellringer's debt kill in the Spire, on floors 2 and 3
+// where they name one, which every run holds (spireHeightOdds, held to 3 and
+// up by game's own tests), an elite on floor 2 rolled as on every floor
+// (eliteChance); the climb passes floor 2; the confession goes to the
+// Confessor and the debt starts with the Bellringer, both of the town
+// (FS-S7HGK §F R25, R27).
+func TestLoadQuestCatalogue_BoardTierTwo_SpireFloorsAndTownFolk(t *testing.T) {
+	catalogue, err := loadQuestCatalogue()
+	require.NoError(t, err)
+	known, err := questKnown()
+	require.NoError(t, err)
+
+	spire := map[string]map[string]string{
+		"board_a_marked_one":                {facts.AttrPlace: facts.PlaceSpire, facts.AttrFloor: "2", facts.AttrElite: "true"},
+		"board_the_third_floor":             {facts.AttrPlace: facts.PlaceSpire, facts.AttrFloor: "3"},
+		"board_bone_shards_for_the_pilgrim": {facts.AttrPlace: facts.PlaceSpire},
+		"board_the_bellringers_debt":        {facts.AttrPlace: facts.PlaceSpire, facts.AttrFloor: "2"},
+	}
+	for id, want := range spire {
+		d, ok := catalogue.Definition(id)
+		require.True(t, ok, id)
+		kill := d.Objectives[len(d.Objectives)-1]
+		assert.Equal(t, facts.KindMonsterKilled, kill.Kind, id)
+		assert.Equal(t, want, kill.Filter, id)
+	}
+	assert.Contains(t, known.Places, facts.PlaceSpire)
+	assert.Positive(t, game.EliteChanceBase, "an elite rolls on every floor, the second included")
+	assert.GreaterOrEqual(t, game.EliteChancePerFloor, 0.0)
+
+	climb, ok := catalogue.Definition("board_past_the_second_floor")
+	require.True(t, ok)
+	assert.Equal(t, map[string]string{facts.AttrFloor: "2"}, climb.Objectives[0].Filter)
+
+	residents := map[string]bool{}
+	for _, id := range known.NPCs {
+		residents[id] = true
+	}
+	for id, npcs := range map[string][]string{
+		"board_a_marked_one":                {},
+		"board_the_third_floor":             {"gravedigger"},
+		"board_bone_shards_for_the_pilgrim": {"pilgrim"},
+		"board_the_penitents_confession":    {"penitent", "confessor"},
+		"board_past_the_second_floor":       {"veteran"},
+		"board_the_bellringers_debt":        {"bellringer"},
+	} {
+		for _, npc := range npcs {
+			assert.True(t, residents[npc], "%s names %s, a townsperson", id, npc)
+		}
 	}
 }

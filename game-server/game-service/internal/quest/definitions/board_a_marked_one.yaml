@@ -1,0 +1,51 @@
+# FS-S7HGK §F R27: tier two's first hunt, level 5 and up. A plain notice, the
+# town's own, with no poster: one elite killed on the Spire's second floor
+# (place: spire, floor: 2, elite: true). Every run is at least three floors
+# high and elites roll on every floor (config/quests_test.go holds the
+# filter). Gold and a Superior Heal Potion (R28), no experience. Names, text,
+# counts and amounts are drafts (R29).
+id: board_a_marked_one
+name: A Marked One
+description: |-
+  The town has posted a bounty. Something on the Spire's second floor
+  is bigger than the rest and does not go down; those who came back
+  call it a marked one. Kill one.
+
+  Where: the Spire's second floor, through the door at the north end
+  of the town.
+giver: notice_board
+prerequisites:
+  min_level: 5
+objectives:
+  - kind: monster_killed
+    filter:
+      place: spire
+      floor: "2"
+      elite: "true"
+    count: 1
+    label: A marked one killed on the second floor
+    note: |-
+      One of the marked ones is dead on the second floor. The bounty
+      is pinned to the notice board.
+rewards:
+  gold: 300
+  items:
+    - template: aa900000-0000-0000-0000-000000000003
+      quantity: 1
+quest_lines:
+  offer:
+    - |-
+      BOUNTY. On the Spire's second floor there are marked ones: bigger
+      than the rest, harder to put down, and they go for the one who
+      looks weakest.
+    - |-
+      Kill one. The town pays from the common purse, here, on your
+      word. — posted by order of the town
+  in_progress: |-
+    The bounty notice, a tally of the dead under it. None of the marks
+    are yours yet.
+  turn_in:
+    - |-
+      You add a mark to the tally under the bounty. The common purse is
+      pinned beside it, and a stoppered flask of something red.
+    - "\"Paid on the word of the one who did it.\" — the town"

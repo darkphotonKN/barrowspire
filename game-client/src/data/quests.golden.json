@@ -1,6 +1,58 @@
 {
   "quests": [
     {
+      "id": "board_a_marked_one",
+      "name": "A Marked One",
+      "description": "The town has posted a bounty. Something on the Spire's second floor\nis bigger than the rest and does not go down; those who came back\ncall it a marked one. Kill one.\n\nWhere: the Spire's second floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "A marked one killed on the second floor",
+          "count": 1,
+          "kind": "monster_killed",
+          "filter": {
+            "elite": "true",
+            "floor": "2",
+            "place": "spire"
+          },
+          "note": "One of the marked ones is dead on the second floor. The bounty\nis pinned to the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 300,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000003",
+            "name": "Superior Heal Potion",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "BOUNTY. On the Spire's second floor there are marked ones: bigger\nthan the rest, harder to put down, and they go for the one who\nlooks weakest.",
+          "Kill one. The town pays from the common purse, here, on your\nword. — posted by order of the town"
+        ],
+        "turn_in": [
+          "You add a mark to the tally under the bounty. The common purse is\npinned beside it, and a stoppered flask of something red.",
+          "\"Paid on the word of the one who did it.\" — the town"
+        ],
+        "in_progress": [
+          "The bounty notice, a tally of the dead under it. None of the marks\nare yours yet."
+        ]
+      },
+      "quest_items": []
+    },
+    {
       "id": "board_boar_tusks_for_the_smith",
       "name": "Boar Tusks for the Smith",
       "description": "The Smith wants boar tusk for knife grips: it does not split and it\ndoes not slip in a wet hand. He has posted for four.\n\nWhere: the Gentle Meadows, down the road out of the town's east\ngate.",
@@ -61,6 +113,65 @@
       ]
     },
     {
+      "id": "board_bone_shards_for_the_pilgrim",
+      "name": "Bone Shards for the Pilgrim",
+      "description": "The Pilgrim strings bone from the Spire's dead into a rosary for\neach of those it took. He has posted for six shards, and does not\nmind which floor they come from.\n\nWhere: the Spire, from its first floor, through the door at the\nnorth end of the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "pilgrim",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Bone Shard",
+          "count": 6,
+          "kind": "monster_killed",
+          "filter": {
+            "place": "spire"
+          },
+          "note": "Six bone shards, wrapped in a rag. The Pilgrim's notice says to\nleave them at the board.",
+          "collects": "shard",
+          "source": "Taken from the Spire's dead, on any floor."
+        }
+      ],
+      "rewards": {
+        "gold": 300,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000003",
+            "name": "Superior Heal Potion",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "SIX SHARDS of bone, from the Spire's dead. Any of them, any\nfloor. I string one bead for every soul the Spire has kept.",
+          "I've counted more souls than I have beads. Leave the shards\nhere; I'll leave what I have. — the Pilgrim"
+        ],
+        "turn_in": [
+          "You leave the shards in the box under the Pilgrim's notice. In\ntheir place: a purse, and a flask with a pilgrim's mark on it.",
+          "\"Six more beads. Six more names said. Keep the flask; I was\ngiven it and I've no use for it.\" — the Pilgrim"
+        ],
+        "in_progress": [
+          "The Pilgrim's notice. A bead on a string is tied to its corner."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "shard",
+          "name": "Bone Shard",
+          "description": "A splinter of old bone, worn smooth and grey. It is lighter than\nit should be.",
+          "icon": "skull"
+        }
+      ]
+    },
+    {
       "id": "board_past_the_first_floor",
       "name": "Past the First Floor",
       "description": "The Veteran has posted a dare for the town's new blood: climb past\nthe Spire's first floor and come back to say so.\n\nWhere: the Spire's first floor, through the door at the north end\nof the town.",
@@ -106,6 +217,115 @@
         ],
         "in_progress": [
           "The Veteran's notice. Someone has written \"easy\" under it, and\nsomeone else has crossed that out."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_past_the_second_floor",
+      "name": "Past the Second Floor",
+      "description": "The Veteran has posted a second dare, for those who took the first:\nclimb past the Spire's second floor and come back to say so.\n\nWhere: the Spire's second floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "veteran",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Climb past the second floor",
+          "count": 1,
+          "kind": "floor_passed",
+          "filter": {
+            "floor": "2"
+          },
+          "note": "You climbed the second floor's stairs. The Veteran's purse is\npinned to the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 250,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "To those who've seen the first floor and think that's the Spire.\nIt isn't. The second floor is where I lost my shield arm.",
+          "Climb past it. Then come back and take what I've pinned here.\n— the Veteran, who climbed it once"
+        ],
+        "turn_in": [
+          "The Veteran's purse is where the notice said, heavier than the first.",
+          "\"Now you know. Don't go higher than you have to.\" — the Veteran"
+        ],
+        "in_progress": [
+          "The Veteran's notice. Someone has drawn a stair under it, and a\ngreat many marks at the foot of it."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_bellringers_debt",
+      "name": "The Bellringer's Debt",
+      "description": "The Bellringer has posted a notice, and will say what it is about\nonly to whoever comes and asks.\n\nWhere: the Bellringer, in the open field east of the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "bellringer",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": true,
+      "objectives": [
+        {
+          "label": "Ask the Bellringer about his debt",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "bellringer"
+          },
+          "line": [
+            "You read the notice. Good. I owe a debt I can't pay myself.",
+            "My sister went up the Spire, and on the second floor the dead\ndragged down those who climbed with her. I was not there.",
+            "Put ten of them down for me, on the second floor. Then the bell can rest."
+          ],
+          "note": "The Bellringer owes the ones who climbed with his sister. Put\ndown ten of the dead on the Spire's second floor, where they fell.\n\nWhere: the Spire's second floor, through the door at the north\nend of the town."
+        },
+        {
+          "label": "Second-floor monsters put down",
+          "count": 10,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "2",
+            "place": "spire"
+          },
+          "note": "Ten of them put down on the second floor. Go back to the notice\nboard: the Bellringer's pay is pinned there."
+        }
+      ],
+      "rewards": {
+        "gold": 400,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000003",
+            "name": "Superior Heal Potion",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "A DEBT, owed on the Spire's second floor, and too heavy for one\nwho rings bells for a living.",
+          "Come and find me and I'll tell you the rest. Pay's pinned here\nwhen it's done. — the Bellringer"
+        ],
+        "turn_in": [
+          "A purse is pinned under the Bellringer's notice, and two flasks\ntied to it with bell rope.",
+          "\"That's my debt paid. I'll ring for them tonight.\" — the Bellringer"
+        ],
+        "in_progress": [
+          "The Bellringer's notice, a small bell drawn in its corner."
         ]
       },
       "quest_items": []
@@ -255,6 +475,108 @@
         ],
         "in_progress": [
           "The Drover's notice, the odds struck out and written longer."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_penitents_confession",
+      "name": "The Penitent's Confession",
+      "description": "The Penitent kneels in the chapel every day and has never once gone\nup to the altar. He has written his confession down instead, and\nneeds another to carry it the last few steps.\n\nWhere: the Confessor, at the altar of the chapel.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "penitent",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Carry the confession to the Confessor",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "confessor"
+          },
+          "line": [
+            "From the Penitent? He sits ten paces from me every day.",
+            "He breaks the wax and reads, one page and then the next,\nand does not look up until the last.",
+            "Tell him it is heard. Tell him he may come up the aisle now."
+          ],
+          "note": "The Confessor read every page of the Penitent's confession. He\nsays it is heard. Go back to the notice board for the Penitent's\npay.",
+          "delivers": "confession"
+        }
+      ],
+      "rewards": {
+        "gold": 200,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "I have written down what I did. I cannot say it, and I cannot\nwalk the aisle to hand it to him. I have tried every day.",
+          "Take it to the Confessor for me. Do not read it. — the\nPenitent"
+        ],
+        "turn_in": [
+          "A purse is pinned under the Penitent's notice, and a line beneath\nhis name in a steadier hand than before:",
+          "\"I went up the aisle this morning. Thank you.\" — the Penitent"
+        ],
+        "in_progress": [
+          "The Penitent's notice, its corner torn as if he had come back to\ntake it down and could not."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "confession",
+          "name": "Sealed Confession",
+          "description": "Many pages, folded small and sealed with candle wax. The hand\non the outside shakes.",
+          "icon": "scroll"
+        }
+      ]
+    },
+    {
+      "id": "board_the_third_floor",
+      "name": "The Third Floor",
+      "description": "The Gravedigger has posted for the third floor. Whatever comes down\nthe Spire's stair comes from there, he says, and he is short of\nground to bury it in. Put fifteen of them down.\n\nWhere: the Spire's third floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "gravedigger",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Third-floor monsters put down",
+          "count": 15,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "3",
+            "place": "spire"
+          },
+          "note": "Fifteen of them put down on the third floor. The Gravedigger's\npay is on the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 320,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "THE THIRD FLOOR. Everything that comes down that stair comes\nfrom up there, and I've the bodies to show for it.",
+          "I'm out of ground. Put fifteen of them down where they stand and\nI'll pay for every one. — the Gravedigger"
+        ],
+        "turn_in": [
+          "A heavy purse is pinned under the Gravedigger's notice, earth\nstill on the knot.",
+          "\"Fifteen I won't have to dig for. Obliged.\" — the Gravedigger"
+        ],
+        "in_progress": [
+          "The Gravedigger's notice. Under it, in charcoal: \"Still digging.\""
         ]
       },
       "quest_items": []
