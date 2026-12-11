@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { QuestListPayload } from "@/assets/types/client";
 import { CAIRN, ORE, STRAYS, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
+import { questsPort, type QuestSocket } from "@/scenes/questPort";
 import { createQuestStore } from "@/stores/questStore";
 import type { NoticeBoardView } from "./noticeBoardModel";
 import { GameUiBridge, NO_FACTS, type UiRequest, type World, type WorldReport } from "./uiBridge";
 import { heardInterfaceSounds } from "./uiSceneSounds.standin";
 import {
   NOTICE_PICK_SOUNDS,
+  NOTICE_TAKE_SOUND,
   UiNoticeBoardSlot,
   nextNoticePick,
   type NoticeBoardPiece,
@@ -60,6 +62,9 @@ function onSlot(start: QuestListPayload = list()) {
   const { bridge, heard } = heardInterfaceSounds(new GameUiBridge());
   const built: BuiltBoard[] = [];
   let random = 0;
+  // the quest commands over a fake socket and the test's store, as the UI scene composes them over the app's
+  const sent: [string, unknown][] = [];
+  const socket: QuestSocket = { sendMessage: (action, payload) => void sent.push([action, payload]) };
   const slot = new UiNoticeBoardSlot(
     bridge,
     (wiring) => {
@@ -82,7 +87,7 @@ function onSlot(start: QuestListPayload = list()) {
       built.push(piece);
       return piece;
     },
-    { store, definitions: boardDefinitions, now: () => clock.now, random: () => random },
+    { store, definitions: boardDefinitions, now: () => clock.now, random: () => random, commands: questsPort(socket, store) },
   );
   bridge.report(town());
   slot.world(bridge.world);
@@ -93,7 +98,7 @@ function onSlot(start: QuestListPayload = list()) {
       slot.hear({ kind: "open" });
     });
   const shown = () => built.at(-1)!.shown.at(-1)!;
-  return { bridge, heard, slot, built, store, asked, clock, openBoard, shown, town, setRandom: (r: number) => (random = r), isTownOpen: () => open };
+  return { bridge, heard, slot, built, store, asked, clock, openBoard, shown, town, sent, setRandom: (r: number) => (random = r), isTownOpen: () => open };
 }
 
 describe("the notice board window's open and close (FS-S7HGK W6, W16)", () => {
@@ -279,5 +284,170 @@ describe("nextNoticePick (owner 2026-12-12)", () => {
     expect(nextNoticePick("notice_pick_1", 0)).toBe("notice_pick_2");
     expect(nextNoticePick("notice_pick_1", 0.99)).toBe("notice_pick_3");
     expect(nextNoticePick("notice_pick_2", 0.5)).toBe("notice_pick_3");
+  });
+});
+
+// FS-S7HGK §Change: The notice board window W15 (I-S7HGK-20): Accept and Turn in sent from the window through the
+// quest commands the card used, held until answered, a refusal's words standing until another notice is chosen or the
+// window closes, the window open after a success.
+describe("the notice board window's Accept and Turn in (FS-S7HGK W15)", () => {
+  const taken = (over: Partial<QuestListPayload> = {}) =>
+    list({ held: [...list().held, { quest_id: TALLOW.id, state: "in_progress", progress: [0] }], available: [CAIRN.id], ...over });
+
+  it("should send accept_quest once for the chosen available notice, the store waiting on it, and hold Accept until answered", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(TALLOW.id);
+    t.heard();
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    expect(t.sent).toEqual([["accept_quest", { quest_id: TALLOW.id }]]);
+    expect(t.store.getState().accepting).toBe(TALLOW.id);
+    expect(t.shown().details?.action).toEqual({ command: "accept_quest", label: "Accept", waiting: true });
+    // pressed again while it waits: nothing more goes
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    expect(t.sent).toHaveLength(1);
+    // nothing sounds as it goes: the paper comes off its pin as the server takes it
+    expect(t.heard()).toEqual([]);
+  });
+
+  it("should stay open after a successful accept, the notice Taken as the list lands, with the notice taken from its pin", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(TALLOW.id);
+    t.heard();
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    t.store.getState().apply(taken());
+    expect(t.slot.isOpen()).toBe(true);
+    expect(t.asked).toEqual([]);
+    expect(t.shown().chosen).toBe(TALLOW.id);
+    expect(t.shown().notices.find((n) => n.id === TALLOW.id)?.state).toBe("taken");
+    expect(t.shown().details?.action).toBeNull();
+    expect(t.heard()).toEqual([NOTICE_TAKE_SOUND]);
+  });
+
+  it("should send turn_in_quest once for a ready notice, held until answered; after it the notice is Done, the window open", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.heard();
+    expect(t.shown().details?.action).toEqual({ command: "turn_in_quest", label: "Turn in", waiting: false });
+    t.built[0].wiring.act("turn_in_quest", ORE.id);
+    t.built[0].wiring.act("turn_in_quest", ORE.id);
+    expect(t.sent).toEqual([["turn_in_quest", { quest_id: ORE.id }]]);
+    expect(t.shown().details?.action?.waiting).toBe(true);
+    expect(t.heard()).toEqual(["dialog_confirm"]);
+    t.store.getState().apply(list({ held: [list().held[0]], board_done: [STRAYS.id, ORE.id] }));
+    expect(t.slot.isOpen()).toBe(true);
+    expect(t.shown().notices.find((n) => n.id === ORE.id)?.state).toBe("done");
+    expect(t.shown().details).toMatchObject({ id: ORE.id, action: null });
+    expect(t.heard()).toEqual([]);
+  });
+
+  it("should send nothing for a notice in progress or done, nor for one not chosen", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(WOLVES.id);
+    t.built[0].wiring.act("turn_in_quest", WOLVES.id);
+    t.built[0].wiring.act("accept_quest", WOLVES.id);
+    t.built[0].wiring.choose(STRAYS.id);
+    t.built[0].wiring.act("accept_quest", STRAYS.id);
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    expect(t.sent).toEqual([]);
+  });
+
+  it("should stand a log_full refusal's words under Accept, the notice still available, and let Accept go", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(TALLOW.id);
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    t.store.getState().refuse({ command: "accept_quest", quest_id: TALLOW.id, message: "Your quest log is full.", reason: "log_full" });
+    expect(t.shown().details).toMatchObject({ refusal: "Your quest log is full.", action: { command: "accept_quest", waiting: false } });
+    expect(t.shown().notices.find((n) => n.id === TALLOW.id)?.state).toBe("available");
+  });
+
+  it("should stand a bag_full refusal's words under Turn in, the notice still ready", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.act("turn_in_quest", ORE.id);
+    t.store.getState().refuse({ command: "turn_in_quest", quest_id: ORE.id, message: "Your bag is full.", reason: "bag_full" });
+    expect(t.shown().details).toMatchObject({ refusal: "Your bag is full.", action: { command: "turn_in_quest", waiting: false } });
+    expect(t.shown().notices.find((n) => n.id === ORE.id)?.state).toBe("ready");
+  });
+
+  it("should clear a refusal's words as another notice is chosen, or a tab flipped", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.act("turn_in_quest", ORE.id);
+    t.store.getState().refuse({ command: "turn_in_quest", quest_id: ORE.id, message: "Your bag is full.", reason: "bag_full" });
+    t.built[0].wiring.choose(TALLOW.id);
+    expect(t.store.getState().refusal).toBeNull();
+    t.built[0].wiring.choose(ORE.id);
+    expect(t.shown().details?.refusal).toBeNull();
+    t.store.getState().refuse({ command: "turn_in_quest", quest_id: ORE.id, message: "Your bag is full.", reason: "bag_full" });
+    t.built[0].wiring.tab("weekly");
+    expect(t.store.getState().refusal).toBeNull();
+  });
+
+  it("should clear a refusal's words as the window closes, and leave another piece's refusal alone", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.store.getState().refuse({ command: "accept_quest", quest_id: TALLOW.id, message: "Your quest log is full.", reason: "log_full" });
+    t.slot.keys({ e: true, tab: false });
+    expect(t.store.getState().refusal).toBeNull();
+    t.openBoard();
+    const abandon = { command: "abandon_quest" as const, quest_id: WOLVES.id, message: "Not held.", reason: null };
+    t.store.getState().refuse(abandon);
+    t.built[1].wiring.choose(TALLOW.id);
+    t.slot.keys({ e: true, tab: false });
+    expect(t.store.getState().refusal).toEqual(abandon);
+  });
+
+  it("should keep the action held across another notice chosen while it waits, clearing an old refusal", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(TALLOW.id);
+    t.store.getState().refuse({ command: "accept_quest", quest_id: TALLOW.id, message: "Your quest log is full.", reason: "log_full" });
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    t.built[0].wiring.choose(ORE.id);
+    expect(t.shown().details?.action).toEqual({ command: "turn_in_quest", label: "Turn in", waiting: true });
+    t.built[0].wiring.act("turn_in_quest", ORE.id);
+    expect(t.sent).toEqual([["accept_quest", { quest_id: TALLOW.id }]]);
+  });
+
+  it("should let an accept go that the socket dropped on a reconnect, the window's Accept live again", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(TALLOW.id);
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    t.store.getState().dropAccept();
+    expect(t.shown().details?.action?.waiting).toBe(false);
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    expect(t.sent).toHaveLength(2);
+  });
+
+  it("should forget a command unanswered as the window closes; the answer still lands in the store", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(TALLOW.id);
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    t.slot.keys({ e: true, tab: false });
+    t.heard();
+    t.store.getState().apply(taken());
+    expect(t.heard()).toEqual([]);
+    t.openBoard();
+    t.built[1].wiring.choose(TALLOW.id);
+    expect(t.shown().details?.action).toBeNull();
+    t.built[1].wiring.tab("weekly");
+    expect(t.shown().details?.action).toEqual({ command: "accept_quest", label: "Accept", waiting: false });
+  });
+
+  it("should let the notice simply go when the list withdraws it before an Accept answers", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(TALLOW.id);
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    t.store.getState().apply(list({ available: [] }));
+    expect(t.shown().notices.some((n) => n.id === TALLOW.id)).toBe(false);
+    expect(t.shown().chosen).toBe(ORE.id);
+    expect(t.shown().details?.action?.waiting).toBe(false);
   });
 });

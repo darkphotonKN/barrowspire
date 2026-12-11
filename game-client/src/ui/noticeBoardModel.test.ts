@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { QuestListPayload } from "@/assets/types/client";
-import { questDefinition } from "@/data/quests";
+import { questDefinition, type QuestDef } from "@/data/quests";
 import { ASH, CAIRN, ORE, STRAYS, TALLOW, WOLVES, boardDefinitions as defs } from "@/data/boardQuests.fixture";
-import { questLog, type QuestDefinitions } from "@/stores/questStore";
+import { createQuestStore, questLog, type QuestDefinitions } from "@/stores/questStore";
 import {
   BOARD_TAB_EMPTY,
   RARITY_WORD,
@@ -11,7 +11,11 @@ import {
   noticeBoardView,
   noticeLie,
   noticeOf,
+  noticeWait,
   otherTab,
+  rewardItem,
+  waitOutcome,
+  windowRefusal,
   type BoardRow,
 } from "./noticeBoardModel";
 
@@ -214,5 +218,207 @@ describe("the notice board window's view (FS-S7HGK W7–W13)", () => {
   it("should name each rarity in words", () => {
     expect(Object.values(RARITY_WORD)).toEqual(["Common", "Uncommon", "Rare", "Epic", "Legendary"]);
     expect(noticeOf({ kind: "offer", quest: { ...TALLOW, rarity: "epic" } }).rarity).toBe("epic");
+  });
+});
+
+// FS-S7HGK §Change: The notice board window W14, W15 (I-S7HGK-20): the chosen notice's details pane, top to
+// bottom, and its action, with the wait on a command sent and a refusal's words.
+describe("the notice board window's details pane (FS-S7HGK W14)", () => {
+  const MINUTE = 60_000;
+  const NOW = Date.UTC(2026, 11, 11, 12, 48, 30);
+  const ROLLOVERS = { daily: NOW - 30_000 + 3 * 60 * MINUTE + 12 * MINUTE, weekly: NOW - 30_000 + 76 * 60 * MINUTE };
+  /** A stepped board quest: hear the Bellringer, carry his rope, put down ten; it pays gold, potions and a thing unplaced. */
+  const BELL: QuestDef = {
+    ...WOLVES,
+    id: "fixture_bell",
+    name: "The Bellringer's Debt",
+    poster: "bellringer",
+    rarity: "rare",
+    description: "The bell has not rung in a week.",
+    in_order: true,
+    objectives: [
+      { label: "Hear the Bellringer out", count: 1, kind: "npc_talked", filter: { npc: "bellringer" }, note: "He owes." },
+      { label: "Bell rope", count: 3, kind: "monster_killed", filter: {}, note: "Rope enough.", collects: "rope", source: "From the hanged on floor two." },
+      { label: "Dead put down on floor two", count: 10, kind: "monster_killed", filter: {}, note: "The floor is quiet." },
+    ],
+    rewards: {
+      gold: 400,
+      experience: 0,
+      items: [
+        { template_id: "aa900000-0000-0000-0000-000000000003", name: "Superior Heal Potion", quantity: 2 },
+        { template_id: "aa900000-0000-0000-0000-000000000009", name: "Something Strange", quantity: 1 },
+      ],
+    },
+  };
+  const withBell: QuestDefinitions = (id) => (id === BELL.id ? BELL : defs(id));
+  const pane = (source: Parameters<typeof noticeBoardView>[0], chosen: string, options: Parameters<typeof noticeBoardView>[5] = {}, tab: "daily" | "weekly" = "daily") =>
+    noticeBoardView(source, tab, chosen, NOW, withBell, { named: (id) => `the ${id}`, ...options }).details;
+
+  it("should give a held stepped quest with progress its lines in order: name, rarity, Posted by, time left, description, steps to the current one", () => {
+    const held = list({ held: [{ quest_id: BELL.id, state: "in_progress", progress: [1, 1, 0] }], board_rollovers: ROLLOVERS });
+    expect(pane(held, BELL.id)).toEqual({
+      id: BELL.id,
+      name: "The Bellringer's Debt",
+      rarity: "rare",
+      rarityWord: "Rare",
+      postedBy: "Posted by the bellringer",
+      timeLeft: "Daily · 3h 11m left",
+      description: "The bell has not rung in a week.",
+      objectives: [
+        { label: "Hear the Bellringer out", progress: "1 / 1", met: true },
+        { label: "Bell rope", progress: "1 / 3", met: false, source: "From the hanged on floor two." },
+      ],
+      gold: 400,
+      experience: 0,
+      items: [
+        expect.objectContaining({ name: "Superior Heal Potion", quantity: 2, icon: "potion_health" }),
+        expect.objectContaining({ name: "Something Strange", quantity: 1, icon: "generic", tip: null }),
+      ],
+      action: null,
+      refusal: null,
+    });
+  });
+
+  it("should give an available quest its objectives with their counts, no progress and no time left, and Accept", () => {
+    const offered = pane(list({ available: [WOLVES.id], board_rollovers: ROLLOVERS }), WOLVES.id);
+    expect(offered).toMatchObject({
+      postedBy: "Posted by the cottar",
+      timeLeft: null,
+      objectives: [{ label: "Wolves put down: 4", progress: null, met: false }],
+      action: { command: "accept_quest", label: "Accept", waiting: false },
+    });
+  });
+
+  it("should give an available stepped quest its first step alone, a one-count step with no count", () => {
+    expect(pane(list({ available: [BELL.id] }), BELL.id)?.objectives).toEqual([{ label: "Hear the Bellringer out", progress: null, met: false }]);
+  });
+
+  it("should give a ready quest its met objectives, its time left and Turn in", () => {
+    const ready = pane(list({ held: [{ quest_id: ORE.id, state: "ready_to_turn_in", progress: [4] }], board_rollovers: ROLLOVERS }), ORE.id);
+    expect(ready).toMatchObject({
+      postedBy: "Posted by the smith",
+      timeLeft: "Daily · 3h 11m left",
+      objectives: [{ label: "Wolves put down", progress: "4 / 4", met: true }],
+      action: { command: "turn_in_quest", label: "Turn in", waiting: false },
+    });
+  });
+
+  it("should give a held quest no time left without board_rollovers", () => {
+    expect(pane(list({ held: [{ quest_id: ORE.id, state: "ready_to_turn_in", progress: [4] }] }), ORE.id)?.timeLeft).toBeNull();
+  });
+
+  it("should give a done quest its every objective with its count, read only: no time left, no action", () => {
+    const done = pane(list({ board_done: [BELL.id], board_rollovers: ROLLOVERS }), BELL.id);
+    expect(done).toMatchObject({ timeLeft: null, action: null });
+    expect(done?.objectives.map((o) => o.label)).toEqual(["Hear the Bellringer out", "Bell rope: 3", "Dead put down on floor two: 10"]);
+  });
+
+  it("should give a plain notice no Posted by line", () => {
+    expect(pane(list({ available: [TALLOW.id] }), TALLOW.id)?.postedBy).toBeNull();
+  });
+
+  it("should stand no pane on an empty tab", () => {
+    expect(noticeBoardView(list(), "daily", null, NOW, withBell).details).toBeNull();
+  });
+
+  it("should hold the action while a command waits", () => {
+    expect(pane(list({ available: [WOLVES.id] }), WOLVES.id, { waiting: true })?.action).toEqual({
+      command: "accept_quest",
+      label: "Accept",
+      waiting: true,
+    });
+  });
+
+  it("should stand a refusal of the window's commands for the chosen quest in the server's words, and no other", () => {
+    const refused = (command: "accept_quest" | "turn_in_quest" | "abandon_quest", quest_id: string, message: string) => ({
+      ...list({ available: [WOLVES.id, TALLOW.id] }),
+      refusal: { command, quest_id, message, reason: null },
+    });
+    expect(pane(refused("accept_quest", WOLVES.id, "Your quest log is full."), WOLVES.id)?.refusal).toBe("Your quest log is full.");
+    expect(pane(refused("accept_quest", WOLVES.id, "Your quest log is full."), TALLOW.id)?.refusal).toBeNull();
+    expect(pane(refused("abandon_quest", WOLVES.id, "Not held."), WOLVES.id)?.refusal).toBeNull();
+    const bagFull = { ...list({ held: [{ quest_id: ORE.id, state: "ready_to_turn_in", progress: [4] }] }), refusal: { command: "turn_in_quest" as const, quest_id: ORE.id, message: "Your bag is full.", reason: "bag_full" as const } };
+    expect(pane(bagFull, ORE.id)).toMatchObject({ refusal: "Your bag is full.", action: { command: "turn_in_quest" } });
+  });
+});
+
+// FS-S7HGK W14: a reward item as the client reads it from its name: the bag's icon and its item tip.
+describe("a notice's reward item (FS-S7HGK W14)", () => {
+  it("should draw a Superior Heal Potion as the potion in its size's look, its tip with its size and heal", () => {
+    const potion = rewardItem({ template_id: "t", name: "Superior Heal Potion", quantity: 2 });
+    expect(potion).toMatchObject({ name: "Superior Heal Potion", quantity: 2, icon: "potion_health", look: { scale: 0.95 } });
+    expect(potion.look.tint).toBeDefined();
+    expect(potion.tip).toMatchObject({ name: "Superior Heal Potion", kind: "consumable", rarity: null, stats: [{ label: "Heals", value: "50% of max health" }] });
+  });
+
+  it("should draw the Restoring Draught by its name, a consumable", () => {
+    expect(rewardItem({ template_id: "t", name: "Restoring Draught", quantity: 3 })).toMatchObject({ icon: "restoring_draught", tip: { kind: "consumable" } });
+  });
+
+  it("should draw an item the client cannot place as generic, its tip its name alone", () => {
+    expect(rewardItem({ template_id: "t", name: "Something Strange", quantity: 1 })).toEqual({
+      name: "Something Strange",
+      quantity: 1,
+      icon: "generic",
+      look: { scale: 1 },
+      tip: null,
+    });
+  });
+});
+
+// FS-S7HGK W15: a command sent from the window, held until a new list or a new refusal answers it, as the card's.
+describe("the notice board window's wait on a command (FS-S7HGK W15)", () => {
+  it("should wait on an accept until it is answered, then say how", () => {
+    const store = createQuestStore();
+    store.getState().apply(list({ available: [WOLVES.id] }));
+    const wait = noticeWait("accept_quest", WOLVES.id, store.getState());
+    store.getState().sentAccept(WOLVES.id);
+    expect(waitOutcome(wait, store.getState())).toBe("waiting");
+    store.getState().apply(list({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [0] }] }));
+    expect(waitOutcome(wait, store.getState())).toBe("taken");
+  });
+
+  it("should end a wait on a refusal, though the list stands as it was", () => {
+    const store = createQuestStore();
+    store.getState().apply(list({ available: [WOLVES.id] }));
+    const wait = noticeWait("accept_quest", WOLVES.id, store.getState());
+    store.getState().sentAccept(WOLVES.id);
+    store.getState().refuse({ command: "accept_quest", quest_id: WOLVES.id, message: "Your quest log is full.", reason: "log_full" });
+    expect(waitOutcome(wait, store.getState())).toBe("refused");
+  });
+
+  it("should end a wait on an accept the socket let go (a reconnect), the list unanswered", () => {
+    const store = createQuestStore();
+    store.getState().apply(list({ available: [WOLVES.id] }));
+    const wait = noticeWait("accept_quest", WOLVES.id, store.getState());
+    store.getState().sentAccept(WOLVES.id);
+    store.getState().dropAccept();
+    expect(waitOutcome(wait, store.getState())).toBe("dropped");
+  });
+
+  it("should end a wait on a turn in at the next list, held or not, and not at a progress", () => {
+    const store = createQuestStore();
+    store.getState().apply(list({ held: [{ quest_id: ORE.id, state: "ready_to_turn_in", progress: [4] }] }));
+    const wait = noticeWait("turn_in_quest", ORE.id, store.getState());
+    store.getState().progress({ quest_id: ORE.id, objective: 0, progress: 4, state: "ready_to_turn_in" });
+    expect(waitOutcome(wait, store.getState())).toBe("waiting");
+    store.getState().apply(list({ board_done: [ORE.id] }));
+    expect(waitOutcome(wait, store.getState())).toBe("answered");
+  });
+
+  it("should call an accept answered by a list that does not hold the quest answered, not taken", () => {
+    const store = createQuestStore();
+    store.getState().apply(list({ available: [WOLVES.id] }));
+    const wait = noticeWait("accept_quest", WOLVES.id, store.getState());
+    // a list that drops the accept's own wait: the store's answer elsewhere, as a rollover's withdrawal
+    store.getState().apply(list({ available: [] }));
+    expect(waitOutcome(wait, store.getState())).toBe("answered");
+  });
+
+  it("should tell the window's commands' refusals from another piece's", () => {
+    expect(windowRefusal({ command: "accept_quest", quest_id: "q", message: "m", reason: null })).toBe(true);
+    expect(windowRefusal({ command: "turn_in_quest", quest_id: "q", message: "m", reason: null })).toBe(true);
+    expect(windowRefusal({ command: "abandon_quest", quest_id: "q", message: "m", reason: null })).toBe(false);
+    expect(windowRefusal(null)).toBe(false);
   });
 });

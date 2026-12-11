@@ -3,11 +3,13 @@
  * window at the view's centre, above the corner row, no taller than the view leaves it. Its title band
  * across the top; under it the Daily and Weekly tabs with the countdown beside them (W9); under them, on the
  * left, the wooden board with six notices on it, three across and two down, and the page turn at its foot
- * (W10); on the right, the details pane (W13, W14). Phaser-free, so the frame is tested on its own;
+ * (W10); on the right, the details pane (W13, W14): its details, scrolled under the wheel past its height, with
+ * their scroll mark down its right edge, and under them, fixed, the action and a refusal's words (W15). Phaser-free, so the frame is tested on its own;
  * `NoticeBoardPanel` draws into it.
  */
 
 import { CORNER_ROW_CLEARANCE, type CornerView, type Rect } from "./hudCornerLayout";
+import { bodyScrollTrack } from "./letterPanelLayout";
 import { PANEL_TITLE_BAND } from "./panelFrame";
 
 /** Wide enough for three notices across and a readable pane beside them; inside the narrowest logical view (1080). */
@@ -44,6 +46,12 @@ const PAGE_W = 48;
 /** The most a paper stands in its cell, and the room it keeps from the cell's edges for its tilt. */
 const PAPER_MAX = { width: 168, height: 180 };
 const PAPER_MARGIN = { x: 10, y: 12 };
+/** The pane's foot under its details: the action, and room for two lines of a refusal's words under it. */
+const PANE_FOOT_H = 70;
+const ACTION_W = 96;
+const ACTION_H = 24;
+const ACTION_GAP = 10;
+const REFUSAL_GAP = 6;
 
 export interface NoticeBoardFrame {
   panel: Rect;
@@ -63,6 +71,13 @@ export interface NoticeBoardFrame {
   next: Rect;
   /** The details pane, right of the board. */
   pane: Rect;
+  /** The pane's details, scrolled under the wheel past their height (W14), and their scroll mark's track down its right edge. */
+  details: Rect;
+  track: Rect;
+  /** Accept or Turn in, under the details (W15). */
+  action: Rect;
+  /** A refusal's words under the action: their left, top and the width they wrap at (W15). */
+  refusal: { x: number; y: number; width: number };
 }
 
 /** The window's frame in `view` (logical units). */
@@ -93,6 +108,9 @@ export function noticeBoardFrame(view: CornerView): NoticeBoardFrame {
   const footMid = board.y + board.height - FOOT_H / 2;
   const middle = board.x + board.width / 2;
   const paneX = board.x + board.width + PANE_GAP;
+  const pane = { x: paneX, y: tabTop, width: x + NOTICE_BOARD_W - PAD - paneX, height: bottom - tabTop };
+  const details = { ...pane, height: pane.height - PANE_FOOT_H };
+  const action = { x: pane.x, y: details.y + details.height + ACTION_GAP, width: ACTION_W, height: ACTION_H };
   return {
     panel,
     tabs: { x: board.x, y: tabTop, height: NOTICE_TAB_H },
@@ -103,7 +121,11 @@ export function noticeBoardFrame(view: CornerView): NoticeBoardFrame {
     previous: { x: middle - PAGE_W / 2 - TURN_W, y: footMid - TURN_H / 2, width: TURN_W, height: TURN_H },
     page: { x: middle, y: footMid },
     next: { x: middle + PAGE_W / 2, y: footMid - TURN_H / 2, width: TURN_W, height: TURN_H },
-    pane: { x: paneX, y: tabTop, width: x + NOTICE_BOARD_W - PAD - paneX, height: bottom - tabTop },
+    pane,
+    details,
+    track: bodyScrollTrack(details),
+    action,
+    refusal: { x: pane.x, y: action.y + action.height + REFUSAL_GAP, width: pane.width },
   };
 }
 

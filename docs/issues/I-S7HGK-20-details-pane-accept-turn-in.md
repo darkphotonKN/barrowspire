@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-20
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-19]
 labels: [ready-for-agent]
@@ -18,12 +18,12 @@ Implements FS-S7HGK §Change: The notice board window (Requirements W14, W15)
 
 ## Acceptance Criteria
 
-- [ ] Pane model: an available, an in-progress, a ready and a done board quest each give W14's lines in order; Posted by only with a poster; time left only while held and with `board_rollovers`.
-- [ ] Reward items: a Superior Heal Potion reward shows its potion icon and a tip with its size and heal; an unknown name shows `generic` and its name.
-- [ ] Accept sends `accept_quest` once and is inert until answered; Turn in likewise `turn_in_quest`; neither for in progress or done.
-- [ ] A `log_full` refusal's words stand under Accept; `bag_full` under Turn in; choosing another notice or closing clears them; the notice keeps its state.
-- [ ] After a successful accept the window stays open and the notice wears Taken once the list lands; after a turn-in, Done.
-- [ ] Client vitest, lint, lint:fence, `tsc --noEmit` green.
+- [x] Pane model: an available, an in-progress, a ready and a done board quest each give W14's lines in order; Posted by only with a poster; time left only while held and with `board_rollovers`.
+- [x] Reward items: a Superior Heal Potion reward shows its potion icon and a tip with its size and heal; an unknown name shows `generic` and its name.
+- [x] Accept sends `accept_quest` once and is inert until answered; Turn in likewise `turn_in_quest`; neither for in progress or done.
+- [x] A `log_full` refusal's words stand under Accept; `bag_full` under Turn in; choosing another notice or closing clears them; the notice keeps its state.
+- [x] After a successful accept the window stays open and the notice wears Taken once the list lands; after a turn-in, Done.
+- [x] Client vitest, lint, lint:fence, `tsc --noEmit` green.
 
 ## Expected files
 

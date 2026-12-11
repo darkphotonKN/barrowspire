@@ -7,10 +7,18 @@
  * moved here unchanged as the card went: the window reuses them, never rewrites them. On them the window's
  * own: each row as a notice with its state (available, taken, ready, done, W11), its rarity (W8), and its
  * tilt and paper fixed by its quest id (W7), so a redraw never reshuffles the board; the countdown to the
- * shown tab's rollover (W9, X21); and the chosen notice (W13).
+ * shown tab's rollover (W9, X21); and the chosen notice (W13). For the chosen notice, its details pane (W14):
+ * its words, its objectives as the quest log words them, its rewards with each item's icon and item tip as the
+ * client reads them from the item's name; and its action (W15), with the wait on a command sent and a refusal's
+ * words.
  */
 
-import { questDefinition, type QuestDef, type QuestRarity } from "@/data/quests";
+import { ActionType } from "@/assets/types/client";
+import { npcName } from "@/data/npcNames";
+import { postedBy, questDefinition, type QuestDef, type QuestItemReward, type QuestRarity } from "@/data/quests";
+import { itemView, type ItemView } from "@/items/itemView";
+import { itemIcon, type ItemIconName } from "@/render/art/itemIcons";
+import { iconLook, type IconLook } from "@/render/art/potionLooks";
 import {
   NOTICE_BOARD,
   questsDoneOnBoard,
@@ -20,9 +28,11 @@ import {
   type HeldQuestView,
   type QuestDefinitions,
   type QuestListView,
+  type QuestCommandRefusal,
   type QuestStoreState,
 } from "@/stores/questStore";
-import { boardCountdown } from "./boardTimeLeft";
+import { boardCountdown, timeLeftLabel } from "./boardTimeLeft";
+import { objectiveLines } from "./questLogModel";
 
 // ---- the board's rows and tabs (FS-S7HGK R22, §Change X22, X23), moved from the card's questTalk.ts ----
 
@@ -185,10 +195,20 @@ export interface NoticeBoardView {
   empty: string | null;
   /** The chosen notice's quest id (W13); none on an empty tab. */
   chosen: string | null;
+  /** The chosen notice's details pane (W14, W15); none on an empty tab. */
+  details: NoticeDetails | null;
 }
 
-/** What the window reads of the quest store: the list, its done quests and its rollover moments. */
-export type NoticeBoardSource = BoardRowsView & Partial<Pick<QuestStoreState, "board_rollovers">>;
+/** What the window reads of the quest store: the list, its done quests, its rollover moments and the last refusal. */
+export type NoticeBoardSource = BoardRowsView & Partial<Pick<QuestStoreState, "board_rollovers" | "refusal">>;
+
+/** How the pane is drawn beside the store: whether a command of the window's waits, and whose name an NPC id is. */
+export interface NoticePaneOptions {
+  /** A command sent from the window and not yet answered: the action is held (W15). */
+  waiting?: boolean;
+  /** An NPC's name by its id, for "Posted by": the NPC names table's. */
+  named?: (npcId: string) => string;
+}
 
 /**
  * The window from the quest store now (W9–W13), `tab` shown and `chosen` the notice chosen before: kept while
@@ -202,9 +222,12 @@ export function noticeBoardView(
   chosen: string | null,
   now: number,
   definitions: QuestDefinitions = questDefinition,
+  pane: NoticePaneOptions = {},
 ): NoticeBoardView {
-  const notices = boardRows(source, definitions, tab).map(noticeOf);
+  const rows = boardRows(source, definitions, tab);
+  const notices = rows.map(noticeOf);
   const kept = chosen !== null && notices.some((n) => n.id === chosen) ? chosen : (notices[0]?.id ?? null);
+  const row = rows[notices.findIndex((n) => n.id === kept)];
   const moment = source.board_rollovers?.[tab];
   return {
     tab,
@@ -213,7 +236,170 @@ export function noticeBoardView(
     notices,
     empty: notices.length > 0 ? null : BOARD_TAB_EMPTY[tab],
     chosen: kept,
+    details: row ? noticeDetails(row, source, now, pane) : null,
   };
+}
+
+// ---- the details pane (W14) and its action (W15) ----
+
+/** The pane's action words (W15). */
+export const ACCEPT = "Accept";
+export const TURN_IN = "Turn in";
+
+/** The commands the window sends (W15), the card's: whose refusals it shows and clears. */
+export type NoticeCommand = typeof ActionType.AcceptQuest | typeof ActionType.TurnInQuest;
+const WINDOW_COMMANDS: readonly string[] = [ActionType.AcceptQuest, ActionType.TurnInQuest];
+
+/** One objective in the pane: its label, its `n / count` while the quest is held, met, and a collecting one's source line. */
+export interface NoticeObjective {
+  label: string;
+  /** `n / count` while held; none on an available or a done notice, whose label carries its count. */
+  progress: string | null;
+  met: boolean;
+  source?: string;
+}
+
+/** One reward item (W14): its name and quantity, the bag's icon and look for it, and its item tip; none for one the client cannot place. */
+export interface NoticeRewardItem {
+  name: string;
+  quantity: number;
+  icon: ItemIconName;
+  look: IconLook;
+  /** The bag's item tip over what its name tells (`itemView`); none for an item drawn `generic`, whose tip is its name. */
+  tip: ItemView | null;
+}
+
+/** The pane's action (W15): Accept on an available notice, Turn in on a ready one, held while a command waits. */
+export interface NoticeAction {
+  command: NoticeCommand;
+  label: string;
+  waiting: boolean;
+}
+
+/** The chosen notice's details pane, top to bottom (W14), and its action (W15). */
+export interface NoticeDetails {
+  id: string;
+  name: string;
+  rarity: NoticeRarity;
+  /** Its rarity in words, in its colour, so the colour is never alone (W8). */
+  rarityWord: string;
+  /** "Posted by <name>" for a quest with a poster (R21); none. */
+  postedBy: string | null;
+  /** "Daily · 3h 12m left" while held in progress or ready, with `board_rollovers` (X20); none. */
+  timeLeft: string | null;
+  description: string;
+  objectives: NoticeObjective[];
+  gold: number;
+  experience: number;
+  items: NoticeRewardItem[];
+  /** None while in progress (its progress shows) or done (read only). */
+  action: NoticeAction | null;
+  /** The server's words refusing the window's command for this quest (W15); none. */
+  refusal: string | null;
+}
+
+/** The pane for a board row (W14, W15). */
+function noticeDetails(row: BoardRow, source: NoticeBoardSource, now: number, pane: NoticePaneOptions): NoticeDetails {
+  const held = row.kind === "ready" || row.kind === "progress" ? row.quest : undefined;
+  const quest = row.kind === "offer" || row.kind === "done" ? row.quest : row.quest.definition;
+  const rarity = quest.rarity || "common";
+  const command = row.kind === "offer" ? ActionType.AcceptQuest : row.kind === "ready" ? ActionType.TurnInQuest : null;
+  return {
+    id: quest.id,
+    name: quest.name,
+    rarity,
+    rarityWord: RARITY_WORD[rarity],
+    postedBy: postedBy(quest, pane.named ?? npcName),
+    timeLeft: held ? timeLeftLabel(quest, held.state, source.board_rollovers, now) : null,
+    description: quest.description,
+    objectives: held ? objectiveLines(quest, held.objectives) : unheldObjectives(quest, row.kind === "done"),
+    gold: quest.rewards.gold,
+    experience: quest.rewards.experience,
+    items: quest.rewards.items.map(rewardItem),
+    action: command && { command, label: command === ActionType.AcceptQuest ? ACCEPT : TURN_IN, waiting: pane.waiting ?? false },
+    refusal: windowRefusal(source.refusal) && source.refusal?.quest_id === quest.id ? source.refusal.message : null,
+  };
+}
+
+/**
+ * A quest's objectives not held (W14): each label with its count when more than one. A stepped quest (`in_order`)
+ * shows its steps up to the current one: its first while available, every one once done.
+ */
+function unheldObjectives(quest: QuestDef, done: boolean): NoticeObjective[] {
+  const shown = quest.in_order && !done ? quest.objectives.slice(0, 1) : quest.objectives;
+  return shown.map((o) => ({ label: o.count > 1 ? `${o.label}: ${o.count}` : o.label, progress: null, met: false }));
+}
+
+/** The kind of item an icon names, for the item tip's badge; a plain icon that is no consumable is an item. */
+const KIND_OF: Partial<Record<ItemIconName, string>> = {
+  potion_health: "consumable",
+  potion_mana: "consumable",
+  vial_tonic: "consumable",
+  antidote: "consumable",
+  restoring_draught: "consumable",
+};
+const WEAPON_ICON = /^(sword|dagger|axe|mace|spear|bow|staff)_t\d$/;
+const ARMOR_ICON = /^(helm|cuirass|gauntlets|greaves|boots)_t\d$/;
+
+function kindOf(icon: ItemIconName): string {
+  if (WEAPON_ICON.test(icon)) return "weapon";
+  if (ARMOR_ICON.test(icon)) return "armor";
+  return KIND_OF[icon] ?? (icon.startsWith("ring_") ? "ring" : "item");
+}
+
+/**
+ * A reward item as the client reads it from its name (W14): the golden carries its template id, name and quantity
+ * only, so its icon is the bag's resolver over its name (`itemIcon`; a sized potion's size, FS-P9G8R) and its tip the
+ * bag's item tip over what the name tells: a sized potion's size and heal. An item it cannot place is drawn
+ * `generic`, its tip its name (Edge States).
+ */
+export function rewardItem(reward: QuestItemReward): NoticeRewardItem {
+  const icon = itemIcon({ name: reward.name });
+  const placed = icon !== "generic";
+  return {
+    name: reward.name,
+    quantity: reward.quantity,
+    icon,
+    look: iconLook({ name: reward.name }),
+    tip: placed ? itemView({ item_id: "", entity_id: "", name: reward.name, quantity: reward.quantity, item_type: kindOf(icon) }) : null,
+  };
+}
+
+/** Whether a refusal is of the window's commands (W15), the ones it shows and clears; another piece's is left alone. */
+export function windowRefusal(refusal: QuestCommandRefusal | null | undefined): refusal is QuestCommandRefusal {
+  return !!refusal && WINDOW_COMMANDS.includes(refusal.command);
+}
+
+/** A command of the window's sent and not yet answered (W15): the list and the refusal it was sent under. */
+export interface NoticeWait {
+  command: NoticeCommand;
+  questId: string;
+  available: readonly string[];
+  refusal: QuestCommandRefusal | null;
+}
+
+/** The wait on `command` for `questId`, taken from the store as it stands just before the command goes. */
+export function noticeWait(command: NoticeCommand, questId: string, state: Pick<QuestStoreState, "available" | "refusal">): NoticeWait {
+  return { command, questId, available: state.available, refusal: state.refusal };
+}
+
+/**
+ * How a wait stands now (W15), as the card judged it: `refused` by a new refusal; answered by a new quest list
+ * (every list replaces the available ids, a progress does not), `taken` when it is an accept's and the list holds
+ * the quest; `dropped` for an accept the socket let go as it closed (a reconnect, FS-JSMBB Edge States); else
+ * still `waiting`.
+ */
+export function waitOutcome(
+  wait: NoticeWait,
+  state: Pick<QuestStoreState, "available" | "refusal" | "held" | "accepting">,
+): "waiting" | "refused" | "taken" | "answered" | "dropped" {
+  if (state.refusal !== wait.refusal) return "refused";
+  if (state.available !== wait.available) {
+    const accepted = wait.command === ActionType.AcceptQuest && state.held.some((q) => q.quest_id === wait.questId);
+    return accepted ? "taken" : "answered";
+  }
+  if (wait.command === ActionType.AcceptQuest && state.accepting !== wait.questId) return "dropped";
+  return "waiting";
 }
 
 /** The other tab: Tab flips to it (W16, X22). */

@@ -118,6 +118,19 @@ describe("itemIcon over the two wire shapes", () => {
     expect(itemIcon({ name: "Iron Key" })).toBe("generic");
   });
 
+  // FS-S7HGK §Change W14: a quest's reward item carries only its template's name, so a sized health potion
+  // (FS-P9G8R) is known by its name alone, as the antidote and the draught are
+  it.each(["Lesser Heal Potion", "Greater Heal Potion", "Superior Heal Potion", "Grand Heal Potion"])(
+    "should draw the sized potion %s by its name alone as the health potion",
+    (name) => {
+      expect(itemIcon({ name })).toBe("potion_health");
+    },
+  );
+
+  it("should not take a potion of any other name for a sized potion", () => {
+    expect(itemIcon({ name: "Heal Potion of Doubt" })).toBe("generic");
+  });
+
   it("should draw an item with no name as generic", () => {
     expect(itemIcon({})).toBe("generic");
   });

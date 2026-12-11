@@ -18,7 +18,16 @@
  * clock passes each whole minute (`sync`, each frame), so the countdown is never stale (W9, X21): every
  * rollover falls on a whole minute, so it reads differently only then (`timeLeftSpan`).
  *
- * The details pane's Accept and Turn in are I-S7HGK-20's: the piece's wiring is where they join.
+ * The details pane's Accept and Turn in (W15) go from the window itself through the quest commands the card
+ * used (`questsPort`'s `accept`, the store's wait on an accept included, and `turnIn`; ADR-0085 Decision 3:
+ * composing them reads only the quest id), for the chosen notice alone, and are held, drawn inert, until a new
+ * quest list or a new refusal answers, as the card judged it (`waitOutcome`); an accept the socket let go as it
+ * closed (a reconnect) is let go here too. Turn in sounds the card's confirm as it goes; Accept sounds nothing
+ * until the list that holds the quest lands, then the notice comes off its pin (`notice_take`, owner 2026-12-12).
+ * A refusal of the window's commands stands in the pane until another notice is chosen (a tab flipped too) or the
+ * window closes, which clears it, as a card's close clears its own; another piece's refusal is left alone. A
+ * success leaves the window open, the notice taking its new state as the list lands. A command unanswered as the
+ * window closes is forgotten here; its answer still lands in the store.
  *
  * Phaser-free: the UI scene hands it the builder (`mountNoticeBoard` on itself), so the wiring is tested on
  * its own.
@@ -28,7 +37,18 @@ import type { StoreApi } from "zustand";
 import type { UiEffect } from "@/audio/uiSounds";
 import { useQuestStore, type QuestDefinitions, type QuestStoreState } from "@/stores/questStore";
 import { timeLeftSpan } from "./boardTimeLeft";
-import { noticeBoardView, otherTab, type BoardTab, type NoticeBoardView } from "./noticeBoardModel";
+import type { QuestsPort } from "@/scenes/questPort";
+import {
+  noticeBoardView,
+  noticeWait,
+  otherTab,
+  waitOutcome,
+  windowRefusal,
+  type BoardTab,
+  type NoticeBoardView,
+  type NoticeCommand,
+  type NoticeWait,
+} from "./noticeBoardModel";
 import type { NoticeBoardMessage, UiBridge, WorldReport } from "./uiBridge";
 
 /** The window as the UI scene keeps it. `NoticeBoardPanel` is one. */
@@ -60,6 +80,8 @@ export interface NoticeBoardWiring {
   choose(questId: string): void;
   /** Another page of notices shown (W10). */
   paged(): void;
+  /** The pane's Accept or Turn in pressed for the chosen notice (W15). */
+  act(command: NoticeCommand, questId: string): void;
   /** The pointer came onto a control: `menu_hover`, as every HUD button's. */
   hovered(): void;
 }
@@ -74,6 +96,8 @@ export interface NoticeBoardDeps {
   now?: () => number;
   /** Picks a paper rustle: a number in [0, 1); `Math.random`. */
   random?: () => number;
+  /** The quest commands the card used, over the app's socket (W15). None, and nothing is sent. */
+  commands?: Pick<QuestsPort, "accept" | "turnIn">;
 }
 
 /** What of the bridge the slot reads, asks, acts and plays through. */
@@ -82,7 +106,7 @@ export type NoticeBoardBridge = Pick<UiBridge, "world" | "act" | "play" | "reque
 /** The three soft paper rustles a notice chosen plays (owner, 2026-12-12). */
 export const NOTICE_PICK_SOUNDS = ["notice_pick_1", "notice_pick_2", "notice_pick_3"] as const satisfies readonly UiEffect[];
 
-/** The firmer sound of a notice pulled from its pin: Accept's, which I-S7HGK-20 plays. */
+/** The firmer sound of a notice pulled from its pin: Accept's, played as the list that holds the quest lands (W15). */
 export const NOTICE_TAKE_SOUND = "notice_take" as const satisfies UiEffect;
 
 /** A rustle other than `last`, picked by `random` in [0, 1) from the other two (one of the three with none last). */
@@ -108,6 +132,8 @@ export class UiNoticeBoardSlot {
   private drawnSpan: number | undefined;
   /** The rustle last played, so the next is another. */
   private lastPick: UiEffect | null = null;
+  /** A command sent from the window and not yet answered (W15): the pane's action is held while it stands. */
+  private wait: NoticeWait | null = null;
   private unsubscribe: (() => void) | null = null;
   private readonly store: StoreApi<QuestStoreState>;
 
@@ -134,10 +160,12 @@ export class UiNoticeBoardSlot {
       tab: (tab) => this.showTab(tab),
       choose: (questId) => this.choose(questId),
       paged: () => this.bridge.act(() => this.bridge.play("menu_click")),
+      act: (command, questId) => this.send(command, questId),
       hovered: () => this.bridge.play("menu_hover"),
     });
     this.tab = "daily";
     this.chosen = null;
+    this.wait = null;
     this.piece.open();
     this.redraw();
     // the store changing redraws the open window (W17)
@@ -202,6 +230,7 @@ export class UiNoticeBoardSlot {
     this.bridge.act(() => {
       this.tab = tab;
       this.chosen = null;
+      this.clearRefusal();
       this.redraw();
     });
   }
@@ -215,13 +244,55 @@ export class UiNoticeBoardSlot {
       this.bridge.play(rustle);
       this.lastPick = rustle;
       this.chosen = questId;
+      this.clearRefusal();
       this.redraw();
     });
   }
 
+  /**
+   * The pane's action pressed (W15): its command sent for the chosen notice while that notice offers it and no
+   * command waits, the wait taken just before it goes, so the store's own change as it goes is not its answer.
+   */
+  private send(command: NoticeCommand, questId: string): void {
+    const commands = this.deps.commands;
+    const action = this.view().details;
+    if (!commands || this.wait || action?.id !== questId || action.action?.command !== command) return;
+    this.bridge.act(() => {
+      this.wait = noticeWait(command, questId, this.store.getState());
+      if (command === "turn_in_quest") {
+        // a yes that commits the player, as the card's Turn in (FS-WDM0X § Change M12)
+        this.bridge.play("dialog_confirm");
+        commands.turnIn(questId);
+      } else commands.accept(questId);
+      this.redraw();
+    });
+  }
+
+  /** A wait answered is let go (W15): an accept the list holds takes the notice from its pin as it lands. */
+  private settle(): void {
+    if (!this.wait) return;
+    const outcome = waitOutcome(this.wait, this.store.getState());
+    if (outcome === "waiting") return;
+    this.wait = null;
+    if (outcome === "taken") this.bridge.play(NOTICE_TAKE_SOUND);
+  }
+
+  /**
+   * A refusal of the window's commands cleared (W15): another notice chosen, or the window closed. A wait standing
+   * takes the cleared refusal as the one it was sent under, so the clearing is never its answer.
+   */
+  private clearRefusal(): void {
+    const state = this.store.getState();
+    if (!windowRefusal(state.refusal)) return;
+    if (this.wait) this.wait = { ...this.wait, refusal: null };
+    state.clearRefusal();
+  }
+
   /** The window now; the chosen notice kept as the one the view chose, so one that left gives way to the first. */
   private view(): NoticeBoardView {
-    const view = noticeBoardView(this.store.getState(), this.tab, this.chosen, this.now(), this.deps.definitions);
+    const view = noticeBoardView(this.store.getState(), this.tab, this.chosen, this.now(), this.deps.definitions, {
+      waiting: this.wait !== null,
+    });
     this.chosen = view.chosen;
     return view;
   }
@@ -232,6 +303,7 @@ export class UiNoticeBoardSlot {
 
   private redraw(): void {
     if (!this.piece?.isOpen()) return;
+    this.settle();
     this.drawnSpan = timeLeftSpan(this.now());
     this.piece.show(this.view());
   }
@@ -246,7 +318,10 @@ export class UiNoticeBoardSlot {
     this.unsubscribe = null;
     const piece = this.piece;
     this.piece = null;
+    this.wait = null;
     if (!piece) return;
+    // the window's refusal goes with it, as a card's close clears its own (W15)
+    this.clearRefusal();
     piece.close();
     piece.destroy();
   }

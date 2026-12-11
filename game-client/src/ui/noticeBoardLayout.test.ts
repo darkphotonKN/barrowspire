@@ -56,6 +56,22 @@ describe("noticeBoardFrame (FS-S7HGK W6, W9, W10)", () => {
   });
 });
 
+describe("the details pane's parts (FS-S7HGK W14, W15)", () => {
+  it.each(VIEWS)("should stand the scrolled details over the action and the refusal's words, all in the pane, at $width x $height", (view) => {
+    const { pane, details, track, action, refusal } = noticeBoardFrame(view);
+    expect(within(details, pane)).toBe(true);
+    expect(within(action, pane)).toBe(true);
+    expect(within(track, details)).toBe(true);
+    expect(track.x + track.width).toBe(details.x + details.width);
+    // the action under the details, the refusal's words under the action, inside the pane
+    expect(action.y).toBeGreaterThanOrEqual(details.y + details.height);
+    expect(refusal.y).toBeGreaterThanOrEqual(action.y + action.height);
+    expect(refusal.y + 28).toBeLessThanOrEqual(pane.y + pane.height);
+    expect(refusal.width).toBeLessThanOrEqual(pane.width);
+    expect(details.height).toBeGreaterThan(260);
+  });
+});
+
 describe("paperIn (FS-S7HGK W7)", () => {
   it("should centre a paper in its cell, inside it with room for its tilt", () => {
     const { cells } = noticeBoardFrame({ width: LOGICAL_MIN_WIDTH, height: LOGICAL_HEIGHT });
