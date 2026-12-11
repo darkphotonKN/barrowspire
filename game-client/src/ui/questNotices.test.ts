@@ -40,10 +40,10 @@ describe("progressNotice (FS-VHYYH R57)", () => {
       before({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [14] }] }),
       { quest_id: "thin_the_dead", objective: 0, progress: 15, state: "ready_to_turn_in" },
     );
+    // no quest named: the banner is the turn-in's now (owner, 2026-12-11)
     expect(notice).toEqual({
       kind: "ready",
       text: "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in.",
-      quest: "Thin the Dead",
     });
   });
 
@@ -73,6 +73,14 @@ describe("rewardedNotice (FS-VHYYH R57, story 16)", () => {
       text: "Thin the Dead turned in: 150 gold, 300 experience, Superior Heal Potion.",
       received: true,
     });
+  });
+
+  // owner, 2026-12-11, at the browser check: the quest complete banner shows as the reward is taken
+  it("should name the quest, the banner's words, for the turn-in itself alone, never for owed rewards paid at a seat", () => {
+    expect(rewardedNotice(rewarded({ at_turn_in: true }))?.quest).toBe("Thin the Dead");
+    expect(rewardedNotice(rewarded({ at_turn_in: true, state: "paying_out", given: { gold: 0, experience: 0, items: [] } }))?.quest).toBe("Thin the Dead");
+    expect(rewardedNotice(rewarded({ at_turn_in: false }))?.quest).toBeUndefined();
+    expect(rewardedNotice(rewarded())?.quest).toBeUndefined();
   });
 
   // owner, 2026-12-11, at the quests browser check: the reward's coins sound only when something came to hand
@@ -152,6 +160,7 @@ describe("isQuestRewarded (FS-VHYYH R47)", () => {
     ["an item without a template", { ...rewarded(), given: { gold: 0, experience: 0, items: [{ quantity: 1 }] } }],
     ["a mailed that is not an object", { ...rewarded(), mailed: 150 }],
     ["a mailed gold that is not a count", { ...rewarded(), mailed: { gold: -1 } }],
+    ["an at_turn_in that is not a boolean", { ...rewarded(), at_turn_in: "yes" }],
   ])("should drop one with %s", (_why, payload) => {
     expect(isQuestRewarded(payload)).toBe(false);
   });

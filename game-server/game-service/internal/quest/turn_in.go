@@ -294,7 +294,7 @@ func (m *Module) turnIn(ctx context.Context, memberID uuid.UUID, t *tracker, que
 	}
 
 	m.sendList(memberID, t)
-	m.sendRewarded(memberID, questID, state, given, mailed)
+	m.sendRewarded(memberID, questID, state, given, mailed, true)
 	return nil
 }
 
@@ -568,9 +568,11 @@ func (m *Module) settle(ctx context.Context, memberID uuid.UUID, t *tracker, c C
 }
 
 // sendRewarded sends the member what one step of a turn-in gave and what it
-// mailed (R47).
-func (m *Module) sendRewarded(memberID uuid.UUID, questID string, state State, given Given, mailed Mailed) {
-	payload := map[string]interface{}{"quest_id": questID, "state": string(state), "given": given.payload(), "mailed": mailed.payload()}
+// mailed (R47). atTurnIn is whether the step is the turn-in itself, not owed
+// rewards paid at a later seat: the client shows the quest complete banner
+// for the turn-in alone (R57; owner, 2026-12-11, at the browser check).
+func (m *Module) sendRewarded(memberID uuid.UUID, questID string, state State, given Given, mailed Mailed, atTurnIn bool) {
+	payload := map[string]interface{}{"quest_id": questID, "state": string(state), "given": given.payload(), "mailed": mailed.payload(), "at_turn_in": atTurnIn}
 	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestRewarded), payload); err != nil {
 		slog.Warn("Quest rewards not told", "member_id", memberID, "quest_id", questID, "error", err)
 	}

@@ -12,7 +12,8 @@ import { UiQuestBannerSlot, hearQuestBanners } from "./uiSceneQuestBanner";
 // once it has left they play in order, the banner and its ready line at the same moment. A stuck card
 // holds them no longer than the cap. With no card up nothing waits.
 
-const ready = (quest: string): QuestNotice => ({ kind: "ready", text: `Kills: 15 / 15. ${quest} is ready to turn in.`, quest });
+// the banner's notice is the turn-in's (owner, 2026-12-11): what the hold carries is the same
+const ready = (quest: string): QuestNotice => ({ kind: "rewarded", text: `${quest} turned in: 150 gold.`, received: true, quest });
 const progress = (n: number): QuestNotice => ({ kind: "progress", text: `Kills: ${n} / 15` });
 
 function onHold() {
@@ -67,7 +68,7 @@ describe("the quest notices' wait for the arrival card (FS-VHYYH R57, owner 2026
 
     socket.say(ready("Thin the Dead"));
 
-    expect(events).toEqual(["line Kills: 15 / 15. Thin the Dead is ready to turn in.", `banner Thin the Dead (${QUEST_BANNER.sound})`]);
+    expect(events).toEqual(["line Thin the Dead turned in: 150 gold.", `banner Thin the Dead (${QUEST_BANNER.sound})`]);
   });
 
   it("should hold a banner said during the card, then play it and its line together once the card has left", () => {
@@ -80,7 +81,7 @@ describe("the quest notices' wait for the arrival card (FS-VHYYH R57, owner 2026
 
     cardUp(false);
     pass(16);
-    expect(events).toEqual(["line Kills: 15 / 15. The First Stair is ready to turn in.", `banner The First Stair (${QUEST_BANNER.sound})`]);
+    expect(events).toEqual(["line The First Stair turned in: 150 gold.", `banner The First Stair (${QUEST_BANNER.sound})`]);
   });
 
   it("should hold progress lines too, and play everything held in the order it was said", () => {
@@ -96,7 +97,7 @@ describe("the quest notices' wait for the arrival card (FS-VHYYH R57, owner 2026
     pass(16);
     expect(events).toEqual([
       "line Kills: 14 / 15",
-      "line Kills: 15 / 15. Thin the Dead is ready to turn in.",
+      "line Thin the Dead turned in: 150 gold.",
       `banner Thin the Dead (${QUEST_BANNER.sound})`,
       "line Kills: 3 / 15",
     ]);

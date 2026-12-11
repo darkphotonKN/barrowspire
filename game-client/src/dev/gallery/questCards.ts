@@ -66,8 +66,9 @@ function turnedIn(questId: string, over: Partial<Omit<QuestRewardedPayload, "que
 
 /**
  * The notice cards: each kind of notice in each look a player meets it in (a count in a field and a run, a
- * quest made ready in the town and a run, a turn-in in the town, as the NPCs who take them stand there),
- * the banner queued and under less motion. A field's line is the town's.
+ * quest made ready in the town and a run, a turn-in in the town, as the NPCs who take them stand there), the
+ * QUEST COMPLETE banner on the turn-in itself (owner, 2026-12-11, at the browser check), queued and under
+ * less motion, and owed rewards paid at a later seat, which show none. A field's line is the town's.
  */
 export const QUEST_NOTICE_CARDS: readonly QuestNoticeCard[] = [
   {
@@ -85,54 +86,61 @@ export const QUEST_NOTICE_CARDS: readonly QuestNoticeCard[] = [
     },
   },
   {
-    name: "Quest ready, the town (line and banner)",
+    name: "Quest ready, the town (line only)",
     play: (s) => {
       s.in("hub");
       s.say(madeReady("a_word_with_the_confessor"));
     },
   },
   {
-    name: "Quest ready, a run (line and banner)",
+    name: "Quest ready, a run (line only)",
     play: (s) => {
       s.in("run");
       s.say(madeReady("thin_the_dead"));
     },
   },
   {
-    name: "Two quests ready at once (banners in turn)",
+    name: "Turned in (line, banner and coins)",
     play: (s) => {
       s.in("hub");
-      s.say(madeReady("a_word_with_the_confessor"));
-      s.say(madeReady("the_bell_at_night"));
+      s.say(turnedIn("thin_the_dead", { at_turn_in: true }));
     },
   },
   {
-    name: "Quest ready, less motion (banner fades only)",
+    name: "Two turned in at once (banners in turn)",
+    play: (s) => {
+      s.in("hub");
+      s.say(turnedIn("a_word_with_the_confessor", { at_turn_in: true }));
+      s.say(turnedIn("the_bell_at_night", { at_turn_in: true }));
+    },
+  },
+  {
+    name: "Turned in, less motion (banner fades only)",
     play: (s) => {
       s.in("hub");
       s.lessMotion();
-      s.say(madeReady("the_fever_broke"));
+      s.say(turnedIn("the_fever_broke", { at_turn_in: true }));
     },
   },
   {
-    name: "Turned in",
+    name: "Turned in, gold mailed (banner, no coins)",
     play: (s) => {
       s.in("hub");
-      s.say(turnedIn("thin_the_dead"));
-    },
-  },
-  {
-    name: "Turned in, gold mailed",
-    play: (s) => {
-      s.in("hub");
-      s.say(turnedIn("come_back_alive", { given: { gold: 0, experience: 0, items: [] }, mailed: { gold: 200 } }));
+      s.say(turnedIn("come_back_alive", { at_turn_in: true, given: { gold: 0, experience: 0, items: [] }, mailed: { gold: 200 } }));
     },
   },
   {
     name: "Turned in, the rest on its way",
     play: (s) => {
       s.in("hub");
-      s.say(turnedIn("thin_the_dead", { state: "paying_out", given: { gold: 150, experience: 0, items: [] } }));
+      s.say(turnedIn("thin_the_dead", { at_turn_in: true, state: "paying_out", given: { gold: 150, experience: 0, items: [] } }));
+    },
+  },
+  {
+    name: "Owed rewards paid at a later seat (line only)",
+    play: (s) => {
+      s.in("hub");
+      s.say(turnedIn("thin_the_dead", { at_turn_in: false, given: { gold: 0, experience: 0, items: [] }, mailed: { gold: 150 } }));
     },
   },
 ];

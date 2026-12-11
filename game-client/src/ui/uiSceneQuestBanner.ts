@@ -31,9 +31,12 @@ export class UiQuestBannerSlot {
     }, later);
   }
 
-  /** A quest notice: a ready one naming its quest shows that quest's banner, now or in turn; any other, nothing. */
+  /**
+   * A quest notice: a turn-in's, naming its quest, shows that quest's banner, now or in turn; any other,
+   * nothing (owner, 2026-12-11, at the browser check: the banner shows as the reward is taken).
+   */
   hear(notice: QuestNotice): void {
-    if (notice.kind !== "ready" || !notice.quest) return;
+    if (notice.kind !== "rewarded" || !notice.quest) return;
     const report = this.bridge.world;
     if (!report) return;
     if (report !== this.saidIn) this.queue.clear();

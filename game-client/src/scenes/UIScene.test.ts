@@ -938,13 +938,13 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
 
     // FS-VHYYH R57 (owner, 2026-12-11, at the browser check): a quest made ready shows its notice line and,
     // at the top centre, the quest complete banner, on the UI scene's clock, in every world.
-    it.each(["hub", "field", "run"] as const)("should draw the quest complete banner beside the ready line in the %s", (world) => {
+    it.each(["hub", "field", "run"] as const)("should draw the quest complete banner beside the turn-in line in the %s", (world) => {
       const { labels, hear, timers } = hearing(world);
 
-      hear({ kind: "ready", text: "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in.", quest: "Thin the Dead" });
+      hear({ kind: "rewarded", text: "Thin the Dead turned in: 150 gold.", received: true, quest: "Thin the Dead" });
 
       expect(shown(labels)).toEqual([
-        "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in.",
+        "Thin the Dead turned in: 150 gold.",
         QUEST_BANNER.title,
         "Thin the Dead",
       ]);
@@ -953,18 +953,18 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
 
     // FS-VHYYH R57 (owner, 2026-12-11, at the browser check): the line and the banner wait while the
     // world's arrival card is up, and are drawn together on the first frame after it has left.
-    it.each(["hub", "field", "run"] as const)("should hold the ready line and its banner while the %s's arrival card is up", (world) => {
+    it.each(["hub", "field", "run"] as const)("should hold the turn-in line and its banner while the %s's arrival card is up", (world) => {
       const { labels, hear, blockers, scene } = hearing(world);
       blockers.arrival = true;
 
-      hear({ kind: "ready", text: "Climb past the first floor: 1 / 1. The First Stair is ready to turn in.", quest: "The First Stair" });
+      hear({ kind: "rewarded", text: "The First Stair turned in: 75 gold.", received: true, quest: "The First Stair" });
       scene.update();
       expect(shown(labels)).toEqual([]);
 
       blockers.arrival = false;
       scene.update();
       expect(shown(labels)).toEqual([
-        "Climb past the first floor: 1 / 1. The First Stair is ready to turn in.",
+        "The First Stair turned in: 75 gold.",
         QUEST_BANNER.title,
         "The First Stair",
       ]);

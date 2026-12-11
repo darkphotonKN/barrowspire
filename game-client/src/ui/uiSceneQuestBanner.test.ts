@@ -9,7 +9,8 @@ import { UiQuestBannerSlot, hearQuestBanners } from "./uiSceneQuestBanner";
 // every world, said as the ready notice is said and never for a progress or a turn-in's notice, its chime
 // as each enters, one at a time, gone with its world.
 
-const ready = (quest: string): QuestNotice => ({ kind: "ready", text: `${quest} is ready to turn in.`, quest });
+// the banner shows on the turn-in itself (owner, 2026-12-11, at the browser check), not as a quest becomes ready
+const ready = (quest: string): QuestNotice => ({ kind: "rewarded", text: `${quest} turned in: 150 gold.`, received: true, quest });
 
 function onBanners() {
   const bridge = new GameUiBridge();
@@ -49,7 +50,7 @@ function onBanners() {
 }
 
 describe("the UI scene's quest complete banner (FS-VHYYH R57, owner 2026-12-11)", () => {
-  it.each(["hub", "field", "run"] as const)("should show the banner and play its chime as a quest becomes ready in the %s", (world) => {
+  it.each(["hub", "field", "run"] as const)("should show the banner and play its chime as a quest is turned in in the %s", (world) => {
     const { channel, report, events, played } = onBanners();
     report(world);
 
@@ -65,7 +66,8 @@ describe("the UI scene's quest complete banner (FS-VHYYH R57, owner 2026-12-11)"
 
     channel.say({ kind: "progress", text: "Spire monsters put down: 4 / 15" });
     channel.say({ kind: "rewarded", text: "Thin the Dead turned in: 150 gold." });
-    channel.say({ kind: "ready", text: "a ready line naming no quest" });
+    channel.say({ kind: "rewarded", text: "owed rewards paid at a seat, naming no quest", received: true });
+    channel.say({ kind: "ready", text: "Thin the Dead is ready to turn in." });
 
     expect(events).toEqual([]);
     expect(played).toEqual([]);
@@ -78,7 +80,7 @@ describe("the UI scene's quest complete banner (FS-VHYYH R57, owner 2026-12-11)"
     expect(played).toEqual([]);
   });
 
-  it("should queue quests made ready in quick succession, each chiming as it enters, not as it is queued", () => {
+  it("should queue quests turned in in quick succession, each chiming as it enters, not as it is queued", () => {
     const { channel, report, events, played, goners, tick } = onBanners();
     report("run");
 

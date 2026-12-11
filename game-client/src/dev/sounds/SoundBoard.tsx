@@ -54,7 +54,7 @@ type QuestSound = (typeof QUEST_SOUNDS)[number];
 // own `QUEST_BANNER.sound`, so a new chime needs its row. Each note is when the game plays it.
 const QUEST_NOTES: Record<QuestSound, string> = {
   quest_complete:
-    "A quest becomes ready to turn in: the QUEST COMPLETE banner enters with it, a queued banner at its own turn (FS-VHYYH R57). " +
+    "A quest is turned in: the QUEST COMPLETE banner enters with it, a queued banner at its own turn, the coins with it when the reward came to hand (FS-VHYYH R57). " +
     "Its own chime: a plucked D-major arpeggio landing on a soft bell (owner, 2026-12-11), no longer the party invite's.",
   quest_reward:
     "A turn-in's reward comes to hand: gold, experience or an item, as its line is said once the server has given it, never at the Turn in press. " +

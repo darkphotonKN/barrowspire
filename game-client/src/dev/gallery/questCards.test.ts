@@ -49,27 +49,28 @@ describe("the gallery's quest notice cards", () => {
   it("should show every kind of notice, in a run's look and in the town's or a field's line", () => {
     const shown = new Set(all().map((s) => `${s.notice?.kind}:${s.world === "run" ? "run" : "line"}`));
     for (const kind of Object.keys(KINDS)) expect(shown, `no card says a ${kind} notice`).toContain(`${kind}:line`);
-    // a count on the run's neutral backing, a quest ready on its success backing; a turn-in is never in a run
+    // a count and a quest ready in a run too (the same line there, owner 2026-12-11); a turn-in is never in a run
     expect(shown).toContain("progress:run");
     expect(shown).toContain("ready:run");
   });
 
-  it("should give every ready notice its quest, the banner's words", () => {
-    const ready = all().filter((s) => s.notice?.kind === "ready");
-    expect(ready.length).toBeGreaterThan(0);
-    for (const s of ready) expect(s.notice?.quest, s.card).toBeTruthy();
+  it("should name the quest, the banner's words, on every turn-in at the turn-in and on nothing else (owner, 2026-12-11)", () => {
+    const turnIns = all().filter((s) => s.notice?.kind === "rewarded" && s.notice.quest);
+    expect(turnIns.length).toBeGreaterThan(0);
+    for (const s of all()) if (s.notice?.kind !== "rewarded") expect(s.notice?.quest, s.card).toBeUndefined();
+    expect(all().some((s) => s.notice?.kind === "rewarded" && !s.notice.quest), "no card pays owed rewards at a seat").toBe(true);
   });
 
-  it("should have a card that makes two quests ready at once, in one world, so their banners wait their turn", () => {
+  it("should have a card that turns two quests in at once, in one world, so their banners wait their turn", () => {
     const queued = QUEST_NOTICE_CARDS.map(played).find((said) => {
-      const ready = said.filter((s) => s.notice?.kind === "ready");
-      return ready.length === 2 && ready[0].notice?.quest !== ready[1].notice?.quest && ready[0].world === ready[1].world;
+      const banners = said.filter((s) => s.notice?.quest);
+      return banners.length === 2 && banners[0].notice?.quest !== banners[1].notice?.quest && banners[0].world === banners[1].world;
     });
-    expect(queued, "no card makes two quests ready at once").toBeDefined();
+    expect(queued, "no card turns two quests in at once").toBeDefined();
   });
 
   it("should have a card whose banner enters under less motion, and only that one", () => {
-    const less = QUEST_NOTICE_CARDS.filter((card) => played(card).some((s) => s.lessMotion && s.notice?.kind === "ready"));
+    const less = QUEST_NOTICE_CARDS.filter((card) => played(card).some((s) => s.lessMotion && s.notice?.quest));
     expect(less).toHaveLength(1);
   });
 });

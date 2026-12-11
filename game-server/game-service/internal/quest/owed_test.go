@@ -88,6 +88,8 @@ func TestSeated_GoldOwed_MailedAndDoneAndTold(t *testing.T) {
 		"quest_id": "talk", "state": "done",
 		"given":  map[string]interface{}{"gold": int64(0), "experience": int64(0), "items": []map[string]interface{}{}},
 		"mailed": map[string]interface{}{"gold": int64(50)},
+		// paid at a seat, not at the turn-in: the client shows no quest complete banner for it (owner, 2026-12-11)
+		"at_turn_in": false,
 	}, rewarded)
 
 	// a later seat mails nothing more

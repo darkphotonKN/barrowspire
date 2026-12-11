@@ -25,7 +25,11 @@ export type QuestNoticeKind = "progress" | "ready" | "rewarded";
 export interface QuestNotice {
   kind: QuestNoticeKind;
   text: string;
-  /** A ready notice's quest, by its golden name: the quest complete banner's words (R57, owner 2026-12-11). */
+  /**
+   * A turn-in's quest, by its golden name: the quest complete banner's words, said on the turn-in itself,
+   * never on owed rewards paid at a later seat nor as the quest becomes ready (R57; owner, 2026-12-11, at
+   * the browser check: the banner shows as the reward is taken, not as the objectives are met).
+   */
   quest?: string;
   /**
    * A rewarded notice's: whether this step put anything in hand (gold, experience or a named item), so
@@ -57,7 +61,6 @@ export function progressNotice(
     return {
       kind: "ready",
       text: `${objective.label}: ${msg.progress} / ${objective.count}. ${definition.name} is ready to turn in.`,
-      quest: definition.name,
     };
   }
   if (msg.progress <= (held.progress[msg.objective] ?? 0)) return null;
@@ -82,20 +85,23 @@ export function rewardedNotice(msg: QuestRewardedPayload, definitions: Definitio
   }
   const turnedIn = `${definition.name} turned in`;
   const received = parts.length > 0;
+  // the banner's words, on the turn-in itself alone
+  const quest = msg.at_turn_in ? { quest: definition.name } : {};
   const mailedGold = msg.mailed?.gold ?? 0;
   if (mailedGold > 0) {
     const lines = [received ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, `${mailedGold} gold was sent to your mailbox.`];
     if (msg.state === "paying_out") lines.push("The rest is on its way.");
-    return { kind: "rewarded", text: lines.join(" "), received };
+    return { kind: "rewarded", text: lines.join(" "), received, ...quest };
   }
   if (msg.state === "paying_out") {
     return {
       kind: "rewarded",
       text: received ? `${turnedIn}: ${parts.join(", ")}. The rest is on its way.` : `${turnedIn}. Its rewards are on their way.`,
       received,
+      ...quest,
     };
   }
-  return { kind: "rewarded", text: received ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, received };
+  return { kind: "rewarded", text: received ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, received, ...quest };
 }
 
 /**
@@ -167,6 +173,7 @@ export function isQuestRewarded(payload: unknown): payload is QuestRewardedPaylo
     isCount(given.experience) &&
     Array.isArray(given.items) &&
     given.items.every(isRewardedItem) &&
-    (mailed === undefined || (isObject(mailed) && isCount(mailed.gold)))
+    (mailed === undefined || (isObject(mailed) && isCount(mailed.gold))) &&
+    (payload.at_turn_in === undefined || typeof payload.at_turn_in === "boolean")
   );
 }

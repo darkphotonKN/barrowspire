@@ -504,4 +504,10 @@ export interface QuestRewardedPayload {
   state: "done" | "paying_out";
   given: { gold: number; experience: number; items: QuestRewardedItem[] };
   mailed?: { gold: number };
+  /**
+   * Whether this is the turn-in itself, not owed rewards paid at a later seat: the quest complete banner
+   * shows for the turn-in alone (FS-VHYYH R57; owner, 2026-12-11, at the browser check). A server before
+   * it says nothing, taken as not.
+   */
+  at_turn_in?: boolean;
 }

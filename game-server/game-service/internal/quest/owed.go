@@ -113,7 +113,7 @@ func (m *Module) finishOwed(member context.Context, memberID uuid.UUID, gen uint
 	}
 	m.sendList(memberID, t)
 	for _, step := range steps {
-		m.sendRewarded(memberID, step.questID, step.state, step.given, step.mailed)
+		m.sendRewarded(memberID, step.questID, step.state, step.given, step.mailed, false)
 	}
 }
 

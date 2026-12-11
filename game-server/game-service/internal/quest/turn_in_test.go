@@ -399,7 +399,7 @@ func TestTurnIn_Ready_EveryRewardOnceAndDone(t *testing.T) {
 	assert.Empty(t, list.Held, "a done quest is not held")
 	encoded, err := json.Marshal(rewarded)
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"quest_id":"bones","state":"done","given":{"gold":150,"experience":300,"items":[{"template_id":"`+superiorHealPotion+`","quantity":2}]},"mailed":{"gold":0}}`, string(encoded))
+	assert.JSONEq(t, `{"quest_id":"bones","state":"done","given":{"gold":150,"experience":300,"items":[{"template_id":"`+superiorHealPotion+`","quantity":2}]},"mailed":{"gold":0},"at_turn_in":true}`, string(encoded))
 	assert.Empty(t, rig.store.mailedLetters(t), "gold that landed is never mailed")
 
 	// a second turn-in gives nothing more

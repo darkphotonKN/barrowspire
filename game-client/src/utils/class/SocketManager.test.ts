@@ -958,7 +958,7 @@ describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds th
 
     // the ready notice names its quest: the quest complete banner's words (R57, owner 2026-12-11)
     expect(said).toEqual([
-      { kind: "ready", text: "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in.", quest: "Thin the Dead" },
+      { kind: "ready", text: "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in." },
     ]);
     expect(useQuestStore.getState().held[0].state).toBe("ready_to_turn_in");
   });

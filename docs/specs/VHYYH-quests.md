@@ -203,7 +203,9 @@ from the Warden ship with it so the engine can be played.
 47. When a turn-in reaches done, or paying out, the server sends the quest list (R28) and what
     was given. *(Owner, 2026-12-11, at the browser check; ADR-0124:)* It also says what gold was
     mailed (R45), and the client's notice says that gold was sent to the mailbox; the same is sent
-    when a later seat mails or pays what was owed.
+    when a later seat mails or pays what was owed. *(Owner, 2026-12-11, at the browser check:)* It
+    says whether it is the turn-in itself (`at_turn_in`), which alone shows the quest complete
+    banner (R57).
 
 ### G. Client
 
@@ -311,15 +313,17 @@ from the Warden ship with it so the engine can be played.
       it; the Turn in press keeps its own confirm. One whose gold all went to the mailbox, or
       whose rewards are all still on their way, sounds nothing. (Owner, 2026-12-11, at the browser
       check.)
-    - As a quest becomes ready to turn in, besides its notice line, a banner shows at the top
-      centre of the screen: "QUEST COMPLETE" with the quest's name under it, a chime with it
+    - As a quest is turned in (owner, 2026-12-11, at the browser check: was as it becomes ready
+      to turn in, which now shows its notice line alone), besides the turn-in's notice line, a
+      banner shows at the top centre of the screen: "QUEST COMPLETE" with the quest's name under it, a chime with it
       (its own `quest_complete`, a plucked D-major arpeggio landing on a soft bell, about 2 s, at
       the notice sounds' loudness; it was the party invite's `notify_important` until the owner's
       browser check, 2026-12-11), settling in over about 0.2 s,
       standing about 2.5 s and fading. It shows in the hub, a field and a run, over the HUD and
       under every window, and takes no input. Quests made ready in quick succession show one
-      after another, never overlapping. Only the live progress message that makes a quest ready
-      shows it: never the quest list sent at a seat or a reconnect, nor a turn-in. (Owner,
+      after another, never overlapping. Only the turn-in itself shows it: its `quest_rewarded`
+      carries `at_turn_in: true`, and owed rewards paid at a later seat carry `false` and show
+      none; never the quest list sent at a seat or a reconnect, nor a quest made ready. (Owner,
       2026-12-11, at the browser check.)
     - While the world's arrival card (a floor's or a place's) is up, the banner, its chime and
       every notice line wait; once the card has fully left they show in the order they came, the
