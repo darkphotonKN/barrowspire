@@ -162,6 +162,9 @@ func draftFromRequest(evt *eventspb.LetterRequested) (LetterDraft, error) {
 }
 
 func enclosureFromRequest(e *eventspb.LetterRequestedEnclosure) (EnclosureRequest, error) {
+	if _, gold := e.GetKind().(*eventspb.LetterRequestedEnclosure_Gold); e.CreditKey != nil && !gold {
+		return EnclosureRequest{}, fmt.Errorf("%w: a credit key beside no gold", errLetterRequestInvalid)
+	}
 	switch kind := e.GetKind().(type) {
 	case *eventspb.LetterRequestedEnclosure_Template:
 		id, err := uuid.Parse(kind.Template.GetTemplateId())
@@ -176,7 +179,7 @@ func enclosureFromRequest(e *eventspb.LetterRequestedEnclosure) (EnclosureReques
 		}
 		return EnclosureRequest{Kind: RequestCopy, CopyOf: id, Quantity: kind.Copy.GetQuantity()}, nil
 	case *eventspb.LetterRequestedEnclosure_Gold:
-		return EnclosureRequest{Kind: RequestGold, Gold: kind.Gold}, nil
+		return EnclosureRequest{Kind: RequestGold, Gold: kind.Gold, CreditKey: e.CreditKey}, nil
 	default:
 		return EnclosureRequest{}, fmt.Errorf("%w: an enclosure of no kind", errLetterRequestInvalid)
 	}

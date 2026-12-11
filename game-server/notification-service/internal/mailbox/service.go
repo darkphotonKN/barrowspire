@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	commonauth "github.com/darkphotonKN/barrowspire-server/common/auth"
@@ -194,6 +195,9 @@ func (s *service) prepareLettersVia(ctx context.Context, items snapshotResolver,
 	if err := checkEnclosures(draft.Enclosures); err != nil {
 		return nil, err
 	}
+	if err := checkCreditKeys(draft); err != nil {
+		return nil, err
+	}
 	expiresAt := now.Add(defaultLetterExpiry)
 	if draft.ExpiresAt != nil {
 		if !draft.ExpiresAt.After(now) {
@@ -302,6 +306,24 @@ func checkEnclosures(enclosures []EnclosureRequest) error {
 	return nil
 }
 
+// checkCreditKeys applies ADR-0124 to a gold enclosure's credit key: only in a
+// letter to one member, since one key credits one wallet once, and 1-255
+// bytes with no whitespace, outside the claim's own mail: key space.
+func checkCreditKeys(draft LetterDraft) error {
+	for _, e := range draft.Enclosures {
+		if e.CreditKey == nil {
+			continue
+		}
+		key := *e.CreditKey
+		if e.Kind != RequestGold || draft.Recipient.Kind != RecipientMember ||
+			key == "" || len(key) > maxCreditKeyLength ||
+			strings.IndexFunc(key, unicode.IsSpace) >= 0 || strings.HasPrefix(key, claimKeyPrefix) {
+			return errcode.Refuse(errcode.EnclosureInvalid)
+		}
+	}
+	return nil
+}
+
 // resolve turns the requests into stored enclosures, in request order, with
 // one items call for every item enclosure and none without any (A2, R49).
 func resolve(ctx context.Context, items snapshotResolver, requests []EnclosureRequest) ([]Enclosure, error) {
@@ -338,7 +360,11 @@ func resolve(ctx context.Context, items snapshotResolver, requests []EnclosureRe
 	for _, e := range requests {
 		switch e.Kind {
 		case RequestGold:
-			enclosures = append(enclosures, Enclosure{Kind: EnclosureGold, Gold: e.Gold})
+			gold := Enclosure{Kind: EnclosureGold, Gold: e.Gold}
+			if e.CreditKey != nil {
+				gold.CreditKey = *e.CreditKey
+			}
+			enclosures = append(enclosures, gold)
 		case RequestTemplate:
 			snap, err := resolvedAt(res.Templates, nextTemplate)
 			if err != nil {
@@ -527,17 +553,22 @@ func (c claimSlots) give() {
 // one claim carries the same key, and the member is the one whose token the
 // steps forward.
 func claimKey(letterID, member uuid.UUID) string {
-	return "mail:" + letterID.String() + ":" + member.String()
+	return claimKeyPrefix + letterID.String() + ":" + member.String()
 }
+
+// claimKeyPrefix starts every claim key: no gold's own credit key may.
+const claimKeyPrefix = "mail:"
 
 // claimSteps runs step 1 (items, if any) then step 2 (gold, if any) under one
 // deadline. A done step answers already granted or already applied, which
-// counts as success.
+// counts as success. Gold that carries its own credit key is credited under
+// it (ADR-0124), so a credit its sender already made is replayed, not repeated.
 func (s *service) claimSteps(ctx context.Context, letter *Letter, member uuid.UUID) (*Claim, error) {
 	ctx, cancel := context.WithTimeout(ctx, claimStepsTimeout)
 	defer cancel()
 
 	key := claimKey(letter.ID, member)
+	goldKey := key
 	claim := &Claim{LetterID: letter.ID, ItemIDs: []uuid.UUID{}}
 	var lines []ItemGrant
 	for _, e := range letter.Enclosures {
@@ -549,6 +580,9 @@ func (s *service) claimSteps(ctx context.Context, letter *Letter, member uuid.UU
 			lines = append(lines, ItemGrant{Snapshot: e.Item, Quantity: e.Quantity})
 		case EnclosureGold:
 			claim.Gold += e.Gold
+			if e.CreditKey != "" {
+				goldKey = e.CreditKey
+			}
 		}
 	}
 
@@ -560,7 +594,7 @@ func (s *service) claimSteps(ctx context.Context, letter *Letter, member uuid.UU
 		claim.ItemIDs = grant.ItemIDs
 	}
 	if claim.Gold > 0 {
-		if _, err := s.wallet.Credit(ctx, claim.Gold, key); err != nil {
+		if _, err := s.wallet.Credit(ctx, claim.Gold, goldKey); err != nil {
 			return nil, fmt.Errorf("credit the gold of letter %s: %w", letter.ID, err)
 		}
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -136,6 +137,13 @@ func goldEnclosure(amount int64) *eventspb.LetterRequestedEnclosure {
 	return &eventspb.LetterRequestedEnclosure{Kind: &eventspb.LetterRequestedEnclosure_Gold{Gold: amount}}
 }
 
+// keyedGoldEnclosure is gold whose claim credits it under key (ADR-0124).
+func keyedGoldEnclosure(amount int64, key string) *eventspb.LetterRequestedEnclosure {
+	enclosure := goldEnclosure(amount)
+	enclosure.CreditKey = proto.String(key)
+	return enclosure
+}
+
 // R12, R55: a request that breaks the letter rules is logged at error, marked
 // processed and acked (nil), never requeued; nothing is stored or announced.
 func TestProcessLetterRequested_InvalidRequestIsMarkedProcessedAndStoresNothing(t *testing.T) {
@@ -175,6 +183,27 @@ func TestProcessLetterRequested_InvalidRequestIsMarkedProcessedAndStoresNothing(
 		}},
 		{"unknown instance", func(e *eventspb.LetterRequested) {
 			e.Enclosures = []*eventspb.LetterRequestedEnclosure{copyEnclosure(unknownInstance.String(), 1)}
+		}},
+		{"credit key beside an item", func(e *eventspb.LetterRequested) {
+			enclosure := templateEnclosure(uuid.NewString(), 1)
+			enclosure.CreditKey = proto.String("quest:key:gold")
+			e.Enclosures = []*eventspb.LetterRequestedEnclosure{enclosure}
+		}},
+		{"empty credit key", func(e *eventspb.LetterRequested) {
+			e.Enclosures = []*eventspb.LetterRequestedEnclosure{keyedGoldEnclosure(50, "")}
+		}},
+		{"256-character credit key", func(e *eventspb.LetterRequested) {
+			e.Enclosures = []*eventspb.LetterRequestedEnclosure{keyedGoldEnclosure(50, strings.Repeat("k", 256))}
+		}},
+		{"credit key with whitespace", func(e *eventspb.LetterRequested) {
+			e.Enclosures = []*eventspb.LetterRequestedEnclosure{keyedGoldEnclosure(50, "quest: gold")}
+		}},
+		{"credit key in the claim's own key space", func(e *eventspb.LetterRequested) {
+			e.Enclosures = []*eventspb.LetterRequestedEnclosure{keyedGoldEnclosure(50, "mail:"+uuid.NewString()+":"+uuid.NewString())}
+		}},
+		{"credit key to every member", func(e *eventspb.LetterRequested) {
+			e.Recipient = &eventspb.LetterRequested_AllMembers{AllMembers: true}
+			e.Enclosures = []*eventspb.LetterRequestedEnclosure{keyedGoldEnclosure(50, "quest:key:gold")}
 		}},
 	}
 	for _, tt := range tests {
@@ -323,4 +352,18 @@ func TestProcessLetterRequested_TransactionFailureIsTransient(t *testing.T) {
 	assert.NotErrorIs(t, err, commonconstants.ErrAlreadyProcessed)
 	assert.Empty(t, inbox.processed)
 	assert.Empty(t, arrivals.batches)
+}
+
+// ADR-0124: gold may carry the credit key its claim credits it under, the
+// producer's own key, stored with the gold it belongs to.
+func TestProcessLetterRequested_GoldCreditKeyIsStoredWithTheGold(t *testing.T) {
+	repo := &fakeRepo{}
+	svc, _, _ := newRequestService(repo, &fakeItems{})
+	key := strings.Repeat("k", 255)
+	evt := letterRequest(uuid.New(), keyedGoldEnclosure(50, key))
+
+	require.NoError(t, svc.ProcessLetterRequested(context.Background(), evt))
+
+	require.Len(t, repo.inserted, 1)
+	assert.Equal(t, []Enclosure{{Kind: EnclosureGold, Gold: 50, CreditKey: key}}, repo.inserted[0][0].Enclosures)
 }

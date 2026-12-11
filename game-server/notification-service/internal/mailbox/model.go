@@ -76,13 +76,16 @@ const (
 
 // Bounds (FS-1GZGD D10, S1, A6).
 const (
-	maxTitleRunes       = 60
-	maxBodyRunes        = 2000
-	maxEnclosures       = 10
-	maxGoldEnclosures   = 1
-	maxItemQuantity     = 60
-	maxSlotCount        = 60 // the stash cap: every letter fits an empty stash
-	maxListRecipients   = 1000
+	maxTitleRunes     = 60
+	maxBodyRunes      = 2000
+	maxEnclosures     = 10
+	maxGoldEnclosures = 1
+	maxItemQuantity   = 60
+	maxSlotCount      = 60 // the stash cap: every letter fits an empty stash
+	maxListRecipients = 1000
+	// maxCreditKeyLength bounds a gold enclosure's credit key, in bytes
+	// (ADR-0124): the longest key any caller of the wallet's credit mints.
+	maxCreditKeyLength  = 255
 	defaultLetterExpiry = 30 * 24 * time.Hour
 	// mailboxSize is how many letters a mailbox read returns (D14).
 	mailboxSize = 50
@@ -126,6 +129,11 @@ type Enclosure struct {
 	Quantity int32         `json:"quantity,omitempty"`
 	Item     *ItemSnapshot `json:"item,omitempty"`
 	Gold     int64         `json:"gold,omitempty"`
+	// CreditKey is the wallet credit key a claim credits the gold under, in
+	// place of the claim's own key (ADR-0124): a requesting service's key for
+	// gold it may have credited already. Empty: the claim's key. Stored only;
+	// no answer carries it.
+	CreditKey string `json:"credit_key,omitempty"`
 }
 
 // Letter is one stored letter. MemberID nil addresses every member.
@@ -195,6 +203,10 @@ type EnclosureRequest struct {
 	CopyOf     uuid.UUID
 	Quantity   int32
 	Gold       int64
+	// CreditKey, only beside gold and only to one member, is the key its
+	// claim credits the gold under (ADR-0124); nil for the claim's own key.
+	// Only a letter request sets it.
+	CreditKey *string
 }
 
 // LetterDraft is a send before it is checked and stored.
