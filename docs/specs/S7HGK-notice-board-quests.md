@@ -272,8 +272,8 @@ This FS amends it, as FS-JSMBB R3 does:
    I can see from across the square that it is worth a visit.
 3. As a player, I want the board marked with a question mark when a board quest is ready to hand in,
    so that I know to go back.
-4. As a player, I want to walk up to the board and press it or E as I would a person, so that I need
-   learn nothing new.
+4. As a player, I want to walk up to the board and press E as I would to a person, so that I need
+   learn nothing new. *(Corrected 2026-12-11 with R19: E only.)*
 5. As a player, I want the board's card to read as a board, titled and without a face, so that it
    does not feel like a person talking.
 6. As a player, I want the card to tell me new notices come each day, so that I know to come back.
@@ -340,7 +340,7 @@ The board
 - [ ] The client draws the baked `notice_board` prop at its position with grass tufts around it,
       never a person. It wears the sigil, the "Notice Board" nameplate and its quest mark; the town
       map shows no glyph for it.
-- [ ] Clicking it or pressing E within talk range opens a card titled "Notice Board": no bust, the
+- [ ] Pressing E within talk range (R19, corrected 2026-12-11) opens a card titled "Notice Board": no bust, the
       line "New notices are pinned at dawn.", the rows of R22 in order, and "Leave".
 
 Definitions
@@ -420,8 +420,15 @@ Content
 
 - **The card is open across the rollover.** The fresh list redraws its rows. An Accept pressed on a
   posting that left is refused `not_available`, with the server's words on the card.
+  *(Noted 2026-12-11 at review: when the fresh list removes the posting first, the card turns back
+  to the board's own page and the refusal's words are not shown. Accepted: a second's race at the
+  rollover, and the board's page already shows the new posting.)*
 - **A command at the rollover's second.** Judged by the serving pod's clock when it runs. Pods a
   moment apart disagree for that moment only.
+  *(Noted 2026-12-11 at review: a player retaking a board quest under n+1, abandoning it, then
+  moved to a pod still in n within that moment could accept it again under n, whose key is already
+  paid, and go unpaid at turn-in. Needs the quest in both days' postings, a pod switch and seconds
+  of skew; accepted, as ADR-0127 holds skew to display only.)*
 - **A level-up mid-period.** The next list or command draws the posting at the new level: an
   available posting may leave and another appear. Held and done ones are unaffected. A done one keeps
   its done row while it is still done under n (`board_done` does not read the posting).
