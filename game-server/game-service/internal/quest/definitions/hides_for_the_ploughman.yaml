@@ -1,0 +1,49 @@
+# FS-JSMBB §F R32: the collection sample. The Ploughman wants five Boar Hides;
+# each boar killed in the Gentle Meadows, the field the town's gate opens on,
+# gives one at the collect chance, rolled for each holder apart (R10, R11).
+# Only a boar killed there counts: boars on the Wayfarers' Road give none, and
+# the Meadows' wolves none either (config/quests_test.go holds the place and
+# the creature there). Names, text, chance and amounts are drafts (R33).
+id: hides_for_the_ploughman
+name: Hides for the Ploughman
+description: |-
+  The Ploughman's harness has rotted through, and the ox will not
+  pull in rope. Boar hide makes the only leather that lasts. Bring
+  him five.
+
+  Where: the Gentle Meadows, down the road out of the town's
+  east gate.
+giver: ploughman
+quest_items:
+  - id: hide
+    name: Boar Hide
+    description: Coarse and bristled, and it still stinks of the field.
+    icon: hide
+objectives:
+  - kind: monster_killed
+    filter:
+      monster: boar
+      place: gentle_meadows
+    count: 5
+    collects: hide
+    chance: 0.6
+    source: Dropped by boars in the Gentle Meadows.
+    note: |-
+      Five boar hides, rolled tight and tied. The Ploughman will be
+      wanting them before the ground hardens.
+rewards:
+  gold: 90
+quest_lines:
+  offer:
+    - The harness went last week. Rotted clean through at the collar.
+    - |-
+      Boar hide's the only thing that holds. There's boars enough
+      in the Meadows. Bring me five hides and I'll pay for them.
+  in_progress: |-
+    Five, I said. Not every boar's hide is worth the cutting.
+    Keep at it.
+  turn_in:
+    - Five. And good ones, most of them.
+    - |-
+      The ox'll pull by the end of the week. Here. That's fair
+      for hides, and a bit over.

@@ -1,0 +1,57 @@
+# FS-JSMBB §F R31: the delivery sample. The Herbwife gives a Sealed Letter
+# for the Confessor, carried from the accept until the talk with him, the step
+# that delivers it (R8). Done in order (in_order): carry it to the Confessor,
+# then return to the Herbwife, who turns it in; the return is the turn-in
+# itself, as the story's return to the Gravedigger is, so it has no talk step
+# of its own, and the Confessor's step note says to go back. Names, text and
+# amounts are drafts (R33).
+id: the_sealed_letter
+name: The Sealed Letter
+description: |-
+  The Herbwife has written something down that she will not say
+  aloud, and sealed it in green wax.
+
+  Carry it to the Confessor in the chapel, and bring back his
+  answer.
+giver: herbwife
+in_order: true
+quest_items:
+  - id: letter
+    name: Sealed Letter
+    description: |-
+      Folded twice and sealed in green wax. It smells of the
+      Herbwife's pot.
+    icon: scroll
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: confessor
+    count: 1
+    label: Carry the letter to the Confessor
+    delivers: letter
+    line:
+      - From the Herbwife? She has never once come to the chapel.
+      - |-
+        He breaks the seal and reads it twice, and folds it
+        away inside his coat.
+      - Tell her it is heard. Tell her that is all it needed to be.
+    note: |-
+      The Confessor read the Herbwife's letter twice and kept it. He
+      says it is heard, and that is all it needed to be. Go back to
+      the Herbwife and tell her.
+rewards:
+  gold: 60
+quest_lines:
+  offer:
+    - There's a thing I've carried a long while. I've written it down.
+    - |-
+      Take it to the Confessor. Don't open it, and don't let
+      him send it back unread.
+  in_progress: |-
+    You've still got it on you. The chapel, I said.
+    The Confessor.
+  turn_in:
+    - Heard. That's what he said?
+    - |-
+      Then that's an end of it. Here. For your feet, and for
+      not asking.

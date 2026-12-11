@@ -3,6 +3,7 @@ package config
 import (
 	"testing"
 
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
@@ -11,17 +12,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// FS-VHYYH §A R1, R6; §H R61. I-VHYYH-3.
+// FS-VHYYH §A R1, R6; §H R61; FS-JSMBB §F R31–R33. I-VHYYH-3, I-JSMBB-6.
 
-// game-service starts with the five samples in memory (cut from seven to four
-// at the browser check, then the story's second part; owner 2026-12-11), validated against the
-// game's own NPCs, archetypes, item templates and bag.
+// game-service starts with the seven samples in memory (cut from seven to four
+// at the browser check, then the story's second part; owner 2026-12-11; then
+// the two quest-item samples, FS-JSMBB §F), validated against the game's own
+// NPCs, archetypes, item templates and bag.
 func TestLoadQuestCatalogue_ShippedDefinitions_LoadAgainstTheGame(t *testing.T) {
 	catalogue, err := loadQuestCatalogue()
 	require.NoError(t, err)
 
-	assert.Equal(t, 5, catalogue.Len())
-	for _, id := range []string{"thin_the_dead", "the_bell_at_night", "the_fever_broke", "the_first_stair", "who_held_the_rope"} {
+	assert.Equal(t, 7, catalogue.Len())
+	for _, id := range []string{"thin_the_dead", "the_bell_at_night", "the_fever_broke", "the_first_stair", "who_held_the_rope", "the_sealed_letter", "hides_for_the_ploughman"} {
 		_, ok := catalogue.Definition(id)
 		assert.True(t, ok, id)
 	}
@@ -56,6 +58,28 @@ func TestQuestKnown_Places_TheSpireAndEveryField(t *testing.T) {
 	}
 	assert.ElementsMatch(t, want, known.Places)
 	assert.Contains(t, known.Places, string(game.FieldGentleMeadows))
+}
+
+// The collection sample's hides come only from boars killed in the Gentle
+// Meadows, the field the town's gate opens on, whose creatures include the
+// boar; boars elsewhere give none (FS-JSMBB §F R32).
+func TestLoadQuestCatalogue_HidesSample_BoarsOfTheGentleMeadowsOnly(t *testing.T) {
+	catalogue, err := loadQuestCatalogue()
+	require.NoError(t, err)
+
+	hides, ok := catalogue.Definition("hides_for_the_ploughman")
+	require.True(t, ok)
+	require.Len(t, hides.Objectives, 1)
+	assert.Equal(t, facts.KindMonsterKilled, hides.Objectives[0].Kind)
+	assert.Equal(t, map[string]string{
+		facts.AttrMonster: string(components.MonsterArchetypeBoar),
+		facts.AttrPlace:   string(game.FieldGentleMeadows),
+	}, hides.Objectives[0].Filter)
+	var meadows []components.MonsterArchetype
+	for _, creature := range game.GentleMeadows().Creatures {
+		meadows = append(meadows, creature.Archetype)
+	}
+	assert.Contains(t, meadows, components.MonsterArchetypeBoar)
 }
 
 // Every item template a quest may grant is a template id, named as the game
