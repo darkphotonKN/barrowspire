@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import type { World } from "@/ui/uiBridge";
+import type { QuestNotice, QuestNoticeKind } from "@/ui/questNotices";
+import type { QuestMarkKind } from "@/render/markers";
+import { QUEST_MARK_COLUMNS, QUEST_MARK_ROWS, QUEST_NOTICE_CARDS, questMarkCell, type QuestNoticeStage } from "./questCards";
+
+// The owner's quests browser check, 2026-12-11 (I-VHYYH-19): the quest pieces a player sees are on the dev
+// gallery, driven by the game's own pieces: every notice line in each world's look (FS-VHYYH R57), the
+// QUEST COMPLETE banner alone, two in turn and under less motion, and every NPC quest mark (R54).
+
+/** Every kind of quest notice, keyed so a new kind fails the typecheck until it is listed. */
+const KINDS: Record<QuestNoticeKind, true> = { progress: true, ready: true, rewarded: true };
+/** Every quest mark, keyed as the kinds are. */
+const MARKS: Record<QuestMarkKind, true> = { available: true, ready: true };
+
+type Said = { world: World | null; lessMotion: boolean; notice: QuestNotice | null };
+
+/** A card played on a stage that keeps what it was told, in order. */
+function played(card: (typeof QUEST_NOTICE_CARDS)[number]): Said[] {
+  const said: Said[] = [];
+  let world: World | null = null;
+  let lessMotion = false;
+  const stage: QuestNoticeStage = {
+    in: (w) => void (world = w),
+    lessMotion: () => void (lessMotion = true),
+    say: (notice) => void said.push({ world, lessMotion, notice }),
+  };
+  card.play(stage);
+  return said;
+}
+
+const all = () => QUEST_NOTICE_CARDS.flatMap((card) => played(card).map((s) => ({ card: card.name, ...s })));
+
+describe("the gallery's quest notice cards", () => {
+  it("should give every card a name, and say at least one notice in a world named first", () => {
+    for (const card of QUEST_NOTICE_CARDS) {
+      expect(card.name.trim(), "a card needs a name").not.toBe("");
+      const said = played(card);
+      expect(said.length, `${card.name} says nothing`).toBeGreaterThan(0);
+      for (const s of said) expect(s.world, `${card.name} says before naming its world`).not.toBeNull();
+    }
+  });
+
+  it("should word every notice from the golden: none comes out empty", () => {
+    const empty = all().filter((s) => s.notice === null).map((s) => s.card);
+    expect(empty, "a sample quest the golden no longer words; pick another in questCards.ts").toEqual([]);
+  });
+
+  it("should show every kind of notice, in a run's look and in the town's or a field's line", () => {
+    const shown = new Set(all().map((s) => `${s.notice?.kind}:${s.world === "run" ? "run" : "line"}`));
+    for (const kind of Object.keys(KINDS)) expect(shown, `no card says a ${kind} notice`).toContain(`${kind}:line`);
+    // a count on the run's neutral backing, a quest ready on its success backing; a turn-in is never in a run
+    expect(shown).toContain("progress:run");
+    expect(shown).toContain("ready:run");
+  });
+
+  it("should give every ready notice its quest, the banner's words", () => {
+    const ready = all().filter((s) => s.notice?.kind === "ready");
+    expect(ready.length).toBeGreaterThan(0);
+    for (const s of ready) expect(s.notice?.quest, s.card).toBeTruthy();
+  });
+
+  it("should have a card that makes two quests ready at once, in one world, so their banners wait their turn", () => {
+    const queued = QUEST_NOTICE_CARDS.map(played).find((said) => {
+      const ready = said.filter((s) => s.notice?.kind === "ready");
+      return ready.length === 2 && ready[0].notice?.quest !== ready[1].notice?.quest && ready[0].world === ready[1].world;
+    });
+    expect(queued, "no card makes two quests ready at once").toBeDefined();
+  });
+
+  it("should have a card whose banner enters under less motion, and only that one", () => {
+    const less = QUEST_NOTICE_CARDS.filter((card) => played(card).some((s) => s.lessMotion && s.notice?.kind === "ready"));
+    expect(less).toHaveLength(1);
+  });
+});
+
+describe("the gallery's quest mark cells", () => {
+  it("should mark each NPC by the game's own rule: an exclamation mark, a question mark, and none in progress", () => {
+    for (const row of QUEST_MARK_ROWS) {
+      expect(QUEST_MARK_COLUMNS.map((column) => questMarkCell(row, column)), row.name).toEqual(["available", "ready", null]);
+    }
+  });
+
+  it("should show every mark, and both of the game's placings: over the name and over a function NPC's sigil, in the town and a field", () => {
+    const marks = new Set(QUEST_MARK_ROWS.flatMap((row) => QUEST_MARK_COLUMNS.map((column) => questMarkCell(row, column))));
+    for (const mark of Object.keys(MARKS)) expect(marks).toContain(mark);
+    expect(QUEST_MARK_ROWS.some((row) => row.world === "hub" && row.npc.function !== "")).toBe(true);
+    expect(QUEST_MARK_ROWS.some((row) => row.world === "hub" && row.npc.function === "")).toBe(true);
+    expect(QUEST_MARK_ROWS.some((row) => row.world === "field")).toBe(true);
+  });
+});

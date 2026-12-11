@@ -119,4 +119,55 @@ describe("the sound board's player", () => {
     expect(() => player.close()).not.toThrow();
     expect(make).not.toHaveBeenCalled();
   });
+
+  // the owner's quests browser check, 2026-12-11: the quest flow's interface sounds, from their loaded files
+  describe("an interface effect, from its file", () => {
+    /** Bytes per URL, as the board's fetch hands them back; a URL left out fails to load. */
+    const files = (served: Record<string, string>) =>
+      vi.fn(async (url: string) => (url in served ? new TextEncoder().encode(served[url]).buffer : null));
+
+    it("should load the m4a, decode it on the context and start it through the gain", async () => {
+      const stage = standInContext();
+      const fetchBytes = files({ "/audio/sfx/notify_important.m4a": "m4a" });
+      const player = createSoundBoardPlayer(() => stage.context, fetchBytes);
+
+      await player.playFile("notify_important");
+
+      expect(fetchBytes).toHaveBeenCalledWith("/audio/sfx/notify_important.m4a");
+      const [source] = stage.sources;
+      expect(source.started).toBe(1);
+      expect(source.buffer).toEqual({ decodedFrom: "m4a" });
+      expect(source.connectedTo).toBe(stage.gains[0]);
+    });
+
+    it("should fall to the ogg when the m4a will not load or decode", async () => {
+      const missing = standInContext();
+      await createSoundBoardPlayer(() => missing.context, files({ "/audio/sfx/notify.ogg": "ogg" })).playFile("notify");
+      expect(missing.sources[0].buffer).toEqual({ decodedFrom: "ogg" });
+
+      const undecodable = standInContext(22050, "running", ["bad"]);
+      const both = files({ "/audio/sfx/notify.m4a": "bad", "/audio/sfx/notify.ogg": "ogg" });
+      await createSoundBoardPlayer(() => undecodable.context, both).playFile("notify");
+      expect(undecodable.sources[0].buffer).toEqual({ decodedFrom: "ogg" });
+    });
+
+    it("should load a file once, and stop it still ringing when pressed again", async () => {
+      const stage = standInContext();
+      const fetchBytes = files({ "/audio/sfx/menu_click.m4a": "m4a" });
+      const player = createSoundBoardPlayer(() => stage.context, fetchBytes);
+
+      await player.playFile("menu_click");
+      await player.playFile("menu_click");
+
+      expect(fetchBytes).toHaveBeenCalledTimes(1);
+      expect(stage.sources[0].stopped).toBe(1);
+      expect(stage.sources[1].started).toBe(1);
+    });
+
+    it("should play nothing, and not throw, when no file loads", async () => {
+      const stage = standInContext();
+      await expect(createSoundBoardPlayer(() => stage.context, files({})).playFile("dialog_open")).resolves.toBeUndefined();
+      expect(stage.sources).toEqual([]);
+    });
+  });
 });

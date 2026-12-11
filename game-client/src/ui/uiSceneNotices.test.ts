@@ -142,6 +142,19 @@ describe("a notice drawn with today's look, place, depth and timing (FS-TQZ5J A2
     expect(s.tweens.every((t) => t.removed)).toBe(true);
   });
 
+  // the owner's quests browser check, 2026-12-11: the dev gallery draws the quest notices on a canvas of its own
+  it("should centre a notice on the logical view, or on the view it is given", () => {
+    const s = aStage();
+    viewport.set({ width: 1280, height: 720, renderScale: 1 });
+
+    drawNotice(s.stage, town("Logical."), () => {});
+    drawNotice(s.stage, run("Logical.", palette.safe), () => {});
+    drawNotice(s.stage, town("Own."), () => {}, { centerX: 300 });
+    drawNotice(s.stage, { ...run("Own.", palette.safe), gem: "diamond" }, () => {}, { centerX: 300 });
+
+    expect(s.lines.map((l) => l.x)).toEqual([640, 640, 300, 300]);
+  });
+
   it("should say it has gone on its own, and take it down early with its timer or tween", () => {
     const s = aStage();
     const gone: string[] = [];

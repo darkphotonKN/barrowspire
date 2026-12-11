@@ -241,6 +241,10 @@ R15. **A dev-only page with a button per effect.** `/dev/sounds` lists the 11 ef
      - *Derived:* the gallery's families are visual pieces (FS-1819Q R3), and a sound is not one.
        So the board is not a gallery family, and `/dev/gallery` gains no link; FS-1819Q is
        unchanged.
+     - The board also has a Quests section: each interface sound the quest flow plays (FS-VHYYH),
+       the QUEST COMPLETE banner's chime first, with when the game plays it, played from its loaded
+       file (FS-WDM0X, m4a then ogg) at the same gain; the chime's row says it is the party invite's
+       file, an open owner question (Owner, 2026-12-11, at the quests browser check).
 
 ### F. Ownership
 

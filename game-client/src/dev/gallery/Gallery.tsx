@@ -61,6 +61,13 @@ const EscapeDoorPanel = dynamic(() => import("./EscapeDoorPanel"), {
   loading: () => <p className="text-sm text-text-muted">Loading the escape door...</p>,
 });
 
+// The quest notices, the QUEST COMPLETE banner and the NPC quest marks, by the game's own pieces (FS-VHYYH
+// R54, R57; the owner's quests browser check, 2026-12-11).
+const QuestsPanel = dynamic(() => import("./QuestsPanel"), {
+  ssr: false,
+  loading: () => <p className="text-sm text-text-muted">Loading quests...</p>,
+});
+
 // One section per tracked family. Keyed by Family, so a family listed in families.ts with no
 // section here fails the typecheck.
 const SECTIONS: Record<Family, { title: string; Body: ComponentType }> = {
@@ -75,6 +82,7 @@ const SECTIONS: Record<Family, { title: string; Body: ComponentType }> = {
   "altar-looks": { title: "Altar looks", Body: AltarLooksPanel },
   "mystery-wall": { title: "Mystery wall", Body: MysteryWallPanel },
   "escape-door": { title: "Escape door", Body: EscapeDoorPanel },
+  quests: { title: "Quests", Body: QuestsPanel },
 };
 
 export default function Gallery() {
