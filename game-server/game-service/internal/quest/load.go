@@ -10,6 +10,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
@@ -110,6 +111,7 @@ const (
 	faultUnknownArchetype    fault = "unknown monster archetype"
 	faultUnknownPlace        fault = "unknown place"
 	faultBadFlag             fault = "filter flag neither true nor false"
+	faultBadFloor            fault = "filter floor not a whole number from 1"
 	faultUnknownItemTemplate fault = "unknown item template"
 	faultUnknownPrerequisite fault = "prerequisite names no quest"
 	faultPrerequisiteCycle   fault = "prerequisite cycle"
@@ -140,9 +142,10 @@ func (e *definitionError) Error() string {
 // factAttributes are the filter attributes each fact kind carries (FS-VHYYH
 // §B R11); a kind absent here is no kind.
 var factAttributes = map[facts.Kind][]string{
-	facts.KindMonsterKilled: {facts.AttrMonster, facts.AttrElite, facts.AttrBoss, facts.AttrChampion, facts.AttrTopBoss, facts.AttrPlace},
+	facts.KindMonsterKilled: {facts.AttrMonster, facts.AttrElite, facts.AttrBoss, facts.AttrChampion, facts.AttrTopBoss, facts.AttrPlace, facts.AttrFloor},
 	facts.KindRunEscaped:    {},
 	facts.KindNPCTalked:     {facts.AttrNPC},
+	facts.KindFloorPassed:   {facts.AttrFloor},
 }
 
 // flagAttributes are the attributes a fact sets to "true" or "false".
@@ -333,6 +336,8 @@ func (v *validator) checkObjective(file, at string, o objectiveFile) {
 			v.refuse(file, faultUnknownPlace, fmt.Sprintf("%s filter place %q", at, value))
 		case attribute == facts.AttrNPC && !v.npcs[value]:
 			v.refuse(file, faultUnknownNPC, fmt.Sprintf("%s filter npc %q", at, value))
+		case attribute == facts.AttrFloor && !isFloor(value):
+			v.refuse(file, faultBadFloor, fmt.Sprintf("%s filter floor %q", at, value))
 		case slices.Contains(flagAttributes, attribute) && value != "true" && value != "false":
 			v.refuse(file, faultBadFlag, fmt.Sprintf("%s filter %s %q", at, attribute, value))
 		}
@@ -344,6 +349,14 @@ func (v *validator) checkObjective(file, at string, o objectiveFile) {
 		v.refuse(file, faultMissing, at+" label")
 	}
 	v.checkObjectiveLine(file, at, o)
+}
+
+// isFloor is whether value names a floor as a fact writes it: a whole number
+// from 1, in decimal with no sign, space or leading zero, so the filter's
+// plain equality can match it (FS-VHYYH §B R11).
+func isFloor(value string) bool {
+	n, err := strconv.Atoi(value)
+	return err == nil && n >= 1 && strconv.Itoa(n) == value
 }
 
 // checkObjectiveLine holds a talk objective to its NPC and what that NPC says

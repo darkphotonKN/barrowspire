@@ -18,7 +18,8 @@ import (
 
 // killQuests are the quests counting is tried on, every one from the warden:
 // ten bone archers; three elites; a boss and a top boss; two ghouls and five
-// of anything at once; fifteen of anything in the Spire; one escape.
+// of anything at once; fifteen of anything in the Spire; floor 3's boss;
+// floor 1 passed; one escape.
 func killQuests() *Catalogue {
 	kill := func(count int, filter map[string]string) Objective {
 		return Objective{Kind: facts.KindMonsterKilled, Filter: filter, Count: count, Label: "Kill"}
@@ -32,6 +33,8 @@ func killQuests() *Catalogue {
 		quest("bosses", kill(1, map[string]string{facts.AttrBoss: "true"}), kill(1, map[string]string{facts.AttrTopBoss: "true"})),
 		quest("pair", kill(2, map[string]string{facts.AttrMonster: "ghoul"}), kill(5, map[string]string{})),
 		quest("spire", kill(15, map[string]string{facts.AttrPlace: facts.PlaceSpire})),
+		quest("floor_boss", kill(1, map[string]string{facts.AttrBoss: "true", facts.AttrFloor: "3"})),
+		quest("first_floor", Objective{Kind: facts.KindFloorPassed, Filter: map[string]string{facts.AttrFloor: "1"}, Count: 1, Label: "Pass"}),
 		quest("escape", Objective{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Escape"}),
 	})
 }
@@ -68,11 +71,18 @@ func (r *questRig) kill(monster string, flags ...string) facts.Fact {
 	attributes := map[string]string{
 		facts.AttrMonster: monster, facts.AttrElite: "false", facts.AttrBoss: "false",
 		facts.AttrChampion: "false", facts.AttrTopBoss: "false", facts.AttrPlace: facts.PlaceSpire,
+		facts.AttrFloor: "1",
 	}
 	for _, flag := range flags {
 		attributes[flag] = "true"
 	}
 	return facts.Fact{Kind: facts.KindMonsterKilled, MemberID: r.member, CharacterID: r.character, Attributes: attributes, Count: 1}
+}
+
+// passed is a floor_passed fact for floor, credited to the rig's member and
+// character.
+func (r *questRig) passed(floor string) facts.Fact {
+	return facts.Fact{Kind: facts.KindFloorPassed, MemberID: r.member, CharacterID: r.character, Attributes: map[string]string{facts.AttrFloor: floor}, Count: 1}
 }
 
 // progressOf is a quest_progress payload read back.
@@ -227,6 +237,38 @@ func TestConsumeFact_Matching_OnlyKindAndEveryFilterAttribute(t *testing.T) {
 				return fact
 			},
 			want: map[string][]int{"spire": {0}},
+		},
+		{
+			name: "a floor filter takes its floor's boss",
+			held: []held{{"floor_boss", []int{0}}},
+			fact: func(r *questRig) facts.Fact {
+				fact := r.kill("troll", facts.AttrBoss)
+				fact.Attributes[facts.AttrFloor] = "3"
+				return fact
+			},
+			want: map[string][]int{"floor_boss": {1}},
+		},
+		{
+			name: "a floor filter takes no boss of another floor",
+			held: []held{{"floor_boss", []int{0}}},
+			fact: func(r *questRig) facts.Fact {
+				fact := r.kill("troll", facts.AttrBoss)
+				fact.Attributes[facts.AttrFloor] = "2"
+				return fact
+			},
+			want: map[string][]int{"floor_boss": {0}},
+		},
+		{
+			name: "a floor passed advances its floor's objective",
+			held: []held{{"first_floor", []int{0}}},
+			fact: func(r *questRig) facts.Fact { return r.passed("1") },
+			want: map[string][]int{"first_floor": {1}},
+		},
+		{
+			name: "another floor passed advances nothing",
+			held: []held{{"first_floor", []int{0}}},
+			fact: func(r *questRig) facts.Fact { return r.passed("2") },
+			want: map[string][]int{"first_floor": {0}},
 		},
 		{
 			name: "one kill counts toward every quest it matches",

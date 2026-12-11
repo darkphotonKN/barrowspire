@@ -101,6 +101,7 @@ func TestKindsAndAttributes_AreTheSpecsNames(t *testing.T) {
 	assert.Equal(t, Kind("monster_killed"), KindMonsterKilled)
 	assert.Equal(t, Kind("run_escaped"), KindRunEscaped)
 	assert.Equal(t, Kind("npc_talked"), KindNPCTalked)
+	assert.Equal(t, Kind("floor_passed"), KindFloorPassed)
 
 	assert.Equal(t, "monster", AttrMonster)
 	assert.Equal(t, "elite", AttrElite)
@@ -110,4 +111,5 @@ func TestKindsAndAttributes_AreTheSpecsNames(t *testing.T) {
 	assert.Equal(t, "npc", AttrNPC)
 	assert.Equal(t, "place", AttrPlace)
 	assert.Equal(t, "spire", PlaceSpire)
+	assert.Equal(t, "floor", AttrFloor)
 }

@@ -63,13 +63,25 @@ from the Warden ship with it so the engine can be played.
 10. Gameplay publishes **facts** to one in-process fact outlet (ADR-0122). A fact has a kind, the
     member and character it is credited to, attributes, and a count. The quest module is a
     subscriber of the outlet and has no other source of progress.
-11. v1 has three fact kinds.
+11. v1 has four fact kinds. (Owner, 2026-12-11, at the browser check: it had three, before
+    `floor_passed`.)
     - `monster_killed`: attributes `monster` (the archetype), `elite`, `boss`, `champion`,
       `top_boss`, `place`. `place` is `spire` for a kill in a run, on any floor, bosses
       included, and the field's id for a kill in a field, so an objective may count any monster
-      killed in one place. (Owner, 2026-12-11, at the browser check.)
+      killed in one place. (Owner, 2026-12-11, at the browser check.) A kill in a run also
+      carries `floor`, the floor it died on, 1 the first, in decimal; a field's kill carries
+      none. An objective's `floor` filter is a whole number from 1 and matches that floor
+      exactly; with `boss: "true"` it names a floor's boss. (Owner, 2026-12-11, at the browser
+      check.)
     - `run_escaped`: no attributes.
     - `npc_talked`: attribute `npc` (the NPC id).
+    - `floor_passed`: attribute `floor`, the floor passed. The Spire is climbed: it is published
+      for each delver in play (alive, not escaped, not left behind) as the party climbs the
+      stairs up from floor N to N+1, with floor N, the first time the run reaches N+1 (climbing
+      back up after going down passes nothing again); and for a delver alone as they step
+      through the top floor's way out, with the top floor's number, before the escape's
+      `run_escaped`, which is published as ever. A delver who later dies keeps it. (Owner,
+      2026-12-11, at the browser check.)
 12. `monster_killed` is made from kill records by an adapter subscribed to
     `Session.SubscribeKills`. Combat is not edited. One fact is published per character credited:
     - in a run, every delver in play (alive, not escaped, not left behind) when the monster
@@ -305,10 +317,11 @@ from the Warden ship with it so the engine can be played.
 
 ### H. Sample quests (content)
 
-61. Six quests ship: three given by and turned in to the Warden, a story given by and turned
+61. Seven quests ship: four given by and turned in to the Warden, a story given by and turned
     in to the Gravedigger, a one-conversation quest the Herbwife gives and the Cottar takes, and
     a field kill quest given by and turned in to the Ploughman (owner, 2026-12-11, at the browser
-    check). Names, text and amounts are drafts and tunables. Each has its offer and turn-in
+    check; the fourth of the Warden's, the floor quest, owner, 2026-12-11, at the browser check).
+    Names, text and amounts are drafts and tunables. Each has its offer and turn-in
     lines; the kill quests also have an in-progress line. None gives experience (owner, 2026-12-11), whatever the lines below say.
     - A talk quest: speak with the Confessor. Gold and experience. It also has an in-progress
       line, and the Confessor's line for its objective. (Owner, 2026-12-11.)
@@ -334,6 +347,9 @@ from the Warden ship with it so the engine can be played.
       with a "Where:" line. The objective's label does not name the place, so the tracker stays
       short. (Owner, 2026-12-11, at the browser check.)
     - An escape quest, requiring the kill quest done: escape the Spire once. Gold and experience.
+    - A floor quest, open to every character: pass the Spire's first floor once (`floor_passed`,
+      floor 1). Gold. It has an in-progress line, its offer runs over two pages, and its
+      description ends with a "Where:" line. (Owner, 2026-12-11, at the browser check.)
 
 ## User Stories
 
@@ -411,7 +427,10 @@ from the Warden ship with it so the engine can be played.
 
 Definitions
 
-- [ ] game-service starts with the three sample definitions and holds them in memory.
+- [ ] game-service starts with the seven sample definitions and holds them in memory. *(Owner,
+      2026-12-11, at the browser check: three at first.)*
+- [ ] The Warden offers the floor sample to every character, and passing the Spire's first
+      floor once makes it ready to turn in. *(Owner, 2026-12-11, at the browser check.)*
 - [ ] Each fault in R6 stops startup with the file and the fault named.
 - [ ] The golden file matches the definitions; the Go test rewrites it on request and the client
       test fails when it differs.
@@ -424,6 +443,14 @@ Facts and progress
 - [ ] In a field, a monster's death advances the killer's objective only.
 - [ ] A kill by a hired ally, or with no player killer, advances nothing.
 - [ ] A filter on `elite`, `boss` or `top_boss` matches only such kills.
+- [ ] A run's kill fact names its floor and a field's none; a `floor` filter counts only that
+      floor's kills, and with `boss: "true"` only that floor's boss. A `floor` value that is not
+      a whole number from 1 stops startup. *(Owner, 2026-12-11, at the browser check.)*
+- [ ] Climbing the stairs up from floor N to a floor the run has not stood on publishes
+      `floor_passed` floor N for every delver in play, and the dead nothing; going down, or back
+      up to a floor stood on, publishes nothing. Stepping through the way out publishes
+      `floor_passed` for the top floor to that delver, and `run_escaped` as ever. *(Owner,
+      2026-12-11, at the browser check.)*
 - [ ] A filter on `place: spire` counts a kill on any floor of a run, of any monster, and no
       field kill; a filter naming a field counts only that field's kills. *(Owner, 2026-12-11,
       at the browser check.)*

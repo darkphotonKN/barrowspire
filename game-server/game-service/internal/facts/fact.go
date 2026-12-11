@@ -15,17 +15,22 @@ import "github.com/google/uuid"
 // these constants at startup (ADR-0121), so a kind is never spelt by hand.
 type Kind string
 
-// The fact kinds of v1 (FS-VHYYH §B R11).
+// The fact kinds (FS-VHYYH §B R11).
 const (
 	// KindMonsterKilled is a monster's death, one fact per character credited
 	// with it. Attributes: AttrMonster, AttrElite, AttrBoss, AttrChampion,
-	// AttrTopBoss, AttrPlace.
+	// AttrTopBoss, AttrPlace, and AttrFloor for a kill in a run.
 	KindMonsterKilled Kind = "monster_killed"
 	// KindRunEscaped is a delver's escape, once it is settled. No attributes.
 	KindRunEscaped Kind = "run_escaped"
 	// KindNPCTalked is a player talking to an NPC about a quest (its talk row on
 	// the NPC's dialogue) within talk range. Attributes: AttrNPC.
 	KindNPCTalked Kind = "npc_talked"
+	// KindFloorPassed is a delver passing a floor of the Spire: climbing its
+	// stairs up to a floor the run has not stood on, or stepping through the
+	// top floor's way out. Attributes: AttrFloor, the floor passed (owner,
+	// 2026-12-11, at the browser check).
+	KindFloorPassed Kind = "floor_passed"
 )
 
 // The attribute names facts carry (FS-VHYYH §B R11).
@@ -43,6 +48,10 @@ const (
 	// AttrPlace is where the monster died: PlaceSpire for any floor of a run,
 	// or the field's id for a field (owner, 2026-12-11, at the browser check).
 	AttrPlace = "place"
+	// AttrFloor is a Spire floor's number, 1 the first, written in decimal: the
+	// floor a run's kill was on, or the floor passed (owner, 2026-12-11, at the
+	// browser check). A field's kill carries none.
+	AttrFloor = "floor"
 )
 
 // PlaceSpire is AttrPlace's value for a kill in a run, on any of its floors,

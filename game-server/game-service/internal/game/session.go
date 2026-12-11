@@ -4066,7 +4066,21 @@ func (s *Session) stepFloor(direction components.StairsDirection) error {
 	if floor.Depth >= floor.Count {
 		return fmt.Errorf("step up from floor %d of %d in session %s: %w", floor.Depth, floor.Count, s.ID, ErrTopFloor)
 	}
-	return s.changeFloor(floor.Depth + 1)
+
+	// every delver in play climbs and passes the floor left: the dead stay on
+	// the floor they fell on. Only a climb to a floor never stood on passes
+	// one, so backtracking farms nothing (FS-VHYYH §B R11, after FS-2A6D8 §E
+	// R26)
+	left := floor.Depth
+	climbers := delversInPlay(s.EntityManager)
+	_, visited := s.keptFloors[left+1]
+	if err := s.changeFloor(left + 1); err != nil {
+		return err
+	}
+	if !visited {
+		s.publishFloorPassed(left, climbers)
+	}
+	return nil
 }
 
 /**

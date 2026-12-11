@@ -191,6 +191,22 @@ func TestLoadFrom_PlaceFilter_NoMonsterNeeded(t *testing.T) {
 	}
 }
 
+// R4, R11: a kill objective may name the Spire floor it is made on, and a
+// floor_passed objective the floor passed; a floor is a whole number from 1,
+// matched exactly (owner, 2026-12-11, at the browser check).
+func TestLoadFrom_FloorFilters_ReadAsTheFactsString(t *testing.T) {
+	floorBoss := strings.Replace(kill, "      monster: bone_archer\n      elite: \"false\"\n", "      boss: true\n      floor: 3\n", 1)
+	floorBoss = strings.Replace(floorBoss, "  - kind: run_escaped\n", "  - kind: floor_passed\n    filter:\n      floor: \"1\"\n", 1)
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": floorBoss}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("kill")
+	assert.Equal(t, []Objective{
+		{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrBoss: "true", facts.AttrFloor: "3"}, Count: 10, Label: "Bone archers put down"},
+		{Kind: facts.KindFloorPassed, Filter: map[string]string{facts.AttrFloor: "1"}, Count: 1, Label: "Come back"},
+	}, got.Objectives)
+}
+
 func TestCatalogue_All_InIDOrder(t *testing.T) {
 	another := strings.Replace(talk, "id: talk", "id: another", 1)
 	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill, "another.yaml": another}), testKnown)
@@ -293,6 +309,26 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "unknown place in a filter",
 			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "monster: bone_archer", "place: spyre")},
 			file:  "kill.yaml", fault: faultUnknownPlace, detail: `objective 1 filter place "spyre"`,
+		},
+		{
+			name:  "a floor below 1",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "monster: bone_archer", `floor: "0"`)},
+			file:  "kill.yaml", fault: faultBadFloor, detail: `objective 1 filter floor "0"`,
+		},
+		{
+			name:  "a floor not a whole number",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "  - kind: run_escaped\n", "  - kind: floor_passed\n    filter:\n      floor: first\n")},
+			file:  "kill.yaml", fault: faultBadFloor, detail: `objective 2 filter floor "first"`,
+		},
+		{
+			name:  "a floor written with a sign",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "monster: bone_archer", `floor: "+3"`)},
+			file:  "kill.yaml", fault: faultBadFloor, detail: `objective 1 filter floor "+3"`,
+		},
+		{
+			name:  "a monster on floor_passed",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "  - kind: run_escaped\n", "  - kind: floor_passed\n    filter:\n      monster: ghoul\n")},
+			file:  "kill.yaml", fault: faultUnknownAttribute, detail: `objective 2 filter "monster" on floor_passed`,
 		},
 		{
 			name:  "a place on a kind without one",

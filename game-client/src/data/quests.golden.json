@@ -199,6 +199,44 @@
       }
     },
     {
+      "id": "the_first_stair",
+      "name": "The First Stair",
+      "description": "Most who go into the Spire never see past its first floor. Find\nits stairs and climb them.\n\nWhere: the Spire's first floor, through the door at the north\nend of the town.",
+      "giver": "warden",
+      "turn_in": "warden",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0
+      },
+      "objectives": [
+        {
+          "label": "Climb past the first floor",
+          "count": 1,
+          "kind": "floor_passed",
+          "filter": {
+            "floor": "1"
+          }
+        }
+      ],
+      "rewards": {
+        "gold": 75,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "Most who go in never see past the first floor. They lose\ntheir way in the halls, or they lose their nerve.",
+          "Find the stairs up and climb them. Then come back and tell me."
+        ],
+        "turn_in": [
+          "Up the stairs and back again. That's more than most can say.\nHere. It won't buy much, but it's yours."
+        ],
+        "in_progress": [
+          "Still on the first floor? The stairs are in there somewhere.\nFind them."
+        ]
+      }
+    },
+    {
       "id": "thin_the_dead",
       "name": "Thin the Dead",
       "description": "The Spire's halls are thick with the dead and worse than the dead,\nand they pull down anyone who comes through. Put fifteen of them\ndown, whatever they are.\n\nWhere: the Spire, from its first floor, through the door at\nthe north end of the town.",

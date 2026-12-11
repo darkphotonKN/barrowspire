@@ -14,14 +14,14 @@ import (
 
 // FS-VHYYH §A R1, R6; §H R61. I-VHYYH-3.
 
-// game-service starts with the six samples in memory, validated against the
+// game-service starts with the seven samples in memory, validated against the
 // game's own NPCs, archetypes, item templates and bag.
 func TestLoadQuestCatalogue_ShippedDefinitions_LoadAgainstTheGame(t *testing.T) {
 	catalogue, err := loadQuestCatalogue()
 	require.NoError(t, err)
 
-	assert.Equal(t, 6, catalogue.Len())
-	for _, id := range []string{"a_word_with_the_confessor", "thin_the_dead", "come_back_alive", "the_bell_at_night", "the_fever_broke", "the_boars_in_the_barley"} {
+	assert.Equal(t, 7, catalogue.Len())
+	for _, id := range []string{"a_word_with_the_confessor", "thin_the_dead", "come_back_alive", "the_bell_at_night", "the_fever_broke", "the_boars_in_the_barley", "the_first_stair"} {
 		_, ok := catalogue.Definition(id)
 		assert.True(t, ok, id)
 	}

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// FS-VHYYH §H R61: the sample quests: three of the Warden's, and the
+// FS-VHYYH §H R61: the sample quests: four of the Warden's, and the
 // Gravedigger's story (owner, 2026-12-11); the story and the kill sample's
 // offer told over pages (R2, owner, 2026-12-11, at the browser check).
 // I-VHYYH-3.
@@ -17,7 +17,7 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "the_boars_in_the_barley", "the_fever_broke", "thin_the_dead"}, ids(catalogue.All()))
+	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "the_boars_in_the_barley", "the_fever_broke", "the_first_stair", "thin_the_dead"}, ids(catalogue.All()))
 	for _, d := range catalogue.All() {
 		if d.ID == "the_bell_at_night" || d.ID == "the_fever_broke" || d.ID == "the_boars_in_the_barley" {
 			continue
@@ -83,6 +83,23 @@ func TestLoad_ShippedDefinitions_TheFeverBroke_IsTheCottarsOwn(t *testing.T) {
 	assert.Len(t, fever.Objectives[0].Line, 3, "the Cottar's line runs over three pages")
 	assert.Equal(t, Rewards{Gold: 40}, fever.Rewards)
 	assert.Empty(t, fever.Prerequisites.Quests)
+}
+
+// The floor sample (owner, 2026-12-11, at the browser check): the Warden's,
+// passing the Spire's first floor once, gold only, open to every character.
+func TestLoad_ShippedDefinitions_TheFirstStair_PassesTheFirstFloor(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+
+	stair, ok := catalogue.Definition("the_first_stair")
+	require.True(t, ok)
+	assert.Equal(t, "warden", stair.Giver)
+	assert.Equal(t, []Objective{{Kind: facts.KindFloorPassed, Filter: map[string]string{facts.AttrFloor: "1"}, Count: 1, Label: stair.Objectives[0].Label}}, stair.Objectives)
+	assert.Equal(t, Rewards{Gold: 75}, stair.Rewards)
+	assert.Empty(t, stair.Prerequisites.Quests)
+	assert.Len(t, stair.Lines.Offer, 2, "the Warden's offer runs over two pages")
+	assert.NotEmpty(t, stair.Lines.InProgress)
+	assert.Contains(t, stair.Description, "\n\nWhere: ", "the description ends with where")
 }
 
 // The field sample (owner, 2026-12-11): the Ploughman's boars, killed in the
