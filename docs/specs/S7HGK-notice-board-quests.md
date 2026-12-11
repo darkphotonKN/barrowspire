@@ -971,6 +971,8 @@ one of three (`notice_pick_1` to `notice_pick_3`), picked at random and never th
 on hover, on a tab flip or as the window opens. A firmer `notice_take`, a notice pulled from its pin, is
 Accept's (W15). All four are made in code (`game-client/tools/sfx/paperRustle.mjs`).)*
 
+*(Owner, 2026-12-12: notices and the board look old and worn; no notice looks dimmer than another; the chosen one is outlined.)*
+
 #### C. Content: the eighteen board quests
 
 W20. Each shipped board quest gets the rarity and summary below. The rarity follows the reward size

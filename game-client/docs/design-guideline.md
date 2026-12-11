@@ -969,12 +969,17 @@ Where the bound and the message conflict — an end-of-run heading long enough t
   [FS-QE2QW](../../docs/specs/QE2QW-item-rarity-emphasis.md), 2026-11-08.)*
 - **The board notice.** A notice on the town's notice board window (`src/ui/NoticeBoardPanel.ts`, its
   `drawNotice`) carries its quest's **rarity colour on four marks only**: its pin head, its wax seal, a thin
-  border inset on the paper, and its name, which takes a dark ink stroke so every tier reads on fresh and
-  yellowed paper alike. The paper keeps its own tone and is **never filled** with a rarity colour; nor is the
-  board. The colour is **never alone**: the details pane names the rarity in words beside it. A notice's
+  border inset on the paper, and its name, which takes a dark ink stroke so every tier reads on every paper.
+  The paper keeps its own tone and is **never filled** with a rarity colour; nor is the board. The colour is **never alone**: the details pane names the rarity in words beside it. A notice's
   state is not a rarity mark: its ready glow and "?" take the quest marks' amber (`palette.markerFunction`),
   its Taken and Done stamps the stamps' dried red (`palette.noticeBoard.stamp`). *(Added by
   [FS-S7HGK](../../docs/specs/S7HGK-notice-board-quests.md) §Change: The notice board window, W8, 2026-12-12.)*
+  The papers and the board are old and worn, drawn in code and fixed by the quest id (torn ragged edges, a torn
+  and a folded corner, stains, foxing, a crease; weathered, scratched, grimy wood with old nail holes, pin marks
+  and torn scraps). The three paper hues (`palette.noticeBoard.paperPale`, `paperWarm`, `paperAshen`) hold one
+  brightness band so no notice reads dimmer than another, and the summary's faded ink (`inkFaded`) clears the
+  body floor, 4.5:1, on the darkest of them under a stain. Only a done notice is faded; the chosen one is
+  outlined in brass. *(Owner, 2026-12-12.)*
 - **Experience bar.** The player's own level and experience bar (`src/ui/ProgressHud.ts`, placed
   by `src/ui/xpBarLayout.ts`) runs along the bottom middle of the canvas, centred on it, between
   the chat window and the corner row and 16 px clear of each, its foot on their 16 px margin; it

@@ -204,7 +204,7 @@ describe("the notice board window's view (FS-S7HGK W7–W13)", () => {
     expect(again.sort()).toEqual(first.sort());
   });
 
-  it("should tilt every notice slightly askew, either way, and lay both papers over the shipped pool", () => {
+  it("should tilt every notice slightly askew, either way, and lay all three papers over the shipped pool", () => {
     const ids = Array.from({ length: 40 }, (_, i) => `board_quest_${i}`);
     const lies = ids.map(noticeLie);
     for (const { tilt } of lies) {
@@ -212,7 +212,7 @@ describe("the notice board window's view (FS-S7HGK W7–W13)", () => {
       expect(Math.abs(tilt)).toBeLessThanOrEqual(3.5);
     }
     expect(new Set(lies.map((l) => Math.sign(l.tilt)))).toEqual(new Set([-1, 1]));
-    expect(new Set(lies.map((l) => l.paper))).toEqual(new Set(["fresh", "yellowed"]));
+    expect(new Set(lies.map((l) => l.paper))).toEqual(new Set(["pale", "warm", "ashen"]));
   });
 
   it("should name each rarity in words", () => {

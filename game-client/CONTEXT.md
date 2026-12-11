@@ -1089,7 +1089,8 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   it, and the **details pane** on its right. Holds the player still, as a card did. *Avoid* "board
   card" for it (the card it replaced) and "quest board".
 - **Notice** (the same Change): one board quest as a paper pinned in the notice board window, slightly
-  askew, fresh or yellowed by its quest id, showing its name and its **notice summary**, with a pin, a
+  askew, old and worn (torn, stained, creased) in one of three paper hues of one brightness by its quest
+  id, showing its name and its **notice summary**, with a pin, a
   wax seal and a border in its **notice rarity**'s colour. Its state shows on it: plain when
   available, a **Taken stamp** when held in progress, a glow and "?" when ready to turn in, faded with a
   **Done stamp** when done this period. In the player's words and inside the window's own code,

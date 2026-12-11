@@ -114,8 +114,13 @@ export type NoticeState = "available" | "taken" | "ready" | "done";
 /** A notice's rarity (W1, W8): one of the five; a board quest that carries none is drawn common. */
 export type NoticeRarity = Exclude<QuestRarity, "">;
 
-/** A notice's paper (W7): fresh, or yellowed. */
-export type NoticePaper = "fresh" | "yellowed";
+/**
+ * A notice's paper (W7): every paper old and worn, in one of three hues of one brightness, so none reads dimmer
+ * than another (owner, 2026-12-12): pale, warm, or ashen.
+ */
+export type NoticePaper = "pale" | "warm" | "ashen";
+
+const PAPERS: readonly NoticePaper[] = ["pale", "warm", "ashen"];
 
 /** The five rarities in words, lowest first: the details pane names a notice's rarity so its colour is never alone (W8). */
 export const RARITY_WORD: Readonly<Record<NoticeRarity, string>> = {
@@ -161,13 +166,13 @@ export function noticeSeed(id: string): number {
   return hash >>> 0;
 }
 
-/** A notice's tilt and paper, by its quest id (W7): between 0.8 and 3.5 degrees either way, fresh or yellowed. */
+/** A notice's tilt and paper, by its quest id (W7): between 0.8 and 3.5 degrees either way, and one of the three papers. */
 export function noticeLie(id: string): { tilt: number; paper: NoticePaper } {
   const seed = noticeSeed(id);
   const side = seed & 1 ? 1 : -1;
   const reach = ((seed >>> 1) % 1000) / 999;
   const tilt = side * (TILT_LEAST + reach * (TILT_MOST - TILT_LEAST));
-  return { tilt: Math.round(tilt * 100) / 100, paper: (seed >>> 11) & 1 ? "yellowed" : "fresh" };
+  return { tilt: Math.round(tilt * 100) / 100, paper: PAPERS[(seed >>> 11) % PAPERS.length] };
 }
 
 /** A board row as its notice (W7, W8, W11). */
