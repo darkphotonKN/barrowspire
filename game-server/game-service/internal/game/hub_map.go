@@ -51,11 +51,15 @@ var hubNPCs = []hubNPC{
 		ID:       "notice_board",
 		Name:     "Notice Board",
 		Function: components.NPCFunctionNoticeBoard,
-		// the grass corner south-west of the Quartermaster's store, where the
-		// Spire walk meets the Meadows road: clear of every lane, quarter and
-		// wall, and of the Elder (FS-S7HGK §A R1)
-		X: 1125,
-		Y: 555,
+		// the street corner south-west of the spawn, on the chapel side: west of
+		// the chapel lane as it leaves the square (75 px off its west edge, so
+		// off the walk to the chapel's east door) and south of the lane to the
+		// dev test room's gate, the nearest lane at 146. Clear of every lane,
+		// quarter and wall, and of the Elder. Moved by the owner, 2026-12-12,
+		// from the grass corner south-west of the Quartermaster's store
+		// (1125, 555) (FS-S7HGK §A R1)
+		X: 885,
+		Y: 960,
 	},
 }
 

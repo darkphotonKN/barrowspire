@@ -56,7 +56,7 @@ func TestInTalkRange_MeasuresTheBodyAgainstTheNPCsRange(t *testing.T) {
 // The notice board is talked to as any NPC is: within the NPC talk range of
 // where it stands, and not beyond. FS-S7HGK §A R2.
 func TestInTalkRange_NoticeBoard_ReachedWithinTalkRange(t *testing.T) {
-	x, y := 1125.0, 555.0
+	x, y := 885.0, 960.0
 	cases := []struct {
 		name   string
 		dx, dy float64
