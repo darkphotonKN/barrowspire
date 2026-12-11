@@ -7,7 +7,8 @@ import { vi } from "vitest";
 import type { BoardAudioContext } from "./soundBoardPlayer";
 
 export interface StandInSource {
-  buffer: { samples: Float32Array; sampleRate: number } | null;
+  /** A rendered effect's samples and rate, or what a decoded file was decoded from. */
+  buffer: { samples?: Float32Array; sampleRate?: number; decodedFrom?: string } | null;
   connectedTo: unknown;
   started: number;
   stopped: number;
@@ -17,7 +18,11 @@ export interface StandInSource {
   stop(): void;
 }
 
-export function standInContext(sampleRate = 22050, state = "running") {
+/**
+ * `undecodable`: the file contents (as text) the context's decode refuses; any other decodes to a buffer
+ * that says what it was decoded from.
+ */
+export function standInContext(sampleRate = 22050, state = "running", undecodable: readonly string[] = []) {
   const sources: StandInSource[] = [];
   const gains: { gain: { value: number }; connectedTo: unknown }[] = [];
   const destination = { name: "destination" };
@@ -31,6 +36,11 @@ export function standInContext(sampleRate = 22050, state = "running") {
       const samples = new Float32Array(length);
       return { samples, sampleRate: rate, getChannelData: () => samples };
     },
+    decodeAudioData: vi.fn(async (bytes: ArrayBuffer) => {
+      const text = new TextDecoder().decode(bytes);
+      if (undecodable.includes(text)) throw new Error("EncodingError");
+      return { decodedFrom: text };
+    }),
     createBufferSource() {
       const source: StandInSource = {
         buffer: null,

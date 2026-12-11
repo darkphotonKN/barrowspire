@@ -17,6 +17,7 @@ import { drawCurrencyGlint, drawCurrencyIcon } from "@/render/art/currencyIcons"
 import { viewport } from "@/render/viewport";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
+import type { CardView } from "./arrivalCard";
 import { GEM_FIND, type Gem } from "./currencyLines";
 import type { Notice, UiBridge, WorldReport } from "./uiBridge";
 
@@ -66,13 +67,19 @@ export interface DrawnNotice {
 /**
  * Draws one notice with today's look, place, depth and timing (A2 R33): the town's or the field's line
  * in the neutral HUD register, gone after 3.2 s; the run's on its backing colour, held 1 s and faded
- * over 2 s. `gone` is told when it goes on its own.
+ * over 2 s. `gone` is told when it goes on its own. It centres on the logical view, unless a host drawing
+ * on a canvas of its own (the dev gallery) hands it `view`.
  */
-export function drawNotice(stage: NoticeStage, notice: Notice, gone: () => void): DrawnNotice {
+export function drawNotice(
+  stage: NoticeStage,
+  notice: Notice,
+  gone: () => void,
+  view: Pick<CardView, "centerX"> = viewport,
+): DrawnNotice {
   const { look } = notice;
   if (look.world !== "run") {
     const line = stage.add
-      .text(viewport.centerX, LINE_Y, notice.text, hudLine(BARROW_HEX.vellum))
+      .text(view.centerX, LINE_Y, notice.text, hudLine(BARROW_HEX.vellum))
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(LINE_DEPTH);
@@ -88,7 +95,7 @@ export function drawNotice(stage: NoticeStage, notice: Notice, gone: () => void)
     };
   }
   const { gem } = notice;
-  const notification = stage.add.text(viewport.centerX, RUN_Y, notice.text, {
+  const notification = stage.add.text(view.centerX, RUN_Y, notice.text, {
     fontFamily: CANVAS_FONT.body,
     fontSize: "20px",
     color: toCss(palette.hudText),
@@ -99,7 +106,7 @@ export function drawNotice(stage: NoticeStage, notice: Notice, gone: () => void)
   notification.setOrigin(0.5);
   notification.setScrollFactor(0);
   notification.setDepth(RUN_DEPTH);
-  const icon = gem ? drawGem(stage, gem, viewport.centerX - notification.width / 2 + 20) : null;
+  const icon = gem ? drawGem(stage, gem, view.centerX - notification.width / 2 + 20) : null;
   const fade = stage.tweens.add({
     targets: notification,
     alpha: 0,

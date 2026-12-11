@@ -16,7 +16,7 @@ Terms used below: a **tracked family** is a kind of visual piece the gallery mus
 
 1. Tracked families are **code registries rendered by the gallery**, each with a test (or a direct read of the source list) that forces registration. **No inventory docs.** The registry is the inventory.
 2. **Same-change rule.** Any FS that builds something in a tracked family adds that thing's gallery card as part of its own work, in the same change. A card is a name plus a one-line demo (or `demo: null` with a reason, per R10). Item icons appear on their own from `ITEM_ICONS`, so in practice the rule bites for effects, and R12 enforces it.
-3. The tracked families are listed **once in code**, in `game-client/src/dev/gallery/families.ts`. v1 lists exactly two: `effects` and `item-icons`.
+3. The tracked families are listed **once in code**, in `game-client/src/dev/gallery/families.ts`. v1 lists exactly two: `effects` and `item-icons`. Later families are added there by their own features; `quests` shows the quest notice lines, the QUEST COMPLETE banner (one alone, two in turn, under less motion) and the NPC quest marks, driven by the game's own pieces (FS-VHYYH R54, R57) (Owner, 2026-12-11, at the quests browser check).
 4. `game-client/CLAUDE.md` gets a short **"Dev gallery"** section that says where the page is (`/dev/gallery`), where the family list lives (`src/dev/gallery/families.ts`), and R1 and R2 in one or two sentences each, including "adding an effect? add a card in `src/dev/gallery/effects.ts`".
 
 ### B. The page

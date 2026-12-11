@@ -599,7 +599,9 @@ Client
   beyond quest state.
 - Quest markers on the minimap or the town map; a tracker pinned on the HUD; a map pointer to an
   objective.
-- A count on the corner icon; the dev gallery (HUD chrome is not a tracked family).
+- A count on the corner icon; the dev gallery (HUD chrome is not a tracked family). The quest notices, the
+  banner and the NPC marks are on the gallery (a `quests` family), and the quest sounds on the sound board
+  (Owner, 2026-12-11, at the quests browser check).
 - Editing quests without a restart; an editor or back office for quests.
 - A main story and any quest content beyond the three samples.
 - Clearing void quest rows from the database.

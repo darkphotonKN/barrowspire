@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { renderGameplaySfx } from "@/audio/gameplaySfx";
 import { GAMEPLAY_EFFECTS, type GameplayEffect } from "@/audio/gameplaySounds";
-import SoundBoard, { SoundBoardButtons } from "./SoundBoard";
+import { UI_EFFECTS, type UiEffect } from "@/audio/uiSounds";
+import { QUEST_BANNER } from "@/ui/questBannerModel";
+import SoundBoard, { QUEST_SOUND_ROWS, QuestSoundButtons, SoundBoardButtons } from "./SoundBoard";
 import { createSoundBoardPlayer } from "./soundBoardPlayer";
 import { standInContext } from "./standInAudio";
 
@@ -27,11 +29,45 @@ function press(effect: GameplayEffect, onPlay: (effect: GameplayEffect) => void)
 }
 
 describe("the dev sound board", () => {
-  it("should show one play button per effect, named by the effect", () => {
+  it("should show one play button per effect, and per quest sound, named by the effect", () => {
     const html = renderToStaticMarkup(createElement(SoundBoard));
     const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]);
-    expect(buttons).toHaveLength(GAMEPLAY_EFFECTS.length);
-    expect([...buttons].sort()).toEqual([...GAMEPLAY_EFFECTS].sort());
+    const quests = QUEST_SOUND_ROWS.map((row) => row.effect);
+    expect(buttons).toHaveLength(GAMEPLAY_EFFECTS.length + quests.length);
+    expect([...buttons].sort()).toEqual([...GAMEPLAY_EFFECTS, ...quests].sort());
+  });
+
+  // the owner's quests browser check, 2026-12-11 (I-VHYYH-19): the quest flow's sounds, each with when it plays
+  describe("the quests section", () => {
+    it("should list each quest sound once, an interface effect the game loads, with when the game plays it", () => {
+      const effects = QUEST_SOUND_ROWS.map((row) => row.effect);
+      expect(new Set(effects).size).toBe(effects.length);
+      for (const row of QUEST_SOUND_ROWS) {
+        expect(UI_EFFECTS, row.effect).toContain(row.effect);
+        expect(row.note.trim(), row.effect).not.toBe("");
+      }
+    });
+
+    it("should list the banner's chime first, and say it is the party invite's file, an open owner question", () => {
+      const [first] = QUEST_SOUND_ROWS;
+      expect(first.effect).toBe(QUEST_BANNER.sound);
+      expect(first.note).toMatch(/QUEST COMPLETE/);
+      expect(first.note).toMatch(/party invite/);
+      expect(first.note).toMatch(/open owner question/);
+    });
+
+    it("should list the quest card's and the quest log's sounds", () => {
+      const effects = QUEST_SOUND_ROWS.map((row) => row.effect);
+      for (const effect of ["dialog_confirm", "dialog_cancel", "character_open", "character_close", "dialog_confirm_heavy"] as const)
+        expect(effects).toContain(effect);
+    });
+
+    it("should hand a quest sound's press its effect, to play from its file", () => {
+      const pressed: UiEffect[] = [];
+      const buttons = buttonsIn(QuestSoundButtons({ onPlay: (effect) => void pressed.push(effect) }));
+      buttons.find((b) => b.props["data-effect"] === QUEST_BANNER.sound)?.props.onClick?.();
+      expect(pressed).toEqual([QUEST_BANNER.sound]);
+    });
   });
 
   it("should make no audio context as it renders, only on a press", () => {
