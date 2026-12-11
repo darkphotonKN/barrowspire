@@ -6,6 +6,7 @@ import {
   PAYING_MARK,
   PAYING_OUT,
   READY_MARK,
+  TRACK_FULL,
   listPage,
   questLogView,
   readyLine,
@@ -124,6 +125,27 @@ describe("the list's marks and the chosen quest (FS-VHYYH R49, owner 2026-12-11)
     expect(questLogView(three, null, "gone_from_the_log").selected).toBe("thin_the_dead");
     expect(questLogView(three).selected).toBe("thin_the_dead");
     expect(questLogView(source([]), null, "thin_the_dead").selected).toBeNull();
+  });
+});
+
+describe("the log's Track control (FS-VHYYH, owner 2026-12-11)", () => {
+  const held = source([
+    { quest_id: "thin_the_dead", state: "in_progress", progress: [0] },
+    { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
+    { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+  ]);
+
+  it("should say which quests are tracked", () => {
+    const view = questLogView(held, null, null, ["come_back_alive"]);
+    expect(view.entries.map((e) => e.tracked)).toEqual([false, false, true]);
+  });
+
+  it("should hold the Track control of an untracked quest while three are tracked, with its hint, and leave a tracked one free", () => {
+    const three = ["thin_the_dead", "a_word_with_the_confessor", "come_back_alive"];
+    expect(questLogView(held, null, null, three).trackFull).toBe(TRACK_FULL);
+    expect(questLogView(held, null, null, three.slice(0, 2)).trackFull).toBeNull();
+    // a tracked quest that left the log takes no place
+    expect(questLogView(held, null, null, ["thin_the_dead", "gone_from_the_log", "come_back_alive"]).trackFull).toBeNull();
   });
 });
 

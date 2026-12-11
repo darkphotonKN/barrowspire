@@ -1059,6 +1059,11 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   for an **available** quest, a question mark for a held quest **ready to turn in** to them; ready
   wins. The
   player's own, unlike the function marker (FS-MRZH7), which everyone sees alike.
+- **Tracked quest**: a held quest the player keeps on the screen in the **quest tracker**, at most
+  three, ticked with the log's Track control or tracked on accepting while there is room. The client's
+  own choice, kept in the browser per character and never sent. *Avoid* "pinned", "watched".
+- **Quest tracker**: the HUD piece on the right of the screen under the top-right column listing the
+  tracked quests and their progress, foldable to its "Quests" header. Not the **quest log**.
 - **Quest store**: the client's copy of the server's **quest list**, which the quest log, the icon's
   mark, the quest markers and the dialogue rows all read.
 - The client shows progress as the server sends it and never counts a fact itself.

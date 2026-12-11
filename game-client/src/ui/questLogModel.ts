@@ -4,7 +4,8 @@
  * to turn in or paying out, for the list; the chosen quest's description, each objective's label and
  * progress as `n / count`, its quest rewards with its items named from the golden, its ready mark naming its
  * turn-in NPC or its paying-out line with no controls, for the pane beside the list (R49, owner 2026-12-11);
- * held / cap, and the words for an empty log. The client never counts: progress is the server's, as the
+ * whether each is tracked, and the Track control's hint while three are (owner 2026-12-11); held / cap, and
+ * the words for an empty log. The client never counts: progress is the server's, as the
  * store holds it. Which quest is chosen is the UI's alone, never the store's. Pure, no Phaser:
  * `QuestLogPanel` draws it.
  */
@@ -13,6 +14,7 @@ import { questLog, type QuestDefinitions, type QuestStoreState } from "@/stores/
 import { questDefinition, type QuestRewards } from "@/data/quests";
 import { npcName } from "@/data/npcNames";
 import { ActionType, type QuestState } from "@/assets/types/client";
+import { TRACK_CAP } from "@/stores/questTrackStore";
 
 /** The window's one title (FS-3EBCA R20). Never "journal": that is the archer's page (CONTEXT). */
 export const QUEST_LOG_TITLE = "Quest Log";
@@ -24,6 +26,10 @@ export const PAYING_OUT = "Its rewards are on their way.";
 export const ABANDON = "Abandon";
 export const ABANDON_ASK = "Abandon this quest? Its progress is lost.";
 export const KEEP = "Keep";
+
+/** The Track control (owner 2026-12-11): it keeps the quest in the quest tracker; and its hint while three are tracked. */
+export const TRACK = "Track";
+export const TRACK_FULL = "Three quests are tracked.";
 
 /** A list row's short marks (R49): a quest ready to turn in, and one paying out. */
 export const READY_MARK = "Ready";
@@ -54,6 +60,8 @@ export interface QuestEntryView {
   status: string | null;
   /** In progress or ready to turn in: it has the abandon control (R50). Paying out: no controls (R49). */
   abandonable: boolean;
+  /** Kept in the quest tracker (owner 2026-12-11). */
+  tracked: boolean;
 }
 
 /** The whole log. */
@@ -63,6 +71,8 @@ export interface QuestLogView {
   entries: QuestEntryView[];
   /** The quest shown beside the list: the one chosen while it is held, else the first; none with none held. */
   selected: string | null;
+  /** The Track control's hint while three quests are tracked, an untracked one's control held; none. */
+  trackFull: string | null;
   /** The empty log's words, or none while a quest is held. */
   empty: string | null;
   /** The quest whose abandon is being asked (R50); none. */
@@ -95,6 +105,7 @@ export function questLogView(
   source: QuestLogSource,
   asking: string | null = null,
   selected: string | null = null,
+  tracked: readonly string[] = [],
   definitions: QuestDefinitions = questDefinition,
   named: (npcId: string) => string = npcName,
 ): QuestLogView {
@@ -112,12 +123,14 @@ export function questLogView(
     rewards: rewardLine(definition.rewards),
     status: state === "ready_to_turn_in" ? readyLine(named(definition.turn_in)) : state === "paying_out" ? PAYING_OUT : null,
     abandonable: state !== "paying_out",
+    tracked: tracked.includes(definition.id),
   }));
   const refused = source.refusal?.command === ActionType.AbandonQuest ? source.refusal.message : null;
   return {
     held: source.cap > 0 ? `Held ${entries.length} / ${source.cap}` : "",
     entries,
     selected: entries.find((e) => e.id === selected)?.id ?? entries[0]?.id ?? null,
+    trackFull: entries.filter((e) => e.tracked).length >= TRACK_CAP ? TRACK_FULL : null,
     empty: entries.length === 0 ? NO_QUESTS : null,
     asking: asking !== null && entries.some((e) => e.id === asking && e.abandonable) ? asking : null,
     refusal: refused || null,

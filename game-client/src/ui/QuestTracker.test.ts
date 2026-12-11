@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from "vitest";
+import type { HeldQuestPayload } from "@/assets/types/client";
+import { QUEST_TRACKER_DEPTH, QuestTracker } from "./QuestTracker";
+import { TRACKER_FOLD_OPEN, TRACKER_FOLD_SHUT, TRACKER_TITLE, questTrackerView, returnLine } from "./questTrackerModel";
+import type { QuestTrackerWiring } from "./uiSceneTracker";
+
+// FS-VHYYH §G (owner 2026-12-11, at the browser check): the quest tracker on a recording stand-in for the UI
+// scene: the tracked quests right-aligned under the column, its header folding it, a name opening the log,
+// its grounds only over what takes a press.
+
+interface Made {
+  kind: "text" | "graphics" | "zone";
+  words?: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  depth?: number;
+  destroyed: boolean;
+}
+
+const LINE = 14;
+
+function stage() {
+  const made: Made[] = [];
+  const chain = (rec: Made, extra: Record<string, unknown> = {}) => {
+    const self: Record<string, unknown> = new Proxy(extra, {
+      get: (t, prop: string) => {
+        if (prop in t) return t[prop];
+        if (prop === "setDepth") return (d: number) => ((rec.depth = d), self);
+        if (prop === "setText")
+          return (w: string) => {
+            rec.words = w;
+            t.width = w.length * 6;
+            return self;
+          };
+        if (prop === "destroy") return () => void (rec.destroyed = true);
+        return () => self;
+      },
+    });
+    made.push(rec);
+    return self;
+  };
+  const scene = {
+    add: {
+      graphics: () => chain({ kind: "graphics", destroyed: false }),
+      text: (x: number, y: number, words: string) => chain({ kind: "text", words, x, y, destroyed: false }, { width: words.length * 6, height: LINE }),
+      zone: (x: number, y: number, width: number, height: number) => chain({ kind: "zone", x, y, width, height, destroyed: false }),
+    },
+  };
+  const live = () => made.filter((m) => !m.destroyed);
+  const words = () => live().filter((m) => m.kind === "text").map((m) => m.words!);
+  const zones = () => live().filter((m) => m.kind === "zone");
+  return { scene: scene as never, live, words, zones };
+}
+
+const THREE: HeldQuestPayload[] = [
+  { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] },
+  { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
+  { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+];
+const ALL = ["thin_the_dead", "a_word_with_the_confessor", "come_back_alive"];
+const source = { held: THREE, available: [], cap: 20 };
+const FRAME = { x: 830, y: 220, width: 240, height: 300 };
+
+function drawn(folded = false, frame = FRAME) {
+  const env = stage();
+  const wiring: QuestTrackerWiring = { reveal: vi.fn(), fold: vi.fn() };
+  const tracker = new QuestTracker(env.scene, wiring);
+  tracker.show(questTrackerView(source, ALL, folded), frame);
+  const middle = (z: Made) => ({ x: z.x! + z.width! / 2, y: z.y! + z.height! / 2 });
+  return { ...env, tracker, wiring, middle };
+}
+
+describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
+  it("should draw nothing with nothing tracked", () => {
+    const env = stage();
+    const tracker = new QuestTracker(env.scene, { reveal: () => {}, fold: () => {} });
+    tracker.show(null, FRAME);
+    expect(env.live()).toEqual([]);
+  });
+
+  it("should show its header and each tracked quest's name and lines, right-aligned on the column's edge", () => {
+    const { words, live } = drawn();
+    expect(words()).toEqual([
+      `${TRACKER_TITLE} ${TRACKER_FOLD_OPEN}`,
+      "Thin the Dead",
+      returnLine("the Elder"),
+      "A Word with the Confessor",
+      "Speak with the Confessor 0 / 1",
+      "Come Back Alive",
+      "Its rewards are on their way.",
+    ]);
+    for (const t of live().filter((m) => m.kind === "text")) {
+      expect(t.x).toBe(FRAME.x + FRAME.width - 6);
+      expect(t.y!).toBeGreaterThanOrEqual(FRAME.y);
+    }
+  });
+
+  it("should fold to its header", () => {
+    const { words } = drawn(true);
+    expect(words()).toEqual([`${TRACKER_TITLE} ${TRACKER_FOLD_SHUT}`]);
+  });
+
+  it("should take presses only on its header and the names, at the HUD's depth", () => {
+    const { zones, middle, tracker, wiring } = drawn();
+    expect(zones()).toHaveLength(4);
+    for (const z of zones()) expect(z.depth).toBe(QUEST_TRACKER_DEPTH);
+    const [header, first, , third] = zones();
+    expect(tracker.pointerDown(middle(header).x, middle(header).y)).toBe(true);
+    expect(wiring.fold).toHaveBeenCalledOnce();
+    tracker.pointerDown(middle(first).x, middle(first).y);
+    tracker.pointerDown(middle(third).x, middle(third).y);
+    expect(wiring.reveal).toHaveBeenNthCalledWith(1, "thin_the_dead");
+    expect(wiring.reveal).toHaveBeenNthCalledWith(2, "come_back_alive");
+    expect(tracker.pointerDown(FRAME.x - 50, FRAME.y)).toBe(false);
+  });
+
+  it("should drop, whole, the lines past the room it has", () => {
+    const { words } = drawn(false, { ...FRAME, height: 4 * 18 });
+    expect(words().length).toBeLessThan(7);
+    expect(words()[0]).toBe(`${TRACKER_TITLE} ${TRACKER_FOLD_OPEN}`);
+  });
+
+  it("should cut a name too long for its width", () => {
+    const env = stage();
+    const tracker = new QuestTracker(env.scene, { reveal: () => {}, fold: () => {} });
+    tracker.show({ title: TRACKER_TITLE, folded: false, quests: [{ id: "q", name: "A".repeat(80), lines: [] }] }, FRAME);
+    const name = env.words()[1];
+    expect(name.endsWith("…")).toBe(true);
+    expect(name.length * 6).toBeLessThanOrEqual(FRAME.width);
+  });
+
+  it("should take everything down as it is destroyed", () => {
+    const { tracker, live } = drawn();
+    tracker.destroy();
+    expect(live()).toEqual([]);
+  });
+});

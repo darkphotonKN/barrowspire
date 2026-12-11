@@ -625,6 +625,8 @@ export class FieldScene extends Phaser.Scene {
       blockers: () => ({ dialogue: this.talking, party: this.talking, gear: this.talking, chat: this.talking }),
       // its invites stack above the UI scene's chat window (FS-NCC9J R24; FS-TQZ5J § Change: Batch 6, R132)
       invitesAboveChat: true,
+      // the quest tracker stands under the minimap (FS-VHYYH §G, owner 2026-12-11)
+      topRightBottom: () => this.minimap?.below(),
       // a field is never queued (FS-X2F2H R20): Change character, dimmed while it is asked
       facts: () => ({ ...NO_FACTS, leaving: this.leavingHub }),
       // the menu or a gear panel opening ends a Shadow Shot hold or an Arrow Rain aim (FS-JTNPR req 15;

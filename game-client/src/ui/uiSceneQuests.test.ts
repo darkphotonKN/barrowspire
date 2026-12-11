@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createQuestStore } from "@/stores/questStore";
+import { createQuestTrackStore } from "@/stores/questTrackStore";
 import type { QuestListPayload } from "@/assets/types/client";
 import type { QuestLogView } from "./questLogModel";
 import { questLogCommands } from "./questLogCommands";
@@ -52,6 +53,7 @@ function onSlot() {
   const sent: [string, unknown][] = [];
   const marks: boolean[] = [];
   const store = createQuestStore();
+  const tracking = createQuestTrackStore({ storage: () => null, character: () => "c1" });
   const ground = {};
   const shut = (key: "inventory" | "tree" | "book", count: keyof typeof closes) => ({
     close: () => {
@@ -94,11 +96,12 @@ function onSlot() {
       book: shut("book", "book"),
       others: () => ({ ...windows }),
       store,
+      tracking,
       commands: questLogCommands({ sendMessage: (action, payload) => void sent.push([action, payload]) }),
       marker: (on) => void marks.push(on),
     },
   );
-  return { bridge, heard, slot, built, windows, closes, sent, store, ground, marks };
+  return { bridge, heard, slot, built, windows, closes, sent, store, tracking, ground, marks };
 }
 
 describe("the quest log slot's toggle (FS-VHYYH R48)", () => {
@@ -425,5 +428,58 @@ describe("the quest log's chosen quest (FS-VHYYH R49, owner 2026-12-11)", () => 
     t.slot.close();
     expect(t.slot.pointerWheel(10, 10, 100, [t.ground])).toBe(false);
     expect(t.built[0].wheeled).toEqual([100]);
+  });
+});
+
+describe("the quest log's Track and the tracker's way in (FS-VHYYH, owner 2026-12-11)", () => {
+  const two = list({
+    held: [
+      { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
+      { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+    ],
+  });
+  function opened() {
+    const t = onSlot();
+    t.store.getState().apply(two);
+    t.tracking.getState().sync(["thin_the_dead", "come_back_alive"]);
+    t.bridge.report(aWorld("hub").report);
+    t.slot.show(t.bridge.world);
+    t.slot.toggle();
+    t.heard();
+    return t;
+  }
+  const shown = (t: ReturnType<typeof onSlot>) => t.built[0].shown.at(-1)!;
+
+  it("should show which quests are tracked, and let one go on its Track with a click, sending nothing", () => {
+    const t = opened();
+    expect(shown(t).entries.map((e) => e.tracked)).toEqual([true, true]);
+    t.built[0].wiring.track("come_back_alive");
+    expect(t.tracking.getState().tracked).toEqual(["thin_the_dead"]);
+    expect(shown(t).entries.map((e) => e.tracked)).toEqual([true, false]);
+    expect(t.heard()).toEqual(["menu_click"]);
+    expect(t.sent).toEqual([]);
+  });
+
+  it("should open on the quest a tracker's name was pressed for, under J's refusals", () => {
+    const t = onSlot();
+    t.store.getState().apply(two);
+    const world = aWorld("hub");
+    t.bridge.report(world.report);
+    t.slot.show(t.bridge.world);
+    t.slot.reveal("come_back_alive");
+    expect(t.slot.isOpen()).toBe(true);
+    expect(shown(t).selected).toBe("come_back_alive");
+
+    // open already: the quest is shown, the log stays
+    t.slot.reveal("thin_the_dead");
+    expect(t.slot.isOpen()).toBe(true);
+    expect(shown(t).selected).toBe("thin_the_dead");
+
+    // refused under a dialogue card, as J is
+    t.slot.close();
+    world.blockers.dialogue = true;
+    world.blockers.gear = true;
+    t.slot.reveal("come_back_alive");
+    expect(t.slot.isOpen()).toBe(false);
   });
 });

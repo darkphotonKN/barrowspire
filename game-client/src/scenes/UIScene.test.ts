@@ -326,6 +326,25 @@ vi.mock("@/ui/QuestLogPanel", () => ({
   },
 }));
 
+// The quest tracker itself is QuestTracker.test's: here a recording stand-in, its wiring kept (FS-VHYYH §G,
+// owner 2026-12-11).
+const trackerMounts = vi.hoisted(
+  () => [] as { wiring: { reveal(id: string): void; fold(): void }; frames: { y: number }[]; destroyed: boolean }[],
+);
+vi.mock("@/ui/QuestTracker", () => ({
+  mountQuestTracker: (_scene: unknown, wiring: { reveal(id: string): void; fold(): void }) => {
+    const made = { wiring, frames: [] as { y: number }[], destroyed: false };
+    trackerMounts.push(made);
+    return {
+      show: (_view: unknown, frame: { y: number }) => void made.frames.push(frame),
+      pointerMove: () => {},
+      pointerDown: () => false,
+      owns: () => false,
+      destroy: () => void (made.destroyed = true),
+    };
+  },
+}));
+
 // The lore line's dust is loreDust.test's: here a stand-in that plays nothing, so the UI scene's lore
 // lines need no art (FS-XWHZP R6, R7).
 vi.mock("@/render/effects/loreDust", () => ({
@@ -1842,6 +1861,7 @@ describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
     gearMounts.length = 0;
     bookMounts.length = 0;
     questMounts.length = 0;
+    trackerMounts.length = 0;
     const bridge = new GameUiBridge();
     const held = new Map<string, unknown>();
     const registry = { get: (key: string) => held.get(key), set: (key: string, value: unknown) => void held.set(key, value) };
@@ -1856,6 +1876,7 @@ describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
       facts: () => facts,
       heardUi: (ui) => void heard.push({ quests: ui.quests }),
       answer: () => {},
+      topRightBottom: () => 240,
     });
     const any = (): unknown => {
       const self: unknown = new Proxy(() => self, { get: (_t, prop) => (prop === "then" ? undefined : () => self) });
@@ -1886,6 +1907,15 @@ describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
     scene.create();
     return { scene, bridge, keyboard, input, facts, blockers, heard };
   }
+
+  it("should stand the quest tracker under the world's column, a name pressed opening the log (owner 2026-12-11)", () => {
+    const { scene } = created("hub");
+    scene.update();
+    expect(trackerMounts).toHaveLength(1);
+    expect(trackerMounts[0].frames.at(-1)!.y).toBeGreaterThan(240);
+    trackerMounts[0].wiring.reveal("thin_the_dead");
+    expect(questMounts[0].open).toBe(true);
+  });
 
   it("should hand the wheel over the open log to it, its pane scrolling (R49, owner 2026-12-11)", () => {
     const { keyboard, input } = created("hub");

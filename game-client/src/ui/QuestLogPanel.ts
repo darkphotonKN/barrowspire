@@ -11,7 +11,8 @@
  *
  * The pane, on the right: the chosen quest alone, as the log showed each quest before: its name; its ready
  * mark naming its turn-in NPC, or its paying-out line (R49); its description; each objective's label and
- * `n / count`, a met one in the safe tone; its quest rewards; and at the foot of its words the Abandon
+ * `n / count`, a met one in the safe tone; its quest rewards; its Track control, a box ticked while the quest
+ * is in the quest tracker, held with a hint while three others are; and at the foot of its words the Abandon
  * control while it may be abandoned (R50), or, once pressed, its confirm: the question and [Abandon] [Keep].
  * Its words stand in one Layer masked once by the pane (ADR-0057 §Masks, as the chat's lines), so a quest
  * longer than the pane is clipped there and the wheel over the pane scrolls it, kept to its ends, a slim
@@ -34,8 +35,9 @@ import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import type { Rect } from "./hudCornerLayout";
 import { bodyScrollThumb } from "./letterPanelLayout";
 import { drawPanelFrame, drawPanelTitle, lightClose, type FrameRect } from "./panelFrame";
-import { ABANDON, ABANDON_ASK, KEEP, QUEST_LOG_TITLE, listPage, questLogKey, type QuestEntryView, type QuestLogView } from "./questLogModel";
+import { ABANDON, ABANDON_ASK, KEEP, QUEST_LOG_TITLE, TRACK, listPage, questLogKey, type QuestEntryView, type QuestLogView } from "./questLogModel";
 import { DETAIL_STEP, detailScroll, detailWrap, questLogFrame, type QuestLogFrame } from "./questLogLayout";
+import { fitTextWidth } from "./fitText";
 import { uiGround } from "./uiGround";
 import type { QuestLogPiece, QuestLogWiring } from "./uiSceneQuests";
 
@@ -46,6 +48,9 @@ const CONTENT_DEPTH = QUEST_LOG_DEPTH + 1;
 /** The Abandon control, and the confirm's two answers. */
 const CONTROL = { width: 64, height: 20 };
 const ANSWER = { width: 64, height: 22 };
+/** The Track control's box, and the gap to its word. */
+const TICK = 12;
+const TICK_GAP = 6;
 /** Between the lines of the chosen quest, and before its objectives and its controls. */
 const LINE_GAP = 4;
 const PART_GAP = 8;
@@ -56,7 +61,7 @@ const MARK_GAP = 8;
 const ROW_RADIUS = 3;
 
 type Text = Phaser.GameObjects.Text;
-type Kind = "row" | "abandon" | "yes" | "no" | "previous" | "next";
+type Kind = "row" | "track" | "abandon" | "yes" | "no" | "previous" | "next";
 
 /** A press target: what pressing it does, where it stands, and its label, lit under the pointer. */
 interface Hit {
@@ -166,6 +171,7 @@ export class QuestLogPanel implements QuestLogPiece {
     const hit = this.hitAt(x, y);
     if (!hit) return true;
     if (hit.kind === "row" && hit.questId) this.wiring.select(hit.questId);
+    else if (hit.kind === "track" && hit.questId) this.wiring.track(hit.questId);
     else if (hit.kind === "abandon" && hit.questId) this.wiring.ask(hit.questId);
     else if (hit.kind === "yes") this.wiring.answer(true);
     else if (hit.kind === "no") this.wiring.answer(false);
@@ -278,7 +284,7 @@ export class QuestLogPanel implements QuestLogPiece {
       room -= mark.width + MARK_GAP;
     }
     const name = text(row.x + ROW_INSET, mid, entry.name, { px: 13, ink: chosen ? palette.hudText : palette.hudLabel }, [0, 0.5]);
-    fitWidth(name, entry.name, room);
+    fitTextWidth(name, entry.name, room);
     this.hits.push({ kind: "row", box: row, questId: entry.id });
   }
 
@@ -327,6 +333,7 @@ export class QuestLogPanel implements QuestLogPiece {
       y += Math.max(label.height, progress.height) + LINE_GAP;
     }
     if (entry.rewards) y += LINE_GAP + line(entry.rewards, { px: 11, ink: palette.frame, wrap }).height + LINE_GAP;
+    y += PART_GAP + this.trackRow(entry, view, rect.x, y, wrap, boxes, layer, placed, controls) + LINE_GAP;
     if (view.asking === entry.id) {
       y += PART_GAP;
       const ask = line(ABANDON_ASK, { px: 11, ink: palette.hudText, wrap: wrap - 2 * ANSWER.width - 16 });
@@ -348,6 +355,50 @@ export class QuestLogPanel implements QuestLogPiece {
       if (this.pane && now.renderScale !== this.pane.scale) this.shapeMask(this.pane);
     });
     return pane;
+  }
+
+  /**
+   * The Track control (owner 2026-12-11): a box, ticked while the quest is in the quest tracker, and its
+   * word; held, faint and with its hint, for an untracked quest while three are tracked. Its height.
+   */
+  private trackRow(
+    entry: QuestEntryView,
+    view: QuestLogView,
+    x: number,
+    y: number,
+    wrap: number,
+    boxes: Phaser.GameObjects.Graphics,
+    layer: Phaser.GameObjects.Layer,
+    placed: Pane["placed"],
+    controls: PaneControl[],
+  ): number {
+    const held = !entry.tracked && view.trackFull !== null;
+    const mid = y + TICK / 2 + 2;
+    const word = this.scene.add
+      .text(x + TICK + TICK_GAP, mid, TRACK, textStyle({ px: 12, ink: held ? palette.hudFaint : palette.interactable }))
+      .setOrigin(0, 0.5)
+      .setScrollFactor(0);
+    layer.add(word);
+    placed.push({ object: word, y: mid });
+    boxes.lineStyle(1, held ? palette.hudFaint : palette.frame, held ? 0.6 : 0.9);
+    boxes.strokeRect(x + 0.5, mid - TICK / 2 + 0.5, TICK - 1, TICK - 1);
+    if (entry.tracked) {
+      boxes.lineStyle(2, palette.interactable, 1);
+      boxes.lineBetween(x + 3, mid, x + 5.5, mid + 3);
+      boxes.lineBetween(x + 5.5, mid + 3, x + 9.5, mid - 3.5);
+    }
+    const reach = TICK + TICK_GAP + word.width;
+    let height = TICK + 4;
+    if (held && view.trackFull) {
+      const hint = this.scene.add
+        .text(x + reach + 10, mid, view.trackFull, textStyle({ px: 11, ink: palette.hudFaint, italic: true, wrap: wrap - reach - 10 }))
+        .setOrigin(0, 0.5)
+        .setScrollFactor(0);
+      layer.add(hint);
+      placed.push({ object: hint, y: mid });
+      height = Math.max(height, hint.height);
+    } else controls.push({ kind: "track", box: { x, y, width: reach, height: TICK + 4 }, label: word, questId: entry.id });
+    return height;
   }
 
   /** Fills the pane's shape on the backing px grid of the render scale now (`fillMaskArea`). */
@@ -470,15 +521,6 @@ function textStyle(look: TextLook): Phaser.Types.GameObjects.Text.TextStyle {
     fontStyle: style || undefined,
     wordWrap: look.wrap ? { width: look.wrap, useAdvancedWrap: true } : undefined,
   };
-}
-
-/** A title cut to `room` px with an ellipsis, so a long name never runs under its mark. */
-function fitWidth(text: Text, words: string, room: number): void {
-  let cut = words;
-  while (text.width > room && cut.length > 1) {
-    cut = cut.slice(0, -1);
-    text.setText(`${cut.trimEnd()}…`);
-  }
 }
 
 /** A control's box: the HUD button's brass hairline, the confirm's answers on a deep ground. */

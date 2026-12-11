@@ -198,6 +198,29 @@ from the Warden ship with it so the engine can be played.
     or the settlement record scroll beside them, an open book is used instead. The owner is shown
     a contact sheet of it beside those two.
 53. The icon carries the corner row's ember mark while any held quest is ready to turn in.
+53a. **Quest tracker.** A UI-scene HUD piece (ADR-0086 rules 1.1, 1.2) on the right of the
+    screen in the hub, a field and a run: the tracked quests stacked top to bottom,
+    right-aligned under the top-right column (the minimap, the floor line, the escaped count),
+    following the column's bottom as the minimap is enlarged, put in the overlay or absent, and
+    above the controls badge, so it never meets the corner row, the chat window or the ability
+    bar. It is 240 wide; a long name is cut with an ellipsis, an objective's line wraps, and
+    lines past the room left are dropped. Light HUD type over one faint backing. (Owner,
+    2026-12-11, at the browser check.)
+53b. The player chooses which quests are **tracked**, at most three. The log's pane (R49) has a
+    Track control, a box ticked while the chosen quest is tracked; with three tracked, an
+    untracked quest's Track is held, faint, with a short hint. A quest newly accepted is tracked
+    while fewer than three are; a quest that leaves the log stops being tracked. Tracked quests
+    are the client's own, kept in the browser per character and never sent. The tracker's order
+    is the log's. (Owner, 2026-12-11, at the browser check.)
+53c. Each tracked quest shows its name and under it one line per objective, its label and
+    `n / count`, a met one in the safe tone; a quest ready to turn in shows instead one line
+    "Return to" its turn-in NPC; a quest paying out its paying-out line. A press on a quest's
+    name opens the log with that quest chosen, refused as J is (R48). (Owner, 2026-12-11, at
+    the browser check.)
+53d. A header line, "Quests" with a fold mark, folds the tracker to the header and unfolds it;
+    the fold is kept in the browser. With nothing tracked the tracker, header included, is not
+    shown. Only the header and the names take a press; the rest of its rect leaves the world's
+    presses alone. (Owner, 2026-12-11, at the browser check.)
 54. **NPC markers.** An NPC shows an exclamation mark over it when a quest it gives is available
     to the character, and a question mark when a quest the character holds is ready to turn in
     to it, as players of the genre expect. Ready wins when both hold. A quest in progress shows
@@ -389,6 +412,14 @@ Client
 - [ ] Esc closes the log in order; the panel sounds play.
 - [ ] The corner icon opens the log, shows its key in its label, and is marked while a quest is
       ready to turn in.
+- [ ] The quest tracker stands right-aligned under the top-right column in the hub, a field and a
+      run, following it as the minimap changes size, and meets no other HUD piece.
+- [ ] At most three quests are tracked; Track in the log ticks one, held with its hint at three;
+      a newly accepted quest is tracked while there is room; one leaving the log is dropped; the
+      choice and the fold survive a reload, per character.
+- [ ] A tracked quest shows its objectives as `label n / count`, "Return to" its NPC when ready,
+      or its paying-out line; its name opens the log on it; the header folds and unfolds it;
+      with nothing tracked nothing shows.
 - [ ] An NPC shows an exclamation mark for an available quest and a question mark for a ready
       one; ready wins; a quest in progress shows none.
 - [ ] A dialogue card shows a row per available and per ready quest of that NPC, and none for a

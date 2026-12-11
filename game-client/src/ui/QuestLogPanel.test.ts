@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { viewport } from "@/render/viewport";
 import { QUEST_LOG_DEPTH, QuestLogPanel } from "./QuestLogPanel";
 import { DETAIL_STEP, questLogFrame } from "./questLogLayout";
-import { ABANDON, ABANDON_ASK, KEEP, NO_QUESTS, PAYING_MARK, READY_MARK, questLogView, type QuestLogView } from "./questLogModel";
+import { ABANDON, ABANDON_ASK, KEEP, NO_QUESTS, PAYING_MARK, READY_MARK, TRACK, TRACK_FULL, questLogView, type QuestLogView } from "./questLogModel";
 import type { QuestLogWiring } from "./uiSceneQuests";
 import type { HeldQuestPayload } from "@/assets/types/client";
 
@@ -99,7 +99,7 @@ const THREE: HeldQuestPayload[] = [
 ];
 
 function wired(): QuestLogWiring {
-  return { dismiss: vi.fn(), ask: vi.fn(), answer: vi.fn(), select: vi.fn(), paged: vi.fn(), hovered: vi.fn() };
+  return { dismiss: vi.fn(), ask: vi.fn(), answer: vi.fn(), select: vi.fn(), track: vi.fn(), paged: vi.fn(), hovered: vi.fn() };
 }
 
 function opened(view: QuestLogView) {
@@ -189,7 +189,7 @@ describe("the quest log's list (FS-VHYYH R49, owner 2026-12-11)", () => {
   function many(n: number, selected = "q0"): QuestLogView {
     const one = questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }])).entries[0];
     const entries = Array.from({ length: n }, (_, i) => ({ ...one, id: `q${i}`, name: `Quest ${i}` }));
-    return { held: `Held ${n} / 20`, empty: null, asking: null, refusal: null, selected, entries };
+    return { held: `Held ${n} / 20`, empty: null, asking: null, refusal: null, trackFull: null, selected, entries };
   }
 
   it("should show the titles that fit and turn to the rest at the foot", () => {
@@ -284,6 +284,30 @@ describe("the quest log's pane scrolls (FS-VHYYH R49, owner 2026-12-11)", () => 
     for (let i = 0; i < 200; i++) env.panel.pointerWheel(mid(env).x, mid(env).y, -100);
     const hidden = env.at(ABANDON);
     expect(hidden.y).toBeGreaterThan(env.frame.detail.y + env.frame.detail.height);
+  });
+});
+
+describe("the quest log's Track control (FS-VHYYH, owner 2026-12-11)", () => {
+  it("should tick the chosen quest into the tracker, paying out or not", () => {
+    for (const id of ["thin_the_dead", "come_back_alive"]) {
+      const env = opened(questLogView(source(THREE), null, id));
+      expect(env.pane()).toContain(TRACK);
+      const track = env.at(TRACK);
+      env.panel.pointerDown(track.x, track.y);
+      expect(env.wiring.track).toHaveBeenCalledWith(id);
+    }
+  });
+
+  it("should hold an untracked quest's Track while three are tracked, with its hint, and leave a tracked one's free", () => {
+    const three = ["thin_the_dead", "a_word_with_the_confessor", "come_back_alive"];
+    const free = opened(questLogView(source(THREE), null, "come_back_alive", three));
+    expect(free.pane()).not.toContain(TRACK_FULL);
+    const view = questLogView(source(THREE), null, "come_back_alive", three);
+    const held = opened({ ...view, entries: view.entries.map((e) => (e.id === "come_back_alive" ? { ...e, tracked: false } : e)) });
+    expect(held.pane()).toContain(TRACK_FULL);
+    const track = held.at(TRACK);
+    held.panel.pointerDown(track.x, track.y);
+    expect(held.wiring.track).not.toHaveBeenCalled();
   });
 });
 

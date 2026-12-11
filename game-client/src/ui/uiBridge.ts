@@ -256,6 +256,13 @@ export interface WorldReport {
    */
   readonly invitesAboveChat?: boolean;
   /**
+   * The bottom of the world's top-right column now, logical units (FS-VHYYH §G, owner 2026-12-11): the
+   * minimap's, normal or enlarged, the overlay icon's row, or the run's last line; the quest tracker stands
+   * under it. Read each frame, as the column grows and shrinks behind the UI scene's back. None, or none
+   * said yet: the column's top with no minimap.
+   */
+  readonly topRightBottom?: () => number | undefined;
+  /**
    * Hears a pointer move the UI scene took (A1 R27), through its own input pass, over nothing of its
    * own while the pointer is over a UI piece (`onUi`). `reportWorld` gives each world one; a report
    * without one hears nothing.
