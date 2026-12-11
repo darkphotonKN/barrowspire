@@ -10,13 +10,16 @@ name: Thin the Dead
 description: |-
   Ghouls crowd the Spire's lower halls and pull down anyone who
   comes through. Put ten of them down.
+
+  Where: the Spire, from its first floor, through the door at
+  the north end of the town.
 giver: warden
 objectives:
   - kind: monster_killed
     filter:
       monster: ghoul
     count: 10
-    label: Ghouls put down
+    label: Ghouls put down (the Spire, first floor)
 rewards:
   gold: 150
   items:

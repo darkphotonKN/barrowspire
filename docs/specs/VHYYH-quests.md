@@ -324,6 +324,8 @@ from the Warden ship with it so the engine can be played.
     - A field kill quest: the Ploughman asks the player to kill 6 Boars in the Gentle Meadows,
       the field the town's gate opens on. A field kill counts for the player who struck the
       killing blow. Gold. (Owner, 2026-12-11, at the browser check.)
+    - Each kill quest says where its monsters are: its description ends with a "Where:" line,
+      and its objective's label names the place. (Owner, 2026-12-11, at the browser check.)
     - An escape quest, requiring the kill quest done: escape the Spire once. Gold and experience.
 
 ## User Stories

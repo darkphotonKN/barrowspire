@@ -8,13 +8,16 @@ name: The Boars in the Barley
 description: |-
   Boars have come up out of the Meadows and are rooting through the
   Ploughman's barley. Kill six of them.
+
+  Where: the Gentle Meadows, down the road out of the town's
+  east gate.
 giver: ploughman
 objectives:
   - kind: monster_killed
     filter:
       monster: boar
     count: 6
-    label: Boars killed in the Meadows
+    label: Boars killed (the Gentle Meadows)
 rewards:
   gold: 60
 quest_lines:

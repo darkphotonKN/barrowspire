@@ -137,7 +137,7 @@ describe("the quest cards' pages (FS-VHYYH R2, R55, R59)", () => {
     expect(last.startsWith(`${THIN.quest_lines.offer[1]}\n\n`)).toBe(true);
     const at = (s: string) => last.indexOf(s);
     expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.offer[1]));
-    expect(at("Ghouls put down: 10")).toBeGreaterThan(at(THIN.name));
+    expect(at("Ghouls put down (the Spire, first floor): 10")).toBeGreaterThan(at(THIN.name));
     expect(at("Rewards: 150 gold, Superior Heal Potion")).toBeGreaterThan(at("Bone Archers"));
   });
 
@@ -182,7 +182,7 @@ describe("the quest cards' pages (FS-VHYYH R2, R55, R59)", () => {
     const [held] = questLog(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
     const [line] = progressPages(held);
     expect(line.startsWith(THIN.quest_lines.in_progress![0])).toBe(true);
-    expect(line).toContain("Ghouls put down: 3 / 10");
+    expect(line).toContain("Ghouls put down (the Spire, first floor): 3 / 10");
   });
 });
 
@@ -371,7 +371,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
     store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 4, state: "in_progress" });
-    expect(last()?.text).toContain("Ghouls put down: 4 / 10");
+    expect(last()?.text).toContain("Ghouls put down (the Spire, first floor): 4 / 10");
     store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 10, state: "ready_to_turn_in" });
     expect(last()?.text).toBe("Well met.");
   });
