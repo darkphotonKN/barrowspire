@@ -1,0 +1,47 @@
+# FS-S7HGK §F R26: tier one's climb, levels 1 to 4. The Veteran's notice: pass
+# the Spire's first floor once (floor_passed, floor 1; a run is at least three
+# floors high, so floor 1 is never the top). Gold and a Restoring Draught
+# (R28), no experience. Its id is the board's own: the Warden's
+# the_first_stair is another quest. Names, text and amounts are drafts (R29).
+id: board_past_the_first_floor
+name: Past the First Floor
+description: |-
+  The Veteran has posted a dare for the town's new blood: climb past
+  the Spire's first floor and come back to say so.
+
+  Where: the Spire's first floor, through the door at the north end
+  of the town.
+giver: notice_board
+poster: veteran
+prerequisites:
+  max_level: 4
+objectives:
+  - kind: floor_passed
+    filter:
+      floor: "1"
+    count: 1
+    label: Climb past the first floor
+    note: |-
+      You climbed the first floor's stairs. The Veteran's purse is
+      pinned to the notice board.
+rewards:
+  gold: 120
+  items:
+    - template: aa900000-0000-0000-0000-000000000002
+      quantity: 1
+quest_lines:
+  offer:
+    - |-
+      To the new ones. Anyone can walk into the Spire. Most walk out
+      again before they've found the first stair.
+    - |-
+      Climb it. Then come back and take what I've pinned here.
+      — the Veteran, who climbed it
+  in_progress: |-
+    The Veteran's notice. Someone has written "easy" under it, and
+    someone else has crossed that out.
+  turn_in:
+    - The Veteran's purse is where the notice said, and a draught tied to it.
+    - |-
+      "You'll want that on the second floor. Not before."
+      — the Veteran

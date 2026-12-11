@@ -1,0 +1,48 @@
+# FS-S7HGK §F R26: tier one's errand, levels 1 to 4. The Widower's notice: ask
+# the Gravedigger, with his line, who tends the Widower's wife's grave. One
+# talk; the return to the board is the turn-in. Gold only, the tier's least
+# (R28), no experience. Names, text and amounts are drafts (R29).
+id: board_the_widowers_question
+name: The Widower's Question
+description: |-
+  Someone has been leaving flowers on the Widower's wife's grave, and
+  it is not him. He will not ask the Gravedigger himself.
+
+  Where: the Gravedigger, at the long table in the inn's great hall.
+giver: notice_board
+poster: widower
+prerequisites:
+  max_level: 4
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: gravedigger
+    count: 1
+    label: Ask the Gravedigger who tends the grave
+    line:
+      - The Widower's wife? The second row, by the yew.
+      - |-
+        Flowers every week. It's the Keener. She sang at the burying
+        and she's never stopped going back.
+      - Tell him not to make a thing of it. She'd not thank him.
+    note: |-
+      The Keener tends the grave; she has since the burying. Go back to
+      the notice board and leave the Widower his answer.
+rewards:
+  gold: 80
+quest_lines:
+  offer:
+    - |-
+      Someone is leaving flowers on my wife's grave. Fresh ones, every
+      week. It is not me.
+    - |-
+      The Gravedigger will know who. I can't ask him. I can't sit
+      in that inn. Ask him for me. — the Widower
+  in_progress: |-
+    The Widower's notice, the corner turned down as if someone has read
+    it many times.
+  turn_in:
+    - You pin the answer under the Widower's notice.
+    - |-
+      The next time you pass there is a purse, and two words on the
+      back of his notice: "Thank you."

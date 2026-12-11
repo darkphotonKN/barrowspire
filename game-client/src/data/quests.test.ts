@@ -16,6 +16,9 @@ function placeOf(id: string): number {
 const LETTER_AT = placeOf("the_sealed_letter");
 const HIDES_AT = placeOf("hides_for_the_ploughman");
 const STAIR_AT = placeOf("the_first_stair");
+/** The shipped quests a fault is made on by its in-order steps or its reward item. */
+const ROPE_AT = placeOf("who_held_the_rope");
+const THIN_AT = placeOf("thin_the_dead");
 
 /** The golden, deep-copied, with one change made to it. */
 function malformed(change: (file: any) => void): unknown {
@@ -29,8 +32,14 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     expect(questGoldenFaults(golden)).toEqual([]);
   });
 
-  it("should carry the sample quests: cut to four at the browser check, then the story's second part (R61; owner, 2026-12-11), then the two quest-item samples (FS-JSMBB §F)", () => {
+  it("should carry the sample quests: cut to four at the browser check, then the story's second part (R61; owner, 2026-12-11), then the two quest-item samples (FS-JSMBB §F), then the notice board's tier one (FS-S7HGK §F R26)", () => {
     expect(QUESTS.map((q) => q.id)).toEqual([
+      "board_boar_tusks_for_the_smith",
+      "board_past_the_first_floor",
+      "board_the_chandlers_parcel",
+      "board_the_cottars_wolves",
+      "board_the_drovers_wager",
+      "board_the_widowers_question",
       "hides_for_the_ploughman",
       "the_bell_at_night",
       "the_fever_broke",
@@ -53,17 +62,17 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["a negative minimum level", (f) => (f.quests[1].prerequisites.min_level = -1), "quests[1].prerequisites.min_level"],
     ["no objective", (f) => (f.quests[1].objectives = []), "quests[1].objectives"],
     ["no in-order flag", (f) => delete f.quests[1].in_order, "quests[1].in_order"],
-    ["an in-order flag that is not true or false", (f) => (f.quests[6].in_order = "yes"), "quests[6].in_order"],
+    ["an in-order flag that is not true or false", (f) => (f.quests[ROPE_AT].in_order = "yes"), `quests[${ROPE_AT}].in_order`],
     ["an objective with no label", (f) => delete f.quests[1].objectives[0].label, "quests[1].objectives[0].label"],
     ["an objective with no journal note", (f) => delete f.quests[1].objectives[0].note, "quests[1].objectives[0].note"],
-    ["an empty journal note", (f) => (f.quests[6].objectives[1].note = ""), "quests[6].objectives[1].note"],
+    ["an empty journal note", (f) => (f.quests[ROPE_AT].objectives[1].note = ""), `quests[${ROPE_AT}].objectives[1].note`],
     ["a count below 1", (f) => (f.quests[3].objectives[0].count = 0), "quests[3].objectives[0].count"],
     ["a fractional count", (f) => (f.quests[3].objectives[0].count = 1.5), "quests[3].objectives[0].count"],
     ["a filter value that is not a string", (f) => (f.quests[3].objectives[0].filter.monster = 3), "quests[3].objectives[0].filter"],
     ["negative gold", (f) => (f.quests[1].rewards.gold = -5), "quests[1].rewards.gold"],
     ["no experience", (f) => delete f.quests[1].rewards.experience, "quests[1].rewards.experience"],
-    ["an item with no quantity", (f) => delete f.quests[5].rewards.items[0].quantity, "quests[5].rewards.items[0].quantity"],
-    ["an item with no name", (f) => (f.quests[5].rewards.items[0].name = ""), "quests[5].rewards.items[0].name"],
+    ["an item with no quantity", (f) => delete f.quests[THIN_AT].rewards.items[0].quantity, `quests[${THIN_AT}].rewards.items[0].quantity`],
+    ["an item with no name", (f) => (f.quests[THIN_AT].rewards.items[0].name = ""), `quests[${THIN_AT}].rewards.items[0].name`],
     ["no offer line", (f) => delete f.quests[1].quest_lines.offer, "quests[1].quest_lines.offer"],
     ["an empty turn-in line", (f) => (f.quests[1].quest_lines.turn_in = ""), "quests[1].quest_lines.turn_in"],
     ["a turn-in line that is one string, not its pages", (f) => (f.quests[1].quest_lines.turn_in = "Good."), "quests[1].quest_lines.turn_in"],
@@ -127,10 +136,20 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
   });
 
   it("should read a quest's maximum level and poster, 0 and empty when it has none (FS-S7HGK §B R6, R7)", () => {
-    for (const quest of QUESTS) {
+    for (const quest of QUESTS.filter((q) => q.giver !== "notice_board")) {
       expect(quest.prerequisites.max_level, quest.id).toBe(0);
       expect(quest.poster, quest.id).toBe("");
     }
+    // FS-S7HGK §F R26: the board's tier one, levels 1 to 4, each pinned by one of the town folk
+    const board = QUESTS.filter((q) => q.giver === "notice_board");
+    expect(board.map((q) => [q.id, q.poster, q.prerequisites.max_level])).toEqual([
+      ["board_boar_tusks_for_the_smith", "smith", 4],
+      ["board_past_the_first_floor", "veteran", 4],
+      ["board_the_chandlers_parcel", "chandler", 4],
+      ["board_the_cottars_wolves", "cottar", 4],
+      ["board_the_drovers_wager", "drover", 4],
+      ["board_the_widowers_question", "widower", 4],
+    ]);
   });
 
   it("should accept a board quest's poster and level range (FS-S7HGK §B R6, R7)", () => {

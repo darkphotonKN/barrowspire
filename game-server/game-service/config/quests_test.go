@@ -12,18 +12,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// FS-VHYYH §A R1, R6; §H R61; FS-JSMBB §F R31–R33. I-VHYYH-3, I-JSMBB-6.
+// FS-VHYYH §A R1, R6; §H R61; FS-JSMBB §F R31–R33; FS-S7HGK §F R25, R26.
+// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6.
 
 // game-service starts with the seven samples in memory (cut from seven to four
 // at the browser check, then the story's second part; owner 2026-12-11; then
-// the two quest-item samples, FS-JSMBB §F), validated against the game's own
-// NPCs, archetypes, item templates and bag.
+// the two quest-item samples, FS-JSMBB §F), and the notice board's six
+// tier-one quests (FS-S7HGK §F R26), validated against the game's own NPCs,
+// archetypes, item templates and bag.
 func TestLoadQuestCatalogue_ShippedDefinitions_LoadAgainstTheGame(t *testing.T) {
 	catalogue, err := loadQuestCatalogue()
 	require.NoError(t, err)
 
-	assert.Equal(t, 7, catalogue.Len())
-	for _, id := range []string{"thin_the_dead", "the_bell_at_night", "the_fever_broke", "the_first_stair", "who_held_the_rope", "the_sealed_letter", "hides_for_the_ploughman"} {
+	assert.Equal(t, 13, catalogue.Len())
+	for _, id := range []string{
+		"thin_the_dead", "the_bell_at_night", "the_fever_broke", "the_first_stair", "who_held_the_rope", "the_sealed_letter", "hides_for_the_ploughman",
+		"board_the_cottars_wolves", "board_boar_tusks_for_the_smith", "board_the_chandlers_parcel", "board_the_widowers_question", "board_past_the_first_floor", "board_the_drovers_wager",
+	} {
 		_, ok := catalogue.Definition(id)
 		assert.True(t, ok, id)
 	}
@@ -91,4 +96,43 @@ func TestQuestItemTemplates_FixedIDsNamedAsTheGameNamesThem(t *testing.T) {
 	}
 	assert.Equal(t, types.AntidoteName, questItemTemplates["aa900000-0000-0000-0000-000000000001"])
 	assert.Equal(t, types.RestoringDraughtName, questItemTemplates["aa900000-0000-0000-0000-000000000002"])
+}
+
+// The board's tier-one hunt and collection take the Gentle Meadows' own
+// creatures: wolves from its dens and boars from its herds, killed there and
+// nowhere else (FS-S7HGK §F R25, R26).
+func TestLoadQuestCatalogue_BoardTierOne_MeadowsWolvesAndBoars(t *testing.T) {
+	catalogue, err := loadQuestCatalogue()
+	require.NoError(t, err)
+
+	meadows := game.GentleMeadows()
+	herds := map[string]bool{}
+	for _, creature := range meadows.Creatures {
+		herds[string(creature.Archetype)] = true
+	}
+	layout, err := meadows.Layout.Layout()
+	require.NoError(t, err)
+	dens := map[string]bool{}
+	for _, camp := range layout.Camps {
+		for _, creature := range camp.Creatures {
+			dens[string(creature.Archetype)] = true
+		}
+	}
+
+	for id, want := range map[string]struct {
+		monster components.MonsterArchetype
+		among   map[string]bool
+	}{
+		"board_the_cottars_wolves":       {monster: components.MonsterArchetypeWolf, among: dens},
+		"board_boar_tusks_for_the_smith": {monster: components.MonsterArchetypeBoar, among: herds},
+	} {
+		d, ok := catalogue.Definition(id)
+		require.True(t, ok, id)
+		require.Len(t, d.Objectives, 1, id)
+		assert.Equal(t, map[string]string{
+			facts.AttrMonster: string(want.monster),
+			facts.AttrPlace:   string(game.FieldGentleMeadows),
+		}, d.Objectives[0].Filter, id)
+		assert.True(t, want.among[string(want.monster)], "%s: the Meadows hold its %s", id, want.monster)
+	}
 }

@@ -27,12 +27,12 @@ game-service, committed with the definition.
 */
 var questsGoldenPath = filepath.Join("..", "..", "..", "..", "game-client", "src", "data", "quests.golden.json")
 
-// goldenKnown is what the shipped definitions name: the NPCs, archetype,
-// places and item template the game holds (the wiring's own test holds them
+// goldenKnown is what the shipped definitions name: the NPCs, archetypes,
+// places and item templates the game holds (the wiring's own test holds them
 // to the game's real lists, config/quests_test.go).
 var goldenKnown = Known{
-	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar", "pilgrim", "ploughman", noticeBoard},
-	Archetypes:    []string{"boar"},
+	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar", "pilgrim", "ploughman", noticeBoard, "smith", "chandler", "alewife", "widower", "veteran", "drover"},
+	Archetypes:    []string{"boar", "wolf"},
 	Places:        []string{facts.PlaceSpire, "gentle_meadows"},
 	ItemTemplates: map[string]string{"aa900000-0000-0000-0000-000000000002": "Restoring Draught", "aa900000-0000-0000-0000-000000000003": "Superior Heal Potion"},
 	BagCapacity:   30,

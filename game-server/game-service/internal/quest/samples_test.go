@@ -14,17 +14,24 @@ import (
 // Held the Rope; the story and the kill sample's offer told over pages (R2,
 // owner, 2026-12-11, at the browser check). Every objective has its objective
 // note (R4). Then the two quest-item samples, the Herbwife's sealed letter and
-// the Ploughman's boar hides (FS-JSMBB §F R31–R33).
-// I-VHYYH-3, I-JSMBB-6.
+// the Ploughman's boar hides (FS-JSMBB §F R31–R33). Then the notice board's
+// tier one, six board quests (FS-S7HGK §F R25, R26, R28).
+// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6.
 
 func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"hides_for_the_ploughman", "the_bell_at_night", "the_fever_broke", "the_first_stair", "the_sealed_letter", "thin_the_dead", "who_held_the_rope"}, ids(catalogue.All()))
+	assert.Equal(t, []string{
+		"board_boar_tusks_for_the_smith", "board_past_the_first_floor", "board_the_chandlers_parcel", "board_the_cottars_wolves", "board_the_drovers_wager", "board_the_widowers_question",
+		"hides_for_the_ploughman", "the_bell_at_night", "the_fever_broke", "the_first_stair", "the_sealed_letter", "thin_the_dead", "who_held_the_rope",
+	}, ids(catalogue.All()))
 	for _, d := range catalogue.All() {
 		switch d.ID {
 		case "the_bell_at_night", "the_fever_broke", "who_held_the_rope", "the_sealed_letter", "hides_for_the_ploughman":
+			continue
+		}
+		if d.IsBoardQuest() {
 			continue
 		}
 		assert.Equal(t, "warden", d.Giver, "the Warden gives every sample but the town folk's: %s", d.ID)
@@ -199,4 +206,108 @@ func TestLoad_ShippedDefinitions_HidesForThePloughman_CollectedFromMeadowsBoars(
 	assert.Contains(t, hides.Description, "\n\nWhere: ", "the description ends with where")
 	assert.Empty(t, hides.Prerequisites.Quests)
 	assert.Zero(t, hides.Prerequisites.MinLevel)
+}
+
+// FS-S7HGK §F R25, R26, R28: the notice board's tier one, levels 1 to 4. Six
+// board quests, one of each commission kind, each pinned by one of the town
+// folk, given and taken back at the board, gold and on half of them Restoring
+// Draughts, never experience. Each has its offer, turn-in and in-progress
+// lines and an objective note per objective. I-S7HGK-6.
+func TestLoad_ShippedDefinitions_BoardTierOne_OneOfEachKind(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+
+	draught := func(quantity int) []ItemReward {
+		return []ItemReward{{TemplateID: "aa900000-0000-0000-0000-000000000002", Name: "Restoring Draught", Quantity: quantity}}
+	}
+	cases := []struct {
+		id        string
+		poster    string
+		kind      commission
+		objective Objective
+		gold      int
+		items     []ItemReward
+	}{
+		{
+			id: "board_the_cottars_wolves", poster: "cottar", kind: commissionKill,
+			objective: Objective{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrMonster: "wolf", facts.AttrPlace: "gentle_meadows"}, Count: 5},
+			gold:      130, items: draught(1),
+		},
+		{
+			id: "board_boar_tusks_for_the_smith", poster: "smith", kind: commissionCollect,
+			objective: Objective{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrMonster: "boar", facts.AttrPlace: "gentle_meadows"}, Count: 4, Collects: "tusk", Chance: 0.5, Source: "Pried from boars in the Gentle Meadows."},
+			gold:      150, items: draught(2),
+		},
+		{
+			id: "board_the_chandlers_parcel", poster: "chandler", kind: commissionDelivery,
+			objective: Objective{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "alewife"}, Count: 1, Delivers: "parcel"},
+			gold:      100,
+		},
+		{
+			id: "board_the_widowers_question", poster: "widower", kind: commissionErrand,
+			objective: Objective{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "gravedigger"}, Count: 1},
+			gold:      80,
+		},
+		{
+			id: "board_past_the_first_floor", poster: "veteran", kind: commissionClimb,
+			objective: Objective{Kind: facts.KindFloorPassed, Filter: map[string]string{facts.AttrFloor: "1"}, Count: 1},
+			gold:      120, items: draught(1),
+		},
+		{
+			id: "board_the_drovers_wager", poster: "drover", kind: commissionWager,
+			objective: Objective{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1},
+			gold:      140,
+		},
+	}
+	kinds := map[commission]string{}
+	for _, tc := range cases {
+		t.Run(tc.id, func(t *testing.T) {
+			d, ok := catalogue.Definition(tc.id)
+			require.True(t, ok)
+			assert.True(t, d.IsBoardQuest())
+			assert.Equal(t, noticeBoard, d.Giver)
+			assert.Equal(t, noticeBoard, d.TurnIn, "taken back at the board")
+			assert.Equal(t, tc.poster, d.Poster)
+			assert.Zero(t, d.Prerequisites.MinLevel)
+			assert.Equal(t, 4, d.Prerequisites.MaxLevel, "tier one, levels 1 to 4")
+			assert.Empty(t, d.Prerequisites.Quests, "a board quest has no quest prerequisites")
+			assert.Equal(t, tc.kind, commissionKind(d))
+			require.Len(t, d.Objectives, 1)
+			got := d.Objectives[0]
+			assert.NotEmpty(t, got.Note, "its objective note")
+			assert.NotEmpty(t, got.Label)
+			if tc.objective.Kind == facts.KindNPCTalked {
+				assert.NotEmpty(t, got.Line, "the NPC talked to has a line for it")
+			}
+			got.Label, got.Note, got.Line = "", "", nil
+			assert.Equal(t, tc.objective, got)
+			assert.Equal(t, Rewards{Gold: tc.gold, Items: tc.items}, d.Rewards, "gold and items, never experience")
+			assert.NotEmpty(t, d.Lines.Offer)
+			assert.NotEmpty(t, d.Lines.TurnIn)
+			assert.NotEmpty(t, d.Lines.InProgress, "a board quest has its in-progress line")
+			assert.Contains(t, d.Description, "\n\nWhere: ", "the description ends with where to go")
+		})
+		kinds[tc.kind] = tc.id
+	}
+	assert.Len(t, kinds, 6, "six distinct commission kinds")
+
+	tusks, _ := catalogue.Definition("board_boar_tusks_for_the_smith")
+	require.Len(t, tusks.QuestItems, 1)
+	assert.Equal(t, []QuestItem{{ID: "tusk", Name: "Boar Tusk", Description: tusks.QuestItems[0].Description, Icon: "generic"}}, tusks.QuestItems,
+		"the icon set has no tusk; FS-JSMBB keeps out per-item art")
+	assert.Equal(t, "Boar Tusk", tusks.Objectives[0].Label, "a collecting objective's label is its item's name")
+	parcel, _ := catalogue.Definition("board_the_chandlers_parcel")
+	require.Len(t, parcel.QuestItems, 1)
+	assert.Equal(t, []QuestItem{{ID: "parcel", Name: "Wrapped Parcel", Description: parcel.QuestItems[0].Description, Icon: "pouch"}}, parcel.QuestItems)
+	for _, d := range []Definition{tusks, parcel} {
+		assert.NotEmpty(t, d.QuestItems[0].Description, d.ID)
+	}
+
+	var tierOne []string
+	for _, d := range catalogue.All() {
+		if d.IsBoardQuest() && d.Prerequisites.MaxLevel == 4 {
+			tierOne = append(tierOne, d.ID)
+		}
+	}
+	assert.Len(t, tierOne, 6, "tier one holds the six")
 }

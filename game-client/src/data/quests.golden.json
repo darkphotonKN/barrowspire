@@ -1,6 +1,314 @@
 {
   "quests": [
     {
+      "id": "board_boar_tusks_for_the_smith",
+      "name": "Boar Tusks for the Smith",
+      "description": "The Smith wants boar tusk for knife grips: it does not split and it\ndoes not slip in a wet hand. He has posted for four.\n\nWhere: the Gentle Meadows, down the road out of the town's east\ngate.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "smith",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Boar Tusk",
+          "count": 4,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "boar",
+            "place": "gentle_meadows"
+          },
+          "note": "Four tusks, sound ones. The Smith's notice says to bring them to\nthe board.",
+          "collects": "tusk",
+          "source": "Pried from boars in the Gentle Meadows."
+        }
+      ],
+      "rewards": {
+        "gold": 150,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "WANTED: BOAR TUSK. Four, whole, not cracked. For knife grips.\nHorn splits and wood slips; tusk does neither.",
+          "Leave them here and I'll leave the money. Fair price and\nsomething over. — the Smith"
+        ],
+        "turn_in": [
+          "You leave the tusks in the box under the Smith's notice. By the\ntime you look again there's a purse in their place.",
+          "\"Good tusk. The draughts were owed me for a hinge; I've no use\nfor them. You'll find one.\" — the Smith"
+        ],
+        "in_progress": [
+          "The Smith's notice, the word \"WHOLE\" underlined twice since you\nlast looked."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "tusk",
+          "name": "Boar Tusk",
+          "description": "Yellowed and curved, and still sharp at the point.",
+          "icon": "generic"
+        }
+      ]
+    },
+    {
+      "id": "board_past_the_first_floor",
+      "name": "Past the First Floor",
+      "description": "The Veteran has posted a dare for the town's new blood: climb past\nthe Spire's first floor and come back to say so.\n\nWhere: the Spire's first floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "veteran",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Climb past the first floor",
+          "count": 1,
+          "kind": "floor_passed",
+          "filter": {
+            "floor": "1"
+          },
+          "note": "You climbed the first floor's stairs. The Veteran's purse is\npinned to the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 120,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "To the new ones. Anyone can walk into the Spire. Most walk out\nagain before they've found the first stair.",
+          "Climb it. Then come back and take what I've pinned here.\n— the Veteran, who climbed it"
+        ],
+        "turn_in": [
+          "The Veteran's purse is where the notice said, and a draught tied to it.",
+          "\"You'll want that on the second floor. Not before.\"\n— the Veteran"
+        ],
+        "in_progress": [
+          "The Veteran's notice. Someone has written \"easy\" under it, and\nsomeone else has crossed that out."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_chandlers_parcel",
+      "name": "The Chandler's Parcel",
+      "description": "The Chandler keeps the chapel's candles and will not leave them\nburning untended. A parcel is waiting for the Alewife at the inn.\n\nWhere: the Alewife, behind the counter in the inn's taproom.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "chandler",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Carry the parcel to the Alewife",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "alewife"
+          },
+          "line": [
+            "From the Chandler? About time. I've been pouring in the dark.",
+            "She cuts the twine and counts the candles out along the\ncounter, twice.",
+            "All there. Tell her I'll settle at the end of the month, same as always."
+          ],
+          "note": "The Alewife has her candles, all of them counted. Go back to the\nnotice board for the Chandler's pay.",
+          "delivers": "parcel"
+        }
+      ],
+      "rewards": {
+        "gold": 100,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "A PARCEL for the Alewife at the inn. Candles, two dozen. I can't\nleave the chapel while the vigil lights are burning.",
+          "Take it from the box under this notice. Don't drop it, don't\nsit on it. — the Chandler"
+        ],
+        "turn_in": [
+          "A purse in the box under the Chandler's notice, and a stub of\ncandle with it. \"For your trouble, and your feet.\" — the Chandler"
+        ],
+        "in_progress": [
+          "The Chandler's notice. Under it, in a hurried hand: \"The inn.\nNot the chapel. The INN.\""
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "parcel",
+          "name": "Wrapped Parcel",
+          "description": "Bound in oilcloth and twine, and heavier than it looks. It smells\nof tallow.",
+          "icon": "pouch"
+        }
+      ]
+    },
+    {
+      "id": "board_the_cottars_wolves",
+      "name": "The Cottar's Wolves",
+      "description": "Something has been at the Cottar's sheep three nights running, and\nthe tracks in the mud are wolves'. The packs have come down from\ntheir dens in the Meadows. Kill five of them.\n\nWhere: the wolf dens of the Gentle Meadows, down the road out of\nthe town's east gate.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "cottar",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Meadow wolves killed",
+          "count": 5,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "wolf",
+            "place": "gentle_meadows"
+          },
+          "note": "Five wolves dead by their dens. The Cottar's notice is still on\nthe board; take your pay from there."
+        }
+      ],
+      "rewards": {
+        "gold": 130,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "WOLVES. Three nights now they've been at my sheep, and I've\ntwo lambs left and a boy who's not well enough to sit up with them.",
+          "They come down from the dens in the Meadows. Kill five and\nI'll leave your pay pinned here. — the Cottar"
+        ],
+        "turn_in": [
+          "A purse is pinned under the Cottar's notice, and a stoppered\nbottle with it.",
+          "\"Quiet last night, first time in a week. The draught was the\nHerbwife's, for the boy. He's better. You have it.\" — the Cottar"
+        ],
+        "in_progress": [
+          "The Cottar's notice, a fresh line scratched under it:\n\"Still at them. Five, I said.\""
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_drovers_wager",
+      "name": "The Drover's Wager",
+      "description": "The Drover has a wager on at the inn that the next one through the\nSpire's door won't walk back out of it. He has posted the odds. Go\nin, and come out alive.\n\nWhere: the Spire, through the door at the north end of the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "drover",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Come back from the Spire alive",
+          "count": 1,
+          "kind": "run_escaped",
+          "filter": {},
+          "note": "You walked back out of the Spire. The Drover owes you; his pay\nis on the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 140,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "A WAGER. Half the great hall says the next one through that door\nstays in there. I say they don't.",
+          "Prove me right and I'll split my winnings with you. Pinned\nhere, when you're back. — the Drover"
+        ],
+        "turn_in": [
+          "The Drover's purse is pinned to his notice. Heavier than you\nthought.",
+          "\"Told them. Drinks are on the great hall tonight, and they don't\nknow it yet.\" — the Drover"
+        ],
+        "in_progress": [
+          "The Drover's notice, the odds struck out and written longer."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_widowers_question",
+      "name": "The Widower's Question",
+      "description": "Someone has been leaving flowers on the Widower's wife's grave, and\nit is not him. He will not ask the Gravedigger himself.\n\nWhere: the Gravedigger, at the long table in the inn's great hall.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "widower",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Ask the Gravedigger who tends the grave",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "gravedigger"
+          },
+          "line": [
+            "The Widower's wife? The second row, by the yew.",
+            "Flowers every week. It's the Keener. She sang at the burying\nand she's never stopped going back.",
+            "Tell him not to make a thing of it. She'd not thank him."
+          ],
+          "note": "The Keener tends the grave; she has since the burying. Go back to\nthe notice board and leave the Widower his answer."
+        }
+      ],
+      "rewards": {
+        "gold": 80,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "Someone is leaving flowers on my wife's grave. Fresh ones, every\nweek. It is not me.",
+          "The Gravedigger will know who. I can't ask him. I can't sit\nin that inn. Ask him for me. — the Widower"
+        ],
+        "turn_in": [
+          "You pin the answer under the Widower's notice.",
+          "The next time you pass there is a purse, and two words on the\nback of his notice: \"Thank you.\""
+        ],
+        "in_progress": [
+          "The Widower's notice, the corner turned down as if someone has read\nit many times."
+        ]
+      },
+      "quest_items": []
+    },
+    {
       "id": "hides_for_the_ploughman",
       "name": "Hides for the Ploughman",
       "description": "The Ploughman's harness has rotted through, and the ox will not\npull in rope. Boar hide makes the only leather that lasts. Bring\nhim five.\n\nWhere: the Gentle Meadows, down the road out of the town's\neast gate.",

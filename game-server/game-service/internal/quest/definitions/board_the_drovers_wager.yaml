@@ -1,0 +1,41 @@
+# FS-S7HGK §F R26: tier one's wager, levels 1 to 4. The Drover's notice: come
+# back from the Spire alive once (run_escaped). Gold only (R28), no
+# experience. Names, text and amounts are drafts (R29).
+id: board_the_drovers_wager
+name: The Drover's Wager
+description: |-
+  The Drover has a wager on at the inn that the next one through the
+  Spire's door won't walk back out of it. He has posted the odds. Go
+  in, and come out alive.
+
+  Where: the Spire, through the door at the north end of the town.
+giver: notice_board
+poster: drover
+prerequisites:
+  max_level: 4
+objectives:
+  - kind: run_escaped
+    count: 1
+    label: Come back from the Spire alive
+    note: |-
+      You walked back out of the Spire. The Drover owes you; his pay
+      is on the notice board.
+rewards:
+  gold: 140
+quest_lines:
+  offer:
+    - |-
+      A WAGER. Half the great hall says the next one through that door
+      stays in there. I say they don't.
+    - |-
+      Prove me right and I'll split my winnings with you. Pinned
+      here, when you're back. — the Drover
+  in_progress: |-
+    The Drover's notice, the odds struck out and written longer.
+  turn_in:
+    - |-
+      The Drover's purse is pinned to his notice. Heavier than you
+      thought.
+    - |-
+      "Told them. Drinks are on the great hall tonight, and they don't
+      know it yet." — the Drover
