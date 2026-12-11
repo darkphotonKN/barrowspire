@@ -945,6 +945,8 @@ export class HubScene extends Phaser.Scene {
       windows: () => this.windows(),
       blockers: () => this.blockers(),
       facts: () => this.facts(),
+      // the quest tracker stands under the minimap (FS-VHYYH §G, owner 2026-12-11)
+      topRightBottom: () => this.minimap?.below(),
       // the menu opens over no window (FS-3EBCA R17): the letter panel goes; the gear overlay and the
       // party panel are the UI scene's, shut as its menu opens
       heardUi: (ui, was) => {

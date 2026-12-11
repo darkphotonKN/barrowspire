@@ -306,10 +306,10 @@ vi.mock("@/ui/ClassBookPanel", () => ({
 
 // The quest log's window itself is QuestLogPanel.test's: here a recording stand-in for what the UI scene
 // builds for each world (FS-VHYYH R48–R51), its wiring kept.
-const questMounts = vi.hoisted(() => [] as { open: boolean; shown: unknown[]; destroyed: boolean }[]);
+const questMounts = vi.hoisted(() => [] as { open: boolean; shown: unknown[]; wheeled: number[]; destroyed: boolean }[]);
 vi.mock("@/ui/QuestLogPanel", () => ({
   mountQuestLog: () => {
-    const made = { open: false, shown: [] as unknown[], destroyed: false };
+    const made = { open: false, shown: [] as unknown[], wheeled: [] as number[], destroyed: false };
     questMounts.push(made);
     return {
       isOpen: () => made.open,
@@ -318,8 +318,28 @@ vi.mock("@/ui/QuestLogPanel", () => ({
       show: (view: unknown) => void made.shown.push(view),
       pointerMove: () => {},
       pointerDown: () => made.open,
-      owns: () => false,
+      pointerWheel: (_x: number, _y: number, dy: number) => (made.wheeled.push(dy), made.open),
+      owns: (o: unknown) => o === "the quest log's ground",
       relayout: () => {},
+      destroy: () => void (made.destroyed = true),
+    };
+  },
+}));
+
+// The quest tracker itself is QuestTracker.test's: here a recording stand-in, its wiring kept (FS-VHYYH §G,
+// owner 2026-12-11).
+const trackerMounts = vi.hoisted(
+  () => [] as { wiring: { reveal(id: string): void; fold(): void }; frames: { y: number }[]; destroyed: boolean }[],
+);
+vi.mock("@/ui/QuestTracker", () => ({
+  mountQuestTracker: (_scene: unknown, wiring: { reveal(id: string): void; fold(): void }) => {
+    const made = { wiring, frames: [] as { y: number }[], destroyed: false };
+    trackerMounts.push(made);
+    return {
+      show: (_view: unknown, frame: { y: number }) => void made.frames.push(frame),
+      pointerMove: () => {},
+      pointerDown: () => false,
+      owns: () => false,
       destroy: () => void (made.destroyed = true),
     };
   },
@@ -1841,6 +1861,7 @@ describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
     gearMounts.length = 0;
     bookMounts.length = 0;
     questMounts.length = 0;
+    trackerMounts.length = 0;
     const bridge = new GameUiBridge();
     const held = new Map<string, unknown>();
     const registry = { get: (key: string) => held.get(key), set: (key: string, value: unknown) => void held.set(key, value) };
@@ -1855,6 +1876,7 @@ describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
       facts: () => facts,
       heardUi: (ui) => void heard.push({ quests: ui.quests }),
       answer: () => {},
+      topRightBottom: () => 240,
     });
     const any = (): unknown => {
       const self: unknown = new Proxy(() => self, { get: (_t, prop) => (prop === "then" ? undefined : () => self) });
@@ -1883,8 +1905,25 @@ describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
       sound: { locked: false, context: { state: "running" }, get: () => null, add: () => ({ play: () => true }) },
     });
     scene.create();
-    return { scene, bridge, keyboard, facts, blockers, heard };
+    return { scene, bridge, keyboard, input, facts, blockers, heard };
   }
+
+  it("should stand the quest tracker under the world's column, a name pressed opening the log (owner 2026-12-11)", () => {
+    const { scene } = created("hub");
+    scene.update();
+    expect(trackerMounts).toHaveLength(1);
+    expect(trackerMounts[0].frames.at(-1)!.y).toBeGreaterThan(240);
+    trackerMounts[0].wiring.reveal("thin_the_dead");
+    expect(questMounts[0].open).toBe(true);
+  });
+
+  it("should hand the wheel over the open log to it, its pane scrolling (R49, owner 2026-12-11)", () => {
+    const { keyboard, input } = created("hub");
+    keyboard.emit("keydown-J");
+    input.emit("wheel", { x: 600, y: 300 }, ["the quest log's ground"], 0, 100);
+    input.emit("wheel", { x: 600, y: 300 }, [{ name: "a piece over it" }], 0, -100);
+    expect(questMounts[0].wheeled).toEqual([100]);
+  });
 
   it.each(["hub", "field", "run"] as const)("should open and close the log on J in the %s, reported in the UI's state", (world) => {
     const { keyboard, bridge, heard } = created(world);

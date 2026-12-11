@@ -3,15 +3,19 @@ import type { HeldQuestPayload } from "@/assets/types/client";
 import type { QuestCommandRefusal } from "@/stores/questStore";
 import {
   NO_QUESTS,
+  PAYING_MARK,
   PAYING_OUT,
+  READY_MARK,
+  TRACK_FULL,
+  listPage,
   questLogView,
-  questPages,
   readyLine,
   rewardLine,
   type QuestLogSource,
 } from "./questLogModel";
 
-// FS-VHYYH §G R49, R50 (I-VHYYH-13): what the quest log shows, read from the store and the golden.
+// FS-VHYYH §G R49, R50 (I-VHYYH-13): what the quest log shows, read from the store and the golden; the list
+// of titles and the chosen quest beside it (R49, owner 2026-12-11).
 
 const source = (held: HeldQuestPayload[], over: Partial<QuestLogSource> = {}): QuestLogSource => ({
   held,
@@ -105,17 +109,64 @@ describe("rewardLine (FS-VHYYH R49)", () => {
   });
 });
 
-describe("questPages (FS-VHYYH R49, the cap of 20)", () => {
-  it("should keep every quest on one page while they fit", () => {
-    expect(questPages([100, 100, 100], 400, 10)).toEqual([[0, 1, 2]]);
+describe("the list's marks and the chosen quest (FS-VHYYH R49, owner 2026-12-11)", () => {
+  const three = source([
+    { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] },
+    { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
+    { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+  ]);
+
+  it("should give a ready quest and one paying out a short mark for the list, and one in progress none", () => {
+    expect(questLogView(three).entries.map((e) => e.mark)).toEqual([READY_MARK, null, PAYING_MARK]);
   });
 
-  it("should start a page where the next quest would not fit", () => {
-    expect(questPages([100, 100, 100], 250, 10)).toEqual([[0, 1], [2]]);
+  it("should keep the chosen quest while it is held, and choose the first held quest otherwise", () => {
+    expect(questLogView(three, null, "come_back_alive").selected).toBe("come_back_alive");
+    expect(questLogView(three, null, "gone_from_the_log").selected).toBe("thin_the_dead");
+    expect(questLogView(three).selected).toBe("thin_the_dead");
+    expect(questLogView(source([]), null, "thin_the_dead").selected).toBeNull();
+  });
+});
+
+describe("the log's Track control (FS-VHYYH, owner 2026-12-11)", () => {
+  const held = source([
+    { quest_id: "thin_the_dead", state: "in_progress", progress: [0] },
+    { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
+    { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+  ]);
+
+  it("should say which quests are tracked", () => {
+    const view = questLogView(held, null, null, ["come_back_alive"]);
+    expect(view.entries.map((e) => e.tracked)).toEqual([false, false, true]);
   });
 
-  it("should stand a quest taller than the room alone, and give one empty page for none", () => {
-    expect(questPages([500, 100], 250, 10)).toEqual([[0], [1]]);
-    expect(questPages([], 250, 10)).toEqual([[]]);
+  it("should hold the Track control of an untracked quest while three are tracked, with its hint, and leave a tracked one free", () => {
+    const three = ["thin_the_dead", "a_word_with_the_confessor", "come_back_alive"];
+    expect(questLogView(held, null, null, three).trackFull).toBe(TRACK_FULL);
+    expect(questLogView(held, null, null, three.slice(0, 2)).trackFull).toBeNull();
+    // a tracked quest that left the log takes no place
+    expect(questLogView(held, null, null, ["thin_the_dead", "gone_from_the_log", "come_back_alive"]).trackFull).toBeNull();
+  });
+});
+
+describe("listPage (FS-VHYYH R49, the cap of 20)", () => {
+  it("should show every title on one page while they fit", () => {
+    expect(listPage(3, 16, 0)).toEqual({ page: 0, pages: 1, first: 0, count: 3 });
+  });
+
+  it("should page the titles that overflow, the last page holding what is left", () => {
+    expect(listPage(20, 16, 0)).toEqual({ page: 0, pages: 2, first: 0, count: 16 });
+    expect(listPage(20, 16, 1)).toEqual({ page: 1, pages: 2, first: 16, count: 4 });
+  });
+
+  it("should keep the page to the pages there are, and give one empty page for none", () => {
+    expect(listPage(20, 16, 5).page).toBe(1);
+    expect(listPage(20, 16, -1).page).toBe(0);
+    expect(listPage(0, 16, 0)).toEqual({ page: 0, pages: 1, first: 0, count: 0 });
+  });
+
+  it("should name the page a title stands on", () => {
+    expect(listPage(20, 16, 0, 17).page).toBe(1);
+    expect(listPage(20, 16, 1, 3).page).toBe(0);
   });
 });

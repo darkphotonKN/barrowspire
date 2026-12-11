@@ -15,6 +15,14 @@
  * (`reportUi({ quests })`), so the bridge's `gearOpened` ends a world's aim as it opens, and the interface
  * sounds' window rule plays the tree's panel sounds for it (R51).
  *
+ * The quest shown beside the list is the slot's (R49, owner 2026-12-11): a title pressed chooses it, with the
+ * click a list choice plays; it is kept across closes while held, and the first held quest stands in for one
+ * that left. It is never the store's and never sent. The wheel over the open log is the log's, its pane
+ * scrolling.
+ *
+ * Its Track control ticks a quest into the quest tracker or lets it go (owner 2026-12-11), through the
+ * tracked quests' store; a name pressed in the tracker opens the log on that quest (`reveal`).
+ *
  * The log redraws from the store whenever the store changes while it is open (R58), and the store sets the
  * corner icon's ember mark, open or not, while any held quest is ready to turn in (R53). Its abandon (R50) asks
  * first: the ask is the slot's, the press and the answer the piece's, and Abandon sends through the log's
@@ -28,6 +36,7 @@
 import type { StoreApi } from "zustand";
 import { ActionType } from "@/assets/types/client";
 import { anyReady, useQuestStore, type QuestStoreState } from "@/stores/questStore";
+import type { QuestTrackState } from "@/stores/questTrackStore";
 import type { QuestLogCommands } from "./questLogCommands";
 import { questLogView, type QuestLogView } from "./questLogModel";
 import { screenOwned, type UiBridge, type World, type WorldReport } from "./uiBridge";
@@ -43,6 +52,8 @@ export interface QuestLogPiece {
   pointerMove(x: number, y: number): void;
   /** A press over the UI scene, logical units: whether it was the log's. */
   pointerDown(x: number, y: number): boolean;
+  /** The wheel over the UI scene, logical units: whether it was the log's (its pane scrolls). */
+  pointerWheel(x: number, y: number, dy: number): boolean;
   /** Whether an object Phaser lists under the pointer is the log's own ground. */
   owns(object: unknown): boolean;
   relayout(): void;
@@ -53,6 +64,10 @@ export interface QuestLogPiece {
 export interface QuestLogWiring {
   /** Its own × pressed: it closes through the UI scene's act, its state reported after. */
   dismiss(): void;
+  /** A quest's title pressed in the list: it is shown beside the list (R49, owner 2026-12-11). */
+  select(questId: string): void;
+  /** A quest's Track pressed: it is kept in the quest tracker, or let go (owner 2026-12-11). */
+  track(questId: string): void;
   /** A quest's Abandon pressed: the confirm asks (R50). */
   ask(questId: string): void;
   /** The confirm answered: Abandon sends the command, Keep drops the ask (R50). */
@@ -75,6 +90,8 @@ export interface QuestLogDeps {
   others?: () => Readonly<Record<string, boolean>>;
   /** The quest store it reads (R58); the app's, unless a test hands its own. */
   store?: StoreApi<QuestStoreState>;
+  /** The tracked quests (owner 2026-12-11): the Track control's, read and ticked; none, and no quest is tracked. */
+  tracking?: StoreApi<QuestTrackState>;
   /** The log's own commands (ADR-0085 Decision 2): the abandon. None, and nothing is sent. */
   commands?: QuestLogCommands;
   /** The corner icon's ember mark, on exactly while a held quest is ready to turn in (R53). */
@@ -90,10 +107,16 @@ export class UiQuestLogSlot {
   private builtFor: World | null = null;
   /** The quest whose abandon is being asked (R50); none. */
   private asking: string | null = null;
+  /**
+   * The quest shown beside the list (R49, owner 2026-12-11): the UI's alone, never the store's and never
+   * sent. Kept across closes and worlds; the first held quest while none is chosen or the chosen one left.
+   */
+  private selected: string | null = null;
   /** The other windows as last read: at the last `sync`, or as the log opened. */
   private seen: Readonly<Record<string, boolean>> = {};
   private readonly store: StoreApi<QuestStoreState>;
   private readonly unsubscribe: () => void;
+  private readonly unsubscribeTracking: () => void;
   /** The mark as last set, so a change that leaves it alone sets nothing. */
   private marked: boolean | undefined;
 
@@ -108,6 +131,8 @@ export class UiQuestLogSlot {
       this.redraw();
       this.mark();
     });
+    // a quest ticked or let go, here or as it leaves the log, redraws the open log's Track
+    this.unsubscribeTracking = deps.tracking?.subscribe(() => this.redraw()) ?? (() => {});
     this.mark();
   }
 
@@ -118,6 +143,8 @@ export class UiQuestLogSlot {
     if (!report) return;
     this.piece = this.build(report.world, {
       dismiss: () => this.bridge.act(() => void this.close()),
+      select: (questId) => this.select(questId),
+      track: (questId) => this.track(questId),
       ask: (questId) => this.ask(questId),
       answer: (abandon) => this.answer(abandon),
       paged: () => this.bridge.play("menu_click"),
@@ -157,6 +184,23 @@ export class UiQuestLogSlot {
     const report = this.bridge.world;
     if (!report || !this.piece || screenOwned(this.bridge.ui) || report.facts().ended) return;
     this.bridge.act(() => this.toggle());
+  }
+
+  /**
+   * A quest's name pressed in the quest tracker (owner 2026-12-11): the log shows that quest, opening under
+   * J's refusals as J opens it (the screen owned, a dialogue card, the run's end); open already, the quest is
+   * shown with the click a list choice plays.
+   */
+  reveal(questId: string): void {
+    const report = this.bridge.world;
+    if (!report || !this.piece || screenOwned(this.bridge.ui) || report.facts().ended || report.blockers().gear) return;
+    this.bridge.act(() => {
+      this.selected = questId;
+      this.asking = null;
+      if (!this.isOpen()) return this.toggle();
+      this.bridge.play("menu_click");
+      this.redraw();
+    });
   }
 
   /** It closes: Esc's quest log step, the menu opening. Whether it was open. */
@@ -199,13 +243,47 @@ export class UiQuestLogSlot {
     return piece.pointerDown(x, y);
   }
 
+  /** The wheel over the UI scene: the open log's only on its own ground (its pane scrolls); whether it took it. */
+  pointerWheel(x: number, y: number, dy: number, over: readonly unknown[]): boolean {
+    const piece = this.piece;
+    if (!piece?.isOpen() || this.under(piece, over)) return false;
+    return piece.pointerWheel(x, y, dy);
+  }
+
   relayout(): void {
     this.piece?.relayout();
   }
 
   destroy(): void {
     this.unsubscribe();
+    this.unsubscribeTracking();
     this.takeDown();
+  }
+
+  /**
+   * A title pressed in the list (R49, owner 2026-12-11): that quest is shown beside the list, with the
+   * click a list choice plays, and an abandon asked of another quest is dropped. The one shown, nothing.
+   */
+  private select(questId: string): void {
+    const view = questLogView(this.store.getState(), null, questId);
+    if (view.selected !== questId || this.view().selected === questId) return;
+    this.bridge.act(() => {
+      this.bridge.play("menu_click");
+      this.selected = questId;
+      this.asking = null;
+      this.redraw();
+    });
+  }
+
+  /** A quest's Track pressed (owner 2026-12-11): ticked into the tracker or let go, with a click; held while three are. */
+  private track(questId: string): void {
+    const tracking = this.deps.tracking;
+    if (!tracking) return;
+    const was = tracking.getState().tracked;
+    this.bridge.act(() => {
+      tracking.getState().toggle(questId);
+      if (tracking.getState().tracked !== was) this.bridge.play("menu_click");
+    });
   }
 
   /** A quest's Abandon pressed (R50): the confirm asks, sending nothing; none for a quest without the control. */
@@ -239,8 +317,11 @@ export class UiQuestLogSlot {
     this.deps.marker?.(on);
   }
 
+  /** The log now; the quest it shows beside the list kept as the chosen one, so one that left is let go. */
   private view(): QuestLogView {
-    return questLogView(this.store.getState(), this.asking);
+    const view = questLogView(this.store.getState(), this.asking, this.selected, this.deps.tracking?.getState().tracked);
+    this.selected = view.selected;
+    return view;
   }
 
   /** The open log drawn from the store now (R58). */

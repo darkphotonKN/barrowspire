@@ -1,0 +1,62 @@
+/**
+ * What the quest tracker shows (FS-VHYYH §G, owner 2026-12-11; game-client CONTEXT "Quest tracker"): the
+ * tracked quests, in the log's order, each by name; under it one line per objective, its label and
+ * `n / count`, a met one in the safe tone; a quest ready to turn in, one line naming whom to return to; a
+ * quest paying out, its paying-out line. Its header names it, and folded it shows the header alone. Nothing
+ * at all while no held quest is tracked. Read from the quest store (R58) and the tracked quests; the client
+ * never counts. Pure, no Phaser: `QuestTracker` draws it.
+ */
+
+import { questLog, type QuestDefinitions, type QuestStoreState } from "@/stores/questStore";
+import { questDefinition } from "@/data/quests";
+import { npcName } from "@/data/npcNames";
+import { PAYING_OUT } from "./questLogModel";
+
+/** The tracker's header, and its fold mark: open, and folded. */
+export const TRACKER_TITLE = "Quests";
+export const TRACKER_FOLD_OPEN = "▾";
+export const TRACKER_FOLD_SHUT = "▸";
+/** A ready quest's line: whom to return to. */
+export const returnLine = (npc: string) => `Return to ${npc}`;
+
+/** One line under a tracked quest's name; `met` in the safe tone. */
+export interface TrackerLine {
+  text: string;
+  met: boolean;
+}
+
+export interface TrackedQuestView {
+  id: string;
+  name: string;
+  lines: TrackerLine[];
+}
+
+export interface QuestTrackerView {
+  title: string;
+  folded: boolean;
+  /** The tracked quests, none while folded. */
+  quests: TrackedQuestView[];
+}
+
+/** The tracker for the store's quests now and the `tracked` ones; none while no held quest is tracked. */
+export function questTrackerView(
+  source: Pick<QuestStoreState, "held" | "available">,
+  tracked: readonly string[],
+  folded: boolean,
+  definitions: QuestDefinitions = questDefinition,
+  named: (npcId: string) => string = npcName,
+): QuestTrackerView | null {
+  const shown = questLog(source, definitions).filter((q) => tracked.includes(q.definition.id));
+  if (shown.length === 0) return null;
+  const quests = shown.map(({ definition, state, objectives }): TrackedQuestView => ({
+    id: definition.id,
+    name: definition.name,
+    lines:
+      state === "ready_to_turn_in"
+        ? [{ text: returnLine(named(definition.turn_in)), met: true }]
+        : state === "paying_out"
+          ? [{ text: PAYING_OUT, met: false }]
+          : objectives.map(({ label, count, progress }) => ({ text: `${label} ${Math.min(progress, count)} / ${count}`, met: progress >= count })),
+  }));
+  return { title: TRACKER_TITLE, folded, quests: folded ? [] : quests };
+}

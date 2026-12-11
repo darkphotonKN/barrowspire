@@ -37,6 +37,10 @@ import { mountClassBook } from "@/ui/ClassBookPanel";
 import { passiveTreeCommands } from "@/ui/passiveTreeCommands";
 import { UiQuestLogSlot } from "@/ui/uiSceneQuests";
 import { mountQuestLog } from "@/ui/QuestLogPanel";
+import { mountQuestTracker } from "@/ui/QuestTracker";
+import { UiQuestTrackerSlot } from "@/ui/uiSceneTracker";
+import { createQuestTrackStore } from "@/stores/questTrackStore";
+import { useGameStore } from "@/stores/gameStore";
 import { questLogCommands } from "@/ui/questLogCommands";
 import { QUEST_LOG_KEY } from "@/ui/questLogKey";
 import { socketManager } from "@/utils/class/SocketManager";
@@ -145,6 +149,8 @@ export class UIScene extends Phaser.Scene {
   private book?: UiBookSlot;
   /** The quest log, built for each world (FS-VHYYH §G R48–R51). */
   private quests?: UiQuestLogSlot;
+  /** The quest tracker, built for each world under its top-right column (FS-VHYYH §G, owner 2026-12-11). */
+  private tracker?: UiQuestTrackerSlot;
   /** The run's controls panel (FS-TQZ5J § Change: Phase 3, R50, R56). */
   private controls?: UiControlsSlot;
   /** The run's settlement record (FS-TQZ5J § Change: Phase 3, R57). */
@@ -226,6 +232,8 @@ export class UIScene extends Phaser.Scene {
     this.book?.frame();
     // the quest log steps aside for a window opened since the last frame, silently (FS-VHYYH R48)
     this.quests?.sync();
+    // the quest tracker follows the world's top-right column as it grows and shrinks
+    this.tracker?.sync();
     this.readKeys();
     // whether a card stands into the next frame's key events (FS-6J5F3 §B R15)
     this.cardStood = this.dialogue?.isOpen() ?? false;
@@ -460,6 +468,7 @@ export class UIScene extends Phaser.Scene {
       this.tree?.pointerMove(at.x, at.y, over);
       this.book?.pointerMove(at.x, at.y, over);
       this.quests?.pointerMove(at.x, at.y, over);
+      this.tracker?.pointerMove(at.x, at.y, over);
     });
     input.on("pointerdown", (p: Phaser.Input.Pointer, over: unknown[]) => {
       const at = viewport.toLogical(p);
@@ -467,6 +476,13 @@ export class UIScene extends Phaser.Scene {
       this.tree?.pointerDown(at.x, at.y, over);
       this.book?.pointerDown(at.x, at.y, over);
       this.quests?.pointerDown(at.x, at.y, over);
+      this.tracker?.pointerDown(at.x, at.y, over);
+    });
+    // the wheel over the open quest log scrolls its chosen quest's pane (FS-VHYYH R49, owner 2026-12-11); the
+    // chat window and the gear overlay each leave a wheel whose top object is another piece's
+    input.on("wheel", (p: Phaser.Input.Pointer, over: unknown[], _dx: number, dy: number) => {
+      const at = viewport.toLogical(p);
+      this.quests?.pointerWheel(at.x, at.y, dy, over);
     });
     input.on("pointerout", (p: Phaser.Input.Pointer) => pointer.left(p));
   }
@@ -561,6 +577,12 @@ export class UIScene extends Phaser.Scene {
     // the quest log for each world, fed the quest store, its opening closing the gear, the tree and the book,
     // stepping aside for any window opened after it (FS-VHYYH R48–R51); it abandons through its own commands
     // over the app's socket (R50; ADR-0085 Decision 2)
+    // the tracked quests (FS-VHYYH §G, owner 2026-12-11): the client's own, kept in this browser for the
+    // character seated, shared by the log's Track and the quest tracker
+    const tracking = createQuestTrackStore({
+      storage: () => (typeof window === "undefined" ? null : window.localStorage),
+      character: () => useGameStore.getState().activeCharacterId,
+    });
     const quests = new UiQuestLogSlot(bridge, (_world, wiring) => mountQuestLog(this, wiring), {
       gear: { close: () => gear.close() },
       tree: { close: () => tree.close() },
@@ -569,6 +591,13 @@ export class UIScene extends Phaser.Scene {
       commands: questLogCommands(socketManager),
       // the corner icon's ember mark while a held quest is ready to turn in (R53)
       marker: (on) => corner.mark("quests", on),
+      tracking,
+    });
+    // the tracked quests on the screen under the world's top-right column, a name opening the log on its
+    // quest under J's refusals (FS-VHYYH §G, owner 2026-12-11)
+    const tracker = new UiQuestTrackerSlot(bridge, (_world, wiring) => mountQuestTracker(this, wiring), {
+      tracking,
+      reveal: (questId) => quests.reveal(questId),
     });
     // the run's settlement record, drawn from its data at its anchor (§ Change: Phase 3, R57), and its
     // controls panel, the UI scene's own (R56)
@@ -597,12 +626,14 @@ export class UIScene extends Phaser.Scene {
     this.tree = tree;
     this.book = book;
     this.quests = quests;
+    this.tracker = tracker;
     corner.show(bridge.world);
     // the container view's root first, so the gear overlay's objects, made at each open, draw over it
     gear.show(bridge.world);
     tree.show(bridge.world);
     book.show(bridge.world);
     quests.show(bridge.world);
+    tracker.show(bridge.world);
     party.show(bridge.world);
     const stop = bridge.onWorld((report) => {
       menu.sync();
@@ -613,6 +644,7 @@ export class UIScene extends Phaser.Scene {
       tree.show(report);
       book.show(report);
       quests.show(report);
+      tracker.show(report);
       party.show(report);
       record.world(report);
       controls.world(report);
@@ -656,6 +688,7 @@ export class UIScene extends Phaser.Scene {
       tree.relayout();
       book.relayout();
       quests.relayout();
+      tracker.relayout();
       record.relayout();
       controls.relayout();
       badge.relayout();
@@ -674,6 +707,7 @@ export class UIScene extends Phaser.Scene {
       tree.destroy();
       book.destroy();
       quests.destroy();
+      tracker.destroy();
       record.destroy();
       controls.destroy();
       badge.destroy();
@@ -683,6 +717,7 @@ export class UIScene extends Phaser.Scene {
       this.tree = undefined;
       this.book = undefined;
       this.quests = undefined;
+      this.tracker = undefined;
       this.controls = undefined;
       this.record = undefined;
       this.menu = undefined;

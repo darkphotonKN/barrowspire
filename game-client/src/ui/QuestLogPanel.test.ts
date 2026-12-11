@@ -1,17 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { viewport } from "@/render/viewport";
 import { QUEST_LOG_DEPTH, QuestLogPanel } from "./QuestLogPanel";
-import { questLogFrame } from "./questLogLayout";
-import { ABANDON, ABANDON_ASK, KEEP, NO_QUESTS, questLogView, type QuestLogView } from "./questLogModel";
+import { DETAIL_STEP, questLogFrame } from "./questLogLayout";
+import { ABANDON, ABANDON_ASK, KEEP, NO_QUESTS, PAYING_MARK, READY_MARK, TRACK, TRACK_FULL, questLogView, type QuestLogView } from "./questLogModel";
 import type { QuestLogWiring } from "./uiSceneQuests";
 import type { HeldQuestPayload } from "@/assets/types/client";
 
-// FS-VHYYH §G R49–R51 (I-VHYYH-13): the quest log's window on a recording stand-in for the UI scene:
-// every item of R49 and its empty state, the abandon control and its confirm, no control on a quest paying
-// out, the ×, its ground in the windows' band, and pages past what fits.
+// FS-VHYYH §G R49–R51 (I-VHYYH-13; owner 2026-12-11): the quest log's window on a recording stand-in for the
+// UI scene: the list of titles with their marks, paged past what fits; the chosen quest beside it with every
+// item of R49, clipped to its pane and scrolled by the wheel; the empty state; the abandon control and its
+// confirm, no control on a quest paying out; the ×, and its ground in the windows' band.
 
 interface Made {
-  kind: "text" | "graphics" | "zone" | "container";
+  kind: "text" | "graphics" | "zone" | "container" | "layer";
   words?: string;
   x?: number;
   y?: number;
@@ -19,6 +20,8 @@ interface Made {
   depth?: number;
   interactive?: boolean;
   children?: Made[];
+  /** Graphics: each filled rect, in its own space. */
+  fills?: { x: number; y: number; width: number; height: number }[];
   destroyed: boolean;
 }
 
@@ -35,7 +38,23 @@ function stage() {
         if (prop === "setDepth") return (d: number) => ((rec.depth = d), self);
         if (prop === "setInteractive") return () => ((rec.interactive = true), self);
         if (prop === "setY") return (y: number) => ((rec.y = y), self);
+        if (prop === "setPosition") return (x: number, y: number) => ((rec.x = x), (rec.y = y), self);
         if (prop === "setVisible") return (v: boolean) => ((rec.visible = v), self);
+        if (prop === "setText")
+          return (w: string) => {
+            rec.words = w;
+            t.width = w.length * 6;
+            return self;
+          };
+        if (prop === "add")
+          return (child: unknown) => {
+            const c = recOf.get(child);
+            if (c) (rec.children ??= []).push(c);
+            return self;
+          };
+        if (prop === "clear") return () => ((rec.fills = []), self);
+        if (prop === "fillRect" || prop === "fillRoundedRect")
+          return (x: number, y: number, width: number, height: number) => ((rec.fills ??= []).push({ x, y, width, height }), self);
         if (prop === "destroy") return () => [rec, ...(rec.children ?? [])].forEach((m) => (m.destroyed = true));
         return () => self;
       },
@@ -48,23 +67,44 @@ function stage() {
     add: {
       graphics: () => chain({ kind: "graphics", visible: true, destroyed: false }),
       text: (x: number, y: number, words: string) =>
-        chain({ kind: "text", words, x, y, visible: true, destroyed: false }, { width: words.length * 6, height: LINE }),
+        chain({ kind: "text", words, x, y, visible: true, destroyed: false }, { width: words.length * 6, height: words.split("\n").length * LINE }),
       zone: () => chain({ kind: "zone", visible: true, destroyed: false }),
       container: (_x: number, _y: number, children: unknown[] = []) =>
         chain({ kind: "container", visible: true, children: children.map((c) => recOf.get(c)!).filter(Boolean), destroyed: false }),
+      // no filters: the canvas renderer's branch of `maskInView`, a geometry mask
+      layer: () => chain({ kind: "layer", visible: true, children: [], destroyed: false }, { filters: null }),
     },
+    make: { graphics: () => chain({ kind: "graphics", visible: true, destroyed: false }) },
+    cameras: { main: { originX: 0, originY: 0 } },
   };
   const live = () => made.filter((m) => !m.destroyed);
   const words = () => live().filter((m) => m.kind === "text" && m.visible && m.words).map((m) => m.words!);
   const text = (words: string) => live().find((m) => m.kind === "text" && m.words === words);
-  return { scene: scene as never, live, words, text };
+  /** What the chosen quest's pane holds: the words in its masked layer. */
+  const pane = () =>
+    live()
+      .filter((m) => m.kind === "layer")
+      .flatMap((m) => m.children ?? [])
+      .filter((m) => m.kind === "text" && !m.destroyed)
+      .map((m) => m.words!);
+  return { scene: scene as never, live, words, text, pane };
 }
 
 const source = (held: HeldQuestPayload[]) => ({ held, available: [], cap: 20, refusal: null });
 
+const THREE: HeldQuestPayload[] = [
+  { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] },
+  { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
+  { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+];
+
+function wired(): QuestLogWiring {
+  return { dismiss: vi.fn(), ask: vi.fn(), answer: vi.fn(), select: vi.fn(), track: vi.fn(), paged: vi.fn(), hovered: vi.fn() };
+}
+
 function opened(view: QuestLogView) {
   const env = stage();
-  const wiring: QuestLogWiring = { dismiss: vi.fn(), ask: vi.fn(), answer: vi.fn(), paged: vi.fn(), hovered: vi.fn() };
+  const wiring = wired();
   const panel = new QuestLogPanel(env.scene, wiring);
   panel.open();
   panel.show(view);
@@ -80,42 +120,51 @@ function opened(view: QuestLogView) {
 describe("the quest log's window (FS-VHYYH R49)", () => {
   it("should draw nothing until it opens", () => {
     const env = stage();
-    const panel = new QuestLogPanel(env.scene, { dismiss: () => {}, ask: () => {}, answer: () => {}, paged: () => {}, hovered: () => {} });
+    const panel = new QuestLogPanel(env.scene, wired());
     panel.show(questLogView(source([])));
     expect(env.live()).toEqual([]);
   });
 
-  it("should show each held quest's name, description, objectives as n / count and rewards, held / cap, and its ×", () => {
-    const { words } = opened(questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }])));
-    expect(words()).toEqual(
-      expect.arrayContaining([
-        "QUEST LOG",
-        "×",
-        "Held 1 / 20",
-        "Thin the Dead",
-        "Bone Archers put down",
-        "3 / 10",
-        "Rewards: 150 gold · Superior Heal Potion",
-        ABANDON,
-      ]),
+  it("should list each held quest by its title alone, with the short mark of one ready or paying out", () => {
+    const { words, pane } = opened(questLogView(source(THREE), null, "a_word_with_the_confessor"));
+    expect(words()).toEqual(expect.arrayContaining(["QUEST LOG", "×", "Held 3 / 20", "Thin the Dead", "A Word with the Confessor", "Come Back Alive", READY_MARK, PAYING_MARK]));
+    // the other quests' words are nowhere: only the chosen one's stand in the pane
+    expect(words()).not.toContain("Bone Archers put down");
+    expect(pane()).not.toContain("Thin the Dead");
+  });
+
+  it("should show the chosen quest beside the list: its name, description, objectives as n / count, rewards and Abandon", () => {
+    const { pane } = opened(questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }])));
+    expect(pane()).toEqual(
+      expect.arrayContaining(["Thin the Dead", "Bone Archers put down", "3 / 10", "Rewards: 150 gold · Superior Heal Potion", ABANDON]),
     );
-    expect(words().some((w) => w.startsWith("Bone Archers hold the Spire's lower halls"))).toBe(true);
+    expect(pane().some((w) => w.startsWith("Bone Archers hold the Spire's lower halls"))).toBe(true);
+    // the Abandon at the foot of the quest's words
+    const order = pane();
+    expect(order.indexOf(ABANDON)).toBeGreaterThan(order.indexOf("Rewards: 150 gold · Superior Heal Potion"));
   });
 
-  it("should mark a ready quest with its turn-in NPC, and keep its abandon control", () => {
-    const { words } = opened(questLogView(source([{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }])));
-    expect(words()).toEqual(expect.arrayContaining(["Ready to turn in. Return to the Elder.", "10 / 10", ABANDON]));
+  it("should mark a chosen ready quest with its turn-in NPC, and keep its abandon control", () => {
+    const { pane } = opened(questLogView(source(THREE), null, "thin_the_dead"));
+    expect(pane()).toEqual(expect.arrayContaining(["Ready to turn in. Return to the Elder.", "10 / 10", ABANDON]));
   });
 
-  it("should say a paying-out quest's rewards are on their way, with no controls", () => {
-    const { words } = opened(questLogView(source([{ quest_id: "come_back_alive", state: "paying_out", progress: [1] }])));
-    expect(words()).toContain("Its rewards are on their way.");
-    expect(words()).not.toContain(ABANDON);
+  it("should say a chosen paying-out quest's rewards are on their way, with no controls", () => {
+    const { pane } = opened(questLogView(source(THREE), null, "come_back_alive"));
+    expect(pane()).toContain("Its rewards are on their way.");
+    expect(pane()).not.toContain(ABANDON);
   });
 
-  it("should say so with no quest held", () => {
-    const { words } = opened(questLogView(source([])));
+  it("should say so in the list with no quest held, and leave the pane blank", () => {
+    const { words, pane } = opened(questLogView(source([])));
     expect(words()).toEqual(expect.arrayContaining([NO_QUESTS, "Held 0 / 20"]));
+    expect(pane()).toEqual([]);
+  });
+
+  it("should clip the pane's words to the pane", () => {
+    const { live, frame } = opened(questLogView(source(THREE)));
+    const shape = live().find((m) => m.kind === "graphics" && (m.fills?.length ?? 0) > 0 && m.fills!.every((f) => f.x >= frame.detail.x - 1));
+    expect(shape?.fills?.[0]).toMatchObject({ x: frame.detail.x, y: frame.detail.y });
   });
 
   it("should stand its interactive ground in the windows' band, so a press on it never reaches the world (R51)", () => {
@@ -125,6 +174,140 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
     expect(ground.depth).toBe(QUEST_LOG_DEPTH);
     expect(QUEST_LOG_DEPTH).toBeGreaterThanOrEqual(1100);
     expect(QUEST_LOG_DEPTH).toBeLessThan(1600);
+  });
+});
+
+describe("the quest log's list (FS-VHYYH R49, owner 2026-12-11)", () => {
+  it("should choose a quest pressed in the list", () => {
+    const env = opened(questLogView(source(THREE)));
+    const row = env.at("Come Back Alive");
+    expect(env.panel.pointerDown(row.x + 2, row.y)).toBe(true);
+    expect(env.wiring.select).toHaveBeenCalledWith("come_back_alive");
+  });
+
+  /** `n` quests, each named for its place. */
+  function many(n: number, selected = "q0"): QuestLogView {
+    const one = questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }])).entries[0];
+    const entries = Array.from({ length: n }, (_, i) => ({ ...one, id: `q${i}`, name: `Quest ${i}` }));
+    return { held: `Held ${n} / 20`, empty: null, asking: null, refusal: null, trackFull: null, selected, entries };
+  }
+
+  it("should show the titles that fit and turn to the rest at the foot", () => {
+    const env = opened(many(20));
+    const listed = () => env.live().filter((m) => m.kind === "text" && m.visible && /^Quest \d+$/.test(m.words!) && m.x! < env.frame.rule.x).map((m) => m.words);
+    const first = listed();
+    expect(first[0]).toBe("Quest 0");
+    expect(first.length).toBe(env.frame.rows.length);
+    expect(env.words()).not.toContain("‹");
+
+    const next = env.at("›");
+    env.panel.pointerDown(next.x, next.y);
+    expect(env.wiring.paged).toHaveBeenCalledOnce();
+    expect(listed()[0]).toBe(`Quest ${first.length}`);
+    expect(env.words()).toContain("‹");
+  });
+
+  it("should open on the page the chosen quest stands on", () => {
+    const env = opened(many(20, "q19"));
+    expect(env.words()).toContain("‹");
+    expect(env.live().some((m) => m.kind === "text" && m.visible && m.words === "Quest 19" && m.x! < env.frame.rule.x)).toBe(true);
+  });
+});
+
+describe("the quest log's pane scrolls (FS-VHYYH R49, owner 2026-12-11)", () => {
+  /** A quest whose description runs far past the pane. */
+  function long(): QuestLogView {
+    const view = questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }]));
+    const [one] = view.entries;
+    const description = Array.from({ length: 60 }, () => "word").join("\n");
+    return { ...view, entries: [{ ...one, description }, { ...one, id: "q2", name: "Another" }] };
+  }
+  const nameY = (env: ReturnType<typeof opened>) => env.live().find((m) => m.kind === "text" && m.words === "Thin the Dead" && m.x! > env.frame.rule.x)!.y!;
+  const mid = (env: ReturnType<typeof opened>) => ({ x: env.frame.detail.x + 20, y: env.frame.detail.y + 20 });
+
+  it("should scroll the pane with the wheel over it, no higher than its top", () => {
+    const env = opened(long());
+    const top = nameY(env);
+    expect(env.panel.pointerWheel(mid(env).x, mid(env).y, -100)).toBe(true);
+    expect(nameY(env)).toBe(top);
+    env.panel.pointerWheel(mid(env).x, mid(env).y, 100);
+    expect(nameY(env)).toBe(top - DETAIL_STEP);
+  });
+
+  it("should scroll no further than the quest's foot, and show a scroll mark while there is more", () => {
+    const env = opened(long());
+    const top = nameY(env);
+    for (let i = 0; i < 200; i++) env.panel.pointerWheel(mid(env).x, mid(env).y, 100);
+    const bottom = nameY(env);
+    env.panel.pointerWheel(mid(env).x, mid(env).y, 100);
+    expect(nameY(env)).toBe(bottom);
+    expect(bottom).toBeLessThan(top);
+    const thumb = env.live().find((m) => m.kind === "graphics" && m.fills?.some((f) => f.x === env.frame.track.x && f.height < env.frame.track.height));
+    expect(thumb).toBeDefined();
+  });
+
+  it("should take the wheel over the list without scrolling the pane, and leave the wheel off the panel alone", () => {
+    const env = opened(long());
+    const top = nameY(env);
+    expect(env.panel.pointerWheel(env.frame.list.x + 4, env.frame.list.y + 4, 100)).toBe(true);
+    expect(nameY(env)).toBe(top);
+    expect(env.panel.pointerWheel(env.frame.panel.x - 10, env.frame.panel.y, 100)).toBe(false);
+  });
+
+  it("should go back to the top as another quest is chosen", () => {
+    const env = opened(long());
+    const top = nameY(env);
+    env.panel.pointerWheel(mid(env).x, mid(env).y, 100);
+    env.panel.show({ ...long(), selected: "q2" });
+    env.panel.show(long());
+    expect(nameY(env)).toBe(top);
+  });
+
+  it("should keep its scroll as the store redraws the same quest", () => {
+    const env = opened(long());
+    const top = nameY(env);
+    env.panel.pointerWheel(mid(env).x, mid(env).y, 100);
+    env.panel.show({ ...long(), held: "Held 2 / 21" });
+    expect(nameY(env)).toBe(top - DETAIL_STEP);
+  });
+
+  it("should take no press on a control scrolled out of the pane", () => {
+    const view = long();
+    const env = opened(view);
+    for (let i = 0; i < 200; i++) env.panel.pointerWheel(mid(env).x, mid(env).y, 100);
+    // the name has scrolled up out of the pane, and the Abandon is in view at the foot
+    const abandon = env.at(ABANDON);
+    expect(abandon.y).toBeLessThanOrEqual(env.frame.detail.y + env.frame.detail.height);
+    env.panel.pointerDown(abandon.x, abandon.y);
+    expect(env.wiring.ask).toHaveBeenCalledWith("thin_the_dead");
+    // scrolled back to the top, the Abandon is far below the pane: a press there is not it
+    for (let i = 0; i < 200; i++) env.panel.pointerWheel(mid(env).x, mid(env).y, -100);
+    const hidden = env.at(ABANDON);
+    expect(hidden.y).toBeGreaterThan(env.frame.detail.y + env.frame.detail.height);
+  });
+});
+
+describe("the quest log's Track control (FS-VHYYH, owner 2026-12-11)", () => {
+  it("should tick the chosen quest into the tracker, paying out or not", () => {
+    for (const id of ["thin_the_dead", "come_back_alive"]) {
+      const env = opened(questLogView(source(THREE), null, id));
+      expect(env.pane()).toContain(TRACK);
+      const track = env.at(TRACK);
+      env.panel.pointerDown(track.x, track.y);
+      expect(env.wiring.track).toHaveBeenCalledWith(id);
+    }
+  });
+
+  it("should hold an untracked quest's Track while three are tracked, with its hint, and leave a tracked one's free", () => {
+    const three = ["thin_the_dead", "a_word_with_the_confessor", "come_back_alive"];
+    const free = opened(questLogView(source(THREE), null, "come_back_alive", three));
+    expect(free.pane()).not.toContain(TRACK_FULL);
+    const view = questLogView(source(THREE), null, "come_back_alive", three);
+    const held = opened({ ...view, entries: view.entries.map((e) => (e.id === "come_back_alive" ? { ...e, tracked: false } : e)) });
+    expect(held.pane()).toContain(TRACK_FULL);
+    const track = held.at(TRACK);
+    held.panel.pointerDown(track.x, track.y);
+    expect(held.wiring.track).not.toHaveBeenCalled();
   });
 });
 
@@ -140,9 +323,9 @@ describe("the quest log's presses (FS-VHYYH R50)", () => {
     expect(env.panel.pointerDown(env.frame.panel.x - 10, env.frame.panel.y)).toBe(false);
   });
 
-  it("should show the confirm under the asked quest, and answer it with Abandon or Keep", () => {
+  it("should show the confirm in the chosen quest, and answer it with Abandon or Keep", () => {
     const env = opened(questLogView(held, "thin_the_dead"));
-    expect(env.words()).toEqual(expect.arrayContaining([ABANDON_ASK, ABANDON, KEEP]));
+    expect(env.pane()).toEqual(expect.arrayContaining([ABANDON_ASK, ABANDON, KEEP]));
     const keep = env.at(KEEP);
     env.panel.pointerDown(keep.x, keep.y);
     expect(env.wiring.answer).toHaveBeenCalledWith(false);
@@ -164,37 +347,5 @@ describe("the quest log's presses (FS-VHYYH R50)", () => {
     env.panel.pointerMove(abandon.x, abandon.y);
     env.panel.pointerMove(abandon.x + 1, abandon.y);
     expect(env.wiring.hovered).toHaveBeenCalledOnce();
-  });
-});
-
-describe("the quest log's pages (FS-VHYYH R49, the cap of 20)", () => {
-  /** `n` quests, each named for its place. */
-  function many(n: number): QuestLogView {
-    const one = questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }])).entries[0];
-    return { held: `Held ${n} / 20`, empty: null, asking: null, refusal: null, entries: Array.from({ length: n }, (_, i) => ({ ...one, id: `q${i}`, name: `Quest ${i}` })) };
-  }
-
-  it("should show the quests that fit and turn to the rest at the foot", () => {
-    const env = opened(many(20));
-    const shown = () => env.words().filter((w) => w.startsWith("Quest "));
-    const first = shown();
-    expect(first[0]).toBe("Quest 0");
-    expect(first.length).toBeLessThan(20);
-    expect(env.words()).not.toContain("‹");
-
-    const next = env.at("›");
-    env.panel.pointerDown(next.x, next.y);
-    expect(env.wiring.paged).toHaveBeenCalledOnce();
-    expect(shown()[0]).toBe(`Quest ${first.length}`);
-    expect(env.words()).toContain("‹");
-  });
-
-  it("should keep every quest inside the body on its page", () => {
-    const env = opened(many(20));
-    const { body } = env.frame;
-    for (const m of env.live().filter((t) => t.kind === "text" && t.visible && t.words?.startsWith("Quest "))) {
-      expect(m.y!).toBeGreaterThanOrEqual(body.y);
-      expect(m.y! + LINE).toBeLessThanOrEqual(body.y + body.height);
-    }
   });
 });

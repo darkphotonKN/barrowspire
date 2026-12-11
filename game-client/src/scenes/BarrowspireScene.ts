@@ -1387,6 +1387,8 @@ export class BarrowspireScene extends Phaser.Scene {
   private positionReadout?: Phaser.GameObjects.Text;
   /** Where the readout stands now, and what at the top centre it gives way to (FS-56CKV §Change: Map name, E7; F4). */
   private readoutPlace?: PositionReadoutPlace;
+  /** Where the top-right column ends, readout included, as last placed: the quest tracker stands under it. */
+  private topRightBottom?: number;
   private readoutCovers: readonly (Rect | null | undefined)[] = [];
   /**
    * "Floor N" (FS-M8CSE R7), hidden where the broadcast carries no floor, and wherever the
@@ -1632,6 +1634,7 @@ export class BarrowspireScene extends Phaser.Scene {
     this.markers = "overhead";
     this.shownFloor = undefined;
     this.readoutPlace = undefined;
+    this.topRightBottom = undefined;
     this.readoutCovers = [];
     this.lastStamp = undefined;
     // the next run is sized and built from its own map
@@ -4021,6 +4024,8 @@ export class BarrowspireScene extends Phaser.Scene {
       facts: () => this.facts(),
       // its invites stack above the UI scene's chat window (FS-NCC9J R24; FS-TQZ5J § Change: Batch 6, R132)
       invitesAboveChat: true,
+      // the quest tracker stands under the column's last line (FS-VHYYH §G, owner 2026-12-11)
+      topRightBottom: () => this.topRightBottom,
       // the menu opens over no window (FS-3EBCA R17), the gear overlay and the party panel the UI
       // scene's, shut as it opens; it, and a gear panel opening, end a hold, and closing it does not
       // resume one (FS-JTNPR req 15; FS-TQZ5J § Change: Phase 3, R53)
@@ -5294,6 +5299,10 @@ export class BarrowspireScene extends Phaser.Scene {
     this.readoutPlace = readout;
     this.positionReadout?.setOrigin(readout.origin.x, readout.origin.y).setPosition(readout.x, readout.y);
     this.showReadout();
+    // where the column ends now, the dev readout under it included: the quest tracker stands under it
+    // (FS-VHYYH §G, owner 2026-12-11)
+    const readoutUnder = !column.minimap && this.positionReadout?.visible ? readout.y + this.positionReadout.height : 0;
+    this.topRightBottom = Math.max(column.bottom, readoutUnder);
     // the map moved, or changed mode: the mark under the pointer asked again (FS-310T5 §D R24)
     this.hoverMapMark();
   }

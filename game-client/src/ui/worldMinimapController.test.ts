@@ -3,6 +3,7 @@ import { viewport } from "@/render/viewport";
 import type { MinimapStage } from "./minimap";
 import { MINIMAP_MODE_KEY } from "./minimapMode";
 import type { ModeIconStage } from "./minimapModeIcon";
+import { cornerMinimap, topRightCorner } from "./topRightColumn";
 import { WorldMinimapController, bindMinimapKey, bindMinimapPointer } from "./worldMinimapController";
 
 // FS-P0HSP §E, §F, §G (review round 1): the town's and a field's minimap on the HUD, one
@@ -99,6 +100,18 @@ describe("WorldMinimapController (FS-P0HSP §F, §G)", () => {
       [MINIMAP_MODE_KEY, "overlay"],
       [MINIMAP_MODE_KEY, "normal"],
     ]);
+  });
+
+  it("should say where the top-right column ends in each mode, for the quest tracker under it (FS-VHYYH, owner 2026-12-11)", () => {
+    const { minimap } = controller();
+    const ends = [minimap.below()];
+    minimap.cycle();
+    ends.push(minimap.below());
+    minimap.cycle();
+    ends.push(minimap.below());
+    expect(ends[1]).toBeGreaterThan(ends[0]);
+    expect(ends[2]).toBeLessThan(ends[0]);
+    expect(ends[0]).toBe(topRightCorner(viewport, cornerMinimap(controller().minimap.map)).below);
   });
 
   it("should dot the party from the state, and follow the overlay on the self's and the members' drawn figures (§E.29, §F.31)", () => {

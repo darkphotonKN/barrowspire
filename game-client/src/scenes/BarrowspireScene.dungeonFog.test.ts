@@ -449,6 +449,18 @@ describe("BarrowspireScene dungeon floor look (FS-KE075 §H.44–§H.47)", () =>
         expect(store.writes).toHaveLength(4);
       });
 
+      it("should tell the UI scene where its column ends, the quest tracker under it, as the map changes size (FS-VHYYH §G, owner 2026-12-11)", () => {
+        const { run, pressTo } = mapped();
+        if (run.positionReadout) Object.assign(run.positionReadout, { height: 14 });
+        const ends = () => (run as unknown as { worldSide(): { topRightBottom?: () => number | undefined } }).worldSide().topRightBottom?.();
+        const normal = ends()!;
+        expect(normal).toBe((standing(run.escapedCountText)[1] as number) + FLOOR_LINE.height);
+        pressTo("enlarged");
+        expect(ends()!).toBeGreaterThan(normal);
+        pressTo("overlay");
+        expect(ends()!).toBeLessThan(normal);
+      });
+
       it("should change nothing on M where there is no minimap: a floor of buildings, a dungeon floor before its map (FS-1SEF0 §A.3)", () => {
         const { run, keys, handle, store } = mapped();
         useGameStore.getState().receiveFloorMap(mapOf(floorState(2)));
