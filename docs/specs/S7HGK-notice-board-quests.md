@@ -96,7 +96,9 @@ This FS amends it, as FS-JSMBB R3 does:
    - a board quest with no in-progress line (R22 gives every held board quest a row);
    - an `npc_talked` objective naming the board;
    - a poster naming no known NPC, or the board;
-   - a poster on a quest that is not a board quest.
+   - a poster on a quest that is not a board quest;
+   - a board quest as another quest's prerequisite (a retaken board quest would hold its dependant
+     back again). *(Added 2026-12-11 at review.)*
 
 ### C. The board's postings and their rotation (game-service)
 

@@ -160,6 +160,7 @@ const (
 	faultTalkToBoard         fault = "npc_talked objective names the notice board"
 	faultPosterIsBoard       fault = "poster is the notice board"
 	faultPosterOffBoard      fault = "poster on a quest that is not a board quest"
+	faultBoardAsPrerequisite fault = "a board quest as a prerequisite"
 )
 
 // definitionError is one fault in one file.
@@ -617,11 +618,13 @@ func (v *validator) checkRewards(file string, r rewardsFile) {
 
 /**
 * checkAcrossFiles refuses a duplicate id (the later file, by name), a
-* prerequisite naming no quest and a prerequisite cycle, and returns the
-* definitions read, each id once.
+* prerequisite naming no quest, a board quest named as a prerequisite
+* (FS-S7HGK §B R8: a retaken board quest would hold its dependant back again)
+* and a prerequisite cycle, and returns the definitions read, each id once.
 **/
 func (v *validator) checkAcrossFiles(read []readFile) []Definition {
 	fileOf := map[string]string{}
+	boardQuests := map[string]bool{}
 	var definitions []Definition
 	for _, r := range read {
 		if r.definition.ID == "" {
@@ -632,13 +635,20 @@ func (v *validator) checkAcrossFiles(read []readFile) []Definition {
 			continue
 		}
 		fileOf[r.definition.ID] = r.name
-		definitions = append(definitions, definitionOf(r.definition, v.itemTemplates))
+		d := definitionOf(r.definition, v.itemTemplates)
+		boardQuests[d.ID] = d.IsBoardQuest()
+		definitions = append(definitions, d)
 	}
 
 	for _, d := range definitions {
 		for _, prerequisite := range d.Prerequisites.Quests {
-			if _, known := fileOf[prerequisite]; !known {
+			_, known := fileOf[prerequisite]
+			switch {
+			case !known:
 				v.refuse(fileOf[d.ID], faultUnknownPrerequisite, fmt.Sprintf("%q", prerequisite))
+			case boardQuests[prerequisite] && !d.IsBoardQuest():
+				// a board quest's own prerequisites are refused already
+				v.refuse(fileOf[d.ID], faultBoardAsPrerequisite, fmt.Sprintf("%q", prerequisite))
 			}
 		}
 	}

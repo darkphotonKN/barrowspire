@@ -949,6 +949,11 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			file:  "board.yaml", fault: faultBoardPrerequisite, detail: `"talk"`,
 		},
 		{
+			name:  "a board quest as another quest's prerequisite",
+			files: map[string]string{"board.yaml": board, "talk.yaml": replace(talk, "giver: warden\n", "giver: warden\nprerequisites:\n  quests: [board]\n")},
+			file:  "talk.yaml", fault: faultBoardAsPrerequisite, detail: `"board"`,
+		},
+		{
 			name:  "a board quest turned in to another NPC",
 			files: map[string]string{"board.yaml": replace(board, "giver: notice_board\n", "giver: notice_board\nturn_in: smith\n")},
 			file:  "board.yaml", fault: faultBoardTurnIn, detail: `turn_in "smith"`,
