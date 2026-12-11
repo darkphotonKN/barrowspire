@@ -65,6 +65,14 @@ const (
 	ClaimClaimed   ClaimState = "claimed"
 )
 
+// LockedState is one member's letter state as a transaction that holds its
+// row lock reads it: the claim state, and whether the member deleted the
+// letter (FS-1GZGD L10, L11).
+type LockedState struct {
+	Claim   ClaimState
+	Deleted bool
+}
+
 // EnclosureKind is what a stored enclosure holds. A template and a copy
 // enclosure are both stored as items once resolved (A2).
 type EnclosureKind string
@@ -243,8 +251,9 @@ type Claim struct {
 }
 
 var (
-	// ErrLetterNotFound: no such letter, or not addressed to the caller. The
-	// two are one answer so a letter's existence is never revealed.
+	// ErrLetterNotFound: no such letter, not addressed to the caller, or one
+	// they deleted. These are one answer so a letter's existence is never
+	// revealed.
 	ErrLetterNotFound = errors.New("letter not found")
 	// ErrNotAdmin: only an admin sends official letters (R11).
 	ErrNotAdmin = errors.New("only an admin may send official letters")
@@ -260,8 +269,9 @@ var (
 	// ErrSentBySourceInvalid: a sent-by source is empty, blank or longer than
 	// 64 characters after trimming (R55).
 	ErrSentBySourceInvalid = errors.New("sent-by source must be 1-64 characters")
-	// ErrStateLocked: another claim holds the row lock on this letter state.
-	ErrStateLocked = errors.New("letter state locked by another claim")
+	// ErrStateLocked: another claim or delete holds the row lock on this
+	// letter state.
+	ErrStateLocked = errors.New("letter state locked by another claim or delete")
 	// ErrClaimsBusy: as many claims as the service allows are in flight, each
 	// holding a database connection across its items and wallet calls. The
 	// claim did nothing and can be repeated at once. Retryable, 503.

@@ -306,6 +306,18 @@ class ApiClient {
     );
   }
 
+  // Deletes one letter from the member's mailbox, for them alone and for good (FS-1GZGD
+  // §Change: Delete letters, L20). 204 with no body; nothing is returned. Refusals carry a
+  // problem `code`: LETTER_HAS_ENCLOSURES, LETTER_CLAIM_IN_PROGRESS; NOT_FOUND when it is
+  // already gone.
+  async deleteLetter(letterId: string): Promise<void> {
+    await authed(() =>
+      client.DELETE("/api/mail/letters/{letterId}", {
+        params: { path: { letterId } },
+      }),
+    );
+  }
+
   // A character's loadout (FS-50MTX R22)
   async getLoadout(characterId: string) {
     return authed(() =>

@@ -45,8 +45,9 @@ type fakeRepo struct {
 type stateKey struct{ letter, member uuid.UUID }
 
 type fakeState struct {
-	claim  ClaimState
-	readAt *time.Time
+	claim     ClaimState
+	readAt    *time.Time
+	deletedAt *time.Time
 }
 
 func (f *fakeRepo) InsertLetters(_ context.Context, _ sqlx.ExtContext, letters []Letter) error {

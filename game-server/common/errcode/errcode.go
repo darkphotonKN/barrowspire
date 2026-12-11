@@ -191,8 +191,14 @@ const (
 	LetterAlreadyClaimed Code = "LETTER_ALREADY_CLAIMED"
 
 	// LetterClaimInProgress: another claim of this letter by this member holds
-	// it right now. FS-1GZGD R25, S5.
+	// it right now; a delete is refused it too while a claim holds the letter
+	// or one is half done on a letter not expired. FS-1GZGD R25, S5, L8.
 	LetterClaimInProgress Code = "LETTER_CLAIM_IN_PROGRESS"
+
+	// LetterHasEnclosures: the letter still holds enclosures the member has
+	// not taken and has not expired, so it cannot be deleted yet.
+	// FS-1GZGD §Change: Delete letters, L7.
+	LetterHasEnclosures Code = "LETTER_HAS_ENCLOSURES"
 
 	// --- Marketplace ------------------------------------------------------------
 
@@ -314,6 +320,7 @@ var domainCodes = map[Code]struct{}{
 	NothingToClaim:          {},
 	LetterAlreadyClaimed:    {},
 	LetterClaimInProgress:   {},
+	LetterHasEnclosures:     {},
 
 	// FS-F692V
 	LeadingBidLowered: {},

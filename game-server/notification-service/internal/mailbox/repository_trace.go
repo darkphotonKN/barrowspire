@@ -73,10 +73,17 @@ func (_d RepositoryWithTracing) ListLetters(ctx context.Context, member uuid.UUI
 }
 
 // LockState implements Repository
-func (_d RepositoryWithTracing) LockState(ctx context.Context, tx sqlx.ExtContext, letterID uuid.UUID, member uuid.UUID) (c2 ClaimState, err error) {
+func (_d RepositoryWithTracing) LockState(ctx context.Context, tx sqlx.ExtContext, letterID uuid.UUID, member uuid.UUID) (l1 LockedState, err error) {
 	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "mailbox.Repository.LockState")
 	defer func() { tracing.EndSpan(_span, err) }()
 	return _d.Repository.LockState(ctx, tx, letterID, member)
+}
+
+// MarkDeleted implements Repository
+func (_d RepositoryWithTracing) MarkDeleted(ctx context.Context, tx sqlx.ExtContext, letterID uuid.UUID, member uuid.UUID, at time.Time) (err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "mailbox.Repository.MarkDeleted")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.MarkDeleted(ctx, tx, letterID, member, at)
 }
 
 // MarkRead implements Repository

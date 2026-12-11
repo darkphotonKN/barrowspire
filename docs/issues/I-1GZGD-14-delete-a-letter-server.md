@@ -1,9 +1,9 @@
 ---
 id: I-1GZGD-14
-status: open
+status: done
 implements: FS-1GZGD
 blocked_by: [I-1GZGD-13]
-labels: [blocked]
+labels: [ready-for-agent]
 title: "FS-1GZGD change slice: delete a letter, per member and soft, through DELETE /api/mail/letters/{letterId} (notification-service, proto, api-gateway)"
 ---
 Implements FS-1GZGD §Change: Delete letters, §API surface
@@ -60,29 +60,29 @@ One vertical slice from the table to the route.
 
 ## Acceptance Criteria
 
-- [ ] Delete succeeds on a letter without enclosures, on a `claimed` letter, and on an expired
+- [x] Delete succeeds on a letter without enclosures, on a `claimed` letter, and on an expired
       letter whether `unclaimed`, `claiming` or `claimed`; read or unread, with or without a
       state row.
-- [ ] Delete of a non-expired letter with enclosures `unclaimed` (with or without a row) is
+- [x] Delete of a non-expired letter with enclosures `unclaimed` (with or without a row) is
       refused `LETTER_HAS_ENCLOSURES` and changes nothing.
-- [ ] Delete of a non-expired `claiming` letter is refused `LETTER_CLAIM_IN_PROGRESS`; so is a
+- [x] Delete of a non-expired `claiming` letter is refused `LETTER_CLAIM_IN_PROGRESS`; so is a
       delete while a claim holds the row lock, and it returns without waiting (concurrent DB test).
-- [ ] Delete of an unknown id, another member's letter, an expired broadcast without a row, or an
+- [x] Delete of an unknown id, another member's letter, an expired broadcast without a row, or an
       already deleted letter answers `NotFound`.
-- [ ] After a delete the letter is absent from that member's list and summary, and their mark
+- [x] After a delete the letter is absent from that member's list and summary, and their mark
       read, claim and second delete answer `NotFound`; for a broadcast, other members' mailboxes
       and counts are unchanged; a deleted letter frees its place in the 50.
-- [ ] A claim that passed its first read before a delete committed answers `NotFound` under the
+- [x] A claim that passed its first read before a delete committed answers `NotFound` under the
       lock and calls neither items nor wallet.
-- [ ] The `letters` row and the state row stay, `deleted_at` set; the migration pair is
+- [x] The `letters` row and the state row stay, `deleted_at` set; the migration pair is
       `000008`; no earlier migration file changes.
-- [ ] `Refuse(LetterHasEnclosures)` is a `*Refusal`.
-- [ ] The route answers `204`; `400 · LETTER_HAS_ENCLOSURES`, `400 · LETTER_CLAIM_IN_PROGRESS`,
+- [x] `Refuse(LetterHasEnclosures)` is a `*Refusal`.
+- [x] The route answers `204`; `400 · LETTER_HAS_ENCLOSURES`, `400 · LETTER_CLAIM_IN_PROGRESS`,
       `404 · NOT_FOUND`, `422 · VALIDATION_FAILED`, `401 · UNAUTHENTICATED`,
       `503 · SERVICE_UNAVAILABLE` as `application/problem+json` (assert the header).
-- [ ] `openapi.yaml` and the generated client regenerated and committed with the handler; the
+- [x] `openapi.yaml` and the generated client regenerated and committed with the handler; the
       contract gates pass.
-- [ ] `make test` in common, notification-service and api-gateway pass; `make test-db` for the
+- [x] `make test` in common, notification-service and api-gateway pass; `make test-db` for the
       DB cases; client `npm test`, `npx tsc --noEmit` pass.
 
 ## Blocked By

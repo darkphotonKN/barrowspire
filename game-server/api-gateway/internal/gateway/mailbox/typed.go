@@ -41,6 +41,7 @@ func RegisterOperations(api huma.API, h *Handler,
 	registerListLetters(api, h, protect)
 	registerMarkLetterRead(api, h, protect)
 	registerClaimLetter(api, h, protect)
+	registerDeleteLetter(api, h, protect)
 	registerSendLetter(api, h, protect)
 }
 
@@ -207,6 +208,45 @@ func registerClaimLetter(api huma.API, h *Handler, protect func(huma.Context, fu
 			return nil, errNoAnswer
 		}
 		return &output{Body: claimedFromProto(res)}, nil
+	}))
+}
+
+func registerDeleteLetter(api huma.API, h *Handler, protect func(huma.Context, func(huma.Context))) {
+	type input struct {
+		Authorization string `header:"Authorization" hidden:"true"`
+		LetterID      string `path:"letterId" format:"uuid" doc:"Letter id."`
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-letter",
+		Description: "Deletes one letter from the signed-in member's mailbox, for them alone and for good: it no " +
+			"longer shows in their letters or counts in their summary, and every other member's mailbox is " +
+			"unchanged. A letter can be deleted when it has no enclosures, its enclosures were taken, or it has " +
+			"expired; read or unread does not matter. Refused (400) as LETTER_HAS_ENCLOSURES (enclosures not yet " +
+			"taken on a letter not expired; take them first) or LETTER_CLAIM_IN_PROGRESS (a claim of it is " +
+			"running or half done; repeat later). A letter not in the member's mailbox, or already deleted, is 404.",
+		DefaultStatus: http.StatusNoContent,
+		Errors: []int{
+			http.StatusBadRequest,
+			http.StatusUnauthorized,
+			http.StatusNotFound,
+			http.StatusUnprocessableEntity,
+			http.StatusInternalServerError,
+			http.StatusServiceUnavailable,
+		},
+		Middlewares: huma.Middlewares{protect},
+		Security:    securedOp,
+		Method:      http.MethodDelete,
+		Path:        "/api/mail/letters/{letterId}",
+		Summary:     "Delete a letter",
+		Tags:        []string{tag},
+	}, guard(func(ctx context.Context, in *input) (*struct{}, error) {
+		if _, err := within(forward(ctx, in.Authorization), h.timeouts.Read, func(ctx context.Context) (*pb.DeleteLetterResponse, error) {
+			return h.client.DeleteLetter(ctx, &pb.DeleteLetterRequest{LetterId: in.LetterID})
+		}); err != nil {
+			return nil, err
+		}
+		return &struct{}{}, nil
 	}))
 }
 

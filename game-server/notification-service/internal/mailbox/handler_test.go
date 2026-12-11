@@ -68,6 +68,12 @@ func (f *fakeService) ClaimLetter(_ context.Context, letterID, member uuid.UUID)
 	return f.claim, f.err
 }
 
+func (f *fakeService) DeleteLetter(_ context.Context, letterID, member uuid.UUID) error {
+	f.calls++
+	f.gotLetter, f.gotMember = letterID, member
+	return f.err
+}
+
 func as(id commonauth.Identity) context.Context {
 	return commonauth.EmbedIdentity(context.Background(), id)
 }
@@ -214,6 +220,8 @@ func TestHandler_WithoutACallerIsUnauthenticated(t *testing.T) {
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 	_, err = h.ClaimLetter(ctx, &pb.ClaimLetterRequest{LetterId: uuid.NewString()})
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
+	_, err = h.DeleteLetter(ctx, &pb.DeleteLetterRequest{LetterId: uuid.NewString()})
+	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 }
 
 func TestHandlerListLetters_AnswersTheStoredSnapshots(t *testing.T) {
@@ -336,6 +344,51 @@ func TestHandlerClaimLetter_Failures(t *testing.T) {
 			require.True(t, ok)
 			assert.Equal(t, code, got)
 			assert.Equal(t, string(code), st.Message(), "no service context on the wire")
+		})
+	}
+}
+
+// L13: the member is the token's; the answer is empty.
+func TestHandlerDeleteLetter_DeletesForTheTokensMember(t *testing.T) {
+	member, letter := uuid.New(), uuid.New()
+	svc := &fakeService{}
+
+	res, err := NewHandler(svc).DeleteLetter(as(commonauth.Identity{MemberID: member, Role: commonauth.RolePlayer}),
+		&pb.DeleteLetterRequest{LetterId: letter.String()})
+
+	require.NoError(t, err)
+	assert.NotNil(t, res)
+	assert.Equal(t, member, svc.gotMember, "the member is the token's, never a request field")
+	assert.Equal(t, letter, svc.gotLetter)
+}
+
+// L13: a non-uuid id is InvalidArgument; the service's errors cross through
+// statusOf.
+func TestHandlerDeleteLetter_Failures(t *testing.T) {
+	t.Run("a non-uuid letter id never reaches the service", func(t *testing.T) {
+		svc := &fakeService{}
+		_, err := NewHandler(svc).DeleteLetter(as(player), &pb.DeleteLetterRequest{LetterId: "nope"})
+		assert.Equal(t, codes.InvalidArgument, status.Code(err))
+		assert.Zero(t, svc.calls)
+	})
+
+	t.Run("not in the mailbox is NotFound", func(t *testing.T) {
+		_, err := NewHandler(&fakeService{err: ErrLetterNotFound}).DeleteLetter(as(player), &pb.DeleteLetterRequest{LetterId: uuid.NewString()})
+		assert.Equal(t, codes.NotFound, status.Code(err))
+	})
+
+	t.Run("a store failure is Internal", func(t *testing.T) {
+		_, err := NewHandler(&fakeService{err: errors.New("conn reset")}).DeleteLetter(as(player), &pb.DeleteLetterRequest{LetterId: uuid.NewString()})
+		assert.Equal(t, codes.Internal, status.Code(err))
+	})
+
+	for _, code := range []errcode.Code{errcode.LetterHasEnclosures, errcode.LetterClaimInProgress} {
+		t.Run(string(code)+" passes through", func(t *testing.T) {
+			_, err := NewHandler(&fakeService{err: errcode.Refuse(code)}).DeleteLetter(as(player), &pb.DeleteLetterRequest{LetterId: uuid.NewString()})
+			st, _ := status.FromError(err)
+			got, ok := errcode.RefusalReason(st)
+			require.True(t, ok)
+			assert.Equal(t, code, got)
 		})
 	}
 }
