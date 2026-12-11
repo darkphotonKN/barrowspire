@@ -303,8 +303,8 @@ from the Warden ship with it so the engine can be played.
 ### H. Sample quests (content)
 
 61. Five quests ship: three given by and turned in to the Warden, a story given by and turned
-    in to the Gravedigger, and a one-conversation quest the Herbwife gives and the Cottar takes (owner, 2026-12-11, at the browser check). Names, text and amounts are
-    drafts and tunables. Each has its offer and turn-in lines; the kill quest also has an
+    in to the Gravedigger, and a one-conversation quest the Herbwife gives and the Cottar takes
+    (owner, 2026-12-11, at the browser check). Names, text and amounts are drafts and tunables. Each has its offer and turn-in lines; the kill quest also has an
     in-progress line. None gives experience (owner, 2026-12-11), whatever the lines below say.
     - A talk quest: speak with the Confessor. Gold and experience. It also has an in-progress
       line, and the Confessor's line for its objective. (Owner, 2026-12-11.)
