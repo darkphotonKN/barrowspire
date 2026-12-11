@@ -24,7 +24,7 @@ describe("questTrackerView (FS-VHYYH, owner 2026-12-11)", () => {
     const held: HeldQuestPayload[] = [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }];
     const [quest] = questTrackerView(source(held), ["thin_the_dead"], false)!.quests;
     expect(quest.name).toBe("Thin the Dead");
-    expect(quest.lines).toEqual([{ text: "Ghouls put down (the Spire, first floor) 3 / 10", met: false }]);
+    expect(quest.lines).toEqual([{ text: "Ghouls put down 3 / 10", met: false }]);
   });
 
   it("should give a quest ready to turn in one line naming whom to return to, and one paying out its paying-out line", () => {

@@ -129,14 +129,14 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
     const { words, pane } = opened(questLogView(source(THREE), null, "a_word_with_the_confessor"));
     expect(words()).toEqual(expect.arrayContaining(["QUEST LOG", "×", "Held 3 / 20", "Thin the Dead", "A Word with the Confessor", "Come Back Alive", READY_MARK, PAYING_MARK]));
     // the other quests' words are nowhere: only the chosen one's stand in the pane
-    expect(words()).not.toContain("Ghouls put down (the Spire, first floor)");
+    expect(words()).not.toContain("Ghouls put down");
     expect(pane()).not.toContain("Thin the Dead");
   });
 
   it("should show the chosen quest beside the list: its name, description, objectives as n / count, rewards and Abandon", () => {
     const { pane } = opened(questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }])));
     expect(pane()).toEqual(
-      expect.arrayContaining(["Thin the Dead", "Ghouls put down (the Spire, first floor)", "3 / 10", "Rewards: 150 gold · Superior Heal Potion", ABANDON]),
+      expect.arrayContaining(["Thin the Dead", "Ghouls put down", "3 / 10", "Rewards: 150 gold · Superior Heal Potion", ABANDON]),
     );
     expect(pane().some((w) => w.startsWith("Ghouls crowd the Spire's lower halls"))).toBe(true);
     // the Abandon at the foot of the quest's words

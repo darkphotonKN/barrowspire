@@ -17,7 +17,7 @@ objectives:
     filter:
       monster: boar
     count: 6
-    label: Boars killed (the Gentle Meadows)
+    label: Boars killed
 rewards:
   gold: 60
 quest_lines:

@@ -70,7 +70,7 @@ describe("questDefinition (FS-VHYYH R8, R9)", () => {
   it("should read a quest's name, objectives, rewards and lines from the golden", () => {
     const quest = questDefinition("thin_the_dead")!;
     expect(quest.name).toBe("Thin the Dead");
-    expect(quest.objectives).toEqual([{ label: "Ghouls put down (the Spire, first floor)", count: 10, kind: "monster_killed", filter: { monster: "ghoul" } }]);
+    expect(quest.objectives).toEqual([{ label: "Ghouls put down", count: 10, kind: "monster_killed", filter: { monster: "ghoul" } }]);
     expect(quest.rewards.items).toEqual([{ template_id: "aa900000-0000-0000-0000-000000000003", name: "Superior Heal Potion", quantity: 1 }]);
     expect(quest.quest_lines.in_progress).toEqual([expect.any(String)]);
   });

@@ -63,7 +63,7 @@ describe("the UI scene's quest complete banner (FS-VHYYH R57, owner 2026-12-11)"
     const { channel, report, events, played } = onBanners();
     report("field");
 
-    channel.say({ kind: "progress", text: "Ghouls put down (the Spire, first floor): 4 / 10" });
+    channel.say({ kind: "progress", text: "Ghouls put down: 4 / 10" });
     channel.say({ kind: "rewarded", text: "Thin the Dead turned in: 150 gold." });
     channel.say({ kind: "ready", text: "a ready line naming no quest" });
 

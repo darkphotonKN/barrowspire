@@ -19,7 +19,7 @@ objectives:
     filter:
       monster: ghoul
     count: 10
-    label: Ghouls put down (the Spire, first floor)
+    label: Ghouls put down
 rewards:
   gold: 150
   items:

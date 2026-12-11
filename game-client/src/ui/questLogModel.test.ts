@@ -31,7 +31,7 @@ describe("questLogView (FS-VHYYH R49)", () => {
     const [entry] = view.entries;
     expect(entry.name).toBe("Thin the Dead");
     expect(entry.description).toContain("Ghouls crowd the Spire's lower halls");
-    expect(entry.objectives).toEqual([{ label: "Ghouls put down (the Spire, first floor)", progress: "3 / 10", met: false }]);
+    expect(entry.objectives).toEqual([{ label: "Ghouls put down", progress: "3 / 10", met: false }]);
     expect(entry.rewards).toBe("Rewards: 150 gold · Superior Heal Potion");
     expect(entry.status).toBeNull();
     expect(entry.abandonable).toBe(true);
@@ -41,7 +41,7 @@ describe("questLogView (FS-VHYYH R49)", () => {
     const view = questLogView(source([{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }]));
     expect(view.entries[0].status).toBe(readyLine("the Elder"));
     expect(view.entries[0].status).toBe("Ready to turn in. Return to the Elder.");
-    expect(view.entries[0].objectives[0]).toEqual({ label: "Ghouls put down (the Spire, first floor)", progress: "10 / 10", met: true });
+    expect(view.entries[0].objectives[0]).toEqual({ label: "Ghouls put down", progress: "10 / 10", met: true });
     expect(view.entries[0].abandonable).toBe(true);
   });
 

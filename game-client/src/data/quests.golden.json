@@ -130,7 +130,7 @@
       },
       "objectives": [
         {
-          "label": "Boars killed (the Gentle Meadows)",
+          "label": "Boars killed",
           "count": 6,
           "kind": "monster_killed",
           "filter": {
@@ -209,7 +209,7 @@
       },
       "objectives": [
         {
-          "label": "Ghouls put down (the Spire, first floor)",
+          "label": "Ghouls put down",
           "count": 10,
           "kind": "monster_killed",
           "filter": {

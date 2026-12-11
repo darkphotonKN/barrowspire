@@ -33,7 +33,7 @@ const rewarded = (over: Partial<QuestRewardedPayload> = {}): QuestRewardedPayloa
 describe("progressNotice (FS-VHYYH R57)", () => {
   it("should show the objective's label and its new progress as n / count", () => {
     const notice = progressNotice(before(), { quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" });
-    expect(notice).toEqual({ kind: "progress", text: "Ghouls put down (the Spire, first floor): 4 / 10" });
+    expect(notice).toEqual({ kind: "progress", text: "Ghouls put down: 4 / 10" });
   });
 
   it("should show one ready line carrying the met count, not a second progress line, for the message that meets the last objective", () => {
@@ -43,7 +43,7 @@ describe("progressNotice (FS-VHYYH R57)", () => {
     );
     expect(notice).toEqual({
       kind: "ready",
-      text: "Ghouls put down (the Spire, first floor): 10 / 10. Thin the Dead is ready to turn in.",
+      text: "Ghouls put down: 10 / 10. Thin the Dead is ready to turn in.",
       quest: "Thin the Dead",
     });
   });
@@ -184,12 +184,12 @@ describe("sayQuestNotices (FS-VHYYH R57: notices in the hub, a field and a run)"
     const channel = createQuestNoticeChannel();
     const { bridge, said } = bridgeIn(null);
     const stop = sayQuestNotices(bridge, channel);
-    channel.say({ kind: "progress", text: "Ghouls put down (the Spire, first floor): 4 / 10" });
+    channel.say({ kind: "progress", text: "Ghouls put down: 4 / 10" });
     expect(said).toEqual([]);
 
     bridge.world = { world: "hub" } as WorldReport;
     stop();
-    channel.say({ kind: "progress", text: "Ghouls put down (the Spire, first floor): 5 / 10" });
+    channel.say({ kind: "progress", text: "Ghouls put down: 5 / 10" });
     expect(said).toEqual([]);
   });
 
