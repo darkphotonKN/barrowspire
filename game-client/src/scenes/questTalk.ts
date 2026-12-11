@@ -34,7 +34,11 @@
  * card names a board quest's poster under its name (R21). Its rows stand under two tabs, Daily and Weekly,
  * by each quest's cadence (§Change X22, the owner's tabs of 2026-12-12): the card opens on Daily, a tab
  * picked shows its rows (sending nothing), a fresh list keeps the tab shown, an empty tab shows a faint line
- * in place of rows, and a tab wears the board's mark by its label (X23's rule over its own quests).
+ * in place of rows, and a tab wears the board's mark by its label (X23's rule over its own quests). Under its
+ * opening line stands its countdown, "New notices in 3h 12m", to the shown tab's next rollover (X21, with the
+ * owner's tabs: Daily's on Daily, Weekly's on Weekly), by the clock it is handed; redrawn with its rows and just
+ * past each whole minute while the board's own page is up, until the moment passes and it reads "<1m" until
+ * the fresh list. None without `board_rollovers`. It judges no period (X19).
  *
  * The rows are drawn from the quest store as it stands (R58), and drawn again whenever it changes while
  * the card is up. The NPC's own dialogue is the world's, untouched: the rows are added after it, on every
@@ -59,6 +63,7 @@ import {
   type QuestListView,
   type QuestStoreState,
 } from "@/stores/questStore";
+import { boardCountdown, msUntilTimeLeftChanges } from "@/ui/boardTimeLeft";
 import type { QuestsPort } from "./questPort";
 import type { Dialogue, DialogueCard, DialogueChoice, DialogueTab, Speaker } from "./telling";
 
@@ -231,6 +236,23 @@ const ROW_LABEL: Record<QuestRow["kind"], (name: string) => string> = {
   done: (name) => `${name} (done)`,
 };
 
+/** The clock the notice board's countdown reads, and the timer that redraws it (FS-S7HGK §Change X21). */
+export interface TalkClock {
+  /** The client's clock, unix ms. */
+  now(): number;
+  /** Runs `run` once after `ms`; the returned function stops it. */
+  after(ms: number, run: () => void): () => void;
+}
+
+/** The browser's clock and timers. */
+const SYSTEM_CLOCK: TalkClock = {
+  now: () => Date.now(),
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
 /** The conversation open now: whose, its first page (the one a quest card turns back to), and what is shown. */
 interface Talking<H, P> {
   npcId: string;
@@ -247,11 +269,14 @@ export class QuestTalk<H, P> {
   private waiting?: { command: QuestCommand; available: readonly string[]; refusal: QuestCommandRefusal | null };
   /** The notice board's tab shown: Daily as the board is spoken to, kept over a fresh list and a quest's card (owner, 2026-12-12). */
   private boardTab: BoardTab = "daily";
+  /** Stops the timer that redraws the board's countdown, while one is armed (X21). */
+  private stopCounting?: () => void;
 
   constructor(
     private readonly card: DialogueCard<H, P>,
     private readonly quests: QuestsPort,
     private readonly definitions: QuestDefinitions = questDefinition,
+    private readonly clock: TalkClock = SYSTEM_CLOCK,
   ) {}
 
   /**
@@ -274,6 +299,7 @@ export class QuestTalk<H, P> {
   closed(): void {
     this.talking = undefined;
     this.waiting = undefined;
+    this.countDown();
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     const refusal = this.quests.view().refusal;
@@ -287,7 +313,32 @@ export class QuestTalk<H, P> {
     const shown = drawn ?? this.withRows(npcId, first, first);
     this.talking = { npcId, first, page: landed, shown };
     this.unsubscribe ??= this.quests.subscribe(() => this.redraw());
+    this.countDown();
     return shown;
+  }
+
+  /**
+   * The board's countdown kept counting (FS-S7HGK §Change X21): while the board's own page is up with a moment
+   * still ahead, one timer redraws it just past the clock's next whole minute, when it may next read
+   * differently; on any other page, past the moment, without `board_rollovers`, or closed, none. Each draw
+   * arms it afresh.
+   */
+  private countDown(): void {
+    this.stopCounting?.();
+    this.stopCounting = undefined;
+    const talking = this.talking;
+    const moment = this.boardMoment();
+    const now = this.clock.now();
+    if (!talking || talking.npcId !== NOTICE_BOARD || talking.page.kind !== "npc" || moment === undefined || now >= moment) return;
+    this.stopCounting = this.clock.after(msUntilTimeLeftChanges(now), () => {
+      this.stopCounting = undefined;
+      this.redraw();
+    });
+  }
+
+  /** The shown tab's next rollover moment, the board's countdown's (X21); none without `board_rollovers`. */
+  private boardMoment(): number | undefined {
+    return this.quests.view().board_rollovers?.[this.boardTab];
   }
 
   /** A page as the quest list stands now; none for a quest card whose quest is no longer there. */
@@ -373,10 +424,11 @@ export class QuestTalk<H, P> {
         next: () => this.arrive(npcId, first, { kind: row.kind, questId: id, passage: 0 }),
       };
     });
-    const page: { rows: DialogueChoice<H, P>[]; tabs?: DialogueTab<H, P>[] } =
+    const page: { rows: DialogueChoice<H, P>[]; tabs?: DialogueTab<H, P>[]; line?: string } =
       npcId === NOTICE_BOARD ? this.boardPage(npcId, first, own, rows) : { rows };
     return {
       ...own,
+      line: page.line ?? own.line,
       choices: [...turning.filter((c) => !c.afterRows), ...page.rows, ...turning.filter((c) => c.afterRows)],
       ...(page.tabs ? { tabs: page.tabs } : {}),
     };
@@ -385,14 +437,15 @@ export class QuestTalk<H, P> {
   /**
    * The notice board's tabs over the shown tab's rows (FS-S7HGK §Change X22, owner 2026-12-12): a tab not
    * shown turns to the board's page with its rows, sending nothing; a tab with no rows shows its faint line,
-   * which only tells, as a done row does.
+   * which only tells, as a done row does. Its opening line with the countdown to the shown tab's rollover
+   * under it (X21); the line alone without `board_rollovers`.
    */
   private boardPage(
     npcId: string,
     first: Dialogue<H, P>,
     own: Dialogue<H, P>,
     rows: DialogueChoice<H, P>[],
-  ): { rows: DialogueChoice<H, P>[]; tabs: DialogueTab<H, P>[] } {
+  ): { rows: DialogueChoice<H, P>[]; tabs: DialogueTab<H, P>[]; line: string } {
     const tabs = boardTabs(this.quests.view(), this.boardTab, this.definitions).map(
       ({ tab, label, mark, chosen }): DialogueTab<H, P> => ({
         id: `tab-${tab}`,
@@ -406,7 +459,9 @@ export class QuestTalk<H, P> {
       }),
     );
     const empty: DialogueChoice<H, P> = { id: "board-empty", label: BOARD_TAB_EMPTY[this.boardTab], register: "faint" };
-    return { rows: rows.length > 0 ? rows : [empty], tabs };
+    const moment = this.boardMoment();
+    const line = moment === undefined ? own.line : `${own.line}\n${boardCountdown(moment, this.clock.now())}`;
+    return { rows: rows.length > 0 ? rows : [empty], tabs, line };
   }
 
   /** An available quest's choices, on its card's last page (R55): Accept, held while its send is unanswered, and Not now. */

@@ -42,7 +42,7 @@ const list = (over: Partial<QuestListPayload> = {}): QuestListPayload => ({
   ...over,
 });
 
-function onSlot() {
+function onSlot(clock: { now: number } = { now: 0 }) {
   const windows = { inventory: false, party: false, tree: false, book: false };
   const closes = { gear: 0, tree: 0, book: 0 };
   const { bridge, heard } = heardInterfaceSounds(new GameUiBridge(), {
@@ -99,6 +99,7 @@ function onSlot() {
       tracking,
       commands: questLogCommands({ sendMessage: (action, payload) => void sent.push([action, payload]) }),
       marker: (on) => void marks.push(on),
+      now: () => clock.now,
     },
   );
   return { bridge, heard, slot, built, windows, closes, sent, store, tracking, ground, marks };
@@ -481,5 +482,59 @@ describe("the quest log's Track and the tracker's way in (FS-VHYYH, owner 2026-1
     world.blockers.gear = true;
     t.slot.reveal("the_first_stair");
     expect(t.slot.isOpen()).toBe(false);
+  });
+});
+
+// FS-S7HGK §Change X20: a shown time left is redrawn as the clock passes a whole minute, never on every frame
+describe("the quest log slot's time left (FS-S7HGK §Change X20)", () => {
+  const MINUTE = 60_000;
+
+  /** A whole minute of unix time, as every rollover is. */
+  const BASE = 1_765_399_980_000;
+
+  function withBoardQuest() {
+    const clock = { now: BASE + 30_000 };
+    const t = onSlot(clock);
+    t.store.getState().apply({
+      held: [{ quest_id: "board_the_cottars_wolves", state: "in_progress", progress: [0] }],
+      available: [],
+      cap: 20,
+      board_rollovers: { daily: BASE + 13 * MINUTE, weekly: BASE + 3 * 24 * 60 * MINUTE },
+    });
+    t.bridge.report(aWorld("hub").report);
+    t.slot.show(t.bridge.world);
+    t.slot.key();
+    const log = t.built.at(-1)!;
+    return { ...t, clock, log, timeLeft: () => log.shown.at(-1)!.entries[0].timeLeft };
+  }
+
+  it("should show the time left by the clock it is handed", () => {
+    expect(withBoardQuest().timeLeft()).toBe("Daily · 12m left");
+  });
+
+  it("should redraw the open log as the clock passes a whole minute, and not on the frames between", () => {
+    const t = withBoardQuest();
+    const draws = t.log.shown.length;
+    t.clock.now += 10_000;
+    t.slot.sync();
+    expect(t.log.shown.length).toBe(draws);
+    t.clock.now += 20_000; // the whole minute: 12m left still
+    t.slot.sync();
+    expect(t.log.shown.length).toBe(draws);
+    t.clock.now += 1; // just past it
+    t.slot.sync();
+    expect(t.log.shown.length).toBe(draws + 1);
+    expect(t.timeLeft()).toBe("Daily · 11m left");
+    t.slot.sync();
+    expect(t.log.shown.length).toBe(draws + 1);
+  });
+
+  it("should not redraw a closed log as the clock passes a minute", () => {
+    const t = withBoardQuest();
+    t.slot.key();
+    const draws = t.log.shown.length;
+    t.clock.now += MINUTE;
+    t.slot.sync();
+    expect(t.log.shown.length).toBe(draws);
   });
 });

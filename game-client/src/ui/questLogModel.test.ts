@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { HeldQuestPayload } from "@/assets/types/client";
 import type { QuestCommandRefusal } from "@/stores/questStore";
 import { fixtureDefinitions } from "@/data/questItems.fixture";
-import { TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
+import { ASH, CAIRN, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
 import {
   NO_QUESTS,
   PAYING_MARK,
@@ -145,6 +145,31 @@ describe("the log's Posted by (FS-S7HGK R21)", () => {
   it("should name none for a plain notice, nor for a quest the board does not give", () => {
     expect(entry(TALLOW.id).postedBy).toBeNull();
     expect(entry("thin_the_dead").postedBy).toBeNull();
+  });
+});
+
+// FS-S7HGK §Change X19, X20: a held board quest's time left, in the pane after its "Posted by" line
+describe("the log's time left (FS-S7HGK §Change X20)", () => {
+  const HOUR = 3_600_000;
+  const now = 1_765_400_000_000;
+  const rollovers = { daily: now + 3 * HOUR + 12 * 60_000, weekly: now + 76 * HOUR };
+  const timeLeft = (questId: string, state: HeldQuestPayload["state"], board_rollovers: QuestLogSource["board_rollovers"] = rollovers) =>
+    questLogView(source([{ quest_id: questId, state, progress: [0] }], { board_rollovers }), null, null, [], boardDefinitions, undefined, now)
+      .entries[0].timeLeft;
+
+  it("should label a daily and a weekly board quest in progress or ready with its cadence and the time left", () => {
+    expect(timeLeft(WOLVES.id, "in_progress")).toBe("Daily · 3h 12m left");
+    expect(timeLeft(TALLOW.id, "ready_to_turn_in")).toBe("Daily · 3h 12m left");
+    expect(timeLeft(CAIRN.id, "in_progress")).toBe("Weekly · 3d 4h left");
+    expect(timeLeft(ASH.id, "ready_to_turn_in")).toBe("Weekly · 3d 4h left");
+  });
+
+  it("should give none to a board quest paying out, to a quest the board does not give, or without board_rollovers", () => {
+    expect(timeLeft(WOLVES.id, "paying_out")).toBeNull();
+    expect(timeLeft("thin_the_dead", "in_progress")).toBeNull();
+    expect(timeLeft(CAIRN.id, "in_progress", null)).toBeNull();
+    const without = questLogView(source([{ quest_id: CAIRN.id, state: "in_progress", progress: [0] }]), null, null, [], boardDefinitions, undefined, now);
+    expect(without.entries[0].timeLeft).toBeNull();
   });
 });
 

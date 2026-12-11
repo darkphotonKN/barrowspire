@@ -439,6 +439,7 @@ func (m *Module) sendList(memberID uuid.UUID, t *tracker) {
 	defer t.mu.Unlock()
 	postings := m.postingsOf(t.characterID, level)
 	list := m.catalogue.listOfLocked(t, level, postings)
+	list.BoardRollovers = m.rolloversAfter(m.now())
 	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestList), list.payload()); err != nil {
 		slog.Warn("Quest list not delivered", "member_id", memberID, "character_id", t.characterID, "error", err)
 	}

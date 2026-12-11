@@ -10,8 +10,12 @@ import { ActionType, type ActionMap } from "@/assets/types/client";
 import { useQuestStore, type QuestStoreState } from "@/stores/questStore";
 import type { StoreApi } from "zustand";
 
-/** The quest list (with the notice board's done quests, FS-S7HGK R16) and its last refusal, as a world reads them. */
-export type QuestView = Pick<QuestStoreState, "held" | "available" | "board_done" | "refusal">;
+/**
+ * The quest list (with the notice board's done quests, FS-S7HGK R16, and its next rollover moments, §Change X16)
+ * and its last refusal, as a world reads them.
+ */
+export type QuestView = Pick<QuestStoreState, "held" | "available" | "board_done" | "refusal"> &
+  Partial<Pick<QuestStoreState, "board_rollovers">>;
 
 export interface QuestsPort {
   /** The quest list as the server last sent it, and the last refused quest command. */

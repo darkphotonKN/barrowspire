@@ -3,8 +3,8 @@
  * scene HUD piece (ADR-0086 rules 1.1, 1.2) drawn from `questTrackerModel`'s view into `questTrackerLayout`'s
  * room, a block against the top-right column's right edge, its words left-aligned inside it (owner,
  * 2026-12-11, at the browser check: quest trackers read from the left). Its header, `Quests` and its fold mark, then each tracked
- * quest's name and under it its lines: an objective's label and `n / count` (a met one in the safe tone), or
- * whom to return to, or the paying-out line. Light HUD type over one faint backing of a fixed width, the room's
+ * quest's name, a board quest's time left under it (FS-S7HGK §Change X20), and under them its lines: an
+ * objective's label and `n / count` (a met one in the safe tone), or whom to return to, or the paying-out line. Light HUD type over one faint backing of a fixed width, the room's
  * whole width whatever the quests say (owner, 2026-12-11, at the browser check); a name too long for the width
  * is cut, a line wraps inside it, and lines past the room it has are dropped whole.
  *
@@ -140,6 +140,11 @@ export class QuestTracker implements QuestTrackerPiece {
       fitTextWidth(name, quest.name, room);
       const after = q > 0;
       lines.push({ text: name, height: name.height, gap: after ? QUEST_SEPARATION : QUEST_GAP, rule: after, press: { kind: "reveal", questId: quest.id } });
+      // a board quest's time left, under its name (FS-S7HGK §Change X20); it takes no press
+      if (quest.timeLeft) {
+        const left = write(quest.timeLeft, 11, palette.hudLabel, { italic: true });
+        lines.push({ text: left, height: left.height, gap: 0 });
+      }
       for (const line of quest.lines) {
         const text = write(line.text, 11, line.met ? palette.safe : palette.hudLabel, { wrap: true, indent: true });
         indented.add(text);

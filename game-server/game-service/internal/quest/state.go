@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -389,8 +390,26 @@ type QuestList struct {
 	// BoardDone are the board quests done under the current period's number
 	// of their own cadence, posted or not (FS-S7HGK §D R16, §Change X17).
 	BoardDone []string
+	// BoardRollovers are the next rollover moment of each cadence when the
+	// list is built (FS-S7HGK §Change X16); sendList sets them.
+	BoardRollovers BoardRollovers
 	// Cap is QuestCap, so the client shows held / cap without its own copy.
 	Cap int
+}
+
+// BoardRollovers are the start of the next daily and the next weekly board
+// period, in unix milliseconds, as the quest list carries them for the
+// client's time left (FS-S7HGK §Change X16, X19). For display only: the
+// client judges no period by them.
+type BoardRollovers struct {
+	Daily  int64 `json:"daily"`
+	Weekly int64 `json:"weekly"`
+}
+
+// rolloversAfter is each cadence's next rollover after the moment at, by the
+// module's period tunables: the start of the period after at's.
+func (m *Module) rolloversAfter(at time.Time) BoardRollovers {
+	return BoardRollovers{Daily: m.periods.next(at).UnixMilli(), Weekly: m.weeklyPeriods.next(at).UnixMilli()}
 }
 
 // listOfLocked is the quest list of a tracker at level, with postings the
@@ -415,5 +434,5 @@ func (c *Catalogue) listOfLocked(t *tracker, level int, postings boardPostings) 
 
 // payload is the list as the quest_list message carries it.
 func (l QuestList) payload() map[string]interface{} {
-	return map[string]interface{}{"held": l.Held, "available": l.Available, "board_done": l.BoardDone, "cap": l.Cap}
+	return map[string]interface{}{"held": l.Held, "available": l.Available, "board_done": l.BoardDone, "board_rollovers": l.BoardRollovers, "cap": l.Cap}
 }

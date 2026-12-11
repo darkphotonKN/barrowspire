@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HeldQuestPayload } from "@/assets/types/client";
 import { fixtureDefinitions } from "@/data/questItems.fixture";
+import { ASH, CAIRN, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
 import { PAYING_OUT } from "./questLogModel";
 import { TRACKER_TITLE, questTrackerView, returnLine } from "./questTrackerModel";
 
@@ -59,5 +60,54 @@ describe("the tracker's quest items (FS-JSMBB R27)", () => {
       { text: "Boar Hide 3 / 5", met: false },
       { text: "Tell the Herbwife 0 / 1", met: false },
     ]);
+  });
+});
+
+describe("the tracker's time left (FS-S7HGK §Change X19, X20)", () => {
+  const HOUR = 3_600_000;
+  const now = 1_765_400_000_000;
+  const rollovers = { daily: now + 3 * HOUR + 12 * 60_000, weekly: now + 76 * HOUR };
+  const board = (held: HeldQuestPayload[], board_rollovers: { daily: number; weekly: number } | null = rollovers) => ({
+    held,
+    available: [],
+    cap: 20,
+    board_rollovers,
+  });
+  const timeLeftOf = (view: ReturnType<typeof questTrackerView>) => view!.quests.map((q) => q.timeLeft);
+
+  it("should label a daily and a weekly board quest in progress or ready with its cadence and the time left", () => {
+    const held: HeldQuestPayload[] = [
+      { quest_id: WOLVES.id, state: "in_progress", progress: [1] },
+      { quest_id: TALLOW.id, state: "ready_to_turn_in", progress: [3] },
+      { quest_id: CAIRN.id, state: "in_progress", progress: [1] },
+      { quest_id: ASH.id, state: "ready_to_turn_in", progress: [3] },
+    ];
+    const tracked = held.map((q) => q.quest_id);
+    const view = questTrackerView(board(held), tracked, false, boardDefinitions, undefined, now);
+    expect(new Map(view!.quests.map((q) => [q.id, q.timeLeft]))).toEqual(
+      new Map([
+        [WOLVES.id, "Daily · 3h 12m left"],
+        [TALLOW.id, "Daily · 3h 12m left"],
+        [CAIRN.id, "Weekly · 3d 4h left"],
+        [ASH.id, "Weekly · 3d 4h left"],
+      ]),
+    );
+  });
+
+  it("should give none to a board quest paying out, to a quest the board does not give, or without board_rollovers", () => {
+    const paying: HeldQuestPayload[] = [{ quest_id: WOLVES.id, state: "paying_out", progress: [1] }];
+    expect(timeLeftOf(questTrackerView(board(paying), [WOLVES.id], false, boardDefinitions, undefined, now))).toEqual([null]);
+    const plain: HeldQuestPayload[] = [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }];
+    expect(timeLeftOf(questTrackerView(board(plain), ["thin_the_dead"], false, undefined, undefined, now))).toEqual([null]);
+    const held: HeldQuestPayload[] = [{ quest_id: CAIRN.id, state: "in_progress", progress: [1] }];
+    expect(timeLeftOf(questTrackerView(board(held, null), [CAIRN.id], false, boardDefinitions, undefined, now))).toEqual([null]);
+    expect(timeLeftOf(questTrackerView(source(held), [CAIRN.id], false, boardDefinitions, undefined, now))).toEqual([null]);
+  });
+
+  it("should read the time left by the clock it is given, <1m once the rollover has passed", () => {
+    const held: HeldQuestPayload[] = [{ quest_id: WOLVES.id, state: "in_progress", progress: [1] }];
+    const at = (t: number) => timeLeftOf(questTrackerView(board(held), [WOLVES.id], false, boardDefinitions, undefined, t));
+    expect(at(now + 3 * HOUR)).toEqual(["Daily · 12m left"]);
+    expect(at(rollovers.daily + 1)).toEqual(["Daily · <1m left"]);
   });
 });

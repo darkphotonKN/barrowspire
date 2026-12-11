@@ -39,6 +39,7 @@ import { anyReady, useQuestStore, type QuestStoreState } from "@/stores/questSto
 import type { QuestTrackState } from "@/stores/questTrackStore";
 import type { QuestLogCommands } from "./questLogCommands";
 import { questLogView, type QuestLogView } from "./questLogModel";
+import { timeLeftSpan } from "./boardTimeLeft";
 import { screenOwned, type UiBridge, type World, type WorldReport } from "./uiBridge";
 
 /** The log's window as the UI scene keeps it. `QuestLogPanel` is one. */
@@ -96,6 +97,8 @@ export interface QuestLogDeps {
   commands?: QuestLogCommands;
   /** The corner icon's ember mark, on exactly while a held quest is ready to turn in (R53). */
   marker?: (on: boolean) => void;
+  /** The client's clock in unix ms, a board quest's time left read by it (FS-S7HGK §Change X19); `Date.now`. */
+  now?: () => number;
 }
 
 /** What of the bridge the slot reads, asks, acts, plays and reports through. */
@@ -119,6 +122,8 @@ export class UiQuestLogSlot {
   private readonly unsubscribeTracking: () => void;
   /** The mark as last set, so a change that leaves it alone sets nothing. */
   private marked: boolean | undefined;
+  /** The clock's span the log was last drawn in: a time left reads differently only past it (FS-S7HGK §Change X20). */
+  private drawnSpan: number | undefined;
 
   constructor(
     private readonly bridge: QuestLogBridge,
@@ -213,14 +218,20 @@ export class UiQuestLogSlot {
 
   /**
    * Each frame: while open, it steps aside, silently, for any other window opened since the last frame, as
-   * the class book does (FS-X2CMM R36); its sound is the opened window's alone.
+   * the class book does (FS-X2CMM R36); its sound is the opened window's alone. Still open, it is drawn again
+   * as the clock passes a whole minute, so a board quest's time left is never stale (FS-S7HGK §Change X20):
+   * every rollover falls on a whole minute, so its time left reads differently only then (`timeLeftSpan`).
    */
   sync(): void {
     const now = this.others();
     const was = this.seen;
     this.seen = now;
     if (!this.isOpen()) return;
-    if (Object.keys(now).some((window) => now[window] && !was[window])) this.close();
+    if (Object.keys(now).some((window) => now[window] && !was[window])) {
+      this.close();
+      return;
+    }
+    if (timeLeftSpan(this.now()) !== this.drawnSpan) this.redraw();
   }
 
   /** The run's end appeared: it closes outside any player action, so it plays nothing. */
@@ -319,9 +330,15 @@ export class UiQuestLogSlot {
 
   /** The log now; the quest it shows beside the list kept as the chosen one, so one that left is let go. */
   private view(): QuestLogView {
-    const view = questLogView(this.store.getState(), this.asking, this.selected, this.deps.tracking?.getState().tracked);
+    const now = this.now();
+    const view = questLogView(this.store.getState(), this.asking, this.selected, this.deps.tracking?.getState().tracked, undefined, undefined, now);
     this.selected = view.selected;
+    this.drawnSpan = timeLeftSpan(now);
     return view;
+  }
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now();
   }
 
   /** The open log drawn from the store now (R58). */

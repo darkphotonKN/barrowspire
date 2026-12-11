@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-14
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-11]
 labels: [ready-for-agent]
@@ -19,11 +19,11 @@ Implements FS-S7HGK §Change: Board quests expire at the rollover; weekly quests
 
 ## Acceptance Criteria
 
-- [ ] Server: the list payload carries `board_rollovers` equal to the next daily and weekly period starts for a fake clock (a module test).
-- [ ] Formatter cases: 3d 4h, 3h 12m, 12m, 59 s → "<1m", past → "<1m".
-- [ ] Tracker and log models give the label for an in-progress and a ready daily and weekly board quest; none for paying out, a non-board quest, or no `board_rollovers`.
-- [ ] The board's dialogue has the countdown line under its opening line, and none without `board_rollovers`.
-- [ ] game-service `make test`; client vitest, lint, lint:fence, `tsc --noEmit` green.
+- [x] Server: the list payload carries `board_rollovers` equal to the next daily and weekly period starts for a fake clock (a module test).
+- [x] Formatter cases: 3d 4h, 3h 12m, 12m, 59 s → "<1m", past → "<1m".
+- [x] Tracker and log models give the label for an in-progress and a ready daily and weekly board quest; none for paying out, a non-board quest, or no `board_rollovers`.
+- [x] The board's dialogue has the countdown line under its opening line, and none without `board_rollovers`.
+- [x] game-service `make test`; client vitest, lint, lint:fence, `tsc --noEmit` green.
 
 ## Expected files
 

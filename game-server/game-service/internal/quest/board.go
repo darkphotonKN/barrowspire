@@ -86,6 +86,13 @@ func (p boardPeriods) start(n int) time.Time {
 	return time.Unix(seconds, 0)
 }
 
+// next is the start of the period after the one the moment at is in: its
+// next rollover, so a moment on a rollover's own second is answered with the
+// one after.
+func (p boardPeriods) next(at time.Time) time.Time {
+	return p.start(p.number(at) + 1)
+}
+
 // commission is a board quest's commission kind (R10): what it asks, read
 // from its first objective, only to keep a day's posting varied. Never
 // stored, never sent.
