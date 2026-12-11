@@ -176,7 +176,9 @@ This FS amends it, as FS-JSMBB R3 does:
     the nameplate "Notice Board", FS-MRZH7) and its quest mark above it. The town map gives it no
     glyph (`ui/townMap.ts`), as the Elder has none. The NPC names table (`data/npcNames.ts`) names it
     "the Notice Board".
-19. *Charter default 4.* The board is talked to as an NPC: within talk range, by a click on it or E.
+19. *Charter default 4.* The board is talked to as an NPC: within talk range, by E, as every hub
+    NPC is. *(Corrected 2026-12-11 at slice 8: the charter said "a click on it or E", but no hub NPC
+    opens on a click; the board follows the NPCs rather than gaining a gesture of its own.)*
     Its card is titled "Notice Board", with no bust and no role line. *Charter default 11:* its one
     opening line is "New notices are pinned at dawn.", with no countdown. Then come its rows (R22),
     then "Leave".
