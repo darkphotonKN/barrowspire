@@ -4,6 +4,7 @@ import { QUEST_TRACKER_DEPTH, QuestTracker, TRACKER_LINE_INDENT } from "./QuestT
 import { TRACKER_FOLD_OPEN, TRACKER_FOLD_SHUT, TRACKER_TITLE, questTrackerView, returnLine } from "./questTrackerModel";
 import type { QuestTrackerWiring } from "./uiSceneTracker";
 import { WOLVES } from "@/data/boardQuests.fixture";
+import { palette, toCss } from "@/utils/canvasPalette";
 
 // FS-VHYYH §G (owner 2026-12-11, at the browser check): the quest tracker on a recording stand-in for the UI
 // scene: the tracked quests right-aligned under the column, its header folding it, a name opening the log,
@@ -12,6 +13,7 @@ import { WOLVES } from "@/data/boardQuests.fixture";
 interface Made {
   kind: "text" | "graphics" | "zone";
   words?: string;
+  style?: { color?: string };
   x?: number;
   y?: number;
   width?: number;
@@ -52,7 +54,8 @@ function stage() {
           { kind: "graphics", destroyed: false },
           { lineBetween: (x1: number, y1: number, x2: number, y2: number) => void rules.push({ x1, y1, x2, y2 }) },
         ),
-      text: (x: number, y: number, words: string) => chain({ kind: "text", words, x, y, destroyed: false }, { width: words.length * 6, height: LINE }),
+      text: (x: number, y: number, words: string, style?: { color?: string }) =>
+        chain({ kind: "text", words, style, x, y, destroyed: false }, { width: words.length * 6, height: LINE }),
       zone: (x: number, y: number, width: number, height: number) => chain({ kind: "zone", x, y, width, height, destroyed: false }),
     },
   };
@@ -170,7 +173,7 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
   it("should cut a name too long for its width", () => {
     const env = stage();
     const tracker = new QuestTracker(env.scene, { reveal: () => {}, fold: () => {} });
-    tracker.show({ title: TRACKER_TITLE, folded: false, quests: [{ id: "q", name: "A".repeat(80), timeLeft: null, lines: [] }] }, FRAME);
+    tracker.show({ title: TRACKER_TITLE, folded: false, quests: [{ id: "q", name: "A".repeat(80), timeLeft: null, timeLeftUrgent: false, lines: [] }] }, FRAME);
     const name = env.words()[2];
     expect(name.endsWith("…")).toBe(true);
     expect(name.length * 6).toBeLessThanOrEqual(FRAME.width);
@@ -180,7 +183,7 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
   it("should show a board quest's time left under its name, over its lines, and redraw as it changes", () => {
     const env = stage();
     const tracker = new QuestTracker(env.scene, { reveal: () => {}, fold: () => {} });
-    const quest = (timeLeft: string) => ({ id: WOLVES.id, name: WOLVES.name, timeLeft, lines: [{ text: "Wolves put down 1 / 4", met: false }] });
+    const quest = (timeLeft: string) => ({ id: WOLVES.id, name: WOLVES.name, timeLeft, timeLeftUrgent: false, lines: [{ text: "Wolves put down 1 / 4", met: false }] });
     tracker.show({ title: TRACKER_TITLE, folded: false, quests: [quest("Daily · 3h 12m left")] }, FRAME);
     expect(env.words()).toEqual([TRACKER_TITLE, TRACKER_FOLD_OPEN, WOLVES.name, "Daily · 3h 12m left", "Wolves put down 1 / 4"]);
     const texts = env.live().filter((m) => m.kind === "text");
@@ -191,6 +194,18 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
     tracker.show({ title: TRACKER_TITLE, folded: false, quests: [quest("Daily · 3h 11m left")] }, FRAME);
     expect(env.words()).toContain("Daily · 3h 11m left");
     expect(env.words()).not.toContain("Daily · 3h 12m left");
+  });
+
+  // owner, 2026-12-12: a time left turns red in its last 30 minutes
+  it("should draw a time left red in its last 30 minutes, and in its label's tone before", () => {
+    const env = stage();
+    const tracker = new QuestTracker(env.scene, { reveal: () => {}, fold: () => {} });
+    const quest = (timeLeft: string, timeLeftUrgent = false) => ({ id: WOLVES.id, name: WOLVES.name, timeLeft, timeLeftUrgent, lines: [] });
+    const colour = (words: string) => env.live().find((m) => m.kind === "text" && m.words === words)?.style?.color;
+    tracker.show({ title: TRACKER_TITLE, folded: false, quests: [quest("Daily · 31m left")] }, FRAME);
+    expect(colour("Daily · 31m left")).toBe(toCss(palette.hudLabel));
+    tracker.show({ title: TRACKER_TITLE, folded: false, quests: [quest("Daily · 29m left", true)] }, FRAME);
+    expect(colour("Daily · 29m left")).toBe(toCss(palette.timeLeftUrgent));
   });
 
   it("should take everything down as it is destroyed", () => {

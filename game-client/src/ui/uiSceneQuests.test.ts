@@ -529,6 +529,28 @@ describe("the quest log slot's time left (FS-S7HGK §Change X20)", () => {
     expect(t.log.shown.length).toBe(draws + 1);
   });
 
+  // owner, 2026-12-12: a time left turns red in its last 30 minutes; the minute's redraw turns it, no list needed
+  it("should turn the time left red at the 30-minute crossing on the minute's redraw, with no new list", () => {
+    const t = withBoardQuest();
+    expect(t.log.shown.at(-1)!.entries[0].timeLeftUrgent).toBe(true);
+    const clock = { now: BASE + 30_000 };
+    const late = onSlot(clock);
+    late.store.getState().apply({
+      held: [{ quest_id: "board_the_cottars_wolves", state: "in_progress", progress: [0] }],
+      available: [],
+      cap: 20,
+      board_rollovers: { daily: BASE + 31 * MINUTE, weekly: BASE + 3 * 24 * 60 * MINUTE },
+    });
+    late.bridge.report(aWorld("hub").report);
+    late.slot.show(late.bridge.world);
+    late.slot.key();
+    const log = late.built.at(-1)!;
+    expect(log.shown.at(-1)!.entries[0]).toMatchObject({ timeLeft: "Daily · 30m left", timeLeftUrgent: false });
+    clock.now = BASE + MINUTE + 1;
+    late.slot.sync();
+    expect(log.shown.at(-1)!.entries[0]).toMatchObject({ timeLeft: "Daily · 29m left", timeLeftUrgent: true });
+  });
+
   it("should not redraw a closed log as the clock passes a minute", () => {
     const t = withBoardQuest();
     t.slot.key();

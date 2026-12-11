@@ -355,6 +355,7 @@ const details = (over: Partial<NoticeDetails> = {}): NoticeDetails => ({
   rarityWord: "Common",
   postedBy: null,
   timeLeft: null,
+  timeLeftUrgent: false,
   description: "A notice of the test.",
   objectives: [],
   gold: 0,
@@ -375,6 +376,7 @@ describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => 
       { tab: "weekly", label: "Weekly", mark: "!", chosen: false },
     ],
     countdown: "New notices in 3h 12m",
+    countdownUrgent: false,
     notices: notices(4),
     empty: null,
     chosen: "q0",
@@ -414,6 +416,13 @@ describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => 
     const countdown = text("New notices in 3h 12m")!;
     expect(countdown.y).toBe(frame.countdown.y);
     expect(opened(view({ countdown: null })).text("New notices in 3h 12m")).toBeUndefined();
+  });
+
+  // owner, 2026-12-12: a time left turns red in its last 30 minutes
+  it("should draw the countdown red in its last 30 minutes", () => {
+    expect(opened().text("New notices in 3h 12m")?.style?.color).toBe(toCss(palette.hudLabel));
+    const late = opened(view({ countdown: "New notices in 29m", countdownUrgent: true }));
+    expect(late.text("New notices in 29m")?.style?.color).toBe(toCss(palette.timeLeftUrgent));
   });
 
   it("should pin the shown tab's notices in order on the board's cells", () => {
@@ -495,6 +504,7 @@ describe("the notice board window's details pane (FS-S7HGK W14, W15)", () => {
       { tab: "weekly", label: "Weekly", chosen: false },
     ],
     countdown: null,
+    countdownUrgent: false,
     notices: [notice({ id: "q0", name: "Notice 0" }), notice({ id: "q1", name: "Notice 1" })],
     empty: null,
     chosen: "q0",
@@ -547,6 +557,12 @@ describe("the notice board window's details pane (FS-S7HGK W14, W15)", () => {
     ]);
     const ys = lines().map((t) => t.y);
     expect(ys.indexOf(Math.max(...ys))).toBeGreaterThan(9);
+  });
+
+  it("should draw a held notice's time left red in its last 30 minutes", () => {
+    expect(opened(view(HELD)).text("Daily · 3h 12m left")?.style?.color).toBe(toCss(palette.hudLabel));
+    const late = opened(view({ ...HELD, timeLeft: "Daily · <1m left", timeLeftUrgent: true }));
+    expect(late.text("Daily · <1m left")?.style?.color).toBe(toCss(palette.timeLeftUrgent));
   });
 
   it("should draw a met objective's progress in the safe tone, an unmet one's in brass", () => {

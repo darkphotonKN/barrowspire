@@ -32,7 +32,7 @@ import {
   type QuestCommandRefusal,
   type QuestStoreState,
 } from "@/stores/questStore";
-import { boardCountdown, timeLeftLabel } from "./boardTimeLeft";
+import { boardCountdown, boardCountdownUrgent, timeLeftLabel, timeLeftUrgent } from "./boardTimeLeft";
 import { objectiveLines } from "./questLogModel";
 
 // ---- the board's rows and tabs (FS-S7HGK R22, §Change X22, X23), moved from the card's questTalk.ts ----
@@ -195,6 +195,8 @@ export interface NoticeBoardView {
   tabs: BoardTabView[];
   /** "New notices in 3h 12m" to the shown tab's rollover (W9, X21); none without `board_rollovers`. */
   countdown: string | null;
+  /** The countdown in its last 30 minutes: drawn red (owner, 2026-12-12). */
+  countdownUrgent: boolean;
   /** The shown tab's notices in R22's order (W10). */
   notices: Notice[];
   /** The empty tab's faint line (W12); none while the tab has notices. */
@@ -239,6 +241,7 @@ export function noticeBoardView(
     tab,
     tabs: boardTabs(source, tab, definitions),
     countdown: moment === undefined ? null : boardCountdown(moment, now),
+    countdownUrgent: moment !== undefined && boardCountdownUrgent(moment, now),
     notices,
     empty: notices.length > 0 ? null : BOARD_TAB_EMPTY[tab],
     chosen: kept,
@@ -293,6 +296,8 @@ export interface NoticeDetails {
   postedBy: string | null;
   /** "Daily · 3h 12m left" while held in progress or ready, with `board_rollovers` (X20); none. */
   timeLeft: string | null;
+  /** Its time left in its last 30 minutes: drawn red (owner, 2026-12-12). */
+  timeLeftUrgent: boolean;
   description: string;
   objectives: NoticeObjective[];
   gold: number;
@@ -317,6 +322,7 @@ function noticeDetails(row: BoardRow, source: NoticeBoardSource, now: number, pa
     rarityWord: RARITY_WORD[rarity],
     postedBy: postedBy(quest, pane.named ?? npcName),
     timeLeft: held ? timeLeftLabel(quest, held.state, source.board_rollovers, now) : null,
+    timeLeftUrgent: !!held && timeLeftUrgent(quest, held.state, source.board_rollovers, now),
     description: quest.description,
     objectives: held ? objectiveLines(quest, held.objectives) : unheldObjectives(quest, row.kind === "done"),
     gold: quest.rewards.gold,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardCountdown, timeLeft, timeLeftLabel, timeLeftSpan } from "./boardTimeLeft";
+import { boardCountdown, boardCountdownUrgent, timeLeft, timeLeftLabel, timeLeftSpan, timeLeftUrgent, urgentTimeLeft } from "./boardTimeLeft";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -67,5 +67,40 @@ describe("when a time left next reads differently", () => {
     const rollover = 20 * MINUTE;
     expect(timeLeft(rollover - (5 * MINUTE + 1))).toBe(timeLeft(rollover - 6 * MINUTE));
     expect(timeLeft(rollover - (6 * MINUTE + 1))).not.toBe(timeLeft(rollover - 6 * MINUTE));
+  });
+});
+
+// Owner, 2026-12-12: 「加提醒 剩30分鐘倒數變紅」 — a time left turns red in its last 30 minutes, "<1m" included.
+describe("urgentTimeLeft", () => {
+  it.each([
+    ["30m00s left: urgent", 30 * MINUTE, true],
+    ["30m01s left: not yet", 30 * MINUTE + 1000, false],
+    ["a millisecond over 30m: not yet", 30 * MINUTE + 1, false],
+    ["29m59s left", 29 * MINUTE + 59_000, true],
+    ["the moment itself", 0, true],
+    ["past, before the fresh list", -5 * MINUTE, true],
+    ["a day left", DAY, false],
+  ])("%s", (_case, ms, want) => {
+    expect(urgentTimeLeft(ms)).toBe(want);
+  });
+});
+
+describe("timeLeftUrgent and boardCountdownUrgent", () => {
+  const rollovers = { daily: 10 * HOUR, weekly: 3 * DAY };
+
+  it("is urgent for a held quest in its cadence's last 30 minutes, and only where it wears a label", () => {
+    expect(timeLeftUrgent({ cadence: "daily" }, "in_progress", rollovers, 10 * HOUR - 30 * MINUTE)).toBe(true);
+    expect(timeLeftUrgent({ cadence: "daily" }, "ready_to_turn_in", rollovers, 10 * HOUR - 30 * MINUTE - 1000)).toBe(false);
+    expect(timeLeftUrgent({ cadence: "daily" }, "in_progress", rollovers, 11 * HOUR)).toBe(true);
+    expect(timeLeftUrgent({ cadence: "weekly" }, "in_progress", rollovers, 10 * HOUR)).toBe(false);
+    expect(timeLeftUrgent({ cadence: "daily" }, "paying_out", rollovers, 10 * HOUR)).toBe(false);
+    expect(timeLeftUrgent({ cadence: "" }, "in_progress", rollovers, 10 * HOUR)).toBe(false);
+    expect(timeLeftUrgent({ cadence: "daily" }, "in_progress", null, 10 * HOUR)).toBe(false);
+  });
+
+  it("is urgent for the board's countdown in its last 30 minutes", () => {
+    expect(boardCountdownUrgent(10 * HOUR, 10 * HOUR - 30 * MINUTE)).toBe(true);
+    expect(boardCountdownUrgent(10 * HOUR, 10 * HOUR - 31 * MINUTE)).toBe(false);
+    expect(boardCountdownUrgent(10 * HOUR, 11 * HOUR)).toBe(true);
   });
 });

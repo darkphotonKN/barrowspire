@@ -1122,8 +1122,9 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   quest store with the next quest list.
 - **Time left**: the label on a held board quest in progress or ready, "Daily · 3h 12m left" or
   "Weekly · 3d 4h left", in the quest tracker, the quest log's pane and the details pane: its cadence
-  and the time to that cadence's next rollover by the client's own clock. *Avoid* "timer" (a run's or
-  a buff's) and "expires" for it.
+  and the time to that cadence's next rollover by the client's own clock; drawn red in its last 30
+  minutes, "<1m" included (**urgent**, owner 2026-12-12), as the board countdown is. *Avoid* "timer" (a
+  run's or a buff's) and "expires" for it.
 - **Board countdown**: "New notices in <time>", counting to the shown tab's next rollover: beside the
   notice board window's tabs. Not
   the party ready check's **countdown** (FS-B3NDZ).

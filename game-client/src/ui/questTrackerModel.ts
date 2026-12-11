@@ -16,7 +16,7 @@ import {
 import { questDefinition } from "@/data/quests";
 import { npcName } from "@/data/npcNames";
 import { PAYING_OUT } from "./questLogModel";
-import { timeLeftLabel } from "./boardTimeLeft";
+import { timeLeftLabel, timeLeftUrgent } from "./boardTimeLeft";
 
 /** The tracker's header, and its fold mark: open, and folded. */
 export const TRACKER_TITLE = "Quests";
@@ -36,6 +36,8 @@ export interface TrackedQuestView {
   name: string;
   /** A board quest's time left, under its name (FS-S7HGK §Change X20); none for any other, or paying out. */
   timeLeft: string | null;
+  /** Its time left in its last 30 minutes: drawn red (owner, 2026-12-12). */
+  timeLeftUrgent: boolean;
   lines: TrackerLine[];
 }
 
@@ -67,6 +69,7 @@ export function questTrackerView(
       id: definition.id,
       name: definition.name,
       timeLeft: timeLeftLabel(definition, state, source.board_rollovers, now),
+      timeLeftUrgent: timeLeftUrgent(definition, state, source.board_rollovers, now),
       lines:
         state === "ready_to_turn_in"
           ? [{ text: returnLine(named(definition.turn_in)), met: true }]

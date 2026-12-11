@@ -270,6 +270,19 @@ describe("the notice board window's countdown (FS-S7HGK W9)", () => {
     expect(t.shown().countdown).toBe("New notices in 3d 3h");
   });
 
+  // owner, 2026-12-12: a time left turns red in its last 30 minutes; the minute's redraw turns it, no list needed
+  it("should turn the countdown red at the 30-minute crossing on the minute's redraw, with no new list", () => {
+    const t = onSlot();
+    // the clock stands 30 s past a whole minute; the daily rollover 31 minutes after that minute
+    const minute = t.clock.now - 30_000;
+    t.store.getState().apply(list({ board_rollovers: { daily: minute + 31 * MINUTE, weekly: minute + 76 * 60 * MINUTE } }));
+    t.openBoard();
+    expect(t.shown()).toMatchObject({ countdown: "New notices in 30m", countdownUrgent: false });
+    t.clock.now = minute + MINUTE + 1;
+    t.slot.sync();
+    expect(t.shown()).toMatchObject({ countdown: "New notices in 29m", countdownUrgent: true });
+  });
+
   it("should stand none without board_rollovers", () => {
     const t = onSlot();
     t.openBoard();

@@ -259,7 +259,10 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     words.push(ink);
     this.buildTabs(frame, view, ink, words);
     if (view.countdown)
-      words.push(this.text(frame.countdown.x, frame.countdown.y, view.countdown, { px: 12, ink: palette.hudLabel }).setOrigin(1, 0.5));
+      words.push(
+        // red in its last 30 minutes (owner, 2026-12-12)
+        this.text(frame.countdown.x, frame.countdown.y, view.countdown, { px: 12, ink: view.countdownUrgent ? palette.timeLeftUrgent : palette.hudLabel }).setOrigin(1, 0.5),
+      );
     if (view.empty)
       words.push(
         this.text(frame.empty.x, frame.empty.y, view.empty, { px: 13, ink: palette.hudFaint, italic: true }).setOrigin(0.5, 0.5),
@@ -374,7 +377,8 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     y += line(details.rarityWord.toUpperCase(), { px: 11, ink: colour, spacing: 2 }).height + LINE_GAP;
     // who pinned it (R21), and while it is held its time left (X20)
     if (details.postedBy) y += line(details.postedBy, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + LINE_GAP;
-    if (details.timeLeft) y += line(details.timeLeft, { px: 12, ink: palette.hudLabel, wrap }).height + LINE_GAP;
+    if (details.timeLeft)
+      y += line(details.timeLeft, { px: 12, ink: details.timeLeftUrgent ? palette.timeLeftUrgent : palette.hudLabel, wrap }).height + LINE_GAP;
     y += PART_GAP - LINE_GAP;
     y += line(details.description, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + PART_GAP;
     // its objectives, as the quest log's pane draws them: n / count at the right while held, a met one in the safe tone

@@ -263,6 +263,7 @@ describe("the notice board window's details pane (FS-S7HGK W14)", () => {
       rarityWord: "Rare",
       postedBy: "Posted by the bellringer",
       timeLeft: "Daily · 3h 11m left",
+      timeLeftUrgent: false,
       description: "The bell has not rung in a week.",
       objectives: [
         { label: "Hear the Bellringer out", progress: "1 / 1", met: true },
@@ -298,6 +299,7 @@ describe("the notice board window's details pane (FS-S7HGK W14)", () => {
     expect(ready).toMatchObject({
       postedBy: "Posted by the smith",
       timeLeft: "Daily · 3h 11m left",
+      timeLeftUrgent: false,
       objectives: [{ label: "Wolves put down", progress: "4 / 4", met: true }],
       action: { command: "turn_in_quest", label: "Turn in", waiting: false },
     });

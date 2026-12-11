@@ -110,4 +110,13 @@ describe("the tracker's time left (FS-S7HGK §Change X19, X20)", () => {
     expect(at(now + 3 * HOUR)).toEqual(["Daily · 12m left"]);
     expect(at(rollovers.daily + 1)).toEqual(["Daily · <1m left"]);
   });
+
+  // owner, 2026-12-12: a time left turns red in its last 30 minutes, "<1m" included
+  it("should mark a time left urgent in its last 30 minutes, by the clock it is given", () => {
+    const held: HeldQuestPayload[] = [{ quest_id: WOLVES.id, state: "in_progress", progress: [1] }];
+    const at = (t: number) => questTrackerView(board(held), [WOLVES.id], false, boardDefinitions, undefined, t)!.quests[0].timeLeftUrgent;
+    expect(at(rollovers.daily - 30 * 60_000 - 1000)).toBe(false);
+    expect(at(rollovers.daily - 30 * 60_000)).toBe(true);
+    expect(at(rollovers.daily + 1)).toBe(true);
+  });
 });

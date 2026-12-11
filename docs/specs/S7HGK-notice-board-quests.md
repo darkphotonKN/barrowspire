@@ -665,6 +665,8 @@ X23. **The board's mark** is R20's, over both cadences: a question mark while an
 
 *(Owner, 2026-12-12: Daily and Weekly are two tabs on the board card, not two sections.)*
 
+*(Owner, 2026-12-12: a time-left label turns red in its last 30 minutes.)*
+
 #### E. Content: the weekly pool
 
 X24. Six weekly board quests ship (`cadence: weekly`), three per tier, the kinds varied within a

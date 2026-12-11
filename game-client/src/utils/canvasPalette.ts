@@ -289,6 +289,12 @@ export const palette = {
    * find's, since raw oxblood vanishes on a dark well.
    */
   listed: BARROW_HEX.oxbloodText,
+  /**
+   * A board quest's time left in its last 30 minutes (FS-S7HGK §Change: Board quests expire, owner 2026-12-12):
+   * the tracker's and the quest log's label, the notice board's countdown and its pane's label. The danger
+   * channel, the same lifted oxblood as an unsafe find's, since raw oxblood vanishes on a dark panel.
+   */
+  timeLeftUrgent: BARROW_HEX.oxbloodText,
   hostile: BARROW_HEX.necrotic,
   /**
    * A burning trail (FS-4R9M9 req 36, 61): fire that harms monsters, so the damage family: a

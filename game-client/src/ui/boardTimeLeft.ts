@@ -4,7 +4,8 @@
  * for display only. The client judges no period by it: what is held, posted and done is only what the
  * server's list says, so a label at or past its moment reads "<1m" until the fresh list lands (Edge States:
  * the client's clock is off). Pure, no Phaser: the quest tracker, the quest log and the notice board's card
- * read it.
+ * read it. A label is drawn red in its last 30 minutes, "<1m" included (`urgentTimeLeft`, owner 2026-12-12); that
+ * boundary is a whole minute too, so the same minute's redraw turns it.
  *
  * Every rollover falls on a whole minute of unix time and the time left is rounded down, so a time left reads
  * differently only as the clock passes a whole minute: a shown label is redrawn as it does
@@ -50,6 +51,30 @@ export function timeLeftLabel(
 ): string | null {
   if (!rollovers || !quest.cadence || !LABELLED.includes(state)) return null;
   return `${CADENCE_LABEL[quest.cadence]} · ${timeLeft(rollovers[quest.cadence] - now)} left`;
+}
+
+/** A time left turns red in its last 30 minutes, the moment itself and past it ("<1m") included (owner, 2026-12-12). */
+export const URGENT_TIME_LEFT_MS = 30 * MINUTE;
+
+/** Whether a time left of `ms` is in its last 30 minutes (owner, 2026-12-12): 30m00s is, 30m01s is not. */
+export function urgentTimeLeft(ms: number): boolean {
+  return ms <= URGENT_TIME_LEFT_MS;
+}
+
+/** Whether a held quest's time left label (`timeLeftLabel`) is drawn red: it wears one, in its last 30 minutes. */
+export function timeLeftUrgent(
+  quest: Pick<QuestDef, "cadence">,
+  state: QuestState,
+  rollovers: BoardRollovers | null | undefined,
+  now: number,
+): boolean {
+  if (!rollovers || !quest.cadence || !LABELLED.includes(state)) return false;
+  return urgentTimeLeft(rollovers[quest.cadence] - now);
+}
+
+/** Whether the notice board's countdown to `moment` is drawn red: in its last 30 minutes. */
+export function boardCountdownUrgent(moment: number, now: number): boolean {
+  return urgentTimeLeft(moment - now);
 }
 
 /** The notice board's countdown line (X21): "New notices in <time>", to `moment` from `now`. */

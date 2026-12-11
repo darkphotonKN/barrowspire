@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { viewport } from "@/render/viewport";
+import { palette, toCss } from "@/utils/canvasPalette";
 import { QUEST_LOG_DEPTH, QuestLogPanel } from "./QuestLogPanel";
 import { DETAIL_STEP, questLogFrame } from "./questLogLayout";
 import { ABANDON, ABANDON_ASK, KEEP, NO_QUESTS, PAYING_MARK, READY_MARK, TRACK, TRACK_FULL, questLogView, type QuestLogView } from "./questLogModel";
@@ -18,6 +19,8 @@ interface Made {
   words?: string;
   /** A text's type size, from its style. */
   px?: number;
+  /** A text's colour, from its style. */
+  color?: string;
   x?: number;
   y?: number;
   visible: boolean;
@@ -70,9 +73,9 @@ function stage() {
   const scene = {
     add: {
       graphics: () => chain({ kind: "graphics", visible: true, destroyed: false }),
-      text: (x: number, y: number, words: string, style?: { fontSize?: string }) =>
+      text: (x: number, y: number, words: string, style?: { fontSize?: string; color?: string }) =>
         chain(
-          { kind: "text", words, x, y, px: style?.fontSize ? parseFloat(style.fontSize) : undefined, visible: true, destroyed: false },
+          { kind: "text", words, x, y, px: style?.fontSize ? parseFloat(style.fontSize) : undefined, color: style?.color, visible: true, destroyed: false },
           { width: words.length * 6, height: words.split("\n").length * LINE },
         ),
       zone: () => chain({ kind: "zone", visible: true, destroyed: false }),
@@ -220,6 +223,27 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
     expect(posted.indexOf("Daily · 12m left")).toBe(posted.indexOf("Posted by the Cottar") + 1);
     const plain = board(TALLOW.id);
     expect(plain.indexOf("Daily · 12m left")).toBe(plain.indexOf(TALLOW.name) + 1);
+  });
+
+  // owner, 2026-12-12: a time left turns red in its last 30 minutes
+  it("should draw a board quest's time left red in its last 30 minutes, in the label's tone before", () => {
+    const now = 1_765_400_000_000;
+    const colour = (left: number, words: string) => {
+      const env = opened(
+        questLogView(
+          { ...source([{ quest_id: WOLVES.id, state: "in_progress", progress: [0] }]), board_rollovers: { daily: now + left, weekly: now + 3_600_000 } },
+          null,
+          null,
+          [],
+          boardDefinitions,
+          undefined,
+          now,
+        ),
+      );
+      return env.live().find((m) => m.kind === "text" && m.words === words)?.color;
+    };
+    expect(colour(31 * 60_000, "Daily · 31m left")).toBe(toCss(palette.hudLabel));
+    expect(colour(30 * 60_000, "Daily · 30m left")).toBe(toCss(palette.timeLeftUrgent));
   });
 
   it("should say so in the list with no quest held, and leave the pane blank", () => {
