@@ -250,6 +250,7 @@ server state and sends intents. ✅
 
 - [ ] Quest log → FS-VHYYH
 - [ ] Quests accepted and turned in at an NPC → FS-VHYYH
+- [ ] Quest items in the inventory → FS-JSMBB
 
 ### Marketplace
 

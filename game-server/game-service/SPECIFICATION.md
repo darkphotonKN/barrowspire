@@ -233,6 +233,7 @@ matchmaking); this service is the engine they feed. ✅
 ### Quests
 
 - [ ] Quests → FS-VHYYH
+- [ ] Quest items → FS-JSMBB
 
 ### Transport
 

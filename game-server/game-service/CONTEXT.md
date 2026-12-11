@@ -859,7 +859,7 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 
 - **Quest** — a task a character **accepts** from a quest giver, advances by what they do in the
   game, and **turns in** for quest rewards. The character's, never the account's. Every kind of
-  quest (a story step, a side quest, later a bounty or an achievement) is the same thing with
+  quest (a part of a story, a side quest, later a bounty or an achievement) is the same thing with
   different settings; there is no per-kind logic.
 - **Quest definition** — what a quest *is*, the same for everyone: its giver, its turn-in NPC, its
   prerequisites, objectives and quest rewards. A data file read at startup, never a database row.
@@ -867,7 +867,17 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Quest state** — one character's standing on one quest: **in progress**, **ready to turn in**,
   **paying out**, **done**. Stored; the only quest data in the database besides owed rewards.
 - **Objective** — one thing a quest asks for: a fact kind, a filter on the fact's attributes, and a
-  count. Its **progress** is the count so far.
+  count. Its **progress** is the count so far. A quest's objectives all count at once unless the
+  definition is `in_order`.
+- **Quest step** (`in_order`, FS-VHYYH R16) — an objective of a quest done in order. Only the
+  **current step**, the first not yet met, counts; a fact that meets it spills nothing into the
+  next. Always "quest step" or "current step" where it could be misread: a monster family's
+  **step** (a variant, step 0) is another thing. *Avoid* "stage": a turn-in's logged **stages**
+  are the reward calls (`turnInStage`).
+- **Objective note** (`note`, FS-VHYYH R4) — the words a definition gives each objective for the
+  quest log, shown once the objective is met: what happened, and for a quest step what comes next.
+  Every objective has one. The met objectives' notes, under the description, are the quest's
+  **notes**. **Never "journal"**: the **Hunter's Journal** is the archer's page (game-client).
 - **Fact** — a statement that something certainly happened in the game: a kind, who did it, a few
   attributes, a count. Published by the feature it happened in, which knows nothing of who
   listens. The quest module's only source of progress. Not an AMQP event and not a message on the
@@ -920,6 +930,19 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Tracker** — the quest module's in-memory copy of a seated character's objectives and progress,
   the thing that counts on the tick. Loaded when the character is seated, saved back, dropped when
   they leave.
+- **Quest item** (FS-JSMBB, ADR-0126; locked 2026-12-11, not built) — something a quest has the
+  character carry, **derived from the quest's state and progress**, never an item: no item
+  instance, no table, nothing in items-service, the bag or the stash. It cannot be used, traded,
+  stored or destroyed; it goes with the quest's abandon or turn-in. Two kinds:
+  - **Delivery item** — given on accept, carried until the quest step that **delivers** it
+    (`delivers`, a talk objective) is met.
+  - **Collected item** — the count of a kill objective that **collects** it (`collects`); its
+    progress is how many are carried.
+  *Avoid* "quest loot" and "quest drop": nothing lands in a **drop pile**.
+- **Collect chance** (`chance`, FS-JSMBB) — the chance a kill that matches a collecting objective
+  raises it by one, rolled once per player credited with the kill who holds the quest. **Never
+  "drop chance"**: that is a kill's loot chance, which the **floor factor**, a **blessing** and the
+  **party bonus** scale; none of them touch a collect chance.
 - *Not a quest:* the mercenary's **contract** and its **Mark** (FS-4EC7Z) are an encounter with its
   own rules. *Avoid* "contract", "mission", "task" and "bounty" for a quest.
 

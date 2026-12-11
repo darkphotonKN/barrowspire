@@ -1056,9 +1056,10 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
 - **Ready to turn in**: the client's words for a quest whose objectives are all met. *Avoid*
   "complete" and "done" for it; a quest is done only after its turn-in.
 - **Quest marker**: the mark over an NPC that has something for this player: an exclamation mark
-  for an **available** quest, a question mark for a held quest **ready to turn in** to them; ready
-  wins. The
-  player's own, unlike the function marker (FS-MRZH7), which everyone sees alike.
+  for an **available** quest, a question mark for a held quest **ready to turn in** to them, and
+  the same question mark over an NPC a held quest in progress still sends the player to **talk**
+  to (its current talk objective; `talk` in code, FS-VHYYH R54). Ready wins, then talk, then
+  available. The player's own, unlike the function marker (FS-MRZH7), which everyone sees alike.
 - **Tracked quest**: a held quest the player keeps on the screen in the **quest tracker**, at most
   three, ticked with the log's Track control or tracked on accepting while there is room. The client's
   own choice, kept in the browser per character and never sent. *Avoid* "pinned", "watched".
@@ -1066,7 +1067,15 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   tracked quests and their progress, foldable to its "Quests" header. Not the **quest log**.
 - **Quest store**: the client's copy of the server's **quest list**, which the quest log, the icon's
   mark, the quest markers and the dialogue rows all read.
-- The client shows progress as the server sends it and never counts a fact itself.
+- **Notes**: the met objectives' **objective notes** (game-service's term), shown under a quest's
+  description in the quest log as they are met. **Never "journal"**, here as for the log.
+- **Quest step**, **current step**: game-service's terms. The quest log shows a stepped quest's
+  steps up to the current one; the quest tracker its current step alone.
+- **Quest items tab** (FS-JSMBB; locked 2026-12-11, not built): the inventory panel's tab beside
+  **Bag** that shows the character's **quest items** (game-service's term: derived from quest
+  progress, never items), one slot each, stacked "×N", look only. Not a bag, not the stash.
+- The client shows progress as the server sends it and never counts a fact itself; quest items
+  are drawn from it, never kept.
 
 ## Dev gallery terms (FS-1819Q)
 
