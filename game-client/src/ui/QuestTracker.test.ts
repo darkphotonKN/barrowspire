@@ -23,6 +23,7 @@ const LINE = 14;
 
 function stage() {
   const made: Made[] = [];
+  const rules: { x1: number; y1: number; x2: number; y2: number }[] = [];
   const chain = (rec: Made, extra: Record<string, unknown> = {}) => {
     const self: Record<string, unknown> = new Proxy(extra, {
       get: (t, prop: string) => {
@@ -45,7 +46,11 @@ function stage() {
   };
   const scene = {
     add: {
-      graphics: () => chain({ kind: "graphics", destroyed: false }),
+      graphics: () =>
+        chain(
+          { kind: "graphics", destroyed: false },
+          { lineBetween: (x1: number, y1: number, x2: number, y2: number) => void rules.push({ x1, y1, x2, y2 }) },
+        ),
       text: (x: number, y: number, words: string) => chain({ kind: "text", words, x, y, destroyed: false }, { width: words.length * 6, height: LINE }),
       zone: (x: number, y: number, width: number, height: number) => chain({ kind: "zone", x, y, width, height, destroyed: false }),
     },
@@ -53,7 +58,7 @@ function stage() {
   const live = () => made.filter((m) => !m.destroyed);
   const words = () => live().filter((m) => m.kind === "text").map((m) => m.words!);
   const zones = () => live().filter((m) => m.kind === "zone");
-  return { scene: scene as never, live, words, zones };
+  return { scene: scene as never, live, words, zones, rules };
 }
 
 const THREE: HeldQuestPayload[] = [
@@ -107,6 +112,25 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
     // (owner, 2026-12-11, at the browser check: the tracker's width is fixed)
     expect(left).toBe(FRAME.x + 6);
     for (const t of texts) expect(t.y!).toBeGreaterThanOrEqual(FRAME.y);
+  });
+
+  it("should set the quests apart: a wider gap between one quest and the next, a thin rule across its middle", () => {
+    const { live, rules } = drawn();
+    const texts = live().filter((m) => m.kind === "text");
+    const at = (w: string) => texts.find((t) => t.words === w)!.y!;
+    const inside = at("Ask the Bellringer about the bell 0 / 1") - (at("The Bell at Night") + LINE);
+    const between = at("The Bell at Night") - (at(returnLine("the Elder")) + LINE);
+    const firstUnderHeader = at("Thin the Dead") - (at(TRACKER_TITLE) + LINE);
+    expect(between).toBeGreaterThan(firstUnderHeader);
+    expect(between).toBeGreaterThanOrEqual(10);
+    expect(inside).toBe(0);
+    // one rule between each two quests, none over the first: across the block, in the gap's middle (owner, 2026-12-11)
+    expect(rules).toHaveLength(2);
+    const firstGapTop = at(returnLine("the Elder")) + LINE;
+    expect(rules[0].y1).toBe(rules[0].y2);
+    expect(rules[0].y1).toBe(firstGapTop + between / 2);
+    expect(rules[0].x1).toBe(FRAME.x + 6);
+    expect(rules[0].x2).toBe(FRAME.x + FRAME.width - 6);
   });
 
   it("should hold its width whatever its quests say, folded or not", () => {

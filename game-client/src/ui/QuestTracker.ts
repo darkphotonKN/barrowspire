@@ -32,6 +32,12 @@ const PAD = 6;
 /** How far a quest's lines stand in from its name: none, every line flush left (owner, 2026-12-11). */
 export const TRACKER_LINE_INDENT = 0;
 const QUEST_GAP = 4;
+/**
+ * Between one quest and the next: a wider gap, a thin rule across its middle, so each quest reads as its
+ * own block (owner, 2026-12-11, at the browser check).
+ */
+const QUEST_SEPARATION = 13;
+const RULE_ALPHA = 0.35;
 const BACKING_ALPHA = 0.55;
 
 type Text = Phaser.GameObjects.Text;
@@ -41,6 +47,8 @@ interface Line {
   text: Text;
   height: number;
   gap: number;
+  /** A rule across the middle of the gap over it: the line opens a quest after another. */
+  rule?: boolean;
   press?: { kind: "fold" } | { kind: "reveal"; questId: string };
 }
 
@@ -127,16 +135,17 @@ export class QuestTracker implements QuestTrackerPiece {
     const header = write(view.title, 12, palette.frameBright);
     const mark = write(view.folded ? TRACKER_FOLD_SHUT : TRACKER_FOLD_OPEN, 12, palette.frameBright);
     lines.push({ text: header, height: header.height, gap: 0, press: { kind: "fold" } });
-    for (const quest of view.quests) {
+    view.quests.forEach((quest, q) => {
       const name = write(quest.name, 13, palette.hudText, { bold: true });
       fitTextWidth(name, quest.name, room);
-      lines.push({ text: name, height: name.height, gap: QUEST_GAP, press: { kind: "reveal", questId: quest.id } });
+      const after = q > 0;
+      lines.push({ text: name, height: name.height, gap: after ? QUEST_SEPARATION : QUEST_GAP, rule: after, press: { kind: "reveal", questId: quest.id } });
       for (const line of quest.lines) {
         const text = write(line.text, 11, line.met ? palette.safe : palette.hudLabel, { wrap: true, indent: true });
         indented.add(text);
         lines.push({ text, height: text.height, gap: 0 });
       }
-    }
+    });
 
     // what fits the room, top down; the rest goes
     const kept = linesThatFit(
@@ -147,8 +156,12 @@ export class QuestTracker implements QuestTrackerPiece {
     const widest = room;
     const left = right - widest;
     let y = frame.y + PAD;
+    const rules = this.scene.add.graphics().setScrollFactor(0).setDepth(QUEST_TRACKER_DEPTH);
+    this.parts.push(rules);
+    rules.lineStyle(1, palette.hudLabel, RULE_ALPHA);
     lines.forEach((line, i) => {
       if (i >= kept) return line.text.destroy();
+      if (line.rule) rules.lineBetween(left, y + line.gap / 2, left + widest, y + line.gap / 2);
       y += line.gap;
       const x = left + (indented.has(line.text) ? TRACKER_LINE_INDENT : 0);
       line.text.setX(x);

@@ -259,7 +259,9 @@ from the Warden ship with it so the engine can be played.
     above the controls badge, so it never meets the corner row, the chat window or the ability
     bar. It is 240 wide; a long name is cut with an ellipsis, an objective's line wraps, and
     lines past the room left are dropped. Light HUD type over one faint backing. (Owner,
-    2026-12-11, at the browser check.)
+    2026-12-11, at the browser check.) Each quest after the first stands a little apart from the
+    one above it, a thin faint rule across the gap between them. (Owner, 2026-12-11, at the
+    browser check.)
 53b. The player chooses which quests are **tracked**, at most three. The log's pane (R49) has a
     Track control, a box ticked while the chosen quest is tracked; with three tracked, an
     untracked quest's Track is held, faint, with a short hint. A quest newly accepted is tracked
