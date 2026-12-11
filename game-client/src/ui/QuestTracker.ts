@@ -4,9 +4,9 @@
  * room, a block against the top-right column's right edge, its words left-aligned inside it (owner,
  * 2026-12-11, at the browser check: quest trackers read from the left). Its header, `Quests` and its fold mark, then each tracked
  * quest's name and under it its lines: an objective's label and `n / count` (a met one in the safe tone), or
- * whom to return to, or the paying-out line. Light HUD type over one faint backing hugging the words, as the
- * column's lines sit on theirs; a name too long for the width is cut, a line wraps inside it, and lines past
- * the room it has are dropped whole.
+ * whom to return to, or the paying-out line. Light HUD type over one faint backing of a fixed width, the room's
+ * whole width whatever the quests say (owner, 2026-12-11, at the browser check); a name too long for the width
+ * is cut, a line wraps inside it, and lines past the room it has are dropped whole.
  *
  * It takes presses only on its header (folding it) and on the names (opening the log on that quest), each
  * over an interactive ground of its own (`uiGround`) at the corner row's depth (ADR-0086 Decision 4: 1000),
@@ -31,8 +31,6 @@ export const QUEST_TRACKER_DEPTH = 1000;
 const PAD = 6;
 /** How far a quest's lines stand in from its name: none, every line flush left (owner, 2026-12-11). */
 export const TRACKER_LINE_INDENT = 0;
-/** The least room between the header's title and its fold mark. */
-const MARK_GAP = 12;
 const QUEST_GAP = 4;
 const BACKING_ALPHA = 0.55;
 
@@ -102,7 +100,7 @@ export class QuestTracker implements QuestTrackerPiece {
   private build(view: QuestTrackerView, frame: Rect): void {
     const right = frame.x + frame.width - PAD;
     const room = frame.width - 2 * PAD;
-    // drawn at the room's left first; moved to the block's left once its widest kept line is known
+    // drawn at the room's left, the block's left: it holds the room's whole width
     const backing = this.scene.add.graphics().setScrollFactor(0).setDepth(QUEST_TRACKER_DEPTH);
     this.parts.push(backing);
     const write = (words: string, px: number, ink: number, look: { italic?: boolean; bold?: boolean; wrap?: boolean; indent?: boolean } = {}) => {
@@ -145,9 +143,8 @@ export class QuestTracker implements QuestTrackerPiece {
       lines.map((l) => l.height + l.gap),
       frame.height - 2 * PAD,
     );
-    const reach = (line: Line) =>
-      line.text === header ? header.width + MARK_GAP + mark.width : line.text.width + (indented.has(line.text) ? TRACKER_LINE_INDENT : 0);
-    const widest = Math.max(0, ...lines.slice(0, kept).map(reach));
+    // the block holds the room's whole width, whatever its quests say (owner, 2026-12-11, at the browser check)
+    const widest = room;
     const left = right - widest;
     let y = frame.y + PAD;
     lines.forEach((line, i) => {

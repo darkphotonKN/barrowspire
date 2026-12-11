@@ -103,10 +103,18 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
     // the fold mark at the header's far right, on the block's edge (owner, 2026-12-11)
     expect(mark.x! + mark.words!.length * 6).toBe(FRAME.x + FRAME.width - 6);
     expect(mark.y).toBe(texts[0].y);
-    // the block's widest line ends on the column's edge, the padding in
-    const right = Math.max(...texts.map((t) => t.x! + t.words!.length * 6));
-    expect(right).toBe(FRAME.x + FRAME.width - 6);
+    // the block holds its width whatever its quests say: its words start at the frame's left, the padding in
+    // (owner, 2026-12-11, at the browser check: the tracker's width is fixed)
+    expect(left).toBe(FRAME.x + 6);
     for (const t of texts) expect(t.y!).toBeGreaterThanOrEqual(FRAME.y);
+  });
+
+  it("should hold its width whatever its quests say, folded or not", () => {
+    for (const folded of [false, true]) {
+      const { live } = drawn(folded);
+      const texts = live().filter((m) => m.kind === "text");
+      expect(texts[0].x).toBe(FRAME.x + 6);
+    }
   });
 
   it("should fold to its header", () => {
