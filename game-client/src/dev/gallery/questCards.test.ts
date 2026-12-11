@@ -113,4 +113,9 @@ describe("the gallery's Quest tab cards", () => {
     for (const c of stacked) expect(questTabCells([c])[0].stack).toMatch(/^×\d+$/);
     expect(QUEST_TAB_CARDS.some((card) => card.carried.length === 0), "no card shows the empty tab").toBe(true);
   });
+
+  it("should carry the shipped quests' items, read from the golden: the Sealed Letter and the Boar Hides (FS-JSMBB R31, R32)", () => {
+    const carried = QUEST_TAB_CARDS.flatMap((card) => card.carried).map((c) => `${c.questId}/${c.item.id}`);
+    expect(carried).toEqual(["the_sealed_letter/letter", "hides_for_the_ploughman/hide"]);
+  });
 });

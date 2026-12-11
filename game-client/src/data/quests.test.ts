@@ -6,6 +6,17 @@ import { QUESTS, questDefinition, questGoldenFaults } from "./quests";
 // FS-VHYYH R8, R59: the client's copy of the quest definitions is the golden file the Go test writes;
 // this test holds the file to its shape, so a server change the client has not caught up with fails here.
 
+/** A shipped quest's place in the golden's list, found by its id: the faults name a quest by its place. */
+function placeOf(id: string): number {
+  const at = golden.quests.findIndex((q) => q.id === id);
+  if (at < 0) throw new Error(`no quest ${id} in the golden`);
+  return at;
+}
+/** The shipped quests the quest-item faults are made on: one that delivers, one that collects, one with no item. */
+const LETTER_AT = placeOf("the_sealed_letter");
+const HIDES_AT = placeOf("hides_for_the_ploughman");
+const STAIR_AT = placeOf("the_first_stair");
+
 /** The golden, deep-copied, with one change made to it. */
 function malformed(change: (file: any) => void): unknown {
   const copy = structuredClone(golden) as any;
@@ -69,22 +80,22 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["an empty page in an objective line", (f) => (f.quests[3].objectives[0].line = ["", "It wasn't."]), "quests[3].objectives[0].line"],
     ["an objective field the client does not know", (f) => (f.quests[1].objectives[0].optional = true), "quests[1].objectives[0].optional"],
     // FS-JSMBB §A R5: quest items
-    ["no quest item list", (f) => delete f.quests[0].quest_items, "quests[0].quest_items"],
-    ["a quest item list that is not a list", (f) => (f.quests[0].quest_items = {}), "quests[0].quest_items"],
-    ["a quest item that is not an object", (f) => (f.quests[4].quest_items[0] = "letter"), "quests[4].quest_items[0]"],
-    ["a quest item with no id", (f) => delete f.quests[4].quest_items[0].id, "quests[4].quest_items[0].id"],
-    ["a quest item with an empty name", (f) => (f.quests[4].quest_items[0].name = ""), "quests[4].quest_items[0].name"],
-    ["a quest item with no description", (f) => delete f.quests[0].quest_items[0].description, "quests[0].quest_items[0].description"],
-    ["a quest item with an icon that is not a string", (f) => (f.quests[0].quest_items[0].icon = 3), "quests[0].quest_items[0].icon"],
-    ["a quest item field the client does not know", (f) => (f.quests[4].quest_items[0].weight = 1), "quests[4].quest_items[0].weight"],
-    ["two quest items with one id", (f) => (f.quests[4].quest_items.push({ ...f.quests[4].quest_items[0] })), "quests[4].quest_items[1].id"],
-    ["delivers naming no quest item of the quest", (f) => (f.quests[4].objectives[0].delivers = "hide"), "quests[4].objectives[0].delivers"],
-    ["collects naming no quest item of the quest", (f) => (f.quests[0].objectives[0].collects = "hyde"), "quests[0].objectives[0].collects"],
-    ["an empty delivers", (f) => (f.quests[4].objectives[0].delivers = ""), "quests[4].objectives[0].delivers"],
-    ["a collecting objective with no source line", (f) => delete f.quests[0].objectives[0].source, "quests[0].objectives[0].source"],
-    ["an empty source line", (f) => (f.quests[0].objectives[0].source = ""), "quests[0].objectives[0].source"],
-    ["a source line on an objective that collects nothing", (f) => (f.quests[3].objectives[0].source = "Somewhere."), "quests[3].objectives[0].source"],
-    ["a collect chance, which the client never reads", (f) => (f.quests[0].objectives[0].chance = 0.6), "quests[0].objectives[0].chance"],
+    ["no quest item list", (f) => delete f.quests[HIDES_AT].quest_items, `quests[${HIDES_AT}].quest_items`],
+    ["a quest item list that is not a list", (f) => (f.quests[HIDES_AT].quest_items = {}), `quests[${HIDES_AT}].quest_items`],
+    ["a quest item that is not an object", (f) => (f.quests[LETTER_AT].quest_items[0] = "letter"), `quests[${LETTER_AT}].quest_items[0]`],
+    ["a quest item with no id", (f) => delete f.quests[LETTER_AT].quest_items[0].id, `quests[${LETTER_AT}].quest_items[0].id`],
+    ["a quest item with an empty name", (f) => (f.quests[LETTER_AT].quest_items[0].name = ""), `quests[${LETTER_AT}].quest_items[0].name`],
+    ["a quest item with no description", (f) => delete f.quests[HIDES_AT].quest_items[0].description, `quests[${HIDES_AT}].quest_items[0].description`],
+    ["a quest item with an icon that is not a string", (f) => (f.quests[HIDES_AT].quest_items[0].icon = 3), `quests[${HIDES_AT}].quest_items[0].icon`],
+    ["a quest item field the client does not know", (f) => (f.quests[LETTER_AT].quest_items[0].weight = 1), `quests[${LETTER_AT}].quest_items[0].weight`],
+    ["two quest items with one id", (f) => (f.quests[LETTER_AT].quest_items.push({ ...f.quests[LETTER_AT].quest_items[0] })), `quests[${LETTER_AT}].quest_items[1].id`],
+    ["delivers naming no quest item of the quest", (f) => (f.quests[LETTER_AT].objectives[0].delivers = "hide"), `quests[${LETTER_AT}].objectives[0].delivers`],
+    ["collects naming no quest item of the quest", (f) => (f.quests[HIDES_AT].objectives[0].collects = "hyde"), `quests[${HIDES_AT}].objectives[0].collects`],
+    ["an empty delivers", (f) => (f.quests[LETTER_AT].objectives[0].delivers = ""), `quests[${LETTER_AT}].objectives[0].delivers`],
+    ["a collecting objective with no source line", (f) => delete f.quests[HIDES_AT].objectives[0].source, `quests[${HIDES_AT}].objectives[0].source`],
+    ["an empty source line", (f) => (f.quests[HIDES_AT].objectives[0].source = ""), `quests[${HIDES_AT}].objectives[0].source`],
+    ["a source line on an objective that collects nothing", (f) => (f.quests[STAIR_AT].objectives[0].source = "Somewhere."), `quests[${STAIR_AT}].objectives[0].source`],
+    ["a collect chance, which the client never reads", (f) => (f.quests[HIDES_AT].objectives[0].chance = 0.6), `quests[${HIDES_AT}].objectives[0].chance`],
   ])("should find a fault in a file with %s", (_, change, where) => {
     const faults = questGoldenFaults(malformed(change));
     expect(faults.some((fault) => fault.startsWith(where)), faults.join("; ")).toBe(true);

@@ -1,6 +1,6 @@
 /**
  * The inventory panel's Quest tab, as a model the panel only draws (FS-JSMBB §C R15–R22; game-client
- * CONTEXT "Quest items tab"). Phaser-free.
+ * CONTEXT "Quest tab"). Phaser-free.
  *
  * - {@link InventoryTabs}: which of the bag area's two tabs, **Bag** and **Quest**, is shown. The panel
  *   opens on Bag every time (R16). The tabs show only in the plain inventory; in stash and forge mode the
@@ -18,6 +18,7 @@ import type { StoreApi } from "zustand";
 import { questDefinition } from "@/data/quests";
 import type { ItemIconName } from "@/render/art/itemIcons";
 import { carriedQuestItems, type CarriedQuestItem, type QuestDefinitions, type QuestStoreState } from "@/stores/questStore";
+import type { QuestItemTipLines } from "./itemTip";
 
 /** The bag area's two tabs (R15). */
 export type InventoryTab = "bag" | "quest";
@@ -30,6 +31,9 @@ export const INVENTORY_TABS: readonly { tab: InventoryTab; label: string }[] = [
 
 /** The empty Quest tab's words, over its grid (R21). */
 export const QUEST_TAB_EMPTY = "You carry nothing for a quest.";
+
+/** The hint line while the Quest tab shows (R20): a quest item takes no gesture; a gear slot hovered keeps the gear hint. */
+export const QUEST_TAB_HINT = "Quest items: look only  //  I, B or Esc: close";
 
 /** What the inventory is open as: the plain inventory, or beside the stash chest or the forge (R17). */
 export type InventoryMode = "plain" | "stash" | "forge";
@@ -83,16 +87,6 @@ export function questItemIcon(key: string): QuestItemIcon {
 /** A collected item's count as the bag's stacks read: "×N" from 2, nothing for 1 (R18, edge state). */
 export function questStackLabel(count: number): string {
   return count > 1 ? `×${count}` : "";
-}
-
-/** A quest item's tip, top to bottom (R19). */
-export interface QuestItemTipLines {
-  name: string;
-  /** "Quest item · <the quest's name>". */
-  quest: string;
-  description: string;
-  /** A collected item's source line, last; none for a delivery item. */
-  source?: string;
 }
 
 /** One cell of the Quest tab (R18). */

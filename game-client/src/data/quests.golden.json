@@ -194,7 +194,7 @@
         "quests": [],
         "min_level": 0
       },
-      "in_order": true,
+      "in_order": false,
       "objectives": [
         {
           "label": "Carry the letter to the Confessor",

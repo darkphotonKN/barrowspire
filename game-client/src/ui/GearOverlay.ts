@@ -171,6 +171,7 @@ import {
 import {
   InventoryTabs,
   QUEST_TAB_EMPTY,
+  QUEST_TAB_HINT,
   questTabCells,
   sameQuestCells,
   type InventoryTab,
@@ -1630,7 +1631,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
   /**
    * The Quest tab's grid (FS-JSMBB R18, R21): the bag's cells, each quest item carried in one, its icon as a
    * plain item's and a collected item's count "×N" in its corner; no rarity, no standing, no row over
-   * capacity. With none carried, the grid says so. The wells go into `wells`.
+   * capacity. With none carried, the grid says so; a status line, while one is set, stands over it as over
+   * the bag. The wells go into `wells`.
    */
   private questGrid(g: ItemGrid, wells: Phaser.GameObjects.Graphics): Phaser.GameObjects.GameObject[] {
     const out: Phaser.GameObjects.GameObject[] = [];
@@ -1640,7 +1642,9 @@ export class GearOverlay implements HudPanel, PurseShelf {
       if (quest) out.push(...this.questItem(cell.rect, quest));
     }
     out.push(...this.gridScrollBar(g));
-    if (!this.questCells.length) out.push(...this.statusLine(g.grid, QUEST_TAB_EMPTY));
+    // a status line stands over the grid as on Bag (a refused gear action's reason), in place of the empty words
+    const line = this.status ?? (this.questCells.length ? undefined : QUEST_TAB_EMPTY);
+    if (line) out.push(...this.statusLine(g.grid, line));
     return out;
   }
 
@@ -1933,9 +1937,13 @@ export class GearOverlay implements HudPanel, PurseShelf {
     return slot ? { kind: "slot", slot } : area("stash");
   }
 
-  /** A grid's area for a drop (G24): its visible rectangle, cells and gaps; none where it is not drawn. */
+  /**
+   * A grid's area for a drop (G24): its visible rectangle, cells and gaps; none where it is not drawn.
+   * The Quest tab's grid is not the bag's: it takes no drop and is never lit as one (FS-JSMBB R20).
+   */
   private areaOf(grid: ItemLocation): Rect | undefined {
-    return grid === "bag" ? this.gear?.grid : this.stashGrid?.grid;
+    if (grid === "bag") return this.questShown() ? undefined : this.gear?.grid;
+    return this.stashGrid?.grid;
   }
 
   /**
@@ -2434,10 +2442,14 @@ export class GearOverlay implements HudPanel, PurseShelf {
     return this.onDrink !== undefined && drinksFromBag(item);
   }
 
-  /** The hint for what is hovered: the stash's, the forge's, Drink over a bag antidote it drinks, else wear or take off. */
+  /**
+   * The hint for what is hovered: the stash's, the forge's, the Quest tab's while it shows and no gear slot
+   * is hovered (FS-JSMBB R20), Drink over a bag antidote it drinks, else wear or take off.
+   */
   private hintFor(at: Hovered | undefined): string {
     if (this.stash) return STASH_HINT;
     if (this.forge) return FORGE_HINT;
+    if (this.questShown() && at?.kind !== "slot") return QUEST_TAB_HINT;
     const item = at?.kind === "bag" ? this.itemOf(at) : undefined;
     return item && this.drinks(item) ? DRINK_HINT : GEAR_HINT;
   }

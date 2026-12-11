@@ -15,6 +15,7 @@ import { palette, toCss } from "@/utils/canvasPalette";
 import {
   DRAG_THRESHOLD,
   DRINK_HINT,
+  GEAR_HINT,
   GearOverlay,
   SORT_LABEL,
   TRASH_LABEL,
@@ -28,7 +29,7 @@ import { carriedKeys, type KeyCell } from "./keyCells";
 import { STASH_CAPACITY } from "./stash";
 import { ANVIL_EMPTY_LINE, ENCHANT_LABEL, FORGE_COLD_LINE, FORGE_HINT, FORGE_TITLE } from "./forge";
 import { buildItemTip } from "./itemTip";
-import { QUEST_TAB_EMPTY, type QuestItemsSource } from "./questItemsTab";
+import { QUEST_TAB_EMPTY, QUEST_TAB_HINT, type QuestItemsSource } from "./questItemsTab";
 import { HIDES_QUEST, LETTER_QUEST, fixtureDefinitions } from "@/data/questItems.fixture";
 import { carriedQuestItems, type CarriedQuestItem } from "@/stores/questStore";
 import {
@@ -4030,6 +4031,64 @@ describe("GearOverlay Quest tab (FS-JSMBB §C R15–R22)", () => {
     q.move(...q.centre(g.slots.head));
     q.press(...q.centre(g.slots.head), 2);
     expect(q.calls.onUnequip).toHaveBeenCalledWith(helm, "head");
+  });
+
+  it("should take no drop of a worn item on the Quest tab's grid, nor light it as a target: the helm stays worn", () => {
+    const q = questOnStage(carried(LETTER, hides(2)));
+    q.pressTab("Quest");
+    const g = gearPanelLayout(q.right, 2);
+    const head = q.centre(g.slots.head);
+    const lit = () => q.outlines.filter((o) => !o.destroyed && o.color === palette.interactable);
+    const [a, b] = g.cells;
+    const gap = [(a.rect.x + a.rect.w + b.rect.x) / 2, a.rect.y + 3] as const;
+    for (const at of [q.questCell(0), q.questCell(3), gap]) {
+      q.press(...head, 0);
+      q.move(head[0] + DRAG_THRESHOLD + 4, head[1]);
+      q.move(...at);
+      // the drag is on (its ghost), yet nothing is edged as taking it
+      expect(q.live().filter((x) => x.alpha === 0.6)).toHaveLength(1);
+      expect(lit()).toHaveLength(0);
+      q.release(...at);
+    }
+    expect(q.calls.onUnequip).not.toHaveBeenCalled();
+    // on Bag the same drop still takes it off
+    q.pressTab("Bag");
+    const bag = gearPanelLayout(q.right, 1);
+    q.press(...head, 0);
+    q.move(head[0] + DRAG_THRESHOLD + 4, head[1]);
+    q.move(...q.centre(bag.cells[3].rect));
+    q.release(...q.centre(bag.cells[3].rect));
+    expect(q.calls.onUnequip).toHaveBeenCalledWith(helm, "head");
+  });
+
+  it("should say the Quest tab's hint while it shows, the gear hint over a gear slot and on Bag", () => {
+    const q = questOnStage(carried(LETTER));
+    expect(q.shown()).toContain(GEAR_HINT);
+    q.pressTab("Quest");
+    expect(q.shown()).toContain(QUEST_TAB_HINT);
+    expect(q.shown()).not.toContain(GEAR_HINT);
+    q.move(...q.questCell(0));
+    expect(q.shown()).toContain(QUEST_TAB_HINT);
+    const g = gearPanelLayout(q.right, 1);
+    q.move(...q.centre(g.slots.head));
+    expect(q.shown()).toContain(GEAR_HINT);
+    q.move(...q.questCell(0));
+    expect(q.shown()).toContain(QUEST_TAB_HINT);
+    q.pressTab("Bag");
+    expect(q.shown()).toContain(GEAR_HINT);
+  });
+
+  it.each([
+    ["with quest items carried", () => carried(LETTER)],
+    ["with none carried, in place of the empty tab's words", () => []],
+  ])("should draw the status line on the Quest tab as on Bag, %s", (_name, items) => {
+    const q = questOnStage(items());
+    q.pressTab("Quest");
+    q.overlay.setStatus("Saving…");
+    expect(q.shown()).toContain("Saving…");
+    expect(q.shown()).not.toContain(QUEST_TAB_EMPTY);
+    q.overlay.setStatus(undefined);
+    expect(q.shown()).not.toContain("Saving…");
   });
 
   it("should say the empty tab's words over its grid with nothing carried (R21)", () => {

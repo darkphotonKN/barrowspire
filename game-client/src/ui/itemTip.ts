@@ -14,7 +14,6 @@ import type Phaser from "phaser";
 import type { ItemStanding, ItemView } from "@/items/itemView";
 import type { RarityToken } from "@/marketplace/rarity";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
-import type { QuestItemTipLines } from "./questItemsTab";
 
 export interface ItemTip {
   container: Phaser.GameObjects.Container;
@@ -234,6 +233,16 @@ export interface KeyTipLines {
   name: string;
   opens: string;
   stays: string;
+}
+
+/** A quest item's tip lines, top to bottom (FS-JSMBB R19). */
+export interface QuestItemTipLines {
+  name: string;
+  /** "Quest item · <the quest's name>". */
+  quest: string;
+  description: string;
+  /** A collected item's source line, last; none for a delivery item. */
+  source?: string;
 }
 
 /**
