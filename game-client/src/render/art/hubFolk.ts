@@ -9,6 +9,8 @@
  * resident of that build. A few residents are their own character instead, and their appearance
  * names a bespoke sheet ({@link BESPOKE_FOLK_SHEETS}; FS-R4MYX R18). Whatever does not resolve
  * falls back to the default villager, never to pixel art. Function NPCs are their own characters, whose role reads from the silhouette.
+ * The notice board is the one NPC that is no person: it is drawn from a prop sheet ({@link npcProp};
+ * FS-S7HGK R17), never through `folkLook`.
  *
  * Pure, so it is tested without a canvas; the scene plays the result through
  * `CharacterAnimator`, as it does a player.
@@ -21,12 +23,31 @@ import { variantClip, type CharacterLook } from "./character";
 export const DEFAULT_RESIDENT_SHEET = "folk_resident_trousers";
 
 /**
+ * The NPCs drawn as a baked prop rather than a person, by function, and the prop's sheet: the
+ * notice board (FS-S7HGK R17). Such an NPC stands still where the server puts it: no folk sheet,
+ * no walk, no facing.
+ */
+export const PROP_NPC_SHEETS = {
+  notice_board: "notice_board",
+} as const satisfies Partial<Record<NPCState["function"], string>>;
+
+/** A function drawn as a prop. */
+type PropFunction = keyof typeof PROP_NPC_SHEETS;
+
+/** The prop sheet an NPC is drawn from, or none for a person (FS-S7HGK R17). */
+export function npcProp(npc: Pick<NPCState, "function">): string | undefined {
+  return Object.hasOwn(PROP_NPC_SHEETS, npc.function)
+    ? PROP_NPC_SHEETS[npc.function as PropFunction]
+    : undefined;
+}
+
+/**
  * Each function NPC's own character. The Elder, the storyteller, is an ordinary townsman; the
  * Confessor keeps his bespoke sheet as a function NPC (FS-8RZ51 § Change: A reset at the
- * Confessor, U30).
+ * Confessor, U30). The notice board is a prop, not here ({@link PROP_NPC_SHEETS}).
  */
 export const FUNCTION_NPC_SHEETS: Record<
-  Exclude<NPCState["function"], "">,
+  Exclude<NPCState["function"], "" | PropFunction>,
   string
 > = {
   storyteller: DEFAULT_RESIDENT_SHEET,
@@ -73,8 +94,9 @@ export function folkLook(
 ): CharacterLook {
   const fallback = { sheet: DEFAULT_RESIDENT_SHEET, variant: undefined };
   if (npc.function !== "") {
-    return Object.hasOwn(FUNCTION_NPC_SHEETS, npc.function)
-      ? { sheet: FUNCTION_NPC_SHEETS[npc.function], variant: undefined }
+    const own: Readonly<Record<string, string>> = FUNCTION_NPC_SHEETS;
+    return Object.hasOwn(own, npc.function)
+      ? { sheet: own[npc.function], variant: undefined }
       : fallback;
   }
 

@@ -16,6 +16,8 @@ export const NPC_NAMES: Readonly<Record<string, string>> = {
   // the hub's function NPCs: the Warden's display name is the Elder (FS-0XMCP R23; FS-VHYYH §H R61)
   warden: "the Elder",
   quartermaster: "the Quartermaster",
+  // the hub's notice board, a fixed NPC (FS-S7HGK R18)
+  notice_board: "the Notice Board",
   // the hub's residents and fixed residents
   alewife: "the Alewife",
   bellringer: "the Bellringer",

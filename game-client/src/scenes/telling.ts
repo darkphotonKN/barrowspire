@@ -29,6 +29,8 @@ export interface DialogueChoice<H = unknown, P = unknown> {
   next?: (host: H) => Dialogue<H, P>;
   /** How it sounds as it is picked, where not its register's (FS-WDM0X § Change: Menu, dialog and notice sounds, M15). */
   sound?: DialogueSound;
+  /** An NPC's own choice that stands after its quest rows, not before them: the notice board's Leave (FS-S7HGK R19). */
+  afterRows?: true;
 }
 
 /** What someone says and offers: a line and its choices, any number of them. */

@@ -77,6 +77,12 @@ export function townMaterials() {
     wool: textured(clothTex(mix("slateLight", "necrotic", 0.25), 50), { side: D, bump: 0.3 }),
     shirt: textured(clothTex(mix("oxblood", "barrowBrown", 0.35), 51), { side: D, bump: 0.3 }),
     pot: plain(mix("ember", "barrowBrown", 0.55), { rough: 0.8 }),
+    // the notice board's papers (FS-S7HGK R17): a fresh sheet, one yellowed by the weather, their ink
+    // and a wax seal; no amber (the board's sigil says it can be spoken to)
+    paper: textured(clothTex(mix("vellum", "vellumFaint", 0.15), 52), { side: D, bump: 0.15 }),
+    paperOld: textured(clothTex(mix("vellumDark", "barrowBrown", 0.2), 53), { side: D, bump: 0.15 }),
+    ink: plain(mix("charcoal", "barrowDeep", 0.4), { rough: 1 }),
+    seal: plain(mix("oxblood", "barrowDeep", 0.2), { rough: 0.5 }),
   };
   return TOWN;
 }
@@ -447,6 +453,66 @@ export function signpost({ notice = null } = {}) {
   }
   // a stone at its foot to wedge it
   g.add(part(new THREE.DodecahedronGeometry(0.1, 0), M.stone, { x: 0.08, y: 0.04, z: 0.06, sy: 0.6 }));
+  return g;
+}
+
+/** The notice board's turn from the viewer: a little off square, so its posts show their depth. */
+const BOARD_FACE = Math.PI / 4 - 0.35;
+
+/**
+ * The notice board (FS-S7HGK R17): two posts holding a planked board under a little pitched hood,
+ * papers pinned over it, some fresh, some weathered, one sealed. Faces the viewer, a little turned;
+ * its footprint stays within a signpost's or so (hubKeepOut.ts), the posts about a tile apart.
+ */
+export function noticeBoard() {
+  const M = materials();
+  const T = townMaterials();
+  const g = new THREE.Group();
+  const b = new THREE.Group();
+  b.rotation.y = BOARD_FACE;
+  g.add(b);
+  const half = 0.55;
+  const top = 1.78;
+  for (const sx of [-1, 1]) b.add(plank(0.1, top, 0.1, M.beam, { x: sx * half, y: top / 2 }));
+  // the board: four planks, a hair apart and each a hair askew, in a dark rim
+  const W = 2 * half - 0.04;
+  const H = 0.78;
+  const cy = 1.22;
+  const R = rng(161);
+  for (let i = 0; i < 4; i++)
+    b.add(plank(W, H / 4 - 0.012, 0.04, M.wood, { y: cy - H / 2 + (i + 0.5) * (H / 4), z: 0.07, rz: (R() - 0.5) * 0.012 }));
+  for (const sy of [-1, 1]) b.add(plank(W + 0.14, 0.05, 0.06, M.woodDark, { y: cy + sy * (H / 2 + 0.02), z: 0.07 }));
+  // its hood: two boards pitched over the top, shedding rain off the papers
+  for (const sz of [-1, 1])
+    b.add(plank(2 * half + 0.34, 0.035, 0.26, M.woodDark, { y: top + 0.06, z: 0.04 + sz * 0.11, rx: sz * 0.5 }));
+  b.add(plank(2 * half + 0.38, 0.05, 0.05, M.beam, { y: top + 0.12, z: 0.04 }));
+  // the papers: [x, y, w, h, tilt, material, lines, sealed]
+  const papers = [
+    [-0.33, 1.36, 0.3, 0.36, 0.05, T.paper, 5, false],
+    [0.02, 1.4, 0.26, 0.3, -0.06, T.paperOld, 4, false],
+    [0.33, 1.33, 0.28, 0.4, 0.03, T.paper, 5, true],
+    [-0.27, 1.0, 0.32, 0.26, -0.04, T.paperOld, 3, false],
+    [0.08, 1.04, 0.24, 0.32, 0.08, T.paper, 4, false],
+    [0.37, 0.97, 0.2, 0.22, -0.1, T.paper, 2, false],
+  ];
+  papers.forEach(([x, y, w, h, tilt, material, lines, sealed], i) => {
+    const z = 0.095 + i * 0.002;
+    const sheet = new THREE.Group();
+    sheet.position.set(x, y, z);
+    sheet.rotation.z = tilt;
+    sheet.add(plank(w, h, 0.006, material));
+    for (let k = 0; k < lines; k++) {
+      const len = (w - 0.08) * (k === lines - 1 ? 0.55 : 0.8 + R() * 0.2);
+      sheet.add(plank(len, 0.014, 0.004, T.ink, { x: -(w - 0.08) / 2 + len / 2, y: h / 2 - 0.08 - k * ((h - 0.12) / lines), z: 0.005 }));
+    }
+    if (sealed) sheet.add(part(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 10), T.seal, { y: -h / 2 + 0.06, z: 0.008, rx: Math.PI / 2 }));
+    // pinned at the top by one nail
+    sheet.add(part(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 6), M.iron, { y: h / 2 - 0.03, z: 0.01, rx: Math.PI / 2 }));
+    b.add(sheet);
+  });
+  // stones at the posts' feet to wedge them
+  for (const sx of [-1, 1])
+    b.add(part(new THREE.DodecahedronGeometry(0.09, 0), M.stone, { x: sx * half + 0.07 * sx, y: 0.035, z: 0.06, sy: 0.6, ry: sx }));
   return g;
 }
 

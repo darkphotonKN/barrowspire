@@ -818,7 +818,8 @@ export interface GateState {
 /**
  * One of the hub's residents. `function` is empty for an ambient NPC; the Elder's is
  * `storyteller` (FS-0XMCP §Requirements 23); the chapel's Confessor, a fixed resident who still
- * sends his `appearance`, is `confessor` (FS-8RZ51 § Change: A reset at the Confessor, U30).
+ * sends his `appearance`, is `confessor` (FS-8RZ51 § Change: A reset at the Confessor, U30); the
+ * hub's notice board, a fixed NPC drawn as a prop, is `notice_board` (FS-S7HGK §E R18).
  */
 export interface NPCState {
   entity_id: UUID;
@@ -828,7 +829,7 @@ export interface NPCState {
    */
   npc_id: string;
   name: string;
-  function: "" | "storyteller" | "storekeeper" | "confessor";
+  function: "" | "storyteller" | "storekeeper" | "confessor" | "notice_board";
   /** How they look, e.g. "green_skirt". Empty for a function NPC. */
   appearance?: string;
   position: Position;

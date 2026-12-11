@@ -2304,6 +2304,34 @@ describe("the town's dialogue through the UI bridge (FS-TQZ5J A2 R29–R31)", ()
   });
 });
 
+// FS-S7HGK §E R19: the board is talked to as an NPC; its card is titled "Notice Board", with no bust and no
+// role line, its one line, then its rows (none here: the golden posts no board quest yet), then Leave.
+describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("should open on E within talk range: titled Notice Board, no bust, no role, its line and Leave", () => {
+    const { hub: raw, ui, answer, keys } = hubOnStage();
+    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const shown: (import("@/ui/uiBridge").ShownDialogue | null)[] = [];
+    ui().bridge.onScreen({ dialogue: (d) => void shown.push(d) });
+    const hub = raw as unknown as Record<string, unknown>;
+    hub.selfEntityID = "me";
+    hub.views = new Map([["me", { pos: { x: 1125, y: 625 } }]]);
+    const board = { entity_id: "board", npc_id: "notice_board", name: "Notice Board", function: "notice_board", position: { x: 1125, y: 555 } };
+    // a drawn board has a body; it still gives no bust
+    const body = { texture: { key: "town-0" }, frame: { name: "notice_board" } };
+    hub.npcs = new Map([["board", { state: board, pos: { x: 1125, y: 555 }, sprite: { getByName: () => body } }]]);
+
+    answer(keys.e);
+
+    expect(shown.at(-1)).toEqual({
+      speaker: { name: "Notice Board" },
+      text: "New notices are pinned at dawn.",
+      options: [{ id: "leave", label: "Leave", register: "cancel", enabled: true }],
+    });
+  });
+});
+
 describe("HubScene quests on an NPC's card (FS-VHYYH R55, R56)", () => {
   afterEach(() => {
     useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null });
@@ -3299,6 +3327,73 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
         standIn(at);
         expect(mark().visible).toBe(hub.npcs.get("elder")!.name.visible);
       }
+    });
+  });
+
+  // FS-S7HGK §E R17–R19: the notice board, a fixed NPC drawn as a baked prop in its grass
+  describe("the notice board (FS-S7HGK R17–R19)", () => {
+    interface BoardView {
+      sprite: Made;
+      name: Made;
+      sigil?: Made;
+      questMark?: Made;
+      anim?: unknown;
+    }
+    interface BoardHub {
+      npcs: Map<string, BoardView>;
+      renderNPCs(npcs: unknown[]): void;
+      easeTowardServerPositions(time: number, delta: number): void;
+    }
+    const BOARD = {
+      entity_id: "board",
+      npc_id: "notice_board",
+      name: "Notice Board",
+      function: "notice_board",
+      position: { x: 1125, y: 555 },
+    };
+
+    function drawn() {
+      const env = town(BAKED);
+      const hub = env.hub as unknown as BoardHub;
+      hub.renderNPCs([BOARD]);
+      // the town's players are too bare to ease: only the NPCs move here
+      (hub as unknown as { views: Map<string, unknown> }).views = new Map();
+      const view = hub.npcs.get("board")!;
+      return { ...env, hub, view, body: view.sprite.children[0] };
+    }
+
+    it("should draw the board from its baked prop sheet, never a person", () => {
+      const { view, body } = drawn();
+      const frame = BAKED.resolve("notice_board", {});
+      if (frame.placeholder) throw new Error("the notice_board sheet is not baked");
+      expect(body.kind).toBe("sprite");
+      expect(body.args.slice(2)).toEqual([frame.texture, frame.frame]);
+      expect(view.anim).toBeUndefined();
+    });
+
+    it("should wear the sigil, the Notice Board plate and a quest mark", () => {
+      const { view } = drawn();
+      expect(view.sigil).toBeDefined();
+      expect(view.questMark).toBeDefined();
+      expect(view.name.args[2]).toBe("Notice Board");
+      expect((view.name.args[3] as { color: string }).color).toBe(toCss(palette.markerFunction));
+    });
+
+    it("should never animate or turn, whatever facing the server sends", () => {
+      const { hub, body } = drawn();
+      const before = [...body.calls];
+      hub.renderNPCs([{ ...BOARD, facing: { x: -1, y: 0 } }]);
+      hub.easeTowardServerPositions(0, 16);
+      hub.easeTowardServerPositions(16, 16);
+      const since = body.calls.slice(before.length);
+      for (const call of ["play", "setTexture", "setFrame", "setFlipX", "setScale"]) expect(since).not.toContain(call);
+    });
+
+    it("should stand the board at the server's place", () => {
+      const { hub, view } = drawn();
+      hub.easeTowardServerPositions(0, 16);
+      const at = iso.worldToScreen(1125, 555);
+      expect([view.sprite.x, view.sprite.y]).toEqual([at.x, at.y]);
     });
   });
 

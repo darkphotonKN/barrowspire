@@ -76,7 +76,8 @@ import {
   type OpenDialogue,
   type Speaker,
 } from "./telling";
-import { buildFolkFigure } from "./folkFigure";
+import { buildFolkFigure, buildPropFigure } from "./folkFigure";
+import { npcProp } from "@/render/art/hubFolk";
 import { POINTS_RETURNED, confessorCard, confessorPriceCard, type OwnPassives } from "./confessorCards";
 import { RESET_PASSIVE_TREE, passiveResetCommands, type ResetHeard } from "@/ui/passiveResetCommands";
 import { v4 as uuid } from "uuid";
@@ -279,6 +280,9 @@ const GRASS: [number, number][] = [
   [560, 520], [640, 740], [820, 480], [880, 820], [1120, 500],
   [1240, 700], [1310, 565], [760, 600], [980, 880], [1400, 780],
   [160, 600], [1880, 480], [520, 780], [1160, 420], [900, 660],
+  // round the notice board at (1125, 555), in its grass (FS-S7HGK R17): beside it, before it and
+  // behind it, clear of the Spire walk and the market stall
+  [1090, 592], [1195, 595], [1150, 510],
 ];
 /**
  * Daylight over the road east (FS-0XMCP R18): the ground beyond the Meadows gate is lighter, a
@@ -486,7 +490,15 @@ const NPC_DIALOGUE: Record<string, (state: HubState) => Dialogue> = {
   }),
   // his reset, in place of his telling (FS-8RZ51 § Change: A reset at the Confessor, U31)
   confessor: ({ passives }) => confessorCard(passives),
+  // no role and no countdown; its rows (the board's quests) stand between its line and Leave (FS-S7HGK R19)
+  notice_board: () => ({
+    line: "New notices are pinned at dawn.",
+    choices: [{ id: "leave", label: "Leave", register: "cancel", afterRows: true }],
+  }),
 };
+
+/** A figure with no head to stand a plate over, a prop's: the plate stands over its frame's top. */
+const STILL_FIGURE = { crown: undefined, artScale: 1 } as const;
 
 /**
  * One player as the scene sees them.
@@ -543,9 +555,10 @@ interface NPCView {
   facing: Facing8;
   /**
    * Their baked sheet (FS-2325V §G), played like a player's. When it is not `baked`, the
-   * placeholder textures below stand in.
+   * placeholder textures below stand in. None for an NPC drawn as a prop (the notice board,
+   * FS-S7HGK R17): it never walks, idles or turns, and gives no bust.
    */
-  anim: CharacterAnimator;
+  anim?: CharacterAnimator;
   /** The placeholder villager texture, which turns by swapping facings; unset otherwise. */
   texture?: string;
   /**
@@ -601,7 +614,12 @@ export class HubScene extends Phaser.Scene {
    */
   private readonly card: DialogueCard<HubScene, Pending> = new DialogueCard<HubScene, Pending>(this, {
     ui: () => this.ui,
-    bodyOf: (entityId) => this.npcs.get(entityId)?.sprite?.getByName("body") as Phaser.GameObjects.Sprite | null | undefined,
+    // a prop has no bust to cut: the notice board's card has none (FS-S7HGK R19)
+    bodyOf: (entityId) => {
+      const npc = this.npcs.get(entityId);
+      if (!npc || npcProp(npc.state)) return undefined;
+      return npc.sprite?.getByName("body") as Phaser.GameObjects.Sprite | null | undefined;
+    },
     pending: () => ({
       soloPending: this.soloPending,
       enterPending: this.enterPending,
@@ -1572,12 +1590,12 @@ export class HubScene extends Phaser.Scene {
       standAt(npc.sprite, npc.pos, 1);
       // folk idle and walk on their own legs, read off the position just drawn
       const body = npc.sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
-      if (npc.anim.baked && body) {
+      if (npc.anim?.baked && body) {
         // a listening resident idles turned to their talker; let go, they face their walk again (R47)
         npc.anim.holdAim(npc.toward);
         npc.anim.show(body, npc.anim.step(npc.pos, time, delta, false));
       }
-      this.placeMarker(npc.sprite, npc.name, npc.anim, npc.sigil, npc.questMark);
+      this.placeMarker(npc.sprite, npc.name, npc.anim ?? STILL_FIGURE, npc.sigil, npc.questMark);
     }
 
     for (const view of this.views.values()) {
@@ -2818,7 +2836,7 @@ export class HubScene extends Phaser.Scene {
       if (existing) {
         existing.target = { x: npc.position.x, y: npc.position.y };
         existing.toward = npc.facing && { x: npc.facing.x, y: npc.facing.y };
-        if (!existing.anim.baked) this.turnPlaceholderNPC(existing);
+        if (existing.anim && !existing.anim.baked) this.turnPlaceholderNPC(existing);
         continue;
       }
 
@@ -2828,9 +2846,13 @@ export class HubScene extends Phaser.Scene {
       // a fixed resident never moves, so they face their work by name (FS-B0H2D R25); everyone
       // else starts facing the viewer and turns as they walk
       const facing = residentFacing(npc.name) ?? "se";
-      // the folk's figure, the field's residents' too (FS-6J5F3 §B R14); a sigil over those the player
-      // deals with for real (FS-MRZH7 req 2, 5, 7)
-      const { anim, villager: texture, body, name } = buildFolkFigure(this, this.art, npc, facing);
+      // the folk's figure, the field's residents' too (FS-6J5F3 §B R14), or a prop's, still, for the
+      // notice board (FS-S7HGK R17); a sigil over those the player deals with for real (FS-MRZH7 req
+      // 2, 5, 7)
+      const prop = npcProp(npc);
+      const { anim, villager: texture, body, name } = prop
+        ? buildPropFigure(this, this.art, npc, prop)
+        : buildFolkFigure(this, this.art, npc, facing);
       const sigil = isFunction ? this.drawSigil() : undefined;
       // this player's quest mark, painted from the quest store as it stands (FS-VHYYH R54)
       const questMark = npc.npc_id ? this.add.graphics().setDepth(MARKER_DEPTH.name) : undefined;
@@ -2838,7 +2860,7 @@ export class HubScene extends Phaser.Scene {
       const pos = { x: npc.position.x, y: npc.position.y };
       const sprite = this.add.container(0, 0, [body]);
       standAt(sprite, pos, 1);
-      this.placeMarker(sprite, name, anim, sigil, questMark);
+      this.placeMarker(sprite, name, anim ?? STILL_FIGURE, sigil, questMark);
 
       const view: NPCView = {
         state: npc,

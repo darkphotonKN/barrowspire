@@ -23,11 +23,13 @@ export interface TownState {
 
 /**
  * A function NPC's glyph (§C.14): the Quartermaster's bag; none for the Elder, who only tells a
- * story (Nick, 2026-11-12: "只是講故事的 NPC 不需要在地圖上標"); a lozenge for any other.
+ * story (Nick, 2026-11-12: "只是講故事的 NPC 不需要在地圖上標"), nor for the notice board
+ * (FS-S7HGK R18); a lozenge for any other.
  */
 const NPC_MARK = new Map<string, MapMarkKind | null>([
   ["storekeeper", "bag"],
   ["storyteller", null],
+  ["notice_board", null],
 ]);
 
 /** The glyph an NPC with `fn` is marked with, or none: an ambient resident (`""`) or the Elder. */

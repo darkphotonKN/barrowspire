@@ -255,8 +255,9 @@ export class QuestTalk<H, P> {
   }
 
   /**
-   * The NPC's own page with the quest rows after its own choices (R55). A choice of its own that turns
-   * the page turns to a page that carries them too.
+   * The NPC's own page with the quest rows after its own choices (R55), but for those of its own marked to
+   * come after the rows (the notice board's Leave, FS-S7HGK R19). A choice of its own that turns the page
+   * turns to a page that carries them too.
    */
   private withRows(npcId: string, first: Dialogue<H, P>, own: Dialogue<H, P>): Dialogue<H, P> {
     const turning = own.choices.map((choice): DialogueChoice<H, P> => {
@@ -273,7 +274,10 @@ export class QuestTalk<H, P> {
         next: () => this.arrive(npcId, first, { kind: row.kind, questId: id, passage: 0 }),
       };
     });
-    return { ...own, choices: [...turning, ...rows] };
+    return {
+      ...own,
+      choices: [...turning.filter((c) => !c.afterRows), ...rows, ...turning.filter((c) => c.afterRows)],
+    };
   }
 
   /** An available quest's choices, on its card's last page (R55): Accept, held while its send is unanswered, and Not now. */

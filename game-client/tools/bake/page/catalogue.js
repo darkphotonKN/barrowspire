@@ -77,6 +77,7 @@ import {
   woodpile,
   sacks,
   signpost,
+  noticeBoard,
   washingPost,
   washingLine,
   flowerBox,
@@ -474,6 +475,8 @@ function townSheets() {
     sheet("woodpile", "woodpile", one(woodpile)),
     sheet("sacks", "sacks", { variants: still(...SACKS.map((v) => () => sacks(v))) }),
     sheet("signpost", "signpost", one(signpost)),
+    // the hub's notice board, drawn at its NPC's place (FS-S7HGK R17)
+    sheet("notice_board", "noticeBoard", one(noticeBoard)),
     sheet("washing_post", "washingPost", one(washingPost)),
     sheet("washing_line", "washingLine", one(washingLine)),
     sheet("flower_box", "flowerBox", { x: still(() => flowerBox("x")), y: still(() => flowerBox("y")) }),
