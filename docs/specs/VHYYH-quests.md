@@ -308,6 +308,9 @@ from the Warden ship with it so the engine can be played.
       strip, held 3.2 s, in a run too (there a little lower, where the run's notification stands,
       clear of the target and boss frames), never the run's coloured notification. Other notices
       keep their own looks. (Owner, 2026-12-11, at the browser check.)
+    - A quest made ready to turn in sounds a small cue, `quest_ready` (two plucked notes, the
+      turn-in chime's own voice, about 0.7 s, quieter), as its line is said; a line held behind
+      the arrival card sounds as it is let go. (Owner, 2026-12-11, at the browser check.)
     - A turn-in sounds the banner's chime alone (below); the Turn in press keeps its own confirm.
       A coins sound on the reward was tried and withdrawn the same day, once the banner moved to
       the turn-in. (Owner, 2026-12-11, at the browser check.)

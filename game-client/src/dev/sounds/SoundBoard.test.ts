@@ -48,8 +48,10 @@ describe("the dev sound board", () => {
       }
     });
 
-    it("should list the banner's own chime first, no longer the party invite's (owner, 2026-12-11)", () => {
-      const [first] = QUEST_SOUND_ROWS;
+    it("should list the ready cue, then the banner's own chime, no longer the party invite's (owner, 2026-12-11)", () => {
+      // the ready cue first, then the banner's chime (owner, 2026-12-11)
+      const [ready, first] = QUEST_SOUND_ROWS;
+      expect(ready.effect).toBe("quest_ready");
       expect(first.effect).toBe(QUEST_BANNER.sound);
       expect(first.effect).toBe("quest_complete");
       expect(first.note).toMatch(/QUEST COMPLETE/);

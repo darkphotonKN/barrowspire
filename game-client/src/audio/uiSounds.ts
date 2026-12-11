@@ -16,8 +16,8 @@ import { gameplaySoundKey, type GameplayEffect } from "./gameplaySounds";
 import { readSfxLevel, sfxGain, type SfxSettingStore } from "./sfxSetting";
 
 /**
- * The owner's 28 effects, named as their files: the 11 window and minimap sounds (S1), then the 16
- * of the menus, dialogs and notices (§ Change M1), then the quest banner's chime
+ * The owner's 29 effects, named as their files: the 11 window and minimap sounds (S1), then the 16
+ * of the menus, dialogs and notices (§ Change M1), then the quest banner's chime and the ready cue
  * (FS-VHYYH R57, owner 2026-12-11). `menu_tab` and `menu_dropdown_*` load now and play nowhere until pass 2 (the chat).
  */
 export const UI_EFFECTS = [
@@ -50,6 +50,8 @@ export const UI_EFFECTS = [
   "notify_important",
   // the QUEST COMPLETE banner's own chime (FS-VHYYH R57; owner, 2026-12-11, at the quests browser check)
   "quest_complete",
+  // a quest made ready to turn in: a small two-note cue (FS-VHYYH R57; owner, 2026-12-11)
+  "quest_ready",
 ] as const;
 
 export type UiEffect = (typeof UI_EFFECTS)[number];

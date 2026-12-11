@@ -1073,3 +1073,11 @@ Owner, at the quests browser check (FS-VHYYH R57). A 29th effect, `quest_reward`
 coins on a turn-in's reward, was added and withdrawn the same day: once the quest complete banner
 moved to the turn-in, its chime alone marks it. The interface effects stay 28, and the rule that
 notices play no sound stands.
+
+## Amendment: the quest ready cue (2026-12-11)
+
+Owner, at the quests browser check (FS-VHYYH R57). A 29th interface effect, `quest_ready`: two
+plucked notes (A4 then D5), the quest complete chime's own voice without its bell, about 0.7 s,
+synthesized for the game, m4a and ogg (S20, S21), at about -27 dBFS RMS. It plays as a quest's
+ready line is said; with the banner's chime it is the only notice that sounds.
+

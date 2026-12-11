@@ -86,14 +86,14 @@ export const QUEST_NOTICE_CARDS: readonly QuestNoticeCard[] = [
     },
   },
   {
-    name: "Quest ready, the town (line only)",
+    name: "Quest ready, the town (line and cue)",
     play: (s) => {
       s.in("hub");
       s.say(madeReady("a_word_with_the_confessor"));
     },
   },
   {
-    name: "Quest ready, a run (line only)",
+    name: "Quest ready, a run (line and cue)",
     play: (s) => {
       s.in("run");
       s.say(madeReady("thin_the_dead"));

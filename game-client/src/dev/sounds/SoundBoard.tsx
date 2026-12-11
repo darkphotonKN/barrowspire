@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { GAMEPLAY_EFFECTS, type GameplayEffect } from "@/audio/gameplaySounds";
 import type { UiEffect } from "@/audio/uiSounds";
 import { QUEST_BANNER } from "@/ui/questBannerModel";
+import { QUEST_READY_SOUND } from "@/ui/questReadyChime";
 import { createSoundBoardPlayer } from "./soundBoardPlayer";
 
 type Kind = "Combat" | "Abilities" | "Coffers" | "Gear";
@@ -33,6 +34,7 @@ const ROWS: Record<GameplayEffect, { kind: Kind; note: string }> = {
  * the banner's chime first: loaded files (FS-WDM0X), played from them. Its notice lines play none.
  */
 const QUEST_SOUNDS = [
+  QUEST_READY_SOUND,
   QUEST_BANNER.sound,
   "dialog_confirm",
   "dialog_cancel",
@@ -54,6 +56,8 @@ const QUEST_NOTES: Record<QuestSound, string> = {
   quest_complete:
     "A quest is turned in: the QUEST COMPLETE banner enters with it, a queued banner at its own turn (FS-VHYYH R57). " +
     "Its own chime: a plucked D-major arpeggio landing on a soft bell (owner, 2026-12-11), no longer the party invite's.",
+  quest_ready:
+    "A quest's objectives are met: its ready line is said with this small cue, the turn-in chime's own voice; a line held behind the arrival card sounds as it is let go (owner, 2026-12-11).",
   dialog_confirm: "Accept on a quest's offer card; Turn in on its turn-in card.",
   dialog_cancel: "Not now on a quest's card; Farewell on its talk or in-progress card; Esc on the card; Keep in the quest log's abandon confirm.",
   menu_click:
