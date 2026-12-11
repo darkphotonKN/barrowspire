@@ -28,7 +28,7 @@ describe("questLogView (FS-VHYYH R49)", () => {
     expect(entry.name).toBe("Thin the Dead");
     expect(entry.description).toContain("Bone Archers hold the Spire's lower halls");
     expect(entry.objectives).toEqual([{ label: "Bone Archers put down", progress: "3 / 10", met: false }]);
-    expect(entry.rewards).toBe("Rewards: 150 gold · 300 experience · Superior Heal Potion");
+    expect(entry.rewards).toBe("Rewards: 150 gold · Superior Heal Potion");
     expect(entry.status).toBeNull();
     expect(entry.abandonable).toBe(true);
   });

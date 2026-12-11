@@ -120,7 +120,7 @@ describe("the offer and progress cards' words (FS-VHYYH R55, R59)", () => {
     const at = (s: string) => line.indexOf(s);
     expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.offer));
     expect(at("Bone Archers put down: 10")).toBeGreaterThan(at(THIN.name));
-    expect(at("Rewards: 150 gold, 300 experience, Superior Heal Potion")).toBeGreaterThan(at("Bone Archers"));
+    expect(at("Rewards: 150 gold, Superior Heal Potion")).toBeGreaterThan(at("Bone Archers"));
   });
 
   it("should put a refusal's words right under the offer line", () => {
@@ -140,7 +140,7 @@ describe("the offer and progress cards' words (FS-VHYYH R55, R59)", () => {
     expect(line.startsWith(THIN.quest_lines.turn_in)).toBe(true);
     const at = (s: string) => line.indexOf(s);
     expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.turn_in));
-    expect(at("Rewards: 150 gold, 300 experience, Superior Heal Potion")).toBeGreaterThan(at(THIN.name));
+    expect(at("Rewards: 150 gold, Superior Heal Potion")).toBeGreaterThan(at(THIN.name));
     expect(line).not.toContain("Bone Archers");
     expect(turnInLine(THIN, "Your bag is full.").startsWith(`${THIN.quest_lines.turn_in}\nYour bag is full.\n`)).toBe(true);
     expect(turnInLine({ ...WORD, rewards: { gold: 0, experience: 0, items: [] } })).not.toContain("Rewards");

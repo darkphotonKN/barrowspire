@@ -95,7 +95,7 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
         "Thin the Dead",
         "Bone Archers put down",
         "3 / 10",
-        "Rewards: 150 gold · 300 experience · Superior Heal Potion",
+        "Rewards: 150 gold · Superior Heal Potion",
         ABANDON,
       ]),
     );

@@ -14,7 +14,6 @@ objectives:
     label: Escape the Spire
 rewards:
   gold: 200
-  experience: 400
 quest_lines:
   offer: |-
     Few walk back out of that door. Go up,

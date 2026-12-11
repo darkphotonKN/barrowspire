@@ -23,7 +23,7 @@
       ],
       "rewards": {
         "gold": 50,
-        "experience": 100,
+        "experience": 0,
         "items": []
       },
       "quest_lines": {
@@ -54,7 +54,7 @@
       ],
       "rewards": {
         "gold": 200,
-        "experience": 400,
+        "experience": 0,
         "items": []
       },
       "quest_lines": {
@@ -84,7 +84,7 @@
       ],
       "rewards": {
         "gold": 150,
-        "experience": 300,
+        "experience": 0,
         "items": [
           {
             "template_id": "aa900000-0000-0000-0000-000000000003",

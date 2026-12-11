@@ -17,7 +17,6 @@ objectives:
     label: Bone Archers put down
 rewards:
   gold: 150
-  experience: 300
   items:
     - template: aa900000-0000-0000-0000-000000000003
       quantity: 1
