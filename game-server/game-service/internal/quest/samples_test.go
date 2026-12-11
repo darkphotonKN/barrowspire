@@ -8,17 +8,30 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// FS-VHYYH §H R61: the three sample quests, all the Warden's. I-VHYYH-3.
+// FS-VHYYH §H R61: the sample quests: three of the Warden's, and the
+// Gravedigger's story (owner, 2026-12-11). I-VHYYH-3.
 
-func TestLoad_ShippedDefinitions_AreTheThreeWardenSamples(t *testing.T) {
+func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "thin_the_dead"}, ids(catalogue.All()))
+	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "thin_the_dead"}, ids(catalogue.All()))
 	for _, d := range catalogue.All() {
-		assert.Equal(t, "warden", d.Giver, "the Warden gives every sample: %s", d.ID)
+		if d.ID == "the_bell_at_night" {
+			continue
+		}
+		assert.Equal(t, "warden", d.Giver, "the Warden gives every sample but the story: %s", d.ID)
 		assert.Equal(t, "warden", d.TurnIn, "and takes every one back: %s", d.ID)
 	}
+
+	story, _ := catalogue.Definition("the_bell_at_night")
+	assert.Equal(t, "gravedigger", story.Giver)
+	assert.Equal(t, "gravedigger", story.TurnIn, "the Gravedigger takes it back")
+	assert.Equal(t, []Objective{{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "bellringer"}, Count: 1, Label: story.Objectives[0].Label, Line: story.Objectives[0].Line}}, story.Objectives)
+	assert.NotEmpty(t, story.Objectives[0].Line, "the Bellringer has something to say")
+	assert.NotEmpty(t, story.Lines.InProgress, "the story has an in-progress line at the Gravedigger")
+	assert.Equal(t, Rewards{Gold: 75}, story.Rewards)
+	assert.Empty(t, story.Prerequisites.Quests)
 
 	talk, _ := catalogue.Definition("a_word_with_the_confessor")
 	assert.Equal(t, []Objective{{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: talk.Objectives[0].Label, Line: talk.Objectives[0].Line}}, talk.Objectives)

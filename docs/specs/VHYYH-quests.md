@@ -266,11 +266,15 @@ from the Warden ship with it so the engine can be played.
 
 ### H. Sample quests (content)
 
-61. Three quests ship, all given by and turned in to the Warden. Names, text and amounts are
+61. Four quests ship: three given by and turned in to the Warden, and a story given by and turned
+    in to the Gravedigger (owner, 2026-12-11, at the browser check). Names, text and amounts are
     drafts and tunables. Each has its offer and turn-in lines; the kill quest also has an
-    in-progress line.
+    in-progress line. None gives experience (owner, 2026-12-11), whatever the lines below say.
     - A talk quest: speak with the Confessor. Gold and experience. It also has an in-progress
       line, and the Confessor's line for its objective. (Owner, 2026-12-11.)
+    - A story quest: the Gravedigger asks who rang the chapel bell in the night; speak with the
+      Bellringer, who has his line for its objective, and return. Gold. It has an in-progress
+      line. (Owner, 2026-12-11.)
     - A kill quest: kill 10 of one monster archetype found on the Spire's first floor, chosen at
       implementation. Gold, experience and one item.
     - An escape quest, requiring the kill quest done: escape the Spire once. Gold and experience.

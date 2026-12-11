@@ -63,6 +63,38 @@
       }
     },
     {
+      "id": "the_bell_at_night",
+      "name": "The Bell at Night",
+      "description": "The chapel bell rang three times last night, and no one in the\ntown had died.\n\nThe Gravedigger wants to know whose hand was on the rope.\nAsk the Bellringer.",
+      "giver": "gravedigger",
+      "turn_in": "gravedigger",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0
+      },
+      "objectives": [
+        {
+          "label": "Ask the Bellringer about the bell",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "bellringer"
+          },
+          "line": "The Gravedigger sent you. He thinks it was me.\nIt wasn't. The rope was moving when I came up the stair,\nand there was no one at the end of it.\nI barred the door after. Tell him that."
+        }
+      ],
+      "rewards": {
+        "gold": 75,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": "Three strokes in the dark, and no one's dead. Not yet.\nAsk the Bellringer who was at the rope. He won't tell me.",
+        "turn_in": "Moving on its own. With no one on it.\nI'll dig one more grave tonight, then. Just in case.\nTake this for your trouble.",
+        "in_progress": "Well? The Bellringer. He'll be somewhere about the square."
+      }
+    },
+    {
       "id": "thin_the_dead",
       "name": "Thin the Dead",
       "description": "Bone Archers hold the Spire's lower halls and shoot down anyone\nwho comes through. Put ten of them down.",

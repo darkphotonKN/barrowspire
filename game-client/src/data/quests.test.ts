@@ -17,8 +17,8 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     expect(questGoldenFaults(golden)).toEqual([]);
   });
 
-  it("should carry the three sample quests (R61)", () => {
-    expect(QUESTS.map((q) => q.id)).toEqual(["a_word_with_the_confessor", "come_back_alive", "thin_the_dead"]);
+  it("should carry the sample quests (R61)", () => {
+    expect(QUESTS.map((q) => q.id)).toEqual(["a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "thin_the_dead"]);
   });
 
   it.each<[string, (file: any) => void, string]>([
@@ -38,8 +38,8 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["a filter value that is not a string", (f) => (f.quests[2].objectives[0].filter.monster = 3), "quests[2].objectives[0].filter"],
     ["negative gold", (f) => (f.quests[0].rewards.gold = -5), "quests[0].rewards.gold"],
     ["no experience", (f) => delete f.quests[0].rewards.experience, "quests[0].rewards.experience"],
-    ["an item with no quantity", (f) => delete f.quests[2].rewards.items[0].quantity, "quests[2].rewards.items[0].quantity"],
-    ["an item with no name", (f) => (f.quests[2].rewards.items[0].name = ""), "quests[2].rewards.items[0].name"],
+    ["an item with no quantity", (f) => delete f.quests[3].rewards.items[0].quantity, "quests[3].rewards.items[0].quantity"],
+    ["an item with no name", (f) => (f.quests[3].rewards.items[0].name = ""), "quests[3].rewards.items[0].name"],
     ["no offer line", (f) => delete f.quests[0].quest_lines.offer, "quests[0].quest_lines.offer"],
     ["an empty turn-in line", (f) => (f.quests[0].quest_lines.turn_in = ""), "quests[0].quest_lines.turn_in"],
     ["an empty in-progress line", (f) => (f.quests[2].quest_lines.in_progress = ""), "quests[2].quest_lines.in_progress"],
