@@ -31,10 +31,10 @@ var questsGoldenPath = filepath.Join("..", "..", "..", "..", "game-client", "src
 // places and item templates the game holds (the wiring's own test holds them
 // to the game's real lists, config/quests_test.go).
 var goldenKnown = Known{
-	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar", "pilgrim", "ploughman", noticeBoard, "smith", "chandler", "alewife", "widower", "veteran", "drover", "penitent"},
+	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar", "pilgrim", "ploughman", noticeBoard, "smith", "chandler", "alewife", "widower", "veteran", "drover", "penitent", "goodwife"},
 	Archetypes:    []string{"boar", "wolf"},
 	Places:        []string{facts.PlaceSpire, "gentle_meadows"},
-	ItemTemplates: map[string]string{"aa900000-0000-0000-0000-000000000002": "Restoring Draught", "aa900000-0000-0000-0000-000000000003": "Superior Heal Potion"},
+	ItemTemplates: map[string]string{"aa900000-0000-0000-0000-000000000002": "Restoring Draught", "aa900000-0000-0000-0000-000000000003": "Superior Heal Potion", "aa900000-0000-0000-0000-000000000004": "Grand Heal Potion"},
 	BagCapacity:   30,
 }
 

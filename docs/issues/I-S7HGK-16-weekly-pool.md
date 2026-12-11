@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-16
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-11]
 labels: [ready-for-agent]
@@ -25,10 +25,10 @@ Six definition files in `game-server/game-service/internal/quest/definitions/`, 
 
 ## Acceptance Criteria
 
-- [ ] The six load with the real known set (`config/quests_test.go`) and are in the golden with `cadence: weekly`; none gives experience.
-- [ ] Each tier holds the kinds X24 names (a test reading the pool's weekly quests by tier and commission kind).
-- [ ] A level 1–4 character's weekly posting is one of the tier-one three, a level 5+ one of the tier-two three.
-- [ ] game-service `make test`; client vitest (`npcNames.test.ts` holds every named NPC) green.
+- [x] The six load with the real known set (`config/quests_test.go`) and are in the golden with `cadence: weekly`; none gives experience.
+- [x] Each tier holds the kinds X24 names (a test reading the pool's weekly quests by tier and commission kind).
+- [x] A level 1–4 character's weekly posting is one of the tier-one three, a level 5+ one of the tier-two three.
+- [x] game-service `make test`; client vitest (`npcNames.test.ts` holds every named NPC) green.
 
 ## Expected files
 

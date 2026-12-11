@@ -1,0 +1,55 @@
+# FS-S7HGK §Change X24–X27: the weekly pool's tier-one hunt, levels 1 to 4
+# (cadence: weekly). The Drover's notice: fifty wolves killed in the Gentle
+# Meadows, where the dens are; a wolf on any other ground gives nothing
+# (config/quests_test.go holds the place and the creature there). A week's
+# ask, ten times the Cottar's day (X25). Given and taken back at the notice
+# board; the text is the Drover's. Gold and two Restoring Draughts (X26), no
+# experience (X5). Names, text, counts and amounts are drafts (X27).
+id: board_weekly_wolves_at_the_fold
+name: Wolves at the Fold
+description: |-
+  The Drover brings the town's flocks in from the Meadows at the end
+  of the week, and the wolves have learned the road. He wants the
+  packs thinned before he drives them: fifty wolves, killed at their
+  dens.
+
+  Where: the wolf dens of the Gentle Meadows, down the road out of
+  the town's east gate.
+giver: notice_board
+poster: drover
+cadence: weekly
+prerequisites:
+  max_level: 4
+objectives:
+  - kind: monster_killed
+    filter:
+      monster: wolf
+      place: gentle_meadows
+    count: 50
+    label: Meadow wolves killed
+    note: |-
+      Fifty wolves dead by their dens. The Drover's notice is still on
+      the board; take your pay from there.
+rewards:
+  gold: 600
+  items:
+    - template: aa900000-0000-0000-0000-000000000002
+      quantity: 2
+quest_lines:
+  offer:
+    - |-
+      FIFTY WOLVES, before I bring the flocks in. They've learned the
+      road and they wait for us on it, every week the same.
+    - |-
+      I'm not paying for a few. Fifty, at the dens, and the week's
+      wages are pinned here when it's done. — the Drover
+  in_progress: |-
+    The Drover's notice. Someone has been keeping a tally in the
+    margin, and it is not yet fifty.
+  turn_in:
+    - |-
+      A fat purse is pinned under the Drover's notice, and two
+      stoppered draughts tied to it with a bit of halter.
+    - |-
+      "Brought them in without losing one. First time this year. The
+      draughts are for the road back." — the Drover

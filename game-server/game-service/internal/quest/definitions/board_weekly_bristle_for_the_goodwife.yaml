@@ -1,0 +1,63 @@
+# FS-S7HGK §Change X24–X27: the weekly pool's tier-one collection, levels 1
+# to 4 (cadence: weekly). The Goodwife's notice: fifteen Boar Bristles, each
+# boar killed in the Gentle Meadows a 0.5 chance of one, rolled for each
+# holder apart (FS-JSMBB R10, R11). Boars elsewhere give none
+# (config/quests_test.go holds the place and the creature there). The
+# bristle's icon is generic: the icon set has no bristle and FS-JSMBB keeps
+# out per-item art. Gold and two Restoring Draughts (X26), no experience
+# (X5). Names, text, chance and amounts are drafts (X27).
+id: board_weekly_bristle_for_the_goodwife
+name: Bristle for the Goodwife
+description: |-
+  The Goodwife binds brushes for the whole town, and her bristle has
+  run out. She has posted for fifteen hanks of boar bristle, a week's
+  hunting in the Meadows.
+
+  Where: the Gentle Meadows, down the road out of the town's east
+  gate.
+giver: notice_board
+poster: goodwife
+cadence: weekly
+prerequisites:
+  max_level: 4
+quest_items:
+  - id: bristle
+    name: Boar Bristle
+    description: A hank of coarse black bristle, stiff as wire and greasy at the root.
+    icon: generic
+objectives:
+  - kind: monster_killed
+    filter:
+      monster: boar
+      place: gentle_meadows
+    count: 15
+    collects: bristle
+    chance: 0.5
+    source: Pulled from boars in the Gentle Meadows.
+    note: |-
+      Fifteen hanks of bristle, tied in a bundle. The Goodwife's notice
+      says to leave them at the board.
+rewards:
+  gold: 650
+  items:
+    - template: aa900000-0000-0000-0000-000000000002
+      quantity: 2
+quest_lines:
+  offer:
+    - |-
+      WANTED: BOAR BRISTLE, fifteen good hanks. Every broom and brush in
+      this town is mine, and I've not a hair left to bind with.
+    - |-
+      From the backs of the boars, not the bellies. Leave them here and
+      I'll pay the week's worth. — the Goodwife
+  in_progress: |-
+    The Goodwife's notice. A worn-down brush has been pinned beside it,
+    as if to show what she's reduced to.
+  turn_in:
+    - |-
+      You leave the bristle in the box under the Goodwife's notice. When
+      you look again there's a purse in its place, and two draughts.
+    - |-
+      "Good stiff bristle. The town will be swept by Sunday. The
+      draughts are my own brewing; don't tell the Herbwife." — the
+      Goodwife

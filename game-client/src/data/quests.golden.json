@@ -643,6 +643,375 @@
       "quest_items": []
     },
     {
+      "id": "board_weekly_ash_for_the_confessor",
+      "name": "Ash for the Confessor",
+      "description": "The Confessor marks the penitents' brows with barrow ash, and the\nchapel's urn is empty. The ash he wants is the Spire's own, from the\ndead of its second floor. He has posted for twenty measures.\n\nWhere: the Spire's second floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "confessor",
+      "cadence": "weekly",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Barrow Ash",
+          "count": 20,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "2",
+            "place": "spire"
+          },
+          "note": "Twenty measures of barrow ash. The Confessor's notice says to\nleave them at the board.",
+          "collects": "ash",
+          "source": "Scraped from the dead on the Spire's second floor."
+        }
+      ],
+      "rewards": {
+        "gold": 1500,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000004",
+            "name": "Grand Heal Potion",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "ASH, twenty measures, from the dead of the Spire's second floor.\nIt is the only ash that marks a penitent truly.",
+          "Leave it here, and the chapel will pay what it can. This week it\ncan pay well. — the Confessor"
+        ],
+        "turn_in": [
+          "You leave the ash in the box under the Confessor's notice. In its\nplace: a purse, and two flasks sealed with the chapel's wax.",
+          "\"The urn is full again. Go with the chapel's thanks, and its\nflasks.\" — the Confessor"
+        ],
+        "in_progress": [
+          "The Confessor's notice. A grey thumbprint has been pressed into its\ncorner."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "ash",
+          "name": "Barrow Ash",
+          "description": "A measure of fine grey ash in a cloth pouch. It is cold, and stays\ncold in the hand.",
+          "icon": "pouch"
+        }
+      ]
+    },
+    {
+      "id": "board_weekly_bristle_for_the_goodwife",
+      "name": "Bristle for the Goodwife",
+      "description": "The Goodwife binds brushes for the whole town, and her bristle has\nrun out. She has posted for fifteen hanks of boar bristle, a week's\nhunting in the Meadows.\n\nWhere: the Gentle Meadows, down the road out of the town's east\ngate.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "goodwife",
+      "cadence": "weekly",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Boar Bristle",
+          "count": 15,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "boar",
+            "place": "gentle_meadows"
+          },
+          "note": "Fifteen hanks of bristle, tied in a bundle. The Goodwife's notice\nsays to leave them at the board.",
+          "collects": "bristle",
+          "source": "Pulled from boars in the Gentle Meadows."
+        }
+      ],
+      "rewards": {
+        "gold": 650,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "WANTED: BOAR BRISTLE, fifteen good hanks. Every broom and brush in\nthis town is mine, and I've not a hair left to bind with.",
+          "From the backs of the boars, not the bellies. Leave them here and\nI'll pay the week's worth. — the Goodwife"
+        ],
+        "turn_in": [
+          "You leave the bristle in the box under the Goodwife's notice. When\nyou look again there's a purse in its place, and two draughts.",
+          "\"Good stiff bristle. The town will be swept by Sunday. The\ndraughts are my own brewing; don't tell the Herbwife.\" — the\nGoodwife"
+        ],
+        "in_progress": [
+          "The Goodwife's notice. A worn-down brush has been pinned beside it,\nas if to show what she's reduced to."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "bristle",
+          "name": "Boar Bristle",
+          "description": "A hank of coarse black bristle, stiff as wire and greasy at the root.",
+          "icon": "generic"
+        }
+      ]
+    },
+    {
+      "id": "board_weekly_fifty_on_the_third_floor",
+      "name": "Fifty on the Third Floor",
+      "description": "The Gravedigger has posted again for the third floor, and this time\nfor the week: fifty of whatever stands there, put down before it\ncomes down the stair to him.\n\nWhere: the Spire's third floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "gravedigger",
+      "cadence": "weekly",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Third-floor monsters put down",
+          "count": 50,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "3",
+            "place": "spire"
+          },
+          "note": "Fifty of them put down on the third floor. The Gravedigger's pay\nis on the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 1400,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000004",
+            "name": "Grand Heal Potion",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "FIFTY, on the third floor, this week. Fifteen a day doesn't keep\nup with what comes down that stair.",
+          "Every one you put down up there is one I don't bury down here.\nThe pay's pinned here, and it's a week's. — the Gravedigger"
+        ],
+        "turn_in": [
+          "The heaviest purse yet is pinned under the Gravedigger's notice,\nand two great flasks wrapped in sacking.",
+          "\"Fifty. I slept a whole night through. The flasks were a dead\nman's; he won't miss them.\" — the Gravedigger"
+        ],
+        "in_progress": [
+          "The Gravedigger's notice. Under it, in charcoal, a row of marks, and\na gap where the rest should be."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_weekly_the_alewifes_feast",
+      "name": "The Alewife's Feast",
+      "description": "The Alewife is setting a feast at the end of the week and has more\nto arrange than one pair of hands can. She has posted for someone to\nrun it about the town for her.\n\nWhere: the Alewife, behind the counter in the inn's taproom.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "alewife",
+      "cadence": "weekly",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": true,
+      "objectives": [
+        {
+          "label": "Ask the Alewife about her feast",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "alewife"
+          },
+          "line": [
+            "You read my notice? Good. The whole town at the long tables, the week's end.",
+            "I need candles from the Chandler, a roast from the Meadows, and\na spit strong enough to turn it. I can't leave this counter.",
+            "Start with the Chandler. She's at her pew in the chapel."
+          ],
+          "note": "The Alewife wants candles, a roast and a spit. First, the\nChandler's candles.\n\nWhere: the Chandler, at her pew in the chapel."
+        },
+        {
+          "label": "Ask the Chandler for the feast's candles",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "chandler"
+          },
+          "line": [
+            "For the Alewife's feast? Four dozen, then, and the tall ones for the tables.",
+            "I'll have them at the inn by the week's end. Tell her she owes me a seat."
+          ],
+          "note": "The Chandler will send the candles. Now the roast: twenty boars\nfrom the Meadows.\n\nWhere: the Gentle Meadows, down the road out of the town's east\ngate."
+        },
+        {
+          "label": "Meadow boars killed for the roast",
+          "count": 20,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "boar",
+            "place": "gentle_meadows"
+          },
+          "note": "Twenty boars for the roast. Last, a spit to turn them on: the\nSmith's.\n\nWhere: the Smith, at the forge in the smithy."
+        },
+        {
+          "label": "Ask the Smith for a spit",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "smith"
+          },
+          "line": [
+            "A spit for twenty boars? She doesn't want a spit, she wants a bridge.",
+            "He turns back to the forge, and a moment later the bellows are\ngoing. Tell her it'll be there. And save me a seat by the fire."
+          ],
+          "note": "The Smith will forge the spit. Candles, roast and spit are seen\nto: go back to the notice board for the Alewife's pay."
+        }
+      ],
+      "rewards": {
+        "gold": 700,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 3
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "A FEAST at the inn, the week's end, the whole town at the long\ntables. I've the ale. I've not the rest.",
+          "Come to the taproom and I'll tell you what wants fetching. The\npay's pinned here when it's all done. — the Alewife"
+        ],
+        "turn_in": [
+          "A purse is pinned under the Alewife's notice, and three draughts\nin a row beside it, corked with the inn's own stoppers.",
+          "\"Best feast this town's had. You'll eat at my table any night\nyou like.\" — the Alewife"
+        ],
+        "in_progress": [
+          "The Alewife's notice, a list of things pinned under it, some of\nthem crossed out."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_weekly_three_times_past_the_third",
+      "name": "Three Times Past the Third",
+      "description": "The Veteran's last dare, for the week: climb past the Spire's third\nfloor, not once but three times. It takes three climbs, each one\npast the third floor, and he will not count a step back down.\n\nWhere: the Spire's third floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "veteran",
+      "cadence": "weekly",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Climb past the third floor",
+          "count": 3,
+          "kind": "floor_passed",
+          "filter": {
+            "floor": "3"
+          },
+          "note": "Three times past the third floor, three climbs. The Veteran's\npurse is pinned to the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 1300,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000004",
+            "name": "Grand Heal Potion",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "Once past the third floor is luck. I did it once. Three times in\na week is something else, and I never managed it.",
+          "Three climbs, three times past the third. Then come back and take\nwhat I've pinned here. — the Veteran"
+        ],
+        "turn_in": [
+          "The Veteran's purse is where the notice said, and his own flask\nwith it, the one he carried up the Spire.",
+          "\"Three times. You've done what I couldn't. Keep the flask.\" — the Veteran"
+        ],
+        "in_progress": [
+          "The Veteran's notice. Three stairs are drawn under it, and someone\nhas started crossing them off."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_weekly_wolves_at_the_fold",
+      "name": "Wolves at the Fold",
+      "description": "The Drover brings the town's flocks in from the Meadows at the end\nof the week, and the wolves have learned the road. He wants the\npacks thinned before he drives them: fifty wolves, killed at their\ndens.\n\nWhere: the wolf dens of the Gentle Meadows, down the road out of\nthe town's east gate.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "drover",
+      "cadence": "weekly",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Meadow wolves killed",
+          "count": 50,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "wolf",
+            "place": "gentle_meadows"
+          },
+          "note": "Fifty wolves dead by their dens. The Drover's notice is still on\nthe board; take your pay from there."
+        }
+      ],
+      "rewards": {
+        "gold": 600,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "FIFTY WOLVES, before I bring the flocks in. They've learned the\nroad and they wait for us on it, every week the same.",
+          "I'm not paying for a few. Fifty, at the dens, and the week's\nwages are pinned here when it's done. — the Drover"
+        ],
+        "turn_in": [
+          "A fat purse is pinned under the Drover's notice, and two\nstoppered draughts tied to it with a bit of halter.",
+          "\"Brought them in without losing one. First time this year. The\ndraughts are for the road back.\" — the Drover"
+        ],
+        "in_progress": [
+          "The Drover's notice. Someone has been keeping a tally in the\nmargin, and it is not yet fifty."
+        ]
+      },
+      "quest_items": []
+    },
+    {
       "id": "hides_for_the_ploughman",
       "name": "Hides for the Ploughman",
       "description": "The Ploughman's harness has rotted through, and the ox will not\npull in rope. Boar hide makes the only leather that lasts. Bring\nhim five.\n\nWhere: the Gentle Meadows, down the road out of the town's\neast gate.",

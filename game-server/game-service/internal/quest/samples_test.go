@@ -17,8 +17,8 @@ import (
 // note (R4). Then the two quest-item samples, the Herbwife's sealed letter and
 // the Ploughman's boar hides (FS-JSMBB §F R31–R33). Then the notice board's
 // tier one, six board quests (FS-S7HGK §F R25, R26, R28), and its tier two,
-// six more (R27, R28).
-// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6, I-S7HGK-7.
+// six more (R27, R28); then its weekly pool, three per tier (§Change X24–X27).
+// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6, I-S7HGK-7, I-S7HGK-16.
 
 func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
@@ -29,6 +29,8 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 		"board_past_the_first_floor", "board_past_the_second_floor", "board_the_bellringers_debt",
 		"board_the_chandlers_parcel", "board_the_cottars_wolves", "board_the_drovers_wager",
 		"board_the_penitents_confession", "board_the_third_floor", "board_the_widowers_question",
+		"board_weekly_ash_for_the_confessor", "board_weekly_bristle_for_the_goodwife", "board_weekly_fifty_on_the_third_floor",
+		"board_weekly_the_alewifes_feast", "board_weekly_three_times_past_the_third", "board_weekly_wolves_at_the_fold",
 		"hides_for_the_ploughman", "the_bell_at_night", "the_fever_broke", "the_first_stair", "the_sealed_letter", "thin_the_dead", "who_held_the_rope",
 	}, ids(catalogue.All()))
 	for _, d := range catalogue.All() {
@@ -310,11 +312,11 @@ func TestLoad_ShippedDefinitions_BoardTierOne_OneOfEachKind(t *testing.T) {
 
 	var tierOne []string
 	for _, d := range catalogue.All() {
-		if d.IsBoardQuest() && d.Prerequisites.MaxLevel == 4 {
+		if d.IsBoardQuest() && d.Cadence == CadenceDaily && d.Prerequisites.MaxLevel == 4 {
 			tierOne = append(tierOne, d.ID)
 		}
 	}
-	assert.Len(t, tierOne, 6, "tier one holds the six")
+	assert.Len(t, tierOne, 6, "the daily tier one holds the six")
 }
 
 // FS-S7HGK §F R25, R27, R28: the notice board's tier two, level 5 and up. Six
@@ -435,16 +437,17 @@ func TestLoad_ShippedDefinitions_BoardTierTwo_TheirKindsAndRewards(t *testing.T)
 
 	var tierTwo []string
 	for _, d := range catalogue.All() {
-		if d.IsBoardQuest() && d.Prerequisites.MinLevel == 5 {
+		if d.IsBoardQuest() && d.Cadence == CadenceDaily && d.Prerequisites.MinLevel == 5 {
 			tierTwo = append(tierTwo, d.ID)
 		}
 	}
-	assert.Len(t, tierTwo, 6, "tier two holds the six")
+	assert.Len(t, tierTwo, 6, "the daily tier two holds the six")
 }
 
 // FS-S7HGK §C R9, R10 over the shipped pool: a level-1 character is posted
 // tier one alone, a level-5 one tier two alone, and tier two's five kinds
-// mean a day's three never hold both of its hunts. I-S7HGK-7.
+// mean a day's three never hold both of its hunts. The daily posting draws
+// only daily quests, never a weekly one (§Change X3). I-S7HGK-7, I-S7HGK-16.
 func TestPosting_ShippedPool_ATierPerLevelAndNeverBothKills(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
@@ -452,7 +455,7 @@ func TestPosting_ShippedPool_ATierPerLevelAndNeverBothKills(t *testing.T) {
 	tierOf := func(level int) map[string]bool {
 		in := map[string]bool{}
 		for _, d := range catalogue.All() {
-			if d.IsBoardQuest() && d.Prerequisites.holdsLevel(level) {
+			if d.IsBoardQuest() && d.Cadence == CadenceDaily && d.Prerequisites.holdsLevel(level) {
 				in[d.ID] = true
 			}
 		}
@@ -475,4 +478,175 @@ func TestPosting_ShippedPool_ATierPerLevelAndNeverBothKills(t *testing.T) {
 			assert.Len(t, kinds, postedCount, "level %d: three kinds of work, never both hunts: %v", level, posted)
 		}
 	}
+}
+
+// FS-S7HGK §Change X24–X27: the notice board's weekly pool. Six weekly board
+// quests, three per tier: tier one (levels 1 to 4) a hunt, a collection and an
+// errand to several townsfolk in order; tier two (level 5 and up) a hunt, a
+// repeated climb and a collection. Larger asks than a day's (X25), gold four
+// to five times a day's and Restoring Draughts or Grand Heal Potions (X26),
+// never experience. Each has its offer, turn-in and in-progress lines, an
+// objective note per objective, a line on every talk step and a description
+// ending with where to go (X27). I-S7HGK-16.
+func TestLoad_ShippedDefinitions_BoardWeekly_TheirTiersKindsAndRewards(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+
+	draught := func(quantity int) []ItemReward {
+		return []ItemReward{{TemplateID: "aa900000-0000-0000-0000-000000000002", Name: "Restoring Draught", Quantity: quantity}}
+	}
+	grand := func(quantity int) []ItemReward {
+		return []ItemReward{{TemplateID: "aa900000-0000-0000-0000-000000000004", Name: "Grand Heal Potion", Quantity: quantity}}
+	}
+	meadows := func(monster string) map[string]string {
+		return map[string]string{facts.AttrMonster: monster, facts.AttrPlace: "gentle_meadows"}
+	}
+	floor := func(n string) map[string]string {
+		return map[string]string{facts.AttrPlace: facts.PlaceSpire, facts.AttrFloor: n}
+	}
+	talk := func(npc string) Objective {
+		return Objective{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: npc}, Count: 1}
+	}
+	cases := []struct {
+		id         string
+		tier       int
+		poster     string
+		kind       commission
+		inOrder    bool
+		objectives []Objective
+		gold       int
+		items      []ItemReward
+	}{
+		{
+			id: "board_weekly_wolves_at_the_fold", tier: 1, poster: "drover", kind: commissionKill,
+			objectives: []Objective{{Kind: facts.KindMonsterKilled, Filter: meadows("wolf"), Count: 50}},
+			gold:       600, items: draught(2),
+		},
+		{
+			id: "board_weekly_bristle_for_the_goodwife", tier: 1, poster: "goodwife", kind: commissionCollect,
+			objectives: []Objective{{Kind: facts.KindMonsterKilled, Filter: meadows("boar"), Count: 15, Collects: "bristle", Chance: 0.5, Source: "Pulled from boars in the Gentle Meadows."}},
+			gold:       650, items: draught(2),
+		},
+		{
+			id: "board_weekly_the_alewifes_feast", tier: 1, poster: "alewife", kind: commissionErrand, inOrder: true,
+			objectives: []Objective{talk("alewife"), talk("chandler"), {Kind: facts.KindMonsterKilled, Filter: meadows("boar"), Count: 20}, talk("smith")},
+			gold:       700, items: draught(3),
+		},
+		{
+			id: "board_weekly_fifty_on_the_third_floor", tier: 2, poster: "gravedigger", kind: commissionKill,
+			objectives: []Objective{{Kind: facts.KindMonsterKilled, Filter: floor("3"), Count: 50}},
+			gold:       1400, items: grand(2),
+		},
+		{
+			id: "board_weekly_three_times_past_the_third", tier: 2, poster: "veteran", kind: commissionClimb,
+			objectives: []Objective{{Kind: facts.KindFloorPassed, Filter: map[string]string{facts.AttrFloor: "3"}, Count: 3}},
+			gold:       1300, items: grand(1),
+		},
+		{
+			id: "board_weekly_ash_for_the_confessor", tier: 2, poster: "confessor", kind: commissionCollect,
+			objectives: []Objective{{Kind: facts.KindMonsterKilled, Filter: floor("2"), Count: 20, Collects: "ash", Chance: 0.4, Source: "Scraped from the dead on the Spire's second floor."}},
+			gold:       1500, items: grand(2),
+		},
+	}
+	kinds := map[int][]commission{}
+	for _, tc := range cases {
+		t.Run(tc.id, func(t *testing.T) {
+			d, ok := catalogue.Definition(tc.id)
+			require.True(t, ok)
+			assert.True(t, d.IsBoardQuest())
+			assert.Equal(t, CadenceWeekly, d.Cadence, "posted once a week")
+			assert.Equal(t, noticeBoard, d.Giver)
+			assert.Equal(t, noticeBoard, d.TurnIn, "taken back at the board")
+			assert.Equal(t, tc.poster, d.Poster)
+			if tc.tier == 1 {
+				assert.Zero(t, d.Prerequisites.MinLevel)
+				assert.Equal(t, 4, d.Prerequisites.MaxLevel, "tier one, levels 1 to 4")
+			} else {
+				assert.Equal(t, 5, d.Prerequisites.MinLevel, "tier two, level 5 and up")
+				assert.Zero(t, d.Prerequisites.MaxLevel, "no top to tier two")
+			}
+			assert.Empty(t, d.Prerequisites.Quests, "a board quest has no quest prerequisites")
+			assert.Equal(t, tc.kind, commissionKind(d))
+			assert.Equal(t, tc.inOrder, d.InOrder)
+			require.Len(t, d.Objectives, len(tc.objectives))
+			got := make([]Objective, len(d.Objectives))
+			for i, o := range d.Objectives {
+				assert.NotEmpty(t, o.Note, "objective %d's note", i+1)
+				assert.NotEmpty(t, o.Label, "objective %d's label", i+1)
+				if o.Kind == facts.KindNPCTalked {
+					assert.NotEmpty(t, o.Line, "the NPC talked to has a line for it")
+				}
+				o.Label, o.Note, o.Line = "", "", nil
+				got[i] = o
+			}
+			assert.Equal(t, tc.objectives, got)
+			assert.Equal(t, Rewards{Gold: tc.gold, Items: tc.items}, d.Rewards, "gold and items, never experience")
+			assert.NotEmpty(t, d.Lines.Offer)
+			assert.NotEmpty(t, d.Lines.TurnIn)
+			assert.NotEmpty(t, d.Lines.InProgress, "a board quest has its in-progress line")
+			assert.Contains(t, d.Description, "\n\nWhere: ", "the description ends with where to go")
+		})
+		kinds[tc.tier] = append(kinds[tc.tier], tc.kind)
+	}
+	assert.Equal(t, map[int][]commission{
+		1: {commissionKill, commissionCollect, commissionErrand},
+		2: {commissionKill, commissionClimb, commissionCollect},
+	}, kinds, "tier one a hunt, a collection and an errand; tier two a hunt, a climb and a collection")
+
+	bristle, _ := catalogue.Definition("board_weekly_bristle_for_the_goodwife")
+	require.Len(t, bristle.QuestItems, 1)
+	assert.Equal(t, []QuestItem{{ID: "bristle", Name: "Boar Bristle", Description: bristle.QuestItems[0].Description, Icon: "generic"}}, bristle.QuestItems)
+	assert.Equal(t, "Boar Bristle", bristle.Objectives[0].Label, "a collecting objective's label is its item's name")
+	ash, _ := catalogue.Definition("board_weekly_ash_for_the_confessor")
+	require.Len(t, ash.QuestItems, 1)
+	assert.Equal(t, []QuestItem{{ID: "ash", Name: "Barrow Ash", Description: ash.QuestItems[0].Description, Icon: "pouch"}}, ash.QuestItems)
+	assert.Equal(t, "Barrow Ash", ash.Objectives[0].Label)
+	for _, d := range []Definition{bristle, ash} {
+		assert.NotEmpty(t, d.QuestItems[0].Description, d.ID)
+	}
+	climb, _ := catalogue.Definition("board_weekly_three_times_past_the_third")
+	assert.Contains(t, climb.Description, "three climbs", "a run passes a floor once, so three passes are three climbs (X25)")
+
+	var weekly []string
+	for _, d := range catalogue.All() {
+		if d.Cadence == CadenceWeekly {
+			weekly = append(weekly, d.ID)
+		}
+	}
+	assert.Len(t, weekly, 6, "the weekly pool holds the six")
+}
+
+// FS-S7HGK §Change X3, X24 over the shipped pool: a character's weekly
+// posting is one weekly quest of their own tier: one of tier one's three at
+// levels 1 to 4, one of tier two's three from level 5; over many weeks and
+// characters every one of a tier is drawn. The daily posting never draws a
+// weekly quest (TestPosting_ShippedPool_ATierPerLevelAndNeverBothKills).
+// I-S7HGK-16.
+func TestPosting_ShippedWeeklyPool_OneOfTheTierPerLevel(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+
+	tierOf := func(level int) map[string]bool {
+		in := map[string]bool{}
+		for _, d := range catalogue.All() {
+			if d.IsBoardQuest() && d.Cadence == CadenceWeekly && d.Prerequisites.holdsLevel(level) {
+				in[d.ID] = true
+			}
+		}
+		return in
+	}
+	tierOne, tierTwo := tierOf(1), tierOf(5)
+	require.Len(t, tierOne, 3)
+	require.Len(t, tierTwo, 3)
+	drawn := map[string]bool{}
+	for w := 2900; w < 3100; w++ {
+		character := uuid.New()
+		for level, tier := range map[int]map[string]bool{1: tierOne, 4: tierOne, 5: tierTwo, 30: tierTwo} {
+			posted := catalogue.posting(CadenceWeekly, w, character, level).quests
+			require.Len(t, posted, weeklyPostedCount, "level %d: one weekly quest", level)
+			assert.True(t, tier[posted[0]], "level %d is posted %s", level, posted[0])
+			drawn[posted[0]] = true
+		}
+	}
+	assert.Len(t, drawn, 6, "every weekly quest of each tier is drawn over the weeks: %v", drawn)
 }

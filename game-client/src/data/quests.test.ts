@@ -32,7 +32,7 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     expect(questGoldenFaults(golden)).toEqual([]);
   });
 
-  it("should carry the sample quests: cut to four at the browser check, then the story's second part (R61; owner, 2026-12-11), then the two quest-item samples (FS-JSMBB §F), then the notice board's tier one and tier two (FS-S7HGK §F R26, R27)", () => {
+  it("should carry the sample quests: cut to four at the browser check, then the story's second part (R61; owner, 2026-12-11), then the two quest-item samples (FS-JSMBB §F), then the notice board's tier one and tier two (FS-S7HGK §F R26, R27), then its weekly pool (§Change X24)", () => {
     expect(QUESTS.map((q) => q.id)).toEqual([
       "board_a_marked_one",
       "board_boar_tusks_for_the_smith",
@@ -46,6 +46,12 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
       "board_the_penitents_confession",
       "board_the_third_floor",
       "board_the_widowers_question",
+      "board_weekly_ash_for_the_confessor",
+      "board_weekly_bristle_for_the_goodwife",
+      "board_weekly_fifty_on_the_third_floor",
+      "board_weekly_the_alewifes_feast",
+      "board_weekly_three_times_past_the_third",
+      "board_weekly_wolves_at_the_fold",
       "hides_for_the_ploughman",
       "the_bell_at_night",
       "the_fever_broke",
@@ -151,7 +157,7 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
       expect(quest.poster, quest.id).toBe("");
     }
     // FS-S7HGK §F R26, R27: the board's tier one, levels 1 to 4, each pinned by one of the town folk; its tier two,
-    // level 5 and up, the marked one a plain notice with no poster
+    // level 5 and up, the marked one a plain notice with no poster; then the weekly pool's three per tier (§Change X24)
     const board = QUESTS.filter((q) => q.giver === "notice_board");
     expect(board.map((q) => [q.id, q.poster, q.prerequisites.min_level, q.prerequisites.max_level])).toEqual([
       ["board_a_marked_one", "", 5, 0],
@@ -166,6 +172,12 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
       ["board_the_penitents_confession", "penitent", 5, 0],
       ["board_the_third_floor", "gravedigger", 5, 0],
       ["board_the_widowers_question", "widower", 0, 4],
+      ["board_weekly_ash_for_the_confessor", "confessor", 5, 0],
+      ["board_weekly_bristle_for_the_goodwife", "goodwife", 0, 4],
+      ["board_weekly_fifty_on_the_third_floor", "gravedigger", 5, 0],
+      ["board_weekly_the_alewifes_feast", "alewife", 0, 4],
+      ["board_weekly_three_times_past_the_third", "veteran", 5, 0],
+      ["board_weekly_wolves_at_the_fold", "drover", 0, 4],
     ]);
   });
 
@@ -179,8 +191,11 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     expect(questGoldenFaults(board)).toEqual([]);
   });
 
-  it("should read a board quest's cadence, daily for the shipped pool, and none for every other quest (FS-S7HGK §Change X1, X6, X18)", () => {
-    for (const quest of QUESTS) expect(quest.cadence, quest.id).toBe(quest.giver === "notice_board" ? "daily" : "");
+  it("should read a board quest's cadence, weekly for the weekly pool, daily for the rest of the shipped pool, and none for every other quest (FS-S7HGK §Change X1, X6, X18, X24)", () => {
+    const cadenceOf = (quest: (typeof QUESTS)[number]) =>
+      quest.giver !== "notice_board" ? "" : quest.id.startsWith("board_weekly_") ? "weekly" : "daily";
+    for (const quest of QUESTS) expect(quest.cadence, quest.id).toBe(cadenceOf(quest));
+    expect(QUESTS.filter((q) => q.cadence === "weekly")).toHaveLength(6);
   });
 
   it("should accept a weekly board quest (FS-S7HGK §Change X18)", () => {
