@@ -792,3 +792,4 @@ Content
 - Cadences other than daily and weekly; a weekly quest that is not a board quest.
 - A server-time offset for the client's countdown.
 - A new sound, new art, a new HUD piece, or a change to the mailbox's letter panel.
+- *(Owner, 2026-12-12: no sweep of offline characters at the rollover; they are withdrawn at their next load.)*
