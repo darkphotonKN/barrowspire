@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-6
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-2, I-S7HGK-3]
 labels: [ready-for-agent]
@@ -32,10 +32,10 @@ Extend `goldenKnown` with the NPCs and archetypes they name (`wolf`, the new NPC
 
 ## Acceptance Criteria
 
-- [ ] All six load at startup against the real `questKnown()`; each names only ids the game holds.
-- [ ] Their kinds are six distinct commission kinds; every one is in tier one (`max_level: 4`).
-- [ ] Gold and items as above; none gives experience.
-- [ ] The golden is regenerated; game-service `make test` and client vitest green.
+- [x] All six load at startup against the real `questKnown()`; each names only ids the game holds.
+- [x] Their kinds are six distinct commission kinds; every one is in tier one (`max_level: 4`).
+- [x] Gold and items as above; none gives experience.
+- [x] The golden is regenerated; game-service `make test` and client vitest green.
 
 ## Expected files
 

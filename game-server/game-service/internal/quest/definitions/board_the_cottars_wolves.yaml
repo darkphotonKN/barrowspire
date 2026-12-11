@@ -1,0 +1,52 @@
+# FS-S7HGK §F R26: tier one's hunt, levels 1 to 4. The Cottar's notice: five
+# wolves killed in the Gentle Meadows, where the dens are; a wolf on any other
+# ground gives nothing (config/quests_test.go holds the place and the creature
+# there). Given and taken back at the notice board; the text is the Cottar's.
+# Gold and a Restoring Draught (R28), no experience. Names, text, counts and
+# amounts are drafts (R29).
+id: board_the_cottars_wolves
+name: The Cottar's Wolves
+description: |-
+  Something has been at the Cottar's sheep three nights running, and
+  the tracks in the mud are wolves'. The packs have come down from
+  their dens in the Meadows. Kill five of them.
+
+  Where: the wolf dens of the Gentle Meadows, down the road out of
+  the town's east gate.
+giver: notice_board
+poster: cottar
+prerequisites:
+  max_level: 4
+objectives:
+  - kind: monster_killed
+    filter:
+      monster: wolf
+      place: gentle_meadows
+    count: 5
+    label: Meadow wolves killed
+    note: |-
+      Five wolves dead by their dens. The Cottar's notice is still on
+      the board; take your pay from there.
+rewards:
+  gold: 130
+  items:
+    - template: aa900000-0000-0000-0000-000000000002
+      quantity: 1
+quest_lines:
+  offer:
+    - |-
+      WOLVES. Three nights now they've been at my sheep, and I've
+      two lambs left and a boy who's not well enough to sit up with them.
+    - |-
+      They come down from the dens in the Meadows. Kill five and
+      I'll leave your pay pinned here. — the Cottar
+  in_progress: |-
+    The Cottar's notice, a fresh line scratched under it:
+    "Still at them. Five, I said."
+  turn_in:
+    - |-
+      A purse is pinned under the Cottar's notice, and a stoppered
+      bottle with it.
+    - |-
+      "Quiet last night, first time in a week. The draught was the
+      Herbwife's, for the boy. He's better. You have it." — the Cottar
