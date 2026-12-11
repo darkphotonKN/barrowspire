@@ -18,7 +18,8 @@ import (
 
 	- a seat's load (load, module.go): the character not seated at the
 	  rollover has theirs withdrawn before their list is sent;
-	- the rollover push (I-S7HGK-13), through withdrawEnded too.
+	- the rollover push (board_rollover.go, pushSeat): each seated
+	  character's, before their list is sent.
 
 	In progress, the row is deleted, its progress and quest items with it.
 	Ready to turn in, it is deleted with a letter of its whole reward written
@@ -46,7 +47,7 @@ type endedQuest struct {
 * written over; the tracker re-reads what is stored.
 *
 * The one entry point of the withdrawal: a seat's load calls it, and the
-* rollover push (I-S7HGK-13) is to call it the same way: periods read, then
+* rollover push (pushSeat) calls it the same way: periods read, then
 * the save, then this, then the list.
 **/
 func (m *Module) withdrawEnded(ctx context.Context, memberID uuid.UUID, t *tracker, now boardPeriodsNow) {

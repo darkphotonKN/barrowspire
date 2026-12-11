@@ -140,13 +140,17 @@ type Module struct {
 	// rolloverAfter is Run's timer to the next rollover (FS-S7HGK §D R15):
 	// time.After in production
 	rolloverAfter func(time.Duration) <-chan time.Time
+	// pushTimeout bounds the rollover push's work on one seat, the wait
+	// for the member's guard included (FS-S7HGK §Change X15):
+	// rolloverPushTimeout in production
+	pushTimeout time.Duration
 }
 
 // NewModule is the quest module over the catalogue, keeping state in store
 // and paying turn-ins through payers. Bind gives it the game before the game
 // serves anyone; Run saves what it counts.
 func NewModule(catalogue *Catalogue, store Store, payers Payers) *Module {
-	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry(), collectRoll: rand.Float64, now: time.Now, periods: defaultBoardPeriods, weeklyPeriods: defaultWeeklyPeriods, rolloverAfter: time.After}
+	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry(), collectRoll: rand.Float64, now: time.Now, periods: defaultBoardPeriods, weeklyPeriods: defaultWeeklyPeriods, rolloverAfter: time.After, pushTimeout: rolloverPushTimeout}
 }
 
 // Bind gives the module the game it asks and sends through. Called once at

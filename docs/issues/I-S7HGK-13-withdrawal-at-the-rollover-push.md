@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-13
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-12]
 labels: [ready-for-agent]
@@ -18,11 +18,11 @@ Implements FS-S7HGK §Change: Board quests expire at the rollover; weekly quests
 
 ## Acceptance Criteria
 
-- [ ] Fake clock crossing a daily rollover: a seat's ended daily quest is withdrawn (ready → one letter) and its list sent without it; a weekly quest of the current week is untouched.
-- [ ] Crossing a weekly rollover alone (tunables moved apart): the weekly quest is withdrawn.
-- [ ] Both at once: one list per seat.
-- [ ] A seat with no tracker is skipped; a seat whose save fails is sent its list but not withdrawn.
-- [ ] Existing rollover tests (re-arm, early fire, step) still hold; game-service `make test` green.
+- [x] Fake clock crossing a daily rollover: a seat's ended daily quest is withdrawn (ready → one letter) and its list sent without it; a weekly quest of the current week is untouched.
+- [x] Crossing a weekly rollover alone (tunables moved apart): the weekly quest is withdrawn.
+- [x] Both at once: one list per seat.
+- [x] A seat with no tracker is skipped; a seat whose save fails is sent its list but not withdrawn.
+- [x] Existing rollover tests (re-arm, early fire, step) still hold; game-service `make test` green.
 
 ## Expected files
 
