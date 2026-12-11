@@ -74,3 +74,7 @@ func (c *Client) MarkLetterRead(ctx context.Context, req *pb.MarkLetterReadReque
 func (c *Client) ClaimLetter(ctx context.Context, req *pb.ClaimLetterRequest) (*pb.ClaimLetterResponse, error) {
 	return pb.NewNotificationServiceClient(c.conn).ClaimLetter(ctx, req)
 }
+
+func (c *Client) DeleteLetter(ctx context.Context, req *pb.DeleteLetterRequest) (*pb.DeleteLetterResponse, error) {
+	return pb.NewNotificationServiceClient(c.conn).DeleteLetter(ctx, req)
+}

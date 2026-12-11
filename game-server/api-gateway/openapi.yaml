@@ -3365,6 +3365,63 @@ paths:
       summary: List my letters
       tags:
         - mailbox
+  /api/mail/letters/{letterId}:
+    delete:
+      description: "Deletes one letter from the signed-in member's mailbox, for them alone and for good: it no longer shows in their letters or counts in their summary, and every other member's mailbox is unchanged. A letter can be deleted when it has no enclosures, its enclosures were taken, or it has expired; read or unread does not matter. Refused (400) as LETTER_HAS_ENCLOSURES (enclosures not yet taken on a letter not expired; take them first) or LETTER_CLAIM_IN_PROGRESS (a claim of it is running or half done; repeat later). A letter not in the member's mailbox, or already deleted, is 404."
+      operationId: delete-letter
+      parameters:
+        - description: Letter id.
+          in: path
+          name: letterId
+          required: true
+          schema:
+            description: Letter id.
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Unauthorized
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SeamError"
+          description: Service Unavailable
+      security:
+        - bearerAuth: []
+      summary: Delete a letter
+      tags:
+        - mailbox
   /api/mail/letters/{letterId}/claim:
     post:
       description: "Takes every enclosure of one of the signed-in member's letters at once: its items into the member's stash, then its gold into their wallet, and marks the letter read. The member is taken from the token. Never pays out twice; a claim that fails can simply be repeated. Refused (400) as LETTER_EXPIRED, NOTHING_TO_CLAIM (no enclosures), LETTER_ALREADY_CLAIMED, LETTER_CLAIM_IN_PROGRESS (another claim of it is running) or STASH_FULL (nothing taken; free slots and repeat). A letter not addressed to the member is 404. 503 when items or wallet is unreachable; repeat later."

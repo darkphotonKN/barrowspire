@@ -28,6 +28,8 @@ func TestRefuse_CrossesGRPCAsFailedPreconditionWithTheReason(t *testing.T) {
 		errcode.EnclosureInvalid, errcode.UnknownItemTemplate, errcode.UnknownItemInstance,
 		errcode.LetterRecipientsInvalid, errcode.LetterExpired,
 		errcode.NothingToClaim, errcode.LetterAlreadyClaimed, errcode.LetterClaimInProgress,
+		// FS-1GZGD §Change: Delete letters, L7
+		errcode.LetterHasEnclosures,
 		// FS-F692V §Req 5
 		errcode.LeadingBidLowered,
 		// FS-ZE43K §Requirements 8

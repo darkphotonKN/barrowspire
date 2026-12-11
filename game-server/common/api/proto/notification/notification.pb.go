@@ -1630,6 +1630,86 @@ func (x *ClaimLetterResponse) GetGold() int64 {
 	return 0
 }
 
+type DeleteLetterRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LetterId      string                 `protobuf:"bytes,1,opt,name=letter_id,json=letterId,proto3" json:"letter_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteLetterRequest) Reset() {
+	*x = DeleteLetterRequest{}
+	mi := &file_api_proto_notification_notification_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteLetterRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteLetterRequest) ProtoMessage() {}
+
+func (x *DeleteLetterRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_notification_notification_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteLetterRequest.ProtoReflect.Descriptor instead.
+func (*DeleteLetterRequest) Descriptor() ([]byte, []int) {
+	return file_api_proto_notification_notification_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *DeleteLetterRequest) GetLetterId() string {
+	if x != nil {
+		return x.LetterId
+	}
+	return ""
+}
+
+type DeleteLetterResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteLetterResponse) Reset() {
+	*x = DeleteLetterResponse{}
+	mi := &file_api_proto_notification_notification_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteLetterResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteLetterResponse) ProtoMessage() {}
+
+func (x *DeleteLetterResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_notification_notification_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteLetterResponse.ProtoReflect.Descriptor instead.
+func (*DeleteLetterResponse) Descriptor() ([]byte, []int) {
+	return file_api_proto_notification_notification_proto_rawDescGZIP(), []int{27}
+}
+
 var File_api_proto_notification_notification_proto protoreflect.FileDescriptor
 
 const file_api_proto_notification_notification_proto_rawDesc = "" +
@@ -1757,7 +1837,10 @@ const file_api_proto_notification_notification_proto_rawDesc = "" +
 	"\vclaim_state\x18\x02 \x01(\tR\n" +
 	"claimState\x12\x19\n" +
 	"\bitem_ids\x18\x03 \x03(\tR\aitemIds\x12\x12\n" +
-	"\x04gold\x18\x04 \x01(\x03R\x04gold2\x96\x06\n" +
+	"\x04gold\x18\x04 \x01(\x03R\x04gold\"2\n" +
+	"\x13DeleteLetterRequest\x12\x1b\n" +
+	"\tletter_id\x18\x01 \x01(\tR\bletterId\"\x16\n" +
+	"\x14DeleteLetterResponse2\xed\x06\n" +
 	"\x13NotificationService\x12X\n" +
 	"\x0fGetNotification\x12!.notification.NotificationRequest\x1a\".notification.NotificationResponse\x12s\n" +
 	"\x16MarkNotificationAsRead\x12+.notification.MarkNotificationAsReadRequest\x1a,.notification.MarkNotificationAsReadResponse\x12\x7f\n" +
@@ -1767,7 +1850,8 @@ const file_api_proto_notification_notification_proto_rawDesc = "" +
 	"\vListLetters\x12 .notification.ListLettersRequest\x1a!.notification.ListLettersResponse\x12Y\n" +
 	"\x11GetMailboxSummary\x12&.notification.GetMailboxSummaryRequest\x1a\x1c.notification.MailboxSummary\x12[\n" +
 	"\x0eMarkLetterRead\x12#.notification.MarkLetterReadRequest\x1a$.notification.MarkLetterReadResponse\x12R\n" +
-	"\vClaimLetter\x12 .notification.ClaimLetterRequest\x1a!.notification.ClaimLetterResponseBJZHgithub.com/darkphotonKN/barrowspire-server/common/api/proto/notificationb\x06proto3"
+	"\vClaimLetter\x12 .notification.ClaimLetterRequest\x1a!.notification.ClaimLetterResponse\x12U\n" +
+	"\fDeleteLetter\x12!.notification.DeleteLetterRequest\x1a\".notification.DeleteLetterResponseBJZHgithub.com/darkphotonKN/barrowspire-server/common/api/proto/notificationb\x06proto3"
 
 var (
 	file_api_proto_notification_notification_proto_rawDescOnce sync.Once
@@ -1781,7 +1865,7 @@ func file_api_proto_notification_notification_proto_rawDescGZIP() []byte {
 	return file_api_proto_notification_notification_proto_rawDescData
 }
 
-var file_api_proto_notification_notification_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_api_proto_notification_notification_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_api_proto_notification_notification_proto_goTypes = []any{
 	(*NotificationRequest)(nil),                // 0: notification.NotificationRequest
 	(*NotificationList)(nil),                   // 1: notification.NotificationList
@@ -1809,30 +1893,32 @@ var file_api_proto_notification_notification_proto_goTypes = []any{
 	(*MarkLetterReadResponse)(nil),             // 23: notification.MarkLetterReadResponse
 	(*ClaimLetterRequest)(nil),                 // 24: notification.ClaimLetterRequest
 	(*ClaimLetterResponse)(nil),                // 25: notification.ClaimLetterResponse
-	(*structpb.Struct)(nil),                    // 26: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),              // 27: google.protobuf.Timestamp
-	(*items.ItemSnapshot)(nil),                 // 28: items.ItemSnapshot
+	(*DeleteLetterRequest)(nil),                // 26: notification.DeleteLetterRequest
+	(*DeleteLetterResponse)(nil),               // 27: notification.DeleteLetterResponse
+	(*structpb.Struct)(nil),                    // 28: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),              // 29: google.protobuf.Timestamp
+	(*items.ItemSnapshot)(nil),                 // 30: items.ItemSnapshot
 }
 var file_api_proto_notification_notification_proto_depIdxs = []int32{
-	26, // 0: notification.NotificationList.data:type_name -> google.protobuf.Struct
-	27, // 1: notification.NotificationList.created_at:type_name -> google.protobuf.Timestamp
-	27, // 2: notification.NotificationList.updated_at:type_name -> google.protobuf.Timestamp
+	28, // 0: notification.NotificationList.data:type_name -> google.protobuf.Struct
+	29, // 1: notification.NotificationList.created_at:type_name -> google.protobuf.Timestamp
+	29, // 2: notification.NotificationList.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 3: notification.NotificationResponse.notifications:type_name -> notification.NotificationList
 	8,  // 4: notification.LetterRecipient.members:type_name -> notification.MemberList
 	9,  // 5: notification.EnclosureRequest.template:type_name -> notification.TemplateEnclosureRequest
 	10, // 6: notification.EnclosureRequest.copy:type_name -> notification.CopyEnclosureRequest
 	7,  // 7: notification.SendLetterRequest.recipient:type_name -> notification.LetterRecipient
 	11, // 8: notification.SendLetterRequest.enclosures:type_name -> notification.EnclosureRequest
-	27, // 9: notification.SendLetterRequest.expires_at:type_name -> google.protobuf.Timestamp
+	29, // 9: notification.SendLetterRequest.expires_at:type_name -> google.protobuf.Timestamp
 	13, // 10: notification.SendLetterResponse.letters:type_name -> notification.SentLetter
-	27, // 11: notification.SendLetterResponse.expires_at:type_name -> google.protobuf.Timestamp
-	28, // 12: notification.ItemEnclosure.item:type_name -> items.ItemSnapshot
+	29, // 11: notification.SendLetterResponse.expires_at:type_name -> google.protobuf.Timestamp
+	30, // 12: notification.ItemEnclosure.item:type_name -> items.ItemSnapshot
 	15, // 13: notification.Enclosure.item:type_name -> notification.ItemEnclosure
-	27, // 14: notification.Letter.sent_at:type_name -> google.protobuf.Timestamp
-	27, // 15: notification.Letter.expires_at:type_name -> google.protobuf.Timestamp
+	29, // 14: notification.Letter.sent_at:type_name -> google.protobuf.Timestamp
+	29, // 15: notification.Letter.expires_at:type_name -> google.protobuf.Timestamp
 	16, // 16: notification.Letter.enclosures:type_name -> notification.Enclosure
 	17, // 17: notification.ListLettersResponse.letters:type_name -> notification.Letter
-	27, // 18: notification.MailboxSummary.newest_letter_at:type_name -> google.protobuf.Timestamp
+	29, // 18: notification.MailboxSummary.newest_letter_at:type_name -> google.protobuf.Timestamp
 	0,  // 19: notification.NotificationService.GetNotification:input_type -> notification.NotificationRequest
 	3,  // 20: notification.NotificationService.MarkNotificationAsRead:input_type -> notification.MarkNotificationAsReadRequest
 	5,  // 21: notification.NotificationService.MarkAllNotificationsAsRead:input_type -> notification.MarkAllNotificationsAsReadRequest
@@ -1841,16 +1927,18 @@ var file_api_proto_notification_notification_proto_depIdxs = []int32{
 	20, // 24: notification.NotificationService.GetMailboxSummary:input_type -> notification.GetMailboxSummaryRequest
 	22, // 25: notification.NotificationService.MarkLetterRead:input_type -> notification.MarkLetterReadRequest
 	24, // 26: notification.NotificationService.ClaimLetter:input_type -> notification.ClaimLetterRequest
-	2,  // 27: notification.NotificationService.GetNotification:output_type -> notification.NotificationResponse
-	4,  // 28: notification.NotificationService.MarkNotificationAsRead:output_type -> notification.MarkNotificationAsReadResponse
-	6,  // 29: notification.NotificationService.MarkAllNotificationsAsRead:output_type -> notification.MarkAllNotificationsAsReadResponse
-	14, // 30: notification.NotificationService.SendLetter:output_type -> notification.SendLetterResponse
-	19, // 31: notification.NotificationService.ListLetters:output_type -> notification.ListLettersResponse
-	21, // 32: notification.NotificationService.GetMailboxSummary:output_type -> notification.MailboxSummary
-	23, // 33: notification.NotificationService.MarkLetterRead:output_type -> notification.MarkLetterReadResponse
-	25, // 34: notification.NotificationService.ClaimLetter:output_type -> notification.ClaimLetterResponse
-	27, // [27:35] is the sub-list for method output_type
-	19, // [19:27] is the sub-list for method input_type
+	26, // 27: notification.NotificationService.DeleteLetter:input_type -> notification.DeleteLetterRequest
+	2,  // 28: notification.NotificationService.GetNotification:output_type -> notification.NotificationResponse
+	4,  // 29: notification.NotificationService.MarkNotificationAsRead:output_type -> notification.MarkNotificationAsReadResponse
+	6,  // 30: notification.NotificationService.MarkAllNotificationsAsRead:output_type -> notification.MarkAllNotificationsAsReadResponse
+	14, // 31: notification.NotificationService.SendLetter:output_type -> notification.SendLetterResponse
+	19, // 32: notification.NotificationService.ListLetters:output_type -> notification.ListLettersResponse
+	21, // 33: notification.NotificationService.GetMailboxSummary:output_type -> notification.MailboxSummary
+	23, // 34: notification.NotificationService.MarkLetterRead:output_type -> notification.MarkLetterReadResponse
+	25, // 35: notification.NotificationService.ClaimLetter:output_type -> notification.ClaimLetterResponse
+	27, // 36: notification.NotificationService.DeleteLetter:output_type -> notification.DeleteLetterResponse
+	28, // [28:37] is the sub-list for method output_type
+	19, // [19:28] is the sub-list for method input_type
 	19, // [19:19] is the sub-list for extension type_name
 	19, // [19:19] is the sub-list for extension extendee
 	0,  // [0:19] is the sub-list for field type_name
@@ -1884,7 +1972,7 @@ func file_api_proto_notification_notification_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_notification_notification_proto_rawDesc), len(file_api_proto_notification_notification_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

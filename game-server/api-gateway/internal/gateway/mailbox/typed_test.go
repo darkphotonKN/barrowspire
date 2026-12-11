@@ -11,9 +11,11 @@ import (
 
 	"github.com/darkphotonKN/barrowspire-server/api-gateway/internal/contract"
 	"github.com/darkphotonKN/barrowspire-server/api-gateway/internal/gateway/mailbox"
+	"github.com/darkphotonKN/barrowspire-server/api-gateway/internal/httperr"
 	"github.com/darkphotonKN/barrowspire-server/api-gateway/internal/testsupport"
 	itemspb "github.com/darkphotonKN/barrowspire-server/common/api/proto/items"
 	pb "github.com/darkphotonKN/barrowspire-server/common/api/proto/notification"
+	"github.com/darkphotonKN/barrowspire-server/common/apperr"
 	commonauth "github.com/darkphotonKN/barrowspire-server/common/auth"
 	"github.com/darkphotonKN/barrowspire-server/common/errcode"
 	"github.com/gin-gonic/gin"
@@ -48,6 +50,17 @@ type fakeLetterClient struct {
 
 	gotClaim *pb.ClaimLetterRequest
 	claimed  *pb.ClaimLetterResponse
+
+	gotDelete *pb.DeleteLetterRequest
+}
+
+func (f *fakeLetterClient) DeleteLetter(ctx context.Context, req *pb.DeleteLetterRequest) (*pb.DeleteLetterResponse, error) {
+	f.record(ctx)
+	f.gotDelete = req
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &pb.DeleteLetterResponse{}, nil
 }
 
 func (f *fakeLetterClient) ClaimLetter(ctx context.Context, req *pb.ClaimLetterRequest) (*pb.ClaimLetterResponse, error) {
@@ -485,6 +498,65 @@ func TestClaimLetter_Failures(t *testing.T) {
 	})
 }
 
+// FS-1GZGD L14: a delete answers 204 with no body, for the token's member.
+func TestDeleteLetter_Answers204WithNoBodyAndForwardsTheToken(t *testing.T) {
+	client := &fakeLetterClient{}
+	id := uuid.NewString()
+
+	w := do(newRouter(client, commonauth.RolePlayer), http.MethodDelete, "/api/mail/letters/"+id, "")
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Empty(t, w.Body.String())
+	assert.Equal(t, id, client.gotDelete.GetLetterId())
+	assert.Equal(t, bearer, client.auth, "notification reads the member from the forwarded token")
+}
+
+// FS-1GZGD L14, §API surface: every failure is problem+json through the one
+// seam: a refusal 400 with its code, not found 404, a bad id 422, no caller
+// 401, notification down 503.
+func TestDeleteLetter_Failures(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   errcode.Code
+	}{
+		{"untaken enclosures", errcode.Refuse(errcode.LetterHasEnclosures), http.StatusBadRequest, errcode.LetterHasEnclosures},
+		{"a claim in progress", errcode.Refuse(errcode.LetterClaimInProgress), http.StatusBadRequest, errcode.LetterClaimInProgress},
+		{"not in the mailbox or already deleted", status.Error(codes.NotFound, "letter not found"), http.StatusNotFound, errcode.NotFound},
+		{"notification down", status.Error(codes.Unavailable, "dial tcp 127.0.0.1:7190"), http.StatusServiceUnavailable, errcode.ServiceUnavailable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &fakeLetterClient{err: tc.err}
+			w := do(newRouter(client, commonauth.RolePlayer), http.MethodDelete, "/api/mail/letters/"+uuid.NewString(), "")
+			testsupport.AssertProblem(t, w, tc.wantStatus, string(tc.wantCode))
+		})
+	}
+
+	t.Run("a non-uuid id is shape", func(t *testing.T) {
+		client := &fakeLetterClient{}
+		w := do(newRouter(client, commonauth.RolePlayer), http.MethodDelete, "/api/mail/letters/nope", "")
+		testsupport.AssertProblem(t, w, http.StatusUnprocessableEntity, string(errcode.ValidationFailed))
+		assert.Zero(t, client.calls)
+	})
+
+	t.Run("no token is 401", func(t *testing.T) {
+		client := &fakeLetterClient{}
+		r := gin.New()
+		noToken := func(c *gin.Context) {
+			httperr.Write(c, "test", apperr.WithDetail(apperr.ErrUnauthenticated, "Not authenticated"))
+		}
+		mailbox.RegisterOperations(contract.New(r), mailbox.NewHandler(client, mailbox.DefaultTimeouts),
+			contract.Protected(noToken), contract.SeamError, contract.Secured)
+
+		w := testsupport.Do(r, http.MethodDelete, "/api/mail/letters/"+uuid.NewString(), "")
+
+		testsupport.AssertProblem(t, w, http.StatusUnauthorized, string(errcode.Unauthenticated))
+		assert.Zero(t, client.calls)
+	})
+}
+
 // hangingClient is notification-service holding every call (a pinned pool, a
 // stuck claim): it answers only when the call's deadline passes.
 type hangingClient struct {
@@ -514,6 +586,10 @@ func (h *hangingClient) ClaimLetter(ctx context.Context, _ *pb.ClaimLetterReques
 	return nil, h.hang(ctx)
 }
 
+func (h *hangingClient) DeleteLetter(ctx context.Context, _ *pb.DeleteLetterRequest) (*pb.DeleteLetterResponse, error) {
+	return nil, h.hang(ctx)
+}
+
 func (h *hangingClient) SendLetter(ctx context.Context, _ *pb.SendLetterRequest) (*pb.SendLetterResponse, error) {
 	return nil, h.hang(ctx)
 }
@@ -531,6 +607,7 @@ func TestMailbox_NotificationNotAnsweringInTimeIs503(t *testing.T) {
 		{"letters", http.MethodGet, "/api/mail/letters", "", commonauth.RolePlayer},
 		{"mark read", http.MethodPost, "/api/mail/letters/" + letter + "/read", "", commonauth.RolePlayer},
 		{"claim", http.MethodPost, "/api/mail/letters/" + letter + "/claim", "", commonauth.RolePlayer},
+		{"delete", http.MethodDelete, "/api/mail/letters/" + letter, "", commonauth.RolePlayer},
 		{"send", http.MethodPost, "/api/admin/mail", `{"recipient":{"allMembers":true},"title":"Hail","body":"Well met."}`, commonauth.RoleAdmin},
 	}
 	for _, tc := range cases {
