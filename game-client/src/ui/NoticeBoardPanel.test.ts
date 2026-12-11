@@ -3,7 +3,15 @@ import { viewport } from "@/render/viewport";
 import { palette, toCss } from "@/utils/canvasPalette";
 import { NOTICE_BOARD_DEPTH, NoticeBoardPanel, drawNotice } from "./NoticeBoardPanel";
 import { noticeBoardFrame, paperIn } from "./noticeBoardLayout";
-import { RARITY_WORD, type Notice, type NoticeBoardView, type NoticeRarity, type NoticeState } from "./noticeBoardModel";
+import {
+  RARITY_WORD,
+  rewardItem,
+  type Notice,
+  type NoticeBoardView,
+  type NoticeDetails,
+  type NoticeRarity,
+  type NoticeState,
+} from "./noticeBoardModel";
 import type { NoticeBoardWiring } from "./uiSceneNoticeBoard";
 
 // FS-S7HGK §Change: The notice board window W6–W13, W18 (I-S7HGK-19): the window on a recording stand-in for the
@@ -18,7 +26,7 @@ interface Call {
 }
 
 interface Made {
-  kind: "text" | "graphics" | "zone" | "container";
+  kind: "text" | "graphics" | "zone" | "container" | "layer" | "sprite";
   words?: string;
   style?: { color?: string; stroke?: string; fontSize?: string };
   x: number;
@@ -26,6 +34,8 @@ interface Made {
   depth?: number;
   alpha?: number;
   angle?: number;
+  /** A sprite's texture. */
+  texture?: string;
   interactive?: boolean;
   children: Made[];
   calls: Call[];
@@ -47,6 +57,14 @@ function stage() {
         if (prop === "x") return rec.x;
         if (prop === "y") return rec.y;
         if (prop === "setDepth") return (d: number) => ((rec.depth = d), self);
+        if (prop === "setY") return (y: number) => ((rec.y = y), self);
+        if (prop === "setPosition") return (x: number, y: number) => ((rec.x = x), (rec.y = y), self);
+        if (prop === "add")
+          return (child: unknown) => {
+            const c = recOf.get(child);
+            if (c) rec.children.push(c);
+            return self;
+          };
         if (prop === "setAlpha") return (a: number) => ((rec.alpha = a), self);
         if (prop === "setAngle") return (a: number) => ((rec.angle = a), self);
         if (prop === "setInteractive") return () => ((rec.interactive = true), self);
@@ -92,7 +110,12 @@ function stage() {
       zone: () => chain({ kind: "zone", ...base() }),
       container: (x: number, y: number, children: unknown[] = []) =>
         chain({ kind: "container", ...base(), x, y, children: children.map((c) => recOf.get(c)!).filter(Boolean) }),
+      // no filters: the canvas renderer's branch of `maskInView`, a geometry mask
+      layer: () => chain({ kind: "layer", ...base() }, { filters: null }),
+      sprite: (x: number, y: number, texture: string) => chain({ kind: "sprite", ...base(), x, y, texture }, { width: 32, height: 32 }),
     },
+    make: { graphics: () => chain({ kind: "graphics", ...base() }) },
+    cameras: { main: { originX: 0, originY: 0 } },
   };
   const live = () => made.filter((m) => !m.destroyed);
   const texts = () => live().filter((m) => m.kind === "text");
@@ -230,6 +253,27 @@ describe("a notice's state (FS-S7HGK W11)", () => {
   });
 });
 
+/** The art a reward's icon is cut from: every sheet resolves to its own placeholder texture. */
+const ART = { resolve: (name: string) => ({ placeholder: true, texture: name, anchor: { x: 0.5, y: 0.5 } }) } as never;
+
+/** The chosen notice's pane, Notice 0's: an available common notice by default. */
+const details = (over: Partial<NoticeDetails> = {}): NoticeDetails => ({
+  id: "q0",
+  name: "Notice 0",
+  rarity: "common",
+  rarityWord: "Common",
+  postedBy: null,
+  timeLeft: null,
+  description: "A notice of the test.",
+  objectives: [],
+  gold: 0,
+  experience: 0,
+  items: [],
+  action: null,
+  refusal: null,
+  ...over,
+});
+
 describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => {
   const notices = (n: number): Notice[] =>
     Array.from({ length: n }, (_, i) => notice({ id: `q${i}`, name: `Notice ${i}`, rarity: RARITIES[i % 5] }));
@@ -243,13 +287,14 @@ describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => 
     notices: notices(4),
     empty: null,
     chosen: "q0",
+    details: details(),
     ...over,
   });
 
   function opened(v: NoticeBoardView = view()) {
     const s = stage();
-    const wiring: NoticeBoardWiring = { dismiss: vi.fn(), tab: vi.fn(), choose: vi.fn(), paged: vi.fn(), hovered: vi.fn() };
-    const panel = new NoticeBoardPanel(s.scene as never, wiring);
+    const wiring: NoticeBoardWiring = { dismiss: vi.fn(), tab: vi.fn(), choose: vi.fn(), paged: vi.fn(), act: vi.fn(), hovered: vi.fn() };
+    const panel = new NoticeBoardPanel(s.scene as never, () => ART, wiring);
     panel.show(v);
     panel.open();
     const frame = noticeBoardFrame(viewport);
@@ -289,7 +334,7 @@ describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => 
   });
 
   it("should show an empty tab's faint line and no notices", () => {
-    const { text, texts } = opened(view({ notices: [], chosen: null, empty: "No notices today." }));
+    const { text, texts } = opened(view({ notices: [], chosen: null, empty: "No notices today.", details: null }));
     expect(text("No notices today.")?.style?.color).toBe(toCss(palette.hudFaint));
     expect(texts().some((t) => t.words?.startsWith("Notice "))).toBe(false);
   });
@@ -330,14 +375,14 @@ describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => 
   });
 
   it("should name the chosen notice in the details pane, its rarity in words, both in its rarity's colour", () => {
-    const { texts, frame } = opened(view({ chosen: "q2" }));
-    const inPane = texts().filter((t) => t.x === frame.pane.x);
+    const { texts, frame } = opened(view({ chosen: "q2", details: details({ id: "q2", name: "Notice 2", rarity: "rare", rarityWord: "Rare" }) }));
+    const inPane = texts().filter((t) => t.x === frame.pane.x).slice(0, 2);
     expect(inPane.map((t) => t.words)).toEqual(["Notice 2", RARITY_WORD.rare.toUpperCase()]);
     for (const t of inPane) expect(t.style?.color).toBe(toCss(palette.rarity.rare));
   });
 
   it("should leave the details pane empty on an empty tab", () => {
-    const { texts, frame } = opened(view({ notices: [], chosen: null, empty: "No notices today." }));
+    const { texts, frame } = opened(view({ notices: [], chosen: null, empty: "No notices today.", details: null }));
     expect(texts().filter((t) => t.x === frame.pane.x)).toEqual([]);
   });
 
@@ -346,5 +391,138 @@ describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => 
     panel.close();
     expect(live().filter((m) => m.kind !== "graphics" || m.calls.length > 0).filter((m) => m.kind === "zone" || m.kind === "text")).toEqual([]);
     expect(panel.isOpen()).toBe(false);
+  });
+});
+
+// FS-S7HGK §Change: The notice board window W14, W15 (I-S7HGK-20): the details pane's lines in a masked, scrolled
+// Layer, its reward icons with their tips on hover, and its action with a refusal's words under it.
+describe("the notice board window's details pane (FS-S7HGK W14, W15)", () => {
+  const view = (over: Partial<NoticeDetails> = {}): NoticeBoardView => ({
+    tab: "daily",
+    tabs: [
+      { tab: "daily", label: "Daily", chosen: true },
+      { tab: "weekly", label: "Weekly", chosen: false },
+    ],
+    countdown: null,
+    notices: [notice({ id: "q0", name: "Notice 0" }), notice({ id: "q1", name: "Notice 1" })],
+    empty: null,
+    chosen: "q0",
+    details: details(over),
+  });
+  const HELD: Partial<NoticeDetails> = {
+    rarity: "rare",
+    rarityWord: "Rare",
+    postedBy: "Posted by the Bellringer",
+    timeLeft: "Daily · 3h 12m left",
+    description: "The bell has not rung in a week.",
+    objectives: [
+      { label: "Hear the Bellringer out", progress: "1 / 1", met: true },
+      { label: "Bell rope", progress: "1 / 3", met: false, source: "From the hanged on floor two." },
+    ],
+    gold: 400,
+    items: [rewardItem({ template_id: "t", name: "Superior Heal Potion", quantity: 2 }), rewardItem({ template_id: "t", name: "Something Strange", quantity: 1 })],
+  };
+
+  function opened(v: NoticeBoardView) {
+    const s = stage();
+    const wiring: NoticeBoardWiring = { dismiss: vi.fn(), tab: vi.fn(), choose: vi.fn(), paged: vi.fn(), act: vi.fn(), hovered: vi.fn() };
+    const panel = new NoticeBoardPanel(s.scene as never, () => ART, wiring);
+    panel.show(v);
+    panel.open();
+    const frame = noticeBoardFrame(viewport);
+    /** What the details' masked Layer holds, top to bottom. */
+    const layer = () => s.live().find((m) => m.kind === "layer")!;
+    const lines = () => layer().children.filter((m) => m.kind === "text" && !m.destroyed);
+    const sprites = () => layer().children.filter((m) => m.kind === "sprite" && !m.destroyed);
+    return { ...s, panel, wiring, frame, layer, lines, sprites };
+  }
+
+  it("should draw a held notice's lines in W14's order inside the masked details", () => {
+    const { lines } = opened(view(HELD));
+    expect(lines().map((t) => t.words)).toEqual([
+      "Notice 0",
+      "RARE",
+      "Posted by the Bellringer",
+      "Daily · 3h 12m left",
+      "The bell has not rung in a week.",
+      "1 / 1",
+      "Hear the Bellringer out",
+      "1 / 3",
+      "Bell rope",
+      "From the hanged on floor two.",
+      "REWARDS",
+      "400",
+      "x2",
+    ]);
+    const ys = lines().map((t) => t.y);
+    expect(ys.indexOf(Math.max(...ys))).toBeGreaterThan(9);
+  });
+
+  it("should draw a met objective's progress in the safe tone, an unmet one's in brass", () => {
+    const { text } = opened(view(HELD));
+    expect(text("1 / 1")?.style?.color).toBe(toCss(palette.safe));
+    expect(text("1 / 3")?.style?.color).toBe(toCss(palette.frameBright));
+  });
+
+  it("should draw the gold beside the coins icon and each reward item's icon in its look", () => {
+    const { sprites } = opened(view(HELD));
+    expect(sprites().map((m) => m.texture)).toEqual(["icon_coins", "icon_potion_health", "icon_generic"]);
+  });
+
+  it("should show a reward's item tip on hover at the tips' depth, and take it down as the pointer leaves", () => {
+    const { panel, sprites, text, live } = opened(view(HELD));
+    const potion = sprites()[1];
+    panel.pointerMove(potion.x, potion.y);
+    expect(text("Superior Heal Potion")).toBeDefined();
+    expect(text("HEALS")).toBeDefined();
+    expect(text("50% of max health")).toBeDefined();
+    const tip = live().find((m) => m.kind === "container" && m.depth === 2200);
+    expect(tip).toBeDefined();
+    const strange = sprites()[2];
+    panel.pointerMove(strange.x, strange.y);
+    expect(text("Superior Heal Potion")).toBeUndefined();
+    expect(text("Something Strange")).toBeDefined();
+    panel.pointerMove(0, 0);
+    expect(text("Something Strange")).toBeUndefined();
+  });
+
+  it("should stand Accept under the details and hand its press to the wiring", () => {
+    const { panel, wiring, frame, text } = opened(view({ action: { command: "accept_quest", label: "Accept", waiting: false } }));
+    const accept = text("Accept")!;
+    expect(accept.style?.color).toBe(toCss(palette.interactable));
+    expect([accept.x, accept.y]).toEqual([frame.action.x + frame.action.width / 2, frame.action.y + frame.action.height / 2]);
+    panel.pointerDown(accept.x, accept.y);
+    expect(wiring.act).toHaveBeenCalledWith("accept_quest", "q0");
+  });
+
+  it("should draw the action inert while a command waits, taking no press", () => {
+    const { panel, wiring, text } = opened(view({ action: { command: "turn_in_quest", label: "Turn in", waiting: true } }));
+    const turnIn = text("Turn in")!;
+    expect(turnIn.style?.color).toBe(toCss(palette.hudFaint));
+    panel.pointerDown(turnIn.x, turnIn.y);
+    expect(wiring.act).not.toHaveBeenCalled();
+  });
+
+  it("should stand no action in progress or done, and a refusal's words under the action", () => {
+    expect(opened(view(HELD)).texts().some((t) => t.words === "Accept" || t.words === "Turn in")).toBe(false);
+    const { text, frame } = opened(view({ action: { command: "turn_in_quest", label: "Turn in", waiting: false }, refusal: "Your bag is full." }));
+    const words = text("Your bag is full.")!;
+    expect([words.x, words.y]).toEqual([frame.refusal.x, frame.refusal.y]);
+  });
+
+  it("should scroll details longer than the pane under the wheel, kept to their ends, and back to the top on another notice", () => {
+    const long = { ...HELD, description: Array.from({ length: 40 }, () => "The bell has not rung.").join("\n") };
+    const { panel, frame, lines } = opened(view(long));
+    const name = () => lines().find((t) => t.words === "Notice 0")!;
+    const top = name().y;
+    const mid = { x: frame.details.x + 20, y: frame.details.y + 20 };
+    panel.pointerWheel(mid.x, mid.y, 1);
+    expect(name().y).toBeLessThan(top);
+    for (let i = 0; i < 100; i++) panel.pointerWheel(mid.x, mid.y, 1);
+    const bottom = name().y;
+    panel.pointerWheel(mid.x, mid.y, 1);
+    expect(name().y).toBe(bottom);
+    panel.show({ ...view(long), chosen: "q1", details: details({ ...long, id: "q1", name: "Notice 1" }) });
+    expect(lines().find((t) => t.words === "Notice 1")!.y).toBe(top);
   });
 });

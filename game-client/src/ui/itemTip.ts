@@ -273,6 +273,18 @@ export function buildQuestItemTip(scene: Phaser.Scene, item: QuestItemTipLines, 
   ]);
 }
 
+/**
+ * The tip of an item the client cannot place by its name (FS-S7HGK §Change W14, Edge States: a quest's reward item
+ * drawn `generic`), drawn with its top-left at (0, 0): its name, and its quantity past one, in the item tip's ground
+ * and type. The accent edge in the plain frame: nothing is known of its rarity.
+ */
+export function buildNameTip(scene: Phaser.Scene, name: string, quantity = 1, width = 220): ItemTip {
+  return plainTip(scene, width, [
+    { words: name, size: SIZE.name, color: palette.hudText, fontStyle: "bold" },
+    ...(quantity > 1 ? [{ words: `x${quantity}`, size: SIZE.small, color: palette.hudLabel }] : []),
+  ]);
+}
+
 /** One line of a plain tip: its words, type and ink, and the gap above it (none by default). */
 interface PlainTipLine {
   words: string;

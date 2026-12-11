@@ -12,8 +12,8 @@
  * `QuestLogPanel` draws it.
  */
 
-import { questLog, type QuestDefinitions, type QuestStoreState } from "@/stores/questStore";
-import { postedBy, questDefinition, type QuestRewards } from "@/data/quests";
+import { questLog, type QuestDefinitions, type QuestObjectiveView, type QuestStoreState } from "@/stores/questStore";
+import { postedBy, questDefinition, type QuestDef, type QuestRewards } from "@/data/quests";
 import { npcName } from "@/data/npcNames";
 import { ActionType, type QuestState } from "@/assets/types/client";
 import { TRACK_CAP } from "@/stores/questTrackStore";
@@ -115,6 +115,20 @@ export function rewardLine(rewards: QuestRewards): string | null {
 }
 
 /**
+ * A held quest's objectives as the log's pane shows them (R49), and the notice board's details pane (FS-S7HGK
+ * §Change W14): each shown objective's label and `n / count`, whether it is met, and a collecting objective's
+ * source line while it is not (FS-JSMBB R27). `objectives` are the shown ones (`HeldQuestView`), so a quest done
+ * in order gives its steps up to the current one.
+ */
+export function objectiveLines(definition: QuestDef, objectives: readonly QuestObjectiveView[]): QuestObjectiveLine[] {
+  return objectives.map(({ label, count, progress }, i) => {
+    const source = definition.objectives[i].source;
+    const met = progress >= count;
+    return { label, progress: `${Math.min(progress, count)} / ${count}`, met, ...(source && !met ? { source } : {}) };
+  });
+}
+
+/**
  * The log for the store's state now (R49, R50), `asking` the quest whose abandon is being asked and
  * `selected` the quest last chosen in the list, at the client's clock `now` (a board quest's time left, FS-S7HGK
  * §Change X19). A void quest, one the golden has no definition for, is not
@@ -138,11 +152,7 @@ export function questLogView(
     notes: definition.objectives.filter((o, i) => i < objectives.length && objectives[i].progress >= o.count).map((o) => o.note),
     state,
     mark: state === "ready_to_turn_in" ? READY_MARK : state === "paying_out" ? PAYING_MARK : null,
-    objectives: objectives.map(({ label, count, progress }, i) => {
-      const source = definition.objectives[i].source;
-      const met = progress >= count;
-      return { label, progress: `${Math.min(progress, count)} / ${count}`, met, ...(source && !met ? { source } : {}) };
-    }),
+    objectives: objectiveLines(definition, objectives),
     rewards: rewardLine(definition.rewards),
     status: state === "ready_to_turn_in" ? readyLine(named(definition.turn_in)) : state === "paying_out" ? PAYING_OUT : null,
     abandonable: state !== "paying_out",

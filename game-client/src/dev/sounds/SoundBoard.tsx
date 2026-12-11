@@ -78,7 +78,7 @@ const QUEST_NOTES: Record<QuestSound, string> = {
     "none on hover or as the window opens (owner, 2026-12-12: 「點選佈告欄的懸賞令可以有一些紙的聲音」).",
   notice_pick_2: "A notice chosen on the notice board: the second of its three paper rustles.",
   notice_pick_3: "A notice chosen on the notice board: the third of its three paper rustles.",
-  notice_take: "A notice pulled from its pin: Accept on the notice board, firmer than a rustle (played once I-S7HGK-20 lands).",
+  notice_take: "A notice pulled from its pin: Accept on the notice board, as the server takes it, firmer than a rustle.",
 };
 
 export const QUEST_SOUND_ROWS: readonly { effect: QuestSound; note: string }[] = QUEST_SOUNDS.map((effect) => ({

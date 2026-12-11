@@ -69,6 +69,7 @@ import { LoreDust } from "@/render/effects/loreDust";
 import { UiWaresSlot } from "@/ui/uiSceneWares";
 import { UiNoticeBoardSlot } from "@/ui/uiSceneNoticeBoard";
 import { mountNoticeBoard } from "@/ui/NoticeBoardPanel";
+import { questsPort } from "./questPort";
 import { UiPickSlot } from "@/ui/uiSceneOffering";
 import { PickPanel } from "@/ui/PickPanel";
 import { UiTutorialSlot } from "@/ui/uiSceneTutorial";
@@ -810,7 +811,11 @@ export class UIScene extends Phaser.Scene {
    * leaves and with the game.
    */
   private mountNoticeBoardSlot(bridge: UiBridge): void {
-    const board = new UiNoticeBoardSlot(bridge, (wiring) => mountNoticeBoard(this, wiring));
+    // its Accept and Turn in through the quest commands the board's card sent, over the app's socket (W15;
+    // ADR-0085 Decision 3); its reward icons cut from the resident art
+    const board = new UiNoticeBoardSlot(bridge, (wiring) => mountNoticeBoard(this, () => this.residentArt(), wiring), {
+      commands: questsPort(socketManager),
+    });
     this.board = board;
     board.world(bridge.world);
     const stop = bridge.onWorld((report) => board.world(report));

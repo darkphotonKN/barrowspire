@@ -17,8 +17,17 @@
  * "?" on it in the quest marks' colour when ready, faded with a "Done" stamp when done. The chosen notice is lit
  * by a brass frame round it, a notice under the pointer faintly (W13).
  *
- * On the right, the details pane (W13, W14): here the chosen notice's name and its rarity in words, each in its
- * rarity's colour. The rest of the pane and its Accept or Turn in are I-S7HGK-20's ({@link buildPane}).
+ * On the right, the details pane (W13, W14), the chosen notice's, top to bottom: its name and its rarity in words,
+ * each in its rarity's colour (W8); "Posted by" its poster; its time left while held; its description; its
+ * objectives, while held each with `n / count` at the right, a met one in the safe tone and a collecting one's source
+ * line under it in smaller type, as the quest log's pane draws them; its rewards: the coins icon and its gold, then
+ * each reward item's icon in its look, in a well, with its quantity past one, the bag's item tip beside it on hover
+ * at the tips' depth ({@link buildItemTip}; an item the client cannot place, drawn `generic`, its name's tip). The
+ * details stand in one Layer masked once by their rect (ADR-0057 §Masks, as the quest log's pane), so details
+ * longer than it are clipped there and the wheel over them scrolls them, kept to their ends, a slim scroll mark down
+ * their right edge while there is more; the scroll goes back to the top as another notice is chosen and holds while
+ * the same one is redrawn. Under them, fixed, its action (W15): Accept or Turn in, drawn inert while a command
+ * waits, and a refusal's words under it; none while in progress or done.
  *
  * It stands in the windows' band at 1450 (ADR-0086 Decision 4): over the quest log (1400), under the
  * settlement record (1600) and the letter panel (1800), with its own interactive ground over its rect
@@ -29,15 +38,30 @@
  */
 
 import type Phaser from "phaser";
-import { viewport } from "@/render/viewport";
+import type { ArtLibrary } from "@/render/art/library";
+import { iconSheet } from "@/render/art/itemIcons";
+import { artSprite } from "@/render/art/phaser";
+import { wearLook } from "@/render/art/potionLooks";
+import { fillMaskArea, maskInView, viewport } from "@/render/viewport";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { fitTextWidth } from "./fitText";
 import { INVENTORY_TAB_GAP } from "./gearOverlayLayout";
 import type { Rect } from "./hudCornerLayout";
+import { buildItemTip, buildNameTip, type ItemTip } from "./itemTip";
+import { bodyScrollThumb } from "./letterPanelLayout";
 import { drawPanelFrame, drawPanelTitle, lightClose, type FrameRect } from "./panelFrame";
 import { listPage } from "./questLogModel";
+import { DETAIL_STEP, detailScroll, detailWrap } from "./questLogLayout";
 import { NOTICES_PER_PAGE, noticeBoardFrame, paperIn, type NoticeBoardFrame } from "./noticeBoardLayout";
-import { RARITY_WORD, noticeBoardKey, type BoardTab, type Notice, type NoticeBoardView } from "./noticeBoardModel";
+import {
+  noticeBoardKey,
+  type BoardTab,
+  type Notice,
+  type NoticeBoardView,
+  type NoticeCommand,
+  type NoticeDetails,
+  type NoticeRewardItem,
+} from "./noticeBoardModel";
 import { uiGround } from "./uiGround";
 import type { NoticeBoardPiece, NoticeBoardWiring } from "./uiSceneNoticeBoard";
 
@@ -52,8 +76,21 @@ export const NOTICE_BOARD_TITLE = "Notice Board";
 const TAB_MARK_GAP = 4;
 const TAB_UNDERLINE_GAP = 2;
 
+/** The item tips' depth, over every window (W18). */
+const TIP_DEPTH = 2200;
+const TIP_GAP = 8;
+/** Between the pane's lines, and before its parts (objectives, rewards). */
+const LINE_GAP = 4;
+const PART_GAP = 10;
+/** A reward's icon well, and the gap between two. */
+const REWARD = 30;
+const REWARD_GAP = 8;
+/** The coins icon beside the gold, and the gap to its amount. */
+const COIN = 22;
+const COIN_GAP = 6;
+
 type Text = Phaser.GameObjects.Text;
-type Kind = "tab" | "notice" | "previous" | "next";
+type Kind = "tab" | "notice" | "previous" | "next" | "action";
 
 /** A press target: what pressing it does, where it stands, and what lights under the pointer. */
 interface Hit {
@@ -65,6 +102,22 @@ interface Hit {
   label?: Text;
   /** A notice, lit faintly under the pointer. */
   notice?: DrawnNotice;
+  /** The pane's action: its command for its quest. */
+  command?: NoticeCommand;
+}
+
+/** The pane's details as built: their objects at their unscrolled places, their height, their mask, and the reward wells. */
+interface Pane {
+  rect: Rect;
+  content: number;
+  /** Each object in the details with the y it stands at unscrolled (a Graphics at 0: it draws in place). */
+  placed: { object: { setY(y: number): unknown }; y: number }[];
+  /** Each reward item's well, at the details' top scroll, for its tip on hover. */
+  rewards: { box: Rect; item: NoticeRewardItem }[];
+  bar: Phaser.GameObjects.Graphics;
+  shape: Phaser.GameObjects.Graphics;
+  /** The render scale the shape was last drawn on. */
+  scale: number;
 }
 
 export class NoticeBoardPanel implements NoticeBoardPiece {
@@ -84,9 +137,17 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
   private hits: Hit[] = [];
   /** The target under the pointer, so a control's hover sounds once as the pointer comes onto it. */
   private lit?: Hit;
+  /** The details pane as built; none on an empty tab. */
+  private pane?: Pane;
+  /** Px the details are scrolled down; kept across redraws of the same notice. */
+  private scroll = 0;
+  /** The reward under the pointer, and its item tip. */
+  private tipped?: { item: NoticeRewardItem; tip: ItemTip };
+  private unwatchScale?: () => void;
 
   constructor(
     private readonly scene: Phaser.Scene,
+    private readonly art: () => ArtLibrary,
     private readonly wiring: NoticeBoardWiring,
   ) {}
 
@@ -98,6 +159,7 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     if (this.shown) return;
     this.shown = true;
     this.page = 0;
+    this.scroll = 0;
     this.shownChosen = undefined;
     this.shownTab = undefined;
     this.build();
@@ -131,12 +193,18 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     if (hit?.kind === "tab" && hit.tab) this.wiring.tab(hit.tab);
     else if (hit?.kind === "notice" && hit.questId) this.wiring.choose(hit.questId);
     else if (hit?.kind === "previous" || hit?.kind === "next") this.turn(hit.kind === "next" ? 1 : -1);
+    else if (hit?.kind === "action" && hit.command && hit.questId) this.wiring.act(hit.command, hit.questId);
     return true;
   }
 
-  /** The wheel on the window is its own; nothing of it scrolls yet (the details pane's scroll is I-S7HGK-20's). */
-  pointerWheel(x: number, y: number): boolean {
-    return this.shown && !!this.frame && inside(this.frame.panel, x, y);
+  /** The wheel on the window is its own; over the pane's details it scrolls them (W14). */
+  pointerWheel(x: number, y: number, dy = 0): boolean {
+    if (!this.shown || !this.frame || !inside(this.frame.panel, x, y)) return false;
+    if (dy && this.pane && inside(this.pane.rect, x, y)) {
+      this.scrollTo(this.scroll + Math.sign(dy) * DETAIL_STEP);
+      this.updateHover();
+    }
+    return true;
   }
 
   owns(object: unknown): boolean {
@@ -194,6 +262,7 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
 
     // a new chosen notice or a tab flipped turns the board to the chosen notice's page; a redraw keeps the page
     const moved = view.chosen !== this.shownChosen || view.tab !== this.shownTab;
+    if (view.chosen !== this.shownChosen) this.scroll = 0;
     const showing = moved ? view.notices.findIndex((n) => n.id === view.chosen) : undefined;
     const at = listPage(view.notices.length, NOTICES_PER_PAGE, this.page, showing);
     this.page = at.page;
@@ -209,11 +278,13 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
       this.hits.push({ kind: "notice", box: cell, questId: notice.id, notice: drawn });
     }
     if (at.pages > 1) this.buildPageTurn(frame, at.pages, ink, words);
-    this.buildPane(frame.pane, view, words);
+    if (view.details) this.buildAction(frame, view.details, ink, words);
 
     const content = this.scene.add.container(0, 0, [...pinned, ...words]);
     content.setDepth(CONTENT_DEPTH).setScrollFactor(0);
     this.parts.push(content);
+    if (view.details) this.pane = this.buildPane(frame.details, view.details);
+    this.scrollTo(this.scroll);
     this.lit = undefined;
     this.updateHover();
   }
@@ -265,17 +336,171 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
   }
 
   /**
-   * The details pane (W13, W14): the chosen notice's name and its rarity in words, each in its rarity's colour,
-   * so the colour is never alone (W8); empty on an empty tab. Its Posted by, time left, description,
-   * objectives, rewards and Accept or Turn in are I-S7HGK-20's, drawn here under these.
+   * The chosen notice's details (W14), in one Layer masked by their rect, top to bottom: its name and its rarity in
+   * words in its rarity's colour (W8), "Posted by", its time left, its description, its objectives, its rewards.
    */
-  private buildPane(pane: Rect, view: NoticeBoardView, words: Phaser.GameObjects.GameObject[]): void {
-    const notice = view.notices.find((n) => n.id === view.chosen);
-    if (!notice) return;
-    const colour = palette.rarity[notice.rarity];
-    const name = this.text(pane.x, pane.y + 4, notice.name, { px: 16, ink: colour, bold: true, wrap: pane.width });
-    words.push(name);
-    words.push(this.text(pane.x, name.y + name.height + 4, RARITY_WORD[notice.rarity].toUpperCase(), { px: 11, ink: colour, spacing: 2 }));
+  private buildPane(rect: Rect, details: NoticeDetails): Pane {
+    const scene = this.scene;
+    const wrap = detailWrap(rect);
+    const right = rect.x + wrap;
+    const colour = palette.rarity[details.rarity];
+    const shape = scene.make.graphics({}, false).setScrollFactor(0);
+    const layer = Object.assign(scene.add.layer(), { scrollFactorX: 0, scrollFactorY: 0 }).setDepth(CONTENT_DEPTH);
+    maskInView(layer, shape, scene.cameras.main);
+    const wells = scene.add.graphics().setScrollFactor(0);
+    layer.add(wells);
+    const placed: Pane["placed"] = [{ object: wells, y: 0 }];
+    const rewards: Pane["rewards"] = [];
+    let y = rect.y + 4;
+    const line = (words: string, look: TextLook, x = rect.x, origin: [number, number] = [0, 0], at = y) => {
+      const t = this.text(x, at, words, look).setOrigin(...origin).setScrollFactor(0);
+      layer.add(t);
+      placed.push({ object: t, y: at });
+      return t;
+    };
+    const icon = (x: number, mid: number, sheet: string) => {
+      const sprite = artSprite(scene, this.art(), x, mid, sheet).setOrigin(0.5).setScrollFactor(0);
+      layer.add(sprite);
+      placed.push({ object: sprite, y: mid });
+      return sprite;
+    };
+
+    y += line(details.name, { px: 16, ink: colour, bold: true, wrap }).height + 2;
+    y += line(details.rarityWord.toUpperCase(), { px: 11, ink: colour, spacing: 2 }).height + LINE_GAP;
+    // who pinned it (R21), and while it is held its time left (X20)
+    if (details.postedBy) y += line(details.postedBy, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + LINE_GAP;
+    if (details.timeLeft) y += line(details.timeLeft, { px: 12, ink: palette.hudLabel, wrap }).height + LINE_GAP;
+    y += PART_GAP - LINE_GAP;
+    y += line(details.description, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + PART_GAP;
+    // its objectives, as the quest log's pane draws them: n / count at the right while held, a met one in the safe tone
+    for (const objective of details.objectives) {
+      const progress = objective.progress
+        ? line(objective.progress, { px: 12, ink: objective.met ? palette.safe : palette.frameBright }, right, [1, 0])
+        : undefined;
+      const label = line(objective.label, { px: 12, ink: palette.hudText, wrap: wrap - (progress ? progress.width + 12 : 0) });
+      y += Math.max(label.height, progress?.height ?? 0) + LINE_GAP;
+      // where a collecting objective's item comes from, in smaller type, until it is met (FS-JSMBB R27)
+      if (objective.source) y += line(objective.source, { px: 11, ink: palette.hudLabel, italic: true, wrap }).height + LINE_GAP;
+    }
+    // its rewards: the coins icon and its gold, then each item's icon in a well, its quantity past one (W14)
+    if (details.gold > 0 || details.experience > 0 || details.items.length > 0) {
+      y += PART_GAP;
+      y += line("REWARDS", { px: 11, ink: palette.hudLabel, spacing: 2 }).height + LINE_GAP + 2;
+      let x = rect.x;
+      if (details.gold > 0) {
+        const mid = y + REWARD / 2;
+        const coin = icon(x + COIN / 2, mid, iconSheet("coins"));
+        coin.setScale(COIN / (Math.max(coin.width, coin.height) || 1));
+        const amount = line(`${details.gold}`, { px: 13, ink: palette.hudText }, x + COIN + COIN_GAP, [0, 0.5], mid);
+        x += COIN + COIN_GAP + amount.width + REWARD_GAP * 2;
+      }
+      for (const item of details.items) {
+        if (x > rect.x && x + REWARD > right) {
+          x = rect.x;
+          y += REWARD + REWARD_GAP;
+        }
+        const box = { x, y, width: REWARD, height: REWARD };
+        wells.fillStyle(palette.hudPanelDeep, 0.85);
+        wells.fillRoundedRect(box.x, box.y, box.width, box.height, 3);
+        wells.lineStyle(1, palette.frame, 0.6);
+        wells.strokeRoundedRect(box.x + 0.5, box.y + 0.5, box.width - 1, box.height - 1, 3);
+        const sprite = icon(x + REWARD / 2, y + REWARD / 2, iconSheet(item.icon));
+        wearLook(sprite, item.look, (REWARD - 6) / (Math.max(sprite.width, sprite.height) || 1));
+        if (item.quantity > 1)
+          line(`x${item.quantity}`, { px: 10, ink: palette.hudText, bold: true }, x + REWARD - 2, [1, 1], y + REWARD - 1);
+        rewards.push({ box, item });
+        x += REWARD + REWARD_GAP;
+      }
+      if (details.gold > 0 || details.items.length > 0) y += REWARD + LINE_GAP;
+      if (details.experience > 0) y += line(`${details.experience} experience`, { px: 12, ink: palette.hudText }).height + LINE_GAP;
+    }
+    // over the Layer, unmasked: the scroll mark down the details' right edge
+    const bar = scene.add.graphics().setScrollFactor(0).setDepth(CONTENT_DEPTH);
+    this.parts.push(layer, bar);
+    const pane: Pane = { rect, content: y - LINE_GAP - rect.y, placed, rewards, bar, shape, scale: 0 };
+    this.shapeMask(pane);
+    this.unwatchScale = viewport.onChange((now) => {
+      if (this.pane && now.renderScale !== this.pane.scale) this.shapeMask(this.pane);
+    });
+    return pane;
+  }
+
+  /**
+   * The pane's action under the details, fixed (W15): Accept or Turn in in the HUD button's brass hairline, drawn
+   * inert and taking no press while a command waits; a refusal's words under it. None in progress or done.
+   */
+  private buildAction(frame: NoticeBoardFrame, details: NoticeDetails, ink: Phaser.GameObjects.Graphics, words: Phaser.GameObjects.GameObject[]): void {
+    const action = details.action;
+    if (action) {
+      const box = frame.action;
+      const live = !action.waiting;
+      ink.lineStyle(1, live ? palette.frame : palette.hudFaint, live ? 0.8 : 0.5);
+      ink.strokeRoundedRect(box.x + 0.5, box.y + 0.5, box.width - 1, box.height - 1, 3);
+      const label = this.text(box.x + box.width / 2, box.y + box.height / 2, action.label, { px: 12, ink: live ? palette.interactable : palette.hudFaint }).setOrigin(0.5, 0.5);
+      words.push(label);
+      if (live) this.hits.push({ kind: "action", box, label, command: action.command, questId: details.id });
+    }
+    if (details.refusal)
+      words.push(this.text(frame.refusal.x, frame.refusal.y, details.refusal, { px: 11, ink: palette.hudLabel, wrap: frame.refusal.width }));
+  }
+
+  /** Fills the details' mask shape on the backing px grid of the render scale now (`fillMaskArea`). */
+  private shapeMask(pane: Pane): void {
+    pane.scale = viewport.renderScale;
+    pane.shape.clear();
+    // a mask's colour is never drawn, only its alpha; any token keeps the fence's literal ban
+    fillMaskArea(pane.shape, pane.rect, palette.hudText, pane.scale);
+  }
+
+  /** The details `offset` px up, kept to their ends, and their scroll mark with them. */
+  private scrollTo(offset: number): void {
+    const pane = this.pane;
+    if (!pane || !this.frame) {
+      this.scroll = 0;
+      return;
+    }
+    this.scroll = detailScroll(offset, pane.content, pane.rect.height);
+    for (const { object, y } of pane.placed) object.setY(y - this.scroll);
+    const g = pane.bar;
+    g.clear();
+    const { track } = this.frame;
+    const thumb = bodyScrollThumb(track, pane.content, this.scroll, pane.rect.height);
+    if (!thumb) return;
+    g.fillStyle(palette.frame, 0.18);
+    g.fillRoundedRect(track.x, track.y, track.width, track.height, 2);
+    g.fillStyle(palette.frame, 0.75);
+    g.fillRoundedRect(thumb.x, thumb.y, thumb.width, thumb.height, 2);
+  }
+
+  /** The reward well under a point, in view inside the details; none. */
+  private rewardAt(x: number, y: number): Pane["rewards"][number] | undefined {
+    const pane = this.pane;
+    if (!pane || !inside(pane.rect, x, y)) return undefined;
+    return pane.rewards.find((r) => inside({ ...r.box, y: r.box.y - this.scroll }, x, y));
+  }
+
+  /**
+   * A reward's item tip while the pointer is over its well (W14): the bag's item tip, or an unplaced item's name, at
+   * the tips' depth, right of the well, or left where it would leave the view.
+   */
+  private updateTip(x: number, y: number): void {
+    const over = this.rewardAt(x, y);
+    if (over?.item === this.tipped?.item) return;
+    this.hideTip();
+    if (!over) return;
+    const { box, item } = over;
+    const tip = item.tip ? buildItemTip(this.scene, item.tip) : buildNameTip(this.scene, item.name, item.quantity);
+    const top = box.y - this.scroll;
+    const rightOf = box.x + box.width + TIP_GAP;
+    const tx = rightOf + tip.width <= viewport.width ? rightOf : box.x - TIP_GAP - tip.width;
+    const ty = Math.max(4, Math.min(top, viewport.height - tip.height - 4));
+    tip.container.setPosition(tx, ty).setDepth(TIP_DEPTH).setScrollFactor(0);
+    this.tipped = { item, tip };
+  }
+
+  private hideTip(): void {
+    this.tipped?.tip.container.destroy();
+    this.tipped = undefined;
   }
 
   private text(x: number, y: number, words: string, look: TextLook): Text {
@@ -299,6 +524,7 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
       const lit = inside(mark.box, x, y);
       if (lit !== mark.lit) lightClose(mark.glyph, (mark.lit = lit));
     }
+    this.updateTip(x, y);
     const hit = this.hitAt(x, y);
     if (hit === this.lit) return;
     this.lit?.label?.setColor(toCss(palette.interactable));
@@ -312,8 +538,14 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
   }
 
   private teardown(): void {
+    this.hideTip();
+    this.unwatchScale?.();
+    this.unwatchScale = undefined;
     for (const p of this.parts) p.destroy();
     this.parts = [];
+    // the masked Layer went first, so its mask's shape is never destroyed under it
+    this.pane?.shape.destroy();
+    this.pane = undefined;
     this.ground?.destroy();
     this.ground = undefined;
     this.closeMark = undefined;
@@ -556,6 +788,6 @@ function inside(r: Rect, x: number, y: number): boolean {
 }
 
 /** The notice board window on `scene` (the UI scene), as `uiSceneNoticeBoard.ts` keeps it. */
-export function mountNoticeBoard(scene: Phaser.Scene, wiring: NoticeBoardWiring): NoticeBoardPiece {
-  return new NoticeBoardPanel(scene, wiring);
+export function mountNoticeBoard(scene: Phaser.Scene, art: () => ArtLibrary, wiring: NoticeBoardWiring): NoticeBoardPiece {
+  return new NoticeBoardPanel(scene, art, wiring);
 }
