@@ -19,7 +19,7 @@ type Kind string
 const (
 	// KindMonsterKilled is a monster's death, one fact per character credited
 	// with it. Attributes: AttrMonster, AttrElite, AttrBoss, AttrChampion,
-	// AttrTopBoss.
+	// AttrTopBoss, AttrPlace.
 	KindMonsterKilled Kind = "monster_killed"
 	// KindRunEscaped is a delver's escape, once it is settled. No attributes.
 	KindRunEscaped Kind = "run_escaped"
@@ -40,7 +40,14 @@ const (
 	AttrTopBoss  = "top_boss"
 	// AttrNPC is the NPC's stable id, never its display name.
 	AttrNPC = "npc"
+	// AttrPlace is where the monster died: PlaceSpire for any floor of a run,
+	// or the field's id for a field (owner, 2026-12-11, at the browser check).
+	AttrPlace = "place"
 )
+
+// PlaceSpire is AttrPlace's value for a kill in a run, on any of its floors,
+// its bosses' included. A field's value is its own id, never this.
+const PlaceSpire = "spire"
 
 // Fact is one thing that certainly happened, credited to one member's
 // character. Attribute values are strings, a flag "true" or "false", so an

@@ -3143,7 +3143,7 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       const offered = mark().calls.filter((c) => c === "fillPoints").length;
 
       // ready wins: a question mark, painted afresh
-      useQuestStore.getState().apply(list({ available: ["a_word_with_the_confessor"], held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }] }));
+      useQuestStore.getState().apply(list({ available: ["a_word_with_the_confessor"], held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] }] }));
       expect(mark().visible).toBe(true);
       expect(mark().calls.filter((c) => c === "clear")).toHaveLength(2);
       expect(mark().calls.filter((c) => c === "fillPoints").length).toBeGreaterThan(offered);

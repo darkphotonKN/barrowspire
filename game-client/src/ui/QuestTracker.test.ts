@@ -57,7 +57,7 @@ function stage() {
 }
 
 const THREE: HeldQuestPayload[] = [
-  { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] },
+  { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] },
   { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
   { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
 ];

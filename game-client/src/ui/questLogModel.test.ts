@@ -30,18 +30,18 @@ describe("questLogView (FS-VHYYH R49)", () => {
     const view = questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }]));
     const [entry] = view.entries;
     expect(entry.name).toBe("Thin the Dead");
-    expect(entry.description).toContain("Ghouls crowd the Spire's lower halls");
-    expect(entry.objectives).toEqual([{ label: "Ghouls put down", progress: "3 / 10", met: false }]);
+    expect(entry.description).toContain("The Spire's halls are thick with the dead");
+    expect(entry.objectives).toEqual([{ label: "Spire monsters put down", progress: "3 / 15", met: false }]);
     expect(entry.rewards).toBe("Rewards: 150 gold · Superior Heal Potion");
     expect(entry.status).toBeNull();
     expect(entry.abandonable).toBe(true);
   });
 
   it("should mark a quest ready to turn in and name its turn-in NPC as the town knows him", () => {
-    const view = questLogView(source([{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }]));
+    const view = questLogView(source([{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] }]));
     expect(view.entries[0].status).toBe(readyLine("the Elder"));
     expect(view.entries[0].status).toBe("Ready to turn in. Return to the Elder.");
-    expect(view.entries[0].objectives[0]).toEqual({ label: "Ghouls put down", progress: "10 / 10", met: true });
+    expect(view.entries[0].objectives[0]).toEqual({ label: "Spire monsters put down", progress: "15 / 15", met: true });
     expect(view.entries[0].abandonable).toBe(true);
   });
 
@@ -92,8 +92,8 @@ describe("questLogView (FS-VHYYH R49)", () => {
   });
 
   it("should never show more progress than the count", () => {
-    const view = questLogView(source([{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [12] }]));
-    expect(view.entries[0].objectives[0].progress).toBe("10 / 10");
+    const view = questLogView(source([{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [17] }]));
+    expect(view.entries[0].objectives[0].progress).toBe("15 / 15");
   });
 });
 
@@ -111,7 +111,7 @@ describe("rewardLine (FS-VHYYH R49)", () => {
 
 describe("the list's marks and the chosen quest (FS-VHYYH R49, owner 2026-12-11)", () => {
   const three = source([
-    { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] },
+    { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] },
     { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
     { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
   ]);

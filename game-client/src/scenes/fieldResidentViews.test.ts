@@ -185,7 +185,7 @@ describe("FieldResidentViews (FS-6J5F3 §B)", () => {
       views.sync([warden()]);
       store.getState().apply(list(["thin_the_dead"]));
       expect(placed[0].marks.at(-1)).toBe("available");
-      store.getState().apply(list(["a_word_with_the_confessor"], [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }]));
+      store.getState().apply(list(["a_word_with_the_confessor"], [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] }]));
       expect(placed[0].marks.at(-1)).toBe("ready");
       store.getState().apply(list([], [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }]));
       expect(placed[0].marks.at(-1)).toBeNull();

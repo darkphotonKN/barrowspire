@@ -93,7 +93,7 @@ function stage() {
 const source = (held: HeldQuestPayload[]) => ({ held, available: [], cap: 20, refusal: null });
 
 const THREE: HeldQuestPayload[] = [
-  { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] },
+  { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] },
   { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
   { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
 ];
@@ -129,16 +129,16 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
     const { words, pane } = opened(questLogView(source(THREE), null, "a_word_with_the_confessor"));
     expect(words()).toEqual(expect.arrayContaining(["QUEST LOG", "×", "Held 3 / 20", "Thin the Dead", "A Word with the Confessor", "Come Back Alive", READY_MARK, PAYING_MARK]));
     // the other quests' words are nowhere: only the chosen one's stand in the pane
-    expect(words()).not.toContain("Ghouls put down");
+    expect(words()).not.toContain("Spire monsters put down");
     expect(pane()).not.toContain("Thin the Dead");
   });
 
   it("should show the chosen quest beside the list: its name, description, objectives as n / count, rewards and Abandon", () => {
     const { pane } = opened(questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }])));
     expect(pane()).toEqual(
-      expect.arrayContaining(["Thin the Dead", "Ghouls put down", "3 / 10", "Rewards: 150 gold · Superior Heal Potion", ABANDON]),
+      expect.arrayContaining(["Thin the Dead", "Spire monsters put down", "3 / 15", "Rewards: 150 gold · Superior Heal Potion", ABANDON]),
     );
-    expect(pane().some((w) => w.startsWith("Ghouls crowd the Spire's lower halls"))).toBe(true);
+    expect(pane().some((w) => w.startsWith("The Spire's halls are thick with the dead"))).toBe(true);
     // the Abandon at the foot of the quest's words
     const order = pane();
     expect(order.indexOf(ABANDON)).toBeGreaterThan(order.indexOf("Rewards: 150 gold · Superior Heal Potion"));
@@ -146,7 +146,7 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
 
   it("should mark a chosen ready quest with its turn-in NPC, and keep its abandon control", () => {
     const { pane } = opened(questLogView(source(THREE), null, "thin_the_dead"));
-    expect(pane()).toEqual(expect.arrayContaining(["Ready to turn in. Return to the Elder.", "10 / 10", ABANDON]));
+    expect(pane()).toEqual(expect.arrayContaining(["Ready to turn in. Return to the Elder.", "15 / 15", ABANDON]));
   });
 
   it("should say a chosen paying-out quest's rewards are on their way, with no controls", () => {

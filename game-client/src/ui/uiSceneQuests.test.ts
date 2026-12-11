@@ -235,9 +235,9 @@ describe("the quest log slot's worlds and store (FS-VHYYH R48, R49, R58)", () =>
     t.slot.show(t.bridge.world);
 
     t.slot.toggle();
-    expect(t.built[0].shown.at(-1)?.entries.map((e) => e.objectives[0].progress)).toEqual(["3 / 10"]);
+    expect(t.built[0].shown.at(-1)?.entries.map((e) => e.objectives[0].progress)).toEqual(["3 / 15"]);
     t.store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" });
-    expect(t.built[0].shown.at(-1)?.entries.map((e) => e.objectives[0].progress)).toEqual(["4 / 10"]);
+    expect(t.built[0].shown.at(-1)?.entries.map((e) => e.objectives[0].progress)).toEqual(["4 / 15"]);
   });
 
   it("should draw nothing while shut, whatever the store does", () => {
@@ -347,15 +347,15 @@ describe("the quest log's mark (FS-VHYYH R53)", () => {
   it("should set the corner mark exactly while a held quest is ready to turn in, from the store, open or not", () => {
     const t = onSlot();
     t.store.getState().apply(list());
-    t.store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" });
-    t.store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" });
-    t.store.getState().apply(list({ held: [{ quest_id: "thin_the_dead", state: "paying_out", progress: [10] }] }));
+    t.store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 15, state: "ready_to_turn_in" });
+    t.store.getState().progress({ quest_id: "thin_the_dead", objective: 0, progress: 15, state: "ready_to_turn_in" });
+    t.store.getState().apply(list({ held: [{ quest_id: "thin_the_dead", state: "paying_out", progress: [15] }] }));
     expect(t.marks).toEqual([false, true, false]);
   });
 
   it("should set the mark as it is made, from what the store already holds", () => {
     const store = createQuestStore();
-    store.getState().apply(list({ held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }] }));
+    store.getState().apply(list({ held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] }] }));
     const marks: boolean[] = [];
     new UiQuestLogSlot(new GameUiBridge(), () => ({}) as never, { store, marker: (on) => void marks.push(on) });
     expect(marks).toEqual([true]);

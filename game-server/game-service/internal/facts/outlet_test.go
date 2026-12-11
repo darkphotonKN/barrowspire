@@ -108,4 +108,6 @@ func TestKindsAndAttributes_AreTheSpecsNames(t *testing.T) {
 	assert.Equal(t, "champion", AttrChampion)
 	assert.Equal(t, "top_boss", AttrTopBoss)
 	assert.Equal(t, "npc", AttrNPC)
+	assert.Equal(t, "place", AttrPlace)
+	assert.Equal(t, "spire", PlaceSpire)
 }

@@ -47,8 +47,9 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	kill, _ := catalogue.Definition("thin_the_dead")
 	require.Len(t, kill.Objectives, 1)
 	assert.Equal(t, facts.KindMonsterKilled, kill.Objectives[0].Kind)
-	assert.Equal(t, map[string]string{facts.AttrMonster: "ghoul"}, kill.Objectives[0].Filter)
-	assert.Equal(t, 10, kill.Objectives[0].Count)
+	assert.Equal(t, map[string]string{facts.AttrPlace: facts.PlaceSpire}, kill.Objectives[0].Filter,
+		"any monster in the Spire (owner, 2026-12-11, at the browser check)")
+	assert.Equal(t, 15, kill.Objectives[0].Count)
 	assert.Equal(t, 150, kill.Rewards.Gold)
 	assert.Zero(t, kill.Rewards.Experience, "the samples give no experience")
 	assert.Equal(t, []ItemReward{{TemplateID: "aa900000-0000-0000-0000-000000000003", Name: "Superior Heal Potion", Quantity: 1}}, kill.Rewards.Items)
@@ -85,7 +86,7 @@ func TestLoad_ShippedDefinitions_TheFeverBroke_IsTheCottarsOwn(t *testing.T) {
 }
 
 // The field sample (owner, 2026-12-11): the Ploughman's boars, killed in the
-// Gentle Meadows, gold only.
+// Gentle Meadows and nowhere else, gold only.
 func TestLoad_ShippedDefinitions_TheBoarsInTheBarley_IsThePloughmans(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
@@ -96,7 +97,8 @@ func TestLoad_ShippedDefinitions_TheBoarsInTheBarley_IsThePloughmans(t *testing.
 	assert.Equal(t, "ploughman", boars.TurnIn, "the Ploughman takes it back")
 	require.Len(t, boars.Objectives, 1)
 	assert.Equal(t, facts.KindMonsterKilled, boars.Objectives[0].Kind)
-	assert.Equal(t, map[string]string{facts.AttrMonster: "boar"}, boars.Objectives[0].Filter)
+	assert.Equal(t, map[string]string{facts.AttrMonster: "boar", facts.AttrPlace: "gentle_meadows"}, boars.Objectives[0].Filter,
+		"only the Meadows' boars count (owner, 2026-12-11, at the browser check)")
 	assert.Equal(t, 6, boars.Objectives[0].Count)
 	assert.Equal(t, Rewards{Gold: 60}, boars.Rewards)
 	assert.Empty(t, boars.Prerequisites.Quests)

@@ -8,7 +8,7 @@ import { TRACKER_TITLE, questTrackerView, returnLine } from "./questTrackerModel
 const source = (held: HeldQuestPayload[]) => ({ held, available: [], cap: 20 });
 
 const THREE: HeldQuestPayload[] = [
-  { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] },
+  { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] },
   { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
   { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
 ];
@@ -24,7 +24,7 @@ describe("questTrackerView (FS-VHYYH, owner 2026-12-11)", () => {
     const held: HeldQuestPayload[] = [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }];
     const [quest] = questTrackerView(source(held), ["thin_the_dead"], false)!.quests;
     expect(quest.name).toBe("Thin the Dead");
-    expect(quest.lines).toEqual([{ text: "Ghouls put down 3 / 10", met: false }]);
+    expect(quest.lines).toEqual([{ text: "Spire monsters put down 3 / 15", met: false }]);
   });
 
   it("should give a quest ready to turn in one line naming whom to return to, and one paying out its paying-out line", () => {

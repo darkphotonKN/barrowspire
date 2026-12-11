@@ -191,7 +191,7 @@ func TestKillFacts_NoPlayerKillerOrByAlly_PublishesNothing(t *testing.T) {
 }
 
 // The fact's attributes are the kill record's: its archetype and its four
-// flags. R11.
+// flags; and a run's kill, on any floor, a boss's too, is in the Spire. R11.
 func TestKillFacts_AttributesMatchTheKillRecord(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -201,24 +201,24 @@ func TestKillFacts_AttributesMatchTheKillRecord(t *testing.T) {
 		{
 			"a ghoul",
 			systems.KillRecord{Archetype: components.MonsterArchetypeGhoul, Level: 1},
-			map[string]string{"monster": "ghoul", "elite": "false", "boss": "false", "champion": "false", "top_boss": "false"},
+			map[string]string{"monster": "ghoul", "elite": "false", "boss": "false", "champion": "false", "top_boss": "false", "place": "spire"},
 		},
 		{
 			"an elite troll",
 			systems.KillRecord{Archetype: components.MonsterArchetypeTroll, Level: 3, Elite: true},
-			map[string]string{"monster": "troll", "elite": "true", "boss": "false", "champion": "false", "top_boss": "false"},
+			map[string]string{"monster": "troll", "elite": "true", "boss": "false", "champion": "false", "top_boss": "false", "place": "spire"},
 		},
 		{
 			"the top floor's champion, the run's top boss",
 			systems.KillRecord{Archetype: components.MonsterArchetypeBloodDemon, Level: 9, Boss: true, Champion: true, TopBoss: true},
-			map[string]string{"monster": "blood_demon", "elite": "false", "boss": "true", "champion": "true", "top_boss": "true"},
+			map[string]string{"monster": "blood_demon", "elite": "false", "boss": "true", "champion": "true", "top_boss": "true", "place": "spire"},
 		},
 		{
 			// credit is who, not how much: a kill worth no experience still
 			// happened
 			"an archetype worth no experience",
 			systems.KillRecord{Archetype: "wisp", Level: 4},
-			map[string]string{"monster": "wisp", "elite": "false", "boss": "false", "champion": "false", "top_boss": "false"},
+			map[string]string{"monster": "wisp", "elite": "false", "boss": "false", "champion": "false", "top_boss": "false", "place": "spire"},
 		},
 	}
 
@@ -236,6 +236,21 @@ func TestKillFacts_AttributesMatchTheKillRecord(t *testing.T) {
 			assert.Equal(t, tt.want, got[0].Attributes)
 		})
 	}
+}
+
+// A field's kill is in that field: the fact names the field's id as its place,
+// never the Spire. R11 (owner, 2026-12-11, at the browser check).
+func TestKillFacts_Field_PlaceIsTheFieldsID(t *testing.T) {
+	field := builtField(t)
+	recorder := recordFacts(field)
+	killer := visitor(t, field, fieldWren)
+
+	field.publishKills([]systems.KillRecord{boarKilledBy(killer, 2, false)})
+
+	got := recorder.got()
+	require.Len(t, got, 1)
+	assert.Equal(t, string(FieldGentleMeadows), got[0].Attributes[facts.AttrPlace])
+	assert.Equal(t, "boar", got[0].Attributes[facts.AttrMonster])
 }
 
 // A world with no outlet publishes nothing and its other kill consumers are

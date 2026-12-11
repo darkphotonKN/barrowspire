@@ -137,8 +137,8 @@ describe("the quest cards' pages (FS-VHYYH R2, R55, R59)", () => {
     expect(last.startsWith(`${THIN.quest_lines.offer[1]}\n\n`)).toBe(true);
     const at = (s: string) => last.indexOf(s);
     expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.offer[1]));
-    expect(at("Ghouls put down: 10")).toBeGreaterThan(at(THIN.name));
-    expect(at("Rewards: 150 gold, Superior Heal Potion")).toBeGreaterThan(at("Bone Archers"));
+    expect(at("Spire monsters put down: 15")).toBeGreaterThan(at(THIN.name));
+    expect(at("Rewards: 150 gold, Superior Heal Potion")).toBeGreaterThan(at("Spire monsters put down: 15"));
   });
 
   it("should put a refusal's words right under the last page's passage", () => {
@@ -182,7 +182,7 @@ describe("the quest cards' pages (FS-VHYYH R2, R55, R59)", () => {
     const [held] = questLog(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
     const [line] = progressPages(held);
     expect(line.startsWith(THIN.quest_lines.in_progress![0])).toBe(true);
-    expect(line).toContain("Ghouls put down: 3 / 10");
+    expect(line).toContain("Spire monsters put down: 3 / 15");
   });
 });
 
@@ -371,8 +371,8 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
     store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 4, state: "in_progress" });
-    expect(last()?.text).toContain("Ghouls put down: 4 / 10");
-    store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 10, state: "ready_to_turn_in" });
+    expect(last()?.text).toContain("Spire monsters put down: 4 / 15");
+    store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 15, state: "ready_to_turn_in" });
     expect(last()?.text).toBe("Well met.");
   });
 
@@ -453,7 +453,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     expect(last()?.text.startsWith(WORD.quest_lines.in_progress![0])).toBe(true);
   });
 
-  const READY = list({ held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [10] }] });
+  const READY = list({ held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [15] }] });
   const bagFull = { command: "turn_in_quest", quest_id: THIN.id, message: "Your bag is full.", reason: "bag_full" } as const;
 
   it("should add a row for a quest ready to turn in, marked so, and open its card: turn-in line, rewards, turn in and not now", () => {
@@ -485,7 +485,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     expect(send).toHaveBeenCalledTimes(1);
 
     // a quest_progress is not the answer: still held
-    store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 10, state: "ready_to_turn_in" });
+    store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 15, state: "ready_to_turn_in" });
     expect(option("turn_in")?.enabled).toBe(false);
 
     // done: the quest leaves the list, and the conversation ends (owner, 2026-12-11, at the browser check)
@@ -499,7 +499,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
     card.pick("turn_in");
-    store.getState().apply(list({ held: [{ quest_id: THIN.id, state: "paying_out", progress: [10] }] }));
+    store.getState().apply(list({ held: [{ quest_id: THIN.id, state: "paying_out", progress: [15] }] }));
     expect(card.open).toBeUndefined();
     expect(shown.at(-1)).toBeNull();
   });
@@ -509,7 +509,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
     card.pick("turn_in");
-    store.getState().apply(list({ held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [10] }] }));
+    store.getState().apply(list({ held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [15] }] }));
     expect(card.open).toBeDefined();
   });
 
@@ -531,7 +531,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
   });
 
   it("should keep an accept's refusal off the turn-in card and a turn-in's off the offer card", () => {
-    const view = list({ available: [WORD.id], held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [10] }] });
+    const view = list({ available: [WORD.id], held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [15] }] });
     const { quests, card, store, last } = talking(view);
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);

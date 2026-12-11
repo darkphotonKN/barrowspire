@@ -904,9 +904,9 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     it.each(["hub", "field", "run"] as const)("should draw a quest notice said on the quest notice channel in the %s", (world) => {
       const { labels, hear } = hearing(world);
 
-      hear({ kind: "progress", text: "Ghouls put down: 4 / 10" });
+      hear({ kind: "progress", text: "Spire monsters put down: 4 / 15" });
 
-      expect(shown(labels)).toEqual(["Ghouls put down: 4 / 10"]);
+      expect(shown(labels)).toEqual(["Spire monsters put down: 4 / 15"]);
     });
 
     // FS-VHYYH R57 (owner, 2026-12-11, at the browser check): a quest made ready shows its notice line and,
@@ -914,10 +914,10 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     it.each(["hub", "field", "run"] as const)("should draw the quest complete banner beside the ready line in the %s", (world) => {
       const { labels, hear, timers } = hearing(world);
 
-      hear({ kind: "ready", text: "Ghouls put down: 10 / 10. Thin the Dead is ready to turn in.", quest: "Thin the Dead" });
+      hear({ kind: "ready", text: "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in.", quest: "Thin the Dead" });
 
       expect(shown(labels)).toEqual([
-        "Ghouls put down: 10 / 10. Thin the Dead is ready to turn in.",
+        "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in.",
         QUEST_BANNER.title,
         "Thin the Dead",
       ]);
@@ -927,7 +927,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     it("should draw no banner for an objective's progress or a turn-in", () => {
       const { labels, hear } = hearing("field");
 
-      hear({ kind: "progress", text: "Ghouls put down: 4 / 10" });
+      hear({ kind: "progress", text: "Spire monsters put down: 4 / 15" });
       hear({ kind: "rewarded", text: "Thin the Dead turned in." });
 
       expect(shown(labels)).not.toContain(QUEST_BANNER.title);

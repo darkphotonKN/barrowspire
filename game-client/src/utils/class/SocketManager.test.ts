@@ -945,20 +945,20 @@ describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds th
     old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" } });
     stop();
 
-    expect(said).toEqual([{ kind: "progress", text: "Ghouls put down: 4 / 10" }]);
+    expect(said).toEqual([{ kind: "progress", text: "Spire monsters put down: 4 / 15" }]);
   });
 
   it("says the ready line, from the store's move to ready to turn in, for the quest_progress that makes a quest ready", () => {
     const { old } = setup();
     const { said, stop } = listenNotices();
 
-    old.receive({ action: "quest_list", payload: { ...list, held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [9] }] } });
-    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" } });
+    old.receive({ action: "quest_list", payload: { ...list, held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [14] }] } });
+    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 15, state: "ready_to_turn_in" } });
     stop();
 
     // the ready notice names its quest: the quest complete banner's words (R57, owner 2026-12-11)
     expect(said).toEqual([
-      { kind: "ready", text: "Ghouls put down: 10 / 10. Thin the Dead is ready to turn in.", quest: "Thin the Dead" },
+      { kind: "ready", text: "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in.", quest: "Thin the Dead" },
     ]);
     expect(useQuestStore.getState().held[0].state).toBe("ready_to_turn_in");
   });

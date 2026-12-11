@@ -166,19 +166,3 @@ func stepUp(base, below monsterSheet, k int, name string) monsterSheet {
 func Archetypes() []components.MonsterArchetype {
 	return slices.Sorted(maps.Keys(monsterSheets))
 }
-
-// SpireFirstFloorArchetypes is every archetype a new character's first floor
-// of the Spire draws its standard monsters from, in roster order: what a
-// level-1 party's first floor tier unlocks. Each is in that floor's pool
-// whatever it rolls while the tier unlocks no more than a pool holds. A kill
-// sample quest names one of them (FS-VHYYH §H R61).
-func SpireFirstFloorArchetypes() []components.MonsterArchetype {
-	var archetypes []components.MonsterArchetype
-	for _, entry := range unlockedAt(tierOf(floorBaseLevel(1, 1))) {
-		archetypes = append(archetypes, entry.Variant.Archetype)
-		if entry.Variant.ShieldLook != "" {
-			archetypes = append(archetypes, entry.Variant.ShieldLook)
-		}
-	}
-	return archetypes
-}

@@ -27,6 +27,9 @@ type Known struct {
 	NPCs []string
 	// Archetypes are the monster archetypes the game has.
 	Archetypes []string
+	// Places are where a monster may die: facts.PlaceSpire and every field's
+	// id.
+	Places []string
 	// ItemTemplates are the item templates a quest may grant: id to display
 	// name.
 	ItemTemplates map[string]string

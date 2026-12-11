@@ -21,6 +21,7 @@ const potion = "aa900000-0000-0000-0000-000000000003"
 var testKnown = Known{
 	NPCs:          []string{"warden", "confessor", "smith"},
 	Archetypes:    []string{"ghoul", "bone_archer"},
+	Places:        []string{facts.PlaceSpire, "gentle_meadows"},
 	ItemTemplates: map[string]string{potion: "Superior Heal Potion"},
 	BagCapacity:   30,
 }
@@ -174,6 +175,22 @@ func TestLoadFrom_BareBooleanFilter_ReadAsTheFactsString(t *testing.T) {
 	assert.Equal(t, "false", got.Objectives[0].Filter[facts.AttrElite])
 }
 
+// R4, R11: a kill objective may name where the monster dies, the Spire or a
+// field, and need not name the monster: any kill there counts (owner,
+// 2026-12-11, at the browser check).
+func TestLoadFrom_PlaceFilter_NoMonsterNeeded(t *testing.T) {
+	for _, place := range []string{facts.PlaceSpire, "gentle_meadows"} {
+		t.Run(place, func(t *testing.T) {
+			anywhere := strings.Replace(kill, "      monster: bone_archer\n      elite: \"false\"\n", "      place: "+place+"\n", 1)
+			catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": anywhere}), testKnown)
+			require.NoError(t, err)
+
+			got, _ := catalogue.Definition("kill")
+			assert.Equal(t, map[string]string{facts.AttrPlace: place}, got.Objectives[0].Filter)
+		})
+	}
+}
+
 func TestCatalogue_All_InIDOrder(t *testing.T) {
 	another := strings.Replace(talk, "id: talk", "id: another", 1)
 	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk, "kill.yaml": kill, "another.yaml": another}), testKnown)
@@ -222,7 +239,7 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 		}
 		return out
 	}
-	tooMany := Known{NPCs: testKnown.NPCs, Archetypes: testKnown.Archetypes, ItemTemplates: testKnown.ItemTemplates, BagCapacity: 1}
+	tooMany := Known{NPCs: testKnown.NPCs, Archetypes: testKnown.Archetypes, Places: testKnown.Places, ItemTemplates: testKnown.ItemTemplates, BagCapacity: 1}
 
 	tests := []struct {
 		name   string
@@ -271,6 +288,16 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "unknown archetype in a filter",
 			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "monster: bone_archer", "monster: bone_archers")},
 			file:  "kill.yaml", fault: faultUnknownArchetype, detail: `objective 1 filter monster "bone_archers"`,
+		},
+		{
+			name:  "unknown place in a filter",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "monster: bone_archer", "place: spyre")},
+			file:  "kill.yaml", fault: faultUnknownPlace, detail: `objective 1 filter place "spyre"`,
+		},
+		{
+			name:  "a place on a kind without one",
+			files: map[string]string{"talk.yaml": replace(talk, "npc: confessor", "place: spire")},
+			file:  "talk.yaml", fault: faultUnknownAttribute, detail: `objective 1 filter "place" on npc_talked`,
 		},
 		{
 			name:  "a flag neither true nor false",

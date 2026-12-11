@@ -119,7 +119,7 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
     const [quest] = questLog(state());
     expect(quest.definition.name).toBe("Thin the Dead");
     expect(quest.state).toBe("in_progress");
-    expect(quest.objectives).toEqual([{ label: "Ghouls put down", count: 10, progress: 3 }]);
+    expect(quest.objectives).toEqual([{ label: "Spire monsters put down", count: 15, progress: 3 }]);
   });
 
   it("should keep the log in the list's order whatever moves", () => {
@@ -157,7 +157,7 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
   });
 
   it("should not count a quest paying out as ready", () => {
-    const s = state({ held: [{ quest_id: "thin_the_dead", state: "paying_out", progress: [10] }] });
+    const s = state({ held: [{ quest_id: "thin_the_dead", state: "paying_out", progress: [15] }] });
     expect(questsReadyFor(s, "warden")).toEqual([]);
     expect(anyReady(s)).toBe(false);
   });

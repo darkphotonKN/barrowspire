@@ -134,7 +134,8 @@
           "count": 6,
           "kind": "monster_killed",
           "filter": {
-            "monster": "boar"
+            "monster": "boar",
+            "place": "gentle_meadows"
           }
         }
       ],
@@ -200,7 +201,7 @@
     {
       "id": "thin_the_dead",
       "name": "Thin the Dead",
-      "description": "Ghouls crowd the Spire's lower halls and pull down anyone who\ncomes through. Put ten of them down.\n\nWhere: the Spire, from its first floor, through the door at\nthe north end of the town.",
+      "description": "The Spire's halls are thick with the dead and worse than the dead,\nand they pull down anyone who comes through. Put fifteen of them\ndown, whatever they are.\n\nWhere: the Spire, from its first floor, through the door at\nthe north end of the town.",
       "giver": "warden",
       "turn_in": "warden",
       "prerequisites": {
@@ -209,11 +210,11 @@
       },
       "objectives": [
         {
-          "label": "Ghouls put down",
-          "count": 10,
+          "label": "Spire monsters put down",
+          "count": 15,
           "kind": "monster_killed",
           "filter": {
-            "monster": "ghoul"
+            "place": "spire"
           }
         }
       ],
@@ -230,14 +231,14 @@
       },
       "quest_lines": {
         "offer": [
-          "The ghouls are the worst of it. There are always more of them,\nand they come at you in a pack.",
-          "Put ten of them down and come back."
+          "The Spire is crawling. The dead, and worse than the dead,\nand there are always more of them coming down the halls.",
+          "Put fifteen of them down, whatever they are, and come back."
         ],
         "turn_in": [
-          "Ten. Fewer mouths on the next one through that door.\nThis is for you. Drink it when it's bad, not before."
+          "Fifteen. Fewer mouths on the next one through that door.\nThis is for you. Drink it when it's bad, not before."
         ],
         "in_progress": [
-          "Not ten yet. I can see it on you.\nThey keep to the halls low in the Spire. Go and find them."
+          "Not fifteen yet. I can see it on you.\nIt doesn't matter what. If it's in the Spire, put it down."
         ]
       }
     }

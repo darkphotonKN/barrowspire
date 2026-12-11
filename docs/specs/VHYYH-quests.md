@@ -44,7 +44,8 @@ from the Warden ship with it so the engine can be played.
    list of item template ids with quantities). A quest may give none.
 6. Startup validates every definition and game-service refuses to start, naming the file and the
    fault, on: a duplicate id; an unknown NPC id; a fact kind or filter attribute outside §B; a
-   filter value that names no known monster archetype or NPC; an unknown item template; a
+   filter value that names no known monster archetype, NPC or place (`spire` or a field's id;
+   Owner, 2026-12-11, at the browser check); an unknown item template; a
    prerequisite naming no quest; a prerequisite cycle; no objective; a count below 1; more item
    slots than a bag holds; a missing or empty required quest line.
 7. Every NPC in the hub and in a field carries a stable **NPC id** in its map data and on the
@@ -64,7 +65,9 @@ from the Warden ship with it so the engine can be played.
     subscriber of the outlet and has no other source of progress.
 11. v1 has three fact kinds.
     - `monster_killed`: attributes `monster` (the archetype), `elite`, `boss`, `champion`,
-      `top_boss`.
+      `top_boss`, `place`. `place` is `spire` for a kill in a run, on any floor, bosses
+      included, and the field's id for a kill in a field, so an objective may count any monster
+      killed in one place. (Owner, 2026-12-11, at the browser check.)
     - `run_escaped`: no attributes.
     - `npc_talked`: attribute `npc` (the NPC id).
 12. `monster_killed` is made from kill records by an adapter subscribed to
@@ -317,13 +320,16 @@ from the Warden ship with it so the engine can be played.
     - A one-conversation quest: the Herbwife asks the player to tell the Cottar his boy's fever
       broke; the Cottar is both the talk and the turn-in, his line over three pages. Gold.
       (Owner, 2026-12-11.)
-    - A kill quest: kill 10 of one monster archetype found on the Spire's first floor, chosen at
-      implementation. Gold, experience and one item. The archetype is the Ghoul: the Bone Archer
-      first chosen stands only in a floor's few archer places, too few to hunt. (Owner,
-      2026-12-11, at the browser check.)
+    - A kill quest: kill 15 of any monster in the Spire, on any floor; a field kill does not
+      count. Gold, experience and one item. (Owner, 2026-12-11, at the browser check: it named
+      one archetype, the Bone Archer and then the Ghoul, but past the first levels a floor
+      draws only a few kinds out of the many its tier unlocks, so no one archetype is always
+      there.)
     - A field kill quest: the Ploughman asks the player to kill 6 Boars in the Gentle Meadows,
       the field the town's gate opens on. A field kill counts for the player who struck the
-      killing blow. Gold. (Owner, 2026-12-11, at the browser check.)
+      killing blow. Gold. (Owner, 2026-12-11, at the browser check.) Only a boar killed in the
+      Gentle Meadows counts; one on the Wayfarers' Road does not. (Owner, 2026-12-11, at the
+      browser check.)
     - Each kill quest says where its monsters are: its description, shown in the quest log, ends
       with a "Where:" line. The objective's label does not name the place, so the tracker stays
       short. (Owner, 2026-12-11, at the browser check.)
@@ -418,6 +424,9 @@ Facts and progress
 - [ ] In a field, a monster's death advances the killer's objective only.
 - [ ] A kill by a hired ally, or with no player killer, advances nothing.
 - [ ] A filter on `elite`, `boss` or `top_boss` matches only such kills.
+- [ ] A filter on `place: spire` counts a kill on any floor of a run, of any monster, and no
+      field kill; a filter naming a field counts only that field's kills. *(Owner, 2026-12-11,
+      at the browser check.)*
 - [ ] An escape advances a `run_escaped` objective once; a death does not.
 - [ ] A reported talk within range advances an `npc_talked` objective; one out of range, or
       naming an NPC not in the player's world, does nothing and gets no reply.

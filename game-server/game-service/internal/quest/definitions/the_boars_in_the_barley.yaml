@@ -1,8 +1,9 @@
 # FS-VHYYH §H R61: the field sample (owner, 2026-12-11, at the browser check).
 # The Boar is the only creature of the Gentle Meadows, the field the town's
-# gate opens on (config/quests_test.go holds it there). A field kill counts
-# for the player who struck the killing blow. Names, text and amounts are
-# drafts.
+# gate opens on, and only a boar killed there counts: boars on the Wayfarers'
+# Road do not (owner, 2026-12-11, at the browser check; config/quests_test.go
+# holds the place and the creature there). A field kill counts for the player
+# who struck the killing blow. Names, text and amounts are drafts.
 id: the_boars_in_the_barley
 name: The Boars in the Barley
 description: |-
@@ -16,6 +17,7 @@ objectives:
   - kind: monster_killed
     filter:
       monster: boar
+      place: gentle_meadows
     count: 6
     label: Boars killed
 rewards:

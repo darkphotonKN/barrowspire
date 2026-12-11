@@ -46,23 +46,37 @@ var questItemTemplates = map[string]string{
 }
 
 // loadQuestCatalogue reads and validates the quest definitions against what
-// the game knows: the NPC ids the hub and the fields place, the monster
-// archetypes, the grantable item templates and the bag's capacity. An error
-// names every faulty file and its fault; game-service refuses to start on it
-// (FS-VHYYH §A R6).
+// the game knows (questKnown). An error names every faulty file and its fault;
+// game-service refuses to start on it (FS-VHYYH §A R6).
 func loadQuestCatalogue() (*quest.Catalogue, error) {
+	known, err := questKnown()
+	if err != nil {
+		return nil, err
+	}
+	return quest.Load(known)
+}
+
+// questKnown is what a quest definition may name: the NPC ids the hub and the
+// fields place, the monster archetypes, the places a monster dies (the Spire
+// and every field), the grantable item templates and the bag's capacity.
+func questKnown() (quest.Known, error) {
 	npcs, err := game.NPCIDs()
 	if err != nil {
-		return nil, fmt.Errorf("NPC ids for the quest definitions: %w", err)
+		return quest.Known{}, fmt.Errorf("NPC ids for the quest definitions: %w", err)
 	}
 	var archetypes []string
 	for _, archetype := range game.Archetypes() {
 		archetypes = append(archetypes, string(archetype))
 	}
-	return quest.Load(quest.Known{
+	places := []string{facts.PlaceSpire}
+	for _, place := range game.FieldPlaces() {
+		places = append(places, string(place.ID))
+	}
+	return quest.Known{
 		NPCs:          npcs,
 		Archetypes:    archetypes,
+		Places:        places,
 		ItemTemplates: questItemTemplates,
 		BagCapacity:   game.BagCapacity,
-	})
+	}, nil
 }

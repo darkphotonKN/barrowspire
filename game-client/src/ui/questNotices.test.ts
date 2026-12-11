@@ -33,17 +33,17 @@ const rewarded = (over: Partial<QuestRewardedPayload> = {}): QuestRewardedPayloa
 describe("progressNotice (FS-VHYYH R57)", () => {
   it("should show the objective's label and its new progress as n / count", () => {
     const notice = progressNotice(before(), { quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" });
-    expect(notice).toEqual({ kind: "progress", text: "Ghouls put down: 4 / 10" });
+    expect(notice).toEqual({ kind: "progress", text: "Spire monsters put down: 4 / 15" });
   });
 
   it("should show one ready line carrying the met count, not a second progress line, for the message that meets the last objective", () => {
     const notice = progressNotice(
-      before({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [9] }] }),
-      { quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" },
+      before({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [14] }] }),
+      { quest_id: "thin_the_dead", objective: 0, progress: 15, state: "ready_to_turn_in" },
     );
     expect(notice).toEqual({
       kind: "ready",
-      text: "Ghouls put down: 10 / 10. Thin the Dead is ready to turn in.",
+      text: "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in.",
       quest: "Thin the Dead",
     });
   });
@@ -62,8 +62,8 @@ describe("progressNotice (FS-VHYYH R57)", () => {
   });
 
   it("should say nothing again for a quest that was already ready", () => {
-    const ready = before({ held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [10] }] });
-    expect(progressNotice(ready, { quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" })).toBeNull();
+    const ready = before({ held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] }] });
+    expect(progressNotice(ready, { quest_id: "thin_the_dead", objective: 0, progress: 15, state: "ready_to_turn_in" })).toBeNull();
   });
 });
 
@@ -184,12 +184,12 @@ describe("sayQuestNotices (FS-VHYYH R57: notices in the hub, a field and a run)"
     const channel = createQuestNoticeChannel();
     const { bridge, said } = bridgeIn(null);
     const stop = sayQuestNotices(bridge, channel);
-    channel.say({ kind: "progress", text: "Ghouls put down: 4 / 10" });
+    channel.say({ kind: "progress", text: "Spire monsters put down: 4 / 15" });
     expect(said).toEqual([]);
 
     bridge.world = { world: "hub" } as WorldReport;
     stop();
-    channel.say({ kind: "progress", text: "Ghouls put down: 5 / 10" });
+    channel.say({ kind: "progress", text: "Spire monsters put down: 5 / 15" });
     expect(said).toEqual([]);
   });
 

@@ -108,6 +108,7 @@ const (
 	faultUnknownFactKind     fault = "unknown fact kind"
 	faultUnknownAttribute    fault = "unknown filter attribute"
 	faultUnknownArchetype    fault = "unknown monster archetype"
+	faultUnknownPlace        fault = "unknown place"
 	faultBadFlag             fault = "filter flag neither true nor false"
 	faultUnknownItemTemplate fault = "unknown item template"
 	faultUnknownPrerequisite fault = "prerequisite names no quest"
@@ -139,7 +140,7 @@ func (e *definitionError) Error() string {
 // factAttributes are the filter attributes each fact kind carries (FS-VHYYH
 // §B R11); a kind absent here is no kind.
 var factAttributes = map[facts.Kind][]string{
-	facts.KindMonsterKilled: {facts.AttrMonster, facts.AttrElite, facts.AttrBoss, facts.AttrChampion, facts.AttrTopBoss},
+	facts.KindMonsterKilled: {facts.AttrMonster, facts.AttrElite, facts.AttrBoss, facts.AttrChampion, facts.AttrTopBoss, facts.AttrPlace},
 	facts.KindRunEscaped:    {},
 	facts.KindNPCTalked:     {facts.AttrNPC},
 }
@@ -221,6 +222,7 @@ func decode(fsys fs.FS, name string) (*definitionFile, error) {
 type validator struct {
 	npcs          map[string]bool
 	archetypes    map[string]bool
+	places        map[string]bool
 	itemTemplates map[string]string
 	bagCapacity   int
 	faults        []*definitionError
@@ -230,6 +232,7 @@ func newValidator(known Known) *validator {
 	return &validator{
 		npcs:          setOf(known.NPCs),
 		archetypes:    setOf(known.Archetypes),
+		places:        setOf(known.Places),
 		itemTemplates: known.ItemTemplates,
 		bagCapacity:   known.BagCapacity,
 	}
@@ -326,6 +329,8 @@ func (v *validator) checkObjective(file, at string, o objectiveFile) {
 			v.refuse(file, faultUnknownAttribute, fmt.Sprintf("%s filter %q on %s", at, attribute, o.Kind))
 		case attribute == facts.AttrMonster && !v.archetypes[value]:
 			v.refuse(file, faultUnknownArchetype, fmt.Sprintf("%s filter monster %q", at, value))
+		case attribute == facts.AttrPlace && !v.places[value]:
+			v.refuse(file, faultUnknownPlace, fmt.Sprintf("%s filter place %q", at, value))
 		case attribute == facts.AttrNPC && !v.npcs[value]:
 			v.refuse(file, faultUnknownNPC, fmt.Sprintf("%s filter npc %q", at, value))
 		case slices.Contains(flagAttributes, attribute) && value != "true" && value != "false":

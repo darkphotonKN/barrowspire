@@ -329,20 +329,3 @@ func TestArchetypes_EverySheetedArchetype_ListedOnceInOrder(t *testing.T) {
 		assert.Contains(t, got, named)
 	}
 }
-
-// What a new character's first floor of the Spire draws from is in its pool
-// whatever the floor rolls: the kill sample's archetype is held to this list
-// (FS-VHYYH §H R61). I-VHYYH-3.
-func TestSpireFirstFloorArchetypes_InEveryFirstFloorPool(t *testing.T) {
-	first := SpireFirstFloorArchetypes()
-	require.NotEmpty(t, first)
-	assert.Contains(t, first, components.MonsterArchetypeBoneArcher)
-
-	tier := tierOf(floorBaseLevel(1, 1))
-	for seed := range uint64(200) {
-		pool := drawFloorPool(seededSpawns(seed), tier).archetypes()
-		for _, archetype := range first {
-			assert.Contains(t, pool, archetype, "seed %d", seed)
-		}
-	}
-}

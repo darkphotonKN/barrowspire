@@ -20,6 +20,9 @@ import (
 * run every delver in play, as KillExperience shares a kill; in a field the
 * killer alone, if they have a body here, as fieldKillCredit credits one. A
 * kill with no player killer, or a hired ally's, is credited to no one.
+*
+* Where the kill is follows the world too: a run's is in the Spire, a field's
+* in that field (FS-VHYYH §B R11).
 **/
 type killFacts struct {
 	s *Session
@@ -49,13 +52,15 @@ func (k *killFacts) ConsumeKill(record systems.KillRecord) {
 	}
 
 	var credited []creditedCharacter
+	place := facts.PlaceSpire
 	if k.field {
 		credited = k.s.fieldKiller(record.KillerMemberID)
+		place = string(k.s.FieldID())
 	} else {
 		credited = delversInPlay(k.s.EntityManager)
 	}
 
-	attributes := monsterKilledAttributes(record)
+	attributes := monsterKilledAttributes(record, place)
 	for _, who := range credited {
 		outlet.Publish(facts.Fact{
 			Kind:        facts.KindMonsterKilled,
@@ -67,10 +72,11 @@ func (k *killFacts) ConsumeKill(record systems.KillRecord) {
 	}
 }
 
-// monsterKilledAttributes is a kill record as a monster_killed fact's
-// attributes (FS-VHYYH §B R11).
-func monsterKilledAttributes(record systems.KillRecord) map[string]string {
+// monsterKilledAttributes is a kill record, made in place, as a
+// monster_killed fact's attributes (FS-VHYYH §B R11).
+func monsterKilledAttributes(record systems.KillRecord, place string) map[string]string {
 	return map[string]string{
+		facts.AttrPlace:    place,
 		facts.AttrMonster:  string(record.Archetype),
 		facts.AttrElite:    strconv.FormatBool(record.Elite),
 		facts.AttrBoss:     strconv.FormatBool(record.Boss),

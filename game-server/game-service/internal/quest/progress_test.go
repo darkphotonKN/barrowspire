@@ -18,7 +18,7 @@ import (
 
 // killQuests are the quests counting is tried on, every one from the warden:
 // ten bone archers; three elites; a boss and a top boss; two ghouls and five
-// of anything at once; one escape.
+// of anything at once; fifteen of anything in the Spire; one escape.
 func killQuests() *Catalogue {
 	kill := func(count int, filter map[string]string) Objective {
 		return Objective{Kind: facts.KindMonsterKilled, Filter: filter, Count: count, Label: "Kill"}
@@ -31,6 +31,7 @@ func killQuests() *Catalogue {
 		quest("elites", kill(3, map[string]string{facts.AttrElite: "true"})),
 		quest("bosses", kill(1, map[string]string{facts.AttrBoss: "true"}), kill(1, map[string]string{facts.AttrTopBoss: "true"})),
 		quest("pair", kill(2, map[string]string{facts.AttrMonster: "ghoul"}), kill(5, map[string]string{})),
+		quest("spire", kill(15, map[string]string{facts.AttrPlace: facts.PlaceSpire})),
 		quest("escape", Objective{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Escape"}),
 	})
 }
@@ -61,11 +62,12 @@ func (r *questRig) run(t *testing.T) {
 	})
 }
 
-// kill is a monster_killed fact credited to the rig's member and character.
+// kill is a monster_killed fact in a run, credited to the rig's member and
+// character.
 func (r *questRig) kill(monster string, flags ...string) facts.Fact {
 	attributes := map[string]string{
 		facts.AttrMonster: monster, facts.AttrElite: "false", facts.AttrBoss: "false",
-		facts.AttrChampion: "false", facts.AttrTopBoss: "false",
+		facts.AttrChampion: "false", facts.AttrTopBoss: "false", facts.AttrPlace: facts.PlaceSpire,
 	}
 	for _, flag := range flags {
 		attributes[flag] = "true"
@@ -209,6 +211,22 @@ func TestConsumeFact_Matching_OnlyKindAndEveryFilterAttribute(t *testing.T) {
 			held: []held{{"pair", []int{0, 0}}},
 			fact: func(r *questRig) facts.Fact { return r.kill("ghoul") },
 			want: map[string][]int{"pair": {1, 1}},
+		},
+		{
+			name: "a place filter takes any monster killed there",
+			held: []held{{"spire", []int{0}}},
+			fact: func(r *questRig) facts.Fact { return r.kill("troll", facts.AttrBoss) },
+			want: map[string][]int{"spire": {1}},
+		},
+		{
+			name: "a Spire filter takes no field kill",
+			held: []held{{"spire", []int{0}}},
+			fact: func(r *questRig) facts.Fact {
+				fact := r.kill("boar")
+				fact.Attributes[facts.AttrPlace] = "gentle_meadows"
+				return fact
+			},
+			want: map[string][]int{"spire": {0}},
 		},
 		{
 			name: "one kill counts toward every quest it matches",

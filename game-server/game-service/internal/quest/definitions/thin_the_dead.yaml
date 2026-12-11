@@ -1,15 +1,18 @@
 # FS-VHYYH §H R61: the kill sample. Names, text and amounts are drafts.
-# The Ghoul is in every first floor of the Spire a new character climbs
-# (config/quests_test.go holds it to game.SpireFirstFloorArchetypes); it was
-# the Bone Archer until the owner's browser check (2026-12-11) found archers
-# too few there to hunt.
+# It takes any monster killed in the Spire, on any floor, bosses included, and
+# none killed in a field (config/quests_test.go holds it to place: spire). It
+# named one archetype, the Bone Archer and then the Ghoul, until the owner's
+# browser check (2026-12-11): past the first levels a floor draws only a few
+# kinds out of the many its tier unlocks (game drawFloorPool), so no one
+# archetype is always there to hunt.
 # The item is the Superior Heal Potion, a template every items database holds
 # under a fixed id (items-service migration 000034).
 id: thin_the_dead
 name: Thin the Dead
 description: |-
-  Ghouls crowd the Spire's lower halls and pull down anyone who
-  comes through. Put ten of them down.
+  The Spire's halls are thick with the dead and worse than the dead,
+  and they pull down anyone who comes through. Put fifteen of them
+  down, whatever they are.
 
   Where: the Spire, from its first floor, through the door at
   the north end of the town.
@@ -17,9 +20,9 @@ giver: warden
 objectives:
   - kind: monster_killed
     filter:
-      monster: ghoul
-    count: 10
-    label: Ghouls put down
+      place: spire
+    count: 15
+    label: Spire monsters put down
 rewards:
   gold: 150
   items:
@@ -28,12 +31,12 @@ rewards:
 quest_lines:
   offer:
     - |-
-      The ghouls are the worst of it. There are always more of them,
-      and they come at you in a pack.
-    - Put ten of them down and come back.
+      The Spire is crawling. The dead, and worse than the dead,
+      and there are always more of them coming down the halls.
+    - Put fifteen of them down, whatever they are, and come back.
   in_progress: |-
-    Not ten yet. I can see it on you.
-    They keep to the halls low in the Spire. Go and find them.
+    Not fifteen yet. I can see it on you.
+    It doesn't matter what. If it's in the Spire, put it down.
   turn_in: |-
-    Ten. Fewer mouths on the next one through that door.
+    Fifteen. Fewer mouths on the next one through that door.
     This is for you. Drink it when it's bad, not before.
