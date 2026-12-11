@@ -125,13 +125,16 @@ type Module struct {
 	now func() time.Time
 	// periods are the board period's tunables, defaultBoardPeriods
 	periods boardPeriods
+	// rolloverAfter is Run's timer to the next rollover (FS-S7HGK §D R15):
+	// time.After in production
+	rolloverAfter func(time.Duration) <-chan time.Time
 }
 
 // NewModule is the quest module over the catalogue, keeping state in store
 // and paying turn-ins through payers. Bind gives it the game before the game
 // serves anyone; Run saves what it counts.
 func NewModule(catalogue *Catalogue, store Store, payers Payers) *Module {
-	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry(), collectRoll: rand.Float64, now: time.Now, periods: defaultBoardPeriods}
+	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry(), collectRoll: rand.Float64, now: time.Now, periods: defaultBoardPeriods, rolloverAfter: time.After}
 }
 
 // Bind gives the module the game it asks and sends through. Called once at
@@ -531,6 +534,26 @@ func (s *seats) release(memberID uuid.UUID) *tracker {
 	}
 	delete(s.byMember, memberID)
 	return current.tracker
+}
+
+// seatedTracker is a member seated here and their loaded tracker.
+type seatedTracker struct {
+	memberID uuid.UUID
+	tracker  *tracker
+}
+
+// loaded is every member seated here with a loaded tracker, and that
+// tracker; a seat with none (loading, or its load failed) is left out.
+func (s *seats) loaded() []seatedTracker {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]seatedTracker, 0, len(s.byMember))
+	for memberID, current := range s.byMember {
+		if current.tracker != nil {
+			out = append(out, seatedTracker{memberID: memberID, tracker: current.tracker})
+		}
+	}
+	return out
 }
 
 // trackers is every tracker seated here.

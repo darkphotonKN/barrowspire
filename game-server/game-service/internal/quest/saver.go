@@ -131,18 +131,23 @@ func (s *saver) settleDeparted(t *tracker, saveErr error) {
 * Run is the saver: until ctx ends, every SaveInterval and whenever it is
 * woken, it saves every seated tracker with unsaved progress and every
 * departed one. A pass runs within ctx, so shutdown stops it, its saves cut
-* short and left unsaved, before Flush saves what is left. Started once at
-* startup; off every loop.
+* short and left unsaved, before Flush saves what is left. At each board
+* rollover it also sends every seat its fresh quest list (FS-S7HGK §D R15,
+* board_rollover.go). Started once at startup; off every loop.
 **/
 func (m *Module) Run(ctx context.Context) {
 	ticker := time.NewTicker(m.saveEvery)
 	defer ticker.Stop()
+	rollover, next := m.armRollover()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		case <-m.saving.wake:
+		case <-rollover:
+			rollover, next = m.rolledOver(next)
+			continue
 		}
 		_ = m.saveAll(ctx)
 	}
