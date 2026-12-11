@@ -1063,6 +1063,8 @@ The window
   of the window's commands is cleared with the close, as the card's was.
 - **The town left with the window open** (a run, a disconnect). It closes and sends nothing.
 - **A long quest name.** Fitted to the paper's width; the summary wraps within the paper.
+- **A party ready check or invite arriving with the window open.** *(Review, 2026-12-12: a party ready check
+  or invite arriving closes the window, so the popup can be answered.)*
 
 ### Out of Scope
 

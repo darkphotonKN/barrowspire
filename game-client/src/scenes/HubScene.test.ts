@@ -2429,6 +2429,76 @@ describe("HubScene the notice board window (FS-S7HGK W6, W16)", () => {
     expect(t.open()).toBe(false);
     expect(t.heard()).toEqual([]);
   });
+
+  // Review, 2026-12-12: the window stands over the party popups, so one arriving closes it, silently, as the
+  // town's leaving does (no window plays its close as a popup arrives), and the popup can be answered.
+  describe("a party popup arriving while it is up", () => {
+    let stopListening: (() => void) | undefined;
+    afterEach(() => {
+      stopListening?.();
+      stopListening = undefined;
+      usePartyStore.setState({ readyCheck: null, invites: [] });
+    });
+
+    /** At the board, the town listening as its visit does (the party store's subscription is the queue's listeners'). */
+    function listeningAtTheBoard() {
+      const t = atTheBoard();
+      vi.spyOn(socketManager, "on").mockImplementation(() => {});
+      vi.spyOn(socketManager, "onError").mockImplementation(() => {});
+      vi.spyOn(socketManager, "off").mockImplementation(() => {});
+      vi.spyOn(socketManager, "offError").mockImplementation(() => {});
+      const hub = t.hub as unknown as { listenForQueue(): void; unsubscribeQueue?: () => void };
+      hub.listenForQueue();
+      stopListening = () => hub.unsubscribeQueue?.();
+      return t;
+    }
+
+    const readyCheck = (check_id: string) =>
+      usePartyStore.getState().receiveReadyCheck({ check_id, leader_id: "wren", expires_in_ms: 30_000, members: [], outcome: "open" });
+    const invite = (invite_id: string) =>
+      usePartyStore.getState().receiveInvite({
+        invite_id,
+        party_id: "55555555-5555-4555-8555-555555555555",
+        party_pod_addr: "",
+        leader_name: "Wren",
+        member_count: 1,
+        size: 2,
+        expires_at: "2026-11-12T12:01:00Z",
+      });
+
+    it("should close it silently as a ready check arrives, and no longer cover the popups", () => {
+      usePartyStore.setState({ readyCheck: null, invites: [] });
+      const t = listeningAtTheBoard();
+      t.answer(t.keys.e);
+      t.heard();
+      readyCheck("check-1");
+      expect(t.open()).toBe(false);
+      expect(t.opened).toEqual(["open", "close"]);
+      expect(t.world().windows().board).toBe(false);
+      expect(t.world().blockers()).toMatchObject({ popups: false, window: false, gear: false });
+      expect(t.heard()).toEqual([]);
+    });
+
+    it("should close it as an invite arrives", () => {
+      usePartyStore.setState({ readyCheck: null, invites: [] });
+      const t = listeningAtTheBoard();
+      t.answer(t.keys.e);
+      invite("44444444-4444-4444-8444-444444444444");
+      expect(t.open()).toBe(false);
+      expect(t.world().windows().board).toBe(false);
+    });
+
+    it("should not close it for the same ready check redrawn, nor for an invite let go", () => {
+      usePartyStore.setState({ readyCheck: null, invites: [] });
+      readyCheck("check-1");
+      invite("44444444-4444-4444-8444-444444444444");
+      const t = listeningAtTheBoard();
+      t.answer(t.keys.e);
+      readyCheck("check-1");
+      usePartyStore.getState().dismissInvite("44444444-4444-4444-8444-444444444444");
+      expect(t.open()).toBe(true);
+    });
+  });
 });
 
 describe("HubScene quests on an NPC's card (FS-VHYYH R55, R56)", () => {
