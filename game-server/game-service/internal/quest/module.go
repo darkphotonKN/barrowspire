@@ -115,13 +115,18 @@ type Module struct {
 	// Called from several world loops at once (ConsumeFact), so it must be
 	// safe for concurrent use: rand.Float64 in production.
 	collectRoll func() float64
+	// now is the clock every board period rule is judged by (FS-S7HGK §D
+	// R15): time.Now in production.
+	now func() time.Time
+	// periods are the board period's tunables, defaultBoardPeriods
+	periods boardPeriods
 }
 
 // NewModule is the quest module over the catalogue, keeping state in store
 // and paying turn-ins through payers. Bind gives it the game before the game
 // serves anyone; Run saves what it counts.
 func NewModule(catalogue *Catalogue, store Store, payers Payers) *Module {
-	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry(), collectRoll: rand.Float64}
+	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry(), collectRoll: rand.Float64, now: time.Now, periods: defaultBoardPeriods}
 }
 
 // Bind gives the module the game it asks and sends through. Called once at
@@ -231,8 +236,10 @@ func (m *Module) unseated(memberID uuid.UUID, gen uint64, kept *tracker) {
 * player asked (R21, ADR-0079): when it is available to them, its quest giver
 * stands within talk range of their body in their world, and they hold fewer
 * than QuestCap. It is stored in progress with every objective at 0, and the
-* quest list is sent. Anything else is a *Refusal naming why, with nothing
-* stored. Runs off every loop, under the member's guard (R26).
+* quest list is sent. A board quest's completion number is the board period
+* it is accepted in, every other quest's 1 (FS-S7HGK §C R11, ADR-0127).
+* Anything else is a *Refusal naming why, with nothing stored. Runs off every
+* loop, under the member's guard (R26).
 **/
 func (m *Module) Accept(ctx context.Context, memberID, characterID uuid.UUID, questID string) error {
 	err := m.command(ctx, memberID, characterID, func(t *tracker) error { return m.accept(ctx, memberID, t, questID) })
@@ -250,7 +257,8 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 		return refuse(wordsTryAgain, ReasonTryAgain, "character %s no longer in play", t.characterID)
 	}
 	states := t.view()
-	if !availableTo(def, states, level) {
+	posting := m.postingOf(t.characterID, level)
+	if !availableTo(def, states, level, posting) {
 		return refuse(wordsNotAvailable, ReasonNotAvailable, "not available at level %d", level)
 	}
 	if !m.game.NPCInReach(memberID, def.Giver) {
@@ -260,9 +268,13 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 		return refuse(wordsLogFull, ReasonLogFull, "%d quests held", held)
 	}
 
+	completion := 1
+	if def.IsBoardQuest() {
+		completion = posting.period
+	}
 	accepted := StoredQuest{
 		CharacterID: t.characterID, MemberID: memberID, QuestID: questID,
-		State: StateInProgress, Progress: make([]int, len(def.Objectives)), Completion: 1,
+		State: StateInProgress, Progress: make([]int, len(def.Objectives)), Completion: completion,
 		AcceptanceID: uuid.New(),
 	}
 	stored, err := m.store.Accept(ctx, accepted)
@@ -367,21 +379,28 @@ func (m *Module) resync(ctx context.Context, memberID uuid.UUID, t *tracker) {
 }
 
 // sendList sends the member the quest list of their tracker, at their
-// character's level now. Never on a tick: the snapshot carries no quest
-// state (R30). The list is built and queued under the tracker's lock, as an
-// advance is (ConsumeFact), so it never lands after a newer advance; the
-// level is read before, outside it.
+// character's level and board period now. Never on a tick: the snapshot
+// carries no quest state (R30). The list is built and queued under the
+// tracker's lock, as an advance is (ConsumeFact), so it never lands after a
+// newer advance; the level and the posting are read before, outside it.
 func (m *Module) sendList(memberID uuid.UUID, t *tracker) {
 	level, inPlay := m.game.CharacterLevel(memberID, t.characterID)
 	if !inPlay {
 		return
 	}
+	posting := m.postingOf(t.characterID, level)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	list := m.catalogue.listOfLocked(t, level)
+	list := m.catalogue.listOfLocked(t, level, posting)
 	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestList), list.payload()); err != nil {
 		slog.Warn("Quest list not delivered", "member_id", memberID, "character_id", t.characterID, "error", err)
 	}
+}
+
+// postingOf is the character's posting at level in the board period now, by
+// this pod's clock (FS-S7HGK §C R9, §D R15).
+func (m *Module) postingOf(characterID uuid.UUID, level int) boardPosting {
+	return m.catalogue.posting(m.periods.number(m.now()), characterID, level)
 }
 
 // logCommand writes one line per quest command: who, which quest, and how it

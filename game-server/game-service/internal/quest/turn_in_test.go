@@ -861,3 +861,26 @@ func TestTurnIn_PayoutNotBegunStillReady_TryAgainThenNoSecondItem(t *testing.T) 
 	assert.Equal(t, 2, rig.payers.items(), "no second item")
 	assert.Equal(t, StateDone, rig.storedState("bones"))
 }
+
+// FS-S7HGK §C R11, R12; ADR-0127 Decisions 2, 4. I-S7HGK-3: a board quest
+// accepted in period n and turned in at the board in period n+2 pays under
+// n's key.
+func TestTurnIn_BoardQuestAcceptedInN_TurnedInInNPlusTwo_KeyCarriesN(t *testing.T) {
+	rig := newBoardRig(t)
+	rig.seat(t)
+	quest := rig.posted[0]
+	def, _ := rig.module.catalogue.Definition(quest)
+	require.NoError(t, rig.accept(quest))
+	rig.awaitList(t)
+	rig.module.ConsumeFact(facts.Fact{Kind: def.Objectives[0].Kind, MemberID: rig.member, CharacterID: rig.character, Attributes: map[string]string{}, Count: 1})
+	progress, ok := rig.messenger.await()
+	require.True(t, ok)
+	require.Equal(t, string(StateReady), progress.payload["state"])
+
+	rig.clock.advance(48 * time.Hour)
+	require.Equal(t, rig.period+2, defaultBoardPeriods.number(rig.clock.now()))
+	require.NoError(t, rig.turnIn(quest))
+
+	_, credits, _ := rig.payers.calls()
+	assert.Equal(t, []string{fmt.Sprintf("quest:%s:%s:%d:gold", rig.character, quest, rig.period)}, credits)
+}

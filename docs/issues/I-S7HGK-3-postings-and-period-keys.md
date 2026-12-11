@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-3
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-2]
 labels: [ready-for-agent]
@@ -25,16 +25,16 @@ The level read is the character's current level (`Game.CharacterLevel`), as the 
 
 ## Acceptance Criteria
 
-- [ ] The period number at 23:59:59 and 00:00:00 UTC+8 differs by one; the tunables move the boundary.
-- [ ] The posting is at most 3, stable for the same (n, character, level, pool), and generally different between characters.
-- [ ] The posting takes no two of one kind while another kind is eligible; with fewer than 3 eligible it holds them all.
-- [ ] A posted board quest with no state is in `available`; one not posted, held, or done is not.
-- [ ] Accept stores completion n; a turn-in in period n+2 pays under `quest:<character>:<quest>:<n>`.
-- [ ] Abandon deletes as ever. Accepting again the same period stores n again.
-- [ ] A held board quest that leaves the posting stays held and is turned in at the board.
-- [ ] `board_done` lists a board quest done under n and not one done earlier.
-- [ ] Board quests count toward the cap.
-- [ ] game-service `make test` green.
+- [x] The period number at 23:59:59 and 00:00:00 UTC+8 differs by one; the tunables move the boundary.
+- [x] The posting is at most 3, stable for the same (n, character, level, pool), and generally different between characters.
+- [x] The posting takes no two of one kind while another kind is eligible; with fewer than 3 eligible it holds them all.
+- [x] A posted board quest with no state is in `available`; one not posted, held, or done is not.
+- [x] Accept stores completion n; a turn-in in period n+2 pays under `quest:<character>:<quest>:<n>`.
+- [x] Abandon deletes as ever. Accepting again the same period stores n again.
+- [x] A held board quest that leaves the posting stays held and is turned in at the board.
+- [x] `board_done` lists a board quest done under n and not one done earlier.
+- [x] Board quests count toward the cap.
+- [x] game-service `make test` green.
 
 ## Expected files
 

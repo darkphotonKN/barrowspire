@@ -74,7 +74,9 @@ const (
 	// ActionQuestList is the character's quest list, sent to the connection
 	// at every seat and after every quest command that changed something,
 	// never in the tick snapshot: payload { "held": [{ "quest_id", "state",
-	// "progress": [n, ...] }], "available": ["<quest id>", ...], "cap" }.
+	// "progress": [n, ...] }], "available": ["<quest id>", ...], "board_done":
+	// ["<quest id>", ...], "cap" }. FS-S7HGK §D R16: board_done is the board
+	// quests done in the current board period.
 	// FS-VHYYH §D R28, R30, R31.
 	ActionQuestList Action = "quest_list"
 	// ActionQuestProgress is one objective of a held quest advanced by a

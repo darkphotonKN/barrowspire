@@ -64,6 +64,11 @@ export interface QuestStoreState {
   held: HeldQuestPayload[];
   /** The ids of the quests available to the character (R20), in the server's order. */
   available: string[];
+  /**
+   * The ids of the character's board quests done in the current board period (FS-S7HGK R16), in the
+   * server's order: the notice board's done rows. The client keeps no period of its own (R23).
+   */
+  board_done: string[];
   /** The most quests the character may hold (R21); 0 until the first quest list. */
   cap: number;
   /** The last refused quest command, until a reader clears it. */
@@ -103,6 +108,7 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
   return createStore<QuestStoreState>()((set) => ({
     held: [],
     available: [],
+    board_done: [],
     cap: 0,
     refusal: null,
     accepting: null,
@@ -110,6 +116,7 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
       set((state) => ({
         held: list.held.map((q) => ({ ...q, progress: [...q.progress] })),
         available: [...list.available],
+        board_done: [...(list.board_done ?? [])],
         cap: list.cap,
         // answered once the list holds it; a list without it (a seat's, before the answer) keeps it waiting
         accepting: list.held.some((q) => q.quest_id === state.accepting) ? null : state.accepting,
@@ -129,7 +136,7 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
     sentAccept: (questId) => set({ accepting: questId }),
     dropAccept: () => set({ accepting: null }),
     clearRefusal: () => set({ refusal: null }),
-    clear: () => set({ held: [], available: [], cap: 0, refusal: null, accepting: null }),
+    clear: () => set({ held: [], available: [], board_done: [], cap: 0, refusal: null, accepting: null }),
   }));
 }
 
@@ -298,14 +305,16 @@ function isHeldQuest(v: unknown): v is HeldQuestPayload {
   return isObject(v) && typeof v.quest_id === "string" && isQuestState(v.state) && Array.isArray(v.progress) && v.progress.every(isCount);
 }
 
-/** A `quest_list` the store can take; a malformed one is dropped. */
+const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === "string");
+
+/** A `quest_list` the store can take; a malformed one is dropped. One without `board_done` is none done. */
 export function isQuestList(payload: unknown): payload is QuestListPayload {
   return (
     isObject(payload) &&
     Array.isArray(payload.held) &&
     payload.held.every(isHeldQuest) &&
-    Array.isArray(payload.available) &&
-    payload.available.every((id) => typeof id === "string") &&
+    isIdList(payload.available) &&
+    (payload.board_done === undefined || isIdList(payload.board_done)) &&
     isCount(payload.cap)
   );
 }

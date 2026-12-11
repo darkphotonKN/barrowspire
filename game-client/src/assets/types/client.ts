@@ -466,12 +466,15 @@ export interface HeldQuestPayload {
 
 /**
  * `quest_list` (FS-VHYYH R28): the character's whole quest list, sent at every seat and after every
- * quest command that changed something. Both lists are in quest id order and never null; `cap` is the
- * most quests a character may hold (R21).
+ * quest command that changed something. Every list is in quest id order and never null; `cap` is the
+ * most quests a character may hold (R21). `board_done` (FS-S7HGK R16) is the ids of the board quests
+ * done in the current board period, for the notice board's done rows; a server without the notice
+ * board sends none, read as none done.
  */
 export interface QuestListPayload {
   held: HeldQuestPayload[];
   available: string[];
+  board_done?: string[];
   cap: number;
 }
 

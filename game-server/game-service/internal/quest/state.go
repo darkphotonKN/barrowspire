@@ -46,8 +46,10 @@ type StoredQuest struct {
 	State    State
 	// Progress is each objective's progress, in the definition's order.
 	Progress []int
-	// Completion is which time the character completes the quest: 1 in v1,
-	// part of every reward key (R38, ADR-0123).
+	// Completion is which time the character completes the quest, part of
+	// every reward key (R38, ADR-0123): 1 for a once-only quest, the board
+	// period it was accepted in for a board quest (FS-S7HGK §C R11, ADR-0127).
+	// Never assume it is 1, or small.
 	Completion int
 	// AcceptanceID is which acceptance of the quest this is, drawn anew at
 	// every accept: a save raises the row only under it (R35).
@@ -290,11 +292,15 @@ func (t *tracker) view() map[string]State {
 }
 
 // availableTo reports whether def is available to a character with states at
-// level: it has no state for it and every prerequisite holds, the level
-// within its level range (R20, R27; FS-S7HGK §B R7). A done quest has a
-// state, so it is never available again.
-func availableTo(def Definition, states map[string]State, level int) bool {
+// level, with posting their posting now: it has no state for it and every prerequisite holds,
+// the level within its level range (R20, R27; FS-S7HGK §B R7). A board quest
+// must be in the posting too (FS-S7HGK §C R9). A done quest has a state, so
+// it is never available again.
+func availableTo(def Definition, states map[string]State, level int, posting boardPosting) bool {
 	if _, has := states[def.ID]; has {
+		return false
+	}
+	if def.IsBoardQuest() && !posting.holds(def.ID) {
 		return false
 	}
 	for _, required := range def.Prerequisites.Quests {
@@ -302,8 +308,13 @@ func availableTo(def Definition, states map[string]State, level int) bool {
 			return false
 		}
 	}
-	return level >= def.Prerequisites.MinLevel &&
-		(def.Prerequisites.MaxLevel == 0 || level <= def.Prerequisites.MaxLevel)
+	return def.Prerequisites.holdsLevel(level)
+}
+
+// holdsLevel reports whether level is within the level range, both ends
+// inclusive, 0 at either end no bound (FS-S7HGK §B R7).
+func (p Prerequisites) holdsLevel(level int) bool {
+	return level >= p.MinLevel && (p.MaxLevel == 0 || level <= p.MaxLevel)
 }
 
 // heldCount is how many quests with a definition the states hold against the
@@ -327,33 +338,37 @@ type HeldQuest struct {
 }
 
 // QuestList is the character's quest list (R28, R31): the quests they hold,
-// in progress, ready or paying out, and the ids of those available to them,
-// both in id order. A done quest is neither; a void one, and one not
-// available, is not sent.
+// in progress, ready or paying out, the ids of those available to them, and
+// the ids of the board quests done in the current board period, each in id
+// order. Any other done quest is none of them; a void one, and one not
+// available, is not sent (FS-S7HGK §D R16).
 type QuestList struct {
 	Held      []HeldQuest
 	Available []string
+	// BoardDone are the board quests done under the current period's number,
+	// posted or not (FS-S7HGK §D R16).
+	BoardDone []string
 	// Cap is QuestCap, so the client shows held / cap without its own copy.
 	Cap int
 }
 
-// listOfLocked is the quest list of a tracker at level. The caller holds
-// the tracker's lock.
-func (c *Catalogue) listOfLocked(t *tracker, level int) QuestList {
+// listOfLocked is the quest list of a tracker at level, with posting the
+// character's posting now. The caller holds the tracker's lock.
+func (c *Catalogue) listOfLocked(t *tracker, level int, posting boardPosting) QuestList {
 	states := make(map[string]State, len(t.quests))
-	progress := make(map[string][]int, len(t.quests))
 	for id, q := range t.quests {
 		states[id] = q.state
-		progress[id] = q.progress
 	}
 
-	list := QuestList{Held: []HeldQuest{}, Available: []string{}, Cap: QuestCap}
+	list := QuestList{Held: []HeldQuest{}, Available: []string{}, BoardDone: []string{}, Cap: QuestCap}
 	for _, def := range c.ordered {
-		state, has := states[def.ID]
+		q, has := t.quests[def.ID]
 		switch {
-		case has && state.held():
-			list.Held = append(list.Held, HeldQuest{QuestID: def.ID, State: state, Progress: slices.Clone(progress[def.ID])})
-		case availableTo(def, states, level):
+		case has && q.state.held():
+			list.Held = append(list.Held, HeldQuest{QuestID: def.ID, State: q.state, Progress: slices.Clone(q.progress)})
+		case has && q.state == StateDone && def.IsBoardQuest() && q.completion == posting.period:
+			list.BoardDone = append(list.BoardDone, def.ID)
+		case availableTo(def, states, level, posting):
 			list.Available = append(list.Available, def.ID)
 		}
 	}
@@ -362,5 +377,5 @@ func (c *Catalogue) listOfLocked(t *tracker, level int) QuestList {
 
 // payload is the list as the quest_list message carries it.
 func (l QuestList) payload() map[string]interface{} {
-	return map[string]interface{}{"held": l.Held, "available": l.Available, "cap": l.Cap}
+	return map[string]interface{}{"held": l.Held, "available": l.Available, "board_done": l.BoardDone, "cap": l.Cap}
 }
