@@ -7,7 +7,11 @@
  * never counts. Pure, no Phaser: `QuestTracker` draws it.
  */
 
-import { questLog, type QuestDefinitions, type QuestStoreState } from "@/stores/questStore";
+import {
+  questLog,
+  type QuestDefinitions,
+  type QuestStoreState,
+} from "@/stores/questStore";
 import { questDefinition } from "@/data/quests";
 import { npcName } from "@/data/npcNames";
 import { PAYING_OUT } from "./questLogModel";
@@ -46,17 +50,27 @@ export function questTrackerView(
   definitions: QuestDefinitions = questDefinition,
   named: (npcId: string) => string = npcName,
 ): QuestTrackerView | null {
-  const shown = questLog(source, definitions).filter((q) => tracked.includes(q.definition.id));
+  const shown = questLog(source, definitions).filter((q) =>
+    tracked.includes(q.definition.id),
+  );
   if (shown.length === 0) return null;
-  const quests = shown.map(({ definition, state, objectives }): TrackedQuestView => ({
-    id: definition.id,
-    name: definition.name,
-    lines:
-      state === "ready_to_turn_in"
-        ? [{ text: returnLine(named(definition.turn_in)), met: true }]
-        : state === "paying_out"
-          ? [{ text: PAYING_OUT, met: false }]
-          : objectives.map(({ label, count, progress }) => ({ text: `${label} ${Math.min(progress, count)} / ${count}`, met: progress >= count })),
-  }));
+  const quests = shown.map(
+    ({ definition, state, objectives }): TrackedQuestView => ({
+      id: definition.id,
+      name: definition.name,
+      lines:
+        state === "ready_to_turn_in"
+          ? [{ text: returnLine(named(definition.turn_in)), met: true }]
+          : state === "paying_out"
+            ? [{ text: PAYING_OUT, met: false }]
+            : // a quest done in order: its current step alone, the last shown (owner, 2026-12-11)
+              (definition.in_order ? objectives.slice(-1) : objectives).map(
+                ({ label, count, progress }) => ({
+                  text: `${label} ${Math.min(progress, count)} / ${count}`,
+                  met: progress >= count,
+                }),
+              ),
+    }),
+  );
   return { title: TRACKER_TITLE, folded, quests: folded ? [] : quests };
 }

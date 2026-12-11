@@ -101,9 +101,9 @@ from the Warden ship with it so the engine can be played.
     yet met. Progress rises by the fact's count and never passes the objective's count.
 16. A quest's objectives all count at once, in no order. *(Owner, 2026-12-11, at the browser
     check:)* unless its definition says `in_order`: then its objectives are **steps**. Only the
-    first step not yet met counts; a fact that meets it spills nothing into the next; the
-    player sees the steps up to the current one, a later step appearing in the log and the
-    tracker as the one before it is met; and only the current step's talk is offered and marked
+    first step not yet met counts; a fact that meets it spills nothing into the next; the log
+    shows the steps up to the current one, a later step appearing as the one before it is met,
+    and the tracker shows the current step alone (the steps met before it are the log's); and only the current step's talk is offered and marked
     (R54, R55). Each step's note (R4), added to the journal as it is met, says what comes next.
 17. Progress is kept when the delver dies.
 18. No package may import the quest package except the code that wires it at startup; a test

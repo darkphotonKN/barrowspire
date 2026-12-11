@@ -27,6 +27,15 @@ describe("questTrackerView (FS-VHYYH, owner 2026-12-11)", () => {
     expect(quest.lines).toEqual([{ text: "Spire monsters put down 3 / 15", met: false }]);
   });
 
+  // owner, 2026-12-11, at the browser check: the tracker says what to do now; the log keeps what is done
+  it("should give a quest done in order its current step alone, the steps met before it left to the log", () => {
+    const rope = (progress: number[]) =>
+      questTrackerView(source([{ quest_id: "who_held_the_rope", state: "in_progress", progress }]), ["who_held_the_rope"], false)!.quests[0].lines;
+    expect(rope([0, 0, 0])).toEqual([{ text: "Ask the Pilgrim what he saw 0 / 1", met: false }]);
+    expect(rope([1, 0, 0])).toEqual([{ text: "Ask the Confessor about that night 0 / 1", met: false }]);
+    expect(rope([1, 1, 3])).toEqual([{ text: "First-floor monsters put down 3 / 8", met: false }]);
+  });
+
   it("should give a quest ready to turn in one line naming whom to return to, and one paying out its paying-out line", () => {
     const view = questTrackerView(source(THREE), ["thin_the_dead", "the_first_stair"], false)!;
     expect(view.quests[0].lines).toEqual([{ text: returnLine("the Elder"), met: true }]);
