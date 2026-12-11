@@ -51,6 +51,14 @@
  * item its cell shows and nothing outside the overlay learns the order. That list is worked out once per
  * redraw (`drawn`), and a state that changes what sorts where with the same ids draws the cells again.
  *
+ * In the plain inventory the bag area wears two tabs where the word "BAG" stands, **Bag** and **Quest**
+ * (FS-JSMBB §C R15), the sort button after them; it opens on Bag every time, and in stash and forge mode
+ * shows the bag alone, as before (R16, R17; `InventoryTabs`). The Quest tab draws the quest items carried
+ * in the bag's grid, read from `questItems` and drawn again as it changes while open (R18, R22): a plain
+ * icon each, a collected item's count "×N", a tip in the item tip's style (R19), the words of an empty tab
+ * (R21). A quest item is no item: every gesture on it does nothing and hands nothing on (R20), and the
+ * bag's count, the sort button and the trash are the bag's, not shown there.
+ *
  * Under the bag sits the purse line (FS-7TGZ3): the coins icon and the account's total gold, its
  * split in a tip on hover. It is a {@link PurseShelf}: the world's `PurseReader` hands it what the
  * wallet says, and it shows "—" until then. It takes no press and no `E`. Beside the total, in the
@@ -88,6 +96,7 @@ import { itemShine, strokeWellOutline } from "./itemShine";
 import {
   buildItemTip,
   buildKeyTip,
+  buildQuestItemTip,
   rarityEdge,
   topTier,
   type ItemTip,
@@ -112,6 +121,7 @@ import {
   GEAR_SLOTS,
   gearPanelLayout,
   inRect,
+  inventoryTabBoxes,
   itemTipRow,
   listedMark,
   overlayLayout,
@@ -158,6 +168,16 @@ import {
   anvilAfterPress,
   keepLaid,
 } from "./forge";
+import {
+  InventoryTabs,
+  QUEST_TAB_EMPTY,
+  QUEST_TAB_HINT,
+  questTabCells,
+  sameQuestCells,
+  type InventoryTab,
+  type QuestItemsSource,
+  type QuestTabCell,
+} from "./questItemsTab";
 
 /**
  * Above the HUD (1000), the party frames (999) and the container view (1100, made before it), below
@@ -185,6 +205,11 @@ export const TRASH_LABEL = "Drag an item here to destroy it.";
 export const SORT_LABEL = "Sort by type";
 
 const WELL_RADIUS = 4;
+/** A quest item's stack count's inset from its well's bottom-right corner (FS-JSMBB R18). */
+const STACK_INSET_X = 3;
+const STACK_INSET_Y = 2;
+/** The active tab's underline: its gap under the word (FS-JSMBB R15). */
+const TAB_UNDERLINE_GAP = 2;
 /** The rarity accent edge down a worn slot's or a bag cell's left side. */
 const EDGE_W = 3;
 /** An unsafe find's inner edge (FS-18Z5F R36): its line width, and its inset inside the well. */
@@ -245,10 +270,13 @@ interface StatsRow {
   ) => void;
 }
 
-/** What the pointer is over: a gear slot, a bag position, a stash position, or the forge's anvil. */
+/**
+ * What the pointer is over: a gear slot, a bag position, a stash position, the forge's anvil, or a cell
+ * of the Quest tab (FS-JSMBB R18), which holds no item and takes no gesture (R20).
+ */
 type Hovered =
   | { kind: "slot"; slot: EquipmentSlot }
-  | { kind: "bag" | "stash"; index: number }
+  | { kind: "bag" | "stash" | "quest"; index: number }
   | { kind: "anvil" };
 
 function hoverKey(at: Hovered | undefined): string {
@@ -349,6 +377,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * it is shown, a browser element drawn above the canvas (FS-KBA4Q). Asked as a tip is placed.
    */
   tipsAvoid?: () => TipAvoid | null;
+  /**
+   * Where the Quest tab reads the quest items carried (FS-JSMBB R18, R22), heard only while the overlay is
+   * open; none, and the Quest tab shows none.
+   */
+  questItems?: QuestItemsSource;
 
   /** The inventory (the right panel) is open. */
   private inventoryOpen = false;
@@ -483,6 +516,16 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private sortLit = false;
   /** Its label, while the pointer rests on it (S5). */
   private sortLabel?: PurseTip;
+  /** Which of the bag area's tabs shows, Bag or Quest (FS-JSMBB R15–R17). */
+  private readonly tabs = new InventoryTabs();
+  /** Each tab's box as last drawn, for a press: none outside the plain inventory (R17). */
+  private tabBoxes: { tab: InventoryTab; rect: Rect }[] = [];
+  /** The Quest tab's cells as last drawn, by position (R18): what a hover over a cell reads. */
+  private questCells: readonly QuestTabCell[] = [];
+  /** The Quest tab's first shown row, when its rows do not all fit. */
+  private questScroll = 0;
+  /** Lets go of the quest items' source: heard while open (R22). */
+  private stopQuestItems?: () => void;
 
   /**
    * `world` is the world the overlay is drawn in; only a run marks unsafe finds (FS-18Z5F R36–37).
@@ -519,6 +562,9 @@ export class GearOverlay implements HudPanel, PurseShelf {
   show(): void {
     if (this.inventoryOpen) return;
     const was = this.visible;
+    // on Bag every time it opens (FS-JSMBB R16)
+    this.tabs.open("plain");
+    this.questScroll = 0;
     this.inventoryOpen = true;
     this.present(was);
   }
@@ -545,6 +591,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if (this.inventoryOpen) return;
     const was = this.visible;
     this.characterOpen = false;
+    // the bag alone, no tabs (FS-JSMBB R17)
+    this.tabs.open("stash");
     this.stash = [];
     this.stashScroll = 0;
     this.inventoryOpen = true;
@@ -560,6 +608,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if (this.inventoryOpen) return;
     const was = this.visible;
     this.characterOpen = false;
+    this.tabs.open("forge");
     this.forge = true;
     this.inventoryOpen = true;
     this.present(was);
@@ -603,6 +652,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.scene.scale?.off("resize", this.relayout, this);
     this.scene.events?.off("shutdown", this.hide, this);
     this.scene.events?.off("update", this.readShift, this);
+    this.stopQuestItems?.();
+    this.stopQuestItems = undefined;
     // closing lets go of Shift (R23). The key is never removed: `addKey` handed back the scene's
     // own Shift (its cursor keys' shift), and removing it would stop that key hearing presses
     this.shift = undefined;
@@ -620,6 +671,32 @@ export class GearOverlay implements HudPanel, PurseShelf {
 
   isCharacterOpen(): boolean {
     return this.characterOpen;
+  }
+
+  /**
+   * The bag area shows this tab (FS-JSMBB R15), as a press on its word does: only in the plain inventory,
+   * open (R17). The hover is read again from the pointer.
+   */
+  showTab(tab: InventoryTab): void {
+    if (!this.inventoryOpen || !this.tabs.press(tab)) return;
+    this.questScroll = 0;
+    this.redraw();
+  }
+
+  /** Whether the open inventory's bag area shows the Quest tab (FS-JSMBB R15, R17). */
+  private questShown(): boolean {
+    return this.inventoryOpen && this.tabs.shown === "quest";
+  }
+
+  /** The quest items may have changed: the Quest tab, while shown, is drawn again if its cells did (R22). */
+  private questItemsChanged(): void {
+    if (!this.questShown() || sameQuestCells(this.readQuestCells(), this.questCells)) return;
+    this.redraw();
+  }
+
+  /** The Quest tab's cells from the quest items carried now (R18). */
+  private readQuestCells(): QuestTabCell[] {
+    return questTabCells(this.questItems?.read() ?? []);
   }
 
   /**
@@ -663,6 +740,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.scene.game?.events?.on("blur", this.cancelDrag, this);
     this.scene.input.on("wheel", this.onWheel, this);
     this.scene.scale?.on("resize", this.relayout, this);
+    // the Quest tab redraws as the quest items change, while open (FS-JSMBB R22)
+    this.stopQuestItems = this.questItems?.subscribe(() => this.questItemsChanged());
     // a world switch while open takes the overlay with it (edge state "World switch while open")
     this.scene.events?.once("shutdown", this.hide, this);
   }
@@ -949,6 +1028,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.hideSortLabel();
     this.sortBox = undefined;
     this.drawn = { bag: this.shown("bag"), stash: this.shown("stash") };
+    this.questCells = this.questShown() ? this.readQuestCells() : [];
     // every well in one Graphics, under all else: one draw, where a Graphics a well between the
     // icons broke their batch and halved the frame rate with a full bag at render scale 2
     const wells = this.scene.add.graphics();
@@ -979,10 +1059,13 @@ export class GearOverlay implements HudPanel, PurseShelf {
     right: Rect,
     wells: Phaser.GameObjects.Graphics,
   ): Phaser.GameObjects.GameObject[] {
-    // a carried key takes a well after the items, and counts toward the 30 (FS-310T5 §B R11, R12)
-    const held = this.inventory.length + this.keys.length;
-    this.gear = gearPanelLayout(right, held, this.scroll);
-    this.scroll = this.gear.scroll;
+    // the Quest tab shows the quest items in the same grid (FS-JSMBB R15, R18); the bag otherwise, where a
+    // carried key takes a well after the items and counts toward the 30 (FS-310T5 §B R11, R12)
+    const quest = this.questShown();
+    const held = quest ? this.questCells.length : this.inventory.length + this.keys.length;
+    this.gear = gearPanelLayout(right, held, quest ? this.questScroll : this.scroll);
+    if (quest) this.questScroll = this.gear.scroll;
+    else this.scroll = this.gear.scroll;
     const g = this.gear;
     const children: Phaser.GameObjects.GameObject[] = [];
 
@@ -1004,25 +1087,30 @@ export class GearOverlay implements HudPanel, PurseShelf {
       g.bagHeaderY - 6,
     );
     children.push(divider);
-    const word = this.label(g.grid.x, g.bagHeaderY, "BAG", palette.frameBright, 12, 3);
-    children.push(word);
-    const over = held > BAG_CAPACITY;
-    const count = this.label(
-      g.grid.x + g.grid.w,
-      g.bagHeaderY,
-      bagCountLabel(held),
-      over ? palette.damageBright : palette.hudText,
-      12,
-      1,
-    );
-    count.setOrigin(1, 0);
-    children.push(count);
-    // the sort button's box, by the word as it is drawn and clear of the count (S1, S2)
-    this.sortBox = sortBeside(g, { w: word.width, h: word.height }, count.width);
+    const head = this.bagHeader(g, divider);
+    children.push(...head.words);
 
-    children.push(...this.itemGrid(g, this.drawn.bag, wells, this.keys));
-    // the trash's well, drawn as an empty bag cell's; its picture stands over it (FS-DQ0VV R3)
-    this.well(wells, g.trash, undefined);
+    if (quest) {
+      children.push(...this.questGrid(g, wells));
+    } else {
+      const over = held > BAG_CAPACITY;
+      const count = this.label(
+        g.grid.x + g.grid.w,
+        g.bagHeaderY,
+        bagCountLabel(held),
+        over ? palette.damageBright : palette.hudText,
+        12,
+        1,
+      );
+      count.setOrigin(1, 0);
+      children.push(count);
+      // the sort button's box, by the word (or the tabs) as drawn and clear of the count (S1, S2)
+      this.sortBox = sortBeside(g, head.span, count.width);
+
+      children.push(...this.itemGrid(g, this.drawn.bag, wells, this.keys));
+      // the trash's well, drawn as an empty bag cell's; its picture stands over it (FS-DQ0VV R3)
+      this.well(wells, g.trash, undefined);
+    }
 
     const hint = this.scene.add.text(
       g.innerX + g.innerW / 2,
@@ -1073,6 +1161,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
     this.stashGrid = undefined;
     this.forgeGrid = undefined;
     this.drawn = { bag: [], stash: [] };
+    this.tabBoxes = [];
+    this.questCells = [];
   }
 
   private label(
@@ -1484,16 +1574,97 @@ export class GearOverlay implements HudPanel, PurseShelf {
       const key = item ? undefined : keys[cell.index - items.length];
       if (key) this.keyIcon(wells, cell.rect, key);
     }
-    if (g.visibleRows < g.rows)
-      out.push(
-        this.scrollBar(g.grid.x + g.grid.w + SCROLL_BAR_GAP, g.grid.y, g.grid.h, {
-          first: g.scroll,
-          count: g.visibleRows,
-          rows: g.rows,
-        }),
-      );
+    out.push(...this.gridScrollBar(g));
     if (this.status) out.push(...this.statusLine(g.grid, this.status));
     return out;
+  }
+
+  /** A grid's scroll bar beside it, when its rows do not all fit; none otherwise. */
+  private gridScrollBar(g: ItemGrid): Phaser.GameObjects.Graphics[] {
+    if (g.visibleRows >= g.rows) return [];
+    return [
+      this.scrollBar(g.grid.x + g.grid.w + SCROLL_BAR_GAP, g.grid.y, g.grid.h, {
+        first: g.scroll,
+        count: g.visibleRows,
+        rows: g.rows,
+      }),
+    ];
+  }
+
+  /**
+   * The bag's header row: the word "BAG", or in the plain inventory the tabs' words, Bag and Quest, in the
+   * panel's header type (FS-JSMBB R15): the one shown in the bright frame ink and underlined in it, the
+   * other faint. The tabs' boxes are kept for a press. The words, and the run they span from the grid's
+   * left, which the sort button stands after; the underline goes into `ink`.
+   */
+  private bagHeader(
+    g: GearPanelLayout,
+    ink: Phaser.GameObjects.Graphics,
+  ): { words: Phaser.GameObjects.Text[]; span: { w: number; h: number } } {
+    const tabs = this.tabs.tabs;
+    this.tabBoxes = [];
+    if (!tabs.length) {
+      const word = this.label(g.grid.x, g.bagHeaderY, "BAG", palette.frameBright, 12, 3);
+      return { words: [word], span: { w: word.width, h: word.height } };
+    }
+    const words = tabs.map((t) =>
+      this.label(g.grid.x, g.bagHeaderY, t.label, t.active ? palette.frameBright : palette.hudFaint, 12, 3),
+    );
+    const boxes = inventoryTabBoxes(g, words.map((w) => ({ w: w.width, h: w.height })));
+    words.forEach((word, i) => {
+      word.setX(boxes[i].x);
+      if (!tabs[i].active) return;
+      const under = Math.round(g.bagHeaderY + word.height + TAB_UNDERLINE_GAP);
+      ink.lineStyle(1, palette.frameBright, 0.9);
+      ink.lineBetween(boxes[i].x, under, boxes[i].x + boxes[i].w, under);
+    });
+    this.tabBoxes = tabs.map((t, i) => ({ tab: t.tab, rect: boxes[i] }));
+    const last = boxes[boxes.length - 1];
+    return { words, span: { w: last.x + last.w - g.grid.x, h: words[0].height } };
+  }
+
+  /** The tab whose word is under (x, y), if the tabs are drawn. */
+  private tabAt(x: number, y: number): InventoryTab | undefined {
+    return this.tabBoxes.find((t) => inRect(t.rect, x, y))?.tab;
+  }
+
+  /**
+   * The Quest tab's grid (FS-JSMBB R18, R21): the bag's cells, each quest item carried in one, its icon as a
+   * plain item's and a collected item's count "×N" in its corner; no rarity, no standing, no row over
+   * capacity. With none carried, the grid says so; a status line, while one is set, stands over it as over
+   * the bag. The wells go into `wells`.
+   */
+  private questGrid(g: ItemGrid, wells: Phaser.GameObjects.Graphics): Phaser.GameObjects.GameObject[] {
+    const out: Phaser.GameObjects.GameObject[] = [];
+    for (const cell of g.cells) {
+      this.well(wells, cell.rect, undefined);
+      const quest = this.questCells[cell.index];
+      if (quest) out.push(...this.questItem(cell.rect, quest));
+    }
+    out.push(...this.gridScrollBar(g));
+    // a status line stands over the grid as on Bag (a refused gear action's reason), in place of the empty words
+    const line = this.status ?? (this.questCells.length ? undefined : QUEST_TAB_EMPTY);
+    if (line) out.push(...this.statusLine(g.grid, line));
+    return out;
+  }
+
+  /** A quest item in its well: its baked plain icon, centred as an item's is, and its stack in the corner (R18). */
+  private questItem(r: Rect, cell: QuestTabCell): Phaser.GameObjects.GameObject[] {
+    const icon = artSprite(this.scene, this.art, r.x + r.w / 2, r.y + r.h / 2, iconSheet(cell.icon));
+    icon.setOrigin(0.5);
+    const size = Math.max(icon.frame?.width ?? 0, icon.frame?.height ?? 0) || 1;
+    icon.setScale((Math.min(r.w, r.h) * ICON_FILL) / size);
+    if (!cell.stack) return [icon];
+    // a stack's count in the well's bottom-right corner, as a letter's enclosure shows one (FS-1GZGD)
+    const count = this.scene.add.text(r.x + r.w - STACK_INSET_X, r.y + r.h - STACK_INSET_Y, cell.stack, {
+      fontFamily: CANVAS_FONT.body,
+      fontSize: "12px",
+      color: toCss(palette.hudText),
+      stroke: toCss(palette.inkDeep),
+      strokeThickness: 3,
+    });
+    count.setOrigin(1, 1);
+    return [icon, count];
   }
 
   /** A key cell's code-built icon, centred in its well at an item icon's share of it (FS-310T5 §B R10). */
@@ -1521,7 +1692,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * same inks.
    */
   private drawTrash(): void {
-    const r = this.inventoryOpen ? this.gear?.trash : undefined;
+    const r = this.trashShown();
     if (!r) {
       this.dropTrash();
       return;
@@ -1554,6 +1725,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
     drawTrashLines(ink, r.x + r.w / 2, r.y + r.h / 2, r.w, look.tint, look.alpha);
   }
 
+  /** The trash's box, wherever the inventory shows the bag: not on the Quest tab, which holds nothing to destroy (FS-JSMBB R20). */
+  private trashShown(): Rect | undefined {
+    return this.inventoryOpen && !this.questShown() ? this.gear?.trash : undefined;
+  }
+
   private dropTrash(): void {
     this.trashArt?.knockout.destroy();
     this.trashArt = undefined;
@@ -1564,7 +1740,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
 
   /** "Drag an item here to destroy it." beside the pointer while it rests on the trash with no drag (R5). */
   private updateTrashLabel(): void {
-    const r = this.inventoryOpen ? this.gear?.trash : undefined;
+    const r = this.trashShown();
     const over = r !== undefined && !this.drag && inRect(r, this.pointer.x, this.pointer.y);
     this.trashLabel = this.restLabel(this.trashLabel, over, TRASH_LABEL);
   }
@@ -1672,10 +1848,11 @@ export class GearOverlay implements HudPanel, PurseShelf {
   /**
    * Where a left press may start a drag (FS-DQ0VV R7, R12; FS-HRH2J § Change: Double-click and drag,
    * G11, G12): on a bag item, a worn one or, in stash mode, a stash item, with no status line over the
-   * bag, the item not pending its destroy. The anvil, an empty cell and an empty slot never drag.
+   * bag, the item not pending its destroy. The anvil, an empty cell, an empty slot and a quest item never
+   * drag (FS-JSMBB R20).
    */
   private dragFrom(at: Hovered | undefined): { item: ItemState; from: DragSource } | undefined {
-    if (!at || at.kind === "anvil" || this.status) return undefined;
+    if (!at || at.kind === "anvil" || at.kind === "quest" || this.status) return undefined;
     const item = this.itemOf(at);
     if (!item || this.destroying.has(item.entity_id)) return undefined;
     return { item, from: at.kind === "slot" ? { kind: "slot", slot: at.slot } : { kind: at.kind } };
@@ -1760,9 +1937,13 @@ export class GearOverlay implements HudPanel, PurseShelf {
     return slot ? { kind: "slot", slot } : area("stash");
   }
 
-  /** A grid's area for a drop (G24): its visible rectangle, cells and gaps; none where it is not drawn. */
+  /**
+   * A grid's area for a drop (G24): its visible rectangle, cells and gaps; none where it is not drawn.
+   * The Quest tab's grid is not the bag's: it takes no drop and is never lit as one (FS-JSMBB R20).
+   */
   private areaOf(grid: ItemLocation): Rect | undefined {
-    return grid === "bag" ? this.gear?.grid : this.stashGrid?.grid;
+    if (grid === "bag") return this.questShown() ? undefined : this.gear?.grid;
+    return this.stashGrid?.grid;
   }
 
   /**
@@ -1998,6 +2179,12 @@ export class GearOverlay implements HudPanel, PurseShelf {
         this.wrapper.act(() => this.close(mark.side));
         return;
       }
+      // a press on a tab's word shows that tab (FS-JSMBB R15): never an item's press
+      const tab = this.tabAt(this.pointer.x, this.pointer.y);
+      if (tab) {
+        this.showTab(tab);
+        return;
+      }
       // the sort button's press is its own: never a drag's start (FS-HRH2J § Change: Sort by type, S6)
       if (this.overSort()) {
         this.pressSort();
@@ -2075,9 +2262,13 @@ export class GearOverlay implements HudPanel, PurseShelf {
     const stepped = (g: ItemGrid, from: number) =>
       Math.min(Math.max(0, from + step), g.rows - g.visibleRows);
     if (scrolls(this.gear)) {
-      const next = stepped(this.gear, this.scroll);
-      if (next === this.scroll) return;
-      this.scroll = next;
+      // the Quest tab's rows scroll apart from the bag's (FS-JSMBB R18)
+      const quest = this.questShown();
+      const from = quest ? this.questScroll : this.scroll;
+      const next = stepped(this.gear, from);
+      if (next === from) return;
+      if (quest) this.questScroll = next;
+      else this.scroll = next;
       this.redraw();
       return;
     }
@@ -2110,7 +2301,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     for (const { slot } of GEAR_SLOTS)
       if (inRect(g.slots[slot], x, y)) return { kind: "slot", slot };
     const cell = g.cells.find((c) => inRect(c.rect, x, y));
-    if (cell) return { kind: "bag", index: cell.index };
+    if (cell) return { kind: this.questShown() ? "quest" : "bag", index: cell.index };
     const stashed = this.stashGrid?.cells.find((c) => inRect(c.rect, x, y));
     if (stashed) return { kind: "stash", index: stashed.index };
     return this.forgeGrid && inRect(this.forgeGrid.anvil, x, y)
@@ -2121,6 +2312,8 @@ export class GearOverlay implements HudPanel, PurseShelf {
   private itemOf(at: Hovered): ItemState | undefined {
     if (at.kind === "slot") return this.equipped[at.slot] ?? undefined;
     if (at.kind === "anvil") return this.laidItem();
+    // a quest item is no item: nothing to wear, move, lay, link, drag or destroy (FS-JSMBB R20, ADR-0126)
+    if (at.kind === "quest") return undefined;
     // the item the cell drew (S21), as its list holds it now: a state can change an item's standing
     // with no redraw, and what is handed on is the item as it stands
     const id = this.drawn[at.kind][at.index]?.entity_id;
@@ -2146,7 +2339,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
     if (!g) return undefined;
     if (at.kind === "slot") return g.slots[at.slot];
     if (at.kind === "anvil") return this.forgeGrid?.anvil;
-    const cells = at.kind === "bag" ? g.cells : this.stashGrid?.cells;
+    const cells = at.kind === "stash" ? this.stashGrid?.cells : g.cells;
     return cells?.find((c) => c.index === at.index)?.rect;
   }
 
@@ -2249,10 +2442,14 @@ export class GearOverlay implements HudPanel, PurseShelf {
     return this.onDrink !== undefined && drinksFromBag(item);
   }
 
-  /** The hint for what is hovered: the stash's, the forge's, Drink over a bag antidote it drinks, else wear or take off. */
+  /**
+   * The hint for what is hovered: the stash's, the forge's, the Quest tab's while it shows and no gear slot
+   * is hovered (FS-JSMBB R20), Drink over a bag antidote it drinks, else wear or take off.
+   */
   private hintFor(at: Hovered | undefined): string {
     if (this.stash) return STASH_HINT;
     if (this.forge) return FORGE_HINT;
+    if (this.questShown() && at?.kind !== "slot") return QUEST_TAB_HINT;
     const item = at?.kind === "bag" ? this.itemOf(at) : undefined;
     return item && this.drinks(item) ? DRINK_HINT : GEAR_HINT;
   }
@@ -2328,6 +2525,7 @@ export class GearOverlay implements HudPanel, PurseShelf {
    * captioned and built from the same view (FS-NV54P R8–14); an empty slot adds none (R10).
    */
   private showTips(at: Hovered): void {
+    if (at.kind === "quest") return this.showQuestTip(at.index);
     const item = this.itemOf(at);
     if (!item) return this.showKeyTip(at);
     this.tips = [buildItemTip(this.scene, this.view(item))];
@@ -2351,6 +2549,15 @@ export class GearOverlay implements HudPanel, PurseShelf {
     const key = this.keyOf(at);
     if (!key) return;
     this.tips = [buildKeyTip(this.scene, key)];
+    this.tips[0].container.setDepth(TIP_DEPTH).setScrollFactor(0);
+    this.moveTip();
+  }
+
+  /** A hovered quest item's tip, in the bag's item tip style (FS-JSMBB R19); an empty cell shows none. */
+  private showQuestTip(index: number): void {
+    const cell = this.questCells[index];
+    if (!cell) return;
+    this.tips = [buildQuestItemTip(this.scene, cell.tip)];
     this.tips[0].container.setDepth(TIP_DEPTH).setScrollFactor(0);
     this.moveTip();
   }

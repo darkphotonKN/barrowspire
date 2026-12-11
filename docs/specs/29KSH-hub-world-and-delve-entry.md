@@ -504,3 +504,87 @@ still needs `player_id`. Roll out game-service on every pod first, then the clie
 ## Change: The chapel and the graveyard → FS-R4MYX
 
 ## Change: The chapel moves to the far left and gains a bell tower → FS-R4MYX
+
+## Change: A resident stops while a player talks to them
+Status: shipped
+Date: 2026-12-11
+
+(Owner, 2026-12-11, at the quests browser check.) Nick: 「說話時npc要停止走動」 (an NPC must stop walking
+while being talked to). A wandering resident walked off mid-conversation, its card still up, while the
+player stood held still (FS-TQZ5J § Change: A conversation holds the player still). Server-authoritative:
+the server checks talk reach on quest commands, so a client-only freeze would drift from where the server
+has the resident, and every player sees the same town. Built for I-VHYYH-19. Numbered from R42.
+
+### Requirements
+
+42. **The message.** The client tells the server an NPC's dialogue card opened or closed with
+    `npc_conversation` `{ "npc_id": "<NPC id>", "open": true | false }`, routed by the message hub to
+    the member's world as the other in-world actions are (R16, R37). Never answered: a payload with no
+    `npc_id`, an empty one or one over 64 characters, or no boolean `open`, is dropped in the world, and
+    one from a connection in no world is dropped by the message hub, with no reply either way. It is
+    not `talk_to_npc` (FS-VHYYH §B R14), the talk a quest counts, which is unchanged.
+43. **A listening resident stands.** A wandering resident with at least one conversation open stands
+    where they are from the tick the open lands: their velocity is 0 and they walk nowhere. Their walk is
+    kept, not reset: the destination they were heading for and any pause left on arrival wait, and when
+    the last conversation ends they walk on to that destination. Collision still applies to them as to
+    any resident (R11).
+44. **What an open holds.** An open is held only for a wandering resident of the member's world whose
+    body stands within the resident's talk range (`NPCInteractRange`, 80) plus a margin
+    (`NPCConversationReachMargin`, 24 px), measured on the tick. Anything else is ignored: an NPC id the
+    world does not have, a function NPC or a fixed resident (who never walk), a resident out of reach, a
+    member with no body there. A player holds one conversation at a time: an accepted open ends their
+    conversation with anyone else; an open of the conversation they already hold opens it afresh.
+45. **What ends one.** A conversation ends on the first of: its close; its player leaving the world (a
+    disconnect, a world switch, a run); its player standing past talk range plus the margin, measured on
+    every tick; or its having run `NPCConversationCapSeconds` (120 s) since its last open without a close.
+    An ended conversation stays ended: walking back into reach opens nothing; only an open does.
+46. **Several players.** Each player's conversation with a resident is kept on its own. The resident
+    stands while any is open and walks on when the last ends; one player's close ends only their own.
+47. **Facing.** A listening resident turns to the player who opened a conversation with them most
+    recently among those still open, and back to the one before when that one ends. The state's
+    `npcs[]` entry carries it as `facing`, a world unit vector toward that player, present only while
+    the resident listens. The client draws a baked resident idling turned that way and a placeholder
+    villager turned to the nearest facing; once `facing` is gone they face their movement again
+    (FS-JS7C8 R22).
+48. **The client says it once each way.** As a card opens on an NPC that carries an NPC id the client
+    sends `open: true`; the server judges who wanders, so the client sends it for any such NPC. As the
+    card closes, by any path (*Farewell*, *Leave*, a choice that closes it, Esc, a turn-in that ends the
+    conversation, the town scene ending), it sends `open: false` once for that NPC. A turned page, a
+    choice that keeps the card up and a redraw send nothing. A card opened on another figure over an open
+    one closes the first conversation first. The Spire's door, and an NPC with no id, send nothing.
+49. **Where it applies.** The hub's wandering residents. A field's residents all stand fixed (FS-6J5F3
+    §B R11), so a field holds no conversation and the field's card sends nothing. Monsters are untouched.
+
+### Acceptance Criteria
+
+- [x] An open from beside a wandering resident stands them on the tick, velocity 0, for as long as it runs; their destination and remaining pause are kept, and on the close they walk on to that destination.
+- [x] A close, the player's removal from the world, the player standing past talk range plus 24 px, and 120 s without a close each end the conversation; walking back into reach does not reopen it.
+- [x] Opens naming an unknown NPC, no NPC, a function NPC, a fixed resident, a resident out of reach, or from a member with no body are ignored.
+- [x] Two players holding one resident: it stands until both have closed; a repeated close or another player's close changes nothing.
+- [x] An accepted open ends the player's conversation with any other resident; a second open of the same conversation counts the cap afresh.
+- [x] A listening resident's `npcs[]` entry carries `facing` toward the latest opener still talking, a unit vector; every other NPC's carries no `facing`.
+- [x] `npc_conversation` is never answered, a malformed one or one from a connection in no world included.
+- [x] The client sends `open: true` once as a card opens on an NPC with an id, and `open: false` once on *Leave*, *Farewell*, Esc and the town's end; turned pages send nothing; an NPC with no id sends nothing.
+- [x] The town draws a listening resident turned to `facing` (baked: held idle aim; placeholder: the nearest facing) and lets go once it is absent.
+- [x] game-service `make test`, `go test -race` on the touched packages and `go vet` are green, with no new lint finding; game-client `npm test`, `npm run lint`, `npm run lint:fence` and `npx tsc --noEmit` are green.
+
+### Edge States
+
+- **The client never says it closed** (a crash, a tab closed): the disconnect removes the body and ends it
+  on the next tick; a client that stays connected and silent is let go by the 120 s cap.
+- **The town scene ends with the card up** (a world switch, a run): the client sends the close as the
+  card goes; if the server has already moved the player, the close reaches their new world and is ignored
+  there, and the hub ends the conversation on its own because the body left.
+- **A push moves the talker or the resident**: inside talk range plus the margin nothing changes; past it
+  the conversation ends.
+- **The open lands before the body is measured near**: reach is read from the live bodies on the tick
+  the open is applied, so a body seated beside the resident is in reach at once.
+- **An old client** sends nothing: residents walk as before.
+- **A new client against an old server**: the old server refuses the unknown action; nothing else
+  changes. Deploy game-service first.
+
+### Out of Scope
+
+- A function NPC or fixed resident turning to a talker.
+- Fields' residents walking, and so holding, at all.
+- Persisting anything: conversations live in the world's loop only.

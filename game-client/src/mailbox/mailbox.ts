@@ -51,7 +51,7 @@ function stashNeeds(slots: number): string {
 
 /** Who a letter is from, as the panel names them (R36). */
 export function senderName(sender: Letter["sender"]): string {
-  return sender === "official" ? "The Barrowspire Wardens" : "The Spire";
+  return sender === "official" ? "The Barrowspire Wardens" : "System";
 }
 
 /** Days left at or under which the panel warns (R36). */
@@ -257,14 +257,21 @@ export function daysLeft(expiresAt: string, now: number): number {
 }
 
 /**
+ * Past this many days a letter is one kept until it is taken, not one counting down: an owed quest
+ * reward's letter never expires (ADR-0124), and "2900000 days left" says nothing a player can use.
+ */
+export const KEPT_UNTIL_TAKEN_DAYS = 3650;
+
+/**
  * The days-left line, in the warning tone at three days or fewer (R36); "Expired", out of the
- * warning tone, once the letter has expired (§Change: Delete letters L15).
+ * warning tone, once the letter has expired (§Change: Delete letters L15); "Kept until taken" past ten years.
  */
 export function expiryLine(
   days: number,
   expired = false,
 ): { text: string; warning: boolean } {
   if (expired) return { text: EXPIRED_LABEL, warning: false };
+  if (days > KEPT_UNTIL_TAKEN_DAYS) return { text: "Kept until taken", warning: false };
   return {
     text: `${days} ${days === 1 ? "day" : "days"} left`,
     warning: days <= EXPIRY_WARNING_DAYS,

@@ -1,6 +1,6 @@
 ---
 id: I-1GZGD-17
-status: open
+status: done
 implements: FS-1GZGD
 blocked_by: [I-1GZGD-13, I-1GZGD-14, I-1GZGD-15, I-1GZGD-16]
 labels: [blocked]
@@ -30,7 +30,7 @@ one with a near `expiresAt` and wait it out.
 
 ## Acceptance Criteria
 
-- [ ] Owner browser check: delete a read letter, a taken letter and an expired letter in the
+- [x] Owner browser check: delete a read letter, a taken letter and an expired letter in the
       town; the faint Delete on an untaken letter shows its hint; the seal and the list stay right.
 
 ## Blocked By

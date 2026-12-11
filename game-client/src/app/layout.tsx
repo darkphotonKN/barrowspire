@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Pirata_One, EB_Garamond } from 'next/font/google';
+import { Pirata_One, EB_Garamond, Fondamento } from 'next/font/google';
 import './globals.css';
 import Header from '@/components/Header';
 import AuthGuard from '@/components/AuthGuard';
@@ -26,6 +26,19 @@ const ebGaramond = EB_Garamond({
   fallback: ['Georgia', 'Times New Roman', 'serif'],
 });
 
+// The board notices' hand (FS-S7HGK §Change: The notice board window; owner 2026-12-12): a broad-nib
+// book hand, bound to --font-notice and used only on the notice board's notices, at >=12px — see
+// docs/design-guideline.md "The notice hand". OFL 1.1. No DOM text uses it, so it is not preloaded:
+// the canvas asks for it (src/render/canvasFont.ts) and redraws the board once it has it.
+const fondamento = Fondamento({
+  subsets: ['latin'],
+  weight: '400',
+  variable: '--font-fondamento',
+  display: 'swap',
+  preload: false,
+  fallback: ['Georgia', 'Times New Roman', 'serif'],
+});
+
 export const metadata: Metadata = {
   title: 'The Age of Barrowspire',
   description: 'A tower stood over the town one morning. Its door is open. Few return whole.',
@@ -37,7 +50,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${pirataOne.variable} ${ebGaramond.variable}`}>
+    <html lang="en" className={`${pirataOne.variable} ${ebGaramond.variable} ${fondamento.variable}`}>
       <body>
         <AuthGuard>
           <SessionRenewal />

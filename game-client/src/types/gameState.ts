@@ -818,15 +818,27 @@ export interface GateState {
 /**
  * One of the hub's residents. `function` is empty for an ambient NPC; the Elder's is
  * `storyteller` (FS-0XMCP §Requirements 23); the chapel's Confessor, a fixed resident who still
- * sends his `appearance`, is `confessor` (FS-8RZ51 § Change: A reset at the Confessor, U30).
+ * sends his `appearance`, is `confessor` (FS-8RZ51 § Change: A reset at the Confessor, U30); the
+ * hub's notice board, a fixed NPC drawn as a prop, is `notice_board` (FS-S7HGK §E R18).
  */
 export interface NPCState {
   entity_id: UUID;
+  /**
+   * The NPC's stable NPC id, unique within its world, apart from its display name and its
+   * function: quest definitions name NPCs by it (FS-VHYYH §A R7). Nothing reads it yet.
+   */
+  npc_id: string;
   name: string;
-  function: "" | "storyteller" | "storekeeper" | "confessor";
+  function: "" | "storyteller" | "storekeeper" | "confessor" | "notice_board";
   /** How they look, e.g. "green_skirt". Empty for a function NPC. */
   appearance?: string;
   position: Position;
+  /**
+   * A listening resident's (FS-29KSH § Change: A resident stops while a player talks to them, R47): a world
+   * unit vector toward the player who opened a conversation with them last, while they stand for it. Absent
+   * for every other NPC and for a resident walking, who faces their movement.
+   */
+  facing?: Position;
 }
 
 /** What kind of monster it is: picks its sheet and size tier (FS-77AB6 req 32, 34–35). */

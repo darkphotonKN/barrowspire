@@ -48,7 +48,7 @@ export type World = WorldType;
  * Phase 2: the party, R39; § Change: Phase 3, R55). The interface sounds' rule reads them all
  * (FS-WDM0X S8).
  */
-export type WorldWindows = Readonly<Omit<WindowState, "menu" | "party" | "inventory" | "character" | "tree" | "book">>;
+export type WorldWindows = Readonly<Omit<WindowState, "menu" | "party" | "inventory" | "character" | "tree" | "book" | "quests">>;
 
 /** Who speaks on a dialogue card (A2 R29): the name, the role under it, the frame the bust is cut from. */
 export interface DialogueSpeaker {
@@ -87,13 +87,23 @@ export interface ShownDialogue {
 }
 
 /**
+ * World → UI: the town's notice board window opened by E at the board, or taken down (FS-S7HGK §Change: The
+ * notice board window, W6, W16). The town owns whether it is open, as it owned the card's; the window reads
+ * the quest store itself (ADR-0085 D2), so nothing else crosses.
+ */
+export type NoticeBoardMessage = { readonly kind: "open" } | { readonly kind: "close" };
+
+/**
  * How a notice looks (A2 R33): the town's passing line, the field's, or the run's notification on its
  * backing colour (a colour value: the tone the run said it in).
  */
 export type NoticeLook =
   | { readonly world: "hub" }
   | { readonly world: "field" }
-  | { readonly world: "run"; readonly backing: number };
+  | { readonly world: "run"; readonly backing: number }
+  // the town's and the field's line, said in a run: a quest notice's one look in every world
+  // (FS-VHYYH R57, owner 2026-12-11, at the quests browser check)
+  | { readonly world: "run"; readonly line: true };
 
 /**
  * World → UI: a passing notice, as plain data (A2 R33). It plays no sound (FS-WDM0X § Change, owner
@@ -139,6 +149,17 @@ export interface WorldBlockers {
    * while this is true, and opens on the first frame it is not.
    */
   readonly tutorial?: boolean;
+  /**
+   * The world's arrival card is up, from its dark until it has left (FS-PQ2TW): the quest notices and
+   * the quest complete banner wait for it to leave (FS-VHYYH R57, owner 2026-12-11).
+   */
+  readonly arrival?: boolean;
+  /**
+   * A window of the world's holds the screen as a dialogue card does (the town's notice board window,
+   * FS-S7HGK W16): the corner row's Menu icon and the town's envelope are refused under it, as under a card.
+   * Esc closes it in the escape order, not as a dialogue.
+   */
+  readonly window?: boolean;
 }
 
 /**
@@ -175,10 +196,11 @@ export const NO_FACTS: WorldFacts = {
 /**
  * What the UI scene asks the world to close (R11, R17): the letter panel, the dialogue; the run's
  * settlement record, its Close (§ Change: Phase 3, R57); the run's wares panel, its × or Esc (FS-9JV5K §F R22); the run's pick at the
- * Altar of Transferring Light, its × or Esc (FS-544VP §E R29). The party panel and the gear overlay are the
- * UI scene's own (§ Change: Phase 2, R39; § Change: Phase 3, R55).
+ * Altar of Transferring Light, its × or Esc (FS-544VP §E R29); the town's notice board window, its ×, E or
+ * Esc (FS-S7HGK W16). The party panel and the gear overlay are the UI scene's own (§ Change: Phase 2, R39;
+ * § Change: Phase 3, R55).
  */
-export type UiClose = "letter" | "dialogue" | "record" | "wares" | "pick";
+export type UiClose = "letter" | "dialogue" | "record" | "wares" | "pick" | "board";
 
 /**
  * UI → world: what the UI scene asks of the world (R11). An Esc step's `close`; the ESC menu's rows that only the world can do (the town's and the field's
@@ -255,6 +277,13 @@ export interface WorldReport {
    * R132): a field and the run say so, the town leaves it out, as each reported its floor before the chat moved.
    */
   readonly invitesAboveChat?: boolean;
+  /**
+   * The bottom of the world's top-right column now, logical units (FS-VHYYH §G, owner 2026-12-11): the
+   * minimap's, normal or enlarged, the overlay icon's row, or the run's last line; the quest tracker stands
+   * under it. Read each frame, as the column grows and shrinks behind the UI scene's back. None, or none
+   * said yet: the column's top with no minimap.
+   */
+  readonly topRightBottom?: () => number | undefined;
   /**
    * Hears a pointer move the UI scene took (A1 R27), through its own input pass, over nothing of its
    * own while the pointer is over a UI piece (`onUi`). `reportWorld` gives each world one; a report
@@ -347,6 +376,8 @@ export interface UiState {
   readonly tree?: boolean;
   /** The class book is open, in a run only (FS-X2CMM R36). */
   readonly book?: boolean;
+  /** The quest log is open (FS-VHYYH R48, R51). */
+  readonly quests?: boolean;
   /**
    * The player is typing in the chat window (§ Change: Batch 6, R127): the world's keyboard is off, and
    * every world guard that read the window reads this.
@@ -435,6 +466,7 @@ const uiKey = (ui: UiState) =>
     !!ui.typing,
     !!ui.tree,
     !!ui.book,
+    !!ui.quests,
     !!ui.destroyConfirm,
     !!ui.tutorial,
   ].join("|");
@@ -464,6 +496,8 @@ export interface UiScreen {
   pick?(message: PickMessage): void;
   /** A tutorial card is due (FS-PG5A4 R18): the UI scene queues it, never stacked. */
   tutorialDue?(id: TutorialCardId): void;
+  /** The town's notice board window opened, or taken down (FS-S7HGK W6, W16). */
+  noticeBoard?(message: NoticeBoardMessage): void;
 }
 
 /** The UI scene's interface sounds as the bridge reaches them: the game's one `UiSounds` is one (R22). */
@@ -600,6 +634,8 @@ export interface UiBridge extends UiActWrapper {
    * caller's, which asks again while it holds (R17).
    */
   tutorialDue(id: TutorialCardId): void;
+  /** World → UI: the town's notice board window opened by E at the board, or taken down (FS-S7HGK W6, W16). */
+  noticeBoard(message: NoticeBoardMessage): void;
 }
 
 /**
@@ -629,6 +665,7 @@ export type WorldUi = Pick<
   | "wares"
   | "pick"
   | "tutorialDue"
+  | "noticeBoard"
 > & {
   /** An interface effect a world's input plays (FS-WDM0X S7); its gameplay effects are its own player's. */
   play(effect: UiEffect): void;
@@ -657,6 +694,7 @@ export const NO_UI: WorldUi = {
   wares: () => {},
   pick: () => {},
   tutorialDue: () => {},
+  noticeBoard: () => {},
 };
 
 /** Told each world report, and none (null) as the world reported leaves. */
@@ -810,6 +848,10 @@ export class GameUiBridge implements UiBridge {
     for (const screen of [...this.screens]) screen.tutorialDue?.(id);
   }
 
+  noticeBoard(message: NoticeBoardMessage): void {
+    for (const screen of [...this.screens]) screen.noticeBoard?.(message);
+  }
+
   onScreen(screen: UiScreen): () => void {
     this.screens.add(screen);
     return () => void this.screens.delete(screen);
@@ -912,14 +954,15 @@ export function worldContainer(ui: () => Pick<WorldUi, "ui" | "container">): Wor
 /**
  * Whether a gear panel opened between two of the UI's states (§ Change: Phase 3, R53): the world ends
  * a Shadow Shot hold as the inventory or the character panel opens (FS-JTNPR req 15), or the passive
- * tree, the gear overlay's family (FS-8RZ51 R36), or the class book (FS-X2CMM R36), so no world changes
- * for them.
+ * tree, the gear overlay's family (FS-8RZ51 R36), the class book (FS-X2CMM R36) or the quest log (FS-VHYYH
+ * R48), so no world changes for them.
  */
 export function gearOpened(ui: UiState, was: UiState): boolean {
   return (
     (!!ui.inventory && !was.inventory) ||
     (!!ui.character && !was.character) ||
     (!!ui.tree && !was.tree) ||
-    (!!ui.book && !was.book)
+    (!!ui.book && !was.book) ||
+    (!!ui.quests && !was.quests)
   );
 }

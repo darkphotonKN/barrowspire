@@ -19,6 +19,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components/metrics"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/matchmaker"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/messaging"
@@ -131,6 +132,12 @@ type Server struct {
 	// where every field's personal containers claim their lockouts; nil on a
 	// pod built without one (ADR-0119)
 	lootLockouts game.LootLockouts
+	// the process's one fact outlet every run and field publishes to; nil on
+	// a pod built without one, whose worlds publish no fact (ADR-0122)
+	factOutlet *facts.Outlet
+	// the quest module, told of every seat and asked every quest command;
+	// nil on a pod built without one (FS-VHYYH §C, §D)
+	quests Quests
 
 	// a member's passive writes, a spend and a reset, one at a time
 	// (FS-8RZ51 §Change: A reset at the Confessor U28)
@@ -225,6 +232,8 @@ func NewServer(ctx context.Context, authClient grpcauth.AuthClient, queueService
 		wallet:          boot.wallet,
 		purse:           boot.resetPurse,
 		lootLockouts:    boot.lootLockouts,
+		factOutlet:      boot.factOutlet,
+		quests:          boot.quests,
 		resetPrice:      newResetPricing(passivetree.ResetPrice),
 	}
 	if boot.partyStore != nil {
@@ -325,6 +334,9 @@ func (s *Server) createHubSession() *game.Session {
 	hub := game.NewSession(s, messaging.NewMessageSender(s), stateSerializer, entityManager, s.eventEmitter, s.itemsClient, game.HubBounds())
 
 	hub.InitialHubMapObjects()
+	// its talks are stated to the process's fact outlet (ADR-0122; FS-VHYYH
+	// §G R56)
+	hub.UseFacts(s.factOutlet)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -698,6 +710,7 @@ func (s *Server) ReturnPlayersToHub(runID uuid.UUID) {
 		// their run has ended; nobody seats a body in the hub for a member who
 		// is not here (FS-QPDKN R18, R26)
 		if s.forgetIfKept(playerID) {
+			s.questsReleased(playerID)
 			home = append(home, playerID)
 			continue
 		}
@@ -711,6 +724,7 @@ func (s *Server) ReturnPlayersToHub(runID uuid.UUID) {
 			slog.Warn("Could not tell a returning player they are home",
 				"player_id", playerID, "error", err)
 		}
+		s.MemberSeated(playerID)
 	}
 
 	s.leftRun(runID, home...)
@@ -1423,6 +1437,8 @@ func (s *Server) createRun(players *types.ResolvedMatchedPlayers, newWorld newRu
 	}
 	// a run splits its gold by the pod's parties (FS-T60CR §B R9)
 	newGameSession.UseParties(s.partyMembership)
+	// its kills are stated to the process's fact outlet (ADR-0122)
+	newGameSession.UseFacts(s.factOutlet)
 
 	newGameSession.InitialSystems()
 

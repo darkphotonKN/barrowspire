@@ -1,0 +1,1451 @@
+{
+  "quests": [
+    {
+      "id": "board_a_marked_one",
+      "name": "A Marked One",
+      "description": "The town has posted a bounty. Something on the Spire's second floor\nis bigger than the rest and does not go down; those who came back\ncall it a marked one. Kill one.\n\nWhere: the Spire's second floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "",
+      "cadence": "daily",
+      "rarity": "uncommon",
+      "summary": "Kill a marked one on the Spire's second floor.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "A marked one killed on the second floor",
+          "count": 1,
+          "kind": "monster_killed",
+          "filter": {
+            "elite": "true",
+            "floor": "2",
+            "place": "spire"
+          },
+          "note": "One of the marked ones is dead on the second floor. The bounty\nis pinned to the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 300,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000003",
+            "name": "Superior Heal Potion",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "BOUNTY. On the Spire's second floor there are marked ones: bigger\nthan the rest, harder to put down, and they go for the one who\nlooks weakest.",
+          "Kill one. The town pays from the common purse, here, on your\nword. — posted by order of the town"
+        ],
+        "turn_in": [
+          "You add a mark to the tally under the bounty. The common purse is\npinned beside it, and a stoppered flask of something red.",
+          "\"Paid on the word of the one who did it.\" — the town"
+        ],
+        "in_progress": [
+          "The bounty notice, a tally of the dead under it. None of the marks\nare yours yet."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_boar_tusks_for_the_smith",
+      "name": "Boar Tusks for the Smith",
+      "description": "The Smith wants boar tusk for knife grips: it does not split and it\ndoes not slip in a wet hand. He has posted for four.\n\nWhere: the Gentle Meadows, down the road out of the town's east\ngate.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "smith",
+      "cadence": "daily",
+      "rarity": "uncommon",
+      "summary": "Bring the Smith four boar tusks from the Meadows.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Boar Tusk",
+          "count": 4,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "boar",
+            "place": "gentle_meadows"
+          },
+          "note": "Four tusks, sound ones. The Smith's notice says to bring them to\nthe board.",
+          "collects": "tusk",
+          "source": "Pried from boars in the Gentle Meadows."
+        }
+      ],
+      "rewards": {
+        "gold": 150,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "WANTED: BOAR TUSK. Four, whole, not cracked. For knife grips.\nHorn splits and wood slips; tusk does neither.",
+          "Leave them here and I'll leave the money. Fair price and\nsomething over. — the Smith"
+        ],
+        "turn_in": [
+          "You leave the tusks in the box under the Smith's notice. By the\ntime you look again there's a purse in their place.",
+          "\"Good tusk. The draughts were owed me for a hinge; I've no use\nfor them. You'll find one.\" — the Smith"
+        ],
+        "in_progress": [
+          "The Smith's notice, the word \"WHOLE\" underlined twice since you\nlast looked."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "tusk",
+          "name": "Boar Tusk",
+          "description": "Yellowed and curved, and still sharp at the point.",
+          "icon": "generic"
+        }
+      ]
+    },
+    {
+      "id": "board_bone_shards_for_the_pilgrim",
+      "name": "Bone Shards for the Pilgrim",
+      "description": "The Pilgrim strings bone from the Spire's dead into a rosary for\neach of those it took. He has posted for six shards, and does not\nmind which floor they come from.\n\nWhere: the Spire, from its first floor, through the door at the\nnorth end of the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "pilgrim",
+      "cadence": "daily",
+      "rarity": "uncommon",
+      "summary": "Bring the Pilgrim six bone shards from the Spire.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Bone Shard",
+          "count": 6,
+          "kind": "monster_killed",
+          "filter": {
+            "place": "spire"
+          },
+          "note": "Six bone shards, wrapped in a rag. The Pilgrim's notice says to\nleave them at the board.",
+          "collects": "shard",
+          "source": "Taken from the Spire's dead, on any floor."
+        }
+      ],
+      "rewards": {
+        "gold": 300,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000003",
+            "name": "Superior Heal Potion",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "SIX SHARDS of bone, from the Spire's dead. Any of them, any\nfloor. I string one bead for every soul the Spire has kept.",
+          "I've counted more souls than I have beads. Leave the shards\nhere; I'll leave what I have. — the Pilgrim"
+        ],
+        "turn_in": [
+          "You leave the shards in the box under the Pilgrim's notice. In\ntheir place: a purse, and a flask with a pilgrim's mark on it.",
+          "\"Six more beads. Six more names said. Keep the flask; I was\ngiven it and I've no use for it.\" — the Pilgrim"
+        ],
+        "in_progress": [
+          "The Pilgrim's notice. A bead on a string is tied to its corner."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "shard",
+          "name": "Bone Shard",
+          "description": "A splinter of old bone, worn smooth and grey. It is lighter than\nit should be.",
+          "icon": "skull"
+        }
+      ]
+    },
+    {
+      "id": "board_past_the_first_floor",
+      "name": "Past the First Floor",
+      "description": "The Veteran has posted a dare for the town's new blood: climb past\nthe Spire's first floor and come back to say so.\n\nWhere: the Spire's first floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "veteran",
+      "cadence": "daily",
+      "rarity": "common",
+      "summary": "Climb past the Spire's first floor and come back.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Climb past the first floor",
+          "count": 1,
+          "kind": "floor_passed",
+          "filter": {
+            "floor": "1"
+          },
+          "note": "You climbed the first floor's stairs. The Veteran's purse is\npinned to the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 120,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "To the new ones. Anyone can walk into the Spire. Most walk out\nagain before they've found the first stair.",
+          "Climb it. Then come back and take what I've pinned here.\n— the Veteran, who climbed it"
+        ],
+        "turn_in": [
+          "The Veteran's purse is where the notice said, and a draught tied to it.",
+          "\"You'll want that on the second floor. Not before.\"\n— the Veteran"
+        ],
+        "in_progress": [
+          "The Veteran's notice. Someone has written \"easy\" under it, and\nsomeone else has crossed that out."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_past_the_second_floor",
+      "name": "Past the Second Floor",
+      "description": "The Veteran has posted a second dare, for those who took the first:\nclimb past the Spire's second floor and come back to say so.\n\nWhere: the Spire's second floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "veteran",
+      "cadence": "daily",
+      "rarity": "uncommon",
+      "summary": "Climb past the Spire's second floor and come back.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Climb past the second floor",
+          "count": 1,
+          "kind": "floor_passed",
+          "filter": {
+            "floor": "2"
+          },
+          "note": "You climbed the second floor's stairs. The Veteran's purse is\npinned to the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 250,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "To those who've seen the first floor and think that's the Spire.\nIt isn't. The second floor is where I lost my shield arm.",
+          "Climb past it. Then come back and take what I've pinned here.\n— the Veteran, who climbed it once"
+        ],
+        "turn_in": [
+          "The Veteran's purse is where the notice said, heavier than the first.",
+          "\"Now you know. Don't go higher than you have to.\" — the Veteran"
+        ],
+        "in_progress": [
+          "The Veteran's notice. Someone has drawn a stair under it, and a\ngreat many marks at the foot of it."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_bellringers_debt",
+      "name": "The Bellringer's Debt",
+      "description": "The Bellringer has posted a notice, and will say what it is about\nonly to whoever comes and asks.\n\nWhere: the Bellringer, in the open field east of the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "bellringer",
+      "cadence": "daily",
+      "rarity": "rare",
+      "summary": "Hear the Bellringer out, then put down ten on floor two.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": true,
+      "objectives": [
+        {
+          "label": "Ask the Bellringer about his debt",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "bellringer"
+          },
+          "line": [
+            "You read the notice. Good. I owe a debt I can't pay myself.",
+            "My sister went up the Spire, and on the second floor the dead\ndragged down those who climbed with her. I was not there.",
+            "Put ten of them down for me, on the second floor. Then the bell can rest."
+          ],
+          "note": "The Bellringer owes the ones who climbed with his sister. Put\ndown ten of the dead on the Spire's second floor, where they fell.\n\nWhere: the Spire's second floor, through the door at the north\nend of the town."
+        },
+        {
+          "label": "Second-floor monsters put down",
+          "count": 10,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "2",
+            "place": "spire"
+          },
+          "note": "Ten of them put down on the second floor. Go back to the notice\nboard: the Bellringer's pay is pinned there."
+        }
+      ],
+      "rewards": {
+        "gold": 400,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000003",
+            "name": "Superior Heal Potion",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "A DEBT, owed on the Spire's second floor, and too heavy for one\nwho rings bells for a living.",
+          "Come and find me and I'll tell you the rest. Pay's pinned here\nwhen it's done. — the Bellringer"
+        ],
+        "turn_in": [
+          "A purse is pinned under the Bellringer's notice, and two flasks\ntied to it with bell rope.",
+          "\"That's my debt paid. I'll ring for them tonight.\" — the Bellringer"
+        ],
+        "in_progress": [
+          "The Bellringer's notice, a small bell drawn in its corner."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_chandlers_parcel",
+      "name": "The Chandler's Parcel",
+      "description": "The Chandler keeps the chapel's candles and will not leave them\nburning untended. A parcel is waiting for the Alewife at the inn.\n\nWhere: the Alewife, behind the counter in the inn's taproom.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "chandler",
+      "cadence": "daily",
+      "rarity": "common",
+      "summary": "Carry the Chandler's parcel to the Alewife at the inn.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Carry the parcel to the Alewife",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "alewife"
+          },
+          "line": [
+            "From the Chandler? About time. I've been pouring in the dark.",
+            "She cuts the twine and counts the candles out along the\ncounter, twice.",
+            "All there. Tell her I'll settle at the end of the month, same as always."
+          ],
+          "note": "The Alewife has her candles, all of them counted. Go back to the\nnotice board for the Chandler's pay.",
+          "delivers": "parcel"
+        }
+      ],
+      "rewards": {
+        "gold": 100,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "A PARCEL for the Alewife at the inn. Candles, two dozen. I can't\nleave the chapel while the vigil lights are burning.",
+          "Take it from the box under this notice. Don't drop it, don't\nsit on it. — the Chandler"
+        ],
+        "turn_in": [
+          "A purse in the box under the Chandler's notice, and a stub of\ncandle with it. \"For your trouble, and your feet.\" — the Chandler"
+        ],
+        "in_progress": [
+          "The Chandler's notice. Under it, in a hurried hand: \"The inn.\nNot the chapel. The INN.\""
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "parcel",
+          "name": "Wrapped Parcel",
+          "description": "Bound in oilcloth and twine, and heavier than it looks. It smells\nof tallow.",
+          "icon": "pouch"
+        }
+      ]
+    },
+    {
+      "id": "board_the_cottars_wolves",
+      "name": "The Cottar's Wolves",
+      "description": "Something has been at the Cottar's sheep three nights running, and\nthe tracks in the mud are wolves'. The packs have come down from\ntheir dens in the Meadows. Kill five of them.\n\nWhere: the wolf dens of the Gentle Meadows, down the road out of\nthe town's east gate.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "cottar",
+      "cadence": "daily",
+      "rarity": "common",
+      "summary": "Kill five wolves in the Gentle Meadows.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Meadow wolves killed",
+          "count": 5,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "wolf",
+            "place": "gentle_meadows"
+          },
+          "note": "Five wolves dead by their dens. The Cottar's notice is still on\nthe board; take your pay from there."
+        }
+      ],
+      "rewards": {
+        "gold": 130,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "WOLVES. Three nights now they've been at my sheep, and I've\ntwo lambs left and a boy who's not well enough to sit up with them.",
+          "They come down from the dens in the Meadows. Kill five and\nI'll leave your pay pinned here. — the Cottar"
+        ],
+        "turn_in": [
+          "A purse is pinned under the Cottar's notice, and a stoppered\nbottle with it.",
+          "\"Quiet last night, first time in a week. The draught was the\nHerbwife's, for the boy. He's better. You have it.\" — the Cottar"
+        ],
+        "in_progress": [
+          "The Cottar's notice, a fresh line scratched under it:\n\"Still at them. Five, I said.\""
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_drovers_wager",
+      "name": "The Drover's Wager",
+      "description": "The Drover has a wager on at the inn that the next one through the\nSpire's door won't walk back out of it. He has posted the odds. Go\nin, and come out alive.\n\nWhere: the Spire, through the door at the north end of the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "drover",
+      "cadence": "daily",
+      "rarity": "common",
+      "summary": "Go into the Spire and come back out alive.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Come back from the Spire alive",
+          "count": 1,
+          "kind": "run_escaped",
+          "filter": {},
+          "note": "You walked back out of the Spire. The Drover owes you; his pay\nis on the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 140,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "A WAGER. Half the great hall says the next one through that door\nstays in there. I say they don't.",
+          "Prove me right and I'll split my winnings with you. Pinned\nhere, when you're back. — the Drover"
+        ],
+        "turn_in": [
+          "The Drover's purse is pinned to his notice. Heavier than you\nthought.",
+          "\"Told them. Drinks are on the great hall tonight, and they don't\nknow it yet.\" — the Drover"
+        ],
+        "in_progress": [
+          "The Drover's notice, the odds struck out and written longer."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_penitents_confession",
+      "name": "The Penitent's Confession",
+      "description": "The Penitent kneels in the chapel every day and has never once gone\nup to the altar. He has written his confession down instead, and\nneeds another to carry it the last few steps.\n\nWhere: the Confessor, at the altar of the chapel.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "penitent",
+      "cadence": "daily",
+      "rarity": "uncommon",
+      "summary": "Carry the Penitent's confession to the Confessor.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Carry the confession to the Confessor",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "confessor"
+          },
+          "line": [
+            "From the Penitent? He sits ten paces from me every day.",
+            "He breaks the wax and reads, one page and then the next,\nand does not look up until the last.",
+            "Tell him it is heard. Tell him he may come up the aisle now."
+          ],
+          "note": "The Confessor read every page of the Penitent's confession. He\nsays it is heard. Go back to the notice board for the Penitent's\npay.",
+          "delivers": "confession"
+        }
+      ],
+      "rewards": {
+        "gold": 200,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "I have written down what I did. I cannot say it, and I cannot\nwalk the aisle to hand it to him. I have tried every day.",
+          "Take it to the Confessor for me. Do not read it. — the\nPenitent"
+        ],
+        "turn_in": [
+          "A purse is pinned under the Penitent's notice, and a line beneath\nhis name in a steadier hand than before:",
+          "\"I went up the aisle this morning. Thank you.\" — the Penitent"
+        ],
+        "in_progress": [
+          "The Penitent's notice, its corner torn as if he had come back to\ntake it down and could not."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "confession",
+          "name": "Sealed Confession",
+          "description": "Many pages, folded small and sealed with candle wax. The hand\non the outside shakes.",
+          "icon": "scroll"
+        }
+      ]
+    },
+    {
+      "id": "board_the_third_floor",
+      "name": "The Third Floor",
+      "description": "The Gravedigger has posted for the third floor. Whatever comes down\nthe Spire's stair comes from there, he says, and he is short of\nground to bury it in. Put fifteen of them down.\n\nWhere: the Spire's third floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "gravedigger",
+      "cadence": "daily",
+      "rarity": "uncommon",
+      "summary": "Put down fifteen on the Spire's third floor.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Third-floor monsters put down",
+          "count": 15,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "3",
+            "place": "spire"
+          },
+          "note": "Fifteen of them put down on the third floor. The Gravedigger's\npay is on the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 320,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "THE THIRD FLOOR. Everything that comes down that stair comes\nfrom up there, and I've the bodies to show for it.",
+          "I'm out of ground. Put fifteen of them down where they stand and\nI'll pay for every one. — the Gravedigger"
+        ],
+        "turn_in": [
+          "A heavy purse is pinned under the Gravedigger's notice, earth\nstill on the knot.",
+          "\"Fifteen I won't have to dig for. Obliged.\" — the Gravedigger"
+        ],
+        "in_progress": [
+          "The Gravedigger's notice. Under it, in charcoal: \"Still digging.\""
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_the_widowers_question",
+      "name": "The Widower's Question",
+      "description": "Someone has been leaving flowers on the Widower's wife's grave, and\nit is not him. He will not ask the Gravedigger himself.\n\nWhere: the Gravedigger, at the long table in the inn's great hall.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "widower",
+      "cadence": "daily",
+      "rarity": "common",
+      "summary": "Ask the Gravedigger who tends the Widower's wife's grave.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Ask the Gravedigger who tends the grave",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "gravedigger"
+          },
+          "line": [
+            "The Widower's wife? The second row, by the yew.",
+            "Flowers every week. It's the Keener. She sang at the burying\nand she's never stopped going back.",
+            "Tell him not to make a thing of it. She'd not thank him."
+          ],
+          "note": "The Keener tends the grave; she has since the burying. Go back to\nthe notice board and leave the Widower his answer."
+        }
+      ],
+      "rewards": {
+        "gold": 80,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "Someone is leaving flowers on my wife's grave. Fresh ones, every\nweek. It is not me.",
+          "The Gravedigger will know who. I can't ask him. I can't sit\nin that inn. Ask him for me. — the Widower"
+        ],
+        "turn_in": [
+          "You pin the answer under the Widower's notice.",
+          "The next time you pass there is a purse, and two words on the\nback of his notice: \"Thank you.\""
+        ],
+        "in_progress": [
+          "The Widower's notice, the corner turned down as if someone has read\nit many times."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_weekly_ash_for_the_confessor",
+      "name": "Ash for the Confessor",
+      "description": "The Confessor marks the penitents' brows with barrow ash, and the\nchapel's urn is empty. The ash he wants is the Spire's own, from the\ndead of its second floor. He has posted for twenty measures.\n\nWhere: the Spire's second floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "confessor",
+      "cadence": "weekly",
+      "rarity": "epic",
+      "summary": "Bring the Confessor twenty measures of barrow ash.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Barrow Ash",
+          "count": 20,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "2",
+            "place": "spire"
+          },
+          "note": "Twenty measures of barrow ash. The Confessor's notice says to\nleave them at the board.",
+          "collects": "ash",
+          "source": "Scraped from the dead on the Spire's second floor."
+        }
+      ],
+      "rewards": {
+        "gold": 1500,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000004",
+            "name": "Grand Heal Potion",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "ASH, twenty measures, from the dead of the Spire's second floor.\nIt is the only ash that marks a penitent truly.",
+          "Leave it here, and the chapel will pay what it can. This week it\ncan pay well. — the Confessor"
+        ],
+        "turn_in": [
+          "You leave the ash in the box under the Confessor's notice. In its\nplace: a purse, and two flasks sealed with the chapel's wax.",
+          "\"The urn is full again. Go with the chapel's thanks, and its\nflasks.\" — the Confessor"
+        ],
+        "in_progress": [
+          "The Confessor's notice. A grey thumbprint has been pressed into its\ncorner."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "ash",
+          "name": "Barrow Ash",
+          "description": "A measure of fine grey ash in a cloth pouch. It is cold, and stays\ncold in the hand.",
+          "icon": "pouch"
+        }
+      ]
+    },
+    {
+      "id": "board_weekly_bristle_for_the_goodwife",
+      "name": "Bristle for the Goodwife",
+      "description": "The Goodwife binds brushes for the whole town, and her bristle has\nrun out. She has posted for fifteen hanks of boar bristle, a week's\nhunting in the Meadows.\n\nWhere: the Gentle Meadows, down the road out of the town's east\ngate.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "goodwife",
+      "cadence": "weekly",
+      "rarity": "rare",
+      "summary": "Bring the Goodwife fifteen hanks of boar bristle.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Boar Bristle",
+          "count": 15,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "boar",
+            "place": "gentle_meadows"
+          },
+          "note": "Fifteen hanks of bristle, tied in a bundle. The Goodwife's notice\nsays to leave them at the board.",
+          "collects": "bristle",
+          "source": "Pulled from boars in the Gentle Meadows."
+        }
+      ],
+      "rewards": {
+        "gold": 650,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "WANTED: BOAR BRISTLE, fifteen good hanks. Every broom and brush in\nthis town is mine, and I've not a hair left to bind with.",
+          "From the backs of the boars, not the bellies. Leave them here and\nI'll pay the week's worth. — the Goodwife"
+        ],
+        "turn_in": [
+          "You leave the bristle in the box under the Goodwife's notice. When\nyou look again there's a purse in its place, and two draughts.",
+          "\"Good stiff bristle. The town will be swept by Sunday. The\ndraughts are my own brewing; don't tell the Herbwife.\" — the\nGoodwife"
+        ],
+        "in_progress": [
+          "The Goodwife's notice. A worn-down brush has been pinned beside it,\nas if to show what she's reduced to."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "bristle",
+          "name": "Boar Bristle",
+          "description": "A hank of coarse black bristle, stiff as wire and greasy at the root.",
+          "icon": "generic"
+        }
+      ]
+    },
+    {
+      "id": "board_weekly_fifty_on_the_third_floor",
+      "name": "Fifty on the Third Floor",
+      "description": "The Gravedigger has posted again for the third floor, and this time\nfor the week: fifty of whatever stands there, put down before it\ncomes down the stair to him.\n\nWhere: the Spire's third floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "gravedigger",
+      "cadence": "weekly",
+      "rarity": "epic",
+      "summary": "Put down fifty on the Spire's third floor.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Third-floor monsters put down",
+          "count": 50,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "3",
+            "place": "spire"
+          },
+          "note": "Fifty of them put down on the third floor. The Gravedigger's pay\nis on the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 1400,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000004",
+            "name": "Grand Heal Potion",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "FIFTY, on the third floor, this week. Fifteen a day doesn't keep\nup with what comes down that stair.",
+          "Every one you put down up there is one I don't bury down here.\nThe pay's pinned here, and it's a week's. — the Gravedigger"
+        ],
+        "turn_in": [
+          "The heaviest purse yet is pinned under the Gravedigger's notice,\nand two great flasks wrapped in sacking.",
+          "\"Fifty. I slept a whole night through. The flasks were a dead\nman's; he won't miss them.\" — the Gravedigger"
+        ],
+        "in_progress": [
+          "The Gravedigger's notice. Under it, in charcoal, a row of marks, and\na gap where the rest should be."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_weekly_the_alewifes_feast",
+      "name": "The Alewife's Feast",
+      "description": "The Alewife is setting a feast at the end of the week and has more\nto arrange than one pair of hands can. She has posted for someone to\nrun it about the town for her.\n\nWhere: the Alewife, behind the counter in the inn's taproom.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "alewife",
+      "cadence": "weekly",
+      "rarity": "rare",
+      "summary": "Run about the town for the Alewife's feast.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": true,
+      "objectives": [
+        {
+          "label": "Ask the Alewife about her feast",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "alewife"
+          },
+          "line": [
+            "You read my notice? Good. The whole town at the long tables, the week's end.",
+            "I need candles from the Chandler, a roast from the Meadows, and\na spit strong enough to turn it. I can't leave this counter.",
+            "Start with the Chandler. She's at her pew in the chapel."
+          ],
+          "note": "The Alewife wants candles, a roast and a spit. First, the\nChandler's candles.\n\nWhere: the Chandler, at her pew in the chapel."
+        },
+        {
+          "label": "Ask the Chandler for the feast's candles",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "chandler"
+          },
+          "line": [
+            "For the Alewife's feast? Four dozen, then, and the tall ones for the tables.",
+            "I'll have them at the inn by the week's end. Tell her she owes me a seat."
+          ],
+          "note": "The Chandler will send the candles. Now the roast: twenty boars\nfrom the Meadows.\n\nWhere: the Gentle Meadows, down the road out of the town's east\ngate."
+        },
+        {
+          "label": "Meadow boars killed for the roast",
+          "count": 20,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "boar",
+            "place": "gentle_meadows"
+          },
+          "note": "Twenty boars for the roast. Last, a spit to turn them on: the\nSmith's.\n\nWhere: the Smith, at the forge in the smithy."
+        },
+        {
+          "label": "Ask the Smith for a spit",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "smith"
+          },
+          "line": [
+            "A spit for twenty boars? She doesn't want a spit, she wants a bridge.",
+            "He turns back to the forge, and a moment later the bellows are\ngoing. Tell her it'll be there. And save me a seat by the fire."
+          ],
+          "note": "The Smith will forge the spit. Candles, roast and spit are seen\nto: go back to the notice board for the Alewife's pay."
+        }
+      ],
+      "rewards": {
+        "gold": 700,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 3
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "A FEAST at the inn, the week's end, the whole town at the long\ntables. I've the ale. I've not the rest.",
+          "Come to the taproom and I'll tell you what wants fetching. The\npay's pinned here when it's all done. — the Alewife"
+        ],
+        "turn_in": [
+          "A purse is pinned under the Alewife's notice, and three draughts\nin a row beside it, corked with the inn's own stoppers.",
+          "\"Best feast this town's had. You'll eat at my table any night\nyou like.\" — the Alewife"
+        ],
+        "in_progress": [
+          "The Alewife's notice, a list of things pinned under it, some of\nthem crossed out."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_weekly_three_times_past_the_third",
+      "name": "Three Times Past the Third",
+      "description": "The Veteran's last dare, for the week: climb past the Spire's third\nfloor, not once but three times. It takes three climbs, each one\npast the third floor, and he will not count a step back down.\n\nWhere: the Spire's third floor, through the door at the north end\nof the town.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "veteran",
+      "cadence": "weekly",
+      "rarity": "epic",
+      "summary": "Climb past the Spire's third floor three times.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Climb past the third floor",
+          "count": 3,
+          "kind": "floor_passed",
+          "filter": {
+            "floor": "3"
+          },
+          "note": "Three times past the third floor, three climbs. The Veteran's\npurse is pinned to the notice board."
+        }
+      ],
+      "rewards": {
+        "gold": 1300,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000004",
+            "name": "Grand Heal Potion",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "Once past the third floor is luck. I did it once. Three times in\na week is something else, and I never managed it.",
+          "Three climbs, three times past the third. Then come back and take\nwhat I've pinned here. — the Veteran"
+        ],
+        "turn_in": [
+          "The Veteran's purse is where the notice said, and his own flask\nwith it, the one he carried up the Spire.",
+          "\"Three times. You've done what I couldn't. Keep the flask.\" — the Veteran"
+        ],
+        "in_progress": [
+          "The Veteran's notice. Three stairs are drawn under it, and someone\nhas started crossing them off."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "board_weekly_wolves_at_the_fold",
+      "name": "Wolves at the Fold",
+      "description": "The Drover brings the town's flocks in from the Meadows at the end\nof the week, and the wolves have learned the road. He wants the\npacks thinned before he drives them: fifty wolves, killed at their\ndens.\n\nWhere: the wolf dens of the Gentle Meadows, down the road out of\nthe town's east gate.",
+      "giver": "notice_board",
+      "turn_in": "notice_board",
+      "poster": "drover",
+      "cadence": "weekly",
+      "rarity": "rare",
+      "summary": "Kill fifty wolves in the Gentle Meadows.",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 4
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Meadow wolves killed",
+          "count": 50,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "wolf",
+            "place": "gentle_meadows"
+          },
+          "note": "Fifty wolves dead by their dens. The Drover's notice is still on\nthe board; take your pay from there."
+        }
+      ],
+      "rewards": {
+        "gold": 600,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 2
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "FIFTY WOLVES, before I bring the flocks in. They've learned the\nroad and they wait for us on it, every week the same.",
+          "I'm not paying for a few. Fifty, at the dens, and the week's\nwages are pinned here when it's done. — the Drover"
+        ],
+        "turn_in": [
+          "A fat purse is pinned under the Drover's notice, and two\nstoppered draughts tied to it with a bit of halter.",
+          "\"Brought them in without losing one. First time this year. The\ndraughts are for the road back.\" — the Drover"
+        ],
+        "in_progress": [
+          "The Drover's notice. Someone has been keeping a tally in the\nmargin, and it is not yet fifty."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "hides_for_the_ploughman",
+      "name": "Hides for the Ploughman",
+      "description": "The Ploughman's harness has rotted through, and the ox will not\npull in rope. Boar hide makes the only leather that lasts. Bring\nhim five.\n\nWhere: the Gentle Meadows, down the road out of the town's\neast gate.",
+      "giver": "ploughman",
+      "turn_in": "ploughman",
+      "poster": "",
+      "cadence": "",
+      "rarity": "",
+      "summary": "",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Boar Hide",
+          "count": 5,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "boar",
+            "place": "gentle_meadows"
+          },
+          "note": "Five boar hides, rolled tight and tied. The Ploughman will be\nwanting them before the ground hardens.",
+          "collects": "hide",
+          "source": "Dropped by boars in the Gentle Meadows."
+        }
+      ],
+      "rewards": {
+        "gold": 90,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "The harness went last week. Rotted clean through at the collar.",
+          "Boar hide's the only thing that holds. There's boars enough\nin the Meadows. Bring me five hides and I'll pay for them."
+        ],
+        "turn_in": [
+          "Five. And good ones, most of them.",
+          "The ox'll pull by the end of the week. Here. That's fair\nfor hides, and a bit over."
+        ],
+        "in_progress": [
+          "Five, I said. Not every boar's hide is worth the cutting.\nKeep at it."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "hide",
+          "name": "Boar Hide",
+          "description": "Coarse and bristled, and it still stinks of the field.",
+          "icon": "hide"
+        }
+      ]
+    },
+    {
+      "id": "the_bell_at_night",
+      "name": "The Bell at Night",
+      "description": "The chapel bell rang three times last night, and no one in the\ntown had died.\n\nThe Gravedigger wants to know whose hand was on the rope.\nAsk the Bellringer.",
+      "giver": "gravedigger",
+      "turn_in": "gravedigger",
+      "poster": "",
+      "cadence": "",
+      "rarity": "",
+      "summary": "",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Ask the Bellringer about the bell",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "bellringer"
+          },
+          "line": [
+            "The Gravedigger sent you. He thinks it was me.",
+            "It wasn't. The rope was moving when I came up the stair,\nand there was no one at the end of it.",
+            "I barred the door after. Tell him that."
+          ],
+          "note": "The Bellringer swears it wasn't him. The rope was moving when\nhe came up the stair, and no one was on the end of it."
+        }
+      ],
+      "rewards": {
+        "gold": 75,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "Three strokes in the dark, and no one's dead. Not yet.",
+          "Ask the Bellringer who was at the rope. He won't tell me."
+        ],
+        "turn_in": [
+          "Moving on its own. With no one on it.",
+          "I'll dig one more grave tonight, then. Just in case.\nTake this for your trouble."
+        ],
+        "in_progress": [
+          "Well? The Bellringer. He'll be somewhere about the square."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "the_fever_broke",
+      "name": "The Fever Broke",
+      "description": "The Cottar's boy has lain three days in a fever. The Herbwife has\nsat with him, and she cannot leave the pot.\n\nTell the Cottar what she told you.",
+      "giver": "herbwife",
+      "turn_in": "cottar",
+      "poster": "",
+      "cadence": "",
+      "rarity": "",
+      "summary": "",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Tell the Cottar about his boy",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "cottar"
+          },
+          "line": [
+            "You've come from the Herbwife. I can see it on you.",
+            "Say it plain. I've had three days of waiting.",
+            "Broke before dawn? He's sleeping?\nThen he'll live. Gods. He'll live."
+          ],
+          "note": "You told the Cottar his boy's fever broke before dawn. He wept,\nand asked you to wait."
+        }
+      ],
+      "rewards": {
+        "gold": 40,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "The Cottar's boy. The fever broke an hour before dawn.",
+          "I can't leave the pot, and he's been out by the barley\nsince yesterday, afraid to come and ask. Go and tell him."
+        ],
+        "turn_in": [
+          "I've not much. It was put by for the burying.",
+          "Take it. I'll not need it now."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "the_first_stair",
+      "name": "The First Stair",
+      "description": "Most who go into the Spire never see past its first floor. Find\nits stairs and climb them.\n\nWhere: the Spire's first floor, through the door at the north\nend of the town.",
+      "giver": "warden",
+      "turn_in": "warden",
+      "poster": "",
+      "cadence": "",
+      "rarity": "",
+      "summary": "",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Climb past the first floor",
+          "count": 1,
+          "kind": "floor_passed",
+          "filter": {
+            "floor": "1"
+          },
+          "note": "You found the stairs on the first floor and climbed them. The\nWarden will want to hear it."
+        }
+      ],
+      "rewards": {
+        "gold": 75,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "Most who go in never see past the first floor. They lose\ntheir way in the halls, or they lose their nerve.",
+          "Find the stairs up and climb them. Then come back and tell me."
+        ],
+        "turn_in": [
+          "Up the stairs and back again. That's more than most can say.\nHere. It won't buy much, but it's yours."
+        ],
+        "in_progress": [
+          "Still on the first floor? The stairs are in there somewhere.\nFind them."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "the_sealed_letter",
+      "name": "The Sealed Letter",
+      "description": "The Herbwife has written something down that she will not say\naloud, and sealed it in green wax.\n\nCarry it to the Confessor in the chapel, and bring back his\nanswer.",
+      "giver": "herbwife",
+      "turn_in": "herbwife",
+      "poster": "",
+      "cadence": "",
+      "rarity": "",
+      "summary": "",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Carry the letter to the Confessor",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "confessor"
+          },
+          "line": [
+            "From the Herbwife? She has never once come to the chapel.",
+            "He breaks the seal and reads it twice, and folds it\naway inside his coat.",
+            "Tell her it is heard. Tell her that is all it needed to be."
+          ],
+          "note": "The Confessor read the Herbwife's letter twice and kept it. He\nsays it is heard, and that is all it needed to be. Go back to\nthe Herbwife and tell her.",
+          "delivers": "letter"
+        }
+      ],
+      "rewards": {
+        "gold": 60,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "There's a thing I've carried a long while. I've written it down.",
+          "Take it to the Confessor. Don't open it, and don't let\nhim send it back unread."
+        ],
+        "turn_in": [
+          "Heard. That's what he said?",
+          "Then that's an end of it. Here. For your feet, and for\nnot asking."
+        ],
+        "in_progress": [
+          "You've still got it on you. The chapel, I said.\nThe Confessor."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "letter",
+          "name": "Sealed Letter",
+          "description": "Folded twice and sealed in green wax. It smells of the\nHerbwife's pot.",
+          "icon": "scroll"
+        }
+      ]
+    },
+    {
+      "id": "thin_the_dead",
+      "name": "Thin the Dead",
+      "description": "The Spire's halls are thick with the dead and worse than the dead,\nand they pull down anyone who comes through. Put fifteen of them\ndown, whatever they are.\n\nWhere: the Spire, from its first floor, through the door at\nthe north end of the town.",
+      "giver": "warden",
+      "turn_in": "warden",
+      "poster": "",
+      "cadence": "",
+      "rarity": "",
+      "summary": "",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0,
+        "max_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Spire monsters put down",
+          "count": 15,
+          "kind": "monster_killed",
+          "filter": {
+            "place": "spire"
+          },
+          "note": "Fifteen of them put down. Fewer to meet on the stair; the\nWarden is waiting on word."
+        }
+      ],
+      "rewards": {
+        "gold": 150,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000003",
+            "name": "Superior Heal Potion",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "The Spire is crawling. The dead, and worse than the dead,\nand there are always more of them coming down the halls.",
+          "Put fifteen of them down, whatever they are, and come back."
+        ],
+        "turn_in": [
+          "Fifteen. Fewer mouths on the next one through that door.\nThis is for you. Drink it when it's bad, not before."
+        ],
+        "in_progress": [
+          "Not fifteen yet. I can see it on you.\nIt doesn't matter what. If it's in the Spire, put it down."
+        ]
+      },
+      "quest_items": []
+    },
+    {
+      "id": "who_held_the_rope",
+      "name": "Who Held the Rope",
+      "description": "The Bellringer swears no one was at the rope, and the Gravedigger\ndoes not believe in bells that ring themselves.\n\nStart with the Pilgrim, who sleeps by the chapel wall. He sees\nmore than he says.",
+      "giver": "gravedigger",
+      "turn_in": "bellringer",
+      "poster": "",
+      "cadence": "",
+      "rarity": "",
+      "summary": "",
+      "prerequisites": {
+        "quests": [
+          "the_bell_at_night"
+        ],
+        "min_level": 5,
+        "max_level": 0
+      },
+      "in_order": true,
+      "objectives": [
+        {
+          "label": "Ask the Pilgrim what he saw",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "pilgrim"
+          },
+          "line": [
+            "I sleep by the chapel wall. I hear everything, and most of it is nothing.",
+            "That night I saw a woman go up the tower stair.\nGrey hood. No lamp.",
+            "She didn't come down. Not by the stair."
+          ],
+          "note": "The Pilgrim saw a woman in a grey hood go up the tower stair with\nno lamp. She never came down it. The Confessor writes down every\nname in the town: ask him who it was."
+        },
+        {
+          "label": "Ask the Confessor about that night",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "confessor"
+          },
+          "line": [
+            "The night the bell rang? Let me look.",
+            "One name is written for it. Maren.\nThe Bellringer's sister.",
+            "She went up the Spire a year ago. She did not come back."
+          ],
+          "note": "The Confessor's book holds one name for that night: Maren, the\nBellringer's sister, who went up the Spire a year ago. If she came\nback down, she came down through its first floor. Clear a way\nthrough it and look for her.\n\nWhere: the Spire's first floor, through the door at the north end\nof the town."
+        },
+        {
+          "label": "First-floor monsters put down",
+          "count": 8,
+          "kind": "monster_killed",
+          "filter": {
+            "floor": "1",
+            "place": "spire"
+          },
+          "note": "No sign of Maren on the first floor. Only the dead, and fewer of\nthem now. The Bellringer should hear what you found."
+        }
+      ],
+      "rewards": {
+        "gold": 100,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "The Bellringer says no one was at the rope. I don't believe in bells that ring themselves.",
+          "Start with the Pilgrim. He sleeps by the chapel wall and sees\nmore than he lets on. Whatever you find, take it to the Bellringer."
+        ],
+        "turn_in": [
+          "Maren. And the first floor quiet, and no sign of her.",
+          "She always said she'd ring it when she came home.\nTake this. And leave me be a while."
+        ],
+        "in_progress": [
+          "You've more questions in your face than answers.\nCome back when you know something."
+        ]
+      },
+      "quest_items": []
+    }
+  ]
+}

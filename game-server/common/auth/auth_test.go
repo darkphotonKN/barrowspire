@@ -351,6 +351,8 @@ func TestAuth_PublicReads_LeaveEveryOtherMarketplaceAndItemsMethodGuarded(t *tes
 	require.Contains(t, guarded, "/items.ItemsService/ReserveItem")
 	// worn gear is member-owned: game-service loads it as the player, with their token
 	require.Contains(t, guarded, "/items.ItemsService/GetLoadoutWithItems")
+	// a quest's item reward lands in the member's own character's bag (FS-VHYYH R40)
+	require.Contains(t, guarded, "/items.ItemsService/GrantItemsToBag")
 
 	for _, method := range guarded {
 		t.Run(method, func(t *testing.T) {

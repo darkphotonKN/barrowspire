@@ -54,6 +54,53 @@ const (
 	// Confessor U21–U29.
 	ActionResetPassiveTree Action = "reset_passive_tree"
 
+	// ActionAcceptQuest is the connection's player accepting a quest at its
+	// quest giver; payload { "quest_id" }. ActionAbandonQuest is them
+	// abandoning a quest in progress or ready to turn in, from anywhere;
+	// payload { "quest_id" }. Neither is answered when it lands but by the
+	// quest list; a refusal answers on the action with { quest_id, message,
+	// reason }. FS-VHYYH §C R21, R22, R25.
+	ActionAcceptQuest  Action = "accept_quest"
+	ActionAbandonQuest Action = "abandon_quest"
+	// ActionTurnInQuest is the connection's player turning a ready quest in
+	// at its turn-in NPC; payload { "quest_id" }. Refused on its action as
+	// the other quest commands are (FS-VHYYH §C R24, R25).
+	ActionTurnInQuest Action = "turn_in_quest"
+	// ActionQuestRewarded is what a turn-in gave, sent after the quest list
+	// when it reaches paying out or done: { "quest_id", "state":
+	// "paying_out" | "done", "given": { "gold", "experience", "items": [{
+	// "template_id", "quantity" }] } } (FS-VHYYH §F R47).
+	ActionQuestRewarded Action = "quest_rewarded"
+	// ActionQuestList is the character's quest list, sent to the connection
+	// at every seat and after every quest command that changed something,
+	// never in the tick snapshot: payload { "held": [{ "quest_id", "state",
+	// "progress": [n, ...] }], "available": ["<quest id>", ...], "board_done":
+	// ["<quest id>", ...], "cap" }. FS-S7HGK §D R16: board_done is the board
+	// quests done in the current board period.
+	// FS-VHYYH §D R28, R30, R31.
+	ActionQuestList Action = "quest_list"
+	// ActionQuestProgress is one objective of a held quest advanced by a
+	// fact, sent to the connection on the tick it happened, never in the
+	// tick snapshot: payload { "quest_id", "objective" (its 0-based index in
+	// the definition's order), "progress" (the new count), "state" (the
+	// quest's state after it: in_progress or ready_to_turn_in) }. FS-VHYYH
+	// §D R29, R30.
+	ActionQuestProgress Action = "quest_progress"
+	// ActionTalkToNPC is the connection's player reporting that they opened
+	// an NPC's dialogue; payload { "npc_id" }. Never answered, a report that
+	// fails its checks included: the world it is routed to states npc_talked
+	// when that NPC stands within talk range of the player's body there, and
+	// drops it otherwise. FS-VHYYH §B R14, §G R56.
+	ActionTalkToNPC Action = "talk_to_npc"
+	// ActionNPCConversation is the connection's player saying that an NPC's
+	// dialogue card opened (open true) or closed (open false); payload {
+	// "npc_id", "open" }. Never answered, a message that fails its checks
+	// included: a wandering resident with a player in conversation stands
+	// still until the last one ends. Not the talk report above, which a quest
+	// counts. FS-29KSH § Change: A resident stops while a player talks to
+	// them, R42.
+	ActionNPCConversation Action = "npc_conversation"
+
 	// ActionEnterField is a hub member at a field gate asking to walk into
 	// this pod's channel of that field; payload { "field": "<id>" }.
 	// FS-X2F2H §Requirements 9.
@@ -429,6 +476,18 @@ const NPCStallSeconds float64 = 1.2
 
 // How close a delver must stand to talk to an NPC.
 const NPCInteractRange float64 = 80
+
+// How far past an NPC's talk range a player may stand and still hold a
+// wandering resident in conversation, px: slack for the client measuring its
+// eased body, and for a push. Past it the conversation ends. FS-29KSH §
+// Change: A resident stops while a player talks to them, R44, R45.
+const NPCConversationReachMargin float64 = 24
+
+// How long one conversation may hold a wandering resident without a close,
+// seconds, from its open: a client that never says it closed lets them walk
+// on after this. FS-29KSH § Change: A resident stops while a player talks to
+// them, R45.
+const NPCConversationCapSeconds float64 = 120
 
 // How far every monster spawn in a field keeps from its field resident, in
 // px: no less than the largest aggro radius among its creatures plus

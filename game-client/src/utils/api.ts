@@ -551,3 +551,19 @@ export async function fetchArtManifest(): Promise<unknown> {
   }
   return response.json();
 }
+
+/**
+ * A same-origin static file's bytes (the dev sound board's interface sounds, `public/audio/sfx/`; the
+ * owner's quests browser check, 2026-12-11), or none when it is not there or the fetch fails.
+ *
+ * NOT a gateway call: a static asset with no OpenAPI document, so a raw fetch, kept here as
+ * `fetchArtManifest` is because this file is the only place one is allowed.
+ */
+export async function fetchStaticBytes(path: string): Promise<ArrayBuffer | null> {
+  try {
+    const response = await fetch(path);
+    return response.ok ? await response.arrayBuffer() : null;
+  } catch {
+    return null;
+  }
+}

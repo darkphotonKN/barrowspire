@@ -6,6 +6,7 @@
  * sheet name into a sprite; the DOM crops the atlas image with {@link iconCrop}.
  */
 
+import { potionSize } from "@/items/potionSize";
 import type { ArtManifest } from "./manifest";
 
 /** Gear: drawn in four tiers by item level, baked as `icon_<name>_t<tier>`. */
@@ -39,7 +40,7 @@ export function gearTier(itemLevel?: number): GearTier {
 }
 
 /** Everything that is not gear has one look. */
-const PLAIN_ICONS = [
+export const PLAIN_ICONS = [
   "potion_health",
   "potion_mana",
   "vial_tonic",
@@ -52,6 +53,10 @@ const PLAIN_ICONS = [
   "scroll",
   "skull",
   "generic",
+  // FS-JSMBB §E R28: quest-item icons, a boar hide, a tied leather pouch and an iron key
+  "hide",
+  "pouch",
+  "key",
 ] as const;
 type PlainIcon = (typeof PLAIN_ICONS)[number];
 
@@ -166,6 +171,9 @@ function iconCategory(item: IconSubject): GearIcon | PlainIcon {
   if (healing) return "potion_health";
   if (mana) return "potion_mana";
   if (weaponType || armorSlot) return "generic";
+  // a sized health potion by its template's name alone (FS-P9G8R), as a quest's reward item carries it
+  // (FS-S7HGK §Change W14)
+  if (potionSize(item)) return "potion_health";
   if ((item.item_type ?? item.itemType)?.toLowerCase() === "ring")
     return "ring";
   const name = item.name ?? "";

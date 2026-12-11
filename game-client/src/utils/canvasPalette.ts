@@ -289,6 +289,12 @@ export const palette = {
    * find's, since raw oxblood vanishes on a dark well.
    */
   listed: BARROW_HEX.oxbloodText,
+  /**
+   * A board quest's time left in its last 30 minutes (FS-S7HGK §Change: Board quests expire, owner 2026-12-12):
+   * the tracker's and the quest log's label, the notice board's countdown and its pane's label. The danger
+   * channel, the same lifted oxblood as an unsafe find's, since raw oxblood vanishes on a dark panel.
+   */
+  timeLeftUrgent: BARROW_HEX.oxbloodText,
   hostile: BARROW_HEX.necrotic,
   /**
    * A burning trail (FS-4R9M9 req 36, 61): fire that harms monsters, so the damage family: a
@@ -494,6 +500,58 @@ export const palette = {
     inkMuted: BARROW_HEX.tomeInkMuted,
     title: BARROW_HEX.tomeInkMadder,
     wash: BARROW_HEX.vellumDark,
+  },
+
+  /**
+   * The notice board window (FS-S7HGK §Change: The notice board window, W7, W11; owner 2026-12-12, old and
+   * worn, then darker real-grained wood, real nails and parchment): its old dark coffee-brown board, the iron
+   * nails in it, the parchment pinned to it, the ink written on it, and the stamps. Painted in code from the
+   * barrow ramp (`noticeBoardArt.ts`): the wood's rings between a coffee earlywood and a near-black latewood,
+   * grey where it weathered, black in its gaps and holes, rust round its nails; the papers aged vellum in three
+   * hues (pale, warm toward brass, ashen toward slate) held in one brightness band, so no paper reads dimmer than
+   * another (painted, their means within 0.04 of one another; the faded ink, at its least strength, clears 4.5:1
+   * on the darkest paper under the words, `noticeBoardArt.test.ts`), burnt brown at their
+   * edges; the ink the ramp's ink faded toward brown, the stamps a dried red ink between oxblood and its lifted
+   * text tone. A notice's pin head, wax seal, border and name take its rarity's colour (`rarity`), never these;
+   * the ready glow and "?" are the quest marks' (`markerFunction`). Read only by the notice board's drawing
+   * (`NoticeBoardPanel.ts`, `noticeBoardArt.ts`, `noticeBoardTextures.ts`).
+   */
+  noticeBoard: {
+    /** The planks' earlywood, the paler part of each ring: an old, dark coffee brown. */
+    wood: mix(BARROW_HEX.barrowBrown, BARROW_HEX.tomeLeather, 0.45),
+    /** The latewood, each ring's dark band, and the knots. */
+    woodGrain: shade(BARROW_HEX.tomeLeather, 0.5),
+    /** A plank's lit top edge and the fresh broken wood of a chip. */
+    woodLit: mix(BARROW_HEX.barrowBrown, BARROW_HEX.brass, 0.3),
+    /** The gaps between the planks and the holes through them. */
+    woodGap: shade(BARROW_HEX.pitch, 0.4),
+    /** Wood weathered toward grey in patches. */
+    woodWeather: mix(BARROW_HEX.barrowDeep, BARROW_HEX.slate, 0.45),
+    /** The grime darkening the board toward its rim. */
+    grime: BARROW_HEX.pitch,
+    /** Rust round a nail and run down the wood under it. */
+    rust: mix(BARROW_HEX.ember, BARROW_HEX.barrowDeep, 0.55),
+    /** A hand-forged nail's iron, and the glint on its hammered faces. */
+    nail: mix(BARROW_HEX.slate, BARROW_HEX.pitch, 0.35),
+    nailLit: mix(BARROW_HEX.slateLight, BARROW_HEX.silver, 0.45),
+    /** The three papers' hues, one brightness band: pale aged vellum, warm toward brass, ashen toward slate. */
+    paperPale: mix(BARROW_HEX.vellum, BARROW_HEX.vellumDark, 0.12),
+    paperWarm: mix(mix(BARROW_HEX.vellum, BARROW_HEX.brassBright, 0.25), BARROW_HEX.vellumDark, 0.06),
+    paperAshen: mix(BARROW_HEX.vellum, BARROW_HEX.slateLight, 0.1),
+    /** A crease's lit lip, and the glint on a pin. */
+    paperLit: BARROW_HEX.vellum,
+    /** A paper's stains, water marks and foxing, and its edges' age. */
+    paperStain: mix(BARROW_HEX.barrowBrown, BARROW_HEX.brass, 0.4),
+    /** The burnt brown a paper's very edges go. */
+    paperBurn: mix(BARROW_HEX.barrowDeep, BARROW_HEX.ember, 0.18),
+    /** The dark stroke round a notice's name so every rarity reads on every paper, and the wax seal's pressing. */
+    ink: BARROW_HEX.ink,
+    /** The summary's ink, faded toward brown. */
+    inkFaded: mix(BARROW_HEX.ink, BARROW_HEX.barrowBrown, 0.15),
+    /** The Taken and Done stamps' dried red ink. */
+    stamp: mix(BARROW_HEX.oxblood, BARROW_HEX.oxbloodText, 0.25),
+    /** A paper's shadow on the wood, and a pin's. */
+    shadow: BARROW_HEX.pitch,
   },
 
   // -- Light. The only warmth in the barrow.
@@ -788,7 +846,19 @@ export const CANVAS_FONT = {
   get body(): string {
     return cssFont("--font-body", "Georgia, serif");
   },
+  /**
+   * The notice hand (Fondamento, a broad-nib book hand): permitted ONLY on the notice board's notices, their
+   * names and summaries written on the paper, at >= `NOTICE_HAND_MIN_PX` — see docs/design-guideline.md "The
+   * notice hand". Its stamps, the details pane and everything else use `body`. Ask for it with
+   * `canvasFontReady` before drawing with it: no DOM text loads it.
+   */
+  get notice(): string {
+    return cssFont("--font-notice", "Georgia, serif");
+  },
 } as const;
+
+/** The least size the notice hand is written at, in px. */
+export const NOTICE_HAND_MIN_PX = 12;
 
 /** The floor below which blackletter may not be used, in px. */
 export const BLACKLETTER_MIN_PX = 28;

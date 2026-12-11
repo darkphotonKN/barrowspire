@@ -240,6 +240,7 @@ describe("MainMenuScene art loading (FS-C4JWH §B R7)", () => {
 const { socketManager } = await import("@/utils/class/SocketManager");
 const { ActionType } = await import("@/assets/types/client");
 const { arrivals } = await import("@/components/arrival");
+const { useQuestStore } = await import("@/stores/questStore");
 
 // FS-PQ2TW R7. I-PQ2TW-2: entering from the main menu is always an arrival, so logging out and in
 // again within one tab, into the same hub session, still plays the card.
@@ -263,6 +264,24 @@ describe("MainMenuScene ENTER THE TOWN forgets the kept place (FS-PQ2TW R7)", ()
 
     expect(send).toHaveBeenCalledWith(ActionType.EnterHub, expect.objectContaining({ characterId: "c1" }));
     expect(verdictAtSend).toEqual([true]);
+  });
+
+  // FS-VHYYH R19: the quests the store holds are the last character's; the seat's quest list is the new one's
+  it("should let go of the last character's quests before enter_hub is sent", () => {
+    useQuestStore.getState().apply({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }], available: [], cap: 20 });
+    vi.spyOn(useGameStore, "getState").mockReturnValue({
+      ...useGameStore.getState(),
+      rosterStatus: "ready",
+      getActiveCharacter: () => ({ id: "c1", name: "Hero", className: "warrior" }),
+    } as unknown as ReturnType<typeof useGameStore.getState>);
+    const heldAtSend: number[] = [];
+    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {
+      heldAtSend.push(useQuestStore.getState().held.length);
+    });
+
+    (new MainMenuScene() as unknown as { handleStartGame(): void }).handleStartGame();
+
+    expect(heldAtSend).toEqual([0]);
   });
 });
 

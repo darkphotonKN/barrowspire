@@ -9,6 +9,7 @@ const built = vi.hoisted(() => ({
     tipsAvoid?: () => unknown;
     onDestroyAsk?: (item: unknown) => void;
     onSortPress?: (on: boolean) => void;
+    questItems?: { read(): readonly { item: { name: string } }[]; subscribe(changed: () => void): () => void };
   }[],
   hub: [] as { refreshes: number; released: number; port?: { gearChanged?(): void; loaded?(bag: unknown[]): void } }[],
   hud: [] as {
@@ -82,6 +83,7 @@ vi.mock("./ContainerView", () => ({
 
 const { useMailboxStore } = await import("@/stores/mailboxStore");
 const { useGameStore } = await import("@/stores/gameStore");
+const { useQuestStore } = await import("@/stores/questStore");
 const { mountGearPieces } = await import("./gearPieces");
 
 const wiring = () => ({
@@ -288,5 +290,22 @@ describe("the sort button's turn on the UI scene (FS-HRH2J § Change: Sort by ty
     built.overlays.at(-1)!.onSortPress?.(true);
     built.overlays.at(-1)!.onSortPress?.(false);
     expect(w.sortToggled.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
+// FS-JSMBB R22 (I-JSMBB-5): the inventory's Quest tab is drawn from the app's quest store, in every world.
+describe("the gear overlay's quest items (FS-JSMBB R22)", () => {
+  it.each(["hub", "field", "run"] as const)("should hand the %s's overlay the quest store's carried items, heard as they change", (world) => {
+    const pieces = mountGearPieces({} as never, art, world, wiring());
+    const overlay = built.overlays.at(-1)!;
+    expect(overlay.questItems).toBeDefined();
+    const heard = vi.fn();
+    const stop = overlay.questItems!.subscribe(heard);
+    useQuestStore.getState().apply({ held: [{ quest_id: "the_first_stair", state: "in_progress", progress: [0] }], available: [], cap: 10 });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(overlay.questItems!.read()).toEqual([]);
+    stop();
+    useQuestStore.getState().clear();
+    pieces.gear.release();
   });
 });

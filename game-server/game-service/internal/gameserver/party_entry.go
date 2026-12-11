@@ -491,6 +491,7 @@ func (r *partyRegistry) buildRun(check *readyCheck) {
 				break
 			}
 		}
+		r.directory.MemberSeated(id)
 	}
 }
 

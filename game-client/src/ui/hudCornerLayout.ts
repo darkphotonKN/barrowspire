@@ -1,11 +1,13 @@
 /**
  * The corner row's geometry and words (FS-3EBCA §A R1, R2, R5; §C R13): the panel icons in the
  * bottom-right corner of every world, from the right edge leftward Menu, Inventory, Character,
- * Party, the Mailbox, the passive tree (FS-8RZ51 R32) and the class book (FS-X2CMM R36), each the envelope's plate, the same places in every world. Phaser-free, so the
+ * Party, the Mailbox, the passive tree (FS-8RZ51 R32), the class book (FS-X2CMM R36) and the quest log
+ * (FS-VHYYH R52), each the envelope's plate, the same places in every world. Phaser-free, so the
  * row is tested on its own; `HudCorner` and `MailboxEnvelope` draw into these rects.
  */
 
 import { anchorAt, type Placement } from "@/render/viewport";
+import { QUEST_LOG_KEY } from "./questLogKey";
 
 export interface Rect {
   x: number;
@@ -19,12 +21,13 @@ export interface CornerView {
   height: number;
 }
 
-export type CornerIcon = "menu" | "inventory" | "character" | "party" | "mail" | "tree" | "book";
+export type CornerIcon = "menu" | "inventory" | "character" | "party" | "mail" | "tree" | "book" | "quests";
 
 /**
  * The row from the right edge leftward (R1; the owner's row of five, 2026-11-12), the passive tree's
  * sixth at its left end (FS-8RZ51 R32), so none of the five moves, and the class book's seventh after
- * it (FS-X2CMM R36), so none of the six moves.
+ * it (FS-X2CMM R36), so none of the six moves, and the quest log's eighth after it (FS-VHYYH R52), so none of
+ * the seven moves.
  */
 export const CORNER_ICONS: readonly CornerIcon[] = [
   "menu",
@@ -34,6 +37,7 @@ export const CORNER_ICONS: readonly CornerIcon[] = [
   "mail",
   "tree",
   "book",
+  "quests",
 ];
 
 /**
@@ -98,6 +102,7 @@ export const CORNER_LABEL: Readonly<Record<CornerIcon, string>> = {
   mail: "Mailbox",
   tree: "Tree (P)",
   book: "Book (K)",
+  quests: `Quest log (${QUEST_LOG_KEY.label})`,
 };
 /** The greyed Mailbox outside the town (R9). */
 export const CORNER_LABEL_GREYED_MAIL = "Mailbox · town only";
@@ -130,7 +135,9 @@ export function cornerRowLeft(view: CornerView): number {
 
 /**
  * Where a label `width` wide stands over `plate` (R5): its centre x and its bottom, centred on the
- * plate but never nearer the view's right edge than `LABEL_EDGE`.
+ * plate but never nearer the view's right edge than `LABEL_EDGE`, nor starting left of the row's left
+ * edge, so what keeps clear of the row on its left keeps clear of its labels too (FS-VHYYH R52: the
+ * quest log's label at the row's left end, beside the ability bar at the narrowest width).
  */
 export function cornerLabelAt(
   plate: Rect,
@@ -139,7 +146,7 @@ export function cornerLabelAt(
 ): { x: number; bottom: number } {
   const centred = plate.x + plate.width / 2;
   return {
-    x: Math.min(centred, view.width - LABEL_EDGE - width / 2),
+    x: Math.min(Math.max(centred, cornerRowLeft(view) + width / 2), view.width - LABEL_EDGE - width / 2),
     bottom: plate.y - LABEL_GAP,
   };
 }

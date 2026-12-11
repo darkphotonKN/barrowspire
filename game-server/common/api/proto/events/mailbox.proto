@@ -8,7 +8,7 @@ option go_package = "github.com/darkphotonKN/barrowspire-server/common/api/proto
 // Events consumed by notification-service's Mailbox (FS-1GZGD R12, ADR-0044).
 //
 // LetterRequested asks for one system letter, routing key mail.letter.requested on the
-// mailbox.events exchange. No service in the repo publishes it yet (D2).
+// mailbox.events exchange. game-service publishes it for quest gold it owes (ADR-0124).
 //
 // notification-service deduplicates it on event_id through its inbox, in the same transaction
 // that stores the letter, so a redelivery stores nothing. A request that breaks the letter rules
@@ -44,6 +44,13 @@ message LetterRequestedEnclosure {
     LetterRequestedCopy copy = 2;
     int64 gold = 3;
   }
+
+  // Only beside gold, and only in a letter to one member (ADR-0124): the wallet credit key the
+  // claim credits this gold under, in place of the claim's own mail:<letter id>:<member id>. The
+  // producer passes the key of a credit of its own whose outcome it does not know, so the claim
+  // replays that credit rather than paying the gold again. Absent: the claim's key, as before.
+  // 1-255 characters, no whitespace, not starting "mail:"; anything else refuses the request.
+  optional string credit_key = 4;
 }
 
 // A fresh item of a template; item_level absent means the template's min_item_level.

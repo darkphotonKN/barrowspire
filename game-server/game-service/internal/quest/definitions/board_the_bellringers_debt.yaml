@@ -1,0 +1,68 @@
+# FS-S7HGK §F R27: tier two's errand, level 5 and up, done in order
+# (in_order): speak with the Bellringer, with his line, then put down ten
+# monsters on the Spire's second floor (place: spire, floor: 2); the return
+# to the board is the turn-in itself. Its first objective is a talk, so its
+# commission kind is errand (R10). The Bellringer's notice. The most gold of
+# the tier and two Superior Heal Potions, the multi-step commission (R28), no
+# experience. Names, text, counts and amounts are drafts (R29).
+id: board_the_bellringers_debt
+name: The Bellringer's Debt
+rarity: rare
+summary: Hear the Bellringer out, then put down ten on floor two.
+description: |-
+  The Bellringer has posted a notice, and will say what it is about
+  only to whoever comes and asks.
+
+  Where: the Bellringer, in the open field east of the town.
+giver: notice_board
+poster: bellringer
+prerequisites:
+  min_level: 5
+in_order: true
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: bellringer
+    count: 1
+    label: Ask the Bellringer about his debt
+    line:
+      - You read the notice. Good. I owe a debt I can't pay myself.
+      - |-
+        My sister went up the Spire, and on the second floor the dead
+        dragged down those who climbed with her. I was not there.
+      - Put ten of them down for me, on the second floor. Then the bell can rest.
+    note: |-
+      The Bellringer owes the ones who climbed with his sister. Put
+      down ten of the dead on the Spire's second floor, where they fell.
+
+      Where: the Spire's second floor, through the door at the north
+      end of the town.
+  - kind: monster_killed
+    filter:
+      place: spire
+      floor: "2"
+    count: 10
+    label: Second-floor monsters put down
+    note: |-
+      Ten of them put down on the second floor. Go back to the notice
+      board: the Bellringer's pay is pinned there.
+rewards:
+  gold: 400
+  items:
+    - template: aa900000-0000-0000-0000-000000000003
+      quantity: 2
+quest_lines:
+  offer:
+    - |-
+      A DEBT, owed on the Spire's second floor, and too heavy for one
+      who rings bells for a living.
+    - |-
+      Come and find me and I'll tell you the rest. Pay's pinned here
+      when it's done. — the Bellringer
+  in_progress: |-
+    The Bellringer's notice, a small bell drawn in its corner.
+  turn_in:
+    - |-
+      A purse is pinned under the Bellringer's notice, and two flasks
+      tied to it with bell rope.
+    - "\"That's my debt paid. I'll ring for them tonight.\" — the Bellringer"

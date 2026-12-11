@@ -828,6 +828,140 @@ func (x *ResetPassiveRanksResponse) GetPassiveRanks() []*PassiveRank {
 	return nil
 }
 
+type GrantKeyedExperienceRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	MemberId    string                 `protobuf:"bytes,1,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	CharacterId string                 `protobuf:"bytes,2,opt,name=character_id,json=characterId,proto3" json:"character_id,omitempty"`
+	// the caller's idempotency key, 1 to 255 characters, unique per character;
+	// the same on every attempt of one grant (ADR-0123)
+	Key string `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
+	// the experience to add, positive
+	Amount        int64 `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantKeyedExperienceRequest) Reset() {
+	*x = GrantKeyedExperienceRequest{}
+	mi := &file_api_proto_character_character_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantKeyedExperienceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantKeyedExperienceRequest) ProtoMessage() {}
+
+func (x *GrantKeyedExperienceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_character_character_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantKeyedExperienceRequest.ProtoReflect.Descriptor instead.
+func (*GrantKeyedExperienceRequest) Descriptor() ([]byte, []int) {
+	return file_api_proto_character_character_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GrantKeyedExperienceRequest) GetMemberId() string {
+	if x != nil {
+		return x.MemberId
+	}
+	return ""
+}
+
+func (x *GrantKeyedExperienceRequest) GetCharacterId() string {
+	if x != nil {
+		return x.CharacterId
+	}
+	return ""
+}
+
+func (x *GrantKeyedExperienceRequest) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *GrantKeyedExperienceRequest) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+type GrantKeyedExperienceResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// false when the key was already recorded for the character and nothing was
+	// added
+	Applied bool `protobuf:"varint,1,opt,name=applied,proto3" json:"applied,omitempty"`
+	// the character's level and total experience after the grant
+	Level         int32 `protobuf:"varint,2,opt,name=level,proto3" json:"level,omitempty"`
+	Experience    int64 `protobuf:"varint,3,opt,name=experience,proto3" json:"experience,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantKeyedExperienceResponse) Reset() {
+	*x = GrantKeyedExperienceResponse{}
+	mi := &file_api_proto_character_character_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantKeyedExperienceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantKeyedExperienceResponse) ProtoMessage() {}
+
+func (x *GrantKeyedExperienceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_character_character_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantKeyedExperienceResponse.ProtoReflect.Descriptor instead.
+func (*GrantKeyedExperienceResponse) Descriptor() ([]byte, []int) {
+	return file_api_proto_character_character_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GrantKeyedExperienceResponse) GetApplied() bool {
+	if x != nil {
+		return x.Applied
+	}
+	return false
+}
+
+func (x *GrantKeyedExperienceResponse) GetLevel() int32 {
+	if x != nil {
+		return x.Level
+	}
+	return 0
+}
+
+func (x *GrantKeyedExperienceResponse) GetExperience() int64 {
+	if x != nil {
+		return x.Experience
+	}
+	return 0
+}
+
 // Attributes is a flat set of the four attribute points.
 type Attributes struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -841,7 +975,7 @@ type Attributes struct {
 
 func (x *Attributes) Reset() {
 	*x = Attributes{}
-	mi := &file_api_proto_character_character_proto_msgTypes[12]
+	mi := &file_api_proto_character_character_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -853,7 +987,7 @@ func (x *Attributes) String() string {
 func (*Attributes) ProtoMessage() {}
 
 func (x *Attributes) ProtoReflect() protoreflect.Message {
-	mi := &file_api_proto_character_character_proto_msgTypes[12]
+	mi := &file_api_proto_character_character_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -866,7 +1000,7 @@ func (x *Attributes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attributes.ProtoReflect.Descriptor instead.
 func (*Attributes) Descriptor() ([]byte, []int) {
-	return file_api_proto_character_character_proto_rawDescGZIP(), []int{12}
+	return file_api_proto_character_character_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Attributes) GetStrength() int32 {
@@ -918,7 +1052,7 @@ type Race struct {
 
 func (x *Race) Reset() {
 	*x = Race{}
-	mi := &file_api_proto_character_character_proto_msgTypes[13]
+	mi := &file_api_proto_character_character_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -930,7 +1064,7 @@ func (x *Race) String() string {
 func (*Race) ProtoMessage() {}
 
 func (x *Race) ProtoReflect() protoreflect.Message {
-	mi := &file_api_proto_character_character_proto_msgTypes[13]
+	mi := &file_api_proto_character_character_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -943,7 +1077,7 @@ func (x *Race) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Race.ProtoReflect.Descriptor instead.
 func (*Race) Descriptor() ([]byte, []int) {
-	return file_api_proto_character_character_proto_rawDescGZIP(), []int{13}
+	return file_api_proto_character_character_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Race) GetId() string {
@@ -1005,7 +1139,7 @@ type ListRacesResponse struct {
 
 func (x *ListRacesResponse) Reset() {
 	*x = ListRacesResponse{}
-	mi := &file_api_proto_character_character_proto_msgTypes[14]
+	mi := &file_api_proto_character_character_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1017,7 +1151,7 @@ func (x *ListRacesResponse) String() string {
 func (*ListRacesResponse) ProtoMessage() {}
 
 func (x *ListRacesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_proto_character_character_proto_msgTypes[14]
+	mi := &file_api_proto_character_character_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1030,7 +1164,7 @@ func (x *ListRacesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRacesResponse.ProtoReflect.Descriptor instead.
 func (*ListRacesResponse) Descriptor() ([]byte, []int) {
-	return file_api_proto_character_character_proto_rawDescGZIP(), []int{14}
+	return file_api_proto_character_character_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListRacesResponse) GetRaces() []*Race {
@@ -1116,7 +1250,18 @@ const file_api_proto_character_character_proto_rawDesc = "" +
 	"\x19ResetPassiveRanksResponse\x12\x18\n" +
 	"\aapplied\x18\x01 \x01(\bR\aapplied\x12\x18\n" +
 	"\acleared\x18\x02 \x01(\bR\acleared\x12;\n" +
-	"\rpassive_ranks\x18\x03 \x03(\v2\x16.character.PassiveRankR\fpassiveRanks\"\x82\x01\n" +
+	"\rpassive_ranks\x18\x03 \x03(\v2\x16.character.PassiveRankR\fpassiveRanks\"\x87\x01\n" +
+	"\x1bGrantKeyedExperienceRequest\x12\x1b\n" +
+	"\tmember_id\x18\x01 \x01(\tR\bmemberId\x12!\n" +
+	"\fcharacter_id\x18\x02 \x01(\tR\vcharacterId\x12\x10\n" +
+	"\x03key\x18\x03 \x01(\tR\x03key\x12\x16\n" +
+	"\x06amount\x18\x04 \x01(\x03R\x06amount\"n\n" +
+	"\x1cGrantKeyedExperienceResponse\x12\x18\n" +
+	"\aapplied\x18\x01 \x01(\bR\aapplied\x12\x14\n" +
+	"\x05level\x18\x02 \x01(\x05R\x05level\x12\x1e\n" +
+	"\n" +
+	"experience\x18\x03 \x01(\x03R\n" +
+	"experience\"\x82\x01\n" +
 	"\n" +
 	"Attributes\x12\x1a\n" +
 	"\bstrength\x18\x01 \x01(\x05R\bstrength\x12\x18\n" +
@@ -1135,14 +1280,15 @@ const file_api_proto_character_character_proto_rawDesc = "" +
 	"\vskin_shades\x18\a \x01(\x05R\n" +
 	"skinShades\":\n" +
 	"\x11ListRacesResponse\x12%\n" +
-	"\x05races\x18\x01 \x03(\v2\x0f.character.RaceR\x05races2\xcc\x04\n" +
+	"\x05races\x18\x01 \x03(\v2\x0f.character.RaceR\x05races2\xb5\x05\n" +
 	"\x10CharacterService\x12J\n" +
 	"\x0fCreateCharacter\x12!.character.CreateCharacterRequest\x1a\x14.character.Character\x12U\n" +
 	"\x0eListCharacters\x12 .character.ListCharactersRequest\x1a!.character.ListCharactersResponse\x12D\n" +
 	"\fGetCharacter\x12\x1e.character.GetCharacterRequest\x1a\x14.character.Character\x12L\n" +
 	"\x0fDeleteCharacter\x12!.character.DeleteCharacterRequest\x1a\x16.google.protobuf.Empty\x12^\n" +
 	"\x11SpendPassivePoint\x12#.character.SpendPassivePointRequest\x1a$.character.SpendPassivePointResponse\x12^\n" +
-	"\x11ResetPassiveRanks\x12#.character.ResetPassiveRanksRequest\x1a$.character.ResetPassiveRanksResponse\x12A\n" +
+	"\x11ResetPassiveRanks\x12#.character.ResetPassiveRanksRequest\x1a$.character.ResetPassiveRanksResponse\x12g\n" +
+	"\x14GrantKeyedExperience\x12&.character.GrantKeyedExperienceRequest\x1a'.character.GrantKeyedExperienceResponse\x12A\n" +
 	"\tListRaces\x12\x16.google.protobuf.Empty\x1a\x1c.character.ListRacesResponseBGZEgithub.com/darkphotonKN/barrowspire-server/common/api/proto/characterb\x06proto3"
 
 var (
@@ -1157,53 +1303,57 @@ func file_api_proto_character_character_proto_rawDescGZIP() []byte {
 	return file_api_proto_character_character_proto_rawDescData
 }
 
-var file_api_proto_character_character_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_api_proto_character_character_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_api_proto_character_character_proto_goTypes = []any{
-	(*Character)(nil),                 // 0: character.Character
-	(*Appearance)(nil),                // 1: character.Appearance
-	(*PassiveRank)(nil),               // 2: character.PassiveRank
-	(*CreateCharacterRequest)(nil),    // 3: character.CreateCharacterRequest
-	(*ListCharactersRequest)(nil),     // 4: character.ListCharactersRequest
-	(*ListCharactersResponse)(nil),    // 5: character.ListCharactersResponse
-	(*GetCharacterRequest)(nil),       // 6: character.GetCharacterRequest
-	(*DeleteCharacterRequest)(nil),    // 7: character.DeleteCharacterRequest
-	(*SpendPassivePointRequest)(nil),  // 8: character.SpendPassivePointRequest
-	(*SpendPassivePointResponse)(nil), // 9: character.SpendPassivePointResponse
-	(*ResetPassiveRanksRequest)(nil),  // 10: character.ResetPassiveRanksRequest
-	(*ResetPassiveRanksResponse)(nil), // 11: character.ResetPassiveRanksResponse
-	(*Attributes)(nil),                // 12: character.Attributes
-	(*Race)(nil),                      // 13: character.Race
-	(*ListRacesResponse)(nil),         // 14: character.ListRacesResponse
-	(*timestamppb.Timestamp)(nil),     // 15: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),             // 16: google.protobuf.Empty
+	(*Character)(nil),                    // 0: character.Character
+	(*Appearance)(nil),                   // 1: character.Appearance
+	(*PassiveRank)(nil),                  // 2: character.PassiveRank
+	(*CreateCharacterRequest)(nil),       // 3: character.CreateCharacterRequest
+	(*ListCharactersRequest)(nil),        // 4: character.ListCharactersRequest
+	(*ListCharactersResponse)(nil),       // 5: character.ListCharactersResponse
+	(*GetCharacterRequest)(nil),          // 6: character.GetCharacterRequest
+	(*DeleteCharacterRequest)(nil),       // 7: character.DeleteCharacterRequest
+	(*SpendPassivePointRequest)(nil),     // 8: character.SpendPassivePointRequest
+	(*SpendPassivePointResponse)(nil),    // 9: character.SpendPassivePointResponse
+	(*ResetPassiveRanksRequest)(nil),     // 10: character.ResetPassiveRanksRequest
+	(*ResetPassiveRanksResponse)(nil),    // 11: character.ResetPassiveRanksResponse
+	(*GrantKeyedExperienceRequest)(nil),  // 12: character.GrantKeyedExperienceRequest
+	(*GrantKeyedExperienceResponse)(nil), // 13: character.GrantKeyedExperienceResponse
+	(*Attributes)(nil),                   // 14: character.Attributes
+	(*Race)(nil),                         // 15: character.Race
+	(*ListRacesResponse)(nil),            // 16: character.ListRacesResponse
+	(*timestamppb.Timestamp)(nil),        // 17: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),                // 18: google.protobuf.Empty
 }
 var file_api_proto_character_character_proto_depIdxs = []int32{
-	15, // 0: character.Character.created_at:type_name -> google.protobuf.Timestamp
+	17, // 0: character.Character.created_at:type_name -> google.protobuf.Timestamp
 	2,  // 1: character.Character.passive_ranks:type_name -> character.PassiveRank
 	1,  // 2: character.Character.appearance:type_name -> character.Appearance
-	12, // 3: character.Character.race_bonus:type_name -> character.Attributes
+	14, // 3: character.Character.race_bonus:type_name -> character.Attributes
 	1,  // 4: character.CreateCharacterRequest.appearance:type_name -> character.Appearance
 	0,  // 5: character.ListCharactersResponse.characters:type_name -> character.Character
 	2,  // 6: character.SpendPassivePointResponse.passive_ranks:type_name -> character.PassiveRank
 	2,  // 7: character.ResetPassiveRanksResponse.passive_ranks:type_name -> character.PassiveRank
-	12, // 8: character.Race.bonus:type_name -> character.Attributes
-	13, // 9: character.ListRacesResponse.races:type_name -> character.Race
+	14, // 8: character.Race.bonus:type_name -> character.Attributes
+	15, // 9: character.ListRacesResponse.races:type_name -> character.Race
 	3,  // 10: character.CharacterService.CreateCharacter:input_type -> character.CreateCharacterRequest
 	4,  // 11: character.CharacterService.ListCharacters:input_type -> character.ListCharactersRequest
 	6,  // 12: character.CharacterService.GetCharacter:input_type -> character.GetCharacterRequest
 	7,  // 13: character.CharacterService.DeleteCharacter:input_type -> character.DeleteCharacterRequest
 	8,  // 14: character.CharacterService.SpendPassivePoint:input_type -> character.SpendPassivePointRequest
 	10, // 15: character.CharacterService.ResetPassiveRanks:input_type -> character.ResetPassiveRanksRequest
-	16, // 16: character.CharacterService.ListRaces:input_type -> google.protobuf.Empty
-	0,  // 17: character.CharacterService.CreateCharacter:output_type -> character.Character
-	5,  // 18: character.CharacterService.ListCharacters:output_type -> character.ListCharactersResponse
-	0,  // 19: character.CharacterService.GetCharacter:output_type -> character.Character
-	16, // 20: character.CharacterService.DeleteCharacter:output_type -> google.protobuf.Empty
-	9,  // 21: character.CharacterService.SpendPassivePoint:output_type -> character.SpendPassivePointResponse
-	11, // 22: character.CharacterService.ResetPassiveRanks:output_type -> character.ResetPassiveRanksResponse
-	14, // 23: character.CharacterService.ListRaces:output_type -> character.ListRacesResponse
-	17, // [17:24] is the sub-list for method output_type
-	10, // [10:17] is the sub-list for method input_type
+	12, // 16: character.CharacterService.GrantKeyedExperience:input_type -> character.GrantKeyedExperienceRequest
+	18, // 17: character.CharacterService.ListRaces:input_type -> google.protobuf.Empty
+	0,  // 18: character.CharacterService.CreateCharacter:output_type -> character.Character
+	5,  // 19: character.CharacterService.ListCharacters:output_type -> character.ListCharactersResponse
+	0,  // 20: character.CharacterService.GetCharacter:output_type -> character.Character
+	18, // 21: character.CharacterService.DeleteCharacter:output_type -> google.protobuf.Empty
+	9,  // 22: character.CharacterService.SpendPassivePoint:output_type -> character.SpendPassivePointResponse
+	11, // 23: character.CharacterService.ResetPassiveRanks:output_type -> character.ResetPassiveRanksResponse
+	13, // 24: character.CharacterService.GrantKeyedExperience:output_type -> character.GrantKeyedExperienceResponse
+	16, // 25: character.CharacterService.ListRaces:output_type -> character.ListRacesResponse
+	18, // [18:26] is the sub-list for method output_type
+	10, // [10:18] is the sub-list for method input_type
 	10, // [10:10] is the sub-list for extension type_name
 	10, // [10:10] is the sub-list for extension extendee
 	0,  // [0:10] is the sub-list for field type_name
@@ -1221,7 +1371,7 @@ func file_api_proto_character_character_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_character_character_proto_rawDesc), len(file_api_proto_character_character_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

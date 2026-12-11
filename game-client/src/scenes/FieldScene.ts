@@ -110,6 +110,7 @@ import { fieldLoreOnScene, type FieldLoreObjects, type LorePort } from "./fieldL
 import { fieldDormantPropsOnScene, type FieldDormantProps } from "./fieldDormantProps";
 import { reachInField } from "./fieldReach";
 import { fieldResidentsOnScene, type FieldResidentViews } from "./fieldResidentViews";
+import { questsPort } from "./questPort";
 import { townBuildingsOnScene, type TownBuildings } from "./townBuildings";
 import { placeholderWarning } from "@/render/world/hubInteriors";
 import type { InteractReply } from "@/ui/floor";
@@ -140,6 +141,7 @@ import { gateKind, gateRoads, gateSign, type GateKind } from "./fieldGates";
 import { afterFrameSetUp, boundCamera, followWith, relayoutOn, viewport, zoomWorldView } from "@/render/viewport";
 import { usePartyStore } from "@/stores/partyStore";
 import { useGameStore } from "@/stores/gameStore";
+import { useQuestStore } from "@/stores/questStore";
 import { browserFieldChartStore, type FieldChartStore } from "@/ui/fieldChart";
 import { FieldChartKeeper } from "@/ui/fieldChartKeeper";
 import { fieldMap } from "@/ui/fieldMap";
@@ -564,7 +566,7 @@ export class FieldScene extends Phaser.Scene {
     this.bossFrame = fieldBossFrameOnScene(this);
     this.lore = fieldLoreOnScene(this, this.art, this.lorePort());
     // its talk on the UI scene's dialogue card, as the town's (FS-6J5F3 §B R15, R16)
-    this.residents = fieldResidentsOnScene(this, this.art, () => this.ui);
+    this.residents = fieldResidentsOnScene(this, this.art, () => this.ui, questsPort(socketManager));
     this.dormantProps = fieldDormantPropsOnScene(this, this.art);
     this.bindHudKeys();
     this.bindTreeAbilityKey();
@@ -620,9 +622,12 @@ export class FieldScene extends Phaser.Scene {
       windows: () => this.windows(),
       // a resident's card keeps the screen as the town's dialogue does: T, the gear overlay and the chat's
       // input turned away while it is open (FS-6J5F3 R18; FS-TQZ5J A2 R29)
-      blockers: () => ({ dialogue: this.talking, party: this.talking, gear: this.talking, chat: this.talking }),
+      // the quest notices wait for its arrival card to leave (FS-VHYYH R57, owner 2026-12-11)
+      blockers: () => ({ dialogue: this.talking, party: this.talking, gear: this.talking, chat: this.talking, arrival: this.arrivalCard.up }),
       // its invites stack above the UI scene's chat window (FS-NCC9J R24; FS-TQZ5J § Change: Batch 6, R132)
       invitesAboveChat: true,
+      // the quest tracker stands under the minimap (FS-VHYYH §G, owner 2026-12-11)
+      topRightBottom: () => this.minimap?.below(),
       // a field is never queued (FS-X2F2H R20): Change character, dimmed while it is asked
       facts: () => ({ ...NO_FACTS, leaving: this.leavingHub }),
       // the menu or a gear panel opening ends a Shadow Shot hold or an Arrow Rain aim (FS-JTNPR req 15;
@@ -707,6 +712,8 @@ export class FieldScene extends Phaser.Scene {
     socketManager.on("world_left", () => {
       if (!this.leavingHub) return;
       this.leavingHub = false;
+      // the quests are the character's (FS-VHYYH R19): the roster may choose another
+      useQuestStore.getState().clear();
       this.scene.start("MainMenuScene");
     });
     socketManager.onError(ActionType.LeaveHub, (info) => {

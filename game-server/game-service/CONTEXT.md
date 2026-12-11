@@ -127,6 +127,11 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
     (`NPCFunctionStorekeeper`, `storekeeper`) keeps its name; whether he becomes the stash keeper
     is FS-VPD8Y's call. Stands inside **the Quartermaster's store** once FS-B0H2D ships; his
     function does not change with his place.
+  - **Notice board** (FS-S7HGK) — function `notice_board`, NPC id `notice_board`: the board on two
+    posts at the street corner south-west of the spawn, by the chapel lane, an NPC that is not a person. It
+    never moves, never listens, never faces anyone; talking to it opens its card of **board
+    quests**. Always "notice board" in full: a bare "board" collides with the stats
+    **leaderboard** and the client's sound board, and "notice" alone is the client's screen line.
 - **Ambient NPC** — a resident with no function attached, there to make the place feel
   inhabited. Server-authoritative and broadcast per tick, so every player sees one in the same
   position. Not decoration in the technical sense: it costs broadcast and server-side collision.
@@ -134,6 +139,14 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   - **Wandering resident** — keeps to a **quarter** (`WanderRegion`), walking between random
     points in it. The Cottar, the Herbwife, the Woodcutter, the Bellringer. What "resident" meant
     before FS-B0H2D, and what a bare "resident" still means.
+    - **Conversation** (FS-29KSH § Change: A resident stops while a player talks to them) — one
+      player's open dialogue card on one wandering resident, as the client reports it with
+      `npc_conversation` (open, then closed). The world keeps one per player and ends it on its
+      close, the player leaving, the player out of talk range plus the margin, or the cap. Not the
+      **talk** a quest counts (`talk_to_npc`, `npc_talked`).
+    - **Listening** — a wandering resident with at least one conversation open
+      (`NPCComponent.Listening`): stands, their walk kept, turned to the latest talker
+      (`npcs[].facing`). Not "paused", which is the stand on arrival in their walk.
   - **Fixed resident** (FS-B0H2D) — an NPC placed at one point and never moving: no quarter, no
     velocity. Map data like a function NPC's place. Every one but the Confessor has function `""`,
     opens nothing and gets no FS-MRZH7 marker; the Confessor has function `confessor`, offers the
@@ -847,6 +860,171 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   max health, rarer as it grows (the rarity weights reused). A potion has a size, never a rarity:
   *avoid* "rarity", "tier" or "Fabled" for a potion (FS-P9G8R §Change: Potion sizes).
 
+### Quests (FS-VHYYH, ADR-0121, ADR-0122, ADR-0123; locked 2026-12-11, not built)
+
+- **Quest** — a task a character **accepts** from a quest giver, advances by what they do in the
+  game, and **turns in** for quest rewards. The character's, never the account's. Every kind of
+  quest (a part of a story, a side quest, later a bounty or an achievement) is the same thing with
+  different settings; there is no per-kind logic.
+- **Quest definition** — what a quest *is*, the same for everyone: its giver, its turn-in NPC, its
+  prerequisites, objectives and quest rewards. A data file read at startup, never a database row.
+  *Avoid* "quest" alone when the definition is meant and the difference matters.
+- **Quest state** — one character's standing on one quest: **in progress**, **ready to turn in**,
+  **paying out**, **done**. Stored; the only quest data in the database besides owed rewards.
+- **Objective** — one thing a quest asks for: a fact kind, a filter on the fact's attributes, and a
+  count. Its **progress** is the count so far. A quest's objectives all count at once unless the
+  definition is `in_order`.
+- **Quest step** (`in_order`, FS-VHYYH R16) — an objective of a quest done in order. Only the
+  **current step**, the first not yet met, counts; a fact that meets it spills nothing into the
+  next. Always "quest step" or "current step" where it could be misread: a monster family's
+  **step** (a variant, step 0) is another thing. *Avoid* "stage": a turn-in's logged **stages**
+  are the reward calls (`turnInStage`).
+- **Objective note** (`note`, FS-VHYYH R4) — the words a definition gives each objective for the
+  quest log, shown once the objective is met: what happened, and for a quest step what comes next.
+  Every objective has one. The met objectives' notes, under the description, are the quest's
+  **notes**. **Never "journal"**: the **Hunter's Journal** is the archer's page (game-client).
+- **Fact** — a statement that something certainly happened in the game: a kind, who did it, a few
+  attributes, a count. Published by the feature it happened in, which knows nothing of who
+  listens. The quest module's only source of progress. Not an AMQP event and not a message on the
+  wire: a fact never leaves the process.
+- **Fact outlet** — the one in-process place every kind of fact is published to and subscribed
+  from (ADR-0122).
+- **Kill record** — combat's own record of a death (`systems.KillRecord`, FS-77AB6). Not a fact: an
+  adapter turns each kill record into one. Combat publishes kill records and nothing else.
+- **Quest command** — a player's request to the quest module: accept, abandon, turn in. The
+  opposite direction to a fact, and never published as one.
+- **Accept** — to take on a quest at its quest giver. **Never "take"**: the **take** is picking run
+  currency out of a loot source (FS-T60CR).
+- **Quest giver** — an NPC carrying the quest-giver function; a function NPC. The **turn-in NPC** is
+  the one a quest is turned in to: the giver unless the definition names another.
+- **Turn-in** — handing a ready quest to its turn-in NPC. It grants the items first and is refused
+  whole if the bag is full (ADR-0123).
+- **Quest reward** — gold, experience or items a quest gives at turn-in. Always "quest reward",
+  never bare "reward": a **reward chest** is a chest earned in the Spire, and an encounter has its
+  own reward.
+- **Paying out** — the quest state after the items have landed and before every quest reward has.
+  An **owed reward** is one not yet recorded as landed; owed experience is finished when the player
+  next connects, owed gold is **mailed** (ADR-0124).
+- **Mailed** (`mailed`) — owed gold sent to the member's mailbox instead of credited again, once the
+  turn-in's credit has not landed in its three tries (ADR-0125) or the gold is found owed at a seat: a
+  mailbox letter naming the quest ("Owed for <quest>"), its gold carrying the gold's own credit key
+  so the claim replays the turn-in's credit rather than paying twice. Requested through the outbox
+  (`mail.letter.requested`) in the transaction that marks the gold mailed. Like landed, it no longer
+  keeps the quest paying out; only gold is ever mailed. The `quest_rewarded` message's `mailed`
+  says how much.
+- **Given up** (`given_up`) — an owed reward that will never be paid because its character is gone
+  (deleted, or not the member's). Not **owed** (still to be tried) nor **landed** (its call answered
+  applied or already applied); like landed, it no longer keeps the quest paying out.
+- **Completion number** — which time this character is completing this quest; part of the key every
+  reward call carries. 1 for every once-only quest. For a **board quest** it is the **board
+  period** the quest was accepted in, so each posting is its own instance (ADR-0127); never assume
+  it is 1, or small.
+- **Quest line** — what an NPC says about one quest, kept in its definition: the **offer line**
+  (the giver, offering it), the **turn-in line** (the turn-in NPC, when it is ready) and the
+  optional **in-progress line** (the turn-in NPC, before it is), plus a **talk line** on each
+  `npc_talked` objective (the NPC it names, when the player speaks to them about the quest; the
+  client reports the talk as the player reaches its last page). Each is one passage or several
+  **pages**, shown one at a time; the golden carries every one as its list of pages. Not the NPC's own dialogue, which is the
+  client's.
+- **Available** — said of a quest a character could accept now: it has a definition, the character
+  has no quest state for it, and every prerequisite holds (a board quest: FS-S7HGK R9). A quest that is not available is never
+  sent to the client.
+- **Quest list** — what the server sends a connection about its character's quests: each held
+  quest's state and progress, the ids of the available ones, (`board_done`) the board quests
+  done in the current board period of their own cadence, and (`board_rollovers`) the next daily and
+  weekly rollover moments. Sent at a seat and after a quest
+  command; never in the tick snapshot.
+- **NPC id** — an NPC's stable identifier in map data and on the wire, apart from its display name
+  and its function. Quest definitions name NPCs by it.
+- **Tracker** — the quest module's in-memory copy of a seated character's objectives and progress,
+  the thing that counts on the tick. Loaded when the character is seated, saved back, dropped when
+  they leave.
+- **Quest item** (FS-JSMBB, ADR-0126; locked 2026-12-11, not built) — something a quest has the
+  character carry, **derived from the quest's state and progress**, never an item: no item
+  instance, no table, nothing in items-service, the bag or the stash. It cannot be used, traded,
+  stored or destroyed; it goes with the quest's abandon or turn-in. Two kinds:
+  - **Delivery item** — given on accept, carried until the quest step that **delivers** it
+    (`delivers`, a talk objective) is met.
+  - **Collected item** — the count of a kill objective that **collects** it (`collects`); its
+    progress is how many are carried.
+    The objective's **source line** (`source`) says where the item comes from.
+  *Avoid* "quest loot" and "quest drop": nothing lands in a **drop pile**.
+- **Collect chance** (`chance`, FS-JSMBB) — the chance a kill that matches a collecting objective
+  raises it by one, rolled once per player credited with the kill who holds the quest. **Never
+  "drop chance"**: that is a kill's loot chance, which the **floor factor**, a **blessing** and the
+  **party bonus** scale; none of them touch a collect chance.
+- **Board quest** (FS-S7HGK, ADR-0127; locked 2026-12-11, not built) — a quest whose giver is the
+  **notice board**; it is turned in there too. The board's **pool** is every board quest. Unlike
+  every other quest it may be done again: once per **board period**, each posting a fresh instance
+  whose completion number is that period. It may use every objective kind and `in_order`, but no
+  quest prerequisites; its **level range** is its tier. A town **commission** in the player's words;
+  in code it stays a board quest. Its board periods are those of its **cadence**; one not turned in by
+  its rollover is **withdrawn** (ADR-0128).
+- **Poster** (`poster`) — the NPC who pinned a board quest's notice, shown as "Posted by <name>". A
+  board quest with none is a plain notice, the town's own. Not its giver (always the board) and not
+  its turn-in NPC.
+- **Rarity** (`rarity`, FS-S7HGK §Change: The notice board window; locked 2026-12-12, built by
+  I-S7HGK-18) — a
+  board quest's authored grade, `common`, `uncommon`, `rare`, `epic` or `legendary`, lowest first: how
+  hard the commission is and how well it pays, for the player to read at a glance. Required on every
+  board quest, refused on any other. Display data only: the server checks it at startup and writes it to
+  the golden, and nothing else reads it; the **posting**'s draw never weighs it. Not an item's
+  **rarity tier** (items-service: Normal to Fabled), whose names differ; the client colours both alike
+  (game-client's **notice rarity**). Never "difficulty" in code: a **level range** is a board quest's
+  tier.
+- **Summary** (`summary`, the same Change) — a board quest's one line of at most 60 characters saying
+  what the commission asks, written on its notice in the client. Required on every board quest, refused
+  on any other, refused over 60 characters or with a line break. Not its **description**, which the
+  log and the details read.
+- **Level range** (`min_level`, `max_level`) — the levels at which a quest can be available, both
+  inclusive, 0 meaning no bound. `max_level` is FS-S7HGK's, for any quest.
+- **Commission kind** — what a board quest asks, read from its first objective: `delivery`,
+  `collect`, `kill`, `errand` (a talk), `climb` (`floor_passed`) or `wager` (`run_escaped`). Used
+  only to keep a day's posting varied; never stored, never sent.
+- **Board period** — one span of the board's rotation, from one **rollover** to the next, numbered
+  from the Unix epoch, per **cadence**: a day from 00:00 UTC+8, or a **weekly period** from Monday
+  00:00 UTC+8 (the offset, zone and length of each are tunables).
+  The **period number** names a board quest's instance in its reward keys. *Avoid* "rotation" for
+  it in code: rotation is a sprite's turn.
+- **Rollover** — the moment one board period ends and the next begins, daily or weekly (the
+  **weekly rollover**, Monday 00:00 UTC+8). Each pod withdraws its seated players' ended board quests
+  and sends each their own fresh **quest list**. Nothing is scheduled or stored: every pod reads it
+  from its clock. A held board quest's rollover is the end of the period it was accepted in.
+- **Posting** — the board quests the notice board shows one character in the current board period:
+  three drawn from the board quests whose level range holds the character's current level, by the
+  period number and the character's id alone, the same on every pod, no two of one commission kind
+  while another is left. A **posted quest** is one in it. Only a posted quest can be accepted; a held
+  one stays held until its own rollover, when it is **withdrawn**. Each cadence has its own posting:
+  the daily posting (three) and the **weekly posting** (one), drawn alike. Not a marketplace **listing**,
+  which the client also calls "posted"; never "pinned" (the client's *avoid* for a tracked quest) and
+  never "notice" alone (a screen line).
+- **Cadence** (`cadence`, FS-S7HGK §Change: Board quests expire at the rollover; weekly quests) — how
+  often a board quest is posted anew: `daily` (the default) or `weekly`. It picks the board periods
+  that number the quest's instances and the posting it is drawn into. A **daily quest** and a
+  **weekly quest** are board quests of those cadences; never a cadence on any other quest. A quest
+  that changes cadence ships under a new id (its periods would renumber).
+- **Weekly period** — a weekly board quest's board period: seven days from Monday 00:00 UTC+8. Its
+  number is about a seventh of a daily period's; both are completion numbers, of different quests.
+- **Withdrawn** (withdrawal, ADR-0128) — what becomes of a held board quest at its rollover: in
+  progress, its row is deleted with its progress and quest items; ready to turn in, its pay is sent in
+  a **withdrawal letter** and its row deleted, unless its **reward was attempted**; paying out, left
+  to finish. From its rollover no fact
+  counts toward it. Run at the rollover push and, for a character not seated then, at their next
+  load. Not **abandoned** (the player's command) and not **given up** (an owed reward never paid).
+  *Avoid* "expired" in code for the quest: a mailbox letter expires, a withdrawn quest does not.
+- **Reward attempted** (`reward_attempted_at`, ADR-0129) — a ready quest a turn-in has marked before
+  calling any service for its reward. A call of unknown outcome may have landed, so it is never
+  **withdrawn**: it stays held, ready to turn in, past its rollover, until the player turns it in and
+  the same reward keys pay it once. Cleared only by taking the quest again.
+- **Withdrawal letter** — the mailbox letter a ready board quest's whole quest reward is sent in when
+  it is withdrawn: "Withdrawn: <quest>", gold and item templates claimed under the mailbox's own key
+  (no `credit_key`: no reward call was ever made), never expiring, requested through the outbox in the
+  transaction that deletes the row, under an id derived from the quest's reward key. Not **mailed**
+  owed gold (ADR-0124), which carries the quest's credit key. Always "mailbox letter" or "withdrawal
+  letter": a bare "letter" in game-service is a pod-inbox letter.
+- *Not a quest:* the mercenary's **contract** and its **Mark** (FS-4EC7Z) are an encounter with its
+  own rules. *Avoid* "contract", "mission", "task" and "bounty" for a quest.
+
 ### The message hub (the other `hub`)
 
 - **Message hub** — the central WebSocket dispatcher (`messageHub.Run`). Owns which connection's
@@ -1336,7 +1514,7 @@ game-service has no mailbox; it only passes on a hint that one changed.
   gateway for the mailbox.
 - **Mailbox letter** vs **letter** — here a bare *letter* is a pod-inbox letter (party courier,
   whisper). The in-game mail's letters are always written **mailbox letter**, and game-service
-  never holds one.
+  never holds one; it only requests one, for **mailed** quest gold (ADR-0124).
 
 ### Chat (FS-WJGFJ; world chat FS-5SH4G; party chat FS-XGW7H; whisper FS-KCQ06; mute and report FS-4HEG7)
 

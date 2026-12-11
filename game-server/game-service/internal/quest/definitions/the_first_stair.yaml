@@ -1,0 +1,37 @@
+# FS-VHYYH §H R61: the floor sample (owner, 2026-12-11, at the browser check).
+# Passing floor 1 is climbing its stairs up to floor 2 for the first time in a
+# run, as a delver in play (a run is at least three floors high, so floor 1 is
+# never the top, passed through its way out). Gold only. Names, text and
+# amounts are drafts.
+id: the_first_stair
+name: The First Stair
+description: |-
+  Most who go into the Spire never see past its first floor. Find
+  its stairs and climb them.
+
+  Where: the Spire's first floor, through the door at the north
+  end of the town.
+giver: warden
+objectives:
+  - kind: floor_passed
+    filter:
+      floor: "1"
+    count: 1
+    label: Climb past the first floor
+    note: |-
+      You found the stairs on the first floor and climbed them. The
+      Warden will want to hear it.
+rewards:
+  gold: 75
+quest_lines:
+  offer:
+    - |-
+      Most who go in never see past the first floor. They lose
+      their way in the halls, or they lose their nerve.
+    - Find the stairs up and climb them. Then come back and tell me.
+  in_progress: |-
+    Still on the first floor? The stairs are in there somewhere.
+    Find them.
+  turn_in: |-
+    Up the stairs and back again. That's more than most can say.
+    Here. It won't buy much, but it's yours.

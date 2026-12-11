@@ -1,7 +1,9 @@
 package game
 
 import (
+	"maps"
 	"math"
+	"slices"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 )
@@ -155,4 +157,12 @@ func stepUp(base, below monsterSheet, k int, name string) monsterSheet {
 	sheet.MagicResistance = grow(base.MagicResistance, VariantStepMitigationGrowth)
 	sheet.MoveSpeed = base.MoveSpeed + VariantStepSpeedGain*float64(k)
 	return sheet
+}
+
+// Archetypes is every monster archetype the game has a stat sheet for, sorted:
+// the roster's variants and shield looks, the bosses and the field creatures.
+// The startup wiring validates a quest's monster filter against it (FS-VHYYH
+// §A R6). Read after the roster's init has built the variant sheets.
+func Archetypes() []components.MonsterArchetype {
+	return slices.Sorted(maps.Keys(monsterSheets))
 }

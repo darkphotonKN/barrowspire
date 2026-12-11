@@ -615,13 +615,20 @@ func (s *StateSerializer) SerializeBackendState(ctx context.Context, sessionID u
 			transform := tc.(*components.TransformComponent)
 			npc := npcComp.(*components.NPCComponent)
 
-			backendState.NPCs = append(backendState.NPCs, &types.NPCState{
+			state := &types.NPCState{
 				EntityID:   entity.ID,
+				NPCID:      npc.ID,
 				Name:       npc.Name,
 				Function:   string(npc.Function),
 				Appearance: npc.Appearance,
 				Position:   &types.Position{X: transform.X, Y: transform.Y},
-			})
+			}
+			// a listening resident turned to their talker (FS-29KSH §
+			// Change: A resident stops while a player talks to them, R47)
+			if npc.Listening && (npc.FacingX != 0 || npc.FacingY != 0) {
+				state.Facing = &types.Position{X: npc.FacingX, Y: npc.FacingY}
+			}
+			backendState.NPCs = append(backendState.NPCs, state)
 		}
 
 		// -- Burning trails (a run's; the hub never lays one) --

@@ -1054,6 +1054,103 @@ The server owns every rule ([`game-service/CONTEXT.md`](../game-server/game-serv
   **Arrival** is a handoff's connection reaching the host; here it is coming into a place, the
   arrival card's word).
 
+## Quest terms (FS-VHYYH; locked 2026-12-11, not built)
+
+The server's terms hold as game-service's CONTEXT defines them: **quest**, **objective**,
+**progress**, **accept**, **turn in**, **quest giver**, **quest reward**. The client adds only these.
+
+- **Quest log**: the window listing the character's quests in progress, each objective's progress,
+  which are ready to turn in and to whom, with the abandon control. A UI-scene panel, opened in the
+  hub, the fields and a run. **Never "journal"**: the **Hunter's Journal** is the archer's page.
+- **Quest log icon**: its corner icon, a bronze knockout (ADR-0080). Not the settlement **record**
+  scroll and not the "Take a Contract" page icon, whatever shape it takes.
+- **Ready to turn in**: the client's words for a quest whose objectives are all met. *Avoid*
+  "complete" and "done" for it; a quest is done only after its turn-in.
+- **Quest marker**: the mark over an NPC that has something for this player: an exclamation mark
+  for an **available** quest, a question mark for a held quest **ready to turn in** to them, and
+  the same question mark over an NPC a held quest in progress still sends the player to **talk**
+  to (its current talk objective; `talk` in code, FS-VHYYH R54). Ready wins, then talk, then
+  available. The player's own, unlike the function marker (FS-MRZH7), which everyone sees alike.
+- **Tracked quest**: a held quest the player keeps on the screen in the **quest tracker**, at most
+  three, ticked with the log's Track control or tracked on accepting while there is room. The client's
+  own choice, kept in the browser per character and never sent. *Avoid* "pinned", "watched".
+- **Quest tracker**: the HUD piece on the right of the screen under the top-right column listing the
+  tracked quests and their progress, foldable to its "Quests" header. Not the **quest log**.
+- **Quest store**: the client's copy of the server's **quest list**, which the quest log, the icon's
+  mark, the quest markers and the dialogue rows all read.
+- **Notes**: the met objectives' **objective notes** (game-service's term), shown under a quest's
+  description in the quest log as they are met. **Never "journal"**, here as for the log.
+- **Quest step**, **current step**: game-service's terms. The quest log shows a stepped quest's
+  steps up to the current one; the quest tracker its current step alone.
+- **Quest tab** (FS-JSMBB; locked 2026-12-11): the inventory's tab of quest items, beside
+  **Bag**, that shows the character's **quest items** (game-service's term: derived from quest
+  progress, never items), one slot each, stacked "×N", look only. Not a bag, not the stash.
+  *Avoid* "Quest items tab".
+- **Notice board** (FS-S7HGK; locked 2026-12-11): the board in the town, an NPC of function
+  `notice_board` that is drawn as a baked prop, never a person. Pressing E at it opens the **notice
+  board window** (FS-S7HGK §Change: The notice board window), not a dialogue card: the board is the
+  one NPC with no card. Always in full: "board" alone is the leaderboard's or the
+  sound board's. Which quests are **posted** to this character and the **rollover** are the server's;
+  the client draws the quest list it is sent and judges no period. It counts down to the rollover
+  moments the list carries (`board_rollovers`) for display only (**time left**).
+- **Notice board window** (FS-S7HGK §Change: The notice board window; locked 2026-12-12, built by
+  I-S7HGK-19, its details pane's Posted by, objectives, rewards and Accept or Turn in by I-S7HGK-20):
+  the UI-scene window E opens at the notice board, in the middle of the screen: a wooden board under
+  the **Daily tab** and **Weekly tab** and the **board countdown**, the shown tab's **notices** pinned on
+  it, and the **details pane** on its right. Holds the player still, as a card did. *Avoid* "board
+  card" for it (the card it replaced) and "quest board".
+- **Notice** (the same Change): one board quest as a sheet of aged parchment pinned to the notice board
+  window's old wood, slightly askew, torn, burnt at its edges, creased and curling, in one of three paper
+  hues of one brightness, painted by its quest id; its name and its **notice summary** written on it in
+  the **notice hand**, with a pin, a wax seal and a border in its **notice rarity**'s colour. Its state shows on it: plain when
+  available, a **Taken stamp** when held in progress, a glow and "?" when ready to turn in, faded with a
+  **Done stamp** when done this period. In the player's words and inside the window's own code,
+  "notice"; anywhere else always **board notice** (`boardNotice`), since a bare "notice" is a screen
+  line (`questNotices.ts`, the town's notice line) and the disconnect notice is a panel.
+- **Notice hand** (owner, 2026-12-12): the hand-written face a notice's name and summary are written in
+  (Fondamento, `CANVAS_FONT.notice`, `noticeHand.ts`), on the board's notices alone; the details pane and
+  the rest of the window stay in the body serif. *Avoid* "notice font" for the rule (the guideline's "The
+  notice hand").
+- **Notice rarity**: a board quest's rarity (game-service's **rarity**, `rarity` in the golden), shown
+  in the gear's five rarity colours (`palette.rarity`) on a notice's pin head, seal, border and name,
+  and in words in the details pane. Its five names, `common` to `legendary`, are the colour tokens'
+  names, not items-service's **rarity tiers** (Normal, Uncommon, Rare, Runed, Fabled), which an item
+  carries: an item has a rarity tier, a board quest a notice rarity. Never a fill. *Avoid* "difficulty"
+  and "tier" for it (a **level range** is a board quest's tier).
+- **Notice summary**: a board quest's one-line **summary** (game-service's term, at most 60
+  characters) written on its notice under the name. Not its **description**, which the details pane
+  and the quest log show. *Avoid* "subtitle", "blurb".
+- **Details pane**: the right side of the notice board window, showing the chosen notice: name and
+  rarity, **Posted by**, **time left** while held, description, objectives (with progress while held),
+  rewards (with item tips), and Accept or Turn in. Not the quest log's pane, though it shows a held quest
+  the same way.
+- **Taken stamp** (board), **Done stamp**: the stamps on a notice, "Taken" on a board quest held in
+  progress, "Done" on one done in the current period of its cadence (the faded notice that replaces the
+  card's **done row**). Not the letter panel's **Taken** wax stamp, which marks a letter's enclosures
+  taken: say "the notice's Taken stamp" where both could be meant.
+- **Done row** (FS-S7HGK R22; retired: the **Done stamp** replaced it with the notice board window): the
+  row the board's card had for a board quest done in the current period of its **cadence**. Say "Done
+  stamp" now.
+- **Cadence**, **daily quest**, **weekly quest**, **weekly period**, **withdrawn**: game-service's
+  terms (FS-S7HGK §Change: Board quests expire at the rollover; weekly quests). The client reads a
+  quest's cadence from the golden and never withdraws anything itself: a withdrawn quest leaves the
+  quest store with the next quest list.
+- **Time left**: the label on a held board quest in progress or ready, "Daily · 3h 12m left" or
+  "Weekly · 3d 4h left", in the quest tracker, the quest log's pane and the details pane: its cadence
+  and the time to that cadence's next rollover by the client's own clock; drawn red in its last 30
+  minutes, "<1m" included (**urgent**, owner 2026-12-12), as the board countdown is. *Avoid* "timer" (a
+  run's or a buff's) and "expires" for it.
+- **Board countdown**: "New notices in <time>", counting to the shown tab's next rollover: beside the
+  notice board window's tabs. Not
+  the party ready check's **countdown** (FS-B3NDZ).
+- **Daily tab**, **Weekly tab**: the notice board's two tabs, each showing the board quests of its
+  cadence (owner, 2026-12-12: tabs, not sections), at the top of the notice board window. It opens on Daily; Tab or a press flips them; a tab wears the board's mark ("?"
+  or "!") over its own quests; an empty tab shows a faint line ("No notices today." / "No notices this
+  week.") in place of notices. Not the inventory's **Quest tab**.
+- **Posted by**: the line under a board quest's name, in the details pane (I-S7HGK-20) and in the quest log, naming its **poster** (game-service's term).
+- The client shows progress as the server sends it and never counts a fact itself; quest items
+  are drawn from it, never kept.
+
 ## Dev gallery terms (FS-1819Q)
 
 - **Tracked family**: a kind of visual piece the dev gallery must show in full. Listed once in

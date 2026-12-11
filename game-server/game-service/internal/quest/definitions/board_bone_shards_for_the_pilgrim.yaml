@@ -1,0 +1,62 @@
+# FS-S7HGK §F R27: tier two's collection, level 5 and up. The Pilgrim's
+# notice: six Bone Shards, any monster killed in the Spire, on any floor, a
+# 0.4 chance of one, rolled for each holder apart (FS-JSMBB R10, R11). A
+# monster in a field gives none (config/quests_test.go holds the place). The
+# shard's icon is skull, of FS-JSMBB R29's set. Gold and a Superior Heal
+# Potion (R28), no experience. Names, text, chance and amounts are drafts
+# (R29).
+id: board_bone_shards_for_the_pilgrim
+name: Bone Shards for the Pilgrim
+rarity: uncommon
+summary: Bring the Pilgrim six bone shards from the Spire.
+description: |-
+  The Pilgrim strings bone from the Spire's dead into a rosary for
+  each of those it took. He has posted for six shards, and does not
+  mind which floor they come from.
+
+  Where: the Spire, from its first floor, through the door at the
+  north end of the town.
+giver: notice_board
+poster: pilgrim
+prerequisites:
+  min_level: 5
+quest_items:
+  - id: shard
+    name: Bone Shard
+    description: |-
+      A splinter of old bone, worn smooth and grey. It is lighter than
+      it should be.
+    icon: skull
+objectives:
+  - kind: monster_killed
+    filter:
+      place: spire
+    count: 6
+    collects: shard
+    chance: 0.4
+    source: Taken from the Spire's dead, on any floor.
+    note: |-
+      Six bone shards, wrapped in a rag. The Pilgrim's notice says to
+      leave them at the board.
+rewards:
+  gold: 300
+  items:
+    - template: aa900000-0000-0000-0000-000000000003
+      quantity: 1
+quest_lines:
+  offer:
+    - |-
+      SIX SHARDS of bone, from the Spire's dead. Any of them, any
+      floor. I string one bead for every soul the Spire has kept.
+    - |-
+      I've counted more souls than I have beads. Leave the shards
+      here; I'll leave what I have. — the Pilgrim
+  in_progress: |-
+    The Pilgrim's notice. A bead on a string is tied to its corner.
+  turn_in:
+    - |-
+      You leave the shards in the box under the Pilgrim's notice. In
+      their place: a purse, and a flask with a pilgrim's mark on it.
+    - |-
+      "Six more beads. Six more names said. Keep the flask; I was
+      given it and I've no use for it." — the Pilgrim

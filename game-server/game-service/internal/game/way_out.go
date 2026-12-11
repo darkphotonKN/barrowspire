@@ -106,7 +106,8 @@ func (s *Session) wayOutGround() func(x, y float64) bool {
 * stepThroughWayOut escapes the delver through the way out, reached from
 * `from` (nil: from where they stand): the escape door's reach and its one
 * escape call, so settlement, the escaped count, the run's result, experience
-* and match.ended follow unchanged. Nothing is unlocked or opened first, and
+* and match.ended follow unchanged; it also passes the top floor (FS-VHYYH §B
+* R11). Nothing is unlocked or opened first, and
 * it holds no per-target cooldown, so several may step through on one tick.
 * FS-R82P4 §C R10-R15.
 **/
@@ -133,6 +134,9 @@ func (s *Session) stepThroughWayOut(playerID uuid.UUID, target *ecs.Entity, from
 	}
 
 	slog.Info("Player steps through the way out", "sessionID", s.ID, "playerID", playerID, "wayOutID", target.ID)
+	// stepping through passes the top floor, stated while the delver is still
+	// in play, and then escapes them, stated as ever (FS-VHYYH §B R11)
+	s.passTopFloor(playerID)
 	s.handlePlayerEscape(playerID)
 	return nil
 }

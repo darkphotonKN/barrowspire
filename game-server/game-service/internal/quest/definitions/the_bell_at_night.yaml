@@ -1,0 +1,41 @@
+# FS-VHYYH §H R61: the story sample, a talk between two of the town folk
+# (owner, 2026-12-11, at the browser check). Names, text and amounts are
+# drafts. A quest line is one passage or a list of pages, shown one at a
+# time (R2).
+id: the_bell_at_night
+name: The Bell at Night
+description: |-
+  The chapel bell rang three times last night, and no one in the
+  town had died.
+
+  The Gravedigger wants to know whose hand was on the rope.
+  Ask the Bellringer.
+giver: gravedigger
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: bellringer
+    count: 1
+    label: Ask the Bellringer about the bell
+    line:
+      - The Gravedigger sent you. He thinks it was me.
+      - |-
+        It wasn't. The rope was moving when I came up the stair,
+        and there was no one at the end of it.
+      - I barred the door after. Tell him that.
+    note: |-
+      The Bellringer swears it wasn't him. The rope was moving when
+      he came up the stair, and no one was on the end of it.
+rewards:
+  gold: 75
+quest_lines:
+  offer:
+    - Three strokes in the dark, and no one's dead. Not yet.
+    - Ask the Bellringer who was at the rope. He won't tell me.
+  in_progress: |-
+    Well? The Bellringer. He'll be somewhere about the square.
+  turn_in:
+    - Moving on its own. With no one on it.
+    - |-
+      I'll dig one more grave tonight, then. Just in case.
+      Take this for your trouble.

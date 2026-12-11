@@ -5,12 +5,15 @@
  * villager texture for the folk, the player silhouette tinted brass for a function NPC, whose tint is
  * the body, not a marker (FS-MRZH7 req 6). The name plate is amber and a step larger for a function NPC,
  * vellum for the folk (FS-MRZH7 req 2, 5, 7). The world stands the figure, and adds its own marks.
+ * An NPC that is no person (the notice board, FS-S7HGK R17) is a prop figure instead: its prop's
+ * baked frame and the same plate, with no animator, so it never walks, idles or turns.
  */
 
 import type * as Phaser from "phaser";
 import { CharacterAnimator } from "@/render/art/character";
 import { folkLook } from "@/render/art/hubFolk";
 import type { ArtLibrary } from "@/render/art/library";
+import { artSprite } from "@/render/art/phaser";
 import { nearestScreenFacing, type Facing8 } from "@/render/iso";
 import { MARKER_DEPTH, NPC_NAME_PX, isFunctionNPC } from "@/render/markers";
 import type { NPCState } from "@/types/gameState";
@@ -24,6 +27,15 @@ export interface FolkFigure {
   /** The placeholder villager's texture, its screen facing appended; none while baked or a function NPC. */
   villager?: string;
   /** The body, named `body`: the bust's frame. */
+  body: Phaser.GameObjects.Sprite;
+  name: Phaser.GameObjects.Text;
+}
+
+/** An NPC drawn as a still prop (FS-S7HGK R17): a body and a plate, and no animator to walk or turn it. */
+export interface PropFigure {
+  anim?: undefined;
+  villager?: undefined;
+  /** The prop's frame, named `body` so the plate stands over it; it gives no bust. */
   body: Phaser.GameObjects.Sprite;
   name: Phaser.GameObjects.Text;
 }
@@ -51,7 +63,24 @@ export function buildFolkFigure(
   if (anim.baked) anim.dress(body);
   else if (isFunction) body.setTint(BARROW_HEX.brassBright);
   body.setName("body");
-  const name = scene.add
+  return { anim, villager, body, name: npcPlate(scene, npc, outline) };
+}
+
+/** The prop figure of `npc`, from the baked prop `sheet` (FS-S7HGK R17); with no sheet, the art's placeholder. */
+export function buildPropFigure(
+  scene: Phaser.Scene,
+  art: ArtLibrary,
+  npc: NPCState,
+  sheet: string,
+): PropFigure {
+  const body = artSprite(scene, art, 0, 0, sheet).setName("body");
+  return { body, name: npcPlate(scene, npc) };
+}
+
+/** An NPC's name plate: amber and a step larger for a function NPC, vellum for the folk (FS-MRZH7 req 2, 5, 7). */
+function npcPlate(scene: Phaser.Scene, npc: NPCState, outline?: PlateOutline): Phaser.GameObjects.Text {
+  const isFunction = isFunctionNPC(npc);
+  return scene.add
     .text(0, 0, npc.name, {
       fontFamily: CANVAS_FONT.body,
       fontSize: `${isFunction ? NPC_NAME_PX.function : NPC_NAME_PX.ambient}px`,
@@ -60,5 +89,4 @@ export function buildFolkFigure(
     })
     .setOrigin(0.5)
     .setDepth(MARKER_DEPTH.name);
-  return { anim, villager, body, name };
 }

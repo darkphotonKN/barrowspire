@@ -194,7 +194,7 @@ var meadowsLoreObjects = []FieldLoreObject{
 // his look and lines are the client's, keyed by his name. FS-6J5F3 §E R33
 // (FS-X2F2H R82).
 var meadowsResidents = []FixedResident{
-	{Name: "Old Mosswick", Appearance: "hermit", X: meadowsHutSite.X, Y: meadowsHutSite.Y},
+	{ID: "old_mosswick", Name: "Old Mosswick", Appearance: "hermit", X: meadowsHutSite.X, Y: meadowsHutSite.Y},
 }
 
 // meadowsLayout hands back the fixed map: its placed stamps and dens, then its own

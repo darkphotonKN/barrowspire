@@ -102,6 +102,35 @@ describe("itemIcon over the two wire shapes", () => {
     expect(itemIcon({ name: "Bitter Draught" })).toBe("generic");
   });
 
+  // FS-JSMBB §E R28: three plain icons for quest items, one look each, never tiered
+  it.each(["hide", "pouch", "key"] as const)(
+    "should bake the quest-item icon %s among the plain icons",
+    (icon) => {
+      expect(ITEM_ICONS).toContain(icon);
+      expect(iconSheet(icon)).toBe(`icon_${icon}`);
+    },
+  );
+
+  it("should not take an item named for a hide, pouch or key off generic", () => {
+    // the icons are for quest items, which name their icon; no real item is drawn with them
+    expect(itemIcon({ name: "Boar Hide" })).toBe("generic");
+    expect(itemIcon({ name: "Leather Pouch" })).toBe("generic");
+    expect(itemIcon({ name: "Iron Key" })).toBe("generic");
+  });
+
+  // FS-S7HGK §Change W14: a quest's reward item carries only its template's name, so a sized health potion
+  // (FS-P9G8R) is known by its name alone, as the antidote and the draught are
+  it.each(["Lesser Heal Potion", "Greater Heal Potion", "Superior Heal Potion", "Grand Heal Potion"])(
+    "should draw the sized potion %s by its name alone as the health potion",
+    (name) => {
+      expect(itemIcon({ name })).toBe("potion_health");
+    },
+  );
+
+  it("should not take a potion of any other name for a sized potion", () => {
+    expect(itemIcon({ name: "Heal Potion of Doubt" })).toBe("generic");
+  });
+
   it("should draw an item with no name as generic", () => {
     expect(itemIcon({})).toBe("generic");
   });

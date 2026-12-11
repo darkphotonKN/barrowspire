@@ -20,6 +20,11 @@ import {
   usePartyStore,
 } from "@/stores/partyStore";
 import { useMailboxStore } from "@/stores/mailboxStore";
+import { isQuestList, isQuestProgress, questRefusalOf, useQuestStore } from "@/stores/questStore";
+import { isQuestRewarded, progressNotice, questNotices, receivedNotice, rewardedNotice } from "@/ui/questNotices";
+
+/** The chat system line's code for what a quest turn-in gave. */
+const QUEST_REWARDED_CHAT_CODE = "quest_rewarded";
 
 export type ConnectionStatus =
   | "disconnected"
@@ -333,6 +338,8 @@ export class SocketManager {
       if (current) {
         this.socket = null;
       }
+      // whatever comes next seats the character afresh: an accept in flight is no longer answered here
+      useQuestStore.getState().dropAccept();
 
       // only while it is still the game's socket: a client that let it go is done with it
       if (!opened && current && closedUnopened) {
@@ -384,6 +391,14 @@ export class SocketManager {
         info.reason = data.payload.reason;
       if (data.payload && typeof data.payload === "object") info.payload = data.payload;
       const scoped = this.errorListeners.get(info.action);
+      // A refused quest command is the quest's own business, kept in the store for the card that sent
+      // it (FS-VHYYH R25, R55): never the global handler, which ends the session.
+      const questRefusal = questRefusalOf(info);
+      if (questRefusal) {
+        useQuestStore.getState().refuse(questRefusal);
+        scoped?.(info);
+        return;
+      }
       if (scoped) scoped(info);
       else this.onMessageError?.(info);
       return;
@@ -443,6 +458,33 @@ export class SocketManager {
       // door's Challenge the Spire with Party back. FS-BJNYC R21, R23.
       if (!isPartyReadyCheck(data.payload)) return;
       usePartyStore.getState().receiveReadyCheck(data.payload);
+      this.listeners.get(data.action)?.(data.payload);
+    } else if (data.action === "quest_list") {
+      // The quest list outlives any scene: the store holds it for the log, the icon's mark, the
+      // markers and the dialogue rows, whichever is up or still loading. FS-VHYYH R28, R58.
+      // The list answering the player's own accept says what it gave them to carry, read from the store
+      // before it; a seat's list says nothing. FS-JSMBB R23.
+      if (!isQuestList(data.payload)) return;
+      const before = useQuestStore.getState();
+      before.apply(data.payload);
+      questNotices.say(receivedNotice(before, data.payload));
+      this.listeners.get(data.action)?.(data.payload);
+    } else if (data.action === "quest_progress") {
+      // One objective advanced, as the server counted it; the client never counts. FS-VHYYH R29, R58.
+      // Its notice is read from the store's move: the held quests before it against the message (R57).
+      if (!isQuestProgress(data.payload)) return;
+      const before = useQuestStore.getState();
+      before.progress(data.payload);
+      questNotices.say(progressNotice(before, data.payload));
+      this.listeners.get(data.action)?.(data.payload);
+    } else if (data.action === "quest_rewarded") {
+      // What a turn-in gave, after the quest list that moved it (R47): a notice line (R57), and the same
+      // words kept in the chat window as a system line, so what was given can be read again (owner,
+      // 2026-12-11, at the I-VHYYH-19 browser check).
+      if (!isQuestRewarded(data.payload)) return;
+      const rewarded = rewardedNotice(data.payload);
+      questNotices.say(rewarded);
+      if (rewarded) useChatStore.getState().notice({ code: QUEST_REWARDED_CHAT_CODE, text: rewarded.text });
       this.listeners.get(data.action)?.(data.payload);
     } else if (data.action === "floor_map") {
       // A run floor's layout, once per floor: the store keeps it for whichever run scene is up or

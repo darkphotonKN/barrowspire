@@ -97,6 +97,15 @@ export class WorldMinimapController {
     this.mapName?.place(corner.name);
   }
 
+  /**
+   * Where the top-right column ends now, logical units: under the map, normal or enlarged, or under the
+   * overlay's icon row. Nothing of the town's or a field's stands under the map, so the quest tracker
+   * stands from here (FS-VHYYH §G, owner 2026-12-11).
+   */
+  below(): number {
+    return topRightCorner(viewport, cornerMinimap(this.map)).below;
+  }
+
   /** What stands at the top centre now, which the map name gives way to where they meet (§Change: Map name, E7). */
   giveWay(covers: readonly (Rect | null | undefined)[]): void {
     this.mapName?.giveWay(covers);

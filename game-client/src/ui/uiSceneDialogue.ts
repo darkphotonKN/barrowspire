@@ -11,8 +11,8 @@
  * leaves or another reports (R32).
  *
  * Its keys are the UI scene's while it is shown (R31), handed in once a frame as the menu's are
- * (`handKeys`): E and Enter pick the first actionable row (with none, they close it), 1–3 an actionable
- * row by number. Esc's step is the menu slot's, which dismisses an open dialogue first (R17).
+ * (`handKeys`): E and Enter pick the first actionable row (with none, they close it), 1–4 an actionable
+ * row by number (1–3 until the owner's quests browser check, 2026-12-11: three quests and "Go on"). Esc's step is the menu slot's, which dismisses an open dialogue first (R17).
  *
  * Phaser-free: the UI scene hands it the drawing, so the wiring is tested on its own.
  */
@@ -44,7 +44,7 @@ const PICKED: Readonly<Record<DialogueSound, UiEffect>> = {
 const soundOf = (option: DialogueOption): DialogueSound =>
   option.sound ?? (option.register === "cancel" ? "cancel" : "click");
 
-/** The card's keys this frame: E or Enter, and 1–3 as 0–2 (-1 for none). */
+/** The card's keys this frame: E or Enter, and 1–4 as 0–3 (-1 for none). */
 export interface CardKeysPressed {
   confirm: boolean;
   numbered: number;
@@ -204,7 +204,7 @@ export class UiDialogueSlot {
 
 /**
  * The keys the UI scene read this frame (R17, R18, A2 R31), handed to whichever slot holds them: a shown
- * card's E, Enter and 1–3; Esc's step and, with no card, the menu's keys, the menu slot's. The two are
+ * card's E, Enter and 1–4; Esc's step and, with no card, the menu's keys, the menu slot's. The two are
  * never filled at once (the menu yields to a dialogue and does not open over one, R20).
  */
 export function handKeys(pressed: UiKeysPressed, card: UiDialogueSlot | undefined, menu: UiMenuSlot | undefined): void {

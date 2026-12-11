@@ -20,6 +20,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components/metrics"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/levelgen"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/messaging"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/navigation"
@@ -107,6 +108,20 @@ type Session struct {
 	// at-gate query; published whole by the tick and read without mu, so a
 	// seat holding mu never parks a reader (FS-0XMCP §Requirements 7)
 	bodiesAt atomic.Pointer[map[uuid.UUID]bodyPosition]
+	// where each NPC with an NPC id stood after the last tick, by NPC id, for
+	// the talk-range query; published and read as bodiesAt is (FS-VHYYH §C
+	// R21)
+	npcsAt atomic.Pointer[map[string]npcPosition]
+
+	// each player's open conversation with a wandering resident, the
+	// resident standing while any is open; the loop's alone, touched only by
+	// intents and the tick. conversationOrder counts opens, so the resident
+	// turns to the latest; residentsListening is whether any resident stood
+	// listening after the last tick. FS-29KSH § Change: A resident stops
+	// while a player talks to them.
+	conversations      []*npcConversation
+	conversationOrder  uint64
+	residentsListening bool
 
 	// this world's gates by destination, indexed as the map is built
 	gates gateIndex
@@ -271,6 +286,10 @@ type Session struct {
 	// parties is who is in which party, read as a take's gold is split; nil
 	// puts every delver in a party of one. Guarded by buildMu. FS-T60CR §B R9.
 	parties PartyView
+	// facts is the process's one fact outlet this world publishes to, set by
+	// the host as it builds a run or a field; nil publishes nothing. Guarded
+	// by buildMu, as the tick reads it. FS-VHYYH §B R10, ADR-0122.
+	facts *facts.Outlet
 }
 
 // SeatReleaseAfter is how long a run keeps a seat for a matched player still
@@ -494,10 +513,14 @@ func newSession(sessionCloser SessionCloser, sender *messaging.MessageSender, se
 	if bounds.Type == types.WorldTypeField {
 		s.SubscribeKills(newFieldKillCredit(s))
 		s.SubscribeKills(newFieldDrops(s, sharedLootRand{}))
+		// and is stated as a fact to the killer alone (FS-VHYYH §B R12)
+		s.SubscribeKills(newFieldKillFacts(s))
 		// and a field sleeps while empty (FS-JMQ16 §F R23)
 		s.sleep = newFieldSleep(time.Now)
 	} else {
 		s.SubscribeKills(NewKillExperience(em, runExperience))
+		// and is stated as a fact to every delver in play (FS-VHYYH §B R12)
+		s.SubscribeKills(newRunKillFacts(s))
 		s.SubscribeKills(newMonsterDrops(s, sharedLootRand{}))
 		// the top boss's fall opens the way out (FS-R82P4 §A R3)
 		s.SubscribeKills(newWayOut(s))
@@ -743,6 +766,35 @@ func (s *Session) manageClientMessages() {
 				rollPayload := parsedPayload.(types.PlayerRollPayload)
 
 				s.queueIntent(func() { s.roll(playerID, rollPayload.DirX, rollPayload.DirY) })
+
+			case constants.ActionTalkToNPC:
+				// A talk report, judged on the tick and never answered, a
+				// malformed one included. FS-VHYYH §B R14.
+				if err != nil {
+					slog.Debug("Talk report dropped: malformed payload", "player_id", playerID, "error", err)
+					continue
+				}
+				talkPayload := parsedPayload.(types.PlayerTalkToNPCPayload)
+
+				s.queueIntent(func() { s.reportTalk(playerID, talkPayload.NPCID) })
+
+			case constants.ActionNPCConversation:
+				// A dialogue card opened or closed on an NPC, judged on the
+				// tick and never answered, a malformed one included. FS-29KSH
+				// § Change: A resident stops while a player talks to them, R42.
+				if err != nil {
+					slog.Debug("Conversation message dropped: malformed payload", "player_id", playerID, "error", err)
+					continue
+				}
+				conversation := parsedPayload.(types.PlayerNPCConversationPayload)
+
+				s.queueIntent(func() {
+					if conversation.Open {
+						s.openConversation(playerID, conversation.NPCID)
+					} else {
+						s.closeConversation(playerID, conversation.NPCID)
+					}
+				})
 
 			case constants.ActionUseItem:
 				// A bag item used on the tick (an antidote). FS-9JV5K §D R17.
@@ -1014,6 +1066,11 @@ func (s *Session) step(deltaTime float64, entities []*ecs.Entity) {
 	// this tick is judged against them (FS-8AY7S §Requirements 5)
 	systems.NewResourceSystem(BlessingRegenPercent).Update(deltaTime, entities)
 
+	// a resident a player is talking to stands, the tick's opens and closes
+	// just applied, and walks on once the last conversation ends (FS-29KSH §
+	// Change: A resident stops while a player talks to them)
+	s.holdListeners(deltaTime, entities)
+
 	// residents amble; a run has none, so this is the hub's alone
 	if s.worldType == types.WorldTypeHub {
 		wanderSys := systems.NewWanderSystem()
@@ -1148,6 +1205,9 @@ func (s *Session) step(deltaTime float64, entities []*ecs.Entity) {
 
 	// where everyone ended up, for anyone asking from beside the tick
 	s.recordBodies(entities)
+	if s.worldType != types.WorldTypeRun {
+		s.recordNPCs(entities)
+	}
 }
 
 // hasMonsters is whether this world ticks the monster systems: the one switch
@@ -1226,6 +1286,23 @@ type KillConsumer interface {
 // building the session, before its loop starts: the tick reads the list unlocked.
 func (s *Session) SubscribeKills(consumer KillConsumer) {
 	s.killConsumers = append(s.killConsumers, consumer)
+}
+
+// UseFacts has the world publish its facts to outlet, the process's one fact
+// outlet (ADR-0122). The host sets it as it builds a run or a field; without
+// one, the world publishes nothing. Set under buildMu, as the tick reads it.
+func (s *Session) UseFacts(outlet *facts.Outlet) {
+	s.buildMu.Lock()
+	defer s.buildMu.Unlock()
+	s.facts = outlet
+}
+
+// FactOutlet is the outlet the world publishes its facts to (UseFacts); nil
+// for a world that publishes none.
+func (s *Session) FactOutlet() *facts.Outlet {
+	s.buildMu.Lock()
+	defer s.buildMu.Unlock()
+	return s.facts
 }
 
 // publishKills hands this tick's kill records to every consumer, in order.
@@ -4022,7 +4099,21 @@ func (s *Session) stepFloor(direction components.StairsDirection) error {
 	if floor.Depth >= floor.Count {
 		return fmt.Errorf("step up from floor %d of %d in session %s: %w", floor.Depth, floor.Count, s.ID, ErrTopFloor)
 	}
-	return s.changeFloor(floor.Depth + 1)
+
+	// every delver in play climbs and passes the floor left: the dead stay on
+	// the floor they fell on. Only a climb to a floor never stood on passes
+	// one, so backtracking farms nothing (FS-VHYYH §B R11, after FS-2A6D8 §E
+	// R26)
+	left := floor.Depth
+	climbers := delversInPlay(s.EntityManager)
+	_, visited := s.keptFloors[left+1]
+	if err := s.changeFloor(left + 1); err != nil {
+		return err
+	}
+	if !visited {
+		s.publishFloorPassed(left, climbers)
+	}
+	return nil
 }
 
 /**

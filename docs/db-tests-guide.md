@@ -70,6 +70,7 @@ service's migrations on the throwaway database first (`migrate -path <service>/m
 | `WALLET_TEST_DB_DSN` | `wallet-service/internal/account/query` (stale holds, balance read), `.../repository` (gem balances migration, escape-credit save) | empty | a scratch schema built from the migrations (the repository tests also run 000010's down); dropped after |
 | `LEDGER_TEST_DB_DSN` | `ledger-service/internal/ledger/repository` | empty | a scratch schema built from the migrations; dropped after. **Not opt-in, see below** |
 | `STATS_TEST_DB_DSN` | `stats-service/internal/stats` | empty | a scratch schema per test (`tvczq_<random>`) built from the real up files; dropped after. Installs `uuid-ossp` in `public` if missing |
+| `GAME_TEST_DB_DSN` | `game-service/internal/quest` | empty | a scratch schema per test (`quest_test_<random>`) built from `migrations/*.up.sql`; one test runs every down file and the ups again inside it; dropped after |
 
 Example commands, run from `game-server/`, with `$DSN` from the section above:
 
@@ -83,6 +84,7 @@ Example commands, run from `game-server/`, with `$DSN` from the section above:
 (cd wallet-service       && WALLET_TEST_DB_DSN="$DSN"       go test -count=1 ./internal/account/query/ ./internal/account/repository/)
 (cd ledger-service       && LEDGER_TEST_DB_DSN="$DSN"       go test -count=1 ./internal/ledger/repository/)
 (cd stats-service        && STATS_TEST_DB_DSN="$DSN"        go test -count=1 ./internal/stats/)
+(cd game-service         && GAME_TEST_DB_DSN="$DSN"         go test -count=1 ./internal/quest/)
 ```
 
 Without its variable, each of these packages still passes `go test ./...`: the database tests

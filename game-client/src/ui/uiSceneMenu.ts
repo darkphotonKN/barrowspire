@@ -72,6 +72,11 @@ export interface MenuSlotDeps {
    */
   book?: { isOpen(): boolean; close(): void };
   /**
+   * The UI scene's quest log (FS-VHYYH R51): Esc's quest log step, the menu opening over it and the Menu
+   * icon after the run's end shut it. None, and there is none to shut.
+   */
+  quests?: { isOpen(): boolean; close(): void };
+  /**
    * The UI scene's controls panel (FS-84N1G R17): Esc's first step, closed as the player's close (its
    * `dialog_cancel`). None, and there is none to close.
    */
@@ -86,6 +91,11 @@ export interface MenuSlotDeps {
    * close (the run takes it down), as the wares panel's. None, and there is none to shut.
    */
   pick?: { isOpen(): boolean; close(): void };
+  /**
+   * The town's notice board window (FS-S7HGK W16): Esc's board step, the player's close (the town takes it
+   * down), as the wares panel's. None, and there is none to shut.
+   */
+  board?: { isOpen(): boolean; close(): void };
 }
 
 /** A menu's look in a world: its tokens and its rows' pressable area (ADR-0013). */
@@ -129,7 +139,7 @@ export const MENU_LOOKS: Readonly<Record<World, MenuLook>> = {
 export interface MenuKeysPressed {
   esc: boolean;
   enter: boolean;
-  /** 1–3 as 0–2; -1 for none. */
+  /** 1–4 as 0–3; -1 for none. The menu's rows answer 1–3: it has no fourth (4 is a dialogue card's). */
   numbered: number;
   /** ← (-1) or → (+1), or none. */
   nudge?: -1 | 1;
@@ -217,8 +227,10 @@ export class UiMenuSlot {
       party: this.deps.party?.isOpen() ?? false,
       tree: this.deps.tree?.isOpen() ?? false,
       book: this.deps.book?.isOpen() ?? false,
+      quests: this.deps.quests?.isOpen() ?? false,
       wares: this.deps.wares?.isOpen() ?? false,
       pick: this.deps.pick?.isOpen() ?? false,
+      board: this.deps.board?.isOpen() ?? false,
     });
     // an armed page disarms, silently, and nothing else happens (FS-X2CMM R41, R44a)
     if (step === "disarm") this.ask({ kind: "disarm" });
@@ -226,7 +238,9 @@ export class UiMenuSlot {
     else if (step === "letter") this.ask({ kind: "close", window: "letter" });
     else if (step === "wares") this.deps.wares?.close();
     else if (step === "pick") this.deps.pick?.close();
+    else if (step === "board") this.deps.board?.close();
     else if (step === "close-menu") this.filled?.panel.keys.dismiss();
+    else if (step === "quests") this.closeQuests();
     else if (step === "book") this.closeBook();
     else if (step === "party") this.closeParty();
     else if (step === "tree") this.closeTree();
@@ -238,13 +252,15 @@ export class UiMenuSlot {
    * The corner row's Menu icon (FS-3EBCA R6, R17, R18): with the slot filled it empties it, from
    * OPTIONS and the Fall confirm too, nothing reopened or sent (owner 2026-11-12: "menu無法再按一次icon關閉");
    * otherwise the menu at once, every window closing as it opens. Nothing while the town's dialogue
-   * is open; after the run's end there is no menu, and the icon only closes the windows.
+   * is open, nor its notice board window (FS-S7HGK W16); after the run's end there is no menu, and the icon
+   * only closes the windows.
    */
   pressMenu(): void {
     if (this.filled) return this.close();
     const report = this.deps.bridge.world;
-    if (!report || report.blockers().dialogue) return;
+    if (!report || report.blockers().dialogue || report.blockers().window) return;
     if (report.facts().ended) {
+      this.closeQuests();
       this.closeBook();
       this.closeParty();
       this.closeTree();
@@ -446,6 +462,7 @@ export class UiMenuSlot {
     this.deps.party?.close();
     this.deps.tree?.close();
     this.deps.book?.close();
+    this.deps.quests?.close();
     this.deps.gear?.close();
     // the run's wares panel and its pick are the run's: it takes them down as it hears the menu open, silently
     this.deps.bridge.reportUi({ menuOpen: true });
@@ -454,6 +471,12 @@ export class UiMenuSlot {
   /** The UI scene's party panel shut (§ Change: Phase 2: the party, R39); the rows read the world again. */
   private closeParty(): void {
     this.deps.party?.close();
+    this.sync();
+  }
+
+  /** The UI scene's quest log shut (FS-VHYYH R51); the rows read the world again. */
+  private closeQuests(): void {
+    this.deps.quests?.close();
     this.sync();
   }
 

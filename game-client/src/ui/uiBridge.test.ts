@@ -58,6 +58,7 @@ function recording(): UiBridge & { heard: string[] } {
     hud: (message) => void heard.push(`hud ${message.kind}`),
     confirmBurn: (altar) => void heard.push(`confirmBurn ${altar}`),
     wares: (message) => void heard.push(`wares ${message.kind}`),
+    noticeBoard: (message) => void heard.push(`noticeBoard ${message.kind}`),
     pick: (message) => void heard.push(`pick ${message.kind}`),
     lore: (message) => void heard.push(`lore ${message.kind}`),
     tutorialDue: (id) => void heard.push(`tutorialDue ${id}`),

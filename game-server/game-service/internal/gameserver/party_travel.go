@@ -175,6 +175,7 @@ func (r *partyRegistry) handOff(conn *websocket.Conn, traveller *types.Player, a
 		slog.Warn("party travel handoff not delivered", "player_id", traveller.ID, "error", err)
 		return
 	}
+	r.directory.MemberHandingOff(traveller.ID)
 	r.directory.LetGo(traveller.ID, conn)
 	r.letGo[traveller.ID] = travelLetGo{conn: conn, until: r.cfg.now().Add(travelWindow)}
 }

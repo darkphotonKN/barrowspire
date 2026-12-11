@@ -1,0 +1,47 @@
+# FS-S7HGK §F R27: tier two's second hunt, level 5 and up. The Gravedigger's
+# notice: fifteen of any monster killed on the Spire's third floor (place:
+# spire, floor: 3); every run is at least three floors high
+# (config/quests_test.go holds the filter). Gold only (R28), no experience.
+# Names, text, counts and amounts are drafts (R29).
+id: board_the_third_floor
+name: The Third Floor
+rarity: uncommon
+summary: Put down fifteen on the Spire's third floor.
+description: |-
+  The Gravedigger has posted for the third floor. Whatever comes down
+  the Spire's stair comes from there, he says, and he is short of
+  ground to bury it in. Put fifteen of them down.
+
+  Where: the Spire's third floor, through the door at the north end
+  of the town.
+giver: notice_board
+poster: gravedigger
+prerequisites:
+  min_level: 5
+objectives:
+  - kind: monster_killed
+    filter:
+      place: spire
+      floor: "3"
+    count: 15
+    label: Third-floor monsters put down
+    note: |-
+      Fifteen of them put down on the third floor. The Gravedigger's
+      pay is on the notice board.
+rewards:
+  gold: 320
+quest_lines:
+  offer:
+    - |-
+      THE THIRD FLOOR. Everything that comes down that stair comes
+      from up there, and I've the bodies to show for it.
+    - |-
+      I'm out of ground. Put fifteen of them down where they stand and
+      I'll pay for every one. — the Gravedigger
+  in_progress: |-
+    The Gravedigger's notice. Under it, in charcoal: "Still digging."
+  turn_in:
+    - |-
+      A heavy purse is pinned under the Gravedigger's notice, earth
+      still on the knot.
+    - "\"Fifteen I won't have to dig for. Obliged.\" — the Gravedigger"

@@ -3,6 +3,8 @@ import { BAG_CAPACITY } from "./bag";
 import {
   BAG_COLUMNS,
   forgePanelLayout,
+  INVENTORY_TAB_GAP,
+  inventoryTabBoxes,
   gearPanelLayout,
   HINT_H,
   itemTipRow,
@@ -453,5 +455,27 @@ describe("the sort button's box beside BAG (FS-HRH2J § Change: Sort by type, S1
     const reach = small.grid.w - WORD.w - 8 - 20;
     expect(sortBeside(small, WORD, reach)).toBeDefined();
     expect(sortBeside(small, WORD, reach + 1)).toBeUndefined();
+  });
+});
+
+describe("inventoryTabBoxes (FS-JSMBB R15: Bag | Quest above the grid)", () => {
+  const right = overlayLayout(1080, 720).right;
+  const g = gearPanelLayout(right, 0);
+
+  it("should stand the tabs' words in the bag's header row from the grid's left, a gap apart, each box the row's height", () => {
+    const boxes = inventoryTabBoxes(g, [{ w: 26, h: 14 }, { w: 44, h: 14 }]);
+    expect(boxes[0]).toEqual({ x: g.grid.x, y: g.bagHeaderY, w: 26, h: g.grid.y - g.bagHeaderY });
+    expect(boxes[1]).toEqual({ x: g.grid.x + 26 + INVENTORY_TAB_GAP, y: g.bagHeaderY, w: 44, h: g.grid.y - g.bagHeaderY });
+  });
+
+  it("should keep every box above the grid, clear of its first row", () => {
+    for (const box of inventoryTabBoxes(g, [{ w: 26, h: 14 }, { w: 44, h: 14 }])) expect(box.y + box.h).toBeLessThanOrEqual(g.grid.y);
+  });
+
+  it("should give the sort button the room after the last tab, so it never stands on a tab", () => {
+    const boxes = inventoryTabBoxes(g, [{ w: 26, h: 14 }, { w: 44, h: 14 }]);
+    const last = boxes[boxes.length - 1];
+    const box = sortBeside(g, { w: last.x + last.w - g.grid.x, h: 14 }, 40);
+    expect(box!.x).toBeGreaterThanOrEqual(last.x + last.w);
   });
 });

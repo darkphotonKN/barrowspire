@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "eventemitter3";
 import type { RecordView } from "@/ui/settlement";
+import type { QuestNotice } from "@/ui/questNotices";
+
+/** A scene's textures where the notice board's art counts as painted already: nothing is painted ahead in these tests. */
+const PAINTED = { exists: () => true, getTextureKeys: () => [], remove: () => true, createCanvas: () => null };
 
 // Only the UI scene's own config and its fit are under test: a Phaser stand-in whose Scene records
 // the config it was made with, and the scene plugin base ViewportFit extends.
@@ -29,7 +33,7 @@ vi.mock("phaser", () => {
           key.justDown = false;
           return pressed;
         },
-        KeyCodes: { ESC: 27, ENTER: 13, ONE: 49, TWO: 50, THREE: 51, LEFT: 37, RIGHT: 39, E: 69, I: 73, B: 66, C: 67 },
+        KeyCodes: { ESC: 27, ENTER: 13, ONE: 49, TWO: 50, THREE: 51, FOUR: 52, LEFT: 37, RIGHT: 39, E: 69, I: 73, B: 66, C: 67, TAB: 9 },
       },
     },
   };
@@ -304,6 +308,47 @@ vi.mock("@/ui/ClassBookPanel", () => ({
   },
 }));
 
+// The quest log's window itself is QuestLogPanel.test's: here a recording stand-in for what the UI scene
+// builds for each world (FS-VHYYH R48–R51), its wiring kept.
+const questMounts = vi.hoisted(() => [] as { open: boolean; shown: unknown[]; wheeled: number[]; destroyed: boolean }[]);
+vi.mock("@/ui/QuestLogPanel", () => ({
+  mountQuestLog: () => {
+    const made = { open: false, shown: [] as unknown[], wheeled: [] as number[], destroyed: false };
+    questMounts.push(made);
+    return {
+      isOpen: () => made.open,
+      open: () => void (made.open = true),
+      close: () => void (made.open = false),
+      show: (view: unknown) => void made.shown.push(view),
+      pointerMove: () => {},
+      pointerDown: () => made.open,
+      pointerWheel: (_x: number, _y: number, dy: number) => (made.wheeled.push(dy), made.open),
+      owns: (o: unknown) => o === "the quest log's ground",
+      relayout: () => {},
+      destroy: () => void (made.destroyed = true),
+    };
+  },
+}));
+
+// The quest tracker itself is QuestTracker.test's: here a recording stand-in, its wiring kept (FS-VHYYH §G,
+// owner 2026-12-11).
+const trackerMounts = vi.hoisted(
+  () => [] as { wiring: { reveal(id: string): void; fold(): void }; frames: { y: number }[]; destroyed: boolean }[],
+);
+vi.mock("@/ui/QuestTracker", () => ({
+  mountQuestTracker: (_scene: unknown, wiring: { reveal(id: string): void; fold(): void }) => {
+    const made = { wiring, frames: [] as { y: number }[], destroyed: false };
+    trackerMounts.push(made);
+    return {
+      show: (_view: unknown, frame: { y: number }) => void made.frames.push(frame),
+      pointerMove: () => {},
+      pointerDown: () => false,
+      owns: () => false,
+      destroy: () => void (made.destroyed = true),
+    };
+  },
+}));
+
 // The lore line's dust is loreDust.test's: here a stand-in that plays nothing, so the UI scene's lore
 // lines need no art (FS-XWHZP R6, R7).
 vi.mock("@/render/effects/loreDust", () => ({
@@ -391,6 +436,8 @@ const { fitGame, viewport } = await import("@/render/viewport");
 const { Viewport } = await import("@/render/viewport/viewport");
 const { GameUiBridge, NO_FACTS, lendUiBridge } = await import("@/ui/uiBridge");
 const { cornerIconFrame } = await import("@/ui/hudCornerLayout");
+const { questNotices } = await import("@/ui/questNotices");
+const { QUEST_BANNER } = await import("@/ui/questBannerModel");
 
 /** A camera that records its size and zoom as the viewport fits it. */
 function camera() {
@@ -477,6 +524,7 @@ describe("the UI scene's interface sounds (FS-TQZ5J R22, FS-WDM0X S10–S13)", (
     // the corner row it builds for the world reported, on a factory that makes anything
     const any: unknown = new Proxy(() => any, { get: (_t, prop) => (prop === "then" ? undefined : () => any) });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       add: any,
@@ -535,7 +583,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     const registry = { get: (key: string) => held.get(key), set: (key: string, value: unknown) => void held.set(key, value) };
     lendUiBridge(registry, bridge);
     const windows = { letter: false };
-    const blockers = { dialogue: false };
+    const blockers: { dialogue: boolean; arrival?: boolean } = { dialogue: false };
     const facts = { ...NO_FACTS };
     const asked: string[] = [];
     const report = (w: "hub" | "field" | "run") =>
@@ -614,6 +662,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       removeCapture: (codes: number | number[]) => [codes].flat().forEach((code) => captures.delete(code)),
     });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events,
       sys,
@@ -622,14 +671,14 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       children: { list },
       add: new Proxy({}, { get: (_t, kind) => (kind === "zone" ? zone : kind === "text" ? text : any) }),
       // its own clock and tweens, which its notices keep time on (A2 R33)
-      time: { delayedCall: (ms: number, fn: () => void) => (timers.push({ ms, fn }), { remove: () => {} }) },
+      time: { now: 0, delayedCall: (ms: number, fn: () => void) => (timers.push({ ms, fn }), { remove: () => {} }) },
       tweens: { add: (config: object) => (tweens.push(config), { remove: () => {} }) },
       cache: { audio: { exists: () => false } },
       sound: { locked: false, context: { state: "running" }, get: () => null, add: () => ({ play: () => true }) },
     });
     scene.create();
     const live = () => zones.filter((z) => !z.destroyed);
-    const plate = (icon: "menu" | "inventory" | "character" | "party" | "mail" | "tree" | "book") => {
+    const plate = (icon: "menu" | "inventory" | "character" | "party" | "mail" | "tree" | "book" | "quests") => {
       const f = cornerIconFrame(icon, viewport);
       return live().find((z) => z.x === f.x && z.y === f.y);
     };
@@ -666,9 +715,10 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     const { live, plate } = created("hub");
 
     // Menu, Inventory, Character, Party, the passive tree's Tree (FS-8RZ51 R32) and the class book's Book,
-    // greyed outside a run (FS-X2CMM R36)
-    expect(live()).toHaveLength(6);
+    // greyed outside a run (FS-X2CMM R36), and the quest log's (FS-VHYYH R52)
+    expect(live()).toHaveLength(7);
     expect(plate("tree")).toBeDefined();
+    expect(plate("quests")).toBeDefined();
     expect(plate("book")).toBeDefined();
     expect(plate("mail")).toBeUndefined();
   });
@@ -680,7 +730,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
 
     report("field");
 
-    expect(live()).toHaveLength(7);
+    expect(live()).toHaveLength(8);
     expect(plate("mail")).toBeDefined();
   });
 
@@ -769,6 +819,55 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       expect(asked).toEqual(["pickDialogue solo", "pickDialogue solo", "pickDialogue enter"]);
     });
 
+    // The owner's quests browser check (I-VHYYH-19, 2026-12-11): the Elder offers three quests over its
+    // "Go on", four actionable rows, so the card's number keys reach 4.
+    it("should pick a card's fourth actionable row on 4, and read 4 as nothing on a card of three", () => {
+      const FOUR = 52;
+      const elder = {
+        speaker: { name: "Elder" },
+        text: "The barrow wakes. There is work for a steady hand.",
+        options: [
+          { id: "quest:a", label: "Rats in the cellar", register: "actionable" as const, enabled: true },
+          { id: "quest:b", label: "The drowned bell", register: "actionable" as const, enabled: true },
+          { id: "quest:c", label: "A lantern for the dead", register: "actionable" as const, enabled: true },
+          { id: "on", label: "Go on", register: "actionable" as const, enabled: true },
+          { id: "farewell", label: "Farewell", register: "cancel" as const, enabled: true },
+        ],
+      };
+      const { bridge, blockers, asked, press } = created("hub");
+      bridge.showDialogue(door);
+      blockers.dialogue = true;
+      press(FOUR);
+      expect(asked).toEqual([]);
+
+      bridge.showDialogue(elder);
+      press(FOUR);
+
+      expect(asked).toEqual(["pickDialogue on"]);
+    });
+
+    // FS-S7HGK §Change: The notice board window W9, W16 (I-S7HGK-19): the window's E closes it and its Tab
+    // flips its tabs, silently, sending nothing; a card has no Tab
+    it("should hand E and Tab to the open notice board window, and read Tab as nothing on a card", () => {
+      const TAB = 9;
+      const E = 69;
+      const { bridge, blockers, asked, press, scene } = created("hub");
+      bridge.showDialogue(door);
+      blockers.dialogue = true;
+      press(TAB);
+      expect(asked).toEqual([]);
+      bridge.closeDialogue();
+      blockers.dialogue = false;
+
+      bridge.noticeBoard({ kind: "open" });
+      const board = (scene as unknown as { board: { isOpen(): boolean } }).board;
+      expect(board.isOpen()).toBe(true);
+      press(TAB);
+      expect(asked).toEqual([]);
+      press(E);
+      expect(asked).toEqual(["close"]);
+    });
+
     // FS-6J5F3 §B R15, R16: a field's resident card answers E as the town's does. A field's E is heard on
     // its key event, which Phaser hands every scene's keyboard before any scene's update, in an order a
     // world switch turns round; so the press that opened the card (shown before or after the UI scene
@@ -841,6 +940,71 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       timers[0].fn();
       expect(shown(labels)).toEqual(["Escape door opened!"]);
     });
+
+    // FS-VHYYH R57: a quest notice the socket says is drawn as the reported world's notices are. The
+    // channel is the app's, which every earlier test's scene still hears, so this scene's ears are caught.
+    const hearing = (world: "hub" | "field" | "run") => {
+      const ears: ((notice: QuestNotice) => void)[] = [];
+      const listen = vi.spyOn(questNotices, "listen").mockImplementation((listener) => {
+        ears.push(listener);
+        return () => {};
+      });
+      const made = created(world);
+      listen.mockRestore();
+      const hear = (notice: QuestNotice) => ears.forEach((ear) => ear(notice));
+      return { ...made, hear };
+    };
+
+    it.each(["hub", "field", "run"] as const)("should draw a quest notice said on the quest notice channel in the %s", (world) => {
+      const { labels, hear } = hearing(world);
+
+      hear({ kind: "progress", text: "Spire monsters put down: 4 / 15" });
+
+      expect(shown(labels)).toEqual(["Spire monsters put down: 4 / 15"]);
+    });
+
+    // FS-VHYYH R57 (owner, 2026-12-11, at the browser check): a quest made ready shows its notice line and,
+    // at the top centre, the quest complete banner, on the UI scene's clock, in every world.
+    it.each(["hub", "field", "run"] as const)("should draw the quest complete banner beside the turn-in line in the %s", (world) => {
+      const { labels, hear, timers } = hearing(world);
+
+      hear({ kind: "rewarded", text: "Thin the Dead turned in: 150 gold.", quest: "Thin the Dead" });
+
+      expect(shown(labels)).toEqual([
+        "Thin the Dead turned in: 150 gold.",
+        QUEST_BANNER.title,
+        "Thin the Dead",
+      ]);
+      expect(timers.map((t) => t.ms)).toContain(QUEST_BANNER.enterMs + QUEST_BANNER.holdMs);
+    });
+
+    // FS-VHYYH R57 (owner, 2026-12-11, at the browser check): the line and the banner wait while the
+    // world's arrival card is up, and are drawn together on the first frame after it has left.
+    it.each(["hub", "field", "run"] as const)("should hold the turn-in line and its banner while the %s's arrival card is up", (world) => {
+      const { labels, hear, blockers, scene } = hearing(world);
+      blockers.arrival = true;
+
+      hear({ kind: "rewarded", text: "The First Stair turned in: 75 gold.", quest: "The First Stair" });
+      scene.update();
+      expect(shown(labels)).toEqual([]);
+
+      blockers.arrival = false;
+      scene.update();
+      expect(shown(labels)).toEqual([
+        "The First Stair turned in: 75 gold.",
+        QUEST_BANNER.title,
+        "The First Stair",
+      ]);
+    });
+
+    it("should draw no banner for an objective's progress or a turn-in", () => {
+      const { labels, hear } = hearing("field");
+
+      hear({ kind: "progress", text: "Spire monsters put down: 4 / 15" });
+      hear({ kind: "rewarded", text: "Thin the Dead turned in." });
+
+      expect(shown(labels)).not.toContain(QUEST_BANNER.title);
+    });
   });
 });
 
@@ -906,6 +1070,7 @@ describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R
     };
     const input = Object.assign(new EventEmitter(), { keyboard, manager: { pointers: [] } });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       sys: { settings: { status: 5 } },
@@ -1078,6 +1243,7 @@ describe("the UI scene's pointer beside the worlds' (FS-TQZ5J A1 R25–R27)", ()
     const body = {};
     vi.stubGlobal("document", { activeElement: field, body, documentElement: {} });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       add: any,
@@ -1197,6 +1363,7 @@ describe("the UI scene's party pieces (FS-TQZ5J § Change: Phase 2: the party, R
       removeCapture: () => {},
     });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       add: any,
@@ -1306,6 +1473,7 @@ describe("the run's controls panel's close rules on the UI scene (FS-84N1G R16�
     });
     const played: string[] = [];
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       // the settlement record's scroll area masks its layer by a shape it makes, to the main camera
@@ -1426,6 +1594,7 @@ describe("the UI scene's mailbox (FS-TQZ5J § Change: Batch 4, R101–R104, R110
     });
     const events = new EventEmitter();
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events,
       add: any,
@@ -1498,6 +1667,7 @@ describe("the UI scene's chat window (FS-TQZ5J § Change: Batch 6, R125–R128)"
     });
     const events = new EventEmitter();
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events,
       add: any,
@@ -1598,6 +1768,7 @@ describe("the UI scene's lore lines (FS-XWHZP; FS-TQZ5J § Change: Merge with ma
     const ownShake = vi.fn();
     const events = new EventEmitter();
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events,
       sys: { settings: { status: 5 } },
@@ -1739,6 +1910,7 @@ describe("the UI scene's class book (FS-X2CMM R36–R39)", () => {
     const input = Object.assign(new EventEmitter(), { keyboard, manager: { pointers: [] } });
     const time = { now: 500, delayedCall: () => ({ remove: () => {} }) };
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       sys: { settings: { status: 5 } },
@@ -1795,6 +1967,129 @@ describe("the UI scene's class book (FS-X2CMM R36–R39)", () => {
   });
 });
 
+// FS-VHYYH §G R48, R51 (I-VHYYH-13): the quest log on the UI scene, its J on the UI scene's keyboard in every
+// world, in the windows' family
+describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
+  function created(world: "hub" | "field" | "run") {
+    gearMounts.length = 0;
+    bookMounts.length = 0;
+    questMounts.length = 0;
+    trackerMounts.length = 0;
+    const bridge = new GameUiBridge();
+    const held = new Map<string, unknown>();
+    const registry = { get: (key: string) => held.get(key), set: (key: string, value: unknown) => void held.set(key, value) };
+    lendUiBridge(registry, bridge);
+    const facts = { ...NO_FACTS };
+    const blockers = { dialogue: false, gear: false };
+    const heard: { quests?: boolean }[] = [];
+    bridge.report({
+      world,
+      windows: () => ({ letter: false }),
+      blockers: () => ({ ...blockers }),
+      facts: () => facts,
+      heardUi: (ui) => void heard.push({ quests: ui.quests }),
+      answer: () => {},
+      topRightBottom: () => 240,
+    });
+    const any = (): unknown => {
+      const self: unknown = new Proxy(() => self, { get: (_t, prop) => (prop === "then" ? undefined : () => self) });
+      return self;
+    };
+    const keyboard = Object.assign(new EventEmitter(), {
+      addKey: () => ({ isDown: false, justDown: false }),
+      removeKey: () => {},
+      addCapture: () => {},
+      removeCapture: () => {},
+    });
+    const input = Object.assign(new EventEmitter(), { keyboard, manager: { pointers: [] } });
+    const time = { now: 500, delayedCall: () => ({ remove: () => {} }) };
+    const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
+      registry,
+      events: new EventEmitter(),
+      sys: { settings: { status: 5 } },
+      game: {},
+      input,
+      cameras: { cameras: [] },
+      children: { list: [] },
+      add: new Proxy({}, { get: () => any }),
+      time,
+      tweens: { add: () => ({ remove: () => {} }) },
+      cache: { audio: { exists: () => false } },
+      sound: { locked: false, context: { state: "running" }, get: () => null, add: () => ({ play: () => true }) },
+    });
+    scene.create();
+    return { scene, bridge, keyboard, input, facts, blockers, heard };
+  }
+
+  it("should stand the quest tracker under the world's column, a name pressed opening the log (owner 2026-12-11)", () => {
+    const { scene } = created("hub");
+    scene.update();
+    expect(trackerMounts).toHaveLength(1);
+    expect(trackerMounts[0].frames.at(-1)!.y).toBeGreaterThan(240);
+    trackerMounts[0].wiring.reveal("thin_the_dead");
+    expect(questMounts[0].open).toBe(true);
+  });
+
+  it("should hand the wheel over the open log to it, its pane scrolling (R49, owner 2026-12-11)", () => {
+    const { keyboard, input } = created("hub");
+    keyboard.emit("keydown-J");
+    input.emit("wheel", { x: 600, y: 300 }, ["the quest log's ground"], 0, 100);
+    input.emit("wheel", { x: 600, y: 300 }, [{ name: "a piece over it" }], 0, -100);
+    expect(questMounts[0].wheeled).toEqual([100]);
+  });
+
+  it.each(["hub", "field", "run"] as const)("should open and close the log on J in the %s, reported in the UI's state", (world) => {
+    const { keyboard, bridge, heard } = created(world);
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(true);
+    expect(bridge.ui.quests).toBe(true);
+    expect(heard.at(-1)?.quests).toBe(true);
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(false);
+    expect(bridge.ui.quests).toBe(false);
+  });
+
+  it("should take no J while the player types in chat, nor under a dialogue card", () => {
+    const { keyboard, bridge, blockers } = created("hub");
+    bridge.reportUi({ typing: true });
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(false);
+    bridge.reportUi({ typing: false });
+    blockers.dialogue = blockers.gear = true;
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(false);
+  });
+
+  it("should close the log at the run's end, and refuse J after it", () => {
+    const { keyboard, bridge, facts } = created("run");
+    keyboard.emit("keydown-J");
+    bridge.endPopped();
+    expect(questMounts[0].open).toBe(false);
+    facts.ended = true;
+    keyboard.emit("keydown-J");
+    expect(questMounts[0].open).toBe(false);
+  });
+
+  it("should close the inventory as the log opens, and step aside as the inventory opens after it", () => {
+    const { keyboard, scene } = created("field");
+    keyboard.emit("keydown-I");
+    keyboard.emit("keydown-J");
+    expect([gearMounts[0].inventory, questMounts[0].open]).toEqual([false, true]);
+    scene.update();
+    keyboard.emit("keydown-I");
+    scene.update();
+    expect([gearMounts[0].inventory, questMounts[0].open]).toEqual([true, false]);
+  });
+
+  it("should close the class book as the log opens in a run", () => {
+    const { keyboard } = created("run");
+    keyboard.emit("keydown-K");
+    keyboard.emit("keydown-J");
+    expect([bookMounts[0].open, questMounts[0].open]).toEqual([false, true]);
+  });
+});
+
 // FS-8RZ51 §G R32, R33, R36, R41 (I-8RZ51-7): the passive tree on the UI scene, its P on the UI scene's
 // keyboard, its icon in the corner row, fed the gear's `seen` character, in the gear overlay's family
 describe("the UI scene's passive tree (FS-8RZ51 R32–R36, R41)", () => {
@@ -1829,6 +2124,7 @@ describe("the UI scene's passive tree (FS-8RZ51 R32–R36, R41)", () => {
     });
     const input = Object.assign(new EventEmitter(), { keyboard, manager: { pointers: [] } });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       sys: { settings: { status: 5 } },

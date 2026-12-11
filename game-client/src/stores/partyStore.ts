@@ -246,6 +246,19 @@ export function readyCheckFraction(check: OpenReadyCheck, now: number): number {
   );
 }
 
+/**
+ * Whether a party popup arrived between two of the store's states: a ready check not held before (another
+ * `check_id`), or an invite not waiting before. The same check redrawn, an answer, or an invite let go is none.
+ */
+export function partyPopupArrived(
+  state: Pick<PartyState, "readyCheck" | "invites">,
+  prev: Pick<PartyState, "readyCheck" | "invites">,
+): boolean {
+  const check = state.readyCheck;
+  if (check && check.check_id !== prev.readyCheck?.check_id) return true;
+  return state.invites.some((i) => !prev.invites.some((p) => p.invite_id === i.invite_id));
+}
+
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;
 

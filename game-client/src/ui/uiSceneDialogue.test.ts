@@ -196,6 +196,28 @@ describe("the dialogue card's keys, the UI scene's while it is shown (FS-TQZ5J A
     expect(town.asked).toEqual([{ kind: "pickDialogue", id: "enter" }]);
   });
 
+  // the owner's quests browser check (I-VHYYH-19, 2026-12-11): three quests and "Go on", each its number
+  it("should say a number on each of four actionable rows, Esc on the cancel row, and pick the fourth by its number", () => {
+    const t = onBridge();
+    const town = aTown();
+    t.bridge.report(town.report);
+    t.slot.show({
+      speaker: { name: "Elder" },
+      text: "There is work for a steady hand.",
+      options: [option("a", "Rats"), option("b", "Bell"), option("c", "Lantern"), option("on", "Go on"), option("bye", "Farewell", { register: "cancel" })],
+    });
+
+    expect(t.shown()!.spec.rows.map((r) => r.label)).toEqual([
+      "Rats  [1]",
+      "Bell  [2]",
+      "Lantern  [3]",
+      "Go on  [4]",
+      "Farewell  [Esc]",
+    ]);
+    t.key({ numbered: 3 });
+    expect(town.asked).toEqual([{ kind: "pickDialogue", id: "on" }]);
+  });
+
   it("should send nothing for a number on a dimmed row, or past the actionable rows", () => {
     const t = onBridge();
     const town = aTown();

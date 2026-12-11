@@ -103,6 +103,14 @@ const FIRE = [
   },
 ];
 
+/** The notice hand is the notices' alone: never the interface's, the details pane's included (design-guideline: The notice hand; FS-S7HGK W8). */
+const NOTICE_HAND = [
+  {
+    selector: "MemberExpression[object.name='CANVAS_FONT'][property.name='notice']",
+    message: "The notice hand (CANVAS_FONT.notice) writes the board's notices alone: interface text stays in the body serif (design-guideline: The notice hand).",
+  },
+];
+
 const syntax = (...groups) => ["error", ...groups.flat()];
 
 /** The canvas's default cursor: set by the pointer look alone (FS-KYPQ9 § Change: The pressed hand). */
@@ -186,7 +194,7 @@ const CANVAS_LAYER = [
 module.exports = {
   extends: ["next/core-web-vitals", "prettier"],
   rules: {
-    "no-restricted-syntax": syntax(FETCH, COLOUR, OWN_CURSOR, FIRE),
+    "no-restricted-syntax": syntax(FETCH, COLOUR, OWN_CURSOR, FIRE, NOTICE_HAND),
     "no-restricted-properties": properties(CURSOR_WRITES, SHAKE, EXPLODE),
   },
   overrides: [
@@ -199,28 +207,37 @@ module.exports = {
       rules: { "no-restricted-syntax": "off" },
     },
     {
-      files: CANVAS_LAYER,
+      files: [...CANVAS_LAYER, "lint-fixtures/notice-hand.ts"],
+      rules: { "no-restricted-syntax": syntax(FETCH_SHORT, OWN_CURSOR, FIRE, NOTICE_HAND) },
+    },
+    // the notice hand's writers: the notices and their gallery sheet
+    {
+      files: ["src/ui/NoticeBoardPanel.ts"],
       rules: { "no-restricted-syntax": syntax(FETCH_SHORT, OWN_CURSOR, FIRE) },
+    },
+    {
+      files: ["src/dev/gallery/boardNoticesSheet.ts"],
+      rules: { "no-restricted-syntax": syntax(FETCH, COLOUR, OWN_CURSOR, FIRE) },
     },
     {
       files: ["src/render/**/*.ts", "lint-fixtures/raw-hex-num.ts"],
       excludedFiles: TESTS,
-      rules: { "no-restricted-syntax": syntax(RENDER_FETCH, COLOUR, COLOUR_NUM, OWN_CURSOR, FIRE) },
+      rules: { "no-restricted-syntax": syntax(RENDER_FETCH, COLOUR, COLOUR_NUM, OWN_CURSOR, FIRE, NOTICE_HAND) },
     },
     // the effects module and the two scenes that call it ease no Bounce, Elastic or Back (FS-KYPQ9 §B.3)
     {
       files: ["src/render/effects/**/*.ts", "lint-fixtures/banned-easing.ts"],
       excludedFiles: TESTS,
-      rules: { "no-restricted-syntax": syntax(RENDER_FETCH, COLOUR, COLOUR_NUM, OWN_CURSOR, FIRE, EASING) },
+      rules: { "no-restricted-syntax": syntax(RENDER_FETCH, COLOUR, COLOUR_NUM, OWN_CURSOR, FIRE, EASING, NOTICE_HAND) },
     },
     {
       files: ["src/scenes/HubScene.ts", "src/scenes/BarrowspireScene.ts"],
-      rules: { "no-restricted-syntax": syntax(FETCH_SHORT, OWN_CURSOR, FIRE, EASING) },
+      rules: { "no-restricted-syntax": syntax(FETCH_SHORT, OWN_CURSOR, FIRE, EASING, NOTICE_HAND) },
     },
     // the fire effects: a new one is added here, by name, as a deliberate call
     {
       files: ["src/render/effects/cardAsh.ts"],
-      rules: { "no-restricted-syntax": syntax(RENDER_FETCH, COLOUR, COLOUR_NUM, OWN_CURSOR, EASING) },
+      rules: { "no-restricted-syntax": syntax(RENDER_FETCH, COLOUR, COLOUR_NUM, OWN_CURSOR, EASING, NOTICE_HAND) },
     },
     {
       files: ["src/render/cursors/pointerLook.ts"],

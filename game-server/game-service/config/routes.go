@@ -16,6 +16,7 @@ import (
 	grpcwallet "github.com/darkphotonKN/barrowspire-server/game-service/grpc/wallet"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/chatbus"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components/metrics"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/gameserver"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/handoff"
@@ -25,6 +26,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/matchmaker"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/partypresence"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/partystore"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/quest"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/queuemetrics"
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
@@ -64,6 +66,15 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 
 	// base route
 	api := router.Group("/api")
+
+	// --- QUEST DEFINITIONS ---
+	// read and validated before anything else is built: a faulty definition
+	// stops game-service starting, naming its file and fault (FS-VHYYH §A R1, R6)
+	quests, err := loadQuestCatalogue()
+	if err != nil {
+		return nil, nil, err
+	}
+	slog.Info("quest definitions loaded", "quests", quests.Len())
 
 	// --- DOWNSTREAM CLIENTS ---
 	authClient, err := grpcauth.NewClient(addrs.Auth)
@@ -106,12 +117,30 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 	// outbox is built once in main and shared with the worker that drains it;
 	// the worker is woken once match-end rows commit
 	gameService := game.NewService(db, outbox, outboxWaker, game.DefaultSettlementRetry(ctx), itemsClient)
+	// the process's one fact outlet: every run and field publishes what
+	// certainly happened in it, and a consumer (the quest module) subscribes
+	// here, once, before the worlds run (FS-VHYYH §B R10, ADR-0122)
+	factOutlet := facts.NewOutlet()
+	// the quest module: each seated character's quest state, kept in this
+	// service's own tables, and the quest commands (FS-VHYYH §C, §D, §E R36;
+	// ADR-0121). The server is built with it and it is bound to the server
+	// before anything connects. A turn-in pays its items through
+	// items-service, its gold through wallet-service and its experience
+	// through character-service, as the member (FS-VHYYH §F, ADR-0123)
+	questModule := quest.NewModule(quests, quest.NewRepository(db), quest.Payers{
+		Bag: itemsClient, Purse: walletClient, Progression: characterClient,
+	})
+	// its only source of progress: every fact, counted on the publishing
+	// world's loop (FS-VHYYH §B R10, §E R33, ADR-0122 Decision 6)
+	factOutlet.Subscribe(questModule)
 	// the one announcer: the matchmaker publishes create steps with it, the
 	// server publishes handoff steps to the other pods. FS-K2HKP §Requirements 20.
 	// the game service also settles every field visit through the same
 	// match-end outbox write. FS-X2F2H §F R39, ADR-0031.
 	server, err := gameserver.NewServer(ctx, authClient, matchmaker, gameService, itemsClient, characterClient, pod.ID, pod.Addr, matchAnnouncer,
 		gameserver.WithVisitSettler(gameService),
+		gameserver.WithFactOutlet(factOutlet),
+		gameserver.WithQuests(questModule),
 		// the world channel rides the same Redis the matchmaker and handoff use (FS-5SH4G R13)
 		gameserver.WithChatBus(chatbus.NewRedis(redisClient)),
 		// the party cap, PARTY_SIZE; parties live in the same Redis (FS-R82NV §Change: Party cap 3,
@@ -143,6 +172,12 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("game server: %w", err), closeAll())
 	}
+	// the quest module asks the server where its members stand and sends
+	// them their quest lists through it
+	questModule.Bind(server, server)
+	// the saver writes what the trackers count back to the database, off
+	// every loop, until shutdown (FS-VHYYH §E R34)
+	go questModule.Run(ctx)
 
 	// -- routes --
 	router.GET("/game/ws", auth.WSAuthMiddleware(authClient), server.HandleWebSocketConnection)
@@ -184,6 +219,14 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 		// attempt under way may still commit, so let it finish before the
 		// database closes (FS-GV8WN §C R10)
 		gameService.Drain()
+		// quest progress counted and not yet saved, while the database is
+		// still open (FS-VHYYH §E R34), bounded so a stuck database cannot
+		// hold up exit
+		flushCtx, cancelFlush := context.WithTimeout(context.Background(), questFlushTimeout)
+		if err := questModule.Flush(flushCtx); err != nil {
+			slog.Warn("quest progress not all saved at shutdown", "error", err)
+		}
+		cancelFlush()
 		return closeAll()
 	}
 
@@ -192,6 +235,9 @@ func SetupRouter(ctx context.Context, db *sqlx.DB, addrs Downstreams, ch *amqp.C
 
 // a little over the matchmaker's own delete timeout
 const matchmakerStopTimeout = 3 * time.Second
+
+// how long shutdown waits for the quest module's last save
+const questFlushTimeout = 3 * time.Second
 
 // how long shutdown waits for the hub's loop to close the party registry
 const partiesCloseWait = 3 * time.Second

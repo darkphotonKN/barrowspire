@@ -444,7 +444,9 @@ func CreateTrapEntity(em *ecs.EntityManager, config TrapConfig) *ecs.Entity {
 // stand, and how close a delver must be to talk.
 func CreateFunctionNPCEntity(em *ecs.EntityManager, npc hubNPC) *ecs.Entity {
 	entity := em.CreateEntity()
-	entity.AddComponent(components.NewNPCComponent(npc.Name, npc.Function))
+	component := components.NewNPCComponent(npc.Name, npc.Function)
+	component.ID = npc.ID
+	entity.AddComponent(component)
 	entity.AddComponent(components.NewTransformComponent(npc.X, npc.Y))
 	entity.AddComponent(components.NewInteractableComponent(commonconstants.NPCInteractRange))
 	return entity
@@ -492,6 +494,7 @@ func CreateResidentEntity(em *ecs.EntityManager, resident hubResident) *ecs.Enti
 
 	entity := em.CreateEntity()
 	npc := components.NewNPCComponent(resident.Name, components.NPCFunctionNone)
+	npc.ID = resident.ID
 	npc.Wander = &region
 	npc.Appearance = resident.Appearance
 	entity.AddComponent(npc)
@@ -516,6 +519,7 @@ func CreateResidentEntity(em *ecs.EntityManager, resident hubResident) *ecs.Enti
 func CreateFixedResidentEntity(em *ecs.EntityManager, resident FixedResident) *ecs.Entity {
 	entity := em.CreateEntity()
 	npc := components.NewNPCComponent(resident.Name, resident.Function)
+	npc.ID = resident.ID
 	npc.Appearance = resident.Appearance
 	entity.AddComponent(npc)
 	entity.AddComponent(components.NewTransformComponent(resident.X, resident.Y))

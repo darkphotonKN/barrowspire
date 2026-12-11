@@ -24,6 +24,11 @@ import { UiCornerRow } from "@/ui/uiSceneCorner";
 import { UiDialogueSlot, handKeys } from "@/ui/uiSceneDialogue";
 import { UiMenuSlot } from "@/ui/uiSceneMenu";
 import { UiNoticeLayer, drawNotice } from "@/ui/uiSceneNotices";
+import { sayQuestNotices } from "@/ui/questNotices";
+import { QuestNoticeHold, holdQuestNotices } from "@/ui/questNoticeHold";
+import { drawQuestBanner } from "@/ui/QuestBanner";
+import { UiQuestBannerSlot, hearQuestBanners } from "@/ui/uiSceneQuestBanner";
+import { hearQuestReady } from "@/ui/questReadyChime";
 import { UiPartySlot, partyPanelWiring, partyPromptWiring, type PartyPieces } from "@/ui/uiSceneParty";
 import { UiScenePointer } from "@/ui/uiScenePointer";
 import { UiGearSlot, type GearKey } from "@/ui/uiSceneGear";
@@ -34,6 +39,14 @@ import { mountPassiveTree } from "@/ui/PassiveTreeOverlay";
 import { UiBookSlot, type BookOthers } from "@/ui/uiSceneBook";
 import { mountClassBook } from "@/ui/ClassBookPanel";
 import { passiveTreeCommands } from "@/ui/passiveTreeCommands";
+import { UiQuestLogSlot } from "@/ui/uiSceneQuests";
+import { mountQuestLog } from "@/ui/QuestLogPanel";
+import { mountQuestTracker } from "@/ui/QuestTracker";
+import { UiQuestTrackerSlot } from "@/ui/uiSceneTracker";
+import { createQuestTrackStore } from "@/stores/questTrackStore";
+import { useGameStore } from "@/stores/gameStore";
+import { questLogCommands } from "@/ui/questLogCommands";
+import { QUEST_LOG_KEY } from "@/ui/questLogKey";
 import { socketManager } from "@/utils/class/SocketManager";
 import { isTextEntry } from "@/ui/partyPanelLayout";
 import { mountGearPieces } from "@/ui/gearPieces";
@@ -54,6 +67,9 @@ import { LoreLines } from "@/ui/loreLine";
 import { mountLore } from "@/ui/uiSceneLore";
 import { LoreDust } from "@/render/effects/loreDust";
 import { UiWaresSlot } from "@/ui/uiSceneWares";
+import { UiNoticeBoardSlot } from "@/ui/uiSceneNoticeBoard";
+import { mountNoticeBoard, noticeBoardWarmer } from "@/ui/NoticeBoardPanel";
+import { questsPort } from "./questPort";
 import { UiPickSlot } from "@/ui/uiSceneOffering";
 import { PickPanel } from "@/ui/PickPanel";
 import { UiTutorialSlot } from "@/ui/uiSceneTutorial";
@@ -66,8 +82,9 @@ import { onSceneEnd } from "./sceneEnd";
 
 /**
  * The UI scene's keys (R17, R18, A2 R31): Esc, its own outright; Enter, 1–3 and ←/→, the menu's while
- * it is open; E, Enter and 1–3, the town's dialogue card's while it is shown (a field's E is heard on its
- * key event instead, FS-6J5F3 §B R15).
+ * it is open; E, Enter and 1–4, the dialogue card's while it is shown (a field's E is heard on its key
+ * event instead, FS-6J5F3 §B R15). 4 is the card's alone: no world binds it, and the menu has no fourth
+ * row (the owner's quests browser check, 2026-12-11).
  */
 interface MenuKeyObjects {
   esc: Phaser.Input.Keyboard.Key;
@@ -75,6 +92,8 @@ interface MenuKeyObjects {
   numbers: Phaser.Input.Keyboard.Key[];
   left: Phaser.Input.Keyboard.Key;
   right: Phaser.Input.Keyboard.Key;
+  /** The notice board window's tabs' key, Daily and Weekly (FS-S7HGK §Change X22, W9; owner 2026-12-12). */
+  tab: Phaser.Input.Keyboard.Key;
   /** The town's polled keys, standing only while the town is reported (§ Change: Phase 3, R56). */
   town?: TownKeyObjects;
 }
@@ -138,6 +157,12 @@ export class UIScene extends Phaser.Scene {
   private tree?: UiTreeSlot;
   /** The class book, built for the run (FS-X2CMM §G R36–R39). */
   private book?: UiBookSlot;
+  /** The quest log, built for each world (FS-VHYYH §G R48–R51). */
+  private quests?: UiQuestLogSlot;
+  /** The quest tracker, built for each world under its top-right column (FS-VHYYH §G, owner 2026-12-11). */
+  private tracker?: UiQuestTrackerSlot;
+  /** The quest notices waiting for an arrival card to leave (FS-VHYYH R57, owner 2026-12-11). */
+  private noticeHold?: QuestNoticeHold;
   /** The run's controls panel (FS-TQZ5J § Change: Phase 3, R50, R56). */
   private controls?: UiControlsSlot;
   /** The run's settlement record (FS-TQZ5J § Change: Phase 3, R57). */
@@ -148,6 +173,8 @@ export class UIScene extends Phaser.Scene {
   private chat?: UiChatSlot;
   /** The run's wares panel, drawn from the run's data (FS-9JV5K §F R22). */
   private wares?: UiWaresSlot;
+  /** The town's notice board window, read from the quest store (FS-S7HGK §Change: The notice board window). */
+  private board?: UiNoticeBoardSlot;
   /** The run's pick at the Altar of Transferring Light, drawn from the run's data (FS-544VP §E R29). */
   private pick?: UiPickSlot;
   /** The tutorial card, over every piece; it owns the screen while it stands (FS-PG5A4 §A–§C). */
@@ -185,10 +212,12 @@ export class UIScene extends Phaser.Scene {
       character: () => this.gear?.isCharacterOpen() ?? false,
       tree: () => this.tree?.isOpen() ?? false,
       book: () => this.book?.isOpen() ?? false,
+      quests: () => this.quests?.isOpen() ?? false,
     });
     this.mountInterface(bridge);
     this.mountWaresSlot(bridge);
     this.mountPickSlot(bridge);
+    this.mountNoticeBoardSlot(bridge);
     this.mountMailboxSlot(bridge);
     this.mountChatSlot(bridge);
     // the ability bar, the bars and the level bar, drawn from what each world hands (§ Change: Batch 5, R67;
@@ -216,6 +245,14 @@ export class UIScene extends Phaser.Scene {
     // of the delve, silently; its sweeps run down (FS-X2CMM R36, R38)
     this.book?.sync();
     this.book?.frame();
+    // the quest log steps aside for a window opened since the last frame, silently (FS-VHYYH R48)
+    this.quests?.sync();
+    // the quest tracker follows the world's top-right column as it grows and shrinks
+    this.tracker?.sync();
+    // the notice board window's countdown, redrawn as the clock passes each whole minute (FS-S7HGK W9)
+    this.board?.sync();
+    // the quest notices held for an arrival card go on once it has left (FS-VHYYH R57)
+    this.noticeHold?.frame();
     this.readKeys();
     // whether a card stands into the next frame's key events (FS-6J5F3 §B R15)
     this.cardStood = this.dialogue?.isOpen() ?? false;
@@ -242,6 +279,19 @@ export class UIScene extends Phaser.Scene {
       book: this.book?.isOpen() ?? false,
       wares: this.wares?.isOpen() ?? false,
       pick: this.pick?.isOpen() ?? false,
+      quests: this.quests?.isOpen() ?? false,
+      board: this.board?.isOpen() ?? false,
+    };
+  }
+
+  /** Every window but the quest log, open or not: what it steps aside for (FS-VHYYH R48). */
+  private questOthers(): Readonly<Record<string, boolean>> {
+    const { quests: _quests, ...open } = this.openWindows();
+    return {
+      ...open,
+      tree: this.tree?.isOpen() ?? false,
+      book: this.book?.isOpen() ?? false,
+      controls: this.controls?.isOpen() ?? false,
     };
   }
 
@@ -255,8 +305,8 @@ export class UIScene extends Phaser.Scene {
    * The keys this frame (R17, R18, R21, A2 R31), each read every frame so a press never waits to answer
    * a later one: with the destroy confirm open Esc its Keep and every other key nothing (FS-DQ0VV R17);
    * with a tutorial card standing Enter its press and every other key nothing (FS-PG5A4 R6, R14); else
-   * Esc's step; with a dialogue card shown E, Enter and 1–3 its; with the menu slot filled
-   * Enter, 1–3 and ←/→ its. Read once a frame in update,
+   * Esc's step; with a dialogue card shown E, Enter and 1–4 its; with the town's notice board window open E
+   * and Tab its (FS-S7HGK W9, W16); with the menu slot filled Enter, 1–3 and ←/→ its. Read once a frame in update,
    * never on a key event: Phaser hands a key event to the scenes' keyboards in the order they
    * started, which a world switch turns round (§ Spike findings (b)), while it steps the scenes'
    * updates in the scene list's order, the same in every session.
@@ -272,6 +322,7 @@ export class UIScene extends Phaser.Scene {
     const numbered = keys.numbers.map((key) => down(key)).indexOf(true);
     const left = down(keys.left);
     const right = down(keys.right);
+    const tab = down(keys.tab);
     // the town's E, I, B and C, standing only while the town is reported (§ Change: Phase 3, R56); a
     // field's E, its card's only, heard on its key event while a card stood (FS-6J5F3 §B R15)
     const town = keys.town;
@@ -290,6 +341,12 @@ export class UIScene extends Phaser.Scene {
     const carded = this.dialogue?.isOpen() ?? false;
     handKeys({ esc, e, enter, numbered, nudge: left === right ? undefined : left ? -1 : 1 }, this.dialogue, this.menu);
     if (!town || this.bridge()?.world?.world !== "hub") return;
+    // the notice board window's E closes it and its Tab flips its tabs; E is no one else's under it (W16).
+    // Esc was its step in the menu slot's order above, so a frame's Esc and E never both close it
+    if (this.board?.isOpen()) {
+      if (!esc) this.board.keys({ e, tab });
+      return;
+    }
     // the town polled its gear keys once a frame, and gave E to the open inventory after a shown card
     if (inventory) this.gear?.key("inventory");
     if (character) this.gear?.key("character");
@@ -316,9 +373,11 @@ export class UIScene extends Phaser.Scene {
     const keys: MenuKeyObjects = {
       esc: keyboard.addKey(codes.ESC),
       enter: keyboard.addKey(codes.ENTER, false),
-      numbers: [codes.ONE, codes.TWO, codes.THREE].map((code) => keyboard.addKey(code, false)),
+      numbers: [codes.ONE, codes.TWO, codes.THREE, codes.FOUR].map((code) => keyboard.addKey(code, false)),
       left: keyboard.addKey(codes.LEFT, false),
       right: keyboard.addKey(codes.RIGHT, false),
+      // uncaptured, as the run's Tab: the game frame keeps it from moving the page's focus (keepTab)
+      tab: keyboard.addKey(codes.TAB, false),
     };
     this.keys = keys;
     this.events.on(Phaser.Scenes.Events.SLEEP, () => keyboard.removeCapture(codes.ESC));
@@ -352,6 +411,13 @@ export class UIScene extends Phaser.Scene {
       const focused = typeof document === "undefined" ? null : document.activeElement;
       if (this.bridge()?.ui.typing || isTextEntry(focused as HTMLElement | null)) return;
       this.book?.key();
+    });
+    // the quest log's key (J, a tunable), the UI scene's alone in every world, uncaptured as P is, and no key
+    // while the player types in chat or a text field holds the focus (FS-VHYYH R48)
+    keyboard.on(`keydown-${QUEST_LOG_KEY.key}`, () => {
+      const focused = typeof document === "undefined" ? null : document.activeElement;
+      if (this.bridge()?.ui.typing || isTextEntry(focused as HTMLElement | null)) return;
+      this.quests?.key();
     });
     // the town's keys while it stands, I, B and C captured as its `addKey` did; removed and let go as
     // it leaves, so a field's and the run's held keys repeat again (R56)
@@ -430,12 +496,25 @@ export class UIScene extends Phaser.Scene {
       this.gear?.pointerMove(at.x, at.y, over);
       this.tree?.pointerMove(at.x, at.y, over);
       this.book?.pointerMove(at.x, at.y, over);
+      this.quests?.pointerMove(at.x, at.y, over);
+      this.board?.pointerMove(at.x, at.y, over);
+      this.tracker?.pointerMove(at.x, at.y, over);
     });
     input.on("pointerdown", (p: Phaser.Input.Pointer, over: unknown[]) => {
       const at = viewport.toLogical(p);
       this.gear?.pointerDown(at.x, at.y, p.button === 0, over);
       this.tree?.pointerDown(at.x, at.y, over);
       this.book?.pointerDown(at.x, at.y, over);
+      this.quests?.pointerDown(at.x, at.y, over);
+      this.board?.pointerDown(at.x, at.y, over);
+      this.tracker?.pointerDown(at.x, at.y, over);
+    });
+    // the wheel over the open quest log scrolls its chosen quest's pane (FS-VHYYH R49, owner 2026-12-11); the
+    // chat window and the gear overlay each leave a wheel whose top object is another piece's
+    input.on("wheel", (p: Phaser.Input.Pointer, over: unknown[], _dx: number, dy: number) => {
+      const at = viewport.toLogical(p);
+      this.quests?.pointerWheel(at.x, at.y, dy, over);
+      this.board?.pointerWheel(at.x, at.y, dy, over);
     });
     input.on("pointerout", (p: Phaser.Input.Pointer) => pointer.left(p));
   }
@@ -468,12 +547,16 @@ export class UIScene extends Phaser.Scene {
       tree: { isOpen: () => tree.isOpen(), close: () => void tree.close() },
       // Esc's book step, over the party panel (FS-X2CMM R36)
       book: { isOpen: () => book.isOpen(), close: () => void book.close() },
+      // Esc's quest log step, over the book (FS-VHYYH R51)
+      quests: { isOpen: () => quests.isOpen(), close: () => void quests.close() },
       // Esc's first step (FS-84N1G R17)
       controls: { isOpen: () => this.controls?.isOpen() ?? false, dismiss: () => this.controls?.dismiss() },
       // the run's wares panel, after the letter panel (FS-9JV5K §F R22)
       wares: { isOpen: () => this.wares?.isOpen() ?? false, close: () => this.wares?.close() },
       // the run's pick at the Altar of Transferring Light, beside it (FS-544VP §E R29)
       pick: { isOpen: () => this.pick?.isOpen() ?? false, close: () => this.pick?.close() },
+      // the town's notice board window, after the letter panel (FS-S7HGK W16)
+      board: { isOpen: () => this.board?.isOpen() ?? false, close: () => this.board?.close() },
     });
     const party = new UiPartySlot((world) => this.partyPieces(bridge, world));
     // the gear overlay and its source, and the container view, for each world (§ Change: Phase 3, R50)
@@ -499,7 +582,7 @@ export class UIScene extends Phaser.Scene {
     // commands over the app's socket, their refusals claimed here, open or not (R38; ADR-0085 Decision 2)
     const tree = new UiTreeSlot(bridge, (_world, wiring) => mountPassiveTree(this, wiring), {
       gear: { close: () => gear.close() },
-      marker: (on) => corner.mark(on),
+      marker: (on) => corner.mark("tree", on),
       commands: passiveTreeCommands(socketManager),
     });
     // the class book for the run, fed the character the gear is, its opening closing the gear and the tree, its
@@ -522,7 +605,34 @@ export class UIScene extends Phaser.Scene {
       },
       { isOpen: () => tree.isOpen(), toggle: () => tree.toggle() },
       { isOpen: () => book.isOpen(), toggle: () => book.toggle() },
+      // the quest log icon, at the row's left end (FS-VHYYH R52)
+      { isOpen: () => quests.isOpen(), toggle: () => quests.toggle() },
     );
+    // the quest log for each world, fed the quest store, its opening closing the gear, the tree and the book,
+    // stepping aside for any window opened after it (FS-VHYYH R48–R51); it abandons through its own commands
+    // over the app's socket (R50; ADR-0085 Decision 2)
+    // the tracked quests (FS-VHYYH §G, owner 2026-12-11): the client's own, kept in this browser for the
+    // character seated, shared by the log's Track and the quest tracker
+    const tracking = createQuestTrackStore({
+      storage: () => (typeof window === "undefined" ? null : window.localStorage),
+      character: () => useGameStore.getState().activeCharacterId,
+    });
+    const quests = new UiQuestLogSlot(bridge, (_world, wiring) => mountQuestLog(this, wiring), {
+      gear: { close: () => gear.close() },
+      tree: { close: () => tree.close() },
+      book: { close: () => book.close() },
+      others: () => this.questOthers(),
+      commands: questLogCommands(socketManager),
+      // the corner icon's ember mark while a held quest is ready to turn in (R53)
+      marker: (on) => corner.mark("quests", on),
+      tracking,
+    });
+    // the tracked quests on the screen under the world's top-right column, a name opening the log on its
+    // quest under J's refusals (FS-VHYYH §G, owner 2026-12-11)
+    const tracker = new UiQuestTrackerSlot(bridge, (_world, wiring) => mountQuestTracker(this, wiring), {
+      tracking,
+      reveal: (questId) => quests.reveal(questId),
+    });
     // the run's settlement record, drawn from its data at its anchor (§ Change: Phase 3, R57), and its
     // controls panel, the UI scene's own (R56)
     const record = new UiRecordSlot(
@@ -539,6 +649,22 @@ export class UIScene extends Phaser.Scene {
     this.badge = badge;
     const dialogue = new UiDialogueSlot(bridge, (spec) => showDialogueCard(this, spec));
     const notices = new UiNoticeLayer(bridge, (notice, gone) => drawNotice(this, notice, gone));
+    // the quest notices, said by the socket in any world, each in the reported world's look (FS-VHYYH R57),
+    // the line and the banner both waiting while the world's arrival card is up (owner 2026-12-11)
+    const noticeHold = new QuestNoticeHold(bridge, () => this.time.now);
+    this.noticeHold = noticeHold;
+    const stopHold = holdQuestNotices(noticeHold);
+    const stopQuestNotices = sayQuestNotices(bridge, noticeHold);
+    // the quest complete banner at the top centre as a quest becomes ready, beside its notice line, in any
+    // world, over the HUD and under every window, one at a time (FS-VHYYH R57, owner 2026-12-11)
+    const banners = new UiQuestBannerSlot(
+      bridge,
+      (name, gone) => drawQuestBanner(this, name, gone),
+      (ms, run) => this.time.delayedCall(ms, run),
+    );
+    const stopBanners = hearQuestBanners(banners, bridge, noticeHold);
+    // a quest made ready sounds a small cue as its line is said (FS-VHYYH R57, owner 2026-12-11)
+    const stopReady = hearQuestReady(bridge, noticeHold);
     this.menu = menu;
     this.corner = corner;
     this.dialogue = dialogue;
@@ -547,11 +673,15 @@ export class UIScene extends Phaser.Scene {
     this.confirm = confirm;
     this.tree = tree;
     this.book = book;
+    this.quests = quests;
+    this.tracker = tracker;
     corner.show(bridge.world);
     // the container view's root first, so the gear overlay's objects, made at each open, draw over it
     gear.show(bridge.world);
     tree.show(bridge.world);
     book.show(bridge.world);
+    quests.show(bridge.world);
+    tracker.show(bridge.world);
     party.show(bridge.world);
     const stop = bridge.onWorld((report) => {
       menu.sync();
@@ -561,6 +691,8 @@ export class UIScene extends Phaser.Scene {
       gear.show(report);
       tree.show(report);
       book.show(report);
+      quests.show(report);
+      tracker.show(report);
       party.show(report);
       record.world(report);
       controls.world(report);
@@ -587,6 +719,7 @@ export class UIScene extends Phaser.Scene {
         gear.endPopped();
         tree.endPopped();
         book.endPopped();
+        quests.endPopped();
         controls.close();
       },
       abilityBar: (live) => this.badge?.abilityBar(live),
@@ -602,6 +735,9 @@ export class UIScene extends Phaser.Scene {
       confirm.relayout();
       tree.relayout();
       book.relayout();
+      quests.relayout();
+      tracker.relayout();
+      banners.relayout();
       record.relayout();
       controls.relayout();
       badge.relayout();
@@ -609,6 +745,12 @@ export class UIScene extends Phaser.Scene {
     onSceneEnd(this, () => {
       stop();
       stopScreen();
+      stopHold();
+      this.noticeHold = undefined;
+      stopQuestNotices();
+      stopBanners();
+      stopReady();
+      banners.destroy();
       menu.close();
       dialogue.close();
       notices.clear();
@@ -618,6 +760,8 @@ export class UIScene extends Phaser.Scene {
       confirm.dismiss();
       tree.destroy();
       book.destroy();
+      quests.destroy();
+      tracker.destroy();
       record.destroy();
       controls.destroy();
       badge.destroy();
@@ -626,6 +770,8 @@ export class UIScene extends Phaser.Scene {
       this.confirm = undefined;
       this.tree = undefined;
       this.book = undefined;
+      this.quests = undefined;
+      this.tracker = undefined;
       this.controls = undefined;
       this.record = undefined;
       this.menu = undefined;
@@ -656,6 +802,32 @@ export class UIScene extends Phaser.Scene {
       stopScreen();
       wares.destroy();
       this.wares = undefined;
+    });
+  }
+
+  /**
+   * The town's notice board window (FS-S7HGK §Change: The notice board window, W6–W18): opened and taken down
+   * as the town says, drawn here from the quest store, its close asked of the town; taken down as the town
+   * leaves and with the game.
+   */
+  private mountNoticeBoardSlot(bridge: UiBridge): void {
+    // its Accept and Turn in through the quest commands the board's card sent, over the app's socket (W15;
+    // ADR-0085 Decision 3); its reward icons cut from the resident art
+    const board = new UiNoticeBoardSlot(bridge, (wiring) => mountNoticeBoard(this, () => this.residentArt(), wiring), {
+      commands: questsPort(socketManager),
+      // its painted wood and papers made ahead, a few ms a frame, while it is shut in the town (owner, 2026-12-12)
+      warmer: noticeBoardWarmer(this),
+    });
+    this.board = board;
+    board.world(bridge.world);
+    const stop = bridge.onWorld((report) => board.world(report));
+    const stopScreen = bridge.onScreen({ noticeBoard: (message) => board.hear(message) });
+    relayoutOn(this, () => board.relayout());
+    onSceneEnd(this, () => {
+      stop();
+      stopScreen();
+      board.destroy();
+      this.board = undefined;
     });
   }
 

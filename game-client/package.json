@@ -18,7 +18,9 @@
     "lint:fence": "./lint-fence.sh",
     "bake": "node --max-old-space-size=16384 tools/bake/bake.mjs",
     "contact:pages": "node tools/contact/pageRoundels.mjs",
-    "contact:tome": "node tools/contact/openTome.mjs"
+    "contact:tome": "node tools/contact/openTome.mjs",
+    "contact:quests": "node tools/contact/questLogIcon.mjs",
+    "contact:board": "node tools/contact/boardNotices.mjs"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",

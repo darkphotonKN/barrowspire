@@ -23,6 +23,7 @@ vi.mock("@/utils/characterTextures", () => ({
 
 const npc = (fn: NPCState["function"], appearance?: string): NPCState => ({
   entity_id: "npc-1",
+  npc_id: "old_mosswick",
   name: "Old Mosswick",
   function: fn,
   ...(appearance ? { appearance } : {}),

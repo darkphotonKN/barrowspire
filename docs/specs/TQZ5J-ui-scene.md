@@ -541,8 +541,9 @@ chat's phase), the party panel's own lines, and the disconnect notice (its own s
     - `options`: each `{ id, label, register, enabled }`. The owner's `{ id, label }` keeps the two
       facts today's look reads: `register` (`actionable` | `cancel`, the row's colour and its key)
       and `enabled` (false: the row is dimmed, neither lit nor pressable). Labels go bare; the UI
-      scene adds the key on each by today's rule (`[E]` for a lone actionable row, `[1]`–`[3]` for
-      several, `[Esc]` for the cancel row).
+      scene adds the key on each by today's rule (`[E]` for a lone actionable row, `[1]`–`[4]` for
+      several, `[Esc]` for the cancel row). (Owner, 2026-12-11, at the quests browser check: `[4]`
+      added, was `[1]`–`[3]`; the Elder's three quests and its "Go on" make four actionable rows.)
     Plain data only: no callback, no live reader (`enabled` today is a function the card reads;
     it becomes a value the world sends again). The world sends the card again whenever any part of
     it changes (a reply now awaited, a page turned). A card with the same speaker, text and option
@@ -554,11 +555,12 @@ chat's phase), the party panel's own lines, and the disconnect notice (its own s
     the call (R11). An id not on the card the world shows now is ignored. Esc sends `close: dialogue`
     (R17), today's dismiss. **[owner design; code]**
 31. **Its keys.** While a dialogue is shown its keys are the UI scene's, as the menu's are (R18, R21):
-    E and Enter pick the first actionable row (with none, they close it), 1–3 an actionable row by
-    number, Esc closes it, exactly as `HubScene.showDialogue`'s `confirm`, `pick` and `dismiss` do
-    today. Shared by state: the town's own E, Enter and 1–3 handlers stay guarded by its dialogue
-    being open (the town knows: it asked for it), so a key is never acted on by both. No
-    `stopPropagation`. **[owner design; spike (b)]**
+    E and Enter pick the first actionable row (with none, they close it), 1–4 an actionable row by
+    number (Owner, 2026-12-11, at the quests browser check: was 1–3; no world binds 4, so it is the
+    card's alone, and the menu, whose rows stop at three, reads it as nothing), Esc closes it,
+    exactly as `HubScene.showDialogue`'s `confirm`, `pick` and `dismiss` do today. Shared by state:
+    the town's own E, Enter and 1–3 handlers stay guarded by its dialogue being open (the town
+    knows: it asked for it), so a key is never acted on by both. No `stopPropagation`. **[owner design; spike (b)]**
 32. **The card in the UI scene.** Drawn by the UI scene where and as today (bottom right, the popup
     band, its rows' hit areas over it, its bust's mask), and laid out again on a new view. It stands
     over the corner row again, as it did when both were the town's: slice 3's hold of every icon
@@ -593,8 +595,9 @@ chat's phase), the party panel's own lines, and the disconnect notice (its own s
 - [ ] The town no longer calls `showDialogueCard`; no world scene draws a notice of its own.
 - [ ] The dialogue and the notices cross the interface as plain data: no function in either message
       (by the types and the diff).
-- [ ] E, Enter, 1–3 and Esc on an open card do what they do today, never acted on by both the card
-      and the town, in the first world after a page load and after a world switch.
+- [ ] E, Enter, 1–4 and Esc on an open card do what they do today (Owner, 2026-12-11, at the quests
+      browser check: was 1–3), never acted on by both the card and the town, in the first world
+      after a page load and after a world switch.
 - [ ] A notice said just before a world switch is gone in the next world; a dialogue open as the town
       leaves closes with no sound.
 - [ ] Before/after screenshots (R23): the card (the door with its three ways, one dimmed while its

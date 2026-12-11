@@ -235,17 +235,76 @@ export interface KeyTipLines {
   stays: string;
 }
 
+/** A quest item's tip lines, top to bottom (FS-JSMBB R19). */
+export interface QuestItemTipLines {
+  name: string;
+  /** "Quest item · <the quest's name>". */
+  quest: string;
+  description: string;
+  /** A collected item's source line, last; none for a delivery item. */
+  source?: string;
+}
+
 /**
  * A carried key's tip (FS-310T5 §B R14), drawn with its top-left at (0, 0): the item tip's ground and
  * type, three lines. The name in vellum, as a lead (a key has no rarity, so no rarity colour); what it
  * opens as body; that it stays in the barrow in the tip's muted ink. The accent edge in the plain frame.
  */
 export function buildKeyTip(scene: Phaser.Scene, key: KeyTipLines, width = 260): ItemTip {
+  return plainTip(scene, width, [
+    { words: key.name, size: SIZE.name, color: palette.hudText, fontStyle: "bold" },
+    { words: key.opens, size: SIZE.body, color: palette.hudText, gap: SECTION_GAP },
+    { words: key.stays, size: SIZE.small, color: palette.hudLabel, fontStyle: "italic", gap: SECTION_GAP },
+  ]);
+}
+
+/**
+ * A quest item's tip (FS-JSMBB R19), drawn with its top-left at (0, 0), in the bag's item tip style: its
+ * ground and type, as a key's. The name as a lead in vellum (a quest item has no rarity); the line
+ * "Quest item · <quest>" in the label tone, the small step, where an item's badge stands; the description
+ * as body; and for a collected item its source line last, in the muted ink.
+ */
+export function buildQuestItemTip(scene: Phaser.Scene, item: QuestItemTipLines, width = 260): ItemTip {
+  return plainTip(scene, width, [
+    { words: item.name, size: SIZE.name, color: palette.hudText, fontStyle: "bold" },
+    { words: item.quest, size: SIZE.small, color: palette.hudLabel },
+    { words: item.description, size: SIZE.body, color: palette.hudText, gap: SECTION_GAP },
+    ...(item.source ? [{ words: item.source, size: SIZE.small, color: palette.hudLabel, fontStyle: "italic", gap: SECTION_GAP }] : []),
+  ]);
+}
+
+/**
+ * The tip of an item the client cannot place by its name (FS-S7HGK §Change W14, Edge States: a quest's reward item
+ * drawn `generic`), drawn with its top-left at (0, 0): its name, and its quantity past one, in the item tip's ground
+ * and type. The accent edge in the plain frame: nothing is known of its rarity.
+ */
+export function buildNameTip(scene: Phaser.Scene, name: string, quantity = 1, width = 220): ItemTip {
+  return plainTip(scene, width, [
+    { words: name, size: SIZE.name, color: palette.hudText, fontStyle: "bold" },
+    ...(quantity > 1 ? [{ words: `x${quantity}`, size: SIZE.small, color: palette.hudLabel }] : []),
+  ]);
+}
+
+/** One line of a plain tip: its words, type and ink, and the gap above it (none by default). */
+interface PlainTipLine {
+  words: string;
+  size: number;
+  color: number;
+  fontStyle?: string;
+  gap?: number;
+}
+
+/**
+ * A tip of plain lines in the item tip's ground and type, top-left at (0, 0), the accent edge in the
+ * plain frame: what has no rarity, a carried key's and a quest item's.
+ */
+function plainTip(scene: Phaser.Scene, width: number, lines: readonly PlainTipLine[]): ItemTip {
   const left = PAD + EDGE;
   const inner = width - left - PAD;
   const children: Phaser.GameObjects.GameObject[] = [];
   let y = PAD;
-  const line = (words: string, size: number, color: number, fontStyle?: string) => {
+  for (const { words, size, color, fontStyle, gap = 0 } of lines) {
+    y += gap;
     const text = scene.add.text(left, Math.round(y), words, {
       fontFamily: CANVAS_FONT.body,
       fontSize: `${size}px`,
@@ -255,12 +314,7 @@ export function buildKeyTip(scene: Phaser.Scene, key: KeyTipLines, width = 260):
     });
     children.push(text);
     y += text.height + LINE_GAP;
-  };
-  line(key.name, SIZE.name, palette.hudText, "bold");
-  y += SECTION_GAP;
-  line(key.opens, SIZE.body, palette.hudText);
-  y += SECTION_GAP;
-  line(key.stays, SIZE.small, palette.hudLabel, "italic");
+  }
 
   const height = Math.round(y + PAD - LINE_GAP);
   const bg = tipGround(scene, width, height);

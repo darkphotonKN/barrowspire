@@ -39,6 +39,7 @@
 ## Progression
 
 - [x] Run experience granted once per run and character → FS-BDA7X
+- [x] Experience granted once per key outside a run → FS-VHYYH
 - [x] Passive tree spend and persisted ranks → FS-8RZ51
 - [x] Specialization in the character read → FS-E1ZDG
 

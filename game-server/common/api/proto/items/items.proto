@@ -89,6 +89,13 @@ service ItemsService {
   // mints nothing and answers the first grant's ids, already_granted set
   // (FS-1GZGD R18-R20, ADR-0044).
   rpc GrantItems(GrantItemsRequest) returns (GrantItemsResponse);
+  // Mints item snapshots into the bag of character_id, one of the forwarded
+  // token's member's characters, held by it, in one transaction, all or nothing
+  // (BAG_FULL, measured against the 30-item bag cap). Keyed like GrantItems and
+  // sharing its grant ids: a repeat mints nothing and answers the first grant's
+  // ids, already_granted set; a refused grant id stays free to be used again
+  // (FS-VHYYH R40, ADR-0123). Not served over HTTP.
+  rpc GrantItemsToBag(GrantItemsToBagRequest) returns (GrantItemsToBagResponse);
 }
 
 // ============ Layered Message Definitions ============
@@ -766,6 +773,27 @@ message GrantItemsRequest {
 }
 
 message GrantItemsResponse {
+  // The minted instances, quantity per entry, in request order; on a repeat,
+  // the first grant's ids in the same order.
+  repeated string item_ids = 1;
+  // True when grant_id was already granted and this call minted nothing.
+  bool already_granted = 2;
+}
+
+// The member is the forwarded token's, never a field here; character_id must
+// be one of that member's characters (FS-VHYYH R40).
+message GrantItemsToBagRequest {
+  // The caller's unique key for this grant (ADR-0009), 1-200 characters. One
+  // key space with GrantItems.
+  string grant_id = 1;
+  // The character whose bag receives the items.
+  string character_id = 2;
+  // 1-30 entries; their quantities together are the grant's slot count, at
+  // most a bag's cap.
+  repeated GrantItem items = 3;
+}
+
+message GrantItemsToBagResponse {
   // The minted instances, quantity per entry, in request order; on a repeat,
   // the first grant's ids in the same order.
   repeated string item_ids = 1;

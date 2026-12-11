@@ -199,6 +199,8 @@ describe("the copy (R36, R40)", () => {
     [20 * DAY, 20, "20 days left", false],
     [3 * DAY, 3, "3 days left", true],
     [HOUR, 1, "1 day left", true],
+    [3650 * DAY, 3650, "3650 days left", false],
+    [3651 * DAY, 3651, "Kept until taken", false],
   ])("days until expiry for %s ms", (left, days, text, warning) => {
     expect(daysLeft(at(NOW + left), NOW)).toBe(days);
     expect(expiryLine(days)).toEqual({ text, warning });
@@ -244,7 +246,7 @@ describe("letterDetail (R36, R37, S8)", () => {
       NOW,
     );
     expect(detail.title).toBe("A word from the Wardens");
-    expect(detail.sender).toBe("The Spire");
+    expect(detail.sender).toBe("System");
     expect(detail.sent).toBe(sentDate(at(NOW - HOUR)));
     expect(detail.expiry).toEqual({ text: "2 days left", warning: true });
     expect(detail.body).toBe("Rest well.");

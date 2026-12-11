@@ -1,0 +1,53 @@
+# FS-S7HGK §Change X24–X27: the weekly pool's tier-two climb, level 5 and up
+# (cadence: weekly). The Veteran's notice: pass the Spire's third floor three
+# times (floor_passed, floor 3, count 3). Each pass is one fact of count 1
+# and a run passes a floor at most once, so it takes three climbs (X25): in a
+# three-floor run by its way out, in a taller one by its stairs; every run is
+# at least three floors high. Gold and a Grand Heal Potion (X26), no
+# experience (X5). Names, text, counts and amounts are drafts (X27).
+id: board_weekly_three_times_past_the_third
+name: Three Times Past the Third
+rarity: epic
+summary: Climb past the Spire's third floor three times.
+description: |-
+  The Veteran's last dare, for the week: climb past the Spire's third
+  floor, not once but three times. It takes three climbs, each one
+  past the third floor, and he will not count a step back down.
+
+  Where: the Spire's third floor, through the door at the north end
+  of the town.
+giver: notice_board
+poster: veteran
+cadence: weekly
+prerequisites:
+  min_level: 5
+objectives:
+  - kind: floor_passed
+    filter:
+      floor: "3"
+    count: 3
+    label: Climb past the third floor
+    note: |-
+      Three times past the third floor, three climbs. The Veteran's
+      purse is pinned to the notice board.
+rewards:
+  gold: 1300
+  items:
+    - template: aa900000-0000-0000-0000-000000000004
+      quantity: 1
+quest_lines:
+  offer:
+    - |-
+      Once past the third floor is luck. I did it once. Three times in
+      a week is something else, and I never managed it.
+    - |-
+      Three climbs, three times past the third. Then come back and take
+      what I've pinned here. — the Veteran
+  in_progress: |-
+    The Veteran's notice. Three stairs are drawn under it, and someone
+    has started crossing them off.
+  turn_in:
+    - |-
+      The Veteran's purse is where the notice said, and his own flask
+      with it, the one he carried up the Spire.
+    - "\"Three times. You've done what I couldn't. Keep the flask.\" — the Veteran"

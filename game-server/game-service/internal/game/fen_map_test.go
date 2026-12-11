@@ -464,7 +464,7 @@ func TestForlornFen_HoldsMotherSiltInHerStiltHut(t *testing.T) {
 	assert.LessOrEqual(t, math.Hypot(fenHutDoor.X-fenHutSpurMouth.X, fenHutDoor.Y-fenHutSpurMouth.Y), 160.0, "the door faces the spur's mouth")
 
 	assert.Equal(t,
-		[]FixedResident{{Name: "Mother Silt", Appearance: "bog_witch", X: fenHutSite.X, Y: fenHutSite.Y}},
+		[]FixedResident{{ID: "mother_silt", Name: "Mother Silt", Appearance: "bog_witch", X: fenHutSite.X, Y: fenHutSite.Y}},
 		layout.Residents, "the bog-witch at her hut's middle")
 }
 

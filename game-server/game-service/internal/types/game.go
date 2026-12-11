@@ -473,11 +473,19 @@ type EscapeDoorState struct {
 // empty for an ambient NPC, who opens nothing.
 type NPCState struct {
 	EntityID uuid.UUID `json:"entity_id"`
-	Name     string    `json:"name"`
-	Function string    `json:"function"`
+	// NPCID is the NPC's stable NPC id, apart from its display name and its
+	// function. FS-VHYYH §A R7.
+	NPCID    string `json:"npc_id"`
+	Name     string `json:"name"`
+	Function string `json:"function"`
 	// How they look; empty for a function NPC.
 	Appearance string    `json:"appearance"`
 	Position   *Position `json:"position"`
+	// Facing is a listening resident's, a unit vector the way they have
+	// turned: towards the player who opened a conversation with them last.
+	// Absent for every other NPC, and for a resident walking. FS-29KSH §
+	// Change: A resident stops while a player talks to them, R47.
+	Facing *Position `json:"facing,omitempty"`
 }
 
 // MonsterState is one monster in a run's broadcast, corpses included until they

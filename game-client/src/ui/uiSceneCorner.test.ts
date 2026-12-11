@@ -17,17 +17,19 @@ interface BuiltRow {
   destroyed: boolean;
   /** The tree icon's marker as last set (FS-8RZ51 R33). */
   marked?: boolean;
+  /** The quest log icon's mark as last set (FS-VHYYH R53). */
+  questsMarked?: boolean;
 }
 
 /** A world as it reports itself: its windows and its dialogue, as they are now; what it was asked. */
 function aWorld(world: World) {
   const windows: { -readonly [K in keyof WorldWindows]: boolean } = { letter: false };
-  const state = { dialogue: false };
+  const state = { dialogue: false, window: false };
   const asked: UiRequest[] = [];
   const report: WorldReport = {
     world,
     windows: () => ({ ...windows }),
-    blockers: () => ({ dialogue: state.dialogue }),
+    blockers: () => ({ dialogue: state.dialogue, window: state.window }),
     facts: () => NO_FACTS,
     answer: (request) => void asked.push(request),
   };
@@ -88,12 +90,15 @@ function onBridge() {
   const tree = aTree();
   // the UI scene's class book as the row reaches it (FS-X2CMM R36), as the tree is
   const book = aTree();
+  // the UI scene's quest log as the row reaches it (FS-VHYYH R52), as the tree is
+  const quests = aTree();
   const { bridge, heard } = heardInterfaceSounds(undefined, {
     party: () => party.isOpen(),
     inventory: () => gear.inventory,
     character: () => gear.character,
     tree: () => tree.open,
     book: () => book.open,
+    quests: () => quests.open,
   });
   const built: BuiltRow[] = [];
   const menuPresses: number[] = [];
@@ -110,7 +115,7 @@ function onBridge() {
         relayout: () => void b.relayouts++,
         destroy: () => void (b.destroyed = true),
         covers: (_x, _y, icon) => icon === "menu",
-        mark: (on) => void (b.marked = on),
+        mark: (icon, on) => void (icon === "tree" ? (b.marked = on) : (b.questsMarked = on)),
       };
     },
     menu,
@@ -118,10 +123,11 @@ function onBridge() {
     gear,
     tree,
     book,
+    quests,
   );
   const live = () => built.filter((b) => !b.destroyed);
   const press = (icon: CornerIcon) => live()[0].icons.find((spec) => spec.icon === icon)!.press?.();
-  return { bridge, heard, row, built, live, press, menuPresses, party, gear, tree, book };
+  return { bridge, heard, row, built, live, press, menuPresses, party, gear, tree, book, quests };
 }
 
 const shape = (icons: CornerIconSpec[]) => icons.map(({ icon, greyed }) => (greyed ? `${icon} (greyed)` : icon));
@@ -135,7 +141,7 @@ describe("the UI scene's corner row, built from the world's report (FS-TQZ5J R13
 
     expect(live()).toHaveLength(1);
     // the class book's greyed in the town (FS-X2CMM R36; ADR-0118)
-    expect(shape(live()[0].icons)).toEqual(["menu", "inventory", "character", "party", "tree", "book (greyed)"]);
+    expect(shape(live()[0].icons)).toEqual(["menu", "inventory", "character", "party", "tree", "book (greyed)", "quests"]);
   });
 
   it.each([
@@ -147,7 +153,7 @@ describe("the UI scene's corner row, built from the world's report (FS-TQZ5J R13
 
     row.show(bridge.world);
 
-    expect(shape(live()[0].icons)).toEqual(["menu", "inventory", "character", "party", "tree", book, "mail (greyed)"]);
+    expect(shape(live()[0].icons)).toEqual(["menu", "inventory", "character", "party", "tree", book, "quests", "mail (greyed)"]);
     expect(live()[0].icons.at(-1)!.press).toBeUndefined();
   });
 
@@ -169,7 +175,7 @@ describe("the UI scene's corner row, built from the world's report (FS-TQZ5J R13
     }
     expect(built).toHaveLength(3);
     expect(live()).toEqual([]);
-    expect(built.map((b) => shape(b.icons).length)).toEqual([6, 7, 6]);
+    expect(built.map((b) => shape(b.icons).length)).toEqual([7, 8, 7]);
   });
 
   it("should rebuild on a report of another world, and keep the row standing on a report of the same one", () => {
@@ -184,7 +190,7 @@ describe("the UI scene's corner row, built from the world's report (FS-TQZ5J R13
 
     expect(built).toHaveLength(2);
     expect(built[0].destroyed).toBe(true);
-    expect(shape(live()[0].icons)).toHaveLength(6);
+    expect(shape(live()[0].icons)).toHaveLength(7);
   });
 
   it("should relay the row out on a new view, and take it down with the UI scene", () => {
@@ -249,7 +255,7 @@ describe("the UI scene's corner row's tree icon (FS-8RZ51 R32, R33)", () => {
     bridge.report(aWorld("hub").report);
     row.show(bridge.world);
 
-    row.mark(true);
+    row.mark("tree", true);
     expect(built).toHaveLength(1);
     expect(built[0].marked).toBe(true);
     bridge.left("hub");
@@ -257,7 +263,7 @@ describe("the UI scene's corner row's tree icon (FS-8RZ51 R32, R33)", () => {
     bridge.report(aWorld("run").report);
     row.show(bridge.world);
     expect(built[1].marked).toBe(true);
-    row.mark(false);
+    row.mark("tree", false);
     expect(built[1].marked).toBe(false);
   });
 });
@@ -402,6 +408,17 @@ describe("the UI scene's corner row's presses (FS-TQZ5J R11, R14, R22)", () => {
     expect(gear.toggles).toEqual(["inventory"]);
     expect(menuPresses).toHaveLength(1);
   });
+
+  it("should refuse Party while the town's notice board window holds the screen (FS-S7HGK W16)", () => {
+    const { bridge, row, press, party } = onBridge();
+    const world = aWorld("hub");
+    bridge.report(world.report);
+    row.show(bridge.world);
+    world.state.window = true;
+
+    press("party");
+    expect(party.toggles).toBe(0);
+  });
 });
 
 // While the UI scene's menu slot is filled, every window icon is refused and only Menu answers
@@ -442,5 +459,54 @@ describe("the UI scene's corner row where the UI's menu or the world keeps the s
     expect(gear.toggles).toEqual(["inventory", "character"]);
     expect(menuPresses).toHaveLength(1);
     expect("sync" in row).toBe(false);
+  });
+});
+
+// FS-VHYYH §G R52, R53 (I-VHYYH-14): the quest log icon toggles the UI scene's quest log inside the scene's act
+// in every world, a refused press playing the error; its ember mark set on the standing row
+describe("the UI scene's corner row's quest log icon (FS-VHYYH R52, R53)", () => {
+  it.each(["hub", "field", "run"] as const)("should toggle the UI scene's quest log inside its act in the %s, the tree's panel sounds playing", (world) => {
+    const { bridge, heard, row, press, quests } = onBridge();
+    bridge.report(aWorld(world).report);
+    row.show(bridge.world);
+
+    press("quests");
+    expect(quests.open).toBe(true);
+    expect(heard()).toEqual(["character_open"]);
+    press("quests");
+    expect(quests.open).toBe(false);
+    expect(heard()).toEqual(["character_close"]);
+  });
+
+  it("should play the refusal for a press the log turns away (a dialogue card) and while the menu slot is filled", () => {
+    const { bridge, heard, row, press, quests } = onBridge();
+    bridge.report(aWorld("hub").report);
+    row.show(bridge.world);
+    quests.refused = true;
+    press("quests");
+    expect(heard()).toEqual(["menu_error"]);
+
+    quests.refused = false;
+    bridge.reportUi({ menuOpen: true });
+    press("quests");
+    expect(quests.toggles).toBe(1);
+    expect(heard()).toEqual(["menu_error"]);
+  });
+
+  it("should set the quest log's mark on the standing row without rebuilding it, apart from the tree's, and on each row built after", () => {
+    const { bridge, row, built } = onBridge();
+    bridge.report(aWorld("hub").report);
+    row.show(bridge.world);
+
+    row.mark("quests", true);
+    expect(built).toHaveLength(1);
+    expect([built[0].questsMarked, built[0].marked]).toEqual([true, undefined]);
+    bridge.left("hub");
+    row.show(null);
+    bridge.report(aWorld("field").report);
+    row.show(bridge.world);
+    expect([built[1].questsMarked, built[1].marked]).toEqual([true, undefined]);
+    row.mark("quests", false);
+    expect(built[1].questsMarked).toBe(false);
   });
 });

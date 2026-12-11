@@ -1,0 +1,61 @@
+# FS-S7HGK §F R26: tier one's collection, levels 1 to 4. The Smith's notice:
+# four Boar Tusks, each boar killed in the Gentle Meadows a 0.5 chance of one,
+# rolled for each holder apart (FS-JSMBB R10, R11). Boars elsewhere give none
+# (config/quests_test.go holds the place and the creature there). The tusk's
+# icon is generic: the icon set has no tusk and FS-JSMBB keeps out per-item
+# art. Gold and two Restoring Draughts (R28), no experience. Names, text,
+# chance and amounts are drafts (R29).
+id: board_boar_tusks_for_the_smith
+name: Boar Tusks for the Smith
+rarity: uncommon
+summary: Bring the Smith four boar tusks from the Meadows.
+description: |-
+  The Smith wants boar tusk for knife grips: it does not split and it
+  does not slip in a wet hand. He has posted for four.
+
+  Where: the Gentle Meadows, down the road out of the town's east
+  gate.
+giver: notice_board
+poster: smith
+prerequisites:
+  max_level: 4
+quest_items:
+  - id: tusk
+    name: Boar Tusk
+    description: Yellowed and curved, and still sharp at the point.
+    icon: generic
+objectives:
+  - kind: monster_killed
+    filter:
+      monster: boar
+      place: gentle_meadows
+    count: 4
+    collects: tusk
+    chance: 0.5
+    source: Pried from boars in the Gentle Meadows.
+    note: |-
+      Four tusks, sound ones. The Smith's notice says to bring them to
+      the board.
+rewards:
+  gold: 150
+  items:
+    - template: aa900000-0000-0000-0000-000000000002
+      quantity: 2
+quest_lines:
+  offer:
+    - |-
+      WANTED: BOAR TUSK. Four, whole, not cracked. For knife grips.
+      Horn splits and wood slips; tusk does neither.
+    - |-
+      Leave them here and I'll leave the money. Fair price and
+      something over. — the Smith
+  in_progress: |-
+    The Smith's notice, the word "WHOLE" underlined twice since you
+    last looked.
+  turn_in:
+    - |-
+      You leave the tusks in the box under the Smith's notice. By the
+      time you look again there's a purse in their place.
+    - |-
+      "Good tusk. The draughts were owed me for a hinge; I've no use
+      for them. You'll find one." — the Smith

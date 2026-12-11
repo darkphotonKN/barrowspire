@@ -45,6 +45,15 @@ func (s *WanderSystem) Update(deltaTime float64, entities []*ecs.Entity) {
 			continue
 		}
 
+		// a player is talking to them: they stand, and their walk, its
+		// destination and any pause left, waits for the talk to end
+		// (FS-29KSH § Change: A resident stops while a player talks to them, R43)
+		if npc.Listening {
+			velocity := velocityComp.(*components.VelocityComponent)
+			velocity.VX, velocity.VY = 0, 0
+			continue
+		}
+
 		s.step(
 			deltaTime,
 			npc.Wander,

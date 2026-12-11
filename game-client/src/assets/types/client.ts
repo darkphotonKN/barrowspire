@@ -216,6 +216,26 @@ export interface ActionMap {
    * is an error reply carrying `ResetPassiveTreeRefusal` (U25).
    */
   reset_passive_tree: { reset_id: string; price: number };
+  /**
+   * Accepting a quest at its quest giver (FS-VHYYH R21). Nothing answers a success on the action: the
+   * quest list that follows is the answer (R28). A refusal is an error reply carrying `QuestRefusal`.
+   */
+  accept_quest: { quest_id: string };
+  /** Abandoning a held quest, from anywhere (FS-VHYYH R22); answered as `accept_quest` is. */
+  abandon_quest: { quest_id: string };
+  /** Turning in a quest ready to turn in at its turn-in NPC (FS-VHYYH R24); answered as `accept_quest` is. */
+  turn_in_quest: { quest_id: string };
+  /**
+   * The player opened an NPC's dialogue card, in the hub or a field (FS-VHYYH R56): the talk a quest's
+   * objective may count (R14), by the NPC's stable NPC id. Nothing ever answers it.
+   */
+  talk_to_npc: { npc_id: string };
+  /**
+   * An NPC's dialogue card opened (`open` true) or closed (false), by the NPC's stable NPC id (FS-29KSH §
+   * Change: A resident stops while a player talks to them, R42, R48): a wandering resident stands while a
+   * player talks to them. Not the talk a quest counts (`talk_to_npc`). Nothing ever answers it.
+   */
+  npc_conversation: { npc_id: string; open: boolean };
 }
 
 /**
@@ -227,6 +247,28 @@ export interface ResetPassiveTreeRefusal {
   message: string;
   reason: string;
   reset_id: string;
+}
+
+/** Why a quest command was refused (FS-VHYYH R25): switched on, never shown; the words are the server's. */
+export type QuestRefusalReason =
+  | "unknown_quest"
+  | "not_available"
+  | "not_here"
+  | "log_full"
+  | "not_held"
+  | "not_ready"
+  | "bag_full"
+  | "try_again"
+  | "busy";
+
+/**
+ * A quest command's refusal payload (FS-VHYYH R25), on the command's own action: the quest it
+ * answers, the server's words, and the reason.
+ */
+export interface QuestRefusal {
+  quest_id: string;
+  message: string;
+  reason: QuestRefusalReason;
 }
 
 export const ActionType = {
@@ -266,6 +308,11 @@ export const ActionType = {
   PartyReady: "party_ready",
   SpendPassivePoint: "spend_passive_point",
   ResetPassiveTree: "reset_passive_tree",
+  AcceptQuest: "accept_quest",
+  AbandonQuest: "abandon_quest",
+  TurnInQuest: "turn_in_quest",
+  TalkToNpc: "talk_to_npc",
+  NpcConversation: "npc_conversation",
 } as const;
 
 export type ActionType = (typeof ActionType)[keyof typeof ActionType];
@@ -405,4 +452,76 @@ export interface SettlementPayload {
   kills: number;
   seconds_in_run: number;
   status: SettlementStatus;
+}
+
+/** A held quest's state as the server sends it (FS-VHYYH R19, R28); a done quest is never sent. */
+export type QuestState = "in_progress" | "ready_to_turn_in" | "paying_out";
+
+/** One held quest on the quest list: its state and each objective's progress, in definition order. */
+export interface HeldQuestPayload {
+  quest_id: string;
+  state: QuestState;
+  progress: number[];
+}
+
+/**
+ * `quest_list` (FS-VHYYH R28): the character's whole quest list, sent at every seat and after every
+ * quest command that changed something. Every list is in quest id order and never null; `cap` is the
+ * most quests a character may hold (R21). `board_done` (FS-S7HGK R16) is the ids of the board quests
+ * done in the current board period, for the notice board's done rows; a server without the notice
+ * board sends none, read as none done. `board_rollovers` (FS-S7HGK §Change X16) is the next daily and
+ * weekly rollover moment, for the time left alone; a server without it, or one sent malformed, is none.
+ */
+export interface QuestListPayload {
+  held: HeldQuestPayload[];
+  available: string[];
+  board_done?: string[];
+  board_rollovers?: BoardRollovers;
+  cap: number;
+}
+
+/**
+ * The start of the next daily and the next weekly board period, in unix ms, by the server's clock as it built
+ * the list (FS-S7HGK §Change X16): what the client counts down to, never a period it judges (X19).
+ */
+export interface BoardRollovers {
+  daily: number;
+  weekly: number;
+}
+
+/**
+ * `quest_progress` (FS-VHYYH R29): one objective of a held quest advanced, on the tick it happened.
+ * `objective` is the 0-based index in definition order, `progress` its new count, `state` the
+ * quest's state after it.
+ */
+export interface QuestProgressPayload {
+  quest_id: string;
+  objective: number;
+  progress: number;
+  state: QuestState;
+}
+
+/** One item a turn-in gave, by template: the client names it from the golden (FS-VHYYH R59). */
+export interface QuestRewardedItem {
+  template_id: string;
+  quantity: number;
+}
+
+/**
+ * `quest_rewarded` (FS-VHYYH R47): what a turn-in gave, sent after the quest list when it reaches
+ * paying out or done, and again when owed rewards land at a later seat. `given` is what landed in this
+ * step only; `mailed` is the gold this step sent to the mailbox instead of paying it (ADR-0124), absent
+ * from a server that predates it; `paying_out` means more is still owed.
+ */
+export interface QuestRewardedPayload {
+  quest_id: string;
+  state: "done" | "paying_out";
+  given: { gold: number; experience: number; items: QuestRewardedItem[] };
+  mailed?: { gold: number };
+  /**
+   * Whether this is the turn-in itself, not owed rewards paid at a later seat: the quest complete banner
+   * shows for the turn-in alone (FS-VHYYH R57; owner, 2026-12-11, at the browser check). A server before
+   * it says nothing, taken as not.
+   */
+  at_turn_in?: boolean;
 }

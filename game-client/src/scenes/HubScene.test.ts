@@ -52,7 +52,7 @@ const { palette, toCss } = await import("@/utils/canvasPalette");
 const { BARROW_HEX } = await import("@/utils/theme");
 const { usePartyStore } = await import("@/stores/partyStore");
 const { useAuthStore } = await import("@/stores/authStore");
-const { MARKER_DEPTH } = await import("@/render/markers");
+const { MARKER_DEPTH, SIGIL_H } = await import("@/render/markers");
 const { HUB_STASH_CHEST, STASH_NAME } = await import("@/render/world/hubStash");
 const { HUB_TOWN_GOLDEN } = await import("@/render/world/hubTownGolden");
 const { townOutline, townWalls } = await import("@/render/world/hubTown.fixture");
@@ -72,6 +72,8 @@ const { UiTreeSlot } = await import("@/ui/uiSceneTree");
 const { NO_UI } = await import("@/ui/uiBridge");
 const { letterPanelState } = await import("@/stores/letterPanelState");
 const { useMailboxStore } = await import("@/stores/mailboxStore");
+const { useQuestStore } = await import("@/stores/questStore");
+const { facingFrom, nearestScreenFacing } = await import("@/render/iso");
 
 /** The UI scene's menu slot filled over the town (FS-TQZ5J R10), as every guard of the town's reads it. */
 const menuUpOver = (hub: object) => void uiSceneOn(hub, "hub", { row: false }).bridge.reportUi({ menuOpen: true });
@@ -1635,6 +1637,18 @@ describe("HubScene changeCharacter leaves the hub (FS-G4VMQ §Requirements 25, 2
     expect(usePartyStore.getState().invites).toEqual([]);
   });
 
+  it("should let go of the character's quests on world_left, so another character's never show (FS-VHYYH R19)", () => {
+    const { keys, press, option, reply } = queuedHubOnStage();
+    useQuestStore.getState().apply({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }], available: ["a_word_with_the_confessor"], cap: 20 });
+    press(keys.esc);
+    option("change")?.handlers.pointerup();
+
+    reply("world_left", {});
+
+    const { held, available, cap, refusal } = useQuestStore.getState();
+    expect({ held, available, cap, refusal }).toEqual({ held: [], available: [], cap: 0, refusal: null });
+  });
+
 });
 
 describe("HubScene the Spire gate trigger (FS-0XMCP §Requirements 10, 22)", () => {
@@ -2287,6 +2301,385 @@ describe("the town's dialogue through the UI bridge (FS-TQZ5J A2 R29–R31)", ()
     expect(farewell.destroyed).toBe(true);
     expect(ui().dialogue.isOpen()).toBe(false);
     expect(heard()).toEqual([]);
+  });
+});
+
+// FS-S7HGK §Change: The notice board window W6, W16, W17 (I-S7HGK-19): E at the board opens its window in place of
+// a card; the town holds the player still while it is up and refuses the other windows' keys and icons under
+// it; E, Esc and its × close it; it goes as the town leaves. Every other NPC's card is unchanged.
+describe("HubScene the notice board window (FS-S7HGK W6, W16)", () => {
+  afterEach(() => {
+    useQuestStore.setState({ held: [], available: [], board_done: [], cap: 0, refusal: null });
+    vi.restoreAllMocks();
+  });
+
+  /** The player beside the board, each frame the town's whole `update`, and every `move` it sends. */
+  function atTheBoard() {
+    const env = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const heard = hearWorld(env.hub, "hub");
+    const opened: string[] = [];
+    env.ui().bridge.onScreen({ noticeBoard: (m) => void opened.push(m.kind) });
+    const cards: unknown[] = [];
+    env.ui().bridge.onScreen({ dialogue: (d) => void cards.push(d) });
+    env.hub.selfEntityID = "me";
+    env.hub.views = new Map([["me", { pos: { x: 885, y: 1030 } }]]);
+    const board = { entity_id: "board", npc_id: "notice_board", name: "Notice Board", function: "notice_board", position: { x: 885, y: 960 } };
+    env.hub.npcs = new Map([["board", { state: board, pos: { x: 885, y: 960 }, target: { x: 885, y: 960 } }]]);
+    const frame = bareFrames(env.hub);
+    const moves = () => send.mock.calls.filter(([action]) => action === ActionType.Move).map(([, payload]) => payload);
+    const open = () => env.ui().board.isOpen();
+    const world = () => env.ui().bridge.world!;
+    return { ...env, send, heard, opened, cards, frame, moves, open, world };
+  }
+
+  it("should open the window on E within talk range, with the windows' open sound and no card", () => {
+    const t = atTheBoard();
+    t.heard();
+    t.answer(t.keys.e);
+    expect(t.opened).toEqual(["open"]);
+    expect(t.open()).toBe(true);
+    expect(t.cards).toEqual([]);
+    expect(t.hub.dialogue).toBeUndefined();
+    expect(t.world().windows().board).toBe(true);
+    expect(t.heard()).toEqual(["character_open"]);
+  });
+
+  it("should show the store's board quests in the window, and redraw them as a fresh list lands (W17)", () => {
+    useQuestStore.getState().apply({ held: [], available: ["board_the_cottars_wolves"], cap: 20 });
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    expect(t.ui().boardShown()?.notices.map((n) => [n.id, n.state])).toEqual([["board_the_cottars_wolves", "available"]]);
+    useQuestStore.getState().apply({ held: [], available: [], board_done: ["board_the_cottars_wolves"], cap: 20 });
+    expect(t.ui().boardShown()?.notices.map((n) => [n.id, n.state])).toEqual([["board_the_cottars_wolves", "done"]]);
+  });
+
+  it("should still open every other NPC's card on E", () => {
+    const t = hubOnStage();
+    t.talkTo("storekeeper");
+    expect(t.hub.dialogue).toBeDefined();
+    expect(t.ui().board.isOpen()).toBe(false);
+  });
+
+  it("should send one stop as it opens over a stride, and no move while it is up", () => {
+    const t = atTheBoard();
+    t.keys.w.isDown = true;
+    t.frame();
+    expect(t.moves().at(-1)).toEqual({ vx: 0, vy: -1 });
+    t.answer(t.keys.e);
+    t.frame();
+    expect(t.moves().at(-1)).toEqual({ vx: 0, vy: 0 });
+    const sent = t.moves().length;
+    t.keys.d.isDown = true;
+    t.frame();
+    expect(t.moves()).toHaveLength(sent);
+  });
+
+  it("should refuse the other windows' keys and icons under it, as under a card (J, I, the party, the Menu icon)", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    expect(t.world().blockers()).toMatchObject({ gear: true, party: true, chat: true, window: true, dialogue: false });
+    t.answer(t.keys.i);
+    expect(t.ui().gear.isInventoryOpen()).toBe(false);
+    t.ui().menu.pressMenu();
+    expect(t.ui().menu.isOpen()).toBe(false);
+  });
+
+  it("should open no NPC's card on an E pressed while it is up, and the E closes it", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    t.heard();
+    t.answer(t.keys.e);
+    expect(t.open()).toBe(false);
+    expect(t.cards).toEqual([]);
+    expect(t.opened).toEqual(["open", "close"]);
+    expect(t.world().windows().board).toBe(false);
+    expect(t.world().blockers()).toMatchObject({ gear: false, window: false });
+    expect(t.heard()).toEqual(["character_close"]);
+  });
+
+  it("should close on Esc, before any other window, and on its ×", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    t.answer(t.keys.esc);
+    expect(t.open()).toBe(false);
+    expect(t.ui().menu.isOpen()).toBe(false);
+    t.answer(t.keys.e);
+    expect(t.open()).toBe(true);
+    t.ui().boardWiring()!.dismiss();
+    expect(t.open()).toBe(false);
+    expect(t.world().windows().board).toBe(false);
+  });
+
+  it("should flip its tabs on Tab, silently", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    t.heard();
+    t.ui().key("tab");
+    expect(t.ui().boardShown()?.tab).toBe("weekly");
+    expect(t.heard()).toEqual([]);
+  });
+
+  it("should take the window down with no sound as the town leaves", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    t.heard();
+    t.hub.release("shutdown");
+    t.ui().bridge.left("hub");
+    expect(t.open()).toBe(false);
+    expect(t.heard()).toEqual([]);
+  });
+
+  // Review, 2026-12-12: the window stands over the party popups, so one arriving closes it, silently, as the
+  // town's leaving does (no window plays its close as a popup arrives), and the popup can be answered.
+  describe("a party popup arriving while it is up", () => {
+    let stopListening: (() => void) | undefined;
+    afterEach(() => {
+      stopListening?.();
+      stopListening = undefined;
+      usePartyStore.setState({ readyCheck: null, invites: [] });
+    });
+
+    /** At the board, the town listening as its visit does (the party store's subscription is the queue's listeners'). */
+    function listeningAtTheBoard() {
+      const t = atTheBoard();
+      vi.spyOn(socketManager, "on").mockImplementation(() => {});
+      vi.spyOn(socketManager, "onError").mockImplementation(() => {});
+      vi.spyOn(socketManager, "off").mockImplementation(() => {});
+      vi.spyOn(socketManager, "offError").mockImplementation(() => {});
+      const hub = t.hub as unknown as { listenForQueue(): void; unsubscribeQueue?: () => void };
+      hub.listenForQueue();
+      stopListening = () => hub.unsubscribeQueue?.();
+      return t;
+    }
+
+    const readyCheck = (check_id: string) =>
+      usePartyStore.getState().receiveReadyCheck({ check_id, leader_id: "wren", expires_in_ms: 30_000, members: [], outcome: "open" });
+    const invite = (invite_id: string) =>
+      usePartyStore.getState().receiveInvite({
+        invite_id,
+        party_id: "55555555-5555-4555-8555-555555555555",
+        party_pod_addr: "",
+        leader_name: "Wren",
+        member_count: 1,
+        size: 2,
+        expires_at: "2026-11-12T12:01:00Z",
+      });
+
+    it("should close it silently as a ready check arrives, and no longer cover the popups", () => {
+      usePartyStore.setState({ readyCheck: null, invites: [] });
+      const t = listeningAtTheBoard();
+      t.answer(t.keys.e);
+      t.heard();
+      readyCheck("check-1");
+      expect(t.open()).toBe(false);
+      expect(t.opened).toEqual(["open", "close"]);
+      expect(t.world().windows().board).toBe(false);
+      expect(t.world().blockers()).toMatchObject({ popups: false, window: false, gear: false });
+      expect(t.heard()).toEqual([]);
+    });
+
+    it("should close it as an invite arrives", () => {
+      usePartyStore.setState({ readyCheck: null, invites: [] });
+      const t = listeningAtTheBoard();
+      t.answer(t.keys.e);
+      invite("44444444-4444-4444-8444-444444444444");
+      expect(t.open()).toBe(false);
+      expect(t.world().windows().board).toBe(false);
+    });
+
+    it("should not close it for the same ready check redrawn, nor for an invite let go", () => {
+      usePartyStore.setState({ readyCheck: null, invites: [] });
+      readyCheck("check-1");
+      invite("44444444-4444-4444-8444-444444444444");
+      const t = listeningAtTheBoard();
+      t.answer(t.keys.e);
+      readyCheck("check-1");
+      usePartyStore.getState().dismissInvite("44444444-4444-4444-8444-444444444444");
+      expect(t.open()).toBe(true);
+    });
+  });
+});
+
+describe("HubScene quests on an NPC's card (FS-VHYYH R55, R56)", () => {
+  afterEach(() => {
+    useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null });
+    vi.restoreAllMocks();
+  });
+
+  /** Stands the player beside the Elder, NPC id `warden`, and presses to talk. */
+  function atTheElder() {
+    const env = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const hub = env.hub as unknown as Record<string, unknown>;
+    hub.selfEntityID = "me";
+    hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
+    const elder = { entity_id: "elder", npc_id: "warden", name: "Elder", function: "storyteller", position: { x: 10, y: 0 } };
+    hub.npcs = new Map([["elder", { state: elder, pos: { x: 10, y: 0 } }]]);
+    env.answer(env.keys.e);
+    return { ...env, send };
+  }
+
+  it("should report no talk as the card opens, and keep its own telling first", () => {
+    const { send, choice } = atTheElder();
+    expect(send).not.toHaveBeenCalledWith(ActionType.TalkToNpc, expect.anything());
+    expect(choice("on")).toBeDefined();
+    expect(choice("quest-thin_the_dead")).toBeUndefined();
+  });
+
+  it("should offer an available quest after the NPC's own rows and send its accept from the offer card", () => {
+    useQuestStore.getState().apply({ held: [], available: ["thin_the_dead"], cap: 20 });
+    const { send, choice, hub } = atTheElder();
+    expect(choice("quest-thin_the_dead")).toBeDefined();
+
+    choice("quest-thin_the_dead")!.handlers.pointerup();
+    // the Warden's offer runs over two pages (R2): Accept waits on the last
+    expect(choice("accept")).toBeUndefined();
+    choice("on")!.handlers.pointerup();
+    expect(choice("accept")).toBeDefined();
+    choice("accept")!.handlers.pointerup();
+    expect(send).toHaveBeenLastCalledWith(ActionType.AcceptQuest, { quest_id: "thin_the_dead" });
+    expect(hub.dialogue).toBeDefined();
+  });
+
+  it("should send no talk report to an NPC without an id", () => {
+    const { talkTo } = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    talkTo("storyteller");
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+// FS-29KSH § Change: A resident stops while a player talks to them, R42, R47, R48: the server is told a
+// conversation opened as an NPC's card opens and closed once as it closes, whichever way; it turns a
+// listening resident to their talker, and the town draws them so.
+describe("HubScene conversation with an NPC (FS-29KSH § Change: A resident stops while a player talks to them)", () => {
+  afterEach(() => {
+    useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null });
+    vi.restoreAllMocks();
+  });
+
+  const COTTAR = { entity_id: "cot", npc_id: "cottar", name: "Cottar", function: "", position: { x: 10, y: 0 } };
+  const ELDER = { entity_id: "elder", npc_id: "warden", name: "Elder", function: "storyteller", position: { x: 10, y: 0 } };
+
+  /** Stands the player beside the NPC and presses to talk; the sends from here on. */
+  function talkingTo(npc: typeof COTTAR) {
+    const env = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const hub = env.hub as unknown as Record<string, unknown>;
+    hub.selfEntityID = "me";
+    hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
+    hub.npcs = new Map([[npc.entity_id, { state: npc, pos: { x: 10, y: 0 } }]]);
+    env.answer(env.keys.e);
+    const conversation = () =>
+      send.mock.calls.filter(([action]) => action === ActionType.NpcConversation).map(([, payload]) => payload);
+    return { ...env, send, conversation };
+  }
+
+  it("should say the conversation opened as the card opens on a resident, and closed once on its Leave", () => {
+    const { conversation, choice, hub } = talkingTo(COTTAR);
+    expect(hub.dialogue).toBeDefined();
+    expect(conversation()).toEqual([{ npc_id: "cottar", open: true }]);
+
+    choice("leave")!.handlers.pointerup();
+
+    expect(hub.dialogue).toBeUndefined();
+    expect(conversation()).toEqual([
+      { npc_id: "cottar", open: true },
+      { npc_id: "cottar", open: false },
+    ]);
+  });
+
+  it("should say it closed once on Esc", () => {
+    const { conversation, answer, keys, hub } = talkingTo(COTTAR);
+
+    answer(keys.esc);
+
+    expect(hub.dialogue).toBeUndefined();
+    expect(conversation()).toEqual([
+      { npc_id: "cottar", open: true },
+      { npc_id: "cottar", open: false },
+    ]);
+  });
+
+  it("should say it closed once as the town leaves with the card up", () => {
+    const { conversation, hub } = talkingTo(COTTAR);
+
+    hub.release("shutdown");
+
+    expect(conversation()).toEqual([
+      { npc_id: "cottar", open: true },
+      { npc_id: "cottar", open: false },
+    ]);
+  });
+
+  it("should say nothing more as the Elder's pages turn, and closed once on Farewell", () => {
+    const { conversation, choice } = talkingTo(ELDER);
+    choice("on")!.handlers.pointerup();
+    choice("on")!.handlers.pointerup();
+    expect(conversation()).toEqual([{ npc_id: "warden", open: true }]);
+
+    while (choice("on")) choice("on")!.handlers.pointerup();
+    choice("farewell")!.handlers.pointerup();
+
+    expect(conversation()).toEqual([
+      { npc_id: "warden", open: true },
+      { npc_id: "warden", open: false },
+    ]);
+  });
+
+  it("should say nothing for an NPC without an id", () => {
+    const { conversation, answer, keys } = talkingTo({ ...COTTAR, npc_id: "" });
+    answer(keys.esc);
+    expect(conversation()).toEqual([]);
+  });
+
+  /** A resident as drawn, its body and animator recorded, standing where the server last had them. */
+  function drawnResident(baked: boolean) {
+    const hub = new HubScene() as unknown as {
+      npcs: Map<string, unknown>;
+      renderNPCs(npcs: unknown[]): void;
+      easeTowardServerPositions(time: number, delta: number): void;
+      placeMarker(): void;
+    };
+    const body = { setTexture: vi.fn() };
+    const anim = { baked, step: vi.fn(() => ({})), show: vi.fn(), holdAim: vi.fn() };
+    hub.npcs = new Map([
+      [
+        "cot",
+        {
+          state: COTTAR,
+          sprite: { setPosition: vi.fn(), setDepth: vi.fn(), getByName: () => body },
+          pos: { x: 10, y: 0 },
+          target: { x: 10, y: 0 },
+          facing: "se",
+          anim,
+          texture: "villager_rust",
+        },
+      ],
+    ]);
+    hub.placeMarker = vi.fn();
+    return { hub, body, anim };
+  }
+
+  it("should hold a baked resident turned the way the server has them while they listen, and let go after", () => {
+    const { hub, anim } = drawnResident(true);
+
+    hub.renderNPCs([{ ...COTTAR, facing: { x: 0.6, y: 0.8 } }]);
+    hub.easeTowardServerPositions(0, 16);
+    expect(anim.holdAim).toHaveBeenLastCalledWith({ x: 0.6, y: 0.8 });
+
+    hub.renderNPCs([COTTAR]);
+    hub.easeTowardServerPositions(16, 16);
+    expect(anim.holdAim).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("should turn a placeholder resident the way the server has them while they listen", () => {
+    const { hub, body } = drawnResident(false);
+
+    hub.renderNPCs([{ ...COTTAR, facing: { x: -1, y: 0 } }]);
+
+    expect(body.setTexture).toHaveBeenLastCalledWith(`villager_rust_${nearestScreenFacing(facingFrom(-1, 0, "se"))}`);
   });
 });
 
@@ -3005,6 +3398,193 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       // from another house his marker goes with everything else (FS-9PN7X §C.5)
       standIn(IN_INN);
       expect([confessor.sprite.visible, confessor.name.visible, confessor.sigil?.visible]).toEqual([false, false, false]);
+    });
+  });
+
+  describe("quest marks (FS-VHYYH R54)", () => {
+    interface MarkedNpc {
+      name: Made;
+      sigil?: Made;
+      questMark?: Made;
+    }
+    interface QuestHub {
+      npcs: Map<string, MarkedNpc>;
+      renderNPCs(npcs: unknown[]): void;
+      placeMarker(...args: unknown[]): void;
+      followQuests(): void;
+      release(end: "shutdown"): void;
+    }
+    const elder = {
+      entity_id: "elder",
+      npc_id: "warden",
+      name: "Elder",
+      function: "storyteller",
+      position: { ...ON_THE_STREET },
+    };
+    const list = (over: Partial<import("@/assets/types/client").QuestListPayload>) => ({ held: [], available: [], cap: 20, ...over });
+
+    afterEach(() => useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null }));
+
+    function marked() {
+      const env = town(BAKED);
+      const hub = env.hub as unknown as QuestHub;
+      hub.renderNPCs([elder, { ...elder, entity_id: "nameless", npc_id: "", name: "Nameless", function: "" }]);
+      env.standIn(OUTDOORS);
+      return { ...env, hub, mark: () => hub.npcs.get("elder")!.questMark! };
+    }
+
+    it("should paint an exclamation mark over the giver of an available quest, over its sigil", () => {
+      useQuestStore.getState().apply(list({ available: ["thin_the_dead"] }));
+      const { hub, mark } = marked();
+      const npc = hub.npcs.get("elder")!;
+      expect(mark().visible).toBe(true);
+      expect(mark().depth).toBe(MARKER_DEPTH.name);
+      expect(mark().calls).toContain("fillPoints");
+      expect(npc.sigil).toBeDefined();
+    });
+
+    it("should stand the mark over the sigil, or over the name where there is none", () => {
+      const { hub, stage } = marked();
+      const add = stage.add as Record<string, (...args: unknown[]) => Made>;
+      const body = { x: 0, y: 0, displayOriginY: 40, scaleY: 1 };
+      const sprite = { x: 100, y: 200, getByName: () => body };
+      const name = Object.assign(add.text(0, 0, "Elder"), { height: 14 });
+      const sigil = add.graphics();
+      const mark = add.graphics();
+      hub.placeMarker(sprite, name, { crown: undefined, artScale: 1 }, sigil, mark);
+      expect(mark.x).toBe(name.x);
+      expect(mark.y).toBeLessThan(sigil.y - SIGIL_H);
+      hub.placeMarker(sprite, name, { crown: undefined, artScale: 1 }, undefined, mark);
+      expect(mark.y).toBeLessThan(name.y - name.height / 2);
+      expect(mark.y).toBeGreaterThan(sigil.y - SIGIL_H);
+    });
+
+    it("should carry no mark for an NPC without an id, and none while nothing is for the player", () => {
+      const { hub, mark } = marked();
+      expect(hub.npcs.get("nameless")!.questMark).toBeUndefined();
+      expect(mark().visible).toBe(false);
+    });
+
+    it("should change the mark as the quest list changes, without a reseat, and stop following at the scene's end", () => {
+      const { hub, mark } = marked();
+      hub.followQuests();
+
+      useQuestStore.getState().apply(list({ available: ["thin_the_dead"] }));
+      expect(mark().visible).toBe(true);
+      const offered = mark().calls.filter((c) => c === "fillPoints").length;
+
+      // ready wins: a question mark, painted afresh
+      useQuestStore.getState().apply(list({ available: ["a_word_with_the_confessor"], held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] }] }));
+      expect(mark().visible).toBe(true);
+      expect(mark().calls.filter((c) => c === "clear")).toHaveLength(2);
+      expect(mark().calls.filter((c) => c === "fillPoints").length).toBeGreaterThan(offered);
+
+      // in progress shows none
+      useQuestStore.getState().apply(list({ held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }] }));
+      expect(mark().visible).toBe(false);
+
+      const held = mark();
+      hub.release("shutdown");
+      useQuestStore.getState().apply(list({ available: ["thin_the_dead"] }));
+      expect(held.visible).toBe(false);
+    });
+
+    it("should hide the mark with the plate, by the one hide rule", () => {
+      useQuestStore.getState().apply(list({ available: ["thin_the_dead"] }));
+      const { hub, mark, standIn } = marked();
+      for (const at of [IN_INN, OUTDOORS]) {
+        standIn(at);
+        expect(mark().visible).toBe(hub.npcs.get("elder")!.name.visible);
+      }
+    });
+  });
+
+  // FS-S7HGK §E R17–R19: the notice board, a fixed NPC drawn as a baked prop in its grass
+  describe("the notice board (FS-S7HGK R17–R19)", () => {
+    interface BoardView {
+      sprite: Made;
+      name: Made;
+      sigil?: Made;
+      questMark?: Made;
+      anim?: unknown;
+    }
+    interface BoardHub {
+      npcs: Map<string, BoardView>;
+      renderNPCs(npcs: unknown[]): void;
+      easeTowardServerPositions(time: number, delta: number): void;
+    }
+    const BOARD = {
+      entity_id: "board",
+      npc_id: "notice_board",
+      name: "Notice Board",
+      function: "notice_board",
+      position: { x: 885, y: 960 },
+    };
+
+    function drawn() {
+      const env = town(BAKED);
+      const hub = env.hub as unknown as BoardHub;
+      hub.renderNPCs([BOARD]);
+      // the town's players are too bare to ease: only the NPCs move here
+      (hub as unknown as { views: Map<string, unknown> }).views = new Map();
+      const view = hub.npcs.get("board")!;
+      return { ...env, hub, view, body: view.sprite.children[0] };
+    }
+
+    it("should draw the board from its baked prop sheet, never a person", () => {
+      const { view, body } = drawn();
+      const frame = BAKED.resolve("notice_board", {});
+      if (frame.placeholder) throw new Error("the notice_board sheet is not baked");
+      expect(body.kind).toBe("sprite");
+      expect(body.args.slice(2)).toEqual([frame.texture, frame.frame]);
+      expect(view.anim).toBeUndefined();
+    });
+
+    it("should wear the sigil, the Notice Board plate and a quest mark", () => {
+      const { view } = drawn();
+      expect(view.sigil).toBeDefined();
+      expect(view.questMark).toBeDefined();
+      expect(view.name.args[2]).toBe("Notice Board");
+      expect((view.name.args[3] as { color: string }).color).toBe(toCss(palette.markerFunction));
+    });
+
+    it("should never animate or turn, whatever facing the server sends", () => {
+      const { hub, body } = drawn();
+      const before = [...body.calls];
+      hub.renderNPCs([{ ...BOARD, facing: { x: -1, y: 0 } }]);
+      hub.easeTowardServerPositions(0, 16);
+      hub.easeTowardServerPositions(16, 16);
+      const since = body.calls.slice(before.length);
+      for (const call of ["play", "setTexture", "setFrame", "setFlipX", "setScale"]) expect(since).not.toContain(call);
+    });
+
+    // FS-S7HGK R20, R23: ! for an available posting, ? for a ready board quest, none once done; a fresh list
+    // repaints it without a relog
+    it("should change the board's mark as a fresh quest list lands", () => {
+      const { hub, standIn } = drawn();
+      standIn({ x: 885, y: 1045 });
+      (hub as unknown as { followQuests(): void }).followQuests();
+      const mark = hub.npcs.get("board")!.questMark!;
+      const list = (over: Partial<import("@/assets/types/client").QuestListPayload>) => ({ held: [], available: [], cap: 20, ...over });
+
+      useQuestStore.getState().apply(list({ available: ["board_the_cottars_wolves"] }));
+      expect(mark.visible).toBe(true);
+      const offered = mark.calls.filter((c) => c === "clear").length;
+
+      useQuestStore.getState().apply(list({ held: [{ quest_id: "board_the_cottars_wolves", state: "ready_to_turn_in", progress: [5] }] }));
+      expect(mark.visible).toBe(true);
+      expect(mark.calls.filter((c) => c === "clear").length).toBe(offered + 1);
+
+      useQuestStore.getState().apply(list({ board_done: ["board_the_cottars_wolves"] }));
+      expect(mark.visible).toBe(false);
+      useQuestStore.setState({ held: [], available: [], board_done: [], cap: 0, refusal: null });
+    });
+
+    it("should stand the board at the server's place", () => {
+      const { hub, view } = drawn();
+      hub.easeTowardServerPositions(0, 16);
+      const at = iso.worldToScreen(885, 960);
+      expect([view.sprite.x, view.sprite.y]).toEqual([at.x, at.y]);
     });
   });
 

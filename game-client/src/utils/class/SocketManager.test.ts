@@ -5,8 +5,39 @@ import { useChatStore } from "../../stores/chatStore";
 import { usePartyStore } from "../../stores/partyStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useMailboxStore } from "../../stores/mailboxStore";
+import { questLog, useQuestStore } from "../../stores/questStore";
+import { questNotices, type QuestNotice } from "@/ui/questNotices";
 import type { Character } from "@/characters/roster";
 import { classDefaults } from "@/data/classDefaults";
+import type { QuestDef } from "@/data/quests";
+
+// One quest with a delivery item beside the golden's, which has none yet (FS-JSMBB slice 6): the socket's
+// quest item notices read the golden's definitions, so the test lends it this one.
+const LETTER = vi.hoisted(
+  (): QuestDef => ({
+    id: "fixture_letter",
+    name: "A Sealed Letter",
+    description: "Carry it.",
+    giver: "herbwife",
+    turn_in: "herbwife",
+    poster: "",
+    cadence: "",
+    rarity: "",
+    summary: "",
+    prerequisites: { quests: [], min_level: 0, max_level: 0 },
+    in_order: false,
+    objectives: [
+      { label: "Carry the letter to the Confessor", count: 1, kind: "npc_talked", filter: { npc: "confessor" }, note: "Given.", delivers: "sealed_letter" },
+    ],
+    rewards: { gold: 40, experience: 0, items: [] },
+    quest_lines: { offer: ["Take this."], turn_in: ["Good."] },
+    quest_items: [{ id: "sealed_letter", name: "Sealed Letter", description: "Wax over the fold.", icon: "scroll" }],
+  }),
+);
+vi.mock("@/data/quests", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/data/quests")>();
+  return { ...real, questDefinition: (id: string) => (id === LETTER.id ? LETTER : real.questDefinition(id)) };
+});
 
 /** A socket the test drives by hand: the server side of each event is a method. */
 class FakeSocket implements SocketLike {
@@ -861,6 +892,220 @@ describe("SocketManager mailbox (FS-1GZGD R34, R43, A4: mail_arrived goes to the
     old.receive({ action: "mail_arrived", payload: {} });
 
     expect(old.sent.some((m) => JSON.parse(m).action === "mail_arrived")).toBe(false);
+  });
+});
+
+describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds the quest store)", () => {
+  const list = {
+    held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }],
+    available: ["a_word_with_the_confessor"],
+    cap: 20,
+  };
+
+  afterEach(() => {
+    useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null, accepting: null });
+  });
+
+  it("puts a quest_list in the quest store, and a quest_progress after it moves the count, with no scene listening", () => {
+    const { old } = setup();
+
+    old.receive({ action: "quest_list", payload: list });
+    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" } });
+
+    expect(useQuestStore.getState().available).toEqual(["a_word_with_the_confessor"]);
+    expect(questLog(useQuestStore.getState())[0].objectives[0].progress).toBe(4);
+  });
+
+  it("still tells a listener of each", () => {
+    const { manager, old } = setup();
+    const heard = vi.fn();
+    manager.on("quest_list", heard);
+
+    old.receive({ action: "quest_list", payload: list });
+
+    expect(heard).toHaveBeenCalledWith(list);
+  });
+
+  it("keeps a malformed quest_list or quest_progress out of the store", () => {
+    const { old } = setup();
+    old.receive({ action: "quest_list", payload: list });
+
+    old.receive({ action: "quest_list", payload: { ...list, held: null } });
+    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: "4", state: "in_progress" } });
+
+    expect(useQuestStore.getState().held).toEqual(list.held);
+  });
+
+  it.each(["accept_quest", "abandon_quest", "turn_in_quest"])("hands a refused %s to the quest store, never to the global handler", (action) => {
+    const { manager, old } = setup();
+    const global = vi.fn();
+    manager.setOnMessageError(global);
+    const payload = { quest_id: "thin_the_dead", message: "One thing at a time.", reason: "busy" };
+
+    old.receive({ action, error: "One thing at a time.", payload });
+
+    expect(useQuestStore.getState().refusal).toEqual({ command: action, ...payload });
+    expect(global).not.toHaveBeenCalled();
+  });
+
+  it("still hands a quest command's refusal to that action's own listener", () => {
+    const { manager, old } = setup();
+    const refused = vi.fn();
+    manager.onError("accept_quest", refused);
+
+    old.receive({ action: "accept_quest", error: "Your quest log is full.", payload: { quest_id: "thin_the_dead", message: "Your quest log is full.", reason: "log_full" } });
+
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(useQuestStore.getState().refusal?.reason).toBe("log_full");
+  });
+
+  // FS-VHYYH R57: the quest notices, said on the quest notice channel for the UI scene to show.
+  const listenNotices = () => {
+    const said: QuestNotice[] = [];
+    const stop = questNotices.listen((n) => void said.push(n));
+    return { said, stop };
+  };
+
+  it("says no notice for the quest_list sent at a seat, and a progress line for a live quest_progress", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+
+    old.receive({ action: "quest_list", payload: list });
+    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 4, state: "in_progress" } });
+    stop();
+
+    expect(said).toEqual([{ kind: "progress", text: "Spire monsters put down: 4 / 15" }]);
+  });
+
+  it("says the ready line, from the store's move to ready to turn in, for the quest_progress that makes a quest ready", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+
+    old.receive({ action: "quest_list", payload: { ...list, held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [14] }] } });
+    old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 15, state: "ready_to_turn_in" } });
+    stop();
+
+    // the ready notice names its quest: the quest complete banner's words (R57, owner 2026-12-11)
+    expect(said).toEqual([
+      { kind: "ready", text: "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in." },
+    ]);
+    expect(useQuestStore.getState().held[0].state).toBe("ready_to_turn_in");
+  });
+
+  // FS-JSMBB R23: what the player received, on the answer to their own accept alone.
+  it("says what an accepted quest gave to carry on the quest list answering the player's own accept, and nothing at a seat", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+    const letter = { quest_id: "fixture_letter", state: "in_progress", progress: [0] };
+
+    // a seat's list holding it: no accept waited on
+    old.receive({ action: "quest_list", payload: { ...list, held: [letter] } });
+    useQuestStore.getState().clear();
+    old.receive({ action: "quest_list", payload: list });
+    useQuestStore.getState().sentAccept("fixture_letter");
+    old.receive({ action: "quest_list", payload: { ...list, held: [...list.held, letter] } });
+    // a later list (a seat, a reconnect) says nothing again
+    old.receive({ action: "quest_list", payload: { ...list, held: [...list.held, letter] } });
+    stop();
+
+    expect(said).toEqual([{ kind: "progress", text: "Received: Sealed Letter." }]);
+    expect(useQuestStore.getState().accepting).toBeNull();
+  });
+
+  // FS-JSMBB Edge States: a quest list after a reconnect says nothing of items, even one holding an
+  // accept the server took before the socket dropped.
+  it("forgets an accept still waited on when the socket closes, so the reconnect's list says nothing", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+    const letter = { quest_id: "fixture_letter", state: "in_progress", progress: [0] };
+
+    old.receive({ action: "quest_list", payload: list });
+    useQuestStore.getState().sentAccept("fixture_letter");
+    old.serverClose(1006);
+    old.receive({ action: "quest_list", payload: { ...list, held: [...list.held, letter] } });
+    stop();
+
+    expect(said).toEqual([]);
+    expect(useQuestStore.getState().accepting).toBeNull();
+  });
+
+  it("says the letter handed over on the quest_progress that meets its delivering objective", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+
+    old.receive({ action: "quest_list", payload: { ...list, held: [{ quest_id: "fixture_letter", state: "in_progress", progress: [0] }] } });
+    old.receive({ action: "quest_progress", payload: { quest_id: "fixture_letter", objective: 0, progress: 1, state: "ready_to_turn_in" } });
+    stop();
+
+    expect(said).toEqual([{ kind: "ready", text: "Sealed Letter handed over. A Sealed Letter is ready to turn in." }]);
+  });
+
+  it("says what a quest_rewarded gave, and still tells its listener", () => {
+    const { manager, old } = setup();
+    const heard = vi.fn();
+    manager.on("quest_rewarded", heard);
+    const { said, stop } = listenNotices();
+    const payload = {
+      quest_id: "thin_the_dead",
+      state: "done",
+      given: { gold: 150, experience: 300, items: [{ template_id: "aa900000-0000-0000-0000-000000000003", quantity: 1 }] },
+    };
+
+    old.receive({ action: "quest_rewarded", payload });
+    stop();
+
+    expect(said).toEqual([{ kind: "rewarded", text: "Thin the Dead turned in: 150 gold, 300 experience, Superior Heal Potion." }]);
+    expect(heard).toHaveBeenCalledWith(payload);
+  });
+
+  it("writes what a quest_rewarded gave into the chat window as a system line", () => {
+    const { old } = setup();
+    const payload = {
+      quest_id: "thin_the_dead",
+      state: "done",
+      given: { gold: 150, experience: 0, items: [{ template_id: "aa900000-0000-0000-0000-000000000003", quantity: 1 }] },
+    };
+
+    old.receive({ action: "quest_rewarded", payload });
+
+    expect(useChatStore.getState().lines.at(-1)).toEqual({
+      kind: "system",
+      code: "quest_rewarded",
+      text: "Thin the Dead turned in: 150 gold, Superior Heal Potion.",
+    });
+  });
+
+  it("writes nothing into the chat window for a malformed quest_rewarded", () => {
+    const { old } = setup();
+    const before = useChatStore.getState().lines.length;
+
+    old.receive({ action: "quest_rewarded", payload: { quest_id: "thin_the_dead", state: "done", given: { gold: "150" } } });
+
+    expect(useChatStore.getState().lines.length).toBe(before);
+  });
+
+  it("drops a malformed quest_rewarded unsaid", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+
+    old.receive({ action: "quest_rewarded", payload: { quest_id: "thin_the_dead", state: "done", given: { gold: "150" } } });
+    stop();
+
+    expect(said).toEqual([]);
+  });
+
+  it("sends the quest commands as the ActionMap names them", () => {
+    const { manager, old } = setup();
+
+    manager.sendMessage("accept_quest", { quest_id: "thin_the_dead" });
+    manager.sendMessage("abandon_quest", { quest_id: "thin_the_dead" });
+    manager.sendMessage("turn_in_quest", { quest_id: "thin_the_dead" });
+
+    expect(old.sent.map((m) => JSON.parse(m)).map(({ action, payload }) => ({ action, payload }))).toEqual([
+      { action: "accept_quest", payload: { quest_id: "thin_the_dead" } },
+      { action: "abandon_quest", payload: { quest_id: "thin_the_dead" } },
+      { action: "turn_in_quest", payload: { quest_id: "thin_the_dead" } },
+    ]);
   });
 });
 

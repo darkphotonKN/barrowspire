@@ -354,7 +354,7 @@ func TestGreywoldBarrens_LaysItsNineLoreObjects(t *testing.T) {
 func TestGreywoldBarrens_TheGatewardenKeepsTheGate(t *testing.T) {
 	layout := barrensLayoutOf(t)
 
-	require.Equal(t, []FixedResident{{Name: "Gatewarden", Appearance: "gatewarden", X: 2600, Y: 2820}}, layout.Residents)
+	require.Equal(t, []FixedResident{{ID: "gatewarden", Name: "Gatewarden", Appearance: "gatewarden", X: 2600, Y: 2820}}, layout.Residents)
 	assert.Equal(t, barrensGatewardenSpot, FieldPoint{X: layout.Residents[0].X, Y: layout.Residents[0].Y})
 	assert.Less(t, layout.Residents[0].X, barrensCastleDoor.At.X, "west of the castle-door path")
 	assert.Empty(t, residentSpawnProblems(layout))

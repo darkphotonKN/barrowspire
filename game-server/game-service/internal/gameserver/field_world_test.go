@@ -850,11 +850,11 @@ type linkedRig struct {
 	items *crossingItems
 }
 
-func newLinkedRig(t *testing.T) *linkedRig {
+func newLinkedRig(t *testing.T, opts ...Option) *linkedRig {
 	t.Helper()
 
 	items := &crossingItems{loadoutItems: *meadowsLoadout()}
-	rig := newFieldRig(t, items)
+	rig := newFieldRig(t, items, opts...)
 	fields, err := layOutPlaces(linkedTestPlaces())
 	require.NoError(t, err)
 	rig.server.createFieldSessions(fields)

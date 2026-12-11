@@ -11,6 +11,7 @@ import (
 	"github.com/darkphotonKN/barrowspire-server/game-service/common/constants"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/components"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/ecs"
+	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/game"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/messaging"
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/types"
@@ -148,6 +149,12 @@ type bootOptions struct {
 	// where every field's personal containers claim their lockouts; nil, and
 	// every open of one is refused loot_unavailable (ADR-0119)
 	lootLockouts game.LootLockouts
+	// the process's one fact outlet every run and field publishes to; nil, and
+	// no world publishes a fact (FS-VHYYH §B R10, ADR-0122)
+	factOutlet *facts.Outlet
+	// the quest module; nil, and quest commands answer try_again and no
+	// quest list is sent (FS-VHYYH §C, §D)
+	quests Quests
 }
 
 // newBootOptions are the defaults with opts applied: visits settled to the log
@@ -177,6 +184,13 @@ func WithWallet(wallet game.WalletDebiter) Option {
 // §Change: Tomb loot 2026-12-06 TL5–TL7.
 func WithLootLockouts(locks game.LootLockouts) Option {
 	return func(o *bootOptions) { o.lootLockouts = locks }
+}
+
+// WithFactOutlet has every run and field publish its facts to outlet, the
+// process's one fact outlet, built at startup for its consumers to subscribe
+// to. FS-VHYYH §B R10, ADR-0122.
+func WithFactOutlet(outlet *facts.Outlet) Option {
+	return func(o *bootOptions) { o.factOutlet = outlet }
 }
 
 // WithResetPurse has a passive reset with a price charged from purse and
@@ -252,6 +266,8 @@ func (s *Server) createFieldSessions(fields []laidOutField) {
 		if s.lootLockouts != nil {
 			field.UseLootLockouts(s.ctx, s.lootLockouts)
 		}
+		// its kills are stated to the process's fact outlet (ADR-0122)
+		field.UseFacts(s.factOutlet)
 
 		s.mu.Lock()
 		s.sessions[field.ID] = field

@@ -881,7 +881,8 @@ single font constant of its own rather than a custom property.
 ### No bitmap font
 
 The canvas has no pixel art, so it has no pixel/bitmap font. Pirata One and EB Garamond are the
-final faces for the canvas, not a stand-in awaiting one.
+final faces for the canvas, not a stand-in awaiting one, beside the notice hand on the board's notices
+alone ("The notice hand").
 
 ### The blackletter bound
 
@@ -896,6 +897,28 @@ hard to read small, and every remaining surface is text a player reads while und
 
 Where the bound and the message conflict — an end-of-run heading long enough to need shrinking —
 **the message wins** and the heading takes the body serif.
+
+### The notice hand
+
+A notice on the town's notice board is a sheet a person wrote and pinned up, so its words are **written,
+not printed**: they take the **notice hand**, **Fondamento** (Astigmatic, SIL Open Font License 1.1,
+loaded by `next/font/google` into `--font-notice`, read on the canvas as `CANVAS_FONT.notice`), a
+broad-nib book hand of the kind a clerk would letter a notice in.
+
+- **Only on the board's notices**: a notice's name and its summary (`src/ui/noticeHand.ts`). Everything
+  else stays in the body serif, **the details pane included**: it is the interface's reading of the
+  notice, with its objectives, rewards and time left read at a glance, not the sheet on the wood. The
+  fence holds it there (`.eslintrc.js`, `NOTICE_HAND`; `lint-fixtures/notice-hand.ts`).
+- **Never under 12 px** (`NOTICE_HAND_MIN_PX`): the name at 17 px, stepped down to 12 px to fit and then
+  cut with an ellipsis; the summary at 14 px.
+- **Ink, not type.** Each line its own slight tilt, drift and strength of ink (never under 0.94), the ink
+  bled a hair into the paper and thinned where the paper's grain stands proud through it; the name in its
+  rarity's ink over a fine dark edge. The contrast floor is measured at the ink's least strength on the
+  darkest paper under the words.
+- The canvas draws only once the face has come (`canvasFontReady`), and writes the notices again when it
+  does; until then the stack's Georgia stands in.
+
+*(Owner, 2026-12-12: 「字體可以符合古代一點 像是寫在紙上的質感 現在就像印在上面的」.)*
 
 ---
 
@@ -967,6 +990,28 @@ Where the bound and the message conflict — an end-of-run heading long enough t
   heavier than Runed. The halo falls outside the tip and never changes its size or layout. A
   rarity colour is **never a fill**. *(Added by
   [FS-QE2QW](../../docs/specs/QE2QW-item-rarity-emphasis.md), 2026-11-08.)*
+- **The board notice.** A notice on the town's notice board window (`src/ui/NoticeBoardPanel.ts`, its
+  `drawNotice`) carries its quest's **rarity colour on four marks only**: its pin head, its wax seal, a thin
+  border inset on the paper, and its name, which takes a dark ink stroke so every tier reads on every paper.
+  The paper keeps its own tone and is **never filled** with a rarity colour; nor is the board. The colour is **never alone**: the details pane names the rarity in words beside it. A notice's
+  state is not a rarity mark: its ready glow and "?" take the quest marks' amber (`palette.markerFunction`),
+  its Taken and Done stamps the stamps' dried red (`palette.noticeBoard.stamp`). *(Added by
+  [FS-S7HGK](../../docs/specs/S7HGK-notice-board-quests.md) §Change: The notice board window, W8, 2026-12-12.)*
+  The board and the papers are **painted**, pixel by pixel at the render scale, into textures kept per size
+  (`src/ui/noticeBoardArt.ts`, `noticeBoardTextures.ts`), fixed by the board's size and each quest's id. The
+  board is **old, dark, coffee-brown wood**: five planks each its own shade, cathedral grain bent round knots,
+  dark gaps between them, weathered grey patches, grime toward the rim, chipped edges, a corner or two broken
+  off, a knot hole and worm holes; **hand-forged iron nails** with faceted heads, rust bled round and run down
+  under them, and the empty rusted holes of nails drawn out. Each paper is **aged parchment that is not flat**:
+  mottled and veined, foxed, a tide ring, burnt brown to its torn edges, wrinkled and creased in light and shade,
+  one corner torn away and one curling up off the wood with its underside shown, its shadow deeper and farther
+  where it lifts. The pin is a domed tack and the seal pressed wax, both in the rarity colour; the border is
+  ruled into the paper in it. Its words are in the notice hand ("The notice hand"). The three paper hues
+  (`palette.noticeBoard.paperPale`, `paperWarm`, `paperAshen`) hold one brightness band so no notice reads
+  dimmer than another; under the words the paper's stain and shade are held light, so the summary's faded ink
+  (`inkFaded`) at its least strength clears the body floor, 4.5:1, on the darkest of them. Only a done notice
+  is faded; the chosen one is outlined in brass. *(Owner, 2026-12-12; the painted wood, nails, parchment and
+  hand: owner, 2026-12-12, `docs/art/notice-board-window-parchment.png`.)*
 - **Experience bar.** The player's own level and experience bar (`src/ui/ProgressHud.ts`, placed
   by `src/ui/xpBarLayout.ts`) runs along the bottom middle of the canvas, centred on it, between
   the chat window and the corner row and 16 px clear of each, its foot on their 16 px margin; it
@@ -1608,10 +1653,12 @@ They may **never** be used as a CTA, nav, heading, or link colour, and a rarity 
 becomes a card fill. Outside those three places a rarity colour does not appear at all in the DOM:
 it is never a stand-in for the torch or for iron.
 
-The game canvas has its own places: the **canvas item tip** and the **item marks** on an item's
-icon, each with its rule under "UI Chrome". They do not widen the DOM's three, and on the canvas
-too a rarity colour is never a fill. *(Added by
-[FS-QE2QW](../../docs/specs/QE2QW-item-rarity-emphasis.md), 2026-11-08.)*
+The game canvas has its own places: the **canvas item tip**, the **item marks** on an item's
+icon, and the **board notice** (its pin head, wax seal, border and name), each with its rule under "UI
+Chrome". They do not widen the DOM's three, and on the canvas too a rarity colour is never a fill and
+never alone. *(Added by [FS-QE2QW](../../docs/specs/QE2QW-item-rarity-emphasis.md), 2026-11-08; the board
+notice by [FS-S7HGK](../../docs/specs/S7HGK-notice-board-quests.md) §Change: The notice board window, W8,
+2026-12-12.)*
 
 ---
 

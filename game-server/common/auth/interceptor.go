@@ -56,8 +56,9 @@ import (
 // answers publicly (an item's facts, never its owner, status, location or
 // listing), plus catalogue facts of templates, which ListItemTemplates already
 // serves. So it exposes nothing new; it is listed with the service calls because a
-// service credential is still the check it should have. Its sibling GrantItems is
-// not here: a grant mints into the forwarded token's member's stash.
+// service credential is still the check it should have. Its siblings GrantItems
+// and GrantItemsToBag are not here: a grant mints into the forwarded token's
+// member's stash, or into the bag of one of that member's characters.
 //
 // items' GetItemSummaries is the opposite case: genuinely public, and meant to
 // stay that way. It backs the Bazaar page a signed-out visitor browses (FS-8EGFA

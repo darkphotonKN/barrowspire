@@ -247,6 +247,13 @@ server state and sends intents. ✅
 - [ ] Mute a player → FS-4HEG7
 - [ ] Report a chat message → FS-4HEG7
 
+### Quests
+
+- [x] Quest log → FS-VHYYH
+- [x] Quests accepted and turned in at an NPC → FS-VHYYH
+- [x] Quest items in the inventory → FS-JSMBB
+- [x] Quests taken from the notice board → FS-S7HGK
+
 ### Marketplace
 
 - [x] Browse marketplace listings → FS-8EGFA

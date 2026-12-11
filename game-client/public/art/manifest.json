@@ -1126,8 +1126,8 @@
     "icons-0": {
       "image": "icons-0.png",
       "width": 2052,
-      "height": 136,
-      "sha256": "4ee5f46da28725e2a146f10215aad8462c5ec0deb496b9ab03c684ba24676f8a"
+      "height": 204,
+      "sha256": "1bc8acde735a1a20a3af84afa88ae81c2e4e2799a3491e0443317ca741621d5a"
     },
     "interior-0": {
       "image": "interior-0.png",
@@ -1555,9 +1555,9 @@
     },
     "town-0": {
       "image": "town-0.png",
-      "width": 1836,
+      "width": 1960,
       "height": 156,
-      "sha256": "76ab7ccb45f0d4deaf8e4b135ed26d7f8c1daa1f44a81cc72b535736e99a597a"
+      "sha256": "4bc30ce4aba2024f167958b72d6902fe769b492214f1e317fac054ea5dd7b147"
     },
     "undead_knight-0": {
       "image": "undead_knight-0.png",
@@ -2369,7 +2369,7 @@
           "frames": [
             [
               {
-                "x": 1058,
+                "x": 1182,
                 "y": 2
               }
             ]
@@ -144667,7 +144667,7 @@
           "frames": [
             [
               {
-                "x": 900,
+                "x": 1024,
                 "y": 2
               }
             ]
@@ -144777,7 +144777,7 @@
           "frames": [
             [
               {
-                "x": 1492,
+                "x": 1616,
                 "y": 2
               }
             ]
@@ -144803,7 +144803,7 @@
           "frames": [
             [
               {
-                "x": 1236,
+                "x": 1360,
                 "y": 2
               }
             ]
@@ -199190,7 +199190,7 @@
           "frames": [
             [
               {
-                "x": 1445,
+                "x": 1569,
                 "y": 2
               }
             ]
@@ -199216,7 +199216,7 @@
           "frames": [
             [
               {
-                "x": 1315,
+                "x": 1439,
                 "y": 2
               }
             ]
@@ -199242,7 +199242,7 @@
           "frames": [
             [
               {
-                "x": 1380,
+                "x": 1504,
                 "y": 2
               }
             ]
@@ -199302,7 +199302,7 @@
           "frames": [
             [
               {
-                "x": 1739,
+                "x": 1863,
                 "y": 2
               }
             ]
@@ -199314,7 +199314,7 @@
           "frames": [
             [
               {
-                "x": 1785,
+                "x": 1909,
                 "y": 2
               }
             ]
@@ -206003,7 +206003,7 @@
           "frames": [
             [
               {
-                "x": 952,
+                "x": 1076,
                 "y": 2
               }
             ]
@@ -1199768,7 +1199768,7 @@
       "source": "procedural: tools/bake/page/models/items.js#helm_t4",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
-    "icon_mace_t1": {
+    "icon_hide": {
       "atlas": "icons-0",
       "frameWidth": 64,
       "frameHeight": 64,
@@ -1199785,6 +1199785,58 @@
             [
               {
                 "x": 332,
+                "y": 68
+              }
+            ]
+          ]
+        }
+      },
+      "source": "procedural: tools/bake/page/models/items.js#hide",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "icon_key": {
+      "atlas": "icons-0",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 398,
+                "y": 68
+              }
+            ]
+          ]
+        }
+      },
+      "source": "procedural: tools/bake/page/models/items.js#key",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "icon_mace_t1": {
+      "atlas": "icons-0",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 464,
                 "y": 68
               }
             ]
@@ -1199810,7 +1199862,7 @@
           "frames": [
             [
               {
-                "x": 398,
+                "x": 530,
                 "y": 68
               }
             ]
@@ -1199836,7 +1199888,7 @@
           "frames": [
             [
               {
-                "x": 464,
+                "x": 596,
                 "y": 68
               }
             ]
@@ -1199862,7 +1199914,7 @@
           "frames": [
             [
               {
-                "x": 530,
+                "x": 662,
                 "y": 68
               }
             ]
@@ -1199888,7 +1199940,7 @@
           "frames": [
             [
               {
-                "x": 596,
+                "x": 728,
                 "y": 68
               }
             ]
@@ -1199914,7 +1199966,7 @@
           "frames": [
             [
               {
-                "x": 662,
+                "x": 794,
                 "y": 68
               }
             ]
@@ -1199922,6 +1199974,32 @@
         }
       },
       "source": "procedural: tools/bake/page/models/items.js#potion_mana",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "icon_pouch": {
+      "atlas": "icons-0",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 860,
+                "y": 68
+              }
+            ]
+          ]
+        }
+      },
+      "source": "procedural: tools/bake/page/models/items.js#pouch",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "icon_restoring_draught": {
@@ -1199940,7 +1200018,7 @@
           "frames": [
             [
               {
-                "x": 728,
+                "x": 926,
                 "y": 68
               }
             ]
@@ -1199966,7 +1200044,7 @@
           "frames": [
             [
               {
-                "x": 794,
+                "x": 992,
                 "y": 68
               }
             ]
@@ -1199992,7 +1200070,7 @@
           "frames": [
             [
               {
-                "x": 860,
+                "x": 1058,
                 "y": 68
               }
             ]
@@ -1200018,7 +1200096,7 @@
           "frames": [
             [
               {
-                "x": 926,
+                "x": 1124,
                 "y": 68
               }
             ]
@@ -1200044,7 +1200122,7 @@
           "frames": [
             [
               {
-                "x": 992,
+                "x": 1190,
                 "y": 68
               }
             ]
@@ -1200070,7 +1200148,7 @@
           "frames": [
             [
               {
-                "x": 1058,
+                "x": 1256,
                 "y": 68
               }
             ]
@@ -1200096,7 +1200174,7 @@
           "frames": [
             [
               {
-                "x": 1124,
+                "x": 1322,
                 "y": 68
               }
             ]
@@ -1200122,7 +1200200,7 @@
           "frames": [
             [
               {
-                "x": 1190,
+                "x": 1388,
                 "y": 68
               }
             ]
@@ -1200148,7 +1200226,7 @@
           "frames": [
             [
               {
-                "x": 1256,
+                "x": 1454,
                 "y": 68
               }
             ]
@@ -1200174,7 +1200252,7 @@
           "frames": [
             [
               {
-                "x": 1322,
+                "x": 1520,
                 "y": 68
               }
             ]
@@ -1200200,7 +1200278,7 @@
           "frames": [
             [
               {
-                "x": 1388,
+                "x": 1586,
                 "y": 68
               }
             ]
@@ -1200226,7 +1200304,7 @@
           "frames": [
             [
               {
-                "x": 1454,
+                "x": 1652,
                 "y": 68
               }
             ]
@@ -1200252,7 +1200330,7 @@
           "frames": [
             [
               {
-                "x": 1520,
+                "x": 1718,
                 "y": 68
               }
             ]
@@ -1200278,7 +1200356,7 @@
           "frames": [
             [
               {
-                "x": 1586,
+                "x": 1784,
                 "y": 68
               }
             ]
@@ -1200304,7 +1200382,7 @@
           "frames": [
             [
               {
-                "x": 1652,
+                "x": 1850,
                 "y": 68
               }
             ]
@@ -1200330,7 +1200408,7 @@
           "frames": [
             [
               {
-                "x": 1718,
+                "x": 1916,
                 "y": 68
               }
             ]
@@ -1200356,7 +1200434,7 @@
           "frames": [
             [
               {
-                "x": 1784,
+                "x": 1982,
                 "y": 68
               }
             ]
@@ -1200382,8 +1200460,8 @@
           "frames": [
             [
               {
-                "x": 1850,
-                "y": 68
+                "x": 2,
+                "y": 134
               }
             ]
           ]
@@ -1200408,8 +1200486,8 @@
           "frames": [
             [
               {
-                "x": 1916,
-                "y": 68
+                "x": 68,
+                "y": 134
               }
             ]
           ]
@@ -1200434,8 +1200512,8 @@
           "frames": [
             [
               {
-                "x": 1982,
-                "y": 68
+                "x": 134,
+                "y": 134
               }
             ]
           ]
@@ -1200843,6 +1200921,32 @@
         }
       },
       "source": "procedural: tools/bake/page/models/sealed.js#mural",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "notice_board": {
+      "atlas": "town-0",
+      "frameWidth": 122,
+      "frameHeight": 104,
+      "anchor": {
+        "x": 0.3360655737704918,
+        "y": 0.8365384615384616
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 831,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/town.js#noticeBoard",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "notice_post": {
@@ -1234050,11 +1234154,11 @@
           "frames": [
             [
               {
-                "x": 1629,
+                "x": 1753,
                 "y": 2
               },
               {
-                "x": 1684,
+                "x": 1808,
                 "y": 2
               }
             ]
@@ -1237718,7 +1237822,7 @@
           "frames": [
             [
               {
-                "x": 831,
+                "x": 955,
                 "y": 2
               }
             ]
@@ -1237770,7 +1237874,7 @@
           "frames": [
             [
               {
-                "x": 1558,
+                "x": 1682,
                 "y": 2
               }
             ]
@@ -1237951,7 +1238055,7 @@
           "frames": [
             [
               {
-                "x": 1158,
+                "x": 1282,
                 "y": 2
               }
             ]

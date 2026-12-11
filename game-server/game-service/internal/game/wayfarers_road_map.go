@@ -381,7 +381,7 @@ var wayfarersRoadLoreObjects = []FieldLoreObject{
 // every spawn and camp post (§D R19). His look, his facing and his lines are
 // the client's, keyed by his name.
 var wayfarersRoadResidents = []FixedResident{
-	{Name: "Brother Wend", Appearance: "road_pilgrim", X: wayfarersRoadWaystation.X, Y: wayfarersRoadWaystation.Y},
+	{ID: "brother_wend", Name: "Brother Wend", Appearance: "road_pilgrim", X: wayfarersRoadWaystation.X, Y: wayfarersRoadWaystation.Y},
 }
 
 // wayfarersRoadLayout hands back the fixed map: the stream, the open country,

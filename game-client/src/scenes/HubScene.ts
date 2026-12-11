@@ -2,7 +2,7 @@ import * as Phaser from "phaser";
 import { createAtmosphere } from "@/utils/atmosphere";
 import { ActionType } from "@/assets/types/client";
 import { useGameStore } from "@/stores/gameStore";
-import { isLeader, usePartyStore, type PartyNoticePayload, type PartyUpdatePayload } from "@/stores/partyStore";
+import { isLeader, partyPopupArrived, usePartyStore, type PartyNoticePayload, type PartyUpdatePayload } from "@/stores/partyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { CANVAS_FONT, palette, rgba, shade, toCss } from "@/utils/canvasPalette";
 import { socketManager } from "@/utils/class/SocketManager";
@@ -76,7 +76,8 @@ import {
   type OpenDialogue,
   type Speaker,
 } from "./telling";
-import { buildFolkFigure } from "./folkFigure";
+import { buildFolkFigure, buildPropFigure } from "./folkFigure";
+import { npcProp } from "@/render/art/hubFolk";
 import { POINTS_RETURNED, confessorCard, confessorPriceCard, type OwnPassives } from "./confessorCards";
 import { RESET_PASSIVE_TREE, passiveResetCommands, type ResetHeard } from "@/ui/passiveResetCommands";
 import { v4 as uuid } from "uuid";
@@ -85,10 +86,20 @@ import {
   MARKER_DEPTH,
   NPC_NAME_PX,
   NameplateTitle,
+  QUEST_MARK_GAP,
+  SIGIL_H,
   isFunctionNPC,
   markerBase,
+  paintMarkerShapes,
+  questMarkKind,
+  questMarkShapes,
   sigilPoints,
+  type QuestMarkKind,
 } from "@/render/markers";
+import { NOTICE_BOARD, useQuestStore } from "@/stores/questStore";
+import { questsPort } from "./questPort";
+import { NpcConversation } from "./npcConversation";
+import { QuestTalk } from "./questTalk";
 import {
   BuildingView,
   GroundLayer,
@@ -269,6 +280,9 @@ const GRASS: [number, number][] = [
   [560, 520], [640, 740], [820, 480], [880, 820], [1120, 500],
   [1240, 700], [1310, 565], [760, 600], [980, 880], [1400, 780],
   [160, 600], [1880, 480], [520, 780], [1160, 420], [900, 660],
+  // round the notice board at (885, 960), its corner by the chapel since the owner moved it there
+  // (FS-S7HGK R1, R17; 2026-12-12): beside it, before it and behind it, clear of the chapel lane
+  [850, 997], [925, 1030], [910, 915],
 ];
 /**
  * Daylight over the road east (FS-0XMCP R18): the ground beyond the Meadows gate is lighter, a
@@ -476,7 +490,11 @@ const NPC_DIALOGUE: Record<string, (state: HubState) => Dialogue> = {
   }),
   // his reset, in place of his telling (FS-8RZ51 § Change: A reset at the Confessor, U31)
   confessor: ({ passives }) => confessorCard(passives),
+  // the notice board has no card: E at it opens its window (FS-S7HGK §Change: The notice board window, W6)
 };
+
+/** A figure with no head to stand a plate over, a prop's: the plate stands over its frame's top. */
+const STILL_FIGURE = { crown: undefined, artScale: 1 } as const;
 
 /**
  * One player as the scene sees them.
@@ -520,17 +538,30 @@ interface NPCView {
   name: Phaser.GameObjects.Text;
   /** A function NPC's sigil over the name (FS-MRZH7 req 4); ambient NPCs carry none. */
   sigil?: Phaser.GameObjects.Graphics;
+  /**
+   * The quest mark over the sigil, or over the name where there is none (FS-VHYYH R54): this player's
+   * own, from the quest store by the NPC's id; an NPC without an id has none.
+   */
+  questMark?: Phaser.GameObjects.Graphics;
+  /** Which mark it wears now, none while it has nothing for this player. */
+  questKind: QuestMarkKind | null;
   target: Point;
   /** Eased world position, as for players. */
   pos: Point;
   facing: Facing8;
   /**
    * Their baked sheet (FS-2325V §G), played like a player's. When it is not `baked`, the
-   * placeholder textures below stand in.
+   * placeholder textures below stand in. None for an NPC drawn as a prop (the notice board,
+   * FS-S7HGK R17): it never walks, idles or turns, and gives no bust.
    */
-  anim: CharacterAnimator;
+  anim?: CharacterAnimator;
   /** The placeholder villager texture, which turns by swapping facings; unset otherwise. */
   texture?: string;
+  /**
+   * The way the server has a listening resident turned, toward their latest talker (FS-29KSH § Change: A
+   * resident stops while a player talks to them, R47); unset while they face their movement.
+   */
+  toward?: Point;
 }
 
 /**
@@ -579,7 +610,12 @@ export class HubScene extends Phaser.Scene {
    */
   private readonly card: DialogueCard<HubScene, Pending> = new DialogueCard<HubScene, Pending>(this, {
     ui: () => this.ui,
-    bodyOf: (entityId) => this.npcs.get(entityId)?.sprite?.getByName("body") as Phaser.GameObjects.Sprite | null | undefined,
+    // a prop has no bust to cut: the notice board's card has none (FS-S7HGK R19)
+    bodyOf: (entityId) => {
+      const npc = this.npcs.get(entityId);
+      if (!npc || npcProp(npc.state)) return undefined;
+      return npc.sprite?.getByName("body") as Phaser.GameObjects.Sprite | null | undefined;
+    },
     pending: () => ({
       soloPending: this.soloPending,
       enterPending: this.enterPending,
@@ -587,8 +623,30 @@ export class HubScene extends Phaser.Scene {
       resetHeld: !this.reset.canConfirm(),
     }),
     dropKeys: () => this.dropDialogueKeys(),
-    closed: () => this.reset.withdraw(),
+    closed: () => {
+      this.reset.withdraw();
+      this.questTalk.closed();
+    },
+    // the server stands a wandering resident still while the player talks to them (FS-29KSH § Change: A
+    // resident stops while a player talks to them, R48); the NPC id is kept from the open, so the close
+    // is said even once the scene's end has cleared the NPCs
+    began: (entityId) => this.conversation.opened(this.npcs.get(entityId)?.state.npc_id),
+    ended: () => this.conversation.closed(),
   });
+  /** What the server is told of a conversation opening and closing on an NPC (FS-29KSH § Change, R48). */
+  private readonly conversation = new NpcConversation(socketManager);
+  /**
+   * Quests on an NPC's card (FS-VHYYH R55, R56): its quest rows follow the NPC's own, a quest's talk row
+   * reports the talk; a quest card's refusal goes with the card.
+   */
+  private readonly questTalk = new QuestTalk<HubScene, Pending>(this.card, questsPort(socketManager));
+
+  /**
+   * Whether the notice board window is up (FS-S7HGK §Change: The notice board window, W6, W16): the town's to
+   * say, as the card's is. The window is the UI scene's, reading the quest store itself; while it is up the
+   * player is held still, E opens no NPC and the other windows' keys and icons are refused, as under a card.
+   */
+  private boardOpen = false;
 
   /** Whose dialogue is open, if any: the card's. */
   private get dialogue(): OpenDialogue<HubScene, Pending> | undefined {
@@ -747,6 +805,8 @@ export class HubScene extends Phaser.Scene {
   private unsubscribeQueue?: () => void;
 
   private unsubscribeState?: () => void;
+  /** The quest marks' hold on the quest store, while the town is up (FS-VHYYH R54). */
+  private unsubscribeQuests?: () => void;
   /**
    * The last move this visit sent, which the town body walks; none yet at a start. The body may be
    * walking already: the server routes a move by the player's record, which the world left moves
@@ -874,6 +934,7 @@ export class HubScene extends Phaser.Scene {
     this.unsubscribeState = socketManager.onGameStateUpdate((state) =>
       this.renderState(state),
     );
+    this.followQuests();
 
     this.listenForQueue();
     // the chat window is the UI scene's, built as the town is reported: it reads the town's part of who
@@ -918,6 +979,8 @@ export class HubScene extends Phaser.Scene {
       windows: () => this.windows(),
       blockers: () => this.blockers(),
       facts: () => this.facts(),
+      // the quest tracker stands under the minimap (FS-VHYYH §G, owner 2026-12-11)
+      topRightBottom: () => this.minimap?.below(),
       // the menu opens over no window (FS-3EBCA R17): the letter panel goes; the gear overlay and the
       // party panel are the UI scene's, shut as its menu opens
       heardUi: (ui, was) => {
@@ -930,6 +993,8 @@ export class HubScene extends Phaser.Scene {
         close: {
           letter: () => this.mailbox?.close(),
           dialogue: () => this.dismissDialogue(),
+          // the window's ×, E or Esc (FS-S7HGK W16): its E spent with it, so the town opens nothing on it
+          board: () => this.closeBoard(),
         },
         // a row of the dialogue card, picked by the pointer or its key (FS-TQZ5J A2 R30)
         pickDialogue: (id) => this.pickDialogue(id),
@@ -969,16 +1034,22 @@ export class HubScene extends Phaser.Scene {
    * overlay's refusal, its dialogue: the menu is the UI scene's own (§ Change: Phase 3, R55).
    */
   private blockers(): WorldBlockers {
+    // the notice board window refuses what a card refuses (FS-S7HGK W16)
+    const held = !!this.dialogue || this.boardOpen;
     return {
       dialogue: !!this.dialogue,
-      party: !!this.dialogue,
+      party: held,
       popups: this.coversPopups(),
-      gear: !!this.dialogue,
-      // the town's part of who owns Enter and Esc: a dialogue or the letter panel (FS-WJGFJ R27; FS-TQZ5J
-      // § Change: Batch 6, R126); the menu and the gear overlay are the UI scene's own
-      chat: !!this.dialogue || !!this.mailbox?.isOpen(),
+      gear: held,
+      // the town's part of who owns Enter and Esc: a dialogue, the notice board window or the letter panel
+      // (FS-WJGFJ R27; FS-TQZ5J § Change: Batch 6, R126); the menu and the gear overlay are the UI scene's own
+      chat: held || !!this.mailbox?.isOpen(),
+      // the corner row's Menu icon and the envelope, refused under the window as under a card (FS-S7HGK W16)
+      window: this.boardOpen,
       // a tutorial card waits for the town's arrival card to leave (FS-PG5A4 R19)
       tutorial: this.arrivalCard.up,
+      // the quest notices wait for it too (FS-VHYYH R57, owner 2026-12-11)
+      arrival: this.arrivalCard.up,
     };
   }
 
@@ -987,7 +1058,7 @@ export class HubScene extends Phaser.Scene {
    * FS-WDM0X S8): the letter panel. Inventory and Character are the UI scene's (§ Change: Phase 3, R55).
    */
   private windows(): WorldWindows {
-    return { letter: this.mailbox?.isOpen() ?? false };
+    return { letter: this.mailbox?.isOpen() ?? false, board: this.boardOpen };
   }
 
   /** Whether the UI scene's gear overlay is open now, either panel (§ Change: Phase 3, R53). */
@@ -1139,6 +1210,8 @@ export class HubScene extends Phaser.Scene {
       // marks its character (FS-NCC9J §Change: Changing character leaves the party, C8, C9). An
       // invite left open lapses in its minute, or is spent if they come back as another (C2)
       usePartyStore.getState().forgetInvites();
+      // the quests are the character's (FS-VHYYH R19): the roster may choose another
+      useQuestStore.getState().clear();
       this.scene.start("MainMenuScene");
     });
     socketManager.onError(ActionType.LeaveHub, (info) => {
@@ -1202,8 +1275,11 @@ export class HubScene extends Phaser.Scene {
     // The door is drawn for the player's place in the party; a place changed while it stands open
     // (handed the lead, the lead handed on, out of the party) draws it again in the new order, on
     // its opening line: a refusal said for the old place no longer holds (FS-BJNYC R20).
+    // The notice board window stands over the party popups: a ready check or an invite arriving closes it,
+    // silently, as the town's leaving does, so the popup can be answered (FS-S7HGK W16, review 2026-12-12).
     const unsubscribeParty = usePartyStore.subscribe((state, prev) => {
       if (this.doorOpen && partyStanding(state.party) !== partyStanding(prev.party)) this.openDoor();
+      if (this.boardOpen && partyPopupArrived(state, prev)) this.closeBoard();
     });
     this.unsubscribeQueue = () => {
       unsubscribeParty();
@@ -1236,6 +1312,8 @@ export class HubScene extends Phaser.Scene {
     this.music?.leave(end);
     this.unsubscribeState?.();
     this.unsubscribeQueue?.();
+    this.unsubscribeQuests?.();
+    this.unsubscribeQuests = undefined;
     this.held = undefined;
     this.oneShots = undefined;
     this.views.clear();
@@ -1243,6 +1321,8 @@ export class HubScene extends Phaser.Scene {
     this.auras = undefined;
     this.npcs.clear();
     this.closeDialogue();
+    // the notice board window goes with the town (FS-S7HGK W16): the UI scene's goes as it hears the town leave
+    this.boardOpen = false;
     // no reset card or wait outlives the visit (FS-8RZ51 § Change: A reset at the Confessor, Edge States: disconnect)
     this.reset.forget();
     this.passives = { held: false };
@@ -1419,6 +1499,8 @@ export class HubScene extends Phaser.Scene {
       npc.sprite.setVisible(shown);
       npc.name.setVisible(marked);
       npc.sigil?.setVisible(marked);
+      // a quest mark goes with the plate: over a closed house only for a function NPC (FS-VHYYH R54)
+      npc.questMark?.setVisible(marked && npc.questKind !== null);
     }
     // the player's own house is picked by the same rule, so the rule never hides the player
     for (const view of this.views.values()) {
@@ -1465,7 +1547,7 @@ export class HubScene extends Phaser.Scene {
     // mouse to finish what the keyboard started: E, Enter and 1–3 are its card's, read by the UI
     // scene, and its Esc the UI scene's step (FS-TQZ5J A2 R31, R17). The town's own are read and
     // dropped, so a key is never acted on by both.
-    if (this.dialogue) {
+    if (this.dialogue || this.boardOpen) {
       this.dropDialogueKeys();
       return;
     }
@@ -1496,7 +1578,27 @@ export class HubScene extends Phaser.Scene {
     // one press, one sound: the UI scene's gear plays the chest's lid, `stash_open`, as the press's sound in
     // place of the window rule's inventory_open (FS-WDM0X S2 as amended 2026-11-14; FS-AND39 R6)
     if (nearest === "stash") this.ui.act(() => this.ui.gear({ kind: "openStash" }));
+    else if (nearest?.npc_id === NOTICE_BOARD) this.openBoard();
     else if (nearest) this.openDialogue(nearest);
+  }
+
+  /**
+   * E at the notice board (FS-S7HGK W6): its window opens in place of a card, with the windows' open sound (the
+   * window rule's, inside this act); the window is the UI scene's, reading the quest store itself.
+   */
+  private openBoard(): void {
+    this.ui.act(() => {
+      this.boardOpen = true;
+      this.ui.noticeBoard({ kind: "open" });
+    });
+  }
+
+  /** The window's close (FS-S7HGK W16), asked by its ×, E or Esc: its E spent, so it opens nothing behind it. */
+  private closeBoard(): void {
+    if (!this.boardOpen) return;
+    this.dropDialogueKeys();
+    this.boardOpen = false;
+    this.ui.noticeBoard({ kind: "close" });
   }
 
   /**
@@ -1522,8 +1624,12 @@ export class HubScene extends Phaser.Scene {
       standAt(npc.sprite, npc.pos, 1);
       // folk idle and walk on their own legs, read off the position just drawn
       const body = npc.sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
-      if (npc.anim.baked && body) npc.anim.show(body, npc.anim.step(npc.pos, time, delta, false));
-      this.placeMarker(npc.sprite, npc.name, npc.anim, npc.sigil);
+      if (npc.anim?.baked && body) {
+        // a listening resident idles turned to their talker; let go, they face their walk again (R47)
+        npc.anim.holdAim(npc.toward);
+        npc.anim.show(body, npc.anim.step(npc.pos, time, delta, false));
+      }
+      this.placeMarker(npc.sprite, npc.name, npc.anim ?? STILL_FIGURE, npc.sigil, npc.questMark);
     }
 
     for (const view of this.views.values()) {
@@ -2093,7 +2199,7 @@ export class HubScene extends Phaser.Scene {
   private sendMovementIntent(): void {
     if (!this.cursors || !this.wasd) return;
 
-    const talking = !!this.dialogue && !this.doorOpen;
+    const talking = (!!this.dialogue && !this.doorOpen) || this.boardOpen;
     const owned = this.uiOwnsScreen || !!this.mailbox?.isOpen() || talking || this.stashOpen || this.forgeOpen;
     const held = (k: Phaser.Input.Keyboard.Key) => !owned && k.isDown;
     const left = held(this.cursors.left) || held(this.wasd.left);
@@ -2212,7 +2318,7 @@ export class HubScene extends Phaser.Scene {
   /** M's guards in the town (FS-P0HSP §F.33): chat typing, or the menu, a dialogue card or the letter panel owning the keys. */
   private minimapKeysOwned(): boolean {
     // the player typing in the UI scene's chat (FS-TQZ5J § Change: Batch 6, R127)
-    return !!this.ui.ui.typing || this.uiOwnsScreen || !!this.dialogue || !!this.mailbox?.isOpen();
+    return !!this.ui.ui.typing || this.uiOwnsScreen || !!this.dialogue || this.boardOpen || !!this.mailbox?.isOpen();
   }
 
   /**
@@ -2763,7 +2869,8 @@ export class HubScene extends Phaser.Scene {
 
       if (existing) {
         existing.target = { x: npc.position.x, y: npc.position.y };
-        if (!existing.anim.baked) this.turnPlaceholderNPC(existing);
+        existing.toward = npc.facing && { x: npc.facing.x, y: npc.facing.y };
+        if (existing.anim && !existing.anim.baked) this.turnPlaceholderNPC(existing);
         continue;
       }
 
@@ -2773,40 +2880,75 @@ export class HubScene extends Phaser.Scene {
       // a fixed resident never moves, so they face their work by name (FS-B0H2D R25); everyone
       // else starts facing the viewer and turns as they walk
       const facing = residentFacing(npc.name) ?? "se";
-      // the folk's figure, the field's residents' too (FS-6J5F3 §B R14); a sigil over those the player
-      // deals with for real (FS-MRZH7 req 2, 5, 7)
-      const { anim, villager: texture, body, name } = buildFolkFigure(this, this.art, npc, facing);
+      // the folk's figure, the field's residents' too (FS-6J5F3 §B R14), or a prop's, still, for the
+      // notice board (FS-S7HGK R17); a sigil over those the player deals with for real (FS-MRZH7 req
+      // 2, 5, 7)
+      const prop = npcProp(npc);
+      const { anim, villager: texture, body, name } = prop
+        ? buildPropFigure(this, this.art, npc, prop)
+        : buildFolkFigure(this, this.art, npc, facing);
       const sigil = isFunction ? this.drawSigil() : undefined;
+      // this player's quest mark, painted from the quest store as it stands (FS-VHYYH R54)
+      const questMark = npc.npc_id ? this.add.graphics().setDepth(MARKER_DEPTH.name) : undefined;
 
       const pos = { x: npc.position.x, y: npc.position.y };
       const sprite = this.add.container(0, 0, [body]);
       standAt(sprite, pos, 1);
-      this.placeMarker(sprite, name, anim, sigil);
+      this.placeMarker(sprite, name, anim ?? STILL_FIGURE, sigil, questMark);
 
-      this.npcs.set(npc.entity_id, {
+      const view: NPCView = {
         state: npc,
         sprite,
         name,
         sigil,
+        questMark,
+        questKind: null,
         target: { ...pos },
         pos,
         facing,
         anim,
         texture,
-      });
+        toward: npc.facing && { x: npc.facing.x, y: npc.facing.y },
+      };
+      this.npcs.set(npc.entity_id, view);
+      this.markQuest(view);
     }
+  }
+
+  /** The quest marks follow the quest list as it changes, while the town is up (FS-VHYYH R54, R58). */
+  private followQuests(): void {
+    this.unsubscribeQuests?.();
+    this.unsubscribeQuests = useQuestStore.subscribe(() => this.markQuests());
+  }
+
+  /**
+   * Every NPC's quest mark from the quest store as it stands (FS-VHYYH R54, R58): called as the store
+   * changes, so a mark comes and goes with the quest list, no reseat needed.
+   */
+  private markQuests(): void {
+    for (const npc of this.npcs.values()) this.markQuest(npc);
+  }
+
+  /** One NPC's quest mark: an exclamation mark, a question mark (ready wins), or none. */
+  private markQuest(npc: NPCView): void {
+    const mark = npc.questMark;
+    if (!mark) return;
+    const kind = questMarkKind(useQuestStore.getState(), npc.state.npc_id);
+    if (kind === npc.questKind) return;
+    npc.questKind = kind;
+    mark.clear();
+    if (kind) paintMarkerShapes(mark, questMarkShapes(kind, 0, 0));
+    mark.setVisible(kind !== null && npc.name.visible);
   }
 
   /**
    * A placeholder villager faces the way they are walking, worked out from where the server
-   * has moved them since the last tick (world positions).
+   * has moved them since the last tick (world positions); a listening resident, the way the server
+   * has them turned (FS-29KSH § Change: A resident stops while a player talks to them, R47).
    */
   private turnPlaceholderNPC(npc: NPCView): void {
-    const facing = facingFrom(
-      npc.target.x - npc.pos.x,
-      npc.target.y - npc.pos.y,
-      npc.facing,
-    );
+    const heading = npc.toward ?? { x: npc.target.x - npc.pos.x, y: npc.target.y - npc.pos.y };
+    const facing = facingFrom(heading.x, heading.y, npc.facing);
     if (facing === npc.facing || !npc.texture) return;
     npc.facing = facing;
     const body = npc.sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
@@ -2818,7 +2960,8 @@ export class HubScene extends Phaser.Scene {
    * memory of what was said. FS-29KSH §Requirements 24, §Out of Scope.
    *
    * Built from the hub's state as it opens and not rebuilt while it is up (FS-NSV3D §Edge
-   * States): a queue that changes underneath it shows on the next open. The keys keep their
+   * States): a queue that changes underneath it shows on the next open. Its quest rows are the one
+   * exception: they follow the quest list while it is up (FS-VHYYH R55). The keys keep their
    * meaning whatever the row holds: E and Enter confirm the first actionable choice, ESC
    * dismisses; with nothing to confirm, every key dismisses.
    */
@@ -2829,8 +2972,9 @@ export class HubScene extends Phaser.Scene {
     const dialogue =
       NPC_DIALOGUE[npc.function]?.(this.hubState()) ??
       (lines ? telling(lines, 0, TOWN_OFFERS[npc.name]) : residentLine(npc));
-    // the player's E opened it, with `dialog_open` (FS-WDM0X § Change M11)
-    this.card.talk({ name: npc.name, entityId: npc.entity_id }, dialogue);
+    // the player's E opened it, with `dialog_open` (FS-WDM0X § Change M11); the NPC's quest rows after
+    // its own (FS-VHYYH R55, R56)
+    this.questTalk.talk({ name: npc.name, entityId: npc.entity_id }, npc.npc_id, dialogue);
   }
 
   /** Opens a dialogue on the town's card (FS-TQZ5J A2 R29): the shared telling's `show`. */
@@ -2957,14 +3101,7 @@ export class HubScene extends Phaser.Scene {
    * drawn around its own foot so placing it is a single setPosition.
    */
   private drawSigil(): Phaser.GameObjects.Graphics {
-    const points = sigilPoints(0, 0);
-    return this.add
-      .graphics()
-      .fillStyle(palette.markerFunction, 1)
-      .fillPoints(points as Phaser.Math.Vector2[], true)
-      .lineStyle(1.5, palette.markerStroke, 1)
-      .strokePoints(points as Phaser.Math.Vector2[], true)
-      .setDepth(MARKER_DEPTH.name);
+    return paintMarkerShapes(this.add.graphics(), [sigilPoints(0, 0)]).setDepth(MARKER_DEPTH.name);
   }
 
   private placeMarker(
@@ -2972,6 +3109,7 @@ export class HubScene extends Phaser.Scene {
     name: Phaser.GameObjects.Text,
     figure: Pick<CharacterAnimator, "crown" | "artScale">,
     sigil?: Phaser.GameObjects.Graphics,
+    questMark?: Phaser.GameObjects.Graphics,
   ): void {
     const body = sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
     if (!body) return;
@@ -2988,6 +3126,9 @@ export class HubScene extends Phaser.Scene {
     name.setPosition(sprite.x + body.x, (base ?? sprite.y) - NAME_GAP);
     // over the name, not the crown, so a placeholder with no measured head is marked the same
     sigil?.setPosition(name.x, name.y - name.height / 2 - SIGIL_GAP);
+    // a quest mark over the sigil, or over the name where there is none (FS-VHYYH R54)
+    const under = name.y - name.height / 2 - (sigil ? SIGIL_GAP + SIGIL_H : 0);
+    questMark?.setPosition(name.x, under - QUEST_MARK_GAP);
   }
 
   private placePlayer(player: PublicPlayerState, isSelf: boolean): void {
