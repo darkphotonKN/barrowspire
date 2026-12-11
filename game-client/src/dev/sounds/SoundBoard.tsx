@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { GAMEPLAY_EFFECTS, type GameplayEffect } from "@/audio/gameplaySounds";
 import type { UiEffect } from "@/audio/uiSounds";
 import { QUEST_BANNER } from "@/ui/questBannerModel";
+import { QUEST_REWARD_SOUND } from "@/ui/questRewardChime";
 import { createSoundBoardPlayer } from "./soundBoardPlayer";
 
 type Kind = "Combat" | "Abilities" | "Coffers" | "Gear";
@@ -34,6 +35,7 @@ const ROWS: Record<GameplayEffect, { kind: Kind; note: string }> = {
  */
 const QUEST_SOUNDS = [
   QUEST_BANNER.sound,
+  QUEST_REWARD_SOUND,
   "dialog_confirm",
   "dialog_cancel",
   "menu_click",
@@ -54,7 +56,10 @@ const QUEST_NOTES: Record<QuestSound, string> = {
   quest_complete:
     "A quest becomes ready to turn in: the QUEST COMPLETE banner enters with it, a queued banner at its own turn (FS-VHYYH R57). " +
     "Its own chime: a plucked D-major arpeggio landing on a soft bell (owner, 2026-12-11), no longer the party invite's.",
-  dialog_confirm: "Accept on a quest's offer card; Turn in on its turn-in card.",
+  quest_reward:
+    "A turn-in's reward comes to hand: gold, experience or an item, as its line is said once the server has given it, never at the Turn in press. " +
+    "A turn-in whose gold all went to the mailbox, or whose rewards are all still on their way, sounds nothing (owner, 2026-12-11).",
+  dialog_confirm: "Accept on a quest's offer card; Turn in on its turn-in card (the coins follow when the reward comes).",
   dialog_cancel: "Not now on a quest's card; Farewell on its talk or in-progress card; Esc on the card; Keep in the quest log's abandon confirm.",
   menu_click:
     "A quest's row on an NPC's card; Go on through a quest line's pages; in the quest log, a title chosen, the list paged, Track ticked or let go; a tracked quest's name pressed with the log open.",

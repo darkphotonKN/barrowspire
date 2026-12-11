@@ -27,6 +27,12 @@ export interface QuestNotice {
   text: string;
   /** A ready notice's quest, by its golden name: the quest complete banner's words (R57, owner 2026-12-11). */
   quest?: string;
+  /**
+   * A rewarded notice's: whether this step put anything in hand (gold, experience or a named item), so
+   * the reward's coins sound; false when it all went to the mailbox or is still on its way (R57, owner
+   * 2026-12-11, at the quests browser check).
+   */
+  received?: boolean;
 }
 
 /** Where a notice finds a quest's definition: the golden's by default. */
@@ -75,19 +81,21 @@ export function rewardedNotice(msg: QuestRewardedPayload, definitions: Definitio
     if (name && item.quantity > 0) parts.push(item.quantity > 1 ? `${name} x${item.quantity}` : name);
   }
   const turnedIn = `${definition.name} turned in`;
+  const received = parts.length > 0;
   const mailedGold = msg.mailed?.gold ?? 0;
   if (mailedGold > 0) {
-    const lines = [parts.length ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, `${mailedGold} gold was sent to your mailbox.`];
+    const lines = [received ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, `${mailedGold} gold was sent to your mailbox.`];
     if (msg.state === "paying_out") lines.push("The rest is on its way.");
-    return { kind: "rewarded", text: lines.join(" ") };
+    return { kind: "rewarded", text: lines.join(" "), received };
   }
   if (msg.state === "paying_out") {
     return {
       kind: "rewarded",
-      text: parts.length ? `${turnedIn}: ${parts.join(", ")}. The rest is on its way.` : `${turnedIn}. Its rewards are on their way.`,
+      text: received ? `${turnedIn}: ${parts.join(", ")}. The rest is on its way.` : `${turnedIn}. Its rewards are on their way.`,
+      received,
     };
   }
-  return { kind: "rewarded", text: parts.length ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.` };
+  return { kind: "rewarded", text: received ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, received };
 }
 
 /**

@@ -28,6 +28,7 @@ import { sayQuestNotices } from "@/ui/questNotices";
 import { QuestNoticeHold, holdQuestNotices } from "@/ui/questNoticeHold";
 import { drawQuestBanner } from "@/ui/QuestBanner";
 import { UiQuestBannerSlot, hearQuestBanners } from "@/ui/uiSceneQuestBanner";
+import { hearQuestRewards } from "@/ui/questRewardChime";
 import { UiPartySlot, partyPanelWiring, partyPromptWiring, type PartyPieces } from "@/ui/uiSceneParty";
 import { UiScenePointer } from "@/ui/uiScenePointer";
 import { UiGearSlot, type GearKey } from "@/ui/uiSceneGear";
@@ -637,6 +638,8 @@ export class UIScene extends Phaser.Scene {
       (ms, run) => this.time.delayedCall(ms, run),
     );
     const stopBanners = hearQuestBanners(banners, bridge, noticeHold);
+    // a turn-in's coins as its reward line is said, when it put something in hand (FS-VHYYH R57, owner 2026-12-11)
+    const stopRewards = hearQuestRewards(bridge, noticeHold);
     this.menu = menu;
     this.corner = corner;
     this.dialogue = dialogue;
@@ -721,6 +724,7 @@ export class UIScene extends Phaser.Scene {
       this.noticeHold = undefined;
       stopQuestNotices();
       stopBanners();
+      stopRewards();
       banners.destroy();
       menu.close();
       dialogue.close();
