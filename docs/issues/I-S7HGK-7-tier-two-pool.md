@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-7
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-6]
 labels: [ready-for-agent]
@@ -24,10 +24,10 @@ Superior Heal Potion is `aa900000-0000-0000-0000-000000000003`. Every run is at 
 
 ## Acceptance Criteria
 
-- [ ] All six load against the real `questKnown()`; floor values 2 and 3 and `elite: "true"` pass validation.
-- [ ] Kinds: two kills, collect, delivery, climb, errand. All are tier two (`min_level: 5`). The draw's kind walk (slice 3) never posts both kills while another kind is eligible.
-- [ ] Gold and items as above; none gives experience.
-- [ ] The golden is regenerated; game-service `make test` and client vitest green.
+- [x] All six load against the real `questKnown()`; floor values 2 and 3 and `elite: "true"` pass validation.
+- [x] Kinds: two kills, collect, delivery, climb, errand. All are tier two (`min_level: 5`). The draw's kind walk (slice 3) never posts both kills while another kind is eligible.
+- [x] Gold and items as above; none gives experience.
+- [x] The golden is regenerated; game-service `make test` and client vitest green.
 
 ## Expected files
 

@@ -32,13 +32,19 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     expect(questGoldenFaults(golden)).toEqual([]);
   });
 
-  it("should carry the sample quests: cut to four at the browser check, then the story's second part (R61; owner, 2026-12-11), then the two quest-item samples (FS-JSMBB §F), then the notice board's tier one (FS-S7HGK §F R26)", () => {
+  it("should carry the sample quests: cut to four at the browser check, then the story's second part (R61; owner, 2026-12-11), then the two quest-item samples (FS-JSMBB §F), then the notice board's tier one and tier two (FS-S7HGK §F R26, R27)", () => {
     expect(QUESTS.map((q) => q.id)).toEqual([
+      "board_a_marked_one",
       "board_boar_tusks_for_the_smith",
+      "board_bone_shards_for_the_pilgrim",
       "board_past_the_first_floor",
+      "board_past_the_second_floor",
+      "board_the_bellringers_debt",
       "board_the_chandlers_parcel",
       "board_the_cottars_wolves",
       "board_the_drovers_wager",
+      "board_the_penitents_confession",
+      "board_the_third_floor",
       "board_the_widowers_question",
       "hides_for_the_ploughman",
       "the_bell_at_night",
@@ -140,15 +146,22 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
       expect(quest.prerequisites.max_level, quest.id).toBe(0);
       expect(quest.poster, quest.id).toBe("");
     }
-    // FS-S7HGK §F R26: the board's tier one, levels 1 to 4, each pinned by one of the town folk
+    // FS-S7HGK §F R26, R27: the board's tier one, levels 1 to 4, each pinned by one of the town folk; its tier two,
+    // level 5 and up, the marked one a plain notice with no poster
     const board = QUESTS.filter((q) => q.giver === "notice_board");
-    expect(board.map((q) => [q.id, q.poster, q.prerequisites.max_level])).toEqual([
-      ["board_boar_tusks_for_the_smith", "smith", 4],
-      ["board_past_the_first_floor", "veteran", 4],
-      ["board_the_chandlers_parcel", "chandler", 4],
-      ["board_the_cottars_wolves", "cottar", 4],
-      ["board_the_drovers_wager", "drover", 4],
-      ["board_the_widowers_question", "widower", 4],
+    expect(board.map((q) => [q.id, q.poster, q.prerequisites.min_level, q.prerequisites.max_level])).toEqual([
+      ["board_a_marked_one", "", 5, 0],
+      ["board_boar_tusks_for_the_smith", "smith", 0, 4],
+      ["board_bone_shards_for_the_pilgrim", "pilgrim", 5, 0],
+      ["board_past_the_first_floor", "veteran", 0, 4],
+      ["board_past_the_second_floor", "veteran", 5, 0],
+      ["board_the_bellringers_debt", "bellringer", 5, 0],
+      ["board_the_chandlers_parcel", "chandler", 0, 4],
+      ["board_the_cottars_wolves", "cottar", 0, 4],
+      ["board_the_drovers_wager", "drover", 0, 4],
+      ["board_the_penitents_confession", "penitent", 5, 0],
+      ["board_the_third_floor", "gravedigger", 5, 0],
+      ["board_the_widowers_question", "widower", 0, 4],
     ]);
   });
 

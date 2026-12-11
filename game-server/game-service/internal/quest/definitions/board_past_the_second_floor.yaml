@@ -1,0 +1,41 @@
+# FS-S7HGK §F R27: tier two's climb, level 5 and up. The Veteran's notice:
+# pass the Spire's second floor once (floor_passed, floor 2; a run is at
+# least three floors high, so floor 2 is never the top). Gold only (R28), no
+# experience. Names, text and amounts are drafts (R29).
+id: board_past_the_second_floor
+name: Past the Second Floor
+description: |-
+  The Veteran has posted a second dare, for those who took the first:
+  climb past the Spire's second floor and come back to say so.
+
+  Where: the Spire's second floor, through the door at the north end
+  of the town.
+giver: notice_board
+poster: veteran
+prerequisites:
+  min_level: 5
+objectives:
+  - kind: floor_passed
+    filter:
+      floor: "2"
+    count: 1
+    label: Climb past the second floor
+    note: |-
+      You climbed the second floor's stairs. The Veteran's purse is
+      pinned to the notice board.
+rewards:
+  gold: 250
+quest_lines:
+  offer:
+    - |-
+      To those who've seen the first floor and think that's the Spire.
+      It isn't. The second floor is where I lost my shield arm.
+    - |-
+      Climb past it. Then come back and take what I've pinned here.
+      — the Veteran, who climbed it once
+  in_progress: |-
+    The Veteran's notice. Someone has drawn a stair under it, and a
+    great many marks at the foot of it.
+  turn_in:
+    - The Veteran's purse is where the notice said, heavier than the first.
+    - "\"Now you know. Don't go higher than you have to.\" — the Veteran"

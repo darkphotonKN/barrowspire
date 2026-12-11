@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/darkphotonKN/barrowspire-server/game-service/internal/facts"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,15 +16,19 @@ import (
 // owner, 2026-12-11, at the browser check). Every objective has its objective
 // note (R4). Then the two quest-item samples, the Herbwife's sealed letter and
 // the Ploughman's boar hides (FS-JSMBB §F R31–R33). Then the notice board's
-// tier one, six board quests (FS-S7HGK §F R25, R26, R28).
-// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6.
+// tier one, six board quests (FS-S7HGK §F R25, R26, R28), and its tier two,
+// six more (R27, R28).
+// I-VHYYH-3, I-JSMBB-6, I-S7HGK-6, I-S7HGK-7.
 
 func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{
-		"board_boar_tusks_for_the_smith", "board_past_the_first_floor", "board_the_chandlers_parcel", "board_the_cottars_wolves", "board_the_drovers_wager", "board_the_widowers_question",
+		"board_a_marked_one", "board_boar_tusks_for_the_smith", "board_bone_shards_for_the_pilgrim",
+		"board_past_the_first_floor", "board_past_the_second_floor", "board_the_bellringers_debt",
+		"board_the_chandlers_parcel", "board_the_cottars_wolves", "board_the_drovers_wager",
+		"board_the_penitents_confession", "board_the_third_floor", "board_the_widowers_question",
 		"hides_for_the_ploughman", "the_bell_at_night", "the_fever_broke", "the_first_stair", "the_sealed_letter", "thin_the_dead", "who_held_the_rope",
 	}, ids(catalogue.All()))
 	for _, d := range catalogue.All() {
@@ -310,4 +315,164 @@ func TestLoad_ShippedDefinitions_BoardTierOne_OneOfEachKind(t *testing.T) {
 		}
 	}
 	assert.Len(t, tierOne, 6, "tier one holds the six")
+}
+
+// FS-S7HGK §F R25, R27, R28: the notice board's tier two, level 5 and up. Six
+// board quests, two hunts and one each of a collection, a delivery, a climb
+// and an errand done in order, all in the Spire's floors or the town, given
+// and taken back at the board, gold and on half of them Superior Heal
+// Potions, never experience. Each has its offer, turn-in and in-progress
+// lines and an objective note per objective. I-S7HGK-7.
+func TestLoad_ShippedDefinitions_BoardTierTwo_TheirKindsAndRewards(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+
+	potion := func(quantity int) []ItemReward {
+		return []ItemReward{{TemplateID: "aa900000-0000-0000-0000-000000000003", Name: "Superior Heal Potion", Quantity: quantity}}
+	}
+	spire := func(attributes ...string) map[string]string {
+		filter := map[string]string{facts.AttrPlace: facts.PlaceSpire}
+		for i := 0; i < len(attributes); i += 2 {
+			filter[attributes[i]] = attributes[i+1]
+		}
+		return filter
+	}
+	cases := []struct {
+		id         string
+		poster     string
+		kind       commission
+		inOrder    bool
+		objectives []Objective
+		gold       int
+		items      []ItemReward
+	}{
+		{
+			id: "board_a_marked_one", poster: "", kind: commissionKill,
+			objectives: []Objective{{Kind: facts.KindMonsterKilled, Filter: spire(facts.AttrFloor, "2", facts.AttrElite, "true"), Count: 1}},
+			gold:       300, items: potion(1),
+		},
+		{
+			id: "board_the_third_floor", poster: "gravedigger", kind: commissionKill,
+			objectives: []Objective{{Kind: facts.KindMonsterKilled, Filter: spire(facts.AttrFloor, "3"), Count: 15}},
+			gold:       320,
+		},
+		{
+			id: "board_bone_shards_for_the_pilgrim", poster: "pilgrim", kind: commissionCollect,
+			objectives: []Objective{{Kind: facts.KindMonsterKilled, Filter: spire(), Count: 6, Collects: "shard", Chance: 0.4, Source: "Taken from the Spire's dead, on any floor."}},
+			gold:       300, items: potion(1),
+		},
+		{
+			id: "board_the_penitents_confession", poster: "penitent", kind: commissionDelivery,
+			objectives: []Objective{{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Delivers: "confession"}},
+			gold:       200,
+		},
+		{
+			id: "board_past_the_second_floor", poster: "veteran", kind: commissionClimb,
+			objectives: []Objective{{Kind: facts.KindFloorPassed, Filter: map[string]string{facts.AttrFloor: "2"}, Count: 1}},
+			gold:       250,
+		},
+		{
+			id: "board_the_bellringers_debt", poster: "bellringer", kind: commissionErrand, inOrder: true,
+			objectives: []Objective{
+				{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "bellringer"}, Count: 1},
+				{Kind: facts.KindMonsterKilled, Filter: spire(facts.AttrFloor, "2"), Count: 10},
+			},
+			gold: 400, items: potion(2),
+		},
+	}
+	kinds := map[commission][]string{}
+	for _, tc := range cases {
+		t.Run(tc.id, func(t *testing.T) {
+			d, ok := catalogue.Definition(tc.id)
+			require.True(t, ok)
+			assert.True(t, d.IsBoardQuest())
+			assert.Equal(t, noticeBoard, d.Giver)
+			assert.Equal(t, noticeBoard, d.TurnIn, "taken back at the board")
+			assert.Equal(t, tc.poster, d.Poster, "a plain notice has no poster")
+			assert.Equal(t, 5, d.Prerequisites.MinLevel, "tier two, level 5 and up")
+			assert.Zero(t, d.Prerequisites.MaxLevel, "no top to tier two")
+			assert.Empty(t, d.Prerequisites.Quests, "a board quest has no quest prerequisites")
+			assert.Equal(t, tc.kind, commissionKind(d))
+			assert.Equal(t, tc.inOrder, d.InOrder)
+			require.Len(t, d.Objectives, len(tc.objectives))
+			got := make([]Objective, len(d.Objectives))
+			for i, o := range d.Objectives {
+				assert.NotEmpty(t, o.Note, "objective %d's note", i+1)
+				assert.NotEmpty(t, o.Label, "objective %d's label", i+1)
+				if o.Kind == facts.KindNPCTalked {
+					assert.NotEmpty(t, o.Line, "the NPC talked to has a line for it")
+				}
+				o.Label, o.Note, o.Line = "", "", nil
+				got[i] = o
+			}
+			assert.Equal(t, tc.objectives, got)
+			assert.Equal(t, Rewards{Gold: tc.gold, Items: tc.items}, d.Rewards, "gold and items, never experience")
+			assert.NotEmpty(t, d.Lines.Offer)
+			assert.NotEmpty(t, d.Lines.TurnIn)
+			assert.NotEmpty(t, d.Lines.InProgress, "a board quest has its in-progress line")
+			assert.Contains(t, d.Description, "\n\nWhere: ", "the description ends with where to go")
+		})
+		kinds[tc.kind] = append(kinds[tc.kind], tc.id)
+	}
+	assert.Equal(t, map[commission][]string{
+		commissionKill:     {"board_a_marked_one", "board_the_third_floor"},
+		commissionCollect:  {"board_bone_shards_for_the_pilgrim"},
+		commissionDelivery: {"board_the_penitents_confession"},
+		commissionClimb:    {"board_past_the_second_floor"},
+		commissionErrand:   {"board_the_bellringers_debt"},
+	}, kinds, "two kills, a collection, a delivery, a climb and an errand")
+
+	shards, _ := catalogue.Definition("board_bone_shards_for_the_pilgrim")
+	require.Len(t, shards.QuestItems, 1)
+	assert.Equal(t, []QuestItem{{ID: "shard", Name: "Bone Shard", Description: shards.QuestItems[0].Description, Icon: "skull"}}, shards.QuestItems)
+	assert.Equal(t, "Bone Shard", shards.Objectives[0].Label, "a collecting objective's label is its item's name")
+	confession, _ := catalogue.Definition("board_the_penitents_confession")
+	require.Len(t, confession.QuestItems, 1)
+	assert.Equal(t, []QuestItem{{ID: "confession", Name: "Sealed Confession", Description: confession.QuestItems[0].Description, Icon: "scroll"}}, confession.QuestItems)
+	for _, d := range []Definition{shards, confession} {
+		assert.NotEmpty(t, d.QuestItems[0].Description, d.ID)
+	}
+
+	var tierTwo []string
+	for _, d := range catalogue.All() {
+		if d.IsBoardQuest() && d.Prerequisites.MinLevel == 5 {
+			tierTwo = append(tierTwo, d.ID)
+		}
+	}
+	assert.Len(t, tierTwo, 6, "tier two holds the six")
+}
+
+// FS-S7HGK §C R9, R10 over the shipped pool: a level-1 character is posted
+// tier one alone, a level-5 one tier two alone, and tier two's five kinds
+// mean a day's three never hold both of its hunts. I-S7HGK-7.
+func TestPosting_ShippedPool_ATierPerLevelAndNeverBothKills(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+
+	tierOf := func(level int) map[string]bool {
+		in := map[string]bool{}
+		for _, d := range catalogue.All() {
+			if d.IsBoardQuest() && d.Prerequisites.holdsLevel(level) {
+				in[d.ID] = true
+			}
+		}
+		return in
+	}
+	tierOne, tierTwo := tierOf(1), tierOf(5)
+	require.Len(t, tierOne, 6)
+	require.Len(t, tierTwo, 6)
+	for n := 20000; n < 20200; n++ {
+		character := uuid.New()
+		for level, tier := range map[int]map[string]bool{1: tierOne, 4: tierOne, 5: tierTwo, 30: tierTwo} {
+			posted := catalogue.posting(n, character, level).quests
+			require.Len(t, posted, postedCount)
+			kinds := map[commission]bool{}
+			for _, id := range posted {
+				assert.True(t, tier[id], "level %d is posted %s", level, id)
+				d, _ := catalogue.Definition(id)
+				kinds[commissionKind(d)] = true
+			}
+			assert.Len(t, kinds, postedCount, "level %d: three kinds of work, never both hunts: %v", level, posted)
+		}
+	}
 }
