@@ -5,6 +5,7 @@ import {
   afterRead,
   afterTake,
   initialLetter,
+  isExpired,
   isNewerLetter,
   takeOutcome,
   untaken,
@@ -24,6 +25,11 @@ import { ApiError } from "@/utils/apiError";
  * (the socket hands it here), and opening the panel. Never on a timer, never outside the town: a
  * `mail_arrived` there is dropped, and the next town entry makes up for it (R44). The summary is
  * the truth; the push is only a hint to look.
+ *
+ * An expired letter stays in the list and counts nowhere (FS-1GZGD §Change: Delete letters L15–L17):
+ * it is judged by the store's clock (`now`, the panel's own) or by a Take that answered
+ * `LETTER_EXPIRED`, which the store remembers (`expiredByAnswer`). Opening one lowers no count, and
+ * its Take is never sent.
  *
  * Reading, taking or a letter crumbling lowers the seal at once (R38, R39), and the server's own
  * count follows once it has answered: any summary already in flight is dropped (it may predate the
@@ -50,6 +56,8 @@ export interface MailboxStoreDeps {
   storage: () => KeyValueStore | null;
   /** Whose mailbox this is: the last-seen value is kept per player. */
   memberId: () => string | undefined;
+  /** The client's clock, as the letter panel reads it: judges expiry (L15). `Date.now` when absent. */
+  now?: () => number;
 }
 
 /** Where the letters stand: not read yet, being read, read, or unreadable. */
@@ -74,6 +82,11 @@ export interface MailboxState {
   taking: string | null;
   /** The last refused Take's warning line, on the letter it was refused for (R39). */
   takeWarning: { letterId: string; text: string } | null;
+  /**
+   * Letters a Take found expired (`LETTER_EXPIRED`), whatever the client's clock says: shown expired
+   * from then on, until the town is left (§Change: Delete letters L15, L17).
+   */
+  expiredByAnswer: readonly string[];
   /**
    * How many letters carrying gold were taken: the hub reads the purse again as it rises
    * (FS-7TGZ3 R9). A letter another tab already took counts too; its gold is in the wallet.
@@ -104,6 +117,7 @@ export function createMailboxStore({
   api,
   storage,
   memberId,
+  now = Date.now,
 }: MailboxStoreDeps): StoreApi<MailboxState> {
   /** The session's own last-seen values, per player: the fallback when storage is unavailable. */
   const seenInSession = new Map<string, string>();
@@ -174,7 +188,14 @@ export function createMailboxStore({
       if (get().inTown) await fetchSummary();
     };
 
-    /** The letter has expired: it leaves the list and the counts, and the panel says so if it was open. */
+    /** The letter counts as expired here (L15): by the clock, or by a Take's answer. */
+    const expired = (letter: Letter) =>
+      isExpired(letter, now(), get().expiredByAnswer);
+
+    /**
+     * Mark read answered `LETTER_EXPIRED` (L17): the server no longer shows it, so it leaves the list
+     * and the counts, and the panel says so if it was open. One already expired here counted nowhere.
+     */
     const crumble = (letterId: string) => {
       const letter = get().letters.find((l) => l.id === letterId);
       if (!letter) return;
@@ -183,7 +204,9 @@ export function createMailboxStore({
       const open = selectedId === letterId;
       set({
         letters: get().letters.filter((l) => l.id !== letterId),
-        summary: summary && withoutLetter(summary, letter),
+        summary:
+          summary &&
+          (expired(letter) ? summary : withoutLetter(summary, letter)),
         selectedId: open ? null : selectedId,
         notice: open ? LETTER_CRUMBLED : notice,
       });
@@ -201,7 +224,8 @@ export function createMailboxStore({
         letters: get().letters.map((l) =>
           l.id === letterId ? { ...l, read: true } : l,
         ),
-        summary: summary && afterRead(summary, letter),
+        summary:
+          summary && afterRead(summary, letter, now(), get().expiredByAnswer),
       });
       try {
         await api.markRead(letterId);
@@ -239,9 +263,28 @@ export function createMailboxStore({
       });
     };
 
+    /**
+     * A Take answered `LETTER_EXPIRED` (L17): the letter stays, shown expired from now on, and leaves
+     * the counts at once, as the server's summary already has.
+     */
+    const lapsed = (letterId: string) => {
+      const letter = get().letters.find((l) => l.id === letterId);
+      if (!letter) return;
+      dropSummaryInFlight();
+      const summary = get().summary;
+      set({
+        expiredByAnswer: [...get().expiredByAnswer, letterId],
+        summary:
+          summary &&
+          (expired(letter) ? summary : withoutLetter(summary, letter)),
+      });
+    };
+
     const take = async (letterId: string) => {
       const letter = get().letters.find((l) => l.id === letterId);
-      if (!letter || !untaken(letter) || get().taking) return;
+      // an expired letter's Take is held (L15): nothing is sent
+      if (!letter || !untaken(letter) || expired(letter) || get().taking)
+        return;
       set({ taking: letterId, takeWarning: null });
       try {
         await api.claim(letterId);
@@ -250,7 +293,7 @@ export function createMailboxStore({
         const code = err instanceof ApiError ? err.code : undefined;
         const outcome = takeOutcome(code, letter);
         if (outcome.kind === "taken") taken(letterId);
-        else if (outcome.kind === "crumbled") crumble(letterId);
+        else if (outcome.kind === "expired") lapsed(letterId);
         else {
           console.warn("taking a letter failed", err);
           set({ takeWarning: { letterId, text: outcome.warning } });
@@ -289,6 +332,7 @@ export function createMailboxStore({
       notice: null,
       taking: null,
       takeWarning: null,
+      expiredByAnswer: [],
       goldTaken: 0,
 
       enterTown: async () => {
@@ -310,6 +354,7 @@ export function createMailboxStore({
           selectedId: null,
           notice: null,
           takeWarning: null,
+          expiredByAnswer: [],
         });
       },
 
@@ -333,7 +378,11 @@ export function createMailboxStore({
           loadLetters(mine),
         ]);
         if (!loaded || mine !== opening || !get().panelOpen) return;
-        const first = initialLetter(get().letters);
+        const first = initialLetter(
+          get().letters,
+          now(),
+          get().expiredByAnswer,
+        );
         if (first) await select(first);
       },
 

@@ -3,8 +3,10 @@ import { itemView } from "@/items/itemView";
 import {
   afterRead,
   daysLeft,
+  EXPIRED_LABEL,
   expiryLine,
   initialLetter,
+  isExpired,
   isNewerLetter,
   letterDetail,
   letterRow,
@@ -123,15 +125,15 @@ describe("initialLetter (R38)", () => {
       letter({ id: "unread", read: false }),
       letter({ id: "older-unread", read: false }),
     ];
-    expect(initialLetter(letters)).toBe("unread");
+    expect(initialLetter(letters, NOW)).toBe("unread");
   });
 
   it("selects the newest when all are read", () => {
     expect(
-      initialLetter([
-        letter({ id: "a", read: true }),
-        letter({ id: "b", read: true }),
-      ]),
+      initialLetter(
+        [letter({ id: "a", read: true }), letter({ id: "b", read: true })],
+        NOW,
+      ),
     ).toBe("a");
   });
 });
@@ -139,7 +141,7 @@ describe("initialLetter (R38)", () => {
 describe("afterRead: the seal lowers at once (R38)", () => {
   it("drops the unread and waiting counts for a letter with nothing to take", () => {
     const before = summary({ unreadCount: 2, waitingCount: 2 });
-    expect(afterRead(before, letter())).toEqual(
+    expect(afterRead(before, letter(), NOW)).toEqual(
       summary({ unreadCount: 1, waitingCount: 1 }),
     );
   });
@@ -154,7 +156,7 @@ describe("afterRead: the seal lowers at once (R38)", () => {
       claimState: "unclaimed",
       enclosures: [{ kind: "gold", gold: 50 }],
     });
-    expect(afterRead(before, held)).toEqual(
+    expect(afterRead(before, held, NOW)).toEqual(
       summary({ unreadCount: 0, unclaimedCount: 1, waitingCount: 1 }),
     );
   });
@@ -292,12 +294,12 @@ describe("takeOutcome: what a refused Take shows (R39)", () => {
     });
   });
 
-  it("shows a letter already taken as taken, and an expired one crumbled", () => {
+  it("shows a letter already taken as taken, and an expired one expired, not crumbled (L17)", () => {
     expect(takeOutcome("LETTER_ALREADY_CLAIMED", stacked)).toEqual({
       kind: "taken",
     });
     expect(takeOutcome("LETTER_EXPIRED", stacked)).toEqual({
-      kind: "crumbled",
+      kind: "expired",
     });
   });
 
@@ -370,5 +372,133 @@ describe("takeView: the Take button and the Taken stamp (R39, A5)", () => {
       stamp: true,
       warning: null,
     });
+  });
+});
+
+// FS-1GZGD §Change: Delete letters L15–L17. I-1GZGD-15: an expired letter stays in the list, grey,
+// "Expired", its Take held; it counts nowhere.
+describe("expired letters (§Change: Delete letters L15–L17)", () => {
+  const gold = [{ kind: "gold" as const, gold: 5 }];
+  const lapsed = (over: Partial<Letter> = {}) =>
+    letter({ expiresAt: at(NOW - HOUR), ...over });
+
+  describe("isExpired: one rule, the client's now or a Take's answer (L15)", () => {
+    it.each([
+      ["expires later", at(NOW + 1), false],
+      ["expires at now", at(NOW), true],
+      ["expired before now", at(NOW - 1), true],
+      ["an unreadable time is left to the server", "not a time", false],
+    ])("%s", (_name, expiresAt, want) => {
+      expect(isExpired(letter({ expiresAt }), NOW)).toBe(want);
+    });
+
+    it("counts a letter whose Take answered LETTER_EXPIRED expired, whatever the clock says", () => {
+      const live = letter({ id: "l-9" });
+      expect(isExpired(live, NOW, ["l-9"])).toBe(true);
+      expect(isExpired(live, NOW, ["another"])).toBe(false);
+    });
+  });
+
+  it("draws an expired row grey with Expired in place of its time, no seal dot, its glyph dim", () => {
+    expect(
+      letterRow(lapsed({ claimState: "unclaimed", enclosures: gold }), NOW),
+    ).toMatchObject({
+      time: EXPIRED_LABEL,
+      unread: false,
+      expired: true,
+      glyph: "dim",
+    });
+    expect(letterRow(lapsed(), NOW)).toMatchObject({
+      expired: true,
+      glyph: "none",
+    });
+    expect(letterRow(letter(), NOW).expired).toBe(false);
+  });
+
+  it("draws a row expired by a Take's answer the same way", () => {
+    expect(
+      letterRow(
+        letter({ read: true, claimState: "unclaimed", enclosures: gold }),
+        NOW,
+        ["l-1"],
+      ),
+    ).toMatchObject({ time: EXPIRED_LABEL, expired: true, glyph: "dim" });
+  });
+
+  it("the open letter's days-left line reads Expired, out of the warning tone", () => {
+    expect(expiryLine(0, true)).toEqual({
+      text: EXPIRED_LABEL,
+      warning: false,
+    });
+    const detail = letterDetail(lapsed(), NOW);
+    expect(detail.expired).toBe(true);
+    expect(detail.expiry).toEqual({ text: "Expired", warning: false });
+    expect(letterDetail(letter(), NOW, ["l-1"]).expiry.text).toBe(
+      EXPIRED_LABEL,
+    );
+    expect(letterDetail(letter(), NOW).expired).toBe(false);
+  });
+
+  it("still lists every enclosure of an expired letter, untaken", () => {
+    const detail = letterDetail(
+      lapsed({ claimState: "unclaimed", enclosures: gold }),
+      NOW,
+    );
+    expect(detail.enclosed).toHaveLength(1);
+    expect(detail.untaken).toBe(true);
+  });
+
+  it("holds Take on an expired letter with untaken enclosures: drawn, not pressable", () => {
+    for (const claimState of ["unclaimed", "claiming"] as const)
+      expect(
+        takeView(
+          letterDetail(lapsed({ claimState, enclosures: gold }), NOW),
+          null,
+          null,
+        ),
+      ).toEqual({
+        button: { label: TAKE_LABEL, enabled: false },
+        stamp: false,
+        warning: null,
+      });
+  });
+
+  it("keeps the Taken stamp and no Take on an expired letter already taken", () => {
+    expect(
+      takeView(
+        letterDetail(lapsed({ claimState: "claimed", enclosures: gold }), NOW),
+        null,
+        null,
+      ),
+    ).toEqual({ button: null, stamp: true, warning: null });
+  });
+
+  it("opening the panel skips expired letters for the first unread, else opens the newest (L16)", () => {
+    expect(
+      initialLetter(
+        [
+          letter({ id: "newest", read: true }),
+          lapsed({ id: "expired-unread" }),
+          letter({ id: "unread" }),
+        ],
+        NOW,
+      ),
+    ).toBe("unread");
+    expect(
+      initialLetter(
+        [letter({ id: "newest", read: true }), letter({ id: "answered" })],
+        NOW,
+        ["answered"],
+      ),
+    ).toBe("newest");
+    expect(
+      initialLetter([lapsed({ id: "only" }), lapsed({ id: "older" })], NOW),
+    ).toBe("only");
+  });
+
+  it("reading an expired unread letter lowers no count: it counted nowhere (L16)", () => {
+    const before = summary({ unreadCount: 1, waitingCount: 1 });
+    expect(afterRead(before, lapsed(), NOW)).toBe(before);
+    expect(afterRead(before, letter(), NOW, ["l-1"])).toBe(before);
   });
 });

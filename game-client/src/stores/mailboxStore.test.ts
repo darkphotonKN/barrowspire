@@ -19,6 +19,10 @@ import {
 const ME = "member-1";
 const T1 = "2026-11-04T10:00:00Z";
 const T2 = "2026-11-04T11:00:00Z";
+/** The store's clock in every test: the letters below expire a month after it. */
+const NOW = Date.parse("2026-11-04T12:00:00Z");
+/** A time already past at NOW: a letter that expires then is expired (§Change: Delete letters L15). */
+const PAST = "2026-11-04T11:30:00Z";
 
 const summary = (over: Partial<MailboxSummary> = {}): MailboxSummary => ({
   unreadCount: 0,
@@ -124,6 +128,7 @@ function setup(
     api,
     storage: () => storage,
     memberId: () => ME,
+    now: () => NOW,
   });
   return { store, api, state, storage };
 }
@@ -404,16 +409,42 @@ describe("mailbox store: Take (R39, A5)", () => {
     );
   });
 
-  it("a letter that expired crumbles and leaves the list (LETTER_EXPIRED)", async () => {
-    const { store, api, state } = await opened();
-    state.letters = [];
+  it("a letter that expired stays in the list, marked expired, with no crumbled line nor warning (LETTER_EXPIRED, L17)", async () => {
+    const { store, api, state } = setup({ letters: [held] });
+    await store.getState().enterTown();
+    await store.getState().openPanel();
+    // the server's clock has passed its expiry, the client's has not: it now counts nowhere
+    state.letters[0].expiresAt = PAST;
+    state.summary = summary();
+    expect(store.getState().summary?.waitingCount).toBe(1);
+    api.claim.mockRejectedValueOnce(refusal("LETTER_EXPIRED"));
+    api.summary.mockClear();
+    await store.getState().take("held");
+    await settle();
+
+    expect(store.getState().letters.map((l) => l.id)).toEqual(["held"]);
+    expect(store.getState().letters[0].claimState).toBe("unclaimed");
+    expect(store.getState().expiredByAnswer).toEqual(["held"]);
+    expect(store.getState().selectedId).toBe("held");
+    expect(store.getState().notice).toBeNull();
+    expect(store.getState().takeWarning).toBeNull();
+    expect(store.getState().taking).toBeNull();
+    expect(api.summary).toHaveBeenCalledTimes(1);
+    expect(store.getState().summary).toEqual(summary());
+  });
+
+  it("sends nothing for an expired letter's held Take, by the clock or by an answer (L15)", async () => {
+    const { store, api } = setup({
+      letters: [{ ...held, id: "lapsed", expiresAt: PAST }, held],
+    });
+    await store.getState().openPanel();
+    await store.getState().take("lapsed");
+    expect(api.claim).not.toHaveBeenCalled();
+
     api.claim.mockRejectedValueOnce(refusal("LETTER_EXPIRED"));
     await store.getState().take("held");
-
-    expect(store.getState().letters).toEqual([]);
-    expect(store.getState().notice).toBe(LETTER_CRUMBLED);
-    expect(store.getState().summary).toEqual(summary());
-    expect(store.getState().taking).toBeNull();
+    await store.getState().take("held");
+    expect(api.claim).toHaveBeenCalledTimes(1);
   });
 
   it("a letter already taken elsewhere is shown taken (LETTER_ALREADY_CLAIMED)", async () => {
@@ -438,6 +469,121 @@ describe("mailbox store: Take (R39, A5)", () => {
     });
     expect(store.getState().letters[0].claimState).toBe("unclaimed");
     expect(store.getState().taking).toBeNull();
+  });
+});
+
+describe("mailbox store: expired letters (§Change: Delete letters L15–L17)", () => {
+  const refusal = (code: string) =>
+    new ApiError({ code, status: 400, detail: code, errors: [] });
+
+  it("opening the panel skips an expired unread letter for the first unread (L16)", async () => {
+    const { store } = setup({
+      letters: [
+        letter({ id: "newest", read: true, sentAt: T2 }),
+        letter({ id: "lapsed", sentAt: T2, expiresAt: PAST }),
+        letter({ id: "unread", sentAt: T1 }),
+      ],
+    });
+    await store.getState().openPanel();
+    expect(store.getState().selectedId).toBe("unread");
+  });
+
+  it("opening an expired unread letter marks it read but lowers no count; the summary is confirmed after (L16)", async () => {
+    const lapsed = letter({ id: "lapsed", expiresAt: PAST });
+    // the server's summary already leaves the expired letter out; the other letter still waits
+    const { store, api, state } = setup({
+      start: summary({ unreadCount: 1, waitingCount: 1 }),
+      letters: [letter({ id: "live", read: true }), lapsed],
+    });
+    await store.getState().enterTown();
+    await store.getState().openPanel();
+    expect(store.getState().selectedId).toBe("live");
+
+    let answer!: () => void;
+    api.markRead.mockImplementationOnce(
+      (id) =>
+        new Promise<undefined>(
+          (resolve) =>
+            (answer = () => {
+              state.letters.find((l) => l.id === id)!.read = true;
+              resolve(undefined);
+            }),
+        ),
+    );
+    api.summary.mockClear();
+    const selecting = store.getState().select("lapsed");
+    expect(api.markRead).toHaveBeenCalledWith("lapsed");
+    expect(store.getState().letters[1].read).toBe(true);
+    expect(store.getState().summary).toEqual(
+      summary({ unreadCount: 1, waitingCount: 1 }),
+    );
+    answer();
+    await selecting;
+    await settle();
+    expect(api.summary).toHaveBeenCalledTimes(1);
+  });
+
+  it("opening the panel on nothing but expired letters opens the newest (L16)", async () => {
+    const { store } = setup({
+      letters: [
+        letter({ id: "newest", expiresAt: PAST, sentAt: T2 }),
+        letter({ id: "older", expiresAt: PAST, sentAt: T1 }),
+      ],
+    });
+    await store.getState().openPanel();
+    expect(store.getState().selectedId).toBe("newest");
+  });
+
+  it("a mark read answered LETTER_EXPIRED still crumbles the letter out of the list (L17)", async () => {
+    const { store, api, state } = setup({ letters: [letter({ id: "dust" })] });
+    await store.getState().enterTown();
+    // an unread broadcast with no state row, expired by the server's clock: it leaves the mailbox
+    api.markRead.mockImplementationOnce(async () => {
+      state.letters = [];
+      throw refusal("LETTER_EXPIRED");
+    });
+    await store.getState().openPanel();
+    await settle();
+
+    expect(store.getState().letters).toEqual([]);
+    expect(store.getState().selectedId).toBeNull();
+    expect(store.getState().notice).toBe(LETTER_CRUMBLED);
+    expect(store.getState().summary).toEqual(summary());
+  });
+
+  it("a mark read answered LETTER_EXPIRED for a letter already expired here moves no count: it counted nowhere", async () => {
+    const { store, api } = setup({
+      start: summary({ unreadCount: 1, waitingCount: 1 }),
+      letters: [
+        letter({ id: "live", read: true }),
+        letter({ id: "dust", expiresAt: PAST }),
+      ],
+    });
+    await store.getState().openPanel();
+    let refuse!: () => void;
+    api.markRead.mockImplementationOnce(
+      () =>
+        new Promise<undefined>(
+          (_resolve, reject) =>
+            (refuse = () => reject(refusal("LETTER_EXPIRED"))),
+        ),
+    );
+    const selecting = store.getState().select("dust");
+    refuse();
+    await selecting;
+
+    expect(store.getState().letters.map((l) => l.id)).toEqual(["live"]);
+    expect(store.getState().notice).toBe(LETTER_CRUMBLED);
+    expect(store.getState().summary).toEqual(
+      summary({ unreadCount: 1, waitingCount: 1 }),
+    );
+  });
+
+  it("leaving the town forgets which letters a Take found expired", async () => {
+    const { store } = setup();
+    store.setState({ expiredByAnswer: ["a"] });
+    store.getState().leaveTown();
+    expect(store.getState().expiredByAnswer).toEqual([]);
   });
 });
 
@@ -600,26 +746,31 @@ describe("mailbox store: the seal and the list converge on the server (D12)", ()
   it("says a letter crumbled only when it is the one open", async () => {
     const { store, api, state } = setup({
       letters: [
-        gold({ id: "held", sentAt: T2 }),
+        letter({ id: "first", read: true, sentAt: T2 }),
+        letter({ id: "dust", sentAt: T1 }),
         letter({ id: "other", read: true, sentAt: T1 }),
       ],
     });
-    await store.getState().openPanel();
+    // the first unread is "dust": hold its read until another letter is open
     let refuse!: () => void;
-    api.claim.mockImplementationOnce(
+    api.markRead.mockImplementationOnce(
       () =>
-        new Promise<ClaimedLetter>(
+        new Promise<undefined>(
           (_resolve, reject) =>
             (refuse = () => reject(refusal("LETTER_EXPIRED"))),
         ),
     );
-    const taking = store.getState().take("held");
+    const opening = store.getState().openPanel();
+    await vi.waitFor(() => expect(api.markRead).toHaveBeenCalledWith("dust"));
     await store.getState().select("other");
-    state.letters = state.letters.filter((l) => l.id !== "held");
+    state.letters = state.letters.filter((l) => l.id !== "dust");
     refuse();
-    await taking;
+    await opening;
 
-    expect(store.getState().letters.map((l) => l.id)).toEqual(["other"]);
+    expect(store.getState().letters.map((l) => l.id)).toEqual([
+      "first",
+      "other",
+    ]);
     expect(store.getState().selectedId).toBe("other");
     expect(store.getState().notice).toBeNull();
   });
