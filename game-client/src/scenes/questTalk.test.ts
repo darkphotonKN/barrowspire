@@ -538,8 +538,8 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     expect(last()?.text).toBe(offerPages(THIN)[1]);
   });
 
-  it("should send the accept, hold Accept while it is unanswered, and on the returned list turn back to the NPC's card without the row", () => {
-    const { quests, card, send, store, option, ids, last, readOn } = talking(
+  it("should send the accept, hold Accept while it is unanswered, and close the conversation on the returned list", () => {
+    const { quests, card, send, store, option, readOn, shown } = talking(
       list({ available: [THIN.id] }),
     );
     quests.talk({ name: "Elder" }, "warden", own);
@@ -561,12 +561,9 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
           held: [{ quest_id: THIN.id, state: "in_progress", progress: [0] }],
         }),
       );
-    expect(last()?.text).toBe("Well met.");
-    // the offer is gone; the quest held, the Warden has words for it while it is in progress
-    expect(ids()).toEqual(["farewell", `quest-${THIN.id}`]);
-    expect(option(`quest-${THIN.id}`)?.label).toBe(
-      `${THIN.name} (in progress)`,
-    );
+    // accepted: the conversation ends, as a turn-in's does (owner, 2026-12-11, at the browser check)
+    expect(card.open).toBeUndefined();
+    expect(shown.at(-1)).toBeNull();
     expect(questLog(store.getState()).map((q) => q.definition.id)).toEqual([
       THIN.id,
     ]);

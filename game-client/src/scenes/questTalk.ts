@@ -10,8 +10,8 @@
  *
  * - An available quest the NPC gives: its row opens a card with the giver's offer line, the quest's
  *   name, objectives and quest rewards, and Accept or Not now. Accept sends `accept_quest` and keeps
- *   the card up, held until the server answers; the quest list that answers a success turns the card
- *   back to the NPC's own, the row gone. A refusal's words stand under the offer line and the card
+ *   the card up, held until the server answers; the quest list that answers a success closes the
+ *   conversation, as a turn-in's does (owner, 2026-12-11). A refusal's words stand under the offer line and the card
  *   stays, as the Confessor's price card does.
  * - A held quest ready to turn in to this NPC: its row opens a card with the turn-in line, the quest's
  *   name and quest rewards, and Turn in or Not now. Turn in sends `turn_in_quest` and is held as Accept
@@ -344,6 +344,15 @@ export class QuestTalk<H, P> {
     if (answered?.command === ActionType.TurnInQuest && refusal === answered.refusal && talking.page.kind === "ready") {
       const questId = talking.page.questId;
       if (!questsReadyFor(this.quests.view(), talking.npcId, this.definitions).some((q) => q.definition.id === questId)) {
+        this.card.close();
+        return;
+      }
+    }
+    // an accept answered by a list that no longer offers the quest ends the conversation too, so the
+    // player sets off at once (owner, 2026-12-11, at the browser check); a refusal keeps it up
+    if (answered?.command === ActionType.AcceptQuest && refusal === answered.refusal && talking.page.kind === "offer") {
+      const questId = talking.page.questId;
+      if (!available.includes(questId)) {
         this.card.close();
         return;
       }

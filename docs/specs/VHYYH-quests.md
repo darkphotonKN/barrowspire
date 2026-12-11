@@ -290,7 +290,9 @@ from the Warden ship with it so the engine can be played.
     and one per talk objective naming it, below. The NPC's own dialogue stays client data and is
     not changed.
     - An available quest's row opens a card with the giver's offer line, the name, objectives
-      and quest rewards, and the choices to accept or not now.
+      and quest rewards, and the choices to accept or not now. An accept that succeeds closes the
+      conversation, as a turn-in does; a refused one keeps the card up with its words. (Owner,
+      2026-12-11, at the browser check.)
     - A ready quest's row opens a card with the turn-in line, its quest rewards, and the choices
       to turn in or not now. A turn-in that succeeds closes the conversation. (Owner, 2026-12-11,
       at the browser check.)
