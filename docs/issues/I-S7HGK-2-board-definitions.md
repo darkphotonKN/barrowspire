@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-2
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-1]
 labels: [ready-for-agent]
@@ -32,11 +32,11 @@ No shipped definition changes; the pool comes in I-S7HGK-6 and I-S7HGK-7.
 
 ## Acceptance Criteria
 
-- [ ] A test definition with `max_level` loads; a level above it is not available, a level at it is.
-- [ ] Each R8 fault stops startup with its file and fault (load_test table rows).
-- [ ] A board quest with talk, delivery, collect, `floor_passed`, `run_escaped` objectives and `in_order` loads.
-- [ ] The golden carries `max_level` and `poster`; the client test reads them.
-- [ ] game-service `make test` and client vitest and typecheck green.
+- [x] A test definition with `max_level` loads; a level above it is not available, a level at it is.
+- [x] Each R8 fault stops startup with its file and fault (load_test table rows).
+- [x] A board quest with talk, delivery, collect, `floor_passed`, `run_escaped` objectives and `in_order` loads.
+- [x] The golden carries `max_level` and `poster`; the client test reads them.
+- [x] game-service `make test` and client vitest and typecheck green.
 
 ## Expected files
 

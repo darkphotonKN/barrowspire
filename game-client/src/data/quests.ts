@@ -1,7 +1,7 @@
 /**
  * The quests as the client knows them (FS-VHYYH R8, R59): each quest's name, description, quest giver,
  * turn-in NPC, objective labels and counts (and a talk objective's line), quest rewards and quest lines,
- * and its quest items (FS-JSMBB §A R5), read from the golden.
+ * its quest items (FS-JSMBB §A R5), and its level range and poster (FS-S7HGK §B R6, R7), read from the golden.
  *
  * `quests.golden.json` is written by the Go test that holds game-service's quest definitions to it
  * (internal/quest, `-update` to rewrite) and is never hand-edited. `quests.test.ts` holds the file to
@@ -79,6 +79,16 @@ export interface QuestLines {
   in_progress?: QuestLine;
 }
 
+/**
+ * What a character must have before a quest is available (R3): quests done, and a level within its level
+ * range, `min_level` to `max_level` both inclusive, 0 meaning no bound (FS-S7HGK §B R7).
+ */
+export interface QuestPrerequisites {
+  quests: string[];
+  min_level: number;
+  max_level: number;
+}
+
 /** One quest as the golden carries it (R2, R8). NPCs are named by NPC id (R7). */
 export interface QuestDef {
   id: string;
@@ -86,7 +96,12 @@ export interface QuestDef {
   description: string;
   giver: string;
   turn_in: string;
-  prerequisites: { quests: string[]; min_level: number };
+  /**
+   * The NPC id of who pinned a board quest's notice, shown as "Posted by <name>"; empty for a plain notice and
+   * for every quest the notice board does not give (FS-S7HGK §B R6).
+   */
+  poster: string;
+  prerequisites: QuestPrerequisites;
   /**
    * The objectives are steps, done in order: only the first not yet met counts, and the player sees the
    * steps up to it, a later one appearing as the one before it is met (owner, 2026-12-11, at the browser check).
@@ -202,8 +217,9 @@ function linesFaults(l: unknown, at: string, faults: Faults) {
 
 function questFaults(q: unknown, at: string, seen: Set<string>, faults: Faults) {
   if (!isObject(q)) return void faults.push(`${at}: want an object`);
-  unknownKeys(q, ["id", "name", "description", "giver", "turn_in", "prerequisites", "in_order", "objectives", "rewards", "quest_lines", "quest_items"], at, faults);
+  unknownKeys(q, ["id", "name", "description", "giver", "turn_in", "poster", "prerequisites", "in_order", "objectives", "rewards", "quest_lines", "quest_items"], at, faults);
   if (typeof q.in_order !== "boolean") faults.push(`${at}.in_order: want true or false`);
+  if (typeof q.poster !== "string") faults.push(`${at}.poster: want a string, empty for none`);
   for (const key of ["id", "name", "description", "giver", "turn_in"]) requireText(q, key, at, faults);
   if (isText(q.id)) {
     if (seen.has(q.id)) faults.push(`${at}.id: ${q.id} twice`);
@@ -213,9 +229,10 @@ function questFaults(q: unknown, at: string, seen: Set<string>, faults: Faults) 
   const pre = q.prerequisites;
   if (!isObject(pre)) faults.push(`${at}.prerequisites: want an object`);
   else {
-    unknownKeys(pre, ["quests", "min_level"], `${at}.prerequisites`, faults);
+    unknownKeys(pre, ["quests", "min_level", "max_level"], `${at}.prerequisites`, faults);
     if (!Array.isArray(pre.quests) || !pre.quests.every(isText)) faults.push(`${at}.prerequisites.quests: want a list of quest ids`);
     requireWhole(pre, "min_level", 0, `${at}.prerequisites`, faults);
+    requireWhole(pre, "max_level", 0, `${at}.prerequisites`, faults);
   }
 
   const items = questItemsFaults(q.quest_items, `${at}.quest_items`, faults);

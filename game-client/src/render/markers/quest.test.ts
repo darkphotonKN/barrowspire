@@ -22,7 +22,8 @@ const quest = (id: string, giver: string, turnIn = giver): QuestDef => ({
   description: "",
   giver,
   turn_in: turnIn,
-  prerequisites: { quests: [], min_level: 0 },
+  poster: "",
+  prerequisites: { quests: [], min_level: 0, max_level: 0 },
   in_order: false,
   objectives: [
     { label: "x", count: 1, kind: "npc_talked", filter: {}, note: "x" },

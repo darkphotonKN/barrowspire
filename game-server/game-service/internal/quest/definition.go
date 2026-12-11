@@ -16,7 +16,11 @@ type Definition struct {
 	// Giver is the quest giver's NPC id.
 	Giver string
 	// TurnIn is the turn-in NPC's id: the giver when the file names none.
-	TurnIn        string
+	TurnIn string
+	// Poster is the NPC id of who pinned a board quest's notice; empty for a
+	// plain notice, the town's own, and on every quest that is no board quest
+	// (FS-S7HGK §B R6).
+	Poster        string
 	Prerequisites Prerequisites
 	// Objectives all count at once, in no order (R16), unless InOrder; at
 	// least one.
@@ -31,6 +35,15 @@ type Definition struct {
 	// order, each named by exactly one objective; none for most quests
 	// (FS-JSMBB §A R1, R4; ADR-0126: derived from progress, never items).
 	QuestItems []QuestItem
+}
+
+// noticeBoard is the notice board's NPC id: the giver, and the turn-in NPC,
+// of every board quest (FS-S7HGK §A R3, §B R4).
+const noticeBoard = "notice_board"
+
+// IsBoardQuest is whether the notice board gives the quest (FS-S7HGK §B R4).
+func (d Definition) IsBoardQuest() bool {
+	return d.Giver == noticeBoard
 }
 
 // QuestItem is one quest item of a definition (FS-JSMBB §A R1): a delivery
@@ -57,6 +70,9 @@ type Prerequisites struct {
 	Quests []string
 	// MinLevel is the lowest character level that may accept it; 0 is none.
 	MinLevel int
+	// MaxLevel is the highest; 0 is none. With MinLevel it is the quest's
+	// level range, both ends inclusive (FS-S7HGK §B R7).
+	MaxLevel int
 }
 
 // Objective is one thing a quest asks for: a fact of Kind whose attributes

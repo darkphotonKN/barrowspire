@@ -20,7 +20,8 @@ const LETTER = vi.hoisted(
     description: "Carry it.",
     giver: "herbwife",
     turn_in: "herbwife",
-    prerequisites: { quests: [], min_level: 0 },
+    poster: "",
+    prerequisites: { quests: [], min_level: 0, max_level: 0 },
     in_order: false,
     objectives: [
       { label: "Carry the letter to the Confessor", count: 1, kind: "npc_talked", filter: { npc: "confessor" }, note: "Given.", delivers: "sealed_letter" },

@@ -31,7 +31,7 @@ var questsGoldenPath = filepath.Join("..", "..", "..", "..", "game-client", "src
 // places and item template the game holds (the wiring's own test holds them
 // to the game's real lists, config/quests_test.go).
 var goldenKnown = Known{
-	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar", "pilgrim", "ploughman"},
+	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar", "pilgrim", "ploughman", noticeBoard},
 	Archetypes:    []string{"boar"},
 	Places:        []string{facts.PlaceSpire, "gentle_meadows"},
 	ItemTemplates: map[string]string{"aa900000-0000-0000-0000-000000000002": "Restoring Draught", "aa900000-0000-0000-0000-000000000003": "Superior Heal Potion"},
@@ -48,6 +48,7 @@ type goldenQuest struct {
 	Description   string             `json:"description"`
 	Giver         string             `json:"giver"`
 	TurnIn        string             `json:"turn_in"`
+	Poster        string             `json:"poster"`
 	Prerequisites goldenPrerequisite `json:"prerequisites"`
 	InOrder       bool               `json:"in_order"`
 	Objectives    []goldenObjective  `json:"objectives"`
@@ -67,6 +68,7 @@ type goldenQuestItem struct {
 type goldenPrerequisite struct {
 	Quests   []string `json:"quests"`
 	MinLevel int      `json:"min_level"`
+	MaxLevel int      `json:"max_level"`
 }
 
 type goldenObjective struct {
@@ -108,8 +110,8 @@ func goldenOf(catalogue *Catalogue) questsGolden {
 	golden := questsGolden{Quests: []goldenQuest{}}
 	for _, d := range catalogue.All() {
 		q := goldenQuest{
-			ID: d.ID, Name: d.Name, Description: d.Description, Giver: d.Giver, TurnIn: d.TurnIn,
-			Prerequisites: goldenPrerequisite{Quests: append([]string{}, d.Prerequisites.Quests...), MinLevel: d.Prerequisites.MinLevel},
+			ID: d.ID, Name: d.Name, Description: d.Description, Giver: d.Giver, TurnIn: d.TurnIn, Poster: d.Poster,
+			Prerequisites: goldenPrerequisite{Quests: append([]string{}, d.Prerequisites.Quests...), MinLevel: d.Prerequisites.MinLevel, MaxLevel: d.Prerequisites.MaxLevel},
 			InOrder:       d.InOrder,
 			Objectives:    []goldenObjective{},
 			Rewards:       goldenRewards{Gold: d.Rewards.Gold, Experience: d.Rewards.Experience, Items: []goldenItemsLine{}},
@@ -231,4 +233,26 @@ func TestGoldenOf_NoQuestItems_AnEmptyList(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, string(encoded), `"quest_items":[]`)
+}
+
+// FS-S7HGK §B R6, R7: the golden carries every quest's max_level in its
+// prerequisites and its poster, empty when it has none.
+func TestGoldenOf_MaxLevelAndPoster_Carried(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"board.yaml": board, "talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	golden := goldenOf(catalogue)
+
+	b := golden.Quests[0]
+	require.Equal(t, "board", b.ID)
+	assert.Equal(t, goldenPrerequisite{Quests: []string{}, MinLevel: 1, MaxLevel: 4}, b.Prerequisites)
+	assert.Equal(t, "smith", b.Poster)
+	assert.Equal(t, "notice_board", b.TurnIn)
+
+	encoded, err := json.Marshal(golden)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"poster":"smith"`)
+	assert.Contains(t, string(encoded), `"prerequisites":{"quests":[],"min_level":1,"max_level":4}`)
+	assert.Contains(t, string(encoded), `"poster":""`, "a quest with no poster carries an empty one")
+	assert.Contains(t, string(encoded), `"prerequisites":{"quests":[],"min_level":0,"max_level":0}`)
 }

@@ -96,6 +96,12 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["an empty source line", (f) => (f.quests[HIDES_AT].objectives[0].source = ""), `quests[${HIDES_AT}].objectives[0].source`],
     ["a source line on an objective that collects nothing", (f) => (f.quests[STAIR_AT].objectives[0].source = "Somewhere."), `quests[${STAIR_AT}].objectives[0].source`],
     ["a collect chance, which the client never reads", (f) => (f.quests[HIDES_AT].objectives[0].chance = 0.6), `quests[${HIDES_AT}].objectives[0].chance`],
+    // FS-S7HGK §B R6, R7: the level range's top and the poster
+    ["no maximum level", (f) => delete f.quests[1].prerequisites.max_level, "quests[1].prerequisites.max_level"],
+    ["a negative maximum level", (f) => (f.quests[1].prerequisites.max_level = -1), "quests[1].prerequisites.max_level"],
+    ["a fractional maximum level", (f) => (f.quests[1].prerequisites.max_level = 2.5), "quests[1].prerequisites.max_level"],
+    ["no poster", (f) => delete f.quests[1].poster, "quests[1].poster"],
+    ["a poster that is not a string", (f) => (f.quests[1].poster = 3), "quests[1].poster"],
   ])("should find a fault in a file with %s", (_, change, where) => {
     const faults = questGoldenFaults(malformed(change));
     expect(faults.some((fault) => fault.startsWith(where)), faults.join("; ")).toBe(true);
@@ -118,6 +124,23 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
         source: "Dropped by boars in the Gentle Meadows.",
       },
     ]);
+  });
+
+  it("should read a quest's maximum level and poster, 0 and empty when it has none (FS-S7HGK §B R6, R7)", () => {
+    for (const quest of QUESTS) {
+      expect(quest.prerequisites.max_level, quest.id).toBe(0);
+      expect(quest.poster, quest.id).toBe("");
+    }
+  });
+
+  it("should accept a board quest's poster and level range (FS-S7HGK §B R6, R7)", () => {
+    const board = malformed((f) => {
+      f.quests[1].giver = "notice_board";
+      f.quests[1].turn_in = "notice_board";
+      f.quests[1].poster = "cottar";
+      f.quests[1].prerequisites = { quests: [], min_level: 1, max_level: 4 };
+    });
+    expect(questGoldenFaults(board)).toEqual([]);
   });
 
   it("should find a fault in a file that is not an object", () => {

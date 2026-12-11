@@ -19,7 +19,7 @@ const potion = "aa900000-0000-0000-0000-000000000003"
 
 // testKnown is what the tests' game knows a definition may name.
 var testKnown = Known{
-	NPCs:          []string{"warden", "confessor", "smith"},
+	NPCs:          []string{"warden", "confessor", "smith", noticeBoard},
 	Archetypes:    []string{"ghoul", "bone_archer"},
 	Places:        []string{facts.PlaceSpire, "gentle_meadows"},
 	ItemTemplates: map[string]string{potion: "Superior Heal Potion"},
@@ -116,6 +116,81 @@ objectives:
 quest_lines:
   offer: Take this to him.
   turn_in: Good.
+`
+
+// board is a valid board quest (FS-S7HGK §B R4–R7): given and turned in at
+// the notice board, pinned by a poster, held to a level range. Every board
+// fault case below breaks it in one place.
+const board = `id: board
+name: Wolves at the Fold
+description: Thin the wolves in the meadows.
+giver: notice_board
+poster: smith
+prerequisites:
+  min_level: 1
+  max_level: 4
+objectives:
+  - kind: monster_killed
+    filter:
+      place: gentle_meadows
+    count: 5
+    label: Wolves put down
+    note: Five fewer at the fold.
+rewards:
+  gold: 30
+quest_lines:
+  offer: The wolves are at the fold again.
+  turn_in: The fold is quiet. Take this.
+  in_progress: Still howling, the smith says.
+`
+
+// boardOfEveryKind is a board quest using every objective kind, a delivery
+// item, a collected item and in_order steps (FS-S7HGK §B R5).
+const boardOfEveryKind = `id: board_every_kind
+name: Odd Jobs
+description: The town wants a little of everything.
+giver: notice_board
+in_order: true
+quest_items:
+  - id: letter
+    name: Sealed Letter
+    description: The wax is unbroken.
+    icon: scroll
+  - id: hide
+    name: Boar Hide
+    description: Coarse and stinking.
+    icon: hide
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: confessor
+    count: 1
+    label: Bring the letter to the Confessor
+    delivers: letter
+    line: A letter? Give it here.
+    note: The Confessor has the letter.
+  - kind: monster_killed
+    filter:
+      place: gentle_meadows
+    count: 5
+    collects: hide
+    chance: 0.6
+    source: Dropped by boars in the Gentle Meadows.
+    note: Five hides, rolled tight.
+  - kind: floor_passed
+    filter:
+      floor: "1"
+    count: 1
+    label: Pass the first floor
+    note: The first floor is behind you.
+  - kind: run_escaped
+    count: 1
+    label: Come back
+    note: You walked back out.
+quest_lines:
+  offer: Odd jobs, pinned up.
+  turn_in: Done, all of it.
+  in_progress: Not all done yet.
 `
 
 func files(contents map[string]string) fstest.MapFS {
@@ -250,6 +325,75 @@ func TestLoadFrom_NoTurnInNPC_DefaultsToTheGiver(t *testing.T) {
 	assert.Equal(t, "warden", got.TurnIn)
 	assert.Empty(t, got.Lines.InProgress, "the in-progress line is optional")
 	assert.Equal(t, Prerequisites{}, got.Prerequisites, "no prerequisites: open to every character (R3)")
+}
+
+// FS-S7HGK §B R4, R6, R7: a board quest is one the notice board gives; it
+// reads its poster and its level range, and its turn-in NPC defaults to the
+// board.
+func TestLoadFrom_BoardQuest_ReadsPosterAndLevelRange(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"board.yaml": board}), testKnown)
+	require.NoError(t, err)
+
+	got, ok := catalogue.Definition("board")
+	require.True(t, ok)
+	assert.True(t, got.IsBoardQuest())
+	assert.Equal(t, noticeBoard, got.Giver)
+	assert.Equal(t, noticeBoard, got.TurnIn, "the turn-in NPC defaults to the giver, the board")
+	assert.Equal(t, "smith", got.Poster)
+	assert.Equal(t, Prerequisites{MinLevel: 1, MaxLevel: 4}, got.Prerequisites)
+}
+
+// FS-S7HGK §B R6: a board quest with no poster is a plain notice; a quest the
+// board does not give is no board quest.
+func TestLoadFrom_NoPoster_PlainNoticeAndOtherQuestsNotBoardQuests(t *testing.T) {
+	plain := strings.Replace(board, "poster: smith\n", "", 1)
+	catalogue, err := loadFrom(files(map[string]string{"board.yaml": plain, "talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("board")
+	assert.True(t, got.IsBoardQuest())
+	assert.Empty(t, got.Poster)
+	other, _ := catalogue.Definition("talk")
+	assert.False(t, other.IsBoardQuest())
+	assert.Zero(t, other.Prerequisites.MaxLevel, "no max_level: no upper bound")
+}
+
+// FS-S7HGK §B R5: a board quest may use every objective kind, quest items and
+// in_order steps.
+func TestLoadFrom_BoardQuestOfEveryKind_Loads(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"every.yaml": boardOfEveryKind}), testKnown)
+	require.NoError(t, err)
+
+	got, ok := catalogue.Definition("board_every_kind")
+	require.True(t, ok)
+	assert.True(t, got.IsBoardQuest())
+	assert.True(t, got.InOrder)
+	var kinds []facts.Kind
+	for _, o := range got.Objectives {
+		kinds = append(kinds, o.Kind)
+	}
+	assert.Equal(t, []facts.Kind{facts.KindNPCTalked, facts.KindMonsterKilled, facts.KindFloorPassed, facts.KindRunEscaped}, kinds)
+	assert.Equal(t, "letter", got.Objectives[0].Delivers)
+	assert.Equal(t, "hide", got.Objectives[1].Collects)
+}
+
+// FS-S7HGK §B R7 (amending FS-VHYYH R3): any quest's max_level bounds its
+// availability, both ends inclusive; a max_level of 0 is no bound.
+func TestAvailableTo_LevelRange_InclusiveAndZeroUnbounded(t *testing.T) {
+	ranged := strings.Replace(talk, "giver: warden\n", "giver: warden\nprerequisites:\n  min_level: 2\n  max_level: 4\n", 1)
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": ranged, "board.yaml": board}), testKnown)
+	require.NoError(t, err)
+	def, _ := catalogue.Definition("talk")
+	open := Definition{ID: "open", Prerequisites: Prerequisites{MinLevel: 2}}
+
+	for _, tt := range []struct {
+		level     int
+		available bool
+	}{{1, false}, {2, true}, {4, true}, {5, false}} {
+		assert.Equal(t, tt.available, availableTo(def, nil, tt.level), "level %d", tt.level)
+	}
+	assert.True(t, availableTo(open, nil, 99), "max_level 0: no upper bound")
+	assert.False(t, availableTo(open, nil, 1), "min_level still holds")
 }
 
 func TestLoadFrom_UnknownID_NotFound(t *testing.T) {
@@ -781,6 +925,68 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "a quest item field the file does not know",
 			files: map[string]string{"carry.yaml": replace(carry, "    icon: scroll\n", "    icon: scroll\n    weight: 1\n")},
 			file:  "carry.yaml", fault: faultUnreadable, detail: "weight",
+		},
+
+		// FS-S7HGK §B R8: the level range and board quests.
+		{
+			name:  "max_level below min_level on a board quest",
+			files: map[string]string{"board.yaml": replace(board, "min_level: 1", "min_level: 5")},
+			file:  "board.yaml", fault: faultMaxBelowMin, detail: "max_level 4, min_level 5",
+		},
+		{
+			name:  "max_level below min_level on any quest",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "  min_level: 2\n", "  min_level: 2\n  max_level: 1\n")},
+			file:  "kill.yaml", fault: faultMaxBelowMin, detail: "max_level 1, min_level 2",
+		},
+		{
+			name:  "max_level below 0",
+			files: map[string]string{"board.yaml": replace(board, "max_level: 4", "max_level: -1")},
+			file:  "board.yaml", fault: faultBadAmount, detail: "max_level -1",
+		},
+		{
+			name:  "quest prerequisites on a board quest",
+			files: map[string]string{"talk.yaml": talk, "board.yaml": replace(board, "prerequisites:\n", "prerequisites:\n  quests: [talk]\n")},
+			file:  "board.yaml", fault: faultBoardPrerequisite, detail: `"talk"`,
+		},
+		{
+			name:  "a board quest turned in to another NPC",
+			files: map[string]string{"board.yaml": replace(board, "giver: notice_board\n", "giver: notice_board\nturn_in: smith\n")},
+			file:  "board.yaml", fault: faultBoardTurnIn, detail: `turn_in "smith"`,
+		},
+		{
+			name:  "the board as turn-in NPC under another giver",
+			files: map[string]string{"talk.yaml": replace(talk, "giver: warden\n", "giver: warden\nturn_in: notice_board\n")},
+			file:  "talk.yaml", fault: faultBoardTurnInOffBoard, detail: `giver "warden"`,
+		},
+		{
+			name:  "a board quest with no in-progress line",
+			files: map[string]string{"board.yaml": replace(board, "  in_progress: Still howling, the smith says.\n", "")},
+			file:  "board.yaml", fault: faultMissingQuestLine, detail: "in_progress",
+		},
+		{
+			name:  "a talk objective naming the board on a board quest",
+			files: map[string]string{"every.yaml": replace(boardOfEveryKind, "npc: confessor", "npc: notice_board")},
+			file:  "every.yaml", fault: faultTalkToBoard, detail: "objective 1",
+		},
+		{
+			name:  "a talk objective naming the board on another quest",
+			files: map[string]string{"talk.yaml": replace(talk, "npc: confessor", "npc: notice_board")},
+			file:  "talk.yaml", fault: faultTalkToBoard, detail: "objective 1",
+		},
+		{
+			name:  "a poster naming no known NPC",
+			files: map[string]string{"board.yaml": replace(board, "poster: smith", "poster: smyth")},
+			file:  "board.yaml", fault: faultUnknownNPC, detail: `poster "smyth"`,
+		},
+		{
+			name:  "the board as poster",
+			files: map[string]string{"board.yaml": replace(board, "poster: smith", "poster: notice_board")},
+			file:  "board.yaml", fault: faultPosterIsBoard,
+		},
+		{
+			name:  "a poster on a quest that is not a board quest",
+			files: map[string]string{"talk.yaml": replace(talk, "giver: warden\n", "giver: warden\nposter: smith\n")},
+			file:  "talk.yaml", fault: faultPosterOffBoard, detail: `poster "smith"`,
 		},
 	}
 
