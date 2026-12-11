@@ -13,14 +13,14 @@ import { heardInterfaceSounds } from "./uiSceneSounds.standin";
 /** A world as it reports itself: its windows, dialogue and facts as they are now; what it was asked; what it heard. */
 function aWorld(world: World, start: Partial<WorldFacts> = {}) {
   const windows: { -readonly [K in keyof WorldWindows]: boolean } = { letter: false };
-  const state = { dialogue: false };
+  const state = { dialogue: false, window: false };
   const facts: { -readonly [K in keyof WorldFacts]: boolean } = { ...NO_FACTS, ...start };
   const asked: UiRequest[] = [];
   const heardUi: boolean[] = [];
   const report: WorldReport = {
     world,
     windows: () => ({ ...windows }),
-    blockers: () => ({ dialogue: state.dialogue }),
+    blockers: () => ({ dialogue: state.dialogue, window: state.window }),
     facts: () => ({ ...facts }),
     // the menu opens over no window (FS-3EBCA R17), as each world answers it
     heardUi: (ui) => {
@@ -134,6 +134,15 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
       pick.open = false;
     },
   };
+  // the town's notice board window (FS-S7HGK W16), likewise
+  const board = { open: false, closes: 0 };
+  const boardSlot = {
+    isOpen: () => board.open,
+    close: () => {
+      board.closes++;
+      board.open = false;
+    },
+  };
   const { bridge, heard } = heardInterfaceSounds(undefined, {
     party: () => party.open,
     inventory: () => gear.inventory,
@@ -182,6 +191,7 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
     quests: questsSlot,
     wares: waresSlot,
     pick: pickSlot,
+    board: boardSlot,
   });
   const live = () => drawn.filter((d) => !d.destroyed);
   const shown = () => live()[0];
@@ -194,7 +204,7 @@ function onBridge(fullscreen: OptionsPanelSpec["fullscreen"] = null) {
     const action = (spec.actions as Record<string, (() => void) | undefined>)[id] ?? spec.close;
     action();
   };
-  return { bridge, heard, slot, drawn, live, shown, rows, press, esc, row, stored, party, gear, tree, book, quests, wares, pick };
+  return { bridge, heard, slot, drawn, live, shown, rows, press, esc, row, stored, party, gear, tree, book, quests, wares, pick, board };
 }
 
 describe("Esc's one step, the UI scene's (FS-TQZ5J R17; FS-R82NV § Change C2)", () => {
@@ -299,6 +309,22 @@ describe("Esc's one step, the UI scene's (FS-TQZ5J R17; FS-R82NV § Change C2)",
     t.esc();
     expect(t.gear.inventory).toBe(false);
     expect(t.slot.isOpen()).toBe(false);
+  });
+
+  // FS-S7HGK W16 (I-S7HGK-19)
+  it("should close the town's notice board window before the UI scene's own windows, then open the menu", () => {
+    const t = onBridge();
+    t.bridge.report(aWorld("hub").report);
+    t.board.open = true;
+    t.quests.open = true;
+
+    t.esc();
+    expect([t.board.closes, t.quests.open]).toEqual([1, true]);
+    t.esc();
+    expect(t.quests.open).toBe(false);
+    t.esc();
+    expect(t.slot.isOpen()).toBe(true);
+    expect(t.board.closes).toBe(1);
   });
 
   // FS-9JV5K §F R22 (I-9JV5K-5)
@@ -739,6 +765,17 @@ describe("the slot's state, the UI's (FS-TQZ5J R10)", () => {
     t.slot.pressMenu();
 
     expect(t.slot.isOpen()).toBe(false);
+  });
+
+  it("should open nothing on the Menu icon while the town's notice board window holds the screen (FS-S7HGK W16)", () => {
+    const t = onBridge();
+    const town = aWorld("hub");
+    t.bridge.report(town.report);
+    town.state.window = true;
+
+    t.slot.pressMenu();
+    expect(t.slot.isOpen()).toBe(false);
+    expect(town.heardUi).toEqual([]);
   });
 
   it("should only close the run's windows on the Menu icon once the run has ended (FS-3EBCA R6)", () => {

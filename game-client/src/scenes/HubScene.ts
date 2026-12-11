@@ -96,7 +96,7 @@ import {
   sigilPoints,
   type QuestMarkKind,
 } from "@/render/markers";
-import { useQuestStore } from "@/stores/questStore";
+import { NOTICE_BOARD, useQuestStore } from "@/stores/questStore";
 import { questsPort } from "./questPort";
 import { NpcConversation } from "./npcConversation";
 import { QuestTalk } from "./questTalk";
@@ -490,12 +490,7 @@ const NPC_DIALOGUE: Record<string, (state: HubState) => Dialogue> = {
   }),
   // his reset, in place of his telling (FS-8RZ51 § Change: A reset at the Confessor, U31)
   confessor: ({ passives }) => confessorCard(passives),
-  // no role; its rows (the board's quests) stand between its line and Leave (FS-S7HGK R19); the quest rows add
-  // its countdown under this line from the quest list (questTalk.ts, FS-S7HGK §Change X21)
-  notice_board: () => ({
-    line: "New notices are pinned at dawn.",
-    choices: [{ id: "leave", label: "Leave", register: "cancel", afterRows: true }],
-  }),
+  // the notice board has no card: E at it opens its window (FS-S7HGK §Change: The notice board window, W6)
 };
 
 /** A figure with no head to stand a plate over, a prop's: the plate stands over its frame's top. */
@@ -645,6 +640,13 @@ export class HubScene extends Phaser.Scene {
    * reports the talk; a quest card's refusal goes with the card.
    */
   private readonly questTalk = new QuestTalk<HubScene, Pending>(this.card, questsPort(socketManager));
+
+  /**
+   * Whether the notice board window is up (FS-S7HGK §Change: The notice board window, W6, W16): the town's to
+   * say, as the card's is. The window is the UI scene's, reading the quest store itself; while it is up the
+   * player is held still, E opens no NPC and the other windows' keys and icons are refused, as under a card.
+   */
+  private boardOpen = false;
 
   /** Whose dialogue is open, if any: the card's. */
   private get dialogue(): OpenDialogue<HubScene, Pending> | undefined {
@@ -991,6 +993,8 @@ export class HubScene extends Phaser.Scene {
         close: {
           letter: () => this.mailbox?.close(),
           dialogue: () => this.dismissDialogue(),
+          // the window's ×, E or Esc (FS-S7HGK W16): its E spent with it, so the town opens nothing on it
+          board: () => this.closeBoard(),
         },
         // a row of the dialogue card, picked by the pointer or its key (FS-TQZ5J A2 R30)
         pickDialogue: (id) => this.pickDialogue(id),
@@ -1030,14 +1034,18 @@ export class HubScene extends Phaser.Scene {
    * overlay's refusal, its dialogue: the menu is the UI scene's own (§ Change: Phase 3, R55).
    */
   private blockers(): WorldBlockers {
+    // the notice board window refuses what a card refuses (FS-S7HGK W16)
+    const held = !!this.dialogue || this.boardOpen;
     return {
       dialogue: !!this.dialogue,
-      party: !!this.dialogue,
+      party: held,
       popups: this.coversPopups(),
-      gear: !!this.dialogue,
-      // the town's part of who owns Enter and Esc: a dialogue or the letter panel (FS-WJGFJ R27; FS-TQZ5J
-      // § Change: Batch 6, R126); the menu and the gear overlay are the UI scene's own
-      chat: !!this.dialogue || !!this.mailbox?.isOpen(),
+      gear: held,
+      // the town's part of who owns Enter and Esc: a dialogue, the notice board window or the letter panel
+      // (FS-WJGFJ R27; FS-TQZ5J § Change: Batch 6, R126); the menu and the gear overlay are the UI scene's own
+      chat: held || !!this.mailbox?.isOpen(),
+      // the corner row's Menu icon and the envelope, refused under the window as under a card (FS-S7HGK W16)
+      window: this.boardOpen,
       // a tutorial card waits for the town's arrival card to leave (FS-PG5A4 R19)
       tutorial: this.arrivalCard.up,
       // the quest notices wait for it too (FS-VHYYH R57, owner 2026-12-11)
@@ -1050,7 +1058,7 @@ export class HubScene extends Phaser.Scene {
    * FS-WDM0X S8): the letter panel. Inventory and Character are the UI scene's (§ Change: Phase 3, R55).
    */
   private windows(): WorldWindows {
-    return { letter: this.mailbox?.isOpen() ?? false };
+    return { letter: this.mailbox?.isOpen() ?? false, board: this.boardOpen };
   }
 
   /** Whether the UI scene's gear overlay is open now, either panel (§ Change: Phase 3, R53). */
@@ -1310,6 +1318,8 @@ export class HubScene extends Phaser.Scene {
     this.auras = undefined;
     this.npcs.clear();
     this.closeDialogue();
+    // the notice board window goes with the town (FS-S7HGK W16): the UI scene's goes as it hears the town leave
+    this.boardOpen = false;
     // no reset card or wait outlives the visit (FS-8RZ51 § Change: A reset at the Confessor, Edge States: disconnect)
     this.reset.forget();
     this.passives = { held: false };
@@ -1534,7 +1544,7 @@ export class HubScene extends Phaser.Scene {
     // mouse to finish what the keyboard started: E, Enter and 1–3 are its card's, read by the UI
     // scene, and its Esc the UI scene's step (FS-TQZ5J A2 R31, R17). The town's own are read and
     // dropped, so a key is never acted on by both.
-    if (this.dialogue) {
+    if (this.dialogue || this.boardOpen) {
       this.dropDialogueKeys();
       return;
     }
@@ -1565,7 +1575,27 @@ export class HubScene extends Phaser.Scene {
     // one press, one sound: the UI scene's gear plays the chest's lid, `stash_open`, as the press's sound in
     // place of the window rule's inventory_open (FS-WDM0X S2 as amended 2026-11-14; FS-AND39 R6)
     if (nearest === "stash") this.ui.act(() => this.ui.gear({ kind: "openStash" }));
+    else if (nearest?.npc_id === NOTICE_BOARD) this.openBoard();
     else if (nearest) this.openDialogue(nearest);
+  }
+
+  /**
+   * E at the notice board (FS-S7HGK W6): its window opens in place of a card, with the windows' open sound (the
+   * window rule's, inside this act); the window is the UI scene's, reading the quest store itself.
+   */
+  private openBoard(): void {
+    this.ui.act(() => {
+      this.boardOpen = true;
+      this.ui.noticeBoard({ kind: "open" });
+    });
+  }
+
+  /** The window's close (FS-S7HGK W16), asked by its ×, E or Esc: its E spent, so it opens nothing behind it. */
+  private closeBoard(): void {
+    if (!this.boardOpen) return;
+    this.dropDialogueKeys();
+    this.boardOpen = false;
+    this.ui.noticeBoard({ kind: "close" });
   }
 
   /**
@@ -2166,7 +2196,7 @@ export class HubScene extends Phaser.Scene {
   private sendMovementIntent(): void {
     if (!this.cursors || !this.wasd) return;
 
-    const talking = !!this.dialogue && !this.doorOpen;
+    const talking = (!!this.dialogue && !this.doorOpen) || this.boardOpen;
     const owned = this.uiOwnsScreen || !!this.mailbox?.isOpen() || talking || this.stashOpen || this.forgeOpen;
     const held = (k: Phaser.Input.Keyboard.Key) => !owned && k.isDown;
     const left = held(this.cursors.left) || held(this.wasd.left);
@@ -2285,7 +2315,7 @@ export class HubScene extends Phaser.Scene {
   /** M's guards in the town (FS-P0HSP §F.33): chat typing, or the menu, a dialogue card or the letter panel owning the keys. */
   private minimapKeysOwned(): boolean {
     // the player typing in the UI scene's chat (FS-TQZ5J § Change: Batch 6, R127)
-    return !!this.ui.ui.typing || this.uiOwnsScreen || !!this.dialogue || !!this.mailbox?.isOpen();
+    return !!this.ui.ui.typing || this.uiOwnsScreen || !!this.dialogue || this.boardOpen || !!this.mailbox?.isOpen();
   }
 
   /**

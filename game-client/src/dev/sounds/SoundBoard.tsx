@@ -46,6 +46,10 @@ const QUEST_SOUNDS = [
   "dialog_open",
   "dialog_confirm_heavy",
   "notify",
+  "notice_pick_1",
+  "notice_pick_2",
+  "notice_pick_3",
+  "notice_take",
 ] as const satisfies readonly UiEffect[];
 
 type QuestSound = (typeof QUEST_SOUNDS)[number];
@@ -69,6 +73,12 @@ const QUEST_NOTES: Record<QuestSound, string> = {
   dialog_open: "Abandon pressed in the quest log: its confirm opens.",
   dialog_confirm_heavy: "Abandon confirmed: the quest is given up.",
   notify: "The town's envelope glows for a newer letter: the letter holding a turn-in's owed gold among them (ADR-0124).",
+  notice_pick_1:
+    "A notice chosen on the notice board: one of three soft paper rustles, picked at random, never the same twice running; " +
+    "none on hover or as the window opens (owner, 2026-12-12: 「點選佈告欄的懸賞令可以有一些紙的聲音」).",
+  notice_pick_2: "A notice chosen on the notice board: the second of its three paper rustles.",
+  notice_pick_3: "A notice chosen on the notice board: the third of its three paper rustles.",
+  notice_take: "A notice pulled from its pin: Accept on the notice board, firmer than a rustle (played once I-S7HGK-20 lands).",
 };
 
 export const QUEST_SOUND_ROWS: readonly { effect: QuestSound; note: string }[] = QUEST_SOUNDS.map((effect) => ({

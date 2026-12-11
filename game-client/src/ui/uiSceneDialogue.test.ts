@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { DialogueCardSpec } from "./npcDialogue";
 import {
   GameUiBridge,
@@ -9,7 +9,7 @@ import {
   type UiRequest,
   type WorldReport,
 } from "./uiBridge";
-import { UiDialogueSlot, handKeys, nextTab } from "./uiSceneDialogue";
+import { UiDialogueSlot } from "./uiSceneDialogue";
 
 // FS-TQZ5J Amendment A2 R29–R32 (I-TQZ5J-7): the town's NPC dialogue card is the UI scene's, drawn
 // from the plain data the town hands over (speaker, text, options with their register and whether
@@ -57,8 +57,8 @@ function onBridge() {
     const row = shown()!.spec.rows.find((r) => r.id === id)!;
     if (row.enabled?.() ?? true) row.onPick();
   };
-  const key = (pressed: Partial<{ confirm: boolean; numbered: number; tab: boolean }>) =>
-    slot.keys({ confirm: false, numbered: -1, tab: false, ...pressed });
+  const key = (pressed: Partial<{ confirm: boolean; numbered: number }>) =>
+    slot.keys({ confirm: false, numbered: -1, ...pressed });
   return { bridge, slot, drawn, live, shown, press, key };
 }
 
@@ -268,145 +268,6 @@ describe("the dialogue card's keys, the UI scene's while it is shown (FS-TQZ5J A
     t.key({ numbered: 0 });
 
     expect(town.asked).toEqual([]);
-  });
-});
-
-// FS-S7HGK R22: the notice board's done rows are faint, take no press and send nothing
-describe("a faint row on the dialogue card (FS-S7HGK R22)", () => {
-  /** The board's card with a done row between an offer and Leave. */
-  const board = (rows: DialogueOption[]): ShownDialogue => ({
-    speaker: { name: "Notice Board" },
-    text: "New notices are pinned at dawn.",
-    options: rows,
-  });
-  const done = option("quest-wolves", "Wolves at the Fold (done)", { register: "faint", enabled: false });
-  const leave = option("leave", "Leave", { register: "cancel" });
-
-  it("should draw a faint row dim and inert, with no key on its label, numbering only the actionable rows", () => {
-    const t = onBridge();
-    t.bridge.report(aTown().report);
-    t.slot.show(board([option("a", "Rats"), done, option("b", "Bell"), leave]));
-
-    const rows = t.shown()!.spec.rows;
-    expect(rows.map((r) => r.label)).toEqual(["Rats  [1]", "Wolves at the Fold (done)", "Bell  [2]", "Leave  [Esc]"]);
-    expect(rows[1].colour).toBe(t.shown()!.spec.tones.dim);
-    expect(rows[1].enabled?.()).toBe(false);
-    expect(rows[1].inert).toBe(true);
-    expect(rows[0].inert).toBeFalsy();
-  });
-
-  it("should send nothing and sound nothing for a press on a faint row", () => {
-    const t = onBridge();
-    const town = aTown();
-    t.bridge.report(town.report);
-    const play = vi.spyOn(t.bridge, "play");
-    t.slot.show(board([done, leave]));
-
-    t.shown()!.spec.rows[0].onPick();
-
-    expect(town.asked).toEqual([]);
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it("should skip a faint row for its keys: a number the next actionable row, E with none a close", () => {
-    const t = onBridge();
-    const town = aTown();
-    t.bridge.report(town.report);
-    t.slot.show(board([done, option("b", "Bell"), leave]));
-    t.key({ numbered: 0 });
-    t.slot.show(board([done, leave]));
-    t.key({ confirm: true });
-
-    expect(town.asked).toEqual([
-      { kind: "pickDialogue", id: "b" },
-      { kind: "close", window: "dialogue" },
-    ]);
-  });
-});
-
-// FS-S7HGK §Change X22, the owner's tabs (2026-12-12): the board's Daily and Weekly tabs stand between its line
-// and its rows; a press on one not shown, or Tab, sends its id; no sound, as the bag's Bag | Quest tabs make none
-describe("the dialogue card's tabs (FS-S7HGK §Change X22, owner 2026-12-12)", () => {
-  const tab = (id: string, label: string, chosen: boolean, mark?: "?" | "!") => ({ id, label, chosen, ...(mark ? { mark } : {}) });
-  const board = (chosen: "daily" | "weekly", weeklyMark?: "?" | "!"): ShownDialogue => ({
-    speaker: { name: "Notice Board" },
-    text: "New notices are pinned at dawn.",
-    options: [option("quest-wolves", "Wolves at the Fold"), option("leave", "Leave", { register: "cancel" })],
-    tabs: [tab("tab-daily", "Daily", chosen === "daily"), tab("tab-weekly", "Weekly", chosen === "weekly", weeklyMark)],
-  });
-
-  it("should draw the tabs with their marks, the one shown chosen, and number only the rows", () => {
-    const t = onBridge();
-    t.bridge.report(aTown().report);
-    t.slot.show(board("daily", "!"));
-
-    const spec = t.shown()!.spec;
-    expect(spec.tabs?.map((x) => [x.id, x.label, x.mark, x.chosen])).toEqual([
-      ["tab-daily", "Daily", undefined, true],
-      ["tab-weekly", "Weekly", "!", false],
-    ]);
-    expect(spec.rows.map((r) => r.label)).toEqual(["Wolves at the Fold  [E]", "Leave  [Esc]"]);
-    expect(t.drawn).toHaveLength(1);
-    t.slot.show(door());
-    expect(t.shown()!.spec.tabs).toBeUndefined();
-  });
-
-  it("should send a tab's id when one not shown is pressed, silently, and nothing for the one shown", () => {
-    const t = onBridge();
-    const town = aTown();
-    t.bridge.report(town.report);
-    const play = vi.spyOn(t.bridge, "play");
-    t.slot.show(board("daily"));
-
-    t.shown()!.spec.tabs![0].onPick();
-    t.shown()!.spec.tabs![1].onPick();
-
-    expect(town.asked).toEqual([{ kind: "pickDialogue", id: "tab-weekly" }]);
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it("should flip to the other tab on Tab, and do nothing on Tab for a card with no tabs", () => {
-    const t = onBridge();
-    const town = aTown();
-    t.bridge.report(town.report);
-    t.slot.show(board("weekly"));
-    t.key({ tab: true });
-    t.slot.show(door());
-    t.key({ tab: true });
-
-    expect(town.asked).toEqual([{ kind: "pickDialogue", id: "tab-daily" }]);
-  });
-
-  it("should hand Tab to the card from the UI scene's keys", () => {
-    const t = onBridge();
-    const town = aTown();
-    t.bridge.report(town.report);
-    t.slot.show(board("daily"));
-
-    handKeys({ esc: false, enter: false, e: false, numbered: -1, tab: true }, t.slot, undefined);
-
-    expect(town.asked).toEqual([{ kind: "pickDialogue", id: "tab-weekly" }]);
-  });
-
-  it("should draw the card again when only a tab's mark or the tab shown changes", () => {
-    const t = onBridge();
-    t.bridge.report(aTown().report);
-    t.slot.show(board("daily"));
-
-    t.slot.show(board("daily", "?"));
-    expect(t.drawn).toHaveLength(2);
-    expect(t.shown()!.spec.tabs![1].mark).toBe("?");
-
-    t.slot.show(board("daily", "?"));
-    expect(t.drawn).toHaveLength(2);
-    expect(t.shown()!.retones).toBe(1);
-  });
-
-  it("should name the tab after the one shown, round to the first, and none without two tabs", () => {
-    expect(nextTab([tab("a", "A", true), tab("b", "B", false)])).toBe("b");
-    expect(nextTab([tab("a", "A", false), tab("b", "B", true)])).toBe("a");
-    expect(nextTab([tab("a", "A", true)])).toBeUndefined();
-    expect(nextTab(undefined)).toBeUndefined();
   });
 });
 

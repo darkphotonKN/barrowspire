@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { QuestListPayload } from "@/assets/types/client";
 import { questDefinition, type QuestDef } from "@/data/quests";
-import { ASH, CAIRN, ORE, STRAYS, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
+import { STRAYS, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
 import {
   createQuestStore,
   questLog as logOf,
@@ -10,9 +10,7 @@ import {
 import type { ShownDialogue } from "@/ui/uiBridge";
 import { questsPort } from "./questPort";
 import {
-  BOARD_TAB_EMPTY,
   QuestTalk,
-  boardTabs,
   offerPages,
   progressPages,
   questRows as rowsOf,
@@ -106,12 +104,7 @@ const COME: QuestDef = {
 const FIXTURES: Record<string, QuestDef> = { [WORD.id]: WORD, [COME.id]: COME };
 /** The golden, with the fixtures and the board's (FS-S7HGK). */
 const defs: QuestDefinitions = (id) => FIXTURES[id] ?? boardDefinitions(id);
-const questRows = (
-  view: QuestListPayload,
-  npcId: string,
-  definitions: QuestDefinitions = defs,
-  tab?: "daily" | "weekly",
-) => rowsOf(view, npcId, definitions, tab);
+const questRows = (view: QuestListPayload, npcId: string, definitions: QuestDefinitions = defs) => rowsOf(view, npcId, definitions);
 const questLog = (view: Pick<QuestListPayload, "held" | "available">) => logOf(view, defs);
 const BELL = questDefinition("the_bell_at_night")!;
 /** The Confessor's words on A Word with the Confessor: one page. */
@@ -133,33 +126,7 @@ const own: Dialogue = {
   choices: [{ id: "farewell", label: "Farewell", register: "cancel" }],
 };
 
-/**
- * A clock the board's countdown reads and its timers, moved by hand: `advance` runs each timer whose time has
- * come, as the browser's would (FS-S7HGK §Change X21).
- */
-function handClock(at: number) {
-  const timers: { at: number; run: () => void; live: boolean }[] = [];
-  const clock = {
-    at,
-    now: () => clock.at,
-    after: (ms: number, run: () => void) => {
-      const timer = { at: clock.at + ms, run, live: true };
-      timers.push(timer);
-      return () => void (timer.live = false);
-    },
-    armed: () => timers.filter((t) => t.live),
-    advance: (ms: number) => {
-      clock.at += ms;
-      for (let due = timers.find((t) => t.live && t.at <= clock.at); due; due = timers.find((t) => t.live && t.at <= clock.at)) {
-        due.live = false;
-        due.run();
-      }
-    },
-  };
-  return clock;
-}
-
-function talking(start: QuestListPayload = list(), clock = handClock(0)) {
+function talking(start: QuestListPayload = list()) {
   const store = createQuestStore();
   store.getState().apply(start);
   const send = vi.fn();
@@ -179,7 +146,7 @@ function talking(start: QuestListPayload = list(), clock = handClock(0)) {
       closed: () => quests.closed(),
     },
   );
-  quests = new QuestTalk(card, questsPort({ sendMessage: send }, store), defs, clock);
+  quests = new QuestTalk(card, questsPort({ sendMessage: send }, store), defs);
   const last = () => shown.at(-1) ?? null;
   const ids = () => last()?.options.map((o) => o.id);
   const option = (id: string) => last()?.options.find((o) => o.id === id);
@@ -203,7 +170,6 @@ function talking(start: QuestListPayload = list(), clock = handClock(0)) {
     send,
     shown,
     card,
-    clock,
     quests,
     last,
     ids,
@@ -493,20 +459,6 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
         enabled: true,
       },
     ]);
-  });
-
-  // FS-S7HGK §E R19: the board's card has its line, then its rows, then "Leave"
-  it("should stand an own choice marked to come after the rows after them, and the rest before", () => {
-    const { quests, ids } = talking(list({ available: [WORD.id, THIN.id] }));
-    const board: Dialogue = {
-      line: "New notices are pinned at dawn.",
-      choices: [
-        { id: "leave", label: "Leave", register: "cancel", afterRows: true },
-        { id: "first", label: "First", register: "actionable" },
-      ],
-    };
-    quests.talk({ name: "Notice Board" }, "warden", board);
-    expect(ids()).toEqual(["first", `quest-${WORD.id}`, `quest-${THIN.id}`, "leave"]);
   });
 
   it("should carry the rows onto every page of a telling", () => {
@@ -1165,55 +1117,11 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
   });
 });
 
-// FS-S7HGK §E R19, R21, R22: the notice board's card lists every one of the player's board quests for the
-// day with its state, ready, in progress, available, then done (faint, no press, nothing sent), then Leave;
-// an offer card names a board quest's poster under its name.
+// FS-S7HGK §Change: The notice board window (W6): the board has no card, so no NPC's rows carry its done
+// quests; an offer card still names a board quest's poster under its name (R21).
 
-/** The board's own card (HubScene's NPC_DIALOGUE.notice_board): its line, then its rows, then Leave. */
-const BOARD: Dialogue = {
-  line: "New notices are pinned at dawn.",
-  choices: [{ id: "leave", label: "Leave", register: "cancel", afterRows: true }],
-};
-
-/** A day at the board: Ore ready, Wolves in progress, Tallow available, Strays done. */
-const DAY = list({
-  held: [
-    { quest_id: WOLVES.id, state: "in_progress", progress: [1] },
-    { quest_id: ORE.id, state: "ready_to_turn_in", progress: [4] },
-  ],
-  available: [TALLOW.id],
-  board_done: [STRAYS.id],
-});
-
-describe("the notice board's rows (FS-S7HGK R22)", () => {
-  it("should order the board's rows ready, in progress, available, done", () => {
-    expect(questRows(DAY, "notice_board").map((r) => [r.kind, "definition" in r.quest ? r.quest.definition.id : r.quest.id])).toEqual([
-      ["ready", ORE.id],
-      ["progress", WOLVES.id],
-      ["offer", TALLOW.id],
-      ["done", STRAYS.id],
-    ]);
-  });
-
-  it("should give a held board quest outside today's posting its in-progress row", () => {
-    // Wolves held from an earlier period, not in today's posting: still in progress at the board
-    const view = list({
-      held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [2] }],
-      available: [TALLOW.id, ORE.id],
-    });
-    expect(questRows(view, "notice_board").map((r) => r.kind)).toEqual(["progress", "offer", "offer"]);
-    expect(questRows(view, "notice_board")[0]).toEqual({ kind: "progress", quest: questLog(view)[0] });
-  });
-
-  it("should give no row to a board quest paying out, nor a done row for an id the golden lacks (R9)", () => {
-    const view = list({
-      held: [{ quest_id: ORE.id, state: "paying_out", progress: [4] }],
-      board_done: ["a_removed_notice", STRAYS.id],
-    });
-    expect(questRows(view, "notice_board")).toEqual([{ kind: "done", quest: STRAYS }]);
-  });
-
-  it("should give no other NPC a done row", () => {
+describe("an NPC's rows and the board's done quests (FS-S7HGK W6)", () => {
+  it("should give no NPC a done row", () => {
     expect(questRows(list({ board_done: [STRAYS.id] }), "warden")).toEqual([]);
     expect(questRows(list({ available: [THIN.id], board_done: [STRAYS.id] }), "warden").map((r) => r.kind)).toEqual(["offer"]);
   });
@@ -1235,351 +1143,5 @@ describe("Posted by on the offer card (FS-S7HGK R21)", () => {
     expect(turnInPages(WOLVES).join("\n")).not.toContain("Posted by");
     const [held] = questLog(list({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [1] }] }));
     expect(progressPages(held).join("\n")).not.toContain("Posted by");
-  });
-});
-
-describe("QuestTalk at the notice board (FS-S7HGK R19, R22)", () => {
-  it("should list the day's board quests with their states, the done one faint, before Leave", () => {
-    const { quests, last } = talking(DAY);
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    expect(last()?.options.map((o) => [o.label, o.register, o.enabled])).toEqual([
-      ["Ore from the Deep (ready to turn in)", "actionable", true],
-      ["Wolves at the Fold (in progress)", "actionable", true],
-      ["Tallow for the Chapel", "actionable", true],
-      ["Strays on the Moor (done)", "faint", false],
-      ["Leave", "cancel", true],
-    ]);
-  });
-
-  it("should do nothing and send nothing when a done row is pressed", () => {
-    const { quests, card, send, shown, last } = talking(DAY);
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    const before = shown.length;
-    const done = last()!.options.find((o) => o.label === "Strays on the Moor (done)")!;
-
-    card.pick(done.id);
-
-    expect(send).not.toHaveBeenCalled();
-    expect(shown).toHaveLength(before);
-    expect(card.open?.dialogue.line).toBe("New notices are pinned at dawn.");
-  });
-
-  it("should open the turn-in, in-progress and offer cards from their rows, the offer naming its poster", () => {
-    const { quests, card, last } = talking(DAY);
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick(`quest-${ORE.id}`);
-    expect(last()?.text).toBe(turnInPages(ORE)[0]);
-    card.pick("not_now");
-
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick(`quest-${WOLVES.id}`);
-    expect(last()?.text).toBe(progressPages(questLog(DAY)[0])[0]);
-    expect(last()?.text).toContain("Wolves put down: 1 / 4");
-    card.pick("farewell");
-
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick(`quest-${TALLOW.id}`);
-    expect(last()?.text).toBe(offerPages(TALLOW)[0]);
-  });
-
-  it("should redraw the open board's rows as a fresh list lands at the rollover (R23)", () => {
-    const { quests, store, last } = talking(list({ available: [WOLVES.id, TALLOW.id] }));
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    expect(last()?.options.map((o) => o.label)).toEqual(["Wolves at the Fold", "Tallow for the Chapel", "Leave"]);
-
-    store.getState().apply(list({ available: [ORE.id], board_done: [WOLVES.id] }));
-
-    expect(last()?.options.map((o) => o.label)).toEqual(["Ore from the Deep", "Wolves at the Fold (done)", "Leave"]);
-  });
-
-  it("should close the conversation when an accept at the board succeeds", () => {
-    const { quests, card, store } = talking(list({ available: [WOLVES.id] }));
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick(`quest-${WOLVES.id}`);
-    card.pick("accept");
-    store.getState().apply(list({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [0] }] }));
-    expect(card.open).toBeUndefined();
-  });
-});
-
-// FS-S7HGK §Change X22, X23, as the owner amended it (2026-12-12): Daily and Weekly are two tabs on the board's
-// card, not two sections. Each tab's rows keep R22's order; the card opens on Daily; a tab with a quest ready
-// or available wears "?" or "!" by its label; an empty tab shows a faint line; a fresh list keeps the tab.
-
-/** A day and a week at the board: the daily four as DAY, Cairn (weekly) available, Ash (weekly) done. */
-const WEEK = list({
-  held: [
-    { quest_id: WOLVES.id, state: "in_progress", progress: [1] },
-    { quest_id: ORE.id, state: "ready_to_turn_in", progress: [4] },
-  ],
-  available: [TALLOW.id, CAIRN.id],
-  board_done: [STRAYS.id, ASH.id],
-});
-
-const kinds = (rows: ReturnType<typeof questRows>) =>
-  rows.map((r) => [r.kind, "definition" in r.quest ? r.quest.definition.id : r.quest.id]);
-
-describe("the notice board's Daily and Weekly tabs (FS-S7HGK §Change X22, owner 2026-12-12)", () => {
-  it("should give the Daily tab the daily rows and the Weekly tab the weekly rows, each in R22's order", () => {
-    expect(kinds(questRows(WEEK, "notice_board", defs, "daily"))).toEqual([
-      ["ready", ORE.id],
-      ["progress", WOLVES.id],
-      ["offer", TALLOW.id],
-      ["done", STRAYS.id],
-    ]);
-    expect(kinds(questRows(WEEK, "notice_board", defs, "weekly"))).toEqual([
-      ["offer", CAIRN.id],
-      ["done", ASH.id],
-    ]);
-  });
-
-  it("should order the weekly rows ready, in progress, available, done", () => {
-    const view = list({
-      held: [
-        { quest_id: ASH.id, state: "in_progress", progress: [0] },
-        { quest_id: CAIRN.id, state: "ready_to_turn_in", progress: [4] },
-      ],
-      available: [WOLVES.id],
-    });
-    expect(kinds(questRows(view, "notice_board", defs, "weekly"))).toEqual([
-      ["ready", CAIRN.id],
-      ["progress", ASH.id],
-    ]);
-    expect(kinds(questRows(view, "notice_board", defs, "daily"))).toEqual([["offer", WOLVES.id]]);
-  });
-
-  it("should give a tab with no quests no rows", () => {
-    const weeklyOnly = list({ available: [CAIRN.id] });
-    expect(questRows(weeklyOnly, "notice_board", defs, "daily")).toEqual([]);
-    expect(questRows(list(), "notice_board", defs, "weekly")).toEqual([]);
-  });
-
-  it("should read a board quest with no cadence as daily", () => {
-    const bare = { ...TALLOW, id: "fixture_bare", cadence: "" as const };
-    const withBare: QuestDefinitions = (id) => (id === bare.id ? bare : defs(id));
-    expect(questRows(list({ available: [bare.id] }), "notice_board", withBare, "daily").map((r) => r.kind)).toEqual(["offer"]);
-    expect(questRows(list({ available: [bare.id] }), "notice_board", withBare, "weekly")).toEqual([]);
-  });
-
-  it("should mark a tab ? for a ready quest, else ! for an available one, else nothing", () => {
-    expect(boardTabs(WEEK, "daily", defs)).toEqual([
-      { tab: "daily", label: "Daily", mark: "?", chosen: true },
-      { tab: "weekly", label: "Weekly", mark: "!", chosen: false },
-    ]);
-    const weekReady = list({
-      held: [{ quest_id: CAIRN.id, state: "ready_to_turn_in", progress: [4] }],
-      available: [ASH.id],
-      board_done: [STRAYS.id],
-    });
-    expect(boardTabs(weekReady, "weekly", defs)).toEqual([
-      { tab: "daily", label: "Daily", chosen: false },
-      { tab: "weekly", label: "Weekly", mark: "?", chosen: true },
-    ]);
-    // in progress and done carry no mark
-    const quiet = list({ held: [{ quest_id: CAIRN.id, state: "in_progress", progress: [1] }], board_done: [STRAYS.id] });
-    expect(boardTabs(quiet, "daily", defs).map((t) => t.mark)).toEqual([undefined, undefined]);
-  });
-});
-
-describe("QuestTalk at the notice board's tabs (FS-S7HGK §Change X22, owner 2026-12-12)", () => {
-  const tabsOf = (shown: ShownDialogue | null) => shown?.tabs?.map((t) => [t.id, t.label, t.mark, t.chosen]);
-
-  it("should open on Daily, the tabs above the daily rows, then Leave", () => {
-    const { quests, last } = talking(WEEK);
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    expect(last()?.text).toBe("New notices are pinned at dawn.");
-    expect(tabsOf(last())).toEqual([
-      ["tab-daily", "Daily", "?", true],
-      ["tab-weekly", "Weekly", "!", false],
-    ]);
-    expect(last()?.options.map((o) => o.label)).toEqual([
-      "Ore from the Deep (ready to turn in)",
-      "Wolves at the Fold (in progress)",
-      "Tallow for the Chapel",
-      "Strays on the Moor (done)",
-      "Leave",
-    ]);
-  });
-
-  it("should show the weekly rows when the Weekly tab is picked, sending nothing", () => {
-    const { quests, card, send, last } = talking(WEEK);
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-
-    card.pick("tab-weekly");
-
-    expect(send).not.toHaveBeenCalled();
-    expect(tabsOf(last())).toEqual([
-      ["tab-daily", "Daily", "?", false],
-      ["tab-weekly", "Weekly", "!", true],
-    ]);
-    expect(last()?.options.map((o) => [o.label, o.register])).toEqual([
-      ["Fifty at the Cairn", "actionable"],
-      ["Ash for the Chapel (done)", "faint"],
-      ["Leave", "cancel"],
-    ]);
-    // the weekly offer opens its card as any row's does
-    card.pick(`quest-${CAIRN.id}`);
-    expect(last()?.text).toBe(offerPages(CAIRN)[0]);
-    expect(last()?.tabs).toBeUndefined();
-  });
-
-  it("should do nothing when the tab shown is picked again", () => {
-    const { quests, card, shown } = talking(WEEK);
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    const before = shown.length;
-    card.pick("tab-daily");
-    expect(shown).toHaveLength(before);
-  });
-
-  it("should keep the chosen tab when a fresh list lands, its marks redrawn", () => {
-    const { quests, card, store, last } = talking(WEEK);
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick("tab-weekly");
-
-    store.getState().apply(list({ held: [{ quest_id: CAIRN.id, state: "ready_to_turn_in", progress: [4] }], available: [WOLVES.id] }));
-
-    expect(tabsOf(last())).toEqual([
-      ["tab-daily", "Daily", "!", false],
-      ["tab-weekly", "Weekly", "?", true],
-    ]);
-    expect(last()?.options.map((o) => o.label)).toEqual(["Fifty at the Cairn (ready to turn in)", "Leave"]);
-  });
-
-  it("should keep the chosen tab when a quest card turns back to the board's page", () => {
-    const { quests, card, store, last } = talking(WEEK);
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick("tab-weekly");
-    card.pick(`quest-${CAIRN.id}`);
-
-    // the posting left under the open offer card (the rollover): the card turns back to the board's page
-    store.getState().apply(list({ available: [ASH.id] }));
-
-    expect(tabsOf(last())?.map((t) => t[3])).toEqual([false, true]);
-    expect(last()?.options.map((o) => o.label)).toEqual(["Ash for the Chapel", "Leave"]);
-  });
-
-  it("should open on Daily again the next time the board is spoken to", () => {
-    const { quests, card, last } = talking(WEEK);
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick("tab-weekly");
-    card.pick("leave");
-
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-
-    expect(tabsOf(last())?.map((t) => t[3])).toEqual([true, false]);
-  });
-
-  it("should show an empty tab's faint line in place of rows, taking no press", () => {
-    const { quests, card, send, shown, last } = talking(list({ available: [WOLVES.id] }));
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick("tab-weekly");
-    expect(last()?.options.map((o) => [o.label, o.register, o.enabled])).toEqual([
-      [BOARD_TAB_EMPTY.weekly, "faint", false],
-      ["Leave", "cancel", true],
-    ]);
-    expect(BOARD_TAB_EMPTY).toEqual({ daily: "No notices today.", weekly: "No notices this week." });
-
-    const before = shown.length;
-    card.pick(last()!.options[0].id);
-    expect(send).not.toHaveBeenCalled();
-    expect(shown).toHaveLength(before);
-
-  });
-
-  it("should open on an empty Daily tab with its faint line while only weekly quests stand", () => {
-    const { quests, last } = talking(list({ available: [CAIRN.id] }));
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    expect(last()?.options.map((o) => [o.label, o.register])).toEqual([
-      [BOARD_TAB_EMPTY.daily, "faint"],
-      ["Leave", "cancel"],
-    ]);
-    expect(last()?.tabs?.map((t) => t.mark)).toEqual([undefined, "!"]);
-  });
-
-  it("should give every other NPC's card no tabs", () => {
-    const { quests, last } = talking(list({ available: [THIN.id] }));
-    quests.talk({ name: "Warden" }, "warden", own);
-    expect(last()?.tabs).toBeUndefined();
-  });
-});
-
-// FS-S7HGK §Change X21 (the owner's tabs of 2026-12-12): the board's card counts down to the shown tab's next
-// rollover under its opening line, redrawn with its rows and as the clock passes each whole minute while the
-// board's own page is up; none without board_rollovers. The client judges no period by it (X19).
-describe("the notice board's countdown (FS-S7HGK §Change X21)", () => {
-  const MINUTE = 60_000;
-  /** Friday 2026-12-11 20:48 UTC+8, a whole minute. */
-  const NOW = Date.UTC(2026, 11, 11, 12, 48);
-  const ROLLOVERS = { daily: NOW + 3 * 60 * MINUTE + 12 * MINUTE, weekly: NOW + 76 * 60 * MINUTE };
-  const counting = (over: Partial<QuestListPayload> = {}) => talking({ ...WEEK, board_rollovers: ROLLOVERS, ...over }, handClock(NOW + 30_000));
-
-  it("should stand the countdown under the opening line, to the daily rollover on the Daily tab", () => {
-    const { quests, last } = counting();
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3h 11m");
-  });
-
-  it("should count to the weekly rollover on the Weekly tab, and back to the daily one on Daily", () => {
-    const { quests, card, last } = counting();
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick("tab-weekly");
-    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3d 3h");
-    card.pick("tab-daily");
-    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3h 11m");
-  });
-
-  it("should stand the opening line alone without board_rollovers, and arm no timer", () => {
-    const { quests, clock, last } = talking(WEEK, handClock(NOW));
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    expect(last()?.text).toBe("New notices are pinned at dawn.");
-    expect(clock.armed()).toEqual([]);
-  });
-
-  it("should redraw the countdown just past each whole minute while the board's page is up, with one timer at a time", () => {
-    const { quests, clock, shown, last } = counting();
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    expect(clock.armed()).toHaveLength(1);
-    const before = shown.length;
-    clock.advance(30_000); // the whole minute: still 3h 11m
-    expect(shown).toHaveLength(before);
-    clock.advance(1);
-    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3h 10m");
-    expect(last()?.options.map((o) => o.label).at(-1)).toBe("Leave");
-    expect(clock.armed()).toHaveLength(1);
-    clock.advance(MINUTE);
-    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3h 9m");
-  });
-
-  it("should read <1m once the rollover has passed, and stop counting until the fresh list lands", () => {
-    const { quests, clock, store, last } = counting();
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    clock.advance(3 * 60 * MINUTE + 12 * MINUTE);
-    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in <1m");
-    expect(clock.armed()).toEqual([]);
-
-    // the rollover's fresh list: the next day's moment, counted again
-    store.getState().apply({ ...WEEK, board_rollovers: { ...ROLLOVERS, daily: ROLLOVERS.daily + 24 * 60 * MINUTE } });
-    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 23h 59m");
-    expect(clock.armed()).toHaveLength(1);
-  });
-
-  it("should stop counting as the card closes, and on a quest's card from the board", () => {
-    const { quests, card, clock, last } = counting();
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    card.pick(`quest-${TALLOW.id}`);
-    expect(last()?.text).toBe(offerPages(TALLOW)[0]);
-    expect(clock.armed()).toEqual([]);
-    card.pick("not_now");
-    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
-    expect(clock.armed()).toHaveLength(1);
-    card.dismiss();
-    expect(clock.armed()).toEqual([]);
-  });
-
-  it("should give no other NPC's card a countdown", () => {
-    const { quests, clock, last } = counting({ available: [THIN.id] });
-    quests.talk({ name: "Warden" }, "warden", own);
-    expect(last()?.text).toBe("Well met.");
-    expect(clock.armed()).toEqual([]);
   });
 });

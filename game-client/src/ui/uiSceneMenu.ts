@@ -91,6 +91,11 @@ export interface MenuSlotDeps {
    * close (the run takes it down), as the wares panel's. None, and there is none to shut.
    */
   pick?: { isOpen(): boolean; close(): void };
+  /**
+   * The town's notice board window (FS-S7HGK W16): Esc's board step, the player's close (the town takes it
+   * down), as the wares panel's. None, and there is none to shut.
+   */
+  board?: { isOpen(): boolean; close(): void };
 }
 
 /** A menu's look in a world: its tokens and its rows' pressable area (ADR-0013). */
@@ -225,6 +230,7 @@ export class UiMenuSlot {
       quests: this.deps.quests?.isOpen() ?? false,
       wares: this.deps.wares?.isOpen() ?? false,
       pick: this.deps.pick?.isOpen() ?? false,
+      board: this.deps.board?.isOpen() ?? false,
     });
     // an armed page disarms, silently, and nothing else happens (FS-X2CMM R41, R44a)
     if (step === "disarm") this.ask({ kind: "disarm" });
@@ -232,6 +238,7 @@ export class UiMenuSlot {
     else if (step === "letter") this.ask({ kind: "close", window: "letter" });
     else if (step === "wares") this.deps.wares?.close();
     else if (step === "pick") this.deps.pick?.close();
+    else if (step === "board") this.deps.board?.close();
     else if (step === "close-menu") this.filled?.panel.keys.dismiss();
     else if (step === "quests") this.closeQuests();
     else if (step === "book") this.closeBook();
@@ -245,12 +252,13 @@ export class UiMenuSlot {
    * The corner row's Menu icon (FS-3EBCA R6, R17, R18): with the slot filled it empties it, from
    * OPTIONS and the Fall confirm too, nothing reopened or sent (owner 2026-11-12: "menu無法再按一次icon關閉");
    * otherwise the menu at once, every window closing as it opens. Nothing while the town's dialogue
-   * is open; after the run's end there is no menu, and the icon only closes the windows.
+   * is open, nor its notice board window (FS-S7HGK W16); after the run's end there is no menu, and the icon
+   * only closes the windows.
    */
   pressMenu(): void {
     if (this.filled) return this.close();
     const report = this.deps.bridge.world;
-    if (!report || report.blockers().dialogue) return;
+    if (!report || report.blockers().dialogue || report.blockers().window) return;
     if (report.facts().ended) {
       this.closeQuests();
       this.closeBook();

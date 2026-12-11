@@ -24,12 +24,12 @@ interface BuiltRow {
 /** A world as it reports itself: its windows and its dialogue, as they are now; what it was asked. */
 function aWorld(world: World) {
   const windows: { -readonly [K in keyof WorldWindows]: boolean } = { letter: false };
-  const state = { dialogue: false };
+  const state = { dialogue: false, window: false };
   const asked: UiRequest[] = [];
   const report: WorldReport = {
     world,
     windows: () => ({ ...windows }),
-    blockers: () => ({ dialogue: state.dialogue }),
+    blockers: () => ({ dialogue: state.dialogue, window: state.window }),
     facts: () => NO_FACTS,
     answer: (request) => void asked.push(request),
   };
@@ -407,6 +407,17 @@ describe("the UI scene's corner row's presses (FS-TQZ5J R11, R14, R22)", () => {
     expect(party.toggles).toBe(0);
     expect(gear.toggles).toEqual(["inventory"]);
     expect(menuPresses).toHaveLength(1);
+  });
+
+  it("should refuse Party while the town's notice board window holds the screen (FS-S7HGK W16)", () => {
+    const { bridge, row, press, party } = onBridge();
+    const world = aWorld("hub");
+    bridge.report(world.report);
+    row.show(bridge.world);
+    world.state.window = true;
+
+    press("party");
+    expect(party.toggles).toBe(0);
   });
 });
 

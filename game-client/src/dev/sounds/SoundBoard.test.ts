@@ -62,6 +62,8 @@ describe("the dev sound board", () => {
       const effects = QUEST_SOUND_ROWS.map((row) => row.effect);
       for (const effect of ["dialog_confirm", "dialog_cancel", "character_open", "character_close", "dialog_confirm_heavy"] as const)
         expect(effects).toContain(effect);
+      // the notice board's paper sounds (FS-S7HGK §Change: The notice board window; owner, 2026-12-12)
+      for (const effect of ["notice_pick_1", "notice_pick_2", "notice_pick_3", "notice_take"] as const) expect(effects).toContain(effect);
     });
 
     it("should hand a quest sound's press its effect, to play from its file", () => {

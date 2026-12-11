@@ -956,6 +956,11 @@ W18. **Depth.** It stands in the windows' band (ADR-0086 Decision 4) with its ow
 W19. **Gallery.** The dev gallery's quests family gains a card of notices, drawn by the window's own
      notice drawing: one notice of each rarity, and one of each state (available, Taken, ready, Done).
 
+*(Owner, 2026-12-12: 「點選佈告欄的懸賞令可以有一些紙的聲音」. Choosing a notice (W13) plays a soft paper rustle,
+one of three (`notice_pick_1` to `notice_pick_3`), picked at random and never the same one twice running; none
+on hover, on a tab flip or as the window opens. A firmer `notice_take`, a notice pulled from its pin, is
+Accept's (W15). All four are made in code (`game-client/tools/sfx/paperRustle.mjs`).)*
+
 #### C. Content: the eighteen board quests
 
 W20. Each shipped board quest gets the rarity and summary below. The rarity follows the reward size

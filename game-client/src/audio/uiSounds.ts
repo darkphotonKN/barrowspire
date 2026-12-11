@@ -16,9 +16,10 @@ import { gameplaySoundKey, type GameplayEffect } from "./gameplaySounds";
 import { readSfxLevel, sfxGain, type SfxSettingStore } from "./sfxSetting";
 
 /**
- * The owner's 29 effects, named as their files: the 11 window and minimap sounds (S1), then the 16
+ * The owner's 33 effects, named as their files: the 11 window and minimap sounds (S1), then the 16
  * of the menus, dialogs and notices (§ Change M1), then the quest banner's chime and the ready cue
- * (FS-VHYYH R57, owner 2026-12-11). `menu_tab` and `menu_dropdown_*` load now and play nowhere until pass 2 (the chat).
+ * (FS-VHYYH R57, owner 2026-12-11), then the notice board's paper sounds (FS-S7HGK §Change: The notice
+ * board window, owner 2026-12-12). `menu_tab` and `menu_dropdown_*` load now and play nowhere until pass 2 (the chat).
  */
 export const UI_EFFECTS = [
   "inventory_open",
@@ -52,6 +53,13 @@ export const UI_EFFECTS = [
   "quest_complete",
   // a quest made ready to turn in: a small two-note cue (FS-VHYYH R57; owner, 2026-12-11)
   "quest_ready",
+  // a notice chosen on the notice board: one of three soft paper rustles, never the same twice running
+  // (FS-S7HGK §Change: The notice board window; owner, 2026-12-12)
+  "notice_pick_1",
+  "notice_pick_2",
+  "notice_pick_3",
+  // a notice taken from its pin, firmer: Accept on the board (the same, slice 20 plays it)
+  "notice_take",
 ] as const;
 
 export type UiEffect = (typeof UI_EFFECTS)[number];
@@ -111,6 +119,8 @@ export interface WindowState {
   book?: boolean;
   /** The quest log (FS-VHYYH R51): one more window, with the panel sounds the tree uses. */
   quests?: boolean;
+  /** The town's notice board window (FS-S7HGK W6): one more window, with the panel sounds the quest log uses. */
+  board?: boolean;
 }
 
 /** The windows in the S3 order, each with its open and close sound: the first to change names the sound. */
@@ -126,6 +136,8 @@ const WINDOW_ORDER: readonly { window: keyof WindowState; open: UiEffect; close:
   { window: "book", open: "character_open", close: "character_close" },
   // the panel sounds the tree uses (FS-VHYYH R51)
   { window: "quests", open: "character_open", close: "character_close" },
+  // the windows' sounds, as the quest log's (FS-S7HGK W6)
+  { window: "board", open: "character_open", close: "character_close" },
 ];
 
 /**

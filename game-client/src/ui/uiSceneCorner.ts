@@ -233,13 +233,14 @@ export class UiCornerRow {
 
   /**
    * Whether `icon`'s press is refused now (R14; FS-3EBCA R6–R8, R18): every icon but Menu while the
-   * menu slot is filled, and Party while the town's dialogue is open. Menu is the slot's to refuse.
+   * menu slot is filled, and Party while the town's dialogue or its notice board window is open (FS-S7HGK
+   * W16). Menu is the slot's to refuse.
    */
   private refused(icon: CornerIcon): boolean {
     const report = this.bridge.world;
     if (!report) return true;
     if (icon === "menu") return false;
     if (this.bridge.ui.menuOpen) return true;
-    return icon === "party" && report.blockers().dialogue;
+    return icon === "party" && (report.blockers().dialogue || !!report.blockers().window);
   }
 }

@@ -41,6 +41,9 @@ describe("escapeStep (FS-R82NV § Change C2: one press closes one thing)", () =>
     ["the quest log", { ...none, quests: true }, "quests"],
     ["the open menu, over the quest log", { ...none, menu: true, quests: true }, "close-menu"],
     ["the controls panel, before the quest log", { ...none, quests: true, controls: true }, "controls"],
+    // FS-S7HGK W16: the town's notice board window, opened by E at the board, after the letter panel
+    ["the notice board window, over the quest log and the gear overlay", { ...none, board: true, quests: true, gear: true }, "board"],
+    ["the letter panel, before the notice board window", { ...none, board: true, letter: true }, "letter"],
   ] as const)("should close %s", (_case, open, step) => {
     expect(escapeStep(open)).toBe(step);
   });

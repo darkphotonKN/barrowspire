@@ -3,7 +3,16 @@ import type { World } from "@/ui/uiBridge";
 import type { QuestNotice, QuestNoticeKind } from "@/ui/questNotices";
 import type { QuestMarkKind } from "@/render/markers";
 import { questTabCells } from "@/ui/questItemsTab";
-import { QUEST_MARK_COLUMNS, QUEST_MARK_ROWS, QUEST_NOTICE_CARDS, QUEST_TAB_CARDS, questMarkCell, type QuestNoticeStage } from "./questCards";
+import {
+  BOARD_NOTICE_RARITY_CARDS,
+  BOARD_NOTICE_STATE_CARDS,
+  QUEST_MARK_COLUMNS,
+  QUEST_MARK_ROWS,
+  QUEST_NOTICE_CARDS,
+  QUEST_TAB_CARDS,
+  questMarkCell,
+  type QuestNoticeStage,
+} from "./questCards";
 
 // The owner's quests browser check, 2026-12-11 (I-VHYYH-19): the quest pieces a player sees are on the dev
 // gallery, driven by the game's own pieces: every notice line in each world's look (FS-VHYYH R57), the
@@ -117,5 +126,26 @@ describe("the gallery's Quest tab cards", () => {
   it("should carry the shipped quests' items, read from the golden: the Sealed Letter and the Boar Hides (FS-JSMBB R31, R32)", () => {
     const carried = QUEST_TAB_CARDS.flatMap((card) => card.carried).map((c) => `${c.questId}/${c.item.id}`);
     expect(carried).toEqual(["the_sealed_letter/letter", "hides_for_the_ploughman/hide"]);
+  });
+});
+
+// FS-S7HGK §Change: The notice board window W19 (I-S7HGK-19): the quests family's notices card shows a notice of
+// each rarity and of each state, made by the window's own model from the golden's board quests.
+describe("the gallery's board notice cards", () => {
+  it("should show a notice of every rarity, in the ramp's order", () => {
+    expect(BOARD_NOTICE_RARITY_CARDS.map((c) => c.notice.rarity)).toEqual(["common", "uncommon", "rare", "epic", "legendary"]);
+    for (const card of BOARD_NOTICE_RARITY_CARDS) expect(card.notice.state).toBe("available");
+  });
+
+  it("should take its names and summaries from the golden", () => {
+    for (const card of [...BOARD_NOTICE_RARITY_CARDS, ...BOARD_NOTICE_STATE_CARDS]) {
+      expect(card.notice.name.trim(), card.name).not.toBe("");
+      expect(card.notice.summary.trim(), card.name).not.toBe("");
+    }
+  });
+
+  it("should show a notice in every state, and one chosen", () => {
+    expect(BOARD_NOTICE_STATE_CARDS.map((c) => c.notice.state)).toEqual(["available", "taken", "ready", "done", "available"]);
+    expect(BOARD_NOTICE_STATE_CARDS.filter((c) => c.chosen)).toHaveLength(1);
   });
 });

@@ -2304,68 +2304,130 @@ describe("the town's dialogue through the UI bridge (FS-TQZ5J A2 R29–R31)", ()
   });
 });
 
-// FS-S7HGK §E R19: the board is talked to as an NPC; its card is titled "Notice Board", with no bust and no
-// role line, its one line, then its rows (a notice of the test's own, the golden's pool being another
-// slice's), then Leave.
-describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
-  afterEach(() => void vi.restoreAllMocks());
-
-  // its Daily and Weekly tabs, the owner's (FS-S7HGK §Change X22, 2026-12-12): Daily shown, empty, its faint line
-  it("should open on E within talk range: titled Notice Board, no bust, no role, its line, its tabs and Leave", () => {
-    const { hub: raw, ui, answer, keys } = hubOnStage();
-    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    const shown: (import("@/ui/uiBridge").ShownDialogue | null)[] = [];
-    ui().bridge.onScreen({ dialogue: (d) => void shown.push(d) });
-    const hub = raw as unknown as Record<string, unknown>;
-    hub.selfEntityID = "me";
-    hub.views = new Map([["me", { pos: { x: 1125, y: 625 } }]]);
-    const board = { entity_id: "board", npc_id: "notice_board", name: "Notice Board", function: "notice_board", position: { x: 1125, y: 555 } };
-    // a drawn board has a body; it still gives no bust
-    const body = { texture: { key: "town-0" }, frame: { name: "notice_board" } };
-    hub.npcs = new Map([["board", { state: board, pos: { x: 1125, y: 555 }, sprite: { getByName: () => body } }]]);
-
-    answer(keys.e);
-
-    expect(shown.at(-1)).toEqual({
-      speaker: { name: "Notice Board" },
-      text: "New notices are pinned at dawn.",
-      options: [
-        { id: "board-empty", label: "No notices today.", register: "faint", enabled: false },
-        { id: "leave", label: "Leave", register: "cancel", enabled: true },
-      ],
-      tabs: [
-        { id: "tab-daily", label: "Daily", chosen: true },
-        { id: "tab-weekly", label: "Weekly", chosen: false },
-      ],
-    });
+// FS-S7HGK §Change: The notice board window W6, W16, W17 (I-S7HGK-19): E at the board opens its window in place of
+// a card; the town holds the player still while it is up and refuses the other windows' keys and icons under
+// it; E, Esc and its × close it; it goes as the town leaves. Every other NPC's card is unchanged.
+describe("HubScene the notice board window (FS-S7HGK W6, W16)", () => {
+  afterEach(() => {
+    useQuestStore.setState({ held: [], available: [], board_done: [], cap: 0, refusal: null });
+    vi.restoreAllMocks();
   });
 
-  // FS-S7HGK R22, R23: its rows between its line and Leave, a done one faint, redrawn by a fresh list
-  it("should list the board's quests between its line and Leave, and redraw them as a fresh list lands", () => {
-    useQuestStore.getState().apply({ held: [], available: ["board_the_cottars_wolves"], cap: 20 });
-    const { hub: raw, ui, answer, keys } = hubOnStage();
-    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
-    const shown: (import("@/ui/uiBridge").ShownDialogue | null)[] = [];
-    ui().bridge.onScreen({ dialogue: (d) => void shown.push(d) });
-    const hub = raw as unknown as Record<string, unknown>;
-    hub.selfEntityID = "me";
-    hub.views = new Map([["me", { pos: { x: 1125, y: 625 } }]]);
+  /** The player beside the board, each frame the town's whole `update`, and every `move` it sends. */
+  function atTheBoard() {
+    const env = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const heard = hearWorld(env.hub, "hub");
+    const opened: string[] = [];
+    env.ui().bridge.onScreen({ noticeBoard: (m) => void opened.push(m.kind) });
+    const cards: unknown[] = [];
+    env.ui().bridge.onScreen({ dialogue: (d) => void cards.push(d) });
+    env.hub.selfEntityID = "me";
+    env.hub.views = new Map([["me", { pos: { x: 1125, y: 625 } }]]);
     const board = { entity_id: "board", npc_id: "notice_board", name: "Notice Board", function: "notice_board", position: { x: 1125, y: 555 } };
-    hub.npcs = new Map([["board", { state: board, pos: { x: 1125, y: 555 } }]]);
-    const labels = () => shown.at(-1)?.options.map((o) => [o.label, o.register]);
+    env.hub.npcs = new Map([["board", { state: board, pos: { x: 1125, y: 555 }, target: { x: 1125, y: 555 } }]]);
+    const frame = bareFrames(env.hub);
+    const moves = () => send.mock.calls.filter(([action]) => action === ActionType.Move).map(([, payload]) => payload);
+    const open = () => env.ui().board.isOpen();
+    const world = () => env.ui().bridge.world!;
+    return { ...env, send, heard, opened, cards, frame, moves, open, world };
+  }
 
-    answer(keys.e);
-    expect(labels()).toEqual([
-      ["The Cottar's Wolves", "actionable"],
-      ["Leave", "cancel"],
-    ]);
+  it("should open the window on E within talk range, with the windows' open sound and no card", () => {
+    const t = atTheBoard();
+    t.heard();
+    t.answer(t.keys.e);
+    expect(t.opened).toEqual(["open"]);
+    expect(t.open()).toBe(true);
+    expect(t.cards).toEqual([]);
+    expect(t.hub.dialogue).toBeUndefined();
+    expect(t.world().windows().board).toBe(true);
+    expect(t.heard()).toEqual(["character_open"]);
+  });
 
+  it("should show the store's board quests in the window, and redraw them as a fresh list lands (W17)", () => {
+    useQuestStore.getState().apply({ held: [], available: ["board_the_cottars_wolves"], cap: 20 });
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    expect(t.ui().boardShown()?.notices.map((n) => [n.id, n.state])).toEqual([["board_the_cottars_wolves", "available"]]);
     useQuestStore.getState().apply({ held: [], available: [], board_done: ["board_the_cottars_wolves"], cap: 20 });
-    expect(labels()).toEqual([
-      ["The Cottar's Wolves (done)", "faint"],
-      ["Leave", "cancel"],
-    ]);
-    useQuestStore.setState({ held: [], available: [], board_done: [], cap: 0, refusal: null });
+    expect(t.ui().boardShown()?.notices.map((n) => [n.id, n.state])).toEqual([["board_the_cottars_wolves", "done"]]);
+  });
+
+  it("should still open every other NPC's card on E", () => {
+    const t = hubOnStage();
+    t.talkTo("storekeeper");
+    expect(t.hub.dialogue).toBeDefined();
+    expect(t.ui().board.isOpen()).toBe(false);
+  });
+
+  it("should send one stop as it opens over a stride, and no move while it is up", () => {
+    const t = atTheBoard();
+    t.keys.w.isDown = true;
+    t.frame();
+    expect(t.moves().at(-1)).toEqual({ vx: 0, vy: -1 });
+    t.answer(t.keys.e);
+    t.frame();
+    expect(t.moves().at(-1)).toEqual({ vx: 0, vy: 0 });
+    const sent = t.moves().length;
+    t.keys.d.isDown = true;
+    t.frame();
+    expect(t.moves()).toHaveLength(sent);
+  });
+
+  it("should refuse the other windows' keys and icons under it, as under a card (J, I, the party, the Menu icon)", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    expect(t.world().blockers()).toMatchObject({ gear: true, party: true, chat: true, window: true, dialogue: false });
+    t.answer(t.keys.i);
+    expect(t.ui().gear.isInventoryOpen()).toBe(false);
+    t.ui().menu.pressMenu();
+    expect(t.ui().menu.isOpen()).toBe(false);
+  });
+
+  it("should open no NPC's card on an E pressed while it is up, and the E closes it", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    t.heard();
+    t.answer(t.keys.e);
+    expect(t.open()).toBe(false);
+    expect(t.cards).toEqual([]);
+    expect(t.opened).toEqual(["open", "close"]);
+    expect(t.world().windows().board).toBe(false);
+    expect(t.world().blockers()).toMatchObject({ gear: false, window: false });
+    expect(t.heard()).toEqual(["character_close"]);
+  });
+
+  it("should close on Esc, before any other window, and on its ×", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    t.answer(t.keys.esc);
+    expect(t.open()).toBe(false);
+    expect(t.ui().menu.isOpen()).toBe(false);
+    t.answer(t.keys.e);
+    expect(t.open()).toBe(true);
+    t.ui().boardWiring()!.dismiss();
+    expect(t.open()).toBe(false);
+    expect(t.world().windows().board).toBe(false);
+  });
+
+  it("should flip its tabs on Tab, silently", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    t.heard();
+    t.ui().key("tab");
+    expect(t.ui().boardShown()?.tab).toBe("weekly");
+    expect(t.heard()).toEqual([]);
+  });
+
+  it("should take the window down with no sound as the town leaves", () => {
+    const t = atTheBoard();
+    t.answer(t.keys.e);
+    t.heard();
+    t.hub.release("shutdown");
+    t.ui().bridge.left("hub");
+    expect(t.open()).toBe(false);
+    expect(t.heard()).toEqual([]);
   });
 });
 

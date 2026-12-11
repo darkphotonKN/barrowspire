@@ -50,7 +50,8 @@ export function mailboxWiring(bridge: MailboxBridge, neighbours: MailboxNeighbou
   return {
     blocked: () => {
       const report = bridge.world;
-      return !report || screenOwned(bridge.ui) || report.blockers().dialogue;
+      // the town's notice board window holds the screen as its dialogue does (FS-S7HGK W16)
+      return !report || screenOwned(bridge.ui) || report.blockers().dialogue || !!report.blockers().window;
     },
     opening: () => {
       neighbours.gear.close();
