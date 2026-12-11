@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -109,13 +110,18 @@ type Module struct {
 	saveEvery time.Duration
 	// payRetry is how a turn-in tries each reward call, defaultPayRetry
 	payRetry payRetry
+	// collectRoll is the collect roll's random source (FS-JSMBB §B R10): a
+	// number in [0, 1), a hit when below the objective's collect chance.
+	// Called from several world loops at once (ConsumeFact), so it must be
+	// safe for concurrent use: rand.Float64 in production.
+	collectRoll func() float64
 }
 
 // NewModule is the quest module over the catalogue, keeping state in store
 // and paying turn-ins through payers. Bind gives it the game before the game
 // serves anyone; Run saves what it counts.
 func NewModule(catalogue *Catalogue, store Store, payers Payers) *Module {
-	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry()}
+	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry(), collectRoll: rand.Float64}
 }
 
 // Bind gives the module the game it asks and sends through. Called once at

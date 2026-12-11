@@ -35,7 +35,8 @@ func (a advance) payload() map[string]interface{} {
 * ConsumeFact counts a fact toward the quests its character holds in progress
 * (R15, R16): each objective of the fact's kind whose filter every attribute
 * of the fact matches, and which is not yet met, rises by the fact's count, to
-* the objective's count at most. A quest whose last objective is met becomes
+* the objective's count at most; a collecting objective rises by its collect
+* rolls' hits instead (FS-JSMBB §B R10, R11), the roll this character's own. A quest whose last objective is met becomes
 * ready to turn in (R23) and the saver is woken to save it at once (R34). The
 * member is sent each advance (R29).
 *
@@ -58,7 +59,7 @@ func (m *Module) ConsumeFact(fact facts.Fact) {
 		return
 	}
 	t.mu.Lock()
-	advances, met := t.countLocked(m.catalogue, fact)
+	advances, met := t.countLocked(m.catalogue, fact, m.collectRoll)
 	if m.messenger != nil {
 		for _, a := range advances {
 			if err := m.messenger.SendToMember(fact.MemberID, string(constants.ActionQuestProgress), a.payload()); err != nil {
@@ -74,8 +75,10 @@ func (m *Module) ConsumeFact(fact facts.Fact) {
 
 // countLocked applies a fact to every quest the tracker holds in progress,
 // and answers what advanced, in quest id and objective order, and whether
-// any objective was met by it. The caller holds the tracker's lock.
-func (t *tracker) countLocked(catalogue *Catalogue, fact facts.Fact) (advances []advance, met bool) {
+// any objective was met by it. A collecting objective's rolls are drawn from
+// roll (gain); one that gains nothing is not advanced. The caller holds the
+// tracker's lock.
+func (t *tracker) countLocked(catalogue *Catalogue, fact facts.Fact, roll func() float64) (advances []advance, met bool) {
 
 	ids := make([]string, 0, len(t.quests))
 	for id, q := range t.quests {
@@ -102,10 +105,12 @@ func (t *tracker) countLocked(catalogue *Catalogue, fact facts.Fact) (advances [
 				continue
 			}
 			if objective.matches(fact) {
-				progress[i] = min(progress[i]+fact.Count, objective.Count)
-				advanced = append(advanced, i)
-				if progress[i] == objective.Count {
-					met = true
+				if gained := objective.gain(fact.Count, objective.Count-progress[i], roll); gained > 0 {
+					progress[i] += gained
+					advanced = append(advanced, i)
+					if progress[i] == objective.Count {
+						met = true
+					}
 				}
 			}
 			if def.InOrder {
@@ -143,6 +148,28 @@ func (o Objective) matches(fact facts.Fact) bool {
 		}
 	}
 	return true
+}
+
+// gain is how far a matching fact of count raises the objective, left short
+// of its count: by the count, to left at most (R15), unless the objective
+// collects. A collecting objective rolls its collect chance once for each of
+// count while it is not met, and rises by one for each roll below the chance:
+// a miss gains nothing (FS-JSMBB §B R10). No loot modifier touches the chance
+// (R12).
+func (o Objective) gain(count, left int, roll func() float64) int {
+	if o.Collects == "" {
+		return min(count, left)
+	}
+	hits := 0
+	for range count {
+		if hits == left {
+			break
+		}
+		if roll() < o.Chance {
+			hits++
+		}
+	}
+	return hits
 }
 
 // allMet reports whether every objective has reached its count (R23).

@@ -1,9 +1,9 @@
 ---
 id: I-JSMBB-2
-status: open
+status: done
 implements: FS-JSMBB
 blocked_by: [I-JSMBB-1]
-labels: [blocked]
+labels: [ready-for-agent]
 title: "FS-JSMBB slice 2: a kill rolls each holder's collect chance (game-service)"
 ---
 Implements FS-JSMBB §B Requirements 7–14
@@ -16,14 +16,14 @@ In the quest module's counting (`progress.go`, `countLocked`), a fact matching a
 
 ## Acceptance Criteria
 
-- [ ] Forced hit: a matching kill raises the collecting objective by one and its progress is sent; forced miss: nothing moves, nothing is sent.
-- [ ] A kill fact of count 3 rolls three times.
-- [ ] A met collecting objective takes no roll; in an in_order quest, a collecting objective that is not the current step takes no roll.
-- [ ] Two characters credited with one run kill, both holding the quest, each roll; a field kill rolls for the killer alone (as kills are credited).
-- [ ] A kill outside the objective's place filter rolls nothing.
-- [ ] Non-collecting objectives count exactly as before (existing tests unchanged and green).
-- [ ] A turn-in with fewer than the count is refused.
-- [ ] game-service `make test` and the quest package under `-race` green.
+- [x] Forced hit: a matching kill raises the collecting objective by one and its progress is sent; forced miss: nothing moves, nothing is sent.
+- [x] A kill fact of count 3 rolls three times.
+- [x] A met collecting objective takes no roll; in an in_order quest, a collecting objective that is not the current step takes no roll.
+- [x] Two characters credited with one run kill, both holding the quest, each roll; a field kill rolls for the killer alone (as kills are credited).
+- [x] A kill outside the objective's place filter rolls nothing.
+- [x] Non-collecting objectives count exactly as before (existing tests unchanged and green).
+- [x] A turn-in with fewer than the count is refused.
+- [x] game-service `make test` and the quest package under `-race` green.
 
 ## Blocked By
 
