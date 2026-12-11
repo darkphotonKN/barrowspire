@@ -7,7 +7,7 @@ import {
   type QuestRefusalReason,
   type QuestState,
 } from "@/assets/types/client";
-import { questDefinition, type QuestDef, type QuestObjectiveDef } from "@/data/quests";
+import { questDefinition, type QuestDef, type QuestItemDef, type QuestObjectiveDef } from "@/data/quests";
 
 /**
  * The quest store (FS-VHYYH R58; game-client CONTEXT "Quest store"): the client's copy of the server's
@@ -16,7 +16,9 @@ import { questDefinition, type QuestDef, type QuestObjectiveDef } from "@/data/q
  *
  * The server is its only writer: a `quest_list` replaces it (R28), a `quest_progress` moves one
  * objective and the quest's state (R29). The client never counts a fact itself; it shows progress as
- * the server sends it. It lives outside any scene, so a list that arrives while a world's art is still
+ * the server sends it. The client keeps one thing of its own beside it: the accept it sent and is
+ * waiting on (`accepting`), so the quest list that answers it can be told from one sent at a seat
+ * (FS-JSMBB R23). It lives outside any scene, so a list that arrives while a world's art is still
  * loading is kept here and drawn by whichever piece mounts next (FS-VHYYH Edge States). The client
  * only empties it: when the character leaves for the roster and when one is entered from it (R19),
  * never on a scene's start, as a refresh can seat the character and send its list before the menu
@@ -66,6 +68,11 @@ export interface QuestStoreState {
   cap: number;
   /** The last refused quest command, until a reader clears it. */
   refusal: QuestCommandRefusal | null;
+  /**
+   * The quest the player last sent an accept for, until a quest list holds it or the accept is refused:
+   * the list that answers it is the player's own accept (FS-JSMBB R23), never one sent at a seat. Null.
+   */
+  accepting: string | null;
   /** A `quest_list`: the whole list, replacing what was held (R28). */
   apply: (list: QuestListPayload) => void;
   /**
@@ -73,8 +80,10 @@ export interface QuestStoreState {
    * held, or an objective it does not have, changes nothing.
    */
   progress: (msg: QuestProgressPayload) => void;
-  /** A quest command refused (R25). */
+  /** A quest command refused (R25); a refused accept is no longer waited on. */
   refuse: (refusal: QuestCommandRefusal) => void;
+  /** The player sent an accept for this quest (R21): the quest list that holds it answers it. */
+  sentAccept: (questId: string) => void;
   clearRefusal: () => void;
   /**
    * The character left (for the roster, or another character chosen there): the whole list and any
@@ -90,12 +99,15 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
     available: [],
     cap: 0,
     refusal: null,
+    accepting: null,
     apply: (list) =>
-      set({
+      set((state) => ({
         held: list.held.map((q) => ({ ...q, progress: [...q.progress] })),
         available: [...list.available],
         cap: list.cap,
-      }),
+        // answered once the list holds it; a list without it (a seat's, before the answer) keeps it waiting
+        accepting: list.held.some((q) => q.quest_id === state.accepting) ? null : state.accepting,
+      })),
     progress: (msg) =>
       set((state) => {
         const at = state.held.findIndex((q) => q.quest_id === msg.quest_id);
@@ -106,9 +118,11 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
         held[at] = { ...held[at], state: msg.state, progress };
         return { held };
       }),
-    refuse: (refusal) => set({ refusal }),
+    refuse: (refusal) =>
+      set((state) => ({ refusal, accepting: refusal.command === ActionType.AcceptQuest ? null : state.accepting })),
+    sentAccept: (questId) => set({ accepting: questId }),
     clearRefusal: () => set({ refusal: null }),
-    clear: () => set({ held: [], available: [], cap: 0, refusal: null }),
+    clear: () => set({ held: [], available: [], cap: 0, refusal: null, accepting: null }),
   }));
 }
 
@@ -214,6 +228,57 @@ export function anyReady(view: QuestListView, definitions: QuestDefinitions = qu
 /** How many quests the log holds, against the store's `cap` (R49); a void quest takes no slot (R9). */
 export function heldCount(view: QuestListView, definitions: QuestDefinitions = questDefinition): number {
   return questLog(view, definitions).length;
+}
+
+/** A quest item the character carries (FS-JSMBB R7-R9): drawn from its quest's state and progress, never kept (ADR-0126). */
+export interface CarriedQuestItem {
+  questId: string;
+  /** Its quest's name, as the golden carries it: the tip's "Quest item · <quest>" (R19). */
+  questName: string;
+  item: QuestItemDef;
+  /** Named by a delivering objective (carried once) or a collecting one (carried as its progress) (R2). */
+  kind: "delivery" | "collected";
+  /** 1 for a delivery item; a collected item's progress, from 1, never past its objective's count. */
+  count: number;
+  /** A collected item's source line, its collecting objective's (R3); none for a delivery item. */
+  source: string | null;
+}
+
+/** The held states a quest's items are carried in (R7): not paying out; a done quest is never sent. */
+const CARRYING: readonly QuestState[] = ["in_progress", "ready_to_turn_in"];
+
+/**
+ * The quest items the character carries (FS-JSMBB R7-R9): for each held quest in progress or ready to turn
+ * in that has a definition, in the list's order (the quest log's), its items in the definition's order. A
+ * delivery item while the objective that delivers it is not met; a collected item while its objective's
+ * progress is at least 1, that many. Nothing for a quest paying out or void (R9), nor an item no objective
+ * names. Read from the server's progress alone: the client never counts (R58).
+ */
+export function carriedQuestItems(view: Pick<QuestListView, "held">, definitions: QuestDefinitions = questDefinition): CarriedQuestItem[] {
+  const carried: CarriedQuestItem[] = [];
+  for (const held of view.held) {
+    if (!CARRYING.includes(held.state)) continue;
+    const definition = definitions(held.quest_id);
+    if (!definition) continue;
+    for (const item of definition.quest_items) {
+      const at = definition.objectives.findIndex((o) => o.delivers === item.id || o.collects === item.id);
+      if (at < 0) continue;
+      const objective = definition.objectives[at];
+      const progress = Math.min(held.progress[at] ?? 0, objective.count);
+      const delivery = objective.delivers === item.id;
+      const count = delivery ? (progress < objective.count ? 1 : 0) : progress;
+      if (count < 1) continue;
+      carried.push({
+        questId: definition.id,
+        questName: definition.name,
+        item,
+        kind: delivery ? "delivery" : "collected",
+        count,
+        source: delivery ? null : (objective.source ?? null),
+      });
+    }
+  }
+  return carried;
 }
 
 // ---- the messages' guards ----

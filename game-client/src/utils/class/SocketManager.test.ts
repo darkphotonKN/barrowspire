@@ -9,6 +9,31 @@ import { questLog, useQuestStore } from "../../stores/questStore";
 import { questNotices, type QuestNotice } from "@/ui/questNotices";
 import type { Character } from "@/characters/roster";
 import { classDefaults } from "@/data/classDefaults";
+import type { QuestDef } from "@/data/quests";
+
+// One quest with a delivery item beside the golden's, which has none yet (FS-JSMBB slice 6): the socket's
+// quest item notices read the golden's definitions, so the test lends it this one.
+const LETTER = vi.hoisted(
+  (): QuestDef => ({
+    id: "fixture_letter",
+    name: "A Sealed Letter",
+    description: "Carry it.",
+    giver: "herbwife",
+    turn_in: "herbwife",
+    prerequisites: { quests: [], min_level: 0 },
+    in_order: false,
+    objectives: [
+      { label: "Carry the letter to the Confessor", count: 1, kind: "npc_talked", filter: { npc: "confessor" }, note: "Given.", delivers: "sealed_letter" },
+    ],
+    rewards: { gold: 40, experience: 0, items: [] },
+    quest_lines: { offer: ["Take this."], turn_in: ["Good."] },
+    quest_items: [{ id: "sealed_letter", name: "Sealed Letter", description: "Wax over the fold.", icon: "scroll" }],
+  }),
+);
+vi.mock("@/data/quests", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/data/quests")>();
+  return { ...real, questDefinition: (id: string) => (id === LETTER.id ? LETTER : real.questDefinition(id)) };
+});
 
 /** A socket the test drives by hand: the server side of each event is a method. */
 class FakeSocket implements SocketLike {
@@ -874,7 +899,7 @@ describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds th
   };
 
   afterEach(() => {
-    useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null });
+    useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null, accepting: null });
   });
 
   it("puts a quest_list in the quest store, and a quest_progress after it moves the count, with no scene listening", () => {
@@ -961,6 +986,37 @@ describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds th
       { kind: "ready", text: "Spire monsters put down: 15 / 15. Thin the Dead is ready to turn in." },
     ]);
     expect(useQuestStore.getState().held[0].state).toBe("ready_to_turn_in");
+  });
+
+  // FS-JSMBB R23: what the player received, on the answer to their own accept alone.
+  it("says what an accepted quest gave to carry on the quest list answering the player's own accept, and nothing at a seat", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+    const letter = { quest_id: "fixture_letter", state: "in_progress", progress: [0] };
+
+    // a seat's list holding it: no accept waited on
+    old.receive({ action: "quest_list", payload: { ...list, held: [letter] } });
+    useQuestStore.getState().clear();
+    old.receive({ action: "quest_list", payload: list });
+    useQuestStore.getState().sentAccept("fixture_letter");
+    old.receive({ action: "quest_list", payload: { ...list, held: [...list.held, letter] } });
+    // a later list (a seat, a reconnect) says nothing again
+    old.receive({ action: "quest_list", payload: { ...list, held: [...list.held, letter] } });
+    stop();
+
+    expect(said).toEqual([{ kind: "progress", text: "Received: Sealed Letter." }]);
+    expect(useQuestStore.getState().accepting).toBeNull();
+  });
+
+  it("says the letter handed over on the quest_progress that meets its delivering objective", () => {
+    const { old } = setup();
+    const { said, stop } = listenNotices();
+
+    old.receive({ action: "quest_list", payload: { ...list, held: [{ quest_id: "fixture_letter", state: "in_progress", progress: [0] }] } });
+    old.receive({ action: "quest_progress", payload: { quest_id: "fixture_letter", objective: 0, progress: 1, state: "ready_to_turn_in" } });
+    stop();
+
+    expect(said).toEqual([{ kind: "ready", text: "Sealed Letter handed over. A Sealed Letter is ready to turn in." }]);
   });
 
   it("says what a quest_rewarded gave, and still tells its listener", () => {
