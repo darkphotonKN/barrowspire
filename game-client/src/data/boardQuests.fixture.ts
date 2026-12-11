@@ -1,8 +1,9 @@
 /**
  * Test fixture: board quests (FS-S7HGK §B R4–R6), for the tests of the notice board's card, mark and
- * "Posted by" line, kept off the shipped golden, which the pool's content slice rewrites. Shaped as the
- * golden carries them: given and turned in at the notice board, each with an in-progress line (R8), a
- * poster or none (a plain notice).
+ * "Posted by" line. The golden carries the shipped pool, the twelve `board_*` quests; these notices are
+ * the tests' own, so retuning that pool's content never moves them. Shaped as the golden carries them:
+ * given and turned in at the notice board, each with an in-progress line (R8), a poster or none (a
+ * plain notice).
  */
 
 import { questDefinition, type QuestDef } from "./quests";
