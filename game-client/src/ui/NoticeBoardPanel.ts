@@ -137,6 +137,8 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
   private hits: Hit[] = [];
   /** The target under the pointer, so a control's hover sounds once as the pointer comes onto it. */
   private lit?: Hit;
+  /** Which target that is, kept across rebuilds: one built again under a resting pointer is no new coming. */
+  private litKey?: string;
   /** The details pane as built; none on an empty tab. */
   private pane?: Pane;
   /** Px the details are scrolled down; kept across redraws of the same notice. */
@@ -169,6 +171,7 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     if (!this.shown) return;
     this.shown = false;
     this.teardown();
+    this.litKey = undefined;
   }
 
   show(view: NoticeBoardView): void {
@@ -514,7 +517,9 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
 
   /**
    * The × and the target under the pointer lit: a page turn's mark brightens and its hover sounds as the
-   * pointer comes onto it; a notice is lit faintly, silently (the paper sounds only as it is chosen).
+   * pointer comes onto it; a notice is lit faintly, silently (the paper sounds only as it is chosen). A rebuild
+   * under a resting pointer (a page turned, a refusal landing, the minute's redraw) lights the same target
+   * again without its sound: it is no new coming.
    */
   private updateHover(): void {
     if (!this.shown) return;
@@ -530,11 +535,14 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     this.lit?.label?.setColor(toCss(palette.interactable));
     this.lit?.notice?.hover(false);
     this.lit = hit;
+    const key = hit && hitKey(hit);
+    const fresh = key !== this.litKey;
+    this.litKey = key;
     if (!hit) return;
     if (hit.notice) return hit.notice.hover(true);
     if (!hit.label) return;
     hit.label.setColor(toCss(palette.interactableBright));
-    this.wiring.hovered();
+    if (fresh) this.wiring.hovered();
   }
 
   private teardown(): void {
@@ -781,6 +789,11 @@ function textStyle(look: TextLook): Phaser.Types.GameObjects.Text.TextStyle {
     ...(look.spacing ? { letterSpacing: look.spacing } : {}),
     wordWrap: look.wrap ? { width: look.wrap, useAdvancedWrap: true } : undefined,
   };
+}
+
+/** A target's identity across rebuilds: what it is and what it stands for, never the objects drawn for it. */
+function hitKey(hit: Hit): string {
+  return [hit.kind, hit.tab ?? "", hit.questId ?? "", hit.command ?? ""].join("|");
 }
 
 function inside(r: Rect, x: number, y: number): boolean {

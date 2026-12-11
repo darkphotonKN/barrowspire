@@ -495,6 +495,35 @@ describe("the notice board window's details pane (FS-S7HGK W14, W15)", () => {
     expect(wiring.act).toHaveBeenCalledWith("accept_quest", "q0");
   });
 
+  it("should sound a control's hover once as the pointer comes onto it, not again as the window redraws under it", () => {
+    const accept = view({ action: { command: "accept_quest", label: "Accept", waiting: false } });
+    const { panel, wiring, text } = opened(accept);
+    const at = text("Accept")!;
+    const [x, y] = [at.x, at.y];
+    panel.pointerMove(x, y);
+    expect(wiring.hovered).toHaveBeenCalledTimes(1);
+    // the minute's countdown redraw, a refusal landing: the window built again with the pointer resting on Accept
+    panel.show({ ...accept, countdown: "New notices in 3h 11m" });
+    panel.show({ ...accept, details: { ...accept.details!, refusal: "Your quest log is full." } });
+    expect(wiring.hovered).toHaveBeenCalledTimes(1);
+    expect(text("Accept")?.style?.color).toBe(toCss(palette.interactableBright));
+    // off it and back on: a new coming
+    panel.pointerMove(0, 0);
+    panel.pointerMove(x, y);
+    expect(wiring.hovered).toHaveBeenCalledTimes(2);
+  });
+
+  it("should sound the hover again for the same control after the window closes and opens", () => {
+    const accept = view({ action: { command: "accept_quest", label: "Accept", waiting: false } });
+    const { panel, wiring, text } = opened(accept);
+    const at = text("Accept")!;
+    panel.pointerMove(at.x, at.y);
+    panel.close();
+    panel.open();
+    panel.pointerMove(at.x, at.y);
+    expect(wiring.hovered).toHaveBeenCalledTimes(2);
+  });
+
   it("should draw the action inert while a command waits, taking no press", () => {
     const { panel, wiring, text } = opened(view({ action: { command: "turn_in_quest", label: "Turn in", waiting: true } }));
     const turnIn = text("Turn in")!;
