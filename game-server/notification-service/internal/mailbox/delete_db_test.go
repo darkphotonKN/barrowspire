@@ -100,10 +100,10 @@ func TestDeleteLetterDB_DeletableLetters_GoneForTheMemberEverywhere(t *testing.T
 			setClaimState(t, db, l.ID, member, ClaimClaimed)
 			return l
 		}},
-		{"an expired broadcast the member holds a row for", func() Letter {
+		{"an expired broadcast the member read before it expired", func() Letter {
 			l := expiredLetter(nil, goldOf(5))
 			store(t, db, l)
-			setClaimState(t, db, l.ID, member, ClaimUnclaimed)
+			require.NoError(t, repo.MarkRead(ctx, l.ID, member, l.ExpiresAt.Add(-time.Hour)))
 			return l
 		}},
 	}
@@ -177,7 +177,8 @@ func TestDeleteLetterDB_Refusals_TheLetterStays(t *testing.T) {
 	unreadUntaken := letterTo(&member, sentAt, itemsOf(1, potion))
 	readUntaken := letterTo(&member, sentAt, goldOf(5))
 	claiming := letterTo(&member, sentAt, goldOf(5))
-	store(t, db, unreadUntaken, readUntaken, claiming)
+	untakenBroadcast := letterTo(nil, sentAt, goldOf(5))
+	store(t, db, unreadUntaken, readUntaken, claiming, untakenBroadcast)
 	require.NoError(t, svc.MarkLetterRead(ctx, readUntaken.ID, member))
 	setClaimState(t, db, claiming.ID, member, ClaimClaiming)
 
@@ -190,6 +191,7 @@ func TestDeleteLetterDB_Refusals_TheLetterStays(t *testing.T) {
 		{"untaken enclosures, no state row", unreadUntaken, errcode.LetterHasEnclosures, "unclaimed"},
 		{"untaken enclosures, read", readUntaken, errcode.LetterHasEnclosures, "unclaimed"},
 		{"a claim half done, not expired", claiming, errcode.LetterClaimInProgress, "claiming"},
+		{"a broadcast with untaken enclosures, no state row", untakenBroadcast, errcode.LetterHasEnclosures, "unclaimed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assertRefused(t, svc.DeleteLetter(ctx, tc.letter.ID, member), tc.want)
@@ -199,12 +201,31 @@ func TestDeleteLetterDB_Refusals_TheLetterStays(t *testing.T) {
 			assert.Contains(t, listedIDs(t, svc, member), tc.letter.ID, "still in the mailbox")
 		})
 	}
-	unread := stateRows(t, db, unreadUntaken.ID, member)
-	assert.False(t, unread[0].ReadAt.Valid, "the refused delete reads nothing")
+	for _, id := range []uuid.UUID{unreadUntaken.ID, untakenBroadcast.ID} {
+		for _, row := range stateRows(t, db, id, member) {
+			assert.False(t, row.ReadAt.Valid, "the refused delete reads nothing")
+		}
+	}
 
 	summary, err := svc.MailboxSummary(ctx, member)
 	require.NoError(t, err)
-	assert.Equal(t, 3, summary.Unclaimed, "every refused letter still counts")
+	assert.Equal(t, 4, summary.Unclaimed, "every refused letter still counts")
+
+	// L2: whatever row the refusal left behind, it is no read and no claim, so
+	// once the broadcast expires it is gone from this member's mailbox, as for
+	// a member who never pressed Delete.
+	t.Run("the refused broadcast, once expired, does not show", func(t *testing.T) {
+		later := claimDBService(t, db, &fakeItems{}, &fakeWallet{})
+		after := untakenBroadcast.ExpiresAt.Add(time.Minute)
+		later.now = func() time.Time { return after }
+
+		assert.NotContains(t, listedIDs(t, later, member), untakenBroadcast.ID)
+		in, err := NewRepository(db).InMailbox(ctx, untakenBroadcast.ID, member, after)
+		require.NoError(t, err)
+		assert.False(t, in)
+		assertRefused(t, later.MarkLetterRead(ctx, untakenBroadcast.ID, member), errcode.LetterExpired)
+		assert.ErrorIs(t, later.DeleteLetter(ctx, untakenBroadcast.ID, member), ErrLetterNotFound)
+	})
 
 	t.Run("not found", func(t *testing.T) {
 		othersLetter := letterTo(&other, sentAt)

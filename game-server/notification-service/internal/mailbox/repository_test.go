@@ -302,8 +302,8 @@ func TestRepositoryListLetters_FiftyNewerLetters_ExpiredLetterFallsOffTheBottom(
 }
 
 // FS-1GZGD L1-L3: an expired letter stays for its member, in its sent-time
-// place; an expired broadcast stays only for a member with a state row for
-// it, so a later signup never sees it.
+// place; an expired broadcast stays only for a member who read or claimed it
+// before it expired, so a later signup never sees it.
 func TestRepositoryListLetters_ExpiredLetters_StayOnlyForTheirMember(t *testing.T) {
 	db := mailboxDB(t)
 	repo := NewRepository(db)
@@ -372,6 +372,64 @@ func TestRepositoryInMailbox_ExpiredLetters_OnlyTheMembersOwnOrBroadcastWithARow
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+// FS-1GZGD L2: an expired broadcast stays only for a member who read or
+// claimed it before it expired. A state row with neither (one a refused
+// delete or a refused claim left behind) keeps nothing in the mailbox; the
+// list, the lookup and the summary agree.
+func TestRepository_ExpiredBroadcastWithAStateRow_StaysOnlyWhenReadOrClaimed(t *testing.T) {
+	db := mailboxDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	now := sentAt.Add(time.Hour)
+	before := sentAt.Add(-2 * time.Hour) // before every expiredLetter expired
+
+	member := uuid.New()
+	untouched := expiredLetter(nil, goldOf(5))
+	read := expiredLetter(nil, goldOf(5))
+	claimed := expiredLetter(nil, goldOf(5))
+	claiming := expiredLetter(nil, goldOf(5))
+	store(t, db, untouched, read, claimed, claiming)
+
+	for _, l := range []Letter{untouched, claimed, claiming} {
+		require.NoError(t, repo.EnsureState(ctx, l.ID, member))
+	}
+	require.NoError(t, repo.MarkRead(ctx, read.ID, member, before))
+	for id, state := range map[uuid.UUID]ClaimState{claimed.ID: ClaimClaimed, claiming.ID: ClaimClaiming} {
+		_, err := db.Exec(`UPDATE letter_states SET claim_state = $3 WHERE letter_id = $1 AND member_id = $2`,
+			id, member, string(state))
+		require.NoError(t, err)
+	}
+
+	listed, err := repo.ListLetters(ctx, member, now, 50)
+	require.NoError(t, err)
+	ids := make([]uuid.UUID, 0, len(listed))
+	for _, l := range listed {
+		ids = append(ids, l.ID)
+	}
+	assert.ElementsMatch(t, []uuid.UUID{read.ID, claimed.ID, claiming.ID}, ids)
+
+	for _, tc := range []struct {
+		name   string
+		letter uuid.UUID
+		want   bool
+	}{
+		{"an untouched row: not shown", untouched.ID, false},
+		{"read: shown", read.ID, true},
+		{"claimed: shown", claimed.ID, true},
+		{"a claim half done: shown", claiming.ID, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in, err := repo.InMailbox(ctx, tc.letter, member, now)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, in)
+		})
+	}
+
+	summary, err := repo.Summary(ctx, member, now)
+	require.NoError(t, err)
+	assert.Equal(t, Summary{}, summary, "an expired letter counts nowhere (L4)")
 }
 
 func TestRepository_LetterRoundTripsItsEnclosures(t *testing.T) {

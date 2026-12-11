@@ -393,7 +393,7 @@ func (s *service) MailboxSummary(ctx context.Context, member uuid.UUID) (Summary
 // MarkLetterRead marks one letter read for the member (R8, L5): a letter not
 // addressed to them is ErrLetterNotFound. An expired letter still in their
 // mailbox is read like any other; one that is not, an expired broadcast they
-// hold no state row for (L2), is LETTER_EXPIRED and gains no row.
+// never read or claimed (L2), is LETTER_EXPIRED and gains no row or read.
 func (s *service) MarkLetterRead(ctx context.Context, letterID, member uuid.UUID) error {
 	letter, err := s.repo.FindAddressed(ctx, letterID, member)
 	if err != nil {
@@ -500,13 +500,16 @@ func (s *service) ClaimLetter(ctx context.Context, letterID, member uuid.UUID) (
 // DeleteLetter takes one letter out of the member's mailbox for good, for
 // them alone (L6-L12): it marks their state row deleted, creating the row
 // first if they have none. The answers come in L12's order. Not in their
-// mailbox (unknown, another member's, an expired broadcast they hold no row
-// for, already deleted) is ErrLetterNotFound, before any row is created or
-// locked. Then the row lock, taken without waiting: held by a claim is
-// LETTER_CLAIM_IN_PROGRESS. Under the lock: deleted since the first read is
-// ErrLetterNotFound; a claim half done on a letter not expired is
-// LETTER_CLAIM_IN_PROGRESS; enclosures not taken on a letter not expired are
-// LETTER_HAS_ENCLOSURES. Expiry is judged once, at the delete's now.
+// mailbox (unknown, another member's, an expired broadcast they never read or
+// claimed, already deleted) is ErrLetterNotFound, before any row is created
+// or locked. Then the row lock, taken without waiting: held by a claim, or by
+// another delete of the same letter (two tabs), is LETTER_CLAIM_IN_PROGRESS.
+// Under the lock: deleted since the first read is ErrLetterNotFound; a claim
+// half done on a letter not expired is LETTER_CLAIM_IN_PROGRESS; enclosures
+// not taken on a letter not expired are LETTER_HAS_ENCLOSURES. Expiry is
+// judged once, at the delete's now. A refused delete may leave behind the row
+// it created; that row holds no read and no claim, so it keeps no expired
+// broadcast in the mailbox (L2, keptAfterExpiry).
 func (s *service) DeleteLetter(ctx context.Context, letterID, member uuid.UUID) error {
 	letter, err := s.repo.FindAddressed(ctx, letterID, member)
 	if err != nil {

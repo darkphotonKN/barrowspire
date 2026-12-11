@@ -106,19 +106,26 @@ const addressedTo = `(l.member_id = $1 OR l.member_id IS NULL)`
 // means not deleted.
 const notDeleted = `s.deleted_at IS NULL`
 
+// keptAfterExpiry is the state row of a member who read or claimed a letter
+// (FS-1GZGD L2, R6): it holds a read, or a claim state other than
+// 'unclaimed'. A row with neither, one a refused delete or a refused claim
+// left behind, keeps nothing; no state row s is neither.
+const keptAfterExpiry = `(s.read_at IS NOT NULL OR s.claim_state <> 'unclaimed')`
+
 // inMailbox is the one definition of a member's mailbox (FS-1GZGD L2, L3,
 // L11): the letters addressed to them that they have not deleted and that are
 // not expired at $2, or, expired, are addressed to the member alone or are a
-// broadcast they hold a state row for (they read or claimed it before it
-// expired), so a later signup never sees a broadcast they could never take.
-// It reads every letter l with the member's state row s, if any; $1 is the
-// member, $2 now. Every query that asks what is in a mailbox builds on it.
+// broadcast they read or claimed before it expired (keptAfterExpiry), so a
+// later signup, or a member who only pressed Delete, never sees a broadcast
+// they could never take. It reads every letter l with the member's state row
+// s, if any; $1 is the member, $2 now. Every query that asks what is in a
+// mailbox builds on it.
 const inMailbox = `
 	FROM letters l
 	LEFT JOIN letter_states s ON s.letter_id = l.id AND s.member_id = $1
 	WHERE ` + addressedTo + `
 	  AND ` + notDeleted + `
-	  AND (l.expires_at > $2 OR l.member_id = $1 OR s.letter_id IS NOT NULL)`
+	  AND (l.expires_at > $2 OR l.member_id = $1 OR ` + keptAfterExpiry + `)`
 
 // ListLetters reads a member's mailbox: its newest limit letters, expired or
 // not, each with the member's read and claim state. No state row reads as
@@ -189,7 +196,7 @@ func (r *repository) Summary(ctx context.Context, member uuid.UUID, now time.Tim
 
 // InMailbox answers whether the letter is in the member's mailbox at now
 // (inMailbox): false for a letter not addressed to them, an unknown one, one
-// they deleted, and an expired broadcast they hold no state row for.
+// they deleted, and an expired broadcast they never read or claimed.
 func (r *repository) InMailbox(ctx context.Context, letterID, member uuid.UUID, now time.Time) (bool, error) {
 	query := `SELECT EXISTS (SELECT 1` + inMailbox + ` AND l.id = $3)`
 
