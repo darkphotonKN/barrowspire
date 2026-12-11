@@ -882,7 +882,8 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Paying out** — the quest state after the items have landed and before every quest reward has.
   An **owed reward** is one not yet recorded as landed; owed experience is finished when the player
   next connects, owed gold is **mailed** (ADR-0124).
-- **Mailed** (`mailed`) — owed gold sent to the member's mailbox instead of credited again: a
+- **Mailed** (`mailed`) — owed gold sent to the member's mailbox instead of credited again, once the
+  turn-in's credit has not landed in its three tries (ADR-0125) or the gold is found owed at a seat: a
   mailbox letter naming the quest ("Owed for <quest>"), its gold carrying the gold's own credit key
   so the claim replays the turn-in's credit rather than paying twice. Requested through the outbox
   (`mail.letter.requested`) in the transaction that marks the gold mailed. Like landed, it no longer

@@ -1,6 +1,6 @@
 # FS-VHYYH: Quests
 
-> Status: work-order · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Quests" → "Quests"; `game-client/SPECIFICATION.md` "### Quests" → "Quest log", "Quests accepted and turned in at an NPC"; `game-server/items-service/SPECIFICATION.md` "## Grants" → "Idempotent item grants into a character's bag"; `game-server/character-service/SPECIFICATION.md` "## Progression" → "Experience granted once per key outside a run" → this FS · Interacts with: [FS-MRZH7](MRZH7-function-npc-markers.md) (NPC markers), [FS-29KSH](29KSH-hub-world-and-delve-entry.md) and [FS-B0H2D](B0H2D-enterable-town-buildings-and-the-inn.md) R29 (NPC dialogue is client-side), [FS-3EBCA](3EBCA-hud-corner-icons.md) (the corner row), [FS-TQZ5J](TQZ5J-ui-scene.md) (UI-scene panels, the talk hold R141–R147), [FS-BDA7X](BDA7X-character-leveling.md) (experience and levels; its Out of Scope excludes experience from quests, which this FS now adds through its own entry), [FS-77AB6](77AB6-monsters-and-combat.md) §Requirements 29 (kill records), [FS-X2F2H](X2F2H-field-worlds-and-gentle-meadows.md) §Requirements 30 (a field kill credits the killer alone), [FS-GV8WN](GV8WN-settle-on-resolve.md) (the point a delver's escape is certain), [FS-HRH2J](HRH2J-gear-and-stats-overlay.md) (the bag and its cap), [FS-1GZGD](1GZGD-in-game-mailbox.md) (the stash grant this FS's bag grant is modelled on), [FS-8RZ51](8RZ51-passive-skill-tree.md) §Change: A reset at the Confessor (the command, guard and refusal pattern followed here) · Related ADRs: [ADR-0121](../adr/0121-quests-are-a-module-in-game-service-that-owns-its-own-tables.md) (a module in game-service owning its own tables), [ADR-0122](../adr/0122-gameplay-facts-leave-through-one-in-process-outlet-and-quests-only-subscribe.md) (one fact outlet; quests only subscribe), [ADR-0123](../adr/0123-a-quests-rewards-are-paid-items-first-then-under-one-derived-key-and-finished-at-the-players-next-connection.md) (reward payout), [ADR-0124](../adr/0124-owed-quest-gold-is-mailed-under-its-original-credit-key.md) (owed quest gold is mailed under its original credit key; amends ADR-0123 Decision 5 for gold), ADR-0079 (the acting player is the connection's), ADR-0080 (corner icons are bronze knockouts), ADR-0084 to ADR-0086 (the UI scene) · Vocabulary: `game-server/game-service/CONTEXT.md` "### Quests", `game-client/CONTEXT.md` "## Quest terms"
+> Status: work-order · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Quests" → "Quests"; `game-client/SPECIFICATION.md` "### Quests" → "Quest log", "Quests accepted and turned in at an NPC"; `game-server/items-service/SPECIFICATION.md` "## Grants" → "Idempotent item grants into a character's bag"; `game-server/character-service/SPECIFICATION.md` "## Progression" → "Experience granted once per key outside a run" → this FS · Interacts with: [FS-MRZH7](MRZH7-function-npc-markers.md) (NPC markers), [FS-29KSH](29KSH-hub-world-and-delve-entry.md) and [FS-B0H2D](B0H2D-enterable-town-buildings-and-the-inn.md) R29 (NPC dialogue is client-side), [FS-3EBCA](3EBCA-hud-corner-icons.md) (the corner row), [FS-TQZ5J](TQZ5J-ui-scene.md) (UI-scene panels, the talk hold R141–R147), [FS-BDA7X](BDA7X-character-leveling.md) (experience and levels; its Out of Scope excludes experience from quests, which this FS now adds through its own entry), [FS-77AB6](77AB6-monsters-and-combat.md) §Requirements 29 (kill records), [FS-X2F2H](X2F2H-field-worlds-and-gentle-meadows.md) §Requirements 30 (a field kill credits the killer alone), [FS-GV8WN](GV8WN-settle-on-resolve.md) (the point a delver's escape is certain), [FS-HRH2J](HRH2J-gear-and-stats-overlay.md) (the bag and its cap), [FS-1GZGD](1GZGD-in-game-mailbox.md) (the stash grant this FS's bag grant is modelled on), [FS-8RZ51](8RZ51-passive-skill-tree.md) §Change: A reset at the Confessor (the command, guard and refusal pattern followed here) · Related ADRs: [ADR-0121](../adr/0121-quests-are-a-module-in-game-service-that-owns-its-own-tables.md) (a module in game-service owning its own tables), [ADR-0122](../adr/0122-gameplay-facts-leave-through-one-in-process-outlet-and-quests-only-subscribe.md) (one fact outlet; quests only subscribe), [ADR-0123](../adr/0123-a-quests-rewards-are-paid-items-first-then-under-one-derived-key-and-finished-at-the-players-next-connection.md) (reward payout), [ADR-0124](../adr/0124-owed-quest-gold-is-mailed-under-its-original-credit-key.md) (owed quest gold is mailed under its original credit key; amends ADR-0123 Decision 5 for gold), [ADR-0125](../adr/0125-a-turn-in-tries-each-keyed-reward-call-three-times-before-it-falls-back.md) (a turn-in tries each keyed reward call up to three times before it falls back; amends ADR-0124 Decision 1), ADR-0079 (the acting player is the connection's), ADR-0080 (corner icons are bronze knockouts), ADR-0084 to ADR-0086 (the UI scene) · Vocabulary: `game-server/game-service/CONTEXT.md` "### Quests", `game-client/CONTEXT.md` "## Quest terms"
 
 Scoped 2026-12-08 to 2026-12-11 with Nick, challenged with `/challenge-me` on reward payout and on
 game-service owning tables, promoted 2026-12-11.
@@ -141,7 +141,10 @@ from the Warden ship with it so the engine can be played.
     the completion number, which is 1 in v1. The key is the same on every attempt (ADR-0123).
 39. **Items first.** A turn-in with item rewards grants all of them into the character's bag in
     one call before anything else changes. A definite refusal for a full bag refuses the turn-in
-    with `bag_full`: nothing is given and the quest stays ready to turn in.
+    with `bag_full`: nothing is given and the quest stays ready to turn in. *(Owner, 2026-12-11,
+    at the browser check; ADR-0125:)* Any other failure of the grant is tried again as R44 says;
+    still failing after the third try, the turn-in answers `try_again` and the quest stays ready
+    to turn in. Items are never mailed.
 40. The item grant is a new items-service entry: under the member's token, keyed by the caller's
     grant id, into the named character's bag, all or nothing, refused with a bag-full reason when
     the items do not all fit, answering a replayed key with the first grant's items and no new
@@ -158,10 +161,18 @@ from the Warden ship with it so the engine can be played.
     the turn-in answers `try_again` and the quest stays ready to turn in. Once it is paying out,
     the reward stays owed. *(Owner, 2026-12-11, at the browser check: gold is the exception of
     R45, mailed under its own key, which is the same call, not another way; ADR-0124.)*
+    *(Owner, 2026-12-11, at the browser check; ADR-0125:)* At a turn-in, each reward call (the
+    item grant, the gold credit, the experience grant) is tried up to three times, always the same
+    call under the same key, stopping at the first that lands; only after the third does the
+    turn-in answer `try_again` (items), mail the gold (R45) or leave the experience owed. A
+    definite refusal (a full bag, a character gone, a token rejected, a call refused as malformed)
+    is not tried again. Each try has its own time limit, with a short wait between tries.
 45. Owed experience is tried again when the character is next seated in any world, with that
-    connection's token, off the loop. There is no other retry. *(Owner, 2026-12-11, at the browser
-    check; ADR-0124:)* Owed gold is never tried again as a credit. When a turn-in's gold credit
-    fails or answers nothing certain, and whenever a seat finds gold still owed, the gold is sent
+    connection's token, off the loop, once per seat. There is no other retry beyond the
+    turn-in's own tries (R44). *(Owner, 2026-12-11, at the browser check; ADR-0124, ADR-0125:)*
+    Owed gold is never tried again as a credit after the turn-in. When a turn-in's gold credit
+    still fails or answers nothing certain after its three tries, or is refused outright, and
+    whenever a seat finds gold still owed, the gold is sent
     to the member's mailbox in a letter titled "Owed for <quest name>", whose body says the
     reward for that quest could not be paid when it was turned in and is enclosed, which never
     expires in practice (9999-12-31), and whose gold carries the gold's own credit key: its claim
@@ -407,9 +418,13 @@ Rewards
 - [ ] Repeating a turn-in after an item grant of unknown outcome gives no second item.
 - [ ] With the quest paying out and experience owed, the next seat grants it once and the quest
       becomes done.
-- [ ] Gold whose credit does not land at a turn-in, or found owed at a seat, is mailed once in a
-      letter naming the quest, whose claim credits under the gold's own key; it is never credited
-      again by the quest module. *(Owner, 2026-12-11, at the browser check.)*
+- [ ] Gold whose credit does not land at a turn-in in its three tries, or found owed at a seat, is
+      mailed once in a letter naming the quest, whose claim credits under the gold's own key; it
+      is never credited again by the quest module. *(Owner, 2026-12-11, at the browser check;
+      ADR-0125.)*
+- [ ] At a turn-in the item grant, the gold credit and the experience grant are each tried up to
+      three times under the same key, stopping at the first that lands; a definite refusal is
+      tried once. *(Owner, 2026-12-11, at the browser check; ADR-0125.)*
 - [ ] A reward call of unknown outcome is never followed by a different kind of call for that
       reward.
 - [ ] The items-service bag grant is all or nothing, refuses a full bag with its own reason,
@@ -467,9 +482,10 @@ Client
   check.)*
 - **The bag fills between the dialogue opening and the turn-in.** The grant refuses; nothing was
   given; `bag_full`.
-- **A service is down at turn-in.** Before paying out: `try_again`, the quest stays ready. While
-  paying out: the experience stays owed; the gold is mailed at once (R45). *(Owner, 2026-12-11, at
-  the browser check.)*
+- **A service is down at turn-in.** Each call is tried three times first (R44); a service back
+  within those tries pays as usual. Still down: before paying out, `try_again`, the quest stays
+  ready; while paying out, the experience stays owed and the gold is mailed after its third try
+  (R45). *(Owner, 2026-12-11, at the browser check; ADR-0125.)*
 - **The token is rejected during the retry at seat.** The experience stays owed; tried at the next
   seat. Gold is never retried at a seat, only mailed.
 - **The gold's letter cannot be written** (the database down). The gold stays owed; the next seat
