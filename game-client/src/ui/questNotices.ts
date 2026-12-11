@@ -26,6 +26,8 @@ export type QuestNoticeKind = "progress" | "ready" | "rewarded";
 export interface QuestNotice {
   kind: QuestNoticeKind;
   text: string;
+  /** A ready notice's quest, by its golden name: the quest complete banner's words (R57, owner 2026-12-11). */
+  quest?: string;
 }
 
 /** Where a notice finds a quest's definition: the golden's by default. */
@@ -47,7 +49,11 @@ export function progressNotice(
   const objective = definition?.objectives[msg.objective];
   if (!held || !definition || !objective || msg.objective >= held.progress.length) return null;
   if (msg.state === "ready_to_turn_in" && held.state !== "ready_to_turn_in") {
-    return { kind: "ready", text: `${objective.label}: ${msg.progress} / ${objective.count}. ${definition.name} is ready to turn in.` };
+    return {
+      kind: "ready",
+      text: `${objective.label}: ${msg.progress} / ${objective.count}. ${definition.name} is ready to turn in.`,
+      quest: definition.name,
+    };
   }
   if (msg.progress <= (held.progress[msg.objective] ?? 0)) return null;
   return { kind: "progress", text: `${objective.label}: ${msg.progress} / ${objective.count}` };
