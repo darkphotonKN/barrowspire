@@ -190,9 +190,9 @@ const (
 	// FS-1GZGD R25.
 	LetterAlreadyClaimed Code = "LETTER_ALREADY_CLAIMED"
 
-	// LetterClaimInProgress: another claim of this letter by this member holds
-	// it right now; a delete is refused it too while a claim holds the letter
-	// or one is half done on a letter not expired. FS-1GZGD R25, S5, L8.
+	// LetterClaimInProgress: another claim or delete of this letter by this
+	// member holds it right now (two tabs); a delete is refused it too while a
+	// claim is half done on a letter not expired. FS-1GZGD R25, S5, L8.
 	LetterClaimInProgress Code = "LETTER_CLAIM_IN_PROGRESS"
 
 	// LetterHasEnclosures: the letter still holds enclosures the member has
