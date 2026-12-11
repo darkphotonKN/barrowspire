@@ -650,3 +650,53 @@ func TestPosting_ShippedWeeklyPool_OneOfTheTierPerLevel(t *testing.T) {
 	}
 	assert.Len(t, drawn, 6, "every weekly quest of each tier is drawn over the weeks: %v", drawn)
 }
+
+// FS-S7HGK §Change W20: each shipped board quest's rarity and summary, as the
+// owner approved them; five common, six uncommon and one rare daily, three
+// rare and three epic weekly, none legendary, every summary 60 characters or
+// fewer. A board quest added to the pool goes red here until it is in the
+// table. I-S7HGK-18.
+func TestLoad_ShippedDefinitions_BoardRarityAndSummary(t *testing.T) {
+	want := map[string]struct {
+		rarity  Rarity
+		summary string
+	}{
+		"board_the_widowers_question":             {RarityCommon, "Ask the Gravedigger who tends the Widower's wife's grave."},
+		"board_the_chandlers_parcel":              {RarityCommon, "Carry the Chandler's parcel to the Alewife at the inn."},
+		"board_past_the_first_floor":              {RarityCommon, "Climb past the Spire's first floor and come back."},
+		"board_the_cottars_wolves":                {RarityCommon, "Kill five wolves in the Gentle Meadows."},
+		"board_the_drovers_wager":                 {RarityCommon, "Go into the Spire and come back out alive."},
+		"board_boar_tusks_for_the_smith":          {RarityUncommon, "Bring the Smith four boar tusks from the Meadows."},
+		"board_the_penitents_confession":          {RarityUncommon, "Carry the Penitent's confession to the Confessor."},
+		"board_past_the_second_floor":             {RarityUncommon, "Climb past the Spire's second floor and come back."},
+		"board_a_marked_one":                      {RarityUncommon, "Kill a marked one on the Spire's second floor."},
+		"board_bone_shards_for_the_pilgrim":       {RarityUncommon, "Bring the Pilgrim six bone shards from the Spire."},
+		"board_the_third_floor":                   {RarityUncommon, "Put down fifteen on the Spire's third floor."},
+		"board_the_bellringers_debt":              {RarityRare, "Hear the Bellringer out, then put down ten on floor two."},
+		"board_weekly_wolves_at_the_fold":         {RarityRare, "Kill fifty wolves in the Gentle Meadows."},
+		"board_weekly_bristle_for_the_goodwife":   {RarityRare, "Bring the Goodwife fifteen hanks of boar bristle."},
+		"board_weekly_the_alewifes_feast":         {RarityRare, "Run about the town for the Alewife's feast."},
+		"board_weekly_three_times_past_the_third": {RarityEpic, "Climb past the Spire's third floor three times."},
+		"board_weekly_fifty_on_the_third_floor":   {RarityEpic, "Put down fifty on the Spire's third floor."},
+		"board_weekly_ash_for_the_confessor":      {RarityEpic, "Bring the Confessor twenty measures of barrow ash."},
+	}
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+
+	seen := 0
+	for _, d := range catalogue.All() {
+		if !d.IsBoardQuest() {
+			assert.Empty(t, d.Rarity, "no rarity off the board: %s", d.ID)
+			assert.Empty(t, d.Summary, "no summary off the board: %s", d.ID)
+			continue
+		}
+		seen++
+		w, ok := want[d.ID]
+		if !assert.True(t, ok, "a board quest outside W20's table: %s", d.ID) {
+			continue
+		}
+		assert.Equal(t, w.rarity, d.Rarity, d.ID)
+		assert.Equal(t, w.summary, d.Summary, d.ID)
+	}
+	assert.Equal(t, len(want), seen, "every quest of W20's table is a shipped board quest")
+}

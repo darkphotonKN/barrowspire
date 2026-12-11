@@ -5,6 +5,8 @@
 # the_first_stair is another quest. Names, text and amounts are drafts (R29).
 id: board_past_the_first_floor
 name: Past the First Floor
+rarity: common
+summary: Climb past the Spire's first floor and come back.
 description: |-
   The Veteran has posted a dare for the town's new blood: climb past
   the Spire's first floor and come back to say so.

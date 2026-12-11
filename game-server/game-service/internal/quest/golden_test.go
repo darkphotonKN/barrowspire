@@ -51,7 +51,11 @@ type goldenQuest struct {
 	Poster      string `json:"poster"`
 	// Cadence is a board quest's, daily or weekly; empty on every other quest
 	// (FS-S7HGK §Change X6).
-	Cadence       string             `json:"cadence"`
+	Cadence string `json:"cadence"`
+	// Rarity and Summary are a board quest's, for its notice; empty strings
+	// on every other quest (FS-S7HGK §Change W4).
+	Rarity        string             `json:"rarity"`
+	Summary       string             `json:"summary"`
 	Prerequisites goldenPrerequisite `json:"prerequisites"`
 	InOrder       bool               `json:"in_order"`
 	Objectives    []goldenObjective  `json:"objectives"`
@@ -114,6 +118,7 @@ func goldenOf(catalogue *Catalogue) questsGolden {
 	for _, d := range catalogue.All() {
 		q := goldenQuest{
 			ID: d.ID, Name: d.Name, Description: d.Description, Giver: d.Giver, TurnIn: d.TurnIn, Poster: d.Poster, Cadence: string(d.Cadence),
+			Rarity: string(d.Rarity), Summary: d.Summary,
 			Prerequisites: goldenPrerequisite{Quests: append([]string{}, d.Prerequisites.Quests...), MinLevel: d.Prerequisites.MinLevel, MaxLevel: d.Prerequisites.MaxLevel},
 			InOrder:       d.InOrder,
 			Objectives:    []goldenObjective{},
@@ -258,4 +263,23 @@ func TestGoldenOf_MaxLevelAndPoster_Carried(t *testing.T) {
 	assert.Contains(t, string(encoded), `"prerequisites":{"quests":[],"min_level":1,"max_level":4}`)
 	assert.Contains(t, string(encoded), `"poster":""`, "a quest with no poster carries an empty one")
 	assert.Contains(t, string(encoded), `"prerequisites":{"quests":[],"min_level":0,"max_level":0}`)
+}
+
+// FS-S7HGK §Change W4: the golden carries every quest's rarity and summary, a
+// board quest's own and empty strings on every other quest.
+func TestGoldenOf_RarityAndSummary_CarriedEmptyOffTheBoard(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"board.yaml": board, "talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	golden := goldenOf(catalogue)
+
+	b := golden.Quests[0]
+	require.Equal(t, "board", b.ID)
+	assert.Equal(t, "uncommon", b.Rarity)
+	assert.Equal(t, "Kill five wolves in the meadows.", b.Summary)
+
+	encoded, err := json.Marshal(golden)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"rarity":"uncommon","summary":"Kill five wolves in the meadows."`)
+	assert.Contains(t, string(encoded), `"rarity":"","summary":""`, "a quest that is no board quest carries both empty")
 }

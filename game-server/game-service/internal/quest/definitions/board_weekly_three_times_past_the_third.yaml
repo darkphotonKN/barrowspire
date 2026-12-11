@@ -7,6 +7,8 @@
 # experience (X5). Names, text, counts and amounts are drafts (X27).
 id: board_weekly_three_times_past_the_third
 name: Three Times Past the Third
+rarity: epic
+summary: Climb past the Spire's third floor three times.
 description: |-
   The Veteran's last dare, for the week: climb past the Spire's third
   floor, not once but three times. It takes three climbs, each one

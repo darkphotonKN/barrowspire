@@ -6,6 +6,8 @@
 # counts and amounts are drafts (R29).
 id: board_a_marked_one
 name: A Marked One
+rarity: uncommon
+summary: Kill a marked one on the Spire's second floor.
 description: |-
   The town has posted a bounty. Something on the Spire's second floor
   is bigger than the rest and does not go down; those who came back

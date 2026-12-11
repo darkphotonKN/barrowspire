@@ -4,6 +4,8 @@
 # experience. Names, text and amounts are drafts (R29).
 id: board_past_the_second_floor
 name: Past the Second Floor
+rarity: uncommon
+summary: Climb past the Spire's second floor and come back.
 description: |-
   The Veteran has posted a second dare, for those who took the first:
   climb past the Spire's second floor and come back to say so.

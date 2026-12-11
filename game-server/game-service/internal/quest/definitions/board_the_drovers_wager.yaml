@@ -3,6 +3,8 @@
 # experience. Names, text and amounts are drafts (R29).
 id: board_the_drovers_wager
 name: The Drover's Wager
+rarity: common
+summary: Go into the Spire and come back out alive.
 description: |-
   The Drover has a wager on at the inn that the next one through the
   Spire's door won't walk back out of it. He has posted the odds. Go

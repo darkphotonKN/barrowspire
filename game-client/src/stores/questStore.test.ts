@@ -366,6 +366,8 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       turn_in: "warden",
       poster: "",
       cadence: "",
+      rarity: "",
+      summary: "",
       prerequisites: { quests: [], min_level: 0, max_level: 0 },
       in_order: false,
       objectives: [
@@ -428,6 +430,8 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       turn_in: "keeper",
       poster: "",
       cadence: "",
+      rarity: "",
+      summary: "",
       prerequisites: { quests: [], min_level: 0, max_level: 0 },
       in_order: false,
       objectives: [

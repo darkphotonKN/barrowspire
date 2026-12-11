@@ -5,6 +5,8 @@
 # experience. Names, text and amounts are drafts (R29).
 id: board_the_penitents_confession
 name: The Penitent's Confession
+rarity: uncommon
+summary: Carry the Penitent's confession to the Confessor.
 description: |-
   The Penitent kneels in the chapel every day and has never once gone
   up to the altar. He has written his confession down instead, and

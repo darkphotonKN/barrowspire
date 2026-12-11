@@ -2,7 +2,7 @@
  * The quests as the client knows them (FS-VHYYH R8, R59): each quest's name, description, quest giver,
  * turn-in NPC, objective labels and counts (and a talk objective's line), quest rewards and quest lines,
  * its quest items (FS-JSMBB §A R5), its level range and poster (FS-S7HGK §B R6, R7), and a board quest's
- * cadence (FS-S7HGK §Change X18), read from the golden.
+ * cadence (FS-S7HGK §Change X18), rarity and summary (§Change W4), read from the golden.
  *
  * `quests.golden.json` is written by the Go test that holds game-service's quest definitions to it
  * (internal/quest, `-update` to rewrite) and is never hand-edited. `quests.test.ts` holds the file to
@@ -99,6 +99,15 @@ export type QuestCadence = "" | "daily" | "weekly";
 
 const CADENCES: readonly QuestCadence[] = ["", "daily", "weekly"];
 
+/**
+ * A board quest's notice rarity (FS-S7HGK §Change W1, W4): one of the five, lowest first, coloured as the
+ * gear's five; empty on every quest the notice board does not give. Not an item's rarity tier, whose names
+ * differ.
+ */
+export type QuestRarity = "" | "common" | "uncommon" | "rare" | "epic" | "legendary";
+
+const RARITIES: readonly QuestRarity[] = ["", "common", "uncommon", "rare", "epic", "legendary"];
+
 /** One quest as the golden carries it (R2, R8). NPCs are named by NPC id (R7). */
 export interface QuestDef {
   id: string;
@@ -113,6 +122,13 @@ export interface QuestDef {
   poster: string;
   /** A board quest's cadence, daily or weekly; empty for every other quest (FS-S7HGK §Change X18). */
   cadence: QuestCadence;
+  /** A board quest's notice rarity; empty for every other quest (FS-S7HGK §Change W1, W4). */
+  rarity: QuestRarity;
+  /**
+   * A board quest's notice summary: one line of at most 60 characters saying what it asks, written on its
+   * notice; empty for every other quest (FS-S7HGK §Change W2, W4). Not its description.
+   */
+  summary: string;
   prerequisites: QuestPrerequisites;
   /**
    * The objectives are steps, done in order: only the first not yet met counts, and the player sees the
@@ -238,10 +254,13 @@ function linesFaults(l: unknown, at: string, faults: Faults) {
 
 function questFaults(q: unknown, at: string, seen: Set<string>, faults: Faults) {
   if (!isObject(q)) return void faults.push(`${at}: want an object`);
-  unknownKeys(q, ["id", "name", "description", "giver", "turn_in", "poster", "cadence", "prerequisites", "in_order", "objectives", "rewards", "quest_lines", "quest_items"], at, faults);
+  unknownKeys(q, ["id", "name", "description", "giver", "turn_in", "poster", "cadence", "rarity", "summary", "prerequisites", "in_order", "objectives", "rewards", "quest_lines", "quest_items"], at, faults);
   if (typeof q.in_order !== "boolean") faults.push(`${at}.in_order: want true or false`);
   if (typeof q.poster !== "string") faults.push(`${at}.poster: want a string, empty for none`);
   if (!CADENCES.includes(q.cadence as QuestCadence)) faults.push(`${at}.cadence: want daily, weekly, or empty for none`);
+  if (!RARITIES.includes(q.rarity as QuestRarity))
+    faults.push(`${at}.rarity: want common, uncommon, rare, epic, legendary, or empty for none`);
+  if (typeof q.summary !== "string") faults.push(`${at}.summary: want a string, empty for none`);
   for (const key of ["id", "name", "description", "giver", "turn_in"]) requireText(q, key, at, faults);
   if (isText(q.id)) {
     if (seen.has(q.id)) faults.push(`${at}.id: ${q.id} twice`);

@@ -5,6 +5,8 @@
 # Names, text, counts and amounts are drafts (R29).
 id: board_the_third_floor
 name: The Third Floor
+rarity: uncommon
+summary: Put down fifteen on the Spire's third floor.
 description: |-
   The Gravedigger has posted for the third floor. Whatever comes down
   the Spire's stair comes from there, he says, and he is short of

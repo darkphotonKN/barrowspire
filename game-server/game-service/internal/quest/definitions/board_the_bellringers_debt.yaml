@@ -7,6 +7,8 @@
 # experience. Names, text, counts and amounts are drafts (R29).
 id: board_the_bellringers_debt
 name: The Bellringer's Debt
+rarity: rare
+summary: Hear the Bellringer out, then put down ten on floor two.
 description: |-
   The Bellringer has posted a notice, and will say what it is about
   only to whoever comes and asks.

@@ -7,6 +7,8 @@
 # chance and amounts are drafts (R29).
 id: board_boar_tusks_for_the_smith
 name: Boar Tusks for the Smith
+rarity: uncommon
+summary: Bring the Smith four boar tusks from the Meadows.
 description: |-
   The Smith wants boar tusk for knife grips: it does not split and it
   does not slip in a wet hand. He has posted for four.
