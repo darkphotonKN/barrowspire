@@ -1,7 +1,7 @@
 # FS-VHYYH §H R61: the story's second part (owner, 2026-12-11, at the browser
 # check: a talk quest that shows the whole flow). It follows The Bell at
 # Night and is done in order (in_order): each step shows only once the one
-# before it is met, and each step's note, added to the journal as it is met,
+# before it is met, and each step's objective note, added to the log as it is met,
 # says where to go next. Turned in to another NPC than its giver. Names, text
 # and amounts are drafts.
 id: who_held_the_rope

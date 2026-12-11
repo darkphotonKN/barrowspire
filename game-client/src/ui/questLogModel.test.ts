@@ -38,9 +38,9 @@ describe("questLogView (FS-VHYYH R49)", () => {
   });
 
   // owner, 2026-12-11, at the browser check: every stage has words in the log, added as it is reached
-  it("should add each met step's journal note under the description, in order, as it is met", () => {
+  it("should add each met quest step's objective note under the description, in order, as it is met", () => {
     const rope = (progress: number[], state: HeldQuestPayload["state"] = "in_progress") =>
-      questLogView(source([{ quest_id: "who_held_the_rope", state, progress }])).entries[0].journal;
+      questLogView(source([{ quest_id: "who_held_the_rope", state, progress }])).entries[0].notes;
     const pilgrim = expect.stringContaining("The Pilgrim saw");
     const confessor = expect.stringContaining("The Confessor's book");
     const floor = expect.stringContaining("No sign of Maren");
@@ -52,7 +52,7 @@ describe("questLogView (FS-VHYYH R49)", () => {
   });
 
   it("should add a counted objective's note only once its count is met", () => {
-    const thin = (progress: number) => questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [progress] }])).entries[0].journal;
+    const thin = (progress: number) => questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [progress] }])).entries[0].notes;
     expect(thin(14)).toEqual([]);
     expect(thin(15)).toEqual([expect.stringContaining("Fifteen of them put down")]);
   });

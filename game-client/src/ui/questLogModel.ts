@@ -51,10 +51,10 @@ export interface QuestEntryView {
   name: string;
   description: string;
   /**
-   * The journal: each met objective's note, in the objectives' order, shown under the description; it grows
+   * The quest's notes: each met objective's note, in the objectives' order, shown under the description; they grow
    * as the quest's stages are reached (R49; owner, 2026-12-11, at the browser check).
    */
-  journal: string[];
+  notes: string[];
   state: QuestState;
   /** Its list row's short mark: ready to turn in, or paying out; none while in progress. */
   mark: string | null;
@@ -118,7 +118,7 @@ export function questLogView(
     id: definition.id,
     name: definition.name,
     description: definition.description,
-    journal: definition.objectives.filter((o, i) => i < objectives.length && objectives[i].progress >= o.count).map((o) => o.note),
+    notes: definition.objectives.filter((o, i) => i < objectives.length && objectives[i].progress >= o.count).map((o) => o.note),
     state,
     mark: state === "ready_to_turn_in" ? READY_MARK : state === "paying_out" ? PAYING_MARK : null,
     objectives: objectives.map(({ label, count, progress }) => ({

@@ -145,7 +145,7 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
   });
 
   // owner, 2026-12-11, at the browser check: each stage reached adds its words to the log
-  it("should show the journal under the description, an entry for each met objective, before the objectives", () => {
+  it("should show the quest's notes under the description, one for each met objective, before the objectives", () => {
     const rope = (progress: number[]) => opened(questLogView(source([{ quest_id: "who_held_the_rope", state: "in_progress", progress }]))).pane();
     const at = (words: string[], start: string) => words.findIndex((w) => w.startsWith(start));
     expect(at(rope([0, 0]), "The Pilgrim saw")).toBe(-1);

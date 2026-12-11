@@ -40,7 +40,7 @@ from the Warden ship with it so the engine can be played.
    objective also names its NPC in its filter and holds that NPC's **line** about the quest, one
    passage or several pages as a quest line (R2); an objective of another kind holds no line. A definition breaking this stops startup (R6).
    (Owner, 2026-12-11, at the browser check.) Every objective also holds a **note**: the quest
-   log's journal entry for the stage it closes (R49); a missing or blank note stops startup.
+   log's words for it once met, its **objective note** (R49); a missing or blank note stops startup.
    (Owner, 2026-12-11, at the browser check: "every stage has a description to read in the log".)
 5. Quest rewards are any of: gold (a positive amount), experience (a positive amount), items (a
    list of item template ids with quantities). A quest may give none.
@@ -104,7 +104,7 @@ from the Warden ship with it so the engine can be played.
     first step not yet met counts; a fact that meets it spills nothing into the next; the log
     shows the steps up to the current one, a later step appearing as the one before it is met,
     and the tracker shows the current step alone (the steps met before it are the log's); and only the current step's talk is offered and marked
-    (R54, R55). Each step's note (R4), added to the journal as it is met, says what comes next.
+    (R54, R55). Each step's objective note (R4), added to the log as it is met, says what comes next.
 17. Progress is kept when the delver dies.
 18. No package may import the quest package except the code that wires it at startup; a test
     fails the build otherwise.
@@ -223,7 +223,7 @@ from the Warden ship with it so the engine can be played.
     progress as `n / count`, and its quest rewards. A quest ready to turn in is marked and names
     its turn-in NPC. A quest paying out says its rewards are on their way and has no controls.
     The log shows held / cap. With no quest held it says so.
-    - Under the description stands the quest's **journal**: the note of each objective met, in
+    - Under the description stand the quest's **notes**: the objective note of each objective met, in
       the objectives' order, added the moment its objective is met, so the log tells the quest
       as far as the player has got. A counted objective's note shows once its count is met.
       (Owner, 2026-12-11, at the browser check.)

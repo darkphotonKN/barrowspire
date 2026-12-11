@@ -51,8 +51,8 @@ type Objective struct {
 	// when the player raises it, page by page; a talk objective always has
 	// one, no other kind does (R4, R55).
 	Line []string
-	// Note is the quest log's journal entry for the stage this objective
-	// closes: shown under the description once the objective is met, every
+	// Note is the objective note: the quest log's words for this objective
+	// once met (what happened, and for a quest step what comes next): shown under the description once the objective is met, every
 	// objective having one (R4, R49; owner, 2026-12-11, at the browser check).
 	Note string
 }

@@ -495,7 +495,7 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			file:  "talk.yaml", fault: faultMissing, detail: "name",
 		},
 		{
-			// every stage has its journal note (owner, 2026-12-11, at the browser check)
+			// every objective has its objective note (owner, 2026-12-11, at the browser check)
 			name:  "no note",
 			files: map[string]string{"talk.yaml": replace(talk, "    note: He has your name.\n", "")},
 			file:  "talk.yaml", fault: faultMissing, detail: "objective 1 note",

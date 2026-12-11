@@ -12,7 +12,7 @@ import (
 // 2026-12-11): the Warden's floor and kill samples, and two town talks, the
 // Gravedigger's story and the Herbwife's; then the story's second part, Who
 // Held the Rope; the story and the kill sample's offer told over pages (R2,
-// owner, 2026-12-11, at the browser check). Every objective has its journal
+// owner, 2026-12-11, at the browser check). Every objective has its objective
 // note (R4).
 // I-VHYYH-3.
 
@@ -57,7 +57,7 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 		assert.NotEmpty(t, d.Lines.Offer, d.ID)
 		assert.NotEmpty(t, d.Lines.TurnIn, d.ID)
 		for _, o := range d.Objectives {
-			assert.NotEmpty(t, o.Note, "every stage has its journal note: %s", d.ID)
+			assert.NotEmpty(t, o.Note, "every objective has its objective note: %s", d.ID)
 		}
 	}
 }
@@ -100,7 +100,7 @@ func TestLoad_ShippedDefinitions_TheFirstStair_PassesTheFirstFloor(t *testing.T)
 // The story's second part (owner, 2026-12-11, at the browser check): it
 // follows The Bell at Night and is done in order, a step at a time: the
 // Pilgrim, then the Confessor, then the Spire's first floor; each step with its
-// journal note; turned in to the Bellringer, not its giver.
+// objective note; turned in to the Bellringer, not its giver.
 func TestLoad_ShippedDefinitions_WhoHeldTheRope_FollowsTheBellInOrder(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
