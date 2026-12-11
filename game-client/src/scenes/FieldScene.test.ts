@@ -84,7 +84,7 @@ const { FieldLoreObjects } = await import("./fieldLoreObjects");
 const { FieldResidentViews } = await import("./fieldResidentViews");
 const { questsPort } = await import("./questPort");
 const { createQuestStore, useQuestStore } = await import("@/stores/questStore");
-const { FIELD_MARKER_OUTLINE, MARKER_DEPTH } = await import("@/render/markers");
+const { FIELD_QUEST_MARK_STROKE, MARKER_DEPTH } = await import("@/render/markers");
 const { fieldLoreOf } = await import("@/ui/fieldLore");
 /** Whether the UI scene's chat may take the keys over the field (FS-TQZ5J § Change: Batch 6, R126). */
 const chatMayOpen = (field: object) => chatWiring(uiSceneOn(field, "field", { row: false }).bridge).mayOpen();
@@ -2748,7 +2748,8 @@ describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
   });
 
   // FS-VHYYH R54: a resident with an NPC id wears this player's quest mark over its plate, in the
-  // field's outline, following the quest list, and hides with the plate
+  // field's outline ink at the quest mark's own width (I-VHYYH-19), following the quest list, and hides
+  // with the plate
   it("should draw a resident's quest mark over its plate as the quest list says, and hide it with the plate", () => {
     const { stage, standAt, field } = hutOnStage(BARE);
     const store = createQuestStore();
@@ -2764,7 +2765,7 @@ describe("FieldScene huts (FS-6J5F3 §C R19–R24)", () => {
 
     store.getState().apply({ held: [], available: ["thin_the_dead"], cap: 20 });
     expect(mark.visible).toBe(true);
-    expect(mark.last.lineStyle?.[0]).toBe(FIELD_MARKER_OUTLINE.thickness);
+    expect(mark.last.lineStyle?.[0]).toBe(FIELD_QUEST_MARK_STROKE);
     standAt(OUTSIDE);
     expect(mark.visible).toBe(false);
     standAt(IN_HUT);

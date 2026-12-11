@@ -15,6 +15,7 @@ import { RESIDENT_ART } from "@/render/art/sceneArt";
 import type { ArtLibrary } from "@/render/art/library";
 import {
   FIELD_MARKER_OUTLINE,
+  FIELD_QUEST_MARK_STROKE,
   QUEST_MARK_GAP,
   SIGIL_H,
   isFunctionNPC,
@@ -111,7 +112,7 @@ export class QuestMarksScene extends Phaser.Scene {
     const sprite = this.add.container(x, y, [figure.body]);
     const sigil = !field && isFunctionNPC(row.npc) ? paintMarkerShapes(this.add.graphics(), [sigilPoints(0, 0)]).setDepth(MARKER_DEPTH.name) : undefined;
     const mark = this.add.graphics().setDepth(MARKER_DEPTH.name);
-    if (kind) paintMarkerShapes(mark, questMarkShapes(kind, 0, 0), field ? FIELD_MARKER_OUTLINE.thickness : undefined);
+    if (kind) paintMarkerShapes(mark, questMarkShapes(kind, 0, 0), field ? FIELD_QUEST_MARK_STROKE : undefined);
     const d = { row, figure, sprite, sigil, mark };
     this.place(d);
     return d;

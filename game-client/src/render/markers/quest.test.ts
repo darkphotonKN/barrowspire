@@ -3,7 +3,15 @@ import type { QuestDef } from "@/data/quests";
 import type { QuestListView } from "@/stores/questStore";
 import { palette } from "@/utils/canvasPalette";
 import { sigilPoints } from "./npc";
-import { QUEST_MARK_H, paintMarkerShapes, questMarkKind, questMarkShapes, type MarkerPainter } from "./quest";
+import { FIELD_MARKER_OUTLINE } from "./markers";
+import {
+  FIELD_QUEST_MARK_STROKE,
+  QUEST_MARK_H,
+  paintMarkerShapes,
+  questMarkKind,
+  questMarkShapes,
+  type MarkerPainter,
+} from "./quest";
 
 // FS-VHYYH §G R54: the mark over an NPC with something for this player, ready over available, none for a
 // quest in progress; drawn as the function marker is (FS-MRZH7 req 4).
@@ -112,5 +120,27 @@ describe("paintMarkerShapes (FS-MRZH7 req 4)", () => {
     const { g, calls } = recorder();
     paintMarkerShapes(g, questMarkShapes("available", 0, 0));
     expect(calls.map((c) => c[0])).toEqual(["fillStyle", "fillPoints", "fillPoints", "lineStyle", "strokePoints", "strokePoints"]);
+  });
+});
+
+// The owner's quests browser check (I-VHYYH-19, 2026-12-11): in a field the quest mark wore the field's
+// 3 px outline, and a stroke is centred on the shape's edge, so on a stem 3 px wide it left no amber.
+describe("a field's quest mark outline (FS-X2F2H R54; I-VHYYH-19)", () => {
+  /** The narrowest amber run of each mark: the width across its stem's foot, where it is thinnest. */
+  const stemFoot = (kind: "available" | "ready") => {
+    const [stem] = questMarkShapes(kind, 0, 0);
+    const foot = Math.max(...stem.map((p) => p.y));
+    const xs = stem.filter((p) => Math.abs(p.y - foot) < 1e-9).map((p) => p.x);
+    return Math.max(...xs) - Math.min(...xs);
+  };
+
+  it("should be thinner than the outline the field's names wear", () => {
+    expect(FIELD_QUEST_MARK_STROKE).toBeLessThan(FIELD_MARKER_OUTLINE.thickness);
+    expect(FIELD_QUEST_MARK_STROKE).toBeGreaterThan(0);
+  });
+
+  it.each(["available", "ready"] as const)("should leave the %s mark's stem at least as much amber as outline", (kind) => {
+    // half the stroke falls inside each edge
+    expect(stemFoot(kind) - FIELD_QUEST_MARK_STROKE).toBeGreaterThanOrEqual(FIELD_QUEST_MARK_STROKE);
   });
 });

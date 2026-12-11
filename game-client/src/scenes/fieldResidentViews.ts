@@ -17,6 +17,7 @@ import type * as Phaser from "phaser";
 import type { ArtLibrary } from "@/render/art/library";
 import {
   FIELD_MARKER_OUTLINE,
+  FIELD_QUEST_MARK_STROKE,
   MARKER_DEPTH,
   QUEST_MARK_GAP,
   paintMarkerShapes,
@@ -251,7 +252,7 @@ export function fieldResidentsOnScene(
             if (!questMark || kind === marked) return;
             marked = kind;
             questMark.clear();
-            if (kind) paintMarkerShapes(questMark, questMarkShapes(kind, 0, 0), FIELD_MARKER_OUTLINE.thickness);
+            if (kind) paintMarkerShapes(questMark, questMarkShapes(kind, 0, 0), FIELD_QUEST_MARK_STROKE);
             questMark.setVisible(kind !== null && name.visible);
           },
           show: (at, toward, time, delta) => {

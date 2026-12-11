@@ -18,6 +18,7 @@ export {
 } from "./healthBar";
 export { NPC_NAME_PX, SIGIL_H, isFunctionNPC, sigilPoints } from "./npc";
 export {
+  FIELD_QUEST_MARK_STROKE,
   QUEST_MARK_GAP,
   QUEST_MARK_H,
   paintMarkerShapes,

@@ -39,7 +39,8 @@ export const MARKER_INKS = {
  * The outline every marker wears in a field world (FS-X2F2H §Requirements 54, guideline "Daylit
  * fields keep the floor"): a dark stroke between ink and ground, so each ink keeps 3:1 against its
  * own outline however bright the field's daylight. Field worlds only: the hub's and a run's
- * markers are drawn as they always were.
+ * markers are drawn as they always were. A quest mark wears this ink thinner
+ * (`FIELD_QUEST_MARK_STROKE`): a shape's stroke lies over its fill, where a name's lies under it.
  */
 export const FIELD_MARKER_OUTLINE = {
   color: palette.markerStroke,

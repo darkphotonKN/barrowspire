@@ -112,10 +112,20 @@ export interface MarkerPainter {
 export const MARKER_SHAPE_STROKE = 1.5;
 
 /**
+ * The quest mark's outline in a field world, in px (FS-X2F2H R54; the owner's quests browser check,
+ * I-VHYYH-19): the town's own marker stroke, not the 3 px every other field marker wears
+ * (`FIELD_MARKER_OUTLINE`). A name's stroke lies under its fill, so only its outer half shows; a shape's
+ * is painted over its fill, centred on the edge, and at 3 px it covered the mark's 3 px stem, leaving it
+ * near black. At 1.5 the dark rim still parts the amber from the daylit grass, and the amber stays the
+ * most of the mark (1 px read no better at 1x or 2x).
+ */
+export const FIELD_QUEST_MARK_STROKE = MARKER_SHAPE_STROKE;
+
+/**
  * Paints `shapes` as the function marker is painted (FS-MRZH7 req 4): each filled amber
  * (`palette.markerFunction`), then each outlined in the marker stroke ink, {@link MARKER_SHAPE_STROKE}
- * wide unless `stroke` says otherwise (a field's outline, FS-X2F2H R54). The sigil and the quest marks
- * are drawn by this one routine.
+ * wide unless `stroke` says otherwise (a field passes {@link FIELD_QUEST_MARK_STROKE}). The sigil and the
+ * quest marks are drawn by this one routine.
  */
 export function paintMarkerShapes<G extends MarkerPainter>(g: G, shapes: Pt[][], stroke = MARKER_SHAPE_STROKE): G {
   g.fillStyle(palette.markerFunction, 1);
