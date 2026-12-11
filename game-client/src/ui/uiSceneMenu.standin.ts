@@ -28,7 +28,7 @@ interface WorldUnderTest {
  * The UI scene's keys a test presses, by name: its own read once a frame, and the town's gear keys I, B
  * and C, which the UI scene reads once a frame for the town (FS-TQZ5J § Change: Phase 3, R56).
  */
-export type UiKey = "esc" | "enter" | "one" | "two" | "three" | "left" | "right" | "e" | "i" | "b" | "c";
+export type UiKey = "esc" | "enter" | "one" | "two" | "three" | "left" | "right" | "e" | "i" | "b" | "c" | "tab";
 
 /** The UI scene's side of a world under test, built on the world's own stage. */
 export interface UiSceneOnStage {
@@ -125,6 +125,7 @@ function pressedFor(name: UiKey): Pressed {
   if (name === "enter") return { enter: true };
   if (name === "left") return { nudge: -1 };
   if (name === "right") return { nudge: 1 };
+  if (name === "tab") return { tab: true };
   return { numbered: NUMBERS.indexOf(name) };
 }
 

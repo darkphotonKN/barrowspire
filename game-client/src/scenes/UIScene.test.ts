@@ -30,7 +30,7 @@ vi.mock("phaser", () => {
           key.justDown = false;
           return pressed;
         },
-        KeyCodes: { ESC: 27, ENTER: 13, ONE: 49, TWO: 50, THREE: 51, FOUR: 52, LEFT: 37, RIGHT: 39, E: 69, I: 73, B: 66, C: 67 },
+        KeyCodes: { ESC: 27, ENTER: 13, ONE: 49, TWO: 50, THREE: 51, FOUR: 52, LEFT: 37, RIGHT: 39, E: 69, I: 73, B: 66, C: 67, TAB: 9 },
       },
     },
   };
@@ -839,6 +839,30 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       press(FOUR);
 
       expect(asked).toEqual(["pickDialogue on"]);
+    });
+
+    // FS-S7HGK §Change X22, the owner's tabs (2026-12-12): Tab flips the notice board's card to its other tab
+    it("should flip a card's tab on Tab read in its update, and read Tab as nothing on a card without tabs", () => {
+      const TAB = 9;
+      const board = {
+        speaker: { name: "Notice Board" },
+        text: "New notices are pinned at dawn.",
+        options: [{ id: "leave", label: "Leave", register: "cancel" as const, enabled: true }],
+        tabs: [
+          { id: "tab-daily", label: "Daily", chosen: true },
+          { id: "tab-weekly", label: "Weekly", mark: "!" as const, chosen: false },
+        ],
+      };
+      const { bridge, blockers, asked, press } = created("hub");
+      bridge.showDialogue(door);
+      blockers.dialogue = true;
+      press(TAB);
+      expect(asked).toEqual([]);
+
+      bridge.showDialogue(board);
+      press(TAB);
+
+      expect(asked).toEqual(["pickDialogue tab-weekly"]);
     });
 
     // FS-6J5F3 §B R15, R16: a field's resident card answers E as the town's does. A field's E is heard on

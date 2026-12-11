@@ -80,11 +80,25 @@ export interface DialogueOption {
   readonly sound?: DialogueSound;
 }
 
+/**
+ * One tab over a dialogue card's answers (the notice board's Daily and Weekly, FS-S7HGK §Change X22, owner
+ * 2026-12-12): its id, handed back when it is picked as an answer's is; its words; the board's mark beside
+ * them, "?" or "!"; whether its answers are the ones shown.
+ */
+export interface DialogueTabOption {
+  readonly id: string;
+  readonly label: string;
+  readonly mark?: "?" | "!";
+  readonly chosen: boolean;
+}
+
 /** World → UI: a dialogue the world shows, whole, as plain data (A2 R29). Sent again on any change. */
 export interface ShownDialogue {
   readonly speaker: DialogueSpeaker;
   readonly text: string;
   readonly options: readonly DialogueOption[];
+  /** Tabs between the text and the options, the options being the chosen tab's; most cards have none. */
+  readonly tabs?: readonly DialogueTabOption[];
 }
 
 /**

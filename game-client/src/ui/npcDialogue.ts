@@ -11,10 +11,11 @@
 
 import type Phaser from "phaser";
 import { anchorAt, crispen } from "@/render/viewport";
-import { CANVAS_FONT, toCss } from "@/utils/canvasPalette";
+import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
 import { maskedBust, type Portrait } from "./bustPortrait";
 import { carvedPanel } from "./carvedPanel";
+import { INVENTORY_TAB_GAP } from "./gearOverlayLayout";
 import { MENU_DEPTH, menuOption, type MenuFeedback, type MenuOption, type MenuTones } from "./menuPanel";
 
 /** One answer: its label already carries its key, e.g. "Challenge the Spire Alone  [1]". */
@@ -32,12 +33,25 @@ export interface DialogueCardRow {
   inert?: boolean;
 }
 
+/** A tab between the card's line and its rows (the notice board's Daily and Weekly, FS-S7HGK §Change X22). */
+export interface DialogueCardTab {
+  id: string;
+  label: string;
+  /** The board's mark beside the word: "?" or "!". */
+  mark?: "?" | "!";
+  /** The tab whose rows are shown: bright and underlined; the other faint, as the bag's tabs (FS-JSMBB R15). */
+  chosen: boolean;
+  onPick: () => void;
+}
+
 export interface DialogueCardSpec {
   name: string;
   /** A few words of who they are, under the name. Residents have none. */
   role?: string;
   line: string;
   rows: DialogueCardRow[];
+  /** Tabs between the line and the rows; most cards have none. */
+  tabs?: DialogueCardTab[];
   /** The frame to cut the medallion bust from: whatever the speaker is showing. */
   portrait?: Portrait;
   tones: Pick<MenuTones, "panel" | "text" | "dim">;
@@ -64,6 +78,12 @@ const PAD = 22;
 const HEAD_H = 76;
 const ROW_H = 38;
 const MEDALLION_R = 27;
+/** The tabs' band between the line and the rows, when the card has tabs (FS-S7HGK §Change X22). */
+const TAB_BAND = 26;
+/** The active tab's underline: its gap under the word, as the bag's (FS-JSMBB R15). */
+const TAB_UNDERLINE_GAP = 2;
+/** A tab's mark: its gap after the word. */
+const TAB_MARK_GAP = 4;
 /** Draws the card and its rows; the caller keeps the container and closes it by destroying it. */
 export function showDialogueCard(scene: CardStage, spec: DialogueCardSpec): DialogueCard {
   const line = scene.add.text(0, 0, spec.line, {
@@ -73,7 +93,8 @@ export function showDialogueCard(scene: CardStage, spec: DialogueCardSpec): Dial
     lineSpacing: 5,
     wordWrap: { width: WIDTH - PAD * 2, useAdvancedWrap: true },
   });
-  const h = HEAD_H + 16 + line.height + 18 + spec.rows.length * ROW_H + 14;
+  const tabBand = spec.tabs?.length ? TAB_BAND : 0;
+  const h = HEAD_H + 16 + line.height + 18 + tabBand + spec.rows.length * ROW_H + 14;
   // anchored by its bottom-right corner (FS-ZAJMH R12)
   const corner = () => anchorAt({ anchor: "bottom-right", dx: -MARGIN - WIDTH, dy: -MARGIN - h });
   const { x, y } = corner();
@@ -132,8 +153,12 @@ export function showDialogueCard(scene: CardStage, spec: DialogueCardSpec): Dial
   line.setPosition(x + PAD, y + HEAD_H + 16);
   parts.push(line);
 
+  // The tabs, if any, under the line; the rows below them.
+  const tabs = spec.tabs?.length ? drawTabs(scene, spec.tabs, x + PAD, y + HEAD_H + 16 + line.height + 12) : undefined;
+  if (tabs) parts.push(...tabs.parts);
+
   // The rows, top to bottom in the order given, a brass hairline above each.
-  const top = y + HEAD_H + 16 + line.height + 18;
+  const top = y + HEAD_H + 16 + line.height + 18 + tabBand;
   const rules = scene.add.graphics();
   rules.lineStyle(1, hex.brass, 0.18);
   spec.rows.forEach((_, i) => rules.lineBetween(x + PAD, top + i * ROW_H + 0.5, x + WIDTH - PAD, top + i * ROW_H + 0.5));
@@ -165,8 +190,68 @@ export function showDialogueCard(scene: CardStage, spec: DialogueCardSpec): Dial
     const offset = { x: at.x - x, y: at.y - y };
     container.setPosition(offset.x, offset.y);
     options.forEach((o) => o.place(offset));
+    tabs?.place(offset);
     mask?.setPosition(offset.x, offset.y);
     crispen([container]);
   };
   return { container, retone: () => options.forEach((o) => o.retone()), relayout };
+}
+
+/**
+ * The card's tabs (FS-S7HGK §Change X22, owner 2026-12-12), drawn as the bag's Bag | Quest tabs (FS-JSMBB
+ * R15): each word in the panel header's type, `INVENTORY_TAB_GAP` apart from `left`, the one shown in the
+ * bright frame ink and underlined in it, the other faint; a tab's mark ("?" or "!") after its word in the
+ * quest mark's amber. Each tab has its own camera-fixed hit over its word and mark, as a row's is
+ * (`menuOption`): a press picks it. `place` moves the hits with the card.
+ */
+function drawTabs(
+  scene: CardStage,
+  tabs: readonly DialogueCardTab[],
+  left: number,
+  bandTop: number,
+): { parts: Phaser.GameObjects.GameObject[]; place: (offset: { x: number; y: number }) => void } {
+  const parts: Phaser.GameObjects.GameObject[] = [];
+  const hits: { hit: Phaser.GameObjects.Rectangle; at: { x: number; y: number } }[] = [];
+  const ink = scene.add.graphics();
+  parts.push(ink);
+  const wordY = bandTop + 4;
+  let at = left;
+  for (const tab of tabs) {
+    const word = scene.add.text(at, wordY, tab.label, {
+      fontFamily: CANVAS_FONT.body,
+      fontSize: "12px",
+      color: toCss(tab.chosen ? palette.frameBright : palette.hudFaint),
+      letterSpacing: 3,
+    });
+    parts.push(word);
+    let w = word.width;
+    if (tab.mark) {
+      const mark = scene.add.text(at + w + TAB_MARK_GAP, wordY, tab.mark, {
+        fontFamily: CANVAS_FONT.body,
+        fontSize: "12px",
+        fontStyle: "bold",
+        color: toCss(palette.markerFunction),
+      });
+      parts.push(mark);
+      w += TAB_MARK_GAP + mark.width;
+    }
+    if (tab.chosen) {
+      const under = Math.round(wordY + word.height + TAB_UNDERLINE_GAP);
+      ink.lineStyle(1, palette.frameBright, 0.9);
+      ink.lineBetween(at, under, at + word.width, under);
+    }
+    const centre = { x: at + w / 2, y: bandTop + TAB_BAND / 2 };
+    const hit = scene.add
+      .rectangle(centre.x, centre.y, w + 8, TAB_BAND, palette.frameBright, 0)
+      .setScrollFactor(0)
+      .setDepth(MENU_DEPTH + 1)
+      .setInteractive()
+      .setName(`tab-${tab.id}`);
+    hit.on("pointerup", () => tab.onPick());
+    hits.push({ hit, at: centre });
+    at += w + INVENTORY_TAB_GAP;
+  }
+  // the hits live outside the card's container, as a row's do, so they go down with the ink by hand
+  ink.once("destroy", () => hits.forEach(({ hit }) => hit.destroy()));
+  return { parts, place: (offset) => hits.forEach(({ hit, at: c }) => hit.setPosition(offset.x + c.x, offset.y + c.y)) };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuestDef } from "@/data/quests";
-import { ORE, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
+import { ASH, CAIRN, ORE, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
 import type { QuestListView } from "@/stores/questStore";
 import { palette } from "@/utils/canvasPalette";
 import { sigilPoints } from "./npc";
@@ -190,6 +190,20 @@ describe("the notice board's quest mark (FS-S7HGK R20)", () => {
       }),
     ).toBeNull();
     expect(board()).toBeNull();
+  });
+
+  // FS-S7HGK §Change X23: the same rule over both cadences
+  it("should be a question mark for a ready weekly quest, winning over an available daily one", () => {
+    expect(board({ held: [{ quest_id: CAIRN.id, state: "ready_to_turn_in", progress: [4] }], available: [TALLOW.id] })).toBe("ready");
+  });
+
+  it("should be an exclamation mark for an available weekly quest with no daily one available", () => {
+    expect(board({ available: [CAIRN.id], board_done: [TALLOW.id] })).toBe("available");
+    expect(board({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [1] }], available: [CAIRN.id] })).toBe("available");
+  });
+
+  it("should be none with weekly quests only held in progress or done", () => {
+    expect(board({ held: [{ quest_id: CAIRN.id, state: "in_progress", progress: [1] }], board_done: [ASH.id] })).toBeNull();
   });
 });
 
