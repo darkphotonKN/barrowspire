@@ -9,14 +9,19 @@
  * - The mark cells: an NPC of the town, a function NPC of the town and a field's resident, each with a
  *   quest available, ready to turn in, and in progress; which mark each wears is the game's own
  *   `questMarkKind` on a sample quest list.
+ * - The Quest tab cards (FS-JSMBB §E R30): the quest items a sample quest list carries, by the game's own
+ *   `carriedQuestItems`, which the inventory's Quest tab draws: a delivery item, a collected item stacked, and
+ *   none. No shipped quest has items yet (FS-JSMBB R31, R32 are a later slice), so their quests are the quest
+ *   items fixture's.
  *
  * Pure: the sheets draw them. A quest renamed or dropped from the golden fails `questCards.test.ts`.
  */
 
 import type { HeldQuestPayload, QuestRewardedPayload } from "@/assets/types/client";
 import { questDefinition, type QuestDef } from "@/data/quests";
+import { HIDES_QUEST, LETTER_QUEST, fixtureDefinitions } from "@/data/questItems.fixture";
 import { questMarkKind, type QuestMarkKind } from "@/render/markers";
-import type { QuestDefinitions, QuestListView } from "@/stores/questStore";
+import { carriedQuestItems, type CarriedQuestItem, type QuestDefinitions, type QuestListView } from "@/stores/questStore";
 import type { NPCState } from "@/types/gameState";
 import { progressNotice, rewardedNotice, type QuestNotice } from "@/ui/questNotices";
 import type { World } from "@/ui/uiBridge";
@@ -225,3 +230,20 @@ export const QUEST_MARK_COLUMNS: readonly QuestMarkColumn[] = [
 export function questMarkCell(row: QuestMarkRow, column: QuestMarkColumn): QuestMarkKind | null {
   return questMarkKind(column.view(row.quest), row.npc.npc_id, row.definitions);
 }
+
+/** A Quest tab card: the quest items carried, as the inventory's Quest tab is handed them (FS-JSMBB R18, R22). */
+export interface QuestTabCard {
+  name: string;
+  carried: readonly CarriedQuestItem[];
+}
+
+/** The items a quest list of these held quests, in progress, carries, by the game's own selector (R7–R9). */
+const carrying = (...held: { quest: QuestDef; progress: number[] }[]): CarriedQuestItem[] =>
+  carriedQuestItems({ held: held.map(({ quest, progress }) => ({ quest_id: quest.id, state: "in_progress", progress })) }, fixtureDefinitions);
+
+/** The Quest tab with a delivery item, with a collected item stacked, and empty (FS-JSMBB §E R30). */
+export const QUEST_TAB_CARDS: readonly QuestTabCard[] = [
+  { name: "A delivery item", carried: carrying({ quest: LETTER_QUEST, progress: [0, 0] }) },
+  { name: "A collected item, stacked", carried: carrying({ quest: HIDES_QUEST, progress: [3, 0] }) },
+  { name: "Empty", carried: [] },
+];

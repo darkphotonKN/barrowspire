@@ -1,9 +1,9 @@
 ---
 id: I-JSMBB-5
-status: open
+status: done
 implements: FS-JSMBB
 blocked_by: [I-JSMBB-3, I-JSMBB-4]
-labels: [blocked]
+labels: [ready-for-agent]
 title: "FS-JSMBB slice 5: the inventory panel's Quest tab (client)"
 ---
 Implements FS-JSMBB §C Requirements 15–22; §E Requirement 30 (the Quests gallery)
@@ -16,13 +16,13 @@ The inventory panel's bag area gains word tabs **Bag** and **Quest** above its g
 
 ## Acceptance Criteria
 
-- [ ] Plain inventory: Bag | Quest tabs, opens on Bag; stash and forge modes: no tabs; entering either from Quest returns to Bag.
-- [ ] One slot per carried item, "×N" from 2, ordered like the log; redraws on progress while open.
-- [ ] Tip: name, "Quest item · <quest>", description, and the source line for a collected item.
-- [ ] Drag, double-click, right-click, E on a quest item do nothing and send nothing.
-- [ ] Empty tab text; unknown icon falls back to generic.
-- [ ] Gallery Quests section shows the three states.
-- [ ] Client tsc, vitest and lint green.
+- [x] Plain inventory: Bag | Quest tabs, opens on Bag; stash and forge modes: no tabs; entering either from Quest returns to Bag.
+- [x] One slot per carried item, "×N" from 2, ordered like the log; redraws on progress while open.
+- [x] Tip: name, "Quest item · <quest>", description, and the source line for a collected item.
+- [x] Drag, double-click, right-click, E on a quest item do nothing and send nothing.
+- [x] Empty tab text; unknown icon falls back to generic.
+- [x] Gallery Quests section shows the three states.
+- [x] Client tsc, vitest and lint green.
 
 ## Blocked By
 

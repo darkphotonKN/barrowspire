@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { World } from "@/ui/uiBridge";
 import type { QuestNotice, QuestNoticeKind } from "@/ui/questNotices";
 import type { QuestMarkKind } from "@/render/markers";
-import { QUEST_MARK_COLUMNS, QUEST_MARK_ROWS, QUEST_NOTICE_CARDS, questMarkCell, type QuestNoticeStage } from "./questCards";
+import { questTabCells } from "@/ui/questItemsTab";
+import { QUEST_MARK_COLUMNS, QUEST_MARK_ROWS, QUEST_NOTICE_CARDS, QUEST_TAB_CARDS, questMarkCell, type QuestNoticeStage } from "./questCards";
 
 // The owner's quests browser check, 2026-12-11 (I-VHYYH-19): the quest pieces a player sees are on the dev
 // gallery, driven by the game's own pieces: every notice line in each world's look (FS-VHYYH R57), the
@@ -94,5 +95,22 @@ describe("the gallery's quest mark cells", () => {
     expect(QUEST_MARK_ROWS.some((row) => row.world === "hub" && row.npc.function !== "")).toBe(true);
     expect(QUEST_MARK_ROWS.some((row) => row.world === "hub" && row.npc.function === "")).toBe(true);
     expect(QUEST_MARK_ROWS.some((row) => row.world === "field")).toBe(true);
+  });
+});
+
+// FS-JSMBB §E R30 (I-JSMBB-5): the Quests section shows the inventory's Quest tab with a delivery item, a
+// collected item stacked, and empty.
+describe("the gallery's Quest tab cards", () => {
+  it("should name every card", () => {
+    for (const card of QUEST_TAB_CARDS) expect(card.name.trim()).not.toBe("");
+  });
+
+  it("should show a delivery item, a collected item stacked, and the empty tab", () => {
+    const all = QUEST_TAB_CARDS.flatMap((card) => card.carried);
+    expect(all.some((c) => c.kind === "delivery"), "no card carries a delivery item").toBe(true);
+    const stacked = all.filter((c) => c.kind === "collected" && c.count > 1);
+    expect(stacked.length, "no card carries a collected item stacked").toBeGreaterThan(0);
+    for (const c of stacked) expect(questTabCells([c])[0].stack).toMatch(/^×\d+$/);
+    expect(QUEST_TAB_CARDS.some((card) => card.carried.length === 0), "no card shows the empty tab").toBe(true);
   });
 });
