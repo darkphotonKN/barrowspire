@@ -10,19 +10,20 @@
  * shown tab's notices pinned on it, six to a page, three across and two down, in R22's order, a page turn at the
  * board's foot past six (W10); an empty tab's faint line on the board in place of notices (W12).
  *
- * Each notice ({@link drawNotice}, the one drawing the gallery's card reads too, W19): a paper, fresh or
- * yellowed, tilted by its quest id; its name in its rarity's colour with a dark ink stroke, fitted to the paper;
- * its summary under it, wrapped within the paper; its pin head, wax seal and border in its rarity's colour
- * (W8), the paper never filled with it. Its state (W11): a "Taken" stamp across it, a glow round the paper and a
- * "?" on it in the quest marks' colour when ready, faded with a "Done" stamp when done. The chosen notice is lit
- * by a brass frame round it, a notice under the pointer faintly (W13).
+ * Each notice ({@link drawNotice}, the one drawing the gallery's card reads too, W19): an old, worn paper (owner,
+ * 2026-12-12), torn, stained and creased, in one of three hues of one brightness, tilted and worn by its quest
+ * id; its name in its rarity's colour with a dark ink stroke, fitted to the paper; its summary under it in faded
+ * ink, wrapped within the paper; its pin head, wax seal and border in its rarity's colour (W8), the paper never
+ * filled with it. Its state (W11): a "Taken" stamp across it, a glow round the paper and a "?" on it in the quest
+ * marks' colour when ready, faded with a "Done" stamp when done. The chosen notice is outlined in brass, a notice
+ * under the pointer faintly (W13); no other is dimmed for it. The board ({@link drawBoard}) is old and dirty wood.
  *
  * On the right, the details pane (W13, W14), the chosen notice's, top to bottom: its name and its rarity in words,
  * each in its rarity's colour (W8); "Posted by" its poster; its time left while held; its description; its
  * objectives, while held each with `n / count` at the right, a met one in the safe tone and a collecting one's source
  * line under it in smaller type, as the quest log's pane draws them; its rewards: the coins icon and its gold, then
  * each reward item's icon in its look, in a well, with its quantity past one, the bag's item tip beside it on hover
- * at the tips' depth ({@link buildItemTip}; an item the client cannot place, drawn `generic`, its name's tip). The
+ * at the tips' depth ({@link buildItemTip} for a sized potion; any other item, `generic` too, its name's tip). The
  * details stand in one Layer masked once by their rect (ADR-0057 §Masks, as the quest log's pane), so details
  * longer than it are clipped there and the wheel over them scrolls them, kept to their ends, a slim scroll mark down
  * their right edge while there is more; the scroll goes back to the top as another notice is chosen and holds while
@@ -55,6 +56,7 @@ import { DETAIL_STEP, detailScroll, detailWrap } from "./questLogLayout";
 import { NOTICES_PER_PAGE, noticeBoardFrame, paperIn, type NoticeBoardFrame } from "./noticeBoardLayout";
 import {
   noticeBoardKey,
+  noticeSeed,
   type BoardTab,
   type Notice,
   type NoticeBoardView,
@@ -137,6 +139,8 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
   private hits: Hit[] = [];
   /** The target under the pointer, so a control's hover sounds once as the pointer comes onto it. */
   private lit?: Hit;
+  /** Which target that is, kept across rebuilds: one built again under a resting pointer is no new coming. */
+  private litKey?: string;
   /** The details pane as built; none on an empty tab. */
   private pane?: Pane;
   /** Px the details are scrolled down; kept across redraws of the same notice. */
@@ -169,6 +173,7 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     if (!this.shown) return;
     this.shown = false;
     this.teardown();
+    this.litKey = undefined;
   }
 
   show(view: NoticeBoardView): void {
@@ -254,7 +259,10 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     words.push(ink);
     this.buildTabs(frame, view, ink, words);
     if (view.countdown)
-      words.push(this.text(frame.countdown.x, frame.countdown.y, view.countdown, { px: 12, ink: palette.hudLabel }).setOrigin(1, 0.5));
+      words.push(
+        // red in its last 30 minutes (owner, 2026-12-12)
+        this.text(frame.countdown.x, frame.countdown.y, view.countdown, { px: 12, ink: view.countdownUrgent ? palette.timeLeftUrgent : palette.hudLabel }).setOrigin(1, 0.5),
+      );
     if (view.empty)
       words.push(
         this.text(frame.empty.x, frame.empty.y, view.empty, { px: 13, ink: palette.hudFaint, italic: true }).setOrigin(0.5, 0.5),
@@ -369,7 +377,8 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     y += line(details.rarityWord.toUpperCase(), { px: 11, ink: colour, spacing: 2 }).height + LINE_GAP;
     // who pinned it (R21), and while it is held its time left (X20)
     if (details.postedBy) y += line(details.postedBy, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + LINE_GAP;
-    if (details.timeLeft) y += line(details.timeLeft, { px: 12, ink: palette.hudLabel, wrap }).height + LINE_GAP;
+    if (details.timeLeft)
+      y += line(details.timeLeft, { px: 12, ink: details.timeLeftUrgent ? palette.timeLeftUrgent : palette.hudLabel, wrap }).height + LINE_GAP;
     y += PART_GAP - LINE_GAP;
     y += line(details.description, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + PART_GAP;
     // its objectives, as the quest log's pane draws them: n / count at the right while held, a met one in the safe tone
@@ -514,7 +523,9 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
 
   /**
    * The × and the target under the pointer lit: a page turn's mark brightens and its hover sounds as the
-   * pointer comes onto it; a notice is lit faintly, silently (the paper sounds only as it is chosen).
+   * pointer comes onto it; a notice is lit faintly, silently (the paper sounds only as it is chosen). A rebuild
+   * under a resting pointer (a page turned, a refusal landing, the minute's redraw) lights the same target
+   * again without its sound: it is no new coming.
    */
   private updateHover(): void {
     if (!this.shown) return;
@@ -530,11 +541,14 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     this.lit?.label?.setColor(toCss(palette.interactable));
     this.lit?.notice?.hover(false);
     this.lit = hit;
+    const key = hit && hitKey(hit);
+    const fresh = key !== this.litKey;
+    this.litKey = key;
     if (!hit) return;
     if (hit.notice) return hit.notice.hover(true);
     if (!hit.label) return;
     hit.label.setColor(toCss(palette.interactableBright));
-    this.wiring.hovered();
+    if (fresh) this.wiring.hovered();
   }
 
   private teardown(): void {
@@ -556,33 +570,181 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
   }
 }
 
-// ---- the board and its notices, drawn in code (W7, W8, W11) ----
+// ---- the board and its notices, drawn in code (W7, W8, W11; owner 2026-12-12, old and worn) ----
+
+/** A small seeded random source (mulberry32): the same seed, the same run of numbers in [0, 1), so wear never reshuffles. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A number in [from, to) off a seeded source. */
+const between = (rnd: () => number, from: number, to: number) => from + rnd() * (to - from);
+
+type Point = { x: number; y: number };
+
+/** A rect's corners, top-left first, clockwise; the inward normal of the edge leaving each; that edge's direction. */
+const INWARD: readonly [number, number][] = [
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+  [1, 0],
+];
+const ALONG: readonly [number, number][] = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+];
+
+/** A corner's cut: a jagged tear or a straight fold line, `size` px from the corner along each edge. */
+interface CornerCut {
+  corner: number;
+  size: number;
+  jagged: boolean;
+}
+
+/**
+ * A ragged outline round `rect`: points every `step` px along each edge, each pulled in by up to `rough` px, a
+ * corner cut where `cuts` says (torn jagged, or folded straight), all off `rnd`. Every point stays inside the rect.
+ */
+function raggedOutline(rnd: () => number, rect: Rect, step: number, rough: number, cuts: readonly CornerCut[] = []): Point[] {
+  const { x, y, width: w, height: h } = rect;
+  const corners: Point[] = [
+    { x, y },
+    { x: x + w, y },
+    { x: x + w, y: y + h },
+    { x, y: y + h },
+  ];
+  const cutAt = (c: number) => cuts.find((k) => k.corner === c);
+  const points: Point[] = [];
+  for (let e = 0; e < 4; e++) {
+    const a = corners[e];
+    const [dx, dy] = ALONG[e];
+    const [nx, ny] = INWARD[e];
+    const len = e % 2 === 0 ? w : h;
+    const cut = cutAt(e);
+    if (cut) {
+      // the corner's own cut: from the end of the edge before it to the start of this one
+      const [px, py] = INWARD[e];
+      const s = cut.size;
+      const at = (back: number, on: number) => ({ x: a.x + px * back + dx * on, y: a.y + py * back + dy * on });
+      points.push(at(s, 0));
+      if (cut.jagged) points.push(at(s * between(rnd, 0.45, 0.6), s * between(rnd, 0.3, 0.42)), at(s * between(rnd, 0.15, 0.25), s * between(rnd, 0.62, 0.78)));
+    }
+    const from = cut ? cut.size : 0;
+    const end = cutAt((e + 1) % 4);
+    const to = len - (end ? end.size : 0);
+    const n = Math.max(2, Math.round((to - from) / step));
+    for (let i = 0; i < n; i++) {
+      const t = from + ((to - from) * i) / n;
+      const pull = i === 0 && !cut ? 0 : rnd() * rough;
+      points.push({ x: a.x + dx * t + nx * pull, y: a.y + dy * t + ny * pull });
+    }
+  }
+  return points;
+}
 
 /** How many planks the board is laid in, and its rim. */
 const PLANKS = 5;
 const RIM = 4;
+/** The board's wear is the same on every redraw: its seed, mixed with its size. */
+const BOARD_SEED = 0x6b6f6172;
 
-/** The wooden board (W7): planks laid across, each with a lit top edge, a seam and a little grain; a dark rim and a nail at each corner. */
+/**
+ * The wooden board (W7), old and dirty (owner, 2026-12-12): weathered planks laid across, each a shade apart, with
+ * a lit top edge, a seam, grain and pale scratches; grime darkening it toward its rim and streaks run down from its
+ * top; old nail holes and pin marks, and torn scraps of old notices still pinned along its edges; a dark rim and a
+ * nail at each corner. Its wear is fixed by its size alone, so a redraw never reshuffles it.
+ */
 export function drawBoard(g: Phaser.GameObjects.Graphics, board: Rect): void {
   const wood = palette.noticeBoard;
+  const rnd = seeded(BOARD_SEED ^ Math.imul(Math.round(board.width), 73856093) ^ Math.imul(Math.round(board.height), 19349663));
+  const right = board.x + board.width;
+  const bottom = board.y + board.height;
   g.fillStyle(wood.wood, 1);
   g.fillRect(board.x, board.y, board.width, board.height);
   const plank = board.height / PLANKS;
   for (let i = 0; i < PLANKS; i++) {
     const top = board.y + i * plank;
-    g.lineStyle(1, wood.woodLit, 0.55);
-    g.lineBetween(board.x, top + 1.5, board.x + board.width, top + 1.5);
-    // the grain: a few long strokes along the plank, their places fixed by the plank's number
-    g.lineStyle(1, wood.woodGrain, 0.7);
-    for (let k = 1; k <= 3; k++) {
-      const gy = top + (plank * (k + ((i * 7 + k * 3) % 5) / 10)) / 4;
-      const from = board.x + ((i * 53 + k * 97) % 120);
-      g.lineBetween(from, gy, from + board.width * 0.45, gy);
+    // each plank weathered a shade apart
+    g.fillStyle(rnd() < 0.5 ? wood.grime : wood.woodLit, between(rnd, 0.04, 0.12));
+    g.fillRect(board.x, top, board.width, plank);
+    g.lineStyle(1, wood.woodLit, 0.4);
+    g.lineBetween(board.x, top + 1.5, right, top + 1.5);
+    // the grain: long strokes along the plank
+    for (let k = 0; k < 6; k++) {
+      g.lineStyle(1, wood.woodGrain, between(rnd, 0.45, 0.85));
+      const gy = top + between(rnd, 4, plank - 3);
+      const from = board.x + between(rnd, 0, board.width * 0.6);
+      g.lineBetween(from, gy, Math.min(right, from + between(rnd, board.width * 0.2, board.width * 0.6)), gy + between(rnd, -1, 1));
+    }
+    // a knot
+    if (rnd() < 0.7) {
+      g.lineStyle(1, wood.woodGrain, 0.8);
+      g.strokeEllipse(board.x + between(rnd, 30, board.width - 30), top + plank / 2, between(rnd, 8, 16), between(rnd, 4, 7));
     }
     if (i > 0) {
-      g.lineStyle(2, wood.woodDark, 0.9);
-      g.lineBetween(board.x, top, board.x + board.width, top);
+      g.lineStyle(2, wood.woodDark, 0.95);
+      g.lineBetween(board.x, top, right, top);
     }
+  }
+  // pale scratches across the wood
+  for (let k = 0; k < 14; k++) {
+    g.lineStyle(1, wood.woodLit, between(rnd, 0.15, 0.35));
+    const sx = between(rnd, board.x + 10, right - 40);
+    const sy = between(rnd, board.y + 10, bottom - 10);
+    const len = between(rnd, 8, 34);
+    const slope = between(rnd, -0.5, 0.5);
+    g.lineBetween(sx, sy, sx + len, sy + len * slope);
+  }
+  // streaks run down from the top, and grime darkening the board toward its rim
+  for (let k = 0; k < 10; k++) {
+    g.fillStyle(wood.grime, between(rnd, 0.08, 0.18));
+    g.fillRect(between(rnd, board.x + RIM, right - 10), board.y + RIM, between(rnd, 3, 9), between(rnd, 30, board.height * 0.4));
+  }
+  // smudges of dirt, drawn out along the grain
+  for (let k = 0; k < 9; k++) {
+    g.fillStyle(wood.grime, between(rnd, 0.05, 0.1));
+    g.fillEllipse(between(rnd, board.x + 40, right - 40), between(rnd, board.y + 20, bottom - 20), between(rnd, 40, 110), between(rnd, 10, 24));
+  }
+  for (let k = 0; k < 10; k++) {
+    const inset = RIM + 2 + k * 3;
+    g.lineStyle(4, wood.grime, 0.075);
+    g.strokeRect(board.x + inset, board.y + inset, board.width - 2 * inset, board.height - 2 * inset);
+  }
+  // old nail holes and pin marks
+  for (let k = 0; k < 16; k++) {
+    g.fillStyle(wood.grime, between(rnd, 0.45, 0.75));
+    g.fillCircle(between(rnd, board.x + 10, right - 10), between(rnd, board.y + 10, bottom - 10), between(rnd, 0.9, 1.6));
+  }
+  for (let k = 0; k < 8; k++) {
+    const px = between(rnd, board.x + 12, right - 12);
+    const py = between(rnd, board.y + 12, bottom - 12);
+    g.lineStyle(1, wood.woodLit, 0.25);
+    g.strokeCircle(px, py, 2.6);
+    g.fillStyle(wood.grime, 0.6);
+    g.fillCircle(px, py, 1.1);
+  }
+  // torn scraps of old notices still pinned along the edges, in the papers' tones, never a rarity colour
+  const tones = [wood.paperPale, wood.paperWarm, wood.paperAshen];
+  for (let k = 0; k < 6; k++) {
+    const sw = between(rnd, 12, 26);
+    const sh = between(rnd, 9, 20);
+    const side = k % 4;
+    const sx = side === 1 ? right - RIM - 4 - sw : side === 3 ? board.x + RIM + 4 : between(rnd, board.x + RIM + 4, right - RIM - 4 - sw);
+    const sy = side === 0 ? board.y + RIM + 4 : side === 2 ? bottom - RIM - 4 - sh : between(rnd, board.y + RIM + 4, bottom - RIM - 4 - sh);
+    const scrap = raggedOutline(rnd, { x: sx, y: sy, width: sw, height: sh }, 4, 1.4, [{ corner: Math.floor(rnd() * 4), size: Math.min(sw, sh) * 0.45, jagged: true }]);
+    g.fillStyle(tones[k % tones.length], between(rnd, 0.3, 0.5));
+    g.fillPoints(scrap as Phaser.Math.Vector2[], true);
+    g.fillStyle(wood.grime, 0.7);
+    g.fillCircle(sx + sw / 2, sy + 3, 1.2);
   }
   g.lineStyle(RIM, wood.woodDark, 1);
   g.strokeRect(board.x + RIM / 2, board.y + RIM / 2, board.width - RIM, board.height - RIM);
@@ -590,9 +752,9 @@ export function drawBoard(g: Phaser.GameObjects.Graphics, board: Rect): void {
   const inset = RIM + 5;
   for (const [nx, ny] of [
     [board.x + inset, board.y + inset],
-    [board.x + board.width - inset, board.y + inset],
-    [board.x + inset, board.y + board.height - inset],
-    [board.x + board.width - inset, board.y + board.height - inset],
+    [right - inset, board.y + inset],
+    [board.x + inset, bottom - inset],
+    [right - inset, bottom - inset],
   ])
     g.fillCircle(nx, ny, 2.5);
 }
@@ -603,7 +765,7 @@ export type NoticeStage = { add: Pick<Phaser.GameObjects.GameObjectFactory, "gra
 /** A notice drawn: its container, tilted about the paper's middle, and its faint light under the pointer. */
 export interface DrawnNotice {
   container: Phaser.GameObjects.Container;
-  /** Lit faintly under the pointer, or not; a chosen notice keeps its brighter light. */
+  /** Lit faintly under the pointer, or not; a chosen notice keeps its brass outline. */
   hover(on: boolean): void;
 }
 
@@ -624,23 +786,102 @@ const DONE_ALPHA = 0.5;
 /** A stamp's slant, in radians, and where it stands down the paper. */
 const STAMP_SLANT = -0.22;
 const STAMP_AT = 0.2;
+/** A paper's ragged edge: a point every this many px, each pulled in by up to this many. */
+const EDGE_STEP = 7;
+const EDGE_ROUGH = 2.6;
+/** The torn corner's bite and the folded corner's, in px along each edge. */
+const TEAR = [12, 18] as const;
+const FOLD = [9, 14] as const;
+/** The corners a tear may take: not the top right, where a ready notice's "?" stands. */
+const TEARABLE = [0, 2, 3] as const;
+/** The most a stain darkens the paper anywhere under the words, as a share toward the stain tone (the ink is checked against it). */
+export const STAIN_MOST = 0.25;
+
+const PAPER_TONE = (paper: Notice["paper"]): number =>
+  ({ pale: palette.noticeBoard.paperPale, warm: palette.noticeBoard.paperWarm, ashen: palette.noticeBoard.paperAshen })[paper];
 
 /**
- * One notice (W7, W8, W11), centred on `at`, `size` its paper, tilted by its quest id. The paper in its own
- * tone, fresh or yellowed, never a rarity colour; its border, pin head and wax seal in its rarity's colour; its
- * name in that colour with a dark ink stroke, fitted to the paper, and its summary wrapped under it in ink. Its
- * state on it: a Taken stamp, the ready glow and "?" in the quest marks' colour, or faded with a Done stamp.
- * `chosen` lights it with a brass frame (W13). The gallery's notices card draws with it too (W19).
+ * The paper's wear (owner, 2026-12-12), off `rnd`, inside the paper `left, top, w, h`: its age darkening toward
+ * its edges, a water ring or two, a blotch, foxing, a crease across it and old pin holes. Every stain is faint
+ * enough that the summary's faded ink still reads over it (`STAIN_MOST`).
+ */
+function wearPaper(g: Phaser.GameObjects.Graphics, rnd: () => number, left: number, top: number, w: number, h: number): void {
+  const ink = palette.noticeBoard;
+  // age toward the edges
+  for (const [inset, width, alpha] of [
+    [3, 6, 0.1],
+    [7, 6, 0.05],
+  ]) {
+    g.lineStyle(width, ink.paperStain, alpha);
+    g.strokeRect(left + inset, top + inset, w - 2 * inset, h - 2 * inset);
+  }
+  // water rings: a faint wash and its tide line
+  const rings = 1 + Math.floor(rnd() * 2);
+  for (let k = 0; k < rings; k++) {
+    const r = between(rnd, 9, 18);
+    const cx = between(rnd, left + r + 4, left + w - r - 4);
+    const cy = between(rnd, top + h * 0.35, top + h - r - 6);
+    g.fillStyle(ink.paperStain, 0.07);
+    g.fillCircle(cx, cy, r);
+    g.lineStyle(1.2, ink.paperStain, 0.32);
+    g.strokeCircle(cx, cy, r);
+  }
+  // a blotch
+  const br = between(rnd, w * 0.07, w * 0.13);
+  g.fillStyle(ink.paperStain, 0.12);
+  g.fillCircle(between(rnd, left + br + 4, left + w - br - 4), between(rnd, top + h * 0.5, top + h - br - 4), br);
+  // foxing: a few small brown specks
+  const specks = 4 + Math.floor(rnd() * 4);
+  g.fillStyle(ink.paperStain, 0.35);
+  for (let k = 0; k < specks; k++) g.fillCircle(between(rnd, left + 6, left + w - 6), between(rnd, top + 6, top + h - 6), between(rnd, 0.6, 1.5));
+  // a crease across it, its dark fold and its lit side
+  if (rnd() < 0.5) {
+    const cy = top + h * between(rnd, 0.38, 0.62);
+    const tilt = between(rnd, -3, 3);
+    g.lineStyle(1, ink.paperEdge, 0.4);
+    g.lineBetween(left + 3, cy, left + w - 3, cy + tilt);
+    g.lineStyle(1, ink.paperLit, 0.5);
+    g.lineBetween(left + 3, cy + 1, left + w - 3, cy + tilt + 1);
+  } else {
+    const cx = left + w * between(rnd, 0.35, 0.65);
+    const tilt = between(rnd, -3, 3);
+    g.lineStyle(1, ink.paperEdge, 0.4);
+    g.lineBetween(cx, top + 3, cx + tilt, top + h - 3);
+    g.lineStyle(1, ink.paperLit, 0.5);
+    g.lineBetween(cx + 1, top + 3, cx + tilt + 1, top + h - 3);
+  }
+  // old pin holes near the top, from pinnings before
+  g.fillStyle(ink.ink, 0.5);
+  for (let k = 0; k < 2; k++) g.fillCircle(between(rnd, left + 14, left + w - 14), between(rnd, top + 4, top + 12), 0.9);
+}
+
+/**
+ * One notice (W7, W8, W11), centred on `at`, `size` its paper, tilted by its quest id. The paper old and worn
+ * (owner, 2026-12-12): its edges torn ragged, one corner torn away and another folded over, aged toward its
+ * edges, stained, foxed and creased, all fixed by its quest id; in its own hue, one brightness for every
+ * paper, so none reads dimmer than another, and never a rarity colour. Its border, pin head and wax seal in its
+ * rarity's colour; its name in that colour with a dark ink stroke, fitted to the paper, and its summary wrapped
+ * under it in faded ink. Its state on it: a Taken stamp, the ready glow and "?" in the quest marks' colour, or
+ * faded with a Done stamp. `chosen` outlines it in brass (W13). The gallery's notices card draws with it too (W19).
  */
 export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, size: { width: number; height: number }, notice: Notice, chosen: boolean): DrawnNotice {
   const ink = palette.noticeBoard;
   const rarity = palette.rarity[notice.rarity];
+  const rnd = seeded(noticeSeed(notice.id));
   const w = size.width;
   const h = size.height;
   const left = -w / 2;
   const top = -h / 2;
   const light = scene.add.graphics();
   const g = scene.add.graphics();
+
+  // a corner torn away and another folded over, fixed by its id
+  const torn = TEARABLE[Math.floor(rnd() * TEARABLE.length)];
+  const folds = [0, 1, 2, 3].filter((c) => c !== torn);
+  const folded = folds[Math.floor(rnd() * folds.length)];
+  const tear: CornerCut = { corner: torn, size: between(rnd, ...TEAR), jagged: true };
+  const fold: CornerCut = { corner: folded, size: between(rnd, ...FOLD), jagged: false };
+  const outline = raggedOutline(rnd, { x: left, y: top, width: w, height: h }, EDGE_STEP, EDGE_ROUGH, [tear, fold]);
 
   // the ready glow round the paper, in the quest marks' colour (W11)
   if (notice.state === "ready")
@@ -654,23 +895,35 @@ export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, siz
     }
   // its shadow on the wood, then the paper
   g.fillStyle(ink.shadow, 0.45);
-  g.fillRect(left + 3, top + 4, w, h);
-  const yellowed = notice.paper === "yellowed";
-  g.fillStyle(yellowed ? ink.paperYellowed : ink.paperFresh, 1);
-  g.fillRect(left, top, w, h);
-  if (yellowed) {
-    g.fillStyle(ink.paperStain, 0.16);
-    g.fillCircle(left + w * 0.28, top + h * 0.7, w * 0.16);
-    g.fillCircle(left + w * 0.74, top + h * 0.3, w * 0.1);
+  g.fillPoints(outline.map((p) => ({ x: p.x + 3, y: p.y + 4 })) as Phaser.Math.Vector2[], true);
+  g.fillStyle(PAPER_TONE(notice.paper), 1);
+  g.fillPoints(outline as Phaser.Math.Vector2[], true);
+  wearPaper(g, rnd, left, top, w, h);
+  g.lineStyle(1, ink.paperEdge, 0.85);
+  g.strokePoints(outline as Phaser.Math.Vector2[], true, true);
+  // the folded corner: its flap laid back over the paper, and the fold's shadow line
+  {
+    const c = fold.corner;
+    const corner = [
+      { x: left, y: top },
+      { x: left + w, y: top },
+      { x: left + w, y: top + h },
+      { x: left, y: top + h },
+    ][c];
+    const [ix, iy] = INWARD[c];
+    const [ax, ay] = ALONG[c];
+    const s = fold.size;
+    const a = { x: corner.x + ix * s, y: corner.y + iy * s };
+    const b = { x: corner.x + ax * s, y: corner.y + ay * s };
+    const tip = { x: corner.x + (ix + ax) * s, y: corner.y + (iy + ay) * s };
+    g.fillStyle(ink.paperEdge, 0.75);
+    g.fillTriangle(a.x, a.y, b.x, b.y, tip.x, tip.y);
+    g.lineStyle(1, ink.shadow, 0.5);
+    g.lineBetween(a.x, a.y, b.x, b.y);
   }
-  g.lineStyle(1, ink.paperEdge, 0.8);
-  g.strokeRect(left + 0.5, top + 0.5, w - 1, h - 1);
-  // a corner folded back at the foot
-  g.fillStyle(ink.paperEdge, 0.5);
-  g.fillTriangle(left, top + h - 12, left + 12, top + h, left, top + h);
-  // the border in its rarity's colour (W8)
+  // the border in its rarity's colour (W8), its torn corner cut short of the tear
   g.lineStyle(1.5, rarity, 1);
-  g.strokeRect(left + BORDER_IN, top + BORDER_IN, w - 2 * BORDER_IN, h - 2 * BORDER_IN);
+  g.strokePoints(borderOutline(left, top, w, h, tear) as Phaser.Math.Vector2[], true, true);
   // the pin, its head in its rarity's colour, a glint of the paper's light on it
   const pin = { x: 0, y: top + 9 };
   g.fillStyle(ink.shadow, 0.5);
@@ -679,7 +932,7 @@ export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, siz
   g.fillCircle(pin.x, pin.y, PIN_R);
   g.lineStyle(1, ink.ink, 0.7);
   g.strokeCircle(pin.x, pin.y, PIN_R);
-  g.fillStyle(ink.paperFresh, 0.65);
+  g.fillStyle(ink.paperLit, 0.65);
   g.fillCircle(pin.x - 1.6, pin.y - 1.6, 1.6);
   // the wax seal at the foot's right, in its rarity's colour, a ring and a cross pressed into it
   const seal = { x: left + w - SEAL_IN, y: top + h - SEAL_IN };
@@ -693,7 +946,7 @@ export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, siz
   g.lineBetween(seal.x - 3, seal.y, seal.x + 3, seal.y);
   g.lineBetween(seal.x, seal.y - 3, seal.x, seal.y + 3);
 
-  // the name in its rarity's colour, a dark ink stroke round it so every tier reads on either paper (W8)
+  // the name in its rarity's colour, a dark ink stroke round it so every tier reads on every paper (W8)
   const name = scene.add
     .text(0, top + 20, notice.name, {
       fontFamily: CANVAS_FONT.body,
@@ -710,7 +963,7 @@ export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, siz
       fontFamily: CANVAS_FONT.body,
       fontSize: "11px",
       fontStyle: "italic",
-      color: toCss(ink.ink),
+      color: toCss(ink.inkFaded),
       align: "center",
       lineSpacing: 2,
       wordWrap: { width: w - 2 * SUMMARY_MARGIN, useAdvancedWrap: true },
@@ -734,14 +987,40 @@ export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, siz
     );
   const container = scene.add.container(at.x, at.y, parts).setAngle(notice.tilt);
   if (notice.state === "done") container.setAlpha(DONE_ALPHA);
+  // the chosen notice outlined in brass, a bright line on a darker band, clear of the paper; the one under the
+  // pointer a faint line; no other notice is dimmed for it (owner, 2026-12-12)
   const lightUp = (hover: boolean) => {
     light.clear();
-    if (!chosen && !hover) return;
-    light.lineStyle(chosen ? 2 : 1.5, palette.frameBright, chosen ? 0.95 : 0.45);
+    if (chosen) {
+      light.lineStyle(5, palette.frame, 0.75);
+      light.strokeRect(left - 6, top - 6, w + 12, h + 12);
+      light.lineStyle(2, palette.frameBright, 1);
+      light.strokeRect(left - 6, top - 6, w + 12, h + 12);
+      return;
+    }
+    if (!hover) return;
+    light.lineStyle(1.5, palette.frameBright, 0.45);
     light.strokeRect(left - 4, top - 4, w + 8, h + 8);
   };
   lightUp(false);
   return { container, hover: lightUp };
+}
+
+/** The border's outline, `BORDER_IN` inside the paper, its torn corner cut short of the tear so it never runs over the wood. */
+function borderOutline(left: number, top: number, w: number, h: number, tear: CornerCut): Point[] {
+  const corners: Point[] = [
+    { x: left, y: top },
+    { x: left + w, y: top },
+    { x: left + w, y: top + h },
+    { x: left, y: top + h },
+  ];
+  const k = Math.max(2 * BORDER_IN, tear.size * 0.8 + 4);
+  return corners.flatMap((corner, c) => {
+    const [ix, iy] = INWARD[c];
+    const [ax, ay] = ALONG[c];
+    const at = (back: number, on: number) => ({ x: corner.x + ix * back + ax * on, y: corner.y + iy * back + ay * on });
+    return c === tear.corner ? [at(k - BORDER_IN, BORDER_IN), at(BORDER_IN, k - BORDER_IN)] : [at(BORDER_IN, BORDER_IN)];
+  });
 }
 
 /** A stamp across a notice (W11): its word in the stamps' dried red ink in a ruled box, slanted, `y` down from the middle. */
@@ -781,6 +1060,11 @@ function textStyle(look: TextLook): Phaser.Types.GameObjects.Text.TextStyle {
     ...(look.spacing ? { letterSpacing: look.spacing } : {}),
     wordWrap: look.wrap ? { width: look.wrap, useAdvancedWrap: true } : undefined,
   };
+}
+
+/** A target's identity across rebuilds: what it is and what it stands for, never the objects drawn for it. */
+function hitKey(hit: Hit): string {
+  return [hit.kind, hit.tab ?? "", hit.questId ?? "", hit.command ?? ""].join("|");
 }
 
 function inside(r: Rect, x: number, y: number): boolean {

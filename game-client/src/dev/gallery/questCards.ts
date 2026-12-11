@@ -26,6 +26,8 @@ import { questDefinition, type QuestDef } from "@/data/quests";
 import { questMarkKind, type QuestMarkKind } from "@/render/markers";
 import { carriedQuestItems, type CarriedQuestItem, type QuestDefinitions, type QuestListView } from "@/stores/questStore";
 import type { NPCState } from "@/types/gameState";
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from "@/render/viewport";
+import { noticeBoardFrame } from "@/ui/noticeBoardLayout";
 import { boardRows, noticeOf, type BoardRowsView, type Notice, type NoticeRarity } from "@/ui/noticeBoardModel";
 import { progressNotice, rewardedNotice, type QuestNotice } from "@/ui/questNotices";
 import type { World } from "@/ui/uiBridge";
@@ -268,6 +270,14 @@ function noticeFrom(view: BoardRowsView, tab: "daily" | "weekly" = "daily"): Not
 }
 
 const posted = (id: string, tab: "daily" | "weekly" = "daily") => noticeFrom({ held: [], available: [id] }, tab);
+
+/**
+ * A notice's cell on the gallery's board: the window's own cell in the logical view (always 720 tall, so the window
+ * stands at its full height at any width), so each paper is the window's size and a summary wraps as in game (W19).
+ */
+export const BOARD_NOTICE_CELL: { readonly width: number; readonly height: number } = (({ width, height }) => ({ width, height }))(
+  noticeBoardFrame({ width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT }).cells[0],
+);
 
 /** A golden board quest of each rarity there is, posted (W8); legendary, which the golden has none of yet, last. */
 const BY_RARITY: readonly [NoticeRarity, string, "daily" | "weekly"][] = [

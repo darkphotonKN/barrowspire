@@ -142,7 +142,8 @@ export class QuestTracker implements QuestTrackerPiece {
       lines.push({ text: name, height: name.height, gap: after ? QUEST_SEPARATION : QUEST_GAP, rule: after, press: { kind: "reveal", questId: quest.id } });
       // a board quest's time left, under its name (FS-S7HGK §Change X20); it takes no press
       if (quest.timeLeft) {
-        const left = write(quest.timeLeft, 11, palette.hudLabel, { italic: true });
+        // red in its last 30 minutes (owner, 2026-12-12)
+        const left = write(quest.timeLeft, 11, quest.timeLeftUrgent ? palette.timeLeftUrgent : palette.hudLabel, { italic: true });
         lines.push({ text: left, height: left.height, gap: 0 });
       }
       for (const line of quest.lines) {

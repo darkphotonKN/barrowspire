@@ -17,7 +17,7 @@ import { postedBy, questDefinition, type QuestDef, type QuestRewards } from "@/d
 import { npcName } from "@/data/npcNames";
 import { ActionType, type QuestState } from "@/assets/types/client";
 import { TRACK_CAP } from "@/stores/questTrackStore";
-import { timeLeftLabel } from "./boardTimeLeft";
+import { timeLeftLabel, timeLeftUrgent } from "./boardTimeLeft";
 
 /** The window's one title (FS-3EBCA R20). Never "journal": that is the archer's page (CONTEXT). */
 export const QUEST_LOG_TITLE = "Quest Log";
@@ -61,6 +61,8 @@ export interface QuestEntryView {
   postedBy: string | null;
   /** A board quest's time left, after its "Posted by" line (FS-S7HGK §Change X20); none for any other, or paying out. */
   timeLeft: string | null;
+  /** Its time left in its last 30 minutes: drawn red (owner, 2026-12-12). */
+  timeLeftUrgent: boolean;
   description: string;
   /**
    * The quest's notes: each met objective's note, in the objectives' order, shown under the description; they grow
@@ -148,6 +150,7 @@ export function questLogView(
     name: definition.name,
     postedBy: postedBy(definition, named),
     timeLeft: timeLeftLabel(definition, state, source.board_rollovers, now),
+    timeLeftUrgent: timeLeftUrgent(definition, state, source.board_rollovers, now),
     description: definition.description,
     notes: definition.objectives.filter((o, i) => i < objectives.length && objectives[i].progress >= o.count).map((o) => o.note),
     state,

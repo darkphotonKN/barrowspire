@@ -204,7 +204,7 @@ describe("the notice board window's view (FS-S7HGK W7–W13)", () => {
     expect(again.sort()).toEqual(first.sort());
   });
 
-  it("should tilt every notice slightly askew, either way, and lay both papers over the shipped pool", () => {
+  it("should tilt every notice slightly askew, either way, and lay all three papers over the shipped pool", () => {
     const ids = Array.from({ length: 40 }, (_, i) => `board_quest_${i}`);
     const lies = ids.map(noticeLie);
     for (const { tilt } of lies) {
@@ -212,7 +212,7 @@ describe("the notice board window's view (FS-S7HGK W7–W13)", () => {
       expect(Math.abs(tilt)).toBeLessThanOrEqual(3.5);
     }
     expect(new Set(lies.map((l) => Math.sign(l.tilt)))).toEqual(new Set([-1, 1]));
-    expect(new Set(lies.map((l) => l.paper))).toEqual(new Set(["fresh", "yellowed"]));
+    expect(new Set(lies.map((l) => l.paper))).toEqual(new Set(["pale", "warm", "ashen"]));
   });
 
   it("should name each rarity in words", () => {
@@ -263,6 +263,7 @@ describe("the notice board window's details pane (FS-S7HGK W14)", () => {
       rarityWord: "Rare",
       postedBy: "Posted by the bellringer",
       timeLeft: "Daily · 3h 11m left",
+      timeLeftUrgent: false,
       description: "The bell has not rung in a week.",
       objectives: [
         { label: "Hear the Bellringer out", progress: "1 / 1", met: true },
@@ -298,6 +299,7 @@ describe("the notice board window's details pane (FS-S7HGK W14)", () => {
     expect(ready).toMatchObject({
       postedBy: "Posted by the smith",
       timeLeft: "Daily · 3h 11m left",
+      timeLeftUrgent: false,
       objectives: [{ label: "Wolves put down", progress: "4 / 4", met: true }],
       action: { command: "turn_in_quest", label: "Turn in", waiting: false },
     });
@@ -351,8 +353,14 @@ describe("a notice's reward item (FS-S7HGK W14)", () => {
     expect(potion.tip).toMatchObject({ name: "Superior Heal Potion", kind: "consumable", rarity: null, stats: [{ label: "Heals", value: "50% of max health" }] });
   });
 
-  it("should draw the Restoring Draught by its name, a consumable", () => {
-    expect(rewardItem({ template_id: "t", name: "Restoring Draught", quantity: 3 })).toMatchObject({ icon: "restoring_draught", tip: { kind: "consumable" } });
+  it("should draw the Restoring Draught by its icon, its tip its name: no item view knows its kind by name", () => {
+    expect(rewardItem({ template_id: "t", name: "Restoring Draught", quantity: 3 })).toMatchObject({ icon: "restoring_draught", tip: null });
+  });
+
+  it("should give a gear-like name its icon and the name's tip, never a kind guessed from the icon", () => {
+    const sword = rewardItem({ template_id: "t", name: "Old Iron Sword", quantity: 1 });
+    expect(sword.icon).toMatch(/^sword_t\d$/);
+    expect(sword.tip).toBeNull();
   });
 
   it("should draw an item the client cannot place as generic, its tip its name alone", () => {
@@ -375,6 +383,20 @@ describe("the notice board window's wait on a command (FS-S7HGK W15)", () => {
     store.getState().sentAccept(WOLVES.id);
     expect(waitOutcome(wait, store.getState())).toBe("waiting");
     store.getState().apply(list({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [0] }] }));
+    expect(waitOutcome(wait, store.getState())).toBe("taken");
+  });
+
+  it("should keep waiting on an accept through a rollover's list that lacks the quest, so no second accept goes", () => {
+    const store = createQuestStore();
+    store.getState().apply(list({ available: [WOLVES.id] }));
+    const wait = noticeWait("accept_quest", WOLVES.id, store.getState());
+    store.getState().sentAccept(WOLVES.id);
+    // the rollover's push lands between the accept and its answer (FS-JSMBB R23: the store keeps accepting)
+    store.getState().apply(list({ available: [WOLVES.id, ORE.id] }));
+    expect(waitOutcome(wait, store.getState())).toBe("waiting");
+    store.getState().apply(list({ available: [ORE.id] }));
+    expect(waitOutcome(wait, store.getState())).toBe("waiting");
+    store.getState().apply(list({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [0] }], available: [ORE.id] }));
     expect(waitOutcome(wait, store.getState())).toBe("taken");
   });
 

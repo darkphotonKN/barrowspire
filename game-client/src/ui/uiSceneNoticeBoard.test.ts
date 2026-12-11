@@ -270,6 +270,19 @@ describe("the notice board window's countdown (FS-S7HGK W9)", () => {
     expect(t.shown().countdown).toBe("New notices in 3d 3h");
   });
 
+  // owner, 2026-12-12: a time left turns red in its last 30 minutes; the minute's redraw turns it, no list needed
+  it("should turn the countdown red at the 30-minute crossing on the minute's redraw, with no new list", () => {
+    const t = onSlot();
+    // the clock stands 30 s past a whole minute; the daily rollover 31 minutes after that minute
+    const minute = t.clock.now - 30_000;
+    t.store.getState().apply(list({ board_rollovers: { daily: minute + 31 * MINUTE, weekly: minute + 76 * 60 * MINUTE } }));
+    t.openBoard();
+    expect(t.shown()).toMatchObject({ countdown: "New notices in 30m", countdownUrgent: false });
+    t.clock.now = minute + MINUTE + 1;
+    t.slot.sync();
+    expect(t.shown()).toMatchObject({ countdown: "New notices in 29m", countdownUrgent: true });
+  });
+
   it("should stand none without board_rollovers", () => {
     const t = onSlot();
     t.openBoard();
@@ -440,7 +453,7 @@ describe("the notice board window's Accept and Turn in (FS-S7HGK W15)", () => {
     expect(t.shown().details?.action).toEqual({ command: "accept_quest", label: "Accept", waiting: false });
   });
 
-  it("should let the notice simply go when the list withdraws it before an Accept answers", () => {
+  it("should let the notice simply go when the list withdraws it before an Accept answers, holding Accept until the answer", () => {
     const t = onSlot();
     t.openBoard();
     t.built[0].wiring.choose(TALLOW.id);
@@ -448,6 +461,23 @@ describe("the notice board window's Accept and Turn in (FS-S7HGK W15)", () => {
     t.store.getState().apply(list({ available: [] }));
     expect(t.shown().notices.some((n) => n.id === TALLOW.id)).toBe(false);
     expect(t.shown().chosen).toBe(ORE.id);
+    // the store still waits on the accept (FS-JSMBB R23): a list without it is no answer, so no second accept goes
+    expect(t.shown().details?.action?.waiting).toBe(true);
+    t.store.getState().refuse({ command: "accept_quest", quest_id: TALLOW.id, message: "That notice is gone.", reason: "not_available" });
     expect(t.shown().details?.action?.waiting).toBe(false);
+    // the refusal was for the notice that left, never shown under another's button
+    expect(t.shown().details?.refusal).toBeNull();
+  });
+
+  it("should send no second accept while a rollover's list lands between an accept and its answer", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(TALLOW.id);
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    // the rollover's push, the posting still standing, lands before the accept's answer
+    t.store.getState().apply(list({ available: [TALLOW.id] }));
+    expect(t.shown().details).toMatchObject({ id: TALLOW.id, action: { waiting: true } });
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    expect(t.sent.filter(([action]) => action === "accept_quest")).toHaveLength(1);
   });
 });

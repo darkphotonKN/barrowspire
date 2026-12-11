@@ -3,7 +3,10 @@ import type { World } from "@/ui/uiBridge";
 import type { QuestNotice, QuestNoticeKind } from "@/ui/questNotices";
 import type { QuestMarkKind } from "@/render/markers";
 import { questTabCells } from "@/ui/questItemsTab";
+import { LOGICAL_HEIGHT, LOGICAL_MAX_WIDTH, LOGICAL_MIN_WIDTH } from "@/render/viewport";
+import { noticeBoardFrame, paperIn } from "@/ui/noticeBoardLayout";
 import {
+  BOARD_NOTICE_CELL,
   BOARD_NOTICE_RARITY_CARDS,
   BOARD_NOTICE_STATE_CARDS,
   QUEST_MARK_COLUMNS,
@@ -147,5 +150,17 @@ describe("the gallery's board notice cards", () => {
   it("should show a notice in every state, and one chosen", () => {
     expect(BOARD_NOTICE_STATE_CARDS.map((c) => c.notice.state)).toEqual(["available", "taken", "ready", "done", "available"]);
     expect(BOARD_NOTICE_STATE_CARDS.filter((c) => c.chosen)).toHaveLength(1);
+  });
+});
+
+// Review, 2026-12-12 (W19): the gallery's notices stand on the window's own cells, so a summary wraps there as in game.
+describe("the gallery's board notices cell", () => {
+  it("should be the window's cell, its paper the window's paper, at every logical width", () => {
+    for (const width of [LOGICAL_MIN_WIDTH, LOGICAL_MAX_WIDTH]) {
+      const cell = noticeBoardFrame({ width, height: LOGICAL_HEIGHT }).cells[0];
+      expect({ width: BOARD_NOTICE_CELL.width, height: BOARD_NOTICE_CELL.height }).toEqual({ width: cell.width, height: cell.height });
+      expect(paperIn({ ...BOARD_NOTICE_CELL, x: 0, y: 0 })).toMatchObject({ width: paperIn(cell).width, height: paperIn(cell).height });
+    }
+    expect(paperIn({ ...BOARD_NOTICE_CELL, x: 0, y: 0 })).toMatchObject({ width: 153, height: 180 });
   });
 });

@@ -329,7 +329,9 @@ export class QuestLogPanel implements QuestLogPiece {
     // who pinned a board quest's notice, right under its name (FS-S7HGK R21)
     if (entry.postedBy) y += line(entry.postedBy, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + LINE_GAP;
     // a board quest's time left, after its Posted by line (FS-S7HGK §Change X20)
-    if (entry.timeLeft) y += line(entry.timeLeft, { px: 12, ink: palette.hudLabel, wrap }).height + LINE_GAP;
+    // red in its last 30 minutes (owner, 2026-12-12)
+    if (entry.timeLeft)
+      y += line(entry.timeLeft, { px: 12, ink: entry.timeLeftUrgent ? palette.timeLeftUrgent : palette.hudLabel, wrap }).height + LINE_GAP;
     if (entry.status) {
       const ready = entry.state === "ready_to_turn_in";
       y += line(entry.status, { px: 12, ink: ready ? palette.interactable : palette.hudLabel, italic: !ready, wrap }).height + LINE_GAP;

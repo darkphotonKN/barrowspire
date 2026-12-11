@@ -8,12 +8,12 @@ import * as Phaser from "phaser";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { drawBoard, drawNotice } from "@/ui/NoticeBoardPanel";
 import { paperIn } from "@/ui/noticeBoardLayout";
-import { BOARD_NOTICE_RARITY_CARDS, BOARD_NOTICE_STATE_CARDS, type BoardNoticeCard } from "./questCards";
+import { BOARD_NOTICE_CELL, BOARD_NOTICE_RARITY_CARDS, BOARD_NOTICE_STATE_CARDS, type BoardNoticeCard } from "./questCards";
 
 const PAD = 16;
-/** Each notice's cell, as the window's board lays a cell out (`paperIn` sizes the paper in it). */
-const CELL_W = 192;
-const CELL_H = 212;
+/** Each notice's cell: the window's own (`paperIn` sizes the paper in it), so a summary wraps as in game. */
+const CELL_W = BOARD_NOTICE_CELL.width;
+const CELL_H = BOARD_NOTICE_CELL.height;
 const LABEL_H = 24;
 const ROWS: readonly (readonly BoardNoticeCard[])[] = [BOARD_NOTICE_RARITY_CARDS, BOARD_NOTICE_STATE_CARDS];
 const COLUMNS = Math.max(...ROWS.map((row) => row.length));

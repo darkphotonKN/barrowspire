@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { viewport } from "@/render/viewport";
 import { palette, toCss } from "@/utils/canvasPalette";
-import { NOTICE_BOARD_DEPTH, NoticeBoardPanel, drawNotice } from "./NoticeBoardPanel";
+import { mix } from "@/utils/canvasPalette";
+import { NOTICE_BOARD_DEPTH, NoticeBoardPanel, STAIN_MOST, drawBoard, drawNotice } from "./NoticeBoardPanel";
 import { noticeBoardFrame, paperIn } from "./noticeBoardLayout";
 import {
   RARITY_WORD,
@@ -10,6 +11,7 @@ import {
   type NoticeBoardView,
   type NoticeDetails,
   type NoticeRarity,
+  type NoticePaper,
   type NoticeState,
 } from "./noticeBoardModel";
 import type { NoticeBoardWiring } from "./uiSceneNoticeBoard";
@@ -131,11 +133,26 @@ const notice = (over: Partial<Notice> = {}): Notice => ({
   rarity: "uncommon",
   state: "available",
   tilt: 2,
-  paper: "fresh",
+  paper: "pale",
   ...over,
 });
 
 const RARITIES: NoticeRarity[] = ["common", "uncommon", "rare", "epic", "legendary"];
+const PAPERS: NoticePaper[] = ["pale", "warm", "ashen"];
+const paperTone = (paper: NoticePaper) =>
+  ({ pale: palette.noticeBoard.paperPale, warm: palette.noticeBoard.paperWarm, ashen: palette.noticeBoard.paperAshen })[paper];
+/** The paper's own fill: the outline filled in one of the three paper tones. */
+const paperFill = (all: Call[]) =>
+  all.find((c) => c.m === "fillPoints" && PAPERS.map(paperTone).includes(c.fill!))?.fill;
+/** WCAG relative luminance and contrast, as the guideline's contrast floor measures them. */
+const luminance = (c: number) => {
+  const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin((c >> 16) & 255) + 0.7152 * lin((c >> 8) & 255) + 0.0722 * lin(c & 255);
+};
+const contrast = (a: number, b: number) => {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
 const RARITY_COLOURS = new Set<number>(Object.values(palette.rarity));
 const SIZE = { width: 160, height: 176 };
 
@@ -153,8 +170,8 @@ describe("a notice's drawing (FS-S7HGK W7, W8)", () => {
     const colour = palette.rarity[rarity];
     // the pin head and the seal: filled circles in the rarity's colour
     expect(all.filter((c) => c.m === "fillCircle" && c.fill === colour).length).toBeGreaterThanOrEqual(2);
-    // the border: a rect stroked in it
-    expect(all.some((c) => c.m === "strokeRect" && c.line === colour)).toBe(true);
+    // the border: an outline inside the paper stroked in it, its torn corner cut short
+    expect(all.some((c) => c.m === "strokePoints" && c.line === colour)).toBe(true);
     // the name in it, with a dark ink stroke
     const name = text("The Cottar's Wolves")!;
     expect(name.style?.color).toBe(toCss(colour));
@@ -162,7 +179,7 @@ describe("a notice's drawing (FS-S7HGK W7, W8)", () => {
   });
 
   it.each(RARITIES)("should never fill the paper of a %s notice with a rarity colour", (rarity) => {
-    for (const paper of ["fresh", "yellowed"] as const) {
+    for (const paper of PAPERS) {
       const { all } = drawn({ rarity, paper });
       const areas = all.filter((c) => ["fillRect", "fillRoundedRect", "fillTriangle", "fillPoints"].includes(c.m));
       expect(areas.length).toBeGreaterThan(0);
@@ -170,17 +187,52 @@ describe("a notice's drawing (FS-S7HGK W7, W8)", () => {
     }
   });
 
-  it("should lay the paper fresh or yellowed, as the notice says", () => {
-    const paperFill = (paper: Notice["paper"]) =>
-      drawn({ paper }).all.find((c) => c.m === "fillRect" && c.args[2] === SIZE.width && c.args[0] === -SIZE.width / 2)?.fill;
-    expect(paperFill("fresh")).toBe(palette.noticeBoard.paperFresh);
-    expect(paperFill("yellowed")).toBe(palette.noticeBoard.paperYellowed);
+  it("should lay the paper in its own hue, as the notice says", () => {
+    expect(PAPERS.map((paper) => paperFill(drawn({ paper }).all))).toEqual([
+      palette.noticeBoard.paperPale,
+      palette.noticeBoard.paperWarm,
+      palette.noticeBoard.paperAshen,
+    ]);
+  });
+
+  // owner, 2026-12-12: 「為什麼只有第一個任務是亮的 另外兩個比較暗」 — no paper may read dimmer than another
+  it("should hold every paper in one brightness band, so none reads dimmer than another", () => {
+    const lums = PAPERS.map((paper) => luminance(paperTone(paper)));
+    expect(Math.max(...lums) / Math.min(...lums)).toBeLessThan(1.1);
+  });
+
+  it("should keep the summary's faded ink readable on every paper, a stain under it too (body text, 4.5:1)", () => {
+    for (const paper of PAPERS) {
+      const ground = paperTone(paper);
+      expect(contrast(palette.noticeBoard.inkFaded, ground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(palette.noticeBoard.inkFaded, mix(ground, palette.noticeBoard.paperStain, STAIN_MOST))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  // owner, 2026-12-12: 「任務紙張可以做的破舊一點 符合時代」 — old, torn, stained, creased paper, drawn in code
+  it("should tear the paper's edges ragged, its outline many points, not a clean rect", () => {
+    const { all } = drawn();
+    const paper = all.find((c) => c.m === "fillPoints" && c.fill === palette.noticeBoard.paperPale)!;
+    expect((paper.args[0] as unknown as { x: number; y: number }[]).length).toBeGreaterThan(16);
+    expect(all.some((c) => c.m === "fillRect" && c.fill === palette.noticeBoard.paperPale)).toBe(false);
+  });
+
+  it("should stain, crease and age the paper in its stain and edge tones", () => {
+    const { all } = drawn();
+    expect(all.filter((c) => c.fill === palette.noticeBoard.paperStain || c.line === palette.noticeBoard.paperStain).length).toBeGreaterThanOrEqual(3);
+    expect(all.some((c) => c.m === "lineBetween" && c.line === palette.noticeBoard.paperEdge)).toBe(true);
+  });
+
+  it("should wear each notice by its quest id: the same id the same wear on every redraw, another id another", () => {
+    const wear = (id: string) => JSON.stringify(drawn({ id }).all);
+    expect(wear("board_the_cottars_wolves")).toBe(wear("board_the_cottars_wolves"));
+    expect(wear("board_the_cottars_wolves")).not.toBe(wear("board_a_marked_one"));
   });
 
   it("should write the summary under the name in ink, wrapped within the paper", () => {
     const { text } = drawn();
     const summary = text("Kill five wolves in the Gentle Meadows.")!;
-    expect(summary.style?.color).toBe(toCss(palette.noticeBoard.ink));
+    expect(summary.style?.color).toBe(toCss(palette.noticeBoard.inkFaded));
     expect(summary.y).toBeGreaterThan(text("The Cottar's Wolves")!.y);
     expect((summary.style as { wordWrap?: { width: number } }).wordWrap?.width).toBeLessThan(SIZE.width);
   });
@@ -196,6 +248,41 @@ describe("a notice's drawing (FS-S7HGK W7, W8)", () => {
     expect(parseFloat(name.style!.fontSize!)).toBe(11);
     expect(name.words!.endsWith("…")).toBe(true);
     expect(name.words!.length * 11 * 0.5).toBeLessThanOrEqual(SIZE.width - 24);
+  });
+});
+
+// owner, 2026-12-12: 「背景木頭感也是破舊髒一點」 — the board's wood older and dirtier, the same on every redraw
+describe("the board's wood (FS-S7HGK W7)", () => {
+  const board = { x: 10, y: 20, width: 580, height: 420 };
+  const drawnBoard = () => {
+    const s = stage();
+    const g = s.scene.add.graphics();
+    drawBoard(g as never, board);
+    return s.calls(s.live().find((m) => m.kind === "graphics")!);
+  };
+
+  it("should be the same on every redraw", () => {
+    expect(JSON.stringify(drawnBoard())).toBe(JSON.stringify(drawnBoard()));
+  });
+
+  it("should grime its edges, scratch its planks, and leave old nail holes, torn scraps and pin marks on it", () => {
+    const all = drawnBoard();
+    const ink = palette.noticeBoard;
+    expect(all.filter((c) => c.line === ink.grime || c.fill === ink.grime).length).toBeGreaterThanOrEqual(10);
+    expect(all.filter((c) => c.m === "lineBetween" && c.line === ink.woodLit).length).toBeGreaterThanOrEqual(8);
+    // torn scraps of old notices: small ragged papers in the papers' tones, never a rarity colour
+    const scraps = all.filter((c) => c.m === "fillPoints" && [ink.paperPale, ink.paperWarm, ink.paperAshen].includes(c.fill!));
+    expect(scraps.length).toBeGreaterThanOrEqual(3);
+    expect(all.filter((c) => RARITY_COLOURS.has(c.fill!) || RARITY_COLOURS.has(c.line!))).toEqual([]);
+  });
+
+  it("should draw everything inside the board", () => {
+    for (const c of drawnBoard().filter((c) => c.m === "fillCircle")) {
+      expect(c.args[0]).toBeGreaterThanOrEqual(board.x);
+      expect(c.args[0]).toBeLessThanOrEqual(board.x + board.width);
+      expect(c.args[1]).toBeGreaterThanOrEqual(board.y);
+      expect(c.args[1]).toBeLessThanOrEqual(board.y + board.height);
+    }
   });
 });
 
@@ -241,10 +328,14 @@ describe("a notice's state (FS-S7HGK W11)", () => {
     expect(new Set(looks).size).toBe(states.length);
   });
 
-  it("should light a chosen notice with a brass frame, and one under the pointer faintly", () => {
+  it("should outline a chosen notice in brass, and one under the pointer faintly, never dimming the others", () => {
     const lit = (chosen: boolean) => drawn({}, chosen).all.filter((c) => c.m === "strokeRect" && c.line === palette.frameBright);
     expect(lit(true)).toHaveLength(1);
     expect(lit(false)).toHaveLength(0);
+    // a clear frame: the bright line on a darker brass band round it
+    expect(drawn({}, true).all.some((c) => c.m === "strokeRect" && c.line === palette.frame)).toBe(true);
+    // no notice but a done one is faded, chosen or not
+    expect(drawn({}, false).container.alpha).toBeUndefined();
     const { piece, container, calls } = drawn();
     piece.hover(true);
     expect(calls(container).filter((c) => c.line === palette.frameBright)).toHaveLength(1);
@@ -264,6 +355,7 @@ const details = (over: Partial<NoticeDetails> = {}): NoticeDetails => ({
   rarityWord: "Common",
   postedBy: null,
   timeLeft: null,
+  timeLeftUrgent: false,
   description: "A notice of the test.",
   objectives: [],
   gold: 0,
@@ -284,6 +376,7 @@ describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => 
       { tab: "weekly", label: "Weekly", mark: "!", chosen: false },
     ],
     countdown: "New notices in 3h 12m",
+    countdownUrgent: false,
     notices: notices(4),
     empty: null,
     chosen: "q0",
@@ -323,6 +416,13 @@ describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => 
     const countdown = text("New notices in 3h 12m")!;
     expect(countdown.y).toBe(frame.countdown.y);
     expect(opened(view({ countdown: null })).text("New notices in 3h 12m")).toBeUndefined();
+  });
+
+  // owner, 2026-12-12: a time left turns red in its last 30 minutes
+  it("should draw the countdown red in its last 30 minutes", () => {
+    expect(opened().text("New notices in 3h 12m")?.style?.color).toBe(toCss(palette.hudLabel));
+    const late = opened(view({ countdown: "New notices in 29m", countdownUrgent: true }));
+    expect(late.text("New notices in 29m")?.style?.color).toBe(toCss(palette.timeLeftUrgent));
   });
 
   it("should pin the shown tab's notices in order on the board's cells", () => {
@@ -404,6 +504,7 @@ describe("the notice board window's details pane (FS-S7HGK W14, W15)", () => {
       { tab: "weekly", label: "Weekly", chosen: false },
     ],
     countdown: null,
+    countdownUrgent: false,
     notices: [notice({ id: "q0", name: "Notice 0" }), notice({ id: "q1", name: "Notice 1" })],
     empty: null,
     chosen: "q0",
@@ -458,6 +559,12 @@ describe("the notice board window's details pane (FS-S7HGK W14, W15)", () => {
     expect(ys.indexOf(Math.max(...ys))).toBeGreaterThan(9);
   });
 
+  it("should draw a held notice's time left red in its last 30 minutes", () => {
+    expect(opened(view(HELD)).text("Daily · 3h 12m left")?.style?.color).toBe(toCss(palette.hudLabel));
+    const late = opened(view({ ...HELD, timeLeft: "Daily · <1m left", timeLeftUrgent: true }));
+    expect(late.text("Daily · <1m left")?.style?.color).toBe(toCss(palette.timeLeftUrgent));
+  });
+
   it("should draw a met objective's progress in the safe tone, an unmet one's in brass", () => {
     const { text } = opened(view(HELD));
     expect(text("1 / 1")?.style?.color).toBe(toCss(palette.safe));
@@ -493,6 +600,35 @@ describe("the notice board window's details pane (FS-S7HGK W14, W15)", () => {
     expect([accept.x, accept.y]).toEqual([frame.action.x + frame.action.width / 2, frame.action.y + frame.action.height / 2]);
     panel.pointerDown(accept.x, accept.y);
     expect(wiring.act).toHaveBeenCalledWith("accept_quest", "q0");
+  });
+
+  it("should sound a control's hover once as the pointer comes onto it, not again as the window redraws under it", () => {
+    const accept = view({ action: { command: "accept_quest", label: "Accept", waiting: false } });
+    const { panel, wiring, text } = opened(accept);
+    const at = text("Accept")!;
+    const [x, y] = [at.x, at.y];
+    panel.pointerMove(x, y);
+    expect(wiring.hovered).toHaveBeenCalledTimes(1);
+    // the minute's countdown redraw, a refusal landing: the window built again with the pointer resting on Accept
+    panel.show({ ...accept, countdown: "New notices in 3h 11m" });
+    panel.show({ ...accept, details: { ...accept.details!, refusal: "Your quest log is full." } });
+    expect(wiring.hovered).toHaveBeenCalledTimes(1);
+    expect(text("Accept")?.style?.color).toBe(toCss(palette.interactableBright));
+    // off it and back on: a new coming
+    panel.pointerMove(0, 0);
+    panel.pointerMove(x, y);
+    expect(wiring.hovered).toHaveBeenCalledTimes(2);
+  });
+
+  it("should sound the hover again for the same control after the window closes and opens", () => {
+    const accept = view({ action: { command: "accept_quest", label: "Accept", waiting: false } });
+    const { panel, wiring, text } = opened(accept);
+    const at = text("Accept")!;
+    panel.pointerMove(at.x, at.y);
+    panel.close();
+    panel.open();
+    panel.pointerMove(at.x, at.y);
+    expect(wiring.hovered).toHaveBeenCalledTimes(2);
   });
 
   it("should draw the action inert while a command waits, taking no press", () => {

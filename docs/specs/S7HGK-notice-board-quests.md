@@ -665,6 +665,8 @@ X23. **The board's mark** is R20's, over both cadences: a question mark while an
 
 *(Owner, 2026-12-12: Daily and Weekly are two tabs on the board card, not two sections.)*
 
+*(Owner, 2026-12-12: a time-left label turns red in its last 30 minutes.)*
+
 #### E. Content: the weekly pool
 
 X24. Six weekly board quests ship (`cadence: weekly`), three per tier, the kinds varied within a
@@ -978,6 +980,8 @@ one of three (`notice_pick_1` to `notice_pick_3`), picked at random and never th
 on hover, on a tab flip or as the window opens. A firmer `notice_take`, a notice pulled from its pin, is
 Accept's (W15). All four are made in code (`game-client/tools/sfx/paperRustle.mjs`).)*
 
+*(Owner, 2026-12-12: notices and the board look old and worn; no notice looks dimmer than another; the chosen one is outlined.)*
+
 #### C. Content: the eighteen board quests
 
 W20. Each shipped board quest gets the rarity and summary below. The rarity follows the reward size
@@ -1070,6 +1074,8 @@ The window
   of the window's commands is cleared with the close, as the card's was.
 - **The town left with the window open** (a run, a disconnect). It closes and sends nothing.
 - **A long quest name.** Fitted to the paper's width; the summary wraps within the paper.
+- **A party ready check or invite arriving with the window open.** *(Review, 2026-12-12: a party ready check
+  or invite arriving closes the window, so the popup can be answered.)*
 
 ### Out of Scope
 

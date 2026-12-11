@@ -2,7 +2,7 @@ import * as Phaser from "phaser";
 import { createAtmosphere } from "@/utils/atmosphere";
 import { ActionType } from "@/assets/types/client";
 import { useGameStore } from "@/stores/gameStore";
-import { isLeader, usePartyStore, type PartyNoticePayload, type PartyUpdatePayload } from "@/stores/partyStore";
+import { isLeader, partyPopupArrived, usePartyStore, type PartyNoticePayload, type PartyUpdatePayload } from "@/stores/partyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { CANVAS_FONT, palette, rgba, shade, toCss } from "@/utils/canvasPalette";
 import { socketManager } from "@/utils/class/SocketManager";
@@ -1275,8 +1275,11 @@ export class HubScene extends Phaser.Scene {
     // The door is drawn for the player's place in the party; a place changed while it stands open
     // (handed the lead, the lead handed on, out of the party) draws it again in the new order, on
     // its opening line: a refusal said for the old place no longer holds (FS-BJNYC R20).
+    // The notice board window stands over the party popups: a ready check or an invite arriving closes it,
+    // silently, as the town's leaving does, so the popup can be answered (FS-S7HGK W16, review 2026-12-12).
     const unsubscribeParty = usePartyStore.subscribe((state, prev) => {
       if (this.doorOpen && partyStanding(state.party) !== partyStanding(prev.party)) this.openDoor();
+      if (this.boardOpen && partyPopupArrived(state, prev)) this.closeBoard();
     });
     this.unsubscribeQueue = () => {
       unsubscribeParty();

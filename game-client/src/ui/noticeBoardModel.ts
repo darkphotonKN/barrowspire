@@ -17,6 +17,7 @@ import { ActionType } from "@/assets/types/client";
 import { npcName } from "@/data/npcNames";
 import { postedBy, questDefinition, type QuestDef, type QuestItemReward, type QuestRarity } from "@/data/quests";
 import { itemView, type ItemView } from "@/items/itemView";
+import { potionSize } from "@/items/potionSize";
 import { itemIcon, type ItemIconName } from "@/render/art/itemIcons";
 import { iconLook, type IconLook } from "@/render/art/potionLooks";
 import {
@@ -31,7 +32,7 @@ import {
   type QuestCommandRefusal,
   type QuestStoreState,
 } from "@/stores/questStore";
-import { boardCountdown, timeLeftLabel } from "./boardTimeLeft";
+import { boardCountdown, boardCountdownUrgent, timeLeftLabel, timeLeftUrgent } from "./boardTimeLeft";
 import { objectiveLines } from "./questLogModel";
 
 // ---- the board's rows and tabs (FS-S7HGK R22, §Change X22, X23), moved from the card's questTalk.ts ----
@@ -113,8 +114,13 @@ export type NoticeState = "available" | "taken" | "ready" | "done";
 /** A notice's rarity (W1, W8): one of the five; a board quest that carries none is drawn common. */
 export type NoticeRarity = Exclude<QuestRarity, "">;
 
-/** A notice's paper (W7): fresh, or yellowed. */
-export type NoticePaper = "fresh" | "yellowed";
+/**
+ * A notice's paper (W7): every paper old and worn, in one of three hues of one brightness, so none reads dimmer
+ * than another (owner, 2026-12-12): pale, warm, or ashen.
+ */
+export type NoticePaper = "pale" | "warm" | "ashen";
+
+const PAPERS: readonly NoticePaper[] = ["pale", "warm", "ashen"];
 
 /** The five rarities in words, lowest first: the details pane names a notice's rarity so its colour is never alone (W8). */
 export const RARITY_WORD: Readonly<Record<NoticeRarity, string>> = {
@@ -160,13 +166,13 @@ export function noticeSeed(id: string): number {
   return hash >>> 0;
 }
 
-/** A notice's tilt and paper, by its quest id (W7): between 0.8 and 3.5 degrees either way, fresh or yellowed. */
+/** A notice's tilt and paper, by its quest id (W7): between 0.8 and 3.5 degrees either way, and one of the three papers. */
 export function noticeLie(id: string): { tilt: number; paper: NoticePaper } {
   const seed = noticeSeed(id);
   const side = seed & 1 ? 1 : -1;
   const reach = ((seed >>> 1) % 1000) / 999;
   const tilt = side * (TILT_LEAST + reach * (TILT_MOST - TILT_LEAST));
-  return { tilt: Math.round(tilt * 100) / 100, paper: (seed >>> 11) & 1 ? "yellowed" : "fresh" };
+  return { tilt: Math.round(tilt * 100) / 100, paper: PAPERS[(seed >>> 11) % PAPERS.length] };
 }
 
 /** A board row as its notice (W7, W8, W11). */
@@ -189,6 +195,8 @@ export interface NoticeBoardView {
   tabs: BoardTabView[];
   /** "New notices in 3h 12m" to the shown tab's rollover (W9, X21); none without `board_rollovers`. */
   countdown: string | null;
+  /** The countdown in its last 30 minutes: drawn red (owner, 2026-12-12). */
+  countdownUrgent: boolean;
   /** The shown tab's notices in R22's order (W10). */
   notices: Notice[];
   /** The empty tab's faint line (W12); none while the tab has notices. */
@@ -233,6 +241,7 @@ export function noticeBoardView(
     tab,
     tabs: boardTabs(source, tab, definitions),
     countdown: moment === undefined ? null : boardCountdown(moment, now),
+    countdownUrgent: moment !== undefined && boardCountdownUrgent(moment, now),
     notices,
     empty: notices.length > 0 ? null : BOARD_TAB_EMPTY[tab],
     chosen: kept,
@@ -259,13 +268,13 @@ export interface NoticeObjective {
   source?: string;
 }
 
-/** One reward item (W14): its name and quantity, the bag's icon and look for it, and its item tip; none for one the client cannot place. */
+/** One reward item (W14): its name and quantity, the bag's icon and look for it, and its item tip where its name tells one. */
 export interface NoticeRewardItem {
   name: string;
   quantity: number;
   icon: ItemIconName;
   look: IconLook;
-  /** The bag's item tip over what its name tells (`itemView`); none for an item drawn `generic`, whose tip is its name. */
+  /** The bag's item tip for a sized potion, over what its name tells (`itemView`); none for any other, whose tip is its name. */
   tip: ItemView | null;
 }
 
@@ -287,6 +296,8 @@ export interface NoticeDetails {
   postedBy: string | null;
   /** "Daily · 3h 12m left" while held in progress or ready, with `board_rollovers` (X20); none. */
   timeLeft: string | null;
+  /** Its time left in its last 30 minutes: drawn red (owner, 2026-12-12). */
+  timeLeftUrgent: boolean;
   description: string;
   objectives: NoticeObjective[];
   gold: number;
@@ -311,6 +322,7 @@ function noticeDetails(row: BoardRow, source: NoticeBoardSource, now: number, pa
     rarityWord: RARITY_WORD[rarity],
     postedBy: postedBy(quest, pane.named ?? npcName),
     timeLeft: held ? timeLeftLabel(quest, held.state, source.board_rollovers, now) : null,
+    timeLeftUrgent: !!held && timeLeftUrgent(quest, held.state, source.board_rollovers, now),
     description: quest.description,
     objectives: held ? objectiveLines(quest, held.objectives) : unheldObjectives(quest, row.kind === "done"),
     gold: quest.rewards.gold,
@@ -330,38 +342,20 @@ function unheldObjectives(quest: QuestDef, done: boolean): NoticeObjective[] {
   return shown.map((o) => ({ label: o.count > 1 ? `${o.label}: ${o.count}` : o.label, progress: null, met: false }));
 }
 
-/** The kind of item an icon names, for the item tip's badge; a plain icon that is no consumable is an item. */
-const KIND_OF: Partial<Record<ItemIconName, string>> = {
-  potion_health: "consumable",
-  potion_mana: "consumable",
-  vial_tonic: "consumable",
-  antidote: "consumable",
-  restoring_draught: "consumable",
-};
-const WEAPON_ICON = /^(sword|dagger|axe|mace|spear|bow|staff)_t\d$/;
-const ARMOR_ICON = /^(helm|cuirass|gauntlets|greaves|boots)_t\d$/;
-
-function kindOf(icon: ItemIconName): string {
-  if (WEAPON_ICON.test(icon)) return "weapon";
-  if (ARMOR_ICON.test(icon)) return "armor";
-  return KIND_OF[icon] ?? (icon.startsWith("ring_") ? "ring" : "item");
-}
-
 /**
  * A reward item as the client reads it from its name (W14): the golden carries its template id, name and quantity
  * only, so its icon is the bag's resolver over its name (`itemIcon`; a sized potion's size, FS-P9G8R) and its tip the
- * bag's item tip over what the name tells: a sized potion's size and heal. An item it cannot place is drawn
- * `generic`, its tip its name (Edge States).
+ * bag's item tip over what the name tells: a sized potion, a consumable, with its size and heal. Any other item's tip
+ * is its name (`buildNameTip`): the window guesses no kind; one it cannot place is drawn `generic` (Edge States).
  */
 export function rewardItem(reward: QuestItemReward): NoticeRewardItem {
-  const icon = itemIcon({ name: reward.name });
-  const placed = icon !== "generic";
+  const item = { item_id: "", entity_id: "", name: reward.name, quantity: reward.quantity };
   return {
     name: reward.name,
     quantity: reward.quantity,
-    icon,
+    icon: itemIcon({ name: reward.name }),
     look: iconLook({ name: reward.name }),
-    tip: placed ? itemView({ item_id: "", entity_id: "", name: reward.name, quantity: reward.quantity, item_type: kindOf(icon) }) : null,
+    tip: potionSize(item) ? itemView({ ...item, item_type: "consumable" }) : null,
   };
 }
 
@@ -384,22 +378,23 @@ export function noticeWait(command: NoticeCommand, questId: string, state: Pick<
 }
 
 /**
- * How a wait stands now (W15), as the card judged it: `refused` by a new refusal; answered by a new quest list
- * (every list replaces the available ids, a progress does not), `taken` when it is an accept's and the list holds
- * the quest; `dropped` for an accept the socket let go as it closed (a reconnect, FS-JSMBB Edge States); else
- * still `waiting`.
+ * How a wait stands now (W15), as the card judged it: `refused` by a new refusal. A turn-in is answered by a new
+ * quest list (every list replaces the available ids, a progress does not). An accept is `taken` by a new list that
+ * holds the quest; while the store still waits on it (`accepting`, FS-JSMBB R23) a list without it (a rollover's
+ * push landing between the accept and its answer) is no answer, so the button is not armed for a second accept;
+ * once the store lets it go it is `answered` by a new list, or `dropped` with none (the socket let it go as it
+ * closed, a reconnect, FS-JSMBB Edge States). Else still `waiting`.
  */
 export function waitOutcome(
   wait: NoticeWait,
   state: Pick<QuestStoreState, "available" | "refusal" | "held" | "accepting">,
 ): "waiting" | "refused" | "taken" | "answered" | "dropped" {
   if (state.refusal !== wait.refusal) return "refused";
-  if (state.available !== wait.available) {
-    const accepted = wait.command === ActionType.AcceptQuest && state.held.some((q) => q.quest_id === wait.questId);
-    return accepted ? "taken" : "answered";
-  }
-  if (wait.command === ActionType.AcceptQuest && state.accepting !== wait.questId) return "dropped";
-  return "waiting";
+  const listed = state.available !== wait.available;
+  if (wait.command !== ActionType.AcceptQuest) return listed ? "answered" : "waiting";
+  if (listed && state.held.some((q) => q.quest_id === wait.questId)) return "taken";
+  if (state.accepting === wait.questId) return "waiting";
+  return listed ? "answered" : "dropped";
 }
 
 /** The other tab: Tab flips to it (W16, X22). */

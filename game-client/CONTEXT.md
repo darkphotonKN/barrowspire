@@ -1089,7 +1089,8 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   it, and the **details pane** on its right. Holds the player still, as a card did. *Avoid* "board
   card" for it (the card it replaced) and "quest board".
 - **Notice** (the same Change): one board quest as a paper pinned in the notice board window, slightly
-  askew, fresh or yellowed by its quest id, showing its name and its **notice summary**, with a pin, a
+  askew, old and worn (torn, stained, creased) in one of three paper hues of one brightness by its quest
+  id, showing its name and its **notice summary**, with a pin, a
   wax seal and a border in its **notice rarity**'s colour. Its state shows on it: plain when
   available, a **Taken stamp** when held in progress, a glow and "?" when ready to turn in, faded with a
   **Done stamp** when done this period. In the player's words and inside the window's own code,
@@ -1121,8 +1122,9 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   quest store with the next quest list.
 - **Time left**: the label on a held board quest in progress or ready, "Daily · 3h 12m left" or
   "Weekly · 3d 4h left", in the quest tracker, the quest log's pane and the details pane: its cadence
-  and the time to that cadence's next rollover by the client's own clock. *Avoid* "timer" (a run's or
-  a buff's) and "expires" for it.
+  and the time to that cadence's next rollover by the client's own clock; drawn red in its last 30
+  minutes, "<1m" included (**urgent**, owner 2026-12-12), as the board countdown is. *Avoid* "timer" (a
+  run's or a buff's) and "expires" for it.
 - **Board countdown**: "New notices in <time>", counting to the shown tab's next rollover: beside the
   notice board window's tabs. Not
   the party ready check's **countdown** (FS-B3NDZ).
