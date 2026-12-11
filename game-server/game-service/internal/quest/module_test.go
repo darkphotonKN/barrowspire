@@ -315,6 +315,8 @@ func newQuestRig(t *testing.T) *questRig {
 	rig.game = &fakeGame{level: map[uuid.UUID]int{rig.character: 1}, inReach: map[string]bool{"warden": true}}
 	rig.payers = newFakePayers()
 	rig.module = NewModule(testQuests(), rig.store, rig.payers.payers())
+	// the fakes answer at once; a turn-in's tries wait a moment between them
+	rig.module.payRetry.wait = time.Millisecond
 	rig.module.Bind(rig.game, rig.messenger)
 	return rig
 }
