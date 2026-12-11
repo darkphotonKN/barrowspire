@@ -20,6 +20,8 @@ function card() {
     pending: () => ({}),
     dropKeys: vi.fn(),
     closed: vi.fn(),
+    began: vi.fn(),
+    ended: vi.fn(),
   };
   return { card: new DialogueCard<unknown, object>({}, port as never), shown, played, port };
 }
@@ -89,5 +91,79 @@ describe("DialogueCard (FS-6J5F3 R15, R16; FS-TQZ5J A2 R29–R31)", () => {
     c.stand(open);
     expect(c.open).toBe(open);
     expect(shown).toHaveLength(before);
+  });
+});
+
+// FS-29KSH § Change: A resident stops while a player talks to them, R48: the world hears a conversation
+// with a figure begin once as a card opens on them and end once as it closes, whichever way it closes; a
+// turned page, a choice that keeps the card up and a redraw are the same conversation.
+describe("DialogueCard's conversation (FS-29KSH § Change: A resident stops while a player talks to them, R48)", () => {
+  const HERMIT = { name: "Old Mosswick", entityId: "e1" };
+
+  it("should begin once as a card opens on a figure, and end once on Farewell, past every turned page", () => {
+    const { card: c, port } = card();
+    c.talk(HERMIT, telling(LINES));
+    expect(port.began.mock.calls).toEqual([["e1"]]);
+
+    c.pick("on");
+    c.pick("on");
+    expect(port.began).toHaveBeenCalledTimes(1);
+    expect(port.ended).not.toHaveBeenCalled();
+
+    c.pick("farewell");
+    expect(port.ended.mock.calls).toEqual([["e1"]]);
+    expect(port.began).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a dismiss (Esc)", (c: DialogueCard<unknown, object>) => c.dismiss()],
+    ["a close", (c: DialogueCard<unknown, object>) => c.close()],
+    ["none stood as the open dialogue", (c: DialogueCard<unknown, object>) => c.stand(undefined)],
+    [
+      "a choice acted on",
+      (c: DialogueCard<unknown, object>) => {
+        c.show(HERMIT, { line: "Well?", choices: [{ id: "do", label: "Do", register: "actionable", act: () => {} }] });
+        c.pick("do");
+      },
+    ],
+  ])("should end once on %s, and a second close ends nothing more", (_how, closeIt) => {
+    const { card: c, port } = card();
+    c.talk(HERMIT, telling(LINES));
+
+    closeIt(c);
+    c.close();
+    c.dismiss();
+
+    expect(port.ended.mock.calls).toEqual([["e1"]]);
+  });
+
+  it("should keep the conversation over a choice that stays up, a redraw and the dialogue stood again", () => {
+    const { card: c, port } = card();
+    c.show(HERMIT, { line: "Wait.", choices: [{ id: "wait", label: "Wait", register: "actionable", stays: true }] });
+    c.pick("wait");
+    c.send();
+    c.stand(c.open);
+    c.show(HERMIT, telling(LINES));
+
+    expect(port.began).toHaveBeenCalledTimes(1);
+    expect(port.ended).not.toHaveBeenCalled();
+  });
+
+  it("should end one conversation and begin the next when a card opens on someone else over it", () => {
+    const { card: c, port } = card();
+    c.talk(HERMIT, telling(LINES));
+    c.talk({ name: "Wren", entityId: "e2" }, telling(LINES));
+
+    expect(port.ended.mock.calls).toEqual([["e1"]]);
+    expect(port.began.mock.calls).toEqual([["e1"], ["e2"]]);
+  });
+
+  it("should neither begin nor end for a card on no figure, the Spire's door", () => {
+    const { card: c, port } = card();
+    c.talk({ name: "The Spire", door: true }, telling(LINES));
+    c.close();
+
+    expect(port.began).not.toHaveBeenCalled();
+    expect(port.ended).not.toHaveBeenCalled();
   });
 });

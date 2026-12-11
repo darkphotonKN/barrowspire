@@ -73,6 +73,7 @@ const { NO_UI } = await import("@/ui/uiBridge");
 const { letterPanelState } = await import("@/stores/letterPanelState");
 const { useMailboxStore } = await import("@/stores/mailboxStore");
 const { useQuestStore } = await import("@/stores/questStore");
+const { facingFrom, nearestScreenFacing } = await import("@/render/iso");
 
 /** The UI scene's menu slot filled over the town (FS-TQZ5J R10), as every guard of the town's reads it. */
 const menuUpOver = (hub: object) => void uiSceneOn(hub, "hub", { row: false }).bridge.reportUi({ menuOpen: true });
@@ -2349,6 +2350,139 @@ describe("HubScene quests on an NPC's card (FS-VHYYH R55, R56)", () => {
     const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
     talkTo("storyteller");
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+// FS-29KSH § Change: A resident stops while a player talks to them, R42, R47, R48: the server is told a
+// conversation opened as an NPC's card opens and closed once as it closes, whichever way; it turns a
+// listening resident to their talker, and the town draws them so.
+describe("HubScene conversation with an NPC (FS-29KSH § Change: A resident stops while a player talks to them)", () => {
+  afterEach(() => {
+    useQuestStore.setState({ held: [], available: [], cap: 0, refusal: null });
+    vi.restoreAllMocks();
+  });
+
+  const COTTAR = { entity_id: "cot", npc_id: "cottar", name: "Cottar", function: "", position: { x: 10, y: 0 } };
+  const ELDER = { entity_id: "elder", npc_id: "warden", name: "Elder", function: "storyteller", position: { x: 10, y: 0 } };
+
+  /** Stands the player beside the NPC and presses to talk; the sends from here on. */
+  function talkingTo(npc: typeof COTTAR) {
+    const env = hubOnStage();
+    const send = vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const hub = env.hub as unknown as Record<string, unknown>;
+    hub.selfEntityID = "me";
+    hub.views = new Map([["me", { pos: { x: 0, y: 0 } }]]);
+    hub.npcs = new Map([[npc.entity_id, { state: npc, pos: { x: 10, y: 0 } }]]);
+    env.answer(env.keys.e);
+    const conversation = () =>
+      send.mock.calls.filter(([action]) => action === ActionType.NpcConversation).map(([, payload]) => payload);
+    return { ...env, send, conversation };
+  }
+
+  it("should say the conversation opened as the card opens on a resident, and closed once on its Leave", () => {
+    const { conversation, choice, hub } = talkingTo(COTTAR);
+    expect(hub.dialogue).toBeDefined();
+    expect(conversation()).toEqual([{ npc_id: "cottar", open: true }]);
+
+    choice("leave")!.handlers.pointerup();
+
+    expect(hub.dialogue).toBeUndefined();
+    expect(conversation()).toEqual([
+      { npc_id: "cottar", open: true },
+      { npc_id: "cottar", open: false },
+    ]);
+  });
+
+  it("should say it closed once on Esc", () => {
+    const { conversation, answer, keys, hub } = talkingTo(COTTAR);
+
+    answer(keys.esc);
+
+    expect(hub.dialogue).toBeUndefined();
+    expect(conversation()).toEqual([
+      { npc_id: "cottar", open: true },
+      { npc_id: "cottar", open: false },
+    ]);
+  });
+
+  it("should say it closed once as the town leaves with the card up", () => {
+    const { conversation, hub } = talkingTo(COTTAR);
+
+    hub.release("shutdown");
+
+    expect(conversation()).toEqual([
+      { npc_id: "cottar", open: true },
+      { npc_id: "cottar", open: false },
+    ]);
+  });
+
+  it("should say nothing more as the Elder's pages turn, and closed once on Farewell", () => {
+    const { conversation, choice } = talkingTo(ELDER);
+    choice("on")!.handlers.pointerup();
+    choice("on")!.handlers.pointerup();
+    expect(conversation()).toEqual([{ npc_id: "warden", open: true }]);
+
+    while (choice("on")) choice("on")!.handlers.pointerup();
+    choice("farewell")!.handlers.pointerup();
+
+    expect(conversation()).toEqual([
+      { npc_id: "warden", open: true },
+      { npc_id: "warden", open: false },
+    ]);
+  });
+
+  it("should say nothing for an NPC without an id", () => {
+    const { conversation, answer, keys } = talkingTo({ ...COTTAR, npc_id: "" });
+    answer(keys.esc);
+    expect(conversation()).toEqual([]);
+  });
+
+  /** A resident as drawn, its body and animator recorded, standing where the server last had them. */
+  function drawnResident(baked: boolean) {
+    const hub = new HubScene() as unknown as {
+      npcs: Map<string, unknown>;
+      renderNPCs(npcs: unknown[]): void;
+      easeTowardServerPositions(time: number, delta: number): void;
+      placeMarker(): void;
+    };
+    const body = { setTexture: vi.fn() };
+    const anim = { baked, step: vi.fn(() => ({})), show: vi.fn(), holdAim: vi.fn() };
+    hub.npcs = new Map([
+      [
+        "cot",
+        {
+          state: COTTAR,
+          sprite: { setPosition: vi.fn(), setDepth: vi.fn(), getByName: () => body },
+          pos: { x: 10, y: 0 },
+          target: { x: 10, y: 0 },
+          facing: "se",
+          anim,
+          texture: "villager_rust",
+        },
+      ],
+    ]);
+    hub.placeMarker = vi.fn();
+    return { hub, body, anim };
+  }
+
+  it("should hold a baked resident turned the way the server has them while they listen, and let go after", () => {
+    const { hub, anim } = drawnResident(true);
+
+    hub.renderNPCs([{ ...COTTAR, facing: { x: 0.6, y: 0.8 } }]);
+    hub.easeTowardServerPositions(0, 16);
+    expect(anim.holdAim).toHaveBeenLastCalledWith({ x: 0.6, y: 0.8 });
+
+    hub.renderNPCs([COTTAR]);
+    hub.easeTowardServerPositions(16, 16);
+    expect(anim.holdAim).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("should turn a placeholder resident the way the server has them while they listen", () => {
+    const { hub, body } = drawnResident(false);
+
+    hub.renderNPCs([{ ...COTTAR, facing: { x: -1, y: 0 } }]);
+
+    expect(body.setTexture).toHaveBeenLastCalledWith(`villager_rust_${nearestScreenFacing(facingFrom(-1, 0, "se"))}`);
   });
 });
 

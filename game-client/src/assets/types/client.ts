@@ -230,6 +230,12 @@ export interface ActionMap {
    * objective may count (R14), by the NPC's stable NPC id. Nothing ever answers it.
    */
   talk_to_npc: { npc_id: string };
+  /**
+   * An NPC's dialogue card opened (`open` true) or closed (false), by the NPC's stable NPC id (FS-29KSH §
+   * Change: A resident stops while a player talks to them, R42, R48): a wandering resident stands while a
+   * player talks to them. Not the talk a quest counts (`talk_to_npc`). Nothing ever answers it.
+   */
+  npc_conversation: { npc_id: string; open: boolean };
 }
 
 /**
@@ -306,6 +312,7 @@ export const ActionType = {
   AbandonQuest: "abandon_quest",
   TurnInQuest: "turn_in_quest",
   TalkToNpc: "talk_to_npc",
+  NpcConversation: "npc_conversation",
 } as const;
 
 export type ActionType = (typeof ActionType)[keyof typeof ActionType];

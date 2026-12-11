@@ -97,6 +97,7 @@ import {
 } from "@/render/markers";
 import { useQuestStore } from "@/stores/questStore";
 import { questsPort } from "./questPort";
+import { NpcConversation } from "./npcConversation";
 import { QuestTalk } from "./questTalk";
 import {
   BuildingView,
@@ -547,6 +548,11 @@ interface NPCView {
   anim: CharacterAnimator;
   /** The placeholder villager texture, which turns by swapping facings; unset otherwise. */
   texture?: string;
+  /**
+   * The way the server has a listening resident turned, toward their latest talker (FS-29KSH § Change: A
+   * resident stops while a player talks to them, R47); unset while they face their movement.
+   */
+  toward?: Point;
 }
 
 /**
@@ -607,7 +613,14 @@ export class HubScene extends Phaser.Scene {
       this.reset.withdraw();
       this.questTalk.closed();
     },
+    // the server stands a wandering resident still while the player talks to them (FS-29KSH § Change: A
+    // resident stops while a player talks to them, R48); the NPC id is kept from the open, so the close
+    // is said even once the scene's end has cleared the NPCs
+    began: (entityId) => this.conversation.opened(this.npcs.get(entityId)?.state.npc_id),
+    ended: () => this.conversation.closed(),
   });
+  /** What the server is told of a conversation opening and closing on an NPC (FS-29KSH § Change, R48). */
+  private readonly conversation = new NpcConversation(socketManager);
   /**
    * Quests on an NPC's card (FS-VHYYH R55, R56): its quest rows follow the NPC's own, a quest's talk row
    * reports the talk; a quest card's refusal goes with the card.
@@ -1557,7 +1570,11 @@ export class HubScene extends Phaser.Scene {
       standAt(npc.sprite, npc.pos, 1);
       // folk idle and walk on their own legs, read off the position just drawn
       const body = npc.sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
-      if (npc.anim.baked && body) npc.anim.show(body, npc.anim.step(npc.pos, time, delta, false));
+      if (npc.anim.baked && body) {
+        // a listening resident idles turned to their talker; let go, they face their walk again (R47)
+        npc.anim.holdAim(npc.toward);
+        npc.anim.show(body, npc.anim.step(npc.pos, time, delta, false));
+      }
       this.placeMarker(npc.sprite, npc.name, npc.anim, npc.sigil, npc.questMark);
     }
 
@@ -2798,6 +2815,7 @@ export class HubScene extends Phaser.Scene {
 
       if (existing) {
         existing.target = { x: npc.position.x, y: npc.position.y };
+        existing.toward = npc.facing && { x: npc.facing.x, y: npc.facing.y };
         if (!existing.anim.baked) this.turnPlaceholderNPC(existing);
         continue;
       }
@@ -2832,6 +2850,7 @@ export class HubScene extends Phaser.Scene {
         facing,
         anim,
         texture,
+        toward: npc.facing && { x: npc.facing.x, y: npc.facing.y },
       };
       this.npcs.set(npc.entity_id, view);
       this.markQuest(view);
@@ -2866,14 +2885,12 @@ export class HubScene extends Phaser.Scene {
 
   /**
    * A placeholder villager faces the way they are walking, worked out from where the server
-   * has moved them since the last tick (world positions).
+   * has moved them since the last tick (world positions); a listening resident, the way the server
+   * has them turned (FS-29KSH § Change: A resident stops while a player talks to them, R47).
    */
   private turnPlaceholderNPC(npc: NPCView): void {
-    const facing = facingFrom(
-      npc.target.x - npc.pos.x,
-      npc.target.y - npc.pos.y,
-      npc.facing,
-    );
+    const heading = npc.toward ?? { x: npc.target.x - npc.pos.x, y: npc.target.y - npc.pos.y };
+    const facing = facingFrom(heading.x, heading.y, npc.facing);
     if (facing === npc.facing || !npc.texture) return;
     npc.facing = facing;
     const body = npc.sprite.getByName("body") as Phaser.GameObjects.Sprite | null;
