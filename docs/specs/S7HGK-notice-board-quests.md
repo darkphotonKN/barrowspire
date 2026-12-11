@@ -434,6 +434,10 @@ Content
 - **A quest done today and posted again tomorrow.** Available tomorrow as a new instance. The done
   row is reused; the earlier completion's owed-reward rows (landed, mailed or given up) stay under
   their own completion number.
+  *(Noted 2026-12-11 at slice 4: abandoning the retaken instance deletes the row, and the foreign
+  key's ON DELETE CASCADE (migration 000003) takes those earlier rows with it. Accepted: they are all
+  settled before the quest can be retaken, the earlier period's key is never used again, and items and
+  wallet keep their own idempotency records, so nothing can be paid twice; only the history goes.)*
 - **A quest held from yesterday drawn again today.** It takes one of today's three, shown in
   progress: the player has two new ones that day.
 - **Abandon, then accept again the same day.** The same instance and key. An item grant of unknown
