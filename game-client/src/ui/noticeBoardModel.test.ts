@@ -351,8 +351,14 @@ describe("a notice's reward item (FS-S7HGK W14)", () => {
     expect(potion.tip).toMatchObject({ name: "Superior Heal Potion", kind: "consumable", rarity: null, stats: [{ label: "Heals", value: "50% of max health" }] });
   });
 
-  it("should draw the Restoring Draught by its name, a consumable", () => {
-    expect(rewardItem({ template_id: "t", name: "Restoring Draught", quantity: 3 })).toMatchObject({ icon: "restoring_draught", tip: { kind: "consumable" } });
+  it("should draw the Restoring Draught by its icon, its tip its name: no item view knows its kind by name", () => {
+    expect(rewardItem({ template_id: "t", name: "Restoring Draught", quantity: 3 })).toMatchObject({ icon: "restoring_draught", tip: null });
+  });
+
+  it("should give a gear-like name its icon and the name's tip, never a kind guessed from the icon", () => {
+    const sword = rewardItem({ template_id: "t", name: "Old Iron Sword", quantity: 1 });
+    expect(sword.icon).toMatch(/^sword_t\d$/);
+    expect(sword.tip).toBeNull();
   });
 
   it("should draw an item the client cannot place as generic, its tip its name alone", () => {

@@ -22,7 +22,7 @@
  * objectives, while held each with `n / count` at the right, a met one in the safe tone and a collecting one's source
  * line under it in smaller type, as the quest log's pane draws them; its rewards: the coins icon and its gold, then
  * each reward item's icon in its look, in a well, with its quantity past one, the bag's item tip beside it on hover
- * at the tips' depth ({@link buildItemTip}; an item the client cannot place, drawn `generic`, its name's tip). The
+ * at the tips' depth ({@link buildItemTip} for a sized potion; any other item, `generic` too, its name's tip). The
  * details stand in one Layer masked once by their rect (ADR-0057 §Masks, as the quest log's pane), so details
  * longer than it are clipped there and the wheel over them scrolls them, kept to their ends, a slim scroll mark down
  * their right edge while there is more; the scroll goes back to the top as another notice is chosen and holds while

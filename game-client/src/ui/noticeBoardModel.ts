@@ -17,6 +17,7 @@ import { ActionType } from "@/assets/types/client";
 import { npcName } from "@/data/npcNames";
 import { postedBy, questDefinition, type QuestDef, type QuestItemReward, type QuestRarity } from "@/data/quests";
 import { itemView, type ItemView } from "@/items/itemView";
+import { potionSize } from "@/items/potionSize";
 import { itemIcon, type ItemIconName } from "@/render/art/itemIcons";
 import { iconLook, type IconLook } from "@/render/art/potionLooks";
 import {
@@ -259,13 +260,13 @@ export interface NoticeObjective {
   source?: string;
 }
 
-/** One reward item (W14): its name and quantity, the bag's icon and look for it, and its item tip; none for one the client cannot place. */
+/** One reward item (W14): its name and quantity, the bag's icon and look for it, and its item tip where its name tells one. */
 export interface NoticeRewardItem {
   name: string;
   quantity: number;
   icon: ItemIconName;
   look: IconLook;
-  /** The bag's item tip over what its name tells (`itemView`); none for an item drawn `generic`, whose tip is its name. */
+  /** The bag's item tip for a sized potion, over what its name tells (`itemView`); none for any other, whose tip is its name. */
   tip: ItemView | null;
 }
 
@@ -330,38 +331,20 @@ function unheldObjectives(quest: QuestDef, done: boolean): NoticeObjective[] {
   return shown.map((o) => ({ label: o.count > 1 ? `${o.label}: ${o.count}` : o.label, progress: null, met: false }));
 }
 
-/** The kind of item an icon names, for the item tip's badge; a plain icon that is no consumable is an item. */
-const KIND_OF: Partial<Record<ItemIconName, string>> = {
-  potion_health: "consumable",
-  potion_mana: "consumable",
-  vial_tonic: "consumable",
-  antidote: "consumable",
-  restoring_draught: "consumable",
-};
-const WEAPON_ICON = /^(sword|dagger|axe|mace|spear|bow|staff)_t\d$/;
-const ARMOR_ICON = /^(helm|cuirass|gauntlets|greaves|boots)_t\d$/;
-
-function kindOf(icon: ItemIconName): string {
-  if (WEAPON_ICON.test(icon)) return "weapon";
-  if (ARMOR_ICON.test(icon)) return "armor";
-  return KIND_OF[icon] ?? (icon.startsWith("ring_") ? "ring" : "item");
-}
-
 /**
  * A reward item as the client reads it from its name (W14): the golden carries its template id, name and quantity
  * only, so its icon is the bag's resolver over its name (`itemIcon`; a sized potion's size, FS-P9G8R) and its tip the
- * bag's item tip over what the name tells: a sized potion's size and heal. An item it cannot place is drawn
- * `generic`, its tip its name (Edge States).
+ * bag's item tip over what the name tells: a sized potion, a consumable, with its size and heal. Any other item's tip
+ * is its name (`buildNameTip`): the window guesses no kind; one it cannot place is drawn `generic` (Edge States).
  */
 export function rewardItem(reward: QuestItemReward): NoticeRewardItem {
-  const icon = itemIcon({ name: reward.name });
-  const placed = icon !== "generic";
+  const item = { item_id: "", entity_id: "", name: reward.name, quantity: reward.quantity };
   return {
     name: reward.name,
     quantity: reward.quantity,
-    icon,
+    icon: itemIcon({ name: reward.name }),
     look: iconLook({ name: reward.name }),
-    tip: placed ? itemView({ item_id: "", entity_id: "", name: reward.name, quantity: reward.quantity, item_type: kindOf(icon) }) : null,
+    tip: potionSize(item) ? itemView({ ...item, item_type: "consumable" }) : null,
   };
 }
 
