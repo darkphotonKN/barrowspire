@@ -1,10 +1,15 @@
 /**
  * The quests section's board notices canvas (FS-S7HGK §Change: The notice board window, W19): a notice of each
  * rarity and of each state, and one chosen, pinned on a strip of the window's own wooden board and drawn by the
- * window's own `drawBoard` and `drawNotice` at the window's paper size, never a copy of them.
+ * window's own `drawBoard` and `drawNotice` at the window's paper size, never a copy of them. Made once the notice
+ * hand has come (`canvasFontReady`), so its words are written in it; at `renderScale` px per unit, as the game is
+ * on a dense screen, its wood and papers painted at that scale.
  */
 
 import * as Phaser from "phaser";
+import { canvasFontReady } from "@/render/canvasFont";
+import { installCrispText } from "@/render/crispText";
+import { viewport } from "@/render/viewport";
 import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
 import { drawBoard, drawNotice } from "@/ui/NoticeBoardPanel";
 import { paperIn } from "@/ui/noticeBoardLayout";
@@ -29,10 +34,11 @@ export class BoardNoticesScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.cameras.main.setOrigin(0, 0).setZoom(viewport.renderScale);
     ROWS.forEach((cards, r) => {
       const top = PAD + r * (LABEL_H + CELL_H + PAD);
       const board = { x: PAD, y: top + LABEL_H, width: cards.length * CELL_W, height: CELL_H };
-      drawBoard(this.add.graphics(), board);
+      drawBoard(this, board);
       cards.forEach((card, c) => {
         const cell = { x: board.x + c * CELL_W, y: board.y, width: CELL_W, height: CELL_H };
         this.add.text(cell.x + 8, top + 4, card.name, {
@@ -48,17 +54,33 @@ export class BoardNoticesScene extends Phaser.Scene {
   }
 }
 
-/** The canvas's own game on `parent`, at `zoom`. `unmount` ends it. */
+/**
+ * The canvas's own game on `parent`, at `zoom`, once the notice hand has come; drawn at the view's render scale
+ * (`viewport.renderScale`), its canvas that many px per unit. `unmount` ends it.
+ */
 export function mountBoardNotices(parent: HTMLElement, background: string, zoom: number): { unmount(): void } {
-  const game = new Phaser.Game({
-    type: Phaser.AUTO,
-    parent,
-    width: BOARD_NOTICES_SHEET.width,
-    height: BOARD_NOTICES_SHEET.height,
-    zoom,
-    backgroundColor: background,
-    render: { roundPixels: true, antialias: true, pixelArt: false },
-    scene: [new BoardNoticesScene()],
+  let game: Phaser.Game | undefined;
+  let gone = false;
+  void canvasFontReady(CANVAS_FONT.notice).then(() => {
+    if (gone) return;
+    // its words written at the render scale, as the game's are
+    installCrispText();
+    const scale = viewport.renderScale;
+    game = new Phaser.Game({
+      type: Phaser.AUTO,
+      parent,
+      width: BOARD_NOTICES_SHEET.width * scale,
+      height: BOARD_NOTICES_SHEET.height * scale,
+      zoom: zoom / scale,
+      backgroundColor: background,
+      render: { roundPixels: true, antialias: true, pixelArt: false },
+      scene: [new BoardNoticesScene()],
+    });
   });
-  return { unmount: () => game.destroy(true) };
+  return {
+    unmount: () => {
+      gone = true;
+      game?.destroy(true);
+    },
+  };
 }

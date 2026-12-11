@@ -68,7 +68,7 @@ import { mountLore } from "@/ui/uiSceneLore";
 import { LoreDust } from "@/render/effects/loreDust";
 import { UiWaresSlot } from "@/ui/uiSceneWares";
 import { UiNoticeBoardSlot } from "@/ui/uiSceneNoticeBoard";
-import { mountNoticeBoard } from "@/ui/NoticeBoardPanel";
+import { mountNoticeBoard, noticeBoardWarmer } from "@/ui/NoticeBoardPanel";
 import { questsPort } from "./questPort";
 import { UiPickSlot } from "@/ui/uiSceneOffering";
 import { PickPanel } from "@/ui/PickPanel";
@@ -815,6 +815,8 @@ export class UIScene extends Phaser.Scene {
     // ADR-0085 Decision 3); its reward icons cut from the resident art
     const board = new UiNoticeBoardSlot(bridge, (wiring) => mountNoticeBoard(this, () => this.residentArt(), wiring), {
       commands: questsPort(socketManager),
+      // its painted wood and papers made ahead, a few ms a frame, while it is shut in the town (owner, 2026-12-12)
+      warmer: noticeBoardWarmer(this),
     });
     this.board = board;
     board.world(bridge.world);

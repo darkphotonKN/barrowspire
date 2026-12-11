@@ -13,6 +13,7 @@ import {
   nextNoticePick,
   type NoticeBoardPiece,
   type NoticeBoardWiring,
+  type NoticeWarmer,
 } from "./uiSceneNoticeBoard";
 
 // FS-S7HGK §Change: The notice board window W6, W9, W13, W16, W17 (I-S7HGK-19): the window on the UI scene, opened
@@ -39,7 +40,7 @@ interface BuiltBoard extends NoticeBoardPiece {
   destroyed: boolean;
 }
 
-function onSlot(start: QuestListPayload = list()) {
+function onSlot(start: QuestListPayload = list(), warmer?: NoticeWarmer) {
   // the town's side: it owns whether the window is open, and answers the window's close by taking it down
   let open = false;
   const asked: UiRequest[] = [];
@@ -87,7 +88,7 @@ function onSlot(start: QuestListPayload = list()) {
       built.push(piece);
       return piece;
     },
-    { store, definitions: boardDefinitions, now: () => clock.now, random: () => random, commands: questsPort(socket, store) },
+    { store, definitions: boardDefinitions, now: () => clock.now, random: () => random, commands: questsPort(socket, store), warmer },
   );
   bridge.report(town());
   slot.world(bridge.world);
@@ -479,5 +480,43 @@ describe("the notice board window's Accept and Turn in (FS-S7HGK W15)", () => {
     expect(t.shown().details).toMatchObject({ id: TALLOW.id, action: { waiting: true } });
     t.built[0].wiring.act("accept_quest", TALLOW.id);
     expect(t.sent.filter(([action]) => action === "accept_quest")).toHaveLength(1);
+  });
+});
+
+// owner, 2026-12-12: the painted board and papers are painted ahead, a little a frame, while the window is shut in the town
+describe("the notice board's art painted ahead (FS-S7HGK §Change: The notice board window)", () => {
+  function warming(start?: QuestListPayload) {
+    const wanted: string[][] = [];
+    let worked = 0;
+    const warmer: NoticeWarmer = { want: (notices) => void wanted.push(notices.map((n) => n.id)), work: () => void worked++ };
+    return { t: onSlot(start, warmer), wanted, worked: () => worked };
+  }
+
+  it("should want both tabs' notices once while shut in the town, and paint a little each frame", () => {
+    const { t, wanted, worked } = warming();
+    t.slot.sync();
+    t.slot.sync();
+    expect(wanted).toEqual([[ORE.id, WOLVES.id, TALLOW.id, STRAYS.id, CAIRN.id]]);
+    expect(worked()).toBe(2);
+  });
+
+  it("should want them again when the list changes", () => {
+    const { t, wanted } = warming();
+    t.slot.sync();
+    t.store.getState().apply(list({ available: [TALLOW.id] }));
+    t.slot.sync();
+    expect(wanted.length).toBe(2);
+    expect(wanted[1]).not.toContain(CAIRN.id);
+  });
+
+  it("should paint nothing ahead while the window is open, nor outside the town", () => {
+    const { t, wanted, worked } = warming();
+    t.openBoard();
+    t.slot.sync();
+    expect([wanted.length, worked()]).toEqual([0, 0]);
+    t.slot.keys({ e: true, tab: false });
+    t.slot.world(t.town("run"));
+    t.slot.sync();
+    expect([wanted.length, worked()]).toEqual([0, 0]);
   });
 });

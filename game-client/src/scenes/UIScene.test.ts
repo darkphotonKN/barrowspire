@@ -3,6 +3,9 @@ import { EventEmitter } from "eventemitter3";
 import type { RecordView } from "@/ui/settlement";
 import type { QuestNotice } from "@/ui/questNotices";
 
+/** A scene's textures where the notice board's art counts as painted already: nothing is painted ahead in these tests. */
+const PAINTED = { exists: () => true, getTextureKeys: () => [], remove: () => true, createCanvas: () => null };
+
 // Only the UI scene's own config and its fit are under test: a Phaser stand-in whose Scene records
 // the config it was made with, and the scene plugin base ViewportFit extends.
 vi.mock("phaser", () => {
@@ -521,6 +524,7 @@ describe("the UI scene's interface sounds (FS-TQZ5J R22, FS-WDM0X S10–S13)", (
     // the corner row it builds for the world reported, on a factory that makes anything
     const any: unknown = new Proxy(() => any, { get: (_t, prop) => (prop === "then" ? undefined : () => any) });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       add: any,
@@ -658,6 +662,7 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       removeCapture: (codes: number | number[]) => [codes].flat().forEach((code) => captures.delete(code)),
     });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events,
       sys,
@@ -1065,6 +1070,7 @@ describe("the UI scene's gear and container view (FS-TQZ5J § Change: Phase 3, R
     };
     const input = Object.assign(new EventEmitter(), { keyboard, manager: { pointers: [] } });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       sys: { settings: { status: 5 } },
@@ -1237,6 +1243,7 @@ describe("the UI scene's pointer beside the worlds' (FS-TQZ5J A1 R25–R27)", ()
     const body = {};
     vi.stubGlobal("document", { activeElement: field, body, documentElement: {} });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       add: any,
@@ -1356,6 +1363,7 @@ describe("the UI scene's party pieces (FS-TQZ5J § Change: Phase 2: the party, R
       removeCapture: () => {},
     });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       add: any,
@@ -1465,6 +1473,7 @@ describe("the run's controls panel's close rules on the UI scene (FS-84N1G R16�
     });
     const played: string[] = [];
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       // the settlement record's scroll area masks its layer by a shape it makes, to the main camera
@@ -1585,6 +1594,7 @@ describe("the UI scene's mailbox (FS-TQZ5J § Change: Batch 4, R101–R104, R110
     });
     const events = new EventEmitter();
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events,
       add: any,
@@ -1657,6 +1667,7 @@ describe("the UI scene's chat window (FS-TQZ5J § Change: Batch 6, R125–R128)"
     });
     const events = new EventEmitter();
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events,
       add: any,
@@ -1757,6 +1768,7 @@ describe("the UI scene's lore lines (FS-XWHZP; FS-TQZ5J § Change: Merge with ma
     const ownShake = vi.fn();
     const events = new EventEmitter();
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events,
       sys: { settings: { status: 5 } },
@@ -1898,6 +1910,7 @@ describe("the UI scene's class book (FS-X2CMM R36–R39)", () => {
     const input = Object.assign(new EventEmitter(), { keyboard, manager: { pointers: [] } });
     const time = { now: 500, delayedCall: () => ({ remove: () => {} }) };
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       sys: { settings: { status: 5 } },
@@ -1991,6 +2004,7 @@ describe("the UI scene's quest log (FS-VHYYH R48–R51)", () => {
     const input = Object.assign(new EventEmitter(), { keyboard, manager: { pointers: [] } });
     const time = { now: 500, delayedCall: () => ({ remove: () => {} }) };
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       sys: { settings: { status: 5 } },
@@ -2110,6 +2124,7 @@ describe("the UI scene's passive tree (FS-8RZ51 R32–R36, R41)", () => {
     });
     const input = Object.assign(new EventEmitter(), { keyboard, manager: { pointers: [] } });
     const scene = Object.assign(new UIScene(), {
+      textures: PAINTED,
       registry,
       events: new EventEmitter(),
       sys: { settings: { status: 5 } },

@@ -81,6 +81,9 @@ must_reject own-cursor.ts "'setDefaultCursor' is restricted" "a second canvas cu
 echo "→ the fire fence must REJECT fire's ramp outside the theme and the fire effects (ADR-0025)"
 must_reject fire-token.ts "Fire's tokens" "fire's ramp leaks unchecked"
 
+echo "→ the notice hand must stay on the board's notices (design-guideline: The notice hand)"
+must_reject notice-hand.ts "The notice hand (CANVAS_FONT.notice) writes the board's notices alone" "the notice hand leaks into the interface unchecked"
+
 echo "→ the sound generators must stay seeded and Phaser-free (FS-AND39 R9)"
 must_reject unseeded-sfx.ts "'Math.random' is restricted" "an unseeded draw passes unchecked"
 must_reject unseeded-sfx.ts "'phaser' import is restricted" "a Phaser import passes unchecked"
