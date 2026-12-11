@@ -1,6 +1,58 @@
 {
   "quests": [
     {
+      "id": "hides_for_the_ploughman",
+      "name": "Hides for the Ploughman",
+      "description": "The Ploughman's harness has rotted through, and the ox will not\npull in rope. Boar hide makes the only leather that lasts. Bring\nhim five.\n\nWhere: the Gentle Meadows, down the road out of the town's\neast gate.",
+      "giver": "ploughman",
+      "turn_in": "ploughman",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0
+      },
+      "in_order": false,
+      "objectives": [
+        {
+          "label": "Boar Hide",
+          "count": 5,
+          "kind": "monster_killed",
+          "filter": {
+            "monster": "boar",
+            "place": "gentle_meadows"
+          },
+          "note": "Five boar hides, rolled tight and tied. The Ploughman will be\nwanting them before the ground hardens.",
+          "collects": "hide",
+          "source": "Dropped by boars in the Gentle Meadows."
+        }
+      ],
+      "rewards": {
+        "gold": 90,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "The harness went last week. Rotted clean through at the collar.",
+          "Boar hide's the only thing that holds. There's boars enough\nin the Meadows. Bring me five hides and I'll pay for them."
+        ],
+        "turn_in": [
+          "Five. And good ones, most of them.",
+          "The ox'll pull by the end of the week. Here. That's fair\nfor hides, and a bit over."
+        ],
+        "in_progress": [
+          "Five, I said. Not every boar's hide is worth the cutting.\nKeep at it."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "hide",
+          "name": "Boar Hide",
+          "description": "Coarse and bristled, and it still stinks of the field.",
+          "icon": "hide"
+        }
+      ]
+    },
+    {
       "id": "the_bell_at_night",
       "name": "The Bell at Night",
       "description": "The chapel bell rang three times last night, and no one in the\ntown had died.\n\nThe Gravedigger wants to know whose hand was on the rope.\nAsk the Bellringer.",
@@ -131,6 +183,61 @@
         ]
       },
       "quest_items": []
+    },
+    {
+      "id": "the_sealed_letter",
+      "name": "The Sealed Letter",
+      "description": "The Herbwife has written something down that she will not say\naloud, and sealed it in green wax.\n\nCarry it to the Confessor in the chapel, and bring back his\nanswer.",
+      "giver": "herbwife",
+      "turn_in": "herbwife",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0
+      },
+      "in_order": true,
+      "objectives": [
+        {
+          "label": "Carry the letter to the Confessor",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "confessor"
+          },
+          "line": [
+            "From the Herbwife? She has never once come to the chapel.",
+            "He breaks the seal and reads it twice, and folds it\naway inside his coat.",
+            "Tell her it is heard. Tell her that is all it needed to be."
+          ],
+          "note": "The Confessor read the Herbwife's letter twice and kept it. He\nsays it is heard, and that is all it needed to be. Go back to\nthe Herbwife and tell her.",
+          "delivers": "letter"
+        }
+      ],
+      "rewards": {
+        "gold": 60,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "There's a thing I've carried a long while. I've written it down.",
+          "Take it to the Confessor. Don't open it, and don't let\nhim send it back unread."
+        ],
+        "turn_in": [
+          "Heard. That's what he said?",
+          "Then that's an end of it. Here. For your feet, and for\nnot asking."
+        ],
+        "in_progress": [
+          "You've still got it on you. The chapel, I said.\nThe Confessor."
+        ]
+      },
+      "quest_items": [
+        {
+          "id": "letter",
+          "name": "Sealed Letter",
+          "description": "Folded twice and sealed in green wax. It smells of the\nHerbwife's pot.",
+          "icon": "scroll"
+        }
+      ]
     },
     {
       "id": "thin_the_dead",

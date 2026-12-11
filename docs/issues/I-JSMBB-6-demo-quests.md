@@ -1,9 +1,9 @@
 ---
 id: I-JSMBB-6
-status: open
+status: done
 implements: FS-JSMBB
 blocked_by: [I-JSMBB-1, I-JSMBB-2, I-JSMBB-4]
-labels: [blocked]
+labels: [ready-for-agent]
 title: "FS-JSMBB slice 6: the letter and boar hide demo quests (game-service)"
 ---
 Implements FS-JSMBB §F Requirements 31–33
@@ -16,9 +16,9 @@ Two new definitions under `internal/quest/definitions/`, with descriptions, obje
 
 ## Acceptance Criteria
 
-- [ ] Both load at startup; samples tests cover their shape (delivers on the Confessor step, collects with chance 0.6 and the source line, place filter Meadows only).
-- [ ] Golden regenerated; client tests that count or list shipped quests updated.
-- [ ] game-service `make test` green; client vitest green.
+- [x] Both load at startup; samples tests cover their shape (delivers on the Confessor step, collects with chance 0.6 and the source line, place filter Meadows only).
+- [x] Golden regenerated; client tests that count or list shipped quests updated.
+- [x] game-service `make test` green; client vitest green.
 
 ## Blocked By
 
