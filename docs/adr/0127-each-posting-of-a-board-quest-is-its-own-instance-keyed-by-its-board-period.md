@@ -7,6 +7,10 @@ quest may be taken again, and the key its rewards carry). Reaches `wallet-servic
 the keyed credit ADR-0123 already uses. Not what the board looks like or which quests it holds
 (FS-S7HGK).
 Specified by: [FS-S7HGK](../specs/S7HGK-notice-board-quests.md).
+Amended by: [ADR-0128](0128-a-board-quest-not-turned-in-by-its-rollover-is-withdrawn-and-a-finished-one-is-paid-by-letter.md)
+— the Consequences' "a quest held across rollovers is only finished once, under the period it was
+accepted in" (a held board quest not turned in by its rollover is withdrawn; a finished one is paid
+by letter), and Decision 1's single period (each cadence, daily or weekly, has its own).
 Builds on: [ADR-0121](0121-quests-are-a-module-in-game-service-that-owns-its-own-tables.md) (the
 quest module owns its tables), [ADR-0123](0123-a-quests-rewards-are-paid-items-first-then-under-one-derived-key-and-finished-at-the-players-next-connection.md)
 Decision 3 (every reward call carries a key derived from character, quest and completion number),
