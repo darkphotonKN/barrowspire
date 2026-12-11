@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { viewport } from "@/render/viewport";
-import { palette, toCss } from "@/utils/canvasPalette";
-import { mix } from "@/utils/canvasPalette";
-import { NOTICE_BOARD_DEPTH, NoticeBoardPanel, STAIN_MOST, drawBoard, drawNotice } from "./NoticeBoardPanel";
+import { CANVAS_FONT, NOTICE_HAND_MIN_PX, palette, toCss } from "@/utils/canvasPalette";
+import { NOTICE_BOARD_DEPTH, NoticeBoardPanel, drawBoard, drawNotice } from "./NoticeBoardPanel";
+import { PARCHMENT_PAD } from "./noticeBoardArt";
+import { paperKey, woodKey } from "./noticeBoardTextures";
+import { INK_LEAST } from "./noticeHand";
 import { noticeBoardFrame, paperIn } from "./noticeBoardLayout";
 import {
   RARITY_WORD,
@@ -28,7 +30,7 @@ interface Call {
 }
 
 interface Made {
-  kind: "text" | "graphics" | "zone" | "container" | "layer" | "sprite";
+  kind: "text" | "graphics" | "zone" | "container" | "layer" | "sprite" | "image";
   words?: string;
   style?: { color?: string; stroke?: string; fontSize?: string };
   x: number;
@@ -36,8 +38,10 @@ interface Made {
   depth?: number;
   alpha?: number;
   angle?: number;
-  /** A sprite's texture. */
+  /** A sprite's or an image's texture. */
   texture?: string;
+  /** An image's size as shown. */
+  shown?: { width: number; height: number };
   interactive?: boolean;
   children: Made[];
   calls: Call[];
@@ -47,7 +51,61 @@ interface Made {
 /** Each text's measure: 7 px a letter at 14 px, scaled with its size; one line 14 px tall. */
 const LINE = 14;
 
-function stage() {
+/** A word written into a canvas texture: what, and in which ink and edge. */
+interface Written {
+  words: string;
+  font: string;
+  fill?: string;
+  stroke?: string;
+  alpha: number;
+}
+
+/**
+ * A recording stand-in for a scene's textures: each canvas texture's context keeps what was written into it
+ * (`written`), measures a word 0.5 px a letter per px of its font, and keeps its pixels.
+ */
+function recordingTextures() {
+  const canvases = new Map<string, { width: number; height: number; written: Written[] }>();
+  const textures = {
+    exists: (key: string) => canvases.has(key),
+    getTextureKeys: () => [...canvases.keys()],
+    remove: (key: string) => canvases.delete(key),
+    createCanvas: (key: string, width: number, height: number) => {
+      const canvas = { width, height, written: [] as Written[] };
+      canvases.set(key, canvas);
+      const ctx = {
+        font: "",
+        fillStyle: "",
+        strokeStyle: "",
+        globalAlpha: 1,
+        save() {},
+        restore() {},
+        translate() {},
+        rotate() {},
+        scale() {},
+        measureText(words: string) {
+          return { width: words.length * parseFloat(ctx.font) * 0.5 };
+        },
+        fillText(words: string) {
+          canvas.written.push({ words, font: ctx.font, fill: ctx.fillStyle, alpha: ctx.globalAlpha });
+        },
+        strokeText(words: string) {
+          canvas.written.push({ words, font: ctx.font, stroke: ctx.strokeStyle, alpha: ctx.globalAlpha });
+        },
+        createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData() {},
+      };
+      return { getContext: () => ctx, refresh() {} };
+    },
+  };
+  return { textures, canvases };
+}
+
+/** One set of textures for the window's tests: its wood and papers painted once, as the game keeps them. */
+const SHARED = recordingTextures();
+
+function stage(paint = SHARED) {
   const made: Made[] = [];
   const recOf = new Map<unknown, Made>();
   const chain = (rec: Made, extra: Record<string, unknown> = {}) => {
@@ -115,7 +173,15 @@ function stage() {
       // no filters: the canvas renderer's branch of `maskInView`, a geometry mask
       layer: () => chain({ kind: "layer", ...base() }, { filters: null }),
       sprite: (x: number, y: number, texture: string) => chain({ kind: "sprite", ...base(), x, y, texture }, { width: 32, height: 32 }),
+      image: (x: number, y: number, texture: string) => {
+        const rec: Made = { kind: "image", ...base(), x, y, texture };
+        const extra: Record<string, unknown> = {};
+        const self = chain(rec, extra);
+        extra.setDisplaySize = (width: number, height: number) => ((rec.shown = { width, height }), self);
+        return self;
+      },
     },
+    textures: paint.textures,
     make: { graphics: () => chain({ kind: "graphics", ...base() }) },
     cameras: { main: { originX: 0, originY: 0 } },
   };
@@ -139,150 +205,92 @@ const notice = (over: Partial<Notice> = {}): Notice => ({
 
 const RARITIES: NoticeRarity[] = ["common", "uncommon", "rare", "epic", "legendary"];
 const PAPERS: NoticePaper[] = ["pale", "warm", "ashen"];
-const paperTone = (paper: NoticePaper) =>
-  ({ pale: palette.noticeBoard.paperPale, warm: palette.noticeBoard.paperWarm, ashen: palette.noticeBoard.paperAshen })[paper];
-/** The paper's own fill: the outline filled in one of the three paper tones. */
-const paperFill = (all: Call[]) =>
-  all.find((c) => c.m === "fillPoints" && PAPERS.map(paperTone).includes(c.fill!))?.fill;
-/** WCAG relative luminance and contrast, as the guideline's contrast floor measures them. */
-const luminance = (c: number) => {
-  const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * lin((c >> 16) & 255) + 0.7152 * lin((c >> 8) & 255) + 0.0722 * lin(c & 255);
-};
-const contrast = (a: number, b: number) => {
-  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
-};
 const RARITY_COLOURS = new Set<number>(Object.values(palette.rarity));
 const SIZE = { width: 160, height: 176 };
 
 function drawn(over: Partial<Notice> = {}, chosen = false) {
-  const s = stage();
+  const paint = recordingTextures();
+  const s = stage(paint);
   const n = notice(over);
   const piece = drawNotice(s.scene as never, { x: 100, y: 100 }, SIZE, n, chosen);
   const container = s.live().find((m) => m.kind === "container" && m.x === 100)!;
-  return { ...s, piece, container, all: s.calls(container) };
+  const images = container.children.filter((c) => c.kind === "image");
+  const written = [...paint.canvases.entries()].find(([key]) => key.startsWith("notice-words:"))?.[1].written ?? [];
+  return { ...s, piece, container, images, written, all: s.calls(container) };
 }
 
+/** The quest id a notice's words image was written for (its texture's key). */
+const writtenOf = (image: Made) => image.texture!.split(":")[1];
+/** The quest ids of the notices pinned on the board now, in the order drawn. */
+const pinnedIds = (live: Made[]) => live.filter((m) => m.kind === "image" && m.texture?.startsWith("notice-words:")).map(writtenOf);
+
 describe("a notice's drawing (FS-S7HGK W7, W8)", () => {
-  it.each(RARITIES)("should draw a %s notice's pin head, wax seal, border and name in its rarity's colour", (rarity) => {
-    const { all, text } = drawn({ rarity });
+  it.each(RARITIES)("should draw a %s notice's pin head and wax seal in its rarity's colour, and write its name in its rarity's ink", (rarity) => {
+    const { all, written } = drawn({ rarity });
     const colour = palette.rarity[rarity];
-    // the pin head and the seal: filled circles in the rarity's colour
+    // the tack's head and the seal's wax: filled circles in the rarity's colour
     expect(all.filter((c) => c.m === "fillCircle" && c.fill === colour).length).toBeGreaterThanOrEqual(2);
-    // the border: an outline inside the paper stroked in it, its torn corner cut short
-    expect(all.some((c) => c.m === "strokePoints" && c.line === colour)).toBe(true);
-    // the name in it, with a dark ink stroke
-    const name = text("The Cottar's Wolves")!;
-    expect(name.style?.color).toBe(toCss(colour));
-    expect(name.style?.stroke).toBe(toCss(palette.noticeBoard.ink));
+    // the name in it, with a fine dark edge under its ink (W8)
+    const name = written.filter((w) => w.words === "The Cottar's Wolves");
+    expect(name.find((w) => w.fill)?.fill).toBe(toCss(colour));
+    expect(name.find((w) => w.stroke)?.stroke).toBe(toCss(palette.noticeBoard.ink));
+    // the border is ruled into its parchment in its rarity's ink (noticeBoardTextures.test.ts, noticeBoardArt.test.ts)
   });
 
-  it.each(RARITIES)("should never fill the paper of a %s notice with a rarity colour", (rarity) => {
+  it.each(RARITIES)("should never fill an area of a %s notice with a rarity colour", (rarity) => {
     for (const paper of PAPERS) {
       const { all } = drawn({ rarity, paper });
-      const areas = all.filter((c) => ["fillRect", "fillRoundedRect", "fillTriangle", "fillPoints"].includes(c.m));
-      expect(areas.length).toBeGreaterThan(0);
+      const areas = all.filter((c) => ["fillRect", "fillRoundedRect", "fillTriangle", "fillPoints", "fillEllipse"].includes(c.m));
       expect(areas.filter((c) => RARITY_COLOURS.has(c.fill!))).toEqual([]);
     }
   });
 
-  it("should lay the paper in its own hue, as the notice says", () => {
-    expect(PAPERS.map((paper) => paperFill(drawn({ paper }).all))).toEqual([
-      palette.noticeBoard.paperPale,
-      palette.noticeBoard.paperWarm,
-      palette.noticeBoard.paperAshen,
-    ]);
+  it("should lay its parchment with its shadow round it, and its words over it the paper's own size", () => {
+    const n = notice({ paper: "warm" });
+    const { images } = drawn(n);
+    const [paper, words] = images;
+    expect(paper.texture).toBe(paperKey(n, SIZE, viewport.renderScale));
+    expect(paper.shown).toEqual({ width: SIZE.width + 2 * PARCHMENT_PAD, height: SIZE.height + 2 * PARCHMENT_PAD });
+    expect([paper.x, paper.y]).toEqual([-SIZE.width / 2 - PARCHMENT_PAD, -SIZE.height / 2 - PARCHMENT_PAD]);
+    expect(words.texture?.startsWith(`notice-words:${n.id}:`)).toBe(true);
+    expect(words.shown).toEqual(SIZE);
   });
 
-  // owner, 2026-12-12: 「為什麼只有第一個任務是亮的 另外兩個比較暗」 — no paper may read dimmer than another
-  it("should hold every paper in one brightness band, so none reads dimmer than another", () => {
-    const lums = PAPERS.map((paper) => luminance(paperTone(paper)));
-    expect(Math.max(...lums) / Math.min(...lums)).toBeLessThan(1.1);
-  });
-
-  it("should keep the summary's faded ink readable on every paper, a stain under it too (body text, 4.5:1)", () => {
-    for (const paper of PAPERS) {
-      const ground = paperTone(paper);
-      expect(contrast(palette.noticeBoard.inkFaded, ground)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(palette.noticeBoard.inkFaded, mix(ground, palette.noticeBoard.paperStain, STAIN_MOST))).toBeGreaterThanOrEqual(4.5);
+  // owner, 2026-12-12: 「字體可以符合古代一點 像是寫在紙上的質感 現在就像印在上面的」
+  it("should write its words in the notice hand, the summary in faded ink, every line at least its least ink", () => {
+    const { written } = drawn();
+    expect(written.length).toBeGreaterThan(2);
+    for (const w of written) {
+      expect(w.font).toContain(CANVAS_FONT.notice);
+      expect(parseFloat(w.font)).toBeGreaterThanOrEqual(NOTICE_HAND_MIN_PX);
+      expect(w.alpha).toBeGreaterThanOrEqual(INK_LEAST);
     }
-  });
-
-  // owner, 2026-12-12: 「任務紙張可以做的破舊一點 符合時代」 — old, torn, stained, creased paper, drawn in code
-  it("should tear the paper's edges ragged, its outline many points, not a clean rect", () => {
-    const { all } = drawn();
-    const paper = all.find((c) => c.m === "fillPoints" && c.fill === palette.noticeBoard.paperPale)!;
-    expect((paper.args[0] as unknown as { x: number; y: number }[]).length).toBeGreaterThan(16);
-    expect(all.some((c) => c.m === "fillRect" && c.fill === palette.noticeBoard.paperPale)).toBe(false);
-  });
-
-  it("should stain, crease and age the paper in its stain and edge tones", () => {
-    const { all } = drawn();
-    expect(all.filter((c) => c.fill === palette.noticeBoard.paperStain || c.line === palette.noticeBoard.paperStain).length).toBeGreaterThanOrEqual(3);
-    expect(all.some((c) => c.m === "lineBetween" && c.line === palette.noticeBoard.paperEdge)).toBe(true);
-  });
-
-  it("should wear each notice by its quest id: the same id the same wear on every redraw, another id another", () => {
-    const wear = (id: string) => JSON.stringify(drawn({ id }).all);
-    expect(wear("board_the_cottars_wolves")).toBe(wear("board_the_cottars_wolves"));
-    expect(wear("board_the_cottars_wolves")).not.toBe(wear("board_a_marked_one"));
-  });
-
-  it("should write the summary under the name in ink, wrapped within the paper", () => {
-    const { text } = drawn();
-    const summary = text("Kill five wolves in the Gentle Meadows.")!;
-    expect(summary.style?.color).toBe(toCss(palette.noticeBoard.inkFaded));
-    expect(summary.y).toBeGreaterThan(text("The Cottar's Wolves")!.y);
-    expect((summary.style as { wordWrap?: { width: number } }).wordWrap?.width).toBeLessThan(SIZE.width);
+    const summary = written.filter((w) => w.words !== "The Cottar's Wolves");
+    expect(summary.map((w) => w.words).join(" ")).toBe("Kill five wolves in the Gentle Meadows.");
+    for (const w of summary) expect(w.fill).toBe(toCss(palette.noticeBoard.inkFaded));
   });
 
   it("should tilt the notice by its tilt, about the paper's middle", () => {
     expect(drawn({ tilt: -2.4 }).container.angle).toBe(-2.4);
   });
 
-  it("should fit a long name to the paper: smaller type first, then cut", () => {
-    const long = "The Very Long and Winding Commission of the Bellringer's Second Cousin";
-    const { texts } = drawn({ name: long });
-    const name = texts().find((m) => m.style?.stroke)!;
-    expect(parseFloat(name.style!.fontSize!)).toBe(11);
-    expect(name.words!.endsWith("…")).toBe(true);
-    expect(name.words!.length * 11 * 0.5).toBeLessThanOrEqual(SIZE.width - 24);
+  it("should paint each notice by its quest id: the same id the same textures on every redraw, another id another", () => {
+    const keys = (id: string) => drawn({ id }).images.map((i) => i.texture);
+    expect(keys("board_the_cottars_wolves")).toEqual(keys("board_the_cottars_wolves"));
+    expect(keys("board_the_cottars_wolves")).not.toEqual(keys("board_a_marked_one"));
   });
 });
 
-// owner, 2026-12-12: 「背景木頭感也是破舊髒一點」 — the board's wood older and dirtier, the same on every redraw
+// owner, 2026-12-12: 「背景木頭色再深一點 老舊一點有真實木頭的紋理感咖啡色或是缺角破洞」 — the wood painted (noticeBoardArt.test.ts)
 describe("the board's wood (FS-S7HGK W7)", () => {
-  const board = { x: 10, y: 20, width: 580, height: 420 };
-  const drawnBoard = () => {
-    const s = stage();
-    const g = s.scene.add.graphics();
-    drawBoard(g as never, board);
-    return s.calls(s.live().find((m) => m.kind === "graphics")!);
-  };
-
-  it("should be the same on every redraw", () => {
-    expect(JSON.stringify(drawnBoard())).toBe(JSON.stringify(drawnBoard()));
-  });
-
-  it("should grime its edges, scratch its planks, and leave old nail holes, torn scraps and pin marks on it", () => {
-    const all = drawnBoard();
-    const ink = palette.noticeBoard;
-    expect(all.filter((c) => c.line === ink.grime || c.fill === ink.grime).length).toBeGreaterThanOrEqual(10);
-    expect(all.filter((c) => c.m === "lineBetween" && c.line === ink.woodLit).length).toBeGreaterThanOrEqual(8);
-    // torn scraps of old notices: small ragged papers in the papers' tones, never a rarity colour
-    const scraps = all.filter((c) => c.m === "fillPoints" && [ink.paperPale, ink.paperWarm, ink.paperAshen].includes(c.fill!));
-    expect(scraps.length).toBeGreaterThanOrEqual(3);
-    expect(all.filter((c) => RARITY_COLOURS.has(c.fill!) || RARITY_COLOURS.has(c.line!))).toEqual([]);
-  });
-
-  it("should draw everything inside the board", () => {
-    for (const c of drawnBoard().filter((c) => c.m === "fillCircle")) {
-      expect(c.args[0]).toBeGreaterThanOrEqual(board.x);
-      expect(c.args[0]).toBeLessThanOrEqual(board.x + board.width);
-      expect(c.args[1]).toBeGreaterThanOrEqual(board.y);
-      expect(c.args[1]).toBeLessThanOrEqual(board.y + board.height);
-    }
+  it("should lay the board's painted wood over the board, at the render scale", () => {
+    const s = stage(recordingTextures());
+    const board = { x: 10, y: 20, width: 580, height: 420 };
+    drawBoard(s.scene as never, board);
+    const wood = s.live().find((m) => m.kind === "image")!;
+    expect(wood.texture).toBe(woodKey(board, viewport.renderScale));
+    expect([wood.x, wood.y]).toEqual([10, 20]);
+    expect(wood.shown).toEqual({ width: 580, height: 420 });
   });
 });
 
@@ -427,33 +435,33 @@ describe("the notice board window (FS-S7HGK W6, W9, W10, W12, W13, W18)", () => 
 
   it("should pin the shown tab's notices in order on the board's cells", () => {
     const { live, frame } = opened();
-    const pinned = live().filter((m) => m.kind === "container" && m.children.some((c) => c.style?.stroke && c.words?.startsWith("Notice ")));
-    expect(pinned.map((m) => m.children.find((c) => c.style?.stroke)?.words)).toEqual(["Notice 0", "Notice 1", "Notice 2", "Notice 3"]);
+    const pinned = live().filter((m) => m.kind === "container" && m.children.some((c) => c.texture?.startsWith("notice-words:")));
+    expect(pinned.map((m) => writtenOf(m.children.find((c) => c.texture?.startsWith("notice-words:"))!))).toEqual(["q0", "q1", "q2", "q3"]);
     const first = paperIn(frame.cells[0]);
     expect([pinned[0].x, pinned[0].y]).toEqual([first.x + first.width / 2, first.y + first.height / 2]);
   });
 
   it("should show an empty tab's faint line and no notices", () => {
-    const { text, texts } = opened(view({ notices: [], chosen: null, empty: "No notices today.", details: null }));
+    const { text, live } = opened(view({ notices: [], chosen: null, empty: "No notices today.", details: null }));
     expect(text("No notices today.")?.style?.color).toBe(toCss(palette.hudFaint));
-    expect(texts().some((t) => t.words?.startsWith("Notice "))).toBe(false);
+    expect(pinnedIds(live())).toEqual([]);
   });
 
   it("should show six notices to a page and turn the rest on pages at the board's foot", () => {
-    const { texts, text, panel, wiring, frame, centre } = opened(view({ notices: notices(8) }));
-    const names = () => texts().filter((t) => t.style?.stroke && t.words?.startsWith("Notice ")).map((t) => t.words);
-    expect(names()).toEqual(["Notice 0", "Notice 1", "Notice 2", "Notice 3", "Notice 4", "Notice 5"]);
+    const { live, text, panel, wiring, frame, centre } = opened(view({ notices: notices(8) }));
+    const names = () => pinnedIds(live());
+    expect(names()).toEqual(["q0", "q1", "q2", "q3", "q4", "q5"]);
     expect(text("1 / 2")).toBeDefined();
     panel.pointerDown(...centre(frame.next));
     expect(wiring.paged).toHaveBeenCalled();
-    expect(names()).toEqual(["Notice 6", "Notice 7"]);
+    expect(names()).toEqual(["q6", "q7"]);
     expect(text("2 / 2")).toBeDefined();
   });
 
   it("should turn to the chosen notice's page as it is chosen beyond the first", () => {
-    const { texts, panel } = opened(view({ notices: notices(8) }));
+    const { live, panel } = opened(view({ notices: notices(8) }));
     panel.show(view({ notices: notices(8), chosen: "q7" }));
-    expect(texts().filter((t) => t.style?.stroke && t.words?.startsWith("Notice ")).map((t) => t.words)).toEqual(["Notice 6", "Notice 7"]);
+    expect(pinnedIds(live())).toEqual(["q6", "q7"]);
   });
 
   it("should hand a press on a notice, a tab and its × to its wiring", () => {

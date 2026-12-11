@@ -45,6 +45,7 @@ import {
   waitOutcome,
   windowRefusal,
   type BoardTab,
+  type Notice,
   type NoticeBoardView,
   type NoticeCommand,
   type NoticeWait,
@@ -98,6 +99,14 @@ export interface NoticeBoardDeps {
   random?: () => number;
   /** The quest commands the card used, over the app's socket (W15). None, and nothing is sent. */
   commands?: Pick<QuestsPort, "accept" | "turnIn">;
+  /** Paints the board's wood and its notices' papers ahead, a few ms a frame, while the window is shut in the town. None, and nothing is. */
+  warmer?: NoticeWarmer;
+}
+
+/** What paints the board's art ahead of its opening (`noticeBoardWarmer`): the notices wanted, then a little each frame. */
+export interface NoticeWarmer {
+  want(notices: readonly Notice[]): void;
+  work(): void;
 }
 
 /** What of the bridge the slot reads, asks, acts and plays through. */
@@ -135,6 +144,8 @@ export class UiNoticeBoardSlot {
   /** A command sent from the window and not yet answered (W15): the pane's action is held while it stands. */
   private wait: NoticeWait | null = null;
   private unsubscribe: (() => void) | null = null;
+  /** The store's state the board's art was last wanted for. */
+  private warmedFor: QuestStoreState | undefined;
   private readonly store: StoreApi<QuestStoreState>;
 
   constructor(
@@ -189,9 +200,26 @@ export class UiNoticeBoardSlot {
     else if (pressed.tab) this.showTab(otherTab(this.tab));
   }
 
-  /** Each frame: still open, it is drawn again as the clock passes a whole minute, so its countdown keeps time (W9). */
+  /**
+   * Each frame: still open, it is drawn again as the clock passes a whole minute, so its countdown keeps time (W9).
+   * Shut in the town, the board's art is painted ahead a little (owner, 2026-12-12): both tabs' notices wanted again
+   * whenever the store has changed, so the window opens on what is painted already.
+   */
   sync(): void {
-    if (this.isOpen() && timeLeftSpan(this.now()) !== this.drawnSpan) this.redraw();
+    if (this.isOpen()) {
+      if (timeLeftSpan(this.now()) !== this.drawnSpan) this.redraw();
+      return;
+    }
+    const warmer = this.deps.warmer;
+    if (!warmer || !this.inTown) return;
+    const state = this.store.getState();
+    if (state !== this.warmedFor) {
+      this.warmedFor = state;
+      const now = this.now();
+      const notices = (["daily", "weekly"] as const).flatMap((tab) => noticeBoardView(state, tab, null, now, this.deps.definitions).notices);
+      warmer.want(notices);
+    }
+    warmer.work();
   }
 
   /** A move over the UI scene, with what Phaser lists under it: the open window's, unless another piece is on top. */

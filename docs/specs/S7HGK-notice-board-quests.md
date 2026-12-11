@@ -982,6 +982,8 @@ Accept's (W15). All four are made in code (`game-client/tools/sfx/paperRustle.mj
 
 *(Owner, 2026-12-12: notices and the board look old and worn; no notice looks dimmer than another; the chosen one is outlined.)*
 
+*(Owner, 2026-12-12: darker real-grained old wood with chips and holes; realistic nails; parchment that is not flat; hand-written ink lettering.)*
+
 #### C. Content: the eighteen board quests
 
 W20. Each shipped board quest gets the rarity and summary below. The rarity follows the reward size

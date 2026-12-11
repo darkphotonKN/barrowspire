@@ -17,6 +17,7 @@
      docs/design-guideline.md "Typography". */
   --font-heading: var(--font-pirata), 'Pirata One', 'UnifrakturMaguntia', Georgia, serif;
   --font-body: var(--font-garamond), 'EB Garamond', Georgia, serif;
+  --font-notice: var(--font-fondamento), 'Fondamento', Georgia, serif;
 
   /* ── Palette: Barrow Vellum (the web UI palette) ───────────────────────
      ADR-0013: this block and src/utils/theme.ts are the ONLY places a raw

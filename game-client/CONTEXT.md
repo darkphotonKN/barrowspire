@@ -1088,14 +1088,18 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   the **Daily tab** and **Weekly tab** and the **board countdown**, the shown tab's **notices** pinned on
   it, and the **details pane** on its right. Holds the player still, as a card did. *Avoid* "board
   card" for it (the card it replaced) and "quest board".
-- **Notice** (the same Change): one board quest as a paper pinned in the notice board window, slightly
-  askew, old and worn (torn, stained, creased) in one of three paper hues of one brightness by its quest
-  id, showing its name and its **notice summary**, with a pin, a
-  wax seal and a border in its **notice rarity**'s colour. Its state shows on it: plain when
+- **Notice** (the same Change): one board quest as a sheet of aged parchment pinned to the notice board
+  window's old wood, slightly askew, torn, burnt at its edges, creased and curling, in one of three paper
+  hues of one brightness, painted by its quest id; its name and its **notice summary** written on it in
+  the **notice hand**, with a pin, a wax seal and a border in its **notice rarity**'s colour. Its state shows on it: plain when
   available, a **Taken stamp** when held in progress, a glow and "?" when ready to turn in, faded with a
   **Done stamp** when done this period. In the player's words and inside the window's own code,
   "notice"; anywhere else always **board notice** (`boardNotice`), since a bare "notice" is a screen
   line (`questNotices.ts`, the town's notice line) and the disconnect notice is a panel.
+- **Notice hand** (owner, 2026-12-12): the hand-written face a notice's name and summary are written in
+  (Fondamento, `CANVAS_FONT.notice`, `noticeHand.ts`), on the board's notices alone; the details pane and
+  the rest of the window stay in the body serif. *Avoid* "notice font" for the rule (the guideline's "The
+  notice hand").
 - **Notice rarity**: a board quest's rarity (game-service's **rarity**, `rarity` in the golden), shown
   in the gear's five rarity colours (`palette.rarity`) on a notice's pin head, seal, border and name,
   and in words in the details pane. Its five names, `common` to `legendary`, are the colour tokens'

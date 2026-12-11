@@ -44,8 +44,8 @@ import { iconSheet } from "@/render/art/itemIcons";
 import { artSprite } from "@/render/art/phaser";
 import { wearLook } from "@/render/art/potionLooks";
 import { fillMaskArea, maskInView, viewport } from "@/render/viewport";
-import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
-import { fitTextWidth } from "./fitText";
+import { CANVAS_FONT, mix, palette, shade, toCss } from "@/utils/canvasPalette";
+import { canvasFontLoaded, canvasFontReady } from "@/render/canvasFont";
 import { INVENTORY_TAB_GAP } from "./gearOverlayLayout";
 import type { Rect } from "./hudCornerLayout";
 import { buildItemTip, buildNameTip, type ItemTip } from "./itemTip";
@@ -53,7 +53,9 @@ import { bodyScrollThumb } from "./letterPanelLayout";
 import { drawPanelFrame, drawPanelTitle, lightClose, type FrameRect } from "./panelFrame";
 import { listPage } from "./questLogModel";
 import { DETAIL_STEP, detailScroll, detailWrap } from "./questLogLayout";
+import { between, PARCHMENT_PAD, seeded } from "./noticeBoardArt";
 import { NOTICES_PER_PAGE, noticeBoardFrame, paperIn, type NoticeBoardFrame } from "./noticeBoardLayout";
+import { noticeArt, noticePin, type NoticeTextures } from "./noticeBoardTextures";
 import {
   noticeBoardKey,
   noticeSeed,
@@ -65,7 +67,7 @@ import {
   type NoticeRewardItem,
 } from "./noticeBoardModel";
 import { uiGround } from "./uiGround";
-import type { NoticeBoardPiece, NoticeBoardWiring } from "./uiSceneNoticeBoard";
+import type { NoticeBoardPiece, NoticeBoardWiring, NoticeWarmer } from "./uiSceneNoticeBoard";
 
 /** The window's depths (ADR-0086 Decision 4): its ground and frame, then the board, its notices and words over them. */
 export const NOTICE_BOARD_DEPTH = 1450;
@@ -148,6 +150,9 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
   /** The reward under the pointer, and its item tip. */
   private tipped?: { item: NoticeRewardItem; tip: ItemTip };
   private unwatchScale?: () => void;
+  /** The render scale the window was last built at, and its watch on the view while open. */
+  private builtScale = 0;
+  private unwatchView?: () => void;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -166,12 +171,23 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     this.scroll = 0;
     this.shownChosen = undefined;
     this.shownTab = undefined;
+    // the papers and the wood are painted at the render scale: built again at a new one
+    this.unwatchView = viewport.onChange((now) => {
+      if (this.shown && this.drawnKey && now.renderScale !== this.builtScale) this.rebuild();
+    });
     this.build();
+    // the notices are written in a face no DOM text loads: drawn again once it has come (owner, 2026-12-12)
+    if (!canvasFontLoaded(CANVAS_FONT.notice))
+      void canvasFontReady(CANVAS_FONT.notice).then((ready) => {
+        if (ready && this.shown) this.rebuild();
+      });
   }
 
   close(): void {
     if (!this.shown) return;
     this.shown = false;
+    this.unwatchView?.();
+    this.unwatchView = undefined;
     this.teardown();
     this.litKey = undefined;
   }
@@ -222,6 +238,8 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
 
   destroy(): void {
     this.shown = false;
+    this.unwatchView?.();
+    this.unwatchView = undefined;
     this.teardown();
   }
 
@@ -240,6 +258,7 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     const view = this.view;
     if (!view) return;
     this.drawnKey = noticeBoardKey(view);
+    this.builtScale = viewport.renderScale;
     this.parts = [];
     this.hits = [];
     const frame = noticeBoardFrame(viewport);
@@ -249,8 +268,8 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
     const chromeGraphics = this.scene.add.graphics();
     const { close, glyph } = drawPanelFrame(this.scene, chromeGraphics, panel);
     this.closeMark = { box: close, glyph, lit: false };
-    drawBoard(chromeGraphics, frame.board);
-    const chrome = this.scene.add.container(0, 0, [chromeGraphics, drawPanelTitle(this.scene, panel, NOTICE_BOARD_TITLE), glyph]);
+    const wood = drawBoard(this.scene, frame.board);
+    const chrome = this.scene.add.container(0, 0, [chromeGraphics, wood, drawPanelTitle(this.scene, panel, NOTICE_BOARD_TITLE), glyph]);
     chrome.setDepth(NOTICE_BOARD_DEPTH).setScrollFactor(0);
     this.parts.push(chrome);
 
@@ -570,197 +589,23 @@ export class NoticeBoardPanel implements NoticeBoardPiece {
   }
 }
 
-// ---- the board and its notices, drawn in code (W7, W8, W11; owner 2026-12-12, old and worn) ----
-
-/** A small seeded random source (mulberry32): the same seed, the same run of numbers in [0, 1), so wear never reshuffles. */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** A number in [from, to) off a seeded source. */
-const between = (rnd: () => number, from: number, to: number) => from + rnd() * (to - from);
-
-type Point = { x: number; y: number };
-
-/** A rect's corners, top-left first, clockwise; the inward normal of the edge leaving each; that edge's direction. */
-const INWARD: readonly [number, number][] = [
-  [0, 1],
-  [-1, 0],
-  [0, -1],
-  [1, 0],
-];
-const ALONG: readonly [number, number][] = [
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-  [0, -1],
-];
-
-/** A corner's cut: a jagged tear or a straight fold line, `size` px from the corner along each edge. */
-interface CornerCut {
-  corner: number;
-  size: number;
-  jagged: boolean;
-}
+// ---- the board and its notices (W7, W8, W11; owner 2026-12-12: old dark wood, real nails, parchment, a hand) ----
 
 /**
- * A ragged outline round `rect`: points every `step` px along each edge, each pulled in by up to `rough` px, a
- * corner cut where `cuts` says (torn jagged, or folded straight), all off `rnd`. Every point stays inside the rect.
+ * The wooden board (W7): its old dark wood painted once per size and render scale (`noticeBoardArt.ts`, owner
+ * 2026-12-12: real grain flowing round its knots, planks a shade apart with dark gaps between, weathered, chipped,
+ * a knot hole and worm holes, a broken corner, hand-forged nails rusting into it), laid over `board`.
  */
-function raggedOutline(rnd: () => number, rect: Rect, step: number, rough: number, cuts: readonly CornerCut[] = []): Point[] {
-  const { x, y, width: w, height: h } = rect;
-  const corners: Point[] = [
-    { x, y },
-    { x: x + w, y },
-    { x: x + w, y: y + h },
-    { x, y: y + h },
-  ];
-  const cutAt = (c: number) => cuts.find((k) => k.corner === c);
-  const points: Point[] = [];
-  for (let e = 0; e < 4; e++) {
-    const a = corners[e];
-    const [dx, dy] = ALONG[e];
-    const [nx, ny] = INWARD[e];
-    const len = e % 2 === 0 ? w : h;
-    const cut = cutAt(e);
-    if (cut) {
-      // the corner's own cut: from the end of the edge before it to the start of this one
-      const [px, py] = INWARD[e];
-      const s = cut.size;
-      const at = (back: number, on: number) => ({ x: a.x + px * back + dx * on, y: a.y + py * back + dy * on });
-      points.push(at(s, 0));
-      if (cut.jagged) points.push(at(s * between(rnd, 0.45, 0.6), s * between(rnd, 0.3, 0.42)), at(s * between(rnd, 0.15, 0.25), s * between(rnd, 0.62, 0.78)));
-    }
-    const from = cut ? cut.size : 0;
-    const end = cutAt((e + 1) % 4);
-    const to = len - (end ? end.size : 0);
-    const n = Math.max(2, Math.round((to - from) / step));
-    for (let i = 0; i < n; i++) {
-      const t = from + ((to - from) * i) / n;
-      const pull = i === 0 && !cut ? 0 : rnd() * rough;
-      points.push({ x: a.x + dx * t + nx * pull, y: a.y + dy * t + ny * pull });
-    }
-  }
-  return points;
+export function drawBoard(scene: NoticeStage, board: Rect): Phaser.GameObjects.Image {
+  const key = noticeArt(scene.textures).wood(board, viewport.renderScale);
+  return scene.add.image(board.x, board.y, key).setOrigin(0, 0).setDisplaySize(Math.round(board.width), Math.round(board.height));
 }
 
-/** How many planks the board is laid in, and its rim. */
-const PLANKS = 5;
-const RIM = 4;
-/** The board's wear is the same on every redraw: its seed, mixed with its size. */
-const BOARD_SEED = 0x6b6f6172;
-
-/**
- * The wooden board (W7), old and dirty (owner, 2026-12-12): weathered planks laid across, each a shade apart, with
- * a lit top edge, a seam, grain and pale scratches; grime darkening it toward its rim and streaks run down from its
- * top; old nail holes and pin marks, and torn scraps of old notices still pinned along its edges; a dark rim and a
- * nail at each corner. Its wear is fixed by its size alone, so a redraw never reshuffles it.
- */
-export function drawBoard(g: Phaser.GameObjects.Graphics, board: Rect): void {
-  const wood = palette.noticeBoard;
-  const rnd = seeded(BOARD_SEED ^ Math.imul(Math.round(board.width), 73856093) ^ Math.imul(Math.round(board.height), 19349663));
-  const right = board.x + board.width;
-  const bottom = board.y + board.height;
-  g.fillStyle(wood.wood, 1);
-  g.fillRect(board.x, board.y, board.width, board.height);
-  const plank = board.height / PLANKS;
-  for (let i = 0; i < PLANKS; i++) {
-    const top = board.y + i * plank;
-    // each plank weathered a shade apart
-    g.fillStyle(rnd() < 0.5 ? wood.grime : wood.woodLit, between(rnd, 0.04, 0.12));
-    g.fillRect(board.x, top, board.width, plank);
-    g.lineStyle(1, wood.woodLit, 0.4);
-    g.lineBetween(board.x, top + 1.5, right, top + 1.5);
-    // the grain: long strokes along the plank
-    for (let k = 0; k < 6; k++) {
-      g.lineStyle(1, wood.woodGrain, between(rnd, 0.45, 0.85));
-      const gy = top + between(rnd, 4, plank - 3);
-      const from = board.x + between(rnd, 0, board.width * 0.6);
-      g.lineBetween(from, gy, Math.min(right, from + between(rnd, board.width * 0.2, board.width * 0.6)), gy + between(rnd, -1, 1));
-    }
-    // a knot
-    if (rnd() < 0.7) {
-      g.lineStyle(1, wood.woodGrain, 0.8);
-      g.strokeEllipse(board.x + between(rnd, 30, board.width - 30), top + plank / 2, between(rnd, 8, 16), between(rnd, 4, 7));
-    }
-    if (i > 0) {
-      g.lineStyle(2, wood.woodDark, 0.95);
-      g.lineBetween(board.x, top, right, top);
-    }
-  }
-  // pale scratches across the wood
-  for (let k = 0; k < 14; k++) {
-    g.lineStyle(1, wood.woodLit, between(rnd, 0.15, 0.35));
-    const sx = between(rnd, board.x + 10, right - 40);
-    const sy = between(rnd, board.y + 10, bottom - 10);
-    const len = between(rnd, 8, 34);
-    const slope = between(rnd, -0.5, 0.5);
-    g.lineBetween(sx, sy, sx + len, sy + len * slope);
-  }
-  // streaks run down from the top, and grime darkening the board toward its rim
-  for (let k = 0; k < 10; k++) {
-    g.fillStyle(wood.grime, between(rnd, 0.08, 0.18));
-    g.fillRect(between(rnd, board.x + RIM, right - 10), board.y + RIM, between(rnd, 3, 9), between(rnd, 30, board.height * 0.4));
-  }
-  // smudges of dirt, drawn out along the grain
-  for (let k = 0; k < 9; k++) {
-    g.fillStyle(wood.grime, between(rnd, 0.05, 0.1));
-    g.fillEllipse(between(rnd, board.x + 40, right - 40), between(rnd, board.y + 20, bottom - 20), between(rnd, 40, 110), between(rnd, 10, 24));
-  }
-  for (let k = 0; k < 10; k++) {
-    const inset = RIM + 2 + k * 3;
-    g.lineStyle(4, wood.grime, 0.075);
-    g.strokeRect(board.x + inset, board.y + inset, board.width - 2 * inset, board.height - 2 * inset);
-  }
-  // old nail holes and pin marks
-  for (let k = 0; k < 16; k++) {
-    g.fillStyle(wood.grime, between(rnd, 0.45, 0.75));
-    g.fillCircle(between(rnd, board.x + 10, right - 10), between(rnd, board.y + 10, bottom - 10), between(rnd, 0.9, 1.6));
-  }
-  for (let k = 0; k < 8; k++) {
-    const px = between(rnd, board.x + 12, right - 12);
-    const py = between(rnd, board.y + 12, bottom - 12);
-    g.lineStyle(1, wood.woodLit, 0.25);
-    g.strokeCircle(px, py, 2.6);
-    g.fillStyle(wood.grime, 0.6);
-    g.fillCircle(px, py, 1.1);
-  }
-  // torn scraps of old notices still pinned along the edges, in the papers' tones, never a rarity colour
-  const tones = [wood.paperPale, wood.paperWarm, wood.paperAshen];
-  for (let k = 0; k < 6; k++) {
-    const sw = between(rnd, 12, 26);
-    const sh = between(rnd, 9, 20);
-    const side = k % 4;
-    const sx = side === 1 ? right - RIM - 4 - sw : side === 3 ? board.x + RIM + 4 : between(rnd, board.x + RIM + 4, right - RIM - 4 - sw);
-    const sy = side === 0 ? board.y + RIM + 4 : side === 2 ? bottom - RIM - 4 - sh : between(rnd, board.y + RIM + 4, bottom - RIM - 4 - sh);
-    const scrap = raggedOutline(rnd, { x: sx, y: sy, width: sw, height: sh }, 4, 1.4, [{ corner: Math.floor(rnd() * 4), size: Math.min(sw, sh) * 0.45, jagged: true }]);
-    g.fillStyle(tones[k % tones.length], between(rnd, 0.3, 0.5));
-    g.fillPoints(scrap as Phaser.Math.Vector2[], true);
-    g.fillStyle(wood.grime, 0.7);
-    g.fillCircle(sx + sw / 2, sy + 3, 1.2);
-  }
-  g.lineStyle(RIM, wood.woodDark, 1);
-  g.strokeRect(board.x + RIM / 2, board.y + RIM / 2, board.width - RIM, board.height - RIM);
-  g.fillStyle(wood.nail, 1);
-  const inset = RIM + 5;
-  for (const [nx, ny] of [
-    [board.x + inset, board.y + inset],
-    [right - inset, board.y + inset],
-    [board.x + inset, bottom - inset],
-    [right - inset, bottom - inset],
-  ])
-    g.fillCircle(nx, ny, 2.5);
-}
-
-/** What a notice is drawn with: a scene's factory, the UI scene's or the gallery's. */
-export type NoticeStage = { add: Pick<Phaser.GameObjects.GameObjectFactory, "graphics" | "text" | "container"> };
+/** What a notice is drawn with: a scene's factory and its textures, the UI scene's or the gallery's. */
+export type NoticeStage = {
+  add: Pick<Phaser.GameObjects.GameObjectFactory, "graphics" | "text" | "container" | "image">;
+  textures: NoticeTextures;
+};
 
 /** A notice drawn: its container, tilted about the paper's middle, and its faint light under the pointer. */
 export interface DrawnNotice {
@@ -769,119 +614,37 @@ export interface DrawnNotice {
   hover(on: boolean): void;
 }
 
-/** The name's type size, and the least it is cut to before it takes an ellipsis (a long name, Edge States). */
-const NAME_PX = 14;
-const NAME_LEAST_PX = 11;
-/** Room a name and a summary keep from the paper's sides. */
-const NAME_MARGIN = 12;
-const SUMMARY_MARGIN = 14;
 /** The pin's head, the wax seal's body and how far it stands in from the paper's corner. */
 const PIN_R = 5;
 const SEAL_R = 10;
 const SEAL_IN = 22;
-/** The border's inset from the paper's edge. */
-const BORDER_IN = 7;
 /** A done notice's fade. */
 const DONE_ALPHA = 0.5;
 /** A stamp's slant, in radians, and where it stands down the paper. */
 const STAMP_SLANT = -0.22;
 const STAMP_AT = 0.2;
-/** A paper's ragged edge: a point every this many px, each pulled in by up to this many. */
-const EDGE_STEP = 7;
-const EDGE_ROUGH = 2.6;
-/** The torn corner's bite and the folded corner's, in px along each edge. */
-const TEAR = [12, 18] as const;
-const FOLD = [9, 14] as const;
-/** The corners a tear may take: not the top right, where a ready notice's "?" stands. */
-const TEARABLE = [0, 2, 3] as const;
-/** The most a stain darkens the paper anywhere under the words, as a share toward the stain tone (the ink is checked against it). */
-export const STAIN_MOST = 0.25;
-
-const PAPER_TONE = (paper: Notice["paper"]): number =>
-  ({ pale: palette.noticeBoard.paperPale, warm: palette.noticeBoard.paperWarm, ashen: palette.noticeBoard.paperAshen })[paper];
 
 /**
- * The paper's wear (owner, 2026-12-12), off `rnd`, inside the paper `left, top, w, h`: its age darkening toward
- * its edges, a water ring or two, a blotch, foxing, a crease across it and old pin holes. Every stain is faint
- * enough that the summary's faded ink still reads over it (`STAIN_MOST`).
- */
-function wearPaper(g: Phaser.GameObjects.Graphics, rnd: () => number, left: number, top: number, w: number, h: number): void {
-  const ink = palette.noticeBoard;
-  // age toward the edges
-  for (const [inset, width, alpha] of [
-    [3, 6, 0.1],
-    [7, 6, 0.05],
-  ]) {
-    g.lineStyle(width, ink.paperStain, alpha);
-    g.strokeRect(left + inset, top + inset, w - 2 * inset, h - 2 * inset);
-  }
-  // water rings: a faint wash and its tide line
-  const rings = 1 + Math.floor(rnd() * 2);
-  for (let k = 0; k < rings; k++) {
-    const r = between(rnd, 9, 18);
-    const cx = between(rnd, left + r + 4, left + w - r - 4);
-    const cy = between(rnd, top + h * 0.35, top + h - r - 6);
-    g.fillStyle(ink.paperStain, 0.07);
-    g.fillCircle(cx, cy, r);
-    g.lineStyle(1.2, ink.paperStain, 0.32);
-    g.strokeCircle(cx, cy, r);
-  }
-  // a blotch
-  const br = between(rnd, w * 0.07, w * 0.13);
-  g.fillStyle(ink.paperStain, 0.12);
-  g.fillCircle(between(rnd, left + br + 4, left + w - br - 4), between(rnd, top + h * 0.5, top + h - br - 4), br);
-  // foxing: a few small brown specks
-  const specks = 4 + Math.floor(rnd() * 4);
-  g.fillStyle(ink.paperStain, 0.35);
-  for (let k = 0; k < specks; k++) g.fillCircle(between(rnd, left + 6, left + w - 6), between(rnd, top + 6, top + h - 6), between(rnd, 0.6, 1.5));
-  // a crease across it, its dark fold and its lit side
-  if (rnd() < 0.5) {
-    const cy = top + h * between(rnd, 0.38, 0.62);
-    const tilt = between(rnd, -3, 3);
-    g.lineStyle(1, ink.paperEdge, 0.4);
-    g.lineBetween(left + 3, cy, left + w - 3, cy + tilt);
-    g.lineStyle(1, ink.paperLit, 0.5);
-    g.lineBetween(left + 3, cy + 1, left + w - 3, cy + tilt + 1);
-  } else {
-    const cx = left + w * between(rnd, 0.35, 0.65);
-    const tilt = between(rnd, -3, 3);
-    g.lineStyle(1, ink.paperEdge, 0.4);
-    g.lineBetween(cx, top + 3, cx + tilt, top + h - 3);
-    g.lineStyle(1, ink.paperLit, 0.5);
-    g.lineBetween(cx + 1, top + 3, cx + tilt + 1, top + h - 3);
-  }
-  // old pin holes near the top, from pinnings before
-  g.fillStyle(ink.ink, 0.5);
-  for (let k = 0; k < 2; k++) g.fillCircle(between(rnd, left + 14, left + w - 14), between(rnd, top + 4, top + 12), 0.9);
-}
-
-/**
- * One notice (W7, W8, W11), centred on `at`, `size` its paper, tilted by its quest id. The paper old and worn
- * (owner, 2026-12-12): its edges torn ragged, one corner torn away and another folded over, aged toward its
- * edges, stained, foxed and creased, all fixed by its quest id; in its own hue, one brightness for every
- * paper, so none reads dimmer than another, and never a rarity colour. Its border, pin head and wax seal in its
- * rarity's colour; its name in that colour with a dark ink stroke, fitted to the paper, and its summary wrapped
- * under it in faded ink. Its state on it: a Taken stamp, the ready glow and "?" in the quest marks' colour, or
- * faded with a Done stamp. `chosen` outlines it in brass (W13). The gallery's notices card draws with it too (W19).
+ * One notice (W7, W8, W11), centred on `at`, `size` its paper, tilted by its quest id. Its parchment (owner,
+ * 2026-12-12: aged, mottled, foxed, burnt at its torn edges, wrinkled and creased, a corner curled up off the board,
+ * its border ruled in its rarity's ink) painted once per quest and render scale (`noticeBoardTextures.ts`); in its
+ * own hue, one brightness for every paper, so none reads dimmer than another, and never filled with a rarity colour.
+ * Its words written on it by hand (the notice hand, `CANVAS_FONT.notice`): its name in its rarity's ink with a fine
+ * dark edge, fitted to the paper, and its summary wrapped under it in brown-black ink, each line its own slight
+ * wander and strength, the ink bled a hair into the paper and the paper's grain (its tooth) showing through it; a
+ * blot of ink on some. Pinned by a domed tack whose head is its rarity's colour, a wax seal of that colour pressed
+ * at its foot (W8). Its state on it: a Taken stamp, the ready glow and "?" in the quest marks' colour, or faded with a
+ * Done stamp. `chosen` outlines it in brass (W13). The gallery's notices card draws with it too (W19).
  */
 export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, size: { width: number; height: number }, notice: Notice, chosen: boolean): DrawnNotice {
   const ink = palette.noticeBoard;
   const rarity = palette.rarity[notice.rarity];
-  const rnd = seeded(noticeSeed(notice.id));
-  const w = size.width;
-  const h = size.height;
+  const w = Math.round(size.width);
+  const h = Math.round(size.height);
   const left = -w / 2;
   const top = -h / 2;
   const light = scene.add.graphics();
-  const g = scene.add.graphics();
-
-  // a corner torn away and another folded over, fixed by its id
-  const torn = TEARABLE[Math.floor(rnd() * TEARABLE.length)];
-  const folds = [0, 1, 2, 3].filter((c) => c !== torn);
-  const folded = folds[Math.floor(rnd() * folds.length)];
-  const tear: CornerCut = { corner: torn, size: between(rnd, ...TEAR), jagged: true };
-  const fold: CornerCut = { corner: folded, size: between(rnd, ...FOLD), jagged: false };
-  const outline = raggedOutline(rnd, { x: left, y: top, width: w, height: h }, EDGE_STEP, EDGE_ROUGH, [tear, fold]);
+  const glow = scene.add.graphics();
 
   // the ready glow round the paper, in the quest marks' colour (W11)
   if (notice.state === "ready")
@@ -890,88 +653,35 @@ export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, siz
       [4, 3, 0.32],
       [1.5, 1.5, 0.85],
     ]) {
-      g.lineStyle(width, palette.markerFunction, alpha);
-      g.strokeRect(left - pad, top - pad, w + 2 * pad, h + 2 * pad);
+      glow.lineStyle(width, palette.markerFunction, alpha);
+      glow.strokeRect(left - pad, top - pad, w + 2 * pad, h + 2 * pad);
     }
-  // its shadow on the wood, then the paper
-  g.fillStyle(ink.shadow, 0.45);
-  g.fillPoints(outline.map((p) => ({ x: p.x + 3, y: p.y + 4 })) as Phaser.Math.Vector2[], true);
-  g.fillStyle(PAPER_TONE(notice.paper), 1);
-  g.fillPoints(outline as Phaser.Math.Vector2[], true);
-  wearPaper(g, rnd, left, top, w, h);
-  g.lineStyle(1, ink.paperEdge, 0.85);
-  g.strokePoints(outline as Phaser.Math.Vector2[], true, true);
-  // the folded corner: its flap laid back over the paper, and the fold's shadow line
-  {
-    const c = fold.corner;
-    const corner = [
-      { x: left, y: top },
-      { x: left + w, y: top },
-      { x: left + w, y: top + h },
-      { x: left, y: top + h },
-    ][c];
-    const [ix, iy] = INWARD[c];
-    const [ax, ay] = ALONG[c];
-    const s = fold.size;
-    const a = { x: corner.x + ix * s, y: corner.y + iy * s };
-    const b = { x: corner.x + ax * s, y: corner.y + ay * s };
-    const tip = { x: corner.x + (ix + ax) * s, y: corner.y + (iy + ay) * s };
-    g.fillStyle(ink.paperEdge, 0.75);
-    g.fillTriangle(a.x, a.y, b.x, b.y, tip.x, tip.y);
-    g.lineStyle(1, ink.shadow, 0.5);
-    g.lineBetween(a.x, a.y, b.x, b.y);
-  }
-  // the border in its rarity's colour (W8), its torn corner cut short of the tear
-  g.lineStyle(1.5, rarity, 1);
-  g.strokePoints(borderOutline(left, top, w, h, tear) as Phaser.Math.Vector2[], true, true);
-  // the pin, its head in its rarity's colour, a glint of the paper's light on it
-  const pin = { x: 0, y: top + 9 };
-  g.fillStyle(ink.shadow, 0.5);
-  g.fillCircle(pin.x + 1.5, pin.y + 2, PIN_R - 0.5);
-  g.fillStyle(rarity, 1);
-  g.fillCircle(pin.x, pin.y, PIN_R);
-  g.lineStyle(1, ink.ink, 0.7);
-  g.strokeCircle(pin.x, pin.y, PIN_R);
-  g.fillStyle(ink.paperLit, 0.65);
-  g.fillCircle(pin.x - 1.6, pin.y - 1.6, 1.6);
-  // the wax seal at the foot's right, in its rarity's colour, a ring and a cross pressed into it
-  const seal = { x: left + w - SEAL_IN, y: top + h - SEAL_IN };
-  g.fillStyle(rarity, 1);
-  g.fillCircle(seal.x, seal.y, SEAL_R);
-  g.fillCircle(seal.x + 8, seal.y + 6, 3);
-  g.fillCircle(seal.x - 9, seal.y + 4, 2.5);
-  g.fillCircle(seal.x + 3, seal.y - 9, 2.5);
-  g.lineStyle(1.2, ink.ink, 0.45);
-  g.strokeCircle(seal.x, seal.y, SEAL_R - 3.5);
-  g.lineBetween(seal.x - 3, seal.y, seal.x + 3, seal.y);
-  g.lineBetween(seal.x, seal.y - 3, seal.x, seal.y + 3);
+  // the parchment, its shadow on the wood with it, and its words written on it by hand
+  const art = noticeArt(scene.textures);
+  const scale = viewport.renderScale;
+  const paper = scene.add
+    .image(left - PARCHMENT_PAD, top - PARCHMENT_PAD, art.paper(notice, { width: w, height: h }, scale))
+    .setOrigin(0, 0)
+    .setDisplaySize(w + 2 * PARCHMENT_PAD, h + 2 * PARCHMENT_PAD);
+  const hand = CANVAS_FONT.notice;
+  const writing = scene.add
+    .image(left, top, art.words(notice, { width: w, height: h }, scale, hand, canvasFontLoaded(hand)))
+    .setOrigin(0, 0)
+    .setDisplaySize(w, h);
+  // a blot of ink dropped on some, below the words
+  const blot = scene.add.graphics();
+  const rnd = seeded(noticeSeed(notice.id) ^ 0x626c6f74);
+  if (rnd() < 0.6) inkBlot(blot, rnd, left + w * between(rnd, 0.18, 0.5), top + h * between(rnd, 0.78, 0.86));
+  const words: Phaser.GameObjects.GameObject[] = [writing];
+  if (notice.state === "taken") words.push(stamp(scene, "TAKEN", h * STAMP_AT));
+  if (notice.state === "done") words.push(stamp(scene, "DONE", h * STAMP_AT));
+  // what stands on the paper: the tack and the seal
+  const pins = scene.add.graphics();
+  const pin = noticePin({ width: w, height: h });
+  tack(pins, left + pin.x, top + pin.y, rarity);
+  seal(pins, rnd, left + w - SEAL_IN, top + h - SEAL_IN, rarity);
 
-  // the name in its rarity's colour, a dark ink stroke round it so every tier reads on every paper (W8)
-  const name = scene.add
-    .text(0, top + 20, notice.name, {
-      fontFamily: CANVAS_FONT.body,
-      fontSize: `${NAME_PX}px`,
-      fontStyle: "bold",
-      color: toCss(rarity),
-      stroke: toCss(ink.ink),
-      strokeThickness: 3,
-    })
-    .setOrigin(0.5, 0);
-  fitName(name, notice.name, w - 2 * NAME_MARGIN);
-  const summary = scene.add
-    .text(0, name.y + name.height + 6, notice.summary, {
-      fontFamily: CANVAS_FONT.body,
-      fontSize: "11px",
-      fontStyle: "italic",
-      color: toCss(ink.inkFaded),
-      align: "center",
-      lineSpacing: 2,
-      wordWrap: { width: w - 2 * SUMMARY_MARGIN, useAdvancedWrap: true },
-    })
-    .setOrigin(0.5, 0);
-  const parts: Phaser.GameObjects.GameObject[] = [light, g, name, summary];
-  if (notice.state === "taken") parts.push(stamp(scene, "TAKEN", h * STAMP_AT));
-  if (notice.state === "done") parts.push(stamp(scene, "DONE", h * STAMP_AT));
+  const parts: Phaser.GameObjects.GameObject[] = [light, glow, paper, blot, ...words, pins];
   if (notice.state === "ready")
     parts.push(
       scene.add
@@ -1006,21 +716,82 @@ export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, siz
   return { container, hover: lightUp };
 }
 
-/** The border's outline, `BORDER_IN` inside the paper, its torn corner cut short of the tear so it never runs over the wood. */
-function borderOutline(left: number, top: number, w: number, h: number, tear: CornerCut): Point[] {
-  const corners: Point[] = [
-    { x: left, y: top },
-    { x: left + w, y: top },
-    { x: left + w, y: top + h },
-    { x: left, y: top + h },
-  ];
-  const k = Math.max(2 * BORDER_IN, tear.size * 0.8 + 4);
-  return corners.flatMap((corner, c) => {
-    const [ix, iy] = INWARD[c];
-    const [ax, ay] = ALONG[c];
-    const at = (back: number, on: number) => ({ x: corner.x + ix * back + ax * on, y: corner.y + iy * back + ay * on });
-    return c === tear.corner ? [at(k - BORDER_IN, BORDER_IN), at(BORDER_IN, k - BORDER_IN)] : [at(BORDER_IN, BORDER_IN)];
+/** A blot of the summary's ink: a drop, its spatter round it, and the wash it soaked into the paper. */
+function inkBlot(g: Phaser.GameObjects.Graphics, rnd: () => number, x: number, y: number): void {
+  const ink = palette.noticeBoard.inkFaded;
+  const r = between(rnd, 1.4, 2.4);
+  g.fillStyle(ink, 0.12);
+  g.fillCircle(x + 0.4, y + 0.3, r * 2);
+  g.fillStyle(ink, 0.62);
+  g.fillCircle(x, y, r);
+  g.fillCircle(x + between(rnd, -1, 1) * r * 0.6, y + between(rnd, -1, 1) * r * 0.5, r * 0.7);
+  for (let k = 0, n = 3 + Math.floor(rnd() * 3); k < n; k++) {
+    const turn = rnd() * Math.PI * 2;
+    const far = between(rnd, 1.6, 3.6) * r;
+    g.fillCircle(x + Math.cos(turn) * far, y + Math.sin(turn) * far, between(rnd, 0.35, 0.8));
+  }
+}
+
+/**
+ * A domed tack pushed through the paper (W8: its head in its rarity's colour): its soft shadow cast down and right,
+ * its rim dark, its dome lit toward the top left, a glint, the light thrown back along its lower edge.
+ */
+function tack(g: Phaser.GameObjects.Graphics, x: number, y: number, rarity: number): void {
+  const ink = palette.noticeBoard;
+  for (const [dx, dy, grow, alpha] of [
+    [2.6, 3.2, 1.4, 0.12],
+    [2.1, 2.6, 0.6, 0.18],
+    [1.6, 2, -0.4, 0.28],
+  ]) {
+    g.fillStyle(ink.shadow, alpha);
+    g.fillCircle(x + dx, y + dy, PIN_R + grow);
+  }
+  g.fillStyle(shade(rarity, 0.55), 1);
+  g.fillCircle(x, y, PIN_R);
+  g.fillStyle(rarity, 1);
+  g.fillCircle(x - 0.35, y - 0.35, PIN_R - 0.8);
+  g.fillStyle(mix(rarity, ink.paperLit, 0.35), 0.85);
+  g.fillCircle(x - 1.1, y - 1.1, PIN_R * 0.56);
+  g.fillStyle(mix(rarity, ink.paperLit, 0.75), 0.85);
+  g.fillCircle(x - 1.7, y - 1.8, PIN_R * 0.26);
+  g.fillStyle(ink.paperLit, 0.95);
+  g.fillCircle(x - 1.9, y - 2.1, 0.75);
+  g.lineStyle(0.8, mix(rarity, ink.paperLit, 0.3), 0.55);
+  g.beginPath();
+  g.arc(x, y, PIN_R - 1, 0.1 * Math.PI, 0.62 * Math.PI);
+  g.strokePath();
+}
+
+/**
+ * A wax seal of its rarity's colour pressed at the paper's foot (W8): its shadow, the wax spread unevenly with its
+ * drips, dark at its edges, the die's ring and cross pressed into it, lit at their lower lips, a sheen on the wax.
+ */
+function seal(g: Phaser.GameObjects.Graphics, rnd: () => number, x: number, y: number, rarity: number): void {
+  const ink = palette.noticeBoard;
+  const drips = Array.from({ length: 3 + Math.floor(rnd() * 2) }, () => {
+    const turn = rnd() * Math.PI * 2;
+    const far = between(rnd, 0.82, 1.02) * SEAL_R;
+    return { x: x + Math.cos(turn) * far, y: y + Math.sin(turn) * far, r: between(rnd, 2, 3.4) };
   });
+  g.fillStyle(ink.shadow, 0.28);
+  g.fillCircle(x + 1.6, y + 2, SEAL_R + 0.8);
+  g.fillStyle(shade(rarity, 0.4), 1);
+  g.fillCircle(x, y, SEAL_R + 0.6);
+  for (const d of drips) g.fillCircle(d.x, d.y, d.r + 0.6);
+  g.fillStyle(rarity, 1);
+  g.fillCircle(x - 0.5, y - 0.5, SEAL_R - 0.6);
+  for (const d of drips) g.fillCircle(d.x - 0.4, d.y - 0.4, d.r - 0.2);
+  // the die pressed in: the sunken ring and cross in shade, their lower lips lit
+  g.lineStyle(1.5, shade(rarity, 0.45), 0.9);
+  g.strokeCircle(x, y, SEAL_R - 3.8);
+  g.lineBetween(x - 3, y, x + 3, y);
+  g.lineBetween(x, y - 3, x, y + 3);
+  g.lineStyle(0.8, mix(rarity, ink.paperLit, 0.4), 0.7);
+  g.beginPath();
+  g.arc(x, y, SEAL_R - 2.9, 0.05 * Math.PI, 0.7 * Math.PI);
+  g.strokePath();
+  g.fillStyle(mix(rarity, ink.paperLit, 0.45), 0.5);
+  g.fillCircle(x - 3.8, y - 4, 2.2);
 }
 
 /** A stamp across a notice (W11): its word in the stamps' dried red ink in a ruled box, slanted, `y` down from the middle. */
@@ -1033,12 +804,6 @@ function stamp(scene: NoticeStage, word: string, y: number): Phaser.GameObjects.
   box.lineStyle(2, ink, 0.85);
   box.strokeRect(-label.width / 2 - 8, -label.height / 2 - 3, label.width + 16, label.height + 6);
   return scene.add.container(0, y, [box, label]).setRotation(STAMP_SLANT).setAlpha(0.9);
-}
-
-/** A notice's name made to fit its paper (a long name, Edge States): its type stepped down to 11 px, then cut with an ellipsis. */
-function fitName(name: Text, words: string, room: number): void {
-  for (let px = NAME_PX; px > NAME_LEAST_PX && name.width > room; px--) name.setFontSize(px - 1);
-  fitTextWidth(name, words, room);
 }
 
 interface TextLook {
@@ -1069,6 +834,24 @@ function hitKey(hit: Hit): string {
 
 function inside(r: Rect, x: number, y: number): boolean {
   return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
+}
+
+/**
+ * The board's art painted ahead on `scene` (the UI scene): the wood at the window's board and each notice wanted at
+ * its paper, at the render scale now, a few ms each frame `work` is called (`noticeBoardTextures.ts`).
+ */
+export function noticeBoardWarmer(scene: Pick<Phaser.Scene, "textures">): NoticeWarmer {
+  // the scene's textures are read as the work comes, not as the scene is made
+  const art = () => noticeArt(scene.textures);
+  return {
+    want(notices) {
+      const frame = noticeBoardFrame(viewport);
+      art().warm(frame.board, paperIn(frame.cells[0]), notices, viewport.renderScale);
+    },
+    work() {
+      if (art().pending()) art().work();
+    },
+  };
 }
 
 /** The notice board window on `scene` (the UI scene), as `uiSceneNoticeBoard.ts` keeps it. */
