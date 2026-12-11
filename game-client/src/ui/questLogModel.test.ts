@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { HeldQuestPayload } from "@/assets/types/client";
 import type { QuestCommandRefusal } from "@/stores/questStore";
 import { fixtureDefinitions } from "@/data/questItems.fixture";
+import { TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
 import {
   NO_QUESTS,
   PAYING_MARK,
@@ -129,6 +130,21 @@ describe("the log's quest items (FS-JSMBB R27)", () => {
   it("should drop the source line once the objective is met, and give none to an objective that collects nothing", () => {
     expect(hides([5, 0])[0]).toEqual({ label: "Boar Hide", progress: "5 / 5", met: true });
     expect(hides([3, 0])[1]).toEqual({ label: "Tell the Herbwife", progress: "0 / 1", met: false });
+  });
+});
+
+// FS-S7HGK R21: a board quest with a poster shows "Posted by <name>" under its name in the log's pane
+describe("the log's Posted by (FS-S7HGK R21)", () => {
+  const entry = (questId: string) =>
+    questLogView(source([{ quest_id: questId, state: "in_progress", progress: [0] }]), null, null, [], boardDefinitions).entries[0];
+
+  it("should name a board quest's poster by the NPC names table", () => {
+    expect(entry(WOLVES.id).postedBy).toBe("Posted by the Cottar");
+  });
+
+  it("should name none for a plain notice, nor for a quest the board does not give", () => {
+    expect(entry(TALLOW.id).postedBy).toBeNull();
+    expect(entry("thin_the_dead").postedBy).toBeNull();
   });
 });
 

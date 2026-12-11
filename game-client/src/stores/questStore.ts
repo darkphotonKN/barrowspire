@@ -234,6 +234,21 @@ export function questsToTalkAbout(view: QuestListView, npcId: string, definition
   );
 }
 
+/** The notice board's NPC id: a board quest's giver and turn-in NPC (FS-S7HGK R2, R4). */
+export const NOTICE_BOARD = "notice_board";
+
+/**
+ * The board quests done in the current board period (FS-S7HGK R16), each id of `board_done` with its
+ * definition, in the server's order: the notice board's done rows (R22). One the golden lacks is void (R9).
+ * A view without `board_done` has none.
+ */
+export function questsDoneOnBoard(
+  view: Partial<Pick<QuestStoreState, "board_done">>,
+  definitions: QuestDefinitions = questDefinition,
+): QuestDef[] {
+  return (view.board_done ?? []).map((id) => definitions(id)).filter((d): d is QuestDef => d !== undefined);
+}
+
 /** Whether any held quest is ready to turn in: the quest log icon's mark (R53). */
 export function anyReady(view: QuestListView, definitions: QuestDefinitions = questDefinition): boolean {
   return questLog(view, definitions).some((q) => q.state === "ready_to_turn_in");

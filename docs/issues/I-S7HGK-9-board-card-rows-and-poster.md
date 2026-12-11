@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-9
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-2, I-S7HGK-3, I-S7HGK-8]
 labels: [ready-for-agent]
@@ -26,12 +26,12 @@ Every other NPC's card keeps its FS-VHYYH R55 rows and order. An accept that suc
 
 ## Acceptance Criteria
 
-- [ ] The board's rows come in the order ready, in progress, available, done, with the labels above; a done row is faint and its press does nothing and sends nothing.
-- [ ] A held board quest not in today's posting still has its in-progress row.
-- [ ] "Posted by the Cottar" (for example) under the name on the offer card and in the log pane; none for a plain notice.
-- [ ] The board's mark is a question mark for a ready board quest, else an exclamation mark for an available one, else none.
-- [ ] A fresh list redraws an open card's rows and the mark.
-- [ ] vitest, lint, lint:fence and `tsc --noEmit` green.
+- [x] The board's rows come in the order ready, in progress, available, done, with the labels above; a done row is faint and its press does nothing and sends nothing.
+- [x] A held board quest not in today's posting still has its in-progress row.
+- [x] "Posted by the Cottar" (for example) under the name on the offer card and in the log pane; none for a plain notice.
+- [x] The board's mark is a question mark for a ready board quest, else an exclamation mark for an available one, else none.
+- [x] A fresh list redraws an open card's rows and the mark.
+- [x] vitest, lint, lint:fence and `tsc --noEmit` green.
 
 ## Expected files
 

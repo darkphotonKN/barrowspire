@@ -92,6 +92,31 @@ describe("DialogueCard (FS-6J5F3 R15, R16; FS-TQZ5J A2 R29–R31)", () => {
     expect(c.open).toBe(open);
     expect(shown).toHaveLength(before);
   });
+
+  // FS-S7HGK R22: the notice board's done row only tells
+  it("should show a faint choice as one that cannot be picked, and do nothing when it is picked", () => {
+    const { card: c, shown, port } = card();
+    const act = vi.fn();
+    c.talk(
+      { name: "Notice Board" },
+      {
+        line: "New notices are pinned at dawn.",
+        choices: [
+          { id: "done", label: "Wolves at the Fold (done)", register: "faint", act },
+          { id: "leave", label: "Leave", register: "cancel" },
+        ],
+      },
+    );
+    expect(shown[0]?.options[0]).toMatchObject({ register: "faint", enabled: false });
+    const before = shown.length;
+
+    c.pick("done");
+
+    expect(act).not.toHaveBeenCalled();
+    expect(c.open).toBeDefined();
+    expect(shown).toHaveLength(before);
+    expect(port.closed).not.toHaveBeenCalled();
+  });
 });
 
 // FS-29KSH § Change: A resident stops while a player talks to them, R48: the world hears a conversation

@@ -12,6 +12,7 @@
  */
 
 import golden from "./quests.golden.json";
+import { npcName } from "./npcNames";
 
 /**
  * A quest line as the golden carries it (R2): its pages in order, one or more, none empty. A line of one
@@ -122,6 +123,15 @@ const BY_ID: ReadonlyMap<string, QuestDef> = new Map(QUESTS.map((q) => [q.id, q]
 /** A quest's definition, none for an id the golden lacks (R9). */
 export function questDefinition(id: string): QuestDef | undefined {
   return BY_ID.get(id);
+}
+
+/**
+ * A board quest's "Posted by" line (FS-S7HGK R21), naming its poster by the NPC names table, shown under
+ * the quest's name on its offer card and in the quest log's pane; none for a quest with no poster (a plain
+ * notice, and every quest the notice board does not give).
+ */
+export function postedBy(quest: Pick<QuestDef, "poster">, named: (npcId: string) => string = npcName): string | null {
+  return quest.poster ? `Posted by ${named(quest.poster)}` : null;
 }
 
 // ---- the golden's shape ----

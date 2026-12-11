@@ -150,7 +150,8 @@ export class UiDialogueSlot {
    */
   private pick(id: string): void {
     const option = this.option(id);
-    if (!option) return;
+    // a faint row only tells: its press does nothing, not even the refused sound (FS-S7HGK R22)
+    if (!option || option.register === "faint") return;
     if (!option.enabled) return this.bridge.play("menu_error");
     this.played(PICKED[soundOf(option)], () => this.bridge.request({ kind: "pickDialogue", id }));
   }
@@ -180,6 +181,7 @@ export class UiDialogueSlot {
     const tones = MENU_LOOKS[report.world].tones;
     const actionable = shown.options.filter((o) => o.register === "actionable");
     const hint = (option: DialogueOption) => {
+      if (option.register === "faint") return "";
       if (option.register === "cancel") return "  [Esc]";
       if (actionable.length === 1) return "  [E]";
       return `  [${actionable.indexOf(option) + 1}]`;
@@ -191,9 +193,10 @@ export class UiDialogueSlot {
       rows: shown.options.map((option) => ({
         id: option.id,
         label: `${option.label}${hint(option)}`,
-        colour: option.register === "actionable" ? tones.actionable : tones.cancel,
+        colour: option.register === "actionable" ? tones.actionable : option.register === "faint" ? tones.dim : tones.cancel,
         onPick: () => this.pick(option.id),
-        enabled: () => standing.shown.options.find((o) => o.id === option.id)?.enabled ?? false,
+        enabled: () => option.register !== "faint" && (standing.shown.options.find((o) => o.id === option.id)?.enabled ?? false),
+        ...(option.register === "faint" ? { inert: true } : {}),
       })),
       portrait: shown.speaker.portrait ? { ...shown.speaker.portrait } : undefined,
       tones,

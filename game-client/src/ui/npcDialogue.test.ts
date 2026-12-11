@@ -88,4 +88,26 @@ describe("the card's rows tell the interface sounds (FS-WDM0X § Change: Menu, d
     expect(feedback.refused).toHaveBeenCalledTimes(1);
     expect(onPick).not.toHaveBeenCalled();
   });
+
+  // FS-S7HGK R22: the notice board's done row is faint and takes no press, not a refused one
+  it("should tell nothing of a hover or a press on an inert row, and pick nothing", () => {
+    const { scene, made } = recordingStage();
+    const feedback = { hovered: vi.fn(), refused: vi.fn() };
+    const onPick = vi.fn();
+    showDialogueCard(scene, {
+      name: "Notice Board",
+      line: "New notices are pinned at dawn.",
+      rows: [{ id: "quest-wolves", label: "Wolves at the Fold (done)", colour: BARROW_HEX.vellumDark, onPick, enabled: () => false, inert: true }],
+      tones,
+      feedback,
+    });
+    const hit = made.find((m) => m.name === "choice-quest-wolves")!;
+
+    hit.handlers.pointerover();
+    hit.handlers.pointerup();
+
+    expect(feedback.hovered).not.toHaveBeenCalled();
+    expect(feedback.refused).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
+  });
 });

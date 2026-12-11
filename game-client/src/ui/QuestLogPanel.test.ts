@@ -6,6 +6,7 @@ import { ABANDON, ABANDON_ASK, KEEP, NO_QUESTS, PAYING_MARK, READY_MARK, TRACK, 
 import type { QuestLogWiring } from "./uiSceneQuests";
 import type { HeldQuestPayload } from "@/assets/types/client";
 import { fixtureDefinitions } from "@/data/questItems.fixture";
+import { TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
 
 // FS-VHYYH §G R49–R51 (I-VHYYH-13; owner 2026-12-11): the quest log's window on a recording stand-in for the
 // UI scene: the list of titles with their marks, paged past what fits; the chosen quest beside it with every
@@ -189,6 +190,15 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
     const { pane } = opened(questLogView(source(THREE), null, "the_first_stair"));
     expect(pane()).toContain("Its rewards are on their way.");
     expect(pane()).not.toContain(ABANDON);
+  });
+
+  // FS-S7HGK R21: a board quest with a poster names it under its name; a plain notice does not
+  it("should show a board quest's Posted by line right under its name, and none for a plain notice", () => {
+    const board = (questId: string) =>
+      opened(questLogView(source([{ quest_id: questId, state: "in_progress", progress: [0] }]), null, null, [], boardDefinitions)).pane();
+    const words = board(WOLVES.id);
+    expect(words.indexOf("Posted by the Cottar")).toBe(words.indexOf(WOLVES.name) + 1);
+    expect(board(TALLOW.id).some((w) => w.startsWith("Posted by"))).toBe(false);
   });
 
   it("should say so in the list with no quest held, and leave the pane blank", () => {

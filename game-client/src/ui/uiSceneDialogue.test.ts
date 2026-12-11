@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DialogueCardSpec } from "./npcDialogue";
 import {
   GameUiBridge,
@@ -268,6 +268,59 @@ describe("the dialogue card's keys, the UI scene's while it is shown (FS-TQZ5J A
     t.key({ numbered: 0 });
 
     expect(town.asked).toEqual([]);
+  });
+});
+
+// FS-S7HGK R22: the notice board's done rows are faint, take no press and send nothing
+describe("a faint row on the dialogue card (FS-S7HGK R22)", () => {
+  /** The board's card with a done row between an offer and Leave. */
+  const board = (rows: DialogueOption[]): ShownDialogue => ({
+    speaker: { name: "Notice Board" },
+    text: "New notices are pinned at dawn.",
+    options: rows,
+  });
+  const done = option("quest-wolves", "Wolves at the Fold (done)", { register: "faint", enabled: false });
+  const leave = option("leave", "Leave", { register: "cancel" });
+
+  it("should draw a faint row dim and inert, with no key on its label, numbering only the actionable rows", () => {
+    const t = onBridge();
+    t.bridge.report(aTown().report);
+    t.slot.show(board([option("a", "Rats"), done, option("b", "Bell"), leave]));
+
+    const rows = t.shown()!.spec.rows;
+    expect(rows.map((r) => r.label)).toEqual(["Rats  [1]", "Wolves at the Fold (done)", "Bell  [2]", "Leave  [Esc]"]);
+    expect(rows[1].colour).toBe(t.shown()!.spec.tones.dim);
+    expect(rows[1].enabled?.()).toBe(false);
+    expect(rows[1].inert).toBe(true);
+    expect(rows[0].inert).toBeFalsy();
+  });
+
+  it("should send nothing and sound nothing for a press on a faint row", () => {
+    const t = onBridge();
+    const town = aTown();
+    t.bridge.report(town.report);
+    const play = vi.spyOn(t.bridge, "play");
+    t.slot.show(board([done, leave]));
+
+    t.shown()!.spec.rows[0].onPick();
+
+    expect(town.asked).toEqual([]);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("should skip a faint row for its keys: a number the next actionable row, E with none a close", () => {
+    const t = onBridge();
+    const town = aTown();
+    t.bridge.report(town.report);
+    t.slot.show(board([done, option("b", "Bell"), leave]));
+    t.key({ numbered: 0 });
+    t.slot.show(board([done, leave]));
+    t.key({ confirm: true });
+
+    expect(town.asked).toEqual([
+      { kind: "pickDialogue", id: "b" },
+      { kind: "close", window: "dialogue" },
+    ]);
   });
 });
 

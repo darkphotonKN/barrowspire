@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { QuestListPayload } from "@/assets/types/client";
 import { questDefinition, type QuestDef } from "@/data/quests";
+import { ORE, STRAYS, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
 import {
   createQuestStore,
   questLog as logOf,
@@ -95,8 +96,8 @@ const COME: QuestDef = {
   },
 };
 const FIXTURES: Record<string, QuestDef> = { [WORD.id]: WORD, [COME.id]: COME };
-/** The golden, with the fixtures. */
-const defs: QuestDefinitions = (id) => FIXTURES[id] ?? questDefinition(id);
+/** The golden, with the fixtures and the board's (FS-S7HGK). */
+const defs: QuestDefinitions = (id) => FIXTURES[id] ?? boardDefinitions(id);
 const questRows = (
   view: QuestListPayload,
   npcId: string,
@@ -1125,5 +1126,142 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     const after = shown.length;
     store.getState().apply(list());
     expect(shown).toHaveLength(after);
+  });
+});
+
+// FS-S7HGK §E R19, R21, R22: the notice board's card lists every one of the player's board quests for the
+// day with its state, ready, in progress, available, then done (faint, no press, nothing sent), then Leave;
+// an offer card names a board quest's poster under its name.
+
+/** The board's own card (HubScene's NPC_DIALOGUE.notice_board): its line, then its rows, then Leave. */
+const BOARD: Dialogue = {
+  line: "New notices are pinned at dawn.",
+  choices: [{ id: "leave", label: "Leave", register: "cancel", afterRows: true }],
+};
+
+/** A day at the board: Ore ready, Wolves in progress, Tallow available, Strays done. */
+const DAY = list({
+  held: [
+    { quest_id: WOLVES.id, state: "in_progress", progress: [1] },
+    { quest_id: ORE.id, state: "ready_to_turn_in", progress: [4] },
+  ],
+  available: [TALLOW.id],
+  board_done: [STRAYS.id],
+});
+
+describe("the notice board's rows (FS-S7HGK R22)", () => {
+  it("should order the board's rows ready, in progress, available, done", () => {
+    expect(questRows(DAY, "notice_board").map((r) => [r.kind, "definition" in r.quest ? r.quest.definition.id : r.quest.id])).toEqual([
+      ["ready", ORE.id],
+      ["progress", WOLVES.id],
+      ["offer", TALLOW.id],
+      ["done", STRAYS.id],
+    ]);
+  });
+
+  it("should give a held board quest outside today's posting its in-progress row", () => {
+    // Wolves held from an earlier period, not in today's posting: still in progress at the board
+    const view = list({
+      held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [2] }],
+      available: [TALLOW.id, ORE.id],
+    });
+    expect(questRows(view, "notice_board").map((r) => r.kind)).toEqual(["progress", "offer", "offer"]);
+    expect(questRows(view, "notice_board")[0]).toEqual({ kind: "progress", quest: questLog(view)[0] });
+  });
+
+  it("should give no row to a board quest paying out, nor a done row for an id the golden lacks (R9)", () => {
+    const view = list({
+      held: [{ quest_id: ORE.id, state: "paying_out", progress: [4] }],
+      board_done: ["a_removed_notice", STRAYS.id],
+    });
+    expect(questRows(view, "notice_board")).toEqual([{ kind: "done", quest: STRAYS }]);
+  });
+
+  it("should give no other NPC a done row", () => {
+    expect(questRows(list({ board_done: [STRAYS.id] }), "warden")).toEqual([]);
+    expect(questRows(list({ available: [THIN.id], board_done: [STRAYS.id] }), "warden").map((r) => r.kind)).toEqual(["offer"]);
+  });
+});
+
+describe("Posted by on the offer card (FS-S7HGK R21)", () => {
+  it("should name the poster under the quest's name on the offer card", () => {
+    expect(offerPages(WOLVES)).toEqual([
+      ["Wolves at the fold again.", "", "Wolves at the Fold", "Posted by the Cottar", "Wolves put down: 4", "", "Rewards: 60 gold"].join("\n"),
+    ]);
+  });
+
+  it("should name no poster for a plain notice, nor for a quest the board does not give", () => {
+    expect(offerPages(TALLOW)[0]).not.toContain("Posted by");
+    expect(offerPages(THIN).join("\n")).not.toContain("Posted by");
+  });
+
+  it("should keep Posted by off the turn-in and in-progress cards", () => {
+    expect(turnInPages(WOLVES).join("\n")).not.toContain("Posted by");
+    const [held] = questLog(list({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [1] }] }));
+    expect(progressPages(held).join("\n")).not.toContain("Posted by");
+  });
+});
+
+describe("QuestTalk at the notice board (FS-S7HGK R19, R22)", () => {
+  it("should list the day's board quests with their states, the done one faint, before Leave", () => {
+    const { quests, last } = talking(DAY);
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    expect(last()?.options.map((o) => [o.label, o.register, o.enabled])).toEqual([
+      ["Ore from the Deep (ready to turn in)", "actionable", true],
+      ["Wolves at the Fold (in progress)", "actionable", true],
+      ["Tallow for the Chapel", "actionable", true],
+      ["Strays on the Moor (done)", "faint", false],
+      ["Leave", "cancel", true],
+    ]);
+  });
+
+  it("should do nothing and send nothing when a done row is pressed", () => {
+    const { quests, card, send, shown, last } = talking(DAY);
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    const before = shown.length;
+    const done = last()!.options.find((o) => o.label === "Strays on the Moor (done)")!;
+
+    card.pick(done.id);
+
+    expect(send).not.toHaveBeenCalled();
+    expect(shown).toHaveLength(before);
+    expect(card.open?.dialogue.line).toBe("New notices are pinned at dawn.");
+  });
+
+  it("should open the turn-in, in-progress and offer cards from their rows, the offer naming its poster", () => {
+    const { quests, card, last } = talking(DAY);
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    card.pick(`quest-${ORE.id}`);
+    expect(last()?.text).toBe(turnInPages(ORE)[0]);
+    card.pick("not_now");
+
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    card.pick(`quest-${WOLVES.id}`);
+    expect(last()?.text).toBe(progressPages(questLog(DAY)[0])[0]);
+    expect(last()?.text).toContain("Wolves put down: 1 / 4");
+    card.pick("farewell");
+
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    card.pick(`quest-${TALLOW.id}`);
+    expect(last()?.text).toBe(offerPages(TALLOW)[0]);
+  });
+
+  it("should redraw the open board's rows as a fresh list lands at the rollover (R23)", () => {
+    const { quests, store, last } = talking(list({ available: [WOLVES.id, TALLOW.id] }));
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    expect(last()?.options.map((o) => o.label)).toEqual(["Wolves at the Fold", "Tallow for the Chapel", "Leave"]);
+
+    store.getState().apply(list({ available: [ORE.id], board_done: [WOLVES.id] }));
+
+    expect(last()?.options.map((o) => o.label)).toEqual(["Ore from the Deep", "Wolves at the Fold (done)", "Leave"]);
+  });
+
+  it("should close the conversation when an accept at the board succeeds", () => {
+    const { quests, card, store } = talking(list({ available: [WOLVES.id] }));
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    card.pick(`quest-${WOLVES.id}`);
+    card.pick("accept");
+    store.getState().apply(list({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [0] }] }));
+    expect(card.open).toBeUndefined();
   });
 });

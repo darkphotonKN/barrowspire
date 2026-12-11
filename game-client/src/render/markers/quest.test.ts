@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuestDef } from "@/data/quests";
+import { ORE, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
 import type { QuestListView } from "@/stores/questStore";
 import { palette } from "@/utils/canvasPalette";
 import { sigilPoints } from "./npc";
@@ -160,6 +161,34 @@ describe("questMarkKind (FS-VHYYH R54)", () => {
     expect(
       questMarkKind(view({ available: ["thin_the_dead"] }), "warden"),
     ).toBe("available");
+  });
+});
+
+// FS-S7HGK R20: the board's mark follows R54 from the player's own list: a question mark for a ready board
+// quest, which wins, else an exclamation mark for an available posting, else none
+describe("the notice board's quest mark (FS-S7HGK R20)", () => {
+  const board = (over: Partial<QuestListView> & { board_done?: string[] } = {}) => questMarkKind(view(over), "notice_board", boardDefinitions);
+
+  it("should be a question mark for a ready board quest, winning over an available posting", () => {
+    expect(board({ held: [{ quest_id: ORE.id, state: "ready_to_turn_in", progress: [4] }], available: [TALLOW.id] })).toBe("ready");
+  });
+
+  it("should be an exclamation mark for an available posting", () => {
+    expect(board({ available: [TALLOW.id] })).toBe("available");
+    expect(board({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [1] }], available: [TALLOW.id] })).toBe("available");
+  });
+
+  it("should be none with only quests held in progress, paying out or done (Edge States: every posting done today)", () => {
+    expect(
+      board({
+        held: [
+          { quest_id: WOLVES.id, state: "in_progress", progress: [1] },
+          { quest_id: ORE.id, state: "paying_out", progress: [4] },
+        ],
+        board_done: [TALLOW.id],
+      }),
+    ).toBeNull();
+    expect(board()).toBeNull();
   });
 });
 

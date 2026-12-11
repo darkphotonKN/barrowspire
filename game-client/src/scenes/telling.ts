@@ -17,8 +17,11 @@ import type { TownLines } from "./townLines";
 export interface DialogueChoice<H = unknown, P = unknown> {
   id: string;
   label: string;
-  /** Amber for a thing the player can do, the cancel register for closing the box. */
-  register: "actionable" | "cancel";
+  /**
+   * Amber for a thing the player can do, the cancel register for closing the box; `faint` for a row that
+   * only tells, drawn dim and never picked (the notice board's done row, FS-S7HGK R22).
+   */
+  register: "actionable" | "cancel" | "faint";
   /** What picking it does; without one, picking it only closes the dialogue. */
   act?: (host: H) => void;
   /** The dialogue stays up after the pick: a reply is being waited for. */
@@ -203,8 +206,9 @@ export class DialogueCard<H, P> {
     });
   }
 
-  /** Whether a choice can be picked now: its replies awaited, read live (FS-NSV3D, FS-BJNYC R21). */
+  /** Whether a choice can be picked now: its replies awaited, read live (FS-NSV3D, FS-BJNYC R21); a faint one never. */
   canPick(choice: DialogueChoice<H, P>): boolean {
+    if (choice.register === "faint") return false;
     return choice.enabled?.(this.port.pending()) ?? true;
   }
 

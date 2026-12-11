@@ -67,14 +67,15 @@ export type DialogueSound = "click" | "confirm" | "heavy" | "cancel";
 
 /**
  * One answer on a dialogue card (A2 R29): its id, handed back when it is picked; its words, bare (the
- * UI scene puts its key on them); its register, the row's colour and key; whether it can be picked now;
+ * UI scene puts its key on them); its register, the row's colour and key (a `faint` row, the notice board's
+ * done row, FS-S7HGK R22, is drawn dim with no key and takes no press); whether it can be picked now;
  * how it sounds as it is picked, where it is not its register's (a cancel row `cancel`, any other
  * `click`; FS-WDM0X § Change M15).
  */
 export interface DialogueOption {
   readonly id: string;
   readonly label: string;
-  readonly register: "actionable" | "cancel";
+  readonly register: "actionable" | "cancel" | "faint";
   readonly enabled: boolean;
   readonly sound?: DialogueSound;
 }
