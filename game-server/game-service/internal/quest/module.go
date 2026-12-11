@@ -29,6 +29,11 @@ type Store interface {
 	// Accept stores quest; stored false, and nothing written, when the
 	// character already has a state for it.
 	Accept(ctx context.Context, quest StoredQuest) (stored bool, err error)
+	// AcceptAgain turns the character's done row of a board quest into quest,
+	// a fresh instance, in one conditional write (FS-S7HGK §C R11): only
+	// while the row is still done under completion number doneUnder. stored
+	// false, and nothing written, otherwise.
+	AcceptAgain(ctx context.Context, quest StoredQuest, doneUnder int) (stored bool, err error)
 	// Abandon removes the character's quest when it is in progress or ready
 	// to turn in; removed false, and nothing changed, otherwise.
 	Abandon(ctx context.Context, characterID uuid.UUID, questID string) (removed bool, err error)
@@ -235,9 +240,11 @@ func (m *Module) unseated(memberID uuid.UUID, gen uint64, kept *tracker) {
 * Accept takes the quest on for the member's character, as the connection's
 * player asked (R21, ADR-0079): when it is available to them, its quest giver
 * stands within talk range of their body in their world, and they hold fewer
-* than QuestCap. It is stored in progress with every objective at 0, and the
-* quest list is sent. A board quest's completion number is the board period
-* it is accepted in, every other quest's 1 (FS-S7HGK §C R11, ADR-0127).
+* than QuestCap. It is stored in progress with every objective at 0 under a
+* new acceptance id, and the quest list is sent. A board quest's completion
+* number is the board period it is accepted in, every other quest's 1; one
+* done in an earlier period is taken again by turning its done row into the
+* fresh instance (FS-S7HGK §C R11, ADR-0127).
 * Anything else is a *Refusal naming why, with nothing stored. Runs off every
 * loop, under the member's guard (R26).
 **/
@@ -277,13 +284,22 @@ func (m *Module) accept(ctx context.Context, memberID uuid.UUID, t *tracker, que
 		State: StateInProgress, Progress: make([]int, len(def.Objectives)), Completion: completion,
 		AcceptanceID: uuid.New(),
 	}
-	stored, err := m.store.Accept(ctx, accepted)
+	var stored bool
+	var err error
+	if done, again := states[questID]; again {
+		// availableTo let a state through: a board quest done in an earlier
+		// period, replaced only while it is still done under that period
+		stored, err = m.store.AcceptAgain(ctx, accepted, done.completion)
+	} else {
+		stored, err = m.store.Accept(ctx, accepted)
+	}
 	if err != nil {
 		return refuse(wordsTryAgain, ReasonTryAgain, "store: %w", err)
 	}
 	if !stored {
-		// held already, by a seat this tracker never saw (another pod): the
-		// tracker takes what is stored, and the list shows it
+		// held already, or taken again, by a seat this tracker never saw
+		// (another pod): the tracker takes what is stored, and the list
+		// shows it
 		m.resync(ctx, memberID, t)
 		return refuse(wordsNotAvailable, ReasonNotAvailable, "already stored")
 	}

@@ -91,6 +91,35 @@ func (r *Repository) Accept(ctx context.Context, quest StoredQuest) (bool, error
 	return affectedOne(result)
 }
 
+/**
+* AcceptAgain turns the character's done row of a board quest into quest, a
+* fresh instance, in one conditional write (FS-S7HGK §C R11, ADR-0127
+* Decision 3): its state, progress, completion number and acceptance id are
+* quest's, and it is accepted now. It applies only while the row is still
+* done under completion number doneUnder, the one the tracker read; stored
+* false, writing nothing, otherwise. Two accepts racing for one done row, on
+* two pods, are serialised by the row's lock: the second finds it no longer
+* done and writes nothing. The earlier completion's owed-reward rows stay
+* under their own completion number.
+**/
+func (r *Repository) AcceptAgain(ctx context.Context, quest StoredQuest, doneUnder int) (bool, error) {
+	progress := make(pq.Int64Array, len(quest.Progress))
+	for i, p := range quest.Progress {
+		progress[i] = int64(p)
+	}
+	result, err := r.db.ExecContext(ctx, `
+		UPDATE quest_states
+		SET member_id = $3, state = $4, progress = $5, completion = $6, acceptance_id = $7,
+			accepted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+		WHERE character_id = $1 AND quest_id = $2 AND state = $8 AND completion = $9`,
+		quest.CharacterID, quest.QuestID, quest.MemberID, string(quest.State), progress, quest.Completion, quest.AcceptanceID,
+		string(StateDone), doneUnder)
+	if err != nil {
+		return false, fmt.Errorf("accept quest %s again over completion %d for %s: %w", quest.QuestID, doneUnder, quest.CharacterID, err)
+	}
+	return affectedOne(result)
+}
+
 // Abandon removes the character's quest when it is in progress or ready to
 // turn in; removed false, changing nothing, otherwise (R22).
 func (r *Repository) Abandon(ctx context.Context, characterID uuid.UUID, questID string) (bool, error) {
@@ -270,13 +299,15 @@ func (r *Repository) MailGold(ctx context.Context, c Completion, letter MailboxL
 
 // finishIfNothingOwed moves the completion's quest from paying out to done
 // when none of its rewards is left owed (landed, given up and mailed are all
-// settled), in tx, and answers the quest's state after.
+// settled), in tx, and answers the quest's state after. Only the row stored
+// under that completion number moves: a board quest taken again since is
+// another instance, with rewards of its own (FS-S7HGK §C R11).
 func finishIfNothingOwed(ctx context.Context, tx *sqlx.Tx, c Completion) (string, error) {
 	var state string
 	err := tx.GetContext(ctx, &state, `
 		UPDATE quest_states
 		SET state = CASE
-				WHEN state = $4::VARCHAR AND NOT EXISTS (
+				WHEN state = $4::VARCHAR AND completion = $3 AND NOT EXISTS (
 					SELECT 1 FROM quest_owed_rewards owed
 					WHERE owed.character_id = $1 AND owed.quest_id = $2 AND owed.completion = $3
 					  AND owed.status = 'owed')

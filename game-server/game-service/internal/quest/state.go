@@ -2,6 +2,7 @@ package quest
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -280,31 +281,39 @@ func (t *tracker) stateOf(questID string) (questState, bool) {
 }
 
 // view is what the rules read of a tracker at one moment: a copy, so a rule
-// runs without the lock.
-func (t *tracker) view() map[string]State {
+// runs without the lock. Progress is replaced whole, never written in place,
+// so the copy's progress stays as it was read.
+func (t *tracker) view() map[string]questState {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	states := make(map[string]State, len(t.quests))
-	for id, q := range t.quests {
-		states[id] = q.state
-	}
-	return states
+	return maps.Clone(t.quests)
 }
 
-// availableTo reports whether def is available to a character with states at
-// level, with posting their posting now: it has no state for it and every prerequisite holds,
-// the level within its level range (R20, R27; FS-S7HGK §B R7). A board quest
-// must be in the posting too (FS-S7HGK §C R9). A done quest has a state, so
-// it is never available again.
-func availableTo(def Definition, states map[string]State, level int, posting boardPosting) bool {
-	if _, has := states[def.ID]; has {
-		return false
-	}
+// doneBefore reports whether q is done under a board period earlier than
+// period: a board quest so done may be taken again (FS-S7HGK §C R9, ADR-0127
+// Decision 3).
+func (q questState) doneBefore(period int) bool {
+	return q.state == StateDone && q.completion < period
+}
+
+/**
+* availableTo reports whether def is available to a character with quests at
+* level, with posting their posting now (R20, R27; FS-S7HGK §B R7): it has no
+* state for it and every prerequisite holds, the level within its level
+* range. A board quest must be in the posting too, and is also available over
+* a done state from an earlier board period, as a new instance (FS-S7HGK §C
+* R9, ADR-0127 Decision 3). Any other done quest has a state, so it is never
+* available again.
+**/
+func availableTo(def Definition, quests map[string]questState, level int, posting boardPosting) bool {
 	if def.IsBoardQuest() && !posting.holds(def.ID) {
 		return false
 	}
+	if q, has := quests[def.ID]; has && !(def.IsBoardQuest() && q.doneBefore(posting.period)) {
+		return false
+	}
 	for _, required := range def.Prerequisites.Quests {
-		if states[required] != StateDone {
+		if quests[required].state != StateDone {
 			return false
 		}
 	}
@@ -317,12 +326,12 @@ func (p Prerequisites) holdsLevel(level int) bool {
 	return level >= p.MinLevel && (p.MaxLevel == 0 || level <= p.MaxLevel)
 }
 
-// heldCount is how many quests with a definition the states hold against the
+// heldCount is how many quests with a definition the quests hold against the
 // cap; a void quest takes no slot (R21, R9).
-func heldCount(catalogue *Catalogue, states map[string]State) int {
+func heldCount(catalogue *Catalogue, quests map[string]questState) int {
 	count := 0
-	for id, state := range states {
-		if _, defined := catalogue.byID[id]; defined && state.held() {
+	for id, q := range quests {
+		if _, defined := catalogue.byID[id]; defined && q.state.held() {
 			count++
 		}
 	}
@@ -355,11 +364,6 @@ type QuestList struct {
 // listOfLocked is the quest list of a tracker at level, with posting the
 // character's posting now. The caller holds the tracker's lock.
 func (c *Catalogue) listOfLocked(t *tracker, level int, posting boardPosting) QuestList {
-	states := make(map[string]State, len(t.quests))
-	for id, q := range t.quests {
-		states[id] = q.state
-	}
-
 	list := QuestList{Held: []HeldQuest{}, Available: []string{}, BoardDone: []string{}, Cap: QuestCap}
 	for _, def := range c.ordered {
 		q, has := t.quests[def.ID]
@@ -368,7 +372,7 @@ func (c *Catalogue) listOfLocked(t *tracker, level int, posting boardPosting) Qu
 			list.Held = append(list.Held, HeldQuest{QuestID: def.ID, State: q.state, Progress: slices.Clone(q.progress)})
 		case has && q.state == StateDone && def.IsBoardQuest() && q.completion == posting.period:
 			list.BoardDone = append(list.BoardDone, def.ID)
-		case availableTo(def, states, level, posting):
+		case availableTo(def, t.quests, level, posting):
 			list.Available = append(list.Available, def.ID)
 		}
 	}
