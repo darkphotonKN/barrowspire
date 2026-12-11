@@ -1075,6 +1075,12 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   **Bag**, that shows the character's **quest items** (game-service's term: derived from quest
   progress, never items), one slot each, stacked "×N", look only. Not a bag, not the stash.
   *Avoid* "Quest items tab".
+- **Notice board** (FS-S7HGK; locked 2026-12-11): the board in the town, an NPC of function
+  `notice_board` that is drawn as a baked prop, never a person: its card is titled "Notice Board",
+  has no bust, and lists its **board quests** (game-service's term) as any NPC's card lists
+  quests. Always in full: "board" alone is the leaderboard's or the sound board's, and a
+  **notice** is a screen line. Which quests are **posted** and the **rollover** are the server's;
+  the client draws the quest list it is sent and keeps no clock for it.
 - The client shows progress as the server sends it and never counts a fact itself; quest items
   are drawn from it, never kept.
 

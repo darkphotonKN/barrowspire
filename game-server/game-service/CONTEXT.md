@@ -127,6 +127,11 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
     (`NPCFunctionStorekeeper`, `storekeeper`) keeps its name; whether he becomes the stash keeper
     is FS-VPD8Y's call. Stands inside **the Quartermaster's store** once FS-B0H2D ships; his
     function does not change with his place.
+  - **Notice board** (FS-S7HGK) — function `notice_board`, NPC id `notice_board`: the board on two
+    posts at the corner south-west of the Quartermaster's store, an NPC that is not a person. It
+    never moves, never listens, never faces anyone; talking to it opens its card of **board
+    quests**. Always "notice board" in full: a bare "board" collides with the stats
+    **leaderboard** and the client's sound board, and "notice" alone is the client's screen line.
 - **Ambient NPC** — a resident with no function attached, there to make the place feel
   inhabited. Server-authoritative and broadcast per tick, so every player sees one in the same
   position. Not decoration in the technical sense: it costs broadcast and server-side collision.
@@ -911,7 +916,9 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   (deleted, or not the member's). Not **owed** (still to be tried) nor **landed** (its call answered
   applied or already applied); like landed, it no longer keeps the quest paying out.
 - **Completion number** — which time this character is completing this quest; part of the key every
-  reward call carries. 1 for every quest while quests are once-only.
+  reward call carries. 1 for every once-only quest. For a **board quest** it is the **board
+  period** the quest was accepted in, so each posting is its own instance (ADR-0127); never assume
+  it is 1, or small.
 - **Quest line** — what an NPC says about one quest, kept in its definition: the **offer line**
   (the giver, offering it), the **turn-in line** (the turn-in NPC, when it is ready) and the
   optional **in-progress line** (the turn-in NPC, before it is), plus a **talk line** on each
@@ -944,6 +951,23 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   raises it by one, rolled once per player credited with the kill who holds the quest. **Never
   "drop chance"**: that is a kill's loot chance, which the **floor factor**, a **blessing** and the
   **party bonus** scale; none of them touch a collect chance.
+- **Board quest** (FS-S7HGK, ADR-0127; locked 2026-12-11, not built) — a quest whose giver is the
+  **notice board**; it is turned in there too. The board's **pool** is every board quest. Unlike
+  every other quest it may be done again: once per **board period**, each **posting** a fresh
+  instance whose completion number is that period. No prerequisites, no talk steps, no
+  `in_order`, no delivery items; it takes a slot under the cap like any held quest.
+- **Board period** — one span of the board's rotation, from one **rollover** to the next (a day
+  from 00:00 UTC+8 at first; the hour, zone and length are tunables), numbered from the Unix
+  epoch. The **period number** names a board quest's instance in its reward keys. *Avoid*
+  "rotation" for it in code: rotation is a sprite's turn.
+- **Rollover** — the moment one board period ends and the next begins. The posting changes, and
+  each pod sends its seated players a fresh **quest list**. Nothing is scheduled or stored: every
+  pod reads it from its clock.
+- **Posted quest** — a board quest the notice board shows in the current board period: a fixed
+  number drawn from the pool by the period number alone, the same on every pod. Only a posted
+  quest can be accepted; a held one rotated off stays held and is turned in as ever. Not a
+  marketplace **listing**, which the client also calls "posted"; never "pinned" (the client's
+  *avoid* for a tracked quest) and never "notice" (a screen line).
 - *Not a quest:* the mercenary's **contract** and its **Mark** (FS-4EC7Z) are an encounter with its
   own rules. *Avoid* "contract", "mission", "task" and "bounty" for a quest.
 
