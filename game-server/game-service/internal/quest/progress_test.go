@@ -648,3 +648,34 @@ func TestConsumeFact_AfterTheRollover_EndedBoardQuestNotAdvanced(t *testing.T) {
 	held, _ := rig.module.seats.byMemberTracker(rig.member).stateOf(quest)
 	assert.Equal(t, []int{0}, held.progress)
 }
+
+// The board periods a fact is judged by are read under the tracker's lock,
+// as the count is (review, 2026-12-12): read before it, a rollover push could
+// save the tracker between the read and the count, and a quest of the ended
+// period would then count after its rollover, unsaved, past the push's
+// withdrawal (X8, X10).
+func TestConsumeFact_ReadsTheClockUnderTheTrackersLock(t *testing.T) {
+	rig := newBoardRig(t)
+	rig.seat(t)
+	quest := rig.posted[0]
+	require.NoError(t, rig.accept(quest))
+	rig.awaitList(t)
+	def, _ := rig.module.catalogue.Definition(quest)
+	tracker := rig.module.seats.byMemberTracker(rig.member)
+	var reads, free int
+	rig.module.now = func() time.Time {
+		reads++
+		if tracker.mu.TryLock() {
+			tracker.mu.Unlock()
+			free++
+		}
+		return rig.clock.now()
+	}
+
+	rig.module.ConsumeFact(facts.Fact{Kind: def.Objectives[0].Kind, MemberID: rig.member, CharacterID: rig.character, Attributes: map[string]string{}, Count: 1})
+
+	require.NotZero(t, reads, "the clock is read")
+	assert.Zero(t, free, "never with the tracker free")
+	_, ok := rig.messenger.await()
+	assert.True(t, ok, "counted")
+}
