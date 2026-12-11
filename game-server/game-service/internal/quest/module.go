@@ -401,15 +401,17 @@ func (m *Module) resync(ctx context.Context, memberID uuid.UUID, t *tracker) {
 // character's level and board period now. Never on a tick: the snapshot
 // carries no quest state (R30). The list is built and queued under the
 // tracker's lock, as an advance is (ConsumeFact), so it never lands after a
-// newer advance; the level and the posting are read before, outside it.
+// newer advance; the level is read before, outside it. The posting is read
+// under it, so of a command's list and the rollover push (R15) the one queued
+// later carries the later board period.
 func (m *Module) sendList(memberID uuid.UUID, t *tracker) {
 	level, inPlay := m.game.CharacterLevel(memberID, t.characterID)
 	if !inPlay {
 		return
 	}
-	posting := m.postingOf(t.characterID, level)
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	posting := m.postingOf(t.characterID, level)
 	list := m.catalogue.listOfLocked(t, level, posting)
 	if err := m.messenger.SendToMember(memberID, string(constants.ActionQuestList), list.payload()); err != nil {
 		slog.Warn("Quest list not delivered", "member_id", memberID, "character_id", t.characterID, "error", err)
