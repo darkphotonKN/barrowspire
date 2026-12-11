@@ -21,6 +21,7 @@ type Service interface {
 	MailboxSummary(ctx context.Context, member uuid.UUID) (Summary, error)
 	MarkLetterRead(ctx context.Context, letterID, member uuid.UUID) error
 	ClaimLetter(ctx context.Context, letterID, member uuid.UUID) (*Claim, error)
+	DeleteLetter(ctx context.Context, letterID, member uuid.UUID) error
 }
 
 // Handler serves the mailbox methods of NotificationService. It does not
@@ -158,6 +159,23 @@ func (h *Handler) ClaimLetter(ctx context.Context, req *pb.ClaimLetterRequest) (
 		res.ItemIds = append(res.ItemIds, id.String())
 	}
 	return res, nil
+}
+
+// DeleteLetter deletes one letter from the token's member's mailbox, for them
+// alone (L6-L13).
+func (h *Handler) DeleteLetter(ctx context.Context, req *pb.DeleteLetterRequest) (*pb.DeleteLetterResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	letterID, err := uuid.Parse(req.GetLetterId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "letter_id is not a uuid")
+	}
+	if err := h.service.DeleteLetter(ctx, letterID, who.MemberID); err != nil {
+		return nil, statusOf(ctx, "delete letter", err)
+	}
+	return &pb.DeleteLetterResponse{}, nil
 }
 
 // statusOf is the one place a mailbox error becomes a gRPC status. A refusal

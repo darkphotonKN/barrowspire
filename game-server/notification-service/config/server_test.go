@@ -53,6 +53,7 @@ func TestAuthenticate_MailboxMethodsNeedAToken(t *testing.T) {
 		pb.NotificationService_GetMailboxSummary_FullMethodName,
 		pb.NotificationService_MarkLetterRead_FullMethodName,
 		pb.NotificationService_ClaimLetter_FullMethodName,
+		pb.NotificationService_DeleteLetter_FullMethodName,
 	}
 	for _, m := range methods {
 		t.Run(m, func(t *testing.T) {
@@ -87,8 +88,9 @@ func TestAuthenticate_AnUnlistedMethodNeedsAToken(t *testing.T) {
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 }
 
-// Every mailbox method, ClaimLetter included (I-1GZGD-4), is the mailbox
-// handler's: none falls through to the generated Unimplemented server.
+// Every mailbox method, ClaimLetter (I-1GZGD-4) and DeleteLetter
+// (I-1GZGD-14) included, is the mailbox handler's: none falls through to the
+// generated Unimplemented server.
 func TestServer_TheMailboxMethodsAreServedByTheMailboxHandler(t *testing.T) {
 	srv := newNotificationServer(notification.NewHandler(nil), mailbox.NewHandler(nil))
 	ctx := context.Background()
@@ -97,5 +99,8 @@ func TestServer_TheMailboxMethodsAreServedByTheMailboxHandler(t *testing.T) {
 	assert.Equal(t, codes.Unauthenticated, status.Code(err), "served by the mailbox handler")
 
 	_, err = srv.ListLetters(ctx, &pb.ListLettersRequest{})
+	assert.Equal(t, codes.Unauthenticated, status.Code(err), "served by the mailbox handler")
+
+	_, err = srv.DeleteLetter(ctx, &pb.DeleteLetterRequest{LetterId: uuid.NewString()})
 	assert.Equal(t, codes.Unauthenticated, status.Code(err), "served by the mailbox handler")
 }

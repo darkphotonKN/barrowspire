@@ -230,6 +230,7 @@ function setup(charW?: number, texture: TextureMode = "none") {
     letters: vi.fn(async () => []),
     markRead: vi.fn(async () => undefined),
     claim: vi.fn(async (letterId: string) => ({ letterId, claimState: "claimed" as const, itemIds: [], gold: 0 })),
+    delete: vi.fn(async () => undefined),
   } satisfies MailboxApi;
   const store = createMailboxStore({ api, storage: () => null, memberId: () => "me" });
   const stage = fakeScene(charW, texture);
@@ -540,6 +541,7 @@ describe("MailboxEnvelope's sounds (FS-WDM0X § Change: Menu, dialog and notice 
       letters: vi.fn(async () => []),
       markRead: vi.fn(async () => undefined),
       claim: vi.fn(async (letterId: string) => ({ letterId, claimState: "claimed" as const, itemIds: [], gold: 0 })),
+      delete: vi.fn(async () => undefined),
     } satisfies MailboxApi;
     const store = createMailboxStore({ api, storage: () => null, memberId: () => "me" });
     const stage = fakeScene();

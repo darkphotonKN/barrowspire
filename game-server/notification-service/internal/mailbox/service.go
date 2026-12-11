@@ -21,15 +21,17 @@ type Repository interface {
 	ListLetters(ctx context.Context, member uuid.UUID, now time.Time, limit int) ([]MailboxLetter, error)
 	Summary(ctx context.Context, member uuid.UUID, now time.Time) (Summary, error)
 	FindAddressed(ctx context.Context, letterID, member uuid.UUID) (*Letter, error)
+	InMailbox(ctx context.Context, letterID, member uuid.UUID, now time.Time) (bool, error)
 	MarkRead(ctx context.Context, letterID, member uuid.UUID, at time.Time) error
 
-	// The claim (ADR-0044): the state row is ensured outside the claim's
-	// transaction, then locked, moved and finished inside it.
+	// The claim (ADR-0044) and the delete (L12): the state row is ensured
+	// outside their transaction, then locked, moved and finished inside it.
 	EnsureState(ctx context.Context, letterID, member uuid.UUID) error
-	LockState(ctx context.Context, tx sqlx.ExtContext, letterID, member uuid.UUID) (ClaimState, error)
+	LockState(ctx context.Context, tx sqlx.ExtContext, letterID, member uuid.UUID) (LockedState, error)
 	StartClaim(ctx context.Context, tx sqlx.ExtContext, letterID, member uuid.UUID, at time.Time) error
 	FinishClaim(ctx context.Context, tx sqlx.ExtContext, letterID, member uuid.UUID) error
 	RevertClaim(ctx context.Context, tx sqlx.ExtContext, letterID, member uuid.UUID, to ClaimState) error
+	MarkDeleted(ctx context.Context, tx sqlx.ExtContext, letterID, member uuid.UUID, at time.Time) error
 }
 
 // Items is what the mailbox needs from items-service: snapshots at send, the
@@ -378,7 +380,7 @@ func sentLetters(letters []Letter) *SentLetters {
 	return sent
 }
 
-// ListLetters reads the member's mailbox (R7).
+// ListLetters reads the member's mailbox (R7, L3), expired letters included.
 func (s *service) ListLetters(ctx context.Context, member uuid.UUID) ([]MailboxLetter, error) {
 	return s.repo.ListLetters(ctx, member, s.now(), mailboxSize)
 }
@@ -388,8 +390,10 @@ func (s *service) MailboxSummary(ctx context.Context, member uuid.UUID) (Summary
 	return s.repo.Summary(ctx, member, s.now())
 }
 
-// MarkLetterRead marks one letter read for the member (R8): a letter not
-// addressed to them is ErrLetterNotFound, an expired one LETTER_EXPIRED.
+// MarkLetterRead marks one letter read for the member (R8, L5): a letter not
+// addressed to them is ErrLetterNotFound. An expired letter still in their
+// mailbox is read like any other; one that is not, an expired broadcast they
+// never read or claimed (L2), is LETTER_EXPIRED and gains no row or read.
 func (s *service) MarkLetterRead(ctx context.Context, letterID, member uuid.UUID) error {
 	letter, err := s.repo.FindAddressed(ctx, letterID, member)
 	if err != nil {
@@ -397,7 +401,13 @@ func (s *service) MarkLetterRead(ctx context.Context, letterID, member uuid.UUID
 	}
 	now := s.now()
 	if !letter.ExpiresAt.After(now) {
-		return errcode.Refuse(errcode.LetterExpired)
+		in, err := s.repo.InMailbox(ctx, letterID, member, now)
+		if err != nil {
+			return err
+		}
+		if !in {
+			return errcode.Refuse(errcode.LetterExpired)
+		}
 	}
 	return s.repo.MarkRead(ctx, letterID, member, now)
 }
@@ -412,7 +422,8 @@ const claimStepsTimeout = 10 * time.Second
 // only after both. Refusals come first and call nothing: not addressed is
 // ErrLetterNotFound, then LETTER_EXPIRED, NOTHING_TO_CLAIM, ErrClaimsBusy
 // when the claim cap is taken, and, under the row lock,
-// LETTER_CLAIM_IN_PROGRESS and LETTER_ALREADY_CLAIMED (R25, S5).
+// LETTER_CLAIM_IN_PROGRESS, ErrLetterNotFound for a letter the member deleted
+// since the first read (L11) and LETTER_ALREADY_CLAIMED (R25, S5).
 //
 // The lock is held across both steps. A refusal from items (STASH_FULL, an
 // unmintable snapshot) means items minted nothing, so the row goes back to
@@ -449,15 +460,19 @@ func (s *service) ClaimLetter(ctx context.Context, letterID, member uuid.UUID) (
 		stepsErr error
 	)
 	err = s.withTx(ctx, func(tx *sqlx.Tx) error {
-		state, err := s.repo.LockState(ctx, tx, letterID, member)
+		locked, err := s.repo.LockState(ctx, tx, letterID, member)
 		switch {
 		case errors.Is(err, ErrStateLocked):
 			return errcode.Refuse(errcode.LetterClaimInProgress)
 		case err != nil:
 			return err
-		case state == ClaimClaimed:
+		case locked.Deleted:
+			// a delete committed after the first read: nothing is paid out (L11)
+			return ErrLetterNotFound
+		case locked.Claim == ClaimClaimed:
 			return errcode.Refuse(errcode.LetterAlreadyClaimed)
 		}
+		state := locked.Claim
 
 		if err := s.repo.StartClaim(ctx, tx, letterID, member, now); err != nil {
 			return err
@@ -480,6 +495,57 @@ func (s *service) ClaimLetter(ctx context.Context, letterID, member uuid.UUID) (
 		return nil, stepsErr
 	}
 	return claim, nil
+}
+
+// DeleteLetter takes one letter out of the member's mailbox for good, for
+// them alone (L6-L12): it marks their state row deleted, creating the row
+// first if they have none. The answers come in L12's order. Not in their
+// mailbox (unknown, another member's, an expired broadcast they never read or
+// claimed, already deleted) is ErrLetterNotFound, before any row is created
+// or locked. Then the row lock, taken without waiting: held by a claim, or by
+// another delete of the same letter (two tabs), is LETTER_CLAIM_IN_PROGRESS.
+// Under the lock: deleted since the first read is ErrLetterNotFound; a claim
+// half done on a letter not expired is LETTER_CLAIM_IN_PROGRESS; enclosures
+// not taken on a letter not expired are LETTER_HAS_ENCLOSURES. Expiry is
+// judged once, at the delete's now. A refused delete may leave behind the row
+// it created; that row holds no read and no claim, so it keeps no expired
+// broadcast in the mailbox (L2, keptAfterExpiry).
+func (s *service) DeleteLetter(ctx context.Context, letterID, member uuid.UUID) error {
+	letter, err := s.repo.FindAddressed(ctx, letterID, member)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	expired := !letter.ExpiresAt.After(now)
+	if expired {
+		in, err := s.repo.InMailbox(ctx, letterID, member, now)
+		if err != nil {
+			return err
+		}
+		if !in {
+			return ErrLetterNotFound
+		}
+	}
+
+	if err := s.repo.EnsureState(ctx, letterID, member); err != nil {
+		return err
+	}
+	return s.withTx(ctx, func(tx *sqlx.Tx) error {
+		locked, err := s.repo.LockState(ctx, tx, letterID, member)
+		switch {
+		case errors.Is(err, ErrStateLocked):
+			return errcode.Refuse(errcode.LetterClaimInProgress)
+		case err != nil:
+			return err
+		case locked.Deleted:
+			return ErrLetterNotFound
+		case !expired && locked.Claim == ClaimClaiming:
+			return errcode.Refuse(errcode.LetterClaimInProgress)
+		case !expired && len(letter.Enclosures) > 0 && locked.Claim == ClaimUnclaimed:
+			return errcode.Refuse(errcode.LetterHasEnclosures)
+		}
+		return s.repo.MarkDeleted(ctx, tx, letterID, member, now)
+	})
 }
 
 // refusedByItems reports a step failure in which items answered that it

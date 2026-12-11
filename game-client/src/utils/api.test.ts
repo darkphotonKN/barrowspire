@@ -326,6 +326,29 @@ describe("apiClient.destroyItemInstance (FS-DQ0VV R28, R29)", () => {
   });
 });
 
+describe("apiClient.deleteLetter (FS-1GZGD §Change: Delete letters, L20)", () => {
+  it("should DELETE the letter and resolve on a 204 with an empty body", async () => {
+    answer = empty(204);
+    const { apiClient } = await loadApi();
+    await expect(apiClient.deleteLetter("l1")).resolves.toBeUndefined();
+    expect(requests[0].method).toBe("DELETE");
+    expect(new URL(requests[0].url).pathname).toBe("/api/mail/letters/l1");
+  });
+
+  it("should throw the refusal's code", async () => {
+    answer = () =>
+      new Response(
+        JSON.stringify({ status: 400, detail: "untaken", code: "LETTER_HAS_ENCLOSURES", errors: [] }),
+        { status: 400, headers: { "Content-Type": "application/problem+json" } },
+      );
+    const { apiClient } = await loadApi();
+    const { ApiError } = await import("./apiError");
+    const err = await apiClient.deleteLetter("l1").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).code).toBe("LETTER_HAS_ENCLOSURES");
+  });
+});
+
 describe("apiClient's per-character gear (FS-50MTX §API surface)", () => {
   const ok = () =>
     new Response(JSON.stringify({ statusCode: 200, message: "ok", result: {} }), {

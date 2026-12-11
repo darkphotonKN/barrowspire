@@ -1,5 +1,5 @@
 // Package mailbox serves the in-game mailbox (FS-1GZGD): the player's letters,
-// their summary, mark read and the claim, and the admin send. Every rule about a letter
+// their summary, mark read, the claim and delete, and the admin send. Every rule about a letter
 // is notification-service's; this package checks shape and the admin role,
 // forwards the caller's token, and passes notification's answers through.
 //
@@ -25,6 +25,7 @@ type LetterClient interface {
 	GetMailboxSummary(ctx context.Context, req *pb.GetMailboxSummaryRequest) (*pb.MailboxSummary, error)
 	MarkLetterRead(ctx context.Context, req *pb.MarkLetterReadRequest) (*pb.MarkLetterReadResponse, error)
 	ClaimLetter(ctx context.Context, req *pb.ClaimLetterRequest) (*pb.ClaimLetterResponse, error)
+	DeleteLetter(ctx context.Context, req *pb.DeleteLetterRequest) (*pb.DeleteLetterResponse, error)
 }
 
 // Timeouts bound each mailbox call to notification-service, so a stuck
@@ -32,7 +33,7 @@ type LetterClient interface {
 // 503 SERVICE_UNAVAILABLE (FS-1GZGD R32). The deadline travels with the call,
 // so notification stops working on an answer nobody waits for.
 type Timeouts struct {
-	// Read bounds the summary, the letters and mark read.
+	// Read bounds the summary, the letters, mark read and delete.
 	Read time.Duration
 	// Claim bounds a claim. It outlasts notification's own 10 s bound on the
 	// claim's items and wallet steps, so a slow but healthy claim finishes.

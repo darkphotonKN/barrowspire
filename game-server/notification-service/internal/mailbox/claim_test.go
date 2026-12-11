@@ -138,15 +138,15 @@ func (f *fakeRepo) EnsureState(_ context.Context, letterID, member uuid.UUID) er
 	return nil
 }
 
-func (f *fakeRepo) LockState(_ context.Context, _ sqlx.ExtContext, letterID, member uuid.UUID) (ClaimState, error) {
+func (f *fakeRepo) LockState(_ context.Context, _ sqlx.ExtContext, letterID, member uuid.UUID) (LockedState, error) {
 	if f.locked {
-		return "", ErrStateLocked
+		return LockedState{}, ErrStateLocked
 	}
 	st := f.states[stateKey{letterID, member}]
 	if st == nil {
-		return "", errors.New("no state row")
+		return LockedState{}, errors.New("no state row")
 	}
-	return st.claim, nil
+	return LockedState{Claim: st.claim, Deleted: st.deletedAt != nil}, nil
 }
 
 func (f *fakeRepo) StartClaim(_ context.Context, _ sqlx.ExtContext, letterID, member uuid.UUID, at time.Time) error {

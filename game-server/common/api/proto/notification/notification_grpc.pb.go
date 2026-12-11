@@ -27,6 +27,7 @@ const (
 	NotificationService_GetMailboxSummary_FullMethodName          = "/notification.NotificationService/GetMailboxSummary"
 	NotificationService_MarkLetterRead_FullMethodName             = "/notification.NotificationService/MarkLetterRead"
 	NotificationService_ClaimLetter_FullMethodName                = "/notification.NotificationService/ClaimLetter"
+	NotificationService_DeleteLetter_FullMethodName               = "/notification.NotificationService/DeleteLetter"
 )
 
 // NotificationServiceClient is the client API for NotificationService service.
@@ -40,7 +41,9 @@ type NotificationServiceClient interface {
 	// member. RoleAdmin only (R11). A list stores one one-member letter per
 	// distinct recipient, all in one transaction (A6).
 	SendLetter(ctx context.Context, in *SendLetterRequest, opts ...grpc.CallOption) (*SendLetterResponse, error)
-	// The caller's mailbox: at most 50 non-expired letters, newest first (R7).
+	// The caller's mailbox: the newest 50 letters they have not deleted, newest
+	// first; an expired one stays (a broadcast only for a member with a state
+	// row for it) and nothing on it can be taken (R7, L1-L3).
 	ListLetters(ctx context.Context, in *ListLettersRequest, opts ...grpc.CallOption) (*ListLettersResponse, error)
 	// The caller's unread, unclaimed and waiting counts (R9, S6).
 	GetMailboxSummary(ctx context.Context, in *GetMailboxSummaryRequest, opts ...grpc.CallOption) (*MailboxSummary, error)
@@ -48,6 +51,12 @@ type NotificationServiceClient interface {
 	MarkLetterRead(ctx context.Context, in *MarkLetterReadRequest, opts ...grpc.CallOption) (*MarkLetterReadResponse, error)
 	// Takes every enclosure of one letter (R13-R17).
 	ClaimLetter(ctx context.Context, in *ClaimLetterRequest, opts ...grpc.CallOption) (*ClaimLetterResponse, error)
+	// Deletes one letter from the caller's mailbox, for the caller only and for
+	// good (L6-L13). Refused LETTER_HAS_ENCLOSURES while it holds enclosures
+	// not taken and has not expired, LETTER_CLAIM_IN_PROGRESS while a claim or
+	// another delete of it runs, or a claim of it is half done; NotFound when it
+	// is not in the caller's mailbox or already deleted.
+	DeleteLetter(ctx context.Context, in *DeleteLetterRequest, opts ...grpc.CallOption) (*DeleteLetterResponse, error)
 }
 
 type notificationServiceClient struct {
@@ -138,6 +147,16 @@ func (c *notificationServiceClient) ClaimLetter(ctx context.Context, in *ClaimLe
 	return out, nil
 }
 
+func (c *notificationServiceClient) DeleteLetter(ctx context.Context, in *DeleteLetterRequest, opts ...grpc.CallOption) (*DeleteLetterResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteLetterResponse)
+	err := c.cc.Invoke(ctx, NotificationService_DeleteLetter_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NotificationServiceServer is the server API for NotificationService service.
 // All implementations must embed UnimplementedNotificationServiceServer
 // for forward compatibility.
@@ -149,7 +168,9 @@ type NotificationServiceServer interface {
 	// member. RoleAdmin only (R11). A list stores one one-member letter per
 	// distinct recipient, all in one transaction (A6).
 	SendLetter(context.Context, *SendLetterRequest) (*SendLetterResponse, error)
-	// The caller's mailbox: at most 50 non-expired letters, newest first (R7).
+	// The caller's mailbox: the newest 50 letters they have not deleted, newest
+	// first; an expired one stays (a broadcast only for a member with a state
+	// row for it) and nothing on it can be taken (R7, L1-L3).
 	ListLetters(context.Context, *ListLettersRequest) (*ListLettersResponse, error)
 	// The caller's unread, unclaimed and waiting counts (R9, S6).
 	GetMailboxSummary(context.Context, *GetMailboxSummaryRequest) (*MailboxSummary, error)
@@ -157,6 +178,12 @@ type NotificationServiceServer interface {
 	MarkLetterRead(context.Context, *MarkLetterReadRequest) (*MarkLetterReadResponse, error)
 	// Takes every enclosure of one letter (R13-R17).
 	ClaimLetter(context.Context, *ClaimLetterRequest) (*ClaimLetterResponse, error)
+	// Deletes one letter from the caller's mailbox, for the caller only and for
+	// good (L6-L13). Refused LETTER_HAS_ENCLOSURES while it holds enclosures
+	// not taken and has not expired, LETTER_CLAIM_IN_PROGRESS while a claim or
+	// another delete of it runs, or a claim of it is half done; NotFound when it
+	// is not in the caller's mailbox or already deleted.
+	DeleteLetter(context.Context, *DeleteLetterRequest) (*DeleteLetterResponse, error)
 	mustEmbedUnimplementedNotificationServiceServer()
 }
 
@@ -190,6 +217,9 @@ func (UnimplementedNotificationServiceServer) MarkLetterRead(context.Context, *M
 }
 func (UnimplementedNotificationServiceServer) ClaimLetter(context.Context, *ClaimLetterRequest) (*ClaimLetterResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ClaimLetter not implemented")
+}
+func (UnimplementedNotificationServiceServer) DeleteLetter(context.Context, *DeleteLetterRequest) (*DeleteLetterResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteLetter not implemented")
 }
 func (UnimplementedNotificationServiceServer) mustEmbedUnimplementedNotificationServiceServer() {}
 func (UnimplementedNotificationServiceServer) testEmbeddedByValue()                             {}
@@ -356,6 +386,24 @@ func _NotificationService_ClaimLetter_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NotificationService_DeleteLetter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteLetterRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).DeleteLetter(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_DeleteLetter_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).DeleteLetter(ctx, req.(*DeleteLetterRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NotificationService_ServiceDesc is the grpc.ServiceDesc for NotificationService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -394,6 +442,10 @@ var NotificationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ClaimLetter",
 			Handler:    _NotificationService_ClaimLetter_Handler,
+		},
+		{
+			MethodName: "DeleteLetter",
+			Handler:    _NotificationService_DeleteLetter_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

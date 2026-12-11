@@ -207,6 +207,7 @@ server state and sends intents. ✅
 - [x] New-letter indicator on the mailbox → FS-1GZGD
 - [x] Read letters → FS-1GZGD
 - [x] Claim a letter's enclosures → FS-1GZGD
+- [ ] Delete a letter → FS-1GZGD
 
 ### Field worlds
 

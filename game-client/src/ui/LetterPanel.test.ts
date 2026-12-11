@@ -5,8 +5,10 @@ import type { ArtLibrary } from "@/render/art/library";
 import {
   EMPTY_MAILBOX,
   LETTER_CRUMBLED,
+  DELETE_FAILED,
   MAILBOX_UNREACHABLE,
   SEAL_WOULD_NOT_BREAK,
+  TAKE_ENCLOSED_FIRST,
   type ClaimedLetter,
   type ItemSnapshot,
   type Letter,
@@ -14,6 +16,7 @@ import {
 import { createMailboxStore, type MailboxApi } from "@/stores/mailboxStore";
 import { viewport } from "@/render/viewport";
 import { ApiError } from "@/utils/apiError";
+import { palette, toCss } from "@/utils/canvasPalette";
 import { LetterPanel } from "./LetterPanel";
 import { letterPanelFrame } from "./letterPanelLayout";
 import { MailboxEnvelope } from "./MailboxEnvelope";
@@ -41,6 +44,8 @@ function fakeScene() {
     rect: { x: number; y: number; w: number; h: number };
   })[] = [];
   const tweens: unknown[] = [];
+  /** Each sprite made (an enclosure's icon): how faint it was last set. */
+  const sprites: (Pressable & { alpha: number })[] = [];
   /** Where each container was last put: an item tip's place. */
   const containers: { x: number; y: number }[] = [];
   const chain = (self: Record<string, unknown>, record?: Pressable) => {
@@ -141,7 +146,13 @@ function fakeScene() {
       };
       return self;
     },
-    sprite: () => chain({ frame: { width: 64, height: 64 } }),
+    sprite: () => {
+      const rec = { alpha: 1, handlers: {}, destroyed: false };
+      sprites.push(rec);
+      const self = chain({ frame: { width: 64, height: 64 } }, rec);
+      self.setAlpha = (alpha: number) => ((rec.alpha = alpha), self);
+      return self;
+    },
     // as in Phaser, a container takes its children down with it
     container: (
       _x: number,
@@ -212,6 +223,7 @@ function fakeScene() {
     find,
     zones,
     tweens,
+    sprites,
     containers,
     maskShapes,
     masksLaid: () => masksLaid.count,
@@ -270,11 +282,13 @@ function setup() {
         gold: 0,
       }),
     ),
+    delete: vi.fn(async (_id: string) => undefined),
   } satisfies MailboxApi;
   const store = createMailboxStore({
     api,
     storage: () => null,
     memberId: () => "me",
+    now: () => NOW,
   });
   const s = fakeScene();
   return { ...s, api, store };
@@ -455,6 +469,60 @@ describe("LetterPanel (R36, R37, R40)", () => {
   });
 });
 
+describe("LetterPanel: an expired letter (§Change: Delete letters L15)", () => {
+  const lapsed = letter({
+    read: false,
+    expiresAt: "2026-11-04T11:30:00Z",
+    claimState: "unclaimed",
+    enclosures: [{ kind: "gold", gold: 500 }],
+  });
+  const grey = toCss(palette.hudFaint);
+
+  it("draws its row grey with Expired in place of its time, and its letter Expired in grey", () => {
+    const { scene, store, live, shown } = setup();
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [lapsed], "a");
+    const expired = live().filter((t) => t.content === "Expired");
+    expect(expired).toHaveLength(2);
+    for (const t of expired) expect(t.color).toBe(grey);
+    expect(shown()).not.toContain("1h ago");
+    // the row's title, left of the gutter, is grey too
+    const frame = letterPanelFrame({ width: 1080, height: 720 }, 1);
+    const rowTitle = live().find(
+      (t) =>
+        t.content === "A word from the Wardens" &&
+        (t.at?.x ?? 0) < frame.detail.x,
+    );
+    expect(rowTitle?.color).toBe(grey);
+  });
+
+  it("fades its enclosures and holds its Take: drawn, not pressable", () => {
+    const { scene, store, api, find, sprites } = setup();
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [lapsed], "a");
+    expect(find("500")).toBeDefined();
+    expect(sprites.filter((s) => !s.destroyed)[0].alpha).toBeLessThan(1);
+    expect(find("Take")).toBeDefined();
+    expect(find("Take")!.handlers.pointerdown).toBeUndefined();
+    expect(api.claim).not.toHaveBeenCalled();
+  });
+
+  it("draws a live letter's enclosures whole", () => {
+    const { scene, store, sprites } = setup();
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [{ ...lapsed, expiresAt: "2026-11-24T12:00:00Z" }], "a");
+    expect(sprites.filter((s) => !s.destroyed)[0].alpha).toBe(1);
+  });
+
+  it("keeps the Taken stamp and no Take on an expired letter already taken", () => {
+    const { scene, store, shown } = setup();
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [{ ...lapsed, claimState: "claimed" }], "a");
+    expect(shown()).toContain("Taken");
+    expect(shown()).not.toContain("Take");
+  });
+});
+
 /** Lets every pending promise settle. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -517,15 +585,20 @@ describe("LetterPanel: Take (R39, A5)", () => {
     );
   });
 
-  it("an expired letter crumbles and leaves the list", async () => {
+  it("a Take answered LETTER_EXPIRED keeps the letter, shown expired, its Take held, with no crumbled line (L17)", async () => {
     const { scene, store, api, find, shown } = setup();
     api.claim.mockRejectedValueOnce(refusal("LETTER_EXPIRED"));
     new LetterPanel(scene, { store, art, now: () => NOW });
     open(store, [held], "a");
+    expect(shown()).not.toContain("Expired");
     find("Take")!.handlers.pointerdown();
     await settle();
-    expect(shown()).toContain(LETTER_CRUMBLED);
-    expect(shown()).not.toContain("A word from the Wardens");
+    expect(shown()).not.toContain(LETTER_CRUMBLED);
+    expect(shown()).not.toContain(SEAL_WOULD_NOT_BREAK);
+    expect(shown()).toContain("A word from the Wardens");
+    expect(shown().filter((t) => t === "Expired")).toHaveLength(2);
+    expect(find("Take")).toBeDefined();
+    expect(find("Take")!.handlers.pointerdown).toBeUndefined();
   });
 
   it("holds every other letter's Take while one is in flight: one take per panel", async () => {
@@ -558,6 +631,149 @@ describe("LetterPanel: Take (R39, A5)", () => {
     expect(shown()).not.toContain("Take");
     expect(shown()).toContain("Taken");
     expect(shown().join(" ")).not.toMatch(/claim/i);
+  });
+});
+
+// FS-1GZGD §Change: Delete letters L18–L22. I-1GZGD-16: the Delete button beside Take.
+describe("LetterPanel: Delete (§Change: Delete letters L18–L22)", () => {
+  const held = letter({
+    claimState: "unclaimed",
+    enclosures: [{ kind: "gold", gold: 500 }],
+  });
+  const lit = toCss(palette.interactable);
+  const faint = toCss(palette.hudFaint);
+  const frame = (enclosures: number) =>
+    letterPanelFrame({ width: 1080, height: 720 }, enclosures);
+  const three = () => [
+    letter({ id: "a", title: "First" }),
+    letter({ id: "b", title: "Second" }),
+    letter({ id: "c", title: "Third" }),
+  ];
+
+  it("shows Delete on every open letter: alone at the foot without enclosures, left of Take with them", () => {
+    const { scene, store, find } = setup();
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [letter()], "a");
+    const alone = find("Delete")!;
+    const foot = frame(0).delete;
+    expect(alone.at).toEqual({
+      x: foot.x + foot.width / 2,
+      y: foot.y + foot.height / 2,
+    });
+    expect(alone.color).toBe(lit);
+
+    open(store, [{ ...held, claimState: "claimed" }], "a");
+    const beside = frame(1).delete;
+    expect(find("Delete")!.at).toEqual({
+      x: beside.x + beside.width / 2,
+      y: beside.y + beside.height / 2,
+    });
+    expect(find("Delete")!.color).toBe(lit);
+  });
+
+  it("draws Delete faint while enclosures wait; a press sends nothing and hints to take them first", () => {
+    const { scene, store, api, find, shown } = setup();
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [held], "a");
+    expect(find("Delete")!.color).toBe(faint);
+    expect(find("Take")).toBeDefined();
+
+    find("Delete")!.handlers.pointerdown();
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(shown()).toContain(TAKE_ENCLOSED_FIRST);
+  });
+
+  it("is lit on an expired letter whose enclosures were never taken", () => {
+    const { scene, store, find } = setup();
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [{ ...held, expiresAt: "2026-11-04T11:30:00Z" }], "a");
+    expect(find("Delete")!.color).toBe(lit);
+  });
+
+  it("deletes at once, no dialog, and opens the next older letter", async () => {
+    const { scene, store, api, find, shown } = setup();
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, three(), "b");
+    const before = shown().length;
+    find("Delete")!.handlers.pointerdown();
+    expect(api.delete).toHaveBeenCalledWith("b");
+    await settle();
+    expect(shown()).not.toContain("Second");
+    // the next older is open: its title twice, in the list and over the letter
+    expect(shown().filter((t) => t === "Third")).toHaveLength(2);
+    expect(shown().length).toBeLessThan(before);
+  });
+
+  it("says the empty mailbox once the last letter is deleted", async () => {
+    const { scene, store, find, shown } = setup();
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [letter()], "a");
+    find("Delete")!.handlers.pointerdown();
+    await settle();
+    expect(shown()).toContain(EMPTY_MAILBOX);
+    expect(shown()).not.toContain("Delete");
+  });
+
+  it.each([
+    ["LETTER_HAS_ENCLOSURES", TAKE_ENCLOSED_FIRST],
+    ["LETTER_CLAIM_IN_PROGRESS", DELETE_FAILED],
+    ["SERVICE_UNAVAILABLE", DELETE_FAILED],
+  ])("%s keeps the letter open with its warning line", async (code, line) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { scene, store, api, find, shown } = setup();
+    api.delete.mockRejectedValueOnce(
+      new ApiError({ code, status: 400, detail: code, errors: [] }),
+    );
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [letter()], "a");
+    find("Delete")!.handlers.pointerdown();
+    await settle();
+    expect(shown()).toEqual(
+      expect.arrayContaining([line, "Delete", "Rest well."]),
+    );
+    const warning = find(line)!;
+    const rect = frame(0).warning;
+    expect(warning.at).toEqual({ x: rect.x + rect.width, y: rect.y });
+  });
+
+  it("holds Delete and Take while a delete is in flight", async () => {
+    const { scene, store, api, find } = setup();
+    let answer!: () => void;
+    api.delete.mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (answer = () => resolve(undefined))),
+    );
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [letter(), { ...held, id: "b", title: "Second" }], "a");
+    find("Delete")!.handlers.pointerdown();
+    expect(find("Delete")!.handlers.pointerdown).toBeUndefined();
+    expect(find("Delete")!.color).toBe(faint);
+
+    store.setState({ selectedId: "b" });
+    expect(find("Take")!.handlers.pointerdown).toBeUndefined();
+    expect(find("Delete")!.handlers.pointerdown).toBeUndefined();
+
+    answer();
+    await settle();
+    expect(find("Take")!.handlers.pointerdown).toBeDefined();
+  });
+
+  it("holds Delete while a Take is in flight", async () => {
+    const { scene, store, api, find } = setup();
+    let answer!: (v: ClaimedLetter) => void;
+    api.claim.mockImplementationOnce(
+      () => new Promise<ClaimedLetter>((resolve) => (answer = resolve)),
+    );
+    new LetterPanel(scene, { store, art, now: () => NOW });
+    open(store, [held, letter({ id: "b", title: "Second" })], "a");
+    find("Take")!.handlers.pointerdown();
+    expect(find("Delete")!.handlers.pointerdown).toBeUndefined();
+    store.setState({ selectedId: "b" });
+    expect(find("Delete")!.handlers.pointerdown).toBeUndefined();
+
+    answer({ letterId: "a", claimState: "claimed", itemIds: [], gold: 500 });
+    await settle();
+    expect(find("Delete")!.handlers.pointerdown).toBeDefined();
+    expect(api.delete).not.toHaveBeenCalled();
   });
 });
 

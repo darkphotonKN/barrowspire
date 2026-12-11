@@ -365,12 +365,32 @@ export interface paths {
         };
         /**
          * List my letters
-         * @description Lists the signed-in member's mailbox: at most 50 non-expired letters addressed to them or to every member, newest first, each with its read and claim state. Each item enclosure is the item as it was when the letter was sent. The member is taken from the token.
+         * @description Lists the signed-in member's mailbox: the newest 50 letters addressed to them or to every member, newest first, each with its read and claim state. An expired letter (expiresAt past) stays: nothing on it can be taken and it counts in no summary number. An expired letter to every member stays only for a member who read or claimed it before it expired. Each item enclosure is the item as it was when the letter was sent. The member is taken from the token.
          */
         get: operations["list-my-letters"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mail/letters/{letterId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a letter
+         * @description Deletes one letter from the signed-in member's mailbox, for them alone and for good: it no longer shows in their letters or counts in their summary, and every other member's mailbox is unchanged. A letter can be deleted when it has no enclosures, its enclosures were taken, or it has expired; read or unread does not matter. Refused (400) as LETTER_HAS_ENCLOSURES (enclosures not yet taken on a letter not expired; take them first) or LETTER_CLAIM_IN_PROGRESS (a claim or another delete of it is running, or a claim of it is half done; repeat later). A letter not in the member's mailbox, or already deleted, is 404.
+         */
+        delete: operations["delete-letter"];
         options?: never;
         head?: never;
         patch?: never;
@@ -387,7 +407,7 @@ export interface paths {
         put?: never;
         /**
          * Claim a letter's enclosures
-         * @description Takes every enclosure of one of the signed-in member's letters at once: its items into the member's stash, then its gold into their wallet, and marks the letter read. The member is taken from the token. Never pays out twice; a claim that fails can simply be repeated. Refused (400) as LETTER_EXPIRED, NOTHING_TO_CLAIM (no enclosures), LETTER_ALREADY_CLAIMED, LETTER_CLAIM_IN_PROGRESS (another claim of it is running) or STASH_FULL (nothing taken; free slots and repeat). A letter not addressed to the member is 404. 503 when items or wallet is unreachable; repeat later.
+         * @description Takes every enclosure of one of the signed-in member's letters at once: its items into the member's stash, then its gold into their wallet, and marks the letter read. The member is taken from the token. Never pays out twice; a claim that fails can simply be repeated. Refused (400) as LETTER_EXPIRED, NOTHING_TO_CLAIM (no enclosures), LETTER_ALREADY_CLAIMED, LETTER_CLAIM_IN_PROGRESS (another claim, or a delete, of it is running) or STASH_FULL (nothing taken; free slots and repeat). A letter not addressed to the member is 404. 503 when items or wallet is unreachable; repeat later.
          */
         post: operations["claim-letter"];
         delete?: never;
@@ -407,7 +427,7 @@ export interface paths {
         put?: never;
         /**
          * Mark a letter read
-         * @description Marks one of the signed-in member's letters read. Repeating it changes nothing and succeeds. A letter not addressed to the member is 404; an expired one is refused LETTER_EXPIRED.
+         * @description Marks one of the signed-in member's letters read, an expired one included. Repeating it changes nothing and succeeds. A letter not addressed to the member is 404; an expired letter to every member that is not in their mailbox (not read or claimed before it expired) is refused LETTER_EXPIRED.
          */
         post: operations["mark-letter-read"];
         delete?: never;
@@ -1684,7 +1704,7 @@ export interface components {
             title: string;
         };
         LetterList: {
-            /** @description At most 50 non-expired letters, newest first. */
+            /** @description At most 50 letters, newest first, expired ones included. */
             letters: components["schemas"]["Letter"][];
         };
         ListEnvelope: {
@@ -3714,6 +3734,81 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SeamError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SeamError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SeamError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SeamError"];
+                };
+            };
+        };
+    };
+    "delete-letter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Letter id. */
+                letterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SeamError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SeamError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

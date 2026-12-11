@@ -75,6 +75,7 @@ not code or file paths. Marked ✅ DONE vs ⏳ PLANNED.
 - [x] Read my mailbox and its summary → FS-1GZGD
 - [x] Mark a letter read → FS-1GZGD
 - [x] Claim a letter → FS-1GZGD
+- [ ] Delete a letter → FS-1GZGD
 - [x] Send official mail as an admin → FS-1GZGD
 
 ### Characters

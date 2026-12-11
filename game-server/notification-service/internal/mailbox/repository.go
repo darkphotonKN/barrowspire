@@ -102,16 +102,39 @@ func (row letterRow) letter() (Letter, error) {
 // them, or to every member. $1 is the member.
 const addressedTo = `(l.member_id = $1 OR l.member_id IS NULL)`
 
-// ListLetters reads a member's mailbox: the newest limit non-expired letters
-// addressed to them or to all, each with the member's read and claim state.
-// No state row reads as unread and unclaimed (R6).
+// notDeleted keeps out a letter the member deleted (L11); no state row s
+// means not deleted.
+const notDeleted = `s.deleted_at IS NULL`
+
+// keptAfterExpiry is the state row of a member who read or claimed a letter
+// (FS-1GZGD L2, R6): it holds a read, or a claim state other than
+// 'unclaimed'. A row with neither, one a refused delete or a refused claim
+// left behind, keeps nothing; no state row s is neither.
+const keptAfterExpiry = `(s.read_at IS NOT NULL OR s.claim_state <> 'unclaimed')`
+
+// inMailbox is the one definition of a member's mailbox (FS-1GZGD L2, L3,
+// L11): the letters addressed to them that they have not deleted and that are
+// not expired at $2, or, expired, are addressed to the member alone or are a
+// broadcast they read or claimed before it expired (keptAfterExpiry), so a
+// later signup, or a member who only pressed Delete, never sees a broadcast
+// they could never take. It reads every letter l with the member's state row
+// s, if any; $1 is the member, $2 now. Every query that asks what is in a
+// mailbox builds on it.
+const inMailbox = `
+	FROM letters l
+	LEFT JOIN letter_states s ON s.letter_id = l.id AND s.member_id = $1
+	WHERE ` + addressedTo + `
+	  AND ` + notDeleted + `
+	  AND (l.expires_at > $2 OR l.member_id = $1 OR ` + keptAfterExpiry + `)`
+
+// ListLetters reads a member's mailbox: its newest limit letters, expired or
+// not, each with the member's read and claim state. No state row reads as
+// unread and unclaimed (R6). A reader tells an expired letter by its
+// ExpiresAt.
 func (r *repository) ListLetters(ctx context.Context, member uuid.UUID, now time.Time, limit int) ([]MailboxLetter, error) {
 	query := `
 	SELECT l.id, l.title, l.body, l.sender, l.member_id, l.enclosures, l.sent_at, l.expires_at,
-	       s.read_at, COALESCE(s.claim_state, 'unclaimed') AS claim_state
-	FROM letters l
-	LEFT JOIN letter_states s ON s.letter_id = l.id AND s.member_id = $1
-	WHERE ` + addressedTo + ` AND l.expires_at > $2
+	       s.read_at, COALESCE(s.claim_state, 'unclaimed') AS claim_state` + inMailbox + `
 	ORDER BY l.sent_at DESC, l.id DESC
 	LIMIT $3`
 
@@ -135,7 +158,8 @@ func (r *repository) ListLetters(ctx context.Context, member uuid.UUID, now time
 	return letters, nil
 }
 
-// Summary counts a member's non-expired letters (R9, S6). A letter holds
+// Summary counts the non-expired letters of a member's mailbox (R9, S6):
+// an expired letter counts nowhere, read or unread (L4). A letter holds
 // unclaimed enclosures while it has any and its claim is not 'claimed'.
 func (r *repository) Summary(ctx context.Context, member uuid.UUID, now time.Time) (Summary, error) {
 	query := `
@@ -143,10 +167,8 @@ func (r *repository) Summary(ctx context.Context, member uuid.UUID, now time.Tim
 		SELECT l.sent_at,
 		       s.read_at IS NULL AS unread,
 		       jsonb_array_length(l.enclosures) > 0
-		         AND COALESCE(s.claim_state, 'unclaimed') <> 'claimed' AS unclaimed
-		FROM letters l
-		LEFT JOIN letter_states s ON s.letter_id = l.id AND s.member_id = $1
-		WHERE ` + addressedTo + ` AND l.expires_at > $2
+		         AND COALESCE(s.claim_state, 'unclaimed') <> 'claimed' AS unclaimed` + inMailbox + `
+		  AND l.expires_at > $2
 	)
 	SELECT COUNT(*) FILTER (WHERE unread)                AS unread,
 	       COUNT(*) FILTER (WHERE unclaimed)             AS unclaimed,
@@ -172,14 +194,29 @@ func (r *repository) Summary(ctx context.Context, member uuid.UUID, now time.Tim
 	return summary, nil
 }
 
+// InMailbox answers whether the letter is in the member's mailbox at now
+// (inMailbox): false for a letter not addressed to them, an unknown one, one
+// they deleted, and an expired broadcast they never read or claimed.
+func (r *repository) InMailbox(ctx context.Context, letterID, member uuid.UUID, now time.Time) (bool, error) {
+	query := `SELECT EXISTS (SELECT 1` + inMailbox + ` AND l.id = $3)`
+
+	var in bool
+	if err := sqlx.GetContext(ctx, r.db, &in, query, member, now, letterID); err != nil {
+		return false, fmt.Errorf("look up letter %s in the mailbox of member %s: %w", letterID, member, err)
+	}
+	return in, nil
+}
+
 // FindAddressed reads one letter if it is addressed to member or to every
-// member, expired or not. Anything else is ErrLetterNotFound.
+// member and the member has not deleted it, expired or not. Anything else is
+// ErrLetterNotFound.
 func (r *repository) FindAddressed(ctx context.Context, letterID, member uuid.UUID) (*Letter, error) {
 	query := `
 	SELECT l.id, l.title, l.body, l.sender, l.member_id, l.enclosures, l.sent_at, l.expires_at,
 	       NULL::timestamptz AS read_at, '' AS claim_state
 	FROM letters l
-	WHERE ` + addressedTo + ` AND l.id = $2`
+	LEFT JOIN letter_states s ON s.letter_id = l.id AND s.member_id = $1
+	WHERE ` + addressedTo + ` AND ` + notDeleted + ` AND l.id = $2`
 
 	var row letterRow
 	if err := sqlx.GetContext(ctx, r.db, &row, query, member, letterID); err != nil {
@@ -260,23 +297,38 @@ func (r *repository) EnsureState(ctx context.Context, letterID, member uuid.UUID
 const pgLockNotAvailable = "55P03"
 
 // LockState takes the row lock on the member's state row for the rest of tx
-// and answers its claim state (ADR-0044 §Decision 3). It never waits: a row
-// another claim holds is ErrStateLocked.
-func (r *repository) LockState(ctx context.Context, tx sqlx.ExtContext, letterID, member uuid.UUID) (ClaimState, error) {
+// and answers its claim state and whether the member deleted the letter
+// (ADR-0044 §Decision 3, L11). It never waits: a row another claim or delete
+// holds is ErrStateLocked.
+func (r *repository) LockState(ctx context.Context, tx sqlx.ExtContext, letterID, member uuid.UUID) (LockedState, error) {
 	query := `
-	SELECT claim_state FROM letter_states
+	SELECT claim_state, deleted_at IS NOT NULL AS deleted FROM letter_states
 	WHERE letter_id = $1 AND member_id = $2
 	FOR UPDATE NOWAIT`
 
-	var state string
-	if err := sqlx.GetContext(ctx, tx, &state, query, letterID, member); err != nil {
+	var row struct {
+		ClaimState string `db:"claim_state"`
+		Deleted    bool   `db:"deleted"`
+	}
+	if err := sqlx.GetContext(ctx, tx, &row, query, letterID, member); err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == pgLockNotAvailable {
-			return "", ErrStateLocked
+			return LockedState{}, ErrStateLocked
 		}
-		return "", fmt.Errorf("lock state of letter %s for member %s: %w", letterID, member, err)
+		return LockedState{}, fmt.Errorf("lock state of letter %s for member %s: %w", letterID, member, err)
 	}
-	return ClaimState(state), nil
+	return LockedState{Claim: ClaimState(row.ClaimState), Deleted: row.Deleted}, nil
+}
+
+// MarkDeleted records that member deleted the letter at at (L10), only on a
+// row not already deleted. Nothing ever clears the mark.
+func (r *repository) MarkDeleted(ctx context.Context, tx sqlx.ExtContext, letterID, member uuid.UUID, at time.Time) error {
+	query := `
+	UPDATE letter_states
+	SET deleted_at = $3
+	WHERE letter_id = $1 AND member_id = $2 AND deleted_at IS NULL`
+
+	return updateOne(ctx, tx, "mark deleted", query, letterID, member, at)
 }
 
 // StartClaim is the conditional move out of 'unclaimed' (R25): it moves the
@@ -313,7 +365,7 @@ func (r *repository) RevertClaim(ctx context.Context, tx sqlx.ExtContext, letter
 	return updateOne(ctx, tx, "revert claim", query, letterID, member, string(to))
 }
 
-// errStateNotMoved: a conditional claim update matched no row, which under
+// errStateNotMoved: a conditional state update matched no row, which under
 // the row lock means the state was not what the caller locked.
 var errStateNotMoved = errors.New("letter state not in the expected claim state")
 

@@ -178,8 +178,9 @@ const (
 	// distinct ids. FS-1GZGD A6, R47.
 	LetterRecipientsInvalid Code = "LETTER_RECIPIENTS_INVALID"
 
-	// LetterExpired: the letter is past its expiry, so no write may touch it.
-	// FS-1GZGD R5.
+	// LetterExpired: the letter is past its expiry, so nothing on it can be
+	// taken, and a mark read of an expired broadcast outside the member's
+	// mailbox is refused. FS-1GZGD R5, L1, L5.
 	LetterExpired Code = "LETTER_EXPIRED"
 
 	// NothingToClaim: the letter has no enclosures. FS-1GZGD R13.
@@ -189,9 +190,15 @@ const (
 	// FS-1GZGD R25.
 	LetterAlreadyClaimed Code = "LETTER_ALREADY_CLAIMED"
 
-	// LetterClaimInProgress: another claim of this letter by this member holds
-	// it right now. FS-1GZGD R25, S5.
+	// LetterClaimInProgress: another claim or delete of this letter by this
+	// member holds it right now (two tabs); a delete is refused it too while a
+	// claim is half done on a letter not expired. FS-1GZGD R25, S5, L8.
 	LetterClaimInProgress Code = "LETTER_CLAIM_IN_PROGRESS"
+
+	// LetterHasEnclosures: the letter still holds enclosures the member has
+	// not taken and has not expired, so it cannot be deleted yet.
+	// FS-1GZGD §Change: Delete letters, L7.
+	LetterHasEnclosures Code = "LETTER_HAS_ENCLOSURES"
 
 	// --- Marketplace ------------------------------------------------------------
 
@@ -313,6 +320,7 @@ var domainCodes = map[Code]struct{}{
 	NothingToClaim:          {},
 	LetterAlreadyClaimed:    {},
 	LetterClaimInProgress:   {},
+	LetterHasEnclosures:     {},
 
 	// FS-F692V
 	LeadingBidLowered: {},
