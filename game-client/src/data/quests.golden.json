@@ -22,7 +22,8 @@
             "The Gravedigger sent you. He thinks it was me.",
             "It wasn't. The rope was moving when I came up the stair,\nand there was no one at the end of it.",
             "I barred the door after. Tell him that."
-          ]
+          ],
+          "note": "The Bellringer swears it wasn't him. The rope was moving when\nhe came up the stair, and no one was on the end of it."
         }
       ],
       "rewards": {
@@ -66,7 +67,8 @@
             "You've come from the Herbwife. I can see it on you.",
             "Say it plain. I've had three days of waiting.",
             "Broke before dawn? He's sleeping?\nThen he'll live. Gods. He'll live."
-          ]
+          ],
+          "note": "You told the Cottar his boy's fever broke before dawn. He wept,\nand asked you to wait."
         }
       ],
       "rewards": {
@@ -102,7 +104,8 @@
           "kind": "floor_passed",
           "filter": {
             "floor": "1"
-          }
+          },
+          "note": "You found the stairs on the first floor and climbed them. The\nWarden will want to hear it."
         }
       ],
       "rewards": {
@@ -140,7 +143,8 @@
           "kind": "monster_killed",
           "filter": {
             "place": "spire"
-          }
+          },
+          "note": "Fifteen of them put down. Fewer to meet on the stair; the\nWarden is waiting on word."
         }
       ],
       "rewards": {
@@ -164,6 +168,73 @@
         ],
         "in_progress": [
           "Not fifteen yet. I can see it on you.\nIt doesn't matter what. If it's in the Spire, put it down."
+        ]
+      }
+    },
+    {
+      "id": "who_held_the_rope",
+      "name": "Who Held the Rope",
+      "description": "The Bellringer swears no one was at the rope, and the Gravedigger\ndoes not believe in bells that ring themselves.\n\nAsk the Pilgrim, who sleeps by the chapel wall, what he saw. Ask\nthe Confessor whose name is written for that night. Then take what\nyou learn to the Bellringer.",
+      "giver": "gravedigger",
+      "turn_in": "bellringer",
+      "prerequisites": {
+        "quests": [
+          "the_bell_at_night"
+        ],
+        "min_level": 5
+      },
+      "objectives": [
+        {
+          "label": "Ask the Pilgrim what he saw",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "pilgrim"
+          },
+          "line": [
+            "I sleep by the chapel wall. I hear everything, and most of it is nothing.",
+            "That night I saw a woman go up the tower stair.\nGrey hood. No lamp.",
+            "She didn't come down. Not by the stair."
+          ],
+          "note": "The Pilgrim saw a woman in a grey hood go up the tower stair with\nno lamp. She never came down it."
+        },
+        {
+          "label": "Ask the Confessor about that night",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "confessor"
+          },
+          "line": [
+            "The night the bell rang? Let me look.",
+            "One name is written for it. Maren.\nThe Bellringer's sister.",
+            "She went up the Spire a year ago. She did not come back."
+          ],
+          "note": "The Confessor's book holds one name for that night: Maren, the\nBellringer's sister, who went up the Spire a year ago and never\ncame back."
+        }
+      ],
+      "rewards": {
+        "gold": 100,
+        "experience": 0,
+        "items": [
+          {
+            "template_id": "aa900000-0000-0000-0000-000000000002",
+            "name": "Restoring Draught",
+            "quantity": 1
+          }
+        ]
+      },
+      "quest_lines": {
+        "offer": [
+          "The Bellringer says no one was at the rope. I don't believe in bells that ring themselves.",
+          "The Pilgrim sleeps by the chapel wall, and the Confessor writes\ndown every name. Ask them both. Then go to the Bellringer, not me."
+        ],
+        "turn_in": [
+          "Maren. You're sure that's the name he wrote.",
+          "She always said she'd ring it when she came home.\nTake this. And leave me be a while."
+        ],
+        "in_progress": [
+          "You've more questions in your face than answers.\nAsk them elsewhere first."
         ]
       }
     }

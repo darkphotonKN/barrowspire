@@ -11,7 +11,7 @@ import { QUEST_MARK_COLUMNS, QUEST_MARK_ROWS, QUEST_NOTICE_CARDS, questMarkCell,
 /** Every kind of quest notice, keyed so a new kind fails the typecheck until it is listed. */
 const KINDS: Record<QuestNoticeKind, true> = { progress: true, ready: true, rewarded: true };
 /** Every quest mark, keyed as the kinds are. */
-const MARKS: Record<QuestMarkKind, true> = { available: true, ready: true };
+const MARKS: Record<QuestMarkKind, true> = { available: true, ready: true, talk: true };
 
 type Said = { world: World | null; lessMotion: boolean; notice: QuestNotice | null };
 
@@ -76,10 +76,16 @@ describe("the gallery's quest notice cards", () => {
 });
 
 describe("the gallery's quest mark cells", () => {
-  it("should mark each NPC by the game's own rule: an exclamation mark, a question mark, and none in progress", () => {
-    for (const row of QUEST_MARK_ROWS) {
+  it("should mark each NPC by the game's own rule: its giver and turn-in NPC an exclamation and a question mark, none in progress", () => {
+    for (const row of QUEST_MARK_ROWS.filter((r) => r.npc.npc_id !== "bellringer")) {
       expect(QUEST_MARK_COLUMNS.map((column) => questMarkCell(row, column)), row.name).toEqual(["available", "ready", null]);
     }
+  });
+
+  it("should mark the NPC a quest in progress sends the player to with the question mark, and only then (owner, 2026-12-11)", () => {
+    const asked = QUEST_MARK_ROWS.find((r) => r.npc.npc_id === "bellringer");
+    expect(asked).toBeDefined();
+    expect(QUEST_MARK_COLUMNS.map((column) => questMarkCell(asked!, column))).toEqual([null, null, "talk"]);
   });
 
   it("should show every mark, and both of the game's placings: over the name and over a function NPC's sigil, in the town and a field", () => {

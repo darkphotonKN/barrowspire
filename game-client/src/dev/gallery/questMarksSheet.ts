@@ -1,7 +1,8 @@
 /**
  * The quests section's marks canvas (the owner's quests browser check, 2026-12-11; FS-VHYYH R54): the quest
  * mark over an NPC, an exclamation mark for a quest it gives that is available, a question mark for a quest
- * ready to turn in to it, none for one in progress. Each NPC is the town's folk figure (`buildFolkFigure`,
+ * ready to turn in to it, or one in progress that sends the player to it (owner, 2026-12-11), none over the
+ * giver of one in progress. Each NPC is the town's folk figure (`buildFolkFigure`,
  * the field's residents' too), stood and marked as the town and a field place theirs: in the town over the
  * sigil, or the name where there is none (`HubScene.placeMarker`); in a field over the outlined name
  * (`fieldResidentViews`). Which mark is the game's own rule (`questMarkCell`), painted by the game's own

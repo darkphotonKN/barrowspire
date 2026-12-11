@@ -38,6 +38,7 @@ objectives:
     count: 1
     label: Speak with the Confessor
     line: Your name, then.
+    note: He has your name.
 rewards:
   gold: 10
   experience: 20
@@ -62,9 +63,11 @@ objectives:
       elite: "false"
     count: 10
     label: Bone archers put down
+    note: Ten fewer on the stair.
   - kind: run_escaped
     count: 1
     label: Come back
+    note: You walked back out.
 rewards:
   items:
     - template: aa900000-0000-0000-0000-000000000003
@@ -98,8 +101,8 @@ func TestLoadFrom_ValidDefinitions_ReadEveryField(t *testing.T) {
 		TurnIn:        "smith",
 		Prerequisites: Prerequisites{Quests: []string{"talk"}, MinLevel: 2},
 		Objectives: []Objective{
-			{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrMonster: "bone_archer", facts.AttrElite: "false"}, Count: 10, Label: "Bone archers put down"},
-			{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Come back"},
+			{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrMonster: "bone_archer", facts.AttrElite: "false"}, Count: 10, Label: "Bone archers put down", Note: "Ten fewer on the stair."},
+			{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Come back", Note: "You walked back out."},
 		},
 		Rewards: Rewards{Items: []ItemReward{{TemplateID: potion, Name: "Superior Heal Potion", Quantity: 2}}},
 		Lines:   QuestLines{Offer: []string{"Ten of them."}, TurnIn: []string{"Good."}, InProgress: []string{"Not yet."}},
@@ -113,7 +116,7 @@ func TestLoadFrom_TalkObjective_ReadsItsLine(t *testing.T) {
 
 	got, _ := catalogue.Definition("talk")
 	assert.Equal(t, []Objective{
-		{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: "Speak with the Confessor", Line: []string{"Your name, then."}},
+		{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: "Speak with the Confessor", Line: []string{"Your name, then."}, Note: "He has your name."},
 	}, got.Objectives)
 }
 
@@ -202,8 +205,8 @@ func TestLoadFrom_FloorFilters_ReadAsTheFactsString(t *testing.T) {
 
 	got, _ := catalogue.Definition("kill")
 	assert.Equal(t, []Objective{
-		{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrBoss: "true", facts.AttrFloor: "3"}, Count: 10, Label: "Bone archers put down"},
-		{Kind: facts.KindFloorPassed, Filter: map[string]string{facts.AttrFloor: "1"}, Count: 1, Label: "Come back"},
+		{Kind: facts.KindMonsterKilled, Filter: map[string]string{facts.AttrBoss: "true", facts.AttrFloor: "3"}, Count: 10, Label: "Bone archers put down", Note: "Ten fewer on the stair."},
+		{Kind: facts.KindFloorPassed, Filter: map[string]string{facts.AttrFloor: "1"}, Count: 1, Label: "Come back", Note: "You walked back out."},
 	}, got.Objectives)
 }
 
@@ -365,7 +368,7 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 		},
 		{
 			name:  "no objective",
-			files: map[string]string{"talk.yaml": replace(talk, "objectives:\n  - kind: npc_talked\n    filter:\n      npc: confessor\n    count: 1\n    label: Speak with the Confessor\n    line: Your name, then.\n", "objectives: []\n")},
+			files: map[string]string{"talk.yaml": replace(talk, "objectives:\n  - kind: npc_talked\n    filter:\n      npc: confessor\n    count: 1\n    label: Speak with the Confessor\n    line: Your name, then.\n    note: He has your name.\n", "objectives: []\n")},
 			file:  "talk.yaml", fault: faultNoObjective,
 		},
 		{
@@ -488,6 +491,17 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "no name",
 			files: map[string]string{"talk.yaml": replace(talk, "name: A Word\n", "")},
 			file:  "talk.yaml", fault: faultMissing, detail: "name",
+		},
+		{
+			// every stage has its journal note (owner, 2026-12-11, at the browser check)
+			name:  "no note",
+			files: map[string]string{"talk.yaml": replace(talk, "    note: He has your name.\n", "")},
+			file:  "talk.yaml", fault: faultMissing, detail: "objective 1 note",
+		},
+		{
+			name:  "a blank note",
+			files: map[string]string{"talk.yaml": replace(talk, "    note: He has your name.\n", "    note: \"  \"\n")},
+			file:  "talk.yaml", fault: faultMissing, detail: "objective 1 note",
 		},
 		{
 			name:  "no label",

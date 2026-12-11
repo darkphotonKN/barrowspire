@@ -46,6 +46,10 @@ type Objective struct {
 	// when the player raises it, page by page; a talk objective always has
 	// one, no other kind does (R4, R55).
 	Line []string
+	// Note is the quest log's journal entry for the stage this objective
+	// closes: shown under the description once the objective is met, every
+	// objective having one (R4, R49; owner, 2026-12-11, at the browser check).
+	Note string
 }
 
 // Rewards are the quest rewards a turn-in gives; the zero value gives none

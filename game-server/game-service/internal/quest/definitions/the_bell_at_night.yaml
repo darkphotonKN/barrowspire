@@ -23,6 +23,9 @@ objectives:
         It wasn't. The rope was moving when I came up the stair,
         and there was no one at the end of it.
       - I barred the door after. Tell him that.
+    note: |-
+      The Bellringer swears it wasn't him. The rope was moving when
+      he came up the stair, and no one was on the end of it.
 rewards:
   gold: 75
 quest_lines:

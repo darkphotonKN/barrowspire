@@ -10,7 +10,8 @@
  * turned at the list's foot (the cap is 20, R21). With no quest held, the empty log's words stand in it.
  *
  * The pane, on the right: the chosen quest alone, as the log showed each quest before: its name; its ready
- * mark naming its turn-in NPC, or its paying-out line (R49); its description; each objective's label and
+ * mark naming its turn-in NPC, or its paying-out line (R49); its description and the journal under it, a
+ * note for each objective met (owner, 2026-12-11); each objective's label and
  * `n / count`, a met one in the safe tone; its quest rewards; its Track control, a box ticked while the quest
  * is in the quest tracker, held with a hint while three others are; and at the foot of its words the Abandon
  * control while it may be abandoned (R50), or, once pressed, its confirm: the question and [Abandon] [Keep].
@@ -327,6 +328,8 @@ export class QuestLogPanel implements QuestLogPiece {
       y += line(entry.status, { px: 12, ink: ready ? palette.interactable : palette.hudLabel, italic: !ready, wrap }).height + LINE_GAP;
     }
     y += line(entry.description, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + PART_GAP;
+    // the journal: each stage reached, in the description's words, as it is reached (owner, 2026-12-11)
+    for (const note of entry.journal) y += line(note, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + PART_GAP;
     for (const objective of entry.objectives) {
       const progress = line(objective.progress, { px: 12, ink: objective.met ? palette.safe : palette.frameBright }, right, [1, 0]);
       const label = line(objective.label, { px: 12, ink: palette.hudText, wrap: wrap - progress.width - 12 });

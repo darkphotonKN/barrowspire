@@ -39,7 +39,9 @@ from the Warden ship with it so the engine can be played.
    count of 1 or more, and a **label** shown to the player beside its progress. An `npc_talked`
    objective also names its NPC in its filter and holds that NPC's **line** about the quest, one
    passage or several pages as a quest line (R2); an objective of another kind holds no line. A definition breaking this stops startup (R6).
-   (Owner, 2026-12-11, at the browser check.)
+   (Owner, 2026-12-11, at the browser check.) Every objective also holds a **note**: the quest
+   log's journal entry for the stage it closes (R49); a missing or blank note stops startup.
+   (Owner, 2026-12-11, at the browser check: "every stage has a description to read in the log".)
 5. Quest rewards are any of: gold (a positive amount), experience (a positive amount), items (a
    list of item template ids with quantities). A quest may give none.
 6. Startup validates every definition and game-service refuses to start, naming the file and the
@@ -216,6 +218,10 @@ from the Warden ship with it so the engine can be played.
     progress as `n / count`, and its quest rewards. A quest ready to turn in is marked and names
     its turn-in NPC. A quest paying out says its rewards are on their way and has no controls.
     The log shows held / cap. With no quest held it says so.
+    - Under the description stands the quest's **journal**: the note of each objective met, in
+      the objectives' order, added the moment its objective is met, so the log tells the quest
+      as far as the player has got. A counted objective's note shows once its count is met.
+      (Owner, 2026-12-11, at the browser check.)
     - The log is split in two panes (Owner, 2026-12-11, at the browser check: "the list shows
       only quest titles; clicking one shows its progress in another panel on the right"). The
       list on the left shows each held quest's name only, with a short mark for one ready to turn
@@ -268,7 +274,10 @@ from the Warden ship with it so the engine can be played.
 54. **NPC markers.** An NPC shows an exclamation mark over it when a quest it gives is available
     to the character, and a question mark when a quest the character holds is ready to turn in
     to it, as players of the genre expect. Ready wins when both hold. A quest in progress shows
-    no marker. Markers are the player's own: another player sees their own. They are drawn in
+    no marker over its giver. *(Owner, 2026-12-11, at the browser check: the player had to find
+    the NPC a quest sent them to unmarked.)* An NPC a held quest in progress still asks the
+    player to talk to (its talk row, R55) shows the question mark too, until that talk is done;
+    ready wins over it, and it wins over available. Markers are the player's own: another player sees their own. They are drawn in
     the style of the function NPC marker (FS-MRZH7), and the owner is shown them.
 55. **Dialogue.** An NPC's dialogue card gains rows after the NPC's own: one per quest it gives
     that is available to the character; one per held quest ready to turn in to it; and one per
@@ -372,6 +381,11 @@ from the Warden ship with it so the engine can be played.
     - A floor quest, open to every character: pass the Spire's first floor once (`floor_passed`,
       floor 1). Gold. It has an in-progress line, its offer runs over two pages, and its
       description ends with a "Where:" line. (Owner, 2026-12-11, at the browser check.)
+    - *(Owner, 2026-12-11, at the browser check: a talk quest that shows the whole flow.)* The
+      story's second part, requiring the story done and level 5: the Gravedigger asks the player
+      to ask the Pilgrim what he saw and the Confessor whose name is written for that night, two
+      talks at once, each with its line over three pages and its journal note, then to take it
+      to the Bellringer, who turns it in. Gold and one item. Five quests ship with it.
 
 ## User Stories
 

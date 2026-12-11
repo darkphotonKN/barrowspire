@@ -32,6 +32,7 @@ const WORD: QuestDef = {
       kind: "npc_talked",
       filter: { npc: "confessor" },
       line: ["The Elder sent you. Then give me your name.\n...\nThere. It's written. Go back to him."],
+      note: "The Confessor has your name.",
     },
   ],
   rewards: { gold: 50, experience: 0, items: [] },
@@ -48,7 +49,7 @@ const COME: QuestDef = {
   giver: "warden",
   turn_in: "warden",
   prerequisites: { quests: ["thin_the_dead"], min_level: 0 },
-  objectives: [{ label: "Escape the Spire", count: 1, kind: "run_escaped", filter: {} }],
+  objectives: [{ label: "Escape the Spire", count: 1, kind: "run_escaped", filter: {}, note: "You walked back out." }],
   rewards: { gold: 200, experience: 0, items: [] },
   quest_lines: {
     offer: ["Few walk back out of that door. Go up,\nand come back down to me alive. That is the whole of it."],

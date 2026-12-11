@@ -1,7 +1,10 @@
 /**
  * Quest markers (FS-VHYYH §G R54; game-client CONTEXT "Quest marker"): the mark over an NPC that has
  * something for this player, an exclamation mark for a quest it gives that is available, a question
- * mark for a held quest ready to turn in to it; ready wins, and a quest in progress shows none. The
+ * mark for a held quest ready to turn in to it, and the question mark too over an NPC a held quest in
+ * progress still asks the player to talk to (owner, 2026-12-11, at the browser check: the player was left
+ * to find the Bellringer unmarked); ready wins, then the talk, then available; a quest in progress shows
+ * none over its giver. The
  * player's own, read from the quest store, unlike the function marker (FS-MRZH7), which everyone sees
  * alike.
  *
@@ -10,16 +13,17 @@
  * which mark, its shapes and its placing, tested without a canvas. Scenes draw them.
  */
 
-import { questsOffered, questsReadyFor, type QuestDefinitions, type QuestListView } from "@/stores/questStore";
+import { questsOffered, questsReadyFor, questsToTalkAbout, type QuestDefinitions, type QuestListView } from "@/stores/questStore";
 import { questDefinition } from "@/data/quests";
 import { palette } from "@/utils/canvasPalette";
 
-/** Which mark an NPC wears for this player. */
-export type QuestMarkKind = "available" | "ready";
+/** Which mark an NPC wears for this player: `talk` is one a held quest sends the player to, drawn as `ready` is. */
+export type QuestMarkKind = "available" | "ready" | "talk";
 
 /**
- * The mark over the NPC with this NPC id (R54): `ready` when a held quest is ready to turn in to it,
- * else `available` when a quest it gives is available, else none. An NPC without an id wears none.
+ * The mark over the NPC with this NPC id (R54): `ready` when a held quest is ready to turn in to it, else
+ * `talk` when a held quest in progress still asks the player to talk to it (R55's talk row), else
+ * `available` when a quest it gives is available, else none. An NPC without an id wears none.
  */
 export function questMarkKind(
   view: QuestListView,
@@ -28,6 +32,7 @@ export function questMarkKind(
 ): QuestMarkKind | null {
   if (!npcId) return null;
   if (questsReadyFor(view, npcId, definitions).length > 0) return "ready";
+  if (questsToTalkAbout(view, npcId, definitions).length > 0) return "talk";
   if (questsOffered(view, npcId, definitions).length > 0) return "available";
   return null;
 }
@@ -67,7 +72,8 @@ function arc(cx: number, cy: number, r: number, from: number, to: number, steps:
  * foot just above the sigil, or the name where there is none.
  *
  * - `available`, the exclamation mark: a bar tapering to its foot over the dot.
- * - `ready`, the question mark: a hook over the top and down the right to a short stem, over the dot.
+ * - `ready` and `talk`, the question mark: a hook over the top and down the right to a short stem, over
+ *   the dot.
  */
 export function questMarkShapes(kind: QuestMarkKind, x: number, y: number): Pt[][] {
   const top = y - QUEST_MARK_H;

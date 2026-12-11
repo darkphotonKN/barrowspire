@@ -199,6 +199,14 @@ export const QUEST_MARK_ROWS: readonly QuestMarkRow[] = [
     definitions: questDefinition,
   },
   {
+    // owner, 2026-12-11, at the browser check: the NPC a quest in progress sends the player to is marked too
+    name: "Asked about a quest: the question mark while in progress",
+    world: "hub",
+    npc: npc("bellringer", "Bellringer", "", "flax_skirt"),
+    quest: "the_bell_at_night",
+    definitions: questDefinition,
+  },
+  {
     name: "A field resident: outlined (stand-in quest)",
     world: "field",
     npc: npc("old_mosswick", "Old Mosswick", "", "hermit"),
@@ -210,7 +218,7 @@ export const QUEST_MARK_ROWS: readonly QuestMarkRow[] = [
 export const QUEST_MARK_COLUMNS: readonly QuestMarkColumn[] = [
   { name: "Available", view: (id) => ({ held: [], available: [id] }) },
   { name: "Ready to turn in", view: (id) => ({ held: [{ quest_id: id, state: "ready_to_turn_in", progress: [1] }], available: [] }) },
-  { name: "In progress: no mark", view: (id) => ({ held: [held(id, 0)], available: [] }) },
+  { name: "In progress", view: (id) => ({ held: [held(id, 0)], available: [] }) },
 ];
 
 /** The mark the row's NPC wears in the column's state, by the game's own rule (R54). */

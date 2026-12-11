@@ -37,6 +37,24 @@ describe("questLogView (FS-VHYYH R49)", () => {
     expect(entry.abandonable).toBe(true);
   });
 
+  // owner, 2026-12-11, at the browser check: every stage has words in the log, added as it is reached
+  it("should add each met objective's journal note under the description, in the objectives' order, as it is met", () => {
+    const rope = (progress: number[], state: HeldQuestPayload["state"] = "in_progress") =>
+      questLogView(source([{ quest_id: "who_held_the_rope", state, progress }])).entries[0].journal;
+    expect(rope([0, 0])).toEqual([]);
+    const [pilgrim, confessor] = [expect.stringContaining("The Pilgrim saw"), expect.stringContaining("The Confessor's book")];
+    expect(rope([1, 0])).toEqual([pilgrim]);
+    expect(rope([0, 1])).toEqual([confessor]);
+    expect(rope([1, 1], "ready_to_turn_in")).toEqual([pilgrim, confessor]);
+    expect(rope([1, 1], "paying_out")).toEqual([pilgrim, confessor]);
+  });
+
+  it("should add a counted objective's note only once its count is met", () => {
+    const thin = (progress: number) => questLogView(source([{ quest_id: "thin_the_dead", state: "in_progress", progress: [progress] }])).entries[0].journal;
+    expect(thin(14)).toEqual([]);
+    expect(thin(15)).toEqual([expect.stringContaining("Fifteen of them put down")]);
+  });
+
   it("should mark a quest ready to turn in and name its turn-in NPC as the town knows him", () => {
     const view = questLogView(source([{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] }]));
     expect(view.entries[0].status).toBe(readyLine("the Elder"));

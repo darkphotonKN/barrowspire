@@ -47,6 +47,7 @@ type objectiveFile struct {
 	Count  int               `yaml:"count"`
 	Label  string            `yaml:"label"`
 	Line   pagesFile         `yaml:"line"`
+	Note   string            `yaml:"note"`
 }
 
 type rewardsFile struct {
@@ -348,6 +349,9 @@ func (v *validator) checkObjective(file, at string, o objectiveFile) {
 	if strings.TrimSpace(o.Label) == "" {
 		v.refuse(file, faultMissing, at+" label")
 	}
+	if strings.TrimSpace(o.Note) == "" {
+		v.refuse(file, faultMissing, at+" note")
+	}
 	v.checkObjectiveLine(file, at, o)
 }
 
@@ -496,7 +500,7 @@ func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition
 		if filter == nil {
 			filter = map[string]string{}
 		}
-		d.Objectives = append(d.Objectives, Objective{Kind: facts.Kind(o.Kind), Filter: filter, Count: o.Count, Label: o.Label, Line: o.Line.pages})
+		d.Objectives = append(d.Objectives, Objective{Kind: facts.Kind(o.Kind), Filter: filter, Count: o.Count, Label: o.Label, Line: o.Line.pages, Note: o.Note})
 	}
 	for _, item := range f.Rewards.Items {
 		d.Rewards.Items = append(d.Rewards.Items, ItemReward{TemplateID: item.Template, Name: itemTemplates[item.Template], Quantity: item.Quantity})

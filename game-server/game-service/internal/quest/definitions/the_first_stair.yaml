@@ -18,6 +18,9 @@ objectives:
       floor: "1"
     count: 1
     label: Climb past the first floor
+    note: |-
+      You found the stairs on the first floor and climbed them. The
+      Warden will want to hear it.
 rewards:
   gold: 75
 quest_lines:

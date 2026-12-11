@@ -23,12 +23,19 @@ const quest = (id: string, giver: string, turnIn = giver): QuestDef => ({
   giver,
   turn_in: turnIn,
   prerequisites: { quests: [], min_level: 0 },
-  objectives: [{ label: "x", count: 1, kind: "npc_talked", filter: {} }],
+  objectives: [{ label: "x", count: 1, kind: "npc_talked", filter: {}, note: "x" }],
   rewards: { gold: 0, experience: 0, items: [] },
   quest_lines: { offer: ["o"], turn_in: ["t"] },
 });
 
+/** A quest given and taken by the warden that asks the player to talk to the bellringer, who has words for it. */
+const asking: QuestDef = {
+  ...quest("asking", "warden"),
+  objectives: [{ label: "Ask the Bellringer", count: 1, kind: "npc_talked", filter: { npc: "bellringer" }, line: ["Well?"], note: "Asked." }],
+};
+
 const defs: Record<string, QuestDef> = {
+  asking,
   offered: quest("offered", "warden"),
   handed: quest("handed", "smith", "warden"),
   other: quest("other", "smith"),
@@ -53,6 +60,24 @@ describe("questMarkKind (FS-VHYYH R54)", () => {
   it("should let ready win over available on the same NPC", () => {
     const v = view({ available: ["offered"], held: [{ quest_id: "handed", state: "ready_to_turn_in", progress: [1] }] });
     expect(questMarkKind(v, "warden", definitions)).toBe("ready");
+  });
+
+  // owner, 2026-12-11, at the browser check: the NPC a held quest sends the player to wears a question mark
+  it("should mark the NPC a quest in progress still asks the player to talk to, and not once that talk is done", () => {
+    const held = (progress: number) => view({ held: [{ quest_id: "asking", state: "in_progress", progress: [progress] }] });
+    expect(questMarkKind(held(0), "bellringer", definitions)).toBe("talk");
+    expect(questMarkKind(held(0), "warden", definitions)).toBeNull();
+    expect(questMarkKind(held(1), "bellringer", definitions)).toBeNull();
+    expect(questMarkKind(view({ available: ["asking"] }), "bellringer", definitions)).toBeNull();
+  });
+
+  it("should let ready win over a talk, and a talk over available, on the same NPC", () => {
+    const talking = { quest_id: "asking", state: "in_progress" as const, progress: [0] };
+    const ready = { ...quest("back", "smith", "bellringer"), id: "back" };
+    const offered = quest("given", "bellringer");
+    const more = (id: string) => ({ ...defs, back: ready, given: offered })[id];
+    expect(questMarkKind(view({ held: [talking], available: ["given"] }), "bellringer", more)).toBe("talk");
+    expect(questMarkKind(view({ held: [talking, { quest_id: "back", state: "ready_to_turn_in", progress: [1] }] }), "bellringer", more)).toBe("ready");
   });
 
   it.each(["in_progress", "paying_out"] as const)("should show no mark for a held quest %s", (state) => {
@@ -89,6 +114,10 @@ describe("questMarkShapes (FS-VHYYH R54)", () => {
 
   it("should draw the two marks differently", () => {
     expect(questMarkShapes("available", 0, 0)).not.toEqual(questMarkShapes("ready", 0, 0));
+  });
+
+  it("should draw a talk's mark as the question mark (owner, 2026-12-11)", () => {
+    expect(questMarkShapes("talk", 100, 50)).toEqual(questMarkShapes("ready", 100, 50));
   });
 });
 

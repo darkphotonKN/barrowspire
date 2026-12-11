@@ -195,7 +195,7 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       giver: "warden",
       turn_in: "warden",
       prerequisites: { quests: [], min_level: 0 },
-      objectives: [{ label: "Ask the Confessor", count: 1, kind: "npc_talked", filter: { npc: "confessor" } }],
+      objectives: [{ label: "Ask the Confessor", count: 1, kind: "npc_talked", filter: { npc: "confessor" }, note: "Asked." }],
       rewards: { gold: 0, experience: 0, items: [] },
       quest_lines: { offer: ["Go."], turn_in: ["Done."] },
     };
@@ -233,7 +233,7 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       giver: "keeper",
       turn_in: "keeper",
       prerequisites: { quests: [], min_level: 0 },
-      objectives: [{ label: "Beacon lit", count: 1, kind: "npc_talked", filter: { npc: "beacon" } }],
+      objectives: [{ label: "Beacon lit", count: 1, kind: "npc_talked", filter: { npc: "beacon" }, note: "Lit." }],
       rewards: { gold: 0, experience: 0, items: [] },
       quest_lines: { offer: ["Go."], turn_in: ["Done."] },
     };

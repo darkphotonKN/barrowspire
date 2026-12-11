@@ -23,6 +23,9 @@ objectives:
       place: spire
     count: 15
     label: Spire monsters put down
+    note: |-
+      Fifteen of them put down. Fewer to meet on the stair; the
+      Warden is waiting on word.
 rewards:
   gold: 150
   items:

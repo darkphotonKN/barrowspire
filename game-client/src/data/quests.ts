@@ -30,6 +30,11 @@ export interface QuestObjectiveDef {
   kind: string;
   filter: Record<string, string>;
   line?: QuestLine;
+  /**
+   * The quest log's journal entry for the stage this objective closes, shown under the description once it
+   * is met; every objective has one (R4, R49; owner, 2026-12-11, at the browser check).
+   */
+  note: string;
 }
 
 /** An item a quest gives, by its template, with the name the golden carries for it (R5). */
@@ -106,8 +111,9 @@ function requireWhole(value: Obj, key: string, min: number, at: string, faults: 
 
 function objectiveFaults(o: unknown, at: string, faults: Faults) {
   if (!isObject(o)) return void faults.push(`${at}: want an object`);
-  unknownKeys(o, ["label", "count", "kind", "filter", "line"], at, faults);
+  unknownKeys(o, ["label", "count", "kind", "filter", "line", "note"], at, faults);
   requireText(o, "label", at, faults);
+  requireText(o, "note", at, faults);
   if ("line" in o) requirePages(o, "line", at, faults);
   requireWhole(o, "count", 1, at, faults);
   requireText(o, "kind", at, faults);

@@ -24,6 +24,9 @@ objectives:
       - |-
         Broke before dawn? He's sleeping?
         Then he'll live. Gods. He'll live.
+    note: |-
+      You told the Cottar his boy's fever broke before dawn. He wept,
+      and asked you to wait.
 rewards:
   gold: 40
 quest_lines:

@@ -144,6 +144,21 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
     expect(order.indexOf(ABANDON)).toBeGreaterThan(order.indexOf("Rewards: 150 gold · Superior Heal Potion"));
   });
 
+  // owner, 2026-12-11, at the browser check: each stage reached adds its words to the log
+  it("should show the journal under the description, an entry for each met objective, before the objectives", () => {
+    const rope = (progress: number[]) => opened(questLogView(source([{ quest_id: "who_held_the_rope", state: "in_progress", progress }]))).pane();
+    const at = (words: string[], start: string) => words.findIndex((w) => w.startsWith(start));
+    expect(at(rope([0, 0]), "The Pilgrim saw")).toBe(-1);
+    const words = rope([1, 1]);
+    const description = at(words, "The Bellringer swears no one was at the rope");
+    const pilgrim = at(words, "The Pilgrim saw");
+    const confessor = at(words, "The Confessor's book");
+    expect(description).toBeGreaterThanOrEqual(0);
+    expect(pilgrim).toBeGreaterThan(description);
+    expect(confessor).toBeGreaterThan(pilgrim);
+    expect(words.indexOf("Ask the Pilgrim what he saw")).toBeGreaterThan(confessor);
+  });
+
   it("should mark a chosen ready quest with its turn-in NPC, and keep its abandon control", () => {
     const { pane } = opened(questLogView(source(THREE), null, "thin_the_dead"));
     expect(pane()).toEqual(expect.arrayContaining(["Ready to turn in. Return to the Elder.", "15 / 15", ABANDON]));

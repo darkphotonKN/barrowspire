@@ -31,10 +31,9 @@ var questsGoldenPath = filepath.Join("..", "..", "..", "..", "game-client", "src
 // places and item template the game holds (the wiring's own test holds them
 // to the game's real lists, config/quests_test.go).
 var goldenKnown = Known{
-	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar", "ploughman"},
-	Archetypes:    []string{"boar"},
-	Places:        []string{facts.PlaceSpire, "gentle_meadows"},
-	ItemTemplates: map[string]string{"aa900000-0000-0000-0000-000000000003": "Superior Heal Potion"},
+	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar", "pilgrim"},
+	Places:        []string{facts.PlaceSpire},
+	ItemTemplates: map[string]string{"aa900000-0000-0000-0000-000000000002": "Restoring Draught", "aa900000-0000-0000-0000-000000000003": "Superior Heal Potion"},
 	BagCapacity:   30,
 }
 
@@ -65,6 +64,7 @@ type goldenObjective struct {
 	Kind   string            `json:"kind"`
 	Filter map[string]string `json:"filter"`
 	Line   []string          `json:"line,omitempty"`
+	Note   string            `json:"note"`
 }
 
 type goldenRewards struct {
@@ -99,7 +99,7 @@ func goldenOf(catalogue *Catalogue) questsGolden {
 			QuestLines:    goldenQuestLines{Offer: d.Lines.Offer, TurnIn: d.Lines.TurnIn, InProgress: d.Lines.InProgress},
 		}
 		for _, o := range d.Objectives {
-			q.Objectives = append(q.Objectives, goldenObjective{Label: o.Label, Count: o.Count, Kind: string(o.Kind), Filter: o.Filter, Line: o.Line})
+			q.Objectives = append(q.Objectives, goldenObjective{Label: o.Label, Count: o.Count, Kind: string(o.Kind), Filter: o.Filter, Line: o.Line, Note: o.Note})
 		}
 		for _, item := range d.Rewards.Items {
 			q.Rewards.Items = append(q.Rewards.Items, goldenItemsLine{TemplateID: item.TemplateID, Name: item.Name, Quantity: item.Quantity})

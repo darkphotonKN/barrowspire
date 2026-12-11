@@ -17,8 +17,8 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     expect(questGoldenFaults(golden)).toEqual([]);
   });
 
-  it("should carry the sample quests, cut to four at the browser check (R61; owner, 2026-12-11)", () => {
-    expect(QUESTS.map((q) => q.id)).toEqual(["the_bell_at_night", "the_fever_broke", "the_first_stair", "thin_the_dead"]);
+  it("should carry the sample quests: cut to four at the browser check, then the story's second part (R61; owner, 2026-12-11)", () => {
+    expect(QUESTS.map((q) => q.id)).toEqual(["the_bell_at_night", "the_fever_broke", "the_first_stair", "thin_the_dead", "who_held_the_rope"]);
   });
 
   it.each<[string, (file: any) => void, string]>([
@@ -33,6 +33,8 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["a negative minimum level", (f) => (f.quests[0].prerequisites.min_level = -1), "quests[0].prerequisites.min_level"],
     ["no objective", (f) => (f.quests[0].objectives = []), "quests[0].objectives"],
     ["an objective with no label", (f) => delete f.quests[0].objectives[0].label, "quests[0].objectives[0].label"],
+    ["an objective with no journal note", (f) => delete f.quests[0].objectives[0].note, "quests[0].objectives[0].note"],
+    ["an empty journal note", (f) => (f.quests[4].objectives[1].note = ""), "quests[4].objectives[1].note"],
     ["a count below 1", (f) => (f.quests[2].objectives[0].count = 0), "quests[2].objectives[0].count"],
     ["a fractional count", (f) => (f.quests[2].objectives[0].count = 1.5), "quests[2].objectives[0].count"],
     ["a filter value that is not a string", (f) => (f.quests[2].objectives[0].filter.monster = 3), "quests[2].objectives[0].filter"],
@@ -70,7 +72,7 @@ describe("questDefinition (FS-VHYYH R8, R9)", () => {
   it("should read a floor_passed objective as it reads any other (R11, R61; owner 2026-12-11)", () => {
     const quest = questDefinition("the_first_stair")!;
     expect(quest.giver).toBe("warden");
-    expect(quest.objectives).toEqual([{ label: "Climb past the first floor", count: 1, kind: "floor_passed", filter: { floor: "1" } }]);
+    expect(quest.objectives).toEqual([{ label: "Climb past the first floor", count: 1, kind: "floor_passed", filter: { floor: "1" }, note: expect.any(String) }]);
     expect(quest.rewards).toEqual({ gold: 75, experience: 0, items: [] });
   });
 
@@ -78,7 +80,7 @@ describe("questDefinition (FS-VHYYH R8, R9)", () => {
   it("should read a quest's name, objectives, rewards and lines from the golden", () => {
     const quest = questDefinition("thin_the_dead")!;
     expect(quest.name).toBe("Thin the Dead");
-    expect(quest.objectives).toEqual([{ label: "Spire monsters put down", count: 15, kind: "monster_killed", filter: { place: "spire" } }]);
+    expect(quest.objectives).toEqual([{ label: "Spire monsters put down", count: 15, kind: "monster_killed", filter: { place: "spire" }, note: expect.stringContaining("Fifteen") }]);
     expect(quest.rewards.items).toEqual([{ template_id: "aa900000-0000-0000-0000-000000000003", name: "Superior Heal Potion", quantity: 1 }]);
     expect(quest.quest_lines.in_progress).toEqual([expect.any(String)]);
   });
