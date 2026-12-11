@@ -12,7 +12,8 @@
  * The pane, on the right: the chosen quest alone, as the log showed each quest before: its name; its ready
  * mark naming its turn-in NPC, or its paying-out line (R49); its description and its notes under it, an
  * objective note for each objective met (owner, 2026-12-11); each objective's label and
- * `n / count`, a met one in the safe tone; its quest rewards; its Track control, a box ticked while the quest
+ * `n / count`, a met one in the safe tone, and under a collecting objective not yet met its source line in
+ * smaller type (FS-JSMBB R27); its quest rewards; its Track control, a box ticked while the quest
  * is in the quest tracker, held with a hint while three others are; and at the foot of its words the Abandon
  * control while it may be abandoned (R50), or, once pressed, its confirm: the question and [Abandon] [Keep].
  * Its words stand in one Layer masked once by the pane (ADR-0057 §Masks, as the chat's lines), so a quest
@@ -334,6 +335,8 @@ export class QuestLogPanel implements QuestLogPiece {
       const progress = line(objective.progress, { px: 12, ink: objective.met ? palette.safe : palette.frameBright }, right, [1, 0]);
       const label = line(objective.label, { px: 12, ink: palette.hudText, wrap: wrap - progress.width - 12 });
       y += Math.max(label.height, progress.height) + LINE_GAP;
+      // where a collecting objective's item comes from, in smaller type, until it is met (FS-JSMBB R27)
+      if (objective.source) y += line(objective.source, { px: 11, ink: palette.hudLabel, italic: true, wrap }).height + LINE_GAP;
     }
     if (entry.rewards) y += LINE_GAP + line(entry.rewards, { px: 11, ink: palette.frame, wrap }).height + LINE_GAP;
     y += PART_GAP + this.trackRow(entry, view, rect.x, y, wrap, boxes, layer, placed, controls) + LINE_GAP;

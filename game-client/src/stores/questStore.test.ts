@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { QuestListPayload } from "@/assets/types/client";
-import type { QuestDef } from "@/data/quests";
+import { questGoldenFaults, type QuestDef } from "@/data/quests";
+import { HIDES_QUEST, LETTER_QUEST, QUEST_ITEM_FIXTURES, TWO_ITEMS_QUEST, fixtureDefinitions } from "@/data/questItems.fixture";
 import {
   anyReady,
+  carriedQuestItems,
   createQuestStore,
   heldCount,
   isQuestList,
@@ -393,6 +395,90 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
     });
     expect(questsOffered(s, "keeper", known)).toEqual([def]);
     expect(questsOffered(s, "warden", known)).toEqual([]);
+  });
+});
+
+describe("the carried quest items (FS-JSMBB R7-R9, client reading; ADR-0126)", () => {
+  const carried = (held: QuestListPayload["held"]) => carriedQuestItems({ held }, fixtureDefinitions);
+  const letter = LETTER_QUEST.quest_items[0];
+  const hide = HIDES_QUEST.quest_items[0];
+
+  it("should hold the fixture quests to the golden's shape", () => {
+    expect(questGoldenFaults({ quests: QUEST_ITEM_FIXTURES })).toEqual([]);
+  });
+
+  it("should carry an accepted quest's delivery item, once, until its delivering objective is met (R8)", () => {
+    const delivery = { questId: "fixture_letter", questName: "A Sealed Letter", item: letter, kind: "delivery", count: 1, source: null };
+    expect(carried([{ quest_id: "fixture_letter", state: "in_progress", progress: [0, 0] }])).toEqual([delivery]);
+    expect(carried([{ quest_id: "fixture_letter", state: "in_progress", progress: [1, 0] }])).toEqual([]);
+    expect(carried([{ quest_id: "fixture_letter", state: "ready_to_turn_in", progress: [1, 1] }])).toEqual([]);
+  });
+
+  it("should carry a collected item as many times as its objective's progress, from 1, with its source line (R9)", () => {
+    expect(carried([{ quest_id: "fixture_hides", state: "in_progress", progress: [0, 0] }])).toEqual([]);
+    expect(carried([{ quest_id: "fixture_hides", state: "in_progress", progress: [3, 0] }])).toEqual([
+      {
+        questId: "fixture_hides",
+        questName: "Hides for the Ploughman",
+        item: hide,
+        kind: "collected",
+        count: 3,
+        source: "Dropped by boars in the Gentle Meadows.",
+      },
+    ]);
+    // met, and the quest ready: still carried until the turn-in (R7)
+    expect(carried([{ quest_id: "fixture_hides", state: "ready_to_turn_in", progress: [5, 1] }]).map((c) => c.count)).toEqual([5]);
+  });
+
+  it("should never count a collected item past its objective's count", () => {
+    expect(carried([{ quest_id: "fixture_hides", state: "in_progress", progress: [7, 0] }]).map((c) => c.count)).toEqual([5]);
+  });
+
+  it("should carry nothing for a quest paying out, or one without a definition (void, R9)", () => {
+    expect(carried([{ quest_id: "fixture_hides", state: "paying_out", progress: [5, 1] }])).toEqual([]);
+    expect(carried([{ quest_id: "fixture_letter", state: "paying_out", progress: [0, 0] }])).toEqual([]);
+    expect(carried([{ quest_id: "a_removed_quest", state: "in_progress", progress: [3] }])).toEqual([]);
+    // the golden's definitions alone: the fixture quests are void there
+    expect(carriedQuestItems({ held: [{ quest_id: "fixture_letter", state: "in_progress", progress: [0, 0] }] })).toEqual([]);
+  });
+
+  it("should list them in the quest log's order of quests and each quest's order of items", () => {
+    const held: QuestListPayload["held"] = [
+      { quest_id: "fixture_hides", state: "in_progress", progress: [2, 0] },
+      { quest_id: "fixture_letter", state: "in_progress", progress: [0, 0] },
+      { quest_id: "fixture_two_items", state: "in_progress", progress: [0, 1] },
+    ];
+    const s = { held, available: [] };
+    expect(questLog(s, fixtureDefinitions).map((q) => q.definition.id)).toEqual(["fixture_hides", "fixture_letter", "fixture_two_items"]);
+    // the two-item quest's items in its definition's order, not its objectives'
+    expect(TWO_ITEMS_QUEST.quest_items.map((i) => i.name)).toEqual(["Wolf Fang", "Old Key"]);
+    expect(carriedQuestItems(s, fixtureDefinitions).map((c) => c.item.name)).toEqual(["Boar Hide", "Sealed Letter", "Wolf Fang", "Old Key"]);
+  });
+});
+
+describe("the quest store's own accept (FS-JSMBB R23)", () => {
+  it("should wait for the answer to the accept the player sent, until the list holds it", () => {
+    const store = createQuestStore();
+    store.getState().apply(list());
+    store.getState().sentAccept("the_bell_at_night");
+    expect(store.getState().accepting).toBe("the_bell_at_night");
+    // a list that does not hold it yet (one at a seat, before the answer) keeps it waiting
+    store.getState().apply(list());
+    expect(store.getState().accepting).toBe("the_bell_at_night");
+    store.getState().apply(list({ held: [...list().held, { quest_id: "the_bell_at_night", state: "in_progress", progress: [0] }] }));
+    expect(store.getState().accepting).toBeNull();
+  });
+
+  it("should stop waiting on a refused accept, and on clear, but not on another command's refusal", () => {
+    const store = createQuestStore();
+    store.getState().sentAccept("the_bell_at_night");
+    store.getState().refuse({ command: "turn_in_quest", quest_id: "thin_the_dead", message: "x", reason: "not_ready" });
+    expect(store.getState().accepting).toBe("the_bell_at_night");
+    store.getState().refuse({ command: "accept_quest", quest_id: "the_bell_at_night", message: "x", reason: "log_full" });
+    expect(store.getState().accepting).toBeNull();
+    store.getState().sentAccept("the_bell_at_night");
+    store.getState().clear();
+    expect(store.getState().accepting).toBeNull();
   });
 });
 

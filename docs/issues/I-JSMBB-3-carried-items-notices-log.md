@@ -1,9 +1,9 @@
 ---
 id: I-JSMBB-3
-status: open
+status: done
 implements: FS-JSMBB
 blocked_by: [I-JSMBB-1]
-labels: [blocked]
+labels: [ready-for-agent]
 title: "FS-JSMBB slice 3: the client derives carried quest items; notices, log and tracker name them (client)"
 ---
 Implements FS-JSMBB §B Requirements 7–9 (as the client reads them); §D Requirements 23–27
@@ -16,12 +16,12 @@ A pure selector over the quest store (FS-VHYYH R58) and the golden that gives th
 
 ## Acceptance Criteria
 
-- [ ] The selector: delivery item carried from accept until delivered; collected count equals progress; none for paying-out/done/void quests; ordered like the log.
-- [ ] "Received: Sealed Letter." on the own accept only; none at a seat or reconnect.
-- [ ] "Boar Hide: 3 / 5" on a raise; "Sealed Letter handed over." on delivery; joined with the ready line when it makes the quest ready.
-- [ ] No quest item notice plays a sound; the ready cue still plays.
-- [ ] The log shows "Boar Hide 3 / 5" with the source line under it until met; the tracker shows the line without the source.
-- [ ] Client tsc, vitest and lint green.
+- [x] The selector: delivery item carried from accept until delivered; collected count equals progress; none for paying-out/done/void quests; ordered like the log.
+- [x] "Received: Sealed Letter." on the own accept only; none at a seat or reconnect.
+- [x] "Boar Hide: 3 / 5" on a raise; "Sealed Letter handed over." on delivery; joined with the ready line when it makes the quest ready.
+- [x] No quest item notice plays a sound; the ready cue still plays.
+- [x] The log shows "Boar Hide 3 / 5" with the source line under it until met; the tracker shows the line without the source.
+- [x] Client tsc, vitest and lint green.
 
 ## Blocked By
 

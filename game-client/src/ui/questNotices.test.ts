@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { QuestListPayload, QuestRewardedPayload } from "@/assets/types/client";
 import type { Notice, World, WorldReport } from "./uiBridge";
+import { fixtureDefinitions } from "@/data/questItems.fixture";
+import { hearQuestReady } from "./questReadyChime";
 import {
   createQuestNoticeChannel,
   isQuestRewarded,
   progressNotice,
   questNoticeLook,
+  receivedNotice,
   rewardedNotice,
   sayQuestNotices,
 } from "./questNotices";
@@ -63,6 +66,68 @@ describe("progressNotice (FS-VHYYH R57)", () => {
   it("should say nothing again for a quest that was already ready", () => {
     const ready = before({ held: [{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] }] });
     expect(progressNotice(ready, { quest_id: "thin_the_dead", objective: 0, progress: 15, state: "ready_to_turn_in" })).toBeNull();
+  });
+});
+
+describe("the quest item notices (FS-JSMBB R23-R26)", () => {
+  const list = (held: QuestListPayload["held"]): QuestListPayload => ({ held, available: [], cap: 20 });
+  const letter = { quest_id: "fixture_letter", state: "in_progress" as const, progress: [0, 0] };
+
+  it("should say what the player received on the quest list answering their own accept (R23)", () => {
+    const answer = receivedNotice({ held: [], accepting: "fixture_letter" }, list([letter]), fixtureDefinitions);
+    expect(answer).toEqual({ kind: "progress", text: "Received: Sealed Letter." });
+  });
+
+  it("should say nothing of items on a list at a seat or a reconnect, nor for a quest with no delivery item", () => {
+    // a seat or reconnect: no accept waited on, whether the store was empty or held it already
+    expect(receivedNotice({ held: [], accepting: null }, list([letter]), fixtureDefinitions)).toBeNull();
+    expect(receivedNotice({ held: [letter], accepting: "fixture_letter" }, list([letter]), fixtureDefinitions)).toBeNull();
+    // the accept waited on is not in this list yet
+    expect(receivedNotice({ held: [], accepting: "fixture_letter" }, list([]), fixtureDefinitions)).toBeNull();
+    // a collected item starts at none; a quest without items, or void
+    const hides = { quest_id: "fixture_hides", state: "in_progress" as const, progress: [0, 0] };
+    expect(receivedNotice({ held: [], accepting: "fixture_hides" }, list([hides]), fixtureDefinitions)).toBeNull();
+    const bell = { quest_id: "the_bell_at_night", state: "in_progress" as const, progress: [0] };
+    expect(receivedNotice({ held: [], accepting: "the_bell_at_night" }, list([bell]), fixtureDefinitions)).toBeNull();
+    expect(receivedNotice({ held: [], accepting: "fixture_letter" }, list([letter]))).toBeNull();
+  });
+
+  it("should name a collecting objective's advance by its item: \"Boar Hide: 3 / 5\" (R24)", () => {
+    const held = { held: [{ quest_id: "fixture_hides", state: "in_progress" as const, progress: [2, 0] }] };
+    expect(progressNotice(held, { quest_id: "fixture_hides", objective: 0, progress: 3, state: "in_progress" }, fixtureDefinitions)).toEqual({
+      kind: "progress",
+      text: "Boar Hide: 3 / 5",
+    });
+  });
+
+  it("should say the item handed over when its delivering objective is met (R25)", () => {
+    const held = { held: [letter] };
+    expect(progressNotice(held, { quest_id: "fixture_letter", objective: 0, progress: 1, state: "in_progress" }, fixtureDefinitions)).toEqual({
+      kind: "progress",
+      text: "Sealed Letter handed over.",
+    });
+  });
+
+  it("should join the handed-over line with the ready line when the delivery makes the quest ready (R25)", () => {
+    const held = { held: [{ quest_id: "fixture_parcel", state: "in_progress" as const, progress: [0] }] };
+    expect(progressNotice(held, { quest_id: "fixture_parcel", objective: 0, progress: 1, state: "ready_to_turn_in" }, fixtureDefinitions)).toEqual({
+      kind: "ready",
+      text: "Herb Parcel handed over. The Herb Parcel is ready to turn in.",
+    });
+  });
+
+  it("should play no sound for a quest item's line, and the ready cue for the ready line still (R26)", () => {
+    const channel = createQuestNoticeChannel();
+    const play = vi.fn();
+    hearQuestReady({ world: { world: "hub" } as WorldReport, play }, channel);
+    const say = (before: { held: QuestListPayload["held"] }, msg: Parameters<typeof progressNotice>[1]) =>
+      channel.say(progressNotice(before, msg, fixtureDefinitions));
+    channel.say(receivedNotice({ held: [], accepting: "fixture_letter" }, list([letter]), fixtureDefinitions));
+    say({ held: [letter] }, { quest_id: "fixture_letter", objective: 0, progress: 1, state: "in_progress" });
+    say({ held: [{ quest_id: "fixture_hides", state: "in_progress", progress: [2, 0] }] }, { quest_id: "fixture_hides", objective: 0, progress: 3, state: "in_progress" });
+    expect(play).not.toHaveBeenCalled();
+    say({ held: [{ quest_id: "fixture_parcel", state: "in_progress", progress: [0] }] }, { quest_id: "fixture_parcel", objective: 0, progress: 1, state: "ready_to_turn_in" });
+    expect(play).toHaveBeenCalledTimes(1);
   });
 });
 

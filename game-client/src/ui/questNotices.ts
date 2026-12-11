@@ -6,20 +6,26 @@
  * The socket hears the messages, which outlive any world, and says each line on `questNotices`. The UI
  * scene, shared by every world, says it through the UI bridge in the reported world's notice look
  * (`sayQuestNotices`), so the hub, a field and a run each draw it as their own notices are drawn. Only a
- * live `quest_progress` gives a progress or ready line: the `quest_list` sent at a seat gives none.
- * Phaser-free.
+ * live `quest_progress` gives a progress or ready line: the `quest_list` sent at a seat gives none. The
+ * quest list answering the player's own accept says what the quest gave them to carry (FS-JSMBB R23), and a
+ * quest item's lines are worded by its name (R24, R25). Phaser-free.
  */
 
 import type {
   HeldQuestPayload,
+  QuestListPayload,
   QuestProgressPayload,
   QuestRewardedItem,
   QuestRewardedPayload,
 } from "@/assets/types/client";
 import { questDefinition, type QuestDef } from "@/data/quests";
+import { carriedQuestItems, type QuestStoreState } from "@/stores/questStore";
 import type { NoticeLook, UiBridge, World } from "./uiBridge";
 
-/** What a quest notice says: an objective's count, a quest ready to turn in, or a turn-in's rewards. */
+/**
+ * What a quest notice says: an objective's count (or a quest item received or handed over, FS-JSMBB R23,
+ * R25: silent lines too), a quest ready to turn in, or a turn-in's rewards.
+ */
 export type QuestNoticeKind = "progress" | "ready" | "rewarded";
 
 export interface QuestNotice {
@@ -39,8 +45,10 @@ type Definitions = (id: string) => QuestDef | undefined;
 /**
  * The line for a live `quest_progress`, read against the held quests as they stood before it: the ready
  * line when it moves the quest to ready to turn in (one line carrying the objective's new count too, R57), else the objective's
- * label and new `n / count` when its count went up. Nothing for a quest not held, an objective it lacks,
- * a quest without a definition (void, R9), or a count that did not move.
+ * label and new `n / count` when its count went up. An objective that delivers a quest item says the item
+ * handed over in place of its count as it is met, joined with the ready line when that makes the quest
+ * ready (FS-JSMBB R25); a collecting objective's label is its item's name already (R24). Nothing for a
+ * quest not held, an objective it lacks, a quest without a definition (void, R9), or a count that did not move.
  */
 export function progressNotice(
   before: { held: readonly HeldQuestPayload[] },
@@ -51,14 +59,37 @@ export function progressNotice(
   const definition = definitions(msg.quest_id);
   const objective = definition?.objectives[msg.objective];
   if (!held || !definition || !objective || msg.objective >= held.progress.length) return null;
+  const was = held.progress[msg.objective] ?? 0;
+  const delivered =
+    objective.delivers !== undefined && was < objective.count && msg.progress >= objective.count
+      ? definition.quest_items.find((item) => item.id === objective.delivers)
+      : undefined;
+  const line = delivered ? `${delivered.name} handed over.` : `${objective.label}: ${msg.progress} / ${objective.count}`;
   if (msg.state === "ready_to_turn_in" && held.state !== "ready_to_turn_in") {
-    return {
-      kind: "ready",
-      text: `${objective.label}: ${msg.progress} / ${objective.count}. ${definition.name} is ready to turn in.`,
-    };
+    return { kind: "ready", text: `${delivered ? line : `${line}.`} ${definition.name} is ready to turn in.` };
   }
-  if (msg.progress <= (held.progress[msg.objective] ?? 0)) return null;
-  return { kind: "progress", text: `${objective.label}: ${msg.progress} / ${objective.count}` };
+  if (msg.progress <= was) return null;
+  return { kind: "progress", text: line };
+}
+
+/**
+ * The line for the `quest_list` that answers the player's own accept (FS-JSMBB R23), read against the store
+ * as it stood before it: "Received: <item name>." for the delivery items of the quest the store waited on,
+ * now held and not before. Nothing for a list at a seat or a reconnect (no accept waited on, or the quest
+ * held already), a quest with no delivery item (a collected item starts at none), or one without a definition.
+ */
+export function receivedNotice(
+  before: Pick<QuestStoreState, "held" | "accepting">,
+  list: QuestListPayload,
+  definitions: Definitions = questDefinition,
+): QuestNotice | null {
+  const id = before.accepting;
+  if (!id || before.held.some((q) => q.quest_id === id)) return null;
+  const accepted = list.held.filter((q) => q.quest_id === id);
+  const names = carriedQuestItems({ held: accepted }, definitions)
+    .filter((c) => c.kind === "delivery")
+    .map((c) => c.item.name);
+  return names.length > 0 ? { kind: "progress", text: `Received: ${names.join(", ")}.` } : null;
 }
 
 /**

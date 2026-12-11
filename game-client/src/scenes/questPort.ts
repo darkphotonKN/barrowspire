@@ -20,7 +20,10 @@ export interface QuestsPort {
   subscribe(listener: () => void): () => void;
   /** The refusal read and done with: the card that showed it closed. */
   clearRefusal(): void;
-  /** `accept_quest` (R21): the quest list that follows is the answer, or a refusal (R25). */
+  /**
+   * `accept_quest` (R21): the quest list that follows is the answer, or a refusal (R25). The store waits on
+   * it, so the answer is told from a seat's list (FS-JSMBB R23).
+   */
   accept(questId: string): void;
   /** `turn_in_quest` (R24): the quest list that follows is the answer, or a refusal (R25). */
   turnIn(questId: string): void;
@@ -39,7 +42,10 @@ export function questsPort(socket: QuestSocket, store: StoreApi<QuestStoreState>
     view: () => store.getState(),
     subscribe: (listener) => store.subscribe(() => listener()),
     clearRefusal: () => store.getState().clearRefusal(),
-    accept: (questId) => socket.sendMessage(ActionType.AcceptQuest, { quest_id: questId }),
+    accept: (questId) => {
+      store.getState().sentAccept(questId);
+      socket.sendMessage(ActionType.AcceptQuest, { quest_id: questId });
+    },
     turnIn: (questId) => socket.sendMessage(ActionType.TurnInQuest, { quest_id: questId }),
     talked: (npcId) => socket.sendMessage(ActionType.TalkToNpc, { npc_id: npcId }),
   };

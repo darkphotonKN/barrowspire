@@ -5,6 +5,7 @@ import { DETAIL_STEP, questLogFrame } from "./questLogLayout";
 import { ABANDON, ABANDON_ASK, KEEP, NO_QUESTS, PAYING_MARK, READY_MARK, TRACK, TRACK_FULL, questLogView, type QuestLogView } from "./questLogModel";
 import type { QuestLogWiring } from "./uiSceneQuests";
 import type { HeldQuestPayload } from "@/assets/types/client";
+import { fixtureDefinitions } from "@/data/questItems.fixture";
 
 // FS-VHYYH §G R49–R51 (I-VHYYH-13; owner 2026-12-11): the quest log's window on a recording stand-in for the
 // UI scene: the list of titles with their marks, paged past what fits; the chosen quest beside it with every
@@ -14,6 +15,8 @@ import type { HeldQuestPayload } from "@/assets/types/client";
 interface Made {
   kind: "text" | "graphics" | "zone" | "container" | "layer";
   words?: string;
+  /** A text's type size, from its style. */
+  px?: number;
   x?: number;
   y?: number;
   visible: boolean;
@@ -66,8 +69,11 @@ function stage() {
   const scene = {
     add: {
       graphics: () => chain({ kind: "graphics", visible: true, destroyed: false }),
-      text: (x: number, y: number, words: string) =>
-        chain({ kind: "text", words, x, y, visible: true, destroyed: false }, { width: words.length * 6, height: words.split("\n").length * LINE }),
+      text: (x: number, y: number, words: string, style?: { fontSize?: string }) =>
+        chain(
+          { kind: "text", words, x, y, px: style?.fontSize ? parseFloat(style.fontSize) : undefined, visible: true, destroyed: false },
+          { width: words.length * 6, height: words.split("\n").length * LINE },
+        ),
       zone: () => chain({ kind: "zone", visible: true, destroyed: false }),
       container: (_x: number, _y: number, children: unknown[] = []) =>
         chain({ kind: "container", visible: true, children: children.map((c) => recOf.get(c)!).filter(Boolean), destroyed: false }),
@@ -157,6 +163,21 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
     expect(pilgrim).toBeGreaterThan(description);
     expect(confessor).toBeGreaterThan(pilgrim);
     expect(words.indexOf("Ask the Pilgrim what he saw")).toBeGreaterThan(confessor);
+  });
+
+  // FS-JSMBB R27: a collecting objective is its item's name, with where the item comes from under it
+  it("should show a collecting objective's source line under it, in smaller type, until it is met", () => {
+    const hides = (progress: number[]) =>
+      opened(questLogView(source([{ quest_id: "fixture_hides", state: "in_progress", progress }]), null, null, [], fixtureDefinitions));
+    const SOURCE = "Dropped by boars in the Gentle Meadows.";
+    const { pane, text } = hides([3, 0]);
+    const words = pane();
+    expect(words).toEqual(expect.arrayContaining(["Boar Hide", "3 / 5", SOURCE]));
+    expect(words.indexOf(SOURCE)).toBe(words.indexOf("Boar Hide") + 1);
+    expect(words.indexOf(SOURCE)).toBeLessThan(words.indexOf("Tell the Herbwife"));
+    expect(text(SOURCE)!.y!).toBeGreaterThan(text("Boar Hide")!.y!);
+    expect(text(SOURCE)!.px!).toBeLessThan(text("Boar Hide")!.px!);
+    expect(hides([5, 0]).pane()).not.toContain(SOURCE);
   });
 
   it("should mark a chosen ready quest with its turn-in NPC, and keep its abandon control", () => {

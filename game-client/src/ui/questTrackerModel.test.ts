@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HeldQuestPayload } from "@/assets/types/client";
+import { fixtureDefinitions } from "@/data/questItems.fixture";
 import { PAYING_OUT } from "./questLogModel";
 import { TRACKER_TITLE, questTrackerView, returnLine } from "./questTrackerModel";
 
@@ -47,5 +48,16 @@ describe("questTrackerView (FS-VHYYH, owner 2026-12-11)", () => {
     expect(questTrackerView(source(THREE), ["thin_the_dead"], true)).toMatchObject({ folded: true, quests: [] });
     expect(questTrackerView(source(THREE), [], false)).toBeNull();
     expect(questTrackerView(source([]), ["thin_the_dead"], false)).toBeNull();
+  });
+});
+
+describe("the tracker's quest items (FS-JSMBB R27)", () => {
+  it("should show a collecting objective as its item's name and progress, in text alone, with no source line", () => {
+    const held: HeldQuestPayload[] = [{ quest_id: "fixture_hides", state: "in_progress", progress: [3, 0] }];
+    const [quest] = questTrackerView(source(held), ["fixture_hides"], false, fixtureDefinitions)!.quests;
+    expect(quest.lines).toEqual([
+      { text: "Boar Hide 3 / 5", met: false },
+      { text: "Tell the Herbwife 0 / 1", met: false },
+    ]);
   });
 });

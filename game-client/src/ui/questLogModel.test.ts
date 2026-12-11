@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HeldQuestPayload } from "@/assets/types/client";
 import type { QuestCommandRefusal } from "@/stores/questStore";
+import { fixtureDefinitions } from "@/data/questItems.fixture";
 import {
   NO_QUESTS,
   PAYING_MARK,
@@ -114,6 +115,20 @@ describe("questLogView (FS-VHYYH R49)", () => {
   it("should never show more progress than the count", () => {
     const view = questLogView(source([{ quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [17] }]));
     expect(view.entries[0].objectives[0].progress).toBe("15 / 15");
+  });
+});
+
+describe("the log's quest items (FS-JSMBB R27)", () => {
+  const hides = (progress: number[]) =>
+    questLogView(source([{ quest_id: "fixture_hides", state: "in_progress", progress }]), null, null, [], fixtureDefinitions).entries[0].objectives;
+
+  it("should show a collecting objective as its item's name and progress, with its source line under it while it is not met", () => {
+    expect(hides([3, 0])[0]).toEqual({ label: "Boar Hide", progress: "3 / 5", met: false, source: "Dropped by boars in the Gentle Meadows." });
+  });
+
+  it("should drop the source line once the objective is met, and give none to an objective that collects nothing", () => {
+    expect(hides([5, 0])[0]).toEqual({ label: "Boar Hide", progress: "5 / 5", met: true });
+    expect(hides([3, 0])[1]).toEqual({ label: "Tell the Herbwife", progress: "0 / 1", met: false });
   });
 });
 

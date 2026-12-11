@@ -21,7 +21,7 @@ import {
 } from "@/stores/partyStore";
 import { useMailboxStore } from "@/stores/mailboxStore";
 import { isQuestList, isQuestProgress, questRefusalOf, useQuestStore } from "@/stores/questStore";
-import { isQuestRewarded, progressNotice, questNotices, rewardedNotice } from "@/ui/questNotices";
+import { isQuestRewarded, progressNotice, questNotices, receivedNotice, rewardedNotice } from "@/ui/questNotices";
 
 /** The chat system line's code for what a quest turn-in gave. */
 const QUEST_REWARDED_CHAT_CODE = "quest_rewarded";
@@ -460,8 +460,12 @@ export class SocketManager {
     } else if (data.action === "quest_list") {
       // The quest list outlives any scene: the store holds it for the log, the icon's mark, the
       // markers and the dialogue rows, whichever is up or still loading. FS-VHYYH R28, R58.
+      // The list answering the player's own accept says what it gave them to carry, read from the store
+      // before it; a seat's list says nothing. FS-JSMBB R23.
       if (!isQuestList(data.payload)) return;
-      useQuestStore.getState().apply(data.payload);
+      const before = useQuestStore.getState();
+      before.apply(data.payload);
+      questNotices.say(receivedNotice(before, data.payload));
       this.listeners.get(data.action)?.(data.payload);
     } else if (data.action === "quest_progress") {
       // One objective advanced, as the server counted it; the client never counts. FS-VHYYH R29, R58.

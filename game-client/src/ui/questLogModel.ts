@@ -2,7 +2,7 @@
  * What the quest log shows (FS-VHYYH §G R48–R50; game-client CONTEXT "Quest log"), read from the quest
  * store (R58) and the golden's definitions (R59): each held quest by name, with a short mark for one ready
  * to turn in or paying out, for the list; the chosen quest's description, each objective's label and
- * progress as `n / count`, its quest rewards with its items named from the golden, its ready mark naming its
+ * progress as `n / count` (a collecting objective's with its source line while unmet, FS-JSMBB R27), its quest rewards with its items named from the golden, its ready mark naming its
  * turn-in NPC or its paying-out line with no controls, for the pane beside the list (R49, owner 2026-12-11);
  * whether each is tracked, and the Track control's hint while three are (owner 2026-12-11); held / cap, and
  * the words for an empty log. The client never counts: progress is the server's, as the
@@ -43,6 +43,11 @@ export interface QuestObjectiveLine {
   label: string;
   progress: string;
   met: boolean;
+  /**
+   * A collecting objective's source line, where its quest item comes from, shown under it in smaller type
+   * while it is not met (FS-JSMBB R27); absent on every other line. Its label is its item's name already.
+   */
+  source?: string;
 }
 
 /** One held quest as the log shows it. */
@@ -121,11 +126,11 @@ export function questLogView(
     notes: definition.objectives.filter((o, i) => i < objectives.length && objectives[i].progress >= o.count).map((o) => o.note),
     state,
     mark: state === "ready_to_turn_in" ? READY_MARK : state === "paying_out" ? PAYING_MARK : null,
-    objectives: objectives.map(({ label, count, progress }) => ({
-      label,
-      progress: `${Math.min(progress, count)} / ${count}`,
-      met: progress >= count,
-    })),
+    objectives: objectives.map(({ label, count, progress }, i) => {
+      const source = definition.objectives[i].source;
+      const met = progress >= count;
+      return { label, progress: `${Math.min(progress, count)} / ${count}`, met, ...(source && !met ? { source } : {}) };
+    }),
     rewards: rewardLine(definition.rewards),
     status: state === "ready_to_turn_in" ? readyLine(named(definition.turn_in)) : state === "paying_out" ? PAYING_OUT : null,
     abandonable: state !== "paying_out",
