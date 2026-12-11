@@ -235,7 +235,15 @@ export function createMailboxStore({
       });
     };
 
-    const select = async (letterId: string) => {
+    /**
+     * Opens one letter, marking it read (R38). With `confirm` the server's count is asked for once
+     * the mark read has answered; without it the caller confirms the count itself, once its own
+     * changes are made too (a delete, L21).
+     */
+    const openLetter = async (
+      letterId: string,
+      { confirm }: { confirm: boolean },
+    ) => {
       const letter = get().letters.find((l) => l.id === letterId);
       if (!letter) return;
       set({ selectedId: letterId, notice: null, warning: null });
@@ -265,8 +273,11 @@ export function createMailboxStore({
           });
         }
       }
-      void confirmCount();
+      if (confirm) void confirmCount();
     };
+
+    const select = (letterId: string) =>
+      openLetter(letterId, { confirm: true });
 
     /** The letter's enclosures are taken: it is read and claimed, and leaves the counts. */
     const taken = (letterId: string) => {
@@ -336,12 +347,12 @@ export function createMailboxStore({
 
     /**
      * The letter is gone from the server's mailbox (L21): it leaves the list and the counts, and if
-     * it was the open letter the next older opens (else the newer, else the empty mailbox).
-     * Answers whether that opening confirmed the count itself (it read an unread letter).
+     * it was the open letter the next older opens (else the newer, else the empty mailbox), its
+     * mark read answered before this returns. The count is the caller's to confirm.
      */
-    const deleted = async (letterId: string): Promise<boolean> => {
+    const deleted = async (letterId: string) => {
       const letter = get().letters.find((l) => l.id === letterId);
-      if (!letter) return false;
+      if (!letter) return;
       dropSummaryInFlight();
       const { letters, summary, selectedId, panelOpen } = get();
       const next =
@@ -352,10 +363,7 @@ export function createMailboxStore({
           summary && afterDelete(summary, letter, now(), get().expiredByAnswer),
         selectedId: selectedId === letterId ? null : selectedId,
       });
-      if (!next || !panelOpen) return false;
-      const reads = !get().letters.find((l) => l.id === next)?.read;
-      await select(next);
-      return reads;
+      if (next && panelOpen) await openLetter(next, { confirm: false });
     };
 
     const del = async (letterId: string) => {
@@ -382,8 +390,9 @@ export function createMailboxStore({
         void confirmCount();
         return;
       }
-      // the next letter's mark read confirms the count after both changes: one fetch, not two
-      if (!(await deleted(letterId))) void confirmCount();
+      // one fetch, after both changes: the delete and the next letter's mark read
+      await deleted(letterId);
+      void confirmCount();
     };
 
     /** Reads the letters for opening `mine`; a later opening (or a close) makes its answer moot. */

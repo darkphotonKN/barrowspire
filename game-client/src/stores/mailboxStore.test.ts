@@ -937,6 +937,45 @@ describe("mailbox store: Delete (§Change: Delete letters L19–L22)", () => {
     expect(api.summary).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["succeeds", () => undefined],
+    ["fails", () => new Error("down")],
+    ["answers LETTER_EXPIRED", () => refusal("LETTER_EXPIRED")],
+  ])(
+    "the one confirmation is asked for after the next letter's mark read answers, when it %s",
+    async (_name, failure) => {
+      const { store, api } = await opened([
+        letter({ id: "a", read: true }),
+        letter({ id: "b", read: true, sentAt: T1 }),
+      ]);
+      store.setState({
+        letters: store
+          .getState()
+          .letters.map((l) => (l.id === "b" ? { ...l, read: false } : l)),
+      });
+      let answer!: () => void;
+      api.markRead.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            answer = () => {
+              const err = failure();
+              if (err) reject(err);
+              else resolve();
+            };
+          }),
+      );
+      const deleting = store.getState().delete("a");
+      await settle();
+
+      expect(api.markRead).toHaveBeenLastCalledWith("b");
+      expect(api.summary).not.toHaveBeenCalled();
+      answer();
+      await deleting;
+      await settle();
+      expect(api.summary).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("a letter already gone (404) is handled as deleted (L21)", async () => {
     const { store, api, state } = await opened(three(), "a");
     state.letters = state.letters.filter((l) => l.id !== "a");
