@@ -63,6 +63,15 @@ This FS amends it, as FS-JSMBB R3 does:
    - more than talk range (80) from every wall, and at least 120 from the Elder;
    - the client's dressing clear: 29 px past the market stall's footprint by the store (1190, 500)
      and 39 past the signpost (1085, 520).
+
+   *(Moved 2026-12-12 by the owner to (885, 960), the corner by the chapel.)* The street corner
+   south-west of the spawn, on the chapel side: west of the chapel lane where it leaves the square,
+   75 px off its west edge (as the old point stood 75 px off the Spire walk's east edge), so off the
+   walk to the chapel's east door (the chapel lane and the door's spur). It keeps the same
+   clearances: 146 from the nearest lane (the dev test room's), 182 from the Fen lane's, 197 from
+   the Spire's and the Meadows' (the spawn itself); 247 from the Cottar's quarter, the nearest; 379
+   from the Elder; 343 from the chapel's walls, the nearest. Its three grass spots move with it;
+   no other client dressing stands within 120 of it.
 2. *Charter default 3 (reuse, not a new giver kind):* the board is a fixed NPC in the hub's map data
    (`hubNPCs`). NPC id `notice_board`, name "Notice Board", and a new NPC function, `notice_board`.
    It has no wander region and no velocity, never stops for a conversation and never faces anyone.
@@ -333,6 +342,7 @@ The board
 
 - [ ] The hub holds the notice board at (1125, 555): NPC id `notice_board`, name "Notice Board",
       function `notice_board`, no wander region, no velocity. `game.NPCIDs()` lists it.
+      *(Moved 2026-12-12 by the owner to (885, 960), the corner by the chapel.)*
 - [ ] A hub test holds the board:
       - more than 120 from every lane;
       - at least 120 from every quarter and from the Elder;

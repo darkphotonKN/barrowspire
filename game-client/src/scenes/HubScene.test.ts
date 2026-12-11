@@ -2318,11 +2318,11 @@ describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
     ui().bridge.onScreen({ dialogue: (d) => void shown.push(d) });
     const hub = raw as unknown as Record<string, unknown>;
     hub.selfEntityID = "me";
-    hub.views = new Map([["me", { pos: { x: 1125, y: 625 } }]]);
-    const board = { entity_id: "board", npc_id: "notice_board", name: "Notice Board", function: "notice_board", position: { x: 1125, y: 555 } };
+    hub.views = new Map([["me", { pos: { x: 885, y: 1030 } }]]);
+    const board = { entity_id: "board", npc_id: "notice_board", name: "Notice Board", function: "notice_board", position: { x: 885, y: 960 } };
     // a drawn board has a body; it still gives no bust
     const body = { texture: { key: "town-0" }, frame: { name: "notice_board" } };
-    hub.npcs = new Map([["board", { state: board, pos: { x: 1125, y: 555 }, sprite: { getByName: () => body } }]]);
+    hub.npcs = new Map([["board", { state: board, pos: { x: 885, y: 960 }, sprite: { getByName: () => body } }]]);
 
     answer(keys.e);
 
@@ -2349,9 +2349,9 @@ describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
     ui().bridge.onScreen({ dialogue: (d) => void shown.push(d) });
     const hub = raw as unknown as Record<string, unknown>;
     hub.selfEntityID = "me";
-    hub.views = new Map([["me", { pos: { x: 1125, y: 625 } }]]);
-    const board = { entity_id: "board", npc_id: "notice_board", name: "Notice Board", function: "notice_board", position: { x: 1125, y: 555 } };
-    hub.npcs = new Map([["board", { state: board, pos: { x: 1125, y: 555 } }]]);
+    hub.views = new Map([["me", { pos: { x: 885, y: 1030 } }]]);
+    const board = { entity_id: "board", npc_id: "notice_board", name: "Notice Board", function: "notice_board", position: { x: 885, y: 960 } };
+    hub.npcs = new Map([["board", { state: board, pos: { x: 885, y: 960 } }]]);
     const labels = () => shown.at(-1)?.options.map((o) => [o.label, o.register]);
 
     answer(keys.e);
@@ -3386,7 +3386,7 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       npc_id: "notice_board",
       name: "Notice Board",
       function: "notice_board",
-      position: { x: 1125, y: 555 },
+      position: { x: 885, y: 960 },
     };
 
     function drawn() {
@@ -3430,7 +3430,7 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
     // repaints it without a relog
     it("should change the board's mark as a fresh quest list lands", () => {
       const { hub, standIn } = drawn();
-      standIn({ x: 1125, y: 640 });
+      standIn({ x: 885, y: 1045 });
       (hub as unknown as { followQuests(): void }).followQuests();
       const mark = hub.npcs.get("board")!.questMark!;
       const list = (over: Partial<import("@/assets/types/client").QuestListPayload>) => ({ held: [], available: [], cap: 20, ...over });
@@ -3451,7 +3451,7 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
     it("should stand the board at the server's place", () => {
       const { hub, view } = drawn();
       hub.easeTowardServerPositions(0, 16);
-      const at = iso.worldToScreen(1125, 555);
+      const at = iso.worldToScreen(885, 960);
       expect([view.sprite.x, view.sprite.y]).toEqual([at.x, at.y]);
     });
   });

@@ -280,9 +280,9 @@ const GRASS: [number, number][] = [
   [560, 520], [640, 740], [820, 480], [880, 820], [1120, 500],
   [1240, 700], [1310, 565], [760, 600], [980, 880], [1400, 780],
   [160, 600], [1880, 480], [520, 780], [1160, 420], [900, 660],
-  // round the notice board at (1125, 555), in its grass (FS-S7HGK R17): beside it, before it and
-  // behind it, clear of the Spire walk and the market stall
-  [1090, 592], [1195, 595], [1150, 510],
+  // round the notice board at (885, 960), its corner by the chapel since the owner moved it there
+  // (FS-S7HGK R1, R17; 2026-12-12): beside it, before it and behind it, clear of the chapel lane
+  [850, 997], [925, 1030], [910, 915],
 ];
 /**
  * Daylight over the road east (FS-0XMCP R18): the ground beyond the Meadows gate is lighter, a

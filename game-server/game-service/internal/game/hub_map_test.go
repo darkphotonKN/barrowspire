@@ -608,8 +608,8 @@ func noticeBoardIn(t *testing.T, hub *Session) hubNPCAt {
 	return hubNPCAt{}
 }
 
-// The notice board stands at the corner south-west of the Quartermaster's
-// store, a fixed NPC of its own function: no quarter, no velocity, talked to
+// The notice board stands at the street corner south-west of the spawn, by the
+// chapel lane (moved there by the owner, 2026-12-12), a fixed NPC of its own function: no quarter, no velocity, talked to
 // at the NPC talk range, never listening or facing anyone, and where the map
 // put it however long the hub runs with a player beside it. FS-S7HGK §A R1, R2.
 func TestHubLayout_NoticeBoard_StandsStillAtItsCorner(t *testing.T) {
@@ -620,7 +620,7 @@ func TestHubLayout_NoticeBoard_StandsStillAtItsCorner(t *testing.T) {
 	assert.Equal(t, "Notice Board", board.NPC.Name)
 	assert.Equal(t, components.NPCFunctionNoticeBoard, board.NPC.Function)
 	assert.Equal(t, components.NPCFunction("notice_board"), board.NPC.Function, "the function on the wire")
-	assert.Equal(t, [2]float64{1125, 555}, [2]float64{board.At.X, board.At.Y}, "where the board stands")
+	assert.Equal(t, [2]float64{885, 960}, [2]float64{board.At.X, board.At.Y}, "where the board stands")
 	assert.Nil(t, board.NPC.Wander, "the board keeps a quarter")
 	assert.False(t, board.Entity.HasComponent(ecs.ComponentTypeVelocity), "the board can be moved")
 	interactable, ok := board.Entity.GetComponent(ecs.ComponentTypeInteractable)
@@ -631,7 +631,7 @@ func TestHubLayout_NoticeBoard_StandsStillAtItsCorner(t *testing.T) {
 		tick(hub)
 	}
 
-	assert.Equal(t, [2]float64{1125, 555}, [2]float64{board.At.X, board.At.Y}, "the board moved")
+	assert.Equal(t, [2]float64{885, 960}, [2]float64{board.At.X, board.At.Y}, "the board moved")
 	assert.False(t, board.NPC.Listening, "the board stopped to listen")
 	assert.Equal(t, [2]float64{0, 0}, [2]float64{board.NPC.FacingX, board.NPC.FacingY}, "the board turned to face someone")
 }
@@ -1435,7 +1435,7 @@ func TestHubLayout_NothingButTheChapelAndItsPeople_Moved(t *testing.T) {
 	for _, n := range hubNPCs {
 		npcs[n.Name] = [2]float64{n.X, n.Y}
 	}
-	assert.Equal(t, map[string][2]float64{"Elder": {1140, 680}, "Quartermaster": {1280, 270}, "Notice Board": {1125, 555}}, npcs, "the function NPCs")
+	assert.Equal(t, map[string][2]float64{"Elder": {1140, 680}, "Quartermaster": {1280, 270}, "Notice Board": {885, 960}}, npcs, "the function NPCs")
 
 	quarters := map[string]components.WanderRegion{}
 	for _, r := range hubResidents {
