@@ -88,6 +88,33 @@ describe("rewardedNotice (FS-VHYYH R57, story 16)", () => {
     expect(rewardedNotice(rewarded({ state: "paying_out", given }))?.text).toBe("Thin the Dead turned in. Its rewards are on their way.");
   });
 
+  it("should say the gold was sent to the mailbox, after what was given (ADR-0124)", () => {
+    const given = { gold: 0, experience: 300, items: [] };
+    expect(rewardedNotice(rewarded({ given, mailed: { gold: 150 } }))?.text).toBe(
+      "Thin the Dead turned in: 300 experience. 150 gold was sent to your mailbox.",
+    );
+  });
+
+  it("should say only the mailed gold when nothing else was given", () => {
+    const given = { gold: 0, experience: 0, items: [] };
+    expect(rewardedNotice(rewarded({ given, mailed: { gold: 50 } }))?.text).toBe(
+      "Thin the Dead turned in. 50 gold was sent to your mailbox.",
+    );
+  });
+
+  it("should say the mailed gold and that the rest is on its way for a turn-in still paying out", () => {
+    const given = { gold: 0, experience: 0, items: [] };
+    expect(rewardedNotice(rewarded({ state: "paying_out", given, mailed: { gold: 150 } }))?.text).toBe(
+      "Thin the Dead turned in. 150 gold was sent to your mailbox. The rest is on its way.",
+    );
+  });
+
+  it("should say nothing of the mailbox when no gold was mailed", () => {
+    expect(rewardedNotice(rewarded({ mailed: { gold: 0 } }))?.text).toBe(
+      "Thin the Dead turned in: 150 gold, 300 experience, Superior Heal Potion.",
+    );
+  });
+
   it("should leave out an item the golden does not name, and say nothing for a quest without a definition", () => {
     const given = { gold: 150, experience: 0, items: [{ template_id: "not-in-the-golden", quantity: 1 }] };
     expect(rewardedNotice(rewarded({ given }))?.text).toBe("Thin the Dead turned in: 150 gold.");
@@ -99,6 +126,7 @@ describe("isQuestRewarded (FS-VHYYH R47)", () => {
   it("should take a well-formed quest_rewarded", () => {
     expect(isQuestRewarded(rewarded())).toBe(true);
     expect(isQuestRewarded(rewarded({ state: "paying_out", given: { gold: 0, experience: 0, items: [] } }))).toBe(true);
+    expect(isQuestRewarded(rewarded({ mailed: { gold: 150 } }))).toBe(true);
   });
 
   it.each([
@@ -108,6 +136,8 @@ describe("isQuestRewarded (FS-VHYYH R47)", () => {
     ["a gold that is not a count", { ...rewarded(), given: { gold: "150", experience: 0, items: [] } }],
     ["items not a list", { ...rewarded(), given: { gold: 0, experience: 0, items: null } }],
     ["an item without a template", { ...rewarded(), given: { gold: 0, experience: 0, items: [{ quantity: 1 }] } }],
+    ["a mailed that is not an object", { ...rewarded(), mailed: 150 }],
+    ["a mailed gold that is not a count", { ...rewarded(), mailed: { gold: -1 } }],
   ])("should drop one with %s", (_why, payload) => {
     expect(isQuestRewarded(payload)).toBe(false);
   });

@@ -156,14 +156,25 @@ from the Warden ship with it so the engine can be played.
     applied. When none is left owed the quest becomes **done**.
 44. A reward call of unknown outcome is never sent another way. Before the quest is paying out,
     the turn-in answers `try_again` and the quest stays ready to turn in. Once it is paying out,
-    the reward stays owed.
-45. Owed rewards are tried again when the character is next seated in any world, with that
-    connection's token, off the loop. There is no other retry.
+    the reward stays owed. *(Owner, 2026-12-11, at the browser check: gold is the exception of
+    R45, mailed under its own key, which is the same call, not another way; ADR-0124.)*
+45. Owed experience is tried again when the character is next seated in any world, with that
+    connection's token, off the loop. There is no other retry. *(Owner, 2026-12-11, at the browser
+    check; ADR-0124:)* Owed gold is never tried again as a credit. When a turn-in's gold credit
+    fails or answers nothing certain, and whenever a seat finds gold still owed, the gold is sent
+    to the member's mailbox in a letter titled "Owed for <quest name>", whose body says the
+    reward for that quest could not be paid when it was turned in and is enclosed, which never
+    expires in practice (9999-12-31), and whose gold carries the gold's own credit key: its claim
+    credits under that key, so gold whose first credit landed is never paid twice. The letter
+    request is written with the gold's move to **mailed**, in one transaction. Mailed gold no
+    longer keeps the quest paying out: with nothing else owed, the quest is **done**.
 46. After a quest's experience lands, the character's level and experience are updated on the
     member's records and on their live body in the hub or field, so the level shown is the new
     one without a reseat.
 47. When a turn-in reaches done, or paying out, the server sends the quest list (R28) and what
-    was given.
+    was given. *(Owner, 2026-12-11, at the browser check; ADR-0124:)* It also says what gold was
+    mailed (R45), and the client's notice says that gold was sent to the mailbox; the same is sent
+    when a later seat mails or pays what was owed.
 
 ### G. Client
 
@@ -351,8 +362,11 @@ Rewards
 - [ ] A turn-in with a full bag gives nothing and leaves the quest ready to turn in.
 - [ ] A turn-in gives every item, the gold and the experience exactly once.
 - [ ] Repeating a turn-in after an item grant of unknown outcome gives no second item.
-- [ ] With the quest paying out and a reward owed, the next seat gives the owed reward once and
-      the quest becomes done.
+- [ ] With the quest paying out and experience owed, the next seat grants it once and the quest
+      becomes done.
+- [ ] Gold whose credit does not land at a turn-in, or found owed at a seat, is mailed once in a
+      letter naming the quest, whose claim credits under the gold's own key; it is never credited
+      again by the quest module. *(Owner, 2026-12-11, at the browser check.)*
 - [ ] A reward call of unknown outcome is never followed by a different kind of call for that
       reward.
 - [ ] The items-service bag grant is all or nothing, refuses a full bag with its own reason,
@@ -395,13 +409,20 @@ Client
   in. The player turns in again; the item grant answers that the key was already granted; the
   flow goes on.
 - **Crash while paying out, player gone.** The rewards stay owed until the character is next
-  seated.
+  seated; then the gold is mailed and the experience granted. *(Owner, 2026-12-11, at the browser
+  check.)*
 - **The bag fills between the dialogue opening and the turn-in.** The grant refuses; nothing was
   given; `bag_full`.
 - **A service is down at turn-in.** Before paying out: `try_again`, the quest stays ready. While
-  paying out: the reward stays owed.
-- **The token is rejected during the retry at seat.** The reward stays owed; tried at the next
-  seat.
+  paying out: the experience stays owed; the gold is mailed at once (R45). *(Owner, 2026-12-11, at
+  the browser check.)*
+- **The token is rejected during the retry at seat.** The experience stays owed; tried at the next
+  seat. Gold is never retried at a seat, only mailed.
+- **The gold's letter cannot be written** (the database down). The gold stays owed; the next seat
+  mails it. *(Owner, 2026-12-11, at the browser check.)*
+- **The gold's first credit landed though it answered nothing.** The letter still comes; its Take
+  credits under the same key, which wallet-service answers as already applied: the claim succeeds
+  and the balance does not move again. *(Owner, 2026-12-11, at the browser check.)*
 - **The same character seated on two pods** (presence is best-effort). Both count; saves only
   raise progress; reward keys make a double turn-in give once.
 - **Quest accepted or abandoned while in a run or field.** The tracker changes with the command,
@@ -441,7 +462,8 @@ Client
 - Objectives that count only on escape; ordered objectives; optional objectives; failing a quest.
 - Prerequisites beyond quests done and level (class, race, an item held).
 - A choice among rewards; reward kinds beyond gold, experience and items.
-- Rewards by mail, a standing worker for owed rewards, and a service credential.
+- Rewards by mail (beyond owed gold, R45), a standing worker for owed rewards, and a service
+  credential.
 - Sharing a quest with a party; a party-wide objective.
 - Quest lines of several passages paged with "Go on"; choices within a quest line; a line said
   after a quest is done.

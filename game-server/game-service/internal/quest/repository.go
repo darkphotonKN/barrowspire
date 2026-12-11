@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	commonconstants "github.com/darkphotonKN/barrowspire-server/common/constants"
+	commonoutbox "github.com/darkphotonKN/barrowspire-server/common/outbox"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
@@ -12,13 +14,24 @@ import (
 
 // Repository keeps quest state in game-service's database, in the
 // quest_states and quest_owed_rewards tables only this package reads and
-// writes (FS-VHYYH §E R36, ADR-0121). The only SQL of the quest module.
+// writes (FS-VHYYH §E R36, ADR-0121), and writes the letter requests for
+// owed gold to game-service's outbox, in the transaction that marks the gold
+// mailed (ADR-0124). The only SQL of the quest module.
 type Repository struct {
-	db *sqlx.DB
+	db     *sqlx.DB
+	outbox outboxWriter
 }
 
+// outboxWriter records an event in the outbox inside a caller's transaction.
+type outboxWriter interface {
+	CreateOutboxTx(ctx context.Context, tx *sqlx.Tx, params commonoutbox.OutboxParams) error
+}
+
+// NewRepository is the quest repository over db, writing its letter
+// requests to the outbox in the same database, which game-service's outbox
+// worker relays.
 func NewRepository(db *sqlx.DB) *Repository {
-	return &Repository{db: db}
+	return &Repository{db: db, outbox: commonoutbox.NewRepo(db)}
 }
 
 // questRow is one quest_states row as it is read.
@@ -196,25 +209,85 @@ func (r *Repository) SettleReward(ctx context.Context, c Completion, kind Reward
 			c.CharacterID, c.QuestID, c.Number, string(kind), string(outcome)); err != nil {
 			return err
 		}
-		return tx.GetContext(ctx, &state, `
-			UPDATE quest_states
-			SET state = CASE
-					WHEN state = $4::VARCHAR AND NOT EXISTS (
-						SELECT 1 FROM quest_owed_rewards owed
-						WHERE owed.character_id = $1 AND owed.quest_id = $2 AND owed.completion = $3
-						  AND owed.status = 'owed')
-					THEN $5::VARCHAR
-					ELSE state
-				END,
-				updated_at = CURRENT_TIMESTAMP
-			WHERE character_id = $1 AND quest_id = $2
-			RETURNING state`,
-			c.CharacterID, c.QuestID, c.Number, string(StatePayingOut), string(StateDone))
+		after, err := finishIfNothingOwed(ctx, tx, c)
+		state = after
+		return err
 	})
 	if err != nil {
 		return false, fmt.Errorf("settle %s of quest %s completion %d for %s as %s: %w", kind, c.QuestID, c.Number, c.CharacterID, outcome, err)
 	}
 	return State(state) == StateDone, nil
+}
+
+/**
+* MailGold marks the completion's owed gold mailed and writes letter to the
+* outbox as a mail.letter.requested under its own id, in one transaction
+* (ADR-0124); when none of the completion's rewards is left owed, the quest
+* moves from paying out to done in it too. mailed false, writing nothing,
+* when the gold is not owed: landed, given up, mailed already, or a quest of
+* another completion. done reports whether the quest is done after.
+*
+* The quest's row is locked first, as SettleReward locks it, so a mail and a
+* settle of one completion run one after the other.
+**/
+func (r *Repository) MailGold(ctx context.Context, c Completion, letter MailboxLetterRequest) (mailed, done bool, err error) {
+	err = r.inTx(ctx, func(tx *sqlx.Tx) error {
+		var state string
+		if err := tx.GetContext(ctx, &state, `
+			SELECT state FROM quest_states
+			WHERE character_id = $1 AND quest_id = $2
+			FOR UPDATE`, c.CharacterID, c.QuestID); err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, `
+			UPDATE quest_owed_rewards
+			SET status = 'mailed', updated_at = CURRENT_TIMESTAMP
+			WHERE character_id = $1 AND quest_id = $2 AND completion = $3 AND kind = $4 AND status = 'owed'`,
+			c.CharacterID, c.QuestID, c.Number, string(RewardGold))
+		if err != nil {
+			return err
+		}
+		if mailed, err = affectedOne(result); err != nil || !mailed {
+			return err
+		}
+		if err := r.outbox.CreateOutboxTx(ctx, tx, commonoutbox.OutboxParams{
+			ID:         letter.ID,
+			RoutingKey: commonconstants.MailLetterRequestedEvent,
+			Exchange:   commonconstants.MailboxEventsExchange,
+			Payload:    letter.Payload,
+		}); err != nil {
+			return err
+		}
+		after, err := finishIfNothingOwed(ctx, tx, c)
+		done = State(after) == StateDone
+		return err
+	})
+	if err != nil {
+		return false, false, fmt.Errorf("mail the gold of quest %s completion %d for %s: %w", c.QuestID, c.Number, c.CharacterID, err)
+	}
+	return mailed, done, nil
+}
+
+// finishIfNothingOwed moves the completion's quest from paying out to done
+// when none of its rewards is left owed (landed, given up and mailed are all
+// settled), in tx, and answers the quest's state after.
+func finishIfNothingOwed(ctx context.Context, tx *sqlx.Tx, c Completion) (string, error) {
+	var state string
+	err := tx.GetContext(ctx, &state, `
+		UPDATE quest_states
+		SET state = CASE
+				WHEN state = $4::VARCHAR AND NOT EXISTS (
+					SELECT 1 FROM quest_owed_rewards owed
+					WHERE owed.character_id = $1 AND owed.quest_id = $2 AND owed.completion = $3
+					  AND owed.status = 'owed')
+				THEN $5::VARCHAR
+				ELSE state
+			END,
+			updated_at = CURRENT_TIMESTAMP
+		WHERE character_id = $1 AND quest_id = $2
+		RETURNING state`,
+		c.CharacterID, c.QuestID, c.Number, string(StatePayingOut), string(StateDone))
+	return state, err
 }
 
 // inTx runs do in one transaction, committed when it answers nil and rolled

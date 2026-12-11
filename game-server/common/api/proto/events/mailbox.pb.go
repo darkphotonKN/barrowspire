@@ -25,7 +25,7 @@ const (
 // Events consumed by notification-service's Mailbox (FS-1GZGD R12, ADR-0044).
 //
 // LetterRequested asks for one system letter, routing key mail.letter.requested on the
-// mailbox.events exchange. No service in the repo publishes it yet (D2).
+// mailbox.events exchange. game-service publishes it for quest gold it owes (ADR-0124).
 //
 // notification-service deduplicates it on event_id through its inbox, in the same transaction
 // that stores the letter, so a redelivery stores nothing. A request that breaks the letter rules
@@ -176,7 +176,13 @@ type LetterRequestedEnclosure struct {
 	//	*LetterRequestedEnclosure_Template
 	//	*LetterRequestedEnclosure_Copy
 	//	*LetterRequestedEnclosure_Gold
-	Kind          isLetterRequestedEnclosure_Kind `protobuf_oneof:"kind"`
+	Kind isLetterRequestedEnclosure_Kind `protobuf_oneof:"kind"`
+	// Only beside gold, and only in a letter to one member (ADR-0124): the wallet credit key the
+	// claim credits this gold under, in place of the claim's own mail:<letter id>:<member id>. The
+	// producer passes the key of a credit of its own whose outcome it does not know, so the claim
+	// replays that credit rather than paying the gold again. Absent: the claim's key, as before.
+	// 1-255 characters, no whitespace, not starting "mail:"; anything else refuses the request.
+	CreditKey     *string `protobuf:"bytes,4,opt,name=credit_key,json=creditKey,proto3,oneof" json:"credit_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -243,6 +249,13 @@ func (x *LetterRequestedEnclosure) GetGold() int64 {
 		}
 	}
 	return 0
+}
+
+func (x *LetterRequestedEnclosure) GetCreditKey() string {
+	if x != nil && x.CreditKey != nil {
+		return *x.CreditKey
+	}
+	return ""
 }
 
 type isLetterRequestedEnclosure_Kind interface {
@@ -399,12 +412,15 @@ const file_api_proto_events_mailbox_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x16\n" +
 	"\x06source\x18\b \x01(\tR\x06sourceB\v\n" +
-	"\trecipient\"\xaa\x01\n" +
+	"\trecipient\"\xdd\x01\n" +
 	"\x18LetterRequestedEnclosure\x12=\n" +
 	"\btemplate\x18\x01 \x01(\v2\x1f.events.LetterRequestedTemplateH\x00R\btemplate\x121\n" +
 	"\x04copy\x18\x02 \x01(\v2\x1b.events.LetterRequestedCopyH\x00R\x04copy\x12\x14\n" +
-	"\x04gold\x18\x03 \x01(\x03H\x00R\x04goldB\x06\n" +
-	"\x04kind\"\x89\x01\n" +
+	"\x04gold\x18\x03 \x01(\x03H\x00R\x04gold\x12\"\n" +
+	"\n" +
+	"credit_key\x18\x04 \x01(\tH\x01R\tcreditKey\x88\x01\x01B\x06\n" +
+	"\x04kindB\r\n" +
+	"\v_credit_key\"\x89\x01\n" +
 	"\x17LetterRequestedTemplate\x12\x1f\n" +
 	"\vtemplate_id\x18\x01 \x01(\tR\n" +
 	"templateId\x12\x1a\n" +

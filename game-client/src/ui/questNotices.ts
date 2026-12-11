@@ -55,8 +55,9 @@ export function progressNotice(
 
 /**
  * The line for a `quest_rewarded` (R47): the gold, experience and items this step gave, items named from
- * the quest's golden rewards (one the golden does not name is left out); for a quest still paying out,
- * that the rest is on its way. Nothing for a quest without a definition.
+ * the quest's golden rewards (one the golden does not name is left out); the gold sent to the mailbox
+ * instead (ADR-0124); for a quest still paying out, that the rest is on its way. Nothing for a quest
+ * without a definition.
  */
 export function rewardedNotice(msg: QuestRewardedPayload, definitions: Definitions = questDefinition): QuestNotice | null {
   const definition = definitions(msg.quest_id);
@@ -69,6 +70,12 @@ export function rewardedNotice(msg: QuestRewardedPayload, definitions: Definitio
     if (name && item.quantity > 0) parts.push(item.quantity > 1 ? `${name} x${item.quantity}` : name);
   }
   const turnedIn = `${definition.name} turned in`;
+  const mailedGold = msg.mailed?.gold ?? 0;
+  if (mailedGold > 0) {
+    const lines = [parts.length ? `${turnedIn}: ${parts.join(", ")}.` : `${turnedIn}.`, `${mailedGold} gold was sent to your mailbox.`];
+    if (msg.state === "paying_out") lines.push("The rest is on its way.");
+    return { kind: "rewarded", text: lines.join(" ") };
+  }
   if (msg.state === "paying_out") {
     return {
       kind: "rewarded",
@@ -141,11 +148,13 @@ export function isQuestRewarded(payload: unknown): payload is QuestRewardedPaylo
   if (!isObject(payload) || typeof payload.quest_id !== "string") return false;
   if (payload.state !== "done" && payload.state !== "paying_out") return false;
   const given = payload.given;
+  const mailed = payload.mailed;
   return (
     isObject(given) &&
     isCount(given.gold) &&
     isCount(given.experience) &&
     Array.isArray(given.items) &&
-    given.items.every(isRewardedItem)
+    given.items.every(isRewardedItem) &&
+    (mailed === undefined || (isObject(mailed) && isCount(mailed.gold)))
   );
 }

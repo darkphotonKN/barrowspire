@@ -166,6 +166,13 @@ func main() {
 	}()
 
 	broker.DeclareExchange(ch, commonconstants.GameEventsExchange, "topic")
+	// the quest module's letter requests for owed gold go to notification's
+	// Mailbox (ADR-0124); a publish to an exchange not declared closes the
+	// channel, and every outbox row after it would wait
+	if err := broker.DeclareExchange(ch, commonconstants.MailboxEventsExchange, "topic"); err != nil {
+		slog.Error("Failed to declare the mailbox exchange", "error", err)
+		os.Exit(1)
+	}
 
 	// --- outbox ---
 	// one outbox over game-service's own database: the game service writes

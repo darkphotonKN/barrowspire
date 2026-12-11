@@ -251,3 +251,125 @@ func TestRepository_OwedRewards_NothingOwed_Empty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, owed)
 }
+
+// outboxRow is one outbox row as a test reads it.
+type outboxRow struct {
+	ID         uuid.UUID `db:"id"`
+	RoutingKey string    `db:"routing_key"`
+	Exchange   string    `db:"exchange"`
+	Payload    []byte    `db:"payload"`
+}
+
+func outboxRows(t *testing.T, db *sqlx.DB) []outboxRow {
+	t.Helper()
+	var rows []outboxRow
+	require.NoError(t, db.Select(&rows, `SELECT id, routing_key, exchange, payload FROM outbox ORDER BY created_at`))
+	return rows
+}
+
+var testLetter = MailboxLetterRequest{ID: uuid.MustParse("6a3c1f60-55d9-5c1e-9a4b-0c2f6c3b7e11"), Payload: []byte("letter")}
+
+// Owed gold is marked mailed and its letter request written to the outbox,
+// together (ADR-0124); experience still owed keeps the quest paying out.
+func TestRepository_MailGold_MarkedMailedWithItsLetter(t *testing.T) {
+	db := questTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	c := readyQuest(t, db, "thin_the_dead")
+	_, err := repo.BeginPayout(ctx, c, goldAndExperience)
+	require.NoError(t, err)
+
+	mailed, done, err := repo.MailGold(ctx, c, testLetter)
+
+	require.NoError(t, err)
+	assert.True(t, mailed)
+	assert.False(t, done, "experience is still owed")
+	assert.Equal(t, StatePayingOut, storedRow(t, repo, c.CharacterID).State)
+	assert.Equal(t, []owedRow{{"experience", 300, "owed"}, {"gold", 150, "mailed"}}, owedRows(t, db, c))
+	assert.Equal(t, []outboxRow{{ID: testLetter.ID, RoutingKey: "mail.letter.requested", Exchange: "mailbox.events", Payload: []byte("letter")}}, outboxRows(t, db))
+
+	owed, err := repo.OwedRewards(ctx, c.CharacterID)
+	require.NoError(t, err)
+	assert.Equal(t, []OwedQuest{{Completion: c, Rewards: []OwedReward{{Kind: RewardExperience, Amount: 300}}}}, owed, "mailed gold is not owed")
+}
+
+// Gold mailed when it was all the quest owed leaves the quest done.
+func TestRepository_MailGold_NothingElseOwed_Done(t *testing.T) {
+	db := questTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	c := readyQuest(t, db, "thin_the_dead")
+	_, err := repo.BeginPayout(ctx, c, goldAndExperience)
+	require.NoError(t, err)
+	_, err = repo.SettleReward(ctx, c, RewardExperience, RewardLanded)
+	require.NoError(t, err)
+
+	mailed, done, err := repo.MailGold(ctx, c, testLetter)
+
+	require.NoError(t, err)
+	assert.True(t, mailed)
+	assert.True(t, done)
+	assert.Equal(t, StateDone, storedRow(t, repo, c.CharacterID).State)
+}
+
+// Gold not owed (mailed already, or landed) is not mailed again: nothing is
+// written, no second letter.
+func TestRepository_MailGold_NotOwed_NothingWritten(t *testing.T) {
+	db := questTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	c := readyQuest(t, db, "thin_the_dead")
+	_, err := repo.BeginPayout(ctx, c, goldAndExperience)
+	require.NoError(t, err)
+	_, _, err = repo.MailGold(ctx, c, testLetter)
+	require.NoError(t, err)
+
+	again := MailboxLetterRequest{ID: uuid.New(), Payload: []byte("again")}
+	mailed, done, err := repo.MailGold(ctx, c, again)
+	require.NoError(t, err)
+	assert.False(t, mailed)
+	assert.False(t, done)
+	assert.Len(t, outboxRows(t, db), 1, "one letter")
+
+	landed := readyQuest(t, db, "thin_the_dead")
+	_, err = repo.BeginPayout(ctx, landed, []OwedReward{{Kind: RewardGold, Amount: 150}})
+	require.NoError(t, err)
+	_, err = repo.SettleReward(ctx, landed, RewardGold, RewardLanded)
+	require.NoError(t, err)
+	mailed, _, err = repo.MailGold(ctx, landed, again)
+	require.NoError(t, err)
+	assert.False(t, mailed, "landed gold is never mailed")
+	assert.Len(t, outboxRows(t, db), 1)
+	assert.Equal(t, []owedRow{{"gold", 150, "landed"}}, owedRows(t, db, landed))
+}
+
+// Only gold is ever mailed: the table refuses experience marked mailed.
+func TestQuestOwedRewardsMigration_OnlyGoldIsMailed(t *testing.T) {
+	db := questTestDB(t)
+	c := readyQuest(t, db, "q")
+	insert := func(kind string) error {
+		_, err := db.Exec(`INSERT INTO quest_owed_rewards (character_id, quest_id, completion, kind, amount, status) VALUES ($1, $2, 1, $3, 1, 'mailed')`,
+			c.CharacterID, c.QuestID, kind)
+		return err
+	}
+
+	assert.Error(t, insert("experience"))
+	assert.NoError(t, insert("gold"))
+}
+
+// 000005's down turns mailed gold into landed, never owed: a letter already
+// requested is never followed by a credit of the same gold.
+func TestQuestOwedRewardMailedMigration_Down_MailedReadsLanded(t *testing.T) {
+	db := questTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	c := readyQuest(t, db, "thin_the_dead")
+	_, err := repo.BeginPayout(ctx, c, goldAndExperience)
+	require.NoError(t, err)
+	_, _, err = repo.MailGold(ctx, c, testLetter)
+	require.NoError(t, err)
+
+	applyMigration(t, db, "../../migrations/000005_add_quest_owed_reward_mailed.down.sql")
+
+	assert.Equal(t, []owedRow{{"experience", 300, "owed"}, {"gold", 150, "landed"}}, owedRows(t, db, c))
+}

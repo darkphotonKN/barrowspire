@@ -7,6 +7,10 @@ rewards). Reaches `items-service`, `wallet-service` and `character-service` only
 Not which rewards a quest gives (FS-VHYYH).
 Specified by: [FS-VHYYH](../specs/VHYYH-quests.md).
 Builds on: [ADR-0121](0121-quests-are-a-module-in-game-service-that-owns-its-own-tables.md).
+Amended by: [ADR-0124](0124-owed-quest-gold-is-mailed-under-its-original-credit-key.md) — Decision 5,
+for gold only: gold still owed is mailed to the member in a letter whose claim credits it under its
+original key, not credited at the next connection (Decision 4 holds: the claim is the same keyed
+call).
 Related: [ADR-0093](0093-an-in-run-purchase-debits-the-wallet-over-grpc-at-the-moment-of-sale-off-the-tick-idempotent-per-purchase.md)
 and [ADR-0096](0096-an-in-run-purchase-whose-debit-outcome-is-unknown-is-released-and-logged-not-re-driven.md)
 (a debit of unknown outcome is released, not re-driven; here a credit of unknown outcome is

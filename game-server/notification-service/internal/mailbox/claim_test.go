@@ -254,6 +254,41 @@ func TestClaimLetter_GoldOnlyNeverCallsItems(t *testing.T) {
 	assert.Equal(t, ClaimClaimed, repo.state(letter.ID, member))
 }
 
+// ADR-0124: gold that carries a credit key is credited under it, not the
+// claim's key; the items still go under the claim's.
+func TestClaimLetter_GoldWithACreditKeyIsCreditedUnderIt(t *testing.T) {
+	member := uuid.New()
+	gold := goldOf(50)
+	gold.CreditKey = "quest:wren:thin_the_dead:1:gold"
+	letter := letterWith(member, itemsOf(1, potion), gold)
+	repo, itemsSvc, wallet := &fakeRepo{found: letter}, &fakeItems{}, &fakeWallet{}
+
+	got, err := newClaimService(repo, itemsSvc, wallet).ClaimLetter(context.Background(), letter.ID, member)
+	require.NoError(t, err)
+
+	assert.Equal(t, claimKeyOf(letter.ID, member), itemsSvc.grants()[0].grantID)
+	assert.Equal(t, []creditCall{{amount: 50, key: "quest:wren:thin_the_dead:1:gold"}}, wallet.creditCalls())
+	assert.Equal(t, int64(50), got.Gold)
+	assert.Equal(t, ClaimClaimed, repo.state(letter.ID, member))
+}
+
+// ADR-0124: when the credit the key belongs to had landed after all, the
+// claim's credit is a replay: the claim succeeds and no gold moves twice.
+func TestClaimLetter_GoldWhoseKeyWasCreditedBeforeIsClaimedWithoutPayingTwice(t *testing.T) {
+	member := uuid.New()
+	gold := goldOf(50)
+	gold.CreditKey = "quest:wren:thin_the_dead:1:gold"
+	letter := letterWith(member, gold)
+	repo := &fakeRepo{found: letter}
+	wallet := &fakeWallet{credited: map[string]int64{"quest:wren:thin_the_dead:1:gold": 50}}
+
+	_, err := newClaimService(repo, &fakeItems{}, wallet).ClaimLetter(context.Background(), letter.ID, member)
+	require.NoError(t, err)
+
+	assert.Equal(t, int64(50), wallet.total(), "the first credit only")
+	assert.Equal(t, ClaimClaimed, repo.state(letter.ID, member))
+}
+
 func TestClaimLetter_ItemOnlyNeverCallsWallet(t *testing.T) {
 	member := uuid.New()
 	letter := letterWith(member, itemsOf(2, potion))

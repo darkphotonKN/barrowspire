@@ -58,6 +58,10 @@ type fakeStore struct {
 	// OwedRewards fails with this alone; owedReads counts its calls
 	owedErr   error
 	owedReads int
+	// MailGold fails with this alone; letters are the letter requests it
+	// wrote, in order (owed_test.go)
+	mailErr error
+	letters []MailboxLetterRequest
 }
 
 func newFakeStore() *fakeStore {

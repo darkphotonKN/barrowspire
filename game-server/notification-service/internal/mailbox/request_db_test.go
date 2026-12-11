@@ -86,3 +86,21 @@ func TestProcessLetterRequestedDB_InvalidSourceIsMarkedProcessedAndStoresNothing
 	assert.Zero(t, countRows(t, db, "letters"))
 	assert.Empty(t, arrivals.batches)
 }
+
+// ADR-0124: a gold enclosure's credit key is stored with the letter and read
+// back by the claim's lookup.
+func TestProcessLetterRequestedDB_GoldCreditKeyIsStoredAndReadBack(t *testing.T) {
+	db := mailboxDB(t)
+	svc := requestDBService(t, db, &fakeItems{}, &fakeArrivals{})
+	member := uuid.New()
+	evt := letterRequest(member, keyedGoldEnclosure(50, "quest:wren:thin_the_dead:1:gold"))
+
+	require.NoError(t, svc.ProcessLetterRequested(context.Background(), evt))
+
+	mailbox, err := NewRepository(db).ListLetters(context.Background(), member, sentAt.Add(time.Minute), mailboxSize)
+	require.NoError(t, err)
+	require.Len(t, mailbox, 1)
+	letter, err := NewRepository(db).FindAddressed(context.Background(), mailbox[0].ID, member)
+	require.NoError(t, err)
+	assert.Equal(t, []Enclosure{{Kind: EnclosureGold, Gold: 50, CreditKey: "quest:wren:thin_the_dead:1:gold"}}, letter.Enclosures)
+}
