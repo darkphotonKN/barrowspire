@@ -58,9 +58,10 @@ func (m *Module) ConsumeFact(fact facts.Fact) {
 	if !seated {
 		return
 	}
-	now := m.periodsNow()
 	t.mu.Lock()
-	advances, met := t.countLocked(m.catalogue, fact, m.collectRoll, now)
+	// the periods are read under the lock, as the count is: a rollover
+	// push's save, which takes it, never falls between them (X8, X10)
+	advances, met := t.countLocked(m.catalogue, fact, m.collectRoll, m.periodsNow())
 	if m.messenger != nil {
 		for _, a := range advances {
 			if err := m.messenger.SendToMember(fact.MemberID, string(constants.ActionQuestProgress), a.payload()); err != nil {

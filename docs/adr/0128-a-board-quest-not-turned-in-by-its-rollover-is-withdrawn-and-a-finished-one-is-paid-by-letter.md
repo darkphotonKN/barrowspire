@@ -2,6 +2,7 @@
 
 Status: accepted
 Date: 2026-12-12
+Amended by: ADR-0129 — a ready quest whose reward was attempted is never withdrawn
 Scope: `game-server/game-service` (the quest module: what becomes of a held board quest when its
 board period ends, and the board periods a weekly board quest is numbered by). Reaches
 `notification-service` only through the `mail.letter.requested` event it already consumes, and

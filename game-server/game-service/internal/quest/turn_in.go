@@ -18,6 +18,11 @@ import (
 
 	A ready quest handed to its turn-in NPC is paid in a fixed order:
 
+	0. Before any service is called, the quest is marked as one whose reward
+	   was attempted, while it is stored ready (ADR-0129): a ready quest so
+	   marked is never withdrawn at its rollover, since a call of unknown
+	   outcome may have landed and only the same keys can tell. A mark not
+	   written refuses the turn-in, nothing called.
 	1. Items first, into the bag, all of them in one call or none. A bag too
 	   full refuses the turn-in bag_full, nothing given. Any other failure is
 	   tried again, up to three tries (reward_tries.go, ADR-0125); still
@@ -261,16 +266,18 @@ func (m *Module) turnIn(ctx context.Context, memberID uuid.UUID, t *tracker, que
 		return refuse(wordsTryAgain, ReasonTryAgain, "no reward services on this pod")
 	}
 	// made ready on the tick, the quest may not be stored ready yet (the
-	// saver is woken, not waited for): it is saved first, so the payout finds
+	// saver is woken, not waited for): it is saved first, so the mark finds
 	// it stored ready. A save that matches no row (another acceptance stored)
-	// changes nothing and the grant still goes ahead; the payout then does not
-	// begin, and a later turn-in repeats the grant under the same key
+	// changes nothing, and the mark then refuses the turn-in
 	if err := m.save(ctx, t); err != nil {
 		return refuse(wordsTryAgain, ReasonTryAgain, "save before the turn-in: %w", err)
 	}
 
 	c := Completion{CharacterID: t.characterID, QuestID: questID, Number: current.completion}
 	key := rewardKeyOf(c)
+	if err := m.markAttempted(ctx, memberID, t, c, key); err != nil {
+		return err
+	}
 	given := Given{Items: []ItemReward{}}
 	if len(def.Rewards.Items) > 0 {
 		if err := m.grantItems(ctx, memberID, c, key, def.Rewards.Items); err != nil {
@@ -349,6 +356,47 @@ func (m *Module) grantItems(ctx context.Context, memberID uuid.UUID, c Completio
 	}
 }
 
+// markAttempted marks the quest, stored ready, as one whose reward this
+// turn-in is about to call for, and the tracker with it (ADR-0129). A write
+// that fails answers try_again; a row no longer stored ready is answered as
+// beginPayout answers one: the tracker takes what is stored. Either way no
+// service has been called.
+func (m *Module) markAttempted(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, key rewardKey) error {
+	stage := turnInStage{memberID: memberID, c: c, key: key}
+	release, err := t.holdWrites(ctx)
+	if err != nil {
+		stage.warn(ctx, "Quest turn-in not marked attempted", "error", err)
+		return refuse(wordsTryAgain, ReasonTryAgain, "wait for a save: %w", err)
+	}
+	defer release()
+
+	marked, err := m.store.MarkRewardAttempted(ctx, c)
+	if err != nil {
+		stage.warn(ctx, "Quest turn-in not marked attempted", "error", err)
+		return refuse(wordsTryAgain, ReasonTryAgain, "mark: %w", err)
+	}
+	if !marked {
+		return m.notStoredReady(ctx, memberID, t, c, stage, "Quest turn-in not marked attempted, not stored ready")
+	}
+	t.markAttempted(c.QuestID)
+	return nil
+}
+
+// notStoredReady is a turn-in's refusal when the quest is not stored ready
+// under its completion: moved by a seat this tracker never saw (another pod).
+// The tracker takes what is stored, and the refusal names its state then.
+func (m *Module) notStoredReady(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, stage turnInStage, msg string) error {
+	m.resync(ctx, memberID, t)
+	now, has := t.stateOf(c.QuestID)
+	stage.info(ctx, msg, "state", now.state)
+	if has && now.state == StateReady {
+		// still ready here, not stored so: the items may have landed, and
+		// a turn-in again replays them under the same key
+		return refuse(wordsTryAgain, ReasonTryAgain, "not stored ready to turn in")
+	}
+	return notReadyRefusal(now.state, has)
+}
+
 // beginPayout stores the quest paying out with owed, or done when nothing is
 // owed, and moves the tracker with it (R41). A write that fails answers
 // try_again: the quest is still ready as far as this tracker knows, and a
@@ -369,16 +417,7 @@ func (m *Module) beginPayout(ctx context.Context, memberID uuid.UUID, t *tracker
 		return "", refuse(wordsTryAgain, ReasonTryAgain, "store: %w", err)
 	}
 	if !began {
-		// moved by a seat this tracker never saw (another pod)
-		m.resync(ctx, memberID, t)
-		now, has := t.stateOf(c.QuestID)
-		stage.info(ctx, "Quest payout not begun, not stored ready", "state", now.state)
-		if has && now.state == StateReady {
-			// still ready here, not stored so: the items may have landed, and
-			// a turn-in again replays them under the same key
-			return "", refuse(wordsTryAgain, ReasonTryAgain, "not stored ready to turn in")
-		}
-		return "", notReadyRefusal(now.state, has)
+		return "", m.notStoredReady(ctx, memberID, t, c, stage, "Quest payout not begun, not stored ready")
 	}
 
 	state := StatePayingOut

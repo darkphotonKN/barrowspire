@@ -21,9 +21,9 @@ import (
 	loop: Run goes on saving while it runs.
 
 	Each seat is pushed under its member's guard (FS-VHYYH R26), as a seat's
-	load is: the periods read, the tracker's unsaved progress saved, its
-	ended board quests withdrawn when the save held (withdrawEnded), then the
-	list. A seat whose guard is free is pushed at once, one after another; one
+	load is: the tracker's unsaved progress saved, its ended board quests
+	withdrawn when the save held (withdrawEnded), then the list; the push
+	reads the periods first, its rollover already past. A seat whose guard is free is pushed at once, one after another; one
 	whose guard a command or a load holds is waited for, on a goroutine of its
 	own, for rolloverPushTimeout at most, so no member holds up another. A
 	seat still busy at the bound is skipped: its next seat or the next push
@@ -95,9 +95,9 @@ func (m *Module) pushLists(ctx context.Context) {
 // pushSeat is one seat's push, within ctx and m.pushTimeout, under the
 // member's guard: release when the caller holds it, else waited for. A seat
 // changed since it was read (released, or seated again as another
-// character) is left to its own load. As load does: the periods read, the
-// unsaved progress saved, the ended board quests withdrawn only when the
-// save held (X10), then the list.
+// character) is left to its own load. As load does: the unsaved progress
+// saved, the ended board quests withdrawn only when the save held (X10),
+// then the list; the periods are read first.
 func (m *Module) pushSeat(ctx context.Context, s seatedTracker, release func()) {
 	ctx, cancel := context.WithTimeout(ctx, m.pushTimeout)
 	defer cancel()

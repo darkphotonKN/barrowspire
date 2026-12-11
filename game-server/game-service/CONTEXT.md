@@ -963,7 +963,8 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Poster** (`poster`) — the NPC who pinned a board quest's notice, shown as "Posted by <name>". A
   board quest with none is a plain notice, the town's own. Not its giver (always the board) and not
   its turn-in NPC.
-- **Rarity** (`rarity`, FS-S7HGK §Change: The notice board window; locked 2026-12-12, not built) — a
+- **Rarity** (`rarity`, FS-S7HGK §Change: The notice board window; locked 2026-12-12, built by
+  I-S7HGK-18) — a
   board quest's authored grade, `common`, `uncommon`, `rare`, `epic` or `legendary`, lowest first: how
   hard the commission is and how well it pays, for the player to read at a glance. Required on every
   board quest, refused on any other. Display data only: the server checks it at startup and writes it to
@@ -1006,10 +1007,15 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   number is about a seventh of a daily period's; both are completion numbers, of different quests.
 - **Withdrawn** (withdrawal, ADR-0128) — what becomes of a held board quest at its rollover: in
   progress, its row is deleted with its progress and quest items; ready to turn in, its pay is sent in
-  a **withdrawal letter** and its row deleted; paying out, left to finish. From its rollover no fact
+  a **withdrawal letter** and its row deleted, unless its **reward was attempted**; paying out, left
+  to finish. From its rollover no fact
   counts toward it. Run at the rollover push and, for a character not seated then, at their next
   load. Not **abandoned** (the player's command) and not **given up** (an owed reward never paid).
   *Avoid* "expired" in code for the quest: a mailbox letter expires, a withdrawn quest does not.
+- **Reward attempted** (`reward_attempted_at`, ADR-0129) — a ready quest a turn-in has marked before
+  calling any service for its reward. A call of unknown outcome may have landed, so it is never
+  **withdrawn**: it stays held, ready to turn in, past its rollover, until the player turns it in and
+  the same reward keys pay it once. Cleared only by taking the quest again.
 - **Withdrawal letter** — the mailbox letter a ready board quest's whole quest reward is sent in when
   it is withdrawn: "Withdrawn: <quest>", gold and item templates claimed under the mailbox's own key
   (no `credit_key`: no reward call was ever made), never expiring, requested through the outbox in the

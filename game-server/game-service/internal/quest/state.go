@@ -56,6 +56,11 @@ type StoredQuest struct {
 	// AcceptanceID is which acceptance of the quest this is, drawn anew at
 	// every accept: a save raises the row only under it (R35).
 	AcceptanceID uuid.UUID
+	// RewardAttempted is whether a turn-in has called another service for
+	// this instance's reward: a ready quest so marked is never withdrawn at a
+	// rollover (ADR-0129). Written only by MarkRewardAttempted, cleared only
+	// by AcceptAgain.
+	RewardAttempted bool
 }
 
 // later is whichever of two states is further on: states only move forward
@@ -115,11 +120,14 @@ type questState struct {
 	completion int
 	// acceptance is the acceptance the tracker counts under (R35)
 	acceptance uuid.UUID
+	// attempted is whether a turn-in has called another service for its
+	// reward: never withdrawn ready then (ADR-0129)
+	attempted bool
 }
 
 // trackedOf is a stored row as a tracker holds it.
 func trackedOf(row StoredQuest) questState {
-	return questState{state: row.State, progress: slices.Clone(row.Progress), completion: row.Completion, acceptance: row.AcceptanceID}
+	return questState{state: row.State, progress: slices.Clone(row.Progress), completion: row.Completion, acceptance: row.AcceptanceID, attempted: row.RewardAttempted}
 }
 
 func newTracker(characterID uuid.UUID, rows []StoredQuest) *tracker {
@@ -153,6 +161,17 @@ func (t *tracker) moveTo(questID string, state State) {
 	}
 }
 
+// markAttempted records that a turn-in has called another service for a held
+// quest's reward (ADR-0129); a quest no longer held is left unheld.
+func (t *tracker) markAttempted(questID string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if q, held := t.quests[questID]; held {
+		q.attempted = true
+		t.quests[questID] = q
+	}
+}
+
 func (t *tracker) forget(questID string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -168,7 +187,8 @@ func (t *tracker) forget(questID string) {
 * is dropped, and one stored under another acceptance (abandoned and accepted
 * again from another seat) is taken as stored, what was counted for the old
 * acceptance dropped. A quest left ahead of what is stored stays unsaved; one
-* equal to it is saved.
+* equal to it is saved. A reward attempted on either side stays attempted
+* (ADR-0129).
 **/
 func (t *tracker) merge(rows []StoredQuest) {
 	t.mu.Lock()
@@ -191,7 +211,8 @@ func (t *tracker) merge(rows []StoredQuest) {
 			delete(t.unsaved, id)
 			continue
 		}
-		merged := questState{state: later(mine.state, row.State), progress: highest(mine.progress, row.Progress), completion: row.Completion, acceptance: row.AcceptanceID}
+		merged := questState{state: later(mine.state, row.State), progress: highest(mine.progress, row.Progress), completion: row.Completion, acceptance: row.AcceptanceID,
+			attempted: mine.attempted || row.RewardAttempted}
 		t.quests[id] = merged
 		if merged.state == row.State && slices.Equal(merged.progress, row.Progress) {
 			delete(t.unsaved, id)

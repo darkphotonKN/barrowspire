@@ -23,8 +23,11 @@ import (
 
 	In progress, the row is deleted, its progress and quest items with it.
 	Ready to turn in, it is deleted with a letter of its whole reward written
-	to the outbox in the same transaction (mailbox_letter.go). Paying out and
-	done rows are not touched, nor is a void quest. Every write is conditional
+	to the outbox in the same transaction (mailbox_letter.go), unless a
+	turn-in has called another service for its reward: that one is never
+	withdrawn, and stays ready until turned in, since what the call gave is
+	unknown and only the same keys can tell (ADR-0129, amending ADR-0128).
+	Paying out and done rows are not touched, nor is a void quest. Every write is conditional
 	on the row the tracker read, so a turn-in or another pod that moved the row
 	first wins, and nothing is paid twice.
 */
@@ -39,16 +42,18 @@ type endedQuest struct {
 * withdrawEnded withdraws each board quest t holds in progress or ready to
 * turn in whose board period had ended by now (X7, X9), in quest id order,
 * and forgets each withdrawn in the tracker; the list is the caller's to
-* send. The caller holds the member's guard, read now before saving t's
-* unsaved progress, and saved it: a quest ended by now counts nothing after
-* (X8), so what is withdrawn is all saved. A quest still unsaved is left, as
-* is a quest of a failed write: held and counting nothing until the next seat
-* or push (X10). A row moved meanwhile (a turn-in, another pod) is not
+* send. The caller holds the member's guard and has saved t's unsaved
+* progress, reading now before the save (the push) or after it (a load): a
+* quest ended by now counts nothing after (X8; ConsumeFact reads the clock
+* under the tracker's lock), and one that counted since the save is unsaved,
+* so what is withdrawn is all saved. A quest still unsaved is left, as is a
+* quest of a failed write: held and counting nothing until the next seat or
+* push (X10). A row moved meanwhile (a turn-in, another pod) is not
 * written over; the tracker re-reads what is stored.
 *
-* The one entry point of the withdrawal: a seat's load calls it, and the
-* rollover push (pushSeat) calls it the same way: periods read, then
-* the save, then this, then the list.
+* The one entry point of the withdrawal: a seat's load calls it (the save,
+* then the periods read, then this, then the list), and so does the rollover
+* push (pushSeat: the periods read, then the save, then this, then the list).
 **/
 func (m *Module) withdrawEnded(ctx context.Context, memberID uuid.UUID, t *tracker, now boardPeriodsNow) {
 	release, err := t.holdWrites(ctx)
@@ -86,7 +91,8 @@ func (m *Module) withdrawEnded(ctx context.Context, memberID uuid.UUID, t *track
 
 // endedOf is each quest t holds in progress or ready to turn in, with a
 // definition, whose board period has ended by now and whose progress is all
-// saved, in quest id order.
+// saved, in quest id order; a ready one whose reward a turn-in attempted is
+// never among them (ADR-0129).
 func (m *Module) endedOf(t *tracker, now boardPeriodsNow) []endedQuest {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -96,6 +102,11 @@ func (m *Module) endedOf(t *tracker, now boardPeriodsNow) []endedQuest {
 		withdrawable := q.state == StateInProgress || q.state == StateReady
 		if !defined || !withdrawable || !periodEnded(def, q, now) {
 			// void (no cadence), paying out, done, or of a current period
+			continue
+		}
+		if q.state == StateReady && q.attempted {
+			// a reward call of unknown outcome may have landed: held, ready,
+			// until the player turns it in under the same keys
 			continue
 		}
 		if _, unsaved := t.unsaved[id]; unsaved {

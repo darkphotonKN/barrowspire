@@ -679,6 +679,34 @@ func TestHubLayout_NoticeBoard_KeepsItsClearances(t *testing.T) {
 	}
 }
 
+// hubChapelPaths are the client's trodden ground by the board's corner, in
+// world px as [x, y, w, h]: the chapel lane (HUB_CHAPEL_LANE) and the chapel's
+// door spur (the last of HUB_DOOR_SPURS), copied from
+// game-client/src/render/world/hubKeepOut.ts. The server has no model of the
+// client's paths, so a change there must be copied here by hand.
+var hubChapelPaths = []struct {
+	name       string
+	x, y, w, h float64
+}{
+	{"the chapel lane", 960, 820, 70, 1100},
+	{"the chapel's door spur", 840, 1480, 120, 80},
+}
+
+// boardPathClearance is how far the board stands at the least from the edge
+// of the chapel's paths, so nobody walking them brushes the board.
+const boardPathClearance = 60
+
+// The board stands off the chapel lane and the chapel's door spur, at least
+// boardPathClearance from each (review, 2026-12-12). FS-S7HGK §A R1.
+func TestHubLayout_NoticeBoard_ClearOfTheChapelPaths(t *testing.T) {
+	board := noticeBoardIn(t, builtHub())
+
+	for _, path := range hubChapelPaths {
+		got := distanceToRegion(board.At.X, board.At.Y, path.x, path.y, path.w, path.h)
+		assert.GreaterOrEqual(t, got, float64(boardPathClearance), "the board stands %.0f from %s", got, path.name)
+	}
+}
+
 // Talk is gated by distance alone, so placement is all that stops a delver
 // outside from talking through a wall: everyone inside a building stands more
 // than talk range from each of its walls. The Inn's partition counts too, so
