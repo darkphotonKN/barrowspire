@@ -44,7 +44,8 @@
         "in_progress": [
           "Well? The Bellringer. He'll be somewhere about the square."
         ]
-      }
+      },
+      "quest_items": []
     },
     {
       "id": "the_fever_broke",
@@ -87,7 +88,8 @@
           "I've not much. It was put by for the burying.",
           "Take it. I'll not need it now."
         ]
-      }
+      },
+      "quest_items": []
     },
     {
       "id": "the_first_stair",
@@ -127,7 +129,8 @@
         "in_progress": [
           "Still on the first floor? The stairs are in there somewhere.\nFind them."
         ]
-      }
+      },
+      "quest_items": []
     },
     {
       "id": "thin_the_dead",
@@ -173,7 +176,8 @@
         "in_progress": [
           "Not fifteen yet. I can see it on you.\nIt doesn't matter what. If it's in the Spire, put it down."
         ]
-      }
+      },
+      "quest_items": []
     },
     {
       "id": "who_held_the_rope",
@@ -251,7 +255,8 @@
         "in_progress": [
           "You've more questions in your face than answers.\nCome back when you know something."
         ]
-      }
+      },
+      "quest_items": []
     }
   ]
 }

@@ -28,6 +28,7 @@ const quest = (id: string, giver: string, turnIn = giver): QuestDef => ({
     { label: "x", count: 1, kind: "npc_talked", filter: {}, note: "x" },
   ],
   rewards: { gold: 0, experience: 0, items: [] },
+  quest_items: [],
   quest_lines: { offer: ["o"], turn_in: ["t"] },
 });
 

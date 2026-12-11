@@ -1,7 +1,7 @@
 /**
  * The quests as the client knows them (FS-VHYYH R8, R59): each quest's name, description, quest giver,
  * turn-in NPC, objective labels and counts (and a talk objective's line), quest rewards and quest lines,
- * read from the golden.
+ * and its quest items (FS-JSMBB §A R5), read from the golden.
  *
  * `quests.golden.json` is written by the Go test that holds game-service's quest definitions to it
  * (internal/quest, `-update` to rewrite) and is never hand-edited. `quests.test.ts` holds the file to
@@ -35,6 +35,27 @@ export interface QuestObjectiveDef {
    * is met; every objective has one (R4, R49; owner, 2026-12-11, at the browser check).
    */
   note: string;
+  /** The id of the quest item an `npc_talked` objective delivers: carried until it is met (FS-JSMBB R2, R8). */
+  delivers?: string;
+  /**
+   * The id of the quest item a `monster_killed` objective collects: carried as many times as its progress.
+   * Its `label` is the item's name already (FS-JSMBB R2, R3). The collect chance is the server's alone.
+   */
+  collects?: string;
+  /** A collecting objective's source line: where its item comes from; on no other objective (FS-JSMBB R3). */
+  source?: string;
+}
+
+/**
+ * A quest item (FS-JSMBB §A R1): something the quest has the character carry, derived from its progress,
+ * never an item (ADR-0126). `icon` names a baked plain item icon (R29); an icon the client lacks is drawn
+ * as `generic`.
+ */
+export interface QuestItemDef {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
 }
 
 /** An item a quest gives, by its template, with the name the golden carries for it (R5). */
@@ -74,6 +95,8 @@ export interface QuestDef {
   objectives: QuestObjectiveDef[];
   rewards: QuestRewards;
   quest_lines: QuestLines;
+  /** Its quest items in the definition's order; none for most quests (FS-JSMBB R1). */
+  quest_items: QuestItemDef[];
 }
 
 /** Every quest the server defines, in the golden's order (by id). */
@@ -114,9 +137,36 @@ function requireWhole(value: Obj, key: string, min: number, at: string, faults: 
   if (!isWhole(value[key], min)) faults.push(`${at}.${key}: want a whole number of at least ${min}`);
 }
 
-function objectiveFaults(o: unknown, at: string, faults: Faults) {
+/** A quest's items (FS-JSMBB R1, R5): each whole, ids unique. Returns the ids, for the objectives to name. */
+function questItemsFaults(items: unknown, at: string, faults: Faults): Set<string> {
+  const ids = new Set<string>();
+  if (!Array.isArray(items)) return faults.push(`${at}: want a list`), ids;
+  items.forEach((item, i) => {
+    const here = `${at}[${i}]`;
+    if (!isObject(item)) return void faults.push(`${here}: want an object`);
+    unknownKeys(item, ["id", "name", "description", "icon"], here, faults);
+    for (const key of ["id", "name", "description", "icon"]) requireText(item, key, here, faults);
+    if (isText(item.id)) {
+      if (ids.has(item.id)) faults.push(`${here}.id: ${item.id} twice`);
+      ids.add(item.id);
+    }
+  });
+  return ids;
+}
+
+/** An objective's `delivers` or `collects`, when written: a quest item of its own quest (FS-JSMBB R4). */
+function requireQuestItem(o: Obj, key: string, items: Set<string>, at: string, faults: Faults) {
+  if (!(key in o)) return;
+  if (!isText(o[key]) || !items.has(o[key])) faults.push(`${at}.${key}: want the id of one of the quest's items`);
+}
+
+function objectiveFaults(o: unknown, at: string, items: Set<string>, faults: Faults) {
   if (!isObject(o)) return void faults.push(`${at}: want an object`);
-  unknownKeys(o, ["label", "count", "kind", "filter", "line", "note"], at, faults);
+  unknownKeys(o, ["label", "count", "kind", "filter", "line", "note", "delivers", "collects", "source"], at, faults);
+  requireQuestItem(o, "delivers", items, at, faults);
+  requireQuestItem(o, "collects", items, at, faults);
+  if ("collects" in o) requireText(o, "source", at, faults);
+  else if ("source" in o) faults.push(`${at}.source: want none on an objective that collects nothing`);
   requireText(o, "label", at, faults);
   requireText(o, "note", at, faults);
   if ("line" in o) requirePages(o, "line", at, faults);
@@ -152,7 +202,7 @@ function linesFaults(l: unknown, at: string, faults: Faults) {
 
 function questFaults(q: unknown, at: string, seen: Set<string>, faults: Faults) {
   if (!isObject(q)) return void faults.push(`${at}: want an object`);
-  unknownKeys(q, ["id", "name", "description", "giver", "turn_in", "prerequisites", "in_order", "objectives", "rewards", "quest_lines"], at, faults);
+  unknownKeys(q, ["id", "name", "description", "giver", "turn_in", "prerequisites", "in_order", "objectives", "rewards", "quest_lines", "quest_items"], at, faults);
   if (typeof q.in_order !== "boolean") faults.push(`${at}.in_order: want true or false`);
   for (const key of ["id", "name", "description", "giver", "turn_in"]) requireText(q, key, at, faults);
   if (isText(q.id)) {
@@ -168,8 +218,9 @@ function questFaults(q: unknown, at: string, seen: Set<string>, faults: Faults) 
     requireWhole(pre, "min_level", 0, `${at}.prerequisites`, faults);
   }
 
+  const items = questItemsFaults(q.quest_items, `${at}.quest_items`, faults);
   if (!Array.isArray(q.objectives) || q.objectives.length === 0) faults.push(`${at}.objectives: want at least one`);
-  else q.objectives.forEach((o, i) => objectiveFaults(o, `${at}.objectives[${i}]`, faults));
+  else q.objectives.forEach((o, i) => objectiveFaults(o, `${at}.objectives[${i}]`, items, faults));
 
   rewardsFaults(q.rewards, `${at}.rewards`, faults);
   linesFaults(q.quest_lines, `${at}.quest_lines`, faults);

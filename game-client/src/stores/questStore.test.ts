@@ -323,6 +323,7 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
         },
       ],
       rewards: { gold: 0, experience: 0, items: [] },
+      quest_items: [],
       quest_lines: { offer: ["Go."], turn_in: ["Done."] },
     };
     const s = state({
@@ -382,6 +383,7 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
         },
       ],
       rewards: { gold: 0, experience: 0, items: [] },
+      quest_items: [],
       quest_lines: { offer: ["Go."], turn_in: ["Done."] },
     };
     const known = (id: string) => (id === def.id ? def : undefined);

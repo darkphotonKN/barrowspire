@@ -1,6 +1,6 @@
 ---
 id: I-JSMBB-1
-status: open
+status: done
 implements: FS-JSMBB
 blocked_by: []
 labels: [ready-for-agent]
@@ -16,11 +16,11 @@ A quest definition (YAML under `internal/quest/definitions/`) may list its quest
 
 ## Acceptance Criteria
 
-- [ ] A fixture definition with a delivery item and a collecting objective loads; its Definition exposes the items, what each objective delivers or collects, the chance and the source line.
-- [ ] Each R4 fault (blank name/description, unknown icon, duplicate id, dangling delivers/collects, delivers on a non-talk / collects on a non-kill objective, chance without collects and the reverse, chance out of range, a label on a collecting objective, a missing/blank source line or a source line elsewhere, an item named by no objective or by two) stops the load with the file and fault named.
-- [ ] The golden carries items, delivers/collects, the collecting label and the source line, and no chance; the golden test passes after regeneration.
-- [ ] The client validator accepts the new golden and rejects a malformed item; the icon test passes.
-- [ ] game-service `make test` green; client `npx tsc --noEmit`, vitest and lint green.
+- [x] A fixture definition with a delivery item and a collecting objective loads; its Definition exposes the items, what each objective delivers or collects, the chance and the source line.
+- [x] Each R4 fault (blank name/description, unknown icon, duplicate id, dangling delivers/collects, delivers on a non-talk / collects on a non-kill objective, chance without collects and the reverse, chance out of range, a label on a collecting objective, a missing/blank source line or a source line elsewhere, an item named by no objective or by two) stops the load with the file and fault named.
+- [x] The golden carries items, delivers/collects, the collecting label and the source line, and no chance; the golden test passes after regeneration.
+- [x] The client validator accepts the new golden and rejects a malformed item; the icon test passes.
+- [x] game-service `make test` green; client `npx tsc --noEmit`, vitest and lint green.
 
 ## Blocked By
 

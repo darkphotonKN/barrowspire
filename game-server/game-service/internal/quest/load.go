@@ -35,6 +35,14 @@ type definitionFile struct {
 	Objectives    []objectiveFile   `yaml:"objectives"`
 	Rewards       rewardsFile       `yaml:"rewards"`
 	QuestLines    questLinesFile    `yaml:"quest_lines"`
+	QuestItems    []questItemFile   `yaml:"quest_items"`
+}
+
+type questItemFile struct {
+	ID          string `yaml:"id"`
+	Name        string `yaml:"name"`
+	Description string `yaml:"description"`
+	Icon        string `yaml:"icon"`
 }
 
 type prerequisitesFile struct {
@@ -49,6 +57,12 @@ type objectiveFile struct {
 	Label  string            `yaml:"label"`
 	Line   pagesFile         `yaml:"line"`
 	Note   string            `yaml:"note"`
+	// Delivers and Collects name a quest item by its id; Chance is nil when
+	// not written, so a chance of 0 is told apart from none (FS-JSMBB R4).
+	Delivers string   `yaml:"delivers"`
+	Collects string   `yaml:"collects"`
+	Chance   *float64 `yaml:"chance"`
+	Source   string   `yaml:"source"`
 }
 
 type rewardsFile struct {
@@ -125,6 +139,16 @@ const (
 	faultBlankPage           fault = "blank page in a quest line"
 	faultTalkNamesNoNPC      fault = "npc_talked objective names no npc"
 	faultLineOffTalk         fault = "line on an objective no NPC is talked to"
+
+	// FS-JSMBB §A R4: quest items.
+	faultUnknownQuestItemIcon fault = "icon outside the quest-item icon set"
+	faultUnknownQuestItem     fault = "names no quest item of this quest"
+	faultQuestItemOnWrongKind fault = "quest item on the wrong objective kind"
+	faultChanceOffCollect     fault = "chance on an objective that collects nothing"
+	faultLabelOnCollect       fault = "label on a collecting objective"
+	faultSourceOffCollect     fault = "source line on an objective that collects nothing"
+	faultQuestItemUnnamed     fault = "quest item named by no objective"
+	faultQuestItemNamedTwice  fault = "quest item named by more than one objective"
 )
 
 // definitionError is one fault in one file.
@@ -294,6 +318,7 @@ func (v *validator) checkFile(file string, d *definitionFile) {
 		v.checkObjective(file, fmt.Sprintf("objective %d", i+1), objective)
 	}
 
+	v.checkQuestItems(file, d)
 	v.checkRewards(file, d.Rewards)
 
 	v.checkLine(file, "offer", d.QuestLines.Offer)
@@ -347,7 +372,7 @@ func (v *validator) checkObjective(file, at string, o objectiveFile) {
 	if o.Count < 1 {
 		v.refuse(file, faultCountBelowOne, fmt.Sprintf("%s count %d", at, o.Count))
 	}
-	if strings.TrimSpace(o.Label) == "" {
+	if o.Collects == "" && strings.TrimSpace(o.Label) == "" {
 		v.refuse(file, faultMissing, at+" label")
 	}
 	if strings.TrimSpace(o.Note) == "" {
@@ -378,6 +403,117 @@ func (v *validator) checkObjectiveLine(file, at string, o objectiveFile) {
 			v.refuse(file, faultLineOffTalk, fmt.Sprintf("%s line on %s", at, o.Kind))
 		}
 	}
+}
+
+/**
+* checkQuestItems holds a definition's quest items to FS-JSMBB §A R1–R4: each
+* item whole and its icon in the set, ids unique; each objective's delivers or
+* collects naming one of them on the kind it belongs to, a collecting
+* objective with its chance and source line and no label, and every item named
+* by exactly one objective.
+**/
+func (v *validator) checkQuestItems(file string, d *definitionFile) {
+	ids := map[string]bool{}
+	for i, item := range d.QuestItems {
+		at := fmt.Sprintf("quest item %d", i+1)
+		for _, required := range []struct{ field, value string }{
+			{"id", item.ID}, {"name", item.Name}, {"description", item.Description},
+		} {
+			if strings.TrimSpace(required.value) == "" {
+				v.refuse(file, faultMissing, at+" "+required.field)
+			}
+		}
+		if !slices.Contains(questItemIcons[:], item.Icon) {
+			v.refuse(file, faultUnknownQuestItemIcon, fmt.Sprintf("%s icon %q", at, item.Icon))
+		}
+		if item.ID == "" {
+			continue
+		}
+		if ids[item.ID] {
+			v.refuse(file, faultDuplicateID, fmt.Sprintf("quest item %q twice", item.ID))
+		}
+		ids[item.ID] = true
+	}
+
+	namedBy := map[string][]int{}
+	for i, o := range d.Objectives {
+		at := fmt.Sprintf("objective %d", i+1)
+		_, kindKnown := factAttributes[facts.Kind(o.Kind)]
+		for _, ref := range []struct {
+			field, item string
+			kind        facts.Kind
+		}{
+			{"delivers", o.Delivers, facts.KindNPCTalked},
+			{"collects", o.Collects, facts.KindMonsterKilled},
+		} {
+			if ref.item == "" {
+				continue
+			}
+			if !ids[ref.item] {
+				v.refuse(file, faultUnknownQuestItem, fmt.Sprintf("%s %s %q", at, ref.field, ref.item))
+			} else {
+				namedBy[ref.item] = append(namedBy[ref.item], i+1)
+			}
+			if kindKnown && facts.Kind(o.Kind) != ref.kind {
+				v.refuse(file, faultQuestItemOnWrongKind, fmt.Sprintf("%s %s on %s", at, ref.field, o.Kind))
+			}
+		}
+		v.checkCollecting(file, at, o)
+	}
+
+	for _, item := range d.QuestItems {
+		if item.ID == "" || !ids[item.ID] {
+			continue
+		}
+		switch by := namedBy[item.ID]; {
+		case len(by) == 0:
+			v.refuse(file, faultQuestItemUnnamed, fmt.Sprintf("%q", item.ID))
+		case len(by) > 1:
+			v.refuse(file, faultQuestItemNamedTwice, fmt.Sprintf("%q by objectives %s", item.ID, joinNumbers(by)))
+		}
+		delete(ids, item.ID) // a duplicate id is refused once, above
+	}
+}
+
+/**
+* checkCollecting holds what only a collecting objective writes (FS-JSMBB §A
+* R2, R3): its collect chance, in (0, 1], and its source line, and no label;
+* an objective that collects nothing writes neither a chance nor a source.
+**/
+func (v *validator) checkCollecting(file, at string, o objectiveFile) {
+	if o.Collects == "" {
+		if o.Chance != nil {
+			v.refuse(file, faultChanceOffCollect, at)
+		}
+		if o.Source != "" {
+			v.refuse(file, faultSourceOffCollect, at)
+		}
+		return
+	}
+	switch {
+	case o.Chance == nil:
+		v.refuse(file, faultMissing, at+" chance")
+	case !(*o.Chance > 0 && *o.Chance <= 1): // NaN too
+		v.refuse(file, faultBadAmount, fmt.Sprintf("%s chance %v", at, *o.Chance))
+	}
+	if o.Label != "" {
+		v.refuse(file, faultLabelOnCollect, at)
+	}
+	if strings.TrimSpace(o.Source) == "" {
+		v.refuse(file, faultMissing, at+" source")
+	}
+}
+
+// joinNumbers is 1 and 3, or 1, 2 and 4.
+func joinNumbers(numbers []int) string {
+	words := make([]string, len(numbers))
+	for i, n := range numbers {
+		words[i] = strconv.Itoa(n)
+	}
+	if len(words) == 1 {
+		return words[0]
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }
 
 func (v *validator) checkRewards(file string, r rewardsFile) {
@@ -477,7 +613,8 @@ func (v *validator) checkCycles(definitions []Definition, fileOf map[string]stri
 }
 
 // definitionOf is the domain's definition of a file's: the turn-in NPC the
-// giver when unnamed, a filter never nil, each item its template's name.
+// giver when unnamed, a filter never nil, each item its template's name, and a
+// collecting objective labelled with its quest item's name (FS-JSMBB §A R3).
 func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition {
 	d := Definition{
 		ID:          f.ID,
@@ -497,12 +634,24 @@ func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition
 			InProgress: f.QuestLines.InProgress.pages,
 		},
 	}
+	itemNames := map[string]string{}
+	for _, item := range f.QuestItems {
+		d.QuestItems = append(d.QuestItems, QuestItem(item))
+		itemNames[item.ID] = cmp.Or(itemNames[item.ID], item.Name)
+	}
 	for _, o := range f.Objectives {
 		filter := maps.Clone(o.Filter)
 		if filter == nil {
 			filter = map[string]string{}
 		}
-		d.Objectives = append(d.Objectives, Objective{Kind: facts.Kind(o.Kind), Filter: filter, Count: o.Count, Label: o.Label, Line: o.Line.pages, Note: o.Note})
+		objective := Objective{Kind: facts.Kind(o.Kind), Filter: filter, Count: o.Count, Label: o.Label, Line: o.Line.pages, Note: o.Note, Delivers: o.Delivers, Collects: o.Collects, Source: o.Source}
+		if o.Collects != "" {
+			objective.Label = itemNames[o.Collects]
+			if o.Chance != nil {
+				objective.Chance = *o.Chance
+			}
+		}
+		d.Objectives = append(d.Objectives, objective)
 	}
 	for _, item := range f.Rewards.Items {
 		d.Rewards.Items = append(d.Rewards.Items, ItemReward{TemplateID: item.Template, Name: itemTemplates[item.Template], Quantity: item.Quantity})
