@@ -76,6 +76,13 @@ describe("townMap marks (FS-P0HSP §C, I-P0HSP-2)", () => {
     expect(marks.some((m) => m.at.x === 1140 && m.at.y === 680)).toBe(false);
   });
 
+  // FS-S7HGK §E R18: the notice board has no glyph, as the Elder has none
+  it("should mark nothing for the notice board", () => {
+    const board = npc("board", "notice_board", 1125, 555);
+    const { marks } = townMap({ walls: WALLS, gates: [], npcs: [board] }, TOWN);
+    expect(marks).toEqual([{ kind: "chest", at: HUB_STASH_CHEST.at }]);
+  });
+
   it("should mark nothing for an ambient resident, and a lozenge for a function the client has no glyph for (§C.14, §C.15)", () => {
     const { marks } = townMap({ walls: WALLS, gates: [], npcs: [RESIDENT, npc("smith", "smith", 1600, 200)] }, TOWN);
     expect(marks).toEqual([

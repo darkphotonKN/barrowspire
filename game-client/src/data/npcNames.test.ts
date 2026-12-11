@@ -11,6 +11,10 @@ describe("npcName (FS-VHYYH R49)", () => {
     expect(npcName("confessor")).toBe("the Confessor");
   });
 
+  it("should name the notice board as the town sees it (FS-S7HGK R18)", () => {
+    expect(npcName("notice_board")).toBe("the Notice Board");
+  });
+
   it("should name every NPC a quest in the golden gives or is turned in to", () => {
     const named = QUESTS.flatMap((q) => [q.giver, q.turn_in]);
     for (const id of named) expect(NPC_NAMES[id], `${id} has no name`).toBeDefined();

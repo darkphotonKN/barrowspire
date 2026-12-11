@@ -458,6 +458,20 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     ]);
   });
 
+  // FS-S7HGK §E R19: the board's card has its line, then its rows, then "Leave"
+  it("should stand an own choice marked to come after the rows after them, and the rest before", () => {
+    const { quests, ids } = talking(list({ available: [WORD.id, THIN.id] }));
+    const board: Dialogue = {
+      line: "New notices are pinned at dawn.",
+      choices: [
+        { id: "leave", label: "Leave", register: "cancel", afterRows: true },
+        { id: "first", label: "First", register: "actionable" },
+      ],
+    };
+    quests.talk({ name: "Notice Board" }, "warden", board);
+    expect(ids()).toEqual(["first", `quest-${WORD.id}`, `quest-${THIN.id}`, "leave"]);
+  });
+
   it("should carry the rows onto every page of a telling", () => {
     const { quests, card, ids } = talking(list({ available: [THIN.id] }));
     quests.talk(

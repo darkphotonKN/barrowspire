@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-8
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-1]
 labels: [ready-for-agent]
@@ -21,11 +21,12 @@ Implements FS-S7HGK §E Requirements 17, 18, 19, 23, 24
 
 ## Acceptance Criteria
 
-- [ ] The `notice_board` sheet is baked and in the manifest; the scene draws it at the board's position with grass around it.
-- [ ] It never animates or turns, and shows the sigil, nameplate and quest mark (unit test on the NPC view choice; the art itself is checked by the owner).
+- [x] The `notice_board` sheet is baked and in the manifest; the scene draws it at the board's position with grass around it.
+- [x] It never animates or turns, and shows the sigil, nameplate and quest mark (unit test on the NPC view choice; the art itself is checked by the owner).
 - [ ] Clicking it or E within range opens the "Notice Board" card with no portrait, the line, quest rows and "Leave".
-- [ ] The town map has no glyph for it; `npcName("notice_board")` is "the Notice Board".
-- [ ] vitest, lint, lint:fence and `tsc --noEmit` green.
+      (E within range: done and tested. A click: open, no hub NPC opens on a click today; asked of the owner.)
+- [x] The town map has no glyph for it; `npcName("notice_board")` is "the Notice Board".
+- [x] vitest, lint, lint:fence and `tsc --noEmit` green.
 
 ## Expected files
 

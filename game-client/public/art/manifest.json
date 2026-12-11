@@ -1555,9 +1555,9 @@
     },
     "town-0": {
       "image": "town-0.png",
-      "width": 1836,
+      "width": 1960,
       "height": 156,
-      "sha256": "76ab7ccb45f0d4deaf8e4b135ed26d7f8c1daa1f44a81cc72b535736e99a597a"
+      "sha256": "4bc30ce4aba2024f167958b72d6902fe769b492214f1e317fac054ea5dd7b147"
     },
     "undead_knight-0": {
       "image": "undead_knight-0.png",
@@ -2369,7 +2369,7 @@
           "frames": [
             [
               {
-                "x": 1058,
+                "x": 1182,
                 "y": 2
               }
             ]
@@ -144667,7 +144667,7 @@
           "frames": [
             [
               {
-                "x": 900,
+                "x": 1024,
                 "y": 2
               }
             ]
@@ -144777,7 +144777,7 @@
           "frames": [
             [
               {
-                "x": 1492,
+                "x": 1616,
                 "y": 2
               }
             ]
@@ -144803,7 +144803,7 @@
           "frames": [
             [
               {
-                "x": 1236,
+                "x": 1360,
                 "y": 2
               }
             ]
@@ -199190,7 +199190,7 @@
           "frames": [
             [
               {
-                "x": 1445,
+                "x": 1569,
                 "y": 2
               }
             ]
@@ -199216,7 +199216,7 @@
           "frames": [
             [
               {
-                "x": 1315,
+                "x": 1439,
                 "y": 2
               }
             ]
@@ -199242,7 +199242,7 @@
           "frames": [
             [
               {
-                "x": 1380,
+                "x": 1504,
                 "y": 2
               }
             ]
@@ -199302,7 +199302,7 @@
           "frames": [
             [
               {
-                "x": 1739,
+                "x": 1863,
                 "y": 2
               }
             ]
@@ -199314,7 +199314,7 @@
           "frames": [
             [
               {
-                "x": 1785,
+                "x": 1909,
                 "y": 2
               }
             ]
@@ -206003,7 +206003,7 @@
           "frames": [
             [
               {
-                "x": 952,
+                "x": 1076,
                 "y": 2
               }
             ]
@@ -1200923,6 +1200923,32 @@
       "source": "procedural: tools/bake/page/models/sealed.js#mural",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
+    "notice_board": {
+      "atlas": "town-0",
+      "frameWidth": 122,
+      "frameHeight": 104,
+      "anchor": {
+        "x": 0.3360655737704918,
+        "y": 0.8365384615384616
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 831,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/town.js#noticeBoard",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
     "notice_post": {
       "atlas": "road-0",
       "frameWidth": 78,
@@ -1234128,11 +1234154,11 @@
           "frames": [
             [
               {
-                "x": 1629,
+                "x": 1753,
                 "y": 2
               },
               {
-                "x": 1684,
+                "x": 1808,
                 "y": 2
               }
             ]
@@ -1237796,7 +1237822,7 @@
           "frames": [
             [
               {
-                "x": 831,
+                "x": 955,
                 "y": 2
               }
             ]
@@ -1237848,7 +1237874,7 @@
           "frames": [
             [
               {
-                "x": 1558,
+                "x": 1682,
                 "y": 2
               }
             ]
@@ -1238029,7 +1238055,7 @@
           "frames": [
             [
               {
-                "x": 1158,
+                "x": 1282,
                 "y": 2
               }
             ]

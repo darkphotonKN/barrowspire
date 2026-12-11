@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_RESIDENT_SHEET,
   FUNCTION_NPC_SHEETS,
+  PROP_NPC_SHEETS,
   folkClip,
   folkLook,
+  npcProp,
   type FolkSheets,
 } from "./hubFolk";
 import type { ArtManifest } from "./manifest";
@@ -233,4 +235,32 @@ describe("the shipped hub folk (public/art/manifest.json)", () => {
       expect(sheet.crown).toBeGreaterThan(manifest.tile.height);
     },
   );
+});
+
+// FS-S7HGK §E R17: the notice board is an NPC drawn as a baked prop, never a person: no folk sheet,
+// no walk, no facing.
+describe("npcProp (FS-S7HGK R17)", () => {
+  it("should draw the notice board from its own prop sheet", () => {
+    expect(npcProp({ function: "notice_board" })).toBe("notice_board");
+  });
+
+  it.each(["", ...HUB_FUNCTIONS] as const)("should draw an NPC of function %j as a person, with no prop", (fn) => {
+    expect(npcProp({ function: fn })).toBeUndefined();
+  });
+
+  it("should keep the board out of the folk's sheets", () => {
+    expect(Object.keys(FUNCTION_NPC_SHEETS)).not.toContain("notice_board");
+  });
+
+  it("should find every prop sheet baked as a still prop of one frame", () => {
+    const manifest = JSON.parse(
+      readFileSync(join(__dirname, "../../../public/art/manifest.json"), "utf8"),
+    ) as ArtManifest;
+    for (const name of Object.values(PROP_NPC_SHEETS)) {
+      const sheet = manifest.sheets[name];
+      expect(sheet, name).toBeDefined();
+      expect(sheet.directions).toBe(1);
+      expect(Object.values(sheet.animations).map((a) => a.frames.flat().length)).toEqual([1]);
+    }
+  });
 });
