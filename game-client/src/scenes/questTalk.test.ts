@@ -37,7 +37,8 @@ const WORD: QuestDef = {
     "Before you go up, the Elder wants you to see\nthe Confessor in the chapel.",
   giver: "warden",
   turn_in: "warden",
-  prerequisites: { quests: [], min_level: 0 },
+  poster: "",
+  prerequisites: { quests: [], min_level: 0, max_level: 0 },
   in_order: false,
   objectives: [
     {
@@ -70,7 +71,8 @@ const COME: QuestDef = {
     "Killing them is half of it. Go up into the Spire\nand walk back out of it alive.",
   giver: "warden",
   turn_in: "warden",
-  prerequisites: { quests: ["thin_the_dead"], min_level: 0 },
+  poster: "",
+  prerequisites: { quests: ["thin_the_dead"], min_level: 0, max_level: 0 },
   in_order: false,
   objectives: [
     {

@@ -30,6 +30,7 @@ type definitionFile struct {
 	Description   string            `yaml:"description"`
 	Giver         string            `yaml:"giver"`
 	TurnIn        string            `yaml:"turn_in"`
+	Poster        string            `yaml:"poster"`
 	Prerequisites prerequisitesFile `yaml:"prerequisites"`
 	InOrder       bool              `yaml:"in_order"`
 	Objectives    []objectiveFile   `yaml:"objectives"`
@@ -48,6 +49,7 @@ type questItemFile struct {
 type prerequisitesFile struct {
 	Quests   []string `yaml:"quests"`
 	MinLevel int      `yaml:"min_level"`
+	MaxLevel int      `yaml:"max_level"`
 }
 
 type objectiveFile struct {
@@ -149,6 +151,15 @@ const (
 	faultSourceOffCollect     fault = "source line on an objective that collects nothing"
 	faultQuestItemUnnamed     fault = "quest item named by no objective"
 	faultQuestItemNamedTwice  fault = "quest item named by more than one objective"
+
+	// FS-S7HGK §B R8: the level range and board quests.
+	faultMaxBelowMin         fault = "max_level below min_level"
+	faultBoardPrerequisite   fault = "quest prerequisites on a board quest"
+	faultBoardTurnIn         fault = "board quest turned in away from the notice board"
+	faultBoardTurnInOffBoard fault = "notice board as turn-in NPC of a quest it does not give"
+	faultTalkToBoard         fault = "npc_talked objective names the notice board"
+	faultPosterIsBoard       fault = "poster is the notice board"
+	faultPosterOffBoard      fault = "poster on a quest that is not a board quest"
 )
 
 // definitionError is one fault in one file.
@@ -307,9 +318,8 @@ func (v *validator) checkFile(file string, d *definitionFile) {
 	if d.TurnIn != "" && !v.npcs[d.TurnIn] {
 		v.refuse(file, faultUnknownNPC, fmt.Sprintf("turn_in %q", d.TurnIn))
 	}
-	if d.Prerequisites.MinLevel < 0 {
-		v.refuse(file, faultBadAmount, fmt.Sprintf("min_level %d", d.Prerequisites.MinLevel))
-	}
+	v.checkLevelRange(file, d.Prerequisites)
+	v.checkBoard(file, d)
 
 	if len(d.Objectives) == 0 {
 		v.refuse(file, faultNoObjective, "")
@@ -326,6 +336,66 @@ func (v *validator) checkFile(file string, d *definitionFile) {
 	if d.QuestLines.InProgress.written {
 		v.checkLine(file, "in_progress", d.QuestLines.InProgress)
 	}
+}
+
+// checkLevelRange holds min_level and max_level to whole levels from 0, and
+// max_level to no lower than min_level when both bound (FS-S7HGK §B R7, R8).
+func (v *validator) checkLevelRange(file string, p prerequisitesFile) {
+	if p.MinLevel < 0 {
+		v.refuse(file, faultBadAmount, fmt.Sprintf("min_level %d", p.MinLevel))
+	}
+	if p.MaxLevel < 0 {
+		v.refuse(file, faultBadAmount, fmt.Sprintf("max_level %d", p.MaxLevel))
+	}
+	if p.MaxLevel > 0 && p.MaxLevel < p.MinLevel {
+		v.refuse(file, faultMaxBelowMin, fmt.Sprintf("max_level %d, min_level %d", p.MaxLevel, p.MinLevel))
+	}
+}
+
+/**
+* checkBoard holds a definition to the notice board's rules (FS-S7HGK §B R4,
+* R6, R8): a board quest is turned in at the board, needs no quest done
+* first, and has an in-progress line, which its row on the board's card shows;
+* the board is no other quest's turn-in NPC; a poster is a known NPC other
+* than the board, on a board quest only. A talk objective naming the board is
+* refused with the objective.
+**/
+func (v *validator) checkBoard(file string, d *definitionFile) {
+	isBoardQuest := d.Giver == noticeBoard
+	switch turnIn := cmp.Or(d.TurnIn, d.Giver); {
+	case isBoardQuest && turnIn != noticeBoard:
+		v.refuse(file, faultBoardTurnIn, fmt.Sprintf("turn_in %q", turnIn))
+	case !isBoardQuest && turnIn == noticeBoard:
+		v.refuse(file, faultBoardTurnInOffBoard, fmt.Sprintf("giver %q", d.Giver))
+	}
+	if isBoardQuest {
+		if len(d.Prerequisites.Quests) > 0 {
+			v.refuse(file, faultBoardPrerequisite, quoted(d.Prerequisites.Quests))
+		}
+		if !d.QuestLines.InProgress.written {
+			v.refuse(file, faultMissingQuestLine, "in_progress, which every board quest has")
+		}
+	}
+
+	switch {
+	case d.Poster == "":
+	case d.Poster == noticeBoard:
+		v.refuse(file, faultPosterIsBoard, "")
+	case !v.npcs[d.Poster]:
+		v.refuse(file, faultUnknownNPC, fmt.Sprintf("poster %q", d.Poster))
+	}
+	if d.Poster != "" && !isBoardQuest {
+		v.refuse(file, faultPosterOffBoard, fmt.Sprintf("poster %q", d.Poster))
+	}
+}
+
+// quoted is each value quoted, comma-separated.
+func quoted(values []string) string {
+	out := make([]string, len(values))
+	for i, value := range values {
+		out[i] = strconv.Quote(value)
+	}
+	return strings.Join(out, ", ")
 }
 
 /**
@@ -394,8 +464,11 @@ func isFloor(value string) bool {
 func (v *validator) checkObjectiveLine(file, at string, o objectiveFile) {
 	switch facts.Kind(o.Kind) {
 	case facts.KindNPCTalked:
-		if _, named := o.Filter[facts.AttrNPC]; !named {
+		if npc, named := o.Filter[facts.AttrNPC]; !named {
 			v.refuse(file, faultTalkNamesNoNPC, at)
+		} else if npc == noticeBoard {
+			// the board listens to no one: its card never raises a quest (FS-S7HGK §B R8, §D R20)
+			v.refuse(file, faultTalkToBoard, at)
 		}
 		v.checkLine(file, at+" line", o.Line)
 	default:
@@ -626,9 +699,11 @@ func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition
 		Description: f.Description,
 		Giver:       f.Giver,
 		TurnIn:      cmp.Or(f.TurnIn, f.Giver),
+		Poster:      f.Poster,
 		Prerequisites: Prerequisites{
 			Quests:   f.Prerequisites.Quests,
 			MinLevel: f.Prerequisites.MinLevel,
+			MaxLevel: f.Prerequisites.MaxLevel,
 		},
 		InOrder: f.InOrder,
 		Rewards: Rewards{Gold: f.Rewards.Gold, Experience: f.Rewards.Experience},

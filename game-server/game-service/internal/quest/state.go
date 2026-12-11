@@ -290,8 +290,9 @@ func (t *tracker) view() map[string]State {
 }
 
 // availableTo reports whether def is available to a character with states at
-// level: it has no state for it and every prerequisite holds (R20, R27). A
-// done quest has a state, so it is never available again.
+// level: it has no state for it and every prerequisite holds, the level
+// within its level range (R20, R27; FS-S7HGK §B R7). A done quest has a
+// state, so it is never available again.
 func availableTo(def Definition, states map[string]State, level int) bool {
 	if _, has := states[def.ID]; has {
 		return false
@@ -301,7 +302,8 @@ func availableTo(def Definition, states map[string]State, level int) bool {
 			return false
 		}
 	}
-	return level >= def.Prerequisites.MinLevel
+	return level >= def.Prerequisites.MinLevel &&
+		(def.Prerequisites.MaxLevel == 0 || level <= def.Prerequisites.MaxLevel)
 }
 
 // heldCount is how many quests with a definition the states hold against the

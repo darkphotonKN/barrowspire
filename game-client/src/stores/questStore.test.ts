@@ -313,7 +313,8 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       description: "",
       giver: "warden",
       turn_in: "warden",
-      prerequisites: { quests: [], min_level: 0 },
+      poster: "",
+      prerequisites: { quests: [], min_level: 0, max_level: 0 },
       in_order: false,
       objectives: [
         {
@@ -373,7 +374,8 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       description: "",
       giver: "keeper",
       turn_in: "keeper",
-      prerequisites: { quests: [], min_level: 0 },
+      poster: "",
+      prerequisites: { quests: [], min_level: 0, max_level: 0 },
       in_order: false,
       objectives: [
         {

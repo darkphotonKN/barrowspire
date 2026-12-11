@@ -6,9 +6,11 @@
       "description": "The Ploughman's harness has rotted through, and the ox will not\npull in rope. Boar hide makes the only leather that lasts. Bring\nhim five.\n\nWhere: the Gentle Meadows, down the road out of the town's\neast gate.",
       "giver": "ploughman",
       "turn_in": "ploughman",
+      "poster": "",
       "prerequisites": {
         "quests": [],
-        "min_level": 0
+        "min_level": 0,
+        "max_level": 0
       },
       "in_order": false,
       "objectives": [
@@ -58,9 +60,11 @@
       "description": "The chapel bell rang three times last night, and no one in the\ntown had died.\n\nThe Gravedigger wants to know whose hand was on the rope.\nAsk the Bellringer.",
       "giver": "gravedigger",
       "turn_in": "gravedigger",
+      "poster": "",
       "prerequisites": {
         "quests": [],
-        "min_level": 0
+        "min_level": 0,
+        "max_level": 0
       },
       "in_order": false,
       "objectives": [
@@ -105,9 +109,11 @@
       "description": "The Cottar's boy has lain three days in a fever. The Herbwife has\nsat with him, and she cannot leave the pot.\n\nTell the Cottar what she told you.",
       "giver": "herbwife",
       "turn_in": "cottar",
+      "poster": "",
       "prerequisites": {
         "quests": [],
-        "min_level": 0
+        "min_level": 0,
+        "max_level": 0
       },
       "in_order": false,
       "objectives": [
@@ -149,9 +155,11 @@
       "description": "Most who go into the Spire never see past its first floor. Find\nits stairs and climb them.\n\nWhere: the Spire's first floor, through the door at the north\nend of the town.",
       "giver": "warden",
       "turn_in": "warden",
+      "poster": "",
       "prerequisites": {
         "quests": [],
-        "min_level": 0
+        "min_level": 0,
+        "max_level": 0
       },
       "in_order": false,
       "objectives": [
@@ -190,9 +198,11 @@
       "description": "The Herbwife has written something down that she will not say\naloud, and sealed it in green wax.\n\nCarry it to the Confessor in the chapel, and bring back his\nanswer.",
       "giver": "herbwife",
       "turn_in": "herbwife",
+      "poster": "",
       "prerequisites": {
         "quests": [],
-        "min_level": 0
+        "min_level": 0,
+        "max_level": 0
       },
       "in_order": false,
       "objectives": [
@@ -245,9 +255,11 @@
       "description": "The Spire's halls are thick with the dead and worse than the dead,\nand they pull down anyone who comes through. Put fifteen of them\ndown, whatever they are.\n\nWhere: the Spire, from its first floor, through the door at\nthe north end of the town.",
       "giver": "warden",
       "turn_in": "warden",
+      "poster": "",
       "prerequisites": {
         "quests": [],
-        "min_level": 0
+        "min_level": 0,
+        "max_level": 0
       },
       "in_order": false,
       "objectives": [
@@ -292,11 +304,13 @@
       "description": "The Bellringer swears no one was at the rope, and the Gravedigger\ndoes not believe in bells that ring themselves.\n\nStart with the Pilgrim, who sleeps by the chapel wall. He sees\nmore than he says.",
       "giver": "gravedigger",
       "turn_in": "bellringer",
+      "poster": "",
       "prerequisites": {
         "quests": [
           "the_bell_at_night"
         ],
-        "min_level": 5
+        "min_level": 5,
+        "max_level": 0
       },
       "in_order": true,
       "objectives": [
