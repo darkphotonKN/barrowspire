@@ -1,0 +1,561 @@
+/**
+ * The notice board window (FS-S7HGK §Change: The notice board window, W6–W13, W18): a window on the UI scene
+ * (ADR-0084; ADR-0086 rule 1.1), drawn from `noticeBoardModel`'s view into `noticeBoardLayout`'s frame, all in
+ * code: no baked art (W6). Every window's frame and title (`drawPanelFrame`, `drawPanelTitle`), titled
+ * "Notice Board", with its ×.
+ *
+ * At its top the Daily and Weekly tabs, drawn as the bag's Bag | Quest tabs (FS-JSMBB R15): the one shown in
+ * the bright frame ink and underlined, the other faint, a tab's mark ("?" or "!") after its word in the quest
+ * marks' amber; the countdown beside them, at the board's right (W9). Under them the wooden board (W7) with the
+ * shown tab's notices pinned on it, six to a page, three across and two down, in R22's order, a page turn at the
+ * board's foot past six (W10); an empty tab's faint line on the board in place of notices (W12).
+ *
+ * Each notice ({@link drawNotice}, the one drawing the gallery's card reads too, W19): a paper, fresh or
+ * yellowed, tilted by its quest id; its name in its rarity's colour with a dark ink stroke, fitted to the paper;
+ * its summary under it, wrapped within the paper; its pin head, wax seal and border in its rarity's colour
+ * (W8), the paper never filled with it. Its state (W11): a "Taken" stamp across it, a glow round the paper and a
+ * "?" on it in the quest marks' colour when ready, faded with a "Done" stamp when done. The chosen notice is lit
+ * by a brass frame round it, a notice under the pointer faintly (W13).
+ *
+ * On the right, the details pane (W13, W14): here the chosen notice's name and its rarity in words, each in its
+ * rarity's colour. The rest of the pane and its Accept or Turn in are I-S7HGK-20's ({@link buildPane}).
+ *
+ * It stands in the windows' band at 1450 (ADR-0086 Decision 4): over the quest log (1400), under the
+ * settlement record (1600) and the letter panel (1800), with its own interactive ground over its rect
+ * (`uiGround`), so a press, a hover or the wheel on it never reaches the world or a piece under it (W18). Its
+ * pointer is handed in by the UI scene in logical units (`uiSceneNoticeBoard.ts`), hit-tested by hand; what a
+ * press does is the slot's, through its wiring. It is built again whenever what it shows changes. Every colour
+ * is a palette token (ADR-0013, ADR-0025).
+ */
+
+import type Phaser from "phaser";
+import { viewport } from "@/render/viewport";
+import { CANVAS_FONT, palette, toCss } from "@/utils/canvasPalette";
+import { fitTextWidth } from "./fitText";
+import { INVENTORY_TAB_GAP } from "./gearOverlayLayout";
+import type { Rect } from "./hudCornerLayout";
+import { drawPanelFrame, drawPanelTitle, lightClose, type FrameRect } from "./panelFrame";
+import { listPage } from "./questLogModel";
+import { NOTICES_PER_PAGE, noticeBoardFrame, paperIn, type NoticeBoardFrame } from "./noticeBoardLayout";
+import { RARITY_WORD, noticeBoardKey, type BoardTab, type Notice, type NoticeBoardView } from "./noticeBoardModel";
+import { uiGround } from "./uiGround";
+import type { NoticeBoardPiece, NoticeBoardWiring } from "./uiSceneNoticeBoard";
+
+/** The window's depths (ADR-0086 Decision 4): its ground and frame, then the board, its notices and words over them. */
+export const NOTICE_BOARD_DEPTH = 1450;
+const CONTENT_DEPTH = NOTICE_BOARD_DEPTH + 1;
+
+/** The window's title (W6). */
+export const NOTICE_BOARD_TITLE = "Notice Board";
+
+/** A tab's mark: its gap after the word; the underline's gap under it. */
+const TAB_MARK_GAP = 4;
+const TAB_UNDERLINE_GAP = 2;
+
+type Text = Phaser.GameObjects.Text;
+type Kind = "tab" | "notice" | "previous" | "next";
+
+/** A press target: what pressing it does, where it stands, and what lights under the pointer. */
+interface Hit {
+  kind: Kind;
+  box: Rect;
+  tab?: BoardTab;
+  questId?: string;
+  /** A page turn's mark, brightened under the pointer. */
+  label?: Text;
+  /** A notice, lit faintly under the pointer. */
+  notice?: DrawnNotice;
+}
+
+export class NoticeBoardPanel implements NoticeBoardPiece {
+  private shown = false;
+  private view?: NoticeBoardView;
+  private drawnKey = "";
+  /** The board's page shown, kept across redraws and held to the pages there are. */
+  private page = 0;
+  /** The notice and tab last built: a new chosen notice or tab turns to its page. */
+  private shownChosen: string | null | undefined;
+  private shownTab: BoardTab | undefined;
+  private pointer = { x: -1, y: -1 };
+  private frame?: NoticeBoardFrame;
+  private parts: Phaser.GameObjects.GameObject[] = [];
+  private ground?: { destroy(): void };
+  private closeMark?: { box: FrameRect; glyph: Text; lit: boolean };
+  private hits: Hit[] = [];
+  /** The target under the pointer, so a control's hover sounds once as the pointer comes onto it. */
+  private lit?: Hit;
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly wiring: NoticeBoardWiring,
+  ) {}
+
+  isOpen(): boolean {
+    return this.shown;
+  }
+
+  open(): void {
+    if (this.shown) return;
+    this.shown = true;
+    this.page = 0;
+    this.shownChosen = undefined;
+    this.shownTab = undefined;
+    this.build();
+  }
+
+  close(): void {
+    if (!this.shown) return;
+    this.shown = false;
+    this.teardown();
+  }
+
+  show(view: NoticeBoardView): void {
+    this.view = view;
+    if (this.shown && noticeBoardKey(view) !== this.drawnKey) this.rebuild();
+  }
+
+  pointerMove(x: number, y: number): void {
+    this.pointer = { x, y };
+    this.updateHover();
+  }
+
+  /** A press: the × closes it, a tab or a notice or the page turn does its part, and every press on the window is its own. */
+  pointerDown(x: number, y: number): boolean {
+    if (!this.shown || !this.frame) return false;
+    if (this.closeMark && inside(this.closeMark.box, x, y)) {
+      this.wiring.dismiss();
+      return true;
+    }
+    if (!inside(this.frame.panel, x, y)) return false;
+    const hit = this.hitAt(x, y);
+    if (hit?.kind === "tab" && hit.tab) this.wiring.tab(hit.tab);
+    else if (hit?.kind === "notice" && hit.questId) this.wiring.choose(hit.questId);
+    else if (hit?.kind === "previous" || hit?.kind === "next") this.turn(hit.kind === "next" ? 1 : -1);
+    return true;
+  }
+
+  /** The wheel on the window is its own; nothing of it scrolls yet (the details pane's scroll is I-S7HGK-20's). */
+  pointerWheel(x: number, y: number): boolean {
+    return this.shown && !!this.frame && inside(this.frame.panel, x, y);
+  }
+
+  owns(object: unknown): boolean {
+    return !!this.ground && object === this.ground;
+  }
+
+  relayout(): void {
+    if (this.shown) this.rebuild();
+  }
+
+  destroy(): void {
+    this.shown = false;
+    this.teardown();
+  }
+
+  private turn(by: number): void {
+    this.page += by;
+    this.wiring.paged();
+    this.rebuild();
+  }
+
+  private rebuild(): void {
+    this.teardown();
+    this.build();
+  }
+
+  private build(): void {
+    const view = this.view;
+    if (!view) return;
+    this.drawnKey = noticeBoardKey(view);
+    this.parts = [];
+    this.hits = [];
+    const frame = noticeBoardFrame(viewport);
+    this.frame = frame;
+    const { panel } = frame;
+    this.ground = uiGround(this.scene, NOTICE_BOARD_DEPTH)(panel);
+    const chromeGraphics = this.scene.add.graphics();
+    const { close, glyph } = drawPanelFrame(this.scene, chromeGraphics, panel);
+    this.closeMark = { box: close, glyph, lit: false };
+    drawBoard(chromeGraphics, frame.board);
+    const chrome = this.scene.add.container(0, 0, [chromeGraphics, drawPanelTitle(this.scene, panel, NOTICE_BOARD_TITLE), glyph]);
+    chrome.setDepth(NOTICE_BOARD_DEPTH).setScrollFactor(0);
+    this.parts.push(chrome);
+
+    const words: Phaser.GameObjects.GameObject[] = [];
+    const ink = this.scene.add.graphics();
+    words.push(ink);
+    this.buildTabs(frame, view, ink, words);
+    if (view.countdown)
+      words.push(this.text(frame.countdown.x, frame.countdown.y, view.countdown, { px: 12, ink: palette.hudLabel }).setOrigin(1, 0.5));
+    if (view.empty)
+      words.push(
+        this.text(frame.empty.x, frame.empty.y, view.empty, { px: 13, ink: palette.hudFaint, italic: true }).setOrigin(0.5, 0.5),
+      );
+
+    // a new chosen notice or a tab flipped turns the board to the chosen notice's page; a redraw keeps the page
+    const moved = view.chosen !== this.shownChosen || view.tab !== this.shownTab;
+    const showing = moved ? view.notices.findIndex((n) => n.id === view.chosen) : undefined;
+    const at = listPage(view.notices.length, NOTICES_PER_PAGE, this.page, showing);
+    this.page = at.page;
+    this.shownChosen = view.chosen;
+    this.shownTab = view.tab;
+    const pinned: Phaser.GameObjects.GameObject[] = [];
+    for (let i = 0; i < at.count; i++) {
+      const notice = view.notices[at.first + i];
+      const cell = frame.cells[i];
+      const paper = paperIn(cell);
+      const drawn = drawNotice(this.scene, { x: paper.x + paper.width / 2, y: paper.y + paper.height / 2 }, paper, notice, notice.id === view.chosen);
+      pinned.push(drawn.container);
+      this.hits.push({ kind: "notice", box: cell, questId: notice.id, notice: drawn });
+    }
+    if (at.pages > 1) this.buildPageTurn(frame, at.pages, ink, words);
+    this.buildPane(frame.pane, view, words);
+
+    const content = this.scene.add.container(0, 0, [...pinned, ...words]);
+    content.setDepth(CONTENT_DEPTH).setScrollFactor(0);
+    this.parts.push(content);
+    this.lit = undefined;
+    this.updateHover();
+  }
+
+  /**
+   * The Daily and Weekly tabs (W9, X22), as the bag's Bag | Quest tabs (FS-JSMBB R15): each word in the panel
+   * header's type, the one shown bright and underlined, the other faint, a tab's mark after its word in the
+   * quest marks' amber; each a press target over its word and mark.
+   */
+  private buildTabs(frame: NoticeBoardFrame, view: NoticeBoardView, ink: Phaser.GameObjects.Graphics, words: Phaser.GameObjects.GameObject[]): void {
+    const mid = frame.tabs.y + frame.tabs.height / 2;
+    let at = frame.tabs.x;
+    for (const tab of view.tabs) {
+      const word = this.text(at, mid, tab.label.toUpperCase(), { px: 12, ink: tab.chosen ? palette.frameBright : palette.hudFaint, spacing: 3 }).setOrigin(0, 0.5);
+      words.push(word);
+      let width = word.width;
+      if (tab.mark) {
+        const mark = this.text(at + width + TAB_MARK_GAP, mid, tab.mark, { px: 12, ink: palette.markerFunction, bold: true }).setOrigin(0, 0.5);
+        words.push(mark);
+        width += TAB_MARK_GAP + mark.width;
+      }
+      if (tab.chosen) {
+        const under = Math.round(mid + word.height / 2 + TAB_UNDERLINE_GAP);
+        ink.lineStyle(1, palette.frameBright, 0.9);
+        ink.lineBetween(at, under, at + word.width, under);
+      }
+      this.hits.push({ kind: "tab", tab: tab.tab, box: { x: at - 4, y: frame.tabs.y, width: width + 8, height: frame.tabs.height } });
+      at += width + INVENTORY_TAB_GAP;
+    }
+  }
+
+  /** The page turn at the board's foot (W10): the page count between its two marks, each live while there is a page that way. */
+  private buildPageTurn(frame: NoticeBoardFrame, pages: number, ink: Phaser.GameObjects.Graphics, words: Phaser.GameObjects.GameObject[]): void {
+    words.push(this.text(frame.page.x, frame.page.y, `${this.page + 1} / ${pages}`, { px: 11, ink: palette.hudText }).setOrigin(0.5, 0.5));
+    const turns: [Kind, Rect, string, boolean][] = [
+      ["previous", frame.previous, "‹", this.page > 0],
+      ["next", frame.next, "›", this.page < pages - 1],
+    ];
+    for (const [kind, box, mark, live] of turns) {
+      if (!live) continue;
+      ink.fillStyle(palette.hudPanelDeep, 0.85);
+      ink.fillRoundedRect(box.x, box.y, box.width, box.height, 3);
+      ink.lineStyle(1, palette.frame, 0.8);
+      ink.strokeRoundedRect(box.x + 0.5, box.y + 0.5, box.width - 1, box.height - 1, 3);
+      const label = this.text(box.x + box.width / 2, box.y + box.height / 2, mark, { px: 13, ink: palette.interactable }).setOrigin(0.5, 0.5);
+      words.push(label);
+      this.hits.push({ kind, box, label });
+    }
+  }
+
+  /**
+   * The details pane (W13, W14): the chosen notice's name and its rarity in words, each in its rarity's colour,
+   * so the colour is never alone (W8); empty on an empty tab. Its Posted by, time left, description,
+   * objectives, rewards and Accept or Turn in are I-S7HGK-20's, drawn here under these.
+   */
+  private buildPane(pane: Rect, view: NoticeBoardView, words: Phaser.GameObjects.GameObject[]): void {
+    const notice = view.notices.find((n) => n.id === view.chosen);
+    if (!notice) return;
+    const colour = palette.rarity[notice.rarity];
+    const name = this.text(pane.x, pane.y + 4, notice.name, { px: 16, ink: colour, bold: true, wrap: pane.width });
+    words.push(name);
+    words.push(this.text(pane.x, name.y + name.height + 4, RARITY_WORD[notice.rarity].toUpperCase(), { px: 11, ink: colour, spacing: 2 }));
+  }
+
+  private text(x: number, y: number, words: string, look: TextLook): Text {
+    return this.scene.add.text(x, y, words, textStyle(look));
+  }
+
+  /** The target at a point. */
+  private hitAt(x: number, y: number): Hit | undefined {
+    return this.hits.find((h) => inside(h.box, x, y));
+  }
+
+  /**
+   * The × and the target under the pointer lit: a page turn's mark brightens and its hover sounds as the
+   * pointer comes onto it; a notice is lit faintly, silently (the paper sounds only as it is chosen).
+   */
+  private updateHover(): void {
+    if (!this.shown) return;
+    const { x, y } = this.pointer;
+    const mark = this.closeMark;
+    if (mark) {
+      const lit = inside(mark.box, x, y);
+      if (lit !== mark.lit) lightClose(mark.glyph, (mark.lit = lit));
+    }
+    const hit = this.hitAt(x, y);
+    if (hit === this.lit) return;
+    this.lit?.label?.setColor(toCss(palette.interactable));
+    this.lit?.notice?.hover(false);
+    this.lit = hit;
+    if (!hit) return;
+    if (hit.notice) return hit.notice.hover(true);
+    if (!hit.label) return;
+    hit.label.setColor(toCss(palette.interactableBright));
+    this.wiring.hovered();
+  }
+
+  private teardown(): void {
+    for (const p of this.parts) p.destroy();
+    this.parts = [];
+    this.ground?.destroy();
+    this.ground = undefined;
+    this.closeMark = undefined;
+    this.hits = [];
+    this.lit = undefined;
+    this.frame = undefined;
+    this.drawnKey = "";
+  }
+}
+
+// ---- the board and its notices, drawn in code (W7, W8, W11) ----
+
+/** How many planks the board is laid in, and its rim. */
+const PLANKS = 5;
+const RIM = 4;
+
+/** The wooden board (W7): planks laid across, each with a lit top edge, a seam and a little grain; a dark rim and a nail at each corner. */
+export function drawBoard(g: Phaser.GameObjects.Graphics, board: Rect): void {
+  const wood = palette.noticeBoard;
+  g.fillStyle(wood.wood, 1);
+  g.fillRect(board.x, board.y, board.width, board.height);
+  const plank = board.height / PLANKS;
+  for (let i = 0; i < PLANKS; i++) {
+    const top = board.y + i * plank;
+    g.lineStyle(1, wood.woodLit, 0.55);
+    g.lineBetween(board.x, top + 1.5, board.x + board.width, top + 1.5);
+    // the grain: a few long strokes along the plank, their places fixed by the plank's number
+    g.lineStyle(1, wood.woodGrain, 0.7);
+    for (let k = 1; k <= 3; k++) {
+      const gy = top + (plank * (k + ((i * 7 + k * 3) % 5) / 10)) / 4;
+      const from = board.x + ((i * 53 + k * 97) % 120);
+      g.lineBetween(from, gy, from + board.width * 0.45, gy);
+    }
+    if (i > 0) {
+      g.lineStyle(2, wood.woodDark, 0.9);
+      g.lineBetween(board.x, top, board.x + board.width, top);
+    }
+  }
+  g.lineStyle(RIM, wood.woodDark, 1);
+  g.strokeRect(board.x + RIM / 2, board.y + RIM / 2, board.width - RIM, board.height - RIM);
+  g.fillStyle(wood.nail, 1);
+  const inset = RIM + 5;
+  for (const [nx, ny] of [
+    [board.x + inset, board.y + inset],
+    [board.x + board.width - inset, board.y + inset],
+    [board.x + inset, board.y + board.height - inset],
+    [board.x + board.width - inset, board.y + board.height - inset],
+  ])
+    g.fillCircle(nx, ny, 2.5);
+}
+
+/** What a notice is drawn with: a scene's factory, the UI scene's or the gallery's. */
+export type NoticeStage = { add: Pick<Phaser.GameObjects.GameObjectFactory, "graphics" | "text" | "container"> };
+
+/** A notice drawn: its container, tilted about the paper's middle, and its faint light under the pointer. */
+export interface DrawnNotice {
+  container: Phaser.GameObjects.Container;
+  /** Lit faintly under the pointer, or not; a chosen notice keeps its brighter light. */
+  hover(on: boolean): void;
+}
+
+/** The name's type size, and the least it is cut to before it takes an ellipsis (a long name, Edge States). */
+const NAME_PX = 14;
+const NAME_LEAST_PX = 11;
+/** Room a name and a summary keep from the paper's sides. */
+const NAME_MARGIN = 12;
+const SUMMARY_MARGIN = 14;
+/** The pin's head, the wax seal's body and how far it stands in from the paper's corner. */
+const PIN_R = 5;
+const SEAL_R = 10;
+const SEAL_IN = 22;
+/** The border's inset from the paper's edge. */
+const BORDER_IN = 7;
+/** A done notice's fade. */
+const DONE_ALPHA = 0.5;
+/** A stamp's slant, in radians, and where it stands down the paper. */
+const STAMP_SLANT = -0.22;
+const STAMP_AT = 0.2;
+
+/**
+ * One notice (W7, W8, W11), centred on `at`, `size` its paper, tilted by its quest id. The paper in its own
+ * tone, fresh or yellowed, never a rarity colour; its border, pin head and wax seal in its rarity's colour; its
+ * name in that colour with a dark ink stroke, fitted to the paper, and its summary wrapped under it in ink. Its
+ * state on it: a Taken stamp, the ready glow and "?" in the quest marks' colour, or faded with a Done stamp.
+ * `chosen` lights it with a brass frame (W13). The gallery's notices card draws with it too (W19).
+ */
+export function drawNotice(scene: NoticeStage, at: { x: number; y: number }, size: { width: number; height: number }, notice: Notice, chosen: boolean): DrawnNotice {
+  const ink = palette.noticeBoard;
+  const rarity = palette.rarity[notice.rarity];
+  const w = size.width;
+  const h = size.height;
+  const left = -w / 2;
+  const top = -h / 2;
+  const light = scene.add.graphics();
+  const g = scene.add.graphics();
+
+  // the ready glow round the paper, in the quest marks' colour (W11)
+  if (notice.state === "ready")
+    for (const [pad, width, alpha] of [
+      [7, 6, 0.16],
+      [4, 3, 0.32],
+      [1.5, 1.5, 0.85],
+    ]) {
+      g.lineStyle(width, palette.markerFunction, alpha);
+      g.strokeRect(left - pad, top - pad, w + 2 * pad, h + 2 * pad);
+    }
+  // its shadow on the wood, then the paper
+  g.fillStyle(ink.shadow, 0.45);
+  g.fillRect(left + 3, top + 4, w, h);
+  const yellowed = notice.paper === "yellowed";
+  g.fillStyle(yellowed ? ink.paperYellowed : ink.paperFresh, 1);
+  g.fillRect(left, top, w, h);
+  if (yellowed) {
+    g.fillStyle(ink.paperStain, 0.16);
+    g.fillCircle(left + w * 0.28, top + h * 0.7, w * 0.16);
+    g.fillCircle(left + w * 0.74, top + h * 0.3, w * 0.1);
+  }
+  g.lineStyle(1, ink.paperEdge, 0.8);
+  g.strokeRect(left + 0.5, top + 0.5, w - 1, h - 1);
+  // a corner folded back at the foot
+  g.fillStyle(ink.paperEdge, 0.5);
+  g.fillTriangle(left, top + h - 12, left + 12, top + h, left, top + h);
+  // the border in its rarity's colour (W8)
+  g.lineStyle(1.5, rarity, 1);
+  g.strokeRect(left + BORDER_IN, top + BORDER_IN, w - 2 * BORDER_IN, h - 2 * BORDER_IN);
+  // the pin, its head in its rarity's colour, a glint of the paper's light on it
+  const pin = { x: 0, y: top + 9 };
+  g.fillStyle(ink.shadow, 0.5);
+  g.fillCircle(pin.x + 1.5, pin.y + 2, PIN_R - 0.5);
+  g.fillStyle(rarity, 1);
+  g.fillCircle(pin.x, pin.y, PIN_R);
+  g.lineStyle(1, ink.ink, 0.7);
+  g.strokeCircle(pin.x, pin.y, PIN_R);
+  g.fillStyle(ink.paperFresh, 0.65);
+  g.fillCircle(pin.x - 1.6, pin.y - 1.6, 1.6);
+  // the wax seal at the foot's right, in its rarity's colour, a ring and a cross pressed into it
+  const seal = { x: left + w - SEAL_IN, y: top + h - SEAL_IN };
+  g.fillStyle(rarity, 1);
+  g.fillCircle(seal.x, seal.y, SEAL_R);
+  g.fillCircle(seal.x + 8, seal.y + 6, 3);
+  g.fillCircle(seal.x - 9, seal.y + 4, 2.5);
+  g.fillCircle(seal.x + 3, seal.y - 9, 2.5);
+  g.lineStyle(1.2, ink.ink, 0.45);
+  g.strokeCircle(seal.x, seal.y, SEAL_R - 3.5);
+  g.lineBetween(seal.x - 3, seal.y, seal.x + 3, seal.y);
+  g.lineBetween(seal.x, seal.y - 3, seal.x, seal.y + 3);
+
+  // the name in its rarity's colour, a dark ink stroke round it so every tier reads on either paper (W8)
+  const name = scene.add
+    .text(0, top + 20, notice.name, {
+      fontFamily: CANVAS_FONT.body,
+      fontSize: `${NAME_PX}px`,
+      fontStyle: "bold",
+      color: toCss(rarity),
+      stroke: toCss(ink.ink),
+      strokeThickness: 3,
+    })
+    .setOrigin(0.5, 0);
+  fitName(name, notice.name, w - 2 * NAME_MARGIN);
+  const summary = scene.add
+    .text(0, name.y + name.height + 6, notice.summary, {
+      fontFamily: CANVAS_FONT.body,
+      fontSize: "11px",
+      fontStyle: "italic",
+      color: toCss(ink.ink),
+      align: "center",
+      lineSpacing: 2,
+      wordWrap: { width: w - 2 * SUMMARY_MARGIN, useAdvancedWrap: true },
+    })
+    .setOrigin(0.5, 0);
+  const parts: Phaser.GameObjects.GameObject[] = [light, g, name, summary];
+  if (notice.state === "taken") parts.push(stamp(scene, "TAKEN", h * STAMP_AT));
+  if (notice.state === "done") parts.push(stamp(scene, "DONE", h * STAMP_AT));
+  if (notice.state === "ready")
+    parts.push(
+      scene.add
+        .text(left + w - 16, top + 18, "?", {
+          fontFamily: CANVAS_FONT.body,
+          fontSize: "24px",
+          fontStyle: "bold",
+          color: toCss(palette.markerFunction),
+          stroke: toCss(ink.ink),
+          strokeThickness: 4,
+        })
+        .setOrigin(0.5, 0.5),
+    );
+  const container = scene.add.container(at.x, at.y, parts).setAngle(notice.tilt);
+  if (notice.state === "done") container.setAlpha(DONE_ALPHA);
+  const lightUp = (hover: boolean) => {
+    light.clear();
+    if (!chosen && !hover) return;
+    light.lineStyle(chosen ? 2 : 1.5, palette.frameBright, chosen ? 0.95 : 0.45);
+    light.strokeRect(left - 4, top - 4, w + 8, h + 8);
+  };
+  lightUp(false);
+  return { container, hover: lightUp };
+}
+
+/** A stamp across a notice (W11): its word in the stamps' dried red ink in a ruled box, slanted, `y` down from the middle. */
+function stamp(scene: NoticeStage, word: string, y: number): Phaser.GameObjects.Container {
+  const ink = palette.noticeBoard.stamp;
+  const label = scene.add
+    .text(0, 0, word, { fontFamily: CANVAS_FONT.body, fontSize: "16px", fontStyle: "bold", color: toCss(ink), letterSpacing: 3 })
+    .setOrigin(0.5, 0.5);
+  const box = scene.add.graphics();
+  box.lineStyle(2, ink, 0.85);
+  box.strokeRect(-label.width / 2 - 8, -label.height / 2 - 3, label.width + 16, label.height + 6);
+  return scene.add.container(0, y, [box, label]).setRotation(STAMP_SLANT).setAlpha(0.9);
+}
+
+/** A notice's name made to fit its paper (a long name, Edge States): its type stepped down to 11 px, then cut with an ellipsis. */
+function fitName(name: Text, words: string, room: number): void {
+  for (let px = NAME_PX; px > NAME_LEAST_PX && name.width > room; px--) name.setFontSize(px - 1);
+  fitTextWidth(name, words, room);
+}
+
+interface TextLook {
+  px: number;
+  ink: number;
+  italic?: boolean;
+  bold?: boolean;
+  wrap?: number;
+  spacing?: number;
+}
+
+function textStyle(look: TextLook): Phaser.Types.GameObjects.Text.TextStyle {
+  const style = [look.bold ? "bold" : "", look.italic ? "italic" : ""].filter(Boolean).join(" ");
+  return {
+    fontFamily: CANVAS_FONT.body,
+    fontSize: `${look.px}px`,
+    color: toCss(look.ink),
+    fontStyle: style || undefined,
+    ...(look.spacing ? { letterSpacing: look.spacing } : {}),
+    wordWrap: look.wrap ? { width: look.wrap, useAdvancedWrap: true } : undefined,
+  };
+}
+
+function inside(r: Rect, x: number, y: number): boolean {
+  return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
+}
+
+/** The notice board window on `scene` (the UI scene), as `uiSceneNoticeBoard.ts` keeps it. */
+export function mountNoticeBoard(scene: Phaser.Scene, wiring: NoticeBoardWiring): NoticeBoardPiece {
+  return new NoticeBoardPanel(scene, wiring);
+}

@@ -13,6 +13,10 @@
  *   `carriedQuestItems`, which the inventory's Quest tab draws: a delivery item, a collected item stacked, and
  *   none. Their quests are the shipped ones, read from the golden: the Herbwife's Sealed Letter and the
  *   Ploughman's Boar Hides (FS-JSMBB R31, R32).
+ * - The board notice cards (FS-S7HGK §Change: The notice board window, W19): a notice of each rarity and of
+ *   each state, made by the window's own `boardRows` and `noticeOf` from sample quest lists of the golden's
+ *   board quests, drawn by the window's own `drawNotice`. The golden posts no legendary notice yet: that one
+ *   is a golden notice shown in the legendary colour, and says so.
  *
  * Pure: the sheets draw them. A quest renamed or dropped from the golden fails `questCards.test.ts`.
  */
@@ -22,6 +26,7 @@ import { questDefinition, type QuestDef } from "@/data/quests";
 import { questMarkKind, type QuestMarkKind } from "@/render/markers";
 import { carriedQuestItems, type CarriedQuestItem, type QuestDefinitions, type QuestListView } from "@/stores/questStore";
 import type { NPCState } from "@/types/gameState";
+import { boardRows, noticeOf, type BoardRowsView, type Notice, type NoticeRarity } from "@/ui/noticeBoardModel";
 import { progressNotice, rewardedNotice, type QuestNotice } from "@/ui/questNotices";
 import type { World } from "@/ui/uiBridge";
 
@@ -245,4 +250,53 @@ export const QUEST_TAB_CARDS: readonly QuestTabCard[] = [
   { name: "A delivery item", carried: carrying({ quest: "the_sealed_letter", progress: [0] }) },
   { name: "A collected item, stacked", carried: carrying({ quest: "hides_for_the_ploughman", progress: [3] }) },
   { name: "Empty", carried: [] },
+];
+
+/** A board notice card: a notice as the window draws it, with what it shows. */
+export interface BoardNoticeCard {
+  name: string;
+  notice: Notice;
+  /** Drawn lit, as the window's chosen notice is (W13). */
+  chosen?: boolean;
+}
+
+/** The one notice a quest list puts on the board's `tab`, by the window's own rows. */
+function noticeFrom(view: BoardRowsView, tab: "daily" | "weekly" = "daily"): Notice {
+  const [row] = boardRows(view, questDefinition, tab);
+  if (!row) throw new Error("the sample list puts no notice on the board");
+  return noticeOf(row);
+}
+
+const posted = (id: string, tab: "daily" | "weekly" = "daily") => noticeFrom({ held: [], available: [id] }, tab);
+
+/** A golden board quest of each rarity there is, posted (W8); legendary, which the golden has none of yet, last. */
+const BY_RARITY: readonly [NoticeRarity, string, "daily" | "weekly"][] = [
+  ["common", "board_the_cottars_wolves", "daily"],
+  ["uncommon", "board_a_marked_one", "daily"],
+  ["rare", "board_the_bellringers_debt", "daily"],
+  ["epic", "board_weekly_ash_for_the_confessor", "weekly"],
+];
+
+/** A notice of each rarity, each posted (W8). */
+export const BOARD_NOTICE_RARITY_CARDS: readonly BoardNoticeCard[] = [
+  ...BY_RARITY.map(([rarity, id, tab]) => ({ name: rarity[0].toUpperCase() + rarity.slice(1), notice: posted(id, tab) })),
+  {
+    name: "Legendary (sample: none in the golden yet)",
+    notice: { ...posted("board_weekly_three_times_past_the_third", "weekly"), rarity: "legendary" },
+  },
+];
+
+/** A notice in each state (W11), the same quest each time, and one chosen (W13). */
+export const BOARD_NOTICE_STATE_CARDS: readonly BoardNoticeCard[] = [
+  { name: "Available", notice: posted("board_the_penitents_confession") },
+  {
+    name: "Taken",
+    notice: noticeFrom({ held: [{ quest_id: "board_the_penitents_confession", state: "in_progress", progress: [0] }], available: [] }),
+  },
+  {
+    name: "Ready",
+    notice: noticeFrom({ held: [{ quest_id: "board_the_penitents_confession", state: "ready_to_turn_in", progress: [1] }], available: [] }),
+  },
+  { name: "Done", notice: noticeFrom({ held: [], available: [], board_done: ["board_the_penitents_confession"] }) },
+  { name: "Chosen", notice: posted("board_the_penitents_confession"), chosen: true },
 ];

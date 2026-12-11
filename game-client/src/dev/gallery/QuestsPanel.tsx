@@ -5,6 +5,7 @@ import * as Phaser from "phaser";
 import { roundEveryObject } from "@/render/viewport";
 import { BARROW } from "@/utils/theme";
 import { QUEST_NOTICE_CARDS, QUEST_TAB_CARDS, type QuestTabCard } from "./questCards";
+import { mountBoardNotices } from "./boardNoticesSheet";
 import { mountQuestMarks } from "./questMarksSheet";
 import { mountQuestNotices, type QuestNoticesScene } from "./questNoticesSheet";
 import { mountQuestTab, type QuestTabScene } from "./questTabSheet";
@@ -23,11 +24,13 @@ const chosen = "rounded-[6px] border border-brass px-3 py-1.5 text-sm text-text 
  * 1080-wide view where a card says quest notices as the socket says them, drawn by the UI scene's own
  * notice layer and QUEST COMPLETE banner slot; and every NPC quest mark, on the town's folk as the town
  * and a field place them. The banner's chime is on /dev/sounds. And the inventory's Quest tab (FS-JSMBB §E R30),
- * the game's own panel, with a delivery item, a collected item stacked, and empty.
+ * the game's own panel, with a delivery item, a collected item stacked, and empty. And the notice board's notices
+ * (FS-S7HGK W19): each rarity and each state, drawn by the window's own notice drawing.
  */
 export default function QuestsPanel() {
   const notices = useRef<HTMLDivElement | null>(null);
   const marks = useRef<HTMLDivElement | null>(null);
+  const boardNotices = useRef<HTMLDivElement | null>(null);
   const scene = useRef<QuestNoticesScene | null>(null);
   const [zoom, setZoom] = useState<Zoom>(1);
   const questTab = useRef<HTMLDivElement | null>(null);
@@ -62,6 +65,12 @@ export default function QuestsPanel() {
   useEffect(() => {
     if (!marks.current) return;
     const mounted = mountQuestMarks(marks.current, BARROW.charcoal, zoom);
+    return () => mounted.unmount();
+  }, [zoom]);
+
+  useEffect(() => {
+    if (!boardNotices.current) return;
+    const mounted = mountBoardNotices(boardNotices.current, BARROW.charcoal, zoom);
     return () => mounted.unmount();
   }, [zoom]);
 
@@ -104,6 +113,16 @@ export default function QuestsPanel() {
       </div>
       <div className="overflow-x-auto">
         <div ref={marks} className="w-fit border border-border" />
+      </div>
+      <p className="text-sm text-text-dim">
+        The notice board&apos;s notices, drawn by the window&apos;s own notice drawing on its wooden board: one of each
+        rarity (its pin, wax seal, border and name in the rarity&apos;s colour, the paper never), then one in each state:
+        available, Taken stamped, ready with its glow and &quot;?&quot;, Done faded and stamped, and one chosen. The golden
+        posts no legendary notice yet: that one is a golden notice in the legendary colour. Choosing a notice plays one of
+        notice_pick_1–3 on /dev/sounds.
+      </p>
+      <div className="overflow-x-auto">
+        <div ref={boardNotices} className="w-fit border border-border" />
       </div>
       <p className="text-sm text-text-dim">
         The inventory&apos;s Quest tab, the game&apos;s own panel in a 1080 × 720 view: one cell per quest item carried,

@@ -496,6 +496,38 @@ export const palette = {
     wash: BARROW_HEX.vellumDark,
   },
 
+  /**
+   * The notice board window (FS-S7HGK §Change: The notice board window, W7, W11): its wooden board, the
+   * papers pinned to it, fresh or yellowed, their ink, and the stamps. Drawn in code from the barrow ramp:
+   * the wood is the barrow's own brown and its deep, the papers vellum and vellum sunk toward brass, the ink
+   * the ramp's ink, the stamps a dried red ink between oxblood and its lifted text tone. A notice's pin
+   * head, wax seal, border and name take its rarity's colour (`rarity`), never these; the ready glow and "?"
+   * are the quest marks' (`markerFunction`). Read only by the notice board's drawing (`NoticeBoardPanel.ts`).
+   */
+  noticeBoard: {
+    wood: BARROW_HEX.barrowBrown,
+    /** The planks' seams and the board's rim. */
+    woodDark: BARROW_HEX.barrowDeep,
+    /** The grain drawn along each plank. */
+    woodGrain: shade(BARROW_HEX.barrowBrown, 0.22),
+    /** The top-lit edge of each plank. */
+    woodLit: mix(BARROW_HEX.barrowBrown, BARROW_HEX.brass, 0.25),
+    /** The board's corner nails. */
+    nail: BARROW_HEX.slateLight,
+    paperFresh: BARROW_HEX.vellum,
+    paperYellowed: mix(BARROW_HEX.vellumDark, BARROW_HEX.brassBright, 0.18),
+    /** A paper's edge and its folded corner. */
+    paperEdge: shade(BARROW_HEX.vellumDark, 0.2),
+    /** A yellowed paper's stains. */
+    paperStain: mix(BARROW_HEX.barrowBrown, BARROW_HEX.brass, 0.4),
+    /** The summary's ink, and the dark stroke round a notice's name so every rarity reads on either paper. */
+    ink: BARROW_HEX.ink,
+    /** The Taken and Done stamps' dried red ink. */
+    stamp: mix(BARROW_HEX.oxblood, BARROW_HEX.oxbloodText, 0.25),
+    /** A paper's shadow on the wood. */
+    shadow: BARROW_HEX.pitch,
+  },
+
   // -- Light. The only warmth in the barrow.
   torch: BARROW_HEX.amber,
   torchCore: BARROW_HEX.amberBright,

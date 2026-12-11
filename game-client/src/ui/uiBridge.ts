@@ -67,29 +67,16 @@ export type DialogueSound = "click" | "confirm" | "heavy" | "cancel";
 
 /**
  * One answer on a dialogue card (A2 R29): its id, handed back when it is picked; its words, bare (the
- * UI scene puts its key on them); its register, the row's colour and key (a `faint` row, the notice board's
- * done row, FS-S7HGK R22, is drawn dim with no key and takes no press); whether it can be picked now;
+ * UI scene puts its key on them); its register, the row's colour and key; whether it can be picked now;
  * how it sounds as it is picked, where it is not its register's (a cancel row `cancel`, any other
  * `click`; FS-WDM0X § Change M15).
  */
 export interface DialogueOption {
   readonly id: string;
   readonly label: string;
-  readonly register: "actionable" | "cancel" | "faint";
+  readonly register: "actionable" | "cancel";
   readonly enabled: boolean;
   readonly sound?: DialogueSound;
-}
-
-/**
- * One tab over a dialogue card's answers (the notice board's Daily and Weekly, FS-S7HGK §Change X22, owner
- * 2026-12-12): its id, handed back when it is picked as an answer's is; its words; the board's mark beside
- * them, "?" or "!"; whether its answers are the ones shown.
- */
-export interface DialogueTabOption {
-  readonly id: string;
-  readonly label: string;
-  readonly mark?: "?" | "!";
-  readonly chosen: boolean;
 }
 
 /** World → UI: a dialogue the world shows, whole, as plain data (A2 R29). Sent again on any change. */
@@ -97,9 +84,14 @@ export interface ShownDialogue {
   readonly speaker: DialogueSpeaker;
   readonly text: string;
   readonly options: readonly DialogueOption[];
-  /** Tabs between the text and the options, the options being the chosen tab's; most cards have none. */
-  readonly tabs?: readonly DialogueTabOption[];
 }
+
+/**
+ * World → UI: the town's notice board window opened by E at the board, or taken down (FS-S7HGK §Change: The
+ * notice board window, W6, W16). The town owns whether it is open, as it owned the card's; the window reads
+ * the quest store itself (ADR-0085 D2), so nothing else crosses.
+ */
+export type NoticeBoardMessage = { readonly kind: "open" } | { readonly kind: "close" };
 
 /**
  * How a notice looks (A2 R33): the town's passing line, the field's, or the run's notification on its
@@ -162,6 +154,12 @@ export interface WorldBlockers {
    * the quest complete banner wait for it to leave (FS-VHYYH R57, owner 2026-12-11).
    */
   readonly arrival?: boolean;
+  /**
+   * A window of the world's holds the screen as a dialogue card does (the town's notice board window,
+   * FS-S7HGK W16): the corner row's Menu icon and the town's envelope are refused under it, as under a card.
+   * Esc closes it in the escape order, not as a dialogue.
+   */
+  readonly window?: boolean;
 }
 
 /**
@@ -198,10 +196,11 @@ export const NO_FACTS: WorldFacts = {
 /**
  * What the UI scene asks the world to close (R11, R17): the letter panel, the dialogue; the run's
  * settlement record, its Close (§ Change: Phase 3, R57); the run's wares panel, its × or Esc (FS-9JV5K §F R22); the run's pick at the
- * Altar of Transferring Light, its × or Esc (FS-544VP §E R29). The party panel and the gear overlay are the
- * UI scene's own (§ Change: Phase 2, R39; § Change: Phase 3, R55).
+ * Altar of Transferring Light, its × or Esc (FS-544VP §E R29); the town's notice board window, its ×, E or
+ * Esc (FS-S7HGK W16). The party panel and the gear overlay are the UI scene's own (§ Change: Phase 2, R39;
+ * § Change: Phase 3, R55).
  */
-export type UiClose = "letter" | "dialogue" | "record" | "wares" | "pick";
+export type UiClose = "letter" | "dialogue" | "record" | "wares" | "pick" | "board";
 
 /**
  * UI → world: what the UI scene asks of the world (R11). An Esc step's `close`; the ESC menu's rows that only the world can do (the town's and the field's
@@ -497,6 +496,8 @@ export interface UiScreen {
   pick?(message: PickMessage): void;
   /** A tutorial card is due (FS-PG5A4 R18): the UI scene queues it, never stacked. */
   tutorialDue?(id: TutorialCardId): void;
+  /** The town's notice board window opened, or taken down (FS-S7HGK W6, W16). */
+  noticeBoard?(message: NoticeBoardMessage): void;
 }
 
 /** The UI scene's interface sounds as the bridge reaches them: the game's one `UiSounds` is one (R22). */
@@ -633,6 +634,8 @@ export interface UiBridge extends UiActWrapper {
    * caller's, which asks again while it holds (R17).
    */
   tutorialDue(id: TutorialCardId): void;
+  /** World → UI: the town's notice board window opened by E at the board, or taken down (FS-S7HGK W6, W16). */
+  noticeBoard(message: NoticeBoardMessage): void;
 }
 
 /**
@@ -662,6 +665,7 @@ export type WorldUi = Pick<
   | "wares"
   | "pick"
   | "tutorialDue"
+  | "noticeBoard"
 > & {
   /** An interface effect a world's input plays (FS-WDM0X S7); its gameplay effects are its own player's. */
   play(effect: UiEffect): void;
@@ -690,6 +694,7 @@ export const NO_UI: WorldUi = {
   wares: () => {},
   pick: () => {},
   tutorialDue: () => {},
+  noticeBoard: () => {},
 };
 
 /** Told each world report, and none (null) as the world reported leaves. */
@@ -841,6 +846,10 @@ export class GameUiBridge implements UiBridge {
 
   tutorialDue(id: TutorialCardId): void {
     for (const screen of [...this.screens]) screen.tutorialDue?.(id);
+  }
+
+  noticeBoard(message: NoticeBoardMessage): void {
+    for (const screen of [...this.screens]) screen.noticeBoard?.(message);
   }
 
   onScreen(screen: UiScreen): () => void {

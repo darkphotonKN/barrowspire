@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-19
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-18]
 labels: [ready-for-agent]
@@ -26,15 +26,15 @@ Until I-S7HGK-20 lands, a notice cannot be accepted or turned in from the window
 
 ## Acceptance Criteria
 
-- [ ] E at the board opens the window (no card); E at any other NPC opens its card as before.
-- [ ] Model tests: a mixed daily and weekly view gives each tab's notices in R22's order with their states; tab marks "?" / "!" per tab; an empty tab gives its line; the chosen notice rules of W13; tilt and paper the same for the same quest id across calls.
-- [ ] Each notice's pin, seal, border and name use `palette.rarity` of its rarity; the paper uses no rarity colour (a drawing test over a recording Graphics, as the log's panel tests).
-- [ ] Taken, ready (glow and "?"), Done (faded) drawn as W11.
-- [ ] The countdown follows the shown tab and is redrawn on the minute; absent without `board_rollovers`.
-- [ ] E, Esc and × close it; the player sends no movement while it is open; J and I are refused under it; leaving the town closes it.
-- [ ] No dead board code left in `questTalk.ts`, `telling.ts`, `uiSceneDialogue.ts`, `npcDialogue.ts`; every other NPC's card tests unchanged.
-- [ ] The gallery's quests family shows the notices card; the guideline names the notice.
-- [ ] Client vitest, lint, lint:fence, `tsc --noEmit` green.
+- [x] E at the board opens the window (no card); E at any other NPC opens its card as before.
+- [x] Model tests: a mixed daily and weekly view gives each tab's notices in R22's order with their states; tab marks "?" / "!" per tab; an empty tab gives its line; the chosen notice rules of W13; tilt and paper the same for the same quest id across calls.
+- [x] Each notice's pin, seal, border and name use `palette.rarity` of its rarity; the paper uses no rarity colour (a drawing test over a recording Graphics, as the log's panel tests).
+- [x] Taken, ready (glow and "?"), Done (faded) drawn as W11.
+- [x] The countdown follows the shown tab and is redrawn on the minute; absent without `board_rollovers`.
+- [x] E, Esc and × close it; the player sends no movement while it is open; J and I are refused under it; leaving the town closes it.
+- [x] No dead board code left in `questTalk.ts`, `telling.ts`, `uiSceneDialogue.ts`, `npcDialogue.ts`; every other NPC's card tests unchanged.
+- [x] The gallery's quests family shows the notices card; the guideline names the notice.
+- [x] Client vitest, lint, lint:fence, `tsc --noEmit` green.
 
 ## Expected files
 

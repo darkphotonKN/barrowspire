@@ -114,6 +114,10 @@ describe("the mailbox's wiring on the UI scene (FS-TQZ5J § Change: Batch 4, R10
     town.blockers.dialogue = true;
     expect(blocked()).toBe(true);
     town.blockers.dialogue = false;
+    // the town's notice board window holds the screen as its dialogue does (FS-S7HGK W16)
+    town.blockers.window = true;
+    expect(blocked()).toBe(true);
+    town.blockers.window = false;
     bridge.reportUi({ menuOpen: true });
     expect(blocked()).toBe(true);
     bridge.reportUi({ menuOpen: false });

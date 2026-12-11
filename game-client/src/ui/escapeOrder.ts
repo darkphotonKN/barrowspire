@@ -13,7 +13,8 @@
  * whole order while a page is armed (FS-X2CMM R44a): the run's to answer, it closes nothing.
  * The run's wares panel comes after the letter panel, over the UI scene's own windows: the world
  * opened it last (FS-9JV5K §F R22). The run's pick at the Altar of Transferring Light stands where it
- * does, for the same reason (FS-544VP §E R29).
+ * does, for the same reason (FS-544VP §E R29). The town's notice board window stands with them, after the
+ * letter panel (FS-S7HGK W16): the town opened it by E, and nothing of the UI scene's opens over it.
  */
 
 export interface EscapeOpen {
@@ -36,14 +37,17 @@ export interface EscapeOpen {
   wares?: boolean;
   /** The run's pick at the Altar of Transferring Light (FS-544VP §E R29), opened by E on it; absent elsewhere. */
   pick?: boolean;
+  /** The town's notice board window (FS-S7HGK W16), opened by E at the board; absent elsewhere. */
+  board?: boolean;
 }
 
-export type EscapeStep = "disarm" | "controls" | "letter" | "wares" | "pick" | "close-menu" | "quests" | "book" | "gear" | "party" | "tree" | "open-menu";
+export type EscapeStep = "disarm" | "controls" | "letter" | "board" | "wares" | "pick" | "close-menu" | "quests" | "book" | "gear" | "party" | "tree" | "open-menu";
 
 export function escapeStep(open: EscapeOpen): EscapeStep {
   if (open.armed) return "disarm";
   if (open.controls) return "controls";
   if (open.letter) return "letter";
+  if (open.board) return "board";
   if (open.wares) return "wares";
   if (open.pick) return "pick";
   if (open.menu) return "close-menu";

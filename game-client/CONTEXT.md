@@ -1078,12 +1078,12 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
 - **Notice board** (FS-S7HGK; locked 2026-12-11): the board in the town, an NPC of function
   `notice_board` that is drawn as a baked prop, never a person. Pressing E at it opens the **notice
   board window** (FS-S7HGK §Change: The notice board window), not a dialogue card: the board is the
-  one NPC with no card. *(Until that Change is built, its card stands titled "Notice Board", with no
-  bust, listing its board quests as rows.)* Always in full: "board" alone is the leaderboard's or the
+  one NPC with no card. Always in full: "board" alone is the leaderboard's or the
   sound board's. Which quests are **posted** to this character and the **rollover** are the server's;
   the client draws the quest list it is sent and judges no period. It counts down to the rollover
   moments the list carries (`board_rollovers`) for display only (**time left**).
-- **Notice board window** (FS-S7HGK §Change: The notice board window; locked 2026-12-12, not built):
+- **Notice board window** (FS-S7HGK §Change: The notice board window; locked 2026-12-12, built by
+  I-S7HGK-19, its details pane's Posted by, objectives, rewards and Accept or Turn in by I-S7HGK-20):
   the UI-scene window E opens at the notice board, in the middle of the screen: a wooden board under
   the **Daily tab** and **Weekly tab** and the **board countdown**, the shown tab's **notices** pinned on
   it, and the **details pane** on its right. Holds the player still, as a card did. *Avoid* "board
@@ -1112,9 +1112,9 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   progress, "Done" on one done in the current period of its cadence (the faded notice that replaces the
   card's **done row**). Not the letter panel's **Taken** wax stamp, which marks a letter's enclosures
   taken: say "the notice's Taken stamp" where both could be meant.
-- **Done row** (FS-S7HGK R22; replaced by the **Done stamp** when the notice board window is built): a
-  row on the notice board's card for a board quest done in the current board period of its
-  **cadence**, "<name> (done)", faint, taking no press. A weekly one stays until the weekly rollover.
+- **Done row** (FS-S7HGK R22; retired: the **Done stamp** replaced it with the notice board window): the
+  row the board's card had for a board quest done in the current period of its **cadence**. Say "Done
+  stamp" now.
 - **Cadence**, **daily quest**, **weekly quest**, **weekly period**, **withdrawn**: game-service's
   terms (FS-S7HGK §Change: Board quests expire at the rollover; weekly quests). The client reads a
   quest's cadence from the golden and never withdraws anything itself: a withdrawn quest leaves the
@@ -1124,15 +1124,13 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   and the time to that cadence's next rollover by the client's own clock. *Avoid* "timer" (a run's or
   a buff's) and "expires" for it.
 - **Board countdown**: "New notices in <time>", counting to the shown tab's next rollover: beside the
-  notice board window's tabs (on the card, under its opening line, until the window is built). Not
+  notice board window's tabs. Not
   the party ready check's **countdown** (FS-B3NDZ).
 - **Daily tab**, **Weekly tab**: the notice board's two tabs, each showing the board quests of its
-  cadence (owner, 2026-12-12: tabs, not sections), at the top of the notice board window (on the card
-  until it is built). It opens on Daily; Tab or a press flips them; a tab wears the board's mark ("?"
+  cadence (owner, 2026-12-12: tabs, not sections), at the top of the notice board window. It opens on Daily; Tab or a press flips them; a tab wears the board's mark ("?"
   or "!") over its own quests; an empty tab shows a faint line ("No notices today." / "No notices this
   week.") in place of notices. Not the inventory's **Quest tab**.
-- **Posted by**: the line under a board quest's name, in the details pane (on the offer card until the
-  window is built) and in the quest log, naming its **poster** (game-service's term).
+- **Posted by**: the line under a board quest's name, in the details pane (I-S7HGK-20) and in the quest log, naming its **poster** (game-service's term).
 - The client shows progress as the server sends it and never counts a fact itself; quest items
   are drawn from it, never kept.
 

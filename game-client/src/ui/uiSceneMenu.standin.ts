@@ -15,6 +15,8 @@ import { UiPartySlot, partyPanelWiring, type PartyPanelPiece, type PartyPanelWir
 import { UiGearSlot, type GearKey, type GearPiece, type GearPieces, type GearWiring } from "./uiSceneGear";
 import { NO_WINDOWS, UiControlsSlot } from "./uiSceneRecord";
 import { UiMailboxSlot, type MailboxWiring } from "./uiSceneMailbox";
+import { UiNoticeBoardSlot, type NoticeBoardPiece, type NoticeBoardWiring } from "./uiSceneNoticeBoard";
+import type { NoticeBoardView } from "./noticeBoardModel";
 
 /** A world scene as the UI scene's tests reach it: its game's registry, its end, its UI and what it reports. */
 interface WorldUnderTest {
@@ -46,13 +48,19 @@ export interface UiSceneOnStage {
   controls: UiControlsSlot;
   /** The town's mailbox's slot (FS-TQZ5J § Change: Batch 4, R101), drawing nothing: its wiring is `mailboxOver`'s. */
   mailbox: UiMailboxSlot;
+  /** The town's notice board window's slot (FS-S7HGK W6), reading the app's quest store, drawing nothing. */
+  board: UiNoticeBoardSlot;
+  /** What the notice board window shows now, while it is open: the last view it was handed. */
+  boardShown(): NoticeBoardView | undefined;
+  /** The open notice board window's wiring, as its presses reach it. */
+  boardWiring(): NoticeBoardWiring | undefined;
   /** A field's or the run's gear key, heard on its key event as the UI scene hears it there (R56). */
   gearKey(key: GearKey): void;
   row?: UiCornerRow;
   /** The panel standing in the menu slot, as the stage made it, while the slot is filled. */
   panel(): Phaser.GameObjects.Container | undefined;
   /** One frame of the UI scene, before the world's update (Phaser steps the list from the top). */
-  frame(pressed?: Partial<UiKeysPressed>): void;
+  frame(pressed?: Partial<UiKeysPressed> & { tab?: boolean }): void;
   /** A frame with this key pressed since the last. */
   key(name: UiKey): void;
 }
@@ -114,7 +122,7 @@ export function menuOver(scene: object): Record<string, unknown> | undefined {
 }
 
 /** The keys pressed, as the UI scene reads them, for one named key. */
-type Pressed = Partial<UiKeysPressed> & { gear?: "inventory" | "character" };
+type Pressed = Partial<UiKeysPressed> & { gear?: "inventory" | "character"; tab?: boolean };
 
 /** The keys pressed, as the UI scene hands them to its slots, for one named key. */
 function pressedFor(name: UiKey): Pressed {
@@ -159,12 +167,35 @@ export function uiSceneOn(scene: object, world: World, options: { row?: boolean 
   const stage = scene as MenuStage;
   let standing: SlotPanel | undefined;
   const drawn = (panel: SlotPanel) => ((standing = panel), panel);
+  // as the UI scene's: the town's notice board window, its piece a recording stand-in that draws nothing
+  let boardPiece: { piece: NoticeBoardPiece; wiring: NoticeBoardWiring; shown?: NoticeBoardView } | undefined;
+  const board = new UiNoticeBoardSlot(bridge, (wiring) => {
+    let open = false;
+    const made: { piece: NoticeBoardPiece; wiring: NoticeBoardWiring; shown?: NoticeBoardView } = {
+      wiring,
+      piece: {
+        isOpen: () => open,
+        open: () => void (open = true),
+        close: () => void (open = false),
+        show: (view) => void (made.shown = view),
+        pointerMove: () => {},
+        pointerDown: () => open,
+        pointerWheel: () => open,
+        owns: () => false,
+        relayout: () => {},
+        destroy: () => void (boardPiece = boardPiece === made ? undefined : boardPiece),
+      },
+    };
+    boardPiece = made;
+    return made.piece;
+  });
   const menu = new UiMenuSlot({
     bridge,
     draw: {
       menu: (spec) => drawn(showMenuPanel(stage, spec)),
       options: (spec) => drawn(openOptionsPanel(stage, spec)),
     },
+    board: { isOpen: () => board.isOpen(), close: () => board.close() },
     through: (x, y) => side.row?.covers(x, y, "menu") ?? false,
     centre: () => ({ x: viewport.centerX, y: viewport.centerY }),
     musicLevel: () => storedMusicLevel(browserMusicStore),
@@ -199,6 +230,7 @@ export function uiSceneOn(scene: object, world: World, options: { row?: boolean 
       controls.close();
     },
     confirmBurn: (altar) => menu.confirmBurn(altar),
+    noticeBoard: (message) => board.hear(message),
   });
   // as the UI scene's update: its keys, then the town's gear keys and its E after a shown card (R56)
   const frame = (pressed: Pressed = {}) => {
@@ -206,6 +238,11 @@ export function uiSceneOn(scene: object, world: World, options: { row?: boolean 
     handKeys({ esc: false, enter: false, e: false, numbered: -1, ...pressed }, dialogue, menu);
     menu.sync();
     if (bridge.world?.world !== "hub") return;
+    // the notice board window's E and Tab, and no one else's under it (FS-S7HGK W16)
+    if (board.isOpen()) {
+      if (!pressed.esc) board.keys({ e: !!pressed.e, tab: !!pressed.tab });
+      return;
+    }
     if (pressed.gear) gear.key(pressed.gear);
     if (pressed.e && !carded) gear.key("equip");
   };
@@ -218,6 +255,9 @@ export function uiSceneOn(scene: object, world: World, options: { row?: boolean 
     gear,
     controls,
     mailbox,
+    board,
+    boardShown: () => (board.isOpen() ? boardPiece?.shown : undefined),
+    boardWiring: () => (board.isOpen() ? boardPiece?.wiring : undefined),
     gearKey: (key) => {
       if (bridge.world?.world !== "hub") gear.key(key);
     },
@@ -235,7 +275,9 @@ export function uiSceneOn(scene: object, world: World, options: { row?: boolean 
     party.show(report);
     controls.world(report);
     mailbox.show(report);
+    board.world(report);
   });
+  board.world(bridge.world);
   gear.show(bridge.world);
   party.show(bridge.world);
   mailbox.show(bridge.world);

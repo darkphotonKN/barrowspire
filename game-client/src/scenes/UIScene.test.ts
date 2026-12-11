@@ -841,28 +841,26 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
       expect(asked).toEqual(["pickDialogue on"]);
     });
 
-    // FS-S7HGK §Change X22, the owner's tabs (2026-12-12): Tab flips the notice board's card to its other tab
-    it("should flip a card's tab on Tab read in its update, and read Tab as nothing on a card without tabs", () => {
+    // FS-S7HGK §Change: The notice board window W9, W16 (I-S7HGK-19): the window's E closes it and its Tab
+    // flips its tabs, silently, sending nothing; a card has no Tab
+    it("should hand E and Tab to the open notice board window, and read Tab as nothing on a card", () => {
       const TAB = 9;
-      const board = {
-        speaker: { name: "Notice Board" },
-        text: "New notices are pinned at dawn.",
-        options: [{ id: "leave", label: "Leave", register: "cancel" as const, enabled: true }],
-        tabs: [
-          { id: "tab-daily", label: "Daily", chosen: true },
-          { id: "tab-weekly", label: "Weekly", mark: "!" as const, chosen: false },
-        ],
-      };
-      const { bridge, blockers, asked, press } = created("hub");
+      const E = 69;
+      const { bridge, blockers, asked, press, scene } = created("hub");
       bridge.showDialogue(door);
       blockers.dialogue = true;
       press(TAB);
       expect(asked).toEqual([]);
+      bridge.closeDialogue();
+      blockers.dialogue = false;
 
-      bridge.showDialogue(board);
+      bridge.noticeBoard({ kind: "open" });
+      const board = (scene as unknown as { board: { isOpen(): boolean } }).board;
+      expect(board.isOpen()).toBe(true);
       press(TAB);
-
-      expect(asked).toEqual(["pickDialogue tab-weekly"]);
+      expect(asked).toEqual([]);
+      press(E);
+      expect(asked).toEqual(["close"]);
     });
 
     // FS-6J5F3 §B R15, R16: a field's resident card answers E as the town's does. A field's E is heard on

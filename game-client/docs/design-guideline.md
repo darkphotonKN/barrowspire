@@ -967,6 +967,14 @@ Where the bound and the message conflict — an end-of-run heading long enough t
   heavier than Runed. The halo falls outside the tip and never changes its size or layout. A
   rarity colour is **never a fill**. *(Added by
   [FS-QE2QW](../../docs/specs/QE2QW-item-rarity-emphasis.md), 2026-11-08.)*
+- **The board notice.** A notice on the town's notice board window (`src/ui/NoticeBoardPanel.ts`, its
+  `drawNotice`) carries its quest's **rarity colour on four marks only**: its pin head, its wax seal, a thin
+  border inset on the paper, and its name, which takes a dark ink stroke so every tier reads on fresh and
+  yellowed paper alike. The paper keeps its own tone and is **never filled** with a rarity colour; nor is the
+  board. The colour is **never alone**: the details pane names the rarity in words beside it. A notice's
+  state is not a rarity mark: its ready glow and "?" take the quest marks' amber (`palette.markerFunction`),
+  its Taken and Done stamps the stamps' dried red (`palette.noticeBoard.stamp`). *(Added by
+  [FS-S7HGK](../../docs/specs/S7HGK-notice-board-quests.md) §Change: The notice board window, W8, 2026-12-12.)*
 - **Experience bar.** The player's own level and experience bar (`src/ui/ProgressHud.ts`, placed
   by `src/ui/xpBarLayout.ts`) runs along the bottom middle of the canvas, centred on it, between
   the chat window and the corner row and 16 px clear of each, its foot on their 16 px margin; it
@@ -1608,10 +1616,12 @@ They may **never** be used as a CTA, nav, heading, or link colour, and a rarity 
 becomes a card fill. Outside those three places a rarity colour does not appear at all in the DOM:
 it is never a stand-in for the torch or for iron.
 
-The game canvas has its own places: the **canvas item tip** and the **item marks** on an item's
-icon, each with its rule under "UI Chrome". They do not widen the DOM's three, and on the canvas
-too a rarity colour is never a fill. *(Added by
-[FS-QE2QW](../../docs/specs/QE2QW-item-rarity-emphasis.md), 2026-11-08.)*
+The game canvas has its own places: the **canvas item tip**, the **item marks** on an item's
+icon, and the **board notice** (its pin head, wax seal, border and name), each with its rule under "UI
+Chrome". They do not widen the DOM's three, and on the canvas too a rarity colour is never a fill and
+never alone. *(Added by [FS-QE2QW](../../docs/specs/QE2QW-item-rarity-emphasis.md), 2026-11-08; the board
+notice by [FS-S7HGK](../../docs/specs/S7HGK-notice-board-quests.md) §Change: The notice board window, W8,
+2026-12-12.)*
 
 ---
 
