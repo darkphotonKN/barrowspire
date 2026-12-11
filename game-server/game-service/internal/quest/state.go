@@ -298,11 +298,12 @@ func (q questState) doneBefore(period int) bool {
 
 /**
 * availableTo reports whether def is available to a character with quests at
-* level, with posting their posting now (R20, R27; FS-S7HGK §B R7): it has no
-* state for it and every prerequisite holds, the level within its level
-* range. A board quest must be in the posting too, and is also available over
-* a done state from an earlier board period, as a new instance (FS-S7HGK §C
-* R9, ADR-0127 Decision 3). Any other done quest has a state, so it is never
+* level, with posting their posting now of def's own cadence (R20, R27;
+* FS-S7HGK §B R7, §Change X4): it has no state for it and every prerequisite
+* holds, the level within its level range. A board quest must be in the
+* posting too, and is also available over a done state from an earlier board
+* period of its cadence, as a new instance (FS-S7HGK §C R9, ADR-0127
+* Decision 3). Any other done quest has a state, so it is never
 * available again.
 **/
 func availableTo(def Definition, quests map[string]questState, level int, posting boardPosting) bool {
@@ -354,19 +355,21 @@ type HeldQuest struct {
 type QuestList struct {
 	Held      []HeldQuest
 	Available []string
-	// BoardDone are the board quests done under the current period's number,
-	// posted or not (FS-S7HGK §D R16).
+	// BoardDone are the board quests done under the current period's number
+	// of their own cadence, posted or not (FS-S7HGK §D R16, §Change X17).
 	BoardDone []string
 	// Cap is QuestCap, so the client shows held / cap without its own copy.
 	Cap int
 }
 
-// listOfLocked is the quest list of a tracker at level, with posting the
-// character's posting now. The caller holds the tracker's lock.
-func (c *Catalogue) listOfLocked(t *tracker, level int, posting boardPosting) QuestList {
+// listOfLocked is the quest list of a tracker at level, with postings the
+// character's postings now; a board quest is judged by the posting of its own
+// cadence (FS-S7HGK §Change X3, X17). The caller holds the tracker's lock.
+func (c *Catalogue) listOfLocked(t *tracker, level int, postings boardPostings) QuestList {
 	list := QuestList{Held: []HeldQuest{}, Available: []string{}, BoardDone: []string{}, Cap: QuestCap}
 	for _, def := range c.ordered {
 		q, has := t.quests[def.ID]
+		posting := postings.of(def.boardCadence())
 		switch {
 		case has && q.state.held():
 			list.Held = append(list.Held, HeldQuest{QuestID: def.ID, State: q.state, Progress: slices.Clone(q.progress)})

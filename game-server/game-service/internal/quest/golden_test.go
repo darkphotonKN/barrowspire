@@ -43,12 +43,15 @@ type questsGolden struct {
 }
 
 type goldenQuest struct {
-	ID            string             `json:"id"`
-	Name          string             `json:"name"`
-	Description   string             `json:"description"`
-	Giver         string             `json:"giver"`
-	TurnIn        string             `json:"turn_in"`
-	Poster        string             `json:"poster"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Giver       string `json:"giver"`
+	TurnIn      string `json:"turn_in"`
+	Poster      string `json:"poster"`
+	// Cadence is a board quest's, daily or weekly; empty on every other quest
+	// (FS-S7HGK §Change X6).
+	Cadence       string             `json:"cadence"`
 	Prerequisites goldenPrerequisite `json:"prerequisites"`
 	InOrder       bool               `json:"in_order"`
 	Objectives    []goldenObjective  `json:"objectives"`
@@ -110,7 +113,7 @@ func goldenOf(catalogue *Catalogue) questsGolden {
 	golden := questsGolden{Quests: []goldenQuest{}}
 	for _, d := range catalogue.All() {
 		q := goldenQuest{
-			ID: d.ID, Name: d.Name, Description: d.Description, Giver: d.Giver, TurnIn: d.TurnIn, Poster: d.Poster,
+			ID: d.ID, Name: d.Name, Description: d.Description, Giver: d.Giver, TurnIn: d.TurnIn, Poster: d.Poster, Cadence: string(d.Cadence),
 			Prerequisites: goldenPrerequisite{Quests: append([]string{}, d.Prerequisites.Quests...), MinLevel: d.Prerequisites.MinLevel, MaxLevel: d.Prerequisites.MaxLevel},
 			InOrder:       d.InOrder,
 			Objectives:    []goldenObjective{},

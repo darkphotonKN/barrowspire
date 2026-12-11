@@ -11,6 +11,7 @@ const quest = (over: Partial<QuestDef> & Pick<QuestDef, "id" | "name" | "objecti
   giver: "herbwife",
   turn_in: "herbwife",
   poster: "",
+  cadence: "",
   prerequisites: { quests: [], min_level: 0, max_level: 0 },
   in_order: false,
   rewards: { gold: 40, experience: 0, items: [] },

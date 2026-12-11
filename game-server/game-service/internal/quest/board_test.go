@@ -135,15 +135,15 @@ func TestPosting_ByLevel_AtMostThreeEligibleBoardQuests(t *testing.T) {
 	for n := 20000; n < 20030; n++ {
 		character := uuid.New()
 
-		low := catalogue.posting(n, character, 1).quests
+		low := catalogue.posting(CadenceDaily, n, character, 1).quests
 		assert.Len(t, low, postedCount)
 		for _, id := range low {
 			assert.Contains(t, tierOne, id, "level 1 gets tier one alone")
 		}
-		assert.ElementsMatch(t, tierTwo, catalogue.posting(n, character, 5).quests, "fewer than the count eligible: all of them")
-		assert.Equal(t, n, catalogue.posting(n, character, 5).period)
+		assert.ElementsMatch(t, tierTwo, catalogue.posting(CadenceDaily, n, character, 5).quests, "fewer than the count eligible: all of them")
+		assert.Equal(t, n, catalogue.posting(CadenceDaily, n, character, 5).period)
 	}
-	assert.Empty(t, newCatalogue(boardPool()[6:]).posting(20000, uuid.New(), 1).quests, "no board quest, no posting")
+	assert.Empty(t, newCatalogue(boardPool()[6:]).posting(CadenceDaily, 20000, uuid.New(), 1).quests, "no board quest, no posting")
 }
 
 // The posting is R10's hash order, walked: with every quest of its own kind,
@@ -153,7 +153,7 @@ func TestPosting_EveryKindDifferent_FirstThreeByTheHash(t *testing.T) {
 	character := uuid.New()
 	want := drawOrder(20000, character, []string{"errand", "first_floor", "wager", "wolves"})[:3]
 
-	assert.Equal(t, want, catalogue.posting(20000, character, 1).quests)
+	assert.Equal(t, want, catalogue.posting(CadenceDaily, 20000, character, 1).quests)
 }
 
 // The same period, character, level and pool draw the same posting, however
@@ -163,9 +163,9 @@ func TestPosting_SameInputs_SamePosting(t *testing.T) {
 	reversed := boardPool()
 	slices.Reverse(reversed)
 
-	first := newCatalogue(boardPool()).posting(20000, character, 2)
-	assert.Equal(t, first, newCatalogue(boardPool()).posting(20000, character, 2))
-	assert.Equal(t, first, newCatalogue(reversed).posting(20000, character, 2))
+	first := newCatalogue(boardPool()).posting(CadenceDaily, 20000, character, 2)
+	assert.Equal(t, first, newCatalogue(boardPool()).posting(CadenceDaily, 20000, character, 2))
+	assert.Equal(t, first, newCatalogue(reversed).posting(CadenceDaily, 20000, character, 2))
 }
 
 // Two characters of one level in one period are, in general, posted
@@ -176,8 +176,8 @@ func TestPosting_OtherCharactersOrPeriods_DifferInGeneral(t *testing.T) {
 	byPeriod := map[string]bool{}
 	character := uuid.New()
 	for i := range 40 {
-		byCharacter[fmt.Sprint(catalogue.posting(20000, uuid.New(), 1).quests)] = true
-		byPeriod[fmt.Sprint(catalogue.posting(20000+i, character, 1).quests)] = true
+		byCharacter[fmt.Sprint(catalogue.posting(CadenceDaily, 20000, uuid.New(), 1).quests)] = true
+		byPeriod[fmt.Sprint(catalogue.posting(CadenceDaily, 20000+i, character, 1).quests)] = true
 	}
 	assert.Greater(t, len(byCharacter), 1)
 	assert.Greater(t, len(byPeriod), 1)
@@ -203,10 +203,10 @@ func TestPosting_KindsRepeat_NoTwoOfAKindUnlessItMust(t *testing.T) {
 	for n := 20000; n < 20050; n++ {
 		character := uuid.New()
 
-		assert.ElementsMatch(t, []string{"errand", "wager", drawOrder(n, character, kills)[0]}, threeKinds.posting(n, character, 1).quests,
+		assert.ElementsMatch(t, []string{"errand", "wager", drawOrder(n, character, kills)[0]}, threeKinds.posting(CadenceDaily, n, character, 1).quests,
 			"one of each kind: the first kill in the hash's order")
 
-		got := twoKinds.posting(n, character, 1).quests
+		got := twoKinds.posting(CadenceDaily, n, character, 1).quests
 		kill := drawOrder(n, character, kills)
 		assert.ElementsMatch(t, []string{"errand", kill[0], kill[1]}, got, "the errand, then the kills in the hash's order")
 	}
@@ -234,4 +234,110 @@ func TestAvailableTo_BoardQuest_PostedWithNoStateOrDoneBefore(t *testing.T) {
 	assert.True(t, availableTo(warden, nil, 1, boardPosting{}), "a quest that is no board quest needs no posting")
 	assert.False(t, availableTo(warden, state(StateDone, 1), 1, posted), "a done quest that is no board quest, never again")
 	require.False(t, warden.IsBoardQuest())
+}
+
+// ---- cadence and weekly periods: FS-S7HGK §Change X1–X4, ADR-0128
+// Decision 6. I-S7HGK-11 ----
+
+// The RED of the issue: a weekly period starts at Monday 00:00 UTC+8;
+// 2026-12-14 (a Monday) is weekly period 2971, one second earlier 2970, and
+// the whole week is one period (X2).
+func TestWeeklyPeriodNumber_AtMondayMidnightUTC8_NextPeriod(t *testing.T) {
+	monday := time.Date(2026, 12, 14, 0, 0, 0, 0, taipei)
+	require.Equal(t, time.Monday, monday.Weekday())
+
+	assert.Equal(t, 2971, defaultWeeklyPeriods.number(monday))
+	assert.Equal(t, 2970, defaultWeeklyPeriods.number(monday.Add(-time.Second)))
+	assert.Equal(t, 2971, defaultWeeklyPeriods.number(time.Date(2026, 12, 20, 23, 59, 59, 0, taipei)), "the whole week is one period")
+	assert.Equal(t, 2972, defaultWeeklyPeriods.number(time.Date(2026, 12, 21, 0, 0, 0, 0, taipei)))
+	assert.Equal(t, monday.Unix(), defaultWeeklyPeriods.start(2971).Unix(), "start is number's inverse")
+}
+
+// The weekly offset, zone and length are tunables: each moves the boundary
+// (X2).
+func TestWeeklyPeriodNumber_Tunables_MoveTheBoundary(t *testing.T) {
+	week := 7 * 24 * time.Hour
+	cases := []struct {
+		name     string
+		periods  boardPeriods
+		boundary time.Time
+	}{
+		{name: "rollover on Tuesday", periods: boardPeriods{rollover: 120 * time.Hour, zone: 8 * time.Hour, length: week}, boundary: time.Date(2026, 12, 15, 0, 0, 0, 0, taipei)},
+		{name: "zone UTC", periods: boardPeriods{rollover: 96 * time.Hour, length: week}, boundary: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)},
+		{name: "two weeks long", periods: boardPeriods{rollover: 96 * time.Hour, zone: 8 * time.Hour, length: 2 * week}, boundary: time.Date(2026, 12, 21, 0, 0, 0, 0, taipei)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.periods.number(tc.boundary.Add(-time.Second))+1, tc.periods.number(tc.boundary))
+			assert.Equal(t, tc.periods.number(tc.boundary), tc.periods.number(tc.boundary.Add(tc.periods.length-time.Second)))
+		})
+	}
+}
+
+// Each cadence posts its own count: three a day, one a week (X2).
+func TestPostingSize_PerCadence_ThreeDailyOneWeekly(t *testing.T) {
+	assert.Equal(t, 3, CadenceDaily.postingSize())
+	assert.Equal(t, 1, CadenceWeekly.postingSize())
+}
+
+// weeklyBoardQuest is a weekly board quest of a kind held to a level range.
+func weeklyBoardQuest(id string, kind facts.Kind, minLevel, maxLevel int) Definition {
+	def := boardQuest(id, kind, minLevel, maxLevel)
+	def.Cadence = CadenceWeekly
+	return def
+}
+
+// mixedPool is boardPool's daily quests with a tier of weekly ones beside
+// them, of four kinds, and one of the second tier.
+func mixedPool() []Definition {
+	return append(boardPool(),
+		weeklyBoardQuest("weekly_wolves", facts.KindMonsterKilled, 1, 4),
+		weeklyBoardQuest("weekly_errand", facts.KindNPCTalked, 1, 4),
+		weeklyBoardQuest("weekly_climb", facts.KindFloorPassed, 1, 4),
+		weeklyBoardQuest("weekly_wager", facts.KindRunEscaped, 1, 4),
+		weeklyBoardQuest("weekly_marked", facts.KindMonsterKilled, 5, 0),
+	)
+}
+
+// The daily posting draws the daily quests alone and the weekly posting the
+// weekly ones alone, each at most its own count, each the same for the same
+// period, character, level and pool (X3).
+func TestPosting_MixedPool_EachCadenceDrawsItsOwnQuests(t *testing.T) {
+	catalogue := newCatalogue(mixedPool())
+	weekly := map[string]bool{}
+	for _, def := range mixedPool() {
+		weekly[def.ID] = def.Cadence == CadenceWeekly
+	}
+	reversed := mixedPool()
+	slices.Reverse(reversed)
+
+	for n := 2960; n < 3000; n++ {
+		character := uuid.New()
+		daily := catalogue.posting(CadenceDaily, n, character, 1)
+		week := catalogue.posting(CadenceWeekly, n, character, 1)
+
+		assert.Len(t, daily.quests, 3)
+		assert.Len(t, week.quests, 1)
+		for _, id := range daily.quests {
+			assert.False(t, weekly[id], "a weekly quest in the daily posting: %s", id)
+		}
+		for _, id := range week.quests {
+			assert.True(t, weekly[id], "a daily quest in the weekly posting: %s", id)
+		}
+		assert.Equal(t, n, week.period)
+		assert.Equal(t, week, catalogue.posting(CadenceWeekly, n, character, 1), "the same across calls")
+		assert.Equal(t, week, newCatalogue(reversed).posting(CadenceWeekly, n, character, 1), "the same across catalogues")
+		assert.Equal(t, daily, newCatalogue(reversed).posting(CadenceDaily, n, character, 1))
+		assert.Equal(t, drawOrder(n, character, []string{"weekly_climb", "weekly_errand", "weekly_wager", "weekly_wolves"})[:1], week.quests,
+			"R10's hash with the weekly period number, the first in its order")
+	}
+	assert.Equal(t, []string{"weekly_marked"}, catalogue.posting(CadenceWeekly, 2971, uuid.New(), 5).quests, "the level range holds for the weekly pool too")
+	assert.Empty(t, newCatalogue(boardPool()).posting(CadenceWeekly, 2971, uuid.New(), 1).quests, "no weekly quest, no weekly posting")
+}
+
+// A board quest with no cadence written is daily (X1): the fixtures above,
+// and every shipped board quest, are drawn daily.
+func TestBoardCadence_Unwritten_Daily(t *testing.T) {
+	assert.Equal(t, CadenceDaily, boardQuest("wolves", facts.KindMonsterKilled, 1, 4).boardCadence())
+	assert.Equal(t, CadenceWeekly, weeklyBoardQuest("wolves", facts.KindMonsterKilled, 1, 4).boardCadence())
 }

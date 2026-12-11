@@ -117,6 +117,10 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["a fractional maximum level", (f) => (f.quests[1].prerequisites.max_level = 2.5), "quests[1].prerequisites.max_level"],
     ["no poster", (f) => delete f.quests[1].poster, "quests[1].poster"],
     ["a poster that is not a string", (f) => (f.quests[1].poster = 3), "quests[1].poster"],
+    // FS-S7HGK §Change X6, X18: a board quest's cadence
+    ["no cadence", (f) => delete f.quests[1].cadence, "quests[1].cadence"],
+    ["a cadence neither daily nor weekly", (f) => (f.quests[1].cadence = "monthly"), "quests[1].cadence"],
+    ["a cadence that is not a string", (f) => (f.quests[1].cadence = 7), "quests[1].cadence"],
   ])("should find a fault in a file with %s", (_, change, where) => {
     const faults = questGoldenFaults(malformed(change));
     expect(faults.some((fault) => fault.startsWith(where)), faults.join("; ")).toBe(true);
@@ -173,6 +177,18 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
       f.quests[1].prerequisites = { quests: [], min_level: 1, max_level: 4 };
     });
     expect(questGoldenFaults(board)).toEqual([]);
+  });
+
+  it("should read a board quest's cadence, daily for the shipped pool, and none for every other quest (FS-S7HGK §Change X1, X6, X18)", () => {
+    for (const quest of QUESTS) expect(quest.cadence, quest.id).toBe(quest.giver === "notice_board" ? "daily" : "");
+  });
+
+  it("should accept a weekly board quest (FS-S7HGK §Change X18)", () => {
+    const weekly = malformed((f) => {
+      const at = f.quests.findIndex((q: any) => q.giver === "notice_board");
+      f.quests[at].cadence = "weekly";
+    });
+    expect(questGoldenFaults(weekly)).toEqual([]);
   });
 
   it("should find a fault in a file that is not an object", () => {

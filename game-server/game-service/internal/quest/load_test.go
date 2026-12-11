@@ -377,6 +377,40 @@ func TestLoadFrom_BoardQuestOfEveryKind_Loads(t *testing.T) {
 	assert.Equal(t, "hide", got.Objectives[1].Collects)
 }
 
+// FS-S7HGK §Change X1: a board quest reads its cadence, daily when it names
+// none; a quest that is no board quest has none.
+func TestLoadFrom_Cadence_WeeklyReadAbsentDaily(t *testing.T) {
+	weekly := strings.Replace(strings.Replace(board, "id: board\n", "id: weekly\n", 1), "giver: notice_board\n", "giver: notice_board\ncadence: weekly\n", 1)
+	daily := strings.Replace(strings.Replace(board, "id: board\n", "id: daily\n", 1), "giver: notice_board\n", "giver: notice_board\ncadence: daily\n", 1)
+	catalogue, err := loadFrom(files(map[string]string{"board.yaml": board, "weekly.yaml": weekly, "daily.yaml": daily, "talk.yaml": talk}), testKnown)
+	require.NoError(t, err)
+
+	for id, want := range map[string]Cadence{"board": CadenceDaily, "daily": CadenceDaily, "weekly": CadenceWeekly, "talk": ""} {
+		got, ok := catalogue.Definition(id)
+		require.True(t, ok)
+		assert.Equal(t, want, got.Cadence, id)
+	}
+}
+
+// FS-S7HGK §Change X5: a board quest with 9 reward items, all a letter holds
+// beside its gold, loads.
+func TestLoadFrom_BoardQuestWithNineRewardItems_Loads(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"board.yaml": strings.Replace(board, "  gold: 30\n", "  gold: 30\n"+rewardItems(9), 1)}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("board")
+	assert.Len(t, got.Rewards.Items, 9)
+}
+
+// rewardItems is a rewards block's items list of n entries, one potion each.
+func rewardItems(n int) string {
+	items := "  items:\n"
+	for range n {
+		items += "    - template: " + potion + "\n      quantity: 1\n"
+	}
+	return items
+}
+
 // FS-S7HGK §B R7 (amending FS-VHYYH R3): any quest's max_level bounds its
 // availability, both ends inclusive; a max_level of 0 is no bound.
 func TestAvailableTo_LevelRange_InclusiveAndZeroUnbounded(t *testing.T) {
@@ -992,6 +1026,27 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "a poster on a quest that is not a board quest",
 			files: map[string]string{"talk.yaml": replace(talk, "giver: warden\n", "giver: warden\nposter: smith\n")},
 			file:  "talk.yaml", fault: faultPosterOffBoard, detail: `poster "smith"`,
+		},
+		// FS-S7HGK §Change X5: the cadence, and what a letter can carry.
+		{
+			name:  "a cadence neither daily nor weekly",
+			files: map[string]string{"board.yaml": replace(board, "giver: notice_board\n", "giver: notice_board\ncadence: monthly\n")},
+			file:  "board.yaml", fault: faultBadCadence, detail: `cadence "monthly"`,
+		},
+		{
+			name:  "a cadence on a quest that is not a board quest",
+			files: map[string]string{"talk.yaml": replace(talk, "giver: warden\n", "giver: warden\ncadence: daily\n")},
+			file:  "talk.yaml", fault: faultCadenceOffBoard, detail: `cadence "daily"`,
+		},
+		{
+			name:  "a board quest rewarding experience",
+			files: map[string]string{"board.yaml": replace(board, "  gold: 30\n", "  gold: 30\n  experience: 20\n")},
+			file:  "board.yaml", fault: faultBoardExperience, detail: "experience 20",
+		},
+		{
+			name:  "a board quest with more than 9 reward items",
+			files: map[string]string{"board.yaml": replace(board, "  gold: 30\n", "  gold: 30\n"+rewardItems(10))},
+			file:  "board.yaml", fault: faultBoardTooManyRewardItems, detail: "10 reward items, a letter holds 9 beside its gold",
 		},
 	}
 
