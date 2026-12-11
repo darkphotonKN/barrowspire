@@ -963,6 +963,18 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Poster** (`poster`) — the NPC who pinned a board quest's notice, shown as "Posted by <name>". A
   board quest with none is a plain notice, the town's own. Not its giver (always the board) and not
   its turn-in NPC.
+- **Rarity** (`rarity`, FS-S7HGK §Change: The notice board window; locked 2026-12-12, not built) — a
+  board quest's authored grade, `common`, `uncommon`, `rare`, `epic` or `legendary`, lowest first: how
+  hard the commission is and how well it pays, for the player to read at a glance. Required on every
+  board quest, refused on any other. Display data only: the server checks it at startup and writes it to
+  the golden, and nothing else reads it; the **posting**'s draw never weighs it. Not an item's
+  **rarity tier** (items-service: Normal to Fabled), whose names differ; the client colours both alike
+  (game-client's **notice rarity**). Never "difficulty" in code: a **level range** is a board quest's
+  tier.
+- **Summary** (`summary`, the same Change) — a board quest's one line of at most 60 characters saying
+  what the commission asks, written on its notice in the client. Required on every board quest, refused
+  on any other, refused over 60 characters or with a line break. Not its **description**, which the
+  log and the details read.
 - **Level range** (`min_level`, `max_level`) — the levels at which a quest can be available, both
   inclusive, 0 meaning no bound. `max_level` is FS-S7HGK's, for any quest.
 - **Commission kind** — what a board quest asks, read from its first objective: `delivery`,
