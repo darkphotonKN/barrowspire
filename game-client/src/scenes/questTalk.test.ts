@@ -116,15 +116,15 @@ describe("questRows (FS-VHYYH R55)", () => {
 describe("the offer and progress cards' words (FS-VHYYH R55, R59)", () => {
   it("should say the offer line, then the name, the objectives and the quest rewards", () => {
     const line = offerLine(THIN);
-    expect(line.startsWith(THIN.quest_lines.offer)).toBe(true);
+    expect(line.startsWith(THIN.quest_lines.offer.join("\n"))).toBe(true);
     const at = (s: string) => line.indexOf(s);
-    expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.offer));
+    expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.offer.join("\n")));
     expect(at("Bone Archers put down: 10")).toBeGreaterThan(at(THIN.name));
     expect(at("Rewards: 150 gold, Superior Heal Potion")).toBeGreaterThan(at("Bone Archers"));
   });
 
   it("should put a refusal's words right under the offer line", () => {
-    expect(offerLine(WORD, "Your quest log is full.").startsWith(`${WORD.quest_lines.offer}\nYour quest log is full.\n`)).toBe(true);
+    expect(offerLine(WORD, "Your quest log is full.").startsWith(`${WORD.quest_lines.offer.join("\n")}\nYour quest log is full.\n`)).toBe(true);
   });
 
   it("should name an objective of one without a count, an item of more with its quantity, and leave out rewards there are none of", () => {
@@ -137,23 +137,23 @@ describe("the offer and progress cards' words (FS-VHYYH R55, R59)", () => {
 
   it("should say the turn-in line, a refusal's words right under it, then the name and the quest rewards", () => {
     const line = turnInLine(THIN);
-    expect(line.startsWith(THIN.quest_lines.turn_in)).toBe(true);
+    expect(line.startsWith(THIN.quest_lines.turn_in.join("\n"))).toBe(true);
     const at = (s: string) => line.indexOf(s);
-    expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.turn_in));
+    expect(at(THIN.name)).toBeGreaterThan(at(THIN.quest_lines.turn_in.join("\n")));
     expect(at("Rewards: 150 gold, Superior Heal Potion")).toBeGreaterThan(at(THIN.name));
     expect(line).not.toContain("Bone Archers");
-    expect(turnInLine(THIN, "Your bag is full.").startsWith(`${THIN.quest_lines.turn_in}\nYour bag is full.\n`)).toBe(true);
+    expect(turnInLine(THIN, "Your bag is full.").startsWith(`${THIN.quest_lines.turn_in.join("\n")}\nYour bag is full.\n`)).toBe(true);
     expect(turnInLine({ ...WORD, rewards: { gold: 0, experience: 0, items: [] } })).not.toContain("Rewards");
   });
 
   it("should say the talk objective's line, then the quest's name", () => {
-    expect(talkLine(WORD, WORD_TALK)).toBe(`${WORD_TALK.line}\n\n${WORD.name}`);
+    expect(talkLine(WORD, WORD_TALK)).toBe(`${WORD_TALK.line!.join("\n")}\n\n${WORD.name}`);
   });
 
   it("should say the in-progress line and each objective's progress as n / count", () => {
     const [held] = questLog(list({ held: [{ quest_id: THIN.id, state: "in_progress", progress: [3] }] }));
     const line = progressLine(held);
-    expect(line.startsWith(THIN.quest_lines.in_progress!)).toBe(true);
+    expect(line.startsWith(THIN.quest_lines.in_progress!.join("\n"))).toBe(true);
     expect(line).toContain("Bone Archers put down: 3 / 10");
   });
 });
@@ -375,7 +375,7 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     expect(option(`quest-${WORD.id}`)?.label).toBe(`${WORD.name} (in progress)`);
     card.pick(`quest-${WORD.id}`);
     expect(last()?.text).toBe(progressLine(questLog(ASKED)[0]));
-    expect(last()?.text.startsWith(WORD.quest_lines.in_progress!)).toBe(true);
+    expect(last()?.text.startsWith(WORD.quest_lines.in_progress!.join("\n"))).toBe(true);
   });
 
   const READY = list({ held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [10] }] });

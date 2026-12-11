@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -60,7 +61,7 @@ type goldenObjective struct {
 	Count  int               `json:"count"`
 	Kind   string            `json:"kind"`
 	Filter map[string]string `json:"filter"`
-	Line   string            `json:"line,omitempty"`
+	Line   []string          `json:"line,omitempty"`
 }
 
 type goldenRewards struct {
@@ -75,10 +76,12 @@ type goldenItemsLine struct {
 	Quantity   int    `json:"quantity"`
 }
 
+// goldenQuestLines carries each quest line as its pages, a list however the
+// file wrote it (R2): the client reads one shape.
 type goldenQuestLines struct {
-	Offer      string `json:"offer"`
-	TurnIn     string `json:"turn_in"`
-	InProgress string `json:"in_progress,omitempty"`
+	Offer      []string `json:"offer"`
+	TurnIn     []string `json:"turn_in"`
+	InProgress []string `json:"in_progress,omitempty"`
 }
 
 // goldenOf is the golden's shape filled from the catalogue, in id order.
@@ -140,7 +143,24 @@ func TestGoldenOf_HoldsWhatTheClientShows(t *testing.T) {
 	assert.Equal(t, 10, k.Objectives[0].Count)
 	assert.Empty(t, k.Objectives[0].Line, "only a talk objective has a line")
 	assert.Equal(t, []goldenItemsLine{{TemplateID: potion, Name: "Superior Heal Potion", Quantity: 2}}, k.Rewards.Items)
-	assert.Equal(t, goldenQuestLines{Offer: "Ten of them.", TurnIn: "Good.", InProgress: "Not yet."}, k.QuestLines)
+	assert.Equal(t, goldenQuestLines{Offer: []string{"Ten of them."}, TurnIn: []string{"Good."}, InProgress: []string{"Not yet."}}, k.QuestLines)
 	assert.Equal(t, "warden", golden.Quests[1].TurnIn, "the turn-in NPC defaults to the giver in the golden too")
-	assert.Equal(t, "Your name, then.", golden.Quests[1].Objectives[0].Line, "a talk objective's line is in the golden (R55)")
+	assert.Equal(t, []string{"Your name, then."}, golden.Quests[1].Objectives[0].Line, "a talk objective's line is in the golden (R55)")
+}
+
+// R2: the golden carries every quest line as a list of its pages, one passage
+// written alone a list of one, and leaves out an in-progress line there is
+// none of and the line of an objective that is no talk.
+func TestGoldenOf_QuestLines_AlwaysListsOfPages(t *testing.T) {
+	paged := strings.Replace(talk, "  offer: Go and see him.\n", "  offer:\n    - Go and see him.\n    - He keeps the names.\n", 1)
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": paged, "kill.yaml": kill}), testKnown)
+	require.NoError(t, err)
+
+	encoded, err := json.Marshal(goldenOf(catalogue))
+	require.NoError(t, err)
+
+	assert.Contains(t, string(encoded), `"quest_lines":{"offer":["Go and see him.","He keeps the names."],"turn_in":["He told you, then."]}`)
+	assert.Contains(t, string(encoded), `"line":["Your name, then."]`)
+	assert.Contains(t, string(encoded), `"quest_lines":{"offer":["Ten of them."],"turn_in":["Good."],"in_progress":["Not yet."]}`)
+	assert.Equal(t, 1, strings.Count(string(encoded), `"line"`), "only the talk objective has a line")
 }

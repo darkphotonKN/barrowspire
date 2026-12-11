@@ -42,10 +42,18 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["an item with no name", (f) => (f.quests[3].rewards.items[0].name = ""), "quests[3].rewards.items[0].name"],
     ["no offer line", (f) => delete f.quests[0].quest_lines.offer, "quests[0].quest_lines.offer"],
     ["an empty turn-in line", (f) => (f.quests[0].quest_lines.turn_in = ""), "quests[0].quest_lines.turn_in"],
+    ["a turn-in line that is one string, not its pages", (f) => (f.quests[0].quest_lines.turn_in = "Good."), "quests[0].quest_lines.turn_in"],
+    ["an offer line of no pages", (f) => (f.quests[0].quest_lines.offer = []), "quests[0].quest_lines.offer"],
+    ["an empty page in an offer line", (f) => (f.quests[2].quest_lines.offer = ["Three strokes.", ""]), "quests[2].quest_lines.offer"],
+    ["a page that is not a string", (f) => (f.quests[2].quest_lines.turn_in = ["Moving.", 7]), "quests[2].quest_lines.turn_in"],
     ["an empty in-progress line", (f) => (f.quests[2].quest_lines.in_progress = ""), "quests[2].quest_lines.in_progress"],
+    ["an in-progress line of no pages", (f) => (f.quests[2].quest_lines.in_progress = []), "quests[2].quest_lines.in_progress"],
     ["a field the client does not know", (f) => (f.quests[0].repeatable = true), "quests[0].repeatable"],
     ["an empty objective line", (f) => (f.quests[0].objectives[0].line = ""), "quests[0].objectives[0].line"],
-    ["an objective line that is not a string", (f) => (f.quests[0].objectives[0].line = 7), "quests[0].objectives[0].line"],
+    ["an objective line that is not pages", (f) => (f.quests[0].objectives[0].line = 7), "quests[0].objectives[0].line"],
+    ["an objective line that is one string", (f) => (f.quests[0].objectives[0].line = "Your name."), "quests[0].objectives[0].line"],
+    ["an objective line of no pages", (f) => (f.quests[0].objectives[0].line = []), "quests[0].objectives[0].line"],
+    ["an empty page in an objective line", (f) => (f.quests[2].objectives[0].line = ["", "It wasn't."]), "quests[2].objectives[0].line"],
     ["an objective field the client does not know", (f) => (f.quests[0].objectives[0].optional = true), "quests[0].objectives[0].optional"],
   ])("should find a fault in a file with %s", (_, change, where) => {
     const faults = questGoldenFaults(malformed(change));
@@ -64,13 +72,25 @@ describe("questDefinition (FS-VHYYH R8, R9)", () => {
     expect(quest.name).toBe("Thin the Dead");
     expect(quest.objectives).toEqual([{ label: "Bone Archers put down", count: 10, kind: "monster_killed", filter: { monster: "bone_archer" } }]);
     expect(quest.rewards.items).toEqual([{ template_id: "aa900000-0000-0000-0000-000000000003", name: "Superior Heal Potion", quantity: 1 }]);
-    expect(quest.quest_lines.in_progress).toBeTruthy();
+    expect(quest.quest_lines.in_progress).toEqual([expect.any(String)]);
+  });
+
+  it("should read each quest line as its pages, in order (R2)", () => {
+    const bell = questDefinition("the_bell_at_night")!;
+    expect(bell.quest_lines.offer).toEqual([
+      "Three strokes in the dark, and no one's dead. Not yet.",
+      "Ask the Bellringer who was at the rope. He won't tell me.",
+    ]);
+    expect(bell.quest_lines.turn_in).toHaveLength(2);
+    expect(bell.objectives[0].line).toHaveLength(3);
+    expect(questDefinition("thin_the_dead")!.quest_lines.offer).toHaveLength(2);
+    expect(questDefinition("come_back_alive")!.quest_lines.offer).toHaveLength(1);
   });
 
   it("should read a talk objective's line, what its NPC says about the quest (R55)", () => {
     const [objective] = questDefinition("a_word_with_the_confessor")!.objectives;
     expect(objective).toMatchObject({ kind: "npc_talked", filter: { npc: "confessor" } });
-    expect(objective.line).toBeTruthy();
+    expect(objective.line).toEqual([expect.any(String)]);
     expect(questDefinition("thin_the_dead")!.objectives[0].line).toBeUndefined();
   });
 

@@ -897,7 +897,9 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   (the giver, offering it), the **turn-in line** (the turn-in NPC, when it is ready) and the
   optional **in-progress line** (the turn-in NPC, before it is), plus a **talk line** on each
   `npc_talked` objective (the NPC it names, when the player speaks to them about the quest; its
-  row reports the talk). Not the NPC's own dialogue, which is the client's.
+  row reports the talk). Each is one passage or several **pages**, shown one at a time; the
+  golden carries every one as its list of pages. Not the NPC's own dialogue, which is the
+  client's.
 - **Available** — said of a quest a character could accept now: it has a definition, the character
   has no quest state for it, and every prerequisite holds. A quest that is not available is never
   sent to the client.

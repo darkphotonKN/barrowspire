@@ -193,7 +193,7 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       prerequisites: { quests: [], min_level: 0 },
       objectives: [{ label: "Ask the Confessor", count: 1, kind: "npc_talked", filter: { npc: "confessor" } }],
       rewards: { gold: 0, experience: 0, items: [] },
-      quest_lines: { offer: "Go.", turn_in: "Done." },
+      quest_lines: { offer: ["Go."], turn_in: ["Done."] },
     };
     const s = state({ held: [{ quest_id: def.id, state: "in_progress", progress: [0] }] });
     expect(questsToTalkAbout(s, "confessor", (id) => (id === def.id ? def : undefined))).toEqual([]);
@@ -231,7 +231,7 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
       prerequisites: { quests: [], min_level: 0 },
       objectives: [{ label: "Beacon lit", count: 1, kind: "npc_talked", filter: { npc: "beacon" } }],
       rewards: { gold: 0, experience: 0, items: [] },
-      quest_lines: { offer: "Go.", turn_in: "Done." },
+      quest_lines: { offer: ["Go."], turn_in: ["Done."] },
     };
     const known = (id: string) => (id === def.id ? def : undefined);
     const s = state({ held: [], available: ["light_the_beacon", "thin_the_dead"] });

@@ -43,9 +43,9 @@ type Objective struct {
 	// Label is shown to the player beside its progress.
 	Label string
 	// Line is what the NPC an npc_talked objective names says about the quest
-	// when the player raises it; a talk objective always has one, no other
-	// kind does (R55).
-	Line string
+	// when the player raises it, page by page; a talk objective always has
+	// one, no other kind does (R4, R55).
+	Line []string
 }
 
 // Rewards are the quest rewards a turn-in gives; the zero value gives none
@@ -65,14 +65,16 @@ type ItemReward struct {
 	Quantity int
 }
 
-// QuestLines are what the NPCs say about the quest, each one passage (R2).
+// QuestLines are what the NPCs say about the quest (R2), each line its pages
+// in order: one or more passages, none blank, shown one at a time.
 type QuestLines struct {
 	// Offer is the giver's, offering it.
-	Offer string
+	Offer []string
 	// TurnIn is the turn-in NPC's, when it is ready to turn in.
-	TurnIn string
-	// InProgress is the turn-in NPC's while it is in progress; may be empty.
-	InProgress string
+	TurnIn []string
+	// InProgress is the turn-in NPC's while it is in progress; none when the
+	// definition has no in-progress line.
+	InProgress []string
 }
 
 // clone is a deep copy, so what the catalogue hands out never reaches back
@@ -82,7 +84,11 @@ func (d Definition) clone() Definition {
 	d.Objectives = slices.Clone(d.Objectives)
 	for i := range d.Objectives {
 		d.Objectives[i].Filter = maps.Clone(d.Objectives[i].Filter)
+		d.Objectives[i].Line = slices.Clone(d.Objectives[i].Line)
 	}
 	d.Rewards.Items = slices.Clone(d.Rewards.Items)
+	d.Lines.Offer = slices.Clone(d.Lines.Offer)
+	d.Lines.TurnIn = slices.Clone(d.Lines.TurnIn)
+	d.Lines.InProgress = slices.Clone(d.Lines.InProgress)
 	return d
 }

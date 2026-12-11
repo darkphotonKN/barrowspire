@@ -29,13 +29,16 @@ from the Warden ship with it so the engine can be played.
    **prerequisites**; one or more **objectives**; **quest rewards**; and the NPC's **quest
    lines**: what the giver says offering it (required), what the turn-in NPC says when it is
    ready to turn in (required), and what the turn-in NPC says while it is still in progress
-   (optional). Each quest line is one passage, shown whole.
+   (optional). A quest line is one passage, or several **pages** in order, shown one at a time
+   (R55); the golden carries every line as its pages (R8). A line written as pages has at least
+   one, and none is blank; a definition breaking this stops startup (R6). (Owner, 2026-12-11, at
+   the browser check: "support multi-segment NPC dialogue".)
 3. Prerequisites are any of: a list of quests that must be done; a minimum character level. A
    definition with none is open to every character.
 4. An objective holds a fact kind, a filter (attribute names with the values they must equal), a
    count of 1 or more, and a **label** shown to the player beside its progress. An `npc_talked`
-   objective also names its NPC in its filter and holds that NPC's **line** about the quest; an
-   objective of another kind holds no line. A definition breaking this stops startup (R6).
+   objective also names its NPC in its filter and holds that NPC's **line** about the quest, one
+   passage or several pages as a quest line (R2); an objective of another kind holds no line. A definition breaking this stops startup (R6).
    (Owner, 2026-12-11, at the browser check.)
 5. Quest rewards are any of: gold (a positive amount), experience (a positive amount), items (a
    list of item template ids with quantities). A quest may give none.
@@ -277,7 +280,9 @@ from the Warden ship with it so the engine can be played.
       line, and the Confessor's line for its objective. (Owner, 2026-12-11.)
     - A story quest: the Gravedigger asks who rang the chapel bell in the night; speak with the
       Bellringer, who has his line for its objective, and return. Gold. It has an in-progress
-      line. (Owner, 2026-12-11.)
+      line. (Owner, 2026-12-11.) Its offer and turn-in lines run over two pages and the
+      Bellringer's over three; the kill quest's offer over two (R2). (Owner, 2026-12-11, at the
+      browser check.)
     - A kill quest: kill 10 of one monster archetype found on the Spire's first floor, chosen at
       implementation. Gold, experience and one item.
     - An escape quest, requiring the kill quest done: escape the Spire once. Gold and experience.
@@ -449,6 +454,9 @@ Client
 - [ ] A quest in progress with an in-progress line gets a row at its turn-in NPC showing that
       line and its progress; one without the line gets no row.
 - [ ] A definition missing its offer or turn-in line stops startup.
+- [ ] A quest line, or a talk objective's line, written as a list of pages loads page by page; an
+      empty list or a blank page stops startup; the golden carries every line as a list of its
+      pages, and the client test fails on a line that is not one.
 - [ ] An `npc_talked` objective without an NPC filter or a line, or a line on another kind,
       stops startup.
 - [ ] The NPC a held quest's talk objective names shows a row for it; pressing it shows the

@@ -28,7 +28,7 @@
  */
 
 import { ActionType } from "@/assets/types/client";
-import { questDefinition, type QuestDef, type QuestObjectiveDef, type QuestRewards } from "@/data/quests";
+import { questDefinition, type QuestDef, type QuestLine, type QuestObjectiveDef, type QuestRewards } from "@/data/quests";
 import {
   questsInProgressFor,
   questsOffered,
@@ -62,6 +62,9 @@ export function questRows(view: QuestListView, npcId: string, definitions: Quest
   ];
 }
 
+/** A quest line's pages as one passage. */
+const whole = (line: QuestLine | undefined): string => (line ?? []).join("\n");
+
 /** "Rewards: 150 gold, 300 experience, Superior Heal Potion"; none for a quest that gives nothing (R5). */
 export function rewardsLine(rewards: QuestRewards): string | undefined {
   const given = [
@@ -78,7 +81,7 @@ export function rewardsLine(rewards: QuestRewards): string | undefined {
  * rewards.
  */
 export function offerLine(quest: QuestDef, refusal?: string): string {
-  const said = refusal ? `${quest.quest_lines.offer}\n${refusal}` : quest.quest_lines.offer;
+  const said = refusal ? `${whole(quest.quest_lines.offer)}\n${refusal}` : whole(quest.quest_lines.offer);
   const objectives = quest.objectives.map((o) => (o.count > 1 ? `${o.label}: ${o.count}` : o.label));
   const rewards = rewardsLine(quest.rewards);
   return [said, "", quest.name, ...objectives, ...(rewards ? ["", rewards] : [])].join("\n");
@@ -86,20 +89,20 @@ export function offerLine(quest: QuestDef, refusal?: string): string {
 
 /** The turn-in card's words (R55): the turn-in line, a refusal's words right under it, the quest's name and its quest rewards. */
 export function turnInLine(quest: QuestDef, refusal?: string): string {
-  const said = refusal ? `${quest.quest_lines.turn_in}\n${refusal}` : quest.quest_lines.turn_in;
+  const said = refusal ? `${whole(quest.quest_lines.turn_in)}\n${refusal}` : whole(quest.quest_lines.turn_in);
   const rewards = rewardsLine(quest.rewards);
   return [said, "", quest.name, ...(rewards ? ["", rewards] : [])].join("\n");
 }
 
 /** The talk card's words (R55): what the talk objective's NPC says about the quest, then the quest's name. */
 export function talkLine(quest: QuestDef, objective: QuestObjectiveDef): string {
-  return [objective.line ?? "", "", quest.name].join("\n");
+  return [whole(objective.line), "", quest.name].join("\n");
 }
 
 /** The in-progress card's words (R55): the turn-in NPC's in-progress line, the name, each objective's `n / count`. */
 export function progressLine(held: HeldQuestView): string {
   const objectives = held.objectives.map((o) => `${o.label}: ${o.progress} / ${o.count}`);
-  return [held.definition.quest_lines.in_progress ?? "", "", held.definition.name, ...objectives].join("\n");
+  return [whole(held.definition.quest_lines.in_progress), "", held.definition.name, ...objectives].join("\n");
 }
 
 /** The commands a quest card sends, whose refusals it shows and clears (R55). */
