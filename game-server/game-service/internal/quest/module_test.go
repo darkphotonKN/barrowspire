@@ -358,8 +358,9 @@ func listOf(t *testing.T, payload map[string]interface{}) QuestList {
 	t.Helper()
 	held, _ := payload["held"].([]HeldQuest)
 	available, _ := payload["available"].([]string)
+	boardDone, _ := payload["board_done"].([]string)
 	limit, _ := payload["cap"].(int)
-	return QuestList{Held: held, Available: available, Cap: limit}
+	return QuestList{Held: held, Available: available, BoardDone: boardDone, Cap: limit}
 }
 
 func (r *questRig) accept(questID string) error {
@@ -702,17 +703,18 @@ func (f *fakeStore) snapshot(characterID uuid.UUID) map[string]StoredQuest {
 	return out
 }
 
-// The quest list on the wire, as the client reads it (R28): held quests with
-// state and progress, available ids, and the cap; empty lists, never null.
+// The quest list on the wire, as the client reads it (R28; FS-S7HGK §D R16):
+// held quests with state and progress, available ids, the board quests done
+// this period, and the cap; empty lists, never null.
 func TestQuestList_Payload_WireShape(t *testing.T) {
-	list := QuestList{Held: []HeldQuest{{QuestID: "thin_the_dead", State: StateReady, Progress: []int{10}}}, Available: []string{"a_word_with_the_confessor"}, Cap: QuestCap}
+	list := QuestList{Held: []HeldQuest{{QuestID: "thin_the_dead", State: StateReady, Progress: []int{10}}}, Available: []string{"a_word_with_the_confessor"}, BoardDone: []string{"wolves"}, Cap: QuestCap}
 	encoded, err := json.Marshal(list.payload())
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"held":[{"quest_id":"thin_the_dead","state":"ready_to_turn_in","progress":[10]}],"available":["a_word_with_the_confessor"],"cap":20}`, string(encoded))
+	assert.JSONEq(t, `{"held":[{"quest_id":"thin_the_dead","state":"ready_to_turn_in","progress":[10]}],"available":["a_word_with_the_confessor"],"board_done":["wolves"],"cap":20}`, string(encoded))
 
-	empty, err := json.Marshal(testQuests().listOfLocked(newTracker(uuid.New(), nil), 0).payload())
+	empty, err := json.Marshal(testQuests().listOfLocked(newTracker(uuid.New(), nil), 0, boardPosting{}).payload())
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"held":[],"available":["chapel","first"],"cap":20}`, string(empty))
+	assert.JSONEq(t, `{"held":[],"available":["chapel","first"],"board_done":[],"cap":20}`, string(empty))
 }
 
 // byMemberTracker is the member's seated tracker, nil for none.
@@ -723,4 +725,212 @@ func (s *seats) byMemberTracker(memberID uuid.UUID) *tracker {
 		return current.tracker
 	}
 	return nil
+}
+
+// ---- the notice board: FS-S7HGK §C R9–R14, §D R16; ADR-0127. I-S7HGK-3 ----
+
+// fakeClock is a clock a test sets and moves.
+type fakeClock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func (c *fakeClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *fakeClock) advance(by time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at = c.at.Add(by)
+}
+
+// boardRig is a quest rig over the warden's quests and a tier of four board
+// quests of four kinds, the member at level 1 standing by the warden and the
+// notice board, the clock at noon UTC+8 on 2026-12-11. period is its board
+// period, posted the character's posting in it, unposted the tier's one
+// board quest left out.
+type boardRig struct {
+	*questRig
+	clock    *fakeClock
+	period   int
+	posted   []string
+	unposted string
+}
+
+func newBoardRig(t *testing.T) *boardRig {
+	t.Helper()
+	rig := newQuestRig(t)
+	definitions := append(testQuests().All(),
+		boardQuest("wolves", facts.KindMonsterKilled, 1, 4),
+		boardQuest("errand", facts.KindNPCTalked, 1, 4),
+		boardQuest("first_floor", facts.KindFloorPassed, 1, 4),
+		boardQuest("wager", facts.KindRunEscaped, 1, 4),
+	)
+	for i := range definitions {
+		if definitions[i].IsBoardQuest() {
+			definitions[i].Rewards = Rewards{Gold: 100}
+		}
+	}
+	rig.module.catalogue = newCatalogue(definitions)
+	clock := &fakeClock{at: time.Date(2026, 12, 11, 12, 0, 0, 0, taipei)}
+	rig.module.now = clock.now
+	rig.game.inReach[noticeBoard] = true
+
+	board := &boardRig{questRig: rig, clock: clock, period: defaultBoardPeriods.number(clock.now())}
+	board.posted = rig.module.catalogue.posting(board.period, rig.character, 1).quests
+	for _, id := range []string{"errand", "first_floor", "wager", "wolves"} {
+		if !slices.Contains(board.posted, id) {
+			board.unposted = id
+		}
+	}
+	require.Len(t, board.posted, 3)
+	require.NotEmpty(t, board.unposted)
+	return board
+}
+
+// boardStored stores a board quest's row under completion.
+func (r *boardRig) boardStored(state State, questID string, completion int) {
+	r.store.put(StoredQuest{CharacterID: r.character, MemberID: r.member, QuestID: questID, State: state, Progress: []int{0}, Completion: completion, AcceptanceID: uuid.New()})
+}
+
+// The quest list offers the character's posting of the board and no other
+// board quest; every other quest as ever (R9).
+func TestQuestList_BoardQuests_OnlyThePostingAvailable(t *testing.T) {
+	rig := newBoardRig(t)
+
+	list := rig.seat(t)
+
+	want := append([]string{"chapel", "first"}, rig.posted...)
+	assert.ElementsMatch(t, want, list.Available)
+	assert.NotContains(t, list.Available, rig.unposted)
+	assert.Empty(t, list.BoardDone)
+}
+
+// The RED of the issue: accepting a posted board quest stores it in progress
+// at 0 with completion number n, the board period now (R11).
+func TestAccept_PostedBoardQuest_StoredWithThePeriodAsCompletion(t *testing.T) {
+	rig := newBoardRig(t)
+	rig.seat(t)
+
+	require.NoError(t, rig.accept(rig.posted[0]))
+
+	row, stored := rig.store.row(rig.character, rig.posted[0])
+	require.True(t, stored)
+	assert.Equal(t, StateInProgress, row.State)
+	assert.Equal(t, []int{0}, row.Progress)
+	assert.Equal(t, rig.period, row.Completion)
+	assert.Greater(t, row.Completion, 20000, "a period number, never 1")
+	list := rig.awaitList(t)
+	assert.Equal(t, []HeldQuest{{QuestID: rig.posted[0], State: StateInProgress, Progress: []int{0}}}, list.Held)
+	assert.NotContains(t, list.Available, rig.posted[0], "held: not available")
+}
+
+// A board quest not posted, held, or done this period is refused
+// not_available, nothing stored (R9).
+func TestAccept_BoardQuestNotAvailable_RefusedNotAvailable(t *testing.T) {
+	cases := []struct {
+		name    string
+		quest   func(r *boardRig) string
+		arrange func(r *boardRig)
+	}{
+		{name: "not posted", quest: func(r *boardRig) string { return r.unposted }},
+		{name: "held", quest: func(r *boardRig) string { return r.posted[0] }, arrange: func(r *boardRig) { r.boardStored(StateInProgress, r.posted[0], r.period) }},
+		{name: "done this period", quest: func(r *boardRig) string { return r.posted[0] }, arrange: func(r *boardRig) { r.boardStored(StateDone, r.posted[0], r.period) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := newBoardRig(t)
+			if tc.arrange != nil {
+				tc.arrange(rig)
+			}
+			list := rig.seat(t)
+			assert.NotContains(t, list.Available, tc.quest(rig))
+			before := rig.store.snapshot(rig.character)
+
+			err := rig.accept(tc.quest(rig))
+
+			assert.Equal(t, ReasonNotAvailable, reasonOf(err))
+			assert.Equal(t, before, rig.store.snapshot(rig.character))
+		})
+	}
+}
+
+// Abandon deletes a board quest's row as any abandon does; taking it again
+// the same period stores completion n again: the same instance and key
+// (R14).
+func TestAbandon_BoardQuest_DeletedAndAcceptedAgainUnderTheSamePeriod(t *testing.T) {
+	rig := newBoardRig(t)
+	rig.seat(t)
+	require.NoError(t, rig.accept(rig.posted[1]))
+	rig.awaitList(t)
+
+	require.NoError(t, rig.abandon(rig.posted[1]))
+	_, stored := rig.store.row(rig.character, rig.posted[1])
+	assert.False(t, stored, "abandon deletes the row")
+	assert.Contains(t, rig.awaitList(t).Available, rig.posted[1], "posted again with no state")
+
+	rig.clock.advance(time.Hour)
+	require.NoError(t, rig.accept(rig.posted[1]))
+	row, _ := rig.store.row(rig.character, rig.posted[1])
+	assert.Equal(t, rig.period, row.Completion)
+}
+
+// A board quest held from an earlier period that is no longer posted stays
+// held: in the list, counting, and ready to turn in at the board (R13).
+func TestQuestList_HeldBoardQuestOutOfThePosting_StaysHeldAndCounts(t *testing.T) {
+	rig := newBoardRig(t)
+	rig.boardStored(StateInProgress, rig.unposted, rig.period-1)
+	def, _ := rig.module.catalogue.Definition(rig.unposted)
+
+	list := rig.seat(t)
+
+	held := []string{}
+	for _, q := range list.Held {
+		held = append(held, q.QuestID)
+	}
+	assert.Contains(t, held, rig.unposted)
+	assert.NotContains(t, list.Available, rig.unposted)
+
+	rig.module.ConsumeFact(facts.Fact{Kind: def.Objectives[0].Kind, MemberID: rig.member, CharacterID: rig.character, Attributes: map[string]string{}, Count: 1})
+	progress, ok := rig.messenger.await()
+	require.True(t, ok)
+	assert.Equal(t, rig.unposted, progress.payload["quest_id"])
+	assert.Equal(t, string(StateReady), progress.payload["state"])
+}
+
+// board_done is the board quests done under the current period, posted or
+// not, and none done in an earlier one (R16).
+func TestQuestList_BoardDone_OnlyThoseDoneThisPeriod(t *testing.T) {
+	rig := newBoardRig(t)
+	rig.boardStored(StateDone, rig.posted[0], rig.period)
+	rig.boardStored(StateDone, rig.unposted, rig.period)
+	rig.boardStored(StateDone, rig.posted[1], rig.period-1)
+	rig.stored(StateDone, "first", 3, 1)
+
+	list := rig.seat(t)
+
+	want := []string{rig.posted[0], rig.unposted}
+	slices.Sort(want)
+	assert.Equal(t, want, list.BoardDone)
+	assert.NotContains(t, list.Available, rig.posted[0])
+}
+
+// Board quests count toward the cap: at QuestCap held, a posted board quest
+// is refused log_full (R14).
+func TestAccept_BoardQuestAtTheCap_LogFull(t *testing.T) {
+	rig := newBoardRig(t)
+	board := slices.DeleteFunc(rig.module.catalogue.All(), func(d Definition) bool { return !d.IsBoardQuest() })
+	rig.fill(QuestCap - 1)
+	rig.module.catalogue = newCatalogue(append(rig.module.catalogue.All(), board...))
+	rig.boardStored(StateInProgress, rig.posted[0], rig.period)
+	rig.seat(t)
+
+	err := rig.accept(rig.posted[1])
+
+	assert.Equal(t, ReasonLogFull, reasonOf(err))
+	_, stored := rig.store.row(rig.character, rig.posted[1])
+	assert.False(t, stored)
 }

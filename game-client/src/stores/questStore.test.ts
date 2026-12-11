@@ -69,6 +69,25 @@ describe("the quest store (FS-VHYYH R58)", () => {
     expect(cap).toBe(20);
   });
 
+  it("should keep the board quests done this period from a quest list, and none before one (FS-S7HGK R16)", () => {
+    const store = createQuestStore();
+    expect(store.getState().board_done).toEqual([]);
+    store.getState().apply(list({ board_done: ["wolves_at_the_fold"] }));
+    expect(store.getState().board_done).toEqual(["wolves_at_the_fold"]);
+    store.getState().apply(list({ board_done: [] }));
+    expect(store.getState().board_done).toEqual([]);
+  });
+
+  it("should read a quest list without board_done as none done, and let it go on clear (FS-S7HGK R16)", () => {
+    const store = createQuestStore();
+    store.getState().apply(list({ board_done: ["wolves_at_the_fold"] }));
+    store.getState().apply({ held: [], available: [], cap: 20 });
+    expect(store.getState().board_done).toEqual([]);
+    store.getState().apply(list({ board_done: ["wolves_at_the_fold"] }));
+    store.getState().clear();
+    expect(store.getState().board_done).toEqual([]);
+  });
+
   it("should replace the whole list with the next one", () => {
     const store = createQuestStore();
     store.getState().apply(list());
@@ -492,6 +511,10 @@ describe("the quest messages' guards (FS-VHYYH R28, R29)", () => {
     expect(isQuestList({ ...list(), held: null })).toBe(false);
     expect(isQuestList({ ...list(), available: [7] })).toBe(false);
     expect(isQuestList({ ...list(), cap: "20" })).toBe(false);
+    expect(isQuestList({ ...list(), board_done: ["wolves_at_the_fold"] })).toBe(true);
+    expect(isQuestList({ ...list(), board_done: [7] })).toBe(false);
+    expect(isQuestList({ ...list(), board_done: "wolves_at_the_fold" })).toBe(false);
+    expect(isQuestList({ ...list(), board_done: null })).toBe(false);
     expect(
       isQuestList({
         ...list(),

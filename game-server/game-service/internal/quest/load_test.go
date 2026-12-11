@@ -390,10 +390,10 @@ func TestAvailableTo_LevelRange_InclusiveAndZeroUnbounded(t *testing.T) {
 		level     int
 		available bool
 	}{{1, false}, {2, true}, {4, true}, {5, false}} {
-		assert.Equal(t, tt.available, availableTo(def, nil, tt.level), "level %d", tt.level)
+		assert.Equal(t, tt.available, availableTo(def, nil, tt.level, boardPosting{}), "level %d", tt.level)
 	}
-	assert.True(t, availableTo(open, nil, 99), "max_level 0: no upper bound")
-	assert.False(t, availableTo(open, nil, 1), "min_level still holds")
+	assert.True(t, availableTo(open, nil, 99, boardPosting{}), "max_level 0: no upper bound")
+	assert.False(t, availableTo(open, nil, 1, boardPosting{}), "min_level still holds")
 }
 
 func TestLoadFrom_UnknownID_NotFound(t *testing.T) {
