@@ -31,21 +31,6 @@ vi.mock("@/render/world", async (importOriginal) => {
     addProp: vi.fn(real.addProp),
   };
 });
-// One board quest beside the golden's (FS-S7HGK): the shipped pool is another slice's, so the board's card
-// and mark are pinned here on a notice of the test's own. Every other quest reads as the golden has it.
-vi.mock("@/data/quests", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/data/quests")>();
-  const notice = {
-    ...real.questDefinition("thin_the_dead")!,
-    id: "fixture_wolves",
-    name: "Wolves at the Fold",
-    giver: "notice_board",
-    turn_in: "notice_board",
-    poster: "cottar",
-    quest_lines: { offer: ["Wolves at the fold again."], turn_in: ["The fold sleeps."], in_progress: ["Still they howl."] },
-  };
-  return { ...real, questDefinition: (id: string) => (id === notice.id ? notice : real.questDefinition(id)) };
-});
 vi.mock("@/render/iso", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/render/iso")>();
   return { ...real, addUprightBlock: vi.fn(real.addUprightBlock) };
@@ -2349,7 +2334,7 @@ describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
 
   // FS-S7HGK R22, R23: its rows between its line and Leave, a done one faint, redrawn by a fresh list
   it("should list the board's quests between its line and Leave, and redraw them as a fresh list lands", () => {
-    useQuestStore.getState().apply({ held: [], available: ["fixture_wolves"], cap: 20 });
+    useQuestStore.getState().apply({ held: [], available: ["board_the_cottars_wolves"], cap: 20 });
     const { hub: raw, ui, answer, keys } = hubOnStage();
     vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
     const shown: (import("@/ui/uiBridge").ShownDialogue | null)[] = [];
@@ -2363,13 +2348,13 @@ describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
 
     answer(keys.e);
     expect(labels()).toEqual([
-      ["Wolves at the Fold", "actionable"],
+      ["The Cottar's Wolves", "actionable"],
       ["Leave", "cancel"],
     ]);
 
-    useQuestStore.getState().apply({ held: [], available: [], board_done: ["fixture_wolves"], cap: 20 });
+    useQuestStore.getState().apply({ held: [], available: [], board_done: ["board_the_cottars_wolves"], cap: 20 });
     expect(labels()).toEqual([
-      ["Wolves at the Fold (done)", "faint"],
+      ["The Cottar's Wolves (done)", "faint"],
       ["Leave", "cancel"],
     ]);
     useQuestStore.setState({ held: [], available: [], board_done: [], cap: 0, refusal: null });
@@ -3442,15 +3427,15 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       const mark = hub.npcs.get("board")!.questMark!;
       const list = (over: Partial<import("@/assets/types/client").QuestListPayload>) => ({ held: [], available: [], cap: 20, ...over });
 
-      useQuestStore.getState().apply(list({ available: ["fixture_wolves"] }));
+      useQuestStore.getState().apply(list({ available: ["board_the_cottars_wolves"] }));
       expect(mark.visible).toBe(true);
       const offered = mark.calls.filter((c) => c === "clear").length;
 
-      useQuestStore.getState().apply(list({ held: [{ quest_id: "fixture_wolves", state: "ready_to_turn_in", progress: [15] }] }));
+      useQuestStore.getState().apply(list({ held: [{ quest_id: "board_the_cottars_wolves", state: "ready_to_turn_in", progress: [5] }] }));
       expect(mark.visible).toBe(true);
       expect(mark.calls.filter((c) => c === "clear").length).toBe(offered + 1);
 
-      useQuestStore.getState().apply(list({ board_done: ["fixture_wolves"] }));
+      useQuestStore.getState().apply(list({ board_done: ["board_the_cottars_wolves"] }));
       expect(mark.visible).toBe(false);
       useQuestStore.setState({ held: [], available: [], board_done: [], cap: 0, refusal: null });
     });

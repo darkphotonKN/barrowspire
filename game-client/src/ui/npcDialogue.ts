@@ -23,11 +23,11 @@ export interface DialogueCardRow {
   label: string;
   colour: number;
   onPick: () => void;
-  /** Whether it can be picked now, read live; omitted means always. */
+  /** Whether it can be picked now, read live; omitted means always. An inert row never can. */
   enabled?: () => boolean;
   /**
-   * A row that only tells, never picked (the notice board's done row, FS-S7HGK R22): no hover, and a press
-   * on it is not told refused. Give it `enabled` false, so it is drawn dim.
+   * A row that only tells, never picked (the notice board's done row, FS-S7HGK R22): drawn dim, no hover,
+   * and a press on it is not told refused. `inert` alone is enough; any `enabled` it is given is ignored.
    */
   inert?: boolean;
 }
@@ -148,7 +148,7 @@ export function showDialogueCard(scene: CardStage, spec: DialogueCardSpec): Dial
       onPick: row.onPick,
       name: `choice-${row.id}`,
       origin: { x: 0, y: 0 },
-      enabled: row.enabled,
+      enabled: row.inert ? () => false : row.enabled,
       hit: { width: WIDTH - 12, height: ROW_H },
       tones: spec.tones,
       feedback: row.inert ? undefined : spec.feedback,
