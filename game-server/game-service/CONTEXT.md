@@ -927,10 +927,11 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   **pages**, shown one at a time; the golden carries every one as its list of pages. Not the NPC's own dialogue, which is the
   client's.
 - **Available** — said of a quest a character could accept now: it has a definition, the character
-  has no quest state for it, and every prerequisite holds. A quest that is not available is never
+  has no quest state for it, and every prerequisite holds (a board quest: FS-S7HGK R9). A quest that is not available is never
   sent to the client.
 - **Quest list** — what the server sends a connection about its character's quests: each held
-  quest's state and progress, and the ids of the available ones. Sent at a seat and after a quest
+  quest's state and progress, the ids of the available ones, and (`board_done`) the board quests
+  done in the current board period. Sent at a seat and after a quest
   command; never in the tick snapshot.
 - **NPC id** — an NPC's stable identifier in map data and on the wire, apart from its display name
   and its function. Quest definitions name NPCs by it.
@@ -953,21 +954,32 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   **party bonus** scale; none of them touch a collect chance.
 - **Board quest** (FS-S7HGK, ADR-0127; locked 2026-12-11, not built) — a quest whose giver is the
   **notice board**; it is turned in there too. The board's **pool** is every board quest. Unlike
-  every other quest it may be done again: once per **board period**, each **posting** a fresh
-  instance whose completion number is that period. No prerequisites, no talk steps, no
-  `in_order`, no delivery items; it takes a slot under the cap like any held quest.
+  every other quest it may be done again: once per **board period**, each posting a fresh instance
+  whose completion number is that period. It may use every objective kind and `in_order`, but no
+  quest prerequisites; its **level range** is its tier. A town **commission** in the player's words;
+  in code it stays a board quest.
+- **Poster** (`poster`) — the NPC who pinned a board quest's notice, shown as "Posted by <name>". A
+  board quest with none is a plain notice, the town's own. Not its giver (always the board) and not
+  its turn-in NPC.
+- **Level range** (`min_level`, `max_level`) — the levels at which a quest can be available, both
+  inclusive, 0 meaning no bound. `max_level` is FS-S7HGK's, for any quest.
+- **Commission kind** — what a board quest asks, read from its first objective: `delivery`,
+  `collect`, `kill`, `errand` (a talk), `climb` (`floor_passed`) or `wager` (`run_escaped`). Used
+  only to keep a day's posting varied; never stored, never sent.
 - **Board period** — one span of the board's rotation, from one **rollover** to the next (a day
-  from 00:00 UTC+8 at first; the hour, zone and length are tunables), numbered from the Unix
-  epoch. The **period number** names a board quest's instance in its reward keys. *Avoid*
-  "rotation" for it in code: rotation is a sprite's turn.
-- **Rollover** — the moment one board period ends and the next begins. The posting changes, and
-  each pod sends its seated players a fresh **quest list**. Nothing is scheduled or stored: every
-  pod reads it from its clock.
-- **Posted quest** — a board quest the notice board shows in the current board period: a fixed
-  number drawn from the pool by the period number alone, the same on every pod. Only a posted
-  quest can be accepted; a held one rotated off stays held and is turned in as ever. Not a
-  marketplace **listing**, which the client also calls "posted"; never "pinned" (the client's
-  *avoid* for a tracked quest) and never "notice" (a screen line).
+  from 00:00 UTC+8 at first; the hour, zone and length are tunables), numbered from the Unix epoch.
+  The **period number** names a board quest's instance in its reward keys. *Avoid* "rotation" for
+  it in code: rotation is a sprite's turn.
+- **Rollover** — the moment one board period ends and the next begins. Each pod sends each of its
+  seated players their own fresh **quest list**. Nothing is scheduled or stored: every pod reads it
+  from its clock.
+- **Posting** — the board quests the notice board shows one character in the current board period:
+  three drawn from the board quests whose level range holds the character's current level, by the
+  period number and the character's id alone, the same on every pod, no two of one commission kind
+  while another is left. A **posted quest** is one in it. Only a posted quest can be accepted; a held
+  one that leaves the posting stays held and is turned in as ever. Not a marketplace **listing**,
+  which the client also calls "posted"; never "pinned" (the client's *avoid* for a tracked quest) and
+  never "notice" alone (a screen line).
 - *Not a quest:* the mercenary's **contract** and its **Mark** (FS-4EC7Z) are an encounter with its
   own rules. *Avoid* "contract", "mission", "task" and "bounty" for a quest.
 

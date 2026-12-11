@@ -1079,8 +1079,12 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   `notice_board` that is drawn as a baked prop, never a person: its card is titled "Notice Board",
   has no bust, and lists its **board quests** (game-service's term) as any NPC's card lists
   quests. Always in full: "board" alone is the leaderboard's or the sound board's, and a
-  **notice** is a screen line. Which quests are **posted** and the **rollover** are the server's;
-  the client draws the quest list it is sent and keeps no clock for it.
+  **notice** is a screen line. Which quests are **posted** to this character and the **rollover**
+  are the server's; the client draws the quest list it is sent and keeps no clock for it.
+- **Done row** (FS-S7HGK R22): a row on the notice board's card for a board quest done in the
+  current board period, "<name> (done)", faint, taking no press. The board's card alone has them.
+- **Posted by**: the line under a board quest's name, on its offer card and in the quest log,
+  naming its **poster** (game-service's term).
 - The client shows progress as the server sends it and never counts a fact itself; quest items
   are drawn from it, never kept.
 

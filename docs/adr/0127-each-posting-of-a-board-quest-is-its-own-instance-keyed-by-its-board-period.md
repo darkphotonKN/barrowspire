@@ -14,7 +14,8 @@ which holds unchanged: this ADR says what a board quest's completion number is.
 
 ## Context
 
-The owner asked for a notice board in the town that posts quests and "may refresh on a schedule".
+The owner asked for a notice board in the town that posts quests and "may refresh on a schedule",
+then that each character see their own board, drawn from the board quests that suit their level.
 FS-VHYYH made every quest once-only: a done quest keeps its `quest_states` row and is never
 available again (R20, R27), and the completion number in every reward key is 1. A board quest has
 to be taken again on a later day, so two things had to be settled: how every pod agrees on what
@@ -38,17 +39,18 @@ Recorded without adversarial review.
 
 ## Decision
 
-1. **The board's rotation is read from the date.** Time is cut into **board periods** at a tunable
-   hour in a tunable zone (00:00 at UTC+8, one day long at first), numbered from the Unix epoch.
-   The quests posted in a period are a pure function of its number and the board's pool of quest
+1. **The board's rotation is read from the date, per character.** Time is cut into **board
+   periods** at a tunable hour in a tunable zone (00:00 at UTC+8, one day long at first), numbered
+   from the Unix epoch. A character's **posting** in a period is a pure function of the period
+   number, the character's id, the character's current level and the board's pool of quest
    definitions: the same on every pod and after every restart, with nothing stored and nothing
-   scheduled.
+   scheduled. Each character sees their own board, fixed for the day unless their level changes it.
 2. **Each posting is its own instance, keyed by its board period.** A board quest's completion
    number is the number of the board period it was accepted in, so its reward keys carry the
    period in the completion number's place. The key format, the columns and the migrations are
    unchanged. Every other quest's completion number stays 1.
-3. **Once per period, read from quest state.** A board quest is available when it is posted now
-   and the character holds no row for it, or holds one that is **done** under an earlier period.
+3. **Once per period, read from quest state.** A board quest is available when it is in the
+   character's posting now and the character holds no row for it, or holds one that is **done** under an earlier period.
    Taking it again turns that done row into a fresh instance: in progress, progress 0, the current
    period as its completion number, a new acceptance id. A done row under the current period
    blocks it until the next.
@@ -58,8 +60,12 @@ Recorded without adversarial review.
 
 ## Consequences
 
-- No new table, column, migration, scheduler or leader. A pod knows the posting from its clock and
-  the definitions alone; at the rollover each pod sends its seated players a fresh quest list.
+- No new table, column, migration, scheduler or leader. A pod knows a character's posting from its
+  clock, the character's id and level, and the definitions alone. At the rollover each pod sends
+  each of its seated players their own fresh quest list.
+- The posting uses the current level, never the level at the period's start, which nothing keeps.
+  A level-up mid-period can therefore change what is offered that day. Held and done quests are
+  unaffected.
 - Rewards of different postings can never share a key, and a posting's key is the same on every
   try, abandon and pod, so ADR-0123's replay protection carries over whole.
 - No special rule for abandoning a repeat: the instance is named by its period, not by a count
