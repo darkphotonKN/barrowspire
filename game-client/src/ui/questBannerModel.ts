@@ -37,10 +37,12 @@ export const QUEST_BANNER = {
   /** Kept clear of the view's sides. */
   margin: 16,
   /**
-   * Over the HUD (1000) and the arrival card (960, 961), under every window: the gear overlay (1100),
-   * the party panel, the tree, the book, the quest log (1400), the record, the letter, the menu.
+   * Over the HUD (1000), the arrival card (960, 961), the gear overlay (1100), the party panel, the tree,
+   * the book, the quest log (1400) and the notice board window (1450), so a turn-in made at the board shows
+   * its banner over it (owner, 2026-12-12); under the settlement record (1600), the letter (1800), the menu
+   * (2000) and every tip (2200). It takes no pointer, so standing over a window costs it nothing.
    */
-  depth: 1050,
+  depth: 1460,
   /** Its entrance: a fade in as it settles down from `enterDrop` px above and from `enterScale`. */
   enterMs: 220,
   enterDrop: 12,

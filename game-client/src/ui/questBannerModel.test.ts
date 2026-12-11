@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { NOTICE_BOARD_DEPTH } from "./NoticeBoardPanel";
+import { RECORD_DEPTH } from "./SettlementRecord";
 import { UI_EFFECTS } from "@/audio/uiSounds";
 import { QUEST_BANNER, QuestBannerQueue, questBannerPlate, type BannerTimer, type ShownBanner } from "./questBannerModel";
 
@@ -158,9 +160,10 @@ describe("questBannerPlate (FS-VHYYH R57, owner 2026-12-11)", () => {
     expect(QUEST_BANNER.top).toBeGreaterThanOrEqual(100 + 22 + 8);
   });
 
-  it("should sit over the HUD (1000) and under every window (the gear overlay's 1100 first)", () => {
-    expect(QUEST_BANNER.depth).toBeGreaterThan(1000);
-    expect(QUEST_BANNER.depth).toBeLessThan(1100);
+  // owner, 2026-12-12: a turn-in made at the notice board shows its banner over the board, not under it
+  it("should sit over the quest log and the notice board window, and under the settlement record, the letter and the menu", () => {
+    expect(QUEST_BANNER.depth).toBeGreaterThan(NOTICE_BOARD_DEPTH);
+    expect(QUEST_BANNER.depth).toBeLessThan(RECORD_DEPTH);
   });
 
   it("should play an interface effect already loaded, not a new file", () => {

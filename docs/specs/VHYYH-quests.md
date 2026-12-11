@@ -343,7 +343,9 @@ from the Warden ship with it so the engine can be played.
       after another, never overlapping. Only the turn-in itself shows it: its `quest_rewarded`
       carries `at_turn_in: true`, and owed rewards paid at a later seat carry `false` and show
       none; never the quest list sent at a seat or a reconnect, nor a quest made ready. (Owner,
-      2026-12-11, at the browser check.)
+      2026-12-11, at the browser check.) *(Owner, 2026-12-12: the banner now stands over the quest log and the notice
+      board window too, so a turn-in made at the board shows it; still under the settlement record, the
+      letter and the menu.)*
     - While the world's arrival card (a floor's or a place's) is up, the banner, its chime and
       every notice line wait; once the card has fully left they show in the order they came, the
       banner and its ready line at the same moment. With no card up nothing waits. A card that
