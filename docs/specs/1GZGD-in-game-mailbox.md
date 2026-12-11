@@ -1584,3 +1584,11 @@ C6. **The letter's body is as crisp as the rest of the HUD's text** at every ren
 ## Change: The whole corner row is knockout → FS-7TQN4
 
 ## Change: The corner row is embossed → FS-S8Z2Y
+
+## Change: A system letter's sender reads "System"
+
+> Status: shipped · Date: 2026-12-11
+
+The owner, at the FS-VHYYH browser check: a `system` letter (the welcome, an owed quest reward's
+letter) named "The Spire" as its sender, the game's enemy. R36's sender for `system` now reads
+"System"; `official` stays "The Barrowspire Wardens".

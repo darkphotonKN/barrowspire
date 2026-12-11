@@ -236,7 +236,7 @@ describe("letterDetail (R36, R37, S8)", () => {
       NOW,
     );
     expect(detail.title).toBe("A word from the Wardens");
-    expect(detail.sender).toBe("The Spire");
+    expect(detail.sender).toBe("System");
     expect(detail.sent).toBe(sentDate(at(NOW - HOUR)));
     expect(detail.expiry).toEqual({ text: "2 days left", warning: true });
     expect(detail.body).toBe("Rest well.");

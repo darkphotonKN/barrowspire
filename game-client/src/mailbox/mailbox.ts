@@ -39,7 +39,7 @@ function stashNeeds(slots: number): string {
 
 /** Who a letter is from, as the panel names them (R36). */
 export function senderName(sender: Letter["sender"]): string {
-  return sender === "official" ? "The Barrowspire Wardens" : "The Spire";
+  return sender === "official" ? "The Barrowspire Wardens" : "System";
 }
 
 /** Days left at or under which the panel warns (R36). */
