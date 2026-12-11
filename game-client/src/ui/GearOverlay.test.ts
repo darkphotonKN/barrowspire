@@ -11,7 +11,7 @@ import {
 } from "@/items/itemView";
 import { itemView } from "@/items/itemView";
 import type { ArtLibrary } from "@/render/art/library";
-import { palette } from "@/utils/canvasPalette";
+import { palette, toCss } from "@/utils/canvasPalette";
 import {
   DRAG_THRESHOLD,
   DRINK_HINT,
@@ -28,8 +28,13 @@ import { carriedKeys, type KeyCell } from "./keyCells";
 import { STASH_CAPACITY } from "./stash";
 import { ANVIL_EMPTY_LINE, ENCHANT_LABEL, FORGE_COLD_LINE, FORGE_HINT, FORGE_TITLE } from "./forge";
 import { buildItemTip } from "./itemTip";
+import { QUEST_TAB_EMPTY, type QuestItemsSource } from "./questItemsTab";
+import { HIDES_QUEST, LETTER_QUEST, fixtureDefinitions } from "@/data/questItems.fixture";
+import { carriedQuestItems, type CarriedQuestItem } from "@/stores/questStore";
 import {
   gearPanelLayout,
+  INVENTORY_TAB_GAP,
+  inventoryTabBoxes,
   itemTipRow,
   forgePanelLayout,
   overlayLayout,
@@ -1742,7 +1747,8 @@ describe("GearOverlay, the inventory and the character panel apart (FS-HRH2J § 
   it("should open the inventory alone: the slots, the bag and its title, no stats (C1, C14)", () => {
     const { overlay, shown, left, right } = apartOnStage();
     overlay.show();
-    expect(shown()).toEqual(expect.arrayContaining(["INVENTORY", "BAG", "1 / 30"]));
+    // the plain inventory's bag area wears its tabs, Bag and Quest, where the word BAG stood (FS-JSMBB R15)
+    expect(shown()).toEqual(expect.arrayContaining(["INVENTORY", "Bag", "Quest", "1 / 30"]));
     expect(shown()).not.toContain("CHARACTER");
     expect(shown()).not.toContain("Ignis");
     expect(shown()).not.toContain("GEAR");
@@ -1770,13 +1776,13 @@ describe("GearOverlay, the inventory and the character panel apart (FS-HRH2J § 
     const { overlay, shown, input } = apartOnStage();
     overlay.show();
     overlay.toggleCharacter();
-    expect(shown()).toEqual(expect.arrayContaining(["INVENTORY", "CHARACTER", "Ignis", "BAG"]));
+    expect(shown()).toEqual(expect.arrayContaining(["INVENTORY", "CHARACTER", "Ignis", "Bag"]));
     expect(input.listenerCount("pointerdown")).toBe(1);
 
     overlay.toggle();
     expect(overlay.isInventoryOpen()).toBe(false);
     expect(shown()).toContain("Ignis");
-    expect(shown()).not.toContain("BAG");
+    expect(shown()).not.toContain("Bag");
     expect(input.listenerCount("pointerdown")).toBe(1);
 
     overlay.toggleCharacter();
@@ -2420,7 +2426,9 @@ function sortOnStage(o: { held?: string | null; bag?: ItemState[]; stash?: ItemS
   const stashCell = (index: number, count = stash.length) => centre(stashPanelLayout(left, count).cells[index].rect);
   const trash = () => centre(g().trash);
   /** The sort button's box: beside the word and clear of the count, each 10 px wide and tall as this stage draws text. */
-  const sortBox = () => sortBeside(g(), { w: 10, h: 10 }, 10)!;
+  // after the word BAG in stash and forge mode, after the tabs Bag and Quest in the plain inventory (FS-JSMBB R15)
+  const sortBox = () =>
+    sortBeside(g(), { w: overlay.isStashOpen() || overlay.isForgeOpen() ? 10 : 10 + INVENTORY_TAB_GAP + 10, h: 10 }, 10)!;
   const sort = () => centre(sortBox());
   /** The amber outlines standing now: the sort button's box while sorting is on (the trash's edge only in a drag). */
   const litBoxes = () =>
@@ -2774,7 +2782,8 @@ describe("GearOverlay sort button beside BAG (FS-HRH2J § Change: Sort by type, 
     overlay.updateInventory(stored);
     overlay.show();
     const g = gearPanelLayout(overlayLayout(1080, 720).right, stored.length);
-    const box = sortBeside(g, { w: 10, h: 10 }, 10)!;
+    // after the plain inventory's tabs, Bag and Quest (FS-JSMBB R15)
+    const box = sortBeside(g, { w: 10 + INVENTORY_TAB_GAP + 10, h: 10 }, 10)!;
     expect(() => s.press(box.x + 10, box.y + 10, 0)).not.toThrow();
     expect(overlay.isSortedByType()).toBe(true);
   });
@@ -3798,5 +3807,253 @@ describe("GearOverlay key cells (FS-310T5 §B R9–R15)", () => {
 
     overlay.updateKeys(stair);
     expect(shown()).toContain("2 / 30");
+  });
+});
+
+describe("GearOverlay Quest tab (FS-JSMBB §C R15–R22)", () => {
+  /** The quest items carried for these held quests, as the quest store's selector reads them. */
+  const carried = (...held: { quest_id: string; progress: number[] }[]): CarriedQuestItem[] =>
+    carriedQuestItems({ held: held.map((h) => ({ ...h, state: "in_progress" as const })) }, fixtureDefinitions);
+  const LETTER = { quest_id: LETTER_QUEST.id, progress: [0, 0] };
+  const hides = (n: number) => ({ quest_id: HIDES_QUEST.id, progress: [n, 0] });
+
+  /** A quest store stand-in: what it reads now, and each listener told as it changes. */
+  function questSource(initial: CarriedQuestItem[]) {
+    let items = initial;
+    const listeners = new Set<() => void>();
+    const source: QuestItemsSource = {
+      read: () => items,
+      subscribe: (changed) => {
+        listeners.add(changed);
+        return () => listeners.delete(changed);
+      },
+    };
+    const set = (next: CarriedQuestItem[]) => {
+      items = next;
+      listeners.forEach((l) => l());
+    };
+    return { source, set, listeners };
+  }
+
+  /** The plain inventory open on a one-item bag with a helm worn, the quest items read from `items`. */
+  function questOnStage(items: CarriedQuestItem[], bag: ItemState[] = [sword]) {
+    const s = recordingScene(1080, 720);
+    const resolve = vi.spyOn(s.art, "resolve");
+    const overlay = new GearOverlay(s.scene, s.art);
+    const quest = questSource(items);
+    overlay.questItems = quest.source;
+    const calls = {
+      onEquip: vi.fn(),
+      onUnequip: vi.fn(),
+      onLink: vi.fn(),
+      onDestroyAsk: vi.fn(),
+      onDrink: vi.fn(),
+      onMove: vi.fn(),
+      mayLay: vi.fn(() => true),
+    };
+    Object.assign(overlay, calls);
+    overlay.updateInventory(bag);
+    overlay.updateEquipment(worn({ head: helm }));
+    overlay.show();
+    const right = overlayLayout(1080, 720).right;
+    const centre = (r: { x: number; y: number; w: number; h: number }) => [r.x + r.w / 2, r.y + r.h / 2] as const;
+    // the stand-in's words are 10 px wide (`recordingScene`)
+    const tab = (i: number) => centre(inventoryTabBoxes(gearPanelLayout(right, bag.length), [{ w: 10, h: 10 }, { w: 10, h: 10 }])[i]);
+    const pressTab = (name: "Bag" | "Quest") => s.press(...tab(name === "Bag" ? 0 : 1), 0);
+    const questCell = (i: number) => centre(gearPanelLayout(right, quest.source.read().length).cells[i].rect);
+    /** The icon sheets asked for since the last look. */
+    const icons = () => resolve.mock.calls.map(([name]) => name).filter((n) => n.startsWith("icon_"));
+    const live = () => s.sprites.filter((x) => !x.destroyed);
+    return { ...s, overlay, quest, calls, pressTab, questCell, icons, resolve, live, centre, right };
+  }
+
+  it("should show the words Bag and Quest over the plain inventory's grid, open on Bag, the gear slots kept (R15, R16)", () => {
+    const q = questOnStage(carried(LETTER));
+    expect(q.shown()).toEqual(expect.arrayContaining(["Bag", "Quest", "WEAPON", "BODY", "1 / 30"]));
+    expect(q.shown()).not.toContain("BAG");
+    expect(q.shown()).not.toContain(QUEST_TAB_EMPTY);
+  });
+
+  it("should draw the Bag tab active and Quest faint, and the other way round once Quest is pressed (R15)", () => {
+    const q = questOnStage(carried(LETTER));
+    const colourOf = (words: string) => q.texts.filter((t) => !t.destroyed && t.content === words).at(-1)?.color;
+    expect(colourOf("Bag")).toBe(toCss(palette.frameBright));
+    expect(colourOf("Quest")).toBe(toCss(palette.hudFaint));
+    q.pressTab("Quest");
+    expect(colourOf("Bag")).toBe(toCss(palette.hudFaint));
+    expect(colourOf("Quest")).toBe(toCss(palette.frameBright));
+  });
+
+  it("should show the quest items in the grid on Quest, one cell each in the log's order, a stack as ×N, the gear slots kept (R15, R18)", () => {
+    const q = questOnStage(carried(LETTER, hides(3)));
+    q.resolve.mockClear();
+    q.pressTab("Quest");
+    // in the cells' order, the log's: the letter's quest, then the hides' (the helm and the purse's coins aside)
+    expect(q.icons().filter((n) => n === "icon_scroll" || n === "icon_hide")).toEqual(["icon_scroll", "icon_hide"]);
+    expect(q.shown()).toContain("×3");
+    expect(q.shown()).toEqual(expect.arrayContaining(["WEAPON", "BODY"]));
+    // the bag's count is the bag's: not over the quest items
+    expect(q.shown()).not.toContain("1 / 30");
+  });
+
+  it("should show a collected item of count 1 with no ×1 (edge state)", () => {
+    const q = questOnStage(carried(hides(1)));
+    q.pressTab("Quest");
+    // a panel's close glyph is a bare ×; a stack is ×N
+    expect(q.shown().some((t) => /^×\d/.test(t))).toBe(false);
+  });
+
+  it("should go back to the bag on a press of Bag", () => {
+    const q = questOnStage(carried(LETTER));
+    q.pressTab("Quest");
+    q.pressTab("Bag");
+    expect(q.shown()).toContain("1 / 30");
+  });
+
+  it("should open on Bag again after closing on Quest (R16)", () => {
+    const q = questOnStage(carried(hides(3)));
+    q.pressTab("Quest");
+    q.overlay.toggle();
+    q.overlay.toggle();
+    expect(q.shown()).toContain("1 / 30");
+    expect(q.shown()).not.toContain("×3");
+  });
+
+  it.each([
+    ["stash", (o: GearOverlay) => o.openStash()],
+    ["forge", (o: GearOverlay) => o.openForge()],
+  ] as const)("should show no tabs in %s mode, the bag alone, and turn a panel left on Quest back to Bag (R17)", (_mode, open) => {
+    const q = questOnStage(carried(hides(3)));
+    q.pressTab("Quest");
+    q.overlay.hide();
+    open(q.overlay);
+    expect(q.shown()).not.toContain("Quest");
+    expect(q.shown()).not.toContain("Bag");
+    expect(q.shown()).toEqual(expect.arrayContaining(["BAG", "1 / 30"]));
+    expect(q.shown()).not.toContain("×3");
+    // a press where the Quest tab would stand turns nothing
+    q.pressTab("Quest");
+    expect(q.shown()).toContain("1 / 30");
+    // and the plain inventory after it opens on Bag
+    q.overlay.hide();
+    q.overlay.show();
+    expect(q.shown()).toEqual(expect.arrayContaining(["Bag", "Quest", "1 / 30"]));
+  });
+
+  it("should redraw the Quest tab as progress arrives while open (R22; edge state: the panel open while a hide arrives)", () => {
+    const q = questOnStage(carried(hides(2)));
+    q.pressTab("Quest");
+    expect(q.shown()).toContain("×2");
+    q.quest.set(carried(hides(3)));
+    expect(q.shown()).toContain("×3");
+    expect(q.shown()).not.toContain("×2");
+    q.quest.set(carried(hides(3), LETTER));
+    q.resolve.mockClear();
+    q.quest.set(carried(LETTER));
+    expect(q.shown()).not.toContain("×3");
+    expect(q.icons()).toContain("icon_scroll");
+  });
+
+  it("should leave the Bag tab untouched as quest progress arrives, and redraw nothing for a change that moves no quest item", () => {
+    const q = questOnStage(carried(hides(2)));
+    const before = q.made.graphics;
+    q.quest.set(carried(hides(3)));
+    expect(q.made.graphics).toBe(before);
+    q.pressTab("Quest");
+    const quest = q.made.graphics;
+    q.quest.set(carried(hides(3)));
+    expect(q.made.graphics).toBe(quest);
+  });
+
+  it("should hear the quest store only while open", () => {
+    const q = questOnStage(carried(hides(2)));
+    expect(q.quest.listeners.size).toBe(1);
+    q.overlay.hide();
+    expect(q.quest.listeners.size).toBe(0);
+    q.quest.set(carried(hides(4)));
+    q.overlay.show();
+    q.pressTab("Quest");
+    expect(q.shown()).toContain("×4");
+  });
+
+  it("should show a delivery item's tip: its name, the quest line and its description, in the bag's tip band (R19)", () => {
+    const q = questOnStage(carried(LETTER));
+    q.pressTab("Quest");
+    q.move(...q.questCell(0));
+    expect(q.shown()).toEqual(expect.arrayContaining(["Sealed Letter", "Quest item · A Sealed Letter", "Wax over the fold, unbroken."]));
+    expect(q.tipPlaces()).toHaveLength(1);
+    q.move(5, 5);
+    expect(q.shown()).not.toContain("Sealed Letter");
+  });
+
+  it("should end a collected item's tip with its source line (R19)", () => {
+    const q = questOnStage(carried(hides(2)));
+    q.pressTab("Quest");
+    q.move(...q.questCell(0));
+    expect(q.shown()).toEqual(
+      expect.arrayContaining(["Boar Hide", "Quest item · Hides for the Ploughman", "Coarse and rank.", "Dropped by boars in the Gentle Meadows."]),
+    );
+  });
+
+  it("should take no gesture on a quest item: right-click, E, double-click, link, drag to the trash or a slot all do nothing (R20)", () => {
+    const q = questOnStage(carried(LETTER, hides(2)));
+    q.pressTab("Quest");
+    const [x, y] = q.questCell(0);
+    q.move(x, y);
+    q.press(x, y, 2);
+    q.overlay.handleEquipKey();
+    q.press(x, y, 0);
+    q.release(x, y);
+    // the second press of a double-click, well inside DOUBLE_CLICK_MS
+    q.press(x, y, 0);
+    q.release(x, y);
+    q.pressWith(CTRL_ALT, x, y);
+    // a press that moves on: no drag, no ghost, to the trash's place or the helm's slot
+    const g = gearPanelLayout(q.right, 2);
+    q.press(x, y, 0);
+    q.move(...q.centre(g.trash));
+    expect(q.live().filter((s) => s.alpha === 0.6)).toHaveLength(0);
+    q.release(...q.centre(g.trash));
+    q.press(x, y, 0);
+    q.move(...q.centre(g.slots.head));
+    q.release(...q.centre(g.slots.head));
+    for (const call of Object.values(q.calls)) expect(call).not.toHaveBeenCalled();
+    // and the tab still shows both, the bag untouched
+    q.pressTab("Bag");
+    expect(q.shown()).toContain("1 / 30");
+  });
+
+  it("should still wear and take off by the gear slots on the Quest tab", () => {
+    const q = questOnStage(carried(LETTER));
+    q.pressTab("Quest");
+    const g = gearPanelLayout(q.right, 1);
+    q.move(...q.centre(g.slots.head));
+    q.press(...q.centre(g.slots.head), 2);
+    expect(q.calls.onUnequip).toHaveBeenCalledWith(helm, "head");
+  });
+
+  it("should say the empty tab's words over its grid with nothing carried (R21)", () => {
+    const q = questOnStage([]);
+    q.pressTab("Quest");
+    expect(q.shown()).toContain(QUEST_TAB_EMPTY);
+    q.quest.set(carried(LETTER));
+    expect(q.shown()).not.toContain(QUEST_TAB_EMPTY);
+  });
+
+  it("should draw an icon key outside the quest-item set as generic (edge state: an unknown icon key)", () => {
+    const [letter] = carried(LETTER);
+    const q = questOnStage([{ ...letter, item: { ...letter.item, icon: "lantern" } }]);
+    q.resolve.mockClear();
+    q.pressTab("Quest");
+    expect(q.icons()).toContain("icon_generic");
+    expect(q.icons()).not.toContain("icon_lantern");
+  });
+
+  it("should show an empty Quest tab with no quest source at all", () => {
+    const s = recordingScene(1080, 720);
+    const overlay = new GearOverlay(s.scene, s.art);
+    overlay.show();
+    overlay.showTab("quest");
+    expect(s.shown()).toContain(QUEST_TAB_EMPTY);
   });
 });

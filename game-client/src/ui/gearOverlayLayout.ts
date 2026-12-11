@@ -402,6 +402,30 @@ export function sortBeside(
   return { x, y, w: SORT_SIDE, h: SORT_SIDE };
 }
 
+/** The gap between two tabs' words in the bag's header row (FS-JSMBB R15). */
+export const INVENTORY_TAB_GAP = 16;
+
+/**
+ * The bag area's tabs (FS-JSMBB R15): each tab's word, `words` as drawn (their widths and heights), in
+ * the bag's header row where the word "BAG" stands without tabs, from the grid's left, `INVENTORY_TAB_GAP`
+ * apart. Each box is its word's width and the row's height down to the grid, so a press anywhere on the
+ * row above a word is on its tab and never on a cell. The sort button goes after the last
+ * ({@link sortBeside}, its word the run of tabs).
+ */
+export function inventoryTabBoxes(
+  header: Pick<GearPanelLayout, "grid" | "bagHeaderY">,
+  words: readonly { w: number; h: number }[],
+): Rect[] {
+  const h = header.grid.y - header.bagHeaderY;
+  const boxes: Rect[] = [];
+  let x = header.grid.x;
+  for (const word of words) {
+    boxes.push({ x, y: header.bagHeaderY, w: word.w, h });
+    x += word.w + INVENTORY_TAB_GAP;
+  }
+  return boxes;
+}
+
 /** A grid of item cells, as the bag and the stash both lay theirs out. */
 export interface ItemGrid {
   /** The visible part of the grid: a wheel over it scrolls. */

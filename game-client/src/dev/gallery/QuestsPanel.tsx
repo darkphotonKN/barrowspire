@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import * as Phaser from "phaser";
 import { roundEveryObject } from "@/render/viewport";
 import { BARROW } from "@/utils/theme";
-import { QUEST_NOTICE_CARDS } from "./questCards";
+import { QUEST_NOTICE_CARDS, QUEST_TAB_CARDS, type QuestTabCard } from "./questCards";
 import { mountQuestMarks } from "./questMarksSheet";
 import { mountQuestNotices, type QuestNoticesScene } from "./questNoticesSheet";
+import { mountQuestTab, type QuestTabScene } from "./questTabSheet";
 
 // Rounded as the game is (ADR-0057), whichever page loaded Phaser first.
 roundEveryObject(Phaser.GameObjects);
@@ -21,13 +22,17 @@ const chosen = "rounded-[6px] border border-brass px-3 py-1.5 text-sm text-text 
  * The Quests section (the owner's quests browser check, 2026-12-11; FS-VHYYH R54, R57): the top of a
  * 1080-wide view where a card says quest notices as the socket says them, drawn by the UI scene's own
  * notice layer and QUEST COMPLETE banner slot; and every NPC quest mark, on the town's folk as the town
- * and a field place them. The banner's chime is on /dev/sounds.
+ * and a field place them. The banner's chime is on /dev/sounds. And the inventory's Quest tab (FS-JSMBB §E R30),
+ * the game's own panel, with a delivery item, a collected item stacked, and empty.
  */
 export default function QuestsPanel() {
   const notices = useRef<HTMLDivElement | null>(null);
   const marks = useRef<HTMLDivElement | null>(null);
   const scene = useRef<QuestNoticesScene | null>(null);
   const [zoom, setZoom] = useState<Zoom>(1);
+  const questTab = useRef<HTMLDivElement | null>(null);
+  const tabScene = useRef<QuestTabScene | null>(null);
+  const [tabCard, setTabCard] = useState<QuestTabCard>(QUEST_TAB_CARDS[0]);
 
   useEffect(() => {
     if (!notices.current) return;
@@ -38,6 +43,21 @@ export default function QuestsPanel() {
       mounted.unmount();
     };
   }, []);
+
+  useEffect(() => {
+    if (!questTab.current) return;
+    const mounted = mountQuestTab(questTab.current, QUEST_TAB_CARDS[0]);
+    tabScene.current = mounted.sheet;
+    return () => {
+      tabScene.current = null;
+      mounted.unmount();
+    };
+  }, []);
+
+  const showTabCard = (card: QuestTabCard) => {
+    setTabCard(card);
+    tabScene.current?.show(card);
+  };
 
   useEffect(() => {
     if (!marks.current) return;
@@ -84,6 +104,23 @@ export default function QuestsPanel() {
       </div>
       <div className="overflow-x-auto">
         <div ref={marks} className="w-fit border border-border" />
+      </div>
+      <p className="text-sm text-text-dim">
+        The inventory&apos;s Quest tab, the game&apos;s own panel in a 1080 × 720 view: one cell per quest item carried,
+        a collected item&apos;s count from 2, and the empty tab&apos;s words. Hover a cell for its tip; a click, a drag or E
+        on one does nothing. The quests are the quest items test fixture&apos;s until the demo quests ship.
+      </p>
+      <ul className="flex flex-wrap gap-2">
+        {QUEST_TAB_CARDS.map((card) => (
+          <li key={card.name}>
+            <button type="button" className={card === tabCard ? chosen : button} onClick={() => showTabCard(card)}>
+              {card.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="overflow-x-auto">
+        <div ref={questTab} className="w-fit border border-border" />
       </div>
     </div>
   );

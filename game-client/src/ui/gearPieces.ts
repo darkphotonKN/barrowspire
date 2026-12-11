@@ -15,12 +15,14 @@ import { containerOpenEffect } from "@/audio/gameplaySounds";
 import type { ArtLibrary } from "@/render/art/library";
 import { useGameStore } from "@/stores/gameStore";
 import { useMailboxStore } from "@/stores/mailboxStore";
+import { useQuestStore } from "@/stores/questStore";
 import { apiClient } from "@/utils/api";
 import { ContainerContents, ContainerView, LOOT_PENDING_MS } from "./ContainerView";
 import { EquipmentHud } from "./EquipmentHud";
 import { GearOverlay } from "./GearOverlay";
 import { HubGear, gearAsCharacter } from "./HubGear";
 import { PurseReader } from "./purse";
+import { questItemsFrom } from "./questItemsTab";
 import type { World } from "./uiBridge";
 import { equipmentPiece, hubGearPiece, type GearPieces, type GearWiring } from "./uiSceneGear";
 
@@ -36,6 +38,8 @@ export function mountGearPieces(scene: Phaser.Scene, library: () => ArtLibrary, 
   overlay.onDestroyAsk = wiring.askDestroy;
   // the sort button's turn, in every world: the UI scene plays its toggle sound (FS-HRH2J § Change: Sort by type, S6)
   overlay.onSortPress = wiring.sortToggled;
+  // the inventory's Quest tab, in every world: the quest items the app's quest store holds, heard while open (FS-JSMBB R22)
+  overlay.questItems = questItemsFrom(useQuestStore);
   const purse = new PurseReader(apiClient, overlay);
   if (world === "hub") {
     const hub = new HubGear(
