@@ -1,7 +1,8 @@
 /**
  * The quest tracker (FS-VHYYH §G, owner 2026-12-11): the tracked quests on the screen in every world, a UI-
  * scene HUD piece (ADR-0086 rules 1.1, 1.2) drawn from `questTrackerModel`'s view into `questTrackerLayout`'s
- * room, right-aligned under the top-right column. Its header, `Quests` and its fold mark, then each tracked
+ * room, a block against the top-right column's right edge, its words left-aligned inside it (owner,
+ * 2026-12-11, at the browser check: quest trackers read from the left). Its header, `Quests` and its fold mark, then each tracked
  * quest's name and under it its lines: an objective's label and `n / count` (a met one in the safe tone), or
  * whom to return to, or the paying-out line. Light HUD type over one faint backing hugging the words, as the
  * column's lines sit on theirs; a name too long for the width is cut, a line wraps inside it, and lines past
@@ -28,6 +29,10 @@ import type { QuestTrackerPiece, QuestTrackerWiring } from "./uiSceneTracker";
 export const QUEST_TRACKER_DEPTH = 1000;
 /** The words' inset from the backing's edges, and the gap over a quest's name. */
 const PAD = 6;
+/** How far a quest's lines stand in from its name: none, every line flush left (owner, 2026-12-11). */
+export const TRACKER_LINE_INDENT = 0;
+/** The least room between the header's title and its fold mark. */
+const MARK_GAP = 12;
 const QUEST_GAP = 4;
 const BACKING_ALPHA = 0.55;
 
@@ -97,20 +102,21 @@ export class QuestTracker implements QuestTrackerPiece {
   private build(view: QuestTrackerView, frame: Rect): void {
     const right = frame.x + frame.width - PAD;
     const room = frame.width - 2 * PAD;
+    // drawn at the room's left first; moved to the block's left once its widest kept line is known
     const backing = this.scene.add.graphics().setScrollFactor(0).setDepth(QUEST_TRACKER_DEPTH);
     this.parts.push(backing);
-    const write = (words: string, px: number, ink: number, look: { italic?: boolean; bold?: boolean; wrap?: boolean } = {}) => {
+    const write = (words: string, px: number, ink: number, look: { italic?: boolean; bold?: boolean; wrap?: boolean; indent?: boolean } = {}) => {
       const style = [look.bold ? "bold" : "", look.italic ? "italic" : ""].filter(Boolean).join(" ");
       const text = this.scene.add
-        .text(right, frame.y, words, {
+        .text(frame.x + PAD, frame.y, words, {
           fontFamily: CANVAS_FONT.body,
           fontSize: `${px}px`,
           color: toCss(ink),
           fontStyle: style || undefined,
-          align: "right",
-          wordWrap: look.wrap ? { width: room, useAdvancedWrap: true } : undefined,
+          align: "left",
+          wordWrap: look.wrap ? { width: room - (look.indent ? TRACKER_LINE_INDENT : 0), useAdvancedWrap: true } : undefined,
         })
-        .setOrigin(1, 0)
+        .setOrigin(0, 0)
         .setScrollFactor(0)
         .setDepth(QUEST_TRACKER_DEPTH);
       this.parts.push(text);
@@ -118,14 +124,18 @@ export class QuestTracker implements QuestTrackerPiece {
     };
 
     const lines: Line[] = [];
-    const header = write(`${view.title} ${view.folded ? TRACKER_FOLD_SHUT : TRACKER_FOLD_OPEN}`, 12, palette.frameBright);
+    const indented = new Set<Phaser.GameObjects.Text>();
+    // the title at the block's left, the fold mark at its far right (owner, 2026-12-11)
+    const header = write(view.title, 12, palette.frameBright);
+    const mark = write(view.folded ? TRACKER_FOLD_SHUT : TRACKER_FOLD_OPEN, 12, palette.frameBright);
     lines.push({ text: header, height: header.height, gap: 0, press: { kind: "fold" } });
     for (const quest of view.quests) {
       const name = write(quest.name, 13, palette.hudText, { bold: true });
       fitTextWidth(name, quest.name, room);
       lines.push({ text: name, height: name.height, gap: QUEST_GAP, press: { kind: "reveal", questId: quest.id } });
       for (const line of quest.lines) {
-        const text = write(line.text, 11, line.met ? palette.safe : palette.hudLabel, { wrap: true });
+        const text = write(line.text, 11, line.met ? palette.safe : palette.hudLabel, { wrap: true, indent: true });
+        indented.add(text);
         lines.push({ text, height: text.height, gap: 0 });
       }
     }
@@ -135,15 +145,21 @@ export class QuestTracker implements QuestTrackerPiece {
       lines.map((l) => l.height + l.gap),
       frame.height - 2 * PAD,
     );
+    const reach = (line: Line) =>
+      line.text === header ? header.width + MARK_GAP + mark.width : line.text.width + (indented.has(line.text) ? TRACKER_LINE_INDENT : 0);
+    const widest = Math.max(0, ...lines.slice(0, kept).map(reach));
+    const left = right - widest;
     let y = frame.y + PAD;
-    let widest = 0;
     lines.forEach((line, i) => {
       if (i >= kept) return line.text.destroy();
       y += line.gap;
+      const x = left + (indented.has(line.text) ? TRACKER_LINE_INDENT : 0);
+      line.text.setX(x);
       line.text.setY(y);
-      widest = Math.max(widest, line.text.width);
+      if (line.text === header) mark.setX(right - mark.width).setY(y);
       if (line.press) {
-        const box = { x: right - line.text.width, y, width: line.text.width, height: line.height };
+        // the header's press is its whole row, the mark at its right included
+        const box = { x, y, width: line.text === header ? widest : line.text.width, height: line.height };
         const ink = line.press.kind === "fold" ? palette.frameBright : palette.hudText;
         this.hits.push({ box, text: line.text, ink, press: line.press });
         const ground = uiGround(this.scene, QUEST_TRACKER_DEPTH)(box);
@@ -154,7 +170,7 @@ export class QuestTracker implements QuestTrackerPiece {
     });
     this.parts = this.parts.filter((p) => !lines.slice(kept).some((l) => l.text === p));
     backing.fillStyle(palette.hudPanel, BACKING_ALPHA);
-    backing.fillRoundedRect(right - widest - PAD, frame.y, widest + 2 * PAD, y - frame.y + PAD, 3);
+    backing.fillRoundedRect(left - PAD, frame.y, widest + 2 * PAD, y - frame.y + PAD, 3);
   }
 
   private teardown(): void {

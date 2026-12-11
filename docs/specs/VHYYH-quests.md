@@ -210,8 +210,9 @@ from the Warden ship with it so the engine can be played.
     a contact sheet of it beside those two.
 53. The icon carries the corner row's ember mark while any held quest is ready to turn in.
 53a. **Quest tracker.** A UI-scene HUD piece (ADR-0086 rules 1.1, 1.2) on the right of the
-    screen in the hub, a field and a run: the tracked quests stacked top to bottom,
-    right-aligned under the top-right column (the minimap, the floor line, the escaped count),
+    screen in the hub, a field and a run: the tracked quests stacked top to bottom in a block
+    standing against the right edge under the top-right column (the minimap, the floor line, the
+    escaped count), every line in it flush left with no indent,
     following the column's bottom as the minimap is enlarged, put in the overlay or absent, and
     above the controls badge, so it never meets the corner row, the chat window or the ability
     bar. It is 240 wide; a long name is cut with an ellipsis, an objective's line wraps, and
@@ -228,7 +229,8 @@ from the Warden ship with it so the engine can be played.
     "Return to" its turn-in NPC; a quest paying out its paying-out line. A press on a quest's
     name opens the log with that quest chosen, refused as J is (R48). (Owner, 2026-12-11, at
     the browser check.)
-53d. A header line, "Quests" with a fold mark, folds the tracker to the header and unfolds it;
+53d. A header line, "Quests" with its fold mark at the line's far right, folds the tracker to
+    the header and unfolds it;
     the fold is kept in the browser. With nothing tracked the tracker, header included, is not
     shown. Only the header and the names take a press; the rest of its rect leaves the world's
     presses alone. (Owner, 2026-12-11, at the browser check.)
@@ -431,7 +433,7 @@ Client
 - [ ] Esc closes the log in order; the panel sounds play.
 - [ ] The corner icon opens the log, shows its key in its label, and is marked while a quest is
       ready to turn in.
-- [ ] The quest tracker stands right-aligned under the top-right column in the hub, a field and a
+- [ ] The quest tracker stands as a left-aligned block against the right edge under the top-right column in the hub, a field and a
       run, following it as the minimap changes size, and meets no other HUD piece.
 - [ ] At most three quests are tracked; Track in the log ticks one, held with its hint at three;
       a newly accepted quest is tracked while there is room; one leaving the log is dropped; the

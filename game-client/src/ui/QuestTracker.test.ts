@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { HeldQuestPayload } from "@/assets/types/client";
-import { QUEST_TRACKER_DEPTH, QuestTracker } from "./QuestTracker";
+import { QUEST_TRACKER_DEPTH, QuestTracker, TRACKER_LINE_INDENT } from "./QuestTracker";
 import { TRACKER_FOLD_OPEN, TRACKER_FOLD_SHUT, TRACKER_TITLE, questTrackerView, returnLine } from "./questTrackerModel";
 import type { QuestTrackerWiring } from "./uiSceneTracker";
 
@@ -28,6 +28,8 @@ function stage() {
       get: (t, prop: string) => {
         if (prop in t) return t[prop];
         if (prop === "setDepth") return (d: number) => ((rec.depth = d), self);
+        if (prop === "setX") return (x: number) => ((rec.x = x), self);
+        if (prop === "setY") return (y: number) => ((rec.y = y), self);
         if (prop === "setText")
           return (w: string) => {
             rec.words = w;
@@ -80,10 +82,11 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
     expect(env.live()).toEqual([]);
   });
 
-  it("should show its header and each tracked quest's name and lines, right-aligned on the column's edge", () => {
+  it("should show its header and each tracked quest's name and lines, left-aligned in a block against the column's edge", () => {
     const { words, live } = drawn();
     expect(words()).toEqual([
-      `${TRACKER_TITLE} ${TRACKER_FOLD_OPEN}`,
+      TRACKER_TITLE,
+      TRACKER_FOLD_OPEN,
       "Thin the Dead",
       returnLine("the Elder"),
       "A Word with the Confessor",
@@ -91,15 +94,24 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
       "Come Back Alive",
       "Its rewards are on their way.",
     ]);
-    for (const t of live().filter((m) => m.kind === "text")) {
-      expect(t.x).toBe(FRAME.x + FRAME.width - 6);
-      expect(t.y!).toBeGreaterThanOrEqual(FRAME.y);
-    }
+    const all = live().filter((m) => m.kind === "text");
+    const mark = all[1];
+    const texts = all.filter((t) => t !== mark);
+    // one left edge for the header and the names, each quest's lines indented under its name (owner, 2026-12-11)
+    const left = texts[0].x!;
+    expect(texts.map((t) => t.x! - left)).toEqual([0, 0, TRACKER_LINE_INDENT, 0, TRACKER_LINE_INDENT, 0, TRACKER_LINE_INDENT]);
+    // the fold mark at the header's far right, on the block's edge (owner, 2026-12-11)
+    expect(mark.x! + mark.words!.length * 6).toBe(FRAME.x + FRAME.width - 6);
+    expect(mark.y).toBe(texts[0].y);
+    // the block's widest line ends on the column's edge, the padding in
+    const right = Math.max(...texts.map((t) => t.x! + t.words!.length * 6));
+    expect(right).toBe(FRAME.x + FRAME.width - 6);
+    for (const t of texts) expect(t.y!).toBeGreaterThanOrEqual(FRAME.y);
   });
 
   it("should fold to its header", () => {
     const { words } = drawn(true);
-    expect(words()).toEqual([`${TRACKER_TITLE} ${TRACKER_FOLD_SHUT}`]);
+    expect(words()).toEqual([TRACKER_TITLE, TRACKER_FOLD_SHUT]);
   });
 
   it("should take presses only on its header and the names, at the HUD's depth", () => {
@@ -119,14 +131,14 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
   it("should drop, whole, the lines past the room it has", () => {
     const { words } = drawn(false, { ...FRAME, height: 4 * 18 });
     expect(words().length).toBeLessThan(7);
-    expect(words()[0]).toBe(`${TRACKER_TITLE} ${TRACKER_FOLD_OPEN}`);
+    expect(words().slice(0, 2)).toEqual([TRACKER_TITLE, TRACKER_FOLD_OPEN]);
   });
 
   it("should cut a name too long for its width", () => {
     const env = stage();
     const tracker = new QuestTracker(env.scene, { reveal: () => {}, fold: () => {} });
     tracker.show({ title: TRACKER_TITLE, folded: false, quests: [{ id: "q", name: "A".repeat(80), lines: [] }] }, FRAME);
-    const name = env.words()[1];
+    const name = env.words()[2];
     expect(name.endsWith("…")).toBe(true);
     expect(name.length * 6).toBeLessThanOrEqual(FRAME.width);
   });
