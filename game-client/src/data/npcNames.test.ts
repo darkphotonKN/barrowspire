@@ -20,6 +20,13 @@ describe("npcName (FS-VHYYH R49)", () => {
     for (const id of named) expect(NPC_NAMES[id], `${id} has no name`).toBeDefined();
   });
 
+  // FS-S7HGK R21: a board quest's "Posted by" name is read from this table
+  it("should name every NPC posting a board quest in the golden", () => {
+    const posters = QUESTS.map((q) => q.poster).filter((id) => id !== "");
+    expect(posters.length).toBeGreaterThan(0);
+    for (const id of posters) expect(NPC_NAMES[id], `poster ${id} has no name`).toBeDefined();
+  });
+
   it("should read an id it does not name in its own words, capitalised", () => {
     expect(npcName("old_ferryman")).toBe("Old Ferryman");
   });
