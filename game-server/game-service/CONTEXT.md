@@ -938,6 +938,7 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
     (`delivers`, a talk objective) is met.
   - **Collected item** — the count of a kill objective that **collects** it (`collects`); its
     progress is how many are carried.
+    The objective's **source line** (`source`) says where the item comes from.
   *Avoid* "quest loot" and "quest drop": nothing lands in a **drop pile**.
 - **Collect chance** (`chance`, FS-JSMBB) — the chance a kill that matches a collecting objective
   raises it by one, rolled once per player credited with the kill who holds the quest. **Never

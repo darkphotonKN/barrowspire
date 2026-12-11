@@ -23,6 +23,10 @@ of the inventory, beside the Bag.
 3. A collecting objective writes no label. Its label is its item's name, everywhere a label is
    read: the golden (FS-VHYYH R8), the quest log, the tracker and the notices. *(Amends FS-VHYYH R4
    for this one case: every other objective still writes its label.)*
+   It writes a **source line** (`source`) instead: one sentence saying where its item comes from,
+   in the definition's own words ("Dropped by boars in the Gentle Meadows."). Every collecting
+   objective has one; no other objective has one. *(Owner, 2026-12-11, at slicing: the player must
+   see which monster gives the item.)*
 4. Startup refuses, naming the file and the fault (FS-VHYYH R6):
    - a quest item with a blank name or description;
    - an icon key outside the quest-item icon set (R29);
@@ -32,10 +36,12 @@ of the inventory, beside the Bag.
      `monster_killed`;
    - `chance` without `collects`, `collects` without `chance`, or a chance outside (0, 1];
    - a label written on a collecting objective;
+   - a collecting objective with no source line or a blank one, or a source line on any other
+     objective;
    - a quest item named by no objective, or by more than one.
 5. The golden (FS-VHYYH R8) carries each quest's items (id, name, description, icon), each
-   objective's `delivers` or `collects`, and a collecting objective's label as its item's name. It
-   does not carry the collect chance: the client never rolls.
+   objective's `delivers` or `collects`, a collecting objective's label as its item's name and its
+   source line. It does not carry the collect chance: the client never rolls.
 6. A shipped quest's items are not edited, as its objectives are not (FS-VHYYH R9).
 
 ### B. Carrying (server)
@@ -72,7 +78,8 @@ of the inventory, beside the Bag.
     and each quest's order of items. A collected item shows its count as the bag's stacks do,
     "×N", from 2 up.
 19. Hovering a quest item shows its tip in the bag's item tip style: its name, a line
-    "Quest item · <the quest's name>", then its description.
+    "Quest item · <the quest's name>", then its description. A collected item's tip ends with its
+    objective's source line.
 20. A quest item is look-only: no drag, no double-click, no right-click or E, no equip, no trash,
     no stash, no listing. A gesture on it does nothing and sends nothing.
 21. With no quest item carried, the Quest tab's grid says "You carry nothing for a quest."
@@ -93,6 +100,8 @@ of the inventory, beside the Bag.
 26. Quest item notices play no sound (FS-WDM0X); the quest ready cue plays as it always does.
 27. The quest log and the tracker show a collecting objective as its item's name and progress,
     "Boar Hide 3 / 5", in text alone, with no icon.
+    The quest log shows the source line under that objective, in smaller type, while the
+    objective is not met. The tracker shows no source line.
 
 ### E. Icons and the gallery
 
@@ -112,7 +121,8 @@ of the inventory, beside the Bag.
     objective note for each step.
 32. A collection quest: the Ploughman wants 5 Boar Hides from the Gentle Meadows' boars, collect
     chance 0.6, only boars killed in the Gentle Meadows (FS-VHYYH R6, R11). Its item: Boar Hide,
-    icon `hide`. Gold. Its description ends with a "Where:" line.
+    icon `hide`, source line "Dropped by boars in the Gentle Meadows." Gold. Its description ends
+    with a "Where:" line.
 33. Names, text, chance and amounts of R31 and R32 are drafts and tunables.
 
 ## User Stories
@@ -145,28 +155,30 @@ of the inventory, beside the Bag.
 15. As a player, I want no sound for each hide, so that a hunt is not a stream of chimes.
 16. As a player, I want the tracker to say "Boar Hide 3 / 5", so that I see what I am collecting,
     not how many I killed.
-17. As a player, I want the Quest tab out of the way at the stash and the forge, so that those
+17. As a player, I want the quest log and the item's tip to say which monster gives it, so
+    that I know where to hunt.
+18. As a player, I want the Quest tab out of the way at the stash and the forge, so that those
     screens stay about my real items.
-18. As a player, I want an empty Quest tab to say so, so that I know nothing is missing.
-19. As a player, I want a quest item I cannot use to do nothing when I click or drag it, so that I
+19. As a player, I want an empty Quest tab to say so, so that I know nothing is missing.
+20. As a player, I want a quest item I cannot use to do nothing when I click or drag it, so that I
     cannot lose it by mistake.
-20. As a quest designer, I want to give a quest items in its definition file, with a name, a
+21. As a quest designer, I want to give a quest items in its definition file, with a name, a
     description and an icon, so that I write them where I write the rest of the quest.
-21. As a quest designer, I want to set a collect chance per objective, so that I can tune how long
+22. As a quest designer, I want to set a collect chance per objective, so that I can tune how long
     a hunt takes.
-22. As a quest designer, I want startup to refuse a quest item no objective uses, or an objective
+23. As a quest designer, I want startup to refuse a quest item no objective uses, or an objective
     naming an item that does not exist, so that a typo never reaches a player.
-23. As a quest designer, I want the collecting objective to take its item's name, so that I write
+24. As a quest designer, I want the collecting objective to take its item's name, so that I write
     the name once.
-24. As a quest designer, I want a few icons ready for common quest items, so that I can write a
+25. As a quest designer, I want a few icons ready for common quest items, so that I can write a
     quest without new art.
-25. As an operator, I want quest items to change nothing in items-service, the marketplace or the
+26. As an operator, I want quest items to change nothing in items-service, the marketplace or the
     stash, so that no loophole opens there.
-26. As an operator, I want a turn-in judged on the server's progress alone, so that a changed client
+27. As an operator, I want a turn-in judged on the server's progress alone, so that a changed client
     cannot turn in hides it never collected.
-27. As a developer, I want the collect roll's random source injectable, so that its tests are
+28. As a developer, I want the collect roll's random source injectable, so that its tests are
     certain.
-28. As the owner, I want a delivery quest and a collection quest to try, so that I can see both
+29. As the owner, I want a delivery quest and a collection quest to try, so that I can see both
     kinds work in the game.
 
 ## Acceptance Criteria
@@ -201,13 +213,15 @@ of the inventory, beside the Bag.
       tabs; opening either mode from Quest turns the panel back to Bag.
 - [ ] The Quest tab shows one slot per carried item, "×N" from 2, in the log's order; it redraws as
       progress arrives while open.
-- [ ] Hovering shows name, "Quest item · <quest>", description, in the bag's tip style.
+- [ ] Hovering shows name, "Quest item · <quest>", description, in the bag's tip style; a
+      collected item's tip ends with its source line.
 - [ ] Drag, double-click, right-click and E on a quest item do nothing and send nothing.
 - [ ] The empty Quest tab says "You carry nothing for a quest."
 - [ ] Notices: "Received: Sealed Letter." on the player's own accept, not at a seat; "Boar Hide:
       3 / 5" on a hit; "Sealed Letter handed over." on delivery, joined with the ready line when
       it makes the quest ready; none plays a sound but the ready cue.
-- [ ] The log and tracker show "Boar Hide 3 / 5" in text.
+- [ ] The log and tracker show "Boar Hide 3 / 5" in text; the log shows the source line under it
+      until it is met, the tracker never.
 
 ### Icons, gallery, demo quests
 
