@@ -1824,6 +1824,10 @@ game-client
 - **Deleted in another tab:** this tab's Delete of it is handled as a success (L21); its Take of
   it answers `404`, shown as "The seal would not break. Try again." (R39's other failure), and the
   next opening of the panel no longer lists it. Accepted for v1.
+- **Two deletes of one letter at once** (two tabs): the delete also takes the row lock without
+  waiting (L8, L12), so the second finds the first's lock and answers `LETTER_CLAIM_IN_PROGRESS`; its
+  tab shows "The letter could not be deleted. Try again." (L22), and the retry finds the letter gone
+  (`404`) and counts it as deleted (L21). Accepted for v1.
 - **A broadcast deleted by one member:** every other member, and a later signup while it is not
   expired, still sees it (D3).
 - **The panel is open when the letter expires, nothing pressed:** the row and the view show

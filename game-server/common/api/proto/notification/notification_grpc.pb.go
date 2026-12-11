@@ -53,9 +53,9 @@ type NotificationServiceClient interface {
 	ClaimLetter(ctx context.Context, in *ClaimLetterRequest, opts ...grpc.CallOption) (*ClaimLetterResponse, error)
 	// Deletes one letter from the caller's mailbox, for the caller only and for
 	// good (L6-L13). Refused LETTER_HAS_ENCLOSURES while it holds enclosures
-	// not taken and has not expired, LETTER_CLAIM_IN_PROGRESS while a claim of
-	// it runs or is half done; NotFound when it is not in the caller's mailbox
-	// or already deleted.
+	// not taken and has not expired, LETTER_CLAIM_IN_PROGRESS while a claim or
+	// another delete of it runs, or a claim of it is half done; NotFound when it
+	// is not in the caller's mailbox or already deleted.
 	DeleteLetter(ctx context.Context, in *DeleteLetterRequest, opts ...grpc.CallOption) (*DeleteLetterResponse, error)
 }
 
@@ -180,9 +180,9 @@ type NotificationServiceServer interface {
 	ClaimLetter(context.Context, *ClaimLetterRequest) (*ClaimLetterResponse, error)
 	// Deletes one letter from the caller's mailbox, for the caller only and for
 	// good (L6-L13). Refused LETTER_HAS_ENCLOSURES while it holds enclosures
-	// not taken and has not expired, LETTER_CLAIM_IN_PROGRESS while a claim of
-	// it runs or is half done; NotFound when it is not in the caller's mailbox
-	// or already deleted.
+	// not taken and has not expired, LETTER_CLAIM_IN_PROGRESS while a claim or
+	// another delete of it runs, or a claim of it is half done; NotFound when it
+	// is not in the caller's mailbox or already deleted.
 	DeleteLetter(context.Context, *DeleteLetterRequest) (*DeleteLetterResponse, error)
 	mustEmbedUnimplementedNotificationServiceServer()
 }

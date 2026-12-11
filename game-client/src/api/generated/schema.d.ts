@@ -388,7 +388,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a letter
-         * @description Deletes one letter from the signed-in member's mailbox, for them alone and for good: it no longer shows in their letters or counts in their summary, and every other member's mailbox is unchanged. A letter can be deleted when it has no enclosures, its enclosures were taken, or it has expired; read or unread does not matter. Refused (400) as LETTER_HAS_ENCLOSURES (enclosures not yet taken on a letter not expired; take them first) or LETTER_CLAIM_IN_PROGRESS (a claim of it is running or half done; repeat later). A letter not in the member's mailbox, or already deleted, is 404.
+         * @description Deletes one letter from the signed-in member's mailbox, for them alone and for good: it no longer shows in their letters or counts in their summary, and every other member's mailbox is unchanged. A letter can be deleted when it has no enclosures, its enclosures were taken, or it has expired; read or unread does not matter. Refused (400) as LETTER_HAS_ENCLOSURES (enclosures not yet taken on a letter not expired; take them first) or LETTER_CLAIM_IN_PROGRESS (a claim or another delete of it is running, or a claim of it is half done; repeat later). A letter not in the member's mailbox, or already deleted, is 404.
          */
         delete: operations["delete-letter"];
         options?: never;
@@ -407,7 +407,7 @@ export interface paths {
         put?: never;
         /**
          * Claim a letter's enclosures
-         * @description Takes every enclosure of one of the signed-in member's letters at once: its items into the member's stash, then its gold into their wallet, and marks the letter read. The member is taken from the token. Never pays out twice; a claim that fails can simply be repeated. Refused (400) as LETTER_EXPIRED, NOTHING_TO_CLAIM (no enclosures), LETTER_ALREADY_CLAIMED, LETTER_CLAIM_IN_PROGRESS (another claim of it is running) or STASH_FULL (nothing taken; free slots and repeat). A letter not addressed to the member is 404. 503 when items or wallet is unreachable; repeat later.
+         * @description Takes every enclosure of one of the signed-in member's letters at once: its items into the member's stash, then its gold into their wallet, and marks the letter read. The member is taken from the token. Never pays out twice; a claim that fails can simply be repeated. Refused (400) as LETTER_EXPIRED, NOTHING_TO_CLAIM (no enclosures), LETTER_ALREADY_CLAIMED, LETTER_CLAIM_IN_PROGRESS (another claim, or a delete, of it is running) or STASH_FULL (nothing taken; free slots and repeat). A letter not addressed to the member is 404. 503 when items or wallet is unreachable; repeat later.
          */
         post: operations["claim-letter"];
         delete?: never;
