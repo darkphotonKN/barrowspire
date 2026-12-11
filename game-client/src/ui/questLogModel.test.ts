@@ -46,7 +46,7 @@ describe("questLogView (FS-VHYYH R49)", () => {
   });
 
   it("should say a paying-out quest's rewards are on their way, with no controls", () => {
-    const view = questLogView(source([{ quest_id: "come_back_alive", state: "paying_out", progress: [1] }]));
+    const view = questLogView(source([{ quest_id: "the_first_stair", state: "paying_out", progress: [1] }]));
     expect(view.entries[0].status).toBe(PAYING_OUT);
     expect(view.entries[0].abandonable).toBe(false);
   });
@@ -72,11 +72,11 @@ describe("questLogView (FS-VHYYH R49)", () => {
   it("should keep the abandon ask only for a held quest that can be abandoned (R50)", () => {
     const held = source([
       { quest_id: "thin_the_dead", state: "in_progress", progress: [0] },
-      { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+      { quest_id: "the_first_stair", state: "paying_out", progress: [1] },
     ]);
     expect(questLogView(held, "thin_the_dead").asking).toBe("thin_the_dead");
-    expect(questLogView(held, "come_back_alive").asking).toBeNull();
-    expect(questLogView(held, "a_word_with_the_confessor").asking).toBeNull();
+    expect(questLogView(held, "the_first_stair").asking).toBeNull();
+    expect(questLogView(held, "the_bell_at_night").asking).toBeNull();
   });
 
   it("should show the server's words for a refused abandon, and none for another command's refusal", () => {
@@ -112,8 +112,8 @@ describe("rewardLine (FS-VHYYH R49)", () => {
 describe("the list's marks and the chosen quest (FS-VHYYH R49, owner 2026-12-11)", () => {
   const three = source([
     { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] },
-    { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
-    { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+    { quest_id: "the_bell_at_night", state: "in_progress", progress: [0] },
+    { quest_id: "the_first_stair", state: "paying_out", progress: [1] },
   ]);
 
   it("should give a ready quest and one paying out a short mark for the list, and one in progress none", () => {
@@ -121,7 +121,7 @@ describe("the list's marks and the chosen quest (FS-VHYYH R49, owner 2026-12-11)
   });
 
   it("should keep the chosen quest while it is held, and choose the first held quest otherwise", () => {
-    expect(questLogView(three, null, "come_back_alive").selected).toBe("come_back_alive");
+    expect(questLogView(three, null, "the_first_stair").selected).toBe("the_first_stair");
     expect(questLogView(three, null, "gone_from_the_log").selected).toBe("thin_the_dead");
     expect(questLogView(three).selected).toBe("thin_the_dead");
     expect(questLogView(source([]), null, "thin_the_dead").selected).toBeNull();
@@ -131,21 +131,21 @@ describe("the list's marks and the chosen quest (FS-VHYYH R49, owner 2026-12-11)
 describe("the log's Track control (FS-VHYYH, owner 2026-12-11)", () => {
   const held = source([
     { quest_id: "thin_the_dead", state: "in_progress", progress: [0] },
-    { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
-    { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+    { quest_id: "the_bell_at_night", state: "in_progress", progress: [0] },
+    { quest_id: "the_first_stair", state: "paying_out", progress: [1] },
   ]);
 
   it("should say which quests are tracked", () => {
-    const view = questLogView(held, null, null, ["come_back_alive"]);
+    const view = questLogView(held, null, null, ["the_first_stair"]);
     expect(view.entries.map((e) => e.tracked)).toEqual([false, false, true]);
   });
 
   it("should hold the Track control of an untracked quest while three are tracked, with its hint, and leave a tracked one free", () => {
-    const three = ["thin_the_dead", "a_word_with_the_confessor", "come_back_alive"];
+    const three = ["thin_the_dead", "the_bell_at_night", "the_first_stair"];
     expect(questLogView(held, null, null, three).trackFull).toBe(TRACK_FULL);
     expect(questLogView(held, null, null, three.slice(0, 2)).trackFull).toBeNull();
     // a tracked quest that left the log takes no place
-    expect(questLogView(held, null, null, ["thin_the_dead", "gone_from_the_log", "come_back_alive"]).trackFull).toBeNull();
+    expect(questLogView(held, null, null, ["thin_the_dead", "gone_from_the_log", "the_first_stair"]).trackFull).toBeNull();
   });
 });
 

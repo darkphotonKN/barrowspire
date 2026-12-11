@@ -8,18 +8,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// FS-VHYYH §H R61: the sample quests: four of the Warden's, and the
-// Gravedigger's story (owner, 2026-12-11); the story and the kill sample's
-// offer told over pages (R2, owner, 2026-12-11, at the browser check).
+// FS-VHYYH §H R61: the sample quests, cut to four at the browser check (owner,
+// 2026-12-11): the Warden's floor and kill samples, and two town talks, the
+// Gravedigger's story and the Herbwife's; the story and the kill sample's offer
+// told over pages (R2, owner, 2026-12-11, at the browser check).
 // I-VHYYH-3.
 
 func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "the_boars_in_the_barley", "the_fever_broke", "the_first_stair", "thin_the_dead"}, ids(catalogue.All()))
+	assert.Equal(t, []string{"the_bell_at_night", "the_fever_broke", "the_first_stair", "thin_the_dead"}, ids(catalogue.All()))
 	for _, d := range catalogue.All() {
-		if d.ID == "the_bell_at_night" || d.ID == "the_fever_broke" || d.ID == "the_boars_in_the_barley" {
+		if d.ID == "the_bell_at_night" || d.ID == "the_fever_broke" {
 			continue
 		}
 		assert.Equal(t, "warden", d.Giver, "the Warden gives every sample but the town folk's: %s", d.ID)
@@ -37,13 +38,6 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	assert.Equal(t, Rewards{Gold: 75}, story.Rewards)
 	assert.Empty(t, story.Prerequisites.Quests)
 
-	talk, _ := catalogue.Definition("a_word_with_the_confessor")
-	assert.Equal(t, []Objective{{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: talk.Objectives[0].Label, Line: talk.Objectives[0].Line}}, talk.Objectives)
-	assert.NotEmpty(t, talk.Objectives[0].Line, "the Confessor has something to say about the talk sample")
-	assert.NotEmpty(t, talk.Lines.InProgress, "the talk sample has an in-progress line at the Elder")
-	assert.Equal(t, Rewards{Gold: 50}, talk.Rewards)
-	assert.Empty(t, talk.Prerequisites.Quests)
-
 	kill, _ := catalogue.Definition("thin_the_dead")
 	require.Len(t, kill.Objectives, 1)
 	assert.Equal(t, facts.KindMonsterKilled, kill.Objectives[0].Kind)
@@ -55,11 +49,7 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	assert.Equal(t, []ItemReward{{TemplateID: "aa900000-0000-0000-0000-000000000003", Name: "Superior Heal Potion", Quantity: 1}}, kill.Rewards.Items)
 	assert.NotEmpty(t, kill.Lines.InProgress, "the kill sample has an in-progress line")
 	assert.Len(t, kill.Lines.Offer, 2, "the Warden's offer of the kill sample runs over two pages")
-
-	escape, _ := catalogue.Definition("come_back_alive")
-	assert.Equal(t, []string{"thin_the_dead"}, escape.Prerequisites.Quests, "the escape sample requires the kill sample")
-	assert.Equal(t, []Objective{{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: escape.Objectives[0].Label}}, escape.Objectives)
-	assert.Equal(t, Rewards{Gold: 200}, escape.Rewards)
+	assert.Empty(t, kill.Prerequisites.Quests)
 
 	for _, d := range catalogue.All() {
 		assert.NotEmpty(t, d.Lines.Offer, d.ID)
@@ -100,23 +90,4 @@ func TestLoad_ShippedDefinitions_TheFirstStair_PassesTheFirstFloor(t *testing.T)
 	assert.Len(t, stair.Lines.Offer, 2, "the Warden's offer runs over two pages")
 	assert.NotEmpty(t, stair.Lines.InProgress)
 	assert.Contains(t, stair.Description, "\n\nWhere: ", "the description ends with where")
-}
-
-// The field sample (owner, 2026-12-11): the Ploughman's boars, killed in the
-// Gentle Meadows and nowhere else, gold only.
-func TestLoad_ShippedDefinitions_TheBoarsInTheBarley_IsThePloughmans(t *testing.T) {
-	catalogue, err := Load(goldenKnown)
-	require.NoError(t, err)
-
-	boars, ok := catalogue.Definition("the_boars_in_the_barley")
-	require.True(t, ok)
-	assert.Equal(t, "ploughman", boars.Giver)
-	assert.Equal(t, "ploughman", boars.TurnIn, "the Ploughman takes it back")
-	require.Len(t, boars.Objectives, 1)
-	assert.Equal(t, facts.KindMonsterKilled, boars.Objectives[0].Kind)
-	assert.Equal(t, map[string]string{facts.AttrMonster: "boar", facts.AttrPlace: "gentle_meadows"}, boars.Objectives[0].Filter,
-		"only the Meadows' boars count (owner, 2026-12-11, at the browser check)")
-	assert.Equal(t, 6, boars.Objectives[0].Count)
-	assert.Equal(t, Rewards{Gold: 60}, boars.Rewards)
-	assert.Empty(t, boars.Prerequisites.Quests)
 }

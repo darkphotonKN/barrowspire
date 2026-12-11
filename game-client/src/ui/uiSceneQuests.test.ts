@@ -310,13 +310,13 @@ describe("the quest log's abandon (FS-VHYYH R50)", () => {
 
   it("should never ask for a quest paying out, which has no controls", () => {
     const t = onSlot();
-    t.store.getState().apply(list({ held: [{ quest_id: "come_back_alive", state: "paying_out", progress: [1] }] }));
+    t.store.getState().apply(list({ held: [{ quest_id: "the_first_stair", state: "paying_out", progress: [1] }] }));
     t.bridge.report(aWorld("hub").report);
     t.slot.show(t.bridge.world);
     t.slot.toggle();
     t.heard();
 
-    t.built[0].wiring.ask("come_back_alive");
+    t.built[0].wiring.ask("the_first_stair");
     t.built[0].wiring.answer(true);
     expect(t.sent).toEqual([]);
     expect(t.heard()).toEqual([]);
@@ -366,8 +366,8 @@ describe("the quest log's chosen quest (FS-VHYYH R49, owner 2026-12-11)", () => 
   const three = list({
     held: [
       { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
-      { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
-      { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+      { quest_id: "the_bell_at_night", state: "in_progress", progress: [0] },
+      { quest_id: "the_first_stair", state: "paying_out", progress: [1] },
     ],
   });
   function opened() {
@@ -387,33 +387,33 @@ describe("the quest log's chosen quest (FS-VHYYH R49, owner 2026-12-11)", () => 
 
   it("should show a title pressed beside the list, with the click a list choice plays, and send nothing", () => {
     const t = opened();
-    t.built[0].wiring.select("come_back_alive");
-    expect(shown(t).selected).toBe("come_back_alive");
+    t.built[0].wiring.select("the_first_stair");
+    expect(shown(t).selected).toBe("the_first_stair");
     expect(t.heard()).toEqual(["menu_click"]);
     expect(t.sent).toEqual([]);
     // the chosen quest pressed again changes nothing and plays nothing
-    t.built[0].wiring.select("come_back_alive");
+    t.built[0].wiring.select("the_first_stair");
     expect(t.heard()).toEqual([]);
   });
 
   it("should drop an abandon's ask as another quest is chosen", () => {
     const t = opened();
     t.built[0].wiring.ask("thin_the_dead");
-    t.built[0].wiring.select("a_word_with_the_confessor");
+    t.built[0].wiring.select("the_bell_at_night");
     expect(shown(t).asking).toBeNull();
   });
 
   it("should keep the chosen quest across a close and an open while it is held", () => {
     const t = opened();
-    t.built[0].wiring.select("a_word_with_the_confessor");
+    t.built[0].wiring.select("the_bell_at_night");
     t.slot.close();
     t.slot.toggle();
-    expect(shown(t).selected).toBe("a_word_with_the_confessor");
+    expect(shown(t).selected).toBe("the_bell_at_night");
   });
 
   it("should choose the first remaining quest as the chosen one leaves the log", () => {
     const t = opened();
-    t.built[0].wiring.select("a_word_with_the_confessor");
+    t.built[0].wiring.select("the_bell_at_night");
     t.store.getState().apply(list({ held: [three.held[0], three.held[2]] }));
     expect(shown(t).selected).toBe("thin_the_dead");
     // and it stays on that one should the quest come back
@@ -435,13 +435,13 @@ describe("the quest log's Track and the tracker's way in (FS-VHYYH, owner 2026-1
   const two = list({
     held: [
       { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
-      { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+      { quest_id: "the_first_stair", state: "paying_out", progress: [1] },
     ],
   });
   function opened() {
     const t = onSlot();
     t.store.getState().apply(two);
-    t.tracking.getState().sync(["thin_the_dead", "come_back_alive"]);
+    t.tracking.getState().sync(["thin_the_dead", "the_first_stair"]);
     t.bridge.report(aWorld("hub").report);
     t.slot.show(t.bridge.world);
     t.slot.toggle();
@@ -453,7 +453,7 @@ describe("the quest log's Track and the tracker's way in (FS-VHYYH, owner 2026-1
   it("should show which quests are tracked, and let one go on its Track with a click, sending nothing", () => {
     const t = opened();
     expect(shown(t).entries.map((e) => e.tracked)).toEqual([true, true]);
-    t.built[0].wiring.track("come_back_alive");
+    t.built[0].wiring.track("the_first_stair");
     expect(t.tracking.getState().tracked).toEqual(["thin_the_dead"]);
     expect(shown(t).entries.map((e) => e.tracked)).toEqual([true, false]);
     expect(t.heard()).toEqual(["menu_click"]);
@@ -466,9 +466,9 @@ describe("the quest log's Track and the tracker's way in (FS-VHYYH, owner 2026-1
     const world = aWorld("hub");
     t.bridge.report(world.report);
     t.slot.show(t.bridge.world);
-    t.slot.reveal("come_back_alive");
+    t.slot.reveal("the_first_stair");
     expect(t.slot.isOpen()).toBe(true);
-    expect(shown(t).selected).toBe("come_back_alive");
+    expect(shown(t).selected).toBe("the_first_stair");
 
     // open already: the quest is shown, the log stays
     t.slot.reveal("thin_the_dead");
@@ -479,7 +479,7 @@ describe("the quest log's Track and the tracker's way in (FS-VHYYH, owner 2026-1
     t.slot.close();
     world.blockers.dialogue = true;
     world.blockers.gear = true;
-    t.slot.reveal("come_back_alive");
+    t.slot.reveal("the_first_stair");
     expect(t.slot.isOpen()).toBe(false);
   });
 });

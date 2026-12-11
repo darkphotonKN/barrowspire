@@ -75,7 +75,7 @@ export const QUEST_NOTICE_CARDS: readonly QuestNoticeCard[] = [
     name: "Objective advanced, a field",
     play: (s) => {
       s.in("field");
-      s.say(advanced("the_boars_in_the_barley", 2, 3));
+      s.say(advanced("thin_the_dead", 2, 3));
     },
   },
   {
@@ -89,7 +89,7 @@ export const QUEST_NOTICE_CARDS: readonly QuestNoticeCard[] = [
     name: "Quest ready, the town (line and cue)",
     play: (s) => {
       s.in("hub");
-      s.say(madeReady("a_word_with_the_confessor"));
+      s.say(madeReady("the_bell_at_night"));
     },
   },
   {
@@ -110,7 +110,7 @@ export const QUEST_NOTICE_CARDS: readonly QuestNoticeCard[] = [
     name: "Two turned in at once (banners in turn)",
     play: (s) => {
       s.in("hub");
-      s.say(turnedIn("a_word_with_the_confessor", { at_turn_in: true }));
+      s.say(turnedIn("the_first_stair", { at_turn_in: true }));
       s.say(turnedIn("the_bell_at_night", { at_turn_in: true }));
     },
   },
@@ -126,7 +126,7 @@ export const QUEST_NOTICE_CARDS: readonly QuestNoticeCard[] = [
     name: "Turned in, gold mailed",
     play: (s) => {
       s.in("hub");
-      s.say(turnedIn("come_back_alive", { at_turn_in: true, given: { gold: 0, experience: 0, items: [] }, mailed: { gold: 200 } }));
+      s.say(turnedIn("the_first_stair", { at_turn_in: true, given: { gold: 0, experience: 0, items: [] }, mailed: { gold: 75 } }));
     },
   },
   {
@@ -173,22 +173,22 @@ const npc = (npc_id: string, name: string, fn: NPCState["function"], appearance?
 });
 
 /**
- * No field resident gives a quest yet, so its row's quest is a stand-in: the Ploughman's boars, given and
+ * No field resident gives a quest yet, so its row's quest is a stand-in: the Warden's kill sample, given and
  * taken by Old Mosswick. The field's mark is drawn all the same (`fieldResidentViews`).
  */
 const FIELD_STAND_IN = "gallery_field_stand_in";
 const fieldDefinitions: QuestDefinitions = (id) => {
   if (id !== FIELD_STAND_IN) return questDefinition(id);
-  const boars = questDefinition("the_boars_in_the_barley");
-  return boars && ({ ...boars, id, giver: "old_mosswick", turn_in: "old_mosswick" } satisfies QuestDef);
+  const kill = questDefinition("thin_the_dead");
+  return kill && ({ ...kill, id, giver: "old_mosswick", turn_in: "old_mosswick" } satisfies QuestDef);
 };
 
 export const QUEST_MARK_ROWS: readonly QuestMarkRow[] = [
   {
     name: "Town folk: over the name",
     world: "hub",
-    npc: npc("ploughman", "Ploughman", "", "slate_trousers"),
-    quest: "the_boars_in_the_barley",
+    npc: npc("gravedigger", "Gravedigger", "", "slate_trousers"),
+    quest: "the_bell_at_night",
     definitions: questDefinition,
   },
   {

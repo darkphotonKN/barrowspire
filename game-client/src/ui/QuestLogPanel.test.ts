@@ -94,8 +94,8 @@ const source = (held: HeldQuestPayload[]) => ({ held, available: [], cap: 20, re
 
 const THREE: HeldQuestPayload[] = [
   { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] },
-  { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
-  { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+  { quest_id: "the_bell_at_night", state: "in_progress", progress: [0] },
+  { quest_id: "the_first_stair", state: "paying_out", progress: [1] },
 ];
 
 function wired(): QuestLogWiring {
@@ -126,8 +126,8 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
   });
 
   it("should list each held quest by its title alone, with the short mark of one ready or paying out", () => {
-    const { words, pane } = opened(questLogView(source(THREE), null, "a_word_with_the_confessor"));
-    expect(words()).toEqual(expect.arrayContaining(["QUEST LOG", "×", "Held 3 / 20", "Thin the Dead", "A Word with the Confessor", "Come Back Alive", READY_MARK, PAYING_MARK]));
+    const { words, pane } = opened(questLogView(source(THREE), null, "the_bell_at_night"));
+    expect(words()).toEqual(expect.arrayContaining(["QUEST LOG", "×", "Held 3 / 20", "Thin the Dead", "The Bell at Night", "The First Stair", READY_MARK, PAYING_MARK]));
     // the other quests' words are nowhere: only the chosen one's stand in the pane
     expect(words()).not.toContain("Spire monsters put down");
     expect(pane()).not.toContain("Thin the Dead");
@@ -150,7 +150,7 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
   });
 
   it("should say a chosen paying-out quest's rewards are on their way, with no controls", () => {
-    const { pane } = opened(questLogView(source(THREE), null, "come_back_alive"));
+    const { pane } = opened(questLogView(source(THREE), null, "the_first_stair"));
     expect(pane()).toContain("Its rewards are on their way.");
     expect(pane()).not.toContain(ABANDON);
   });
@@ -180,9 +180,9 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
 describe("the quest log's list (FS-VHYYH R49, owner 2026-12-11)", () => {
   it("should choose a quest pressed in the list", () => {
     const env = opened(questLogView(source(THREE)));
-    const row = env.at("Come Back Alive");
+    const row = env.at("The First Stair");
     expect(env.panel.pointerDown(row.x + 2, row.y)).toBe(true);
-    expect(env.wiring.select).toHaveBeenCalledWith("come_back_alive");
+    expect(env.wiring.select).toHaveBeenCalledWith("the_first_stair");
   });
 
   /** `n` quests, each named for its place. */
@@ -289,7 +289,7 @@ describe("the quest log's pane scrolls (FS-VHYYH R49, owner 2026-12-11)", () => 
 
 describe("the quest log's Track control (FS-VHYYH, owner 2026-12-11)", () => {
   it("should tick the chosen quest into the tracker, paying out or not", () => {
-    for (const id of ["thin_the_dead", "come_back_alive"]) {
+    for (const id of ["thin_the_dead", "the_first_stair"]) {
       const env = opened(questLogView(source(THREE), null, id));
       expect(env.pane()).toContain(TRACK);
       const track = env.at(TRACK);
@@ -299,11 +299,11 @@ describe("the quest log's Track control (FS-VHYYH, owner 2026-12-11)", () => {
   });
 
   it("should hold an untracked quest's Track while three are tracked, with its hint, and leave a tracked one's free", () => {
-    const three = ["thin_the_dead", "a_word_with_the_confessor", "come_back_alive"];
-    const free = opened(questLogView(source(THREE), null, "come_back_alive", three));
+    const three = ["thin_the_dead", "the_bell_at_night", "the_first_stair"];
+    const free = opened(questLogView(source(THREE), null, "the_first_stair", three));
     expect(free.pane()).not.toContain(TRACK_FULL);
-    const view = questLogView(source(THREE), null, "come_back_alive", three);
-    const held = opened({ ...view, entries: view.entries.map((e) => (e.id === "come_back_alive" ? { ...e, tracked: false } : e)) });
+    const view = questLogView(source(THREE), null, "the_first_stair", three);
+    const held = opened({ ...view, entries: view.entries.map((e) => (e.id === "the_first_stair" ? { ...e, tracked: false } : e)) });
     expect(held.pane()).toContain(TRACK_FULL);
     const track = held.at(TRACK);
     held.panel.pointerDown(track.x, track.y);

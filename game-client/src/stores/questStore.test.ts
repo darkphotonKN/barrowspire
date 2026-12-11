@@ -20,7 +20,7 @@ import {
 
 const list = (over: Partial<QuestListPayload> = {}): QuestListPayload => ({
   held: [{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }],
-  available: ["a_word_with_the_confessor"],
+  available: ["the_bell_at_night"],
   cap: 20,
   ...over,
 });
@@ -45,16 +45,16 @@ describe("the quest store (FS-VHYYH R58)", () => {
     store.getState().apply(list());
     const { held, available, cap } = store.getState();
     expect(held).toEqual([{ quest_id: "thin_the_dead", state: "in_progress", progress: [3] }]);
-    expect(available).toEqual(["a_word_with_the_confessor"]);
+    expect(available).toEqual(["the_bell_at_night"]);
     expect(cap).toBe(20);
   });
 
   it("should replace the whole list with the next one", () => {
     const store = createQuestStore();
     store.getState().apply(list());
-    store.getState().apply(list({ held: [], available: ["come_back_alive"] }));
+    store.getState().apply(list({ held: [], available: ["the_first_stair"] }));
     expect(store.getState().held).toEqual([]);
-    expect(store.getState().available).toEqual(["come_back_alive"]);
+    expect(store.getState().available).toEqual(["the_first_stair"]);
   });
 
   it("should show the new count after a quest list then a progress message", () => {
@@ -85,7 +85,7 @@ describe("the quest store (FS-VHYYH R58)", () => {
     const store = createQuestStore();
     store.getState().apply(list());
     const before = store.getState().held;
-    store.getState().progress({ quest_id: "come_back_alive", objective: 0, progress: 1, state: "ready_to_turn_in" });
+    store.getState().progress({ quest_id: "the_first_stair", objective: 0, progress: 1, state: "ready_to_turn_in" });
     store.getState().progress({ quest_id: "thin_the_dead", objective: 1, progress: 1, state: "in_progress" });
     expect(store.getState().held).toBe(before);
   });
@@ -125,11 +125,11 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
   it("should keep the log in the list's order whatever moves", () => {
     const s = state({
       held: [
-        { quest_id: "a_word_with_the_confessor", state: "ready_to_turn_in", progress: [1] },
+        { quest_id: "the_bell_at_night", state: "ready_to_turn_in", progress: [1] },
         { quest_id: "thin_the_dead", state: "in_progress", progress: [0] },
       ],
     });
-    expect(questLog(s).map((q) => q.definition.id)).toEqual(["a_word_with_the_confessor", "thin_the_dead"]);
+    expect(questLog(s).map((q) => q.definition.id)).toEqual(["the_bell_at_night", "thin_the_dead"]);
   });
 
   it("should read an objective the server sent no progress for as 0", () => {
@@ -138,19 +138,21 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
   });
 
   it("should give the quests an NPC offers among the available ones", () => {
-    const s = state({ available: ["a_word_with_the_confessor", "come_back_alive"] });
-    expect(questsOffered(s, "warden").map((q) => q.id)).toEqual(["a_word_with_the_confessor", "come_back_alive"]);
+    const s = state({ available: ["the_bell_at_night", "the_first_stair"] });
+    expect(questsOffered(s, "gravedigger").map((q) => q.id)).toEqual(["the_bell_at_night"]);
+    expect(questsOffered(s, "warden").map((q) => q.id)).toEqual(["the_first_stair"]);
     expect(questsOffered(s, "confessor")).toEqual([]);
   });
 
   it("should give the held quests ready to turn in to an NPC, and whether any quest is ready", () => {
     const s = state({
       held: [
-        { quest_id: "a_word_with_the_confessor", state: "ready_to_turn_in", progress: [1] },
+        { quest_id: "the_bell_at_night", state: "ready_to_turn_in", progress: [1] },
         { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
       ],
     });
-    expect(questsReadyFor(s, "warden").map((q) => q.definition.id)).toEqual(["a_word_with_the_confessor"]);
+    expect(questsReadyFor(s, "gravedigger").map((q) => q.definition.id)).toEqual(["the_bell_at_night"]);
+    expect(questsReadyFor(s, "warden")).toEqual([]);
     expect(questsReadyFor(s, "confessor")).toEqual([]);
     expect(anyReady(s)).toBe(true);
     expect(anyReady(state())).toBe(false);
@@ -165,22 +167,24 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
   it("should give the held quests in progress turned in to an NPC only when they have an in-progress line", () => {
     const s = state({
       held: [
-        { quest_id: "come_back_alive", state: "in_progress", progress: [0] },
+        // the Cottar's quest has no in-progress line; the Warden's has one
+        { quest_id: "the_fever_broke", state: "in_progress", progress: [0] },
         { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
       ],
     });
     expect(questsInProgressFor(s, "warden").map((q) => q.definition.id)).toEqual(["thin_the_dead"]);
+    expect(questsInProgressFor(s, "cottar")).toEqual([]);
     expect(questsInProgressFor(s, "confessor")).toEqual([]);
   });
 
   it("should give the held quests in progress that still ask the player to talk to an NPC with words for it (R55)", () => {
     const talking = (progress: number, st: "in_progress" | "ready_to_turn_in" = "in_progress") =>
-      state({ held: [{ quest_id: "a_word_with_the_confessor", state: st, progress: [progress] }] });
-    expect(questsToTalkAbout(talking(0), "confessor").map((q) => q.definition.id)).toEqual(["a_word_with_the_confessor"]);
+      state({ held: [{ quest_id: "the_bell_at_night", state: st, progress: [progress] }] });
+    expect(questsToTalkAbout(talking(0), "bellringer").map((q) => q.definition.id)).toEqual(["the_bell_at_night"]);
     expect(questsToTalkAbout(talking(0), "warden")).toEqual([]);
-    expect(questsToTalkAbout(talking(1), "confessor")).toEqual([]);
-    expect(questsToTalkAbout(talking(1, "ready_to_turn_in"), "confessor")).toEqual([]);
-    expect(questsToTalkAbout(state(), "confessor")).toEqual([]);
+    expect(questsToTalkAbout(talking(1), "bellringer")).toEqual([]);
+    expect(questsToTalkAbout(talking(1, "ready_to_turn_in"), "bellringer")).toEqual([]);
+    expect(questsToTalkAbout(state(), "bellringer")).toEqual([]);
   });
 
   it("should give no talk to a talk objective without a line", () => {

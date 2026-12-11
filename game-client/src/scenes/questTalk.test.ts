@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { QuestListPayload } from "@/assets/types/client";
-import { questDefinition } from "@/data/quests";
-import { createQuestStore, questLog } from "@/stores/questStore";
+import { questDefinition, type QuestDef } from "@/data/quests";
+import { createQuestStore, questLog as logOf, type QuestDefinitions } from "@/stores/questStore";
 import type { ShownDialogue } from "@/ui/uiBridge";
 import { questsPort } from "./questPort";
-import { QuestTalk, offerPages, progressPages, questRows, rewardsLine, talkPages, turnInPages } from "./questTalk";
+import { QuestTalk, offerPages, progressPages, questRows as rowsOf, rewardsLine, talkPages, turnInPages } from "./questTalk";
 import { DialogueCard, telling, type Dialogue } from "./telling";
 
 // FS-VHYYH §G R55 (available, ready, talk and in-progress rows), R56: an NPC's card gains its quest rows after
@@ -13,8 +13,53 @@ import { DialogueCard, telling, type Dialogue } from "./telling";
 // A quest line of pages (R2) is shown a page at a time, Go on alone, the details and choices on its last page.
 
 const THIN = questDefinition("thin_the_dead")!;
-const WORD = questDefinition("a_word_with_the_confessor")!;
-const COME = questDefinition("come_back_alive")!;
+/**
+ * Two quests these tests were written on, kept here as fixtures since the shipped samples were cut to four
+ * (owner, 2026-12-11, at the browser check): a talk sample whose line is one page, and a quest with no
+ * in-progress line. The shipped golden still serves the rest.
+ */
+const WORD: QuestDef = {
+  id: "a_word_with_the_confessor",
+  name: "A Word with the Confessor",
+  description: "Before you go up, the Elder wants you to see\nthe Confessor in the chapel.",
+  giver: "warden",
+  turn_in: "warden",
+  prerequisites: { quests: [], min_level: 0 },
+  objectives: [
+    {
+      label: "Speak with the Confessor",
+      count: 1,
+      kind: "npc_talked",
+      filter: { npc: "confessor" },
+      line: ["The Elder sent you. Then give me your name.\n...\nThere. It's written. Go back to him."],
+    },
+  ],
+  rewards: { gold: 50, experience: 0, items: [] },
+  quest_lines: {
+    offer: ["Before you go near that door, see the Confessor in the chapel.\nHe keeps the names of those who went up. Let him have yours."],
+    turn_in: ["He has your name, then. Good.\nIf you don't come back, someone will know to ask."],
+    in_progress: ["The chapel first. He's waiting on your name."],
+  },
+};
+const COME: QuestDef = {
+  id: "come_back_alive",
+  name: "Come Back Alive",
+  description: "Killing them is half of it. Go up into the Spire\nand walk back out of it alive.",
+  giver: "warden",
+  turn_in: "warden",
+  prerequisites: { quests: ["thin_the_dead"], min_level: 0 },
+  objectives: [{ label: "Escape the Spire", count: 1, kind: "run_escaped", filter: {} }],
+  rewards: { gold: 200, experience: 0, items: [] },
+  quest_lines: {
+    offer: ["Few walk back out of that door. Go up,\nand come back down to me alive. That is the whole of it."],
+    turn_in: ["You came back. Most don't.\nThe town needs to see that it can be done."],
+  },
+};
+const FIXTURES: Record<string, QuestDef> = { [WORD.id]: WORD, [COME.id]: COME };
+/** The golden, with the fixtures. */
+const defs: QuestDefinitions = (id) => FIXTURES[id] ?? questDefinition(id);
+const questRows = (view: QuestListPayload, npcId: string, definitions: QuestDefinitions = defs) => rowsOf(view, npcId, definitions);
+const questLog = (view: QuestListPayload) => logOf(view, defs);
 const BELL = questDefinition("the_bell_at_night")!;
 /** The Confessor's words on A Word with the Confessor: one page. */
 const WORD_TALK = WORD.objectives[0];
@@ -34,7 +79,7 @@ function talking(start: QuestListPayload = list()) {
   const ui = { showDialogue: (d: ShownDialogue) => void shown.push(d), closeDialogue: () => void shown.push(null), play: vi.fn() };
   let quests!: QuestTalk<object, undefined>;
   const card = new DialogueCard<object, undefined>({}, { ui: () => ui, bodyOf: () => undefined, pending: () => undefined, closed: () => quests.closed() });
-  quests = new QuestTalk(card, questsPort({ sendMessage: send }, store));
+  quests = new QuestTalk(card, questsPort({ sendMessage: send }, store), defs);
   const last = () => shown.at(-1) ?? null;
   const ids = () => last()?.options.map((o) => o.id);
   const option = (id: string) => last()?.options.find((o) => o.id === id);
@@ -106,7 +151,7 @@ describe("questRows (FS-VHYYH R55)", () => {
       objectives: [{ ...WORD_TALK, filter: { npc: "warden" } }],
       quest_lines: { offer: WORD.quest_lines.offer, turn_in: WORD.quest_lines.turn_in },
     };
-    const known = (id: string) => (id === ask.id ? ask : questDefinition(id));
+    const known = (id: string) => (id === ask.id ? ask : defs(id));
     const view = list({
       available: [COME.id],
       held: [

@@ -58,10 +58,10 @@ function stage() {
 
 const THREE: HeldQuestPayload[] = [
   { quest_id: "thin_the_dead", state: "ready_to_turn_in", progress: [15] },
-  { quest_id: "a_word_with_the_confessor", state: "in_progress", progress: [0] },
-  { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+  { quest_id: "the_bell_at_night", state: "in_progress", progress: [0] },
+  { quest_id: "the_first_stair", state: "paying_out", progress: [1] },
 ];
-const ALL = ["thin_the_dead", "a_word_with_the_confessor", "come_back_alive"];
+const ALL = ["thin_the_dead", "the_bell_at_night", "the_first_stair"];
 const source = { held: THREE, available: [], cap: 20 };
 const FRAME = { x: 830, y: 220, width: 240, height: 300 };
 
@@ -89,9 +89,9 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
       TRACKER_FOLD_OPEN,
       "Thin the Dead",
       returnLine("the Elder"),
-      "A Word with the Confessor",
-      "Speak with the Confessor 0 / 1",
-      "Come Back Alive",
+      "The Bell at Night",
+      "Ask the Bellringer about the bell 0 / 1",
+      "The First Stair",
       "Its rewards are on their way.",
     ]);
     const all = live().filter((m) => m.kind === "text");
@@ -132,7 +132,7 @@ describe("the quest tracker (FS-VHYYH, owner 2026-12-11)", () => {
     tracker.pointerDown(middle(first).x, middle(first).y);
     tracker.pointerDown(middle(third).x, middle(third).y);
     expect(wiring.reveal).toHaveBeenNthCalledWith(1, "thin_the_dead");
-    expect(wiring.reveal).toHaveBeenNthCalledWith(2, "come_back_alive");
+    expect(wiring.reveal).toHaveBeenNthCalledWith(2, "the_first_stair");
     expect(tracker.pointerDown(FRAME.x - 50, FRAME.y)).toBe(false);
   });
 

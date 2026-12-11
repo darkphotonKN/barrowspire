@@ -1,80 +1,6 @@
 {
   "quests": [
     {
-      "id": "a_word_with_the_confessor",
-      "name": "A Word with the Confessor",
-      "description": "Before you go up, the Elder wants you to see\nthe Confessor in the chapel.",
-      "giver": "warden",
-      "turn_in": "warden",
-      "prerequisites": {
-        "quests": [],
-        "min_level": 0
-      },
-      "objectives": [
-        {
-          "label": "Speak with the Confessor",
-          "count": 1,
-          "kind": "npc_talked",
-          "filter": {
-            "npc": "confessor"
-          },
-          "line": [
-            "The Elder sent you. Then give me your name.\n...\nThere. It's written. Go back to him."
-          ]
-        }
-      ],
-      "rewards": {
-        "gold": 50,
-        "experience": 0,
-        "items": []
-      },
-      "quest_lines": {
-        "offer": [
-          "Before you go near that door, see the Confessor in the chapel.\nHe keeps the names of those who went up. Let him have yours."
-        ],
-        "turn_in": [
-          "He has your name, then. Good.\nIf you don't come back, someone will know to ask."
-        ],
-        "in_progress": [
-          "The chapel first. He's waiting on your name."
-        ]
-      }
-    },
-    {
-      "id": "come_back_alive",
-      "name": "Come Back Alive",
-      "description": "Killing them is half of it. Go up into the Spire\nand walk back out of it alive.",
-      "giver": "warden",
-      "turn_in": "warden",
-      "prerequisites": {
-        "quests": [
-          "thin_the_dead"
-        ],
-        "min_level": 0
-      },
-      "objectives": [
-        {
-          "label": "Escape the Spire",
-          "count": 1,
-          "kind": "run_escaped",
-          "filter": {}
-        }
-      ],
-      "rewards": {
-        "gold": 200,
-        "experience": 0,
-        "items": []
-      },
-      "quest_lines": {
-        "offer": [
-          "Few walk back out of that door. Go up,\nand come back down to me alive. That is the whole of it."
-        ],
-        "turn_in": [
-          "You came back. Most don't.\nThe town needs to see that it can be done."
-        ]
-      }
-    },
-    {
       "id": "the_bell_at_night",
       "name": "The Bell at Night",
       "description": "The chapel bell rang three times last night, and no one in the\ntown had died.\n\nThe Gravedigger wants to know whose hand was on the rope.\nAsk the Bellringer.",
@@ -115,45 +41,6 @@
         ],
         "in_progress": [
           "Well? The Bellringer. He'll be somewhere about the square."
-        ]
-      }
-    },
-    {
-      "id": "the_boars_in_the_barley",
-      "name": "The Boars in the Barley",
-      "description": "Boars have come up out of the Meadows and are rooting through the\nPloughman's barley. Kill six of them.\n\nWhere: the Gentle Meadows, down the road out of the town's\neast gate.",
-      "giver": "ploughman",
-      "turn_in": "ploughman",
-      "prerequisites": {
-        "quests": [],
-        "min_level": 0
-      },
-      "objectives": [
-        {
-          "label": "Boars killed",
-          "count": 6,
-          "kind": "monster_killed",
-          "filter": {
-            "monster": "boar",
-            "place": "gentle_meadows"
-          }
-        }
-      ],
-      "rewards": {
-        "gold": 60,
-        "experience": 0,
-        "items": []
-      },
-      "quest_lines": {
-        "offer": [
-          "Boars. Out of the Meadows, every night this week.",
-          "Half the barley's turned over already. Kill six of them\nand the rest'll think twice."
-        ],
-        "turn_in": [
-          "Quiet last night. First time in a week.\nHere. It's what the barley would have fetched."
-        ],
-        "in_progress": [
-          "Still hearing them at night. Six, I said."
         ]
       }
     },

@@ -338,13 +338,14 @@ from the Warden ship with it so the engine can be played.
 
 ### H. Sample quests (content)
 
-61. Seven quests ship: four given by and turned in to the Warden, a story given by and turned
-    in to the Gravedigger, a one-conversation quest the Herbwife gives and the Cottar takes, and
-    a field kill quest given by and turned in to the Ploughman (owner, 2026-12-11, at the browser
-    check; the fourth of the Warden's, the floor quest, owner, 2026-12-11, at the browser check).
+61. Four quests ship: the Warden's floor quest and kill quest, the Gravedigger's story, and the
+    one-conversation quest the Herbwife gives and the Cottar takes. *(Owner, 2026-12-11, at the
+    browser check: seven shipped until then; the talk quest at the Confessor, the escape quest
+    and the Ploughman's field kill quest were cut. Their entries below stay as the record of what
+    was built; the place filter the field quest used stays in the engine.)*
     Names, text and amounts are drafts and tunables. Each has its offer and turn-in
     lines; the kill quests also have an in-progress line. None gives experience (owner, 2026-12-11), whatever the lines below say.
-    - A talk quest: speak with the Confessor. Gold and experience. It also has an in-progress
+    - *(Cut, 2026-12-11.)* A talk quest: speak with the Confessor. Gold and experience. It also has an in-progress
       line, and the Confessor's line for its objective. (Owner, 2026-12-11.)
     - A story quest: the Gravedigger asks who rang the chapel bell in the night; speak with the
       Bellringer, who has his line for its objective, and return. Gold. It has an in-progress
@@ -359,7 +360,7 @@ from the Warden ship with it so the engine can be played.
       one archetype, the Bone Archer and then the Ghoul, but past the first levels a floor
       draws only a few kinds out of the many its tier unlocks, so no one archetype is always
       there.)
-    - A field kill quest: the Ploughman asks the player to kill 6 Boars in the Gentle Meadows,
+    - *(Cut, 2026-12-11.)* A field kill quest: the Ploughman asks the player to kill 6 Boars in the Gentle Meadows,
       the field the town's gate opens on. A field kill counts for the player who struck the
       killing blow. Gold. (Owner, 2026-12-11, at the browser check.) Only a boar killed in the
       Gentle Meadows counts; one on the Wayfarers' Road does not. (Owner, 2026-12-11, at the
@@ -367,7 +368,7 @@ from the Warden ship with it so the engine can be played.
     - Each kill quest says where its monsters are: its description, shown in the quest log, ends
       with a "Where:" line. The objective's label does not name the place, so the tracker stays
       short. (Owner, 2026-12-11, at the browser check.)
-    - An escape quest, requiring the kill quest done: escape the Spire once. Gold and experience.
+    - *(Cut, 2026-12-11.)* An escape quest, requiring the kill quest done: escape the Spire once. Gold and experience.
     - A floor quest, open to every character: pass the Spire's first floor once (`floor_passed`,
       floor 1). Gold. It has an in-progress line, its offer runs over two pages, and its
       description ends with a "Where:" line. (Owner, 2026-12-11, at the browser check.)

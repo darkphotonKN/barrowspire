@@ -35,7 +35,7 @@ interface Built extends QuestTrackerPiece {
 const list = (over: Partial<QuestListPayload> = {}): QuestListPayload => ({
   held: [
     { quest_id: "thin_the_dead", state: "in_progress", progress: [3] },
-    { quest_id: "come_back_alive", state: "paying_out", progress: [1] },
+    { quest_id: "the_first_stair", state: "paying_out", progress: [1] },
   ],
   available: [],
   cap: 20,
@@ -76,12 +76,12 @@ describe("the quest tracker slot (FS-VHYYH, owner 2026-12-11)", () => {
     const t = onSlot();
     expect(t.tracking.getState().tracked).toEqual([]);
     t.store.getState().apply(list());
-    expect(t.tracking.getState().tracked).toEqual(["thin_the_dead", "come_back_alive"]);
+    expect(t.tracking.getState().tracked).toEqual(["thin_the_dead", "the_first_stair"]);
     // a cleared store (a change of character) says nothing of the tracked quests
     t.store.getState().clear();
-    expect(t.tracking.getState().tracked).toEqual(["thin_the_dead", "come_back_alive"]);
+    expect(t.tracking.getState().tracked).toEqual(["thin_the_dead", "the_first_stair"]);
     t.store.getState().apply(list({ held: [list().held[1]] }));
-    expect(t.tracking.getState().tracked).toEqual(["come_back_alive"]);
+    expect(t.tracking.getState().tracked).toEqual(["the_first_stair"]);
   });
 
   it("should build the tracker for each world and draw it under that world's column, following it", () => {
@@ -90,7 +90,7 @@ describe("the quest tracker slot (FS-VHYYH, owner 2026-12-11)", () => {
     const column = { bottom: 180 };
     t.bridge.report(aWorld("hub", column));
     t.slot.show(t.bridge.world);
-    expect(t.built[0].shown.at(-1)?.view?.quests.map((q) => q.id)).toEqual(["thin_the_dead", "come_back_alive"]);
+    expect(t.built[0].shown.at(-1)?.view?.quests.map((q) => q.id)).toEqual(["thin_the_dead", "the_first_stair"]);
     expect(t.built[0].shown.at(-1)?.frame).toEqual(questTrackerFrame(viewport, 180));
 
     column.bottom = 300;
@@ -110,7 +110,7 @@ describe("the quest tracker slot (FS-VHYYH, owner 2026-12-11)", () => {
     expect(t.built[0].shown.at(-1)?.view).toBeNull();
     t.store.getState().apply(list());
     t.tracking.getState().toggle("thin_the_dead");
-    expect(t.built[0].shown.at(-1)?.view?.quests.map((q) => q.id)).toEqual(["come_back_alive"]);
+    expect(t.built[0].shown.at(-1)?.view?.quests.map((q) => q.id)).toEqual(["the_first_stair"]);
   });
 
   it("should fold on its header with a click, and open the log on a name", () => {
@@ -124,8 +124,8 @@ describe("the quest tracker slot (FS-VHYYH, owner 2026-12-11)", () => {
     expect(t.built[0].shown.at(-1)?.view?.folded).toBe(true);
     expect(t.heard()).toEqual(["menu_click"]);
     t.built[0].wiring.fold();
-    t.built[0].wiring.reveal("come_back_alive");
-    expect(t.revealed).toEqual(["come_back_alive"]);
+    t.built[0].wiring.reveal("the_first_stair");
+    expect(t.revealed).toEqual(["the_first_stair"]);
   });
 
   it("should take a press only on its own grounds", () => {
