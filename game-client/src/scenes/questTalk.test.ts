@@ -396,8 +396,8 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     });
   });
 
-  it("should send the turn in, hold Turn in while it is unanswered, and on the returned list turn back to the NPC's card without the row", () => {
-    const { quests, card, send, store, option, ids, last } = talking(READY);
+  it("should send the turn in, hold Turn in while it is unanswered, and close the conversation on the returned list", () => {
+    const { quests, card, send, store, option, shown } = talking(READY);
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
     send.mockClear();
@@ -413,20 +413,29 @@ describe("QuestTalk (FS-VHYYH R55, R56)", () => {
     store.getState().progress({ quest_id: THIN.id, objective: 0, progress: 10, state: "ready_to_turn_in" });
     expect(option("turn_in")?.enabled).toBe(false);
 
-    // done: the quest leaves the list
+    // done: the quest leaves the list, and the conversation ends (owner, 2026-12-11, at the browser check)
     store.getState().apply(list());
-    expect(last()?.text).toBe("Well met.");
-    expect(ids()).toEqual(["farewell"]);
+    expect(card.open).toBeUndefined();
+    expect(shown.at(-1)).toBeNull();
   });
 
-  it("should turn back to the NPC's card when the turn in leaves the quest paying out", () => {
-    const { quests, card, store, ids, last } = talking(READY);
+  it("should close the conversation when the turn in leaves the quest paying out", () => {
+    const { quests, card, store, shown } = talking(READY);
     quests.talk({ name: "Elder" }, "warden", own);
     card.pick(`quest-${THIN.id}`);
     card.pick("turn_in");
     store.getState().apply(list({ held: [{ quest_id: THIN.id, state: "paying_out", progress: [10] }] }));
-    expect(last()?.text).toBe("Well met.");
-    expect(ids()).toEqual(["farewell"]);
+    expect(card.open).toBeUndefined();
+    expect(shown.at(-1)).toBeNull();
+  });
+
+  it("should keep the turn-in card up when a list lands that still holds the quest ready", () => {
+    const { quests, card, store } = talking(READY);
+    quests.talk({ name: "Elder" }, "warden", own);
+    card.pick(`quest-${THIN.id}`);
+    card.pick("turn_in");
+    store.getState().apply(list({ held: [{ quest_id: THIN.id, state: "ready_to_turn_in", progress: [10] }] }));
+    expect(card.open).toBeDefined();
   });
 
   it("should show a full bag's words under the turn-in line, keep the card up with the quest ready, and let Turn in be pressed again", () => {

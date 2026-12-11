@@ -245,7 +245,8 @@ from the Warden ship with it so the engine can be played.
     - An available quest's row opens a card with the giver's offer line, the name, objectives
       and quest rewards, and the choices to accept or not now.
     - A ready quest's row opens a card with the turn-in line, its quest rewards, and the choices
-      to turn in or not now.
+      to turn in or not now. A turn-in that succeeds closes the conversation. (Owner, 2026-12-11,
+      at the browser check.)
     - An in-progress quest's row opens a card with the in-progress line and each objective's
       progress, and one choice to close it.
     - One per held quest in progress with an unmet `npc_talked` objective naming this NPC: its

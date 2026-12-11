@@ -11,7 +11,7 @@
  * - A held quest ready to turn in to this NPC: its row opens a card with the turn-in line, the quest's
  *   name and quest rewards, and Turn in or Not now. Turn in sends `turn_in_quest` and is held as Accept
  *   is; the quest list that answers a success no longer holds the quest ready (done, or paying out), so
- *   the card turns back to the NPC's own, the row gone. A refusal (a full bag among them) stands under
+ *   the conversation closes (owner, 2026-12-11). A refusal (a full bag among them) stands under
  *   the turn-in line, the card up and the quest still ready.
  * - A held quest in progress with a talk objective naming this NPC, not yet met, that has a line: its row,
  *   by the quest's name, reports the talk (`talk_to_npc`, once a press) and opens a card with that line
@@ -129,7 +129,7 @@ export class QuestTalk<H, P> {
   /** The store's hold while a conversation is up. */
   private unsubscribe?: () => void;
   /** An accept or turn in sent and not yet answered: the list and refusal it was sent under. */
-  private waiting?: { available: readonly string[]; refusal: QuestCommandRefusal | null };
+  private waiting?: { command: QuestCommand; available: readonly string[]; refusal: QuestCommandRefusal | null };
 
   constructor(
     private readonly card: DialogueCard<H, P>,
@@ -235,7 +235,7 @@ export class QuestTalk<H, P> {
           id: "accept",
           label: "Accept",
           register: "actionable",
-          act: () => this.send(() => this.quests.accept(quest.id)),
+          act: () => this.send(ActionType.AcceptQuest, () => this.quests.accept(quest.id)),
           stays: true,
           enabled: () => this.waiting === undefined,
           // a yes that commits the player (FS-WDM0X § Change M12)
@@ -256,7 +256,7 @@ export class QuestTalk<H, P> {
           id: "turn_in",
           label: "Turn in",
           register: "actionable",
-          act: () => this.send(() => this.quests.turnIn(quest.id)),
+          act: () => this.send(ActionType.TurnInQuest, () => this.quests.turnIn(quest.id)),
           stays: true,
           enabled: () => this.waiting === undefined,
           // a yes that commits the player, as Accept (FS-WDM0X § Change M12)
@@ -278,10 +278,10 @@ export class QuestTalk<H, P> {
    * A card's command sent, its choice held until the answer: a new quest list (every list replaces the
    * available ids; a `quest_progress` does not) or a new refusal.
    */
-  private send(command: () => void): void {
+  private send(command: QuestCommand, sending: () => void): void {
     const { available, refusal } = this.quests.view();
-    this.waiting = { available, refusal };
-    command();
+    this.waiting = { command, available, refusal };
+    sending();
   }
 
   /**
@@ -294,7 +294,17 @@ export class QuestTalk<H, P> {
     const open = this.card.open;
     if (!talking || !open || open.dialogue !== talking.shown) return;
     const { available, refusal } = this.quests.view();
-    if (this.waiting && (available !== this.waiting.available || refusal !== this.waiting.refusal)) this.waiting = undefined;
+    const answered = this.waiting && (available !== this.waiting.available || refusal !== this.waiting.refusal) ? this.waiting : undefined;
+    if (answered) this.waiting = undefined;
+    // a turn in answered by a list that no longer holds the quest ready (done, or paying out) ends the
+    // conversation, as the genre does (owner, 2026-12-11, at the browser check); a refusal keeps it up
+    if (answered?.command === ActionType.TurnInQuest && refusal === answered.refusal && talking.page.kind === "ready") {
+      const questId = talking.page.questId;
+      if (!questsReadyFor(this.quests.view(), talking.npcId, this.definitions).some((q) => q.definition.id === questId)) {
+        this.card.close();
+        return;
+      }
+    }
     const shown = this.enter(talking.npcId, talking.first, talking.page);
     this.card.stand({ ...open, dialogue: shown });
     this.card.send();
