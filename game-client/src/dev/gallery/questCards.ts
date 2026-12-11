@@ -11,15 +11,14 @@
  *   `questMarkKind` on a sample quest list.
  * - The Quest tab cards (FS-JSMBB §E R30): the quest items a sample quest list carries, by the game's own
  *   `carriedQuestItems`, which the inventory's Quest tab draws: a delivery item, a collected item stacked, and
- *   none. No shipped quest has items yet (FS-JSMBB R31, R32 are a later slice), so their quests are the quest
- *   items fixture's.
+ *   none. Their quests are the shipped ones, read from the golden: the Herbwife's Sealed Letter and the
+ *   Ploughman's Boar Hides (FS-JSMBB R31, R32).
  *
  * Pure: the sheets draw them. A quest renamed or dropped from the golden fails `questCards.test.ts`.
  */
 
 import type { HeldQuestPayload, QuestRewardedPayload } from "@/assets/types/client";
 import { questDefinition, type QuestDef } from "@/data/quests";
-import { HIDES_QUEST, LETTER_QUEST, fixtureDefinitions } from "@/data/questItems.fixture";
 import { questMarkKind, type QuestMarkKind } from "@/render/markers";
 import { carriedQuestItems, type CarriedQuestItem, type QuestDefinitions, type QuestListView } from "@/stores/questStore";
 import type { NPCState } from "@/types/gameState";
@@ -237,13 +236,13 @@ export interface QuestTabCard {
   carried: readonly CarriedQuestItem[];
 }
 
-/** The items a quest list of these held quests, in progress, carries, by the game's own selector (R7–R9). */
-const carrying = (...held: { quest: QuestDef; progress: number[] }[]): CarriedQuestItem[] =>
-  carriedQuestItems({ held: held.map(({ quest, progress }) => ({ quest_id: quest.id, state: "in_progress", progress })) }, fixtureDefinitions);
+/** The items a quest list of these shipped quests, in progress, carries, by the game's own selector and the golden (R7–R9). */
+const carrying = (...held: { quest: string; progress: number[] }[]): CarriedQuestItem[] =>
+  carriedQuestItems({ held: held.map(({ quest, progress }) => ({ quest_id: quest, state: "in_progress", progress })) });
 
 /** The Quest tab with a delivery item, with a collected item stacked, and empty (FS-JSMBB §E R30). */
 export const QUEST_TAB_CARDS: readonly QuestTabCard[] = [
-  { name: "A delivery item", carried: carrying({ quest: LETTER_QUEST, progress: [0, 0] }) },
-  { name: "A collected item, stacked", carried: carrying({ quest: HIDES_QUEST, progress: [3, 0] }) },
+  { name: "A delivery item", carried: carrying({ quest: "the_sealed_letter", progress: [0] }) },
+  { name: "A collected item, stacked", carried: carrying({ quest: "hides_for_the_ploughman", progress: [3] }) },
   { name: "Empty", carried: [] },
 ];

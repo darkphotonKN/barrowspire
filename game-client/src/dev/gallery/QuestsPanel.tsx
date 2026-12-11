@@ -108,7 +108,7 @@ export default function QuestsPanel() {
       <p className="text-sm text-text-dim">
         The inventory&apos;s Quest tab, the game&apos;s own panel in a 1080 × 720 view: one cell per quest item carried,
         a collected item&apos;s count from 2, and the empty tab&apos;s words. Hover a cell for its tip; a click, a drag or E
-        on one does nothing. The quests are the quest items test fixture&apos;s until the demo quests ship.
+        on one does nothing. The quests are the shipped ones: the Herbwife&apos;s Sealed Letter and the Ploughman&apos;s Boar Hides.
       </p>
       <ul className="flex flex-wrap gap-2">
         {QUEST_TAB_CARDS.map((card) => (

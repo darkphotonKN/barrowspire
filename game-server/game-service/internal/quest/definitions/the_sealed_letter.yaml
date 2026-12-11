@@ -1,6 +1,6 @@
 # FS-JSMBB §F R31: the delivery sample. The Herbwife gives a Sealed Letter
 # for the Confessor, carried from the accept until the talk with him, the step
-# that delivers it (R8). Done in order (in_order): carry it to the Confessor,
+# that delivers it (R8). One step, so no in_order: carry it to the Confessor,
 # then return to the Herbwife, who turns it in; the return is the turn-in
 # itself, as the story's return to the Gravedigger is, so it has no talk step
 # of its own, and the Confessor's step note says to go back. Names, text and
@@ -14,7 +14,6 @@ description: |-
   Carry it to the Confessor in the chapel, and bring back his
   answer.
 giver: herbwife
-in_order: true
 quest_items:
   - id: letter
     name: Sealed Letter

@@ -131,7 +131,7 @@ func TestLoad_ShippedDefinitions_WhoHeldTheRope_FollowsTheBellInOrder(t *testing
 }
 
 // The delivery sample (FS-JSMBB §F R31): the Herbwife gives a Sealed Letter
-// for the Confessor, done in order; the talk with the Confessor is the step
+// for the Confessor; its one step, the talk with the Confessor, is the step
 // that delivers it, and the return to the Herbwife is the turn-in, as the
 // story's return to the Gravedigger is. Gold, an in-progress line, and the
 // step's objective note saying where next.
@@ -143,7 +143,7 @@ func TestLoad_ShippedDefinitions_TheSealedLetter_DeliveredToTheConfessor(t *test
 	require.True(t, ok)
 	assert.Equal(t, "herbwife", letter.Giver)
 	assert.Equal(t, "herbwife", letter.TurnIn, "the Herbwife takes it back")
-	assert.True(t, letter.InOrder, "done in order")
+	assert.False(t, letter.InOrder, "one step: no order to keep")
 	require.Len(t, letter.QuestItems, 1)
 	assert.Equal(t, "letter", letter.QuestItems[0].ID)
 	assert.Equal(t, "Sealed Letter", letter.QuestItems[0].Name)

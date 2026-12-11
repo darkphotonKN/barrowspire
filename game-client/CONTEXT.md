@@ -1071,9 +1071,10 @@ The server's terms hold as game-service's CONTEXT defines them: **quest**, **obj
   description in the quest log as they are met. **Never "journal"**, here as for the log.
 - **Quest step**, **current step**: game-service's terms. The quest log shows a stepped quest's
   steps up to the current one; the quest tracker its current step alone.
-- **Quest items tab** (FS-JSMBB; locked 2026-12-11, not built): the inventory panel's tab beside
-  **Bag** that shows the character's **quest items** (game-service's term: derived from quest
+- **Quest tab** (FS-JSMBB; locked 2026-12-11): the inventory's tab of quest items, beside
+  **Bag**, that shows the character's **quest items** (game-service's term: derived from quest
   progress, never items), one slot each, stacked "×N", look only. Not a bag, not the stash.
+  *Avoid* "Quest items tab".
 - The client shows progress as the server sends it and never counts a fact itself; quest items
   are drawn from it, never kept.
 
