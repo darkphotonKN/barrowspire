@@ -384,6 +384,20 @@ describe("the notice board window's wait on a command (FS-S7HGK W15)", () => {
     expect(waitOutcome(wait, store.getState())).toBe("taken");
   });
 
+  it("should keep waiting on an accept through a rollover's list that lacks the quest, so no second accept goes", () => {
+    const store = createQuestStore();
+    store.getState().apply(list({ available: [WOLVES.id] }));
+    const wait = noticeWait("accept_quest", WOLVES.id, store.getState());
+    store.getState().sentAccept(WOLVES.id);
+    // the rollover's push lands between the accept and its answer (FS-JSMBB R23: the store keeps accepting)
+    store.getState().apply(list({ available: [WOLVES.id, ORE.id] }));
+    expect(waitOutcome(wait, store.getState())).toBe("waiting");
+    store.getState().apply(list({ available: [ORE.id] }));
+    expect(waitOutcome(wait, store.getState())).toBe("waiting");
+    store.getState().apply(list({ held: [{ quest_id: WOLVES.id, state: "in_progress", progress: [0] }], available: [ORE.id] }));
+    expect(waitOutcome(wait, store.getState())).toBe("taken");
+  });
+
   it("should end a wait on a refusal, though the list stands as it was", () => {
     const store = createQuestStore();
     store.getState().apply(list({ available: [WOLVES.id] }));

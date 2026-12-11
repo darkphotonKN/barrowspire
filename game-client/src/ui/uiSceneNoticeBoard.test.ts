@@ -440,7 +440,7 @@ describe("the notice board window's Accept and Turn in (FS-S7HGK W15)", () => {
     expect(t.shown().details?.action).toEqual({ command: "accept_quest", label: "Accept", waiting: false });
   });
 
-  it("should let the notice simply go when the list withdraws it before an Accept answers", () => {
+  it("should let the notice simply go when the list withdraws it before an Accept answers, holding Accept until the answer", () => {
     const t = onSlot();
     t.openBoard();
     t.built[0].wiring.choose(TALLOW.id);
@@ -448,6 +448,23 @@ describe("the notice board window's Accept and Turn in (FS-S7HGK W15)", () => {
     t.store.getState().apply(list({ available: [] }));
     expect(t.shown().notices.some((n) => n.id === TALLOW.id)).toBe(false);
     expect(t.shown().chosen).toBe(ORE.id);
+    // the store still waits on the accept (FS-JSMBB R23): a list without it is no answer, so no second accept goes
+    expect(t.shown().details?.action?.waiting).toBe(true);
+    t.store.getState().refuse({ command: "accept_quest", quest_id: TALLOW.id, message: "That notice is gone.", reason: "not_available" });
     expect(t.shown().details?.action?.waiting).toBe(false);
+    // the refusal was for the notice that left, never shown under another's button
+    expect(t.shown().details?.refusal).toBeNull();
+  });
+
+  it("should send no second accept while a rollover's list lands between an accept and its answer", () => {
+    const t = onSlot();
+    t.openBoard();
+    t.built[0].wiring.choose(TALLOW.id);
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    // the rollover's push, the posting still standing, lands before the accept's answer
+    t.store.getState().apply(list({ available: [TALLOW.id] }));
+    expect(t.shown().details).toMatchObject({ id: TALLOW.id, action: { waiting: true } });
+    t.built[0].wiring.act("accept_quest", TALLOW.id);
+    expect(t.sent.filter(([action]) => action === "accept_quest")).toHaveLength(1);
   });
 });

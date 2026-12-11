@@ -367,22 +367,23 @@ export function noticeWait(command: NoticeCommand, questId: string, state: Pick<
 }
 
 /**
- * How a wait stands now (W15), as the card judged it: `refused` by a new refusal; answered by a new quest list
- * (every list replaces the available ids, a progress does not), `taken` when it is an accept's and the list holds
- * the quest; `dropped` for an accept the socket let go as it closed (a reconnect, FS-JSMBB Edge States); else
- * still `waiting`.
+ * How a wait stands now (W15), as the card judged it: `refused` by a new refusal. A turn-in is answered by a new
+ * quest list (every list replaces the available ids, a progress does not). An accept is `taken` by a new list that
+ * holds the quest; while the store still waits on it (`accepting`, FS-JSMBB R23) a list without it (a rollover's
+ * push landing between the accept and its answer) is no answer, so the button is not armed for a second accept;
+ * once the store lets it go it is `answered` by a new list, or `dropped` with none (the socket let it go as it
+ * closed, a reconnect, FS-JSMBB Edge States). Else still `waiting`.
  */
 export function waitOutcome(
   wait: NoticeWait,
   state: Pick<QuestStoreState, "available" | "refusal" | "held" | "accepting">,
 ): "waiting" | "refused" | "taken" | "answered" | "dropped" {
   if (state.refusal !== wait.refusal) return "refused";
-  if (state.available !== wait.available) {
-    const accepted = wait.command === ActionType.AcceptQuest && state.held.some((q) => q.quest_id === wait.questId);
-    return accepted ? "taken" : "answered";
-  }
-  if (wait.command === ActionType.AcceptQuest && state.accepting !== wait.questId) return "dropped";
-  return "waiting";
+  const listed = state.available !== wait.available;
+  if (wait.command !== ActionType.AcceptQuest) return listed ? "answered" : "waiting";
+  if (listed && state.held.some((q) => q.quest_id === wait.questId)) return "taken";
+  if (state.accepting === wait.questId) return "waiting";
+  return listed ? "answered" : "dropped";
 }
 
 /** The other tab: Tab flips to it (W16, X22). */
