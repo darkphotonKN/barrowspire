@@ -63,6 +63,11 @@ type fakeStore struct {
 	// wrote, in order (owed_test.go)
 	mailErr error
 	letters []MailboxLetterRequest
+	// WithdrawInProgress and WithdrawReady fail with this alone;
+	// withdrawals are the letter requests WithdrawReady wrote, in order
+	// (withdraw_test.go)
+	withdrawErr error
+	withdrawals []MailboxLetterRequest
 }
 
 func newFakeStore() *fakeStore {
@@ -900,12 +905,16 @@ func TestAbandon_BoardQuest_DeletedAndAcceptedAgainUnderTheSamePeriod(t *testing
 	assert.Equal(t, rig.period, row.Completion)
 }
 
-// A board quest held from an earlier period that is no longer posted stays
-// held: in the list, counting, and ready to turn in at the board (R13).
+// A board quest held in the current period that is no longer posted (the
+// character levelled past its range) stays held: in the list, counting, and
+// ready to turn in at the board until its rollover (R13 as FS-S7HGK §Change
+// X9 amends it: one held from an earlier period is withdrawn, withdraw_test.go;
+// Edge States "A level-up mid-week").
 func TestQuestList_HeldBoardQuestOutOfThePosting_StaysHeldAndCounts(t *testing.T) {
 	rig := newBoardRig(t)
-	rig.boardStored(StateInProgress, rig.unposted, rig.period-1)
-	def, _ := rig.module.catalogue.Definition(rig.unposted)
+	rig.boardStored(StateInProgress, rig.posted[0], rig.period)
+	rig.game.level[rig.character] = 5
+	def, _ := rig.module.catalogue.Definition(rig.posted[0])
 
 	list := rig.seat(t)
 
@@ -913,13 +922,13 @@ func TestQuestList_HeldBoardQuestOutOfThePosting_StaysHeldAndCounts(t *testing.T
 	for _, q := range list.Held {
 		held = append(held, q.QuestID)
 	}
-	assert.Contains(t, held, rig.unposted)
-	assert.NotContains(t, list.Available, rig.unposted)
+	assert.Contains(t, held, rig.posted[0])
+	assert.NotContains(t, list.Available, rig.posted[0])
 
 	rig.module.ConsumeFact(facts.Fact{Kind: def.Objectives[0].Kind, MemberID: rig.member, CharacterID: rig.character, Attributes: map[string]string{}, Count: 1})
 	progress, ok := rig.messenger.await()
 	require.True(t, ok)
-	assert.Equal(t, rig.unposted, progress.payload["quest_id"])
+	assert.Equal(t, rig.posted[0], progress.payload["quest_id"])
 	assert.Equal(t, string(StateReady), progress.payload["state"])
 }
 

@@ -289,6 +289,37 @@ func (t *tracker) view() map[string]questState {
 	return maps.Clone(t.quests)
 }
 
+// boardPeriodsNow is the current board period number of each cadence at one
+// moment (FS-S7HGK §Change X2, X7).
+type boardPeriodsNow struct {
+	daily, weekly int
+}
+
+// of is the cadence's current period number.
+func (p boardPeriodsNow) of(cadence Cadence) int {
+	if cadence == CadenceWeekly {
+		return p.weekly
+	}
+	return p.daily
+}
+
+// periodsNow is each cadence's board period now, by the module's clock.
+func (m *Module) periodsNow() boardPeriodsNow {
+	now := m.now()
+	return boardPeriodsNow{daily: m.periods.number(now), weekly: m.weeklyPeriods.number(now)}
+}
+
+/**
+* periodEnded reports whether q, a state of def, is a board quest whose board
+* period has ended by now: its completion number is below the current period
+* of its own cadence (FS-S7HGK §Change X7, ADR-0128 Decision 1). A quest that
+* is no board quest never ends; a void one has no definition, so is never
+* asked.
+**/
+func periodEnded(def Definition, q questState, now boardPeriodsNow) bool {
+	return def.IsBoardQuest() && q.completion < now.of(def.boardCadence())
+}
+
 // doneBefore reports whether q is done under a board period earlier than
 // period: a board quest so done may be taken again (FS-S7HGK §C R9, ADR-0127
 // Decision 3).

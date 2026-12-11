@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-12
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-11]
 labels: [ready-for-agent]
@@ -20,12 +20,12 @@ Implements FS-S7HGK §Change: Board quests expire at the rollover; weekly quests
 
 ## Acceptance Criteria
 
-- [ ] A fact after the rollover advances no quest of the ended period; a quest accepted in the new period advances.
-- [ ] Loading a character with ended board quests: in-progress rows gone (and their quest items), a ready row gone with exactly one outbox row whose payload is X12's letter; paying-out, done and void rows untouched; the list sent after carries none of the withdrawn.
-- [ ] The letter's id is the UUIDv5 of the reward key; writing it twice (a retried load) leaves one outbox row / one letter.
-- [ ] A row moved to paying out before the withdrawal: no letter, no delete. A withdrawal first: `BeginPayout` finds nothing ready.
-- [ ] A kept tracker whose save fails is not withdrawn.
-- [ ] Repository tests against the DB (`make test-db` style, as `repository_payout_test.go`) for both withdrawals; game-service `make test` green.
+- [x] A fact after the rollover advances no quest of the ended period; a quest accepted in the new period advances.
+- [x] Loading a character with ended board quests: in-progress rows gone (and their quest items), a ready row gone with exactly one outbox row whose payload is X12's letter; paying-out, done and void rows untouched; the list sent after carries none of the withdrawn.
+- [x] The letter's id is the UUIDv5 of the reward key; writing it twice (a retried load) leaves one outbox row / one letter.
+- [x] A row moved to paying out before the withdrawal: no letter, no delete. A withdrawal first: `BeginPayout` finds nothing ready.
+- [x] A kept tracker whose save fails is not withdrawn.
+- [x] Repository tests against the DB (`make test-db` style, as `repository_payout_test.go`) for both withdrawals; game-service `make test` green.
 
 ## Expected files
 

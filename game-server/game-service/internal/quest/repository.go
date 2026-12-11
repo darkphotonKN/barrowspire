@@ -297,6 +297,62 @@ func (r *Repository) MailGold(ctx context.Context, c Completion, letter MailboxL
 	return mailed, done, nil
 }
 
+// WithdrawInProgress deletes the completion's quest, a board quest whose
+// period has ended, while it is in progress under that completion number
+// (FS-S7HGK §Change X9, X11): its progress, and so its quest items, go with
+// it. withdrawn false, changing nothing, when the row has moved: made ready,
+// abandoned, or taken again.
+func (r *Repository) WithdrawInProgress(ctx context.Context, c Completion) (bool, error) {
+	result, err := r.db.ExecContext(ctx, `
+		DELETE FROM quest_states
+		WHERE character_id = $1 AND quest_id = $2 AND completion = $3 AND state = $4`,
+		c.CharacterID, c.QuestID, c.Number, string(StateInProgress))
+	if err != nil {
+		return false, fmt.Errorf("withdraw quest %s completion %d in progress for %s: %w", c.QuestID, c.Number, c.CharacterID, err)
+	}
+	return affectedOne(result)
+}
+
+/**
+* WithdrawReady deletes the completion's quest, a board quest whose period
+* has ended, while it is ready to turn in under that completion number, and
+* writes letter, its whole reward, to the outbox as a mail.letter.requested
+* under the letter's own id, in one transaction (FS-S7HGK §Change X9, X11;
+* ADR-0128 Decision 3). A nil letter, a quest with nothing to enclose,
+* deletes alone. withdrawn false, writing nothing, when the row has moved: a
+* turn-in began and it is paying out, abandoned, or taken again.
+*
+* The delete takes the row's lock, as BeginPayout's update does, and each
+* re-reads the row once the other commits: of a withdrawal and a turn-in
+* racing for one ready row, on two pods, exactly one applies. Its earlier
+* completions' owed-reward rows go with the row (ON DELETE CASCADE), as an
+* abandon's do.
+**/
+func (r *Repository) WithdrawReady(ctx context.Context, c Completion, letter *MailboxLetterRequest) (withdrawn bool, err error) {
+	err = r.inTx(ctx, func(tx *sqlx.Tx) error {
+		result, err := tx.ExecContext(ctx, `
+			DELETE FROM quest_states
+			WHERE character_id = $1 AND quest_id = $2 AND completion = $3 AND state = $4`,
+			c.CharacterID, c.QuestID, c.Number, string(StateReady))
+		if err != nil {
+			return err
+		}
+		if withdrawn, err = affectedOne(result); err != nil || !withdrawn || letter == nil {
+			return err
+		}
+		return r.outbox.CreateOutboxTx(ctx, tx, commonoutbox.OutboxParams{
+			ID:         letter.ID,
+			RoutingKey: commonconstants.MailLetterRequestedEvent,
+			Exchange:   commonconstants.MailboxEventsExchange,
+			Payload:    letter.Payload,
+		})
+	})
+	if err != nil {
+		return false, fmt.Errorf("withdraw quest %s completion %d ready for %s: %w", c.QuestID, c.Number, c.CharacterID, err)
+	}
+	return withdrawn, nil
+}
+
 // finishIfNothingOwed moves the completion's quest from paying out to done
 // when none of its rewards is left owed (landed, given up and mailed are all
 // settled), in tx, and answers the quest's state after. Only the row stored

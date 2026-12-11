@@ -589,3 +589,62 @@ func TestSendList_AdvanceWhileTheListIsQueued_ListFirst(t *testing.T) {
 	progress := rig.awaitProgress(t)
 	assert.Equal(t, 1, progress.Progress, "the advance after it")
 }
+
+// ---- counting stops at the rollover: FS-S7HGK §Change X7, X8; ADR-0128
+// Decision 1. I-S7HGK-12 ----
+
+// The RED of the issue: a held board quest whose board period has ended
+// counts nothing, even before it is withdrawn; one of the current period
+// counts, a weekly one of the current week counts through a daily rollover,
+// and a quest that is no board quest counts whatever its completion number
+// (X7, X8).
+func TestCountLocked_BoardQuestOfAnEndedPeriod_CountsNothing(t *testing.T) {
+	kill := func(id string) Definition { return boardQuest(id, facts.KindMonsterKilled, 1, 4) }
+	weekly := func(id string) Definition { return weeklyBoardQuest(id, facts.KindMonsterKilled, 1, 4) }
+	catalogue := newCatalogue([]Definition{
+		kill("yesterday"), kill("today"), weekly("last_week"), weekly("this_week"),
+		{ID: "warden_task", Name: "x", Giver: "warden", TurnIn: "warden", Objectives: []Objective{{Kind: facts.KindMonsterKilled, Filter: map[string]string{}, Count: 1, Label: "Kill"}}},
+	})
+	now := boardPeriodsNow{daily: 20434, weekly: 2970}
+	held := func(id string, completion int) StoredQuest {
+		return StoredQuest{QuestID: id, State: StateInProgress, Progress: []int{0}, Completion: completion, AcceptanceID: uuid.New()}
+	}
+	tr := newTracker(uuid.New(), []StoredQuest{
+		held("yesterday", now.daily-1), held("today", now.daily),
+		held("last_week", now.weekly-1), held("this_week", now.weekly),
+		held("warden_task", 1),
+	})
+
+	tr.mu.Lock()
+	advances, met := tr.countLocked(catalogue, facts.Fact{Kind: facts.KindMonsterKilled, Attributes: map[string]string{}, Count: 1}, nil, now)
+	tr.mu.Unlock()
+
+	advanced := []string{}
+	for _, a := range advances {
+		advanced = append(advanced, a.questID)
+	}
+	assert.Equal(t, []string{"this_week", "today", "warden_task"}, advanced)
+	assert.True(t, met)
+	yesterday, _ := tr.stateOf("yesterday")
+	assert.Equal(t, []int{0}, yesterday.progress)
+	assert.Equal(t, StateInProgress, yesterday.state)
+}
+
+// A kill after 00:00 counts for no quest of the ended period, judged by the
+// module's clock when the fact is counted, with nothing withdrawn yet (X8).
+func TestConsumeFact_AfterTheRollover_EndedBoardQuestNotAdvanced(t *testing.T) {
+	rig := newBoardRig(t)
+	rig.seat(t)
+	quest := rig.posted[0]
+	require.NoError(t, rig.accept(quest))
+	rig.awaitList(t)
+	def, _ := rig.module.catalogue.Definition(quest)
+
+	rig.clock.advance(12 * time.Hour) // midnight UTC+8: the next daily period
+	require.Equal(t, rig.period+1, rig.module.periods.number(rig.clock.now()))
+	rig.module.ConsumeFact(facts.Fact{Kind: def.Objectives[0].Kind, MemberID: rig.member, CharacterID: rig.character, Attributes: map[string]string{}, Count: 1})
+
+	assert.True(t, rig.messenger.quiet(), "no progress sent")
+	held, _ := rig.module.seats.byMemberTracker(rig.member).stateOf(quest)
+	assert.Equal(t, []int{0}, held.progress)
+}
