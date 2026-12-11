@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from "zustand";
 import {
   ActionType,
+  type BoardRollovers,
   type HeldQuestPayload,
   type QuestListPayload,
   type QuestProgressPayload,
@@ -69,6 +70,11 @@ export interface QuestStoreState {
    * server's order: the notice board's done rows. The client keeps no period of its own (R23).
    */
   board_done: string[];
+  /**
+   * The next daily and weekly rollover moments the last quest list carried (FS-S7HGK §Change X16), for the time
+   * left alone (X19); null before a list carries them, or when one sent them malformed. Never a period judged.
+   */
+  board_rollovers: BoardRollovers | null;
   /** The most quests the character may hold (R21); 0 until the first quest list. */
   cap: number;
   /** The last refused quest command, until a reader clears it. */
@@ -109,6 +115,7 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
     held: [],
     available: [],
     board_done: [],
+    board_rollovers: null,
     cap: 0,
     refusal: null,
     accepting: null,
@@ -117,6 +124,7 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
         held: list.held.map((q) => ({ ...q, progress: [...q.progress] })),
         available: [...list.available],
         board_done: [...(list.board_done ?? [])],
+        board_rollovers: rolloversOf(list.board_rollovers),
         cap: list.cap,
         // answered once the list holds it; a list without it (a seat's, before the answer) keeps it waiting
         accepting: list.held.some((q) => q.quest_id === state.accepting) ? null : state.accepting,
@@ -136,7 +144,7 @@ export function createQuestStore(): StoreApi<QuestStoreState> {
     sentAccept: (questId) => set({ accepting: questId }),
     dropAccept: () => set({ accepting: null }),
     clearRefusal: () => set({ refusal: null }),
-    clear: () => set({ held: [], available: [], board_done: [], cap: 0, refusal: null, accepting: null }),
+    clear: () => set({ held: [], available: [], board_done: [], board_rollovers: null, cap: 0, refusal: null, accepting: null }),
   }));
 }
 
@@ -322,7 +330,20 @@ function isHeldQuest(v: unknown): v is HeldQuestPayload {
 
 const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === "string");
 
-/** A `quest_list` the store can take; a malformed one is dropped. One without `board_done` is none done. */
+/**
+ * A quest list's rollover moments as the store keeps them (FS-S7HGK §Change X16, X19): both whole unix ms, or
+ * none. Never a reason to drop the list: a server without them, or one sending them malformed, shows no time left.
+ */
+function rolloversOf(v: unknown): BoardRollovers | null {
+  return isObject(v) && Number.isSafeInteger(v.daily) && Number.isSafeInteger(v.weekly)
+    ? { daily: v.daily as number, weekly: v.weekly as number }
+    : null;
+}
+
+/**
+ * A `quest_list` the store can take; a malformed one is dropped. One without `board_done` is none done. Its
+ * `board_rollovers` is not judged here: absent or malformed, it is none ({@link rolloversOf}).
+ */
 export function isQuestList(payload: unknown): payload is QuestListPayload {
   return (
     isObject(payload) &&

@@ -490,7 +490,8 @@ const NPC_DIALOGUE: Record<string, (state: HubState) => Dialogue> = {
   }),
   // his reset, in place of his telling (FS-8RZ51 § Change: A reset at the Confessor, U31)
   confessor: ({ passives }) => confessorCard(passives),
-  // no role and no countdown; its rows (the board's quests) stand between its line and Leave (FS-S7HGK R19)
+  // no role; its rows (the board's quests) stand between its line and Leave (FS-S7HGK R19); the quest rows add
+  // its countdown under this line from the quest list (questTalk.ts, FS-S7HGK §Change X21)
   notice_board: () => ({
     line: "New notices are pinned at dawn.",
     choices: [{ id: "leave", label: "Leave", register: "cancel", afterRows: true }],

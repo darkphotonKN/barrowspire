@@ -7,7 +7,9 @@
  * It reads the quest store (R58) and the tracked quests (the client's own, never sent), and keeps the two in
  * step: each quest list the store takes tells the tracked quests what the log holds, so a quest that left
  * stops being tracked and a quest newly accepted is tracked while fewer than three are. A cleared store (a
- * change of character, a return to the menu) tells them nothing. Either changing redraws it.
+ * change of character, a return to the menu) tells them nothing. Either changing redraws it. A board quest's
+ * time left (FS-S7HGK §Change X20) is read by the client's clock on each frame's draw, so it is redrawn as soon
+ * as it reads differently, the piece building again only then.
  *
  * Its header folds it, with the click a list choice plays, and a quest's name opens the log on that quest,
  * through the quest log's slot (`reveal`, under J's refusals). A press or a move is its only on its own
@@ -57,6 +59,8 @@ export interface QuestTrackerDeps {
   reveal: (questId: string) => void;
   /** The logical view now; the app's viewport, unless a test hands its own. */
   view?: () => CornerView;
+  /** The client's clock in unix ms, a board quest's time left read by it (FS-S7HGK §Change X19); `Date.now`. */
+  now?: () => number;
 }
 
 /** What of the bridge the slot reads and plays through. */
@@ -145,7 +149,8 @@ export class UiQuestTrackerSlot {
     const view = this.deps.view?.() ?? viewport;
     const bottom = this.report?.topRightBottom?.() ?? topRightCorner(view, null).below;
     const { tracked, folded } = this.tracking.getState();
-    piece.show(questTrackerView(this.store.getState(), tracked, folded), questTrackerFrame(view, bottom));
+    const now = this.deps.now?.() ?? Date.now();
+    piece.show(questTrackerView(this.store.getState(), tracked, folded, undefined, undefined, now), questTrackerFrame(view, bottom));
   }
 
   private mine(piece: QuestTrackerPiece, over: readonly unknown[]): boolean {

@@ -387,7 +387,8 @@ func listOf(t *testing.T, payload map[string]interface{}) QuestList {
 	available, _ := payload["available"].([]string)
 	boardDone, _ := payload["board_done"].([]string)
 	limit, _ := payload["cap"].(int)
-	return QuestList{Held: held, Available: available, BoardDone: boardDone, Cap: limit}
+	rollovers, _ := payload["board_rollovers"].(BoardRollovers)
+	return QuestList{Held: held, Available: available, BoardDone: boardDone, BoardRollovers: rollovers, Cap: limit}
 }
 
 func (r *questRig) accept(questID string) error {
@@ -730,18 +731,19 @@ func (f *fakeStore) snapshot(characterID uuid.UUID) map[string]StoredQuest {
 	return out
 }
 
-// The quest list on the wire, as the client reads it (R28; FS-S7HGK §D R16):
-// held quests with state and progress, available ids, the board quests done
-// this period, and the cap; empty lists, never null.
+// The quest list on the wire, as the client reads it (R28; FS-S7HGK §D R16,
+// §Change X16): held quests with state and progress, available ids, the board
+// quests done this period, the next rollover moments, and the cap; empty
+// lists, never null.
 func TestQuestList_Payload_WireShape(t *testing.T) {
-	list := QuestList{Held: []HeldQuest{{QuestID: "thin_the_dead", State: StateReady, Progress: []int{10}}}, Available: []string{"a_word_with_the_confessor"}, BoardDone: []string{"wolves"}, Cap: QuestCap}
+	list := QuestList{Held: []HeldQuest{{QuestID: "thin_the_dead", State: StateReady, Progress: []int{10}}}, Available: []string{"a_word_with_the_confessor"}, BoardDone: []string{"wolves"}, BoardRollovers: BoardRollovers{Daily: 1765468800000, Weekly: 1765641600000}, Cap: QuestCap}
 	encoded, err := json.Marshal(list.payload())
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"held":[{"quest_id":"thin_the_dead","state":"ready_to_turn_in","progress":[10]}],"available":["a_word_with_the_confessor"],"board_done":["wolves"],"cap":20}`, string(encoded))
+	assert.JSONEq(t, `{"held":[{"quest_id":"thin_the_dead","state":"ready_to_turn_in","progress":[10]}],"available":["a_word_with_the_confessor"],"board_done":["wolves"],"board_rollovers":{"daily":1765468800000,"weekly":1765641600000},"cap":20}`, string(encoded))
 
 	empty, err := json.Marshal(testQuests().listOfLocked(newTracker(uuid.New(), nil), 0, boardPostings{}).payload())
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"held":[],"available":["chapel","first"],"board_done":[],"cap":20}`, string(empty))
+	assert.JSONEq(t, `{"held":[],"available":["chapel","first"],"board_done":[],"board_rollovers":{"daily":0,"weekly":0},"cap":20}`, string(empty))
 }
 
 // byMemberTracker is the member's seated tracker, nil for none.
@@ -1147,6 +1149,31 @@ func TestQuestList_WeeklyBoardQuestDone_BoardDoneUntilTheWeeklyRollover(t *testi
 	require.NoError(t, rig.accept(weeklyQuest))
 	row, _ := rig.store.row(rig.character, weeklyQuest)
 	assert.Equal(t, week+1, row.Completion)
+}
+
+// The list carries the next daily and weekly rollover moments in unix ms by
+// the module's clock (X16): from Friday noon UTC+8, Saturday 00:00 and Monday
+// 00:00; from the daily rollover's own second, the one after it.
+func TestQuestList_BoardRollovers_TheNextDailyAndWeeklyRollover(t *testing.T) {
+	rig, _ := newWeeklyRig(t)
+
+	list := rig.seat(t)
+	assert.Equal(t, BoardRollovers{
+		Daily:  time.Date(2026, 12, 12, 0, 0, 0, 0, taipei).UnixMilli(),
+		Weekly: time.Date(2026, 12, 14, 0, 0, 0, 0, taipei).UnixMilli(),
+	}, list.BoardRollovers)
+
+	rig.clock.advance(12 * time.Hour) // Saturday 00:00 UTC+8, the daily rollover
+	assert.Equal(t, BoardRollovers{
+		Daily:  time.Date(2026, 12, 13, 0, 0, 0, 0, taipei).UnixMilli(),
+		Weekly: time.Date(2026, 12, 14, 0, 0, 0, 0, taipei).UnixMilli(),
+	}, rig.listNow(t).BoardRollovers)
+
+	rig.clock.advance(48 * time.Hour) // Monday 00:00 UTC+8, both
+	assert.Equal(t, BoardRollovers{
+		Daily:  time.Date(2026, 12, 15, 0, 0, 0, 0, taipei).UnixMilli(),
+		Weekly: time.Date(2026, 12, 21, 0, 0, 0, 0, taipei).UnixMilli(),
+	}, rig.listNow(t).BoardRollovers)
 }
 
 // A daily board quest done today leaves board_done at the daily rollover,

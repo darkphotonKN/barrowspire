@@ -7,7 +7,8 @@
  * whether each is tracked, and the Track control's hint while three are (owner 2026-12-11); held / cap, and
  * the words for an empty log. The client never counts: progress is the server's, as the
  * store holds it. A board quest with a poster shows "Posted by <name>" under its name in the pane (FS-S7HGK
- * R21). Which quest is chosen is the UI's alone, never the store's. Pure, no Phaser:
+ * R21), and a board quest in progress or ready its time left after it, "Daily · 3h 12m left", by the clock it is
+ * handed (FS-S7HGK §Change X20). Which quest is chosen is the UI's alone, never the store's. Pure, no Phaser:
  * `QuestLogPanel` draws it.
  */
 
@@ -16,6 +17,7 @@ import { postedBy, questDefinition, type QuestRewards } from "@/data/quests";
 import { npcName } from "@/data/npcNames";
 import { ActionType, type QuestState } from "@/assets/types/client";
 import { TRACK_CAP } from "@/stores/questTrackStore";
+import { timeLeftLabel } from "./boardTimeLeft";
 
 /** The window's one title (FS-3EBCA R20). Never "journal": that is the archer's page (CONTEXT). */
 export const QUEST_LOG_TITLE = "Quest Log";
@@ -57,6 +59,8 @@ export interface QuestEntryView {
   name: string;
   /** "Posted by <the poster's name>" under the name, for a board quest with a poster (FS-S7HGK R21); none. */
   postedBy: string | null;
+  /** A board quest's time left, after its "Posted by" line (FS-S7HGK §Change X20); none for any other, or paying out. */
+  timeLeft: string | null;
   description: string;
   /**
    * The quest's notes: each met objective's note, in the objectives' order, shown under the description; they grow
@@ -95,7 +99,8 @@ export interface QuestLogView {
 }
 
 /** What the log reads of the store. */
-export type QuestLogSource = Pick<QuestStoreState, "held" | "available" | "cap" | "refusal">;
+export type QuestLogSource = Pick<QuestStoreState, "held" | "available" | "cap" | "refusal"> &
+  Partial<Pick<QuestStoreState, "board_rollovers">>;
 
 /**
  * A quest's rewards in one line (R49): its gold, its experience and each item by the name the golden
@@ -111,7 +116,8 @@ export function rewardLine(rewards: QuestRewards): string | null {
 
 /**
  * The log for the store's state now (R49, R50), `asking` the quest whose abandon is being asked and
- * `selected` the quest last chosen in the list. A void quest, one the golden has no definition for, is not
+ * `selected` the quest last chosen in the list, at the client's clock `now` (a board quest's time left, FS-S7HGK
+ * §Change X19). A void quest, one the golden has no definition for, is not
  * shown and takes no slot (R9).
  */
 export function questLogView(
@@ -121,11 +127,13 @@ export function questLogView(
   tracked: readonly string[] = [],
   definitions: QuestDefinitions = questDefinition,
   named: (npcId: string) => string = npcName,
+  now: number = Date.now(),
 ): QuestLogView {
   const entries = questLog(source, definitions).map(({ definition, state, objectives }): QuestEntryView => ({
     id: definition.id,
     name: definition.name,
     postedBy: postedBy(definition, named),
+    timeLeft: timeLeftLabel(definition, state, source.board_rollovers, now),
     description: definition.description,
     notes: definition.objectives.filter((o, i) => i < objectives.length && objectives[i].progress >= o.count).map((o) => o.note),
     state,

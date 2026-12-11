@@ -42,7 +42,7 @@ const list = (over: Partial<QuestListPayload> = {}): QuestListPayload => ({
   ...over,
 });
 
-function onSlot() {
+function onSlot(clock: { now: number } = { now: 0 }) {
   const { bridge, heard } = heardInterfaceSounds(new GameUiBridge(), {});
   const store = createQuestStore();
   const tracking = createQuestTrackStore({ storage: () => null, character: () => "c1" });
@@ -66,7 +66,7 @@ function onSlot() {
       built.push(piece);
       return piece;
     },
-    { store, tracking, reveal: (id) => void revealed.push(id) },
+    { store, tracking, reveal: (id) => void revealed.push(id), now: () => clock.now },
   );
   return { bridge, heard, slot, store, tracking, built, revealed, ground };
 }
@@ -135,5 +135,25 @@ describe("the quest tracker slot (FS-VHYYH, owner 2026-12-11)", () => {
     expect(t.slot.pointerDown(1, 1, [t.ground])).toBe(true);
     expect(t.slot.pointerDown(1, 1, [{}])).toBe(false);
     expect(t.slot.pointerDown(1, 1, [])).toBe(false);
+  });
+});
+
+describe("the tracker's time left on the UI scene (FS-S7HGK §Change X20)", () => {
+  it("should redraw a board quest's time left by the clock, each frame, as it reads differently", () => {
+    const MINUTE = 60_000;
+    const clock = { now: 1_765_400_000_000 };
+    const t = onSlot(clock);
+    t.store.getState().apply(
+      list({
+        held: [{ quest_id: "board_the_cottars_wolves", state: "in_progress", progress: [0] }],
+        board_rollovers: { daily: clock.now + 13 * MINUTE, weekly: clock.now + 3 * 24 * 60 * MINUTE },
+      }),
+    );
+    t.slot.show(aWorld("hub"));
+    const timeLeft = () => t.built[0].shown.at(-1)!.view!.quests[0].timeLeft;
+    expect(timeLeft()).toBe("Daily · 13m left");
+    clock.now += MINUTE;
+    t.slot.sync();
+    expect(timeLeft()).toBe("Daily · 12m left");
   });
 });

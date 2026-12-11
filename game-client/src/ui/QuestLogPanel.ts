@@ -293,7 +293,7 @@ export class QuestLogPanel implements QuestLogPiece {
 
   /**
    * The chosen quest's words and controls, in one Layer masked by the pane (R49, R50): its name, a board
-   * quest's "Posted by" line (FS-S7HGK R21), its ready
+   * quest's "Posted by" line (FS-S7HGK R21) and its time left (§Change X20), its ready
    * mark or paying-out line, its description, its objectives, its rewards, and the Abandon or its confirm.
    */
   private buildPane(frame: QuestLogFrame, entry: QuestEntryView, view: QuestLogView): Pane {
@@ -328,6 +328,8 @@ export class QuestLogPanel implements QuestLogPiece {
     y += line(entry.name, { px: 16, ink: palette.hudText, bold: true, wrap }).height + LINE_GAP;
     // who pinned a board quest's notice, right under its name (FS-S7HGK R21)
     if (entry.postedBy) y += line(entry.postedBy, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + LINE_GAP;
+    // a board quest's time left, after its Posted by line (FS-S7HGK §Change X20)
+    if (entry.timeLeft) y += line(entry.timeLeft, { px: 12, ink: palette.hudLabel, wrap }).height + LINE_GAP;
     if (entry.status) {
       const ready = entry.state === "ready_to_turn_in";
       y += line(entry.status, { px: 12, ink: ready ? palette.interactable : palette.hudLabel, italic: !ready, wrap }).height + LINE_GAP;

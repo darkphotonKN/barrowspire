@@ -201,6 +201,27 @@ describe("the quest log's window (FS-VHYYH R49)", () => {
     expect(board(TALLOW.id).some((w) => w.startsWith("Posted by"))).toBe(false);
   });
 
+  // FS-S7HGK §Change X20: a board quest's time left, under its name, after its Posted by line
+  it("should show a board quest's time left after its Posted by line, or under its name for a plain notice", () => {
+    const now = 1_765_400_000_000;
+    const board = (questId: string) =>
+      opened(
+        questLogView(
+          { ...source([{ quest_id: questId, state: "in_progress", progress: [0] }]), board_rollovers: { daily: now + 12 * 60_000, weekly: now + 3_600_000 } },
+          null,
+          null,
+          [],
+          boardDefinitions,
+          undefined,
+          now,
+        ),
+      ).pane();
+    const posted = board(WOLVES.id);
+    expect(posted.indexOf("Daily · 12m left")).toBe(posted.indexOf("Posted by the Cottar") + 1);
+    const plain = board(TALLOW.id);
+    expect(plain.indexOf("Daily · 12m left")).toBe(plain.indexOf(TALLOW.name) + 1);
+  });
+
   it("should say so in the list with no quest held, and leave the pane blank", () => {
     const { words, pane } = opened(questLogView(source([])));
     expect(words()).toEqual(expect.arrayContaining([NO_QUESTS, "Held 0 / 20"]));

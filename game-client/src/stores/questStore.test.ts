@@ -90,6 +90,36 @@ describe("the quest store (FS-VHYYH R58)", () => {
     expect(store.getState().board_done).toEqual([]);
   });
 
+  it("should keep the next rollover moments from a quest list, and none before one or after clear (FS-S7HGK §Change X16, X19)", () => {
+    const store = createQuestStore();
+    expect(store.getState().board_rollovers).toBeNull();
+    store.getState().apply(list({ board_rollovers: { daily: 1_765_468_800_000, weekly: 1_765_641_600_000 } }));
+    expect(store.getState().board_rollovers).toEqual({ daily: 1_765_468_800_000, weekly: 1_765_641_600_000 });
+    store.getState().clear();
+    expect(store.getState().board_rollovers).toBeNull();
+  });
+
+  it("should read a quest list without board_rollovers, or with them malformed, as none, and take the rest of it (X19)", () => {
+    const store = createQuestStore();
+    const malformed: unknown[] = [
+      undefined,
+      null,
+      "soon",
+      { daily: 1_765_468_800_000 },
+      { daily: "1765468800000", weekly: 1_765_641_600_000 },
+      { daily: 1_765_468_800_000, weekly: Number.NaN },
+      { daily: 1.5, weekly: 1_765_641_600_000 },
+    ];
+    for (const board_rollovers of malformed) {
+      store.getState().apply(list({ board_rollovers: { daily: 1, weekly: 2 } }));
+      const payload = { ...list({ available: ["the_first_stair"] }), board_rollovers };
+      expect(isQuestList(payload)).toBe(true);
+      store.getState().apply(payload as QuestListPayload);
+      expect(store.getState().board_rollovers).toBeNull();
+      expect(store.getState().available).toEqual(["the_first_stair"]);
+    }
+  });
+
   it("should replace the whole list with the next one", () => {
     const store = createQuestStore();
     store.getState().apply(list());

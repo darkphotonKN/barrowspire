@@ -108,7 +108,7 @@ const questRows = (
   definitions: QuestDefinitions = defs,
   tab?: "daily" | "weekly",
 ) => rowsOf(view, npcId, definitions, tab);
-const questLog = (view: QuestListPayload) => logOf(view, defs);
+const questLog = (view: Pick<QuestListPayload, "held" | "available">) => logOf(view, defs);
 const BELL = questDefinition("the_bell_at_night")!;
 /** The Confessor's words on A Word with the Confessor: one page. */
 const WORD_TALK = WORD.objectives[0];
@@ -129,7 +129,33 @@ const own: Dialogue = {
   choices: [{ id: "farewell", label: "Farewell", register: "cancel" }],
 };
 
-function talking(start: QuestListPayload = list()) {
+/**
+ * A clock the board's countdown reads and its timers, moved by hand: `advance` runs each timer whose time has
+ * come, as the browser's would (FS-S7HGK §Change X21).
+ */
+function handClock(at: number) {
+  const timers: { at: number; run: () => void; live: boolean }[] = [];
+  const clock = {
+    at,
+    now: () => clock.at,
+    after: (ms: number, run: () => void) => {
+      const timer = { at: clock.at + ms, run, live: true };
+      timers.push(timer);
+      return () => void (timer.live = false);
+    },
+    armed: () => timers.filter((t) => t.live),
+    advance: (ms: number) => {
+      clock.at += ms;
+      for (let due = timers.find((t) => t.live && t.at <= clock.at); due; due = timers.find((t) => t.live && t.at <= clock.at)) {
+        due.live = false;
+        due.run();
+      }
+    },
+  };
+  return clock;
+}
+
+function talking(start: QuestListPayload = list(), clock = handClock(0)) {
   const store = createQuestStore();
   store.getState().apply(start);
   const send = vi.fn();
@@ -149,7 +175,7 @@ function talking(start: QuestListPayload = list()) {
       closed: () => quests.closed(),
     },
   );
-  quests = new QuestTalk(card, questsPort({ sendMessage: send }, store), defs);
+  quests = new QuestTalk(card, questsPort({ sendMessage: send }, store), defs, clock);
   const last = () => shown.at(-1) ?? null;
   const ids = () => last()?.options.map((o) => o.id);
   const option = (id: string) => last()?.options.find((o) => o.id === id);
@@ -173,6 +199,7 @@ function talking(start: QuestListPayload = list()) {
     send,
     shown,
     card,
+    clock,
     quests,
     last,
     ids,
@@ -1469,5 +1496,86 @@ describe("QuestTalk at the notice board's tabs (FS-S7HGK §Change X22, owner 202
     const { quests, last } = talking(list({ available: [THIN.id] }));
     quests.talk({ name: "Warden" }, "warden", own);
     expect(last()?.tabs).toBeUndefined();
+  });
+});
+
+// FS-S7HGK §Change X21 (the owner's tabs of 2026-12-12): the board's card counts down to the shown tab's next
+// rollover under its opening line, redrawn with its rows and as the clock passes each whole minute while the
+// board's own page is up; none without board_rollovers. The client judges no period by it (X19).
+describe("the notice board's countdown (FS-S7HGK §Change X21)", () => {
+  const MINUTE = 60_000;
+  /** Friday 2026-12-11 20:48 UTC+8, a whole minute. */
+  const NOW = Date.UTC(2026, 11, 11, 12, 48);
+  const ROLLOVERS = { daily: NOW + 3 * 60 * MINUTE + 12 * MINUTE, weekly: NOW + 76 * 60 * MINUTE };
+  const counting = (over: Partial<QuestListPayload> = {}) => talking({ ...WEEK, board_rollovers: ROLLOVERS, ...over }, handClock(NOW + 30_000));
+
+  it("should stand the countdown under the opening line, to the daily rollover on the Daily tab", () => {
+    const { quests, last } = counting();
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3h 11m");
+  });
+
+  it("should count to the weekly rollover on the Weekly tab, and back to the daily one on Daily", () => {
+    const { quests, card, last } = counting();
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    card.pick("tab-weekly");
+    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3d 3h");
+    card.pick("tab-daily");
+    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3h 11m");
+  });
+
+  it("should stand the opening line alone without board_rollovers, and arm no timer", () => {
+    const { quests, clock, last } = talking(WEEK, handClock(NOW));
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    expect(last()?.text).toBe("New notices are pinned at dawn.");
+    expect(clock.armed()).toEqual([]);
+  });
+
+  it("should redraw the countdown just past each whole minute while the board's page is up, with one timer at a time", () => {
+    const { quests, clock, shown, last } = counting();
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    expect(clock.armed()).toHaveLength(1);
+    const before = shown.length;
+    clock.advance(30_000); // the whole minute: still 3h 11m
+    expect(shown).toHaveLength(before);
+    clock.advance(1);
+    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3h 10m");
+    expect(last()?.options.map((o) => o.label).at(-1)).toBe("Leave");
+    expect(clock.armed()).toHaveLength(1);
+    clock.advance(MINUTE);
+    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 3h 9m");
+  });
+
+  it("should read <1m once the rollover has passed, and stop counting until the fresh list lands", () => {
+    const { quests, clock, store, last } = counting();
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    clock.advance(3 * 60 * MINUTE + 12 * MINUTE);
+    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in <1m");
+    expect(clock.armed()).toEqual([]);
+
+    // the rollover's fresh list: the next day's moment, counted again
+    store.getState().apply({ ...WEEK, board_rollovers: { ...ROLLOVERS, daily: ROLLOVERS.daily + 24 * 60 * MINUTE } });
+    expect(last()?.text).toBe("New notices are pinned at dawn.\nNew notices in 23h 59m");
+    expect(clock.armed()).toHaveLength(1);
+  });
+
+  it("should stop counting as the card closes, and on a quest's card from the board", () => {
+    const { quests, card, clock, last } = counting();
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    card.pick(`quest-${TALLOW.id}`);
+    expect(last()?.text).toBe(offerPages(TALLOW)[0]);
+    expect(clock.armed()).toEqual([]);
+    card.pick("not_now");
+    quests.talk({ name: "Notice Board" }, "notice_board", BOARD);
+    expect(clock.armed()).toHaveLength(1);
+    card.dismiss();
+    expect(clock.armed()).toEqual([]);
+  });
+
+  it("should give no other NPC's card a countdown", () => {
+    const { quests, clock, last } = counting({ available: [THIN.id] });
+    quests.talk({ name: "Warden" }, "warden", own);
+    expect(last()?.text).toBe("Well met.");
+    expect(clock.armed()).toEqual([]);
   });
 });

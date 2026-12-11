@@ -469,13 +469,24 @@ export interface HeldQuestPayload {
  * quest command that changed something. Every list is in quest id order and never null; `cap` is the
  * most quests a character may hold (R21). `board_done` (FS-S7HGK R16) is the ids of the board quests
  * done in the current board period, for the notice board's done rows; a server without the notice
- * board sends none, read as none done.
+ * board sends none, read as none done. `board_rollovers` (FS-S7HGK §Change X16) is the next daily and
+ * weekly rollover moment, for the time left alone; a server without it, or one sent malformed, is none.
  */
 export interface QuestListPayload {
   held: HeldQuestPayload[];
   available: string[];
   board_done?: string[];
+  board_rollovers?: BoardRollovers;
   cap: number;
+}
+
+/**
+ * The start of the next daily and the next weekly board period, in unix ms, by the server's clock as it built
+ * the list (FS-S7HGK §Change X16): what the client counts down to, never a period it judges (X19).
+ */
+export interface BoardRollovers {
+  daily: number;
+  weekly: number;
 }
 
 /**
