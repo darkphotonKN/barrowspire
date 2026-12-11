@@ -18,8 +18,13 @@ export type ClaimedLetter = components["schemas"]["ClaimedLetter"];
 
 /** The right side of an empty mailbox (R40). */
 export const EMPTY_MAILBOX = "No letters wait for you.";
-/** A letter that expired under the player's hand (R39, Edge States). */
+/**
+ * A letter the server no longer shows: mark read answered `LETTER_EXPIRED` (an unread broadcast that
+ * expired while the panel stood open; §Change: Delete letters L17). It leaves the list.
+ */
 export const LETTER_CRUMBLED = "This letter has crumbled to dust.";
+/** An expired letter's time in the list and its days-left line (§Change: Delete letters L15). */
+export const EXPIRED_LABEL = "Expired";
 /** The letters could not be read: the gateway or notification-service is down. */
 export const MAILBOX_UNREACHABLE =
   "The letters cannot be reached. Open the mailbox again.";
@@ -78,24 +83,51 @@ export function untaken(letter: Letter): boolean {
   return letter.claimState === "unclaimed" || letter.claimState === "claiming";
 }
 
+/**
+ * An expired letter (§Change: Delete letters L15): its `expiresAt` is at or before `now`, or a Take
+ * of it answered `LETTER_EXPIRED` (`byAnswer`, the ids the store marked so). The one rule the row,
+ * the open letter, the Take button, the first-unread choice and the local count all read. An
+ * unreadable `expiresAt` is left to the server, which judges every Take anyway.
+ */
+export function isExpired(
+  letter: Letter,
+  now: number,
+  byAnswer: readonly string[] = [],
+): boolean {
+  return byAnswer.includes(letter.id) || Date.parse(letter.expiresAt) <= now;
+}
+
 /** What `waitingCount` counts (S6): unread, or holding untaken enclosures. */
 function waiting(letter: Letter): boolean {
   return !letter.read || untaken(letter);
 }
 
-/** The letter the panel opens on (R38): the first unread, else the newest; none when empty. */
-export function initialLetter(letters: readonly Letter[]): string | null {
-  return (letters.find((l) => !l.read) ?? letters[0])?.id ?? null;
+/**
+ * The letter the panel opens on (R38, §Change: Delete letters L16): the first unread that is not
+ * expired (the seal never counted an expired one), else the newest; none when empty.
+ */
+export function initialLetter(
+  letters: readonly Letter[],
+  now: number,
+  byAnswer: readonly string[] = [],
+): string | null {
+  const first = letters.find((l) => !l.read && !isExpired(l, now, byAnswer));
+  return (first ?? letters[0])?.id ?? null;
 }
 
 const less = (n: number) => Math.max(0, n - 1);
 
-/** The summary once `letter` is read, so the seal lowers at once without another fetch (R38). */
+/**
+ * The summary once `letter` is read, so the seal lowers at once without another fetch (R38). An
+ * expired letter counted nowhere (§Change: Delete letters L4, L16): reading it lowers nothing.
+ */
 export function afterRead(
   summary: MailboxSummary,
   letter: Letter,
+  now: number,
+  byAnswer: readonly string[] = [],
 ): MailboxSummary {
-  if (letter.read) return summary;
+  if (letter.read || isExpired(letter, now, byAnswer)) return summary;
   return {
     ...summary,
     unreadCount: less(summary.unreadCount),
@@ -177,8 +209,15 @@ export function daysLeft(expiresAt: string, now: number): number {
   return Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / DAY));
 }
 
-/** The days-left line, in the warning tone at three days or fewer (R36). */
-export function expiryLine(days: number): { text: string; warning: boolean } {
+/**
+ * The days-left line, in the warning tone at three days or fewer (R36); "Expired", out of the
+ * warning tone, once the letter has expired (§Change: Delete letters L15).
+ */
+export function expiryLine(
+  days: number,
+  expired = false,
+): { text: string; warning: boolean } {
+  if (expired) return { text: EXPIRED_LABEL, warning: false };
   return {
     text: `${days} ${days === 1 ? "day" : "days"} left`,
     warning: days <= EXPIRY_WARNING_DAYS,
@@ -197,8 +236,8 @@ function slotCount(letter: Letter): number {
 export type TakeOutcome =
   /** Taken: its slots dim under the stamp and the button goes. */
   | { kind: "taken" }
-  /** It expired: it leaves the list and the panel says it crumbled. */
-  | { kind: "crumbled" }
+  /** It expired: it stays in the list, shown expired, with no warning (§Change: Delete letters L17). */
+  | { kind: "expired" }
   /** Nothing was taken: a warning line, and the button stays. */
   | { kind: "refused"; warning: string };
 
@@ -214,7 +253,7 @@ export function takeOutcome(
     case "LETTER_ALREADY_CLAIMED":
       return { kind: "taken" };
     case "LETTER_EXPIRED":
-      return { kind: "crumbled" };
+      return { kind: "expired" };
     case "STASH_FULL":
       return { kind: "refused", warning: stashNeeds(slotCount(letter)) };
     default:
@@ -227,20 +266,32 @@ export interface LetterRow {
   id: string;
   title: string;
   time: string;
-  /** Unread rows are bright with a lit seal dot; read rows dim. */
+  /** Unread rows are bright with a lit seal dot; read rows dim. Never on an expired row. */
   unread: boolean;
-  /** The enclosure glyph: lit while untaken, dim once taken, absent without enclosures. */
+  /** Expired (L15): grey, "Expired" in place of its time. */
+  expired: boolean;
+  /** The enclosure glyph: lit while untaken, dim once taken or expired, absent without enclosures. */
   glyph: "none" | "lit" | "dim";
 }
 
-export function letterRow(letter: Letter, now: number): LetterRow {
+export function letterRow(
+  letter: Letter,
+  now: number,
+  byAnswer: readonly string[] = [],
+): LetterRow {
+  const expired = isExpired(letter, now, byAnswer);
   return {
     id: letter.id,
     title: letter.title,
-    time: relativeTime(letter.sentAt, now),
-    unread: !letter.read,
+    time: expired ? EXPIRED_LABEL : relativeTime(letter.sentAt, now),
+    unread: !letter.read && !expired,
+    expired,
     glyph:
-      letter.enclosures.length === 0 ? "none" : untaken(letter) ? "lit" : "dim",
+      letter.enclosures.length === 0
+        ? "none"
+        : untaken(letter) && !expired
+          ? "lit"
+          : "dim",
   };
 }
 
@@ -268,21 +319,29 @@ export interface LetterDetail {
   enclosed: EnclosureSlot[];
   /**
    * The enclosures are still to be taken: the seam the Take button (I-1GZGD-7) reads. False on a
-   * letter without enclosures.
+   * letter without enclosures. Still true on an expired letter: its Take is held, not gone.
    */
   untaken: boolean;
+  /** Expired (L15): "Expired", its enclosures faded, its Take held. */
+  expired: boolean;
 }
 
-export function letterDetail(letter: Letter, now: number): LetterDetail {
+export function letterDetail(
+  letter: Letter,
+  now: number,
+  byAnswer: readonly string[] = [],
+): LetterDetail {
+  const expired = isExpired(letter, now, byAnswer);
   return {
     id: letter.id,
     title: letter.title,
     sender: senderName(letter.sender),
     sent: sentDate(letter.sentAt),
-    expiry: expiryLine(daysLeft(letter.expiresAt, now)),
+    expiry: expiryLine(daysLeft(letter.expiresAt, now), expired),
     body: letter.body,
     enclosed: letter.enclosures.flatMap(enclosureSlot),
     untaken: letter.enclosures.length > 0 && untaken(letter),
+    expired,
   };
 }
 
@@ -357,10 +416,11 @@ export interface TakeView {
  * The Take controls for the open letter (R39): "Take" while its enclosures are untaken,
  * "Taking…" and not pressable while its claim is in flight, and the stamp once taken. `taking`
  * is the letter whose claim is in flight, if any: one take at a time per panel, so while another
- * letter's is, this one's Take cannot be pressed either.
+ * letter's is, this one's Take cannot be pressed either. An expired letter's Take is held: drawn,
+ * never pressable (§Change: Delete letters L15).
  */
 export function takeView(
-  detail: Pick<LetterDetail, "id" | "enclosed" | "untaken">,
+  detail: Pick<LetterDetail, "id" | "enclosed" | "untaken" | "expired">,
   taking: string | null,
   warning: string | null,
 ): TakeView {
@@ -371,7 +431,7 @@ export function takeView(
     button:
       taking === detail.id
         ? { label: TAKING_LABEL, enabled: false }
-        : { label: TAKE_LABEL, enabled: taking === null },
+        : { label: TAKE_LABEL, enabled: taking === null && !detail.expired },
     stamp: false,
     warning,
   };

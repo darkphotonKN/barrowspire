@@ -1,9 +1,9 @@
 ---
 id: I-1GZGD-15
-status: open
+status: done
 implements: FS-1GZGD
 blocked_by: [I-1GZGD-13]
-labels: [blocked]
+labels: [ready-for-agent]
 title: "FS-1GZGD change slice: the letter panel shows an expired letter grey and \"Expired\", its Take held, and no longer crumbles it on Take (game-client)"
 ---
 Implements FS-1GZGD §Change: Delete letters
@@ -34,14 +34,14 @@ warning line, then confirms the summary. The crumbled line stays only for a mark
 
 ## Acceptance Criteria
 
-- [ ] An expired letter's row is grey with "Expired"; its open view shows "Expired", faded
+- [x] An expired letter's row is grey with "Expired"; its open view shows "Expired", faded
       enclosures, and a Take that cannot be pressed.
-- [ ] Opening an expired unread letter lowers no count; opening the panel skips expired letters
+- [x] Opening an expired unread letter lowers no count; opening the panel skips expired letters
       when choosing the first unread.
-- [ ] A Take answered `LETTER_EXPIRED` leaves the letter in the list, shown expired, with no
+- [x] A Take answered `LETTER_EXPIRED` leaves the letter in the list, shown expired, with no
       crumbled line; one summary fetch follows.
-- [ ] A mark read answered `LETTER_EXPIRED` still crumbles the letter as before.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` pass in game-client.
+- [x] A mark read answered `LETTER_EXPIRED` still crumbles the letter as before.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` pass in game-client.
 
 ## Blocked By
 

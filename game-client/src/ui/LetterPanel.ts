@@ -10,6 +10,10 @@
  * and not pressable while the claim is in flight, then gone, the slots dimmed under a "Taken" wax
  * stamp. A refused Take's line (a full stash, a seal that would not break) sits over the button.
  *
+ * An expired letter (FS-1GZGD §Change: Delete letters L15) stays in the list, its row grey with
+ * "Expired" in place of its time; the open letter reads "Expired" in grey, its slots faded and its
+ * Take held: drawn, never pressable.
+ *
  * In-world panel on the game palette, in every window's frame and × (`drawPanelFrame`, ADR-0025). It reads the mailbox store and
  * decides nothing: the words and the order are `@/mailbox/mailbox`'s, the geometry
  * `letterPanelLayout`'s. Esc is the scene's (the hub's one Esc key); × closes too.
@@ -76,7 +80,7 @@ const PANEL_DEPTH = 1800;
 const TIP_DEPTH = 2200;
 /** How much of a slot its icon fills, as in the bag. */
 const ICON_FILL = 0.78;
-/** Taken enclosures are drawn this faint, under the Taken stamp (R39). */
+/** Taken enclosures are drawn this faint, under the Taken stamp (R39); an expired letter's too (L15). */
 const TAKEN_ALPHA = 0.4;
 /** Body px scrolled per wheel notch. */
 const BODY_STEP = 24;
@@ -154,7 +158,8 @@ export class LetterPanel {
         state.lettersStatus !== prev.lettersStatus ||
         state.notice !== prev.notice ||
         state.taking !== prev.taking ||
-        state.takeWarning !== prev.takeWarning
+        state.takeWarning !== prev.takeWarning ||
+        state.expiredByAnswer !== prev.expiredByAnswer
       )
         this.draw();
     });
@@ -246,7 +251,9 @@ export class LetterPanel {
       this.shownLetter = selected?.id ?? null;
       this.bodyScroll = 0;
     }
-    const detail = selected ? letterDetail(selected, this.now()) : undefined;
+    const detail = selected
+      ? letterDetail(selected, this.now(), state.expiredByAnswer)
+      : undefined;
     const frame = letterPanelFrame(viewport, detail?.enclosed.length ?? 0);
     this.frame = frame;
 
@@ -277,7 +284,7 @@ export class LetterPanel {
 
     this.drawList(
       g,
-      state.letters.map((l) => letterRow(l, this.now())),
+      state.letters.map((l) => letterRow(l, this.now(), state.expiredByAnswer)),
       state.selectedId,
     );
 
@@ -340,13 +347,20 @@ export class LetterPanel {
         g.lineStyle(1, palette.frame, 0.12);
         g.lineBetween(r.x + 8, r.y, r.x + r.width - 8, r.y);
       }
-      // an unread letter: bright, with a lit seal dot
+      // an unread letter: bright, with a lit seal dot; an expired one grey, never lit (L15)
       if (row.unread) drawWaxSeal(g, r.x + 11, r.y + r.height / 2, 4, true);
       this.text(
         r.x + 24,
         r.y + 6,
         clip(row.title, ROW_TITLE_MAX),
-        style(row.unread ? palette.hudText : palette.hudLabel, 14),
+        style(
+          row.expired
+            ? palette.hudFaint
+            : row.unread
+              ? palette.hudText
+              : palette.hudLabel,
+          14,
+        ),
       );
       this.text(
         r.x + 24,
@@ -406,7 +420,11 @@ export class LetterPanel {
       top + 47,
       detail.expiry.text,
       style(
-        detail.expiry.warning ? palette.damageBright : palette.hudLabel,
+        detail.expired
+          ? palette.hudFaint
+          : detail.expiry.warning
+            ? palette.damageBright
+            : palette.hudLabel,
         12,
       ),
     ).setOrigin(1, 0);
@@ -558,7 +576,7 @@ export class LetterPanel {
       "ENCLOSED",
       style(palette.hudLabel, 11, { letterSpacing: 2 }),
     );
-    const alpha = detail.untaken ? 1 : TAKEN_ALPHA;
+    const alpha = detail.untaken && !detail.expired ? 1 : TAKEN_ALPHA;
     detail.enclosed.forEach((slot, i) =>
       this.drawSlot(g, enclosed.slots[i], slot, alpha),
     );
