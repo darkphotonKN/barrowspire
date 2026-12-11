@@ -56,6 +56,12 @@ const ENCLOSED_GAP = 12;
 /** The place the Take button takes at the right end of the Enclosed row (R39). */
 export const TAKE_W = 112;
 export const TAKE_H = 32;
+/**
+ * The Delete button (§Change: Delete letters L18): Take's height, a little narrower, left of Take
+ * with a gap, or alone at the letter's foot where Take would stand.
+ */
+export const DELETE_W = 96;
+const BUTTON_GAP = 8;
 /** Room left of a refused Take's warning line for the row's "ENCLOSED" caption. */
 const CAPTION_W = 100;
 /** The Taken wax stamp's radius: a little under a slot, so it reads as pressed over them. */
@@ -67,8 +73,6 @@ export interface EnclosedFrame {
   slots: Rect[];
   /** The Take button, at the right end of the first slot row (R39). */
   take: Rect;
-  /** A refused Take's warning line: the caption row, right-aligned over the Take button. */
-  warning: Rect;
   /** The Taken wax stamp, centred over the slots (A5). */
   stamp: { x: number; y: number; radius: number };
 }
@@ -87,6 +91,17 @@ export interface LetterPanelFrame {
   body: Rect;
   /** Null on a letter without enclosures: no Enclosed row is drawn. */
   enclosed: EnclosedFrame | null;
+  /**
+   * The Delete button (§Change: Delete letters L18): left of Take on the Enclosed row, or at the
+   * right end of the letter's foot on a letter without enclosures.
+   */
+  delete: Rect;
+  /**
+   * The open letter's warning line, right-aligned (a refused Take's or Delete's, R39, L19, L22):
+   * the Enclosed row's caption row, over the buttons; on a letter without enclosures, left of
+   * Delete on its row.
+   */
+  warning: Rect;
 }
 
 export function letterPanelFrame(
@@ -129,10 +144,26 @@ export function letterPanelFrame(
     height: contentH,
   };
   const enclosed = enclosures > 0 ? enclosedFrame(detail, enclosures) : null;
+  const { delete: del, warning } = enclosed
+    ? {
+        delete: {
+          x: enclosed.take.x - BUTTON_GAP - DELETE_W,
+          y: enclosed.take.y,
+          width: DELETE_W,
+          height: TAKE_H,
+        },
+        warning: {
+          x: detail.x + CAPTION_W,
+          y: enclosed.caption.y,
+          width: detail.width - CAPTION_W,
+          height: CAPTION_H,
+        },
+      }
+    : footFrame(detail);
   const bodyY = detail.y + DETAIL_HEAD_H;
   const bodyBottom = enclosed
     ? enclosed.caption.y - ENCLOSED_GAP
-    : detail.y + detail.height;
+    : del.y - ENCLOSED_GAP;
   const body: Rect = {
     x: detail.x,
     y: bodyY,
@@ -140,12 +171,40 @@ export function letterPanelFrame(
     height: bodyBottom - bodyY,
   };
 
-  return { panel, header, close, list, rows, detail, body, enclosed };
+  return {
+    panel,
+    header,
+    close,
+    list,
+    rows,
+    detail,
+    body,
+    enclosed,
+    delete: del,
+    warning,
+  };
 }
 
-/** The Enclosed row at the foot of the letter: slots left, the Take button's place right. */
+/** A letter without enclosures: Delete at the foot's right end, its warning line left of it. */
+function footFrame(detail: Rect): { delete: Rect; warning: Rect } {
+  const del: Rect = {
+    x: detail.x + detail.width - DELETE_W,
+    y: detail.y + detail.height - TAKE_H,
+    width: DELETE_W,
+    height: TAKE_H,
+  };
+  const warning: Rect = {
+    x: detail.x,
+    y: del.y + (TAKE_H - CAPTION_H) / 2,
+    width: detail.width - DELETE_W - BUTTON_GAP,
+    height: CAPTION_H,
+  };
+  return { delete: del, warning };
+}
+
+/** The Enclosed row at the foot of the letter: slots left, Delete's and Take's places right. */
 function enclosedFrame(detail: Rect, count: number): EnclosedFrame {
-  const room = detail.width - TAKE_W - SLOT_GAP * 2;
+  const room = detail.width - TAKE_W - BUTTON_GAP - DELETE_W - SLOT_GAP * 2;
   const perRow = Math.max(1, Math.floor((room + SLOT_GAP) / (SLOT + SLOT_GAP)));
   const rowCount = Math.ceil(count / perRow);
   const rowH = SLOT + AMOUNT_H;
@@ -174,19 +233,13 @@ function enclosedFrame(detail: Rect, count: number): EnclosedFrame {
     width: TAKE_W,
     height: TAKE_H,
   };
-  const warning: Rect = {
-    x: detail.x + CAPTION_W,
-    y: caption.y,
-    width: detail.width - CAPTION_W,
-    height: CAPTION_H,
-  };
   const cols = Math.min(count, perRow);
   const stamp = {
     x: detail.x + (cols * (SLOT + SLOT_GAP) - SLOT_GAP) / 2,
     y: slotsTop + ((rowCount - 1) * rowH + SLOT) / 2,
     radius: STAMP_R,
   };
-  return { caption, slots, take, warning, stamp };
+  return { caption, slots, take, stamp };
 }
 
 /** Which letters the list shows: `visible` rows from `offset`, kept inside the list. */

@@ -1,9 +1,9 @@
 ---
 id: I-1GZGD-16
-status: open
+status: done
 implements: FS-1GZGD
 blocked_by: [I-1GZGD-14, I-1GZGD-15]
-labels: [blocked]
+labels: [ready-for-agent]
 title: "FS-1GZGD change slice: a Delete button beside Take, faint while enclosures wait, and the next letter opens after a delete (game-client)"
 ---
 Implements FS-1GZGD §Change: Delete letters, §API surface
@@ -36,17 +36,17 @@ neither Delete nor Take can be pressed, and while a Take is in flight Delete can
 
 ## Acceptance Criteria
 
-- [ ] Every open letter shows Delete beside Take (or alone where Take would stand); it is faint on
+- [x] Every open letter shows Delete beside Take (or alone where Take would stand); it is faint on
       a non-expired letter with untaken enclosures, and a press there sends nothing and shows "Take
       what is enclosed first."
-- [ ] A press on a pressable Delete sends the request at once, no dialog; on `204` or `404` the
+- [x] A press on a pressable Delete sends the request at once, no dialog; on `204` or `404` the
       letter leaves the list and the next older letter opens (else the newer, else "No letters
       wait for you."); one summary fetch follows.
-- [ ] `LETTER_HAS_ENCLOSURES` shows "Take what is enclosed first."; any other failure shows "The
+- [x] `LETTER_HAS_ENCLOSURES` shows "Take what is enclosed first."; any other failure shows "The
       letter could not be deleted. Try again."; the letter stays open either way.
-- [ ] While a Delete is in flight neither Delete nor Take can be pressed; while a Take is in
+- [x] While a Delete is in flight neither Delete nor Take can be pressed; while a Take is in
       flight Delete cannot be pressed.
-- [ ] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` pass in game-client.
+- [x] `npm test`, `npm run lint`, `npm run lint:fence`, `npx tsc --noEmit` pass in game-client.
 
 ## Blocked By
 

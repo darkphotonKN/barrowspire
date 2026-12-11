@@ -10,6 +10,12 @@
  * and not pressable while the claim is in flight, then gone, the slots dimmed under a "Taken" wax
  * stamp. A refused Take's line (a full stash, a seal that would not break) sits over the button.
  *
+ * Every open letter carries a Delete button (FS-1GZGD §Change: Delete letters L18–L22): left of
+ * Take, or alone at the foot of a letter without enclosures. Lit when the letter may be deleted;
+ * faint while its enclosures wait, where a press only shows the store's hint; held, faint and
+ * inert, while a Delete or a Take is in flight. A refused or failed delete's line sits in the
+ * same warning line.
+ *
  * An expired letter (FS-1GZGD §Change: Delete letters L15) stays in the list, its row grey with
  * "Expired" in place of its time; the open letter reads "Expired" in grey, its slots faded and its
  * Take held: drawn, never pressable.
@@ -26,9 +32,11 @@ import {
   EMPTY_MAILBOX,
   MAILBOX_UNREACHABLE,
   TAKEN_STAMP,
+  deleteView,
   letterDetail,
   letterRow,
   takeView,
+  type DeleteView,
   type EnclosureSlot,
   type LetterDetail,
   type LetterRow,
@@ -158,7 +166,8 @@ export class LetterPanel {
         state.lettersStatus !== prev.lettersStatus ||
         state.notice !== prev.notice ||
         state.taking !== prev.taking ||
-        state.takeWarning !== prev.takeWarning ||
+        state.deleting !== prev.deleting ||
+        state.warning !== prev.warning ||
         state.expiredByAnswer !== prev.expiredByAnswer
       )
         this.draw();
@@ -304,15 +313,13 @@ export class LetterPanel {
     else if (state.lettersStatus === "ready" && state.letters.length === 0)
       centred(EMPTY_MAILBOX, palette.hudLabel);
     else if (detail) {
-      const warning = state.takeWarning;
+      const warning = state.warning;
       this.drawLetter(
         g,
         detail,
-        takeView(
-          detail,
-          state.taking,
-          warning?.letterId === detail.id ? warning.text : null,
-        ),
+        takeView(detail, state.taking, state.deleting),
+        deleteView(detail, state.taking, state.deleting),
+        warning?.letterId === detail.id ? warning.text : null,
       );
     }
   }
@@ -403,6 +410,8 @@ export class LetterPanel {
     g: Phaser.GameObjects.Graphics,
     detail: LetterDetail,
     take: TakeView,
+    del: DeleteView,
+    warning: string | null,
   ): void {
     const frame = this.frame!;
     const right = frame.detail;
@@ -484,6 +493,24 @@ export class LetterPanel {
         );
 
     if (frame.enclosed) this.drawEnclosed(g, detail, take);
+    // a refused Take's or Delete's line (R39; §Change: Delete letters L19, L22)
+    if (warning)
+      this.text(
+        frame.warning.x + frame.warning.width,
+        frame.warning.y,
+        warning,
+        style(palette.damageBright, 12),
+      ).setOrigin(1, 0);
+    // lit or faint, a press goes to the store, which sends it or hints (L19); held, none does
+    const id = detail.id;
+    this.drawButton(
+      g,
+      frame.delete,
+      { label: del.label, enabled: del.state === "lit" },
+      del.state === "held"
+        ? undefined
+        : () => void this.deps.store.getState().delete(id),
+    );
   }
 
   /** Moves the body by `delta` px within its rect, cropping what lies outside it. */
@@ -563,7 +590,7 @@ export class LetterPanel {
     this.grabbed = undefined;
   }
 
-  /** The Enclosed row (R37) and its Take button, stamp and warning line (R39). */
+  /** The Enclosed row (R37) and its Take button and stamp (R39). */
   private drawEnclosed(
     g: Phaser.GameObjects.Graphics,
     detail: LetterDetail,
@@ -582,30 +609,29 @@ export class LetterPanel {
     );
 
     if (take.stamp) this.drawStamp(enclosed.stamp);
-    if (take.warning)
-      this.text(
-        enclosed.warning.x + enclosed.warning.width,
-        enclosed.warning.y,
-        take.warning,
-        style(palette.damageBright, 12),
-      ).setOrigin(1, 0);
     if (take.button) {
       const id = detail.id;
-      this.drawButton(g, enclosed.take, take.button, () =>
-        this.deps.store.getState().take(id),
+      this.drawButton(
+        g,
+        enclosed.take,
+        take.button,
+        take.button.enabled
+          ? () => void this.deps.store.getState().take(id)
+          : undefined,
       );
     }
   }
 
   /**
-   * A stone button with a brass rim, as the HUD's: amber words while it can be pressed (amber
-   * means interactable), faint and inert while not, so a claim in flight is never sent twice.
+   * A stone button with a brass rim, as the HUD's: amber words while it is enabled (amber means
+   * interactable), faint while not. It answers a press only when given one: a claim in flight is
+   * never sent twice, while a faint Delete still takes a press for its hint (L19).
    */
   private drawButton(
     g: Phaser.GameObjects.Graphics,
     r: Rect,
     button: { label: string; enabled: boolean },
-    press: () => void,
+    press?: () => void,
   ): void {
     g.fillStyle(palette.hudPanelDeep, 0.85);
     g.fillRoundedRect(r.x, r.y, r.width, r.height, WELL_RADIUS);
@@ -623,11 +649,10 @@ export class LetterPanel {
       button.label,
       style(button.enabled ? palette.interactable : palette.hudFaint, 14),
     ).setOrigin(0.5);
-    if (!button.enabled) {
-      label.setAlpha(INERT_ALPHA);
-      return;
-    }
+    if (!button.enabled) label.setAlpha(INERT_ALPHA);
+    if (!press) return;
     label.setInteractive().on("pointerdown", press);
+    if (!button.enabled) return;
     label.on("pointerover", () =>
       label.setColor(toCss(palette.interactableBright)),
     );

@@ -43,10 +43,11 @@ describe("letterPanelFrame (R36, R37)", () => {
     }
   });
 
-  it("has no Enclosed row without enclosures, and the body runs to the bottom", () => {
+  it("has no Enclosed row without enclosures, and the body runs down to the Delete button's row", () => {
     const f = letterPanelFrame(SCREEN, 0);
     expect(f.enclosed).toBeNull();
-    expect(f.body.y + f.body.height).toBe(f.detail.y + f.detail.height);
+    expect(f.body.y + f.body.height).toBeLessThan(f.delete.y);
+    expect(f.body.y + f.body.height).toBeGreaterThan(f.delete.y - 20);
   });
 
   it("puts the Enclosed row under the body, a slot per enclosure, clear of the Take button's place", () => {
@@ -70,6 +71,42 @@ describe("letterPanelFrame (R36, R37)", () => {
     );
     for (const slot of slots) expect(inside(slot, f.detail)).toBe(true);
     expect(f.body.height).toBeGreaterThan(60);
+  });
+
+  // §Change: Delete letters L18, L19, L22. I-1GZGD-16.
+  it("stands Delete left of Take at the right end of the Enclosed row, the slots clear of both", () => {
+    for (const count of [1, 3, 10]) {
+      const f = letterPanelFrame(SCREEN, count);
+      const { take, slots } = f.enclosed!;
+      expect(inside(f.delete, f.detail)).toBe(true);
+      expect(f.delete.x + f.delete.width).toBeLessThan(take.x);
+      expect(f.delete.y).toBe(take.y);
+      expect(f.delete.height).toBe(take.height);
+      for (const slot of slots) expect(overlaps(slot, f.delete)).toBe(false);
+    }
+  });
+
+  it("stands Delete where Take would stand on a letter without enclosures: the foot's right end", () => {
+    const withTake = letterPanelFrame(SCREEN, 1);
+    const f = letterPanelFrame(SCREEN, 0);
+    expect(inside(f.delete, f.detail)).toBe(true);
+    expect(f.delete.x + f.delete.width).toBe(f.detail.x + f.detail.width);
+    expect(f.delete.y + f.delete.height).toBeLessThanOrEqual(
+      f.detail.y + f.detail.height,
+    );
+    expect(f.delete.height).toBe(withTake.enclosed!.take.height);
+  });
+
+  it("keeps the warning line clear of both buttons and the body, inside the letter", () => {
+    for (const count of [0, 1, 10]) {
+      const f = letterPanelFrame(SCREEN, count);
+      expect(inside(f.warning, f.detail)).toBe(true);
+      expect(overlaps(f.warning, f.delete)).toBe(false);
+      expect(overlaps(f.warning, f.body)).toBe(false);
+      if (f.enclosed) expect(overlaps(f.warning, f.enclosed.take)).toBe(false);
+      // room for the longest line: "The letter could not be deleted. Try again." at 12 px
+      expect(f.warning.width).toBeGreaterThan(280);
+    }
   });
 
   it("stacks list rows down the list, as many as fit", () => {
