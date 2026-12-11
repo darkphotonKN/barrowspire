@@ -26,7 +26,9 @@ type hubNPC struct {
 // delver sees who is worth talking to without hunting the map; the Quartermaster
 // keeps his store (FS-B0H2D §Requirements 8), his marker showing over its roof.
 // The Elder's NPC id is `warden`: he is the Warden, once the Spirewarden, and
-// the quests name him so (FS-0XMCP §Requirements 23; FS-VHYYH §H R61).
+// the quests name him so (FS-0XMCP §Requirements 23; FS-VHYYH §H R61). The
+// notice board is no person, but it is talked to as one and stands as one
+// (FS-S7HGK §A R2).
 var hubNPCs = []hubNPC{
 	{
 		ID:       "warden",
@@ -44,6 +46,16 @@ var hubNPCs = []hubNPC{
 		// through one (FS-B0H2D §Requirements 14)
 		X: 1280,
 		Y: 270,
+	},
+	{
+		ID:       "notice_board",
+		Name:     "Notice Board",
+		Function: components.NPCFunctionNoticeBoard,
+		// the grass corner south-west of the Quartermaster's store, where the
+		// Spire walk meets the Meadows road: clear of every lane, quarter and
+		// wall, and of the Elder (FS-S7HGK §A R1)
+		X: 1125,
+		Y: 555,
 	},
 }
 

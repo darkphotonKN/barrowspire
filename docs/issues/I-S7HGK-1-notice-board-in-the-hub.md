@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-1
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: []
 labels: [ready-for-agent]
@@ -18,11 +18,11 @@ Existing hub tests change in two places only (owner): add "Notice Board" to the 
 
 ## Acceptance Criteria
 
-- [ ] The hub holds the board at (1125, 555) with NPC id, name and function as above, standing still.
-- [ ] `NPCIDs()` contains `notice_board`; a quest definition may name it as giver.
-- [ ] The clearance test passes. The only existing tests edited are the two lists named above.
-- [ ] `NPCInReach(member, "notice_board")` is true within 80 of it and false beyond.
-- [ ] game-service `make test` green.
+- [x] The hub holds the board at (1125, 555) with NPC id, name and function as above, standing still.
+- [x] `NPCIDs()` contains `notice_board`; a quest definition may name it as giver.
+- [x] The clearance test passes. The only existing tests edited are the two lists named above.
+- [x] `NPCInReach(member, "notice_board")` is true within 80 of it and false beyond.
+- [x] game-service `make test` green.
 
 ## Expected files
 
