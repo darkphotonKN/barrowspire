@@ -1,112 +1,253 @@
 # FS-JSMBB: Quest items
 
-> Status: draft · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Quests" (Quest items), `game-client/SPECIFICATION.md` "### Quests" (Quest items in the inventory) → this FS · Related ADRs: [ADR-0126](../adr/0126-quest-items-are-derived-from-quest-progress-not-items.md) (quest items are derived from quest progress, never items-service items), [ADR-0121](../adr/0121-quests-are-a-module-in-game-service-that-owns-its-own-tables.md), [ADR-0122](../adr/0122-gameplay-facts-leave-through-one-in-process-outlet-and-quests-only-subscribe.md) · Builds on: [FS-VHYYH](VHYYH-quests.md) (quest definitions, objectives, steps R16, objective notes R4/R49, tracker, progress messages, the place filter R6/R11), [FS-HRH2J](HRH2J-gear-and-stats-overlay.md) (the inventory panel and its bag, item tip), [FS-2325V](2325V-pre-rendered-isometric-art.md) (baked item icons) · Vocabulary: `game-server/game-service/CONTEXT.md` "### Quests", `game-client/CONTEXT.md` "## Quest terms"
+> Status: work-order · SPECIFICATION.md: `game-server/game-service/SPECIFICATION.md` "### Quests" (Quest items), `game-client/SPECIFICATION.md` "### Quests" (Quest items in the inventory) → this FS · Related ADRs: [ADR-0126](../adr/0126-quest-items-are-derived-from-quest-progress-not-items.md) (quest items are derived from quest progress, never items-service items), [ADR-0121](../adr/0121-quests-are-a-module-in-game-service-that-owns-its-own-tables.md), [ADR-0122](../adr/0122-gameplay-facts-leave-through-one-in-process-outlet-and-quests-only-subscribe.md) · Builds on: [FS-VHYYH](VHYYH-quests.md) (quest definitions R1–R9, counting R11–R16, quest steps R16, objective notes R4/R49, the golden R8, the quest log, tracker and notices R49–R57), [FS-HRH2J](HRH2J-gear-and-stats-overlay.md) (the inventory panel, its bag and item tip), [FS-VPD8Y](VPD8Y-town-stash.md) and [FS-3R0CV](3R0CV-smithy-enchanting.md) (the panel's stash and forge modes), [FS-2325V](2325V-pre-rendered-isometric-art.md) (baked item icons), [FS-WDM0X](WDM0X-interface-sound-effects.md) (notices play no sound), [FS-1819Q](1819Q-dev-gallery.md) (the dev gallery) · Vocabulary: `game-server/game-service/CONTEXT.md` "### Quests" (quest item, delivery item, collected item, collect chance, quest step, objective note), `game-client/CONTEXT.md` "## Quest terms" (quest items tab)
 
-## Scoping notes (raw)
+## Summary
 
-Scoped with the owner on 2026-12-11, at the FS-VHYYH browser check (I-VHYYH-19), after the owner
-asked whether the quest system could show item quests ("deliver this letter", "bring back 5
-boar hides"). Every decision below is the owner's, most on the recommended option.
+A quest can have the player carry something: a letter to deliver, or hides to collect from the
+boars of a field. These **quest items** are not items. They are read from the quest's own state and
+progress, so they need no bag space, cannot be traded or lost, and stay with the character through
+a relog or a death until the quest is turned in or abandoned. The player sees them in a Quest tab
+of the inventory, beside the Bag.
 
-### How it came up
+## Requirements
 
-- The owner asked how much a quest-item mechanism would change. Real items (items-service
-  instances in the bag) were costed first and rejected for now:
-  - delivery would need a new idempotent "take items" RPC in items-service (DestroyItemInstance
-    answers NotFound on a retry, so it cannot carry a reward-style key), a quest-item flag that
-    the marketplace, stash and destroy all refuse, and recovery on abandon;
-  - collection would also need quest-conditional loot, a party loot rule, and it collides with
-    the extraction rules: a hide picked up in a run is only real after the escape settles it and
-    is lost on death, while FS-VHYYH holds quest progress to rise only, never fall (R35), and
-    kept on death (R17). Possession-based counting can fall.
-- The owner then asked "what if the quest item goes straight onto the player?". That is the
-  design below: the item is the quest's own, not an item at all.
+### A. Definitions
 
-### Decided
+1. A quest definition may list its **quest items**, each with an **id** (unique within the quest),
+   a **name**, a **description** and an **icon** key. A quest with none lists none.
+2. A quest item is either a **delivery item** or a **collected item**, by what names it:
+   - an `npc_talked` objective that **delivers** it makes it a delivery item;
+   - a `monster_killed` objective that **collects** it makes it a collected item, and that
+     objective carries a **collect chance**, a number above 0 and at most 1.
+3. A collecting objective writes no label. Its label is its item's name, everywhere a label is
+   read: the golden (FS-VHYYH R8), the quest log, the tracker and the notices. *(Amends FS-VHYYH R4
+   for this one case: every other objective still writes its label.)*
+4. Startup refuses, naming the file and the fault (FS-VHYYH R6):
+   - a quest item with a blank name or description;
+   - an icon key outside the quest-item icon set (R29);
+   - two quest items of one quest with the same id;
+   - a `delivers` or `collects` naming no quest item of the same quest;
+   - `delivers` on an objective that is not `npc_talked`, or `collects` on one that is not
+     `monster_killed`;
+   - `chance` without `collects`, `collects` without `chance`, or a chance outside (0, 1];
+   - a label written on a collecting objective;
+   - a quest item named by no objective, or by more than one.
+5. The golden (FS-VHYYH R8) carries each quest's items (id, name, description, icon), each
+   objective's `delivers` or `collects`, and a collecting objective's label as its item's name. It
+   does not carry the collect chance: the client never rolls.
+6. A shipped quest's items are not edited, as its objectives are not (FS-VHYYH R9).
 
-- **Quest items are derived from the quest's state and progress** (ADR-0126). They are not
-  items-service items, have no table of their own and change nothing in items-service. Whether
-  a character carries one, and how many, is read from the quest state and progress
-  game-service already stores (FS-VHYYH R36), against the quest's definition.
-  - Survives relog, reconnect, a server restart and death in a run, exactly as quest progress
-    does (R17); another character of the account does not carry it. Abandoning the quest takes
-    its items (the row is deleted); turning it in takes them (the quest is done).
-  - The same batching window as progress applies: a kill's progress reaches the player at once
-    and the store in the next periodic save, a met objective at once (R33/R37). A crash between
-    saves may cost the last few collected, as it costs the last few kills today.
-  - The client draws them from the quest list and progress messages it already gets; the server
-    stays authoritative: a turn-in is judged on the server's progress, so a client that draws
-    five hides it does not have cannot turn in.
-- **Two kinds** (owner):
-  - **Delivery**: the quest gives the item on accept; it is carried until the step that
-    delivers it is met, then gone. Written on that step (a talk objective) as
-    `delivers: <item id>`. The notice on accept: "Received: Sealed Letter."; on the delivering
-    step: "Sealed Letter handed over." (Option B, carried until the turn-in, rejected: still
-    holding a letter after handing it over reads wrong.)
-  - **Collection**: a `monster_killed` objective that `collects: <item id>` with a **collect
-    chance** (never "collect chance": a kill's loot chance, scaled by the floor factor, a blessing and
-    the party bonus, none of which touch it). Each kill that matches rolls the chance **once per player credited with the kill
-    who holds the quest** (party members roll apart; nobody takes another's drop; a field kill
-    credits the killer alone, FS-X2F2H R30). A hit raises the objective by one; a miss counts
-    nothing and says nothing. The objective's progress is the item's count, its count the
-    number wanted. (Option B, always drops, rejected: it is a kill quest renamed.) In a quest
-    done in order (FS-VHYYH R16) only the current step rolls.
-- **Notices**: reuse the quest notice line (FS-VHYYH R57), worded for the item: a collect hit
-  says "Boar Hide: 3 / 5" in place of the objective's own line; the ready line and its cue are
-  unchanged. (Option B, an item flying into the bag, rejected for now: new animation work.)
-- **Where they are seen**:
-  - **Inventory tab** (owner chose a tab over the quest log alone): the inventory panel's bag
-    gains two tabs over its grid, "Bag | Quest"; Quest swaps the 6×5 bag area for the quest
-    items; the gear slots above stay. The first tabs in that panel. (Option B, a row of quest
-    slots under the bag without tabs, rejected: the panel grows.)
-  - One slot per quest item, stacked with "×N" like the bag's stacks; hovering shows the tip in
-    the bag's style: the item's name, a line "Quest item · <quest name>", then its description.
-  - They can only be looked at: no drag, no equip, no trash, no stash, no listing.
-  - The quest log and tracker show the collect objective as the item ("Boar Hide 3 / 5").
-- **Authoring**: a quest's items are written in its definition file under the quest
-  (`quest_items`: id, name, description, icon key); a step names one with `delivers`, a kill
-  objective with `collects` and `chance`. Startup validates them (non-blank name and
-  description, a known icon key, ids unique within the quest, a `delivers`/`collects` naming an
-  item of the same quest, a chance in (0, 1], `delivers` only on a talk objective, `collects`
-  only on a kill objective) and refuses to start on a fault (FS-VHYYH R6). The golden carries
-  them (R8).
-- **Icons**: from the baked item icon set (design guideline: item icons are baked, `tools/bake`).
-  Three new generic quest-item icons are baked in this feature: **hide**, **pouch**, **key**,
-  in the existing icons' style; with the existing plain `scroll` (the letter), `gem`, `skull`
-  and `generic`, a quest item picks one by key. (Option B, existing icons only, rejected: the
-  hide would show as the generic sack.)
-- **Demo quests** (owner):
-  - Delivery: the Herbwife writes a letter for the Confessor; carry it to him (the delivering
-    step), then back to the Herbwife to turn in.
-  - Collection: the Ploughman wants 5 Boar Hides from the Gentle Meadows' boars, each kill a
-    60% chance; it brings the place filter (FS-VHYYH R6, R11) back into use.
-  Names, text, chance and amounts are drafts and tunables.
+### B. Carrying (server)
 
-### Edge states raised
+7. A character **carries** a quest's items only while it holds that quest **in progress** or
+   **ready to turn in**. Paying out, done, abandoned or never accepted, it carries none of them.
+   Nothing is stored for a quest item: carrying is read from the quest state and progress
+   (ADR-0126).
+8. A **delivery item** is carried from the accept until the objective that delivers it is met.
+9. A **collected item** is carried as many times as its objective's progress, from 1 up.
+10. A kill that matches a collecting objective, while that objective is not met (and, in a quest
+    done in order, is the current step, FS-VHYYH R16), rolls the collect chance once for each of
+    the kill fact's count. Each hit raises the objective by one, to its count and no further
+    (FS-VHYYH R15). A miss counts nothing and sends nothing.
+11. The roll is the character's own. A kill is credited as FS-VHYYH counts it (in a run every
+    delver in play, in a field the killer alone), and each credited character holding the quest
+    rolls apart. No player's roll takes from another's.
+12. No floor factor, blessing, party bonus or other loot modifier touches a collect chance.
+13. A raise is a progress change like any other: told at once, saved with the next periodic save,
+    or at once when it meets the objective (FS-VHYYH R33, R34), and kept on death (R17).
+14. A turn-in is judged on the server's progress alone; the client's drawing of quest items
+    never counts.
 
-- A quest abandoned mid-way: its items are gone with it; accepting it again gives the
-  delivery item again and starts the count at 0 (abandon resets progress, FS-VHYYH R20).
-- A void quest (definition gone, R9): its items are not drawn.
-- A kill credited to several party members: each holding the quest rolls apart.
-- A miss: no notice, no progress message (nothing advanced).
-- A collect objective already met takes no more rolls (progress stops at the count, R15).
-- The quest tab with no quest items: says so in the grid, as the empty quest log does.
-- The tab while the panel is in stash or forge mode: open question (below).
+### C. The Quest tab (client)
 
-### Out of scope
+15. The inventory panel's bag area gains two tabs above its grid, labelled with words, **Bag** and
+    **Quest**, in the canvas menus' type and colours. Bag shows the bag as before. Quest shows the
+    character's quest items in the same grid. The gear slots above stay on both tabs.
+16. The panel opens on Bag every time.
+17. The tabs show only in the plain inventory. In stash mode (FS-VPD8Y) and forge mode (FS-3R0CV)
+    the panel shows the bag alone, without tabs; opening either mode while Quest is shown turns
+    the panel back to Bag.
+18. The Quest tab shows one slot for each quest item carried, in the quest log's order of quests
+    and each quest's order of items. A collected item shows its count as the bag's stacks do,
+    "×N", from 2 up.
+19. Hovering a quest item shows its tip in the bag's item tip style: its name, a line
+    "Quest item · <the quest's name>", then its description.
+20. A quest item is look-only: no drag, no double-click, no right-click or E, no equip, no trash,
+    no stash, no listing. A gesture on it does nothing and sends nothing.
+21. With no quest item carried, the Quest tab's grid says "You carry nothing for a quest."
+22. The tab is drawn from the quest store (FS-VHYYH R58) and the golden, and redraws as they
+    change, while the panel is open.
 
-- Quest items that are real items: usable, tradeable, droppable, kept in the bag.
-- An item that starts a quest when picked up; items kept after the turn-in; one item shared
-  by several quests; items given at a later step than accept (only accept, for now).
-- Loot on the ground or a pickup gesture: a hit goes straight to the player.
-- An animation of the item flying to the inventory.
+### D. Notices, log and tracker (client)
 
-### Open questions (not settled)
+23. On the answer to the player's own accept of a quest with a delivery item, a quest notice line
+    (FS-VHYYH R57) says "Received: <item name>." A quest list sent at a seat or a reconnect says
+    nothing of items.
+24. When a collecting objective advances, its notice line reads "<item name>: n / count", as any
+    objective's line reads with its label. A hit that makes the quest ready says the ready line as
+    FS-VHYYH R57 does, worded with the item's name.
+25. When an objective that delivers an item is met, its line reads "<item name> handed over." When
+    that makes the quest ready, the ready line reads "<item name> handed over. <quest name> is ready
+    to turn in."
+26. Quest item notices play no sound (FS-WDM0X); the quest ready cue plays as it always does.
+27. The quest log and the tracker show a collecting objective as its item's name and progress,
+    "Boar Hide 3 / 5", in text alone, with no icon.
 
-- Does the Quest tab show in stash and forge mode, or only the bag there?
-- The tab's look: words, or the bag and a quest icon; and which tab the panel opens on (the
-  last chosen, or always Bag).
-- Does a collect hit play a sound, or only its line (FS-WDM0X: notices play none except the
-  quest cues)?
-- The exact names, descriptions and chance of the demo quests' items.
-- Whether the tracker and log show the item's icon beside its count.
+### E. Icons and the gallery
+
+28. Three new plain item icons are baked from models in the bake tool's item models, in the
+    existing plain icons' style: **hide**, **pouch** and **key**.
+29. The quest-item icon set is `scroll`, `gem`, `skull`, `generic`, `hide`, `pouch` and `key`. The
+    server validates against it, and a client test holds every quest item's icon to the baked set.
+30. The dev gallery's item icons family shows the three new icons (FS-1819Q). Its Quests section
+    shows the Quest tab with sample quest items: one delivery item, one collected item stacked, and
+    the empty tab.
+
+### F. The demo quests
+
+31. A delivery quest: the Herbwife gives a sealed letter for the Confessor. Its steps, in order:
+    carry the letter to the Confessor (the step that delivers it), then return to the Herbwife, who
+    turns it in. Its item: Sealed Letter, icon `scroll`. Gold. It has an in-progress line and an
+    objective note for each step.
+32. A collection quest: the Ploughman wants 5 Boar Hides from the Gentle Meadows' boars, collect
+    chance 0.6, only boars killed in the Gentle Meadows (FS-VHYYH R6, R11). Its item: Boar Hide,
+    icon `hide`. Gold. Its description ends with a "Where:" line.
+33. Names, text, chance and amounts of R31 and R32 are drafts and tunables.
+
+## User Stories
+
+1. As a player, I want a letter I am asked to carry to be on me the moment I accept, so that the
+   quest feels like something I hold.
+2. As a player, I want the letter gone once I hand it over, so that I do not carry what I have
+   delivered.
+3. As a player, I want boar hides to come from the boars I kill, so that collecting feels like
+   hunting.
+4. As a player, I want some boars to give no hide, so that collecting is not just counting kills.
+5. As a player in a party, I want my own chance at every hide, so that my party members never take
+   my drops.
+6. As a player, I want my collected hides kept when I log out or die in the Spire, so that I never
+   collect twice.
+7. As a player, I want a quest's items gone when I abandon it, so that I am not left carrying
+   things for nothing.
+8. As a player, I want a quest's items gone when I turn it in, so that the Quest tab shows only
+   what is still owed.
+9. As a player, I want a Quest tab in my inventory, so that I can see everything I carry for
+   quests in one place.
+10. As a player, I want the inventory to open on my bag, so that the tab never hides my gear.
+11. As a player, I want hovering a quest item to say what it is and which quest it is for, so that
+    I know why I have it.
+12. As a player, I want collected items stacked with their count, so that the tab stays short.
+13. As a player, I want quest items to need no bag space, so that a quest never fails on a full
+    bag.
+14. As a player, I want a line on screen when I receive, collect or hand over a quest item, so that
+    I notice without opening anything.
+15. As a player, I want no sound for each hide, so that a hunt is not a stream of chimes.
+16. As a player, I want the tracker to say "Boar Hide 3 / 5", so that I see what I am collecting,
+    not how many I killed.
+17. As a player, I want the Quest tab out of the way at the stash and the forge, so that those
+    screens stay about my real items.
+18. As a player, I want an empty Quest tab to say so, so that I know nothing is missing.
+19. As a player, I want a quest item I cannot use to do nothing when I click or drag it, so that I
+    cannot lose it by mistake.
+20. As a quest designer, I want to give a quest items in its definition file, with a name, a
+    description and an icon, so that I write them where I write the rest of the quest.
+21. As a quest designer, I want to set a collect chance per objective, so that I can tune how long
+    a hunt takes.
+22. As a quest designer, I want startup to refuse a quest item no objective uses, or an objective
+    naming an item that does not exist, so that a typo never reaches a player.
+23. As a quest designer, I want the collecting objective to take its item's name, so that I write
+    the name once.
+24. As a quest designer, I want a few icons ready for common quest items, so that I can write a
+    quest without new art.
+25. As an operator, I want quest items to change nothing in items-service, the marketplace or the
+    stash, so that no loophole opens there.
+26. As an operator, I want a turn-in judged on the server's progress alone, so that a changed client
+    cannot turn in hides it never collected.
+27. As a developer, I want the collect roll's random source injectable, so that its tests are
+    certain.
+28. As the owner, I want a delivery quest and a collection quest to try, so that I can see both
+    kinds work in the game.
+
+## Acceptance Criteria
+
+### Definitions
+
+- [ ] A definition with quest items, a delivering talk objective and a collecting kill objective
+      with a chance loads; the golden carries the items, `delivers`/`collects`, and the collecting
+      objective's label as its item's name, and no chance.
+- [ ] Each fault in R4 stops startup with the file and the fault named.
+
+### Carrying
+
+- [ ] Accepting a quest with a delivery item: the item is carried; once the delivering objective
+      is met, it is not.
+- [ ] A matching kill with the roll forced to hit raises the collecting objective by one and sends
+      its progress; forced to miss, nothing moves and nothing is sent.
+- [ ] A kill fact of count 3 rolls three times.
+- [ ] A met collecting objective takes no roll; in a quest done in order, a collecting objective
+      that is not the current step takes no roll.
+- [ ] Two party members holding the quest are each rolled for on one run kill; a field kill rolls
+      for the killer alone.
+- [ ] A kill matching the collecting objective in another place (a boar on the Wayfarers' Road)
+      rolls nothing.
+- [ ] Carried items survive a relog and a death in a run; abandoning removes them, and accepting
+      again starts the count at 0 with the delivery item carried again; a turn-in removes them.
+- [ ] A turn-in with fewer hides than the count is refused, whatever the client draws.
+
+### Client
+
+- [ ] The plain inventory shows Bag and Quest tabs and opens on Bag; stash and forge modes show no
+      tabs; opening either mode from Quest turns the panel back to Bag.
+- [ ] The Quest tab shows one slot per carried item, "×N" from 2, in the log's order; it redraws as
+      progress arrives while open.
+- [ ] Hovering shows name, "Quest item · <quest>", description, in the bag's tip style.
+- [ ] Drag, double-click, right-click and E on a quest item do nothing and send nothing.
+- [ ] The empty Quest tab says "You carry nothing for a quest."
+- [ ] Notices: "Received: Sealed Letter." on the player's own accept, not at a seat; "Boar Hide:
+      3 / 5" on a hit; "Sealed Letter handed over." on delivery, joined with the ready line when
+      it makes the quest ready; none plays a sound but the ready cue.
+- [ ] The log and tracker show "Boar Hide 3 / 5" in text.
+
+### Icons, gallery, demo quests
+
+- [ ] `hide`, `pouch` and `key` are baked and listed with the plain icons; the gallery's item
+      icons family shows them; the Quests section shows the Quest tab (delivery item, stacked
+      collected item, empty).
+- [ ] The two demo quests load and can be played through: the letter carried to the Confessor and
+      turned in at the Herbwife; 5 hides from Gentle Meadows boars turned in at the Ploughman.
+- [ ] Owner browser check of the tab, tips, notices and both demo quests.
+
+## Edge States
+
+- **Abandon:** the quest's row is gone, so are its items. Accepting again starts every objective at
+  0 and carries the delivery item again (FS-VHYYH R20, R22).
+- **Void quest** (definition gone, FS-VHYYH R9): its items are not drawn and nothing rolls for it.
+- **Several quests collecting from one kill:** each collecting objective rolls apart.
+- **One quest, two collecting objectives matching one kill:** each rolls, unless the quest is done
+  in order, where only the current step can.
+- **A party kill in a run:** every delver in play holding the quest rolls; one not holding it, or
+  dead and out of play, does not.
+- **A kill in the moment of a turn-in:** the quest is no longer in progress once it is ready, so a
+  met collecting objective takes no roll; a turn-in already paying out carries no items.
+- **A crash between saves:** the last few hides since the last periodic save may be lost, as kills
+  are today (FS-VHYYH R34). An objective met was saved at once.
+- **The panel open while a hide arrives:** the Quest tab redraws; the Bag tab is untouched.
+- **Accept answered while the arrival card is up:** the "Received" line waits with the other quest
+  notices (FS-VHYYH R57).
+- **A quest list at a seat, or after a reconnect:** draws the items carried, with no "Received" line.
+- **A collected item of count 1:** shown with no "×1".
+- **An unknown icon key in the golden** (a client older than the server): drawn as `generic`.
+
+## Out of Scope
+
+- Quest items that are real items: usable, tradeable, stashable, droppable, kept in the bag
+  (ADR-0126).
+- An item that starts a quest when picked up; items kept after the turn-in; one item shared by
+  several quests; an item given at a later step than the accept.
+- Loot on the ground or a pickup gesture: a hit goes straight to the character.
+- A sound for a quest item, an item flying to the inventory, an icon beside a count in the log or
+  tracker.
+- The Quest tab in stash or forge mode; remembering the last tab chosen.
+- Collect chance scaled by any loot modifier.
+- Quest-item icons beyond the seven of R29; art made for one quest's item.

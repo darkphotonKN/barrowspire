@@ -56,7 +56,7 @@ Recorded without adversarial review.
   does. It goes with abandon (the row is deleted) and with the turn-in (the quest is done) for
   free; nothing is ever taken back.
 - Party members never compete for a collected item: each holding the quest rolls apart.
-- The batching window of progress saves applies to quest items too (FS-VHYYH R33, R37). A crash
+- The batching window of progress saves applies to quest items too (FS-VHYYH R33, R34). A crash
   between saves may cost the last few collected, as it costs the last few kills today.
 - A collect chance makes the quest module roll. Its tests need the random source injected.
 - Quest items are not items. They cannot be used, traded, stashed, listed or destroyed, and the
