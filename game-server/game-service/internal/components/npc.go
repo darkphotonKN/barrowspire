@@ -22,6 +22,10 @@ const (
 	// character's passive tree. He stays a fixed resident, standing where the
 	// map puts him. FS-8RZ51 § Change: A reset at the Confessor, U30.
 	NPCFunctionConfessor NPCFunction = "confessor"
+	// NPCFunctionNoticeBoard is the hub's notice board: no person but a fixed
+	// NPC all the same, where board quests are taken and handed in. FS-S7HGK
+	// §A R2.
+	NPCFunctionNoticeBoard NPCFunction = "notice_board"
 )
 
 // WanderRegion is the patch of the hub a resident keeps to.

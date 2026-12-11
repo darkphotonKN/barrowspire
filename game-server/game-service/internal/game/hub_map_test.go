@@ -28,9 +28,9 @@ func distanceToRegion(x, y, rx, ry, rw, rh float64) float64 {
 }
 
 // functionNPCsIn is every NPC in the hub who opens something, fixed or not:
-// the Elder and the Quartermaster, and the Confessor, who stands as a fixed
-// resident (FS-8RZ51 § Change: A reset at the Confessor, U30). FS-MRZH7
-// §Requirements 9's clearance holds for each one.
+// the Elder, the Quartermaster and the notice board (FS-S7HGK §A R3), and the
+// Confessor, who stands as a fixed resident (FS-8RZ51 § Change: A reset at the
+// Confessor, U30). FS-MRZH7 §Requirements 9's clearance holds for each one.
 func functionNPCsIn(hub *Session) []hubNPCAt {
 	found := []hubNPCAt{}
 	for _, npc := range npcsIn(hub) {
@@ -49,7 +49,7 @@ func TestHubResidents_QuartersClearOfFunctionNPCs_KeepTalkRangePlusMargin(t *tes
 	for _, npc := range npcs {
 		names = append(names, npc.Name)
 	}
-	require.ElementsMatch(t, []string{"Elder", "Quartermaster", "Confessor"}, names, "the NPCs who open something")
+	require.ElementsMatch(t, []string{"Elder", "Quartermaster", "Confessor", "Notice Board"}, names, "the NPCs who open something")
 
 	for _, npc := range npcs {
 		for _, resident := range hubResidents {
@@ -592,6 +592,91 @@ func TestHubLayout_Quartermaster_StandsInHisStore(t *testing.T) {
 		assert.True(t, inside.contains(npc.X, npc.Y), "the Quartermaster at (%.0f, %.0f) is not in his store", npc.X, npc.Y)
 	}
 	assert.True(t, found, "the hub has no Quartermaster")
+}
+
+// ----- The notice board (FS-S7HGK §A) -----
+
+// noticeBoardIn is the notice board as hub places it.
+func noticeBoardIn(t *testing.T, hub *Session) hubNPCAt {
+	t.Helper()
+	for _, npc := range npcsIn(hub) {
+		if npc.NPC.ID == "notice_board" {
+			return npc
+		}
+	}
+	t.Fatal("the hub has no notice board")
+	return hubNPCAt{}
+}
+
+// The notice board stands at the corner south-west of the Quartermaster's
+// store, a fixed NPC of its own function: no quarter, no velocity, talked to
+// at the NPC talk range, never listening or facing anyone, and where the map
+// put it however long the hub runs with a player beside it. FS-S7HGK §A R1, R2.
+func TestHubLayout_NoticeBoard_StandsStillAtItsCorner(t *testing.T) {
+	hub := builtHub()
+	board := noticeBoardIn(t, hub)
+	standAt(t, hub, board.At.X+10, board.At.Y)
+
+	assert.Equal(t, "Notice Board", board.NPC.Name)
+	assert.Equal(t, components.NPCFunctionNoticeBoard, board.NPC.Function)
+	assert.Equal(t, components.NPCFunction("notice_board"), board.NPC.Function, "the function on the wire")
+	assert.Equal(t, [2]float64{1125, 555}, [2]float64{board.At.X, board.At.Y}, "where the board stands")
+	assert.Nil(t, board.NPC.Wander, "the board keeps a quarter")
+	assert.False(t, board.Entity.HasComponent(ecs.ComponentTypeVelocity), "the board can be moved")
+	interactable, ok := board.Entity.GetComponent(ecs.ComponentTypeInteractable)
+	require.True(t, ok, "the board cannot be talked to")
+	assert.Equal(t, constants.NPCInteractRange, interactable.(*components.InteractableComponent).Range, "the board's talk range")
+
+	for range 120 {
+		tick(hub)
+	}
+
+	assert.Equal(t, [2]float64{1125, 555}, [2]float64{board.At.X, board.At.Y}, "the board moved")
+	assert.False(t, board.NPC.Listening, "the board stopped to listen")
+	assert.Equal(t, [2]float64{0, 0}, [2]float64{board.NPC.FacingX, board.NPC.FacingY}, "the board turned to face someone")
+}
+
+// The board stands in nobody's way and nobody stands in its: more than a
+// lane's half-width from every lane from the spawn to a gate, the dev test
+// room's included; at least talk range plus the margin from every quarter
+// (FS-MRZH7 §Requirements 9) and from the Elder; more than talk range from
+// every wall, the bell tower's included. FS-S7HGK §A R1.
+func TestHubLayout_NoticeBoard_KeepsItsClearances(t *testing.T) {
+	hub := builtHub()
+	board := noticeBoardIn(t, hub)
+	x, y := board.At.X, board.At.Y
+	clearance := constants.NPCInteractRange + hubResidentMargin
+
+	for _, gate := range append(append([]hubGate{}, hubGates...), devTestRoomHubGate) {
+		got := pointToSegment(x, y, constants.HubSpawnX, constants.HubSpawnY, gate.X, gate.Y)
+		assert.Greater(t, got, float64(laneHalfWidth),
+			"the board stands in the lane to the %s gate (%.0f from it)", gate.Destination, got)
+	}
+
+	for _, resident := range hubResidents {
+		r := resident.Region
+		got := distanceToRegion(x, y, r.X, r.Y, r.W, r.H)
+		assert.GreaterOrEqual(t, got, clearance, "%s's quarter comes within %.0f of the board", resident.Name, got)
+	}
+
+	elder := false
+	for _, npc := range npcsIn(hub) {
+		if npc.NPC.ID != "warden" {
+			continue
+		}
+		elder = true
+		got := math.Hypot(npc.At.X-x, npc.At.Y-y)
+		assert.GreaterOrEqual(t, got, clearance, "the Elder stands %.0f from the board", got)
+	}
+	assert.True(t, elder, "the hub has no Elder")
+
+	walls := everyHubWall(t)
+	require.Contains(t, walls, bellTowerBox(), "every wall, the bell tower's included")
+	for _, wall := range walls {
+		got := wall.distanceTo(x, y)
+		assert.Greater(t, got, constants.NPCInteractRange,
+			"the board can be talked to through the wall at %+v (%.0f away)", wall, got)
+	}
 }
 
 // Talk is gated by distance alone, so placement is all that stops a delver
@@ -1350,7 +1435,7 @@ func TestHubLayout_NothingButTheChapelAndItsPeople_Moved(t *testing.T) {
 	for _, n := range hubNPCs {
 		npcs[n.Name] = [2]float64{n.X, n.Y}
 	}
-	assert.Equal(t, map[string][2]float64{"Elder": {1140, 680}, "Quartermaster": {1280, 270}}, npcs, "the function NPCs")
+	assert.Equal(t, map[string][2]float64{"Elder": {1140, 680}, "Quartermaster": {1280, 270}, "Notice Board": {1125, 555}}, npcs, "the function NPCs")
 
 	quarters := map[string]components.WanderRegion{}
 	for _, r := range hubResidents {

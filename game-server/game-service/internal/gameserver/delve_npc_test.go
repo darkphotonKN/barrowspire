@@ -46,7 +46,8 @@ func TestHub_HoldsItsFunctionNPCs(t *testing.T) {
 	// at its door, not through him. FS-0XMCP §Requirements 23.
 	// the chapel's Confessor, a fixed resident, resets a path. FS-8RZ51 §
 	// Change: A reset at the Confessor, U30.
-	assert.Equal(t, []components.NPCFunction{components.NPCFunctionConfessor, components.NPCFunctionStorekeeper, components.NPCFunctionStoryteller},
+	// the notice board takes and pays board quests. FS-S7HGK §A R2.
+	assert.Equal(t, []components.NPCFunction{components.NPCFunctionConfessor, components.NPCFunctionNoticeBoard, components.NPCFunctionStorekeeper, components.NPCFunctionStoryteller},
 		functionsOf(npcs), "the hub's function NPCs")
 	require.Contains(t, byFunction, components.NPCFunctionConfessor, "no one to unlearn a path")
 	assert.Equal(t, "Confessor", byFunction[components.NPCFunctionConfessor].Name)

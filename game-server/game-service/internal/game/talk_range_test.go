@@ -53,6 +53,29 @@ func TestInTalkRange_MeasuresTheBodyAgainstTheNPCsRange(t *testing.T) {
 	}
 }
 
+// The notice board is talked to as any NPC is: within the NPC talk range of
+// where it stands, and not beyond. FS-S7HGK §A R2.
+func TestInTalkRange_NoticeBoard_ReachedWithinTalkRange(t *testing.T) {
+	x, y := 1125.0, 555.0
+	cases := []struct {
+		name   string
+		dx, dy float64
+		want   bool
+	}{
+		{"beside the board", 10, 0, true},
+		{"at exactly talk range", 0, constants.NPCInteractRange, true},
+		{"one px beyond it", 0, constants.NPCInteractRange + 1, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			hub := builtHub()
+			playerID := standAt(t, hub, x+tc.dx, y+tc.dy)
+
+			assert.Equal(t, tc.want, hub.InTalkRange(playerID, "notice_board"))
+		})
+	}
+}
+
 // A player with no body in this world is in reach of none of its NPCs; a run
 // holds no NPC a quest names.
 func TestInTalkRange_NoBodyHere_False(t *testing.T) {

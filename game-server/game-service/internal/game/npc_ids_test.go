@@ -66,7 +66,7 @@ func TestPlacedNPCs_EveryWorld_HaveTheirFrozenIDs(t *testing.T) {
 			"alewife": "Alewife", "drover": "Drover", "gravedigger": "Gravedigger", "pilgrim": "Pilgrim",
 			"smith": "Smith", "confessor": "Confessor", "penitent": "Penitent", "chandler": "Chandler",
 			"goodwife": "Goodwife", "ploughman": "Ploughman", "keener": "Keener", "widower": "Widower",
-			"veteran": "Veteran",
+			"veteran": "Veteran", "notice_board": "Notice Board",
 		},
 		string(FieldGentleMeadows):   {"old_mosswick": "Old Mosswick"},
 		string(FieldForlornFen):      {"mother_silt": "Mother Silt"},
@@ -144,4 +144,13 @@ func TestNPCIDs_EveryWorld_AreTheIDsTheWorldsPlace(t *testing.T) {
 		got[id] = true
 	}
 	assert.Equal(t, placed, got)
+}
+
+// The notice board is an NPC the hub places, so NPCIDs lists it and a quest
+// definition may name it as its quest giver. FS-S7HGK §A R2.
+func TestNPCIDs_Hub_ListsTheNoticeBoard(t *testing.T) {
+	ids, err := NPCIDs()
+	require.NoError(t, err)
+
+	assert.Contains(t, ids, "notice_board")
 }
