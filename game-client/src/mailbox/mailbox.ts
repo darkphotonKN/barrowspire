@@ -37,6 +37,13 @@ export const TAKEN_STAMP = "Taken";
 /** A Take refused for any reason but a full stash, an expired letter or one already taken (R39). */
 export const SEAL_WOULD_NOT_BREAK = "The seal would not break. Try again.";
 
+/** The Delete button's word (§Change: Delete letters L18, L23): never trash, discard or burn. */
+export const DELETE_LABEL = "Delete";
+/** A press on a faint Delete, or a delete refused `LETTER_HAS_ENCLOSURES` (L19, L22). */
+export const TAKE_ENCLOSED_FIRST = "Take what is enclosed first.";
+/** A delete refused or failed for any other reason (L22). */
+export const DELETE_FAILED = "The letter could not be deleted. Try again.";
+
 /** The warning a full stash shows: room for every item the letter holds (R39, D7). */
 function stashNeeds(slots: number): string {
   return `Your stash needs ${slots} free ${slots === 1 ? "slot" : "slots"}`;
@@ -97,6 +104,18 @@ export function isExpired(
   return byAnswer.includes(letter.id) || Date.parse(letter.expiresAt) <= now;
 }
 
+/**
+ * The letter can be deleted (§Change: Delete letters L6, L19): it has no enclosures, they are taken,
+ * or it has expired. One with enclosures still to take (a claim half done included) cannot.
+ */
+export function deletable(
+  letter: Letter,
+  now: number,
+  byAnswer: readonly string[] = [],
+): boolean {
+  return !untaken(letter) || isExpired(letter, now, byAnswer);
+}
+
 /** What `waitingCount` counts (S6): unread, or holding untaken enclosures. */
 function waiting(letter: Letter): boolean {
   return !letter.read || untaken(letter);
@@ -135,6 +154,34 @@ export function afterRead(
       ? summary.waitingCount
       : less(summary.waitingCount),
   };
+}
+
+/**
+ * The summary once `letter` is deleted, so the seal drops at once by whatever it still counted
+ * (§Change: Delete letters L21): normally nothing, and nothing at all for an expired one (L4).
+ */
+export function afterDelete(
+  summary: MailboxSummary,
+  letter: Letter,
+  now: number,
+  byAnswer: readonly string[] = [],
+): MailboxSummary {
+  return isExpired(letter, now, byAnswer)
+    ? summary
+    : uncounted(summary, letter);
+}
+
+/**
+ * The letter the panel opens once `deletedId` leaves the list (L21): the one after it (the next
+ * older), else the one before it; none when it was the last, or not in the list.
+ */
+export function nextLetter(
+  letters: readonly Letter[],
+  deletedId: string,
+): string | null {
+  const i = letters.findIndex((l) => l.id === deletedId);
+  if (i < 0) return null;
+  return (letters[i + 1] ?? letters[i - 1])?.id ?? null;
 }
 
 /** The summary once `letter` has left the mailbox (it expired): it counts nowhere (R9). */
@@ -261,6 +308,28 @@ export function takeOutcome(
   }
 }
 
+/** What a failed Delete's answer does (§Change: Delete letters L21, L22). */
+export type DeleteOutcome =
+  /** The letter is gone: it leaves the list. */
+  | { kind: "deleted" }
+  /** Nothing was deleted: a warning line, and the letter stays open. */
+  | { kind: "refused"; warning: string };
+
+/**
+ * A failed delete, by the gateway's error `code` (undefined for a failure that never reached it).
+ * A letter already gone (`NOT_FOUND`: deleted in another tab) is the player's aim met: deleted.
+ */
+export function deleteOutcome(code: string | undefined): DeleteOutcome {
+  switch (code) {
+    case "NOT_FOUND":
+      return { kind: "deleted" };
+    case "LETTER_HAS_ENCLOSURES":
+      return { kind: "refused", warning: TAKE_ENCLOSED_FIRST };
+    default:
+      return { kind: "refused", warning: DELETE_FAILED };
+  }
+}
+
 /** One row of the letter list (R36). */
 export interface LetterRow {
   id: string;
@@ -324,6 +393,8 @@ export interface LetterDetail {
   untaken: boolean;
   /** Expired (L15): "Expired", its enclosures faded, its Take held. */
   expired: boolean;
+  /** Its Delete can be pressed (§Change: Delete letters L19); faint otherwise. */
+  deletable: boolean;
 }
 
 export function letterDetail(
@@ -342,6 +413,7 @@ export function letterDetail(
     enclosed: letter.enclosures.flatMap(enclosureSlot),
     untaken: letter.enclosures.length > 0 && untaken(letter),
     expired,
+    deletable: deletable(letter, now, byAnswer),
   };
 }
 
@@ -402,37 +474,65 @@ export function snapshotItem(snapshot: ItemSnapshot): ItemState {
   return item;
 }
 
-/** The Take button, the Taken stamp and a refusal's warning line, as the open letter draws them. */
+/** The Take button and the Taken stamp, as the open letter draws them. */
 export interface TakeView {
   /** Null once taken, and on a letter without enclosures. */
   button: { label: string; enabled: boolean } | null;
   /** The "Taken" wax stamp over the dimmed slots. */
   stamp: boolean;
-  /** The last refusal's line (a full stash, a seal that would not break), shown over the button. */
-  warning: string | null;
 }
 
 /**
  * The Take controls for the open letter (R39): "Take" while its enclosures are untaken,
  * "Taking…" and not pressable while its claim is in flight, and the stamp once taken. `taking`
  * is the letter whose claim is in flight, if any: one take at a time per panel, so while another
- * letter's is, this one's Take cannot be pressed either. An expired letter's Take is held: drawn,
- * never pressable (§Change: Delete letters L15).
+ * letter's is, this one's Take cannot be pressed either; nor while a delete (`deleting`) is in
+ * flight (§Change: Delete letters L19). An expired letter's Take is held: drawn, never pressable
+ * (L15).
  */
 export function takeView(
   detail: Pick<LetterDetail, "id" | "enclosed" | "untaken" | "expired">,
   taking: string | null,
-  warning: string | null,
+  deleting: string | null,
 ): TakeView {
-  if (detail.enclosed.length === 0)
-    return { button: null, stamp: false, warning: null };
-  if (!detail.untaken) return { button: null, stamp: true, warning: null };
+  if (detail.enclosed.length === 0) return { button: null, stamp: false };
+  if (!detail.untaken) return { button: null, stamp: true };
   return {
     button:
       taking === detail.id
         ? { label: TAKING_LABEL, enabled: false }
-        : { label: TAKE_LABEL, enabled: taking === null && !detail.expired },
+        : {
+            label: TAKE_LABEL,
+            enabled: taking === null && deleting === null && !detail.expired,
+          },
     stamp: false,
-    warning,
   };
+}
+
+/** The Delete button as the open letter draws it (§Change: Delete letters L18, L19). */
+export interface DeleteView {
+  label: string;
+  /**
+   * `lit`: a press deletes. `faint`: enclosures still wait, and a press only shows
+   * `TAKE_ENCLOSED_FIRST`. `held`: a delete or a Take is in flight, and a press does nothing.
+   */
+  state: "lit" | "faint" | "held";
+}
+
+/**
+ * The Delete control for the open letter (L19): one delete at a time per panel, and none while any
+ * Take is in flight (`taking`, `deleting`: the letter whose request is in flight, if any).
+ */
+export function deleteView(
+  detail: Pick<LetterDetail, "deletable">,
+  taking: string | null,
+  deleting: string | null,
+): DeleteView {
+  const state =
+    taking !== null || deleting !== null
+      ? "held"
+      : detail.deletable
+        ? "lit"
+        : "faint";
+  return { label: DELETE_LABEL, state };
 }

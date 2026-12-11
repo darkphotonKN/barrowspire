@@ -3,8 +3,10 @@ import { ApiError } from "@/utils/apiError";
 import type { KeyValueStore } from "@/characters/roster";
 import type { ItemSnapshot, Letter, MailboxSummary } from "@/mailbox/mailbox";
 import {
+  DELETE_FAILED,
   LETTER_CRUMBLED,
   SEAL_WOULD_NOT_BREAK,
+  TAKE_ENCLOSED_FIRST,
   type ClaimedLetter,
 } from "@/mailbox/mailbox";
 import {
@@ -110,6 +112,16 @@ function fakeApi(start?: MailboxSummary, letters: Letter[] = []) {
       const l = server(letterId);
       if (l) Object.assign(l, { read: true, claimState: "claimed" });
       return { letterId, claimState: "claimed", itemIds: [], gold: 0 };
+    }),
+    delete: vi.fn(async (letterId: string) => {
+      if (!server(letterId))
+        throw new ApiError({
+          code: "NOT_FOUND",
+          status: 404,
+          detail: "letter not found",
+          errors: [],
+        });
+      state.letters = state.letters.filter((l) => l.id !== letterId);
     }),
   } satisfies MailboxApi;
   return { api, state };
@@ -373,7 +385,7 @@ describe("mailbox store: Take (R39, A5)", () => {
       claimState: "claimed",
     });
     expect(store.getState().summary).toEqual(summary());
-    expect(store.getState().takeWarning).toBeNull();
+    expect(store.getState().warning).toBeNull();
   });
 
   it("never sends twice from one panel: a second press while in flight does nothing", async () => {
@@ -398,7 +410,7 @@ describe("mailbox store: Take (R39, A5)", () => {
     api.claim.mockRejectedValueOnce(refusal("STASH_FULL"));
     await store.getState().take("held");
 
-    expect(store.getState().takeWarning).toEqual({
+    expect(store.getState().warning).toEqual({
       letterId: "held",
       text: expect.stringContaining("4"),
     });
@@ -427,7 +439,7 @@ describe("mailbox store: Take (R39, A5)", () => {
     expect(store.getState().expiredByAnswer).toEqual(["held"]);
     expect(store.getState().selectedId).toBe("held");
     expect(store.getState().notice).toBeNull();
-    expect(store.getState().takeWarning).toBeNull();
+    expect(store.getState().warning).toBeNull();
     expect(store.getState().taking).toBeNull();
     expect(api.summary).toHaveBeenCalledTimes(1);
     expect(store.getState().summary).toEqual(summary());
@@ -455,7 +467,7 @@ describe("mailbox store: Take (R39, A5)", () => {
 
     expect(store.getState().letters[0].claimState).toBe("claimed");
     expect(store.getState().summary).toEqual(summary());
-    expect(store.getState().takeWarning).toBeNull();
+    expect(store.getState().warning).toBeNull();
   });
 
   it("any other failure, here the network, says the seal would not break and keeps the button", async () => {
@@ -463,7 +475,7 @@ describe("mailbox store: Take (R39, A5)", () => {
     api.claim.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await store.getState().take("held");
 
-    expect(store.getState().takeWarning).toEqual({
+    expect(store.getState().warning).toEqual({
       letterId: "held",
       text: SEAL_WOULD_NOT_BREAK,
     });
@@ -717,7 +729,7 @@ describe("mailbox store: the seal and the list converge on the server (D12)", ()
     await store.getState().take("held");
     await settle();
 
-    expect(store.getState().takeWarning).toEqual({
+    expect(store.getState().warning).toEqual({
       letterId: "held",
       text: SEAL_WOULD_NOT_BREAK,
     });
@@ -848,5 +860,284 @@ describe("mailbox store: a Take that carries gold (FS-7TGZ3 §C R9)", () => {
     api.claim.mockRejectedValueOnce(refusal("STASH_FULL"));
     await store.getState().take("gift");
     expect(store.getState().goldTaken).toBe(0);
+  });
+});
+
+// FS-1GZGD §Change: Delete letters L19–L22. I-1GZGD-16: the open letter's Delete, against a faked
+// gateway whose delete takes the letter out of the server's mailbox.
+describe("mailbox store: Delete (§Change: Delete letters L19–L22)", () => {
+  const refusal = (code: string, status = 400) =>
+    new ApiError({ code, status, detail: code, errors: [] });
+  const gold = [{ kind: "gold" as const, gold: 50 }];
+  /** Three read letters, newest first: the panel opens on "a". */
+  const three = () => [
+    letter({ id: "a", read: true }),
+    letter({ id: "b", read: true, sentAt: T1 }),
+    letter({ id: "c", read: true, sentAt: T1 }),
+  ];
+
+  async function opened(letters: Letter[], selected?: string) {
+    const ctx = setup({ letters });
+    await ctx.store.getState().enterTown();
+    await ctx.store.getState().openPanel();
+    if (selected) await ctx.store.getState().select(selected);
+    ctx.api.summary.mockClear();
+    return ctx;
+  }
+
+  it("deletes the open letter at once, then opens the next older and confirms the count once", async () => {
+    const { store, api } = await opened(three(), "b");
+    await store.getState().delete("b");
+    await settle();
+
+    expect(api.delete).toHaveBeenCalledTimes(1);
+    expect(api.delete).toHaveBeenCalledWith("b");
+    expect(store.getState().letters.map((l) => l.id)).toEqual(["a", "c"]);
+    expect(store.getState().selectedId).toBe("c");
+    expect(store.getState().deleting).toBeNull();
+    expect(store.getState().warning).toBeNull();
+    expect(api.summary).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the one before it when the oldest is deleted", async () => {
+    const { store } = await opened(three(), "c");
+    await store.getState().delete("c");
+    expect(store.getState().selectedId).toBe("b");
+  });
+
+  it("leaves the empty mailbox once the last letter is deleted", async () => {
+    const { store } = await opened([letter({ id: "a", read: true })]);
+    await store.getState().delete("a");
+    await settle();
+    expect(store.getState().letters).toEqual([]);
+    expect(store.getState().selectedId).toBeNull();
+    expect(store.getState().lettersStatus).toBe("ready");
+    expect(store.getState().notice).toBeNull();
+  });
+
+  it("opening the next letter marks it read, and that read's fetch is the one confirmation", async () => {
+    const { store, api, state } = await opened([
+      letter({ id: "a", read: true }),
+      letter({ id: "b", sentAt: T1 }),
+    ]);
+    // "b" is unread, so the panel opened on it: go back to "a" without reading "b"
+    store.setState({ selectedId: "a" });
+    store.setState({
+      letters: store
+        .getState()
+        .letters.map((l) => (l.id === "b" ? { ...l, read: false } : l)),
+    });
+    state.letters[1].read = false;
+    await store.getState().delete("a");
+    await settle();
+
+    expect(store.getState().selectedId).toBe("b");
+    expect(api.markRead).toHaveBeenLastCalledWith("b");
+    expect(store.getState().letters[0].read).toBe(true);
+    expect(api.summary).toHaveBeenCalledTimes(1);
+  });
+
+  it("a letter already gone (404) is handled as deleted (L21)", async () => {
+    const { store, api, state } = await opened(three(), "a");
+    state.letters = state.letters.filter((l) => l.id !== "a");
+    await store.getState().delete("a");
+    await settle();
+
+    expect(api.delete).toHaveBeenCalledWith("a");
+    expect(store.getState().letters.map((l) => l.id)).toEqual(["b", "c"]);
+    expect(store.getState().selectedId).toBe("b");
+    expect(store.getState().warning).toBeNull();
+    expect(api.summary).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the seal at once by what the deleted letter still counted, then takes the server's", async () => {
+    const { store, api } = await opened([letter({ id: "a", read: true })]);
+    // the server still counts "a" unread (another tab), the local copy says so too
+    store.setState({
+      letters: [letter({ id: "a" })],
+      summary: summary({ unreadCount: 1, waitingCount: 1 }),
+    });
+    let answer!: () => void;
+    api.delete.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (answer = resolve)),
+    );
+    const deleting = store.getState().delete("a");
+    expect(store.getState().summary).toEqual(
+      summary({ unreadCount: 1, waitingCount: 1 }),
+    );
+    answer();
+    await deleting;
+    expect(store.getState().summary).toEqual(summary());
+  });
+
+  it("a faint Delete (enclosures wait) sends nothing and hints to take them first", async () => {
+    const { store, api } = await opened([
+      letter({
+        id: "held",
+        read: true,
+        claimState: "unclaimed",
+        enclosures: gold,
+      }),
+    ]);
+    await store.getState().delete("held");
+
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(store.getState().warning).toEqual({
+      letterId: "held",
+      text: TAKE_ENCLOSED_FIRST,
+    });
+    expect(store.getState().letters).toHaveLength(1);
+    expect(api.summary).not.toHaveBeenCalled();
+  });
+
+  it("deletes a taken letter, and an expired one with its enclosures untaken", async () => {
+    const { store, api } = await opened([
+      letter({
+        id: "taken",
+        read: true,
+        claimState: "claimed",
+        enclosures: gold,
+      }),
+      letter({
+        id: "lapsed",
+        read: true,
+        claimState: "unclaimed",
+        enclosures: gold,
+        expiresAt: PAST,
+      }),
+    ]);
+    await store.getState().delete("taken");
+    await store.getState().delete("lapsed");
+    expect(api.delete).toHaveBeenCalledTimes(2);
+    expect(store.getState().letters).toEqual([]);
+  });
+
+  it.each([
+    [
+      "LETTER_HAS_ENCLOSURES: the server's clock judged it not expired",
+      refusal("LETTER_HAS_ENCLOSURES"),
+      TAKE_ENCLOSED_FIRST,
+    ],
+    [
+      "LETTER_CLAIM_IN_PROGRESS",
+      refusal("LETTER_CLAIM_IN_PROGRESS"),
+      DELETE_FAILED,
+    ],
+    ["503", refusal("SERVICE_UNAVAILABLE", 503), DELETE_FAILED],
+    ["the network", new TypeError("Failed to fetch"), DELETE_FAILED],
+  ])(
+    "%s keeps the letter open with its warning, and confirms the count",
+    async (_name, err, text) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { store, api } = await opened(three(), "b");
+      api.delete.mockRejectedValueOnce(err);
+      await store.getState().delete("b");
+      await settle();
+
+      expect(store.getState().letters.map((l) => l.id)).toEqual([
+        "a",
+        "b",
+        "c",
+      ]);
+      expect(store.getState().selectedId).toBe("b");
+      expect(store.getState().warning).toEqual({ letterId: "b", text });
+      expect(store.getState().deleting).toBeNull();
+      expect(api.summary).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("runs one delete at a time, and holds Take while it is in flight", async () => {
+    const held = letter({
+      id: "held",
+      read: true,
+      claimState: "unclaimed",
+      enclosures: gold,
+      sentAt: T1,
+    });
+    const { store, api } = await opened(
+      [letter({ id: "a", read: true }), held],
+      "a",
+    );
+    let answer!: () => void;
+    api.delete.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (answer = resolve)),
+    );
+    const first = store.getState().delete("a");
+    expect(store.getState().deleting).toBe("a");
+    await store.getState().delete("a");
+    await store.getState().take("held");
+    expect(api.delete).toHaveBeenCalledTimes(1);
+    expect(api.claim).not.toHaveBeenCalled();
+
+    answer();
+    await first;
+    expect(store.getState().deleting).toBeNull();
+  });
+
+  it("sends no delete while a Take is in flight", async () => {
+    const held = letter({
+      id: "held",
+      read: true,
+      claimState: "unclaimed",
+      enclosures: gold,
+    });
+    const { store, api } = await opened([
+      held,
+      letter({ id: "b", read: true, sentAt: T1 }),
+    ]);
+    let answer!: (v: ClaimedLetter) => void;
+    api.claim.mockImplementationOnce(
+      () => new Promise<ClaimedLetter>((resolve) => (answer = resolve)),
+    );
+    const taking = store.getState().take("held");
+    await store.getState().delete("b");
+    expect(api.delete).not.toHaveBeenCalled();
+    answer({ letterId: "held", claimState: "claimed", itemIds: [], gold: 50 });
+    await taking;
+  });
+
+  it("a letter deleted while another is open leaves the list and the open one stays", async () => {
+    const { store, api } = await opened(three(), "a");
+    let answer!: () => void;
+    api.delete.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (answer = resolve)),
+    );
+    const deleting = store.getState().delete("a");
+    await store.getState().select("c");
+    answer();
+    await deleting;
+    expect(store.getState().letters.map((l) => l.id)).toEqual(["b", "c"]);
+    expect(store.getState().selectedId).toBe("c");
+  });
+
+  it("a delete answered after the panel closed opens no letter and reads none", async () => {
+    const { store, api } = await opened(three(), "a");
+    let answer!: () => void;
+    api.delete.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (answer = resolve)),
+    );
+    const deleting = store.getState().delete("a");
+    store.getState().closePanel();
+    api.markRead.mockClear();
+    answer();
+    await deleting;
+    expect(store.getState().letters.map((l) => l.id)).toEqual(["b", "c"]);
+    expect(api.markRead).not.toHaveBeenCalled();
+  });
+
+  it("selecting another letter clears a delete's warning", async () => {
+    const { store } = await opened([
+      letter({
+        id: "held",
+        read: true,
+        claimState: "unclaimed",
+        enclosures: gold,
+      }),
+      letter({ id: "b", read: true, sentAt: T1 }),
+    ]);
+    await store.getState().delete("held");
+    expect(store.getState().warning).not.toBeNull();
+    await store.getState().select("b");
+    expect(store.getState().warning).toBeNull();
   });
 });

@@ -2,14 +2,20 @@ import { createStore, type StoreApi } from "zustand";
 import type { KeyValueStore } from "@/characters/roster";
 import {
   LETTER_CRUMBLED,
+  TAKE_ENCLOSED_FIRST,
+  afterDelete,
   afterRead,
   afterTake,
+  deletable,
+  deleteOutcome,
   initialLetter,
   isExpired,
   isNewerLetter,
+  nextLetter,
   takeOutcome,
   untaken,
   withoutLetter,
+  type DeleteOutcome,
   type ClaimedLetter,
   type Letter,
   type MailboxSummary,
@@ -31,10 +37,15 @@ import { ApiError } from "@/utils/apiError";
  * `LETTER_EXPIRED`, which the store remembers (`expiredByAnswer`). Opening one lowers no count, and
  * its Take is never sent.
  *
- * Reading, taking or a letter crumbling lowers the seal at once (R38, R39), and the server's own
- * count follows once it has answered: any summary already in flight is dropped (it may predate the
- * change) and a fresh one, asked for after the answer, settles the count. So the seal never keeps a
- * count the server does not hold, whether another tab got there first or a request failed (D12).
+ * Delete takes the open letter out of the mailbox for good (§Change: Delete letters L19–L22): only a
+ * letter `deletable` says may go, one delete at a time and never beside a Take; once it is gone the
+ * next older letter opens, else the newer, else the empty mailbox.
+ *
+ * Reading, taking, deleting or a letter crumbling lowers the seal at once (R38, R39, L21), and the
+ * server's own count follows once it has answered: any summary already in flight is dropped (it may
+ * predate the change) and a fresh one, asked for after the answer, settles the count. So the seal
+ * never keeps a count the server does not hold, whether another tab got there first or a request
+ * failed (D12).
  *
  * The pulse (R35) compares the newest letter's time with the last one this player saw, kept per
  * player in browser storage. Every storage access is guarded: without storage the value lives
@@ -48,6 +59,8 @@ export interface MailboxApi {
   markRead(letterId: string): Promise<void>;
   /** Takes every enclosure of the letter at once (R39); refused with a problem `code`. */
   claim(letterId: string): Promise<ClaimedLetter>;
+  /** Takes the letter out of the member's mailbox for good (L20); refused with a problem `code`. */
+  delete(letterId: string): Promise<void>;
 }
 
 export interface MailboxStoreDeps {
@@ -80,8 +93,13 @@ export interface MailboxState {
   notice: string | null;
   /** The letter whose Take is in flight: its button says "Taking…" and nothing else is sent. */
   taking: string | null;
-  /** The last refused Take's warning line, on the letter it was refused for (R39). */
-  takeWarning: { letterId: string; text: string } | null;
+  /** The letter whose Delete is in flight: neither Delete nor Take is sent meanwhile (L19). */
+  deleting: string | null;
+  /**
+   * The open letter's warning line, on the letter it was shown for: the last refused Take's (R39),
+   * or a faint, refused or failed Delete's (§Change: Delete letters L19, L22).
+   */
+  warning: { letterId: string; text: string } | null;
   /**
    * Letters a Take found expired (`LETTER_EXPIRED`), whatever the client's clock says: shown expired
    * from then on, until the town is left (§Change: Delete letters L15, L17).
@@ -106,6 +124,11 @@ export interface MailboxState {
   select: (letterId: string) => Promise<void>;
   /** The Take button: claims every enclosure of the letter at once, one claim at a time (R39). */
   take: (letterId: string) => Promise<void>;
+  /**
+   * The Delete button: deletes the letter at once, no confirm (L20). On a letter that cannot be
+   * deleted yet it sends nothing and shows `TAKE_ENCLOSED_FIRST` (L19).
+   */
+  delete: (letterId: string) => Promise<void>;
 }
 
 /** Where the newest letter time this player last saw is kept (R35). */
@@ -215,7 +238,7 @@ export function createMailboxStore({
     const select = async (letterId: string) => {
       const letter = get().letters.find((l) => l.id === letterId);
       if (!letter) return;
-      set({ selectedId: letterId, notice: null, takeWarning: null });
+      set({ selectedId: letterId, notice: null, warning: null });
       if (letter.read) return;
 
       dropSummaryInFlight();
@@ -283,9 +306,15 @@ export function createMailboxStore({
     const take = async (letterId: string) => {
       const letter = get().letters.find((l) => l.id === letterId);
       // an expired letter's Take is held (L15): nothing is sent
-      if (!letter || !untaken(letter) || expired(letter) || get().taking)
+      if (
+        !letter ||
+        !untaken(letter) ||
+        expired(letter) ||
+        get().taking ||
+        get().deleting
+      )
         return;
-      set({ taking: letterId, takeWarning: null });
+      set({ taking: letterId, warning: null });
       try {
         await api.claim(letterId);
         taken(letterId);
@@ -296,13 +325,65 @@ export function createMailboxStore({
         else if (outcome.kind === "expired") lapsed(letterId);
         else {
           console.warn("taking a letter failed", err);
-          set({ takeWarning: { letterId, text: outcome.warning } });
+          set({ warning: { letterId, text: outcome.warning } });
         }
       } finally {
         set({ taking: null });
       }
       // every outcome, a warning too: a claim the gateway gave up on may still have been taken
       void confirmCount();
+    };
+
+    /**
+     * The letter is gone from the server's mailbox (L21): it leaves the list and the counts, and if
+     * it was the open letter the next older opens (else the newer, else the empty mailbox).
+     * Answers whether that opening confirmed the count itself (it read an unread letter).
+     */
+    const deleted = async (letterId: string): Promise<boolean> => {
+      const letter = get().letters.find((l) => l.id === letterId);
+      if (!letter) return false;
+      dropSummaryInFlight();
+      const { letters, summary, selectedId, panelOpen } = get();
+      const next =
+        selectedId === letterId ? nextLetter(letters, letterId) : null;
+      set({
+        letters: letters.filter((l) => l.id !== letterId),
+        summary:
+          summary && afterDelete(summary, letter, now(), get().expiredByAnswer),
+        selectedId: selectedId === letterId ? null : selectedId,
+      });
+      if (!next || !panelOpen) return false;
+      const reads = !get().letters.find((l) => l.id === next)?.read;
+      await select(next);
+      return reads;
+    };
+
+    const del = async (letterId: string) => {
+      const letter = get().letters.find((l) => l.id === letterId);
+      if (!letter || get().taking || get().deleting) return;
+      if (!deletable(letter, now(), get().expiredByAnswer)) {
+        set({ warning: { letterId, text: TAKE_ENCLOSED_FIRST } });
+        return;
+      }
+      set({ deleting: letterId, warning: null });
+      let outcome: DeleteOutcome;
+      try {
+        await api.delete(letterId);
+        outcome = { kind: "deleted" };
+      } catch (err) {
+        outcome = deleteOutcome(err instanceof ApiError ? err.code : undefined);
+        if (outcome.kind === "refused")
+          console.warn("deleting a letter failed", err);
+      } finally {
+        set({ deleting: null });
+      }
+      if (outcome.kind === "refused") {
+        set({ warning: { letterId, text: outcome.warning } });
+        void confirmCount();
+        return;
+      }
+      // the next letter's mark read confirms the count after both changes: one fetch, not two
+      if (!(await deleted(letterId))) void confirmCount();
     };
 
     /** Reads the letters for opening `mine`; a later opening (or a close) makes its answer moot. */
@@ -331,7 +412,8 @@ export function createMailboxStore({
       selectedId: null,
       notice: null,
       taking: null,
-      takeWarning: null,
+      deleting: null,
+      warning: null,
       expiredByAnswer: [],
       goldTaken: 0,
 
@@ -353,7 +435,7 @@ export function createMailboxStore({
           lettersStatus: "idle",
           selectedId: null,
           notice: null,
-          takeWarning: null,
+          warning: null,
           expiredByAnswer: [],
         });
       },
@@ -369,7 +451,7 @@ export function createMailboxStore({
           panelOpen: true,
           selectedId: null,
           notice: null,
-          takeWarning: null,
+          warning: null,
         });
         // both settle before the first letter is marked read, so the summary it lowers is the
         // one this opening fetched rather than one overwritten by it
@@ -393,6 +475,7 @@ export function createMailboxStore({
 
       select,
       take,
+      delete: del,
     };
   });
 }
@@ -404,6 +487,7 @@ export const useMailboxStore = createMailboxStore({
     letters: () => apiClient.listLetters(),
     markRead: (letterId) => apiClient.markLetterRead(letterId),
     claim: (letterId) => apiClient.claimLetter(letterId),
+    delete: (letterId) => apiClient.deleteLetter(letterId),
   },
   storage: () => (typeof window === "undefined" ? null : window.localStorage),
   memberId: () => useAuthStore.getState().memberInfo?.id,
