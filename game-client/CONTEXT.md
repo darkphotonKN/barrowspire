@@ -269,6 +269,17 @@ protocol words are in [`game-service/CONTEXT.md`](../game-server/game-service/CO
   its gold into the purse. Afterwards the dimmed slots wear a **Taken** wax stamp. Code, the API
   and the server call it the **claim** (`/claim`, `claimState`, `LETTER_ALREADY_CLAIMED`); the
   screen never says "Claim" here (voice rule, see *Open*, resolved 2026-11-04).
+- **Expired letter** — a letter past its `expiresAt` (by the client's clock, or because a Take
+  answered `LETTER_EXPIRED`). It stays in the list, drawn grey with "Expired"; its enclosures are
+  still shown, faded, and its Take is **held** (drawn, not pressable). It never counts on the
+  envelope. Not **crumbled**: a crumbled letter (the line "This letter has crumbled to dust.") is
+  one that left the list because the server no longer shows it, now only an unread broadcast that
+  expired while the panel stood open. (FS-1GZGD §Change: Delete letters)
+- **Delete** (a letter) — the open letter's **Delete** button, beside Take: takes the letter out of
+  this player's mailbox for good, no confirm, no undo. Pressable on a letter with no enclosures,
+  with its enclosures taken, or expired; otherwise **faint**, and a press shows "Take what is
+  enclosed first." The screen, the code and the API all say delete (`DELETE
+  /api/mail/letters/{letterId}`); never trash, discard or burn. (FS-1GZGD §Change: Delete letters)
 
 ## Rendering terms (canvas presentation, [ADR-0020](../docs/adr/0020-game-canvas-art-is-pre-rendered-3d-baked-to-isometric-sprites.md) / FS-2325V)
 

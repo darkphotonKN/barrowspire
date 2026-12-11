@@ -1584,3 +1584,297 @@ C6. **The letter's body is as crisp as the rest of the HUD's text** at every ren
 ## Change: The whole corner row is knockout → FS-7TQN4
 
 ## Change: The corner row is embossed → FS-S8Z2Y
+
+## Change: Delete letters
+Status: work-order
+Date: 2026-12-11
+
+Charter "Delete letters", approved by the owner 2026-12-11 with every default as recommended.
+Owner: 「信箱的信可以刪除 如果還有沒領取的信不能刪除 除非時間到過期了」 (a letter can be deleted; one that
+still holds enclosures not yet taken cannot, unless it has expired), then 「過期應該不要刪除 只是不能領了」
+(an expired letter is not removed; it only can no longer be taken). This section reverses the "No
+delete" half of D9 (claim-all stays out) and the "expired letters are hidden" half of D8 (the
+owner's decision); D8's forfeit of untaken enclosures stands. R5, R7, R8, R9, R13, R36–R39, D14 and
+the Edge States and Acceptance Criteria above are not edited: where this section and they disagree,
+this section wins. Each rule names its source: **(owner decision)**, **(charter default: reason)**
+or **(derived here: reason)**. None went through `/challenge-me`. No ADR: the delete takes the claim's
+row lock as S5 and ADR-0044 §Decision 3 already describe; the claim protocol does not change.
+
+Server work is agent-built at the owner's direct request (2026-12-11): notification-service, the
+proto and api-gateway, as well as game-client. No items-service or wallet-service change.
+
+### Requirements
+
+**Expired letters stay (notification-service)**
+
+L1. **An expired letter stays in its member's mailbox** until that member deletes it. Nothing on it
+    can be taken: a claim of it is refused `LETTER_EXPIRED` as before (R13), and its untaken
+    enclosures are forfeited (D8). Replaces R5's "invisible to every read" and R7's "non-expired".
+    **(owner decision: 「過期應該不要刪除 只是不能領了」)**
+L2. **Which expired letters a member sees.** An expired letter addressed to the member alone stays
+    in their mailbox. An expired broadcast stays only for a member who has a letter state row for it
+    (R6: they read or claimed it before it expired); a member without one never sees it, so a later
+    signup is never shown a letter they could never take. **(owner decision, charter 3c)**
+L3. **The mailbox is still the newest 50.** A member's mailbox (R7) is every letter addressed to
+    them or to all members that they have not deleted (L11) and that is either not expired or kept
+    by L2, newest first, at most 50. An expired letter keeps no special place: an old one falls off
+    the bottom as newer letters arrive, and a deleted one frees its place. **(owner decision,
+    charter 3a)**
+L4. **Expired letters count nowhere**, read or unread: not in `unreadCount`, `unclaimedCount` or
+    `waitingCount` (R9, S6), and `newestLetterAt` stays the newest non-expired letter's sent time.
+    The summary query already holds this; it is restated because expired letters now show.
+    **(owner decision, charter 3b)**
+L5. **Mark read of an expired letter in the member's mailbox succeeds** (R8's rules otherwise
+    unchanged), so opening one reads it; no count moves (L4). Mark read of an expired letter that is
+    *not* in the member's mailbox (a broadcast with no state row, L2) is still refused
+    `LETTER_EXPIRED` and creates no row. Replaces R8's refusal of every expired letter, and the
+    mark-read half of the acceptance criterion "a claim or mark read of it is refused
+    `LETTER_EXPIRED`". **(derived here: charter default 1, "opening marks it read", meets the
+    owner's expiry rule; the refusal is kept exactly where L2 hides the letter, so the route's
+    contract and the client's crumble path for that one case stay as they are)**
+
+**Deleting a letter (notification-service)**
+
+L6. **Delete** takes one letter out of the deleting member's mailbox for good. A letter may be
+    deleted when it has no enclosures, when the member's claim state for it is `claimed`, or when it
+    has expired (L1). Read or unread does not matter. **(charter default 1)**
+L7. **A letter still holding enclosures to take is not deleted**: a non-expired letter with
+    enclosures whose claim state is `unclaimed` (no state row counts as `unclaimed`, R6) is refused
+    `LETTER_HAS_ENCLOSURES`, a new domain code in `common/errcode` registered with the FS-1GZGD
+    codes. **(owner decision: 「如果還有沒領取的信不能刪除 除非時間到過期了」; the code named by charter
+    default 7)**
+L8. **A claim in flight or half done is not deleted**: when a claim holds the member's state row
+    locked, or the row is `claiming` on a non-expired letter, the delete is refused
+    `LETTER_CLAIM_IN_PROGRESS` and changes nothing. The delete never waits on a claim: it takes the
+    row lock without waiting, as the claim does (S5). A `claiming` row on an expired letter is a
+    claim nobody can finish any more (a claim of it is refused `LETTER_EXPIRED`), so that letter is
+    deleted like any expired one. **(charter default 7; the expired `claiming` row derived here from
+    charter default 1: an expired letter is deletable)**
+L9. **Not found is 404**: a letter that does not exist, is addressed to another member, is an
+    expired broadcast the member does not see (L2), or that the member has already deleted answers
+    `ErrLetterNotFound` → gRPC `NotFound`; which of these it is is not revealed. A repeated delete is
+    therefore 404, not success. **(charter default 7)**
+L10. **Delete is per member and soft.** It marks the member's letter state row deleted: a new
+    nullable `deleted_at` on `letter_states`, added in a new numbered migration pair (`000008`;
+    no earlier migration is edited, and the down migration drops the column). The delete creates
+    the member's row first if they have none (R6), as the claim does. The `letters` row and every
+    other member's state stay: a broadcast is deleted for the deleting member only, and the sent-by
+    audit (R53–R56) keeps every letter. No read or write clears `deleted_at`: there is no undo.
+    **(charter default 4)**
+L11. **A deleted letter is gone for its member everywhere**: absent from their mailbox (L3), from
+    every summary count and from `newestLetterAt`; their mark read and claim of it answer `NotFound`,
+    as a second delete does (L9). The claim reads the deleted mark under its row lock as well, so a
+    claim that raced a delete past its first read still answers `NotFound` and calls neither items
+    nor wallet. Other members' mailboxes do not change. **(charter defaults 4 and 9; the claim's
+    check under the lock derived here: the lock is where the claim already re-reads its state)**
+L12. **Order of answers**, each with its own test: `NotFound` (L9, before any row is created or
+    locked); then the row lock, taken without waiting — held by a claim → `LETTER_CLAIM_IN_PROGRESS`;
+    then, under the lock: already deleted → `NotFound`; `claiming` and not expired →
+    `LETTER_CLAIM_IN_PROGRESS`; enclosures `unclaimed` and not expired → `LETTER_HAS_ENCLOSURES`;
+    otherwise the row is marked deleted and the delete succeeds. Expiry is judged once, at the
+    delete's own now. The rules live in the mailbox service; the gRPC handler only parses the id and
+    maps errors; SQL lives only in the repository; logging is `slog`. **(charter default 7; the
+    layering rule of root CLAUDE.md)**
+L13. **RPC.** notification-service's gRPC service gains `DeleteLetter(letter_id)` in
+    `common/api/proto/notification/notification.proto` (regenerated with `make gen`, never
+    hand-edited), with an empty answer on success. The member comes from the forwarded token
+    (R10); a non-uuid id is `InvalidArgument`, as for mark read. **(charter default 8)**
+
+**Gateway (api-gateway)**
+
+L14. **`DELETE /api/mail/letters/{letterId}`** is a typed (serialized) operation beside `/read` and
+    `/claim`: protected, forwarding the caller's token, bounded by the read deadline (5 s, as mark
+    read; past it `503 · SERVICE_UNAVAILABLE`), answering `204` with no body on success. Errors go
+    through the existing seam unchanged (problem+json, FS-22WKC): a domain refusal is
+    `400 · <CODE>`, `NotFound` is `404 · NOT_FOUND`, a non-uuid id `422 · VALIDATION_FAILED`, an
+    outage `503 · SERVICE_UNAVAILABLE`. The openapi document and the generated client are
+    regenerated with `make openapi client`, never hand-edited. **(charter default 8; the refusals'
+    status derived here, see the note under §API surface)**
+
+**Client (game-client, letter panel)**
+
+L15. **An expired letter shows as expired.** The client counts a letter expired when its
+    `expiresAt` is at or before the client's now, or once a Take of it has answered
+    `LETTER_EXPIRED`. Its list row is drawn grey with "Expired" in place of its time, no lit seal
+    dot, and its enclosure glyph (if any) dim. In the open letter, the days-left line reads
+    "Expired" in grey; the Enclosed row still lists every enclosure, faded; Take is held: drawn,
+    not pressable. An expired letter whose enclosures were taken shows the Taken stamp and no Take,
+    as before. **(charter default 3)**
+L16. **Opening an expired letter** marks it read like any letter (L5) but lowers no count locally,
+    since it counted nowhere (L4); the confirming summary fetch follows as after every mark read
+    (R34). Opening the panel selects the first unread letter that is not expired, else the newest
+    (R38 amended). **(derived here from L4: the seal never counted it, so the first-unread rule
+    follows the seal)**
+L17. **A Take answered `LETTER_EXPIRED` no longer crumbles the letter**: it stays in the list and
+    shows as expired (L15), with no warning line, and the summary is confirmed as after every Take
+    (R39). "This letter has crumbled to dust." now shows only when mark read answers
+    `LETTER_EXPIRED` (L5's one remaining case: an unread broadcast with no state row that expired
+    while the panel stood open), which still takes the letter out of the list. **(owner decision;
+    the remaining crumble derived here from L5)**
+L18. **The Delete button.** Every open letter shows a "Delete" button drawn in the letter panel's
+    carved button style (the Take button's): at the right end of the Enclosed row, left of Take, on
+    a letter with enclosures; at the foot of the letter, where Take would stand, on a letter
+    without. **(charter default 6)**
+L19. **When Delete can be pressed.** It is pressable when the letter has no enclosures, its
+    enclosures are taken (`claimed`), or it is expired (L15). Otherwise (enclosures `unclaimed` or
+    `claiming`, not expired) it is drawn faint; a press on it sends nothing and shows "Take what is
+    enclosed first." in the warning line a refused Take uses. One Delete runs at a time per panel;
+    while it is in flight neither Delete nor Take can be pressed, and while a Take is in flight
+    Delete cannot be pressed. **(charter default 2; the hint's place and the in-flight rule derived
+    here from R39's one Take at a time)**
+L20. **No confirm.** A press on a pressable Delete sends `DELETE /api/mail/letters/{letterId}` at
+    once; no dialog. **(charter default 5)**
+L21. **After a delete** — `204`, or `404` (the letter was already gone, e.g. deleted in another
+    tab) — the letter leaves the list, and the panel opens the letter that followed it in the list
+    (the next older), else the one before it, else shows the empty mailbox, "No letters wait for
+    you." (R40). Opening that next letter marks it read as any selection does (R38). The seal drops
+    at once by whatever the deleted letter still counted (normally nothing), then the summary is
+    fetched once to confirm it (R34). **(charter default 6; 404 handled as success derived here:
+    the player's aim, the letter gone, holds)**
+L22. **A refused or failed delete** keeps the letter where it is, open: `LETTER_HAS_ENCLOSURES` →
+    "Take what is enclosed first." (the server judged it not expired; the client's clock ran
+    ahead); `LETTER_CLAIM_IN_PROGRESS`, `503` and any other failure → "The letter could not be
+    deleted. Try again." in the same warning line. The summary is confirmed after every outcome,
+    as after a Take. **(derived here: R39's pattern; the copy is a charter-default-level choice)**
+L23. **Words.** The screen, the client code, the API and the server all say **delete**
+    (`DeleteLetter`, `DELETE`, "Delete"); never trash, discard or burn. **(derived here: the
+    charter's word; `game-client/CONTEXT.md` § Mailbox terms)**
+
+### Acceptance Criteria
+
+notification-service
+
+- [ ] An expired one-member letter appears in its member's mailbox, newest-first among the rest,
+      and a claim of it is refused `LETTER_EXPIRED`; nothing is granted or credited.
+- [ ] An expired broadcast appears for a member with a state row for it and not for a member
+      without one; a member who signs up after it expired never sees it.
+- [ ] With 50 newer letters, an expired letter falls off the bottom of the mailbox; a deleted
+      letter does not take one of the 50 places.
+- [ ] An expired letter, read or unread, claimed or not, counts in no summary number and never
+      sets `newestLetterAt`.
+- [ ] Mark read of an expired letter in the mailbox succeeds and sets `read_at`; mark read of an
+      expired broadcast the member has no row for is refused `LETTER_EXPIRED` and creates no row.
+- [ ] Delete succeeds on a letter without enclosures, on a `claimed` letter, and on an expired
+      letter whether `unclaimed`, `claiming` or `claimed`; read or unread, with or without a state
+      row.
+- [ ] Delete of a non-expired letter with enclosures `unclaimed` (with or without a row) is refused
+      `LETTER_HAS_ENCLOSURES` and changes nothing.
+- [ ] Delete of a non-expired letter whose row is `claiming` is refused `LETTER_CLAIM_IN_PROGRESS`;
+      so is a delete while a claim holds the row's lock, and it returns without waiting
+      (concurrent test).
+- [ ] Delete of an unknown id, another member's letter, an expired broadcast without a row, or a
+      letter already deleted answers `NotFound`.
+- [ ] After a delete, the letter is absent from that member's mailbox and summary, and their mark
+      read, claim and second delete of it answer `NotFound`; for a broadcast, every other member's
+      mailbox and counts are unchanged.
+- [ ] A claim that passed its first read before a delete committed answers `NotFound` under the
+      lock and calls neither items nor wallet.
+- [ ] The `letters` row and the state row stay after a delete; the state row has `deleted_at` set.
+- [ ] The new migration pair is `000008` up/down; no earlier migration file changes.
+- [ ] `LETTER_HAS_ENCLOSURES` is registered in `common/errcode` (a `Refuse` of it is a `*Refusal`).
+
+api-gateway
+
+- [ ] `DELETE /api/mail/letters/{letterId}` answers `204` with no body on success.
+- [ ] It answers `400 · LETTER_HAS_ENCLOSURES`, `400 · LETTER_CLAIM_IN_PROGRESS`, `404 · NOT_FOUND`,
+      `422 · VALIDATION_FAILED` (non-uuid id), `401 · UNAUTHENTICATED` (no token) and
+      `503 · SERVICE_UNAVAILABLE` (notification down or past 5 s), all `application/problem+json`.
+- [ ] `openapi.yaml` and `game-client/src/api/generated/` are regenerated from the handler and
+      committed with it; the contract gates pass.
+
+game-client
+
+- [ ] An expired letter's row is grey with "Expired"; its open view shows "Expired", faded
+      enclosures, and a Take that cannot be pressed.
+- [ ] Opening an expired unread letter lowers no count; opening the panel skips expired letters
+      when choosing the first unread.
+- [ ] A Take answered `LETTER_EXPIRED` leaves the letter in the list, shown expired, with no
+      crumbled line.
+- [ ] Every open letter shows Delete beside Take (or alone where Take would stand); it is faint on
+      a non-expired letter with untaken enclosures, and a press there sends nothing and shows "Take
+      what is enclosed first."
+- [ ] A press on a pressable Delete sends the request at once, no dialog; on `204` or `404` the
+      letter leaves the list and the next older letter opens (else the newer, else "No letters wait
+      for you."); one summary fetch follows.
+- [ ] `LETTER_HAS_ENCLOSURES` shows "Take what is enclosed first."; any other failure shows "The
+      letter could not be deleted. Try again."; the letter stays open either way.
+- [ ] While a Delete is in flight neither Delete nor Take can be pressed; while a Take is in
+      flight Delete cannot be pressed.
+- [ ] Owner browser check: delete a read letter, a taken letter and an expired letter in the town;
+      the faint Delete on an untaken letter shows its hint; the seal and the list stay right.
+
+### Edge States
+
+- **Delete and Take race on one letter** (two tabs): whichever takes the row lock first wins. A
+  delete that finds the claim's lock answers `LETTER_CLAIM_IN_PROGRESS`; a claim that finds the
+  delete's lock answers `LETTER_CLAIM_IN_PROGRESS` (S5) and, retried, `NotFound` if the delete
+  succeeded. A non-expired letter with untaken enclosures cannot be deleted at all (L7), so the
+  race only matters at the expiry instant, where L11's check under the lock keeps a deleted letter
+  from paying out.
+- **The letter expires between opening it and pressing Delete or Take:** the server judges at its
+  own now. Take answers `LETTER_EXPIRED` and the letter shows expired (L17); Delete then succeeds.
+- **The client's clock disagrees with the server's:** a letter the client draws expired but the
+  server does not is refused `LETTER_HAS_ENCLOSURES` on Delete (L22) and still takeable by the
+  server's rules, though Take is held on screen for that last stretch (as long as the two clocks
+  differ; accepted for v1); a letter the client draws live but the server has expired answers
+  `LETTER_EXPIRED` on Take and shows expired from then on (L15).
+- **A half-done claim on a letter that then expires** (was: hidden with the letter): it now shows
+  expired with Take held; whatever step already applied stays with the member, the missing step is
+  forfeited, nothing is applied twice, and the letter can be deleted (L8).
+- **Deleted in another tab:** this tab's Delete of it is handled as a success (L21); its Take of
+  it answers `404`, shown as "The seal would not break. Try again." (R39's other failure), and the
+  next opening of the panel no longer lists it. Accepted for v1.
+- **A broadcast deleted by one member:** every other member, and a later signup while it is not
+  expired, still sees it (D3).
+- **The panel is open when the letter expires, nothing pressed:** the row and the view show
+  "Expired" from their next redraw (any state change, or the next opening); no timer redraws them.
+- **notification-service down at delete:** `503 · SERVICE_UNAVAILABLE`; nothing changed; "The
+  letter could not be deleted. Try again."
+- **Unauthorized:** no token → `401 · UNAUTHENTICATED`; another member's letter → `404 · NOT_FOUND`.
+- **The last letter is deleted:** the list is empty and the right side reads "No letters wait for
+  you."; the seal is whatever the confirming summary says (dark when nothing waits).
+
+### API surface
+
+One new route, endpoint-level (no new resource; the established `/read` and `/claim` pattern).
+Identity comes from the token; no body.
+
+| Op | Method + Path | Query/Params | Request body | Response | Errors |
+|----|---------------|--------------|--------------|----------|--------|
+| Delete a letter | `DELETE /api/mail/letters/{letterId}` | `letterId` uuid | — | `204` | `404 · NOT_FOUND` (absent, another member's, an expired broadcast the member does not see, or already deleted) · `400 · LETTER_HAS_ENCLOSURES` · `400 · LETTER_CLAIM_IN_PROGRESS` · `422 · VALIDATION_FAILED` (bad uuid) · `401 · UNAUTHENTICATED` · `503 · SERVICE_UNAVAILABLE` (notification down, or past the 5 s deadline) |
+
+*Status of the two refusals.* The charter named `409` for `LETTER_CLAIM_IN_PROGRESS` and
+`LETTER_HAS_ENCLOSURES`, and in the same breath asked the route to follow `/read` and `/claim`'s
+error rows. Those rows, and every domain refusal on the platform, cross the gateway as
+`400 · <CODE>` through one seam: notification answers a `*errcode.Refusal` (gRPC
+`FailedPrecondition` + `ErrorInfo`), and `api-gateway/internal/httperr/httperr.go` `mapError`
+renders it `400` with the code (`common/errcode`: "the gateway passes the code through as 400");
+`/claim` already answers `400 · LETTER_CLAIM_IN_PROGRESS`, and the item destroy route answers its
+refusals `400` and an already destroyed item `404`. A `409` here would need a per-route status
+switch, which `docs/agents/contract-patterns.md` §1 rules out. So both are `400`, the brownfield
+rule winning. **(derived here, from charter default 8)**
+
+Unchanged routes, behaviour only: `GET /api/mail/letters` now lists expired letters the member
+sees (L1–L3) and never a deleted one; `GET /api/mail/summary` leaves deleted letters out;
+`POST …/read` succeeds on an expired letter in the mailbox (L5); `POST …/read` and `POST …/claim`
+answer `404 · NOT_FOUND` on a deleted letter (L11). Their shapes and error rows do not change; the
+Letter's `expiresAt` already tells the client a letter is expired, so the Letter gains no field.
+
+**RPC surface (design, not generated):**
+
+| Service | Method | Notes |
+|---|---|---|
+| notification | `DeleteLetter(letter_id)` → empty | member from the forwarded token; refusals `LETTER_HAS_ENCLOSURES`, `LETTER_CLAIM_IN_PROGRESS`; `NotFound`; `InvalidArgument` for a bad id |
+
+### Out of Scope
+
+- Claim-all, delete-all, choosing several letters, or deleting from the list without opening the
+  letter (charter default 10).
+- A trash, an undo or a restore; clearing `deleted_at` by any route.
+- A confirm dialog (charter default 5).
+- Hard deletion of `letters` or `letter_states` rows, a sweep of expired or deleted letters, and
+  any operator route to read, purge or restore them.
+- An `expired` field on the Letter, or any change to the list's or summary's shape.
+- Paging past the newest 50, or a different limit.
+- A timer that redraws the panel when a letter expires while it stands open.
+- Any change to items-service, wallet-service, game-service or the claim protocol (ADR-0044).
