@@ -963,7 +963,8 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Poster** (`poster`) — the NPC who pinned a board quest's notice, shown as "Posted by <name>". A
   board quest with none is a plain notice, the town's own. Not its giver (always the board) and not
   its turn-in NPC.
-- **Rarity** (`rarity`, FS-S7HGK §Change: The notice board window; locked 2026-12-12, not built) — a
+- **Rarity** (`rarity`, FS-S7HGK §Change: The notice board window; locked 2026-12-12, built by
+  I-S7HGK-18) — a
   board quest's authored grade, `common`, `uncommon`, `rare`, `epic` or `legendary`, lowest first: how
   hard the commission is and how well it pays, for the player to read at a glance. Required on every
   board quest, refused on any other. Display data only: the server checks it at startup and writes it to

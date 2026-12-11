@@ -770,6 +770,12 @@ Content
   next seat does both.
 - **Handed to another pod at the rollover.** Each pod withdraws under its own guard and clock; X11's
   conditional writes and the derived letter id leave one letter and one deletion.
+  *(Review, 2026-12-12: X10's "saved first" holds only for the trackers of the pod that withdraws. A
+  tracker departed from pod A whose progress is not yet saved there (its save failed or has not run)
+  is unknown to pod B: pod B's load reads the stored row, still in progress, and withdraws it as
+  ended, so a quest made ready on pod A just before the hand-off is deleted unpaid, and pod A's later
+  save finds no row. The hand-off's save is woken at once, so only a failed or late save loses it;
+  not fixed in v1.)*
 - **Inside a run at midnight.** The push withdraws the quest while the player is in the run; kills
   after 00:00 count only for the new period's quests (X8). The tracker and log lose the quest when the
   fresh list arrives.
