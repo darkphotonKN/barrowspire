@@ -1,6 +1,6 @@
 ---
 id: I-1GZGD-13
-status: open
+status: done
 implements: FS-1GZGD
 blocked_by: []
 labels: [ready-for-agent]
@@ -39,16 +39,16 @@ the repository, so the delete (I-1GZGD-14) reuses it.
 
 ## Acceptance Criteria
 
-- [ ] An expired one-member letter appears in its member's mailbox, newest-first among the rest,
+- [x] An expired one-member letter appears in its member's mailbox, newest-first among the rest,
       and a claim of it is refused `LETTER_EXPIRED`; nothing is granted or credited.
-- [ ] An expired broadcast appears for a member with a state row for it and not for a member
+- [x] An expired broadcast appears for a member with a state row for it and not for a member
       without one; a member who signs up after it expired never sees it.
-- [ ] With 50 newer letters, an expired letter falls off the bottom of the mailbox.
-- [ ] An expired letter, read or unread, claimed or not, counts in no summary number and never
+- [x] With 50 newer letters, an expired letter falls off the bottom of the mailbox.
+- [x] An expired letter, read or unread, claimed or not, counts in no summary number and never
       sets `newestLetterAt`.
-- [ ] Mark read of an expired letter in the mailbox succeeds and sets `read_at`; mark read of an
+- [x] Mark read of an expired letter in the mailbox succeeds and sets `read_at`; mark read of an
       expired broadcast the member has no row for is refused `LETTER_EXPIRED` and creates no row.
-- [ ] `make test` in notification-service and api-gateway pass; `make test-db` (opt-in DB tests,
+- [x] `make test` in notification-service and api-gateway pass; `make test-db` (opt-in DB tests,
       `docs/db-tests-guide.md`) passes for the new DB cases.
 
 ## Blocked By

@@ -263,27 +263,114 @@ func TestRepository_ListShowsOnlyLettersAddressedToTheMemberOrToAll(t *testing.T
 	assert.Equal(t, toA.ID, got[1].ID)
 }
 
-func TestRepository_ListHidesExpiredLettersAndCapsAtTheLimit(t *testing.T) {
+// expiredLetter is a letter sent 40 days before sentAt and expired an hour
+// before it, so expired at every now the tests use.
+func expiredLetter(member *uuid.UUID, enclosures ...Enclosure) Letter {
+	l := letterTo(member, sentAt.Add(-40*24*time.Hour), enclosures...)
+	l.ExpiresAt = sentAt.Add(-time.Hour)
+	return l
+}
+
+// FS-1GZGD L3: the mailbox is still the newest 50; an expired letter keeps
+// no special place and falls off the bottom.
+func TestRepositoryListLetters_FiftyNewerLetters_ExpiredLetterFallsOffTheBottom(t *testing.T) {
 	db := mailboxDB(t)
 	repo := NewRepository(db)
 	ctx := context.Background()
 
 	member := uuid.New()
 	var letters []Letter
-	for i := 0; i < 52; i++ {
+	for i := 0; i < 50; i++ {
 		letters = append(letters, letterTo(&member, sentAt.Add(time.Duration(i)*time.Minute)))
 	}
-	expired := letterTo(&member, sentAt.Add(-31*24*time.Hour))
-	expired.ExpiresAt = sentAt.Add(-time.Hour)
+	expired := expiredLetter(&member)
 	letters = append(letters, expired)
 	store(t, db, letters...)
 
 	got, err := repo.ListLetters(ctx, member, sentAt.Add(2*time.Hour), 50)
 	require.NoError(t, err)
 	require.Len(t, got, 50)
-	assert.Equal(t, letters[51].ID, got[0].ID, "newest first")
+	assert.Equal(t, letters[49].ID, got[0].ID, "newest first")
 	for _, l := range got {
-		assert.NotEqual(t, expired.ID, l.ID)
+		assert.NotEqual(t, expired.ID, l.ID, "the 51st newest letter is not in the mailbox")
+	}
+
+	got, err = repo.ListLetters(ctx, member, sentAt.Add(2*time.Hour), 51)
+	require.NoError(t, err)
+	require.Len(t, got, 51)
+	assert.Equal(t, expired.ID, got[50].ID, "it is only the limit that drops it")
+}
+
+// FS-1GZGD L1-L3: an expired letter stays for its member, in its sent-time
+// place; an expired broadcast stays only for a member with a state row for
+// it, so a later signup never sees it.
+func TestRepositoryListLetters_ExpiredLetters_StayOnlyForTheirMember(t *testing.T) {
+	db := mailboxDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	now := sentAt.Add(time.Hour)
+
+	member, other := uuid.New(), uuid.New()
+	live := letterTo(&member, sentAt)
+	ownExpired := expiredLetter(&member, goldOf(5))
+	readBroadcast := expiredLetter(nil)
+	readBroadcast.SentAt = ownExpired.SentAt.Add(time.Minute)
+	untouchedBroadcast := expiredLetter(nil)
+	othersExpired := expiredLetter(&other)
+	store(t, db, live, ownExpired, readBroadcast, untouchedBroadcast, othersExpired)
+	// read before it expired (R6): the member's state row keeps it theirs
+	require.NoError(t, repo.MarkRead(ctx, readBroadcast.ID, member, readBroadcast.SentAt.Add(time.Minute)))
+
+	got, err := repo.ListLetters(ctx, member, now, 50)
+	require.NoError(t, err)
+	ids := make([]uuid.UUID, 0, len(got))
+	for _, l := range got {
+		ids = append(ids, l.ID)
+	}
+	assert.Equal(t, []uuid.UUID{live.ID, readBroadcast.ID, ownExpired.ID}, ids, "newest first, expired among the rest")
+	assert.True(t, got[1].Read)
+	assert.False(t, got[2].Read)
+	assert.Equal(t, ClaimUnclaimed, got[2].ClaimState, "an expired letter keeps its claim state; only the claim refuses")
+	assert.True(t, ownExpired.ExpiresAt.Equal(got[2].ExpiresAt), "the reader tells it expired by its expiresAt")
+
+	later, err := repo.ListLetters(ctx, uuid.New(), now, 50)
+	require.NoError(t, err)
+	assert.Empty(t, later, "a member who signed up after the broadcasts expired sees neither")
+}
+
+// FS-1GZGD L2, L5: the lookup mark read asks of an expired letter.
+func TestRepositoryInMailbox_ExpiredLetters_OnlyTheMembersOwnOrBroadcastWithARow(t *testing.T) {
+	db := mailboxDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	now := sentAt.Add(time.Hour)
+
+	member := uuid.New()
+	live := letterTo(nil, sentAt)
+	ownExpired := expiredLetter(&member)
+	readBroadcast := expiredLetter(nil)
+	untouchedBroadcast := expiredLetter(nil)
+	othersExpired := expiredLetter(ptr(uuid.New()))
+	store(t, db, live, ownExpired, readBroadcast, untouchedBroadcast, othersExpired)
+	require.NoError(t, repo.MarkRead(ctx, readBroadcast.ID, member, sentAt.Add(-39*24*time.Hour)))
+
+	for _, tc := range []struct {
+		name   string
+		letter uuid.UUID
+		want   bool
+	}{
+		{"a live broadcast", live.ID, true},
+		{"the member's own expired letter", ownExpired.ID, true},
+		{"an expired broadcast the member read", readBroadcast.ID, true},
+		{"an expired broadcast the member never touched", untouchedBroadcast.ID, false},
+		{"another member's expired letter", othersExpired.ID, false},
+		{"an unknown letter", uuid.New(), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := repo.InMailbox(ctx, tc.letter, member, now)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
 	}
 }
 
@@ -374,6 +461,48 @@ func TestRepository_SummaryCountsDirectAndBroadcastLetters(t *testing.T) {
 	assert.Equal(t, 2, got.Waiting, "the broadcast and the gold letter")
 	require.NotNil(t, got.NewestLetterAt)
 	assert.True(t, goldRead.SentAt.Equal(*got.NewestLetterAt), "newest non-expired letter addressed to the member")
+}
+
+// FS-1GZGD L4: an expired letter now shows, but counts in no summary
+// number, read or unread, claimed or not, and never sets newestLetterAt.
+func TestRepositorySummary_ExpiredLettersInTheMailbox_CountNowhere(t *testing.T) {
+	db := mailboxDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	now := sentAt.Add(time.Hour)
+
+	member := uuid.New()
+	live := letterTo(&member, sentAt.Add(-3*time.Hour)) // the one letter that counts
+	unreadUnclaimed := expiredLetter(&member, goldOf(5))
+	readUnclaimed := expiredLetter(&member, goldOf(5))
+	readBroadcast := expiredLetter(nil, goldOf(5))
+	claimed := expiredLetter(&member, goldOf(5))
+	claiming := expiredLetter(&member, goldOf(5))
+	for i, l := range []*Letter{&unreadUnclaimed, &readUnclaimed, &readBroadcast, &claimed, &claiming} {
+		l.SentAt = sentAt.Add(-2 * time.Hour).Add(time.Duration(i) * time.Minute) // newer than live
+	}
+	store(t, db, live, unreadUnclaimed, readUnclaimed, readBroadcast, claimed, claiming)
+
+	readAt := sentAt.Add(-90 * time.Minute) // before they expired
+	for _, id := range []uuid.UUID{readUnclaimed.ID, readBroadcast.ID, claimed.ID, claiming.ID} {
+		require.NoError(t, repo.MarkRead(ctx, id, member, readAt))
+	}
+	_, err := db.Exec(`UPDATE letter_states SET claim_state = 'claimed' WHERE letter_id = $1`, claimed.ID)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE letter_states SET claim_state = 'claiming' WHERE letter_id = $1`, claiming.ID)
+	require.NoError(t, err)
+
+	listed, err := repo.ListLetters(ctx, member, now, 50)
+	require.NoError(t, err)
+	require.Len(t, listed, 6, "every expired letter is in the mailbox")
+
+	got, err := repo.Summary(ctx, member, now)
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.Unread, "the live letter only")
+	assert.Equal(t, 0, got.Unclaimed)
+	assert.Equal(t, 1, got.Waiting)
+	require.NotNil(t, got.NewestLetterAt)
+	assert.True(t, live.SentAt.Equal(*got.NewestLetterAt), "the newest non-expired letter, though expired ones are newer")
 }
 
 func TestRepository_SummaryOfAnEmptyMailbox(t *testing.T) {

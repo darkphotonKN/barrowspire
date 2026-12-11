@@ -21,6 +21,7 @@ type Repository interface {
 	ListLetters(ctx context.Context, member uuid.UUID, now time.Time, limit int) ([]MailboxLetter, error)
 	Summary(ctx context.Context, member uuid.UUID, now time.Time) (Summary, error)
 	FindAddressed(ctx context.Context, letterID, member uuid.UUID) (*Letter, error)
+	InMailbox(ctx context.Context, letterID, member uuid.UUID, now time.Time) (bool, error)
 	MarkRead(ctx context.Context, letterID, member uuid.UUID, at time.Time) error
 
 	// The claim (ADR-0044): the state row is ensured outside the claim's
@@ -378,7 +379,7 @@ func sentLetters(letters []Letter) *SentLetters {
 	return sent
 }
 
-// ListLetters reads the member's mailbox (R7).
+// ListLetters reads the member's mailbox (R7, L3), expired letters included.
 func (s *service) ListLetters(ctx context.Context, member uuid.UUID) ([]MailboxLetter, error) {
 	return s.repo.ListLetters(ctx, member, s.now(), mailboxSize)
 }
@@ -388,8 +389,10 @@ func (s *service) MailboxSummary(ctx context.Context, member uuid.UUID) (Summary
 	return s.repo.Summary(ctx, member, s.now())
 }
 
-// MarkLetterRead marks one letter read for the member (R8): a letter not
-// addressed to them is ErrLetterNotFound, an expired one LETTER_EXPIRED.
+// MarkLetterRead marks one letter read for the member (R8, L5): a letter not
+// addressed to them is ErrLetterNotFound. An expired letter still in their
+// mailbox is read like any other; one that is not, an expired broadcast they
+// hold no state row for (L2), is LETTER_EXPIRED and gains no row.
 func (s *service) MarkLetterRead(ctx context.Context, letterID, member uuid.UUID) error {
 	letter, err := s.repo.FindAddressed(ctx, letterID, member)
 	if err != nil {
@@ -397,7 +400,13 @@ func (s *service) MarkLetterRead(ctx context.Context, letterID, member uuid.UUID
 	}
 	now := s.now()
 	if !letter.ExpiresAt.After(now) {
-		return errcode.Refuse(errcode.LetterExpired)
+		in, err := s.repo.InMailbox(ctx, letterID, member, now)
+		if err != nil {
+			return err
+		}
+		if !in {
+			return errcode.Refuse(errcode.LetterExpired)
+		}
 	}
 	return s.repo.MarkRead(ctx, letterID, member, now)
 }
