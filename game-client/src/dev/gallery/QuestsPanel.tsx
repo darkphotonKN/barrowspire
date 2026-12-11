@@ -50,7 +50,7 @@ export default function QuestsPanel() {
       <p className="text-sm text-text-dim">
         Quest notices and the QUEST COMPLETE banner, at the top of a 1080-wide view. A quest made ready shows its line and
         its banner; two made ready at once show their banners one after the other. A field&apos;s line is the town&apos;s.
-        The banner&apos;s chime (notify_important) plays on /dev/sounds.
+        The banner&apos;s chime (quest_complete) plays on /dev/sounds.
       </p>
       <div className="overflow-x-auto">
         <div ref={notices} className="w-fit border border-border" />

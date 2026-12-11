@@ -304,7 +304,9 @@ from the Warden ship with it so the engine can be played.
     a quest is ready to turn in when it becomes so, and what a turn-in gave.
     - As a quest becomes ready to turn in, besides its notice line, a banner shows at the top
       centre of the screen: "QUEST COMPLETE" with the quest's name under it, a chime with it
-      (the loaded `notify_important`; no new sound file), settling in over about 0.2 s,
+      (its own `quest_complete`, a plucked D-major arpeggio landing on a soft bell, about 2 s, at
+      the notice sounds' loudness; it was the party invite's `notify_important` until the owner's
+      browser check, 2026-12-11), settling in over about 0.2 s,
       standing about 2.5 s and fading. It shows in the hub, a field and a run, over the HUD and
       under every window, and takes no input. Quests made ready in quick succession show one
       after another, never overlapping. Only the live progress message that makes a quest ready

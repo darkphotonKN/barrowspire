@@ -51,9 +51,9 @@ type QuestSound = (typeof QUEST_SOUNDS)[number];
 // Keyed by sound, so a quest sound with no note fails the typecheck: the banner's chime is the banner's
 // own `QUEST_BANNER.sound`, so a new chime needs its row. Each note is when the game plays it.
 const QUEST_NOTES: Record<QuestSound, string> = {
-  notify_important:
+  quest_complete:
     "A quest becomes ready to turn in: the QUEST COMPLETE banner enters with it, a queued banner at its own turn (FS-VHYYH R57). " +
-    "The same file as the party invite's chime (FS-WDM0X P1), kept for the server's warnings too (O2): whether the banner keeps it is an open owner question.",
+    "Its own chime: a plucked D-major arpeggio landing on a soft bell (owner, 2026-12-11), no longer the party invite's.",
   dialog_confirm: "Accept on a quest's offer card; Turn in on its turn-in card.",
   dialog_cancel: "Not now on a quest's card; Farewell on its talk or in-progress card; Esc on the card; Keep in the quest log's abandon confirm.",
   menu_click:

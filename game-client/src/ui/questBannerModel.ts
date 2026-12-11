@@ -54,7 +54,7 @@ export const QUEST_BANNER = {
    * Its chime as it enters: the owner's heaviest notice bell, loaded since FS-WDM0X and reserved for the
    * rare and weighty (the party invite); no new file.
    */
-  sound: "notify_important",
+  sound: "quest_complete",
 } as const;
 
 /** The plate's measure: its centre across the view, its top, its full width and its solid core's. */

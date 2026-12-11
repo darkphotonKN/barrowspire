@@ -1058,3 +1058,11 @@ rule's `inventory_open`. Its text above is not edited.
   inventory's paths.
 - The inventory opened any other way (I, B, the corner row's icon) still plays `inventory_open`.
 - FS-AND39 R6 ("`stash_open` plays alongside `inventory_open`") is superseded with it.
+
+## Amendment: the quest banner's own chime (2026-12-11)
+
+Owner, at the quests browser check (FS-VHYYH R57). The QUEST COMPLETE banner had borrowed
+`notify_important`, the party invite's chime (P1). It now plays a 28th interface effect of its own,
+`quest_complete`: a plucked D-major arpeggio landing on a soft bell, about 2 s, synthesized for the
+game and stored as m4a and ogg like the rest (S20, S21), at the notice sounds' loudness (about
+-24.5 dBFS RMS against `notify_important`'s -26). `notify_important` keeps P1 alone.

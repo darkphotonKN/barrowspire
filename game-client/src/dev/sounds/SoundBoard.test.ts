@@ -48,12 +48,12 @@ describe("the dev sound board", () => {
       }
     });
 
-    it("should list the banner's chime first, and say it is the party invite's file, an open owner question", () => {
+    it("should list the banner's own chime first, no longer the party invite's (owner, 2026-12-11)", () => {
       const [first] = QUEST_SOUND_ROWS;
       expect(first.effect).toBe(QUEST_BANNER.sound);
+      expect(first.effect).toBe("quest_complete");
       expect(first.note).toMatch(/QUEST COMPLETE/);
-      expect(first.note).toMatch(/party invite/);
-      expect(first.note).toMatch(/open owner question/);
+      expect(first.note).toMatch(/no longer the party invite's/);
     });
 
     it("should list the quest card's and the quest log's sounds", () => {
