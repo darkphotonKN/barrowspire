@@ -45,7 +45,7 @@ type objectiveFile struct {
 	Filter map[string]string `yaml:"filter"`
 	Count  int               `yaml:"count"`
 	Label  string            `yaml:"label"`
-	Line   string            `yaml:"line"`
+	Line   pagesFile         `yaml:"line"`
 }
 
 type rewardsFile struct {
@@ -60,9 +60,38 @@ type itemRewardFile struct {
 }
 
 type questLinesFile struct {
-	Offer      string `yaml:"offer"`
-	TurnIn     string `yaml:"turn_in"`
-	InProgress string `yaml:"in_progress"`
+	Offer      pagesFile `yaml:"offer"`
+	TurnIn     pagesFile `yaml:"turn_in"`
+	InProgress pagesFile `yaml:"in_progress"`
+}
+
+/*
+pagesFile is a quest line as written (R2, R4): one passage, a string, or its
+pages, a list of strings. Left out or left empty (null) it is not written.
+*/
+type pagesFile struct {
+	written bool
+	pages   []string
+}
+
+func (p *pagesFile) UnmarshalYAML(node *yaml.Node) error {
+	switch node.Kind {
+	case yaml.ScalarNode:
+		var passage string
+		if err := node.Decode(&passage); err != nil {
+			return err
+		}
+		*p = pagesFile{written: true, pages: []string{passage}}
+	case yaml.SequenceNode:
+		pages := []string{}
+		if err := node.Decode(&pages); err != nil {
+			return err
+		}
+		*p = pagesFile{written: true, pages: pages}
+	default:
+		return fmt.Errorf("line %d: a quest line is one passage or a list of pages", node.Line)
+	}
+	return nil
 }
 
 // fault is why a definition is refused (FS-VHYYH §A R6, and the file's own
@@ -88,6 +117,7 @@ const (
 	faultBadAmount           fault = "amount out of range"
 	faultTooManyItemSlots    fault = "more item slots than a bag holds"
 	faultMissingQuestLine    fault = "missing quest line"
+	faultBlankPage           fault = "blank page in a quest line"
 	faultTalkNamesNoNPC      fault = "npc_talked objective names no npc"
 	faultLineOffTalk         fault = "line on an objective no NPC is talked to"
 )
@@ -258,11 +288,27 @@ func (v *validator) checkFile(file string, d *definitionFile) {
 
 	v.checkRewards(file, d.Rewards)
 
-	if strings.TrimSpace(d.QuestLines.Offer) == "" {
-		v.refuse(file, faultMissingQuestLine, "offer")
+	v.checkLine(file, "offer", d.QuestLines.Offer)
+	v.checkLine(file, "turn_in", d.QuestLines.TurnIn)
+	if d.QuestLines.InProgress.written {
+		v.checkLine(file, "in_progress", d.QuestLines.InProgress)
 	}
-	if strings.TrimSpace(d.QuestLines.TurnIn) == "" {
-		v.refuse(file, faultMissingQuestLine, "turn_in")
+}
+
+/**
+* checkLine holds a required quest line to having words (R2, R6): missing
+* when it is not written, is one blank passage or has no pages; a blank page
+* among several is refused by its number.
+**/
+func (v *validator) checkLine(file, at string, line pagesFile) {
+	if len(line.pages) == 0 || len(line.pages) == 1 && strings.TrimSpace(line.pages[0]) == "" {
+		v.refuse(file, faultMissingQuestLine, at)
+		return
+	}
+	for i, page := range line.pages {
+		if strings.TrimSpace(page) == "" {
+			v.refuse(file, faultBlankPage, fmt.Sprintf("%s page %d", at, i+1))
+		}
 	}
 }
 
@@ -303,11 +349,9 @@ func (v *validator) checkObjectiveLine(file, at string, o objectiveFile) {
 		if _, named := o.Filter[facts.AttrNPC]; !named {
 			v.refuse(file, faultTalkNamesNoNPC, at)
 		}
-		if strings.TrimSpace(o.Line) == "" {
-			v.refuse(file, faultMissingQuestLine, at+" line")
-		}
+		v.checkLine(file, at+" line", o.Line)
 	default:
-		if _, known := factAttributes[facts.Kind(o.Kind)]; known && o.Line != "" {
+		if _, known := factAttributes[facts.Kind(o.Kind)]; known && o.Line.written {
 			v.refuse(file, faultLineOffTalk, fmt.Sprintf("%s line on %s", at, o.Kind))
 		}
 	}
@@ -424,9 +468,9 @@ func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition
 		},
 		Rewards: Rewards{Gold: f.Rewards.Gold, Experience: f.Rewards.Experience},
 		Lines: QuestLines{
-			Offer:      f.QuestLines.Offer,
-			TurnIn:     f.QuestLines.TurnIn,
-			InProgress: f.QuestLines.InProgress,
+			Offer:      f.QuestLines.Offer.pages,
+			TurnIn:     f.QuestLines.TurnIn.pages,
+			InProgress: f.QuestLines.InProgress.pages,
 		},
 	}
 	for _, o := range f.Objectives {
@@ -434,7 +478,7 @@ func definitionOf(f *definitionFile, itemTemplates map[string]string) Definition
 		if filter == nil {
 			filter = map[string]string{}
 		}
-		d.Objectives = append(d.Objectives, Objective{Kind: facts.Kind(o.Kind), Filter: filter, Count: o.Count, Label: o.Label, Line: o.Line})
+		d.Objectives = append(d.Objectives, Objective{Kind: facts.Kind(o.Kind), Filter: filter, Count: o.Count, Label: o.Label, Line: o.Line.pages})
 	}
 	for _, item := range f.Rewards.Items {
 		d.Rewards.Items = append(d.Rewards.Items, ItemReward{TemplateID: item.Template, Name: itemTemplates[item.Template], Quantity: item.Quantity})

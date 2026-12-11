@@ -9,7 +9,9 @@ import (
 )
 
 // FS-VHYYH §H R61: the sample quests: three of the Warden's, and the
-// Gravedigger's story (owner, 2026-12-11). I-VHYYH-3.
+// Gravedigger's story (owner, 2026-12-11); the story and the kill sample's
+// offer told over pages (R2, owner, 2026-12-11, at the browser check).
+// I-VHYYH-3.
 
 func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
@@ -28,7 +30,9 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	assert.Equal(t, "gravedigger", story.Giver)
 	assert.Equal(t, "gravedigger", story.TurnIn, "the Gravedigger takes it back")
 	assert.Equal(t, []Objective{{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "bellringer"}, Count: 1, Label: story.Objectives[0].Label, Line: story.Objectives[0].Line}}, story.Objectives)
-	assert.NotEmpty(t, story.Objectives[0].Line, "the Bellringer has something to say")
+	assert.Len(t, story.Objectives[0].Line, 3, "the Bellringer says his over three pages")
+	assert.Len(t, story.Lines.Offer, 2, "the Gravedigger's offer runs over two pages")
+	assert.Len(t, story.Lines.TurnIn, 2, "and his turn-in line over two")
 	assert.NotEmpty(t, story.Lines.InProgress, "the story has an in-progress line at the Gravedigger")
 	assert.Equal(t, Rewards{Gold: 75}, story.Rewards)
 	assert.Empty(t, story.Prerequisites.Quests)
@@ -49,6 +53,7 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	assert.Zero(t, kill.Rewards.Experience, "the samples give no experience")
 	assert.Equal(t, []ItemReward{{TemplateID: "aa900000-0000-0000-0000-000000000003", Name: "Superior Heal Potion", Quantity: 1}}, kill.Rewards.Items)
 	assert.NotEmpty(t, kill.Lines.InProgress, "the kill sample has an in-progress line")
+	assert.Len(t, kill.Lines.Offer, 2, "the Warden's offer of the kill sample runs over two pages")
 
 	escape, _ := catalogue.Definition("come_back_alive")
 	assert.Equal(t, []string{"thin_the_dead"}, escape.Prerequisites.Quests, "the escape sample requires the kill sample")

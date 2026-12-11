@@ -18,7 +18,9 @@
           "filter": {
             "npc": "confessor"
           },
-          "line": "The Elder sent you. Then give me your name.\n...\nThere. It's written. Go back to him."
+          "line": [
+            "The Elder sent you. Then give me your name.\n...\nThere. It's written. Go back to him."
+          ]
         }
       ],
       "rewards": {
@@ -27,9 +29,15 @@
         "items": []
       },
       "quest_lines": {
-        "offer": "Before you go near that door, see the Confessor in the chapel.\nHe keeps the names of those who went up. Let him have yours.",
-        "turn_in": "He has your name, then. Good.\nIf you don't come back, someone will know to ask.",
-        "in_progress": "The chapel first. He's waiting on your name."
+        "offer": [
+          "Before you go near that door, see the Confessor in the chapel.\nHe keeps the names of those who went up. Let him have yours."
+        ],
+        "turn_in": [
+          "He has your name, then. Good.\nIf you don't come back, someone will know to ask."
+        ],
+        "in_progress": [
+          "The chapel first. He's waiting on your name."
+        ]
       }
     },
     {
@@ -58,8 +66,12 @@
         "items": []
       },
       "quest_lines": {
-        "offer": "Few walk back out of that door. Go up,\nand come back down to me alive. That is the whole of it.",
-        "turn_in": "You came back. Most don't.\nThe town needs to see that it can be done."
+        "offer": [
+          "Few walk back out of that door. Go up,\nand come back down to me alive. That is the whole of it."
+        ],
+        "turn_in": [
+          "You came back. Most don't.\nThe town needs to see that it can be done."
+        ]
       }
     },
     {
@@ -80,7 +92,11 @@
           "filter": {
             "npc": "bellringer"
           },
-          "line": "The Gravedigger sent you. He thinks it was me.\nIt wasn't. The rope was moving when I came up the stair,\nand there was no one at the end of it.\nI barred the door after. Tell him that."
+          "line": [
+            "The Gravedigger sent you. He thinks it was me.",
+            "It wasn't. The rope was moving when I came up the stair,\nand there was no one at the end of it.",
+            "I barred the door after. Tell him that."
+          ]
         }
       ],
       "rewards": {
@@ -89,9 +105,17 @@
         "items": []
       },
       "quest_lines": {
-        "offer": "Three strokes in the dark, and no one's dead. Not yet.\nAsk the Bellringer who was at the rope. He won't tell me.",
-        "turn_in": "Moving on its own. With no one on it.\nI'll dig one more grave tonight, then. Just in case.\nTake this for your trouble.",
-        "in_progress": "Well? The Bellringer. He'll be somewhere about the square."
+        "offer": [
+          "Three strokes in the dark, and no one's dead. Not yet.",
+          "Ask the Bellringer who was at the rope. He won't tell me."
+        ],
+        "turn_in": [
+          "Moving on its own. With no one on it.",
+          "I'll dig one more grave tonight, then. Just in case.\nTake this for your trouble."
+        ],
+        "in_progress": [
+          "Well? The Bellringer. He'll be somewhere about the square."
+        ]
       }
     },
     {
@@ -126,9 +150,16 @@
         ]
       },
       "quest_lines": {
-        "offer": "The ones with bows are the worst of it. They stand off and shoot\nwhile the rest come at you. Put ten of them down and come back.",
-        "turn_in": "Ten. Fewer arrows for the next one through that door.\nThis is for you. Drink it when it's bad, not before.",
-        "in_progress": "Not ten yet. I can see it on you.\nThey keep to the halls low in the Spire. Go and find them."
+        "offer": [
+          "The ones with bows are the worst of it. They stand off and shoot\nwhile the rest come at you.",
+          "Put ten of them down and come back."
+        ],
+        "turn_in": [
+          "Ten. Fewer arrows for the next one through that door.\nThis is for you. Drink it when it's bad, not before."
+        ],
+        "in_progress": [
+          "Not ten yet. I can see it on you.\nThey keep to the halls low in the Spire. Go and find them."
+        ]
       }
     }
   ]

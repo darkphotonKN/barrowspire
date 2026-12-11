@@ -17,7 +17,7 @@ const quest = (id: string, giver: string, turnIn = giver): QuestDef => ({
   prerequisites: { quests: [], min_level: 0 },
   objectives: [{ label: "x", count: 1, kind: "npc_talked", filter: {} }],
   rewards: { gold: 0, experience: 0, items: [] },
-  quest_lines: { offer: "o", turn_in: "t" },
+  quest_lines: { offer: ["o"], turn_in: ["t"] },
 });
 
 const defs: Record<string, QuestDef> = {

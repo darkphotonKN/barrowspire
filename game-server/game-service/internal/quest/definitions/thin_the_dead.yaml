@@ -21,9 +21,11 @@ rewards:
     - template: aa900000-0000-0000-0000-000000000003
       quantity: 1
 quest_lines:
-  offer: |-
-    The ones with bows are the worst of it. They stand off and shoot
-    while the rest come at you. Put ten of them down and come back.
+  offer:
+    - |-
+      The ones with bows are the worst of it. They stand off and shoot
+      while the rest come at you.
+    - Put ten of them down and come back.
   in_progress: |-
     Not ten yet. I can see it on you.
     They keep to the halls low in the Spire. Go and find them.

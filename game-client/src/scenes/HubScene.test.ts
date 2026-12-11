@@ -2335,6 +2335,9 @@ describe("HubScene quests on an NPC's card (FS-VHYYH R55, R56)", () => {
     expect(choice("quest-thin_the_dead")).toBeDefined();
 
     choice("quest-thin_the_dead")!.handlers.pointerup();
+    // the Warden's offer runs over two pages (R2): Accept waits on the last
+    expect(choice("accept")).toBeUndefined();
+    choice("on")!.handlers.pointerup();
     expect(choice("accept")).toBeDefined();
     choice("accept")!.handlers.pointerup();
     expect(send).toHaveBeenLastCalledWith(ActionType.AcceptQuest, { quest_id: "thin_the_dead" });

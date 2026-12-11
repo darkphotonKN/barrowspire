@@ -224,6 +224,8 @@ describe("FieldResidentViews (FS-6J5F3 §B)", () => {
       expect(shown.at(-1)?.options.at(-1)?.id).toBe("quest-thin_the_dead");
 
       views.pick("quest-thin_the_dead");
+      // the offer runs over two pages (R2): Accept waits on the last
+      views.pick("on");
       views.pick("accept");
       expect(send).toHaveBeenLastCalledWith("accept_quest", { quest_id: "thin_the_dead" });
       store.getState().refuse({ command: "accept_quest", quest_id: "thin_the_dead", message: "Your quest log is full.", reason: "log_full" });

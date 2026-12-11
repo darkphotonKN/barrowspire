@@ -14,6 +14,12 @@
 import golden from "./quests.golden.json";
 
 /**
+ * A quest line as the golden carries it (R2): its pages in order, one or more, none empty. A line of one
+ * page is one passage, shown whole; a longer one is shown a page at a time.
+ */
+export type QuestLine = readonly string[];
+
+/**
  * One objective (R4): its fact kind and filter as the server matches them, and its label and count shown.
  * An `npc_talked` objective also carries its `line`: what the NPC it names says about the quest when the
  * player raises it on that NPC's card (R55); no other kind has one.
@@ -23,7 +29,7 @@ export interface QuestObjectiveDef {
   count: number;
   kind: string;
   filter: Record<string, string>;
-  line?: string;
+  line?: QuestLine;
 }
 
 /** An item a quest gives, by its template, with the name the golden carries for it (R5). */
@@ -42,9 +48,9 @@ export interface QuestRewards {
 
 /** What the NPCs say (R2): the giver's offer, the turn-in NPC's turn-in line, and its optional in-progress line. */
 export interface QuestLines {
-  offer: string;
-  turn_in: string;
-  in_progress?: string;
+  offer: QuestLine;
+  turn_in: QuestLine;
+  in_progress?: QuestLine;
 }
 
 /** One quest as the golden carries it (R2, R8). NPCs are named by NPC id (R7). */
@@ -88,6 +94,12 @@ function requireText(value: Obj, key: string, at: string, faults: Faults) {
   if (!isText(value[key])) faults.push(`${at}.${key}: want a non-empty string`);
 }
 
+/** A quest line (R2): a list of one or more pages, each a non-empty string. */
+function requirePages(value: Obj, key: string, at: string, faults: Faults) {
+  const line = value[key];
+  if (!Array.isArray(line) || line.length === 0 || !line.every(isText)) faults.push(`${at}.${key}: want a list of one or more non-empty pages`);
+}
+
 function requireWhole(value: Obj, key: string, min: number, at: string, faults: Faults) {
   if (!isWhole(value[key], min)) faults.push(`${at}.${key}: want a whole number of at least ${min}`);
 }
@@ -96,7 +108,7 @@ function objectiveFaults(o: unknown, at: string, faults: Faults) {
   if (!isObject(o)) return void faults.push(`${at}: want an object`);
   unknownKeys(o, ["label", "count", "kind", "filter", "line"], at, faults);
   requireText(o, "label", at, faults);
-  if ("line" in o) requireText(o, "line", at, faults);
+  if ("line" in o) requirePages(o, "line", at, faults);
   requireWhole(o, "count", 1, at, faults);
   requireText(o, "kind", at, faults);
   if (!isObject(o.filter) || !Object.values(o.filter).every((v) => typeof v === "string"))
@@ -122,9 +134,9 @@ function rewardsFaults(r: unknown, at: string, faults: Faults) {
 function linesFaults(l: unknown, at: string, faults: Faults) {
   if (!isObject(l)) return void faults.push(`${at}: want an object`);
   unknownKeys(l, ["offer", "turn_in", "in_progress"], at, faults);
-  requireText(l, "offer", at, faults);
-  requireText(l, "turn_in", at, faults);
-  if ("in_progress" in l) requireText(l, "in_progress", at, faults);
+  requirePages(l, "offer", at, faults);
+  requirePages(l, "turn_in", at, faults);
+  if ("in_progress" in l) requirePages(l, "in_progress", at, faults);
 }
 
 function questFaults(q: unknown, at: string, seen: Set<string>, faults: Faults) {

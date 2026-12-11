@@ -101,7 +101,7 @@ func TestLoadFrom_ValidDefinitions_ReadEveryField(t *testing.T) {
 			{Kind: facts.KindRunEscaped, Filter: map[string]string{}, Count: 1, Label: "Come back"},
 		},
 		Rewards: Rewards{Items: []ItemReward{{TemplateID: potion, Name: "Superior Heal Potion", Quantity: 2}}},
-		Lines:   QuestLines{Offer: "Ten of them.", TurnIn: "Good.", InProgress: "Not yet."},
+		Lines:   QuestLines{Offer: []string{"Ten of them."}, TurnIn: []string{"Good."}, InProgress: []string{"Not yet."}},
 	}, got)
 }
 
@@ -112,8 +112,36 @@ func TestLoadFrom_TalkObjective_ReadsItsLine(t *testing.T) {
 
 	got, _ := catalogue.Definition("talk")
 	assert.Equal(t, []Objective{
-		{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: "Speak with the Confessor", Line: "Your name, then."},
+		{Kind: facts.KindNPCTalked, Filter: map[string]string{facts.AttrNPC: "confessor"}, Count: 1, Label: "Speak with the Confessor", Line: []string{"Your name, then."}},
 	}, got.Objectives)
+}
+
+// R2, R4: a quest line, and a talk objective's line, may run over several
+// pages, written as a list; one passage written alone is one page (owner,
+// 2026-12-11, at the browser check).
+func TestLoadFrom_LinesWrittenAsLists_ReadPageByPage(t *testing.T) {
+	paged := strings.Replace(talk, "    line: Your name, then.\n", "    line:\n      - Your name, then.\n      - |-\n        There.\n        It's written.\n      - Go back.\n", 1)
+	paged = strings.Replace(paged, "  offer: Go and see him.\n", "  offer:\n    - Go and see him.\n    - He keeps the names.\n", 1)
+	paged = strings.Replace(paged, "  turn_in: He told you, then.\n", "  turn_in: [\"He told you, then.\"]\n  in_progress:\n    - Not yet.\n", 1)
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": paged}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("talk")
+	assert.Equal(t, []string{"Your name, then.", "There.\nIt's written.", "Go back."}, got.Objectives[0].Line)
+	assert.Equal(t, QuestLines{
+		Offer:      []string{"Go and see him.", "He keeps the names."},
+		TurnIn:     []string{"He told you, then."},
+		InProgress: []string{"Not yet."},
+	}, got.Lines)
+}
+
+// An in-progress line left empty in the file is none, as one not written.
+func TestLoadFrom_NullInProgressLine_IsNone(t *testing.T) {
+	catalogue, err := loadFrom(files(map[string]string{"talk.yaml": talk + "  in_progress:\n"}), testKnown)
+	require.NoError(t, err)
+
+	got, _ := catalogue.Definition("talk")
+	assert.Empty(t, got.Lines.InProgress)
 }
 
 // R2: the turn-in NPC is the giver when the definition names none.
@@ -164,6 +192,7 @@ func TestCatalogue_ChangingALookedUpDefinition_LeavesTheCatalogue(t *testing.T) 
 	got.Objectives[0].Count = 1
 	got.Prerequisites.Quests[0] = "other"
 	got.Rewards.Items[0].Quantity = 9
+	got.Lines.Offer[0] = "Nothing."
 	listed := catalogue.All()
 	listed[0].Objectives = nil
 
@@ -172,6 +201,7 @@ func TestCatalogue_ChangingALookedUpDefinition_LeavesTheCatalogue(t *testing.T) 
 	assert.Equal(t, 10, again.Objectives[0].Count)
 	assert.Equal(t, []string{"talk"}, again.Prerequisites.Quests)
 	assert.Equal(t, 2, again.Rewards.Items[0].Quantity)
+	assert.Equal(t, []string{"Ten of them."}, again.Lines.Offer)
 	assert.Len(t, catalogue.All()[0].Objectives, 2)
 }
 
@@ -305,6 +335,61 @@ func TestLoadFrom_BrokenDefinition_RefusedNamingFileAndFault(t *testing.T) {
 			name:  "no quest lines at all",
 			files: map[string]string{"talk.yaml": replace(talk, "quest_lines:\n  offer: Go and see him.\n  turn_in: He told you, then.\n", "")},
 			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "offer",
+		},
+		{
+			name:  "an offer line of no pages",
+			files: map[string]string{"talk.yaml": replace(talk, "offer: Go and see him.", "offer: []")},
+			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "offer",
+		},
+		{
+			name:  "a blank page in an offer line",
+			files: map[string]string{"talk.yaml": replace(talk, "offer: Go and see him.", `offer: [Go and see him., "  "]`)},
+			file:  "talk.yaml", fault: faultBlankPage, detail: "offer page 2",
+		},
+		{
+			name:  "a blank page in a turn-in line",
+			files: map[string]string{"talk.yaml": replace(talk, "turn_in: He told you, then.", `turn_in: ["", "He told you, then."]`)},
+			file:  "talk.yaml", fault: faultBlankPage, detail: "turn_in page 1",
+		},
+		{
+			name:  "an in-progress line of no pages",
+			files: map[string]string{"talk.yaml": talk + "  in_progress: []\n"},
+			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "in_progress",
+		},
+		{
+			name:  "a blank in-progress line",
+			files: map[string]string{"talk.yaml": talk + "  in_progress: \"  \"\n"},
+			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "in_progress",
+		},
+		{
+			name:  "a blank page in an in-progress line",
+			files: map[string]string{"talk.yaml": talk + "  in_progress: [Not yet., \" \"]\n"},
+			file:  "talk.yaml", fault: faultBlankPage, detail: "in_progress page 2",
+		},
+		{
+			name:  "a quest line's page that is not words",
+			files: map[string]string{"talk.yaml": replace(talk, "offer: Go and see him.", "offer:\n    - say: Go and see him.")},
+			file:  "talk.yaml", fault: faultUnreadable,
+		},
+		{
+			name:  "a quest line that is neither words nor a list",
+			files: map[string]string{"talk.yaml": replace(talk, "offer: Go and see him.", "offer:\n    say: Go and see him.")},
+			file:  "talk.yaml", fault: faultUnreadable, detail: "a quest line is one passage or a list of pages",
+		},
+		{
+			name:  "a talk objective's line of no pages",
+			files: map[string]string{"talk.yaml": replace(talk, "line: Your name, then.", "line: []")},
+			file:  "talk.yaml", fault: faultMissingQuestLine, detail: "objective 1 line",
+		},
+		{
+			name:  "a blank page in a talk objective's line",
+			files: map[string]string{"talk.yaml": replace(talk, "line: Your name, then.", `line: ["Your name, then.", "", Go.]`)},
+			file:  "talk.yaml", fault: faultBlankPage, detail: "objective 1 line page 2",
+		},
+		{
+			name:  "a line of pages on an objective no NPC is talked to",
+			files: map[string]string{"talk.yaml": talk, "kill.yaml": replace(kill, "    label: Come back\n", "    label: Come back\n    line: [Welcome back.]\n")},
+			file:  "kill.yaml", fault: faultLineOffTalk, detail: "objective 2 line on run_escaped",
 		},
 		{
 			name:  "a talk objective naming no NPC",
