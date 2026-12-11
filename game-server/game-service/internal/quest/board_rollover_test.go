@@ -1,0 +1,190 @@
+package quest
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// FS-S7HGK §D R15; user story 16. I-S7HGK-5.
+
+// fakeTimers stands in for the module's rollover timer: each timer Run arms
+// is handed to the test, which fires it when it likes.
+type fakeTimers struct {
+	armed chan armedTimer
+}
+
+// armedTimer is one timer Run armed: how long it asked to wait, and the
+// channel the test fires it on.
+type armedTimer struct {
+	wait time.Duration
+	fire chan time.Time
+}
+
+func (f *fakeTimers) after(wait time.Duration) <-chan time.Time {
+	fire := make(chan time.Time, 1)
+	f.armed <- armedTimer{wait: wait, fire: fire}
+	return fire
+}
+
+// await is the next timer Run arms.
+func (f *fakeTimers) await(t *testing.T) armedTimer {
+	t.Helper()
+	select {
+	case timer := <-f.armed:
+		return timer
+	case <-time.After(time.Second):
+		t.Fatal("no rollover timer armed")
+		return armedTimer{}
+	}
+}
+
+// rolloverRig is a board rig whose rollover timer the test fires.
+type rolloverRig struct {
+	*boardRig
+	timers *fakeTimers
+}
+
+func newRolloverRig(t *testing.T) *rolloverRig {
+	t.Helper()
+	board := newBoardRig(t)
+	timers := &fakeTimers{armed: make(chan armedTimer, 8)}
+	board.module.rolloverAfter = timers.after
+	return &rolloverRig{boardRig: board, timers: timers}
+}
+
+// cross moves the clock on by the timer's wait and fires it.
+func (r *rolloverRig) cross(timer armedTimer) {
+	r.clock.advance(timer.wait)
+	timer.fire <- r.clock.now()
+}
+
+// seatUnloaded seats a second member, as a character at level 1, whose load
+// fails: a seat with no tracker (FS-VHYYH R37).
+func (r *rolloverRig) seatUnloaded(t *testing.T) uuid.UUID {
+	t.Helper()
+	memberID, characterID := uuid.New(), uuid.New()
+	r.game.mu.Lock()
+	r.game.level[characterID] = 1
+	r.game.mu.Unlock()
+	loads := func() int {
+		r.store.mu.Lock()
+		defer r.store.mu.Unlock()
+		return r.store.loads
+	}
+	before := loads()
+	r.store.mu.Lock()
+	r.store.loadErr = assert.AnError
+	r.store.mu.Unlock()
+	r.module.Seated(seatCtx(), memberID, characterID)
+	require.Eventually(t, func() bool { return loads() > before && !r.module.guards.busy(memberID) }, time.Second, time.Millisecond)
+	r.store.mu.Lock()
+	r.store.loadErr = nil
+	r.store.mu.Unlock()
+	_, loaded := r.module.seats.trackerOf(memberID, characterID)
+	require.False(t, loaded, "the seat has no tracker")
+	return memberID
+}
+
+// availableIn is the quest list's available ids in period n: the warden's
+// and the confessor's open quests and the character's posting of n.
+func (r *rolloverRig) availableIn(n int) []string {
+	return append([]string{"chapel", "first"}, r.module.catalogue.posting(n, r.character, 1).quests...)
+}
+
+// The RED of the issue: crossing the rollover, the seated member with a
+// tracker is sent one quest list carrying the new period's posting; the
+// seat without one is sent nothing (R15).
+func TestRun_Rollover_EachSeatWithATrackerSentItsNewList(t *testing.T) {
+	rig := newRolloverRig(t)
+	rig.seat(t)
+	rig.seatUnloaded(t)
+	rig.run(t)
+
+	first := rig.timers.await(t)
+	assert.Equal(t, 12*time.Hour, first.wait, "noon to midnight in UTC+8")
+	rig.cross(first)
+
+	list := rig.awaitList(t)
+	assert.ElementsMatch(t, rig.availableIn(rig.period+1), list.Available)
+	assert.True(t, rig.messenger.quiet(), "one list, and none to the seat with no tracker")
+}
+
+// The timer re-arms for the rollover after: two rollovers, two lists, each
+// with its own period's posting (R15).
+func TestRun_TwoRollovers_TwoLists(t *testing.T) {
+	rig := newRolloverRig(t)
+	rig.seat(t)
+	rig.run(t)
+	rig.cross(rig.timers.await(t))
+	assert.ElementsMatch(t, rig.availableIn(rig.period+1), rig.awaitList(t).Available)
+
+	second := rig.timers.await(t)
+	assert.Equal(t, 24*time.Hour, second.wait, "a whole period to the next")
+	rig.cross(second)
+
+	assert.ElementsMatch(t, rig.availableIn(rig.period+2), rig.awaitList(t).Available)
+	assert.True(t, rig.messenger.quiet())
+}
+
+// A timer that fires before the clock reaches the rollover sends nothing,
+// the old period's posting being the one the clock reads, and is armed again
+// for the rest of the wait (R15: judged by the pod's clock).
+func TestRun_TimerBeforeTheRollover_NothingSentAndRearmedForTheRest(t *testing.T) {
+	rig := newRolloverRig(t)
+	rig.seat(t)
+	rig.run(t)
+	first := rig.timers.await(t)
+
+	rig.clock.advance(first.wait - time.Second)
+	first.fire <- rig.clock.now()
+
+	rest := rig.timers.await(t)
+	assert.Equal(t, time.Second, rest.wait)
+	assert.True(t, rig.messenger.quiet(), "no list before the rollover")
+	rig.cross(rest)
+	assert.ElementsMatch(t, rig.availableIn(rig.period+1), rig.awaitList(t).Available)
+}
+
+// Run stops on its context's end with a rollover armed, and saves on its
+// interval as before (R34, R15).
+func TestRun_RolloverArmed_StillSavesAndStopsOnShutdown(t *testing.T) {
+	rig := newRolloverRig(t)
+	rig.module.catalogue = killQuests()
+	rig.module.saveEvery = 20 * time.Millisecond
+	rig.stored(StateInProgress, "bones", 0)
+	rig.seat(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() {
+		rig.module.Run(ctx)
+		close(stopped)
+	}()
+	rig.timers.await(t)
+
+	rig.countBones(t, 2)
+	rig.awaitStored(t, "bones", []int{2}, "saved at the interval")
+
+	cancel()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("Run went on after shutdown")
+	}
+}
+
+// A period starts at the rollover: its start's number is the period, a
+// second before it the one before (R9).
+func TestPeriodStart_EachPeriod_StartsAtTheRollover(t *testing.T) {
+	n := defaultBoardPeriods.number(time.Date(2026, 12, 11, 12, 0, 0, 0, taipei))
+
+	start := defaultBoardPeriods.start(n + 1)
+
+	assert.True(t, start.Equal(time.Date(2026, 12, 12, 0, 0, 0, 0, taipei)), "midnight in UTC+8, got %s", start)
+	assert.Equal(t, n+1, defaultBoardPeriods.number(start))
+	assert.Equal(t, n, defaultBoardPeriods.number(start.Add(-time.Second)))
+}

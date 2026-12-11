@@ -49,6 +49,13 @@ func (p boardPeriods) number(at time.Time) int {
 	return int(n)
 }
 
+// start is the moment period n begins, its rollover: number's inverse, so
+// number(start(n)) is n.
+func (p boardPeriods) start(n int) time.Time {
+	seconds := int64(n)*int64(p.length/time.Second) - int64((p.zone-p.rollover)/time.Second)
+	return time.Unix(seconds, 0)
+}
+
 // commission is a board quest's commission kind (R10): what it asks, read
 // from its first objective, only to keep a day's posting varied. Never
 // stored, never sent.

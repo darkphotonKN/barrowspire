@@ -1,6 +1,6 @@
 ---
 id: I-S7HGK-5
-status: open
+status: done
 implements: FS-S7HGK
 blocked_by: [I-S7HGK-3]
 labels: [ready-for-agent]
@@ -16,10 +16,10 @@ The quest module's `Run` loop also waits on a timer to the next rollover (from `
 
 ## Acceptance Criteria
 
-- [ ] With a fake clock crossing a rollover, each seated member with a tracker gets one `quest_list` carrying the new period's posting; a seat without a tracker gets none.
-- [ ] The timer re-arms; two rollovers send two lists.
-- [ ] `Run` still saves on its interval and stops on `ctx` done.
-- [ ] game-service `make test` green.
+- [x] With a fake clock crossing a rollover, each seated member with a tracker gets one `quest_list` carrying the new period's posting; a seat without a tracker gets none.
+- [x] The timer re-arms; two rollovers send two lists.
+- [x] `Run` still saves on its interval and stops on `ctx` done.
+- [x] game-service `make test` green.
 
 ## Expected files
 
