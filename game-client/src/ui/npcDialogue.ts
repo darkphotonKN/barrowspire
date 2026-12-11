@@ -25,6 +25,11 @@ export interface DialogueCardRow {
   onPick: () => void;
   /** Whether it can be picked now, read live; omitted means always. */
   enabled?: () => boolean;
+  /**
+   * A row that only tells, never picked (the notice board's done row, FS-S7HGK R22): no hover, and a press
+   * on it is not told refused. Give it `enabled` false, so it is drawn dim.
+   */
+  inert?: boolean;
 }
 
 export interface DialogueCardSpec {
@@ -146,7 +151,7 @@ export function showDialogueCard(scene: CardStage, spec: DialogueCardSpec): Dial
       enabled: row.enabled,
       hit: { width: WIDTH - 12, height: ROW_H },
       tones: spec.tones,
-      feedback: spec.feedback,
+      feedback: row.inert ? undefined : spec.feedback,
     }),
   );
   parts.push(...options);

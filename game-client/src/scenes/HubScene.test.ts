@@ -31,6 +31,21 @@ vi.mock("@/render/world", async (importOriginal) => {
     addProp: vi.fn(real.addProp),
   };
 });
+// One board quest beside the golden's (FS-S7HGK): the shipped pool is another slice's, so the board's card
+// and mark are pinned here on a notice of the test's own. Every other quest reads as the golden has it.
+vi.mock("@/data/quests", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/data/quests")>();
+  const notice = {
+    ...real.questDefinition("thin_the_dead")!,
+    id: "fixture_wolves",
+    name: "Wolves at the Fold",
+    giver: "notice_board",
+    turn_in: "notice_board",
+    poster: "cottar",
+    quest_lines: { offer: ["Wolves at the fold again."], turn_in: ["The fold sleeps."], in_progress: ["Still they howl."] },
+  };
+  return { ...real, questDefinition: (id: string) => (id === notice.id ? notice : real.questDefinition(id)) };
+});
 vi.mock("@/render/iso", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/render/iso")>();
   return { ...real, addUprightBlock: vi.fn(real.addUprightBlock) };
@@ -2305,7 +2320,8 @@ describe("the town's dialogue through the UI bridge (FS-TQZ5J A2 R29–R31)", ()
 });
 
 // FS-S7HGK §E R19: the board is talked to as an NPC; its card is titled "Notice Board", with no bust and no
-// role line, its one line, then its rows (none here: the golden posts no board quest yet), then Leave.
+// role line, its one line, then its rows (a notice of the test's own, the golden's pool being another
+// slice's), then Leave.
 describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
   afterEach(() => void vi.restoreAllMocks());
 
@@ -2329,6 +2345,34 @@ describe("HubScene the notice board's card (FS-S7HGK R19)", () => {
       text: "New notices are pinned at dawn.",
       options: [{ id: "leave", label: "Leave", register: "cancel", enabled: true }],
     });
+  });
+
+  // FS-S7HGK R22, R23: its rows between its line and Leave, a done one faint, redrawn by a fresh list
+  it("should list the board's quests between its line and Leave, and redraw them as a fresh list lands", () => {
+    useQuestStore.getState().apply({ held: [], available: ["fixture_wolves"], cap: 20 });
+    const { hub: raw, ui, answer, keys } = hubOnStage();
+    vi.spyOn(socketManager, "sendMessage").mockImplementation(() => {});
+    const shown: (import("@/ui/uiBridge").ShownDialogue | null)[] = [];
+    ui().bridge.onScreen({ dialogue: (d) => void shown.push(d) });
+    const hub = raw as unknown as Record<string, unknown>;
+    hub.selfEntityID = "me";
+    hub.views = new Map([["me", { pos: { x: 1125, y: 625 } }]]);
+    const board = { entity_id: "board", npc_id: "notice_board", name: "Notice Board", function: "notice_board", position: { x: 1125, y: 555 } };
+    hub.npcs = new Map([["board", { state: board, pos: { x: 1125, y: 555 } }]]);
+    const labels = () => shown.at(-1)?.options.map((o) => [o.label, o.register]);
+
+    answer(keys.e);
+    expect(labels()).toEqual([
+      ["Wolves at the Fold", "actionable"],
+      ["Leave", "cancel"],
+    ]);
+
+    useQuestStore.getState().apply({ held: [], available: [], board_done: ["fixture_wolves"], cap: 20 });
+    expect(labels()).toEqual([
+      ["Wolves at the Fold (done)", "faint"],
+      ["Leave", "cancel"],
+    ]);
+    useQuestStore.setState({ held: [], available: [], board_done: [], cap: 0, refusal: null });
   });
 });
 
@@ -3387,6 +3431,28 @@ describe("HubScene the town buildings' interiors (FS-B0H2D R19–R22, R25)", () 
       hub.easeTowardServerPositions(16, 16);
       const since = body.calls.slice(before.length);
       for (const call of ["play", "setTexture", "setFrame", "setFlipX", "setScale"]) expect(since).not.toContain(call);
+    });
+
+    // FS-S7HGK R20, R23: ! for an available posting, ? for a ready board quest, none once done; a fresh list
+    // repaints it without a relog
+    it("should change the board's mark as a fresh quest list lands", () => {
+      const { hub, standIn } = drawn();
+      standIn({ x: 1125, y: 640 });
+      (hub as unknown as { followQuests(): void }).followQuests();
+      const mark = hub.npcs.get("board")!.questMark!;
+      const list = (over: Partial<import("@/assets/types/client").QuestListPayload>) => ({ held: [], available: [], cap: 20, ...over });
+
+      useQuestStore.getState().apply(list({ available: ["fixture_wolves"] }));
+      expect(mark.visible).toBe(true);
+      const offered = mark.calls.filter((c) => c === "clear").length;
+
+      useQuestStore.getState().apply(list({ held: [{ quest_id: "fixture_wolves", state: "ready_to_turn_in", progress: [15] }] }));
+      expect(mark.visible).toBe(true);
+      expect(mark.calls.filter((c) => c === "clear").length).toBe(offered + 1);
+
+      useQuestStore.getState().apply(list({ board_done: ["fixture_wolves"] }));
+      expect(mark.visible).toBe(false);
+      useQuestStore.setState({ held: [], available: [], board_done: [], cap: 0, refusal: null });
     });
 
     it("should stand the board at the server's place", () => {

@@ -28,6 +28,11 @@
  * - A held quest in progress whose turn-in NPC this is, when its definition has an in-progress line:
  *   its row opens a card with that line and each objective's progress, and one choice to close it.
  *
+ * The notice board's card (FS-S7HGK R22) lists its rows in its own order instead: each board quest ready to
+ * turn in, each held in progress (one from an earlier period included), each available posting, then each
+ * done in the current board period as a faint done row that takes no press and sends nothing. An offer
+ * card names a board quest's poster under its name (R21).
+ *
  * The rows are drawn from the quest store as it stands (R58), and drawn again whenever it changes while
  * the card is up. The NPC's own dialogue is the world's, untouched: the rows are added after it, on every
  * page its own choices turn to. The words of a quest are the golden's (R59); the refusal's the server's.
@@ -35,8 +40,10 @@
  */
 
 import { ActionType } from "@/assets/types/client";
-import { questDefinition, type QuestDef, type QuestLine, type QuestObjectiveDef, type QuestRewards } from "@/data/quests";
+import { postedBy, questDefinition, type QuestDef, type QuestLine, type QuestObjectiveDef, type QuestRewards } from "@/data/quests";
 import {
+  NOTICE_BOARD,
+  questsDoneOnBoard,
   questsInProgressFor,
   questsOffered,
   questsReadyFor,
@@ -47,25 +54,51 @@ import {
   type QuestCommandRefusal,
   type QuestDefinitions,
   type QuestListView,
+  type QuestStoreState,
 } from "@/stores/questStore";
 import type { QuestsPort } from "./questPort";
 import type { Dialogue, DialogueCard, DialogueChoice, Speaker } from "./telling";
 
-/** One quest row on an NPC's card (R55), in the order they are drawn. */
-export type QuestRow = { kind: "offer"; quest: QuestDef } | { kind: "ready" | "talk" | "progress"; quest: HeldQuestView };
+/**
+ * One quest row on an NPC's card (R55), in the order they are drawn; `done` is the notice board's alone, a
+ * board quest done in the current board period (FS-S7HGK R22).
+ */
+export type QuestRow =
+  | { kind: "offer"; quest: QuestDef }
+  | { kind: "ready" | "talk" | "progress"; quest: HeldQuestView }
+  | { kind: "done"; quest: QuestDef };
+
+/** What the rows read of the quest list: the notice board's done quests too (FS-S7HGK R16). */
+export type QuestRowsView = QuestListView & Partial<Pick<QuestStoreState, "board_done">>;
 
 /**
  * The quest rows for the NPC with this id (R55): one per quest it gives that is available, then one per
  * held quest ready to turn in to it, then one per held quest in progress that still asks for a talk with
  * it, then one per held quest in progress whose turn-in NPC it is and whose definition has an in-progress
- * line.
+ * line. The notice board's are {@link boardRows}.
  */
-export function questRows(view: QuestListView, npcId: string, definitions: QuestDefinitions = questDefinition): QuestRow[] {
+export function questRows(view: QuestRowsView, npcId: string, definitions: QuestDefinitions = questDefinition): QuestRow[] {
+  if (npcId === NOTICE_BOARD) return boardRows(view, definitions);
   return [
     ...questsOffered(view, npcId, definitions).map((quest): QuestRow => ({ kind: "offer", quest })),
     ...questsReadyFor(view, npcId, definitions).map((quest): QuestRow => ({ kind: "ready", quest })),
     ...questsToTalkAbout(view, npcId, definitions).map((quest): QuestRow => ({ kind: "talk", quest })),
     ...questsInProgressFor(view, npcId, definitions).map((quest): QuestRow => ({ kind: "progress", quest })),
+  ];
+}
+
+/**
+ * The notice board's rows (FS-S7HGK R22), the player's postings for the day with their state: each board
+ * quest ready to turn in, then each held in progress (every board quest has an in-progress line, R8, so a
+ * held one from an earlier period, out of today's posting, has its row too), then each available posting,
+ * then each done in the current board period. Talk objectives never name the board (R8).
+ */
+function boardRows(view: QuestRowsView, definitions: QuestDefinitions): QuestRow[] {
+  return [
+    ...questsReadyFor(view, NOTICE_BOARD, definitions).map((quest): QuestRow => ({ kind: "ready", quest })),
+    ...questsInProgressFor(view, NOTICE_BOARD, definitions).map((quest): QuestRow => ({ kind: "progress", quest })),
+    ...questsOffered(view, NOTICE_BOARD, definitions).map((quest): QuestRow => ({ kind: "offer", quest })),
+    ...questsDoneOnBoard(view, definitions).map((quest): QuestRow => ({ kind: "done", quest })),
   ];
 }
 
@@ -94,13 +127,14 @@ export function rewardsLine(rewards: QuestRewards): string | undefined {
 
 /**
  * The offer card's pages (R55): the giver's offer line page by page; on the last, a refusal's words right
- * under it when there is one, then the quest's name, each objective (its count after a colon when more
- * than one) and its quest rewards.
+ * under it when there is one, then the quest's name, a board quest's "Posted by" line when it has a poster
+ * (FS-S7HGK R21), each objective (its count after a colon when more than one) and its quest rewards.
  */
 export function offerPages(quest: QuestDef, refusal?: string): string[] {
   const objectives = quest.objectives.map((o) => (o.count > 1 ? `${o.label}: ${o.count}` : o.label));
   const rewards = rewardsLine(quest.rewards);
-  return pagesOf(quest.quest_lines.offer, [quest.name, ...objectives, ...(rewards ? ["", rewards] : [])], refusal);
+  const poster = postedBy(quest);
+  return pagesOf(quest.quest_lines.offer, [quest.name, ...(poster ? [poster] : []), ...objectives, ...(rewards ? ["", rewards] : [])], refusal);
 }
 
 /** The turn-in card's pages (R55): the turn-in line; on the last, a refusal's words right under it, the quest's name and its quest rewards. */
@@ -123,8 +157,8 @@ export function progressPages(held: HeldQuestView): string[] {
 /** The commands a quest card sends, whose refusals it shows and clears (R55). */
 const CARD_COMMANDS: readonly QuestCommand[] = [ActionType.AcceptQuest, ActionType.TurnInQuest];
 
-/** One page of a quest's card: which quest, which card, and which of its pages (0 the first). */
-type QuestPage = { kind: QuestRow["kind"]; questId: string; passage: number };
+/** One page of a quest's card: which quest, which card, and which of its pages (0 the first). A done row opens none. */
+type QuestPage = { kind: Exclude<QuestRow["kind"], "done">; questId: string; passage: number };
 
 /** Which page of the conversation is up: the NPC's own (one of its pages), or a page of one quest's card. */
 type Page<H, P> = { kind: "npc"; own: Dialogue<H, P> } | QuestPage;
@@ -132,12 +166,16 @@ type Page<H, P> = { kind: "npc"; own: Dialogue<H, P> } | QuestPage;
 /** The one choice of the talk and in-progress cards' last page (R55): close it. */
 const FAREWELL = { id: "farewell", label: "Farewell", register: "cancel" } as const;
 
-/** How a quest row is labelled on the NPC's card (R55): an offer or a talk by its name, a held quest with its state. */
+/**
+ * How a quest row is labelled on the NPC's card (R55): an offer or a talk by its name, a held quest with its
+ * state, a board quest done in the current period as done (FS-S7HGK R22).
+ */
 const ROW_LABEL: Record<QuestRow["kind"], (name: string) => string> = {
   offer: (name) => name,
   ready: (name) => `${name} (ready to turn in)`,
   talk: (name) => name,
   progress: (name) => `${name} (in progress)`,
+  done: (name) => `${name} (done)`,
 };
 
 /** The conversation open now: whose, its first page (the one a quest card turns back to), and what is shown. */
@@ -265,6 +303,10 @@ export class QuestTalk<H, P> {
       return next ? { ...choice, next: (host) => this.enter(npcId, first, { kind: "npc", own: next(host) }) } : choice;
     });
     const rows = questRows(this.quests.view(), npcId, this.definitions).map((row): DialogueChoice<H, P> => {
+      if (row.kind === "done") {
+        // the notice board's done row only tells: faint, never picked, nothing sent (FS-S7HGK R22)
+        return { id: `done-${row.quest.id}`, label: ROW_LABEL.done(row.quest.name), register: "faint" };
+      }
       const quest = row.kind === "offer" ? row.quest : row.quest.definition;
       const id = quest.id;
       return {

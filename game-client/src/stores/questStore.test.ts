@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { QuestListPayload } from "@/assets/types/client";
 import { questGoldenFaults, type QuestDef } from "@/data/quests";
 import { HIDES_QUEST, LETTER_QUEST, QUEST_ITEM_FIXTURES, TWO_ITEMS_QUEST, fixtureDefinitions } from "@/data/questItems.fixture";
+import { BOARD_FIXTURES, ORE, TALLOW, WOLVES, boardDefinitions } from "@/data/boardQuests.fixture";
 import {
   anyReady,
   carriedQuestItems,
@@ -11,6 +12,7 @@ import {
   isQuestProgress,
   questLog,
   questRefusalOf,
+  questsDoneOnBoard,
   questsInProgressFor,
   questsOffered,
   questsReadyFor,
@@ -416,6 +418,23 @@ describe("the quest selectors (FS-VHYYH R49, R53, R54, R55; R9 client side)", ()
     });
     expect(questsOffered(s, "keeper", known)).toEqual([def]);
     expect(questsOffered(s, "warden", known)).toEqual([]);
+  });
+});
+
+describe("the notice board's done quests (FS-S7HGK R16, R22)", () => {
+  it("should hold the board fixtures to the golden's shape", () => {
+    expect(questGoldenFaults({ quests: BOARD_FIXTURES })).toEqual([]);
+  });
+
+  it("should give each id of board_done with its definition, in the server's order, dropping one the golden lacks (R9)", () => {
+    const view = { board_done: [ORE.id, "a_removed_notice", WOLVES.id] };
+    expect(questsDoneOnBoard(view, boardDefinitions)).toEqual([ORE, WOLVES]);
+    expect(questsDoneOnBoard({ board_done: [] }, boardDefinitions)).toEqual([]);
+  });
+
+  it("should read none done from a view without board_done", () => {
+    expect(questsDoneOnBoard({}, boardDefinitions)).toEqual([]);
+    expect(questsDoneOnBoard({ board_done: [TALLOW.id] }, boardDefinitions)).toEqual([TALLOW]);
   });
 });
 

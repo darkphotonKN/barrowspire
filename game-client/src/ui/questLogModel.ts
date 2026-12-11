@@ -6,12 +6,13 @@
  * turn-in NPC or its paying-out line with no controls, for the pane beside the list (R49, owner 2026-12-11);
  * whether each is tracked, and the Track control's hint while three are (owner 2026-12-11); held / cap, and
  * the words for an empty log. The client never counts: progress is the server's, as the
- * store holds it. Which quest is chosen is the UI's alone, never the store's. Pure, no Phaser:
+ * store holds it. A board quest with a poster shows "Posted by <name>" under its name in the pane (FS-S7HGK
+ * R21). Which quest is chosen is the UI's alone, never the store's. Pure, no Phaser:
  * `QuestLogPanel` draws it.
  */
 
 import { questLog, type QuestDefinitions, type QuestStoreState } from "@/stores/questStore";
-import { questDefinition, type QuestRewards } from "@/data/quests";
+import { postedBy, questDefinition, type QuestRewards } from "@/data/quests";
 import { npcName } from "@/data/npcNames";
 import { ActionType, type QuestState } from "@/assets/types/client";
 import { TRACK_CAP } from "@/stores/questTrackStore";
@@ -54,6 +55,8 @@ export interface QuestObjectiveLine {
 export interface QuestEntryView {
   id: string;
   name: string;
+  /** "Posted by <the poster's name>" under the name, for a board quest with a poster (FS-S7HGK R21); none. */
+  postedBy: string | null;
   description: string;
   /**
    * The quest's notes: each met objective's note, in the objectives' order, shown under the description; they grow
@@ -122,6 +125,7 @@ export function questLogView(
   const entries = questLog(source, definitions).map(({ definition, state, objectives }): QuestEntryView => ({
     id: definition.id,
     name: definition.name,
+    postedBy: postedBy(definition, named),
     description: definition.description,
     notes: definition.objectives.filter((o, i) => i < objectives.length && objectives[i].progress >= o.count).map((o) => o.note),
     state,

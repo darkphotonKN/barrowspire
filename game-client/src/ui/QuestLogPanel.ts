@@ -9,7 +9,8 @@
  * faintly. A press on a row chooses it, through the slot. Titles that do not fit fall onto further pages,
  * turned at the list's foot (the cap is 20, R21). With no quest held, the empty log's words stand in it.
  *
- * The pane, on the right: the chosen quest alone, as the log showed each quest before: its name; its ready
+ * The pane, on the right: the chosen quest alone, as the log showed each quest before: its name; a board
+ * quest's "Posted by" line under it (FS-S7HGK R21); its ready
  * mark naming its turn-in NPC, or its paying-out line (R49); its description and its notes under it, an
  * objective note for each objective met (owner, 2026-12-11); each objective's label and
  * `n / count`, a met one in the safe tone, and under a collecting objective not yet met its source line in
@@ -291,7 +292,8 @@ export class QuestLogPanel implements QuestLogPiece {
   }
 
   /**
-   * The chosen quest's words and controls, in one Layer masked by the pane (R49, R50): its name, its ready
+   * The chosen quest's words and controls, in one Layer masked by the pane (R49, R50): its name, a board
+   * quest's "Posted by" line (FS-S7HGK R21), its ready
    * mark or paying-out line, its description, its objectives, its rewards, and the Abandon or its confirm.
    */
   private buildPane(frame: QuestLogFrame, entry: QuestEntryView, view: QuestLogView): Pane {
@@ -324,6 +326,8 @@ export class QuestLogPanel implements QuestLogPiece {
     };
 
     y += line(entry.name, { px: 16, ink: palette.hudText, bold: true, wrap }).height + LINE_GAP;
+    // who pinned a board quest's notice, right under its name (FS-S7HGK R21)
+    if (entry.postedBy) y += line(entry.postedBy, { px: 12, ink: palette.hudLabel, italic: true, wrap }).height + LINE_GAP;
     if (entry.status) {
       const ready = entry.state === "ready_to_turn_in";
       y += line(entry.status, { px: 12, ink: ready ? palette.interactable : palette.hudLabel, italic: !ready, wrap }).height + LINE_GAP;
