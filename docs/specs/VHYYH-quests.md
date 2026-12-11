@@ -302,10 +302,11 @@ from the Warden ship with it so the engine can be played.
 
 ### H. Sample quests (content)
 
-61. Five quests ship: three given by and turned in to the Warden, a story given by and turned
-    in to the Gravedigger, and a one-conversation quest the Herbwife gives and the Cottar takes
-    (owner, 2026-12-11, at the browser check). Names, text and amounts are drafts and tunables. Each has its offer and turn-in lines; the kill quest also has an
-    in-progress line. None gives experience (owner, 2026-12-11), whatever the lines below say.
+61. Six quests ship: three given by and turned in to the Warden, a story given by and turned
+    in to the Gravedigger, a one-conversation quest the Herbwife gives and the Cottar takes, and
+    a field kill quest given by and turned in to the Ploughman (owner, 2026-12-11, at the browser
+    check). Names, text and amounts are drafts and tunables. Each has its offer and turn-in
+    lines; the kill quests also have an in-progress line. None gives experience (owner, 2026-12-11), whatever the lines below say.
     - A talk quest: speak with the Confessor. Gold and experience. It also has an in-progress
       line, and the Confessor's line for its objective. (Owner, 2026-12-11.)
     - A story quest: the Gravedigger asks who rang the chapel bell in the night; speak with the
@@ -317,7 +318,12 @@ from the Warden ship with it so the engine can be played.
       broke; the Cottar is both the talk and the turn-in, his line over three pages. Gold.
       (Owner, 2026-12-11.)
     - A kill quest: kill 10 of one monster archetype found on the Spire's first floor, chosen at
-      implementation. Gold, experience and one item.
+      implementation. Gold, experience and one item. The archetype is the Ghoul: the Bone Archer
+      first chosen stands only in a floor's few archer places, too few to hunt. (Owner,
+      2026-12-11, at the browser check.)
+    - A field kill quest: the Ploughman asks the player to kill 6 Boars in the Gentle Meadows,
+      the field the town's gate opens on. A field kill counts for the player who struck the
+      killing blow. Gold. (Owner, 2026-12-11, at the browser check.)
     - An escape quest, requiring the kill quest done: escape the Spire once. Gold and experience.
 
 ## User Stories

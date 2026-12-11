@@ -1,0 +1,30 @@
+# FS-VHYYH §H R61: the field sample (owner, 2026-12-11, at the browser check).
+# The Boar is the only creature of the Gentle Meadows, the field the town's
+# gate opens on (config/quests_test.go holds it there). A field kill counts
+# for the player who struck the killing blow. Names, text and amounts are
+# drafts.
+id: the_boars_in_the_barley
+name: The Boars in the Barley
+description: |-
+  Boars have come up out of the Meadows and are rooting through the
+  Ploughman's barley. Kill six of them.
+giver: ploughman
+objectives:
+  - kind: monster_killed
+    filter:
+      monster: boar
+    count: 6
+    label: Boars killed in the Meadows
+rewards:
+  gold: 60
+quest_lines:
+  offer:
+    - Boars. Out of the Meadows, every night this week.
+    - |-
+      Half the barley's turned over already. Kill six of them
+      and the rest'll think twice.
+  in_progress: |-
+    Still hearing them at night. Six, I said.
+  turn_in: |-
+    Quiet last night. First time in a week.
+    Here. It's what the barley would have fetched.

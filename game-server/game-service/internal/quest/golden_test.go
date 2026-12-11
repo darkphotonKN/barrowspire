@@ -29,8 +29,8 @@ var questsGoldenPath = filepath.Join("..", "..", "..", "..", "game-client", "src
 // item template the game holds (the wiring's own test holds them to the game's
 // real lists, config/quests_test.go).
 var goldenKnown = Known{
-	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar"},
-	Archetypes:    []string{"bone_archer"},
+	NPCs:          []string{"warden", "confessor", "gravedigger", "bellringer", "herbwife", "cottar", "ploughman"},
+	Archetypes:    []string{"ghoul", "boar"},
 	ItemTemplates: map[string]string{"aa900000-0000-0000-0000-000000000003": "Superior Heal Potion"},
 	BagCapacity:   30,
 }

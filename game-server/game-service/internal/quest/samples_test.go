@@ -17,12 +17,12 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "the_fever_broke", "thin_the_dead"}, ids(catalogue.All()))
+	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "the_boars_in_the_barley", "the_fever_broke", "thin_the_dead"}, ids(catalogue.All()))
 	for _, d := range catalogue.All() {
-		if d.ID == "the_bell_at_night" || d.ID == "the_fever_broke" {
+		if d.ID == "the_bell_at_night" || d.ID == "the_fever_broke" || d.ID == "the_boars_in_the_barley" {
 			continue
 		}
-		assert.Equal(t, "warden", d.Giver, "the Warden gives every sample but the story: %s", d.ID)
+		assert.Equal(t, "warden", d.Giver, "the Warden gives every sample but the town folk's: %s", d.ID)
 		assert.Equal(t, "warden", d.TurnIn, "and takes every one back: %s", d.ID)
 	}
 
@@ -47,7 +47,7 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	kill, _ := catalogue.Definition("thin_the_dead")
 	require.Len(t, kill.Objectives, 1)
 	assert.Equal(t, facts.KindMonsterKilled, kill.Objectives[0].Kind)
-	assert.Equal(t, map[string]string{facts.AttrMonster: "bone_archer"}, kill.Objectives[0].Filter)
+	assert.Equal(t, map[string]string{facts.AttrMonster: "ghoul"}, kill.Objectives[0].Filter)
 	assert.Equal(t, 10, kill.Objectives[0].Count)
 	assert.Equal(t, 150, kill.Rewards.Gold)
 	assert.Zero(t, kill.Rewards.Experience, "the samples give no experience")
@@ -82,4 +82,22 @@ func TestLoad_ShippedDefinitions_TheFeverBroke_IsTheCottarsOwn(t *testing.T) {
 	assert.Len(t, fever.Objectives[0].Line, 3, "the Cottar's line runs over three pages")
 	assert.Equal(t, Rewards{Gold: 40}, fever.Rewards)
 	assert.Empty(t, fever.Prerequisites.Quests)
+}
+
+// The field sample (owner, 2026-12-11): the Ploughman's boars, killed in the
+// Gentle Meadows, gold only.
+func TestLoad_ShippedDefinitions_TheBoarsInTheBarley_IsThePloughmans(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+
+	boars, ok := catalogue.Definition("the_boars_in_the_barley")
+	require.True(t, ok)
+	assert.Equal(t, "ploughman", boars.Giver)
+	assert.Equal(t, "ploughman", boars.TurnIn, "the Ploughman takes it back")
+	require.Len(t, boars.Objectives, 1)
+	assert.Equal(t, facts.KindMonsterKilled, boars.Objectives[0].Kind)
+	assert.Equal(t, map[string]string{facts.AttrMonster: "boar"}, boars.Objectives[0].Filter)
+	assert.Equal(t, 6, boars.Objectives[0].Count)
+	assert.Equal(t, Rewards{Gold: 60}, boars.Rewards)
+	assert.Empty(t, boars.Prerequisites.Quests)
 }

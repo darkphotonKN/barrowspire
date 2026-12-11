@@ -18,7 +18,7 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
   });
 
   it("should carry the sample quests (R61)", () => {
-    expect(QUESTS.map((q) => q.id)).toEqual(["a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "the_fever_broke", "thin_the_dead"]);
+    expect(QUESTS.map((q) => q.id)).toEqual(["a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "the_boars_in_the_barley", "the_fever_broke", "thin_the_dead"]);
   });
 
   it.each<[string, (file: any) => void, string]>([
@@ -38,8 +38,8 @@ describe("the quest golden file (FS-VHYYH R8)", () => {
     ["a filter value that is not a string", (f) => (f.quests[2].objectives[0].filter.monster = 3), "quests[2].objectives[0].filter"],
     ["negative gold", (f) => (f.quests[0].rewards.gold = -5), "quests[0].rewards.gold"],
     ["no experience", (f) => delete f.quests[0].rewards.experience, "quests[0].rewards.experience"],
-    ["an item with no quantity", (f) => delete f.quests[4].rewards.items[0].quantity, "quests[4].rewards.items[0].quantity"],
-    ["an item with no name", (f) => (f.quests[4].rewards.items[0].name = ""), "quests[4].rewards.items[0].name"],
+    ["an item with no quantity", (f) => delete f.quests[5].rewards.items[0].quantity, "quests[5].rewards.items[0].quantity"],
+    ["an item with no name", (f) => (f.quests[5].rewards.items[0].name = ""), "quests[5].rewards.items[0].name"],
     ["no offer line", (f) => delete f.quests[0].quest_lines.offer, "quests[0].quest_lines.offer"],
     ["an empty turn-in line", (f) => (f.quests[0].quest_lines.turn_in = ""), "quests[0].quest_lines.turn_in"],
     ["a turn-in line that is one string, not its pages", (f) => (f.quests[0].quest_lines.turn_in = "Good."), "quests[0].quest_lines.turn_in"],
@@ -70,7 +70,7 @@ describe("questDefinition (FS-VHYYH R8, R9)", () => {
   it("should read a quest's name, objectives, rewards and lines from the golden", () => {
     const quest = questDefinition("thin_the_dead")!;
     expect(quest.name).toBe("Thin the Dead");
-    expect(quest.objectives).toEqual([{ label: "Bone Archers put down", count: 10, kind: "monster_killed", filter: { monster: "bone_archer" } }]);
+    expect(quest.objectives).toEqual([{ label: "Ghouls put down", count: 10, kind: "monster_killed", filter: { monster: "ghoul" } }]);
     expect(quest.rewards.items).toEqual([{ template_id: "aa900000-0000-0000-0000-000000000003", name: "Superior Heal Potion", quantity: 1 }]);
     expect(quest.quest_lines.in_progress).toEqual([expect.any(String)]);
   });
