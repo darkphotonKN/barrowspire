@@ -93,7 +93,10 @@ export interface ShownDialogue {
 export type NoticeLook =
   | { readonly world: "hub" }
   | { readonly world: "field" }
-  | { readonly world: "run"; readonly backing: number };
+  | { readonly world: "run"; readonly backing: number }
+  // the town's and the field's line, said in a run: a quest notice's one look in every world
+  // (FS-VHYYH R57, owner 2026-12-11, at the quests browser check)
+  | { readonly world: "run"; readonly line: true };
 
 /**
  * World → UI: a passing notice, as plain data (A2 R33). It plays no sound (FS-WDM0X § Change, owner

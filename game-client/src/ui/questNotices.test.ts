@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import type { QuestListPayload, QuestRewardedPayload } from "@/assets/types/client";
-import { palette } from "@/utils/canvasPalette";
 import type { Notice, World, WorldReport } from "./uiBridge";
 import {
   createQuestNoticeChannel,
@@ -147,16 +146,14 @@ describe("isQuestRewarded (FS-VHYYH R47)", () => {
   });
 });
 
-describe("questNoticeLook (FS-VHYYH R57: each world's notice look)", () => {
+describe("questNoticeLook (FS-VHYYH R57: one look in every world, owner 2026-12-11)", () => {
   it("should be the town's line in the hub and the field's in a field", () => {
-    expect(questNoticeLook("progress", "hub")).toEqual({ world: "hub" });
-    expect(questNoticeLook("rewarded", "field")).toEqual({ world: "field" });
+    expect(questNoticeLook("hub")).toEqual({ world: "hub" });
+    expect(questNoticeLook("field")).toEqual({ world: "field" });
   });
 
-  it("should be the run's notification, progress on the neutral backing and the ready and reward lines on the success one", () => {
-    expect(questNoticeLook("progress", "run")).toEqual({ world: "run", backing: palette.hudPanel });
-    expect(questNoticeLook("ready", "run")).toEqual({ world: "run", backing: palette.safe });
-    expect(questNoticeLook("rewarded", "run")).toEqual({ world: "run", backing: palette.safe });
+  it("should be the same line in a run, never the run's coloured notification", () => {
+    expect(questNoticeLook("run")).toEqual({ world: "run", line: true });
   });
 });
 
@@ -177,7 +174,7 @@ describe("sayQuestNotices (FS-VHYYH R57: notices in the hub, a field and a run)"
 
     channel.say({ kind: "ready", text: "Thin the Dead is ready to turn in." });
 
-    expect(said).toEqual([{ text: "Thin the Dead is ready to turn in.", look: questNoticeLook("ready", world) }]);
+    expect(said).toEqual([{ text: "Thin the Dead is ready to turn in.", look: questNoticeLook(world) }]);
   });
 
   it("should say nothing while no world is reported, nor after it is stopped", () => {

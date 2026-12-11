@@ -23,6 +23,8 @@ import type { Notice, UiBridge, WorldReport } from "./uiBridge";
 
 /** The town's and the field's passing line: under the queue panel at the top centre, for 3.2 s. */
 const LINE_Y = 72;
+/** The same line said in a run stands where the run's notification does, clear of its top frames. */
+const RUN_LINE_Y = 100;
 const LINE_MS = 3200;
 /** Under the menu, over the corner row by being said after it (A2 R28). */
 const LINE_DEPTH = 1000;
@@ -77,9 +79,9 @@ export function drawNotice(
   view: Pick<CardView, "centerX"> = viewport,
 ): DrawnNotice {
   const { look } = notice;
-  if (look.world !== "run") {
+  if (look.world !== "run" || "line" in look) {
     const line = stage.add
-      .text(view.centerX, LINE_Y, notice.text, hudLine(BARROW_HEX.vellum))
+      .text(view.centerX, look.world === "run" ? RUN_LINE_Y : LINE_Y, notice.text, hudLine(BARROW_HEX.vellum))
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(LINE_DEPTH);

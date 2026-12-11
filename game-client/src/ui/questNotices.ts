@@ -17,7 +17,6 @@ import type {
   QuestRewardedPayload,
 } from "@/assets/types/client";
 import { questDefinition, type QuestDef } from "@/data/quests";
-import { palette } from "@/utils/canvasPalette";
 import type { NoticeLook, UiBridge, World } from "./uiBridge";
 
 /** What a quest notice says: an objective's count, a quest ready to turn in, or a turn-in's rewards. */
@@ -92,13 +91,12 @@ export function rewardedNotice(msg: QuestRewardedPayload, definitions: Definitio
 }
 
 /**
- * A quest notice's look in each world (A2 R33): the town's line, the field's, or the run's notification,
- * a count on the neutral HUD backing (the run's `waiting` tone) and a quest ready or rewarded on the
- * success backing (its `done` tone).
+ * A quest notice's look: the town's line in every world, a run's included, whatever the notice says
+ * (FS-VHYYH R57; owner, 2026-12-11, at the quests browser check: quest notices look the same
+ * everywhere, never the run's coloured notification).
  */
-export function questNoticeLook(kind: QuestNoticeKind, world: World): NoticeLook {
-  if (world !== "run") return { world };
-  return { world, backing: kind === "progress" ? palette.hudPanel : palette.safe };
+export function questNoticeLook(world: World): NoticeLook {
+  return world === "run" ? { world, line: true } : { world };
 }
 
 /** Where quest notices are said and heard: the socket says, the UI scene listens. */
@@ -136,7 +134,7 @@ export function sayQuestNotices(
 ): () => void {
   return channel.listen((notice) => {
     const world = bridge.world?.world;
-    if (world) bridge.notice({ text: notice.text, look: questNoticeLook(notice.kind, world) });
+    if (world) bridge.notice({ text: notice.text, look: questNoticeLook(world) });
   });
 }
 

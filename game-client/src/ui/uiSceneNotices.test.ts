@@ -172,6 +172,23 @@ describe("a notice drawn with today's look, place, depth and timing (FS-TQZ5J A2
   });
 });
 
+describe("a line said in a run (FS-VHYYH R57: quest notices look the same everywhere, owner 2026-12-11)", () => {
+  it("should draw the town's line, lower to clear the run's top frames, and take it down at 3.2 s", () => {
+    const s = aStage();
+    drawNotice(s.stage, town("In town."), () => {});
+    drawNotice(s.stage, { text: "In the Spire.", look: { world: "run", line: true } }, () => {});
+
+    const [inTown, inRun] = s.live();
+    expect(inRun.style).toEqual(inTown.style);
+    expect(inRun.depth).toBe(inTown.depth);
+    expect(inRun.y).toBeGreaterThan(inTown.y);
+    s.at(3199);
+    expect(s.live()).toHaveLength(2);
+    s.at(3200);
+    expect(s.live()).toEqual([]);
+  });
+});
+
 describe("the UI scene's notices, said by the world reported (FS-TQZ5J A2 R33, R34)", () => {
   /** A world as it reports itself. */
   const aWorld = (world: "hub" | "field" | "run"): WorldReport => ({

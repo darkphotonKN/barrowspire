@@ -302,6 +302,10 @@ from the Warden ship with it so the engine can be played.
     reaching the line's last page.)
 57. **Notices.** A notice line shows an objective's label and new progress when it advances, that
     a quest is ready to turn in when it becomes so, and what a turn-in gave.
+    - A quest notice looks the same in every world: the town's small line on its translucent
+      strip, held 3.2 s, in a run too (there a little lower, where the run's notification stands,
+      clear of the target and boss frames), never the run's coloured notification. Other notices
+      keep their own looks. (Owner, 2026-12-11, at the browser check.)
     - As a quest becomes ready to turn in, besides its notice line, a banner shows at the top
       centre of the screen: "QUEST COMPLETE" with the quest's name under it, a chime with it
       (its own `quest_complete`, a plucked D-major arpeggio landing on a soft bell, about 2 s, at
