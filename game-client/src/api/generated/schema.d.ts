@@ -365,7 +365,7 @@ export interface paths {
         };
         /**
          * List my letters
-         * @description Lists the signed-in member's mailbox: at most 50 non-expired letters addressed to them or to every member, newest first, each with its read and claim state. Each item enclosure is the item as it was when the letter was sent. The member is taken from the token.
+         * @description Lists the signed-in member's mailbox: the newest 50 letters addressed to them or to every member, newest first, each with its read and claim state. An expired letter (expiresAt past) stays: nothing on it can be taken and it counts in no summary number. An expired letter to every member stays only for a member who read or claimed it before it expired. Each item enclosure is the item as it was when the letter was sent. The member is taken from the token.
          */
         get: operations["list-my-letters"];
         put?: never;
@@ -407,7 +407,7 @@ export interface paths {
         put?: never;
         /**
          * Mark a letter read
-         * @description Marks one of the signed-in member's letters read. Repeating it changes nothing and succeeds. A letter not addressed to the member is 404; an expired one is refused LETTER_EXPIRED.
+         * @description Marks one of the signed-in member's letters read, an expired one included. Repeating it changes nothing and succeeds. A letter not addressed to the member is 404; an expired letter to every member that is not in their mailbox (not read or claimed before it expired) is refused LETTER_EXPIRED.
          */
         post: operations["mark-letter-read"];
         delete?: never;
@@ -1684,7 +1684,7 @@ export interface components {
             title: string;
         };
         LetterList: {
-            /** @description At most 50 non-expired letters, newest first. */
+            /** @description At most 50 letters, newest first, expired ones included. */
             letters: components["schemas"]["Letter"][];
         };
         ListEnvelope: {

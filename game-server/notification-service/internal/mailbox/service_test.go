@@ -22,14 +22,18 @@ type fakeRepo struct {
 	inserted  [][]Letter
 	insertErr error
 
-	listed    []MailboxLetter
-	listArgs  []any
-	summary   Summary
-	sumArgs   []any
-	found     *Letter
-	findErr   error
-	markedAt  []time.Time
-	markedFor []uuid.UUID
+	listed   []MailboxLetter
+	listArgs []any
+	summary  Summary
+	sumArgs  []any
+	found    *Letter
+	findErr  error
+	// inMailbox answers the expired-letter lookup (FS-1GZGD L2)
+	inMailbox     bool
+	inMailboxErr  error
+	inMailboxArgs []any
+	markedAt      []time.Time
+	markedFor     []uuid.UUID
 
 	// claim state rows by (letter, member); locked stands in for another
 	// claim holding the row lock
@@ -65,6 +69,11 @@ func (f *fakeRepo) Summary(_ context.Context, member uuid.UUID, now time.Time) (
 
 func (f *fakeRepo) FindAddressed(_ context.Context, _, _ uuid.UUID) (*Letter, error) {
 	return f.found, f.findErr
+}
+
+func (f *fakeRepo) InMailbox(_ context.Context, letterID, member uuid.UUID, now time.Time) (bool, error) {
+	f.inMailboxArgs = []any{letterID, member, now}
+	return f.inMailbox, f.inMailboxErr
 }
 
 func (f *fakeRepo) MarkRead(_ context.Context, _, member uuid.UUID, at time.Time) error {
@@ -520,12 +529,39 @@ func TestMarkLetterRead(t *testing.T) {
 		assert.Empty(t, repo.markedAt)
 	})
 
-	t.Run("expired is refused", func(t *testing.T) {
-		l := letterTo(&member, now.Add(-31*24*time.Hour))
-		l.ExpiresAt = now // expiry is the instant it stops being readable
+	t.Run("live letter asks nothing more", func(t *testing.T) {
+		l := letterTo(&member, now.Add(-time.Hour))
 		repo := &fakeRepo{found: &l}
+		require.NoError(t, newTestService(repo, &fakeItems{}).MarkLetterRead(context.Background(), l.ID, member))
+		assert.Empty(t, repo.inMailboxArgs, "only an expired letter needs the mailbox lookup")
+	})
+
+	// FS-1GZGD L5
+	t.Run("expired letter in the mailbox is read", func(t *testing.T) {
+		l := letterTo(&member, now.Add(-31*24*time.Hour))
+		l.ExpiresAt = now // expiry is the instant it stops being takeable
+		repo := &fakeRepo{found: &l, inMailbox: true}
+		require.NoError(t, newTestService(repo, &fakeItems{}).MarkLetterRead(context.Background(), l.ID, member))
+		assert.Equal(t, []any{l.ID, member, now}, repo.inMailboxArgs)
+		assert.Equal(t, []time.Time{now}, repo.markedAt)
+	})
+
+	t.Run("expired letter outside the mailbox is refused", func(t *testing.T) {
+		l := letterTo(nil, now.Add(-31*24*time.Hour))
+		l.ExpiresAt = now
+		repo := &fakeRepo{found: &l, inMailbox: false}
 		err := newTestService(repo, &fakeItems{}).MarkLetterRead(context.Background(), l.ID, member)
 		assertRefused(t, err, errcode.LetterExpired)
+		assert.Empty(t, repo.markedAt)
+	})
+
+	t.Run("a failed mailbox lookup fails the read", func(t *testing.T) {
+		l := letterTo(&member, now.Add(-31*24*time.Hour))
+		l.ExpiresAt = now
+		boom := errors.New("db down")
+		repo := &fakeRepo{found: &l, inMailboxErr: boom}
+		err := newTestService(repo, &fakeItems{}).MarkLetterRead(context.Background(), l.ID, member)
+		assert.ErrorIs(t, err, boom)
 		assert.Empty(t, repo.markedAt)
 	})
 }

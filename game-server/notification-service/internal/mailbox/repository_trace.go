@@ -51,6 +51,13 @@ func (_d RepositoryWithTracing) FinishClaim(ctx context.Context, tx sqlx.ExtCont
 	return _d.Repository.FinishClaim(ctx, tx, letterID, member)
 }
 
+// InMailbox implements Repository
+func (_d RepositoryWithTracing) InMailbox(ctx context.Context, letterID uuid.UUID, member uuid.UUID, now time.Time) (b1 bool, err error) {
+	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "mailbox.Repository.InMailbox")
+	defer func() { tracing.EndSpan(_span, err) }()
+	return _d.Repository.InMailbox(ctx, letterID, member, now)
+}
+
 // InsertLetters implements Repository
 func (_d RepositoryWithTracing) InsertLetters(ctx context.Context, tx sqlx.ExtContext, letters []Letter) (err error) {
 	ctx, _span := otel.Tracer(_d._instance).Start(ctx, "mailbox.Repository.InsertLetters")

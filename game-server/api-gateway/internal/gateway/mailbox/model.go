@@ -21,7 +21,7 @@ type MailboxSummary struct {
 
 // LetterList is the signed-in member's mailbox.
 type LetterList struct {
-	Letters []Letter `json:"letters" nullable:"false" doc:"At most 50 non-expired letters, newest first."`
+	Letters []Letter `json:"letters" nullable:"false" doc:"At most 50 letters, newest first, expired ones included."`
 }
 
 // Letter is one letter as the signed-in member reads it.

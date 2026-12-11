@@ -102,16 +102,27 @@ func (row letterRow) letter() (Letter, error) {
 // them, or to every member. $1 is the member.
 const addressedTo = `(l.member_id = $1 OR l.member_id IS NULL)`
 
-// ListLetters reads a member's mailbox: the newest limit non-expired letters
-// addressed to them or to all, each with the member's read and claim state.
-// No state row reads as unread and unclaimed (R6).
+// inMailbox is the one definition of a member's mailbox (FS-1GZGD L2, L3):
+// the letters addressed to them that are not expired at $2, or, expired, are
+// addressed to the member alone or are a broadcast they hold a state row for
+// (they read or claimed it before it expired), so a later signup never sees
+// a broadcast they could never take. It reads every letter l with the
+// member's state row s, if any; $1 is the member, $2 now. Every query that
+// asks what is in a mailbox builds on it.
+const inMailbox = `
+	FROM letters l
+	LEFT JOIN letter_states s ON s.letter_id = l.id AND s.member_id = $1
+	WHERE ` + addressedTo + `
+	  AND (l.expires_at > $2 OR l.member_id = $1 OR s.letter_id IS NOT NULL)`
+
+// ListLetters reads a member's mailbox: its newest limit letters, expired or
+// not, each with the member's read and claim state. No state row reads as
+// unread and unclaimed (R6). A reader tells an expired letter by its
+// ExpiresAt.
 func (r *repository) ListLetters(ctx context.Context, member uuid.UUID, now time.Time, limit int) ([]MailboxLetter, error) {
 	query := `
 	SELECT l.id, l.title, l.body, l.sender, l.member_id, l.enclosures, l.sent_at, l.expires_at,
-	       s.read_at, COALESCE(s.claim_state, 'unclaimed') AS claim_state
-	FROM letters l
-	LEFT JOIN letter_states s ON s.letter_id = l.id AND s.member_id = $1
-	WHERE ` + addressedTo + ` AND l.expires_at > $2
+	       s.read_at, COALESCE(s.claim_state, 'unclaimed') AS claim_state` + inMailbox + `
 	ORDER BY l.sent_at DESC, l.id DESC
 	LIMIT $3`
 
@@ -135,7 +146,8 @@ func (r *repository) ListLetters(ctx context.Context, member uuid.UUID, now time
 	return letters, nil
 }
 
-// Summary counts a member's non-expired letters (R9, S6). A letter holds
+// Summary counts the non-expired letters of a member's mailbox (R9, S6):
+// an expired letter counts nowhere, read or unread (L4). A letter holds
 // unclaimed enclosures while it has any and its claim is not 'claimed'.
 func (r *repository) Summary(ctx context.Context, member uuid.UUID, now time.Time) (Summary, error) {
 	query := `
@@ -143,10 +155,8 @@ func (r *repository) Summary(ctx context.Context, member uuid.UUID, now time.Tim
 		SELECT l.sent_at,
 		       s.read_at IS NULL AS unread,
 		       jsonb_array_length(l.enclosures) > 0
-		         AND COALESCE(s.claim_state, 'unclaimed') <> 'claimed' AS unclaimed
-		FROM letters l
-		LEFT JOIN letter_states s ON s.letter_id = l.id AND s.member_id = $1
-		WHERE ` + addressedTo + ` AND l.expires_at > $2
+		         AND COALESCE(s.claim_state, 'unclaimed') <> 'claimed' AS unclaimed` + inMailbox + `
+		  AND l.expires_at > $2
 	)
 	SELECT COUNT(*) FILTER (WHERE unread)                AS unread,
 	       COUNT(*) FILTER (WHERE unclaimed)             AS unclaimed,
@@ -170,6 +180,19 @@ func (r *repository) Summary(ctx context.Context, member uuid.UUID, now time.Tim
 		summary.NewestLetterAt = &newest
 	}
 	return summary, nil
+}
+
+// InMailbox answers whether the letter is in the member's mailbox at now
+// (inMailbox): false for a letter not addressed to them, an unknown one, and
+// an expired broadcast they hold no state row for.
+func (r *repository) InMailbox(ctx context.Context, letterID, member uuid.UUID, now time.Time) (bool, error) {
+	query := `SELECT EXISTS (SELECT 1` + inMailbox + ` AND l.id = $3)`
+
+	var in bool
+	if err := sqlx.GetContext(ctx, r.db, &in, query, member, now, letterID); err != nil {
+		return false, fmt.Errorf("look up letter %s in the mailbox of member %s: %w", letterID, member, err)
+	}
+	return in, nil
 }
 
 // FindAddressed reads one letter if it is addressed to member or to every

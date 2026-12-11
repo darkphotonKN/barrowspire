@@ -178,8 +178,9 @@ const (
 	// distinct ids. FS-1GZGD A6, R47.
 	LetterRecipientsInvalid Code = "LETTER_RECIPIENTS_INVALID"
 
-	// LetterExpired: the letter is past its expiry, so no write may touch it.
-	// FS-1GZGD R5.
+	// LetterExpired: the letter is past its expiry, so nothing on it can be
+	// taken, and a mark read of an expired broadcast outside the member's
+	// mailbox is refused. FS-1GZGD R5, L1, L5.
 	LetterExpired Code = "LETTER_EXPIRED"
 
 	// NothingToClaim: the letter has no enclosures. FS-1GZGD R13.
