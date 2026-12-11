@@ -260,6 +260,14 @@ from the Warden ship with it so the engine can be played.
     check: opening the card used to report it, and the Confessor said nothing about the quest.)
 57. **Notices.** A notice line shows an objective's label and new progress when it advances, that
     a quest is ready to turn in when it becomes so, and what a turn-in gave.
+    - As a quest becomes ready to turn in, besides its notice line, a banner shows at the top
+      centre of the screen: "QUEST COMPLETE" with the quest's name under it, a chime with it
+      (the loaded `notify_important`; no new sound file), settling in over about 0.2 s,
+      standing about 2.5 s and fading. It shows in the hub, a field and a run, over the HUD and
+      under every window, and takes no input. Quests made ready in quick succession show one
+      after another, never overlapping. Only the live progress message that makes a quest ready
+      shows it: never the quest list sent at a seat or a reconnect, nor a turn-in. (Owner,
+      2026-12-11, at the browser check.)
 58. Quest state lives in a client store fed by the quest messages; the log, the icon's mark, the
     markers and the dialogue rows read it (ADR-0085 D2). The client never counts a fact itself.
 59. Quest names, descriptions, labels and quest lines come from the golden file (R8).
@@ -453,6 +461,9 @@ Client
       line, reports the talk and meets the objective; opening the card alone reports nothing.
 - [ ] Accepting and turning in from the card work, and a refusal's words show on the card.
 - [ ] Notices show on progress, on ready, and on turn-in.
+- [ ] A quest becoming ready shows the "QUEST COMPLETE" banner with its name at the top centre,
+      with its chime, in the hub, a field and a run; several made ready at once show one after
+      another; a seat's or a reconnect's quest list and a turn-in show none.
 - [ ] The controls panel lists J.
 - [ ] Owner check: the contact sheet of the icon beside the two existing scroll shapes, and the
       three sample quests played from accept to turn-in in the browser.

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "eventemitter3";
 import type { RecordView } from "@/ui/settlement";
+import type { QuestNotice } from "@/ui/questNotices";
 
 // Only the UI scene's own config and its fit are under test: a Phaser stand-in whose Scene records
 // the config it was made with, and the scene plugin base ViewportFit extends.
@@ -433,6 +434,7 @@ const { Viewport } = await import("@/render/viewport/viewport");
 const { GameUiBridge, NO_FACTS, lendUiBridge } = await import("@/ui/uiBridge");
 const { cornerIconFrame } = await import("@/ui/hudCornerLayout");
 const { questNotices } = await import("@/ui/questNotices");
+const { QUEST_BANNER } = await import("@/ui/questBannerModel");
 
 /** A camera that records its size and zoom as the viewport fits it. */
 function camera() {
@@ -886,19 +888,49 @@ describe("the UI scene's corner row (FS-TQZ5J R6, R13; I-TQZ5J-3)", () => {
     });
 
     // FS-VHYYH R57: a quest notice the socket says is drawn as the reported world's notices are. The
-    // channel is the app's, which every earlier test's scene still hears, so this scene's ear is caught.
-    it.each(["hub", "field", "run"] as const)("should draw a quest notice said on the quest notice channel in the %s", (world) => {
-      let hear: ((notice: { kind: "progress"; text: string }) => void) | undefined;
+    // channel is the app's, which every earlier test's scene still hears, so this scene's ears are caught.
+    const hearing = (world: "hub" | "field" | "run") => {
+      const ears: ((notice: QuestNotice) => void)[] = [];
       const listen = vi.spyOn(questNotices, "listen").mockImplementation((listener) => {
-        hear = listener;
+        ears.push(listener);
         return () => {};
       });
-      const { labels } = created(world);
+      const made = created(world);
       listen.mockRestore();
+      const hear = (notice: QuestNotice) => ears.forEach((ear) => ear(notice));
+      return { ...made, hear };
+    };
 
-      hear?.({ kind: "progress", text: "Bone Archers put down: 4 / 10" });
+    it.each(["hub", "field", "run"] as const)("should draw a quest notice said on the quest notice channel in the %s", (world) => {
+      const { labels, hear } = hearing(world);
+
+      hear({ kind: "progress", text: "Bone Archers put down: 4 / 10" });
 
       expect(shown(labels)).toEqual(["Bone Archers put down: 4 / 10"]);
+    });
+
+    // FS-VHYYH R57 (owner, 2026-12-11, at the browser check): a quest made ready shows its notice line and,
+    // at the top centre, the quest complete banner, on the UI scene's clock, in every world.
+    it.each(["hub", "field", "run"] as const)("should draw the quest complete banner beside the ready line in the %s", (world) => {
+      const { labels, hear, timers } = hearing(world);
+
+      hear({ kind: "ready", text: "Bone Archers put down: 10 / 10. Thin the Dead is ready to turn in.", quest: "Thin the Dead" });
+
+      expect(shown(labels)).toEqual([
+        "Bone Archers put down: 10 / 10. Thin the Dead is ready to turn in.",
+        QUEST_BANNER.title,
+        "Thin the Dead",
+      ]);
+      expect(timers.map((t) => t.ms)).toContain(QUEST_BANNER.enterMs + QUEST_BANNER.holdMs);
+    });
+
+    it("should draw no banner for an objective's progress or a turn-in", () => {
+      const { labels, hear } = hearing("field");
+
+      hear({ kind: "progress", text: "Bone Archers put down: 4 / 10" });
+      hear({ kind: "rewarded", text: "Thin the Dead turned in." });
+
+      expect(shown(labels)).not.toContain(QUEST_BANNER.title);
     });
   });
 });

@@ -956,7 +956,10 @@ describe("SocketManager quests (FS-VHYYH R25, R28, R29, R58: the socket feeds th
     old.receive({ action: "quest_progress", payload: { quest_id: "thin_the_dead", objective: 0, progress: 10, state: "ready_to_turn_in" } });
     stop();
 
-    expect(said).toEqual([{ kind: "ready", text: "Bone Archers put down: 10 / 10. Thin the Dead is ready to turn in." }]);
+    // the ready notice names its quest: the quest complete banner's words (R57, owner 2026-12-11)
+    expect(said).toEqual([
+      { kind: "ready", text: "Bone Archers put down: 10 / 10. Thin the Dead is ready to turn in.", quest: "Thin the Dead" },
+    ]);
     expect(useQuestStore.getState().held[0].state).toBe("ready_to_turn_in");
   });
 

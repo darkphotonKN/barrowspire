@@ -25,6 +25,8 @@ import { UiDialogueSlot, handKeys } from "@/ui/uiSceneDialogue";
 import { UiMenuSlot } from "@/ui/uiSceneMenu";
 import { UiNoticeLayer, drawNotice } from "@/ui/uiSceneNotices";
 import { sayQuestNotices } from "@/ui/questNotices";
+import { drawQuestBanner } from "@/ui/QuestBanner";
+import { UiQuestBannerSlot, hearQuestBanners } from "@/ui/uiSceneQuestBanner";
 import { UiPartySlot, partyPanelWiring, partyPromptWiring, type PartyPieces } from "@/ui/uiSceneParty";
 import { UiScenePointer } from "@/ui/uiScenePointer";
 import { UiGearSlot, type GearKey } from "@/ui/uiSceneGear";
@@ -617,6 +619,14 @@ export class UIScene extends Phaser.Scene {
     const notices = new UiNoticeLayer(bridge, (notice, gone) => drawNotice(this, notice, gone));
     // the quest notices, said by the socket in any world, each in the reported world's look (FS-VHYYH R57)
     const stopQuestNotices = sayQuestNotices(bridge);
+    // the quest complete banner at the top centre as a quest becomes ready, beside its notice line, in any
+    // world, over the HUD and under every window, one at a time (FS-VHYYH R57, owner 2026-12-11)
+    const banners = new UiQuestBannerSlot(
+      bridge,
+      (name, gone) => drawQuestBanner(this, name, gone),
+      (ms, run) => this.time.delayedCall(ms, run),
+    );
+    const stopBanners = hearQuestBanners(banners, bridge);
     this.menu = menu;
     this.corner = corner;
     this.dialogue = dialogue;
@@ -689,6 +699,7 @@ export class UIScene extends Phaser.Scene {
       book.relayout();
       quests.relayout();
       tracker.relayout();
+      banners.relayout();
       record.relayout();
       controls.relayout();
       badge.relayout();
@@ -697,6 +708,8 @@ export class UIScene extends Phaser.Scene {
       stop();
       stopScreen();
       stopQuestNotices();
+      stopBanners();
+      banners.destroy();
       menu.close();
       dialogue.close();
       notices.clear();
