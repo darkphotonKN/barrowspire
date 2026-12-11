@@ -23,6 +23,9 @@ import { useMailboxStore } from "@/stores/mailboxStore";
 import { isQuestList, isQuestProgress, questRefusalOf, useQuestStore } from "@/stores/questStore";
 import { isQuestRewarded, progressNotice, questNotices, rewardedNotice } from "@/ui/questNotices";
 
+/** The chat system line's code for what a quest turn-in gave. */
+const QUEST_REWARDED_CHAT_CODE = "quest_rewarded";
+
 export type ConnectionStatus =
   | "disconnected"
   | "connecting"
@@ -469,9 +472,13 @@ export class SocketManager {
       questNotices.say(progressNotice(before, data.payload));
       this.listeners.get(data.action)?.(data.payload);
     } else if (data.action === "quest_rewarded") {
-      // What a turn-in gave, after the quest list that moved it (R47): only a notice line (R57).
+      // What a turn-in gave, after the quest list that moved it (R47): a notice line (R57), and the same
+      // words kept in the chat window as a system line, so what was given can be read again (owner,
+      // 2026-12-11, at the I-VHYYH-19 browser check).
       if (!isQuestRewarded(data.payload)) return;
-      questNotices.say(rewardedNotice(data.payload));
+      const rewarded = rewardedNotice(data.payload);
+      questNotices.say(rewarded);
+      if (rewarded) useChatStore.getState().notice({ code: QUEST_REWARDED_CHAT_CODE, text: rewarded.text });
       this.listeners.get(data.action)?.(data.payload);
     } else if (data.action === "floor_map") {
       // A run floor's layout, once per floor: the store keeps it for whichever run scene is up or
