@@ -119,6 +119,47 @@
       }
     },
     {
+      "id": "the_fever_broke",
+      "name": "The Fever Broke",
+      "description": "The Cottar's boy has lain three days in a fever. The Herbwife has\nsat with him, and she cannot leave the pot.\n\nTell the Cottar what she told you.",
+      "giver": "herbwife",
+      "turn_in": "cottar",
+      "prerequisites": {
+        "quests": [],
+        "min_level": 0
+      },
+      "objectives": [
+        {
+          "label": "Tell the Cottar about his boy",
+          "count": 1,
+          "kind": "npc_talked",
+          "filter": {
+            "npc": "cottar"
+          },
+          "line": [
+            "You've come from the Herbwife. I can see it on you.",
+            "Say it plain. I've had three days of waiting.",
+            "Broke before dawn? He's sleeping?\nThen he'll live. Gods. He'll live."
+          ]
+        }
+      ],
+      "rewards": {
+        "gold": 40,
+        "experience": 0,
+        "items": []
+      },
+      "quest_lines": {
+        "offer": [
+          "The Cottar's boy. The fever broke an hour before dawn.",
+          "I can't leave the pot, and he's been out by the barley\nsince yesterday, afraid to come and ask. Go and tell him."
+        ],
+        "turn_in": [
+          "I've not much. It was put by for the burying.",
+          "Take it. I'll not need it now."
+        ]
+      }
+    },
+    {
       "id": "thin_the_dead",
       "name": "Thin the Dead",
       "description": "Bone Archers hold the Spire's lower halls and shoot down anyone\nwho comes through. Put ten of them down.",

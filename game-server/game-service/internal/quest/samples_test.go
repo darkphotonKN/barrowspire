@@ -17,9 +17,9 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 	catalogue, err := Load(goldenKnown)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "thin_the_dead"}, ids(catalogue.All()))
+	assert.Equal(t, []string{"a_word_with_the_confessor", "come_back_alive", "the_bell_at_night", "the_fever_broke", "thin_the_dead"}, ids(catalogue.All()))
 	for _, d := range catalogue.All() {
-		if d.ID == "the_bell_at_night" {
+		if d.ID == "the_bell_at_night" || d.ID == "the_fever_broke" {
 			continue
 		}
 		assert.Equal(t, "warden", d.Giver, "the Warden gives every sample but the story: %s", d.ID)
@@ -64,4 +64,22 @@ func TestLoad_ShippedDefinitions_AreTheSamples(t *testing.T) {
 		assert.NotEmpty(t, d.Lines.Offer, d.ID)
 		assert.NotEmpty(t, d.Lines.TurnIn, d.ID)
 	}
+}
+
+// The one-conversation sample (owner, 2026-12-11): the Herbwife gives it, and
+// the Cottar is both the talk and the turn-in, his line over three pages.
+func TestLoad_ShippedDefinitions_TheFeverBroke_IsTheCottarsOwn(t *testing.T) {
+	catalogue, err := Load(goldenKnown)
+	require.NoError(t, err)
+
+	fever, ok := catalogue.Definition("the_fever_broke")
+	require.True(t, ok)
+	assert.Equal(t, "herbwife", fever.Giver)
+	assert.Equal(t, "cottar", fever.TurnIn)
+	require.Len(t, fever.Objectives, 1)
+	assert.Equal(t, facts.KindNPCTalked, fever.Objectives[0].Kind)
+	assert.Equal(t, map[string]string{facts.AttrNPC: "cottar"}, fever.Objectives[0].Filter)
+	assert.Len(t, fever.Objectives[0].Line, 3, "the Cottar's line runs over three pages")
+	assert.Equal(t, Rewards{Gold: 40}, fever.Rewards)
+	assert.Empty(t, fever.Prerequisites.Quests)
 }

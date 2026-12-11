@@ -1,0 +1,37 @@
+# FS-VHYYH §H R61: a one-conversation sample, for the owner's check of paged
+# talk (owner, 2026-12-11, at the browser check). The Herbwife gives it; the
+# Cottar is both whom to tell and whom to turn it in to, so one visit to him
+# meets it and a second word with him pays it. Names, text and amounts are
+# drafts.
+id: the_fever_broke
+name: The Fever Broke
+description: |-
+  The Cottar's boy has lain three days in a fever. The Herbwife has
+  sat with him, and she cannot leave the pot.
+
+  Tell the Cottar what she told you.
+giver: herbwife
+turn_in: cottar
+objectives:
+  - kind: npc_talked
+    filter:
+      npc: cottar
+    count: 1
+    label: Tell the Cottar about his boy
+    line:
+      - You've come from the Herbwife. I can see it on you.
+      - Say it plain. I've had three days of waiting.
+      - |-
+        Broke before dawn? He's sleeping?
+        Then he'll live. Gods. He'll live.
+rewards:
+  gold: 40
+quest_lines:
+  offer:
+    - The Cottar's boy. The fever broke an hour before dawn.
+    - |-
+      I can't leave the pot, and he's been out by the barley
+      since yesterday, afraid to come and ask. Go and tell him.
+  turn_in:
+    - I've not much. It was put by for the burying.
+    - Take it. I'll not need it now.
