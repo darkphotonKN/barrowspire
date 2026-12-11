@@ -43,6 +43,7 @@ type questRow struct {
 	Progress    pq.Int64Array `db:"progress"`
 	Completion  int           `db:"completion"`
 	Acceptance  uuid.UUID     `db:"acceptance_id"`
+	Attempted   bool          `db:"reward_attempted"`
 }
 
 // Load is every quest state the character has, done ones included, in quest
@@ -50,7 +51,8 @@ type questRow struct {
 func (r *Repository) Load(ctx context.Context, characterID uuid.UUID) ([]StoredQuest, error) {
 	var rows []questRow
 	err := r.db.SelectContext(ctx, &rows, `
-		SELECT character_id, quest_id, member_id, state, progress, completion, acceptance_id
+		SELECT character_id, quest_id, member_id, state, progress, completion, acceptance_id,
+			reward_attempted_at IS NOT NULL AS reward_attempted
 		FROM quest_states
 		WHERE character_id = $1
 		ORDER BY quest_id`, characterID)
@@ -67,7 +69,7 @@ func (r *Repository) Load(ctx context.Context, characterID uuid.UUID) ([]StoredQ
 		quests = append(quests, StoredQuest{
 			CharacterID: row.CharacterID, MemberID: row.MemberID, QuestID: row.QuestID,
 			State: State(row.State), Progress: progress, Completion: row.Completion,
-			AcceptanceID: row.Acceptance,
+			AcceptanceID: row.Acceptance, RewardAttempted: row.Attempted,
 		})
 	}
 	return quests, nil
@@ -95,7 +97,8 @@ func (r *Repository) Accept(ctx context.Context, quest StoredQuest) (bool, error
 * AcceptAgain turns the character's done row of a board quest into quest, a
 * fresh instance, in one conditional write (FS-S7HGK §C R11, ADR-0127
 * Decision 3): its state, progress, completion number and acceptance id are
-* quest's, and it is accepted now. It applies only while the row is still
+* quest's, it is accepted now, and no reward of it has been attempted
+* (ADR-0129). It applies only while the row is still
 * done under completion number doneUnder, the one the tracker read; stored
 * false, writing nothing, otherwise. Two accepts racing for one done row, on
 * two pods, are serialised by the row's lock: the second finds it no longer
@@ -110,7 +113,7 @@ func (r *Repository) AcceptAgain(ctx context.Context, quest StoredQuest, doneUnd
 	result, err := r.db.ExecContext(ctx, `
 		UPDATE quest_states
 		SET member_id = $3, state = $4, progress = $5, completion = $6, acceptance_id = $7,
-			accepted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+			accepted_at = CURRENT_TIMESTAMP, reward_attempted_at = NULL, updated_at = CURRENT_TIMESTAMP
 		WHERE character_id = $1 AND quest_id = $2 AND state = $8 AND completion = $9`,
 		quest.CharacterID, quest.QuestID, quest.MemberID, string(quest.State), progress, quest.Completion, quest.AcceptanceID,
 		string(StateDone), doneUnder)
@@ -314,17 +317,41 @@ func (r *Repository) WithdrawInProgress(ctx context.Context, c Completion) (bool
 }
 
 /**
-* WithdrawReady deletes the completion's quest, a board quest whose period
-* has ended, while it is ready to turn in under that completion number, and
-* writes letter, its whole reward, to the outbox as a mail.letter.requested
-* under the letter's own id, in one transaction (FS-S7HGK §Change X9, X11;
-* ADR-0128 Decision 3). A nil letter, a quest with nothing to enclose,
-* deletes alone. withdrawn false, writing nothing, when the row has moved: a
-* turn-in began and it is paying out, abandoned, or taken again.
+* MarkRewardAttempted marks the completion's quest as one whose reward a
+* turn-in is about to call for, while it is ready to turn in under that
+* completion number (ADR-0129); a mark already there is kept. marked false,
+* writing nothing, when the row has moved: withdrawn, paying out, abandoned,
+* or taken again. A turn-in calls no service before it is marked.
 *
-* The delete takes the row's lock, as BeginPayout's update does, and each
-* re-reads the row once the other commits: of a withdrawal and a turn-in
-* racing for one ready row, on two pods, exactly one applies. Its earlier
+* The update takes the row's lock, as WithdrawReady's delete does: of a mark
+* and a withdrawal racing for one ready row, on two pods, exactly one applies.
+**/
+func (r *Repository) MarkRewardAttempted(ctx context.Context, c Completion) (bool, error) {
+	result, err := r.db.ExecContext(ctx, `
+		UPDATE quest_states
+		SET reward_attempted_at = COALESCE(reward_attempted_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP
+		WHERE character_id = $1 AND quest_id = $2 AND completion = $3 AND state = $4`,
+		c.CharacterID, c.QuestID, c.Number, string(StateReady))
+	if err != nil {
+		return false, fmt.Errorf("mark the reward of quest %s completion %d attempted for %s: %w", c.QuestID, c.Number, c.CharacterID, err)
+	}
+	return affectedOne(result)
+}
+
+/**
+* WithdrawReady deletes the completion's quest, a board quest whose period
+* has ended, while it is ready to turn in under that completion number and
+* no turn-in has attempted its reward, and writes letter, its whole reward,
+* to the outbox as a mail.letter.requested under the letter's own id, in one
+* transaction (FS-S7HGK §Change X9, X11; ADR-0128 Decision 3, ADR-0129). A
+* nil letter, a quest with nothing to enclose, deletes alone. withdrawn
+* false, writing nothing, when the row has moved: a turn-in marked it or
+* began and it is paying out, abandoned, or taken again.
+*
+* The delete takes the row's lock, as BeginPayout's and MarkRewardAttempted's
+* updates do, and each re-reads the row once the other commits: of a
+* withdrawal and a turn-in racing for one ready row, on two pods, exactly one
+* applies. Its earlier
 * completions' owed-reward rows go with the row (ON DELETE CASCADE), as an
 * abandon's do.
 **/
@@ -332,7 +359,8 @@ func (r *Repository) WithdrawReady(ctx context.Context, c Completion, letter *Ma
 	err = r.inTx(ctx, func(tx *sqlx.Tx) error {
 		result, err := tx.ExecContext(ctx, `
 			DELETE FROM quest_states
-			WHERE character_id = $1 AND quest_id = $2 AND completion = $3 AND state = $4`,
+			WHERE character_id = $1 AND quest_id = $2 AND completion = $3 AND state = $4
+			  AND reward_attempted_at IS NULL`,
 			c.CharacterID, c.QuestID, c.Number, string(StateReady))
 		if err != nil {
 			return err

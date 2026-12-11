@@ -243,6 +243,10 @@ func (f *fakeStore) withdraw(c Completion, from State, letter *MailboxLetterRequ
 	if !exists || row.State != from || row.Completion != c.Number {
 		return false, nil
 	}
+	if from == StateReady && row.RewardAttempted {
+		// a turn-in's reward call may have landed (ADR-0129)
+		return false, nil
+	}
 	delete(f.rows[c.CharacterID], c.QuestID)
 	if letter != nil {
 		f.withdrawals = append(f.withdrawals, *letter)
@@ -510,4 +514,180 @@ func TestSeated_TurnedInBeforeTheWithdrawal_UntouchedNoLetter(t *testing.T) {
 	assert.Empty(t, rig.store.withdrawalLetters(t))
 	_, credits, _ := rig.payers.calls()
 	assert.Equal(t, []string{fmt.Sprintf("quest:%s:%s:%d:gold", rig.character, rig.posted[1], rig.period)}, credits, "paid once, by the turn-in")
+}
+
+// ---- review, 2026-12-12: a ready quest whose turn-in was attempted is never
+// withdrawn; it stays ready until turned in (ADR-0129, amending ADR-0128).
+// I-S7HGK-12 ----
+
+// MarkRewardAttempted marks the row's reward attempted only while it is ready
+// under the completion, as the repository does (ADR-0129).
+func (f *fakeStore) MarkRewardAttempted(_ context.Context, c Completion) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.writes++
+	if f.err != nil {
+		return false, f.err
+	}
+	if f.markErr != nil {
+		return false, f.markErr
+	}
+	row, exists := f.rows[c.CharacterID][c.QuestID]
+	if !exists || row.State != StateReady || row.Completion != c.Number {
+		return false, nil
+	}
+	row.RewardAttempted = true
+	f.rows[c.CharacterID][c.QuestID] = row
+	return true, nil
+}
+
+// newPaidBoardRig is a board rig whose posted[1] rewards gold and items, as
+// paidBoardQuest does: 120 gold, 2 draughts and a potion.
+func newPaidBoardRig(t *testing.T) *boardRig {
+	t.Helper()
+	rig := newBoardRig(t)
+	defs := rig.module.catalogue.All()
+	for i := range defs {
+		if defs[i].ID == rig.posted[1] {
+			defs[i].Rewards = paidBoardQuest(rig.posted[1], "Wolves").Rewards
+		}
+	}
+	rig.module.catalogue = newCatalogue(defs)
+	return rig
+}
+
+// The RED of the review's finding: a turn-in whose item grant may have landed
+// (its answer lost on every try) or whose items landed and whose payout did
+// not begin leaves the quest ready; past its rollover, neither a load nor the
+// push withdraws it, so no letter encloses the items a second time. The
+// player's next turn-in replays the same reward keys: the items are minted
+// once, the gold credited once, and the quest is done.
+func TestTurnIn_RewardAttemptedThenTheRollover_NotWithdrawnPaidOnce(t *testing.T) {
+	for name, fail := range map[string]func(rig *boardRig){
+		"grant of unknown outcome": func(rig *boardRig) { rig.payers.bagLosesAnswers = 3 },
+		"payout not begun":         func(rig *boardRig) { rig.store.payoutErr = errors.New("commit timed out") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			rig := newPaidBoardRig(t)
+			questID := rig.posted[1]
+			rig.storedIn(StateReady, questID, rig.period, 1)
+			rig.seat(t)
+			fail(rig)
+
+			assert.Equal(t, ReasonTryAgain, reasonOf(rig.turnIn(questID)))
+			require.Equal(t, 3, rig.payers.items(), "the items landed")
+			row, _ := rig.store.row(rig.character, questID)
+			require.True(t, row.RewardAttempted, "marked before the grant")
+			rig.store.payoutErr = nil
+
+			rig.clock.advance(12 * time.Hour) // midnight UTC+8: the rollover
+			loaded := rig.seat(t)
+			rig.module.pushLists(context.Background())
+			pushed := rig.awaitList(t)
+
+			assert.Empty(t, rig.store.withdrawalLetters(t), "no letter: the items may have landed")
+			row, kept := rig.store.row(rig.character, questID)
+			require.True(t, kept, "held past its rollover")
+			assert.Equal(t, StateReady, row.State)
+			assert.Contains(t, heldIDs(loaded), questID)
+			assert.Contains(t, heldIDs(pushed), questID)
+
+			require.NoError(t, rig.turnIn(questID))
+			rig.awaitRewarded(t)
+			assert.Equal(t, 3, rig.payers.items(), "the items paid once")
+			grants, credits, _ := rig.payers.calls()
+			for _, grant := range grants {
+				assert.Equal(t, rewardKeyOf(Completion{CharacterID: rig.character, QuestID: questID, Number: rig.period}).items(), grant, "the same key on every attempt")
+			}
+			assert.Len(t, credits, 1)
+			assert.Equal(t, int64(120), rig.payers.gold(), "the gold paid once")
+			assert.Equal(t, StateDone, rig.storedState(questID))
+		})
+	}
+}
+
+// A ready row another pod's turn-in marked is never withdrawn by this pod: at
+// a load, which reads the mark, and at the push, whose tracker read the row
+// before the mark (the withdrawal's conditional write refuses it, and the
+// tracker re-reads the row).
+func TestWithdrawEnded_ReadyRowMarkedElsewhere_NotWithdrawn(t *testing.T) {
+	t.Run("at a load", func(t *testing.T) {
+		rig := newPaidBoardRig(t)
+		row := rig.storedIn(StateReady, rig.posted[1], rig.period-1, 1)
+		row.RewardAttempted = true
+		rig.store.put(row)
+
+		list := rig.seat(t)
+
+		assert.Equal(t, map[string]StoredQuest{rig.posted[1]: row}, rig.store.snapshot(rig.character))
+		assert.Empty(t, rig.store.withdrawalLetters(t))
+		assert.Equal(t, []string{rig.posted[1]}, heldIDs(list))
+	})
+	t.Run("at the push", func(t *testing.T) {
+		rig := newPaidBoardRig(t)
+		row := rig.storedIn(StateReady, rig.posted[1], rig.period, 1)
+		rig.seat(t)
+		row.RewardAttempted = true
+		rig.store.put(row) // another pod's turn-in, after this pod loaded
+		rig.clock.advance(12 * time.Hour)
+
+		rig.module.pushLists(context.Background())
+		list := rig.awaitList(t)
+
+		assert.Equal(t, map[string]StoredQuest{rig.posted[1]: row}, rig.store.snapshot(rig.character))
+		assert.Empty(t, rig.store.withdrawalLetters(t))
+		assert.Equal(t, []string{rig.posted[1]}, heldIDs(list))
+		state, _ := rig.module.seats.byMemberTracker(rig.member).stateOf(rig.posted[1])
+		assert.True(t, state.attempted, "the tracker re-read the mark")
+	})
+}
+
+// A mark that cannot be written refuses the turn-in try_again and calls no
+// service; a row no longer stored ready (withdrawn by another pod) is not
+// marked, and the turn-in, calling nothing, answers what is stored.
+func TestTurnIn_MarkNotWritten_NothingCalled(t *testing.T) {
+	t.Run("write fails", func(t *testing.T) {
+		rig := newPaidBoardRig(t)
+		rig.storedIn(StateReady, rig.posted[1], rig.period, 1)
+		rig.seat(t)
+		rig.store.markErr = errors.New("database down")
+
+		assert.Equal(t, ReasonTryAgain, reasonOf(rig.turnIn(rig.posted[1])))
+
+		grants, credits, experience := rig.payers.calls()
+		assert.Empty(t, grants)
+		assert.Empty(t, credits)
+		assert.Empty(t, experience)
+		row, _ := rig.store.row(rig.character, rig.posted[1])
+		assert.Equal(t, StateReady, row.State)
+		assert.False(t, row.RewardAttempted)
+	})
+	t.Run("not stored ready", func(t *testing.T) {
+		rig := newPaidBoardRig(t)
+		rig.storedIn(StateReady, rig.posted[1], rig.period, 1)
+		rig.seat(t)
+		rig.store.mu.Lock()
+		delete(rig.store.rows[rig.character], rig.posted[1]) // withdrawn by another pod
+		rig.store.mu.Unlock()
+
+		assert.Equal(t, ReasonNotHeld, reasonOf(rig.turnIn(rig.posted[1])))
+
+		grants, credits, _ := rig.payers.calls()
+		assert.Empty(t, grants)
+		assert.Empty(t, credits)
+		list := rig.awaitList(t)
+		assert.NotContains(t, heldIDs(list), rig.posted[1], "the tracker took what is stored")
+	})
+}
+
+// An unmarked ready row is withdrawn with its letter as before (X11): only a
+// turn-in's attempt holds a quest past its rollover.
+func TestWithdrawEnded_ReadyRowUnmarked_WithdrawnAsBefore(t *testing.T) {
+	rig := newPaidBoardRig(t)
+	rig.storedIn(StateReady, rig.posted[1], rig.period-1, 1)
+
+	rig.seat(t)
+
+	assert.Empty(t, rig.store.snapshot(rig.character))
+	assert.Len(t, rig.store.withdrawalLetters(t), 1)
 }

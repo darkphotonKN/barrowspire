@@ -64,10 +64,15 @@ type Store interface {
 	// withdrawn false, nothing changed, otherwise.
 	WithdrawInProgress(ctx context.Context, c Completion) (withdrawn bool, err error)
 	// WithdrawReady deletes the completion's quest while it is ready to turn
-	// in under that completion number and writes letter to the outbox, in one
-	// transaction (X11); a nil letter deletes alone. withdrawn false, nothing
-	// written, otherwise.
+	// in under that completion number, its reward never attempted, and
+	// writes letter to the outbox, in one transaction (X11, ADR-0129); a nil
+	// letter deletes alone. withdrawn false, nothing written, otherwise.
 	WithdrawReady(ctx context.Context, c Completion, letter *MailboxLetterRequest) (withdrawn bool, err error)
+	// MarkRewardAttempted marks the completion's quest, while it is ready to
+	// turn in under that completion number, as one whose reward a turn-in
+	// is about to call for (ADR-0129): from then on it is never withdrawn.
+	// marked false, nothing written, otherwise.
+	MarkRewardAttempted(ctx context.Context, c Completion) (marked bool, err error)
 }
 
 // Game is what the quest module asks of the game about a member in play.

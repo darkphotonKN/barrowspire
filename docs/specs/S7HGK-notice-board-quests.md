@@ -763,6 +763,7 @@ Content
 
 - **A ready quest turned in at the rollover's second.** Whichever of the turn-in and the withdrawal
   moves the row first applies; the reward is paid once, by bag or by letter (X14).
+  *(Review, 2026-12-12: a ready quest whose turn-in was attempted is never withdrawn; it stays ready until turned in — ADR-0129.)*
 - **Offline across several rollovers.** At the next load every ended board quest is withdrawn; each
   ready one is its own letter (each completion its own id).
 - **Seated on a pod whose tracker failed to load at the rollover.** Nothing is withdrawn or sent; the

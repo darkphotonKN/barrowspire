@@ -68,6 +68,8 @@ type fakeStore struct {
 	// (withdraw_test.go)
 	withdrawErr error
 	withdrawals []MailboxLetterRequest
+	// MarkRewardAttempted fails with this alone (withdraw_test.go)
+	markErr error
 }
 
 func newFakeStore() *fakeStore {
