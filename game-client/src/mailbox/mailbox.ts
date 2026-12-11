@@ -177,8 +177,15 @@ export function daysLeft(expiresAt: string, now: number): number {
   return Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / DAY));
 }
 
-/** The days-left line, in the warning tone at three days or fewer (R36). */
+/**
+ * Past this many days a letter is one kept until it is taken, not one counting down: an owed quest
+ * reward's letter never expires (ADR-0124), and "2900000 days left" says nothing a player can use.
+ */
+export const KEPT_UNTIL_TAKEN_DAYS = 3650;
+
+/** The days-left line, in the warning tone at three days or fewer (R36); "Kept until taken" past ten years. */
 export function expiryLine(days: number): { text: string; warning: boolean } {
+  if (days > KEPT_UNTIL_TAKEN_DAYS) return { text: "Kept until taken", warning: false };
   return {
     text: `${days} ${days === 1 ? "day" : "days"} left`,
     warning: days <= EXPIRY_WARNING_DAYS,
